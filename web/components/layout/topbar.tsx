@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Bell, Menu, PanelLeft, Search } from "lucide-react";
+import { Menu, PanelLeft, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { NotificationBell } from "@/components/layout/notification-bell";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
 import { UtcClock } from "@/components/layout/utc-clock";
 import { useShellStats } from "@/lib/api/hooks";
@@ -20,7 +21,7 @@ export function Topbar() {
   useEffect(() => {
     if (!/mac|iphone|ipad/i.test(navigator.platform)) setShortcut("Ctrl K");
   }, []);
-  const { agentsOnline, agentsTotal, unread } = useShellStats();
+  const { agentsOnline, agentsTotal } = useShellStats();
   const loaded = agentsTotal !== undefined && agentsOnline !== undefined;
   const agentsLabel = loaded ? `${agentsOnline} / ${agentsTotal}` : `${ru.topbar.loading} / ${ru.topbar.loading}`;
 
@@ -63,14 +64,7 @@ export function Topbar() {
           </span>
         </div>
 
-        <Button variant="ghost" size="icon" className="relative" aria-label={`${ru.topbar.notifications}: ${unread ?? ru.topbar.loading}`}>
-          <Bell aria-hidden />
-          {unread ? (
-            <span className="font-data absolute -right-0.5 -top-0.5 flex min-w-4 items-center justify-center rounded-chip bg-primary px-1 text-[10px] font-semibold leading-4 text-primary-foreground" aria-hidden>
-              {unread}
-            </span>
-          ) : null}
-        </Button>
+        <NotificationBell label={ru.topbar.notifications} />
         <ThemeToggle />
         <div className="font-data flex size-8 shrink-0 items-center justify-center rounded-sm border border-border bg-muted text-xs font-semibold" role="img" aria-label={ru.topbar.demoUser}>
           {ru.topbar.demoMonogram}
