@@ -4,6 +4,7 @@ import { notifyEvent, type NotifyEvent } from "@/lib/server/notify";
 import type { SocketFactory } from "@/lib/server/notify/smtp";
 import { readEventsBlock, writeEventsBlock } from "@/lib/server/secrets";
 import { getServerStore } from "@/lib/server/store";
+import { runWorkflowRules } from "@/lib/server/workflows";
 
 /**
  * Внутренняя шина событий (этап 23): единая точка emitEvent — запись в коллекцию
@@ -72,6 +73,8 @@ export function notificationVisibleTo(roles: string[] | undefined, role: Role): 
 export interface EmitOptions {
   /** Текст записи колокольчика / тела webhook (обрезается до 2000 знаков схемой). */
   text: string;
+  /** Контекст события для правил автоматизаций (этап 27): поля условия (from, subject, knownSender…). */
+  payload?: Record<string, string | boolean | number | undefined | null>;
   /** Тема и строки письма для SMTP-доставки; у кодов без smtp-маппинга игнорируется. */
   smtp?: { subject: string; lines: string[] };
   /** Инъекция сокета для юнит-тестов SMTP (этап 20) — без сети. */
@@ -120,6 +123,12 @@ export async function emitEvent(code: EventCode, opts: EmitOptions): Promise<num
   if (webhook && block?.webhooks?.enabled && block.webhooks.urls.length > 0) {
     void deliverWebhooks(block.webhooks.urls, { code, title: def.title, text: opts.text, at: Date.now() }, opts.fetchImpl);
   }
+
+  // Этап 27: событийные правила автоматизаций — после записи события; fire-and-forget,
+  // сбои правил изолированы внутри движка и не влияют на результат emitEvent.
+  try {
+    void runWorkflowRules(code, opts.payload);
+  } catch { /* движок сам гасит исключения — защита формальная */ }
 
   return written;
 }

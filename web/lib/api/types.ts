@@ -57,6 +57,8 @@ export interface Api {
   certificates: Repository<"CERTIFICATES">;
   /** Входящие письма почтовых каналов (этап 21): создание — только на сервере (загрузчик IMAP), клиенту доступен список и правка статуса/лида. */
   emails: Repository<"EMAILS">;
+  /** Правила автоматизаций «триггер → условие → действие» (этап 27); журнал срабатываний — в записи правила. */
+  workflows: Repository<"WORKFLOWS">;
   /** Входящие сообщения Telegram-канала (этап 22): создание — только на сервере (загрузчик Bot API), клиенту доступен список и правка статуса/лида. */
   tgMessages: Repository<"TG_MESSAGES">;
   companyProfile: {

@@ -38,9 +38,9 @@ describe("api: reference.integrations — справочник карточек 
 });
 
 describe("селекторы «Настроек» — вкладки и фикстуры прототипа", () => {
-  it("10 вкладок в порядке прототипа, по умолчанию «Профиль» (этап 21 добавил «Почту», этап 22 — «Telegram», этап 24 — «Календарь»)", () => {
-    expect(SETTINGS_TABS.map((t) => t.id)).toEqual(["profile", "company", "roles", "channels", "notifications", "mail", "telegram", "calendar", "tariff", "data"]);
-    expect(SETTINGS_TABS.map((t) => t.label)).toEqual(["Профиль", "Компания", "Роли", "Каналы", "Уведомления", "Почта", "Telegram", "Календарь", "Тариф", "Данные"]);
+  it("11 вкладок в порядке прототипа, по умолчанию «Профиль» (этап 21 добавил «Почту», этап 22 — «Telegram», этап 24 — «Календарь», этап 27 — «Автоматизации»)", () => {
+    expect(SETTINGS_TABS.map((t) => t.id)).toEqual(["profile", "company", "roles", "channels", "notifications", "mail", "telegram", "calendar", "workflows", "tariff", "data"]);
+    expect(SETTINGS_TABS.map((t) => t.label)).toEqual(["Профиль", "Компания", "Роли", "Каналы", "Уведомления", "Почта", "Telegram", "Календарь", "Автоматизации", "Тариф", "Данные"]);
     expect(DEFAULT_SETTINGS_TAB).toBe("profile");
   });
   it("роли и доступ: Владелец/Менеджер/Бухгалтерия", () => {

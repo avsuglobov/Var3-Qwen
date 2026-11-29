@@ -22,7 +22,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { contrastProbe } from "./lib/contrast-probe.mjs";
-import { apiProfile, apiReset, BASE, launch, reporter, setFaults, startServer, waitReady, waitFor } from "./lib/harness.mjs";
+import { apiItems, apiProfile, apiReset, BASE, launch, reporter, setFaults, startServer, waitReady, waitFor } from "./lib/harness.mjs";
 
 const { check, done } = reporter();
 
@@ -190,7 +190,7 @@ async function main() {
     // ================= Настройки
     await open("/settings");
     check("шапка: «Настройки», «Профиль, компания, роли, каналы, уведомления, тариф»", (await page.locator("h1").innerText()) === "Настройки" && /Профиль, компания, роли, каналы, уведомления, тариф/.test(await page.locator("main").innerText()));
-    check("7+3 вкладок: 10 после этапа 24 (добавлена «Календарь»), активна «Профиль»", (await page.locator("[data-testid=settings-tabs] button").count()) === 10 && (await page.locator("[data-testid=settings-tab-profile]").getAttribute("aria-pressed")) === "true");
+    check("7+4 вкладок: 11 после этапа 27 (добавлена «Автоматизации»), активна «Профиль»", (await page.locator("[data-testid=settings-tabs] button").count()) === 11 && (await page.locator("[data-testid=settings-tab-profile]").getAttribute("aria-pressed")) === "true");
     check("профиль: «ВВ», «demo@ai-workspace», «UTC+3 Москва»", (await page.locator("[data-testid=settings-field-name]").inputValue()) === "ВВ" && (await page.locator("[data-testid=settings-field-email]").inputValue()) === "demo@ai-workspace" && (await page.locator("[data-testid=settings-field-tz]").inputValue()) === "UTC+3 Москва");
     await page.locator("[data-testid=settings-tab-company]").click();
     check("компания: «Демо-компания», «demo.site», «Демо-описание.»", (await page.locator("[data-testid=settings-company-name]").inputValue()) === "Демо-компания" && (await page.locator("[data-testid=settings-company-site]").inputValue()) === "demo.site" && (await page.locator("[data-testid=settings-company-about]").inputValue()) === "Демо-описание.");
@@ -512,6 +512,41 @@ async function main() {
     check("этап 23: секция «Шина событий» в Настройках — 10 кодов с тумблерами колокольчика (этап 24 добавил event.reminder, этап 26 — doc.summary.ready)", (await page.locator("[data-testid=settings-events-bus] [role=switch][data-testid^=bus-bell-]").count()) === 10);
     // этап 24: тумблеров уведомлений стало 7 — добавлен «Дедлайн задачи» (включён по умолчанию)
     check("этап 24: тумблер «Дедлайн задачи» в «Уведомлениях» (6-й переключатель, включён)", (await page.locator("[data-testid^=settings-sw-]").count()) === 6);
+
+    // этап 27: вкладка «Автоматизации» — конструктор правил «триггер → условие → действие»,
+    // ручной прогон (действие + журнал), переключение, удаление
+    await page.locator("[data-testid=settings-tab-workflows]").click();
+    await page.waitForSelector("[data-testid=wf-list]");
+    check("этап 27: вкладка «Автоматизации» — 2 демо-правила (выключены), сводка «триггер → условие → действие»", (await page.locator("[data-testid=wf-rule]").count()) === 2 && (await page.locator("[data-testid=wf-list]").innerText()).includes("→"));
+    await page.locator("[data-testid=wf-new]").click();
+    await page.waitForSelector("[data-testid=wf-form]");
+    await page.locator("[data-testid=wf-form-name]").fill("E2E: просроченная задача — уведомить менеджера");
+    await page.locator("[data-testid=wf-form-trigger]").selectOption("task.due");
+    await page.locator("[data-testid=wf-form-cond-field]").selectOption("none");
+    await page.locator("[data-testid=wf-form-action]").selectOption("notifyManager");
+    await page.locator("[data-testid=wf-form-save]").click();
+    await page.waitForSelector("[data-testid=wf-feedback]");
+    const ruleStates = await page.evaluate(() => [...document.querySelectorAll("[data-testid=wf-rule]")].map((e) => e.getAttribute("data-enabled")));
+    check("этап 27: правило создано, включено по умолчанию (3 правила)", ruleStates.length === 3 && ruleStates[2] === "on" && ruleStates[0] === "off" && ruleStates[1] === "off", JSON.stringify(ruleStates));
+    const created = (await apiItems("workflows", BASE)).find((r) => r.name.startsWith("E2E:"));
+    check("этап 27: правило записано на сервере (WORKFLOWS, задача.task.due, notifyManager)", Boolean(created) && created?.trigger === "task.due" && created?.action === "notifyManager" && created?.enabled === true);
+    const e2eRuleSel = `[data-testid=wf-rule][data-rule=${created?.id}]`;
+    await page.locator(`${e2eRuleSel} [data-testid=wf-runs-toggle]`).click();
+    await page.waitForSelector(`[data-testid=wf-runs][data-rule=${created?.id}]`);
+    check("этап 27: журнал до прогона пуст («Ещё не срабатывало»)", (await page.locator(`[data-testid=wf-runs][data-rule=${created?.id}]`).innerText()).includes("Ещё не срабатывало"));
+    await page.locator(`${e2eRuleSel} [data-testid=wf-test]`).click();
+    // Ждём именно результат прогона (feedback меняется с «правило создано» на ответ test-run)
+    await page.waitForFunction(() => (document.querySelector("[data-testid=wf-feedback]")?.textContent ?? "").includes("уведомление менеджеру"), { timeout: 8000 });
+    check("этап 27: ручной прогон — уведомление в колокольчике, в журнале «ручной прогон»", true);
+    const notificationsAfter = await apiItems("notifications", BASE);
+    check("этап 27: уведомление записано с roles admin/manager и меткой [workflow]", notificationsAfter.some((n) => n.type === "workflow" && n.roles?.includes("manager") && n.text.includes("[workflow]")));
+    await page.locator(`${e2eRuleSel} [data-testid=wf-enabled]`).click();
+    await page.waitForTimeout(400);
+    await page.waitForTimeout(200);
+    check("этап 27: переключение — правило выключено (сервер)", (await apiItems("workflows", BASE)).find((r) => r.id === created?.id)?.enabled === false);
+    await page.locator(`${e2eRuleSel} [data-testid=wf-delete]`).click();
+    await page.waitForTimeout(400);
+    check("этап 27: правило удалено (осталось 2 демо-правила)", (await page.locator("[data-testid=wf-rule]").count()) === 2 && (await apiItems("workflows", BASE)).every((r) => r.id !== created?.id));
 
     // этап 24: вкладка «Календарь» — добавление CalDAV-аккаунта (пароль только маской),
     // честный отказ probe к недоступному серверу, серверный экспорт .ics
