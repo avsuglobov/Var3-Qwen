@@ -12,7 +12,7 @@ import { credentialsFileSchema, type AiBlock, type AuthBlock, type CalendarBlock
 
 const SECRETS_FILE = "secrets.json";
 
-function secretsPath(): string {
+export function secretsPath(): string {
   return path.join(process.env.AIWS_DATA_DIR ?? path.join(process.cwd(), ".data"), SECRETS_FILE);
 }
 

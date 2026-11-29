@@ -27,7 +27,7 @@ export async function POST(req: Request) {
     const password = validatePassword(body.password);
     if (body.password2 !== password) throw new ApiError("validation", "Пароль и подтверждение не совпадают");
     const role = validateRole(body.role);
-    const auth = readAuthBlock() ?? { users: [], sessions: [], fails: [] };
+    const auth = readAuthBlock() ?? { users: [], sessions: [], fails: [], apiKeys: [], audit: [] };
     const { user, auth: next } = createUser(auth, login, password, role);
     writeAuthBlock(next);
     return Response.json(toPublic(user), { status: 201 });
