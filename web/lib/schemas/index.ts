@@ -143,6 +143,51 @@ export const notificationSchema = z.object({
   roles: z.array(notificationRole).max(3).optional()
 });
 
+/* ---------------------------------------------------------------- автоматизации (этап 27) */
+
+/** Триггер правила: код шины событий этапа 23 или «schedule» — по расписанию (тикер каждую минуту). */
+export const workflowTrigger = z.enum(["schedule", "lead.created", "handoff.requested", "email.received", "telegram.received", "task.due", "ai.reply.ready", "doc.summary.ready", "agent.error", "sync.finished", "event.reminder"]);
+export type WorkflowTrigger = z.infer<typeof workflowTrigger>;
+
+/** Поле условия: ключ payload события; "none" — условие отсутствует (правило выполняется всегда). */
+export const workflowConditionField = z.enum(["from", "subject", "title", "assignee", "category", "knownSender", "none"]);
+
+/** Условие «поле → оператор → значение»; exists/empty значение не требуют. */
+export const workflowConditionSchema = z.object({
+  field: workflowConditionField,
+  op: z.enum(["exists", "equals", "contains", "empty"]),
+  value: optText
+});
+
+/** Действие: создать лида (email/telegram), уведомить менеджера (колокольчик manager), создать задачу. */
+export const workflowAction = z.enum(["createLead", "notifyManager", "createTask"]);
+
+/** Запись журнала срабатываний (новые сверху, максимум 5). */
+export const workflowRunEntrySchema = z.object({ time: text(20), summary: text(500) });
+
+export const MAX_WORKFLOW_RUNS = 5;
+export const MAX_WORKFLOWS = 50;
+/** Интервал schedule-правила: от 5 минут до суток. */
+export const WORKFLOW_INTERVAL_MIN = 5;
+export const WORKFLOW_INTERVAL_MAX = 1440;
+
+export const workflowRuleSchema = z.object({
+  id,
+  name: text(300),
+  enabled: z.boolean(),
+  trigger: workflowTrigger,
+  /** Только для trigger "schedule": интервал в минутах; у событийных правил поля нет. */
+  intervalMinutes: z.number().int().min(WORKFLOW_INTERVAL_MIN).max(WORKFLOW_INTERVAL_MAX).nullish(),
+  condition: workflowConditionSchema.nullish(),
+  action: workflowAction,
+  /** Параметр действия: канал лида (channelId) для createLead, исполнитель задачи для createTask. */
+  actionParam: optText,
+  /** Момент последнего запуска schedule-правила (мс с эпохи, строкой) — дедуп тикера. */
+  lastRunAt: optText,
+  /** Журнал последних срабатываний (новые сверху). */
+  runs: z.array(workflowRunEntrySchema).max(MAX_WORKFLOW_RUNS)
+});
+
 export const approvalRuleSchema = z.object({ action: text(300), mode: z.enum(["auto", "approve"]), note: text(500) });
 
 export const agentSchema = z.object({
@@ -288,6 +333,13 @@ export const emailSchema = z.object({
 export type Email = z.infer<typeof emailSchema>;
 export type MailAttachment = z.infer<typeof mailAttachmentSchema>;
 
+export type WorkflowRule = z.infer<typeof workflowRuleSchema>;
+export type WorkflowCondition = z.infer<typeof workflowConditionSchema>;
+export type WorkflowConditionOp = z.infer<typeof workflowConditionSchema>["op"];
+export type WorkflowConditionField = z.infer<typeof workflowConditionField>;
+export type WorkflowActionType = z.infer<typeof workflowAction>;
+export type WorkflowRunEntry = z.infer<typeof workflowRunEntrySchema>;
+
 /* ---------------------------------------------------------------- Telegram-сообщения (этап 22) */
 /** Статус сообщения Telegram-инбокса — те же статусы, что у писем (единая модель каналов). */
 export const TG_STATUSES = ["Новое", "В работе", "Обработано"] as const;
@@ -342,7 +394,8 @@ export const COLLECTION_SCHEMAS = {
   COURSES: courseSchema,
   CERTIFICATES: certificateSchema,
   EMAILS: emailSchema,
-  TG_MESSAGES: tgMessageSchema
+  TG_MESSAGES: tgMessageSchema,
+  WORKFLOWS: workflowRuleSchema
 } as const;
 
 /** COMPANY_PROFILE — одиночная запись (объект, без id): валидируется companyProfileSchema отдельно (load/import/API). */
@@ -364,6 +417,7 @@ export interface DbSnapshot {
   CERTIFICATES: Certificate[];
   EMAILS: Email[];
   TG_MESSAGES: TgMessage[];
+  WORKFLOWS: WorkflowRule[];
   COMPANY_PROFILE: CompanyProfile;
 }
 

@@ -135,6 +135,7 @@ export async function runIntegration(integrationId: string, action: IntegrationA
     if (action === "sync" && run.ok && importedNew > 0) {
       void emitEvent("lead.created", {
         text: `Новые лиды (${integrationId}): импортировано ${importedNew}. ${run.detail.slice(0, 300)}`,
+        payload: { source: integrationId, count: importedNew },
         smtp: {
           subject: `Новые лиды: ${integrationId} — импортировано ${importedNew}`,
           lines: [`Интеграция ${integrationId}: ${run.detail.slice(0, 300)}.`, "Новые лиды размещены в первой стадии воронки — требуют разбора."]
