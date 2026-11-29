@@ -23,7 +23,9 @@ async function main() {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const page = await ctx.newPage();
     const problems = [], hosts = new Set();
-    page.on("console", (m) => { if (["error", "warning"].includes(m.type())) problems.push(m.type() + ": " + m.text().slice(0, 200)); });
+    // 503 — намеренный честный ответ сервера (распознавание речи без провайдера, этап 30):
+    // в консоль браузера пишется как «Failed to load resource», ошибкой приложения не является
+    page.on("console", (m) => { if (["error", "warning"].includes(m.type()) && !/Failed to load resource.*status of 503/.test(m.text())) problems.push(m.type() + ": " + m.text().slice(0, 200)); });
     page.on("pageerror", (e) => problems.push("pageerror: " + String(e).slice(0, 200)));
     page.on("request", (r) => { try { hosts.add(new URL(r.url()).host); } catch { /* data: */ } });
 
@@ -185,6 +187,42 @@ async function main() {
     const convId = await page.locator("[data-testid=chat-thread]").getAttribute("data-conv-id");
     const savedConvs = await apiItems("conversations");
     check("этап 16: ответ ИИ с пометкой записан на сервере", savedConvs.find((c) => c.id === convId)?.messages?.some((m) => m.from === "ai" && Boolean(m.note)) === true);
+
+    // ---------- этап 30: голос и мультимодальность — изображение от клиента, vision-пометка, STT
+    await reset(); await open();
+    const pngB64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+    // Клиент прислал фото (как это делают каналы этапов 21–22): вложение в client-сообщение
+    await importSnapshot({
+      version: 1,
+      CONVERSATIONS: [{
+        id: "cv-e2e30", contactName: "Клиент с фото", channel: "site", agentId: "ag-sales", mode: "ai",
+        unread: 1, lastPreview: "Что на фото?", messages: [
+          { from: "client", text: "Что на фото?", time: "12:00", attachments: [{ name: "photo.png", size: pngB64.length, mime: "image/png", data: pngB64 }] },
+          { from: "ai", text: "Здравствуйте!", time: "12:01" }
+        ],
+        context: { who: "Клиент с фото", channel: "Сайт", history: "Обратился через сайт", nextStep: "Ответить по фото", files: 1 }
+      }]
+    });
+    await page.reload({ waitUntil: "networkidle" });
+    await page.waitForSelector("[data-testid=chat-image]", { timeout: 8000 });
+    check("этап 30: изображение клиента отображается в ленте (chat-image)", (await page.locator("[data-testid=chat-image]").count()) === 1);
+    // «Ответ ИИ» по сообщению с изображением: без провайдера — демо-ответ с честной пометкой про vision
+    await page.locator("[data-testid=chat-ai-reply]").click();
+    await page.waitForFunction((n) => document.querySelectorAll("[data-testid=chat-msg]").length > n, 2, { timeout: 8000 });
+    const visionNote = await page.locator("[data-testid=chat-msg-note]").last().innerText();
+    check("этап 30: vision-запрос без провайдера — демо-ответ с пометкой «изображения анализирует только настроенный vision-провайдер»", visionNote.includes("vision-провайдер"));
+    // STT: аудиофайл без настроенного провайдера — честная ошибка 503, текст не выдумывается
+    await page.locator("[data-testid=chat-file-input]").setInputFiles({ name: "voice.webm", mimeType: "audio/webm", buffer: Buffer.from("RIFF0000WEBMVP8K", "utf8") });
+    await page.waitForSelector("[data-testid=chat-stt-error]", { timeout: 8000 });
+    const sttError = await page.locator("[data-testid=chat-stt-error]").innerText();
+    check("этап 30: распознавание голоса без провайдера — честная ошибка (текст не выдумывается)", sttError.includes("Распознавание речи"));
+    // Микрофон в headless-браузере недоступен — честное сообщение, запись не начинается
+    // (композер активен только в режиме менеджера)
+    await page.locator("[data-testid=chat-takeover]").click();
+    await page.waitForSelector("[data-testid=chat-mic]:not([disabled])", { timeout: 8000 });
+    await page.locator("[data-testid=chat-mic]").click();
+    await page.waitForFunction(() => (document.querySelector("[data-testid=chat-stt-error]")?.textContent ?? "").includes("Микрофон недоступен"), { timeout: 8000 });
+    check("этап 30: кнопка микрофона без доступа к устройству — честное сообщение", true);
 
     // ---------- этап 21: вкладка «Почта» — входящие письма, статусы, привязка к лиду, AI с честными пометками
     await reset(); await open();
