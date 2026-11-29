@@ -281,6 +281,48 @@ export const eventsBlockSchema = z.object({
 });
 export type EventsBlock = z.infer<typeof eventsBlockSchema>;
 
+/* ---------------------------------------------------------------- Календарь (этап 24) */
+
+/** Учётная запись CalDAV-сервера (этап 24): URL коллекции VEVENT, Basic auth. Пароль — только маской в браузер. */
+export const calDavAccountSchema = z.object({
+  id: z.string().min(1).max(60),
+  /** Человекочитаемое имя («Рабочий календарь Nextcloud»). */
+  name: z.string().min(1).max(120),
+  /** URL коллекции календаря (…/calendars/user/calendar/); на нём выполняются PROPFIND/REPORT/PUT. */
+  url: z.string().min(8).max(500),
+  user: z.string().min(1).max(200),
+  /** Пароль Basic auth; в браузер уходит только маска maskSecret(). */
+  pass: z.string().min(1).max(200),
+  /** Тумблер «участвует в фоновой синхронизации» (записи нет — включён). */
+  autoSync: z.boolean().optional()
+});
+export type CalDavAccount = z.infer<typeof calDavAccountSchema>;
+
+/** Итог прогона синхронизации календаря (push + pull), показывается в Настройках → Календарь. */
+export const calDavSyncResultSchema = z.object({
+  pushed: z.number().int().min(0),
+  pulled: z.number().int().min(0),
+  updated: z.number().int().min(0),
+  skipped: z.number().int().min(0),
+  at: z.number().int()
+});
+export type CalDavSyncResult = z.infer<typeof calDavSyncResultSchema>;
+
+/** Блок календарного канала (этап 24); блока нет — канал не настроен, синк не выполняется. */
+export const calendarBlockSchema = z.object({
+  /** До 3 CalDAV-аккаунтов (решение этапа 24, как боты Telegram этапа 22). */
+  accounts: z.array(calDavAccountSchema).max(3).default([]),
+  /** Интервал фоновой синхронизации в секундах: 300–86400, дефолт 30 минут. */
+  syncIntervalSec: z.number().int().min(300).max(86400).default(1800),
+  /** Последний итог синхронизации по аккаунту — ключ accountId. */
+  lastSync: z.record(z.string().max(60), calDavSyncResultSchema).optional(),
+  /** Последняя ошибка по аккаунту — показывается в Настройках → Календарь. */
+  lastError: z.record(z.string().max(60), notifyErrorSchema).optional(),
+  /** Дедуп напоминаний: id события/задачи → момент последнего напоминания (повтор ≥20 ч, вычистка >7 дней). */
+  remindersNotified: z.record(z.string().max(80), z.number().int()).optional()
+});
+export type CalendarBlock = z.infer<typeof calendarBlockSchema>;
+
 /** Содержимое файла секретов: ключи не попадают в снимок, экспорт данных и клиент. */
 export const credentialsFileSchema = z.object({
   version: z.literal(1),
@@ -306,7 +348,9 @@ export const credentialsFileSchema = z.object({
   /** Telegram-канал (этап 22): боты (токены — только маской), интервал опроса, флаги AI, курсоры. */
   telegram: telegramBlockSchema.optional(),
   /** Шина событий (этап 23): тумблеры доставки по кодам, webhook-адреса, дедуп task.due. */
-  events: eventsBlockSchema.optional()
+  events: eventsBlockSchema.optional(),
+  /** Календарный канал (этап 24): CalDAV-аккаунты, интервал синка, итоги/ошибки, дедуп напоминаний. */
+  calendar: calendarBlockSchema.optional()
 });
 export type CredentialsFile = z.infer<typeof credentialsFileSchema>;
 

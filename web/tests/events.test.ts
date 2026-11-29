@@ -183,12 +183,13 @@ describe("emitEvent (этап 23)", () => {
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
-  it("EVENT_CODES покрывают дорожную карту этапа 23", () => {
+  it("EVENT_CODES покрывают дорожную карту этапа 23 (этап 24 добавил event.reminder)", () => {
     expect(EVENT_CODES).toContain("lead.created");
     expect(EVENT_CODES).toContain("task.due");
     expect(EVENT_CODES).toContain("email.received");
     expect(EVENT_CODES).toContain("ai.reply.ready");
-    expect(EVENT_CODES).toHaveLength(8);
+    expect(EVENT_CODES).toContain("event.reminder");
+    expect(EVENT_CODES).toHaveLength(9);
   });
 });
 
@@ -277,7 +278,7 @@ describe("маршруты /api/events (этап 23)", () => {
     expect(body.role).toBe("admin"); // открытый режим — admin
     expect(body.notifications.some((n) => n.type === "lead.created")).toBe(true);
     expect(body.unread).toBeGreaterThanOrEqual(1);
-    expect(body.codes).toHaveLength(8);
+    expect(body.codes).toHaveLength(9);
     const leadCode = body.codes.find((c) => c.code === "lead.created");
     expect(leadCode?.bell).toBe(true);
     expect(leadCode?.webhook).toBe(false);
