@@ -2,6 +2,7 @@
    переписка с чипом режима (ИИ отвечает / Менеджер отвечает / ИИ в режиме чтения), передача диалога
    «Передать менеджеру» / «Вернуть ИИ», отправка сообщения менеджером (переход в режим чтения),
    вложения в диалоге (этап 6): выбор файла, чипы, лимиты 1 МБ и 3 файла, скачивание data-URL,
+   вкладки «Почта» (этап 21) и «Telegram» (этап 22): списки, карточки, статусы, лиды, AI.
    сохранение на сервере и после перезагрузки, отправка без текста, превью «📎 имя»,
    панель контекста, мобильный режим список↔переписка, переименование «ИИ-» → «AI-»,
    состояния loading/empty/error/success, overflow, контраст, консоль.
@@ -217,6 +218,35 @@ async function main() {
     await page.locator("[data-testid=mail-lead]").selectOption({ index: 1 });
     await waitFor(async () => Boolean((await apiItems("emails"))[0]?.leadId));
     check("этап 21: привязка к лиду сохраняется", Boolean((await apiItems("emails"))[0]?.leadId));
+
+    // ---------- этап 22: вкладка «Telegram» — сообщения ботов, статусы, привязка к лиду, AI с честными пометками
+    await reset(); await open();
+    await page.locator("[data-testid=dialogs-tab-telegram]").click();
+    await page.waitForSelector("[data-testid=tg-empty]");
+    check("этап 22: пустое состояние вкладки «Telegram»", await page.locator("[data-testid=tg-empty]").isVisible());
+    const tgMsg = {
+      id: "tg-e2e1", botId: "bot-e2e", chatId: "555111", chatType: "private", messageId: "555111:42",
+      from: "Иван Тестов (@ivan_test)", username: "ivan_test",
+      date: Date.parse("2026-11-25T10:00:00Z"), text: "Здравствуйте, нужны цены и сроки.",
+      status: "Новое", leadId: null, category: null, categorySource: null, attachments: []
+    };
+    await importSnapshot({ version: 1, TG_MESSAGES: [tgMsg] });
+    await open();
+    await page.locator("[data-testid=dialogs-tab-telegram]").click();
+    await page.waitForSelector("[data-testid=tg-item]");
+    check("этап 22: сообщение из хранилища в списке вкладки «Telegram»", (await page.locator("[data-testid=tg-item]").count()) === 1);
+    await page.locator("[data-testid=tg-item]").click();
+    await page.waitForSelector("[data-testid=tg-card]");
+    check("этап 22: карточка показывает текст и chat id", (await page.locator("[data-testid=tg-body]").innerText()).includes("цен") && (await page.locator("[data-testid=tg-card]").innerText()).includes("555111"));
+    await page.locator("[data-testid=tg-status]").selectOption("В работе");
+    await waitFor(async () => (await apiItems("tg-messages"))[0]?.status === "В работе");
+    check("этап 22: смена статуса сохраняется на сервере (коллекция tg-messages)", (await apiItems("tg-messages"))[0]?.status === "В работе");
+    await page.locator("[data-testid=tg-ai-classify]").click();
+    await page.waitForSelector("[data-testid=tg-category]", { timeout: 5000 });
+    check("этап 22: классификация с честной пометкой «демо, не LLM»", /не LLM/.test(await page.locator("[data-testid=tg-ai-note]").innerText()) && (await apiItems("tg-messages"))[0]?.categorySource === "scripted");
+    await page.locator("[data-testid=tg-lead]").selectOption({ index: 1 });
+    await waitFor(async () => Boolean((await apiItems("tg-messages"))[0]?.leadId));
+    check("этап 22: привязка к лиду сохраняется (перепривязка/отвязка тем же селектом)", Boolean((await apiItems("tg-messages"))[0]?.leadId));
 
     check("нет внешних запросов", [...hosts].every((h) => /^(127\.0\.0\.1|localhost)(:\d+)?$/.test(h)), [...hosts].join(","));
     check("консоль: нет ошибок и предупреждений (hydration, React)" + (problems.length ? " [" + problems.slice(0, 3).join(" | ") + "]" : ""), problems.length === 0);

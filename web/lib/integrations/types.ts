@@ -194,6 +194,54 @@ export type MailAccount = z.infer<typeof mailAccountSchema>;
 /** Курсор чтения папки: наибольший загруженный UID (инкрементальная загрузка, как syncCursor этапа 12). */
 export const mailCursorSchema = z.object({ uid: z.number().int().min(0) });
 
+/* ---------------------------------------------------------------- Telegram (этап 22) */
+
+/** Бот Telegram-канала (этап 22): токен Bot API — секрет уровня интеграционных ключей, в браузер уходит только маска. */
+export const telegramBotSchema = z.object({
+  id: z.string().min(1).max(60),
+  /** Человекочитаемое имя бота в интерфейсе («Бот продаж»). */
+  name: z.string().min(1).max(120),
+  /** Токен бота из @BotFather; в браузер не уходит никогда — только маска maskSecret(). */
+  token: z.string().min(10).max(200),
+  /** @username бота — заполняется автоматически при «Проверить соединение» (getMe); у старых записей поля нет. */
+  botUsername: z.string().max(120).optional()
+});
+export type TelegramBot = z.infer<typeof telegramBotSchema>;
+
+/** Фиче-флаги AI-функций Telegram-сообщений (этап 22, решение пользователя: все три включены, каждую можно выключить). */
+export const telegramAiFlagsSchema = z.object({
+  summary: z.boolean().default(true),
+  classify: z.boolean().default(true),
+  draft: z.boolean().default(true)
+});
+export type TelegramAiFlags = z.infer<typeof telegramAiFlagsSchema>;
+
+/** Курсор бота: offset для getUpdates = update_id последнего обработанного апдейта + 1 (инкремент как у UID-курсоров этапа 21). */
+export const telegramCursorSchema = z.object({ offset: z.number().int().min(0) });
+
+/**
+ * Транспорт входящих (этап 22, решение пользователя): long polling — реализован; webhook —
+ * только в схеме и настройках как задел, при выборе даёт честную ошибку (не реализован в 22).
+ */
+export const telegramTransportSchema = z.enum(["long-polling", "webhook"]);
+
+/** Настройки Telegram-канала (этап 22); блока нет — канал не настроен, опрос не выполняется. */
+export const telegramBlockSchema = z.object({
+  /** До 3 ботов на проект (решение пользователя). */
+  bots: z.array(telegramBotSchema).max(3).default([]),
+  /** Интервал фонового опроса в секундах (long polling): 5–600, дефолт 10 с. */
+  pollIntervalSec: z.number().int().min(5).max(600).default(10),
+  transport: telegramTransportSchema.default("long-polling"),
+  /** URL вебхука для будущего этапа; сейчас хранится, но не используется (честно задокументировано). */
+  webhookUrl: z.string().max(500).optional(),
+  aiFlags: telegramAiFlagsSchema.optional(),
+  /** Курсоры по ботам — ключ botId. */
+  cursors: z.record(z.string().max(60), telegramCursorSchema).optional(),
+  /** Последняя ошибка опроса по боту — показывается в Настройках → Telegram. */
+  lastError: z.record(z.string().max(60), notifyErrorSchema).optional()
+});
+export type TelegramBlock = z.infer<typeof telegramBlockSchema>;
+
 /** Настройки почтового канала (этап 21); блока нет — канал не настроен, опрос не выполняется. */
 export const mailBlockSchema = z.object({
   accounts: z.array(mailAccountSchema).max(5).default([]),
@@ -227,7 +275,9 @@ export const credentialsFileSchema = z.object({
   /** Уведомления (этап 20): SMTP, тумблеры событий и последняя ошибка отправки. */
   notifications: notificationsBlockSchema.optional(),
   /** Почтовый канал (этап 21): учётные записи IMAP/SMTP, интервал опроса, курсоры папок. */
-  mail: mailBlockSchema.optional()
+  mail: mailBlockSchema.optional(),
+  /** Telegram-канал (этап 22): боты (токены — только маской), интервал опроса, флаги AI, курсоры. */
+  telegram: telegramBlockSchema.optional()
 });
 export type CredentialsFile = z.infer<typeof credentialsFileSchema>;
 

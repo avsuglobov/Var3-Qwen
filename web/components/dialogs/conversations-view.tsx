@@ -5,6 +5,7 @@ import { ChatContextCard } from "@/components/dialogs/chat-context-card";
 import { ChatList } from "@/components/dialogs/chat-list";
 import { ChatThread } from "@/components/dialogs/chat-thread";
 import { MailView } from "@/components/dialogs/mail-view";
+import { TelegramView } from "@/components/dialogs/telegram-view";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/state";
@@ -17,19 +18,33 @@ import { cn } from "@/lib/utils";
  * «ИИ / менеджер», контекст клиента. Состояния loading/empty/error/success. На мобильных
  * показывается список или переписка (кнопка «назад»), панель контекста — от lg.
  * Этап 21: вкладка «Почта» — входящие письма почтовых аккаунтов (единая модель каналов).
+ * Этап 22: вкладка «Telegram» — входящие сообщения ботов (та же модель).
  */
 export function ConversationsView() {
-  const [topTab, setTopTab] = useState<"chats" | "mail">("chats");
+  const [topTab, setTopTab] = useState<"chats" | "mail" | "telegram">("chats");
 
   if (topTab === "mail") {
     return (
       <div className="min-w-0 space-y-6">
         <header className="min-w-0">
           <h1 className="text-[28px] leading-tight">Диалоги</h1>
-          <p className="mt-1 text-sm text-muted-foreground">Единый inbox: чаты и входящие письма</p>
+          <p className="mt-1 text-sm text-muted-foreground">Единый inbox: чаты, письма и Telegram</p>
         </header>
         <TabsBar value={topTab} onChange={setTopTab} />
         <MailView />
+      </div>
+    );
+  }
+
+  if (topTab === "telegram") {
+    return (
+      <div className="min-w-0 space-y-6">
+        <header className="min-w-0">
+          <h1 className="text-[28px] leading-tight">Диалоги</h1>
+          <p className="mt-1 text-sm text-muted-foreground">Единый inbox: чаты, письма и Telegram</p>
+        </header>
+        <TabsBar value={topTab} onChange={setTopTab} />
+        <TelegramView />
       </div>
     );
   }
@@ -38,7 +53,7 @@ export function ConversationsView() {
     <div className="min-w-0 space-y-6">
       <header className="min-w-0">
         <h1 className="text-[28px] leading-tight">Диалоги</h1>
-        <p className="mt-1 text-sm text-muted-foreground">Единый inbox: чаты и входящие письма</p>
+        <p className="mt-1 text-sm text-muted-foreground">Единый inbox: чаты, письма и Telegram</p>
       </header>
       <TabsBar value={topTab} onChange={setTopTab} />
       <ChatsBody />
@@ -46,8 +61,8 @@ export function ConversationsView() {
   );
 }
 
-/** Переключатель «Чаты / Почта» (этап 21): один inbox, два источника. */
-function TabsBar({ value, onChange }: { value: "chats" | "mail"; onChange: (v: "chats" | "mail") => void }) {
+/** Переключатель «Чаты / Почта / Telegram» (этапы 21–22): один inbox, три источника. */
+function TabsBar({ value, onChange }: { value: "chats" | "mail" | "telegram"; onChange: (v: "chats" | "mail" | "telegram") => void }) {
   return (
     <div className="flex gap-2" role="tablist" aria-label="Тип диалогов">
       <button
@@ -75,6 +90,19 @@ function TabsBar({ value, onChange }: { value: "chats" | "mail"; onChange: (v: "
         )}
       >
         Почта
+      </button>
+      <button
+        type="button"
+        role="tab"
+        aria-selected={value === "telegram"}
+        data-testid="dialogs-tab-telegram"
+        onClick={() => onChange("telegram")}
+        className={cn(
+          "rounded-full border px-4 py-1.5 text-sm transition-colors",
+          value === "telegram" ? "border-accent bg-accent-soft text-accent" : "border-border bg-card text-muted-foreground hover:text-foreground"
+        )}
+      >
+        Telegram
       </button>
     </div>
   );
