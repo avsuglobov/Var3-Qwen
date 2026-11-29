@@ -1,6 +1,6 @@
 "use client";
 
-import { RefreshCw, Send } from "lucide-react";
+import { AlertTriangle, RefreshCw, Send } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -9,6 +9,9 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorState } from "@/components/ui/state";
 import { requestAiReply } from "@/lib/ai-client";
 import { DIALOG_REVIEW, analyticsKpis, reviewIsOk } from "@/lib/selectors/analytics";
+import { managerActivity, salesConversions, salesFunnel } from "@/lib/selectors/sales";
+import { useAgents, useReportsSettings, useSendReportNow, useSetReportInterval } from "@/lib/api/hooks";
+import { funnelBarTone } from "@/lib/selectors/sales";
 import { nowHM } from "@/lib/selectors/dialogs";
 import { useConversations, useLeads } from "@/lib/api/hooks";
 import { cn } from "@/lib/utils";
@@ -31,6 +34,11 @@ interface ChatMsg {
 export function AnalyticsView() {
   const leadsQ = useLeads();
   const convsQ = useConversations();
+  const agentsQ = useAgents();
+  const reportsQ = useReportsSettings();
+  const setInterval_ = useSetReportInterval();
+  const sendReport = useSendReportNow();
+  const [reportMsg, setReportMsg] = useState<{ text: string; kind: "status" | "alert" }>({ text: "", kind: "status" });
   const [messages, setMessages] = useState<ChatMsg[]>([
     { from: "ai", text: "Готов разобрать любой диалог или посчитать метрику качества (демо).", meta: "AI-РОП" }
   ]);
@@ -216,7 +224,168 @@ export function AnalyticsView() {
           </CardContent>
         </Card>
       </div>
+
+      <SalesSection leads={leads} convs={convsQ.data ?? []} agents={agentsQ.data ?? []} />
+      <ReportsSection
+        reports={reportsQ.data}
+        isLoading={reportsQ.isPending}
+        onInterval={(h) => setInterval_.mutate(h, { onSuccess: () => setReportMsg({ text: h === 0 ? "Периодическая отправка выключена" : h === 24 ? "Отчёт будет отправляться ежедневно (если настроен SMTP)" : "Отчёт будет отправляться еженедельно (если настроен SMTP)", kind: "status" }), onError: (e) => setReportMsg({ text: e.message, kind: "alert" }) })}
+        onSend={() => sendReport.mutate(undefined, { onSuccess: (d) => setReportMsg({ text: d.message, kind: d.ok ? "status" : "alert" }), onError: (e) => setReportMsg({ text: e.message, kind: "alert" }) })}
+        feedback={reportMsg}
+      />
     </div>
+  );
+}
+
+/* ------------------------------------------------------------ Продажи (этап 25) */
+
+/** Полоса воронки: доля от максимальной стадии, подписи стадий и стоимости. */
+function SalesSection({ leads, convs, agents }: { leads: ReturnType<typeof useLeads>["data"]; convs: NonNullable<ReturnType<typeof useConversations>["data"]>; agents: NonNullable<ReturnType<typeof useAgents>["data"]> }) {
+  const funnel = salesFunnel(leads ?? []);
+  const conv = salesConversions(leads ?? []);
+  const activity = managerActivity(leads ?? [], convs, agents);
+  const maxCount = Math.max(1, ...funnel.map((f) => f.count));
+  return (
+    <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[1fr_1.2fr]">
+      <Card>
+        <CardContent>
+          <div className="mb-3 flex min-w-0 flex-wrap items-center justify-between gap-2">
+            <h2 className="section-label">Воронка продаж и конверсии</h2>
+            {/* Этап 25: выгрузки CSV/XLSX — ссылки на /api/export/[collection] (менеджер и выше), скачивание с сессией */}
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11.5px] text-muted-foreground" data-testid="sales-export">
+              <span>Экспорт:</span>
+              {([["leads", "Лиды"], ["crm", "CRM"], ["tasks", "Задачи"], ["dialogs", "Диалоги"]] as const).map(([slug, label]) => (
+                <span key={slug} className="inline-flex items-center gap-1">
+                  <a className="underline decoration-dotted hover:text-foreground" href={`/api/export/${slug}?format=csv`} download data-testid={`sales-export-${slug}-csv`}>{label} CSV</a>
+                  <span aria-hidden>·</span>
+                  <a className="underline decoration-dotted hover:text-foreground" href={`/api/export/${slug}?format=xlsx`} download data-testid={`sales-export-${slug}-xlsx`}>XLSX</a>
+                </span>
+              ))}
+            </div>
+          </div>
+          <div className="space-y-2" data-testid="sales-funnel">
+            {funnel.map((f) => (
+              <div key={f.stageId} className="flex items-center gap-2.5">
+                <span className="w-24 shrink-0 text-[12.5px]">{f.name}</span>
+                <div className="h-5 min-w-0 flex-1 rounded-sm bg-muted/40" aria-hidden>
+                  <div className={cn("h-5 rounded-sm", funnelBarTone(f.stageId) === "accent" ? "bg-accent" : funnelBarTone(f.stageId) === "status" ? "bg-status" : funnelBarTone(f.stageId) === "critical" ? "bg-critical" : "bg-muted-foreground/50")} style={{ width: `${Math.round((f.count / maxCount) * 100)}%` }} />
+                </div>
+                <span className="w-28 shrink-0 text-right font-data text-xs text-muted-foreground" data-testid={`sales-funnel-${f.stageId}`}>
+                  {f.count}{f.value !== null ? ` · ${f.value.toLocaleString("ru-RU")}` : ""}
+                </span>
+              </div>
+            ))}
+          </div>
+          <div className="mt-3.5 grid grid-cols-3 gap-2 border-t pt-3" data-testid="sales-conversions">
+            {conv.map((c) => (
+              <div key={c.label} className="min-w-0">
+                <div className="text-[10.5px] text-muted-foreground">{c.label}</div>
+                <div className="text-lg font-semibold" data-testid={`sales-conv-${c.label.split(" ")[0]}`}>{c.rate}</div>
+              </div>
+            ))}
+          </div>
+          <p className="mt-2 text-[11px] text-muted-foreground">Конверсии — по текущей позиции лидов в воронке (лид, откатившийся назад, считается на своей стадии).</p>
+        </CardContent>
+      </Card>
+      <Card>
+        <CardContent>
+          <h2 className="section-label mb-3">Активность менеджеров</h2>
+          <div className="min-w-0 overflow-x-auto">
+            <table className="w-full min-w-[420px] text-left text-sm" data-testid="sales-activity">
+              <thead>
+                <tr className="border-b border-border text-[11px] uppercase tracking-wide text-muted-foreground">
+                  <th className="py-2 pr-3 font-medium">Агент-канал</th>
+                  <th className="py-2 pr-3 font-medium">Роль</th>
+                  <th className="py-2 pr-3 font-medium">Диалогов</th>
+                  <th className="py-2 pr-3 font-medium">Ответов человека</th>
+                  <th className="py-2 font-medium">Лидов</th>
+                </tr>
+              </thead>
+              <tbody>
+                {activity.map((a) => (
+                  <tr key={a.agent} className="border-b border-border last:border-b-0" data-testid="sales-activity-row">
+                    <td className="py-2.5 pr-3">{a.agent}</td>
+                    <td className="py-2.5 pr-3 text-muted-foreground">{a.role}</td>
+                    <td className="py-2.5 pr-3 font-data text-xs">{a.dialogs}</td>
+                    <td className="py-2.5 pr-3 font-data text-xs">{a.humanReplies}</td>
+                    <td className="py-2.5 font-data text-xs">{a.leads}</td>
+                  </tr>
+                ))}
+                {activity.length === 0 ? (
+                  <tr><td colSpan={5} className="py-3 text-muted-foreground">Агентов нет — активность появится после настройки каналов</td></tr>
+                ) : null}
+              </tbody>
+            </table>
+          </div>
+          <p className="mt-2 text-[11px] text-muted-foreground">Имя конкретного менеджера в сообщениях не хранится (роли: клиент/AI/человек), поэтому активность сводится по агентам-каналам; «ответы человека» — объём, обработанный сотрудниками.</p>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------ Отчёт на email (этап 25) */
+
+const INTERVALS: ReadonlyArray<{ h: 0 | 24 | 168; label: string }> = [
+  { h: 0, label: "Выкл" },
+  { h: 24, label: "Ежедневно" },
+  { h: 168, label: "Еженедельно" }
+];
+
+/** Секция «Отчёт на email»: интервал периодической отправки + «Отправить сейчас» + ошибка. */
+function ReportsSection({ reports, isLoading, onInterval, onSend, feedback }: {
+  reports?: { intervalHours: number; lastSentAt: number | null; lastError: { message: string; at: number } | null };
+  isLoading: boolean;
+  onInterval: (h: 0 | 24 | 168) => void;
+  onSend: () => void;
+  feedback: { text: string; kind: "status" | "alert" };
+}) {
+  if (isLoading || !reports) {
+    return (
+      <Card>
+        <CardContent>
+          <h2 className="section-label mb-2">Отчёт на email</h2>
+          <p className="text-[13px] text-muted-foreground" aria-busy="true">Загрузка настроек отчёта…</p>
+        </CardContent>
+      </Card>
+    );
+  }
+  const sent = reports.lastSentAt ? new Date(reports.lastSentAt).toLocaleString("ru-RU") : null;
+  return (
+    <Card>
+      <CardContent>
+        <h2 className="section-label mb-3">Отчёт на email</h2>
+        <div className="flex flex-wrap items-center gap-2" data-testid="reports-controls">
+          {INTERVALS.map((i) => (
+            <Button key={i.h} size="sm" variant={reports.intervalHours === i.h ? "default" : "secondary"} aria-pressed={reports.intervalHours === i.h} data-testid={`report-interval-${i.h}`} onClick={() => onInterval(i.h)}>
+              {i.label}
+            </Button>
+          ))}
+          <Button size="sm" variant="secondary" data-testid="report-send-now" onClick={onSend}>
+            Отправить сейчас
+          </Button>
+        </div>
+        <p className="mt-2 text-[12px] text-muted-foreground" data-testid="reports-state">
+          {reports.intervalHours === 0
+            ? "Периодическая отправка выключена — отчёт доступен кнопкой «Отправить сейчас»."
+            : reports.intervalHours === 24
+              ? "Отчёт отправляется раз в 24 часа (получатели — как в SMTP-настройках уведомлений)."
+              : "Отчёт отправляется раз в 7 дней (получатели — как в SMTP-настройках уведомлений)."}
+          {sent ? ` Последняя отправка: ${sent}.` : ""}
+        </p>
+        {reports.lastError ? (
+          <p role="alert" className="mt-1.5 flex items-start gap-1.5 text-[12px]" data-testid="reports-lasterror">
+            <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-critical" aria-hidden />
+            <span>{reports.lastError.message}</span>
+          </p>
+        ) : null}
+        {feedback.text ? (
+          <p role={feedback.kind === "alert" ? "alert" : "status"} className={cn("mt-1.5 text-[12px]", feedback.kind === "alert" ? "text-destructive" : "text-muted-foreground")} data-testid="reports-feedback">
+            {feedback.text}
+          </p>
+        ) : null}
+      </CardContent>
+    </Card>
   );
 }
 

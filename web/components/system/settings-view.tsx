@@ -673,7 +673,12 @@ function CalendarSettingsTab() {
                 {a.url} · {a.user} · пароль {a.passMask}
               </div>
               {state.lastSync[a.id] && <div className="text-[11.5px] text-muted-foreground" data-testid={`caldav-lastsync-${a.id}`}>Последний синк: {fmtSync(state.lastSync[a.id])}</div>}
-              {state.lastError[a.id] && <p role="alert" className="text-[11.5px] text-destructive" data-testid={`caldav-lasterror-${a.id}`}>{state.lastError[a.id].message}</p>}
+              {state.lastError[a.id] && (
+                <p role="alert" className="flex items-start gap-1.5 text-[11.5px]" data-testid={`caldav-lasterror-${a.id}`}>
+                  <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-critical" aria-hidden />
+                  <span>{state.lastError[a.id].message}</span>
+                </p>
+              )}
             </div>
           ))}
         </div>
