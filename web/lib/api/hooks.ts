@@ -30,6 +30,7 @@ export const qk = {
   certificates: ["certificates"] as const,
   integrationRuns: ["integrationRuns"] as const,
   emails: ["emails"] as const,
+  tgMessages: ["tgMessages"] as const,
   authStatus: ["authStatus"] as const,
   users: ["users"] as const
 };
@@ -681,5 +682,136 @@ export function useMailReply() {
     mutationFn: ({ id, text }: { id: string; text: string }) =>
       integrationFetch<{ ok: boolean; to: string }>(`/api/mail/${encodeURIComponent(id)}/reply`, { method: "POST", body: JSON.stringify({ text }) }),
     onSettled: () => void qc.invalidateQueries({ queryKey: qk.emails })
+  });
+}
+
+/* ------------------------------------------------------------ Telegram (этап 22) */
+
+/** Бот Telegram, как его отдаёт сервер: токен заменён маской tokenMask. */
+export interface TgBotView {
+  id: string;
+  name: string;
+  botUsername?: string;
+  tokenMask: string;
+}
+
+export interface TgBotsState {
+  bots: TgBotView[];
+  pollIntervalSec: number;
+  transport: "long-polling" | "webhook";
+  aiFlags: { summary: boolean; classify: boolean; draft: boolean };
+  lastError: Record<string, { message: string; at: number }>;
+}
+
+export interface TgTestResult {
+  ok: boolean;
+  bot: { name: string; username: string | null; id: number } | null;
+  message: string;
+}
+
+export interface TgPollResultView {
+  bots: number;
+  fetched: number;
+  leadsCreated: number;
+  errors: Record<string, string>;
+}
+
+/** Входящие сообщения Telegram коллекции TG_MESSAGES (создание — только на сервере, клиент читает и правит статус/лида). */
+export const useTgMessages = () => useQuery({ queryKey: qk.tgMessages, queryFn: () => getApi().tgMessages.list() });
+
+export const useTgBots = () =>
+  useQuery({ queryKey: ["tgBots"], queryFn: () => integrationFetch<TgBotsState>("/api/telegram/bots") });
+
+export function useCreateTgBot() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (bot: Record<string, unknown>) =>
+      integrationFetch<{ ok: boolean; bot: TgBotView }>("/api/telegram/bots", { method: "POST", body: JSON.stringify(bot) }),
+    onSettled: () => qc.invalidateQueries({ queryKey: ["tgBots"] })
+  });
+}
+
+export function useUpdateTgBot() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, patch }: { id: string; patch: Record<string, unknown> }) =>
+      integrationFetch<{ ok: boolean; bot: TgBotView }>(`/api/telegram/bots/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify(patch) }),
+    onSettled: () => qc.invalidateQueries({ queryKey: ["tgBots"] })
+  });
+}
+
+export function useDeleteTgBot() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) =>
+      integrationFetch<{ ok: boolean }>(`/api/telegram/bots/${encodeURIComponent(id)}`, { method: "DELETE" }),
+    onSettled: () => qc.invalidateQueries({ queryKey: ["tgBots"] })
+  });
+}
+
+/** «Проверить соединение»: getMe бота; сбой возвращается в результате (честный итог). */
+export function useTestTgBot() {
+  return useMutation({
+    mutationFn: (id: string) =>
+      integrationFetch<TgTestResult>(`/api/telegram/bots/${encodeURIComponent(id)}/test`, { method: "POST" })
+  });
+}
+
+export function useSaveTgSettings() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (patch: { pollIntervalSec?: number; aiFlags?: { summary: boolean; classify: boolean; draft: boolean } }) =>
+      integrationFetch<{ ok: boolean }>("/api/telegram/settings", { method: "PUT", body: JSON.stringify(patch) }),
+    onSettled: () => void qc.invalidateQueries({ queryKey: ["tgBots"] })
+  });
+}
+
+/** «Проверить Telegram сейчас»: тот же тик, что у планировщика, с немедленным результатом. */
+export function useTgPoll() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => integrationFetch<TgPollResultView>("/api/telegram/poll", { method: "POST" }),
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: qk.tgMessages });
+      void qc.invalidateQueries({ queryKey: qk.leads });
+    }
+  });
+}
+
+export type TgAiAction = "summary" | "classify" | "draft";
+export interface TgAiView {
+  action: TgAiAction;
+  text: string;
+  source: "llm" | "scripted";
+  note: string;
+}
+
+export function useTgAi() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, action, tone }: { id: string; action: TgAiAction; tone?: string }) =>
+      integrationFetch<TgAiView>(`/api/telegram/${encodeURIComponent(id)}/ai`, { method: "POST", body: JSON.stringify({ action, ...(tone ? { tone } : {}) }) }),
+    onSettled: (_data, _err, vars) => {
+      if (vars.action === "classify") void qc.invalidateQueries({ queryKey: qk.tgMessages });
+    }
+  });
+}
+
+/** Правка Telegram-сообщения (статус, привязка лида) — через общий REST коллекции TG_MESSAGES. */
+export function useUpdateTgMessage() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, patch }: { id: string; patch: Record<string, unknown> }) =>
+      getApi().tgMessages.update(id, patch),
+    onSettled: () => void qc.invalidateQueries({ queryKey: qk.tgMessages })
+  });
+}
+
+export function useTgReply() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, text }: { id: string; text: string }) =>
+      integrationFetch<{ ok: boolean; to: string }>(`/api/telegram/${encodeURIComponent(id)}/reply`, { method: "POST", body: JSON.stringify({ text }) }),
+    onSettled: () => void qc.invalidateQueries({ queryKey: qk.tgMessages })
   });
 }

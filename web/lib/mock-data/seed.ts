@@ -655,6 +655,7 @@ export const SEED_DATA: DbSnapshot = {
     }
   ],
   "EMAILS": [],
+  "TG_MESSAGES": [],
   "COMPANY_PROFILE": {
     "name": "Демо-компания",
     "about": "Демо-описание деятельности для контекста AI-сотрудников.",

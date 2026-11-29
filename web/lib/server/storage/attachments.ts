@@ -29,7 +29,8 @@ export function blobRefId(data: string): string {
 
 type ConversationLike = { messages?: Array<{ attachments?: Array<{ data?: string }> | null }> };
 type EmailLike = { attachments?: Array<{ data?: string }> | null };
-type SnapshotLike = { CONVERSATIONS?: unknown; EMAILS?: unknown };
+type TgMessageLike = { attachments?: Array<{ data?: string }> | null };
+type SnapshotLike = { CONVERSATIONS?: unknown; EMAILS?: unknown; TG_MESSAGES?: unknown };
 
 export interface ExtractResult {
   /** Снимок с заменёнными ссылками (та же строка, если вложений нет). */
@@ -40,12 +41,12 @@ export interface ExtractResult {
 
 /**
  * Внутрь: base64 → `blob:<id>`, байты через putBlob. Некорректный base64 или уже-ссылка остаются как есть.
- * Строка без "CONVERSATIONS" и "EMAILS" (fault-флаги, прочие ключи) возвращается без изменений.
- * Этап 21: обрабатываются и вложения диалогов (messages[].attachments), и вложения писем (attachments).
+ * Строка без "CONVERSATIONS", "EMAILS" и "TG_MESSAGES" (fault-флаги, прочие ключи) возвращается без изменений.
+ * Этап 21: вложения писем (attachments). Этап 22: медиа Telegram-сообщений (TG_MESSAGES) — наравне.
  */
 export function extractBlobs(snapshot: string, putBlob: (id: string, bytes: Buffer) => void): ExtractResult {
   const refs = new Set<string>();
-  if (!snapshot.includes('"CONVERSATIONS"') && !snapshot.includes('"EMAILS"')) return { snapshot, refs };
+  if (!snapshot.includes('"CONVERSATIONS"') && !snapshot.includes('"EMAILS"') && !snapshot.includes('"TG_MESSAGES"')) return { snapshot, refs };
   let parsed: SnapshotLike;
   try {
     parsed = JSON.parse(snapshot) as SnapshotLike;
@@ -80,10 +81,15 @@ export function extractBlobs(snapshot: string, putBlob: (id: string, bytes: Buff
       for (const att of mail?.attachments ?? []) put(att);
     }
   }
+  if (Array.isArray(parsed.TG_MESSAGES)) {
+    for (const tg of parsed.TG_MESSAGES as TgMessageLike[]) {
+      for (const att of tg?.attachments ?? []) put(att);
+    }
+  }
   return { snapshot: changed ? JSON.stringify(parsed) : snapshot, refs };
 }
 
-/** Наружу: `blob:<id>` → base64 (через getBlob); blob недоступен — поле data убирается. Этап 21: письма обрабатываются наравне с диалогами. */
+/** Наружу: `blob:<id>` → base64 (через getBlob); blob недоступен — поле data убирается. Этап 21: письма; этап 22: Telegram-сообщения — наравне с диалогами. */
 export function hydrateBlobs(stored: string, getBlob: (id: string) => Buffer | null): string {
   if (!stored.includes(BLOB_PREFIX)) return stored;
   let parsed: SnapshotLike;
@@ -114,6 +120,11 @@ export function hydrateBlobs(stored: string, getBlob: (id: string) => Buffer | n
   if (Array.isArray(parsed.EMAILS)) {
     for (const mail of parsed.EMAILS as EmailLike[]) {
       for (const att of mail?.attachments ?? []) hydrate(att);
+    }
+  }
+  if (Array.isArray(parsed.TG_MESSAGES)) {
+    for (const tg of parsed.TG_MESSAGES as TgMessageLike[]) {
+      for (const att of tg?.attachments ?? []) hydrate(att);
     }
   }
   return changed ? JSON.stringify(parsed) : stored;
