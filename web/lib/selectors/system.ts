@@ -38,6 +38,7 @@ export const SETTINGS_TABS = [
   { id: "notifications", label: "Уведомления" },
   { id: "mail", label: "Почта" },
   { id: "telegram", label: "Telegram" },
+  { id: "calendar", label: "Календарь" },
   { id: "tariff", label: "Тариф" },
   { id: "data", label: "Данные" }
 ] as const;
@@ -70,7 +71,9 @@ export const NOTIFICATION_TOGGLES: readonly NotificationToggle[] = [
   { key: "Согласование документа", def: true },
   { key: "Ошибка агента (КРИТИЧНО)", def: false },
   // Этап 20: событие «итог синхронизации» — пятый тумблер; по умолчанию выключен (авто-синк раз в 15 минут — не спамить)
-  { key: "Итог синхронизации", def: false }
+  { key: "Итог синхронизации", def: false },
+  // Этап 24: напоминания о дедлайнах задач письмом (шина: task.due → SMTP-маппинг); включён по умолчанию
+  { key: "Дедлайн задачи", def: true }
 ];
 
 /** Значения полей «Профиля» и «Компании» — fieldRow() прототипа (статичные демо-значения). */

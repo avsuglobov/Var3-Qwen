@@ -78,7 +78,7 @@ export function CalendarView() {
   if (loading) {
     return (
       <div className="min-w-0 space-y-6">
-        <Header y={y} m={m} offset={monthOffset} onOffset={() => undefined} onExport={() => undefined} />
+        <Header y={y} m={m} offset={monthOffset} onOffset={() => undefined} onExport={() => undefined} onExportServer={() => undefined} />
         <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[1.6fr_1fr]" aria-busy="true" aria-label="Загрузка календаря">
           <Skeleton className="h-96" />
           <Skeleton className="h-96" />
@@ -89,7 +89,7 @@ export function CalendarView() {
   if (error) {
     return (
       <div className="min-w-0 space-y-6">
-        <Header y={y} m={m} offset={monthOffset} onOffset={() => undefined} onExport={() => undefined} />
+        <Header y={y} m={m} offset={monthOffset} onOffset={() => undefined} onExport={() => undefined} onExportServer={() => undefined} />
         <ErrorState message={error.message} onRetry={() => void eventsQ.refetch()} />
       </div>
     );
@@ -100,7 +100,7 @@ export function CalendarView() {
 
   return (
     <div className="min-w-0 space-y-6">
-      <Header y={y} m={m} offset={monthOffset} onOffset={setMonthOffset} onExport={exportICS} />
+      <Header y={y} m={m} offset={monthOffset} onOffset={setMonthOffset} onExport={exportICS} onExportServer={() => window.open("/api/calendar/ics", "_blank")} />
 
       {feedback.text ? (
         <p role={feedback.kind} aria-live="polite" className="text-[13px]" data-testid="calendar-feedback">
@@ -208,13 +208,15 @@ function Header({
   m,
   offset,
   onOffset,
-  onExport
+  onExport,
+  onExportServer
 }: {
   y: number;
   m: number;
   offset: number;
   onOffset: (next: number) => void;
   onExport: () => void;
+  onExportServer: () => void;
 }) {
   return (
     <header className="min-w-0">
@@ -236,6 +238,11 @@ function Header({
         <Button variant="secondary" size="sm" onClick={onExport} title={"Скачать " + ICS_FILENAME + " (" + APP_NAME + ")"} data-testid="calendar-export">
           <Download className="size-3.5" aria-hidden />
           .ics
+        </Button>
+        {/* Этап 24: серверный экспорт — события + дедлайны задач одним VCALENDAR; файл открывается отдельным запросом с сессией. */}
+        <Button variant="secondary" size="sm" onClick={onExportServer} title="Серверный экспорт: события календаря + дедлайны задач (для подписки во внешнем календаре)" data-testid="calendar-export-server">
+          <Download className="size-3.5" aria-hidden />
+          .ics с сервера
         </Button>
       </div>
     </header>
