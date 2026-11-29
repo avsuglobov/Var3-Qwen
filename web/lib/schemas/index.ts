@@ -46,6 +46,12 @@ export const leadSchema = z.object({
   note: optText,
   /** E-mail контакта (этап 21): сопоставление отправителей писем с лидами; у старых записей поля нет. */
   email: optText,
+  /** Телефон контакта (этап 22): третья ступень сопоставления Telegram-сообщений с лидами (chat_id → username → phone); у старых записей поля нет. */
+  phone: optText,
+  /** Chat id Telegram-лида (этап 22): первая ступень сопоставления сообщений с лидами. */
+  telegramChatId: optText,
+  /** @username Telegram-лида (этап 22): вторая ступень сопоставления (без @, без учёта регистра). */
+  telegramUsername: optText,
   events: z.array(leadEventSchema)
 });
 
@@ -265,6 +271,47 @@ export const emailSchema = z.object({
 export type Email = z.infer<typeof emailSchema>;
 export type MailAttachment = z.infer<typeof mailAttachmentSchema>;
 
+/* ---------------------------------------------------------------- Telegram-сообщения (этап 22) */
+/** Статус сообщения Telegram-инбокса — те же статусы, что у писем (единая модель каналов). */
+export const TG_STATUSES = ["Новое", "В работе", "Обработано"] as const;
+export const tgStatus = z.enum(TG_STATUSES);
+
+/** Лимиты Telegram-сообщений (этап 22): медиа на сообщение — до 10 (альбом), каждое до 10 МБ в blob; текст — до 4096 знаков (лимит Telegram). */
+export const MAX_TG_ATTACHMENTS = 10;
+export const MAX_TG_ATTACHMENT_BYTES = 10 * 1_048_576;
+export const MAX_TG_BODY = 4096;
+
+export const tgMessageSchema = z.object({
+  id,
+  /** Бот (блок telegram в secrets.json), через которого получено сообщение. */
+  botId: z.string().max(60),
+  /** Chat id Telegram (строкой; у Telegram он может превышать Number.MAX_SAFE_INTEGER в будущих версиях). */
+  chatId: z.string().max(60),
+  /** Тип чата: private | group | supergroup | channel. */
+  chatType: z.string().max(20),
+  /** message_id со стороны Telegram: защита от повторной загрузки. */
+  messageId: z.string().max(40),
+  /** Отправитель в человекочитаемом виде: «Имя (@username)» или просто имя. */
+  from: z.string().max(500),
+  /** @username отправителя (без @); null — не задан у пользователя Telegram. */
+  username: optText,
+  /** Момент сообщения, мс с эпохи (date из апдейта, сек → мс). */
+  date: z.number().int(),
+  /** Текст сообщения или подпись медиа; null — сообщение без текста (только медиа). */
+  text: z.string().max(MAX_TG_BODY).nullish(),
+  status: tgStatus,
+  /** Привязка к лиду CRM (сопоставление chat_id → username → phone или вручную из карточки). */
+  leadId: z.string().max(40).nullish(),
+  /** Категория классификации; null — ещё не классифицировано. */
+  category: mailCategory.nullish(),
+  /** Источник классификации: "llm" или "scripted" (честная пометка, как в этапах 16/21). */
+  categorySource: optText,
+  /** Медиа: фото (крупнейший размер), документы, голос — до 10 шт., каждое ≤10 МБ в blob (крупнее — только метаданные). */
+  attachments: z.array(mailAttachmentSchema).max(MAX_TG_ATTACHMENTS)
+});
+
+export type TgMessage = z.infer<typeof tgMessageSchema>;
+
 /* ---------------------------------------------------------------- коллекции и снимок хранилища */
 export const COLLECTION_SCHEMAS = {
   LEADS: leadSchema,
@@ -277,7 +324,8 @@ export const COLLECTION_SCHEMAS = {
   AGENTS: agentSchema,
   COURSES: courseSchema,
   CERTIFICATES: certificateSchema,
-  EMAILS: emailSchema
+  EMAILS: emailSchema,
+  TG_MESSAGES: tgMessageSchema
 } as const;
 
 /** COMPANY_PROFILE — одиночная запись (объект, без id): валидируется companyProfileSchema отдельно (load/import/API). */
@@ -298,6 +346,7 @@ export interface DbSnapshot {
   COURSES: Course[];
   CERTIFICATES: Certificate[];
   EMAILS: Email[];
+  TG_MESSAGES: TgMessage[];
   COMPANY_PROFILE: CompanyProfile;
 }
 

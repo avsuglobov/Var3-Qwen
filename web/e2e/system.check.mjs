@@ -190,7 +190,7 @@ async function main() {
     // ================= Настройки
     await open("/settings");
     check("шапка: «Настройки», «Профиль, компания, роли, каналы, уведомления, тариф»", (await page.locator("h1").innerText()) === "Настройки" && /Профиль, компания, роли, каналы, уведомления, тариф/.test(await page.locator("main").innerText()));
-    check("7+1 вкладок: 8 после этапа 21, активна «Профиль»", (await page.locator("[data-testid=settings-tabs] button").count()) === 8 && (await page.locator("[data-testid=settings-tab-profile]").getAttribute("aria-pressed")) === "true");
+    check("7+2 вкладок: 9 после этапа 22, активна «Профиль»", (await page.locator("[data-testid=settings-tabs] button").count()) === 9 && (await page.locator("[data-testid=settings-tab-profile]").getAttribute("aria-pressed")) === "true");
     check("профиль: «ВВ», «demo@ai-workspace», «UTC+3 Москва»", (await page.locator("[data-testid=settings-field-name]").inputValue()) === "ВВ" && (await page.locator("[data-testid=settings-field-email]").inputValue()) === "demo@ai-workspace" && (await page.locator("[data-testid=settings-field-tz]").inputValue()) === "UTC+3 Москва");
     await page.locator("[data-testid=settings-tab-company]").click();
     check("компания: «Демо-компания», «demo.site», «Демо-описание.»", (await page.locator("[data-testid=settings-company-name]").inputValue()) === "Демо-компания" && (await page.locator("[data-testid=settings-company-site]").inputValue()) === "demo.site" && (await page.locator("[data-testid=settings-company-about]").inputValue()) === "Демо-описание.");
@@ -238,6 +238,36 @@ async function main() {
     await page.locator(`[data-testid=settings-mail-delete-${mailApiState.accounts[0].id}]`).click();
     await waitFor(async () => (await (await fetch(BASE + "/api/mail/accounts")).json()).accounts.length === 0);
     check("этап 21 почта: удаление аккаунта вместе с курсорами", (await (await fetch(BASE + "/api/mail/accounts")).json()).accounts.length === 0);
+
+    // вкладка «Telegram» (этап 22): боты, маска токена, интервал опроса, флаги AI
+    await page.locator("[data-testid=settings-tab-telegram]").click();
+    await page.waitForSelector("[data-testid=settings-tg-name]");
+    await waitFor(async () => (await page.locator("main").innerText()).includes("Ботов нет"));
+    check("этап 22 telegram: пустой список и подсказка", (await page.locator("[data-testid=settings-tg-bots]").count()) === 0 && (await page.locator("main").innerText()).includes("Ботов нет"));
+    await page.locator("[data-testid=settings-tg-name]").fill("Бот продаж");
+    await page.locator("[data-testid=settings-tg-token]").fill("1234567890:AAE2e-token-1234567890");
+    await page.locator("[data-testid=settings-tg-save]").click();
+    await page.waitForSelector("[data-testid=settings-tg-bot]", { timeout: 8000 });
+    const tgBotText = await page.locator("[data-testid=settings-tg-bot]").innerText();
+    const tgMain = await page.locator("main").innerText();
+    check("этап 22 telegram: бот добавлен, токен маской «••••7890», лимиты в подсказке", tgBotText.includes("AAE2e-token") === false && tgBotText.includes("••••7890") && tgMain.includes("60 сообщений в час") && tgMain.includes("3 секунды"));
+    const tgApiState = await (await fetch(BASE + "/api/telegram/bots")).json();
+    check("этап 22 telegram: секрет не покидает сервер (в JSON только tokenMask)", tgApiState.bots.length === 1 && !JSON.stringify(tgApiState).includes("AAE2e-token") && tgApiState.bots[0].tokenMask.endsWith("7890"));
+    await page.locator("[data-testid=settings-tg-flag-summary]").click();
+    await waitFor(async () => (await page.locator("[data-testid=settings-tg-flag-summary]").getAttribute("aria-checked")) === "false" && (await (await fetch(BASE + "/api/telegram/settings")).json()).aiFlags.summary === false);
+    check("этап 22 telegram: флаг «Саммари» выключен и сохранён на сервере", (await page.locator("[data-testid=settings-tg-flag-summary]").getAttribute("aria-checked")) === "false" && (await (await fetch(BASE + "/api/telegram/settings")).json()).aiFlags.summary === false);
+    await page.reload();
+    await page.locator("[data-testid=settings-tab-telegram]").click();
+    await page.waitForSelector("[data-testid=settings-tg-flag-summary]");
+    check("этап 22 telegram: флаг переживает перезагрузку (выключен)", (await page.locator("[data-testid=settings-tg-flag-summary]").getAttribute("aria-checked")) === "false");
+    await page.locator("[data-testid=settings-tg-flag-summary]").click(); // вернуть в дефолт true
+    await page.locator("[data-testid=settings-tg-interval]").fill("15");
+    await page.locator("[data-testid=settings-tg-interval-save]").click();
+    await waitFor(async () => (await (await fetch(BASE + "/api/telegram/settings")).json()).pollIntervalSec === 15);
+    check("этап 22 telegram: интервал опроса 15 с сохранён на сервере", (await (await fetch(BASE + "/api/telegram/settings")).json()).pollIntervalSec === 15);
+    await page.locator(`[data-testid=settings-tg-delete-${tgApiState.bots[0].id}]`).click();
+    await waitFor(async () => (await (await fetch(BASE + "/api/telegram/bots")).json()).bots.length === 0);
+    check("этап 22 telegram: удаление бота вместе с курсором", (await (await fetch(BASE + "/api/telegram/bots")).json()).bots.length === 0);
 
     await page.locator("[data-testid=settings-tab-tariff]").click();
     const tariffText = await page.locator("main").innerText();

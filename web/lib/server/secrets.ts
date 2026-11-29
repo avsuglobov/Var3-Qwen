@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { credentialsFileSchema, type AiBlock, type AuthBlock, type CredentialsFile, type MailBlock, type NotificationsBlock } from "@/lib/integrations/types";
+import { credentialsFileSchema, type AiBlock, type AuthBlock, type CredentialsFile, type MailBlock, type NotificationsBlock, type TelegramBlock } from "@/lib/integrations/types";
 
 /**
  * Хранилище ключей внешних сервисов (этап 8): файл `.data/secrets.json` рядом со снимком,
@@ -115,6 +115,21 @@ export function readMailBlock(): MailBlock | null {
 export function writeMailBlock(mail: MailBlock): void {
   const file = readCredentials();
   file.mail = mail;
+  writeCredentials(file);
+}
+
+/**
+ * Блок Telegram-канала (этап 22): боты с токенами, интервал опроса, флаги AI, курсоры.
+ * Блока нет — канал не настроен: вкладка «Telegram» пуста, опрос не выполняется.
+ */
+export function readTelegramBlock(): TelegramBlock | null {
+  return readCredentials().telegram ?? null;
+}
+
+/** Атомарно сохраняет блок Telegram-канала целиком (маршруты /api/telegram/*, планировщик). */
+export function writeTelegramBlock(telegram: TelegramBlock): void {
+  const file = readCredentials();
+  file.telegram = telegram;
   writeCredentials(file);
 }
 
