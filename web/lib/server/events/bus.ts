@@ -1,0 +1,169 @@
+import { randomUUID } from "node:crypto";
+import type { Role } from "@/lib/server/auth";
+import { notifyEvent, type NotifyEvent } from "@/lib/server/notify";
+import type { SocketFactory } from "@/lib/server/notify/smtp";
+import { readEventsBlock, writeEventsBlock } from "@/lib/server/secrets";
+import { getServerStore } from "@/lib/server/store";
+
+/**
+ * Внутренняя шина событий (этап 23): единая точка emitEvent — запись в коллекцию
+ * NOTIFICATIONS (колокольчик) и разветвление доставок: email через SMTP-движок этапа 20
+ * (код события маппится на событие этапа 20 — тумблеры «Уведомлений» остаются совместимыми)
+ * и webhook POST на настроенные URL (до 3, таймаут 10 с, fire-and-forget; подпись HMAC и
+ * ретраи — этап 24, честно; push — вне этапа, «опционально» по дорожной карте).
+ * Подписки по роли: у каждого кода минимальная роль видимости — запись с roles видна в
+ * колокольчике только этим ролям (фильтрует GET /api/events); записи нет — всем.
+ * Шина никогда не роняет вызвавший поток: каждая доставка в try/catch, сбои — в лог и
+ * webhookLastError блока events (показывается в Настройках → Уведомления).
+ */
+
+/** Коды событий шины (этап 23, дорожная карта): ключи записываются в поле type NOTIFICATIONS. */
+export const EVENT_CODES = [
+  "lead.created",
+  "handoff.requested",
+  "email.received",
+  "telegram.received",
+  "task.due",
+  "ai.reply.ready",
+  "agent.error",
+  "sync.finished"
+] as const;
+export type EventCode = (typeof EVENT_CODES)[number];
+
+export interface EventDef {
+  /** Человекочитаемое название — в UI «Настроек» и в теле webhook. */
+  readonly title: string;
+  /** Минимальная роль видимости в колокольчике (подписки по роли, решение этапа 23). */
+  readonly minRole: Role;
+  /** Маппинг на письмо этапа 20; нет — email-доставки у кода нет. */
+  readonly smtp?: NotifyEvent;
+}
+
+export const EVENT_DEFS: Record<EventCode, EventDef> = {
+  "lead.created": { title: "Новый лид", minRole: "viewer", smtp: "Новый лид" },
+  "handoff.requested": { title: "Передача менеджеру", minRole: "viewer", smtp: "Передача менеджеру" },
+  "email.received": { title: "Входящее письмо", minRole: "viewer" },
+  "telegram.received": { title: "Сообщение Telegram", minRole: "viewer" },
+  "task.due": { title: "Дедлайн задачи", minRole: "viewer" },
+  "ai.reply.ready": { title: "Ответ AI готов", minRole: "viewer" },
+  "agent.error": { title: "Ошибка агента (КРИТИЧНО)", minRole: "admin", smtp: "Ошибка агента (КРИТИЧНО)" },
+  "sync.finished": { title: "Итог синхронизации", minRole: "manager", smtp: "Итог синхронизации" }
+};
+
+/** Кому видно событие с данной минимальной ролью; undefined — всем (поле roles у записи отсутствует). */
+export function rolesVisibleTo(minRole: Role): Exclude<Role, "viewer">[] | undefined {
+  if (minRole === "viewer") return undefined;
+  return minRole === "manager" ? ["admin", "manager"] : ["admin"];
+}
+
+/** Видна ли запись колокольчика роли сессии (учитывая, что поля roles может не быть). */
+export function notificationVisibleTo(roles: string[] | undefined, role: Role): boolean {
+  if (!roles || roles.length === 0) return true;
+  return roles.includes(role);
+}
+
+export interface EmitOptions {
+  /** Текст записи колокольчика / тела webhook (обрезается до 2000 знаков схемой). */
+  text: string;
+  /** Тема и строки письма для SMTP-доставки; у кодов без smtp-маппинга игнорируется. */
+  smtp?: { subject: string; lines: string[] };
+  /** Инъекция сокета для юнит-тестов SMTP (этап 20) — без сети. */
+  socketFactory?: SocketFactory;
+  /** Инъекция fetch для юнит-тестов webhook — без сети. */
+  fetchImpl?: typeof fetch;
+}
+
+/** Таймаут одного webhook-вызова (медленный приёмник не подвешивает шину). */
+const WEBHOOK_TIMEOUT_MS = 10_000;
+
+/**
+ * Публикует событие: колокольчик (по тумблеру bell, дефолт вкл) + SMTP (по маппингу и
+ * тумблерам этапа 20) + webhook (по тумблеру webhook, дефолт выкл, и включённому блоку
+ * webhooks). Возвращает число записанных в колокольчик уведомлений (0 или 1 — для тестов).
+ */
+export async function emitEvent(code: EventCode, opts: EmitOptions): Promise<number> {
+  const def = EVENT_DEFS[code];
+  const block = readEventsBlock();
+  const toggles = block?.toggles?.[code];
+  const bell = toggles?.bell ?? true;
+  const webhook = toggles?.webhook ?? false;
+  let written = 0;
+
+  if (bell) {
+    try {
+      await getServerStore().api.notifications.create({
+        id: `NT-${randomUUID().slice(0, 8)}`,
+        text: opts.text.slice(0, 2000),
+        time: new Date().toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" }),
+        type: code,
+        read: false,
+        roles: rolesVisibleTo(def.minRole)
+      });
+      written = 1;
+    } catch (e) {
+      const message = e instanceof Error ? e.message : "неизвестная ошибка хранилища";
+      console.warn(`[events] ${code}: запись колокольчика не сохранена: ${message.slice(0, 200)}`);
+    }
+  }
+
+  if (def.smtp && opts.smtp) {
+    void notifyEvent(def.smtp, { subject: opts.smtp.subject, lines: opts.smtp.lines }, opts.socketFactory);
+  }
+
+  if (webhook && block?.webhooks?.enabled && block.webhooks.urls.length > 0) {
+    void deliverWebhooks(block.webhooks.urls, { code, title: def.title, text: opts.text, at: Date.now() }, opts.fetchImpl);
+  }
+
+  return written;
+}
+
+export interface WebhookPayload {
+  code: string;
+  title: string;
+  text: string;
+  at: number;
+}
+
+/** POST на все URL параллельно; любой сбой — webhookLastError блока events (Настройки показывают). */
+export async function deliverWebhooks(urls: readonly string[], body: WebhookPayload, fetchImpl?: typeof fetch): Promise<void> {
+  const doFetch = fetchImpl ?? fetch;
+  try {
+    const results = await Promise.allSettled(
+      urls.map(async (url) => {
+        const res = await doFetch(url, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(body),
+          signal: AbortSignal.timeout(WEBHOOK_TIMEOUT_MS)
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      })
+    );
+    const failed = results
+      .filter((r): r is PromiseRejectedResult => r.status === "rejected")
+      .map((r) => (r.reason instanceof Error ? r.reason.message : String(r.reason)).slice(0, 120));
+    if (failed.length > 0) {
+      saveWebhookError(failed.join("; "));
+    } else {
+      clearWebhookError();
+    }
+  } catch (e) {
+    saveWebhookError(e instanceof Error ? e.message : "неизвестная ошибка webhook");
+  }
+}
+
+/** Фиксирует последнюю ошибку webhook-доставки (Настройки → Уведомления). */
+export function saveWebhookError(message: string): void {
+  try {
+    const block = readEventsBlock();
+    writeEventsBlock({ ...block, webhookLastError: { message: message.slice(0, 300), at: Date.now() } });
+  } catch {
+    /* secrets-файл недоступен — уже залогировано */
+  }
+}
+
+/** Успешная доставка гасит прошлую ошибку. */
+export function clearWebhookError(): void {
+  const block = readEventsBlock();
+  if (block?.webhookLastError) writeEventsBlock({ ...block, webhookLastError: undefined });
+}

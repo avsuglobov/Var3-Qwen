@@ -1,7 +1,7 @@
 import { errorResponse, readJsonBody } from "@/lib/server/store";
 import { repoOf } from "@/lib/server/routes";
 import { guardApi } from "@/lib/server/auth";
-import { notifyEvent } from "@/lib/server/notify";
+import { emitEvent } from "@/lib/server/events/bus";
 
 type Ctx = { params: Promise<{ collection: string; id: string }> };
 
@@ -30,9 +30,13 @@ export async function PUT(req: Request, ctx: Ctx) {
     const updated = await repoOf(collection).update(id, patch);
     if (collection === "dialogs" && patch.mode === "human") {
       const contact = typeof (updated as { contactName?: unknown }).contactName === "string" ? (updated as { contactName: string }).contactName : "";
-      void notifyEvent("Передача менеджеру", {
-        subject: `Диалог ${id} передан менеджеру`,
-        lines: [contact ? `Клиент: ${contact}.` : `Диалог: ${id}.`, "Диалог переведён из режима «ИИ отвечает» в режим менеджера — требуется ответ."]
+      // Этап 23: событие handoff.requested в шину — колокольчик + webhook; письмо — маппинг на «Передача менеджеру» этапа 20.
+      void emitEvent("handoff.requested", {
+        text: `Диалог ${id} передан менеджеру${contact ? ` — клиент ${contact}` : ""}: требуется ответ`,
+        smtp: {
+          subject: `Диалог ${id} передан менеджеру`,
+          lines: [contact ? `Клиент: ${contact}.` : `Диалог: ${id}.`, "Диалог переведён из режима «ИИ отвечает» в режим менеджера — требуется ответ."]
+        }
       });
     }
     return Response.json(updated);

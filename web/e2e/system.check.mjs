@@ -482,6 +482,35 @@ async function main() {
     await page.waitForFunction(() => (document.querySelector("[data-testid=settings-smtp-feedback]")?.textContent ?? "").includes("не отправлено"), { timeout: 15000 });
     check("этап 20: тестовая отправка к несуществующему серверу — честный отказ (HTTP 200, ok:false)", (await page.locator("[data-testid=settings-smtp-feedback]").innerText()).includes("не отправлено"));
 
+    // этап 23: шина событий и центр уведомлений — lead.created по API попадает в колокольчик,
+    // тумблеры доставки и webhook-приёмники сохраняются, панель колокольчика и «отметить всё» работают
+    const ev0 = await fetch(BASE + "/api/events").then((r) => r.json());
+    check("этап 23: GET /api/events — 8 кодов, дефолты bell=true/webhook=false, роль admin (открытый режим)", ev0.codes.length === 8 && ev0.codes.every((c) => c.bell === true && c.webhook === false) && ev0.role === "admin");
+    await fetch(BASE + "/api/collections/leads", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: "LD-ev23", name: "Событийный лид", channel: "site", stageId: "new", funnelId: "fn-sales", agentId: "ag-sales", value: null, lastActivity: null, note: null, events: [] }) });
+    await waitFor(async () => (await fetch(BASE + "/api/events").then((r) => r.json())).notifications.some((n) => n.type === "lead.created" && n.text.includes("Событийный лид")));
+    check("этап 23: создание лида по API публикует lead.created в шину (колокольчик)", true);
+    const evToggle = await fetch(BASE + "/api/events", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ code: "email.received", channels: { bell: false, webhook: true } }) }).then((r) => r.json());
+    check("этап 23: PUT /api/events — тумблеры доставки сохраняются (bell=false, webhook=true)", evToggle.ok === true && (await fetch(BASE + "/api/events").then((r) => r.json())).codes.find((c) => c.code === "email.received").bell === false);
+    await fetch(BASE + "/api/events", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ code: "email.received", channels: { bell: true, webhook: false } }) }); // возврат дефолта
+    const evBad = await fetch(BASE + "/api/events", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ code: "nope", channels: {} }) });
+    check("этап 23: неизвестный код события — честная 400", evBad.status === 400);
+    const evHook = await fetch(BASE + "/api/events", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ webhooks: { enabled: true, urls: ["https://receiver.test/hook"] } }) }).then((r) => r.json());
+    check("этап 23: webhook-приёмник сохраняется (адрес до 3 URL; HMAC и ретраи — этап 24, честно)", evHook.webhooks.enabled === true && evHook.webhooks.urls.length === 1);
+    await page.goto(BASE + "/overview", { waitUntil: "networkidle" });
+    await page.locator("[data-testid=bell-button]").click();
+    await page.waitForSelector("[data-testid=bell-panel]");
+    check("этап 23: колокольчик открывает панель, событие «Событийный лид» в списке", (await page.locator("[data-testid=bell-item]").count()) >= 1 && (await page.locator("[data-testid=bell-panel]").innerText()).includes("Событийный лид"));
+    await page.locator("[data-testid=bell-mark-all]").click();
+    await page.waitForFunction(() => document.querySelector("[data-testid=bell-badge]") === null, { timeout: 8000 });
+    check("этап 23: «Отметить всё прочитанным» гасит бейдж непрочитанных", true);
+    await page.keyboard.press("Escape");
+    await page.waitForSelector("[data-testid=bell-panel]", { state: "detached" });
+    // вкладка «Уведомления» показывает секцию «Шина событий» с тумблерами кодов
+    await page.goto(BASE + "/settings", { waitUntil: "networkidle" });
+    await page.locator("[data-testid=settings-tab-notifications]").click();
+    await page.waitForSelector("[data-testid=settings-events-bus]");
+    check("этап 23: секция «Шина событий» в Настройках — 8 кодов с тумблерами колокольчика", (await page.locator("[data-testid=settings-events-bus] [role=switch][data-testid^=bus-bell-]").count()) === 8);
+
     // этап 16: AI-маршруты — без блока ai честный scripted-fallback; недоступный провайдер — честная 503; ключ только маской
     const stAi0 = await fetch(BASE + "/api/ai/status").then((r) => r.json());
     check("этап 16: /api/ai/status без блока ai — провайдер не настроен", stAi0.configured === false && stAi0.apiKeyMask === null);

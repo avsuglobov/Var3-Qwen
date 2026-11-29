@@ -815,3 +815,59 @@ export function useTgReply() {
     onSettled: () => void qc.invalidateQueries({ queryKey: qk.tgMessages })
   });
 }
+
+/* ------------------------------------------------------------ Шина событий (этап 23) */
+
+/** Код события шины, как его отдаёт GET /api/events. */
+export type EventCodeView = "lead.created" | "handoff.requested" | "email.received" | "telegram.received" | "task.due" | "ai.reply.ready" | "agent.error" | "sync.finished";
+
+/** Запись колокольчика, как её отдаёт GET /api/events (roles отфильтрованы ролью сессии). */
+export interface EventNotificationView {
+  id: string;
+  text: string;
+  time: string | null;
+  type: string | null;
+  read: boolean;
+}
+
+/** Состояние центра уведомлений и подписок шины (этап 23). */
+export interface EventsCenterState {
+  role: "admin" | "manager" | "viewer";
+  notifications: EventNotificationView[];
+  unread: number;
+  codes: Array<{ code: EventCodeView; title: string; minRole: "admin" | "manager" | "viewer"; bell: boolean; webhook: boolean }>;
+  webhooks: { enabled: boolean; urls: string[]; lastError: { message: string; at: number } | null };
+}
+
+/** Колокольчик + подписки шины: список событий по роли сессии и тумблеры доставки. */
+export const useEventsCenter = () =>
+  useQuery({ queryKey: ["eventsCenter"], queryFn: () => integrationFetch<EventsCenterState>("/api/events") });
+
+/** Отметить все видимые записи прочитанными (любая роль). */
+export function useMarkAllEventsRead() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => integrationFetch<{ ok: boolean }>("/api/events", { method: "PUT", body: JSON.stringify({ action: "mark-all-read" }) }),
+    onSettled: () => void qc.invalidateQueries({ queryKey: ["eventsCenter"] })
+  });
+}
+
+/** Тумблер доставки события (bell/webhook) — менеджер и выше. */
+export function useSetEventToggle() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ code, channels }: { code: EventCodeView; channels: { bell?: boolean; webhook?: boolean } }) =>
+      integrationFetch<{ ok: boolean }>("/api/events", { method: "PUT", body: JSON.stringify({ code, channels }) }),
+    onSettled: () => void qc.invalidateQueries({ queryKey: ["eventsCenter"] })
+  });
+}
+
+/** Webhook-приёмники (до 3 URL) — только админ. */
+export function useSaveWebhooks() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: { enabled: boolean; urls: string[] }) =>
+      integrationFetch<{ ok: boolean; webhooks: { enabled: boolean; urls: string[] } }>("/api/events", { method: "PUT", body: JSON.stringify({ webhooks: payload }) }),
+    onSettled: () => void qc.invalidateQueries({ queryKey: ["eventsCenter"] })
+  });
+}
