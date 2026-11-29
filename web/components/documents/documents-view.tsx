@@ -1,14 +1,14 @@
 "use client";
 
-import { Download, FileText, Plus, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { Download, FileText, Plus, Sparkles, Trash2 } from "lucide-react";
+import { Fragment, useState } from "react";
 import { CreateDocumentDialog } from "@/components/documents/create-document-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorState } from "@/components/ui/state";
-import { useDeleteDocument, useDocuments, useLeads, useUpdateDocument } from "@/lib/api/hooks";
+import { useDeleteDocument, useDocSummary, useDocuments, useLeads, useUpdateDocument } from "@/lib/api/hooks";
 import { generateDocPdf, pdfFilename } from "@/lib/pdf/documents";
 import { printDocument } from "@/lib/pdf/print";
 import {
@@ -31,6 +31,8 @@ export function DocumentsView() {
   const docsQ = useDocuments();
   const leadsQ = useLeads();
   const updateDoc = useUpdateDocument();
+  const docSummary = useDocSummary();
+  const [summaryBusyId, setSummaryBusyId] = useState<string | null>(null);
   const removeDoc = useDeleteDocument();
 
   const [filter, setFilter] = useState<DocFilter>("all");
@@ -65,6 +67,16 @@ export function DocumentsView() {
     clearFeedback();
     onFeedback("Открываю печать…");
     printDocument(doc, { onUnavailable: () => onFeedback("Печать недоступна в этом окружении", "alert") });
+  };
+
+  /** Этап 26: AI-саммари документа по вложению/реквизитам — честная пометка источника («демо-ответ»/модель). */
+  const onSummary = (doc: Document): void => {
+    setSummaryBusyId(doc.id);
+    docSummary.mutate(doc.id, {
+      onSuccess: (d) => onFeedback(d.ok ? `Саммари «${doc.number}» готово (${d.note})` : "Саммари не построено", d.ok ? "status" : "alert"),
+      onError: (e) => onFeedback(e.message, "alert"),
+      onSettled: () => setSummaryBusyId(null)
+    });
   };
 
   const onApprove = (doc: Document): void => {
@@ -217,7 +229,8 @@ export function DocumentsView() {
                     visible.map((doc) => {
                       const meta = STATUS_META[doc.status];
                       return (
-                        <tr key={doc.id} className="border-b border-border last:border-b-0" data-testid="docs-row" data-doc={doc.id}>
+                        <Fragment key={doc.id}>
+                        <tr className="border-b border-border last:border-b-0" data-testid="docs-row" data-doc={doc.id}>
                           <td className="font-data px-3 py-2.5">{doc.number}</td>
                           <td className="px-3 py-2.5">{TYPE_META[doc.type].label}</td>
                           <td className="px-3 py-2.5">{doc.client}</td>
@@ -248,12 +261,35 @@ export function DocumentsView() {
                                 <FileText className="size-3.5" aria-hidden />
                                 Печать
                               </Button>
+                              <Button
+                                variant="secondary"
+                                size="sm"
+                                onClick={() => onSummary(doc)}
+                                disabled={summaryBusyId === doc.id}
+                                title={doc.summary ? "Обновить AI-саммари" : "Сделать AI-саммари"}
+                                data-testid="docs-summary"
+                                data-doc={doc.id}
+                              >
+                                <Sparkles className="size-3.5" aria-hidden />
+                                {summaryBusyId === doc.id ? "Саммари…" : "AI-саммари"}
+                              </Button>
                               <Button variant="ghost" size="sm" onClick={() => onDelete(doc)} aria-label={"Удалить " + doc.number} title="Удалить" data-testid="docs-delete" data-doc={doc.id}>
                                 <Trash2 className="size-3.5" aria-hidden />
                               </Button>
                             </div>
                           </td>
                         </tr>
+                        {doc.summary ? (
+                          <tr key={doc.id + "-summary"} data-testid="docs-summary-row" data-doc={doc.id}>
+                            <td colSpan={6} className="border-b border-border px-3 pb-3 pt-0 last:border-b-0">
+                              <div className="rounded-sm border border-border bg-muted/30 px-3 py-2 text-[12.5px]">
+                                <span className="mr-1.5 text-[10.5px] uppercase tracking-wide text-muted-foreground">AI-саммари{doc.summarySource === "scripted" ? " · демо-ответ" : doc.summarySource ? ` · ${doc.summarySource}` : ""}</span>
+                                <span className="whitespace-pre-line">{doc.summary}</span>
+                              </div>
+                            </td>
+                          </tr>
+                        ) : null}
+                        </Fragment>
                       );
                     })
                   )}

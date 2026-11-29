@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import { PanelLeft, SunMoon } from "lucide-react";
@@ -9,6 +9,16 @@ import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, Command
 import { NAV_ITEMS } from "@/lib/nav";
 import { ru } from "@/lib/i18n/ru";
 import { useUi } from "@/lib/stores/ui-store";
+
+/** Результат серверного поиска (этап 26): /api/search. */
+interface SearchHit {
+  type: string;
+  refId: string;
+  title: string;
+  snippet: string;
+  section: string;
+  typeLabel: string;
+}
 
 /** Поиск по подстроке (без «нечёткого» совпадения): название важнее описания, начало названия важнее середины. */
 function rankItem(value: string, search: string, keywords?: string[]): number {
@@ -20,7 +30,25 @@ function rankItem(value: string, search: string, keywords?: string[]): number {
   return keywords?.some((k) => k.toLowerCase().includes(q)) ? 1 : 0;
 }
 
-/** Командная палитра ⌘K / Ctrl+K: переход по разделам и быстрые действия. */
+/** Подсветка сниппета поиска: маркеры «[[…]]» → <mark> (экраш не рисуем — текст из индекса уже HTML-безопасный). */
+function Highlighted({ text }: { text: string }) {
+  const parts = text.split(/(\[\[[^\]]*\]\])/g);
+  return (
+    <>
+      {parts.map((p, i) =>
+        p.startsWith("[[") && p.endsWith("]]") ? (
+          <mark key={i} className="bg-transparent font-medium text-accent">
+            {p.slice(2, -2)}
+          </mark>
+        ) : (
+          <span key={i}>{p}</span>
+        )
+      )}
+    </>
+  );
+}
+
+/** Командная палитра ⌘K / Ctrl+K: переход по разделам, быстрые действия и поиск по данным (этап 26). */
 export function CommandPalette() {
   const open = useUi((s) => s.paletteOpen);
   const setOpen = useUi((s) => s.setPalette);
@@ -28,6 +56,46 @@ export function CommandPalette() {
   const collapsed = useUi((s) => s.sidebarCollapsed);
   const router = useRouter();
   const { resolvedTheme, setTheme } = useTheme();
+  const [query, setQuery] = useState("");
+  const [hits, setHits] = useState<SearchHit[]>([]);
+  const [searching, setSearching] = useState(false);
+  const abortRef = useRef<AbortController | null>(null);
+
+  // Сброс поиска при закрытии — следующий вызов палитры начинается с чистого листа.
+  useEffect(() => {
+    if (!open) {
+      setQuery("");
+      setHits([]);
+    }
+  }, [open]);
+
+  // Debounced серверный поиск (этап 26): запрос ≥2 символов → GET /api/search (гонки гасятся AbortController).
+  useEffect(() => {
+    const trimmed = query.trim();
+    if (trimmed.length < 2) {
+      setHits([]);
+      setSearching(false);
+      return;
+    }
+    setSearching(true);
+    const timer = setTimeout(() => {
+      abortRef.current?.abort();
+      const controller = new AbortController();
+      abortRef.current = controller;
+      fetch(`/api/search?q=${encodeURIComponent(trimmed)}&limit=8`, { signal: controller.signal })
+        .then((r) => r.json() as Promise<{ results: SearchHit[] }>)
+        .then((d) => {
+          setHits(Array.isArray(d.results) ? d.results : []);
+          setSearching(false);
+        })
+        .catch((e) => {
+          if ((e as Error).name === "AbortError") return;
+          setHits([]);
+          setSearching(false);
+        });
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [query]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -50,10 +118,43 @@ export function CommandPalette() {
       <DialogContent showClose={false} className="overflow-hidden p-0">
         <DialogTitle className="sr-only">{ru.search.dialogTitle}</DialogTitle>
         <DialogDescription className="sr-only">{ru.search.placeholder}</DialogDescription>
-        <Command filter={rankItem}>
-          <CommandInput placeholder={ru.search.placeholder} aria-label={ru.search.dialogTitle} />
+        <Command filter={rankItem} shouldFilter={true}>
+          <CommandInput
+            placeholder={ru.search.placeholder}
+            aria-label={ru.search.dialogTitle}
+            value={query}
+            onValueChange={setQuery}
+          />
           <CommandList>
             <CommandEmpty>{ru.search.empty}</CommandEmpty>
+            {hits.length > 0 ? (
+              <CommandGroup heading="Найдено в данных (этап 26: FTS5)">
+                {hits.map((h) => (
+                  <CommandItem
+                    key={`${h.type}:${h.refId}`}
+                    value={h.title}
+                    keywords={[h.typeLabel, h.snippet.replace(/\[\[|\]\]/g, ""), query.trim()]}
+                    onSelect={() => run(() => router.push(h.section))}
+                    data-testid={`search-result-${h.type}`}
+                  >
+                    <span className="inline-flex min-w-0 flex-1 flex-col gap-0.5">
+                      <span className="min-w-0 truncate">
+                        <span className="mr-1.5 text-[10.5px] text-muted-foreground">{h.typeLabel}</span>
+                        {h.title}
+                      </span>
+                      <span className="min-w-0 truncate text-[11.5px] text-muted-foreground">
+                        <Highlighted text={h.snippet} />
+                      </span>
+                    </span>
+                  </CommandItem>
+                ))}
+              </CommandGroup>
+            ) : null}
+            {query.trim().length >= 2 && searching ? (
+              <p className="px-3 py-1.5 text-[12px] text-muted-foreground" data-testid="search-status">
+                Поиск…
+              </p>
+            ) : null}
             <CommandGroup heading={ru.search.groupSections}>
               {NAV_ITEMS.map((item) => (
                 <CommandItem key={item.id} value={item.label} keywords={[item.description]} onSelect={() => run(() => router.push(`/${item.id}`))}>

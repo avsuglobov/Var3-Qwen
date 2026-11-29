@@ -2,6 +2,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { STORAGE_KEY } from "@/lib/api/local-adapter";
 import { extractBlobs, hydrateBlobs } from "./attachments";
+import { collectDocs, createMemoryBackend, parseDbSnapshot, type BlobText, type SearchBackend } from "@/lib/server/search";
+import { attachmentTextOf } from "@/lib/server/ai/doc-text";
 import type { StorageDriver } from "./types";
 
 /**
@@ -48,8 +50,21 @@ export function createFileDriver(dataDir: string): StorageDriver {
     for (const name of names) if (!refs.has(name)) fs.rmSync(path.join(attachDir, name), { force: true });
   };
 
+  // Поиск (этап 26): у файлового драйвера — линейный скан в памяти (контракт тот же);
+  // стартовая перестройка — по сохранённому снимку, синхронизацию после записей выполняет store.
+  const memorySearch: SearchBackend = createMemoryBackend();
+  const blobText: BlobText = (blobId, name, mime) => {
+    const bytes = getBlob(blobId);
+    return bytes ? attachmentTextOf(name, mime, bytes) : null;
+  };
+  {
+    const snapshot = parseDbSnapshot(readAll()[STORAGE_KEY] ?? null);
+    if (snapshot) memorySearch.replaceAll(collectDocs(snapshot, blobText));
+  }
+
   return {
     name: "file",
+    search: () => memorySearch,
     getItem: (k) => {
       const raw = readAll()[k];
       return raw === undefined ? null : hydrateBlobs(raw, getBlob);
