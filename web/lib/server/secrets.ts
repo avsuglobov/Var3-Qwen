@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { credentialsFileSchema, type AiBlock, type AuthBlock, type CalendarBlock, type CredentialsFile, type EventsBlock, type MailBlock, type NotificationsBlock, type TelegramBlock } from "@/lib/integrations/types";
+import { credentialsFileSchema, type AiBlock, type AuthBlock, type CalendarBlock, type CredentialsFile, type EventsBlock, type MailBlock, type NotificationsBlock, type ReportsBlock, type TelegramBlock } from "@/lib/integrations/types";
 
 /**
  * Хранилище ключей внешних сервисов (этап 8): файл `.data/secrets.json` рядом со снимком,
@@ -160,6 +160,21 @@ export function readCalendarBlock(): CalendarBlock | null {
 export function writeCalendarBlock(calendar: CalendarBlock): void {
   const file = readCredentials();
   file.calendar = calendar;
+  writeCredentials(file);
+}
+
+/**
+ * Блок периодических отчётов (этап 25): интервал отправки, последняя успешная отправка,
+ * последняя ошибка. Блока нет — отчёты выключены (intervalHours 0).
+ */
+export function readReportsBlock(): ReportsBlock | null {
+  return readCredentials().reports ?? null;
+}
+
+/** Атомарно сохраняет блок отчётов (маршрут /api/reports/settings, планировщик отчётов). */
+export function writeReportsBlock(reports: ReportsBlock): void {
+  const file = readCredentials();
+  file.reports = reports;
   writeCredentials(file);
 }
 

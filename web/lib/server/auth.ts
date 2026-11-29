@@ -216,15 +216,20 @@ const unauthorized = (): Response =>
 /**
  * Guard маршрута: null — запрос разрешён; Response — 401 (нет входа) или 403 (роль не подходит).
  * required === "admin" — только админ (админ-группа: debug, reset, import, пользователи).
+ * required === "manager" — менеджер и выше (этап 25: выгрузка CSV/XLSX всей клиентской базы —
+ * действие уровня экспорта данных; viewer-у достаточно чтения разделов).
  * Без required: viewer допускается только на чтение (GET/HEAD), manager и admin — на всё.
  * В открытом режиме (нет блока auth) разрешает всё — так живут демо и e2e.
  */
-export function guardApi(req: Request, required?: "admin"): Response | null {
+export function guardApi(req: Request, required?: "admin" | "manager"): Response | null {
   if (readAuthBlock() === null) return null; // открытый режим (демо и e2e): блока auth нет
   const ctx = sessionContextOf(req);
   if (!ctx) return unauthorized();
-  if (required && ctx.user.role !== "admin") {
+  if (required === "admin" && ctx.user.role !== "admin") {
     return Response.json({ message: "Недостаточно прав — нужно быть администратором" }, { status: 403 });
+  }
+  if (required === "manager" && ctx.user.role !== "admin" && ctx.user.role !== "manager") {
+    return Response.json({ message: "Недостаточно прав — нужно быть менеджером или администратором" }, { status: 403 });
   }
   if (!required && ctx.user.role === "viewer" && req.method !== "GET" && req.method !== "HEAD") {
     return Response.json({ message: "Роль «наблюдатель» — доступно только чтение" }, { status: 403 });
