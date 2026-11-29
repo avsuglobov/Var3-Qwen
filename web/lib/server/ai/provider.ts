@@ -10,9 +10,15 @@ import type { AiBlock } from "@/lib/integrations/types";
  * Ошибки честные: ApiError("unavailable") с понятной причиной, ответ не выдумывается.
  */
 
+/** Часть мультимодального контента (этап 30): текст или изображение в data-URL (vision). */
+export type AiContentPart =
+  | { type: "text"; text: string }
+  | { type: "image_url"; image_url: { url: string } };
+
 export interface AiMessage {
   role: "system" | "user" | "assistant";
-  content: string;
+  /** Строка — как в этапе 16; массив частей — изображения для vision-моделей (этап 30). */
+  content: string | AiContentPart[];
 }
 
 export interface AiProvider {
@@ -21,9 +27,11 @@ export interface AiProvider {
   /** Модель для пометки; null — используется дефолт провайдера. */
   readonly model: string | null;
   complete(messages: AiMessage[]): Promise<string>;
+  /** STT (этап 30): аудио в base64 → текст. Не у всех провайдеров — честный unavailable. */
+  transcribe?(fileBase64: string): Promise<string>;
 }
 
-/** Минимальный контракт SDK z-ai-web-dev-sdk: default.create() → клиент chat.completions. */
+/** Минимальный контракт SDK z-ai-web-dev-sdk: default.create() → клиент chat.completions и audio.asr. */
 export interface ZaiSdk {
   chat: {
     completions: {
@@ -32,6 +40,12 @@ export interface ZaiSdk {
         model?: string;
         thinking?: { type: string };
       }): Promise<{ choices?: Array<{ message?: { content?: string | null } | null } | null> }>;
+    };
+  };
+  /** STT (этап 30): аудио в base64 → текст. */
+  audio?: {
+    asr?: {
+      create(args: { file_base64: string }): Promise<{ text?: string | null }>;
     };
   };
 }
@@ -95,6 +109,9 @@ export function createAiProvider(config: AiBlock, deps: { fetchImpl?: FetchImpl;
       name: "openai",
       model: config.model ?? null,
       complete: (messages) => completeOpenAI(messages, config, fetchImpl)
+      // transcribe у openai-адаптера нет: аудио-эндпоинт OpenAI-совместимых провайдеров
+      // не входит в контракт этапа 16 (baseUrl/chat/completions) — интерфейс честно
+      // сообщает о недоступности распознавания речи
     };
   }
   const sdkFactory = deps.sdkFactory ?? defaultSdkFactory;
@@ -121,6 +138,27 @@ export function createAiProvider(config: AiBlock, deps: { fetchImpl?: FetchImpl;
       }
       const text = pickChoiceText(completion);
       if (!text) throw new ApiError("unavailable", "Провайдер LLM вернул пустой ответ");
+      return text;
+    },
+    transcribe: async (fileBase64) => {
+      let sdk: ZaiSdk;
+      try {
+        sdk = await sdkFactory();
+      } catch (e) {
+        if (e instanceof ApiError) throw e;
+        throw new ApiError("unavailable", "Не удалось инициализировать SDK z-ai-web-dev-sdk");
+      }
+      if (!sdk.audio?.asr || typeof sdk.audio.asr.create !== "function") {
+        throw new ApiError("unavailable", "SDK не поддерживает распознавание речи (audio.asr)");
+      }
+      let result: { text?: string | null };
+      try {
+        result = await sdk.audio.asr.create({ file_base64: fileBase64 });
+      } catch {
+        throw new ApiError("unavailable", "Распознавание речи недоступно (ошибка вызова z-ai-web-dev-sdk)");
+      }
+      const text = typeof result.text === "string" && result.text.trim() ? result.text.trim() : null;
+      if (!text) throw new ApiError("unavailable", "Распознавание речи вернуло пустой результат");
       return text;
     }
   };

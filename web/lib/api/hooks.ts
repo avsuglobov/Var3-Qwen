@@ -1093,6 +1093,16 @@ export function useApiAudit() {
   });
 }
 
+/* --------------------------------------------------- голос и мультимодальность (этап 30) */
+
+/** Распознать голос (STT): аудио в base64 → текст; провайдер — z.ai, без него честная ошибка. */
+export function useTranscribe() {
+  return useMutation({
+    mutationFn: ({ audioBase64, mime }: { audioBase64: string; mime?: string }) =>
+      integrationFetch<{ ok: boolean; text: string }>("/api/ai/transcribe", { method: "POST", body: JSON.stringify({ audioBase64, mime }) }),
+  });
+}
+
 /* --------------------------------------------------- безопасность и эксплуатация (этап 29) */
 
 /** Живая сессия пользователя: момент входа; текущая — помечена. */

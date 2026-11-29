@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Bot, ChevronLeft, FileText, Paperclip, Send, Users, X } from "lucide-react";
+import { Bot, ChevronLeft, FileText, ImagePlus, Mic, Paperclip, Send, Square, Users, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ChannelGlyph } from "@/components/agents/channel-icon";
 import { requestAiReply } from "@/lib/ai-client";
-import { useUpdateConversation } from "@/lib/api/hooks";
+import { useTranscribe, useUpdateConversation } from "@/lib/api/hooks";
 import { ACTOR_META, MODE_META, addMessagePatch, fmtBytes, nowHM } from "@/lib/selectors/dialogs";
 import { MAX_ATTACHMENT_BYTES, MAX_MESSAGE_ATTACHMENTS, type Attachment, type Channel, type Conversation } from "@/lib/schemas";
 import type { ChatMessage } from "@/lib/selectors/dialogs";
@@ -17,6 +17,11 @@ async function readAsBase64(file: File): Promise<string> {
   let bin = "";
   for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
   return btoa(bin);
+}
+
+/** Файл в data-URL (для картинок в vision-запросе, этап 30). */
+function dataUrlOf(a: Attachment): string {
+  return `data:${a.mime || "image/png"};base64,${a.data}`;
 }
 
 /** Оформление сообщения по автору (как msg-client / msg-ai / msg-human в прототипе). */
@@ -49,6 +54,12 @@ export function ChatThread({ conv, channels, agentName, onBack, className }: {
   const [fileError, setFileError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  /** Этап 30: STT — запись голоса (MediaRecorder) или аудиофайл; текст попадает в поле ввода. */
+  const transcribe = useTranscribe();
+  const [recorder, setRecorder] = useState<MediaRecorder | null>(null);
+  const [recording, setRecording] = useState(false);
+  const [sttBusy, setSttBusy] = useState(false);
+  const [sttError, setSttError] = useState<string | null>(null);
   const channel = channels.find((ch) => ch.id === conv.channel);
   const mode = MODE_META[conv.mode];
   const locked = conv.mode === "ai";
@@ -68,15 +79,19 @@ export function ChatThread({ conv, channels, agentName, onBack, className }: {
    */
   const requestAi = () => {
     if (aiBusy) return;
-    const lastClient = [...conv.messages].reverse().find((m) => m.from === "client" && m.text);
+    // Этап 30: последняя реплика клиента с текстом или изображениями — картинки уходят
+    // vision-модели как data-URL; без текста реплика дополняется явной просьбой анализа.
+    const lastClient = [...conv.messages].reverse().find((m) => m.from === "client" && (m.text || m.attachments?.some((a) => a.mime?.startsWith("image/") && a.data)));
     if (!lastClient) return;
     setAiBusy(true);
     setAiError(null);
+    const images = (lastClient.attachments ?? []).filter((a) => a.mime?.startsWith("image/") && a.data).slice(0, 3).map(dataUrlOf);
+    const message = lastClient.text || "Проанализируй изображение и опиши, что на нём";
     const history = conv.messages
       .filter((m) => m.text)
       .slice(-10)
       .map((m) => ({ role: m.from === "client" ? ("user" as const) : ("assistant" as const), content: m.text }));
-    requestAiReply({ scope: "dialog", agentId: conv.agentId, message: lastClient.text, history })
+    requestAiReply({ scope: "dialog", agentId: conv.agentId, message, history, ...(images.length ? { images } : {}) })
       .then((r) => {
         const msg: ChatMessage = { from: "ai", text: r.text, time: nowHM(), note: r.note };
         update.mutate(
@@ -101,11 +116,59 @@ export function ChatThread({ conv, channels, agentName, onBack, className }: {
       setFileError("Файл больше 1 МБ — вложение не принято");
       return;
     }
+    const audio = incoming.filter((f) => f.type.startsWith("audio/"));
+    const rest = incoming.filter((f) => !f.type.startsWith("audio/"));
+    if (audio.length > 0) {
+      // Этап 30: аудиофайл — не вложение, а голосовое сообщение: распознаётся, текст в поле
+      void transcribeAudio(audio[0]);
+    }
     const accepted: Attachment[] = [];
-    for (const f of incoming) {
+    for (const f of rest) {
       accepted.push({ name: f.name, size: f.size, mime: f.type || undefined, data: await readAsBase64(f) });
     }
     setFiles((cur) => [...cur, ...accepted]);
+  };
+
+  /** STT: аудио в base64 → текст в поле ввода; ошибка — честное сообщение, текст не выдумывается. */
+  const transcribeAudio = async (file: File): Promise<void> => {
+    setSttBusy(true);
+    setSttError(null);
+    try {
+      const base64 = await readAsBase64(file);
+      const r = await transcribe.mutateAsync({ audioBase64: base64, mime: file.type || "audio/webm" });
+      setValue((cur) => (cur.trim() ? cur.trim() + " " + r.text : r.text));
+    } catch (e) {
+      setSttError(e instanceof Error && e.message ? e.message : "Распознавание речи не удалось — попробуйте ещё раз");
+    } finally {
+      setSttBusy(false);
+    }
+  };
+
+  /** Запись голоса с микрофона; в окружении без микрофона — честная ошибка. */
+  const toggleRecording = async (): Promise<void> => {
+    if (recording && recorder) {
+      recorder.stop();
+      return;
+    }
+    setSttError(null);
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const rec = new MediaRecorder(stream);
+      const chunks: Blob[] = [];
+      rec.ondataavailable = (ev) => chunks.push(ev.data);
+      rec.onstop = () => {
+        stream.getTracks().forEach((track) => track.stop());
+        setRecording(false);
+        setRecorder(null);
+        const blob = new Blob(chunks, { type: rec.mimeType || "audio/webm" });
+        void transcribeAudio(new File([blob], "voice.webm", { type: blob.type }));
+      };
+      rec.start();
+      setRecorder(rec);
+      setRecording(true);
+    } catch {
+      setSttError("Микрофон недоступен — прикрепите аудиофайл или разрешите доступ к микрофону");
+    }
   };
 
   const send = () => {
@@ -159,7 +222,16 @@ export function ChatThread({ conv, channels, agentName, onBack, className }: {
               {m.attachments?.length ? (
                 <div className={cn("mt-1.5 flex flex-col items-start gap-1", m.from === "human" && "items-end")}>
                   {m.attachments.map((a, k) =>
-                    a.data ? (
+                    a.data && a.mime?.startsWith("image/") ? (
+                      <img
+                        key={k}
+                        src={`data:${a.mime};base64,${a.data}`}
+                        alt={`Изображение: ${a.name}`}
+                        className="max-h-40 max-w-[240px] rounded-sm border border-border object-cover"
+                        data-testid="chat-image"
+                        data-name={a.name}
+                      />
+                    ) : a.data ? (
                       <a
                         key={k}
                         href={`data:${a.mime || "application/octet-stream"};base64,${a.data}`}
@@ -240,6 +312,12 @@ export function ChatThread({ conv, channels, agentName, onBack, className }: {
           ))}
         </div>
       ) : null}
+      {sttError ? (
+        <p role="alert" className="border-t border-border px-4 py-2 text-xs text-critical" data-testid="chat-stt-error" aria-live="polite">{sttError}</p>
+      ) : null}
+      {sttBusy ? (
+        <p role="status" className="border-t border-border px-4 py-2 text-xs text-muted-foreground" data-testid="chat-stt-busy" aria-live="polite">Распознаю аудио…</p>
+      ) : null}
       {fileError ? (
         <p role="alert" className="border-t border-border px-4 py-2 text-xs text-critical" data-testid="chat-file-error" aria-live="polite">{fileError}</p>
       ) : null}
@@ -253,7 +331,7 @@ export function ChatThread({ conv, channels, agentName, onBack, className }: {
               size="sm"
               data-testid="chat-ai-reply"
               title="Ответ ИИ по инструкции сотрудника и базе знаний"
-              disabled={aiBusy || !conv.messages.some((m) => m.from === "client" && m.text)}
+              disabled={aiBusy || !conv.messages.some((m) => m.from === "client" && (m.text || m.attachments?.some((a) => a.mime?.startsWith("image/") && a.data)))}
               onClick={requestAi}
             >
               <Bot aria-hidden />
@@ -283,9 +361,10 @@ export function ChatThread({ conv, channels, agentName, onBack, className }: {
           ref={fileInputRef}
           type="file"
           multiple
+          accept="audio/*,image/*,application/pdf,.xlsx,.csv,.docx"
           className="sr-only"
           tabIndex={-1}
-          aria-label="Прикрепить файл"
+          aria-label="Прикрепить файл или голосовое сообщение"
           data-testid="chat-file-input"
           onChange={(e) => { void pickFiles(e.target.files); e.target.value = ""; }}
         />
@@ -293,12 +372,23 @@ export function ChatThread({ conv, channels, agentName, onBack, className }: {
           variant="ghost"
           size="icon"
           disabled={locked}
-          title="Прикрепить файл (до 1 МБ, до 3 файлов на сообщение)"
+          title={recording ? "Остановить запись и распознать" : sttBusy ? "Распознавание…" : "Записать голосовое сообщение"}
+          aria-label={recording ? "Остановить запись" : "Записать голосовое сообщение"}
+          data-testid="chat-mic"
+          onClick={() => { void toggleRecording(); }}
+        >
+          {recording ? <Square aria-hidden className="text-critical" /> : <Mic aria-hidden />}
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon"
+          disabled={locked || sttBusy}
+          title="Прикрепить файл, голосовое сообщение или изображение (до 1 МБ, до 3 на сообщение)"
           aria-label="Прикрепить файл"
           data-testid="chat-attach"
           onClick={() => fileInputRef.current?.click()}
         >
-          <Paperclip aria-hidden />
+          {recording || sttBusy ? <ImagePlus aria-hidden /> : <Paperclip aria-hidden />}
         </Button>
         <Button variant="default" size="icon" data-testid="chat-send" aria-label="Отправить сообщение" disabled={locked} onClick={send}>
           <Send aria-hidden />
