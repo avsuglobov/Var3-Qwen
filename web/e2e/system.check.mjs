@@ -190,7 +190,7 @@ async function main() {
     // ================= Настройки
     await open("/settings");
     check("шапка: «Настройки», «Профиль, компания, роли, каналы, уведомления, тариф»", (await page.locator("h1").innerText()) === "Настройки" && /Профиль, компания, роли, каналы, уведомления, тариф/.test(await page.locator("main").innerText()));
-    check("7+4 вкладок: 11 после этапа 27 (добавлена «Автоматизации»), активна «Профиль»", (await page.locator("[data-testid=settings-tabs] button").count()) === 11 && (await page.locator("[data-testid=settings-tab-profile]").getAttribute("aria-pressed")) === "true");
+    check("7+5 вкладок: 12 после этапа 28 (добавлена «Открытый API»), активна «Профиль»", (await page.locator("[data-testid=settings-tabs] button").count()) === 12 && (await page.locator("[data-testid=settings-tab-profile]").getAttribute("aria-pressed")) === "true");
     check("профиль: «ВВ», «demo@ai-workspace», «UTC+3 Москва»", (await page.locator("[data-testid=settings-field-name]").inputValue()) === "ВВ" && (await page.locator("[data-testid=settings-field-email]").inputValue()) === "demo@ai-workspace" && (await page.locator("[data-testid=settings-field-tz]").inputValue()) === "UTC+3 Москва");
     await page.locator("[data-testid=settings-tab-company]").click();
     check("компания: «Демо-компания», «demo.site», «Демо-описание.»", (await page.locator("[data-testid=settings-company-name]").inputValue()) === "Демо-компания" && (await page.locator("[data-testid=settings-company-site]").inputValue()) === "demo.site" && (await page.locator("[data-testid=settings-company-about]").inputValue()) === "Демо-описание.");
@@ -547,6 +547,69 @@ async function main() {
     await page.locator(`${e2eRuleSel} [data-testid=wf-delete]`).click();
     await page.waitForTimeout(400);
     check("этап 27: правило удалено (осталось 2 демо-правила)", (await page.locator("[data-testid=wf-rule]").count()) === 2 && (await apiItems("workflows", BASE)).every((r) => r.id !== created?.id));
+
+    // этап 28: вкладка «Открытый API» — ключ с одноразовым показом секрета, вызов /api/v1
+    // с X-API-Key из браузера, журнал аудита, отключение и удаление ключа.
+    // После сброса (этап 18) режим открытый — восстанавливаем auth-блок с админом и входим
+    // программно (page.request шарит куки с контекстом браузера), в конце блока сбрасываем снова.
+    const crypto28 = await import("node:crypto");
+    const salt28 = "0f1e2d3c4b5a6978";
+    fs.writeFileSync(path.join(process.cwd(), ".data", "secrets.json"), JSON.stringify({
+      version: 1,
+      credentials: {},
+      auth: {
+        users: [{ id: "u-admin-e2e", login: "admin", passHash: crypto28.scryptSync("Password123", salt28, 32).toString("hex"), passSalt: salt28, role: "admin", createdAt: 1 }],
+        sessions: [],
+        fails: [],
+        apiKeys: [],
+        audit: []
+      }
+    }), { mode: 0o600 });
+    const login28 = await page.request.post(BASE + "/api/auth/login", { data: { login: "admin", password: "Password123" } });
+    check("этап 28: auth-блок восстановлен, админ вошёл (200)", login28.status() === 200);
+    await page.goto(BASE + "/settings", { waitUntil: "networkidle" });
+    await page.locator("[data-testid=settings-tab-api]").click();
+    await page.waitForSelector("[data-testid=apikey-form]");
+    check("этап 28: вкладка «Открытый API» — честное пустое состояние до создания ключей", (await page.locator("[data-testid=apikey-empty]").count()) === 1);
+    await page.locator("[data-testid=apikey-name]").fill("E2E-интеграция");
+    await page.locator("[data-testid=apikey-create]").click();
+    const outcome = await page.waitForSelector("[data-testid=apikey-created], [data-testid=apikey-error]", { timeout: 10000 });
+    if ((await outcome.getAttribute("data-testid")) === "apikey-error") throw new Error("этап 28: ключ не создан — " + (await outcome.innerText()));
+    const secret = (await page.locator("[data-testid=apikey-secret]").innerText()).trim();
+    check("этап 28: ключ создан, секрет показан один раз (aiws_…32 hex) с кнопкой копирования", /^aiws_[0-9a-f]{32}$/.test(secret) && (await page.locator("[data-testid=apikey-copy]").count()) === 1);
+    await page.locator("[data-testid=apikey-created-done]").click();
+    const keyRow = page.locator("[data-testid=apikey-row][data-key-id]", { hasText: "E2E-интеграция" });
+    await keyRow.waitFor();
+    const keyListText = await page.locator("[data-testid=apikey-list]").innerText();
+    check("этап 28: в списке ключа только префикс (секрет скрыт) и включённый статус", keyListText.includes(secret.slice(0, 9)) && !keyListText.includes(secret) && (await keyRow.getAttribute("data-enabled")) === "on");
+    // Реальный вызов /api/v1 из браузера: чтение лидов и создание лида
+    const read = await page.request.get(BASE + "/api/v1/leads", { headers: { "x-api-key": secret } });
+    check("этап 28: GET /api/v1/leads с X-API-Key — 200 и лиды в ответе", read.status() === 200 && (await read.json()).items.length > 0);
+    const write = await page.request.post(BASE + "/api/v1/leads", { headers: { "x-api-key": secret, "content-type": "application/json" }, data: { name: "Лид из открытого API (e2e)", channel: "site" } });
+    const written = await write.json();
+    check("этап 28: POST /api/v1/leads — 201, лид в CRM с пометкой «открытый API»", write.status() === 201 && /^LD-\d+$/.test(written.id) && written.note.includes("открытый API"));
+    const noKey = await page.request.get(BASE + "/api/v1/leads");
+    check("этап 28: без ключа — 401", noKey.status() === 401);
+    // Аудит: свежие вызовы с префиксом
+    await page.locator("[data-testid=api-audit-toggle]").click();
+    // Ждём данные в DOM (refetch журнала асинхронен): префикс ключа и маршрут появляются первыми
+    await page.waitForFunction((prefix) => {
+      const t = document.querySelector("[data-testid=api-audit]")?.textContent ?? "";
+      return t.includes(prefix) && t.includes("/api/v1/leads") && t.includes("401");
+    }, secret.slice(0, 9), { timeout: 8000 });
+    const auditText = await page.locator("[data-testid=api-audit]").innerText();
+    check("этап 28: журнал аудита показывает префикс ключа, маршруты и статусы 200/201/401", auditText.includes(secret.slice(0, 9)) && auditText.includes("/api/v1/leads") && auditText.includes("201") && auditText.includes("401"), auditText.slice(0, 300));
+    // Отключение: ключ перестаёт работать; удаление: строка исчезает
+    await keyRow.locator("[data-testid=apikey-enabled]").click();
+    await page.waitForFunction((on) => document.querySelectorAll("[data-testid=apikey-row] [aria-checked=false]").length === on, false, { timeout: 5000 }).catch(() => {});
+    await page.waitForTimeout(400);
+    const disabledRead = await page.request.get(BASE + "/api/v1/leads", { headers: { "x-api-key": secret } });
+    check("этап 28: отключённый ключ — 401 на /api/v1", disabledRead.status() === 401);
+    await keyRow.locator("[data-testid=apikey-delete]").click();
+    await page.waitForTimeout(400);
+    check("этап 28: ключ удалён из списка (осталось 0)", (await page.locator("[data-testid=apikey-empty]").count()) === 1);
+    fs.rmSync(".data/secrets.json", { force: true }); // сброс auth: как после этапа 18 — открытый режим для следующих наборов
+    await page.reload({ waitUntil: "networkidle" });
 
     // этап 24: вкладка «Календарь» — добавление CalDAV-аккаунта (пароль только маской),
     // честный отказ probe к недоступному серверу, серверный экспорт .ics

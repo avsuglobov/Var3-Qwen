@@ -1020,3 +1020,72 @@ export function useTestWorkflow() {
     onSettled: () => void qc.invalidateQueries({ queryKey: qk.workflows })
   });
 }
+
+/* -------------------------------------------------------------- открытый API (этап 28) */
+
+/** API-ключ в UI: без хэша, с префиксом и владельцем. */
+export interface ApiKeyView {
+  id: string;
+  name: string;
+  prefix: string;
+  ownerLogin: string;
+  ownerRole: "admin" | "manager" | "viewer";
+  createdAt: number;
+  lastUsedAt?: number;
+  enabled: boolean;
+}
+
+/** Запись аудита вызова /api/v1. */
+export interface ApiAuditEntry {
+  time: number;
+  keyPrefix: string;
+  route: string;
+  method: string;
+  status: number;
+}
+
+/** Список API-ключей (admin). */
+export function useApiKeys() {
+  return useQuery({
+    queryKey: ["apiKeys"],
+    queryFn: () => integrationFetch<{ items: ApiKeyView[] }>("/api/api-keys")
+  });
+}
+
+/** Создание ключа: полный секрет приходит ровно один раз (хранится только sha256-хэш). */
+export function useCreateApiKey() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (name: string) =>
+      integrationFetch<{ ok: boolean; secret: string }>("/api/api-keys", { method: "POST", body: JSON.stringify({ name }) }),
+    onSettled: () => void qc.invalidateQueries({ queryKey: ["apiKeys"] })
+  });
+}
+
+/** Включение/выключение ключа. */
+export function useToggleApiKey() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, enabled }: { id: string; enabled: boolean }) =>
+      integrationFetch<{ ok: boolean }>(`/api/api-keys/${id}`, { method: "PATCH", body: JSON.stringify({ enabled }) }),
+    onSettled: () => void qc.invalidateQueries({ queryKey: ["apiKeys"] })
+  });
+}
+
+/** Удаление ключа (хэш стирается, ключ перестаёт работать сразу). */
+export function useDeleteApiKey() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => integrationFetch<{ ok: boolean }>(`/api/api-keys/${id}`, { method: "DELETE" }),
+    onSettled: () => void qc.invalidateQueries({ queryKey: ["apiKeys"] })
+  });
+}
+
+/** Журнал аудита вызовов /api/v1 (admin). */
+export function useApiAudit() {
+  return useQuery({
+    queryKey: ["apiAudit"],
+    queryFn: () => integrationFetch<{ items: ApiAuditEntry[] }>("/api/api-keys/audit"),
+    refetchInterval: 15_000
+  });
+}
