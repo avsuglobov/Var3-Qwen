@@ -5,7 +5,7 @@ import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
-import { useAuthStatus, useBootstrapAdmin, useChannels, useCompanyProfile, useCreateUser, useDeleteUser, useEventsCenter, useExportData, useImportData, useLogout, useNotifySettings, usePatchUser, useResetData, useSaveCompanyProfile, useSaveSmtp, useSaveWebhooks, useSetEventToggle, useSetNotifyToggle, useTestNotification, useUsers } from "@/lib/api/hooks";
+import { useAddCalendarAccount, useAuthStatus, useBootstrapAdmin, useCalendarAccounts, useCalendarSync, useChannels, useCompanyProfile, useCreateUser, useDeleteCalendarAccount, useDeleteUser, useEventsCenter, useExportData, useImportData, useLogout, useNotifySettings, usePatchUser, useResetData, useSaveCompanyProfile, useSaveSmtp, useSaveWebhooks, useSetEventToggle, useSetNotifyToggle, useTestNotification, useUpdateCalendarAccount, useUsers } from "@/lib/api/hooks";
 import type { PublicUser } from "@/lib/api/hooks";
 import { MailSettingsTab } from "@/components/system/mail-settings-tab";
 import { TelegramSettingsTab } from "@/components/system/telegram-settings-tab";
@@ -62,7 +62,7 @@ export function SettingsView() {
       </div>
 
       <Card className="max-w-[640px]">
-        <CardContent>{tab === "profile" ? <ProfileTab /> : tab === "company" ? <CompanyTab /> : tab === "roles" ? <RolesTab /> : tab === "channels" ? <ChannelsTab channelsQ={channelsQ} /> : tab === "notifications" ? <NotificationsTab /> : tab === "mail" ? <MailSettingsTab /> : tab === "telegram" ? <TelegramSettingsTab /> : tab === "tariff" ? <TariffTab profileQ={profileQ} /> : <DataTab />}</CardContent>
+        <CardContent>{tab === "profile" ? <ProfileTab /> : tab === "company" ? <CompanyTab /> : tab === "roles" ? <RolesTab /> : tab === "channels" ? <ChannelsTab channelsQ={channelsQ} /> : tab === "notifications" ? <NotificationsTab /> : tab === "mail" ? <MailSettingsTab /> : tab === "telegram" ? <TelegramSettingsTab /> : tab === "calendar" ? <CalendarSettingsTab /> : tab === "tariff" ? <TariffTab profileQ={profileQ} /> : <DataTab />}</CardContent>
       </Card>
     </div>
   );
@@ -580,6 +580,119 @@ function EventsBusSection() {
         )}
         {feedback.text && (
           <p role={feedback.kind === "alert" ? "alert" : "status"} className={cn("text-[12px]", feedback.kind === "alert" ? "text-destructive" : "text-muted-foreground")} data-testid="bus-feedback">
+            {feedback.text}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------- Календарь CalDAV (этап 24) */
+
+const CALDAV_FIELD = "h-9 w-full rounded-sm border border-border bg-card px-3 text-[13px] outline-none placeholder:text-muted-foreground";
+
+/**
+ * Вкладка «Календарь» (этап 24): CalDAV-аккаунты (до 3, по прецеденту ботов Telegram),
+ * «Проверить связь» (PROPFIND) и «Синхронизировать» (push+pull) с итогом, автосинк-тумблер,
+ * последняя ошибка. Пароль уходит только на сервер; в форме пустое поле = «не менять».
+ */
+function CalendarSettingsTab() {
+  const calQ = useCalendarAccounts();
+  const addAccount = useAddCalendarAccount();
+  const updateAccount = useUpdateCalendarAccount();
+  const deleteAccount = useDeleteCalendarAccount();
+  const runSync = useCalendarSync();
+  const [form, setForm] = useState({ name: "", url: "", user: "", pass: "" });
+  const [feedback, setFeedback] = useState<{ text: string; kind: "status" | "alert" }>({ text: "", kind: "status" });
+
+  if (calQ.isPending) {
+    return (
+      <p className="text-[13px] text-muted-foreground" aria-busy="true">
+        Загрузка календаря…
+      </p>
+    );
+  }
+  if (calQ.isError) {
+    return (
+      <p role="alert" className="text-[13px] text-destructive">
+        {calQ.error?.message ?? "Не удалось загрузить календарь"}
+      </p>
+    );
+  }
+  const state = calQ.data;
+
+  const save = (): void => {
+    setFeedback({ text: "Сохранение аккаунта…", kind: "status" });
+    addAccount.mutate(
+      { name: form.name.trim(), url: form.url.trim(), user: form.user.trim(), pass: form.pass, autoSync: true },
+      {
+        onSuccess: (d) => {
+          setFeedback({ text: d.ok ? `Аккаунт «${d.account.name}» сохранён — нажмите «Синхронизировать»` : "Аккаунт сохранён", kind: "status" });
+          setForm({ name: "", url: "", user: "", pass: "" });
+        },
+        onError: (e) => setFeedback({ text: e.message, kind: "alert" })
+      }
+    );
+  };
+
+  const fmtSync = (r: { pushed: number; pulled: number; updated: number; skipped: number }): string =>
+    `push ${r.pushed}, pull ${r.pulled} (новых, обновлено ${r.updated}, совпало ${r.skipped})`;
+
+  return (
+    <div className="space-y-3.5" data-testid="settings-calendar">
+      <p className="text-[11.5px] text-muted-foreground">
+        CalDAV (RFC 4791): события публикуются на сервер (PUT) и загружаются из него (REPORT) по UID; Google Calendar API — отдельный OAuth-сервис, в этапе 24 честно не поддержан. Дедлайны задач напоминают через шину (письмо — тумблер «Дедлайн задачи» в «Уведомлениях»).
+      </p>
+      {state.accounts.length === 0 ? (
+        <p className="text-[13px] text-muted-foreground" data-testid="settings-caldav-empty">
+          Календарных серверов нет — добавьте CalDAV-коллекцию (…/calendars/user/calendar/)
+        </p>
+      ) : (
+        <div className="space-y-2">
+          {state.accounts.map((a) => (
+            <div key={a.id} className="space-y-1.5 rounded-sm border border-border p-2.5" data-testid={`caldav-account-${a.id}`}>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[13.5px] font-medium">{a.name}</span>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <Button variant="secondary" size="sm" data-testid={`caldav-probe-${a.id}`} onClick={() => runSync.mutate({ id: a.id, probe: true }, { onSuccess: (d) => setFeedback({ text: d.message ?? "", kind: d.ok ? "status" : "alert" }), onError: (e) => setFeedback({ text: e.message, kind: "alert" }) })}>
+                    Проверить связь
+                  </Button>
+                  <Button size="sm" data-testid={`caldav-sync-${a.id}`} onClick={() => runSync.mutate({ id: a.id, probe: false }, { onSuccess: (d) => setFeedback({ text: `Синхронизация: ${fmtSync({ pushed: d.pushed ?? 0, pulled: d.pulled ?? 0, updated: d.updated ?? 0, skipped: d.skipped ?? 0 })}`, kind: d.ok ? "status" : "alert" }), onError: (e) => setFeedback({ text: e.message, kind: "alert" }) })}>
+                    Синхронизировать
+                  </Button>
+                  <Button variant="secondary" size="sm" data-testid={`caldav-autosync-${a.id}`} onClick={() => updateAccount.mutate({ id: a.id, patch: { autoSync: !a.autoSync } }, { onError: (e) => setFeedback({ text: e.message, kind: "alert" }) })}>
+                    Автосинк: {a.autoSync ? "вкл" : "выкл"}
+                  </Button>
+                  <Button variant="secondary" size="sm" data-testid={`caldav-delete-${a.id}`} onClick={() => deleteAccount.mutate({ id: a.id }, { onError: (e) => setFeedback({ text: e.message, kind: "alert" }) })}>
+                    Удалить
+                  </Button>
+                </div>
+              </div>
+              <div className="font-data text-[11px] text-muted-foreground">
+                {a.url} · {a.user} · пароль {a.passMask}
+              </div>
+              {state.lastSync[a.id] && <div className="text-[11.5px] text-muted-foreground" data-testid={`caldav-lastsync-${a.id}`}>Последний синк: {fmtSync(state.lastSync[a.id])}</div>}
+              {state.lastError[a.id] && <p role="alert" className="text-[11.5px] text-destructive" data-testid={`caldav-lasterror-${a.id}`}>{state.lastError[a.id].message}</p>}
+            </div>
+          ))}
+        </div>
+      )}
+      <div className="space-y-2 border-t pt-3">
+        <div className="section-label">Добавить CalDAV-сервер</div>
+        <div className="grid gap-2 sm:grid-cols-2">
+          <input className={CALDAV_FIELD} type="text" placeholder="Имя (Рабочий календарь)" aria-label="Имя CalDAV-аккаунта" value={form.name} data-testid="caldav-name"
+            onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))} />
+          <input className={CALDAV_FIELD} type="url" placeholder="https://cloud.example.com/…/calendars/user/calendar/" aria-label="URL коллекции календаря" value={form.url} data-testid="caldav-url"
+            onChange={(e) => setForm((p) => ({ ...p, url: e.target.value }))} />
+          <input className={CALDAV_FIELD} type="text" placeholder="Логин" aria-label="Логин CalDAV" value={form.user} data-testid="caldav-user"
+            onChange={(e) => setForm((p) => ({ ...p, user: e.target.value }))} />
+          <input className={CALDAV_FIELD} type="password" autoComplete="new-password" placeholder="Пароль приложения" aria-label="Пароль CalDAV" value={form.pass} data-testid="caldav-pass"
+            onChange={(e) => setForm((p) => ({ ...p, pass: e.target.value }))} />
+        </div>
+        <Button size="sm" data-testid="caldav-save" onClick={save}>Сохранить аккаунт</Button>
+        {feedback.text && (
+          <p role={feedback.kind === "alert" ? "alert" : "status"} className={cn("text-[12px]", feedback.kind === "alert" ? "text-destructive" : "text-muted-foreground")} data-testid="caldav-feedback">
             {feedback.text}
           </p>
         )}
