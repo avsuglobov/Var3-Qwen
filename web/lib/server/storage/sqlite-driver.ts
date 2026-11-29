@@ -1,8 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import Database from "better-sqlite3";
-import { STORAGE_KEY } from "@/lib/api/local-adapter";
 import { extractBlobs, hydrateBlobs } from "./attachments";
+import { collectDocs, createFtsBackend, ftsSchema, parseDbSnapshot, type BlobText } from "@/lib/server/search";
+import { attachmentTextOf } from "@/lib/server/ai/doc-text";
+import { STORAGE_KEY } from "@/lib/api/local-adapter";
 import type { StorageDriver } from "./types";
 
 /**
@@ -22,8 +24,12 @@ export function createSqliteDriver(dataDir: string): StorageDriver {
   db.pragma("journal_mode = WAL");
   db.exec(
     "CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);" +
-      "CREATE TABLE IF NOT EXISTS blobs (id TEXT PRIMARY KEY, bytes BLOB NOT NULL);"
+      "CREATE TABLE IF NOT EXISTS blobs (id TEXT PRIMARY KEY, bytes BLOB NOT NULL);" +
+      ftsSchema()
   );
+  // Поиск (этап 26): FTS5-таблица в той же базе; бэкенд создаётся здесь,
+  // стартовая перестройка — ниже, по сохранённому снимку.
+  const fts = createFtsBackend(db);
 
   const getStmt = db.prepare<[string], { value: string }>("SELECT value FROM kv WHERE key = ?");
   const putStmt = db.prepare("INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value");
@@ -32,14 +38,27 @@ export function createSqliteDriver(dataDir: string): StorageDriver {
   const blobGetStmt = db.prepare<[string], { bytes: Buffer }>("SELECT bytes FROM blobs WHERE id = ?");
   const blobDelStmt = db.prepare("DELETE FROM blobs WHERE id = ?");
   const blobIdsStmt = db.prepare<[], { id: string }>("SELECT id FROM blobs");
-
-  const isEmpty = (): boolean => db.prepare<[], { n: number }>("SELECT COUNT(*) AS n FROM kv").get()!.n === 0;
-
   const putBlob = (id: string, bytes: Buffer): void => void blobPutStmt.run(id, bytes);
   const getBlob = (id: string): Buffer | null => blobGetStmt.get(id)?.bytes ?? null;
+
+  // Текст вложений для индекса (этап 26): байты из blob-хранилища драйвера, текстовые — содержимое.
+  const blobText: BlobText = (blobId, name, mime) => {
+    const bytes = getBlob(blobId);
+    return bytes ? attachmentTextOf(name, mime, bytes) : null;
+  };
+
+  // Стартовая перестройка индекса поиска по сохранённому снимку; после каждой записи
+  // индекс синхронизирует store (lib/server/store.ts, debounce).
+  {
+    const stored = getStmt.get(STORAGE_KEY);
+    const snapshot = parseDbSnapshot(stored ? hydrateBlobs(stored.value, getBlob) : null);
+    if (snapshot) fts.replaceAll(collectDocs(snapshot, blobText));
+  }
+
   const gc = (refs: Set<string>): void => {
     for (const { id } of blobIdsStmt.all()) if (!refs.has(id)) blobDelStmt.run(id);
   };
+  const isEmpty = (): boolean => db.prepare<[], { n: number }>("SELECT COUNT(*) AS n FROM kv").get()!.n === 0;
 
   // Миграция JSON → SQLite: legacy db.json переносится при первом запуске — сразу с выносом
   // вложений в blobs (base64 в сохранённом снимке не остаётся). Файл остаётся как резервная копия.
@@ -72,6 +91,7 @@ export function createSqliteDriver(dataDir: string): StorageDriver {
     writeGarbage(garbage) {
       putStmt.run(STORAGE_KEY, garbage);
     },
+    search: () => fts,
     close: () => db.close()
   };
 }

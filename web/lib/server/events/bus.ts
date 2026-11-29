@@ -25,6 +25,7 @@ export const EVENT_CODES = [
   "telegram.received",
   "task.due",
   "ai.reply.ready",
+  "doc.summary.ready",
   "agent.error",
   "sync.finished",
   "event.reminder"
@@ -48,6 +49,8 @@ export const EVENT_DEFS: Record<EventCode, EventDef> = {
   // Этап 24: дедлайны задач уходят и письмом («Дедлайн задачи», тумблер этапа 20, включён по умолчанию)
   "task.due": { title: "Дедлайн задачи", minRole: "viewer", smtp: "Дедлайн задачи" },
   "ai.reply.ready": { title: "Ответ AI готов", minRole: "viewer" },
+  // Этап 26: саммари документа готово (письма нет — операция запрос-ответ, колокольчик для сведения)
+  "doc.summary.ready": { title: "Саммари документа готово", minRole: "viewer" },
   "agent.error": { title: "Ошибка агента (КРИТИЧНО)", minRole: "admin", smtp: "Ошибка агента (КРИТИЧНО)" },
   "sync.finished": { title: "Итог синхронизации", minRole: "manager", smtp: "Итог синхронизации" },
   // Этап 24: напоминание о событии календаря в ближайшие 24 ч (без письма — в колокольчик и webhook)

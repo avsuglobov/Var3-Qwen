@@ -957,3 +957,20 @@ export function useSendReportNow() {
     onSettled: () => void qc.invalidateQueries({ queryKey: ["reports"] })
   });
 }
+
+/* ---------------------------------------------------------- AI-саммари документов (этап 26) */
+
+/**
+ * «Сделать AI-саммари» (этап 26): POST /api/ai/doc-summary {docId} — сервер извлекает текст
+ * вложения (текстовые файлы; бинарные — честная пометка «текст не извлечён»), вызывает LLM
+ * (scope "doc"; без провайдера — scripted-fallback «демо-ответ») и пишет summary/summarySource
+ * в документ; саммари индексируется поиском. Ответ: {ok, summary, source, note}.
+ */
+export function useDocSummary() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (docId: string) =>
+      integrationFetch<{ ok: boolean; summary: string | null; source: string; note: string }>("/api/ai/doc-summary", { method: "POST", body: JSON.stringify({ docId }) }),
+    onSettled: () => void qc.invalidateQueries({ queryKey: qk.documents })
+  });
+}

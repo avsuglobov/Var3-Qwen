@@ -6,6 +6,9 @@
    внешние запросы, консоль.
    Запуск: npm run build && node e2e/docs.check.mjs */
 import { contrastProbe } from "./lib/contrast-probe.mjs";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { apiItems, apiReset, BASE, launch, reporter, setFaults, startServer, waitReady, waitFor } from "./lib/harness.mjs";
 
 const { check, done } = reporter();
@@ -82,6 +85,26 @@ async function main() {
     const docs2 = await storageDocs();
     check("DOC-205 записан на сервере (pending, клиент из лидов)", docs2.find((d) => d.id === "DOC-205")?.status === "pending" && docs2.length === 5 && /^LD-|Демо-клиент/.test(docs2.find((d) => d.id === "DOC-205")?.client || ""));
 
+    // ---------- этап 26: вложение с AI-саммари и индексация поиска
+    const stageFile = path.join(os.tmpdir(), "aiws-doc-26.txt");
+    fs.writeFileSync(stageFile, "Спецификация поставки: вентиляция-цех-42. Тариф базовый — 118 000 руб, срок поставки 14 дней.");
+    await page.locator("[data-testid=docs-create-btn]").click();
+    await page.waitForSelector("[data-testid=docs-new-file]");
+    await page.locator("[data-testid=docs-new-file]").setInputFiles(stageFile);
+    check("этап 26: файл выбран — имя и размер показаны в модалке", (await page.locator("[data-testid=docs-new-file-name]").innerText()).includes("aiws-doc-26.txt") && (await page.locator("[data-testid=docs-new-file-name]").innerText()).includes("КБ"));
+    await page.locator("[data-testid=docs-new-save]").click();
+    await page.waitForTimeout(400);
+    check("этап 26: DOC-206 создан с вложением (сервер)", (await apiItems("documents", BASE)).find((d) => d.id === "DOC-206")?.attachment?.name === "aiws-doc-26.txt");
+    await page.locator("[data-testid=docs-summary][data-doc=DOC-206]").click();
+    await page.waitForSelector("[data-testid=docs-summary-row][data-doc=DOC-206]", { timeout: 15000 });
+    const summaryRow = (await page.locator("[data-testid=docs-summary-row][data-doc=DOC-206]").innerText()).toLowerCase();
+    check("этап 26: саммари появилось с честной пометкой источника (демо-ответ/LLM)", summaryRow.includes("ai-саммари") && (summaryRow.includes("демо-ответ") || summaryRow.includes("llm")));
+    const searchHit = await page.request.get(BASE + "/api/search?q=%D0%B2%D0%B5%D0%BD%D1%82%D0%B8%D0%BB%D1%8F%D1%86%D0%B8%D1%8F&type=document");
+    const hitBody = await searchHit.json();
+    check("этап 26: содержимое вложения в FTS-индексе — поиск «вентиляция» находит DOC-206", JSON.stringify(hitBody).includes("DOC-206"));
+    const fileHit = await page.request.get(BASE + "/api/search?q=aiws-doc-26");
+    check("этап 26: имя файла в индексе — поиск находит документ", JSON.stringify(await fileHit.json()).includes("DOC-206"));
+
     // ---------- PDF и печать
     await page.locator("[data-testid=docs-pdf][data-doc=DOC-204]").click();
     await page.waitForTimeout(1200);
@@ -95,10 +118,10 @@ async function main() {
     // ---------- удаление без подтверждения (как в прототипе)
     await page.locator("[data-testid=docs-delete][data-doc=DOC-201]").click();
     await page.waitForSelector("[data-testid=docs-row][data-doc=DOC-201]", { state: "detached", timeout: 5000 });
-    check("удаление DOC-201: «Документ удалён», строка исчезла", (await feedback()).includes("Документ удалён") && (await page.locator("[data-testid=docs-row]").count()) === 4);
+    check("удаление DOC-201: «Документ удалён», строка исчезла (6 строк этапа 26: сид + DOC-205 + DOC-206)", (await feedback()).includes("Документ удалён") && (await page.locator("[data-testid=docs-row]").count()) === 5);
     await page.locator("[data-testid=docs-delete][data-doc=DOC-202]").click();
     await page.waitForSelector("[data-testid=docs-row][data-doc=DOC-202]", { state: "detached", timeout: 5000 });
-    check("удаление DOC-202: очередь без отклонённых", (await feedback()).includes("Документ удалён") && (await page.locator("[data-testid=docs-row]").count()) === 3);
+    check("удаление DOC-202: очередь без отклонённых", (await feedback()).includes("Документ удалён") && (await page.locator("[data-testid=docs-row]").count()) === 4);
     await setFilter("rejected");
     check("пустой фильтр: «Нет документов по выбранному фильтру»", (await page.locator("[data-testid=docs-table-empty]").innerText()).includes("Нет документов по выбранному фильтру"));
     await setFilter("all");

@@ -1,5 +1,7 @@
-import { FAIL_FLAG_KEY, LATENCY_KEY, createLocalApi } from "@/lib/api/local-adapter";
+import { FAIL_FLAG_KEY, LATENCY_KEY, STORAGE_KEY, createLocalApi } from "@/lib/api/local-adapter";
 import { ApiError, type Api, type ApiErrorCode, type StorageLike } from "@/lib/api/types";
+import { collectDocs, parseDbSnapshot, type BlobText } from "@/lib/server/search";
+import { attachmentTextOf } from "@/lib/server/ai/doc-text";
 import { createStorageDriver, type StorageDriver } from "@/lib/server/storage";
 
 /**
@@ -23,6 +25,8 @@ export interface Faults {
 
 interface ServerStore {
   readonly api: Api;
+  /** Бэкенд полнотекстового поиска текущего драйвера (этап 26): null — нет поддержки. */
+  driverSearch(): import("@/lib/server/search").SearchBackend | null;
   getFaults(): Faults;
   setFaults(patch: { fail?: boolean; latencyMs?: number }): Faults;
   /** Пишет в файл хранилища битый снимок и пересоздаёт движок: следующая загрузка отбросит битые коллекции. */
@@ -32,15 +36,51 @@ interface ServerStore {
 /** Известный битый снимок из проверок прототипа: не-массив вместо коллекции + запись с XSS-«id». */
 const GARBAGE = JSON.stringify({ version: 1, LEADS: "oops", ONBOARDING: [{ id: 'x"><b id="pwn">', name: "x", done: true }] });
 
+/**
+ * Синхронизация поискового индекса (этап 26): после каждой записи снимка полный rebuild
+ * через debounce 150 мс (быстрая серия мутаций — одна перестройка). Полная замена строк —
+ * объём демо-данных мал; рассинхрон исключён конструкцией (индекс всегда собирается из
+ * последнего снимка). Бэкенд берётся у драйвера: SQLite — FTS5, файл — линейный скан.
+ */
+function createSearchSync(driver: StorageDriver): (snapshotText: string) => void {
+  const globalSync = globalThis as unknown as { __aiwsSearchTimer?: NodeJS.Timeout; __aiwsSearchPending?: string };
+  return (snapshotText: string) => {
+    globalSync.__aiwsSearchPending = snapshotText;
+    if (globalSync.__aiwsSearchTimer) clearTimeout(globalSync.__aiwsSearchTimer);
+    const timer = setTimeout(() => {
+      globalSync.__aiwsSearchTimer = undefined;
+      try {
+        const backend = driver.search();
+        if (!backend) return;
+        const snapshot = parseDbSnapshot(globalSync.__aiwsSearchPending ?? null);
+        if (!snapshot) return;
+        const blobText: BlobText = (blobId, name, mime) => {
+          const bytes = driver.getBlob(blobId);
+          return bytes ? attachmentTextOf(name, mime, bytes) : null;
+        };
+        backend.replaceAll(collectDocs(snapshot, blobText));
+      } catch (e) {
+        const message = e instanceof Error ? e.message : "неизвестная ошибка";
+        console.warn(`[search] перестройка индекса не удалась: ${message.slice(0, 200)}`);
+      }
+    }, 150);
+    timer.unref?.();
+    globalSync.__aiwsSearchTimer = timer;
+  };
+}
+
 /** Флаги сбоя/задержки выдаются движку через те же ключи, что и в адаптере localStorage: guard() читает их из storage. */
-function withFaults(storage: StorageLike, faults: Faults): StorageLike {
+function withFaults(storage: StorageLike, faults: Faults, searchSync: (snapshotText: string) => void): StorageLike {
   return {
     getItem: (k) => {
       if (k === FAIL_FLAG_KEY) return faults.fail ? "1" : null;
       if (k === LATENCY_KEY) return faults.latencyMs > 0 ? String(faults.latencyMs) : null;
       return storage.getItem(k);
     },
-    setItem: (k, v) => storage.setItem(k, v),
+    setItem: (k, v) => {
+      storage.setItem(k, v);
+      if (k === STORAGE_KEY) searchSync(v);
+    },
     removeItem: (k) => storage.removeItem(k)
   };
 }
@@ -49,14 +89,16 @@ function createStore(): ServerStore {
   const faults: Faults = { fail: false, latencyMs: 0 };
   const driver: StorageDriver = createStorageDriver();
   let engine: Api | null = null;
+  const searchSync = createSearchSync(driver);
   const api = (): Api => {
-    if (!engine) engine = createLocalApi({ storage: withFaults(driver, faults), latencyMs: 0 });
+    if (!engine) engine = createLocalApi({ storage: withFaults(driver, faults, searchSync), latencyMs: 0 });
     return engine;
   };
   return {
     get api() {
       return api();
     },
+    driverSearch: () => driver.search(),
     getFaults: () => ({ ...faults }),
     setFaults(patch) {
       if (patch.fail !== undefined) faults.fail = patch.fail;

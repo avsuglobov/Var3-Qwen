@@ -111,7 +111,13 @@ export const documentSchema = z.object({
   /** Сумма в рублях; null — не задана (цены не выдумываем). */
   amount: z.number().nullish(),
   /** Позиции печатной формы; придут с бэкенда — в демо сиде их нет. */
-  items: z.array(documentItemSchema).nullish()
+  items: z.array(documentItemSchema).nullish(),
+  /** Загруженный файл документа (этап 26): имя/размер/mime/содержимое (blob-ссылка в снимке); у старых записей поля нет. */
+  attachment: attachmentSchema.nullish(),
+  /** AI-саммари документа (этап 26): пишется маршрутом /api/ai/doc-summary; «демо-ответ…» пометка источника — в source. */
+  summary: optText,
+  /** Источник саммари: "llm" или "scripted" (честная пометка, как в этапах 16/21). */
+  summarySource: optText
 });
 
 export const onboardingStepSchema = z.object({ id, name: text(300), done: z.boolean() });
