@@ -37,6 +37,8 @@ export async function requestAiReply(input: {
   message: string;
   agentId?: string;
   history?: Array<{ role: "user" | "assistant"; content: string }>;
+  /** Изображения (этап 30): data-URL вложений — vision-анализ настроенным провайдером. */
+  images?: string[];
 }): Promise<AiReplyResult> {
   const res = await fetch("/api/ai/reply", {
     method: "POST",
