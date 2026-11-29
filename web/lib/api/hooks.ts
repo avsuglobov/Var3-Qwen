@@ -479,8 +479,11 @@ async function authFetch<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, { headers: { "content-type": "application/json" }, ...init });
   const body: unknown = await res.json().catch(() => null);
   if (!res.ok) {
-    const message = (body as { message?: string } | null)?.message;
-    throw new Error(message ?? `Запрос к ${url} не удался (HTTP ${res.status})`);
+    const b = body as { message?: string; totpRequired?: boolean } | null;
+    // totpRequired (этап 29): 401 «нужен код 2FA» — флаг пробрасывается на экран входа
+    const err = new Error(b?.message ?? `Запрос к ${url} не удался (HTTP ${res.status})`) as Error & { totpRequired?: boolean };
+    if (b?.totpRequired) err.totpRequired = true;
+    throw err;
   }
   return body as T;
 }
@@ -492,8 +495,8 @@ export const useAuthStatus = () => useQuery({ queryKey: qk.authStatus, queryFn: 
 export function useLogin() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ login, password, pin }: { login?: string; password?: string; pin?: string }) =>
-      authFetch<{ ok: boolean }>("/api/auth/login", { method: "POST", body: JSON.stringify({ login, password, pin }) }),
+    mutationFn: ({ login, password, pin, code }: { login?: string; password?: string; pin?: string; code?: string }) =>
+      authFetch<{ ok: boolean }>("/api/auth/login", { method: "POST", body: JSON.stringify({ login, password, pin, code }) }),
     onSuccess: () => void qc.invalidateQueries() // весь кэш: данные перечитываются уже под сессией
   });
 }
@@ -1087,5 +1090,87 @@ export function useApiAudit() {
     queryKey: ["apiAudit"],
     queryFn: () => integrationFetch<{ items: ApiAuditEntry[] }>("/api/api-keys/audit"),
     refetchInterval: 15_000
+  });
+}
+
+/* --------------------------------------------------- безопасность и эксплуатация (этап 29) */
+
+/** Живая сессия пользователя: момент входа; текущая — помечена. */
+export interface SessionView {
+  createdAt: number;
+  current: boolean;
+}
+
+/** Список своих живых сессий (этап 29). */
+export function useSessions() {
+  return useQuery({
+    queryKey: ["sessions"],
+    queryFn: () => integrationFetch<{ items: SessionView[]; current: number | null }>("/api/auth/sessions")
+  });
+}
+
+/** Выйти со всех устройств: по умолчанию — кроме текущей; all — включая её. */
+export function useKillSessions() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (all: boolean) =>
+      integrationFetch<{ ok: boolean; killed: number }>("/api/auth/sessions", { method: "DELETE", body: JSON.stringify({ all }) }),
+    onSettled: () => void qc.invalidateQueries({ queryKey: ["sessions"] })
+  });
+}
+
+/** Статус 2FA своей учётной записи (GET /api/auth/totp). */
+export function useTotpStatus() {
+  return useQuery({
+    queryKey: ["totpStatus"],
+    queryFn: () => integrationFetch<{ enabled: boolean; hasSecret?: boolean }>("/api/auth/totp")
+  });
+}
+
+/** 2FA: setup → {secret, otpauthUrl}; enable/disable → {enabled}. */
+export function useTotpAction() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (args: { action: "setup" | "enable" | "disable"; code?: string }) =>
+      integrationFetch<{ ok: boolean; secret?: string; otpauthUrl?: string; enabled?: boolean }>("/api/auth/totp", {
+        method: "POST",
+        body: JSON.stringify(args)
+      }),
+    onSettled: () => void qc.invalidateQueries({ queryKey: ["totpStatus"] })
+  });
+}
+
+/** Копия снимка и список копий (этап 29). */
+export interface BackupView {
+  file: string;
+  time: number;
+  sizeBytes: number;
+}
+
+export function useBackups() {
+  return useQuery({
+    queryKey: ["backups"],
+    queryFn: () =>
+      integrationFetch<{ items: BackupView[]; intervalMs: number; keep: number; lastBackupTime: number; lastError?: string }>("/api/backups")
+  });
+}
+
+export function useCreateBackup() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => integrationFetch<{ ok: boolean; file: string }>("/api/backups", { method: "POST" }),
+    onSettled: () => void qc.invalidateQueries({ queryKey: ["backups"] })
+  });
+}
+
+export function useRestoreBackup() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (file: string) => integrationFetch<{ ok: boolean }>("/api/backups/restore", { method: "POST", body: JSON.stringify({ file }) }),
+    onSettled: () => {
+      // Восстановление подменило снимок — инвалидируем все известные коллекции
+      for (const key of Object.values(qk)) void qc.invalidateQueries({ queryKey: key });
+      void qc.invalidateQueries({ queryKey: ["backups"] });
+    }
   });
 }

@@ -23,6 +23,8 @@ export function AuthGate() {
   const [login, setLogin] = useState("");
   const [password, setPassword] = useState("");
   const [pin, setPin] = useState("");
+  const [code, setCode] = useState("");
+  const [totpStep, setTotpStep] = useState(false); // сервер ответил totpRequired — нужен код из аутентификатора
   const doLogin = useLogin();
 
   // 401 «Требуется вход…» от любого запроса данных — приложение заблокировано прямо сейчас.
@@ -46,7 +48,23 @@ export function AuthGate() {
 
   const submit = (): void => {
     if (mode === "pin") doLogin.mutate({ pin }, { onSuccess: () => setPin("") });
-    else doLogin.mutate({ login, password }, { onSuccess: () => { setLogin(""); setPassword(""); } });
+    else
+      doLogin.mutate(
+        { login, password, code: totpStep ? code : undefined },
+        {
+          onSuccess: () => {
+            setLogin("");
+            setPassword("");
+            setCode("");
+            setTotpStep(false);
+          },
+          onError: (err) => {
+            // 401 с totpRequired — сервер ждёт второй фактор: показываем поле кода
+            const detail = (err as Error & { totpRequired?: boolean }).totpRequired;
+            if (detail) setTotpStep(true);
+          }
+        }
+      );
   };
 
   return (
@@ -94,6 +112,19 @@ export function AuthGate() {
                 onKeyDown={(e) => { if (e.key === "Enter" && !busy) submit(); }}
                 data-testid="auth-password"
               />
+              {totpStep ? (
+                <input
+                  className={FIELD}
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  placeholder="Код из аутентификатора"
+                  aria-label="Код двухфакторной аутентификации"
+                  value={code}
+                  onChange={(e) => setCode(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === "Enter" && !busy) submit(); }}
+                  data-testid="auth-totp"
+                />
+              ) : null}
             </>
           )}
           {error ? (

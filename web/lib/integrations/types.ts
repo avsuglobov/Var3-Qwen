@@ -101,7 +101,11 @@ export const userAccountSchema = z.object({
   passHash: z.string().min(16).max(200),
   passSalt: z.string().min(8).max(100),
   role: z.enum(["admin", "manager", "viewer"]),
-  createdAt: z.number().int().positive()
+  createdAt: z.number().int().positive(),
+  /** Двухфакторная аутентификация (этап 29): base32-секрет TOTP в secrets.json (вне снимка). */
+  totpSecret: z.string().min(32).max(64).optional(),
+  /** 2FA включена (секрет подтверждён кодом из аутентификатора) — вход требует шестизначный код. */
+  totpEnabled: z.boolean().optional()
 });
 export type UserAccount = z.infer<typeof userAccountSchema>;
 
