@@ -1,4 +1,5 @@
 import { emitEvent } from "@/lib/server/events/bus";
+import type { SocketFactory } from "@/lib/server/notify/smtp";
 import { readEventsBlock, writeEventsBlock } from "@/lib/server/secrets";
 import { getServerStore } from "@/lib/server/store";
 
@@ -48,7 +49,7 @@ function fmtDue(due: string): string {
  * Один тик: возвращает число опубликованных событий (для тестов). Ошибка тика не роняет
  * планировщик — пишется в лог, следующий тик через час.
  */
-export async function dueCheckTickSafe(now = Date.now()): Promise<number> {
+export async function dueCheckTickSafe(now = Date.now(), socketFactory?: SocketFactory): Promise<number> {
   try {
     const tasks = await getServerStore().api.tasks.list();
     const block = readEventsBlock();
@@ -66,8 +67,15 @@ export async function dueCheckTickSafe(now = Date.now()): Promise<number> {
       const last = notified[task.id];
       if (last !== undefined && now - last < DEDUP_MS) continue;
       const assignee = task.assignee ? `, исполнитель ${task.assignee}` : "";
+      const dueText = `${overdue ? "Просрочена" : "Дедлайн"}: ${fmtDue(task.due)}${assignee}`;
       await emitEvent("task.due", {
-        text: `Задача «${task.title.slice(0, 100)}» — ${overdue ? "просрочена" : "дедлайн"} ${fmtDue(task.due)}${assignee}`
+        text: `Задача «${task.title.slice(0, 100)}» — ${overdue ? "просрочена" : "дедлайн"} ${fmtDue(task.due)}${assignee}`,
+        // Этап 24: письмо «Дедлайн задачи» через SMTP-маппинг шины (тумблер этапа 20, включён по умолчанию)
+        smtp: {
+          subject: `Дедлайн задачи: ${task.title.slice(0, 100)}`,
+          lines: [dueText, "Напоминание планировщика задач (этап 24)."]
+        },
+        socketFactory
       });
       notified[task.id] = now;
       emitted++;

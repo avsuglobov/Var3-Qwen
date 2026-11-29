@@ -871,3 +871,65 @@ export function useSaveWebhooks() {
     onSettled: () => void qc.invalidateQueries({ queryKey: ["eventsCenter"] })
   });
 }
+
+/* ------------------------------------------------------------ Календарь CalDAV (этап 24) */
+
+/** Аккаунт CalDAV, как его отдаёт GET /api/calendar/accounts (пароль — только маска). */
+export interface CalDavAccountView {
+  id: string;
+  name: string;
+  url: string;
+  user: string;
+  passMask: string;
+  autoSync: boolean;
+}
+
+export interface CalendarSettingsState {
+  accounts: CalDavAccountView[];
+  lastSync: Record<string, { pushed: number; pulled: number; updated: number; skipped: number; at: number }>;
+  lastError: Record<string, { message: string; at: number }>;
+}
+
+/** CalDAV-аккаунты и итоги/ошибки синхронизации (Настройки → Календарь). */
+export const useCalendarAccounts = () =>
+  useQuery({ queryKey: ["calendarAccounts"], queryFn: () => integrationFetch<CalendarSettingsState>("/api/calendar/accounts") });
+
+/** Добавить CalDAV-аккаунт (админ); пароль уходит на сервер и больше не возвращается. */
+export function useAddCalendarAccount() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: { name: string; url: string; user: string; pass: string; autoSync: boolean }) =>
+      integrationFetch<{ ok: boolean; account: CalDavAccountView }>("/api/calendar/accounts", { method: "POST", body: JSON.stringify(payload) }),
+    onSettled: () => void qc.invalidateQueries({ queryKey: ["calendarAccounts"] })
+  });
+}
+
+/** Править CalDAV-аккаунт (админ; пустой pass = оставить сохранённый). */
+export function useUpdateCalendarAccount() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, patch }: { id: string; patch: Record<string, unknown> }) =>
+      integrationFetch<{ ok: boolean }>(`/api/calendar/accounts/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify(patch) }),
+    onSettled: () => void qc.invalidateQueries({ queryKey: ["calendarAccounts"] })
+  });
+}
+
+/** Удалить CalDAV-аккаунт (админ). */
+export function useDeleteCalendarAccount() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id }: { id: string }) =>
+      integrationFetch<null>(`/api/calendar/accounts/${encodeURIComponent(id)}`, { method: "DELETE" }),
+    onSettled: () => void qc.invalidateQueries({ queryKey: ["calendarAccounts"] })
+  });
+}
+
+/** Проверить связь (probe=true) или запустить синхронизацию аккаунта (админ). */
+export function useCalendarSync() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, probe }: { id: string; probe: boolean }) =>
+      integrationFetch<{ ok: boolean; message?: string; pushed?: number; pulled?: number; updated?: number; skipped?: number }>("/api/calendar/sync", { method: "POST", body: JSON.stringify({ id, probe }) }),
+    onSettled: () => void qc.invalidateQueries({ queryKey: ["calendarAccounts"] })
+  });
+}

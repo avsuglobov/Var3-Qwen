@@ -190,7 +190,7 @@ async function main() {
     // ================= Настройки
     await open("/settings");
     check("шапка: «Настройки», «Профиль, компания, роли, каналы, уведомления, тариф»", (await page.locator("h1").innerText()) === "Настройки" && /Профиль, компания, роли, каналы, уведомления, тариф/.test(await page.locator("main").innerText()));
-    check("7+2 вкладок: 9 после этапа 22, активна «Профиль»", (await page.locator("[data-testid=settings-tabs] button").count()) === 9 && (await page.locator("[data-testid=settings-tab-profile]").getAttribute("aria-pressed")) === "true");
+    check("7+3 вкладок: 10 после этапа 24 (добавлена «Календарь»), активна «Профиль»", (await page.locator("[data-testid=settings-tabs] button").count()) === 10 && (await page.locator("[data-testid=settings-tab-profile]").getAttribute("aria-pressed")) === "true");
     check("профиль: «ВВ», «demo@ai-workspace», «UTC+3 Москва»", (await page.locator("[data-testid=settings-field-name]").inputValue()) === "ВВ" && (await page.locator("[data-testid=settings-field-email]").inputValue()) === "demo@ai-workspace" && (await page.locator("[data-testid=settings-field-tz]").inputValue()) === "UTC+3 Москва");
     await page.locator("[data-testid=settings-tab-company]").click();
     check("компания: «Демо-компания», «demo.site», «Демо-описание.»", (await page.locator("[data-testid=settings-company-name]").inputValue()) === "Демо-компания" && (await page.locator("[data-testid=settings-company-site]").inputValue()) === "demo.site" && (await page.locator("[data-testid=settings-company-about]").inputValue()) === "Демо-описание.");
@@ -485,7 +485,7 @@ async function main() {
     // этап 23: шина событий и центр уведомлений — lead.created по API попадает в колокольчик,
     // тумблеры доставки и webhook-приёмники сохраняются, панель колокольчика и «отметить всё» работают
     const ev0 = await fetch(BASE + "/api/events").then((r) => r.json());
-    check("этап 23: GET /api/events — 8 кодов, дефолты bell=true/webhook=false, роль admin (открытый режим)", ev0.codes.length === 8 && ev0.codes.every((c) => c.bell === true && c.webhook === false) && ev0.role === "admin");
+    check("этап 23: GET /api/events — 9 кодов (этап 24 добавил event.reminder), дефолты bell=true/webhook=false, роль admin (открытый режим)", ev0.codes.length === 9 && ev0.codes.every((c) => c.bell === true && c.webhook === false) && ev0.role === "admin");
     await fetch(BASE + "/api/collections/leads", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: "LD-ev23", name: "Событийный лид", channel: "site", stageId: "new", funnelId: "fn-sales", agentId: "ag-sales", value: null, lastActivity: null, note: null, events: [] }) });
     await waitFor(async () => (await fetch(BASE + "/api/events").then((r) => r.json())).notifications.some((n) => n.type === "lead.created" && n.text.includes("Событийный лид")));
     check("этап 23: создание лида по API публикует lead.created в шину (колокольчик)", true);
@@ -509,7 +509,36 @@ async function main() {
     await page.goto(BASE + "/settings", { waitUntil: "networkidle" });
     await page.locator("[data-testid=settings-tab-notifications]").click();
     await page.waitForSelector("[data-testid=settings-events-bus]");
-    check("этап 23: секция «Шина событий» в Настройках — 8 кодов с тумблерами колокольчика", (await page.locator("[data-testid=settings-events-bus] [role=switch][data-testid^=bus-bell-]").count()) === 8);
+    check("этап 23: секция «Шина событий» в Настройках — 9 кодов с тумблерами колокольчика (этап 24 добавил event.reminder)", (await page.locator("[data-testid=settings-events-bus] [role=switch][data-testid^=bus-bell-]").count()) === 9);
+    // этап 24: тумблеров уведомлений стало 7 — добавлен «Дедлайн задачи» (включён по умолчанию)
+    check("этап 24: тумблер «Дедлайн задачи» в «Уведомлениях» (6-й переключатель, включён)", (await page.locator("[data-testid^=settings-sw-]").count()) === 6);
+
+    // этап 24: вкладка «Календарь» — добавление CalDAV-аккаунта (пароль только маской),
+    // честный отказ probe к недоступному серверу, серверный экспорт .ics
+    await page.locator("[data-testid=settings-tab-calendar]").click();
+    await page.waitForSelector("[data-testid=settings-caldav-empty]");
+    check("этап 24: вкладка «Календарь» — честное пустое состояние до настройки", true);
+    await page.locator("[data-testid=caldav-name]").fill("Тестовый CalDAV");
+    await page.locator("[data-testid=caldav-url]").fill("http://127.0.0.1:1/cal/");
+    await page.locator("[data-testid=caldav-user]").fill("robot");
+    await page.locator("[data-testid=caldav-pass]").fill("cal-pass-1234567890");
+    await page.locator("[data-testid=caldav-save]").click();
+    await page.waitForFunction(() => (document.querySelector("[data-testid=caldav-feedback]")?.textContent ?? "").includes("сохранён"), { timeout: 8000 });
+    const accId = await page.evaluate(() => (document.querySelector("[data-testid^=caldav-account-]")?.getAttribute("data-testid") ?? "").replace("caldav-account-", ""));
+    const calCardText = await page.locator("[data-testid=settings-calendar]").innerText();
+    check("этап 24: CalDAV-аккаунт сохранён, пароль в карточке только маской", accId.length > 0 && calCardText.includes("••••") && !calCardText.includes("cal-pass-1234567890"), JSON.stringify({ accId, card: calCardText.slice(0, 240) }));
+    await page.locator(`[data-testid=caldav-probe-${accId}]`).click();
+    await page.waitForFunction(() => (document.querySelector("[data-testid=caldav-feedback]")?.textContent ?? "").includes("не установлено"), { timeout: 30000 });
+    check("этап 24: «Проверить связь» к недоступному серверу — честный отказ", true);
+    await page.locator(`[data-testid=caldav-sync-${accId}]`).click();
+    await page.waitForSelector(`[data-testid=caldav-lasterror-${accId}]`, { timeout: 30000 });
+    check("этап 24: «Синхронизировать» к недоступному серверу — ошибка в карточке (lastError)", (await page.locator(`[data-testid=caldav-lasterror-${accId}]`).innerText()).includes("недоступен"));
+    const calIcs = await fetch(BASE + "/api/calendar/ics");
+    const calIcsText = await calIcs.text();
+    check("этап 24: GET /api/calendar/ics — text/calendar, VCALENDAR с демо-событиями и дедлайнами задач", calIcs.status === 200 && calIcsText.startsWith("BEGIN:VCALENDAR") && calIcsText.includes("SUMMARY:") && calIcsText.includes("Дедлайн: "));
+    await page.locator(`[data-testid=caldav-delete-${accId}]`).click();
+    await page.waitForSelector("[data-testid=settings-caldav-empty]", { timeout: 8000 });
+    check("этап 24: удаление аккаунта возвращает пустое состояние (не мусорим соседним наборам)", true);
 
     // этап 16: AI-маршруты — без блока ai честный scripted-fallback; недоступный провайдер — честная 503; ключ только маской
     const stAi0 = await fetch(BASE + "/api/ai/status").then((r) => r.json());

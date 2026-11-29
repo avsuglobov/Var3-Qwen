@@ -121,6 +121,10 @@ async function main() {
       await Promise.all([page.waitForEvent("download", { timeout: 3000 }), page.locator("[data-testid=calendar-export]").click()]);
     } catch { noDownload = true; }
     check("нет корректных событий: файл не скачивается, есть сообщение", noDownload && (await feedback()).includes("Нет событий с корректной датой для экспорта"));
+    // этап 24: серверный экспорт доступен кнопкой (события + дедлайны задач одним VCALENDAR)
+    const icsRes = await fetch(BASE + "/api/calendar/ics");
+    const icsText = await icsRes.text();
+    check("этап 24: GET /api/calendar/ics — text/calendar, VCALENDAR с событиями и дедлайнами задач", icsRes.status === 200 && icsRes.headers.get("content-type").includes("text/calendar") && icsText.startsWith("BEGIN:VCALENDAR") && icsText.includes("SUMMARY:") && icsText.includes("Дедлайн: "));
 
     // ---------- overflow и контраст
     await reset();

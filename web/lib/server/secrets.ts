@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { credentialsFileSchema, type AiBlock, type AuthBlock, type CredentialsFile, type EventsBlock, type MailBlock, type NotificationsBlock, type TelegramBlock } from "@/lib/integrations/types";
+import { credentialsFileSchema, type AiBlock, type AuthBlock, type CalendarBlock, type CredentialsFile, type EventsBlock, type MailBlock, type NotificationsBlock, type TelegramBlock } from "@/lib/integrations/types";
 
 /**
  * Хранилище ключей внешних сервисов (этап 8): файл `.data/secrets.json` рядом со снимком,
@@ -145,6 +145,21 @@ export function readEventsBlock(): EventsBlock | null {
 export function writeEventsBlock(events: EventsBlock): void {
   const file = readCredentials();
   file.events = events;
+  writeCredentials(file);
+}
+
+/**
+ * Блок календарного канала (этап 24): CalDAV-аккаунты, интервал синка, итоги/ошибки,
+ * дедуп напоминаний. Блока нет — канал не настроен: вкладка «Календарь» пуста, синк не идёт.
+ */
+export function readCalendarBlock(): CalendarBlock | null {
+  return readCredentials().calendar ?? null;
+}
+
+/** Атомарно сохраняет блок календарного канала (маршруты /api/calendar/*, планировщики). */
+export function writeCalendarBlock(calendar: CalendarBlock): void {
+  const file = readCredentials();
+  file.calendar = calendar;
   writeCredentials(file);
 }
 
