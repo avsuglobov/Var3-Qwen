@@ -15,7 +15,8 @@ const COLLECTION_BY_SLUG = {
   courses: "COURSES",
   certificates: "CERTIFICATES",
   emails: "EMAILS",
-  "tg-messages": "TG_MESSAGES"
+  "tg-messages": "TG_MESSAGES",
+  workflows: "WORKFLOWS"
 } as const satisfies Record<string, Exclude<CollectionName, "COMPANY_PROFILE">>;
 
 /** Имя коллекции → ключ репозитория в интерфейсе Api. */
@@ -31,7 +32,8 @@ const REPO_BY_COLLECTION: Record<Exclude<CollectionName, "COMPANY_PROFILE">, key
   COURSES: "courses",
   CERTIFICATES: "certificates",
   EMAILS: "emails",
-  TG_MESSAGES: "tgMessages"
+  TG_MESSAGES: "tgMessages",
+  WORKFLOWS: "workflows"
 };
 
 export function collectionBySlug(slug: string): Exclude<CollectionName, "COMPANY_PROFILE"> {

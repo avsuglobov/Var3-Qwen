@@ -3,12 +3,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getApi } from "@/lib/api";
 import type { IntegrationRun } from "@/lib/integrations/types";
-import type { Agent, CompanyProfile, Conversation, Course, Document, Lead, OnboardingStep, Task } from "@/lib/schemas";
+import type { Agent, CompanyProfile, Conversation, Course, Document, Lead, OnboardingStep, Task, WorkflowRule } from "@/lib/schemas";
 
 /** Ключи запросов. Все данные приходят через интерфейс Api (localStorage сейчас, REST потом). */
 export const qk = {
   leads: ["leads"] as const,
   documents: ["documents"] as const,
+  workflows: ["workflows"] as const,
   conversations: ["conversations"] as const,
   onboarding: ["onboarding"] as const,
   agents: ["agents"] as const,
@@ -972,5 +973,50 @@ export function useDocSummary() {
     mutationFn: (docId: string) =>
       integrationFetch<{ ok: boolean; summary: string | null; source: string; note: string }>("/api/ai/doc-summary", { method: "POST", body: JSON.stringify({ docId }) }),
     onSettled: () => void qc.invalidateQueries({ queryKey: qk.documents })
+  });
+}
+
+/* -------------------------------------------------------------- автоматизации (этап 27) */
+
+/** Правила «триггер → условие → действие» (этап 27); журнал срабатываний — в записи правила. */
+export function useWorkflows() {
+  return useQuery({ queryKey: qk.workflows, queryFn: () => getApi().workflows.list() });
+}
+
+/** Создание правила (конструктор вкладки «Автоматизации»). */
+export function useCreateWorkflow() {
+  const qc = useQueryClient();
+  return useMutation({
+    // Форма не знает про id/runs — дополняем здесь: id wf-<uuid>, журнал пустой
+    mutationFn: (draft: Omit<WorkflowRule, "id" | "runs" | "lastRunAt">) =>
+      getApi().workflows.create({ ...draft, id: `wf-${crypto.randomUUID().slice(0, 8)}`, runs: [] } as WorkflowRule),
+    onSettled: () => qc.invalidateQueries({ queryKey: qk.workflows })
+  });
+}
+
+/** Переключение/правка правила (enabled и поля). */
+export function useUpdateWorkflow() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, patch }: { id: string; patch: Partial<WorkflowRule> }) => getApi().workflows.update(id, patch),
+    onSettled: () => qc.invalidateQueries({ queryKey: qk.workflows })
+  });
+}
+
+/** Удаление правила. */
+export function useDeleteWorkflow() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => getApi().workflows.remove(id),
+    onSettled: () => qc.invalidateQueries({ queryKey: qk.workflows })
+  });
+}
+
+/** Ручной прогон правила (POST /api/workflows/test-run): действие на демо/переданном контексте. */
+export function useTestWorkflow() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (ruleId: string) => integrationFetch<{ ok: boolean; result: string }>("/api/workflows/test-run", { method: "POST", body: JSON.stringify({ ruleId }) }),
+    onSettled: () => void qc.invalidateQueries({ queryKey: qk.workflows })
   });
 }

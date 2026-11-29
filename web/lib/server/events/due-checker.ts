@@ -70,6 +70,8 @@ export async function dueCheckTickSafe(now = Date.now(), socketFactory?: SocketF
       const dueText = `${overdue ? "Просрочена" : "Дедлайн"}: ${fmtDue(task.due)}${assignee}`;
       await emitEvent("task.due", {
         text: `Задача «${task.title.slice(0, 100)}» — ${overdue ? "просрочена" : "дедлайн"} ${fmtDue(task.due)}${assignee}`,
+        // Этап 27: контекст для правил автоматизаций (пример ROADMAP: просроченная задача → уведомить менеджера)
+        payload: { taskId: task.id, title: task.title, overdue: overdue ? "true" : "false", assignee: task.assignee ?? "" },
         // Этап 24: письмо «Дедлайн задачи» через SMTP-маппинг шины (тумблер этапа 20, включён по умолчанию)
         smtp: {
           subject: `Дедлайн задачи: ${task.title.slice(0, 100)}`,

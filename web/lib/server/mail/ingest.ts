@@ -137,6 +137,7 @@ export async function mailPollTick(deps: { socketFactory?: Parameters<typeof ema
             result.leadsCreated += 1;
             void emitEvent("lead.created", {
               text: `Новый лид из письма: ${created.name} (${address}). Тема: ${item.subject ?? "(без темы)"}`,
+              payload: { leadId: created.id, name: created.name },
               smtp: {
                 subject: `Новый лид из письма: ${created.name}`,
                 lines: [`Отправитель: ${address}.`, `Тема: ${item.subject ?? "(без темы)"}.`, "Лид создан автоматически, письмо доступно во вкладке «Почта»."]
@@ -148,7 +149,10 @@ export async function mailPollTick(deps: { socketFactory?: Parameters<typeof ema
           result.fetched += 1;
           // Этап 23: каждое новое письмо — событие email.received в колокольчик (тумблер bell).
           void emitEvent("email.received", {
-            text: `Письмо от ${address}: ${item.subject ?? "(без темы)"}`
+            text: `Письмо от ${address}: ${item.subject ?? "(без темы)"}`,
+            // Этап 27: контекст для правил автоматизаций — knownSender true, только если письмо
+          // СОПОСТАВЛЕНО с существующим лидом (автосоздание этапа 21 не считается «известным»)
+            payload: { from: address, subject: item.subject ?? "", knownSender: Boolean(lead) }
           });
         }
         nextBlock = {
