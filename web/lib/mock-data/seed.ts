@@ -656,6 +656,27 @@ export const SEED_DATA: DbSnapshot = {
   ],
   "EMAILS": [],
   "TG_MESSAGES": [],
+  "WORKFLOWS": [
+    {
+      "id": "wf-1",
+      "name": "Письмо от неизвестного отправителя — создать лида",
+      "enabled": false,
+      "trigger": "email.received",
+      "condition": { "field": "knownSender", "op": "equals", "value": "false" },
+      "action": "createLead",
+      "actionParam": "email",
+      "runs": []
+    },
+    {
+      "id": "wf-2",
+      "name": "Просрочена задача — уведомить менеджера",
+      "enabled": false,
+      "trigger": "task.due",
+      "condition": null,
+      "action": "notifyManager",
+      "runs": []
+    }
+  ],
   "COMPANY_PROFILE": {
     "name": "Демо-компания",
     "about": "Демо-описание деятельности для контекста AI-сотрудников.",

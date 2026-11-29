@@ -34,7 +34,8 @@ export async function POST(req: Request, ctx: Ctx) {
     if (collection === "leads") {
       const lead = created as Lead;
       void emitEvent("lead.created", {
-        text: `Лид «${String(lead.name).slice(0, 120)}» создан вручную (канал: ${lead.channel})`
+        text: `Лид «${String(lead.name).slice(0, 120)}» создан вручную (канал: ${lead.channel})`,
+        payload: { leadId: lead.id, name: lead.name }
       });
     }
     return Response.json(created, { status: 201 });

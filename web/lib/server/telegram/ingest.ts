@@ -157,6 +157,7 @@ export async function telegramPollTick(deps: { fetchImpl?: Parameters<typeof tgF
           result.leadsCreated += 1;
           void emitEvent("lead.created", {
             text: `Новый лид из Telegram: ${created.name} (${item.chatId}${username ? `, @${username}` : ""})`,
+            payload: { leadId: created.id, name: created.name },
             smtp: {
               subject: `Новый лид из Telegram: ${created.name}`,
               lines: [`Отправитель: ${item.from} (chat ${item.chatId}).`, `Текст: ${item.text?.slice(0, 120) ?? "(медиа без текста)"}.`, "Лид создан автоматически, сообщение доступно во вкладке «Telegram»."]
@@ -168,7 +169,9 @@ export async function telegramPollTick(deps: { fetchImpl?: Parameters<typeof tgF
         result.fetched += 1;
         // Этап 23: каждое новое сообщение бота — событие telegram.received в колокольчик (тумблер bell).
         void emitEvent("telegram.received", {
-          text: `Сообщение в Telegram от ${item.from}: ${item.text?.slice(0, 120) ?? "(медиа без текста)"}`
+          text: `Сообщение в Telegram от ${item.from}: ${item.text?.slice(0, 120) ?? "(медиа без текста)"}`,
+          // Этап 27: контекст для правил автоматизаций — отправитель и его лид (сопоставление этапа 22)
+          payload: { from: item.from, username: item.username ?? "", chatId: item.chatId, knownSender: Boolean(lead) }
         });
       }
       const newOffset = incoming.cursor ?? (firstRun ? 0 : (cursor ?? 0));
