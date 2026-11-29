@@ -136,6 +136,28 @@ async function main() {
     await page.waitForSelector("[data-testid=rop-msg-ai]:has-text('Принял, благодарю')", { timeout: 3000 });
     check("Enter отправляет, второй ответ по сценарию", (await page.locator("[data-testid=rop-msg-human]").count()) === 2);
 
+    // ================= этап 25: аналитика продаж, экспорт CSV/XLSX, отчёт на email
+    check("этап 25: воронка — 4 стадии с числами", (await page.locator("[data-testid=sales-funnel] > div").count()) === 4 && /^\d/.test(await page.locator("[data-testid=sales-funnel-deal]").innerText()));
+    check("этап 25: конверсии — 3 перехода с процентами", (await page.locator("[data-testid=sales-conversions] > div").count()) === 3 && /%/.test(await page.locator("[data-testid=sales-conversions]").innerText()));
+    check("этап 25: активность менеджеров — строки по агентам (5 демо-агентов), колонки диалогов и ответов человека", (await page.locator("[data-testid=sales-activity-row]").count()) === 5 && (await page.locator("[data-testid=sales-activity]").innerText()).includes("ДИАЛОГОВ") && (await page.locator("[data-testid=sales-activity]").innerText()).includes("ОТВЕТОВ ЧЕЛОВЕКА"));
+    check("этап 25: ссылки экспорта — 8 (4 коллекции × CSV/XLSX)", (await page.locator("[data-testid^=sales-export-]").count()) === 8, "count=" + String(await page.locator("[data-testid^=sales-export-]").count()));
+    const expCsv = await page.request.get(BASE + "/api/export/leads?format=csv");
+    const expCsvBuf = await expCsv.body();
+    const expCsvText = expCsvBuf.toString("utf8");
+    check("этап 25: GET /api/export/leads — text/csv, BOM EF BB BF, заголовок и демо-лид", expCsv.status() === 200 && expCsv.headers()["content-type"].includes("text/csv") && expCsvBuf.subarray(0, 3).toString("hex") === "efbbbf" && expCsvText.includes("Название;Канал;Воронка;Стадия") && expCsvText.includes("Демо-клиент"));
+    const expXlsx = await page.request.get(BASE + "/api/export/tasks?format=xlsx");
+    const expXlsxBody = await expXlsx.body();
+    check("этап 25: GET /api/export/tasks?format=xlsx — ZIP-пакет (PK), валидный размер", expXlsx.status() === 200 && expXlsxBody.subarray(0, 2).toString("latin1") === "PK" && expXlsxBody.length > 1000);
+    await page.locator("[data-testid=report-interval-24]").click();
+    await page.waitForFunction(() => (document.querySelector("[data-testid=reports-feedback]")?.textContent ?? "").includes("ежедневно"), { timeout: 8000 });
+    check("этап 25: интервал «Ежедневно» включён (переключатель 24 ч)", (await page.locator("[data-testid=report-interval-24]").getAttribute("aria-pressed")) === "true");
+    await page.locator("[data-testid=report-send-now]").click();
+    await page.waitForFunction(() => (document.querySelector("[data-testid=reports-feedback]")?.textContent ?? "").includes("SMTP не настроен"), { timeout: 8000 });
+    check("этап 25: «Отправить сейчас» без SMTP — честный отказ, lastError в секции", (await page.locator("[data-testid=reports-lasterror]").count()) === 1);
+    await page.locator("[data-testid=report-interval-0]").click();
+    await page.waitForFunction(() => (document.querySelector("[data-testid=reports-feedback]")?.textContent ?? "").includes("выключена"), { timeout: 8000 });
+    check("этап 25: интервал снова «Выкл» (не оставляем автозадачу соседним наборам)", (await page.locator("[data-testid=report-interval-0]").getAttribute("aria-pressed")) === "true");
+
     // ================= overflow и контраст (все четыре раздела)
     const over = [];
     for (const theme of ["light", "dark"]) {
@@ -159,7 +181,7 @@ async function main() {
         for (const [k, v] of Object.entries(await page.evaluate(contrastProbe))) bad[theme + " " + url + " " + k] = v;
       }
     }
-    check("контраст WCAG AA на всех разделах в обеих темах" + (Object.keys(bad).length ? "\n     " + Object.entries(bad).slice(0, 5).map(([k, v]) => `${v.ratio} ${k}`).join("\n     ") : ""), Object.keys(bad).length === 0);
+    check("контраст WCAG AA на всех разделах в обеих темах" + (Object.keys(bad).length ? "\n     " + Object.entries(bad).slice(0, 12).map(([k, v]) => `${v.ratio} ${k}`).join("\n     ") : ""), Object.keys(bad).length === 0);
 
     check("нет внешних запросов", [...hosts].every((h) => /^(127\.0\.0\.1|localhost)(:\d+)?$/.test(h)), [...hosts].join(","));
     check("консоль: нет ошибок и предупреждений (hydration, React)" + (problems.length ? " [" + problems.slice(0, 3).join(" | ") + "]" : ""), problems.length === 0);

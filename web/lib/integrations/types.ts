@@ -323,6 +323,19 @@ export const calendarBlockSchema = z.object({
 });
 export type CalendarBlock = z.infer<typeof calendarBlockSchema>;
 
+/* ---------------------------------------------------------------- Отчёты (этап 25) */
+
+/** Блок периодических отчётов на email (этап 25); блока нет — отчёты выключены (intervalHours 0). */
+export const reportsBlockSchema = z.object({
+  /** Интервал отправки в часах: 0 — выключено, 24 — ежедневно, 168 — еженедельно. */
+  intervalHours: z.union([z.literal(0), z.literal(24), z.literal(168)]).default(0),
+  /** Момент последней успешной отправки (мс). */
+  lastSentAt: z.number().int().optional(),
+  /** Последняя ошибка отправки (SMTP не настроен / сервер отказал) — в «Аналитике». */
+  lastError: notifyErrorSchema.optional()
+});
+export type ReportsBlock = z.infer<typeof reportsBlockSchema>;
+
 /** Содержимое файла секретов: ключи не попадают в снимок, экспорт данных и клиент. */
 export const credentialsFileSchema = z.object({
   version: z.literal(1),
@@ -350,7 +363,9 @@ export const credentialsFileSchema = z.object({
   /** Шина событий (этап 23): тумблеры доставки по кодам, webhook-адреса, дедуп task.due. */
   events: eventsBlockSchema.optional(),
   /** Календарный канал (этап 24): CalDAV-аккаунты, интервал синка, итоги/ошибки, дедуп напоминаний. */
-  calendar: calendarBlockSchema.optional()
+  calendar: calendarBlockSchema.optional(),
+  /** Периодические отчёты на email (этап 25): интервал, последняя отправка/ошибка. */
+  reports: reportsBlockSchema.optional()
 });
 export type CredentialsFile = z.infer<typeof credentialsFileSchema>;
 
