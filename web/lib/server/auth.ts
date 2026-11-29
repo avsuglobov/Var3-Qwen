@@ -232,6 +232,15 @@ export function guardApi(req: Request, required?: "admin"): Response | null {
   return null;
 }
 
+/**
+ * Роль сессии запроса (этап 23, для фильтрации событий колокольчика по роли): в открытом
+ * режиме (демо и e2e) — "admin"; сессии нет — null. Не заменяет guardApi: только чтение роли.
+ */
+export function sessionRole(req: Request): Role | null {
+  if (readAuthBlock() === null) return "admin";
+  return sessionContextOf(req)?.user.role ?? null;
+}
+
 /** Заголовки Set-Cookie для выданной сессии (HttpOnly, SameSite=Lax, 7 дней). */
 export function sessionCookieHeaders(token: string): Headers {
   const headers = new Headers();

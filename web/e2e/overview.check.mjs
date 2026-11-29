@@ -47,7 +47,7 @@ async function main() {
     const handed = await kpi("Передано менеджеру").innerText();
     check("KPI «Передано менеджеру»: число + текст «Есть эскалация (КРИТИЧНО)» (не только цвет)", /2/.test(handed) && /Есть эскалация \(КРИТИЧНО\)/.test(handed) && (await kpi("Передано менеджеру").locator("svg.lucide-triangle-alert").count()) === 1);
     check("KPI «Лиды»: подсказка «В базе сейчас: 6»", /В базе сейчас: 6/.test(await kpi("Лиды за период").innerText()));
-    check("шапка: «3 / 5 агентов» из данных и «Уведомления: 3» в aria-label", /3\s*\/\s*5\s*агентов/.test(await text("header.sticky")) && (await page.locator("header.sticky [aria-label^='Уведомления']").getAttribute("aria-label")) === "Уведомления: 3");
+    check("шапка: «3 / 5 агентов» из данных и «Уведомления: 3 непрочитанных» в aria-label (этап 23: панель колокольчика)", /3\s*\/\s*5\s*агентов/.test(await text("header.sticky")) && (await page.locator("header.sticky [aria-label^='Уведомления']").getAttribute("aria-label")) === "Уведомления: 3 непрочитанных");
 
     // ---------- график
     await page.waitForSelector("[data-testid=activity-chart] .recharts-bar-rectangle");

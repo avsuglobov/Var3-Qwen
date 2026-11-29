@@ -5,7 +5,7 @@ import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
-import { useAuthStatus, useBootstrapAdmin, useChannels, useCompanyProfile, useCreateUser, useDeleteUser, useExportData, useImportData, useLogout, useNotifySettings, usePatchUser, useResetData, useSaveCompanyProfile, useSaveSmtp, useSetNotifyToggle, useTestNotification, useUsers } from "@/lib/api/hooks";
+import { useAuthStatus, useBootstrapAdmin, useChannels, useCompanyProfile, useCreateUser, useDeleteUser, useEventsCenter, useExportData, useImportData, useLogout, useNotifySettings, usePatchUser, useResetData, useSaveCompanyProfile, useSaveSmtp, useSaveWebhooks, useSetEventToggle, useSetNotifyToggle, useTestNotification, useUsers } from "@/lib/api/hooks";
 import type { PublicUser } from "@/lib/api/hooks";
 import { MailSettingsTab } from "@/components/system/mail-settings-tab";
 import { TelegramSettingsTab } from "@/components/system/telegram-settings-tab";
@@ -445,6 +445,141 @@ function NotificationsTab() {
         </div>
         {feedback.text && (
           <p role={feedback.kind === "alert" ? "alert" : "status"} className={cn("text-[12px]", feedback.kind === "alert" ? "text-destructive" : "text-muted-foreground")} data-testid="settings-smtp-feedback">
+            {feedback.text}
+          </p>
+        )}
+      </div>
+      <EventsBusSection />
+    </div>
+  );
+}
+
+/* ------------------------------------------------------- Шина событий (этап 23) */
+
+/**
+ * Секция «Шина событий» вкладки «Уведомления» (этап 23): по каждому коду события — тумблеры
+ * доставки (колокольчик / webhook; email управляется тумблерами SMTP выше через маппинг этапа 20),
+ * ниже — webhook-приёмники: до 3 URL, включение и последняя ошибка доставки. Минимальная роль
+ * видимости кода показана подписью (подписки по роли). Тумблеры — менеджер и выше, URL — админ.
+ */
+function EventsBusSection() {
+  const eventsQ = useEventsCenter();
+  const setToggle = useSetEventToggle();
+  const saveWebhooks = useSaveWebhooks();
+  const [urls, setUrls] = useState<string[] | null>(null);
+  const [enabled, setEnabled] = useState<boolean | null>(null);
+  const [feedback, setFeedback] = useState<{ text: string; kind: "status" | "alert" }>({ text: "", kind: "status" });
+
+  if (eventsQ.isPending) {
+    return (
+      <div className="space-y-2 border-t pt-3" aria-busy="true">
+        <div className="section-label">Шина событий</div>
+        <p className="text-[11.5px] text-muted-foreground">Загрузка подписок…</p>
+      </div>
+    );
+  }
+  if (eventsQ.isError) {
+    return (
+      <div className="space-y-2 border-t pt-3">
+        <div className="section-label">Шина событий</div>
+        <p role="alert" className="text-[11.5px] text-destructive">
+          {eventsQ.error?.message ?? "Не удалось загрузить подписки шины"}
+        </p>
+      </div>
+    );
+  }
+
+  const state = eventsQ.data;
+  const urlForm = urls ?? (state.webhooks.urls.length > 0 ? state.webhooks.urls : [""]);
+  const enabledForm = enabled ?? state.webhooks.enabled;
+
+  const save = (): void => {
+    setFeedback({ text: "Сохранение webhook-приёмников…", kind: "status" });
+    saveWebhooks.mutate(
+      { enabled: enabledForm, urls: urlForm.map((u) => u.trim()).filter((u) => u.length > 0) },
+      {
+        onSuccess: (d) => setFeedback({ text: `Webhook сохранён: приёмников ${d.webhooks.urls.length}${d.webhooks.enabled ? ", включён" : ", выключен"}`, kind: "status" }),
+        onError: (e) => setFeedback({ text: e.message, kind: "alert" })
+      }
+    );
+  };
+
+  const ROLE_LABEL: Record<string, string> = { viewer: "все роли", manager: "менеджер и выше", admin: "только админ" };
+
+  return (
+    <div className="space-y-2 border-t pt-3" data-testid="settings-events-bus">
+      <div className="section-label">Шина событий</div>
+      <p className="text-[11.5px] text-muted-foreground">
+        События платформы приходят в колокольчик; webhook — POST JSON на приёмники (подпись и ретраи — следующий этап); письма — тумблеры SMTP выше.
+      </p>
+      <div className="space-y-2">
+        {state.codes.map((c) => (
+          <div key={c.code} className="flex flex-wrap items-center justify-between gap-2">
+            <div className="min-w-0 text-[13.5px]">
+              <span className="font-medium">{c.title}</span>
+              <span className="ml-2 font-data text-[11px] text-muted-foreground">{c.code} · {ROLE_LABEL[c.minRole]}</span>
+            </div>
+            <div className="flex shrink-0 items-center gap-3">
+              <label className="flex items-center gap-1.5 text-[12px] text-muted-foreground" htmlFor={`bus-bell-${c.code}`}>
+                <Switch
+                  checked={c.bell}
+                  onCheckedChange={(next) => setToggle.mutate({ code: c.code, channels: { bell: next } }, { onError: (e) => setFeedback({ text: e.message, kind: "alert" }) })}
+                  label={`Колокольчик: ${c.title}`}
+                  testId={`bus-bell-${c.code}`}
+                />
+                колокольчик
+              </label>
+              <label className="flex items-center gap-1.5 text-[12px] text-muted-foreground" htmlFor={`bus-webhook-${c.code}`}>
+                <Switch
+                  checked={c.webhook}
+                  onCheckedChange={(next) => setToggle.mutate({ code: c.code, channels: { webhook: next } }, { onError: (e) => setFeedback({ text: e.message, kind: "alert" }) })}
+                  label={`Webhook: ${c.title}`}
+                  testId={`bus-webhook-${c.code}`}
+                />
+                webhook
+              </label>
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="space-y-2 border-t pt-3">
+        <label className="flex items-center gap-2 text-[12.5px] text-muted-foreground" htmlFor="bus-webhooks-enabled">
+          <Switch
+            checked={enabledForm}
+            onCheckedChange={(next) => setEnabled(next)}
+            label="Webhook-доставка включена"
+            testId="bus-webhooks-enabled"
+          />
+          webhook-доставка включена
+        </label>
+        <div className="grid gap-2">
+          {[0, 1, 2].map((i) => (
+            <input
+              key={i}
+              className={FIELD}
+              type="url"
+              placeholder={i === 0 ? "https://example.com/hook (приёмник события)" : "Второй / третий приёмник (необязательно)"}
+              aria-label={`Webhook URL ${i + 1}`}
+              value={urlForm[i] ?? ""}
+              data-testid={`bus-url-${i}`}
+              onChange={(e) => {
+                const next = [...urlForm];
+                next[i] = e.target.value;
+                setUrls(next);
+              }}
+            />
+          ))}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button size="sm" data-testid="bus-webhooks-save" onClick={save}>Сохранить webhook</Button>
+        </div>
+        {state.webhooks.lastError && (
+          <p role="alert" className="text-[11.5px] text-destructive" data-testid="bus-webhook-lasterror">
+            Последняя ошибка webhook: {state.webhooks.lastError.message}
+          </p>
+        )}
+        {feedback.text && (
+          <p role={feedback.kind === "alert" ? "alert" : "status"} className={cn("text-[12px]", feedback.kind === "alert" ? "text-destructive" : "text-muted-foreground")} data-testid="bus-feedback">
             {feedback.text}
           </p>
         )}

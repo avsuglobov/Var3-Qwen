@@ -5,7 +5,7 @@ import type { TgMessage as TgMessageItem } from "@/lib/schemas";
 import type { IncomingChannelMessage } from "@/lib/server/channels/types";
 import { tgErrorText, tgFetchIncoming } from "@/lib/server/telegram/channel";
 import { readTelegramBlock, writeTelegramBlock } from "@/lib/server/secrets";
-import { notifyEvent } from "@/lib/server/notify";
+import { emitEvent } from "@/lib/server/events/bus";
 import { getServerStore } from "@/lib/server/store";
 
 /**
@@ -155,14 +155,21 @@ export async function telegramPollTick(deps: { fetchImpl?: Parameters<typeof tgF
           item.leadId = created.id;
           leads.push(created);
           result.leadsCreated += 1;
-          void notifyEvent("Новый лид", {
-            subject: `Новый лид из Telegram: ${created.name}`,
-            lines: [`Отправитель: ${item.from} (chat ${item.chatId}).`, `Текст: ${item.text?.slice(0, 120) ?? "(медиа без текста)"}.`, "Лид создан автоматически, сообщение доступно во вкладке «Telegram»."]
+          void emitEvent("lead.created", {
+            text: `Новый лид из Telegram: ${created.name} (${item.chatId}${username ? `, @${username}` : ""})`,
+            smtp: {
+              subject: `Новый лид из Telegram: ${created.name}`,
+              lines: [`Отправитель: ${item.from} (chat ${item.chatId}).`, `Текст: ${item.text?.slice(0, 120) ?? "(медиа без текста)"}.`, "Лид создан автоматически, сообщение доступно во вкладке «Telegram»."]
+            }
           });
         }
         await store.tgMessages.create(item);
         knownKeys.add(key);
         result.fetched += 1;
+        // Этап 23: каждое новое сообщение бота — событие telegram.received в колокольчик (тумблер bell).
+        void emitEvent("telegram.received", {
+          text: `Сообщение в Telegram от ${item.from}: ${item.text?.slice(0, 120) ?? "(медиа без текста)"}`
+        });
       }
       const newOffset = incoming.cursor ?? (firstRun ? 0 : (cursor ?? 0));
       nextBlock = { ...nextBlock, cursors: { ...nextBlock.cursors, [bot.id]: { offset: newOffset } } };

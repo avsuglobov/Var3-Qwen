@@ -124,7 +124,18 @@ export const calendarEventSchema = z.object({
   id, title: text(1000), date: optText, time: optText, duration: optText, type: optText, assignee: optText
 });
 
-export const notificationSchema = z.object({ id, text: text(), time: optText, type: optText, read: z.boolean() });
+/** Роли пользователей (этап 18) для поля roles уведомления (этап 23): кому видно событие; поля нет — всем. */
+export const notificationRole = z.enum(["admin", "manager", "viewer"]);
+export const notificationSchema = z.object({
+  id,
+  text: text(),
+  time: optText,
+  /** Код события шины (этап 23: lead.created, task.due, …); у демо-записей — тип «lead», «mail» и т.п. */
+  type: optText,
+  read: z.boolean(),
+  /** Кому видно событие (этап 23); поля нет — видно всем ролям (демо-записи и события без ограничения). */
+  roles: z.array(notificationRole).max(3).optional()
+});
 
 export const approvalRuleSchema = z.object({ action: text(300), mode: z.enum(["auto", "approve"]), note: text(500) });
 
