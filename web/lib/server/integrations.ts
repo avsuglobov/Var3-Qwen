@@ -6,7 +6,7 @@ import type { IntegrationAction, IntegrationRun, IntegrationRunOutcome, RunTrigg
 import { INTEGRATIONS } from "@/lib/mock-data/reference";
 import { appendRun } from "@/lib/server/runs";
 import { credentialsOf, saveCredentials, saveSyncCursor, syncCursorOf } from "@/lib/server/secrets";
-import { notifyEvent } from "@/lib/server/notify";
+import { emitEvent } from "@/lib/server/events/bus";
 import { getServerStore } from "@/lib/server/store";
 
 /**
@@ -128,24 +128,35 @@ export async function runIntegration(integrationId: string, action: IntegrationA
     };
     appendRun(run);
     // Этап 20: уведомления о синхронизации — fire-and-forget, результат прогона не меняют.
-    // «Новый лид» — новые лиды у любого прогона; «Итог синхронизации» и «Ошибка агента
-    // (КРИТИЧНО)» — только авто-прогоны: ручной пользователь и так видит в журнале.
+    // Этап 23: события идут через шину (колокольчик + webhook); SMTP-доставка — маппинг кода
+    // на события этапа 20, тумблеры «Уведомлений» остаются совместимыми. «Новый лид» — новые
+    // лиды у любого прогона; «Итог синхронизации» и «Ошибка агента (КРИТИЧНО)» — только
+    // авто-прогоны: ручной пользователь и так видит в журнале.
     if (action === "sync" && run.ok && importedNew > 0) {
-      void notifyEvent("Новый лид", {
-        subject: `Новые лиды: ${integrationId} — импортировано ${importedNew}`,
-        lines: [`Интеграция ${integrationId}: ${run.detail.slice(0, 300)}.`, "Новые лиды размещены в первой стадии воронки — требуют разбора."]
+      void emitEvent("lead.created", {
+        text: `Новые лиды (${integrationId}): импортировано ${importedNew}. ${run.detail.slice(0, 300)}`,
+        smtp: {
+          subject: `Новые лиды: ${integrationId} — импортировано ${importedNew}`,
+          lines: [`Интеграция ${integrationId}: ${run.detail.slice(0, 300)}.`, "Новые лиды размещены в первой стадии воронки — требуют разбора."]
+        }
       });
     }
     if (trigger === "auto" && action === "sync") {
       if (run.ok) {
-        void notifyEvent("Итог синхронизации", {
-          subject: `Итог синхронизации: ${integrationId}`,
-          lines: [run.detail.slice(0, 400)]
+        void emitEvent("sync.finished", {
+          text: `Авто-синхронизация ${integrationId} завершена. ${run.detail.slice(0, 300)}`,
+          smtp: {
+            subject: `Итог синхронизации: ${integrationId}`,
+            lines: [run.detail.slice(0, 400)]
+          }
         });
       } else {
-        void notifyEvent("Ошибка агента (КРИТИЧНО)", {
-          subject: `Сбой авто-синхронизации: ${integrationId}`,
-          lines: [`Интеграция ${integrationId}: ${run.detail.slice(0, 300)}.`, "Авто-синхронизация выполнена с ошибкой — проверьте журнал интеграций."]
+        void emitEvent("agent.error", {
+          text: `Сбой авто-синхронизации (${integrationId}). ${run.detail.slice(0, 300)}`,
+          smtp: {
+            subject: `Сбой авто-синхронизации: ${integrationId}`,
+            lines: [`Интеграция ${integrationId}: ${run.detail.slice(0, 300)}.`, "Авто-синхронизация выполнена с ошибкой — проверьте журнал интеграций."]
+          }
         });
       }
     }

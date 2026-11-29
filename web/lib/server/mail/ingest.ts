@@ -5,7 +5,7 @@ import type { Email } from "@/lib/schemas";
 import type { IncomingChannelMessage } from "@/lib/server/channels/types";
 import { emailFetchIncoming } from "@/lib/server/mail/channel";
 import { readMailBlock, writeMailBlock } from "@/lib/server/secrets";
-import { notifyEvent } from "@/lib/server/notify";
+import { emitEvent } from "@/lib/server/events/bus";
 import { getServerStore } from "@/lib/server/store";
 
 /**
@@ -135,14 +135,21 @@ export async function mailPollTick(deps: { socketFactory?: Parameters<typeof ema
             item.leadId = created.id;
             leads.push(created);
             result.leadsCreated += 1;
-            void notifyEvent("Новый лид", {
-              subject: `Новый лид из письма: ${created.name}`,
-              lines: [`Отправитель: ${address}.`, `Тема: ${item.subject ?? "(без темы)"}.`, "Лид создан автоматически, письмо доступно во вкладке «Почта»."]
+            void emitEvent("lead.created", {
+              text: `Новый лид из письма: ${created.name} (${address}). Тема: ${item.subject ?? "(без темы)"}`,
+              smtp: {
+                subject: `Новый лид из письма: ${created.name}`,
+                lines: [`Отправитель: ${address}.`, `Тема: ${item.subject ?? "(без темы)"}.`, "Лид создан автоматически, письмо доступно во вкладке «Почта»."]
+              }
             });
           }
           await store.emails.create(item);
           knownMessageIds.add(item.messageId ?? item.id);
           result.fetched += 1;
+          // Этап 23: каждое новое письмо — событие email.received в колокольчик (тумблер bell).
+          void emitEvent("email.received", {
+            text: `Письмо от ${address}: ${item.subject ?? "(без темы)"}`
+          });
         }
         nextBlock = {
           ...nextBlock,

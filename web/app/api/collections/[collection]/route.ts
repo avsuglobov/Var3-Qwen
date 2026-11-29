@@ -1,4 +1,5 @@
-import type { CollectionName, ItemOf } from "@/lib/schemas";
+import type { CollectionName, Lead, ItemOf } from "@/lib/schemas";
+import { emitEvent } from "@/lib/server/events/bus";
 import { errorResponse, readJsonBody } from "@/lib/server/store";
 import { repoOf } from "@/lib/server/routes";
 import { guardApi } from "@/lib/server/auth";
@@ -17,7 +18,12 @@ export async function GET(req: Request, ctx: Ctx) {
   }
 }
 
-/** POST /api/collections/[collection] — создание записи (201); схема коллекции проверяется движком. */
+/**
+ * POST /api/collections/[collection] — создание записи (201); схема коллекции проверяется движком.
+ * Этап 23: создание лида вручную (маршрутом, не загрузчиками каналов — те публикуют свои
+ * lead.created) публикует lead.created в шину; пакетный импорт (batch) и восстановление демо-
+ * данных события не создают — туда колокольчик не спамит.
+ */
 export async function POST(req: Request, ctx: Ctx) {
   const denied = guardApi(req);
   if (denied) return denied;
@@ -25,6 +31,12 @@ export async function POST(req: Request, ctx: Ctx) {
     const { collection } = await ctx.params;
     const item = await readJsonBody(req);
     const created = await repoOf(collection).create(item as ItemOf<Exclude<CollectionName, "COMPANY_PROFILE">>);
+    if (collection === "leads") {
+      const lead = created as Lead;
+      void emitEvent("lead.created", {
+        text: `Лид «${String(lead.name).slice(0, 120)}» создан вручную (канал: ${lead.channel})`
+      });
+    }
     return Response.json(created, { status: 201 });
   } catch (e) {
     return errorResponse(e);

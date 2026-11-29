@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { credentialsFileSchema, type AiBlock, type AuthBlock, type CredentialsFile, type MailBlock, type NotificationsBlock, type TelegramBlock } from "@/lib/integrations/types";
+import { credentialsFileSchema, type AiBlock, type AuthBlock, type CredentialsFile, type EventsBlock, type MailBlock, type NotificationsBlock, type TelegramBlock } from "@/lib/integrations/types";
 
 /**
  * Хранилище ключей внешних сервисов (этап 8): файл `.data/secrets.json` рядом со снимком,
@@ -130,6 +130,21 @@ export function readTelegramBlock(): TelegramBlock | null {
 export function writeTelegramBlock(telegram: TelegramBlock): void {
   const file = readCredentials();
   file.telegram = telegram;
+  writeCredentials(file);
+}
+
+/**
+ * Блок шины событий (этап 23): тумблеры доставки по кодам, webhook-адреса, дедуп task.due.
+ * Блока нет — дефолты (колокольчик вкл для всех кодов, webhook выкл).
+ */
+export function readEventsBlock(): EventsBlock | null {
+  return readCredentials().events ?? null;
+}
+
+/** Атомарно сохраняет блок шины событий (маршрут /api/events, шина, планировщик дедлайнов). */
+export function writeEventsBlock(events: EventsBlock): void {
+  const file = readCredentials();
+  file.events = events;
   writeCredentials(file);
 }
 

@@ -254,6 +254,33 @@ export const mailBlockSchema = z.object({
 });
 export type MailBlock = z.infer<typeof mailBlockSchema>;
 
+/* ---------------------------------------------------------------- Шина событий (этап 23) */
+
+/** Тумблеры доставки события по каналам (этап 23): записи нет — дефолт (колокольчик вкл, webhook выкл). Email-доставка — тумблеры SMTP этапа 20 (маппинг кода на событие этапа 20), отдельного тумблера нет. */
+export const eventChannelTogglesSchema = z.object({
+  /** Запись в коллекцию NOTIFICATIONS (колокольчик). */
+  bell: z.boolean().optional(),
+  /** POST на настроенные webhook-URL (этап 23; подпись HMAC и ретраи — этап 24, честно). */
+  webhook: z.boolean().optional()
+});
+export type EventChannelToggles = z.infer<typeof eventChannelTogglesSchema>;
+
+/** Блок шины событий (этап 23): тумблеры по кодам, webhook-адреса, дедуп task.due. Вне снимка и экспорта. */
+export const eventsBlockSchema = z.object({
+  /** Тумблеры по коду события (lead.created, task.due, …). */
+  toggles: z.record(z.string().max(40), eventChannelTogglesSchema).optional(),
+  /** Webhook-адреса: до 3 URL (решение этапа 23). */
+  webhooks: z.object({
+    enabled: z.boolean(),
+    urls: z.array(z.string().min(8).max(500)).max(3)
+  }).optional(),
+  /** Последняя ошибка webhook-доставки — показывается в Настройках → Уведомления. */
+  webhookLastError: notifyErrorSchema.optional(),
+  /** Дедуп task.due: taskId → момент последнего уведомления (мс); записи старше 7 дней вычищаются. */
+  taskDueNotified: z.record(z.string().max(60), z.number().int()).optional()
+});
+export type EventsBlock = z.infer<typeof eventsBlockSchema>;
+
 /** Содержимое файла секретов: ключи не попадают в снимок, экспорт данных и клиент. */
 export const credentialsFileSchema = z.object({
   version: z.literal(1),
@@ -277,7 +304,9 @@ export const credentialsFileSchema = z.object({
   /** Почтовый канал (этап 21): учётные записи IMAP/SMTP, интервал опроса, курсоры папок. */
   mail: mailBlockSchema.optional(),
   /** Telegram-канал (этап 22): боты (токены — только маской), интервал опроса, флаги AI, курсоры. */
-  telegram: telegramBlockSchema.optional()
+  telegram: telegramBlockSchema.optional(),
+  /** Шина событий (этап 23): тумблеры доставки по кодам, webhook-адреса, дедуп task.due. */
+  events: eventsBlockSchema.optional()
 });
 export type CredentialsFile = z.infer<typeof credentialsFileSchema>;
 
