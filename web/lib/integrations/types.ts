@@ -113,18 +113,49 @@ export const authFailSchema = z.object({
 });
 export type AuthFail = z.infer<typeof authFailSchema>;
 
+/** API-ключ внешней системы (этап 28): sha256-хэш вместо ключа, префикс для показа в UI. */
+export const apiKeyEntrySchema = z.object({
+  id: z.string().min(1).max(64),
+  /** Имя ключа («Кабинет-бот», «Интеграция 1С») — видит администратор. */
+  name: z.string().min(1).max(120),
+  /** Владелец ключа: права внешнего вызова = роли этого пользователя. */
+  userId: z.string().min(1).max(64),
+  /** sha256 полного ключа; сам ключ показывается один раз при создании и нигде не хранится. */
+  keyHash: z.string().min(32).max(128),
+  /** Первые 9 символов ключа (aiws_xxx) — чтобы отличать ключи в списке. */
+  prefix: z.string().min(5).max(16),
+  createdAt: z.number().int().positive(),
+  lastUsedAt: z.number().int().positive().optional(),
+  enabled: z.boolean().default(true)
+});
+export type ApiKeyEntry = z.infer<typeof apiKeyEntrySchema>;
+
+/** Запись журнала аудита (этап 28): один вызов /api/v1 — новые сверху, максимум 200. */
+export const auditEntrySchema = z.object({
+  time: z.number().int().positive(),
+  /** Префикс ключа (или "no-key" при 401, "limit" при 429). */
+  keyPrefix: z.string().min(2).max(16),
+  route: z.string().min(1).max(200),
+  method: z.string().min(2).max(10),
+  status: z.number().int().min(100).max(599)
+});
+export type AuditEntry = z.infer<typeof auditEntrySchema>;
+
 /**
  * Блок защиты API (этап 18): учётные записи пользователей, активные сессии и счётчики неудачных
  * входов; лежит рядом с ключами, вне снимка и экспорта. pinHash/pinSalt остались только от
  * установок этапов 15–17: пока пользователи не созданы, вход идёт по старому PIN, а после
- * создания первого админа PIN-хэш удаляется (PIN отключается совсем).
+ * создания первого админа PIN-хэш удаляется (PIN отключается совсем). Этап 28: API-ключи
+ * внешних систем (хэши, не ключи) и журнал аудита вызовов /api/v1.
  */
 export const authBlockSchema = z.object({
   pinHash: z.string().min(16).max(200).optional(),
   pinSalt: z.string().min(8).max(100).optional(),
   users: z.array(userAccountSchema).max(20).default([]),
   sessions: z.array(authSessionSchema).max(20).default([]),
-  fails: z.array(authFailSchema).max(50).default([])
+  fails: z.array(authFailSchema).max(50).default([]),
+  apiKeys: z.array(apiKeyEntrySchema).max(10).default([]),
+  audit: z.array(auditEntrySchema).max(200).default([])
 });
 export type AuthBlock = z.infer<typeof authBlockSchema>;
 

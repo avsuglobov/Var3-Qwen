@@ -22,7 +22,7 @@ export async function POST(req: Request) {
         throw new ApiError("validation", "Укажите действующий PIN — он подтверждает право создать администратора");
       }
     }
-    const base = auth ?? { users: [], sessions: [], fails: [] };
+    const base = auth ?? { users: [], sessions: [], fails: [], apiKeys: [], audit: [] };
     const { user, auth: withUser } = createUser(base, login, password, "admin");
     const final: typeof withUser = { ...withUser, pinHash: undefined, pinSalt: undefined }; // PIN отключается совсем
     const token = createSession(final, user.id);

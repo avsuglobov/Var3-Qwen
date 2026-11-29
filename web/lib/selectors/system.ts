@@ -30,6 +30,9 @@ export function applyConnectionStates(
 /* ----------------------------------------------------------- Настройки */
 
 /** Вкладки «Настроек» — порядок и подписи tabs[] прототипа (settingsTab по умолчанию «profile»). Этап 21 добавил «mail», этап 22 — «telegram». */
+/** Лимит открытого API (этап 28): запросов в минуту на ключ (дубль V1_RATE_LIMIT сервера — проверяется тестом). */
+export const V1_RATE_LIMIT = 60;
+
 export const SETTINGS_TABS = [
   { id: "profile", label: "Профиль" },
   { id: "company", label: "Компания" },
@@ -40,6 +43,7 @@ export const SETTINGS_TABS = [
   { id: "telegram", label: "Telegram" },
   { id: "calendar", label: "Календарь" },
   { id: "workflows", label: "Автоматизации" },
+  { id: "api", label: "Открытый API" },
   { id: "tariff", label: "Тариф" },
   { id: "data", label: "Данные" }
 ] as const;

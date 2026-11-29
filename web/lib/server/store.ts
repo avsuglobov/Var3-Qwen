@@ -120,7 +120,7 @@ export function getServerStore(): ServerStore {
   return globalStore.__aiwsServerStore;
 }
 
-const STATUS_BY_CODE: Record<ApiErrorCode, number> = { validation: 400, not_found: 404, duplicate: 409, invalid_import: 422, unavailable: 503 };
+export const STATUS_BY_CODE: Record<ApiErrorCode, number> = { validation: 400, not_found: 404, duplicate: 409, invalid_import: 422, unavailable: 503 };
 
 /** Ошибки слоя данных → HTTP-ответ с телом {code, message} (адаптер клиента разворачивает обратно в ApiError). */
 export function errorResponse(e: unknown): Response {
