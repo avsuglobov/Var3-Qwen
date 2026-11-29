@@ -933,3 +933,27 @@ export function useCalendarSync() {
     onSettled: () => void qc.invalidateQueries({ queryKey: ["calendarAccounts"] })
   });
 }
+
+/* ------------------------------------------------------------ Отчёты (этап 25) */
+
+/** Состояние периодических отчётов (Аналитика → «Отчёт на email»). */
+export const useReportsSettings = () =>
+  useQuery({ queryKey: ["reports"], queryFn: () => integrationFetch<{ intervalHours: number; lastSentAt: number | null; lastError: { message: string; at: number } | null }>("/api/reports/settings") });
+
+/** Задать интервал периодической отправки (0 — выключено). */
+export function useSetReportInterval() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (intervalHours: number) => integrationFetch<{ ok: boolean }>("/api/reports/settings", { method: "PUT", body: JSON.stringify({ intervalHours }) }),
+    onSettled: () => void qc.invalidateQueries({ queryKey: ["reports"] })
+  });
+}
+
+/** «Отправить сейчас» (админ): честный {ok, message}, ошибка остаётся в lastError блока. */
+export function useSendReportNow() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => integrationFetch<{ ok: boolean; message: string }>("/api/reports/settings", { method: "POST" }),
+    onSettled: () => void qc.invalidateQueries({ queryKey: ["reports"] })
+  });
+}
