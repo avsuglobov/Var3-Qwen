@@ -4,7 +4,7 @@ import type { AiBlock } from "@/lib/integrations/types";
 import { scriptedReply } from "@/lib/scripted-reply";
 import { readAiBlock } from "@/lib/server/secrets";
 import { getServerStore } from "@/lib/server/store";
-import { createAiProvider, type AiMessage, type AiProvider } from "@/lib/server/ai/provider";
+import { createAiProvider, type AiContentPart, type AiMessage, type AiProvider } from "@/lib/server/ai/provider";
 
 /**
  * Этап 16: сборка ответа AI-сотрудника на сервере. Контекст ответа — инструкция сотрудника
@@ -21,6 +21,11 @@ export const aiReplyRequestSchema = z
     scope: z.enum(["dialog", "test", "boss", "doc"]),
     /** Реплика пользователя; ответ строится по ней и контексту. */
     message: z.string().min(1).max(4000),
+    /** Изображения (этап 30): data-URL вложений сообщения — передаются vision-модели как части. */
+    images: z
+      .array(z.string().max(1_500_000).refine((s) => s.startsWith("data:image/"), { message: "Изображение должно быть data-URL с типом image/*" }))
+      .max(3)
+      .optional(),
     /** Сотрудник, чья инструкция задаёт контекст; обязателен для dialog/test. */
     agentId: z.string().max(100).optional(),
     /** Последние сообщения диалога; сервер берёт не больше 10 последних. */
@@ -97,7 +102,11 @@ export async function aiReply(
   deps: { providerFactory?: (config: AiBlock) => AiProvider } = {}
 ): Promise<AiReplyResult> {
   const config = readAiBlock();
-  if (!config) return scriptedResult(input.message);
+  if (!config) {
+    const result = scriptedResult(input.message);
+    // Этап 30: демо-заглушка не анализирует изображения — пометка остаётся честной
+    return input.images?.length ? { ...result, note: result.note + "; изображения анализирует только настроенный vision-провайдер" } : result;
+  }
 
   let agent: { name: string; instruction: string; knowledge: readonly string[] } | null = null;
   if (input.scope !== "boss" && input.scope !== "doc") {
@@ -106,10 +115,18 @@ export async function aiReply(
     agent = { name: loaded.name, instruction: loaded.instruction, knowledge: loaded.knowledge };
   }
   const system = buildSystemPrompt(agent ?? { name: "AI-РОП", instruction: "", knowledge: [] }, input.scope);
+  // Мультимодальный контент (этап 30): есть изображения — реплика пользователя собирается
+  // из частей (текст + data-URL картинок), иначе строкой, как в этапе 16.
+  const userContent: string | AiContentPart[] = input.images?.length
+    ? [
+        { type: "text", text: input.message },
+        ...input.images.map((url) => ({ type: "image_url" as const, image_url: { url } }))
+      ]
+    : input.message;
   const messages: AiMessage[] = [
     { role: "system", content: system },
     ...(input.history ?? []).slice(-HISTORY_LIMIT).map((h) => ({ role: h.role, content: h.content })),
-    { role: "user", content: input.message }
+    { role: "user", content: userContent }
   ];
   const provider = (deps.providerFactory ?? createAiProvider)(config);
   let text: string;
