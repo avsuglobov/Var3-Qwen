@@ -141,7 +141,7 @@ export function clearFails(auth: AuthBlock, login: string): AuthBlock {
 
 /* -------------------------------------------------------------- сессии */
 
-function isSessionAlive(s: AuthSession, now: number): boolean {
+export function isSessionAlive(s: AuthSession, now: number): boolean {
   return now - s.createdAt < SESSION_TTL_MS;
 }
 

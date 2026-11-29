@@ -44,6 +44,7 @@ export const SETTINGS_TABS = [
   { id: "calendar", label: "Календарь" },
   { id: "workflows", label: "Автоматизации" },
   { id: "api", label: "Открытый API" },
+  { id: "security", label: "Безопасность" },
   { id: "tariff", label: "Тариф" },
   { id: "data", label: "Данные" }
 ] as const;

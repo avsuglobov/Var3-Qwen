@@ -190,7 +190,7 @@ async function main() {
     // ================= Настройки
     await open("/settings");
     check("шапка: «Настройки», «Профиль, компания, роли, каналы, уведомления, тариф»", (await page.locator("h1").innerText()) === "Настройки" && /Профиль, компания, роли, каналы, уведомления, тариф/.test(await page.locator("main").innerText()));
-    check("7+5 вкладок: 12 после этапа 28 (добавлена «Открытый API»), активна «Профиль»", (await page.locator("[data-testid=settings-tabs] button").count()) === 12 && (await page.locator("[data-testid=settings-tab-profile]").getAttribute("aria-pressed")) === "true");
+    check("7+6 вкладок: 13 после этапа 29 (добавлена «Безопасность»), активна «Профиль»", (await page.locator("[data-testid=settings-tabs] button").count()) === 13 && (await page.locator("[data-testid=settings-tab-profile]").getAttribute("aria-pressed")) === "true");
     check("профиль: «ВВ», «demo@ai-workspace», «UTC+3 Москва»", (await page.locator("[data-testid=settings-field-name]").inputValue()) === "ВВ" && (await page.locator("[data-testid=settings-field-email]").inputValue()) === "demo@ai-workspace" && (await page.locator("[data-testid=settings-field-tz]").inputValue()) === "UTC+3 Москва");
     await page.locator("[data-testid=settings-tab-company]").click();
     check("компания: «Демо-компания», «demo.site», «Демо-описание.»", (await page.locator("[data-testid=settings-company-name]").inputValue()) === "Демо-компания" && (await page.locator("[data-testid=settings-company-site]").inputValue()) === "demo.site" && (await page.locator("[data-testid=settings-company-about]").inputValue()) === "Демо-описание.");
@@ -609,6 +609,85 @@ async function main() {
     await page.waitForTimeout(400);
     check("этап 28: ключ удалён из списка (осталось 0)", (await page.locator("[data-testid=apikey-empty]").count()) === 1);
     fs.rmSync(".data/secrets.json", { force: true }); // сброс auth: как после этапа 18 — открытый режим для следующих наборов
+    await page.reload({ waitUntil: "networkidle" });
+
+    // ---------- этап 29: безопасность и эксплуатация — 2FA (TOTP), сессии, резервные копии
+    const crypto29 = await import("node:crypto");
+    const salt29 = "0f1e2d3c4b5a6978";
+    const totpCode = (secret) => {
+      // RFC 6238: HMAC-SHA1, окно 30 сек, base32-декодирование без паддинга
+      const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+      let bits = 0, value = 0;
+      const bytes = [];
+      for (const ch of secret.toUpperCase()) {
+        const idx = ALPHABET.indexOf(ch);
+        if (idx < 0) continue;
+        value = (value << 5) | idx;
+        bits += 5;
+        if (bits >= 8) { bytes.push((value >>> (bits - 8)) & 255); bits -= 8; }
+      }
+      const counter = Math.floor(Date.now() / 30000);
+      const buf = Buffer.alloc(8);
+      buf.writeUInt32BE(Math.floor(counter / 2 ** 32), 0);
+      buf.writeUInt32BE(counter % 2 ** 32, 4);
+      const hmac = crypto29.createHmac("sha1", Buffer.from(bytes)).update(buf).digest();
+      const off = hmac[hmac.length - 1] & 15;
+      const bin = ((hmac[off] & 127) << 24) | (hmac[off + 1] << 16) | (hmac[off + 2] << 8) | hmac[off + 3];
+      return String(bin % 1000000).padStart(6, "0");
+    };
+    fs.writeFileSync(path.join(process.cwd(), ".data", "secrets.json"), JSON.stringify({
+      version: 1,
+      credentials: {},
+      auth: {
+        users: [{ id: "u-admin-e2e", login: "admin", passHash: crypto29.scryptSync("Password123", salt29, 32).toString("hex"), passSalt: salt29, role: "admin", createdAt: 1 }],
+        sessions: [],
+        fails: [],
+        apiKeys: [],
+        audit: []
+      }
+    }), { mode: 0o600 });
+    const login29 = await page.request.post(BASE + "/api/auth/login", { data: { login: "admin", password: "Password123" } });
+    check("этап 29: auth-блок восстановлен, админ вошёл (200)", login29.status() === 200);
+    await page.goto(BASE + "/settings", { waitUntil: "networkidle" });
+    await page.locator("[data-testid=settings-tab-security]").click();
+    await page.waitForSelector("[data-testid=totp-block]");
+    check("этап 29: вкладка «Безопасность» — блоки 2FA/сессий/копий на месте", (await page.locator("[data-testid=sessions-block]").count()) === 1 && (await page.locator("[data-testid=backups-block]").count()) === 1);
+    // 2FA: setup → секрет в DOM → код из аутентификатора (вычисляем сами) → включена
+    await page.locator("[data-testid=totp-setup-start]").click();
+    await page.waitForSelector("[data-testid=totp-secret]");
+    const totpSecretText = (await page.locator("[data-testid=totp-secret]").innerText()).trim();
+    check("этап 29: setup — otpauth:// URI и base32-секрет видны пользователю", (await page.locator("[data-testid=totp-uri]").innerText()).includes("otpauth://totp/") && /^[A-Z2-7]{32}$/.test(totpSecretText));
+    await page.locator("[data-testid=totp-enable-code]").fill(totpCode(totpSecretText));
+    await page.locator("[data-testid=totp-enable-submit]").click();
+    await page.waitForSelector("[data-testid=totp-enabled-note]", { timeout: 8000 });
+    check("этап 29: 2FA включена — при входе потребуется код", (await page.locator("[data-testid=totp-enabled-note]").innerText()).includes("Включена"));
+    // Сессии: текущая помечена; выход со всех устройств — справка о завершённых
+    check("этап 29: список сессий — текущая помечена", (await page.locator("[data-testid=session-list]").innerText()).includes("текущая сессия"));
+    await page.locator("[data-testid=sessions-kill]").click();
+    // Ждём перезапись notice («Завершено сессий: N») после onSuccess мутации
+    await page.waitForFunction(() => (document.querySelector("[data-testid=security-notice]")?.textContent ?? "").includes("Завершено сессий"), { timeout: 8000 }).catch(() => {});
+    const secFeedback = (await page.locator("[data-testid=security-notice], [data-testid=security-error]").first().innerText().catch(() => ""));
+    check("этап 29: «выйти со всех устройств» завершает остальные сессии", secFeedback.includes("Завершено сессий"), secFeedback);
+    // Резервные копии: создать сейчас → файл в списке; health с метриками
+    await page.locator("[data-testid=backups-create]").click();
+    await page.waitForSelector("[data-testid=backups-list]", { timeout: 8000 });
+    check("этап 29: копия создана сейчас и видна в списке", (await page.locator("[data-testid=backups-list]").innerText()).includes("backup-"));
+    const health29 = await page.evaluate(() => fetch("/api/health").then((r) => r.json()));
+    check("этап 29: /api/health с метриками (uptime, память, копии) без секретов", health29.ok === true && typeof health29.uptimeSec === "number" && health29.memory.rssBytes > 0 && typeof health29.data.backupsCount === "number");
+    // Вход с 2FA: блокировка → логин/пароль → сервер просит код → свежий код → вход
+    await page.locator("[data-testid=settings-tab-profile]").click();
+    await page.locator("[data-testid=settings-lock-button]").click();
+    await page.waitForSelector("[data-testid=auth-gate]", { timeout: 8000 });
+    await page.locator("[data-testid=auth-login]").fill("admin");
+    await page.locator("[data-testid=auth-password]").fill("Password123");
+    await page.locator("[data-testid=auth-submit]").click();
+    await page.waitForSelector("[data-testid=auth-totp]", { timeout: 8000 });
+    check("этап 29: после пароля сервер требует код 2FA — поле кода на экране входа", (await page.locator("[data-testid=auth-error]").innerText()).includes("код"));
+    await page.locator("[data-testid=auth-totp]").fill(totpCode(totpSecretText));
+    await page.locator("[data-testid=auth-submit]").click();
+    await page.waitForFunction(() => !document.querySelector("[data-testid=auth-gate]"), { timeout: 8000 });
+    check("этап 29: вход с верным кодом 2FA открывает приложение", true);
+    fs.rmSync(".data/secrets.json", { force: true }); // сброс auth: открытый режим для следующих наборов
     await page.reload({ waitUntil: "networkidle" });
 
     // этап 24: вкладка «Календарь» — добавление CalDAV-аккаунта (пароль только маской),
