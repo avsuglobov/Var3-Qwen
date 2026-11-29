@@ -29,23 +29,20 @@ export function applyConnectionStates(
 
 /* ----------------------------------------------------------- Настройки */
 
-export interface SettingsTab {
-  id: string;
-  label: string;
-}
-
-/** Вкладки «Настроек» — порядок и подписи tabs[] прототипа (settingsTab по умолчанию «profile»). */
-export const SETTINGS_TABS: readonly SettingsTab[] = [
+/** Вкладки «Настроек» — порядок и подписи tabs[] прототипа (settingsTab по умолчанию «profile»). Этап 21 добавил «mail», этап 22 — «telegram». */
+export const SETTINGS_TABS = [
   { id: "profile", label: "Профиль" },
   { id: "company", label: "Компания" },
   { id: "roles", label: "Роли" },
   { id: "channels", label: "Каналы" },
   { id: "notifications", label: "Уведомления" },
-  // Этап 21: почтовый канал — учётные записи IMAP/SMTP и интервал опроса
   { id: "mail", label: "Почта" },
+  { id: "telegram", label: "Telegram" },
   { id: "tariff", label: "Тариф" },
   { id: "data", label: "Данные" }
-];
+] as const;
+
+export type SettingsTab = (typeof SETTINGS_TABS)[number]["id"];
 
 export const DEFAULT_SETTINGS_TAB = "profile";
 
