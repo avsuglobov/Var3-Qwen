@@ -90,7 +90,7 @@ describe("защита API (этап 18)", () => {
 
   it("миграция: PIN-блок этапов 15–17 — вход по PIN открывает API, bootstrap с PIN создаёт админа и отключает PIN", async () => {
     const salt = newSalt();
-    writeAuthBlock({ pinHash: hashSecret("1525", salt), pinSalt: salt, users: [], sessions: [], fails: [] });
+    writeAuthBlock({ pinHash: hashSecret("1525", salt), pinSalt: salt, users: [], sessions: [], fails: [], apiKeys: [], audit: [] });
     let st = (await (await statusRoute(get("/api/auth/status"))).json()) as { mode: string };
     expect(st.mode).toBe("pin");
     expect(guardApi(get("/api/leads"))?.status).toBe(401);
