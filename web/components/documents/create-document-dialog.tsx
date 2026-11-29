@@ -1,7 +1,7 @@
 "use client";
 
-import { AlertTriangle } from "lucide-react";
-import { useEffect, useState } from "react";
+import { AlertTriangle, FileUp, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { useCreateDocument } from "@/lib/api/hooks";
@@ -13,6 +13,8 @@ const FIELD = "h-9 w-full rounded-sm border border-input bg-card px-2.5 text-sm 
 /**
  * Модалка «Создать документ» (как openDocModal прототипа): тип (Счёт/Коммерческое предложение/Акт),
  * клиент (из лидов), согласующий. Сумма не запрашивается (демо) — документ уходит в очередь согласования.
+ * Этап 26: необязательное вложение (файл ≤1 МБ — лимит attachmentSchema) — источник AI-саммари
+ * и индексации полнотекстового поиска (имя файла и текст в индексе поиска).
  */
 export function CreateDocumentDialog({
   open,
@@ -34,6 +36,9 @@ export function CreateDocumentDialog({
   const [client, setClient] = useState("");
   const [approver, setApprover] = useState<string>(APPROVERS[0]);
   const [error, setError] = useState<string | null>(null);
+  const [file, setFile] = useState<{ name: string; size: number; mime: string | undefined; data: string } | null>(null);
+  const [fileHint, setFileHint] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const options = clients.length ? clients : ["—"];
 
@@ -45,13 +50,34 @@ export function CreateDocumentDialog({
     setApprover(APPROVERS[0]);
     setError(null);
     setClient(defaultClient && options.includes(defaultClient) ? defaultClient : options[0]);
+    setFile(null);
+    setFileHint(null);
+    if (fileInputRef.current) fileInputRef.current.value = "";
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, defaultClient]);
 
   const close = (): void => onOpenChange(false);
 
+  /** Чтение файла в base64 (≤1 МБ — лимит attachmentSchema; больше — честный отказ). */
+  const pickFile = (f: File | null): void => {
+    setFileHint(null);
+    if (!f) return;
+    if (f.size > 1_048_576) {
+      setFileHint(`Файл «${f.name}» больше 1 МБ — вложение не прикреплено`);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      setFile({ name: f.name, size: f.size, mime: f.type || undefined, data: String(reader.result).split(",")[1] ?? "" });
+    };
+    reader.onerror = () => setFileHint(`Файл «${f.name}» не прочитан`);
+    reader.readAsDataURL(f);
+  };
+
   const submit = (): void => {
     const doc = buildDocument({ type, client, approver }, docs);
+    if (file) doc.attachment = file;
     create.mutate(doc, {
       onSuccess: (created) => {
         close();
@@ -103,6 +129,43 @@ export function CreateDocumentDialog({
                 </option>
               ))}
             </select>
+          </div>
+          <div className="space-y-1.5">
+            <label htmlFor="doc-file" className="text-[13px] font-medium text-muted-foreground">
+              Вложение (необязательно, ≤1 МБ)
+            </label>
+            <div className="flex items-center gap-2">
+              <label className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-sm border border-input bg-card px-2.5 text-sm hover:bg-muted/40">
+                <FileUp className="size-4" aria-hidden />
+                {file ? "Заменить" : "Выбрать файл"}
+                <input ref={fileInputRef} id="doc-file" type="file" className="sr-only" data-testid="docs-new-file" onChange={(e) => pickFile(e.target.files?.[0] ?? null)} />
+              </label>
+              {file ? (
+                <span className="inline-flex min-w-0 items-center gap-1 text-[12.5px]" data-testid="docs-new-file-name">
+                  <span className="min-w-0 truncate">{file.name}</span>
+                  <span className="text-muted-foreground">({Math.ceil(file.size / 1024)} КБ)</span>
+                  <button
+                    type="button"
+                    aria-label="Убрать вложение"
+                    className="text-muted-foreground hover:text-foreground"
+                    onClick={() => {
+                      setFile(null);
+                      if (fileInputRef.current) fileInputRef.current.value = "";
+                    }}
+                    data-testid="docs-new-file-clear"
+                  >
+                    <X className="size-3.5" aria-hidden />
+                  </button>
+                </span>
+              ) : (
+                <span className="text-[12px] text-muted-foreground">текстовые файлы — источник AI-саммари</span>
+              )}
+            </div>
+            {fileHint ? (
+              <p role="alert" aria-live="polite" className="text-[12px] text-muted-foreground" data-testid="docs-new-file-hint">
+                {fileHint}
+              </p>
+            ) : null}
           </div>
           <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
             <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden />
