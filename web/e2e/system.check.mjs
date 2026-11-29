@@ -485,7 +485,7 @@ async function main() {
     // этап 23: шина событий и центр уведомлений — lead.created по API попадает в колокольчик,
     // тумблеры доставки и webhook-приёмники сохраняются, панель колокольчика и «отметить всё» работают
     const ev0 = await fetch(BASE + "/api/events").then((r) => r.json());
-    check("этап 23: GET /api/events — 9 кодов (этап 24 добавил event.reminder), дефолты bell=true/webhook=false, роль admin (открытый режим)", ev0.codes.length === 9 && ev0.codes.every((c) => c.bell === true && c.webhook === false) && ev0.role === "admin");
+    check("этап 23: GET /api/events — 10 кодов (этап 24 добавил event.reminder, этап 26 — doc.summary.ready), дефолты bell=true/webhook=false, роль admin (открытый режим)", ev0.codes.length === 10 && ev0.codes.every((c) => c.bell === true && c.webhook === false) && ev0.role === "admin");
     await fetch(BASE + "/api/collections/leads", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: "LD-ev23", name: "Событийный лид", channel: "site", stageId: "new", funnelId: "fn-sales", agentId: "ag-sales", value: null, lastActivity: null, note: null, events: [] }) });
     await waitFor(async () => (await fetch(BASE + "/api/events").then((r) => r.json())).notifications.some((n) => n.type === "lead.created" && n.text.includes("Событийный лид")));
     check("этап 23: создание лида по API публикует lead.created в шину (колокольчик)", true);
@@ -509,7 +509,7 @@ async function main() {
     await page.goto(BASE + "/settings", { waitUntil: "networkidle" });
     await page.locator("[data-testid=settings-tab-notifications]").click();
     await page.waitForSelector("[data-testid=settings-events-bus]");
-    check("этап 23: секция «Шина событий» в Настройках — 9 кодов с тумблерами колокольчика (этап 24 добавил event.reminder)", (await page.locator("[data-testid=settings-events-bus] [role=switch][data-testid^=bus-bell-]").count()) === 9);
+    check("этап 23: секция «Шина событий» в Настройках — 10 кодов с тумблерами колокольчика (этап 24 добавил event.reminder, этап 26 — doc.summary.ready)", (await page.locator("[data-testid=settings-events-bus] [role=switch][data-testid^=bus-bell-]").count()) === 10);
     // этап 24: тумблеров уведомлений стало 7 — добавлен «Дедлайн задачи» (включён по умолчанию)
     check("этап 24: тумблер «Дедлайн задачи» в «Уведомлениях» (6-й переключатель, включён)", (await page.locator("[data-testid^=settings-sw-]").count()) === 6);
 

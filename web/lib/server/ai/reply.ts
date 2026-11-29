@@ -17,8 +17,8 @@ import { createAiProvider, type AiMessage, type AiProvider } from "@/lib/server/
 
 export const aiReplyRequestSchema = z
   .object({
-    /** Точка вызова: диалог, тест-чат сотрудника, «Вопрос руководителю». */
-    scope: z.enum(["dialog", "test", "boss"]),
+    /** Точка вызова: диалог, тест-чат сотрудника, «Вопрос руководителю», саммари документа (этап 26). */
+    scope: z.enum(["dialog", "test", "boss", "doc"]),
     /** Реплика пользователя; ответ строится по ней и контексту. */
     message: z.string().min(1).max(4000),
     /** Сотрудник, чья инструкция задаёт контекст; обязателен для dialog/test. */
@@ -35,7 +35,7 @@ export const aiReplyRequestSchema = z
       .optional()
   })
   .superRefine((val, ctx) => {
-    if (val.scope !== "boss" && !val.agentId) {
+    if (val.scope !== "boss" && val.scope !== "doc" && !val.agentId) {
       ctx.addIssue({ code: "custom", message: "Для scope dialog/test требуется agentId" });
     }
   });
@@ -65,6 +65,13 @@ export function scriptedResult(message: string): AiReplyResult {
  * Честность: провайдеру прямо запрещено выдумывать факты.
  */
 export function buildSystemPrompt(agent: { name: string; instruction: string; knowledge: readonly string[] }, scope: AiScope): string {
+  if (scope === "doc") {
+    return [
+      "Ты — ассистент отдела продаж. Сделай краткое саммари документа: о чём он, ключевые суммы и позиции, что стоит проверить или уточнить.",
+      "Опирайся только на присланное содержимое; если текст не извлечён (например, бинарный файл) — составь саммари по названию и реквизитам и честно пометь это.",
+      "Отвечай по-русски, 3–5 коротких пунктов."
+    ].join(" ");
+  }
   if (scope === "boss") {
     return [
       "Ты — AI-руководитель отдела продаж (AI-РОП). Отвечай кратко и по делу на вопросы руководителя о диалогах, качестве и метриках.",
@@ -93,7 +100,7 @@ export async function aiReply(
   if (!config) return scriptedResult(input.message);
 
   let agent: { name: string; instruction: string; knowledge: readonly string[] } | null = null;
-  if (input.scope !== "boss") {
+  if (input.scope !== "boss" && input.scope !== "doc") {
     const loaded = await getServerStore().api.agents.get(input.agentId ?? "");
     if (!loaded) throw new ApiError("not_found", "Сотрудник не найден");
     agent = { name: loaded.name, instruction: loaded.instruction, knowledge: loaded.knowledge };

@@ -109,6 +109,17 @@ async function main() {
   await page.keyboard.type("кал"); await page.waitForTimeout(150);
   const found = await page.evaluate(() => [...document.querySelectorAll("[cmdk-item]")].map((e) => e.textContent.trim()));
   check("⌘K: поиск по подстроке — «кал» находит только «Календарь» (без нечётких совпадений)", found.length === 1 && found[0] === "Календарь", JSON.stringify(found));
+  // Этап 26: серверный FTS-поиск в палитре — «тариф» находит сущности данных с пометкой типа и сниппетом
+  await page.locator("[cmdk-input]").fill("тариф");
+  await page.waitForSelector("[data-testid^=search-result]", { timeout: 8000 });
+  const hits = await page.evaluate(() => [...document.querySelectorAll("[data-testid^=search-result]")].map((e) => e.getAttribute("data-testid")));
+  check("этап 26: FTS-поиск «тариф» — результаты данных с типами (палитра)", hits.length >= 1 && hits.every((h) => /^(dialog|lead|task|mail|document|attachment)$/.test(h.slice("search-result-".length))), JSON.stringify(hits));
+  const firstHit = hits[0];
+  await page.locator(`[data-testid=${firstHit}]`).click();
+  await page.waitForTimeout(200);
+  check("этап 26: клик по результату ведёт в раздел, палитра закрыта", (await page.locator("[role=dialog]").count()) === 0);
+  await page.keyboard.press("Control+k");
+  await page.waitForSelector("[role=dialog]");
   check("⌘K: заголовки групп оформлены как метки секций", await page.evaluate(() => { const h = document.querySelector("[cmdk-group-heading]"); return !h || getComputedStyle(h).fontSize === "12px" || getComputedStyle(h).textTransform === "uppercase"; }));
   // fill() заменяет текст независимо от ОС: на macOS Control+A в поле ввода — «в начало строки», а не «выделить всё»
   await page.locator("[cmdk-input]").fill("Интеграц");
