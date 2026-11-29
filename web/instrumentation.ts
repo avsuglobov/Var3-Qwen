@@ -6,7 +6,8 @@
  * (`next start` и dev); в edge-рантайме, на сборке и в unit-тестах планировщики не стартуют.
  * Повторный вызов и dev-HMR безопасны: таймеры идемпотентны в startAutoSync, startMailPoller,
  * startTelegramPoller, startDueChecker, startCalendarPoller/startRemindersChecker/
- * startReportsChecker и startWorkflowScheduler (globalThis).
+ * startReportsChecker, startWorkflowScheduler (этап 27) и расписания резервных копий
+ * startBackupTicker (этап 29; globalThis).
  */
 export async function register(): Promise<void> {
   if (process.env.NEXT_RUNTIME === "nodejs") {
@@ -26,5 +27,7 @@ export async function register(): Promise<void> {
     startReportsChecker();
     const { startWorkflowScheduler } = await import("@/lib/server/workflows/scheduler");
     startWorkflowScheduler();
+    const { startBackupTicker } = await import("@/lib/server/backups");
+    startBackupTicker();
   }
 }
