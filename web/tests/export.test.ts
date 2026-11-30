@@ -40,6 +40,17 @@ describe("CSV и XLSX генераторы (этап 25)", () => {
     expect(body.endsWith("\r\n")).toBe(true);
   });
 
+  it("csvRow: CSV-инъекция — значения с =,+,-,@ не исполняются как формулы (префикс «'»)", () => {
+    const csv = buildCsv(["Название", "Телефон"], [["=HYPERLINK(\"http://x\")", "+79161234567"], ["@SUM(A1)", "-5"], ["обычный текст", 42]]);
+    const body = csv.slice(1);
+    // формула становится текстом: префикс ' внутри кавычек, прямые кавычки удвоены
+    expect(body).toContain("\"'=HYPERLINK(\"\"http://x\"\")\"");
+    expect(body).toContain("\"'+79161234567\"");
+    expect(body).toContain("\"'@SUM(A1)\"");
+    expect(body).toContain("\"'-5\"");
+    expect(body).toContain("обычный текст;42");
+  });
+
   it("crc32: известный вектор «123456789» → 0xCBF43926; пустой буфер → 0", () => {
     expect(crc32(Buffer.from("123456789"))).toBe(0xcbf43926);
     expect(crc32(Buffer.alloc(0))).toBe(0);

@@ -185,9 +185,16 @@ function documentDocs(snapshot: DbSnapshot, blobText?: BlobText): SearchDoc[] {
 /** Колбэк текста вложения: blob-ссылка («blob:<sha256>») + имя/mime из снимка — драйвер отдаёт байты, текст извлекает attachmentTextOf. */
 export type BlobText = (blobId: string, name: string, mime: string | undefined) => string | null;
 
-/** Сбор всех поисковых документов снимка; blobText — извлечение содержимого вложений (null — только имя). */
+/** Сбор всех поисковых документов снимка; blobText — извлечение содержимого вложений (null — только имя).
+ * Ключи уникализируются со склейкой тел: два вложения с одинаковым именем в одном диалоге дали бы
+ * дубликат ключа (PRIMARY KEY search_fts) — INSERT уронил бы транзакцию перестройки FTS-индекса. */
 export function collectDocs(snapshot: DbSnapshot, blobText?: BlobText): SearchDoc[] {
-  return [...dialogDocs(snapshot, blobText), ...leadDocs(snapshot), ...taskDocs(snapshot), ...mailDocs(snapshot), ...documentDocs(snapshot, blobText)];
+  const byKey = new Map<string, SearchDoc>();
+  for (const d of [...dialogDocs(snapshot, blobText), ...leadDocs(snapshot), ...taskDocs(snapshot), ...mailDocs(snapshot), ...documentDocs(snapshot, blobText)]) {
+    const prev = byKey.get(d.key);
+    byKey.set(d.key, prev ? { ...prev, body: `${prev.body}\n${d.body}` } : d);
+  }
+  return [...byKey.values()];
 }
 
 /** Парсинг снимка из строки kv (битая строка → пусто — поиск просто пустой). */
