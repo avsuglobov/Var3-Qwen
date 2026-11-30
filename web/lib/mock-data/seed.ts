@@ -677,6 +677,7 @@ export const SEED_DATA: DbSnapshot = {
       "runs": []
     }
   ],
+  "INVOICES": [],
   "COMPANY_PROFILE": {
     "name": "Демо-компания",
     "about": "Демо-описание деятельности для контекста AI-сотрудников.",

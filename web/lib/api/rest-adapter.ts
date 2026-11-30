@@ -107,6 +107,7 @@ export function createRestApi(options: RestApiOptions = {}): Api {
     emails: repo<'EMAILS'>(base, "emails"),
     tgMessages: repo<'TG_MESSAGES'>(base, "tg-messages"),
     workflows: repo<'WORKFLOWS'>(base, "workflows"),
+    invoices: repo<'INVOICES'>(base, "invoices"),
     companyProfile: {
       async get() {
         return json<CompanyProfile>(`${base}/api/company-profile`);
