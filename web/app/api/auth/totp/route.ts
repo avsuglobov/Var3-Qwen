@@ -48,7 +48,7 @@ export async function POST(req: Request) {
         if (typeof body.code !== "string" || !u.totpSecret || !verifyTotp(u.totpSecret, body.code)) {
           throw new ApiError("validation", "Для отключения нужен действующий код из аутентификатора");
         }
-        return { ...u, totpSecret: undefined, totpEnabled: false };
+        return { ...u, totpSecret: undefined, totpEnabled: false, totpLastStep: undefined };
       }
       throw new ApiError("validation", "Ожидается action: setup | enable | disable");
     });
