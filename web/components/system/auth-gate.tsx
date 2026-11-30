@@ -1,7 +1,7 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { isAuthError, useAuthStatus, useLogin } from "@/lib/api/hooks";
@@ -28,17 +28,20 @@ export function AuthGate() {
   const doLogin = useLogin();
 
   // 401 «Требуется вход…» от любого запроса данных — приложение заблокировано прямо сейчас.
+  // Запрос, отправленный до входа (без куки), может вернуться 401 уже после того, как статус
+  // стал unlocked=true, — такой «поздний» 401 гейт не форсирует, иначе он зависает навсегда
+  // (сброс forced сидит на изменении unlocked, а значение уже не меняется).
+  const unlockedRef = useRef(false);
+  useEffect(() => {
+    unlockedRef.current = status.data?.unlocked ?? false;
+    if (status.data?.unlocked) setForced(false);
+  }, [status.data?.unlocked]);
   useEffect(() => {
     const unsub = qc.getQueryCache().subscribe((ev) => {
-      if (ev.query.state.status === "error" && isAuthError(ev.query.state.error)) setForced(true);
+      if (ev.query.state.status === "error" && isAuthError(ev.query.state.error) && !unlockedRef.current) setForced(true);
     });
     return unsub;
   }, [qc]);
-
-  // Статус refreshed после успешного входа — сбрасываем принудительную блокировку.
-  useEffect(() => {
-    if (status.data?.unlocked) setForced(false);
-  }, [status.data?.unlocked]);
 
   const mode = status.data?.mode === "open" ? "open" : forced || (status.isSuccess && !status.data.unlocked) ? (status.data?.mode === "pin" ? "pin" : "login") : "open";
   if (mode === "open") return null;
