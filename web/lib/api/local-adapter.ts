@@ -162,6 +162,7 @@ export function createLocalApi(options: LocalApiOptions = {}): Api {
     emails: repo("EMAILS"),
     tgMessages: repo("TG_MESSAGES"),
     workflows: repo("WORKFLOWS"),
+    invoices: repo("INVOICES"),
     companyProfile: {
       async get() { await guard(); return clone((load() as unknown as Record<"COMPANY_PROFILE", CompanyProfile>).COMPANY_PROFILE); },
       async update(patch) {

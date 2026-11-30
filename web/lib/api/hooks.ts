@@ -10,6 +10,8 @@ export const qk = {
   leads: ["leads"] as const,
   documents: ["documents"] as const,
   workflows: ["workflows"] as const,
+  invoices: ["invoices"] as const,
+  billingSettings: ["billing-settings"] as const,
   conversations: ["conversations"] as const,
   onboarding: ["onboarding"] as const,
   agents: ["agents"] as const,
@@ -1012,6 +1014,56 @@ export function useDeleteWorkflow() {
   return useMutation({
     mutationFn: (id: string) => getApi().workflows.remove(id),
     onSettled: () => qc.invalidateQueries({ queryKey: qk.workflows })
+  });
+}
+
+/* -------------------------------------------------------------- биллинг (этап 31) */
+
+/** Состояние реквизитов (только маска — номер карты не покидает сервер). */
+export interface BillingSettings {
+  configured: boolean;
+  cardMask: string;
+  cardHolder: string;
+  publicBaseUrl: string;
+  updatedAt: number | null;
+}
+
+export function useBillingSettings() {
+  return useQuery({ queryKey: qk.billingSettings, queryFn: () => integrationFetch<BillingSettings>("/api/billing/settings") });
+}
+
+/** Сохранение реквизитов (админ): номер проверяется алгоритмом Луна на сервере. */
+export function useSaveBillingSettings() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { cardNumber: string; cardHolder?: string; publicBaseUrl?: string }) =>
+      integrationFetch<{ ok: true; cardMask: string; updatedAt: number }>("/api/billing/settings", { method: "PUT", body: JSON.stringify(body) }),
+    onSettled: () => void qc.invalidateQueries({ queryKey: qk.billingSettings })
+  });
+}
+
+/** Список счетов (новые сверху). */
+export function useInvoices() {
+  return useQuery({ queryKey: qk.invoices, queryFn: () => getApi().invoices.list() });
+}
+
+/** Выставить счёт: маршрут /api/billing/invoices (менеджер и выше) — номер и история ставит сервер. */
+export function useCreateInvoice() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { amountRub: number; purpose: string; leadId?: string }) =>
+      integrationFetch<unknown>("/api/billing/invoices", { method: "POST", body: JSON.stringify(body) }),
+    onSettled: () => void qc.invalidateQueries({ queryKey: qk.invoices })
+  });
+}
+
+/** Подтвердить оплату или отменить счёт (менеджер и выше). */
+export function useUpdateInvoice() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, status }: { id: string; status: "paid" | "cancelled" }) =>
+      integrationFetch<unknown>(`/api/billing/invoices/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify({ status }) }),
+    onSettled: () => void qc.invalidateQueries({ queryKey: qk.invoices })
   });
 }
 

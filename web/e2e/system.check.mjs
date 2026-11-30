@@ -190,7 +190,7 @@ async function main() {
     // ================= Настройки
     await open("/settings");
     check("шапка: «Настройки», «Профиль, компания, роли, каналы, уведомления, тариф»", (await page.locator("h1").innerText()) === "Настройки" && /Профиль, компания, роли, каналы, уведомления, тариф/.test(await page.locator("main").innerText()));
-    check("7+6 вкладок: 13 после этапа 29 (добавлена «Безопасность»), активна «Профиль»", (await page.locator("[data-testid=settings-tabs] button").count()) === 13 && (await page.locator("[data-testid=settings-tab-profile]").getAttribute("aria-pressed")) === "true");
+    check("7+7 вкладок: 14 после этапа 31 (добавлена «Биллинг»), активна «Профиль»", (await page.locator("[data-testid=settings-tabs] button").count()) === 14 && (await page.locator("[data-testid=settings-tab-profile]").getAttribute("aria-pressed")) === "true");
     check("профиль: «ВВ», «demo@ai-workspace», «UTC+3 Москва»", (await page.locator("[data-testid=settings-field-name]").inputValue()) === "ВВ" && (await page.locator("[data-testid=settings-field-email]").inputValue()) === "demo@ai-workspace" && (await page.locator("[data-testid=settings-field-tz]").inputValue()) === "UTC+3 Москва");
     await page.locator("[data-testid=settings-tab-company]").click();
     check("компания: «Демо-компания», «demo.site», «Демо-описание.»", (await page.locator("[data-testid=settings-company-name]").inputValue()) === "Демо-компания" && (await page.locator("[data-testid=settings-company-site]").inputValue()) === "demo.site" && (await page.locator("[data-testid=settings-company-about]").inputValue()) === "Демо-описание.");
@@ -733,6 +733,47 @@ async function main() {
     fs.rmSync(path.join(process.cwd(), ".data", "secrets.json"), { force: true }); // возврат к открытому режиму для остальных наборов
     const repAi2 = await fetch(BASE + "/api/ai/reply", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ scope: "boss", message: "какая цена тарифа?" }) }).then((r) => r.json());
     check("этап 16: после удаления блока ai снова демо-режим", repAi2.source === "scripted");
+
+    // этап 31: биллинг-заглушка — карта (маской), счёт, QR-SVG, публичная /pay/<id> с «Я оплатил», подтверждение владельцем
+    await page.locator("[data-testid=settings-tab-billing]").click();
+    await page.waitForSelector("[data-testid=billing-requisites]", { timeout: 8000 });
+    check("этап 31: вкладка «Биллинг» — честное состояние до настройки карты", (await page.locator("[data-testid=billing-card-empty]").count()) === 1);
+    await page.locator("[data-testid=billing-card-input]").fill("4242 4242 4242 4242");
+    await page.locator("[data-testid=billing-holder-input]").fill("ООО Ромашка");
+    await page.locator("[data-testid=billing-save]").click();
+    await page.waitForFunction(() => (document.querySelector("[data-testid=billing-feedback]")?.textContent ?? "").includes("сохранены"), { timeout: 8000 });
+    const billingMask = await page.locator("[data-testid=billing-card-mask]").innerText();
+    check("этап 31: карта сохранена, в интерфейсе только маска •••• 4242", billingMask.includes("•••• 4242"), billingMask);
+    await page.locator("[data-testid=billing-amount-input]").fill("12500");
+    await page.locator("[data-testid=billing-purpose-input]").fill("Абонентская плата за ноябрь (e2e)");
+    await page.locator("[data-testid=billing-create-submit]").click();
+    await page.waitForSelector("[data-testid=billing-invoice]", { timeout: 8000 });
+    const invNumber = await page.locator("[data-testid=billing-invoice-number]").first().innerText();
+    const invStatus0 = await page.locator("[data-testid=billing-invoice-status]").first().innerText();
+    check("этап 31: счёт выставлен (INV-0001, «Ожидает оплаты»)", invNumber === "INV-0001" && /ожидает/i.test(invStatus0), JSON.stringify({ invNumber, invStatus0 }));
+    await page.locator(`[data-testid=billing-qr-${invNumber}]`).click();
+    await page.waitForSelector("[data-testid=billing-qr-img]", { timeout: 8000 });
+    const qrSrc = await page.locator("[data-testid=billing-qr-img]").getAttribute("src");
+    const qrRes = await fetch(BASE + qrSrc);
+    const qrSvg = await qrRes.text();
+    check("этап 31: QR-маршрут отдаёт SVG с матрицей QR (v3, тихая зона 4)", qrRes.status === 200 && (qrRes.headers.get("content-type") ?? "").includes("image/svg+xml") && qrSvg.includes('viewBox="0 0 37 37"'));
+    const invId = qrSrc.match(/invoices\/([A-Za-z0-9_-]+)\/qr/)[1];
+    await page.locator("[data-testid=billing-qr-close]").click();
+    // публичная страница оплаты без входа в приложение
+    const payRes = await fetch(BASE + `/pay/${invId}`);
+    const payHtml = await payRes.text();
+    check("этап 31: /pay/<id> публична, показывает сумму (SSR-пробел может быть неразрывным), назначение и полный номер карты как реквизит", payRes.status === 200 && /12\s?500/.test(payHtml) && payHtml.includes("₽") && payHtml.includes("Абонентская плата за ноябрь (e2e)") && payHtml.includes("4242 4242 4242 4242") && !payHtml.includes("secrets"));
+    const claimRes = await fetch(BASE + "/api/billing/claim", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: invId }) });
+    check("этап 31: публичный claim — sent → claimed без входа в приложение", claimRes.status === 200 && (await claimRes.json()).status === "claimed");
+    await page.reload({ waitUntil: "networkidle" });
+    await page.locator("[data-testid=settings-tab-billing]").click(); // после reload активная вкладка сбрасывается на «Профиль»
+    await page.waitForSelector("[data-testid=billing-invoice]", { timeout: 8000 });
+    const invStatus1 = await page.locator("[data-testid=billing-invoice-status]").first().innerText();
+    check("этап 31: после отметки клиента — «Клиент отметил оплату», у владельца кнопка подтверждения", /отметил/i.test(invStatus1) && (await page.locator(`[data-testid=billing-confirm-${invNumber}]`).count()) === 1, invStatus1);
+    await page.locator(`[data-testid=billing-confirm-${invNumber}]`).click();
+    await page.waitForFunction(() => (document.querySelector("[data-testid=billing-invoice-status]")?.textContent ?? "").includes("Оплачен"), { timeout: 8000 });
+    const payHtml2 = await fetch(BASE + `/pay/${invId}`).then((r) => r.text());
+    check("этап 31: подтверждение владельцем → «Оплачен»; публичная страница показывает только статус", payHtml2.includes("Счёт оплачен") && !payHtml2.includes("4242 4242 4242 4242"), "");
 
     check("нет внешних запросов", [...hosts].every((h) => /^(127\.0\.0\.1|localhost)(:\d+)?$/.test(h)), [...hosts].join(","));
     check("консоль: нет ошибок и предупреждений (hydration, React)" + (problems.length ? " [" + problems.slice(0, 3).join(" | ") + "]" : ""), problems.length === 0);

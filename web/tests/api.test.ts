@@ -99,8 +99,8 @@ describe("адаптер: сбой сервиса, экспорт/импорт, 
     expect(JSON.parse(json).version).toBe(1);
     const b = createLocalApi();
     const res = await b.data.importJSON(json);
-    // Этап 27: добавилась коллекция WORKFLOWS — 13 коллекций в снимке.
-    expect(res.imported).toHaveLength(13);
+    // Этап 27: WORKFLOWS, этап 31: INVOICES — 14 коллекций в снимке.
+    expect(res.imported).toHaveLength(14);
     expect(res.dropped).toBe(0);
     expect((await b.onboarding.get("reg"))?.done).toBe(false);
   });
