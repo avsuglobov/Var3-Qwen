@@ -1,6 +1,6 @@
 import { ApiError } from "@/lib/api/types";
 import { LOGIN_DELAY_MS, LOCKOUT_MAX_FAILS, clearFails, createSession, findUser, lockedUntilOf, registerFail, sessionCookieHeaders, verifySecret } from "@/lib/server/auth";
-import { verifyTotp } from "@/lib/server/totp";
+import { totpStepOf } from "@/lib/server/totp";
 import { errorResponse, readJsonBody } from "@/lib/server/store";
 import { readAuthBlock, writeAuthBlock } from "@/lib/server/secrets";
 
@@ -48,17 +48,27 @@ export async function POST(req: Request) {
     }
     // 2FA (этап 29): у пользователя включён TOTP — вход требует шестизначный код из аутентификатора.
     // Без кода — 401 с признаком totpRequired (клиент показывает поле кода); неверный код — 401
-    // с задержкой, как неверный пароль (перебор кода замедляется так же).
+    // с задержкой, как неверный пароль (перебор кода замедляется так же). Replay-защита: шаг
+    // использованного кода запоминается (totpLastStep), код этого или более старого шага повторно
+    // не принимается — перехваченный код не даёт второй вход в течение окна его жизни.
+    let authNow = auth;
     if (user.totpEnabled && user.totpSecret) {
       if (typeof body.code !== "string" || !body.code.trim()) {
         return Response.json({ message: "Введите код из аутентификатора", totpRequired: true }, { status: 401 });
       }
-      if (!verifyTotp(user.totpSecret, body.code)) {
+      const step = totpStepOf(user.totpSecret, body.code);
+      if (step === null) {
         await new Promise((resolve) => setTimeout(resolve, LOGIN_DELAY_MS));
         return Response.json({ message: "Код не подошёл — введите свежий код из аутентификатора", totpRequired: true }, { status: 401 });
       }
+      if (user.totpLastStep !== undefined && step <= user.totpLastStep) {
+        await new Promise((resolve) => setTimeout(resolve, LOGIN_DELAY_MS));
+        return Response.json({ message: "Код уже использован — введите свежий код из аутентификатора", totpRequired: true }, { status: 401 });
+      }
+      authNow = { ...auth, users: auth.users.map((u) => (u.id === user.id ? { ...u, totpLastStep: step } : u)) };
+      writeAuthBlock(authNow);
     }
-    const token = createSession(clearFails(auth, login), user.id);
+    const token = createSession(clearFails(authNow, login), user.id);
     return Response.json({ ok: true }, { headers: sessionCookieHeaders(token) });
   } catch (e) {
     return errorResponse(e);

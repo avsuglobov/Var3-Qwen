@@ -71,10 +71,22 @@ export function totpAt(secret: string, timeMs: number): string {
 
 /** Проверка кода: текущий шаг ±1 (окно ±30 сек). Сравнение строк с постоянным временем не критично — код живёт 30 сек. */
 export function verifyTotp(secret: string, code: string, timeMs = Date.now()): boolean {
+  return totpStepOf(secret, code, timeMs) !== null;
+}
+
+/**
+ * Шаг (номер 30-секундного окна), которому соответствует код, или null — код не из окна ±1.
+ * Возвращает канонический шаг самого кода: совпадение при обходе окна всегда приходится на один
+ * и тот же шаг (независимо от того, насколько текущее время ушло вперёд/назад в пределах ±1),
+ * поэтому значение стабильно и годится для replay-защиты входа: использованный шаг запоминается
+ * (totpLastStep пользователя) и код этого или более старого шага повторно не принимается.
+ */
+export function totpStepOf(secret: string, code: string, timeMs = Date.now()): number | null {
   const clean = (code ?? "").replace(/\D/g, "");
-  if (clean.length !== 6) return false;
+  if (clean.length !== 6) return null;
+  const base = Math.floor(timeMs / 30_000);
   for (const drift of [-1, 0, 1]) {
-    if (totpAt(secret, timeMs + drift * 30_000) === clean) return true;
+    if (totpAt(secret, (base + drift) * 30_000) === clean) return base + drift;
   }
-  return false;
+  return null;
 }

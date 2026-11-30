@@ -121,7 +121,8 @@ export async function emitEvent(code: EventCode, opts: EmitOptions): Promise<num
   }
 
   if (webhook && block?.webhooks?.enabled && block.webhooks.urls.length > 0) {
-    void deliverWebhooks(block.webhooks.urls, { code, title: def.title, text: opts.text, at: Date.now() }, opts.fetchImpl);
+    // Тело webhook обрезается до того же лимита 2000, что и запись колокольчика
+    void deliverWebhooks(block.webhooks.urls, { code, title: def.title, text: opts.text.slice(0, 2000), at: Date.now() }, opts.fetchImpl);
   }
 
   // Этап 27: событийные правила автоматизаций — после записи события; fire-and-forget,

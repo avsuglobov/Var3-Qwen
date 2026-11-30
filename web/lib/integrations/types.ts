@@ -105,7 +105,9 @@ export const userAccountSchema = z.object({
   /** Двухфакторная аутентификация (этап 29): base32-секрет TOTP в secrets.json (вне снимка). */
   totpSecret: z.string().min(32).max(64).optional(),
   /** 2FA включена (секрет подтверждён кодом из аутентификатора) — вход требует шестизначный код. */
-  totpEnabled: z.boolean().optional()
+  totpEnabled: z.boolean().optional(),
+  /** Последний использованный при входе шаг TOTP (replay-защита): код этого или более старого шага повторно не принимается. */
+  totpLastStep: z.number().int().nonnegative().optional()
 });
 export type UserAccount = z.infer<typeof userAccountSchema>;
 
