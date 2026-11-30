@@ -700,7 +700,8 @@ async function main() {
     await page.locator("[data-testid=caldav-user]").fill("robot");
     await page.locator("[data-testid=caldav-pass]").fill("cal-pass-1234567890");
     await page.locator("[data-testid=caldav-save]").click();
-    await page.waitForFunction(() => (document.querySelector("[data-testid=caldav-feedback]")?.textContent ?? "").includes("сохранён"), { timeout: 8000 });
+    // «не сохранён» тоже содержит подстроку «сохранён» — ждём именно успех, иначе сбой маскируется и ловится дальше
+    await page.waitForFunction(() => { const t = document.querySelector("[data-testid=caldav-feedback]")?.textContent ?? ""; return t.includes("сохранён") && !t.includes("не сохранён"); }, { timeout: 8000 });
     const accId = await page.evaluate(() => (document.querySelector("[data-testid^=caldav-account-]")?.getAttribute("data-testid") ?? "").replace("caldav-account-", ""));
     const calCardText = await page.locator("[data-testid=settings-calendar]").innerText();
     check("этап 24: CalDAV-аккаунт сохранён, пароль в карточке только маской", accId.length > 0 && calCardText.includes("••••") && !calCardText.includes("cal-pass-1234567890"), JSON.stringify({ accId, card: calCardText.slice(0, 240) }));

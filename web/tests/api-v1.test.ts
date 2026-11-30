@@ -176,4 +176,19 @@ describe("маршруты /api/v1 на живом store (этап 28)", () => {
     const audit = (await (await auditGet(get("/api/api-keys/audit", { cookie: adminCookie }))).json()) as { items: { status: number }[] };
     expect(audit.items.some((a) => a.status === 429)).toBe(true);
   });
+
+  it("Retry-After динамический: время до освобождения старейшего слота окна, а не константа 60", async () => {
+    const key = await createKey("динамичный", { cookie: adminCookie });
+    const keyHash = hashApiKey(key.secret);
+    const g = globalThis as unknown as { __aiwsV1Rate?: Map<string, number[]> };
+    const map = (g.__aiwsV1Rate ??= new Map<string, number[]>());
+    const now = Date.now();
+    // окно заполнено 60 запросами, старейший ~30 сек назад → Retry-After ≈ 30, не 60
+    map.set(keyHash, Array.from({ length: V1_RATE_LIMIT }, (_, i) => now - 30_000 + i));
+    const res = await notificationsGet(get("/api/v1/notifications", { "x-api-key": key.secret }));
+    expect(res.status).toBe(429);
+    const retryAfter = Number(res.headers.get("retry-after"));
+    expect(retryAfter).toBeGreaterThanOrEqual(28);
+    expect(retryAfter).toBeLessThanOrEqual(31);
+  });
 });

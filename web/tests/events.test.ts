@@ -165,6 +165,18 @@ describe("emitEvent (этап 23)", () => {
     await vi.waitFor(() => expect(readSecrets().events?.webhookLastError).toBeUndefined());
   });
 
+  it("webhook: длинный текст обрезается до 2000 знаков — как запись колокольчика", async () => {
+    writeEventsBlock({ toggles: { "email.received": { webhook: true } }, webhooks: { enabled: true, urls: ["https://hook.test/long"] } });
+    const calls: Array<{ body: string }> = [];
+    const fetchImpl = vi.fn(async (_url: string | URL | Request, init?: { body?: string }) => {
+      calls.push({ body: String(init?.body ?? "") });
+      return new Response("{}", { status: 200 });
+    }) as unknown as typeof fetch;
+    await emitEvent("email.received", { text: "Д".repeat(5000), fetchImpl });
+    const parsed = JSON.parse(calls[0].body) as { text: string };
+    expect(parsed.text).toHaveLength(2000);
+  });
+
   it("webhook: сбой приёмника — webhookLastError записан, шина не падает", async () => {
     writeEventsBlock({ toggles: { "task.due": { webhook: true } }, webhooks: { enabled: true, urls: ["https://hook.test/fail"] } });
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});

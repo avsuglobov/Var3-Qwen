@@ -53,15 +53,15 @@ export function auditV1(entry: Omit<AuditEntry, "time">): void {
   }
 }
 
-/** Скользящее окно: число запросов ключа за последние 60 сек. */
-function rateCount(keyHash: string, now: number): number {
+/** Скользящее окно: число запросов ключа за последние 60 сек и время старейшего запроса (мс) — для Retry-After. */
+function rateCount(keyHash: string, now: number): { count: number; oldestMs: number | null } {
   const map: Map<string, number[]> = (globalRate.__aiwsV1Rate ??= new Map<string, number[]>());
   const stamps = (map.get(keyHash) ?? []).filter((t) => now - t < V1_RATE_WINDOW_MS);
   stamps.push(now);
   map.set(keyHash, stamps);
   // чистка чужих ключей, чтобы карта не росла бесконечно
   if (map.size > 100) for (const [k, v] of map) if (v.every((t) => now - t >= V1_RATE_WINDOW_MS)) map.delete(k);
-  return stamps.length;
+  return { count: stamps.length, oldestMs: stamps.length > 0 ? stamps[0] : null };
 }
 
 export interface V1Context {
@@ -92,11 +92,14 @@ export async function guardV1(req: Request, route: string): Promise<V1Context | 
   if (!entry) return fail(401, "unauthorized", "API-ключ не найден", key.slice(0, 9));
   if (!entry.enabled) return fail(401, "unauthorized", "API-ключ отключён", entry.prefix);
   const now = Date.now();
-  if (rateCount(keyHash, now) > V1_RATE_LIMIT) {
+  const rate = rateCount(keyHash, now);
+  if (rate.count > V1_RATE_LIMIT) {
+    // Retry-After — время до освобождения старейшего слота окна (запросы хранятся по возрастанию)
+    const retryAfterSec = rate.oldestMs !== null ? Math.max(1, Math.ceil((V1_RATE_WINDOW_MS - (now - rate.oldestMs)) / 1000)) : Math.ceil(V1_RATE_WINDOW_MS / 1000);
     auditV1({ keyPrefix: entry.prefix, route, method, status: 429 });
     return new Response(JSON.stringify({ error: "rate_limited", message: `Превышен лимит ${V1_RATE_LIMIT} запросов в минуту` }), {
       status: 429,
-      headers: { "content-type": "application/json", "retry-after": String(Math.ceil(V1_RATE_WINDOW_MS / 1000)) }
+      headers: { "content-type": "application/json", "retry-after": String(retryAfterSec) }
     });
   }
   const user = auth.users.find((u) => u.id === entry.userId);

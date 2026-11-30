@@ -125,6 +125,29 @@ describe("2FA: setup/enable/disable (этап 29)", () => {
     expect(ok.status).toBe(200);
     expect(cookieOf(ok)).toContain(SESSION_COOKIE);
   });
+
+  it("replay-защита: код использованного шага повторно не принимается; код следующего шага — да; disable стирает шаг", async () => {
+    await totpPost(post("/api/auth/totp", { action: "setup" }, { cookie: adminCookie }));
+    const secret = readAuthBlock()!.users[0].totpSecret!;
+    await totpPost(post("/api/auth/totp", { action: "enable", code: totpAt(secret, Date.now()) }, { cookie: adminCookie }));
+    const code = totpAt(secret, Date.now());
+    const first = await loginPost(post("/api/auth/login", { login: "admin", password: "Password123", code }));
+    expect(first.status).toBe(200);
+    const step = readAuthBlock()!.users[0].totpLastStep;
+    expect(step).toBeTypeOf("number");
+    // Тот же код — replay: 401 «уже использован», сессия не открывается
+    const replay = await loginPost(post("/api/auth/login", { login: "admin", password: "Password123", code }));
+    expect(replay.status).toBe(401);
+    expect(((await replay.json()) as { message: string }).message).toContain("уже использован");
+    // Код следующего шага — вход проходит, шаг обновляется
+    const next = await loginPost(post("/api/auth/login", { login: "admin", password: "Password123", code: totpAt(secret, (step as number + 1) * 30_000) }));
+    expect(next.status).toBe(200);
+    expect(readAuthBlock()!.users[0].totpLastStep).toBe((step as number) + 1);
+    // disable стирает шаг вместе с секретом — повторная настройка 2FA стартует с чистого листа
+    const disable = await totpPost(post("/api/auth/totp", { action: "disable", code: totpAt(secret, (step as number + 1) * 30_000) }, { cookie: adminCookie }));
+    expect(disable.status).toBe(200);
+    expect(readAuthBlock()!.users[0].totpLastStep).toBeUndefined();
+  });
 });
 
 describe("управление сессиями (этап 29)", () => {
