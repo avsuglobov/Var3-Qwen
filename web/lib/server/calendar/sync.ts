@@ -28,7 +28,6 @@ function configOf(account: CalDavAccount): CaldavConfig {
 /** Один прогон синхронизации аккаунта: push наших → pull внешних → блок calendar. */
 export async function runCalendarSync(account: CalDavAccount, fetchImpl?: typeof fetch): Promise<SyncResult> {
   const store = getServerStore();
-  const block = readCalendarBlock();
   try {
     const events = await store.api.calendarEvents.list();
     // push: только события без префикса ext-caldav- (внешние повторно не публикуем) и с распознанной датой
