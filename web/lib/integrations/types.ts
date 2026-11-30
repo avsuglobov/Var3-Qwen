@@ -360,6 +360,22 @@ export const calendarBlockSchema = z.object({
 });
 export type CalendarBlock = z.infer<typeof calendarBlockSchema>;
 
+
+/* ---------------------------------------------------------------- Биллинг (этап 31) */
+
+/** Реквизиты биллинга (этап 31): карта получателя для ручной оплаты счетов (перевод по номеру карты).
+    Номер хранится только в secrets.json; страница оплаты /pay/<id> показывает его как реквизит перевода. */
+export const billingBlockSchema = z.object({
+  /** Номер карты получателя: 13–19 цифр, проверяется алгоритмом Луна при сохранении. */
+  cardNumber: z.string().min(13).max(25),
+  /** Имя владельца для страницы оплаты («ООО Ромашка», «Иван И.»). */
+  cardHolder: z.string().max(120).optional(),
+  /** Публичный базовый адрес приложения для QR (https://…); пусто — собирается из заголовков запроса. */
+  publicBaseUrl: z.string().max(300).optional(),
+  updatedAt: z.number().int().positive()
+});
+export type BillingBlock = z.infer<typeof billingBlockSchema>;
+
 /* ---------------------------------------------------------------- Отчёты (этап 25) */
 
 /** Блок периодических отчётов на email (этап 25); блока нет — отчёты выключены (intervalHours 0). */
@@ -402,7 +418,9 @@ export const credentialsFileSchema = z.object({
   /** Календарный канал (этап 24): CalDAV-аккаунты, интервал синка, итоги/ошибки, дедуп напоминаний. */
   calendar: calendarBlockSchema.optional(),
   /** Периодические отчёты на email (этап 25): интервал, последняя отправка/ошибка. */
-  reports: reportsBlockSchema.optional()
+  reports: reportsBlockSchema.optional(),
+  /** Биллинг (этап 31): карта владельца для ручной оплаты счетов — вне снимка, в браузер только маска. */
+  billing: billingBlockSchema.optional()
 });
 export type CredentialsFile = z.infer<typeof credentialsFileSchema>;
 
