@@ -113,6 +113,39 @@ describe("FTS5-бэкенд SQLite-драйвера (этап 26)", () => {
     driver.close();
   });
 
+  it("два вложения с одинаковым именем в одном диалоге: ключи уникализируются со склейкой тел, перестройка FTS не падает", () => {
+    const raw = {
+      ...SEED_DATA,
+      CONVERSATIONS: [
+        {
+          id: "conv-dup",
+          mode: "ai",
+          contactName: "Дубль Клиент",
+          agentId: "ag-sales",
+          messages: [
+            { from: "client", text: "первое сообщение", time: "10:00", attachments: [{ name: "фото.png", mime: "text/plain", size: 13, data: Buffer.from("тариф-первый", "utf8").toString("base64") }] },
+            { from: "client", text: "второе сообщение", time: "10:05", attachments: [{ name: "фото.png", mime: "text/plain", size: 13, data: Buffer.from("тариф-второй", "utf8").toString("base64") }] }
+          ],
+          updatedAt: "10:05"
+        }
+      ]
+    };
+    const dup = parseDbSnapshot(JSON.stringify(raw))!;
+    const docs = collectDocs(dup);
+    const keys = docs.filter((d) => d.type === "attachment").map((d) => d.key);
+    expect(new Set(keys).size).toBe(keys.length); // дубликата ключа нет — INSERT не уронит транзакцию
+    const att = docs.find((d) => d.type === "attachment")!;
+    expect(att.body).toContain("тариф-первый");
+    expect(att.body).toContain("тариф-второй"); // тела склеены — содержимое обоих файлов в индексе
+    const driver = createSqliteDriver(dir);
+    const fts = driver.search()!;
+    fts.replaceAll(docs);
+    const hits = fts.query("тариф", { type: "attachment", limit: 10 });
+    expect(hits.length).toBe(1);
+    expect(hits[0].snippet).toContain("[[тариф]]");
+    driver.close();
+  });
+
   it("ftsSchema идемпотентна: повторный exec не падает", () => {
     const driver = createSqliteDriver(dir);
     expect(() => driver.close()).not.toThrow();
