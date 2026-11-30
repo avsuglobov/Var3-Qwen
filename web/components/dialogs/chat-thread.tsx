@@ -223,6 +223,7 @@ export function ChatThread({ conv, channels, agentName, onBack, className }: {
                 <div className={cn("mt-1.5 flex flex-col items-start gap-1", m.from === "human" && "items-end")}>
                   {m.attachments.map((a, k) =>
                     a.data && a.mime?.startsWith("image/") ? (
+                      // eslint-disable-next-line @next/next/no-img-element -- data-URL изображения «Ответ ИИ» (этап 30): base64 в снимке, next/image data:-URL не оптимизирует
                       <img
                         key={k}
                         src={`data:${a.mime};base64,${a.data}`}

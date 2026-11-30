@@ -34,7 +34,7 @@ function newEmailId(): string {
 }
 
 /** Приводит сообщение канала к записи EMAILS: тело ≤100 тыс. знаков, вложения ≤10 МБ (крупнее — только метаданные). */
-function toEmailItem(msg: IncomingChannelMessage, accountName: string): Email {
+function toEmailItem(msg: IncomingChannelMessage): Email {
   const attachments = msg.attachments.slice(0, MAX_MAIL_ATTACHMENTS).map((a) => ({
     name: a.filename.slice(0, 300) || "без-имени",
     contentType: a.contentType,
@@ -107,7 +107,7 @@ export async function mailPollTick(deps: { socketFactory?: Parameters<typeof ema
         const incoming = await emailFetchIncoming(account, folder, cursor, deps.socketFactory);
         for (const msg of incoming.messages) {
           if (msg.externalId && knownMessageIds.has(msg.externalId)) continue; // дедуп по Message-ID
-          const item = toEmailItem(msg, account.name);
+          const item = toEmailItem(msg);
           // Привязка к лиду по адресу; неизвестный отправитель — автосоздание лида (решение этапа 21).
           // Свои адреса учётных записей (например, тестовое письмо «Проверить соединение») лидами не становятся.
           const address = addressOf(item.from);

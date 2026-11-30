@@ -1,6 +1,6 @@
 import { ApiError } from "@/lib/api/types";
 import { EVENT_CODES, EVENT_DEFS, notificationVisibleTo, type EventCode } from "@/lib/server/events/bus";
-import { guardApi, sessionRole, type Role } from "@/lib/server/auth";
+import { guardApi, sessionRole } from "@/lib/server/auth";
 import { errorResponse, getServerStore, readJsonBody } from "@/lib/server/store";
 import { readEventsBlock, writeEventsBlock } from "@/lib/server/secrets";
 
@@ -11,12 +11,6 @@ import { readEventsBlock, writeEventsBlock } from "@/lib/server/secrets";
  * mark-all-read (любая роль — это состояние колокольчика, не данные), toggles (менеджер и
  * выше) и webhooks (только админ: адрес приёмника — секрет уровня интеграционных ключей).
  */
-
-const ROLE_ORDER: Record<Role, number> = { viewer: 0, manager: 1, admin: 2 };
-
-function roleAtLeast(role: Role, min: Role): boolean {
-  return ROLE_ORDER[role] >= ROLE_ORDER[min];
-}
 
 /** GET /api/events — колокольчик + подписки. */
 export async function GET(req: Request) {

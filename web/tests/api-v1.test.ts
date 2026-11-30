@@ -28,7 +28,6 @@ const get = (url: string, headers: Record<string, string> = {}): Request => new 
 const patchReq = (url: string, body: unknown, headers: Record<string, string> = {}): Request =>
   new Request("http://localhost" + url, { method: "PATCH", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) });
 const del = (url: string, headers: Record<string, string> = {}): Request => new Request("http://localhost" + url, { method: "DELETE", headers });
-const cookieOf = (res: Response): string => (res.headers.get("set-cookie") ?? "").split(";")[0];
 
 /** Пользователи: admin (id u-admin) и viewer (u-viewer) — по ним создаются ключи. */
 function seedUsers(): void {

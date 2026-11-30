@@ -77,7 +77,6 @@ function rows(snapshot: DbSnapshot, key: string): readonly Record<string, unknow
 }
 
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
-const num = (v: unknown): string => (typeof v === "number" && Number.isFinite(v) ? String(v) : "");
 
 /** Тексты сообщений диалога: по одному документу на диалог (контакт + все тексты). */
 function dialogDocs(snapshot: DbSnapshot, blobText?: BlobText): SearchDoc[] {

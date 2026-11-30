@@ -23,10 +23,6 @@ import { POST as syncPost } from "@/app/api/calendar/sync/route";
 
 const CFG: CaldavConfig = { url: "https://cloud.test/calendars/ai/work/", user: "robot", pass: "s3cret" };
 
-function jsonRes(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), { status });
-}
-
 function fakeFetch(handler: (url: string, init?: { method?: string; headers?: Record<string, string>; body?: string }) => Response | Promise<Response>): typeof fetch {
   return vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
     const res = await handler(String(url), { method: init?.method, headers: init?.headers as Record<string, string>, body: typeof init?.body === "string" ? init.body : undefined });
