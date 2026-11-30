@@ -153,7 +153,9 @@ async function main() {
     check("этап 25: интервал «Ежедневно» включён (переключатель 24 ч)", (await page.locator("[data-testid=report-interval-24]").getAttribute("aria-pressed")) === "true");
     await page.locator("[data-testid=report-send-now]").click();
     await page.waitForFunction(() => (document.querySelector("[data-testid=reports-feedback]")?.textContent ?? "").includes("SMTP не настроен"), { timeout: 8000 });
-    check("этап 25: «Отправить сейчас» без SMTP — честный отказ, lastError в секции", (await page.locator("[data-testid=reports-lasterror]").count()) === 1);
+    // lastError попадает в секцию через ревалидацию запроса «reports» (onSettled) — ждём её, фоновый refetch асинхронен
+    const lastErrShown = await page.waitForSelector("[data-testid=reports-lasterror]", { timeout: 8000 }).then(() => true, () => false);
+    check("этап 25: «Отправить сейчас» без SMTP — честный отказ, lastError в секции", lastErrShown);
     await page.locator("[data-testid=report-interval-0]").click();
     await page.waitForFunction(() => (document.querySelector("[data-testid=reports-feedback]")?.textContent ?? "").includes("выключена"), { timeout: 8000 });
     check("этап 25: интервал снова «Выкл» (не оставляем автозадачу соседним наборам)", (await page.locator("[data-testid=report-interval-0]").getAttribute("aria-pressed")) === "true");

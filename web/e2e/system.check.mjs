@@ -207,8 +207,12 @@ async function main() {
     check("клик переключает «Ошибка агента» (aria-checked=true)", (await sws[3].getAttribute("aria-checked")) === "true");
     await sws[0].focus(); await page.keyboard.press("Space");
     check("пробел переключает «Новый лид» с клавиатуры (aria-checked=false)", (await sws[0].getAttribute("aria-checked")) === "false");
-    await page.reload();
+    // PUT тумблера летит асинхронно и reload может его отменить — сначала ждём, что сервер принял оба значения
+    await waitFor(async () => { const t = (await (await fetch(BASE + "/api/notifications")).json()).toggles ?? {}; return t["Ошибка агента (КРИТИЧНО)"] === true && t["Новый лид"] === false; }, { timeout: 8000 });
+    await page.reload({ waitUntil: "networkidle" });
     await page.locator("[data-testid=settings-tab-notifications]").click();
+    // после reload вкладка рендерит дефолт до прихода данных с сервера — ждём сохранённое состояние, а не ассертим мгновенно
+    await page.waitForFunction(() => document.querySelector("[data-testid=settings-sw-3]")?.getAttribute("aria-checked") === "true" && document.querySelector("[data-testid=settings-sw-0]")?.getAttribute("aria-checked") === "false", null, { timeout: 8000 });
     const swsAfter = [0, 1, 2, 3, 4].map((i) => page.locator(`[data-testid=settings-sw-${i}]`));
     check("этап 20: тумблеры сохраняются на сервере и переживают перезагрузку (sw-3=true, sw-0=false)", (await swsAfter[3].getAttribute("aria-checked")) === "true" && (await swsAfter[0].getAttribute("aria-checked")) === "false");
     await swsAfter[3].click(); // вернуть «Ошибка агента» в дефолт false
@@ -253,14 +257,25 @@ async function main() {
     check("этап 22 telegram: бот добавлен, токен маской «••••7890», лимиты в подсказке", tgBotText.includes("AAE2e-token") === false && tgBotText.includes("••••7890") && tgMain.includes("60 сообщений в час") && tgMain.includes("3 секунды"));
     const tgApiState = await (await fetch(BASE + "/api/telegram/bots")).json();
     check("этап 22 telegram: секрет не покидает сервер (в JSON только tokenMask)", tgApiState.bots.length === 1 && !JSON.stringify(tgApiState).includes("AAE2e-token") && tgApiState.bots[0].tokenMask.endsWith("7890"));
-    await page.locator("[data-testid=settings-tg-flag-summary]").click();
-    await waitFor(async () => (await page.locator("[data-testid=settings-tg-flag-summary]").getAttribute("aria-checked")) === "false" && (await (await fetch(BASE + "/api/telegram/settings")).json()).aiFlags.summary === false);
-    check("этап 22 telegram: флаг «Саммари» выключен и сохранён на сервере", (await page.locator("[data-testid=settings-tg-flag-summary]").getAttribute("aria-checked")) === "false" && (await (await fetch(BASE + "/api/telegram/settings")).json()).aiFlags.summary === false);
+    // Клик может «потеряться»: если refetch после создания бота перерисовал дерево между mousedown
+    // и mouseup, событие уходит на отмонтированный узел и PUT не отправляется — кликаем как человек,
+    // пока флаг не ляжет на сервер (после 3 попыток проверка честно падает).
+    let tgSummaryOff = false;
+    for (let attempt = 0; attempt < 3 && !tgSummaryOff; attempt++) {
+      await page.locator("[data-testid=settings-tg-flag-summary]").click();
+      tgSummaryOff = await waitFor(async () => (await page.locator("[data-testid=settings-tg-flag-summary]").getAttribute("aria-checked")) === "false" && (await (await fetch(BASE + "/api/telegram/settings")).json()).aiFlags.summary === false, { timeout: 4000, interval: 150 });
+    }
+    check("этап 22 telegram: флаг «Саммари» выключен и сохранён на сервере", tgSummaryOff);
     await page.reload();
     await page.locator("[data-testid=settings-tab-telegram]").click();
     await page.waitForSelector("[data-testid=settings-tg-flag-summary]");
+    // после reload вкладка рендерит дефолт (включён) до прихода данных — ждём сохранённое состояние
+    await page.waitForFunction(() => document.querySelector("[data-testid=settings-tg-flag-summary]")?.getAttribute("aria-checked") === "false", null, { timeout: 8000 });
     check("этап 22 telegram: флаг переживает перезагрузку (выключен)", (await page.locator("[data-testid=settings-tg-flag-summary]").getAttribute("aria-checked")) === "false");
-    await page.locator("[data-testid=settings-tg-flag-summary]").click(); // вернуть в дефолт true
+    for (let attempt = 0; attempt < 3; attempt++) {
+      await page.locator("[data-testid=settings-tg-flag-summary]").click(); // вернуть в дефолт true
+      if (await waitFor(async () => (await (await fetch(BASE + "/api/telegram/settings")).json()).aiFlags.summary === true, { timeout: 4000, interval: 150 })) break;
+    }
     await page.locator("[data-testid=settings-tg-interval]").fill("15");
     await page.locator("[data-testid=settings-tg-interval-save]").click();
     await waitFor(async () => (await (await fetch(BASE + "/api/telegram/settings")).json()).pollIntervalSec === 15);
