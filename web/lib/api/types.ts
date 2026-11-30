@@ -59,6 +59,8 @@ export interface Api {
   emails: Repository<"EMAILS">;
   /** Правила автоматизаций «триггер → условие → действие» (этап 27); журнал срабатываний — в записи правила. */
   workflows: Repository<"WORKFLOWS">;
+  /** Счета биллинга (этап 31): та же репозиторная механика поверх снимка. */
+  invoices: Repository<"INVOICES">;
   /** Входящие сообщения Telegram-канала (этап 22): создание — только на сервере (загрузчик Bot API), клиенту доступен список и правка статуса/лида. */
   tgMessages: Repository<"TG_MESSAGES">;
   companyProfile: {

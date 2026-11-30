@@ -382,6 +382,31 @@ export const tgMessageSchema = z.object({
 export type TgMessage = z.infer<typeof tgMessageSchema>;
 
 /* ---------------------------------------------------------------- коллекции и снимок хранилища */
+/* ---------------------------------------------------------------- счёта биллинга (этап 31) */
+
+/** Статус счёта: sent — ждёт оплаты; claimed — клиент отметил «Я оплатил»; paid/cancelled — финальные. */
+export const invoiceStatus = z.enum(["sent", "claimed", "paid", "cancelled"]);
+
+/** Запись истории счёта: кто и что сделал (журнал изменений вместо шины — коды событий этапа 23 не расширялись). */
+export const invoiceHistoryEntrySchema = z.object({ t: text(20), actor: z.enum(["owner", "client"]), text: text(300) });
+
+/** Счёт (этап 31): сумма в рублях целиком, назначение, опциональная привязка к лиду; оплата — ручной перевод по карте. */
+export const invoiceSchema = z.object({
+  id,
+  number: text(20),
+  amountRub: z.number().int().min(1).max(100_000_000),
+  purpose: text(300),
+  leadId: optText,
+  status: invoiceStatus,
+  createdAt: text(20),
+  paidAt: optText,
+  history: z.array(invoiceHistoryEntrySchema).max(20)
+});
+
+export type InvoiceStatus = z.infer<typeof invoiceStatus>;
+export type InvoiceHistoryEntry = z.infer<typeof invoiceHistoryEntrySchema>;
+export type Invoice = z.infer<typeof invoiceSchema>;
+
 export const COLLECTION_SCHEMAS = {
   LEADS: leadSchema,
   CONVERSATIONS: conversationSchema,
@@ -395,7 +420,8 @@ export const COLLECTION_SCHEMAS = {
   CERTIFICATES: certificateSchema,
   EMAILS: emailSchema,
   TG_MESSAGES: tgMessageSchema,
-  WORKFLOWS: workflowRuleSchema
+  WORKFLOWS: workflowRuleSchema,
+  INVOICES: invoiceSchema
 } as const;
 
 /** COMPANY_PROFILE — одиночная запись (объект, без id): валидируется companyProfileSchema отдельно (load/import/API). */
@@ -418,6 +444,7 @@ export interface DbSnapshot {
   EMAILS: Email[];
   TG_MESSAGES: TgMessage[];
   WORKFLOWS: WorkflowRule[];
+  INVOICES: Invoice[];
   COMPANY_PROFILE: CompanyProfile;
 }
 
