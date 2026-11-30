@@ -15,7 +15,6 @@ import { mailPollTick } from "@/lib/server/mail/ingest";
 import { mailAi, scriptedCategory } from "@/lib/server/mail/ai";
 import { writeCredentials, readMailBlock } from "@/lib/server/secrets";
 import type { MailBlock } from "@/lib/integrations/types";
-import type { ApiError } from "@/lib/api/types";
 import { getServerStore } from "@/lib/server/store";
 import { GET as accountsGet, POST as accountsPost } from "@/app/api/mail/accounts/route";
 import { PUT as settingsPut } from "@/app/api/mail/settings/route";
@@ -337,7 +336,7 @@ describe("mailAi (этап 21)", () => {
 
   it("с провайдером-заглушкой: классификация сохраняется по слову ответа, draft возвращается как есть", async () => {
     writeCredentials({ version: 1, credentials: {}, ai: { provider: "zai" } });
-    const provider = (config: unknown) => ({
+    const provider = () => ({
       name: "stub",
       model: "stub-1",
       complete: async (messages: Array<{ role: string; content: string }>) => {

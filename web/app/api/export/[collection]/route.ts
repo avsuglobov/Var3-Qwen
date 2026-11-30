@@ -3,7 +3,7 @@ import { guardApi } from "@/lib/server/auth";
 import { errorResponse, getServerStore } from "@/lib/server/store";
 import { buildCsv } from "@/lib/server/export/csv";
 import { buildXlsx } from "@/lib/server/export/xlsx";
-import { crmRows, dialogsRows, EXPORT_COLLECTIONS, EXPORT_TITLES, leadsRows, tasksRows, type ExportCollection } from "@/lib/server/export/columns";
+import { crmRows, dialogsRows, EXPORT_COLLECTIONS, leadsRows, tasksRows, type ExportCollection } from "@/lib/server/export/columns";
 
 /**
  * Выгрузки CSV/XLSX (этап 25): /api/export/leads|crm|tasks|dialogs?format=csv|xlsx
@@ -37,7 +37,6 @@ export async function GET(req: Request, ctx: Ctx) {
           : slug === "tasks"
             ? tasksRows(await store.api.tasks.list())
             : dialogsRows(await store.api.conversations.list(), await store.api.agents.list());
-    const title = EXPORT_TITLES[slug];
     if (format === "xlsx") {
       const buf = buildXlsx(table.sheet, [table.header, ...table.rows]);
       return new Response(new Uint8Array(buf), {

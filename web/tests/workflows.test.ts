@@ -9,7 +9,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { conditionMatches, executeRule, payloadSummary, runWorkflowRules, type WorkflowPayload } from "@/lib/server/workflows";
+import { conditionMatches, executeRule, runWorkflowRules, type WorkflowPayload } from "@/lib/server/workflows";
 import { workflowTickSafe } from "@/lib/server/workflows/scheduler";
 import { EVENT_DEFS } from "@/lib/server/events/bus";
 import { WORKFLOW_TRIGGER_LABELS } from "@/lib/selectors/workflows";

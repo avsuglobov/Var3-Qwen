@@ -50,7 +50,7 @@ function systemPrompt(action: MailAiAction, tone: MailAiTone | null): string {
 }
 
 /** Демо-ответы scripted-fallback: саммари — первые предложения, черновик — шаблон с пометкой. */
-function scriptedResult(action: MailAiAction, email: Email, tone: MailAiTone | null): MailAiResult {
+function scriptedResult(action: MailAiAction, email: Email): MailAiResult {
   if (action === "classify") {
     const category = scriptedCategory(email) ?? "другое";
     return { action, text: category, source: "scripted", note: "демо-классификация по ключевым словам, не LLM" };
@@ -68,7 +68,7 @@ function scriptedResult(action: MailAiAction, email: Email, tone: MailAiTone | n
 /** Вызов AI-функции письма; deps.providerFactory инъектируется в unit-тестах (без сети и затрат). */
 export async function mailAi(action: MailAiAction, email: Email, tone: MailAiTone | null, deps: { providerFactory?: (config: import("@/lib/integrations/types").AiBlock) => AiProvider } = {}): Promise<MailAiResult> {
   const config = readAiBlock();
-  if (!config) return scriptedResult(action, email, tone);
+  if (!config) return scriptedResult(action, email);
 
   const messages: AiMessage[] = [
     { role: "system", content: systemPrompt(action, tone) },

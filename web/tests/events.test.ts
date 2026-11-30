@@ -12,7 +12,7 @@ import { EventEmitter } from "node:events";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { emitEvent, EVENT_CODES, rolesVisibleTo, notificationVisibleTo, clearWebhookError } from "@/lib/server/events/bus";
 import { dueCheckTickSafe } from "@/lib/server/events/due-checker";
-import { readCredentials, writeCredentials, writeEventsBlock, readEventsBlock } from "@/lib/server/secrets";
+import { writeCredentials, writeEventsBlock, readEventsBlock } from "@/lib/server/secrets";
 import { getServerStore } from "@/lib/server/store";
 import { GET as eventsGet, PUT as eventsPut } from "@/app/api/events/route";
 
