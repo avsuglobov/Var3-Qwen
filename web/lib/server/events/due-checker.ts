@@ -36,7 +36,7 @@ export function startDueChecker(): void {
 }
 
 /** Момент дедлайна, мс с эпохи; формат даты не распознан — null (честный пропуск). */
-function dueTimestamp(due: string, now: number): number | null {
+function dueTimestamp(due: string): number | null {
   const ms = Date.parse(due.length === 10 ? `${due}T00:00:00Z` : due);
   return Number.isNaN(ms) ? null : ms;
 }
@@ -60,7 +60,7 @@ export async function dueCheckTickSafe(now = Date.now(), socketFactory?: SocketF
     let emitted = 0;
     for (const task of tasks) {
       if (task.done || !task.due) continue;
-      const dueMs = dueTimestamp(task.due, now);
+      const dueMs = dueTimestamp(task.due);
       if (dueMs === null) continue;
       const overdue = dueMs < now;
       if (overdue ? now - dueMs > OVERDUE_LIMIT_MS : dueMs - now > WINDOW_MS) continue;
