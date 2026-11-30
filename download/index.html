@@ -3,12 +3,11 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>AI Workspace — платформа AI-сотрудников</title>
-  <meta name="description" content="Личный кабинет платформы AI-сотрудников для бизнеса со встроенной ИИ-CRM." />
+  <title>AI Workspace — проект сейчас: 31 этап, релиз 1.0.0</title>
+  <meta name="description" content="Актуальное состояние проекта AI Workspace (Var3-Qwen): 16 разделов, 31 этап дорожной карты, 585 unit-тестов, e2e-цепочка 14 наборов, биллинг QR-счетами." />
 
-  <!-- No-flash theme init: emulates next-themes (class strategy, default=system).
-       Runs before first paint so the correct theme class is on <html> immediately,
-       which is what prevents both the flash and any hydration mismatch. -->
+  <!-- No-flash theme init — тот же контракт, что в приложении (next-themes, class strategy,
+       ключ aiws-theme, дефолт system): класс на <html> до первой отрисовки. -->
   <script>
     (function () {
       try {
@@ -24,37 +23,371 @@
     })();
   </script>
 
-  <!-- Fonts via Google Fonts (next/font emulation: Fraunces/Geist/Geist Mono light,
-       Inter/JetBrains Mono dark; resolved through CSS variables per theme). -->
+  <!-- Шрифты как в приложении: светлая тема — Fraunces (заголовки) + Geist/Geist Mono,
+       тёмная — Inter + JetBrains Mono. При отсутствии сети — системный стек ниже. -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet" />
 
-  <link rel="stylesheet" href="styles.css" />
+  <style>
+    /* ==========================================================================
+       ТОКЕНЫ — скопированы из web/styles/globals.css (единственный источник цветов).
+       Светлая «Тёплая редакция», тёмная «Fincher Monitor».
+       ========================================================================== */
+    :root {
+      --background: #FAF7F2;
+      --card: #FFFFFF;
+      --foreground: #1A1A17;
+      --muted: #F3EEE5;
+      --muted-foreground: #6B675F;
+      --border: #E7E1D6;
+      --border-strong: #D8D1C2;
+      --ring: #B8431A;
+      --primary: #B8431A;
+      --primary-foreground: #FFFFFF;
+      --critical: #B3261E;
+      --status: #1F5C4A;
+      --elevated: #F3EEE5;
+      --accent-soft: rgba(184, 67, 26, 0.08);
+      --font-heading: "Fraunces", Georgia, "Times New Roman", serif;
+      --font-ui: "Geist", system-ui, -apple-system, "Segoe UI", sans-serif;
+      --font-data: "Geist Mono", ui-monospace, "SFMono-Regular", monospace;
+      --radius-sm: 8px;
+      --radius-card: 12px;
+      --radius-chip: 999px;
+      --shadow-pop: 0 8px 24px rgba(26, 26, 23, 0.12);
+      --motion-base: 280ms;
+      --ease: cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .dark {
+      --background: #0B0D0E;
+      --card: #14171A;
+      --foreground: #D8DEE4;
+      --muted: #1E2226;
+      --muted-foreground: #7A858E;
+      --border: #262B30;
+      --border-strong: #2F353B;
+      --ring: #C88A36;
+      --primary: #C88A36;
+      --primary-foreground: #0B0D0E;
+      --critical: #B8332A;
+      --status: #3A6B5C;
+      --elevated: #1E2226;
+      --accent-soft: rgba(200, 138, 54, 0.10);
+      --font-heading: "Inter", system-ui, -apple-system, sans-serif;
+      --font-ui: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+      --font-data: "JetBrains Mono", ui-monospace, "SFMono-Regular", monospace;
+      --radius-sm: 2px;
+      --radius-card: 4px;
+      --radius-chip: 2px;
+      --shadow-pop: 0 4px 12px rgba(0, 0, 0, 0.7);
+      --motion-base: 150ms;
+      --ease: cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    * { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; }
+    body {
+      margin: 0;
+      background: var(--background);
+      color: var(--foreground);
+      font-family: var(--font-ui);
+      font-size: 15px;
+      line-height: 1.55;
+      transition: background var(--motion-base) var(--ease), color var(--motion-base) var(--ease);
+    }
+    @media (prefers-reduced-motion: reduce) {
+      * { transition: none !important; animation: none !important; }
+    }
+
+    .wrap { max-width: 1120px; margin: 0 auto; padding: 0 clamp(16px, 4vw, 32px); }
+
+    /* ---------- шапка ---------- */
+    .topbar {
+      position: sticky; top: 0; z-index: 20;
+      background: color-mix(in srgb, var(--background) 88%, transparent);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--border);
+    }
+    .topbar-in { display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 56px; }
+    .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .brand-mark {
+      width: 26px; height: 26px; border-radius: var(--radius-sm); flex: none;
+      background: linear-gradient(135deg, #B8431A, #C88A36);
+      color: #fff; font-weight: 700; font-size: 12px;
+      display: flex; align-items: center; justify-content: center; letter-spacing: 0.02em;
+    }
+    .brand-name { font-family: var(--font-heading); font-weight: 600; font-size: clamp(15px, 2.5vw, 17px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .theme-btn {
+      font: 500 13px var(--font-ui); color: var(--foreground);
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: var(--radius-sm); padding: 7px 12px; cursor: pointer; flex: none;
+    }
+    .theme-btn:hover { border-color: var(--border-strong); }
+
+    /* ---------- герой ---------- */
+    .hero { padding: clamp(28px, 6vw, 56px) 0 clamp(20px, 4vw, 36px); }
+    .hero h1 {
+      font-family: var(--font-heading); font-weight: 600;
+      font-size: clamp(26px, 6vw, 44px); line-height: 1.12; margin: 0 0 10px;
+      letter-spacing: -0.01em;
+    }
+    .hero .tagline { color: var(--muted-foreground); font-size: clamp(14px, 2.6vw, 16px); margin: 0 0 18px; max-width: 62ch; }
+    .badges { display: flex; flex-wrap: wrap; gap: 8px; }
+    .badge {
+      font: 500 12px var(--font-data);
+      border: 1px solid var(--border); border-radius: var(--radius-chip);
+      background: var(--card); padding: 5px 10px; color: var(--muted-foreground);
+      white-space: nowrap;
+    }
+    .badge b { color: var(--foreground); font-weight: 500; }
+    .badge.accent { background: var(--accent-soft); border-color: transparent; color: var(--primary); }
+
+    /* ---------- секции ---------- */
+    section { padding: clamp(22px, 4vw, 40px) 0; border-top: 1px solid var(--border); }
+    .sec-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: clamp(14px, 3vw, 22px); }
+    .sec-head h2 { font-family: var(--font-heading); font-weight: 600; font-size: clamp(19px, 3.6vw, 26px); margin: 0; }
+    .sec-head .kicker { font: 500 12px var(--font-data); color: var(--muted-foreground); text-transform: uppercase; letter-spacing: 0.08em; }
+    .sec-lead { color: var(--muted-foreground); max-width: 75ch; margin: -6px 0 18px; }
+
+    /* разделы приложения */
+    .sections-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 12px; }
+    .sec-card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: var(--radius-card); padding: 14px 16px;
+    }
+    .sec-card .route {
+      font: 500 11.5px var(--font-data); color: var(--primary);
+      background: var(--accent-soft); border-radius: var(--radius-chip);
+      display: inline-block; padding: 2px 8px; margin-bottom: 8px;
+    }
+    .sec-card h3 { font-family: var(--font-heading); font-size: 15.5px; font-weight: 600; margin: 0 0 6px; }
+    .sec-card p { margin: 0; color: var(--muted-foreground); font-size: 13.5px; }
+
+    /* дорожная карта */
+    .phase { border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--card); margin-bottom: 12px; overflow: hidden; }
+    .phase-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; padding: 12px 16px; background: var(--elevated); }
+    .phase-head h3 { font-family: var(--font-heading); font-size: 15px; font-weight: 600; margin: 0; }
+    .phase-head .meta { font: 500 12px var(--font-data); color: var(--muted-foreground); }
+    .stage { display: flex; gap: 12px; padding: 9px 16px; border-top: 1px solid var(--border); }
+    .stage:first-of-type { border-top: 0; }
+    .stage .num { font: 500 12.5px var(--font-data); color: var(--primary); flex: none; width: 28px; padding-top: 2px; }
+    .stage .st-body { min-width: 0; }
+    .stage .st-name { font-weight: 600; font-size: 13.5px; }
+    .stage .st-desc { color: var(--muted-foreground); font-size: 13px; }
+
+    /* архитектура и качество */
+    .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 12px; }
+    .panel { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-card); padding: 16px 18px; }
+    .panel h3 { font-family: var(--font-heading); font-size: 15px; font-weight: 600; margin: 0 0 10px; }
+    .panel ul { margin: 0; padding-left: 18px; display: grid; gap: 7px; }
+    .panel li { color: var(--muted-foreground); font-size: 13.5px; }
+    .panel li b { color: var(--foreground); font-weight: 600; }
+    .panel.good li::marker { color: var(--status); }
+    .panel.warn li::marker { color: var(--critical); }
+
+    code, .mono { font-family: var(--font-data); font-size: 0.92em; }
+    .cmd {
+      background: var(--elevated); border: 1px solid var(--border); border-radius: var(--radius-sm);
+      padding: 10px 14px; font: 400 12.5px var(--font-data); overflow-x: auto; white-space: nowrap; color: var(--foreground);
+    }
+
+    footer { border-top: 1px solid var(--border); padding: 26px 0 40px; color: var(--muted-foreground); font-size: 13px; }
+    footer .mono { font-size: 12px; }
+
+    a { color: var(--primary); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+  </style>
 </head>
 <body>
-  <!-- Film grain layer — dark theme only (CSS hides it in light), disabled under
-       prefers-reduced-motion. Monochrome inline-SVG feTurbulence, aria-hidden. -->
-  <div class="grain" aria-hidden="true"></div>
-
-  <div id="app" class="app">
-    <!-- shell rendered by app.js -->
-    <noscript>Для работы приложения необходим включённый JavaScript.</noscript>
+  <div class="topbar">
+    <div class="wrap topbar-in">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">AI</div>
+        <div class="brand-name">AI Workspace — проект сейчас</div>
+      </div>
+      <button class="theme-btn" id="theme-toggle" type="button" aria-label="Переключить тему">Тема: системная</button>
+    </div>
   </div>
 
-  <!-- Static asset load order: icons → data → db(persist+CRUD) → core → sections -->
-  <script src="config.js"></script>
-  <script src="icons.js"></script>
-  <script src="data.js"></script>
-  <script src="db.js"></script>
-  <script src="app.js"></script>
-  <script src="sections.js"></script>
-  <script src="importer.js"></script>
-  <script src="sections2.js"></script>
-  <script src="sections3.js"></script>
-  <script src="pdf.js"></script>
+  <header class="wrap hero">
+    <h1>Миграция завершена. Все 31 этап дорожной карты закрыты.</h1>
+    <p class="tagline">AI Workspace (Var3-Qwen) — личный кабинет платформы AI-сотрудников для бизнеса со встроенной ИИ-CRM. Прототип из <code>download/</code> полностью перенесён в прод-каркас <code>web/</code> (Next.js 15 + TypeScript strict) и оброс этапами 16–31: LLM, SQLite, аккаунты, SMTP, почта, Telegram, шина событий, CalDAV, экспорт, поиск, автоматизации, открытый API, 2FA, голос и биллинг QR-счетами.</p>
+    <div class="badges">
+      <span class="badge accent"><b>Релиз 1.0.0</b> · 2026-11-30</span>
+      <span class="badge"><b>31/31</b> этапов</span>
+      <span class="badge"><b>16</b> разделов</span>
+      <span class="badge"><b>585</b> unit-тестов · 39 файлов</span>
+      <span class="badge">e2e <b>14 наборов · 602 проверки</b></span>
+      <span class="badge">покрытие <b>~84,8%</b> строк</span>
+      <span class="badge">a11y: axe WCAG 2.0/2.1 A+AA</span>
+    </div>
+  </header>
+
+  <section class="wrap" id="razdely">
+    <div class="sec-head"><span class="kicker">Разделы</span><h2>16 разделов приложения — как они работают сейчас</h2></div>
+    <p class="sec-lead">Маршруты и возможности — по состоянию main после этапа 31 и стабилизации e2e (PR #43). У каждого раздела — серверные данные, состояния loading/empty/error, мобильная вёрстка от 375px и обе темы.</p>
+    <div class="sections-grid">
+      <div class="sec-card"><span class="route">/overview</span><h3>Обзор</h3><p>KPI, график активности, состояния loading/empty/error/success, «сегодня» с часовым поясом UTC, быстрые действия.</p></div>
+      <div class="sec-card"><span class="route">/agents</span><h3>AI-сотрудники</h3><p>Список и мастер создания, инструкции и базы знаний, воронка и статусы, монограммы; LLM-провайдеры zai/openai с честным scripted-fallback «не LLM».</p></div>
+      <div class="sec-card"><span class="route">/dialogs</span><h3>Диалоги</h3><p>Входящие из почты/Telegram, режимы и патч сообщений, AI-ответы; этап 30 — микрофон MediaRecorder, аудио-вложения и «Ответ ИИ» по изображениям (vision, до 3).</p></div>
+      <div class="sec-card"><span class="route">/crm</span><h3>CRM</h3><p>Журнал смены с инспектором, канбан стадий + таблица, правила создания/перемещения/удаления, чат с AI-РОП по скрипту тарифов, бейдж синхронизации amoCRM.</p></div>
+      <div class="sec-card"><span class="route">/leads</span><h3>Лиды и импорт</h3><p>Импорт .xlsx/.csv (свой парсер ZIP/shared strings, cp1251, защита от zip-бомб), автоподбор колонок, дедупликация, пакетное создание LD-NNNN, автокасания.</p></div>
+      <div class="sec-card"><span class="route">/docs</span><h3>Документы и согласование</h3><p>Загрузка вложений ≤1 МБ, согласование со статусами, AI-саммари документов, вложения дедуплицируются (blob по sha256), FTS-индекс по содержимому.</p></div>
+      <div class="sec-card"><span class="route">/calendar</span><h3>Календарь</h3><p>Сетка месяца Пн…Вс, ближайшие события, экспорт .ics (валидатор RFC 5545), CalDAV-синк без зависимостей (этап 24), напоминания за 24 ч, дедлайны задач.</p></div>
+      <div class="sec-card"><span class="route">/tasks</span><h3>Задачи</h3><p>KPI Всего/Активные/…, фильтры, сроки; этап 24 — серверные напоминания о дедлайнах письмом через шину task.due.</p></div>
+      <div class="sec-card"><span class="route">/storage</span><h3>Хранилище</h3><p>Снимок данных, экспорт/импорт/сброс, восстановление битого файла, драйверы SQLite и файл (AIWS_DB_DRIVER, дефолт SQLite).</p></div>
+      <div class="sec-card"><span class="route">/team</span><h3>Команда</h3><p>Сотрудники и роли, нагрузка; аккаунты и роли admin/manager/viewer (этап 18) — вход логин/пароль, lockout, сессии per-user 7 дней.</p></div>
+      <div class="sec-card"><span class="route">/supply</span><h3>Снабжение</h3><p>Заявки на снабжение со статусами, движение позиций; демо-данные синхронизированы со схемами прототипа.</p></div>
+      <div class="sec-card"><span class="route">/analytics</span><h3>Аналитика</h3><p>Воронка продаж (4 стадии), конверсии, активность менеджеров; этап 25 — экспорт CSV (RFC 4180, BOM, защита от CSV-инъекций) и XLSX (ZIP STORE + свой CRC32) для 4 коллекций, периодические email-отчёты с честным lastError.</p></div>
+      <div class="sec-card"><span class="route">/training</span><h3>Обучение</h3><p>Курсы и прогресс, чат обучения с правилом «AI-» вместо «ИИ-», справочник источников знаний.</p></div>
+      <div class="sec-card"><span class="route">/integrations</span><h3>Интеграции</h3><p>amoCRM/Bitrix24/webhook: OAuth-выдача и автообновление токенов, инкрементальный синк с курсором и пагинацией, авто-синк планировщиком, адаптеры внешних сервисов с ключами на сервере и журналом прогонов (этап 8).</p></div>
+      <div class="sec-card"><span class="route">/settings</span><h3>Настройки</h3><p>Профиль, пользователи и роли, каналы, уведомления (тумблеры SMTP-маппинга), почта (IMAP-аккаунты, маска пароля), Telegram (до 3 ботов, лимиты 60 сообщ/ч), тариф, экспорт/импорт — и <b>биллинг этапа 31</b>: QR-счета, публичная страница /pay/&lt;id&gt;, отметка и подтверждение оплаты.</p></div>
+      <div class="sec-card"><span class="route">/help</span><h3>Помощь</h3><p>FAQ и чат поддержки по сценариям, палитра ⌘K (этап 26: поиск FTS5 по диалогам, лидам, задачам, письмам, документам и вложениям со сниппетами).</p></div>
+    </div>
+  </section>
+
+  <section class="wrap" id="roadmap">
+    <div class="sec-head"><span class="kicker">Дорожная карта</span><h2>31 этап — 6 фаз, все закрыты</h2></div>
+    <p class="sec-lead">Состав фаз и номера PR — из CHANGELOG.md; источник правды по плану — ROADMAP.md.</p>
+
+    <div class="phase">
+      <div class="phase-head"><h3>Миграция прототипа</h3><span class="meta">этапы 1–15 · PR #1–#21 · закрыт 15/15</span></div>
+      <div class="stage"><span class="num">1–15</span><div class="st-body"><div class="st-name">Каркас, данные, все 16 разделов, REST-бэкенд, a11y</div><div class="st-desc">Дизайн-токены обеих тем, движок данных со снимком, «Скоро» закрыты, обмен с внешними сервисами, OAuth-выдача и автообновление токенов, защита API.</div></div></div>
+    </div>
+
+    <div class="phase">
+      <div class="phase-head"><h3>Прод-контур</h3><span class="meta">этапы 16–20 · PR #22–#26 · 2026-11-28</span></div>
+      <div class="stage"><span class="num">16</span><div class="st-body"><div class="st-name">LLM-провайдеры</div><div class="st-desc">Адаптеры zai/openai, /api/ai/*, блок ai в secrets.json, system-промпт из инструкции и базы знаний, обрезка истории до 10.</div></div></div>
+      <div class="stage"><span class="num">17</span><div class="st-body"><div class="st-name">SQLite-хранилище</div><div class="st-desc">Драйверы SQLite/файл с parity-тестами, вложения в blob по sha256, выбор через AIWS_DB_DRIVER.</div></div></div>
+      <div class="stage"><span class="num">18</span><div class="st-body"><div class="st-name">Аккаунты и роли</div><div class="st-desc">Вход логин/пароль (scrypt), admin/manager/viewer, lockout 5 неудач → 15 минут, сессии per-user 7 дней, PIN-миграция.</div></div></div>
+      <div class="stage"><span class="num">19</span><div class="st-body"><div class="st-name">Деплой-контур</div><div class="st-desc">Standalone-сборка, Dockerfile/compose/.env.example, /api/debug под флагом AIWS_DEBUG.</div></div></div>
+      <div class="stage"><span class="num">20</span><div class="st-body"><div class="st-name">SMTP-уведомления</div><div class="st-desc">Свой клиент RFC 5321 (STARTTLS, AUTH LOGIN) над сокетом без сети, движок событий, тумблеры Настроек.</div></div></div>
+    </div>
+
+    <div class="phase">
+      <div class="phase-head"><h3>Входящие каналы и события</h3><span class="meta">этапы 21–23 · PR #27–#29 · 2026-11-29</span></div>
+      <div class="stage"><span class="num">21</span><div class="st-body"><div class="st-name">Email-интеграция</div><div class="st-desc">Свой минимальный IMAP-клиент и MIME-парсер (ноль зависимостей), аккаунты в secrets.json, входящие с привязкой к лидам, AI-саммари/классификация/черновик.</div></div></div>
+      <div class="stage"><span class="num">22</span><div class="st-body"><div class="st-name">Telegram</div><div class="st-desc">Свой клиент Bot API, long polling, до 3 ботов (60 сообщ/ч, ≥3 с между сообщениями), привязка chat_id → username → phone с автосозданием лида, AI-флаги.</div></div></div>
+      <div class="stage"><span class="num">23</span><div class="st-body"><div class="st-name">Шина событий и уведомления</div><div class="st-desc">10 кодов событий, колокольчик с подписками по роли, SMTP-маппинг, webhook POST до 3 URL, планировщик task.due с дедупом.</div></div></div>
+    </div>
+
+    <div class="phase">
+      <div class="phase-head"><h3>Продуктивность</h3><span class="meta">этапы 24–26 · PR #30–#32 · 2026-11-29</span></div>
+      <div class="stage"><span class="num">24</span><div class="st-body"><div class="st-name">Календарь и CalDAV</div><div class="st-desc">CalDAV-клиент без зависимостей (PROPFIND/REPORT/PUT), двусторонний синк, серверный .ics событий и дедлайнов, напоминания за 24 ч.</div></div></div>
+      <div class="stage"><span class="num">25</span><div class="st-body"><div class="st-name">Экспорт и отчёты</div><div class="st-desc">CSV (RFC 4180, «;», BOM, префикс против CSV-инъекций) и XLSX (ZIP STORE + свой CRC32) для лидов/CRM/задач/диалогов; периодические email-отчёты; воронка, конверсии, активность менеджеров.</div></div></div>
+      <div class="stage"><span class="num">26</span><div class="st-body"><div class="st-name">Поиск и документы</div><div class="st-desc">SQLite FTS5 + файловый бэкенд, индекс по шести типам контента включая вложения, палитра ⌘K со сниппетами, AI-саммари документов.</div></div></div>
+    </div>
+
+    <div class="phase">
+      <div class="phase-head"><h3>Платформа</h3><span class="meta">этапы 27–30 · PR #33–#36 · 2026-11-29</span></div>
+      <div class="stage"><span class="num">27</span><div class="st-body"><div class="st-name">Автоматизации</div><div class="st-desc">Правила «триггер → условие → действие» поверх шины (10 кодов + schedule 5–1440 мин), createLead/notifyManager/createTask, без зацикливания, журнал и «Прогон» в UI.</div></div></div>
+      <div class="stage"><span class="num">28</span><div class="st-body"><div class="st-name">Открытый API</div><div class="st-desc">API-ключи на пользователя (sha256, секрет показывается один раз), REST v1 /api/v1/{leads,tasks,notifications}, rate limiting 60/мин, журнал аудита ≤200.</div></div></div>
+      <div class="stage"><span class="num">29</span><div class="st-body"><div class="st-name">Безопасность и эксплуатация</div><div class="st-desc">2FA TOTP (RFC 6238, ±1 шаг), «выйти со всех устройств», бэкапы .data/ по расписанию с ротацией ≤5 и восстановлением, /api/health с метриками.</div></div></div>
+      <div class="stage"><span class="num">30</span><div class="st-body"><div class="st-name">Голос и мультимодальность</div><div class="st-desc">STT /api/ai/transcribe (лимит 6 МБ base64, без провайдера — честная ошибка), микрофон и аудио в диалоге, vision «Ответ ИИ» по изображениям клиента.</div></div></div>
+    </div>
+
+    <div class="phase">
+      <div class="phase-head"><h3>Биллинг</h3><span class="meta">этап 31 · PR #42 · 2026-11-30</span></div>
+      <div class="stage"><span class="num">31</span><div class="st-body"><div class="st-name">QR-счета и оплата переводом по карте</div><div class="st-desc">Свой QR-энкодер (SVG, без зависимостей), счета в Настройках, публичная страница /pay/&lt;id&gt; с полным номером карты, публичный claim «sent → claimed», подтверждение владельцем → «Оплачен»; биллинг — внешний сервис, решение этапа 7.</div></div></div>
+    </div>
+
+    <div class="phase">
+      <div class="phase-head"><h3>Стабилизация e2e</h3><span class="meta">PR #43 · 2026-11-30</span></div>
+      <div class="stage"><span class="num">—</span><div class="st-body"><div class="st-name">Четыре флейка полной цепочки устранены</div><div class="st-desc">404 /favicon.ico (добавлен app/icon.svg), зависание экрана входа («поздний» 401 после успешного входа), мгновенный ассерт lastError в «Аналитике», гонки переключателей Настроек — теперь ожидания состояния, фиксированных пауз нет.</div></div></div>
+    </div>
+  </section>
+
+  <section class="wrap" id="arhitektura">
+    <div class="sec-head"><span class="kicker">Под капотом</span><h2>Архитектура и качество</h2></div>
+    <div class="cols">
+      <div class="panel">
+        <h3>Архитектура</h3>
+        <ul class="good">
+          <li><b>Next.js 15 App Router + TypeScript strict</b>, Tailwind 4, дизайн-токены — единственный источник цветов (сканер хардкод-цветов в CI-гейтах).</li>
+          <li><b>REST-слой app/api</b> над хранилищем-снимком: JSON-снимок + SQLite-драйвер, вложения в blob, восстановление битого файла.</li>
+          <li><b>Протоколы — свои клиенты, ноль новых зависимостей:</b> SMTP (RFC 5321), IMAP, CalDAV, Telegram Bot API, XLSX/ZIP-писатель, QR-энкодер.</li>
+          <li><b>Секреты вне снимка</b> (secrets.json, пароли маской, sha256-ключи API), роли и 2FA, аудит открытого API.</li>
+          <li><b>Шина событий + автоматизации</b>: 10 кодов, webhook-доставки, планировщики синка, почты, дедлайнов и бэкапов.</li>
+          <li><b>Деплой:</b> standalone-сборка, Dockerfile/compose, /api/health, e2e против next start.</li>
+        </ul>
+      </div>
+      <div class="panel">
+        <h3>Качество</h3>
+        <ul class="good">
+          <li><b>Vitest: 585 тестов в 39 файлах</b> — токены, контраст AA, схемы ↔ демо-данные, REST-адаптер против MSW, маршруты против обоих драйверов, все этапы 9–21.</li>
+          <li><b>Playwright e2e: 14 наборов, 602 проверки</b> против next start — 16 разделов × 2 темы, overflow 375…1920, мигание темы, hydration, ⌘K,drawer, экспорты, .ics, публичный /pay.</li>
+          <li><b>axe-core WCAG 2.0/2.1 A+AA</b> — нарушений нет на 18 маршрутах × 2 темы; prefers-reduced-motion проверяется по поведению.</li>
+          <li><b>Гейты:</b> typecheck → lint --max-warnings 0 → test → сканер цветов → build; полная цепочка e2e зелёная 14/14.</li>
+        </ul>
+      </div>
+      <div class="panel">
+        <h3>Известные ограничения (честно)</h3>
+        <ul class="warn">
+          <li>CI-workflow подготовлен, но не залит — у токена автоматизации нет scope workflow.</li>
+          <li>Живая обкатка amoCRM ждёт аккаунта пользователя; код OAuth/синка готов.</li>
+          <li>Биллинг — внешний сервис: выгрузка лидов наружу и входящие вебхуки — задачи этапов 31+.</li>
+          <li>В FTS5 нет русского стеммера — поиск префиксный; RRULE/TZID в CalDAV-импорте не поддерживаются; webhook-доставки без подписи HMAC и ретраев.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="wrap" id="zapusk">
+    <div class="sec-head"><span class="kicker">Запуск</span><h2>Как поднять проект сейчас</h2></div>
+    <div class="cols">
+      <div class="panel">
+        <h3>Локально</h3>
+        <div class="cmd">cd web &amp;&amp; npm ci<br>npm run build &amp;&amp; npm start &nbsp;# или npm run dev</div>
+        <ul style="margin-top:10px">
+          <li><code>AIWS_DB_DRIVER</code> — sqlite (дефолт) или file;</li>
+          <li><code>AIWS_DEBUG=1</code> — панель сбоев /api/debug (в проде не задавать);</li>
+          <li><code>npm run check</code> — typecheck + lint + vitest + цвета;</li>
+          <li><code>npm run e2e</code> — полная цепочка из 14 наборов.</li>
+        </ul>
+      </div>
+      <div class="panel">
+        <h3>Docker</h3>
+        <div class="cmd">docker compose up --build</div>
+        <ul style="margin-top:10px">
+          <li>standalone-сборка, .env.example для переменных;</li>
+          <li>данные — в томе .data/ (снимок, вложения, secrets.json);</li>
+          <li>бэкапы по расписанию 24 ч, ротация ≤5, восстановление через export/import.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <div class="wrap">
+      AI Workspace (Var3-Qwen) · main <span class="mono">356703c</span> · обновлено 2026-11-30 ·
+      подробности: ROADMAP.md, CHANGELOG.md, DEPLOY.md, DEMO.md, MIGRATION.md.
+    </div>
+  </footer>
+
   <script>
-    document.addEventListener("DOMContentLoaded", function () { window.AIWS && window.AIWS.boot(); });
+    // Переключатель темы: system → light → dark, тот же ключ aiws-theme, что в приложении.
+    (function () {
+      var btn = document.getElementById("theme-toggle");
+      if (!btn) return;
+      var order = ["system", "light", "dark"];
+      var labels = { system: "Тема: системная", light: "Тема: светлая", dark: "Тема: тёмная" };
+      function apply(mode) {
+        try { localStorage.setItem("aiws-theme", mode); } catch (e) {}
+        var prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+        var eff = mode === "system" ? (prefersDark ? "dark" : "light") : mode;
+        var root = document.documentElement;
+        root.classList.toggle("dark", eff === "dark");
+        root.setAttribute("data-theme", eff);
+        btn.textContent = labels[mode] || labels.system;
+      }
+      btn.addEventListener("click", function () {
+        var cur = "system";
+        try { cur = localStorage.getItem("aiws-theme") || "system"; } catch (e) {}
+        apply(order[(order.indexOf(cur) + 1) % order.length]);
+      });
+      try { btn.textContent = labels[localStorage.getItem("aiws-theme") || "system"] || labels.system; } catch (e) {}
+    })();
   </script>
 </body>
 </html>
