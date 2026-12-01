@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { HELP_INITIAL, HELP_WHO } from "@/lib/selectors/system";
+import { SETUP_FEATURES, WIP_FEATURES, wipItem, type WipItem } from "@/lib/wip";
 import { cn } from "@/lib/utils";
 
 interface ChatMsg {
@@ -20,6 +21,9 @@ interface ChatMsg {
  * «Поддержка» (чипы каналов связи) и «Чат обучения» с ответом по сценарию
  * (scriptedReply, как bindChat прототипа: «Помощь печатает…» и ответ через паузу).
  * Email честно помечен «Подключается на бэкенде» — адрес не выдумывается.
+ * Этап 32: карточка «Статус функций» — инвентарь «В разработке» из единого реестра
+ * lib/wip.ts (две группы: «В разработке» и «Требует настройки»); бейдж чата поддержки
+ * тоже читается из реестра.
  */
 export function HelpView() {
   const [messages, setMessages] = useState<ChatMsg[]>([{ from: "ai", text: HELP_INITIAL, meta: HELP_WHO }]);
@@ -63,7 +67,7 @@ export function HelpView() {
                   Чат с поддержкой
                 </span>
                 <Badge variant="outline" className="text-xs">
-                  В разработке
+                  {wipItem("support-chat").marker}
                 </Badge>
               </div>
               <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -127,6 +131,39 @@ export function HelpView() {
           </CardContent>
         </Card>
       </div>
+
+      <Card>
+        <CardContent>
+          <h2 className="section-label mb-3">Статус функций</h2>
+          <p className="mb-4 text-xs text-muted-foreground">
+            Честный инвентарь ограничений версии (этап 32) — единый реестр <code className="font-data text-[13px]">lib/wip.ts</code>: пометки в разделах приложения читаются из него же.
+          </p>
+          <div className="grid min-w-0 gap-5 lg:grid-cols-2" data-testid="help-status">
+            <StatusGroup label="В разработке" items={WIP_FEATURES} testId="help-status-wip" />
+            <StatusGroup label="Требует настройки" items={SETUP_FEATURES} testId="help-status-setup" />
+          </div>
+        </CardContent>
+      </Card>
     </div>
+  );
+}
+
+/** Группа инвентаря: заголовок + список пунктов реестра (раздел · функция · пояснение). */
+function StatusGroup({ label, items, testId }: { label: string; items: readonly WipItem[]; testId: string }) {
+  return (
+    <section className="min-w-0" aria-labelledby={testId} data-testid={testId}>
+      <h3 id={testId} className="mb-2 text-sm font-medium">{label}</h3>
+      <ul className="space-y-2.5">
+        {items.map((item) => (
+          <li key={item.id} className="min-w-0" data-testid={`help-status-${item.id}`}>
+            <p className="text-[13px] font-medium">
+              {item.title}
+              <span className="ml-2 text-xs font-normal text-muted-foreground">· {item.area}</span>
+            </p>
+            <p className="text-xs text-muted-foreground">{item.note}</p>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
