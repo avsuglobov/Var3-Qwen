@@ -1,7 +1,6 @@
 import { z } from "zod";
 import { ApiError } from "@/lib/api/types";
 import type { AiBlock } from "@/lib/integrations/types";
-import { scriptedReply } from "@/lib/scripted-reply";
 import { readAiBlock } from "@/lib/server/secrets";
 import { getServerStore } from "@/lib/server/store";
 import { createAiProvider, type AiContentPart, type AiMessage, type AiProvider } from "@/lib/server/ai/provider";
@@ -9,10 +8,10 @@ import { createAiProvider, type AiContentPart, type AiMessage, type AiProvider }
 /**
  * Этап 16: сборка ответа AI-сотрудника на сервере. Контекст ответа — инструкция сотрудника
  * и тезисы базы знаний хранилища (коллекция AGENTS); у scope "boss" — общая роль AI-РОП.
- * Провайдер не настроен (блока ai нет в secrets.json) — честный scripted-fallback с пометкой
- * «демо-ответ» (scripted-reply.ts, маркер не убирается). Провайдер настроен, но вызов не
- * удался — ApiError("unavailable"): интерфейс показывает ошибку, не подменяя её демо-ответом.
- * Каждый ответ содержит источник: source "llm" или "scripted".
+ * Этап 31 «Чистый старт»: демо-подмены ответов больше нет. Провайдер не настроен (блока ai
+ * нет в secrets.json) — честная ошибка «в разработке» (503 unavailable): интерфейс показывает
+ * её текст, а не выдуманный ответ. Провайдер настроен, но вызов не удался — та же честность:
+ * ApiError("unavailable") с причиной. Источник ответа: source "llm".
  */
 
 export const aiReplyRequestSchema = z
@@ -51,17 +50,12 @@ const HISTORY_LIMIT = 10;
 
 export interface AiReplyResult {
   text: string;
-  /** "llm" — настоящий провайдер, "scripted" — демо-ответ по ключевым словам (не LLM). */
-  source: "llm" | "scripted";
+  /** "llm" — настоящий провайдер; демо-подмены с этапа 31 нет (без провайдера — честная ошибка). */
+  source: "llm";
   provider: string | null;
   model: string | null;
-  /** Пометка для интерфейса: «демо-ответ…» или «модель: …». */
+  /** Пометка для интерфейса: «модель: …». */
   note: string;
-}
-
-/** Демо-ответ по сценарию с честной пометкой (этап 16, fallback без провайдера). */
-export function scriptedResult(message: string): AiReplyResult {
-  return { text: scriptedReply(message), source: "scripted", provider: null, model: null, note: "демо-ответ по сценарию, не LLM" };
 }
 
 /**
@@ -103,9 +97,8 @@ export async function aiReply(
 ): Promise<AiReplyResult> {
   const config = readAiBlock();
   if (!config) {
-    const result = scriptedResult(input.message);
-    // Этап 30: демо-заглушка не анализирует изображения — пометка остаётся честной
-    return input.images?.length ? { ...result, note: result.note + "; изображения анализирует только настроенный vision-провайдер" } : result;
+    // Этап 31: без настроенного провайдера демо-подмены нет — честное «в разработке» (503).
+    throw new ApiError("unavailable", "Ответы ИИ в разработке — подключите LLM-провайдера (Настройки → API, блок ai в secrets.json)");
   }
 
   let agent: { name: string; instruction: string; knowledge: readonly string[] } | null = null;

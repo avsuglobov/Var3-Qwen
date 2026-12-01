@@ -158,6 +158,9 @@ export function createRestApi(options: RestApiOptions = {}): Api {
       },
       async reset() {
         await request(`${base}/api/data/reset`, { method: "POST" });
+      },
+      async loadDemo() {
+        await request(`${base}/api/data/demo`, { method: "POST" });
       }
     }
   };

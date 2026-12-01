@@ -30,7 +30,7 @@ beforeEach(async () => {
   process.env.AIWS_DB_DRIVER = "file";
   delete (globalThis as unknown as { __aiwsServerStore?: unknown }).__aiwsServerStore;
   getServerStore().setFaults({ fail: false, latencyMs: 0 });
-  await getServerStore().api.data.reset();
+  await getServerStore().api.data.loadDemo();
   vi.restoreAllMocks();
 });
 

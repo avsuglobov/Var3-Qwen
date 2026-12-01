@@ -88,18 +88,18 @@ export const SETTINGS_DEFAULTS = {
   profileName: "ВВ",
   profileEmail: "demo@ai-workspace",
   profileTz: "UTC+3 Москва",
-  companyName: "Демо-компания",
+  companyName: "",
   companySite: "demo.site",
-  companyAbout: "Демо-описание."
+  companyAbout: ""
 } as const;
 
 /* ----------------------------------------------------------- Тариф (этап 7) */
 
 /** Доступные тарифы: названия без цен — цены не выдумываются (биллинг — внешний сервис). */
-export const TARIFFS: readonly string[] = ["Демо", "Базовый", "Профи"];
+export const TARIFFS: readonly string[] = ["Пробный", "Базовый", "Профи"];
 
 /** Тариф по умолчанию: демо (пробный период). */
-export const DEFAULT_TARIFF = "Демо";
+export const DEFAULT_TARIFF = "Пробный";
 
 /** Сообщение после импорта файла данных — текст тоста importJSON прототипа (db.js). */
 export function importFeedback(dropped: number): string {
@@ -111,7 +111,7 @@ export function importFeedback(dropped: number): string {
 /* ----------------------------------------------------------- Помощь */
 
 /** Каждая строка переименована по правилу «AI-» вместо «ИИ-» (scripts/ai-naming.mjs, этап 3). */
-export const HELP_INITIAL = "Спросите, как настроить AI-сотрудника или подключить канал (демо).";
+export const HELP_INITIAL = "Спросите, как настроить AI-сотрудника или подключить канал.";
 
 /** Автор ответов чата обучения (bindChat("helpInput", …, "Помощь", …) прототипа). */
 export const HELP_WHO = "Помощь";

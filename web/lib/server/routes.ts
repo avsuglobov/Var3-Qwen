@@ -20,8 +20,10 @@ const COLLECTION_BY_SLUG = {
   invoices: "INVOICES"
 } as const satisfies Record<string, Exclude<CollectionName, "COMPANY_PROFILE">>;
 
-/** Имя коллекции → ключ репозитория в интерфейсе Api. */
-const REPO_BY_COLLECTION: Record<Exclude<CollectionName, "COMPANY_PROFILE">, keyof Api> = {
+/** Имя коллекции → ключ репозитория в интерфейсе Api (только коллекции с репозиторием;
+    записи снабжения и знаний этапа 31 читаются через /api/reference/*, в /api/collections не выставлены). */
+type RepoCollection = Exclude<CollectionName, "COMPANY_PROFILE" | "KNOWLEDGE_SOURCES" | "SUPPLY_REQUESTS" | "SUPPLY_OFFERS">;
+const REPO_BY_COLLECTION: Record<RepoCollection, keyof Api> = {
   LEADS: "leads",
   CONVERSATIONS: "conversations",
   DOCUMENTS: "documents",
@@ -47,5 +49,5 @@ export function collectionBySlug(slug: string): Exclude<CollectionName, "COMPANY
 /** Репозиторий коллекции по слагу маршрута; неизвестный слаг → 404. */
 export function repoOf(slug: string): Repository<Exclude<CollectionName, "COMPANY_PROFILE">> {
   const name = collectionBySlug(slug);
-  return getServerStore().api[REPO_BY_COLLECTION[name]] as Repository<Exclude<CollectionName, "COMPANY_PROFILE">>;
+  return getServerStore().api[REPO_BY_COLLECTION[name as RepoCollection]] as Repository<Exclude<CollectionName, "COMPANY_PROFILE">>;
 }

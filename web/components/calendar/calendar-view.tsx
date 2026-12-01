@@ -3,7 +3,6 @@
 import { AlertTriangle, ChevronLeft, ChevronRight, Download, GraduationCap, Phone, Users } from "lucide-react";
 import { useState } from "react";
 import { PageHeader } from "@/components/layout/page-header";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/state";
@@ -151,9 +150,6 @@ export function CalendarView() {
           <CardContent>
             <div className="mb-3 flex min-w-0 items-center justify-between gap-2">
               <div className="section-label">Ближайшие события</div>
-              <Badge variant="outline" className="text-xs">
-                Демо
-              </Badge>
             </div>
             <div className="space-y-2.5" data-testid="calendar-upcoming">
               {upcoming.length === 0 ? (

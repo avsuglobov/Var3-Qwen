@@ -110,7 +110,7 @@ describe("vision: изображения в reply (этап 30)", () => {
     expect(parts.slice(1).every((p) => p.type === "image_url")).toBe(true);
   });
 
-  it("без изображений контент остаётся строкой (этап 16 не сломан); scripted с изображениями помечает честно", async () => {
+  it("без изображений контент остаётся строкой (этап 16 не сломан); без провайдера vision — честная ошибка «в разработке» (этап 31)", async () => {
     setAiBlock({ provider: "zai", apiKey: "k" });
     const captured: AiMessage[][] = [];
     await getServerStore().api.agents.create({ ...SEED_DATA.AGENTS[0]!, id: "AG-9003" });
@@ -119,9 +119,8 @@ describe("vision: изображения в reply (этап 30)", () => {
     });
     expect(typeof captured[0]!.find((m) => m.role === "user")!.content).toBe("string");
     clearAiBlock();
-    const scripted = await aiReply({ scope: "dialog", agentId: "AG-9003", message: "Привет", images: ["data:image/png;base64,AAAA"] });
-    expect(scripted.source).toBe("scripted");
-    expect(scripted.note).toContain("vision-провайдер");
+    await expect(aiReply({ scope: "dialog", agentId: "AG-9003", message: "Привет", images: ["data:image/png;base64,AAAA"] }))
+      .rejects.toMatchObject({ code: "unavailable", message: expect.stringContaining("в разработке") });
   });
 
   it("серверная схема маршрута: не-image data-URL и больше 3 изображений — 400", async () => {

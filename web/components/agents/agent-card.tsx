@@ -6,7 +6,6 @@ import { ChannelChip } from "@/components/agents/channel-icon";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { ru } from "@/lib/i18n/ru";
 import type { Agent, Channel } from "@/lib/schemas";
 
 /** Карточка сотрудника в списке (как в прототипе): монограмма, статус, каналы (первые 3 + «+N»), воронка, «Открыть». */
@@ -23,7 +22,6 @@ export function AgentCard({ agent, channels, funnelName }: { agent: Agent; chann
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-2">
             <h2 className="truncate text-[14px] font-semibold">{agent.name}</h2>
-            <Badge className="ml-auto shrink-0">{ru.placeholder.demo}</Badge>
           </div>
           <div className="mt-1">
             <AgentStatus status={agent.status} />

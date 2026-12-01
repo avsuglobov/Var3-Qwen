@@ -12,7 +12,7 @@ import { apiItems, apiReset, BASE, launch, reporter, setFaults, startServer, wai
 const { check, done } = reporter();
 
 async function main() {
-  const server = startServer();
+  const server = await startServer();
   let code = 1;
   try {
     await waitReady("/tasks");

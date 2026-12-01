@@ -17,7 +17,7 @@ import { SEED_DATA } from "@/lib/mock-data/seed";
 process.env.AIWS_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "aiws-ai-"));
 
 import { createAiProvider, type AiMessage, type ZaiSdk } from "@/lib/server/ai/provider";
-import { aiReply, buildSystemPrompt, scriptedResult } from "@/lib/server/ai/reply";
+import { aiReply, buildSystemPrompt } from "@/lib/server/ai/reply";
 import { POST as replyRoute } from "@/app/api/ai/reply/route";
 import { GET as statusRoute } from "@/app/api/ai/status/route";
 import { readCredentials, writeCredentials } from "@/lib/server/secrets";
@@ -129,11 +129,11 @@ describe("сборка ответа aiReply", () => {
     expect(buildSystemPrompt({ name: "x", instruction: "", knowledge: [] }, "boss")).toContain("AI-РОП");
   });
 
-  it("без блока ai — scripted-fallback с честной пометкой «демо»", async () => {
-    const r = await aiReply({ scope: "boss", message: "какая цена тарифа?" });
-    expect(r).toEqual({ ...scriptedResult("какая цена тарифа?"), text: expect.stringContaining("тарифов") });
-    expect(r.source).toBe("scripted");
-    expect(r.note).toContain("не LLM");
+  it("без блока ai — честная ошибка «в разработке», демо-подмены нет (этап 31)", async () => {
+    await expect(aiReply({ scope: "boss", message: "какая цена тарифа?" })).rejects.toMatchObject({
+      code: "unavailable",
+      message: expect.stringContaining("в разработке")
+    });
   });
 
   it("с провайдером — source llm, модель и provider в ответе; в system уходит инструкция и база знаний; история обрезается до 10", async () => {
@@ -170,9 +170,9 @@ describe("сборка ответа aiReply", () => {
 });
 
 describe("маршруты /api/ai/*", () => {
-  it("POST /api/ai/reply без блока ai → 200 scripted с пометкой", async () => {
+  it("POST /api/ai/reply без блока ai → 503 unavailable «в разработке» (этап 31)", async () => {
     const res = await replyRoute(post({ scope: "test", agentId: agent().id, message: "Есть тариф для команды?" }));
-    expect(await json(res)).toMatchObject({ status: 200, body: { source: "scripted", note: expect.stringContaining("не LLM") } });
+    expect(await json(res)).toMatchObject({ status: 503, body: { code: "unavailable", message: expect.stringContaining("в разработке") } });
   });
 
   it("POST: битое/неполное тело → 400 validation; dialog без agentId → 400", async () => {

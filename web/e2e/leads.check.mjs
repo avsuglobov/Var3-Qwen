@@ -24,7 +24,7 @@ const XLSX = buildXlsx([HEAD, ...ROWS]);
 const CSV = Buffer.from("ФИО;Телефон;Email\nОльга;+7 5;o@demo.test\n", "utf8");
 
 async function main() {
-  const server = startServer();
+  const server = await startServer();
   let code = 1;
   try {
     await waitReady("/leads");

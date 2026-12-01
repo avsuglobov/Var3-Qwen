@@ -24,7 +24,7 @@ import {
 
 describe("api: reference.integrations — справочник карточек (read-only, как в прототипе)", () => {
   it("8 интеграций, порядок и статусы совпадают с data.js INTEGRATIONS", async () => {
-    const api = createLocalApi({ storage: createMemoryStorage() });
+    const api = createLocalApi({ storage: createMemoryStorage(), seed: SEED_DATA });
     const list = await api.reference.integrations();
     expect(list).toEqual(INTEGRATIONS);
     expect(list.map((i) => i.id)).toEqual(["int-amocrm", "int-bitrix", "int-tg", "int-wa", "int-cal", "int-api", "int-docs", "int-phone"]);
@@ -66,16 +66,16 @@ describe("селекторы «Настроек» — вкладки и фикс
       profileName: "ВВ",
       profileEmail: "demo@ai-workspace",
       profileTz: "UTC+3 Москва",
-      companyName: "Демо-компания",
+      companyName: "",
       companySite: "demo.site",
-      companyAbout: "Демо-описание."
+      companyAbout: ""
     });
   });
 });
 
 describe("api: data — экспорт/импорт/сброс вкладки «Данные» (db.js прототипа)", () => {
   it("экспорт: version 1 + коллекции; повторный импорт того же файла идемпотентен (dropped = 0)", async () => {
-    const api = createLocalApi({ storage: createMemoryStorage() });
+    const api = createLocalApi({ storage: createMemoryStorage(), seed: SEED_DATA });
     const parsed = JSON.parse(await api.data.exportJSON()) as { version: number; LEADS: unknown[] };
     expect(parsed.version).toBe(1);
     expect(parsed.LEADS).toEqual(SEED_DATA.LEADS);
@@ -84,24 +84,24 @@ describe("api: data — экспорт/импорт/сброс вкладки «
     expect((await api.leads.list()).length).toBe(SEED_DATA.LEADS.length);
   });
   it("импорт файла с некорректным профилем: dropped = 1, демо-профиль остаётся", async () => {
-    const api = createLocalApi({ storage: createMemoryStorage() });
+    const api = createLocalApi({ storage: createMemoryStorage(), seed: SEED_DATA });
     const snapshot = JSON.parse(await api.data.exportJSON()) as Record<string, unknown>;
     const r = await api.data.importJSON(JSON.stringify({ ...snapshot, COMPANY_PROFILE: { name: "" } }));
     expect(r.dropped).toBe(1);
-    expect((await api.companyProfile.get()).name).toBe("Демо-компания");
+    expect((await api.companyProfile.get()).name).toBe("Наша компания");
   });
   it("битый файл и файл не той версии → invalid_import с понятным текстом", async () => {
-    const api = createLocalApi({ storage: createMemoryStorage() });
+    const api = createLocalApi({ storage: createMemoryStorage(), seed: SEED_DATA });
     await expect(api.data.importJSON("{ не json")).rejects.toSatisfy((e: ApiError) => e.code === "invalid_import");
     await expect(api.data.importJSON(JSON.stringify({ version: 99 }))).rejects.toSatisfy(
       (e: ApiError) => e.code === "invalid_import" && /формат/.test(e.message)
     );
   });
   it("сброс к демо: профиль и правки откатываются к сиду", async () => {
-    const api = createLocalApi({ storage: createMemoryStorage() });
+    const api = createLocalApi({ storage: createMemoryStorage(), seed: SEED_DATA });
     await api.companyProfile.update({ name: "ООО «Импорт»" });
     await api.data.reset();
-    expect(await api.companyProfile.get()).toMatchObject({ name: "Демо-компания", about: SEED_DATA.COMPANY_PROFILE.about });
+    expect(await api.companyProfile.get()).toMatchObject({ name: "Наша компания", about: SEED_DATA.COMPANY_PROFILE.about });
     expect(await api.leads.list()).toEqual(SEED_DATA.LEADS);
   });
 });
@@ -120,17 +120,17 @@ describe("сообщения вкладки «Данные» и чата обу�
 
 describe("тариф (этап 7)", () => {
   it("доступные тарифы: три названия без цен, по умолчанию «Демо»", () => {
-    expect(TARIFFS).toEqual(["Демо", "Базовый", "Профи"]);
-    expect(DEFAULT_TARIFF).toBe("Демо");
+    expect(TARIFFS).toEqual(["Пробный", "Базовый", "Профи"]);
+    expect(DEFAULT_TARIFF).toBe("Пробный");
   });
   it("профиль хранит выбранный тариф (PATCH company-profile сохраняет tariff)", async () => {
-    const api = createLocalApi({ storage: createMemoryStorage() });
+    const api = createLocalApi({ storage: createMemoryStorage(), seed: SEED_DATA });
     const saved = await api.companyProfile.update({ tariff: "Базовый" });
     expect(saved.tariff).toBe("Базовый");
     expect(await api.companyProfile.get()).toEqual({ ...saved, tariff: "Базовый" });
   });
   it("слишком длинное название тарифа отклоняется схемой профиля", async () => {
-    const api = createLocalApi({ storage: createMemoryStorage() });
+    const api = createLocalApi({ storage: createMemoryStorage(), seed: SEED_DATA });
     await expect(api.companyProfile.update({ tariff: "x".repeat(2001) })).rejects.toMatchObject({ code: "validation" });
   });
 });
@@ -158,7 +158,7 @@ describe("состояния подключений интеграций (эта
     expect(back.find((i) => i.id === "int-wa")?.connected).toBe(false);
   });
   it("профиль хранит connections и валидирует формат id", async () => {
-    const api = createLocalApi({ storage: createMemoryStorage() });
+    const api = createLocalApi({ storage: createMemoryStorage(), seed: SEED_DATA });
     const saved = await api.companyProfile.update({ connections: [{ id: "int-tg", connected: false }] });
     expect(saved.connections).toEqual([{ id: "int-tg", connected: false }]);
     await expect(api.companyProfile.update({ connections: [{ id: "плохой id!", connected: true }] })).rejects.toMatchObject({ code: "validation" });

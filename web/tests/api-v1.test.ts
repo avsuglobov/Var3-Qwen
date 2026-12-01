@@ -52,7 +52,7 @@ beforeEach(async () => {
   delete (globalThis as unknown as { __aiwsServerStore?: unknown }).__aiwsServerStore;
   delete (globalThis as unknown as { __aiwsV1Rate?: Map<string, number[]> }).__aiwsV1Rate;
   getServerStore().setFaults({ fail: false, latencyMs: 0 });
-  await getServerStore().api.data.reset();
+  await getServerStore().api.data.loadDemo();
   seedUsers();
   const token = createSession(readAuthBlock()!, "u-admin");
   adminCookie = `${SESSION_COOKIE}=${token}`;

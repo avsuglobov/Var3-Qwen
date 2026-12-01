@@ -15,7 +15,7 @@ import { apiItems, apiProfile, apiReset, BASE, launch, reporter, setFaults, star
 const { check, done } = reporter();
 
 async function main() {
-  const server = startServer();
+  const server = await startServer();
   let code = 1;
   try {
     await waitReady("/storage");
@@ -23,7 +23,8 @@ async function main() {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const page = await ctx.newPage();
     const problems = [], hosts = new Set();
-    page.on("console", (m) => { if (["error", "warning"].includes(m.type())) problems.push(m.type() + ": " + m.text().slice(0, 200)); });
+    // 503 от чата «Вопрос руководителю» без провайдера (этап 31) — намеренный ответ сервера, не ошибка приложения
+    page.on("console", (m) => { if (["error", "warning"].includes(m.type()) && !/Failed to load resource.*status of 503/.test(m.text())) problems.push(m.type() + ": " + m.text().slice(0, 200)); });
     page.on("pageerror", (e) => problems.push("pageerror: " + String(e).slice(0, 200)));
     page.on("request", (r) => { try { hosts.add(new URL(r.url()).host); } catch { /* data: */ } });
 
@@ -54,13 +55,13 @@ async function main() {
     check("loading → success: карточки и источники заполнены", (await page.locator("[aria-busy=true]").count()) === 0 && (await page.locator("[data-testid=storage-row]").count()) === 5);
     await setFaults({ latencyMs: 0 });
     check("шапка: «Хранилище и база знаний», «Описание компании и источники знаний»", (await page.locator("h1").innerText()) === "Хранилище и база знаний" && /Описание компании и источники знаний/.test(await page.locator("main").innerText()));
-    check("форма заполнена демо-профилем: «Демо-компания»", (await page.locator("[data-testid=storage-name]").inputValue()) === "Демо-компания");
-    await page.locator("[data-testid=storage-name]").fill("ООО «Демо-торг»");
+    check("форма заполнена демо-профилем: «Наша компания»", (await page.locator("[data-testid=storage-name]").inputValue()) === "Наша компания");
+    await page.locator("[data-testid=storage-name]").fill("ООО «Тест-торг»");
     await page.locator("[data-testid=storage-save]").click();
     await page.waitForTimeout(400);
-    check("«Сохранить описание»: «Описание сохранено», записано на сервере", (await page.locator("[data-testid=storage-feedback]").innerText()).includes("Описание сохранено") && (await profileOf())?.name === "ООО «Демо-торг»");
+    check("«Сохранить описание»: «Описание сохранено», записано на сервере", (await page.locator("[data-testid=storage-feedback]").innerText()).includes("Описание сохранено") && (await profileOf())?.name === "ООО «Тест-торг»");
     await open();
-    check("перезагрузка: имя компании сохранено", (await page.locator("[data-testid=storage-name]").inputValue()) === "ООО «Демо-торг»");
+    check("перезагрузка: имя компании сохранено", (await page.locator("[data-testid=storage-name]").inputValue()) === "ООО «Тест-торг»");
     const sw = page.locator("[data-testid=storage-websearch]");
     check("переключатель «Искать в интернете»: role=switch, включён по умолчанию", (await sw.getAttribute("role")) === "switch" && (await sw.getAttribute("aria-checked")) === "true");
     await sw.click();
@@ -68,14 +69,14 @@ async function main() {
     await sw.focus(); await page.keyboard.press("Space");
     check("пробел переключает с клавиатуры (aria-checked=true)", (await sw.getAttribute("aria-checked")) === "true");
     const row1 = await page.locator("[data-testid=storage-row][data-source=ks-1]").innerText();
-    check("источник ks-1: «Демо-описание продукта.pdf», тип PDF, бейдж «Индексировано»", row1.includes("Демо-описание продукта.pdf") && row1.includes("PDF") && row1.includes("Индексировано"));
+    check("источник ks-1: «Описание продукта.pdf», тип PDF, бейдж «Индексировано»", row1.includes("Описание продукта.pdf") && row1.includes("PDF") && row1.includes("Индексировано"));
     const row4 = await page.locator("[data-testid=storage-row][data-source=ks-4]").innerText();
     check("источник ks-4 (web): тип «Сайт», статус «Обновляется» без точки", row4.toLowerCase().includes("сайт") && row4.includes("Обновляется") && !row4.includes("Индексировано"));
 
     // ---------- тест из материала хранилища (этап 7)
     await page.locator("[data-testid=storage-quiz-btn][data-source=ks-1]").click();
     await page.waitForSelector("[data-testid=material-dialog]");
-    check("модалка: источник подставлен из строки", (await page.locator("[data-testid=material-source-name]").inputValue()) === "Демо-описание продукта.pdf");
+    check("модалка: источник подставлен из строки", (await page.locator("[data-testid=material-source-name]").inputValue()) === "Описание продукта.pdf");
     await page.locator("[data-testid=material-save]").click();
     check("тест из материала: пустые тезисы → ошибка «минимум 4» (role=alert)", (await page.locator("[data-testid=material-error]").innerText()).includes("минимум 4"));
     const st = ["Продукт поставляется в трёх комплектациях", "Возврат оформляется в течение 14 дней", "Скидка предоставляется от объёма свыше 100 шт.", "Гарантия на комплектующие — 24 месяца"];
@@ -101,7 +102,7 @@ async function main() {
     await open("/supply");
     check("шапка: «Снабжение», «Запросы поставщикам и сводка условий»", (await page.locator("h1").innerText()) === "Снабжение" && (await page.locator("main").innerText()).includes("Запросы поставщикам и сводка условий"));
     const req55 = await page.locator("[data-testid=supply-request][data-request=SR-55]").innerText();
-    check("SR-55: «Демо-заказ: комплектующие», 4 поставщиков, 2 ответа, «В работе» без точки", req55.includes("Демо-заказ: комплектующие") && req55.includes("4") && req55.includes("2") && req55.includes("В работе"));
+    check("SR-55: «Заказ: комплектующие», 4 поставщиков, 2 ответа, «В работе» без точки", req55.includes("Заказ: комплектующие") && req55.includes("4") && req55.includes("2") && req55.includes("В работе"));
     const req54 = await page.locator("[data-testid=supply-request][data-request=SR-54]").innerText();
     check("SR-54: «Сводка готова» — сводка таблицы запросов полна", req54.includes("Сводка готова") && req54.includes("3"));
     check("сводка условий: 3 поставщика, сроки «10 дн.»/«14 дн.»/«21 дн.»", (await page.locator("[data-testid=supply-offer]").count()) === 3 && /10 дн\./.test(await page.locator("[data-testid=supply-offers]").innerText()) && /21 дн\./.test(await page.locator("[data-testid=supply-offers]").innerText()));
@@ -124,17 +125,19 @@ async function main() {
     check("сообщение появилось в чате («Вы»)", (await page.locator("[data-testid=rop-msg-human]").count()) === 1);
     await page.waitForSelector("[data-testid=rop-typing]", { timeout: 2000 });
     check("«AI-РОП печатает…» показано", true);
-    await page.waitForSelector("[data-testid=rop-msg-ai]:not(:has-text('Готов разобрать'))", { timeout: 3000 });
-    const aiText = await page.locator("[data-testid=rop-msg-ai]").last().innerText();
-    check("ответ по сценарию о тарифах (scriptedReply)", /тариф/.test(aiText) && /демо/.test(aiText));
+    // этап 31: без провайдера демо-подмены нет — честная ошибка «в разработке» в сообщении чата
+    await page.waitForFunction(() => [...document.querySelectorAll("[data-testid=rop-msg-ai]")].some((m) => m.textContent?.includes("в разработке")), { timeout: 8000 });
+    check("этап 31: вопрос AI-РОП без провайдера — честная ошибка «в разработке» вместо ответа", /ошибка/.test(await page.locator("[data-testid=rop-msg-ai]").last().innerText()));
     const countBefore = await page.locator("[data-testid=rop-msg-human]").count();
     await page.locator("[data-testid=rop-send]").click();
     await page.waitForTimeout(300);
     check("пустое сообщение не отправляется", (await page.locator("[data-testid=rop-msg-human]").count()) === countBefore && !(await page.locator("[data-testid=rop-error]").count()));
     await page.locator("[data-testid=rop-input]").fill("спасибо");
     await page.keyboard.press("Enter");
-    await page.waitForSelector("[data-testid=rop-msg-ai]:has-text('Принял, благодарю')", { timeout: 3000 });
-    check("Enter отправляет, второй ответ по сценарию", (await page.locator("[data-testid=rop-msg-human]").count()) === 2);
+    await page.waitForFunction(() => document.querySelectorAll("[data-testid=rop-msg-human]").length === 2, { timeout: 8000 });
+    // этап 31: ответ снова честная ошибка «в разработке», а не сценарий
+    await page.waitForFunction(() => [...document.querySelectorAll("[data-testid=rop-msg-ai]")].filter((m) => m.textContent?.includes("в разработке")).length === 2, { timeout: 8000 });
+    check("Enter отправляет; второй ответ — снова честная ошибка «в разработке»", (await page.locator("[data-testid=rop-msg-human]").count()) === 2);
 
     // ================= этап 25: аналитика продаж, экспорт CSV/XLSX, отчёт на email
     check("этап 25: воронка — 4 стадии с числами", (await page.locator("[data-testid=sales-funnel] > div").count()) === 4 && /^\d/.test(await page.locator("[data-testid=sales-funnel-deal]").innerText()));
@@ -144,7 +147,7 @@ async function main() {
     const expCsv = await page.request.get(BASE + "/api/export/leads?format=csv");
     const expCsvBuf = await expCsv.body();
     const expCsvText = expCsvBuf.toString("utf8");
-    check("этап 25: GET /api/export/leads — text/csv, BOM EF BB BF, заголовок и демо-лид", expCsv.status() === 200 && expCsv.headers()["content-type"].includes("text/csv") && expCsvBuf.subarray(0, 3).toString("hex") === "efbbbf" && expCsvText.includes("Название;Канал;Воронка;Стадия") && expCsvText.includes("Демо-клиент"));
+    check("этап 25: GET /api/export/leads — text/csv, BOM EF BB BF, заголовок и демо-лид", expCsv.status() === 200 && expCsv.headers()["content-type"].includes("text/csv") && expCsvBuf.subarray(0, 3).toString("hex") === "efbbbf" && expCsvText.includes("Название;Канал;Воронка;Стадия") && expCsvText.includes("Клиент"));
     const expXlsx = await page.request.get(BASE + "/api/export/tasks?format=xlsx");
     const expXlsxBody = await expXlsx.body();
     check("этап 25: GET /api/export/tasks?format=xlsx — ZIP-пакет (PK), валидный размер", expXlsx.status() === 200 && expXlsxBody.subarray(0, 2).toString("latin1") === "PK" && expXlsxBody.length > 1000);

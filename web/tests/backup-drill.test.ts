@@ -22,7 +22,7 @@ beforeEach(async () => {
   process.env.AIWS_DB_DRIVER = "file";
   delete (globalThis as unknown as { __aiwsServerStore?: unknown }).__aiwsServerStore;
   getServerStore().setFaults({ fail: false, latencyMs: 0 });
-  await getServerStore().api.data.reset();
+  await getServerStore().api.data.loadDemo();
 });
 
 afterEach(() => {
@@ -64,14 +64,13 @@ describe("DR-репетиция: потеря данных → восстано�
     expect(JSON.parse(backupRaw).secrets !== undefined).toBe(true); // секреты в копии (или null, если их нет)
 
     // 3) Потеря данных: db.json удаляется (в реальности — диск/сбой). По конструкции движка
-    // (store.ts: битый/отсутствующий файл → демо-данные) приложение стартует на демо-сиде —
+    // (этап 31: отсутствующий файл → чистый старт) приложение стартует на пустой базе —
     // пользовательские правки потеряны, восстановить их может только копия.
     fs.rmSync(path.join(dir, "db.json"), { force: true });
     delete (globalThis as unknown as { __aiwsServerStore?: unknown }).__aiwsServerStore;
     const lost = JSON.parse(await getServerStore().api.data.exportJSON()) as Record<string, unknown[]>;
-    expect(lost.LEADS.length).toBeGreaterThan(0); // демо-фикстуры вернулись
-    expect((lost.LEADS as { name: string }[]).some((l) => l.name === "DR Клиент (репетиция)")).toBe(false);
-    expect((lost.TASKS as { title: string }[]).some((t) => t.title === "Репетиция DR")).toBe(false);
+    expect(lost.LEADS).toEqual([]); // чистый старт без демо-данных (этап 31)
+    expect((lost.TASKS as unknown[]).some((t) => (t as { title: string }).title === "Репетиция DR")).toBe(false);
 
     // 4) Восстановление (та же функция, что POST /api/backups/restore)
     expect(await restoreBackup(file!)).toBe(true);
