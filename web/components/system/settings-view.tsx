@@ -9,7 +9,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
 import { useAddCalendarAccount, useAuthStatus, useBootstrapAdmin, useCalendarAccounts, useCalendarSync, useChannels, useCompanyProfile, useCreateUser, useDeleteCalendarAccount, useDeleteUser, useEventsCenter, useExportData, useImportData, useLoadDemoData, useLogout, useNotifySettings, usePatchUser, useResetData, useSaveCompanyProfile, useSaveSmtp, useSaveWebhooks, useSetEventToggle, useSetNotifyToggle, useTestNotification, useUpdateCalendarAccount, useUsers } from "@/lib/api/hooks";
 import type { PublicUser } from "@/lib/api/hooks";
-import { ru } from "@/lib/i18n/ru";
+import { wipItem } from "@/lib/wip";
 import { MailSettingsTab } from "@/components/system/mail-settings-tab";
 import { TelegramSettingsTab } from "@/components/system/telegram-settings-tab";
 import { WorkflowsSettingsTab } from "@/components/system/workflows-settings-tab";
@@ -87,7 +87,8 @@ function ProfileTab() {
       <Field label="Имя" value={name} onChange={setName} id="settings-name" testId="settings-field-name" />
       <Field label="Email" value={email} onChange={setEmail} id="settings-email" testId="settings-field-email" />
       <Field label="Часовой пояс" value={tz} onChange={setTz} id="settings-tz" testId="settings-field-tz" />
-      <p className="text-xs text-muted-foreground">Сохранение профиля учётной записи — <Badge variant="outline" className="align-middle text-xs">{ru.placeholder.wip}</Badge></p>
+      {/* Этап 32: текст пометки — из реестра lib/wip.ts (id account-profile). */}
+      <p className="text-xs text-muted-foreground">Сохранение профиля учётной записи — <Badge variant="outline" className="align-middle text-xs">{wipItem("account-profile").marker}</Badge></p>
       {/* Этап 15→18: завершить сессию — приложение закрывается экраном входа. */}
       <div className="flex items-center justify-between gap-3 rounded-sm border border-input p-3" data-testid="settings-lock">
         <div className="min-w-0">
