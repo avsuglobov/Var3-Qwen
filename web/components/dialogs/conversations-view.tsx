@@ -1,5 +1,6 @@
 "use client";
 
+import { PageHeader } from "@/components/layout/page-header";
 import { useState } from "react";
 import { ChatContextCard } from "@/components/dialogs/chat-context-card";
 import { ChatList } from "@/components/dialogs/chat-list";
@@ -26,10 +27,7 @@ export function ConversationsView() {
   if (topTab === "mail") {
     return (
       <div className="min-w-0 space-y-6">
-        <header className="min-w-0">
-          <h1 className="text-[28px] leading-tight">Диалоги</h1>
-          <p className="mt-1 text-sm text-muted-foreground">Единый inbox: чаты, письма и Telegram</p>
-        </header>
+        <PageHeader title="Диалоги" description="Единый inbox: чаты, письма и Telegram" />
         <TabsBar value={topTab} onChange={setTopTab} />
         <MailView />
       </div>
@@ -39,10 +37,7 @@ export function ConversationsView() {
   if (topTab === "telegram") {
     return (
       <div className="min-w-0 space-y-6">
-        <header className="min-w-0">
-          <h1 className="text-[28px] leading-tight">Диалоги</h1>
-          <p className="mt-1 text-sm text-muted-foreground">Единый inbox: чаты, письма и Telegram</p>
-        </header>
+        <PageHeader title="Диалоги" description="Единый inbox: чаты, письма и Telegram" />
         <TabsBar value={topTab} onChange={setTopTab} />
         <TelegramView />
       </div>
@@ -51,10 +46,7 @@ export function ConversationsView() {
 
   return (
     <div className="min-w-0 space-y-6">
-      <header className="min-w-0">
-        <h1 className="text-[28px] leading-tight">Диалоги</h1>
-        <p className="mt-1 text-sm text-muted-foreground">Единый inbox: чаты, письма и Telegram</p>
-      </header>
+      <PageHeader title="Диалоги" description="Единый inbox: чаты, письма и Telegram" />
       <TabsBar value={topTab} onChange={setTopTab} />
       <ChatsBody />
     </div>
@@ -125,10 +117,7 @@ function ChatsBody() {
   if (loading) {
     return (
       <div className="min-w-0 space-y-6">
-        <header className="min-w-0">
-          <h1 className="text-[28px] leading-tight">Диалоги</h1>
-          <p className="mt-1 text-sm text-muted-foreground">Единый inbox: переписка, режим «Человек + ИИ», контекст клиента</p>
-        </header>
+        <PageHeader title="Диалоги" description="Единый inbox: переписка, режим «Человек + ИИ», контекст клиента" />
         <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[260px_minmax(0,1fr)_280px]" aria-busy="true" aria-label="Загрузка диалогов">
           <Skeleton className="h-80" />
           <Skeleton className="h-80" />
@@ -141,10 +130,7 @@ function ChatsBody() {
   if (error) {
     return (
       <div className="min-w-0 space-y-6">
-        <header className="min-w-0">
-          <h1 className="text-[28px] leading-tight">Диалоги</h1>
-          <p className="mt-1 text-sm text-muted-foreground">Единый inbox: переписка, режим «Человек + ИИ», контекст клиента</p>
-        </header>
+        <PageHeader title="Диалоги" description="Единый inbox: переписка, режим «Человек + ИИ», контекст клиента" />
         <ErrorState
           message={error.message}
           onRetry={() => { void conversations.refetch(); void channels.refetch(); void agents.refetch(); }}
@@ -156,10 +142,7 @@ function ChatsBody() {
   if (data.length === 0) {
     return (
       <div className="min-w-0 space-y-6">
-        <header className="min-w-0">
-          <h1 className="text-[28px] leading-tight">Диалоги</h1>
-          <p className="mt-1 text-sm text-muted-foreground">Единый inbox: переписка, режим «Человек + ИИ», контекст клиента</p>
-        </header>
+        <PageHeader title="Диалоги" description="Единый inbox: переписка, режим «Человек + ИИ», контекст клиента" />
         <Card data-testid="dialogs-empty">
           <EmptyState title="Диалогов пока нет" hint="Входящие обращения клиентов появятся здесь, когда AI-сотрудник начнёт отвечать." />
         </Card>
@@ -172,10 +155,7 @@ function ChatsBody() {
 
   return (
     <div className="min-w-0 space-y-6">
-      <header className="min-w-0">
-        <h1 className="text-[28px] leading-tight">Диалоги</h1>
-        <p className="mt-1 text-sm text-muted-foreground">Единый inbox: переписка, режим «Человек + ИИ», контекст клиента</p>
-      </header>
+      <PageHeader title="Диалоги" description="Единый inbox: переписка, режим «Человек + ИИ», контекст клиента" />
       <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[260px_minmax(0,1fr)_280px]">
         <ChatList
           className={cn(pane === "thread" && "hidden lg:flex")}

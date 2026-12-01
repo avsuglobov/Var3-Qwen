@@ -192,12 +192,12 @@ export function ChatThread({ conv, channels, agentName, onBack, className }: {
         <Button variant="ghost" size="icon" className="lg:hidden" aria-label="К списку диалогов" title="К списку диалогов" onClick={onBack} data-testid="chat-back">
           <ChevronLeft aria-hidden />
         </Button>
-        <span className="font-data flex size-7 shrink-0 items-center justify-center rounded-sm bg-primary text-[11px] font-semibold text-primary-foreground" aria-hidden>
+        <span className="font-data flex size-7 shrink-0 items-center justify-center rounded-sm bg-primary text-xs font-semibold text-primary-foreground" aria-hidden>
           {conv.agentId ? (agentName || "?").slice(0, 1).toUpperCase() : "?"}
         </span>
         <div className="min-w-0 flex-1">
           <div className="truncate text-[13.5px] font-semibold">{conv.contactName}</div>
-          <div className="flex min-w-0 items-center gap-1 text-[11.5px] text-muted-foreground">
+          <div className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
             {channel ? <ChannelGlyph name={channel.icon} /> : null}
             <span className="truncate">{channel?.name ?? conv.channel} · {agentName}</span>
           </div>
@@ -268,11 +268,11 @@ export function ChatThread({ conv, channels, agentName, onBack, className }: {
                   )}
                 </div>
               ) : null}
-              <div className={cn("mt-1 text-[11px]", m.from === "human" ? "text-primary-foreground/90" : "text-muted-foreground-strong")}>
+              <div className={cn("mt-1 text-xs", m.from === "human" ? "text-primary-foreground/90" : "text-muted-foreground-strong")}>
                 {ACTOR_META[m.from]}{m.time ? ` · ${m.time}` : ""}
               </div>
               {m.note ? (
-                <div className="mt-0.5 text-[10px] text-muted-foreground" data-testid="chat-msg-note">{m.note}</div>
+                <div className="mt-0.5 text-xs text-muted-foreground" data-testid="chat-msg-note">{m.note}</div>
               ) : null}
             </div>
           ))}

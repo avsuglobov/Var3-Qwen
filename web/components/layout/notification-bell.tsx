@@ -52,7 +52,7 @@ export function NotificationBell({ label }: { label: string }) {
         {unread > 0 ? (
           <span
             data-testid="bell-badge"
-            className="font-data absolute -right-0.5 -top-0.5 flex min-w-4 items-center justify-center rounded-chip bg-primary px-1 text-[10px] font-semibold leading-4 text-primary-foreground"
+            className="font-data absolute -right-0.5 -top-0.5 flex min-w-4 items-center justify-center rounded-chip bg-primary px-1 text-xs font-semibold leading-4 text-primary-foreground"
             aria-hidden
           >
             {unread > 99 ? "99+" : unread}
@@ -101,7 +101,7 @@ export function NotificationBell({ label }: { label: string }) {
                       <span className={cn("min-w-0 flex-1", !n.read && "font-medium")}>{n.text}</span>
                       {!n.read ? <span className="mt-1 size-2 shrink-0 rounded-sm bg-primary" aria-label="непрочитано" /> : null}
                     </div>
-                    <span className="font-data mt-0.5 block text-[11px] text-muted-foreground">{n.time ?? ""}</span>
+                    <span className="font-data mt-0.5 block text-xs text-muted-foreground">{n.time ?? ""}</span>
                   </li>
                 ))}
               </ul>

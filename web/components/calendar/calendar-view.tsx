@@ -2,6 +2,7 @@
 
 import { AlertTriangle, ChevronLeft, ChevronRight, Download, GraduationCap, Phone, Users } from "lucide-react";
 import { useState } from "react";
+import { PageHeader } from "@/components/layout/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -150,7 +151,7 @@ export function CalendarView() {
           <CardContent>
             <div className="mb-3 flex min-w-0 items-center justify-between gap-2">
               <div className="section-label">Ближайшие события</div>
-              <Badge variant="outline" className="text-[11px]">
+              <Badge variant="outline" className="text-xs">
                 Демо
               </Badge>
             </div>
@@ -163,7 +164,7 @@ export function CalendarView() {
                     <EventIcon type={e.type} />
                     <div className="min-w-0">
                       <div className="text-[13px] font-medium leading-tight">{e.title}</div>
-                      <div className="mt-0.5 text-[11.5px] text-muted-foreground">
+                      <div className="mt-0.5 text-xs text-muted-foreground">
                         {e.date} · {e.time}
                         {e.duration ? " · " + e.duration : ""} · {e.assignee}
                       </div>
@@ -219,10 +220,12 @@ function Header({
   onExportServer: () => void;
 }) {
   return (
-    <header className="min-w-0">
-      <h1 className="text-[28px] leading-tight">Календарь</h1>
-      <p className="mt-1 text-sm text-muted-foreground">Встречи, дедлайны и обучение команды</p>
-      <div className="mt-4 flex min-w-0 flex-wrap items-center gap-2">
+    <PageHeader
+      title="Календарь"
+      description="Встречи, дедлайны и обучение команды"
+      actionsBelow
+      actions={
+        <>
         <Button variant="secondary" size="sm" onClick={() => onOffset(offset - 1)} aria-label="Предыдущий месяц" data-testid="calendar-prev">
           <ChevronLeft className="size-4" aria-hidden />
         </Button>
@@ -244,7 +247,8 @@ function Header({
           <Download className="size-3.5" aria-hidden />
           .ics с сервера
         </Button>
-      </div>
-    </header>
+        </>
+      }
+    />
   );
 }

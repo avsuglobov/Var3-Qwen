@@ -43,7 +43,7 @@ async function main() {
     const kpis = { "Лиды за период": "6", "Созданные счета": "4", "Сообщения от ИИ": "4", "Передано менеджеру": "2" };
     let ok = true; for (const [label, v] of Object.entries(kpis)) { const t = await kpi(label).innerText(); if (!new RegExp(`(^|\\s)${v}(\\s|$)`).test(t)) ok = false; }
     check("KPI на демо-данных: 6 / 4 / 4 / 2 (как в прототипе)", ok);
-    check("KPI: у каждой карточки пометка «Демо»", (await page.locator("[data-kpi] >> text=Демо").count()) === 4);
+    check("«Демо»: одна плашка в заголовке страницы, на KPI-карточках пометок больше нет", (await page.locator("main header", { has: page.getByRole("heading", { name: "Обзор" }) }).innerText()).includes("Демо") && (await page.locator("[data-kpi] >> text=Демо").count()) === 0);
     const handed = await kpi("Передано менеджеру").innerText();
     check("KPI «Передано менеджеру»: число + текст «Есть эскалация (КРИТИЧНО)» (не только цвет)", /2/.test(handed) && /Есть эскалация \(КРИТИЧНО\)/.test(handed) && (await kpi("Передано менеджеру").locator("svg.lucide-triangle-alert").count()) === 1);
     check("KPI «Лиды»: подсказка «В базе сейчас: 6»", /В базе сейчас: 6/.test(await kpi("Лиды за период").innerText()));

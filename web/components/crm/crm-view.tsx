@@ -2,6 +2,7 @@
 
 import { BarChart3, MessagesSquare, Plus, SquareKanban } from "lucide-react";
 import { useEffect, useState } from "react";
+import { PageHeader } from "@/components/layout/page-header";
 import { CreateDocumentDialog } from "@/components/documents/create-document-dialog";
 import { CrmJournal } from "@/components/crm/crm-journal";
 import { CrmKanban } from "@/components/crm/crm-kanban";
@@ -262,10 +263,12 @@ function Header({
   onCreate: () => void;
 }) {
   return (
-    <header className="min-w-0">
-      <h1 className="text-[28px] leading-tight">CRM</h1>
-      <p className="mt-1 text-sm text-muted-foreground">Воронки сделок и работа с лидами</p>
-      <div className="mt-4 flex min-w-0 flex-wrap items-center gap-2">
+    <PageHeader
+      title="CRM"
+      description="Воронки сделок и работа с лидами"
+      actionsBelow
+      actions={
+        <>
         <Button onClick={onCreate} data-testid="crm-new-lead-btn">
           <Plus aria-hidden />
           Создать лид
@@ -312,7 +315,8 @@ function Header({
             {syncLabel}
           </Badge>
         ) : null}
-      </div>
-    </header>
+        </>
+      }
+    />
   );
 }

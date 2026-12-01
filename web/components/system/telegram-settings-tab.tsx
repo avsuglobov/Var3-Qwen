@@ -125,7 +125,7 @@ export function TelegramSettingsTab() {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="min-w-0">
                   <div className="font-medium">{b.name}{b.botUsername ? ` · @${b.botUsername}` : ""}</div>
-                  <div className="text-[11.5px] text-muted-foreground">Токен {b.tokenMask}</div>
+                  <div className="text-xs text-muted-foreground">Токен {b.tokenMask}</div>
                 </div>
                 <div className="flex gap-1.5">
                   <Button size="sm" variant="secondary" data-testid={`settings-tg-test-${b.id}`} onClick={() => runTest(b)} disabled={testBot.isPending}>Проверить соединение</Button>
@@ -134,10 +134,10 @@ export function TelegramSettingsTab() {
                 </div>
               </div>
               {state.lastError[b.id] ? (
-                <p role="alert" className="mt-1.5 text-[11.5px] text-destructive">Ошибка опроса: {state.lastError[b.id].message}</p>
+                <p role="alert" className="mt-1.5 text-xs text-destructive">Ошибка опроса: {state.lastError[b.id].message}</p>
               ) : null}
               {testResult[b.id] ? (
-                <p className={testResult[b.id].ok ? "mt-1.5 text-[11.5px] text-muted-foreground" : "mt-1.5 text-[11.5px] text-destructive"} data-testid={`settings-tg-test-result-${b.id}`}>
+                <p className={testResult[b.id].ok ? "mt-1.5 text-xs text-muted-foreground" : "mt-1.5 text-xs text-destructive"} data-testid={`settings-tg-test-result-${b.id}`}>
                   {testResult[b.id].message}
                 </p>
               ) : null}
@@ -145,7 +145,7 @@ export function TelegramSettingsTab() {
           ))}
         </ul>
       )}
-      <p className="text-[11.5px] text-muted-foreground">Лимиты исходящих — 60 сообщений в час на бота, не чаще 1 сообщения в 3 секунды в один чат (решение этапа 22; сброс счётчиков — при перезапуске сервера).</p>
+      <p className="text-xs text-muted-foreground">Лимиты исходящих — 60 сообщений в час на бота, не чаще 1 сообщения в 3 секунды в один чат (решение этапа 22; сброс счётчиков — при перезапуске сервера).</p>
 
       <div className="space-y-2 border-t pt-3">
         <div className="section-label">{editingId ? "Правка бота" : "Новый бот"}</div>
@@ -173,7 +173,7 @@ export function TelegramSettingsTab() {
           <span className="text-[12.5px] text-muted-foreground">секунд (от 5 до 600; дефолт 10)</span>
           <Button size="sm" variant="secondary" data-testid="settings-tg-interval-save" onClick={saveInterval} disabled={saveSettings.isPending}>Сохранить интервал</Button>
         </div>
-        <p className="text-[11.5px] text-muted-foreground">
+        <p className="text-xs text-muted-foreground">
           Первый запуск бота ставит offset-курсор на конец очереди — накопившаяся история в CRM не заливается. Транспорт: long polling; webhook заявлен в конфигурации как задел (не реализован в этапе 22).
         </p>
       </div>
@@ -192,10 +192,10 @@ export function TelegramSettingsTab() {
           <span>Черновик ответа</span>
           <Switch checked={state.aiFlags.draft} onCheckedChange={(v) => toggleFlag("draft", v)} label="Флаг AI: черновик ответа" testId="settings-tg-flag-draft" />
         </div>
-        <p className="text-[11.5px] text-muted-foreground">Выключенная функция честно сообщает об отключении при нажатии кнопки во вкладке «Telegram».</p>
+        <p className="text-xs text-muted-foreground">Выключенная функция честно сообщает об отключении при нажатии кнопки во вкладке «Telegram».</p>
       </div>
       {feedback.text && (
-        <p role={feedback.kind === "alert" ? "alert" : "status"} className={feedback.kind === "alert" ? "text-[11.5px] text-destructive" : "text-[11.5px] text-muted-foreground"} data-testid="settings-tg-feedback">
+        <p role={feedback.kind === "alert" ? "alert" : "status"} className={feedback.kind === "alert" ? "text-xs text-destructive" : "text-xs text-muted-foreground"} data-testid="settings-tg-feedback">
           {feedback.text}
         </p>
       )}

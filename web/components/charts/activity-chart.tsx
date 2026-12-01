@@ -34,7 +34,7 @@ export function ActivityChart({ data }: { data: ActivityPoint[] }) {
             <YAxis tickLine={false} axisLine={false} width={40} tick={{ fill: "var(--muted-foreground)", fontSize: 12 }} />
             <Tooltip cursor={{ fill: "var(--accent-soft)" }} content={ChartTooltip} />
             <Bar dataKey="ai" name="ИИ" fill="var(--primary)" radius={[2, 2, 0, 0]} isAnimationActive={!reduced} />
-            <Bar dataKey="human" name="Человек" fill="var(--muted-foreground)" radius={[2, 2, 0, 0]} isAnimationActive={!reduced} />
+            <Bar dataKey="human" name="Человек" fill="var(--chart-human)" radius={[2, 2, 0, 0]} isAnimationActive={!reduced} />
           </BarChart>
         </ResponsiveContainer>
       </div>
@@ -44,7 +44,7 @@ export function ActivityChart({ data }: { data: ActivityPoint[] }) {
           ИИ
         </li>
         <li className="flex items-center gap-1.5">
-          <span className="size-2.5 rounded-[1px] bg-muted-foreground" />
+          <span className="size-2.5 rounded-[1px] bg-chart-human" />
           Человек
         </li>
       </ul>

@@ -1,9 +1,7 @@
 import { AlertTriangle, ArrowUpRight, type LucideIcon } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
-import { ru } from "@/lib/i18n/ru";
 
-/** Карточка-сводка. Нет данных — «—» и подсказка; критичное (эскалация) помечено иконкой и текстом, а не только цветом. */
+/** Карточка-сводка. Нет данных — «—» и подсказка; критичное (эскалация) помечено иконкой и текстом, а не только цветом. Плашка «Демо» — одна на странице, в PageHeader. */
 export function KpiCard({ label, value, hint, emptyHint, critical = false, icon: Icon }: {
   label: string;
   value: number | null;
@@ -18,7 +16,6 @@ export function KpiCard({ label, value, hint, emptyHint, critical = false, icon:
       <div className="mb-3 flex items-center gap-2">
         <Icon className="size-4 text-muted-foreground" aria-hidden />
         <span className="section-label">{label}</span>
-        <Badge className="ml-auto">{ru.placeholder.demo}</Badge>
       </div>
       <div className="font-data text-[30px] font-medium leading-none" aria-label={empty ? "нет данных" : undefined}>
         {empty ? "—" : value}
