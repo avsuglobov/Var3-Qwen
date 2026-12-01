@@ -77,7 +77,7 @@ export function AnalyticsView() {
         setTyping(false);
         setMessages((prev) => [
           ...prev,
-          { from: "ai", text: r.text, meta: r.source === "llm" ? `AI-РОП · ${r.model ?? r.provider ?? "LLM"}` : "AI-РОП · демо" }
+          { from: "ai", text: r.text, meta: `AI-РОП · ${r.model ?? r.provider ?? "LLM"}` }
         ]);
       })
       .catch((e: Error) => {

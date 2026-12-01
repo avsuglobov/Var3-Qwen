@@ -1,3 +1,4 @@
+import { SEED_DATA } from "@/lib/mock-data/seed";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -224,7 +225,7 @@ describe("импорт лидов в снимок (этап 9): апсерт п�
     { externalId: "22", name: "Сделка М", value: null }
   ];
   it("первый прогон создаёт лиды в первой воронке/стадии, у события подпись источника", async () => {
-    const api = createLocalApi({ storage: createMemoryStorage() });
+    const api = createLocalApi({ storage: createMemoryStorage(), seed: SEED_DATA });
     const res = await importExternalLeads(api.leads, "amo", leads, config);
     expect(res).toEqual({ created: 2, updated: 0 });
     const lead = await api.leads.get("ext-amo-21");
@@ -233,7 +234,7 @@ describe("импорт лидов в снимок (этап 9): апсерт п�
     expect(lead?.note).toContain("amoCRM · запись 21");
   });
   it("повторный прогон обновляет (новых 0), стадия, изменённая пользователем, не затирается", async () => {
-    const api = createLocalApi({ storage: createMemoryStorage() });
+    const api = createLocalApi({ storage: createMemoryStorage(), seed: SEED_DATA });
     await importExternalLeads(api.leads, "amo", leads, config);
     await api.leads.update("ext-amo-21", { stageId: "deal" }); // пользователь перенёс лид по канбану
     const res = await importExternalLeads(api.leads, "amo", [{ externalId: "21", name: "Сделка Л (обновлена)", value: 95_000 }], config);

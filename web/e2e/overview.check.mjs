@@ -7,7 +7,7 @@ import { apiReset, BASE, importSnapshot, launch, reporter, setFaults, startServe
 const { check, done } = reporter();
 
 async function main() {
-  const server = startServer();
+  const server = await startServer();
   let code = 1;
   try {
     await waitReady();
@@ -51,7 +51,10 @@ async function main() {
 
     // ---------- график
     await page.waitForSelector("[data-testid=activity-chart] .recharts-bar-rectangle");
-    check("график: 7 дней × 2 серии = 14 столбцов, без анимации-ошибок", (await page.locator("[data-testid=activity-chart] .recharts-bar-rectangle").count()) === 14);
+    // Этап 31: активность из реальных дат сообщений — столбцов столько, сколько ненулевых значений в API
+    const activityApi = await (await fetch(BASE + "/api/reference/activity")).json();
+    const expectedBars = activityApi.reduce((s, p) => s + (p.ai > 0 ? 1 : 0) + (p.human > 0 ? 1 : 0), 0);
+    check("график: 7 дней, столбцов — по ненулевым значениям серий (" + expectedBars + "), без анимации-ошибок", activityApi.length === 7 && (await page.locator("[data-testid=activity-chart] .recharts-bar-rectangle").count()) === expectedBars);
     check("график: таблица-дублёр для скринридеров (7 строк), легенда текстом «ИИ / Человек»", (await page.locator("[data-testid=activity] table tbody tr").count()) === 7 && /ИИ/.test(await text("[data-testid=activity]")) && /Человек/.test(await text("[data-testid=activity]")));
     const fills = await page.evaluate(() => [...document.querySelectorAll("[data-testid=activity-chart] .recharts-bar-rectangle path")].slice(0, 1).map((p) => getComputedStyle(p).fill));
     check("график: цвет столбцов ИИ — токен accent (rgb(184, 67, 26))", fills[0] === "rgb(184, 67, 26)", String(fills));
@@ -92,9 +95,9 @@ async function main() {
     for (let i = 0; i < 6 && (await page.locator("main [role=alert] button").count()) > 0; i++) { await page.locator("main [role=alert] button").first().click(); await page.waitForTimeout(700); }
     check("error → «Повторить» восстанавливает все карточки", (await page.locator("main [role=alert]").count()) === 0 && (await page.locator("[data-kpi]").count()) === 4 && (await rows.count()) === 8);
 
-    // ---------- повреждённое хранилище
+    // ---------- повреждённое хранилище: приложение стартует на чистом старте (этап 31)
     await reset(); await setFaults({ corrupt: true }); await open();
-    check("повреждённый файл хранилища: приложение стартует, лиды — демо, XSS-запись отброшена", (await kpi("Лиды за период").innerText()).includes("6") && (await page.locator("#pwn").count()) === 0 && (await steps.count()) === 7);
+    check("повреждённый файл хранилища: приложение стартует с пустой базой (KPI «—»), XSS-запись отброшена", (await kpi("Лиды за период").innerText()).includes("—") && (await page.locator("#pwn").count()) === 0);
 
     // ---------- кнопка «Обновить»
     await reset(); await setFaults({ latencyMs: 1200 }); await open();

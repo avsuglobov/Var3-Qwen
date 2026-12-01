@@ -27,7 +27,7 @@ import { apiItems, apiProfile, apiReset, BASE, launch, reporter, setFaults, star
 const { check, done } = reporter();
 
 async function main() {
-  const server = startServer();
+  const server = await startServer();
   let code = 1;
   try {
     await waitReady("/integrations");
@@ -65,7 +65,7 @@ async function main() {
     check("loading: скелетоны показаны, карточек ещё нет", (await page.locator("[aria-busy=true]").count()) >= 1 && (await page.locator("[data-testid=integrations-card]").count()) === 0);
     await page.waitForSelector("[data-testid=integrations-card]", { timeout: 8000 });
     await setFaults({ latencyMs: 0 });
-    check("success: 8 карточек, бейдж «Демо» у каждой", (await page.locator("[data-testid=integrations-card]").count()) === 8 && (await page.locator("[data-testid=integrations-card]:has-text('Демо')").count()) === 8);
+    check("success: 8 карточек, бейджей «Демо» нет (этап 31)", (await page.locator("[data-testid=integrations-card]").count()) === 8 && (await page.locator("[data-testid=integrations-card]:has-text('Демо')").count()) === 0);
     check("шапка: «Интеграции», «Подключение внешних сервисов и каналов»", (await page.locator("h1").innerText()) === "Интеграции" && /Подключение внешних сервисов и каналов/.test(await page.locator("main").innerText()));
     const amocrm = await page.locator("[data-testid=integrations-card][data-int=int-amocrm]").innerText();
     check("amoCRM: «Синхронизация сделок и контактов», «Подключено»", amocrm.includes("Синхронизация сделок и контактов") && amocrm.includes("Подключено") && !amocrm.includes("Не подключено"));
@@ -198,7 +198,7 @@ async function main() {
     check("7+7 вкладок: 14 после этапа 31 (добавлена «Биллинг»), активна «Профиль»", (await page.locator("[data-testid=settings-tabs] button").count()) === 14 && (await page.locator("[data-testid=settings-tab-profile]").getAttribute("aria-pressed")) === "true");
     check("профиль: «ВВ», «demo@ai-workspace», «UTC+3 Москва»", (await page.locator("[data-testid=settings-field-name]").inputValue()) === "ВВ" && (await page.locator("[data-testid=settings-field-email]").inputValue()) === "demo@ai-workspace" && (await page.locator("[data-testid=settings-field-tz]").inputValue()) === "UTC+3 Москва");
     await page.locator("[data-testid=settings-tab-company]").click();
-    check("компания: «Демо-компания», «demo.site», «Демо-описание.»", (await page.locator("[data-testid=settings-company-name]").inputValue()) === "Демо-компания" && (await page.locator("[data-testid=settings-company-site]").inputValue()) === "demo.site" && (await page.locator("[data-testid=settings-company-about]").inputValue()) === "Демо-описание.");
+    check("компания: «Наша компания», «demo.site», «Описание.»", (await page.locator("[data-testid=settings-company-name]").inputValue()) === "Наша компания" && (await page.locator("[data-testid=settings-company-site]").inputValue()) === "demo.site" && (await page.locator("[data-testid=settings-company-about]").inputValue()) === "Описание.");
     await page.locator("[data-testid=settings-tab-roles]").click();
     const rolesText = await page.locator("[data-testid=settings-roles]").innerText();
     check("роли: 3 строки — «Владелец/Полный», «Менеджер/Диалоги, CRM», «Бухгалтерия/Документы»", (await page.locator("[data-testid=settings-role-row]").count()) === 3 && rolesText.includes("Владелец") && rolesText.includes("Диалоги, CRM") && rolesText.includes("Документы"));
@@ -291,7 +291,7 @@ async function main() {
 
     await page.locator("[data-testid=settings-tab-tariff]").click();
     const tariffText = await page.locator("main").innerText();
-    check("тариф: «Тариф: Демо», цены скрыты, есть выбор и сохранение (этап 7)", tariffText.includes("Тариф: Демо") && tariffText.includes("Цены не показываются (демо)") && (await page.locator("[data-testid=settings-tariff-select]").count()) === 1 && (await page.locator("[data-testid=settings-tariff-save]").count()) === 1 && (await page.locator("[data-testid=settings-tariff-select] option").count()) === 3);
+    check("тариф: «Тариф: Пробный», цены скрыты, есть выбор и сохранение (этап 7)", tariffText.includes("Тариф: Пробный") && tariffText.includes("Цены не показываются") && (await page.locator("[data-testid=settings-tariff-select]").count()) === 1 && (await page.locator("[data-testid=settings-tariff-save]").count()) === 1 && (await page.locator("[data-testid=settings-tariff-select] option").count()) === 3);
     await page.locator("[data-testid=settings-tariff-select]").selectOption("Базовый");
     await page.locator("[data-testid=settings-tariff-save]").click();
     await page.waitForFunction(() => document.querySelector("[data-testid=settings-tariff-feedback]")?.textContent?.includes("Тариф сохранён"), { timeout: 8000 });
@@ -299,13 +299,13 @@ async function main() {
     await open("/settings");
     await page.locator("[data-testid=settings-tab-tariff]").click();
     check("перезагрузка: тариф «Базовый» сохранён", /Тариф: Базовый/.test(await page.locator("[data-testid=settings-tariff-name]").innerText()) && (await page.locator("[data-testid=settings-tariff-save]").isDisabled()));
-    await page.locator("[data-testid=settings-tariff-select]").selectOption("Демо");
-    check("возврат к сиду: кнопка активна при изменении, «Тариф: Демо» до сохранения", /Тариф: Демо/.test(await page.locator("[data-testid=settings-tariff-name]").innerText()) && !(await page.locator("[data-testid=settings-tariff-save]").isDisabled()));
+    await page.locator("[data-testid=settings-tariff-select]").selectOption("Пробный");
+    check("возврат к сиду: кнопка активна при изменении, «Тариф: Пробный» до сохранения", /Тариф: Пробный/.test(await page.locator("[data-testid=settings-tariff-name]").innerText()) && !(await page.locator("[data-testid=settings-tariff-save]").isDisabled()));
 
     // вкладка «Данные»: экспорт → импорт → битый файл → сброс
     await page.locator("[data-testid=settings-tab-data]").click();
     const dataText = await page.locator("main").innerText();
-    check("данные: «Экспорт в JSON», «Импорт из JSON», «Сбросить к демо», подсказка про хранилище", dataText.includes("Экспорт в JSON") && dataText.includes("Импорт из JSON") && dataText.includes("Сбросить к демо") && /Данные хранятся на сервере приложения \(\.data\/db\.json\)/.test(dataText));
+    check("данные: «Экспорт», «Импорт», «Загрузить демо-данные», «Очистить данные», подсказка про хранилище (этап 31)", dataText.includes("Экспорт в JSON") && dataText.includes("Импорт из JSON") && dataText.includes("Загрузить демо-данные") && dataText.includes("Очистить данные") && /Данные хранятся на сервере приложения \(\.data\/db\.json\)/.test(dataText));
     const downloadPromise = page.waitForEvent("download", { timeout: 8000 });
     await page.locator("[data-testid=settings-export]").click();
     const download = await downloadPromise;
@@ -326,15 +326,19 @@ async function main() {
     await page.locator("[data-testid=settings-import-input]").setInputFiles(bad);
     await page.waitForFunction(() => document.querySelector("[data-testid=settings-data-feedback]")?.textContent?.includes("корректным JSON"), { timeout: 8000 });
     check("битый файл: ошибка «Файл не является корректным JSON» (role=alert)", (await page.locator("[data-testid=settings-data-feedback]").getAttribute("role")) === "alert");
+    // этап 31: «Очистить» → чистый старт; «Загрузить демо-данные» → демо-режим с плашкой
     await page.locator("[data-testid=settings-reset]").click();
-    await page.waitForFunction(() => document.querySelector("[data-testid=settings-data-feedback]")?.textContent?.includes("Данные сброшены к демо"), { timeout: 8000 });
-    check("сброс: «Данные сброшены к демо», профиль вернулся к сиду", (await profileOf())?.name === "Демо-компания");
+    await page.waitForFunction(() => document.querySelector("[data-testid=settings-data-feedback]")?.textContent?.includes("Данные очищены"), { timeout: 8000 });
+    check("очистка: «Данные очищены — чистый старт», профиль пуст, демо-режим выключен", (await profileOf())?.name === "" && (await profileOf())?.demoMode !== true);
+    await page.locator("[data-testid=settings-demo]").click();
+    await page.waitForFunction(() => document.querySelector("[data-testid=settings-data-feedback]")?.textContent?.includes("Демо-данные загружены"), { timeout: 8000 });
+    check("демо-режим: данные загружены явной кнопкой, флаг demoMode в профиле", (await profileOf())?.name === "Наша компания" && (await profileOf())?.demoMode === true);
 
     // ================= Помощь
     await open("/help");
     check("шапка: «Помощь», «Поддержка и чат обучения»", (await page.locator("h1").innerText()) === "Помощь" && /Поддержка и чат обучения/.test(await page.locator("main").innerText()));
     const supportText = await page.locator("main").innerText();
-    check("поддержка: «Чат с поддержкой» + «Демо», «Email» + «Подключается на бэкенде», «База статей»", supportText.includes("Чат с поддержкой") && supportText.includes("Email") && supportText.includes("Подключается на бэкенде") && supportText.includes("База статей"));
+    check("поддержка: «Чат с поддержкой» + «В разработке», «Email» + «Подключается на бэкенде», «База статей»", supportText.includes("Чат с поддержкой") && supportText.includes("В разработке") && supportText.includes("Подключается на бэкенде") && supportText.includes("База статей"));
     const initial = await page.locator("[data-testid=help-msg-ai]").first().innerText();
     check("чат обучения: приветствие с «AI-сотрудника» (переименование «ИИ-»)", initial.includes("настроить AI-сотрудника") && !initial.includes("ИИ-"));
     await page.locator("[data-testid=help-input]").fill("какая цена тарифа?");
@@ -342,17 +346,17 @@ async function main() {
     check("сообщение появилось в чате («Вы»)", (await page.locator("[data-testid=help-msg-human]").count()) === 1);
     await page.waitForSelector("[data-testid=help-typing]", { timeout: 2000 });
     check("«Помощь печатает…» показано", true);
-    await page.waitForSelector("[data-testid=help-msg-ai]:not(:has-text('настроить AI-сотрудника'))", { timeout: 3000 });
-    const aiText = await page.locator("[data-testid=help-msg-ai]").last().innerText();
-    check("ответ по сценарию о тарифах (scriptedReply)", /тариф/.test(aiText) && /демо/.test(aiText));
+    // этап 31: демо-сценарии ответов убраны — честное «в разработке»
+    await page.waitForSelector("[data-testid=help-msg-ai]:has-text('в разработке')", { timeout: 3000 });
+    check("этап 31: чат обучения отвечает «в разработке»", true);
     const before = await page.locator("[data-testid=help-msg-human]").count();
     await page.locator("[data-testid=help-send]").click();
     await page.waitForTimeout(300);
     check("пустое сообщение не отправляется", (await page.locator("[data-testid=help-msg-human]").count()) === before);
     await page.locator("[data-testid=help-input]").fill("спасибо");
     await page.keyboard.press("Enter");
-    await page.waitForSelector("[data-testid=help-msg-ai]:has-text('Принял, благодарю')", { timeout: 3000 });
-    check("Enter отправляет, второй ответ по сценарию", (await page.locator("[data-testid=help-msg-human]").count()) === 2);
+    await page.waitForFunction(() => document.querySelectorAll("[data-testid=help-msg-human]").length === 2, { timeout: 3000 });
+    check("Enter отправляет; ответ — снова честное «в разработке» (этап 31)", (await page.locator("[data-testid=help-msg-ai]").count()) >= 2);
 
     // ================= overflow и контраст (все три раздела)
     const over = [];
@@ -738,11 +742,11 @@ async function main() {
     await page.waitForSelector("[data-testid=settings-caldav-empty]", { timeout: 8000 });
     check("этап 24: удаление аккаунта возвращает пустое состояние (не мусорим соседним наборам)", true);
 
-    // этап 16: AI-маршруты — без блока ai честный scripted-fallback; недоступный провайдер — честная 503; ключ только маской
+    // этап 16 + 31: AI-маршруты — без блока ai честная 503 «в разработке»; недоступный провайдер — честная 503; ключ только маской
     const stAi0 = await fetch(BASE + "/api/ai/status").then((r) => r.json());
     check("этап 16: /api/ai/status без блока ai — провайдер не настроен", stAi0.configured === false && stAi0.apiKeyMask === null);
-    const repAi0 = await fetch(BASE + "/api/ai/reply", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ scope: "boss", message: "какая цена тарифа?" }) }).then((r) => r.json());
-    check("этап 16: /api/ai/reply без провайдера — демо-ответ с пометкой «не LLM»", repAi0.source === "scripted" && /демо/.test(repAi0.note) && /не LLM/.test(repAi0.note));
+    const repAi0 = await fetch(BASE + "/api/ai/reply", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ scope: "boss", message: "какая цена тарифа?" }) });
+    check("этап 31: /api/ai/reply без провайдера — 503 «в разработке»", repAi0.status === 503 && (await repAi0.json()).message.includes("в разработке"));
     fs.mkdirSync(path.join(process.cwd(), ".data"), { recursive: true });
     fs.writeFileSync(path.join(process.cwd(), ".data", "secrets.json"), JSON.stringify({ version: 1, credentials: {}, ai: { provider: "openai", baseUrl: "http://127.0.0.1:9/v1", apiKey: "test-key-1234567890", model: "test-model" } }), { mode: 0o600 });
     const stAi1 = await fetch(BASE + "/api/ai/status").then((r) => r.json());
@@ -751,8 +755,8 @@ async function main() {
     const repFailBody = await repFail.json();
     check("этап 16: недоступный LLM — 503 unavailable с честной причиной, демо-подмены нет", repFail.status === 503 && repFailBody.code === "unavailable" && /недоступен/.test(repFailBody.message));
     fs.rmSync(path.join(process.cwd(), ".data", "secrets.json"), { force: true }); // возврат к открытому режиму для остальных наборов
-    const repAi2 = await fetch(BASE + "/api/ai/reply", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ scope: "boss", message: "какая цена тарифа?" }) }).then((r) => r.json());
-    check("этап 16: после удаления блока ai снова демо-режим", repAi2.source === "scripted");
+    const repAi2 = await fetch(BASE + "/api/ai/reply", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ scope: "boss", message: "какая цена тарифа?" }) });
+    check("этап 31: после удаления блока ai снова честная ошибка «в разработке»", repAi2.status === 503);
 
     // этап 31: биллинг-заглушка — карта (маской), счёт, QR-SVG, публичная /pay/<id> с «Я оплатил», подтверждение владельцем
     await page.locator("[data-testid=settings-tab-billing]").click();

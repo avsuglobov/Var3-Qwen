@@ -15,7 +15,7 @@ export function PagePlaceholder({ id }: { id: string }) {
           <h2 id={`ph-${id}`} className="text-base">
             {ru.placeholder.soon} {item.stage}
           </h2>
-          <Badge>{ru.placeholder.demo}</Badge>
+          <Badge>{ru.placeholder.wip}</Badge>
         </div>
         <p className="text-sm text-muted-foreground">
           {ru.placeholder.reference} «{item.label}» (папка <code className="font-data text-[13px]">download</code>).

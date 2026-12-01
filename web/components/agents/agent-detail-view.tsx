@@ -17,7 +17,6 @@ import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/state";
 import { useAgents, useChannels, useUpdateAgent } from "@/lib/api/hooks";
-import { ru } from "@/lib/i18n/ru";
 import { ROLE_LABELS } from "@/lib/selectors/agents";
 import type { AgentRole } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -103,7 +102,6 @@ export function AgentDetailView({ agentId }: { agentId: string }) {
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <AgentStatus status={agent.status} data-testid="agent-status" />
         <Badge>Роль: {ROLE_LABELS[agent.role as AgentRole]}</Badge>
-        <Badge>{ru.placeholder.demo}</Badge>
       </div>
 
       <div role="tablist" aria-label="Вкладки сотрудника" className="flex min-w-0 flex-wrap gap-1 border-b border-border">

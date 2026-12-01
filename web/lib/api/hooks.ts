@@ -314,11 +314,20 @@ export function useImportData() {
   });
 }
 
-/** Сброс к демо-фикстурам: все запросы обновляются после подтверждения адаптером. */
+/** Полная очистка данных (этап 31): чистый старт; все запросы обновляются после подтверждения адаптером. */
 export function useResetData() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: () => getApi().data.reset(),
+    onSettled: () => qc.invalidateQueries()
+  });
+}
+
+/** Демо-режим (этап 31): явная загрузка демонстрационных данных; все запросы обновляются после подтверждения. */
+export function useLoadDemoData() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => getApi().data.loadDemo(),
     onSettled: () => qc.invalidateQueries()
   });
 }

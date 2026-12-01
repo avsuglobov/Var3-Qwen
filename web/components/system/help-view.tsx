@@ -6,7 +6,6 @@ import { PageHeader } from "@/components/layout/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { scriptedReply } from "@/lib/scripted-reply";
 import { HELP_INITIAL, HELP_WHO } from "@/lib/selectors/system";
 import { cn } from "@/lib/utils";
 
@@ -44,7 +43,8 @@ export function HelpView() {
     setTyping(true);
     timerRef.current = setTimeout(() => {
       setTyping(false);
-      setMessages((prev) => [...prev, { from: "ai", text: scriptedReply(text), meta: HELP_WHO }]);
+      // Этап 31 «Чистый старт»: демо-сценарии ответов убраны — честное «в разработке».
+      setMessages((prev) => [...prev, { from: "ai", text: "Чат обучения — в разработке. Вопросы по работе с приложением направляйте в каналы поддержки.", meta: HELP_WHO }]);
     }, 900);
   };
 
@@ -63,7 +63,7 @@ export function HelpView() {
                   Чат с поддержкой
                 </span>
                 <Badge variant="outline" className="text-xs">
-                  Демо
+                  В разработке
                 </Badge>
               </div>
               <div className="flex min-w-0 flex-wrap items-center gap-2">

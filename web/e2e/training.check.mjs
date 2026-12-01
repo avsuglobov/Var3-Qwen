@@ -20,7 +20,7 @@ import { apiItems, apiReset, BASE, launch, reporter, startServer, waitReady } fr
 const { check, done } = reporter();
 
 async function main() {
-  const server = startServer();
+  const server = await startServer();
   let code = 1;
   try {
     await waitReady("/training");

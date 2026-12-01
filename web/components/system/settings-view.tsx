@@ -3,11 +3,13 @@
 import { AlertTriangle, Clock, Download, RefreshCw, Upload } from "lucide-react";
 import { useRef, useState } from "react";
 import { PageHeader } from "@/components/layout/page-header";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
-import { useAddCalendarAccount, useAuthStatus, useBootstrapAdmin, useCalendarAccounts, useCalendarSync, useChannels, useCompanyProfile, useCreateUser, useDeleteCalendarAccount, useDeleteUser, useEventsCenter, useExportData, useImportData, useLogout, useNotifySettings, usePatchUser, useResetData, useSaveCompanyProfile, useSaveSmtp, useSaveWebhooks, useSetEventToggle, useSetNotifyToggle, useTestNotification, useUpdateCalendarAccount, useUsers } from "@/lib/api/hooks";
+import { useAddCalendarAccount, useAuthStatus, useBootstrapAdmin, useCalendarAccounts, useCalendarSync, useChannels, useCompanyProfile, useCreateUser, useDeleteCalendarAccount, useDeleteUser, useEventsCenter, useExportData, useImportData, useLoadDemoData, useLogout, useNotifySettings, usePatchUser, useResetData, useSaveCompanyProfile, useSaveSmtp, useSaveWebhooks, useSetEventToggle, useSetNotifyToggle, useTestNotification, useUpdateCalendarAccount, useUsers } from "@/lib/api/hooks";
 import type { PublicUser } from "@/lib/api/hooks";
+import { ru } from "@/lib/i18n/ru";
 import { MailSettingsTab } from "@/components/system/mail-settings-tab";
 import { TelegramSettingsTab } from "@/components/system/telegram-settings-tab";
 import { WorkflowsSettingsTab } from "@/components/system/workflows-settings-tab";
@@ -85,7 +87,7 @@ function ProfileTab() {
       <Field label="Имя" value={name} onChange={setName} id="settings-name" testId="settings-field-name" />
       <Field label="Email" value={email} onChange={setEmail} id="settings-email" testId="settings-field-email" />
       <Field label="Часовой пояс" value={tz} onChange={setTz} id="settings-tz" testId="settings-field-tz" />
-      <p className="text-xs text-muted-foreground">Сохранение профиля появится вместе с реальным бэкендом (в прототипе — «скоро»).</p>
+      <p className="text-xs text-muted-foreground">Сохранение профиля учётной записи — <Badge variant="outline" className="align-middle text-xs">{ru.placeholder.wip}</Badge></p>
       {/* Этап 15→18: завершить сессию — приложение закрывается экраном входа. */}
       <div className="flex items-center justify-between gap-3 rounded-sm border border-input p-3" data-testid="settings-lock">
         <div className="min-w-0">
@@ -782,7 +784,7 @@ function TariffTab({ profileQ }: { profileQ: { data?: CompanyProfile; isPending:
       ) : null}
       <p className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
         <Clock className="size-3.5" aria-hidden />
-        Цены не показываются (демо). Смена тарифа сохраняется в данных приложения; биллинг — внешний сервис, в демо не подключён.
+        Цены не показываются. Смена тарифа сохраняется в данных приложения; биллинг — внешний сервис, в разработке.
       </p>
     </div>
   );
@@ -794,6 +796,7 @@ function DataTab() {
   const exportData = useExportData();
   const importData = useImportData();
   const resetData = useResetData();
+  const loadDemo = useLoadDemoData();
   const [feedback, setFeedback] = useState<{ text: string; kind: "status" | "alert" }>({ text: "", kind: "status" });
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -819,7 +822,13 @@ function DataTab() {
 
   const onReset = (): void =>
     resetData.mutate(undefined, {
-      onSuccess: () => onFeedback("Данные сброшены к демо"),
+      onSuccess: () => onFeedback("Данные очищены — чистый старт"),
+      onError: (e) => onFeedback(e.message, "alert")
+    });
+
+  const onDemo = (): void =>
+    loadDemo.mutate(undefined, {
+      onSuccess: () => onFeedback("Демо-данные загружены — разделы заполнены примерами"),
       onError: (e) => onFeedback(e.message, "alert")
     });
 
@@ -868,12 +877,22 @@ function DataTab() {
         <div className="border-t border-border" aria-hidden />
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
-            <div className="text-[13.5px] font-medium">Сбросить к демо</div>
-            <div className="text-xs text-muted-foreground">Вернуть исходные фикстуры</div>
+            <div className="text-[13.5px] font-medium">Демо-данные</div>
+            <div className="text-xs text-muted-foreground">Заполнить разделы демонстрационными примерами (плашка «Демо» в шапке)</div>
+          </div>
+          <Button variant="secondary" size="sm" onClick={onDemo} disabled={loadDemo.isPending} data-testid="settings-demo">
+            <Download className="size-4" aria-hidden />
+            Загрузить демо-данные
+          </Button>
+        </div>
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div className="text-[13.5px] font-medium">Очистить данные</div>
+            <div className="text-xs text-muted-foreground">Чистый старт: удалить все записи из всех разделов</div>
           </div>
           <Button variant="destructive" size="sm" onClick={onReset} disabled={resetData.isPending} data-testid="settings-reset">
             <RefreshCw className="size-4" aria-hidden />
-            Сбросить
+            Очистить
           </Button>
         </div>
         <p className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">

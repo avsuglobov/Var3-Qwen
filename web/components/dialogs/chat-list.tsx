@@ -1,8 +1,6 @@
 "use client";
 
 import { ChannelGlyph } from "@/components/agents/channel-icon";
-import { Badge } from "@/components/ui/badge";
-import { ru } from "@/lib/i18n/ru";
 import type { Channel, Conversation } from "@/lib/schemas";
 import { cn } from "@/lib/utils";
 
@@ -19,7 +17,6 @@ export function ChatList({ conversations, channels, selectedId, onSelect, classN
     <div className={cn("flex min-w-0 flex-col overflow-hidden rounded-sm border border-border bg-card", className)} data-testid="chat-list">
       <div className="flex items-center justify-between border-b border-border px-4 py-3">
         <span className="section-label">Входящие</span>
-        <Badge>{ru.placeholder.demo}</Badge>
       </div>
       <div className="max-h-[420px] min-w-0 overflow-y-auto">
         {conversations.map((c) => {
