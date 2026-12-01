@@ -360,6 +360,15 @@ async function main() {
     await page.waitForFunction(() => document.querySelectorAll("[data-testid=help-msg-human]").length === 2, { timeout: 3000 });
     check("Enter отправляет; ответ — снова честное «в разработке» (этап 31)", (await page.locator("[data-testid=help-msg-ai]").count()) >= 2);
 
+    // ================= этап 32: инвентарь «В разработке» — карточка «Статус функций» из реестра lib/wip.ts
+    check("этап 32: «Статус функций» — обе группы на месте", (await page.locator("[data-testid=help-status-wip]").count()) === 1 && (await page.locator("[data-testid=help-status-setup]").count()) === 1);
+    const wipPoints = await page.locator("[data-testid=help-status] li[data-testid^=help-status-]").count();
+    check("этап 32: в реестре 12 пунктов (8 «В разработке» + 4 «Требует настройки»)", wipPoints === 12);
+    const statusText = await page.locator("[data-testid=help-status]").innerText();
+    check("этап 32: ключевые пункты «В разработке» — чат поддержки, профиль, аналитика, биллинг, вебхуки", ["Чат с поддержкой", "Сохранение профиля учётной записи", "«Качество цепочки» и «Разбор диалогов»", "Внешний биллинг-сервис", "Входящие вебхуки"].every((s) => statusText.includes(s)));
+    check("этап 32: ключевые пункты «Требует настройки» — LLM, amoCRM, адаптеры, email поддержки", ["Ответы ИИ (LLM)", "Живая обкатка amoCRM", "Адаптеры части интеграций", "Email поддержки"].every((s) => statusText.includes(s)));
+    check("этап 32: пояснения честные — без устаревших «вместе с разделом…»", !statusText.includes("вместе с разделом") && statusText.includes("этап 34") && statusText.includes("secrets.json"));
+
     // ================= overflow и контраст (все три раздела)
     const over = [];
     for (const theme of ["light", "dark"]) {

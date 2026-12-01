@@ -5,9 +5,11 @@ import { ChannelChip } from "@/components/agents/channel-icon";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/state";
 import type { Agent, Channel } from "@/lib/schemas";
+import { wipItem } from "@/lib/wip";
 
-/** Вкладка «Каналы»: подключённые каналы. Подключение новых появится на этапе интеграций (этап 8). */
+/** Вкладка «Каналы»: подключённые каналы. Пометка и её текст — из реестра lib/wip.ts (этап 32). */
 export function AgentChannelsCard({ agent, channels }: { agent: Agent; channels: readonly Channel[] }) {
+  const wip = wipItem("agent-channels");
   const byId = new Map(channels.map((c) => [c.id, c]));
   const connected = agent.channels.map((id) => byId.get(id)).filter((c) => c !== undefined);
   return (
@@ -21,11 +23,11 @@ export function AgentChannelsCard({ agent, channels }: { agent: Agent; channels:
         </div>
       )}
       <div className="flex items-center gap-3 border-t border-border pt-3">
-        <Button variant="secondary" size="sm" disabled title="В разработке">
+        <Button variant="secondary" size="sm" disabled title={wip.marker}>
           <Plus aria-hidden />
           Подключить канал
         </Button>
-        <span className="text-xs text-muted-foreground">В разработке — вместе с разделом «Интеграции»</span>
+        <span className="text-xs text-muted-foreground" data-testid="agent-channels-wip">{wip.marker}</span>
       </div>
     </div>
   );
