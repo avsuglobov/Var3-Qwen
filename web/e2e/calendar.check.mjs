@@ -65,7 +65,13 @@ async function main() {
     check("шапка: «Календарь», заголовок «" + MONTHS[m] + " " + y + "», навигация и «.ics»", (await page.locator("h1").innerText()) === "Календарь" && (await page.locator("[data-testid=calendar-title]").innerText()).includes(MONTHS[m]) && (await page.locator("[data-testid=calendar-export]").count()) === 1);
     check("сетка: дни недели Пн…Вс", (await page.locator("[data-testid=calendar-grid]").innerText()).includes("Пн") && (await page.locator("[data-testid=calendar-grid]").innerText()).includes("Вс"));
     check("сегодня выделен как ячейка с текущей датой", (await page.locator(`[data-testid=calendar-cell][data-date="${today}"]`).count()) === 1);
-    check("16 ноября — две точки (звонок + срок), 17/18/19 — по одной", (await page.locator("[data-testid=calendar-cell][data-date='2026-11-16'] [data-testid=calendar-dots] > span").count()) === 2 && (await page.locator("[data-testid=calendar-cell][data-date='2026-11-17'] [data-testid=calendar-dots] > span").count()) === 1 && (await page.locator("[data-testid=calendar-cell][data-date='2026-11-18'] [data-testid=calendar-dots] > span").count()) === 1 && (await page.locator("[data-testid=calendar-cell][data-date='2026-11-19'] [data-testid=calendar-dots] > span").count()) === 1);
+    // сид-события лежат в ноябре 2026 — набор даты-независим: сначала доходим до ноября,
+    // сколько бы месяцев от «сегодня» ни было (набор можно запускать в любой день года)
+    const SEED_Y = 2026, SEED_M = 10; // ноябрь, 0-based
+    const delta = (y - SEED_Y) * 12 + (m - SEED_M);
+    const stepBtn = delta > 0 ? "[data-testid=calendar-prev]" : "[data-testid=calendar-next]";
+    for (let i = 0; i < Math.abs(delta); i++) { await page.locator(stepBtn).click(); await page.waitForTimeout(80); }
+    check("ноябрь 2026 (месяц сида): «16 ноября» — две точки (звонок + срок), 17/18/19 — по одной", (await page.locator("[data-testid=calendar-title]").innerText()).includes("Ноябрь") && (await page.locator("[data-testid=calendar-cell][data-date='2026-11-16'] [data-testid=calendar-dots] > span").count()) === 2 && (await page.locator("[data-testid=calendar-cell][data-date='2026-11-17'] [data-testid=calendar-dots] > span").count()) === 1 && (await page.locator("[data-testid=calendar-cell][data-date='2026-11-18'] [data-testid=calendar-dots] > span").count()) === 1 && (await page.locator("[data-testid=calendar-cell][data-date='2026-11-19'] [data-testid=calendar-dots] > span").count()) === 1);
 
     // ---------- ближайшие события: сортировка и метки
     const upText = await page.locator("[data-testid=calendar-upcoming]").innerText();
@@ -77,10 +83,10 @@ async function main() {
     check("срок EV-2 без длительности: «2026-11-16 · 18:00 · Менеджер»", (await page.locator("[data-testid=calendar-event][data-event=EV-2]").innerText()).includes("2026-11-16 · 18:00 · Менеджер"));
     check("блок «Ближайшие события» с бейджем «Демо»", upText.length > 0 && /Демо/.test(await page.locator("main").innerText()));
 
-    // ---------- навигация месяцев
+    // ---------- навигация месяцев (от ноября сида: prev → октябрь, prev ×2 → сентябрь)
     await page.locator("[data-testid=calendar-prev]").click();
     await page.waitForTimeout(120);
-    check("prev: предыдущий месяц «Октябрь " + y + "»", (await page.locator("[data-testid=calendar-title]").innerText()).includes("Октябрь"));
+    check("prev: предыдущий месяц «Октябрь 2026»", (await page.locator("[data-testid=calendar-title]").innerText()).includes("Октябрь"));
     await page.locator("[data-testid=calendar-prev]").click();
     await page.waitForTimeout(120);
     check("prev ×2: «Сентябрь», событий в сетке нет", (await page.locator("[data-testid=calendar-title]").innerText()).includes("Сентябрь") && (await page.locator("[data-testid=calendar-cell] [data-testid=calendar-dots]").count()) === 0);
