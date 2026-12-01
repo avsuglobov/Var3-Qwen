@@ -69,7 +69,7 @@ export function SettingsView() {
       </div>
 
       <Card className="max-w-[640px]">
-        <CardContent>{tab === "profile" ? <ProfileTab /> : tab === "company" ? <CompanyTab /> : tab === "roles" ? <RolesTab /> : tab === "channels" ? <ChannelsTab channelsQ={channelsQ} /> : tab === "notifications" ? <NotificationsTab /> : tab === "mail" ? <MailSettingsTab /> : tab === "telegram" ? <TelegramSettingsTab /> : tab === "calendar" ? <CalendarSettingsTab /> : tab === "workflows" ? <WorkflowsSettingsTab /> : tab === "api" ? <ApiSettingsTab /> : tab === "security" ? <SecuritySettingsTab /> : tab === "billing" ? <BillingSettingsTab /> : tab === "tariff" ? <TariffTab profileQ={profileQ} /> : <DataTab />}</CardContent>
+        <CardContent>{tab === "profile" ? <ProfileTab /> : tab === "company" ? <CompanyTab profileQ={profileQ} /> : tab === "roles" ? <RolesTab /> : tab === "channels" ? <ChannelsTab channelsQ={channelsQ} /> : tab === "notifications" ? <NotificationsTab /> : tab === "mail" ? <MailSettingsTab /> : tab === "telegram" ? <TelegramSettingsTab /> : tab === "calendar" ? <CalendarSettingsTab /> : tab === "workflows" ? <WorkflowsSettingsTab /> : tab === "api" ? <ApiSettingsTab /> : tab === "security" ? <SecuritySettingsTab /> : tab === "billing" ? <BillingSettingsTab /> : tab === "tariff" ? <TariffTab profileQ={profileQ} /> : <DataTab />}</CardContent>
       </Card>
     </div>
   );
@@ -104,13 +104,34 @@ function ProfileTab() {
 
 /* ----------------------------------------------------------- Компания */
 
-function CompanyTab() {
-  const [name, setName] = useState<string>(SETTINGS_DEFAULTS.companyName);
+/**
+ * Вкладка «Компания»: название и описание подставляются из профиля компании
+ * (GET /api/company-profile — те же данные, что в «Хранилище»; этап 31: без пустых
+ * заглушек при заполненном профиле). Сайт — локальное значение пользователя.
+ */
+function CompanyTab({ profileQ }: { profileQ: { data?: CompanyProfile; isPending: boolean; isError: boolean; error: Error | null } }) {
+  const [name, setName] = useState<string | null>(null);
   const [site, setSite] = useState<string>(SETTINGS_DEFAULTS.companySite);
-  const [about, setAbout] = useState<string>(SETTINGS_DEFAULTS.companyAbout);
+  const [about, setAbout] = useState<string | null>(null);
+
+  if (profileQ.isPending) {
+    return (
+      <p className="text-[13px] text-muted-foreground" aria-busy="true">
+        Загрузка описания компании…
+      </p>
+    );
+  }
+  if (profileQ.isError) {
+    return (
+      <p role="alert" className="text-[13px] text-destructive">
+        {profileQ.error?.message ?? "Не удалось загрузить профиль"}
+      </p>
+    );
+  }
+
   return (
     <div className="space-y-3">
-      <Field label="Название" value={name} onChange={setName} id="settings-company-name" testId="settings-company-name" />
+      <Field label="Название" value={name ?? profileQ.data?.name ?? ""} onChange={setName} id="settings-company-name" testId="settings-company-name" />
       <Field label="Сайт" value={site} onChange={setSite} id="settings-company-site" testId="settings-company-site" />
       <div className="space-y-1.5">
         <label htmlFor="settings-company-about" className="text-[13px] font-medium text-muted-foreground">
@@ -118,7 +139,7 @@ function CompanyTab() {
         </label>
         <textarea
           id="settings-company-about"
-          value={about}
+          value={about ?? profileQ.data?.about ?? ""}
           rows={3}
           maxLength={2000}
           onChange={(e) => setAbout(e.target.value)}

@@ -198,7 +198,9 @@ async function main() {
     check("7+7 вкладок: 14 после этапа 31 (добавлена «Биллинг»), активна «Профиль»", (await page.locator("[data-testid=settings-tabs] button").count()) === 14 && (await page.locator("[data-testid=settings-tab-profile]").getAttribute("aria-pressed")) === "true");
     check("профиль: «ВВ», «demo@ai-workspace», «UTC+3 Москва»", (await page.locator("[data-testid=settings-field-name]").inputValue()) === "ВВ" && (await page.locator("[data-testid=settings-field-email]").inputValue()) === "demo@ai-workspace" && (await page.locator("[data-testid=settings-field-tz]").inputValue()) === "UTC+3 Москва");
     await page.locator("[data-testid=settings-tab-company]").click();
-    check("компания: «Наша компания», «demo.site», «Описание.»", (await page.locator("[data-testid=settings-company-name]").inputValue()) === "Наша компания" && (await page.locator("[data-testid=settings-company-site]").inputValue()) === "demo.site" && (await page.locator("[data-testid=settings-company-about]").inputValue()) === "Описание.");
+    // этап 31: поля «Компания» подставлены из профиля компании (те же данные, что в «Хранилище»); сайт — локальное поле
+    await page.locator("[data-testid=settings-company-name]").waitFor({ state: "visible", timeout: 8000 });
+    check("компания: «Наша компания», «demo.site», о компании — из профиля", (await page.locator("[data-testid=settings-company-name]").inputValue()) === "Наша компания" && (await page.locator("[data-testid=settings-company-site]").inputValue()) === "demo.site" && (await page.locator("[data-testid=settings-company-about]").inputValue()).startsWith("Описание деятельности"));
     await page.locator("[data-testid=settings-tab-roles]").click();
     const rolesText = await page.locator("[data-testid=settings-roles]").innerText();
     check("роли: 3 строки — «Владелец/Полный», «Менеджер/Диалоги, CRM», «Бухгалтерия/Документы»", (await page.locator("[data-testid=settings-role-row]").count()) === 3 && rolesText.includes("Владелец") && rolesText.includes("Диалоги, CRM") && rolesText.includes("Документы"));
@@ -536,6 +538,12 @@ async function main() {
     check("этап 23: секция «Шина событий» в Настройках — 10 кодов с тумблерами колокольчика (этап 24 добавил event.reminder, этап 26 — doc.summary.ready)", (await page.locator("[data-testid=settings-events-bus] [role=switch][data-testid^=bus-bell-]").count()) === 10);
     // этап 24: тумблеров уведомлений стало 7 — добавлен «Дедлайн задачи» (включён по умолчанию)
     check("этап 24: тумблер «Дедлайн задачи» в «Уведомлениях» (6-й переключатель, включён)", (await page.locator("[data-testid^=settings-sw-]").count()) === 6);
+
+    // этап 31: reset этапа 18 очистил базу (reset = чистый старт, не автодемо) — демо-записи для
+    // секций «Автоматизации» и «Календарь» возвращают явной загрузкой; секреты (шина, SMTP, 2FA,
+    // календари) хранятся вне снимка и не затрагиваются
+    await apiReset();
+    await page.reload({ waitUntil: "networkidle" });
 
     // этап 27: вкладка «Автоматизации» — конструктор правил «триггер → условие → действие»,
     // ручной прогон (действие + журнал), переключение, удаление
