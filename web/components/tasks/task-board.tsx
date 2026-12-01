@@ -51,7 +51,7 @@ export function TaskBoard({
           ))}
         </div>
       </div>
-      <p className="mt-2 text-[11.5px] text-muted-foreground">
+      <p className="mt-2 text-xs text-muted-foreground">
         Перетащите карточку в колонку приоритета (мышь, касание или клавиатура dnd-kit).
       </p>
     </DndContext>
@@ -85,13 +85,13 @@ function TaskColumn({
           <span className={cn("size-1.5 rounded-full", tone === "critical" ? "bg-critical" : tone === "accent" ? "bg-accent" : "bg-muted-foreground")} aria-hidden />
           {label}
         </span>
-        <span className="font-data text-[11px] text-muted-foreground" data-testid="tasks-col-count">
+        <span className="font-data text-xs text-muted-foreground" data-testid="tasks-col-count">
           {items.length}
         </span>
       </div>
       <div className="space-y-2">
         {items.length === 0 ? (
-          <div className="px-2 py-6 text-center text-[11.5px] text-muted-foreground">Перетащите карточку сюда</div>
+          <div className="px-2 py-6 text-center text-xs text-muted-foreground">Перетащите карточку сюда</div>
         ) : (
           items.map((t) => <TaskCard key={t.id} task={t} onToggle={onToggle} />)
         )}
@@ -118,7 +118,7 @@ function TaskCard({ task, onToggle }: { task: Task; onToggle: (task: Task) => vo
         aria-label={task.title}
       >
         <span className={cn("block text-[13px] font-medium", task.done && "text-muted-foreground line-through")}>{task.title}</span>
-        <span className="mt-1 flex min-w-0 flex-wrap items-center gap-2 text-[10.5px] text-muted-foreground">
+        <span className="mt-1 flex min-w-0 flex-wrap items-center gap-2 text-xs text-muted-foreground">
           <span className="rounded-chip border border-border px-1.5 py-0.5">{task.tag}</span>
           <span className="inline-flex items-center gap-1">
             <User className="size-2.5" aria-hidden />

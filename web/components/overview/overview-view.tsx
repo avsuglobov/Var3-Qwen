@@ -6,6 +6,7 @@ import { ActivityCard } from "@/components/overview/activity-card";
 import { JournalCard } from "@/components/overview/journal-card";
 import { KpiSection } from "@/components/overview/kpi-section";
 import { OnboardingCard } from "@/components/overview/onboarding-card";
+import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -14,16 +15,17 @@ export function OverviewView() {
   const fetching = useIsFetching() > 0;
   return (
     <div className="min-w-0 space-y-6">
-      <header className="flex min-w-0 flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0">
-          <h1 className="text-[28px] leading-tight">Обзор</h1>
-          <p className="mt-1 text-sm text-muted-foreground">Сводка по работе AI-сотрудников и текущая активность</p>
-        </div>
-        <Button variant="secondary" onClick={() => void qc.invalidateQueries()} aria-busy={fetching}>
-          <RefreshCw className={cn(fetching && "animate-spin")} aria-hidden />
-          Обновить
-        </Button>
-      </header>
+      <PageHeader
+        title="Обзор"
+        description="Сводка по работе AI-сотрудников и текущая активность"
+        demo
+        actions={
+          <Button variant="secondary" onClick={() => void qc.invalidateQueries()} aria-busy={fetching}>
+            <RefreshCw className={cn(fetching && "animate-spin")} aria-hidden />
+            Обновить
+          </Button>
+        }
+      />
 
       <KpiSection />
 

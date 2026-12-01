@@ -2,6 +2,7 @@
 
 import { Download, FileCheck2, Plus } from "lucide-react";
 import { useState } from "react";
+import { PageHeader } from "@/components/layout/page-header";
 import { CreateCourseDialog } from "@/components/training/create-course-dialog";
 import { QuizDialog } from "@/components/training/quiz-dialog";
 import { Badge } from "@/components/ui/badge";
@@ -102,7 +103,7 @@ export function TrainingView() {
                   </span>
                   {/* «Демо» — только у записей демо-справочника; курс пользователя (demo:false) — свой контент */}
                   {c.demo !== false ? (
-                    <Badge variant="outline" className="text-[11px]" data-testid="training-demo-badge">
+                    <Badge variant="outline" className="text-xs" data-testid="training-demo-badge">
                       Демо
                     </Badge>
                   ) : null}
@@ -115,7 +116,7 @@ export function TrainingView() {
                   <div className="h-full rounded-full bg-primary" style={{ width: pct + "%" }} data-testid="training-progress" data-pct={pct} />
                 </div>
                 <div className="mt-3 flex min-w-0 items-center justify-between gap-2">
-                  <Badge variant="outline" className="font-data text-[11px]">
+                  <Badge variant="outline" className="font-data text-xs">
                     {pct}%
                   </Badge>
                   {action === "cert" ? (
@@ -157,7 +158,7 @@ export function TrainingView() {
                     </span>
                     <span className="text-xs text-muted-foreground">{c.course}</span>
                     <span className="ml-auto" />
-                    <Badge variant="outline" className="text-[11px]">
+                    <Badge variant="outline" className="text-xs">
                       {c.date}
                     </Badge>
                     <Button variant="secondary" size="sm" onClick={() => void downloadCert(c)} data-testid="training-cert-pdf" data-cert={c.id}>
@@ -192,17 +193,15 @@ export function TrainingView() {
 
 function Header({ onCreate }: { onCreate: () => void }) {
   return (
-    <header className="min-w-0">
-      <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h1 className="text-[28px] leading-tight">Обучение</h1>
-          <p className="mt-1 text-sm text-muted-foreground">Программы из материалов хранилища, тесты, сертификаты</p>
-        </div>
+    <PageHeader
+      title="Обучение"
+      description="Программы из материалов хранилища, тесты, сертификаты"
+      actions={
         <Button onClick={onCreate} data-testid="training-new-btn">
           <Plus aria-hidden />
           Создать курс
         </Button>
-      </div>
-    </header>
+      }
+    />
   );
 }

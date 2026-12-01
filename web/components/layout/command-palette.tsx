@@ -139,10 +139,10 @@ export function CommandPalette() {
                   >
                     <span className="inline-flex min-w-0 flex-1 flex-col gap-0.5">
                       <span className="min-w-0 truncate">
-                        <span className="mr-1.5 text-[10.5px] text-muted-foreground">{h.typeLabel}</span>
+                        <span className="mr-1.5 text-xs text-muted-foreground">{h.typeLabel}</span>
                         {h.title}
                       </span>
-                      <span className="min-w-0 truncate text-[11.5px] text-muted-foreground">
+                      <span className="min-w-0 truncate text-xs text-muted-foreground">
                         <Highlighted text={h.snippet} />
                       </span>
                     </span>

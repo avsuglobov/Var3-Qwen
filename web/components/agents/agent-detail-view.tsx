@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { ChevronLeft, Pause, RefreshCw } from "lucide-react";
+import { PageHeader } from "@/components/layout/page-header";
 import { AgentApprovalsCard } from "@/components/agents/agent-approvals-card";
 import { AgentChannelsCard } from "@/components/agents/agent-channels-card";
 import { AgentFunnelCard } from "@/components/agents/agent-funnel-card";
@@ -80,12 +81,11 @@ export function AgentDetailView({ agentId }: { agentId: string }) {
 
   return (
     <div className="min-w-0 space-y-6">
-      <header className="flex min-w-0 flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0">
-          <h1 className="text-[28px] leading-tight">{agent.name}</h1>
-          <p className="mt-1 text-sm text-muted-foreground">{agent.summary}</p>
-        </div>
-        <div className="flex shrink-0 flex-wrap gap-2">
+      <PageHeader
+        title={agent.name}
+        description={agent.summary}
+        actions={
+          <>
           <Button variant="secondary" asChild>
             <Link href="/agents">
               <ChevronLeft aria-hidden />
@@ -96,8 +96,9 @@ export function AgentDetailView({ agentId }: { agentId: string }) {
             {paused ? <RefreshCw aria-hidden /> : <Pause aria-hidden />}
             {paused ? "Возобновить" : "Приостановить"}
           </Button>
-        </div>
-      </header>
+          </>
+        }
+      />
 
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <AgentStatus status={agent.status} data-testid="agent-status" />

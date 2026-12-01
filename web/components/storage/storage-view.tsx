@@ -2,6 +2,7 @@
 
 import { BarChart3, Code, FileText, Globe } from "lucide-react";
 import { useEffect, useState } from "react";
+import { PageHeader } from "@/components/layout/page-header";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -122,7 +123,7 @@ export function StorageView() {
               </div>
               <Switch checked={webSearch} onCheckedChange={setWebSearch} label="Искать в интернете" testId="storage-websearch" />
             </div>
-            <p className="mt-3 inline-flex items-center gap-1.5 text-[11.5px] text-muted-foreground">
+            <p className="mt-3 inline-flex items-center gap-1.5 text-xs text-muted-foreground">
               <Globe className="size-3.5" aria-hidden />
               ИИ подмешивает веб-результаты с пометкой источника
             </p>
@@ -137,7 +138,7 @@ export function StorageView() {
             <div className="min-w-0 overflow-x-auto">
               <table className="w-full min-w-[620px] text-left text-sm" data-testid="storage-table">
                 <thead>
-                  <tr className="border-b border-border text-[11px] uppercase tracking-wide text-muted-foreground">
+                  <tr className="border-b border-border text-xs uppercase tracking-[0.04em] text-muted-foreground">
                     <th className="py-2 pr-3 font-medium">Источник</th>
                     <th className="py-2 pr-3 font-medium">Тип</th>
                     <th className="py-2 pr-3 font-medium">Статус</th>
@@ -159,7 +160,7 @@ export function StorageView() {
                         </td>
                         <td className="py-2.5 pr-3 font-data text-xs uppercase text-muted-foreground">{SOURCE_TYPE_LABEL[st]}</td>
                         <td className="py-2.5 pr-3">
-                          <Badge variant="outline" className="text-[11px]">
+                          <Badge variant="outline" className="text-xs">
                             {tone === "status" ? <span className="size-1.5 rounded-full bg-status" aria-hidden /> : null}
                             {s.status}
                           </Badge>
@@ -200,10 +201,7 @@ export function StorageView() {
 
 function Header() {
   return (
-    <header className="min-w-0">
-      <h1 className="text-[28px] leading-tight">Хранилище и база знаний</h1>
-      <p className="mt-1 text-sm text-muted-foreground">Описание компании и источники знаний</p>
-    </header>
+    <PageHeader title="Хранилище и база знаний" description="Описание компании и источники знаний" />
   );
 }
 

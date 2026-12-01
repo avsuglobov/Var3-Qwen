@@ -135,13 +135,13 @@ export function CredentialsDialog({
               data-field={f.key}
               aria-label={`${f.label} — ${integration.name}`}
             />
-            {f.hint ? <p className="mt-1 text-[11px] text-muted-foreground">{f.hint}</p> : null}
+            {f.hint ? <p className="mt-1 text-xs text-muted-foreground">{f.hint}</p> : null}
           </div>
         ))}
 
         {isAmocrm ? (
           <div className="mt-3 rounded-sm border border-input p-3" data-testid="integrations-oauth-block">
-            <p className="text-[11px] text-muted-foreground">
+            <p className="text-xs text-muted-foreground">
               Первичная выдача токена по коду авторизации: в настройках интеграции amoCRM укажите redirect URI{" "}
               <code className="break-all">{callbackUri ?? "…"}</code>
             </p>
@@ -149,7 +149,7 @@ export function CredentialsDialog({
               Войти через amoCRM
             </Button>
             {!savedClientId || !savedClientSecret ? (
-              <p className="mt-1 text-[11px] text-muted-foreground">Кнопка активна после сохранения clientId и секретного ключа.</p>
+              <p className="mt-1 text-xs text-muted-foreground">Кнопка активна после сохранения clientId и секретного ключа.</p>
             ) : null}
             {oauthNote ? (
               <p role="status" aria-live="polite" className="mt-2 text-[13px]" data-testid="integrations-oauth-note">

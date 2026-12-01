@@ -34,7 +34,7 @@ export function ReactivationCard({ importedCount, agentName }: { importedCount: 
           <Fragment key={n.role}>
             {i > 0 ? <ArrowRight className="size-4 shrink-0 text-muted-foreground" aria-hidden /> : null}
             <span className="min-w-0 rounded-card border border-border bg-muted p-3 text-center">
-              <span className="block text-[11px] uppercase tracking-wide text-muted-foreground-strong">{n.role}</span>
+              <span className="block text-xs uppercase tracking-[0.04em] text-muted-foreground-strong">{n.role}</span>
               <span className="block text-sm font-medium">{n.name}</span>
             </span>
           </Fragment>

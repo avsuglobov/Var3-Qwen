@@ -163,7 +163,7 @@ export function MailSettingsTab() {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="min-w-0">
                   <div className="font-medium">{a.name} · {a.user}</div>
-                  <div className="text-[11.5px] text-muted-foreground">
+                  <div className="text-xs text-muted-foreground">
                     IMAP {a.imapHost}:{a.imapPort} ({a.imapSecure ? "TLS" : "STARTTLS"}) · SMTP {a.smtpHost}:{a.smtpPort} · пароль {a.passMask} · папки: {a.folders.join(", ")}
                   </div>
                 </div>
@@ -174,10 +174,10 @@ export function MailSettingsTab() {
                 </div>
               </div>
               {state.lastError[a.id] ? (
-                <p role="alert" className="mt-1.5 text-[11.5px] text-destructive">Ошибка опроса: {state.lastError[a.id].message}</p>
+                <p role="alert" className="mt-1.5 text-xs text-destructive">Ошибка опроса: {state.lastError[a.id].message}</p>
               ) : null}
               {testResult[a.id] ? (
-                <p className={testResult[a.id].ok ? "mt-1.5 text-[11.5px] text-muted-foreground" : "mt-1.5 text-[11.5px] text-destructive"} data-testid={`settings-mail-test-result-${a.id}`}>
+                <p className={testResult[a.id].ok ? "mt-1.5 text-xs text-muted-foreground" : "mt-1.5 text-xs text-destructive"} data-testid={`settings-mail-test-result-${a.id}`}>
                   IMAP: {testResult[a.id].imap.message}. SMTP: {testResult[a.id].smtp.message}
                 </p>
               ) : null}
@@ -234,13 +234,13 @@ export function MailSettingsTab() {
           <span className="text-[12.5px] text-muted-foreground">секунд (от 30 до 3600; дефолт 120 — 2 минуты)</span>
           <Button size="sm" variant="secondary" data-testid="settings-mail-interval-save" onClick={saveInterval} disabled={saveSettings.isPending}>Сохранить интервал</Button>
         </div>
-        <p className="text-[11.5px] text-muted-foreground">
+        <p className="text-xs text-muted-foreground">
           Первый запуск ставит курсоры папок на текущие UID — история ящика в CRM не заливается. Имена папок — латиница (без UTF-7).
         </p>
       </div>
 
       {feedback.text && (
-        <p role={feedback.kind === "alert" ? "alert" : "status"} className={feedback.kind === "alert" ? "text-[11.5px] text-destructive" : "text-[11.5px] text-muted-foreground"} data-testid="settings-mail-feedback">
+        <p role={feedback.kind === "alert" ? "alert" : "status"} className={feedback.kind === "alert" ? "text-xs text-destructive" : "text-xs text-muted-foreground"} data-testid="settings-mail-feedback">
           {feedback.text}
         </p>
       )}

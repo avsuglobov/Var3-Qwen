@@ -44,7 +44,7 @@ export function Topbar() {
       >
         <Search className="size-4 shrink-0" aria-hidden />
         <span className="min-w-0 flex-1 truncate">{ru.search.placeholder}</span>
-        <kbd aria-hidden className="font-data hidden shrink-0 rounded-sm border border-border px-1.5 text-[11px] sm:inline">{shortcut}</kbd>
+        <kbd aria-hidden className="font-data hidden shrink-0 rounded-sm border border-border px-1.5 text-xs sm:inline">{shortcut}</kbd>
       </button>
 
       <UtcClock />

@@ -56,7 +56,7 @@ export function WorkflowsSettingsTab() {
       <div className="flex items-center justify-between gap-3">
         <div>
           <p className="text-sm font-medium">Правила «триггер → условие → действие»</p>
-          <p className="text-[11.5px] text-muted-foreground">События шины этапа 23 и расписание (тик каждую минуту, интервал от {WORKFLOW_INTERVAL_MIN} минут). Действия пишут в хранилище напрямую и не порождают новых событий — цепочки не зацикливаются.</p>
+          <p className="text-xs text-muted-foreground">События шины этапа 23 и расписание (тик каждую минуту, интервал от {WORKFLOW_INTERVAL_MIN} минут). Действия пишут в хранилище напрямую и не порождают новых событий — цепочки не зацикливаются.</p>
         </div>
         <Button variant="secondary" size="sm" onClick={() => setCreating((v) => !v)} data-testid="wf-new">
           <Plus className="size-3.5" aria-hidden />
@@ -111,7 +111,7 @@ export function WorkflowsSettingsTab() {
                 />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-medium">{r.name}</span>
-                  <span className="block truncate text-[11.5px] text-muted-foreground">{ruleSummary(r)}</span>
+                  <span className="block truncate text-xs text-muted-foreground">{ruleSummary(r)}</span>
                 </span>
                 <Badge variant="outline" className={r.enabled ? "text-status" : "text-muted-foreground"}>
                   <span className={r.enabled ? "size-1.5 rounded-full bg-status" : "size-1.5 rounded-full bg-muted-foreground"} aria-hidden />
@@ -159,11 +159,11 @@ export function WorkflowsSettingsTab() {
               {openRuns === r.id ? (
                 <div className="mt-2 border-t border-border pt-2" data-testid="wf-runs" data-rule={r.id}>
                   {r.runs.length === 0 ? (
-                    <p className="text-[11.5px] text-muted-foreground">Ещё не срабатывало.</p>
+                    <p className="text-xs text-muted-foreground">Ещё не срабатывало.</p>
                   ) : (
                     <ul className="space-y-1">
                       {r.runs.map((run, i) => (
-                        <li key={i} className="text-[11.5px] text-muted-foreground">
+                        <li key={i} className="text-xs text-muted-foreground">
                           <span className="font-data mr-1.5 text-foreground">{run.time}</span>
                           {run.summary}
                         </li>

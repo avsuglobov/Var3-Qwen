@@ -40,7 +40,7 @@ describe("токены тем (спецификация из промта)", () 
   it("тёмная «Fincher Monitor»: цвета ровно по спецификации", () => {
     expect(dark).toMatchObject({
       background: "#0B0D0E", card: "#14171A", muted: "#1E2226", elevated: "#1E2226", border: "#262B30", foreground: "#D8DEE4",
-      "muted-foreground": "#7A858E", primary: "#C88A36", "primary-foreground": "#0B0D0E", critical: "#B8332A", status: "#3A6B5C"
+      "muted-foreground": "#8A959E", primary: "#C88A36", "primary-foreground": "#0B0D0E", critical: "#B8332A", status: "#3A6B5C"
     });
   });
 
@@ -96,8 +96,10 @@ describe("контраст токенов (WCAG AA)", () => {
       expect(contrast(t["muted-foreground-strong"] as string, t["muted"] as string)).toBeGreaterThanOrEqual(4.5);
     });
   }
-  it("тёмная: исходный text-secondary на elevated < 4.5 — поэтому нужен токен strong", () => {
-    expect(contrast(dark["muted-foreground"] as string, dark["muted"] as string)).toBeLessThan(4.5);
+  it("тёмная: muted-foreground проходит AA на основных поверхностях (фон, карточка, muted) после подъёма до #8A959E", () => {
+    expect(contrast(dark["muted-foreground"] as string, dark["background"] as string)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(dark["muted-foreground"] as string, dark["card"] as string)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(dark["muted-foreground"] as string, dark["muted"] as string)).toBeGreaterThanOrEqual(4.5);
   });
   it("тёмная: critical не годится для мелкого текста (< 4.5), только заливка/граница/точка", () => {
     expect(contrast(dark["critical"] as string, dark["card"] as string)).toBeLessThan(4.5);

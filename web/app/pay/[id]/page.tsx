@@ -45,11 +45,11 @@ export default async function PayPage({ params }: { params: Promise<{ id: string
             <div className="space-y-3 rounded-sm border border-border p-4" data-testid="pay-requisites">
               <p className="text-[13px] font-medium">Реквизиты перевода</p>
               <div className="space-y-1">
-                <p className="text-[11px] text-muted-foreground">Номер карты получателя</p>
+                <p className="text-xs text-muted-foreground">Номер карты получателя</p>
                 <p className="font-mono text-[16px] tracking-wide" data-testid="pay-card">{formatCard(digits)}</p>
                 {billing?.cardHolder ? <p className="text-[12px] text-muted-foreground" data-testid="pay-holder">{billing.cardHolder}</p> : null}
               </div>
-              <p className="text-[11.5px] text-muted-foreground">
+              <p className="text-xs text-muted-foreground">
                 Переведите сумму по номеру карты в приложении банка (комментарий не обязателен — счёт опознаём по сумме),
                 затем нажмите «Я оплатил». Продавец подтвердит получение денег.
               </p>
@@ -62,7 +62,7 @@ export default async function PayPage({ params }: { params: Promise<{ id: string
             </p>
           ) : null}
 
-          <p className="text-[11px] text-muted-foreground">Ссылка из QR-кода счёта {invoice.number}</p>
+          <p className="text-xs text-muted-foreground">Ссылка из QR-кода счёта {invoice.number}</p>
         </>
       )}
     </main>
