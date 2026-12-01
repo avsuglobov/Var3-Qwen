@@ -1,4 +1,4 @@
-import { ACTIVITY, CHAIN_TEMPLATES, CHANNELS, FUNNELS, INTEGRATIONS, KNOWLEDGE_SOURCES, QUIZZES, QUIZ_PASS, STAGES, SUPPLY_OFFERS, SUPPLY_REQUESTS } from "@/lib/mock-data/reference";
+import { CHAIN_TEMPLATES, CHANNELS, FUNNELS, INTEGRATIONS, QUIZZES, QUIZ_PASS, STAGES } from "@/lib/mock-data/reference";
 import { SEED_DATA } from "@/lib/mock-data/seed";
 import { certificateSchema, COLLECTION_NAMES, COLLECTION_SCHEMAS, companyProfileSchema, parseCollection, type Certificate, type CollectionName, type CompanyProfile, type DbSnapshot, type ItemOf } from "@/lib/schemas";
 import { ApiError, type Api, type ImportResult, type Repository, type StorageLike } from "@/lib/api/types";
@@ -19,6 +19,7 @@ export function createMemoryStorage(): StorageLike {
 export interface LocalApiOptions {
   /** Хранилище; если недоступно или выбрасывает исключения (приватный режим) — работаем в памяти. */
   storage?: StorageLike | null;
+  /** Начальный снимок для пустого хранилища и «Сброса» (юнит-тесты передают демо-фикстуры; сервер — чистый старт). */
   seed?: DbSnapshot;
   /** Имитация сетевой задержки, мс. */
   latencyMs?: number;
@@ -28,9 +29,48 @@ const clone = <T>(v: T): T => structuredClone(v);
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const sleep = (ms: number): Promise<void> => (ms > 0 ? new Promise((r) => setTimeout(r, ms)) : Promise.resolve());
 
+/** Профиль чистого старта (этап 31): пустые поля, демо-режим выключен. */
+const EMPTY_PROFILE: CompanyProfile = { name: "", about: "", audience: "" };
+
+/** Снимок чистого старта: все коллекции пусты — разделы наполняет пользователь (или демо-режим). */
+function emptySnapshot(): DbSnapshot {
+  const db = { COMPANY_PROFILE: { ...EMPTY_PROFILE } } as unknown as DbSnapshot;
+  for (const name of COLLECTION_NAMES) (db as unknown as Record<string, unknown>)[name] = [];
+  return db;
+}
+
+const WEEKDAY_SHORT = ["Вс", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб"] as const;
+
+/** Дата в формате «YYYY-MM-DD» (локальная): пометка новых сообщений и ось графика активности. */
+function todayISO(offsetDays = 0): string {
+  const d = new Date();
+  d.setDate(d.getDate() + offsetDays);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+/**
+ * Активность за неделю (этап 31) — из реальных дат сообщений диалогов, а не статичного справочника:
+ * последние 7 дней по возрастанию, ai — ответы ИИ, human — реплики клиента и менеджера.
+ * Сообщения без даты (старые импорты) в график не попадают — честная пустая неделя.
+ */
+function activityFromConversations(db: DbSnapshot): { day: string; ai: number; human: number }[] {
+  const counts = new Map<string, { ai: number; human: number }>();
+  for (let i = 6; i >= 0; i--) counts.set(todayISO(-i), { ai: 0, human: 0 });
+  for (const conv of db.CONVERSATIONS) {
+    for (const m of conv.messages) {
+      if (!m.date) continue;
+      const c = counts.get(m.date);
+      if (!c) continue;
+      if (m.from === "ai") c.ai += 1; else c.human += 1;
+    }
+  }
+  return [...counts.entries()].map(([date, c]) => ({ day: WEEKDAY_SHORT[new Date(date + "T12:00:00").getDay()], ai: c.ai, human: c.human }));
+}
+
 export function createLocalApi(options: LocalApiOptions = {}): Api {
   const storage = options.storage ?? createMemoryStorage();
-  const seed = options.seed ?? SEED_DATA;
+  /** Этап 31 «Чистый старт»: по умолчанию — пустой снимок; демо-данные только вызовом loadDemo() (или seed в тестах). */
+  const seed = options.seed ?? emptySnapshot();
   const latency = options.latencyMs ?? 0;
   let db: DbSnapshot | null = null;
 
@@ -40,7 +80,7 @@ export function createLocalApi(options: LocalApiOptions = {}): Api {
     try { storage.setItem(STORAGE_KEY, JSON.stringify({ version: SNAPSHOT_VERSION, ...db })); } catch { /* квота/запрет: работаем дальше в памяти */ }
   };
 
-  /** Загрузка: невалидные коллекции заменяются демо-данными, битые записи отбрасываются (приложение не «кирпичится»). */
+  /** Загрузка: пустое хранилище — начальный снимок (чистый старт), сохранённые коллекции накладываются поверх; битые записи отбрасываются (приложение не «кирпичится»). */
   function load(): DbSnapshot {
     if (db) return db;
     const snapshot = clone(seed);
@@ -53,11 +93,11 @@ export function createLocalApi(options: LocalApiOptions = {}): Api {
             const r = parseCollection(name, parsed[name]);
             if (r) (snapshot as unknown as Record<string, unknown>)[name] = r.items;
           }
-          // COMPANY_PROFILE — объект (не массив): та же валидация схемой, иначе остаётся демо-профиль
+          // COMPANY_PROFILE — объект (не массив): та же валидация схемой, иначе остаётся начальный профиль
           const p = companyProfileSchema.safeParse(parsed["COMPANY_PROFILE"]);
           if (p.success) (snapshot as unknown as Record<string, unknown>)["COMPANY_PROFILE"] = p.data;
         }
-      } catch { /* битый JSON → демо-данные */ }
+      } catch { /* битый JSON → начальный снимок */ }
     }
     db = snapshot;
     persist();
@@ -130,7 +170,22 @@ export function createLocalApi(options: LocalApiOptions = {}): Api {
         return clone(out);
       }
     },
-    conversations: repo("CONVERSATIONS"),
+    /** Диалоги (этап 31): новым сообщениям без даты проставляется сегодня — активность за неделю считается из реальных дат. */
+    conversations: {
+      ...repo("CONVERSATIONS"),
+      async create(item: ItemOf<"CONVERSATIONS">) {
+        const next = { ...item, messages: item.messages.map((m) => (m.date ? m : { ...m, date: todayISO() })) };
+        return repo("CONVERSATIONS").create(next);
+      },
+      async update(id: string, patch: Partial<ItemOf<"CONVERSATIONS">>) {
+        const cur = (load() as unknown as Record<"CONVERSATIONS", ItemOf<"CONVERSATIONS">[]>).CONVERSATIONS.find((x) => x.id === id);
+        if (patch.messages && cur) {
+          const prev = cur.messages.length;
+          patch = { ...patch, messages: patch.messages.map((m, i) => (i >= prev && !m.date ? { ...m, date: todayISO() } : m)) };
+        }
+        return repo("CONVERSATIONS").update(id, patch);
+      }
+    },
     documents: repo("DOCUMENTS"),
     onboarding: repo("ONBOARDING"),
     tasks: repo("TASKS"),
@@ -179,12 +234,13 @@ export function createLocalApi(options: LocalApiOptions = {}): Api {
       async channels() { await guard(); return clone(Object.values(CHANNELS)); },
       async stages() { await guard(); return clone(STAGES); },
       async funnels() { await guard(); return clone(FUNNELS); },
-      async activity() { await guard(); return clone(ACTIVITY); },
+      /** Активность за неделю (этап 31): из реальных дат сообщений диалогов, не из статичного справочника. */
+      async activity() { await guard(); return activityFromConversations(load()); },
       async quizzes() { await guard(); return { pass: QUIZ_PASS, quizzes: clone(QUIZZES) }; },
-      async knowledgeSources() { await guard(); return clone(KNOWLEDGE_SOURCES); },
+      async knowledgeSources() { await guard(); return clone((load() as unknown as Record<"KNOWLEDGE_SOURCES", ItemOf<"KNOWLEDGE_SOURCES">[]>).KNOWLEDGE_SOURCES); },
       async chainTemplates() { await guard(); return clone(CHAIN_TEMPLATES); },
-      async supplyRequests() { await guard(); return clone(SUPPLY_REQUESTS); },
-      async supplyOffers() { await guard(); return clone(SUPPLY_OFFERS); },
+      async supplyRequests() { await guard(); return clone((load() as unknown as Record<"SUPPLY_REQUESTS", ItemOf<"SUPPLY_REQUESTS">[]>).SUPPLY_REQUESTS); },
+      async supplyOffers() { await guard(); return clone((load() as unknown as Record<"SUPPLY_OFFERS", ItemOf<"SUPPLY_OFFERS">[]>).SUPPLY_OFFERS); },
       async integrations() { await guard(); return clone(INTEGRATIONS); }
     },
     data: {
@@ -214,7 +270,22 @@ export function createLocalApi(options: LocalApiOptions = {}): Api {
         persist();
         return { imported, dropped };
       },
-      async reset() { await guard(); db = clone(seed); persist(); }
+      /** Полная очистка (этап 31): чистый старт без записей — демо-данные не возвращаются автоматически. */
+      async reset() { await guard(); db = clone(seed); persist(); },
+      /** Демо-режим (этап 31): явная загрузка демонстрационных данных с флагом demoMode и датами сообщений за последнюю неделю. */
+      async loadDemo() {
+        await guard();
+        const demo = clone(SEED_DATA);
+        demo.COMPANY_PROFILE = { ...demo.COMPANY_PROFILE, demoMode: true };
+        // Даты демо-сообщений — по сквозному индексу i % 7: все 7 дней недели получают записи (график полон)
+        let mi = 0;
+        demo.CONVERSATIONS = demo.CONVERSATIONS.map((conv) => ({
+          ...conv,
+          messages: conv.messages.map((m) => ({ ...m, date: todayISO(-(mi++ % 7)) }))
+        }));
+        db = demo;
+        persist();
+      }
     }
   };
 }

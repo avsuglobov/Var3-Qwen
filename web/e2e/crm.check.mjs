@@ -11,7 +11,7 @@ import { apiItems, apiReset, BASE, launch, reporter, setFaults, startServer, wai
 const { check, done } = reporter();
 
 async function main() {
-  const server = startServer();
+  const server = await startServer();
   let code = 1;
   try {
     await waitReady("/crm");
@@ -72,7 +72,7 @@ async function main() {
     // ---------- журнал: вид по умолчанию, инспектор первого лида воронки
     await reset(); await open();
     check("журнал: активен вид «Журнал», воронка «Продажи»", (await page.locator("[data-testid=crm-view-switch][data-view=journal]").getAttribute("aria-pressed")) === "true" && (await page.locator("[data-testid=crm-funnel-select]").inputValue()) === "fn-sales");
-    check("инспектор по умолчанию: первый лид воронки LD-1042 «Демо-клиент А», стадия «Новые»", (await page.locator("[data-testid=crm-inspector]").innerText()).includes("Демо-клиент А") && /LD-1042/.test(await page.locator("[data-testid=crm-inspector-kv]").innerText()) && (await page.locator("[data-testid=crm-inspector-stage]").innerText()).includes("Новые"));
+    check("инспектор по умолчанию: первый лид воронки LD-1042 «Клиент А», стадия «Новые»", (await page.locator("[data-testid=crm-inspector]").innerText()).includes("Клиент А") && /LD-1042/.test(await page.locator("[data-testid=crm-inspector-kv]").innerText()) && (await page.locator("[data-testid=crm-inspector-stage]").innerText()).includes("Новые"));
     const rowsTotal = await page.locator("[data-testid=crm-journal-row]").count();
     check(`журнал fn-sales: ${rowsTotal} событий, есть и ИИ, и Менеджер`, rowsTotal >= 6 && (await page.locator("[data-testid=crm-journal-row][data-actor=ai]").count()) > 0 && (await page.locator("[data-testid=crm-journal-row][data-actor=human]").count()) > 0);
     const syncText = await page.locator("[data-testid=crm-sync]").innerText();
@@ -89,7 +89,7 @@ async function main() {
 
     // ---------- выбор лида из журнала и связи с разделами
     await page.locator("[data-testid=crm-journal-lead-link]", { hasText: "LD-1037" }).first().click();
-    check("клик по ссылке события открывает лид в инспекторе", (await page.locator("[data-testid=crm-inspector]").innerText()).includes("Демо-клиент Г"));
+    check("клик по ссылке события открывает лид в инспекторе", (await page.locator("[data-testid=crm-inspector]").innerText()).includes("Клиент Г"));
     check("«Открыть диалог» у лида без диалога — предупреждение «Для этого лида нет диалога»", await page.locator("[data-testid=crm-open-dialog]").click().then(() => page.locator("[data-testid=crm-feedback]").innerText()).then((t) => t.includes("Для этого лида нет диалога")));
     await page.locator("[data-testid=crm-journal-lead-link]", { hasText: "LD-1042" }).first().click();
     await page.locator("[data-testid=crm-open-dialog]").click();
@@ -114,7 +114,7 @@ async function main() {
     check("dnd: возврат в «Новые»", true);
     await page.locator("[data-testid=crm-kanban-card][data-lead=LD-1041]").click();
     await page.waitForSelector("[data-testid=crm-journal-card]");
-    check("клик по карточке канбана открывает журнал с этим лидом", (await page.locator("[data-testid=crm-inspector]").innerText()).includes("Демо-клиент Б"));
+    check("клик по карточке канбана открывает журнал с этим лидом", (await page.locator("[data-testid=crm-inspector]").innerText()).includes("Клиент Б"));
 
     // ---------- воронки и «КРИТИЧНО»
     await switchView("kanban");
@@ -138,7 +138,7 @@ async function main() {
     check("сортировка «Активность» → снова «ID»: порядок LD-1037 … LD-1042 (числовой)", idsSorted[0] === "LD-1037" && idsSorted.at(-1) === "LD-1042", JSON.stringify(idsSorted));
     await page.locator("[data-testid=crm-table-row][data-lead=LD-1037]").click();
     await page.waitForSelector("[data-testid=crm-journal-card]");
-    check("клик по строке таблицы открывает лид в журнале", (await page.locator("[data-testid=crm-inspector]").innerText()).includes("Демо-клиент Г"));
+    check("клик по строке таблицы открывает лид в журнале", (await page.locator("[data-testid=crm-inspector]").innerText()).includes("Клиент Г"));
     await page.locator("[data-testid=crm-funnel-select]").selectOption("fn-support");
     await switchView("table");
     await page.locator("[data-testid=crm-stage-filter][data-filter=deal]").click();
@@ -169,13 +169,13 @@ async function main() {
     await page.locator("[data-testid=crm-delete-confirm]").click();
     await waitFor(async () => (await storageLeads()).length === beforeDelete - 1);
     await page.waitForFunction(() => document.querySelector("[data-testid=crm-feedback]")?.textContent?.includes("Лид удалён"), undefined, { timeout: 8000 });
-    await page.waitForFunction(() => document.querySelector("[data-testid=crm-inspector]")?.textContent?.includes("Демо-клиент А"), undefined, { timeout: 8000 });
-    check("после «Удалить»: лида нет на сервере, фидбек «Лид удалён», инспектор — первый лид воронки (как в прототипе)", !(await storageLeads()).some((l) => l.id === "LD-1043") && (await page.locator("[data-testid=crm-feedback]").innerText()).includes("Лид удалён") && (await page.locator("[data-testid=crm-inspector]").innerText()).includes("Демо-клиент А"));
+    await page.waitForFunction(() => document.querySelector("[data-testid=crm-inspector]")?.textContent?.includes("Клиент А"), undefined, { timeout: 8000 });
+    check("после «Удалить»: лида нет на сервере, фидбек «Лид удалён», инспектор — первый лид воронки (как в прототипе)", !(await storageLeads()).some((l) => l.id === "LD-1043") && (await page.locator("[data-testid=crm-feedback]").innerText()).includes("Лид удалён") && (await page.locator("[data-testid=crm-inspector]").innerText()).includes("Клиент А"));
 
     // ---------- deep-link
     await open("/crm?lead=LD-1039");
-    await page.waitForFunction(() => document.querySelector("[data-testid=crm-inspector]")?.textContent?.includes("Демо-клиент В"), undefined, { timeout: 8000 });
-    check("deep-link ?lead=LD-1039 открывает лида в инспекторе", (await page.locator("[data-testid=crm-inspector]").innerText()).includes("Демо-клиент В"));
+    await page.waitForFunction(() => document.querySelector("[data-testid=crm-inspector]")?.textContent?.includes("Клиент В"), undefined, { timeout: 8000 });
+    check("deep-link ?lead=LD-1039 открывает лида в инспекторе", (await page.locator("[data-testid=crm-inspector]").innerText()).includes("Клиент В"));
     await open("/crm?lead=LD-1041&view=table");
     check("deep-link ?view=table открывает таблицу", (await page.locator("[data-testid=crm-table]").count()) === 1);
 

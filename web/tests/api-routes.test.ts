@@ -54,7 +54,7 @@ describe.each([
     process.env.AIWS_DB_DRIVER = name;
     delete (globalThis as unknown as { __aiwsServerStore?: unknown }).__aiwsServerStore;
     getServerStore().setFaults({ fail: false, latencyMs: 0 });
-    await getServerStore().api.data.reset();
+    await getServerStore().api.data.loadDemo();
   });
 
   describe("маршруты коллекций", () => {
@@ -161,11 +161,14 @@ describe.each([
       expect(await json(bad)).toMatchObject({ status: 422, body: { code: "invalid_import" } });
     });
 
-    it("reset возвращает демо-данные после изменений", async () => {
+    it("reset очищает данные (чистый старт, этап 31); демо возвращается только loadDemo", async () => {
       await createRoute(jsonRequest("http://x/api/collections/leads", "POST", lead()), colCtx("leads"));
       expect((await resetRoute(new Request("http://x/api/data/reset"))).status).toBe(200);
       const leads = (await (await listRoute(new Request("http://x/api/collections/leads"), colCtx("leads"))).json()) as unknown[];
-      expect(leads).toEqual(SEED_DATA.LEADS);
+      expect(leads).toEqual([]);
+      await getServerStore().api.data.loadDemo();
+      const restored = (await (await listRoute(new Request("http://x/api/collections/leads"), colCtx("leads"))).json()) as unknown[];
+      expect(restored).toEqual(SEED_DATA.LEADS);
     });
 
     it("debug: fail → 503 unavailable на всех запросах данных; обратно false → работает", async () => {
@@ -189,13 +192,13 @@ describe.each([
       expect(Date.now() - quickStart).toBeLessThan(400);
     });
 
-    it("debug: corrupt пишет битый снимок, следующий запрос восстанавливает демо-данные и хранилище", async () => {
+    it("debug: corrupt пишет битый снимок, следующий запрос откатывается к чистому старту (этап 31)", async () => {
       await debugPost(jsonRequest("http://x/api/debug", "POST", { corrupt: true }));
       expect(rawStoredValue(dir, name)).toContain("pwn");
       const res = await listRoute(new Request("http://x/api/collections/leads"), colCtx("leads"));
       expect(res.status).toBe(200);
-      expect(await res.json()).toEqual(SEED_DATA.LEADS);
-      expect(storedSnapshot()["LEADS"]).toEqual(SEED_DATA.LEADS);
+      expect(await res.json()).toEqual([]);
+      expect(storedSnapshot()["LEADS"]).toEqual([]);
     });
 
     it("debug: без AIWS_DEBUG=1 маршрут выключен — 404 на GET и POST (прод-режим, этап 19)", async () => {

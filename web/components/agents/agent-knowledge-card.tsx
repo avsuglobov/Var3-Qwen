@@ -27,11 +27,11 @@ export function AgentKnowledgeCard({ agent }: { agent: Agent }) {
         </ul>
       )}
       <div className="flex items-center gap-3 border-t border-border pt-3">
-        <Button variant="secondary" size="sm" disabled title="Скоро">
+        <Button variant="secondary" size="sm" disabled title="В разработке">
           <Plus aria-hidden />
           Добавить источник
         </Button>
-        <span className="text-xs text-muted-foreground">Скоро — вместе с разделом «Хранилище»</span>
+        <span className="text-xs text-muted-foreground">В разработке — вместе с разделом «Хранилище»</span>
       </div>
     </div>
   );

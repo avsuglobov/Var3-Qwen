@@ -1,5 +1,6 @@
-/* Сгенерировано scripts/gen-seed.mjs из ../download/data.js — справочники (не меняются пользователем). */
-import type { ActivityPoint, ChainTemplate, Channel, Funnel, Integration, KnowledgeSource, Stage, SupplyOffer, SupplyRequest, QuizQuestion } from "@/lib/schemas";
+/* Сгенерировано scripts/gen-seed.mjs из ../download/data.js — справочники (не меняются пользователем).
+   Этап 31: записи снабжения и источников знаний переехали в снимок (seed.ts), график активности считается из диалогов. */
+import type { ChainTemplate, Channel, Funnel, Integration, Stage, QuizQuestion } from "@/lib/schemas";
 
 export const CHANNELS: Record<string, Channel> = {
   "telegram": {
@@ -98,43 +99,6 @@ export const FUNNELS: Funnel[] = [
       "qual",
       "deal"
     ]
-  }
-];
-export const ACTIVITY: ActivityPoint[] = [
-  {
-    "day": "Пн",
-    "ai": 18,
-    "human": 6
-  },
-  {
-    "day": "Вт",
-    "ai": 22,
-    "human": 8
-  },
-  {
-    "day": "Ср",
-    "ai": 15,
-    "human": 5
-  },
-  {
-    "day": "Чт",
-    "ai": 26,
-    "human": 9
-  },
-  {
-    "day": "Пт",
-    "ai": 30,
-    "human": 11
-  },
-  {
-    "day": "Сб",
-    "ai": 9,
-    "human": 2
-  },
-  {
-    "day": "Вс",
-    "ai": 6,
-    "human": 1
   }
 ];
 export const QUIZZES: Record<string, QuizQuestion[]> = {
@@ -286,38 +250,6 @@ export const QUIZZES: Record<string, QuizQuestion[]> = {
   ]
 };
 export const QUIZ_PASS: number = 0.7;
-export const KNOWLEDGE_SOURCES: KnowledgeSource[] = [
-  {
-    "id": "ks-1",
-    "type": "pdf",
-    "name": "Демо-описание продукта.pdf",
-    "status": "Индексировано"
-  },
-  {
-    "id": "ks-2",
-    "type": "docx",
-    "name": "Демо-сценарии продаж.docx",
-    "status": "Индексировано"
-  },
-  {
-    "id": "ks-3",
-    "type": "xlsx",
-    "name": "Демо-реестр поставщиков.xlsx",
-    "status": "Индексировано"
-  },
-  {
-    "id": "ks-4",
-    "type": "web",
-    "name": "Демо-сайт компании",
-    "status": "Обновляется"
-  },
-  {
-    "id": "ks-5",
-    "type": "api",
-    "name": "Демо-каталог через API",
-    "status": "Подключён"
-  }
-];
 export const CHAIN_TEMPLATES: ChainTemplate[] = [
   {
     "id": "ch-services",
@@ -354,42 +286,6 @@ export const CHAIN_TEMPLATES: ChainTemplate[] = [
         "name": "Сопровождение отгрузки"
       }
     ]
-  }
-];
-export const SUPPLY_REQUESTS: SupplyRequest[] = [
-  {
-    "id": "SR-55",
-    "item": "Демо-заказ: комплектующие",
-    "suppliers": 4,
-    "replies": 2,
-    "status": "В работе"
-  },
-  {
-    "id": "SR-54",
-    "item": "Демо-заказ: расходники",
-    "suppliers": 3,
-    "replies": 3,
-    "status": "Сводка готова"
-  }
-];
-export const SUPPLY_OFFERS: SupplyOffer[] = [
-  {
-    "supplier": "Демо-поставщик 1",
-    "price": null,
-    "term": "14 дн.",
-    "note": "Базовые условия"
-  },
-  {
-    "supplier": "Демо-поставщик 2",
-    "price": null,
-    "term": "10 дн.",
-    "note": "Быстрее срок"
-  },
-  {
-    "supplier": "Демо-поставщик 3",
-    "price": null,
-    "term": "21 дн.",
-    "note": "Дольше, дешевле"
   }
 ];
 export const INTEGRATIONS: Integration[] = [

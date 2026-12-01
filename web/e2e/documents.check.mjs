@@ -14,7 +14,7 @@ import { apiItems, apiReset, BASE, launch, reporter, setFaults, startServer, wai
 const { check, done } = reporter();
 
 async function main() {
-  const server = startServer();
+  const server = await startServer();
   let code = 1;
   try {
     await waitReady("/docs");
@@ -22,7 +22,7 @@ async function main() {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const page = await ctx.newPage();
     const problems = [], hosts = new Set();
-    page.on("console", (m) => { if (["error", "warning"].includes(m.type())) problems.push(m.type() + ": " + m.text().slice(0, 200)); });
+    page.on("console", (m) => { if (["error", "warning"].includes(m.type()) && !/Failed to load resource.*status of 503/.test(m.text())) problems.push(m.type() + ": " + m.text().slice(0, 200)); });
     page.on("pageerror", (e) => problems.push("pageerror: " + String(e).slice(0, 200)));
     page.on("request", (r) => { try { hosts.add(new URL(r.url()).host); } catch { /* data: */ } });
 
@@ -50,7 +50,7 @@ async function main() {
     check("шаблоны: Счёт, Коммерческое предложение, Акт", /Счёт/.test(await page.locator("[data-testid=docs-templates]").innerText()) && /Коммерческое предложение/.test(await page.locator("[data-testid=docs-templates]").innerText()) && /Акт/.test(await page.locator("[data-testid=docs-templates]").innerText()));
     check("«Что ИИ делает сам»: два «Сам» и «Согласует» с лимитом счёта", (await page.getByText("Формирует счёт по шаблону").count()) === 1 && (await page.getByText("Готовит КП по тарифам").count()) === 1 && (await page.getByText("Счёт свыше лимита").count()) === 1);
     const firstRow = await page.locator("[data-testid=docs-row][data-doc=DOC-204]").innerText();
-    check("DOC-204: «Демо-счёт №204», тип «Счёт», «На согласовании»", firstRow.includes("Демо-счёт №204") && firstRow.includes("Счёт") && firstRow.includes("На согласовании"));
+    check("DOC-204: «Счёт №204», тип «Счёт», «На согласовании»", firstRow.includes("Счёт №204") && firstRow.includes("Счёт") && firstRow.includes("На согласовании"));
     const row203 = await page.locator("[data-testid=docs-row][data-doc=DOC-203]").innerText();
     const row201 = await page.locator("[data-testid=docs-row][data-doc=DOC-201]").innerText();
     check("DOC-203 «Одобрено» без действий согласования, DOC-201 «Отклонено»", row203.includes("Одобрено") && !row203.includes("Одобрить") && row201.includes("Отклонено"));
@@ -83,7 +83,7 @@ async function main() {
     await page.waitForTimeout(400);
     check("создание: «Документ создан», DOC-205 «Счёт №205» в очереди со статусом «На согласовании»", (await feedback()).includes("Документ создан") && (await page.locator("[data-testid=docs-row][data-doc=DOC-205]").innerText()).includes("Счёт №205") && (await page.locator("[data-testid=docs-row][data-doc=DOC-205]").innerText()).includes("На согласовании"));
     const docs2 = await storageDocs();
-    check("DOC-205 записан на сервере (pending, клиент из лидов)", docs2.find((d) => d.id === "DOC-205")?.status === "pending" && docs2.length === 5 && /^LD-|Демо-клиент/.test(docs2.find((d) => d.id === "DOC-205")?.client || ""));
+    check("DOC-205 записан на сервере (pending, клиент из лидов)", docs2.find((d) => d.id === "DOC-205")?.status === "pending" && docs2.length === 5 && /^LD-|Клиент/.test(docs2.find((d) => d.id === "DOC-205")?.client || ""));
 
     // ---------- этап 26: вложение с AI-саммари и индексация поиска
     const stageFile = path.join(os.tmpdir(), "aiws-doc-26.txt");
@@ -95,10 +95,10 @@ async function main() {
     await page.locator("[data-testid=docs-new-save]").click();
     await page.waitForTimeout(400);
     check("этап 26: DOC-206 создан с вложением (сервер)", (await apiItems("documents", BASE)).find((d) => d.id === "DOC-206")?.attachment?.name === "aiws-doc-26.txt");
+    // Этап 31: без провайдера саммари не подменяется демо-ответом — честная ошибка «в разработке»
     await page.locator("[data-testid=docs-summary][data-doc=DOC-206]").click();
-    await page.waitForSelector("[data-testid=docs-summary-row][data-doc=DOC-206]", { timeout: 15000 });
-    const summaryRow = (await page.locator("[data-testid=docs-summary-row][data-doc=DOC-206]").innerText()).toLowerCase();
-    check("этап 26: саммари появилось с честной пометкой источника (демо-ответ/LLM)", summaryRow.includes("ai-саммари") && (summaryRow.includes("демо-ответ") || summaryRow.includes("llm")));
+    await page.waitForFunction(() => (document.querySelector("[data-testid=docs-feedback]")?.textContent ?? "").includes("в разработке"), { timeout: 15000 });
+    check("этап 26/31: AI-саммари без провайдера — честная ошибка «в разработке», фейкового саммари нет", (await page.locator("[data-testid=docs-summary-row][data-doc=DOC-206]").count()) === 0);
     const searchHit = await page.request.get(BASE + "/api/search?q=%D0%B2%D0%B5%D0%BD%D1%82%D0%B8%D0%BB%D1%8F%D1%86%D0%B8%D1%8F&type=document");
     const hitBody = await searchHit.json();
     check("этап 26: содержимое вложения в FTS-индексе — поиск «вентиляция» находит DOC-206", JSON.stringify(hitBody).includes("DOC-206"));
@@ -141,7 +141,7 @@ async function main() {
     check("документ из CRM создан и записан (клиент = имя лида)", docs3.some((d) => d.client === inspName));
     await page.goto(BASE + "/docs", { waitUntil: "networkidle" });
     await page.waitForSelector("[data-testid=docs-table]");
-    check("новый документ виден в очереди «Документов»", (await page.locator("[data-testid=docs-table]").innerText()).includes("Демо-клиент А") || (await page.locator("[data-testid=docs-row]").count()) >= 6);
+    check("новый документ виден в очереди «Документов»", (await page.locator("[data-testid=docs-table]").innerText()).includes("Клиент А") || (await page.locator("[data-testid=docs-row]").count()) >= 6);
 
     // ---------- overflow и контраст
     const over = [];

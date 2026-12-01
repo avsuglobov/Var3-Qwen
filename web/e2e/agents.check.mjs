@@ -8,7 +8,7 @@ import { apiReset, BASE, importSnapshot, launch, reporter, setFaults, startServe
 const { check, done } = reporter();
 
 async function main() {
-  const server = startServer();
+  const server = await startServer();
   let code = 1;
   try {
     await waitReady("/agents");
@@ -47,7 +47,7 @@ async function main() {
     check("список: статусы текстом (3 «В сети», 1 «Ожидание», 1 «Не в сети»)", (joined.match(/В сети/g) || []).length === 3 && (joined.match(/Ожидание/g) || []).length === 1 && (joined.match(/Не в сети/g) || []).length === 1);
     check("список: воронки по справочнику и «—» без воронки", /Воронка: Продажи/.test(statuses[0]) && /Воронка: —/.test(statuses[3]));
     check("список: 4 канала показаны как 3 чипа + «+1»", (await cards.nth(0).locator("text=+1").count()) === 1 && (await cards.nth(0).locator("span[title]").count()) === 3);
-    check("список: у каждой карточки пометка «Демо»", (await page.locator("[data-testid=agent-card] >> text=Демо").count()) === 5);
+    check("список: 5 карточек, бейджей «Демо» нет (этап 31)", (await page.locator("[data-testid=agent-card]").count()) === 5 && (await page.locator("[data-testid=agent-card] >> text=Демо").count()) === 0);
     check("переименование: в сайдбаре «AI-сотрудники», «ИИ-» на странице нет", /AI-сотрудники/.test(await text("aside nav")) && !(await text("body")).includes("ИИ-"));
 
     // ---------- мастер: пустое название отклоняется
@@ -122,10 +122,11 @@ async function main() {
     check("правила: 3 строки, режимы «Сам»/«Согласует» текстом", rows.length === 3 && /Сам/.test(rows[0]) && /Согласует/.test(rows[1]));
     // тест-чат
     await page.locator("[data-testid=tab-test]").click();
-    check("тест-чат: приветствие и честная пометка «не LLM»", /Готов к проверке/.test(await text("[data-testid=agent-test-chat]")) && /не LLM/.test(await text("[data-testid=agent-tab]")));
+    check("тест-чат: приветствие и честная пометка «в разработке» (этап 31)", /Готов к проверке/.test(await text("[data-testid=agent-test-chat]")) && /в разработке/.test(await text("[data-testid=agent-tab]")));
     await page.locator("[data-testid=test-input]").fill("Есть тариф для команды?");
     await page.getByRole("button", { name: "Отправить" }).click();
-    check("тест-чат: скриптованный ответ по ключевому слову «тариф»", /каталог тарифов/.test(await text("[data-testid=agent-test-chat]")));
+    await page.waitForFunction(() => (document.querySelector("[data-testid=agent-test-chat]")?.textContent ?? "").includes("в разработке"), { timeout: 8000 });
+    check("этап 31: тест-чат без провайдера — честная ошибка «в разработке», а не демо-ответ", true);
 
     // ---------- empty
     await reset(); await importSnapshot({ version: 1, AGENTS: [] }); await open();

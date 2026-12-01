@@ -4,23 +4,21 @@ import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { fetchAiStatus, requestAiReply, type AiStatus } from "@/lib/ai-client";
-import { scriptedReply } from "@/lib/scripted-reply";
 import { cn } from "@/lib/utils";
 
 interface ChatMessage {
   from: "client" | "agent";
   text: string;
-  /** Пометка источника (этап 16): «демо-ответ…» или «модель: …». */
+  /** Пометка источника (этап 16): «модель: …» или причина ошибки. */
   note?: string;
 }
 
-const GREETING = "Готов к проверке. Напишите реплику клиента — попробуйте слова «тариф», «возврат», «поставщик».";
-const DEMO_NOTE = "демо-ответ по сценарию, не LLM";
+const GREETING = "Готов к проверке. Напишите реплику клиента — ответит настроенный AI-сотрудник.";
 
 /**
- * Вкладка «Тест»: чат с сотрудником. Сначала мгновенный ответ по ключевым словам
- * (scriptedReply, как в прототипе) с честной пометкой «не LLM»; если LLM-провайдер
- * настроен (блок ai в secrets.json), сервер заменяет его настоящим ответом модели.
+ * Вкладка «Тест»: чат с сотрудником. Ответ даёт серверный маршрут /api/ai/reply настоящим
+ * провайдером; без настроенного провайдера (этап 31 «Чистый старт») — честная ошибка
+ * «в разработке», демо-подмены ответов нет.
  */
 export function AgentTestChatCard({ agentId }: { agentId: string }) {
   const [messages, setMessages] = useState<ChatMessage[]>([{ from: "agent", text: GREETING }]);
@@ -43,12 +41,9 @@ export function AgentTestChatCard({ agentId }: { agentId: string }) {
     const text = input.trim();
     if (!text) return;
     setInput("");
-    // Мгновенный демо-ответ с честной пометкой; при настроенном провайдере он заменяется ответом LLM.
-    setMessages((prev) => [...prev, { from: "client", text }, { from: "agent", text: scriptedReply(text), note: DEMO_NOTE }]);
-    if (!aiStatus?.configured) return;
+    setMessages((prev) => [...prev, { from: "client", text }, { from: "agent", text: "…" }]);
     requestAiReply({ scope: "test", agentId, message: text })
       .then((r) => {
-        if (r.source !== "llm") return; // сервер подтвердил демо-режим — сценарий остаётся
         setMessages((prev) => {
           const copy = [...prev];
           const last = copy.length - 1;
@@ -57,11 +52,11 @@ export function AgentTestChatCard({ agentId }: { agentId: string }) {
         });
       })
       .catch((e: Error) => {
-        // Провайдер настроен, но вызов не удался: остаётся демо-ответ + честная причина.
+        // Этап 31: без провайдера — честное «в разработке»; при сбое вызова — его причина.
         setMessages((prev) => {
           const copy = [...prev];
           const last = copy.length - 1;
-          if (copy[last]?.from === "agent") copy[last] = { ...copy[last], note: `${DEMO_NOTE} (${e.message})` };
+          if (copy[last]?.from === "agent") copy[last] = { ...copy[last], text: e.message };
           return copy;
         });
       });
@@ -76,7 +71,7 @@ export function AgentTestChatCard({ agentId }: { agentId: string }) {
       ) : (
         <p className="flex items-center gap-1.5 text-xs text-muted-foreground" data-testid="test-chat-ai-note">
           <AlertTriangle className="size-3.5 shrink-0 text-critical" aria-hidden />
-          Демо-сценарий: ответы подбираются по ключевым словам, это не LLM.
+          Ответы ИИ — в разработке: подключите LLM-провайдера (Настройки → API).
         </p>
       )}
       <ul ref={listRef} className="flex max-h-72 min-w-0 flex-col gap-2 overflow-y-auto rounded-card border border-border p-3" data-testid="agent-test-chat" aria-label="Тест-чат с сотрудником">

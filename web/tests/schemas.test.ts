@@ -2,11 +2,12 @@ import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
 import { describe, expect, it } from "vitest";
-import { ACTIVITY, CHANNELS, FUNNELS, STAGES } from "@/lib/mock-data/reference";
+import { CHANNELS, FUNNELS, STAGES } from "@/lib/mock-data/reference";
 import { SEED_DATA } from "@/lib/mock-data/seed";
 import { CHANNEL_IDS, COMPANY_PROFILE_SCHEMA, COLLECTION_NAMES, ID_RE, MAX_ATTACHMENT_BYTES, MAX_ATTACHMENT_DATA, MAX_MESSAGE_ATTACHMENTS, agentSchema, attachmentSchema, certificateSchema, courseSchema, leadSchema, messageSchema, parseCollection } from "@/lib/schemas";
 import { ROOT } from "./helpers";
 import { applyAINaming } from "../scripts/ai-naming.mjs";
+import { deDemoDeep } from "../scripts/demo-naming.mjs";
 
 function loadPrototypeData(): Record<string, unknown> {
   const src = fs.readFileSync(path.join(ROOT, "..", "download", "data.js"), "utf8");
@@ -23,9 +24,13 @@ describe("демо-данные ↔ прототип", () => {
     // EMAILS — новая коллекция этапа 21, в прототипе её нет (пустой сид); WORKFLOWS — этапа 27
     for (const name of COLLECTION_NAMES) {
       if (name === "WORKFLOWS") continue; // правила автоматизаций — серверная коллекция этапа 27, вне прототипа
-      expect(SEED_DATA[name], name).toEqual(proto[name] ?? []);
+      if (name === "SUPPLY_OFFERS") { // предложениям снабжения генератор добавляет id (so-1…); сравниваем содержимое
+        expect(SEED_DATA.SUPPLY_OFFERS.map((o) => { const { id: _ignoredId, ...rest } = o; void _ignoredId; return rest; }), name).toEqual(deDemoDeep(proto["SUPPLY_OFFERS"] ?? []));
+        continue;
+      }
+      // Этап 31: префикс «Демо-» снимается тем же правилом scripts/demo-naming.mjs, что и в генераторе
+      expect(SEED_DATA[name], name).toEqual(deDemoDeep(proto[name] ?? []));
     }
-    expect(ACTIVITY).toEqual(proto["ACTIVITY"]);
     expect(STAGES).toEqual(proto["STAGES"]);
     expect(FUNNELS).toEqual(proto["FUNNELS"]);
     expect(CHANNELS).toEqual(proto["CHANNELS"]);

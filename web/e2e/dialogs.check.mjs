@@ -15,7 +15,7 @@ import { apiItems, apiReset, BASE, importSnapshot, launch, reporter, setFaults, 
 const { check, done } = reporter();
 
 async function main() {
-  const server = startServer();
+  const server = await startServer();
   let code = 1;
   try {
     await waitReady("/dialogs");
@@ -53,12 +53,12 @@ async function main() {
     // ---------- success: список и выбор по умолчанию
     await reset(); await open();
     const names = await page.locator("[data-testid=chat-item-name]").allInnerTexts();
-    check("список: демо-диалоги А/Е/В", JSON.stringify(names) === JSON.stringify(["Демо-клиент А", "Демо-клиент Е", "Демо-клиент В"]), JSON.stringify(names));
+    check("список: демо-диалоги А/Е/В", JSON.stringify(names) === JSON.stringify(["Клиент А", "Клиент Е", "Клиент В"]), JSON.stringify(names));
     check("по умолчанию открыт первый диалог", (await page.locator("[data-testid=chat-thread]").getAttribute("data-conv-id")) === "cv-1");
     check("режим ai: чип «ИИ отвечает»", (await chipText()) === "ИИ отвечает");
     check("режим ai: поле отключено, плейсхолдер «ИИ ведёт диалог…», отправка отключена", (await input.isDisabled()) && (await input.getAttribute("placeholder")) === "ИИ ведёт диалог…" && (await page.locator("[data-testid=chat-send]").isDisabled()));
     check("режим ai: доступна «Передать менеджеру», «Вернуть ИИ» нет", (await page.locator("[data-testid=chat-takeover]").count()) === 1 && (await page.locator("[data-testid=chat-giveback]").count()) === 0);
-    check("в шапке: контакт и «канал · сотрудник»", /Демо-клиент А/.test(await page.locator("[data-testid=chat-thread]").innerText()) && /Telegram · Продажи/.test(await page.locator("[data-testid=chat-thread]").innerText()));
+    check("в шапке: контакт и «канал · сотрудник»", /Клиент А/.test(await page.locator("[data-testid=chat-thread]").innerText()) && /Telegram · Продажи/.test(await page.locator("[data-testid=chat-thread]").innerText()));
 
     // ---------- передача менеджеру и отправка сообщения
     await page.locator("[data-testid=chat-takeover]").click();
@@ -139,10 +139,10 @@ async function main() {
 
     await items.nth(1).click();
     await page.waitForFunction(() => document.querySelector("[data-testid=chat-thread]")?.getAttribute("data-conv-id") === "cv-2");
-    check("второй диалог: «Демо-клиент Е», сразу «Менеджер отвечает», 3 сообщения", /Демо-клиент Е/.test(await page.locator("[data-testid=chat-thread]").innerText()) && (await chipText()) === "Менеджер отвечает" && (await msgs.count()) === 3);
-    check("контекст второго диалога: «Кто обратился» и «Следующий шаг» заполнены", (await page.locator("[data-testid=chat-context]").innerText()).includes("Демо-клиент Е") && (await page.locator("[data-testid=chat-context]").innerText()).includes("Оформить возврат менеджером"));
+    check("второй диалог: «Клиент Е», сразу «Менеджер отвечает», 3 сообщения", /Клиент Е/.test(await page.locator("[data-testid=chat-thread]").innerText()) && (await chipText()) === "Менеджер отвечает" && (await msgs.count()) === 3);
+    check("контекст второго диалога: «Кто обратился» и «Следующий шаг» заполнены", (await page.locator("[data-testid=chat-context]").innerText()).includes("Клиент Е") && (await page.locator("[data-testid=chat-context]").innerText()).includes("Оформить возврат менеджером"));
     const crmHref = await page.locator("[data-testid=chat-open-crm]").getAttribute("href");
-    check("«Открыть в CRM» ведёт на /crm с лидом этого контакта (Демо-клиент Е → LD-1035)", /^\/crm(\?lead=LD-\d+)?$/.test(crmHref ?? "") && (crmHref ?? "").includes("LD-1035"), crmHref);
+    check("«Открыть в CRM» ведёт на /crm с лидом этого контакта (Клиент Е → LD-1035)", /^\/crm(\?lead=LD-\d+)?$/.test(crmHref ?? "") && (crmHref ?? "").includes("LD-1035"), crmHref);
 
     // ---------- переименование
     check("переименование: «ИИ-» на странице нет, в сайдбаре «AI-сотрудники»", !(await page.locator("body").innerText()).includes("ИИ-") && /AI-сотрудники/.test(await page.locator("aside nav").innerText()));
@@ -177,16 +177,11 @@ async function main() {
     }
     check("контраст WCAG AA на разделе в обеих темах" + (Object.keys(bad).length ? "\n     " + Object.entries(bad).slice(0, 5).map(([k, v]) => `${v.ratio} ${k}`).join("\n     ") : ""), Object.keys(bad).length === 0);
 
-    // этап 16: «Ответ ИИ» — серверный маршрут /api/ai/reply; без настроенного провайдера — честный демо-ответ с пометкой
+    // этап 16 + 31: «Ответ ИИ» — серверный маршрут /api/ai/reply; без провайдера демо-подмены нет — честная ошибка «в разработке»
     await reset(); await open();
-    const msgsBeforeAi = await page.locator("[data-testid=chat-msg]").count();
     await page.locator("[data-testid=chat-ai-reply]").click();
-    await page.waitForFunction((n) => document.querySelectorAll("[data-testid=chat-msg]").length > n, msgsBeforeAi, { timeout: 8000 });
-    const aiNote = await page.locator("[data-testid=chat-msg-note]").last().innerText();
-    check("этап 16: «Ответ ИИ» добавляет сообщение с честной пометкой «демо»", /демо/.test(aiNote) && /не LLM/.test(aiNote));
-    const convId = await page.locator("[data-testid=chat-thread]").getAttribute("data-conv-id");
-    const savedConvs = await apiItems("conversations");
-    check("этап 16: ответ ИИ с пометкой записан на сервере", savedConvs.find((c) => c.id === convId)?.messages?.some((m) => m.from === "ai" && Boolean(m.note)) === true);
+    await page.waitForSelector("[data-testid=chat-ai-error]", { timeout: 8000 });
+    check("этап 31: «Ответ ИИ» без провайдера — честная ошибка «в разработке»", (await page.locator("[data-testid=chat-ai-error]").innerText()).includes("в разработке"));
 
     // ---------- этап 30: голос и мультимодальность — изображение от клиента, vision-пометка, STT
     await reset(); await open();
@@ -206,11 +201,10 @@ async function main() {
     await page.reload({ waitUntil: "networkidle" });
     await page.waitForSelector("[data-testid=chat-image]", { timeout: 8000 });
     check("этап 30: изображение клиента отображается в ленте (chat-image)", (await page.locator("[data-testid=chat-image]").count()) === 1);
-    // «Ответ ИИ» по сообщению с изображением: без провайдера — демо-ответ с честной пометкой про vision
+    // «Ответ ИИ» по сообщению с изображением: без провайдера — та же честная ошибка «в разработке» (этап 31)
     await page.locator("[data-testid=chat-ai-reply]").click();
-    await page.waitForFunction((n) => document.querySelectorAll("[data-testid=chat-msg]").length > n, 2, { timeout: 8000 });
-    const visionNote = await page.locator("[data-testid=chat-msg-note]").last().innerText();
-    check("этап 30: vision-запрос без провайдера — демо-ответ с пометкой «изображения анализирует только настроенный vision-провайдер»", visionNote.includes("vision-провайдер"));
+    await page.waitForSelector("[data-testid=chat-ai-error]", { timeout: 8000 });
+    check("этап 30/31: vision-запрос без провайдера — честная ошибка, текст не выдумывается", (await page.locator("[data-testid=chat-ai-error]").innerText()).includes("в разработке"));
     // STT: аудиофайл без настроенного провайдера — честная ошибка 503, текст не выдумывается
     await page.locator("[data-testid=chat-file-input]").setInputFiles({ name: "voice.webm", mimeType: "audio/webm", buffer: Buffer.from("RIFF0000WEBMVP8K", "utf8") });
     await page.waitForSelector("[data-testid=chat-stt-error]", { timeout: 8000 });
