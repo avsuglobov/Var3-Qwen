@@ -6,6 +6,10 @@
  * Ответы сервера и тело PUT — только UTF-8 (RFC 4791); парсер вынимает VEVENT-блоки и
  * DTSTART/DTEND в формах DATE / DATE-TIME / с Z / floating; TZID, RRULE и вложенные
  * исключения честно не поддерживаются (событие без распознанной даты пропускается).
+ * Время событий интерпретируется детерминированно, по компонентам UTC: Z-форма сохраняет
+ * настенные время и дату как записаны (обратно в локальную таймзону не конвертируется) —
+ * иначе поведение синка и напоминаний зависело бы от таймзоны сервера и round-trip
+ * push→pull переставал быть идемпотентным (совпадающее событие считалось обновлением).
  */
 
 export interface CaldavConfig {
@@ -85,14 +89,14 @@ function fieldOf(lines: string[], name: string): string | null {
   return line.slice(line.indexOf(":") + 1).trim();
 }
 
-/** DTSTART/DTEND → {date, time}: YYYYMMDDT...Z (UTC → локальное сервера), floating, YYYYMMDD (весь день, 09:00 нет — время null). */
+/** DTSTART/DTEND → {date, time}: UTC (Z), floating, YYYYMMDD (весь день, 09:00 нет — время null). Компоненты берутся как записаны (UTC-настенные), без конвертации в таймзону сервера — поведение не зависит от TZ. */
 export function parseIcsDateTime(value: string): { date: string; time: string | null } | null {
   const v = value.replace(/^VALUE=DATE[^:]*:/i, "").trim();
   let m = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/.exec(v);
   if (m) {
     const dt = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5]), Number(m[6])));
     if (isNaN(dt.getTime())) return null;
-    return { date: `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`, time: `${String(dt.getHours()).padStart(2, "0")}:${String(dt.getMinutes()).padStart(2, "0")}` };
+    return { date: `${m[1]}-${m[2]}-${m[3]}`, time: `${m[4]}:${m[5]}` };
   }
   m = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})$/.exec(v);
   if (m) {
@@ -147,7 +151,9 @@ export function buildVEvent(uid: string, summary: string, date: string, time: st
   const stamp = (d: Date): string => d.getUTCFullYear() + String(d.getUTCMonth() + 1).padStart(2, "0") + String(d.getUTCDate()).padStart(2, "0") + "T" + String(d.getUTCHours()).padStart(2, "0") + String(d.getUTCMinutes()).padStart(2, "0") + String(d.getUTCSeconds()).padStart(2, "0") + "Z";
   const [y, mo, d] = date.split("-").map(Number);
   const [hh, mm] = (time ?? "09:00").split(":").map(Number);
-  const local = new Date(y, mo - 1, d, hh, mm, 0);
+  // настенные компоненты события трактуются как UTC (симметрично parseIcsDateTime):
+  // push→pull round-trip восстанавливает исходные строку даты и время в любой таймзоне
+  const local = new Date(Date.UTC(y, mo - 1, d, hh, mm, 0));
   const end = new Date(local.getTime() + 60 * 60 * 1000);
   const iso = (dt: Date): string => dt.getUTCFullYear() + String(dt.getUTCMonth() + 1).padStart(2, "0") + String(dt.getUTCDate()).padStart(2, "0") + "T" + String(dt.getUTCHours()).padStart(2, "0") + String(dt.getUTCMinutes()).padStart(2, "0") + "00Z";
   return [
