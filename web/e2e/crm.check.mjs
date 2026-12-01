@@ -35,7 +35,18 @@ async function main() {
       const col = page.locator(`[data-testid=crm-kanban-col][data-stage=${toStage}]`);
       // после предыдущего dnd канбан перерисовывается (refetch) — карточка на миг отвязана, ждём её возврата
       await card.waitFor({ state: "visible", timeout: 8000 });
-      const box = await card.boundingBox(), tbox = await col.boundingBox();
+      // boundingBox может вернуть null, если между waitFor и замером начался refetch или колонка вне вьюпорта
+      // (раньше это падало TypeError «reading 'x'») — замер с ретраем и понятной ошибкой вместо краха
+      let box = null, tbox = null;
+      for (let attempt = 0; attempt < 5 && !(box && tbox); attempt++) {
+        await card.scrollIntoViewIfNeeded().catch(() => {});
+        await col.scrollIntoViewIfNeeded().catch(() => {});
+        await card.waitFor({ state: "visible", timeout: 8000 }).catch(() => {});
+        box = await card.boundingBox();
+        tbox = await col.boundingBox();
+        if (!(box && tbox)) await page.waitForTimeout(250);
+      }
+      if (!box || !tbox) throw new Error(`dragCard(${leadId} → ${toStage}): координаты не получены — карточка или колонка не отрисованы`);
       await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
       await page.mouse.down();
       for (let i = 1; i <= 12; i++) {
