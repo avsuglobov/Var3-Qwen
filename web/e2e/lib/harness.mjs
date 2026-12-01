@@ -10,8 +10,17 @@ export async function loadChromium() {
   return mod.chromium ?? mod.default?.chromium;
 }
 
-export function startServer() {
+/** Порт занят предыдущим набором (осиротевший next-server)? Ждём освобождения — иначе новый сервер молча падает с EADDRINUSE. */
+async function waitPortFree() {
+  for (let i = 0; i < 30; i++) {
+    try { const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 300); await fetch(BASE, { signal: ctl.signal }); clearTimeout(t); await new Promise((r) => setTimeout(r, 500)); }
+    catch (e) { if (e.name === "AbortError") await new Promise((r) => setTimeout(r, 500)); else return; /* соединение не принято — порт свободен */ }
+  }
+}
+
+export async function startServer() {
   if (process.env.BASE_URL) return null;
+  await waitPortFree();
   // AIWS_DEBUG=1: панель сбоев /api/debug нужна наборам (setFaults), в проде флаг не задают (этап 19)
   return spawn(process.execPath, [createRequire(import.meta.url).resolve("next/dist/bin/next"), "start", "-p", PORT], { stdio: "ignore", env: { ...process.env, AIWS_DEBUG: "1", NEXT_TELEMETRY_DISABLED: "1" } });
 }
@@ -39,9 +48,11 @@ export function reporter() {
    только system.check сам заводит блок auth (миграция PIN → админ, роли, lockout) и в конце
    удаляет secrets.json, возвращая открытый режим для следующих наборов. */
 
+/* Этап 31: сброс наборов — явная загрузка демо-данных (флаг demoMode в профиле).
+   «Чистый старт» (пустая база) проверяется отдельным набором clean-start.check.mjs. */
 export async function apiReset(base = BASE) {
-  const res = await fetch(base + "/api/data/reset", { method: "POST" });
-  if (!res.ok) throw new Error("api/data/reset → " + res.status);
+  const res = await fetch(base + "/api/data/demo", { method: "POST" });
+  if (!res.ok) throw new Error("api/data/demo → " + res.status);
 }
 
 /** Панель сбоев сервера: fail (503), latencyMs (задержка ответов), corrupt (битый снимок хранилища). */

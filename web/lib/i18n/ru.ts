@@ -11,13 +11,13 @@ export const ru = {
     trial: "Пробный период",
     trialDays: "дн.",
     notifications: "Уведомления",
-    demoUser: "Демо-пользователь",
-    demoMonogram: "ДМ",
+    demoUser: "Администратор",
+    demoMonogram: "А",
     loading: "—"
   },
   theme: { label: "Тема оформления", light: "Светлая", dark: "Тёмная", system: "Системная", toggle: "Переключить тему" },
   nav: { label: "Основная навигация", drawerTitle: "Меню" },
-  placeholder: { soon: "Раздел появится на этапе", reference: "Эталон поведения: демо-прототип, раздел", demo: "Демо" }
+  placeholder: { soon: "Раздел появится на этапе", reference: "Эталон поведения: демо-прототип, раздел", demo: "Демо", wip: "В разработке" }
 } as const;
 
 export type Dictionary = typeof ru;

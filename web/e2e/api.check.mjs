@@ -14,7 +14,7 @@ const put = (path, body) => fetch(BASE + path, { method: "PUT", headers: { "cont
 const del = (path) => fetch(BASE + path, { method: "DELETE" });
 
 async function main() {
-  const server = startServer();
+  const server = await startServer();
   let code = 1;
   try {
     await waitReady("/api/collections/leads");
@@ -81,17 +81,18 @@ async function main() {
     await fetch(BASE + "/api/collections/leads");
     check(`fail выключен, задержка сервера видна в ответе (${slowMs} мс, затем быстро)`, slowMs >= 550 && Date.now() - quickStarted < 400);
 
-    // ---------- битый файл хранилища: приложение восстанавливает демо-данные
+    // ---------- битый файл хранилища: приложение откатывается к чистому старту (этап 31), а не падает
     await setFaults({ corrupt: true });
-    check("corrupt: следующий запрос отдаёт демо-данные вместо ошибки", (await apiItems("leads")).length === 6);
-    check("corrupt: файл вылечен записанным снимком", (await j(await fetch(BASE + "/api/data/export"))).status === 200 && JSON.parse(await (await fetch(BASE + "/api/data/export")).text()).LEADS.length === 6);
+    check("corrupt: следующий запрос отдаёт пустую базу вместо ошибки (чистый старт, этап 31)", (await apiItems("leads")).length === 0);
+    check("corrupt: файл вылечен записанным снимком", (await j(await fetch(BASE + "/api/data/export"))).status === 200 && Array.isArray(JSON.parse(await (await fetch(BASE + "/api/data/export")).text()).LEADS));
+    await apiReset();
 
     // ---------- переживание перезапуска сервера: данные в файле, а не в памяти браузера
     await post("/api/collections/leads", { ...seedLeads[0], id: "LD-8200", name: "Переживает перезапуск" });
     check("запись перед перезапуском создана", (await apiItems("leads")).some((l) => l.id === "LD-8200"));
     server.kill("SIGTERM");
     await new Promise((r) => setTimeout(r, 1500));
-    const second = startServer();
+    const second = await startServer();
     await waitReady("/api/collections/leads");
     check("после перезапуска сервера данные на месте (файл .data/db.json)", (await apiItems("leads")).some((l) => l.id === "LD-8200"));
     await apiReset();

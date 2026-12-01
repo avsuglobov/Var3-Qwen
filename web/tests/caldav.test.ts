@@ -201,12 +201,12 @@ describe("reminderTickSafe (этап 24)", () => {
   });
 
   it("событие в ближайшие 24 ч — event.reminder в колокольчик; повторный тик дедупится; все-day — «весь день»", async () => {
-    await getServerStore().api.calendarEvents.create({ id: "EV-rem1", title: "Демо-звонок", date: "2026-12-02", time: "11:00", duration: null, type: "call", assignee: null });
+    await getServerStore().api.calendarEvents.create({ id: "EV-rem1", title: "Звонок", date: "2026-12-02", time: "11:00", duration: null, type: "call", assignee: null });
     await getServerStore().api.calendarEvents.create({ id: "EV-rem2", title: "Отчёт", date: "2026-12-02", time: null, duration: null, type: "deadline", assignee: null });
     const first = await reminderTickSafe(NOW);
     expect(first).toBe(2);
     const items = await getServerStore().api.notifications.list();
-    const rem = items.find((n) => n.type === "event.reminder" && n.text.includes("Демо-звонок"));
+    const rem = items.find((n) => n.type === "event.reminder" && n.text.includes("Звонок"));
     expect(rem?.text).toContain("02.12.2026 11:00");
     expect(items.some((n) => n.type === "event.reminder" && n.text.includes("весь день"))).toBe(true);
     expect(await reminderTickSafe(new Date(NOW.getTime() + 3_600_000))).toBe(0);
@@ -301,7 +301,7 @@ describe("маршруты /api/calendar/* и серверный /api/calendar/i
 
   it("GET /api/calendar/ics — события + дедлайны задач одним VCALENDAR, строгий валидатор этапа 3 зелёный", async () => {
     const store = getServerStore();
-    await store.api.calendarEvents.create({ id: "EV-ics1", title: "Демо-звонок клиенту", date: "2026-12-05", time: "11:00", duration: "45 мин", type: "call", assignee: "AI-Продажи" });
+    await store.api.calendarEvents.create({ id: "EV-ics1", title: "Звонок клиенту", date: "2026-12-05", time: "11:00", duration: "45 мин", type: "call", assignee: "AI-Продажи" });
     await store.api.tasks.create({ id: "tk-ics", title: "Подготовить отчёт", done: false, priority: "high", due: "2026-12-10", assignee: null, tag: null });
     await store.api.tasks.create({ id: "tk-ics-done", title: "Сделанная задача", done: true, priority: "med", due: "2026-12-11", assignee: null, tag: null });
     const res = await icsGet(new Request("http://x/api/calendar/ics"));
@@ -309,7 +309,7 @@ describe("маршруты /api/calendar/* и серверный /api/calendar/i
     expect(res.headers.get("content-type")).toContain("text/calendar");
     const text = await res.text();
     console.warn("ICS-события:", (await getServerStore().api.calendarEvents.list()).map((e) => e.id).join(","));
-    const errors = validateICS(text, { expectedCount: 2, expectedTitles: ["Демо-звонок клиенту", "Дедлайн: Подготовить отчёт"] });
+    const errors = validateICS(text, { expectedCount: 2, expectedTitles: ["Звонок клиенту", "Дедлайн: Подготовить отчёт"] });
     expect(errors).toEqual([]);
     expect(text).toContain("SUMMARY:Дедлайн: Подготовить отчёт");
     expect(text).not.toContain("Сделанная задача");

@@ -1,12 +1,13 @@
-/* Сгенерировано scripts/gen-seed.mjs из ../download/data.js — не править вручную. Все записи помечены в интерфейсе как «Демо».
-   Названия сотрудников — с приставкой «AI-» вместо «ИИ-» (правило scripts/ai-naming.mjs, этап 3). */
+/* Сгенерировано scripts/gen-seed.mjs из ../download/data.js — не править вручную.
+   Этап 31 «Чистый старт»: это данные демо-режима (кнопка «Загрузить демо-данные»), префикс «Демо-» в именах снят;
+   названия сотрудников — с приставкой «AI-» вместо «ИИ-» (правило scripts/ai-naming.mjs, этап 3). */
 import type { DbSnapshot } from "@/lib/schemas";
 
 export const SEED_DATA: DbSnapshot = {
   "LEADS": [
     {
       "id": "LD-1042",
-      "name": "Демо-клиент А",
+      "name": "Клиент А",
       "channel": "telegram",
       "stageId": "new",
       "funnelId": "fn-sales",
@@ -29,7 +30,7 @@ export const SEED_DATA: DbSnapshot = {
     },
     {
       "id": "LD-1041",
-      "name": "Демо-клиент Б",
+      "name": "Клиент Б",
       "channel": "site",
       "stageId": "work",
       "funnelId": "fn-sales",
@@ -52,7 +53,7 @@ export const SEED_DATA: DbSnapshot = {
     },
     {
       "id": "LD-1039",
-      "name": "Демо-клиент В",
+      "name": "Клиент В",
       "channel": "whatsapp",
       "stageId": "qual",
       "funnelId": "fn-sales",
@@ -75,7 +76,7 @@ export const SEED_DATA: DbSnapshot = {
     },
     {
       "id": "LD-1037",
-      "name": "Демо-клиент Г",
+      "name": "Клиент Г",
       "channel": "phone",
       "stageId": "deal",
       "funnelId": "fn-sales",
@@ -98,7 +99,7 @@ export const SEED_DATA: DbSnapshot = {
     },
     {
       "id": "LD-1036",
-      "name": "Демо-клиент Д",
+      "name": "Клиент Д",
       "channel": "email",
       "stageId": "new",
       "funnelId": "fn-support",
@@ -116,7 +117,7 @@ export const SEED_DATA: DbSnapshot = {
     },
     {
       "id": "LD-1035",
-      "name": "Демо-клиент Е",
+      "name": "Клиент Е",
       "channel": "site",
       "stageId": "work",
       "funnelId": "fn-support",
@@ -141,7 +142,7 @@ export const SEED_DATA: DbSnapshot = {
   "CONVERSATIONS": [
     {
       "id": "cv-1",
-      "contactName": "Демо-клиент А",
+      "contactName": "Клиент А",
       "channel": "telegram",
       "agentId": "ag-sales",
       "mode": "ai",
@@ -171,7 +172,7 @@ export const SEED_DATA: DbSnapshot = {
         }
       ],
       "context": {
-        "who": "Демо-клиент А",
+        "who": "Клиент А",
         "channel": "Telegram",
         "history": "Первое обращение",
         "files": 0,
@@ -180,7 +181,7 @@ export const SEED_DATA: DbSnapshot = {
     },
     {
       "id": "cv-2",
-      "contactName": "Демо-клиент Е",
+      "contactName": "Клиент Е",
       "channel": "site",
       "agentId": "ag-support",
       "mode": "human",
@@ -205,7 +206,7 @@ export const SEED_DATA: DbSnapshot = {
         }
       ],
       "context": {
-        "who": "Демо-клиент Е",
+        "who": "Клиент Е",
         "channel": "Сайт",
         "history": "3 обращения за месяц",
         "files": 1,
@@ -214,7 +215,7 @@ export const SEED_DATA: DbSnapshot = {
     },
     {
       "id": "cv-3",
-      "contactName": "Демо-клиент В",
+      "contactName": "Клиент В",
       "channel": "whatsapp",
       "agentId": "ag-sales",
       "mode": "reading",
@@ -234,7 +235,7 @@ export const SEED_DATA: DbSnapshot = {
         }
       ],
       "context": {
-        "who": "Демо-клиент В",
+        "who": "Клиент В",
         "channel": "WhatsApp",
         "history": "Квалифицирован",
         "files": 1,
@@ -246,8 +247,8 @@ export const SEED_DATA: DbSnapshot = {
     {
       "id": "DOC-204",
       "type": "invoice",
-      "number": "Демо-счёт №204",
-      "client": "Демо-клиент В",
+      "number": "Счёт №204",
+      "client": "Клиент В",
       "amount": null,
       "status": "pending",
       "approver": "Менеджер продаж",
@@ -256,8 +257,8 @@ export const SEED_DATA: DbSnapshot = {
     {
       "id": "DOC-203",
       "type": "offer",
-      "number": "Демо-КП №203",
-      "client": "Демо-клиент А",
+      "number": "КП №203",
+      "client": "Клиент А",
       "amount": null,
       "status": "approved",
       "approver": "Менеджер продаж",
@@ -266,8 +267,8 @@ export const SEED_DATA: DbSnapshot = {
     {
       "id": "DOC-202",
       "type": "act",
-      "number": "Демо-акт №202",
-      "client": "Демо-клиент Г",
+      "number": "Акт №202",
+      "client": "Клиент Г",
       "amount": null,
       "status": "pending",
       "approver": "Бухгалтерия",
@@ -276,8 +277,8 @@ export const SEED_DATA: DbSnapshot = {
     {
       "id": "DOC-201",
       "type": "invoice",
-      "number": "Демо-счёт №201",
-      "client": "Демо-клиент Б",
+      "number": "Счёт №201",
+      "client": "Клиент Б",
       "amount": null,
       "status": "rejected",
       "approver": "Менеджер продаж",
@@ -324,7 +325,7 @@ export const SEED_DATA: DbSnapshot = {
   "TASKS": [
     {
       "id": "TK-1",
-      "title": "Подготовить КП для Демо-клиента А",
+      "title": "Подготовить КП для клиента А",
       "done": false,
       "priority": "high",
       "due": "2026-11-16",
@@ -333,7 +334,7 @@ export const SEED_DATA: DbSnapshot = {
     },
     {
       "id": "TK-2",
-      "title": "Перезвонить Демо-клиенту В после срыва",
+      "title": "Перезвонить клиенту В после срыва",
       "done": false,
       "priority": "high",
       "due": "2026-11-15",
@@ -351,7 +352,7 @@ export const SEED_DATA: DbSnapshot = {
     },
     {
       "id": "TK-4",
-      "title": "Запросить КП у поставщика «Демо-логистика»",
+      "title": "Запросить КП у поставщика «логистика»",
       "done": false,
       "priority": "med",
       "due": "2026-11-18",
@@ -380,7 +381,7 @@ export const SEED_DATA: DbSnapshot = {
   "CALENDAR_EVENTS": [
     {
       "id": "EV-1",
-      "title": "Демо-звонок Демо-клиенту А",
+      "title": "Звонок клиенту А",
       "date": "2026-11-16",
       "time": "10:00",
       "duration": "45 мин",
@@ -389,7 +390,7 @@ export const SEED_DATA: DbSnapshot = {
     },
     {
       "id": "EV-2",
-      "title": "Срок: КП для Демо-клиента А",
+      "title": "Срок: КП для клиента А",
       "date": "2026-11-16",
       "time": "18:00",
       "duration": "",
@@ -416,7 +417,7 @@ export const SEED_DATA: DbSnapshot = {
     },
     {
       "id": "EV-5",
-      "title": "Демо-звонок Демо-клиенту Б",
+      "title": "Звонок клиенту Б",
       "date": "2026-11-19",
       "time": "15:00",
       "duration": "45 мин",
@@ -428,7 +429,7 @@ export const SEED_DATA: DbSnapshot = {
     {
       "id": "NT-1",
       "type": "lead",
-      "text": "Новый лид «Демо-клиент Д» из канала Telegram",
+      "text": "Новый лид «клиент Д» из канала Telegram",
       "time": "5 мин назад",
       "read": false
     },
@@ -456,7 +457,7 @@ export const SEED_DATA: DbSnapshot = {
     {
       "id": "NT-5",
       "type": "lead",
-      "text": "Демо-клиент А перешёл на стадию «Квалификация»",
+      "text": "Клиент А перешёл на стадию «Квалификация»",
       "time": "2 ч назад",
       "read": true
     }
@@ -626,21 +627,21 @@ export const SEED_DATA: DbSnapshot = {
   "COURSES": [
     {
       "id": "crs-1",
-      "title": "Демо-курс «Продукт и тарифы»",
+      "title": "Курс «Продукт и тарифы»",
       "lessons": 6,
       "progress": 0.5,
       "status": "В работе"
     },
     {
       "id": "crs-2",
-      "title": "Демо-курс «Скрипты продаж»",
+      "title": "Курс «Скрипты продаж»",
       "lessons": 4,
       "progress": 0,
       "status": "Не начат"
     },
     {
       "id": "crs-3",
-      "title": "Демо-курс «Работа с возражениями»",
+      "title": "Курс «Работа с возражениями»",
       "lessons": 5,
       "progress": 1,
       "status": "Завершён"
@@ -650,10 +651,86 @@ export const SEED_DATA: DbSnapshot = {
     {
       "id": "cert-1",
       "name": "А. Иванов",
-      "course": "Демо-курс «Работа с возражениями»",
+      "course": "Курс «Работа с возражениями»",
       "date": "Демо · 2026-11-01"
     }
   ],
+  "KNOWLEDGE_SOURCES": [
+    {
+      "id": "ks-1",
+      "type": "pdf",
+      "name": "Описание продукта.pdf",
+      "status": "Индексировано"
+    },
+    {
+      "id": "ks-2",
+      "type": "docx",
+      "name": "Сценарии продаж.docx",
+      "status": "Индексировано"
+    },
+    {
+      "id": "ks-3",
+      "type": "xlsx",
+      "name": "Реестр поставщиков.xlsx",
+      "status": "Индексировано"
+    },
+    {
+      "id": "ks-4",
+      "type": "web",
+      "name": "Сайт компании",
+      "status": "Обновляется"
+    },
+    {
+      "id": "ks-5",
+      "type": "api",
+      "name": "Каталог через API",
+      "status": "Подключён"
+    }
+  ],
+  "SUPPLY_REQUESTS": [
+    {
+      "id": "SR-55",
+      "item": "Заказ: комплектующие",
+      "suppliers": 4,
+      "replies": 2,
+      "status": "В работе"
+    },
+    {
+      "id": "SR-54",
+      "item": "Заказ: расходники",
+      "suppliers": 3,
+      "replies": 3,
+      "status": "Сводка готова"
+    }
+  ],
+  "SUPPLY_OFFERS": [
+    {
+      "id": "so-1",
+      "supplier": "Поставщик 1",
+      "price": null,
+      "term": "14 дн.",
+      "note": "Базовые условия"
+    },
+    {
+      "id": "so-2",
+      "supplier": "Поставщик 2",
+      "price": null,
+      "term": "10 дн.",
+      "note": "Быстрее срок"
+    },
+    {
+      "id": "so-3",
+      "supplier": "Поставщик 3",
+      "price": null,
+      "term": "21 дн.",
+      "note": "Дольше, дешевле"
+    }
+  ],
+  "COMPANY_PROFILE": {
+    "name": "Наша компания",
+    "about": "Описание деятельности компании для контекста AI-сотрудников.",
+    "audience": "Целевая аудитория и ключевые предложения компании."
+  },
   "EMAILS": [],
   "TG_MESSAGES": [],
   "WORKFLOWS": [
@@ -662,7 +739,11 @@ export const SEED_DATA: DbSnapshot = {
       "name": "Письмо от неизвестного отправителя — создать лида",
       "enabled": false,
       "trigger": "email.received",
-      "condition": { "field": "knownSender", "op": "equals", "value": "false" },
+      "condition": {
+        "field": "knownSender",
+        "op": "equals",
+        "value": "false"
+      },
       "action": "createLead",
       "actionParam": "email",
       "runs": []
@@ -677,10 +758,5 @@ export const SEED_DATA: DbSnapshot = {
       "runs": []
     }
   ],
-  "INVOICES": [],
-  "COMPANY_PROFILE": {
-    "name": "Демо-компания",
-    "about": "Демо-описание деятельности для контекста AI-сотрудников.",
-    "audience": "Демо: целевая аудитория и ключевые предложения."
-  }
+  "INVOICES": []
 };

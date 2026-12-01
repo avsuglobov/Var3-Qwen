@@ -71,8 +71,8 @@ describe("селекторы «Документы»: цены не выдумы�
 });
 
 describe("селекторы «Документы»: номер документа", () => {
-  it("«Демо-счёт №204» → «204»", () => {
-    expect(docNum({ number: "Демо-счёт №204", id: "DOC-204" })).toBe("204");
+  it("«Счёт №204» → «204»", () => {
+    expect(docNum({ number: "Счёт №204", id: "DOC-204" })).toBe("204");
   });
   it("«Счёт №205» → «205»; без № → id", () => {
     expect(docNum({ number: "Счёт №205", id: "DOC-1" })).toBe("205");
@@ -130,7 +130,7 @@ describe("печатная форма (порт регресса печати)",
     expect(text).toContain("Итого: —");
   });
   it("реквизиты, дата печати ДД.ММ.ГГГГ и подписи", () => {
-    expect(text).toContain("Клиент: Демо-клиент В");
+    expect(text).toContain("Клиент: Клиент В");
     expect(text).toContain("Статус: На согласовании");
     expect(/Дата: \d\d\.\d\d\.\d{4}/.test(text)).toBe(true);
     expect(text).toContain("Исполнитель");

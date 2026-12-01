@@ -21,7 +21,7 @@ const { check, done } = reporter();
 const MONTHS = ["Январь", "Февраль", "Март", "Апрель", "Май", "Июнь", "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"];
 
 async function main() {
-  const server = startServer();
+  const server = await startServer();
   let code = 1;
   try {
     await waitReady("/calendar");
@@ -81,7 +81,7 @@ async function main() {
     check("ближайшие: все 5 сид-событий", order.every((x) => x !== null) && (await page.locator("[data-testid=calendar-event]").count()) === 5);
     check("EV-1: дата, время, «45 мин», AI-Продажи; EV-3: «30 мин», Бухгалтерия", (await page.locator("[data-testid=calendar-event][data-event=EV-1]").innerText()).includes("2026-11-16 · 10:00 · 45 мин · AI-Продажи") && (await page.locator("[data-testid=calendar-event][data-event=EV-3]").innerText()).includes("2026-11-17 · 11:30 · 30 мин · Бухгалтерия"));
     check("срок EV-2 без длительности: «2026-11-16 · 18:00 · Менеджер»", (await page.locator("[data-testid=calendar-event][data-event=EV-2]").innerText()).includes("2026-11-16 · 18:00 · Менеджер"));
-    check("блок «Ближайшие события» с бейджем «Демо»", upText.length > 0 && /Демо/.test(await page.locator("main").innerText()));
+    check("блок «Ближайшие события» заполнен, бейджа «Демо» нет (этап 31)", upText.length > 0 && !/Демо/.test(await page.locator("[data-testid=calendar-upcoming]").innerText()));
 
     // ---------- навигация месяцев (от ноября сида: prev → октябрь, prev ×2 → сентябрь)
     await page.locator("[data-testid=calendar-prev]").click();

@@ -8,17 +8,20 @@ import { KpiSection } from "@/components/overview/kpi-section";
 import { OnboardingCard } from "@/components/overview/onboarding-card";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
+import { useCompanyProfile } from "@/lib/api/hooks";
 import { cn } from "@/lib/utils";
 
 export function OverviewView() {
   const qc = useQueryClient();
   const fetching = useIsFetching() > 0;
+  // Плашка «Демо» (этап 31): только когда данные загружены кнопкой «Загрузить демо-данные».
+  const demo = useCompanyProfile().data?.demoMode === true;
   return (
     <div className="min-w-0 space-y-6">
       <PageHeader
         title="Обзор"
         description="Сводка по работе AI-сотрудников и текущая активность"
-        demo
+        demo={demo}
         actions={
           <Button variant="secondary" onClick={() => void qc.invalidateQueries()} aria-busy={fetching}>
             <RefreshCw className={cn(fetching && "animate-spin")} aria-hidden />

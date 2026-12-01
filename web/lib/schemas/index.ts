@@ -75,6 +75,8 @@ export const messageSchema = z.object({
   from: z.enum(["client", "ai", "human"]),
   text: text(10000),
   time: optText,
+  /** Календарная дата сообщения (этап 31, «YYYY-MM-DD»): активность за неделю считается из реальных дат. */
+  date: optText,
   /** Пометка источника ответа (этап 16): «демо-ответ по сценарию, не LLM» или модель провайдера. */
   note: optText,
   attachments: z.array(attachmentSchema).max(MAX_MESSAGE_ATTACHMENTS).nullish()
@@ -238,7 +240,7 @@ export const supplyRequestSchema = z.object({
   id, item: text(300), suppliers: z.number().int().min(0).max(1000), replies: z.number().int().min(0).max(1000), status: optText
 });
 
-export const supplyOfferSchema = z.object({ supplier: text(300), price: z.number().min(0).nullish(), term: text(60), note: optText });
+export const supplyOfferSchema = z.object({ id, supplier: text(300), price: z.number().min(0).nullish(), term: text(60), note: optText });
 
 /** Интеграция раздела «Интеграции» (data.js INTEGRATIONS): справочник карточек со статусом подключения. */
 export const integrationSchema = z.object({ id, name: text(100), desc: text(300), connected: z.boolean(), icon: text(60) });
@@ -253,7 +255,9 @@ export const companyProfileSchema = z.object({
   /** Выбранный тариф (этап 7); названия без цен — биллинг внешний, в демо не подключён. */
   tariff: optText,
   /** Состояния подключений интеграций (этап 7); у записей без состояния — статус справочника. */
-  connections: z.array(connectionStateSchema).nullish()
+  connections: z.array(connectionStateSchema).nullish(),
+  /** Демо-режим (этап 31): данные загружены кнопкой «Загрузить демо-данные» — в шапке плашка «Демо». */
+  demoMode: z.boolean().nullish()
 });
 
 export type KnowledgeSource = z.infer<typeof knowledgeSourceSchema>;
@@ -421,7 +425,11 @@ export const COLLECTION_SCHEMAS = {
   EMAILS: emailSchema,
   TG_MESSAGES: tgMessageSchema,
   WORKFLOWS: workflowRuleSchema,
-  INVOICES: invoiceSchema
+  INVOICES: invoiceSchema,
+  /** Этап 31: записи, а не справочники — в чистом старте пустые, наполняются демо-режимом или пользователем. */
+  KNOWLEDGE_SOURCES: knowledgeSourceSchema,
+  SUPPLY_REQUESTS: supplyRequestSchema,
+  SUPPLY_OFFERS: supplyOfferSchema
 } as const;
 
 /** COMPANY_PROFILE — одиночная запись (объект, без id): валидируется companyProfileSchema отдельно (load/import/API). */
@@ -445,6 +453,9 @@ export interface DbSnapshot {
   TG_MESSAGES: TgMessage[];
   WORKFLOWS: WorkflowRule[];
   INVOICES: Invoice[];
+  KNOWLEDGE_SOURCES: KnowledgeSource[];
+  SUPPLY_REQUESTS: SupplyRequest[];
+  SUPPLY_OFFERS: SupplyOffer[];
   COMPANY_PROFILE: CompanyProfile;
 }
 

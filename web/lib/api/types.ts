@@ -83,7 +83,10 @@ export interface Api {
     /** Снимок в формате прототипа (`version: 1` + коллекции): файлы обмениваются между версиями. */
     exportJSON(): Promise<string>;
     importJSON(text: string): Promise<ImportResult>;
+    /** Полная очистка (этап 31): чистый старт с пустыми разделами. */
     reset(): Promise<void>;
+    /** Демо-режим (этап 31): явная загрузка демонстрационных данных (флаг demoMode в профиле компании). */
+    loadDemo(): Promise<void>;
   };
 }
 

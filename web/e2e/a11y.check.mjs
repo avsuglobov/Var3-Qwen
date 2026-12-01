@@ -15,7 +15,7 @@ const { check, done } = reporter();
 let server = null;
 
 async function main() {
-  if (!process.env.BASE_URL) server = startServer();
+  if (!process.env.BASE_URL) server = await startServer();
   try {
     await waitReady();
     await apiReset();

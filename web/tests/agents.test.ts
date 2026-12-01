@@ -26,7 +26,7 @@ describe("селекторы «AI-сотрудников»: монограмма
     expect(nextAgentId([{ id: "ag-sales" }, { id: "ag-new-3" }, { id: "ag-new-1" }])).toBe("ag-new-4");
   });
   it("сотрудник из мастера: демо-значения как в прототипе (idle, без воронки и правил)", () => {
-    const made = buildAgentFromWizard({ name: "Тест Продажи", role: "support", instruction: "  Отвечать вежливо  ", knowledge: ["Демо-описание продукта.pdf"], channels: ["email"] }, SEED_DATA.AGENTS);
+    const made = buildAgentFromWizard({ name: "Тест Продажи", role: "support", instruction: "  Отвечать вежливо  ", knowledge: ["Описание продукта.pdf"], channels: ["email"] }, SEED_DATA.AGENTS);
     expect(made).toMatchObject({
       id: `ag-new-${SEED_DATA.AGENTS.length + 1}`,
       name: "Тест Продажи",
@@ -35,7 +35,7 @@ describe("селекторы «AI-сотрудников»: монограмма
       monogram: "ТП",
       summary: "Создан в мастере.",
       instruction: "Отвечать вежливо",
-      knowledge: ["Демо-описание продукта.pdf"],
+      knowledge: ["Описание продукта.pdf"],
       channels: ["email"],
       funnelId: null,
       funnel: [],
@@ -48,7 +48,7 @@ describe("селекторы «AI-сотрудников»: монограмма
     expect(parses(made)).toBe(true);
   });
   it("сотрудник из мастера проходит Zod-схему целиком (в т.ч. валидные каналы)", () => {
-    const made = buildAgentFromWizard({ name: "Ещё один", role: "rop", instruction: "Анализ", knowledge: ["Демо-сценарии продаж.docx"], channels: [...CHANNEL_IDS] }, SEED_DATA.AGENTS);
+    const made = buildAgentFromWizard({ name: "Ещё один", role: "rop", instruction: "Анализ", knowledge: ["Сценарии продаж.docx"], channels: [...CHANNEL_IDS] }, SEED_DATA.AGENTS);
     expect(parses(made)).toBe(true);
   });
 });

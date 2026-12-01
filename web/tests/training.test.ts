@@ -147,13 +147,13 @@ describe("тест из материала хранилища (этап 7)", () 
     expect(buildTestCourse({ sourceId: "ks-1", sourceName: "Источник", statements: [...st, "y".repeat(301)] }, courses)).toEqual({ error: expect.stringContaining("300 символов") });
   });
   it("buildTestCourse: курс cr-2 с вопросами из тезисов, demo:false, sourceId; дубликаты тезисов убираются", () => {
-    const c = buildTestCourse({ sourceId: "ks-1", sourceName: " Демо-описание продукта.pdf ", statements: [...st, st[0], " "] }, courses);
+    const c = buildTestCourse({ sourceId: "ks-1", sourceName: " Описание продукта.pdf ", statements: [...st, st[0], " "] }, courses);
     expect("error" in c).toBe(false);
     if ("error" in c) return;
     expect(c.id).toBe("cr-1");
-    expect(c.title).toBe("Тест по материалу: Демо-описание продукта.pdf");
+    expect(c.title).toBe("Тест по материалу: Описание продукта.pdf");
     expect(c.lessons).toBe(1);
-    expect(c.lessonTitles).toEqual(["Материал: Демо-описание продукта.pdf"]);
+    expect(c.lessonTitles).toEqual(["Материал: Описание продукта.pdf"]);
     expect(c.questions?.length).toBe(4);
     expect(c.questions?.map((q) => q.answer).join(",")).toBe("0,3,2,1");
     expect(c.demo).toBe(false);

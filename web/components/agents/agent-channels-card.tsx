@@ -21,11 +21,11 @@ export function AgentChannelsCard({ agent, channels }: { agent: Agent; channels:
         </div>
       )}
       <div className="flex items-center gap-3 border-t border-border pt-3">
-        <Button variant="secondary" size="sm" disabled title="Скоро">
+        <Button variant="secondary" size="sm" disabled title="В разработке">
           <Plus aria-hidden />
           Подключить канал
         </Button>
-        <span className="text-xs text-muted-foreground">Скоро — вместе с разделом «Интеграции»</span>
+        <span className="text-xs text-muted-foreground">В разработке — вместе с разделом «Интеграции»</span>
       </div>
     </div>
   );

@@ -34,13 +34,13 @@ describe("поисковые документы из снимка (этап 26)"
     }
     const lead = docs.find((d) => d.type === "lead")!;
     expect(lead.section).toBe("/crm");
-    expect(lead.body).toContain("Демо-клиент");
+    expect(lead.body).toContain("Клиент");
     // События лида индексируются (история в теле)
     expect(docs.filter((d) => d.type === "dialog").length).toBe(SEED_DATA.CONVERSATIONS.length);
   });
 
   it("queryTokens: кириллица/латиница/цифры ≥2 символов, короткие и мусор отбрасываются", () => {
-    expect(queryTokens("тарифы для Демо-клиента А")).toContain("тарифы");
+    expect(queryTokens("тарифы для Клиента А")).toContain("тарифы");
     expect(queryTokens("Ab")).toEqual(["ab"]);
     expect(queryTokens("а б я .,")).toEqual([]);
   });
@@ -58,12 +58,12 @@ describe("памятный бэкенд (файловый драйвер, эта
   backend.replaceAll(collectDocs(SEED_DATA));
 
   it("query: AND по токенам, фильтр по типу, лимит", () => {
-    const hits = backend.query("Демо клиент", { limit: 50 });
+    const hits = backend.query("КП клиент", { limit: 50 });
     expect(hits.length).toBeGreaterThan(0);
     expect(hits.every((h) => h.snippet.length > 0)).toBe(true);
-    const tasks = backend.query("Демо", { type: "task", limit: 50 });
+    const tasks = backend.query("КП", { type: "task", limit: 50 });
     expect(tasks.every((h) => h.type === "task")).toBe(true);
-    expect(backend.query("Демо", { limit: 2 }).length).toBe(2);
+    expect(backend.query("КП", { limit: 2 }).length).toBe(2);
     expect(backend.query("а", { limit: 5 })).toEqual([]); // токен <2 символов
   });
 
@@ -99,13 +99,13 @@ describe("FTS5-бэкенд SQLite-драйвера (этап 26)", () => {
     const fts: SearchBackend | null = driver.search();
     expect(fts?.kind).toBe("sqlite-fts");
     fts!.replaceAll(collectDocs(SEED_DATA));
-    // Префикс: «демо» находит «Демо-клиент» (unicode61, токен с *)
-    const hits = fts!.query("демо", { limit: 50 });
+    
+    const hits = fts!.query("клиен", { limit: 50 }); // префикс: «клиен» находит «Клиент» (unicode61, токен с *)
     expect(hits.length).toBeGreaterThan(0);
     expect(hits.some((h) => h.type === "lead")).toBe(true);
     expect(hits.every((h) => typeof h.refId === "string")).toBe(true);
     // Фильтр по типу
-    const onlyTasks = fts!.query("демо", { type: "task", limit: 50 });
+    const onlyTasks = fts!.query("клиен", { type: "task", limit: 50 });
     expect(onlyTasks.every((h) => h.type === "task")).toBe(true);
     // Пустая замена → пустой результат
     fts!.replaceAll([]);
@@ -166,7 +166,7 @@ describe("маршрут /api/search (этап 26)", () => {
     process.env.AIWS_DB_DRIVER = "file";
     delete (globalThis as unknown as { __aiwsServerStore?: unknown }).__aiwsServerStore;
     getServerStore().setFaults({ fail: false, latencyMs: 0 });
-    await getServerStore().api.data.reset();
+    await getServerStore().api.data.loadDemo();
     vi.restoreAllMocks();
   });
 
@@ -180,7 +180,7 @@ describe("маршрут /api/search (этап 26)", () => {
   it("неизвестный type — честная 400; валидный запрос по сиду находит лида и диалог", async () => {
     const bad = await searchGet(new Request("http://x/api/search?q=%D0%B4%D0%B5%D0%BC%D0%BE&type=notes"));
     expect(bad.status).toBe(400);
-    const ok = await searchGet(new Request("http://x/api/search?q=%D0%94%D0%B5%D0%BC%D0%BE-%D0%BA%D0%BB%D0%B8%D0%B5%D0%BD%D1%82%20%D0%90"));
+    const ok = await searchGet(new Request("http://x/api/search?q=%D0%9A%D0%BB%D0%B8%D0%B5%D0%BD%D1%82%20%D0%90"));
     const body = (await ok.json()) as { results: { type: string; title: string }[] };
     expect(ok.status).toBe(200);
     expect(body.results.some((r) => r.type === "lead")).toBe(true);
@@ -203,7 +203,7 @@ describe("AI-саммари документа (этап 26)", () => {
     process.env.AIWS_DB_DRIVER = "file";
     delete (globalThis as unknown as { __aiwsServerStore?: unknown }).__aiwsServerStore;
     getServerStore().setFaults({ fail: false, latencyMs: 0 });
-    await getServerStore().api.data.reset();
+    await getServerStore().api.data.loadDemo();
     vi.restoreAllMocks();
   });
 
@@ -224,13 +224,10 @@ describe("AI-саммари документа (этап 26)", () => {
     expect(missing.status).toBe(404);
     const doc = (await getServerStore().api.documents.list())[0];
     const res = await docSummaryPost(new Request("http://x/api/ai/doc-summary", { method: "POST", body: JSON.stringify({ docId: doc.id }) }));
-    const body = (await res.json()) as { ok: boolean; source: string; note: string };
-    expect(res.status).toBe(200);
-    expect(body.ok).toBe(true);
-    expect(body.source).toBe("scripted"); // блока ai нет — честный fallback
-    expect(body.note).toContain("демо-ответ");
+    // Этап 31: без блока ai саммари не подменяется демо-ответом — честная ошибка «в разработке»
+    expect(res.status).toBe(503);
+    expect(await res.json()).toMatchObject({ code: "unavailable", message: expect.stringContaining("в разработке") });
     const updated = await getServerStore().api.documents.get(doc.id);
-    expect(updated?.summary?.length ?? 0).toBeGreaterThan(0);
-    expect(updated?.summarySource).toBe("scripted");
+    expect(updated?.summary?.length ?? 0).toBe(0);
   });
 });

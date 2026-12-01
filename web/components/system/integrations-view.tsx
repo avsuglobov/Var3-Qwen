@@ -208,9 +208,6 @@ function IntegrationCard({
           <Icon className="size-5 shrink-0 text-muted-foreground" aria-hidden />
           <span className="min-w-0 truncate text-sm font-semibold">{item.name}</span>
           <span className="flex-1" aria-hidden />
-          <Badge variant="outline" className="text-xs">
-            Демо
-          </Badge>
         </div>
         <p className="text-xs text-muted-foreground">{item.desc}</p>
         {adapter ? (

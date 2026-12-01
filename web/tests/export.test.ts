@@ -28,10 +28,10 @@ import type { Lead, Task, Conversation, Agent } from "@/lib/schemas";
 
 describe("CSV и XLSX генераторы (этап 25)", () => {
   it("buildCsv: BOM, «;»-разделитель, CRLF, эскейп кавычек и переводов строк по RFC 4180", () => {
-    const csv = buildCsv(["Название", "Заметка"], [["Демо-клиент А", "простая"], ["Клиент; «с кавычками»", "строка 1\nстрока 2"], ['Прямые "кавычки"', 42], ["Пусто", null]]);
+    const csv = buildCsv(["Название", "Заметка"], [["Клиент А", "простая"], ["Клиент; «с кавычками»", "строка 1\nстрока 2"], ['Прямые "кавычки"', 42], ["Пусто", null]]);
     expect(csv.charCodeAt(0)).toBe(0xfeff); // BOM
     const body = csv.slice(1);
-    expect(body).toContain("Название;Заметка\r\nДемо-клиент А;простая\r\n");
+    expect(body).toContain("Название;Заметка\r\nКлиент А;простая\r\n");
     // «;» требует обёртки, кавычки-ёлочки не экранируются; прямые " — удваиваются
     expect(body).toContain('"Клиент; «с кавычками»"');
     expect(body).toContain('"Прямые ""кавычки"""');
@@ -57,7 +57,7 @@ describe("CSV и XLSX генераторы (этап 25)", () => {
   });
 
   it("buildXlsx: ZIP STORE валиден для unzip -t, 5 частей, sheet1.xml — inline strings, лист переименован", () => {
-    const buf = buildXlsx("Лиды", [["ID", "Название"], ["L-1", "Демо-клиент А"], ["L-2", "Клиент <с> \"углами\" & прочим"]]);
+    const buf = buildXlsx("Лиды", [["ID", "Название"], ["L-1", "Клиент А"], ["L-2", "Клиент <с> \"углами\" & прочим"]]);
     expect(buf.subarray(0, 2).toString("latin1")).toBe("PK");
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aiws-xlsx-"));
     const file = path.join(dir, "test.xlsx");
@@ -70,7 +70,7 @@ describe("CSV и XLSX генераторы (этап 25)", () => {
     execSync(`unzip -o ${file} xl/worksheets/sheet1.xml -d ${dir}`, { stdio: "pipe" });
     const sheet = fs.readFileSync(path.join(dir, "xl/worksheets/sheet1.xml"), "utf8");
     expect(sheet).toContain("inlineStr");
-    expect(sheet).toContain("Демо-клиент А");
+    expect(sheet).toContain("Клиент А");
     expect(sheet).toContain("&lt;с&gt; &quot;углами&quot; &amp; прочим");
     expect(sheet).toContain("<row r=\"1\">");
     fs.rmSync(dir, { recursive: true, force: true });
@@ -80,16 +80,16 @@ describe("CSV и XLSX генераторы (этап 25)", () => {
 /* -------------------------------------------------------------- колонки выгрузок */
 
 describe("колонки выгрузок (этап 25)", () => {
-  const lead = (over: Partial<Lead>): Lead => ({ id: "L-1", name: "Демо-клиент А", channel: "telegram", stageId: "work", funnelId: "fn-sales", agentId: "ag-sales", value: 125000, lastActivity: "10:15", note: null, email: null, phone: null, telegramChatId: null, telegramUsername: null, events: [], ...over });
+  const lead = (over: Partial<Lead>): Lead => ({ id: "L-1", name: "Клиент А", channel: "telegram", stageId: "work", funnelId: "fn-sales", agentId: "ag-sales", value: 125000, lastActivity: "10:15", note: null, email: null, phone: null, telegramChatId: null, telegramUsername: null, events: [], ...over });
   const task = (over: Partial<Task>): Task => ({ id: "tk-1", title: "Позвонить", done: false, priority: "high", due: "2026-12-05", assignee: "ММ", tag: "crm", ...over });
-  const conv = (over: Partial<Conversation>): Conversation => ({ id: "cv-1", contactName: "Демо-клиент А", channel: "telegram", agentId: "ag-sales", mode: "ai", messages: [{ from: "client", text: "Привет" }, { from: "ai", text: "Здравствуйте!" }, { from: "human", text: "Я подключился" }], context: { who: "клиент", channel: "Telegram", history: "—", nextStep: "Согласовать время", files: 0 }, ...over });
+  const conv = (over: Partial<Conversation>): Conversation => ({ id: "cv-1", contactName: "Клиент А", channel: "telegram", agentId: "ag-sales", mode: "ai", messages: [{ from: "client", text: "Привет" }, { from: "ai", text: "Здравствуйте!" }, { from: "human", text: "Я подключился" }], context: { who: "клиент", channel: "Telegram", history: "—", nextStep: "Согласовать время", files: 0 }, ...over });
   const agent = (over: Partial<Agent>): Agent => ({ id: "ag-sales", name: "AI-Продажи", role: "sales", status: "online", monogram: "АП", summary: "", instruction: "", funnelId: "fn-sales", channels: ["telegram"], knowledge: [], funnel: ["fn-sales"], approvals: [], ...over });
 
   it("leadsRows: русские названия воронки/стадии/канала, стоимость числом, счётчик событий", () => {
     const t = leadsRows([lead({})]);
     expect(t.sheet).toBe("Лиды");
     expect(t.header[4]).toBe("Стадия");
-    expect(t.rows[0]).toEqual(["L-1", "Демо-клиент А", "Telegram", "Продажи", "В работе", "ag-sales", 125000, "10:15", "", "", "", "", "", 0]);
+    expect(t.rows[0]).toEqual(["L-1", "Клиент А", "Telegram", "Продажи", "В работе", "ag-sales", 125000, "10:15", "", "", "", "", "", 0]);
   });
 
   it("crmRows/tasksRows/dialogsRows: разрезы канбана, пометка done, счётчики сообщений и имя агента", () => {
@@ -98,7 +98,7 @@ describe("колонки выгрузок (этап 25)", () => {
     expect(tasks.rows[0][2]).toBe("нет");
     expect(tasks.rows[1][2]).toBe("да");
     const dialogs = dialogsRows([conv({})], [agent({})]);
-    expect(dialogs.rows[0]).toEqual(["cv-1", "Демо-клиент А", "Telegram", "AI-Продажи", "ai", 3, 1, 1, 1, "", "", "Согласовать время"]);
+    expect(dialogs.rows[0]).toEqual(["cv-1", "Клиент А", "Telegram", "AI-Продажи", "ai", 3, 1, 1, 1, "", "", "Согласовать время"]);
   });
 });
 
@@ -142,7 +142,7 @@ describe("маршрут /api/export/[collection] (этап 25)", () => {
     process.env.AIWS_DB_DRIVER = "file";
     delete (globalThis as unknown as { __aiwsServerStore?: unknown }).__aiwsServerStore;
     getServerStore().setFaults({ fail: false, latencyMs: 0 });
-    await getServerStore().api.data.reset();
+    await getServerStore().api.data.loadDemo();
     vi.restoreAllMocks();
   });
 
@@ -158,7 +158,7 @@ describe("маршрут /api/export/[collection] (этап 25)", () => {
     expect(buf.subarray(0, 3).toString("hex")).toBe("efbbbf"); // BOM в байтах (undici strips BOM в text())
     const text = buf.toString("utf8").slice(1);
     expect(text).toContain("Название;Канал;Воронка;Стадия");
-    expect(text).toContain("Демо-клиент");
+    expect(text).toContain("Клиент");
   });
 
   it("GET /api/export/tasks?format=xlsx — ZIP-пакет, валидный для unzip -t", async () => {
@@ -193,7 +193,7 @@ describe("отчёты на email (этап 25)", () => {
     process.env.AIWS_DB_DRIVER = "file";
     delete (globalThis as unknown as { __aiwsServerStore?: unknown }).__aiwsServerStore;
     getServerStore().setFaults({ fail: false, latencyMs: 0 });
-    await getServerStore().api.data.reset();
+    await getServerStore().api.data.loadDemo();
     writeReportsBlock({ intervalHours: 0 });
     vi.restoreAllMocks();
   });
