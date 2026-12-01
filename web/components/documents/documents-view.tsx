@@ -2,6 +2,7 @@
 
 import { Download, FileText, Plus, Sparkles, Trash2 } from "lucide-react";
 import { Fragment, useState } from "react";
+import { PageHeader } from "@/components/layout/page-header";
 import { CreateDocumentDialog } from "@/components/documents/create-document-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -283,7 +284,7 @@ export function DocumentsView() {
                           <tr key={doc.id + "-summary"} data-testid="docs-summary-row" data-doc={doc.id}>
                             <td colSpan={6} className="border-b border-border px-3 pb-3 pt-0 last:border-b-0">
                               <div className="rounded-sm border border-border bg-muted/30 px-3 py-2 text-[12.5px]">
-                                <span className="mr-1.5 text-[10.5px] uppercase tracking-wide text-muted-foreground">AI-саммари{doc.summarySource === "scripted" ? " · демо-ответ" : doc.summarySource ? ` · ${doc.summarySource}` : ""}</span>
+                                <span className="mr-1.5 text-xs uppercase tracking-[0.04em] text-muted-foreground">AI-саммари{doc.summarySource === "scripted" ? " · демо-ответ" : doc.summarySource ? ` · ${doc.summarySource}` : ""}</span>
                                 <span className="whitespace-pre-line">{doc.summary}</span>
                               </div>
                             </td>
@@ -315,15 +316,18 @@ export function DocumentsView() {
 /** Шапка раздела: заголовок и «Создать документ» (pageHead прототипа). */
 function Header({ onCreate }: { onCreate: () => void }) {
   return (
-    <header className="min-w-0">
-      <h1 className="text-[28px] leading-tight">Документы и согласование</h1>
-      <p className="mt-1 text-sm text-muted-foreground">Шаблоны, очередь согласования, отправка PDF</p>
-      <div className="mt-4 flex min-w-0 flex-wrap items-center gap-2">
+    <PageHeader
+      title="Документы и согласование"
+      description="Шаблоны, очередь согласования, отправка PDF"
+      actionsBelow
+      actions={
+        <>
         <Button onClick={onCreate} data-testid="docs-create-btn">
           <Plus aria-hidden />
           Создать документ
         </Button>
-      </div>
-    </header>
+        </>
+      }
+    />
   );
 }

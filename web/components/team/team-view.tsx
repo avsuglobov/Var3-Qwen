@@ -2,6 +2,7 @@
 
 import { ArrowRight, GitBranch } from "lucide-react";
 import { useState } from "react";
+import { PageHeader } from "@/components/layout/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -72,7 +73,7 @@ export function TeamView() {
           <CardContent>
             <div className="mb-4 flex min-w-0 items-center justify-between gap-2">
               <h2 className="text-[15px] font-medium">Цепочка: {active.name}</h2>
-              <Badge variant="outline" className="text-[11px]">
+              <Badge variant="outline" className="text-xs">
                 Демо
               </Badge>
             </div>
@@ -82,7 +83,7 @@ export function TeamView() {
               ))}
             </div>
             <div className="mt-4 border-t border-border pt-3">
-              <p className="inline-flex items-center gap-1.5 text-[11.5px] text-muted-foreground">
+              <p className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
                 <GitBranch className="size-3.5" aria-hidden />
                 Результат каждого шага передаётся следующему AI-сотруднику по цепочке
               </p>
@@ -99,7 +100,7 @@ function ChainFragment({ role, name, arrow }: { role: string; name: string; arro
     <>
       {arrow ? <ArrowRight className="size-4 shrink-0 text-muted-foreground" aria-hidden /> : null}
       <div className="min-w-[130px] rounded-chip border border-border bg-muted px-3 py-2" data-testid="team-node">
-        <div className="text-[11px] font-medium uppercase tracking-wide text-accent dark:text-foreground">{role}</div>
+        <div className="text-xs font-medium uppercase tracking-wide text-accent dark:text-foreground">{role}</div>
         <div className="mt-0.5 text-[13px]">{name}</div>
       </div>
     </>
@@ -108,9 +109,6 @@ function ChainFragment({ role, name, arrow }: { role: string; name: string; arro
 
 function Header() {
   return (
-    <header className="min-w-0">
-      <h1 className="text-[28px] leading-tight">Команда</h1>
-      <p className="mt-1 text-sm text-muted-foreground">Конструктор цепочек AI-сотрудников</p>
-    </header>
+    <PageHeader title="Команда" description="Конструктор цепочек AI-сотрудников" />
   );
 }

@@ -38,7 +38,7 @@ export function TaskList({
           )}
         </div>
         {filter === "done" && tasks.length > 0 ? (
-          <p className="mt-3 text-[11.5px] text-muted-foreground">Выполненные задачи можно вернуть кнопкой-чекбоксом.</p>
+          <p className="mt-3 text-xs text-muted-foreground">Выполненные задачи можно вернуть кнопкой-чекбоксом.</p>
         ) : null}
       </CardContent>
     </Card>
@@ -56,26 +56,26 @@ function TaskRow({ task, today, onToggle, onDelete }: { task: Task; today: strin
           {task.title}
         </div>
         <div className="mt-1 flex min-w-0 flex-wrap items-center gap-2">
-          <Badge variant="outline" className="text-[11px]">
+          <Badge variant="outline" className="text-xs">
             {task.tag}
           </Badge>
-          <Badge variant="outline" className="text-[11px]">
+          <Badge variant="outline" className="text-xs">
             <span className={cn("size-1.5 rounded-full", pri.tone === "critical" ? "bg-critical" : pri.tone === "accent" ? "bg-accent" : "bg-muted-foreground")} aria-hidden />
             {pri.label}
           </Badge>
-          <span className="inline-flex items-center gap-1 text-[11.5px] text-muted-foreground">
+          <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
             <User className="size-3" aria-hidden />
             {task.assignee}
           </span>
           {overdue ? (
-            <span className="inline-flex items-center gap-1 text-[11.5px] font-medium text-critical dark:text-foreground" data-testid="tasks-overdue">
+            <span className="inline-flex items-center gap-1 text-xs font-medium text-critical dark:text-foreground" data-testid="tasks-overdue">
               <span className="size-1.5 rounded-full bg-critical" aria-hidden />
               Просрочено · {task.due}
             </span>
           ) : task.due ? (
-            <span className="text-[11.5px] text-muted-foreground">{task.due}</span>
+            <span className="text-xs text-muted-foreground">{task.due}</span>
           ) : (
-            <span className="text-[11.5px] text-muted-foreground">—</span>
+            <span className="text-xs text-muted-foreground">—</span>
           )}
         </div>
       </div>

@@ -91,7 +91,7 @@ export function AgentTestChatCard({ agentId }: { agentId: string }) {
             <span className="section-label mb-0.5 block">{m.from === "client" ? "Клиент" : "Сотрудник"}</span>
             {m.text}
             {m.note ? (
-              <span className="mt-1 block text-[10.5px] text-muted-foreground" data-testid="test-chat-note">
+              <span className="mt-1 block text-xs text-muted-foreground" data-testid="test-chat-note">
                 {m.note}
               </span>
             ) : null}

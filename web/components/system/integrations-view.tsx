@@ -2,6 +2,7 @@
 
 import { Calendar, Code, FileText, KeyRound, MessageCircle, Phone, Plug, Plus, RefreshCw, Send } from "lucide-react";
 import { useState } from "react";
+import { PageHeader } from "@/components/layout/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -124,7 +125,7 @@ export function IntegrationsView() {
 
       <CredentialsDialog key={keysFor?.id ?? "none"} open={keysFor !== null} integration={keysFor ?? effective[0]} onOpenChange={(next) => (next ? null : setKeysFor(null))} onSaved={(name) => setFeedback(`${name}: ключи сохранены`)} />
 
-      <p className="inline-flex items-center gap-1.5 text-[11.5px] text-muted-foreground">
+      <p className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
         <Plug className="size-3.5" aria-hidden />
         Состояние подключения сохраняется в данных приложения. «Проверить связь» и «Синхронизировать» выполняют реальные
         HTTP-запросы через сервер; ключи вводятся вручную («Ключи») и хранятся в .data/secrets.json — в браузер отдаётся только маска.
@@ -144,7 +145,7 @@ function nameOf(items: readonly Integration[], id: string): string {
 function RunLine({ run }: { run: IntegrationRun }) {
   const time = new Date(run.at).toLocaleTimeString("ru-RU", { hour12: false });
   return (
-    <p className="flex min-w-0 items-center gap-1.5 text-[11px] text-muted-foreground" data-testid="integrations-run" data-int={run.integrationId}>
+    <p className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground" data-testid="integrations-run" data-int={run.integrationId}>
       <span className={cn("size-1.5 shrink-0 rounded-full", run.ok ? "bg-status" : "bg-critical")} aria-hidden />
       <span className="min-w-0 truncate">
         {run.action === "check" ? "Проверка" : "Синхронизация"}
@@ -161,7 +162,7 @@ function AutoSyncRow({ id, name, onResult }: { id: string; name: string; onResul
   const set = useSetAutoSync();
   return (
     <div className="flex min-w-0 items-center justify-between gap-2" data-testid="integrations-autosync-row" data-int={id}>
-      <span className="min-w-0 truncate text-[11px] text-muted-foreground">Автосинхронизация (15 мин)</span>
+      <span className="min-w-0 truncate text-xs text-muted-foreground">Автосинхронизация (15 мин)</span>
       <Switch
         checked={q.data?.enabled ?? true}
         label={`Автосинхронизация ${name}`}
@@ -207,7 +208,7 @@ function IntegrationCard({
           <Icon className="size-5 shrink-0 text-muted-foreground" aria-hidden />
           <span className="min-w-0 truncate text-sm font-semibold">{item.name}</span>
           <span className="flex-1" aria-hidden />
-          <Badge variant="outline" className="text-[11px]">
+          <Badge variant="outline" className="text-xs">
             Демо
           </Badge>
         </div>
@@ -227,13 +228,13 @@ function IntegrationCard({
               </Button>
             </div>
             <AutoSyncRow id={item.id} name={item.name} onResult={onAutoSyncResult} />
-            {run ? <RunLine run={run} /> : <p className="text-[11px] text-muted-foreground">Прогонов ещё не было</p>}
+            {run ? <RunLine run={run} /> : <p className="text-xs text-muted-foreground">Прогонов ещё не было</p>}
           </div>
         ) : (
-          <p className="text-[11px] text-muted-foreground">Адаптер появится позже</p>
+          <p className="text-xs text-muted-foreground">Адаптер появится позже</p>
         )}
         <div className="mt-auto flex min-w-0 items-center justify-between gap-2 pt-1">
-          <Badge variant="outline" className="text-[11px]">
+          <Badge variant="outline" className="text-xs">
             <span className={cn("size-1.5 rounded-full", connected ? "bg-status" : "bg-muted-foreground")} aria-hidden />
             {integrationStatusText(connected)}
           </Badge>
@@ -255,17 +256,17 @@ function IntegrationCard({
 
 function Header({ onRequest }: { onRequest?: () => void }) {
   return (
-    <header className="flex min-w-0 flex-wrap items-start justify-between gap-3">
-      <div className="min-w-0">
-        <h1 className="text-[28px] leading-tight">Интеграции</h1>
-        <p className="mt-1 text-sm text-muted-foreground">Подключение внешних сервисов и каналов</p>
-      </div>
-      {onRequest ? (
-        <Button onClick={onRequest} data-testid="integrations-request">
-          <Plus className="size-4" aria-hidden />
-          Запросить интеграцию
-        </Button>
-      ) : null}
-    </header>
+    <PageHeader
+      title="Интеграции"
+      description="Подключение внешних сервисов и каналов"
+      actions={
+        onRequest ? (
+          <Button onClick={onRequest} data-testid="integrations-request">
+            <Plus className="size-4" aria-hidden />
+            Запросить интеграцию
+          </Button>
+        ) : null
+      }
+    />
   );
 }

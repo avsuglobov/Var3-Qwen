@@ -2,6 +2,7 @@
 
 import { AlertTriangle, Clock, Download, RefreshCw, Upload } from "lucide-react";
 import { useRef, useState } from "react";
+import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
@@ -84,7 +85,7 @@ function ProfileTab() {
       <Field label="Имя" value={name} onChange={setName} id="settings-name" testId="settings-field-name" />
       <Field label="Email" value={email} onChange={setEmail} id="settings-email" testId="settings-field-email" />
       <Field label="Часовой пояс" value={tz} onChange={setTz} id="settings-tz" testId="settings-field-tz" />
-      <p className="text-[11.5px] text-muted-foreground">Сохранение профиля появится вместе с реальным бэкендом (в прототипе — «скоро»).</p>
+      <p className="text-xs text-muted-foreground">Сохранение профиля появится вместе с реальным бэкендом (в прототипе — «скоро»).</p>
       {/* Этап 15→18: завершить сессию — приложение закрывается экраном входа. */}
       <div className="flex items-center justify-between gap-3 rounded-sm border border-input p-3" data-testid="settings-lock">
         <div className="min-w-0">
@@ -123,7 +124,7 @@ function CompanyTab() {
           data-testid="settings-company-about"
         />
       </div>
-      <p className="text-[11.5px] text-muted-foreground">Контекст для AI-сотрудников редактируется в разделе «Хранилище и база знаний».</p>
+      <p className="text-xs text-muted-foreground">Контекст для AI-сотрудников редактируется в разделе «Хранилище и база знаний».</p>
     </div>
   );
 }
@@ -138,7 +139,7 @@ function RolesTab() {
         <div className="min-w-0 overflow-x-auto">
           <table className="w-full min-w-[320px] text-left text-sm" data-testid="settings-roles">
             <thead>
-              <tr className="border-b border-border text-[11px] uppercase tracking-wide text-muted-foreground">
+              <tr className="border-b border-border text-xs uppercase tracking-[0.04em] text-muted-foreground">
                 <th className="py-2 pr-3 font-medium">Роль</th>
                 <th className="py-2 font-medium">Доступ</th>
               </tr>
@@ -224,7 +225,7 @@ function BootstrapForm({ onFeedback, pinMode }: { onFeedback: (t: string, k: "st
       <Button size="sm" disabled={busy || !login || password.length < 10 || password2 !== password || (pinMode && !pin)} onClick={submit} data-testid="settings-bootstrap-submit">
         {busy ? "Создаём…" : "Создать администратора"}
       </Button>
-      <p className="text-[11.5px] text-muted-foreground">
+      <p className="text-xs text-muted-foreground">
         {pinMode
           ? "Верный PIN подтверждает право настроить вход; после создания администратора PIN отключается совсем."
           : "Пароль от 10 знаков с хотя бы одной цифрой; хранится только scrypt-хэш (.data/secrets.json)."}
@@ -417,9 +418,9 @@ function NotificationsTab() {
           />
         </div>
       ))}
-      <p className="text-[11.5px] text-muted-foreground">Тумблеры сохраняются на сервере; письма уходят почтой, когда настроен SMTP.</p>
+      <p className="text-xs text-muted-foreground">Тумблеры сохраняются на сервере; письма уходят почтой, когда настроен SMTP.</p>
       {state.lastError && (
-        <p role="alert" className="text-[11.5px] text-destructive" data-testid="settings-notify-lasterror">
+        <p role="alert" className="text-xs text-destructive" data-testid="settings-notify-lasterror">
           Последняя ошибка отправки: {state.lastError.message}
         </p>
       )}
@@ -478,7 +479,7 @@ function EventsBusSection() {
     return (
       <div className="space-y-2 border-t pt-3" aria-busy="true">
         <div className="section-label">Шина событий</div>
-        <p className="text-[11.5px] text-muted-foreground">Загрузка подписок…</p>
+        <p className="text-xs text-muted-foreground">Загрузка подписок…</p>
       </div>
     );
   }
@@ -486,7 +487,7 @@ function EventsBusSection() {
     return (
       <div className="space-y-2 border-t pt-3">
         <div className="section-label">Шина событий</div>
-        <p role="alert" className="text-[11.5px] text-destructive">
+        <p role="alert" className="text-xs text-destructive">
           {eventsQ.error?.message ?? "Не удалось загрузить подписки шины"}
         </p>
       </div>
@@ -513,7 +514,7 @@ function EventsBusSection() {
   return (
     <div className="space-y-2 border-t pt-3" data-testid="settings-events-bus">
       <div className="section-label">Шина событий</div>
-      <p className="text-[11.5px] text-muted-foreground">
+      <p className="text-xs text-muted-foreground">
         События платформы приходят в колокольчик; webhook — POST JSON на приёмники (подпись и ретраи — следующий этап); письма — тумблеры SMTP выше.
       </p>
       <div className="space-y-2">
@@ -521,7 +522,7 @@ function EventsBusSection() {
           <div key={c.code} className="flex flex-wrap items-center justify-between gap-2">
             <div className="min-w-0 text-[13.5px]">
               <span className="font-medium">{c.title}</span>
-              <span className="ml-2 font-data text-[11px] text-muted-foreground">{c.code} · {ROLE_LABEL[c.minRole]}</span>
+              <span className="ml-2 font-data text-xs text-muted-foreground">{c.code} · {ROLE_LABEL[c.minRole]}</span>
             </div>
             <div className="flex shrink-0 items-center gap-3">
               <label className="flex items-center gap-1.5 text-[12px] text-muted-foreground" htmlFor={`bus-bell-${c.code}`}>
@@ -578,7 +579,7 @@ function EventsBusSection() {
           <Button size="sm" data-testid="bus-webhooks-save" onClick={save}>Сохранить webhook</Button>
         </div>
         {state.webhooks.lastError && (
-          <p role="alert" className="text-[11.5px] text-destructive" data-testid="bus-webhook-lasterror">
+          <p role="alert" className="text-xs text-destructive" data-testid="bus-webhook-lasterror">
             Последняя ошибка webhook: {state.webhooks.lastError.message}
           </p>
         )}
@@ -645,7 +646,7 @@ function CalendarSettingsTab() {
 
   return (
     <div className="space-y-3.5" data-testid="settings-calendar">
-      <p className="text-[11.5px] text-muted-foreground">
+      <p className="text-xs text-muted-foreground">
         CalDAV (RFC 4791): события публикуются на сервер (PUT) и загружаются из него (REPORT) по UID; Google Calendar API — отдельный OAuth-сервис, в этапе 24 честно не поддержан. Дедлайны задач напоминают через шину (письмо — тумблер «Дедлайн задачи» в «Уведомлениях»).
       </p>
       {state.accounts.length === 0 ? (
@@ -673,12 +674,12 @@ function CalendarSettingsTab() {
                   </Button>
                 </div>
               </div>
-              <div className="font-data text-[11px] text-muted-foreground">
+              <div className="font-data text-xs text-muted-foreground">
                 {a.url} · {a.user} · пароль {a.passMask}
               </div>
-              {state.lastSync[a.id] && <div className="text-[11.5px] text-muted-foreground" data-testid={`caldav-lastsync-${a.id}`}>Последний синк: {fmtSync(state.lastSync[a.id])}</div>}
+              {state.lastSync[a.id] && <div className="text-xs text-muted-foreground" data-testid={`caldav-lastsync-${a.id}`}>Последний синк: {fmtSync(state.lastSync[a.id])}</div>}
               {state.lastError[a.id] && (
-                <p role="alert" className="flex items-start gap-1.5 text-[11.5px]" data-testid={`caldav-lasterror-${a.id}`}>
+                <p role="alert" className="flex items-start gap-1.5 text-xs" data-testid={`caldav-lasterror-${a.id}`}>
                   <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-critical" aria-hidden />
                   <span>{state.lastError[a.id].message}</span>
                 </p>
@@ -779,7 +780,7 @@ function TariffTab({ profileQ }: { profileQ: { data?: CompanyProfile; isPending:
           {feedback.text}
         </p>
       ) : null}
-      <p className="inline-flex items-center gap-1.5 text-[11.5px] text-muted-foreground">
+      <p className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
         <Clock className="size-3.5" aria-hidden />
         Цены не показываются (демо). Смена тарифа сохраняется в данных приложения; биллинг — внешний сервис, в демо не подключён.
       </p>
@@ -875,7 +876,7 @@ function DataTab() {
             Сбросить
           </Button>
         </div>
-        <p className="inline-flex items-center gap-1.5 text-[11.5px] text-muted-foreground">
+        <p className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
           <AlertTriangle className="size-3.5" aria-hidden />
           Данные хранятся на сервере приложения (.data/db.json), формат файла совместим с прототипом.
         </p>
@@ -924,9 +925,6 @@ function Field({ label, value, onChange, id, testId }: {
 
 function Header() {
   return (
-    <header className="min-w-0">
-      <h1 className="text-[28px] leading-tight">Настройки</h1>
-      <p className="mt-1 text-sm text-muted-foreground">Профиль, компания, роли, каналы, уведомления, тариф</p>
-    </header>
+    <PageHeader title="Настройки" description="Профиль, компания, роли, каналы, уведомления, тариф" />
   );
 }

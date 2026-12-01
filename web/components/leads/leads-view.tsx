@@ -2,6 +2,7 @@
 
 import { Download } from "lucide-react";
 import { useState } from "react";
+import { PageHeader } from "@/components/layout/page-header";
 import { ImportCard, type ImportResultView, type ImportStep } from "@/components/leads/import-card";
 import { ReactivationCard } from "@/components/leads/reactivation-card";
 import { Button } from "@/components/ui/button";
@@ -118,16 +119,19 @@ export function LeadsView() {
 
   return (
     <div className="min-w-0 space-y-6">
-      <header className="min-w-0">
-        <h1 className="text-[28px] leading-tight">Лиды и автокасания</h1>
-        <p className="mt-1 text-sm text-muted-foreground">Импорт базы и сценарий реактивации</p>
-        <div className="mt-4 flex min-w-0 flex-wrap items-center gap-2">
+      <PageHeader
+        title="Лиды и автокасания"
+        description="Импорт базы и сценарий реактивации"
+        actionsBelow
+        actions={
+          <>
           <Button variant="secondary" size="sm" onClick={onTemplate} data-testid="leads-template-btn">
             <Download className="size-3.5" aria-hidden />
             Шаблон (CSV)
           </Button>
-        </div>
-      </header>
+          </>
+        }
+      />
 
       {loading ? (
         <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[1fr_1fr]" aria-busy="true" aria-label="Загрузка лидов">

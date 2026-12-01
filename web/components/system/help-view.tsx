@@ -2,6 +2,7 @@
 
 import { BookOpen, Mail, MessageCircle, Send } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { PageHeader } from "@/components/layout/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -49,10 +50,7 @@ export function HelpView() {
 
   return (
     <div className="min-w-0 space-y-6">
-      <header className="min-w-0">
-        <h1 className="text-[28px] leading-tight">Помощь</h1>
-        <p className="mt-1 text-sm text-muted-foreground">Поддержка и чат обучения</p>
-      </header>
+      <PageHeader title="Помощь" description="Поддержка и чат обучения" />
 
       <div className="grid min-w-0 items-start gap-4 lg:grid-cols-2">
         <Card>
@@ -64,7 +62,7 @@ export function HelpView() {
                   <MessageCircle className="size-3.5" aria-hidden />
                   Чат с поддержкой
                 </span>
-                <Badge variant="outline" className="text-[11px]">
+                <Badge variant="outline" className="text-xs">
                   Демо
                 </Badge>
               </div>
@@ -100,7 +98,7 @@ export function HelpView() {
                     data-testid={m.from === "ai" ? "help-msg-ai" : "help-msg-human"}
                   >
                     {m.text}
-                    <div className={cn("mt-0.5 text-[10.5px]", m.from === "ai" ? "text-muted-foreground" : "text-primary-foreground/80")}>
+                    <div className={cn("mt-0.5 text-xs", m.from === "ai" ? "text-muted-foreground" : "text-primary-foreground/80")}>
                       {m.meta}
                     </div>
                   </div>
