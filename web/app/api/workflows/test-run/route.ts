@@ -15,9 +15,9 @@ import { nowHM } from "@/lib/selectors/crm";
 /** Честный демо-контекст по триггеру, когда payload не передан. */
 function demoPayload(trigger: string): WorkflowPayload {
   if (trigger === "email.received") return { from: "demo@example.com", subject: "Проверка правила", knownSender: "false" };
-  if (trigger === "telegram.received") return { from: "Демо-отправитель", username: "demo_user", knownSender: "false" };
-  if (trigger === "task.due") return { taskId: "TK-1", title: "Демо-задача", overdue: "true" };
-  if (trigger === "lead.created") return { leadId: "LD-0001", name: "Демо-лид" };
+  if (trigger === "telegram.received") return { from: "Отправитель прогона", username: "demo_user", knownSender: "false" };
+  if (trigger === "task.due") return { taskId: "TK-1", title: "Задача прогона", overdue: "true" };
+  if (trigger === "lead.created") return { leadId: "LD-0001", name: "Лид прогона" };
   if (trigger === "schedule") return { source: "test-run", time: new Date().toISOString() };
   return { source: "test-run" };
 }
