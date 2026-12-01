@@ -49,7 +49,7 @@ export function ApiSettingsTab() {
     <div className="space-y-3">
       <div>
         <p className="text-sm font-medium">Открытый API v1</p>
-        <p className="text-[11.5px] text-muted-foreground">
+        <p className="text-xs text-muted-foreground">
           Внешние системы вызывают GET/POST /api/v1/leads, /api/v1/tasks и GET /api/v1/notifications с заголовком X-API-Key (или Authorization: Bearer).
           Права ключа = роли владельца: наблюдатель — только чтение. Лимит — {V1_RATE_LIMIT} запросов в минуту на ключ (счётчик в памяти сервера, сбрасывается при рестарте).
           Исходящие вебхуки настраиваются во вкладке «Уведомления» (до 3 URL, тумблер по событиям).
@@ -117,7 +117,7 @@ export function ApiSettingsTab() {
               />
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-medium">{k.name}</span>
-                <span className="block text-[11.5px] text-muted-foreground">
+                <span className="block text-xs text-muted-foreground">
                   <span className="font-data">{k.prefix}…</span> · владелец {k.ownerLogin} ({k.ownerRole}) · создан {fmtTime(k.createdAt)} · использован {fmtTime(k.lastUsedAt)}
                 </span>
               </span>
@@ -158,11 +158,11 @@ export function ApiSettingsTab() {
           auditQ.isLoading ? <Skeleton className="h-8 w-full" /> : (
             <div className="mt-1 rounded-sm border border-input p-3" data-testid="api-audit">
               {audit.length === 0 ? (
-                <p className="text-[11.5px] text-muted-foreground">Вызовов /api/v1 ещё не было.</p>
+                <p className="text-xs text-muted-foreground">Вызовов /api/v1 ещё не было.</p>
               ) : (
                 <ul className="space-y-1">
                   {audit.slice(0, 10).map((a: ApiAuditEntry, i) => (
-                    <li key={i} className="text-[11.5px] text-muted-foreground">
+                    <li key={i} className="text-xs text-muted-foreground">
                       <span className="font-data mr-1.5 text-foreground">{fmtTime(a.time)}</span>
                       <span className="font-data mr-1.5">{a.keyPrefix}</span>
                       {a.method} {a.route} — {STATUS_LABEL[a.status] ?? String(a.status)}

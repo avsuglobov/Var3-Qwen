@@ -27,6 +27,7 @@
   --critical: #B3261E;
   --on-critical: #FFFFFF;
   --status: #1F5C4A;                /* в сети / ОК */
+  --chart-human: #2E2B26;           /* серия «Человек» на графике: различима с --primary не только по оттенку */
   --elevated: #F3EEE5;
   --accent-soft: rgba(184, 67, 26, 0.08);
   --scrim: rgba(26, 26, 23, 0.40);
@@ -66,7 +67,7 @@
   --popover: #14171A;
   --foreground: #D8DEE4;            /* text */
   --muted: #1E2226;                 /* elevated */
-  --muted-foreground: #7A858E;      /* text-secondary */
+  --muted-foreground: #8A959E;      /* text-secondary (6.38:1 на фоне, 5.89:1 на карточке — AA) */
   --muted-foreground-strong: #8A959E; /* на elevated #1E2226: 5.2:1 вместо 4.25:1 (AA) */
   --border: #262B30;
   --border-strong: #2F353B;
@@ -78,6 +79,7 @@
   --critical: #B8332A;
   --on-critical: #FFFFFF;
   --status: #3A6B5C;
+  --chart-human: #5B6670;           /* серия «Человек» на графике */
   --elevated: #1E2226;
   --accent-soft: rgba(200, 138, 54, 0.10);
   --scrim: rgba(0, 0, 0, 0.60);
@@ -115,6 +117,7 @@
   --color-popover-foreground: var(--foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
+  --color-accent: var(--primary);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
   --color-muted-foreground-strong: var(--muted-foreground-strong);
@@ -126,6 +129,7 @@
   --color-critical: var(--critical);
   --color-on-critical: var(--on-critical);
   --color-status: var(--status);
+  --color-chart-human: var(--chart-human);
   --color-elevated: var(--elevated);
   --color-accent-soft: var(--accent-soft);
   --color-scrim: var(--scrim);

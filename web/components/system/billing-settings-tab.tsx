@@ -101,7 +101,7 @@ export function BillingSettingsTab() {
     <div className="space-y-4">
       <div>
         <p className="text-sm font-medium">Биллинг — оплата переводом по карте</p>
-        <p className="text-[11.5px] text-muted-foreground">
+        <p className="text-xs text-muted-foreground">
           Временная заглушка до подключения внешнего биллинг-сервиса: счёт выставляется здесь, клиент переводит деньги
           по номеру карты и отмечает «Я оплатил» на странице оплаты, вы подтверждаете получение. Автосписаний нет —
           статус меняет человек.
@@ -146,7 +146,7 @@ export function BillingSettingsTab() {
             data-testid="billing-base-input"
           />
         </div>
-        <p className="text-[11px] text-muted-foreground">Номер хранится в .data/secrets.json вне снимка данных; в интерфейсе видна только маска.</p>
+        <p className="text-xs text-muted-foreground">Номер хранится в .data/secrets.json вне снимка данных; в интерфейсе видна только маска.</p>
         <Button size="sm" disabled={!card || save.isPending} onClick={saveRequisites} data-testid="billing-save">Сохранить реквизиты</Button>
       </div>
 
@@ -179,7 +179,7 @@ export function BillingSettingsTab() {
                 <span className="font-mono text-[12px]" data-testid="billing-invoice-number">{inv.number}</span>
                 <span className="text-[13px] font-medium">{fmtRub(inv.amountRub)}</span>
                 <span className="min-w-0 flex-1 truncate text-[12px] text-muted-foreground">{inv.purpose}{inv.leadId ? ` · лид ${inv.leadId}` : ""}</span>
-                <Badge variant="outline" className="text-[11px]" data-testid="billing-invoice-status">{STATUS_LABEL[inv.status]}</Badge>
+                <Badge variant="outline" className="text-xs" data-testid="billing-invoice-status">{STATUS_LABEL[inv.status]}</Badge>
                 {inv.status === "sent" || inv.status === "claimed" ? (
                   <>
                     <Button variant="secondary" size="sm" onClick={() => { setQrFor(inv); setCopied(false); }} data-testid={`billing-qr-${inv.number}`}>QR</Button>
@@ -204,9 +204,9 @@ export function BillingSettingsTab() {
             </div>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={`/api/billing/invoices/${encodeURIComponent(qrFor.id)}/qr`} alt={`QR-код счёта ${qrFor.number}`} className="mx-auto h-56 w-56" data-testid="billing-qr-img" />
-            <p className="text-[11.5px] text-muted-foreground">Клиент сканирует QR — откроется страница оплаты с реквизитами и кнопкой «Я оплатил».</p>
+            <p className="text-xs text-muted-foreground">Клиент сканирует QR — откроется страница оплаты с реквизитами и кнопкой «Я оплатил».</p>
             <div className="flex items-center gap-2">
-              <code className="min-w-0 flex-1 overflow-x-auto rounded-sm bg-card px-2 py-1.5 text-[11px]" data-testid="billing-qr-link">{payUrl(qrFor)}</code>
+              <code className="min-w-0 flex-1 overflow-x-auto rounded-sm bg-card px-2 py-1.5 text-xs" data-testid="billing-qr-link">{payUrl(qrFor)}</code>
               <Button
                 variant="secondary"
                 size="sm"

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Plus } from "lucide-react";
+import { PageHeader } from "@/components/layout/page-header";
 import { AgentCard } from "@/components/agents/agent-card";
 import { AgentWizard } from "@/components/agents/agent-wizard";
 import { Button } from "@/components/ui/button";
@@ -24,16 +25,16 @@ export function AgentsView() {
 
   return (
     <div className="min-w-0 space-y-6">
-      <header className="flex min-w-0 flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0">
-          <h1 className="text-[28px] leading-tight">AI-сотрудники</h1>
-          <p className="mt-1 text-sm text-muted-foreground">Команда AI-агентов: роли, каналы, воронки</p>
-        </div>
-        <Button variant="default" onClick={() => setWizardOpen(true)}>
-          <Plus aria-hidden />
-          Создать сотрудника
-        </Button>
-      </header>
+      <PageHeader
+        title="AI-сотрудники"
+        description="Команда AI-агентов: роли, каналы, воронки"
+        actions={
+          <Button variant="default" onClick={() => setWizardOpen(true)}>
+            <Plus aria-hidden />
+            Создать сотрудника
+          </Button>
+        }
+      />
 
       {agents.isPending ? (
         <div className="grid min-w-0 gap-4 md:grid-cols-2 xl:grid-cols-3" aria-busy="true" aria-label="Загрузка сотрудников">

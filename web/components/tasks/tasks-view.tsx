@@ -2,6 +2,7 @@
 
 import { Plus } from "lucide-react";
 import { useState } from "react";
+import { PageHeader } from "@/components/layout/page-header";
 import { CreateTaskDialog } from "@/components/tasks/create-task-dialog";
 import { TaskBoard } from "@/components/tasks/task-board";
 import { TaskList } from "@/components/tasks/task-list";
@@ -155,10 +156,12 @@ function Header({
   onCreate: () => void;
 }) {
   return (
-    <header className="min-w-0">
-      <h1 className="text-[28px] leading-tight">Задачи</h1>
-      <p className="mt-1 text-sm text-muted-foreground">Дедлайны команды и AI-сотрудников</p>
-      <div className="mt-4 flex min-w-0 flex-wrap items-center gap-2">
+    <PageHeader
+      title="Задачи"
+      description="Дедлайны команды и AI-сотрудников"
+      actionsBelow
+      actions={
+        <>
         <Button onClick={onCreate} data-testid="tasks-create-btn">
           <Plus aria-hidden />
           Новая задача
@@ -177,8 +180,9 @@ function Header({
           onChange={(f) => onFilterChange(f as TaskFilter)}
           testId="tasks-filter"
         />
-      </div>
-    </header>
+        </>
+      }
+    />
   );
 }
 

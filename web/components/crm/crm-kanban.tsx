@@ -61,7 +61,7 @@ export function CrmKanban({
           ))}
         </div>
       </div>
-      <p className="mt-2 text-[11.5px] text-muted-foreground">
+      <p className="mt-2 text-xs text-muted-foreground">
         Перетащите карточку на стадию (мышь или касание); с клавиатуры стадию можно сменить списком «Стадия» в инспекторе лида.
       </p>
     </DndContext>
@@ -89,7 +89,7 @@ function KanbanColumn({
     >
       <div className="flex items-center justify-between px-1 pb-2.5 pt-1">
         <span className="section-label">{stage.name}</span>
-        <span className="font-data text-[11px] text-muted-foreground" data-testid="crm-kanban-col-count">
+        <span className="font-data text-xs text-muted-foreground" data-testid="crm-kanban-col-count">
           {leads.length}
         </span>
       </div>
@@ -120,7 +120,7 @@ function KanbanCard({ lead, channel, onSelect }: { lead: Lead; channel: Channel 
       data-lead={lead.id}
     >
       <span className="mb-1.5 block text-[13px] font-medium">{lead.name}</span>
-      <span className="flex min-w-0 items-center gap-2 text-[11px] text-muted-foreground">
+      <span className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
         <ChannelGlyph name={channel?.icon ?? ""} />
         <span className="font-data">{lead.id}</span>
         {critical ? (

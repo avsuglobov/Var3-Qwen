@@ -1,6 +1,7 @@
 "use client";
 
 import { AlertTriangle } from "lucide-react";
+import { PageHeader } from "@/components/layout/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -52,7 +53,7 @@ export function SupplyView() {
             <div className="min-w-0 overflow-x-auto">
               <table className="w-full min-w-[520px] text-left text-sm" data-testid="supply-requests">
                 <thead>
-                  <tr className="border-b border-border text-[11px] uppercase tracking-wide text-muted-foreground">
+                  <tr className="border-b border-border text-xs uppercase tracking-[0.04em] text-muted-foreground">
                     <th className="py-2 pr-3 font-medium">ID</th>
                     <th className="py-2 pr-3 font-medium">Запрос</th>
                     <th className="py-2 pr-3 font-medium">Поставщиков</th>
@@ -68,7 +69,7 @@ export function SupplyView() {
                       <td className="py-2.5 pr-3 font-data text-xs">{r.suppliers}</td>
                       <td className="py-2.5 pr-3 font-data text-xs">{r.replies}</td>
                       <td className="py-2.5">
-                        <Badge variant="outline" className="text-[11px]">
+                        <Badge variant="outline" className="text-xs">
                           {r.status === "Сводка готова" ? <span className="size-1.5 rounded-full bg-status" aria-hidden /> : null}
                           {r.status}
                         </Badge>
@@ -89,7 +90,7 @@ export function SupplyView() {
             <div className="min-w-0 overflow-x-auto">
               <table className="w-full min-w-[520px] text-left text-sm" data-testid="supply-offers">
                 <thead>
-                  <tr className="border-b border-border text-[11px] uppercase tracking-wide text-muted-foreground">
+                  <tr className="border-b border-border text-xs uppercase tracking-[0.04em] text-muted-foreground">
                     <th className="py-2 pr-3 font-medium">Поставщик</th>
                     <th className="py-2 pr-3 font-medium">Срок</th>
                     <th className="py-2 font-medium">Примечание</th>
@@ -106,7 +107,7 @@ export function SupplyView() {
                 </tbody>
               </table>
             </div>
-            <p className="mt-3 inline-flex items-center gap-1.5 text-[11.5px] text-muted-foreground">
+            <p className="mt-3 inline-flex items-center gap-1.5 text-xs text-muted-foreground">
               <AlertTriangle className="size-3.5" aria-hidden />
               Цены не показываются (демо). ИИ готовит сравнение по сроку и условиям.
             </p>
@@ -119,9 +120,6 @@ export function SupplyView() {
 
 function Header() {
   return (
-    <header className="min-w-0">
-      <h1 className="text-[28px] leading-tight">Снабжение</h1>
-      <p className="mt-1 text-sm text-muted-foreground">Запросы поставщикам и сводка условий</p>
-    </header>
+    <PageHeader title="Снабжение" description="Запросы поставщикам и сводка условий" />
   );
 }

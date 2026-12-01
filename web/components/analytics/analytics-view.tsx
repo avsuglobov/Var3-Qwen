@@ -2,6 +2,7 @@
 
 import { AlertTriangle, RefreshCw, Send } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { PageHeader } from "@/components/layout/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -133,14 +134,14 @@ export function AnalyticsView() {
           <CardContent>
             <div className="mb-3 flex min-w-0 items-center justify-between gap-2">
               <h2 className="section-label">Разбор диалогов менеджеров</h2>
-              <Badge variant="outline" className="text-[11px]">
+              <Badge variant="outline" className="text-xs">
                 Демо
               </Badge>
             </div>
             <div className="min-w-0 overflow-x-auto">
               <table className="w-full min-w-[460px] text-left text-sm" data-testid="analytics-review">
                 <thead>
-                  <tr className="border-b border-border text-[11px] uppercase tracking-wide text-muted-foreground">
+                  <tr className="border-b border-border text-xs uppercase tracking-[0.04em] text-muted-foreground">
                     <th className="py-2 pr-3 font-medium">Диалог</th>
                     <th className="py-2 pr-3 font-medium">Менеджер</th>
                     <th className="py-2 font-medium">Нарушение</th>
@@ -153,13 +154,13 @@ export function AnalyticsView() {
                       <td className="py-2.5 pr-3">{r.manager}</td>
                       <td className="py-2.5">
                         {reviewIsOk(r) ? (
-                          <Badge variant="outline" className="text-[11px]">
+                          <Badge variant="outline" className="text-xs">
                             <span className="size-1.5 rounded-full bg-status" aria-hidden />
                             ОК
                           </Badge>
                         ) : (
                           <span className="inline-flex items-center gap-1.5">
-                            <Badge variant="outline" className="text-[11px]">
+                            <Badge variant="outline" className="text-xs">
                               <span className="size-1.5 rounded-full bg-accent" aria-hidden />
                               Нарушение
                             </Badge>
@@ -190,7 +191,7 @@ export function AnalyticsView() {
                     data-testid={m.from === "ai" ? "rop-msg-ai" : "rop-msg-human"}
                   >
                     {m.text}
-                    <div className={cn("mt-0.5 text-[10.5px]", m.from === "ai" ? "text-muted-foreground" : "text-primary-foreground/80")}>
+                    <div className={cn("mt-0.5 text-xs", m.from === "ai" ? "text-muted-foreground" : "text-primary-foreground/80")}>
                       {m.meta}
                     </div>
                   </div>
@@ -252,7 +253,7 @@ function SalesSection({ leads, convs, agents }: { leads: ReturnType<typeof useLe
           <div className="mb-3 flex min-w-0 flex-wrap items-center justify-between gap-2">
             <h2 className="section-label">Воронка продаж и конверсии</h2>
             {/* Этап 25: выгрузки CSV/XLSX — ссылки на /api/export/[collection] (менеджер и выше), скачивание с сессией */}
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11.5px] text-muted-foreground" data-testid="sales-export">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground" data-testid="sales-export">
               <span>Экспорт:</span>
               {([["leads", "Лиды"], ["crm", "CRM"], ["tasks", "Задачи"], ["dialogs", "Диалоги"]] as const).map(([slug, label]) => (
                 <span key={slug} className="inline-flex items-center gap-1">
@@ -279,12 +280,12 @@ function SalesSection({ leads, convs, agents }: { leads: ReturnType<typeof useLe
           <div className="mt-3.5 grid grid-cols-3 gap-2 border-t pt-3" data-testid="sales-conversions">
             {conv.map((c) => (
               <div key={c.label} className="min-w-0">
-                <div className="text-[10.5px] text-muted-foreground">{c.label}</div>
+                <div className="text-xs text-muted-foreground">{c.label}</div>
                 <div className="text-lg font-semibold" data-testid={`sales-conv-${c.label.split(" ")[0]}`}>{c.rate}</div>
               </div>
             ))}
           </div>
-          <p className="mt-2 text-[11px] text-muted-foreground">Конверсии — по текущей позиции лидов в воронке (лид, откатившийся назад, считается на своей стадии).</p>
+          <p className="mt-2 text-xs text-muted-foreground">Конверсии — по текущей позиции лидов в воронке (лид, откатившийся назад, считается на своей стадии).</p>
         </CardContent>
       </Card>
       <Card>
@@ -293,7 +294,7 @@ function SalesSection({ leads, convs, agents }: { leads: ReturnType<typeof useLe
           <div className="min-w-0 overflow-x-auto">
             <table className="w-full min-w-[420px] text-left text-sm" data-testid="sales-activity">
               <thead>
-                <tr className="border-b border-border text-[11px] uppercase tracking-wide text-muted-foreground">
+                <tr className="border-b border-border text-xs uppercase tracking-[0.04em] text-muted-foreground">
                   <th className="py-2 pr-3 font-medium">Агент-канал</th>
                   <th className="py-2 pr-3 font-medium">Роль</th>
                   <th className="py-2 pr-3 font-medium">Диалогов</th>
@@ -317,7 +318,7 @@ function SalesSection({ leads, convs, agents }: { leads: ReturnType<typeof useLe
               </tbody>
             </table>
           </div>
-          <p className="mt-2 text-[11px] text-muted-foreground">Имя конкретного менеджера в сообщениях не хранится (роли: клиент/AI/человек), поэтому активность сводится по агентам-каналам; «ответы человека» — объём, обработанный сотрудниками.</p>
+          <p className="mt-2 text-xs text-muted-foreground">Имя конкретного менеджера в сообщениях не хранится (роли: клиент/AI/человек), поэтому активность сводится по агентам-каналам; «ответы человека» — объём, обработанный сотрудниками.</p>
         </CardContent>
       </Card>
     </div>
@@ -397,7 +398,7 @@ function Kpi({ label, hint, testId, value }: { label: string; hint: string; test
         <div className="mt-1.5 font-data text-2xl leading-tight" data-testid={testId}>
           {value}
         </div>
-        <p className="mt-1 inline-flex items-center gap-1.5 text-[11.5px] text-muted-foreground">{hint}</p>
+        <p className="mt-1 inline-flex items-center gap-1.5 text-xs text-muted-foreground">{hint}</p>
       </CardContent>
     </Card>
   );
@@ -406,15 +407,15 @@ function Kpi({ label, hint, testId, value }: { label: string; hint: string; test
 /** Шапка с кнопкой «Пересчитать» (в прототипе «скоро», с этапа 7 — настоящее действие). */
 function Header({ onRecalc }: { onRecalc: () => void }) {
   return (
-    <header className="flex min-w-0 flex-wrap items-start justify-between gap-3">
-      <div className="min-w-0">
-        <h1 className="text-[28px] leading-tight">Аналитика</h1>
-        <p className="mt-1 text-sm text-muted-foreground">Разбор диалогов менеджеров и оценка качества цепочки</p>
-      </div>
-      <Button onClick={onRecalc} data-testid="analytics-recalc">
-        <RefreshCw className="size-4" aria-hidden />
-        Пересчитать
-      </Button>
-    </header>
+    <PageHeader
+      title="Аналитика"
+      description="Разбор диалогов менеджеров и оценка качества цепочки"
+      actions={
+        <Button onClick={onRecalc} data-testid="analytics-recalc">
+          <RefreshCw className="size-4" aria-hidden />
+          Пересчитать
+        </Button>
+      }
+    />
   );
 }

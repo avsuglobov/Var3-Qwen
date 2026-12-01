@@ -87,7 +87,7 @@ export function SecuritySettingsTab() {
             {secret ? (
               <div className="space-y-2 rounded-sm border border-accent bg-accent-soft p-3" data-testid="totp-setup">
                 <p className="text-[12.5px] font-medium">Добавьте аккаунт в аутентификатор и подтвердите кодом:</p>
-                <code className="block overflow-x-auto rounded-sm bg-card px-2 py-1.5 font-data text-[11.5px]" data-testid="totp-uri">{secret.otpauthUrl}</code>
+                <code className="block overflow-x-auto rounded-sm bg-card px-2 py-1.5 font-data text-xs" data-testid="totp-uri">{secret.otpauthUrl}</code>
                 <code className="block overflow-x-auto rounded-sm bg-card px-2 py-1.5 font-data text-[12px] tracking-wider" data-testid="totp-secret">{secret.secret}</code>
                 <form
                   className="flex items-end gap-2"
@@ -132,7 +132,7 @@ export function SecuritySettingsTab() {
         ) : (
           <ul className="space-y-1" data-testid="session-list">
             {sessions.map((s, i) => (
-              <li key={i} className="text-[11.5px] text-muted-foreground">
+              <li key={i} className="text-xs text-muted-foreground">
                 Вход {fmtTime(s.createdAt)}{s.current ? " · текущая сессия" : ""}
               </li>
             ))}
@@ -155,7 +155,7 @@ export function SecuritySettingsTab() {
       {/* --- Резервные копии --- */}
       <section className="space-y-2" data-testid="backups-block">
         <p className="text-sm font-medium">Резервные копии</p>
-        <p className="text-[11.5px] text-muted-foreground">
+        <p className="text-xs text-muted-foreground">
           Расписание: раз в 24 ч, хранится максимум {backupsQ.data?.keep ?? 5} копий (ротация). Копия содержит снимок данных и файл ключей (secrets.json).
           Восстановление подменяет снимок данных; текущие ключи и сессии не трогаются — копия секретов остаётся в файле копии для ручного восстановления.
         </p>
@@ -175,14 +175,14 @@ export function SecuritySettingsTab() {
           >
             Создать копию сейчас
           </Button>
-          <span className="text-[11.5px] text-muted-foreground">Последняя: {fmtTime(backupsQ.data?.lastBackupTime)}</span>
+          <span className="text-xs text-muted-foreground">Последняя: {fmtTime(backupsQ.data?.lastBackupTime)}</span>
         </div>
         {backups.length === 0 ? (
-          <p className="text-[11.5px] text-muted-foreground" data-testid="backups-empty">Копий ещё нет — первая появится по расписанию или по кнопке.</p>
+          <p className="text-xs text-muted-foreground" data-testid="backups-empty">Копий ещё нет — первая появится по расписанию или по кнопке.</p>
         ) : (
           <ul className="space-y-1" data-testid="backups-list">
             {backups.map((b) => (
-              <li key={b.file} className="flex flex-wrap items-center gap-2 text-[11.5px] text-muted-foreground">
+              <li key={b.file} className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                 <span className="font-data text-foreground">{b.file}</span>
                 <span>{fmtTime(b.time)} · {fmtBytes(b.sizeBytes)}</span>
                 {confirmRestore === b.file ? (

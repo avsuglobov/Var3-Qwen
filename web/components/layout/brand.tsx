@@ -24,7 +24,7 @@ export function Brand({ collapsed = false }: { collapsed?: boolean }) {
       </div>
       <div className={cn("min-w-0 leading-tight", collapsed && "sr-only")}>
         <div className="font-heading truncate text-[15px] font-semibold">{APP_NAME}</div>
-        <div className="section-label leading-[1.25]">
+        <div className="text-xs text-muted-foreground leading-[1.25]">
           <NoHyphenBreak text={APP_TAGLINE_SHORT} />
         </div>
       </div>

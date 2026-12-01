@@ -96,7 +96,7 @@ export function MaterialTestDialog({
               aria-describedby="material-help"
               data-testid="material-statements"
             />
-            <p id="material-help" className="text-[11.5px] text-muted-foreground">
+            <p id="material-help" className="text-xs text-muted-foreground">
               Из каждого тезиса (до 300 знаков) соберётся вопрос «Какое утверждение соответствует материалу?» с четырьмя вариантами. Тест появится в «Обучении».
             </p>
           </div>

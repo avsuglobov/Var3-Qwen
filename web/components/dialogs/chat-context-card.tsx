@@ -53,7 +53,7 @@ export function ChatContextCard({ conv, channels, leadHref, className }: {
             Открыть в CRM
           </Link>
         </Button>
-        <p className="mt-2 text-[11px] text-muted-foreground">{leadHref ? "Откроется инспектор связанного лида в CRM" : "Для этого контакта нет лида в CRM"}</p>
+        <p className="mt-2 text-xs text-muted-foreground">{leadHref ? "Откроется инспектор связанного лида в CRM" : "Для этого контакта нет лида в CRM"}</p>
       </section>
     </div>
   );

@@ -197,7 +197,7 @@ export function CreateCourseDialog({
                     </label>
                   ))}
                 </div>
-                <p className="text-[11px] text-muted-foreground">Отметьте верный ответ кружком. Проходной балл теста — 70%.</p>
+                <p className="text-xs text-muted-foreground">Отметьте верный ответ кружком. Проходной балл теста — 70%.</p>
               </div>
             ))}
           </div>
