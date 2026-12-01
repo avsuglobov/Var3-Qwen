@@ -123,8 +123,10 @@ async function main() {
     await page.locator("[data-testid=rop-input]").fill("какая цена тарифа?");
     await page.locator("[data-testid=rop-send]").click();
     check("сообщение появилось в чате («Вы»)", (await page.locator("[data-testid=rop-msg-human]").count()) === 1);
-    await page.waitForSelector("[data-testid=rop-typing]", { timeout: 2000 });
-    check("«AI-РОП печатает…» показано", true);
+    // этап 31: без провайдера ответ приходит 503-ошибкой быстро — «печатает…» может исчезнуть до ожидания;
+    // ждём либо индикатор печатания, либо уже пришедшее сообщение ИИ
+    await page.waitForSelector("[data-testid=rop-typing], [data-testid=rop-msg-ai]", { timeout: 8000 });
+    check("«AI-РОП печатает…» показано (или ответ уже пришёл)", true);
     // этап 31: без провайдера демо-подмены нет — честная ошибка «в разработке» в сообщении чата
     await page.waitForFunction(() => [...document.querySelectorAll("[data-testid=rop-msg-ai]")].some((m) => m.textContent?.includes("в разработке")), { timeout: 8000 });
     check("этап 31: вопрос AI-РОП без провайдера — честная ошибка «в разработке» вместо ответа", /ошибка/.test(await page.locator("[data-testid=rop-msg-ai]").last().innerText()));
