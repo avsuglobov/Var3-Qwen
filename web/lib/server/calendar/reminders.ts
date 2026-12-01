@@ -7,6 +7,8 @@ import { getServerStore } from "@/lib/server/store";
  * для событий в ближайшие 24 часа (дедуп — remindersNotified в блоке calendar, повтор не
  * раньше 20 ч, записи старше 7 дней вычищаются; тот же принцип, что task.due этапа 23).
  * Событие без распознанной даты пропускается; ошибка тика не роняет планировщик.
+ * Время события тракуется по UTC-компонентам (симметрично CalDAV-клиенту) — окно
+ * 24 ч и дедуп не зависят от таймзоны сервера.
  */
 
 const globalRem = globalThis as unknown as { __aiwsReminderTimer?: NodeJS.Timeout };
@@ -26,22 +28,21 @@ export function startRemindersChecker(): void {
   globalRem.__aiwsReminderTimer = timer;
 }
 
-/** Момент начала события, мс; дата/время не распознаны — null. */
-function startMsOf(date: string, time: string | null, now: Date): number | null {
+/** Момент начала события, мс; дата/время не распознаны — null. Компоненты — UTC-настенные (детерминированно в любой таймзоне). */
+function startMsOf(date: string, time: string | null): number | null {
   const dm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
   if (!dm) return null;
   const tm = /^(\d{1,2}):(\d{2})$/.exec(time ?? "");
   const hh = time === null || time === "" ? 9 : tm ? Number(tm[1]) : -1;
   const mi = time === null || time === "" ? 0 : tm ? Number(tm[2]) : -1;
   if (hh < 0 || hh > 23 || mi < 0 || mi > 59) return null;
-  const dt = new Date(now.getFullYear(), now.getMonth(), now.getDate(), hh, mi, 0);
-  dt.setFullYear(Number(dm[1]), Number(dm[2]) - 1, Number(dm[3]));
+  const dt = new Date(Date.UTC(Number(dm[1]), Number(dm[2]) - 1, Number(dm[3]), hh, mi, 0));
   return isNaN(dt.getTime()) ? null : dt.getTime();
 }
 
 /**
  * Один тик напоминаний: возвращает число опубликованных событий (для тестов).
- * all-day событие (time null) — в 09:00 локального сервера.
+ * all-day событие (time null) — в 09:00 UTC-настенного времени события.
  */
 export async function reminderTickSafe(now = new Date()): Promise<number> {
   try {
@@ -55,7 +56,7 @@ export async function reminderTickSafe(now = new Date()): Promise<number> {
     let emitted = 0;
     for (const e of events) {
       if (!e.date || !e.title) continue;
-      const start = startMsOf(e.date, e.time ?? null, now);
+      const start = startMsOf(e.date, e.time ?? null);
       if (start === null) continue;
       const until = start - nowMs;
       if (until <= 0 || until > WINDOW_MS) continue;
