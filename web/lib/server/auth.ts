@@ -1,15 +1,22 @@
 import { randomBytes, randomUUID, scryptSync, timingSafeEqual } from "node:crypto";
 import { ApiError } from "@/lib/api/types";
-import type { AuthBlock, AuthFail, AuthSession, UserAccount } from "@/lib/integrations/types";
+import type { AuthBlock, AuthFail, AuthSession, BackupCodeEntry, LoginTrace, UserAccount } from "@/lib/integrations/types";
 import { readAuthBlock, writeAuthBlock } from "@/lib/server/secrets";
 
 /**
  * Защита API (этап 18): вход по логину и паролю с ролями admin/manager/viewer вместо общего
  * PIN этапа 15. Учётные записи, сессии и счётчики неудачных входов хранятся в блоке auth
  * файла .data/secrets.json — рядом с ключами, вне снимка данных и экспорта. Сессия — случайный
- * токен в HttpOnly-cookie, TTL 7 дней; logout удаляет токен из secrets.json. Неверный пароль
- * отвечает с задержкой 250 мс (замедление перебора); после 5 неудач подряд логин блокируется
- * на 15 минут (lockout, снимается автоматически; успех сбрасывает счётчик).
+ * токен в HttpOnly-cookie, TTL 7 дней; logout удаляет токен из secrets.json.
+ * R4A, семантика блокировки: счётчик неудач ведётся по паре «логин + IP» — 5 неудач этой пары
+ * блокируют её на 15 минут (lockout, снимается автоматически; успех сбрасывает счётчик пары).
+ * Реальный пользователь с другого адреса чужим перебором не блокируется. Дополнительно по
+ * логину (без блокировки) растёт задержка ответа при неверном пароле — 0.25 с за неудачу,
+ * максимум 2 с; перебор одного логина-администратора с ≥3 разных IP за 15 минут даёт запись
+ * «много неудачных попыток входа» в колокольчик (не чаще одной за 15 минут).
+ * 2FA (этап 29) и резервные коды (R4A): вход с включённой 2FA принимает код из аутентификатора
+ * или одноразовый резервный код формата xxxxx-xxxxx; резервные коды хранятся только scrypt-хэшами
+ * с индивидуальной солью, использованный гасится, перевыпуск удаляет прежние.
  * Роли: viewer — только чтение (GET/HEAD), manager — всё, кроме админ-группы маршрутов,
  * admin — всё, включая /api/debug, /api/data/reset|import и управление пользователями.
  * Совместимость: при отсутствии блока auth в secrets.json API открыт (демо-режим и e2e);
@@ -23,8 +30,14 @@ export type Role = "admin" | "manager" | "viewer";
 export const SESSION_COOKIE = "aiws_session";
 export const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 export const LOGIN_DELAY_MS = 250;
+/** R4A: потолок растущей задержки ответа по логину (0.25 с × неудачи, максимум 2 с). */
+export const LOGIN_DELAY_MAX_MS = 2000;
 export const LOCKOUT_MAX_FAILS = 5;
 export const LOCKOUT_MS = 15 * 60 * 1000;
+/** R4A: алерт перебора — неудачи с этого числа разных IP за окно 15 минут по логину админа. */
+export const BRUTEFORCE_MIN_IPS = 3;
+/** R4A: не чаще одной записи «много неудачных попыток входа» за это окно. */
+export const BRUTEFORCE_NOTIFY_THROTTLE_MS = 15 * 60 * 1000;
 export const PASSWORD_MIN = 10;
 export const LOGIN_MIN = 3;
 export const LOGIN_MAX = 40;
@@ -108,35 +121,150 @@ export function createUser(auth: AuthBlock, login: string, password: string, rol
   return { user, auth: { ...auth, users: [...auth.users, user] } };
 }
 
-/* -------------------------------------------------------------- lockout */
+/* -------------------------------------------------------------- резервные коды 2FA (R4A) */
 
-/** Активная блокировка логина? Возвращает момент снятия или null. */
-export function lockedUntilOf(auth: AuthBlock, login: string): number | null {
-  const fail = auth.fails.find((f) => f.login === login);
+/** Алфавит резервных кодов: без похожих символов (I, L, O, 0, 1). */
+export const BACKUP_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+/** Резервных кодов в выпуске. */
+export const BACKUP_CODES_COUNT = 10;
+
+/** Одноразовый резервный код формата xxxxx-xxxxx (криптостойкий randomBytes, алфавит без похожих символов). */
+export function generateBackupCodes(count = BACKUP_CODES_COUNT): string[] {
+  const codes: string[] = [];
+  for (let i = 0; i < count; i += 1) {
+    const bytes = randomBytes(10);
+    const chunk = (offset: number): string =>
+      Array.from({ length: 5 }, (_, k) => BACKUP_ALPHABET[bytes[offset + k] % BACKUP_ALPHABET.length]).join("");
+    codes.push(`${chunk(0)}-${chunk(5)}`);
+  }
+  return codes;
+}
+
+/** Нормализация введённого кода: верхний регистр, без дефисов и пробелов. */
+export function normalizeBackupCode(code: string): string {
+  return (code ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+}
+
+/** Выпуск нового набора: в auth-блок уходят только scrypt-хэши с индивидуальной солью. */
+export function newBackupCodeEntries(codes: string[]): BackupCodeEntry[] {
+  const now = Date.now();
+  return codes.map((code) => {
+    const salt = newSalt();
+    return { hash: hashSecret(normalizeBackupCode(code), salt), salt, used: false, createdAt: now };
+  });
+}
+
+/**
+ * Сверяет код с непогашенными резервными кодами пользователя; при совпадении возвращает
+ * копию записи пользователя с погашенным кодом (повторно он не принимается), иначе null.
+ */
+export function tryConsumeBackupCode(user: UserAccount, code: string): UserAccount | null {
+  const norm = normalizeBackupCode(code);
+  if (!/^[A-Z0-9]{10}$/.test(norm)) return null;
+  const codes = user.backupCodes ?? [];
+  for (let i = 0; i < codes.length; i += 1) {
+    const entry = codes[i];
+    if (entry.used) continue;
+    if (verifySecret(norm, entry.salt, entry.hash)) {
+      return { ...user, backupCodes: codes.map((c, j) => (j === i ? { ...c, used: true } : c)) };
+    }
+  }
+  return null;
+}
+
+/* -------------------------------------------------------------- lockout (R4A: пара «логин + IP») */
+
+/** IP клиента из заголовков прокси: первое значение x-forwarded-for, затем x-real-ip, иначе «-». */
+export function ipOf(req: Request): string {
+  const xff = req.headers.get("x-forwarded-for");
+  if (xff) {
+    const first = xff.split(",")[0]?.trim();
+    if (first) return first.slice(0, 64);
+  }
+  const real = req.headers.get("x-real-ip");
+  if (real && real.trim()) return real.trim().slice(0, 64);
+  return "-";
+}
+
+/** Активная блокировка пары «логин + IP»? Возвращает момент снятия или null. */
+export function lockedUntilOf(auth: AuthBlock, login: string, ip: string): number | null {
+  const fail = auth.fails.find((f) => f.login === login && (f.ip ?? undefined) === (ip || undefined));
   return fail?.lockedUntil && fail.lockedUntil > Date.now() ? fail.lockedUntil : null;
 }
 
-/** Регистрирует неудачный вход: 5-я подряд ставит блокировку на 15 минут. */
-export function registerFail(auth: AuthBlock, login: string): AuthBlock {
+/**
+ * Регистрирует неудачный вход: 5-я подряд для пары «логин + IP» ставит блокировку на 15 минут.
+ * Параллельно пополняется трассировка логина (растущая задержка и алерт перебора с разных IP).
+ */
+export function registerFail(auth: AuthBlock, login: string, ip: string): AuthBlock {
   const now = Date.now();
-  const rest = auth.fails.filter((f) => f.login !== login);
-  const count = restCount(auth, login) + 1;
+  const pairIp = ip || undefined;
+  const samePair = (f: AuthFail): boolean => f.login === login && (f.ip ?? undefined) === pairIp;
+  const prev = auth.fails.find(samePair);
+  const alive = prev && (!prev.lockedUntil || prev.lockedUntil <= now);
+  const count = alive ? prev!.count + 1 : 1;
   const next: AuthFail = {
     login,
+    ...(pairIp ? { ip: pairIp } : {}),
     count,
     ...(count >= LOCKOUT_MAX_FAILS ? { lockedUntil: now + LOCKOUT_MS } : {})
   };
-  return { ...auth, fails: [...rest, next].slice(-50) };
+  const fails = [...auth.fails.filter((f) => !samePair(f)), next].slice(-50);
+  return { ...auth, fails, loginTrace: updateLoginTrace(auth, login, ip, now) };
 }
 
-function restCount(auth: AuthBlock, login: string): number {
-  const fail = auth.fails.find((f) => f.login === login);
-  return fail && (!fail.lockedUntil || fail.lockedUntil > Date.now()) ? fail.count : 0;
+/** Окно алерта перебора: неудачи старше этого срока перестают считаться. */
+const TRACE_WINDOW_MS = LOCKOUT_MS;
+
+function updateLoginTrace(auth: AuthBlock, login: string, ip: string, now: number): LoginTrace[] {
+  const rest = (auth.loginTrace ?? []).filter((t) => t.login !== login);
+  const prev = (auth.loginTrace ?? []).find((t) => t.login === login);
+  const ips = (prev?.ips ?? []).filter((x) => now - x.at < TRACE_WINDOW_MS && x.ip !== ip);
+  ips.push({ ip: ip || "-", at: now });
+  return [...rest, { login, fails: Math.min((prev?.fails ?? 0) + 1, 99999), ips: ips.slice(-30), notifiedAt: prev?.notifiedAt }].slice(-50);
 }
 
-/** Успешный вход — счётчик неудач логина сбрасывается. */
-export function clearFails(auth: AuthBlock, login: string): AuthBlock {
-  return { ...auth, fails: auth.fails.filter((f) => f.login !== login) };
+/** Сколько разных IP с неудачами у логина за последние 15 минут. */
+export function distinctIpCountOf(auth: AuthBlock, login: string, now = Date.now()): number {
+  const trace = auth.loginTrace?.find((t) => t.login === login);
+  return trace ? new Set(trace.ips.filter((x) => now - x.at < TRACE_WINDOW_MS).map((x) => x.ip)).size : 0;
+}
+
+/**
+ * Пора ли записать «много неудачных попыток входа»: логин админа, ≥3 разных IP за 15 минут,
+ * и по этому логину запись ещё не делалась в последние 15 минут. Обновляет notifiedAt.
+ */
+export function takeBruteforceAlert(auth: AuthBlock, login: string): { auth: AuthBlock; alert: boolean } {
+  const user = findUser(auth, login);
+  const trace = auth.loginTrace?.find((t) => t.login === login);
+  if (!user || user.role !== "admin" || !trace) return { auth, alert: false };
+  const now = Date.now();
+  if (trace.notifiedAt && now - trace.notifiedAt < BRUTEFORCE_NOTIFY_THROTTLE_MS) return { auth, alert: false };
+  if (distinctIpCountOf(auth, login, now) < BRUTEFORCE_MIN_IPS) return { auth, alert: false };
+  return {
+    auth: { ...auth, loginTrace: (auth.loginTrace ?? []).map((t) => (t.login === login ? { ...t, notifiedAt: now } : t)) },
+    alert: true
+  };
+}
+
+/** Растущая задержка ответа при неверном пароле: 0.25 с × (неудачи логина + 1), максимум 2 с. */
+export function loginDelayMsOf(auth: AuthBlock, login: string): number {
+  const fails = auth.loginTrace?.find((t) => t.login === login)?.fails ?? 0;
+  return Math.min(LOGIN_DELAY_MAX_MS, (fails + 1) * LOGIN_DELAY_MS);
+}
+
+/**
+ * Успешный вход: счётчик неудач и задержка логина сбрасываются (и счётчик пары «логин + IP»
+ * этого адреса). Чужие пары (например, блокировка переборщика с другого IP) не трогаются,
+ * история IP остаётся — алерт перебора продолжает работать.
+ */
+export function clearFails(auth: AuthBlock, login: string, ip: string): AuthBlock {
+  const pairIp = ip || undefined;
+  return {
+    ...auth,
+    fails: auth.fails.filter((f) => !(f.login === login && (f.ip ?? undefined) === pairIp)),
+    loginTrace: (auth.loginTrace ?? []).map((t) => (t.login === login ? { ...t, fails: 0 } : t))
+  };
 }
 
 /* -------------------------------------------------------------- сессии */

@@ -1,6 +1,6 @@
 import type { ActivityPoint, ChainTemplate, Channel, CollectionName, CompanyProfile, Funnel, Integration, ItemOf, KnowledgeSource, Lead, QuizQuestion, Stage, SupplyOffer, SupplyRequest } from "@/lib/schemas";
 
-export type ApiErrorCode = "validation" | "not_found" | "duplicate" | "unavailable" | "invalid_import";
+export type ApiErrorCode = "validation" | "not_found" | "duplicate" | "unavailable" | "invalid_import" | "rate_limit";
 
 /** Ошибка слоя данных: код + сообщение на русском (показывается пользователю в состоянии «ошибка»). */
 export class ApiError extends Error {

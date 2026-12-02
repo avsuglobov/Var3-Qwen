@@ -37,10 +37,36 @@ export function SecuritySettingsTab() {
   const createBackup = useCreateBackup();
   const restore = useRestoreBackup();
   const [code, setCode] = useState("");
+  const [regPassword, setRegPassword] = useState("");
   const [secret, setSecret] = useState<{ secret: string; otpauthUrl: string } | null>(null);
+  // R4A: резервные коды показываются один раз — сразу после включения 2FA или перевыпуска
+  const [codes, setCodes] = useState<string[] | null>(null);
+  const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmRestore, setConfirmRestore] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+
+  const copyCodes = async (): Promise<void> => {
+    if (!codes) return;
+    try {
+      await navigator.clipboard.writeText(codes.join("\n"));
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setError("Браузер не дал доступ к буферу обмена — скопируйте коды вручную");
+    }
+  };
+
+  const downloadCodes = (): void => {
+    if (!codes) return;
+    const blob = new Blob([`Резервные коды 2FA (${codes.length} шт., одноразовые):\n\n${codes.join("\n")}\n`], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "backup-codes.txt";
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   if (totpQ.isLoading || backupsQ.isLoading) return <div className="space-y-2"><Skeleton className="h-10 w-full" /><Skeleton className="h-10 w-4/5" /></div>;
   if (totpQ.isError) return <ErrorState message={"Статус 2FA не загрузился: " + totpQ.error.message} onRetry={() => void totpQ.refetch()} />;
@@ -57,14 +83,34 @@ export function SecuritySettingsTab() {
         {totpEnabled ? (
           <div className="space-y-2">
             <p className="flex items-center gap-1.5 text-[12.5px] text-muted-foreground" data-testid="totp-enabled-note">
-              <ShieldCheck className="size-3.5" aria-hidden /> Включена — при входе нужен код из аутентификатора.
+              <ShieldCheck className="size-3.5" aria-hidden /> Включена — при входе нужен код из аутентификатора или резервный код.
             </p>
+            {/* R4A: перевыпуск резервных кодов — по текущему паролю; прежние коды отзываются */}
+            <form
+              className="flex items-end gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                totp.mutate({ action: "regenerate", password: regPassword }, {
+                  onSuccess: (d) => { setRegPassword(""); setError(null); setNotice("Выпущены новые резервные коды — прежние больше не работают"); setCodes(d.codes ?? []); },
+                  onError: (err) => setError(err.message)
+                });
+              }}
+              data-testid="totp-regenerate-form"
+            >
+              <div className="space-y-1">
+                <label htmlFor="totp-regen-password" className="text-[13px] font-medium text-muted-foreground">Текущий пароль для перевыпуска кодов</label>
+                <input id="totp-regen-password" className={FIELD} type="password" autoComplete="current-password" value={regPassword} onChange={(e) => setRegPassword(e.target.value)} data-testid="totp-regenerate-password" />
+              </div>
+              <Button type="submit" variant="secondary" disabled={regPassword.length === 0 || totp.isPending} data-testid="totp-regenerate-submit">
+                Создать новые коды
+              </Button>
+            </form>
             <form
               className="flex items-end gap-2"
               onSubmit={(e) => {
                 e.preventDefault();
                 totp.mutate({ action: "disable", code }, {
-                  onSuccess: () => { setCode(""); setError(null); setNotice("2FA отключена"); },
+                  onSuccess: () => { setCode(""); setError(null); setNotice("2FA отключена"); setCodes(null); },
                   onError: (err) => setError(err.message)
                 });
               }}
@@ -94,7 +140,7 @@ export function SecuritySettingsTab() {
                   onSubmit={(e) => {
                     e.preventDefault();
                     totp.mutate({ action: "enable", code }, {
-                      onSuccess: () => { setSecret(null); setCode(""); setError(null); setNotice("2FA включена — при следующем входе потребуется код"); },
+                      onSuccess: (d) => { setSecret(null); setCode(""); setError(null); setNotice("2FA включена — при следующем входе потребуется код"); setCodes(d.codes ?? []); },
                       onError: (err) => setError(err.message)
                     });
                   }}
@@ -123,6 +169,29 @@ export function SecuritySettingsTab() {
           </div>
         )}
       </section>
+
+      {/* --- R4A: резервные коды 2FA — единственный показ --- */}
+      {codes && codes.length > 0 ? (
+        <section className="space-y-2" data-testid="backup-codes-block">
+          <p className="text-sm font-medium">Резервные коды 2FA</p>
+          <p className="text-[12.5px] text-muted-foreground">
+            Одноразовые коды для входа без аутентификатора. Показаны только сейчас — сохраните их в надёжном месте; каждый код работает один раз.
+          </p>
+          <ul className="grid grid-cols-2 gap-x-4 gap-y-1 sm:grid-cols-2" data-testid="backup-codes-list">
+            {codes.map((c) => (
+              <li key={c} className="font-data text-[13px] tracking-wider text-foreground">{c}</li>
+            ))}
+          </ul>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button type="button" variant="secondary" size="sm" onClick={() => void copyCodes()} data-testid="backup-codes-copy">
+              {copied ? "Скопировано" : "Скопировать"}
+            </Button>
+            <Button type="button" variant="secondary" size="sm" onClick={downloadCodes} data-testid="backup-codes-download">
+              Скачать .txt
+            </Button>
+          </div>
+        </section>
+      ) : null}
 
       {/* --- Сессии --- */}
       <section className="space-y-2" data-testid="sessions-block">

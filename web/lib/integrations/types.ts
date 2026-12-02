@@ -94,7 +94,20 @@ export const authSessionSchema = z.object({
 });
 export type AuthSession = z.infer<typeof authSessionSchema>;
 
-/** Учётная запись пользователя (этап 18): scrypt-хэш пароля с солью; пароль никогда не хранится и не уходит на клиент. */
+/** R4A: одноразовый резервный код 2FA — scrypt-хэш с индивидуальной солью и признак «погашен». */
+export const backupCodeEntrySchema = z.object({
+  hash: z.string().min(16).max(200),
+  salt: z.string().min(8).max(100),
+  used: z.boolean(),
+  createdAt: z.number().int().positive()
+});
+export type BackupCodeEntry = z.infer<typeof backupCodeEntrySchema>;
+
+/**
+ * Учётная запись пользователя (этап 18): scrypt-хэш пароля с солью; пароль никогда не хранится и не уходит на клиент.
+ * R4A: одноразовые резервные коды 2FA — только scrypt-хэши с индивидуальной солью (сам код нигде
+ * не хранится и показывается один раз при выпуске).
+ */
 export const userAccountSchema = z.object({
   id: z.string().min(1).max(64),
   login: z.string().min(3).max(40),
@@ -107,17 +120,36 @@ export const userAccountSchema = z.object({
   /** 2FA включена (секрет подтверждён кодом из аутентификатора) — вход требует шестизначный код. */
   totpEnabled: z.boolean().optional(),
   /** Последний использованный при входе шаг TOTP (replay-защита): код этого или более старого шага повторно не принимается. */
-  totpLastStep: z.number().int().nonnegative().optional()
+  totpLastStep: z.number().int().nonnegative().optional(),
+  /** R4A: резервные коды 2FA (хэши); гасятся при использовании, перевыпуск удаляет прежние. */
+  backupCodes: z.array(backupCodeEntrySchema).max(20).optional()
 });
 export type UserAccount = z.infer<typeof userAccountSchema>;
 
-/** Запись счётчика неудачных входов (этап 18): после 5 неудач подряд логин блокируется на 15 минут. */
+/**
+ * Запись счётчика неудачных входов (этап 18). R4A: блокировка — по паре «логин + IP»
+ * (5 неудач этой пары → 15 минут); поле ip — адрес неудачной попытки (отсутствует в записях
+ * старого формата — тогда пара считается без адреса).
+ */
 export const authFailSchema = z.object({
   login: z.string().min(1).max(40),
+  ip: z.string().min(1).max(64).optional(),
   count: z.number().int().min(1),
   lockedUntil: z.number().int().positive().optional()
 });
 export type AuthFail = z.infer<typeof authFailSchema>;
+
+/** R4A: трассировка неудач по логину (без блокировки): суммарный счётчик для растущей задержки, недавние IP для алерта перебора. */
+export const loginTraceSchema = z.object({
+  login: z.string().min(1).max(40),
+  /** Всего неудачных попыток по логину (растущая задержка 0.25 с × счётчик, максимум 2 с); успех сбрасывает в 0. */
+  fails: z.number().int().min(0).max(100000),
+  /** Неудачи за последние 15 минут: уникальные IP с моментом последней попытки (алерт перебора с ≥3 адресов). */
+  ips: z.array(z.object({ ip: z.string().min(1).max(64), at: z.number().int().positive() })).max(30).default([]),
+  /** Момент последней записи «много неудачных попыток входа» — не чаще одной за 15 минут. */
+  notifiedAt: z.number().int().positive().optional()
+});
+export type LoginTrace = z.infer<typeof loginTraceSchema>;
 
 /** API-ключ внешней системы (этап 28): sha256-хэш вместо ключа, префикс для показа в UI. */
 export const apiKeyEntrySchema = z.object({
@@ -160,6 +192,8 @@ export const authBlockSchema = z.object({
   users: z.array(userAccountSchema).max(20).default([]),
   sessions: z.array(authSessionSchema).max(20).default([]),
   fails: z.array(authFailSchema).max(50).default([]),
+  /** R4A: трассировка неудач по логину (растущая задержка и алерт перебора); в записях старого формата отсутствует. */
+  loginTrace: z.array(loginTraceSchema).max(50).optional(),
   apiKeys: z.array(apiKeyEntrySchema).max(10).default([]),
   audit: z.array(auditEntrySchema).max(200).default([])
 });

@@ -467,11 +467,13 @@ export const useTestNotification = () =>
 /* ------------------------------------------------------------ Вход и пользователи (этап 18) */
 
 /** Состояние входа (открытый маршрут /api/auth/status): mode «open» — API открыт (демо/e2e),
- *  «pin» — миграция с PIN-установки, «users» — вход по логину/паролю; user — текущий вход. */
+ *  «pin» — миграция с PIN-установки, «users» — вход по логину/паролю; user — текущий вход.
+ *  R4A: setupCodeRequired — создание первого администратора требует одноразовый код установки. */
 export interface AuthStatus {
   mode: "open" | "pin" | "users";
   unlocked: boolean;
   user: { login: string; role: "admin" | "manager" | "viewer" } | null;
+  setupCodeRequired?: boolean;
 }
 
 /** Учётная запись без хэшей — так пользователь приходит с сервера. */
@@ -512,12 +514,13 @@ export function useLogin() {
   });
 }
 
-/** Создание первого администратора (только пока пользователей нет; при миграции нужен старый PIN). */
+/** Создание первого администратора (только пока пользователей нет; при миграции нужен старый PIN,
+ *  R4A: на свежей установке — одноразовый код установки). */
 export function useBootstrapAdmin() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ login, password, password2, pin }: { login: string; password: string; password2: string; pin?: string }) =>
-      authFetch<{ ok: boolean }>("/api/auth/bootstrap", { method: "POST", body: JSON.stringify({ login, password, password2, pin }) }),
+    mutationFn: ({ login, password, password2, pin, setupCode }: { login: string; password: string; password2: string; pin?: string; setupCode?: string }) =>
+      authFetch<{ ok: boolean }>("/api/auth/bootstrap", { method: "POST", body: JSON.stringify({ login, password, password2, pin, setupCode }) }),
     onSuccess: () => void qc.invalidateQueries()
   });
 }
@@ -1270,20 +1273,21 @@ export function useKillSessions() {
   });
 }
 
-/** Статус 2FA своей учётной записи (GET /api/auth/totp). */
+/** Статус 2FA своей учётной записи (GET /api/auth/totp); R4A: hasBackupCodes — есть непогашенные резервные коды. */
 export function useTotpStatus() {
   return useQuery({
     queryKey: ["totpStatus"],
-    queryFn: () => integrationFetch<{ enabled: boolean; hasSecret?: boolean }>("/api/auth/totp")
+    queryFn: () => integrationFetch<{ enabled: boolean; hasSecret?: boolean; hasBackupCodes?: boolean }>("/api/auth/totp")
   });
 }
 
-/** 2FA: setup → {secret, otpauthUrl}; enable/disable → {enabled}. */
+/** 2FA: setup → {secret, otpauthUrl}; enable → {enabled, codes} (R4A: резервные коды, показываются
+ *  один раз); disable → {enabled}; regenerate {password} → {enabled, codes} (R4A: перевыпуск). */
 export function useTotpAction() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (args: { action: "setup" | "enable" | "disable"; code?: string }) =>
-      integrationFetch<{ ok: boolean; secret?: string; otpauthUrl?: string; enabled?: boolean }>("/api/auth/totp", {
+    mutationFn: (args: { action: "setup" | "enable" | "disable" | "regenerate"; code?: string; password?: string }) =>
+      integrationFetch<{ ok: boolean; secret?: string; otpauthUrl?: string; enabled?: boolean; codes?: string[] }>("/api/auth/totp", {
         method: "POST",
         body: JSON.stringify(args)
       }),

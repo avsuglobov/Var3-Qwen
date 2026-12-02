@@ -213,7 +213,7 @@ function SecurityCard() {
           Вы вошли как <b>{status.data.user.login}</b> — роль {status.data.user.role}.
         </p>
       ) : null}
-      {mode === "open" || mode === "pin" ? <BootstrapForm onFeedback={(t, k) => setFeedback({ text: t, kind: k })} pinMode={mode === "pin"} /> : null}
+      {mode === "open" || mode === "pin" ? <BootstrapForm onFeedback={(t, k) => setFeedback({ text: t, kind: k })} pinMode={mode === "pin"} setupCodeRequired={!!status.data?.setupCodeRequired} /> : null}
       {isAdmin && mode === "users" ? <UsersAdmin onFeedback={(t, k) => setFeedback({ text: t, kind: k })} /> : null}
       {usersQ.isError && isAdmin ? (
         <p role="alert" className="text-[13px] text-destructive">{usersQ.error?.message}</p>
@@ -222,17 +222,20 @@ function SecurityCard() {
   );
 }
 
-/** Создание первого администратора: с PIN (миграция) или без (свежая установка). */
-function BootstrapForm({ onFeedback, pinMode }: { onFeedback: (t: string, k: "status" | "alert") => void; pinMode: boolean }) {
+/** Создание первого администратора: с PIN (миграция) или без (свежая установка).
+ *  R4A: на свежей установке в production обязателен одноразовый код установки — он выводится
+ *  в консоль сервера при старте и лежит в .data/setup-token. */
+function BootstrapForm({ onFeedback, pinMode, setupCodeRequired }: { onFeedback: (t: string, k: "status" | "alert") => void; pinMode: boolean; setupCodeRequired: boolean }) {
   const bootstrap = useBootstrapAdmin();
   const [login, setLogin] = useState("");
   const [password, setPassword] = useState("");
   const [password2, setPassword2] = useState("");
   const [pin, setPin] = useState("");
+  const [setupCode, setSetupCode] = useState("");
   const busy = bootstrap.isPending;
   const submit = (): void =>
     bootstrap.mutate(
-      pinMode ? { login, password, password2, pin } : { login, password, password2 },
+      pinMode ? { login, password, password2, pin } : { login, password, password2, setupCode: setupCode || undefined },
       {
         onSuccess: () => onFeedback(`Администратор ${login} создан — вход теперь по логину и паролю`, "status"),
         onError: (e) => onFeedback(e.message, "alert")
@@ -241,19 +244,30 @@ function BootstrapForm({ onFeedback, pinMode }: { onFeedback: (t: string, k: "st
   return (
     <div className="space-y-3 rounded-sm border border-input p-3" data-testid="settings-bootstrap">
       <p className="text-[13.5px] font-medium">{pinMode ? "Создайте первого администратора" : "Включить вход по учётным записям"}</p>
-      {pinMode ? (
-        <input className={FIELD} type="password" placeholder="Действующий PIN" aria-label="Действующий PIN" value={pin} onChange={(e) => setPin(e.target.value)} data-testid="settings-bootstrap-pin" />
+      {!pinMode && setupCodeRequired ? (
+        <input
+          className={FIELD}
+          type="text"
+          autoComplete="off"
+          placeholder="Код установки (из консоли сервера)"
+          aria-label="Код установки"
+          value={setupCode}
+          onChange={(e) => setSetupCode(e.target.value)}
+          data-testid="settings-bootstrap-code"
+        />
       ) : null}
       <input className={FIELD} type="text" autoComplete="username" placeholder="Логин администратора" aria-label="Логин администратора" value={login} onChange={(e) => setLogin(e.target.value)} data-testid="settings-bootstrap-login" />
       <input className={FIELD} type="password" autoComplete="new-password" placeholder="Пароль (от 10 знаков, с цифрой)" aria-label="Пароль администратора" value={password} onChange={(e) => setPassword(e.target.value)} data-testid="settings-bootstrap-password" />
       <input className={FIELD} type="password" autoComplete="new-password" placeholder="Повторите пароль" aria-label="Повторите пароль" value={password2} onChange={(e) => setPassword2(e.target.value)} data-testid="settings-bootstrap-password2" />
-      <Button size="sm" disabled={busy || !login || password.length < 10 || password2 !== password || (pinMode && !pin)} onClick={submit} data-testid="settings-bootstrap-submit">
+      <Button size="sm" disabled={busy || !login || password.length < 10 || password2 !== password || (pinMode && !pin) || (!pinMode && setupCodeRequired && !setupCode)} onClick={submit} data-testid="settings-bootstrap-submit">
         {busy ? "Создаём…" : "Создать администратора"}
       </Button>
       <p className="text-xs text-muted-foreground">
         {pinMode
           ? "Верный PIN подтверждает право настроить вход; после создания администратора PIN отключается совсем."
-          : "Пароль от 10 знаков с хотя бы одной цифрой; хранится только scrypt-хэш (.data/secrets.json)."}
+          : setupCodeRequired
+            ? "Код установки выведен в консоль сервера при старте (docker compose logs app) — он одноразовый и подтверждает право создать первого администратора."
+            : "Пароль от 10 знаков с хотя бы одной цифрой; хранится только scrypt-хэш (.data/secrets.json)."}
       </p>
     </div>
   );
