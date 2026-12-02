@@ -230,7 +230,7 @@ function BootstrapForm({ onFeedback, pinMode, setupCodeRequired }: { onFeedback:
   const [login, setLogin] = useState("");
   const [password, setPassword] = useState("");
   const [password2, setPassword2] = useState("");
-  const [pin, setPin] = useState("");
+  const [pin] = useState("");
   const [setupCode, setSetupCode] = useState("");
   const busy = bootstrap.isPending;
   const submit = (): void =>

@@ -205,7 +205,9 @@ describe("emitEvent (этап 23)", () => {
     expect(EVENT_CODES).toContain("doc.summary.ready");
     // Этап 34: входящий вебхук сторонней системы
     expect(EVENT_CODES).toContain("hook.received");
-    expect(EVENT_CODES).toHaveLength(11);
+    // R4A: алерт перебора логина администратора — внутреннее событие колокольчика
+    expect(EVENT_CODES).toContain("auth.bruteforce");
+    expect(EVENT_CODES).toHaveLength(12);
   });
 });
 
@@ -294,7 +296,7 @@ describe("маршруты /api/events (этап 23)", () => {
     expect(body.role).toBe("admin"); // открытый режим — admin
     expect(body.notifications.some((n) => n.type === "lead.created")).toBe(true);
     expect(body.unread).toBeGreaterThanOrEqual(1);
-    expect(body.codes).toHaveLength(11); // этап 26: + doc.summary.ready, этап 34: + hook.received
+    expect(body.codes).toHaveLength(12); // этап 26: + doc.summary.ready, этап 34: + hook.received, R4A: + auth.bruteforce
     const leadCode = body.codes.find((c) => c.code === "lead.created");
     expect(leadCode?.bell).toBe(true);
     expect(leadCode?.webhook).toBe(false);
