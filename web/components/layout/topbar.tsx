@@ -5,13 +5,13 @@ import { Menu, PanelLeft, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { NotificationBell } from "@/components/layout/notification-bell";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
-import { UtcClock } from "@/components/layout/utc-clock";
+import { LocalClock } from "@/components/layout/local-clock";
 import { useShellStats } from "@/lib/api/hooks";
 import { TRIAL_DAYS } from "@/lib/config";
 import { ru } from "@/lib/i18n/ru";
 import { useUi } from "@/lib/stores/ui-store";
 
-/** Верхняя панель: меню, свернуть сайдбар, поиск ⌘K, часы UTC, статус агентов, пробный период, уведомления, тема, аватар. */
+/** Верхняя панель: меню, свернуть сайдбар, поиск ⌘K, местные часы, статус агентов, пробный период, уведомления, тема, аватар. */
 export function Topbar() {
   const setMobileNav = useUi((s) => s.setMobileNav);
   const toggleSidebar = useUi((s) => s.toggleSidebar);
@@ -47,7 +47,7 @@ export function Topbar() {
         <kbd aria-hidden className="font-data hidden shrink-0 rounded-sm border border-border px-1.5 text-xs sm:inline">{shortcut}</kbd>
       </button>
 
-      <UtcClock />
+      <LocalClock />
 
       <div className="font-data hidden items-center gap-2 text-xs text-muted-foreground lg:flex" aria-label={loaded ? `${agentsOnline} из ${agentsTotal} ${ru.topbar.agents} ${ru.topbar.agentsOnline}` : "Статус агентов загружается"}>
         <span className="size-2 rounded-chip bg-status" aria-hidden />

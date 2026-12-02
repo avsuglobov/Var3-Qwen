@@ -87,6 +87,7 @@ export function createSqliteDriver(dataDir: string): StorageDriver {
       gc(refs);
     },
     removeItem: (k) => void delStmt.run(k),
+    keys: (prefix) => db.prepare<[string], { key: string }>("SELECT key FROM kv WHERE key LIKE ?").all(prefix + "%").map((r) => r.key),
     getBlob,
     writeGarbage(garbage) {
       putStmt.run(STORAGE_KEY, garbage);

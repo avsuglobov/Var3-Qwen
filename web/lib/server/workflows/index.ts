@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { CHANNEL_IDS, type WorkflowRule } from "@/lib/schemas";
 import { EVENT_DEFS } from "@/lib/server/events/bus";
 import { getServerStore } from "@/lib/server/store";
-import { nowHM, nextLeadId } from "@/lib/selectors/crm";
+import { nextLeadId, nowTime } from "@/lib/selectors/crm";
 
 /**
  * Движок автоматизаций (этап 27): правила «триггер → условие → действие» поверх шины событий
@@ -78,19 +78,19 @@ export async function executeRule(rule: WorkflowRule, payload: WorkflowPayload |
       funnelId: "fn-sales",
       agentId: "ag-sales",
       value: null,
-      lastActivity: nowHM(),
+      lastActivity: nowTime(),
       note: `Создан автоматически правилом «${rule.name.slice(0, 200)}» (этап 27)`,
       email: rule.trigger === "email.received" ? (fieldOf(payload, "from") ?? undefined) : undefined,
       telegramChatId: rule.trigger === "telegram.received" ? (fieldOf(payload, "chatId") ?? undefined) : undefined,
       telegramUsername: rule.trigger === "telegram.received" ? (fieldOf(payload, "username") ?? undefined) : undefined,
-      events: [{ t: nowHM(), actor: "ai", text: `Создан правилом «${rule.name.slice(0, 200)}» (автоматизация этапа 27)` }]
+      events: [{ t: nowTime(), actor: "ai", text: `Создан правилом «${rule.name.slice(0, 200)}» (автоматизация этапа 27)` }]
     });
     actionText = `создан лид ${created.id} (${created.name.slice(0, 80)})`;
   } else if (rule.action === "notifyManager") {
     await store.api.notifications.create({
       id: `NT-${randomUUID().slice(0, 8)}`,
       text: `[workflow] ${rule.name.slice(0, 150)} — ${summary.slice(0, 300)}`,
-      time: nowHM(),
+      time: nowTime(),
       type: "workflow",
       read: false,
       roles: ["admin", "manager"]
@@ -132,7 +132,7 @@ export async function runWorkflowRules(code: string, payload?: WorkflowPayload):
         // Журнал в правиле (новые сверху): сбой записи журнала не отменяет выполненное действие
         try {
           const runs = [
-            { time: nowHM(), summary: `${actionText} (${payloadSummary(code, payload).slice(0, 200)})` },
+            { time: nowTime(), summary: `${actionText} (${payloadSummary(code, payload).slice(0, 200)})` },
             ...rule.runs
           ].slice(0, 5);
           await getServerStore().api.workflows.update(rule.id, { runs });

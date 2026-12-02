@@ -95,7 +95,7 @@ describe("emitEvent (этап 23)", () => {
     expect(created?.text).toBe("Тестовое событие");
     expect(created?.read).toBe(false);
     expect(created?.roles).toBeUndefined();
-    expect(created?.time).toMatch(/^\d{2}:\d{2}$/);
+    expect(created?.time).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/); // ISO-метка: форматирование в местное время — на клиенте
   });
 
   it("тумблер bell=false — запись не создаётся (webhook-тумблер и SMTP не трогаются)", async () => {

@@ -25,6 +25,8 @@ export interface Faults {
 
 interface ServerStore {
   readonly api: Api;
+  /** Драйвер хранения (пользовательские настройки lib/server/prefs.ts, вне движка снимка). */
+  readonly driver: StorageDriver;
   /** Бэкенд полнотекстового поиска текущего драйвера (этап 26): null — нет поддержки. */
   driverSearch(): import("@/lib/server/search").SearchBackend | null;
   getFaults(): Faults;
@@ -98,6 +100,7 @@ function createStore(): ServerStore {
     get api() {
       return api();
     },
+    driver,
     driverSearch: () => driver.search(),
     getFaults: () => ({ ...faults }),
     setFaults(patch) {
