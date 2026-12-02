@@ -11,6 +11,10 @@
  */
 export async function register(): Promise<void> {
   if (process.env.NEXT_RUNTIME === "nodejs") {
+    // R4A: код установки первой администраторской учётной записи — на свежей установке в
+    // production генерируется, печатается в консоль и пишется в .data/setup-token (0600).
+    const { ensureSetupCode } = await import("@/lib/server/setup-token");
+    ensureSetupCode();
     const { startAutoSync } = await import("@/lib/server/auto-sync");
     startAutoSync();
     const { startMailPoller } = await import("@/lib/server/mail/poller");

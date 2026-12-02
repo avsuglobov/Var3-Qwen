@@ -78,7 +78,7 @@ export function AuthGate() {
           <p className="text-xs text-muted-foreground">
             {mode === "pin"
               ? "Приложение ещё защищено PIN-кодом (миграция на учётные записи). Введите PIN, затем создайте администратора в Настройках → Пользователи."
-              : "Введите логин и пароль. Сессия после входа живёт 7 дней; после 5 неудачных попыток вход блокируется на 15 минут."}
+              : "Введите логин и пароль. Сессия после входа живёт 7 дней; после 5 неудачных попыток с одного адреса вход блокируется на 15 минут."}
           </p>
           {mode === "pin" ? (
             <input
@@ -118,10 +118,10 @@ export function AuthGate() {
               {totpStep ? (
                 <input
                   className={FIELD}
-                  inputMode="numeric"
+                  type="text"
                   autoComplete="one-time-code"
-                  placeholder="Код из аутентификатора"
-                  aria-label="Код двухфакторной аутентификации"
+                  placeholder="Код из аутентификатора или резервный код"
+                  aria-label="Код из аутентификатора или резервный код"
                   value={code}
                   onChange={(e) => setCode(e.target.value)}
                   onKeyDown={(e) => { if (e.key === "Enter" && !busy) submit(); }}

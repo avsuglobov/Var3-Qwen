@@ -22,7 +22,9 @@ export async function startServer() {
   if (process.env.BASE_URL) return null;
   await waitPortFree();
   // AIWS_DEBUG=1: панель сбоев /api/debug нужна наборам (setFaults), в проде флаг не задают (этап 19)
-  return spawn(process.execPath, [createRequire(import.meta.url).resolve("next/dist/bin/next"), "start", "-p", PORT], { stdio: "ignore", env: { ...process.env, AIWS_DEBUG: "1", NEXT_TELEMETRY_DISABLED: "1" } });
+  // AIWS_REQUIRE_SETUP_CODE=0: наборы живут в открытом режиме, код установки им не нужен и
+  // файл .data/setup-token на свежей установке не создаётся (R4A; свой набор у security-r4.check.mjs)
+  return spawn(process.execPath, [createRequire(import.meta.url).resolve("next/dist/bin/next"), "start", "-p", PORT], { stdio: "ignore", env: { ...process.env, AIWS_DEBUG: "1", AIWS_REQUIRE_SETUP_CODE: "0", NEXT_TELEMETRY_DISABLED: "1" } });
 }
 
 export async function waitReady(path = "/overview") {

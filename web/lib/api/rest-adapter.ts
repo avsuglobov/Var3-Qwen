@@ -11,8 +11,8 @@ import { type CollectionName, type CompanyProfile, type ItemOf, type Lead } from
  * поэтому относительные URL безопасны.
  */
 
-const STATUS_BY_CODE: Record<ApiErrorCode, number> = { validation: 400, not_found: 404, duplicate: 409, invalid_import: 422, unavailable: 503 };
-const CODE_BY_STATUS: Record<number, ApiErrorCode> = { 400: "validation", 404: "not_found", 409: "duplicate", 422: "invalid_import" };
+const STATUS_BY_CODE: Record<ApiErrorCode, number> = { validation: 400, not_found: 404, duplicate: 409, invalid_import: 422, unavailable: 503, rate_limit: 429 };
+const CODE_BY_STATUS: Record<number, ApiErrorCode> = { 400: "validation", 404: "not_found", 409: "duplicate", 422: "invalid_import", 429: "rate_limit" };
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const isApiErrorCode = (v: unknown): v is ApiErrorCode => typeof v === "string" && v in STATUS_BY_CODE;

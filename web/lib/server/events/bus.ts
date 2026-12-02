@@ -31,6 +31,8 @@ export const EVENT_CODES = [
   "doc.summary.ready",
   "agent.error",
   "sync.finished",
+  // R4A: перебор логина администратора с разных адресов — запись в колокольчик (видна только админам)
+  "auth.bruteforce",
   "event.reminder"
 ] as const;
 export type EventCode = (typeof EVENT_CODES)[number];
@@ -58,6 +60,8 @@ export const EVENT_DEFS: Record<EventCode, EventDef> = {
   "doc.summary.ready": { title: "Саммари документа готово", minRole: "viewer" },
   "agent.error": { title: "Ошибка агента (КРИТИЧНО)", minRole: "admin", smtp: "Ошибка агента (КРИТИЧНО)" },
   "sync.finished": { title: "Итог синхронизации", minRole: "manager", smtp: "Итог синхронизации" },
+  // R4A: перебор логина администратора с ≥3 разных IP за 15 минут (без письма — только колокольчик)
+  "auth.bruteforce": { title: "Много неудачных попыток входа", minRole: "admin" },
   // Этап 24: напоминание о событии календаря в ближайшие 24 ч (без письма — в колокольчик и webhook)
   "event.reminder": { title: "Напоминание о событии", minRole: "viewer" }
 };

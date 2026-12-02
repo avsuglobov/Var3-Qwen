@@ -1,11 +1,14 @@
 import { readAuthBlock } from "@/lib/server/secrets";
 import { sessionContextOf } from "@/lib/server/auth";
+import { bootstrapNeedsSetupCode } from "@/lib/server/setup-token";
 
 /**
  * GET /api/auth/status — состояние входа (открытый маршрут). mode: «open» — блока auth нет,
  * API открыт (демо и e2e); «pin» — блок от этапов 15–17, пользователи ещё не созданы, вход по
  * PIN до bootstrap; «users» — вход по логину/паролю. unlocked — есть живая сессия; user —
  * логин и роль текущего пользователя (null — входа нет или открытый режим).
+ * R4A: setupCodeRequired — bootstrap требует одноразовый код установки (свежая установка,
+ * production или выданный .data/setup-token; PIN-миграция — без кода).
  */
 export async function GET(req: Request) {
   const auth = readAuthBlock();
@@ -14,6 +17,7 @@ export async function GET(req: Request) {
   return Response.json({
     mode,
     unlocked: mode === "open" || ctx !== null,
-    user: ctx ? { login: ctx.user.login, role: ctx.user.role } : null
+    user: ctx ? { login: ctx.user.login, role: ctx.user.role } : null,
+    setupCodeRequired: bootstrapNeedsSetupCode()
   });
 }
