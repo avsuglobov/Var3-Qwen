@@ -203,7 +203,9 @@ describe("emitEvent (этап 23)", () => {
     expect(EVENT_CODES).toContain("event.reminder");
     // Этап 26: саммари документа готово (колокольчик, без smtp-маппинга)
     expect(EVENT_CODES).toContain("doc.summary.ready");
-    expect(EVENT_CODES).toHaveLength(10);
+    // Этап 34: входящий вебхук сторонней системы
+    expect(EVENT_CODES).toContain("hook.received");
+    expect(EVENT_CODES).toHaveLength(11);
   });
 });
 
@@ -292,7 +294,7 @@ describe("маршруты /api/events (этап 23)", () => {
     expect(body.role).toBe("admin"); // открытый режим — admin
     expect(body.notifications.some((n) => n.type === "lead.created")).toBe(true);
     expect(body.unread).toBeGreaterThanOrEqual(1);
-    expect(body.codes).toHaveLength(10); // этап 26: + doc.summary.ready
+    expect(body.codes).toHaveLength(11); // этап 26: + doc.summary.ready, этап 34: + hook.received
     const leadCode = body.codes.find((c) => c.code === "lead.created");
     expect(leadCode?.bell).toBe(true);
     expect(leadCode?.webhook).toBe(false);

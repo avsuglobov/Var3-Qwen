@@ -12,6 +12,7 @@ export const WORKFLOW_TRIGGER_LABELS: Record<WorkflowTrigger, string> = {
   "handoff.requested": "Передача менеджеру",
   "email.received": "Входящее письмо",
   "telegram.received": "Сообщение Telegram",
+  "hook.received": "Входящий вебхук",
   "task.due": "Дедлайн задачи",
   "ai.reply.ready": "Ответ AI готов",
   "doc.summary.ready": "Саммари документа готово",
@@ -33,7 +34,9 @@ export const WORKFLOW_CONDITION_FIELD_LABELS: Record<WorkflowConditionField, str
   title: "Название",
   assignee: "Исполнитель",
   category: "Категория",
-  knownSender: "Отправитель известен"
+  knownSender: "Отправитель известен",
+  hook: "Вебхук (имя)",
+  bodyJson: "Тело вебхука (JSON)"
 };
 
 export const WORKFLOW_CONDITION_OP_LABELS: Record<WorkflowConditionOp, string> = {

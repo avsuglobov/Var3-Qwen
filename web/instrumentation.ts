@@ -25,6 +25,9 @@ export async function register(): Promise<void> {
     startRemindersChecker();
     const { startReportsChecker } = await import("@/lib/server/reports/report");
     startReportsChecker();
+    // Этап 34: выгрузка лидов наружу по расписанию (intervalHours 0 — только вручную)
+    const { startOutboundChecker } = await import("@/lib/server/outbound");
+    startOutboundChecker();
     const { startWorkflowScheduler } = await import("@/lib/server/workflows/scheduler");
     startWorkflowScheduler();
     const { startBackupTicker } = await import("@/lib/server/backups");
