@@ -1,6 +1,6 @@
 import { smtpSend, type SocketFactory, type SmtpMail } from "@/lib/server/notify/smtp";
 import { salesConversions, salesFunnel, managerActivity } from "@/lib/selectors/sales";
-import { analyticsKpis, DIALOG_REVIEW } from "@/lib/selectors/analytics";
+import { analyticsKpis, dialogReview } from "@/lib/selectors/analytics";
 import { readNotificationsBlock, readReportsBlock, writeReportsBlock } from "@/lib/server/secrets";
 import { getServerStore } from "@/lib/server/store";
 
@@ -28,7 +28,7 @@ export async function buildReportText(now = new Date()): Promise<string[]> {
   const funnel = salesFunnel(leads);
   const conv = salesConversions(leads);
   const activity = managerActivity(leads, conversations, agents);
-  const kpis = analyticsKpis(DIALOG_REVIEW, leads);
+  const kpis = analyticsKpis(dialogReview(conversations), leads);
   const lines: string[] = [];
   lines.push(`Отчёт по продажам и работе команды — ${now.toISOString().slice(0, 10)}`);
   lines.push("");
@@ -42,7 +42,7 @@ export async function buildReportText(now = new Date()): Promise<string[]> {
   for (const a of activity) lines.push(`  ${a.agent} (${a.role}): ${a.dialogs} / ${a.humanReplies} / ${a.leads}`);
   lines.push("");
   lines.push("Качество работы AI:");
-  lines.push(`  Диалогов разбора без нарушений: ${kpis.quality}, нарушений: ${kpis.violations}, эскалаций: ${kpis.escalations}`);
+  lines.push(`  Диалогов без нарушений скрипта: ${kpis.quality}, с нарушениями: ${kpis.violations}, эскалаций: ${kpis.escalations}`);
   const open = tasks.filter((t) => !t.done).length;
   lines.push(`  Открытых задач: ${open} из ${tasks.length}`);
   return lines;

@@ -73,14 +73,6 @@ export const WIP_ITEMS: readonly WipItem[] = [
     kind: "wip"
   },
   {
-    id: "analytics-sampling",
-    area: "Аналитика",
-    title: "«Качество цепочки» и «Разбор диалогов»",
-    marker: "Считаются на демо-выборке",
-    note: "KPI пересчитываются по правилам согласования (этап 7), но сама выборка диалогов — демо (lib/selectors/analytics.ts); пересчёт по реальным диалогам — этап 34.",
-    kind: "wip"
-  },
-  {
     id: "billing-external",
     area: "Настройки → Тариф и Биллинг",
     title: "Внешний биллинг-сервис",

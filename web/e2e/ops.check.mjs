@@ -4,9 +4,11 @@
    (типы PDF/Word/Excel/Сайт/API, бейдж «Индексировано» с точкой). Команда: шаблоны-чипы
    (Услуги/Производство), цепочка узлов со стрелками, подсказка о передаче результата.
    Снабжение: запросы с статусом «Сводка готова» (точка), сводка условий без цен + предупреждение.
-   Аналитика: KPI пересчитываются из данных по правилам согласования (этап 7): качество 33%,
-   нарушений 2, эскалаций 1, «Пересчитать» со статусом и временем; разбор диалогов (ОК/Нарушение),
-   чат «Вопрос руководителю» с ответом по сценарию («AI-РОП печатает…» → ответ).
+   Аналитика (этап 33): разбор и KPI — по реальным диалогам хранилища, детерминированные правила
+   скрипта (нет ответа на последнее сообщение клиента; нет встречного вопроса; клиент писал 2+
+   подряд). Демо-диалоги без нарушений (100%); диалог-нарушение создаётся через API и пересчёт
+   его находит; удаление возвращает 100%. Эскалаций 1 (лид с «Эскалация»). Чат «Вопрос руководителю»
+   — честная ошибка «в разработке» без провайдера.
    Пустое сообщение не отправляется. Overflow 375…1920 × 2 темы, контраст AA, внешние запросы, консоль.
    Запуск: npm run build && node e2e/ops.check.mjs */
 import { contrastProbe } from "./lib/contrast-probe.mjs";
@@ -110,16 +112,25 @@ async function main() {
 
     // ================= Аналитика
     await open("/analytics");
-    check("шапка: «Аналитика», «Разбор диалогов менеджеров и оценка качества цепочки»", (await page.locator("h1").innerText()) === "Аналитика" && (await page.locator("main").innerText()).includes("Разбор диалогов менеджеров и оценка качества цепочки"));
-    check("KPI пересчитаны (этап 7): качество 33%, нарушений 2, эскалаций 1 (лид с «Эскалация»)", (await page.locator("[data-testid=analytics-kpi-quality]").innerText()) === "33%" && (await page.locator("[data-testid=analytics-kpi-violations]").innerText()) === "2" && (await page.locator("[data-testid=analytics-kpi-escalations]").innerText()) === "1");
-    check("кнопка «Пересчитать»: статус с временем и объёмом выборки (6 лидов, 3 диалога)", (await page.locator("[data-testid=analytics-recalc]").count()) === 1);
+    check("шапка: «Аналитика», «Разбор диалогов и оценка качества цепочки»; бейджа «Демо» больше нет", (await page.locator("h1").innerText()) === "Аналитика" && (await page.locator("main").innerText()).includes("Разбор диалогов и оценка качества цепочки") && !(await page.locator("main").innerText()).includes("Считаются на демо-выборке"));
+    check("этап 33: KPI по реальным диалогам — 3 диалога без нарушений: качество 100%, нарушений 0, эскалаций 1", (await page.locator("[data-testid=analytics-kpi-quality]").innerText()) === "100%" && (await page.locator("[data-testid=analytics-kpi-violations]").innerText()) === "0" && (await page.locator("[data-testid=analytics-kpi-escalations]").innerText()) === "1");
+    check("разбор: 3 строки демо-сидов, все «ОК», у cv-1 показан режим «ИИ отвечает»", (await page.locator("[data-testid=analytics-row]").count()) === 3 && (await page.locator("[data-testid=analytics-row][data-conv=cv-1]").innerText()).includes("ОК") && (await page.locator("[data-testid=analytics-row][data-conv=cv-1]").innerText()).includes("ИИ отвечает"));
+    // этап 33: диалог-нарушение создаётся через API (последнее сообщение — от клиента без ответа)
+    const viold = { id: "cv-e2e", contactName: "Клиент Э", channel: "site", agentId: "ag-support", mode: "ai", unread: 1, lastPreview: "Есть скидка?", lastTime: "12:00", messages: [{ from: "client", text: "Есть скидка?", time: "11:58" }, { from: "ai", text: "Тарифы отправили.", time: "11:59" }, { from: "client", text: "А для 8 человек?", time: "12:00" }], context: { who: "Клиент Э", channel: "Сайт", history: "Первое обращение", nextStep: "Ответить", files: 0 } };
+    const created = await (await fetch(BASE + "/api/collections/conversations", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(viold) })).json();
+    check("диалог-нарушение создан через API (201)", created && created.id === "cv-e2e");
+    await open("/analytics");
     await page.locator("[data-testid=analytics-recalc]").click();
     await page.waitForFunction(() => /Пересчитано в \d{2}:\d{2}/.test(document.querySelector("[data-testid=analytics-feedback]")?.textContent ?? ""), { timeout: 8000 });
     const recalcText = await page.locator("[data-testid=analytics-feedback]").innerText();
-    check("после пересчёта: «Пересчитано в ЧЧ:ММ — лидов: 6, диалогов: 3»", recalcText.includes("лидов: 6") && recalcText.includes("диалогов: 3"));
-    const row1a = await page.locator("[data-testid=analytics-row][data-conv=cv-1]").innerText();
-    const row2a = await page.locator("[data-testid=analytics-row][data-conv=cv-2]").innerText();
-    check("разбор: cv-1 «Нарушение» + текст, cv-2 «ОК»", row1a.includes("Нарушение") && row1a.includes("Пропущен уточняющий вопрос") && row2a.includes("ОК") && !row2a.includes("Нарушение"));
+    check("после пересчёта: «Пересчитано в ЧЧ:ММ — лидов: 6, диалогов: 4»", recalcText.includes("лидов: 6") && recalcText.includes("диалогов: 4"));
+    check("этап 33: пересчёт нашёл нарушение — качество 75%, нарушений 1", (await page.locator("[data-testid=analytics-kpi-quality]").innerText()) === "75%" && (await page.locator("[data-testid=analytics-kpi-violations]").innerText()) === "1");
+    const rowV = await page.locator("[data-testid=analytics-row][data-conv=cv-e2e]").innerText();
+    check("cv-e2e «Нарушение»: нет ответа на последнее сообщение, нет встречного вопроса", rowV.includes("Нарушение") && rowV.includes("Нет ответа на последнее сообщение клиента") && rowV.includes("Нет встречного вопроса на вопрос клиента"));
+    const delRes = await fetch(BASE + "/api/collections/conversations/cv-e2e", { method: "DELETE" });
+    check("диалог-нарушение удалён (200)", delRes.ok);
+    await open("/analytics");
+    check("после удаления: снова 3 диалога, качество 100%", (await page.locator("[data-testid=analytics-row]").count()) === 3 && (await page.locator("[data-testid=analytics-kpi-quality]").innerText()) === "100%");
     await page.locator("[data-testid=rop-input]").fill("какая цена тарифа?");
     await page.locator("[data-testid=rop-send]").click();
     check("сообщение появилось в чате («Вы»)", (await page.locator("[data-testid=rop-msg-human]").count()) === 1);
