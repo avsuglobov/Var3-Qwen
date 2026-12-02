@@ -1,3 +1,4 @@
+import { nowStamp } from "@/lib/clock";
 import type { Conversation } from "@/lib/schemas";
 import type { ConversationMode } from "@/lib/types";
 
@@ -62,9 +63,7 @@ export function fmtBytes(size: number): string {
   return `${mb.toFixed(1).replace(".", ",").replace(",0", "")} МБ`;
 }
 
-/** Время сообщения — UTC ЧЧ:ММ (как db.nowHM прототипа и часы в верхней панели). */
-export function nowHM(): string {
-  const d = new Date();
-  const pad = (x: number): string => String(x).padStart(2, "0");
-  return `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
+/** Метка времени сообщения (ISO, lib/clock): хранится как есть, в местное время ПК форматируется при отображении (formatLocalHM). */
+export function nowTime(): string {
+  return nowStamp();
 }

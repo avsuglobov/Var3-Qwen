@@ -9,11 +9,12 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorState } from "@/components/ui/state";
 import { requestAiReply } from "@/lib/ai-client";
+import { formatLocalHM } from "@/lib/clock";
 import { DIALOG_REVIEW, analyticsKpis, reviewIsOk } from "@/lib/selectors/analytics";
 import { managerActivity, salesConversions, salesFunnel } from "@/lib/selectors/sales";
 import { useAgents, useReportsSettings, useSendReportNow, useSetReportInterval } from "@/lib/api/hooks";
 import { funnelBarTone } from "@/lib/selectors/sales";
-import { nowHM } from "@/lib/selectors/dialogs";
+import { nowTime } from "@/lib/selectors/dialogs";
 import { useConversations, useLeads } from "@/lib/api/hooks";
 import { cn } from "@/lib/utils";
 
@@ -62,7 +63,7 @@ export function AnalyticsView() {
   const recalc = async (): Promise<void> => {
     setFeedback(null);
     const [l, c] = await Promise.all([leadsQ.refetch(), convsQ.refetch()]);
-    setFeedback(`Пересчитано в ${nowHM()} — лидов: ${l.data?.length ?? 0}, диалогов: ${c.data?.length ?? 0}`);
+    setFeedback(`Пересчитано в ${formatLocalHM(nowTime())} — лидов: ${l.data?.length ?? 0}, диалогов: ${c.data?.length ?? 0}`);
   };
 
   const send = (): void => {

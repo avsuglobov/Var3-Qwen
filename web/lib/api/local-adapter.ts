@@ -1,3 +1,4 @@
+import { nowStamp } from "@/lib/clock";
 import { CHAIN_TEMPLATES, CHANNELS, FUNNELS, INTEGRATIONS, QUIZZES, QUIZ_PASS, STAGES } from "@/lib/mock-data/reference";
 import { SEED_DATA } from "@/lib/mock-data/seed";
 import { certificateSchema, COLLECTION_NAMES, COLLECTION_SCHEMAS, companyProfileSchema, parseCollection, type Certificate, type CollectionName, type CompanyProfile, type DbSnapshot, type ItemOf } from "@/lib/schemas";
@@ -272,17 +273,45 @@ export function createLocalApi(options: LocalApiOptions = {}): Api {
       },
       /** Полная очистка (этап 31): чистый старт без записей — демо-данные не возвращаются автоматически. */
       async reset() { await guard(); db = clone(seed); persist(); },
-      /** Демо-режим (этап 31): явная загрузка демонстрационных данных с флагом demoMode и датами сообщений за последнюю неделю. */
+      /** Демо-режим (этап 31): явная загрузка демонстрационных данных с флагом demoMode и датами сообщений за последнюю неделю.
+       *  Метки времени демо-данных (раунд 3) — ISO-метки относительно текущего момента: фиксированные строки сида
+       *  («12:58», «5 мин назад») заменяются метками lib/clock, отображение форматирует их в местное время ПК. */
       async loadDemo() {
         await guard();
         const demo = clone(SEED_DATA);
         demo.COMPANY_PROFILE = { ...demo.COMPANY_PROFILE, demoMode: true };
-        // Даты демо-сообщений — по сквозному индексу i % 7: все 7 дней недели получают записи (график полон)
+        const stampAgo = (minutes: number): string => nowStamp(new Date(Date.now() - minutes * 60_000));
+        // Журнал: события идут от старых к новым внутри лида; счётчик убывает от последнего лида к первому,
+        // чтобы последнее событие первого лида сида (действие ИИ) было самым свежим в журнале
+        const totalEvents = demo.LEADS.reduce((n, l) => n + l.events.length, 0);
+        let ev = 0;
+        for (let i = demo.LEADS.length - 1; i >= 0; i--) {
+          const lead = demo.LEADS[i];
+          for (let j = lead.events.length - 1; j >= 0; j--) {
+            const e = lead.events[j];
+            e.t = stampAgo(2 + (totalEvents - 1 - ev++) * 4);
+          }
+          lead.lastActivity = lead.events.at(-1)?.t ?? lead.lastActivity;
+        }
+        // Диалоги: сообщения от старых к новым, разговоры обходим с конца (последний диалог сида — самый старый)
         let mi = 0;
-        demo.CONVERSATIONS = demo.CONVERSATIONS.map((conv) => ({
-          ...conv,
-          messages: conv.messages.map((m) => ({ ...m, date: todayISO(-(mi++ % 7)) }))
-        }));
+        const totalMessages = demo.CONVERSATIONS.reduce((n, c) => n + c.messages.length, 0);
+        let msgIndex = 0;
+        for (let i = demo.CONVERSATIONS.length - 1; i >= 0; i--) {
+          const conv = demo.CONVERSATIONS[i];
+          const convStart = totalMessages - msgIndex - conv.messages.length;
+          conv.messages = conv.messages.map((m, k) => {
+            const date = todayISO(-(mi++ % 7)); // даты — по сквозному индексу i % 7: все 7 дней недели получают записи (график полон)
+            return { ...m, date, time: stampAgo(2 + (convStart + k) * 3) };
+          });
+          msgIndex += conv.messages.length;
+          conv.lastTime = conv.messages.at(-1)?.time ?? conv.lastTime;
+        }
+        // Уведомления: смещения как в сида («5/12/30 мин», «1/2 ч назад»)
+        const NOTIF_MIN = [5, 12, 30, 60, 120];
+        demo.NOTIFICATIONS = demo.NOTIFICATIONS.map((n, i) => ({ ...n, time: stampAgo(NOTIF_MIN[i % NOTIF_MIN.length]) }));
+        // Документы: время создания — шагами по 20 минут от свежего к старому
+        demo.DOCUMENTS = demo.DOCUMENTS.map((d, i) => ({ ...d, created: stampAgo(150 + i * 20) }));
         db = demo;
         persist();
       }

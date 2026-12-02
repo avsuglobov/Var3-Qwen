@@ -6,7 +6,8 @@ import { Button } from "@/components/ui/button";
 import { ChannelGlyph } from "@/components/agents/channel-icon";
 import { requestAiReply } from "@/lib/ai-client";
 import { useTranscribe, useUpdateConversation } from "@/lib/api/hooks";
-import { ACTOR_META, MODE_META, addMessagePatch, fmtBytes, nowHM } from "@/lib/selectors/dialogs";
+import { formatLocalHM } from "@/lib/clock";
+import { ACTOR_META, MODE_META, addMessagePatch, fmtBytes, nowTime } from "@/lib/selectors/dialogs";
 import { MAX_ATTACHMENT_BYTES, MAX_MESSAGE_ATTACHMENTS, type Attachment, type Channel, type Conversation } from "@/lib/schemas";
 import type { ChatMessage } from "@/lib/selectors/dialogs";
 import { cn } from "@/lib/utils";
@@ -93,7 +94,7 @@ export function ChatThread({ conv, channels, agentName, onBack, className }: {
       .map((m) => ({ role: m.from === "client" ? ("user" as const) : ("assistant" as const), content: m.text }));
     requestAiReply({ scope: "dialog", agentId: conv.agentId, message, history, ...(images.length ? { images } : {}) })
       .then((r) => {
-        const msg: ChatMessage = { from: "ai", text: r.text, time: nowHM(), note: r.note };
+        const msg: ChatMessage = { from: "ai", text: r.text, time: nowTime(), note: r.note };
         update.mutate(
           { id: conv.id, patch: addMessagePatch(conv, msg) },
           { onError: () => setAiError("Не удалось сохранить ответ ИИ — попробуйте ещё раз.") }
@@ -175,7 +176,7 @@ export function ChatThread({ conv, channels, agentName, onBack, className }: {
     const text = value.trim();
     if (!text && files.length === 0) return;
     setError(null);
-    const msg: ChatMessage = { from: "human", text, time: nowHM(), ...(files.length ? { attachments: files } : {}) };
+    const msg: ChatMessage = { from: "human", text, time: nowTime(), ...(files.length ? { attachments: files } : {}) };
     update.mutate(
       { id: conv.id, patch: addMessagePatch(conv, msg, "reading") },
       { onError: fail }
@@ -269,7 +270,7 @@ export function ChatThread({ conv, channels, agentName, onBack, className }: {
                 </div>
               ) : null}
               <div className={cn("mt-1 text-xs", m.from === "human" ? "text-primary-foreground/90" : "text-muted-foreground-strong")}>
-                {ACTOR_META[m.from]}{m.time ? ` · ${m.time}` : ""}
+                {ACTOR_META[m.from]}{m.time ? ` · ${formatLocalHM(m.time)}` : ""}
               </div>
               {m.note ? (
                 <div className="mt-0.5 text-xs text-muted-foreground" data-testid="chat-msg-note">{m.note}</div>

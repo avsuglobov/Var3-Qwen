@@ -3,6 +3,7 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/state";
+import { formatLocalHM } from "@/lib/clock";
 import { useLeads } from "@/lib/api/hooks";
 import { recentJournal } from "@/lib/selectors/overview";
 import { cn } from "@/lib/utils";
@@ -29,7 +30,7 @@ export function JournalCard() {
           <ul className="divide-y divide-border">
             {rows.map((r, i) => (
               <li key={`${r.leadId}-${r.t}-${i}`} className="flex min-w-0 flex-wrap items-baseline gap-x-4 gap-y-1 py-2.5 text-sm sm:flex-nowrap" data-actor={r.actor}>
-                <time className="font-data w-12 shrink-0 text-muted-foreground">{r.t}</time>
+                <time className="font-data w-12 shrink-0 text-muted-foreground">{formatLocalHM(r.t)}</time>
                 <span className={cn("w-[4.5rem] shrink-0 font-medium", r.actor === "ai" && "text-primary")}>{r.actor === "ai" ? "ИИ" : "Менеджер"}</span>
                 <span className="order-last min-w-0 basis-full sm:order-none sm:basis-0 sm:flex-1 sm:truncate" data-testid="journal-text">{r.text}</span>
                 <span className="font-data ml-auto shrink-0 text-xs text-muted-foreground sm:ml-0">{r.leadId}</span>

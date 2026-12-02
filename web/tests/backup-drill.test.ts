@@ -12,7 +12,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createBackup, lastBackupTime, listBackups, restoreBackup } from "@/lib/server/backups";
 import { getServerStore } from "@/lib/server/store";
-import { nowHM, nextLeadId } from "@/lib/selectors/crm";
+import { nextLeadId, nowTime } from "@/lib/selectors/crm";
 
 let dir = "";
 
@@ -43,9 +43,9 @@ describe("DR-репетиция: потеря данных → восстано�
       funnelId: "fn-sales",
       agentId: "ag-sales",
       value: 120000,
-      lastActivity: nowHM(),
+      lastActivity: nowTime(),
       note: "Создан в репетиции восстановления",
-      events: [{ t: nowHM(), actor: "human", text: "Репетиция DR: лид до потери данных" }]
+      events: [{ t: nowTime(), actor: "human", text: "Репетиция DR: лид до потери данных" }]
     });
     const tasks = await store.api.tasks.list();
     await store.api.tasks.create({ id: `TK-${tasks.length + 1000}`, title: "Репетиция DR", done: false, priority: "med", due: null, assignee: null, tag: "drill" });
@@ -60,7 +60,11 @@ describe("DR-репетиция: потеря данных → восстано�
     const backupRaw = fs.readFileSync(path.join(dir, "backups", file!), "utf8");
     const backup = JSON.parse(backupRaw) as { version: number; snapshot: string; secrets: string | null };
     expect(backup.version).toBe(1);
-    expect(JSON.parse(backup.snapshot)).toEqual(before); // в копии — ровно момент до потери
+    const backupSnapshot = JSON.parse(backup.snapshot) as Record<string, unknown>;
+    const prefs = backupSnapshot.USER_PREFS as unknown[]; // раунд 3: настройки едут в копии отдельной секцией
+    expect(Array.isArray(prefs)).toBe(true);
+    delete backupSnapshot.USER_PREFS;
+    expect(backupSnapshot).toEqual(before); // в копии — ровно момент до потери
     expect(JSON.parse(backupRaw).secrets !== undefined).toBe(true); // секреты в копии (или null, если их нет)
 
     // 3) Потеря данных: db.json удаляется (в реальности — диск/сбой). По конструкции движка

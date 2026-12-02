@@ -2,18 +2,29 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { NAV_GROUPS } from "@/lib/nav";
+import { useNavLayout } from "@/lib/hooks/use-nav-layout";
+import { NavEditor } from "@/components/layout/sidebar-nav-editor";
 import { ru } from "@/lib/i18n/ru";
+import { useUi } from "@/lib/stores/ui-store";
 import { cn } from "@/lib/utils";
 
-/** Навигация по разделам. В свёрнутом виде остаются иконки (подписи — для скринридеров и в title). */
+/**
+ * Навигация по разделам. Порядок и названия — из раскладки пользователя (lib/nav-layout,
+ * по умолчанию lib/nav.ts). В свёрнутом виде остаются иконки (подписи — для скринридеров и в title).
+ * Режим редактирования (раунд 3): ручки, переименование, перетаскивание — NavEditor.
+ */
 export function SidebarNav({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: () => void }) {
   const pathname = usePathname();
+  const navEditing = useUi((s) => s.navEditing);
+  const { groups } = useNavLayout();
+
+  if (navEditing) return <NavEditor groups={groups} collapsed={collapsed} />;
+
   return (
     <nav aria-label={ru.nav.label} className="flex-1 overflow-y-auto overflow-x-hidden px-3 py-3">
-      {NAV_GROUPS.map((group) => (
-        <div key={group.label} className="mb-3">
-          <div className={cn("section-label px-3 pb-1.5 pt-2", collapsed && "sr-only")}>{group.label}</div>
+      {groups.map((group) => (
+        <div key={group.id} className="mb-3">
+          <div className={cn("section-label truncate px-3 pb-1.5 pt-2", collapsed && "sr-only")} title={group.label}>{group.label}</div>
           <ul className="space-y-0.5">
             {group.items.map((item) => {
               const active = pathname === `/${item.id}` || pathname.startsWith(`/${item.id}/`);

@@ -1,3 +1,4 @@
+import { nowStamp } from "@/lib/clock";
 import type { Document } from "@/lib/schemas";
 
 /**
@@ -111,11 +112,9 @@ export function totalOf(items: readonly DocItem[]): number | null {
   return t;
 }
 
-/** Время создания — UTC ЧЧ:ММ (как db.nowHM прототипа). */
-export function nowHM(): string {
-  const d = new Date();
-  const pad = (x: number): string => String(x).padStart(2, "0");
-  return `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
+/** Метка времени создания (ISO, lib/clock): хранится как есть, в местное время ПК форматируется при отображении (formatLocalHM). */
+export function nowTime(): string {
+  return nowStamp();
 }
 
 /**
@@ -138,7 +137,7 @@ export interface NewDocInput {
 }
 
 /** Создание документа (db.createDocument): статус pending, номер «Счёт №205», сумма не запрашивается. */
-export function buildDocument(input: NewDocInput, docs: readonly Document[], time: string = nowHM()): Document {
+export function buildDocument(input: NewDocInput, docs: readonly Document[], time: string = nowTime()): Document {
   const n = nextDocId(docs).slice(4);
   return {
     id: `DOC-${n}`,

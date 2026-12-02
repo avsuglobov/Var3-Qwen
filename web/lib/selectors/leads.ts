@@ -1,5 +1,5 @@
 import type { Channel, Lead, LeadEvent } from "@/lib/schemas";
-import { nextLeadId, nowHM } from "@/lib/selectors/crm";
+import { nextLeadId, nowTime } from "@/lib/selectors/crm";
 import type { MappingColumn } from "@/lib/importer";
 
 /**
@@ -71,7 +71,7 @@ export function importedLeads(leads: readonly Lead[]): Lead[] {
 }
 
 /** Событие импортированного лида (как db.createLeads прототипа): актор — человек, UTC-время. */
-export function importedLeadEvent(time: string = nowHM()): LeadEvent {
+export function importedLeadEvent(time: string = nowTime()): LeadEvent {
   return { t: time, ts: Date.now(), actor: "human", text: "Импортирован из файла" };
 }
 
@@ -90,7 +90,7 @@ export interface ImportLeadsInput {
  * заметка до 1900, стадия «new», канал по умолчанию; события «Импортирован из файла».
  */
 export function buildImportedLeads(input: ImportLeadsInput): Lead[] {
-  const time = input.time ?? nowHM();
+  const time = input.time ?? nowTime();
   const out: Lead[] = [];
   let nextNum = Number(nextLeadId(input.leads).slice(3));
   for (const row of input.rows) {

@@ -24,31 +24,11 @@ import { cn } from "@/lib/utils";
 export function ConversationsView() {
   const [topTab, setTopTab] = useState<"chats" | "mail" | "telegram">("chats");
 
-  if (topTab === "mail") {
-    return (
-      <div className="min-w-0 space-y-6">
-        <PageHeader title="Диалоги" description="Единый inbox: чаты, письма и Telegram" />
-        <TabsBar value={topTab} onChange={setTopTab} />
-        <MailView />
-      </div>
-    );
-  }
-
-  if (topTab === "telegram") {
-    return (
-      <div className="min-w-0 space-y-6">
-        <PageHeader title="Диалоги" description="Единый inbox: чаты, письма и Telegram" />
-        <TabsBar value={topTab} onChange={setTopTab} />
-        <TelegramView />
-      </div>
-    );
-  }
-
   return (
     <div className="min-w-0 space-y-6">
       <PageHeader title="Диалоги" description="Единый inbox: чаты, письма и Telegram" />
       <TabsBar value={topTab} onChange={setTopTab} />
-      <ChatsBody />
+      {topTab === "mail" ? <MailView /> : topTab === "telegram" ? <TelegramView /> : <ChatsBody />}
     </div>
   );
 }
@@ -116,9 +96,8 @@ function ChatsBody() {
 
   if (loading) {
     return (
-      <div className="min-w-0 space-y-6">
-        <PageHeader title="Диалоги" description="Единый inbox: переписка, режим «Человек + ИИ», контекст клиента" />
-        <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[260px_minmax(0,1fr)_280px]" aria-busy="true" aria-label="Загрузка диалогов">
+      <div className="min-w-0" aria-busy="true" aria-label="Загрузка диалогов">
+        <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[260px_minmax(0,1fr)_280px]">
           <Skeleton className="h-80" />
           <Skeleton className="h-80" />
           <Skeleton className="h-80" />
@@ -129,24 +108,18 @@ function ChatsBody() {
 
   if (error) {
     return (
-      <div className="min-w-0 space-y-6">
-        <PageHeader title="Диалоги" description="Единый inbox: переписка, режим «Человек + ИИ», контекст клиента" />
-        <ErrorState
-          message={error.message}
-          onRetry={() => { void conversations.refetch(); void channels.refetch(); void agents.refetch(); }}
-        />
-      </div>
+      <ErrorState
+        message={error.message}
+        onRetry={() => { void conversations.refetch(); void channels.refetch(); void agents.refetch(); }}
+      />
     );
   }
 
   if (data.length === 0) {
     return (
-      <div className="min-w-0 space-y-6">
-        <PageHeader title="Диалоги" description="Единый inbox: переписка, режим «Человек + ИИ», контекст клиента" />
-        <Card data-testid="dialogs-empty">
-          <EmptyState title="Диалогов пока нет" hint="Входящие обращения клиентов появятся здесь, когда AI-сотрудник начнёт отвечать." />
-        </Card>
-      </div>
+      <Card data-testid="dialogs-empty">
+        <EmptyState title="Диалогов пока нет" hint="Входящие обращения клиентов появятся здесь, когда AI-сотрудник начнёт отвечать." />
+      </Card>
     );
   }
 
@@ -154,33 +127,30 @@ function ChatsBody() {
   const agentName = agents.data?.find((a) => a.id === selected.agentId)?.name ?? "—";
 
   return (
-    <div className="min-w-0 space-y-6">
-      <PageHeader title="Диалоги" description="Единый inbox: переписка, режим «Человек + ИИ», контекст клиента" />
-      <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[260px_minmax(0,1fr)_280px]">
-        <ChatList
-          className={cn(pane === "thread" && "hidden lg:flex")}
-          conversations={data}
-          channels={channels.data ?? []}
-          selectedId={selected.id}
-          onSelect={(id) => { setSelectedId(id); setPane("thread"); }}
-        />
-        <ChatThread
-          className={cn(pane === "list" && "hidden lg:flex")}
-          conv={selected}
-          channels={channels.data ?? []}
-          agentName={agentName}
-          onBack={() => setPane("list")}
-        />
-        <ChatContextCard
-          className="hidden lg:flex"
-          conv={selected}
-          channels={channels.data ?? []}
-          leadHref={(() => {
-            const lead = (leads.data ?? []).find((l) => l.name === selected.contactName);
-            return lead ? `/crm?lead=${lead.id}` : undefined;
-          })()}
-        />
-      </div>
+    <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[260px_minmax(0,1fr)_280px]">
+      <ChatList
+        className={cn(pane === "thread" && "hidden lg:flex")}
+        conversations={data}
+        channels={channels.data ?? []}
+        selectedId={selected.id}
+        onSelect={(id) => { setSelectedId(id); setPane("thread"); }}
+      />
+      <ChatThread
+        className={cn(pane === "list" && "hidden lg:flex")}
+        conv={selected}
+        channels={channels.data ?? []}
+        agentName={agentName}
+        onBack={() => setPane("list")}
+      />
+      <ChatContextCard
+        className="hidden lg:flex"
+        conv={selected}
+        channels={channels.data ?? []}
+        leadHref={(() => {
+          const lead = (leads.data ?? []).find((l) => l.name === selected.contactName);
+          return lead ? `/crm?lead=${lead.id}` : undefined;
+        })()}
+      />
     </div>
   );
 }

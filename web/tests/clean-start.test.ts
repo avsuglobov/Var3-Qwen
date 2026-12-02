@@ -23,7 +23,9 @@ describe("чистый старт (этап 31)", () => {
   it("loadDemo → демо-фикстуры, флаг demoMode в профиле, сообщениям проставлены даты последней недели", async () => {
     const api = createLocalApi({ storage: createMemoryStorage() });
     await api.data.loadDemo();
-    expect(await api.leads.list()).toEqual(SEED_DATA.LEADS);
+    // метки времени демо-данных пересчитываются от текущего момента (раунд 3) — сравниваем без «t» и «time»
+    const stripTimes = (ls: typeof SEED_DATA.LEADS) => ls.map((l) => ({ ...l, events: l.events.map((e) => ({ ...e, t: expect.any(String) })), lastActivity: expect.any(String) }));
+    expect(await api.leads.list()).toEqual(stripTimes(SEED_DATA.LEADS));
     expect(await api.reference.supplyOffers()).toEqual(SEED_DATA.SUPPLY_OFFERS);
     const profile = await api.companyProfile.get();
     expect(profile.demoMode).toBe(true);

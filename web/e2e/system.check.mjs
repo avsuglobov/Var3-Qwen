@@ -71,7 +71,7 @@ async function main() {
     check("amoCRM: «Синхронизация сделок и контактов», «Подключено»", amocrm.includes("Синхронизация сделок и контактов") && amocrm.includes("Подключено") && !amocrm.includes("Не подключено"));
     check("WhatsApp: «Не подключено»", (await page.locator("[data-testid=integrations-card][data-int=int-wa]").innerText()).includes("Не подключено"));
     check("статусов «Подключено» — 4 (amoCRM, Bitrix24, Telegram, REST API)", (await page.locator("[data-testid=integrations-card]:has-text('Подключено')").filter({ hasNot: page.locator("text=Не подключено") }).count()) >= 4 && (await page.locator("[data-testid=integrations-card]").filter({ hasText: "Не подключено" }).count()) === 4);
-    check("у карточек «Подключить»/«Отключить» (этап 7), кнопка «Настроить» («скоро») не переносится", (await page.getByRole("button", { name: "Настроить" }).count()) === 0 && (await page.locator("[data-testid=integrations-toggle]").count()) === 8);
+    check("у карточек «Подключить»/«Отключить» (этап 7), кнопка «Настроить» («скоро») не переносится (кнопка сайдбара «Настроить меню» — другое)", (await page.getByRole("button", { name: "Настроить", exact: true }).count()) === 0 && (await page.locator("[data-testid=integrations-toggle]").count()) === 8);
     await page.locator("[data-testid=integrations-request]").click();
     check("«Запросить интеграцию»: «Запрос интеграции отправлен (демо)»", (await page.locator("[data-testid=integrations-feedback]").innerText()).includes("Запрос интеграции отправлен"));
     // ---------- подключение/отключение с сохранением (этап 7)
