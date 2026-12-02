@@ -2,7 +2,7 @@ import { ApiError } from "@/lib/api/types";
 import { guardApi } from "@/lib/server/auth";
 import { errorResponse, getServerStore, readJsonBody } from "@/lib/server/store";
 import { executeRule, payloadSummary, type WorkflowPayload } from "@/lib/server/workflows";
-import { nowHM } from "@/lib/selectors/crm";
+import { nowTime } from "@/lib/selectors/crm";
 
 /**
  * Ручной прогон правила автоматизации (этап 27): POST /api/workflows/test-run {ruleId, payload?} —
@@ -38,7 +38,7 @@ export async function POST(req: Request) {
     const actionText = await executeRule(rule, ctx);
     await store.api.workflows.update(rule.id, {
       runs: [
-        { time: nowHM(), summary: `ручной прогон: ${actionText.slice(0, 400)} (${payloadSummary(rule.trigger, ctx).slice(0, 150)})` },
+        { time: nowTime(), summary: `ручной прогон: ${actionText.slice(0, 400)} (${payloadSummary(rule.trigger, ctx).slice(0, 150)})` },
         ...rule.runs
       ].slice(0, 5)
     });

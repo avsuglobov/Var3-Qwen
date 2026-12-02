@@ -2,6 +2,7 @@
 
 import { Plus, Play, Trash2, ChevronDown, ChevronUp } from "lucide-react";
 import { useState } from "react";
+import { formatLocalHM } from "@/lib/clock";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -164,7 +165,7 @@ export function WorkflowsSettingsTab() {
                     <ul className="space-y-1">
                       {r.runs.map((run, i) => (
                         <li key={i} className="text-xs text-muted-foreground">
-                          <span className="font-data mr-1.5 text-foreground">{run.time}</span>
+                          <span className="font-data mr-1.5 text-foreground">{formatLocalHM(run.time)}</span>
                           {run.summary}
                         </li>
                       ))}

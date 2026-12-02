@@ -79,6 +79,7 @@ export function createFileDriver(dataDir: string): StorageDriver {
       delete next[k];
       writeAll(next);
     },
+    keys: (prefix) => Object.keys(readAll()).filter((k) => k.startsWith(prefix)),
     getBlob,
     writeGarbage(garbage) {
       // под ключ снимка — как у SQLite-драйвера: движок разберёт битый JSON и восстановит демо-данные

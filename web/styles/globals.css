@@ -27,7 +27,7 @@
   --critical: #B3261E;
   --on-critical: #FFFFFF;
   --status: #1F5C4A;                /* в сети / ОК */
-  --chart-human: #2E2B26;           /* серия «Человек» на графике: различима с --primary не только по оттенку */
+  --chart-human: #3A362F;           /* серия «Человек» на графике: различима с --primary не только по оттенку */
   --elevated: #F3EEE5;
   --accent-soft: rgba(184, 67, 26, 0.08);
   --scrim: rgba(26, 26, 23, 0.40);
@@ -195,6 +195,8 @@
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; scroll-behavior: auto !important; }
   .grain, .dark .grain { display: none !important; }
+  /* анимация перестановки в редакторе меню (dnd-kit задаёт transition инлайном) — отключить */
+  .nav-sortable { transition: none !important; }
 }
 
 /* Заголовки групп командной палитры — как метки секций */

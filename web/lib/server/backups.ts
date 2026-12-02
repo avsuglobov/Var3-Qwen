@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
-import { getServerStore } from "@/lib/server/store";
+import { exportSnapshotWithPrefs, importSnapshotWithPrefs } from "@/lib/server/prefs";
 
 /**
  * Резервные копии (этап 29): снимок данных (api.data.exportJSON — работает и для файлового,
@@ -48,7 +48,7 @@ function backupFilePath(): string {
 export async function createBackup(reason: "schedule" | "manual"): Promise<string | null> {
   let snapshot: string;
   try {
-    snapshot = await getServerStore().api.data.exportJSON();
+    snapshot = await exportSnapshotWithPrefs(); // снимок + USER_PREFS: раскладка меню переживает восстановление
   } catch {
     return null; // store недоступен — копировать нечего
   }
@@ -76,7 +76,7 @@ export async function restoreBackup(file: string): Promise<boolean> {
   if (!fs.existsSync(p)) return false;
   const parsed = JSON.parse(fs.readFileSync(p, "utf8")) as { snapshot?: string };
   if (typeof parsed.snapshot !== "string") return false;
-  const result = await getServerStore().api.data.importJSON(parsed.snapshot);
+  const { result } = await importSnapshotWithPrefs(parsed.snapshot);
   return result.imported.length > 0;
 }
 

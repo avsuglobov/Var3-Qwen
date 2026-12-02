@@ -1,6 +1,7 @@
 "use client";
 
 import { Filter } from "lucide-react";
+import { formatLocalHM } from "@/lib/clock";
 import { ChannelGlyph } from "@/components/agents/channel-icon";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -108,7 +109,7 @@ export function CrmTable({
                     </Badge>
                   </td>
                   <td className="px-3 py-2.5">{agents.find((a) => a.id === lead.agentId)?.name ?? "—"}</td>
-                  <td className="font-data px-3 py-2.5">{lead.lastActivity ?? "—"}</td>
+                  <td className="font-data px-3 py-2.5">{formatLocalHM(lead.lastActivity) || "—"}</td>
                 </tr>
               ))
             )}

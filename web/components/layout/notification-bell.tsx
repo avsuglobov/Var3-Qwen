@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Bell } from "lucide-react";
+import { formatLocalHM } from "@/lib/clock";
 import { Button } from "@/components/ui/button";
 import { useEventsCenter, useMarkAllEventsRead } from "@/lib/api/hooks";
 import { cn } from "@/lib/utils";
@@ -101,7 +102,7 @@ export function NotificationBell({ label }: { label: string }) {
                       <span className={cn("min-w-0 flex-1", !n.read && "font-medium")}>{n.text}</span>
                       {!n.read ? <span className="mt-1 size-2 shrink-0 rounded-sm bg-primary" aria-label="непрочитано" /> : null}
                     </div>
-                    <span className="font-data mt-0.5 block text-xs text-muted-foreground">{n.time ?? ""}</span>
+                    <span className="font-data mt-0.5 block text-xs text-muted-foreground">{formatLocalHM(n.time)}</span>
                   </li>
                 ))}
               </ul>

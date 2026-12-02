@@ -6,8 +6,10 @@ import { Brand } from "@/components/layout/brand";
 import { CommandPalette } from "@/components/layout/command-palette";
 import { Grain } from "@/components/layout/grain";
 import { SidebarNav } from "@/components/layout/sidebar-nav";
+import { NavEditControls } from "@/components/layout/sidebar-nav-editor";
 import { Topbar } from "@/components/layout/topbar";
 import { AuthGate } from "@/components/system/auth-gate";
+import { NavLayoutProvider } from "@/lib/hooks/use-nav-layout";
 import { TRIAL_DAYS } from "@/lib/config";
 import { ru } from "@/lib/i18n/ru";
 import { UiStoreProvider, useUi } from "@/lib/stores/ui-store";
@@ -45,6 +47,7 @@ function Shell({ children }: { children: ReactNode }) {
       >
         <Brand collapsed={collapsed} />
         <SidebarNav collapsed={collapsed} />
+        <NavEditControls collapsed={collapsed} />
         <div className={cn("section-label flex h-12 shrink-0 items-center gap-2 border-t border-border px-4", collapsed && "justify-center px-0")}>
           <span className="size-2 shrink-0 rounded-sm bg-primary" aria-hidden />
           <span className={cn("truncate", collapsed && "sr-only")}>
@@ -59,7 +62,8 @@ function Shell({ children }: { children: ReactNode }) {
           <SheetTitle className="sr-only">{ru.nav.drawerTitle}</SheetTitle>
           <SheetDescription className="sr-only">{ru.nav.label}</SheetDescription>
           <Brand />
-          <SidebarNav collapsed={false} onNavigate={() => setMobileNav(false)} />
+          <SidebarNav collapsed={false} onNavigate={() => { setMobileNav(false); }} />
+          <NavEditControls />
         </SheetContent>
       </Sheet>
 
@@ -80,7 +84,9 @@ function Shell({ children }: { children: ReactNode }) {
 export function AppShell({ initialCollapsed, children }: { initialCollapsed: boolean; children: ReactNode }) {
   return (
     <UiStoreProvider initialCollapsed={initialCollapsed}>
-      <Shell>{children}</Shell>
+      <NavLayoutProvider>
+        <Shell>{children}</Shell>
+      </NavLayoutProvider>
     </UiStoreProvider>
   );
 }

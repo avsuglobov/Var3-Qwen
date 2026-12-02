@@ -29,12 +29,15 @@ export interface NavItem {
 }
 
 export interface NavGroup {
+  /** Стабильный идентификатор группы (раскладка меню, lib/nav-layout). */
+  id: string;
   label: string;
   items: readonly NavItem[];
 }
 
 export const NAV_GROUPS: readonly NavGroup[] = [
   {
+    id: "main",
     label: "Основное",
     items: [
       { id: "overview", label: "Обзор", description: "Сводка по работе AI-сотрудников и текущая активность", icon: LayoutDashboard, stage: 2 },
@@ -44,13 +47,15 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     ]
   },
   {
+    id: "clients",
     label: "Клиенты",
     items: [
       { id: "leads", label: "Лиды и автокасания", description: "Импорт базы и сценарий реактивации", icon: Users, stage: 3 },
-      { id: "docs", label: "Документы и согласование", description: "Счета, КП и акты: шаблоны, очередь согласования, PDF", icon: FileText, stage: 6 }
+      { id: "docs", label: "Документы", description: "Счета, КП и акты: шаблоны, очередь согласования, PDF", icon: FileText, stage: 6 }
     ]
   },
   {
+    id: "work",
     label: "Работа",
     items: [
       { id: "calendar", label: "Календарь", description: "События и экспорт в iCalendar", icon: Calendar, stage: 7 },
@@ -58,9 +63,10 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     ]
   },
   {
-    label: "Знания и автоматизация",
+    id: "resources",
+    label: "Ресурсы компании",
     items: [
-      { id: "storage", label: "Хранилище и база знаний", description: "Описание компании и источники знаний", icon: Database, stage: 6 },
+      { id: "storage", label: "База знаний", description: "Описание компании и источники знаний", icon: Database, stage: 6 },
       { id: "team", label: "Команда", description: "Цепочки AI-сотрудников", icon: GitBranch, stage: 7 },
       { id: "supply", label: "Снабжение", description: "Запросы поставщикам и сводная таблица условий", icon: Truck, stage: 7 },
       { id: "training", label: "Обучение", description: "Программы, тесты и сертификаты", icon: GraduationCap, stage: 7 },
@@ -68,6 +74,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     ]
   },
   {
+    id: "system",
     label: "Система",
     items: [
       { id: "integrations", label: "Интеграции", description: "Подключение внешних сервисов и каналов", icon: Plug, stage: 8 },

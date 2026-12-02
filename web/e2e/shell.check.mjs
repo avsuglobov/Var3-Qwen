@@ -1,6 +1,6 @@
 /* shell.check.mjs — браузерные проверки каркаса (Playwright): отсутствие overflow на 1280/1440/1920 в обеих темах,
    отсутствие hydration-ошибок и ошибок консоли, отсутствие мигания темы, токены и радиусы, шрифты с кириллицей,
-   ⌘K, сворачиваемый сайдбар (кука), мобильный drawer, зерно/лампа только в тёмной, reduced-motion, фокус-кольцо, контраст AA.
+   ⌘K, местные часы по времени ПК, сворачиваемый сайдбар (кука), мобильный drawer, зерно/лампа только в тёмной, reduced-motion, фокус-кольцо, контраст AA.
    Запуск: npm run build && npm run e2e   (сервер `next start` поднимается скриптом; BASE_URL — чтобы использовать свой).
    Переменные: PORT, BASE_URL, CHROMIUM_PATH, CHROMIUM_ARGS, PLAYWRIGHT_MODULE. */
 import { spawn } from "node:child_process";
@@ -146,6 +146,21 @@ async function main() {
   await page.getByRole("button", { name: "Переключить тему" }).click();
   await page.getByRole("menuitemradio", { name: "Системная" }).click();
 
+  // ---------- местные часы (раунд 3): системное время ПК и часовой пояс, «UTC» в шапке больше нет
+  await setTheme("light"); await go("overview");
+  const clock = page.locator('[aria-label="Местное время"]');
+  await clock.waitFor({ state: "visible", timeout: 8000 });
+  await page.waitForTimeout(1100); // ждём второй тик (1 с): гарантированно после монтирования
+  const clockText = (await clock.innerText()).replace(/\s+/g, " ").trim();
+  const clockTime = /(\d{2}:\d{2}:\d{2})/.exec(clockText)?.[1];
+  const zone = clockText.replace(/\d{2}:\d{2}:\d{2}/, "").trim();
+  const pcHM = await page.evaluate(() => { const d = new Date(); const p = (x) => String(x).padStart(2, "0"); return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`; });
+  const secs = (s) => Number(s.slice(0, 2)) * 3600 + Number(s.slice(3, 5)) * 60 + Number(s.slice(6));
+  const dsec = clockTime ? Math.abs(secs(clockTime) - secs(pcHM)) : 86400;
+  check("часы: местное время совпадает с системным временем ПК (±3 с)", !!clockTime && Math.min(dsec, 86400 - dsec) <= 3, `часы «${clockText}», ПК ${pcHM}`);
+  // подпись зоны — короткое имя локальной зоны: «GMT+3», для UTC-систем — «UTC»
+  check("часы: подписаны часовым поясом (GMT…/UTC), метки «Время UTC» в шапке нет", /^(gmt|utc)/i.test(zone) && (await page.locator('[aria-label="Время UTC"]').count()) === 0, `зона «${zone}»`);
+
   // ---------- сворачиваемый сайдбар (кука, без «прыжка»)
   await setTheme("light"); await ctx.clearCookies(); await go("overview");
   // ширину читаем, когда анимация закончилась (две одинаковые подряд), а не по фиксированной паузе
@@ -157,6 +172,56 @@ async function main() {
   await page.reload({ waitUntil: "networkidle" });
   check("сайдбар: свёрнутость из куки, на DOMContentLoaded уже 64px (нет прыжка)", (await page.evaluate(() => window.__asideW)) === 64);
   await page.getByRole("button", { name: "Развернуть меню" }).click(); await settledWidth();
+
+  // ---------- редактор меню (раунд 3): переименование, клавиатурное перемещение, мышь между группами, сброс
+  await go("crm");
+  await page.getByRole("button", { name: "Настроить меню" }).click();
+  // переименовать группу «Клиенты» → «Заказчики» (Enter сохраняет)
+  await page.getByRole("button", { name: "Переименовать: Клиенты" }).click();
+  const groupInput = page.getByRole("textbox", { name: "Название группы" });
+  await groupInput.fill("Заказчики");
+  await groupInput.press("Enter");
+  await page.waitForTimeout(300); // перерендер после завершённого переименования (фокус мог сброситься)
+  // клавиатурой: пункт «Обзор» на одну позицию вниз (Пробел — взять, стрелка — переместить, Пробел — подтвердить)
+  const overviewHandle = page.getByRole("button", { name: "Перетащить: Обзор" });
+  await overviewHandle.focus();
+  check("меню: ручка в фокусе перед клавиатурным переносом", (await page.evaluate(() => document.activeElement?.getAttribute("aria-label"))) === "Перетащить: Обзор");
+  await page.keyboard.press("Space");
+  await page.waitForTimeout(300); // dnd-kit активирует перенос асинхронно
+  await page.keyboard.press("ArrowDown");
+  await page.waitForTimeout(300);
+  await page.keyboard.press("Space");
+  await page.waitForTimeout(300);
+  // мышью: пункт «CRM» в другую группу (за ручку, с задержкой активации 150 мс)
+  const src = await page.getByRole("button", { name: "Перетащить: CRM" }).boundingBox();
+  const dst = await page.getByRole("button", { name: "Переименовать: Лиды и автокасания" }).boundingBox();
+  await page.mouse.move(src.x + 3, src.y + 3);
+  await page.mouse.down();
+  await page.waitForTimeout(300); // PointerSensor: activationConstraint delay 150 мс
+  await page.mouse.move(dst.x, dst.y, { steps: 14 });
+  await page.waitForTimeout(300);
+  await page.mouse.up();
+  await page.waitForTimeout(300);
+  // «Готово» — немедленное сохранение
+  await page.getByRole("button", { name: "Готово", exact: true }).click();
+  const navState = async () =>
+    page.evaluate(() => ({
+      groups: [...document.querySelectorAll("aside .section-label")].map((e) => e.textContent.trim()),
+      items: [...document.querySelectorAll("aside li a span")].map((e) => e.textContent.trim())
+    }));
+  const edited = await navState();
+  const mainIdx = edited.groups.indexOf("Основное");
+  check("меню: группа переименована, пункт перемещён клавиатурой", edited.groups.includes("Заказчики") && edited.items.slice(0, 4).join(",") === "AI-сотрудники,Обзор,Диалоги,CRM", JSON.stringify(edited.items.slice(0, 4)));
+  await page.reload({ waitUntil: "networkidle" });
+  const afterReload = await navState();
+  check("меню: порядок и названия сохранились после перезагрузки", afterReload.groups.includes("Заказчики") && afterReload.items.slice(0, 4).join(",") === edited.items.slice(0, 4).join(",") && afterReload.items.includes("CRM") === true && afterReload.items.indexOf("CRM") > afterReload.items.indexOf("Лиды и автокасания") === false && afterReload.items.indexOf("Лиды и автокасания") === afterReload.items.indexOf("CRM") + 1, JSON.stringify({ groups: afterReload.groups, items: afterReload.items }));
+  // «Сбросить» с подтверждением возвращает исходное состояние
+  await page.getByRole("button", { name: "Настроить меню" }).click();
+  await page.getByRole("button", { name: "Сбросить", exact: true }).click();
+  await page.getByRole("button", { name: "Сбросить" }).last().click();
+  await page.getByRole("button", { name: "Готово", exact: true }).click();
+  const reset = await navState();
+  check("меню: «Сбросить» возвращает исходное состояние", reset.groups.includes("Клиенты") && !reset.groups.includes("Заказчики") && reset.items.slice(0, 4).join(",") === "Обзор,AI-сотрудники,Диалоги,CRM", JSON.stringify({ groups: reset.groups, items: reset.items.slice(0, 4) }));
 
   // ---------- мобильный drawer
   await page.setViewportSize({ width: 375, height: 800 }); await go("overview");
