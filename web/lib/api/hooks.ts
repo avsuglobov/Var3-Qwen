@@ -1154,6 +1154,86 @@ export function useApiAudit() {
   });
 }
 
+/* --------------------------------------------------- вебхуки и выгрузка (этап 34) */
+
+/** Входящий вебхук (этап 34) — безопасный вид: без секрета, только маска. */
+export interface HookView {
+  id: string;
+  name: string;
+  enabled?: boolean;
+  createdAt: number;
+  lastReceivedAt?: number;
+  lastStatus?: number;
+  lastError?: { message: string; at: number } | null;
+  secretMasked: string;
+}
+
+export interface OutboundView {
+  configured: boolean;
+  url?: string;
+  secretMasked?: string | null;
+  intervalHours: 0 | 24 | 168;
+  lastSentAt?: number | null;
+  lastCount?: number | null;
+  lastError?: { message: string; at: number } | null;
+}
+
+/** Список входящих вебхуков (секреты масками; полный показывается один раз при создании). */
+export function useInboundHooks() {
+  return useQuery({ queryKey: ["inboundHooks"], queryFn: () => integrationFetch<{ hooks: HookView[] }>("/api/hooks") });
+}
+
+/** Создание вебхука: полный секрет в ответе ровно один раз. */
+export function useCreateHook() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (name: string) => integrationFetch<HookView & { secret: string }>("/api/hooks", { method: "POST", body: JSON.stringify({ name }) }),
+    onSettled: () => void qc.invalidateQueries({ queryKey: ["inboundHooks"] })
+  });
+}
+
+/** Переименование и тумблер «включён». */
+export function useUpdateHook() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, name, enabled }: { id: string; name?: string; enabled?: boolean }) =>
+      integrationFetch<HookView>(`/api/hooks/${id}`, { method: "PATCH", body: JSON.stringify({ ...(name !== undefined ? { name } : {}), ...(enabled !== undefined ? { enabled } : {}) }) }),
+    onSettled: () => void qc.invalidateQueries({ queryKey: ["inboundHooks"] })
+  });
+}
+
+export function useDeleteHook() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => integrationFetch<{ ok: boolean }>(`/api/hooks/${id}`, { method: "DELETE" }),
+    onSettled: () => void qc.invalidateQueries({ queryKey: ["inboundHooks"] })
+  });
+}
+
+/** Состояние выгрузки лидов наружу. */
+export function useOutboundExport() {
+  return useQuery({ queryKey: ["outbound"], queryFn: () => integrationFetch<OutboundView>("/api/outbound") });
+}
+
+/** Сохранить приёмник (URL, секрет, интервал). */
+export function useSaveOutbound() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (patch: { url?: string; secret?: string; intervalHours?: 0 | 24 | 168; clearSecret?: boolean }) =>
+      integrationFetch<{ ok: boolean }>("/api/outbound", { method: "PUT", body: JSON.stringify(patch) }),
+    onSettled: () => void qc.invalidateQueries({ queryKey: ["outbound"] })
+  });
+}
+
+/** Выгрузить сейчас. */
+export function useSendOutbound() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => integrationFetch<{ ok: boolean; message: string }>("/api/outbound", { method: "POST", body: JSON.stringify({ action: "send" }) }),
+    onSettled: () => void qc.invalidateQueries({ queryKey: ["outbound"] })
+  });
+}
+
 /* --------------------------------------------------- голос и мультимодальность (этап 30) */
 
 /** Распознать голос (STT): аудио в base64 → текст; провайдер — z.ai, без него честная ошибка. */
