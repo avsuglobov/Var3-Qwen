@@ -389,6 +389,49 @@ export const reportsBlockSchema = z.object({
 });
 export type ReportsBlock = z.infer<typeof reportsBlockSchema>;
 
+/* ---------------------------------------------------------------- Вебхуки и экспорт (этап 34) */
+
+/** Входящий вебхук (этап 34): endpoint POST /api/hook/<id> с секретом в заголовке.
+    Секрет хранится в secrets.json (вне снимка и экспорта); в браузер — только маска. */
+export const inboundHookSchema = z.object({
+  id: z.string().min(1).max(60),
+  /** Человекочитаемое имя («Заявки с лендинга»). */
+  name: z.string().min(1).max(120),
+  /** Секрет проверки запросов (заголовок X-Webhook-Secret); показывается целиком один раз при создании. */
+  secret: z.string().min(16).max(120),
+  /** Записи нет — вебхук включён. */
+  enabled: z.boolean().optional(),
+  createdAt: z.number().int().positive(),
+  lastReceivedAt: z.number().int().optional(),
+  /** HTTP-код последнего ответа (200/400/401/409/413). */
+  lastStatus: z.number().int().optional(),
+  lastError: notifyErrorSchema.optional()
+});
+export type InboundHook = z.infer<typeof inboundHookSchema>;
+
+/** Блок входящих вебхуков (этап 34); блока нет — вебхуков нет. */
+export const hooksBlockSchema = z.object({
+  hooks: z.array(inboundHookSchema).max(10).default([])
+});
+export type HooksBlock = z.infer<typeof hooksBlockSchema>;
+
+/** Выгрузка лидов наружу (этап 34): generic webhook-приёмник (URL задаёт пользователь),
+    POST JSON {sentAt, count, leads:[…]} c заголовком X-Export-Secret. Расписание — тикер по образцу отчётов этапа 25. */
+export const outboundBlockSchema = z.object({
+  /** URL приёмника (https://… или http://127.0.0.1:… для проверки). */
+  url: z.string().min(8).max(500),
+  /** Секрет в заголовок X-Export-Secret; пусто — заголовок не отправляется. */
+  secret: z.string().max(120).optional(),
+  /** Интервал выгрузки в часах: 0 — выключено (только «Отправить сейчас»), 24 — ежедневно, 168 — еженедельно. */
+  intervalHours: z.union([z.literal(0), z.literal(24), z.literal(168)]).default(0),
+  lastSentAt: z.number().int().optional(),
+  /** Сколько лидов ушло в последней выгрузке. */
+  lastCount: z.number().int().min(0).optional(),
+  lastError: notifyErrorSchema.optional(),
+  updatedAt: z.number().int().positive()
+});
+export type OutboundBlock = z.infer<typeof outboundBlockSchema>;
+
 /** Содержимое файла секретов: ключи не попадают в снимок, экспорт данных и клиент. */
 export const credentialsFileSchema = z.object({
   version: z.literal(1),
@@ -419,6 +462,10 @@ export const credentialsFileSchema = z.object({
   calendar: calendarBlockSchema.optional(),
   /** Периодические отчёты на email (этап 25): интервал, последняя отправка/ошибка. */
   reports: reportsBlockSchema.optional(),
+  /** Входящие вебхуки (этап 34): endpoints с секретами, статусы последних запросов. */
+  hooks: hooksBlockSchema.optional(),
+  /** Выгрузка лидов наружу (этап 34): приёмник, расписание, последний итог. */
+  outbound: outboundBlockSchema.optional(),
   /** Биллинг (этап 31): карта владельца для ручной оплаты счетов — вне снимка, в браузер только маска. */
   billing: billingBlockSchema.optional()
 });
