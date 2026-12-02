@@ -8,6 +8,7 @@ import { apiItems, apiProfile, apiReset, importSnapshot, reporter, setFaults, st
 const { check, done } = reporter();
 const BASE = process.env.BASE_URL || `http://127.0.0.1:${process.env.PORT || "3101"}`;
 
+import { rmSync } from "node:fs";
 const j = async (res) => ({ status: res.status, body: await res.text().then((t) => (t ? JSON.parse(t) : null)) });
 const post = (path, body) => fetch(BASE + path, { method: "POST", headers: { "content-type": "application/json" }, body: typeof body === "string" ? body : JSON.stringify(body) });
 const put = (path, body) => fetch(BASE + path, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
@@ -86,6 +87,50 @@ async function main() {
     check("corrupt: следующий запрос отдаёт пустую базу вместо ошибки (чистый старт, этап 31)", (await apiItems("leads")).length === 0);
     check("corrupt: файл вылечен записанным снимком", (await j(await fetch(BASE + "/api/data/export"))).status === 200 && Array.isArray(JSON.parse(await (await fetch(BASE + "/api/data/export")).text()).LEADS));
     await apiReset();
+
+    // ---------- этап 34: входящие вебхуки — контракт /api/hooks и публичный /api/hook/<id>
+    try { rmSync(".data/secrets.json"); } catch { /* файла нет */ }
+    check("секреты очищены: outbound не настроен", (await j(await fetch(BASE + "/api/outbound"))).body.configured === false);
+    const hookCreated = await j(await post("/api/hooks", { name: "Заявки API" }));
+    const hook = hookCreated.body;
+    check("POST /api/hooks: 201, id hook-…, секрет whk_… (только в ответе создания)", hookCreated.status === 201 && /^hook-[0-9a-f]+$/.test(hook.id) && /^whk_[0-9a-f]{32}$/.test(hook.secret));
+    check("GET /api/hooks: маска вместо секрета", !hook.secret.includes((await j(await fetch(BASE + "/api/hooks"))).body.hooks[0].secret) && (await j(await fetch(BASE + "/api/hooks"))).body.hooks[0].secretMasked === "••••" + hook.secret.slice(-4));
+    check("POST пустого имени: 400", (await j(await post("/api/hooks", { name: "" }))).status === 400);
+    const recv = (body, secret) => fetch(`${BASE}/api/hook/${hook.id}`, { method: "POST", headers: { "content-type": "application/json", ...(secret ? { "x-webhook-secret": secret } : {}) }, body });
+    check("приём: без секрета 401, с неверным 401, с верным 200", (await recv("{}", null)).status === 401 && (await recv("{}", "whk_bad")).status === 401 && (await recv('{"name":"Лид из вебхука","from":"Лендинг"}', hook.secret)).status === 200);
+    check("приём: не-JSON 400, неизвестный id 404", (await recv("не-json", hook.secret)).status === 400 && (await fetch(`${BASE}/api/hook/hook-нет`, { method: "POST", body: "{}" })).status === 404);
+    {
+      const notes = (await j(await fetch(BASE + "/api/collections/notifications"))).body;
+      const received = notes.filter((n) => n.type === "hook.received");
+      check("событие hook.received в колокольчике с именем вебхука", received.length === 1 && received[0].text.includes("Заявки API"));
+    }
+    check("PATCH: включить/выключить; выключенный принимает 409", (await j(await fetch(`${BASE}/api/hooks/${hook.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ enabled: false }) }))).status === 200 && (await recv("{}", hook.secret)).status === 409);
+    check("DELETE: 200 и далее 404", (await j(await del(`/api/hooks/${hook.id}`))).status === 200 && (await j(await fetch(`${BASE}/api/hooks/${hook.id}`))).status === 404);
+
+    // ---------- этап 34: выгрузка лидов наружу — контракт /api/outbound + локальный приёмник
+    check("GET /api/outbound до настройки: configured=false", (await j(await fetch(BASE + "/api/outbound"))).body.configured === false);
+    check("PUT неверный URL: 400; неверный интервал: 400", (await j(await put("/api/outbound", { url: "nope" }))).status === 400 && (await j(await put("/api/outbound", { url: "https://ok.example/h", intervalHours: 12 }))).status === 400);
+    {
+      const http = await import("node:http");
+      const sinkBodies = [];
+      const sink = http.createServer((rq, rs) => { let b = ""; rq.on("data", (c) => { b += c; }); rq.on("end", () => { sinkBodies.push({ secret: rq.headers["x-export-secret"] ?? null, body: JSON.parse(b) }); rs.writeHead(200); rs.end("{}"); }); });
+      await new Promise((r) => sink.listen(0, "127.0.0.1", r));
+      const sinkUrl = `http://127.0.0.1:${sink.address().port}/leads`;
+      check("PUT приёмника: 200; GET показывает URL и маску секрета", (await j(await put("/api/outbound", { url: sinkUrl, secret: "secret-e2e", intervalHours: 24 }))).status === 200);
+      const state = (await j(await fetch(BASE + "/api/outbound"))).body;
+      check("GET: configured=true, url виден, секрет — маска, интервал 24", state.configured === true && state.url === sinkUrl && state.secretMasked === "••••-e2e" && state.intervalHours === 24);
+      const sendRes = await j(await post("/api/outbound", { action: "send" }));
+      const leads = await apiItems("leads");
+      check("POST {action:send}: ok и честное число лидов", sendRes.status === 200 && sendRes.body.ok === true && sendRes.body.message === `Выгружено лидов: ${leads.length}`);
+      await new Promise((r) => setTimeout(r, 300));
+      check("приёмник получил X-Export-Secret и payload {sentAt, count, leads}", sinkBodies.length === 1 && sinkBodies[0].secret === "secret-e2e" && sinkBodies[0].body.count === leads.length && sinkBodies[0].body.leads.length === leads.length && /^\d{4}-\d{2}-\d{2}T/.test(sinkBodies[0].body.sentAt));
+      const after = (await j(await fetch(BASE + "/api/outbound"))).body;
+      check("GET после отправки: lastSentAt и lastCount записаны", typeof after.lastSentAt === "number" && after.lastCount === leads.length);
+      sink.close();
+    }
+
+    // секреты наружу не уезжают в следующие наборы (выгрузка с интервалом не должна тикать вживую)
+    try { rmSync(".data/secrets.json"); } catch { /* файла нет */ }
 
     // ---------- переживание перезапуска сервера: данные в файле, а не в памяти браузера
     await post("/api/collections/leads", { ...seedLeads[0], id: "LD-8200", name: "Переживает перезапуск" });

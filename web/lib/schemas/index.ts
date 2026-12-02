@@ -148,11 +148,11 @@ export const notificationSchema = z.object({
 /* ---------------------------------------------------------------- автоматизации (этап 27) */
 
 /** Триггер правила: код шины событий этапа 23 или «schedule» — по расписанию (тикер каждую минуту). */
-export const workflowTrigger = z.enum(["schedule", "lead.created", "handoff.requested", "email.received", "telegram.received", "task.due", "ai.reply.ready", "doc.summary.ready", "agent.error", "sync.finished", "event.reminder"]);
+export const workflowTrigger = z.enum(["schedule", "lead.created", "handoff.requested", "email.received", "telegram.received", "hook.received", "task.due", "ai.reply.ready", "doc.summary.ready", "agent.error", "sync.finished", "event.reminder"]);
 export type WorkflowTrigger = z.infer<typeof workflowTrigger>;
 
 /** Поле условия: ключ payload события; "none" — условие отсутствует (правило выполняется всегда). */
-export const workflowConditionField = z.enum(["from", "subject", "title", "assignee", "category", "knownSender", "none"]);
+export const workflowConditionField = z.enum(["from", "subject", "title", "assignee", "category", "knownSender", "hook", "bodyJson", "none"]);
 
 /** Условие «поле → оператор → значение»; exists/empty значение не требуют. */
 export const workflowConditionSchema = z.object({

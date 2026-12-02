@@ -25,6 +25,7 @@ export const EVENT_CODES = [
   "handoff.requested",
   "email.received",
   "telegram.received",
+  "hook.received",
   "task.due",
   "ai.reply.ready",
   "doc.summary.ready",
@@ -48,6 +49,8 @@ export const EVENT_DEFS: Record<EventCode, EventDef> = {
   "handoff.requested": { title: "Передача менеджеру", minRole: "viewer", smtp: "Передача менеджеру" },
   "email.received": { title: "Входящее письмо", minRole: "viewer" },
   "telegram.received": { title: "Сообщение Telegram", minRole: "viewer" },
+  // Этап 34: входящий вебхук сторонней системы (POST /api/hook/<id>, секрет в заголовке)
+  "hook.received": { title: "Входящий вебхук", minRole: "viewer" },
   // Этап 24: дедлайны задач уходят и письмом («Дедлайн задачи», тумблер этапа 20, включён по умолчанию)
   "task.due": { title: "Дедлайн задачи", minRole: "viewer", smtp: "Дедлайн задачи" },
   "ai.reply.ready": { title: "Ответ AI готов", minRole: "viewer" },

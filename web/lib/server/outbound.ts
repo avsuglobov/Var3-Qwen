@@ -1,0 +1,85 @@
+import type { Lead } from "@/lib/schemas";
+import { readOutboundBlock, saveOutboundResult } from "@/lib/server/hooks";
+import { getServerStore } from "@/lib/server/store";
+
+/**
+ * Выгрузка лидов наружу (этап 34): generic webhook-приёмник — URL и секрет задаёт
+ * пользователь (Настройки → Вебхуки). POST JSON {sentAt, count, leads:[…]} с заголовком
+ * X-Export-Secret; файловые выгрузки CSV/XLSX (этап 25) остаются как есть. Формат приёмника
+ * не навязывается приложением — это честный транспорт: получатель свои поля разберёт сам.
+ * Расписание — часовой тикер по образцу отчётов этапа 25 (intervalHours 0 — только вручную).
+ * Без настроенного приёмника — честная ошибка, выгрузка не «тихо пропадает».
+ */
+
+const globalOut = globalThis as unknown as { __aiwsOutboundTimer?: NodeJS.Timeout };
+
+const HOUR_MS = 3_600_000;
+/** Таймаут выгрузки (медленный приёмник не подвешивает тикер). */
+const OUTBOUND_TIMEOUT_MS = 10_000;
+
+/** Тело выгрузки: лиды целиком (те же поля, что в CSV/XLSX этапа 25 и API v1 этапа 28). */
+export function buildExportPayload(leads: readonly Lead[], sentAt = new Date()): { sentAt: string; count: number; leads: Lead[] } {
+  return { sentAt: sentAt.toISOString(), count: leads.length, leads: [...leads] };
+}
+
+/** POST выгрузки в приёмник; возвращает число отправленных лидов или бросает понятную ошибку. */
+export async function postOutboundExport(url: string, secret: string | undefined, payload: unknown, fetchImpl: typeof fetch = fetch): Promise<number> {
+  const res = await fetchImpl(url, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      ...(secret ? { "x-export-secret": secret } : {})
+    },
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(OUTBOUND_TIMEOUT_MS)
+  });
+  if (!res.ok) {
+    throw new Error(`Приёмник ответил ${res.status}`);
+  }
+  const count = (payload as { count?: number }).count ?? 0;
+  return count;
+}
+
+/**
+ * Выгрузка сейчас: без настроенного приёмника — честный отказ; итог (число лидов или
+ * ошибка) пишется в блок outbound и показывается в «Настройках». fetchImpl — инъекция для тестов.
+ */
+export async function sendOutboundExport(fetchImpl: typeof fetch = fetch): Promise<{ ok: boolean; message: string }> {
+  const block = readOutboundBlock();
+  if (!block) {
+    return { ok: false, message: "Приёмник не настроен — укажите URL в Настройках → Вебхуки" };
+  }
+  try {
+    const leads = await getServerStore().api.leads.list();
+    const payload = buildExportPayload(leads);
+    const count = await postOutboundExport(block.url, block.secret, payload, fetchImpl);
+    saveOutboundResult("success", Date.now(), count);
+    return { ok: true, message: `Выгружено лидов: ${count}` };
+  } catch (e) {
+    const message = e instanceof Error ? e.message : "неизвестная ошибка сети";
+    saveOutboundResult("error", message);
+    return { ok: false, message };
+  }
+}
+
+/** Часовой тикер (образец отчётов этапа 25): intervalHours 0 — тишина; не чаще раз в интервал. */
+export function startOutboundChecker(): void {
+  if (globalOut.__aiwsOutboundTimer) return;
+  const timer = setInterval(() => {
+    void tickSafe();
+  }, HOUR_MS);
+  timer.unref?.();
+  globalOut.__aiwsOutboundTimer = timer;
+}
+
+async function tickSafe(): Promise<void> {
+  try {
+    const block = readOutboundBlock();
+    if (!block || block.intervalHours === 0) return;
+    if (block.lastSentAt !== undefined && Date.now() - block.lastSentAt < block.intervalHours * HOUR_MS) return;
+    await sendOutboundExport();
+  } catch (e) {
+    const message = e instanceof Error ? e.message : "неизвестная ошибка";
+    console.warn(`[outbound] тик выгрузки не выполнен: ${message.slice(0, 200)}`);
+  }
+}

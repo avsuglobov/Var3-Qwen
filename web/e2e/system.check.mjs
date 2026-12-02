@@ -195,7 +195,7 @@ async function main() {
     // ================= Настройки
     await open("/settings");
     check("шапка: «Настройки», «Профиль, компания, роли, каналы, уведомления, тариф»", (await page.locator("h1").innerText()) === "Настройки" && /Профиль, компания, роли, каналы, уведомления, тариф/.test(await page.locator("main").innerText()));
-    check("7+7 вкладок: 14 после этапа 31 (добавлена «Биллинг»), активна «Профиль»", (await page.locator("[data-testid=settings-tabs] button").count()) === 14 && (await page.locator("[data-testid=settings-tab-profile]").getAttribute("aria-pressed")) === "true");
+    check("вкладки: 15 после этапа 34 (добавлена «Вебхуки»), активна «Профиль»", (await page.locator("[data-testid=settings-tabs] button").count()) === 15 && (await page.locator("[data-testid=settings-tab-profile]").getAttribute("aria-pressed")) === "true");
     check("профиль: «ВВ», «demo@ai-workspace», «UTC+3 Москва»", (await page.locator("[data-testid=settings-field-name]").inputValue()) === "ВВ" && (await page.locator("[data-testid=settings-field-email]").inputValue()) === "demo@ai-workspace" && (await page.locator("[data-testid=settings-field-tz]").inputValue()) === "UTC+3 Москва");
     await page.locator("[data-testid=settings-tab-company]").click();
     // этап 31: поля «Компания» подставлены из профиля компании (те же данные, что в «Хранилище»); сайт — локальное поле
@@ -303,6 +303,51 @@ async function main() {
     check("перезагрузка: тариф «Базовый» сохранён", /Тариф: Базовый/.test(await page.locator("[data-testid=settings-tariff-name]").innerText()) && (await page.locator("[data-testid=settings-tariff-save]").isDisabled()));
     await page.locator("[data-testid=settings-tariff-select]").selectOption("Пробный");
     check("возврат к сиду: кнопка активна при изменении, «Тариф: Пробный» до сохранения", /Тариф: Пробный/.test(await page.locator("[data-testid=settings-tariff-name]").innerText()) && !(await page.locator("[data-testid=settings-tariff-save]").isDisabled()));
+
+    // ================= этап 34: вкладка «Вебхуки» — входящие + выгрузка наружу
+    await page.locator("[data-testid=settings-tab-hooks]").click();
+    await page.waitForSelector("[data-testid=hooks-create]", { timeout: 8000 });
+    check("этап 34: вкладка «Вебхуки» — две карточки, вебхуков пока нет", (await page.locator("[data-testid=hooks-create]").count()) === 1 && (await page.locator("[data-testid=outbound-controls]").count()) === 1 && (await page.locator("[data-testid=hooks-row]").count()) === 0);
+    await page.locator("[data-testid=hooks-name]").fill("Заявки e2e");
+    await page.locator("[data-testid=hooks-create-btn]").click();
+    await page.waitForSelector("[data-testid=hook-created]", { timeout: 8000 });
+    const hookSecret = (await page.locator("[data-testid=hook-secret]").innerText()).trim();
+    const hookId = (await page.locator("[data-testid=hook-created]").innerText()).match(/\/api\/hook\/(hook-[0-9a-f]+)/)?.[1];
+    check("этап 34: вебхук создан, секрет показан один раз, curl с endpoint на месте", /^whk_[0-9a-f]{32}$/.test(hookSecret) && !!hookId && (await page.locator("[data-testid=hook-curl]").count()) === 1);
+    await page.locator("[data-testid=hook-created-done]").click();
+    await page.waitForSelector("[data-testid=hooks-row]", { timeout: 8000 });
+    const rowText = await page.locator("[data-testid=hooks-row]").innerText();
+    check("этап 34: в строке — маска секрета и «Включён»; полного секрета на странице нет", rowText.includes(`••••${hookSecret.slice(-4)}`) && rowText.includes("Включён") && !(await page.locator("main").innerText()).includes(hookSecret));
+    check("этап 34: приём без секрета — 401, с секретом — 200 и запись в колокольчике", (await (await fetch(`${BASE}/api/hook/${hookId}`, { method: "POST", headers: { "content-type": "application/json" }, body: '{"name":"Лид из формы"}' })).status) === 401 && (await (await fetch(`${BASE}/api/hook/${hookId}`, { method: "POST", headers: { "content-type": "application/json", "x-webhook-secret": hookSecret }, body: '{"name":"Лид из формы","from":"Лендинг"}' })).status) === 200);
+    await waitFor(async () => (await apiItems("notifications")).some((n) => n.type === "hook.received" && String(n.text).includes("Заявки e2e")));
+    check("этап 34: событие hook.received в колокольчике с именем вебхука", true);
+    await waitFor(async () => (await page.locator("[data-testid=hooks-row-status]").innerText()).includes("200"));
+    check("этап 34: статус последнего запроса (200) показан в строке", true);
+    // выгрузка наружу на локальный приёмник (node http), проверка payload и статуса
+    const http = await import("node:http");
+    const received = [];
+    const sink = http.createServer((rq, rs) => { let b = ""; rq.on("data", (c) => { b += c; }); rq.on("end", () => { received.push({ secret: rq.headers["x-export-secret"] ?? null, body: JSON.parse(b) }); rs.writeHead(200); rs.end("{}"); }); });
+    await new Promise((r) => sink.listen(0, "127.0.0.1", r));
+    const sinkUrl = `http://127.0.0.1:${sink.address().port}/leads`;
+    await page.locator("[data-testid=outbound-url]").fill(sinkUrl);
+    await page.locator("[data-testid=outbound-url-save]").click();
+    await page.locator("[data-testid=outbound-secret]").fill("topsecret");
+    await page.locator("[data-testid=outbound-secret-save]").click();
+    await page.locator("[data-testid=outbound-interval-24]").click();
+    await page.waitForFunction(() => document.querySelector("[data-testid=outbound-state]")?.textContent?.includes("24 часа"), { timeout: 8000 });
+    await page.locator("[data-testid=outbound-send]").click();
+    await page.waitForFunction(() => /Выгружено лидов: \d+/.test(document.querySelector("[data-testid=outbound-feedback]")?.textContent ?? ""), { timeout: 8000 });
+    const leadCount = (await apiItems("leads")).length;
+    check(`этап 34: «Отправить сейчас» — «Выгружено лидов: ${leadCount}» в фидбеке`, (await page.locator("[data-testid=outbound-feedback]").innerText()).includes(`лидов: ${leadCount}`));
+    await waitFor(async () => received.length === 1);
+    check(`этап 34: приёмник получил X-Export-Secret и payload {sentAt, count: ${leadCount}, leads}`, received[0].secret === "topsecret" && received[0].body.count === leadCount && Array.isArray(received[0].body.leads) && received[0].body.leads.length === leadCount && /^\d{4}-\d{2}-\d{2}T/.test(received[0].body.sentAt));
+    await page.locator("[data-testid=outbound-interval-0]").click();
+    await page.waitForFunction(() => document.querySelector("[data-testid=outbound-state]")?.textContent?.includes("выключена"), { timeout: 8000 });
+    check("этап 34: интервал «Выкл» — «Периодическая выгрузка выключена»", (await page.locator("[data-testid=outbound-state]").innerText()).includes("выключена"));
+    await page.locator("[data-testid=hooks-row-delete]").click();
+    await waitFor(async () => (await page.locator("[data-testid=hooks-row]").count()) === 0);
+    check("этап 34: вебхук удалён из UI", true);
+    sink.close();
 
     // вкладка «Данные»: экспорт → импорт → битый файл → сброс
     await page.locator("[data-testid=settings-tab-data]").click();
@@ -520,7 +565,7 @@ async function main() {
     // этап 23: шина событий и центр уведомлений — lead.created по API попадает в колокольчик,
     // тумблеры доставки и webhook-приёмники сохраняются, панель колокольчика и «отметить всё» работают
     const ev0 = await fetch(BASE + "/api/events").then((r) => r.json());
-    check("этап 23: GET /api/events — 10 кодов (этап 24 добавил event.reminder, этап 26 — doc.summary.ready), дефолты bell=true/webhook=false, роль admin (открытый режим)", ev0.codes.length === 10 && ev0.codes.every((c) => c.bell === true && c.webhook === false) && ev0.role === "admin");
+    check("этап 23/34: GET /api/events — 11 кодов (этап 24 — event.reminder, этап 26 — doc.summary.ready, этап 34 — hook.received), дефолты bell=true/webhook=false, роль admin (открытый режим)", ev0.codes.length === 11 && ev0.codes.every((c) => c.bell === true && c.webhook === false) && ev0.role === "admin");
     await fetch(BASE + "/api/collections/leads", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: "LD-ev23", name: "Событийный лид", channel: "site", stageId: "new", funnelId: "fn-sales", agentId: "ag-sales", value: null, lastActivity: null, note: null, events: [] }) });
     await waitFor(async () => (await fetch(BASE + "/api/events").then((r) => r.json())).notifications.some((n) => n.type === "lead.created" && n.text.includes("Событийный лид")));
     check("этап 23: создание лида по API публикует lead.created в шину (колокольчик)", true);
@@ -544,7 +589,7 @@ async function main() {
     await page.goto(BASE + "/settings", { waitUntil: "networkidle" });
     await page.locator("[data-testid=settings-tab-notifications]").click();
     await page.waitForSelector("[data-testid=settings-events-bus]");
-    check("этап 23: секция «Шина событий» в Настройках — 10 кодов с тумблерами колокольчика (этап 24 добавил event.reminder, этап 26 — doc.summary.ready)", (await page.locator("[data-testid=settings-events-bus] [role=switch][data-testid^=bus-bell-]").count()) === 10);
+    check("этап 23/34: секция «Шина событий» в Настройках — 11 кодов с тумблерами колокольчика (этап 34 добавил hook.received)", (await page.locator("[data-testid=settings-events-bus] [role=switch][data-testid^=bus-bell-]").count()) === 11);
     // этап 24: тумблеров уведомлений стало 7 — добавлен «Дедлайн задачи» (включён по умолчанию)
     check("этап 24: тумблер «Дедлайн задачи» в «Уведомлениях» (6-й переключатель, включён)", (await page.locator("[data-testid^=settings-sw-]").count()) === 6);
 
