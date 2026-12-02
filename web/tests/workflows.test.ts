@@ -135,6 +135,8 @@ describe("runWorkflowRules по событию (этап 27)", () => {
 
   it("метки триггеров соответствуют EVENT_DEFS шины (клиентские дубли)", () => {
     for (const [code, def] of Object.entries(EVENT_DEFS)) {
+      // R4A: auth.bruteforce — внутренний алерт безопасности, триггером автоматизаций не является
+      if (code === "auth.bruteforce") continue;
       expect(WORKFLOW_TRIGGER_LABELS[code as keyof typeof WORKFLOW_TRIGGER_LABELS]).toBe(def.title);
     }
   });
