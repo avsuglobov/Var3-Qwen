@@ -70,7 +70,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       { id: "team", label: "Команда", description: "Цепочки AI-сотрудников", icon: GitBranch, stage: 7 },
       { id: "supply", label: "Снабжение", description: "Запросы поставщикам и сводная таблица условий", icon: Truck, stage: 7 },
       { id: "training", label: "Обучение", description: "Программы, тесты и сертификаты", icon: GraduationCap, stage: 7 },
-      { id: "analytics", label: "Аналитика", description: "Разбор диалогов менеджеров и качество цепочки", icon: BarChart3, stage: 7 }
+      { id: "analytics", label: "Аналитика", description: "Разбор диалогов и качество цепочки", icon: BarChart3, stage: 7 }
     ]
   },
   {
