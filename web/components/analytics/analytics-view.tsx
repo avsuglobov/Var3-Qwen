@@ -10,7 +10,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorState } from "@/components/ui/state";
 import { requestAiReply } from "@/lib/ai-client";
 import { formatLocalHM } from "@/lib/clock";
-import { DIALOG_REVIEW, analyticsKpis, reviewIsOk } from "@/lib/selectors/analytics";
+import { analyticsKpis, dialogReview, reviewIsOk } from "@/lib/selectors/analytics";
+import { MODE_META } from "@/lib/selectors/dialogs";
 import { managerActivity, salesConversions, salesFunnel } from "@/lib/selectors/sales";
 import { useAgents, useReportsSettings, useSendReportNow, useSetReportInterval } from "@/lib/api/hooks";
 import { funnelBarTone } from "@/lib/selectors/sales";
@@ -25,13 +26,13 @@ interface ChatMsg {
 }
 
 /**
- * Раздел «Аналитика» (этап 3, группа 7) — поведение analytics() прототипа: таблица разбора
- * диалогов менеджеров (ОК/Нарушение, демо-выборка — помечена «Демо»), чат «Вопрос
- * руководителю» (bindChat прототипа). Этап 7: KPI пересчитываются из данных приложения
- * по правилам согласования (analyticsKpis), кнопка «Пересчитать» обновляет данные и
- * показывает время пересчёта. Этап 16: ответы чата идут через серверный маршрут /api/ai/reply —
- * при настроенном провайдере отвечает LLM (метка модели), без него — честный демо-ответ
- * с пометкой «демо», при сбое провайдера — честная ошибка без подмены.
+ * Раздел «Аналитика» (этап 3, группа 7) — чат «Вопрос руководителю» (bindChat прототипа).
+ * Этап 7: KPI пересчитываются из данных приложения по правилам согласования (analyticsKpis),
+ * кнопка «Пересчитать» обновляет данные и показывает время пересчёта. Этап 16: ответы чата
+ * идут через серверный маршрут /api/ai/reply — при настроенном провайдере отвечает LLM
+ * (метка модели), без него — честная ошибка, демо-подмены нет. Этап 33: «Разбор диалогов»
+ * и «Качество цепочки» — по реальным диалогам хранилища (dialogReview), детерминированные
+ * правила скрипта без LLM; бейдж «Демо» снят.
  */
 export function AnalyticsView() {
   const leadsQ = useLeads();
@@ -112,7 +113,9 @@ export function AnalyticsView() {
   }
 
   const leads = leadsQ.data ?? [];
-  const kpis = analyticsKpis(DIALOG_REVIEW, leads);
+  const convs = convsQ.data ?? [];
+  const review = dialogReview(convs);
+  const kpis = analyticsKpis(review, leads);
 
   return (
     <div className="min-w-0 space-y-6">
@@ -125,8 +128,8 @@ export function AnalyticsView() {
       ) : null}
 
       <div className="grid gap-4 md:grid-cols-3">
-        <Kpi label="Качество цепочки" hint="Доля диалогов разбора без нарушений" testId="analytics-kpi-quality" value={kpis.quality} />
-        <Kpi label="Нарушений скрипта" hint="Строки разбора ниже с нарушением (демо-выборка)" testId="analytics-kpi-violations" value={String(kpis.violations)} />
+        <Kpi label="Качество цепочки" hint="Доля диалогов без нарушений скрипта (по реальным диалогам)" testId="analytics-kpi-quality" value={kpis.quality} />
+        <Kpi label="Нарушений скрипта" hint="Диалоги с нарушением — правила в строках разбора ниже" testId="analytics-kpi-violations" value={String(kpis.violations)} />
         <Kpi label="Эскалаций к человеку" hint="Лиды с пометкой «Эскалация» (правило согласования)" testId="analytics-kpi-escalations" value={String(kpis.escalations)} />
       </div>
 
@@ -134,25 +137,36 @@ export function AnalyticsView() {
         <Card>
           <CardContent>
             <div className="mb-3 flex min-w-0 items-center justify-between gap-2">
-              <h2 className="section-label">Разбор диалогов менеджеров</h2>
-              <Badge variant="outline" className="text-xs">
-                Демо
-              </Badge>
+              <h2 className="section-label">Разбор диалогов</h2>
+              {/* Этап 33: разбор по реальным диалогам хранилища — бейдж «Демо» снят */}
+              <span className="text-xs text-muted-foreground" data-testid="analytics-review-count">{review.length}</span>
             </div>
+            {review.length === 0 ? (
+              <div className="min-w-0 overflow-x-auto">
+                <p className="py-6 text-center text-sm text-muted-foreground">Диалогов для разбора пока нет — появятся после первых обращений клиентов.</p>
+              </div>
+            ) : (
             <div className="min-w-0 overflow-x-auto">
               <table className="w-full min-w-[460px] text-left text-sm" data-testid="analytics-review">
                 <thead>
                   <tr className="border-b border-border text-xs uppercase tracking-[0.04em] text-muted-foreground">
                     <th className="py-2 pr-3 font-medium">Диалог</th>
-                    <th className="py-2 pr-3 font-medium">Менеджер</th>
+                    <th className="py-2 pr-3 font-medium">Клиент</th>
+                    <th className="py-2 pr-3 font-medium">Режим</th>
                     <th className="py-2 font-medium">Нарушение</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {DIALOG_REVIEW.map((r) => (
+                  {review.map((r) => (
                     <tr key={r.id} className="border-b border-border last:border-b-0" data-testid="analytics-row" data-conv={r.id}>
                       <td className="py-2.5 pr-3 font-data text-xs">{r.id}</td>
-                      <td className="py-2.5 pr-3">{r.manager}</td>
+                      <td className="py-2.5 pr-3">{r.contact}</td>
+                      <td className="py-2.5 pr-3">
+                        <span className={cn("inline-flex items-center gap-1 rounded-chip px-2 py-0.5 text-xs", MODE_META[r.mode].chipClass)}>
+                          {MODE_META[r.mode].dotClass ? <span className={cn("size-1.5 rounded-full", MODE_META[r.mode].dotClass)} aria-hidden /> : null}
+                          {MODE_META[r.mode].label}
+                        </span>
+                      </td>
                       <td className="py-2.5">
                         {reviewIsOk(r) ? (
                           <Badge variant="outline" className="text-xs">
@@ -165,7 +179,7 @@ export function AnalyticsView() {
                               <span className="size-1.5 rounded-full bg-accent" aria-hidden />
                               Нарушение
                             </Badge>
-                            <span className="text-xs">{r.violation}</span>
+                            <span className="text-xs" data-testid="analytics-row-violations">{r.violations.join(" · ")}</span>
                           </span>
                         )}
                       </td>
@@ -174,6 +188,8 @@ export function AnalyticsView() {
                 </tbody>
               </table>
             </div>
+            )}
+            <p className="mt-2 text-xs text-muted-foreground">Правила скрипта (этап 33): сотрудник отвечает на последнее сообщение клиента; на вопрос клиента есть встречный вопрос; клиент не пишет 2+ сообщения подряд без ответа. Имена менеджеров в диалогах не хранятся — разбор по диалогам, режим — кто отвечает сейчас.</p>
           </CardContent>
         </Card>
 
@@ -410,7 +426,7 @@ function Header({ onRecalc }: { onRecalc: () => void }) {
   return (
     <PageHeader
       title="Аналитика"
-      description="Разбор диалогов менеджеров и оценка качества цепочки"
+      description="Разбор диалогов и оценка качества цепочки"
       actions={
         <Button onClick={onRecalc} data-testid="analytics-recalc">
           <RefreshCw className="size-4" aria-hidden />
