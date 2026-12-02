@@ -6,7 +6,7 @@ import { useTheme } from "next-themes";
 import { PanelLeft, SunMoon } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
-import { NAV_ITEMS } from "@/lib/nav";
+import { useNavLayout } from "@/lib/hooks/use-nav-layout";
 import { ru } from "@/lib/i18n/ru";
 import { useUi } from "@/lib/stores/ui-store";
 
@@ -50,6 +50,7 @@ function Highlighted({ text }: { text: string }) {
 
 /** Командная палитра ⌘K / Ctrl+K: переход по разделам, быстрые действия и поиск по данным (этап 26). */
 export function CommandPalette() {
+  const { groups: navGroups } = useNavLayout();
   const open = useUi((s) => s.paletteOpen);
   const setOpen = useUi((s) => s.setPalette);
   const toggleSidebar = useUi((s) => s.toggleSidebar);
@@ -156,7 +157,8 @@ export function CommandPalette() {
               </p>
             ) : null}
             <CommandGroup heading={ru.search.groupSections}>
-              {NAV_ITEMS.map((item) => (
+              {/* названия пунктов — из раскладки пользователя (раунд 3); по умолчанию — lib/nav */}
+              {navGroups.flatMap((g) => g.items).map((item) => (
                 <CommandItem key={item.id} value={item.label} keywords={[item.description]} onSelect={() => run(() => router.push(`/${item.id}`))}>
                   <item.icon aria-hidden />
                   <span>{item.label}</span>

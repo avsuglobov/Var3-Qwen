@@ -1,3 +1,4 @@
+import { nowStamp } from "@/lib/clock";
 import type { Funnel, Lead, LeadEvent, Stage } from "@/lib/schemas";
 import type { Actor } from "@/lib/types";
 
@@ -91,11 +92,9 @@ export function sortTableLeads(leads: readonly Lead[], sort: TableSort): Lead[] 
   return copy;
 }
 
-/** Время событий — UTC ЧЧ:ММ (как db.nowHM прототипа и часы в шапке). */
-export function nowHM(): string {
-  const d = new Date();
-  const pad = (x: number): string => String(x).padStart(2, "0");
-  return `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
+/** Метка времени событий (ISO, lib/clock): хранится как есть, в местное время ПК форматируется при отображении (formatLocalHM). */
+export function nowTime(): string {
+  return nowStamp();
 }
 
 /**
@@ -112,7 +111,7 @@ export function nextLeadId(leads: readonly Lead[]): string {
 }
 
 /** Первое событие созданного вручную лида (как db.createLead прототипа). */
-export function createdLeadEvent(time: string = nowHM()): LeadEvent {
+export function createdLeadEvent(time: string = nowTime()): LeadEvent {
   return { t: time, ts: Date.now(), actor: "human", text: "Лид создан вручную" };
 }
 
@@ -128,7 +127,7 @@ export interface NewLeadInput {
  * Новый лид из модалки создания: стадия «new», пустая заметка → пусто, пустое имя →
  * «Новый лид» (как в прототипе); событие «Лид создан вручную» и время UTC.
  */
-export function buildLead(input: NewLeadInput, leads: readonly Lead[], time: string = nowHM()): Lead {
+export function buildLead(input: NewLeadInput, leads: readonly Lead[], time: string = nowTime()): Lead {
   return {
     id: nextLeadId(leads),
     name: input.name.trim() || "Новый лид",
@@ -148,7 +147,7 @@ export function buildLead(input: NewLeadInput, leads: readonly Lead[], time: str
  * добавляется событие «Перемещён в стадию „…"», обновляется активность. Тот же стадия —
  * изменения нет (null), как и в прототипе.
  */
-export function moveStagePatch(lead: Lead, stageId: string, stages: readonly Stage[], time: string = nowHM()): Partial<Lead> | null {
+export function moveStagePatch(lead: Lead, stageId: string, stages: readonly Stage[], time: string = nowTime()): Partial<Lead> | null {
   if (lead.stageId === stageId) return null;
   const stageName = stages.find((s) => s.id === stageId)?.name ?? stageId;
   return {

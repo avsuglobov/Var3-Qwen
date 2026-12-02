@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SEED_DATA } from "@/lib/mock-data/seed";
-import { ACTOR_META, MODE_META, addMessagePatch, contextStatus, fmtBytes, messagePreview, nowHM } from "@/lib/selectors/dialogs";
+import { ACTOR_META, MODE_META, addMessagePatch, contextStatus, fmtBytes, messagePreview, nowTime } from "@/lib/selectors/dialogs";
 
 describe("селекторы «Диалогов»: режимы и авторы", () => {
   it("режимы: подписи соответствуют прототипу (секции.js chips)", () => {
@@ -50,8 +50,10 @@ describe("отправка сообщения менеджером (addMessagePa
 });
 
 describe("время сообщений", () => {
-  it("nowHM — UTC ЧЧ:ММ (как db.nowHM прототипа и часы в шапке)", () => {
-    expect(nowHM()).toMatch(/^\d{2}:\d{2}$/);
+  it("nowTime — ISO-метка текущего момента (форматирование в местное время — на клиенте)", () => {
+    const t = nowTime();
+    expect(t).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
+    expect(Math.abs(Date.parse(t) - Date.now())).toBeLessThan(5000);
   });
 });
 

@@ -4,6 +4,7 @@ import { ArrowRight, FileText, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { formatLocalHM } from "@/lib/clock";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/state";
 import { ACTOR_META, type JournalRow } from "@/lib/selectors/crm";
@@ -58,7 +59,7 @@ export function CrmJournal({
             <ul className="divide-y divide-border">
               {rows.map((row, i) => (
                 <li key={`${row.leadId}-${i}`} className="flex min-w-0 flex-wrap items-baseline gap-x-4 gap-y-1 py-2.5 text-sm sm:flex-nowrap" data-testid="crm-journal-row" data-actor={row.actor}>
-                  <time className="font-data w-12 shrink-0 text-muted-foreground">{row.t}</time>
+                  <time className="font-data w-12 shrink-0 text-muted-foreground">{formatLocalHM(row.t)}</time>
                   <span className={cn("w-[4.5rem] shrink-0 font-medium", row.actor === "ai" && "text-primary")}>{ACTOR_META[row.actor]}</span>
                   <span className="order-last min-w-0 basis-full sm:order-none sm:basis-0 sm:flex-1 sm:truncate">{row.text}</span>
                   <button
@@ -151,13 +152,13 @@ function LeadInspector({
           <dt className="text-muted-foreground">Агент</dt>
           <dd>{agent?.name ?? "—"}</dd>
           <dt className="text-muted-foreground">Активность</dt>
-          <dd className="font-data">{lead.lastActivity ?? "—"}</dd>
+          <dd className="font-data">{formatLocalHM(lead.lastActivity) || "—"}</dd>
         </dl>
         <h3 className="section-label mt-4">Лента событий лида</h3>
         <ul className="mt-1 divide-y divide-border" data-testid="crm-lead-events">
           {lead.events.map((e, i) => (
             <li key={i} className="flex min-w-0 flex-wrap items-baseline gap-x-4 gap-y-1 py-2.5 text-sm sm:flex-nowrap">
-              <time className="font-data w-12 shrink-0 text-muted-foreground">{e.t}</time>
+              <time className="font-data w-12 shrink-0 text-muted-foreground">{formatLocalHM(e.t)}</time>
               <span className={cn("w-[4.5rem] shrink-0 font-medium", e.actor === "ai" && "text-primary")}>{ACTOR_META[e.actor]}</span>
               <span className="order-last min-w-0 basis-full text-muted-foreground sm:order-none sm:basis-0 sm:flex-1 sm:truncate">{e.text}</span>
             </li>

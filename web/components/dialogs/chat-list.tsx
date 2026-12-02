@@ -1,5 +1,6 @@
 "use client";
 
+import { formatLocalHM } from "@/lib/clock";
 import { ChannelGlyph } from "@/components/agents/channel-icon";
 import type { Channel, Conversation } from "@/lib/schemas";
 import { cn } from "@/lib/utils";
@@ -37,7 +38,7 @@ export function ChatList({ conversations, channels, selectedId, onSelect, classN
             >
               <span className="flex min-w-0 items-baseline justify-between gap-2">
                 <span className="truncate text-[13.5px] font-semibold" data-testid="chat-item-name">{c.contactName}</span>
-                <span className="shrink-0 text-xs text-muted-foreground-strong">{c.lastTime}</span>
+                <span className="shrink-0 text-xs text-muted-foreground-strong">{formatLocalHM(c.lastTime)}</span>
               </span>
               <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground-strong">
                 {channel ? <ChannelGlyph name={channel.icon} /> : null}

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { nowStamp } from "@/lib/clock";
 import type { Role } from "@/lib/server/auth";
 import { notifyEvent, type NotifyEvent } from "@/lib/server/notify";
 import type { SocketFactory } from "@/lib/server/notify/smtp";
@@ -104,7 +105,7 @@ export async function emitEvent(code: EventCode, opts: EmitOptions): Promise<num
       await getServerStore().api.notifications.create({
         id: `NT-${randomUUID().slice(0, 8)}`,
         text: opts.text.slice(0, 2000),
-        time: new Date().toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" }),
+        time: nowStamp(),
         type: code,
         read: false,
         roles: rolesVisibleTo(def.minRole)

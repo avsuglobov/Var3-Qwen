@@ -22,6 +22,8 @@ export interface StorageDriver extends StorageLike {
   getBlob(id: string): Buffer | null;
   /** Единая точка диагностики (e2e `/api/debug` corrupt): внутрь пишется битый снимок, движок восстановит демо-данные. */
   writeGarbage(garbage: string): void;
+  /** Список ключей с префиксом (пользовательские настройки, lib/server/prefs.ts: `aiws-pref:*`). */
+  keys(prefix: string): string[];
   /** Освобождение ресурсов (закрыть соединение SQLite). */
   close(): void;
 }

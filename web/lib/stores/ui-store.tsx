@@ -9,9 +9,12 @@ export interface UiState {
   sidebarCollapsed: boolean;
   mobileNavOpen: boolean;
   paletteOpen: boolean;
+  /** Режим редактирования бокового меню (раунд 3, D4): ручки, переименование, запрет переходов. */
+  navEditing: boolean;
   toggleSidebar: () => void;
   setMobileNav: (open: boolean) => void;
   setPalette: (open: boolean) => void;
+  setNavEditing: (open: boolean) => void;
 }
 
 function writeSidebarCookie(collapsed: boolean): void {
@@ -24,13 +27,15 @@ export function createUiStore(initialCollapsed: boolean): StoreApi<UiState> {
     sidebarCollapsed: initialCollapsed,
     mobileNavOpen: false,
     paletteOpen: false,
+    navEditing: false,
     toggleSidebar: () => {
       const next = !get().sidebarCollapsed;
       writeSidebarCookie(next);
       set({ sidebarCollapsed: next });
     },
     setMobileNav: (open) => set({ mobileNavOpen: open }),
-    setPalette: (open) => set({ paletteOpen: open })
+    setPalette: (open) => set({ paletteOpen: open }),
+    setNavEditing: (open) => set({ navEditing: open })
   }));
 }
 

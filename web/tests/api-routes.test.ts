@@ -27,6 +27,8 @@ const itemCtx = (collection: string, id: string) => ({ params: Promise.resolve({
 const jsonRequest = (url: string, method: string, body: unknown): Request => new Request(url, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 
 const lead = () => ({ ...SEED_DATA.LEADS[0]!, id: "LD-8001", name: "Маршрутный лид" });
+/** Демо-лиды без сравнения фиксированных меток времени: loadDemo пересчитывает «t» и lastActivity от текущего момента (раунд 3). */
+const demoLeads = () => SEED_DATA.LEADS.map((l) => ({ ...l, events: l.events.map((e) => ({ ...e, t: expect.any(String) })), lastActivity: expect.any(String) }));
 
 import { GET as listRoute, POST as createRoute } from "@/app/api/collections/[collection]/route";
 import { DELETE as removeRoute, GET as itemRoute, PUT as updateRoute } from "@/app/api/collections/[collection]/[id]/route";
@@ -61,7 +63,7 @@ describe.each([
     it("GET списка → демо-лиды", async () => {
       const res = await listRoute(new Request("http://x/api/collections/leads"), colCtx("leads"));
       expect(res.status).toBe(200);
-      expect(await res.json()).toEqual(SEED_DATA.LEADS);
+      expect(await res.json()).toEqual(demoLeads());
     });
 
     it("неизвестная коллекция → 404 not_found", async () => {
@@ -153,7 +155,7 @@ describe.each([
   describe("данные и панель сбоев", () => {
     it("export → снимок с version:1; import заменяет коллекции и считает пропуски; битый JSON → 422", async () => {
       const text = await (await exportRoute(new Request("http://x/api/data/export"))).text();
-      expect(JSON.parse(text)).toMatchObject({ version: 1, LEADS: SEED_DATA.LEADS });
+      expect(JSON.parse(text)).toMatchObject({ version: 1, LEADS: demoLeads() });
       const snapshot = JSON.stringify({ version: 1, LEADS: [lead(), "битая"], NOTIFICATIONS: [] });
       const imp = await importRoute(new Request("http://x/api/data/import", { method: "POST", body: snapshot }));
       expect(await json(imp)).toMatchObject({ status: 200, body: { imported: ["LEADS", "NOTIFICATIONS"], dropped: 1 } });
@@ -168,7 +170,7 @@ describe.each([
       expect(leads).toEqual([]);
       await getServerStore().api.data.loadDemo();
       const restored = (await (await listRoute(new Request("http://x/api/collections/leads"), colCtx("leads"))).json()) as unknown[];
-      expect(restored).toEqual(SEED_DATA.LEADS);
+      expect(restored).toEqual(demoLeads());
     });
 
     it("debug: fail → 503 unavailable на всех запросах данных; обратно false → работает", async () => {

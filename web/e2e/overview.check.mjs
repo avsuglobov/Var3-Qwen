@@ -73,7 +73,14 @@ async function main() {
 
     // ---------- журнал
     const rows = page.locator("[data-testid=journal] li");
-    check("журнал: 8 событий, первое — 13:02, ИИ", (await rows.count()) === 8 && /13:02/.test(await rows.first().innerText()) && (await rows.first().getAttribute("data-actor")) === "ai");
+    const journalTime = (await rows.first().locator("time").innerText()).trim();
+    const journalOk = (await rows.count()) === 8 && /^\d{2}:\d{2}$/.test(journalTime) && (await rows.first().getAttribute("data-actor")) === "ai";
+    // время первого события — местное ЧЧ:ММ и не старше 5 минут от часов страницы (демо-метки пересчитываются от текущего момента в loadDemo)
+    const pageHM = await page.evaluate(() => { const d = new Date(); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; });
+    const mins = (hm) => Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3));
+    const delta = Math.abs(mins(journalTime) - mins(pageHM));
+    const journalFresh = Math.min(delta, 24 * 60 - delta) <= 5;
+    check("журнал: 8 событий, первое — свежее местное время (±5 мин от часов), ИИ", journalOk && journalFresh, `журнал ${journalTime}, часы страницы ${pageHM}`);
     const colors = await page.evaluate(() => ({ ai: getComputedStyle(document.querySelector("[data-actor=ai] .font-medium")).color, human: getComputedStyle(document.querySelector("[data-actor=human] .font-medium")).color, fg: getComputedStyle(document.body).color }));
     check("журнал: ИИ подписан акцентом, менеджер — цветом текста", colors.ai === "rgb(184, 67, 26)" && colors.human === colors.fg, JSON.stringify(colors));
     check("журнал: время моно-шрифтом (tabular-nums)", await page.evaluate(() => /mono|geist|jetbrains/i.test(getComputedStyle(document.querySelector("[data-testid=journal] time")).fontFamily)));
