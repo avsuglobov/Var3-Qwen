@@ -75,10 +75,14 @@ async function main() {
     const delta = (y - SY) * 12 + (m - (SM - 1));
     const stepBtn = delta > 0 ? "[data-testid=calendar-prev]" : "[data-testid=calendar-next]";
     for (let i = 0; i < Math.abs(delta); i++) { await page.locator(stepBtn).click(); await page.waitForTimeout(80); }
-    // события, попавшие в месяц сида (+3 дня могут перейти через границу месяца — они в сетке не видны)
+    // события, попавшие в месяц сида (+3 дня могут перейти через границу месяца — они в сетке не видны);
+    // точки считаются по ДАТАМ (несколько событий на одну дату — несколько точек в одной ячейке),
+    // поэтому сумма по событиям двойного счёта не даёт: EV-1 и EV-2 в сиде на одной дате
     const inMonth = ["EV-1", "EV-2", "EV-3", "EV-4", "EV-5"].filter((id) => dates[id].startsWith(seedMonthPrefix));
-    const expectedDots = inMonth.reduce((n, id) => n + (id === "EV-1" ? 2 : 1), 0);
-    check("месяц сида (" + seedMonthPrefix + "): у EV-1 (" + dates["EV-1"] + ") две точки (звонок + срок), точек в сетке — " + expectedDots, (await page.locator("[data-testid=calendar-title]").innerText()).includes(MONTHS[SM - 1]) && (await page.locator(`[data-testid=calendar-cell][data-date='${dates["EV-1"]}'] [data-testid=calendar-dots] > span`).count()) === 2 && (await page.locator("[data-testid=calendar-cell] [data-testid=calendar-dots] > span").count()) === expectedDots);
+    const dotsByDate = {};
+    for (const id of inMonth) dotsByDate[dates[id]] = (dotsByDate[dates[id]] || 0) + 1;
+    const expectedDots = Object.values(dotsByDate).reduce((a, b) => a + b, 0);
+    check("месяц сида (" + seedMonthPrefix + "): у EV-1 (" + dates["EV-1"] + ") " + (dotsByDate[dates["EV-1"]] || 0) + " точки (звонок + срок), точек в сетке — " + expectedDots, (await page.locator("[data-testid=calendar-title]").innerText()).includes(MONTHS[SM - 1]) && (await page.locator(`[data-testid=calendar-cell][data-date='${dates["EV-1"]}'] [data-testid=calendar-dots] > span`).count()) === (dotsByDate[dates["EV-1"]] || 0) && (await page.locator("[data-testid=calendar-cell] [data-testid=calendar-dots] > span").count()) === expectedDots);
 
     // ---------- ближайшие события: сортировка и метки
     const upText = await page.locator("[data-testid=calendar-upcoming]").innerText();

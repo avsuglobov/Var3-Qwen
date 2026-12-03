@@ -14,9 +14,9 @@ import { errorResponse, readJsonBody } from "@/lib/server/store";
  * ответы не кэшируются (Cache-Control: no-store).
  */
 
-/** Лимит публичной отметки оплаты: 30 запросов в минуту на адрес клиента. */
-export const CLAIM_RATE_LIMIT = 30;
-export const CLAIM_RATE_WINDOW_MS = 60_000;
+/** Лимит публичной отметки оплаты: 30 запросов в минуту на адрес клиента (внутренняя константа). */
+const CLAIM_RATE_LIMIT = 30;
+const CLAIM_RATE_WINDOW_MS = 60_000;
 
 export async function POST(req: Request) {
   // Без guardApi: страница оплаты открывается из QR без входа в приложение.
