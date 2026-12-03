@@ -13,14 +13,14 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorState } from "@/components/ui/state";
-import { useAgents, useChannels, useCompanyProfile, useConversations, useCreateLead, useDeleteLead, useDocuments, useFunnels, useIntegrations, useLeads, useMoveLeadStage, useStages } from "@/lib/api/hooks";
+import { useAgents, useChannels, useCompanyProfile, useConversations, useCreateLead, useDeleteLead, useDocuments, useFunnels, useIntegrationRuns, useIntegrations, useLeads, useMoveLeadStage, useStages } from "@/lib/api/hooks";
 import type { Lead } from "@/lib/schemas";
 import {
   CRM_DEFAULT_VIEW,
   VIEW_META,
   crmSyncLabel,
-  crmSyncOk,
   crmSyncRows,
+  crmSyncTone,
   filterByStage,
   funnelLeads,
   funnelStages,
@@ -51,6 +51,9 @@ export function CrmView() {
   const documentsQ = useDocuments();
   const integrationsQ = useIntegrations();
   const profileQ = useCompanyProfile();
+  // R5, пункт 2: бейдж синхронизации в шапке — по честным статусам из журнала прогонов,
+  // а не по статическому тумблеру подключения (тот же расчёт, что у карточек «Интеграций»).
+  const runsQ = useIntegrationRuns();
   const moveStage = useMoveLeadStage();
   const createLead = useCreateLead();
   const removeLead = useDeleteLead();
@@ -111,7 +114,7 @@ export function CrmView() {
   if (loading) {
     return (
       <div className="min-w-0 space-y-6">
-        <Header view={view} funnelId={activeFunnelId} funnels={funnels} syncLabel={null} syncOk={false} onFunnelChange={() => undefined} onViewChange={() => undefined} onCreate={() => undefined} />
+        <Header view={view} funnelId={activeFunnelId} funnels={funnels} syncLabel={null} syncTone="muted" onFunnelChange={() => undefined} onViewChange={() => undefined} onCreate={() => undefined} />
         <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[1.4fr_1fr]" aria-busy="true" aria-label="Загрузка CRM">
           <Skeleton className="h-80" />
           <Skeleton className="h-80" />
@@ -122,7 +125,7 @@ export function CrmView() {
   if (error) {
     return (
       <div className="min-w-0 space-y-6">
-        <Header view={view} funnelId={activeFunnelId} funnels={funnels} syncLabel={null} syncOk={false} onFunnelChange={() => undefined} onViewChange={() => undefined} onCreate={() => undefined} />
+        <Header view={view} funnelId={activeFunnelId} funnels={funnels} syncLabel={null} syncTone="muted" onFunnelChange={() => undefined} onViewChange={() => undefined} onCreate={() => undefined} />
         <ErrorState
           message={error.message}
           onRetry={() => { void leadsQ.refetch(); void funnelsQ.refetch(); void stagesQ.refetch(); void channelsQ.refetch(); void agentsQ.refetch(); void integrationsQ.refetch(); void profileQ.refetch(); }}
@@ -137,8 +140,8 @@ export function CrmView() {
         view={view}
         funnelId={activeFunnelId}
         funnels={funnels}
-        syncLabel={crmSyncLabel(crmSyncRows(applyConnectionStates(integrationsQ.data ?? [], profileQ.data?.connections)))}
-        syncOk={crmSyncOk(crmSyncRows(applyConnectionStates(integrationsQ.data ?? [], profileQ.data?.connections)))}
+        syncLabel={crmSyncLabel(crmSyncRows(applyConnectionStates(integrationsQ.data ?? [], profileQ.data?.connections), runsQ.data?.statuses))}
+        syncTone={crmSyncTone(crmSyncRows(applyConnectionStates(integrationsQ.data ?? [], profileQ.data?.connections), runsQ.data?.statuses))}
         onFunnelChange={(id) => setFunnelId(id)}
         onViewChange={changeView}
         onCreate={() => setCreateOpen(true)}
@@ -262,7 +265,7 @@ function Header({
   funnelId,
   funnels,
   syncLabel,
-  syncOk,
+  syncTone,
   onFunnelChange,
   onViewChange,
   onCreate
@@ -272,7 +275,8 @@ function Header({
   funnels: readonly { id: string; name: string }[];
   /** Текст статуса синхронизации; null — данные справочника ещё не загружены (бейдж не рисуется). */
   syncLabel: string | null;
-  syncOk: boolean;
+  /** Тон точки: status — все «ОК» по журналу, critical — есть «Ошибка», muted — «давно»/«не запускалась». */
+  syncTone: "status" | "critical" | "muted";
   onFunnelChange: (id: string) => void;
   onViewChange: (v: CrmView) => void;
   onCreate: () => void;
@@ -324,9 +328,9 @@ function Header({
           <Badge
             variant="outline"
             data-testid="crm-sync"
-            title="Статусы внешних CRM — из справочника интеграций; настроить подключения можно в разделе «Интеграции»"
+            title="Статусы внешних CRM — из журнала прогонов интеграций (честный статус, как на карточках «Интеграций»); настроить подключения можно в разделе «Интеграции»"
           >
-            <span className={cn("size-1.5 rounded-full", syncOk ? "bg-status" : "bg-critical")} aria-hidden />
+            <span className={cn("size-1.5 rounded-full", syncTone === "status" ? "bg-status" : syncTone === "critical" ? "bg-critical" : "bg-muted-foreground")} aria-hidden />
             {syncLabel}
           </Badge>
         ) : null}

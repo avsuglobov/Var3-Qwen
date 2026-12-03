@@ -94,7 +94,9 @@ async function main() {
     await open("/integrations");
     check("перезагрузка: amoCRM и REST API отключены", (await page.locator("[data-testid=integrations-card][data-int=int-amocrm]").innerText()).includes("Не подключено") && (await page.locator("[data-testid=integrations-card][data-int=int-api]").innerText()).includes("Не подключено"));
     await open("/crm");
-    check("CRM: бейдж синхронизации показывает «amoCRM: нет связи» (связка с этапом 6)", /Синхр\..*amoCRM: нет связи/.test(await page.locator("[data-testid=crm-sync]").innerText()));
+    // R5, пункт 2: состояние — из журнала прогонов; прогонов ещё не было — честное «не запускалась»,
+    // а не «нет связи» по тумблеру (тумблер подключения — про карточку, журнал — про реальную связь)
+    check("CRM: бейдж синхронизации показывает «amoCRM: не запускалась» (журнал прогонов, R5)", /Синхр\..*amoCRM: не запускалась/.test(await page.locator("[data-testid=crm-sync]").innerText()));
 
     // ---------- этап 8: адаптеры внешних сервисов, ключи на сервере, реальные вызовы
     // сеть не трогается: webhook-адаптер указывает на собственные маршруты приложения
@@ -435,6 +437,12 @@ async function main() {
     check("этап 32/33: ключевые пункты «В разработке» — чат поддержки, профиль, биллинг, вебхуки (пункта про аналитику больше нет)", ["Чат с поддержкой", "Сохранение профиля учётной записи", "Внешний сервис выставления счетов", "Входящие вебхуки"].every((s) => statusText.includes(s)) && !statusText.includes("Считаются на демо-выборке"));
     check("этап 32: ключевые пункты «Требует настройки» — LLM, amoCRM, адаптеры, email поддержки", ["Ответы ИИ (LLM)", "Живая обкатка amoCRM", "Адаптеры части интеграций", "Email поддержки"].every((s) => statusText.includes(s)));
     check("этап 32/33: пояснения честные — без устаревших «вместе с разделом…»", !statusText.includes("вместе с разделом") && !statusText.includes("этап 34"));
+
+    // R5, пункт 2: живое состояние интеграций в «Статусе функций» — тот же расчёт журнала, что на карточках
+    const intRows = await page.locator("[data-testid=help-status-integrations] li").count();
+    const intBlock = await page.locator("[data-testid=help-status-integrations]").innerText();
+    const honestStates = intRows === 3 && /amoCRM/.test(intBlock) && /Bitrix24/.test(intBlock) && /REST API/.test(intBlock) && ["Работает", "Ошибка", "Давно не запускалась", "Не запускалась"].some((s) => intBlock.includes(s));
+    check("R5: «Состояние интеграций» — три адаптера с честным состоянием из журнала прогонов", honestStates, JSON.stringify(intBlock.slice(0, 200)));
 
     // ================= overflow и контраст (все три раздела)
     const over = [];

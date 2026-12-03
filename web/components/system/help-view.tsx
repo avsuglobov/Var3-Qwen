@@ -6,7 +6,9 @@ import { PageHeader } from "@/components/layout/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { HELP_INITIAL, HELP_WHO } from "@/lib/selectors/system";
+import { useIntegrationRuns, useIntegrations } from "@/lib/api/hooks";
+import { adapterOf } from "@/lib/integrations/adapters";
+import { HELP_INITIAL, HELP_WHO, integrationRunStateText, integrationRunStateTone } from "@/lib/selectors/system";
 import { SETUP_FEATURES, WIP_FEATURES, wipItem, type WipItem } from "@/lib/wip";
 import { cn } from "@/lib/utils";
 
@@ -142,6 +144,9 @@ export function HelpView() {
             <StatusGroup label="В разработке" items={WIP_FEATURES} testId="help-status-wip" />
             <StatusGroup label="Требует настройки" items={SETUP_FEATURES} testId="help-status-setup" />
           </div>
+          {/* R5, пункт 2: живое состояние интеграций с адаптерами — тот же честный расчёт
+              getIntegrationStatus по журналу прогонов, что и на карточках «Интеграций». */}
+          <IntegrationsLiveStatus />
         </CardContent>
       </Card>
     </div>
@@ -161,6 +166,53 @@ function StatusGroup({ label, items, testId }: { label: string; items: readonly 
               <span className="ml-2 text-xs font-normal text-muted-foreground">· {item.area}</span>
             </p>
             <p className="text-xs text-muted-foreground">{item.note}</p>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/**
+ * Живое состояние интеграций с адаптерами (R5, пункт 2): в «Статусе функций» виден тот же
+ * честный статус из журнала прогонов (getIntegrationStatus — 24 ч порог «Работает», последняя
+ * ошибка), что и на карточках «Интеграций». Не реестр wip.ts (он про ограничения версии),
+ * а операционное состояние: ошибки показываются текстом, не только точкой.
+ */
+function IntegrationsLiveStatus() {
+  const integrationsQ = useIntegrations();
+  const runsQ = useIntegrationRuns();
+  const items = (integrationsQ.data ?? [])
+    .filter((it) => adapterOf(it.id) !== null)
+    .map((it) => ({ id: it.id, name: it.name, status: runsQ.data?.statuses?.[it.id] ?? null }));
+  if (items.length === 0) return null;
+  return (
+    <section className="mt-5 min-w-0 border-t border-border pt-4" aria-labelledby="help-status-integrations" data-testid="help-status-integrations">
+      <h3 id="help-status-integrations" className="mb-2 text-sm font-medium">Состояние интеграций</h3>
+      <p className="mb-2.5 text-xs text-muted-foreground">
+        Операционное состояние интеграций с адаптерами — из журнала прогонов, как на карточках «Интеграций»:
+        «Работает» — успешный прогон за последние 24 ч, «Давно не запускалась» — успех старше, «Не запускалась» — прогонов не было.
+      </p>
+      <ul className="space-y-2">
+        {items.map(({ id, name, status }) => (
+          <li key={id} className="min-w-0" data-testid={`help-int-status-${id}`}>
+            <p className="flex min-w-0 flex-wrap items-center gap-1.5 text-[13px]">
+              <span
+                className={cn(
+                  "size-1.5 shrink-0 rounded-full",
+                  integrationRunStateTone(status?.state ?? "idle") === "status" ? "bg-status" : integrationRunStateTone(status?.state ?? "idle") === "critical" ? "bg-critical" : "bg-muted-foreground"
+                )}
+                aria-hidden
+              />
+              <span className="font-medium">{name}</span>
+              <span className="text-muted-foreground">· {integrationRunStateText(status?.state ?? "idle")}</span>
+              {status?.lastError ? (
+                <span className="inline-flex min-w-0 items-center gap-1 text-xs" data-testid={`help-int-error-${id}`}>
+                  <span className="size-1.5 shrink-0 rounded-full bg-critical" aria-hidden />
+                  <span className="min-w-0 truncate text-foreground">последняя ошибка: {status.lastError.message}</span>
+                </span>
+              ) : null}
+            </p>
           </li>
         ))}
       </ul>
