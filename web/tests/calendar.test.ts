@@ -15,6 +15,8 @@ import {
    folding по 75 октетов, CRLF, пропуск некорректных событий, русские метки, сетка месяца. */
 
 const FIXED = new Date(Date.UTC(2026, 10, 15, 9, 30, 5));
+// Блок 4: даты сида относительные — штампы для проверок выводим из самих данных (EV-1 — сегодня)
+const EV1_STAMP = SEED_DATA.CALENDAR_EVENTS[0].date!.replace(/-/g, "");
 
 describe("ics: parseStart — строгий разбор даты/времени", () => {
   it("валидные значения, в том числе «9:05» и пустое время → 09:00", () => {
@@ -79,7 +81,7 @@ describe("ics: buildICS — сборка из сида", () => {
   it("срок без длительности — без DTEND, остальные с DTEND", () => {
     const ev2 = r.text.split("BEGIN:VEVENT")[2];
     expect(/UID:EV-2@aiworkspace[\s\S]*?DTEND[\s\S]*?END:VEVENT/.test(ev2)).toBe(false);
-    expect(/DTEND:20261116T104500/.test(r.text)).toBe(true);
+    expect(new RegExp("DTEND:" + EV1_STAMP + "T104500").test(r.text)).toBe(true);
     expect(r.count).toBe(5);
     expect(r.skipped).toEqual([]);
   });
@@ -129,28 +131,37 @@ describe("ics: валидатор ловит ошибки старого фор�
   });
   it("DTEND ≤ DTSTART, дубль UID, голый LF", () => {
     const base = buildICS(SEED_DATA.CALENDAR_EVENTS, FIXED);
-    expect(/DTEND не позже/.test(validateICS(base.text.replace(/DTEND:20261116T104500/, "DTEND:20261116T090000")).join(" "))).toBe(true);
+    expect(/DTEND не позже/.test(validateICS(base.text.replace(new RegExp("DTEND:" + EV1_STAMP + "T104500"), "DTEND:" + EV1_STAMP + "T090000")).join(" "))).toBe(true);
     expect(/UID не уникален/.test(validateICS(base.text.replace("UID:EV-2@", "UID:EV-1@")).join(" "))).toBe(true);
     expect(/голым LF/.test(validateICS(base.text.replace(/\r\n/, "\n")).join(" "))).toBe(true);
   });
 });
 
 describe("селекторы «Календарь»: сетка и ближайшие события", () => {
-  it("calendarGrid: ноябрь 2026 — 1-е воскресенье (6 dim), 42 ячейки до полной недели", () => {
-    const cells = calendarGrid(2026, 10, SEED_DATA.CALENDAR_EVENTS, "2026-11-24");
-    expect(cells.length).toBe(42);
-    expect(cells.slice(0, 6).every((c) => c.day === null)).toBe(true);
-    expect(cells[6].day).toBe(1);
-    expect(cells.slice(-6).every((c) => c.day === null)).toBe(true);
-    const cell16 = cells.find((c) => c.date === "2026-11-16");
-    expect(cell16?.events.map((e) => e.id)).toEqual(["EV-1", "EV-2"]);
-    expect(cells.find((c) => c.date === "2026-11-24")?.isToday).toBe(true);
+  // Блок 4: даты сида относительные (relDays) — месяц, «сегодня» и dim-добивку выводим
+  // из самих данных, а не из фиксированного ноября 2026.
+  const seedEvents = SEED_DATA.CALENDAR_EVENTS;
+  const [gy, gm] = seedEvents[0].date!.split("-").map(Number); // «YYYY-MM-DD» → год и месяц сида (1-based)
+  const firstWD = (new Date(gy, gm - 1, 1).getDay() + 6) % 7; // Пн=0
+  const daysInMonth = new Date(gy, gm, 0).getDate();
+  const tail = (7 - ((firstWD + daysInMonth) % 7)) % 7;
+  const cells = calendarGrid(gy, gm - 1, seedEvents, seedEvents[0].date!);
+
+  it("calendarGrid: месяц сида — dim-добивка с обеих сторон, длина до полной недели", () => {
+    expect(cells.length).toBe(firstWD + daysInMonth + tail);
+    expect(cells.slice(0, firstWD).every((c) => c.day === null && c.date === null)).toBe(true);
+    expect(cells[firstWD].day).toBe(1);
+    expect(cells.slice(firstWD + daysInMonth).every((c) => c.day === null)).toBe(true);
+    const cell0 = cells.find((c) => c.date === seedEvents[0].date);
+    expect(cell0?.events.map((e) => e.id)).toEqual(expect.arrayContaining(["EV-1", "EV-2"]));
+    expect(cells.find((c) => c.date === seedEvents[0].date)?.isToday).toBe(true);
   });
-  it("события дня в ячейках: 17 и 18 ноября по одному", () => {
-    const cells = calendarGrid(2026, 10, SEED_DATA.CALENDAR_EVENTS, "2026-11-24");
-    expect(cells.find((c) => c.date === "2026-11-17")?.events.map((e) => e.id)).toEqual(["EV-3"]);
-    expect(cells.find((c) => c.date === "2026-11-18")?.events.map((e) => e.id)).toEqual(["EV-4"]);
-    expect(cells.find((c) => c.date === "2026-11-19")?.events.map((e) => e.id)).toEqual(["EV-5"]);
+  it("события дня в ячейках: каждое событие месяца сида лежит в своей ячейке", () => {
+    const inMonth = seedEvents.filter((e) => e.date!.startsWith(`${gy}-${String(gm).padStart(2, "0")}`));
+    expect(inMonth.length).toBeGreaterThan(0);
+    for (const e of inMonth) {
+      expect(cells.find((c) => c.date === e.date)?.events.map((x) => x.id)).toContain(e.id);
+    }
   });
   it("upcomingEvents: сортировка по дате+времени, лимит 6", () => {
     const up = upcomingEvents(SEED_DATA.CALENDAR_EVENTS);

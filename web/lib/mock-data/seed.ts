@@ -1,7 +1,16 @@
 /* Сгенерировано scripts/gen-seed.mjs из ../download/data.js — не править вручную.
    Этап 31 «Чистый старт»: это данные демо-режима (кнопка «Загрузить демо-данные»), префикс «Демо-» в именах снят;
-   названия сотрудников — с приставкой «AI-» вместо «ИИ-» (правило scripts/ai-naming.mjs, этап 3). */
+   названия сотрудников — с приставкой «AI-» вместо «ИИ-» (правило scripts/ai-naming.mjs, этап 3).
+   Блок 4: даты задач (due) и событий календаря (date) — относительные: relDays(n) даёт локальную дату
+   со смещением n дней от «сегодня» (механизм lib/selectors/tasks.ts todayISO). Диапазон −3…+7,
+   просроченных задач («Просрочено») не больше двух при любой дате запуска. */
 import type { DbSnapshot } from "@/lib/schemas";
+import { todayISO } from "@/lib/selectors/tasks";
+
+/** Локальная дата YYYY-MM-DD со смещением n дней от «сегодня» (момент загрузки модуля). */
+function relDays(days: number, now: Date = new Date()): string {
+  return todayISO(new Date(now.getFullYear(), now.getMonth(), now.getDate() + days));
+}
 
 export const SEED_DATA: DbSnapshot = {
   "LEADS": [
@@ -328,7 +337,7 @@ export const SEED_DATA: DbSnapshot = {
       "title": "Подготовить КП для клиента А",
       "done": false,
       "priority": "high",
-      "due": "2026-11-16",
+      "due": relDays(0),
       "assignee": "AI-Продажи",
       "tag": "Документы"
     },
@@ -337,7 +346,7 @@ export const SEED_DATA: DbSnapshot = {
       "title": "Перезвонить клиенту В после срыва",
       "done": false,
       "priority": "high",
-      "due": "2026-11-15",
+      "due": relDays(-1),
       "assignee": "Менеджер",
       "tag": "CRM"
     },
@@ -346,7 +355,7 @@ export const SEED_DATA: DbSnapshot = {
       "title": "Согласовать счёт №204 с бухгалтерией",
       "done": false,
       "priority": "med",
-      "due": "2026-11-17",
+      "due": relDays(1),
       "assignee": "Менеджер",
       "tag": "Документы"
     },
@@ -355,7 +364,7 @@ export const SEED_DATA: DbSnapshot = {
       "title": "Запросить КП у поставщика «логистика»",
       "done": false,
       "priority": "med",
-      "due": "2026-11-18",
+      "due": relDays(2),
       "assignee": "AI-Снабжение",
       "tag": "Снабжение"
     },
@@ -364,7 +373,7 @@ export const SEED_DATA: DbSnapshot = {
       "title": "Разобрать эскалацию в диалоге cv-3",
       "done": true,
       "priority": "low",
-      "due": "2026-11-13",
+      "due": relDays(-3),
       "assignee": "AI-РОП",
       "tag": "Диалоги"
     },
@@ -373,7 +382,7 @@ export const SEED_DATA: DbSnapshot = {
       "title": "Обновить инструкцию агента «AI-Продажи»",
       "done": false,
       "priority": "low",
-      "due": "2026-11-20",
+      "due": relDays(4),
       "assignee": "Менеджер",
       "tag": "Команда"
     }
@@ -382,7 +391,7 @@ export const SEED_DATA: DbSnapshot = {
     {
       "id": "EV-1",
       "title": "Звонок клиенту А",
-      "date": "2026-11-16",
+      "date": relDays(0),
       "time": "10:00",
       "duration": "45 мин",
       "type": "call",
@@ -391,7 +400,7 @@ export const SEED_DATA: DbSnapshot = {
     {
       "id": "EV-2",
       "title": "Срок: КП для клиента А",
-      "date": "2026-11-16",
+      "date": relDays(0),
       "time": "18:00",
       "duration": "",
       "type": "deadline",
@@ -400,7 +409,7 @@ export const SEED_DATA: DbSnapshot = {
     {
       "id": "EV-3",
       "title": "Встреча: согласование счёта №204",
-      "date": "2026-11-17",
+      "date": relDays(1),
       "time": "11:30",
       "duration": "30 мин",
       "type": "meeting",
@@ -409,7 +418,7 @@ export const SEED_DATA: DbSnapshot = {
     {
       "id": "EV-4",
       "title": "Обучение: скрипт продаж",
-      "date": "2026-11-18",
+      "date": relDays(2),
       "time": "09:00",
       "duration": "60 мин",
       "type": "training",
@@ -418,7 +427,7 @@ export const SEED_DATA: DbSnapshot = {
     {
       "id": "EV-5",
       "title": "Звонок клиенту Б",
-      "date": "2026-11-19",
+      "date": relDays(3),
       "time": "15:00",
       "duration": "45 мин",
       "type": "call",

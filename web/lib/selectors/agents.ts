@@ -9,6 +9,18 @@ import type { AgentRole, AgentStatus } from "@/lib/types";
 export const ROLE_LABELS: Record<AgentRole, string> = { sales: "Продажи", support: "Поддержка", supply: "Снабжение", hr: "HR", rop: "РОП" };
 
 /**
+ * Подсказка счётчика «N / M агентов» в верхней панели (блок 4): поясняет, что считаются
+ * активные сотрудники из настроенных. Используется и как title, и как aria-label —
+ * у счётчика одинаковый смысл для мыши и скринридера.
+ */
+export function agentsCounterHint(online: number, total: number): string {
+  if (total <= 0) return "Агенты ещё не настроены";
+  if (online >= total) return `Активны все ${total} настроенных агентов`;
+  if (online <= 0) return `Активны 0 из ${total} настроенных агентов — все отключены`;
+  return `Активны ${online} из ${total} настроенных агентов — остальные отключены`;
+}
+
+/**
  * Статус не передаётся только цветом: точка + текстовая подпись.
  * Критичный цвет — только у точки (не у мелкого текста, особенно в тёмной теме).
  */

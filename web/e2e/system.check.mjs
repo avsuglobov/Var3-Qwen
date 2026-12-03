@@ -415,7 +415,7 @@ async function main() {
     const statusText = await page.locator("[data-testid=help-status]").innerText();
     check("этап 32/33: ключевые пункты «В разработке» — чат поддержки, профиль, биллинг, вебхуки (пункта про аналитику больше нет)", ["Чат с поддержкой", "Сохранение профиля учётной записи", "Внешний биллинг-сервис", "Входящие вебхуки"].every((s) => statusText.includes(s)) && !statusText.includes("Считаются на демо-выборке"));
     check("этап 32: ключевые пункты «Требует настройки» — LLM, amoCRM, адаптеры, email поддержки", ["Ответы ИИ (LLM)", "Живая обкатка amoCRM", "Адаптеры части интеграций", "Email поддержки"].every((s) => statusText.includes(s)));
-    check("этап 32/33: пояснения честные — без устаревших «вместе с разделом…»", !statusText.includes("вместе с разделом") && !statusText.includes("этап 34")));
+    check("этап 32/33: пояснения честные — без устаревших «вместе с разделом…»", !statusText.includes("вместе с разделом") && !statusText.includes("этап 34"));
 
     // ================= overflow и контраст (все три раздела)
     const over = [];
@@ -457,7 +457,7 @@ async function main() {
     check("этап 18: браузер без куки — unlocked:false (сессия set-cookie не шарится между клиентами)", stBrowser.unlocked === false);
     await open("/integrations");
     await page.waitForSelector("[data-testid=auth-gate]", { timeout: 8000 });
-    check("этап 18: миграция — экран входа по PIN поверх приложения", (await page.locator("[data-testid=auth-gate]").count()) === 1 && (await page.locator("[data-testid=auth-pin]").count()) === 1);
+    check("этап 18 + блок 4: миграция — экран входа по PIN вместо приложения (сайдбара нет)", (await page.locator("[data-testid=auth-gate]").count()) === 1 && (await page.locator("[data-testid=auth-pin]").count()) === 1 && (await page.locator("aside").count()) === 0);
     await page.locator("[data-testid=auth-pin]").fill("9999");
     await page.locator("[data-testid=auth-submit]").click();
     await page.waitForSelector("[data-testid=auth-error]", { timeout: 8000 });
@@ -503,7 +503,7 @@ async function main() {
     await page.locator("[data-testid=settings-tab-profile]").click();
     await page.locator("[data-testid=settings-lock-button]").click();
     await page.waitForSelector("[data-testid=auth-gate]", { timeout: 8000 });
-    check("этап 18: «Заблокировать» в Настройках — экран входа вернулся", (await page.locator("[data-testid=auth-gate]").count()) === 1);
+    check("этап 18 + блок 4: «Заблокировать» в Настройках — экран входа вернулся, каркаса нет", (await page.locator("[data-testid=auth-gate]").count()) === 1 && (await page.locator("aside").count()) === 0);
     await page.locator("[data-testid=auth-login]").fill("viewer1");
     await page.locator("[data-testid=auth-password]").fill("Password123");
     await page.locator("[data-testid=auth-submit]").click();

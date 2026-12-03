@@ -24,15 +24,19 @@ describe("селекторы «Задачи»: фильтры и KPI", () => {
     expect(filterTasks(tasks, "active").length).toBe(5);
     expect(filterTasks(tasks, "done").map((t) => t.id)).toEqual(["TK-5"]);
   });
-  it("taskStats: Всего 6, Активные 5, Выполнено 1; просрочка строго раньше сегодня", () => {
-    const s = taskStats(tasks, "2026-11-17");
-    expect(s).toEqual({ total: 6, active: 5, done: 1, overdue: 2 }); // TK-1 (11-16) и TK-2 (11-15); TK-3 (11-17) не просрочена
-    expect(taskStats(tasks, "2026-11-24").overdue).toBe(5);
+  it("taskStats: Всего 6, Активные 5, Выполнено 1; просрочка строго раньше сегодня (даты сида относительные, блок 4)", () => {
+    const today = todayISO();
+    const far = todayISO(new Date(Date.now() + 30 * 86_400_000));
+    expect(taskStats(tasks, today)).toEqual({ total: 6, active: 5, done: 1, overdue: 1 }); // в прошлом только TK-2 (−1); TK-5 (−3) выполнена
+    expect(taskStats(tasks, far).overdue).toBe(5); // «далёкое завтра» — просрочены все невыполненные
   });
-  it("isOverdue: выполненная задача не просрочена, без срока — нет", () => {
-    expect(isOverdue(tasks[0], "2026-11-24")).toBe(true);
-    expect(isOverdue(tasks[4], "2026-11-24")).toBe(false);
-    expect(isOverdue({ ...tasks[0], due: "" }, "2026-11-24")).toBe(false);
+  it("isOverdue: выполненная задача не просрочена, срок сегодня и «без срока» — нет", () => {
+    const today = todayISO();
+    const yesterday = todayISO(new Date(Date.now() - 86_400_000));
+    expect(isOverdue({ ...tasks[0], done: false, due: yesterday }, today)).toBe(true);
+    expect(isOverdue({ ...tasks[0], done: true, due: yesterday }, today)).toBe(false);
+    expect(isOverdue({ ...tasks[0], done: false, due: today }, today)).toBe(false);
+    expect(isOverdue({ ...tasks[0], done: false, due: "" }, today)).toBe(false);
   });
   it("todayISO: локальная дата YYYY-MM-DD", () => {
     expect(todayISO(new Date(2026, 10, 24))).toBe("2026-11-24");

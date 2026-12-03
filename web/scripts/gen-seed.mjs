@@ -29,22 +29,50 @@ const DEMO_WORKFLOWS = [
   { id: "wf-2", name: "Просрочена задача — уведомить менеджера", enabled: false, trigger: "task.due", condition: null, action: "notifyManager", runs: [] }
 ];
 const pick = (keys) => Object.fromEntries(keys.map((k) => [k, D[k]]));
+
+/* Блок 4: относительные даты демо-снимка. В прототипе «сегодня» — 2026-11-16; даты задач (due)
+   и событий календаря (date) переводим в смещения дней от этого якоря и пишем в seed.ts вызовами
+   relDays(n), которые при загрузке модуля дают локальную дату «сегодня ± n» — снимок всегда свежий,
+   просроченных задач не больше двух (в прошлом — только TK-2 (−1, не выполнена) и TK-5 (−3, выполнена)). */
+const DATE_ANCHOR = "2026-11-16";
+const DAY_MS = 86_400_000;
+const anchorMs = Date.parse(DATE_ANCHOR + "T00:00:00Z");
+const relOffset = (iso) => Math.round((Date.parse(iso + "T00:00:00Z") - anchorMs) / DAY_MS);
+const isISODate = (v) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
+/* Маркер "@@rel:N" в JSON заменяется потом на вызов relDays(N) (см. запись seed.ts ниже). */
+const toRel = (col, field) =>
+  (persisted[col] ?? []).map((item) => (isISODate(item[field]) ? { ...item, [field]: `@@rel:${relOffset(item[field])}` } : item));
+
 // EMAILS/TG_MESSAGES/INVOICES в прототипе нет (пустые коллекции снапшота), WORKFLOWS — если задан; предложениям снабжения добавляются id
 const persisted = Object.assign(pick(PERSISTED), { COMPANY_PROFILE },
   { EMAILS: D.EMAILS ?? [], TG_MESSAGES: D.TG_MESSAGES ?? [], WORKFLOWS: DEMO_WORKFLOWS, INVOICES: D.INVOICES ?? [] },
   { SUPPLY_OFFERS: (D.SUPPLY_OFFERS ?? []).map((o, i) => ({ id: `so-${i + 1}`, ...o })) });
 
+persisted.TASKS = toRel("TASKS", "due");
+persisted.CALENDAR_EVENTS = toRel("CALENDAR_EVENTS", "date");
+
+
 fs.writeFileSync(path.join(ROOT, "lib/mock-data/seed.ts"),
 `/* Сгенерировано scripts/gen-seed.mjs из ../download/data.js — не править вручную.
    Этап 31 «Чистый старт»: это данные демо-режима (кнопка «Загрузить демо-данные»), префикс «Демо-» в именах снят;
-   названия сотрудников — с приставкой «AI-» вместо «ИИ-» (правило scripts/ai-naming.mjs, этап 3). */
+   названия сотрудников — с приставкой «AI-» вместо «ИИ-» (правило scripts/ai-naming.mjs, этап 3).
+   Блок 4: даты задач (due) и событий календаря (date) — относительные: relDays(n) даёт локальную дату
+   со смещением n дней от «сегодня» (механизм lib/selectors/tasks.ts todayISO). Диапазон −3…+7,
+   просроченных задач («Просрочено») не больше двух при любой дате запуска. */
 import type { DbSnapshot } from "@/lib/schemas";
+import { todayISO } from "@/lib/selectors/tasks";
 
-export const SEED_DATA: DbSnapshot = ${json(persisted)};
+/** Локальная дата YYYY-MM-DD со смещением n дней от «сегодня» (момент загрузки модуля). */
+function relDays(days: number, now: Date = new Date()): string {
+  return todayISO(new Date(now.getFullYear(), now.getMonth(), now.getDate() + days));
+}
+
+export const SEED_DATA: DbSnapshot = ${json(persisted).replace(/"@@rel:(-?\d+)"/g, "relDays($1)")};
 `);
 fs.writeFileSync(path.join(ROOT, "lib/mock-data/reference.ts"),
 `/* Сгенерировано scripts/gen-seed.mjs из ../download/data.js — справочники (не меняются пользователем).
    Этап 31: записи снабжения и источников знаний переехали в снимок (seed.ts), график активности считается из диалогов. */
+import { adapterOf } from "@/lib/integrations/adapters";
 import type { ChainTemplate, Channel, Funnel, Integration, Stage, QuizQuestion } from "@/lib/schemas";
 
 export const CHANNELS: Record<string, Channel> = ${json(D.CHANNELS)};
@@ -53,7 +81,16 @@ export const FUNNELS: Funnel[] = ${json(D.FUNNELS)};
 export const QUIZZES: Record<string, QuizQuestion[]> = ${json(D.QUIZZES)};
 export const QUIZ_PASS: number = ${D.QUIZ_PASS};
 export const CHAIN_TEMPLATES: ChainTemplate[] = ${json(D.CHAIN_TEMPLATES)};
-export const INTEGRATIONS: Integration[] = ${json(D.INTEGRATIONS)};
+/** Карточки интеграций прототипа (без пометки адаптера — она выводится из реестра адаптеров). */
+const INTEGRATION_CARDS: Omit<Integration, "available">[] = ${json(D.INTEGRATIONS)};
+
+/**
+ * Справочник «Интеграций» с честной пометкой available (блок «честность интерфейса»):
+ * available = есть реализованный адаптер (adapterOf); у карточек без адаптера интерфейс
+ * показывает «В разработке · Скоро» и не даёт включить то, что ещё не работает.
+ * Пометка выводится из реестра адаптеров, а не задаётся вручную — расползания нет.
+ */
+export const INTEGRATIONS: Integration[] = INTEGRATION_CARDS.map((it) => ({ ...it, available: adapterOf(it.id) !== null }));
 `);
 console.log("collections:", PERSISTED.map((k) => `${k}=${Array.isArray(D[k]) ? D[k].length : 1}`).join(" "), "| reference:", REFERENCE.map((k) => `${k}=${Array.isArray(D[k]) ? D[k].length : Object.keys(D[k]).length}`).join(" "));
 console.log("sample CHANNELS:", JSON.stringify(D.CHANNELS).slice(0, 160));

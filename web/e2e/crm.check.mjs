@@ -59,19 +59,20 @@ async function main() {
       await page.mouse.up();
     };
 
-    // ---------- loading: скелетоны, затем данные
+    // ---------- loading: скелетоны, затем данные (блок 4: вид по умолчанию — «Канбан»)
     await reset(); await setFaults({ latencyMs: 1500 });
     await page.goto(BASE + "/crm", { waitUntil: "domcontentloaded" });
     await page.waitForSelector("[aria-busy=true]");
-    check("loading: показаны скелетоны, данных ещё нет (бейдж синхронизации скрыт)", (await page.locator("[aria-busy=true]").count()) >= 1 && (await page.locator("[data-testid=crm-journal-card]").count()) === 0 && (await page.locator("[data-testid=crm-sync]").count()) === 0);
-    await page.waitForSelector("[data-testid=crm-journal-card]", { timeout: 8000 });
+    check("loading: показаны скелетоны, данных ещё нет (бейдж синхронизации скрыт)", (await page.locator("[aria-busy=true]").count()) >= 1 && (await page.locator("[data-testid=crm-kanban-card]").count()) === 0 && (await page.locator("[data-testid=crm-sync]").count()) === 0);
+    await page.waitForSelector("[data-testid=crm-kanban]", { timeout: 8000 });
     await waitFor(async () => (await page.locator("[aria-busy=true]").count()) === 0, { timeout: 10000 });
-    check("loading → success: скелетоны исчезли, журнал с событиями", (await page.locator("[aria-busy=true]").count()) === 0 && (await page.locator("[data-testid=crm-journal-row]").count()) > 0);
+    check("loading → success: скелетоны исчезли, канбан с карточками лидов", (await page.locator("[aria-busy=true]").count()) === 0 && (await page.locator("[data-testid=crm-kanban-card]").count()) > 0);
     await setFaults({ latencyMs: 0 });
 
-    // ---------- журнал: вид по умолчанию, инспектор первого лида воронки
+    // ---------- канбан: вид по умолчанию (блок 4), затем журнал для инспектора
     await reset(); await open();
-    check("журнал: активен вид «Журнал», воронка «Продажи»", (await page.locator("[data-testid=crm-view-switch][data-view=journal]").getAttribute("aria-pressed")) === "true" && (await page.locator("[data-testid=crm-funnel-select]").inputValue()) === "fn-sales");
+    check("канбан: вид по умолчанию — «Канбан», воронка «Продажи»", (await page.locator("[data-testid=crm-view-switch][data-view=kanban]").getAttribute("aria-pressed")) === "true" && (await page.locator("[data-testid=crm-funnel-select]").inputValue()) === "fn-sales");
+    await switchView("journal");
     check("инспектор по умолчанию: первый лид воронки LD-1042 «Клиент А», стадия «Новые»", (await page.locator("[data-testid=crm-inspector]").innerText()).includes("Клиент А") && /LD-1042/.test(await page.locator("[data-testid=crm-inspector-kv]").innerText()) && (await page.locator("[data-testid=crm-inspector-stage]").innerText()).includes("Новые"));
     const rowsTotal = await page.locator("[data-testid=crm-journal-row]").count();
     check(`журнал fn-sales: ${rowsTotal} событий, есть и ИИ, и Менеджер`, rowsTotal >= 6 && (await page.locator("[data-testid=crm-journal-row][data-actor=ai]").count()) > 0 && (await page.locator("[data-testid=crm-journal-row][data-actor=human]").count()) > 0);
@@ -96,6 +97,7 @@ async function main() {
     await page.waitForURL("**/dialogs");
     check("«Открыть диалог» у лида с диалогом ведёт на /dialogs", page.url().endsWith("/dialogs"));
     await open();
+    await switchView("journal"); // блок 4: вид может быть восстановлен из localStorage — для инспектора нужен журнал
     await page.locator("[data-testid=crm-make-doc]").click();
     await page.waitForSelector("[data-testid=docs-new-type]");
     check("«Документ» активен и открывает модалку с клиентом из лида", (await page.locator("[data-testid=docs-new-client]").inputValue()).trim() === (await page.locator("[data-testid=crm-inspector]").innerText()).split("\n")[0].trim());
@@ -173,11 +175,17 @@ async function main() {
     check("после «Удалить»: лида нет на сервере, фидбек «Лид удалён», инспектор — первый лид воронки (как в прототипе)", !(await storageLeads()).some((l) => l.id === "LD-1043") && (await page.locator("[data-testid=crm-feedback]").innerText()).includes("Лид удалён") && (await page.locator("[data-testid=crm-inspector]").innerText()).includes("Клиент А"));
 
     // ---------- deep-link
-    await open("/crm?lead=LD-1039");
+    await open("/crm?lead=LD-1039&view=journal");
     await page.waitForFunction(() => document.querySelector("[data-testid=crm-inspector]")?.textContent?.includes("Клиент В"), undefined, { timeout: 8000 });
     check("deep-link ?lead=LD-1039 открывает лида в инспекторе", (await page.locator("[data-testid=crm-inspector]").innerText()).includes("Клиент В"));
     await open("/crm?lead=LD-1041&view=table");
     check("deep-link ?view=table открывает таблицу", (await page.locator("[data-testid=crm-table]").count()) === 1);
+
+    // ---------- сохранение вида (блок 4): выбор восстанавливается после перезагрузки
+    await switchView("table");
+    await open();
+    check("localStorage: выбранный «Таблица» восстанавливается после перезагрузки", (await page.locator("[data-testid=crm-view-switch][data-view=table]").getAttribute("aria-pressed")) === "true" && (await page.locator("[data-testid=crm-table]").count()) === 1);
+    await switchView("journal");
 
     // ---------- переименование
     check("переименование: «ИИ-» на странице нет", !(await page.locator("body").innerText()).includes("ИИ-"));

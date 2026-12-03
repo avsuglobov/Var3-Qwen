@@ -8,6 +8,7 @@ import { ThemeToggle } from "@/components/theme/theme-toggle";
 import { LocalClock } from "@/components/layout/local-clock";
 import { useShellStats } from "@/lib/api/hooks";
 import { TRIAL_DAYS } from "@/lib/config";
+import { agentsCounterHint } from "@/lib/selectors/agents";
 import { ru } from "@/lib/i18n/ru";
 import { useUi } from "@/lib/stores/ui-store";
 
@@ -24,6 +25,8 @@ export function Topbar() {
   const { agentsOnline, agentsTotal } = useShellStats();
   const loaded = agentsTotal !== undefined && agentsOnline !== undefined;
   const agentsLabel = loaded ? `${agentsOnline} / ${agentsTotal}` : `${ru.topbar.loading} / ${ru.topbar.loading}`;
+  // Блок 4: подсказка и доступное имя совпадают по смыслу — «Активны 3 из 5 настроенных агентов…»
+  const agentsHint = loaded ? agentsCounterHint(agentsOnline ?? 0, agentsTotal ?? 0) : ru.topbar.agentsLoading;
 
   return (
     <header className="sticky top-0 z-30 flex h-[var(--topbar-h)] shrink-0 items-center gap-3 border-b border-border bg-background px-4 lg:px-6">
@@ -49,7 +52,11 @@ export function Topbar() {
 
       <LocalClock />
 
-      <div className="font-data hidden items-center gap-2 text-xs text-muted-foreground lg:flex" aria-label={loaded ? `${agentsOnline} из ${agentsTotal} ${ru.topbar.agents} ${ru.topbar.agentsOnline}` : "Статус агентов загружается"}>
+      <div
+        className="font-data hidden items-center gap-2 text-xs text-muted-foreground lg:flex"
+        title={agentsHint}
+        aria-label={agentsHint}
+      >
         <span className="size-2 rounded-chip bg-status" aria-hidden />
         <span>
           {agentsLabel} {ru.topbar.agents}
