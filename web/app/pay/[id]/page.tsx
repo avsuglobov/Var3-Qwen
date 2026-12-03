@@ -1,16 +1,25 @@
-import { readBillingBlock, formatCard } from "@/lib/server/billing";
-import { getServerStore } from "@/lib/server/store";
+import { invoiceByPayToken, PAY_TOKEN_RE, readBillingBlock, formatCard } from "@/lib/server/billing";
 import { ClaimButton } from "./claim-button";
+import type { Metadata } from "next";
 
 /**
- * Публичная страница оплаты /pay/<id> (этап 31): открывается из QR-кода счёта БЕЗ входа в
- * приложение — её сканирует клиент. Показывает сумму, назначение и реквизиты перевода (полный
- * номер карты — это реквизит, который клиенту нужно ввести в приложении банка) и кнопку
- * «Я оплатил» (POST /api/billing/claim). Никаких данных снимка, кроме этого счёта, страница
- * не отдаёт; оплаченные и отменённые счёта показывают только статус.
+ * Публичная страница оплаты /pay/<токен> (этап 31, R4B пункт 1.4): открывается из QR-кода
+ * счёта БЕЗ входа в приложение — её сканирует клиент. Показывает сумму, назначение и
+ * реквизиты перевода (полный номер карты — это реквизит, который клиенту нужно ввести
+ * в приложении банка) и кнопку «Я оплатил» (POST /api/billing/claim).
+ * R4B: параметр — токен счёта (32 байта base64url, 43 символа); совпадение — по
+ * invoice.payToken. Любой неверный/старый идентификатор (включая внутренний id инвойса)
+ * и токен не по формату — тот же экран «Счёт не найден», без различения причин. Никаких
+ * данных снимка, кроме этого счёта, страница не отдаёт; оплаченные и отменённые счёта
+ * показывают только статус. Заголовки noindex/no-store для /pay/* ставит middleware.ts.
  */
 
 export const dynamic = "force-dynamic";
+
+/** Публичная страница не индексируется: robots noindex (плюс X-Robots-Tag из middleware). */
+export const metadata: Metadata = {
+  robots: { index: false, follow: false }
+};
 
 const STATUS_TITLE: Record<string, string> = {
   sent: "Счёт ожидает оплаты",
@@ -21,8 +30,8 @@ const STATUS_TITLE: Record<string, string> = {
 
 export default async function PayPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const valid = /^[A-Za-z0-9_-]{1,40}$/.test(id);
-  const invoice = valid ? ((await getServerStore().api.invoices.get(id)) ?? null) : null;
+  const valid = PAY_TOKEN_RE.test(id);
+  const invoice = valid ? ((await invoiceByPayToken(id)) ?? null) : null;
   const billing = readBillingBlock();
   const digits = billing ? billing.cardNumber.replace(/\D/g, "") : "";
   const payable = invoice !== null && (invoice.status === "sent" || invoice.status === "claimed") && digits.length > 0;
@@ -53,7 +62,7 @@ export default async function PayPage({ params }: { params: Promise<{ id: string
                 Переведите сумму по номеру карты в приложении банка (комментарий не обязателен — счёт опознаём по сумме),
                 затем нажмите «Я оплатил». Продавец подтвердит получение денег.
               </p>
-              <ClaimButton invoiceId={invoice.id} disabled={invoice.status !== "sent"} />
+              <ClaimButton token={invoice.payToken ?? ""} disabled={invoice.status !== "sent"} />
               {invoice.status === "claimed" ? <p className="text-[12px] text-muted-foreground">Вы уже отметили оплату — ждём подтверждения продавца.</p> : null}
             </div>
           ) : digits.length === 0 ? (

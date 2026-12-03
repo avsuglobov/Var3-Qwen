@@ -843,13 +843,14 @@ async function main() {
     const qrRes = await fetch(BASE + qrSrc);
     const qrSvg = await qrRes.text();
     check("этап 31: QR-маршрут отдаёт SVG с матрицей QR (v3, тихая зона 4)", qrRes.status === 200 && (qrRes.headers.get("content-type") ?? "").includes("image/svg+xml") && qrSvg.includes('viewBox="0 0 37 37"'));
-    const invId = qrSrc.match(/invoices\/([A-Za-z0-9_-]+)\/qr/)[1];
+    // R4B: публичная ссылка/claim — по токену счёта (внутренний id на /pay больше не работает)
+    const invPayToken = await page.evaluate(() => fetch("/api/billing/invoices").then((r) => r.json()).then((d) => d.items[0].payToken));
     await page.locator("[data-testid=billing-qr-close]").click();
     // публичная страница оплаты без входа в приложение
-    const payRes = await fetch(BASE + `/pay/${invId}`);
+    const payRes = await fetch(BASE + `/pay/${invPayToken}`);
     const payHtml = await payRes.text();
     check("этап 31: /pay/<id> публична, показывает сумму (SSR-пробел может быть неразрывным), назначение и полный номер карты как реквизит", payRes.status === 200 && /12\s?500/.test(payHtml) && payHtml.includes("₽") && payHtml.includes("Абонентская плата за ноябрь (e2e)") && payHtml.includes("4242 4242 4242 4242") && !payHtml.includes("secrets"));
-    const claimRes = await fetch(BASE + "/api/billing/claim", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: invId }) });
+    const claimRes = await fetch(BASE + "/api/billing/claim", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: invPayToken }) });
     check("этап 31: публичный claim — sent → claimed без входа в приложение", claimRes.status === 200 && (await claimRes.json()).status === "claimed");
     await page.reload({ waitUntil: "networkidle" });
     await page.locator("[data-testid=settings-tab-billing]").click(); // после reload активная вкладка сбрасывается на «Профиль»
@@ -858,7 +859,7 @@ async function main() {
     check("этап 31: после отметки клиента — «Клиент отметил оплату», у владельца кнопка подтверждения", /отметил/i.test(invStatus1) && (await page.locator(`[data-testid=billing-confirm-${invNumber}]`).count()) === 1, invStatus1);
     await page.locator(`[data-testid=billing-confirm-${invNumber}]`).click();
     await page.waitForFunction(() => (document.querySelector("[data-testid=billing-invoice-status]")?.textContent ?? "").includes("Оплачен"), { timeout: 8000 });
-    const payHtml2 = await fetch(BASE + `/pay/${invId}`).then((r) => r.text());
+    const payHtml2 = await fetch(BASE + `/pay/${invPayToken}`).then((r) => r.text());
     check("этап 31: подтверждение владельцем → «Оплачен»; публичная страница показывает только статус", payHtml2.includes("Счёт оплачен") && !payHtml2.includes("4242 4242 4242 4242"), "");
 
     check("нет внешних запросов", [...hosts].every((h) => /^(127\.0\.0\.1|localhost)(:\d+)?$/.test(h)), [...hosts].join(","));

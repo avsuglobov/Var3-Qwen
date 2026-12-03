@@ -404,6 +404,8 @@ export const invoiceSchema = z.object({
   status: invoiceStatus,
   createdAt: text(20),
   paidAt: optText,
+  /** R4B (пункт 1.4): токен публичной ссылки оплаты — 32 байта base64url (43 символа). Выдаётся лениво при первом показе QR/ссылки; старые id инвойса на /pay больше не работают. */
+  payToken: optText,
   history: z.array(invoiceHistoryEntrySchema).max(20)
 });
 

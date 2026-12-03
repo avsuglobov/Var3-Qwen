@@ -8,10 +8,15 @@ import { exportSnapshotWithPrefs, importSnapshotWithPrefs } from "@/lib/server/p
  * и для БД-драйвера) + secrets.json (ключи и auth — права 0600, вне снимка и экспорта) в
  * .data/backups/. Расписание — тикер раз в минуту: если с последней копии прошло ≥24 ч,
  * создаётся новая; максимум 5 копий, старые удаляются (ротация). Формат копии — {version, time,
- * snapshot, secrets} одним JSON-файлом. Восстановление (POST /api/backups/restore) прогоняет
- * снимок через api.data.importJSON — валидные коллекции заменяются, битые отбрасываются;
- * secrets.json восстановлением не трогается (текущая сессия и ключи интеграций остаются
- * живыми), копия секретов лежит в файле для ручного восстановления при потере.
+ * snapshot, secrets} одним JSON-файлом. R4B (пункт 1.5): рядом с JSON-копией создаётся и
+ * физический бэкап БД db-backup-<ts>.sqlite (better-sqlite3 db.backup — консистентный
+ * онлайн-бэкап; драйвер без поддержки, например файловый, — пропускается молча).
+ * ВАЖНО: копия содержит зашифрованный secrets.json, но НЕ содержит master.key — храните
+ * master.key отдельно (AIWS_MASTER_KEY); без него восстановить ключи интеграций нельзя.
+ * Восстановление (POST /api/backups/restore) прогоняет снимок через api.data.importJSON —
+ * валидные коллекции заменяются, битые отбрасываются; secrets.json восстановлением
+ * не трогается (текущая сессия и ключи интеграций остаются живыми), копия секретов лежит
+ * в файле для ручного восстановления при потере.
  */
 
 const BACKUP_INTERVAL_MS = 24 * 60 * 60 * 1000;
@@ -39,12 +44,27 @@ export function listBackups(): { file: string; time: number; sizeBytes: number }
     .sort((a, b) => b.time - a.time);
 }
 
+/** Список физических копий БД (R4B): db-backup-<ts>.sqlite, новые сверху. */
+function listDbBackups(): { file: string; time: number }[] {
+  const dir = backupsDir();
+  if (!fs.existsSync(dir)) return [];
+  return fs
+    .readdirSync(dir)
+    .filter((f) => f.startsWith("db-backup-") && f.endsWith(".sqlite"))
+    .map((f) => ({ file: f, time: fs.statSync(path.join(dir, f)).mtimeMs }))
+    .sort((a, b) => b.time - a.time);
+}
+
 function backupFilePath(): string {
   // Уникальный суффикс: копии в одну миллисекунду не перезаписывают друг друга
   return path.join(backupsDir(), `backup-${Date.now()}-${randomUUID().slice(0, 6)}.json`);
 }
 
-/** Создать копию: снимок данных из store (работает для любого драйвера) + secrets.json. */
+/**
+ * Создать копию: снимок данных из store (работает для любого драйвера) + secrets.json
+ * (в копии он зашифрован, но master.key в копию НЕ попадает — хранить отдельно, см. шапку
+ * модуля) + физический бэкап БД для SQLite-драйвера (R4B). Возвращает имя JSON-копии.
+ */
 export async function createBackup(reason: "schedule" | "manual"): Promise<string | null> {
   let snapshot: string;
   try {
@@ -63,9 +83,22 @@ export async function createBackup(reason: "schedule" | "manual"): Promise<strin
   };
   const file = backupFilePath();
   fs.writeFileSync(file, JSON.stringify(payload), { mode: 0o600 });
-  // Ротация: оставляем последние BACKUP_KEEP копий
+  // R4B: физическая копия БД рядом с JSON-снимком. Драйвер без метода backup (файловый,
+  // e2e-режимы) — пропуск; сбой не мешает JSON-копии, но помечается в логе.
+  try {
+    const { getServerStore } = await import("@/lib/server/store");
+    const driver = getServerStore().driver;
+    if (typeof driver.backup === "function") {
+      const ok = await driver.backup(path.join(backupsDir(), `db-backup-${Date.now()}.sqlite`));
+      if (!ok) console.warn("[backups] физическая копия БД не создана (драйвер вернул отказ)");
+    }
+  } catch (e) {
+    console.warn("[backups] физическая копия БД не создана:", e instanceof Error ? e.message.slice(0, 200) : e);
+  }
+  // Ротация: оставляем последние BACKUP_KEEP копий (JSON и физические — независимо)
   const all = listBackups();
   for (const old of all.slice(BACKUP_KEEP)) fs.rmSync(path.join(backupsDir(), old.file), { force: true });
+  for (const old of listDbBackups().slice(BACKUP_KEEP)) fs.rmSync(path.join(backupsDir(), old.file), { force: true });
   return path.basename(file);
 }
 

@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { readCredentials, writeCredentials } from "@/lib/server/secrets";
 import type { BillingBlock } from "@/lib/integrations/types";
 import type { Invoice } from "@/lib/schemas";
@@ -7,6 +8,8 @@ import type { Invoice } from "@/lib/schemas";
  * (вне снимка и экспорта), маскирование для UI, проверка номера алгоритмом Луна,
  * сквозная нумерация счетов INV-0001. Полный биллинг — внешний сервис (решение этапа 7,
  * ROADMAP 31+); заглушка честно помечена в интерфейсе: оплата — ручной перевод.
+ * R4B (пункт 1.4): публичная ссылка оплаты строится по токену счёта (32 байта base64url),
+ * а не по внутреннему id — перебор/подбор старых идентификаторов на /pay не работает.
  */
 
 /** Цифры номера без пробелов и прочих разделителей. */
@@ -66,4 +69,38 @@ export function nextInvoiceNumber(invoices: Invoice[]): string {
 /** Запись в историю счёта (новая сверху, максимум 20 — движок ограничивает схемой). */
 export function historyEntry(now: string, actor: "owner" | "client", text: string): Invoice["history"][number] {
   return { t: now, actor, text: text.slice(0, 300) };
+}
+
+/* ------------------------------------------------------------ токены оплаты (R4B, пункт 1.4) */
+
+/** Формат токена оплаты: 32 байта base64url — ровно 43 символа [A-Za-z0-9_-]. */
+export const PAY_TOKEN_RE = /^[A-Za-z0-9_-]{43}$/;
+
+/**
+ * Токен публичной ссылки оплаты счёта. Ленивая миграция: у счёта, созданного до R4B (или
+ * выставленного без показа ссылки), токена нет — он генерируется (randomBytes 32 → base64url),
+ * сохраняется в записи счёта и возвращается. Повторные вызовы отдают тот же токен.
+ * null — счёта с таким id нет.
+ */
+export async function payTokenOf(invoiceId: string): Promise<string | null> {
+  const { getServerStore } = await import("@/lib/server/store");
+  const store = getServerStore();
+  const invoice = (await store.api.invoices.get(invoiceId)) ?? null;
+  if (!invoice) return null;
+  if (invoice.payToken && PAY_TOKEN_RE.test(invoice.payToken)) return invoice.payToken;
+  const token = randomBytes(32).toString("base64url");
+  await store.api.invoices.update(invoiceId, { payToken: token });
+  return token;
+}
+
+/**
+ * Счёт по токену публичной ссылки: совпадение по invoice.payToken. Любой неверный или старый
+ * идентификатор (включая внутренний id счёта) — null: на странице /pay это единое сообщение
+ * «Счёт не найден» без различения причин.
+ */
+export async function invoiceByPayToken(token: string): Promise<Invoice | null> {
+  if (!PAY_TOKEN_RE.test(token)) return null;
+  const { getServerStore } = await import("@/lib/server/store");
+  const invoices = await getServerStore().api.invoices.list();
+  return invoices.find((inv) => inv.payToken === token) ?? null;
 }

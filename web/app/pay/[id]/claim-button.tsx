@@ -4,11 +4,11 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 
 /**
- * Кнопка «Я оплатил» на публичной странице оплаты (этап 31): POST /api/billing/claim без входа
- * в приложение. После отметки счёт переходит в «ожидает подтверждения» — финальное решение за
+ * Кнопка «Я оплатил» на публичной странице оплаты (этап 31, R4B): POST /api/billing/claim без входа
+ * в приложение — в теле уходит токен счёта (внутренний id наружу не отдаётся). После отметки счёт переходит в «ожидает подтверждения» — финальное решение за
  * владельцем в Настройках → Биллинг. Повторное нажатие безвредно (маршрут идемпотентен).
  */
-export function ClaimButton({ invoiceId, disabled }: { invoiceId: string; disabled: boolean }) {
+export function ClaimButton({ token, disabled }: { token: string; disabled: boolean }) {
   const [state, setState] = useState<"idle" | "busy" | "done" | "error">("idle");
   const [message, setMessage] = useState("");
 
@@ -16,7 +16,7 @@ export function ClaimButton({ invoiceId, disabled }: { invoiceId: string; disabl
     setState("busy");
     setMessage("");
     try {
-      const res = await fetch("/api/billing/claim", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: invoiceId }) });
+      const res = await fetch("/api/billing/claim", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: token }) });
       const body = (await res.json().catch(() => null)) as { ok?: boolean; status?: string; message?: string } | null;
       if (res.ok && body?.ok) {
         setState("done");

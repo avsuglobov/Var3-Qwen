@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { credentialsFileSchema, type AiBlock, type AuthBlock, type CalendarBlock, type CredentialsFile, type EventsBlock, type MailBlock, type NotificationsBlock, type ReportsBlock, type TelegramBlock } from "@/lib/integrations/types";
+import { decryptValue, encryptValue, ENC_PREFIX } from "@/lib/server/crypto";
 
 /**
  * Хранилище ключей внешних сервисов (этап 8): файл `.data/secrets.json` рядом со снимком,
@@ -8,18 +9,30 @@ import { credentialsFileSchema, type AiBlock, type AuthBlock, type CalendarBlock
  * (tmp + rename, права 0600); чтение — каждый раз с диска без кеша: e2e удаляет файл между
  * шагами, а dev-сервер переживает ручные правки. Этап 12: рядом с ключами лежат курсоры
  * инкрементальной синхронизации — момент последнего успешного полного прогона по интеграции.
+ * R4B (пункт 1.5): файл шифруется ЦЕЛИКОМ AES-256-GCM (lib/server/crypto.ts) — на диске
+ * строка «enc:v1:…». Чтение принимает и плоский JSON (обратная совместимость, миграция
+ * при следующей записи); если мастер-ключ недоступен — в production ошибка, в dev
+ * предупреждение один раз и запись открытым текстом.
  */
 
 const SECRETS_FILE = "secrets.json";
+
+/** Предупреждение «пишем открытым текстом» — один раз за жизнь процесса (dev-режим). */
+let plainTextWarned = false;
 
 export function secretsPath(): string {
   return path.join(process.env.AIWS_DATA_DIR ?? path.join(process.cwd(), ".data"), SECRETS_FILE);
 }
 
-/** Читает файл секретов; файла нет или он бит — пустой набор (валидация отбрасывает мусор). */
+/**
+ * Читает файл секретов: «enc:v1:…» — расшифровывается целиком, плоский JSON — парсится как
+ * раньше (миграция на шифрование при следующей записи). Файла нет или он бит — пустой набор
+ * (валидация отбрасывает мусор).
+ */
 export function readCredentials(): CredentialsFile {
   try {
-    const parsed: unknown = JSON.parse(fs.readFileSync(secretsPath(), "utf8"));
+    const raw = fs.readFileSync(secretsPath(), "utf8");
+    const parsed: unknown = JSON.parse(raw.startsWith(ENC_PREFIX) ? decryptValue(raw) : raw);
     const file = credentialsFileSchema.safeParse(parsed);
     return file.success ? file.data : { version: 1, credentials: {} };
   } catch {
@@ -27,11 +40,31 @@ export function readCredentials(): CredentialsFile {
   }
 }
 
-/** Атомарно записывает файл секретов с правами 0600. */
+/**
+ * Атомарно записывает файл секретов с правами 0600, шифруя содержимое целиком (AES-256-GCM).
+ * Ключ недоступен: production — ошибка (секреты не пишутся открытым текстом), dev — один раз
+ * console.warn и запись открытым текстом (миграция на шифрование произойдёт, когда ключ
+ * появится: env AIWS_MASTER_KEY или созданный приложением master.key).
+ */
 export function writeCredentials(file: CredentialsFile): void {
   fs.mkdirSync(path.dirname(secretsPath()), { recursive: true });
+  let text: string;
+  try {
+    text = encryptValue(JSON.stringify(file));
+  } catch (e) {
+    if (process.env.NODE_ENV === "production") {
+      throw new Error(
+        `Секреты не записаны: мастер-ключ недоступен (${e instanceof Error ? e.message : "неизвестная ошибка"}) — задайте AIWS_MASTER_KEY или обеспечьте запись ${secretsPath()}`
+      );
+    }
+    if (!plainTextWarned) {
+      plainTextWarned = true;
+      console.warn("[secrets] мастер-ключ недоступен — secrets.json пишется ОТКРЫТЫМ ТЕКСТОМ (dev-режим):", e instanceof Error ? e.message : e);
+    }
+    text = JSON.stringify(file);
+  }
   const tmp = `${secretsPath()}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(file), { mode: 0o600 });
+  fs.writeFileSync(tmp, text, { mode: 0o600 });
   fs.renameSync(tmp, secretsPath());
 }
 
