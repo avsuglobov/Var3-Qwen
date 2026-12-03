@@ -69,14 +69,21 @@ async function main() {
     check("X-Robots-Tag: noindex на /pay", (headers.get("x-robots-tag") ?? "").includes("noindex"));
     check("Cache-Control: no-store на /pay", (headers.get("cache-control") ?? "").includes("no-store"));
 
-    // ---------- (d) rate limit публичной отметки оплаты: 30 ok, 31-й — 429
-    let lastOk = 0;
-    for (let i = 0; i < 30; i += 1) lastOk = (await post("/api/billing/claim", { id: token })).status;
-    check("30 запросов claim за минуту: 200 (первый sent→claimed, дальше идемпотентно)", lastOk === 200);
-    const over = await post("/api/billing/claim", { id: token });
-    const overBody = await over.json();
-    check("31-й запрос claim за минуту: 429 «Слишком много запросов» с Retry-After", over.status === 429 && String(overBody.message ?? overBody.error ?? "").includes("Слишком много запросов") && Number(over.headers.get("retry-after")) > 0);
-    check("ответ claim не кэшируется: Cache-Control: no-store", (over.headers.get("cache-control") ?? "").includes("no-store"));
+    // ---------- (d) rate limit оплаты через middleware (R5, пункт 1.3): окно 30/мин общее
+    // для /pay/* и /api/billing/claim — GET страницы выше уже потратил несколько слотов,
+    // поэтому крутит claim до первого 429 и проверяет честный 429 + Retry-After
+    let over = null;
+    let okClaims = 0;
+    for (let i = 0; i < 45 && !over; i += 1) {
+      const res = await post("/api/billing/claim", { id: token });
+      if (res.status === 200) okClaims += 1;
+      else if (res.status === 429) over = res;
+      else check(`claim: неожиданный статус ${res.status}`, false);
+    }
+    check("claim до исчерпания окна: были и 200 (идемпотентно), и 429", okClaims >= 20 && over !== null, JSON.stringify({ okClaims, got429: over !== null }));
+    const overBody = over ? await over.json() : {};
+    check("429 «Слишком много запросов» с Retry-After", over && String(overBody.message ?? overBody.error ?? "").includes("Слишком много запросов") && Number(over.headers.get("retry-after")) > 0);
+    check("ответ claim не кэшируется: Cache-Control: no-store", over && (over.headers.get("cache-control") ?? "").includes("no-store"));
 
     code = done("R4B: токены оплаты, заголовки /pay, rate limit");
   } catch (e) {

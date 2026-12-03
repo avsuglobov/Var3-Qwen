@@ -35,7 +35,8 @@ export const qk = {
   emails: ["emails"] as const,
   tgMessages: ["tgMessages"] as const,
   authStatus: ["authStatus"] as const,
-  users: ["users"] as const
+  users: ["users"] as const,
+  aiConfig: ["ai-config"] as const
 };
 
 export const useLeads = () => useQuery({ queryKey: qk.leads, queryFn: () => getApi().leads.list() });
@@ -1330,6 +1331,62 @@ export function useRestoreBackup() {
       // Восстановление подменило снимок — инвалидируем все известные коллекции
       for (const key of Object.values(qk)) void qc.invalidateQueries({ queryKey: key });
       void qc.invalidateQueries({ queryKey: ["backups"] });
+    }
+  });
+}
+
+/* ----------------------- ИИ-провайдер (R5, пункт 1.4) ----------------------- */
+
+/** Статус ИИ-провайдера: настроен ли, провайдер, модель и маска ключа (ключ не возвращается). */
+export function useAiStatus() {
+  return useQuery({
+    queryKey: qk.aiConfig,
+    queryFn: () =>
+      integrationFetch<{ configured: boolean; provider: string | null; model: string | null; baseUrl: string | null; apiKeyMask: string | null }>("/api/ai/status")
+  });
+}
+
+/** Сохранение конфигурации ИИ-провайдера (admin): пустой apiKey — оставить прежний ключ. */
+export function useSaveAiConfig() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { provider: "zai" | "openai"; baseUrl?: string; model?: string; apiKey?: string }) =>
+      integrationFetch<{ configured: boolean; provider: string; model: string | null; apiKeyMask: string | null }>("/api/ai/config", {
+        method: "PUT",
+        body: JSON.stringify(body)
+      }),
+    onSettled: () => void qc.invalidateQueries({ queryKey: qk.aiConfig })
+  });
+}
+
+/** «Проверить связь»: реальный минимальный вызов LLM на сервере, без перезапуска приложения. */
+export function useAiCheck() {
+  return useMutation({
+    mutationFn: () => integrationFetch<{ ok: boolean; provider?: string; model?: string | null; detail?: string; message?: string }>("/api/ai/check", { method: "POST" })
+  });
+}
+
+/** «Скачать полную копию» (admin, R5 пункт 1.5): свежая копия файлом (снимок + зашифрованный
+    secrets.json); ответ бинарный — fetch + Blob + ссылка download, а не authFetch(JSON). */
+export function useDownloadFullCopy() {
+  return useMutation({
+    mutationFn: async (): Promise<string> => {
+      const res = await fetch("/api/backups/download", { headers: { "content-type": "application/json" } });
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as { message?: string } | null;
+        throw new Error(body?.message ?? `Запрос не удался (HTTP ${res.status})`);
+      }
+      const name = res.headers.get("content-disposition")?.match(/filename="([^"]+)"/)?.[1] ?? "aiws-full-copy.json";
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+      return name;
     }
   });
 }

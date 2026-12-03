@@ -113,6 +113,18 @@ export async function restoreBackup(file: string): Promise<boolean> {
   return result.imported.length > 0;
 }
 
+/**
+ * Полная копия для скачивания (R5, пункт 1.5): свежая копия «manual» (снимок данных + БД +
+ * зашифрованный secrets.json одним JSON-файлом); master.key в копию не попадает — файл
+ * secrets.json на диске хранится шифротекстом «enc:v1:…», в копию идёт как есть. Возвращает
+ * имя и полный путь файла; null — снимок недоступен.
+ */
+export async function createFullCopyForDownload(): Promise<{ file: string; path: string } | null> {
+  const name = await createBackup("manual");
+  if (!name) return null;
+  return { file: name, path: path.join(backupsDir(), name) };
+}
+
 /** Момент последней копии (для тикера и UI); 0 — копий ещё не было. */
 export function lastBackupTime(): number {
   const all = listBackups();

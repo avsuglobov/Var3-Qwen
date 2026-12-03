@@ -11,7 +11,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "check:colors": "node scripts/check-hardcoded-colors.mjs",
-    "e2e": "npm run e2e:clean-start && npm run e2e:api && npm run e2e:shell && npm run e2e:overview && npm run e2e:agents && npm run e2e:dialogs && npm run e2e:crm && npm run e2e:leads && npm run e2e:docs && npm run e2e:tasks && npm run e2e:calendar && npm run e2e:ops && npm run e2e:training && npm run e2e:system && npm run e2e:a11y",
+    "e2e": "npm run e2e:clean-start && npm run e2e:api && npm run e2e:shell && npm run e2e:overview && npm run e2e:agents && npm run e2e:dialogs && npm run e2e:crm && npm run e2e:leads && npm run e2e:docs && npm run e2e:tasks && npm run e2e:calendar && npm run e2e:ops && npm run e2e:training && npm run e2e:system && npm run e2e:security-r4 && npm run e2e:security-r4b && npm run e2e:security-r5 && npm run e2e:a11y",
     "check": "npm run typecheck && npm run lint && npm run test && npm run check:colors",
     "e2e:api": "node e2e/api.check.mjs",
     "e2e:clean-start": "node e2e/clean-start.check.mjs",
@@ -30,7 +30,10 @@
     "e2e:system": "node e2e/system.check.mjs",
     "e2e:a11y": "node e2e/a11y.check.mjs",
     "e2e:security-r4": "node e2e/security-r4.check.mjs",
-    "admin:reset": "node scripts/reset-admin-password.mjs"
+    "admin:reset": "node scripts/reset-admin-password.mjs",
+    "e2e:security-r5": "node e2e/security-r5.check.mjs",
+    "e2e:security": "npm run e2e:security-r4 && npm run e2e:security-r4b && npm run e2e:security-r5",
+    "e2e:security-r4b": "node e2e/security-r4b.check.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

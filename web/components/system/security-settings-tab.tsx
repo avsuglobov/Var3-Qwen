@@ -5,7 +5,7 @@ import { ShieldCheck, ShieldOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorState } from "@/components/ui/state";
-import { useBackups, useCreateBackup, useKillSessions, useRestoreBackup, useSessions, useTotpAction, useTotpStatus } from "@/lib/api/hooks";
+import { useBackups, useCreateBackup, useDownloadFullCopy, useKillSessions, useRestoreBackup, useSessions, useTotpAction, useTotpStatus } from "@/lib/api/hooks";
 
 const FIELD = "h-9 w-32 rounded-sm border border-input bg-card px-2.5 text-sm focus-visible:outline-2 focus-visible:outline-ring";
 
@@ -36,6 +36,7 @@ export function SecuritySettingsTab() {
   const backupsQ = useBackups();
   const createBackup = useCreateBackup();
   const restore = useRestoreBackup();
+  const downloadCopy = useDownloadFullCopy();
   const [code, setCode] = useState("");
   const [regPassword, setRegPassword] = useState("");
   const [secret, setSecret] = useState<{ secret: string; otpauthUrl: string } | null>(null);
@@ -247,8 +248,25 @@ export function SecuritySettingsTab() {
           >
             Создать копию сейчас
           </Button>
+          {/* R5, пункт 1.5: скачивание полной копии (снимок базы + зашифрованный secrets.json,
+              master.key в файл не входит) — файл сохраняется в «Загрузки» браузера */}
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={downloadCopy.isPending}
+            onClick={() => downloadCopy.mutate(undefined, {
+              onSuccess: (name) => { setError(null); setNotice(`Полная копия скачана: ${name}`); },
+              onError: (err) => setError(err.message)
+            })}
+            data-testid="backups-download"
+          >
+            Скачать полную копию
+          </Button>
           <span className="text-xs text-muted-foreground">Последняя: {fmtTime(backupsQ.data?.lastBackupTime)}</span>
         </div>
+        <p className="text-xs text-muted-foreground" data-testid="backups-download-note">
+          Полная копия — один JSON-файл: снимок базы данных и зашифрованный secrets.json. master.key в копию не входит.
+        </p>
         {backups.length === 0 ? (
           <p className="text-xs text-muted-foreground" data-testid="backups-empty">Копий ещё нет — первая появится по расписанию или по кнопке.</p>
         ) : (

@@ -139,7 +139,9 @@ async function main() {
     const adminCookie = (first.headers.get("set-cookie") ?? "").split(";")[0];
     const eventsRes = await get("/api/events", { cookie: adminCookie });
     const eventsBody = await eventsRes.json();
-    const items = Array.isArray(eventsBody) ? eventsBody : (eventsBody.items ?? eventsBody.events ?? []);
+    // /api/events возвращает { notifications, ... } (этап 23); раньше тест искал items/events —
+    // из-за этого проверка всегда падала (R5: чтение приведено к реальной форме ответа)
+    const items = Array.isArray(eventsBody) ? eventsBody : (eventsBody.notifications ?? eventsBody.items ?? eventsBody.events ?? []);
     check("алерт «много неудачных попыток входа» в журнале и колокольчике", eventsRes.status === 200 && JSON.stringify(items).includes("неудачных попыток"));
   } finally {
     server.child.kill("SIGKILL");

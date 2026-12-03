@@ -67,8 +67,10 @@ export async function POST(req: Request) {
       writeAuthBlock(alerted.auth);
       if (alerted.alert) {
         // Перебор логина администратора с разных адресов — запись в колокольчик; пароли в текст не попадают.
+        // R5 (пункт 1.6): запись ЖДЁМ до ответа — критичное уведомление безопасности должно быть
+        // сохранено к моменту, когда клиент (и e2e) увидит ответ; шина сама гасит сбои доставки.
         const ips = distinctIpCountOf(alerted.auth, login || "-");
-        void emitEvent("auth.bruteforce", {
+        await emitEvent("auth.bruteforce", {
           text: `Много неудачных попыток входа: логин «${login}» перебирают с ${ips} разных IP-адресов за 15 минут`
         }).catch(() => { /* шина сама гасит сбои доставки */ });
       }

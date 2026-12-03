@@ -8,8 +8,9 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorState } from "@/components/ui/state";
-import { useAutoSync, useCompanyProfile, useIntegrationAction, useIntegrationRuns, useIntegrations, useSaveCompanyProfile, useSetAutoSync } from "@/lib/api/hooks";
+import { useAutoSync, useAuthStatus, useCompanyProfile, useIntegrationAction, useIntegrationRuns, useIntegrations, useSaveCompanyProfile, useSetAutoSync } from "@/lib/api/hooks";
 import { CredentialsDialog } from "@/components/system/credentials-dialog";
+import { AiProviderCard } from "@/components/system/ai-provider-card";
 import { adapterOf } from "@/lib/integrations/adapters";
 import type { IntegrationRun, IntegrationStatus } from "@/lib/integrations/types";
 import { applyConnectionStates, integrationRunStateText, integrationRunStateTone, integrationStatusText } from "@/lib/selectors/system";
@@ -45,8 +46,11 @@ export function IntegrationsView() {
   const save = useSaveCompanyProfile();
   const runsQ = useIntegrationRuns();
   const actionM = useIntegrationAction();
+  const authQ = useAuthStatus();
   const [feedback, setFeedback] = useState("");
   const [keysFor, setKeysFor] = useState<Integration | null>(null);
+  // Экран «ИИ-провайдера» — только admin (открытый режим демо/e2e без auth-блока — как admin).
+  const isAdmin = authQ.data?.mode === "open" || authQ.data?.user?.role === "admin";
 
   /** Действие адаптера: реальный вызов на сервере; итог связи ok:false — тоже результат. */
   const runAction = (id: string, action: "check" | "sync"): void => {
@@ -127,6 +131,9 @@ export function IntegrationsView() {
       </div>
 
       <CredentialsDialog key={keysFor?.id ?? "none"} open={keysFor !== null} integration={keysFor ?? effective[0]} onOpenChange={(next) => (next ? null : setKeysFor(null))} onSaved={(name) => setFeedback(`${name}: ключи сохранены`)} />
+
+      {/* R5, пункт 1.4: экран «ИИ-провайдера» — конфигурация LLM без правки secrets.json и без перезапуска */}
+      {isAdmin ? <AiProviderCard /> : null}
 
       <p className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
         <Plug className="size-3.5" aria-hidden />
