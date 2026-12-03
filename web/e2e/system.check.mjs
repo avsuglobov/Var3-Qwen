@@ -73,8 +73,8 @@ async function main() {
     const amocrm = await page.locator("[data-testid=integrations-card][data-int=int-amocrm]").innerText();
     check("amoCRM: «Синхронизация сделок и контактов», «Подключено»", amocrm.includes("Синхронизация сделок и контактов") && amocrm.includes("Подключено") && !amocrm.includes("Не подключено"));
     check("WhatsApp: «Не подключено»", (await page.locator("[data-testid=integrations-card][data-int=int-wa]").innerText()).includes("Не подключено"));
-    check("статусов «Подключено» — 4 (amoCRM, Bitrix24, Telegram, REST API)", (await page.locator("[data-testid=integrations-card]:has-text('Подключено')").filter({ hasNot: page.locator("text=Не подключено") }).count()) >= 4 && (await page.locator("[data-testid=integrations-card]").filter({ hasText: "Не подключено" }).count()) === 4);
-    check("у карточек «Подключить»/«Отключить» (этап 7), кнопка «Настроить» («скоро») не переносится (кнопка сайдбара «Настроить меню» — другое)", (await page.getByRole("button", { name: "Настроить", exact: true }).count()) === 0 && (await page.locator("[data-testid=integrations-toggle]").count()) === 8);
+    check("статусов «Подключено» — 3 (amoCRM, Bitrix24, REST API; R5: Telegram/Календари ушли в «В настройках» без бейджа подключения)", (await page.locator("[data-testid=integrations-card]:has-text('Подключено')").filter({ hasNot: page.locator("text=Не подключено") }).count()) >= 3 && (await page.locator("[data-testid=integrations-card]").filter({ hasText: "Не подключено" }).count()) === 3);
+    check("у карточек «Подключить»/«Отключить» (этап 7, теперь 6 — R5: Telegram/Календари управляются в «Настройках»), кнопки «Настроить»-exact нет («Настроить в „Настройках → …» — другое имя)", (await page.getByRole("button", { name: "Настроить", exact: true }).count()) === 0 && (await page.locator("[data-testid=integrations-toggle]").count()) === 6);
     await page.locator("[data-testid=integrations-request]").click();
     check("«Запросить интеграцию»: «Запрос интеграции отправлен (демо)»", (await page.locator("[data-testid=integrations-feedback]").innerText()).includes("Запрос интеграции отправлен"));
     // ---------- подключение/отключение с сохранением (этап 7)
@@ -103,8 +103,15 @@ async function main() {
     fs.rmSync(".data/secrets.json", { force: true });
     fs.rmSync(".data/integration-runs.json", { force: true });
     await open("/integrations");
-    check("этап 8: у трёх карточек кнопки адаптера (Ключи/Проверить/Синхронизировать), у пяти — «Адаптер появится позже»", (await page.locator("[data-testid=integrations-check]").count()) === 3 && (await page.locator("[data-testid=integrations-sync]").count()) === 3 && (await page.locator("[data-testid=integrations-keys]").count()) === 3 && (await page.locator("[data-testid=integrations-card]:has-text('Адаптер появится позже')").count()) === 5);
-    check("toggle-кнопки «Подключить/Отключить» не потерялись (8)", (await page.locator("[data-testid=integrations-toggle]").count()) === 8);
+    // R5, пункт 4: Telegram и Календари управляются в «Настройках» — карточки честно ведут туда,
+    // а не притворяются «В разработке»; «Адаптер появится позже» осталось у трёх нереализованных.
+    check("этап 8: у трёх карточек кнопки адаптера, у трёх «Адаптер появится позже» (R5: Telegram/Календари ушли в «В настройках»)", (await page.locator("[data-testid=integrations-check]").count()) === 3 && (await page.locator("[data-testid=integrations-sync]").count()) === 3 && (await page.locator("[data-testid=integrations-keys]").count()) === 3 && (await page.locator("[data-testid=integrations-card]:has-text('Адаптер появится позже')").count()) === 3);
+    check("R5: карточки Telegram и Календари — бейдж «В настройках», без «В разработке · Скоро», тумблера нет", (await page.locator("[data-testid=integrations-managed]").count()) === 2 && (await page.locator("[data-testid=integrations-card][data-int=int-tg]").innerText()).includes("В настройках") && !(await page.locator("[data-testid=integrations-card][data-int=int-tg]").innerText()).includes("Скоро") && (await page.locator("[data-testid=integrations-card][data-int=int-tg] [data-testid=integrations-toggle]").count()) === 0);
+    check("toggle-кнопки «Подключить/Отключить» — у шести карточек (8 минус Telegram/Календари, R5)", (await page.locator("[data-testid=integrations-toggle]").count()) === 6);
+    await page.locator("[data-testid=integrations-managed-open][data-int=int-tg]").click();
+    await page.waitForFunction(() => document.querySelector("[data-testid=settings-tab-telegram]")?.getAttribute("aria-pressed") === "true", { timeout: 8000 });
+    check("R5: «Настроить» с карточки Telegram открывает «Настройки → Telegram» (deep-link ?tab=telegram, вкладка активна)", page.url().includes("tab=telegram") && (await page.locator("[data-testid=settings-tab-telegram]").getAttribute("aria-pressed")) === "true");
+    await open("/integrations");
     await page.locator("[data-testid=integrations-keys][data-int=int-api]").click();
     await page.waitForSelector("[data-testid=integrations-keys-dialog]");
     check("диалог ключей: «Ключи — REST API», честное «хранятся на сервере» без имён файлов", (await page.locator("[data-testid=integrations-keys-dialog]").innerText()).includes("Ключи — REST API") && (await page.locator("[data-testid=integrations-keys-dialog]").innerText()).includes("хранятся на сервере") && !(await page.locator("[data-testid=integrations-keys-dialog]").innerText()).includes("secrets.json"));

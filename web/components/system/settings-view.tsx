@@ -26,7 +26,8 @@ import {
   SETTINGS_DEFAULTS,
   TARIFFS,
   importFeedback,
-  settingsTabGroups
+  settingsTabGroups,
+  type SettingsTab
 } from "@/lib/selectors/system";
 import { cn } from "@/lib/utils";
 import { USER_ROLES, userRoleLabel } from "@/lib/constants";
@@ -46,8 +47,11 @@ const FIELD = "h-9 w-full rounded-sm border border-input bg-card px-3 text-sm fo
  * Блок 3.2: вкладки — вертикальным боковым меню в четырёх группах (SETTINGS_TAB_GROUPS);
  * на мобильной ширине меню вверху с горизонтальным скроллом внутри групп.
  */
-export function SettingsView() {
-  const [tab, setTab] = useState(DEFAULT_SETTINGS_TAB);
+export function SettingsView({ initialTab }: { initialTab?: SettingsTab }) {
+  // Deep-link ?tab= (R5, пункт 4): начальная вкладка из URL, дальше — состояние клиента,
+  // как раньше (выбор вкладки URL не меняет). Страница валидирует значение и пересоздаёт
+  // вид по key при переходе по ссылкам между вкладками.
+  const [tab, setTab] = useState<SettingsTab>(initialTab ?? DEFAULT_SETTINGS_TAB);
   const channelsQ = useChannels();
   const profileQ = useCompanyProfile();
 
