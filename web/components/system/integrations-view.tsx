@@ -1,6 +1,7 @@
 "use client";
 
-import { Calendar, Code, FileText, KeyRound, MessageCircle, Phone, Plug, Plus, RefreshCw, Send } from "lucide-react";
+import { Calendar, Code, ExternalLink, FileText, KeyRound, MessageCircle, Phone, Plug, Plus, RefreshCw, Send } from "lucide-react";
+import Link from "next/link";
 import { useState } from "react";
 import { PageHeader } from "@/components/layout/page-header";
 import { Badge } from "@/components/ui/badge";
@@ -12,6 +13,7 @@ import { useAutoSync, useAuthStatus, useCompanyProfile, useIntegrationAction, us
 import { CredentialsDialog } from "@/components/system/credentials-dialog";
 import { AiProviderCard } from "@/components/system/ai-provider-card";
 import { adapterOf } from "@/lib/integrations/adapters";
+import { managedElsewhere } from "@/lib/integrations/managed";
 import type { IntegrationRun, IntegrationStatus } from "@/lib/integrations/types";
 import { applyConnectionStates, integrationRunStateText, integrationRunStateTone, integrationStatusText } from "@/lib/selectors/system";
 import { cn } from "@/lib/utils";
@@ -254,19 +256,29 @@ function IntegrationCard({
   // без адаптера диалог ключей и кнопки действий недоступны — включать нечего.
   const available = item.available;
   const adapter = adapterOf(item.id);
+  // R5, пункт 4: канал, настройка которого реализована во вкладке «Настроек» (Telegram,
+  // Календари) — карточка больше не претендует на «В разработке · Скоро», а ведёт туда.
+  const managed = managedElsewhere(item.id);
   return (
     // Не используем opacity для приглушения карточки без адаптера: полупрозрачность снижает
     // контраст всех текстов ниже WCAG AA (a11y-аудит R4). Состояние показываем пунктирной
-    // рамкой, бейджем «В разработке» и суффиксом «· Скоро» при полном контрасте.
+    // рамкой, бейджем и суффиксом при полном контрасте: «В разработке» — у ещё не
+    // реализованных, «В настройках» — у каналов, управление которыми живёт в «Настройках».
     <Card className={cn("h-full", !available && "border-dashed")} data-testid="integrations-card" data-int={item.id}>
       <CardContent className="flex h-full flex-col gap-2.5">
         <div className="flex min-w-0 items-center gap-2">
           <Icon className="size-5 shrink-0 text-muted-foreground" aria-hidden />
           <span className="min-w-0 truncate text-sm font-semibold">
             {item.name}
-            {available ? "" : " · Скоро"}
+            {available || managed ? "" : " · Скоро"}
           </span>
-          {!available ? <Badge variant="outline" className="shrink-0 text-xs">В разработке</Badge> : null}
+          {managed ? (
+            <Badge variant="outline" className="shrink-0 text-xs" data-testid="integrations-managed" data-int={item.id}>
+              В настройках
+            </Badge>
+          ) : !available ? (
+            <Badge variant="outline" className="shrink-0 text-xs">В разработке</Badge>
+          ) : null}
           <span className="flex-1" aria-hidden />
         </div>
         <p className="text-xs text-muted-foreground">{item.desc}</p>
@@ -288,30 +300,49 @@ function IntegrationCard({
             {run ? <RunLine run={run} /> : <p className="text-xs text-muted-foreground">Прогонов ещё не было</p>}
             <StatusLine status={status} />
           </div>
+        ) : managed ? (
+          <div className="space-y-2">
+            <p className="text-xs text-muted-foreground">{managed.hint}</p>
+            <Button variant="secondary" size="sm" asChild>
+              <Link href={`/settings?tab=${managed.tab}`} data-testid="integrations-managed-open" data-int={item.id}>
+                Настроить в «Настройках → {managed.label}»
+                <ExternalLink className="size-3.5" aria-hidden />
+              </Link>
+            </Button>
+          </div>
         ) : (
           <p className="text-xs text-muted-foreground">Адаптер появится позже — функция ещё в разработке</p>
         )}
         <div className="mt-auto flex min-w-0 items-center justify-between gap-2 pt-1">
-          <Badge variant="outline" className="text-xs">
-            <span className={cn("size-1.5 rounded-full", connected ? "bg-status" : "bg-muted-foreground")} aria-hidden />
-            {integrationStatusText(connected)}
-          </Badge>
-          <Button
-            variant="secondary"
-            size="sm"
-            aria-label={connected ? `Отключить ${item.name}` : `Подключить ${item.name}`}
-            data-testid="integrations-toggle"
-            data-int={item.id}
-            disabled={!available}
-            // У недоступной карточки кнопка заблокирована; disabled:opacity-100 отключает
-            // стандартное полупрозрачное затемнение (контраст падал ниже WCAG AA в пробе
-            // e2e) — «нажать нельзя» передают disabled, приглушённый токен-цвет и title.
-            className={cn(!available && "disabled:opacity-100 text-muted-foreground")}
-            title={available ? undefined : "Скоро — адаптер ещё в разработке"}
-            onClick={() => onToggle(item.id, !connected)}
-          >
-            {connected ? "Отключить" : "Подключить"}
-          </Button>
+          {managed ? (
+            <Badge variant="outline" className="text-xs">
+              <span className="size-1.5 rounded-full bg-muted-foreground" aria-hidden />
+              Управление в «Настройках»
+            </Badge>
+          ) : (
+            <>
+              <Badge variant="outline" className="text-xs">
+                <span className={cn("size-1.5 rounded-full", connected ? "bg-status" : "bg-muted-foreground")} aria-hidden />
+                {integrationStatusText(connected)}
+              </Badge>
+              <Button
+                variant="secondary"
+                size="sm"
+                aria-label={connected ? `Отключить ${item.name}` : `Подключить ${item.name}`}
+                data-testid="integrations-toggle"
+                data-int={item.id}
+                disabled={!available}
+                // У недоступной карточки кнопка заблокирована; disabled:opacity-100 отключает
+                // стандартное полупрозрачное затемнение (контраст падал ниже WCAG AA в пробе
+                // e2e) — «нажать нельзя» передают disabled, приглушённый токен-цвет и title.
+                className={cn(!available && "disabled:opacity-100 text-muted-foreground")}
+                title={available ? undefined : "Скоро — адаптер ещё в разработке"}
+                onClick={() => onToggle(item.id, !connected)}
+              >
+                {connected ? "Отключить" : "Подключить"}
+              </Button>
+            </>
+          )}
         </div>
       </CardContent>
     </Card>

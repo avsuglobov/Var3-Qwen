@@ -70,6 +70,16 @@ export type SettingsTab = (typeof SETTINGS_TABS)[number]["id"];
 
 export const DEFAULT_SETTINGS_TAB = "profile";
 
+/**
+ * Deep-link «Настроек» (R5, пункт 4: карточки-каналы в «Интеграциях» ведут на свою вкладку):
+ * /settings?tab=… открывает конкретную вкладку. Неизвестный или отсутствующий tab — undefined
+ * (профиль по умолчанию); легаси-таба «integrations» сюда не доходит — её перехватывает
+ * legacyRedirect() на страницу. Чистая функция — покрывается unit-тестом.
+ */
+export function initialSettingsTab(tab?: string | null): SettingsTab | undefined {
+  return SETTINGS_TABS.some((t) => t.id === tab) ? (tab as SettingsTab) : undefined;
+}
+
 /* ------------------------------------------- Группы вкладок (блок 3.2) */
 
 export interface SettingsTabGroup {
