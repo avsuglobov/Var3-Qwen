@@ -8,11 +8,12 @@
    Этап 9: синхронизация переносит данные — демо-источник int-demo (без сети, без карточки):
    3 лида с детерминированным id ext-demo-… попадают в снимок и канбан CRM, повторный
    синк идемпотентен (новых 0, обновлено 3), в интерфейсе адаптера нет.
-   Настройки: 7 вкладок, демо-значения
+   Настройки: вертикальное меню вкладок в 4 группах (блок 3.2), редирект старых адресов интеграций
+   (блок 3.1), демо-значения
    полей, роли, каналы (первые 3 акцентные), переключатели уведомлений (мышь и пробел), тариф:
    выбор и сохранение в профиле с перезагрузкой (этап 7), вкладка «Данные»: экспорт файла
    (валидный JSON версии 1), импорт с обратной связью, битый файл → ошибка, сброс к демо.
-   Помощь: карточка поддержки, чат обучения с ответом по сценарию («Помощь печатает…»),
+   Справка (блок 3.3: было «Помощь»): карточка поддержки, чат обучения с ответом по сценарию («Справка печатает…»),
    Enter отправляет, пустое — нет. Этап 16: /api/ai/status (без блока ai — не настроен,
    с блоком — configured и ключ только маской), /api/ai/reply (scripted-fallback с пометкой
    «не LLM», недоступный провайдер — честная 503 unavailable, после удаления блока — снова демо).
@@ -198,6 +199,18 @@ async function main() {
     // ================= Настройки
     await open("/settings");
     check("шапка: «Настройки», «Профиль, компания, роли, каналы, уведомления, тариф»", (await page.locator("h1").innerText()) === "Настройки" && /Профиль, компания, роли, каналы, уведомления, тариф/.test(await page.locator("main").innerText()));
+
+    // блок 3.1: старые адреса интеграций редиректят в единый раздел «Интеграции»
+    await page.goto(BASE + "/settings?tab=integrations", { waitUntil: "domcontentloaded" });
+    await page.waitForURL("**/integrations", { timeout: 8000 });
+    await page.waitForSelector("[data-testid=integrations-card]", { timeout: 8000 });
+    check("блок 3.1: /settings?tab=integrations редиректит на /integrations", new URL(page.url()).pathname === "/integrations");
+    await page.goto(BASE + "/settings/integrations", { waitUntil: "domcontentloaded" });
+    await page.waitForURL("**/integrations", { timeout: 8000 });
+    check("блок 3.1: /settings/integrations редиректит на /integrations", new URL(page.url()).pathname === "/integrations");
+    // блок 3.2: вертикальное меню вкладок — 15 кнопок в 4 некликабельных группах, активна «Профиль»
+    await open("/settings");
+    check("блок 3.2: меню вкладок вертикальное (nav), 4 группы, у групп нет кнопок — 15 вкладок", (await page.locator("[data-testid=settings-tabs]").evaluate((el) => el.tagName === "NAV" && el.querySelectorAll("button").length === 15 && el.querySelectorAll("[role=group]").length === 4)) === true && (await page.locator("[data-testid=settings-tab-profile]").getAttribute("aria-pressed")) === "true");
     check("вкладки: 15 после этапа 34 (добавлена «Вебхуки»), активна «Профиль»", (await page.locator("[data-testid=settings-tabs] button").count()) === 15 && (await page.locator("[data-testid=settings-tab-profile]").getAttribute("aria-pressed")) === "true");
     check("профиль: «ВВ», «demo@ai-workspace», «UTC+3 Москва»", (await page.locator("[data-testid=settings-field-name]").inputValue()) === "ВВ" && (await page.locator("[data-testid=settings-field-email]").inputValue()) === "demo@ai-workspace" && (await page.locator("[data-testid=settings-field-tz]").inputValue()) === "UTC+3 Москва");
     await page.locator("[data-testid=settings-tab-company]").click();
@@ -386,7 +399,7 @@ async function main() {
 
     // ================= Помощь
     await open("/help");
-    check("шапка: «Помощь», «Поддержка и чат обучения»", (await page.locator("h1").innerText()) === "Помощь" && /Поддержка и чат обучения/.test(await page.locator("main").innerText()));
+    check("шапка: «Справка» (блок 3.3: было «Помощь»), «Поддержка и чат обучения»", (await page.locator("h1").innerText()) === "Справка" && /Поддержка и чат обучения/.test(await page.locator("main").innerText()));
     const supportText = await page.locator("main").innerText();
     check("поддержка: «Чат с поддержкой» + «В разработке», «Email» + «Подключается на бэкенде», «База статей»", supportText.includes("Чат с поддержкой") && supportText.includes("В разработке") && supportText.includes("Подключается на бэкенде") && supportText.includes("База статей"));
     const initial = await page.locator("[data-testid=help-msg-ai]").first().innerText();
@@ -395,7 +408,7 @@ async function main() {
     await page.locator("[data-testid=help-send]").click();
     check("сообщение появилось в чате («Вы»)", (await page.locator("[data-testid=help-msg-human]").count()) === 1);
     await page.waitForSelector("[data-testid=help-typing]", { timeout: 2000 });
-    check("«Помощь печатает…» показано", true);
+    check("«Справка печатает…» показано (блок 3.3: было «Помощь»)", true);
     // этап 31: демо-сценарии ответов убраны — честное «в разработке»
     await page.waitForSelector("[data-testid=help-msg-ai]:has-text('в разработке')", { timeout: 3000 });
     check("этап 31: чат обучения отвечает «в разработке»", true);
@@ -413,7 +426,7 @@ async function main() {
     const wipPoints = await page.locator("[data-testid=help-status] li[data-testid^=help-status-]").count();
     check("блок честности: в реестре 12 пунктов (8 «В разработке» + 4 «Требует настройки»; аналитика ушла, веб-поиск добавлен)", wipPoints === 12);
     const statusText = await page.locator("[data-testid=help-status]").innerText();
-    check("этап 32/33: ключевые пункты «В разработке» — чат поддержки, профиль, биллинг, вебхуки (пункта про аналитику больше нет)", ["Чат с поддержкой", "Сохранение профиля учётной записи", "Внешний биллинг-сервис", "Входящие вебхуки"].every((s) => statusText.includes(s)) && !statusText.includes("Считаются на демо-выборке"));
+    check("этап 32/33: ключевые пункты «В разработке» — чат поддержки, профиль, биллинг, вебхуки (пункта про аналитику больше нет)", ["Чат с поддержкой", "Сохранение профиля учётной записи", "Внешний сервис выставления счетов", "Входящие вебхуки"].every((s) => statusText.includes(s)) && !statusText.includes("Считаются на демо-выборке"));
     check("этап 32: ключевые пункты «Требует настройки» — LLM, amoCRM, адаптеры, email поддержки", ["Ответы ИИ (LLM)", "Живая обкатка amoCRM", "Адаптеры части интеграций", "Email поддержки"].every((s) => statusText.includes(s)));
     check("этап 32/33: пояснения честные — без устаревших «вместе с разделом…»", !statusText.includes("вместе с разделом") && !statusText.includes("этап 34"));
 
@@ -826,7 +839,7 @@ async function main() {
     // этап 31: биллинг-заглушка — карта (маской), счёт, QR-SVG, публичная /pay/<id> с «Я оплатил», подтверждение владельцем
     await page.locator("[data-testid=settings-tab-billing]").click();
     await page.waitForSelector("[data-testid=billing-requisites]", { timeout: 8000 });
-    check("этап 31: вкладка «Биллинг» — честное состояние до настройки карты", (await page.locator("[data-testid=billing-card-empty]").count()) === 1);
+    check("этап 31: вкладка «Счета клиентам» (блок 3.3: было «Биллинг») — честное состояние до настройки карты", (await page.locator("[data-testid=billing-card-empty]").count()) === 1);
     await page.locator("[data-testid=billing-card-input]").fill("4242 4242 4242 4242");
     await page.locator("[data-testid=billing-holder-input]").fill("ООО Ромашка");
     await page.locator("[data-testid=billing-save]").click();
@@ -868,7 +881,7 @@ async function main() {
     check("нет внешних запросов", [...hosts].every((h) => /^(127\.0\.0\.1|localhost)(:\d+)?$/.test(h)), [...hosts].join(","));
     check("консоль: нет ошибок и предупреждений (hydration, React)" + (problems.length ? " [" + problems.slice(0, 3).join(" | ") + "]" : ""), problems.length === 0);
     await browser.close();
-    code = done("Интеграции, Настройки, Помощь");
+    code = done("Интеграции, Настройки, Справка");
   } catch (e) { console.error("e2e: сбой", e); }
   if (server) server.kill();
   process.exit(code);

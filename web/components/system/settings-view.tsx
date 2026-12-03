@@ -1,6 +1,7 @@
 "use client";
 
 import { AlertTriangle, Clock, Download, RefreshCw, Upload } from "lucide-react";
+import Link from "next/link";
 import { useRef, useState } from "react";
 import { PageHeader } from "@/components/layout/page-header";
 import { Badge } from "@/components/ui/badge";
@@ -23,11 +24,12 @@ import {
   NOTIFICATION_TOGGLES,
   ROLE_ACCESS,
   SETTINGS_DEFAULTS,
-  SETTINGS_TABS,
   TARIFFS,
-  importFeedback
+  importFeedback,
+  settingsTabGroups
 } from "@/lib/selectors/system";
 import { cn } from "@/lib/utils";
+import { USER_ROLES, userRoleLabel } from "@/lib/constants";
 import type { CompanyProfile } from "@/lib/schemas";
 
 const FIELD = "h-9 w-full rounded-sm border border-input bg-card px-3 text-sm focus-visible:outline-2 focus-visible:outline-ring";
@@ -41,6 +43,8 @@ const FIELD = "h-9 w-full rounded-sm border border-input bg-card px-3 text-sm fo
  * Этап 15: во вкладке «Профиль» кнопка «Заблокировать» завершает сессию — приложение
  * закрывается экраном входа. Этап 18: во вкладке «Роли» — управление учётными записями
  * (создание первого администратора, список, роли admin/manager/viewer, удаление).
+ * Блок 3.2: вкладки — вертикальным боковым меню в четырёх группах (SETTINGS_TAB_GROUPS);
+ * на мобильной ширине меню вверху с горизонтальным скроллом внутри групп.
  */
 export function SettingsView() {
   const [tab, setTab] = useState(DEFAULT_SETTINGS_TAB);
@@ -51,27 +55,48 @@ export function SettingsView() {
     <div className="min-w-0 space-y-6">
       <Header />
 
-      <div className="flex flex-wrap gap-1.5" data-testid="settings-tabs" role="group" aria-label="Разделы настроек">
-        {SETTINGS_TABS.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            aria-pressed={tab === t.id}
-            onClick={() => setTab(t.id)}
-            className={cn(
-              "inline-flex h-8 items-center rounded-chip border px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-ring",
-              tab === t.id ? "border-accent bg-accent-soft text-accent" : "border-border bg-card text-muted-foreground hover:text-foreground"
-            )}
-            data-testid={`settings-tab-${t.id}`}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
+      {/* Блок 3.2: вертикальное боковое меню вкладок в четырёх смысловых группах; заголовки
+          групп — некликабельные. На мобильной ширине меню вверху, вкладки групп — в
+          горизонтальном скролле (тот же список кнопок — доступность сохранена). Механика
+          выбора вкладки (состояние клиента) не изменилась. */}
+      <div className="flex min-w-0 flex-col gap-4 sm:flex-row sm:items-start sm:gap-6">
+        <nav data-testid="settings-tabs" aria-label="Разделы настроек" className="w-full shrink-0 sm:w-60">
+          <div className="flex gap-5 overflow-x-auto pb-1 sm:block sm:overflow-visible sm:pb-0">
+            {settingsTabGroups().map((g) => (
+              <div key={g.id} role="group" aria-label={g.label} className="min-w-max sm:min-w-0">
+                <div className="section-label whitespace-nowrap pb-1.5 pt-2">{g.label}</div>
+                <ul className="flex gap-1.5 sm:block sm:space-y-0.5 sm:gap-0">
+                  {g.tabs.map((t) => (
+                    <li key={t.id}>
+                      <button
+                        type="button"
+                        aria-pressed={tab === t.id}
+                        onClick={() => setTab(t.id)}
+                        className={cn(
+                          "inline-flex h-8 items-center whitespace-nowrap rounded-chip border px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-ring",
+                          "sm:h-9 sm:w-full sm:rounded-sm sm:px-3 sm:text-[13.5px]",
+                          tab === t.id
+                            ? "border-accent bg-accent-soft text-accent sm:border-transparent sm:bg-accent-soft sm:text-foreground"
+                            : "border-border bg-card text-muted-foreground hover:text-foreground sm:border-transparent sm:bg-transparent"
+                        )}
+                        data-testid={`settings-tab-${t.id}`}
+                      >
+                        {t.label}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+        </nav>
 
-      <Card className="max-w-[640px]">
-        <CardContent>{tab === "profile" ? <ProfileTab /> : tab === "company" ? <CompanyTab profileQ={profileQ} /> : tab === "roles" ? <RolesTab /> : tab === "channels" ? <ChannelsTab channelsQ={channelsQ} /> : tab === "notifications" ? <NotificationsTab /> : tab === "mail" ? <MailSettingsTab /> : tab === "telegram" ? <TelegramSettingsTab /> : tab === "calendar" ? <CalendarSettingsTab /> : tab === "workflows" ? <WorkflowsSettingsTab /> : tab === "api" ? <ApiSettingsTab /> : tab === "hooks" ? <HooksSettingsTab /> : tab === "security" ? <SecuritySettingsTab /> : tab === "billing" ? <BillingSettingsTab /> : tab === "tariff" ? <TariffTab profileQ={profileQ} /> : <DataTab />}</CardContent>
-      </Card>
+        <div className="min-w-0 flex-1">
+          <Card className="max-w-[640px]">
+            <CardContent>{tab === "profile" ? <ProfileTab /> : tab === "company" ? <CompanyTab profileQ={profileQ} /> : tab === "roles" ? <RolesTab /> : tab === "channels" ? <ChannelsTab channelsQ={channelsQ} /> : tab === "notifications" ? <NotificationsTab /> : tab === "mail" ? <MailSettingsTab /> : tab === "telegram" ? <TelegramSettingsTab /> : tab === "calendar" ? <CalendarSettingsTab /> : tab === "workflows" ? <WorkflowsSettingsTab /> : tab === "api" ? <ApiSettingsTab /> : tab === "hooks" ? <HooksSettingsTab /> : tab === "security" ? <SecuritySettingsTab /> : tab === "billing" ? <BillingSettingsTab /> : tab === "tariff" ? <TariffTab profileQ={profileQ} /> : <DataTab />}</CardContent>
+          </Card>
+        </div>
+      </div>
     </div>
   );
 }
@@ -210,7 +235,7 @@ function SecurityCard() {
       ) : null}
       {mode === "users" && status.data?.user ? (
         <p className="mb-3 text-[13px] text-muted-foreground" data-testid="settings-current-user">
-          Вы вошли как <b>{status.data.user.login}</b> — роль {status.data.user.role}.
+          Вы вошли как <b>{status.data.user.login}</b> — роль {userRoleLabel(status.data.user.role)}.
         </p>
       ) : null}
       {mode === "open" || mode === "pin" ? <BootstrapForm onFeedback={(t, k) => setFeedback({ text: t, kind: k })} pinMode={mode === "pin"} setupCodeRequired={!!status.data?.setupCodeRequired} /> : null}
@@ -288,7 +313,7 @@ function UsersAdmin({ onFeedback }: { onFeedback: (t: string, k: "status" | "ale
     create.mutate(
       { login, password, password2, role },
       {
-        onSuccess: (u) => { onFeedback(`Пользователь ${u.login} создан (роль ${u.role})`, "status"); setLogin(""); setPassword(""); setPassword2(""); setRole("viewer"); },
+        onSuccess: (u) => { onFeedback(`Пользователь ${u.login} создан (роль ${userRoleLabel(u.role)})`, "status"); setLogin(""); setPassword(""); setPassword2(""); setRole("viewer"); },
         onError: (e) => onFeedback(e.message, "alert")
       }
     );
@@ -297,7 +322,7 @@ function UsersAdmin({ onFeedback }: { onFeedback: (t: string, k: "status" | "ale
     patch.mutate(
       { id: u.id, role: next },
       {
-        onSuccess: (r) => onFeedback(`Роль ${r.login} изменена на ${r.role}; его сессии завершены`, "status"),
+        onSuccess: (r) => onFeedback(`Роль ${r.login} изменена на ${userRoleLabel(r.role)}; его сессии завершены`, "status"),
         onError: (e) => onFeedback(e.message, "alert")
       }
     );
@@ -315,7 +340,7 @@ function UsersAdmin({ onFeedback }: { onFeedback: (t: string, k: "status" | "ale
           <div key={u.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-border py-2 last:border-b-0" data-testid="settings-user-row" data-login={u.login}>
             <div className="min-w-0">
               <div className="text-[13.5px] font-medium">{u.login}</div>
-              <div className="text-xs text-muted-foreground">{u.role}</div>
+              <div className="text-xs text-muted-foreground">{userRoleLabel(u.role)}</div>
             </div>
             <div className="flex items-center gap-2">
               <select
@@ -325,9 +350,9 @@ function UsersAdmin({ onFeedback }: { onFeedback: (t: string, k: "status" | "ale
                 className="h-8 rounded-sm border border-input bg-card px-2 text-xs focus-visible:outline-2 focus-visible:outline-ring"
                 data-testid="settings-user-role"
               >
-                <option value="admin">admin</option>
-                <option value="manager">manager</option>
-                <option value="viewer">viewer</option>
+                {USER_ROLES.map((r) => (
+                  <option key={r.id} value={r.id}>{r.label}</option>
+                ))}
               </select>
               <Button variant="ghost" size="sm" disabled={del.isPending} onClick={() => onDelete(u)} data-testid="settings-user-delete">
                 Удалить
@@ -342,9 +367,9 @@ function UsersAdmin({ onFeedback }: { onFeedback: (t: string, k: "status" | "ale
         <input className={FIELD} type="password" autoComplete="new-password" placeholder="Пароль (от 10 знаков, с цифрой)" aria-label="Пароль нового пользователя" value={password} onChange={(e) => setPassword(e.target.value)} data-testid="settings-user-password" />
         <input className={FIELD} type="password" autoComplete="new-password" placeholder="Повторите пароль" aria-label="Повторите пароль нового пользователя" value={password2} onChange={(e) => setPassword2(e.target.value)} data-testid="settings-user-password2" />
         <select aria-label="Роль нового пользователя" value={role} onChange={(e) => setRole(e.target.value)} className={FIELD} data-testid="settings-user-role-new">
-          <option value="admin">admin</option>
-          <option value="manager">manager</option>
-          <option value="viewer">viewer</option>
+          {USER_ROLES.map((r) => (
+            <option key={r.id} value={r.id}>{r.label}</option>
+          ))}
         </select>
         <Button size="sm" disabled={create.isPending || !login || password.length < 10 || password2 !== password} onClick={onCreate} data-testid="settings-user-create-button">
           {create.isPending ? "Создаём…" : "Создать пользователя"}
@@ -375,6 +400,14 @@ function ChannelsTab({ channelsQ }: { channelsQ: { data?: { id: string; name: st
           </span>
         ))}
       </div>
+      {/* Блок 3.1: управление интеграциями — единый раздел «Интеграции»; здесь только краткая ссылка-переход. */}
+      <p className="mt-3 text-xs text-muted-foreground">
+        Ключи, тумблеры и статусы подключений — в разделе{" "}
+        <Link href="/integrations" className="text-accent underline underline-offset-2 hover:no-underline" data-testid="settings-channels-integrations-link">
+          «Интеграции»
+        </Link>
+        .
+      </p>
     </div>
   );
 }

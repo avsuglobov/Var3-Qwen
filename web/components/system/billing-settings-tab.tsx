@@ -12,8 +12,8 @@ import type { Invoice } from "@/lib/schemas";
 const FIELD = "h-9 w-full rounded-sm border border-input bg-card px-2.5 text-sm focus-visible:outline-2 focus-visible:outline-ring";
 
 /**
- * Вкладка «Биллинг» (этап 31): реквизиты карты владельца и счета. Это честная заглушка до
- * подключения внешнего биллинг-сервиса (решение этапа 7): оплата — ручной перевод по номеру
+ * Вкладка «Счета клиентам» (этап 31; до блока 3.3 — «Биллинг»): реквизиты карты владельца и счета. Это честная заглушка до
+ * подключения внешнего сервиса выставления счетов (решение этапа 7): оплата — ручной перевод по номеру
  * карты. Владелец указывает карту (хранится в secrets.json, в браузер уходит только маска),
  * выставляет счёт и делится QR-кодом; клиент по ссылке /pay/<id> видит реквизиты и отмечает
  * «Я оплатил», владелец подтверждает. Номер карты на публичной странице — реквизит перевода.
@@ -53,7 +53,7 @@ export function BillingSettingsTab() {
   }
   if (settingsQ.isError || invoicesQ.isError) {
     const err = settingsQ.isError ? settingsQ.error : invoicesQ.error;
-    return <ErrorState message={"Биллинг не загрузился: " + (err?.message ?? "ошибка")} onRetry={() => { void settingsQ.refetch(); void invoicesQ.refetch(); }} />;
+    return <ErrorState message={"Счета клиентам не загрузились: " + (err?.message ?? "ошибка")} onRetry={() => { void settingsQ.refetch(); void invoicesQ.refetch(); }} />;
   }
 
   const settings = settingsQ.data as BillingSettings;
@@ -102,9 +102,9 @@ export function BillingSettingsTab() {
   return (
     <div className="space-y-4">
       <div>
-        <p className="text-sm font-medium">Биллинг — оплата переводом по карте</p>
+        <p className="text-sm font-medium">Счета клиентам — оплата переводом по карте</p>
         <p className="text-xs text-muted-foreground">
-          Временная заглушка до подключения внешнего биллинг-сервиса: счёт выставляется здесь, клиент переводит деньги
+          Временная заглушка до подключения внешнего сервиса выставления счетов: счёт выставляется здесь, клиент переводит деньги
           по номеру карты и отмечает «Я оплатил» на странице оплаты, вы подтверждаете получение. Автосписаний нет —
           статус меняет человек.
         </p>

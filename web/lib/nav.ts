@@ -67,7 +67,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     label: "Ресурсы компании",
     items: [
       { id: "storage", label: "База знаний", description: "Описание компании и источники знаний", icon: Database, stage: 6 },
-      { id: "team", label: "Команда", description: "Цепочки AI-сотрудников", icon: GitBranch, stage: 7 },
+      { id: "team", label: "Цепочки", description: "Цепочки AI-сотрудников", icon: GitBranch, stage: 7 },
       { id: "supply", label: "Снабжение", description: "Запросы поставщикам и сводная таблица условий", icon: Truck, stage: 7 },
       { id: "training", label: "Обучение", description: "Программы, тесты и сертификаты", icon: GraduationCap, stage: 7 },
       { id: "analytics", label: "Аналитика", description: "Разбор диалогов и качество цепочки", icon: BarChart3, stage: 7 }
@@ -79,7 +79,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     items: [
       { id: "integrations", label: "Интеграции", description: "Подключение внешних сервисов и каналов", icon: Plug, stage: 8 },
       { id: "settings", label: "Настройки", description: "Профиль, компания, роли, каналы, уведомления, тариф", icon: Settings, stage: 8 },
-      { id: "help", label: "Помощь", description: "Поддержка и чат обучения", icon: HelpCircle, stage: 8 }
+      { id: "help", label: "Справка", description: "Поддержка и чат обучения", icon: HelpCircle, stage: 8 }
     ]
   }
 ] as const;
