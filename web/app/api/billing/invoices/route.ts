@@ -1,12 +1,15 @@
 import { ApiError } from "@/lib/api/types";
 import { guardApi } from "@/lib/server/auth";
-import { historyEntry, nextInvoiceNumber } from "@/lib/server/billing";
+import { historyEntry, nextInvoiceNumber, payTokenOf } from "@/lib/server/billing";
 import { errorResponse, readJsonBody } from "@/lib/server/store";
 
 /**
- * GET /api/billing/invoices — список счетов (новые сверху).
+ * GET /api/billing/invoices — список счетов (новые сверху). R4B: каждому счёту выдаётся
+ * payToken (ленивая миграция — генерируется при отсутствии и сохраняется), он нужен
+ * интерфейсу для построения публичной ссылки /pay/<токен> и QR-кода.
  * POST /api/billing/invoices {amountRub, purpose, leadId?} — выставить счёт (менеджер и выше);
- * счёт создаётся сразу в статусе sent «ожидает оплаты», номер — сквозной INV-NNNN.
+ * счёт создаётся сразу в статусе sent «ожидает оплаты», номер — сквозной INV-NNNN,
+ * в ответе уже есть payToken для ссылки/QR.
  */
 export async function GET(req: Request) {
   const denied = guardApi(req);
@@ -14,7 +17,11 @@ export async function GET(req: Request) {
   try {
     const { getServerStore } = await import("@/lib/server/store");
     const invoices = await getServerStore().api.invoices.list();
-    return Response.json({ items: [...invoices].reverse() });
+    // Ленивая миграция токенов: у каждого счёта в выдаче есть payToken (при отсутствии создаётся и persist-ится).
+    const items = await Promise.all(
+      [...invoices].reverse().map(async (inv) => ({ ...inv, payToken: await payTokenOf(inv.id) }))
+    );
+    return Response.json({ items });
   } catch (e) {
     return errorResponse(e);
   }
@@ -46,7 +53,9 @@ export async function POST(req: Request) {
       createdAt: now,
       history: [historyEntry(now, "owner", `Счёт выставлен на ${amount} ₽`)]
     });
-    return Response.json(created, { status: 201 });
+    // R4B: токен публичной ссылки выдаётся сразу — QR и ссылка доступны без отдельных миграций.
+    const payToken = await payTokenOf(created.id);
+    return Response.json({ ...created, payToken }, { status: 201 });
   } catch (e) {
     return errorResponse(e);
   }

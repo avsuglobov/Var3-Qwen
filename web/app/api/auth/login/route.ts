@@ -27,6 +27,10 @@ import { readAuthBlock, writeAuthBlock } from "@/lib/server/secrets";
  * старый вход по PIN: { pin } — сессия открывает API и Настройки, где создаётся первый администратор.
  * 2FA (этап 29): у пользователя включён TOTP — вход требует шестизначный код из аутентификатора
  * или одноразовый резервный код (R4A); использованный резервный код гасится, повторно не принимается.
+ * Вход по резервному коду помечается в ответе usedBackupCode: true — интерфейс показывает
+ * «Вход по резервному коду». После восстановления доступа скриптом admin:reset --reset-2fa
+ * (секрет TOTP сброшен, 2FA включена, выпущены новые резервные коды) вход возможен
+ * по паролю и резервному коду до повторного включения TOTP в Настройках.
  */
 export async function POST(req: Request) {
   try {
@@ -78,11 +82,12 @@ export async function POST(req: Request) {
     // Replay-защита TOTP: шаг использованного кода запоминается (totpLastStep), код этого или
     // более старого шага повторно не принимается. Резервный код при совпадении гасится —
     // повторно тот же код вход не открывает.
+    let usedBackupCode = false;
+    const needCode = (): Response =>
+      Response.json({ message: "Введите код из аутентификатора или резервный код", totpRequired: true }, { status: 401 });
     if (user.totpEnabled && user.totpSecret) {
       const code = typeof body.code === "string" ? body.code.trim() : "";
-      if (!code) {
-        return Response.json({ message: "Введите код из аутентификатора или резервный код", totpRequired: true }, { status: 401 });
-      }
+      if (!code) return needCode();
       const step = totpStepOf(user.totpSecret, code);
       if (step !== null && user.totpLastStep !== undefined && step <= user.totpLastStep) {
         await new Promise((resolve) => setTimeout(resolve, loginDelayMsOf(auth, login)));
@@ -96,13 +101,27 @@ export async function POST(req: Request) {
         }
         authNow = { ...auth, users: auth.users.map((u) => (u.id === user.id ? withConsumed : u)) };
         writeAuthBlock(authNow);
+        usedBackupCode = true;
       } else {
         authNow = { ...auth, users: auth.users.map((u) => (u.id === user.id ? { ...u, totpLastStep: step } : u)) };
         writeAuthBlock(authNow);
       }
+    } else if (user.totpEnabled && !user.totpSecret && (user.backupCodes ?? []).some((c) => !c.used)) {
+      // admin:reset --reset-2fa: секрет TOTP сброшен, вход — только по одноразовому резервному коду
+      // (печатался скриптом один раз при восстановлении доступа). До повторного включения TOTP.
+      const code = typeof body.code === "string" ? body.code.trim() : "";
+      if (!code) return needCode();
+      const withConsumed = tryConsumeBackupCode(user, code);
+      if (!withConsumed) {
+        await new Promise((resolve) => setTimeout(resolve, loginDelayMsOf(auth, login)));
+        return Response.json({ message: "Код не подошёл — введите резервный код из выпуска восстановления доступа", totpRequired: true }, { status: 401 });
+      }
+      authNow = { ...auth, users: auth.users.map((u) => (u.id === user.id ? withConsumed : u)) };
+      writeAuthBlock(authNow);
+      usedBackupCode = true;
     }
     const token = createSession(clearFails(authNow, login, ip), user.id);
-    return Response.json({ ok: true }, { headers: sessionCookieHeaders(token) });
+    return Response.json({ ok: true, ...(usedBackupCode ? { usedBackupCode: true } : {}) }, { headers: sessionCookieHeaders(token) });
   } catch (e) {
     return errorResponse(e);
   }

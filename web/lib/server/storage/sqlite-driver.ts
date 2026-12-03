@@ -93,6 +93,11 @@ export function createSqliteDriver(dataDir: string): StorageDriver {
       putStmt.run(STORAGE_KEY, garbage);
     },
     search: () => fts,
+    /**
+     * R4B (пункт 1.5): физический бэкап базы через better-sqlite3 db.backup — консистентная
+     * копия SQLite-файла (включая WAL-состояние) без остановки приложения.
+     */
+    backup: (destPath) => db.backup(destPath).then(() => true),
     close: () => db.close()
   };
 }

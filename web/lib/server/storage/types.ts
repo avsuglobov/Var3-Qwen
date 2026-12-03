@@ -24,6 +24,12 @@ export interface StorageDriver extends StorageLike {
   writeGarbage(garbage: string): void;
   /** Список ключей с префиксом (пользовательские настройки, lib/server/prefs.ts: `aiws-pref:*`). */
   keys(prefix: string): string[];
+  /**
+   * R4B (пункт 1.5): физическая копия носителя в destPath (SQLite — db.backup, консистентный
+   * онлайн-бэкап). null-опционально: драйверы без физической копии (файловый) метод не
+   * реализуют — бэкап JSON-снимка продолжает работать.
+   */
+  backup?(destPath: string): Promise<boolean>;
   /** Освобождение ресурсов (закрыть соединение SQLite). */
   close(): void;
 }

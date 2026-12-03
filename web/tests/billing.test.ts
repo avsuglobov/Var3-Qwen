@@ -66,8 +66,8 @@ afterEach(() => {
   delete process.env.AIWS_DATA_DIR;
 });
 
-/** Выставление счёта от админа; возвращает запись. */
-async function createInvoice(amountRub: number, purpose: string): Promise<{ id: string; number: string; status: string; amountRub: number }> {
+/** Выставление счёта от админа; возвращает запись (R4B: в ответе есть payToken публичной ссылки). */
+async function createInvoice(amountRub: number, purpose: string): Promise<{ id: string; number: string; status: string; amountRub: number; payToken?: string }> {
   const res = await invoicesPost(post("/api/billing/invoices", { amountRub, purpose }, { cookie: adminCookie }));
   expect(res.status).toBe(201);
   return (await res.json()) as { id: string; number: string; status: string; amountRub: number };
@@ -150,14 +150,15 @@ describe("Счета (этап 31)", () => {
 });
 
 describe("QR и публичная отметка оплаты (этап 31)", () => {
-  it("QR: SVG со ссылкой /pay/<id> из заголовков запроса; не существующий счёт — 404", async () => {
+  it("QR: SVG со ссылкой /pay/<токен>; не существующий счёт — 404", async () => {
     const inv = await createInvoice(900, "Доставка");
     const res = await invoiceQr(get(`/api/billing/invoices/${inv.id}/qr`, { cookie: adminCookie, host: "demo.local:3000", "x-forwarded-proto": "https" }), ctxOf(inv.id));
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toContain("image/svg+xml");
     const svg = await res.text();
     expect(svg).toContain("<svg");
-    expect(svg).toContain("viewBox=\"0 0 37 37\""); // URL ~40 байт → версия 3 (29 модулей + тихая зона)
+    // R4B: ссылка /pay/<токен> длиннее (43-символьный токен) → QR версии 5 (45 модулей с тихой зоной)
+    expect(svg).toContain("viewBox=\"0 0 45 45\"");
     // содержимое QR — матрица модулей, URL в текст не попадает; проверяем базу через сохранённый publicBaseUrl
     await billingPut(put("/api/billing/settings", { cardNumber: "4242424242424242", publicBaseUrl: "https://pay.example.com" }, { cookie: adminCookie }));
     const withBase = await invoiceQr(get(`/api/billing/invoices/${inv.id}/qr`, { cookie: adminCookie, host: "other.local" }), ctxOf(inv.id));
@@ -166,23 +167,27 @@ describe("QR и публичная отметка оплаты (этап 31)", (
     expect(missing.status).toBe(404);
   });
 
-  it("claim: sent → claimed, повтор идемпотентен, paid/cancelled — 409; не существующий — 404", async () => {
+  it("claim: sent → claimed, повтор идемпотентен, paid/cancelled — 409; не существующий — 404 (R4B: по токену, старый id — 400)", async () => {
     const inv = await createInvoice(1500, "Подписка");
+    expect(inv.payToken).toMatch(/^[A-Za-z0-9_-]{43}$/); // R4B: токен выдаётся сразу
+    const token = inv.payToken!;
     // без входа в приложение — маршрут публичный
-    const first = await claimPost(post("/api/billing/claim", { id: inv.id }));
+    const first = await claimPost(post("/api/billing/claim", { id: token }));
     expect(first.status).toBe(200);
     const firstBody = (await first.json()) as { ok: boolean; status: string };
     expect(firstBody).toEqual({ ok: true, status: "claimed" });
-    const again = await claimPost(post("/api/billing/claim", { id: inv.id }));
+    const again = await claimPost(post("/api/billing/claim", { id: token }));
     expect((await again.json()) as { status: string }).toEqual({ ok: true, status: "claimed" });
     const invoice = (await getServerStore().api.invoices.get(inv.id))!;
     expect(invoice.history[invoice.history.length - 1].actor).toBe("client");
     // владелец подтверждает — повторный claim отклоняется честно
     await invoicePatch(patchReq(`/api/billing/invoices/${inv.id}`, { status: "paid" }, { cookie: adminCookie }), ctxOf(inv.id));
-    const afterPaid = await claimPost(post("/api/billing/claim", { id: inv.id }));
+    const afterPaid = await claimPost(post("/api/billing/claim", { id: token }));
     expect(afterPaid.status).toBe(409);
-    expect((await claimPost(post("/api/billing/claim", { id: "inv-zzzzzz" }))).status).toBe(404);
+    expect((await claimPost(post("/api/billing/claim", { id: "a".repeat(43) }))).status).toBe(404);
     expect((await claimPost(post("/api/billing/claim", { id: "../etc/passwd" }))).status).toBe(400);
+    // R4B: старый внутренний id инвойса больше не открывает claim
+    expect((await claimPost(post("/api/billing/claim", { id: inv.id }))).status).toBe(400);
   });
 
   it("nextInvoiceNumber продолжает нумерацию после пропусков (LD-стиль)", () => {

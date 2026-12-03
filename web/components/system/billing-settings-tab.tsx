@@ -61,7 +61,9 @@ export function BillingSettingsTab() {
   const leads = leadsQ.data ?? [];
   const payUrl = (invoice: Invoice): string => {
     const origin = settings.publicBaseUrl || (typeof window !== "undefined" ? window.location.origin : "");
-    return `${origin.replace(/\/+$/, "")}/pay/${invoice.id}`;
+    // R4B: публичная ссылка — по токену счёта (список /api/billing/invoices выдаёт payToken);
+    // внутренний id на странице /pay больше не работает.
+    return `${origin.replace(/\/+$/, "")}/pay/${invoice.payToken ?? ""}`;
   };
 
   const saveRequisites = (): void => {
