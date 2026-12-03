@@ -26,7 +26,7 @@ export async function GET(req: Request, ctx: Ctx) {
     const headerHost = req.headers.get("x-forwarded-host") ?? req.headers.get("host") ?? "";
     const proto = req.headers.get("x-forwarded-proto") ?? (headerHost.startsWith("localhost") || headerHost.startsWith("127.") ? "http" : "https");
     const base = (billing?.publicBaseUrl ?? "").replace(/\/+$/, "") || (headerHost ? `${proto}://${headerHost}` : "");
-    if (!base) return new Response("Не удалось определить публичный адрес — укажите его в Настройках → Биллинг", { status: 400 });
+    if (!base) return new Response("Не удалось определить публичный адрес — укажите его в Настройках → «Счета клиентам»", { status: 400 });
     const svg = qrSvg(`${base}/pay/${encodeURIComponent(payToken)}`);
     return new Response(svg, {
       status: 200,

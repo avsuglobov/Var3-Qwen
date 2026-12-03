@@ -67,7 +67,7 @@ export default async function PayPage({ params }: { params: Promise<{ id: string
             </div>
           ) : digits.length === 0 ? (
             <p className="rounded-sm border border-border p-3 text-[12.5px] text-muted-foreground" data-testid="pay-no-requisites">
-              Реквизиты ещё не настроены — попросите продавца указать карту в Настройках → Биллинг.
+              Реквизиты ещё не настроены — попросите продавца указать карту в Настройках → «Счета клиентам».
             </p>
           ) : null}
 

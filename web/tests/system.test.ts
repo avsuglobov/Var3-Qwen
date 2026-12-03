@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ApiError, createLocalApi, createMemoryStorage } from "@/lib/api";
+import { USER_ROLES, userRoleLabel } from "@/lib/constants";
 import { INTEGRATIONS } from "@/lib/mock-data/reference";
 import { SEED_DATA } from "@/lib/mock-data/seed";
 import type { CompanyProfile } from "@/lib/schemas";
@@ -12,13 +13,14 @@ import {
   ROLE_ACCESS,
   SETTINGS_DEFAULTS,
   SETTINGS_TABS,
+  SETTINGS_TAB_GROUPS,
   TARIFFS,
   applyConnectionStates,
   importFeedback,
   integrationStatusText
 } from "@/lib/selectors/system";
 
-/* Финальная группа этапа 3 — «Интеграции, Настройки, Помощь» (sections2.js прототипа):
+/* Финальная группа этапа 3 — «Интеграции, Настройки, Справка» (sections2.js прототипа; блок 3.3 переименовал «Помощь»):
    справочник интеграций, вкладки «Настроек», переключатели уведомлений, экспорт/импорт/сброс
    данных, тексты чата обучения. */
 
@@ -38,10 +40,31 @@ describe("api: reference.integrations — справочник карточек 
 });
 
 describe("селекторы «Настроек» — вкладки и фикстуры прототипа", () => {
-  it("15 вкладок в порядке прототипа, по умолчанию «Профиль» (этап 21 добавил «Почту», этап 22 — «Telegram», этап 24 — «Календарь», этап 27 — «Автоматизации», этап 31 — «Биллинг», этап 34 — «Вебхуки»)", () => {
+  it("15 вкладок в порядке прототипа, по умолчанию «Профиль» (этап 21 добавил «Почту», этап 22 — «Telegram», этап 24 — «Календарь», этап 27 — «Автоматизации», этап 31 — «Биллинг» (блок 3.3 переименован в «Счета клиентам»), этап 34 — «Вебхуки»)", () => {
     expect(SETTINGS_TABS.map((t) => t.id)).toEqual(["profile", "company", "roles", "channels", "notifications", "mail", "telegram", "calendar", "workflows", "api", "hooks", "security", "billing", "tariff", "data"]);
-    expect(SETTINGS_TABS.map((t) => t.label)).toEqual(["Профиль", "Компания", "Роли", "Каналы", "Уведомления", "Почта", "Telegram", "Календарь", "Автоматизации", "Открытый API", "Вебхуки", "Безопасность", "Биллинг", "Тариф", "Данные"]);
+    expect(SETTINGS_TABS.map((t) => t.label)).toEqual(["Профиль", "Компания", "Роли", "Каналы", "Уведомления", "Почта", "Telegram", "Календарь", "Автоматизации", "Открытый API", "Вебхуки", "Безопасность", "Счета клиентам", "Тариф", "Данные"]);
     expect(DEFAULT_SETTINGS_TAB).toBe("profile");
+  });
+  it("блок 3.2: 4 группы вкладок — все вкладки попали ровно один раз, известные id, некликабельные заголовки", () => {
+    expect(SETTINGS_TAB_GROUPS.map((g) => [g.id, g.label])).toEqual([
+      ["account", "Аккаунт и доступ"],
+      ["channels", "Каналы"],
+      ["data", "Данные и автоматизация"],
+      ["service", "Сервис"]
+    ]);
+    const grouped = SETTINGS_TAB_GROUPS.flatMap((g) => g.tabs);
+    expect(grouped).toHaveLength(SETTINGS_TABS.length); // без дублей и без потерь
+    expect(new Set(grouped).size).toBe(grouped.length);
+    expect(new Set(grouped)).toEqual(new Set(SETTINGS_TABS.map((t) => t.id)));
+  });
+  it("блок 3.3: USER_ROLES — русские названия ролей для UI; id — значения API", () => {
+    expect(USER_ROLES.map((r) => [r.id, r.label])).toEqual([
+      ["admin", "Администратор"],
+      ["manager", "Менеджер"],
+      ["viewer", "Наблюдатель"]
+    ]);
+    expect(userRoleLabel("admin")).toBe("Администратор");
+    expect(userRoleLabel("nope")).toBe("nope"); // неизвестное значение — как есть, без выдумок
   });
   it("роли и доступ: Владелец/Менеджер/Бухгалтерия", () => {
     expect(ROLE_ACCESS).toEqual([
@@ -114,7 +137,7 @@ describe("сообщения вкладки «Данные» и чата обу�
   it("чат обучения: приветствие переименовано по правилу «AI-» (без «ИИ-»)", () => {
     expect(HELP_INITIAL).toContain("настроить AI-сотрудника");
     expect(HELP_INITIAL).not.toContain("ИИ-");
-    expect(HELP_WHO).toBe("Помощь");
+    expect(HELP_WHO).toBe("Справка"); // блок 3.3: «Помощь» → «Справка»
   });
 });
 

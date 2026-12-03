@@ -23,4 +23,9 @@ describe("навигация", () => {
     expect(findNavItem(DEFAULT_ROUTE)?.label).toBe("Обзор");
     expect(findNavItem("nope")).toBeUndefined();
   });
+  it("блок 3.3: переименованные подписи — «Цепочки» (id team не менялся), «Справка» (id help не менялся)", () => {
+    expect(findNavItem("team")?.label).toBe("Цепочки");
+    expect(findNavItem("help")?.label).toBe("Справка");
+    expect(findNavItem("integrations")?.label).toBe("Интеграции");
+  });
 });

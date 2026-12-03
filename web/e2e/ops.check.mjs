@@ -1,7 +1,7 @@
-/* ops.check.mjs — браузерные проверки разделов «Хранилище», «Команда», «Снабжение», «Аналитика»
+/* ops.check.mjs — браузерные проверки разделов «Хранилище», «Цепочки» (блок 3.3: было «Команда»), «Снабжение», «Аналитика»
    (этап 3, группа 7). Хранилище: описание компании сохраняется на сервере и переживает
    перезагрузку, переключатель «Искать в интернете» (role=switch, клавиатура), таблица источников
-   (типы PDF/Word/Excel/Сайт/API, бейдж «Индексировано» с точкой). Команда: шаблоны-чипы
+   (типы PDF/Word/Excel/Сайт/API, бейдж «Индексировано» с точкой). Цепочки: шаблоны-чипы
    (Услуги/Производство), цепочка узлов со стрелками, подсказка о передаче результата.
    Снабжение: запросы с статусом «Сводка готова» (точка), сводка условий без цен + предупреждение.
    Аналитика (этап 33): разбор и KPI — по реальным диалогам хранилища, детерминированные правила
@@ -91,9 +91,9 @@ async function main() {
     await open("/training");
     check("обучение: 4 карточки, у теста из материала нет «Демо», есть «Пройти тест»", (await page.locator("[data-testid=training-course-title]").count()) === 4 && (await page.locator("[data-testid=training-demo-badge]").count()) === 3 && (await page.locator("[data-testid=training-quiz-btn][data-course=cr-1]").count()) === 1);
 
-    // ================= Команда
+    // ================= Цепочки (блок 3.3: было «Команда»)
     await open("/team");
-    check("шапка: «Команда», «Конструктор цепочек AI-сотрудников» («ИИ-» переименованы)", (await page.locator("h1").innerText()) === "Команда" && (await page.locator("main").innerText()).includes("Конструктор цепочек AI-сотрудников"));
+    check("шапка: «Цепочки», «Конструктор цепочек AI-сотрудников» («ИИ-» переименованы)", (await page.locator("h1").innerText()) === "Цепочки" && (await page.locator("main").innerText()).includes("Конструктор цепочек AI-сотрудников"));
     check("шаблоны: чипы «Услуги» и «Производство», активен первый", (await page.locator("[data-testid=team-tpl]").count()) === 2 && (await page.locator("[data-testid=team-tpl][data-tpl=ch-services]").getAttribute("aria-pressed")) === "true");
     check("цепочка «Услуги»: Поддержка → Продажи → РОП (3 узла, 2 стрелки)", (await page.locator("[data-testid=team-node]").count()) === 3 && /Квалификация и КП/.test(await page.locator("[data-testid=team-chain]").innerText()) && /Контроль качества/.test(await page.locator("[data-testid=team-chain]").innerText()));
     await page.locator("[data-testid=team-tpl][data-tpl=ch-prod]").click();

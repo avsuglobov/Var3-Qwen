@@ -9,6 +9,7 @@ import { ErrorState } from "@/components/ui/state";
 import { Switch } from "@/components/ui/switch";
 import { useApiAudit, useApiKeys, useCreateApiKey, useDeleteApiKey, useToggleApiKey, type ApiAuditEntry } from "@/lib/api/hooks";
 import { V1_RATE_LIMIT } from "@/lib/selectors/system";
+import { userRoleLabel } from "@/lib/constants";
 
 const FIELD = "h-9 w-full rounded-sm border border-input bg-card px-2.5 text-sm focus-visible:outline-2 focus-visible:outline-ring";
 
@@ -118,7 +119,7 @@ export function ApiSettingsTab() {
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-medium">{k.name}</span>
                 <span className="block text-xs text-muted-foreground">
-                  <span className="font-data">{k.prefix}…</span> · владелец {k.ownerLogin} ({k.ownerRole}) · создан {fmtTime(k.createdAt)} · использован {fmtTime(k.lastUsedAt)}
+                  <span className="font-data">{k.prefix}…</span> · владелец {k.ownerLogin} ({userRoleLabel(k.ownerRole)}) · создан {fmtTime(k.createdAt)} · использован {fmtTime(k.lastUsedAt)}
                 </span>
               </span>
               <Badge variant="outline" className={k.enabled ? "text-status" : "text-muted-foreground"}>

@@ -2,7 +2,7 @@ import type { IntegrationRunState } from "@/lib/integrations/types";
 import type { Integration } from "@/lib/schemas";
 
 /**
- * Чистые функции и константы финальной группы этапа 3 — «Интеграции, Настройки, Помощь»:
+ * Чистые функции и константы финальной группы этапа 3 — «Интеграции, Настройки, Справка» (блок 3.3: «Помощь» → «Справка»):
  * данные захардкожены в разделах прототипа (sections2.js integrations()/settings()/help()),
  * поэтому портируются как есть, а не через сид data.js.
  */
@@ -44,7 +44,7 @@ export function applyConnectionStates(
 
 /* ----------------------------------------------------------- Настройки */
 
-/** Вкладки «Настроек» — порядок и подписи tabs[] прототипа (settingsTab по умолчанию «profile»). Этап 21 добавил «mail», этап 22 — «telegram». */
+/** Вкладки «Настроек» — порядок и подписи tabs[] прототипа (settingsTab по умолчанию «profile»). Этап 21 добавил «mail», этап 22 — «telegram». Блок 3.3: «Биллинг» переименован в «Счета клиентам». */
 /** Лимит открытого API (этап 28): запросов в минуту на ключ (дубль V1_RATE_LIMIT сервера — проверяется тестом). */
 export const V1_RATE_LIMIT = 60;
 
@@ -61,7 +61,7 @@ export const SETTINGS_TABS = [
   { id: "api", label: "Открытый API" },
   { id: "hooks", label: "Вебхуки" },
   { id: "security", label: "Безопасность" },
-  { id: "billing", label: "Биллинг" },
+  { id: "billing", label: "Счета клиентам" },
   { id: "tariff", label: "Тариф" },
   { id: "data", label: "Данные" }
 ] as const;
@@ -69,6 +69,42 @@ export const SETTINGS_TABS = [
 export type SettingsTab = (typeof SETTINGS_TABS)[number]["id"];
 
 export const DEFAULT_SETTINGS_TAB = "profile";
+
+/* ------------------------------------------- Группы вкладок (блок 3.2) */
+
+export interface SettingsTabGroup {
+  /** Стабильный id группы (не роут). */
+  id: string;
+  /** Заголовок группы — некликабельный. */
+  label: string;
+  /** id вкладок в порядке показа; все вкладки SETTINGS_TABS попадают ровно один раз. */
+  tabs: readonly SettingsTab[];
+}
+
+/**
+ * Группировка вкладок «Настроек» для вертикального бокового меню (блок 3.2). Состав подобран
+ * по фактическому списку вкладок; сами вкладки и их порядок внутри группы не меняют механики
+ * выбора (состояние клиента), меняется только визуальная структура.
+ */
+export const SETTINGS_TAB_GROUPS: readonly SettingsTabGroup[] = [
+  { id: "account", label: "Аккаунт и доступ", tabs: ["profile", "company", "roles", "security", "api"] },
+  { id: "channels", label: "Каналы", tabs: ["channels", "mail", "telegram", "calendar"] },
+  { id: "data", label: "Данные и автоматизация", tabs: ["workflows", "hooks", "data"] },
+  { id: "service", label: "Сервис", tabs: ["notifications", "billing", "tariff"] }
+] as const;
+
+/** Группы с подписями вкладок: группы → вкладки; вкладка без группы — ошибка сборки списка (для теста). */
+export function settingsTabGroups(): { id: string; label: string; tabs: { id: SettingsTab; label: string }[] }[] {
+  return SETTINGS_TAB_GROUPS.map((g) => ({
+    id: g.id,
+    label: g.label,
+    tabs: g.tabs.map((tab) => {
+      const def = SETTINGS_TABS.find((t) => t.id === tab);
+      if (!def) throw new Error(`Неизвестная вкладка «${tab}» в группе «${g.id}»`);
+      return { id: def.id, label: def.label };
+    })
+  }));
+}
 
 export interface RoleAccessRow {
   role: string;
@@ -124,13 +160,13 @@ export function importFeedback(dropped: number): string {
     : "Данные импортированы";
 }
 
-/* ----------------------------------------------------------- Помощь */
+/* ----------------------------------------------------------- Справка (бывш. «Помощь», блок 3.3) */
 
 /** Каждая строка переименована по правилу «AI-» вместо «ИИ-» (scripts/ai-naming.mjs, этап 3). */
 export const HELP_INITIAL = "Спросите, как настроить AI-сотрудника или подключить канал.";
 
-/** Автор ответов чата обучения (bindChat("helpInput", …, "Помощь", …) прототипа). */
-export const HELP_WHO = "Помощь";
+/** Автор ответов чата обучения (bindChat("helpInput", …, "Справка", …) прототипа). Блок 3.3: «Помощь» → «Справка». */
+export const HELP_WHO = "Справка";
 
 /** Ответ поддержки без сценария — fallback bindChat прототипа (scriptedReply отвечает по ключевым словам). */
 export const HELP_FALLBACK_REPLY = "Вот краткое руководство по этому вопросу (демо).";
