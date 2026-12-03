@@ -65,11 +65,11 @@ async function main() {
     await open();
     check("перезагрузка: имя компании сохранено", (await page.locator("[data-testid=storage-name]").inputValue()) === "ООО «Тест-торг»");
     const sw = page.locator("[data-testid=storage-websearch]");
-    check("переключатель «Искать в интернете»: role=switch, включён по умолчанию", (await sw.getAttribute("role")) === "switch" && (await sw.getAttribute("aria-checked")) === "true");
-    await sw.click();
-    check("клик переключает (aria-checked=false)", (await sw.getAttribute("aria-checked")) === "false");
+    check("переключатель «Искать в интернете»: role=switch, честно выключен и заблокирован (веб-поиск в разработке)", (await sw.getAttribute("role")) === "switch" && (await sw.getAttribute("aria-checked")) === "false" && (await sw.getAttribute("aria-disabled")) === "true");
+    await sw.click({ force: true });
+    check("клик не переключает заблокированный тумблер (aria-checked=false)", (await sw.getAttribute("aria-checked")) === "false");
     await sw.focus(); await page.keyboard.press("Space");
-    check("пробел переключает с клавиатуры (aria-checked=true)", (await sw.getAttribute("aria-checked")) === "true");
+    check("пробел тоже не переключает (aria-checked=false)", (await sw.getAttribute("aria-checked")) === "false");
     const row1 = await page.locator("[data-testid=storage-row][data-source=ks-1]").innerText();
     check("источник ks-1: «Описание продукта.pdf», тип PDF, бейдж «Индексировано»", row1.includes("Описание продукта.pdf") && row1.includes("PDF") && row1.includes("Индексировано"));
     const row4 = await page.locator("[data-testid=storage-row][data-source=ks-4]").innerText();
@@ -113,7 +113,7 @@ async function main() {
     // ================= Аналитика
     await open("/analytics");
     check("шапка: «Аналитика», «Разбор диалогов и оценка качества цепочки»; бейджа «Демо» больше нет", (await page.locator("h1").innerText()) === "Аналитика" && (await page.locator("main").innerText()).includes("Разбор диалогов и оценка качества цепочки") && !(await page.locator("main").innerText()).includes("Считаются на демо-выборке"));
-    check("этап 33: KPI по реальным диалогам — 3 диалога без нарушений: качество 100%, нарушений 0, эскалаций 1", (await page.locator("[data-testid=analytics-kpi-quality]").innerText()) === "100%" && (await page.locator("[data-testid=analytics-kpi-violations]").innerText()) === "0" && (await page.locator("[data-testid=analytics-kpi-escalations]").innerText()) === "1");
+    check("этап 33: KPI по реальным диалогам — 3 диалога без нарушений: качество 100% с выборкой, нарушений 0, эскалаций 1", (await page.locator("[data-testid=analytics-kpi-quality-value]").innerText()).includes("100%") && (await page.locator("[data-testid=analytics-kpi-quality-value]").innerText()).includes("3 диалога") && (await page.locator("[data-testid=analytics-kpi-violations]").innerText()) === "0" && (await page.locator("[data-testid=analytics-kpi-escalations]").innerText()) === "1");
     check("разбор: 3 строки демо-сидов, все «ОК», у cv-1 показан режим «ИИ отвечает»", (await page.locator("[data-testid=analytics-row]").count()) === 3 && (await page.locator("[data-testid=analytics-row][data-conv=cv-1]").innerText()).includes("ОК") && (await page.locator("[data-testid=analytics-row][data-conv=cv-1]").innerText()).includes("ИИ отвечает"));
     // этап 33: диалог-нарушение создаётся через API (последнее сообщение — от клиента без ответа)
     const viold = { id: "cv-e2e", contactName: "Клиент Э", channel: "site", agentId: "ag-support", mode: "ai", unread: 1, lastPreview: "Есть скидка?", lastTime: "12:00", messages: [{ from: "client", text: "Есть скидка?", time: "11:58" }, { from: "ai", text: "Тарифы отправили.", time: "11:59" }, { from: "client", text: "А для 8 человек?", time: "12:00" }], context: { who: "Клиент Э", channel: "Сайт", history: "Первое обращение", nextStep: "Ответить", files: 0 } };
@@ -124,13 +124,13 @@ async function main() {
     await page.waitForFunction(() => /Пересчитано в \d{2}:\d{2}/.test(document.querySelector("[data-testid=analytics-feedback]")?.textContent ?? ""), { timeout: 8000 });
     const recalcText = await page.locator("[data-testid=analytics-feedback]").innerText();
     check("после пересчёта: «Пересчитано в ЧЧ:ММ — лидов: 6, диалогов: 4»", recalcText.includes("лидов: 6") && recalcText.includes("диалогов: 4"));
-    check("этап 33: пересчёт нашёл нарушение — качество 75%, нарушений 1", (await page.locator("[data-testid=analytics-kpi-quality]").innerText()) === "75%" && (await page.locator("[data-testid=analytics-kpi-violations]").innerText()) === "1");
+    check("этап 33: пересчёт нашёл нарушение — качество 75% с выборкой, нарушений 1", (await page.locator("[data-testid=analytics-kpi-quality-value]").innerText()).includes("75%") && (await page.locator("[data-testid=analytics-kpi-quality-value]").innerText()).includes("4 диалога") && (await page.locator("[data-testid=analytics-kpi-violations]").innerText()) === "1");
     const rowV = await page.locator("[data-testid=analytics-row][data-conv=cv-e2e]").innerText();
     check("cv-e2e «Нарушение»: нет ответа на последнее сообщение, нет встречного вопроса", rowV.includes("Нарушение") && rowV.includes("Нет ответа на последнее сообщение клиента") && rowV.includes("Нет встречного вопроса на вопрос клиента"));
     const delRes = await fetch(BASE + "/api/collections/conversations/cv-e2e", { method: "DELETE" });
     check("диалог-нарушение удалён (200)", delRes.ok);
     await open("/analytics");
-    check("после удаления: снова 3 диалога, качество 100%", (await page.locator("[data-testid=analytics-row]").count()) === 3 && (await page.locator("[data-testid=analytics-kpi-quality]").innerText()) === "100%");
+    check("после удаления: снова 3 диалога, качество 100%", (await page.locator("[data-testid=analytics-row]").count()) === 3 && (await page.locator("[data-testid=analytics-kpi-quality-value]").innerText()).includes("100%"));
     await page.locator("[data-testid=rop-input]").fill("какая цена тарифа?");
     await page.locator("[data-testid=rop-send]").click();
     check("сообщение появилось в чате («Вы»)", (await page.locator("[data-testid=rop-msg-human]").count()) === 1);

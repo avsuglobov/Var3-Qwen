@@ -136,7 +136,7 @@ export function HelpView() {
         <CardContent>
           <h2 className="section-label mb-3">Статус функций</h2>
           <p className="mb-4 text-xs text-muted-foreground">
-            Честный инвентарь ограничений версии (этап 32) — единый реестр <code className="font-data text-[13px]">lib/wip.ts</code>: пометки в разделах приложения читаются из него же.
+            Честный инвентарь ограничений версии — единый реестр статусов функций: пометки в разделах приложения читаются из него же.
           </p>
           <div className="grid min-w-0 gap-5 lg:grid-cols-2" data-testid="help-status">
             <StatusGroup label="В разработке" items={WIP_FEATURES} testId="help-status-wip" />

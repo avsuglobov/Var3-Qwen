@@ -267,7 +267,7 @@ function BootstrapForm({ onFeedback, pinMode, setupCodeRequired }: { onFeedback:
           ? "Верный PIN подтверждает право настроить вход; после создания администратора PIN отключается совсем."
           : setupCodeRequired
             ? "Код установки выведен в консоль сервера при старте (docker compose logs app) — он одноразовый и подтверждает право создать первого администратора."
-            : "Пароль от 10 знаков с хотя бы одной цифрой; хранится только scrypt-хэш (.data/secrets.json)."}
+            : "Пароль от 10 знаков с хотя бы одной цифрой; на сервере хранится только хэш — сам пароль нигде не сохраняется."}
       </p>
     </div>
   );
@@ -554,7 +554,7 @@ function EventsBusSection() {
     <div className="space-y-2 border-t pt-3" data-testid="settings-events-bus">
       <div className="section-label">Шина событий</div>
       <p className="text-xs text-muted-foreground">
-        События платформы приходят в колокольчик; webhook — POST JSON на приёмники (подпись и ретраи — следующий этап); письма — тумблеры SMTP выше.
+        События платформы приходят в колокольчик; вебхук — уведомления POST-запросом на приёмники (подпись и повторные доставки — в разработке); письма — тумблеры SMTP выше.
       </p>
       <div className="space-y-2">
         {state.codes.map((c) => (
@@ -686,7 +686,7 @@ function CalendarSettingsTab() {
   return (
     <div className="space-y-3.5" data-testid="settings-calendar">
       <p className="text-xs text-muted-foreground">
-        CalDAV (RFC 4791): события публикуются на сервер (PUT) и загружаются из него (REPORT) по UID; Google Calendar API — отдельный OAuth-сервис, в этапе 24 честно не поддержан. Дедлайны задач напоминают через шину (письмо — тумблер «Дедлайн задачи» в «Уведомлениях»).
+        CalDAV (RFC 4791): события публикуются на сервер (PUT) и загружаются из него (REPORT) по UID; Google Calendar API — отдельный OAuth-сервис, пока не поддержан. Дедлайны задач напоминают через шину (письмо — тумблер «Дедлайн задачи» в «Уведомлениях»).
       </p>
       {state.accounts.length === 0 ? (
         <p className="text-[13px] text-muted-foreground" data-testid="settings-caldav-empty">
@@ -934,7 +934,7 @@ function DataTab() {
         </div>
         <p className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
           <AlertTriangle className="size-3.5" aria-hidden />
-          Данные хранятся на сервере приложения (.data/db.json), формат файла совместим с прототипом.
+          Данные хранятся на сервере приложения — они переживают перезагрузку и не теряются при закрытии браузера.
         </p>
       </div>
     </div>

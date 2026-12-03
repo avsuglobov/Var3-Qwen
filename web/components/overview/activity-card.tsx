@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/state";
+import { PercentWithSample } from "@/components/analytics/percent-with-sample";
 import { useActivity } from "@/lib/api/hooks";
 
 /** Recharts тяжёлый (~120 КБ): грузится отдельным чанком после первой отрисовки страницы. */
@@ -15,9 +16,11 @@ const ActivityChart = dynamic(() => import("@/components/charts/activity-chart")
 export function ActivityCard() {
   const q = useActivity();
   const hasData = !!q.data && q.data.some((d) => d.ai > 0 || d.human > 0);
-  // доля обращений, обработанных ИИ за неделю: сумма ai / (сумма ai + сумма human), в процентах
+  // доля обращений, обработанных ИИ за неделю: сумма ai / (сумма ai + сумма human), в процентах;
+  // рядом — размер выборки (честный процент с выборкой, компонент percent-with-sample)
   const totals = q.data?.reduce((acc, d) => ({ ai: acc.ai + d.ai, human: acc.human + d.human }), { ai: 0, human: 0 });
   const aiPercent = totals && totals.ai + totals.human > 0 ? Math.round((totals.ai / (totals.ai + totals.human)) * 100) : null;
+  const aiSample = totals ? totals.ai + totals.human : 0;
   return (
     <Card data-testid="activity">
       <CardHeader>
@@ -32,7 +35,12 @@ export function ActivityCard() {
           <EmptyState title="Пока нет активности" hint="График появится, когда AI-сотрудники начнут отвечать клиентам." />
         ) : (
           <>
-            {aiPercent !== null && <p className="text-sm text-muted-foreground">ИИ обработал {aiPercent}% обращений за неделю</p>}
+            {aiPercent !== null && (
+              /* Честный процент: рядом — размер выборки, при малой выборке — пометка «мало данных». */
+              <p className="text-sm text-muted-foreground">
+                ИИ обработал за неделю <PercentWithSample percent={aiPercent} sample={aiSample} unit={["обращение", "обращения", "обращений"]} testId="activity-ai-percent" />
+              </p>
+            )}
             <ActivityChart data={q.data} />
           </>
         )}

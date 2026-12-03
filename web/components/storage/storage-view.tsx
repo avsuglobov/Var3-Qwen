@@ -12,6 +12,7 @@ import { ErrorState } from "@/components/ui/state";
 import { MaterialTestDialog } from "@/components/storage/material-test-dialog";
 import { useCompanyProfile, useCourses, useKnowledgeSources, useSaveCompanyProfile } from "@/lib/api/hooks";
 import { SOURCE_TYPE_LABEL, sourceStatusTone, sourceTypeOf, type SourceType } from "@/lib/selectors/storage";
+import { wipItem } from "@/lib/wip";
 import { cn } from "@/lib/utils";
 import type { Course } from "@/lib/schemas";
 
@@ -34,7 +35,7 @@ export function StorageView() {
   const sourcesQ = useKnowledgeSources();
   const coursesQ = useCourses();
   const save = useSaveCompanyProfile();
-  const [webSearch, setWebSearch] = useState(true);
+  const [webSearch] = useState(false); // честное состояние: реализации веб-поиска нет — тумблер заблокирован (реестр lib/wip.ts)
   const [name, setName] = useState("");
   const [about, setAbout] = useState("");
   const [audience, setAudience] = useState("");
@@ -116,16 +117,18 @@ export function StorageView() {
         <Card>
           <CardContent>
             <div className="section-label mb-3">Дополнительно</div>
+            {/* Блок «честность интерфейса»: реализации веб-поиска нет (реестр lib/wip.ts, id web-search) —
+                тумблер показывается выключенным и заблокированным, а не создаёт видимость работы. */}
             <div className="flex items-center justify-between gap-3">
               <div className="min-w-0">
                 <div className="text-[13.5px] font-medium">Искать в интернете</div>
-                <div className="text-xs text-muted-foreground">При отсутствии ответа в базе</div>
+                <div className="text-xs text-muted-foreground">При отсутствии ответа в базе — {wipItem("web-search").marker}</div>
               </div>
-              <Switch checked={webSearch} onCheckedChange={setWebSearch} label="Искать в интернете" testId="storage-websearch" />
+              <Switch checked={webSearch} onCheckedChange={() => undefined} disabled label="Искать в интернете" testId="storage-websearch" />
             </div>
             <p className="mt-3 inline-flex items-center gap-1.5 text-xs text-muted-foreground">
               <Globe className="size-3.5" aria-hidden />
-              ИИ подмешивает веб-результаты с пометкой источника
+              Веб-поиск ещё в разработке — ответы строятся на базе знаний компании.
             </p>
           </CardContent>
         </Card>

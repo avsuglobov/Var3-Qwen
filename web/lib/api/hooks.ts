@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getApi } from "@/lib/api";
-import type { IntegrationRun } from "@/lib/integrations/types";
+import type { IntegrationRun, IntegrationStatus } from "@/lib/integrations/types";
 import type { Agent, CompanyProfile, Conversation, Course, Document, Lead, OnboardingStep, Task, WorkflowRule } from "@/lib/schemas";
 
 /** Ключи запросов. Все данные приходят через интерфейс Api (localStorage сейчас, REST потом). */
@@ -358,9 +358,13 @@ async function integrationFetch<T>(url: string, init?: RequestInit): Promise<T> 
   return body as T;
 }
 
-/** Журнал прогонов интеграций: новые сверху (успех/ошибка, HTTP-статус, время, задержка). */
+/** Журнал прогонов интеграций: новые сверху (успех/ошибка, HTTP-статус, время, задержка)
+    плюс честные статусы карточек из того же журнала — statuses[id] (блок «честность интерфейса»). */
 export const useIntegrationRuns = () =>
-  useQuery({ queryKey: qk.integrationRuns, queryFn: () => integrationFetch<{ runs: IntegrationRun[] }>("/api/integrations/runs") });
+  useQuery({
+    queryKey: qk.integrationRuns,
+    queryFn: () => integrationFetch<{ runs: IntegrationRun[]; statuses: Record<string, IntegrationStatus> }>("/api/integrations/runs")
+  });
 
 /** «Проверить связь» / «Синхронизировать»: реальный вызов адаптера на сервере, журнал обновляется. */
 export function useIntegrationAction() {

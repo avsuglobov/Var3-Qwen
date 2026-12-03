@@ -17,7 +17,7 @@ export const ru = {
   },
   theme: { label: "Тема оформления", light: "Светлая", dark: "Тёмная", system: "Системная", toggle: "Переключить тему" },
   nav: { label: "Основная навигация", drawerTitle: "Меню" },
-  placeholder: { soon: "Раздел появится на этапе", reference: "Эталон поведения: демо-прототип, раздел", demo: "Демо", wip: "В разработке" }
+  placeholder: { soon: "Раздел появится позже", reference: "Эталон поведения: демо-прототип, раздел", demo: "Демо", wip: "В разработке" }
 } as const;
 
 export type Dictionary = typeof ru;

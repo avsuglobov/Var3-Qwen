@@ -145,7 +145,7 @@ export function TelegramSettingsTab() {
           ))}
         </ul>
       )}
-      <p className="text-xs text-muted-foreground">Лимиты исходящих — 60 сообщений в час на бота, не чаще 1 сообщения в 3 секунды в один чат (решение этапа 22; сброс счётчиков — при перезапуске сервера).</p>
+      <p className="text-xs text-muted-foreground">Лимиты исходящих — 60 сообщений в час на бота, не чаще 1 сообщения в 3 секунды в один чат (сброс счётчиков — при перезапуске сервера).</p>
 
       <div className="space-y-2 border-t pt-3">
         <div className="section-label">{editingId ? "Правка бота" : "Новый бот"}</div>
@@ -166,7 +166,7 @@ export function TelegramSettingsTab() {
       </div>
 
       <div className="space-y-2 border-t pt-3">
-        <div className="section-label">Фоновый опрос (long polling)</div>
+        <div className="section-label">Фоновый опрос</div>
         <div className="flex flex-wrap items-center gap-2">
           <input className={`${FIELD} w-28`} type="text" inputMode="numeric" aria-label="Интервал опроса, секунд" value={intervalValue}
             onChange={(e) => setIntervalSec(e.target.value)} data-testid="settings-tg-interval" />
@@ -174,7 +174,8 @@ export function TelegramSettingsTab() {
           <Button size="sm" variant="secondary" data-testid="settings-tg-interval-save" onClick={saveInterval} disabled={saveSettings.isPending}>Сохранить интервал</Button>
         </div>
         <p className="text-xs text-muted-foreground">
-          Первый запуск бота ставит offset-курсор на конец очереди — накопившаяся история в CRM не заливается. Транспорт: long polling; webhook заявлен в конфигурации как задел (не реализован в этапе 22).
+          Первый запуск бота начинает с новых сообщений — накопившаяся история в CRM не заливается. Новые сообщения подгружаются
+          автоматически; приём сообщений через webhook появится позже.
         </p>
       </div>
 

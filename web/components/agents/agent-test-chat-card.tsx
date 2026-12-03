@@ -66,7 +66,7 @@ export function AgentTestChatCard({ agentId }: { agentId: string }) {
     <div className="space-y-3">
       {aiStatus?.configured ? (
         <p className="text-xs text-muted-foreground" data-testid="test-chat-ai-note">
-          Ответы через LLM ({aiStatus.model ? `модель ${aiStatus.model}` : aiStatus.provider}); ключ провайдера — блок ai в secrets.json, в браузере виден только маской.
+          Ответы через LLM ({aiStatus.model ? `модель ${aiStatus.model}` : aiStatus.provider}); ключ провайдера задаётся в Настройках → API и в браузере виден только маской.
         </p>
       ) : (
         <p className="flex items-center gap-1.5 text-xs text-muted-foreground" data-testid="test-chat-ai-note">

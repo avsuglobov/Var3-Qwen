@@ -1,7 +1,7 @@
 "use client";
 
 import { AlertTriangle, RefreshCw, Send } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { PageHeader } from "@/components/layout/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -16,6 +16,7 @@ import { managerActivity, salesConversions, salesFunnel } from "@/lib/selectors/
 import { useAgents, useReportsSettings, useSendReportNow, useSetReportInterval } from "@/lib/api/hooks";
 import { funnelBarTone } from "@/lib/selectors/sales";
 import { nowTime } from "@/lib/selectors/dialogs";
+import { PercentWithSample } from "@/components/analytics/percent-with-sample";
 import { useConversations, useLeads } from "@/lib/api/hooks";
 import { cn } from "@/lib/utils";
 
@@ -128,7 +129,10 @@ export function AnalyticsView() {
       ) : null}
 
       <div className="grid gap-4 md:grid-cols-3">
-        <Kpi label="Качество цепочки" hint="Доля диалогов без нарушений скрипта (по реальным диалогам)" testId="analytics-kpi-quality" value={kpis.quality} />
+        <Kpi label="Качество цепочки" hint="Доля диалогов без нарушений скрипта (по реальным диалогам)" testId="analytics-kpi-quality" value={
+          /* Честный процент: рядом — размер выборки, при малой выборке — пометка «мало данных». */
+          <PercentWithSample percent={kpis.qualityPercent} sample={kpis.qualitySample} unit={["диалог", "диалога", "диалогов"]} className="text-2xl leading-tight" testId="analytics-kpi-quality-value" />
+        } />
         <Kpi label="Нарушений скрипта" hint="Диалоги с нарушением — правила в строках разбора ниже" testId="analytics-kpi-violations" value={String(kpis.violations)} />
         <Kpi label="Эскалаций к человеку" hint="Лиды с пометкой «Эскалация» (правило согласования)" testId="analytics-kpi-escalations" value={String(kpis.escalations)} />
       </div>
@@ -189,7 +193,7 @@ export function AnalyticsView() {
               </table>
             </div>
             )}
-            <p className="mt-2 text-xs text-muted-foreground">Правила скрипта (этап 33): сотрудник отвечает на последнее сообщение клиента; на вопрос клиента есть встречный вопрос; клиент не пишет 2+ сообщения подряд без ответа. Имена менеджеров в диалогах не хранятся — разбор по диалогам, режим — кто отвечает сейчас.</p>
+            <p className="mt-2 text-xs text-muted-foreground">Правила скрипта: сотрудник отвечает на последнее сообщение клиента; на вопрос клиента есть встречный вопрос; клиент не пишет 2+ сообщения подряд без ответа. Имена менеджеров в диалогах не хранятся — разбор по диалогам, режим — кто отвечает сейчас.</p>
           </CardContent>
         </Card>
 
@@ -298,7 +302,10 @@ function SalesSection({ leads, convs, agents }: { leads: ReturnType<typeof useLe
             {conv.map((c) => (
               <div key={c.label} className="min-w-0">
                 <div className="text-xs text-muted-foreground">{c.label}</div>
-                <div className="text-lg font-semibold" data-testid={`sales-conv-${c.label.split(" ")[0]}`}>{c.rate}</div>
+                {/* Честный процент: рядом — размер выборки, при малой выборке — пометка «мало данных». */}
+                <div data-testid={`sales-conv-${c.label.split(" ")[0]}`}>
+                  <PercentWithSample percent={c.percent} sample={c.sample} unit={["лид", "лида", "лидов"]} className="text-lg font-semibold" />
+                </div>
               </div>
             ))}
           </div>
@@ -407,7 +414,7 @@ function ReportsSection({ reports, isLoading, onInterval, onSend, feedback }: {
   );
 }
 
-function Kpi({ label, hint, testId, value }: { label: string; hint: string; testId: string; value: string }) {
+function Kpi({ label, hint, testId, value }: { label: string; hint: string; testId: string; value: ReactNode }) {
   return (
     <Card>
       <CardContent>

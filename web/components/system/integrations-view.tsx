@@ -11,8 +11,8 @@ import { ErrorState } from "@/components/ui/state";
 import { useAutoSync, useCompanyProfile, useIntegrationAction, useIntegrationRuns, useIntegrations, useSaveCompanyProfile, useSetAutoSync } from "@/lib/api/hooks";
 import { CredentialsDialog } from "@/components/system/credentials-dialog";
 import { adapterOf } from "@/lib/integrations/adapters";
-import type { IntegrationRun } from "@/lib/integrations/types";
-import { applyConnectionStates, integrationStatusText } from "@/lib/selectors/system";
+import type { IntegrationRun, IntegrationStatus } from "@/lib/integrations/types";
+import { applyConnectionStates, integrationRunStateText, integrationRunStateTone, integrationStatusText } from "@/lib/selectors/system";
 import { cn } from "@/lib/utils";
 import { Switch } from "@/components/ui/switch";
 import type { Integration } from "@/lib/schemas";
@@ -85,6 +85,8 @@ export function IntegrationsView() {
   const items = integrationsQ.data ?? [];
   const effective = applyConnectionStates(items, profileQ.data?.connections);
   const runs = runsQ.data?.runs ?? [];
+  // Честные статусы из журнала прогонов (сервер считает по истории запусков, а не по ключам).
+  const statuses = runsQ.data?.statuses ?? {};
 
   /** Переключение состояния: в профиль сохраняются явные состояния всех интеграций справочника. */
   const toggle = (id: string, next: boolean): void => {
@@ -114,6 +116,7 @@ export function IntegrationsView() {
             key={it.id}
             item={it}
             run={runs.find((r) => r.integrationId === it.id) ?? null}
+            status={statuses[it.id] ?? null}
             onToggle={toggle}
             onKeys={() => setKeysFor(it)}
             onAction={runAction}
@@ -128,9 +131,9 @@ export function IntegrationsView() {
       <p className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
         <Plug className="size-3.5" aria-hidden />
         Состояние подключения сохраняется в данных приложения. «Проверить связь» и «Синхронизировать» выполняют реальные
-        HTTP-запросы через сервер; ключи вводятся вручную («Ключи») и хранятся в .data/secrets.json — в браузер отдаётся только маска.
-        Тумблер «Автосинхронизация» включает прогоны планировщиком каждые 15 минут (состояние — в secrets.json), такие прогоны
-        в журнале помечены «(авто)».
+        HTTP-запросы через сервер; ключи вводятся вручную («Ключи»), хранятся только на сервере и в браузер отдаётся только маска.
+        Тумблер «Автосинхронизация» включает прогоны планировщиком каждые 15 минут, такие прогоны в журнале помечены «(авто)».
+        Статус карточки — из журнала прогонов: время последней синхронизации и последняя ошибка видны прямо в карточке.
       </p>
     </div>
   );
@@ -181,9 +184,44 @@ function AutoSyncRow({ id, name, onResult }: { id: string; name: string; onResul
   );
 }
 
+/** Время последнего прогона для карточки: дата и время (прогоны бывают и старше суток). */
+function runTimeOf(at: number | null): string {
+  return at === null ? "—" : new Date(at).toLocaleString("ru-RU", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+}
+
+/**
+ * Честная строка статуса карточки (блок «честность интерфейса»): состояние из журнала
+ * прогонов («Работает» / «Ошибка» / «Не запускалась» / «Давно не запускалась»), время
+ * последнего прогона и — при ошибке — текст последней ошибки отдельной строкой.
+ * Статус не только цветом: рядом со словом точка, а текст ошибки виден целиком.
+ */
+function StatusLine({ status }: { status: IntegrationStatus | null }) {
+  if (!status) {
+    return <p className="text-xs text-muted-foreground" data-testid="integrations-status">Статус загружается…</p>;
+  }
+  const tone = integrationRunStateTone(status.state);
+  return (
+    <div className="space-y-1" data-testid="integrations-status">
+      <p className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+        <span className={cn("size-1.5 shrink-0 rounded-full", tone === "status" ? "bg-status" : tone === "critical" ? "bg-critical" : "bg-muted-foreground")} aria-hidden />
+        <span className="min-w-0 truncate">
+          {integrationRunStateText(status.state)}
+          {status.lastRunAt !== null ? ` · последний прогон: ${runTimeOf(status.lastRunAt)}` : " — ещё не запускалась"}
+        </span>
+      </p>
+      {status.lastError ? (
+        <p className="min-w-0 truncate text-xs text-critical" title={status.lastError.message} data-testid="integrations-status-error">
+          Ошибка: {status.lastError.message}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 function IntegrationCard({
   item,
   run,
+  status,
   onToggle,
   onKeys,
   onAction,
@@ -192,6 +230,7 @@ function IntegrationCard({
 }: {
   item: Integration;
   run: IntegrationRun | null;
+  status: IntegrationStatus | null;
   onToggle: (id: string, next: boolean) => void;
   onKeys: () => void;
   onAction: (id: string, action: "check" | "sync") => void;
@@ -200,13 +239,20 @@ function IntegrationCard({
 }) {
   const Icon = INTEGRATION_ICON[item.icon] ?? Plug;
   const connected = item.connected;
+  // available — честная пометка из справочника (выводится из реестра адаптеров на сервере):
+  // без адаптера диалог ключей и кнопки действий недоступны — включать нечего.
+  const available = item.available;
   const adapter = adapterOf(item.id);
   return (
-    <Card className="h-full" data-testid="integrations-card" data-int={item.id}>
+    <Card className={cn("h-full", !available && "opacity-80")} data-testid="integrations-card" data-int={item.id}>
       <CardContent className="flex h-full flex-col gap-2.5">
         <div className="flex min-w-0 items-center gap-2">
           <Icon className="size-5 shrink-0 text-muted-foreground" aria-hidden />
-          <span className="min-w-0 truncate text-sm font-semibold">{item.name}</span>
+          <span className="min-w-0 truncate text-sm font-semibold">
+            {item.name}
+            {available ? "" : " · Скоро"}
+          </span>
+          {!available ? <Badge variant="outline" className="shrink-0 text-xs">В разработке</Badge> : null}
           <span className="flex-1" aria-hidden />
         </div>
         <p className="text-xs text-muted-foreground">{item.desc}</p>
@@ -226,9 +272,10 @@ function IntegrationCard({
             </div>
             <AutoSyncRow id={item.id} name={item.name} onResult={onAutoSyncResult} />
             {run ? <RunLine run={run} /> : <p className="text-xs text-muted-foreground">Прогонов ещё не было</p>}
+            <StatusLine status={status} />
           </div>
         ) : (
-          <p className="text-xs text-muted-foreground">Адаптер появится позже</p>
+          <p className="text-xs text-muted-foreground">Адаптер появится позже — функция ещё в разработке</p>
         )}
         <div className="mt-auto flex min-w-0 items-center justify-between gap-2 pt-1">
           <Badge variant="outline" className="text-xs">
@@ -241,6 +288,8 @@ function IntegrationCard({
             aria-label={connected ? `Отключить ${item.name}` : `Подключить ${item.name}`}
             data-testid="integrations-toggle"
             data-int={item.id}
+            disabled={!available}
+            title={available ? undefined : "Скоро — адаптер ещё в разработке"}
             onClick={() => onToggle(item.id, !connected)}
           >
             {connected ? "Отключить" : "Подключить"}

@@ -57,7 +57,7 @@ export function WorkflowsSettingsTab() {
       <div className="flex items-center justify-between gap-3">
         <div>
           <p className="text-sm font-medium">Правила «триггер → условие → действие»</p>
-          <p className="text-xs text-muted-foreground">События шины этапа 23 и расписание (тик каждую минуту, интервал от {WORKFLOW_INTERVAL_MIN} минут). Действия пишут в хранилище напрямую и не порождают новых событий — цепочки не зацикливаются.</p>
+          <p className="text-xs text-muted-foreground">События платформы и расписание (тик каждую минуту, интервал от {WORKFLOW_INTERVAL_MIN} минут). Действия пишут в хранилище напрямую и не порождают новых событий — цепочки не зацикливаются.</p>
         </div>
         <Button variant="secondary" size="sm" onClick={() => setCreating((v) => !v)} data-testid="wf-new">
           <Plus className="size-3.5" aria-hidden />
