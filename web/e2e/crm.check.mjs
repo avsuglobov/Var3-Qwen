@@ -57,6 +57,9 @@ async function main() {
         await page.waitForTimeout(30);
       }
       await page.mouse.up();
+      // dnd-kit гасит клик сразу после перетаскивания (подавление click после drag) — даём
+      // датчику успеть сбросить состояние, иначе следующий шаг «клик по карточке» теряется.
+      await page.waitForTimeout(200);
     };
 
     // ---------- loading: скелетоны, затем данные (блок 4: вид по умолчанию — «Канбан»)
@@ -114,7 +117,12 @@ async function main() {
     await dragCard("LD-1042", "new");
     await waitFor(async () => (await storageLeads()).find((l) => l.id === "LD-1042")?.stageId === "new");
     check("dnd: возврат в «Новые»", true);
+    // клик по карточке может быть поглощён подавлением click после dnd — ретрай один раз
     await page.locator("[data-testid=crm-kanban-card][data-lead=LD-1041]").click();
+    if ((await page.locator("[data-testid=crm-journal-card]").count()) === 0) {
+      await page.waitForTimeout(300);
+      await page.locator("[data-testid=crm-kanban-card][data-lead=LD-1041]").click();
+    }
     await page.waitForSelector("[data-testid=crm-journal-card]");
     check("клик по карточке канбана открывает журнал с этим лидом", (await page.locator("[data-testid=crm-inspector]").innerText()).includes("Клиент Б"));
 

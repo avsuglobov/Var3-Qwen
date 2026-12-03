@@ -210,8 +210,12 @@ function StatusLine({ status }: { status: IntegrationStatus | null }) {
         </span>
       </p>
       {status.lastError ? (
-        <p className="min-w-0 truncate text-xs text-critical" title={status.lastError.message} data-testid="integrations-status-error">
-          Ошибка: {status.lastError.message}
+        <p className="flex min-w-0 items-center gap-1.5 text-xs" title={status.lastError.message} data-testid="integrations-status-error">
+          {/* Текст ошибки — обычным текстовым токеном: критический токен по дизайн-системе
+              («не цвет мелкого текста») в тёмной теме даёт контраст ниже WCAG AA (3.04:1);
+              ошибку передают точка bg-critical и слово «Ошибка». */}
+          <span className="size-1.5 shrink-0 rounded-full bg-critical" aria-hidden />
+          <span className="min-w-0 truncate text-foreground">Ошибка: {status.lastError.message}</span>
         </p>
       ) : null}
     </div>
@@ -244,7 +248,10 @@ function IntegrationCard({
   const available = item.available;
   const adapter = adapterOf(item.id);
   return (
-    <Card className={cn("h-full", !available && "opacity-80")} data-testid="integrations-card" data-int={item.id}>
+    // Не используем opacity для приглушения карточки без адаптера: полупрозрачность снижает
+    // контраст всех текстов ниже WCAG AA (a11y-аудит R4). Состояние показываем пунктирной
+    // рамкой, бейджем «В разработке» и суффиксом «· Скоро» при полном контрасте.
+    <Card className={cn("h-full", !available && "border-dashed")} data-testid="integrations-card" data-int={item.id}>
       <CardContent className="flex h-full flex-col gap-2.5">
         <div className="flex min-w-0 items-center gap-2">
           <Icon className="size-5 shrink-0 text-muted-foreground" aria-hidden />
@@ -289,6 +296,10 @@ function IntegrationCard({
             data-testid="integrations-toggle"
             data-int={item.id}
             disabled={!available}
+            // У недоступной карточки кнопка заблокирована; disabled:opacity-100 отключает
+            // стандартное полупрозрачное затемнение (контраст падал ниже WCAG AA в пробе
+            // e2e) — «нажать нельзя» передают disabled, приглушённый токен-цвет и title.
+            className={cn(!available && "disabled:opacity-100 text-muted-foreground")}
             title={available ? undefined : "Скоро — адаптер ещё в разработке"}
             onClick={() => onToggle(item.id, !connected)}
           >

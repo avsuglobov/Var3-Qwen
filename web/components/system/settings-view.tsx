@@ -255,7 +255,7 @@ function BootstrapForm({ onFeedback, pinMode, setupCodeRequired }: { onFeedback:
   const [login, setLogin] = useState("");
   const [password, setPassword] = useState("");
   const [password2, setPassword2] = useState("");
-  const [pin] = useState("");
+  const [pin, setPin] = useState("");
   const [setupCode, setSetupCode] = useState("");
   const busy = bootstrap.isPending;
   const submit = (): void =>
@@ -269,6 +269,21 @@ function BootstrapForm({ onFeedback, pinMode, setupCodeRequired }: { onFeedback:
   return (
     <div className="space-y-3 rounded-sm border border-input p-3" data-testid="settings-bootstrap">
       <p className="text-[13.5px] font-medium">{pinMode ? "Создайте первого администратора" : "Включить вход по учётным записям"}</p>
+      {pinMode ? (
+        // R4A: поле старого PIN вернули — API миграции требует верный PIN (подтверждение права);
+        // без него кнопка создания админа в режиме миграции заблокирована навсегда.
+        <input
+          className={FIELD}
+          type="text"
+          autoComplete="off"
+          inputMode="numeric"
+          placeholder="Текущий PIN"
+          aria-label="Текущий PIN"
+          value={pin}
+          onChange={(e) => setPin(e.target.value)}
+          data-testid="settings-bootstrap-pin"
+        />
+      ) : null}
       {!pinMode && setupCodeRequired ? (
         <input
           className={FIELD}

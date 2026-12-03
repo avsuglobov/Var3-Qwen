@@ -46,11 +46,13 @@ async function main() {
     fs.rmSync(".data/secrets.json", { force: true }); // набор сам управляет блоком auth: стартовать из открытого режима
     const reset = async () => { await apiReset(); await prepare(() => localStorage.clear()); };
     const open = async (url = "/integrations") => {
+      // R4 блок 4.2: при закрытом приложении (PIN/вход) каркас с разделами не рендерится —
+      // валидный исход ожидания это ещё и экран auth-gate (без aside), поэтому он в списке маркеров.
       const waitSel = { "/integrations": "[data-testid=integrations-card]", "/settings": "[data-testid=settings-tab-profile]", "/help": "[data-testid=help-chat]", "/crm": "[data-testid=crm-sync]" }[url];
       for (let attempt = 0; attempt < 3; attempt++) {
         await page.goto(BASE + url, { waitUntil: "networkidle" });
         try {
-          await page.waitForSelector(waitSel + ", main [role=alert]", { timeout: 8000 });
+          await page.waitForSelector(waitSel + ", main [role=alert], [data-testid=auth-gate]", { timeout: 8000 });
           return;
         } catch {
           if (attempt === 2) throw new Error("open(" + url + "): маркер раздела не появился");
@@ -82,11 +84,15 @@ async function main() {
     // блок «честность интерфейса»: у карточек без адаптера тумблер заблокирован — включать нечего
     const waToggle = page.locator("[data-testid=integrations-toggle][data-int=int-wa]");
     check("честность: WhatsApp без адаптера — тумблер заблокирован, пометка «В разработке · Скоро»", (await waToggle.isDisabled()) === true && (await page.locator("[data-testid=integrations-card][data-int=int-wa]").innerText()).includes("В разработке") && (await page.locator("[data-testid=integrations-card][data-int=int-wa]").innerText()).includes("Скоро"));
+    // Блок «честность» R4: интеграции без адаптера заблокированы, поэтому сценарий
+    // «подключение» берёт интеграцию С адаптером, которая изначально подключена, — REST API
+    // отключается и состояние персистится (старый сценарий «подключение WhatsApp» невозможен:
+    // у WhatsApp нет адаптера, тумблер заблокирован — проверено строкой выше).
     await page.locator("[data-testid=integrations-toggle][data-int=int-api]").click();
-    await page.waitForFunction(() => document.querySelector("[data-testid=integrations-card][data-int=int-api]")?.textContent?.includes("Подключено"), { timeout: 8000 });
-    check("подключение REST API: бейдж «Подключено», на сервере оба состояния", (await profileOf())?.connections?.some((c) => c.id === "int-api" && c.connected) === true);
+    await page.waitForFunction(() => document.querySelector("[data-testid=integrations-card][data-int=int-api]")?.textContent?.includes("Не подключено"), { timeout: 8000 });
+    check("отключение REST API: бейдж «Не подключено», на сервере оба состояния", (await profileOf())?.connections?.some((c) => c.id === "int-amocrm" && !c.connected) === true && (await profileOf())?.connections?.some((c) => c.id === "int-api" && !c.connected) === true);
     await open("/integrations");
-    check("перезагрузка: amoCRM отключена, REST API подключена", (await page.locator("[data-testid=integrations-card][data-int=int-amocrm]").innerText()).includes("Не подключено") && (await page.locator("[data-testid=integrations-card][data-int=int-api]").innerText()).includes("Подключено"));
+    check("перезагрузка: amoCRM и REST API отключены", (await page.locator("[data-testid=integrations-card][data-int=int-amocrm]").innerText()).includes("Не подключено") && (await page.locator("[data-testid=integrations-card][data-int=int-api]").innerText()).includes("Не подключено"));
     await open("/crm");
     check("CRM: бейдж синхронизации показывает «amoCRM: нет связи» (связка с этапом 6)", /Синхр\..*amoCRM: нет связи/.test(await page.locator("[data-testid=crm-sync]").innerText()));
 
@@ -581,7 +587,8 @@ async function main() {
     // этап 23: шина событий и центр уведомлений — lead.created по API попадает в колокольчик,
     // тумблеры доставки и webhook-приёмники сохраняются, панель колокольчика и «отметить всё» работают
     const ev0 = await fetch(BASE + "/api/events").then((r) => r.json());
-    check("этап 23/34: GET /api/events — 11 кодов (этап 24 — event.reminder, этап 26 — doc.summary.ready, этап 34 — hook.received), дефолты bell=true/webhook=false, роль admin (открытый режим)", ev0.codes.length === 11 && ev0.codes.every((c) => c.bell === true && c.webhook === false) && ev0.role === "admin");
+    // R4A: в шину добавлен auth.bruteforce (перебор входа) — кодов стало 12
+    check("этап 23/34 + R4A: GET /api/events — 12 кодов (включая auth.bruteforce из R4A), дефолты bell=true/webhook=false, роль admin (открытый режим)", ev0.codes.length === 12 && ev0.codes.some((c) => c.code === "auth.bruteforce") && ev0.codes.every((c) => c.bell === true && c.webhook === false) && ev0.role === "admin");
     await fetch(BASE + "/api/collections/leads", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: "LD-ev23", name: "Событийный лид", channel: "site", stageId: "new", funnelId: "fn-sales", agentId: "ag-sales", value: null, lastActivity: null, note: null, events: [] }) });
     await waitFor(async () => (await fetch(BASE + "/api/events").then((r) => r.json())).notifications.some((n) => n.type === "lead.created" && n.text.includes("Событийный лид")));
     check("этап 23: создание лида по API публикует lead.created в шину (колокольчик)", true);
@@ -605,7 +612,7 @@ async function main() {
     await page.goto(BASE + "/settings", { waitUntil: "networkidle" });
     await page.locator("[data-testid=settings-tab-notifications]").click();
     await page.waitForSelector("[data-testid=settings-events-bus]");
-    check("этап 23/34: секция «Шина событий» в Настройках — 11 кодов с тумблерами колокольчика (этап 34 добавил hook.received)", (await page.locator("[data-testid=settings-events-bus] [role=switch][data-testid^=bus-bell-]").count()) === 11);
+    check("этап 23/34 + R4A: секция «Шина событий» в Настройках — 12 кодов с тумблерами колокольчика (включая auth.bruteforce)", (await page.locator("[data-testid=settings-events-bus] [role=switch][data-testid^=bus-bell-]").count()) === 12);
     // этап 24: тумблеров уведомлений стало 7 — добавлен «Дедлайн задачи» (включён по умолчанию)
     check("этап 24: тумблер «Дедлайн задачи» в «Уведомлениях» (6-й переключатель, включён)", (await page.locator("[data-testid^=settings-sw-]").count()) === 6);
 
@@ -858,7 +865,7 @@ async function main() {
     const qrSrc = await page.locator("[data-testid=billing-qr-img]").getAttribute("src");
     const qrRes = await fetch(BASE + qrSrc);
     const qrSvg = await qrRes.text();
-    check("этап 31: QR-маршрут отдаёт SVG с матрицей QR (v3, тихая зона 4)", qrRes.status === 200 && (qrRes.headers.get("content-type") ?? "").includes("image/svg+xml") && qrSvg.includes('viewBox="0 0 37 37"'));
+    check("этап 31 + R4B: QR-маршрут отдаёт SVG с матрицей QR (v5 для ссылки с токеном, тихая зона 8)", qrRes.status === 200 && (qrRes.headers.get("content-type") ?? "").includes("image/svg+xml") && qrSvg.includes('viewBox="0 0 45 45"'));
     // R4B: публичная ссылка/claim — по токену счёта (внутренний id на /pay больше не работает)
     const invPayToken = await page.evaluate(() => fetch("/api/billing/invoices").then((r) => r.json()).then((d) => d.items[0].payToken));
     await page.locator("[data-testid=billing-qr-close]").click();
