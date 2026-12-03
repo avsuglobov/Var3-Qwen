@@ -1,5 +1,6 @@
 import { nowStamp } from "@/lib/clock";
 import { readLocalPref, writeLocalPref } from "@/lib/local-pref";
+import type { IntegrationRunState, IntegrationStatus } from "@/lib/integrations/types";
 import type { Funnel, Lead, LeadEvent, Stage } from "@/lib/schemas";
 import type { Actor } from "@/lib/types";
 
@@ -201,26 +202,62 @@ export interface CrmSyncRow {
   id: string;
   name: string;
   connected: boolean;
-}
-
-/** Строки статуса синхронизации: внешние CRM из справочника интеграций в его порядке. Вход не мутируется. */
-export function crmSyncRows(integrations: readonly { id: string; name: string; connected: boolean }[]): CrmSyncRow[] {
-  return CRM_SYNC_IDS.map((id) => integrations.find((i) => i.id === id))
-    .filter((i): i is { id: string; name: string; connected: boolean } => !!i)
-    .map((i) => ({ id: i.id, name: i.name, connected: i.connected }));
+  /**
+   * Честное состояние из журнала прогонов (R5, пункт 2: getIntegrationStatus в шапке CRM):
+   * ok/stale/error/idle. null — журнал ещё не загружен (бейдж рисуется по справочнику).
+   */
+  state: IntegrationRunState | null;
 }
 
 /**
- * Текст бейджа синхронизации в шапке CRM: «Синхр. amoCRM: ОК · Bitrix24: ОК»;
- * у неподключённой — «нет связи»; без внешних CRM в справочнике — «нет подключения».
- * Статусы берутся из справочника интеграций (демо-данные), время синхронизации не выдумывается.
+ * Строки статуса синхронизации: внешние CRM из справочника интеграций в его порядке, с
+ * состоянием из журнала прогонов (statuses[id] из /api/integrations/runs — тот же расчёт,
+ * что у карточек «Интеграций»). statuses не задан (загрузка) — state null. Вход не мутируется.
+ */
+export function crmSyncRows(
+  integrations: readonly { id: string; name: string; connected: boolean }[],
+  statuses?: Record<string, IntegrationStatus> | null
+): CrmSyncRow[] {
+  return CRM_SYNC_IDS.map((id) => integrations.find((i) => i.id === id))
+    .filter((i): i is { id: string; name: string; connected: boolean } => !!i)
+    .map((i) => ({
+      id: i.id,
+      name: i.name,
+      connected: i.connected,
+      // undefined/null — журнал ещё не загружен (fallback справочника); объект без записи —
+      // журнал загружен, прогонов нет: честное «не запускалась» (idle)
+      state: statuses == null ? null : statuses[i.id]?.state ?? "idle"
+    }));
+}
+
+/** Короткое состояние для бейджа шапки CRM (полные тексты — integrationRunStateText на карточках). */
+export function crmSyncStateText(state: IntegrationRunState | null, connected: boolean): string {
+  if (state === "ok") return "ОК";
+  if (state === "error") return "Ошибка";
+  if (state === "stale") return "давно";
+  if (state === "idle") return "не запускалась";
+  return connected ? "ОК" : "нет связи"; // журнал ещё не загружен — прежнее поведение по справочнику
+}
+
+/**
+ * Текст бейджа синхронизации в шапке CRM: «Синхр. amoCRM: ОК · Bitrix24: не запускалась».
+ * Состояние — из журнала прогонов (честный статус, как на карточках «Интеграций»), а не
+ * тумблер подключения; справочник используется, только пока журнал не загружен.
+ * Без внешних CRM в справочнике — «нет подключения».
  */
 export function crmSyncLabel(rows: readonly CrmSyncRow[]): string {
   if (rows.length === 0) return "Синхр. с CRM: нет подключения";
-  return "Синхр. " + rows.map((r) => `${r.name}: ${r.connected ? "ОК" : "нет связи"}`).join(" · ");
+  return "Синхр. " + rows.map((r) => `${r.name}: ${crmSyncStateText(r.state, r.connected)}`).join(" · ");
 }
 
-/** Есть ли хотя бы одна подключённая внешняя CRM (точка бейджа не только цветом — текст рядом). */
-export function crmSyncOk(rows: readonly CrmSyncRow[]): boolean {
-  return rows.some((r) => r.connected);
+/**
+ * Тон точки бейджа (не только цветом — текст рядом): зелёная — все внешние CRM «ОК» по
+ * журналу; красная — у любой «Ошибка»; серая — «давно»/«не запускалась» или журнал ещё
+ * не загружен: это не ошибка, но и не работающая синхронизация.
+ */
+export function crmSyncTone(rows: readonly CrmSyncRow[]): "status" | "critical" | "muted" {
+  if (rows.length === 0) return "muted";
+  if (rows.some((r) => r.state === "error")) return "critical";
+  if (rows.every((r) => r.state === "ok")) return "status";
+  return "muted";
 }

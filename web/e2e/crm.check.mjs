@@ -80,7 +80,7 @@ async function main() {
     const rowsTotal = await page.locator("[data-testid=crm-journal-row]").count();
     check(`журнал fn-sales: ${rowsTotal} событий, есть и ИИ, и Менеджер`, rowsTotal >= 6 && (await page.locator("[data-testid=crm-journal-row][data-actor=ai]").count()) > 0 && (await page.locator("[data-testid=crm-journal-row][data-actor=human]").count()) > 0);
     const syncText = await page.locator("[data-testid=crm-sync]").innerText();
-    check("бейдж синхронизации: статусы из справочника интеграций (amoCRM ОК, Bitrix24 ОК)", /Синхр\. amoCRM: ОК · Bitrix24: ОК/.test(syncText));
+    check("бейдж синхронизации: честные статусы из журнала прогонов (R5; прогонов ещё не было — «не запускалась»)", /Синхр\. amoCRM: не запускалась · Bitrix24: не запускалась/.test(syncText));
 
     // ---------- смена стадии списком в инспекторе
     await page.locator("[data-testid=crm-lead-stage-select]").selectOption("work");

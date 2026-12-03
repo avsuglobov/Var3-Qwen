@@ -7,8 +7,8 @@ import {
   buildLead,
   conversationForLead,
   crmSyncLabel,
-  crmSyncOk,
   crmSyncRows,
+  crmSyncTone,
   createdLeadEvent,
   filterByStage,
   funnelLeads,
@@ -136,30 +136,55 @@ describe("связи с диалогами и демо-данные", () => {
   });
 });
 
-describe("синхронизация с внешними CRM (этап 6)", () => {
+describe("синхронизация с внешними CRM (этап 6; R5: статусы из журнала прогонов)", () => {
   const ref = [
     { id: "int-amocrm", name: "amoCRM", connected: true },
     { id: "int-bitrix", name: "Bitrix24", connected: true }
   ];
   it("crmSyncRows: внешние CRM из справочника в его порядке, остальное не попадает", () => {
     expect(crmSyncRows([...ref, { id: "int-tg", name: "Telegram", connected: true }])).toEqual([
-      { id: "int-amocrm", name: "amoCRM", connected: true },
-      { id: "int-bitrix", name: "Bitrix24", connected: true }
+      { id: "int-amocrm", name: "amoCRM", connected: true, state: null },
+      { id: "int-bitrix", name: "Bitrix24", connected: true, state: null }
     ]);
     expect(crmSyncRows([{ id: "int-tg", name: "Telegram", connected: true }])).toEqual([]);
     expect(crmSyncRows([])).toEqual([]);
   });
-  it("crmSyncLabel: подключённые — «ОК», неподключённые — «нет связи», без CRM — «нет подключения»", () => {
+  it("crmSyncRows: состояние подхватывается из статусов журнала (statuses[id])", () => {
+    const statuses = {
+      "int-amocrm": { state: "ok" as const, lastRunAt: 1, lastOkAt: 1, lastError: null, freshMs: 86_400_000 },
+      "int-bitrix": { state: "error" as const, lastRunAt: 2, lastOkAt: null, lastError: { at: 2, message: "HTTP 500" }, freshMs: 86_400_000 }
+    };
+    const rows = crmSyncRows(ref, statuses);
+    expect(rows[0]?.state).toBe("ok");
+    expect(rows[1]?.state).toBe("error");
+    expect(crmSyncLabel(rows)).toBe("Синхр. amoCRM: ОК · Bitrix24: Ошибка");
+    // нет записи в журнале — честное «не запускалась»
+    expect(crmSyncLabel(crmSyncRows(ref, {}))).toBe("Синхр. amoCRM: не запускалась · Bitrix24: не запускалась");
+  });
+  it("crmSyncLabel: журнал не загружен (state null) — прежнее поведение по справочнику", () => {
     expect(crmSyncLabel(crmSyncRows(ref))).toBe("Синхр. amoCRM: ОК · Bitrix24: ОК");
     expect(crmSyncLabel(crmSyncRows([{ id: "int-amocrm", name: "amoCRM", connected: false }, ref[1]]))).toBe("Синхр. amoCRM: нет связи · Bitrix24: ОК");
     expect(crmSyncLabel(crmSyncRows([]))).toBe("Синхр. с CRM: нет подключения");
   });
-  it("crmSyncOk: есть подключённая CRM — true; все отключены — false", () => {
-    expect(crmSyncOk(crmSyncRows(ref))).toBe(true);
-    expect(crmSyncOk(crmSyncRows([{ id: "int-amocrm", name: "amoCRM", connected: false }]))).toBe(false);
-    expect(crmSyncOk([])).toBe(false);
+  it("crmSyncLabel: состояния журнала мапятся в короткие тексты бейджа", () => {
+    const row = (state: "ok" | "error" | "stale" | "idle" | null, connected = true) => ({ id: "int-amocrm", name: "amoCRM", connected, state });
+    expect(crmSyncLabel([row("ok")])).toBe("Синхр. amoCRM: ОК");
+    expect(crmSyncLabel([row("error")])).toBe("Синхр. amoCRM: Ошибка");
+    expect(crmSyncLabel([row("stale")])).toBe("Синхр. amoCRM: давно");
+    expect(crmSyncLabel([row("idle")])).toBe("Синхр. amoCRM: не запускалась");
+    expect(crmSyncLabel([row(null, false)])).toBe("Синхр. amoCRM: нет связи");
   });
-  it("демо-сид: обе внешние CRM подключены (бейдж шапки честно отражает справочник)", () => {
+  it("crmSyncTone: все «ОК» — зелёная, любая «Ошибка» — красная, «давно»/«не запускалась» — серая (не ошибка)", () => {
+    const row = (state: "ok" | "error" | "stale" | "idle" | null, connected = true) => ({ id: "int-amocrm", name: "amoCRM", connected, state });
+    const bitrix = (state: "ok" | "error" | "stale" | "idle" | null, connected = true) => ({ id: "int-bitrix", name: "Bitrix24", connected, state });
+    expect(crmSyncTone([row("ok"), bitrix("ok")])).toBe("status");
+    expect(crmSyncTone([row("ok"), bitrix("error")])).toBe("critical");
+    expect(crmSyncTone([row("ok"), bitrix("stale")])).toBe("muted");
+    expect(crmSyncTone([row("idle")])).toBe("muted");
+    expect(crmSyncTone([row(null)])).toBe("muted"); // журнал не загружен — не зелёная
+    expect(crmSyncTone([])).toBe("muted");
+  });
+  it("демо-сид: обе внешние CRM подключены; без журнала бейдж честно рисует справочник", () => {
     const rows = crmSyncRows(INTEGRATIONS);
     expect(rows.length).toBe(2);
     expect(crmSyncLabel(rows)).toBe("Синхр. amoCRM: ОК · Bitrix24: ОК");
