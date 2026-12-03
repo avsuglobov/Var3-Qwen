@@ -16,6 +16,7 @@ import { ErrorState } from "@/components/ui/state";
 import { useAgents, useChannels, useCompanyProfile, useConversations, useCreateLead, useDeleteLead, useDocuments, useFunnels, useIntegrations, useLeads, useMoveLeadStage, useStages } from "@/lib/api/hooks";
 import type { Lead } from "@/lib/schemas";
 import {
+  CRM_DEFAULT_VIEW,
   VIEW_META,
   crmSyncLabel,
   crmSyncOk,
@@ -24,8 +25,10 @@ import {
   funnelLeads,
   funnelStages,
   journalEvents,
+  loadCrmView,
   moveStagePatch,
   nextSort,
+  saveCrmView,
   sortTableLeads,
   type CrmView,
   type TableSort
@@ -52,7 +55,13 @@ export function CrmView() {
   const createLead = useCreateLead();
   const removeLead = useDeleteLead();
 
-  const [view, setView] = useState<CrmView>("journal");
+  // Блок 4: вид по умолчанию — «Канбан»; выбранный вид сохраняется в localStorage (try/catch внутри
+  // loadCrmView/saveCrmView — SSR и приватный режим не падают) и восстанавливается при открытии.
+  const [view, setViewState] = useState<CrmView>(CRM_DEFAULT_VIEW);
+  const changeView = (v: CrmView): void => {
+    setViewState(v);
+    saveCrmView(v);
+  };
   const [funnelId, setFunnelId] = useState("fn-sales");
   const [selectedLeadId, setSelectedLeadId] = useState<string | null>(null);
   const [filter, setFilter] = useState("all");
@@ -64,10 +73,16 @@ export function CrmView() {
   const [feedback, setFeedback] = useState<{ text: string; kind: "status" | "alert" }>({ text: "", kind: "status" });
 
   // Deep-link из диалогов и внешних ссылок: /crm?lead=…&funnel=…&view=… (после монтирования, без влияния на hydration).
+  // Сначала восстанавливаем сохранённый вид, явный ?view= имеет приоритет над сохранённым выбором.
   useEffect(() => {
+    const saved = loadCrmView();
+    if (saved !== CRM_DEFAULT_VIEW) setViewState(saved);
     const sp = new URLSearchParams(window.location.search);
     const viewParam = sp.get("view");
-    if (viewParam && viewParam in VIEW_META) setView(viewParam as CrmView);
+    if (viewParam && viewParam in VIEW_META) {
+      setViewState(viewParam as CrmView);
+      saveCrmView(viewParam as CrmView);
+    }
     const funnelParam = sp.get("funnel");
     if (funnelParam) setFunnelId(funnelParam);
     const leadParam = sp.get("lead");
@@ -125,7 +140,7 @@ export function CrmView() {
         syncLabel={crmSyncLabel(crmSyncRows(applyConnectionStates(integrationsQ.data ?? [], profileQ.data?.connections)))}
         syncOk={crmSyncOk(crmSyncRows(applyConnectionStates(integrationsQ.data ?? [], profileQ.data?.connections)))}
         onFunnelChange={(id) => setFunnelId(id)}
-        onViewChange={setView}
+        onViewChange={changeView}
         onCreate={() => setCreateOpen(true)}
       />
       {feedback.text ? (
@@ -172,7 +187,7 @@ export function CrmView() {
           }}
           onSelect={(id) => {
             setSelectedLeadId(id);
-            setView("journal");
+            changeView("journal");
           }}
         />
       ) : (
@@ -187,7 +202,7 @@ export function CrmView() {
           onSortChange={() => setSort((cur) => nextSort(cur))}
           onSelect={(id) => {
             setSelectedLeadId(id);
-            setView("journal");
+            changeView("journal");
           }}
         />
       )}
@@ -202,7 +217,7 @@ export function CrmView() {
         onCreated={(lead) => {
           setFunnelId(lead.funnelId);
           setSelectedLeadId(lead.id);
-          setView("journal");
+          changeView("journal");
           onFeedback(`Лид создан: ${lead.id}`);
         }}
       />

@@ -127,7 +127,7 @@ async function main() {
     await setFilter("all");
 
     // ---------- «Документ» из CRM с клиентом из лида
-    await page.goto(BASE + "/crm", { waitUntil: "networkidle" });
+    await page.goto(BASE + "/crm?view=journal", { waitUntil: "networkidle" }); // блок 4: вид по умолчанию — «Канбан», инспектору нужен журнал
     await page.waitForSelector("[data-testid=crm-journal-card]");
     check("CRM: кнопка «Документ» активна (не «Скоро»)", (await page.locator("[data-testid=crm-make-doc]").isDisabled()) === false && !(await page.locator("[data-testid=crm-inspector]").innerText()).includes("Скоро"));
     await page.locator("[data-testid=crm-make-doc]").click();

@@ -4,6 +4,7 @@ import vm from "node:vm";
 import { describe, expect, it } from "vitest";
 import { CHANNELS, FUNNELS, STAGES } from "@/lib/mock-data/reference";
 import { SEED_DATA } from "@/lib/mock-data/seed";
+import { todayISO } from "@/lib/selectors/tasks";
 import { CHANNEL_IDS, COMPANY_PROFILE_SCHEMA, COLLECTION_NAMES, ID_RE, MAX_ATTACHMENT_BYTES, MAX_ATTACHMENT_DATA, MAX_MESSAGE_ATTACHMENTS, agentSchema, attachmentSchema, certificateSchema, courseSchema, leadSchema, messageSchema, parseCollection } from "@/lib/schemas";
 import { ROOT } from "./helpers";
 import { applyAINaming } from "../scripts/ai-naming.mjs";
@@ -20,12 +21,28 @@ function loadPrototypeData(): Record<string, unknown> {
 
 describe("демо-данные ↔ прототип", () => {
   const proto = loadPrototypeData();
+
+  // Блок 4: даты задач (due) и событий (date) в сиде относительные (relDays от «сегодня»),
+  // в прототипе — фиксированные с якорем «сегодня = 2026-11-16». Для сравнения переводим
+  // смещение дней от «сегодня» обратно к якорю прототипа.
+  const ANCHOR = "2026-11-16";
+  const today = todayISO();
+  const dayDiff = (iso: string): number => Math.round((Date.parse(iso + "T00:00:00Z") - Date.parse(today + "T00:00:00Z")) / 86_400_000);
+  const anchored = (iso: string): string => new Date(Date.parse(ANCHOR + "T00:00:00Z") + dayDiff(iso) * 86_400_000).toISOString().slice(0, 10);
+  const withAnchorDates = (items: readonly Record<string, unknown>[], field: "due" | "date"): Record<string, unknown>[] =>
+    items.map((item) => ({ ...item, [field]: typeof item[field] === "string" ? anchored(item[field] as string) : item[field] }));
+
   it("сид совпадает с данными прототипа (иначе перегенерируйте: node scripts/gen-seed.mjs)", () => {
     // EMAILS — новая коллекция этапа 21, в прототипе её нет (пустой сид); WORKFLOWS — этапа 27
     for (const name of COLLECTION_NAMES) {
       if (name === "WORKFLOWS") continue; // правила автоматизаций — серверная коллекция этапа 27, вне прототипа
       if (name === "SUPPLY_OFFERS") { // предложениям снабжения генератор добавляет id (so-1…); сравниваем содержимое
         expect(SEED_DATA.SUPPLY_OFFERS.map((o) => { const { id: _ignoredId, ...rest } = o; void _ignoredId; return rest; }), name).toEqual(deDemoDeep(proto["SUPPLY_OFFERS"] ?? []));
+        continue;
+      }
+      if (name === "TASKS" || name === "CALENDAR_EVENTS") { // блок 4: даты относительные — сравниваем со смещением к якорю
+        const field = name === "TASKS" ? "due" : "date";
+        expect(withAnchorDates(SEED_DATA[name] as readonly Record<string, unknown>[], field), name).toEqual(deDemoDeep(proto[name] ?? []));
         continue;
       }
       // Этап 31: префикс «Демо-» снимается тем же правилом scripts/demo-naming.mjs, что и в генераторе

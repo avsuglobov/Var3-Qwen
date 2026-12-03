@@ -8,6 +8,7 @@ export const ru = {
     expand: "Развернуть меню",
     agents: "агентов",
     agentsOnline: "в сети",
+    agentsLoading: "Статус агентов загружается",
     trial: "Пробный период",
     trialDays: "дн.",
     notifications: "Уведомления",

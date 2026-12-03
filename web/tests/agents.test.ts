@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CHANNELS } from "@/lib/mock-data/reference";
 import { SEED_DATA } from "@/lib/mock-data/seed";
-import { buildAgentFromWizard, funnelColumns, monogramFromName, nextAgentId, ROLE_LABELS, STATUS_META } from "@/lib/selectors/agents";
+import { buildAgentFromWizard, funnelColumns, monogramFromName, nextAgentId, ROLE_LABELS, STATUS_META, agentsCounterHint } from "@/lib/selectors/agents";
 import { scriptedReply } from "@/lib/scripted-reply";
 import { agentSchema, CHANNEL_IDS } from "@/lib/schemas";
 
@@ -117,5 +117,21 @@ describe("справочник каналов для раздела", () => {
     }
     // имена иконок, используемые в CHANNEL_ICONS (components/agents/channel-icon.tsx)
     expect(new Set(Object.values(CHANNELS).map((c) => c.icon))).toEqual(new Set(["send-paper-plane", "message-circle", "globe", "mail", "phone"]));
+  });
+});
+
+describe("счётчик агентов в верхней панели: подсказка и aria-label (блок 4)", () => {
+  it("частично активные: «Активны 3 из 5 настроенных агентов — остальные отключены»", () => {
+    expect(agentsCounterHint(3, 5)).toBe("Активны 3 из 5 настроенных агентов — остальные отключены");
+    expect(agentsCounterHint(1, 2)).toBe("Активны 1 из 2 настроенных агентов — остальные отключены");
+  });
+  it("ни один не активен: «…все отключены»", () => {
+    expect(agentsCounterHint(0, 5)).toBe("Активны 0 из 5 настроенных агентов — все отключены");
+  });
+  it("все активны: «Активны все …» без «остальные отключены»", () => {
+    expect(agentsCounterHint(5, 5)).toBe("Активны все 5 настроенных агентов");
+  });
+  it("агентов нет: честное «ещё не настроены» (вместо «0 из 0»)", () => {
+    expect(agentsCounterHint(0, 0)).toBe("Агенты ещё не настроены");
   });
 });

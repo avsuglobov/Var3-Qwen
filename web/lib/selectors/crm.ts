@@ -1,4 +1,5 @@
 import { nowStamp } from "@/lib/clock";
+import { readLocalPref, writeLocalPref } from "@/lib/local-pref";
 import type { Funnel, Lead, LeadEvent, Stage } from "@/lib/schemas";
 import type { Actor } from "@/lib/types";
 
@@ -17,6 +18,29 @@ export const VIEW_META: Record<CrmView, { label: string }> = {
   kanban: { label: "Канбан" },
   table: { label: "Таблица" }
 };
+
+/* ------------------------------------------------------------------ вид по умолчанию и localStorage (блок 4) */
+
+/** Вид по умолчанию — «Канбан» (блок 4). Выбранный вид сохраняется в localStorage и восстанавливается. */
+export const CRM_DEFAULT_VIEW: CrmView = "kanban";
+
+/** Ключ localStorage для вида CRM. */
+export const CRM_VIEW_PREF_KEY = "crm-view:v1";
+
+const CRM_VIEW_VALUES: readonly string[] = Object.keys(VIEW_META);
+
+/**
+ * Читает сохранённый вид: нет значения, битый JSON или недопустимое значение → «Канбан».
+ * Обращение к localStorage — через lib/local-pref.ts (try/catch: SSR и приватный режим не падают).
+ */
+export function loadCrmView(storage?: Pick<Storage, "getItem">): CrmView {
+  return readLocalPref(CRM_VIEW_PREF_KEY, CRM_DEFAULT_VIEW, CRM_VIEW_VALUES, storage) as CrmView;
+}
+
+/** Сохраняет выбранный вид (тихо пропускается, если localStorage недоступен). */
+export function saveCrmView(view: CrmView, storage?: Pick<Storage, "setItem">): void {
+  writeLocalPref(CRM_VIEW_PREF_KEY, view, storage);
+}
 
 /** Сортировки таблицы и цикл кнопки «Сортировка»: ID → Имя → Активность (как CRM_SORTS прототипа). */
 export type TableSort = "id" | "name" | "activity";

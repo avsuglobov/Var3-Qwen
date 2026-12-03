@@ -65,13 +65,20 @@ async function main() {
     check("шапка: «Календарь», заголовок «" + MONTHS[m] + " " + y + "», навигация и «.ics»", (await page.locator("h1").innerText()) === "Календарь" && (await page.locator("[data-testid=calendar-title]").innerText()).includes(MONTHS[m]) && (await page.locator("[data-testid=calendar-export]").count()) === 1);
     check("сетка: дни недели Пн…Вс", (await page.locator("[data-testid=calendar-grid]").innerText()).includes("Пн") && (await page.locator("[data-testid=calendar-grid]").innerText()).includes("Вс"));
     check("сегодня выделен как ячейка с текущей датой", (await page.locator(`[data-testid=calendar-cell][data-date="${today}"]`).count()) === 1);
-    // сид-события лежат в ноябре 2026 — набор даты-независим: сначала доходим до ноября,
-    // сколько бы месяцев от «сегодня» ни было (набор можно запускать в любой день года)
-    const SEED_Y = 2026, SEED_M = 10; // ноябрь, 0-based
-    const delta = (y - SEED_Y) * 12 + (m - SEED_M);
+    // блок 4: сид-события относительные (сегодня … +3 дня) — месяц сида и даты берём из данных API,
+    // набор остаётся даты-независимым (можно запускать в любой день месяца/года)
+    const seedEvents = await apiItems("calendar-events");
+    const dates = Object.fromEntries(seedEvents.map((e) => [e.id, e.date]));
+    const seedDate = dates["EV-1"];
+    const [SY, SM] = seedDate.split("-").map(Number); // год и месяц сида (1-based)
+    const seedMonthPrefix = seedDate.slice(0, 7);
+    const delta = (y - SY) * 12 + (m - (SM - 1));
     const stepBtn = delta > 0 ? "[data-testid=calendar-prev]" : "[data-testid=calendar-next]";
     for (let i = 0; i < Math.abs(delta); i++) { await page.locator(stepBtn).click(); await page.waitForTimeout(80); }
-    check("ноябрь 2026 (месяц сида): «16 ноября» — две точки (звонок + срок), 17/18/19 — по одной", (await page.locator("[data-testid=calendar-title]").innerText()).includes("Ноябрь") && (await page.locator("[data-testid=calendar-cell][data-date='2026-11-16'] [data-testid=calendar-dots] > span").count()) === 2 && (await page.locator("[data-testid=calendar-cell][data-date='2026-11-17'] [data-testid=calendar-dots] > span").count()) === 1 && (await page.locator("[data-testid=calendar-cell][data-date='2026-11-18'] [data-testid=calendar-dots] > span").count()) === 1 && (await page.locator("[data-testid=calendar-cell][data-date='2026-11-19'] [data-testid=calendar-dots] > span").count()) === 1);
+    // события, попавшие в месяц сида (+3 дня могут перейти через границу месяца — они в сетке не видны)
+    const inMonth = ["EV-1", "EV-2", "EV-3", "EV-4", "EV-5"].filter((id) => dates[id].startsWith(seedMonthPrefix));
+    const expectedDots = inMonth.reduce((n, id) => n + (id === "EV-1" ? 2 : 1), 0);
+    check("месяц сида (" + seedMonthPrefix + "): у EV-1 (" + dates["EV-1"] + ") две точки (звонок + срок), точек в сетке — " + expectedDots, (await page.locator("[data-testid=calendar-title]").innerText()).includes(MONTHS[SM - 1]) && (await page.locator(`[data-testid=calendar-cell][data-date='${dates["EV-1"]}'] [data-testid=calendar-dots] > span`).count()) === 2 && (await page.locator("[data-testid=calendar-cell] [data-testid=calendar-dots] > span").count()) === expectedDots);
 
     // ---------- ближайшие события: сортировка и метки
     const upText = await page.locator("[data-testid=calendar-upcoming]").innerText();
@@ -79,17 +86,18 @@ async function main() {
     const order = [];
     for (const id of ids) order.push(await page.locator(`[data-testid=calendar-event][data-event=${id}]`).getAttribute("data-event"));
     check("ближайшие: все 5 сид-событий", order.every((x) => x !== null) && (await page.locator("[data-testid=calendar-event]").count()) === 5);
-    check("EV-1: дата, время, «45 мин», AI-Продажи; EV-3: «30 мин», Бухгалтерия", (await page.locator("[data-testid=calendar-event][data-event=EV-1]").innerText()).includes("2026-11-16 · 10:00 · 45 мин · AI-Продажи") && (await page.locator("[data-testid=calendar-event][data-event=EV-3]").innerText()).includes("2026-11-17 · 11:30 · 30 мин · Бухгалтерия"));
-    check("срок EV-2 без длительности: «2026-11-16 · 18:00 · Менеджер»", (await page.locator("[data-testid=calendar-event][data-event=EV-2]").innerText()).includes("2026-11-16 · 18:00 · Менеджер"));
+    check("EV-1: дата, время, «45 мин», AI-Продажи; EV-3: «30 мин», Бухгалтерия", (await page.locator("[data-testid=calendar-event][data-event=EV-1]").innerText()).includes(dates["EV-1"] + " · 10:00 · 45 мин · AI-Продажи") && (await page.locator("[data-testid=calendar-event][data-event=EV-3]").innerText()).includes(dates["EV-3"] + " · 11:30 · 30 мин · Бухгалтерия"));
+    check("срок EV-2 без длительности: «" + dates["EV-2"] + " · 18:00 · Менеджер»", (await page.locator("[data-testid=calendar-event][data-event=EV-2]").innerText()).includes(dates["EV-2"] + " · 18:00 · Менеджер"));
     check("блок «Ближайшие события» заполнен, бейджа «Демо» нет (этап 31)", upText.length > 0 && !/Демо/.test(await page.locator("[data-testid=calendar-upcoming]").innerText()));
 
-    // ---------- навигация месяцев (от ноября сида: prev → октябрь, prev ×2 → сентябрь)
+    // ---------- навигация месяцев (от месяца сида: prev → предыдущий, prev ×2 → −2)
+    const monthName = (off) => MONTHS[(((SM - 1 + off) % 12) + 12) % 12];
     await page.locator("[data-testid=calendar-prev]").click();
     await page.waitForTimeout(120);
-    check("prev: предыдущий месяц «Октябрь 2026»", (await page.locator("[data-testid=calendar-title]").innerText()).includes("Октябрь"));
+    check("prev: предыдущий месяц «" + monthName(-1) + "»", (await page.locator("[data-testid=calendar-title]").innerText()).includes(monthName(-1)));
     await page.locator("[data-testid=calendar-prev]").click();
     await page.waitForTimeout(120);
-    check("prev ×2: «Сентябрь», событий в сетке нет", (await page.locator("[data-testid=calendar-title]").innerText()).includes("Сентябрь") && (await page.locator("[data-testid=calendar-cell] [data-testid=calendar-dots]").count()) === 0);
+    check("prev ×2: «" + monthName(-2) + "», событий в сетке нет", (await page.locator("[data-testid=calendar-title]").innerText()).includes(monthName(-2)) && (await page.locator("[data-testid=calendar-cell] [data-testid=calendar-dots]").count()) === 0);
     await page.locator("[data-testid=calendar-today]").click();
     await page.waitForTimeout(120);
     check("«Сегодня»: возврат к " + MONTHS[m] + " " + y, (await page.locator("[data-testid=calendar-title]").innerText()).includes(MONTHS[m]));
@@ -104,7 +112,8 @@ async function main() {
     check("файл проходит строгую проверку RFC 5545 (CRLF, folding, DTSTAMP UTC, UID, русские метки)" + (errs1.length ? " [" + errs1.slice(0, 3).join("; ") + "]" : ""), errs1.length === 0);
     check("feedback: «Экспортировано событий: 5»", (await feedback()).includes("Экспортировано событий: 5") && !(await feedback()).includes("пропущено"));
     check("DTSTAMP совпадает у всех VEVENT и в UTC с «Z»", /DTSTAMP:\d{8}T\d{6}Z/.test(f1.text) && new Set(f1.text.match(/DTSTAMP:\S+/g)).size === 1);
-    check("срок EV-2 без DTEND (точка во времени), EV-1 с DTEND 10:45", f1.text.includes("UID:EV-2@aiworkspace") && /UID:EV-1@aiworkspace[\s\S]*?DTEND:20261116T104500/.test(f1.text));
+    const ev1stamp = dates["EV-1"].replace(/-/g, "");
+    check("срок EV-2 без DTEND (точка во времени), EV-1 с DTEND 10:45", f1.text.includes("UID:EV-2@aiworkspace") && new RegExp("UID:EV-1@aiworkspace[\\s\\S]*?DTEND:" + ev1stamp + "T104500").test(f1.text));
 
     // ---------- битые события пропускаются, файл остаётся валидным
     await setEvents((await apiItems("calendar-events")).concat([

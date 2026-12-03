@@ -72,7 +72,10 @@ async function main() {
     check("KPI Просрочено = " + expOverdue + " (расчёт от " + today + "), точка у заголовка", (await page.locator("[data-testid=tasks-kpi-overdue]").innerText()) === String(expOverdue) && expOverdue >= 1);
     const row1 = await page.locator("[data-testid=tasks-row][data-task=TK-1]").innerText();
     check("TK-1: «Подготовить КП…», Высокий, AI-Продажи, тег Документы", row1.includes("Подготовить КП") && row1.includes("Высокий") && row1.includes("AI-Продажи") && row1.includes("Документы"));
-    check("TK-1 просрочен: «Просрочено · дата» с точкой, не только цвет", row1.includes("Просрочено · " + (await storageTasks()).find((t) => t.id === "TK-1").due));
+    // блок 4: даты сида относительные — просроченная задача ищется по данным (TK-1 может быть «сегодня»)
+    const overdueId = seedTasks.find((t) => !t.done && t.due && t.due < today)?.id;
+    const rowOverdue = await page.locator(`[data-testid=tasks-row][data-task=${overdueId}]`).innerText();
+    check(overdueId + " просрочена: «Просрочено · дата» с точкой, не только цвет", overdueId && rowOverdue.includes("Просрочено · " + (await storageTasks()).find((t) => t.id === overdueId).due));
 
     // ---------- toggle: выполнить и вернуть
     await page.locator("[data-testid=tasks-toggle][data-task=TK-3]").click();

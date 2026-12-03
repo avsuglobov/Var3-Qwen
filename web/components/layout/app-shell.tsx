@@ -76,7 +76,6 @@ function Shell({ children }: { children: ReactNode }) {
 
       <CommandPalette />
       <Grain />
-      <AuthGate />
     </div>
   );
 }
@@ -84,9 +83,12 @@ function Shell({ children }: { children: ReactNode }) {
 export function AppShell({ initialCollapsed, children }: { initialCollapsed: boolean; children: ReactNode }) {
   return (
     <UiStoreProvider initialCollapsed={initialCollapsed}>
-      <NavLayoutProvider>
-        <Shell>{children}</Shell>
-      </NavLayoutProvider>
+      {/* Блок 4: гейт НАД каркасом — пока приложение закрыто, сайдбар/шапка/данные не рендерятся вовсе */}
+      <AuthGate>
+        <NavLayoutProvider>
+          <Shell>{children}</Shell>
+        </NavLayoutProvider>
+      </AuthGate>
     </UiStoreProvider>
   );
 }

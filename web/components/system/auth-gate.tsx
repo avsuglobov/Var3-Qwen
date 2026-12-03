@@ -1,31 +1,26 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { isAuthError, useAuthStatus, useLogin } from "@/lib/api/hooks";
 
 const FIELD = "h-9 w-full rounded-sm border border-input bg-card px-3 text-sm focus-visible:outline-2 focus-visible:outline-ring";
 
+/** Режим гейта: «open» — приложение открыто (демо и e2e), «login» — вход по логину/паролю, «pin» — миграционный вход по PIN. */
+export type AuthGateMode = "open" | "login" | "pin";
+
 /**
- * Экран входа (этап 18): закрывает приложение, пока API требует вход. Два режима — вход по
- * логину и паролю (пользователи созданы) и миграционный вход по PIN (установка этапов 15–17,
- * первый администратор ещё не создан — после входа он заводится в Настройках → Пользователи).
- * Показывается по открытому маршруту /api/auth/status, а также мгновенно при 401 от любого
- * запроса данных (сессия истекла во время работы) — подписка на кэш TanStack Query.
- * Открытый режим (mode «open», блока auth нет) — гейт не показывается: так живут демо и e2e.
+ * Хук статуса входа (этап 18). Показывается по открытому маршруту /api/auth/status, а также
+ * мгновенно при 401 от любого запроса данных (сессия истекла во время работы) — подписка на
+ * кэш TanStack Query. Блок 4: гейт поднимается НАД каркасом (app-shell рендерит только его,
+ * пока приложение закрыто) — до успешного входа не видно ни сайдбара, ни шапки, ни данных.
  */
-export function AuthGate() {
+export function useAuthGateMode(): AuthGateMode {
   const qc = useQueryClient();
   const status = useAuthStatus();
   const [forced, setForced] = useState(false);
-  const [login, setLogin] = useState("");
-  const [password, setPassword] = useState("");
-  const [pin, setPin] = useState("");
-  const [code, setCode] = useState("");
-  const [totpStep, setTotpStep] = useState(false); // сервер ответил totpRequired — нужен код из аутентификатора
-  const doLogin = useLogin();
 
   // 401 «Требуется вход…» от любого запроса данных — приложение заблокировано прямо сейчас.
   // Запрос, отправленный до входа (без куки), может вернуться 401 уже после того, как статус
@@ -43,8 +38,21 @@ export function AuthGate() {
     return unsub;
   }, [qc]);
 
-  const mode = status.data?.mode === "open" ? "open" : forced || (status.isSuccess && !status.data.unlocked) ? (status.data?.mode === "pin" ? "pin" : "login") : "open";
-  if (mode === "open") return null;
+  return status.data?.mode === "open" ? "open" : forced || (status.isSuccess && !status.data.unlocked) ? (status.data?.mode === "pin" ? "pin" : "login") : "open";
+}
+
+/**
+ * Экран «Приложение закрыто» (блок 4): заменяет собой весь каркас — единственный контент
+ * до успешного входа. В карточке допустимы: заголовок, подзаголовок, форма (логин, пароль,
+ * 2FA-код при необходимости) и кнопка «Войти» — никаких разделов и счётчиков данных.
+ */
+export function AuthGateScreen({ mode }: { mode: Exclude<AuthGateMode, "open"> }) {
+  const [login, setLogin] = useState("");
+  const [password, setPassword] = useState("");
+  const [pin, setPin] = useState("");
+  const [code, setCode] = useState("");
+  const [totpStep, setTotpStep] = useState(false); // сервер ответил totpRequired — нужен код из аутентификатора
+  const doLogin = useLogin();
 
   const busy = doLogin.isPending;
   const error = doLogin.error;
@@ -71,7 +79,7 @@ export function AuthGate() {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/85 p-4" data-testid="auth-gate">
+    <div className="flex min-h-dvh items-center justify-center bg-background p-4" data-testid="auth-gate">
       <Card className="w-full max-w-sm">
         <CardContent className="space-y-3 p-5">
           <h2 className="text-lg font-semibold">{mode === "pin" ? "Вход по PIN" : "Приложение закрыто"}</h2>
@@ -147,4 +155,11 @@ export function AuthGate() {
       </Card>
     </div>
   );
+}
+
+/** Обёртка каркаса: пока приложение закрыто — только экран входа, children (сайдбар, шапка, данные) не рендерятся. */
+export function AuthGate({ children }: { children: ReactNode }) {
+  const mode = useAuthGateMode();
+  if (mode === "open") return <>{children}</>;
+  return <AuthGateScreen mode={mode} />;
 }
