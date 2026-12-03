@@ -172,6 +172,12 @@ export function BillingSettingsTab() {
 
       <div className="space-y-2" data-testid="billing-invoices">
         <p className="text-[13px] font-medium">Счета ({invoices.length})</p>
+        {/* R5, пункт 1.3: ссылки оплаты теперь по токену счёта (256 бит); прежние ссылки вида
+            /pay/INV-… клиенту больше не открываются — продавцу нужно отправить новую ссылку. */}
+        <p className="text-[12.5px] text-critical" role="note" data-testid="billing-old-links-warning">
+          Ссылки оплаты, отправленные клиентам до обновления (вида /pay/INV-…), больше не работают: страница оплаты
+          теперь открывается только по защищённому токену счёта. Откройте QR нужного счёта и отправьте клиенту новую ссылку.
+        </p>
         {invoices.length === 0 ? (
           <p className="text-[12px] text-muted-foreground">Счетов пока нет — выставьте первый счёт выше.</p>
         ) : (

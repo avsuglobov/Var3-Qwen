@@ -926,10 +926,14 @@ function DataTab() {
         </p>
       ) : null}
       <div className="space-y-3.5">
+        {/* R5, пункт 1.4: подпись о ключе шифрования secrets.json — рядом с экспортом данных */}
+        <p className="text-[12.5px] text-muted-foreground" role="note" data-testid="data-master-key-note">
+          Ключ шифрования хранится в .data/master.key; на сервере задайте AIWS_MASTER_KEY.
+        </p>
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
             <div className="text-[13.5px] font-medium">Экспорт в JSON</div>
-            <div className="text-xs text-muted-foreground">Лиды, диалоги, документы, онбординг</div>
+            <div className="text-xs text-muted-foreground">Лиды, диалоги, документы, онбординг. Секреты и ключи интеграций в экспорт не входят</div>
           </div>
           <Button variant="secondary" size="sm" onClick={onExport} disabled={exportData.isPending} data-testid="settings-export">
             <Download className="size-4" aria-hidden />
