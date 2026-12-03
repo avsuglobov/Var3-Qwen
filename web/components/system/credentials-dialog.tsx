@@ -112,7 +112,7 @@ export function CredentialsDialog({
           Ключи — {integration.name}
         </DialogTitle>
         <DialogDescription className="text-xs">
-          Ключи хранятся на сервере (.data/secrets.json) и не отдаются в браузер целиком: у секретных
+          Ключи хранятся на сервере приложения и не отдаются в браузер целиком: у секретных
           полей видна только маска. Запросы к внешнему сервису выполняет сервер приложения.
         </DialogDescription>
 

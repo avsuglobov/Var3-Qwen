@@ -41,6 +41,10 @@ export interface ConversionRow {
   label: string;
   /** Доля лидов, дошедших хотя бы до следующей стадии, в процентах («67%»); ноль лидов — «—». */
   rate: string;
+  /** Та же доля числом (округлённая); ноль лидов — null — для честного процента с выборкой. */
+  percent: number | null;
+  /** Размер выборки конверсии — сколько лидов вошло в расчёт (все лиды воронки). */
+  sample: number;
 }
 
 /**
@@ -55,9 +59,13 @@ export function salesConversions(leads: readonly Lead[]): ConversionRow[] {
   const rows: ConversionRow[] = [];
   for (let i = 0; i < order.length - 1; i++) {
     const reached = leads.filter((l) => depthOf(l) > i).length;
+    const percent = leads.length === 0 ? null : Math.round((reached / leads.length) * 100);
     rows.push({
       label: `${STAGES[i].name} → ${STAGES[i + 1].name}`,
-      rate: leads.length === 0 ? "—" : `${Math.round((reached / leads.length) * 100)}%`
+      rate: leads.length === 0 ? "—" : `${percent}%`,
+      // Честный процент с выборкой (блок «честность интерфейса»): рядом показывается объём.
+      percent,
+      sample: leads.length
     });
   }
   return rows;

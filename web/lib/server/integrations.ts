@@ -2,9 +2,9 @@ import { randomUUID } from "node:crypto";
 import { ApiError } from "@/lib/api/types";
 import { adapterOf } from "@/lib/integrations/adapters";
 import { importExternalLeads } from "@/lib/integrations/import-map";
-import type { IntegrationAction, IntegrationRun, IntegrationRunOutcome, RunTrigger, SyncResult } from "@/lib/integrations/types";
+import type { IntegrationAction, IntegrationRun, IntegrationRunOutcome, IntegrationRunState, IntegrationStatus, RunTrigger, SyncResult } from "@/lib/integrations/types";
 import { INTEGRATIONS } from "@/lib/mock-data/reference";
-import { appendRun } from "@/lib/server/runs";
+import { appendRun, readRuns } from "@/lib/server/runs";
 import { credentialsOf, saveCredentials, saveSyncCursor, syncCursorOf } from "@/lib/server/secrets";
 import { emitEvent } from "@/lib/server/events/bus";
 import { getServerStore } from "@/lib/server/store";
@@ -165,4 +165,56 @@ export async function runIntegration(integrationId: string, action: IntegrationA
   } finally {
     releaseRunLock(integrationId);
   }
+}
+
+/* ------------------------------------------------- Честный статус (блок «честность интерфейса») */
+
+/** Свежий порог статуса «Работает»: последний успешный прогон моложе этого — интеграция «Работает». */
+export const STATUS_FRESH_MS = 24 * 60 * 60 * 1000;
+
+export interface IntegrationStatusOptions {
+  /** Журнал прогонов (по умолчанию читается из файла); подставляется в тестах. */
+  runs?: readonly IntegrationRun[];
+  /** Текущий момент, мс с эпохи (по умолчанию Date.now()); фиксируется в тестах. */
+  now?: number;
+  /** Свежий порог «Работает», мс (по умолчанию STATUS_FRESH_MS — 24 ч). */
+  freshMs?: number;
+  /** Есть ли сохранённые ключи (по умолчанию — проверка secrets); подставляется в тестах. */
+  hasKeys?: boolean;
+}
+
+/**
+ * Честный статус интеграции из истории запусков (журнал runs), а не из наличия ключей:
+ *  - «Не запускалась» (idle) — нет ключей или нет прогонов этой интеграции;
+ *  - «Работает» (ok) — последний прогон успешный и свежий (моложе порога, 24 ч по умолчанию);
+ *  - «Давно не запускалась» (stale) — последний прогон успешный, но старше порога;
+ *  - «Ошибка» (error) — последний прогон завершился ошибкой; в статусе остаётся текст ошибки
+ *    и время последнего успеха (если он был) — пользователь видит, что именно сломалось.
+ * Прогоны берутся только по этой интеграции; порядок в журнале — новые сверху (appendRun).
+ */
+export function getIntegrationStatus(integrationId: string, options: IntegrationStatusOptions = {}): IntegrationStatus {
+  const runs = (options.runs ?? readRuns()).filter((r) => r.integrationId === integrationId);
+  const now = options.now ?? Date.now();
+  const freshMs = options.freshMs ?? STATUS_FRESH_MS;
+  const hasKeys = options.hasKeys ?? credentialsOf(integrationId) !== null;
+  const status: IntegrationStatus = { state: "idle", lastRunAt: null, lastOkAt: null, lastError: null, freshMs };
+  if (!hasKeys || runs.length === 0) return status;
+  const sorted = [...runs].sort((a, b) => b.at - a.at);
+  const last = sorted[0];
+  status.lastRunAt = last.at;
+  const lastOk = sorted.find((r) => r.ok);
+  status.lastOkAt = lastOk?.at ?? null;
+  const lastFail = sorted.find((r) => !r.ok);
+  if (lastFail) status.lastError = { at: lastFail.at, message: lastFail.detail };
+  // Состояние определяет последний прогон: ошибка важнее возраста успеха — пользователь должен видеть сбой.
+  const state: IntegrationRunState = !last.ok ? "error" : now - last.at <= freshMs ? "ok" : "stale";
+  status.state = state;
+  return status;
+}
+
+/** Статусы всех карточек справочника интеграций — для маршрута журнала прогонов (один ответ на страницу). */
+export function getIntegrationStatuses(): Record<string, IntegrationStatus> {
+  const out: Record<string, IntegrationStatus> = {};
+  for (const it of INTEGRATIONS) out[it.id] = getIntegrationStatus(it.id);
+  return out;
 }

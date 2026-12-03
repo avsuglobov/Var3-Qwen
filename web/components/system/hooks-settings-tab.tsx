@@ -156,7 +156,7 @@ function OutboundSection() {
         <p className="mt-1 text-xs text-muted-foreground">
           Приложение шлёт POST JSON {'{sentAt, count, leads:[…]}'} на ваш приёмник с заголовком X-Export-Secret (если задан) —
           расписание 0/24/168 ч (тикер раз в час, по образцу отчётов на email). Файловые выгрузки CSV/XLSX остаются в «Аналитике».
-          Секрет хранится в secrets.json и в браузер не возвращается — только маска; символы — латиница/знаки (уходит HTTP-заголовком).
+          Секрет хранится на сервере и в браузер не возвращается — только маска; символы — латиница/знаки (уходит HTTP-заголовком).
         </p>
 
         <div className="mt-3 grid gap-2 sm:grid-cols-[1fr_auto]" data-testid="outbound-url-row">

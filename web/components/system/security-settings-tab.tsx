@@ -225,11 +225,11 @@ export function SecuritySettingsTab() {
       <section className="space-y-2" data-testid="backups-block">
         <p className="text-sm font-medium">Резервные копии</p>
         <p className="text-xs text-muted-foreground">
-          Расписание: раз в 24 ч, хранится максимум {backupsQ.data?.keep ?? 5} копий (ротация). Копия содержит снимок данных, файл ключей (secrets.json)
-          и физическую копию базы SQLite. Восстановление подменяет снимок данных; текущие ключи и сессии не трогаются — копия секретов остаётся в файле копии для ручного восстановления.
+          Расписание: раз в 24 ч, хранится максимум {backupsQ.data?.keep ?? 5} копий (ротация). Копия содержит снимок данных, файл ключей
+          и копию базы данных. Восстановление подменяет снимок данных; текущие ключи и сессии не трогаются — копия секретов остаётся в файле копии для ручного восстановления.
         </p>
         <p className="text-[12.5px]" role="note" data-testid="backups-master-key-warning">
-          Важно: копия содержит зашифрованный secrets.json, но НЕ содержит master.key — храните master.key отдельно (AIWS_MASTER_KEY); без него восстановить ключи интеграций нельзя.
+          Важно: копия содержит зашифрованный файл ключей, но НЕ содержит мастер-ключ шифрования — храните его отдельно (переменная окружения AIWS_MASTER_KEY); без него восстановить ключи интеграций нельзя.
         </p>
         {backupsQ.data?.lastError ? (
           <p role="alert" aria-live="polite" className="text-[12.5px] text-muted-foreground" data-testid="backups-error">Последняя ошибка расписания: {backupsQ.data.lastError}</p>

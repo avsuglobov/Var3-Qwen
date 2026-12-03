@@ -1,5 +1,6 @@
 /* Сгенерировано scripts/gen-seed.mjs из ../download/data.js — справочники (не меняются пользователем).
    Этап 31: записи снабжения и источников знаний переехали в снимок (seed.ts), график активности считается из диалогов. */
+import { adapterOf } from "@/lib/integrations/adapters";
 import type { ChainTemplate, Channel, Funnel, Integration, Stage, QuizQuestion } from "@/lib/schemas";
 
 export const CHANNELS: Record<string, Channel> = {
@@ -288,7 +289,8 @@ export const CHAIN_TEMPLATES: ChainTemplate[] = [
     ]
   }
 ];
-export const INTEGRATIONS: Integration[] = [
+/** Карточки интеграций прототипа (без пометки адаптера — она выводится из реестра адаптеров). */
+const INTEGRATION_CARDS: Omit<Integration, "available">[] = [
   {
     "id": "int-amocrm",
     "name": "amoCRM",
@@ -346,3 +348,11 @@ export const INTEGRATIONS: Integration[] = [
     "icon": "phone"
   }
 ];
+
+/**
+ * Справочник «Интеграций» с честной пометкой available (блок «честность интерфейса»):
+ * available = есть реализованный адаптер (adapterOf); у карточек без адаптера интерфейс
+ * показывает «В разработке · Скоро» и не даёт включить то, что ещё не работает.
+ * Пометка выводится из реестра адаптеров, а не задаётся вручную — расползания нет.
+ */
+export const INTEGRATIONS: Integration[] = INTEGRATION_CARDS.map((it) => ({ ...it, available: adapterOf(it.id) !== null }));

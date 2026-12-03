@@ -129,7 +129,7 @@ export function CommandPalette() {
           <CommandList>
             <CommandEmpty>{ru.search.empty}</CommandEmpty>
             {hits.length > 0 ? (
-              <CommandGroup heading="Найдено в данных (этап 26: FTS5)">
+              <CommandGroup heading="Найдено в данных">
                 {hits.map((h) => (
                   <CommandItem
                     key={`${h.type}:${h.refId}`}

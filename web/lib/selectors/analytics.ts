@@ -58,6 +58,10 @@ export function reviewIsOk(row: DialogReviewRow): boolean {
 export interface AnalyticsKpis {
   /** Доля диалогов разбора без нарушений, % («100%»); без диалогов — «—». */
   quality: string;
+  /** Та же доля числом (уже округлённая); без диалогов — null — для честного процента с выборкой. */
+  qualityPercent: number | null;
+  /** Размер выборки «Качества цепочки» — сколько диалогов вошло в расчёт. */
+  qualitySample: number;
   /** Диалоги с нарушением скрипта. */
   violations: number;
   /** Лиды с пометкой «Эскалация» в заметке. */
@@ -75,8 +79,12 @@ export function analyticsKpis(review: readonly DialogReviewRow[], leads: readonl
   const total = review.length;
   const violations = review.filter((r) => !reviewIsOk(r)).length;
   const ok = total - violations;
+  const percent = total === 0 ? null : Math.round((ok / total) * 100);
   return {
-    quality: total === 0 ? "—" : `${Math.round((ok / total) * 100)}%`,
+    quality: total === 0 ? "—" : `${percent}%`,
+    // Честный процент с выборкой (блок «честность интерфейса»): рядом показывается объём.
+    qualityPercent: percent,
+    qualitySample: total,
     violations,
     escalations: leads.filter((l) => isCritical(l.note)).length
   };

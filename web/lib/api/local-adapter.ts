@@ -249,7 +249,7 @@ export function createLocalApi(options: LocalApiOptions = {}): Api {
       async importJSON(text): Promise<ImportResult> {
         await guard();
         let parsed: unknown;
-        try { parsed = JSON.parse(text); } catch { throw new ApiError("invalid_import", "Файл не является корректным JSON"); }
+        try { parsed = JSON.parse(text); } catch { throw new ApiError("invalid_import", "Файл не является корректным снимком данных"); }
         if (!isRecord(parsed) || parsed["version"] !== SNAPSHOT_VERSION) throw new ApiError("invalid_import", "Неподдерживаемый формат файла");
         const next = load();
         const imported: CollectionName[] = [];

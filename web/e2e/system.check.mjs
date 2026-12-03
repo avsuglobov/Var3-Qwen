@@ -78,11 +78,14 @@ async function main() {
     await page.locator("[data-testid=integrations-toggle][data-int=int-amocrm]").click();
     await page.waitForFunction(() => document.querySelector("[data-testid=integrations-card][data-int=int-amocrm]")?.textContent?.includes("Не подключено"), { timeout: 8000 });
     check("отключение amoCRM: бейдж «Не подключено», состояние на сервере (connections)", (await profileOf())?.connections?.some((c) => c.id === "int-amocrm" && !c.connected) === true);
-    await page.locator("[data-testid=integrations-toggle][data-int=int-wa]").click();
-    await page.waitForFunction(() => document.querySelector("[data-testid=integrations-card][data-int=int-wa]")?.textContent?.includes("Подключено"), { timeout: 8000 });
-    check("подключение WhatsApp: бейдж «Подключено», на сервере оба состояния", (await profileOf())?.connections?.some((c) => c.id === "int-wa" && c.connected) === true);
+    // блок «честность интерфейса»: у карточек без адаптера тумблер заблокирован — включать нечего
+    const waToggle = page.locator("[data-testid=integrations-toggle][data-int=int-wa]");
+    check("честность: WhatsApp без адаптера — тумблер заблокирован, пометка «В разработке · Скоро»", (await waToggle.isDisabled()) === true && (await page.locator("[data-testid=integrations-card][data-int=int-wa]").innerText()).includes("В разработке") && (await page.locator("[data-testid=integrations-card][data-int=int-wa]").innerText()).includes("Скоро"));
+    await page.locator("[data-testid=integrations-toggle][data-int=int-api]").click();
+    await page.waitForFunction(() => document.querySelector("[data-testid=integrations-card][data-int=int-api]")?.textContent?.includes("Подключено"), { timeout: 8000 });
+    check("подключение REST API: бейдж «Подключено», на сервере оба состояния", (await profileOf())?.connections?.some((c) => c.id === "int-api" && c.connected) === true);
     await open("/integrations");
-    check("перезагрузка: amoCRM отключена, WhatsApp подключена", (await page.locator("[data-testid=integrations-card][data-int=int-amocrm]").innerText()).includes("Не подключено") && (await page.locator("[data-testid=integrations-card][data-int=int-wa]").innerText()).includes("Подключено"));
+    check("перезагрузка: amoCRM отключена, REST API подключена", (await page.locator("[data-testid=integrations-card][data-int=int-amocrm]").innerText()).includes("Не подключено") && (await page.locator("[data-testid=integrations-card][data-int=int-api]").innerText()).includes("Подключено"));
     await open("/crm");
     check("CRM: бейдж синхронизации показывает «amoCRM: нет связи» (связка с этапом 6)", /Синхр\..*amoCRM: нет связи/.test(await page.locator("[data-testid=crm-sync]").innerText()));
 
@@ -95,7 +98,7 @@ async function main() {
     check("toggle-кнопки «Подключить/Отключить» не потерялись (8)", (await page.locator("[data-testid=integrations-toggle]").count()) === 8);
     await page.locator("[data-testid=integrations-keys][data-int=int-api]").click();
     await page.waitForSelector("[data-testid=integrations-keys-dialog]");
-    check("диалог ключей: «Ключи — REST API», предупреждение о secrets.json", (await page.locator("[data-testid=integrations-keys-dialog]").innerText()).includes("Ключи — REST API") && (await page.locator("[data-testid=integrations-keys-dialog]").innerText()).includes("secrets.json"));
+    check("диалог ключей: «Ключи — REST API», честное «хранятся на сервере» без имён файлов", (await page.locator("[data-testid=integrations-keys-dialog]").innerText()).includes("Ключи — REST API") && (await page.locator("[data-testid=integrations-keys-dialog]").innerText()).includes("хранятся на сервере") && !(await page.locator("[data-testid=integrations-keys-dialog]").innerText()).includes("secrets.json"));
     await page.locator("[data-testid=integrations-key-input][data-field=url]").fill(BASE + "/api/debug");
     await page.locator("[data-testid=integrations-keys-save]").click();
     await page.waitForSelector("[data-testid=integrations-keys-saved]", { timeout: 8000 });
@@ -352,7 +355,7 @@ async function main() {
     // вкладка «Данные»: экспорт → импорт → битый файл → сброс
     await page.locator("[data-testid=settings-tab-data]").click();
     const dataText = await page.locator("main").innerText();
-    check("данные: «Экспорт», «Импорт», «Загрузить демо-данные», «Очистить данные», подсказка про хранилище (этап 31)", dataText.includes("Экспорт в JSON") && dataText.includes("Импорт из JSON") && dataText.includes("Загрузить демо-данные") && dataText.includes("Очистить данные") && /Данные хранятся на сервере приложения \(\.data\/db\.json\)/.test(dataText));
+    check("данные: «Экспорт», «Импорт», «Загрузить демо-данные», «Очистить данные», подсказка про хранилище (этап 31)", dataText.includes("Экспорт в JSON") && dataText.includes("Импорт из JSON") && dataText.includes("Загрузить демо-данные") && dataText.includes("Очистить данные") && /Данные хранятся на сервере приложения/.test(dataText) && !dataText.includes(".data/db.json"));
     const downloadPromise = page.waitForEvent("download", { timeout: 8000 });
     await page.locator("[data-testid=settings-export]").click();
     const download = await downloadPromise;
@@ -371,8 +374,8 @@ async function main() {
     const bad = path.join(path.dirname(modified), "bad.json");
     fs.writeFileSync(bad, "{ не json");
     await page.locator("[data-testid=settings-import-input]").setInputFiles(bad);
-    await page.waitForFunction(() => document.querySelector("[data-testid=settings-data-feedback]")?.textContent?.includes("корректным JSON"), { timeout: 8000 });
-    check("битый файл: ошибка «Файл не является корректным JSON» (role=alert)", (await page.locator("[data-testid=settings-data-feedback]").getAttribute("role")) === "alert");
+    await page.waitForFunction(() => document.querySelector("[data-testid=settings-data-feedback]")?.textContent?.includes("корректным снимком данных"), { timeout: 8000 });
+    check("битый файл: ошибка «Файл не является корректным снимком данных» (role=alert)", (await page.locator("[data-testid=settings-data-feedback]").getAttribute("role")) === "alert");
     // этап 31: «Очистить» → чистый старт; «Загрузить демо-данные» → демо-режим с плашкой
     await page.locator("[data-testid=settings-reset]").click();
     await page.waitForFunction(() => document.querySelector("[data-testid=settings-data-feedback]")?.textContent?.includes("Данные очищены"), { timeout: 8000 });
@@ -408,11 +411,11 @@ async function main() {
     // ================= этап 32: инвентарь «В разработке» — карточка «Статус функций» из реестра lib/wip.ts
     check("этап 32: «Статус функций» — обе группы на месте", (await page.locator("[data-testid=help-status-wip]").count()) === 1 && (await page.locator("[data-testid=help-status-setup]").count()) === 1);
     const wipPoints = await page.locator("[data-testid=help-status] li[data-testid^=help-status-]").count();
-    check("этап 32/33: в реестре 11 пунктов (7 «В разработке» + 4 «Требует настройки»; аналитика ушла после этапа 33)", wipPoints === 11);
+    check("блок честности: в реестре 12 пунктов (8 «В разработке» + 4 «Требует настройки»; аналитика ушла, веб-поиск добавлен)", wipPoints === 12);
     const statusText = await page.locator("[data-testid=help-status]").innerText();
     check("этап 32/33: ключевые пункты «В разработке» — чат поддержки, профиль, биллинг, вебхуки (пункта про аналитику больше нет)", ["Чат с поддержкой", "Сохранение профиля учётной записи", "Внешний биллинг-сервис", "Входящие вебхуки"].every((s) => statusText.includes(s)) && !statusText.includes("Считаются на демо-выборке"));
     check("этап 32: ключевые пункты «Требует настройки» — LLM, amoCRM, адаптеры, email поддержки", ["Ответы ИИ (LLM)", "Живая обкатка amoCRM", "Адаптеры части интеграций", "Email поддержки"].every((s) => statusText.includes(s)));
-    check("этап 32/33: пояснения честные — без устаревших «вместе с разделом…»", !statusText.includes("вместе с разделом") && !statusText.includes("этап 34") && statusText.includes("secrets.json"));
+    check("этап 32/33: пояснения честные — без устаревших «вместе с разделом…»", !statusText.includes("вместе с разделом") && !statusText.includes("этап 34")));
 
     // ================= overflow и контраст (все три раздела)
     const over = [];

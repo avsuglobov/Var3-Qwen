@@ -242,8 +242,13 @@ export const supplyRequestSchema = z.object({
 
 export const supplyOfferSchema = z.object({ id, supplier: text(300), price: z.number().min(0).nullish(), term: text(60), note: optText });
 
-/** Интеграция раздела «Интеграции» (data.js INTEGRATIONS): справочник карточек со статусом подключения. */
-export const integrationSchema = z.object({ id, name: text(100), desc: text(300), connected: z.boolean(), icon: text(60) });
+/**
+ * Интеграция раздела «Интеграции» (data.js INTEGRATIONS): справочник карточек со статусом
+ * подключения. available — честная пометка «есть адаптер»: у карточек без адаптера функции
+ * «Ключи/Проверить связь/Синхронизировать» недоступны, интерфейс показывает «В разработке · Скоро»
+ * (блок «честность интерфейса»), а не позволяет включить то, что ещё не работает.
+ */
+export const integrationSchema = z.object({ id, name: text(100), desc: text(300), connected: z.boolean(), icon: text(60), available: z.boolean() });
 
 /** Сохранённое состояние подключения интеграции (этап 7): id из справочника INTEGRATIONS. */
 export const connectionStateSchema = z.object({ id, connected: z.boolean() });

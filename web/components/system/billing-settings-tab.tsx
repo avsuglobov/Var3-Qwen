@@ -148,7 +148,7 @@ export function BillingSettingsTab() {
             data-testid="billing-base-input"
           />
         </div>
-        <p className="text-xs text-muted-foreground">Номер хранится в .data/secrets.json вне снимка данных; в интерфейсе видна только маска.</p>
+        <p className="text-xs text-muted-foreground">Номер хранится на сервере, вне снимка данных; в интерфейсе видна только маска.</p>
         <Button size="sm" disabled={!card || save.isPending} onClick={saveRequisites} data-testid="billing-save">Сохранить реквизиты</Button>
       </div>
 

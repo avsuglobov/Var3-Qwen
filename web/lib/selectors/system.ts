@@ -1,3 +1,4 @@
+import type { IntegrationRunState } from "@/lib/integrations/types";
 import type { Integration } from "@/lib/schemas";
 
 /**
@@ -11,6 +12,20 @@ import type { Integration } from "@/lib/schemas";
 /** Текст статус-бейджа карточки (status-badge on/off прототипа). */
 export function integrationStatusText(connected: boolean): string {
   return connected ? "Подключено" : "Не подключено";
+}
+
+/**
+ * Честный текст статуса прогона карточки (блок «честность интерфейса»): слово
+ * соответствует состоянию из журнала, а не наличию ключей или тумблеру подключения.
+ * "stale" выделен отдельно — успех старше порога честнее назвать «давно», чем «работает».
+ */
+export function integrationRunStateText(state: IntegrationRunState): string {
+  return state === "ok" ? "Работает" : state === "error" ? "Ошибка" : state === "stale" ? "Давно не запускалась" : "Не запускалась";
+}
+
+/** Точка статуса прогона: успех — зелёная, ошибка — красная, остальное — нейтральная (не только цветом: рядом слово). */
+export function integrationRunStateTone(state: IntegrationRunState): "status" | "critical" | "muted" {
+  return state === "ok" ? "status" : state === "error" ? "critical" : "muted";
 }
 
 /**
