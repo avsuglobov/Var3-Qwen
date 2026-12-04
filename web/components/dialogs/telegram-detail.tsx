@@ -7,6 +7,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/state";
 import { useLeads, useTgAi, useTgPoll, useTgReply, useUpdateTgMessage, type TgAiAction } from "@/lib/api/hooks";
 import { TG_STATUSES, type TgMessage } from "@/lib/schemas";
+import { INBOX_RESPONDER_LABELS } from "@/lib/selectors/unified-inbox";
 import { cn } from "@/lib/utils";
 
 /**
@@ -102,6 +103,21 @@ export function TelegramDetail({ message }: { message: TgMessage }) {
             >
               {TG_STATUSES.map((s) => (
                 <option key={s} value={s}>{s}</option>
+              ))}
+            </select>
+            {/* Кто отвечает (R5, пункт 5) — независимое поле, отдельно от статуса;
+                хранится в прежнем хранилище (коллекция tg-messages), общего стора нет. */}
+            <label className="sr-only" htmlFor="tg-responder">Кто отвечает</label>
+            <select
+              id="tg-responder"
+              data-testid="tg-responder"
+              aria-label="Кто отвечает"
+              className={cn(FIELD, "w-44")}
+              value={message.responder ?? "ai"}
+              onChange={(e) => updateMessage.mutate({ id: message.id, patch: { responder: e.target.value } })}
+            >
+              {Object.entries(INBOX_RESPONDER_LABELS).map(([v, label]) => (
+                <option key={v} value={v}>{label}</option>
               ))}
             </select>
           </div>
