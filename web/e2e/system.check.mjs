@@ -550,6 +550,44 @@ async function main() {
       fetch("/api/auth/users").then((r) => r.status)
     ]));
     check("этап 18: viewer — чтение 200, запись 403, админ-группа (reset/debug/users) 403", JSON.stringify(viewerProbes) === JSON.stringify([200, 403, 403, 403, 403]));
+    // R6 блок D: сайдбар под наблюдателем — навигация по роли, запись скрыта
+    await page.goto(BASE + "/overview", { waitUntil: "networkidle" });
+    const viewerNav = await page.evaluate(() => [...document.querySelectorAll("aside [data-testid=nav-item]")].map((a) => a.getAttribute("data-nav-id")));
+    check("R6 D: viewer — «Интеграции» и «Настройки» скрыты из навигации (sectionAllowedForRole)", !viewerNav.includes("integrations") && !viewerNav.includes("settings"), JSON.stringify(viewerNav));
+    check("R6 D: viewer — кнопки «Создать» нет (запись запрещена guardApi)", (await page.locator("[data-testid=nav-create]").count()) === 0);
+    // роль доезжает отдельным запросом: ждём признака viewer-сессии («Наблюдатель» в профиле), потом asserts
+    await page.waitForFunction(() => document.querySelector("[data-testid=nav-profile]")?.innerText.includes("Наблюдатель"), null, { timeout: 8000 });
+    const diag = {
+      profile: (await page.locator("[data-testid=nav-profile]").innerText()).replace(/\n/g, " | ").slice(0, 80),
+      statusRow: await page.locator("[data-testid=nav-status-row]").count(),
+      statusDots: await page.locator("[data-testid=nav-status-dot]").count(),
+      pills: await page.locator("[data-testid=nav-pill]").evaluateAll((els) => els.map((e) => e.closest("[data-testid=nav-item]")?.getAttribute("data-nav-id") + "=" + e.textContent))
+    };
+    // коллекции для счётчиков доезжают после auth-запроса: ждём отрисовки сайдбара по данным,
+    // затем сверяем пилюли с ожидаемыми из коллекций (один предикат — countDialogsNew/countDocsPending)
+    await page.waitForTimeout(1500);
+    const viewerData = await page.evaluate(() => Promise.all(["conversations", "emails", "tg-messages", "documents"].map((r) => fetch(`/api/collections/${r}`).then((x) => x.json()))));
+    const expectDialogsNew = viewerData[0].filter((c) => (c.status ?? "Новое") === "Новое").length
+      + viewerData[1].filter((e) => e.status === "Новое").length
+      + viewerData[2].filter((m) => m.status === "Новое").length;
+    const expectPending = viewerData[3].filter((d) => d.status === "pending").length;
+    const viewerPills = await page.locator("[data-testid=nav-pill]").evaluateAll((els) => els.map((e) => ({ item: e.closest("[data-testid=nav-item]")?.getAttribute("data-nav-id"), text: e.textContent })));
+    const dialogsPillOk = expectDialogsNew === 0 ? !viewerPills.some((p) => p.item === "dialogs") : viewerPills.some((p) => p.item === "dialogs" && p.text === String(expectDialogsNew));
+    const docsPillOk = expectPending === 0 ? !viewerPills.some((p) => p.item === "docs") : viewerPills.some((p) => p.item === "docs" && p.text === String(expectPending));
+    check("R6 D: viewer — пилюли состояний каналов не отдаются (фильтр по роли), счётчики читаемых разделов из данных", (await page.locator("[data-testid=nav-status-row]").count()) === 0 && dialogsPillOk && docsPillOk, JSON.stringify({ viewerPills, expectDialogsNew, expectPending }));
+    // R6 D (находка блока D): journal/секреты/автосинк интеграций — manager+; viewer получает 403
+    const viewerApi = await page.evaluate(() => Promise.all([
+      fetch("/api/integrations/runs").then((r) => r.status),
+      fetch("/api/integrations/credentials").then((r) => r.status),
+      fetch("/api/integrations/auto-sync").then((r) => r.status),
+      fetch("/api/collections/leads").then((r) => r.status)
+    ]));
+    check("R6 D: viewer — данные интеграций не отдаются API (403), чтение коллекций остаётся (200)", JSON.stringify(viewerApi) === JSON.stringify([403, 403, 403, 200]), String(viewerApi));
+    await page.goto(BASE + "/integrations", { waitUntil: "networkidle" });
+    await page.waitForSelector("main", { timeout: 8000 });
+    await page.waitForTimeout(800); // 403 карточек отрисовывается
+    const integText = await page.locator("main").innerText();
+    check("R6 D: viewer — прямой заход в /integrations не показывает данные каналов (статусов «Подключено» нет — журнал 403)", /Интеграции/.test(integText) && !/Подключено/.test(integText), integText.slice(0, 160));
     // Lockout: 5 неудач подряд — блокировка на 15 минут
     await open("/settings");
     await page.locator("[data-testid=settings-tab-profile]").click();

@@ -18,7 +18,7 @@ function requireIntegrationId(req: Request): string {
 
 /** GET /api/integrations/credentials?integrationId=… — поля адаптера с масками секретов. */
 export async function GET(req: Request) {
-  const denied = guardApi(req);
+  const denied = guardApi(req, "manager");
   if (denied) return denied;
   try {
     const integrationId = requireIntegrationId(req);

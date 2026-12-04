@@ -303,6 +303,26 @@ async function main() {
     await waitFor(async () => Boolean((await apiItems("tg-messages"))[0]?.leadId));
     check("этап 22: привязка к лиду сохраняется (перепривязка/отвязка тем же селектом)", Boolean((await apiItems("tg-messages"))[0]?.leadId));
 
+    // ---------- R6 блок D: семантические фильтры из подпунктов сайдбара (?filter=)
+    await apiReset();
+    const chatsD = await apiItems("conversations");
+    const needHumanD = chatsD.filter((c) => c.mode === "human" && (c.status ?? "Новое") !== "Обработано");
+    await page.goto(BASE + "/dialogs?filter=need-human", { waitUntil: "networkidle" });
+    await page.waitForSelector("[data-testid=inbox-list], [data-testid=inbox-empty]");
+    const listD = await page.locator("[data-testid=inbox-list] li").count();
+    check("R6 D: ?filter=need-human — список показывает только эскалации (режим «Менеджер отвечает», не «Обработано»)", listD === needHumanD.length, `список ${listD}, ожидалось ${needHumanD.length}`);
+    check("R6 D: ?filter=need-human — плашка семантического фильтра с названием", /Требуют человека/.test(await page.locator("[data-testid=inbox-semantic-filter]").innerText()));
+    check("R6 D: сброс семантического фильтра возвращает полный список", await (async () => { await page.locator("[data-testid=inbox-semantic-filter] button").click(); await page.waitForTimeout(400); return (await page.locator("[data-testid=inbox-list] li").count()) > listD && !page.url().includes("filter="); })());
+    const unansweredD = chatsD.filter((c) => {
+      const last = c.messages[c.messages.length - 1];
+      return last && last.from === "client" && (c.status ?? "Новое") !== "Обработано";
+    }).length;
+    await page.goto(BASE + "/dialogs?filter=unanswered", { waitUntil: "networkidle" });
+    await page.waitForSelector("[data-testid=inbox-list], [data-testid=inbox-empty]");
+    const listU = await page.locator("[data-testid=inbox-list] li").count();
+    check("R6 D: ?filter=unanswered — последнее сообщение от клиента, не «Обработано» (тот же предикат, что счётчик сайдбара)", listU === unansweredD, `список ${listU}, ожидалось ${unansweredD}`);
+    check("R6 D: неизвестный ?filter= не выдумывает фильтр (полный список, без плашки)", await (async () => { await page.goto(BASE + "/dialogs?filter=mine", { waitUntil: "networkidle" }); await page.waitForSelector("[data-testid=inbox-list], [data-testid=inbox-empty]"); return (await page.locator("[data-testid=inbox-semantic-filter]").count()) === 0; })());
+
     check("нет внешних запросов", [...hosts].every((h) => /^(127\.0\.0\.1|localhost)(:\d+)?$/.test(h)), [...hosts].join(","));
     check("консоль: нет ошибок и предупреждений (hydration, React)" + (problems.length ? " [" + problems.slice(0, 3).join(" | ") + "]" : ""), problems.length === 0);
     await browser.close();

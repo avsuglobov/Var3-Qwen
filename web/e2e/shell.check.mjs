@@ -177,6 +177,54 @@ async function main() {
   check("сайдбар: свёрнутость из куки, на DOMContentLoaded уже 64px (нет прыжка)", (await page.evaluate(() => window.__asideW)) === 64);
   await page.getByRole("button", { name: "Развернуть меню" }).click(); await settledWidth();
 
+  // ---------- R6 блок D: индикаторы из данных, «Создать», свёрнутый режим, N=M, ширина 390
+  // Сервер без debug-панели: ожидаемые счётчики считаем из коллекций тем же предикатом, что селекторы.
+  const demo = await Promise.all(["conversations", "emails", "tg-messages", "documents", "tasks", "onboarding"].map(
+    (slug) => fetch(`${BASE}/api/collections/${slug}`).then((r) => r.json())
+  ));
+  const [convD, mailD, tgD, docsD, tasksD, onboardD] = demo;
+  const dialogsNewD = convD.filter((c) => (c.status ?? "Новое") === "Новое").length
+    + mailD.filter((e) => e.status === "Новое").length
+    + tgD.filter((m) => m.status === "Новое").length;
+  const todayD = (() => { const d = new Date(); const q = (x) => String(x).padStart(2, "0"); return `${d.getFullYear()}-${q(d.getMonth() + 1)}-${q(d.getDate())}`; })();
+  const overdueD = tasksD.filter((t) => !t.done && t.due && t.due < todayD).length;
+  const pendingD = docsD.filter((d) => d.status === "pending").length;
+  const pillsD = await page.locator("[data-testid=nav-pill]").evaluateAll((els) => els.map((e) => ({ item: e.closest("[data-testid=nav-item]")?.getAttribute("data-nav-id"), text: e.textContent })));
+  const overdueTextD = await page.locator("[data-testid=nav-overdue]").first().textContent().catch(() => null);
+  check("R6 D: пилюля «Диалогов» = сумме «новых» трёх каналов (тот же предикат, что countDialogsNew)", pillsD.some((p) => p.item === "dialogs" && p.text === String(dialogsNewD)), JSON.stringify({ pillsD, dialogsNewD }));
+  check("R6 D: «Задачи» показывают «N просроч.» из isOverdue, 0 скрыт", overdueD === 0 ? overdueTextD === null : (overdueTextD ?? "").startsWith(String(overdueD)), JSON.stringify({ overdueTextD, overdueD }));
+  const docsPillD = pillsD.find((p) => p.item === "docs");
+  check("R6 D: «Документы» — пилюля «На согласовании» (pending), 0 скрыт", pendingD === 0 ? !docsPillD : docsPillD?.text === String(pendingD), JSON.stringify({ docsPillD, pendingD }));
+  // «Создать»: 4 пункта существующих форм, «Лид» ведёт в CRM с deep-link
+  await page.locator("[data-testid=nav-create]").click();
+  await page.waitForSelector("[data-testid=nav-create-lead]");
+  check("R6 D: «Создать» — 4 пункта (Лид, Задача, Документ, Счёт клиенту)", (await page.locator("[data-testid=nav-create-lead],[data-testid=nav-create-task],[data-testid=nav-create-document],[data-testid=nav-create-invoice]").count()) === 4);
+  await page.locator("[data-testid=nav-create-lead]").click();
+  await page.waitForURL("**/crm?create=lead");
+  check("R6 D: «Создать → Лид» открывает CRM с формой создания (?create=lead)", page.url().includes("/crm?create=lead"));
+  await go("overview");
+  // Свёрнутый: подсказки-заголовки на иконках (доступное имя не пропадает), точки-индикаторы, колонка состояний
+  await page.getByRole("button", { name: "Свернуть меню" }).click(); await settledWidth();
+  const dialogLinkD = page.locator("[data-testid=nav-item][data-nav-id=dialogs]");
+  check("R6 D: свёрнутый — у иконки «Диалогов» есть title-подсказка", (await dialogLinkD.getAttribute("title")) === "Диалоги");
+  check("R6 D: свёрнутый — точка-индикатор на иконке при наличии событий", (await page.locator("[data-testid=nav-dot]").count()) >= 1);
+  check("R6 D: свёрнутый — колонка точек состояния и аватар на месте", (await page.locator("[data-testid=nav-status-dots]").count()) === 1 && (await page.locator("[data-testid=nav-avatar]").count()) === 1);
+  await page.getByRole("button", { name: "Развернуть меню" }).click(); await settledWidth();
+  // N = M: все шаги онбординга выполнены → карточка «Настройка» в сайдбаре скрыта (восстанавливаем после)
+  const origD = onboardD.map((st) => ({ id: st.id, done: st.done }));
+  await Promise.all(onboardD.map((st) => fetch(`${BASE}/api/collections/onboarding/${st.id}`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...st, done: true }) })));
+  await go("overview");
+  check("R6 D: N=M — карточка «Настройка: N из M» скрыта из сайдбара", (await page.locator("[data-testid=nav-setup]").count()) === 0);
+  await Promise.all(origD.map((st) => fetch(`${BASE}/api/collections/onboarding/${st.id}`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...onboardD.find((x) => x.id === st.id), done: st.done }) })));
+  await go("overview");
+  check("R6 D: восстановленный онбординг возвращает карточку «Настройка»", (await page.locator("[data-testid=nav-setup]").count()) === 1);
+  // 390 (телефон в портрете): «Обзор» и «Диалоги» без горизонтальной прокрутки
+  await page.setViewportSize({ width: 390, height: 844 });
+  const over390 = [];
+  for (const r of ["overview", "dialogs"]) { await go(r); const o = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth })); if (o.sw > o.cw) over390.push(`${r}: ${o.sw}>${o.cw}`); }
+  check("R6 D: 390 — «Обзор» и «Диалоги» без горизонтального overflow" + (over390.length ? " [" + over390.join("; ") + "]" : ""), over390.length === 0);
+  await page.setViewportSize({ width: 1440, height: 900 });
+
   // ---------- редактор меню (раунд 3): переименование, клавиатурное перемещение, мышь между группами, сброс
   await go("crm");
   await page.getByRole("button", { name: "Настроить меню" }).click();

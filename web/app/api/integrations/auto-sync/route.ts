@@ -18,7 +18,7 @@ function requireIntegrationId(req: Request): string {
 
 /** GET /api/integrations/auto-sync?integrationId=… — текущее состояние тумблера. */
 export async function GET(req: Request) {
-  const denied = guardApi(req);
+  const denied = guardApi(req, "manager");
   if (denied) return denied;
   try {
     const integrationId = requireIntegrationId(req);
