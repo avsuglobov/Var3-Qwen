@@ -26,6 +26,8 @@
   --destructive: #B3261E;           /* critical */
   --critical: #B3261E;
   --on-critical: #FFFFFF;
+  --on-primary: #FFFFFF;            /* текст на заливке primary (пилюли-счётчики) — 4.5:1+ на #B8431A */
+  --critical-text: #B3261E;         /* критический текст без заливки (5.9:1 на #FAF7F2) */
   --status: #1F5C4A;                /* в сети / ОК */
   --chart-human: #3A362F;           /* серия «Человек» на графике: различима с --primary не только по оттенку */
   --elevated: #F3EEE5;
@@ -53,8 +55,8 @@
   --motion-base: 280ms;
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
 
-  /* раскладка */
-  --sidebar-w: 248px;
+  /* раскладка: сайдбар 272px (R6, блок B), свёрнутый 64px */
+  --sidebar-w: 272px;
   --sidebar-w-collapsed: 64px;
   --topbar-h: 56px;
   --content-max: 1480px;
@@ -78,6 +80,8 @@
   --destructive: #B8332A;           /* critical: заливка/граница/точка, не цвет мелкого текста */
   --critical: #B8332A;
   --on-critical: #FFFFFF;
+  --on-primary: #14171A;            /* текст на заливке primary — 5.3:1 на #C88A36 */
+  --critical-text: #E5675D;         /* критический текст без заливки (4.6:1 на #14171A); заливка остаётся --critical */
   --status: #3A6B5C;
   --chart-human: #5B6670;           /* серия «Человек» на графике */
   --elevated: #1E2226;
@@ -128,6 +132,8 @@
   --color-destructive: var(--destructive);
   --color-critical: var(--critical);
   --color-on-critical: var(--on-critical);
+  --color-on-primary: var(--on-primary);
+  --color-critical-text: var(--critical-text);
   --color-status: var(--status);
   --color-chart-human: var(--chart-human);
   --color-elevated: var(--elevated);

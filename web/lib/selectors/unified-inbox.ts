@@ -147,3 +147,37 @@ export function filterUnifiedInbox(
 ): ConversationListItem[] {
   return items.filter((it) => (source === "all" || it.source === source) && (status === "all" || it.status === status));
 }
+
+/* ------------------------------------------------------- подпункты «Диалогов» (R6, блок B) */
+
+/** Семантические фильтры подпунктов сайдбара. «mine» в списке нет: поля назначения в данных
+ *  нет (lib/selectors/nav-indicators.ts) — честный фильтр «Мои» не существует, строка скрыта. */
+export type InboxSemanticFilter = "need-human" | "unanswered";
+
+/**
+ * «Требуют человека»: тот же предикат, что у счётчика countDialogsNeedHuman —
+ * «Менеджер отвечает»/эскалация (responder human) и не «Обработано».
+ */
+export function filterInboxNeedHuman(items: readonly ConversationListItem[]): ConversationListItem[] {
+  return items.filter((it) => it.responder === "human" && it.status !== "Обработано");
+}
+
+/**
+ * «Без ответа»: тот же предикат, что у счётчика countDialogsUnanswered — по сырью источников:
+ * чат — последнее сообщение от клиента и не «Обработано»; письмо/Telegram — статус «Новое»
+ * (поле «ответ отправлен» не хранится, «В работе» честно не утверждает ни того, ни другого).
+ * Возвращает подмножество items по составному ключу.
+ */
+export function filterInboxUnanswered(
+  items: readonly ConversationListItem[],
+  parts: { chats?: readonly Conversation[]; emails?: readonly Email[]; telegram?: readonly TgMessage[] }
+): ConversationListItem[] {
+  const keys = new Set<string>();
+  for (const c of parts.chats ?? []) {
+    const last = c.messages[c.messages.length - 1];
+    if (last && last.from === "client" && (c.status ?? "Новое") !== "Обработано") keys.add(`chat:${c.id}`);
+  }
+  for (const e of parts.emails ?? []) if (e.status === "Новое") keys.add(`mail:${e.id}`);
+  for (const m of parts.telegram ?? []) if (m.status === "Новое") keys.add(`telegram:${m.id}`);
+  return items.filter((it) => keys.has(it.key));
+}

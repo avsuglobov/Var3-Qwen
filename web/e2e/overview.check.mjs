@@ -61,11 +61,11 @@ async function main() {
 
     // ---------- онбординг: мышь, клавиатура, сохранение
     const steps = page.locator("[data-testid=onboarding] [role=checkbox]");
-    check("онбординг: 7 шагов, 57% (4 из 7)", (await steps.count()) === 7 && (await page.locator("[role=progressbar]").getAttribute("aria-valuenow")) === "57" && /57%/.test(await text("[data-testid=onboarding]")));
+    check("онбординг: 7 шагов, 57% (4 из 7)", (await steps.count()) === 7 && (await page.locator("[data-testid=onboarding] [role=progressbar]").getAttribute("aria-valuenow")) === "57" && /57%/.test(await text("[data-testid=onboarding]")));
     const decor = await steps.nth(0).locator("span.truncate").evaluate((e) => getComputedStyle(e).textDecorationLine);
     check("онбординг: выполненный шаг без зачёркивания, с галочкой", decor === "none" && (await steps.nth(0).locator("svg.lucide-check").count()) === 1);
     await steps.nth(4).click(); await page.waitForTimeout(500);
-    check("онбординг: клик по шагу 5 отмечает его, прогресс 71%", (await steps.nth(4).getAttribute("aria-checked")) === "true" && (await page.locator("[role=progressbar]").getAttribute("aria-valuenow")) === "71");
+    check("онбординг: клик по шагу 5 отмечает его, прогресс 71%", (await steps.nth(4).getAttribute("aria-checked")) === "true" && (await page.locator("[data-testid=onboarding] [role=progressbar]").getAttribute("aria-valuenow")) === "71");
     await page.reload({ waitUntil: "networkidle" }); await page.waitForSelector("[data-testid=onboarding] [role=checkbox]");
     check("онбординг: отметка сохраняется после перезагрузки", (await steps.nth(4).getAttribute("aria-checked")) === "true" && /71%/.test(await text("[data-testid=onboarding]")));
     await steps.nth(4).focus(); await page.keyboard.press("Space"); await page.waitForTimeout(500);

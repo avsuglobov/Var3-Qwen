@@ -18,7 +18,7 @@ import {
 } from "@dnd-kit/core";
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { GripVertical, Pencil, SlidersHorizontal } from "lucide-react";
+import { GripVertical, Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { useNavLayout } from "@/lib/hooks/use-nav-layout";
@@ -441,25 +441,16 @@ function RenameInput({ ref, value, onChange, onCommit, onCancel, ariaLabel }: {
 
 /* ------------------------------------------------------------------ кнопки внизу сайдбара */
 
-/** Кнопки редактирования меню: «Настроить меню» → «Готово» и «Сбросить» (с подтверждением). */
+/** Кнопки редактирования меню: включается из строки профиля («Настроить меню», R6 блок B),
+ *  здесь — «Готово» и «Сбросить» (с подтверждением). В свёрнутом сайдбаре редактирование
+ *  недоступно (кнопки не показываются, включить его тоже не от куда). */
 export function NavEditControls({ collapsed = false }: { collapsed?: boolean }) {
   const navEditing = useUi((s) => s.navEditing);
   const setNavEditing = useUi((s) => s.setNavEditing);
   const { flush, reset, syncError } = useNavLayout();
   const [confirm, setConfirm] = useState(false);
 
-  if (collapsed) return null;
-
-  if (!navEditing) {
-    return (
-      <div className="border-t border-border px-3 py-2">
-        <Button variant="ghost" size="sm" className="w-full justify-start" onClick={() => setNavEditing(true)}>
-          <SlidersHorizontal aria-hidden />
-          Настроить меню
-        </Button>
-      </div>
-    );
-  }
+  if (collapsed || !navEditing) return null;
 
   return (
     <div className="border-t border-border px-3 py-2">

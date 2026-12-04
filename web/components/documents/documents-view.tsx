@@ -1,7 +1,7 @@
 "use client";
 
 import { Download, FileText, Plus, Sparkles, Trash2 } from "lucide-react";
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { PageHeader } from "@/components/layout/page-header";
 import { CreateDocumentDialog } from "@/components/documents/create-document-dialog";
 import { Badge } from "@/components/ui/badge";
@@ -40,6 +40,11 @@ export function DocumentsView() {
   const [createOpen, setCreateOpen] = useState(false);
   const [defaultClient, setDefaultClient] = useState<string | undefined>(undefined);
   const [feedback, setFeedback] = useState<{ text: string; kind: "status" | "alert" }>({ text: "", kind: "status" });
+
+  // R6, блок B: кнопка «Создать» сайдбара — /docs?create=document открывает «Создать документ».
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("create") === "document") setCreateOpen(true);
+  }, []);
 
   const onFeedback = (text: string, kind: "status" | "alert" = "status"): void => setFeedback({ text, kind });
   const clearFeedback = (): void => setFeedback({ text: "", kind: "status" });

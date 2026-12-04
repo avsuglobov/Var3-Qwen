@@ -2,6 +2,8 @@
 
 import { PageHeader } from "@/components/layout/page-header";
 import { useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { X } from "lucide-react";
 import { ChatContextCard } from "@/components/dialogs/chat-context-card";
 import { ChatThread } from "@/components/dialogs/chat-thread";
 import { MailDetail, MailDetailEmpty } from "@/components/dialogs/mail-detail";
@@ -13,12 +15,15 @@ import { EmptyState, ErrorState } from "@/components/ui/state";
 import { useAgents, useChannels, useConversations, useEmails, useLeads, useTgMessages } from "@/lib/api/hooks";
 import {
   buildUnifiedInbox,
+  filterInboxNeedHuman,
+  filterInboxUnanswered,
   filterUnifiedInbox,
   INBOX_RESPONDER_LABELS,
   INBOX_SOURCE_LABELS,
   INBOX_SOURCES,
   INBOX_STATUSES,
   type ConversationListItem,
+  type InboxSemanticFilter,
   type InboxSource,
   type InboxStatus
 } from "@/lib/selectors/unified-inbox";
@@ -48,6 +53,14 @@ export function ConversationsView() {
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   // Мобильный режим: список ↔ деталь (для чатов «назад» рисует ChatThread).
   const [pane, setPane] = useState<"list" | "detail">("list");
+  // R6, блок B: подпункты сайдбара ведут с ?filter=need-human|unanswered; «mine» в URL может
+  // прийти, но фильтра «Мои» честно не существует (нет поля назначения) — он игнорируется.
+  const searchParams = useSearchParams();
+  const router = useRouter();
+  const rawFilter = searchParams.get("filter");
+  const semantic: InboxSemanticFilter | null =
+    rawFilter === "need-human" || rawFilter === "unanswered" ? rawFilter : null;
+  const resetSemantic = () => router.replace("/dialogs");
 
   const loading = conversations.isPending || channels.isPending || agents.isPending || emails.isPending || tgMessages.isPending;
   const error = conversations.isError || channels.isError || agents.isError || emails.isError || tgMessages.isError
@@ -57,7 +70,14 @@ export function ConversationsView() {
   const allItems = loading
     ? []
     : buildUnifiedInbox({ chats: conversations.data ?? [], emails: emails.data ?? [], telegram: tgMessages.data ?? [] });
-  const visible = filterUnifiedInbox(allItems, source, status);
+  const channelStatus = filterUnifiedInbox(allItems, source, status);
+  // Семантический фильтр подпункта (тот же предикат, что у счётчиков сайдбара, блок A/B).
+  const visible =
+    semantic === "need-human"
+      ? filterInboxNeedHuman(channelStatus)
+      : semantic === "unanswered"
+        ? filterInboxUnanswered(channelStatus, { chats: conversations.data ?? [], emails: emails.data ?? [], telegram: tgMessages.data ?? [] })
+        : channelStatus;
   const selected: ConversationListItem | null = allItems.find((it) => it.key === selectedKey) ?? visible[0] ?? null;
   const selectedChat: Conversation | null =
     selected?.source === "chat" ? (conversations.data ?? []).find((c) => c.id === selected.id) ?? null : null;
@@ -85,6 +105,21 @@ export function ConversationsView() {
         <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
           <div className={cn("min-w-0 space-y-2", pane === "detail" && "hidden lg:block")} data-testid="inbox-pane-list">
             <InboxFilters source={source} status={status} onSource={setSource} onStatus={setStatus} counts={allItems} />
+            {semantic ? (
+              <div className="flex items-center justify-between gap-2 rounded-sm border border-border bg-muted px-2.5 py-1.5 text-[13px]" data-testid="inbox-semantic-filter">
+                <span className="min-w-0 truncate text-muted-foreground">
+                  Фильтр: {semantic === "need-human" ? "Требуют человека" : "Без ответа"}
+                </span>
+                <button
+                  type="button"
+                  className="transition-ui inline-flex shrink-0 items-center gap-1 rounded-sm px-1.5 py-0.5 text-muted-foreground hover:text-foreground"
+                  onClick={resetSemantic}
+                  aria-label="Сбросить фильтр"
+                >
+                  <X className="size-3.5" aria-hidden />
+                </button>
+              </div>
+            ) : null}
             {visible.length === 0 ? (
               <Card data-testid="inbox-empty">
                 <EmptyState

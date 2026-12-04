@@ -18,6 +18,28 @@ export const ru = {
   },
   theme: { label: "Тема оформления", light: "Светлая", dark: "Тёмная", system: "Системная", toggle: "Переключить тему" },
   nav: { label: "Основная навигация", drawerTitle: "Меню" },
+  sidebar: {
+    create: "Создать",
+    createLead: "Лид",
+    createTask: "Задача",
+    createDocument: "Документ",
+    createInvoice: "Счёт клиенту",
+    paletteHint: "Поиск по разделам и данным",
+    statusTitle: "Состояние",
+    statusAi: "ИИ",
+    statusTelegram: "Telegram",
+    statusMail: "Почта",
+    statusCrm: "CRM",
+    statusError: "ошибка",
+    setupTitle: "Настройка",
+    setupNext: "Дальше",
+    tariff: "Тариф",
+    editMenu: "Настроить меню",
+    logout: "Выйти",
+    subNeedHuman: "Требуют человека",
+    subUnanswered: "Без ответа",
+    filterReset: "Сбросить фильтр"
+  },
   placeholder: { soon: "Раздел появится позже", reference: "Эталон поведения: демо-прототип, раздел", demo: "Демо", wip: "В разработке" }
 } as const;
 

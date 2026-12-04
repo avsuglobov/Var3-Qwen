@@ -172,7 +172,7 @@ async function main() {
   const wOpen = await settledWidth();
   await page.getByRole("button", { name: "Свернуть меню" }).click();
   const wClosed = await settledWidth();
-  check("сайдбар: 248px → 64px при сворачивании", wOpen === 248 && wClosed === 64, `${wOpen}→${wClosed}`);
+  check("сайдбар: 272px → 64px при сворачивании (R6, блок B)", wOpen === 272 && wClosed === 64, `${wOpen}→${wClosed}`);
   await page.reload({ waitUntil: "networkidle" });
   check("сайдбар: свёрнутость из куки, на DOMContentLoaded уже 64px (нет прыжка)", (await page.evaluate(() => window.__asideW)) === 64);
   await page.getByRole("button", { name: "Развернуть меню" }).click(); await settledWidth();
@@ -211,7 +211,7 @@ async function main() {
   const navState = async () =>
     page.evaluate(() => ({
       groups: [...document.querySelectorAll("aside .section-label")].map((e) => e.textContent.trim()),
-      items: [...document.querySelectorAll("aside li a span")].map((e) => e.textContent.trim())
+      items: [...document.querySelectorAll("aside li a span[data-testid=nav-item-label]")].map((e) => e.textContent.trim())
     }));
   const edited = await navState();
   const mainIdx = edited.groups.indexOf("Основное");
