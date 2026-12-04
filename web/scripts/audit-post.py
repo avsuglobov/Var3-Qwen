@@ -21,14 +21,6 @@ def load_rows():
             old = rows.get(key)
             if old is None or (not old.get("files") and r.get("files")):
                 rows[key] = r
-    # чистим с диска файлы неактуальных дублей
-    keep = set()
-    for r in rows.values():
-        keep.update(r.get("files") or [])
-    for pth in (SCR).rglob("*.png"):
-        rel = str(pth.relative_to(OUT))
-        if rel not in keep:
-            pth.unlink()
     return sorted(rows.values(), key=lambda r: r["nn"])
 
 def fmt_list(v, limit=6):
@@ -63,6 +55,7 @@ def main():
         by_key.setdefault(key, {})[r["theme"]] = r
     font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 22)
     pairs_made = 0
+    missing = []
     for key, themes in sorted(by_key.items()):
         li, da = themes.get("light"), themes.get("dark")
         if not (li and da and li["files"] and da["files"]):
@@ -72,8 +65,12 @@ def main():
         outdir.mkdir(parents=True, exist_ok=True)
         fname = f"{li['tag']}.png"
         imgs = []
-        for r in (li, da):
-            img = Image.open(OUT / r["files"][0]).convert("RGB")
+        try:
+            for r in (li, da):
+                f = OUT / r["files"][0]
+                if not f.exists():
+                    raise FileNotFoundError(f)
+                img = Image.open(f).convert("RGB")
             # part-файлы пары не склеиваем — берём первый кадр, в подписи пометка
             imgs.append(img)
         W = 2800
@@ -87,9 +84,14 @@ def main():
             x = 8 + i * (tw + 8)
             d.text((x + 4, 4), f"{r['theme'].upper()} — {key[1]} · {key[2]} · {key[3]} · среда {key[4]}", fill=(20, 20, 20), font=font)
             canvas.paste(small, (x, 36))
+        except (FileNotFoundError, OSError) as e:
+            missing.append((key, str(e).slice(0, 80) if hasattr(e, "slice") else str(e)[:80]))
+            continue
         canvas.save(outdir / fname, "PNG", optimize=True)
         pairs_made += 1
-    print(f"pairs собрано: {pairs_made}")
+    print(f"pairs собрано: {pairs_made}, пропущено (файл отсутствует): {len(missing)}")
+    if missing:
+        (OUT / "pairs-missing.txt").write_text("\n".join(f"{k}: {m}" for k, m in missing), encoding="utf-8")
 
     # ---------- manifest.csv / manifest.json
     cols = ["file", "section", "name", "nn", "state", "theme", "size", "role", "env", "url", "title",

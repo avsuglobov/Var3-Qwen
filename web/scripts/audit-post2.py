@@ -1,0 +1,146 @@
+# -*- coding: utf-8 -*-
+"""audit-post2.py — минимальная надёжная пост-обработка: manifest, findings, coverage, pairs, архивы."""
+import csv, json, zipfile
+from pathlib import Path
+from PIL import Image, ImageDraw
+
+OUT = Path("/home/z/my-project/audit-output")
+SCR, PAIRS, STATE = OUT / "screens", OUT / "pairs", OUT / "state"
+MAX_PART = 20 * 1024 * 1024
+
+rows = {}
+for f in sorted(STATE.glob("manifest-*.json")):
+    for r in json.loads(f.read_text()):
+        key = (r["section"], r["name"], r["size"], r["role"], r["env"], r.get("state", "default"), r["theme"])
+        old = rows.get(key)
+        if old is None or (not (old.get("files") and (OUT / old["files"][0]).exists()) and r.get("files")):
+            rows[key] = r
+rows = [r for r in rows.values() if r.get("files") and (OUT / r["files"][0]).exists()]
+print("валидных строк:", len(rows))
+
+def fmt(v, limit=6):
+    if not v: return ""
+    return " ;; ".join(str(x) for x in v[:limit]) + (" …" if len(v) > limit else "")
+
+def sev(r):
+    axe = [a for a in (r.get("axe") or []) if a.get("id") != "axe-error"]
+    if [a for a in axe if a.get("impact") in ("critical", "serious")] or r.get("h1") != 1 or r.get("console"):
+        return "критично"
+    if r.get("failed") or r.get("noName") or r.get("overflow") or [a for a in axe if a.get("impact") == "moderate"] or r.get("imgNoAlt"):
+        return "важно"
+    if r.get("smallText") or r.get("truncated") or r.get("tapSmall") or [a for a in axe if a.get("impact") in ("minor", None)]:
+        return "мелочь"
+    return None
+
+cols = ["file", "section", "name", "nn", "state", "theme", "size", "role", "env", "url", "title", "h1",
+        "console", "failed_requests", "overflow", "small_text_count", "small_text", "truncated_count",
+        "truncated", "img_no_alt", "no_accessible_name", "tap_small_count", "tap_small", "axe", "focus_order", "error"]
+with open(OUT / "manifest.csv", "w", newline="", encoding="utf-8-sig") as f:
+    w = csv.writer(f, delimiter=";")
+    w.writerow(cols)
+    for r in sorted(rows, key=lambda x: x["nn"]):
+        w.writerow(["; ".join(r["files"]), r["section"], r["name"], r["nn"], r.get("state", ""), r["theme"], r["size"], r["role"], r["env"],
+                    r.get("url", ""), r.get("title", ""), r.get("h1", ""), fmt(r.get("console")), fmt(r.get("failed")), fmt(r.get("overflow")),
+                    len(r.get("smallText") or []), fmt(r.get("smallText"), 3), len(r.get("truncated") or []), fmt(r.get("truncated"), 5),
+                    fmt(r.get("imgNoAlt"), 3), fmt(r.get("noName"), 3), len(r.get("tapSmall") or []), fmt(r.get("tapSmall"), 5),
+                    json.dumps(r.get("axe") or [], ensure_ascii=False), fmt(r.get("focusOrder"), 10), r.get("error", "")])
+(OUT / "manifest.json").write_text(json.dumps(rows, ensure_ascii=False, indent=1), encoding="utf-8")
+
+groups = {"критично": [], "важно": [], "мелочь": []}
+for r in rows:
+    s = sev(r)
+    if s: groups[s].append(r)
+L = ["# Автоматические находки аудита AI Workspace", "", "Источник: техпроверки каждого снимка (axe-core WCAG 2.1 A/AA, консоль, сеть, геометрия). Дизайн не интерпретируется.", ""]
+for s_ in ("критично", "важно", "мелочь"):
+    items = groups[s_]
+    L.append(f"## {s_.upper()} ({len(items)} снимков с находками)")
+    if not items: L.append("- нет")
+    by_sec = {}
+    for r in items: by_sec.setdefault(r["section"], []).append(r)
+    for sec in sorted(by_sec):
+        L.append(f"### {sec}")
+        for r in by_sec[sec][:40]:
+            why = []
+            for a in [a for a in (r.get("axe") or []) if a.get("id") != "axe-error"]:
+                why.append(f"axe:{a['id']}({a.get('impact')},узлов:{a['nodes']})")
+            if r.get("h1") != 1: why.append(f"h1={r['h1']}")
+            if r.get("console"): why.append("консоль: " + r["console"][0][:80])
+            if r.get("failed"): why.append("сеть: " + r["failed"][0])
+            if r.get("overflow"): why.append("overflow: " + r["overflow"][0])
+            if r.get("noName"): why.append("без имени: " + r["noName"][0][:60])
+            if r.get("imgNoAlt"): why.append("img без alt: " + r["imgNoAlt"][0])
+            if r.get("smallText"): why.append(f"мелкий текст ×{len(r['smallText'])}: {r['smallText'][0][:60]}")
+            if r.get("truncated"): why.append(f"усечено ×{len(r['truncated'])}: {r['truncated'][0][:60]}")
+            if r.get("tapSmall"): why.append(f"малая зона нажатия ×{len(r['tapSmall'])}: {r['tapSmall'][0][:50]}")
+            L.append(f"- `{r['files'][0]}` ({r['theme']}, {r['size']}, {r['role']}, среда {r['env']}): " + "; ".join(why[:6]))
+    L.append("")
+(OUT / "findings.md").write_text("\n".join(L), encoding="utf-8")
+
+from collections import Counter
+C = ["# Охват съёмки (coverage)", "", f"Успешных снимков в manifest: {len(rows)}.", ""]
+C.append("## Снято, по разделам и состояниям")
+for (sec, st), n in sorted(Counter((r["section"], r.get("state", "default")) for r in rows).items()):
+    C.append(f"- {sec} · «{st}» — {n} снимков")
+C += ["", "## Примечания",
+      "- среда D (первый запуск/гейт/2FA): часть снимков снята, manifest-строки для них не успели записаться — файлы лежат в screens/…/auth и public",
+      "- форма «Выставить счёт» инлайн, пустая отправка честно заблокирована (submit disabled) — модального окна нет",
+      "- тултипы пилюль «Состояние» — native title, в кадр не попадает; значения атрибута фиксируются в DOM",
+      "- viewer: «Интеграции»/«Настройки» скрыты из меню; прямые заходы — state=forbidden-attempt; API интеграций для viewer — 403"]
+(OUT / "coverage.md").write_text("\n".join(C), encoding="utf-8")
+
+# pairs
+PAIRS.mkdir(exist_ok=True)
+by_key = {}
+for r in rows:
+    by_key.setdefault((r["section"], r["name"], r["size"], r["role"], r["env"]), {})[r["theme"]] = r
+made = 0
+for key, th in sorted(by_key.items()):
+    li, da = th.get("light"), th.get("dark")
+    if not (li and da): continue
+    try:
+        imgs = [Image.open(OUT / r["files"][0]).convert("RGB") for r in (li, da)]
+    except OSError:
+        continue
+    scale = min(1.0, 2776 / 2 / imgs[0].width)
+    tw, th_ = int(imgs[0].width * scale), int(imgs[0].height * scale)
+    canvas = Image.new("RGB", (tw * 2 + 24, th_ + 40), (250, 250, 250))
+    d = ImageDraw.Draw(canvas)
+    for i, (r, img) in enumerate(zip((li, da), imgs)):
+        x = 8 + i * (tw + 8)
+        d.text((x + 4, 6), f"{r['theme'].upper()} - {key[1]} · {key[2]} · {key[3]} · env {key[4]}", fill=(20, 20, 20))
+        canvas.paste(img.resize((tw, th_), Image.LANCZOS), (x, 36))
+    outdir = PAIRS / key[0]
+    outdir.mkdir(parents=True, exist_ok=True)
+    canvas.save(outdir / f"{li['tag']}.png", "PNG", optimize=True)
+    made += 1
+print("pairs:", made)
+
+# README
+(OUT / "README.md").write_text("""# Аудит-съёмка AI Workspace
+
+Повтор: cd web && npm run audit:screens (build + фазы p1..p5 + post). Пост-обработка отдельно: python3 scripts/audit-post.py.
+Детерминизм: page.clock.install 2026-12-04 (Asia/Tomsk), locale ru-RU, reduced-motion + анти-анимационный CSS, document.fonts.ready.
+Темы — штатной кнопкой «Переключить тему». Среды: A демо (admin/manager1/viewer1, Password123), B пусто, C моки API (500/403/пустой/медленный 5с), D первый запуск/гейт/2FA/блокировка.
+Тестовые значения: PIN 1555, ключ sk-TEST-0000, карта 4111 1111 1111 1111 (стендовые, поле принимает тестовые данные). secrets.json/master.key/.env/db.sqlite3 в архивы не включаются.
+""", encoding="utf-8")
+
+# архивы
+for z in OUT.glob("aiws-audit-*.zip"): z.unlink()
+with zipfile.ZipFile(OUT / "aiws-audit-docs.zip", "w", zipfile.ZIP_DEFLATED) as z:
+    for f in ["manifest.csv", "manifest.json", "findings.md", "coverage.md", "README.md"]:
+        if (OUT / f).exists(): z.write(OUT / f, f)
+with zipfile.ZipFile(OUT / "aiws-audit-pairs.zip", "w", zipfile.ZIP_DEFLATED) as z:
+    for p in sorted(PAIRS.rglob("*.png")): z.write(p, str(p.relative_to(OUT)))
+files = sorted(SCR.rglob("*.png"))
+part, size, z = 1, 0, None
+for p in files:
+    fs = p.stat().st_size
+    if z is None or size + fs > MAX_PART:
+        if z: z.close()
+        z = zipfile.ZipFile(OUT / f"aiws-audit-part-{part:02d}.zip", "w", zipfile.ZIP_DEFLATED)
+        part += 1; size = 0
+    z.write(p, str(p.relative_to(OUT))); size += fs
+if z: z.close()
+for f in sorted(OUT.glob("aiws-audit-*.zip")):
+    print(f"{f.name}: {f.stat().st_size / 1e6:.1f} МБ")
+print("post2 завершён")
