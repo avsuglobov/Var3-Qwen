@@ -169,11 +169,18 @@ export async function mailPollTick(deps: { socketFactory?: Parameters<typeof ema
 
   // Ошибки фиксируются в блоке (Настройки → Почта); успешные папки прошлую ошибку аккаунта гасят.
   const lastError = { ...block.lastError };
+  // R6 (блок A): моменты успешных опросов по аккаунту — источник честного состояния почтового
+  // канала для пилюли «Состояния» в сайдбаре. Успешный тик перезаписывает момент; при ошибке
+  // прежний момент успеха сохраняется (последняя удачная связь), ошибка — в lastError.
+  const lastOkAt = { ...block.lastOkAt };
   for (const account of block.accounts) {
     const err = Object.entries(result.errors).find(([user]) => user === account.user);
     if (err) lastError[account.id] = { message: err[1], at: now };
-    else delete lastError[account.id];
+    else {
+      delete lastError[account.id];
+      lastOkAt[account.id] = now;
+    }
   }
-  writeMailBlock({ ...nextBlock, lastError });
+  writeMailBlock({ ...nextBlock, lastError, lastOkAt });
   return result;
 }
