@@ -85,6 +85,42 @@ async function main() {
     check("журнал: ИИ подписан акцентом, менеджер — цветом текста", colors.ai === "rgb(184, 67, 26)" && colors.human === colors.fg, JSON.stringify(colors));
     check("журнал: время моно-шрифтом (tabular-nums)", await page.evaluate(() => /mono|geist|jetbrains/i.test(getComputedStyle(document.querySelector("[data-testid=journal] time")).fontFamily)));
 
+    // ---------- виджеты R6 (блок C): спарклайны, воронка, источники, задачи
+    const activityApi2 = await (await fetch(BASE + "/api/reference/activity")).json();
+    const sparkAi = (await page.locator("[data-testid=kpi-sparkline-ai] polyline").count()) === 1;
+    const sparkHuman = (await page.locator("[data-testid=kpi-sparkline-human] polyline").count()) === 1;
+    check("спарклайны: на «Сообщения от ИИ» и «Передано менеджеру» из ряда активности (7 точек), у «Лидов» и «Счетов» ряда нет — линии нет", activityApi2.length === 7 && sparkAi && sparkHuman && (await page.locator("[data-kpi='Лиды за период'] [data-testid^=kpi-sparkline]").count()) === 0 && (await page.locator("[data-kpi='Созданные счета'] [data-testid^=kpi-sparkline]").count()) === 0);
+    const aria = await page.locator("[data-testid=kpi-sparkline-ai]").getAttribute("aria-label");
+    check("спарклайн доступен скринридеру: значения по дням в aria-label", /^За последние 7 дней, по дням: /.test(aria ?? ""), String(aria));
+
+    const [funnelsApi, stagesApi, leadsApi, tasksApi, convApi, mailApi, tgApi] = await Promise.all(
+      ["funnels", "stages"].map((r) => fetch(BASE + "/api/reference/" + r).then((x) => x.json()))
+        .concat(["leads", "tasks", "conversations", "emails", "tg-messages"].map((r) => fetch(BASE + "/api/collections/" + r).then((x) => x.json())))
+    );
+    const fn = funnelsApi[0];
+    const stageName = new Map(stagesApi.map((st) => [st.id, st.name]));
+    const fnLeads = leadsApi.filter((l) => l.funnelId === fn.id);
+    const expectedFunnel = fn.stages.filter((id) => stageName.has(id)).map((id) => stageName.get(id));
+    const domFunnel = await page.locator("[data-testid=funnel-rows] li").evaluateAll((els) => els.map((e) => e.querySelector("span").getAttribute("title")));
+    const domFunnelCounts = await page.locator("[data-testid=funnel-rows] li").evaluateAll((els) => els.map((e) => Number(e.lastElementChild.textContent)));
+    check("воронка: стадии первой воронки в порядке stages, счётчики из лидов", JSON.stringify(domFunnel) === JSON.stringify(expectedFunnel) && domFunnelCounts.reduce((a, b) => a + b, 0) === fnLeads.length, JSON.stringify({ domFunnel, expectedFunnel }));
+    check("воронка: переход «Открыть CRM →» ведёт в CRM этой воронки", (await page.locator("[data-testid=funnel-link]").getAttribute("href")) === "/crm?funnel=" + fn.id);
+    const freshMail = mailApi.filter((e) => e.status === "Новое").length;
+    const freshTg = tgApi.filter((m) => m.status === "Новое").length;
+    const srcRows = await page.locator("[data-testid=sources-row]").evaluateAll((els) => els.map((e) => ({ source: e.dataset.source, text: e.innerText })));
+    const freshOk = (row, n) => (n > 0 ? row.text.includes(n + " новых") : !row.text.includes("новых"));
+    check("источники: три канала, всего из коллекций, «N новых» по статусу «Новое» (0 не выдумывается)", srcRows.length === 3 && srcRows.every((r) => Number(r.text.split("\n").pop()) === (r.source === "chat" ? convApi.length : r.source === "mail" ? mailApi.length : tgApi.length)) && freshOk(srcRows.find((r) => r.source === "mail"), freshMail) && freshOk(srcRows.find((r) => r.source === "telegram"), freshTg), JSON.stringify(srcRows));
+    await page.locator("[data-testid=sources-row][data-source=mail]").click();
+    await page.waitForTimeout(400);
+    check("источники: переход включает чип «Почта» на «Диалогах» (?source=)", page.url().includes("source=mail") && (await page.locator("[data-testid=inbox-chip][data-source=mail]").getAttribute("aria-pressed")) === "true");
+    await page.goto(BASE + "/overview", { waitUntil: "networkidle" }); await page.waitForSelector("[data-testid=tasks-card]");
+    const today = await page.evaluate(() => { const d = new Date(); const p = (n) => (n < 10 ? "0" + n : String(n)); return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()); });
+    const expTasks = { active: tasksApi.filter((t) => !t.done).length, today: tasksApi.filter((t) => !t.done && t.due === today).length, overdue: tasksApi.filter((t) => !t.done && t.due && t.due < today).length };
+    const domTasks = await page.locator("[data-testid=tasks-rows] li").evaluateAll((els) => els.map((e) => ({ label: e.querySelector("span").textContent, v: Number(e.lastElementChild.textContent) })));
+    const domMap = Object.fromEntries(domTasks.map((r) => [r.label, r.v]));
+    check("задачи: активные/на сегодня/просроченные из данных (строки YYYY-MM-DD)", domMap["Активные"] === expTasks.active && domMap["На сегодня"] === expTasks.today && domMap["Просрочено"] === expTasks.overdue, JSON.stringify({ domMap, expTasks }));
+    check("задачи: переход «Открыть задачи →»", (await page.locator("[data-testid=tasks-link]").getAttribute("href")) === "/tasks");
+
     // ---------- empty
     await reset(); await importSnapshot({ version: 1, LEADS: [], DOCUMENTS: [], CONVERSATIONS: [], ONBOARDING: [] }); await open();
     const empties = await Promise.all(["Лиды за период", "Созданные счета", "Сообщения от ИИ", "Передано менеджеру"].map((l) => kpi(l).innerText()));
