@@ -143,8 +143,8 @@ describe("синхронизация с внешними CRM (этап 6; R5: с
   ];
   it("crmSyncRows: внешние CRM из справочника в его порядке, остальное не попадает", () => {
     expect(crmSyncRows([...ref, { id: "int-tg", name: "Telegram", connected: true }])).toEqual([
-      { id: "int-amocrm", name: "amoCRM", connected: true, state: null },
-      { id: "int-bitrix", name: "Bitrix24", connected: true, state: null }
+      { id: "int-amocrm", name: "amoCRM", connected: true, state: null, hasKeys: null },
+      { id: "int-bitrix", name: "Bitrix24", connected: true, state: null, hasKeys: null }
     ]);
     expect(crmSyncRows([{ id: "int-tg", name: "Telegram", connected: true }])).toEqual([]);
     expect(crmSyncRows([])).toEqual([]);
@@ -158,8 +158,18 @@ describe("синхронизация с внешними CRM (этап 6; R5: с
     expect(rows[0]?.state).toBe("ok");
     expect(rows[1]?.state).toBe("error");
     expect(crmSyncLabel(rows)).toBe("Синхр. amoCRM: ОК · Bitrix24: Ошибка");
-    // нет записи в журнале — честное «не запускалась»
+    // нет записи в журнале — hasKeys неизвестен: честное «не запускалась»
     expect(crmSyncLabel(crmSyncRows(ref, {}))).toBe("Синхр. amoCRM: не запускалась · Bitrix24: не запускалась");
+  });
+  it("crmSyncRows: idle с причиной по ключам — «не настроено»/«не проверялась» (R5, пункт 2)", () => {
+    const statuses = {
+      "int-amocrm": { state: "idle" as const, lastRunAt: null, lastOkAt: null, lastError: null, freshMs: 86_400_000, hasKeys: false },
+      "int-bitrix": { state: "idle" as const, lastRunAt: null, lastOkAt: null, lastError: null, freshMs: 86_400_000, hasKeys: true }
+    };
+    const rows = crmSyncRows(ref, statuses);
+    expect(crmSyncLabel(rows)).toBe("Синхр. amoCRM: не настроено · Bitrix24: не проверялась");
+    expect(rows[0]?.hasKeys).toBe(false);
+    expect(rows[1]?.hasKeys).toBe(true);
   });
   it("crmSyncLabel: журнал не загружен (state null) — прежнее поведение по справочнику", () => {
     expect(crmSyncLabel(crmSyncRows(ref))).toBe("Синхр. amoCRM: ОК · Bitrix24: ОК");
@@ -167,16 +177,18 @@ describe("синхронизация с внешними CRM (этап 6; R5: с
     expect(crmSyncLabel(crmSyncRows([]))).toBe("Синхр. с CRM: нет подключения");
   });
   it("crmSyncLabel: состояния журнала мапятся в короткие тексты бейджа", () => {
-    const row = (state: "ok" | "error" | "stale" | "idle" | null, connected = true) => ({ id: "int-amocrm", name: "amoCRM", connected, state });
+    const row = (state: "ok" | "error" | "stale" | "idle" | null, connected = true, hasKeys: boolean | null = null) => ({ id: "int-amocrm", name: "amoCRM", connected, state, hasKeys });
     expect(crmSyncLabel([row("ok")])).toBe("Синхр. amoCRM: ОК");
     expect(crmSyncLabel([row("error")])).toBe("Синхр. amoCRM: Ошибка");
     expect(crmSyncLabel([row("stale")])).toBe("Синхр. amoCRM: давно");
     expect(crmSyncLabel([row("idle")])).toBe("Синхр. amoCRM: не запускалась");
+    expect(crmSyncLabel([row("idle", true, false)])).toBe("Синхр. amoCRM: не настроено");
+    expect(crmSyncLabel([row("idle", true, true)])).toBe("Синхр. amoCRM: не проверялась");
     expect(crmSyncLabel([row(null, false)])).toBe("Синхр. amoCRM: нет связи");
   });
   it("crmSyncTone: все «ОК» — зелёная, любая «Ошибка» — красная, «давно»/«не запускалась» — серая (не ошибка)", () => {
-    const row = (state: "ok" | "error" | "stale" | "idle" | null, connected = true) => ({ id: "int-amocrm", name: "amoCRM", connected, state });
-    const bitrix = (state: "ok" | "error" | "stale" | "idle" | null, connected = true) => ({ id: "int-bitrix", name: "Bitrix24", connected, state });
+    const row = (state: "ok" | "error" | "stale" | "idle" | null, connected = true) => ({ id: "int-amocrm", name: "amoCRM", connected, state, hasKeys: null });
+    const bitrix = (state: "ok" | "error" | "stale" | "idle" | null, connected = true) => ({ id: "int-bitrix", name: "Bitrix24", connected, state, hasKeys: null });
     expect(crmSyncTone([row("ok"), bitrix("ok")])).toBe("status");
     expect(crmSyncTone([row("ok"), bitrix("error")])).toBe("critical");
     expect(crmSyncTone([row("ok"), bitrix("stale")])).toBe("muted");

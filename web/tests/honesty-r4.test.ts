@@ -53,12 +53,24 @@ describe("честный статус интеграции из журнала �
     expect(s.lastRunAt).toBeNull();
     expect(s.lastOkAt).toBeNull();
     expect(s.lastError).toBeNull();
+    // R5, пункт 2: hasKeys в статусе — idle различает «Не настроено» и «Ключи введены, связь не проверялась»
+    expect(s.hasKeys).toBe(true);
+    expect(integrationRunStateText(s.state, s.hasKeys)).toBe("Ключи введены, связь не проверялась");
   });
 
-  it("нет ключей — «Не запускалась», даже если в журнале что-то осталось", () => {
+  it("нет ключей — idle c hasKeys:false («Не настроено»), даже если в журнале что-то осталось", () => {
     const s = getIntegrationStatus("int-api", { runs: [run({ at: now - HOUR })], now, hasKeys: false });
     expect(s.state).toBe("idle");
     expect(s.lastRunAt).toBeNull();
+    expect(s.hasKeys).toBe(false);
+    expect(integrationRunStateText(s.state, s.hasKeys)).toBe("Не настроено");
+  });
+
+  it("integrationRunStateText: hasKeys не передан — прежнее «Не запускалась» (совместимость)", () => {
+    expect(integrationRunStateText("idle")).toBe("Не запускалась");
+    expect(integrationRunStateText("ok")).toBe("Работает");
+    expect(integrationRunStateText("error")).toBe("Ошибка");
+    expect(integrationRunStateText("stale")).toBe("Давно не запускалась");
   });
 
   it("последний прогон успешный и свежий (≤ 24 ч) — «Работает» (ok), время прогона показывается", () => {

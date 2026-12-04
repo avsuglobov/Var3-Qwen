@@ -207,6 +207,8 @@ export interface CrmSyncRow {
    * ok/stale/error/idle. null — журнал ещё не загружен (бейдж рисуется по справочнику).
    */
   state: IntegrationRunState | null;
+  /** Есть ли ключи (для честного idle: «не настроено»/«не проверялась»); null — неизвестно. */
+  hasKeys: boolean | null;
 }
 
 /**
@@ -220,22 +222,30 @@ export function crmSyncRows(
 ): CrmSyncRow[] {
   return CRM_SYNC_IDS.map((id) => integrations.find((i) => i.id === id))
     .filter((i): i is { id: string; name: string; connected: boolean } => !!i)
-    .map((i) => ({
-      id: i.id,
-      name: i.name,
-      connected: i.connected,
+    .map((i) => {
       // undefined/null — журнал ещё не загружен (fallback справочника); объект без записи —
-      // журнал загружен, прогонов нет: честное «не запускалась» (idle)
-      state: statuses == null ? null : statuses[i.id]?.state ?? "idle"
-    }));
+      // журнал загружен: честный idle с причиной по hasKeys (R5, пункт 2)
+      const status = statuses == null ? null : statuses[i.id];
+      return {
+        id: i.id,
+        name: i.name,
+        connected: i.connected,
+        state: status?.state ?? (statuses == null ? null : "idle"),
+        hasKeys: status?.hasKeys ?? null
+      };
+    });
 }
 
 /** Короткое состояние для бейджа шапки CRM (полные тексты — integrationRunStateText на карточках). */
-export function crmSyncStateText(state: IntegrationRunState | null, connected: boolean): string {
+export function crmSyncStateText(state: IntegrationRunState | null, connected: boolean, hasKeys?: boolean | null): string {
   if (state === "ok") return "ОК";
   if (state === "error") return "Ошибка";
   if (state === "stale") return "давно";
-  if (state === "idle") return "не запускалась";
+  if (state === "idle") {
+    // R5, пункт 2: idle с причиной — «не настроено» (без ключей) / «не проверялась» (ключи есть,
+    // прогонов не было); hasKeys неизвестен — прежнее «не запускалась».
+    return hasKeys === undefined || hasKeys === null ? "не запускалась" : hasKeys ? "не проверялась" : "не настроено";
+  }
   return connected ? "ОК" : "нет связи"; // журнал ещё не загружен — прежнее поведение по справочнику
 }
 
@@ -247,7 +257,7 @@ export function crmSyncStateText(state: IntegrationRunState | null, connected: b
  */
 export function crmSyncLabel(rows: readonly CrmSyncRow[]): string {
   if (rows.length === 0) return "Синхр. с CRM: нет подключения";
-  return "Синхр. " + rows.map((r) => `${r.name}: ${crmSyncStateText(r.state, r.connected)}`).join(" · ");
+  return "Синхр. " + rows.map((r) => `${r.name}: ${crmSyncStateText(r.state, r.connected, r.hasKeys)}`).join(" · ");
 }
 
 /**

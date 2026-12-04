@@ -200,7 +200,8 @@ function runTimeOf(at: number | null): string {
 
 /**
  * Честная строка статуса карточки (блок «честность интерфейса»): состояние из журнала
- * прогонов («Работает» / «Ошибка» / «Не запускалась» / «Давно не запускалась»), время
+ * прогонов («Работает» / «Ошибка» / «Давно не запускалась» / при idle — честная причина:
+ * «Не настроено» или «Ключи введены, связь не проверялась» — R5, пункт 2), время
  * последнего прогона и — при ошибке — текст последней ошибки отдельной строкой.
  * Статус не только цветом: рядом со словом точка, а текст ошибки виден целиком.
  */
@@ -214,8 +215,8 @@ function StatusLine({ status }: { status: IntegrationStatus | null }) {
       <p className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
         <span className={cn("size-1.5 shrink-0 rounded-full", tone === "status" ? "bg-status" : tone === "critical" ? "bg-critical" : "bg-muted-foreground")} aria-hidden />
         <span className="min-w-0 truncate">
-          {integrationRunStateText(status.state)}
-          {status.lastRunAt !== null ? ` · последний прогон: ${runTimeOf(status.lastRunAt)}` : " — ещё не запускалась"}
+          {integrationRunStateText(status.state, status.hasKeys)}
+          {status.lastRunAt !== null ? ` · последний прогон: ${runTimeOf(status.lastRunAt)}` : ""}
         </span>
       </p>
       {status.lastError ? (

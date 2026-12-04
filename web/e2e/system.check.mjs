@@ -94,9 +94,9 @@ async function main() {
     await open("/integrations");
     check("перезагрузка: amoCRM и REST API отключены", (await page.locator("[data-testid=integrations-card][data-int=int-amocrm]").innerText()).includes("Не подключено") && (await page.locator("[data-testid=integrations-card][data-int=int-api]").innerText()).includes("Не подключено"));
     await open("/crm");
-    // R5, пункт 2: состояние — из журнала прогонов; прогонов ещё не было — честное «не запускалась»,
-    // а не «нет связи» по тумблеру (тумблер подключения — про карточку, журнал — про реальную связь)
-    check("CRM: бейдж синхронизации показывает «amoCRM: не запускалась» (журнал прогонов, R5)", /Синхр\..*amoCRM: не запускалась/.test(await page.locator("[data-testid=crm-sync]").innerText()));
+    // R5, пункт 2: состояние — из журнала прогонов; на свежей установке ключей нет —
+    // честное «не настроено» (idle c hasKeys:false), а не «нет связи» по тумблеру
+    check("CRM: бейдж синхронизации показывает «amoCRM: не настроено» (журнал прогонов, R5)", /Синхр\..*amoCRM: не настроено/.test(await page.locator("[data-testid=crm-sync]").innerText()));
 
     // ---------- этап 8: адаптеры внешних сервисов, ключи на сервере, реальные вызовы
     // сеть не трогается: webhook-адаптер указывает на собственные маршруты приложения
@@ -448,7 +448,7 @@ async function main() {
     // R5, пункт 2: живое состояние интеграций в «Статусе функций» — тот же расчёт журнала, что на карточках
     const intRows = await page.locator("[data-testid=help-status-integrations] li").count();
     const intBlock = await page.locator("[data-testid=help-status-integrations]").innerText();
-    const honestStates = intRows === 3 && /amoCRM/.test(intBlock) && /Bitrix24/.test(intBlock) && /REST API/.test(intBlock) && ["Работает", "Ошибка", "Давно не запускалась", "Не запускалась"].some((s) => intBlock.includes(s));
+    const honestStates = intRows === 3 && /amoCRM/.test(intBlock) && /Bitrix24/.test(intBlock) && /REST API/.test(intBlock) && ["Работает", "Ошибка", "Давно не запускалась", "Не настроено", "Ключи введены, связь не проверялась", "Не запускалась"].some((s) => intBlock.includes(s));
     check("R5: «Состояние интеграций» — три адаптера с честным состоянием из журнала прогонов", honestStates, JSON.stringify(intBlock.slice(0, 200)));
 
     // ================= overflow и контраст (все три раздела)
