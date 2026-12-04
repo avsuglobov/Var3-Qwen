@@ -13,7 +13,7 @@ import { guardApi } from "@/lib/server/auth";
  * для CRM и ИИ-провайдера, блоки опроса secrets.json для Telegram и Почты).
  */
 export async function GET(req: Request) {
-  const denied = guardApi(req);
+  const denied = guardApi(req, "manager");
   if (denied) return denied;
   try {
     return Response.json({ runs: readRuns(), statuses: getIntegrationStatuses(), channels: getChannelStatuses() });
