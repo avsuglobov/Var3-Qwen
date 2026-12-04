@@ -18,9 +18,15 @@ export function integrationStatusText(connected: boolean): string {
  * Честный текст статуса прогона карточки (блок «честность интерфейса»): слово
  * соответствует состоянию из журнала, а не наличию ключей или тумблеру подключения.
  * "stale" выделен отдельно — успех старше порога честнее назвать «давно», чем «работает».
+ * R5, пункт 2: при idle hasKeys различает причины — без ключей «Не настроено», с ключами
+ * без прогонов «Ключи введены, связь не проверялась»; hasKeys не передан (журнал не загружен,
+ * старые callers) — прежнее «Не запускалась».
  */
-export function integrationRunStateText(state: IntegrationRunState): string {
-  return state === "ok" ? "Работает" : state === "error" ? "Ошибка" : state === "stale" ? "Давно не запускалась" : "Не запускалась";
+export function integrationRunStateText(state: IntegrationRunState, hasKeys?: boolean): string {
+  if (state === "ok") return "Работает";
+  if (state === "error") return "Ошибка";
+  if (state === "stale") return "Давно не запускалась";
+  return hasKeys === undefined ? "Не запускалась" : hasKeys ? "Ключи введены, связь не проверялась" : "Не настроено";
 }
 
 /** Точка статуса прогона: успех — зелёная, ошибка — красная, остальное — нейтральная (не только цветом: рядом слово). */

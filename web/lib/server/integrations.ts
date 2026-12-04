@@ -197,7 +197,9 @@ export function getIntegrationStatus(integrationId: string, options: Integration
   const now = options.now ?? Date.now();
   const freshMs = options.freshMs ?? STATUS_FRESH_MS;
   const hasKeys = options.hasKeys ?? credentialsOf(integrationId) !== null;
-  const status: IntegrationStatus = { state: "idle", lastRunAt: null, lastOkAt: null, lastError: null, freshMs };
+  // R5, пункт 2: hasKeys в статусе — при «idle» клиент различает «Не настроено» (без ключей)
+  // и «Ключи введены, связь не проверялась» (ключи есть, прогонов не было).
+  const status: IntegrationStatus = { state: "idle", lastRunAt: null, lastOkAt: null, lastError: null, freshMs, hasKeys };
   if (!hasKeys || runs.length === 0) return status;
   const sorted = [...runs].sort((a, b) => b.at - a.at);
   const last = sorted[0];

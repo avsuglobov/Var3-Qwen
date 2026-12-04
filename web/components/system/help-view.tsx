@@ -191,7 +191,8 @@ function IntegrationsLiveStatus() {
       <h3 id="help-status-integrations" className="mb-2 text-sm font-medium">Состояние интеграций</h3>
       <p className="mb-2.5 text-xs text-muted-foreground">
         Операционное состояние интеграций с адаптерами — из журнала прогонов, как на карточках «Интеграций»:
-        «Работает» — успешный прогон за последние 24 ч, «Давно не запускалась» — успех старше, «Не запускалась» — прогонов не было.
+        «Работает» — успешный прогон за последние 24 ч, «Давно не запускалась» — успех старше,
+        «Не настроено» — ключей нет, «Ключи введены, связь не проверялась» — ключи есть, прогонов не было.
       </p>
       <ul className="space-y-2">
         {items.map(({ id, name, status }) => (
@@ -205,7 +206,7 @@ function IntegrationsLiveStatus() {
                 aria-hidden
               />
               <span className="font-medium">{name}</span>
-              <span className="text-muted-foreground">· {integrationRunStateText(status?.state ?? "idle")}</span>
+              <span className="text-muted-foreground">· {integrationRunStateText(status?.state ?? "idle", status?.hasKeys)}</span>
               {status?.lastError ? (
                 <span className="inline-flex min-w-0 items-center gap-1 text-xs" data-testid={`help-int-error-${id}`}>
                   <span className="size-1.5 shrink-0 rounded-full bg-critical" aria-hidden />
