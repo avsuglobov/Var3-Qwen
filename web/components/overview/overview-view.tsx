@@ -3,14 +3,23 @@
 import { useIsFetching, useQueryClient } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
 import { ActivityCard } from "@/components/overview/activity-card";
+import { FunnelCard } from "@/components/overview/funnel-card";
 import { JournalCard } from "@/components/overview/journal-card";
 import { KpiSection } from "@/components/overview/kpi-section";
 import { OnboardingCard } from "@/components/overview/onboarding-card";
+import { SourcesCard } from "@/components/overview/sources-card";
+import { TasksCard } from "@/components/overview/tasks-card";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { useCompanyProfile } from "@/lib/api/hooks";
 import { cn } from "@/lib/utils";
 
+/**
+ * «Обзор» (R6, блок C): KPI со спарклайнами из честных рядов, ниже — сетка в две колонки.
+ * Слева: активность за неделю и лента событий; справа: онбординг, воронка, источники диалогов,
+ * задачи — все виджеты с переходами в свои разделы и честными состояниями
+ * loading/error/empty. На узких экранах колонки складываются в одну.
+ */
 export function OverviewView() {
   const qc = useQueryClient();
   const fetching = useIsFetching() > 0;
@@ -32,12 +41,18 @@ export function OverviewView() {
 
       <KpiSection />
 
-      <div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-        <ActivityCard />
-        <OnboardingCard />
+      <div className="grid min-w-0 items-start gap-4 xl:grid-cols-2">
+        <div className="min-w-0 space-y-4">
+          <ActivityCard />
+          <JournalCard />
+        </div>
+        <div className="min-w-0 space-y-4">
+          <OnboardingCard />
+          <FunnelCard />
+          <SourcesCard />
+          <TasksCard />
+        </div>
       </div>
-
-      <JournalCard />
     </div>
   );
 }

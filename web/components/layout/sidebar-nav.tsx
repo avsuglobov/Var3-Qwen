@@ -68,7 +68,6 @@ export function SidebarNav({ collapsed, onNavigate }: { collapsed: boolean; onNa
               // Доступное имя ссылки — из содержимого («Диалоги 3»): видимый текст входит в имя без
               // искажений, правило axe label-content-name-mismatch соблюдается. Явный aria-label
               // вида «Диалоги, 3 новых» правило нарушает (textContent склеивается без пробела).
-              const hasCount = dialogsNew !== null || docsPending !== null || tasksOverdue !== null;
               return (
                 <li key={item.id}>
                   <Link

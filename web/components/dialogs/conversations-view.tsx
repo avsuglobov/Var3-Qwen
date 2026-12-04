@@ -48,19 +48,23 @@ export function ConversationsView() {
   const emails = useEmails();
   const tgMessages = useTgMessages();
   const leads = useLeads();
-  const [source, setSource] = useState<InboxSource | "all">("all");
   const [status, setStatus] = useState<InboxStatus | "all">("all");
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   // Мобильный режим: список ↔ деталь (для чатов «назад» рисует ChatThread).
   const [pane, setPane] = useState<"list" | "detail">("list");
   // R6, блок B: подпункты сайдбара ведут с ?filter=need-human|unanswered; «mine» в URL может
   // прийти, но фильтра «Мои» честно не существует (нет поля назначения) — он игнорируется.
+  // R6, блок C: виджет «Источники» ведёт с ?source=chat|mail|telegram — чип канала включён сразу.
   const searchParams = useSearchParams();
   const router = useRouter();
   const rawFilter = searchParams.get("filter");
   const semantic: InboxSemanticFilter | null =
     rawFilter === "need-human" || rawFilter === "unanswered" ? rawFilter : null;
   const resetSemantic = () => router.replace("/dialogs");
+  const spSource = searchParams.get("source");
+  const [source, setSource] = useState<InboxSource | "all">(
+    spSource === "chat" || spSource === "mail" || spSource === "telegram" ? spSource : "all"
+  );
 
   const loading = conversations.isPending || channels.isPending || agents.isPending || emails.isPending || tgMessages.isPending;
   const error = conversations.isError || channels.isError || agents.isError || emails.isError || tgMessages.isError

@@ -5,15 +5,22 @@ import { KpiCard } from "@/components/overview/kpi-card";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorState } from "@/components/ui/state";
-import { useConversations, useDocuments, useLeads } from "@/lib/api/hooks";
-import { computeKpis } from "@/lib/selectors/overview";
+import { useActivity, useConversations, useDocuments, useLeads } from "@/lib/api/hooks";
+import { activitySeries, computeKpis, seriesIsDrawable } from "@/lib/selectors/overview";
 
-/** Четыре карточки-сводки. Состояния: загрузка (скелетон), ошибка (с «Повторить»), нет данных («—» и подсказка), успех. */
+/**
+ * Четыре карточки-сводки (R6, блок C: со спарклайнами из честных рядов). Ряд за 7 дней есть
+ * только у активности (сервер считает из message.date) — он идёт на «Сообщения от ИИ» и
+ * «Передано менеджеру»; у «Лидов» и «Счетов» честного ряда нет (в сиде «настенные» времена) —
+ * карточки без спарклайна. Состояния: загрузка (скелетон), ошибка (с «Повторить»), нет данных
+ * («—» и подсказка), успех.
+ */
 export function KpiSection() {
   const leads = useLeads();
   const documents = useDocuments();
   const conversations = useConversations();
-  const queries = [leads, documents, conversations];
+  const activity = useActivity();
+  const queries = [leads, documents, conversations, activity];
   const failed = queries.find((q) => q.isError);
 
   if (failed?.error) {
@@ -23,7 +30,7 @@ export function KpiSection() {
       </Card>
     );
   }
-  if (!leads.data || !documents.data || !conversations.data) {
+  if (!leads.data || !documents.data || !conversations.data || !activity.data) {
     return (
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-busy="true" aria-label="Загрузка сводки">
         {Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-[132px] rounded-card" />)}
@@ -31,11 +38,21 @@ export function KpiSection() {
     );
   }
   const k = computeKpis(leads.data, documents.data, conversations.data);
+  const aiSeries = activitySeries(activity.data, "ai");
+  const humanSeries = activitySeries(activity.data, "human");
   return (
     <div className="grid min-w-0 gap-4 sm:grid-cols-2 xl:grid-cols-4">
       <KpiCard label="Лиды за период" value={k.leads} icon={Users} hint={`В базе сейчас: ${k.leads}`} emptyHint="Лиды появятся после подключения каналов" />
       <KpiCard label="Созданные счета" value={k.documents} icon={FileText} hint="ИИ готовит по шаблону" emptyHint="Счета появятся, когда ИИ подготовит первый документ" />
-      <KpiCard label="Сообщения от ИИ" value={k.aiMessages} icon={MessageSquare} hint="Ответы из базы знаний" emptyHint="Подключите канал и включите AI-сотрудника" />
+      <KpiCard
+        label="Сообщения от ИИ"
+        value={k.aiMessages}
+        icon={MessageSquare}
+        hint="Ответы из базы знаний"
+        emptyHint="Подключите канал и включите AI-сотрудника"
+        series={seriesIsDrawable(aiSeries) ? aiSeries : null}
+        testId="kpi-sparkline-ai"
+      />
       <KpiCard
         label="Передано менеджеру"
         value={k.handedOff}
@@ -43,6 +60,8 @@ export function KpiSection() {
         critical={k.escalated > 0}
         hint={k.escalated > 0 ? "Есть эскалация (КРИТИЧНО)" : "Передача по правилам"}
         emptyHint="Передачи появятся по правилам согласования"
+        series={seriesIsDrawable(humanSeries) ? humanSeries : null}
+        testId="kpi-sparkline-human"
       />
     </div>
   );
