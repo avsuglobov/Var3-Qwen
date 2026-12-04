@@ -6,12 +6,14 @@ import { useNavLayout } from "@/lib/hooks/use-nav-layout";
 import { NavEditor } from "@/components/layout/sidebar-nav-editor";
 import { ru } from "@/lib/i18n/ru";
 import { useUi } from "@/lib/stores/ui-store";
+import { BETA_LABEL, BETA_NOTE, isBetaSection } from "@/lib/wip";
 import { cn } from "@/lib/utils";
 
 /**
  * Навигация по разделам. Порядок и названия — из раскладки пользователя (lib/nav-layout,
  * по умолчанию lib/nav.ts). В свёрнутом виде остаются иконки (подписи — для скринридеров и в title).
  * Режим редактирования (раунд 3): ручки, переименование, перетаскивание — NavEditor.
+ * R5, пункт 3: у бета-разделов (lib/wip.ts) рядом с названием бейдж «Бета».
  */
 export function SidebarNav({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: () => void }) {
   const pathname = usePathname();
@@ -45,6 +47,19 @@ export function SidebarNav({ collapsed, onNavigate }: { collapsed: boolean; onNa
                   >
                     <Icon className={cn("size-[18px] shrink-0", active && "text-primary")} aria-hidden />
                     <span className={cn("truncate", collapsed && "sr-only")}>{item.label}</span>
+                    {isBetaSection(item.id) ? (
+                      <span
+                        className={cn(
+                          "shrink-0 rounded-full border border-border bg-card px-1.5 py-px text-[10px] font-medium text-muted-foreground",
+                          collapsed && "sr-only"
+                        )}
+                        title={BETA_NOTE}
+                        data-testid="nav-beta"
+                        data-nav-id={item.id}
+                      >
+                        {BETA_LABEL}
+                      </span>
+                    ) : null}
                   </Link>
                 </li>
               );

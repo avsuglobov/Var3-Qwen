@@ -120,6 +120,6 @@ export function SupplyView() {
 
 function Header() {
   return (
-    <PageHeader title="Снабжение" description="Запросы поставщикам и сводка условий" />
+    <PageHeader title="Снабжение" description="Запросы поставщикам и сводка условий" beta />
   );
 }
