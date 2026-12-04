@@ -1,0 +1,549 @@
+/* audit-phases.mjs — фазы съёмки аудита. Запуск: node scripts/audit-phases.mjs p1|p2|p3|p4|p5|post
+   Среды: A «Демо» (админ + manager1/viewer1 + демо-данные), B «Пусто» (только админ),
+   C «Ошибки» (моки API поверх A), D «Первый запуск/Вход» (код установки, гейт, 2FA, блокировка). */
+import {
+  BASE, SECRETS, SIZES, check, flushRows, gotoSection, loadDemo, loginAs, newBrowser, newPage,
+  reportResults, results, rows, saveData, settle, shot, startServer, stopServer, swapData, setTheme
+} from "./audit-screens.mjs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import path from "node:path";
+
+const ENV = { A: path.join(BASE_DIR(), "env", "A"), B: path.join(BASE_DIR(), "env", "B") };
+function BASE_DIR() { return path.resolve(path.dirname(new URL(import.meta.url).pathname), "..", "..", "audit-output"); }
+const ADMIN = { login: "admin", password: "Password123" };
+
+async function bootstrapAdmin(setupCode, pin) {
+  const body = { login: ADMIN.login, password: ADMIN.password, password2: ADMIN.password };
+  if (setupCode) body.setupCode = setupCode;
+  if (pin) body.pin = pin;
+  let r = await fetch(BASE + "/api/auth/bootstrap", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  if (r.status === 400 && !setupCode && !pin) {
+    // production-сервер пишет одноразовый .data/setup-token при старте — берём его (это «код из консоли»)
+    const code = readSetupCodeFromLog();
+    if (code) {
+      body.setupCode = code;
+      r = await fetch(BASE + "/api/auth/bootstrap", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    }
+  }
+  if (!r.ok) throw new Error("bootstrap → " + r.status + " " + (await r.text()).slice(0, 120));
+  return r.headers.get("set-cookie")?.split(";")[0] ?? "";
+}
+
+async function adminSession(page) {
+  await page.goto(BASE + "/overview", { waitUntil: "networkidle" }).catch(() => {});
+  // ждём появления либо гейта, либо каркаса (гейт рендерится клиентом, на domcontentloaded его может не быть)
+  await page.waitForSelector("[data-testid=auth-gate], aside", { timeout: 15000 }).catch(() => {});
+  const gate = page.locator("[data-testid=auth-gate]");
+  if (await gate.count()) {
+    await page.locator("[data-testid=auth-login]").fill(ADMIN.login);
+    await page.locator("[data-testid=auth-password]").fill(ADMIN.password);
+    await page.locator("[data-testid=auth-submit]").click();
+    await page.waitForFunction(() => !document.querySelector("[data-testid=auth-gate]"), null, { timeout: 10000 });
+  }
+}
+
+async function prepareEnvA({ users = true, demo = true } = {}) {
+  swapData(null);
+  await startServer();
+  const cookie = await bootstrapAdmin();
+  if (demo) { const r = await fetch(BASE + "/api/data/demo", { method: "POST", headers: { cookie } }); if (!r.ok) throw new Error("demo → " + r.status); }
+  if (users) for (const [login, role] of [["manager1", "manager"], ["viewer1", "viewer"]]) {
+    const r = await fetch(BASE + "/api/auth/users", { method: "POST", headers: { "content-type": "application/json", cookie }, body: JSON.stringify({ login, password: "Password123", password2: "Password123", role }) });
+    if (r.status !== 201 && r.status !== 409) throw new Error("users " + login + " → " + r.status);
+  }
+  check(`среда подготовлена (demo=${demo}, users=${users})`, true);
+}
+
+/* ---------- P1: все разделы и вкладки, обе темы, 1440, admin, среды A и B ---------- */
+const SECTION_IDS = ["overview", "agents", "dialogs", "crm", "leads", "docs", "calendar", "tasks", "storage", "team", "supply", "training", "analytics", "integrations", "help"];
+const SETTINGS_TABS = ["profile", "company", "roles", "channels", "notifications", "mail", "telegram", "calendar", "workflows", "api", "hooks", "security", "billing", "tariff", "data"];
+
+async function shotSectionDefaults(page, env, { sizes = ["d1440"], role = "admin" } = {}) {
+  for (const id of SECTION_IDS) {
+    await gotoSection(page, id);
+    await shot(page, { section: id, name: id, env, role, sizes });
+  }
+  // AI-сотрудники: карточка и вкладки (карточка — ссылка «Открыть», идём напрямую по id из API)
+  await gotoSection(page, "agents");
+  const agentId = await page.evaluate(() => fetch("/api/collections/agents").then((r) => r.json()).then((list) => (Array.isArray(list) && list.length ? list[0].id : null)).catch(() => null));
+  if (agentId) {
+    await page.goto(`${BASE}/agents/${agentId}`, { waitUntil: "networkidle" }).catch(() => {});
+    await settle(page);
+    await shot(page, { section: "agents", name: "agent-card-instrukciya", env, role, sizes, state: "card" });
+    for (const tab of ["Знания", "Каналы", "Воронка", "Правила согласования", "Тест"]) {
+      await page.locator("[data-testid=agent-tab]", { hasText: tab }).first().click().catch(() => {});
+      await settle(page);
+      await shot(page, { section: "agents", name: "agent-card-tab-" + tab.toLowerCase().replace(/[^a-zа-я]+/gi, "-"), env, role, sizes, state: "card-tab" });
+    }
+  } else check("agents: ни одного сотрудника — карточка не снята (в среде B это ожидаемо)", false);
+  // Диалоги: чипы каналов и подпункты
+  await gotoSection(page, "dialogs");
+  await shot(page, { section: "dialogs", name: "dialogs-all", env, role, sizes, state: "chip-all" });
+  for (const chip of ["Чаты", "Почта", "Telegram"]) {
+    await page.getByRole("button", { name: chip, exact: true }).first().click().catch(() => {});
+    await settle(page);
+    await shot(page, { section: "dialogs", name: "dialogs-" + chip.toLowerCase(), env, role, sizes, state: "chip-" + chip.toLowerCase() });
+    await page.getByRole("button", { name: "Все", exact: true }).first().click().catch(() => {});
+  }
+  // CRM: виды + инспектор
+  await gotoSection(page, "crm");
+  for (const view of ["Журнал", "Канбан", "Таблица"]) {
+    await page.getByRole("button", { name: view, exact: true }).first().click().catch(() => {});
+    await settle(page);
+    await shot(page, { section: "crm", name: "crm-" + view.toLowerCase(), env, role, sizes, state: "view-" + view.toLowerCase() });
+    if (view === "Канбан") {
+      await page.locator("main [draggable=true], main [data-testid^=crm-card]").first().click().catch(() => {});
+      await settle(page);
+      await shot(page, { section: "crm", name: "crm-kanban-inspektor", env, role, sizes, state: "inspector" });
+    }
+  }
+  // Задачи: список и доска
+  await gotoSection(page, "tasks");
+  for (const view of ["Список", "Доска"]) {
+    await page.getByRole("button", { name: view, exact: true }).first().click().catch(() => {});
+    await settle(page);
+    await shot(page, { section: "tasks", name: "tasks-" + view.toLowerCase(), env, role, sizes, state: "view-" + view.toLowerCase() });
+  }
+  // Настройки: все вкладки
+  for (const tab of SETTINGS_TABS) {
+    await gotoSection(page, "settings?tab=" + tab);
+    await page.locator(`[data-testid=settings-tab-${tab}]`).click().catch(() => {});
+    await settle(page);
+    await shot(page, { section: "settings", name: "settings-" + tab, env, role, sizes });
+  }
+}
+
+async function phaseP1() {
+  await prepareEnvA();
+  saveData(ENV.A);
+  const browser = await newBrowser();
+  let page = await newPage(browser);
+  await adminSession(page);
+  await shotSectionDefaults(page, "A");
+  await flushRows("p1a");
+  // среда B — пустые состояния
+  stopServer();
+  await prepareEnvA({ users: false, demo: false });
+  saveData(ENV.B);
+  page = await newPage(browser);
+  await adminSession(page);
+  await shotSectionDefaults(page, "B");
+  await flushRows("p1b");
+  await browser.close();
+  stopServer();
+  reportResults("P1");
+}
+
+/* ---------- P2: модалки, формы, dropdowns, режимы меню; среда C — ошибки и загрузка ---------- */
+async function openCreate(page, section, btnName) {
+  await gotoSection(page, section);
+  // имя кнопки может совпадать с disabled-submit внутри формы — кликаем первую активную
+  const btns = page.getByRole("button", { name: btnName });
+  const n = await btns.count();
+  let opened = false;
+  for (let i = 0; i < n; i++) {
+    const b = btns.nth(i);
+    if (await b.isEnabled().catch(() => false)) { await b.click(); opened = true; break; }
+  }
+  if (!opened) throw new Error("активная кнопка «" + btnName + "» не найдена");
+  await settle(page);
+}
+
+async function emptySubmitValidate(page, submitName) {
+  // пустая форма может честно держать submit disabled — тогда фиксируем сам факт (dispatchEvent без ожидания)
+  const btns = page.getByRole("button", { name: submitName });
+  const n = await btns.count();
+  let clicked = false;
+  for (let i = 0; i < n; i++) {
+    const b = btns.nth(i);
+    if (await b.isEnabled().catch(() => false)) { await b.click().catch(() => {}); clicked = true; break; }
+  }
+  if (!clicked) await btns.first().dispatchEvent("click").catch(() => {});
+  await settle(page);
+}
+
+async function phaseP2() {
+  swapData(ENV.A);
+  await startServer();
+  const browser = await newBrowser();
+  const page = await newPage(browser);
+  await adminSession(page);
+
+  // --- модальные окна и формы с пустой отправкой
+  const forms = [
+    ["crm", "Создать лид", "crm-create-lead", "Создать"],
+    ["agents", "Создать сотрудника", "agents-create", "Создать"],
+    ["docs", "Создать документ", "docs-create", "Создать"],
+    ["training", "Создать курс", "training-create", "Создать"],
+    ["tasks", "Новая задача", "tasks-create", "Создать"],
+  ];
+  // Биллинг: форма «Выставить счёт» инлайн, пустая отправка честно заблокирована (submit disabled) —
+  // модалки нет, состояние формы снято в P1 (settings-billing); отмечается в coverage.
+  for (const [sec, btn, slug, submit] of forms) {
+    await openCreate(page, sec, btn);
+    await shot(page, { section: sec.split("?")[0], name: slug + "-modal", env: "A", modal: true, state: "modal" });
+    await emptySubmitValidate(page, submit);
+    await shot(page, { section: sec.split("?")[0], name: slug + "-validation", env: "A", modal: true, state: "validation" });
+    await page.keyboard.press("Escape").catch(() => {});
+  }
+  // --- диалоги «Ключи» amoCRM и Bitrix24 (тестовые значения)
+  await gotoSection(page, "integrations");
+  for (const svc of ["amoCRM", "Bitrix24"]) {
+    const card = page.locator(`[data-testid=integrations-card]`, { hasText: svc }).first();
+    await card.locator(`[data-testid=integrations-keys]`).click().catch(() => { card.getByRole("button", { name: "Ключи" }).click().catch(() => {}); });
+    await settle(page);
+    await shot(page, { section: "integrations", name: "keys-" + (svc === "amoCRM" ? "amocrm" : "bitrix24"), env: "A", modal: true, state: "modal" });
+    await page.locator("input").first().fill(svc === "amoCRM" ? "sk-TEST-0000" : "https://test.example.com").catch(() => {});
+    await shot(page, { section: "integrations", name: "keys-" + (svc === "amoCRM" ? "amocrm" : "bitrix24") + "-filled", env: "A", modal: true, state: "filled" });
+    await page.keyboard.press("Escape").catch(() => {});
+  }
+  // --- подтверждения удаления и сброса
+  await gotoSection(page, "crm");
+  await page.getByRole("button", { name: "Журнал", exact: true }).first().click().catch(() => {});
+  await page.locator("main table tbody tr, main [data-testid^=crm-card]").first().click().catch(() => {});
+  await settle(page);
+  await page.getByRole("button", { name: /Удалить/ }).first().click().catch(() => {});
+  await settle(page);
+  await shot(page, { section: "crm", name: "delete-confirm", env: "A", modal: true, state: "confirm" });
+  await page.keyboard.press("Escape").catch(() => {});
+  await gotoSection(page, "settings?tab=data");
+  await page.getByRole("button", { name: /Сброс|сброс/ }).first().click().catch(() => {});
+  await settle(page);
+  await shot(page, { section: "settings", name: "reset-confirm", env: "A", modal: true, state: "confirm" });
+  await page.keyboard.press("Escape").catch(() => {});
+  // --- выпадающие списки и панели
+  await gotoSection(page, "overview");
+  await page.locator("[data-testid=nav-create]").click().catch(() => {});
+  await settle(page);
+  await shot(page, { section: "shell", name: "menu-create-dropdown", env: "A", modal: true, state: "dropdown" });
+  await page.keyboard.press("Escape").catch(() => {});
+  await page.locator("[data-testid=nav-profile], aside button:has-text('admin'), aside button:has-text('Настроить меню')").first().click().catch(() => {});
+  await settle(page);
+  await shot(page, { section: "shell", name: "menu-profile", env: "A", modal: true, state: "dropdown" });
+  await page.keyboard.press("Escape").catch(() => {});
+  await page.locator("header button[aria-label='Центр уведомлений']").first().click().catch(() => {});
+  await settle(page);
+  await shot(page, { section: "shell", name: "notifications-panel", env: "A", modal: true, state: "panel" });
+  await page.keyboard.press("Escape").catch(() => {});
+  await page.keyboard.press("ControlOrMeta+k");
+  await settle(page);
+  await page.keyboard.type("лид");
+  await settle(page);
+  await shot(page, { section: "shell", name: "command-palette-query", env: "A", modal: true, state: "palette" });
+  await page.keyboard.press("Escape").catch(() => {});
+  // --- режим «Настроить меню» до/после; свёрнутый сайдбар; мобильная шторка
+  await gotoSection(page, "overview");
+  await page.getByRole("button", { name: "Настроить меню" }).click().catch(() => {});
+  await settle(page);
+  await shot(page, { section: "shell", name: "nav-edit-before", env: "A", state: "nav-edit" });
+  await page.getByRole("button", { name: /Переименовать/ }).first().click().catch(() => {});
+  await page.locator("input").first().fill("Заказчики").catch(() => {});
+  await page.keyboard.press("Enter").catch(() => {});
+  await settle(page);
+  await shot(page, { section: "shell", name: "nav-edit-after-rename", env: "A", state: "nav-edit" });
+  await page.getByRole("button", { name: "Готово" }).click().catch(() => {});
+  await page.getByRole("button", { name: "Свернуть меню" }).click().catch(() => {});
+  await settle(page);
+  await shot(page, { section: "shell", name: "sidebar-collapsed-64", env: "A", state: "collapsed" });
+  await page.getByRole("button", { name: "Развернуть меню" }).click().catch(() => {});
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("button", { name: "Открыть меню" }).click().catch(() => {});
+  await settle(page);
+  await shot(page, { section: "shell", name: "mobile-drawer", env: "A", sizes: ["d390"], state: "drawer" });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  // --- тултипы пилюль «Состояние» (native title: в кадр не попадает, фиксируем атрибут)
+  await page.locator("[data-testid=nav-status]").first().hover().catch(() => {});
+  await settle(page);
+  await shot(page, { section: "shell", name: "status-pill-hover", env: "A", modal: true, state: "tooltip" });
+
+  await flushRows("p2-shapes");
+  await browser.close();
+  stopServer();
+
+  // --- среда C: моки API (500 / 403 / пустой / медленный 5 с)
+  swapData(ENV.A);
+  await startServer();
+  const browser2 = await newBrowser();
+  const page2 = await newPage(browser2);
+  await adminSession(page2);
+  const mock = (page, glob, status, body) => page.route(glob, (route) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body ?? { message: "Симулированная ошибка для аудита" }) }));
+  // 500 на диалоги
+  await mock(page2, "**/api/collections/conversations", 500);
+  await gotoSection(page2, "dialogs");
+  await shot(page2, { section: "dialogs", name: "error-500-conversations", env: "C", state: "error", themes: ["light"] });
+  await page2.unroute("**/api/collections/conversations");
+  // 500 на сотрудников
+  await mock(page2, "**/api/collections/agents", 500);
+  await gotoSection(page2, "agents");
+  await shot(page2, { section: "agents", name: "error-500-agents", env: "C", state: "error", themes: ["light"] });
+  await page2.unroute("**/api/collections/agents");
+  // 403 на журнал интеграций
+  await mock(page2, "**/api/integrations/runs", 403);
+  await gotoSection(page2, "integrations");
+  await shot(page2, { section: "integrations", name: "error-403-runs", env: "C", state: "error", themes: ["light"] });
+  await page2.unroute("**/api/integrations/runs");
+  // пустой ответ на лиды
+  await mock(page2, "**/api/collections/leads", 200, []);
+  await gotoSection(page2, "crm");
+  await shot(page2, { section: "crm", name: "empty-response-leads", env: "C", state: "empty", themes: ["light"] });
+  await page2.unroute("**/api/collections/leads");
+  // медленный 5 с на активность «Обзора» — состояние загрузки (скелетон)
+  await page2.route("**/api/reference/activity", async (route) => { await new Promise((r) => setTimeout(r, 5000)); route.fulfill({ status: 200, contentType: "application/json", body: "[]" }); });
+  await gotoSection(page2, "overview");
+  await page2.waitForTimeout(900);
+  await shot(page2, { section: "overview", name: "loading-activity-5s", env: "C", state: "loading", themes: ["light"] });
+  await flushRows("p2-errors");
+  await browser2.close();
+  stopServer();
+  reportResults("P2");
+}
+
+/* ---------- P3: 1024 и 390 для ключевых экранов ---------- */
+async function phaseP3() {
+  swapData(ENV.A);
+  await startServer();
+  const browser = await newBrowser();
+  const page = await newPage(browser);
+  await adminSession(page);
+  const screens = [["overview", "overview"], ["dialogs", "dialogs"], ["crm", "crm"], ["tasks", "tasks"], ["settings", "settings"], ["integrations", "integrations"], ["agents", "agents"], ["docs", "docs"]];
+  for (const [id, name] of screens) {
+    await gotoSection(page, id);
+    await shot(page, { section: id, name: name + "-d1024", env: "A", sizes: ["d1024"] });
+    await shot(page, { section: id, name: name + "-d390", env: "A", sizes: ["d390"] });
+  }
+  await flushRows("p3");
+  await browser.close();
+  stopServer();
+  reportResults("P3");
+}
+
+/* ---------- P4: роли manager и viewer + попытки запрещённых URL ---------- */
+async function phaseP4() {
+  swapData(ENV.A);
+  await startServer();
+  const browser = await newBrowser();
+  for (const role of ["manager", "viewer"]) {
+    const page = await newPage(browser, { role });
+    await shot(page, { section: "shell", name: "role-sidebar-" + role, env: "A", role, state: "role" });
+    await gotoSection(page, "overview");
+    await shot(page, { section: "overview", name: "role-overview-" + role, env: "A", role, state: "role" });
+    await gotoSection(page, "dialogs");
+    await shot(page, { section: "dialogs", name: "role-dialogs-" + role, env: "A", role, state: "role" });
+    await gotoSection(page, "settings");
+    await shot(page, { section: "settings", name: "role-settings-attempt-" + role, env: "A", role, state: "forbidden-attempt" });
+    await gotoSection(page, "integrations");
+    await shot(page, { section: "integrations", name: "role-integrations-attempt-" + role, env: "A", role, state: "forbidden-attempt" });
+    await flushRows("p4-" + role);
+    await page.context().close();
+  }
+  await browser.close();
+  stopServer();
+  reportResults("P4");
+}
+
+/* ---------- P5: первый запуск, вход, 2FA, блокировка; страницы оплаты ---------- */
+function totpNow(secret) {
+  const { createHmac } = requireCrypto();
+  const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  let bits = 0, value = 0; const bytes = [];
+  for (const ch of secret.toUpperCase()) {
+    const idx = ALPHABET.indexOf(ch); if (idx < 0) continue;
+    value = (value << 5) | idx; bits += 5;
+    if (bits >= 8) { bytes.push((value >>> (bits - 8)) & 255); bits -= 8; }
+  }
+  const counter = Math.floor(Date.now() / 30000);
+  const buf = Buffer.alloc(8);
+  buf.writeUInt32BE(Math.floor(counter / 2 ** 32), 0);
+  buf.writeUInt32BE(counter % 2 ** 32, 4);
+  const hmac = createHmac("sha1", Buffer.from(bytes)).update(buf).digest();
+  const off = hmac[hmac.length - 1] & 15;
+  const bin = ((hmac[off] & 127) << 24) | (hmac[off + 1] << 16) | (hmac[off + 2] << 8) | hmac[off + 3];
+  return String(bin % 1000000).padStart(6, "0");
+}
+let _crypto = null;
+function requireCrypto() { if (!_crypto) _crypto = require("node:crypto"); return _crypto; }
+import { createRequire } from "node:module";
+const require = createRequire(import.meta.url);
+
+async function writePinBlock(pin = "1555") {
+  const { scryptSync, createHmac } = require("node:crypto");
+  const pinSalt = "a1b2c3d4e5f60718";
+  const pinHash = scryptSync(pin, pinSalt, 32).toString("hex");
+  mkdirSync(path.join(ROOT_DATA(), ".data"), { recursive: true });
+  writeFileSync(SECRETS, JSON.stringify({ version: 1, credentials: {}, auth: { pinHash, pinSalt, users: [], sessions: [], fails: [] } }), { mode: 0o600 });
+}
+function ROOT_DATA() { return path.resolve(path.dirname(new URL(import.meta.url).pathname), ".."); }
+
+async function phaseP5() {
+  // --- оплаты: среда A с тестовыми реквизитами и счетами в трёх статусах
+  swapData(ENV.A);
+  await startServer();
+  const browser = await newBrowser();
+  {
+    const page = await newPage(browser);
+    await adminSession(page);
+    await page.evaluate(async () => {
+      await fetch("/api/billing/settings", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ n: "4111 1111 1111 1111", nHolder: "TEST HOLDER" }) });
+    });
+    // три счёта: sent, claimed, paid
+    const invoices = await page.evaluate(async () => {
+      const created = [];
+      for (const [amount, purpose] of [[45000, "Настройка AI Workspace"], [12000, "Подписка на квартал"], [8000, "Обучение команды"]]) {
+        const r = await fetch("/api/billing/invoices", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ amountRub: amount, purpose }) });
+        created.push(await r.json());
+      }
+      const list = (await (await fetch("/api/billing/invoices")).json()).items ?? [];
+      return list.map((i) => ({ id: i.id, payToken: i.payToken, status: i.status }));
+    });
+    // статусы: первый sent, второй claimed, третий paid
+    for (const [idx, status] of [[1, "claimed"], [2, "paid"]]) {
+      const inv = invoices[invoices.length - 1 - idx];
+      await page.evaluate(async ({ id, status }) => {
+        const full = await (await fetch(`/api/collections/invoices/${id}`)).json();
+        await fetch(`/api/collections/invoices/${id}`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...full, status }) });
+      }, { id: inv.id, status });
+    }
+    await page.evaluate(() => fetch("/api/billing/invoices").then((r) => r.json())); // ленивая выдача токенов
+    const list = await page.evaluate(async () => (await (await fetch("/api/billing/invoices")).json()).items ?? []);
+    const byStatus = (s) => list.find((i) => i.status === s);
+    // страницы /pay/<token>: sent (кнопка «Я оплатил»), claimed, paid, несуществующий токен
+    await gotoSection(page, "settings?tab=billing");
+    await page.locator(`[data-testid=settings-tab-billing]`).click().catch(() => {});
+    await settle(page);
+    await shot(page, { section: "public", name: "pay-billing-tab", env: "A" });
+    const qrBtn = page.locator("button[aria-label*='QR'], button[aria-label*='qr'], [data-testid^=billing-qr]").first();
+    await qrBtn.click().catch(() => {});
+    await settle(page);
+    await shot(page, { section: "public", name: "pay-qr-modal", env: "A", modal: true, state: "modal" });
+    await page.keyboard.press("Escape").catch(() => {});
+    for (const [status, slug] of [["sent", "pay-sent"], ["claimed", "pay-claimed"], ["paid", "pay-paid"]]) {
+      const inv = byStatus(status);
+      if (!inv?.payToken) { check(`/pay ${status}: счёт или токен не найден`, false); continue; }
+      await page.goto(`${BASE}/pay/${inv.payToken}`, { waitUntil: "networkidle" }).catch(() => {});
+      await settle(page);
+      await shot(page, { section: "public", name: slug, env: "A", state: "pay-" + status });
+    }
+    await page.goto(`${BASE}/pay/definitely-wrong-token-000`, { waitUntil: "networkidle" }).catch(() => {});
+    await settle(page);
+    await shot(page, { section: "public", name: "pay-invalid-token", env: "A", state: "pay-invalid" });
+    // 404 и страница ошибки
+    await page.goto(`${BASE}/no-such-page-000`, { waitUntil: "networkidle" }).catch(() => {});
+    await settle(page);
+    await shot(page, { section: "public", name: "not-found-404", env: "A", state: "404" });
+    await page.goto(`${BASE}/agents`, { waitUntil: "domcontentloaded" }).catch(() => {});
+    await page.unrouteAll?.().catch?.(() => {});
+    await flushRows("p5-pay");
+    await page.context().close();
+  }
+  stopServer();
+
+  // --- первый запуск: открытый режим без администратора, форма с кодом установки (AIWS_REQUIRE_SETUP_CODE не задан)
+  swapData(null);
+  stopServer();
+  await startServer({ setupCode: true });
+  const setupCode = readSetupCodeFromLog();
+  check("код установки получен из консоли/файла", !!setupCode, setupCode ? "ок" : "не найден");
+  const browser2 = await newBrowser();
+  {
+    const page = await newPage(browser2);
+    await page.goto(BASE + "/settings?tab=roles", { waitUntil: "networkidle" }).catch(() => {});
+    await settle(page);
+    await shot(page, { section: "auth", name: "first-run-bootstrap-form", env: "D", state: "first-run", themes: ["light"] });
+    if (setupCode) await page.locator("input").first().fill(setupCode).catch(() => {});
+    await shot(page, { section: "auth", name: "first-run-bootstrap-code-filled", env: "D", state: "first-run", themes: ["light"] });
+    await page.context().close();
+  }
+  // --- экран входа, 2FA, блокировка, повторно использованный код (PIN-миграция как в system.check)
+  stopServer();
+  swapData(null);
+  rmSync(SECRETS, { force: true });
+  await startServer({ setupCode: false });
+  await writePinBlock("1555");
+  {
+    const page = await newPage(browser2);
+    await page.goto(BASE + "/overview", { waitUntil: "networkidle" }).catch(() => {});
+    await settle(page);
+    await shot(page, { section: "auth", name: "login-gate", env: "D", state: "gate", themes: ["light"] });
+    await page.locator("[data-testid=auth-pin]").fill("1555");
+    await page.locator("[data-testid=auth-submit]").click();
+    await page.waitForFunction(() => !document.querySelector("[data-testid=auth-gate]"), null, { timeout: 10000 }).catch(() => {});
+    await bootstrapAdmin(undefined, "1555"); // PIN-миграция: право создать админа подтверждает PIN
+    // включение 2FA
+    await page.goto(BASE + "/settings?tab=security", { waitUntil: "networkidle" }).catch(() => {});
+    await page.locator("[data-testid=settings-tab-security]").click().catch(() => {});
+    await page.locator("[data-testid=totp-setup-start]").click().catch(() => {});
+    await page.waitForSelector("[data-testid=totp-secret]", { timeout: 10000 }).catch(() => {});
+    await settle(page);
+    await shot(page, { section: "auth", name: "totp-setup", env: "D", state: "2fa-setup", themes: ["light"] });
+    const secretText = (await page.locator("[data-testid=totp-secret]").innerText().catch(() => "")).trim();
+    await page.context().close();
+    // вход с шагом «Код из аутентификатора» + повторно использованный код + блокировка
+    const page3 = await newPage(browser2);
+    await gotoSection(page3, "overview");
+    await page3.locator("[data-testid=auth-login]").fill(ADMIN.login);
+    await page3.locator("[data-testid=auth-password]").fill(ADMIN.password);
+    await page3.locator("[data-testid=auth-submit]").click().catch(() => {});
+    await page3.waitForSelector("[data-testid=auth-totp], input[inputmode=numeric]", { timeout: 10000 }).catch(() => {});
+    await settle(page3);
+    await shot(page3, { section: "auth", name: "login-totp-step", env: "D", state: "2fa-step", themes: ["light"] });
+    if (secretText) {
+      const code = totpNow(secretText);
+      const totpInput = page3.locator("[data-testid=auth-totp], input[inputmode=numeric]").first();
+      await totpInput.fill(code).catch(() => {});
+      await page3.locator("[data-testid=auth-submit]").click().catch(() => {});
+      await page3.waitForFunction(() => !document.querySelector("[data-testid=auth-gate]"), null, { timeout: 10000 }).catch(() => {});
+      // выйти и ввести тот же код повторно
+      await page3.goto(BASE + "/settings?tab=profile", { waitUntil: "networkidle" }).catch(() => {});
+      await page3.locator("[data-testid=settings-tab-profile]").click().catch(() => {});
+      await page3.locator("[data-testid=settings-lock-button]").click().catch(() => {});
+      await page3.waitForSelector("[data-testid=auth-gate]", { timeout: 10000 }).catch(() => {});
+      await page3.locator("[data-testid=auth-login]").fill(ADMIN.login);
+      await page3.locator("[data-testid=auth-password]").fill(ADMIN.password);
+      await page3.locator("[data-testid=auth-submit]").click().catch(() => {});
+      await page3.locator("[data-testid=auth-totp], input[inputmode=numeric]").first().fill(code).catch(() => {});
+      await page3.locator("[data-testid=auth-submit]").click().catch(() => {});
+      await settle(page3);
+      await shot(page3, { section: "auth", name: "totp-code-reused", env: "D", state: "2fa-reused", themes: ["light"] });
+      // блокировка: 5 неверных паролей
+      for (let i = 0; i < 5; i++) {
+        await page3.locator("[data-testid=auth-login]").fill(ADMIN.login);
+        await page3.locator("[data-testid=auth-password]").fill("Wrong999999");
+        await page3.locator("[data-testid=auth-submit]").click().catch(() => {});
+        await page3.waitForTimeout(700);
+      }
+      await settle(page3);
+      await shot(page3, { section: "auth", name: "login-lockout-5-fails", env: "D", state: "lockout", themes: ["light"] });
+    } else check("2FA-секрет не получен — шаги входа с 2FA не сняты", false);
+    await flushRows("p5-auth");
+    await page3.context().close();
+  }
+  rmSync(SECRETS, { force: true });
+  await browser2.close();
+  stopServer();
+  reportResults("P5");
+}
+
+function readSetupCodeFromLog() {
+  // код установки лежит в .data/setup-token и печатается в консоль сервера
+  try { return readFileSync(path.join(ROOT_DATA(), ".data", "setup-token"), "utf-8").trim(); } catch { return null; }
+}
+
+async function phaseP1a() {
+  if (!existsSync(ENV.A)) throw new Error("среда A не сохранена — запустите p1");
+  swapData(ENV.A);
+  await startServer();
+  const browser = await newBrowser();
+  const page = await newPage(browser);
+  await adminSession(page);
+  check("сессия админа: каркас виден, гейта нет", (await page.locator("[data-testid=auth-gate]").count()) === 0 && (await page.locator("aside").count()) === 1);
+  await shotSectionDefaults(page, "A");
+  await flushRows("p1a");
+  await browser.close();
+  stopServer();
+  reportResults("P1a");
+}
+
+const PHASES = { p1: phaseP1, p1a: phaseP1a, p2: phaseP2, p3: phaseP3, p4: phaseP4, p5: phaseP5 };
+const phase = PHASES[process.argv[2]?.toLowerCase?.()];
+if (!phase) { console.error("фаза не найдена: " + process.argv[2]); process.exit(1); }
+phase().catch((e) => { console.error("фаза упала:", e); stopServer(); process.exit(1); });
