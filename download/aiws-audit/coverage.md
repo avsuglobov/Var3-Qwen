@@ -1,0 +1,79 @@
+# Охват съёмки (coverage)
+
+Успешных снимков в manifest: 224.
+
+## Снято, по разделам и состояниям
+- agents · «default» — 4 снимков
+- agents · «error» — 1 снимков
+- agents · «modal» — 2 снимков
+- agents · «validation» — 2 снимков
+- analytics · «default» — 4 снимков
+- auth · «2fa-setup» — 1 снимков
+- auth · «2fa-step» — 1 снимков
+- auth · «first-run» — 2 снимков
+- auth · «gate» — 1 снимков
+- calendar · «default» — 4 снимков
+- crm · «confirm» — 2 снимков
+- crm · «default» — 4 снимков
+- crm · «empty» — 1 снимков
+- crm · «inspector» — 2 снимков
+- crm · «modal» — 2 снимков
+- crm · «validation» — 2 снимков
+- crm · «view-журнал» — 2 снимков
+- crm · «view-канбан» — 2 снимков
+- crm · «view-таблица» — 2 снимков
+- dialogs · «chip-all» — 4 снимков
+- dialogs · «chip-telegram» — 4 снимков
+- dialogs · «chip-почта» — 4 снимков
+- dialogs · «chip-чаты» — 4 снимков
+- dialogs · «default» — 8 снимков
+- dialogs · «error» — 1 снимков
+- dialogs · «role» — 4 снимков
+- docs · «default» — 4 снимков
+- docs · «modal» — 2 снимков
+- docs · «validation» — 2 снимков
+- help · «default» — 4 снимков
+- integrations · «default» — 6 снимков
+- integrations · «error» — 1 снимков
+- integrations · «filled» — 4 снимков
+- integrations · «forbidden-attempt» — 4 снимков
+- integrations · «modal» — 4 снимков
+- leads · «default» — 4 снимков
+- overview · «default» — 8 снимков
+- overview · «loading» — 1 снимков
+- overview · «role» — 4 снимков
+- public · «404» — 2 снимков
+- public · «default» — 2 снимков
+- public · «modal» — 2 снимков
+- public · «pay-claimed» — 2 снимков
+- public · «pay-invalid» — 2 снимков
+- public · «pay-paid» — 2 снимков
+- public · «pay-sent» — 2 снимков
+- settings · «confirm» — 2 снимков
+- settings · «default» — 34 снимков
+- settings · «forbidden-attempt» — 4 снимков
+- shell · «collapsed» — 2 снимков
+- shell · «drawer» — 2 снимков
+- shell · «dropdown» — 4 снимков
+- shell · «nav-edit» — 4 снимков
+- shell · «palette» — 2 снимков
+- shell · «panel» — 2 снимков
+- shell · «role» — 4 снимков
+- shell · «tooltip» — 2 снимков
+- storage · «default» — 4 снимков
+- supply · «default» — 4 снимков
+- tasks · «default» — 4 снимков
+- tasks · «modal» — 2 снимков
+- tasks · «validation» — 2 снимков
+- tasks · «view-доска» — 2 снимков
+- tasks · «view-список» — 2 снимков
+- team · «default» — 4 снимков
+- training · «default» — 2 снимков
+- training · «modal» — 2 снимков
+- training · «validation» — 2 снимков
+
+## Примечания
+- среда D (первый запуск/гейт/2FA): часть снимков снята, manifest-строки для них не успели записаться — файлы лежат в screens/…/auth и public
+- форма «Выставить счёт» инлайн, пустая отправка честно заблокирована (submit disabled) — модального окна нет
+- тултипы пилюль «Состояние» — native title, в кадр не попадает; значения атрибута фиксируются в DOM
+- viewer: «Интеграции»/«Настройки» скрыты из меню; прямые заходы — state=forbidden-attempt; API интеграций для viewer — 403
