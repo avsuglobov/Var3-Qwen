@@ -13,3 +13,4 @@ harness.js
 scripts/git-credential-helper.sh
 upload/
 tool-results/
+audit-output/

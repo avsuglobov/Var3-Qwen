@@ -33,7 +33,8 @@
     "admin:reset": "node scripts/reset-admin-password.mjs",
     "e2e:security-r5": "node e2e/security-r5.check.mjs",
     "e2e:security": "npm run e2e:security-r4 && npm run e2e:security-r4b && npm run e2e:security-r5",
-    "e2e:security-r4b": "node e2e/security-r4b.check.mjs"
+    "e2e:security-r4b": "node e2e/security-r4b.check.mjs",
+    "audit:screens": "npm run build && node scripts/audit-phases.mjs p1 && node scripts/audit-phases.mjs p2 && node scripts/audit-phases.mjs p3 && node scripts/audit-phases.mjs p4 && node scripts/audit-phases.mjs p5 && node scripts/audit-phases.mjs post"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",
