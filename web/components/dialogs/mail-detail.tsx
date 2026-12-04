@@ -7,6 +7,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/state";
 import { useLeads, useMailAi, useMailPoll, useMailReply, useUpdateEmail, type MailAiAction } from "@/lib/api/hooks";
 import { MAIL_STATUSES, type Email } from "@/lib/schemas";
+import { INBOX_RESPONDER_LABELS } from "@/lib/selectors/unified-inbox";
 import { cn } from "@/lib/utils";
 
 /**
@@ -100,6 +101,21 @@ export function MailDetail({ email }: { email: Email }) {
             >
               {MAIL_STATUSES.map((s) => (
                 <option key={s} value={s}>{s}</option>
+              ))}
+            </select>
+            {/* Кто отвечает (R5, пункт 5) — независимое поле, отдельно от статуса;
+                хранится в прежнем хранилище (коллекция emails), общего стора нет. */}
+            <label className="sr-only" htmlFor="mail-responder">Кто отвечает</label>
+            <select
+              id="mail-responder"
+              data-testid="mail-responder"
+              aria-label="Кто отвечает"
+              className={cn(FIELD, "w-44")}
+              value={email.responder ?? "ai"}
+              onChange={(e) => updateEmail.mutate({ id: email.id, patch: { responder: e.target.value } })}
+            >
+              {Object.entries(INBOX_RESPONDER_LABELS).map(([v, label]) => (
+                <option key={v} value={v}>{label}</option>
               ))}
             </select>
           </div>

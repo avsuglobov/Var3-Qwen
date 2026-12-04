@@ -8,7 +8,7 @@ import { requestAiReply } from "@/lib/ai-client";
 import { useTranscribe, useUpdateConversation } from "@/lib/api/hooks";
 import { formatLocalHM } from "@/lib/clock";
 import { ACTOR_META, MODE_META, addMessagePatch, fmtBytes, nowTime } from "@/lib/selectors/dialogs";
-import { MAX_ATTACHMENT_BYTES, MAX_MESSAGE_ATTACHMENTS, type Attachment, type Channel, type Conversation } from "@/lib/schemas";
+import { MAIL_STATUSES, MAX_ATTACHMENT_BYTES, MAX_MESSAGE_ATTACHMENTS, type Attachment, type Channel, type Conversation } from "@/lib/schemas";
 import type { ChatMessage } from "@/lib/selectors/dialogs";
 import { cn } from "@/lib/utils";
 
@@ -207,6 +207,21 @@ export function ChatThread({ conv, channels, agentName, onBack, className }: {
           {mode.dotClass ? <span className={cn("size-2 shrink-0 rounded-full", mode.dotClass)} aria-hidden /> : null}
           {mode.label}
         </span>
+        {/* Статус обработки (R5, пункт 5) — независимое поле, отдельно от режима «Кто отвечает»;
+            сохраняется в прежнем хранилище (коллекция conversations), общего стора нет. */}
+        <label className="sr-only" htmlFor="chat-status">Статус обработки диалога</label>
+        <select
+          id="chat-status"
+          data-testid="chat-status"
+          aria-label="Статус обработки диалога"
+          className="h-7 shrink-0 rounded-sm border border-input bg-card px-1.5 text-xs focus-visible:outline-2 focus-visible:outline-ring"
+          value={conv.status ?? "Новое"}
+          onChange={(e) => update.mutate({ id: conv.id, patch: { status: e.target.value as Conversation["status"] } }, { onError: fail })}
+        >
+          {MAIL_STATUSES.map((s) => (
+            <option key={s} value={s}>{s}</option>
+          ))}
+        </select>
       </div>
 
       {/* Лента сообщений */}
