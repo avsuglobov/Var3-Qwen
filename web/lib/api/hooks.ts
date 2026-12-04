@@ -39,17 +39,25 @@ export const qk = {
   aiConfig: ["ai-config"] as const
 };
 
+/** Опциональные параметры наблюдателя запроса (R6, блок A): хук useNavIndicators включает
+ *  обновление раз в 30 с и при возврате фокуса на вкладку; остальные потребители — как раньше. */
+type QueryObserverOptions = { refetchInterval?: number; refetchOnWindowFocus?: boolean };
+
 export const useLeads = () => useQuery({ queryKey: qk.leads, queryFn: () => getApi().leads.list() });
-export const useDocuments = () => useQuery({ queryKey: qk.documents, queryFn: () => getApi().documents.list() });
-export const useConversations = () => useQuery({ queryKey: qk.conversations, queryFn: () => getApi().conversations.list() });
-export const useOnboarding = () => useQuery({ queryKey: qk.onboarding, queryFn: () => getApi().onboarding.list() });
+export const useDocuments = (options?: QueryObserverOptions) =>
+  useQuery({ queryKey: qk.documents, queryFn: () => getApi().documents.list(), ...options });
+export const useConversations = (options?: QueryObserverOptions) =>
+  useQuery({ queryKey: qk.conversations, queryFn: () => getApi().conversations.list(), ...options });
+export const useOnboarding = (options?: QueryObserverOptions) =>
+  useQuery({ queryKey: qk.onboarding, queryFn: () => getApi().onboarding.list(), ...options });
 export const useAgents = () => useQuery({ queryKey: qk.agents, queryFn: () => getApi().agents.list() });
 export const useNotifications = () => useQuery({ queryKey: qk.notifications, queryFn: () => getApi().notifications.list() });
 export const useActivity = () => useQuery({ queryKey: qk.activity, queryFn: () => getApi().reference.activity() });
 export const useFunnels = () => useQuery({ queryKey: qk.funnels, queryFn: () => getApi().reference.funnels() });
 export const useStages = () => useQuery({ queryKey: qk.stages, queryFn: () => getApi().reference.stages() });
 export const useChannels = () => useQuery({ queryKey: qk.channels, queryFn: () => getApi().reference.channels() });
-export const useTasks = () => useQuery({ queryKey: qk.tasks, queryFn: () => getApi().tasks.list() });
+export const useTasks = (options?: QueryObserverOptions) =>
+  useQuery({ queryKey: qk.tasks, queryFn: () => getApi().tasks.list(), ...options });
 export const useCalendarEvents = () => useQuery({ queryKey: qk.calendarEvents, queryFn: () => getApi().calendarEvents.list() });
 export const useKnowledgeSources = () => useQuery({ queryKey: qk.knowledgeSources, queryFn: () => getApi().reference.knowledgeSources() });
 export const useChainTemplates = () => useQuery({ queryKey: qk.chainTemplates, queryFn: () => getApi().reference.chainTemplates() });
@@ -360,11 +368,18 @@ async function integrationFetch<T>(url: string, init?: RequestInit): Promise<T> 
 }
 
 /** Журнал прогонов интеграций: новые сверху (успех/ошибка, HTTP-статус, время, задержка)
-    плюс честные статусы карточек из того же журнала — statuses[id] (блок «честность интерфейса»). */
-export const useIntegrationRuns = () =>
+    плюс честные статусы карточек из того же журнала — statuses[id] (блок «честность интерфейса»).
+    R6 (блок A): channels — состояния четырёх каналов сайдбара (ИИ, Telegram, Почта, CRM),
+    рассчитанные сервером в getChannelStatuses(). Опциональные параметры наблюдателя — для
+    хука useNavIndicators (обновление раз в 30 с и при возврате фокуса на вкладку). */
+export const useIntegrationRuns = (options?: { refetchInterval?: number; refetchOnWindowFocus?: boolean }) =>
   useQuery({
     queryKey: qk.integrationRuns,
-    queryFn: () => integrationFetch<{ runs: IntegrationRun[]; statuses: Record<string, IntegrationStatus> }>("/api/integrations/runs")
+    queryFn: () =>
+      integrationFetch<{ runs: IntegrationRun[]; statuses: Record<string, IntegrationStatus>; channels: Record<string, IntegrationStatus> }>(
+        "/api/integrations/runs"
+      ),
+    ...options
   });
 
 /** «Проверить связь» / «Синхронизировать»: реальный вызов адаптера на сервере, журнал обновляется. */
@@ -609,7 +624,8 @@ export interface MailPollResultView {
 }
 
 /** Входящие письма коллекции EMAILS (создание — только на сервере, клиент читает и правит статус/лида). */
-export const useEmails = () => useQuery({ queryKey: qk.emails, queryFn: () => getApi().emails.list() });
+export const useEmails = (options?: QueryObserverOptions) =>
+  useQuery({ queryKey: qk.emails, queryFn: () => getApi().emails.list(), ...options });
 
 export const useMailAccounts = () =>
   useQuery({ queryKey: ["mailAccounts"], queryFn: () => integrationFetch<MailAccountsState>("/api/mail/accounts") });
@@ -740,7 +756,8 @@ export interface TgPollResultView {
 }
 
 /** Входящие сообщения Telegram коллекции TG_MESSAGES (создание — только на сервере, клиент читает и правит статус/лида). */
-export const useTgMessages = () => useQuery({ queryKey: qk.tgMessages, queryFn: () => getApi().tgMessages.list() });
+export const useTgMessages = (options?: QueryObserverOptions) =>
+  useQuery({ queryKey: qk.tgMessages, queryFn: () => getApi().tgMessages.list(), ...options });
 
 export const useTgBots = () =>
   useQuery({ queryKey: ["tgBots"], queryFn: () => integrationFetch<TgBotsState>("/api/telegram/bots") });

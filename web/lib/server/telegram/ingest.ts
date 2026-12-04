@@ -185,12 +185,19 @@ export async function telegramPollTick(deps: { fetchImpl?: Parameters<typeof tgF
 
   // Ошибки фиксируются в блоке (Настройки → Telegram); успешные боты прошлую ошибку гасят.
   const lastError = { ...block.lastError };
+  // R6 (блок A): моменты успешных опросов по боту — источник честного состояния Telegram-канала
+  // для пилюли «Состояния» в сайдбаре. Успешный тик перезаписывает момент; при ошибке прежний
+  // момент успеха сохраняется (последняя удачная связь), ошибка — в lastError.
+  const lastOkAt = { ...block.lastOkAt };
   for (const bot of block.bots) {
     const err = result.errors[bot.name];
     if (err) lastError[bot.id] = { message: err, at: now };
-    else delete lastError[bot.id];
+    else {
+      delete lastError[bot.id];
+      lastOkAt[bot.id] = now;
+    }
   }
-  writeTelegramBlock({ ...nextBlock, lastError });
+  writeTelegramBlock({ ...nextBlock, lastError, lastOkAt });
   return result;
 }
 

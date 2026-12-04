@@ -339,7 +339,10 @@ export const telegramBlockSchema = z.object({
   /** Курсоры по ботам — ключ botId. */
   cursors: z.record(z.string().max(60), telegramCursorSchema).optional(),
   /** Последняя ошибка опроса по боту — показывается в Настройках → Telegram. */
-  lastError: z.record(z.string().max(60), notifyErrorSchema).optional()
+  lastError: z.record(z.string().max(60), notifyErrorSchema).optional(),
+  /** R6 (блок A): моменты последних успешных опросов по боту — ключ botId. Источник честного
+   *  состояния Telegram-канала для пилюли «Состояния» в сайдбаре: успех опроса = связь OK. */
+  lastOkAt: z.record(z.string().max(60), z.number().int()).optional()
 });
 export type TelegramBlock = z.infer<typeof telegramBlockSchema>;
 
@@ -351,7 +354,10 @@ export const mailBlockSchema = z.object({
   /** Курсоры по папкам — ключ «accountId:folder». */
   cursors: z.record(z.string().max(270), mailCursorSchema).optional(),
   /** Последняя ошибка опроса по аккаунту — показывается в Настройках → Почта. */
-  lastError: z.record(z.string().max(60), notifyErrorSchema).optional()
+  lastError: z.record(z.string().max(60), notifyErrorSchema).optional(),
+  /** R6 (блок A): моменты последних успешных опросов по аккаунту — ключ accountId. Источник
+   *  честного состояния почтового канала для пилюли «Состояния» в сайдбаре: успех опроса = связь OK. */
+  lastOkAt: z.record(z.string().max(60), z.number().int()).optional()
 });
 export type MailBlock = z.infer<typeof mailBlockSchema>;
 
