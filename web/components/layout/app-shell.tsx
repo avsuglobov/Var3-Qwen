@@ -2,18 +2,14 @@
 
 import { useEffect, useRef, type ReactNode } from "react";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
-import { Brand } from "@/components/layout/brand";
 import { CommandPalette } from "@/components/layout/command-palette";
 import { Grain } from "@/components/layout/grain";
-import { SidebarNav } from "@/components/layout/sidebar-nav";
-import { NavEditControls } from "@/components/layout/sidebar-nav-editor";
+import { SidebarBody } from "@/components/layout/sidebar";
 import { Topbar } from "@/components/layout/topbar";
 import { AuthGate } from "@/components/system/auth-gate";
 import { NavLayoutProvider } from "@/lib/hooks/use-nav-layout";
-import { TRIAL_DAYS } from "@/lib/config";
 import { ru } from "@/lib/i18n/ru";
 import { UiStoreProvider, useUi } from "@/lib/stores/ui-store";
-import { cn } from "@/lib/utils";
 
 function Shell({ children }: { children: ReactNode }) {
   const collapsed = useUi((s) => s.sidebarCollapsed);
@@ -40,30 +36,20 @@ function Shell({ children }: { children: ReactNode }) {
         {ru.skipToContent}
       </a>
 
-      {/* Десктоп: сворачиваемый сайдбар (ширина из токенов) */}
+      {/* Десктоп: сворачиваемый сайдбар (ширина из токенов; низ закреплён, список прокручивается) */}
       <aside
-        className="transition-width sticky top-0 hidden h-dvh shrink-0 flex-col border-r border-border bg-card lg:flex"
+        className="transition-width sticky top-0 hidden h-dvh shrink-0 flex-col overflow-hidden border-r border-border bg-card lg:flex"
         style={{ width: collapsed ? "var(--sidebar-w-collapsed)" : "var(--sidebar-w)" }}
       >
-        <Brand collapsed={collapsed} />
-        <SidebarNav collapsed={collapsed} />
-        <NavEditControls collapsed={collapsed} />
-        <div className={cn("section-label flex h-12 shrink-0 items-center gap-2 border-t border-border px-4", collapsed && "justify-center px-0")}>
-          <span className="size-2 shrink-0 rounded-sm bg-primary" aria-hidden />
-          <span className={cn("truncate", collapsed && "sr-only")}>
-            {ru.topbar.trial} · {TRIAL_DAYS} {ru.topbar.trialDays}
-          </span>
-        </div>
+        <SidebarBody collapsed={collapsed} />
       </aside>
 
-      {/* Планшет и мобильный: sidebar превращается в drawer */}
+      {/* Планшет и мобильный: sidebar превращается в drawer — тот же компонент и те же данные */}
       <Sheet open={mobileOpen} onOpenChange={setMobileNav}>
         <SheetContent>
           <SheetTitle className="sr-only">{ru.nav.drawerTitle}</SheetTitle>
           <SheetDescription className="sr-only">{ru.nav.label}</SheetDescription>
-          <Brand />
-          <SidebarNav collapsed={false} onNavigate={() => { setMobileNav(false); }} />
-          <NavEditControls />
+          <SidebarBody collapsed={false} onNavigate={() => { setMobileNav(false); }} />
         </SheetContent>
       </Sheet>
 

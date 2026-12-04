@@ -26,6 +26,17 @@ export const DropdownMenuLabel = React.forwardRef<HTMLDivElement, React.Componen
   return <DropdownMenuPrimitive.Label ref={ref} className={cn("section-label px-2 py-1.5", className)} {...props} />;
 });
 
+/** Обычный пункт меню (R6, блок B, кнопка «Создать»): тот же вид, что у RadioItem, без индикатора. */
+export const DropdownMenuItem = React.forwardRef<HTMLDivElement, React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.Item>>(function DropdownMenuItem({ className, ...props }, ref) {
+  return (
+    <DropdownMenuPrimitive.Item
+      ref={ref}
+      className={cn("relative flex cursor-pointer select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none data-[highlighted]:bg-muted", className)}
+      {...props}
+    />
+  );
+});
+
 export const DropdownMenuRadioItem = React.forwardRef<HTMLDivElement, React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.RadioItem>>(function DropdownMenuRadioItem({ className, children, ...props }, ref) {
   return (
     <DropdownMenuPrimitive.RadioItem

@@ -90,6 +90,8 @@ export function CrmView() {
     if (funnelParam) setFunnelId(funnelParam);
     const leadParam = sp.get("lead");
     if (leadParam) setSelectedLeadId(leadParam);
+    // R6, блок B: кнопка «Создать» сайдбара — /crm?create=lead открывает существующий диалог создания лида.
+    if (sp.get("create") === "lead") setCreateOpen(true);
   }, []);
 
   const loading = leadsQ.isPending || funnelsQ.isPending || stagesQ.isPending || channelsQ.isPending || agentsQ.isPending || integrationsQ.isPending || profileQ.isPending;

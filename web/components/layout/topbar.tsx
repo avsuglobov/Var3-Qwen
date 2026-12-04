@@ -7,7 +7,6 @@ import { NotificationBell } from "@/components/layout/notification-bell";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
 import { LocalClock } from "@/components/layout/local-clock";
 import { useShellStats } from "@/lib/api/hooks";
-import { TRIAL_DAYS } from "@/lib/config";
 import { agentsCounterHint } from "@/lib/selectors/agents";
 import { ru } from "@/lib/i18n/ru";
 import { useUi } from "@/lib/stores/ui-store";
@@ -64,12 +63,8 @@ export function Topbar() {
       </div>
 
       <div className="ml-auto flex shrink-0 items-center gap-3">
-        <div className="section-label hidden items-center gap-2 whitespace-nowrap xl:flex">
-          <span className="size-2 rounded-sm bg-primary" aria-hidden />
-          <span>
-            {ru.topbar.trial} · {TRIAL_DAYS} {ru.topbar.trialDays}
-          </span>
-        </div>
+        {/* R6, блок B: строка «Пробный период · N дн.» перенесена в нижний блок сайдбара (nav-trial) —
+            здесь дубля больше нет, показывается один раз. */}
 
         <NotificationBell label={ru.topbar.notifications} />
         <ThemeToggle />

@@ -1,7 +1,7 @@
 "use client";
 
 import { Plus } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { PageHeader } from "@/components/layout/page-header";
 import { CreateTaskDialog } from "@/components/tasks/create-task-dialog";
 import { TaskBoard } from "@/components/tasks/task-board";
@@ -29,6 +29,11 @@ export function TasksView() {
   const [filter, setFilter] = useState<TaskFilter>("all");
   const [createOpen, setCreateOpen] = useState(false);
   const [feedback, setFeedback] = useState<{ text: string; kind: "status" | "alert" }>({ text: "", kind: "status" });
+
+  // R6, блок B: кнопка «Создать» сайдбара — /tasks?create=task открывает существующую модалку «Новая задача».
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("create") === "task") setCreateOpen(true);
+  }, []);
 
   const onFeedback = (text: string, kind: "status" | "alert" = "status"): void => setFeedback({ text, kind });
   const clearFeedback = (): void => setFeedback({ text: "", kind: "status" });
