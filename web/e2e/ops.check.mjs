@@ -94,6 +94,7 @@ async function main() {
     // ================= Цепочки (блок 3.3: было «Команда»)
     await open("/team");
     check("шапка: «Цепочки», «Конструктор цепочек AI-сотрудников» («ИИ-» переименованы)", (await page.locator("h1").innerText()) === "Цепочки" && (await page.locator("main").innerText()).includes("Конструктор цепочек AI-сотрудников"));
+    check("шапка: бейдж «Бета» в заголовке «Цепочек» (R5, источник lib/wip.ts)", (await page.locator("[data-testid=page-beta]").count()) === 1 && (await page.locator("[data-testid=page-beta]").innerText()).includes("Бета"));
     check("шаблоны: чипы «Услуги» и «Производство», активен первый", (await page.locator("[data-testid=team-tpl]").count()) === 2 && (await page.locator("[data-testid=team-tpl][data-tpl=ch-services]").getAttribute("aria-pressed")) === "true");
     check("цепочка «Услуги»: Поддержка → Продажи → РОП (3 узла, 2 стрелки)", (await page.locator("[data-testid=team-node]").count()) === 3 && /Квалификация и КП/.test(await page.locator("[data-testid=team-chain]").innerText()) && /Контроль качества/.test(await page.locator("[data-testid=team-chain]").innerText()));
     await page.locator("[data-testid=team-tpl][data-tpl=ch-prod]").click();
@@ -103,6 +104,7 @@ async function main() {
     // ================= Снабжение
     await open("/supply");
     check("шапка: «Снабжение», «Запросы поставщикам и сводка условий»", (await page.locator("h1").innerText()) === "Снабжение" && (await page.locator("main").innerText()).includes("Запросы поставщикам и сводка условий"));
+    check("шапка: бейдж «Бета» в заголовке «Снабжения» (R5, источник lib/wip.ts)", (await page.locator("[data-testid=page-beta]").count()) === 1 && (await page.locator("[data-testid=page-beta]").innerText()).includes("Бета"));
     const req55 = await page.locator("[data-testid=supply-request][data-request=SR-55]").innerText();
     check("SR-55: «Заказ: комплектующие», 4 поставщиков, 2 ответа, «В работе» без точки", req55.includes("Заказ: комплектующие") && req55.includes("4") && req55.includes("2") && req55.includes("В работе"));
     const req54 = await page.locator("[data-testid=supply-request][data-request=SR-54]").innerText();

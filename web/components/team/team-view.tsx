@@ -109,6 +109,6 @@ function ChainFragment({ role, name, arrow }: { role: string; name: string; arro
 
 function Header() {
   return (
-    <PageHeader title="Цепочки" description="Конструктор цепочек AI-сотрудников" />
+    <PageHeader title="Цепочки" description="Конструктор цепочек AI-сотрудников" beta />
   );
 }

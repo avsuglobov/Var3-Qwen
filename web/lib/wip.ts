@@ -136,3 +136,22 @@ export function wipItem(id: string): WipItem {
   if (!found) throw new Error(`Неизвестный пункт реестра «В разработке»: ${id}`);
   return found;
 }
+
+/* ------------------------------------------------- Бета-разделы (R5, пункт 3) */
+
+/** Текст бейджа бета-разделов — единственный источник, рядом с реестром ограничений. */
+export const BETA_LABEL = "Бета";
+
+/** Честное пояснение к бейджу (title бейджа в меню и заголовке страницы). */
+export const BETA_NOTE = "Раздел работает, но ещё обкатывается: интерфейс и поведение могут меняться.";
+
+/**
+ * Разделы с бейджем «Бета» (id из lib/nav.ts): «Цепочки» и «Снабжение». Пометка читается
+ * отсюда же в меню и в заголовке страницы — расползания источника нет.
+ */
+export const BETA_SECTION_IDS: readonly string[] = ["team", "supply"];
+
+/** Бета-ли это раздел (по id из lib/nav.ts). */
+export function isBetaSection(id: string): boolean {
+  return BETA_SECTION_IDS.includes(id);
+}

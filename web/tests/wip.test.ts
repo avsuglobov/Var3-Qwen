@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SETUP_FEATURES, WIP_FEATURES, WIP_ITEMS, wipItem } from "@/lib/wip";
+import { BETA_LABEL, BETA_NOTE, BETA_SECTION_IDS, SETUP_FEATURES, WIP_FEATURES, WIP_ITEMS, isBetaSection, wipItem } from "@/lib/wip";
 
 /**
  * Этап 32 «Инвентарь "В разработке"»: реестр lib/wip.ts — единственный источник
@@ -47,6 +47,15 @@ describe("этап 32: реестр «В разработке» (lib/wip.ts)", (
 
   it("wipItem бросает понятную ошибку на неизвестном id (не молчаливый undefined)", () => {
     expect(() => wipItem("nope")).toThrow(/Неизвестный пункт реестра/);
+  });
+
+  it("бета-разделы (R5, пункт 3): «Цепочки» и «Снабжение», источник пометки — BETA_LABEL из этого файла", () => {
+    expect([...BETA_SECTION_IDS].sort()).toEqual(["supply", "team"]);
+    expect(BETA_LABEL).toBe("Бета");
+    expect(BETA_NOTE.length).toBeGreaterThan(10);
+    for (const id of BETA_SECTION_IDS) expect(isBetaSection(id)).toBe(true);
+    // не бета-разделы: несколько id из lib/nav.ts
+    for (const id of ["crm", "dialogs", "storage", "help", "settings"]) expect(isBetaSection(id)).toBe(false);
   });
 
   it("устаревших отсылок «вместе с разделом …» в реестре нет (этап 32 их убрал)", () => {

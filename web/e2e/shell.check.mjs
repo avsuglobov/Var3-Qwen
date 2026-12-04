@@ -161,6 +161,10 @@ async function main() {
   // подпись зоны — короткое имя локальной зоны: «GMT+3», для UTC-систем — «UTC»
   check("часы: подписаны часовым поясом (GMT…/UTC), метки «Время UTC» в шапке нет", /^(gmt|utc)/i.test(zone) && (await page.locator('[aria-label="Время UTC"]').count()) === 0, `зона «${zone}»`);
 
+  // ---------- бейдж «Бета» в меню (R5, пункт 3): источник lib/wip.ts — «Цепочки» и «Снабжение»
+  const betaIds = await page.locator("[data-testid=nav-beta]").evaluateAll((els) => els.map((e) => e.getAttribute("data-nav-id")));
+  check("меню: бейдж «Бета» ровно у «Цепочки» и «Снабжение» (lib/wip.ts, R5)", betaIds.length === 2 && betaIds.includes("team") && betaIds.includes("supply"), JSON.stringify(betaIds));
+
   // ---------- сворачиваемый сайдбар (кука, без «прыжка»)
   await setTheme("light"); await ctx.clearCookies(); await go("overview");
   // ширину читаем, когда анимация закончилась (две одинаковые подряд), а не по фиксированной паузе
