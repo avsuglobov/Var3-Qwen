@@ -19,6 +19,10 @@ export const agentStatus = z.enum(["online", "idle", "offline", "error"]);
 export const actor = z.enum(["ai", "human"]);
 export const conversationMode = z.enum(["ai", "human", "reading"]);
 
+/** Статусы обработки обращения (этап 21/22 для писем и Telegram; R5 пункт 5 — и для чатов). */
+export const MAIL_STATUSES = ["Новое", "В работе", "Обработано"] as const;
+export const mailStatus = z.enum(MAIL_STATUSES);
+
 /* ---------------------------------------------------------------- справочники (не меняются пользователем) */
 export const channelSchema = z.object({ id: channelId, name: text(100), icon: text(60) });
 export const stageSchema = z.object({ id: id, name: text(100), order: z.number().int().min(0) });
@@ -88,6 +92,8 @@ export const conversationSchema = z.object({
   channel: channelId,
   agentId: id,
   mode: conversationMode,
+  /** Статус обработки диалога (R5, пункт 5): «Новое / В работе / Обработано»; нет поля — «Новое». */
+  status: mailStatus.nullish(),
   unread: z.number().int().min(0).optional(),
   lastPreview: optText,
   lastTime: optText,
@@ -295,9 +301,6 @@ export type Course = z.infer<typeof courseSchema>;
 export type Certificate = z.infer<typeof certificateSchema>;
 
 /* ---------------------------------------------------------------- входящие письма (этап 21) */
-/** Статусы письма в инбоксе (этап 21). */
-export const MAIL_STATUSES = ["Новое", "В работе", "Обработано"] as const;
-export const mailStatus = z.enum(MAIL_STATUSES);
 /** Категория классификации письма (этап 21: AI или ключевая оценка; «другое» — ничего не подошло). */
 export const MAIL_CATEGORIES = ["спам", "продажи", "поддержка", "другое"] as const;
 export const mailCategory = z.enum(MAIL_CATEGORIES);
@@ -332,6 +335,8 @@ export const emailSchema = z.object({
   status: mailStatus,
   /** Привязка к лиду CRM (сопоставление по email или вручную из карточки). */
   leadId: z.string().max(40).nullish(),
+  /** Кто отвечает (R5, пункт 5): «ai / human / reading»; нет поля — «ai» (ИИ). */
+  responder: conversationMode.nullish(),
   /** Категория классификации; null — ещё не классифицировано. */
   category: mailCategory.nullish(),
   /** Источник классификации: "llm" или "scripted" (честная пометка, как в этапах 16/21). */
@@ -380,6 +385,8 @@ export const tgMessageSchema = z.object({
   status: tgStatus,
   /** Привязка к лиду CRM (сопоставление chat_id → username → phone или вручную из карточки). */
   leadId: z.string().max(40).nullish(),
+  /** Кто отвечает (R5, пункт 5): «ai / human / reading»; нет поля — «ai» (ИИ). */
+  responder: conversationMode.nullish(),
   /** Категория классификации; null — ещё не классифицировано. */
   category: mailCategory.nullish(),
   /** Источник классификации: "llm" или "scripted" (честная пометка, как в этапах 16/21). */

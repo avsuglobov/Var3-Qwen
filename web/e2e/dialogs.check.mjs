@@ -32,7 +32,7 @@ async function main() {
     const origin = async () => { if (!page.url().startsWith("http")) await page.goto(BASE + "/dialogs", { waitUntil: "networkidle" }); };
     const prepare = async (fn, arg) => { await origin(); await page.evaluate(fn, arg); };
     const reset = async () => { await apiReset(); await prepare(() => localStorage.clear()); };
-    const open = async (url = "/dialogs") => { await page.goto(BASE + url, { waitUntil: "networkidle" }); await page.waitForSelector("[data-testid=chat-item], main [role=alert], [data-testid=dialogs-empty]"); };
+    const open = async (url = "/dialogs") => { await page.goto(BASE + url, { waitUntil: "networkidle" }); await page.waitForSelector("[data-testid=chat-item], main [role=alert], [data-testid=inbox-empty]"); };
     const storageConvos = () => apiItems("conversations");
     const items = page.locator("[data-testid=chat-item]");
     const msgs = page.locator("[data-testid=chat-msg]");
@@ -88,6 +88,16 @@ async function main() {
     await page.waitForFunction(() => document.querySelector("[data-testid=chat-mode]")?.textContent?.trim() === "ИИ отвечает");
     await waitFor(async () => (await storageConvos()).find((c) => c.id === "cv-1")?.mode === "ai");
     check("возврат ИИ: чип «ИИ отвечает», поле снова отключено", (await chipText()) === "ИИ отвечает" && (await input.isDisabled()));
+
+    // ---------- R5, пункт 5: два независимых поля списка — «Статус» чата и фильтр статуса
+    await page.locator("[data-testid=chat-status]").selectOption("В работе");
+    await waitFor(async () => (await storageConvos()).find((c) => c.id === "cv-1")?.status === "В работе");
+    check("R5, пункт 5: «Статус» чата — независимое поле (Новое/В работе/Обработано), сохраняется в прежнем хранилище", (await storageConvos()).find((c) => c.id === "cv-1")?.status === "В работе" && (await chipText()) === "ИИ отвечает");
+    await page.locator("[data-testid=inbox-status-filter]").selectOption("Новое");
+    await waitFor(async () => (await page.locator("[data-testid=chat-item]").count()) === 2);
+    check("R5, пункт 5: фильтр статуса «Новое» — диалог в «В работе» скрыт, остальные на месте", (await page.locator("[data-testid=chat-item]").count()) === 2);
+    await page.locator("[data-testid=inbox-status-filter]").selectOption("all");
+    await waitFor(async () => (await page.locator("[data-testid=chat-item]").count()) === 3);
 
     // ---------- отправка по Enter и второй диалог
     await page.locator("[data-testid=chat-takeover]").click();
@@ -150,12 +160,12 @@ async function main() {
     // ---------- мобильный режим: список ↔ переписка
     await reset(); await open();
     await page.setViewportSize({ width: 375, height: 800 });
-    check("мобильный: показан список, переписка скрыта", (await page.locator("[data-testid=chat-list]").isVisible()) && !(await page.locator("[data-testid=chat-thread]").isVisible()));
+    check("мобильный: показан список, переписка скрыта", (await page.locator("[data-testid=inbox-pane-list]").isVisible()) && !(await page.locator("[data-testid=chat-thread]").isVisible()));
     await items.first().click();
     await page.waitForSelector("[data-testid=chat-thread]", { state: "visible" });
-    check("мобильный: после выбора показана переписка, список скрыт, есть «назад»", (await page.locator("[data-testid=chat-thread]").isVisible()) && !(await page.locator("[data-testid=chat-list]").isVisible()) && (await page.locator("[data-testid=chat-back]").isVisible()));
+    check("мобильный: после выбора показана переписка, список скрыт, есть «назад»", (await page.locator("[data-testid=chat-thread]").isVisible()) && !(await page.locator("[data-testid=inbox-pane-list]").isVisible()) && (await page.locator("[data-testid=chat-back]").isVisible()));
     await page.locator("[data-testid=chat-back]").click();
-    check("мобильный: «назад» возвращает к списку", (await page.locator("[data-testid=chat-list]").isVisible()) && !(await page.locator("[data-testid=chat-thread]").isVisible()));
+    check("мобильный: «назад» возвращает к списку", (await page.locator("[data-testid=inbox-pane-list]").isVisible()) && !(await page.locator("[data-testid=chat-thread]").isVisible()));
     await page.setViewportSize({ width: 1440, height: 900 });
 
     // ---------- overflow и контраст
@@ -218,11 +228,11 @@ async function main() {
     await page.waitForFunction(() => (document.querySelector("[data-testid=chat-stt-error]")?.textContent ?? "").includes("Микрофон недоступен"), { timeout: 8000 });
     check("этап 30: кнопка микрофона без доступа к устройству — честное сообщение", true);
 
-    // ---------- этап 21: вкладка «Почта» — входящие письма, статусы, привязка к лиду, AI с честными пометками
+    // ---------- этап 21: почта в едином списке (R5, пункт 5) — статусы, привязка к лиду, AI с честными пометками
     await reset(); await open();
-    await page.locator("[data-testid=dialogs-tab-mail]").click();
-    await page.waitForSelector("[data-testid=mail-empty]");
-    check("этап 21: пустое состояние вкладки «Почта»", await page.locator("[data-testid=mail-empty]").isVisible());
+    await page.locator('[data-testid=inbox-chip][data-source=mail]').click();
+    await page.waitForSelector("[data-testid=inbox-empty]");
+    check("R5, пункт 5: чип «Почта» на пустой почте — честное пустое состояние единого списка", await page.locator("[data-testid=inbox-empty]").isVisible());
     const email = {
       id: "em-e2e1", accountId: "acc-e2e", folder: "INBOX", uid: 10, messageId: "<e2e1@test>",
       from: "Иван Тестов <ivan@test>", to: "sales@test", subject: "Вопрос о тарифах",
@@ -231,9 +241,10 @@ async function main() {
     };
     await importSnapshot({ version: 1, EMAILS: [email] });
     await open();
-    await page.locator("[data-testid=dialogs-tab-mail]").click();
+    check("R5, пункт 5: письмо из хранилища в едином списке (чип «Все», один заголовок страницы)", (await page.locator("[data-testid=mail-item]").count()) === 1 && (await page.locator("h1").count()) === 1);
+    await page.locator('[data-testid=inbox-chip][data-source=mail]').click();
     await page.waitForSelector("[data-testid=mail-item]");
-    check("этап 21: письмо из хранилища в списке вкладки «Почта»", (await page.locator("[data-testid=mail-item]").count()) === 1);
+    check("R5, пункт 5: чип «Почта» оставляет только письма, в строке есть чипы статуса и «Кто отвечает»", (await page.locator("[data-testid=chat-item]").count()) === 0 && (await page.locator("[data-testid=mail-item] [data-testid=inbox-status]").innerText()).includes("Новое") && (await page.locator("[data-testid=mail-item] [data-testid=inbox-responder]").innerText()).includes("ИИ"));
     await page.locator("[data-testid=mail-item]").click();
     await page.waitForSelector("[data-testid=mail-card]");
     check("этап 21: карточка письма показывает тему и тело", (await page.locator("[data-testid=mail-body]").innerText()).includes("цен"));
@@ -241,6 +252,14 @@ async function main() {
     await page.locator("[data-testid=mail-status]").selectOption("В работе");
     await waitFor(async () => (await apiItems("emails"))[0]?.status === "В работе");
     check("этап 21: смена статуса сохраняется на сервере", (await apiItems("emails"))[0]?.status === "В работе");
+    // R5, пункт 5: «Кто отвечает» — независимое поле письма (не статус)
+    await page.locator("[data-testid=mail-responder]").selectOption("human");
+    await waitFor(async () => (await apiItems("emails"))[0]?.responder === "human");
+    check("R5, пункт 5: «Кто отвечает» письма — независимое поле (ИИ/Менеджер/ИИ в режиме чтения), сохраняется в прежнем хранилище", (await apiItems("emails"))[0]?.responder === "human" && (await apiItems("emails"))[0]?.status === "В работе");
+    await page.locator('[data-testid=inbox-status-filter]').selectOption("В работе");
+    await waitFor(async () => (await page.locator("[data-testid=mail-item]").count()) === 1);
+    check("R5, пункт 5: фильтр статуса находит письмо в «В работе» из единого списка", (await page.locator("[data-testid=mail-item]").count()) === 1);
+    await page.locator('[data-testid=inbox-status-filter]').selectOption("all");
     // AI-классификация без провайдера — честная пометка «не LLM»
     await page.locator("[data-testid=mail-ai-classify]").click();
     await page.waitForSelector("[data-testid=mail-category]", { timeout: 5000 });
@@ -251,11 +270,11 @@ async function main() {
     await waitFor(async () => Boolean((await apiItems("emails"))[0]?.leadId));
     check("этап 21: привязка к лиду сохраняется", Boolean((await apiItems("emails"))[0]?.leadId));
 
-    // ---------- этап 22: вкладка «Telegram» — сообщения ботов, статусы, привязка к лиду, AI с честными пометками
+    // ---------- этап 22: Telegram в едином списке (R5, пункт 5) — статусы, привязка к лиду, AI с честными пометками
     await reset(); await open();
-    await page.locator("[data-testid=dialogs-tab-telegram]").click();
-    await page.waitForSelector("[data-testid=tg-empty]");
-    check("этап 22: пустое состояние вкладки «Telegram»", await page.locator("[data-testid=tg-empty]").isVisible());
+    await page.locator('[data-testid=inbox-chip][data-source=telegram]').click();
+    await page.waitForSelector("[data-testid=inbox-empty]");
+    check("R5, пункт 5: чип «Telegram» на пустом канале — честное пустое состояние", await page.locator("[data-testid=inbox-empty]").isVisible());
     const tgMsg = {
       id: "tg-e2e1", botId: "bot-e2e", chatId: "555111", chatType: "private", messageId: "555111:42",
       from: "Иван Тестов (@ivan_test)", username: "ivan_test",
@@ -264,15 +283,19 @@ async function main() {
     };
     await importSnapshot({ version: 1, TG_MESSAGES: [tgMsg] });
     await open();
-    await page.locator("[data-testid=dialogs-tab-telegram]").click();
+    await page.locator('[data-testid=inbox-chip][data-source=telegram]').click();
     await page.waitForSelector("[data-testid=tg-item]");
-    check("этап 22: сообщение из хранилища в списке вкладки «Telegram»", (await page.locator("[data-testid=tg-item]").count()) === 1);
+    check("R5, пункт 5: сообщение из хранилища в едином списке, чип «Telegram»", (await page.locator("[data-testid=tg-item]").count()) === 1);
     await page.locator("[data-testid=tg-item]").click();
     await page.waitForSelector("[data-testid=tg-card]");
     check("этап 22: карточка показывает текст и chat id", (await page.locator("[data-testid=tg-body]").innerText()).includes("цен") && (await page.locator("[data-testid=tg-card]").innerText()).includes("555111"));
     await page.locator("[data-testid=tg-status]").selectOption("В работе");
     await waitFor(async () => (await apiItems("tg-messages"))[0]?.status === "В работе");
     check("этап 22: смена статуса сохраняется на сервере (коллекция tg-messages)", (await apiItems("tg-messages"))[0]?.status === "В работе");
+    // R5, пункт 5: «Кто отвечает» — независимое поле Telegram-сообщения
+    await page.locator("[data-testid=tg-responder]").selectOption("reading");
+    await waitFor(async () => (await apiItems("tg-messages"))[0]?.responder === "reading");
+    check("R5, пункт 5: «Кто отвечает» Telegram — независимое поле, сохраняется в прежнем хранилище", (await apiItems("tg-messages"))[0]?.responder === "reading");
     await page.locator("[data-testid=tg-ai-classify]").click();
     await page.waitForSelector("[data-testid=tg-category]", { timeout: 5000 });
     check("этап 22: классификация с честной пометкой «демо, не LLM»", /не LLM/.test(await page.locator("[data-testid=tg-ai-note]").innerText()) && (await apiItems("tg-messages"))[0]?.categorySource === "scripted");
