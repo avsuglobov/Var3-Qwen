@@ -3,154 +3,286 @@
 import { PageHeader } from "@/components/layout/page-header";
 import { useState } from "react";
 import { ChatContextCard } from "@/components/dialogs/chat-context-card";
-import { ChatList } from "@/components/dialogs/chat-list";
 import { ChatThread } from "@/components/dialogs/chat-thread";
-import { MailView } from "@/components/dialogs/mail-view";
-import { TelegramView } from "@/components/dialogs/telegram-view";
+import { MailDetail, MailDetailEmpty } from "@/components/dialogs/mail-detail";
+import { TelegramDetail, TelegramDetailEmpty } from "@/components/dialogs/telegram-detail";
+import { ChannelGlyph } from "@/components/agents/channel-icon";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/state";
-import { useAgents, useChannels, useConversations, useLeads } from "@/lib/api/hooks";
-import type { Conversation } from "@/lib/schemas";
+import { useAgents, useChannels, useConversations, useEmails, useLeads, useTgMessages } from "@/lib/api/hooks";
+import {
+  buildUnifiedInbox,
+  filterUnifiedInbox,
+  INBOX_RESPONDER_LABELS,
+  INBOX_SOURCE_LABELS,
+  INBOX_SOURCES,
+  INBOX_STATUSES,
+  type ConversationListItem,
+  type InboxSource,
+  type InboxStatus
+} from "@/lib/selectors/unified-inbox";
+import type { Channel, Conversation } from "@/lib/schemas";
 import { cn } from "@/lib/utils";
 
 /**
- * Раздел «Диалоги» (этап 3, группа 2): единый inbox — список чатов, переписка с переключением
- * «ИИ / менеджер», контекст клиента. Состояния loading/empty/error/success. На мобильных
- * показывается список или переписка (кнопка «назад»), панель контекста — от lg.
- * Этап 21: вкладка «Почта» — входящие письма почтовых аккаунтов (единая модель каналов).
- * Этап 22: вкладка «Telegram» — входящие сообщения ботов (та же модель).
+ * Раздел «Диалоги» (этап 3, группа 2; R5, пункт 5): единый список поверх существующих
+ * источников — чатов, писем почты и Telegram-сообщений — через view-model
+ * ConversationListItem (lib/selectors/unified-inbox.ts) и адаптеры. Чипы фильтра канала
+ * (Все / Чаты / Почта / Telegram) и фильтр статуса; статусы остаются в прежних хранилищах
+ * (conversations / emails / tg-messages), общего стора нет. Вебхуки и события шины в
+ * список не входят. Заголовок на странице один. Детали выбранной переписки — прежние
+ * компоненты: тред чата с контекстом, карточка письма, карточка Telegram — действия
+ * «Саммари», «Классифицировать», «Черновик ответа» сохранены. На мобильных показывается
+ * список или переписка (кнопка «назад»), панель контекста — от lg.
  */
 export function ConversationsView() {
-  const [topTab, setTopTab] = useState<"chats" | "mail" | "telegram">("chats");
+  const conversations = useConversations();
+  const channels = useChannels();
+  const agents = useAgents();
+  const emails = useEmails();
+  const tgMessages = useTgMessages();
+  const leads = useLeads();
+  const [source, setSource] = useState<InboxSource | "all">("all");
+  const [status, setStatus] = useState<InboxStatus | "all">("all");
+  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  // Мобильный режим: список ↔ деталь (для чатов «назад» рисует ChatThread).
+  const [pane, setPane] = useState<"list" | "detail">("list");
+
+  const loading = conversations.isPending || channels.isPending || agents.isPending || emails.isPending || tgMessages.isPending;
+  const error = conversations.isError || channels.isError || agents.isError || emails.isError || tgMessages.isError
+    ? conversations.error ?? channels.error ?? agents.error ?? emails.error ?? tgMessages.error
+    : null;
+
+  const allItems = loading
+    ? []
+    : buildUnifiedInbox({ chats: conversations.data ?? [], emails: emails.data ?? [], telegram: tgMessages.data ?? [] });
+  const visible = filterUnifiedInbox(allItems, source, status);
+  const selected: ConversationListItem | null = allItems.find((it) => it.key === selectedKey) ?? visible[0] ?? null;
+  const selectedChat: Conversation | null =
+    selected?.source === "chat" ? (conversations.data ?? []).find((c) => c.id === selected.id) ?? null : null;
+  const selectedEmail = selected?.source === "mail" ? (emails.data ?? []).find((e) => e.id === selected.id) ?? null : null;
+  const selectedTg = selected?.source === "telegram" ? (tgMessages.data ?? []).find((m) => m.id === selected.id) ?? null : null;
+
+  const retry = () => {
+    void conversations.refetch(); void channels.refetch(); void agents.refetch(); void emails.refetch(); void tgMessages.refetch();
+  };
 
   return (
     <div className="min-w-0 space-y-6">
       <PageHeader title="Диалоги" description="Единый inbox: чаты, письма и Telegram" />
-      <TabsBar value={topTab} onChange={setTopTab} />
-      {topTab === "mail" ? <MailView /> : topTab === "telegram" ? <TelegramView /> : <ChatsBody />}
-    </div>
-  );
-}
 
-/** Переключатель «Чаты / Почта / Telegram» (этапы 21–22): один inbox, три источника. */
-function TabsBar({ value, onChange }: { value: "chats" | "mail" | "telegram"; onChange: (v: "chats" | "mail" | "telegram") => void }) {
-  return (
-    <div className="flex gap-2" role="tablist" aria-label="Тип диалогов">
-      <button
-        type="button"
-        role="tab"
-        aria-selected={value === "chats"}
-        data-testid="dialogs-tab-chats"
-        onClick={() => onChange("chats")}
-        className={cn(
-          "rounded-full border px-4 py-1.5 text-sm transition-colors",
-          value === "chats" ? "border-accent bg-accent-soft text-accent" : "border-border bg-card text-muted-foreground hover:text-foreground"
-        )}
-      >
-        Чаты
-      </button>
-      <button
-        type="button"
-        role="tab"
-        aria-selected={value === "mail"}
-        data-testid="dialogs-tab-mail"
-        onClick={() => onChange("mail")}
-        className={cn(
-          "rounded-full border px-4 py-1.5 text-sm transition-colors",
-          value === "mail" ? "border-accent bg-accent-soft text-accent" : "border-border bg-card text-muted-foreground hover:text-foreground"
-        )}
-      >
-        Почта
-      </button>
-      <button
-        type="button"
-        role="tab"
-        aria-selected={value === "telegram"}
-        data-testid="dialogs-tab-telegram"
-        onClick={() => onChange("telegram")}
-        className={cn(
-          "rounded-full border px-4 py-1.5 text-sm transition-colors",
-          value === "telegram" ? "border-accent bg-accent-soft text-accent" : "border-border bg-card text-muted-foreground hover:text-foreground"
-        )}
-      >
-        Telegram
-      </button>
-    </div>
-  );
-}
-
-function ChatsBody() {
-  const conversations = useConversations();
-  const channels = useChannels();
-  const agents = useAgents();
-  const leads = useLeads();
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [pane, setPane] = useState<"list" | "thread">("list");
-
-  const loading = conversations.isPending || channels.isPending || agents.isPending;
-  const error = conversations.isError || channels.isError || agents.isError
-    ? conversations.error ?? channels.error ?? agents.error
-    : null;
-  const data: readonly Conversation[] = conversations.data ?? [];
-
-  if (loading) {
-    return (
-      <div className="min-w-0" aria-busy="true" aria-label="Загрузка диалогов">
-        <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[260px_minmax(0,1fr)_280px]">
-          <Skeleton className="h-80" />
-          <Skeleton className="h-80" />
-          <Skeleton className="h-80" />
+      {loading ? (
+        <div className="min-w-0" aria-busy="true" aria-label="Загрузка диалогов">
+          <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
+            <Skeleton className="h-80" />
+            <Skeleton className="h-80" />
+          </div>
         </div>
-      </div>
-    );
-  }
+      ) : error ? (
+        <ErrorState message={error.message} onRetry={retry} />
+      ) : (
+        <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
+          <div className={cn("min-w-0 space-y-2", pane === "detail" && "hidden lg:block")} data-testid="inbox-pane-list">
+            <InboxFilters source={source} status={status} onSource={setSource} onStatus={setStatus} counts={allItems} />
+            {visible.length === 0 ? (
+              <Card data-testid="inbox-empty">
+                <EmptyState
+                  title={allItems.length === 0 ? "Диалогов пока нет" : "Под фильтр ничего не попало"}
+                  hint={
+                    allItems.length === 0
+                      ? "Входящие обращения клиентов появятся здесь, когда AI-сотрудник начнёт отвечать."
+                      : "Смените канал или статус — список показывает только то, что подходит под оба фильтра."
+                  }
+                />
+              </Card>
+            ) : (
+              <ul className="space-y-2" data-testid="inbox-list">
+                {visible.map((it) => (
+                  <InboxRow
+                    key={it.key}
+                    item={it}
+                    channel={chatChannelOf(it, conversations.data ?? [], channels.data ?? [])}
+                    active={selected?.key === it.key}
+                    onSelect={() => { setSelectedKey(it.key); setPane("detail"); }}
+                  />
+                ))}
+              </ul>
+            )}
+          </div>
 
-  if (error) {
-    return (
-      <ErrorState
-        message={error.message}
-        onRetry={() => { void conversations.refetch(); void channels.refetch(); void agents.refetch(); }}
-      />
-    );
-  }
-
-  if (data.length === 0) {
-    return (
-      <Card data-testid="dialogs-empty">
-        <EmptyState title="Диалогов пока нет" hint="Входящие обращения клиентов появятся здесь, когда AI-сотрудник начнёт отвечать." />
-      </Card>
-    );
-  }
-
-  const selected: Conversation = data.find((c) => c.id === selectedId) ?? data[0];
-  const agentName = agents.data?.find((a) => a.id === selected.agentId)?.name ?? "—";
-
-  return (
-    <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[260px_minmax(0,1fr)_280px]">
-      <ChatList
-        className={cn(pane === "thread" && "hidden lg:flex")}
-        conversations={data}
-        channels={channels.data ?? []}
-        selectedId={selected.id}
-        onSelect={(id) => { setSelectedId(id); setPane("thread"); }}
-      />
-      <ChatThread
-        className={cn(pane === "list" && "hidden lg:flex")}
-        conv={selected}
-        channels={channels.data ?? []}
-        agentName={agentName}
-        onBack={() => setPane("list")}
-      />
-      <ChatContextCard
-        className="hidden lg:flex"
-        conv={selected}
-        channels={channels.data ?? []}
-        leadHref={(() => {
-          const lead = (leads.data ?? []).find((l) => l.name === selected.contactName);
-          return lead ? `/crm?lead=${lead.id}` : undefined;
-        })()}
-      />
+          <div className={cn("min-w-0 space-y-4", pane === "list" && "hidden lg:block")} data-testid="inbox-pane-detail">
+            {selectedChat ? (
+              <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_280px]">
+                <ChatThread
+                  conv={selectedChat}
+                  channels={channels.data ?? []}
+                  agentName={agents.data?.find((a) => a.id === selectedChat.agentId)?.name ?? "—"}
+                  onBack={() => setPane("list")}
+                />
+                <ChatContextCard
+                  className="hidden xl:flex"
+                  conv={selectedChat}
+                  channels={channels.data ?? []}
+                  leadHref={(() => {
+                    const lead = (leads.data ?? []).find((l) => l.name === selectedChat.contactName);
+                    return lead ? `/crm?lead=${lead.id}` : undefined;
+                  })()}
+                />
+              </div>
+            ) : selectedEmail ? (
+              <MailDetail key={selectedEmail.id} email={selectedEmail} />
+            ) : selectedTg ? (
+              <TelegramDetail key={selectedTg.id} message={selectedTg} />
+            ) : selected?.source === "mail" ? (
+              <MailDetailEmpty />
+            ) : selected?.source === "telegram" ? (
+              <TelegramDetailEmpty />
+            ) : null}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
+
+/** Канал чата (имя + иконка справочника) для строки списка. */
+function chatChannelOf(item: ConversationListItem, chats: readonly Conversation[], channels: readonly Channel[]): Channel | undefined {
+  if (item.source !== "chat") return undefined;
+  const conv = chats.find((c) => c.id === item.id);
+  return conv ? channels.find((ch) => ch.id === conv.channel) : undefined;
+}
+
+/** Чипы фильтра канала (Все / Чаты / Почта / Telegram) и фильтр статуса. */
+function InboxFilters({ source, status, onSource, onStatus, counts }: {
+  source: InboxSource | "all";
+  status: InboxStatus | "all";
+  onSource: (v: InboxSource | "all") => void;
+  onStatus: (v: InboxStatus | "all") => void;
+  counts: readonly ConversationListItem[];
+}) {
+  return (
+    <div className="flex min-w-0 flex-wrap items-center gap-2">
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Фильтр канала">
+        <button
+          type="button"
+          data-testid="inbox-chip"
+          data-source="all"
+          aria-pressed={source === "all"}
+          onClick={() => onSource("all")}
+          className={cn(
+            "rounded-full border px-3.5 py-1.5 text-sm transition-colors",
+            source === "all" ? "border-accent bg-accent-soft text-accent" : "border-border bg-card text-muted-foreground hover:text-foreground"
+          )}
+        >
+          Все
+        </button>
+        {INBOX_SOURCES.map((s) => (
+          <button
+            key={s}
+            type="button"
+            data-testid="inbox-chip"
+            data-source={s}
+            aria-pressed={source === s}
+            onClick={() => onSource(s)}
+            className={cn(
+              "rounded-full border px-3.5 py-1.5 text-sm transition-colors",
+              source === s ? "border-accent bg-accent-soft text-accent" : "border-border bg-card text-muted-foreground hover:text-foreground"
+            )}
+          >
+            {INBOX_SOURCE_LABELS[s]}
+          </button>
+        ))}
+      </div>
+      <label className="sr-only" htmlFor="inbox-status-filter">Фильтр статуса</label>
+      <select
+        id="inbox-status-filter"
+        data-testid="inbox-status-filter"
+        aria-label="Фильтр статуса"
+        className="h-9 rounded-sm border border-input bg-card px-2 text-sm focus-visible:outline-2 focus-visible:outline-ring"
+        value={status}
+        onChange={(e) => onStatus(e.target.value as InboxStatus | "all")}
+      >
+        <option value="all">Любой статус</option>
+        {INBOX_STATUSES.map((s) => (
+          <option key={s} value={s}>{s}</option>
+        ))}
+      </select>
+      <span className="text-xs text-muted-foreground" data-testid="inbox-count">
+        {counts.length} {plural(counts.length)}
+      </span>
+    </div>
+  );
+}
+
+/** «диалог / диалога / диалогов» для счётчика списка. */
+function plural(n: number): string {
+  const mod10 = n % 10;
+  const mod100 = n % 100;
+  if (mod10 === 1 && mod100 !== 11) return "диалог";
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return "диалога";
+  return "диалогов";
+}
+
+/** Строка единого списка: контакт, глиф источника, превью, время, статус и «Кто отвечает». */
+function InboxRow({ item, channel, active, onSelect }: {
+  item: ConversationListItem;
+  channel: Channel | undefined;
+  active: boolean;
+  onSelect: () => void;
+}) {
+  const rowTestId = item.source === "chat" ? "chat-item" : item.source === "mail" ? "mail-item" : "tg-item";
+  const nameTestId = item.source === "chat" ? "chat-item-name" : "inbox-contact";
+  return (
+    <li>
+      <button
+        type="button"
+        data-testid={rowTestId}
+        data-key={item.key}
+        data-source={item.source}
+        onClick={onSelect}
+        aria-current={active ? "true" : undefined}
+        className={cn(
+          "w-full rounded-sm border border-border bg-card p-3 text-left transition-colors hover:bg-accent-soft focus-visible:outline-2 focus-visible:outline-ring",
+          active && "border-accent"
+        )}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <span className="flex min-w-0 items-center gap-1.5">
+            <SourceBadge source={item.source} channel={channel} />
+            <span className="truncate text-sm" data-testid={nameTestId}>{item.contact}</span>
+          </span>
+          <span className="shrink-0 text-xs text-muted-foreground" data-testid="inbox-time">{item.timeText}</span>
+        </div>
+        <div className="mt-1 truncate text-sm text-muted-foreground" data-testid="inbox-preview">{item.preview}</div>
+        <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
+          <span
+            className={cn(
+              "rounded-full px-2 py-0.5",
+              item.status === "Новое" ? "bg-accent-soft text-accent" : item.status === "В работе" ? "bg-muted" : "bg-muted text-muted-foreground"
+            )}
+            data-testid="inbox-status"
+          >
+            {item.status}
+          </span>
+          <span className="rounded-full border border-border bg-card px-2 py-0.5 text-muted-foreground" data-testid="inbox-responder">
+            {INBOX_RESPONDER_LABELS[item.responder]}
+          </span>
+        </div>
+      </button>
+    </li>
+  );
+}
+
+/** Метка источника строки: глиф канала чата или короткое имя (Почта / Telegram) — не только цветом. */
+function SourceBadge({ source, channel }: { source: InboxSource; channel: Channel | undefined }) {
+  if (source === "chat") {
+    return <span className="shrink-0 text-muted-foreground" title={channel?.name ?? "Чат"}><ChannelGlyph name={channel?.icon ?? "chat"} /></span>;
+  }
+  return (
+    <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground" data-testid="inbox-source">
+      {INBOX_SOURCE_LABELS[source]}
+    </span>
+  );
+}
+
