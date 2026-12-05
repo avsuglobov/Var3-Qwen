@@ -37,10 +37,10 @@ describe("токены тем (спецификация из промта)", () 
     expect(light["shadow-pop"]).toBe("0 8px 24px rgba(26, 26, 23, 0.12)");
   });
 
-  it("тёмная «Fincher Monitor»: цвета ровно по спецификации", () => {
+  it("тёмная «Fincher Monitor»: цвета ровно по спецификации (этап 3: status осветлён до AA — 5.36:1 текстом на карточке)", () => {
     expect(dark).toMatchObject({
       background: "#0B0D0E", card: "#14171A", muted: "#1E2226", elevated: "#1E2226", border: "#262B30", foreground: "#D8DEE4",
-      "muted-foreground": "#8A959E", primary: "#C88A36", "primary-foreground": "#0B0D0E", critical: "#B8332A", status: "#3A6B5C"
+      "muted-foreground": "#8A959E", primary: "#C88A36", "primary-foreground": "#0B0D0E", critical: "#B8332A", status: "#5A9883"
     });
   });
 
@@ -61,9 +61,9 @@ describe("токены тем (спецификация из промта)", () 
     expect(dark["font-data"]).toMatch(/jetbrains-latin.*jetbrains-cyr/);
   });
 
-  it("тёмная: метки секций моно UPPERCASE 10–11px, tracking .08em; зерно и лампа только в тёмной", () => {
+  it("тёмная: метки секций моно UPPERCASE 12px (этап 3: было 10.5px — массовые находки «мелкий текст»), tracking .08em; зерно и лампа только в тёмной", () => {
     expect(css).toMatch(/\.dark \.section-label\s*\{[^}]*letter-spacing:\s*0\.08em[^}]*uppercase/);
-    expect(css).toMatch(/\.dark \.section-label\s*\{[^}]*font-size:\s*10\.5px/);
+    expect(css).toMatch(/\.dark \.section-label\s*\{[^}]*font-size:\s*12px/);
     expect(dark["font-label"]).toContain("--font-data");
     expect(css).toMatch(/\.grain\s*\{\s*display:\s*none/);
     expect(css).toMatch(/\.dark \.grain\s*\{[^}]*opacity:\s*0\.025/);

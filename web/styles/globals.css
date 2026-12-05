@@ -82,7 +82,7 @@
   --on-critical: #FFFFFF;
   --on-primary: #14171A;            /* текст на заливке primary — 5.3:1 на #C88A36 */
   --critical-text: #E5675D;         /* критический текст без заливки (4.6:1 на #14171A); заливка остаётся --critical */
-  --status: #3A6B5C;
+  --status: #5A9883;           /* Этап 3: был #3A6B5C — 2.95:1 текстом на карточке; #5A9883 — 5.36:1 (AA) */
   --chart-human: #5B6670;           /* серия «Человек» на графике */
   --elevated: #1E2226;
   --accent-soft: rgba(200, 138, 54, 0.10);
@@ -174,7 +174,8 @@
 
 /* Метка секции: в светлой — обычный регистр; в тёмной — моно, UPPERCASE, 10–11px, tracking .08em */
 .section-label { font-family: var(--font-label); font-size: 12px; color: var(--muted-foreground); }
-.dark .section-label { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; }
+/* Этап 3: 10.5px давал массовые находки «мелкий текст» — метки приведены к 12px (AA-читаемость). */
+.dark .section-label { font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; }
 .on-elevated { color: var(--muted-foreground-strong); }
 
 /* Плавность переходов — из токенов (тёмная 150 мс без bounce) */

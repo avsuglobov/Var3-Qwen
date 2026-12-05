@@ -123,7 +123,7 @@ export function SidebarBottom({ collapsed = false, onNavigate }: { collapsed?: b
               </div>
               {setup.next ? (
                 setup.next.route ? (
-                  <Link href={setup.next.route} onClick={onNavigate} className="transition-ui mt-1.5 inline-flex max-w-full items-center gap-1 text-[13px] text-primary hover:underline" data-testid="nav-setup-next">
+                  <Link href={setup.next.route} onClick={onNavigate} className="transition-ui mt-1.5 inline-flex min-h-6 max-w-full items-center gap-1 py-0.5 text-[13px] text-primary hover:underline" data-testid="nav-setup-next">
                     <span className="min-w-0 truncate">
                       {ru.sidebar.setupNext}: {setup.next.name} →
                     </span>
@@ -142,7 +142,7 @@ export function SidebarBottom({ collapsed = false, onNavigate }: { collapsed?: b
             <span className="min-w-0 truncate">
               {ru.topbar.trial} · {TRIAL_DAYS} {ru.topbar.trialDays}
             </span>
-            <Link href="/settings?tab=tariff" onClick={onNavigate} className="transition-ui shrink-0 text-primary hover:underline">
+            <Link href="/settings?tab=tariff" onClick={onNavigate} className="transition-ui inline-flex min-h-6 shrink-0 items-center py-0.5 text-primary hover:underline">
               {ru.sidebar.tariff}
             </Link>
           </div>

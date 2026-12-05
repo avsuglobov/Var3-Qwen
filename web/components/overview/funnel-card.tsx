@@ -55,7 +55,7 @@ export function FunnelCard() {
           </ul>
         )}
         {funnel && !loading && !error ? (
-          <Link href={`/crm?funnel=${funnel.id}`} className="transition-ui mt-3 inline-flex text-[13px] text-primary hover:underline" data-testid="funnel-link">
+          <Link href={`/crm?funnel=${funnel.id}`} className="transition-ui mt-3 inline-flex min-h-6 items-center py-0.5 text-[13px] text-primary hover:underline" data-testid="funnel-link">
             Открыть CRM →
           </Link>
         ) : null}

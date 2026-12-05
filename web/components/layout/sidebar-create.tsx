@@ -43,7 +43,7 @@ export function SidebarCreate({ collapsed = false }: { collapsed?: boolean }) {
           </DropdownMenuContent>
         </DropdownMenu>
         <Button variant="ghost" size="icon" className="w-full" aria-label={`${ru.sidebar.paletteHint} ${shortcut}`} data-testid="nav-palette" onClick={() => setPalette(true)}>
-          <kbd className="font-data text-[11px]" aria-hidden>{shortcut}</kbd>
+          <kbd className="font-data text-xs" aria-hidden>{shortcut}</kbd>
         </Button>
       </div>
     );
@@ -63,7 +63,7 @@ export function SidebarCreate({ collapsed = false }: { collapsed?: boolean }) {
         </DropdownMenuContent>
       </DropdownMenu>
       <Button variant="secondary" size="icon" className="size-9 shrink-0" aria-label={`${ru.sidebar.paletteHint} ${shortcut}`} data-testid="nav-palette" onClick={() => setPalette(true)}>
-        <kbd className="font-data text-[11px]" aria-hidden>{shortcut}</kbd>
+        <kbd className="font-data text-xs" aria-hidden>{shortcut}</kbd>
       </Button>
     </div>
   );
