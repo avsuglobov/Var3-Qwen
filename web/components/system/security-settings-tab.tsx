@@ -178,7 +178,7 @@ export function SecuritySettingsTab() {
           <p className="text-[12.5px] text-muted-foreground">
             Одноразовые коды для входа без аутентификатора. Показаны только сейчас — сохраните их в надёжном месте; каждый код работает один раз.
           </p>
-          <ul className="grid grid-cols-2 gap-x-4 gap-y-1 sm:grid-cols-2" data-testid="backup-codes-list">
+          <ul className="grid min-w-0 grid-cols-2 gap-x-4 gap-y-1 sm:grid-cols-2" data-testid="backup-codes-list">
             {codes.map((c) => (
               <li key={c} className="font-data text-[13px] tracking-wider text-foreground">{c}</li>
             ))}

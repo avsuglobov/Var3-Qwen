@@ -111,7 +111,7 @@ export function CalendarView() {
       <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[1.6fr_1fr]">
         <Card>
           <CardContent>
-            <div className="grid grid-cols-7 gap-1" data-testid="calendar-grid">
+            <div className="grid min-w-0 grid-cols-7 gap-1" data-testid="calendar-grid">
               {WD.map((w) => (
                 <div key={w} className="section-label px-1 py-1 text-center">
                   {w}

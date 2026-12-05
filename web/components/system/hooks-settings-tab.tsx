@@ -159,12 +159,12 @@ function OutboundSection() {
           Секрет хранится на сервере и в браузер не возвращается — только маска; символы — латиница/знаки (уходит HTTP-заголовком).
         </p>
 
-        <div className="mt-3 grid gap-2 sm:grid-cols-[1fr_auto]" data-testid="outbound-url-row">
+        <div className="mt-3 grid min-w-0 gap-2 sm:grid-cols-[1fr_auto]" data-testid="outbound-url-row">
           <input value={urlValue} onChange={(e) => setUrl(e.target.value)} placeholder="https://ваш-сервис.example/hook/aiws-leads" aria-label="URL приёмника" className={FIELD + " min-w-0"} data-testid="outbound-url" />
           <Button size="sm" variant="secondary" data-testid="outbound-url-save" onClick={() => saveBlock({ url: urlValue })}>Сохранить URL</Button>
         </div>
 
-        <div className="mt-2 grid gap-2 sm:grid-cols-[1fr_auto]" data-testid="outbound-secret-row">
+        <div className="mt-2 grid min-w-0 gap-2 sm:grid-cols-[1fr_auto]" data-testid="outbound-secret-row">
           <input value={secret} onChange={(e) => setSecret(e.target.value)} placeholder={out?.secretMasked ? `Секрет (${out.secretMasked}) — введите новый или оставьте пустым` : "Секрет (необязательно)"} aria-label="Секрет выгрузки" className={FIELD + " min-w-0"} data-testid="outbound-secret" />
           <div className="flex gap-2">
             <Button size="sm" variant="secondary" data-testid="outbound-secret-save" onClick={() => { saveBlock({ secret }); setSecret(""); }}>Сохранить секрет</Button>

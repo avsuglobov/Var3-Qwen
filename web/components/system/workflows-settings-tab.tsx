@@ -221,7 +221,7 @@ function WorkflowForm({ onSubmit, onCancel }: {
         <label htmlFor="wf-name" className="text-[13px] font-medium text-muted-foreground">Название</label>
         <input id="wf-name" className={FIELD} value={name} onChange={(e) => setName(e.target.value)} placeholder="Например: Письмо от неизвестного — создать лида" data-testid="wf-form-name" />
       </div>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid min-w-0 gap-3 sm:grid-cols-2">
         <div className="space-y-1.5">
           <label htmlFor="wf-trigger" className="text-[13px] font-medium text-muted-foreground">Триггер</label>
           <select id="wf-trigger" className={FIELD} value={trigger} onChange={(e) => setTrigger(e.target.value as WorkflowTrigger)} data-testid="wf-form-trigger">
@@ -237,7 +237,7 @@ function WorkflowForm({ onSubmit, onCancel }: {
           </div>
         ) : null}
       </div>
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid min-w-0 gap-3 sm:grid-cols-3">
         <div className="space-y-1.5">
           <label htmlFor="wf-cond-field" className="text-[13px] font-medium text-muted-foreground">Условие: поле</label>
           <select id="wf-cond-field" className={FIELD} value={condField} onChange={(e) => setCondField(e.target.value as WorkflowConditionField)} data-testid="wf-form-cond-field">
@@ -265,7 +265,7 @@ function WorkflowForm({ onSubmit, onCancel }: {
           </>
         ) : null}
       </div>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid min-w-0 gap-3 sm:grid-cols-2">
         <div className="space-y-1.5">
           <label htmlFor="wf-action" className="text-[13px] font-medium text-muted-foreground">Действие</label>
           <select id="wf-action" className={FIELD} value={safeAction} onChange={(e) => setAction(e.target.value as WorkflowActionType)} data-testid="wf-form-action">

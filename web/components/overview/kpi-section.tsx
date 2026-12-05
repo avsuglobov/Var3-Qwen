@@ -32,7 +32,7 @@ export function KpiSection() {
   }
   if (!leads.data || !documents.data || !conversations.data || !activity.data) {
     return (
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-busy="true" aria-label="Загрузка сводки">
+      <div className="grid min-w-0 gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-busy="true" aria-label="Загрузка сводки">
         {Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-[132px] rounded-card" />)}
       </div>
     );

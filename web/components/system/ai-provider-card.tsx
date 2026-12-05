@@ -100,7 +100,7 @@ export function AiProviderCard() {
         {feedback ? <p role="status" aria-live="polite" className="text-[12.5px]" data-testid="ai-provider-feedback">{feedback}</p> : null}
         {error ? <p role="alert" aria-live="polite" className="text-[12.5px] text-critical" data-testid="ai-provider-error">{error}</p> : null}
 
-        <div className="grid gap-2 sm:grid-cols-2">
+        <div className="grid min-w-0 gap-2 sm:grid-cols-2">
           <label className="space-y-1 text-xs text-muted-foreground">
             Провайдер
             <select

@@ -96,7 +96,7 @@ export function AnalyticsView() {
     return (
       <div className="min-w-0 space-y-6" aria-busy="true" aria-label="Загрузка аналитики">
         <Header onRecalc={() => undefined} />
-        <div className="grid gap-4 md:grid-cols-3">
+        <div className="grid min-w-0 gap-4 md:grid-cols-3">
           <Skeleton className="h-32" />
           <Skeleton className="h-32" />
           <Skeleton className="h-32" />
@@ -128,7 +128,7 @@ export function AnalyticsView() {
         </p>
       ) : null}
 
-      <div className="grid gap-4 md:grid-cols-3">
+      <div className="grid min-w-0 gap-4 md:grid-cols-3">
         <Kpi label="Качество цепочки" hint="Доля диалогов без нарушений скрипта (по реальным диалогам)" testId="analytics-kpi-quality" value={
           /* Честный процент: рядом — размер выборки, при малой выборке — пометка «мало данных». */
           <PercentWithSample percent={kpis.qualityPercent} sample={kpis.qualitySample} unit={["диалог", "диалога", "диалогов"]} className="text-2xl leading-tight" testId="analytics-kpi-quality-value" />

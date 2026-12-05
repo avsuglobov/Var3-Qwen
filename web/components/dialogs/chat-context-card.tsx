@@ -37,7 +37,7 @@ export function ChatContextCard({ conv, channels, leadHref, className }: {
       </section>
       <section>
         <h3 className="section-label">Данные клиента</h3>
-        <dl className="mt-1.5 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[12.5px]">
+        <dl className="mt-1.5 grid min-w-0 grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[12.5px]">
           <dt className="text-muted-foreground">Файлы</dt>
           <dd>{ctx.files}</dd>
           <dt className="text-muted-foreground">Статус</dt>

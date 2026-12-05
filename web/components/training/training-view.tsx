@@ -62,7 +62,7 @@ export function TrainingView() {
     return (
       <div className="min-w-0 space-y-6" aria-busy="true" aria-label="Загрузка обучения">
         <Header onCreate={() => undefined} />
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <div className="grid min-w-0 gap-4 md:grid-cols-2 xl:grid-cols-3">
           <Skeleton className="h-44" />
           <Skeleton className="h-44" />
           <Skeleton className="h-44" />
@@ -89,7 +89,7 @@ export function TrainingView() {
         </p>
       ) : null}
 
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3" data-testid="training-courses">
+      <div className="grid min-w-0 gap-4 md:grid-cols-2 xl:grid-cols-3" data-testid="training-courses">
         {courses.map((c) => {
           const pct = pctOf(c.progress);
           const quiz = quizzes[c.id] ?? c.questions ?? undefined;

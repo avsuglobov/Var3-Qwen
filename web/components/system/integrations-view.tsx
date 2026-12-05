@@ -69,7 +69,7 @@ export function IntegrationsView() {
     return (
       <div className="min-w-0 space-y-6" aria-busy="true" aria-label="Загрузка интеграций">
         <Header />
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="grid min-w-0 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <Skeleton className="h-36" />
           <Skeleton className="h-36" />
           <Skeleton className="h-36" />
@@ -116,7 +116,7 @@ export function IntegrationsView() {
         </p>
       ) : null}
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" data-testid="integrations-grid">
+      <div className="grid min-w-0 gap-4 sm:grid-cols-2 xl:grid-cols-4" data-testid="integrations-grid">
         {effective.map((it) => (
           <IntegrationCard
             key={it.id}
