@@ -119,7 +119,7 @@ export function SidebarNav({ collapsed, onNavigate }: { collapsed: boolean; onNa
                     {isBetaSection(item.id) ? (
                       <span
                         className={cn(
-                          "shrink-0 rounded-full border border-border bg-card px-1.5 py-px text-[11px] font-medium text-muted-foreground",
+                          "shrink-0 rounded-full border border-border bg-card px-1.5 py-px text-xs font-medium text-muted-foreground",
                           collapsed && "sr-only"
                         )}
                         title={BETA_NOTE}

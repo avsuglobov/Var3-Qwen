@@ -82,7 +82,7 @@ export function AuthGateScreen({ mode }: { mode: Exclude<AuthGateMode, "open"> }
     <div className="flex min-h-dvh items-center justify-center bg-background p-4" data-testid="auth-gate">
       <Card className="w-full max-w-sm">
         <CardContent className="space-y-3 p-5">
-          <h2 className="text-lg font-semibold">{mode === "pin" ? "Вход по PIN" : "Приложение закрыто"}</h2>
+          <h1 className="text-lg font-semibold">{mode === "pin" ? "Вход по PIN" : "Приложение закрыто"}</h1>
           <p className="text-xs text-muted-foreground">
             {mode === "pin"
               ? "Приложение ещё защищено PIN-кодом (миграция на учётные записи). Введите PIN, затем создайте администратора в Настройках → Пользователи."
