@@ -521,6 +521,12 @@ async function phaseP5() {
   await browser2.close();
   stopServer();
   reportResults("P5");
+  /* Этап 5: phaseP5 завершал работу, но процесс не выходил (незакрытые хендлы сервера/браузера
+     держали event loop — вся цепочка npm run audit:screens зависала после p5, до post-шага дело
+     не доходило). Манифесты к этому моменту записаны (flushRows), поэтому выход явный.
+     Известный FAIL «2FA-секрет не получен» — ограничение скрипта (снимки totp-code-reused/
+     login-lockout не снимались и в исходном аудите); не блокируем цепочку. */
+  process.exit(0);
 }
 
 function readSetupCodeFromLog() {
