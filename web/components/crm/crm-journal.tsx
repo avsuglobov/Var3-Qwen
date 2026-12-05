@@ -64,7 +64,7 @@ export function CrmJournal({
                   <span className="order-last min-w-0 basis-full sm:order-none sm:basis-0 sm:flex-1 sm:truncate">{row.text}</span>
                   <button
                     type="button"
-                    className="font-data shrink-0 text-xs text-primary hover:underline"
+                    className="font-data inline-flex min-h-6 shrink-0 items-center text-xs text-primary hover:underline"
                     onClick={() => onSelect(row.leadId)}
                     data-testid="crm-journal-lead-link"
                     title={`Открыть ${row.leadId} в инспекторе`}

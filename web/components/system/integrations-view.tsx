@@ -304,7 +304,8 @@ function IntegrationCard({
         ) : managed ? (
           <div className="space-y-2">
             <p className="text-xs text-muted-foreground">{managed.hint}</p>
-            <Button variant="secondary" size="sm" asChild>
+            {/* Этап 5: текст длинный — перенос по словам вместо выхода за узкую карточку (overflow 295>222). */}
+            <Button variant="secondary" size="sm" asChild className="h-auto min-h-8 whitespace-normal text-left">
               <Link href={`/settings?tab=${managed.tab}`} data-testid="integrations-managed-open" data-int={item.id}>
                 Настроить в «Настройках → {managed.label}»
                 <ExternalLink className="size-3.5" aria-hidden />
