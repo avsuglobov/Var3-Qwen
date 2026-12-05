@@ -95,13 +95,14 @@ export function TaskCheck({ task, onToggle }: { task: Task; onToggle: (task: Tas
       aria-label={task.done ? "Вернуть в работу" : "Готово"}
       aria-pressed={task.done}
       className={cn(
-        "mt-0.5 inline-flex size-5 shrink-0 items-center justify-center rounded-full border",
+        /* Этап 3: 24×24 (было 20×20) — цель нажатия ≥24px (axe target-size). */
+        "mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded-full border",
         task.done ? "border-primary bg-primary text-primary-foreground" : "border-border text-transparent hover:border-primary"
       )}
       data-testid="tasks-toggle"
       data-task={task.id}
     >
-      <Check className="size-3" aria-hidden />
+      <Check className="size-3.5" aria-hidden />
     </button>
   );
 }
