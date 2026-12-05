@@ -189,13 +189,15 @@ export function BillingSettingsTab() {
                 <span className="min-w-0 flex-1 truncate text-[12px] text-muted-foreground">{inv.purpose}{inv.leadId ? ` · лид ${inv.leadId}` : ""}</span>
                 <Badge variant="outline" className="text-xs" data-testid="billing-invoice-status">{STATUS_LABEL[inv.status]}</Badge>
                 {inv.status === "sent" || inv.status === "claimed" ? (
-                  <>
+                  /* Этап 2: действия строки счёта — отдельной строкой на мобильной ширине
+                     (выровнены по левому краю), в одну линию с реквизитами от sm и выше. */
+                  <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:flex-nowrap">
                     <Button variant="secondary" size="sm" onClick={() => { setQrFor(inv); setCopied(false); }} data-testid={`billing-qr-${inv.number}`}>QR</Button>
                     {inv.status === "claimed" ? (
                       <Button variant="secondary" size="sm" disabled={update.isPending} onClick={() => update.mutate({ id: inv.id, status: "paid" })} data-testid={`billing-confirm-${inv.number}`}>Подтвердить оплату</Button>
                     ) : null}
                     <Button variant="ghost" size="sm" disabled={update.isPending} onClick={() => update.mutate({ id: inv.id, status: "cancelled" })} data-testid={`billing-cancel-${inv.number}`}>Отменить</Button>
-                  </>
+                  </div>
                 ) : null}
               </div>
             ))}

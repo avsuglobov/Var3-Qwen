@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { ChevronLeft } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -26,7 +27,7 @@ function timeLabel(ms: number): string {
   return new Date(ms).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 }
 
-export function TelegramDetail({ message }: { message: TgMessage }) {
+export function TelegramDetail({ message, onBack }: { message: TgMessage; onBack?: () => void }) {
   const leads = useLeads();
   const updateMessage = useUpdateTgMessage();
   const tgAi = useTgAi();
@@ -69,10 +70,18 @@ export function TelegramDetail({ message }: { message: TgMessage }) {
     <Card data-testid="tg-card">
       <CardContent className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="min-w-0">
-            <div className="truncate text-base">{message.from}</div>
-            <div className="mt-0.5 text-sm text-muted-foreground">
-              chat {message.chatId} ({message.chatType}){message.username ? ` · @${message.username}` : ""} · {timeLabel(message.date)}
+          <div className="flex min-w-0 items-start gap-2">
+            {/* Этап 2: на мобильной ширине (<lg) список скрыт — «назад» возвращает к списку диалогов. */}
+            {onBack ? (
+              <Button variant="ghost" size="icon" className="lg:hidden" aria-label="К списку диалогов" data-testid="tg-back" onClick={onBack}>
+                <ChevronLeft className="size-4" aria-hidden />
+              </Button>
+            ) : null}
+            <div className="min-w-0">
+              <div className="truncate text-base">{message.from}</div>
+              <div className="mt-0.5 text-sm text-muted-foreground">
+                chat {message.chatId} ({message.chatType}){message.username ? ` · @${message.username}` : ""} · {timeLabel(message.date)}
+              </div>
             </div>
           </div>
           <div className="flex items-center gap-2">

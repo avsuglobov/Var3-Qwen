@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { ChevronLeft } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -24,7 +25,7 @@ function timeLabel(ms: number): string {
   return new Date(ms).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 }
 
-export function MailDetail({ email }: { email: Email }) {
+export function MailDetail({ email, onBack }: { email: Email; onBack?: () => void }) {
   const leads = useLeads();
   const updateEmail = useUpdateEmail();
   const mailAi = useMailAi();
@@ -67,10 +68,18 @@ export function MailDetail({ email }: { email: Email }) {
     <Card data-testid="mail-card">
       <CardContent className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="min-w-0">
-            <div className="truncate text-base">{email.subject ?? "(без темы)"}</div>
-            <div className="mt-0.5 text-sm text-muted-foreground">
-              {email.from} → {email.to} · {timeLabel(email.date)}
+          <div className="flex min-w-0 items-start gap-2">
+            {/* Этап 2: на мобильной ширине (<lg) список скрыт — «назад» возвращает к списку диалогов. */}
+            {onBack ? (
+              <Button variant="ghost" size="icon" className="lg:hidden" aria-label="К списку диалогов" data-testid="mail-back" onClick={onBack}>
+                <ChevronLeft className="size-4" aria-hidden />
+              </Button>
+            ) : null}
+            <div className="min-w-0">
+              <div className="truncate text-base">{email.subject ?? "(без темы)"}</div>
+              <div className="mt-0.5 text-sm text-muted-foreground">
+                {email.from} → {email.to} · {timeLabel(email.date)}
+              </div>
             </div>
           </div>
           <div className="flex items-center gap-2">

@@ -4,8 +4,9 @@ import * as React from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { cn } from "@/lib/utils";
 
-/** Боковая панель (drawer) на базе Radix Dialog — для мобильной навигации. */
+/** Боковая панель (drawer) на базе Radix Dialog — для мобильной навигации и панелей контекста. */
 export const Sheet = DialogPrimitive.Root;
+export const SheetTrigger = DialogPrimitive.Trigger;
 export const SheetTitle = DialogPrimitive.Title;
 export const SheetDescription = DialogPrimitive.Description;
 export const SheetClose = DialogPrimitive.Close;
