@@ -10,6 +10,8 @@ import { MailDetail, MailDetailEmpty } from "@/components/dialogs/mail-detail";
 import { TelegramDetail, TelegramDetailEmpty } from "@/components/dialogs/telegram-detail";
 import { ChannelGlyph } from "@/components/agents/channel-icon";
 import { Card } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/state";
 import { useAgents, useChannels, useConversations, useEmails, useLeads, useTgMessages } from "@/lib/api/hooks";
@@ -168,11 +170,37 @@ export function ConversationsView() {
                     return lead ? `/crm?lead=${lead.id}` : undefined;
                   })()}
                 />
+                {/* Этап 2: на ширинах <xl панель контекста не пропадает — открывается
+                    боковым Sheet по кнопке «Детали клиента» под тредом. */}
+                <div className="xl:hidden">
+                  <Sheet>
+                    <SheetTrigger asChild>
+                      <Button variant="secondary" size="sm" data-testid="chat-context-open">
+                        Детали клиента
+                      </Button>
+                    </SheetTrigger>
+                    <SheetContent
+                      className="left-auto right-0 w-[min(360px,92vw)] overflow-y-auto border-l"
+                      aria-describedby={undefined}
+                    >
+                      <SheetTitle className="px-4 pt-4 text-sm font-semibold">Детали клиента</SheetTitle>
+                      <ChatContextCard
+                        className="flex border-0"
+                        conv={selectedChat}
+                        channels={channels.data ?? []}
+                        leadHref={(() => {
+                          const lead = (leads.data ?? []).find((l) => l.name === selectedChat.contactName);
+                          return lead ? `/crm?lead=${lead.id}` : undefined;
+                        })()}
+                      />
+                    </SheetContent>
+                  </Sheet>
+                </div>
               </div>
             ) : selectedEmail ? (
-              <MailDetail key={selectedEmail.id} email={selectedEmail} />
+              <MailDetail key={selectedEmail.id} email={selectedEmail} onBack={() => setPane("list")} />
             ) : selectedTg ? (
-              <TelegramDetail key={selectedTg.id} message={selectedTg} />
+              <TelegramDetail key={selectedTg.id} message={selectedTg} onBack={() => setPane("list")} />
             ) : selected?.source === "mail" ? (
               <MailDetailEmpty />
             ) : selected?.source === "telegram" ? (

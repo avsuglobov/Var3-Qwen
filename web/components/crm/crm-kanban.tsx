@@ -48,7 +48,10 @@ export function CrmKanban({
 
   return (
     <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
-      <div className="overflow-x-auto pb-2" data-testid="crm-kanban">
+      {/* Этап 2: горизонтальный скролл канбана с привязкой к колонкам (snap) — при открытом
+          сайдбаре на 1024px и на 390px колонки не обрезаются по левому краю: первая («Новая»)
+          всегда видна целиком, прокрутка останавливается у границы колонки. */}
+      <div className="snap-x snap-proximity overflow-x-auto pb-2" data-testid="crm-kanban">
         <div className="grid min-w-max grid-flow-col auto-cols-[minmax(240px,1fr)] items-start gap-3.5">
           {stages.map((stage) => (
             <KanbanColumn
@@ -83,7 +86,7 @@ function KanbanColumn({
   return (
     <div
       ref={setNodeRef}
-      className={cn("min-h-[200px] rounded-card border bg-muted p-2.5", isOver ? "border-primary" : "border-border")}
+      className={cn("min-h-[200px] snap-start rounded-card border bg-muted p-2.5", isOver ? "border-primary" : "border-border")}
       data-testid="crm-kanban-col"
       data-stage={stage.id}
     >

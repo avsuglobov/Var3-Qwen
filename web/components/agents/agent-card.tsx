@@ -28,7 +28,9 @@ export function AgentCard({ agent, channels, funnelName }: { agent: Agent; chann
           </div>
         </div>
       </div>
-      <p className="mb-3 line-clamp-3 text-[13px] text-muted-foreground">{agent.summary}</p>
+      {/* Этап 2: min-h по трём строкам — блок каналов и футер карточки выровнены
+          по горизонтали во всех карточках сетки, даже если summary короче. */}
+      <p className="mb-3 line-clamp-3 min-h-[58px] text-[13px] text-muted-foreground">{agent.summary}</p>
       <div className="mb-4 flex min-w-0 flex-wrap gap-1.5">
         {shown.map((c) => <ChannelChip key={c.id} channel={c} />)}
         {extra > 0 && <Badge>+{extra}</Badge>}
