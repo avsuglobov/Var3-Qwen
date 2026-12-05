@@ -262,7 +262,7 @@ export function ChatThread({ conv, channels, agentName, onBack, className }: {
                         data-name={a.name}
                       >
                         <FileText className="size-3.5 shrink-0" aria-hidden />
-                        <span className="truncate">{a.name}</span>
+                        <span className="min-w-0 truncate">{a.name}</span>
                         <span className="shrink-0 opacity-80"> · {fmtBytes(a.size)}</span>
                       </a>
                     ) : (
@@ -277,7 +277,7 @@ export function ChatThread({ conv, channels, agentName, onBack, className }: {
                         data-name={a.name}
                       >
                         <FileText className="size-3.5 shrink-0" aria-hidden />
-                        <span className="truncate">{a.name}</span>
+                        <span className="min-w-0 truncate">{a.name}</span>
                         <span className="shrink-0 opacity-80"> · {fmtBytes(a.size)}</span>
                       </span>
                     )
@@ -314,7 +314,7 @@ export function ChatThread({ conv, channels, agentName, onBack, className }: {
               data-name={f.name}
             >
               <FileText className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-              <span className="truncate">{f.name}</span>
+              <span className="min-w-0 truncate">{f.name}</span>
               <span className="shrink-0 text-muted-foreground">{fmtBytes(f.size)}</span>
               <button
                 type="button"
@@ -339,8 +339,10 @@ export function ChatThread({ conv, channels, agentName, onBack, className }: {
         <p role="alert" className="border-t border-border px-4 py-2 text-xs text-critical" data-testid="chat-file-error" aria-live="polite">{fileError}</p>
       ) : null}
 
-      {/* Композер: в режиме «ИИ» поле отключено, менеджер может передать диалог себе */}
-      <div className="flex min-w-0 items-center gap-2 border-t border-border p-3">
+      {/* Композер: в режиме «ИИ» поле отключено, менеджер может передать диалог себе.
+          Этап 1: flex-wrap — при узком контейнере кнопки переносятся на вторую строку,
+          вместо горизонтального переполнения треда (482 > 470 из findings.md). */}
+      <div className="flex min-w-0 flex-wrap items-center gap-2 border-t border-border p-3">
         {locked ? (
           <>
             <Button
@@ -367,7 +369,7 @@ export function ChatThread({ conv, channels, agentName, onBack, className }: {
         )}
         <input
           data-testid="chat-input"
-          className="h-9 min-w-0 flex-1 rounded-sm border border-input bg-card px-3 text-sm focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50"
+          className="h-9 min-w-[120px] flex-1 rounded-sm border border-input bg-card px-3 text-sm focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50"
           placeholder={locked ? "ИИ ведёт диалог…" : "Ответ менеджера…"}
           disabled={locked}
           value={value}

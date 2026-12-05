@@ -144,7 +144,7 @@ function LeadInspector({
         </Badge>
       </div>
       <CardContent>
-        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[12.5px]" data-testid="crm-inspector-kv">
+        <dl className="grid min-w-0 grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[12.5px]" data-testid="crm-inspector-kv">
           <dt className="text-muted-foreground">ID</dt>
           <dd className="font-data">{lead.id}</dd>
           <dt className="text-muted-foreground">Канал</dt>

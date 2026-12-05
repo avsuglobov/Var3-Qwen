@@ -188,7 +188,7 @@ export function MailSettingsTab() {
 
       <div className="space-y-2 border-t pt-3">
         <div className="section-label">{editingId ? "Правка учётной записи" : "Новая учётная запись"}</div>
-        <div className="grid gap-2 sm:grid-cols-2">
+        <div className="grid min-w-0 gap-2 sm:grid-cols-2">
           <input className={FIELD} type="text" placeholder="Название (Продажи)" aria-label="Название аккаунта" value={form.name}
             onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))} data-testid="settings-mail-name" />
           <input className={FIELD} type="text" placeholder="Логин ящика (sales@example.com)" aria-label="Логин ящика" value={form.user}

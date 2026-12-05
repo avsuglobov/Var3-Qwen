@@ -434,7 +434,8 @@ function RenameInput({ ref, value, onChange, onCommit, onCancel, ariaLabel }: {
         if (e.key === "Enter") onCommit();
         if (e.key === "Escape") onCancel();
       }}
-      className="min-w-0 flex-1 rounded-sm border border-primary bg-card px-2 py-0.5 text-[13px] text-foreground focus:outline-none"
+      // Этап 1: focus-visible (а не focus) — рамка не «залипает» после клика мышью
+      className="min-w-0 flex-1 rounded-sm border border-primary bg-card px-2 py-0.5 text-[13px] text-foreground focus-visible:outline-none"
     />
   );
 }

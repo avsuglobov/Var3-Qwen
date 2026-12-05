@@ -517,7 +517,7 @@ function NotificationsTab() {
       )}
       <div className="space-y-2 border-t pt-3">
         <div className="section-label">SMTP-сервер</div>
-        <div className="grid gap-2 sm:grid-cols-2">
+        <div className="grid min-w-0 gap-2 sm:grid-cols-2">
           <input className={FIELD} type="text" placeholder="Сервер (smtp.example.com)" aria-label="SMTP-сервер" value={smtpForm.host}
             onChange={(e) => { setSmtpTouched(true); setSmtp((p) => ({ ...p, host: e.target.value })); }} data-testid="settings-smtp-host" />
           <input className={FIELD} type="text" inputMode="numeric" placeholder="Порт (587)" aria-label="SMTP-порт" value={smtpForm.port}
@@ -781,7 +781,7 @@ function CalendarSettingsTab() {
       )}
       <div className="space-y-2 border-t pt-3">
         <div className="section-label">Добавить CalDAV-сервер</div>
-        <div className="grid gap-2 sm:grid-cols-2">
+        <div className="grid min-w-0 gap-2 sm:grid-cols-2">
           <input className={CALDAV_FIELD} type="text" placeholder="Имя (Рабочий календарь)" aria-label="Имя CalDAV-аккаунта" value={form.name} data-testid="caldav-name"
             onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))} />
           <input className={CALDAV_FIELD} type="url" placeholder="https://cloud.example.com/…/calendars/user/calendar/" aria-label="URL коллекции календаря" value={form.url} data-testid="caldav-url"

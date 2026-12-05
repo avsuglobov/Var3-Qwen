@@ -120,7 +120,7 @@ export function BillingSettingsTab() {
         ) : (
           <p className="text-[12px] text-muted-foreground" data-testid="billing-card-empty">Карта не задана — счёт можно выставить, но клиент не увидит реквизиты на странице оплаты.</p>
         )}
-        <div className="grid gap-2 sm:grid-cols-2">
+        <div className="grid min-w-0 gap-2 sm:grid-cols-2">
           <input
             className={FIELD}
             placeholder="Номер карты (13–19 цифр)"
@@ -154,7 +154,7 @@ export function BillingSettingsTab() {
 
       <div className="space-y-2 rounded-sm border border-border p-3" data-testid="billing-create">
         <p className="text-[13px] font-medium">Выставить счёт</p>
-        <div className="grid gap-2 sm:grid-cols-2">
+        <div className="grid min-w-0 gap-2 sm:grid-cols-2">
           <input className={FIELD} placeholder="Сумма, ₽" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value)} aria-label="Сумма счёта" data-testid="billing-amount-input" />
           <select className={FIELD} value={leadId} onChange={(e) => setLeadId(e.target.value)} aria-label="Привязка к лиду" data-testid="billing-lead-select">
             <option value="">Без привязки к лиду</option>

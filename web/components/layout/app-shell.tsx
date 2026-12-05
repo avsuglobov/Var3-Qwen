@@ -31,14 +31,16 @@ function Shell({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <div ref={rootRef} className="flex min-h-dvh">
+    /* Этап 1 (P0): оболочка фиксированной высоты экрана — сайдбар и шапка не отрываются
+       от краёв и не наезжают на контент; вертикальная прокрутка живёт только внутри <main>. */
+    <div ref={rootRef} className="flex h-dvh overflow-hidden">
       <a href="#main" className="skip-link">
         {ru.skipToContent}
       </a>
 
       {/* Десктоп: сворачиваемый сайдбар (ширина из токенов; низ закреплён, список прокручивается) */}
       <aside
-        className="transition-width sticky top-0 hidden h-dvh shrink-0 flex-col overflow-hidden border-r border-border bg-card lg:flex"
+        className="transition-width hidden h-dvh shrink-0 flex-col overflow-hidden border-r border-border bg-card lg:flex"
         style={{ width: collapsed ? "var(--sidebar-w-collapsed)" : "var(--sidebar-w)" }}
       >
         <SidebarBody collapsed={collapsed} />
@@ -53,9 +55,10 @@ function Shell({ children }: { children: ReactNode }) {
         </SheetContent>
       </Sheet>
 
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex h-full min-w-0 flex-1 flex-col">
         <Topbar />
-        <main id="main" tabIndex={-1} className="app-main min-w-0 flex-1 outline-none">
+        {/* Прокрутка — строго внутри области контента: шапка и сайдбар всегда на месте. */}
+        <main id="main" tabIndex={-1} className="app-main min-w-0 flex-1 overflow-y-auto outline-none">
           <div className="mx-auto w-full min-w-0 max-w-[var(--content-max)] px-6 py-7 lg:px-8">{children}</div>
         </main>
       </div>
