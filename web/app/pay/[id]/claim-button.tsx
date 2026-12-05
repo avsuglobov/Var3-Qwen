@@ -41,7 +41,7 @@ export function ClaimButton({ token, disabled }: { token: string; disabled: bool
   }
   return (
     <div className="space-y-1.5">
-      <Button onClick={() => void claim()} disabled={disabled || state === "busy"} data-testid="pay-claim-button">
+      <Button onClick={() => void claim()} disabled={disabled || state === "busy"} data-testid="pay-claim-button" className="h-11 w-full text-[15px]">
         Я оплатил
       </Button>
       {state === "error" ? <p role="alert" className="text-[12px] text-critical" data-testid="pay-claim-error">{message}</p> : null}
