@@ -52,7 +52,8 @@ export function TasksCard() {
           </ul>
         )}
         {!q.isPending && !q.isError && tasks.length > 0 ? (
-          <Link href="/tasks" className="transition-ui mt-3 inline-flex text-[13px] text-primary hover:underline" data-testid="tasks-link">
+          // Зона нажатия ≥24px (этап 9 «Тёплой редакции», находка аудита) — как у ссылок соседних карточек.
+          <Link href="/tasks" className="transition-ui mt-3 inline-flex min-h-6 items-center py-0.5 text-[13px] text-primary hover:underline" data-testid="tasks-link">
             Открыть задачи →
           </Link>
         ) : null}
