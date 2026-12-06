@@ -38,7 +38,17 @@ export const ru = {
     logout: "Выйти",
     subNeedHuman: "Требуют человека",
     subUnanswered: "Без ответа",
-    filterReset: "Сбросить фильтр"
+    filterReset: "Сбросить фильтр",
+    personalMenu: "Личное меню",
+    personalSettings: "Настройки",
+    personalHelp: "Справка"
+  },
+  status: {
+    title: "Состояние каналов",
+    allOk: "Связь в порядке",
+    hasError: "Есть ошибка связи",
+    notChecked: "Связь не проверялась",
+    openIntegrations: "Открыть «Каналы и интеграции»"
   },
   placeholder: { soon: "Раздел появится позже", reference: "Эталон поведения: демо-прототип, раздел", demo: "Демо", wip: "В разработке" }
 } as const;

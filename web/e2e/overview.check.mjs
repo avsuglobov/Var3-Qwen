@@ -133,7 +133,7 @@ async function main() {
     await page.waitForSelector("main [role=alert]");
     const alerts = await page.locator("main [role=alert]").count();
     check("error: ошибка в каждой карточке (сводка, график, онбординг, журнал) с понятным текстом", alerts >= 4 && /Не удалось загрузить данные/.test(await text("main")) && /имитация сбоя/.test(await text("main")), String(alerts));
-    check("error: в шапке «— / —», страница не пуста", /—\s*\/\s*—/.test(await text("header.sticky")) && (await page.locator("aside nav a").count()) === 16);
+    check("error: в шапке «— / —», страница не пуста", /—\s*\/\s*—/.test(await text("header.sticky")) && (await page.locator("aside nav a").count()) === 11);
     await setFaults({ fail: false });
     for (let i = 0; i < 6 && (await page.locator("main [role=alert] button").count()) > 0; i++) { await page.locator("main [role=alert] button").first().click(); await page.waitForTimeout(700); }
     check("error → «Повторить» восстанавливает все карточки", (await page.locator("main [role=alert]").count()) === 0 && (await page.locator("[data-kpi]").count()) === 4 && (await rows.count()) === 8);

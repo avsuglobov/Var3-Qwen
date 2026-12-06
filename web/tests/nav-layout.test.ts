@@ -26,41 +26,43 @@ const layoutOf = (groups: { id: string; label?: string; items: { id: string; lab
 
 describe("resolveNav", () => {
   it("порядок групп и пунктов сохраняется", () => {
-    const groups = resolveNav(layoutOf([{ id: "work", items: [{ id: "tasks" }, { id: "calendar" }] }, { id: "main", items: [{ id: "crm" }, { id: "overview" }] }]));
-    expect(groups.map((g) => g.id)).toEqual(["work", "main", "clients", "resources", "system"]);
-    const work = groups.find((g) => g.id === "work")!;
-    expect(work.items.map((i) => i.id)).toEqual(["tasks", "calendar"]);
+    const groups = resolveNav(layoutOf([{ id: "more", items: [{ id: "supply" }, { id: "training" }] }, { id: "main", items: [{ id: "crm" }, { id: "overview" }] }]));
+    expect(groups.map((g) => g.id)).toEqual(["more", "main"]);
+    const more = groups.find((g) => g.id === "more")!;
+    expect(more.items.map((i) => i.id)).toEqual(["supply", "training", "integrations", "settings"]); // новые пункты — в конец группы
+    const main = groups.find((g) => g.id === "main")!;
+    expect(main.items.map((i) => i.id)).toEqual(["crm", "overview", "dialogs", "tasks", "agents", "storage", "analytics"]);
   });
 
   it("неизвестный id отбрасывается (и у групп, и у пунктов)", () => {
-    const groups = resolveNav(layoutOf([{ id: "nope", items: [{ id: "overview" }] }, { id: "work", items: [{ id: "ghost" }, { id: "tasks" }] }]));
+    const groups = resolveNav(layoutOf([{ id: "nope", items: [{ id: "overview" }] }, { id: "main", items: [{ id: "ghost" }, { id: "tasks" }] }]));
     expect(groups.map((g) => g.id)).not.toContain("nope");
-    const work = groups.find((g) => g.id === "work")!;
-    expect(work.items.map((i) => i.id)).toEqual(["tasks", "calendar"]); // ghost отброшен, calendar добавлен в конец
+    const main = groups.find((g) => g.id === "main")!;
+    expect(main.items.map((i) => i.id)).toEqual(["tasks", "overview", "dialogs", "crm", "agents", "storage", "analytics"]); // ghost отброшен, остальные — в конец
   });
 
   it("дубль убирается — остаётся первое вхождение", () => {
     const groups = resolveNav(layoutOf([{ id: "main", items: [{ id: "crm" }, { id: "overview" }, { id: "crm" }] }]));
     const main = groups.find((g) => g.id === "main")!;
-    expect(main.items.map((i) => i.id)).toEqual(["crm", "overview", "agents", "dialogs"]);
+    expect(main.items.map((i) => i.id)).toEqual(["crm", "overview", "dialogs", "tasks", "agents", "storage", "analytics"]);
     // crm не появился и в других группах
     expect(groups.flatMap((g) => g.items.map((i) => i.id)).filter((id) => id === "crm")).toHaveLength(1);
   });
 
   it("новый пункт попадает в конец своей группы по умолчанию; его название — по умолчанию", () => {
-    const layout = layoutOf([{ id: "clients", items: [{ id: "docs" }] }]);
-    (layout.groups[0]!.items[0] as { label: string }).label = "Согласования";
+    const layout = layoutOf([{ id: "more", items: [{ id: "supply" }] }]);
+    (layout.groups[0]!.items[0] as { label: string }).label = "Закупки";
     const groups = resolveNav(layout);
-    const clients = groups.find((g) => g.id === "clients")!;
-    expect(clients.items.map((i) => i.id)).toEqual(["docs", "leads"]); // leads появился в конце
-    expect(clients.items[0]!.label).toBe("Согласования");
-    expect(clients.items[1]!.label).toBe("Лиды и автокасания");
+    const more = groups.find((g) => g.id === "more")!;
+    expect(more.items.map((i) => i.id)).toEqual(["supply", "training", "integrations", "settings"]); // остальные появились в конце
+    expect(more.items[0]!.label).toBe("Закупки");
+    expect(more.items[1]!.label).toBe("Обучение");
   });
 
   it("пустое название даёт название по умолчанию", () => {
     const layout = layoutOf([{ id: "main", label: "  ", items: [{ id: "overview", label: "   " }] }]);
     const groups = resolveNav(layout);
-    expect(groups.find((g) => g.id === "main")!.label).toBe("Основное");
+    expect(groups.find((g) => g.id === "main")!.label).toBe("Разделы");
     expect(groups.find((g) => g.id === "main")!.items[0]!.label).toBe("Обзор");
   });
 
@@ -75,7 +77,7 @@ describe("resolveNav", () => {
     resolveNav(layout);
     const after = JSON.stringify(NAV_GROUPS.map((g) => ({ id: g.id, label: g.label, items: g.items.map((i) => ({ id: i.id, label: i.label })) })));
     expect(after).toBe(before);
-    expect(NAV_GROUPS.find((g) => g.id === "main")!.label).toBe("Основное");
+    expect(NAV_GROUPS.find((g) => g.id === "main")!.label).toBe("Разделы");
   });
 
   it("navLayoutFromGroups ↔ resolveNav: раскладка по умолчанию совпадает с NAV_GROUPS", () => {

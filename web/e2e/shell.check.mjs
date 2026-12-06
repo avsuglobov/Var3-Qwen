@@ -94,24 +94,44 @@ async function main() {
 
   // ---------- раскладка верхней панели и логотипа
   await setTheme("dark"); await go("overview");
-  const lay = await page.evaluate(() => { const s = document.querySelector("header button[aria-label^='Поиск']").getBoundingClientRect(); const t = [...document.querySelectorAll("aside .section-label")][0]; return { searchW: Math.round(s.width), tagFits: t.scrollWidth <= t.clientWidth + 1, tagH: Math.round(t.getBoundingClientRect().height), brandH: Math.round(document.querySelector("aside > div").getBoundingClientRect().height) }; });
+  const lay = await page.evaluate(() => { const s = document.querySelector("header button[aria-label^='Поиск']").getBoundingClientRect(); const t = document.querySelector("[data-testid=nav-group-label]"); return { searchW: Math.round(s.width), tagFits: t ? t.scrollWidth <= t.clientWidth + 1 : false, tagH: t ? Math.round(t.getBoundingClientRect().height) : 0, brandH: Math.round(document.querySelector("aside > div").getBoundingClientRect().height) }; });
   check("верхняя панель: поле поиска не сжато (≥ 400px на 1440)", lay.searchW >= 400, String(lay.searchW));
-  // смысл проверки: подпись не обрезается и шапка сайдбара не разрастается (56px); высоту метки ограничивает brandH
-  check("логотип: подпись не обрезана и помещается в шапку сайдбара (тёмная)", lay.tagFits && lay.brandH === 56, JSON.stringify(lay));
+  // смысл проверки: подпись группы «Ещё» не обрезается и шапка сайдбара не разрастается (56px)
+  check("логотип: подпись группы не обрезана и помещается в шапку сайдбара (тёмная)", lay.tagFits && lay.brandH === 56, JSON.stringify(lay));
   await setTheme("light"); await go("overview");
 
   // ---------- навигация и aria-current
   const cur = await page.evaluate(() => [...document.querySelectorAll("nav a[aria-current='page']")].map((a) => a.getAttribute("href")));
   check("навигация: единственный aria-current=page на текущем разделе", JSON.stringify(cur) === '["/overview"]', JSON.stringify(cur));
 
+  // ---------- структура меню «Тёплой редакции»: 7 главных + «Ещё», вкладки разделов
+  await go("overview");
+  const navIds = await page.locator("[data-testid=nav-item]").evaluateAll((els) => els.map((e) => e.getAttribute("data-nav-id")));
+  check("меню: 7 главных пунктов + «Ещё» (Снабжение, Обучение, Каналы и интеграции, Настройки)",
+    JSON.stringify(navIds) === JSON.stringify(["overview", "dialogs", "crm", "tasks", "agents", "storage", "analytics", "supply", "training", "integrations", "settings"]), JSON.stringify(navIds));
+  const mainHasLabel = await page.locator("[data-testid=nav-group-label]").evaluateAll((els) => els.map((e) => e.textContent.trim()));
+  check("меню: у главной группы нет заголовка (капс-метки удалены), видна только «Ещё»", JSON.stringify(mainHasLabel) === JSON.stringify(["Ещё"]), JSON.stringify(mainHasLabel));
+  // вкладки: старые адреса открывают вкладки разделов
+  await go("leads");
+  check("вкладки: /leads редиректит на вкладку «Лиды и автокасания» CRM", page.url().includes("/crm?tab=leads") && (await page.locator("[data-testid=leads-import-card]").count()) === 1);
+  await go("docs");
+  check("вкладки: /docs редиректит на вкладку «Документы» CRM", page.url().includes("/crm?tab=docs") && (await page.locator("[data-testid=section-tab][data-tab-id=docs][aria-current=page]").count()) === 1);
+  await go("team");
+  check("вкладки: /team редиректит на вкладку «Цепочки» AI-сотрудников (бейдж «Бета» в заголовке)", page.url().includes("/agents?tab=team") && (await page.locator("h1").innerText()) === "Цепочки" && (await page.locator("[data-testid=page-beta]").count()) === 1);
+  await go("calendar");
+  check("вкладки: /calendar редиректит на вкладку «Календарь» Задач", page.url().includes("/tasks?tab=calendar") && (await page.locator("[data-testid=calendar-grid], main [role=alert]").count()) >= 1);
+
   // ---------- ⌘K
   await go("overview");
   await page.keyboard.press("Control+k");
   await page.waitForSelector("[role=dialog]");
   check("⌘K: Ctrl+K открывает палитру, фокус в поле поиска", await page.evaluate(() => document.activeElement && document.activeElement.getAttribute("cmdk-input") !== null));
-  await page.keyboard.type("кал"); await page.waitForTimeout(150);
-  const found = await page.evaluate(() => [...document.querySelectorAll("[cmdk-item]")].map((e) => e.textContent.trim()));
-  check("⌘K: поиск по подстроке — «кал» находит только «Календарь» (без нечётких совпадений)", found.length === 1 && found[0] === "Календарь", JSON.stringify(found));
+  await page.keyboard.type("задач"); await page.waitForTimeout(150);
+  const found = await page.evaluate(() => {
+    const sec = [...document.querySelectorAll("[cmdk-group]")].find((g) => g.querySelector("[cmdk-group-heading]")?.textContent.trim() === "Разделы");
+    return sec ? [...sec.querySelectorAll("[cmdk-item]")].map((e) => e.textContent.trim()) : [];
+  });
+  check("⌘K: поиск по подстроке — «задач» находит в «Разделах» только «Задачи» (без нечётких совпадений)", found.length === 1 && found[0] === "Задачи", JSON.stringify(found));
   // Этап 26: серверный FTS-поиск в палитре — «тариф» находит сущности данных с пометкой типа и сниппетом
   await page.locator("[cmdk-input]").fill("тариф");
   await page.waitForSelector("[data-testid^=search-result]", { timeout: 8000 });
@@ -164,9 +184,10 @@ async function main() {
   // подпись зоны — короткое имя локальной зоны: «GMT+3», для UTC-систем — «UTC»
   check("часы: подписаны часовым поясом (GMT…/UTC), метки «Время UTC» в шапке нет", /^(gmt|utc)/i.test(zone) && (await page.locator('[aria-label="Время UTC"]').count()) === 0, `зона «${zone}»`);
 
-  // ---------- бейдж «Бета» в меню (R5, пункт 3): источник lib/wip.ts — «Цепочки» и «Снабжение»
+  // ---------- бейдж «Бета» в меню (R5, пункт 3): источник lib/wip.ts; «Цепочки» теперь вкладка
+  // AI-сотрудников (бейдж живёт в её заголовке), в меню остаётся «Снабжение»
   const betaIds = await page.locator("[data-testid=nav-beta]").evaluateAll((els) => els.map((e) => e.getAttribute("data-nav-id")));
-  check("меню: бейдж «Бета» ровно у «Цепочки» и «Снабжение» (lib/wip.ts, R5)", betaIds.length === 2 && betaIds.includes("team") && betaIds.includes("supply"), JSON.stringify(betaIds));
+  check("меню: бейдж «Бета» ровно у «Снабжения» (lib/wip.ts; «Цепочки» — вкладка с бейджем в заголовке)", betaIds.length === 1 && betaIds[0] === "supply", JSON.stringify(betaIds));
 
   // ---------- сворачиваемый сайдбар (кука, без «прыжка»)
   await setTheme("light"); await ctx.clearCookies(); await go("overview");
@@ -186,18 +207,17 @@ async function main() {
     (slug) => fetch(`${BASE}/api/collections/${slug}`).then((r) => r.json())
   ));
   const [convD, mailD, tgD, docsD, tasksD, onboardD] = demo;
-  const dialogsNewD = convD.filter((c) => (c.status ?? "Новое") === "Новое").length
-    + mailD.filter((e) => e.status === "Новое").length
-    + tgD.filter((m) => m.status === "Новое").length;
+  // «Тёплая редакция»: бейдж «Диалогов» = «нужен человек» (responder human, не «Обработано»);
+  // предикат тот же, что countDialogsNeedHuman (responder чата — mode, письма/Telegram — поле).
+  const needHumanD = convD.filter((c) => c.mode === "human" && (c.status ?? "Новое") !== "Обработано").length
+    + mailD.filter((m) => (m.responder ?? "ai") === "human" && m.status !== "Обработано").length
+    + tgD.filter((m) => (m.responder ?? "ai") === "human" && m.status !== "Обработано").length;
   const todayD = (() => { const d = new Date(); const q = (x) => String(x).padStart(2, "0"); return `${d.getFullYear()}-${q(d.getMonth() + 1)}-${q(d.getDate())}`; })();
   const overdueD = tasksD.filter((t) => !t.done && t.due && t.due < todayD).length;
-  const pendingD = docsD.filter((d) => d.status === "pending").length;
   const pillsD = await page.locator("[data-testid=nav-pill]").evaluateAll((els) => els.map((e) => ({ item: e.closest("[data-testid=nav-item]")?.getAttribute("data-nav-id"), text: e.textContent })));
-  const overdueTextD = await page.locator("[data-testid=nav-overdue]").first().textContent().catch(() => null);
-  check("R6 D: пилюля «Диалогов» = сумме «новых» трёх каналов (тот же предикат, что countDialogsNew)", pillsD.some((p) => p.item === "dialogs" && p.text === String(dialogsNewD)), JSON.stringify({ pillsD, dialogsNewD }));
-  check("R6 D: «Задачи» показывают «N просроч.» из isOverdue, 0 скрыт", overdueD === 0 ? overdueTextD === null : (overdueTextD ?? "").startsWith(String(overdueD)), JSON.stringify({ overdueTextD, overdueD }));
-  const docsPillD = pillsD.find((p) => p.item === "docs");
-  check("R6 D: «Документы» — пилюля «На согласовании» (pending), 0 скрыт", pendingD === 0 ? !docsPillD : docsPillD?.text === String(pendingD), JSON.stringify({ docsPillD, pendingD }));
+  check("R6 D: бейдж «Диалогов» = «нужен человек» (тот же предикат, что countDialogsNeedHuman)", pillsD.some((p) => p.item === "dialogs" && p.text === String(needHumanD)), JSON.stringify({ pillsD, needHumanD }));
+  check("R6 D: «Задачи» — числовой бейдж просроченных из isOverdue, 0 скрыт", overdueD === 0 ? !pillsD.some((p) => p.item === "tasks") : pillsD.some((p) => p.item === "tasks" && p.text === String(overdueD)), JSON.stringify({ pillsD, overdueD }));
+  check("R6 D: «Документы» больше не пункт меню — бейджа docs нет", !pillsD.some((p) => p.item === "docs"), JSON.stringify(pillsD));
   // «Создать»: 4 пункта существующих форм, «Лид» ведёт в CRM с deep-link
   await page.locator("[data-testid=nav-create]").click();
   await page.waitForSelector("[data-testid=nav-create-lead]");
@@ -211,7 +231,8 @@ async function main() {
   const dialogLinkD = page.locator("[data-testid=nav-item][data-nav-id=dialogs]");
   check("R6 D: свёрнутый — у иконки «Диалогов» есть title-подсказка", (await dialogLinkD.getAttribute("title")) === "Диалоги");
   check("R6 D: свёрнутый — точка-индикатор на иконке при наличии событий", (await page.locator("[data-testid=nav-dot]").count()) >= 1);
-  check("R6 D: свёрнутый — колонка точек состояния и аватар на месте", (await page.locator("[data-testid=nav-status-dots]").count()) === 1 && (await page.locator("[data-testid=nav-avatar]").count()) === 1);
+  // «Тёплая редакция»: «Состояние» из сайдбара перенесено в точку шапки; свёрнутый — только аватар с меню
+  check("R6 D: свёрнутый — колонки точек состояния больше нет, состояние живёт в шапке (topbar-status)", (await page.locator("[data-testid=nav-status-dots]").count()) === 0 && (await page.locator("[data-testid=topbar-status]").count()) === 1 && (await page.locator("[data-testid=nav-avatar-menu]").count()) === 1);
   await page.getByRole("button", { name: "Развернуть меню" }).click(); await settledWidth();
   // N = M: все шаги онбординга выполнены → карточка «Настройка» в сайдбаре скрыта (восстанавливаем после)
   const origD = onboardD.map((st) => ({ id: st.id, done: st.done }));
@@ -229,10 +250,12 @@ async function main() {
   await page.setViewportSize({ width: 1440, height: 900 });
 
   // ---------- редактор меню (раунд 3): переименование, клавиатурное перемещение, мышь между группами, сброс
+  // «Настроить меню» живёт в личном меню аватара («Тёплая редакция»: иконки внизу заменены меню)
   await go("crm");
-  await page.getByRole("button", { name: "Настроить меню" }).click();
-  // переименовать группу «Клиенты» → «Заказчики» (Enter сохраняет)
-  await page.getByRole("button", { name: "Переименовать: Клиенты" }).click();
+  await page.locator("[data-testid=nav-avatar-menu]").click();
+  await page.locator("[data-testid=nav-personal-edit-menu]").click();
+  // переименовать группу «Ещё» → «Заказчики» (Enter сохраняет)
+  await page.getByRole("button", { name: "Переименовать: Ещё" }).click();
   const groupInput = page.getByRole("textbox", { name: "Название группы" });
   await groupInput.fill("Заказчики");
   await groupInput.press("Enter");
@@ -247,9 +270,9 @@ async function main() {
   await page.waitForTimeout(300);
   await page.keyboard.press("Space");
   await page.waitForTimeout(300);
-  // мышью: пункт «CRM» в другую группу (за ручку, с задержкой активации 150 мс)
-  const src = await page.getByRole("button", { name: "Перетащить: CRM" }).boundingBox();
-  const dst = await page.getByRole("button", { name: "Переименовать: Лиды и автокасания" }).boundingBox();
+  // мышью: пункт «Снабжение» из «Ещё» в главную группу (за ручку, с задержкой активации 150 мс)
+  const src = await page.getByRole("button", { name: "Перетащить: Снабжение" }).boundingBox();
+  const dst = await page.getByRole("button", { name: "Перетащить: Обзор" }).boundingBox();
   await page.mouse.move(src.x + 3, src.y + 3);
   await page.mouse.down();
   await page.waitForTimeout(300); // PointerSensor: activationConstraint delay 150 мс
@@ -261,28 +284,31 @@ async function main() {
   await page.getByRole("button", { name: "Готово", exact: true }).click();
   const navState = async () =>
     page.evaluate(() => ({
-      groups: [...document.querySelectorAll("aside .section-label")].map((e) => e.textContent.trim()),
+      // в обычном режиме заголовок только у «Ещё» (nav-group-label), в редакторе — section-label у каждой группы
+      groups: [...document.querySelectorAll("aside [data-testid=nav-group-label], aside .section-label")].map((e) => e.textContent.trim()),
       items: [...document.querySelectorAll("aside li a span[data-testid=nav-item-label]")].map((e) => e.textContent.trim())
     }));
   const edited = await navState();
-  const mainIdx = edited.groups.indexOf("Основное");
-  check("меню: группа переименована, пункт перемещён клавиатурой", edited.groups.includes("Заказчики") && edited.items.slice(0, 4).join(",") === "AI-сотрудники,Обзор,Диалоги,CRM", JSON.stringify(edited.items.slice(0, 4)));
+  // клавиатура: «Обзор» на позицию вниз; мышь: «Снабжение» вставлен перед «Обзором» (в точку ручки)
+  check("меню: группа переименована, пункты перемещены клавиатурой и мышью", edited.groups.includes("Заказчики") && edited.items.slice(0, 4).join(",") === "Диалоги,Снабжение,Обзор,CRM", JSON.stringify({ groups: edited.groups, items: edited.items.slice(0, 5) }));
+  check("меню: «Снабжение» перенесён в главную группу (до «Обучения» из «Ещё»)", edited.items.indexOf("Снабжение") < edited.items.indexOf("Обучение"), JSON.stringify({ items: edited.items }));
   await page.reload({ waitUntil: "networkidle" });
   const afterReload = await navState();
-  check("меню: порядок и названия сохранились после перезагрузки", afterReload.groups.includes("Заказчики") && afterReload.items.slice(0, 4).join(",") === edited.items.slice(0, 4).join(",") && afterReload.items.includes("CRM") === true && afterReload.items.indexOf("CRM") > afterReload.items.indexOf("Лиды и автокасания") === false && afterReload.items.indexOf("Лиды и автокасания") === afterReload.items.indexOf("CRM") + 1, JSON.stringify({ groups: afterReload.groups, items: afterReload.items }));
+  check("меню: порядок и названия сохранились после перезагрузки", afterReload.groups.includes("Заказчики") && afterReload.items.slice(0, 4).join(",") === "Диалоги,Снабжение,Обзор,CRM", JSON.stringify({ groups: afterReload.groups, items: afterReload.items.slice(0, 5) }));
   // «Сбросить» с подтверждением возвращает исходное состояние
-  await page.getByRole("button", { name: "Настроить меню" }).click();
+  await page.locator("[data-testid=nav-avatar-menu]").click();
+  await page.locator("[data-testid=nav-personal-edit-menu]").click();
   await page.getByRole("button", { name: "Сбросить", exact: true }).click();
   await page.getByRole("button", { name: "Сбросить" }).last().click();
   await page.getByRole("button", { name: "Готово", exact: true }).click();
   const reset = await navState();
-  check("меню: «Сбросить» возвращает исходное состояние", reset.groups.includes("Клиенты") && !reset.groups.includes("Заказчики") && reset.items.slice(0, 4).join(",") === "Обзор,AI-сотрудники,Диалоги,CRM", JSON.stringify({ groups: reset.groups, items: reset.items.slice(0, 4) }));
+  check("меню: «Сбросить» возвращает исходное состояние", reset.groups.includes("Ещё") && !reset.groups.includes("Заказчики") && reset.items.slice(0, 4).join(",") === "Обзор,Диалоги,CRM,Задачи", JSON.stringify({ groups: reset.groups, items: reset.items.slice(0, 4) }));
 
   // ---------- мобильный drawer
   await page.setViewportSize({ width: 375, height: 800 }); await go("overview");
   check("мобильный: сайдбар скрыт, есть кнопка меню", (await page.evaluate(() => getComputedStyle(document.querySelector("aside")).display)) === "none" && (await page.getByRole("button", { name: "Открыть меню" }).isVisible()));
   await page.getByRole("button", { name: "Открыть меню" }).click(); await page.waitForSelector("[role=dialog] nav");
-  await page.getByRole("link", { name: "Интеграции" }).click(); await page.waitForURL("**/integrations");
+  await page.getByRole("link", { name: "Каналы и интеграции" }).click(); await page.waitForURL("**/integrations");
   check("мобильный: пункт меню ведёт в раздел и закрывает drawer", (await page.locator("[role=dialog]").count()) === 0);
   await page.getByRole("button", { name: "Открыть меню" }).click(); await page.waitForSelector("[role=dialog]"); await page.keyboard.press("Escape");
   check("мобильный: Esc закрывает drawer; overflow нет", (await page.locator("[role=dialog]").count()) === 0 && (await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)));

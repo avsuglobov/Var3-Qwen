@@ -1,8 +1,30 @@
 import type { Metadata } from "next";
 import { AgentsView } from "@/components/agents/agents-view";
+import { TeamView } from "@/components/team/team-view";
+import { SectionTabs, type SectionTab } from "@/components/layout/section-tabs";
 
 export const metadata: Metadata = { title: "AI-сотрудники" };
 
-export default function Page() {
-  return <AgentsView />;
+/**
+ * Раздел «AI-сотрудники» («Тёплая редакция»): команда AI-сотрудников и вкладка бывшего
+ * раздела «Цепочки» (маршрут /team редиректит сюда, lib/nav-redirects). Вкладка — ?tab=
+ * в адресе; key по вкладке пересоздаёт вид, а не оставляет прежнее состояние клиента.
+ */
+
+const TABS: readonly SectionTab[] = [
+  { id: "agents", label: "Сотрудники" },
+  { id: "team", label: "Цепочки" }
+];
+const TAB_IDS = TABS.map((t) => t.id);
+const DEFAULT_TAB = "agents";
+
+export default async function Page({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
+  const { tab } = await searchParams;
+  const active = tab && TAB_IDS.includes(tab) ? tab : DEFAULT_TAB;
+  return (
+    <div className="space-y-6">
+      <SectionTabs tabs={TABS} active={active} basePath="/agents" label="Вкладки AI-сотрудников" />
+      {active === "agents" ? <AgentsView key="agents" /> : <TeamView key="team" />}
+    </div>
+  );
 }
