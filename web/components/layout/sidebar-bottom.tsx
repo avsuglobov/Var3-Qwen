@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { LogOut, Settings } from "lucide-react";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { useTheme } from "next-themes";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useAuthStatus, useLogout } from "@/lib/api/hooks";
 import { TRIAL_DAYS } from "@/lib/config";
 import { userRoleLabel } from "@/lib/constants";
@@ -18,8 +19,10 @@ import { cn } from "@/lib/utils";
  *     первого невыполненного шага (маршрута нет — текст без ссылки). Скрыта при N = M.
  *  b. «Пробный период · N дн.» и ссылка «Тариф».
  *  c. Личное меню (аватар): «Настройки» (кроме наблюдателя), «Справка» (пункт «Справка»
- *     больше не живёт в меню разделов), «Настроить меню», «Выйти». Блок «Состояние» каналов
- *     перенесён из сайдбара в точку состояния в шапке (topbar-status) — дублей нет.
+ *     больше не живёт в меню разделов), выбор темы (Системная/Светлая/Тёмная — «Тёплая
+ *     редакция», этап 3: переключатель переехал из шапки), «Настроить меню», «Выйти».
+ *     Блок «Состояние» каналов перенесён из сайдбара в точку состояния в шапке
+ *     (topbar-status) — дублей нет.
  * Свёрнутый режим: только аватар; личное меню доступно и оттуда.
  */
 export function SidebarBottom({ collapsed = false, onNavigate }: { collapsed?: boolean; onNavigate?: () => void }) {
@@ -35,6 +38,7 @@ export function SidebarBottom({ collapsed = false, onNavigate }: { collapsed?: b
   const setup = indicators.setup;
   const setupDone = setup !== null && setup.done >= setup.total;
   const canOpenSettings = sectionAllowedForRole(role, "settings");
+  const { theme, setTheme } = useTheme();
 
   return (
     <div className="shrink-0 border-t border-border" data-testid="nav-bottom">
@@ -127,6 +131,13 @@ export function SidebarBottom({ collapsed = false, onNavigate }: { collapsed?: b
                 {ru.sidebar.personalHelp}
               </Link>
             </DropdownMenuItem>
+            {/* Тема (этап 3): тот же набор Системная/Светлая/Тёмная, что был в шапке; radio-пункты */}
+            <DropdownMenuLabel className="text-xs text-muted-foreground">{ru.theme.label}</DropdownMenuLabel>
+            <DropdownMenuRadioGroup value={theme ?? "system"} onValueChange={setTheme}>
+              <DropdownMenuRadioItem value="light" data-testid="nav-theme-light">{ru.theme.light}</DropdownMenuRadioItem>
+              <DropdownMenuRadioItem value="dark" data-testid="nav-theme-dark">{ru.theme.dark}</DropdownMenuRadioItem>
+              <DropdownMenuRadioItem value="system" data-testid="nav-theme-system">{ru.theme.system}</DropdownMenuRadioItem>
+            </DropdownMenuRadioGroup>
             <DropdownMenuItem onSelect={() => setNavEditing(true)} data-testid="nav-personal-edit-menu">
               {ru.sidebar.editMenu}
             </DropdownMenuItem>
