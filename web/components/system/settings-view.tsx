@@ -2,11 +2,10 @@
 
 import { AlertTriangle, Clock, Download, RefreshCw, Upload } from "lucide-react";
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { PageHeader } from "@/components/layout/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
 import { useAddCalendarAccount, useAuthStatus, useBootstrapAdmin, useCalendarAccounts, useCalendarSync, useChannels, useCompanyProfile, useCreateUser, useDeleteCalendarAccount, useDeleteUser, useEventsCenter, useExportData, useImportData, useLoadDemoData, useLogout, useNotifySettings, usePatchUser, useResetData, useSaveCompanyProfile, useSaveSmtp, useSaveWebhooks, useSetEventToggle, useSetNotifyToggle, useTestNotification, useUpdateCalendarAccount, useUsers } from "@/lib/api/hooks";
 import type { PublicUser } from "@/lib/api/hooks";
@@ -24,9 +23,9 @@ import {
   NOTIFICATION_TOGGLES,
   ROLE_ACCESS,
   SETTINGS_DEFAULTS,
+  SETTINGS_TABS,
   TARIFFS,
   importFeedback,
-  settingsTabGroups,
   type SettingsTab
 } from "@/lib/selectors/system";
 import { cn } from "@/lib/utils";
@@ -36,16 +35,13 @@ import type { CompanyProfile } from "@/lib/schemas";
 const FIELD = "h-9 w-full rounded-sm border border-input bg-card px-3 text-sm focus-visible:outline-2 focus-visible:outline-ring";
 
 /**
- * Раздел «Настройки» (этап 3, финальная группа) — поведение settings() прототипа:
- * 7 вкладок (состояние клиента, как AIWS.store.settingsTab), роли и каналы, переключатели
- * «Уведомлений» (в сессии, как AIWS.store.switches), вкладка «Данные» с работающими
- * экспортом/импортом/сбросом через слой Api. Этап 7: смена тарифа сохраняется в профиле
- * компании; поля профиля и компании — демо-значения без сохранения (как fieldRow прототипа).
- * Этап 15: во вкладке «Профиль» кнопка «Заблокировать» завершает сессию — приложение
- * закрывается экраном входа. Этап 18: во вкладке «Роли» — управление учётными записями
- * (создание первого администратора, список, роли admin/manager/viewer, удаление).
- * Блок 3.2: вкладки — вертикальным боковым меню в четырёх группах (SETTINGS_TAB_GROUPS);
- * на мобильной ширине меню вверху с горизонтальным скроллом внутри групп.
+ * Раздел «Настройки» — этап 35 «Тёплой редакции»: 15 прежних вкладок собраны в 6 горизонтальных
+ * вкладок (SETTINGS_TABS), каждая прежняя вкладка стала секцией внутри своей вкладки. Формы
+ * одноуровневые — секции идут друг под другом без вложенных карточек; опасное действие
+ * («Очистить данные») — внизу вкладки «Тариф и данные», отдельной секцией. Механика выбора
+ * вкладки — состояние клиента, deep-link ?tab= задаёт начальную (карта легаси 15→6 —
+ * LEGACY_SETTINGS_TAB_MAP). Профиль: имя — из auth (только чтение), часовой пояс — браузерный
+ * (тот же источник, что у часов шапки), email — «—» (учётные записи без email, сохранение — «Скоро»).
  */
 export function SettingsView({ initialTab }: { initialTab?: SettingsTab }) {
   // Deep-link ?tab= (R5, пункт 4): начальная вкладка из URL, дальше — состояние клиента,
@@ -59,64 +55,129 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }) {
     <div className="min-w-0 space-y-6">
       <Header />
 
-      {/* Блок 3.2: вертикальное боковое меню вкладок в четырёх смысловых группах; заголовки
-          групп — некликабельные. На мобильной ширине меню вверху, вкладки групп — в
-          горизонтальном скролле (тот же список кнопок — доступность сохранена). Механика
-          выбора вкладки (состояние клиента) не изменилась. */}
-      <div className="flex min-w-0 flex-col gap-4 sm:flex-row sm:items-start sm:gap-6">
-        <nav data-testid="settings-tabs" aria-label="Разделы настроек" className="w-full shrink-0 sm:w-60">
-          <div className="flex gap-5 overflow-x-auto pb-1 sm:block sm:overflow-visible sm:pb-0">
-            {settingsTabGroups().map((g) => (
-              <div key={g.id} role="group" aria-label={g.label} className="min-w-max sm:min-w-0">
-                <div className="section-label whitespace-nowrap pb-1.5 pt-2">{g.label}</div>
-                <ul className="flex gap-1.5 sm:block sm:space-y-0.5 sm:gap-0">
-                  {g.tabs.map((t) => (
-                    <li key={t.id}>
-                      <button
-                        type="button"
-                        aria-pressed={tab === t.id}
-                        onClick={() => setTab(t.id)}
-                        className={cn(
-                          "inline-flex h-8 items-center whitespace-nowrap rounded-chip border px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-ring",
-                          "sm:h-9 sm:w-full sm:rounded-sm sm:px-3 sm:text-[13.5px]",
-                          tab === t.id
-                            ? "border-accent bg-accent-soft text-accent sm:border-transparent sm:bg-accent-soft sm:text-foreground"
-                            : "border-border bg-card text-muted-foreground hover:text-foreground sm:border-transparent sm:bg-transparent"
-                        )}
-                        data-testid={`settings-tab-${t.id}`}
-                      >
-                        {t.label}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-          </div>
-        </nav>
+      {/* Этап 35: шесть горизонтальных вкладок с подчёркиванием — тот же стиль, что у
+          SectionTabs разделов; на узкой ширине — горизонтальный скролл. Механика выбора
+          вкладки (состояние клиента) не изменилась. */}
+      <nav data-testid="settings-tabs" aria-label="Разделы настроек" className="min-w-0 border-b border-border">
+        <ul className="flex items-center gap-1 overflow-x-auto">
+          {SETTINGS_TABS.map((t) => (
+            <li key={t.id}>
+              <button
+                type="button"
+                aria-pressed={tab === t.id}
+                onClick={() => setTab(t.id)}
+                className={cn(
+                  "transition-ui inline-flex h-9 items-center whitespace-nowrap border-b-2 px-3 text-[13.5px] focus-visible:outline-2 focus-visible:outline-ring",
+                  tab === t.id ? "border-primary font-semibold text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"
+                )}
+                data-testid={`settings-tab-${t.id}`}
+              >
+                {t.label}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </nav>
 
-        <div className="min-w-0 flex-1">
-          <Card className="max-w-[640px]">
-            <CardContent>{tab === "profile" ? <ProfileTab /> : tab === "company" ? <CompanyTab profileQ={profileQ} /> : tab === "roles" ? <RolesTab /> : tab === "channels" ? <ChannelsTab channelsQ={channelsQ} /> : tab === "notifications" ? <NotificationsTab /> : tab === "mail" ? <MailSettingsTab /> : tab === "telegram" ? <TelegramSettingsTab /> : tab === "calendar" ? <CalendarSettingsTab /> : tab === "workflows" ? <WorkflowsSettingsTab /> : tab === "api" ? <ApiSettingsTab /> : tab === "hooks" ? <HooksSettingsTab /> : tab === "security" ? <SecuritySettingsTab /> : tab === "billing" ? <BillingSettingsTab /> : tab === "tariff" ? <TariffTab profileQ={profileQ} /> : <DataTab />}</CardContent>
-          </Card>
-        </div>
+      {/* Одноуровневые секции активной вкладки: без вложенных карточек, секции разделены
+          верхней границей; опасные действия — отдельной секцией внизу вкладки данных. */}
+      <div className="min-w-0 max-w-[680px] space-y-8 pb-4">
+        {tab === "profile" ? (
+          <>
+            <SettingsSection title="Учётная запись">
+              <ProfileSection />
+            </SettingsSection>
+            <SettingsSection title="Компания">
+              <CompanyForm profileQ={profileQ} />
+            </SettingsSection>
+          </>
+        ) : tab === "roles" ? (
+          <>
+            <SettingsSection title="Роли и доступ">
+              <RolesTable />
+            </SettingsSection>
+            <SettingsSection title="Пользователи и вход">
+              <SecurityCard />
+            </SettingsSection>
+          </>
+        ) : tab === "channels" ? (
+          <>
+            <SettingsSection title="Каналы">
+              <ChannelsSection channelsQ={channelsQ} />
+            </SettingsSection>
+            <SettingsSection title="Почта">
+              <MailSettingsTab />
+            </SettingsSection>
+            <SettingsSection title="Telegram">
+              <TelegramSettingsTab />
+            </SettingsSection>
+            <SettingsSection title="Календарь">
+              <CalendarSettingsTab />
+            </SettingsSection>
+            <SettingsSection title="Открытый API">
+              <ApiSettingsTab />
+            </SettingsSection>
+          </>
+        ) : tab === "automation" ? (
+          <>
+            <SettingsSection title="Автоматизации">
+              <WorkflowsSettingsTab />
+            </SettingsSection>
+            <SettingsSection title="Вебхуки">
+              <HooksSettingsTab />
+            </SettingsSection>
+            <SettingsSection title="Уведомления">
+              <NotificationsTab />
+            </SettingsSection>
+          </>
+        ) : tab === "security" ? (
+          <SettingsSection title="Безопасность">
+            <SecuritySettingsTab />
+          </SettingsSection>
+        ) : (
+          <>
+            <SettingsSection title="Тариф">
+              <TariffTab profileQ={profileQ} />
+            </SettingsSection>
+            <SettingsSection title="Счета клиентам">
+              <BillingSettingsTab />
+            </SettingsSection>
+            <DataSections />
+          </>
+        )}
       </div>
     </div>
   );
 }
 
+/** Секция вкладки: заголовок h2 + контент, разделены верхней границей (первая — без неё). */
+function SettingsSection({ title, danger = false, children }: { title: string; danger?: boolean; children: ReactNode }) {
+  return (
+    <section className={cn("min-w-0 space-y-3.5 border-t pt-6 first:border-t-0 first:pt-0", danger && "border-destructive/40")}>
+      <h2 className={cn("text-sm font-semibold", danger && "text-destructive")}>{title}</h2>
+      {children}
+    </section>
+  );
+}
+
 /* ------------------------------------------------------------ Профиль */
 
-function ProfileTab() {
-  const [name, setName] = useState<string>(SETTINGS_DEFAULTS.profileName);
-  const [email, setEmail] = useState<string>(SETTINGS_DEFAULTS.profileEmail);
-  const [tz, setTz] = useState<string>(SETTINGS_DEFAULTS.profileTz);
+/**
+ * Учётная запись (этап 35): имя — логин из auth (только чтение; в открытом режиме —
+ * «Администратор», отдельной учётной записи нет), email — «—» (у приложения нет email
+ * учётной записи, сохранение профиля — «Скоро»), часовой пояс — определяется браузером,
+ * тот же источник, что у часов в шапке (Intl time zone), только чтение.
+ */
+function ProfileSection() {
+  const auth = useAuthStatus();
   const logout = useLogout();
+  const name = auth.data?.user?.login ?? "Администратор";
+  const tz = browserTimezone();
   return (
     <div className="space-y-3">
-      <Field label="Имя" value={name} onChange={setName} id="settings-name" testId="settings-field-name" />
-      <Field label="Email" value={email} onChange={setEmail} id="settings-email" testId="settings-field-email" />
-      <Field label="Часовой пояс" value={tz} onChange={setTz} id="settings-tz" testId="settings-field-tz" />
+      <ReadOnlyField label="Имя (логин)" value={name} id="settings-name" testId="settings-field-name" />
+      <ReadOnlyField label="Email" value="—" id="settings-email" testId="settings-field-email" />
+      <ReadOnlyField label="Часовой пояс" value={tz} id="settings-tz" testId="settings-field-tz" />
       {/* Этап 32: текст пометки — из реестра lib/wip.ts (id account-profile). */}
       <p className="text-xs text-muted-foreground">Сохранение профиля учётной записи — <Badge variant="outline" className="align-middle text-xs">{wipItem("account-profile").marker}</Badge></p>
       {/* Этап 15→18: завершить сессию — приложение закрывается экраном входа. */}
@@ -133,14 +194,38 @@ function ProfileTab() {
   );
 }
 
+/** Часовой пояс браузера — тот же источник, что у часов шапки (components/layout/local-clock). */
+function browserTimezone(): string {
+  return typeof Intl !== "undefined" ? Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC" : "UTC";
+}
+
+/** Поле только для чтения: значение нельзя отредактировать (стиль приглушённый). */
+function ReadOnlyField({ label, value, id, testId }: { label: string; value: string; id: string; testId: string }) {
+  return (
+    <div className="space-y-1.5">
+      <label htmlFor={id} className="text-[13px] font-medium text-muted-foreground">
+        {label}
+      </label>
+      <input
+        id={id}
+        value={value}
+        readOnly
+        aria-readonly="true"
+        className="h-9 w-full cursor-default rounded-sm border border-input bg-muted px-3 text-sm text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring"
+        data-testid={testId}
+      />
+    </div>
+  );
+}
+
 /* ----------------------------------------------------------- Компания */
 
 /**
- * Вкладка «Компания»: название и описание подставляются из профиля компании
+ * Секция «Компания» вкладки «Профиль»: название и описание подставляются из профиля компании
  * (GET /api/company-profile — те же данные, что в «Хранилище»; этап 31: без пустых
  * заглушек при заполненном профиле). Сайт — локальное значение пользователя.
  */
-function CompanyTab({ profileQ }: { profileQ: { data?: CompanyProfile; isPending: boolean; isError: boolean; error: Error | null } }) {
+function CompanyForm({ profileQ }: { profileQ: { data?: CompanyProfile; isPending: boolean; isError: boolean; error: Error | null } }) {
   const [name, setName] = useState<string | null>(null);
   const [site, setSite] = useState<string>(SETTINGS_DEFAULTS.companySite);
   const [about, setAbout] = useState<string | null>(null);
@@ -185,31 +270,26 @@ function CompanyTab({ profileQ }: { profileQ: { data?: CompanyProfile; isPending
 
 /* --------------------------------------------------------------- Роли */
 
-function RolesTab() {
+/** Таблица «Роли и доступ» — фикстура прототипа; заголовок секции даёт SettingsSection. */
+function RolesTable() {
   return (
-    <div className="min-w-0 space-y-6">
-      <div className="min-w-0">
-        <div className="section-label mb-3">Роли и доступ</div>
-        <div className="min-w-0 overflow-x-auto">
-          <table className="w-full min-w-[320px] text-left text-sm" data-testid="settings-roles">
-            <thead>
-              <tr className="border-b border-border text-xs uppercase tracking-[0.04em] text-muted-foreground">
-                <th className="py-2 pr-3 font-medium">Роль</th>
-                <th className="py-2 font-medium">Доступ</th>
-              </tr>
-            </thead>
-            <tbody>
-              {ROLE_ACCESS.map((r) => (
-                <tr key={r.role} className="border-b border-border last:border-b-0" data-testid="settings-role-row" data-role={r.role}>
-                  <td className="py-2.5 pr-3">{r.role}</td>
-                  <td className="py-2.5 text-muted-foreground">{r.access}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
-      <SecurityCard />
+    <div className="min-w-0 overflow-x-auto">
+      <table className="w-full min-w-[320px] text-left text-sm" data-testid="settings-roles">
+        <thead>
+          <tr className="border-b border-border text-xs uppercase tracking-[0.04em] text-muted-foreground">
+            <th className="py-2 pr-3 font-medium">Роль</th>
+            <th className="py-2 font-medium">Доступ</th>
+          </tr>
+        </thead>
+        <tbody>
+          {ROLE_ACCESS.map((r) => (
+            <tr key={r.role} className="border-b border-border last:border-b-0" data-testid="settings-role-row" data-role={r.role}>
+              <td className="py-2.5 pr-3">{r.role}</td>
+              <td className="py-2.5 text-muted-foreground">{r.access}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }
@@ -231,7 +311,6 @@ function SecurityCard() {
 
   return (
     <div className="min-w-0" data-testid="settings-security">
-      <div className="section-label mb-3">Пользователи и вход</div>
       {feedback.text ? (
         <p role={feedback.kind} aria-live="polite" className="mb-3 text-[13px]" data-testid="settings-users-feedback">
           {feedback.text}
@@ -400,10 +479,9 @@ function UsersAdmin({ onFeedback }: { onFeedback: (t: string, k: "status" | "ale
 
 /* ------------------------------------------------------------- Каналы */
 
-function ChannelsTab({ channelsQ }: { channelsQ: { data?: { id: string; name: string }[] | undefined } }) {
+function ChannelsSection({ channelsQ }: { channelsQ: { data?: { id: string; name: string }[] | undefined } }) {
   return (
     <div className="min-w-0">
-      <div className="section-label mb-3">Подключённые каналы</div>
       <div className="flex flex-wrap gap-2" data-testid="settings-channels">
         {(channelsQ.data ?? []).map((c, i) => (
           <span
@@ -881,7 +959,13 @@ function TariffTab({ profileQ }: { profileQ: { data?: CompanyProfile; isPending:
 
 /* ------------------------------------------------------------- Данные */
 
-function DataTab() {
+/**
+ * Секции «Данные» и «Опасные действия» вкладки «Тариф и данные» (этап 35): экспорт,
+ * импорт и демо-загрузка — рабочие действия; очистка данных вынесена вниз, в отдельную
+ * секцию с деструктивным оформлением. Обратная связь одна на обе секции
+ * (data-testid=settings-data-feedback — контракты e2e сохранены).
+ */
+function DataSections() {
   const exportData = useExportData();
   const importData = useImportData();
   const resetData = useResetData();
@@ -922,78 +1006,81 @@ function DataTab() {
     });
 
   return (
-    <div className="min-w-0">
-      <div className="section-label mb-3">Данные приложения</div>
-      {feedback.text ? (
-        <p role={feedback.kind} aria-live="polite" className="mb-3 text-[13px]" data-testid="settings-data-feedback">
-          {feedback.text}
-        </p>
-      ) : null}
-      <div className="space-y-3.5">
-        {/* R5, пункт 1.4: подпись о ключе шифрования secrets.json — рядом с экспортом данных */}
-        <p className="text-[12.5px] text-muted-foreground" role="note" data-testid="data-master-key-note">
-          Ключ шифрования хранится в .data/master.key; на сервере задайте AIWS_MASTER_KEY.
-        </p>
-        <div className="flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <div className="text-[13.5px] font-medium">Экспорт в JSON</div>
-            <div className="text-xs text-muted-foreground">Лиды, диалоги, документы, онбординг. Секреты и ключи интеграций в экспорт не входят</div>
+    <>
+      <SettingsSection title="Данные">
+        {feedback.text ? (
+          <p role={feedback.kind} aria-live="polite" className="text-[13px]" data-testid="settings-data-feedback">
+            {feedback.text}
+          </p>
+        ) : null}
+        <div className="space-y-3.5">
+          {/* R5, пункт 1.4: подпись о ключе шифрования secrets.json — рядом с экспортом данных */}
+          <p className="text-[12.5px] text-muted-foreground" role="note" data-testid="data-master-key-note">
+            Ключ шифрования хранится в .data/master.key; на сервере задайте AIWS_MASTER_KEY.
+          </p>
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="text-[13.5px] font-medium">Экспорт в JSON</div>
+              <div className="text-xs text-muted-foreground">Лиды, диалоги, документы, онбординг. Секреты и ключи интеграций в экспорт не входят</div>
+            </div>
+            <Button variant="secondary" size="sm" onClick={onExport} disabled={exportData.isPending} data-testid="settings-export">
+              <Download className="size-4" aria-hidden />
+              Экспорт
+            </Button>
           </div>
-          <Button variant="secondary" size="sm" onClick={onExport} disabled={exportData.isPending} data-testid="settings-export">
-            <Download className="size-4" aria-hidden />
-            Экспорт
-          </Button>
-        </div>
-        <div className="flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <div className="text-[13.5px] font-medium">Импорт из JSON</div>
-            <div className="text-xs text-muted-foreground">Заменить текущие данные файлом</div>
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="text-[13.5px] font-medium">Импорт из JSON</div>
+              <div className="text-xs text-muted-foreground">Заменить текущие данные файлом</div>
+            </div>
+            <Button variant="secondary" size="sm" onClick={() => fileRef.current?.click()} disabled={importData.isPending} data-testid="settings-import">
+              <Upload className="size-4" aria-hidden />
+              Импорт
+            </Button>
+            <input
+              ref={fileRef}
+              type="file"
+              accept="application/json,.json"
+              className="hidden"
+              onChange={(e) => {
+                void onFile(e.target.files?.[0]);
+                try { e.target.value = ""; } catch { /* сброс выбора файла */ }
+              }}
+              data-testid="settings-import-input"
+              aria-hidden
+              tabIndex={-1}
+            />
           </div>
-          <Button variant="secondary" size="sm" onClick={() => fileRef.current?.click()} disabled={importData.isPending} data-testid="settings-import">
-            <Upload className="size-4" aria-hidden />
-            Импорт
-          </Button>
-          <input
-            ref={fileRef}
-            type="file"
-            accept="application/json,.json"
-            className="hidden"
-            onChange={(e) => {
-              void onFile(e.target.files?.[0]);
-              try { e.target.value = ""; } catch { /* сброс выбора файла */ }
-            }}
-            data-testid="settings-import-input"
-            aria-hidden
-            tabIndex={-1}
-          />
-        </div>
-        <div className="border-t border-border" aria-hidden />
-        <div className="flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <div className="text-[13.5px] font-medium">Демо-данные</div>
-            <div className="text-xs text-muted-foreground">Заполнить разделы демонстрационными примерами (плашка «Демо» в шапке)</div>
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="text-[13.5px] font-medium">Демо-данные</div>
+              <div className="text-xs text-muted-foreground">Заполнить разделы демонстрационными примерами (плашка «Демо» в шапке)</div>
+            </div>
+            <Button variant="secondary" size="sm" onClick={onDemo} disabled={loadDemo.isPending} data-testid="settings-demo">
+              <Download className="size-4" aria-hidden />
+              Загрузить демо-данные
+            </Button>
           </div>
-          <Button variant="secondary" size="sm" onClick={onDemo} disabled={loadDemo.isPending} data-testid="settings-demo">
-            <Download className="size-4" aria-hidden />
-            Загрузить демо-данные
-          </Button>
+          <p className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+            <AlertTriangle className="size-3.5" aria-hidden />
+            Данные хранятся на сервере приложения — они переживают перезагрузку и не теряются при закрытии браузера.
+          </p>
         </div>
-        <div className="flex items-center justify-between gap-3">
+      </SettingsSection>
+      {/* Опасные действия — внизу, отдельной секцией (этап 35): необратимая очистка данных. */}
+      <SettingsSection title="Опасные действия" danger>
+        <div className="flex items-center justify-between gap-3 rounded-sm border border-destructive/40 p-3">
           <div className="min-w-0">
             <div className="text-[13.5px] font-medium">Очистить данные</div>
-            <div className="text-xs text-muted-foreground">Чистый старт: удалить все записи из всех разделов</div>
+            <div className="text-xs text-muted-foreground">Чистый старт: удалить все записи из всех разделов. Отменить нельзя — сделайте экспорт заранее.</div>
           </div>
           <Button variant="destructive" size="sm" onClick={onReset} disabled={resetData.isPending} data-testid="settings-reset">
             <RefreshCw className="size-4" aria-hidden />
             Очистить
           </Button>
         </div>
-        <p className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-          <AlertTriangle className="size-3.5" aria-hidden />
-          Данные хранятся на сервере приложения — они переживают перезагрузку и не теряются при закрытии браузера.
-        </p>
-      </div>
-    </div>
+      </SettingsSection>
+    </>
   );
 }
 

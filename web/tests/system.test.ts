@@ -13,7 +13,7 @@ import {
   ROLE_ACCESS,
   SETTINGS_DEFAULTS,
   SETTINGS_TABS,
-  SETTINGS_TAB_GROUPS,
+  LEGACY_SETTINGS_TAB_MAP,
   TARIFFS,
   applyConnectionStates,
   importFeedback,
@@ -40,22 +40,19 @@ describe("api: reference.integrations — справочник карточек 
 });
 
 describe("селекторы «Настроек» — вкладки и фикстуры прототипа", () => {
-  it("15 вкладок в порядке прототипа, по умолчанию «Профиль» (этап 21 добавил «Почту», этап 22 — «Telegram», этап 24 — «Календарь», этап 27 — «Автоматизации», этап 31 — «Биллинг» (блок 3.3 переименован в «Счета клиентам»), этап 34 — «Вебхуки»)", () => {
-    expect(SETTINGS_TABS.map((t) => t.id)).toEqual(["profile", "company", "roles", "channels", "notifications", "mail", "telegram", "calendar", "workflows", "api", "hooks", "security", "billing", "tariff", "data"]);
-    expect(SETTINGS_TABS.map((t) => t.label)).toEqual(["Профиль", "Компания", "Роли", "Каналы", "Уведомления", "Почта", "Telegram", "Календарь", "Автоматизации", "Открытый API", "Вебхуки", "Безопасность", "Счета клиентам", "Тариф", "Данные"]);
+  it("этап 35: 6 горизонтальных вкладок, по умолчанию «Профиль»", () => {
+    expect(SETTINGS_TABS.map((t) => t.id)).toEqual(["profile", "roles", "channels", "automation", "security", "data"]);
+    expect(SETTINGS_TABS.map((t) => t.label)).toEqual(["Профиль", "Команда и роли", "Каналы и интеграции", "Автоматизации", "Безопасность", "Тариф и данные"]);
     expect(DEFAULT_SETTINGS_TAB).toBe("profile");
   });
-  it("блок 3.2: 4 группы вкладок — все вкладки попали ровно один раз, известные id, некликабельные заголовки", () => {
-    expect(SETTINGS_TAB_GROUPS.map((g) => [g.id, g.label])).toEqual([
-      ["account", "Аккаунт и доступ"],
-      ["channels", "Каналы"],
-      ["data", "Данные и автоматизация"],
-      ["service", "Сервис"]
-    ]);
-    const grouped = SETTINGS_TAB_GROUPS.flatMap((g) => g.tabs);
-    expect(grouped).toHaveLength(SETTINGS_TABS.length); // без дублей и без потерь
-    expect(new Set(grouped).size).toBe(grouped.length);
-    expect(new Set(grouped)).toEqual(new Set(SETTINGS_TABS.map((t) => t.id)));
+  it("этап 35: карта легаси 15→6 — все 10 прежних id смаплены в существующие вкладки, без дублей и потерь", () => {
+    const froms = LEGACY_SETTINGS_TAB_MAP.map((r) => r.from);
+    // прежний список вкладок: 5 совпали по id (profile, roles, channels, security, data),
+    // остальные 10 обязаны быть в карте
+    expect(froms.sort()).toEqual(["api", "billing", "calendar", "company", "hooks", "mail", "notifications", "tariff", "telegram", "workflows"]);
+    for (const to of LEGACY_SETTINGS_TAB_MAP.map((r) => r.to)) {
+      expect(SETTINGS_TABS.some((t) => t.id === to), to).toBe(true);
+    }
   });
   it("блок 3.3: USER_ROLES — русские названия ролей для UI; id — значения API", () => {
     expect(USER_ROLES.map((r) => [r.id, r.label])).toEqual([
@@ -84,14 +81,9 @@ describe("селекторы «Настроек» — вкладки и фикс
       ["Дедлайн задачи", true]
     ]);
   });
-  it("демо-значения полей профиля и компании — как fieldRow прототипа", () => {
+  it("этап 35: демо-значение сайта компании; поля учётной записи больше не демо-заглушки (имя из auth, пояс — браузерный)", () => {
     expect(SETTINGS_DEFAULTS).toMatchObject({
-      profileName: "ВВ",
-      profileEmail: "demo@ai-workspace",
-      profileTz: "UTC+3 Москва",
-      companyName: "",
-      companySite: "demo.site",
-      companyAbout: ""
+      companySite: "demo.site"
     });
   });
 });

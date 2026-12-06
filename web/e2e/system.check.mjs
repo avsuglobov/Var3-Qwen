@@ -109,8 +109,9 @@ async function main() {
     check("R5: карточки Telegram и Календари — бейдж «В настройках», без «В разработке · Скоро», тумблера нет", (await page.locator("[data-testid=integrations-managed]").count()) === 2 && (await page.locator("[data-testid=integrations-card][data-int=int-tg]").innerText()).includes("В настройках") && !(await page.locator("[data-testid=integrations-card][data-int=int-tg]").innerText()).includes("Скоро") && (await page.locator("[data-testid=integrations-card][data-int=int-tg] [data-testid=integrations-toggle]").count()) === 0);
     check("toggle-кнопки «Подключить/Отключить» — у шести карточек (8 минус Telegram/Календари, R5)", (await page.locator("[data-testid=integrations-toggle]").count()) === 6);
     await page.locator("[data-testid=integrations-managed-open][data-int=int-tg]").click();
-    await page.waitForFunction(() => document.querySelector("[data-testid=settings-tab-telegram]")?.getAttribute("aria-pressed") === "true", { timeout: 8000 });
-    check("R5: «Настроить» с карточки Telegram открывает «Настройки → Telegram» (deep-link ?tab=telegram, вкладка активна)", page.url().includes("tab=telegram") && (await page.locator("[data-testid=settings-tab-telegram]").getAttribute("aria-pressed")) === "true");
+    await page.waitForFunction(() => document.querySelector("[data-testid=settings-tab-channels]")?.getAttribute("aria-pressed") === "true", { timeout: 8000 });
+    await page.getByRole("heading", { name: "Telegram" }).waitFor({ state: "visible", timeout: 8000 });
+    check("R5: «Настроить» с карточки Telegram открывает «Настройки → Каналы и интеграции» (deep-link ?tab=channels, вкладка активна, секция «Telegram» видна — этап 35)", page.url().includes("tab=channels") && (await page.locator("[data-testid=settings-tab-channels]").getAttribute("aria-pressed")) === "true" && (await page.getByRole("heading", { name: "Telegram" }).count()) === 1);
     await open("/integrations");
     await page.locator("[data-testid=integrations-keys][data-int=int-api]").click();
     await page.waitForSelector("[data-testid=integrations-keys-dialog]");
@@ -223,13 +224,17 @@ async function main() {
     await page.goto(BASE + "/settings/integrations", { waitUntil: "domcontentloaded" });
     await page.waitForURL("**/integrations", { timeout: 8000 });
     check("блок 3.1: /settings/integrations редиректит на /integrations", new URL(page.url()).pathname === "/integrations");
-    // блок 3.2: вертикальное меню вкладок — 15 кнопок в 4 некликабельных группах, активна «Профиль»
+    // этап 35 («Тёплая редакция»): 6 горизонтальных вкладок вместо вертикального меню в 4 группах
     await open("/settings");
-    check("блок 3.2: меню вкладок вертикальное (nav), 4 группы, у групп нет кнопок — 15 вкладок", (await page.locator("[data-testid=settings-tabs]").evaluate((el) => el.tagName === "NAV" && el.querySelectorAll("button").length === 15 && el.querySelectorAll("[role=group]").length === 4)) === true && (await page.locator("[data-testid=settings-tab-profile]").getAttribute("aria-pressed")) === "true");
-    check("вкладки: 15 после этапа 34 (добавлена «Вебхуки»), активна «Профиль»", (await page.locator("[data-testid=settings-tabs] button").count()) === 15 && (await page.locator("[data-testid=settings-tab-profile]").getAttribute("aria-pressed")) === "true");
-    check("профиль: «ВВ», «demo@ai-workspace», «UTC+3 Москва»", (await page.locator("[data-testid=settings-field-name]").inputValue()) === "ВВ" && (await page.locator("[data-testid=settings-field-email]").inputValue()) === "demo@ai-workspace" && (await page.locator("[data-testid=settings-field-tz]").inputValue()) === "UTC+3 Москва");
-    await page.locator("[data-testid=settings-tab-company]").click();
-    // этап 31: поля «Компания» подставлены из профиля компании (те же данные, что в «Хранилище»); сайт — локальное поле
+    check("вкладки: 6 кнопок (nav), все в один ряд — горизонтальная навигация, активна «Профиль»", (await page.locator("[data-testid=settings-tabs]").evaluate((el) => {
+      if (el.tagName !== "NAV") return false;
+      const btns = [...el.querySelectorAll("button")];
+      if (btns.length !== 6) return false;
+      const tops = btns.map((b) => b.getBoundingClientRect().top);
+      return Math.max(...tops) - Math.min(...tops) < 2;
+    })) === true && (await page.locator("[data-testid=settings-tab-profile]").getAttribute("aria-pressed")) === "true");
+    check("профиль: имя — логин сессии (только чтение), email — «—», часовой пояс — браузерный (тот же источник, что у часов шапки)", (await page.locator("[data-testid=settings-field-name]").inputValue()) === "Администратор" && (await page.locator("[data-testid=settings-field-name]").evaluate((el) => el.readOnly)) && (await page.locator("[data-testid=settings-field-email]").inputValue()) === "—" && (await page.locator("[data-testid=settings-field-tz]").inputValue()) === (await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone)));
+    // этап 31/35: секция «Компания» на вкладке «Профиль»; поля подставлены из профиля компании
     await page.locator("[data-testid=settings-company-name]").waitFor({ state: "visible", timeout: 8000 });
     check("компания: «Наша компания», «demo.site», о компании — из профиля", (await page.locator("[data-testid=settings-company-name]").inputValue()) === "Наша компания" && (await page.locator("[data-testid=settings-company-site]").inputValue()) === "demo.site" && (await page.locator("[data-testid=settings-company-about]").inputValue()).startsWith("Описание деятельности"));
     await page.locator("[data-testid=settings-tab-roles]").click();
@@ -238,7 +243,7 @@ async function main() {
     await page.locator("[data-testid=settings-tab-channels]").click();
     const chipAccents = await page.locator("[data-testid=settings-channel-chip]").evaluateAll((els) => els.map((e) => e.className.includes("accent")));
     check("каналы: 8 чипов, первые 3 акцентные (Telegram, WhatsApp, MAX)", (await page.locator("[data-testid=settings-channel-chip]").count()) === 8 && chipAccents[0] && chipAccents[1] && chipAccents[2] && !chipAccents[3] && (await page.locator("[data-testid=settings-channel-chip][data-channel=telegram]").innerText()).includes("Telegram"));
-    await page.locator("[data-testid=settings-tab-notifications]").click();
+    await page.locator("[data-testid=settings-tab-automation]").click();
     const sws = [0, 1, 2, 3, 4].map((i) => page.locator(`[data-testid=settings-sw-${i}]`));
     check("уведомления: 5 переключателей — первые 3 включены, «Ошибка агента» и «Итог синхронизации» (этап 20) выключены", (await sws[0].getAttribute("aria-checked")) === "true" && (await sws[1].getAttribute("aria-checked")) === "true" && (await sws[2].getAttribute("aria-checked")) === "true" && (await sws[3].getAttribute("aria-checked")) === "false" && (await sws[4].getAttribute("aria-checked")) === "false");
     await sws[3].click();
@@ -248,7 +253,7 @@ async function main() {
     // PUT тумблера летит асинхронно и reload может его отменить — сначала ждём, что сервер принял оба значения
     await waitFor(async () => { const t = (await (await fetch(BASE + "/api/notifications")).json()).toggles ?? {}; return t["Ошибка агента (КРИТИЧНО)"] === true && t["Новый лид"] === false; }, { timeout: 8000 });
     await page.reload({ waitUntil: "networkidle" });
-    await page.locator("[data-testid=settings-tab-notifications]").click();
+    await page.locator("[data-testid=settings-tab-automation]").click();
     // после reload вкладка рендерит дефолт до прихода данных с сервера — ждём сохранённое состояние, а не ассертим мгновенно
     await page.waitForFunction(() => document.querySelector("[data-testid=settings-sw-3]")?.getAttribute("aria-checked") === "true" && document.querySelector("[data-testid=settings-sw-0]")?.getAttribute("aria-checked") === "false", null, { timeout: 8000 });
     const swsAfter = [0, 1, 2, 3, 4].map((i) => page.locator(`[data-testid=settings-sw-${i}]`));
@@ -257,7 +262,7 @@ async function main() {
     await swsAfter[0].click(); // вернуть «Новый лид» в дефолт true
 
     // вкладка «Почта» (этап 21): аккаунты IMAP/SMTP, маска пароля, интервал опроса
-    await page.locator("[data-testid=settings-tab-mail]").click();
+    await page.locator("[data-testid=settings-tab-channels]").click();
     await page.waitForSelector("[data-testid=settings-mail-name]");
     await waitFor(async () => (await page.locator("main").innerText()).includes("Учётных записей нет"));
     check("этап 21 почта: пустой список и подсказка", (await page.locator("[data-testid=settings-mail-accounts]").count()) === 0 && (await page.locator("main").innerText()).includes("Учётных записей нет"));
@@ -282,7 +287,7 @@ async function main() {
     check("этап 21 почта: удаление аккаунта вместе с курсорами", (await (await fetch(BASE + "/api/mail/accounts")).json()).accounts.length === 0);
 
     // вкладка «Telegram» (этап 22): боты, маска токена, интервал опроса, флаги AI
-    await page.locator("[data-testid=settings-tab-telegram]").click();
+    await page.locator("[data-testid=settings-tab-channels]").click();
     await page.waitForSelector("[data-testid=settings-tg-name]");
     await waitFor(async () => (await page.locator("main").innerText()).includes("Ботов нет"));
     check("этап 22 telegram: пустой список и подсказка", (await page.locator("[data-testid=settings-tg-bots]").count()) === 0 && (await page.locator("main").innerText()).includes("Ботов нет"));
@@ -305,7 +310,7 @@ async function main() {
     }
     check("этап 22 telegram: флаг «Саммари» выключен и сохранён на сервере", tgSummaryOff);
     await page.reload();
-    await page.locator("[data-testid=settings-tab-telegram]").click();
+    await page.locator("[data-testid=settings-tab-channels]").click();
     await page.waitForSelector("[data-testid=settings-tg-flag-summary]");
     // после reload вкладка рендерит дефолт (включён) до прихода данных — ждём сохранённое состояние
     await page.waitForFunction(() => document.querySelector("[data-testid=settings-tg-flag-summary]")?.getAttribute("aria-checked") === "false", null, { timeout: 8000 });
@@ -322,7 +327,7 @@ async function main() {
     await waitFor(async () => (await (await fetch(BASE + "/api/telegram/bots")).json()).bots.length === 0);
     check("этап 22 telegram: удаление бота вместе с курсором", (await (await fetch(BASE + "/api/telegram/bots")).json()).bots.length === 0);
 
-    await page.locator("[data-testid=settings-tab-tariff]").click();
+    await page.locator("[data-testid=settings-tab-data]").click();
     const tariffText = await page.locator("main").innerText();
     check("тариф: «Тариф: Пробный», цены скрыты, есть выбор и сохранение (этап 7)", tariffText.includes("Тариф: Пробный") && tariffText.includes("Цены не показываются") && (await page.locator("[data-testid=settings-tariff-select]").count()) === 1 && (await page.locator("[data-testid=settings-tariff-save]").count()) === 1 && (await page.locator("[data-testid=settings-tariff-select] option").count()) === 3);
     await page.locator("[data-testid=settings-tariff-select]").selectOption("Базовый");
@@ -330,13 +335,13 @@ async function main() {
     await page.waitForFunction(() => document.querySelector("[data-testid=settings-tariff-feedback]")?.textContent?.includes("Тариф сохранён"), { timeout: 8000 });
     check("смена тарифа: «Тариф сохранён: Базовый», записан в профиле на сервере", /Тариф: Базовый/.test(await page.locator("[data-testid=settings-tariff-name]").innerText()) && (await profileOf())?.tariff === "Базовый");
     await open("/settings");
-    await page.locator("[data-testid=settings-tab-tariff]").click();
+    await page.locator("[data-testid=settings-tab-data]").click();
     check("перезагрузка: тариф «Базовый» сохранён", /Тариф: Базовый/.test(await page.locator("[data-testid=settings-tariff-name]").innerText()) && (await page.locator("[data-testid=settings-tariff-save]").isDisabled()));
     await page.locator("[data-testid=settings-tariff-select]").selectOption("Пробный");
     check("возврат к сиду: кнопка активна при изменении, «Тариф: Пробный» до сохранения", /Тариф: Пробный/.test(await page.locator("[data-testid=settings-tariff-name]").innerText()) && !(await page.locator("[data-testid=settings-tariff-save]").isDisabled()));
 
     // ================= этап 34: вкладка «Вебхуки» — входящие + выгрузка наружу
-    await page.locator("[data-testid=settings-tab-hooks]").click();
+    await page.locator("[data-testid=settings-tab-automation]").click();
     await page.waitForSelector("[data-testid=hooks-create]", { timeout: 8000 });
     check("этап 34: вкладка «Вебхуки» — две карточки, вебхуков пока нет", (await page.locator("[data-testid=hooks-create]").count()) === 1 && (await page.locator("[data-testid=outbound-controls]").count()) === 1 && (await page.locator("[data-testid=hooks-row]").count()) === 0);
     await page.locator("[data-testid=hooks-name]").fill("Заявки e2e");
@@ -629,7 +634,7 @@ async function main() {
     // этап 20: SMTP уведомлений — форма сохраняется, пароль в браузере только маской, тест-отправка честно отказывает без сервера
     await page.goto(BASE + "/settings", { waitUntil: "networkidle" });
     await page.waitForSelector("[data-testid=settings-tab-profile]", { timeout: 15000 });
-    await page.locator("[data-testid=settings-tab-notifications]").click();
+    await page.locator("[data-testid=settings-tab-automation]").click();
     await page.locator("[data-testid=settings-smtp-host]").fill("mail.test");
     await page.locator("[data-testid=settings-smtp-port]").fill("587");
     await page.locator("[data-testid=settings-smtp-user]").fill("robot@test");
@@ -639,7 +644,7 @@ async function main() {
     await page.locator("[data-testid=settings-smtp-save]").click();
     await page.waitForFunction(() => (document.querySelector("[data-testid=settings-smtp-feedback]")?.textContent ?? "").includes("SMTP сохранён"), { timeout: 8000 });
     await page.reload();
-    await page.locator("[data-testid=settings-tab-notifications]").click();
+    await page.locator("[data-testid=settings-tab-automation]").click();
     const smtpHost = await page.locator("[data-testid=settings-smtp-host]").inputValue();
     const smtpPass = await page.locator("[data-testid=settings-smtp-pass]").inputValue();
     check("этап 20: SMTP сохранён и после перезагрузки подставлен, пароль не возвращается в форму (маска не в поле)", smtpHost === "mail.test" && smtpPass === "");
@@ -675,7 +680,7 @@ async function main() {
     await page.waitForSelector("[data-testid=bell-panel]", { state: "detached" });
     // вкладка «Уведомления» показывает секцию «Шина событий» с тумблерами кодов
     await page.goto(BASE + "/settings", { waitUntil: "networkidle" });
-    await page.locator("[data-testid=settings-tab-notifications]").click();
+    await page.locator("[data-testid=settings-tab-automation]").click();
     await page.waitForSelector("[data-testid=settings-events-bus]");
     check("этап 23/34 + R4A: секция «Шина событий» в Настройках — 12 кодов с тумблерами колокольчика (включая auth.bruteforce)", (await page.locator("[data-testid=settings-events-bus] [role=switch][data-testid^=bus-bell-]").count()) === 12);
     // этап 24: тумблеров уведомлений стало 7 — добавлен «Дедлайн задачи» (включён по умолчанию)
@@ -689,7 +694,7 @@ async function main() {
 
     // этап 27: вкладка «Автоматизации» — конструктор правил «триггер → условие → действие»,
     // ручной прогон (действие + журнал), переключение, удаление
-    await page.locator("[data-testid=settings-tab-workflows]").click();
+    await page.locator("[data-testid=settings-tab-automation]").click();
     await page.waitForSelector("[data-testid=wf-list]");
     check("этап 27: вкладка «Автоматизации» — 2 демо-правила (выключены), сводка «триггер → условие → действие»", (await page.locator("[data-testid=wf-rule]").count()) === 2 && (await page.locator("[data-testid=wf-list]").innerText()).includes("→"));
     await page.locator("[data-testid=wf-new]").click();
@@ -742,7 +747,7 @@ async function main() {
     const login28 = await page.request.post(BASE + "/api/auth/login", { data: { login: "admin", password: "Password123" } });
     check("этап 28: auth-блок восстановлен, админ вошёл (200)", login28.status() === 200);
     await page.goto(BASE + "/settings", { waitUntil: "networkidle" });
-    await page.locator("[data-testid=settings-tab-api]").click();
+    await page.locator("[data-testid=settings-tab-channels]").click();
     await page.waitForSelector("[data-testid=apikey-form]");
     check("этап 28: вкладка «Открытый API» — честное пустое состояние до создания ключей", (await page.locator("[data-testid=apikey-empty]").count()) === 1);
     await page.locator("[data-testid=apikey-name]").fill("E2E-интеграция");
@@ -866,7 +871,7 @@ async function main() {
 
     // этап 24: вкладка «Календарь» — добавление CalDAV-аккаунта (пароль только маской),
     // честный отказ probe к недоступному серверу, серверный экспорт .ics
-    await page.locator("[data-testid=settings-tab-calendar]").click();
+    await page.locator("[data-testid=settings-tab-channels]").click();
     await page.waitForSelector("[data-testid=settings-caldav-empty]");
     check("этап 24: вкладка «Календарь» — честное пустое состояние до настройки", true);
     await page.locator("[data-testid=caldav-name]").fill("Тестовый CalDAV");
@@ -909,7 +914,7 @@ async function main() {
     check("этап 31: после удаления блока ai снова честная ошибка «в разработке»", repAi2.status === 503);
 
     // этап 31: биллинг-заглушка — карта (маской), счёт, QR-SVG, публичная /pay/<id> с «Я оплатил», подтверждение владельцем
-    await page.locator("[data-testid=settings-tab-billing]").click();
+    await page.locator("[data-testid=settings-tab-data]").click();
     await page.waitForSelector("[data-testid=billing-requisites]", { timeout: 8000 });
     check("этап 31: вкладка «Счета клиентам» (блок 3.3: было «Биллинг») — честное состояние до настройки карты", (await page.locator("[data-testid=billing-card-empty]").count()) === 1);
     await page.locator("[data-testid=billing-card-input]").fill("4242 4242 4242 4242");
@@ -941,7 +946,7 @@ async function main() {
     const claimRes = await fetch(BASE + "/api/billing/claim", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: invPayToken }) });
     check("этап 31: публичный claim — sent → claimed без входа в приложение", claimRes.status === 200 && (await claimRes.json()).status === "claimed");
     await page.reload({ waitUntil: "networkidle" });
-    await page.locator("[data-testid=settings-tab-billing]").click(); // после reload активная вкладка сбрасывается на «Профиль»
+    await page.locator("[data-testid=settings-tab-data]").click(); // после reload активная вкладка сбрасывается на «Профиль»
     await page.waitForSelector("[data-testid=billing-invoice]", { timeout: 8000 });
     const invStatus1 = await page.locator("[data-testid=billing-invoice-status]").first().innerText();
     check("этап 31: после отметки клиента — «Клиент отметил оплату», у владельца кнопка подтверждения", /отметил/i.test(invStatus1) && (await page.locator(`[data-testid=billing-confirm-${invNumber}]`).count()) === 1, invStatus1);

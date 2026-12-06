@@ -75,7 +75,7 @@ async function main() {
 
     // ---------- (b) «Счета клиентам»: предупреждение о старых ссылках
     await page.goto(BASE + "/settings", { waitUntil: "networkidle" });
-    await page.locator("[data-testid=settings-tab-billing]").click();
+    await page.locator("[data-testid=settings-tab-data]").click();
     await page.waitForSelector("[data-testid=billing-requisites]", { timeout: 15000 });
     const oldWarn = await page.locator("[data-testid=billing-old-links-warning]").innerText();
     check("«Счета клиентам»: предупреждение о старых ссылках /pay/INV-… с советом отправить новую", oldWarn.includes("/pay/INV-") && oldWarn.includes("токен"), oldWarn.slice(0, 120));
