@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { INTEGRATIONS } from "@/lib/mock-data/reference";
 import { MANAGED_IN_SETTINGS, managedElsewhere } from "@/lib/integrations/managed";
-import { SETTINGS_TABS, initialSettingsTab } from "@/lib/selectors/system";
+import { initialSettingsTab } from "@/lib/selectors/system";
 
 /**
  * R5, пункт 4 (консолидация интеграций): карточки-каналы, чья настройка реализована во
@@ -20,11 +20,9 @@ describe("R5 пункт 4: консолидация интеграций", () =>
     }
   });
 
-  it("вкладки deep-link существуют и подписи совпадают с вкладкой", () => {
+  it("карточки ведут на вкладку «Каналы и интеграции» (этап 35: Telegram/Календарь — секции внутри)", () => {
     for (const [id, m] of Object.entries(MANAGED_IN_SETTINGS)) {
-      const tab = SETTINGS_TABS.find((t) => t.id === m.tab);
-      expect(tab, `${id}: вкладка ${m.tab}`).toBeDefined();
-      expect(tab?.label, `${id}: подпись`).toBe(m.label);
+      expect(initialSettingsTab(m.tab), `${id}: вкладка ${m.tab}`).toBe("channels");
     }
   });
 
@@ -34,10 +32,11 @@ describe("R5 пункт 4: консолидация интеграций", () =>
     expect(managedElsewhere("nope")).toBeNull();
   });
 
-  it("initialSettingsTab: валидный tab — вкладка, неизвестный/пустой — undefined (профиль по умолчанию)", () => {
-    expect(initialSettingsTab("telegram")).toBe("telegram");
-    expect(initialSettingsTab("calendar")).toBe("calendar");
-    expect(initialSettingsTab("hooks")).toBe("hooks");
+  it("initialSettingsTab: текущий tab — вкладка, легаси — по карте этапа 35, неизвестный/пустой — undefined", () => {
+    expect(initialSettingsTab("profile")).toBe("profile");
+    expect(initialSettingsTab("telegram")).toBe("channels"); // легаси-вкладка — секция «Telegram»
+    expect(initialSettingsTab("calendar")).toBe("channels"); // легаси-вкладка — секция «Календарь»
+    expect(initialSettingsTab("hooks")).toBe("automation"); // легаси-вкладка — секция «Вебхуки»
     expect(initialSettingsTab("integrations")).toBeUndefined(); // легаси — перехватывает legacyRedirect
     expect(initialSettingsTab("nope")).toBeUndefined();
     expect(initialSettingsTab(undefined)).toBeUndefined();
