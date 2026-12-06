@@ -56,10 +56,10 @@ async function main() {
   await setTheme("light"); await go("overview");
   await page.getByRole("button", { name: "Переключить тему" }).click();
   await page.waitForSelector("[role=menu]");
-  check("inert-фон: при открытом меню корень приложения inert (дублируем aria-hidden Radix)", await page.evaluate(() => document.querySelector(".min-h-dvh").inert === true));
+  check("inert-фон: при открытом меню корень приложения inert (дублируем aria-hidden Radix)", await page.evaluate(() => document.querySelector("[data-app-root]").inert === true));
   for (const x of await axeScan()) ovBad[`меню темы ${x.id}×${x.n}`] = `${x.impact || "-"}: ${x.sample.join(" | ")}`;
   await page.keyboard.press("Escape");
-  check("inert-фон: после закрытия меню корень снова интерактивен", await page.evaluate(() => document.querySelector(".min-h-dvh").inert === false));
+  check("inert-фон: после закрытия меню корень снова интерактивен", await page.evaluate(() => document.querySelector("[data-app-root]").inert === false));
   await page.setViewportSize({ width: 375, height: 800 });
   await page.getByRole("button", { name: "Открыть меню" }).click();
   await page.waitForSelector("[role=dialog] nav");
@@ -78,12 +78,12 @@ async function main() {
       if (cs.transitionProperty !== "none" && cs.transitionDuration.split(",").some((d) => toMs(d) > 1)) loud.push("trans " + (el.className && String(el.className).split(" ")[0] || el.tagName));
     }
     return {
-      grain: getComputedStyle(document.querySelector(".grain")).display,
+      grain: document.querySelector(".grain") === null,
       aside: getComputedStyle(document.querySelector("aside")).transitionDuration,
       loud: [...new Set(loud)].slice(0, 6),
     };
   });
-  check("reduced-motion: зерно скрыто в тёмной теме", motion.grain === "none", motion.grain);
+  check("reduced-motion: зерно удалено (элемента нет в DOM)", motion.grain === true);
   check("reduced-motion: переходы сайдбара погашены", motion.aside.split(",").every((d) => (String(d).trim().endsWith("ms") ? parseFloat(d) || 0 : (parseFloat(d) || 0) * 1000) <= 1), motion.aside);
   check("reduced-motion: ни одного живого animation/transition > 1ms на /overview" + (motion.loud.length ? " [" + motion.loud.join("; ") + "]" : ""), motion.loud.length === 0);
 
