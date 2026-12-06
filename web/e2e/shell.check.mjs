@@ -159,14 +159,17 @@ async function main() {
   await page.waitForTimeout(200);
   check("⌘K: «Переключить тему» меняет тему один раз", await page.evaluate(() => document.documentElement.classList.contains("dark")));
 
-  // ---------- переключатель темы
+  // ---------- переключатель темы («Тёплая редакция», этап 3: живёт в личном меню аватара, не в шапке)
   await setTheme("light"); await go("overview");
-  await page.getByRole("button", { name: "Переключить тему" }).click();
+  check("переключатель: в шапке отдельной кнопки темы больше нет", (await page.locator("header button[aria-label='Переключить тему']").count()) === 0);
+  await page.locator("[data-testid=nav-avatar-menu]").click();
+  await page.waitForSelector("[role=menu]");
   await page.getByRole("menuitemradio", { name: "Тёмная" }).click();
-  check("переключатель: «Тёмная» ставит класс dark", await page.evaluate(() => document.documentElement.classList.contains("dark")));
+  check("переключатель: «Тёмная» в личном меню ставит класс dark", await page.evaluate(() => document.documentElement.classList.contains("dark")));
   await page.reload({ waitUntil: "networkidle" });
   check("переключатель: выбор сохраняется, после перезагрузки тёмная без мигания", (await page.evaluate(() => window.__cls)).includes("dark"));
-  await page.getByRole("button", { name: "Переключить тему" }).click();
+  await page.locator("[data-testid=nav-avatar-menu]").click();
+  await page.waitForSelector("[role=menu]");
   await page.getByRole("menuitemradio", { name: "Системная" }).click();
 
   // ---------- местные часы (раунд 3): системное время ПК и часовой пояс, «UTC» в шапке больше нет

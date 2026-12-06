@@ -54,7 +54,8 @@ async function main() {
   for (const x of await axeScan()) ovBad[`палитра ${x.id}×${x.n}`] = `${x.impact || "-"}: ${x.sample.join(" | ")}`;
   await page.keyboard.press("Escape");
   await setTheme("light"); await go("overview");
-  await page.getByRole("button", { name: "Переключить тему" }).click();
+  // тема — в личном меню аватара (этап 3); сканируем само меню темы
+  await page.locator("[data-testid=nav-avatar-menu]").click();
   await page.waitForSelector("[role=menu]");
   check("inert-фон: при открытом меню корень приложения inert (дублируем aria-hidden Radix)", await page.evaluate(() => document.querySelector("[data-app-root]").inert === true));
   for (const x of await axeScan()) ovBad[`меню темы ${x.id}×${x.n}`] = `${x.impact || "-"}: ${x.sample.join(" | ")}`;

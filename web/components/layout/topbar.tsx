@@ -5,7 +5,6 @@ import { Menu, PanelLeft, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { NotificationBell } from "@/components/layout/notification-bell";
 import { TopbarStatus } from "@/components/layout/topbar-status";
-import { ThemeToggle } from "@/components/theme/theme-toggle";
 import { LocalClock } from "@/components/layout/local-clock";
 import { useShellStats } from "@/lib/api/hooks";
 import { agentsCounterHint } from "@/lib/selectors/agents";
@@ -70,7 +69,8 @@ export function Topbar() {
         <NotificationBell label={ru.topbar.notifications} />
         {/* «Тёплая редакция»: «Состояние» из сайдбара перенесено сюда — одна точка + список каналов. */}
         <TopbarStatus />
-        <ThemeToggle />
+        {/* «Тёплая редакция» (этап 3): переключатель темы переехал в личное меню аватара
+            (sidebar-bottom, nav-theme-*); в шапке дубля больше нет. */}
         <div className="font-data flex size-8 shrink-0 items-center justify-center rounded-sm border border-border bg-muted text-xs font-semibold" role="img" aria-label={ru.topbar.demoUser}>
           {ru.topbar.demoMonogram}
         </div>
