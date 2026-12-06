@@ -116,6 +116,9 @@ async function main() {
     await page.locator("[data-testid=integrations-keys][data-int=int-api]").click();
     await page.waitForSelector("[data-testid=integrations-keys-dialog]");
     check("диалог ключей: «Ключи — REST API», честное «хранятся на сервере» без имён файлов", (await page.locator("[data-testid=integrations-keys-dialog]").innerText()).includes("Ключи — REST API") && (await page.locator("[data-testid=integrations-keys-dialog]").innerText()).includes("хранятся на сервере") && !(await page.locator("[data-testid=integrations-keys-dialog]").innerText()).includes("secrets.json"));
+    // Этап 7 «Тёплой редакции»: у диалога есть внутренние отступы — контент не прилипает к рамке
+    const dialogPad = await page.locator("[data-testid=integrations-keys-dialog]").evaluate((el) => getComputedStyle(el).paddingLeft);
+    check("диалог ключей: внутренние отступы 20px (контент не прилипает к рамке)", dialogPad === "20px", dialogPad);
     await page.locator("[data-testid=integrations-key-input][data-field=url]").fill(BASE + "/api/debug");
     await page.locator("[data-testid=integrations-keys-save]").click();
     await page.waitForSelector("[data-testid=integrations-keys-saved]", { timeout: 8000 });

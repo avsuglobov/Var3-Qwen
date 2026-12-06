@@ -22,7 +22,7 @@ export const DialogContent = React.forwardRef<HTMLDivElement, React.ComponentPro
         <DialogOverlay />
         <DialogPrimitive.Content
           ref={ref}
-          className={cn("fixed left-1/2 top-[15vh] z-50 w-[calc(100%-32px)] max-w-lg -translate-x-1/2 rounded-card border border-border bg-popover text-foreground shadow-pop", className)}
+          className={cn("fixed left-1/2 top-[15vh] z-50 w-[calc(100%-32px)] max-w-lg -translate-x-1/2 rounded-card border border-border bg-popover p-5 text-foreground shadow-pop", className)}
           {...props}
         >
           {children}
