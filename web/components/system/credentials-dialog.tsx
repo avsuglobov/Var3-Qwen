@@ -107,11 +107,11 @@ export function CredentialsDialog({
   return (
     <Dialog open={open} onOpenChange={(next) => (next ? onOpenChange(true) : close())}>
       <DialogContent className="max-w-md" data-testid="integrations-keys-dialog" aria-describedby={undefined}>
-        <DialogTitle className="flex items-center gap-2">
+        <DialogTitle className="flex items-center gap-2 pr-8">
           <KeyRound className="size-4 text-muted-foreground" aria-hidden />
           Ключи — {integration.name}
         </DialogTitle>
-        <DialogDescription className="text-xs">
+        <DialogDescription className="pr-8 text-xs">
           Ключи хранятся на сервере приложения и не отдаются в браузер целиком: у секретных
           полей видна только маска. Запросы к внешнему сервису выполняет сервер приложения.
         </DialogDescription>
@@ -140,7 +140,7 @@ export function CredentialsDialog({
         ))}
 
         {isAmocrm ? (
-          <div className="mt-3 rounded-sm border border-input p-3" data-testid="integrations-oauth-block">
+          <div className="mt-3 rounded-sm bg-muted p-3" data-testid="integrations-oauth-block">
             <p className="text-xs text-muted-foreground">
               Первичная выдача токена по коду авторизации: в настройках интеграции amoCRM укажите redirect URI{" "}
               <code className="break-all">{callbackUri ?? "…"}</code>

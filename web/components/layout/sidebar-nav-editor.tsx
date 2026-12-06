@@ -474,8 +474,8 @@ export function NavEditControls({ collapsed = false }: { collapsed?: boolean }) 
       </div>
       <Dialog open={confirm} onOpenChange={setConfirm}>
         <DialogContent>
-          <DialogTitle>Вернуть меню по умолчанию?</DialogTitle>
-          <DialogDescription>Порядок групп и пунктов и их названия будут сброшены на этом устройстве и на сервере.</DialogDescription>
+          <DialogTitle className="pr-8">Вернуть меню по умолчанию?</DialogTitle>
+          <DialogDescription className="pr-8">Порядок групп и пунктов и их названия будут сброшены на этом устройстве и на сервере.</DialogDescription>
           <div className="mt-4 flex justify-end gap-2">
             <Button variant="ghost" size="sm" onClick={() => setConfirm(false)}>
               Отмена
