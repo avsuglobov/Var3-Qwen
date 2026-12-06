@@ -1,32 +1,26 @@
 "use client";
 
 import Link from "next/link";
-import { LogOut, SlidersHorizontal } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { LogOut, Settings } from "lucide-react";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useAuthStatus, useLogout } from "@/lib/api/hooks";
 import { TRIAL_DAYS } from "@/lib/config";
 import { userRoleLabel } from "@/lib/constants";
-import { formatLocalHM } from "@/lib/clock";
+import { sectionAllowedForRole } from "@/lib/selectors/nav-indicators";
 import { useNavIndicators } from "@/lib/hooks/use-nav-indicators";
 import { ru } from "@/lib/i18n/ru";
 import { useUi } from "@/lib/stores/ui-store";
 import { cn } from "@/lib/utils";
 
 /**
- * Нижний блок сайдбара (R6, блок B), закреплён границей сверху:
- *  a. «Состояние» — четыре пилюли каналов (ИИ, Telegram, Почта, CRM); точка 8 px: ok — status,
- *     error — critical, idle/unknown — muted. Состояние не только цветом: при error пилюля
- *     содержит слово «ошибка», у остальных состояние и время — в title и aria-label
- *     («Связь OK · 10:42»). Переходы: ИИ и CRM → «Интеграции» (карточки провайдера и amoCRM),
- *     Telegram → «Настройки → Telegram», Почта → «Настройки → Почта» (каналы настраиваются
- *     там после раунда 5 — маршрут честный, не выдуманный). Состояния не пришли — пилюли нет;
- *     роль без доступа к разделу — текст без ссылки.
- *  b. «Настройка: N из M» — прогресс 6 px токеном primary и ссылка «Дальше: <шаг> →» на маршрут
+ * Нижний блок сайдбара («Тёплая редакция»), закреплён границей сверху:
+ *  a. «Настройка: N из M» — прогресс 6 px токеном primary и ссылка «Дальше: <шаг> →» на маршрут
  *     первого невыполненного шага (маршрута нет — текст без ссылки). Скрыта при N = M.
- *  c. «Пробный период · N дн.» и ссылка «Тариф» (единственное место — дубль из шапки убран).
- *  d. Профиль: аватар с инициалами, логин, роль из USER_ROLES; иконки «Настроить меню»
- *     (существующий режим редактирования) и «Выйти». Свёрнутый режим: колонка точек состояния
- *     и аватар, без текстов и кнопок редактирования.
+ *  b. «Пробный период · N дн.» и ссылка «Тариф».
+ *  c. Личное меню (аватар): «Настройки» (кроме наблюдателя), «Справка» (пункт «Справка»
+ *     больше не живёт в меню разделов), «Настроить меню», «Выйти». Блок «Состояние» каналов
+ *     перенесён из сайдбара в точку состояния в шапке (topbar-status) — дублей нет.
+ * Свёрнутый режим: только аватар; личное меню доступно и оттуда.
  */
 export function SidebarBottom({ collapsed = false, onNavigate }: { collapsed?: boolean; onNavigate?: () => void }) {
   const indicators = useNavIndicators();
@@ -34,80 +28,19 @@ export function SidebarBottom({ collapsed = false, onNavigate }: { collapsed?: b
   const logout = useLogout();
   const setNavEditing = useUi((s) => s.setNavEditing);
   const user = auth.data?.user;
+  const role = user?.role ?? "admin";
   const name = user?.login ?? ru.topbar.demoUser;
-  const role = userRoleLabel(user?.role ?? "admin");
+  const roleLabel = userRoleLabel(role);
   const initials = name.slice(0, 2).toUpperCase();
   const setup = indicators.setup;
   const setupDone = setup !== null && setup.done >= setup.total;
-
-  const pills: { key: "ai" | "telegram" | "mail" | "crm"; label: string; href: string | null }[] = [
-    { key: "ai", label: ru.sidebar.statusAi, href: "/integrations" },
-    { key: "telegram", label: ru.sidebar.statusTelegram, href: "/settings?tab=telegram" },
-    { key: "mail", label: ru.sidebar.statusMail, href: "/settings?tab=mail" },
-    { key: "crm", label: ru.sidebar.statusCrm, href: "/integrations" }
-  ];
-
-  const dotClass = (state: string) => (state === "ok" ? "bg-status" : state === "error" ? "bg-critical" : "bg-muted-foreground");
-  const timeText = (at: number | null) => (at === null ? "" : ` · ${formatLocalHM(String(at))}`);
-  const statusHint = (state: string, reason: string, at: number | null) =>
-    `${state === "ok" ? reason : state === "error" ? `Ошибка: ${reason}` : reason}${timeText(at)}`;
+  const canOpenSettings = sectionAllowedForRole(role, "settings");
 
   return (
     <div className="shrink-0 border-t border-border" data-testid="nav-bottom">
       {!collapsed ? (
         <>
-          {/* a. Состояние каналов */}
-          {indicators.status.ai || indicators.status.telegram || indicators.status.mail || indicators.status.crm ? (
-            <div className="px-3 pt-3">
-              <div className="section-label pb-1.5">{ru.sidebar.statusTitle}</div>
-              <div className="flex flex-wrap gap-1.5" data-testid="nav-status-row">
-                {pills.map((p) => {
-                  const st = indicators.status[p.key];
-                  if (!st) return null;
-                  const hint = statusHint(st.state, st.reason, st.lastCheckAt);
-                  const isError = st.state === "error";
-                  // Доступное имя пилюли — из содержимого («Почта ошибка» при сбое): видимый текст
-                  // входит в имя без искажений (axe label-content-name-mismatch); состояние и время —
-                  // в title (подсказка). При ok/точка + подпись: состояние читается из title при наведении
-                  // и из data-state тестами.
-                  const body = (
-                    <>
-                      <span className={cn("size-2 shrink-0 rounded-chip", dotClass(st.state))} aria-hidden />
-                      <span className="min-w-0 truncate">{p.label}</span>
-                      {isError ? <span className="shrink-0 text-critical-text">{ru.sidebar.statusError}</span> : null}
-                    </>
-                  );
-                  return p.href ? (
-                    <Link
-                      key={p.key}
-                      href={p.href}
-                      onClick={onNavigate}
-                      className="transition-ui inline-flex h-6 min-w-0 max-w-full items-center gap-1.5 rounded-chip border border-border bg-card px-2 text-xs text-muted-foreground hover:border-border-strong hover:text-foreground"
-                      title={hint}
-                      data-testid="nav-status"
-                      data-channel={p.key}
-                      data-state={st.state}
-                    >
-                      {body}
-                    </Link>
-                  ) : (
-                    <span
-                      key={p.key}
-                      className="inline-flex h-6 min-w-0 max-w-full items-center gap-1.5 rounded-chip border border-border bg-card px-2 text-xs text-muted-foreground"
-                      title={hint}
-                      data-testid="nav-status"
-                      data-channel={p.key}
-                      data-state={st.state}
-                    >
-                      {body}
-                    </span>
-                  );
-                })}
-              </div>
-            </div>
-          ) : null}
-
-          {/* b. Настройка: N из M (скрыта при N = M) */}
+          {/* a. Настройка: N из M (скрыта при N = M) */}
           {setup && !setupDone ? (
             <div className="px-3 pt-3" data-testid="nav-setup">
               <div className="flex items-center justify-between gap-2 text-[13px]">
@@ -137,7 +70,7 @@ export function SidebarBottom({ collapsed = false, onNavigate }: { collapsed?: b
             </div>
           ) : null}
 
-          {/* c. Пробный период · Тариф */}
+          {/* b. Пробный период · Тариф */}
           <div className="flex items-center justify-between gap-2 px-3 pt-3 text-[13px] text-muted-foreground" data-testid="nav-trial">
             <span className="min-w-0 truncate">
               {ru.topbar.trial} · {TRIAL_DAYS} {ru.topbar.trialDays}
@@ -147,54 +80,62 @@ export function SidebarBottom({ collapsed = false, onNavigate }: { collapsed?: b
             </Link>
           </div>
         </>
-      ) : (
-        /* Свёрнутый: колонка точек состояния */
-        indicators.status.ai || indicators.status.telegram || indicators.status.mail || indicators.status.crm ? (
-          <div className="flex flex-col items-center gap-1.5 pt-3" data-testid="nav-status-dots">
-            {pills.map((p) => {
-              const st = indicators.status[p.key];
-              if (!st) return null;
-              return (
-                <span
-                  key={p.key}
-                  className={cn("size-2 rounded-chip", dotClass(st.state))}
-                  role="img"
-                  aria-label={`${p.label}: ${statusHint(st.state, st.reason, st.lastCheckAt)}`}
-                  title={`${p.label}: ${statusHint(st.state, st.reason, st.lastCheckAt)}`}
-                  data-testid="nav-status-dot"
-                  data-channel={p.key}
-                  data-state={st.state}
-                />
-              );
-            })}
-          </div>
-        ) : null
-      )}
+      ) : null}
 
-      {/* d. Профиль */}
-      <div className={cn("flex items-center gap-2.5 px-3 py-3", collapsed && "justify-center px-0")} data-testid="nav-profile">
-        <div
-          className="font-data flex size-8 shrink-0 items-center justify-center rounded-[8px] bg-accent-soft text-xs font-semibold text-primary"
-          role="img"
-          aria-label={`${name}, ${role}`}
-          data-testid="nav-avatar"
-        >
-          {initials}
-        </div>
-        {!collapsed ? (
-          <>
-            <div className="min-w-0 flex-1 leading-tight">
-              <div className="truncate text-[13px] font-medium">{name}</div>
-              <div className="truncate text-xs text-muted-foreground">{role}</div>
-            </div>
-            <Button variant="ghost" size="icon" className="size-8 shrink-0" aria-label={ru.sidebar.editMenu} title={ru.sidebar.editMenu} data-testid="nav-edit-menu" onClick={() => setNavEditing(true)}>
-              <SlidersHorizontal className="size-4" aria-hidden />
-            </Button>
-            <Button variant="ghost" size="icon" className="size-8 shrink-0" aria-label={ru.sidebar.logout} title={ru.sidebar.logout} data-testid="nav-logout" onClick={() => logout.mutate()}>
-              <LogOut className="size-4" aria-hidden />
-            </Button>
-          </>
-        ) : null}
+      {/* c. Личное меню на аватаре: Настройки · Справка · Настроить меню · Выйти */}
+      <div className={cn("flex items-center px-3 py-3", collapsed && "justify-center px-0")} data-testid="nav-profile">
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              className="transition-ui flex items-center gap-2.5 rounded-sm outline-offset-2 hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+              // имя — из содержимого (name и роль видимым текстом; в свёрнутом виде — sr-only):
+              // явный aria-label «Личное меню: …» не совпадает с видимым текстом
+              // (axe label-content-name-mismatch), поэтому подсказка — в title.
+              title={ru.sidebar.personalMenu}
+              aria-haspopup="menu"
+              data-testid="nav-avatar-menu"
+            >
+              <span
+                className="font-data flex size-8 shrink-0 items-center justify-center rounded-[8px] bg-accent-soft text-xs font-semibold text-primary"
+                aria-hidden
+                data-testid="nav-avatar"
+              >
+                {initials}
+              </span>
+              {!collapsed ? (
+                <span className="min-w-0 flex-1 leading-tight text-left">
+                  <span className="block truncate text-[13px] font-medium">{name}</span>
+                  <span className="block truncate text-xs text-muted-foreground">{roleLabel}</span>
+                </span>
+              ) : (
+                <span className="sr-only">{name}, {roleLabel}</span>
+              )}
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align={collapsed ? "center" : "start"} className="w-48">
+            {canOpenSettings ? (
+              <DropdownMenuItem asChild>
+                <Link href="/settings" onClick={onNavigate} data-testid="nav-personal-settings">
+                  <Settings className="mr-2 size-4" aria-hidden />
+                  {ru.sidebar.personalSettings}
+                </Link>
+              </DropdownMenuItem>
+            ) : null}
+            <DropdownMenuItem asChild>
+              <Link href="/help" onClick={onNavigate} data-testid="nav-personal-help">
+                {ru.sidebar.personalHelp}
+              </Link>
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => setNavEditing(true)} data-testid="nav-personal-edit-menu">
+              {ru.sidebar.editMenu}
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => logout.mutate()} data-testid="nav-personal-logout">
+              <LogOut className="mr-2 size-4" aria-hidden />
+              {ru.sidebar.logout}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
     </div>
   );

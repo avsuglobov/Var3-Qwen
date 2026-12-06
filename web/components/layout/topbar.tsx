@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Menu, PanelLeft, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { NotificationBell } from "@/components/layout/notification-bell";
+import { TopbarStatus } from "@/components/layout/topbar-status";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
 import { LocalClock } from "@/components/layout/local-clock";
 import { useShellStats } from "@/lib/api/hooks";
@@ -67,6 +68,8 @@ export function Topbar() {
             здесь дубля больше нет, показывается один раз. */}
 
         <NotificationBell label={ru.topbar.notifications} />
+        {/* «Тёплая редакция»: «Состояние» из сайдбара перенесено сюда — одна точка + список каналов. */}
+        <TopbarStatus />
         <ThemeToggle />
         <div className="font-data flex size-8 shrink-0 items-center justify-center rounded-sm border border-border bg-muted text-xs font-semibold" role="img" aria-label={ru.topbar.demoUser}>
           {ru.topbar.demoMonogram}

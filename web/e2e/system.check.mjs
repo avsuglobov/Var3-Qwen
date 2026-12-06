@@ -559,22 +559,19 @@ async function main() {
     await page.waitForFunction(() => document.querySelector("[data-testid=nav-profile]")?.innerText.includes("Наблюдатель"), null, { timeout: 8000 });
     const diag = {
       profile: (await page.locator("[data-testid=nav-profile]").innerText()).replace(/\n/g, " | ").slice(0, 80),
-      statusRow: await page.locator("[data-testid=nav-status-row]").count(),
-      statusDots: await page.locator("[data-testid=nav-status-dot]").count(),
+      topbarStatus: await page.locator("[data-testid=topbar-status]").count(),
       pills: await page.locator("[data-testid=nav-pill]").evaluateAll((els) => els.map((e) => e.closest("[data-testid=nav-item]")?.getAttribute("data-nav-id") + "=" + e.textContent))
     };
     // коллекции для счётчиков доезжают после auth-запроса: ждём отрисовки сайдбара по данным,
-    // затем сверяем пилюли с ожидаемыми из коллекций (один предикат — countDialogsNew/countDocsPending)
+    // затем сверяем бейджи с ожидаемыми из коллекций (один предикат — countDialogsNeedHuman)
     await page.waitForTimeout(1500);
-    const viewerData = await page.evaluate(() => Promise.all(["conversations", "emails", "tg-messages", "documents"].map((r) => fetch(`/api/collections/${r}`).then((x) => x.json()))));
-    const expectDialogsNew = viewerData[0].filter((c) => (c.status ?? "Новое") === "Новое").length
-      + viewerData[1].filter((e) => e.status === "Новое").length
-      + viewerData[2].filter((m) => m.status === "Новое").length;
-    const expectPending = viewerData[3].filter((d) => d.status === "pending").length;
+    const viewerData = await page.evaluate(() => Promise.all(["conversations", "emails", "tg-messages"].map((r) => fetch(`/api/collections/${r}`).then((x) => x.json()))));
+    const expectNeedHuman = viewerData[0].filter((c) => c.mode === "human" && (c.status ?? "Новое") !== "Обработано").length
+      + viewerData[1].filter((m) => (m.responder ?? "ai") === "human" && m.status !== "Обработано").length
+      + viewerData[2].filter((m) => (m.responder ?? "ai") === "human" && m.status !== "Обработано").length;
     const viewerPills = await page.locator("[data-testid=nav-pill]").evaluateAll((els) => els.map((e) => ({ item: e.closest("[data-testid=nav-item]")?.getAttribute("data-nav-id"), text: e.textContent })));
-    const dialogsPillOk = expectDialogsNew === 0 ? !viewerPills.some((p) => p.item === "dialogs") : viewerPills.some((p) => p.item === "dialogs" && p.text === String(expectDialogsNew));
-    const docsPillOk = expectPending === 0 ? !viewerPills.some((p) => p.item === "docs") : viewerPills.some((p) => p.item === "docs" && p.text === String(expectPending));
-    check("R6 D: viewer — пилюли состояний каналов не отдаются (фильтр по роли), счётчики читаемых разделов из данных", (await page.locator("[data-testid=nav-status-row]").count()) === 0 && dialogsPillOk && docsPillOk, JSON.stringify({ viewerPills, expectDialogsNew, expectPending }));
+    const dialogsPillOk = expectNeedHuman === 0 ? !viewerPills.some((p) => p.item === "dialogs") : viewerPills.some((p) => p.item === "dialogs" && p.text === String(expectNeedHuman));
+    check("R6 D: viewer — точка состояния каналов в шапке не отдаётся (фильтр по роли), бейдж читаемого раздела из данных", diag.topbarStatus === 0 && dialogsPillOk, JSON.stringify({ viewerPills, expectNeedHuman, topbarStatus: diag.topbarStatus }));
     // R6 D (находка блока D): journal/секреты/автосинк интеграций — manager+; viewer получает 403
     const viewerApi = await page.evaluate(() => Promise.all([
       fetch("/api/integrations/runs").then((r) => r.status),
