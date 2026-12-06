@@ -54,9 +54,12 @@ async function prepareEnvA({ users = true, demo = true } = {}) {
   check(`среда подготовлена (demo=${demo}, users=${users})`, true);
 }
 
-/* ---------- P1: все разделы и вкладки, обе темы, 1440, admin, среды A и B ---------- */
-const SECTION_IDS = ["overview", "agents", "dialogs", "crm", "leads", "docs", "calendar", "tasks", "storage", "team", "supply", "training", "analytics", "integrations", "help"];
-const SETTINGS_TABS = ["profile", "company", "roles", "channels", "notifications", "mail", "telegram", "calendar", "workflows", "api", "hooks", "security", "billing", "tariff", "data"];
+/* ---------- P1: все разделы и вкладки, обе темы, 1440, admin, среды A и B ----------
+   Этап 8 «Тёплой редакции»: списки синхронизированы с новой навигацией — 7 главных + «Ещё»
+   (lib/nav.ts, этап 2) и 6 вкладок «Настроек» (SETTINGS_TABS lib/selectors/system.ts, этап 4);
+   старые URL (leads, docs, calendar, team) редиректят, отдельные снимки не нужны. */
+const SECTION_IDS = ["overview", "agents", "dialogs", "crm", "tasks", "storage", "analytics", "supply", "training", "integrations", "settings", "help"];
+const SETTINGS_TABS = ["profile", "roles", "channels", "automation", "security", "data"];
 
 async function shotSectionDefaults(page, env, { sizes = ["d1440"], role = "admin" } = {}) {
   for (const id of SECTION_IDS) {
@@ -549,7 +552,23 @@ async function phaseP1a() {
   reportResults("P1a");
 }
 
-const PHASES = { p1: phaseP1, p1a: phaseP1a, p2: phaseP2, p3: phaseP3, p4: phaseP4, p5: phaseP5 };
+/* P1b — вторая половина P1 (среда B, пустые состояния) отдельным запуском: p1 целиком
+   не помещается в таймаут-бюджет, разбивка p1a/p1b ничего не меняет по покрытию. */
+async function phaseP1b() {
+  await prepareEnvA({ users: false, demo: false });
+  saveData(ENV.B);
+  const browser = await newBrowser();
+  const page = await newPage(browser);
+  await adminSession(page);
+  check("сессия админа (среда B): каркас виден, гейта нет", (await page.locator("[data-testid=auth-gate]").count()) === 0 && (await page.locator("aside").count()) === 1);
+  await shotSectionDefaults(page, "B");
+  await flushRows("p1b");
+  await browser.close();
+  stopServer();
+  reportResults("P1b");
+}
+
+const PHASES = { p1: phaseP1, p1a: phaseP1a, p1b: phaseP1b, p2: phaseP2, p3: phaseP3, p4: phaseP4, p5: phaseP5 };
 const phase = PHASES[process.argv[2]?.toLowerCase?.()];
 if (!phase) { console.error("фаза не найдена: " + process.argv[2]); process.exit(1); }
 phase().catch((e) => { console.error("фаза упала:", e); stopServer(); process.exit(1); });
