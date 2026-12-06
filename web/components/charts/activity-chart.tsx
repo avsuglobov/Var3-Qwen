@@ -21,7 +21,9 @@ function ChartTooltip({ active, payload, label }: TooltipContentProps) {
   );
 }
 
-/** Столбчатая диаграмма активности. Цвета — только токены (CSS-переменные); текстовая таблица-дублёр для скринридеров. */
+/** Столбчатая диаграмма активности. Цвета — только токены (CSS-переменные); текстовая таблица-дублёр для скринридеров.
+ *  Ось Y — только целые деления (allowDecimals=false, этап 6 «Тёплой редакции»): сообщения считаются
+ *  штуками, дробные промежуточные деления (0.5, 1.5) на оси количества — выдуманная точность. */
 export function ActivityChart({ data }: { data: ActivityPoint[] }) {
   const reduced = useReducedMotion();
   return (
@@ -31,7 +33,7 @@ export function ActivityChart({ data }: { data: ActivityPoint[] }) {
           <BarChart data={data} margin={{ top: 16, right: 8, left: -12, bottom: 0 }} barGap={4} accessibilityLayer={false}>
             <CartesianGrid vertical={false} stroke="var(--border)" />
             <XAxis dataKey="day" tickLine={false} axisLine={{ stroke: "var(--border)" }} tick={{ fill: "var(--muted-foreground)", fontSize: 12 }} />
-            <YAxis tickLine={false} axisLine={false} width={40} tick={{ fill: "var(--muted-foreground)", fontSize: 12 }} />
+            <YAxis tickLine={false} axisLine={false} width={40} allowDecimals={false} tick={{ fill: "var(--muted-foreground)", fontSize: 12 }} />
             <Tooltip cursor={{ fill: "var(--accent-soft)" }} content={ChartTooltip} />
             <Bar dataKey="ai" name="ИИ" fill="var(--primary)" radius={[2, 2, 0, 0]} isAnimationActive={!reduced} />
             <Bar dataKey="human" name="Человек" fill="var(--chart-human)" radius={[2, 2, 0, 0]} isAnimationActive={!reduced} />
