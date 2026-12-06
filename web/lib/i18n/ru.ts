@@ -17,7 +17,7 @@ export const ru = {
     loading: "—"
   },
   theme: { label: "Тема оформления", light: "Светлая", dark: "Тёмная", system: "Системная", toggle: "Переключить тему" },
-  nav: { label: "Основная навигация", drawerTitle: "Меню" },
+  nav: { label: "Основная навигация", drawerTitle: "Меню", tabbar: "Нижняя навигация", tabbarMenu: "Меню" },
   sidebar: {
     create: "Создать",
     createLead: "Лид",

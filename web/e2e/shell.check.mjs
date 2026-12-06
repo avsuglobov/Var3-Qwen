@@ -315,6 +315,21 @@ async function main() {
   check("мобильный: пункт меню ведёт в раздел и закрывает drawer", (await page.locator("[role=dialog]").count()) === 0);
   await page.getByRole("button", { name: "Открыть меню" }).click(); await page.waitForSelector("[role=dialog]"); await page.keyboard.press("Escape");
   check("мобильный: Esc закрывает drawer; overflow нет", (await page.locator("[role=dialog]").count()) === 0 && (await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)));
+
+  // ---------- этап 8 «Тёплой редакции»: нижняя панель навигации (<lg): 5 пунктов, Меню открывает drawer
+  await go("overview");
+  const tabLabels = await page.locator("[data-testid=mobile-tabbar]").innerText();
+  check("мобильный: нижняя панель — 5 пунктов (Обзор, Диалоги, CRM, Задачи, Меню)", (await page.locator("[data-testid=mobile-tabbar] a, [data-testid=mobile-tabbar] button").count()) === 5 && /Обзор/.test(tabLabels) && /Диалоги/.test(tabLabels) && /CRM/.test(tabLabels) && /Задачи/.test(tabLabels) && /Меню/.test(tabLabels));
+  check("мобильный: активный раздел «Обзор» помечен aria-current=true на панели", (await page.locator("[data-testid=tabbar-overview]").getAttribute("aria-current")) === "true");
+  const tabbarH = await page.locator("[data-testid=mobile-tabbar]").evaluate((el) => el.getBoundingClientRect().height);
+  check("мобильный: высота панели 56px, пункт ≥44px по касанию", tabbarH === 56 && (await page.locator("[data-testid=tabbar-crm]").evaluate((el) => el.getBoundingClientRect().height)) >= 44);
+  await page.locator("[data-testid=tabbar-dialogs]").click(); await page.waitForURL("**/dialogs");
+  check("мобильный: «Диалоги» на панели ведёт в раздел и становится активной", page.url().endsWith("/dialogs") && (await page.locator("[data-testid=tabbar-dialogs]").getAttribute("aria-current")) === "true" && !(await page.locator("[data-testid=tabbar-overview]").getAttribute("aria-current")));
+  await page.locator("[data-testid=tabbar-menu]").click(); await page.waitForSelector("[role=dialog] nav");
+  check("мобильный: «Меню» на панели открывает drawer с полным меню", (await page.locator("[role=dialog] nav").count()) === 1);
+  await page.keyboard.press("Escape"); await page.waitForFunction(() => !document.querySelector("[role=dialog]"));
+  await page.setViewportSize({ width: 1440, height: 900 }); await go("overview");
+  check("десктоп: нижняя панель скрыта (lg:)", !(await page.locator("[data-testid=mobile-tabbar]").isVisible()));
   await page.setViewportSize({ width: 768, height: 900 }); await go("crm");
   check("планшет 768: нет overflow", await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
 

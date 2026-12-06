@@ -3,6 +3,7 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { CommandPalette } from "@/components/layout/command-palette";
+import { MobileTabbar } from "@/components/layout/mobile-tabbar";
 import { SidebarBody } from "@/components/layout/sidebar";
 import { Topbar } from "@/components/layout/topbar";
 import { AuthGate } from "@/components/system/auth-gate";
@@ -56,10 +57,14 @@ function Shell({ children }: { children: ReactNode }) {
 
       <div className="flex h-full min-w-0 flex-1 flex-col">
         <Topbar />
-        {/* Прокрутка — строго внутри области контента: шапка и сайдбар всегда на месте. */}
+        {/* Прокрутка — строго внутри области контента: шапка и сайдбар всегда на месте.
+            Этап 8: на мобильных снизу живёт панель навигации — контент получает отступ,
+            чтобы панель не накрывала последний блок. */}
         <main id="main" tabIndex={-1} className="app-main min-w-0 flex-1 overflow-y-auto outline-none">
-          <div className="mx-auto w-full min-w-0 max-w-[var(--content-max)] px-6 py-7 lg:px-8">{children}</div>
+          <div className="mx-auto w-full min-w-0 max-w-[var(--content-max)] px-6 pb-[72px] py-7 lg:px-8 lg:pb-0">{children}</div>
         </main>
+        {/* Этап 8 «Тёплой редакции»: нижняя панель — 5 пунктов (Обзор, Диалоги, CRM, Задачи, Меню), <lg */}
+        <MobileTabbar />
       </div>
 
       <CommandPalette />
