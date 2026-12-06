@@ -280,7 +280,8 @@ function SalesSection({ leads, convs, agents }: { leads: ReturnType<typeof useLe
                 <span key={slug} className="inline-flex items-center gap-1">
                   <a className="transition-ui inline-flex min-h-6 items-center underline decoration-dotted hover:text-foreground" href={`/api/export/${slug}?format=csv`} download data-testid={`sales-export-${slug}-csv`}>{label} CSV</a>
                   <span aria-hidden>·</span>
-                  <a className="underline decoration-dotted hover:text-foreground" href={`/api/export/${slug}?format=xlsx`} download data-testid={`sales-export-${slug}-xlsx`}>XLSX</a>
+                  {/* Зона нажатия ≥24px (этап 9 «Тёплой редакции», находка аудита) — как у CSV-ссылок рядом. */}
+                  <a className="transition-ui inline-flex min-h-6 items-center underline decoration-dotted hover:text-foreground" href={`/api/export/${slug}?format=xlsx`} download data-testid={`sales-export-${slug}-xlsx`}>XLSX</a>
                 </span>
               ))}
             </div>

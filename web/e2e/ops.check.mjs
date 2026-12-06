@@ -159,6 +159,9 @@ async function main() {
     check("этап 25: конверсии — 3 перехода с процентами", (await page.locator("[data-testid=sales-conversions] > div").count()) === 3 && /%/.test(await page.locator("[data-testid=sales-conversions]").innerText()));
     check("этап 25: активность менеджеров — строки по агентам (5 демо-агентов), колонки диалогов и ответов человека", (await page.locator("[data-testid=sales-activity-row]").count()) === 5 && (await page.locator("[data-testid=sales-activity]").innerText()).includes("ДИАЛОГОВ") && (await page.locator("[data-testid=sales-activity]").innerText()).includes("ОТВЕТОВ ЧЕЛОВЕКА"));
     check("этап 25: ссылки экспорта — 8 (4 коллекции × CSV/XLSX)", (await page.locator("[data-testid^=sales-export-]").count()) === 8, "count=" + String(await page.locator("[data-testid^=sales-export-]").count()));
+    // Этап 9 «Тёплой редакции» (находка аудита): зона нажатия ссылок выгрузки ≥24px — не только у CSV
+    const expHeights = await page.evaluate(() => [...document.querySelectorAll("[data-testid^=sales-export-]")].map((a) => Math.round(a.getBoundingClientRect().height)));
+    check("этап 9: у всех ссылок экспорта зона нажатия ≥24px", expHeights.length === 8 && expHeights.every((h) => h >= 24), JSON.stringify(expHeights));
     const expCsv = await page.request.get(BASE + "/api/export/leads?format=csv");
     const expCsvBuf = await expCsv.body();
     const expCsvText = expCsvBuf.toString("utf8");

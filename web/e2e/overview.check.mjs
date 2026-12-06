@@ -127,6 +127,8 @@ async function main() {
     const domMap = Object.fromEntries(domTasks.map((r) => [r.label, r.v]));
     check("задачи: активные/на сегодня/просроченные из данных (строки YYYY-MM-DD)", domMap["Активные"] === expTasks.active && domMap["На сегодня"] === expTasks.today && domMap["Просрочено"] === expTasks.overdue, JSON.stringify({ domMap, expTasks }));
     check("задачи: переход «Открыть задачи →»", (await page.locator("[data-testid=tasks-link]").getAttribute("href")) === "/tasks");
+    // Этап 9 «Тёплой редакции» (находка аудита): зона нажатия ≥24px — как у ссылок соседних карточек
+    check("этап 9: у «Открыть задачи →» зона нажатия ≥24px", (await page.locator("[data-testid=tasks-link]").evaluate((el) => el.getBoundingClientRect().height)) >= 24);
 
     // ---------- empty
     await reset(); await importSnapshot({ version: 1, LEADS: [], DOCUMENTS: [], CONVERSATIONS: [], ONBOARDING: [] }); await open();
