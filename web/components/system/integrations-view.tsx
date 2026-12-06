@@ -41,6 +41,10 @@ const INTEGRATION_ICON: Record<string, typeof FileText> = {
  * Этап 14: у интеграций с адаптерами тумблер «Автосинхронизация (15 мин)» включает/выключает
  * серверный планировщик для карточки (состояние в .data/secrets.json), прогоны планировщика
  * в журнале помечены припиской «(авто)».
+ * Этап 5 «Тёплой редакции»: карточки — по паттерну карточек сотрудников (шапка: иконка-плашка,
+ * название, бейджи состояния; футер с мета-статусом журнала и действием выровнен по сетке
+ * через mt-auto и верхнюю границу). Бейдж подключения показывается только у карточек с
+ * тумблером; «Управление в „Настройках"» в футере убрано — дублировало бейдж шапки.
  */
 export function IntegrationsView() {
   const integrationsQ = useIntegrations();
@@ -263,26 +267,38 @@ function IntegrationCard({
   return (
     // Не используем opacity для приглушения карточки без адаптера: полупрозрачность снижает
     // контраст всех текстов ниже WCAG AA (a11y-аудит R4). Состояние показываем пунктирной
-    // рамкой, бейджем и суффиксом при полном контрасте: «В разработке» — у ещё не
+    // рамкой и бейджем в шапке при полном контрасте: «В разработке · Скоро» — у ещё не
     // реализованных, «В настройках» — у каналов, управление которыми живёт в «Настройках».
     <Card className={cn("h-full", !available && "border-dashed")} data-testid="integrations-card" data-int={item.id}>
-      <CardContent className="flex h-full flex-col gap-2.5">
-        <div className="flex min-w-0 items-center gap-2">
-          <Icon className="size-5 shrink-0 text-muted-foreground" aria-hidden />
-          <span className="min-w-0 truncate text-sm font-semibold">
-            {item.name}
-            {available || managed ? "" : " · Скоро"}
+      <CardContent className="flex h-full flex-col gap-3">
+        {/* Шапка по паттерну карточек сотрудников (этап 5 «Тёплой редакции»): иконка-плашка,
+            название, под ним — бейджи состояния. Бейдж подключения — только там, где он
+            честный: у карточек с тумблером (адаптер или заглушка); у каналов «В настройках»
+            бейджа подключения нет — их состояние задаётся в «Настройках», не здесь. */}
+        <div className="flex min-w-0 items-start gap-3">
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-sm bg-muted" aria-hidden>
+            <Icon className="size-4 text-muted-foreground" />
           </span>
-          {managed ? (
-            <Badge variant="outline" className="shrink-0 text-xs" data-testid="integrations-managed" data-int={item.id}>
-              В настройках
-            </Badge>
-          ) : !available ? (
-            <Badge variant="outline" className="shrink-0 text-xs">В разработке</Badge>
-          ) : null}
-          <span className="flex-1" aria-hidden />
+          <div className="min-w-0 flex-1">
+            <h2 className="truncate text-[14px] font-semibold">{item.name}</h2>
+            <div className="mt-1 flex min-w-0 flex-wrap gap-1.5">
+              {managed ? (
+                <Badge variant="outline" className="text-xs" data-testid="integrations-managed" data-int={item.id}>
+                  В настройках
+                </Badge>
+              ) : (
+                <Badge variant="outline" className="text-xs">
+                  <span className={cn("size-1.5 rounded-full", connected ? "bg-status" : "bg-muted-foreground")} aria-hidden />
+                  {integrationStatusText(connected)}
+                </Badge>
+              )}
+              {!available && !managed ? (
+                <Badge variant="outline" className="text-xs">В разработке · Скоро</Badge>
+              ) : null}
+            </div>
+          </div>
         </div>
-        <p className="text-xs text-muted-foreground">{item.desc}</p>
+        <p className="min-h-[34px] text-[13px] text-muted-foreground">{item.desc}</p>
         {adapter ? (
           <div className="space-y-1.5">
             <div className="flex min-w-0 flex-wrap gap-1.5">
@@ -299,51 +315,48 @@ function IntegrationCard({
             </div>
             <AutoSyncRow id={item.id} name={item.name} onResult={onAutoSyncResult} />
             {run ? <RunLine run={run} /> : <p className="text-xs text-muted-foreground">Прогонов ещё не было</p>}
-            <StatusLine status={status} />
           </div>
         ) : managed ? (
-          <div className="space-y-2">
-            <p className="text-xs text-muted-foreground">{managed.hint}</p>
-            {/* Этап 5: текст длинный — перенос по словам вместо выхода за узкую карточку (overflow 295>222). */}
-            <Button variant="secondary" size="sm" asChild className="h-auto min-h-8 whitespace-normal text-left">
+          <p className="text-xs text-muted-foreground">{managed.hint}</p>
+        ) : (
+          <p className="text-xs text-muted-foreground">Адаптер появится позже — функция ещё в разработке</p>
+        )}
+        {/* Футер выровнен по сетке (как у карточек сотрудников): слева — мета (журнальный
+            статус у адаптеров), справа — действие карточки. У каналов «В настройках» бейджа
+            «Управление в „Настройках"» больше нет — дублировал бейдж шапки. */}
+        <div className="mt-auto flex min-w-0 items-center justify-between gap-2 border-t border-border pt-3">
+          {adapter ? (
+            <div className="min-w-0 flex-1">
+              <StatusLine status={status} />
+            </div>
+          ) : null}
+          {/* Этап 5: длинная подпись managed-кнопки («Настройках → Каналы и интеграции → …») —
+              сжимаем кнопку (база Button имеет shrink-0) и переносим по словам, иначе выход
+              за карточку; без адаптера — тумблер (заблокирован у недоступных). */}
+          {managed ? (
+            <Button variant="secondary" size="sm" asChild className="ml-auto h-auto min-h-8 shrink whitespace-normal text-left">
               <Link href={`/settings?tab=${managed.tab}`} data-testid="integrations-managed-open" data-int={item.id}>
                 Настроить в «Настройках → {managed.label}»
                 <ExternalLink className="size-3.5" aria-hidden />
               </Link>
             </Button>
-          </div>
-        ) : (
-          <p className="text-xs text-muted-foreground">Адаптер появится позже — функция ещё в разработке</p>
-        )}
-        <div className="mt-auto flex min-w-0 items-center justify-between gap-2 pt-1">
-          {managed ? (
-            <Badge variant="outline" className="text-xs">
-              <span className="size-1.5 rounded-full bg-muted-foreground" aria-hidden />
-              Управление в «Настройках»
-            </Badge>
           ) : (
-            <>
-              <Badge variant="outline" className="text-xs">
-                <span className={cn("size-1.5 rounded-full", connected ? "bg-status" : "bg-muted-foreground")} aria-hidden />
-                {integrationStatusText(connected)}
-              </Badge>
-              <Button
-                variant="secondary"
-                size="sm"
-                aria-label={connected ? `Отключить ${item.name}` : `Подключить ${item.name}`}
-                data-testid="integrations-toggle"
-                data-int={item.id}
-                disabled={!available}
-                // У недоступной карточки кнопка заблокирована; disabled:opacity-100 отключает
-                // стандартное полупрозрачное затемнение (контраст падал ниже WCAG AA в пробе
-                // e2e) — «нажать нельзя» передают disabled, приглушённый токен-цвет и title.
-                className={cn(!available && "disabled:opacity-100 text-muted-foreground")}
-                title={available ? undefined : "Скоро — адаптер ещё в разработке"}
-                onClick={() => onToggle(item.id, !connected)}
-              >
-                {connected ? "Отключить" : "Подключить"}
-              </Button>
-            </>
+            <Button
+              variant="secondary"
+              size="sm"
+              aria-label={connected ? `Отключить ${item.name}` : `Подключить ${item.name}`}
+              data-testid="integrations-toggle"
+              data-int={item.id}
+              disabled={!available}
+              // У недоступной карточки кнопка заблокирована; disabled:opacity-100 отключает
+              // стандартное полупрозрачное затемнение (контраст падал ниже WCAG AA в пробе
+              // e2e) — «нажать нельзя» передают disabled, приглушённый токен-цвет и title.
+              className={cn(!available && "disabled:opacity-100 text-muted-foreground")}
+              title={available ? undefined : "Скоро — адаптер ещё в разработке"}
+              onClick={() => onToggle(item.id, !connected)}
+            >
+              {connected ? "Отключить" : "Подключить"}
+            </Button>
           )}
         </div>
       </CardContent>
