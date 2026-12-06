@@ -3,7 +3,6 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { CommandPalette } from "@/components/layout/command-palette";
-import { Grain } from "@/components/layout/grain";
 import { SidebarBody } from "@/components/layout/sidebar";
 import { Topbar } from "@/components/layout/topbar";
 import { AuthGate } from "@/components/system/auth-gate";
@@ -33,7 +32,7 @@ function Shell({ children }: { children: ReactNode }) {
   return (
     /* Этап 1 (P0): оболочка фиксированной высоты экрана — сайдбар и шапка не отрываются
        от краёв и не наезжают на контент; вертикальная прокрутка живёт только внутри <main>. */
-    <div ref={rootRef} className="flex h-dvh overflow-hidden">
+    <div ref={rootRef} data-app-root className="flex h-dvh overflow-hidden">
       <a href="#main" className="skip-link">
         {ru.skipToContent}
       </a>
@@ -64,7 +63,6 @@ function Shell({ children }: { children: ReactNode }) {
       </div>
 
       <CommandPalette />
-      <Grain />
     </div>
   );
 }

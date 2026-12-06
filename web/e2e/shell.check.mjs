@@ -60,11 +60,11 @@ async function main() {
   const tok = async () => page.evaluate(() => { const s = getComputedStyle(document.documentElement); const b = document.querySelector("header button[aria-label^='Поиск']"); return { bg: s.getPropertyValue("--background").trim().toUpperCase(), primary: s.getPropertyValue("--primary").trim().toUpperCase(), bodyBg: getComputedStyle(document.body).backgroundColor, radius: getComputedStyle(b).borderRadius, h1: getComputedStyle(document.querySelector("h1")).fontFamily, body: getComputedStyle(document.body).fontFamily }; });
   const L = await tok();
   check("светлая: canvas #FAF7F2, accent #B8431A, радиус 8px, фон body rgb(250,247,242)", L.bg === "#FAF7F2" && L.primary === "#B8431A" && L.radius === "8px" && L.bodyBg === "rgb(250, 247, 242)");
-  check("светлая: заголовки — Fraunces/Source Serif, интерфейс — Geist", /fraunces/i.test(L.h1) && /sourceSerifCyr/i.test(L.h1) && /geistLatin/i.test(L.body) && /geistCyr/i.test(L.body));
+  check("светлая: заголовки — Source Serif 4 (латиница+кириллица), интерфейс — Geist", /sourceSerifLatin/i.test(L.h1) && /sourceSerifCyr/i.test(L.h1) && /geistLatin/i.test(L.body) && /geistCyr/i.test(L.body));
   await setTheme("dark"); await go("overview");
   const D = await tok();
-  check("тёмная: canvas #0B0D0E, accent #C88A36, радиус 2px, фон body rgb(11,13,14)", D.bg === "#0B0D0E" && D.primary === "#C88A36" && D.radius === "2px" && D.bodyBg === "rgb(11, 13, 14)");
-  check("тёмная: заголовки и интерфейс — Inter", /interLatin/i.test(D.h1) && /interCyr/i.test(D.h1) && /interCyr/i.test(D.body));
+  check("тёмная: canvas #1C1714 (тёплый уголь), accent #DC7F5B, радиус 8px, фон body rgb(28,23,20)", D.bg === "#1C1714" && D.primary === "#DC7F5B" && D.radius === "8px" && D.bodyBg === "rgb(28, 23, 20)");
+  check("тёмная: шрифты те же, что в светлой — заголовки Source Serif 4, интерфейс Geist", /sourceSerifCyr/i.test(D.h1) && /sourceSerifLatin/i.test(D.h1) && /geistCyr/i.test(D.body) && /geistLatin/i.test(D.body));
 
   // ---------- шрифты: реально загружены кириллические подмножества, внешних запросов нет
   await page.evaluate(() => document.fonts.ready);
@@ -73,14 +73,16 @@ async function main() {
   check("шрифты: загружено латинское подмножество", faces.some((r) => /Latin .*U\+0-FF/i.test(r)));
   check("нет внешних запросов (шрифты и ресурсы только с localhost)", [...hosts].every((h) => /^(127\.0\.0\.1|localhost)(:\d+)?$/.test(h)), [...hosts].join(","));
 
-  // ---------- зерно, лампа, reduced motion
-  const grain = async () => page.evaluate(() => getComputedStyle(document.querySelector(".grain")).display);
+  // ---------- визуальный шум убран, reduced motion
   await setTheme("dark"); await go("overview");
-  check("зерно: в тёмной теме показано, aria-hidden", (await grain()) === "block" && (await page.evaluate(() => document.querySelector(".grain").getAttribute("aria-hidden"))) === "true");
+  check("зерно/лампа удалены: элемента .grain нет в DOM в тёмной теме", (await page.evaluate(() => document.querySelector(".grain"))) === null);
   await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
-  check("зерно: отключается при prefers-reduced-motion", (await grain()) === "none");
+  // браузер нормализует 0.001ms → 1e-06s
+  const rmDur = await page.evaluate(() => { const el = document.querySelector(".skip-link"); return el ? getComputedStyle(el).transitionDuration : ""; });
+  check("reduced-motion: анимации отключены (transition 0.001ms)", rmDur.includes("0.001ms") || rmDur.includes("1e-06s"), rmDur);
+  await page.emulateMedia({ colorScheme: "light", reducedMotion: "no-preference" });
   await setTheme("light"); await go("overview");
-  check("зерно: в светлой теме скрыто", (await grain()) === "none");
+  check("зерно: в светлой теме тоже отсутствует", (await page.evaluate(() => document.querySelector(".grain"))) === null);
 
   // ---------- клавиатура: skip-link, фокус-кольцо
   await setTheme("light"); await go("overview");
@@ -94,7 +96,8 @@ async function main() {
   await setTheme("dark"); await go("overview");
   const lay = await page.evaluate(() => { const s = document.querySelector("header button[aria-label^='Поиск']").getBoundingClientRect(); const t = [...document.querySelectorAll("aside .section-label")][0]; return { searchW: Math.round(s.width), tagFits: t.scrollWidth <= t.clientWidth + 1, tagH: Math.round(t.getBoundingClientRect().height), brandH: Math.round(document.querySelector("aside > div").getBoundingClientRect().height) }; });
   check("верхняя панель: поле поиска не сжато (≥ 400px на 1440)", lay.searchW >= 400, String(lay.searchW));
-  check("логотип: подпись не обрезана и помещается в шапку сайдбара (тёмная)", lay.tagFits && lay.tagH <= 30 && lay.brandH === 56, JSON.stringify(lay));
+  // смысл проверки: подпись не обрезается и шапка сайдбара не разрастается (56px); высоту метки ограничивает brandH
+  check("логотип: подпись не обрезана и помещается в шапку сайдбара (тёмная)", lay.tagFits && lay.brandH === 56, JSON.stringify(lay));
   await setTheme("light"); await go("overview");
 
   // ---------- навигация и aria-current

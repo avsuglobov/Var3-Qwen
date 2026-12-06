@@ -31,8 +31,11 @@ describe("шрифты", () => {
   it("каждое семейство имеет подмножество с кириллицей (unicode-range U+0400-045F)", () => {
     const cyr = (fonts.match(/U\+0301,U\+0400-045F/g) ?? []).length;
     const latin = (fonts.match(/U\+0000-00FF/g) ?? []).length;
-    expect(cyr).toBe(5);
-    expect(latin).toBe(5);
+    // три семейства «Тёплой редакции»: Source Serif 4, Geist, Geist Mono — у каждого латиница + кириллица
+    expect(cyr).toBe(3);
+    expect(latin).toBe(3);
+    expect(fonts).toMatch(/source-serif-4-latin/);
+    expect(fonts).toMatch(/source-serif-4-cyrillic/);
   });
 });
 

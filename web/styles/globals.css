@@ -7,6 +7,12 @@
    ТОКЕНЫ. Единственное место, где живут цвета, шрифты, радиусы, тени и плотность.
    В компонентах цвета не хардкодятся: только токены (bg-card, text-muted-foreground, border-border …).
    Имена совпадают с переменными shadcn/ui + свои: --elevated, --status, --critical, --font-*, --radius-*, --shadow-pop.
+
+   «Тёплая редакция» (Warm Editorial): обе темы — одна дизайн-система, тёмная не вторична.
+   Одни и те же семантические токены с разными значениями; компоненты не знают о теме.
+   Светлая: тёплый крем, поверхность белая. Тёмная: тёплый уголь с коричневым подтоном
+   (не чёрный и не синий); глубина — ступенями поверхностей (canvas → surface → elevated),
+   а не тенями; активный пункт меню — заливка на ступень светлее, без цветных рамок.
    ========================================================================== */
 :root {
   /* «Тёплая редакция» (светлая) */
@@ -27,21 +33,21 @@
   --critical: #B3261E;
   --on-critical: #FFFFFF;
   --on-primary: #FFFFFF;            /* текст на заливке primary (пилюли-счётчики) — 4.5:1+ на #B8431A */
-  --critical-text: #B3261E;         /* критический текст без заливки (5.9:1 на #FAF7F2) */
+  --critical-text: #B3261E;         /* критический текст без заливки (6.54:1 на белой карточке) */
   --status: #1F5C4A;                /* в сети / ОК */
   --chart-human: #3A362F;           /* серия «Человек» на графике: различима с --primary не только по оттенку */
   --elevated: #F3EEE5;
   --accent-soft: rgba(184, 67, 26, 0.08);
   --scrim: rgba(26, 26, 23, 0.40);
-  --lamp: transparent;
 
-  /* шрифты: заголовки — Fraunces (латиница) + Source Serif 4 (кириллица), интерфейс — Geist, данные — Geist Mono */
-  --font-heading: var(--font-fraunces), var(--font-serif-cyr), Georgia, "Times New Roman", serif;
+  /* шрифты (одни в обеих темах): заголовки — Source Serif 4 (латиница + кириллица, локальные файлы),
+     интерфейс — Geist, данные — Geist Mono (только код, номера и идентификаторы) */
+  --font-heading: var(--font-serif-latin), var(--font-serif-cyr), Georgia, "Times New Roman", serif;
   --font-ui: var(--font-geist-latin), var(--font-geist-cyr), system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-data: var(--font-geist-mono-latin), var(--font-geist-mono-cyr), ui-monospace, "SFMono-Regular", monospace;
   --font-label: var(--font-ui);
 
-  /* радиусы: 8–12px (карточки 12px, кнопки 8px); пилюли только у чипов */
+  /* радиусы: 8–12px (карточки 12px, кнопки 8px); пилюли только у чипов; одинаково в обеих темах */
   --radius-sm: 8px;
   --radius-md: 8px;
   --radius-card: 12px;
@@ -50,12 +56,12 @@
   /* тени: почти без теней */
   --shadow-pop: 0 8px 24px rgba(26, 26, 23, 0.12);
 
-  /* анимации: 200–300 мс, плавный ease-out */
+  /* анимации: 200–300 мс, плавный ease-out; одинаково в обеих темах */
   --motion-fast: 200ms;
   --motion-base: 280ms;
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
 
-  /* раскладка: сайдбар 272px (R6, блок B), свёрнутый 64px */
+  /* раскладка: сайдбар 272px, свёрнутый 64px */
   --sidebar-w: 272px;
   --sidebar-w-collapsed: 64px;
   --topbar-h: 56px;
@@ -63,51 +69,48 @@
 }
 
 .dark {
-  /* «Fincher Monitor» (тёмная): клинический, десатурированный */
-  --background: #0B0D0E;            /* canvas */
-  --card: #14171A;                  /* surface */
-  --popover: #14171A;
-  --foreground: #D8DEE4;            /* text */
-  --muted: #1E2226;                 /* elevated */
-  --muted-foreground: #8A959E;      /* text-secondary (6.38:1 на фоне, 5.89:1 на карточке — AA) */
-  --muted-foreground-strong: #8A959E; /* на elevated #1E2226: 5.2:1 вместо 4.25:1 (AA) */
-  --border: #262B30;
-  --border-strong: #2F353B;
-  --input: #262B30;
-  --ring: #C88A36;                  /* accent (тунгстеновый янтарь) */
-  --primary: #C88A36;
-  --primary-foreground: #0B0D0E;
-  --destructive: #B8332A;           /* critical: заливка/граница/точка, не цвет мелкого текста */
-  --critical: #B8332A;
-  --on-critical: #FFFFFF;
-  --on-primary: #14171A;            /* текст на заливке primary — 5.3:1 на #C88A36 */
-  --critical-text: #E5675D;         /* критический текст без заливки (4.6:1 на #14171A); заливка остаётся --critical */
-  --status: #5A9883;           /* Этап 3: был #3A6B5C — 2.95:1 текстом на карточке; #5A9883 — 5.36:1 (AA) */
-  --chart-human: #5B6670;           /* серия «Человек» на графике */
-  --elevated: #1E2226;
-  --accent-soft: rgba(200, 138, 54, 0.10);
-  --scrim: rgba(0, 0, 0, 0.60);
-  --lamp: rgba(216, 222, 228, 0.03);
+  /* «Тёплая редакция» (тёмная): тёплый уголь с коричневым подтоном */
+  --background: #1C1714;            /* canvas */
+  --card: #241E19;                  /* surface */
+  --popover: #241E19;
+  --foreground: #EFE9DF;            /* text */
+  --muted: #2C261F;                 /* elevated */
+  --muted-foreground: #A79C8D;      /* text-secondary — 6.58:1 на фоне, 6.11:1 на карточке, 5.54:1 на muted (AA) */
+  --muted-foreground-strong: #A79C8D; /* на приподнятых поверхностях ≥ 4.5:1 */
+  --border: #37302A;
+  --border-strong: #443C33;
+  --input: #37302A;
+  --ring: #DC7F5B;                  /* accent: та же терракота, осветлённая под тёмный фон */
+  --primary: #DC7F5B;
+  --primary-foreground: #1C1714;    /* текст на заливке primary — 6.12:1 */
+  --destructive: #B3261E;           /* critical: заливка/граница/точка, не цвет мелкого текста */
+  --critical: #B3261E;
+  --on-critical: #FFFFFF;           /* 6.54:1 на заливке */
+  --on-primary: #1C1714;
+  --critical-text: #F09184;         /* критический текст без заливки — 7.13:1 на карточке */
+  --status: #85AF96;                /* в сети / ОК — 6.72:1 на карточке */
+  --chart-human: #9C9285;           /* серия «Человек»: различима с --primary не только по оттенку */
+  --elevated: #2C261F;
+  --accent-soft: rgba(220, 127, 91, 0.08);
+  --scrim: rgba(12, 9, 7, 0.55);
 
-  /* шрифты: интерфейс и заголовки — Inter, данные/время/ID/метки — JetBrains Mono */
-  --font-heading: var(--font-inter-latin), var(--font-inter-cyr), system-ui, -apple-system, sans-serif;
-  --font-ui: var(--font-inter-latin), var(--font-inter-cyr), system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-data: var(--font-jetbrains-latin), var(--font-jetbrains-cyr), ui-monospace, "SFMono-Regular", monospace;
-  --font-label: var(--font-data);
+  /* шрифты и радиусы те же, что в светлой теме: темы отличаются только значениями цвета */
+  --font-heading: var(--font-serif-latin), var(--font-serif-cyr), Georgia, "Times New Roman", serif;
+  --font-ui: var(--font-geist-latin), var(--font-geist-cyr), system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-data: var(--font-geist-mono-latin), var(--font-geist-mono-cyr), ui-monospace, "SFMono-Regular", monospace;
+  --font-label: var(--font-ui);
 
-  /* радиусы: только 2px (кнопки, инпуты, чипы) и 4px (панели), сетка 8px */
-  --radius-sm: 2px;
-  --radius-md: 2px;
-  --radius-card: 4px;
-  --radius-chip: 2px;
+  --radius-sm: 8px;
+  --radius-md: 8px;
+  --radius-card: 12px;
+  --radius-chip: 999px;
 
-  /* глубина — 1px границами; единственная тень у поповеров */
-  --shadow-pop: 0 4px 12px rgba(0, 0, 0, 0.7);
+  /* глубина — ступенями поверхностей; единственная тень у поповеров, тёплая, сдержанная */
+  --shadow-pop: 0 4px 16px rgba(12, 9, 7, 0.5);
 
-  /* анимации: 150 мс, без bounce и spring */
-  --motion-fast: 150ms;
-  --motion-base: 150ms;
-  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --motion-fast: 200ms;
+  --motion-base: 280ms;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 /* Привязка токенов к Tailwind. Дефолтная палитра отключена: цвет можно взять только из токенов. */
@@ -164,7 +167,6 @@
     -webkit-font-smoothing: antialiased;
   }
   h1, h2, h3 { font-family: var(--font-heading); font-weight: 500; letter-spacing: -0.015em; }
-  .dark h1, .dark h2, .dark h3 { font-weight: 600; letter-spacing: -0.01em; }
   /* видимый фокус, управление с клавиатуры */
   :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
   /* иконки lucide: stroke 1.5, монохромные (цвет наследуется) */
@@ -172,13 +174,11 @@
   ::selection { background: var(--accent-soft); }
 }
 
-/* Метка секции: в светлой — обычный регистр; в тёмной — моно, UPPERCASE, 10–11px, tracking .08em */
+/* Метка секции: обычный регистр в обеих темах (UPPERCASE не используется нигде). */
 .section-label { font-family: var(--font-label); font-size: 12px; color: var(--muted-foreground); }
-/* Этап 3: 10.5px давал массовые находки «мелкий текст» — метки приведены к 12px (AA-читаемость). */
-.dark .section-label { font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; }
 .on-elevated { color: var(--muted-foreground-strong); }
 
-/* Плавность переходов — из токенов (тёмная 150 мс без bounce) */
+/* Плавность переходов — из токенов */
 .transition-ui {
   transition-property: background-color, border-color, color, opacity, width;
   transition-duration: var(--motion-fast);
@@ -189,23 +189,14 @@
 .skip-link { position: absolute; left: 8px; top: -48px; z-index: 100; padding: 8px 12px; background: var(--card); color: var(--foreground); border: 1px solid var(--border); border-radius: var(--radius-sm); transition: top var(--motion-fast) var(--ease); }
 .skip-link:focus { top: 8px; }
 
-/* «Лампа» над рабочей областью и плёночное зерно — только в тёмной теме */
 .app-main { position: relative; isolation: isolate; }
-.dark .app-main::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: radial-gradient(ellipse 70% 40% at 50% 0%, var(--lamp), transparent 70%); }
-.grain { display: none; }
-.dark .grain {
-  display: block; position: fixed; inset: 0; z-index: 60; pointer-events: none; opacity: 0.025;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-}
 
-/* prefers-reduced-motion: без анимаций и без зерна */
+/* prefers-reduced-motion: без анимаций */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; scroll-behavior: auto !important; }
-  .grain, .dark .grain { display: none !important; }
   /* анимация перестановки в редакторе меню (dnd-kit задаёт transition инлайном) — отключить */
   .nav-sortable { transition: none !important; }
 }
 
-/* Заголовки групп командной палитры — как метки секций */
+/* Заголовки групп командной палитры — как метки секций, обычный регистр */
 [cmdk-group-heading] { padding: 6px 8px; font-family: var(--font-label); font-size: 12px; color: var(--muted-foreground); }
-.dark [cmdk-group-heading] { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; }

@@ -586,8 +586,23 @@ async function main() {
     await page.goto(BASE + "/integrations", { waitUntil: "networkidle" });
     await page.waitForSelector("main", { timeout: 8000 });
     await page.waitForTimeout(800); // 403 карточек отрисовывается
-    const integText = await page.locator("main").innerText();
-    check("R6 D: viewer — прямой заход в /integrations не показывает данные каналов (статусов «Подключено» нет — журнал 403)", /Интеграции/.test(integText) && !/Подключено/.test(integText), integText.slice(0, 160));
+    // Инвариант R6 D: журнал прогонов и ошибки каналов viewer не видит (API 403, проверено выше).
+    // Прежняя формулировка «нет слова "Подключено"» совпадала по innerText только из-за
+    // text-transform: uppercase у .section-label в тёмной теме («Тёплая редакция» капс не
+    // использует). Бейдж «Подключено/Не подключено» читается из профиля компании (viewer
+    // читает профиль по правам, 200) — это не данные каналов; данные каналов = журнал,
+    // ключи и автосинк — все три под 403. Проверяем отсутствие журнальных статусов и ошибок.
+    const integJournal = await page.evaluate(() => ({
+      text: document.querySelector("main").innerText,
+      runErrors: [...document.querySelectorAll("[data-testid=integrations-status-error]")].length,
+      runStates: [...document.querySelectorAll("[data-testid=integrations-status]")].map((e) => e.innerText)
+    }));
+    check("R6 D: viewer — прямой заход в /integrations без данных журнала прогонов (нет «Работает», ошибок и «последний прогон» — журнал 403)",
+      /Интеграции/.test(integJournal.text)
+        && integJournal.runErrors === 0
+        && !/Работает|последний прогон/.test(integJournal.text)
+        && integJournal.runStates.every((s) => !/Работает|Ошибка/.test(s)),
+      JSON.stringify({ runStates: integJournal.runStates.slice(0, 4) }));
     // Lockout: 5 неудач подряд — блокировка на 15 минут
     await open("/settings");
     await page.locator("[data-testid=settings-tab-profile]").click();
