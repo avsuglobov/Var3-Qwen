@@ -1,13 +1,14 @@
 import { AlertTriangle, ArrowUpRight, type LucideIcon } from "lucide-react";
-import { Card } from "@/components/ui/card";
 import { Sparkline } from "@/components/overview/sparkline";
 
 /**
- * Карточка-сводка (R6, блок C: + спарклайн). Нет данных — «—» и подсказка; критичное (эскалация)
- * помечено иконкой и текстом, а не только цветом. Спарклайн рисуется только из честного ряда
- * (seriesIsDrawable: ≥2 точек) — ряд есть только у карточек с реальной помечной датой
- * (активность из message.date); где ряда нет, карточка без линии, а не с выдуманной. Плашка
- * «Демо» — одна на странице, в PageHeader.
+ * KPI без карточки (этап 6 «Тёплой редакции»): метка, крупное число и подсказка лежат прямо
+ * на фоне страницы — без рамки и заливки; структуру держит только whitespace (журнальная
+ * сводка, а не панель приборов). Нет данных — «—» и подсказка; критичное (эскалация) помечено
+ * иконкой и текстом, а не только цветом. Спарклайн рисуется только из честного ряда
+ * (seriesIsDrawable: ≥2 точек) — ряд есть только у показателей с реальной помеченной датой
+ * (активность из message.date); где ряда нет, показатель без линии, а не с выдуманной.
+ * Плашка «Демо» — одна на странице, в PageHeader.
  */
 export function KpiCard({ label, value, hint, emptyHint, critical = false, icon: Icon, series = null, testId }: {
   label: string;
@@ -23,8 +24,8 @@ export function KpiCard({ label, value, hint, emptyHint, critical = false, icon:
   const empty = value === null || value === 0;
   const drawable = series !== null && series.length >= 2 && !empty;
   return (
-    <Card className="p-5" data-kpi={label}>
-      <div className="mb-3 flex items-center gap-2">
+    <div className="min-w-0" data-kpi={label}>
+      <div className="mb-2 flex items-center gap-2">
         <Icon className="size-4 text-muted-foreground" aria-hidden />
         <span className="section-label">{label}</span>
       </div>
@@ -36,10 +37,10 @@ export function KpiCard({ label, value, hint, emptyHint, critical = false, icon:
           <Sparkline points={series} testId={testId} />
         </div>
       ) : null}
-      <div className="mt-3 flex items-center gap-1.5 text-[12.5px] text-muted-foreground">
+      <div className="mt-2 flex items-center gap-1.5 text-[12.5px] text-muted-foreground">
         {critical ? <AlertTriangle className="size-3.5 shrink-0 text-critical" aria-hidden /> : <ArrowUpRight className="size-3.5 shrink-0" aria-hidden />}
         <span>{empty ? emptyHint : hint}</span>
       </div>
-    </Card>
+    </div>
   );
 }

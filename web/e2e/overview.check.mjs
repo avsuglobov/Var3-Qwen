@@ -47,6 +47,9 @@ async function main() {
     const handed = await kpi("Передано менеджеру").innerText();
     check("KPI «Передано менеджеру»: число + текст «Есть эскалация (КРИТИЧНО)» (не только цвет)", /2/.test(handed) && /Есть эскалация \(КРИТИЧНО\)/.test(handed) && (await kpi("Передано менеджеру").locator("svg.lucide-triangle-alert").count()) === 1);
     check("KPI «Лиды»: подсказка «В базе сейчас: 6»", /В базе сейчас: 6/.test(await kpi("Лиды за период").innerText()));
+    // Этап 6 «Тёплой редакции»: KPI без карточек — числа прямо на фоне страницы
+    const kpiFrame = await kpi("Лиды за период").evaluate((el) => { const s = getComputedStyle(el); return { border: s.borderTopWidth, bg: s.backgroundColor }; });
+    check("KPI без карточек: у показателя нет рамки и заливки (число на фоне страницы)", kpiFrame.border === "0px" && (kpiFrame.bg === "rgba(0, 0, 0, 0)" || kpiFrame.bg === "transparent"), JSON.stringify(kpiFrame));
     check("шапка: «3 / 5 агентов» из данных и «Уведомления: 3 непрочитанных» в aria-label (этап 23: панель колокольчика)", /3\s*\/\s*5\s*агентов/.test(await text("header.sticky")) && (await page.locator("header.sticky [aria-label^='Уведомления']").getAttribute("aria-label")) === "Уведомления: 3 непрочитанных");
 
     // ---------- график
@@ -58,6 +61,10 @@ async function main() {
     check("график: таблица-дублёр для скринридеров (7 строк), легенда текстом «ИИ / Человек»", (await page.locator("[data-testid=activity] table tbody tr").count()) === 7 && /ИИ/.test(await text("[data-testid=activity]")) && /Человек/.test(await text("[data-testid=activity]")));
     const fills = await page.evaluate(() => [...document.querySelectorAll("[data-testid=activity-chart] .recharts-bar-rectangle path")].slice(0, 1).map((p) => getComputedStyle(p).fill));
     check("график: цвет столбцов ИИ — токен accent (rgb(184, 67, 26))", fills[0] === "rgb(184, 67, 26)", String(fills));
+    // Этап 6 «Тёплой редакции»: ось количества — только целые деления (сообщения считаются штуками)
+    // В recharts v3 значения тиков лежат вне группы .recharts-yAxis — отбираем по orientation="left"
+    const yTicks = await page.locator("[data-testid=activity-chart] text.recharts-cartesian-axis-tick-value[orientation=left]").evaluateAll((els) => els.map((e) => (e.textContent ?? "").trim()));
+    check("график: ось Y — целые деления (без дробных 0.5/1.5)", yTicks.length > 0 && yTicks.every((t) => /^\d+$/.test(t)), JSON.stringify(yTicks));
 
     // ---------- онбординг: мышь, клавиатура, сохранение
     const steps = page.locator("[data-testid=onboarding] [role=checkbox]");

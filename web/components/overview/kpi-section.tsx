@@ -9,10 +9,11 @@ import { useActivity, useConversations, useDocuments, useLeads } from "@/lib/api
 import { activitySeries, computeKpis, seriesIsDrawable } from "@/lib/selectors/overview";
 
 /**
- * Четыре карточки-сводки (R6, блок C: со спарклайнами из честных рядов). Ряд за 7 дней есть
+ * Четыре показателя-сводки без карточек (этап 6 «Тёплой редакции»: числа прямо на фоне,
+ * со спарклайнами из честных рядов). Ряд за 7 дней есть
  * только у активности (сервер считает из message.date) — он идёт на «Сообщения от ИИ» и
  * «Передано менеджеру»; у «Лидов» и «Счетов» честного ряда нет (в сиде «настенные» времена) —
- * карточки без спарклайна. Состояния: загрузка (скелетон), ошибка (с «Повторить»), нет данных
+ * показатели без спарклайна. Состояния: загрузка (скелетон), ошибка (с «Повторить»), нет данных
  * («—» и подсказка), успех.
  */
 export function KpiSection() {
@@ -33,7 +34,7 @@ export function KpiSection() {
   if (!leads.data || !documents.data || !conversations.data || !activity.data) {
     return (
       <div className="grid min-w-0 gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-busy="true" aria-label="Загрузка сводки">
-        {Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-[132px] rounded-card" />)}
+        {Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-[124px]" />)}
       </div>
     );
   }
