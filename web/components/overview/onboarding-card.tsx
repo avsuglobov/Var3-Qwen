@@ -48,10 +48,11 @@ export function OnboardingCard() {
   if (!next || !progress) return null;
 
   return (
-    <Card data-testid="onboarding">
-      <CardContent className="flex flex-wrap items-center gap-x-6 gap-y-3 px-5 py-4 sm:flex-nowrap">
+    // Баннер «Следующий шаг» — мягкая заливка без рамки (правка приёмки п.5, макет)
+    <div className="rounded-card bg-muted px-5 py-4" data-testid="onboarding">
+      <div className="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-3 sm:flex-nowrap">
         <div className="min-w-0 flex-1">
-          <p className="text-[15px] font-medium" data-testid="onboarding-next">
+          <p className="font-heading text-xl font-medium" data-testid="onboarding-next">
             Следующий шаг настройки: {next.name}
           </p>
           <p className="mt-0.5 text-[13px] text-muted-foreground" data-testid="onboarding-progress">
@@ -69,7 +70,7 @@ export function OnboardingCard() {
             Маршрут шага не назначен
           </span>
         )}
-      </CardContent>
-    </Card>
+      </div>
+    </div>
   );
 }

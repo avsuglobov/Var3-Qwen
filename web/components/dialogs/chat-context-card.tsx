@@ -19,7 +19,7 @@ export function ChatContextCard({ conv, channels, leadHref, className }: {
   const channel = channels.find((ch) => ch.id === conv.channel);
   const ctx = conv.context;
   return (
-    <div className={cn("flex min-w-0 flex-col gap-4 overflow-hidden rounded-sm border border-border bg-card p-4", className)} data-testid="chat-context">
+    <div className={cn("flex min-w-0 flex-col gap-4 overflow-hidden rounded-card bg-card p-4", className)} data-testid="chat-context">
       <section>
         <h3 className="section-label">Кто обратился</h3>
         <p className="mt-1.5 truncate text-[13.5px] font-semibold">{ctx.who}</p>

@@ -29,7 +29,7 @@ export function SourcesCard() {
   return (
     <Card className="border-0" data-testid="sources-card">
       <CardHeader>
-        <CardTitle>Источники диалогов</CardTitle>
+        <CardTitle className="text-xl">Источники диалогов</CardTitle>
       </CardHeader>
       <CardContent>
         {loading ? (

@@ -51,9 +51,11 @@ async function main() {
     check("«Демо»: в личном меню аватара есть строка «Демо-данные загружены»", demoBadgeOk);
     const handed = await kpi("Передано менеджеру").innerText();
     check("KPI «Передано менеджеру»: число и нейтральная подсказка; критичная эскалация живёт в блоке «Требует внимания», а не подписью под KPI (правка приёмки 2.1/2.2)", /2/.test(handed) && !/КРИТИЧНО/.test(handed) && (await kpi("Передано менеджеру").locator("svg").count()) === 0);
-    check("блок «Требует внимания»: критичная эскалация красной строкой + акцентная кнопка, диалоги с человеком — обычной строкой (правка приёмки 2.1)", (await page.locator("[data-testid=attention-block]").count()) === 1 && /Критичная эскалация/.test(await page.locator("[data-testid=attention-block]").innerText()) && (await page.locator("[data-testid=attention-row][data-critical=true] button[data-testid=attention-action]").count()) === 1);
+    // индикаторы (эскалации/диалоги/просрочки) считаются асинхронно после KPI — ждём блок
+    const attentionOk = await page.waitForSelector("[data-testid=attention-block]", { timeout: 8000 }).then(async () => (await page.locator("[data-testid=attention-block]").count()) === 1 && /Критичная эскалация/.test(await page.locator("[data-testid=attention-block]").innerText()) && (await page.locator("[data-testid=attention-row][data-critical=true] [data-testid=attention-action]").count()) === 1).catch(() => false);
+    check("блок «Требует внимания»: критичная эскалация красной строкой + акцентная кнопка, диалоги с человеком — обычной строкой (правка приёмки 2.1)", attentionOk);
     // акцентная (variant default) кнопка в блоке одна — у критичной строки
-    const attentionButtons = await page.locator("[data-testid=attention-block] button[data-testid=attention-action]").evaluateAll((els) => els.map((b) => getComputedStyle(b).backgroundColor));
+    const attentionButtons = await page.locator("[data-testid=attention-block] [data-testid=attention-action]").evaluateAll((els) => els.map((b) => getComputedStyle(b).backgroundColor));
     const accentBg = await page.locator("[data-testid=nav-create]").evaluate((b) => getComputedStyle(b).backgroundColor);
     check("блок «Требует внимания»: акцентная кнопка одна, остальные — вторичные (правка приёмки 2.1)", attentionButtons.filter((c) => c === accentBg).length === 1, JSON.stringify(attentionButtons));
     check("KPI «Лиды»: подсказка «В базе сейчас: 6»", /В базе сейчас: 6/.test(await kpi("Лиды за период").innerText()));

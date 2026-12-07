@@ -34,7 +34,7 @@ export function FunnelCard() {
   return (
     <Card className="border-0" data-testid="funnel-card">
       <CardHeader>
-        <CardTitle>Воронка{funnel ? ` · ${funnel.name}` : ""}</CardTitle>
+        <CardTitle className="text-xl">Воронка{funnel ? ` · ${funnel.name}` : ""}</CardTitle>
       </CardHeader>
       <CardContent>
         {loading ? (

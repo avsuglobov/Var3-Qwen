@@ -217,7 +217,7 @@ async function main() {
 
     // ================= Настройки
     await open("/settings");
-    check("шапка: «Настройки», «Профиль, компания, роли, каналы, уведомления, тариф»", (await page.locator("h1").innerText()) === "Настройки" && /Профиль, компания, роли, каналы, уведомления, тариф/.test(await page.locator("main").innerText()));
+    check("шапка: «Настройки», подзаголовок перечисляет шесть вкладок (правка п.6)", (await page.locator("h1").innerText()) === "Настройки" && /Профиль · Команда и роли · Каналы и интеграции · Автоматизации · Безопасность · Тариф и данные/.test(await page.locator("main").innerText()));
 
     // блок 3.1: старые адреса интеграций редиректят в единый раздел «Интеграции»
     await page.goto(BASE + "/settings?tab=integrations", { waitUntil: "domcontentloaded" });
@@ -238,7 +238,7 @@ async function main() {
     })) === true && (await page.locator("[data-testid=settings-tab-profile]").getAttribute("aria-pressed")) === "true");
     // правка приёмки 2.7: значения профиля — текст, не серые поля ввода; бейджа «В разработке» нет
     const nameIsText = await page.locator("[data-testid=settings-field-name]").evaluate((el) => el.tagName === "P" && el.textContent === "Администратор");
-    check("профиль: имя — логин сессии текстом (только чтение), email — «—», часовой пояс — браузерный, строка «Редактирование появится позже» (правка 2.7)", nameIsText && (await page.locator("[data-testid=settings-field-email]").textContent()) === "—" && (await page.locator("[data-testid=settings-field-tz]").textContent()) === (await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone)) && /Редактирование появится позже/.test(await page.locator("[data-testid=settings-tab-panel], main").first().innerText()) && !(await page.locator("main").innerText()).includes("В разработке"));
+    check("профиль: имя — логин сессии текстом (только чтение), email — «—», часовой пояс — браузерный читаемо («UTC+7 Город», правка п.6), строка «Редактирование появится позже» (правка 2.7)", nameIsText && (await page.locator("[data-testid=settings-field-email]").textContent()) === "—" && (await page.locator("[data-testid=settings-field-tz]").textContent()) === (await page.evaluate(() => { const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"; const off = -new Date().getTimezoneOffset(); const sign = off >= 0 ? "+" : "\u2212"; const abs = Math.abs(off); const h = Math.floor(abs / 60); const m = abs % 60; const o = `UTC${sign}${h}${m ? ":" + String(m).padStart(2, "0") : ""}`; const city = tz === "UTC" ? "UTC" : tz.split("/").pop()?.replace(/_/g, " ") ?? tz; return `${o} ${city}`; })) && /Редактирование появится позже/.test(await page.locator("[data-testid=settings-tab-panel], main").first().innerText()) && !(await page.locator("main").innerText()).includes("В разработке"));
     // правка приёмки 2.7: «Защита приложения» — отдельная секция внизу вкладки профиля, без рамки
     const lockBox = await page.locator("[data-testid=settings-lock]").evaluate((el) => ({ border: getComputedStyle(el).borderTopWidth, title: el.closest("section")?.querySelector("h2")?.textContent }));
     check("«Защита приложения»: отдельная секция с заголовком, блока-рамки нет (правка 2.7)", lockBox.border === "0px" && lockBox.title === "Защита приложения", JSON.stringify(lockBox));

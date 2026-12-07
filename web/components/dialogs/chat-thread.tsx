@@ -189,23 +189,23 @@ export function ChatThread({ conv, channels, agentName, onBack, className, readO
   };
 
   return (
-    <div className={cn("flex min-w-0 flex-col overflow-hidden rounded-sm border border-border bg-card", className)} data-testid="chat-thread" data-conv-id={conv.id}>
-      {/* Шапка: назад (мобильный), монограмма сотрудника, контакт, канал · сотрудник, чип режима,
-          «Передать менеджеру»/«Вернуть ИИ», статус. flex-wrap: при узком контейнере кнопки
-          уходят на следующую строку целиком — имя и подписи контакта не переносятся посреди
-          строки (truncate), горизонтального overflow нет. */}
-      <div className="flex min-w-0 flex-wrap items-center gap-3 border-b border-border px-3 py-2.5">
+    <div className={cn("flex min-w-0 flex-col overflow-hidden rounded-card bg-card", className)} data-testid="chat-thread" data-conv-id={conv.id}>
+      {/* Шапка — одна строка без переноса (правка приёмки п.4): назад (мобильный), монограмма,
+          контакт, «Канал · Сотрудник» целиком, чип режима, «Передать менеджеру»/«Вернуть ИИ»
+          (на узких экранах — только иконки), компактный статус. Усечение подписи — только при
+          реальной нехватке места (overflow-hidden без truncate-на-всегда). */}
+      <div className="flex min-w-0 items-center gap-3 border-b border-border px-3 py-2.5">
         <Button variant="ghost" size="icon" className="lg:hidden" aria-label="К списку диалогов" title="К списку диалогов" onClick={onBack} data-testid="chat-back">
           <ChevronLeft aria-hidden />
         </Button>
         <span className="font-data flex size-7 shrink-0 items-center justify-center rounded-sm bg-primary text-xs font-semibold text-primary-foreground" aria-hidden>
           {conv.agentId ? (agentName || "?").slice(0, 1).toUpperCase() : "?"}
         </span>
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 overflow-hidden">
           <div className="truncate text-[13.5px] font-semibold">{conv.contactName}</div>
-          <div className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+          <div className="flex items-center gap-1 text-xs text-muted-foreground">
             {channel ? <ChannelGlyph name={channel.icon} /> : null}
-            <span className="truncate">{channel?.name ?? conv.channel} · {agentName}</span>
+            <span className="whitespace-nowrap">{channel?.name ?? conv.channel} · {agentName}</span>
           </div>
         </div>
         <span className={cn("inline-flex shrink-0 items-center gap-1.5 rounded-chip px-2.5 py-1 text-xs font-medium", mode.chipClass)} data-testid="chat-mode">
@@ -213,24 +213,26 @@ export function ChatThread({ conv, channels, agentName, onBack, className, readO
           {mode.label}
         </span>
         {/* «Передать менеджеру» / «Вернуть ИИ» — в шапке переписки (правка приёмки 2.6, макет A7);
-            из композера убраны. Тестовые id сохранены — проверки диалогов не меняют маршрут клика. */}
+            из композера убраны. Тестовые id сохранены — проверки диалогов не меняют маршрут клика.
+            На узких экранах (<sm) — только иконки, шапка остаётся в одну строку. */}
         {!readOnly && locked ? (
           <Button
             variant="secondary"
             size="sm"
-            className="shrink-0"
+            className="shrink-0 px-2 sm:px-3"
             data-testid="chat-takeover"
             title="Передать менеджеру"
+            aria-label="Передать менеджеру"
             onClick={() => update.mutate({ id: conv.id, patch: { mode: "human" } }, { onError: fail })}
           >
             <Users aria-hidden />
-            Передать менеджеру
+            <span className="hidden sm:inline">Передать менеджеру</span>
           </Button>
         ) : null}
         {!readOnly && !locked ? (
-          <Button variant="secondary" size="sm" className="shrink-0" data-testid="chat-giveback" title="Вернуть диалог ИИ" onClick={() => update.mutate({ id: conv.id, patch: { mode: "ai" } }, { onError: fail })}>
+          <Button variant="secondary" size="sm" className="shrink-0 px-2 sm:px-3" data-testid="chat-giveback" title="Вернуть диалог ИИ" aria-label="Вернуть диалог ИИ" onClick={() => update.mutate({ id: conv.id, patch: { mode: "ai" } }, { onError: fail })}>
             <Bot aria-hidden />
-            Вернуть ИИ
+            <span className="hidden sm:inline">Вернуть ИИ</span>
           </Button>
         ) : null}
         {/* Статус обработки (R5, пункт 5) — независимое поле, отдельно от режима «Кто отвечает»;

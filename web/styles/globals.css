@@ -29,6 +29,8 @@
   --ring: #B8431A;                  /* accent (терракота) */
   --primary: #B8431A;
   --primary-foreground: #FFFFFF;
+  --primary-bg: #B8431A;              /* заливка основной кнопки (п.7 приёмки) */
+  --primary-bg-fg: #FFFFFF;
   --destructive: #B3261E;           /* critical */
   --critical: #B3261E;
   --on-critical: #FFFFFF;
@@ -83,6 +85,8 @@
   --ring: #DC7F5B;                  /* accent: та же терракота, осветлённая под тёмный фон */
   --primary: #DC7F5B;
   --primary-foreground: #1C1714;    /* текст на заливке primary — 6.12:1 */
+  --primary-bg: #B94B2E;             /* заливка основной кнопки (п.7 приёмки): ≈#B94B2E — 4.86:1 с #FFF8F2 */
+  --primary-bg-fg: #FFF8F2;          /* текст на заливке основной кнопки ≈#FFF8F2 */
   --destructive: #B3261E;           /* critical: заливка/граница/точка, не цвет мелкого текста */
   --critical: #B3261E;
   --on-critical: #FFFFFF;           /* 6.54:1 на заливке */
@@ -136,6 +140,8 @@
   --color-critical: var(--critical);
   --color-on-critical: var(--on-critical);
   --color-on-primary: var(--on-primary);
+  --color-primary-bg: var(--primary-bg);
+  --color-primary-bg-fg: var(--primary-bg-fg);
   --color-critical-text: var(--critical-text);
   --color-status: var(--status);
   --color-chart-human: var(--chart-human);

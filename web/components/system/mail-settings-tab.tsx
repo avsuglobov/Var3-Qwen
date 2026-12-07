@@ -186,7 +186,7 @@ export function MailSettingsTab() {
         </ul>
       )}
 
-      <div className="space-y-2 border-t pt-3">
+      <div className="space-y-2 border-t border-border pt-3">
         <div className="section-label">{editingId ? "Правка учётной записи" : "Новая учётная запись"}</div>
         <div className="grid min-w-0 gap-2 sm:grid-cols-2">
           <input className={FIELD} type="text" placeholder="Название (Продажи)" aria-label="Название аккаунта" value={form.name}
@@ -226,7 +226,7 @@ export function MailSettingsTab() {
         </div>
       </div>
 
-      <div className="space-y-2 border-t pt-3">
+      <div className="space-y-2 border-t border-border pt-3">
         <div className="section-label">Фоновый опрос</div>
         <div className="flex flex-wrap items-center gap-2">
           <input className={`${FIELD} w-28`} type="text" inputMode="numeric" aria-label="Интервал опроса, секунд" value={intervalValue}
