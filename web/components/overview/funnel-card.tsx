@@ -32,7 +32,7 @@ export function FunnelCard() {
   const flat = funnelIsFlat(rows);
 
   return (
-    <Card data-testid="funnel-card">
+    <Card className="border-0" data-testid="funnel-card">
       <CardHeader>
         <CardTitle>Воронка{funnel ? ` · ${funnel.name}` : ""}</CardTitle>
       </CardHeader>

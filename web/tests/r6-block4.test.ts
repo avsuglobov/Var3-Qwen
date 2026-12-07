@@ -9,8 +9,7 @@ import {
   activitySeries,
   funnelRows,
   sourceRows,
-  taskCardStats,
-  seriesIsDrawable
+  taskCardStats
 } from "@/lib/selectors/overview";
 import { buildUnifiedInbox } from "@/lib/selectors/unified-inbox";
 import { chatChannelName } from "@/lib/selectors/unified-inbox";
@@ -89,11 +88,10 @@ describe("R6 блок D: честные краевые случаи", () => {
     expect(Number.isFinite(max)).toBe(true);
   });
 
-  it("короткий ряд — не линия (этап 10: спарклайн только при ≥ SERIES_MIN_POINTS точек); полный ряд — честная линия", () => {
-    expect(seriesIsDrawable(activitySeries([{ day: "d1", ai: 0, human: 0 }], "ai"))).toBe(false);
-    expect(seriesIsDrawable(activitySeries([{ day: "d1", ai: 0, human: 0 }, { day: "d2", ai: 0, human: 0 }], "ai"))).toBe(false);
+  it("ряд активности — честное разложение по дням (спарклайнов на «Обзоре» больше нет — правка приёмки 2.2)", () => {
     const week = Array.from({ length: 7 }, (_, i) => ({ day: `d${i + 1}`, ai: 0, human: 0 }));
-    expect(seriesIsDrawable(activitySeries(week, "ai"))).toBe(true); // 7 точек — drawable
+    expect(activitySeries(week, "ai")).toEqual([0, 0, 0, 0, 0, 0, 0]);
+    expect(activitySeries([{ day: "d1", ai: 3, human: 2 }], "human")).toEqual([2]);
   });
 
   it("чат с неизвестным каналом: имя канала не выдумывается", () => {

@@ -236,11 +236,16 @@ async function main() {
       const tops = btns.map((b) => b.getBoundingClientRect().top);
       return Math.max(...tops) - Math.min(...tops) < 2;
     })) === true && (await page.locator("[data-testid=settings-tab-profile]").getAttribute("aria-pressed")) === "true");
-    check("профиль: имя — логин сессии (только чтение), email — «—», часовой пояс — браузерный (тот же источник, что у часов шапки)", (await page.locator("[data-testid=settings-field-name]").inputValue()) === "Администратор" && (await page.locator("[data-testid=settings-field-name]").evaluate((el) => el.readOnly)) && (await page.locator("[data-testid=settings-field-email]").inputValue()) === "—" && (await page.locator("[data-testid=settings-field-tz]").inputValue()) === (await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone)));
-    // этап 31/35: секция «Компания» на вкладке «Профиль»; поля подставлены из профиля компании
-    await page.locator("[data-testid=settings-company-name]").waitFor({ state: "visible", timeout: 8000 });
-    check("компания: «Наша компания», «demo.site», о компании — из профиля", (await page.locator("[data-testid=settings-company-name]").inputValue()) === "Наша компания" && (await page.locator("[data-testid=settings-company-site]").inputValue()) === "demo.site" && (await page.locator("[data-testid=settings-company-about]").inputValue()).startsWith("Описание деятельности"));
+    // правка приёмки 2.7: значения профиля — текст, не серые поля ввода; бейджа «В разработке» нет
+    const nameIsText = await page.locator("[data-testid=settings-field-name]").evaluate((el) => el.tagName === "P" && el.textContent === "Администратор");
+    check("профиль: имя — логин сессии текстом (только чтение), email — «—», часовой пояс — браузерный, строка «Редактирование появится позже» (правка 2.7)", nameIsText && (await page.locator("[data-testid=settings-field-email]").textContent()) === "—" && (await page.locator("[data-testid=settings-field-tz]").textContent()) === (await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone)) && /Редактирование появится позже/.test(await page.locator("[data-testid=settings-tab-panel], main").first().innerText()) && !(await page.locator("main").innerText()).includes("В разработке"));
+    // правка приёмки 2.7: «Защита приложения» — отдельная секция внизу вкладки профиля, без рамки
+    const lockBox = await page.locator("[data-testid=settings-lock]").evaluate((el) => ({ border: getComputedStyle(el).borderTopWidth, title: el.closest("section")?.querySelector("h2")?.textContent }));
+    check("«Защита приложения»: отдельная секция с заголовком, блока-рамки нет (правка 2.7)", lockBox.border === "0px" && lockBox.title === "Защита приложения", JSON.stringify(lockBox));
     await page.locator("[data-testid=settings-tab-roles]").click();
+    // правка приёмки 2.7: секция «Компания» — на вкладке «Команда и роли»
+    await page.locator("[data-testid=settings-company-name]").waitFor({ state: "visible", timeout: 8000 });
+    check("компания: на вкладке «Команда и роли», «Наша компания», «demo.site», о компании — из профиля", (await page.locator("[data-testid=settings-company-name]").inputValue()) === "Наша компания" && (await page.locator("[data-testid=settings-company-site]").inputValue()) === "demo.site" && (await page.locator("[data-testid=settings-company-about]").inputValue()).startsWith("Описание деятельности"));
     const rolesText = await page.locator("[data-testid=settings-roles]").innerText();
     check("роли: 3 строки — «Владелец/Полный», «Менеджер/Диалоги, CRM», «Бухгалтерия/Документы»", (await page.locator("[data-testid=settings-role-row]").count()) === 3 && rolesText.includes("Владелец") && rolesText.includes("Диалоги, CRM") && rolesText.includes("Документы"));
     await page.locator("[data-testid=settings-tab-channels]").click();

@@ -20,9 +20,10 @@ import { cn } from "@/lib/utils";
  * группа «Ещё» с одной спокойной подписью (без капса). Порядок и названия — из раскладки
  * пользователя (lib/nav-layout, по умолчанию lib/nav.ts); группы уже отфильтрованы по роли
  * вызывающим кодом. Пункт: высота 34 px, иконка 18 px, название с truncate, справа единый
- * числовой бейдж: «Диалоги» — «нужен человек» (заливка primary), «Задачи» — просроченные
- * (заливка critical); нулевое значение скрыто, больше 99 — «99+» (formatNavCount).
- * Подпункты под активными «Диалогами»: «Требуют человека» и «Без ответа». В свёрнутом виде
+ * числовой бейдж — нейтральный (правка приёмки 2.4): приглушённый текст на тонкой плашке,
+ * без красного; «Диалоги» — «нужен человек», «Задачи» — просроченные; нулевое значение
+ * скрыто, больше 99 — «99+» (formatNavCount). Подпункты под активными «Диалогами»:
+ * «Требуют человека» и «Без ответа» (счётчики тоже нейтральные). В свёрнутом виде
  * остаются иконки с подсказками; индикатор — точка 8 px на иконке (critical — эскалации и
  * просрочки, primary — остальные события). Режим редактирования меню — NavEditor.
  */
@@ -64,7 +65,6 @@ export function SidebarNav({ collapsed, onNavigate }: { collapsed: boolean; onNa
               const needHuman = item.id === "dialogs" ? formatNavCount(indicators.dialogs.needHuman) : null;
               const overdue = item.id === "tasks" ? formatNavCount(indicators.tasks.overdue) : null;
               const badge = needHuman ?? overdue;
-              const badgeCritical = overdue !== null;
               // Свёрнутый режим: одна точка на иконке; критические (эскалации, просрочки) — critical.
               const dotCritical =
                 (item.id === "dialogs" && (indicators.dialogs.needHuman ?? 0) > 0) ||
@@ -103,10 +103,7 @@ export function SidebarNav({ collapsed, onNavigate }: { collapsed: boolean; onNa
                     <span className={cn("truncate", collapsed && "sr-only")} data-testid="nav-item-label">{item.label}</span>
                     {badge ? (
                       <span
-                        className={cn(
-                          "ml-auto inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-chip px-1.5 text-xs font-semibold",
-                          badgeCritical ? "bg-critical text-on-critical" : "bg-primary text-on-primary"
-                        )}
+                        className="ml-auto inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-chip bg-muted px-1.5 text-xs font-medium text-muted-foreground"
                         aria-hidden
                         data-testid="nav-pill"
                         data-nav-id={item.id}
@@ -153,7 +150,7 @@ function DialogSubitems({ onNavigate }: { onNavigate?: () => void }) {
     return () => window.removeEventListener("popstate", read);
   }, []);
   const rows: { id: "need-human" | "unanswered"; label: string; count: string | null; countClass: string }[] = [
-    { id: "need-human", label: ru.sidebar.subNeedHuman, count: formatNavCount(indicators.dialogs.needHuman), countClass: "text-critical-text" },
+    { id: "need-human", label: ru.sidebar.subNeedHuman, count: formatNavCount(indicators.dialogs.needHuman), countClass: "text-muted-foreground" },
     { id: "unanswered", label: ru.sidebar.subUnanswered, count: formatNavCount(indicators.dialogs.unanswered), countClass: "text-muted-foreground" }
   ];
   return (

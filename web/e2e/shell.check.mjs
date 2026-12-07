@@ -238,7 +238,8 @@ async function main() {
   check("R6 D: свёрнутый — у иконки «Диалогов» есть title-подсказка", (await dialogLinkD.getAttribute("title")) === "Диалоги");
   check("R6 D: свёрнутый — точка-индикатор на иконке при наличии событий", (await page.locator("[data-testid=nav-dot]").count()) >= 1);
   // «Тёплая редакция»: «Состояние» из сайдбара перенесено в точку шапки; свёрнутый — только аватар с меню
-  check("R6 D: свёрнутый — колонки точек состояния больше нет, состояние живёт в шапке (topbar-status)", (await page.locator("[data-testid=nav-status-dots]").count()) === 0 && (await page.locator("[data-testid=topbar-status]").count()) === 1 && (await page.locator("[data-testid=nav-avatar-menu]").count()) === 1);
+  // Правка приёмки 2.8: точки состояния каналов нет ни в сайдбаре, ни в шапке; счётчик агентов — поповер на аватаре
+  check("R6 D: свёрнутый — колонки точек состояния нет, точки в шапке тоже нет (правка 2.8), личное меню на аватаре", (await page.locator("[data-testid=nav-status-dots]").count()) === 0 && (await page.locator("[data-testid=topbar-status]").count()) === 0 && (await page.locator("[data-testid=topbar-avatar]").count()) === 1 && (await page.locator("[data-testid=nav-avatar-menu]").count()) === 1);
   await page.getByRole("button", { name: "Развернуть меню" }).click(); await settledWidth();
   // N = M: все шаги онбординга выполнены → карточка «Настройка» в сайдбаре скрыта (восстанавливаем после)
   const origD = onboardD.map((st) => ({ id: st.id, done: st.done }));
