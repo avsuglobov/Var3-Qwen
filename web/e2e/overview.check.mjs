@@ -32,7 +32,7 @@ async function main() {
     await page.goto(BASE + "/overview", { waitUntil: "domcontentloaded" });
     await page.waitForSelector("[aria-busy=true]");
     check("loading: показаны скелетоны (aria-busy), KPI ещё нет", (await page.locator("[aria-busy=true]").count()) >= 2 && (await page.locator("[data-kpi]").count()) === 0);
-    check("loading: в шапке «— / — агентов», а не выдуманные числа", /—\s*\/\s*—\s*агентов/.test(await text("header.sticky")));
+    check("этап 10 A3: в шапке нет счётчика агентов и часов (переехали в поповер состояния и личное меню)", !/агентов/.test(await text("header.sticky")) && (await page.locator('[aria-label="Местное время"]').count()) === 0);
     // при latency запросы страницы (больше 6 — лимит HTTP-соединений) доезжают не одновременно: ждём и снятия busy, и KPI
     await waitFor(async () => (await page.locator("[aria-busy=true]").count()) === 0 && (await page.locator("[data-kpi]").count()) === 4, { timeout: 10000 });
     check("loading → success: скелетоны исчезли, KPI показаны", (await page.locator("[aria-busy=true]").count()) === 0 && (await page.locator("[data-kpi]").count()) === 4);
@@ -45,38 +45,50 @@ async function main() {
     check("KPI на демо-данных: 6 / 4 / 4 / 2 (как в прототипе)", ok);
     check("«Демо»: одна плашка в заголовке страницы, на KPI-карточках пометок больше нет", (await page.locator("main header", { has: page.getByRole("heading", { name: "Обзор" }) }).innerText()).includes("Демо") && (await page.locator("[data-kpi] >> text=Демо").count()) === 0);
     const handed = await kpi("Передано менеджеру").innerText();
-    check("KPI «Передано менеджеру»: число + текст «Есть эскалация (КРИТИЧНО)» (не только цвет)", /2/.test(handed) && /Есть эскалация \(КРИТИЧНО\)/.test(handed) && (await kpi("Передано менеджеру").locator("svg.lucide-triangle-alert").count()) === 1);
+    check("KPI «Передано менеджеру»: число + текст «Есть эскалация (КРИТИЧНО)» (не только цвет; смысловая иконка эскалации сохранена — этап 10 A4.3)", /2/.test(handed) && /Есть эскалация \(КРИТИЧНО\)/.test(handed) && (await kpi("Передано менеджеру").locator("svg.lucide-triangle-alert").count()) === 1);
     check("KPI «Лиды»: подсказка «В базе сейчас: 6»", /В базе сейчас: 6/.test(await kpi("Лиды за период").innerText()));
     // Этап 6 «Тёплой редакции»: KPI без карточек — числа прямо на фоне страницы
     const kpiFrame = await kpi("Лиды за период").evaluate((el) => { const s = getComputedStyle(el); return { border: s.borderTopWidth, bg: s.backgroundColor }; });
     check("KPI без карточек: у показателя нет рамки и заливки (число на фоне страницы)", kpiFrame.border === "0px" && (kpiFrame.bg === "rgba(0, 0, 0, 0)" || kpiFrame.bg === "transparent"), JSON.stringify(kpiFrame));
-    check("шапка: «3 / 5 агентов» из данных и «Уведомления: 3 непрочитанных» в aria-label (этап 23: панель колокольчика)", /3\s*\/\s*5\s*агентов/.test(await text("header.sticky")) && (await page.locator("header.sticky [aria-label^='Уведомления']").getAttribute("aria-label")) === "Уведомления: 3 непрочитанных");
+    // Этап 10 A3: счётчик агентов — в поповере точки состояния, а не в шапке
+    await page.locator("[data-testid=topbar-status]").click();
+    const agentsRow = page.locator("[data-testid=topbar-agents]");
+    await agentsRow.waitFor({ state: "visible", timeout: 5000 });
+    check("этап 10 A3: «3 / 5 агентов» в поповере точки состояния (в шапке дубля нет)", /3\s*\/\s*5/.test(await agentsRow.innerText()) && !/агентов/.test(await text("header.sticky")));
+    await page.keyboard.press("Escape");
+    check("уведомления: «Уведомления: 3 непрочитанных» в aria-label (этап 23: панель колокольчика)", (await page.locator("header.sticky [aria-label^='Уведомления']").getAttribute("aria-label")) === "Уведомления: 3 непрочитанных");
 
-    // ---------- график
-    await page.waitForSelector("[data-testid=activity-chart] .recharts-bar-rectangle");
-    // Этап 31: активность из реальных дат сообщений — столбцов столько, сколько ненулевых значений в API
+    // ---------- активность (этап 10, A4.6): при малой выборке — одна строка текста вместо графика
     const activityApi = await (await fetch(BASE + "/api/reference/activity")).json();
-    const expectedBars = activityApi.reduce((s, p) => s + (p.ai > 0 ? 1 : 0) + (p.human > 0 ? 1 : 0), 0);
-    check("график: 7 дней, столбцов — по ненулевым значениям серий (" + expectedBars + "), без анимации-ошибок", activityApi.length === 7 && (await page.locator("[data-testid=activity-chart] .recharts-bar-rectangle").count()) === expectedBars);
-    check("график: таблица-дублёр для скринридеров (7 строк), легенда текстом «ИИ / Человек»", (await page.locator("[data-testid=activity] table tbody tr").count()) === 7 && /ИИ/.test(await text("[data-testid=activity]")) && /Человек/.test(await text("[data-testid=activity]")));
-    const fills = await page.evaluate(() => [...document.querySelectorAll("[data-testid=activity-chart] .recharts-bar-rectangle path")].slice(0, 1).map((p) => getComputedStyle(p).fill));
-    check("график: цвет столбцов ИИ — токен accent (rgb(184, 67, 26))", fills[0] === "rgb(184, 67, 26)", String(fills));
-    // Этап 6 «Тёплой редакции»: ось количества — только целые деления (сообщения считаются штуками)
-    // В recharts v3 значения тиков лежат вне группы .recharts-yAxis — отбираем по orientation="left"
-    const yTicks = await page.locator("[data-testid=activity-chart] text.recharts-cartesian-axis-tick-value[orientation=left]").evaluateAll((els) => els.map((e) => (e.textContent ?? "").trim()));
-    check("график: ось Y — целые деления (без дробных 0.5/1.5)", yTicks.length > 0 && yTicks.every((t) => /^\d+$/.test(t)), JSON.stringify(yTicks));
+    const sample = activityApi.reduce((s, p) => s + p.ai + p.human, 0);
+    if (sample < 10) {
+      const lowText = await text("[data-testid=activity-low-sample]");
+      check("активность A4.6: выборка < 10 — одна строка текста без графика и плашки «мало данных»", /мало данных/.test(lowText) && lowText.includes(String(sample)) && (await page.locator("[data-testid=activity-chart]").count()) === 0 && (await page.locator("[data-testid=activity-ai-percent]").count()) === 0, JSON.stringify({ sample, lowText }));
+      check("активность A4.6: текст называет реальный объём выборки", lowText.includes("обращени"), lowText);
+    } else {
+      await page.waitForSelector("[data-testid=activity-chart] .recharts-bar-rectangle");
+      const expectedBars = activityApi.reduce((s, p) => s + (p.ai > 0 ? 1 : 0) + (p.human > 0 ? 1 : 0), 0);
+      check("график: 7 дней, столбцов — по ненулевым значениям серий (" + expectedBars + ")", activityApi.length === 7 && (await page.locator("[data-testid=activity-chart] .recharts-bar-rectangle").count()) === expectedBars);
+      check("график: таблица-дублёр для скринридеров (7 строк), легенда текстом «ИИ / Человек»", (await page.locator("[data-testid=activity] table tbody tr").count()) === 7 && /ИИ/.test(await text("[data-testid=activity]")) && /Человек/.test(await text("[data-testid=activity]")));
+    }
 
-    // ---------- онбординг: мышь, клавиатура, сохранение
-    const steps = page.locator("[data-testid=onboarding] [role=checkbox]");
-    check("онбординг: 7 шагов, 57% (4 из 7)", (await steps.count()) === 7 && (await page.locator("[data-testid=onboarding] [role=progressbar]").getAttribute("aria-valuenow")) === "57" && /57%/.test(await text("[data-testid=onboarding]")));
-    const decor = await steps.nth(0).locator("span.truncate").evaluate((e) => getComputedStyle(e).textDecorationLine);
-    check("онбординг: выполненный шаг без зачёркивания, с галочкой", decor === "none" && (await steps.nth(0).locator("svg.lucide-check").count()) === 1);
-    await steps.nth(4).click(); await page.waitForTimeout(500);
-    check("онбординг: клик по шагу 5 отмечает его, прогресс 71%", (await steps.nth(4).getAttribute("aria-checked")) === "true" && (await page.locator("[data-testid=onboarding] [role=progressbar]").getAttribute("aria-valuenow")) === "71");
-    await page.reload({ waitUntil: "networkidle" }); await page.waitForSelector("[data-testid=onboarding] [role=checkbox]");
-    check("онбординг: отметка сохраняется после перезагрузки", (await steps.nth(4).getAttribute("aria-checked")) === "true" && /71%/.test(await text("[data-testid=onboarding]")));
-    await steps.nth(4).focus(); await page.keyboard.press("Space"); await page.waitForTimeout(500);
-    check("онбординг: Space на шаге с клавиатуры снимает отметку (57%)", (await steps.nth(4).getAttribute("aria-checked")) === "false" && /57%/.test(await text("[data-testid=onboarding]")));
+    // ---------- онбординг (этап 10, A4.4): баннер одного следующего шага вместо 7 шагов-чекбоксов
+    const onboardApi = await (await fetch(BASE + "/api/collections/onboarding")).json();
+    const stepRoutes = { reg: "/settings", company: "/settings", agent: "/agents", instruct: "/agents", "kb-test": "/storage", channels: "/integrations", crm: "/crm" };
+    const nextStep = onboardApi.find((s) => !s.done);
+    const doneN = onboardApi.filter((s) => s.done).length;
+    if (nextStep) {
+      check("онбординг-баннер A4.4: следующий шаг из данных", (await text("[data-testid=onboarding-next]")).includes(nextStep.name) && (await page.locator("[data-testid=onboarding] [role=checkbox]").count()) === 0, await text("[data-testid=onboarding-next]"));
+      check("онбординг-баннер A4.4: «Выполнено N из M шагов» из данных", (await text("[data-testid=onboarding-progress]")).includes(`${doneN} из ${onboardApi.length} шагов`), await text("[data-testid=onboarding-progress]"));
+      check("онбординг-баннер A4.4: «Начать →» ведёт в раздел шага (маршрут из ONBOARDING_STEP_ROUTES)", (await page.locator("[data-testid=onboarding-start]").getAttribute("href")) === stepRoutes[nextStep.id]);
+    }
+    // всё пройдено → баннер скрыт (восстанавливаем после)
+    const origOnboard = onboardApi.map((st) => ({ id: st.id, done: st.done }));
+    await Promise.all(onboardApi.map((st) => fetch(`${BASE}/api/collections/onboarding/${st.id}`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...st, done: true }) })));
+    await page.reload({ waitUntil: "networkidle" }); await page.waitForSelector("[data-testid=journal]");
+    check("онбординг-баннер A4.4: все шаги выполнены — баннер скрыт", (await page.locator("[data-testid=onboarding]").count()) === 0);
+    await Promise.all(origOnboard.map((st) => fetch(`${BASE}/api/collections/onboarding/${st.id}`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...onboardApi.find((x) => x.id === st.id) }) })));
+    await page.reload({ waitUntil: "networkidle" }); await page.waitForSelector("[data-testid=journal]");
 
     // ---------- журнал
     const rows = page.locator("[data-testid=journal] li");
@@ -99,6 +111,10 @@ async function main() {
     check("спарклайны: на «Сообщения от ИИ» и «Передано менеджеру» из ряда активности (7 точек), у «Лидов» и «Счетов» ряда нет — линии нет", activityApi2.length === 7 && sparkAi && sparkHuman && (await page.locator("[data-kpi='Лиды за период'] [data-testid^=kpi-sparkline]").count()) === 0 && (await page.locator("[data-kpi='Созданные счета'] [data-testid^=kpi-sparkline]").count()) === 0);
     const aria = await page.locator("[data-testid=kpi-sparkline-ai]").getAttribute("aria-label");
     check("спарклайн доступен скринридеру: значения по дням в aria-label", /^За последние 7 дней, по дням: /.test(aria ?? ""), String(aria));
+    // Этап 10 A4.3: у KPI нет декоративных иконок (остаётся только смысловая иконка эскалации); одна высота — слот спарклайна
+    check("KPI A4.3: декоративных иконок нет (кроме смысловой иконки эскалации и честных спарклайнов)", (await page.evaluate(() => [...document.querySelectorAll("[data-kpi] svg")].filter((s) => !/lucide-triangle-alert/.test(s.getAttribute("class") ?? "") && !(s.getAttribute("data-testid") ?? "").startsWith("kpi-sparkline")).length)) === 0);
+    const slotHeights = await page.locator("[data-kpi] div.h-8").evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().height)));
+    check("KPI A4.3: одна высота — слот спарклайна зарезервирован у всех четырёх показателей", slotHeights.length === 4 && slotHeights.every((h) => h === slotHeights[0]), JSON.stringify(slotHeights));
 
     const [funnelsApi, stagesApi, leadsApi, tasksApi, convApi, mailApi, tgApi] = await Promise.all(
       ["funnels", "stages"].map((r) => fetch(BASE + "/api/reference/" + r).then((x) => x.json()))
@@ -111,6 +127,13 @@ async function main() {
     const domFunnel = await page.locator("[data-testid=funnel-rows] li").evaluateAll((els) => els.map((e) => e.querySelector("span").getAttribute("title")));
     const domFunnelCounts = await page.locator("[data-testid=funnel-rows] li").evaluateAll((els) => els.map((e) => Number(e.lastElementChild.textContent)));
     check("воронка: стадии первой воронки в порядке stages, счётчики из лидов", JSON.stringify(domFunnel) === JSON.stringify(expectedFunnel) && domFunnelCounts.reduce((a, b) => a + b, 0) === fnLeads.length, JSON.stringify({ domFunnel, expectedFunnel }));
+    // Этап 10 A4.5: при ≤ 4 почти равных значениях — плоский список «название — число» без полос
+    const flatExpected = (() => { const cs = fn.stages.filter((id) => stageName.has(id)).map((id) => fnLeads.filter((l) => l.stageId === id).length); return cs.length > 0 && cs.length <= 4 && Math.max(...cs) <= 4 && Math.max(...cs) - Math.min(...cs) <= 1; })();
+    if (flatExpected) {
+      check("воронка A4.5: почти равные малые значения — плоский список, полос нет", (await page.locator("[data-testid=funnel-rows]").getAttribute("data-flat")) === "true" && (await page.locator("[data-testid=funnel-bar]").count()) === 0);
+    } else {
+      check("воронка A4.5: заметная разница значений — полосы показываются", (await page.locator("[data-testid=funnel-rows]").getAttribute("data-flat")) === null && (await page.locator("[data-testid=funnel-bar]").count()) > 0);
+    }
     check("воронка: переход «Открыть CRM →» ведёт в CRM этой воронки", (await page.locator("[data-testid=funnel-link]").getAttribute("href")) === "/crm?funnel=" + fn.id);
     const freshMail = mailApi.filter((e) => e.status === "Новое").length;
     const freshTg = tgApi.filter((m) => m.status === "Новое").length;
@@ -134,15 +157,15 @@ async function main() {
     await reset(); await importSnapshot({ version: 1, LEADS: [], DOCUMENTS: [], CONVERSATIONS: [], ONBOARDING: [] }); await open();
     const empties = await Promise.all(["Лиды за период", "Созданные счета", "Сообщения от ИИ", "Передано менеджеру"].map((l) => kpi(l).innerText()));
     check("empty: все KPI показывают «—» и подсказку, что делать", empties.every((t) => t.includes("—")) && /Лиды появятся после подключения каналов/.test(empties[0]) && /Подключите канал/.test(empties[2]));
-    check("empty: онбординг и журнал — понятные пустые состояния", /Шагов пока нет/.test(await text("[data-testid=onboarding]")) && /Событий пока нет/.test(await text("[data-testid=journal]")));
-    check("empty: шапка не ломается (агенты и уведомления из своих коллекций)", /3\s*\/\s*5\s*агентов/.test(await text("header.sticky")));
+    check("empty: баннер онбординга скрыт (шагов нет — нечего показывать), журнал — понятное пустое состояние", (await page.locator("[data-testid=onboarding]").count()) === 0 && /Событий пока нет/.test(await text("[data-testid=journal]")));
+    check("empty: шапка не ломается (уведомления из своих коллекций, счётчик агентов — в поповере состояния)", (await page.locator("[data-testid=topbar-status]").count()) === 1);
 
     // ---------- error → повтор
     await reset(); await setFaults({ fail: true }); await open();
     await page.waitForSelector("main [role=alert]");
     const alerts = await page.locator("main [role=alert]").count();
     check("error: ошибка в каждой карточке (сводка, график, онбординг, журнал) с понятным текстом", alerts >= 4 && /Не удалось загрузить данные/.test(await text("main")) && /имитация сбоя/.test(await text("main")), String(alerts));
-    check("error: в шапке «— / —», страница не пуста", /—\s*\/\s*—/.test(await text("header.sticky")) && (await page.locator("aside nav a").count()) === 11);
+    check("error: в шапке нет выдуманных чисел агентов, страница не пуста", !/агентов/.test(await text("header.sticky")) && (await page.locator("aside nav a").count()) === 11);
     await setFaults({ fail: false });
     for (let i = 0; i < 6 && (await page.locator("main [role=alert] button").count()) > 0; i++) { await page.locator("main [role=alert] button").first().click(); await page.waitForTimeout(700); }
     check("error → «Повторить» восстанавливает все карточки", (await page.locator("main [role=alert]").count()) === 0 && (await page.locator("[data-kpi]").count()) === 4 && (await rows.count()) === 8);

@@ -25,13 +25,16 @@ export function CrmKanban({
   stages,
   channels,
   onMoveStage,
-  onSelect
+  onSelect,
+  readOnly = false
 }: {
   leads: readonly Lead[];
   stages: readonly Stage[];
   channels: Record<string, Channel>;
   onMoveStage: (leadId: string, stageId: string) => void;
   onSelect: (leadId: string) => void;
+  /** Наблюдатель — только чтение: перетаскивание отключено (этап 10, честность роли). */
+  readOnly?: boolean;
 }) {
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
@@ -39,6 +42,7 @@ export function CrmKanban({
   );
 
   const handleDragEnd = (event: DragEndEvent): void => {
+    if (readOnly) return;
     const { active, over } = event;
     if (!over) return;
     const fromStage = active.data.current?.stageId as string | undefined;
@@ -60,12 +64,15 @@ export function CrmKanban({
               leads={leads.filter((l) => l.stageId === stage.id)}
               channels={channels}
               onSelect={onSelect}
+              readOnly={readOnly}
             />
           ))}
         </div>
       </div>
-      <p className="mt-2 text-xs text-muted-foreground">
-        Перетащите карточку на стадию (мышь или касание); с клавиатуры стадию можно сменить списком «Стадия» в инспекторе лида.
+      <p className="mt-2 text-xs text-muted-foreground" data-testid="crm-kanban-hint">
+        {readOnly
+          ? "Роль «Наблюдатель» — только чтение: смена стадии перетаскиванием недоступна (стадия видна в инспекторе лида)."
+          : "Перетащите карточку на стадию (мышь или касание); с клавиатуры стадию можно сменить списком «Стадия» в инспекторе лида."}
       </p>
     </DndContext>
   );
@@ -75,12 +82,14 @@ function KanbanColumn({
   stage,
   leads,
   channels,
-  onSelect
+  onSelect,
+  readOnly
 }: {
   stage: Stage;
   leads: readonly Lead[];
   channels: Record<string, Channel>;
   onSelect: (leadId: string) => void;
+  readOnly: boolean;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: stage.id });
   return (
@@ -98,14 +107,14 @@ function KanbanColumn({
       </div>
       <div className="space-y-2">
         {leads.map((lead) => (
-          <KanbanCard key={lead.id} lead={lead} channel={channels[lead.channel]} onSelect={onSelect} />
+          <KanbanCard key={lead.id} lead={lead} channel={channels[lead.channel]} onSelect={onSelect} readOnly={readOnly} />
         ))}
       </div>
     </div>
   );
 }
 
-function KanbanCard({ lead, channel, onSelect }: { lead: Lead; channel: Channel | undefined; onSelect: (leadId: string) => void }) {
+function KanbanCard({ lead, channel, onSelect, readOnly }: { lead: Lead; channel: Channel | undefined; onSelect: (leadId: string) => void; readOnly: boolean }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: lead.id, data: { stageId: lead.stageId } });
   const critical = isCritical(lead.note);
   return (
@@ -113,10 +122,11 @@ function KanbanCard({ lead, channel, onSelect }: { lead: Lead; channel: Channel 
       ref={setNodeRef}
       type="button"
       {...attributes}
-      {...listeners}
+      {...(readOnly ? {} : listeners)}
       onClick={() => onSelect(lead.id)}
       className={cn(
-        "block w-full cursor-grab rounded-chip border border-border bg-card p-3 text-left hover:shadow-[var(--shadow-pop)]",
+        "block w-full rounded-chip border border-border bg-card p-3 text-left hover:shadow-[var(--shadow-pop)]",
+        readOnly ? "cursor-default" : "cursor-grab",
         isDragging && "opacity-50"
       )}
       data-testid="crm-kanban-card"

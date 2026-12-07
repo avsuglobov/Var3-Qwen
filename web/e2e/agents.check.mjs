@@ -102,7 +102,11 @@ async function main() {
     check("пауза: статус «Не в сети», кнопка «Возобновить»", (await page.locator("[data-testid=agent-status]").innerText()).includes("Не в сети") && /Возобновить/.test(await text("[data-testid=agent-pause]")));
     await page.reload({ waitUntil: "networkidle" }); await page.waitForSelector("[data-testid=agent-status]");
     check("пауза: сохраняется после перезагрузки (на сервере)", (await page.locator("[data-testid=agent-status]").innerText()).includes("Не в сети"));
-    check("шапка: «2 / 6 агентов» после паузы и создания (считаются только «В сети»)", /2\s*\/\s*6\s*агентов/.test(await text("header.sticky")));
+    // Этап 10 A3: счётчик агентов — в поповере точки состояния, не в шапке
+    await page.locator("[data-testid=topbar-status]").click();
+    await page.locator("[data-testid=topbar-agents]").waitFor({ state: "visible", timeout: 5000 });
+    check("этап 10 A3: «2 / 6 агентов» после паузы и создания в поповере состояния (считаются только «В сети»)", /2\s*\/\s*6/.test(await page.locator("[data-testid=topbar-agents]").innerText()) && !/агентов/.test(await text("header.sticky")));
+    await page.keyboard.press("Escape");
     await page.locator("[data-testid=agent-pause]").click();
     await page.waitForTimeout(600);
     check("возобновление: статус снова «В сети»", (await page.locator("[data-testid=agent-status]").innerText()).includes("В сети"));

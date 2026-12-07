@@ -12,6 +12,7 @@ import { ErrorState } from "@/components/ui/state";
 import { useAutoSync, useAuthStatus, useCompanyProfile, useIntegrationAction, useIntegrationRuns, useIntegrations, useSaveCompanyProfile, useSetAutoSync } from "@/lib/api/hooks";
 import { CredentialsDialog } from "@/components/system/credentials-dialog";
 import { AiProviderCard } from "@/components/system/ai-provider-card";
+import { NoAccessView } from "@/components/system/no-access";
 import { adapterOf } from "@/lib/integrations/adapters";
 import { managedElsewhere } from "@/lib/integrations/managed";
 import type { IntegrationRun, IntegrationStatus } from "@/lib/integrations/types";
@@ -57,6 +58,9 @@ export function IntegrationsView() {
   const [keysFor, setKeysFor] = useState<Integration | null>(null);
   // Экран «ИИ-провайдера» — только admin (открытый режим демо/e2e без auth-блока — как admin).
   const isAdmin = authQ.data?.mode === "open" || authQ.data?.user?.role === "admin";
+  // Честность роли (этап 10): наблюдателю — страница «Нет доступа» без карточек и контролов
+  // (сервер по-прежнему отвечает 403 на запись — интерфейс не дублирует заведомо отказанные действия).
+  const isViewer = authQ.data?.user?.role === "viewer";
 
   /** Действие адаптера: реальный вызов на сервере; итог связи ok:false — тоже результат. */
   const runAction = (id: string, action: "check" | "sync"): void => {
@@ -68,6 +72,10 @@ export function IntegrationsView() {
       }
     );
   };
+
+  if (isViewer) {
+    return <NoAccessView section="integrations" description="Каналы и интеграции — настройка подключений" />;
+  }
 
   if (integrationsQ.isPending || profileQ.isPending) {
     return (

@@ -538,7 +538,12 @@ function readSetupCodeFromLog() {
 }
 
 async function phaseP1a() {
-  if (!existsSync(ENV.A)) throw new Error("среда A не сохранена — запустите p1");
+  // Свежий клон не имеет сохранённой среды A (раньше: «среда A не сохранена — запустите p1»,
+  // а p1 целиком не помещается в таймаут-бюджет) — готовим среду A на месте, как это делает p1.
+  if (!existsSync(ENV.A)) {
+    await prepareEnvA();
+    saveData(ENV.A);
+  }
   swapData(ENV.A);
   await startServer();
   const browser = await newBrowser();

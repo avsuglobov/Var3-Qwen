@@ -13,7 +13,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorState } from "@/components/ui/state";
-import { useAgents, useChannels, useCompanyProfile, useConversations, useCreateLead, useDeleteLead, useDocuments, useFunnels, useIntegrationRuns, useIntegrations, useLeads, useMoveLeadStage, useStages } from "@/lib/api/hooks";
+import { useAgents, useAuthStatus, useChannels, useCompanyProfile, useConversations, useCreateLead, useDeleteLead, useDocuments, useFunnels, useIntegrationRuns, useIntegrations, useLeads, useMoveLeadStage, useStages } from "@/lib/api/hooks";
 import type { Lead } from "@/lib/schemas";
 import {
   CRM_DEFAULT_VIEW,
@@ -40,6 +40,9 @@ import { cn } from "@/lib/utils";
  * Раздел «CRM» (этап 3, группа 3): воронки сделок и работа с лидами — журнал смены с инспектором
  * лида, канбан стадий на dnd-kit, таблица с фильтром и сортировкой; создание и удаление лидов.
  * Состояния loading/error/success. Поддерживает deep-link: /crm?lead=LD-…&funnel=…&view=journal.
+ * Честность роли (этап 10): у наблюдателя — режим чтения: «Создать лид», «Удалить» и «Документ»
+ * скрыты, смена стадии заблокирована с пояснением (сервер всё равно 403 — интерфейс не
+ * дублирует заведомо отказанные действия).
  */
 export function CrmView() {
   const leadsQ = useLeads();
@@ -51,6 +54,8 @@ export function CrmView() {
   const documentsQ = useDocuments();
   const integrationsQ = useIntegrations();
   const profileQ = useCompanyProfile();
+  const authQ = useAuthStatus();
+  const readOnly = authQ.data?.user?.role === "viewer";
   // R5, пункт 2: бейдж синхронизации в шапке — по честным статусам из журнала прогонов,
   // а не по статическому тумблеру подключения (тот же расчёт, что у карточек «Интеграций»).
   const runsQ = useIntegrationRuns();
@@ -116,7 +121,7 @@ export function CrmView() {
   if (loading) {
     return (
       <div className="min-w-0 space-y-6">
-        <Header view={view} funnelId={activeFunnelId} funnels={funnels} syncLabel={null} syncTone="muted" onFunnelChange={() => undefined} onViewChange={() => undefined} onCreate={() => undefined} />
+        <Header view={view} funnelId={activeFunnelId} funnels={funnels} syncLabel={null} syncTone="muted" canWrite={!readOnly} onFunnelChange={() => undefined} onViewChange={() => undefined} onCreate={() => undefined} />
         <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[1.4fr_1fr]" aria-busy="true" aria-label="Загрузка CRM">
           <Skeleton className="h-80" />
           <Skeleton className="h-80" />
@@ -127,7 +132,7 @@ export function CrmView() {
   if (error) {
     return (
       <div className="min-w-0 space-y-6">
-        <Header view={view} funnelId={activeFunnelId} funnels={funnels} syncLabel={null} syncTone="muted" onFunnelChange={() => undefined} onViewChange={() => undefined} onCreate={() => undefined} />
+        <Header view={view} funnelId={activeFunnelId} funnels={funnels} syncLabel={null} syncTone="muted" canWrite={!readOnly} onFunnelChange={() => undefined} onViewChange={() => undefined} onCreate={() => undefined} />
         <ErrorState
           message={error.message}
           onRetry={() => { void leadsQ.refetch(); void funnelsQ.refetch(); void stagesQ.refetch(); void channelsQ.refetch(); void agentsQ.refetch(); void integrationsQ.refetch(); void profileQ.refetch(); }}
@@ -142,12 +147,18 @@ export function CrmView() {
         view={view}
         funnelId={activeFunnelId}
         funnels={funnels}
+        canWrite={!readOnly}
         syncLabel={crmSyncLabel(crmSyncRows(applyConnectionStates(integrationsQ.data ?? [], profileQ.data?.connections), runsQ.data?.statuses))}
         syncTone={crmSyncTone(crmSyncRows(applyConnectionStates(integrationsQ.data ?? [], profileQ.data?.connections), runsQ.data?.statuses))}
         onFunnelChange={(id) => setFunnelId(id)}
         onViewChange={changeView}
         onCreate={() => setCreateOpen(true)}
       />
+      {readOnly ? (
+        <p className="text-[13px] text-muted-foreground" data-testid="crm-readonly-hint">
+          Роль «Наблюдатель» — только чтение: создание, удаление и смена стадии лидов недоступны.
+        </p>
+      ) : null}
       {feedback.text ? (
         <p role={feedback.kind} aria-live="polite" className="text-[13px]" data-testid="crm-feedback">
           {feedback.text}
@@ -175,12 +186,14 @@ export function CrmView() {
           onDelete={(lead) => setDeleting(lead.id)}
           onMakeDoc={(lead) => setDocFor(lead)}
           onFeedback={onFeedback}
+          readOnly={readOnly}
         />
       ) : view === "kanban" ? (
         <CrmKanban
           leads={fLeads}
           stages={viewStages}
           channels={channelsById}
+          readOnly={readOnly}
           onMoveStage={(id, stageId) => {
             const lead = leads.find((l) => l.id === id);
             const patch = lead ? moveStagePatch(lead, stageId, stages) : null;
@@ -211,42 +224,48 @@ export function CrmView() {
           }}
         />
       )}
-      <NewLeadDialog
-        open={createOpen}
-        onOpenChange={setCreateOpen}
-        leads={leads}
-        funnels={funnels}
-        channels={channelsById}
-        agents={agents}
-        defaultFunnelId={activeFunnelId}
-        onCreated={(lead) => {
-          setFunnelId(lead.funnelId);
-          setSelectedLeadId(lead.id);
-          changeView("journal");
-          onFeedback(`Лид создан: ${lead.id}`);
-        }}
-      />
-      <CreateDocumentDialog
-        open={docFor !== null}
-        onOpenChange={(next) => {
-          if (!next) setDocFor(null);
-        }}
-        docs={documentsQ.data ?? []}
-        clients={leads.map((l) => l.name)}
-        defaultClient={docFor?.name}
-        onCreated={() => onFeedback("Документ создан")}
-      />
-      <LeadDeleteDialog
-        lead={deletingLead}
-        onOpenChange={(next) => {
-          if (!next) setDeleting(null);
-        }}
-        onDeleted={() => {
-          if (selectedLeadId === deleting) setSelectedLeadId(null);
-          setDeleting(null);
-          onFeedback("Лид удалён");
-        }}
-      />
+      {readOnly ? null : (
+        <NewLeadDialog
+          open={createOpen}
+          onOpenChange={setCreateOpen}
+          leads={leads}
+          funnels={funnels}
+          channels={channelsById}
+          agents={agents}
+          defaultFunnelId={activeFunnelId}
+          onCreated={(lead) => {
+            setFunnelId(lead.funnelId);
+            setSelectedLeadId(lead.id);
+            changeView("journal");
+            onFeedback(`Лид создан: ${lead.id}`);
+          }}
+        />
+      )}
+      {readOnly ? null : (
+        <CreateDocumentDialog
+          open={docFor !== null}
+          onOpenChange={(next) => {
+            if (!next) setDocFor(null);
+          }}
+          docs={documentsQ.data ?? []}
+          clients={leads.map((l) => l.name)}
+          defaultClient={docFor?.name}
+          onCreated={() => onFeedback("Документ создан")}
+        />
+      )}
+      {readOnly ? null : (
+        <LeadDeleteDialog
+          lead={deletingLead}
+          onOpenChange={(next) => {
+            if (!next) setDeleting(null);
+          }}
+          onDeleted={() => {
+            if (selectedLeadId === deleting) setSelectedLeadId(null);
+            setDeleting(null);
+            onFeedback("Лид удалён");
+          }}
+        />
+      )}
       {createLead.isError ? (
         <p role="alert" className="text-[13px] text-critical">
           Не удалось создать лид: {createLead.error.message}
@@ -261,13 +280,14 @@ export function CrmView() {
   );
 }
 
-/** Шапка раздела: заголовок, «Создать лид», переключатель видов, воронка, статус синхронизации с внешними CRM (этап 6: из справочника интеграций). */
+/** Шапка раздела: заголовок, «Создать лид» (у наблюдателя её нет), переключатель видов, воронка, статус синхронизации с внешними CRM (этап 6: из справочника интеграций). */
 function Header({
   view,
   funnelId,
   funnels,
   syncLabel,
   syncTone,
+  canWrite,
   onFunnelChange,
   onViewChange,
   onCreate
@@ -279,6 +299,8 @@ function Header({
   syncLabel: string | null;
   /** Тон точки: status — все «ОК» по журналу, critical — есть «Ошибка», muted — «давно»/«не запускалась». */
   syncTone: "status" | "critical" | "muted";
+  /** Запись разрешена (не наблюдатель) — «Создать лид» видна. */
+  canWrite: boolean;
   onFunnelChange: (id: string) => void;
   onViewChange: (v: CrmView) => void;
   onCreate: () => void;
@@ -290,10 +312,12 @@ function Header({
       actionsBelow
       actions={
         <>
-        <Button onClick={onCreate} data-testid="crm-new-lead-btn">
-          <Plus aria-hidden />
-          Создать лид
-        </Button>
+        {canWrite ? (
+          <Button onClick={onCreate} data-testid="crm-new-lead-btn">
+            <Plus aria-hidden />
+            Создать лид
+          </Button>
+        ) : null}
         <div className="inline-flex items-center gap-0.5 rounded-chip border border-border bg-card p-0.5" role="group" aria-label="Вид раздела">
           {(Object.keys(VIEW_META) as CrmView[]).map((v) => (
             <button

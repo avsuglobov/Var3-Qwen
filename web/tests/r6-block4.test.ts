@@ -89,9 +89,11 @@ describe("R6 блок D: честные краевые случаи", () => {
     expect(Number.isFinite(max)).toBe(true);
   });
 
-  it("одна точка ряда — не линия; две нулевые точки — честная линия", () => {
+  it("короткий ряд — не линия (этап 10: спарклайн только при ≥ SERIES_MIN_POINTS точек); полный ряд — честная линия", () => {
     expect(seriesIsDrawable(activitySeries([{ day: "d1", ai: 0, human: 0 }], "ai"))).toBe(false);
-    expect(seriesIsDrawable(activitySeries([{ day: "d1", ai: 0, human: 0 }, { day: "d2", ai: 0, human: 0 }], "ai"))).toBe(true);
+    expect(seriesIsDrawable(activitySeries([{ day: "d1", ai: 0, human: 0 }, { day: "d2", ai: 0, human: 0 }], "ai"))).toBe(false);
+    const week = Array.from({ length: 7 }, (_, i) => ({ day: `d${i + 1}`, ai: 0, human: 0 }));
+    expect(seriesIsDrawable(activitySeries(week, "ai"))).toBe(true); // 7 точек — drawable
   });
 
   it("чат с неизвестным каналом: имя канала не выдумывается", () => {

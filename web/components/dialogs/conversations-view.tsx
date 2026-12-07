@@ -14,7 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/state";
-import { useAgents, useChannels, useConversations, useEmails, useLeads, useTgMessages } from "@/lib/api/hooks";
+import { useAgents, useAuthStatus, useChannels, useConversations, useEmails, useLeads, useTgMessages } from "@/lib/api/hooks";
 import {
   buildUnifiedInbox,
   filterInboxNeedHuman,
@@ -44,6 +44,8 @@ import { cn } from "@/lib/utils";
  * список или переписка (кнопка «назад»), панель контекста — от lg.
  */
 export function ConversationsView() {
+  const auth = useAuthStatus();
+  const readOnly = auth.data?.user?.role === "viewer";
   const conversations = useConversations();
   const channels = useChannels();
   const agents = useAgents();
@@ -160,6 +162,7 @@ export function ConversationsView() {
                   channels={channels.data ?? []}
                   agentName={agents.data?.find((a) => a.id === selectedChat.agentId)?.name ?? "—"}
                   onBack={() => setPane("list")}
+                  readOnly={readOnly}
                 />
                 <ChatContextCard
                   className="hidden xl:flex"

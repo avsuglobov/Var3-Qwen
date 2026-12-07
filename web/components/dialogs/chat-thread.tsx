@@ -37,12 +37,14 @@ const MSG_CLASSES: Record<ChatMessage["from"], string> = {
  * в режиме «ИИ» поле отключено («Передать менеджеру»), ответ менеджера отправляется
  * и переводит диалог в «ИИ в режиме чтения», лента прокручена к последнему сообщению.
  */
-export function ChatThread({ conv, channels, agentName, onBack, className }: {
+export function ChatThread({ conv, channels, agentName, onBack, className, readOnly = false }: {
   conv: Conversation;
   channels: readonly Channel[];
   agentName: string;
   onBack: () => void;
   className?: string;
+  /** Наблюдатель — только чтение (этап 10): смена статуса и режима скрыты/отключены; поле ввода остаётся (сервер по-прежнему 403 — честный тост). */
+  readOnly?: boolean;
 }) {
   const update = useUpdateConversation();
   const [value, setValue] = useState("");
@@ -216,6 +218,8 @@ export function ChatThread({ conv, channels, agentName, onBack, className }: {
           aria-label="Статус обработки диалога"
           className="h-7 shrink-0 rounded-sm border border-input bg-card px-1.5 text-xs focus-visible:outline-2 focus-visible:outline-ring"
           value={conv.status ?? "Новое"}
+          disabled={readOnly}
+          title={readOnly ? "Смена статуса недоступна: роль «Наблюдатель» — только чтение" : undefined}
           onChange={(e) => update.mutate({ id: conv.id, patch: { status: e.target.value as Conversation["status"] } }, { onError: fail })}
         >
           {MAIL_STATUSES.map((s) => (
@@ -343,7 +347,7 @@ export function ChatThread({ conv, channels, agentName, onBack, className }: {
           Этап 1: flex-wrap — при узком контейнере кнопки переносятся на вторую строку,
           вместо горизонтального переполнения треда (482 > 470 из findings.md). */}
       <div className="flex min-w-0 flex-wrap items-center gap-2 border-t border-border p-3">
-        {locked ? (
+        {readOnly ? null : locked ? (
           <>
             <Button
               variant="secondary"

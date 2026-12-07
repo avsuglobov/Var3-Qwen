@@ -28,7 +28,8 @@ export function CrmJournal({
   onMoveStage,
   onDelete,
   onMakeDoc,
-  onFeedback
+  onFeedback,
+  readOnly = false
 }: {
   rows: readonly JournalRow[];
   leads: readonly Lead[];
@@ -42,6 +43,8 @@ export function CrmJournal({
   onDelete: (lead: Lead) => void;
   onMakeDoc: (lead: Lead) => void;
   onFeedback: (text: string, kind?: "status" | "alert") => void;
+  /** Наблюдатель — только чтение: смена стадии заблокирована, «Документ»/«Удалить» скрыты (этап 10). */
+  readOnly?: boolean;
 }) {
   return (
     <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[1.4fr_1fr]">
@@ -91,6 +94,7 @@ export function CrmJournal({
               onDelete={onDelete}
               onMakeDoc={onMakeDoc}
               onFeedback={onFeedback}
+              readOnly={readOnly}
             />
           ) : (
             <Card data-testid="crm-inspector-empty">
@@ -116,7 +120,8 @@ function LeadInspector({
   onMoveStage,
   onDelete,
   onMakeDoc,
-  onFeedback
+  onFeedback,
+  readOnly
 }: {
   lead: Lead;
   stages: readonly Stage[];
@@ -127,6 +132,7 @@ function LeadInspector({
   onDelete: (lead: Lead) => void;
   onMakeDoc: (lead: Lead) => void;
   onFeedback: (text: string, kind?: "status" | "alert") => void;
+  readOnly: boolean;
 }) {
   const router = useRouter();
   const stage = stages.find((s) => s.id === lead.stageId);
@@ -173,6 +179,8 @@ function LeadInspector({
             id="crm-lead-stage"
             className="h-9 w-full rounded-sm border border-input bg-card px-2.5 text-sm focus-visible:outline-2 focus-visible:outline-ring"
             value={lead.stageId}
+            disabled={readOnly}
+            title={readOnly ? "Смена стадии недоступна: роль «Наблюдатель» — только чтение" : undefined}
             onChange={(e) => {
               onMoveStage(lead.id, e.target.value);
               onFeedback("Стадия изменена");
@@ -185,6 +193,11 @@ function LeadInspector({
               </option>
             ))}
           </select>
+          {readOnly ? (
+            <p className="text-xs text-muted-foreground" data-testid="crm-stage-readonly-hint">
+              Смена стадии недоступна: роль «Наблюдатель» — только чтение.
+            </p>
+          ) : null}
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <Button
@@ -202,21 +215,25 @@ function LeadInspector({
             <ArrowRight aria-hidden />
             Открыть диалог
           </Button>
-          <Button
-            size="sm"
-            variant="secondary"
-            title={"Создать документ по клиенту «" + lead.name + "»"}
-            onClick={() => onMakeDoc(lead)}
-            data-testid="crm-make-doc"
-          >
-            <FileText aria-hidden />
-            Документ
-          </Button>
+          {readOnly ? null : (
+            <Button
+              size="sm"
+              variant="secondary"
+              title={"Создать документ по клиенту «" + lead.name + "»"}
+              onClick={() => onMakeDoc(lead)}
+              data-testid="crm-make-doc"
+            >
+              <FileText aria-hidden />
+              Документ
+            </Button>
+          )}
           <span className="flex-1" />
-          <Button variant="destructive" size="sm" onClick={() => onDelete(lead)} data-testid="crm-delete-lead">
-            <Trash2 aria-hidden />
-            Удалить
-          </Button>
+          {readOnly ? null : (
+            <Button variant="destructive" size="sm" onClick={() => onDelete(lead)} data-testid="crm-delete-lead">
+              <Trash2 aria-hidden />
+              Удалить
+            </Button>
+          )}
         </div>
       </CardContent>
     </Card>

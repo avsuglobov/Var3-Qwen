@@ -5,13 +5,15 @@ import { Menu, PanelLeft, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { NotificationBell } from "@/components/layout/notification-bell";
 import { TopbarStatus } from "@/components/layout/topbar-status";
-import { LocalClock } from "@/components/layout/local-clock";
-import { useShellStats } from "@/lib/api/hooks";
-import { agentsCounterHint } from "@/lib/selectors/agents";
 import { ru } from "@/lib/i18n/ru";
 import { useUi } from "@/lib/stores/ui-store";
 
-/** Верхняя панель: меню, свернуть сайдбар, поиск ⌘K, местные часы, статус агентов, пробный период, уведомления, тема, аватар. */
+/**
+ * Верхняя панель («Тёплая редакция», этап 10 A3 — как в макете): поиск, уведомления,
+ * точка состояния каналов, аватар. Местные часы переехали в личное меню аватара
+ * (sidebar-bottom), счётчик агентов — в поповер точки состояния (topbar-status);
+ * в шапке дублей больше нет.
+ */
 export function Topbar() {
   const setMobileNav = useUi((s) => s.setMobileNav);
   const toggleSidebar = useUi((s) => s.toggleSidebar);
@@ -21,11 +23,6 @@ export function Topbar() {
   useEffect(() => {
     if (!/mac|iphone|ipad/i.test(navigator.platform)) setShortcut("Ctrl K");
   }, []);
-  const { agentsOnline, agentsTotal } = useShellStats();
-  const loaded = agentsTotal !== undefined && agentsOnline !== undefined;
-  const agentsLabel = loaded ? `${agentsOnline} / ${agentsTotal}` : `${ru.topbar.loading} / ${ru.topbar.loading}`;
-  // Блок 4: подсказка и доступное имя совпадают по смыслу — «Активны 3 из 5 настроенных агентов…»
-  const agentsHint = loaded ? agentsCounterHint(agentsOnline ?? 0, agentsTotal ?? 0) : ru.topbar.agentsLoading;
 
   return (
     <header className="sticky top-0 z-30 flex h-[var(--topbar-h)] shrink-0 items-center gap-3 border-b border-border bg-background px-4 lg:px-6">
@@ -48,19 +45,6 @@ export function Topbar() {
         <span className="min-w-0 flex-1 truncate">{ru.search.placeholder}</span>
         <kbd aria-hidden className="font-data hidden shrink-0 rounded-sm border border-border px-1.5 text-xs sm:inline">{shortcut}</kbd>
       </button>
-
-      <LocalClock />
-
-      <div
-        className="font-data hidden items-center gap-2 text-xs text-muted-foreground lg:flex"
-        title={agentsHint}
-        aria-label={agentsHint}
-      >
-        <span className="size-2 rounded-chip bg-status" aria-hidden />
-        <span>
-          {agentsLabel} {ru.topbar.agents}
-        </span>
-      </div>
 
       <div className="ml-auto flex shrink-0 items-center gap-3">
         {/* R6, блок B: строка «Пробный период · N дн.» перенесена в нижний блок сайдбара (nav-trial) —

@@ -1,83 +1,73 @@
 "use client";
 
-import { Check } from "lucide-react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import Link from "next/link";
+import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { EmptyState, ErrorState } from "@/components/ui/state";
-import { useOnboarding, useToggleOnboarding } from "@/lib/api/hooks";
+import { ErrorState } from "@/components/ui/state";
+import { useOnboarding } from "@/lib/api/hooks";
 import { onboardingProgress } from "@/lib/selectors/overview";
-import { PercentWithSample } from "@/components/analytics/percent-with-sample";
-import { cn } from "@/lib/utils";
+import { ONBOARDING_STEP_ROUTES } from "@/lib/selectors/nav-indicators";
+import { Button } from "@/components/ui/button";
 
-/** «С чего начать»: 7 шагов с прогрессом. Выполненный шаг — галочка (без зачёркивания), шаги переключаются мышью и клавиатурой. */
+/**
+ * Онбординг — баннер одного следующего шага (этап 10 «Догон до макетов», A4.4): вместо
+ * списка из 7 шагов-чекбоксов — одна строка «Следующий шаг настройки: <шаг>» с счётчиком
+ * «Выполнено N из M шагов» и кнопкой «Начать →» на маршрут раздела, где шаг делается
+ * (маршрут из ONBOARDING_STEP_ROUTES; у шага без маршрута кнопки нет — ссылку не выдумываем).
+ * Все шаги выполнены или шагов нет — баннер скрыт вовсе (нечего показывать — не показываем).
+ * Отметка шага выполняется сервером (api.onboarding.update), ручных чекбоксов больше нет.
+ */
 export function OnboardingCard() {
   const q = useOnboarding();
-  const toggle = useToggleOnboarding();
   const progress = q.data ? onboardingProgress(q.data) : null;
+  const next = q.data?.find((s) => !s.done) ?? null;
+  const route = next ? ONBOARDING_STEP_ROUTES[next.id] ?? null : null;
+
+  if (q.isPending) {
+    return (
+      <Card data-testid="onboarding">
+        <CardContent>
+          <div className="space-y-3" aria-busy="true" aria-label="Загрузка шагов">
+            <Skeleton className="h-6 w-2/3" />
+            <Skeleton className="h-4 w-1/3" />
+          </div>
+        </CardContent>
+      </Card>
+    );
+  }
+  if (q.isError) {
+    return (
+      <Card data-testid="onboarding">
+        <CardContent>
+          <ErrorState message={q.error.message} onRetry={() => void q.refetch()} />
+        </CardContent>
+      </Card>
+    );
+  }
+  // Всё пройдено (или шагов нет) — баннер скрыт (A4.4: «完成后隐藏»).
+  if (!next || !progress) return null;
 
   return (
     <Card data-testid="onboarding">
-      <CardHeader>
-        <CardTitle>С чего начать</CardTitle>
-        {/* Честный процент: рядом — размер выборки (шагов всего 7 — всегда пометка «мало данных», это честно). */}
-        {progress ? (
-          <span className="ml-auto">
-            <PercentWithSample percent={progress.percent} sample={progress.total} unit={["шаг", "шага", "шагов"]} testId="onboarding-percent" />
-          </span>
-        ) : null}
-      </CardHeader>
-      <CardContent>
-        {q.isPending ? (
-          <div className="space-y-3" aria-busy="true" aria-label="Загрузка шагов">
-            {Array.from({ length: 7 }, (_, i) => <Skeleton key={i} className="h-9" />)}
-          </div>
-        ) : q.isError ? (
-          <ErrorState message={q.error.message} onRetry={() => void q.refetch()} />
-        ) : q.data.length === 0 ? (
-          <EmptyState title="Шагов пока нет" hint="Список появится после настройки рабочего пространства." />
+      <CardContent className="flex flex-wrap items-center gap-x-6 gap-y-3 px-5 py-4 sm:flex-nowrap">
+        <div className="min-w-0 flex-1">
+          <p className="text-[15px] font-medium" data-testid="onboarding-next">
+            Следующий шаг настройки: {next.name}
+          </p>
+          <p className="mt-0.5 text-[13px] text-muted-foreground" data-testid="onboarding-progress">
+            Выполнено {progress.done} из {progress.total} шагов
+          </p>
+        </div>
+        {route ? (
+          <Button asChild className="shrink-0" data-testid="onboarding-start">
+            <Link href={route}>
+              Начать →
+            </Link>
+          </Button>
         ) : (
-          <>
-            <div
-              role="progressbar"
-              aria-label="Прогресс настройки"
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={progress?.percent ?? 0}
-              className="mb-4 h-1.5 overflow-hidden rounded-chip bg-muted"
-            >
-              <div className="h-full bg-primary transition-[width] duration-300" style={{ width: `${progress?.percent ?? 0}%` }} />
-            </div>
-            <ul className="divide-y divide-border">
-              {q.data.map((step, i) => (
-                <li key={step.id}>
-                  <button
-                    type="button"
-                    role="checkbox"
-                    aria-checked={step.done}
-                    onClick={() => toggle.mutate({ id: step.id, done: !step.done })}
-                    className="transition-ui flex w-full items-center gap-3 rounded-sm px-1 py-2.5 text-left hover:bg-muted"
-                  >
-                    <span
-                      className={cn(
-                        "font-data flex size-6 shrink-0 items-center justify-center rounded-sm border text-xs",
-                        step.done ? "border-status bg-status text-on-critical" : "border-border text-muted-foreground"
-                      )}
-                      aria-hidden
-                    >
-                      {step.done ? <Check className="size-4" /> : i + 1}
-                    </span>
-                    <span className="min-w-0 flex-1 truncate text-sm">{step.name}</span>
-                    <span className="section-label shrink-0">{step.done ? "Готово" : "В процессе"}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-            {toggle.isError ? (
-              <p role="alert" className="mt-3 text-sm text-muted-foreground">
-                Не удалось сохранить отметку: {toggle.error.message}
-              </p>
-            ) : null}
-          </>
+          <span className="shrink-0 text-[13px] text-muted-foreground" data-testid="onboarding-start">
+            Маршрут шага не назначен
+          </span>
         )}
       </CardContent>
     </Card>
