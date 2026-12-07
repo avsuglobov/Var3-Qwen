@@ -608,6 +608,34 @@ async function main() {
         && !/Работает|последний прогон/.test(integJournal.text)
         && integJournal.runStates.every((s) => !/Работает|Ошибка/.test(s)),
       JSON.stringify({ runStates: integJournal.runStates.slice(0, 4) }));
+    // Этап 9 «Тёплой редакции» (расширение dark × viewer): геометрические критерии — зоны нажатия
+    // ≥24px и текст ≥12px — и в тёмной теме, и под наблюдателем. Свип scripts/audit-geometry.mjs
+    // (10 разделов × 2 темы × viewer, 1440) находок не дал; проверка закрепляет инвариант в e2e.
+    await page.evaluate(() => { localStorage.setItem("aiws-theme", "dark"); document.documentElement.classList.add("dark"); });
+    const geomProbe = () => page.evaluate(() => {
+      const vis = (el) => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== "hidden" && s.display !== "none"; };
+      const txt = (el) => (el.textContent || "").trim();
+      const tapSmall = [], smallText = [], seen = new Set();
+      for (const el of document.querySelectorAll("main button, main a, main [role=button], main [role=tab], aside button, aside a, aside [role=button], header button, header a")) {
+        if (!vis(el)) continue;
+        const r = el.getBoundingClientRect();
+        if (r.width < 24 || r.height < 24) tapSmall.push(`${el.tagName.toLowerCase()} ${Math.round(r.width)}x${Math.round(r.height)} ${txt(el).slice(0, 30)}`);
+      }
+      for (const el of document.querySelectorAll("main *, aside *, header *")) {
+        if (!vis(el) || el.children.length) continue;
+        const t = txt(el); if (!t) continue;
+        const fs = parseFloat(getComputedStyle(el).fontSize);
+        if (fs < 12 && !seen.has(t)) { seen.add(t); smallText.push(fs.toFixed(1) + "px " + t.slice(0, 40)); }
+      }
+      return { dark: document.documentElement.classList.contains("dark"), tapSmall, smallText };
+    });
+    for (const route of ["overview", "dialogs"]) {
+      await page.goto(`${BASE}/${route}`, { waitUntil: "networkidle" });
+      await page.waitForTimeout(600);
+      const g = await geomProbe();
+      check(`этап 9 (dark × viewer): /${route} — тема тёмная, зоны нажатия ≥24px, текст ≥12px`, g.dark && g.tapSmall.length === 0 && g.smallText.length === 0, JSON.stringify({ tapSmall: g.tapSmall.slice(0, 3), smallText: g.smallText.slice(0, 3) }));
+    }
+    await page.evaluate(() => { localStorage.setItem("aiws-theme", "light"); document.documentElement.classList.remove("dark"); });
     // Lockout: 5 неудач подряд — блокировка на 15 минут
     await open("/settings");
     await page.locator("[data-testid=settings-tab-profile]").click();
