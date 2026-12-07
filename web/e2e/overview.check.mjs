@@ -43,18 +43,28 @@ async function main() {
     const kpis = { "Лиды за период": "6", "Созданные счета": "4", "Сообщения от ИИ": "4", "Передано менеджеру": "2" };
     let ok = true; for (const [label, v] of Object.entries(kpis)) { const t = await kpi(label).innerText(); if (!new RegExp(`(^|\\s)${v}(\\s|$)`).test(t)) ok = false; }
     check("KPI на демо-данных: 6 / 4 / 4 / 2 (как в прототипе)", ok);
-    check("«Демо»: одна плашка в заголовке страницы, на KPI-карточках пометок больше нет", (await page.locator("main header", { has: page.getByRole("heading", { name: "Обзор" }) }).innerText()).includes("Демо") && (await page.locator("[data-kpi] >> text=Демо").count()) === 0);
+    check("«Демо»: плашки в шапке больше нет (правка приёмки 2.8 — признак демо-режима в личном меню аватара)", !(await page.locator("main header", { has: page.getByRole("heading", { name: "Обзор" }) }).innerText()).includes("Демо") && (await page.locator("[data-kpi] >> text=Демо").count()) === 0);
+    // признак демо-режима — в личном меню аватара (сайдбар)
+    await page.locator("[data-testid=nav-avatar-menu]").click();
+    const demoBadgeOk = (await page.locator("[data-testid=nav-demo-badge]").count()) === 1;
+    await page.keyboard.press("Escape");
+    check("«Демо»: в личном меню аватара есть строка «Демо-данные загружены»", demoBadgeOk);
     const handed = await kpi("Передано менеджеру").innerText();
-    check("KPI «Передано менеджеру»: число + текст «Есть эскалация (КРИТИЧНО)» (не только цвет; смысловая иконка эскалации сохранена — этап 10 A4.3)", /2/.test(handed) && /Есть эскалация \(КРИТИЧНО\)/.test(handed) && (await kpi("Передано менеджеру").locator("svg.lucide-triangle-alert").count()) === 1);
+    check("KPI «Передано менеджеру»: число и нейтральная подсказка; критичная эскалация живёт в блоке «Требует внимания», а не подписью под KPI (правка приёмки 2.1/2.2)", /2/.test(handed) && !/КРИТИЧНО/.test(handed) && (await kpi("Передано менеджеру").locator("svg").count()) === 0);
+    check("блок «Требует внимания»: критичная эскалация красной строкой + акцентная кнопка, диалоги с человеком — обычной строкой (правка приёмки 2.1)", (await page.locator("[data-testid=attention-block]").count()) === 1 && /Критичная эскалация/.test(await page.locator("[data-testid=attention-block]").innerText()) && (await page.locator("[data-testid=attention-row][data-critical=true] button[data-testid=attention-action]").count()) === 1);
+    // акцентная (variant default) кнопка в блоке одна — у критичной строки
+    const attentionButtons = await page.locator("[data-testid=attention-block] button[data-testid=attention-action]").evaluateAll((els) => els.map((b) => getComputedStyle(b).backgroundColor));
+    const accentBg = await page.locator("[data-testid=nav-create]").evaluate((b) => getComputedStyle(b).backgroundColor);
+    check("блок «Требует внимания»: акцентная кнопка одна, остальные — вторичные (правка приёмки 2.1)", attentionButtons.filter((c) => c === accentBg).length === 1, JSON.stringify(attentionButtons));
     check("KPI «Лиды»: подсказка «В базе сейчас: 6»", /В базе сейчас: 6/.test(await kpi("Лиды за период").innerText()));
     // Этап 6 «Тёплой редакции»: KPI без карточек — числа прямо на фоне страницы
     const kpiFrame = await kpi("Лиды за период").evaluate((el) => { const s = getComputedStyle(el); return { border: s.borderTopWidth, bg: s.backgroundColor }; });
     check("KPI без карточек: у показателя нет рамки и заливки (число на фоне страницы)", kpiFrame.border === "0px" && (kpiFrame.bg === "rgba(0, 0, 0, 0)" || kpiFrame.bg === "transparent"), JSON.stringify(kpiFrame));
-    // Этап 10 A3: счётчик агентов — в поповере точки состояния, а не в шапке
-    await page.locator("[data-testid=topbar-status]").click();
+    // Правка приёмки 2.8: счётчик агентов — поповер на аватаре шапки (точки состояния каналов больше нет)
+    await page.locator("[data-testid=topbar-avatar]").click();
     const agentsRow = page.locator("[data-testid=topbar-agents]");
     await agentsRow.waitFor({ state: "visible", timeout: 5000 });
-    check("этап 10 A3: «3 / 5 агентов» в поповере точки состояния (в шапке дубля нет)", /3\s*\/\s*5/.test(await agentsRow.innerText()) && !/агентов/.test(await text("header.sticky")));
+    check("правка 2.8: «3 / 5 агентов» в поповере аватара (в шапке дубля нет), точки состояния каналов нет", /3\s*\/\s*5/.test(await agentsRow.innerText()) && !/агентов/.test(await text("header.sticky")) && (await page.locator("[data-testid=topbar-status]").count()) === 0);
     await page.keyboard.press("Escape");
     check("уведомления: «Уведомления: 3 непрочитанных» в aria-label (этап 23: панель колокольчика)", (await page.locator("header.sticky [aria-label^='Уведомления']").getAttribute("aria-label")) === "Уведомления: 3 непрочитанных");
 
@@ -101,20 +111,18 @@ async function main() {
     const journalFresh = Math.min(delta, 24 * 60 - delta) <= 5;
     check("журнал: 8 событий, первое — свежее местное время (±5 мин от часов), ИИ", journalOk && journalFresh, `журнал ${journalTime}, часы страницы ${pageHM}`);
     const colors = await page.evaluate(() => ({ ai: getComputedStyle(document.querySelector("[data-actor=ai] .font-medium")).color, human: getComputedStyle(document.querySelector("[data-actor=human] .font-medium")).color, fg: getComputedStyle(document.body).color }));
-    check("журнал: ИИ подписан акцентом, менеджер — цветом текста", colors.ai === "rgb(184, 67, 26)" && colors.human === colors.fg, JSON.stringify(colors));
+    check("журнал: метки «ИИ» и «Менеджер» без цвета (правка приёмки 2.8)", colors.ai === colors.human && colors.human === colors.fg, JSON.stringify(colors));
     check("журнал: время моно-шрифтом (tabular-nums)", await page.evaluate(() => /mono|geist|jetbrains/i.test(getComputedStyle(document.querySelector("[data-testid=journal] time")).fontFamily)));
 
-    // ---------- виджеты R6 (блок C): спарклайны, воронка, источники, задачи
+    // ---------- виджеты R6 (блок C): воронка, источники, задачи
+    // Правка приёмки 2.2: спарклайнов нет совсем — ни линий, ни слота под них; у KPI нет никаких svg.
     const activityApi2 = await (await fetch(BASE + "/api/reference/activity")).json();
-    const sparkAi = (await page.locator("[data-testid=kpi-sparkline-ai] polyline").count()) === 1;
-    const sparkHuman = (await page.locator("[data-testid=kpi-sparkline-human] polyline").count()) === 1;
-    check("спарклайны: на «Сообщения от ИИ» и «Передано менеджеру» из ряда активности (7 точек), у «Лидов» и «Счетов» ряда нет — линии нет", activityApi2.length === 7 && sparkAi && sparkHuman && (await page.locator("[data-kpi='Лиды за период'] [data-testid^=kpi-sparkline]").count()) === 0 && (await page.locator("[data-kpi='Созданные счета'] [data-testid^=kpi-sparkline]").count()) === 0);
-    const aria = await page.locator("[data-testid=kpi-sparkline-ai]").getAttribute("aria-label");
-    check("спарклайн доступен скринридеру: значения по дням в aria-label", /^За последние 7 дней, по дням: /.test(aria ?? ""), String(aria));
-    // Этап 10 A4.3: у KPI нет декоративных иконок (остаётся только смысловая иконка эскалации); одна высота — слот спарклайна
-    check("KPI A4.3: декоративных иконок нет (кроме смысловой иконки эскалации и честных спарклайнов)", (await page.evaluate(() => [...document.querySelectorAll("[data-kpi] svg")].filter((s) => !/lucide-triangle-alert/.test(s.getAttribute("class") ?? "") && !(s.getAttribute("data-testid") ?? "").startsWith("kpi-sparkline")).length)) === 0);
-    const slotHeights = await page.locator("[data-kpi] div.h-8").evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().height)));
-    check("KPI A4.3: одна высота — слот спарклайна зарезервирован у всех четырёх показателей", slotHeights.length === 4 && slotHeights.every((h) => h === slotHeights[0]), JSON.stringify(slotHeights));
+    check("KPI: спарклайнов нет совсем (правка приёмки 2.2 — в макете линий нет)", activityApi2.length === 7 && (await page.locator("[data-kpi] svg").count()) === 0 && (await page.locator("[data-testid^=kpi-sparkline]").count()) === 0);
+    check("KPI: слота под спарклайн нет, четыре блока одной высоты (правка приёмки 2.2)", (await page.locator("[data-kpi] div.h-8").count()) === 0 && await page.locator("[data-kpi]").evaluateAll((els) => els.length === 4 && els.every((e) => Math.abs(e.getBoundingClientRect().height - els[0].getBoundingClientRect().height) < 1)));
+    // Правка приёмки 2.3: KPI сеткой 2×2 на 390 — проверка в мобильном блоке ниже.
+    // Карточки «Воронка» и «Источники диалогов» — без рамок (правка приёмки 2.8)
+    const widgetBorders = await page.evaluate(() => ["[data-testid=funnel-card]", "[data-testid=sources-card]"].map((sel) => { const el = document.querySelector(sel); return el ? getComputedStyle(el).borderTopWidth : "missing"; }));
+    check("воронка и источники: карточки без рамок (правка приёмки 2.8)", widgetBorders.every((w) => w === "0px"), JSON.stringify(widgetBorders));
 
     const [funnelsApi, stagesApi, leadsApi, tasksApi, convApi, mailApi, tgApi] = await Promise.all(
       ["funnels", "stages"].map((r) => fetch(BASE + "/api/reference/" + r).then((x) => x.json()))
@@ -158,7 +166,7 @@ async function main() {
     const empties = await Promise.all(["Лиды за период", "Созданные счета", "Сообщения от ИИ", "Передано менеджеру"].map((l) => kpi(l).innerText()));
     check("empty: все KPI показывают «—» и подсказку, что делать", empties.every((t) => t.includes("—")) && /Лиды появятся после подключения каналов/.test(empties[0]) && /Подключите канал/.test(empties[2]));
     check("empty: баннер онбординга скрыт (шагов нет — нечего показывать), журнал — понятное пустое состояние", (await page.locator("[data-testid=onboarding]").count()) === 0 && /Событий пока нет/.test(await text("[data-testid=journal]")));
-    check("empty: шапка не ломается (уведомления из своих коллекций, счётчик агентов — в поповере состояния)", (await page.locator("[data-testid=topbar-status]").count()) === 1);
+    check("empty: шапка не ломается (уведомления из своих коллекций, счётчик агентов — поповер на аватаре)", (await page.locator("[data-testid=topbar-status]").count()) === 0 && (await page.locator("[data-testid=topbar-avatar]").count()) === 1);
 
     // ---------- error → повтор
     await reset(); await setFaults({ fail: true }); await open();
@@ -195,6 +203,10 @@ async function main() {
     await page.setViewportSize({ width: 375, height: 900 }); await page.emulateMedia({ colorScheme: "light" }); await open();
     const cut = await page.evaluate(() => [...document.querySelectorAll("[data-testid=journal-text]")].filter((e) => e.scrollWidth > e.clientWidth + 1).length);
     check("мобильный 375: текст событий журнала не обрезается (переносится на свою строку)", cut === 0, String(cut));
+    // Правка приёмки 2.3: KPI сеткой 2×2 на узком экране — две колонки, без пустых дыр
+    const kpiCols390 = await page.evaluate(() => { const g = document.querySelector("[data-kpi]")?.parentElement; return g ? getComputedStyle(g).gridTemplateColumns.split(" ").length : 0; });
+    const kpiGaps390 = await page.evaluate(() => [...document.querySelectorAll("[data-kpi]")].filter((e) => e.getBoundingClientRect().height < 20).length);
+    check("мобильный 390: KPI сеткой 2×2, пустых дыр нет (правка приёмки 2.3)", kpiCols390 === 2 && kpiGaps390 === 0, JSON.stringify({ kpiCols390, kpiGaps390 }));
     check("overflow: нет горизонтальной прокрутки на 375/768/1280/1440/1920 в обеих темах" + (over.length ? " [" + over.join("; ") + "]" : ""), over.length === 0);
     await page.setViewportSize({ width: 1440, height: 900 });
     const bad = {};

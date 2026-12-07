@@ -25,10 +25,10 @@ function dataUrlOf(a: Attachment): string {
   return `data:${a.mime || "image/png"};base64,${a.data}`;
 }
 
-/** Оформление сообщения по автору (как msg-client / msg-ai / msg-human в прототипе). */
+/** Оформление сообщения по автору (правка приёмки 2.6: пузыри без рамок, как в макете). */
 const MSG_CLASSES: Record<ChatMessage["from"], string> = {
   client: "bg-muted text-foreground",
-  ai: "border border-border bg-card text-foreground",
+  ai: "bg-card text-foreground",
   human: "bg-primary text-primary-foreground"
 };
 
@@ -190,8 +190,11 @@ export function ChatThread({ conv, channels, agentName, onBack, className, readO
 
   return (
     <div className={cn("flex min-w-0 flex-col overflow-hidden rounded-sm border border-border bg-card", className)} data-testid="chat-thread" data-conv-id={conv.id}>
-      {/* Шапка: назад (мобильный), монограмма сотрудника, контакт, канал · сотрудник, чип режима */}
-      <div className="flex min-w-0 items-center gap-3 border-b border-border px-3 py-2.5">
+      {/* Шапка: назад (мобильный), монограмма сотрудника, контакт, канал · сотрудник, чип режима,
+          «Передать менеджеру»/«Вернуть ИИ», статус. flex-wrap: при узком контейнере кнопки
+          уходят на следующую строку целиком — имя и подписи контакта не переносятся посреди
+          строки (truncate), горизонтального overflow нет. */}
+      <div className="flex min-w-0 flex-wrap items-center gap-3 border-b border-border px-3 py-2.5">
         <Button variant="ghost" size="icon" className="lg:hidden" aria-label="К списку диалогов" title="К списку диалогов" onClick={onBack} data-testid="chat-back">
           <ChevronLeft aria-hidden />
         </Button>
@@ -209,6 +212,27 @@ export function ChatThread({ conv, channels, agentName, onBack, className, readO
           {mode.dotClass ? <span className={cn("size-2 shrink-0 rounded-full", mode.dotClass)} aria-hidden /> : null}
           {mode.label}
         </span>
+        {/* «Передать менеджеру» / «Вернуть ИИ» — в шапке переписки (правка приёмки 2.6, макет A7);
+            из композера убраны. Тестовые id сохранены — проверки диалогов не меняют маршрут клика. */}
+        {!readOnly && locked ? (
+          <Button
+            variant="secondary"
+            size="sm"
+            className="shrink-0"
+            data-testid="chat-takeover"
+            title="Передать менеджеру"
+            onClick={() => update.mutate({ id: conv.id, patch: { mode: "human" } }, { onError: fail })}
+          >
+            <Users aria-hidden />
+            Передать менеджеру
+          </Button>
+        ) : null}
+        {!readOnly && !locked ? (
+          <Button variant="secondary" size="sm" className="shrink-0" data-testid="chat-giveback" title="Вернуть диалог ИИ" onClick={() => update.mutate({ id: conv.id, patch: { mode: "ai" } }, { onError: fail })}>
+            <Bot aria-hidden />
+            Вернуть ИИ
+          </Button>
+        ) : null}
         {/* Статус обработки (R5, пункт 5) — независимое поле, отдельно от режима «Кто отвечает»;
             сохраняется в прежнем хранилище (коллекция conversations), общего стора нет. */}
         <label className="sr-only" htmlFor="chat-status">Статус обработки диалога</label>
@@ -343,34 +367,23 @@ export function ChatThread({ conv, channels, agentName, onBack, className, readO
         <p role="alert" className="border-t border-border px-4 py-2 text-xs text-critical" data-testid="chat-file-error" aria-live="polite">{fileError}</p>
       ) : null}
 
-      {/* Композер: в режиме «ИИ» поле отключено, менеджер может передать диалог себе.
-          Этап 1: flex-wrap — при узком контейнере кнопки переносятся на вторую строку,
-          вместо горизонтального переполнения треда (482 > 470 из findings.md). */}
+      {/* Композер: в режиме «ИИ» поле отключено, «Ответ ИИ» остаётся здесь; «Передать
+          менеджеру» / «Вернуть ИИ» — в шапке переписки (правка приёмки 2.6). Этап 1: flex-wrap —
+          при узком контейнере кнопки переносятся на вторую строку, без переполнения треда. */}
       <div className="flex min-w-0 flex-wrap items-center gap-2 border-t border-border p-3">
-        {readOnly ? null : locked ? (
-          <>
-            <Button
-              variant="secondary"
-              size="sm"
-              data-testid="chat-ai-reply"
-              title="Ответ ИИ по инструкции сотрудника и базе знаний"
-              disabled={aiBusy || !conv.messages.some((m) => m.from === "client" && (m.text || m.attachments?.some((a) => a.mime?.startsWith("image/") && a.data)))}
-              onClick={requestAi}
-            >
-              <Bot aria-hidden />
-              {aiBusy ? "ИИ отвечает…" : "Ответ ИИ"}
-            </Button>
-            <Button variant="secondary" size="sm" data-testid="chat-takeover" title="Передать менеджеру" onClick={() => update.mutate({ id: conv.id, patch: { mode: "human" } }, { onError: fail })}>
-              <Users aria-hidden />
-              Передать менеджеру
-            </Button>
-          </>
-        ) : (
-          <Button variant="secondary" size="sm" data-testid="chat-giveback" title="Вернуть диалог ИИ" onClick={() => update.mutate({ id: conv.id, patch: { mode: "ai" } }, { onError: fail })}>
+        {!readOnly && locked ? (
+          <Button
+            variant="secondary"
+            size="sm"
+            data-testid="chat-ai-reply"
+            title="Ответ ИИ по инструкции сотрудника и базе знаний"
+            disabled={aiBusy || !conv.messages.some((m) => m.from === "client" && (m.text || m.attachments?.some((a) => a.mime?.startsWith("image/") && a.data)))}
+            onClick={requestAi}
+          >
             <Bot aria-hidden />
-            Вернуть ИИ
+            {aiBusy ? "ИИ отвечает…" : "Ответ ИИ"}
           </Button>
-        )}
+        ) : null}
         <input
           data-testid="chat-input"
           className="h-9 min-w-[120px] flex-1 rounded-sm border border-input bg-card px-3 text-sm focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50"

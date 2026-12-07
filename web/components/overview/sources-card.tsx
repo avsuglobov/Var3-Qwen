@@ -27,7 +27,7 @@ export function SourcesCard() {
   const total = rows.reduce((n, r) => n + r.total, 0);
 
   return (
-    <Card data-testid="sources-card">
+    <Card className="border-0" data-testid="sources-card">
       <CardHeader>
         <CardTitle>Источники диалогов</CardTitle>
       </CardHeader>

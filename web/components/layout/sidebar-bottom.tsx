@@ -5,7 +5,7 @@ import { LogOut, Settings } from "lucide-react";
 import { useTheme } from "next-themes";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { LocalClock } from "@/components/layout/local-clock";
-import { useAuthStatus, useLogout } from "@/lib/api/hooks";
+import { useAuthStatus, useCompanyProfile, useLogout } from "@/lib/api/hooks";
 import { TRIAL_DAYS } from "@/lib/config";
 import { userRoleLabel } from "@/lib/constants";
 import { sectionAllowedForRole } from "@/lib/selectors/nav-indicators";
@@ -23,9 +23,9 @@ import { cn } from "@/lib/utils";
  *  b. «Пробный период · N дн.» и ссылка «Тариф».
  *  c. Личное меню (аватар): местные часы (этап 10 A3 — переехали из шапки, role="group"),
  *     «Настройки» (кроме наблюдателя), «Справка», выбор темы (Системная/Светлая/Тёмная),
- *     «Настроить меню», «Выйти».
- *     Блок «Состояние» каналов перенесён из сайдбара в точку состояния в шапке
- *     (topbar-status) — дублей нет.
+ *     «Настроить меню», «Выйти». Признак демо-режима живёт здесь (правка приёмки 2.8 —
+ *     плашки «Демо» на страницах убраны). Имя и роль: если подпись роли совпадает с именем
+ *     («Администратор» в открытом режиме) — показывается один раз (правка приёмки 2.7).
  * Свёрнутый режим: только аватар; личное меню доступно и оттуда.
  */
 export function SidebarBottom({ collapsed = false, onNavigate }: { collapsed?: boolean; onNavigate?: () => void }) {
@@ -33,10 +33,12 @@ export function SidebarBottom({ collapsed = false, onNavigate }: { collapsed?: b
   const auth = useAuthStatus();
   const logout = useLogout();
   const setNavEditing = useUi((s) => s.setNavEditing);
+  const demo = useCompanyProfile().data?.demoMode === true;
   const user = auth.data?.user;
   const role = user?.role ?? "admin";
   const name = user?.login ?? ru.topbar.demoUser;
   const roleLabel = userRoleLabel(role);
+  const showRole = roleLabel !== name;
   const initials = name.slice(0, 2).toUpperCase();
   const setup = indicators.setup;
   const setupDone = setup !== null && setup.done >= setup.total;
@@ -99,14 +101,20 @@ export function SidebarBottom({ collapsed = false, onNavigate }: { collapsed?: b
               {!collapsed ? (
                 <span className="min-w-0 flex-1 leading-tight text-left">
                   <span className="block truncate text-[13px] font-medium">{name}</span>
-                  <span className="block truncate text-xs text-muted-foreground">{roleLabel}</span>
+                  {showRole ? <span className="block truncate text-xs text-muted-foreground">{roleLabel}</span> : null}
                 </span>
               ) : (
-                <span className="sr-only">{name}, {roleLabel}</span>
+                <span className="sr-only">{name}{showRole ? `, ${roleLabel}` : ""}</span>
               )}
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align={collapsed ? "center" : "start"} className="w-48">
+            {/* Признак демо-режима — в личном меню (правка приёмки 2.8); на страницах плашки нет */}
+            {demo ? (
+              <DropdownMenuLabel className="text-xs font-normal text-muted-foreground" data-testid="nav-demo-badge">
+                Демо-данные загружены
+              </DropdownMenuLabel>
+            ) : null}
             {/* Местные часы — из шапки в личное меню (этап 10, A3); role="group" допустимый ребёнок menu */}
             <LocalClock className="flex w-full justify-between border-b border-border px-3 py-2 dark:border-border" />
             {canOpenSettings ? (

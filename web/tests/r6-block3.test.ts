@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   activitySeries,
   funnelRows,
-  seriesIsDrawable,
   sourceRows,
   taskCardStats
 } from "@/lib/selectors/overview";
@@ -127,10 +126,8 @@ describe("R6 блок C: спарклайны KPI", () => {
     expect(activitySeries(points, "human")).toEqual([1, 0, 1]);
   });
 
-  it("ряд короче SERIES_MIN_POINTS — не линия (этап 10 A4.3); полный ряд drawable", () => {
-    expect(seriesIsDrawable([1])).toBe(false);
-    expect(seriesIsDrawable([])).toBe(false);
-    expect(seriesIsDrawable([0, 0, 0])).toBe(false); // 3 точки — ещё шум, спарклайна нет
-    expect(seriesIsDrawable([0, 0, 0, 0, 0, 0, 0])).toBe(true); // 7 точек — честная нулевая линия допустима
+  it("ряд короче семи дней — не недельный ряд; ряд из нулей честен (спарклайнов на «Обзоре» больше нет — правка приёмки 2.2)", () => {
+    expect(activitySeries([{ day: "d1", ai: 1, human: 0 }], "ai")).toEqual([1]);
+    expect(activitySeries([{ day: "d1", ai: 0, human: 0 }], "ai")).toEqual([0]);
   });
 });

@@ -223,7 +223,7 @@ function chatChannelOf(item: ConversationListItem, chats: readonly Conversation[
   return conv ? channels.find((ch) => ch.id === conv.channel) : undefined;
 }
 
-/** Чипы фильтра канала (Все / Чаты / Почта / Telegram) и фильтр статуса. */
+/** Вкладки фильтра канала (Все / Чаты / Почта / Telegram) — текстовые с подчёркиванием активной (правка приёмки 2.6, макет), и фильтр статуса. */
 function InboxFilters({ source, status, onSource, onStatus, counts }: {
   source: InboxSource | "all";
   status: InboxStatus | "all";
@@ -233,7 +233,7 @@ function InboxFilters({ source, status, onSource, onStatus, counts }: {
 }) {
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-2">
-      <div className="flex flex-wrap gap-2" role="group" aria-label="Фильтр канала">
+      <div className="flex min-w-0 items-center gap-3 border-b border-border" role="group" aria-label="Фильтр канала">
         <button
           type="button"
           data-testid="inbox-chip"
@@ -241,8 +241,8 @@ function InboxFilters({ source, status, onSource, onStatus, counts }: {
           aria-pressed={source === "all"}
           onClick={() => onSource("all")}
           className={cn(
-            "rounded-full border px-3.5 py-1.5 text-sm transition-colors",
-            source === "all" ? "border-accent bg-accent-soft text-accent" : "border-border bg-card text-muted-foreground hover:text-foreground"
+            "transition-ui inline-flex h-8 items-center whitespace-nowrap border-b-2 px-1 text-sm",
+            source === "all" ? "border-primary font-medium text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"
           )}
         >
           Все
@@ -256,8 +256,8 @@ function InboxFilters({ source, status, onSource, onStatus, counts }: {
             aria-pressed={source === s}
             onClick={() => onSource(s)}
             className={cn(
-              "rounded-full border px-3.5 py-1.5 text-sm transition-colors",
-              source === s ? "border-accent bg-accent-soft text-accent" : "border-border bg-card text-muted-foreground hover:text-foreground"
+              "transition-ui inline-flex h-8 items-center whitespace-nowrap border-b-2 px-1 text-sm",
+              source === s ? "border-primary font-medium text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"
             )}
           >
             {INBOX_SOURCE_LABELS[s]}
@@ -313,9 +313,10 @@ function InboxRow({ item, channel, active, onSelect }: {
         onClick={onSelect}
         aria-current={active ? "true" : undefined}
         className={cn(
-          "w-full rounded-sm border border-border bg-card p-3 text-left transition-colors hover:bg-accent-soft focus-visible:outline-2 focus-visible:outline-ring",
-          active && "border-accent"
+          "w-full rounded-sm p-3 text-left transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring",
+          active ? "bg-accent-soft" : "bg-card"
         )}
+        // строки списка без рамки (правка приёмки 2.6); выделение — мягкая заливка accent-soft
       >
         <div className="flex items-center justify-between gap-2">
           <span className="flex min-w-0 items-center gap-1.5">
@@ -327,10 +328,7 @@ function InboxRow({ item, channel, active, onSelect }: {
         <div className="mt-1 truncate text-sm text-muted-foreground" data-testid="inbox-preview">{item.preview}</div>
         <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
           <span
-            className={cn(
-              "rounded-full px-2 py-0.5",
-              item.status === "Новое" ? "bg-accent-soft text-accent" : item.status === "В работе" ? "bg-muted" : "bg-muted text-muted-foreground"
-            )}
+            className="rounded-full bg-muted text-foreground"
             data-testid="inbox-status"
           >
             {item.status}

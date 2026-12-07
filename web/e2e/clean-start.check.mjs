@@ -1,6 +1,6 @@
 /* clean-start.check.mjs — этап 31 «Чистый старт»: на пустой базе (POST /api/data/reset) разделы
    пустые, плашки «Демо» нет, никаких автодемо-записей; демо-режим включается только явной
-   кнопкой «Загрузить демо-данные» (флаг demoMode в профиле, плашка «Демо» в шапке Обзора);
+   кнопкой «Загрузить демо-данные» (флаг demoMode в профиле, признак в личном меню аватара);
    активность за неделю считается из дат сообщений диалогов; /api/ai/reply без провайдера —
    честная 503 «в разработке».
    Запуск: npm run build && npm run e2e:clean-start  (сервер `next start` поднимается скриптом;
@@ -65,7 +65,11 @@ async function main() {
     const convs = await apiItems("conversations", BASE);
     check("диалоги: сообщения с датами последней недели (для графика)", convs.every((c) => c.messages.every((m) => !m.date || /^\d{4}-\d{2}-\d{2}$/.test(m.date))));
     await go("overview");
-    check("обзор: плашка «Демо» в шапке в демо-режиме", (await text("main header")).includes("Демо"));
+    // правка приёмки 2.8: плашки «Демо» в шапке нет — признак демо-режима в личном меню аватара
+    await page.locator("[data-testid=nav-avatar-menu]").click();
+    const demoMenuBadge = (await page.locator("[data-testid=nav-demo-badge]").count()) === 1;
+    await page.keyboard.press("Escape");
+    check("обзор: признак демо-режима в личном меню аватара, плашки в шапке нет (правка 2.8)", demoMenuBadge && !(await text("main header")).includes("Демо"));
     await go("crm");
     await page.locator("[data-testid=crm-view-switch][data-view=kanban]").click();
     await page.waitForSelector("[data-testid=crm-kanban-card]");

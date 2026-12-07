@@ -4,12 +4,10 @@ import { AlertTriangle, Clock, Download, RefreshCw, Upload } from "lucide-react"
 import Link from "next/link";
 import { useRef, useState, type ReactNode } from "react";
 import { PageHeader } from "@/components/layout/page-header";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { useAddCalendarAccount, useAuthStatus, useBootstrapAdmin, useCalendarAccounts, useCalendarSync, useChannels, useCompanyProfile, useCreateUser, useDeleteCalendarAccount, useDeleteUser, useEventsCenter, useExportData, useImportData, useLoadDemoData, useLogout, useNotifySettings, usePatchUser, useResetData, useSaveCompanyProfile, useSaveSmtp, useSaveWebhooks, useSetEventToggle, useSetNotifyToggle, useTestNotification, useUpdateCalendarAccount, useUsers } from "@/lib/api/hooks";
 import type { PublicUser } from "@/lib/api/hooks";
-import { wipItem } from "@/lib/wip";
 import { MailSettingsTab } from "@/components/system/mail-settings-tab";
 import { NoAccessView } from "@/components/system/no-access";
 import { TelegramSettingsTab } from "@/components/system/telegram-settings-tab";
@@ -94,8 +92,10 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }) {
             <SettingsSection title="Учётная запись">
               <ProfileSection />
             </SettingsSection>
-            <SettingsSection title="Компания">
-              <CompanyForm profileQ={profileQ} />
+            {/* «Защита приложения» — отдельная секция внизу вкладки под линией, без рамки
+                (правка приёмки 2.7; раньше была рамкой внутри «Учётной записи»). */}
+            <SettingsSection title="Защита приложения">
+              <AppLockSection />
             </SettingsSection>
           </>
         ) : tab === "roles" ? (
@@ -105,6 +105,11 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }) {
             </SettingsSection>
             <SettingsSection title="Пользователи и вход">
               <SecurityCard />
+            </SettingsSection>
+            {/* «Компания» — на вкладке «Команда и роли» (правка приёмки 2.7: блок вынесен
+                из «Профиля» на вкладку по месту — профиль компании касается команды). */}
+            <SettingsSection title="Компания">
+              <CompanyForm profileQ={profileQ} />
             </SettingsSection>
           </>
         ) : tab === "channels" ? (
@@ -170,14 +175,14 @@ function SettingsSection({ title, danger = false, children }: { title: string; d
 /* ------------------------------------------------------------ Профиль */
 
 /**
- * Учётная запись (этап 35): имя — логин из auth (только чтение; в открытом режиме —
+ * Учётная запись (этап 35; правка приёмки 2.7): имя — логин из auth (в открытом режиме —
  * «Администратор», отдельной учётной записи нет), email — «—» (у приложения нет email
- * учётной записи, сохранение профиля — «Скоро»), часовой пояс — определяется браузером,
- * тот же источник, что у часов в шапке (Intl time zone), только чтение.
+ * учётной записи), часовой пояс — определяется браузером, тот же источник, что у часов
+ * (Intl time zone). Значения показываются текстом, а не серыми полями ввода; бейджа
+ * «В разработке» нет — одна строка «Редактирование появится позже».
  */
 function ProfileSection() {
   const auth = useAuthStatus();
-  const logout = useLogout();
   const name = auth.data?.user?.login ?? "Администратор";
   const tz = browserTimezone();
   return (
@@ -185,18 +190,7 @@ function ProfileSection() {
       <ReadOnlyField label="Имя (логин)" value={name} id="settings-name" testId="settings-field-name" />
       <ReadOnlyField label="Email" value="—" id="settings-email" testId="settings-field-email" />
       <ReadOnlyField label="Часовой пояс" value={tz} id="settings-tz" testId="settings-field-tz" />
-      {/* Этап 32: текст пометки — из реестра lib/wip.ts (id account-profile). */}
-      <p className="text-xs text-muted-foreground">Сохранение профиля учётной записи — <Badge variant="outline" className="align-middle text-xs">{wipItem("account-profile").marker}</Badge></p>
-      {/* Этап 15→18: завершить сессию — приложение закрывается экраном входа. */}
-      <div className="flex items-center justify-between gap-3 rounded-sm border border-input p-3" data-testid="settings-lock">
-        <div className="min-w-0">
-          <p className="text-sm font-medium">Защита приложения</p>
-          <p className="text-xs text-muted-foreground">Завершить сессию на этом устройстве — до входа по логину и паролю приложение закрыто.</p>
-        </div>
-        <Button variant="secondary" size="sm" disabled={logout.isPending} onClick={() => logout.mutate()} data-testid="settings-lock-button">
-          Заблокировать
-        </Button>
-      </div>
+      <p className="text-xs text-muted-foreground">Редактирование появится позже</p>
     </div>
   );
 }
@@ -206,21 +200,32 @@ function browserTimezone(): string {
   return typeof Intl !== "undefined" ? Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC" : "UTC";
 }
 
-/** Поле только для чтения: значение нельзя отредактировать (стиль приглушённый). */
+/** Поле только для чтения: значение показывается текстом (правка приёмки 2.7 — не серым полем ввода). */
 function ReadOnlyField({ label, value, id, testId }: { label: string; value: string; id: string; testId: string }) {
   return (
     <div className="space-y-1.5">
       <label htmlFor={id} className="text-[13px] font-medium text-muted-foreground">
         {label}
       </label>
-      <input
-        id={id}
-        value={value}
-        readOnly
-        aria-readonly="true"
-        className="h-9 w-full cursor-default rounded-sm border border-input bg-muted px-3 text-sm text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring"
-        data-testid={testId}
-      />
+      <p id={id} data-testid={testId} className="text-sm text-foreground">
+        {value}
+      </p>
+    </div>
+  );
+}
+
+/** Блокиров приложения: завершить сессию на этом устройстве. Без рамки (правка приёмки 2.7). */
+function AppLockSection() {
+  const logout = useLogout();
+  return (
+    <div className="flex items-center justify-between gap-3" data-testid="settings-lock">
+      <div className="min-w-0">
+        <p className="text-sm font-medium">Завершить сессию</p>
+        <p className="text-xs text-muted-foreground">До входа по логину и паролю приложение закрыто на этом устройстве.</p>
+      </div>
+      <Button variant="secondary" size="sm" disabled={logout.isPending} onClick={() => logout.mutate()} data-testid="settings-lock-button">
+        Заблокировать
+      </Button>
     </div>
   );
 }
@@ -1061,7 +1066,7 @@ function DataSections() {
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0">
               <div className="text-[13.5px] font-medium">Демо-данные</div>
-              <div className="text-xs text-muted-foreground">Заполнить разделы демонстрационными примерами (плашка «Демо» в шапке)</div>
+              <div className="text-xs text-muted-foreground">Заполнить разделы демонстрационными примерами (признак демо-режима — в личном меню аватара)</div>
             </div>
             <Button variant="secondary" size="sm" onClick={onDemo} disabled={loadDemo.isPending} data-testid="settings-demo">
               <Download className="size-4" aria-hidden />
