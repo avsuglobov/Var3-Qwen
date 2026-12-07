@@ -26,9 +26,9 @@ export function TasksCard() {
   ];
 
   return (
-    <Card data-testid="tasks-card">
+    <Card className="border-0" data-testid="tasks-card">
       <CardHeader>
-        <CardTitle>Задачи</CardTitle>
+        <CardTitle className="text-xl">Задачи</CardTitle>
       </CardHeader>
       <CardContent>
         {q.isPending ? (

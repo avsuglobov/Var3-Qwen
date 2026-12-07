@@ -7,14 +7,14 @@ import { formatLocalHM } from "@/lib/clock";
 import { useLeads } from "@/lib/api/hooks";
 import { recentJournal } from "@/lib/selectors/overview";
 
-/** «Журнал смены»: метки «ИИ» и «Менеджер» — без цвета (правка приёмки 2.8), время моно-шрифтом. */
+/** «Последние события»: метки «ИИ» и «Менеджер» — без цвета; время обычным шрифтом приглушённым цветом, моноширинный остаётся только у ID (LD-…) (правка приёмки п.2). */
 export function JournalCard() {
   const q = useLeads();
   const rows = q.data ? recentJournal(q.data, 8) : [];
   return (
-    <Card data-testid="journal">
+    <Card className="border-0" data-testid="journal">
       <CardHeader>
-        <CardTitle className="section-label !text-xs !font-normal">Лента событий · журнал смены</CardTitle>
+        <CardTitle className="text-xl">Последние события</CardTitle>
       </CardHeader>
       <CardContent>
         {q.isPending ? (
@@ -29,7 +29,7 @@ export function JournalCard() {
           <ul className="divide-y divide-border">
             {rows.map((r, i) => (
               <li key={`${r.leadId}-${r.t}-${i}`} className="flex min-w-0 flex-wrap items-baseline gap-x-4 gap-y-1 py-2.5 text-sm sm:flex-nowrap" data-actor={r.actor}>
-                <time className="font-data w-12 shrink-0 text-muted-foreground">{formatLocalHM(r.t)}</time>
+                <time className="w-12 shrink-0 text-muted-foreground">{formatLocalHM(r.t)}</time>
                 <span className="w-[4.5rem] shrink-0 font-medium">{r.actor === "ai" ? "ИИ" : "Менеджер"}</span>
                 {/* Этап 1: не truncate (текст не должен обрезаться и давать scrollWidth > clientWidth),
                     а перенос длинных строк внутри flex-ячейки с min-w-0. */}

@@ -147,7 +147,7 @@ export function TelegramSettingsTab() {
       )}
       <p className="text-xs text-muted-foreground">Лимиты исходящих — 60 сообщений в час на бота, не чаще 1 сообщения в 3 секунды в один чат (сброс счётчиков — при перезапуске сервера).</p>
 
-      <div className="space-y-2 border-t pt-3">
+      <div className="space-y-2 border-t border-border pt-3">
         <div className="section-label">{editingId ? "Правка бота" : "Новый бот"}</div>
         <div className="grid gap-2 sm:grid-cols-2">
           <input className={FIELD} type="text" placeholder="Название (Бот продаж)" aria-label="Название бота" value={form.name}
@@ -165,7 +165,7 @@ export function TelegramSettingsTab() {
         </div>
       </div>
 
-      <div className="space-y-2 border-t pt-3">
+      <div className="space-y-2 border-t border-border pt-3">
         <div className="section-label">Фоновый опрос</div>
         <div className="flex flex-wrap items-center gap-2">
           <input className={`${FIELD} w-28`} type="text" inputMode="numeric" aria-label="Интервал опроса, секунд" value={intervalValue}
@@ -179,7 +179,7 @@ export function TelegramSettingsTab() {
         </p>
       </div>
 
-      <div className="space-y-2 border-t pt-3">
+      <div className="space-y-2 border-t border-border pt-3">
         <div className="section-label">AI-функции (фиче-флаги)</div>
         <div className="flex items-center justify-between gap-3 text-[12.5px] text-muted-foreground">
           <span>Саммари сообщения</span>

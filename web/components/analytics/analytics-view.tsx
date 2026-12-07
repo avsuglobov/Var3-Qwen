@@ -299,7 +299,7 @@ function SalesSection({ leads, convs, agents }: { leads: ReturnType<typeof useLe
               </div>
             ))}
           </div>
-          <div className="mt-3.5 grid grid-cols-3 gap-2 border-t pt-3" data-testid="sales-conversions">
+          <div className="mt-3.5 grid grid-cols-3 gap-2 border-t border-border pt-3" data-testid="sales-conversions">
             {conv.map((c) => (
               <div key={c.label} className="min-w-0">
                 <div className="text-xs text-muted-foreground">{c.label}</div>

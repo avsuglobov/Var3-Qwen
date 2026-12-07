@@ -165,7 +165,7 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }) {
 /** Секция вкладки: заголовок h2 + контент, разделены верхней границей (первая — без неё). */
 function SettingsSection({ title, danger = false, children }: { title: string; danger?: boolean; children: ReactNode }) {
   return (
-    <section className={cn("min-w-0 space-y-3.5 border-t pt-6 first:border-t-0 first:pt-0", danger && "border-destructive/40")}>
+    <section className={cn("min-w-0 space-y-3.5 border-t border-border pt-6 first:border-t-0 first:pt-0", danger && "border-destructive/40")}>
       <h2 className={cn("text-sm font-semibold", danger && "text-destructive")}>{title}</h2>
       {children}
     </section>
@@ -196,8 +196,21 @@ function ProfileSection() {
 }
 
 /** Часовой пояс браузера — тот же источник, что у часов шапки (components/layout/local-clock). */
+/**
+ * Часовой пояс браузера, читаемо (правка приёмки п.6): «UTC+7 Томск», а не сырой IANA-идентификатор
+ * или «UTC». Смещение — текущее (с учётом DST), город — последний сегмент идентификатора.
+ */
 function browserTimezone(): string {
-  return typeof Intl !== "undefined" ? Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC" : "UTC";
+  if (typeof Intl === "undefined") return "UTC";
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+  const offsetMin = -new Date().getTimezoneOffset();
+  const sign = offsetMin >= 0 ? "+" : "−";
+  const abs = Math.abs(offsetMin);
+  const h = Math.floor(abs / 60);
+  const m = abs % 60;
+  const offset = `UTC${sign}${h}${m ? ":" + String(m).padStart(2, "0") : ""}`;
+  const city = tz === "UTC" ? "UTC" : tz.split("/").pop()?.replace(/_/g, " ") ?? tz;
+  return `${offset} ${city}`;
 }
 
 /** Поле только для чтения: значение показывается текстом (правка приёмки 2.7 — не серым полем ввода). */
@@ -605,7 +618,7 @@ function NotificationsTab() {
           Последняя ошибка отправки: {state.lastError.message}
         </p>
       )}
-      <div className="space-y-2 border-t pt-3">
+      <div className="space-y-2 border-t border-border pt-3">
         <div className="section-label">SMTP-сервер</div>
         <div className="grid min-w-0 gap-2 sm:grid-cols-2">
           <input className={FIELD} type="text" placeholder="Сервер (smtp.example.com)" aria-label="SMTP-сервер" value={smtpForm.host}
@@ -658,7 +671,7 @@ function EventsBusSection() {
 
   if (eventsQ.isPending) {
     return (
-      <div className="space-y-2 border-t pt-3" aria-busy="true">
+      <div className="space-y-2 border-t border-border pt-3" aria-busy="true">
         <div className="section-label">Шина событий</div>
         <p className="text-xs text-muted-foreground">Загрузка подписок…</p>
       </div>
@@ -666,7 +679,7 @@ function EventsBusSection() {
   }
   if (eventsQ.isError) {
     return (
-      <div className="space-y-2 border-t pt-3">
+      <div className="space-y-2 border-t border-border pt-3">
         <div className="section-label">Шина событий</div>
         <p role="alert" className="text-xs text-destructive">
           {eventsQ.error?.message ?? "Не удалось загрузить подписки шины"}
@@ -693,7 +706,7 @@ function EventsBusSection() {
   const ROLE_LABEL: Record<string, string> = { viewer: "все роли", manager: "менеджер и выше", admin: "только админ" };
 
   return (
-    <div className="space-y-2 border-t pt-3" data-testid="settings-events-bus">
+    <div className="space-y-2 border-t border-border pt-3" data-testid="settings-events-bus">
       <div className="section-label">Шина событий</div>
       <p className="text-xs text-muted-foreground">
         События платформы приходят в колокольчик; вебхук — уведомления POST-запросом на приёмники (подпись и повторные доставки — в разработке); письма — тумблеры SMTP выше.
@@ -728,7 +741,7 @@ function EventsBusSection() {
           </div>
         ))}
       </div>
-      <div className="space-y-2 border-t pt-3">
+      <div className="space-y-2 border-t border-border pt-3">
         <label className="flex items-center gap-2 text-[12.5px] text-muted-foreground" htmlFor="bus-webhooks-enabled">
           <Switch
             checked={enabledForm}
@@ -869,7 +882,7 @@ function CalendarSettingsTab() {
           ))}
         </div>
       )}
-      <div className="space-y-2 border-t pt-3">
+      <div className="space-y-2 border-t border-border pt-3">
         <div className="section-label">Добавить CalDAV-сервер</div>
         <div className="grid min-w-0 gap-2 sm:grid-cols-2">
           <input className={CALDAV_FIELD} type="text" placeholder="Имя (Рабочий календарь)" aria-label="Имя CalDAV-аккаунта" value={form.name} data-testid="caldav-name"
@@ -1136,6 +1149,6 @@ function Field({ label, value, onChange, id, testId }: {
 
 function Header() {
   return (
-    <PageHeader title="Настройки" description="Профиль, компания, роли, каналы, уведомления, тариф" />
+    <PageHeader title="Настройки" description="Профиль · Команда и роли · Каналы и интеграции · Автоматизации · Безопасность · Тариф и данные" />
   );
 }

@@ -37,14 +37,11 @@ export function AttentionBlock() {
   if (escalated && escalated > 0) {
     rows.push({
       critical: true,
-      text: (
-        <>
-          {"Критичная эскалация. "}
-          {escalated === 1 && firstEscalated
-            ? `${firstEscalated.name} ждёт менеджера`
-            : `${escalated} ${plural(escalated, "лид", "лида", "лидов")} ждут менеджера`}
-        </>
-      ),
+      // заголовок строки («Критичная эскалация.») добавляется при рендере — здесь только суть
+      text:
+        escalated === 1 && firstEscalated
+          ? `${firstEscalated.name} ждёт менеджера`
+          : `${escalated} ${plural(escalated, "лид", "лида", "лидов")} ждут менеджера`,
       action: "Открыть диалог",
       href: "/dialogs"
     });
@@ -71,8 +68,9 @@ export function AttentionBlock() {
       {rows.map((row) => (
         <div key={row.href} className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 py-2" data-testid="attention-row" data-critical={row.critical ? "true" : undefined}>
           {row.critical ? (
-            <p className="min-w-0 text-sm text-critical-text">
-              <span className="font-semibold">Критичная эскалация. </span>
+            // цветом «опасность» — только заголовок строки; остальной текст обычным цветом
+            <p className="min-w-0 text-sm text-foreground">
+              <span className="font-semibold text-critical-text">Критичная эскалация. </span>
               {row.text}
             </p>
           ) : (

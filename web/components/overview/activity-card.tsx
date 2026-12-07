@@ -30,9 +30,9 @@ export function ActivityCard() {
   const aiSample = totals ? totals.ai + totals.human : 0;
   const lowSample = hasData && aiSample < MIN_SAMPLE;
   return (
-    <Card data-testid="activity">
+    <Card className="border-0" data-testid="activity">
       <CardHeader>
-        <CardTitle>Активность за неделю</CardTitle>
+        <CardTitle className="text-xl">Активность за неделю</CardTitle>
       </CardHeader>
       <CardContent>
         {q.isPending ? (

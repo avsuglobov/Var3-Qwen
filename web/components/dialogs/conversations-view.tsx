@@ -156,16 +156,19 @@ export function ConversationsView() {
 
           <div className={cn("min-w-0 space-y-4", pane === "list" && "hidden lg:block")} data-testid="inbox-pane-detail">
             {selectedChat ? (
-              <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_280px]">
+              <div className="grid min-w-0 xl:grid-cols-[minmax(0,1fr)_280px] xl:divide-x xl:divide-border">
+                {/* Колонки без внешних рамок, разделены тонкой вертикальной линией на всю высоту
+                    (правка приёмки п.4); отступы у колонок вместо gap */}
                 <ChatThread
                   conv={selectedChat}
                   channels={channels.data ?? []}
                   agentName={agents.data?.find((a) => a.id === selectedChat.agentId)?.name ?? "—"}
                   onBack={() => setPane("list")}
                   readOnly={readOnly}
+                  className="xl:pr-4"
                 />
                 <ChatContextCard
-                  className="hidden xl:flex"
+                  className="hidden border-0 xl:flex xl:pl-4"
                   conv={selectedChat}
                   channels={channels.data ?? []}
                   leadHref={(() => {
