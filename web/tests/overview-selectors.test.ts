@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SEED_DATA } from "@/lib/mock-data/seed";
-import { compareNewestFirst, computeKpis, onboardingProgress, recentJournal } from "@/lib/selectors/overview";
+import { compareNewestFirst, computeKpis, funnelIsFlat, onboardingProgress, recentJournal } from "@/lib/selectors/overview";
 
 describe("KPI обзора", () => {
   const k = computeKpis(SEED_DATA.LEADS, SEED_DATA.DOCUMENTS, SEED_DATA.CONVERSATIONS);
@@ -42,5 +42,22 @@ describe("прогресс онбординга", () => {
   it("4 из 7 → 57%; пусто → 0%", () => {
     expect(onboardingProgress(SEED_DATA.ONBOARDING)).toEqual({ done: 4, total: 7, percent: 57 });
     expect(onboardingProgress([])).toEqual({ done: 0, total: 0, percent: 0 });
+  });
+});
+
+describe("воронка: плоский список (этап 10, A4.5)", () => {
+  const row = (id: string, count: number) => ({ id, name: id, count });
+  it("≤ 4 стадий со значениями, близкими к равным (разброс ≤ 1) — список без полос", () => {
+    expect(funnelIsFlat([row("a", 2), row("b", 2), row("c", 1), row("d", 1)])).toBe(true);
+    expect(funnelIsFlat([row("a", 1), row("b", 1), row("c", 1), row("d", 1)])).toBe(true);
+  });
+  it("заметная разница значений — полосы остаются", () => {
+    expect(funnelIsFlat([row("a", 4), row("b", 1)])).toBe(false);
+    expect(funnelIsFlat([row("a", 9), row("b", 9), row("c", 9)])).toBe(false); // значения больше 4
+  });
+  it("пустая воронка и больше 4 стадий — не плоский режим", () => {
+    expect(funnelIsFlat([])).toBe(false);
+    const five = ["a", "b", "c", "d", "e"].map((id) => row(id, 1));
+    expect(funnelIsFlat(five)).toBe(false);
   });
 });

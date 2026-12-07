@@ -3,21 +3,29 @@
 import Link from "next/link";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useNavIndicators } from "@/lib/hooks/use-nav-indicators";
+import { useShellStats } from "@/lib/api/hooks";
+import { agentsCounterHint } from "@/lib/selectors/agents";
 import { ru } from "@/lib/i18n/ru";
 import { cn } from "@/lib/utils";
 
 /**
  * Точка состояния каналов в шапке («Тёплая редакция»): блок «Состояние» из сайдбара
  * перенесён сюда — одна точка-кнопка и меню со списком каналов (ИИ, Telegram, Почта, CRM).
+ * Этап 10 «Догон до макетов» (A3): счётчик агентов переехал сюда из шапки — строка
+ * «N / M агентов» с подсказкой над списком каналов (role="group" — валидный ребёнок menu).
  * Точка: ok — status, есть ошибка — critical, только не проверявшиеся — muted; состояние
  * не только цветом: ошибка — в доступном имени («Есть ошибка связи»), подробности — в
  * списке. Ссылки ведут туда, где канал настраивается: ИИ и CRM → «Каналы и интеграции»,
  * Telegram и Почта → соответствующие вкладки «Настроек». Состояний нет (данные не
- * загружены или роль без доступа к разделам настройки) — точки нет вовсе.
+ * загружены или роль без доступа к разделам настройки) — точки нет вовсе (у наблюдателя
+ * и счётчика агентов в шапке нет — честно).
  */
 export function TopbarStatus() {
   const indicators = useNavIndicators();
   const statuses = indicators.status;
+  const { agentsOnline, agentsTotal } = useShellStats();
+  const agentsLoaded = agentsOnline !== undefined && agentsTotal !== undefined;
+  const agentsHint = agentsLoaded ? agentsCounterHint(agentsOnline ?? 0, agentsTotal ?? 0) : ru.topbar.agentsLoading;
   const items = ([
     { key: "ai", label: ru.sidebar.statusAi, status: statuses.ai, href: "/integrations" },
     { key: "telegram", label: ru.sidebar.statusTelegram, status: statuses.telegram, href: "/settings?tab=telegram" },
@@ -49,6 +57,19 @@ export function TopbarStatus() {
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-72">
+        {/* Счётчик агентов — из шапки в поповер состояния (этап 10, A3) */}
+        <div
+          className="font-data flex items-center justify-between gap-2 border-b border-border px-3 py-2 text-xs text-muted-foreground"
+          role="group"
+          aria-label={agentsHint}
+          title={agentsHint}
+          data-testid="topbar-agents"
+        >
+          <span>{ru.status.agents}</span>
+          <span>
+            {agentsLoaded ? `${agentsOnline} / ${agentsTotal}` : `${ru.topbar.loading} / ${ru.topbar.loading}`}
+          </span>
+        </div>
         <div className="px-3 py-2 text-xs text-muted-foreground" role="presentation">
           {ru.status.title}
         </div>

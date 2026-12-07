@@ -19,13 +19,16 @@ export function TaskList({
   filter,
   today,
   onToggle,
-  onDelete
+  onDelete,
+  readOnly = false
 }: {
   tasks: readonly Task[];
   filter: TaskFilter;
   today: string;
   onToggle: (task: Task) => void;
   onDelete: (task: Task) => void;
+  /** Наблюдатель — только чтение: чек-тоггл и удаление скрыты (этап 10, честность роли). */
+  readOnly?: boolean;
 }) {
   return (
     <Card>
@@ -34,10 +37,10 @@ export function TaskList({
           {tasks.length === 0 ? (
             <EmptyState title="Нет задач" hint="Создайте первую задачу или смените фильтр." />
           ) : (
-            tasks.map((t) => <TaskRow key={t.id} task={t} today={today} onToggle={onToggle} onDelete={onDelete} />)
+            tasks.map((t) => <TaskRow key={t.id} task={t} today={today} onToggle={onToggle} onDelete={onDelete} readOnly={readOnly} />)
           )}
         </div>
-        {filter === "done" && tasks.length > 0 ? (
+        {filter === "done" && tasks.length > 0 && !readOnly ? (
           <p className="mt-3 text-xs text-muted-foreground">Выполненные задачи можно вернуть кнопкой-чекбоксом.</p>
         ) : null}
       </CardContent>
@@ -45,12 +48,12 @@ export function TaskList({
   );
 }
 
-function TaskRow({ task, today, onToggle, onDelete }: { task: Task; today: string; onToggle: (task: Task) => void; onDelete: (task: Task) => void }) {
+function TaskRow({ task, today, onToggle, onDelete, readOnly }: { task: Task; today: string; onToggle: (task: Task) => void; onDelete: (task: Task) => void; readOnly: boolean }) {
   const pri = PRIORITY_META[task.priority];
   const overdue = isOverdue(task, today);
   return (
     <div className={cn("flex min-w-0 flex-wrap items-start gap-3 border-b border-border py-3 first:pt-0 last:border-b-0 last:pb-0")} data-testid="tasks-row" data-task={task.id}>
-      <TaskCheck task={task} onToggle={onToggle} />
+      {readOnly ? null : <TaskCheck task={task} onToggle={onToggle} />}
       <div className="min-w-0 flex-1">
         <div className={cn("text-sm font-medium", task.done && "text-muted-foreground line-through")} data-testid="tasks-row-title">
           {task.title}
@@ -79,9 +82,11 @@ function TaskRow({ task, today, onToggle, onDelete }: { task: Task; today: strin
           )}
         </div>
       </div>
-      <Button variant="ghost" size="sm" onClick={() => onDelete(task)} aria-label={"Удалить " + task.title} title="Удалить" data-testid="tasks-delete" data-task={task.id}>
-        <X className="size-3.5" aria-hidden />
-      </Button>
+      {readOnly ? null : (
+        <Button variant="ghost" size="sm" onClick={() => onDelete(task)} aria-label={"Удалить " + task.title} title="Удалить" data-testid="tasks-delete" data-task={task.id}>
+          <X className="size-3.5" aria-hidden />
+        </Button>
+      )}
     </div>
   );
 }

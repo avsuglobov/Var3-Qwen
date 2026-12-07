@@ -172,8 +172,11 @@ async function main() {
   await page.waitForSelector("[role=menu]");
   await page.getByRole("menuitemradio", { name: "Системная" }).click();
 
-  // ---------- местные часы (раунд 3): системное время ПК и часовой пояс, «UTC» в шапке больше нет
+  // ---------- местные часы (раунд 3; этап 10 A3: часы — в личном меню аватара, в шапке их больше нет)
   await setTheme("light"); await go("overview");
+  check("этап 10 A3: в шапке часов нет (LocalClock переехал в личное меню аватара)", (await page.locator("header.sticky [aria-label='Местное время']").count()) === 0);
+  await page.locator("[data-testid=nav-avatar-menu]").click();
+  await page.waitForSelector("[role=menu]");
   const clock = page.locator('[aria-label="Местное время"]');
   await clock.waitFor({ state: "visible", timeout: 8000 });
   await page.waitForTimeout(1100); // ждём второй тик (1 с): гарантированно после монтирования

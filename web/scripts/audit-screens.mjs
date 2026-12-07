@@ -66,7 +66,8 @@ async function loadDemo() {
 /* ---------- playwright ---------- */
 async function newBrowser() {
   const mod = await import(process.env.PLAYWRIGHT_MODULE || "playwright");
-  return (mod.chromium ?? mod.default?.chromium).launch({ args: ["--no-sandbox"] });
+  // CHROMIUM_PATH — как в e2e/lib/harness.mjs: окружение с системным Chromium без кеша playwright
+  return (mod.chromium ?? mod.default?.chromium).launch({ executablePath: process.env.CHROMIUM_PATH || undefined, args: process.env.CHROMIUM_ARGS ? process.env.CHROMIUM_ARGS.split(" ") : ["--no-sandbox"] });
 }
 
 async function newPage(browser, { size = SIZES.d1440, role = "admin", clock = true } = {}) {

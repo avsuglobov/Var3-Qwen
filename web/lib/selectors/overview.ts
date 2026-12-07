@@ -64,9 +64,29 @@ export function activitySeries(points: readonly ActivityPoint[], key: "ai" | "hu
   return points.map((p) => Math.max(0, Math.round(p[key])));
 }
 
-/** Ряд пригоден для спарклайна: есть не меньше двух точек (одна точка — не линия). */
+/**
+ * Минимальная длина честного ряда для спарклайна KPI (этап 10 «Догон до макетов», A4.3):
+ * линия из пары точек — шум, а не данные; спарклайн показывается только у ряда,
+ * набравшего не меньше SERIES_MIN_POINTS точек реальных данных.
+ */
+export const SERIES_MIN_POINTS = 7;
+
+/** Ряд пригоден для спарклайна: есть не меньше SERIES_MIN_POINTS (7) точек. */
 export function seriesIsDrawable(points: readonly number[]): boolean {
-  return points.length >= 2;
+  return points.length >= SERIES_MIN_POINTS;
+}
+
+/**
+ * Воронка «плоская» (этап 10 «Догон до макетов», A4.5): стадий немного (до 4) и значения
+ * почти равны (разброс не больше 1) — полосы одинаковой длины не несут информации,
+ * показываем простой список «название — число». Иначе (значения различаются заметно) —
+ * полосы, как раньше.
+ */
+export function funnelIsFlat(rows: readonly FunnelRow[]): boolean {
+  if (rows.length === 0 || rows.length > 4) return false;
+  const counts = rows.map((r) => r.count);
+  const max = Math.max(...counts);
+  return max <= 4 && max - Math.min(...counts) <= 1;
 }
 
 export interface FunnelRow {

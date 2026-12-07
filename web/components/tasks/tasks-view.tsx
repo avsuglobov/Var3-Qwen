@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorState } from "@/components/ui/state";
-import { useDeleteTask, useToggleTask, useTasks, useUpdateTask } from "@/lib/api/hooks";
+import { useAuthStatus, useDeleteTask, useToggleTask, useTasks, useUpdateTask } from "@/lib/api/hooks";
 import { TASK_FILTERS, TASK_VIEWS, filterTasks, taskStats, todayISO, type TaskFilter, type TaskView } from "@/lib/selectors/tasks";
 import { cn } from "@/lib/utils";
 import type { Task } from "@/lib/schemas";
@@ -18,12 +18,17 @@ import type { Task } from "@/lib/schemas";
 /**
  * Раздел «Задачи» (этап 3, группа 6): KPI (Всего/Активные/Выполнено/Просрочено), список
  * и доска приоритетов на dnd-kit, создание задачи — поведение tasks() прототипа.
+ * Честность роли (этап 10): у наблюдателя раздел в режиме чтения — «Новая задача»,
+ * чек-тогглы, удаление и перетаскивание скрыты/отключены с пояснением (сервер всё равно
+ * отвечает 403 на запись — интерфейс не показывает заведомо отказанные действия).
  */
 export function TasksView() {
   const tasksQ = useTasks();
   const toggle = useToggleTask();
   const update = useUpdateTask();
   const remove = useDeleteTask();
+  const auth = useAuthStatus();
+  const readOnly = auth.data?.user?.role === "viewer";
 
   const [view, setView] = useState<TaskView>("list");
   const [filter, setFilter] = useState<TaskFilter>("all");
@@ -78,7 +83,7 @@ export function TasksView() {
   if (loading) {
     return (
       <div className="min-w-0 space-y-6">
-        <Header view={view} filter={filter} onViewChange={() => undefined} onFilterChange={() => undefined} onCreate={() => undefined} />
+        <Header view={view} filter={filter} canWrite={!readOnly} onViewChange={() => undefined} onFilterChange={() => undefined} onCreate={() => undefined} />
         <div className="grid min-w-0 grid-cols-2 gap-4 lg:grid-cols-4" aria-busy="true" aria-label="Загрузка задач">
           <Skeleton className="h-24" />
           <Skeleton className="h-24" />
@@ -91,7 +96,7 @@ export function TasksView() {
   if (error) {
     return (
       <div className="min-w-0 space-y-6">
-        <Header view={view} filter={filter} onViewChange={() => undefined} onFilterChange={() => undefined} onCreate={() => undefined} />
+        <Header view={view} filter={filter} canWrite={!readOnly} onViewChange={() => undefined} onFilterChange={() => undefined} onCreate={() => undefined} />
         <ErrorState message={error.message} onRetry={() => void tasksQ.refetch()} />
       </div>
     );
@@ -99,7 +104,13 @@ export function TasksView() {
 
   return (
     <div className="min-w-0 space-y-6">
-      <Header view={view} filter={filter} onViewChange={setView} onFilterChange={setFilter} onCreate={() => { clearFeedback(); setCreateOpen(true); }} />
+      <Header view={view} filter={filter} canWrite={!readOnly} onViewChange={setView} onFilterChange={setFilter} onCreate={() => { clearFeedback(); setCreateOpen(true); }} />
+
+      {readOnly ? (
+        <p className="text-[13px] text-muted-foreground" data-testid="tasks-readonly-hint">
+          Роль «Наблюдатель» — только чтение: отметка выполнения, приоритет и создание задач недоступны.
+        </p>
+      ) : null}
 
       {feedback.text ? (
         <p role={feedback.kind} aria-live="polite" className="text-[13px]" data-testid="tasks-feedback">
@@ -115,17 +126,19 @@ export function TasksView() {
       </div>
 
       {view === "board" ? (
-        <TaskBoard tasks={visible} onMove={onMove} onToggle={onToggle} />
+        <TaskBoard tasks={visible} onMove={onMove} onToggle={onToggle} readOnly={readOnly} />
       ) : (
-        <TaskList tasks={visible} filter={filter} today={today} onToggle={onToggle} onDelete={onDelete} />
+        <TaskList tasks={visible} filter={filter} today={today} onToggle={onToggle} onDelete={onDelete} readOnly={readOnly} />
       )}
 
-      <CreateTaskDialog
-        open={createOpen}
-        onOpenChange={setCreateOpen}
-        tasks={tasks}
-        onCreated={() => onFeedback("Задача создана")}
-      />
+      {readOnly ? null : (
+        <CreateTaskDialog
+          open={createOpen}
+          onOpenChange={setCreateOpen}
+          tasks={tasks}
+          onCreated={() => onFeedback("Задача создана")}
+        />
+      )}
     </div>
   );
 }
@@ -150,12 +163,15 @@ function Kpi({ label, value, testId, critical }: { label: string; value: number;
 function Header({
   view,
   filter,
+  canWrite,
   onViewChange,
   onFilterChange,
   onCreate
 }: {
   view: TaskView;
   filter: TaskFilter;
+  /** Запись разрешена (не наблюдатель) — «Новая задача» видна; у наблюдателя кнопки нет. */
+  canWrite: boolean;
   onViewChange: (v: TaskView) => void;
   onFilterChange: (f: TaskFilter) => void;
   onCreate: () => void;
@@ -167,10 +183,12 @@ function Header({
       actionsBelow
       actions={
         <>
-        <Button onClick={onCreate} data-testid="tasks-create-btn">
-          <Plus aria-hidden />
-          Новая задача
-        </Button>
+        {canWrite ? (
+          <Button onClick={onCreate} data-testid="tasks-create-btn">
+            <Plus aria-hidden />
+            Новая задача
+          </Button>
+        ) : null}
         <Segmented
           group="Вид раздела"
           active={view}

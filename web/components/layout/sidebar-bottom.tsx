@@ -4,6 +4,7 @@ import Link from "next/link";
 import { LogOut, Settings } from "lucide-react";
 import { useTheme } from "next-themes";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { LocalClock } from "@/components/layout/local-clock";
 import { useAuthStatus, useLogout } from "@/lib/api/hooks";
 import { TRIAL_DAYS } from "@/lib/config";
 import { userRoleLabel } from "@/lib/constants";
@@ -15,12 +16,14 @@ import { cn } from "@/lib/utils";
 
 /**
  * Нижний блок сайдбара («Тёплая редакция»), закреплён границей сверху:
- *  a. «Настройка: N из M» — прогресс 6 px токеном primary и ссылка «Дальше: <шаг> →» на маршрут
- *     первого невыполненного шага (маршрута нет — текст без ссылки). Скрыта при N = M.
+ *  a. Тонкая полоска прогресса онбординга (этап 10, A2/макет): без текста «Настройка: N из M»
+ *     и ссылки «Дальше: …» — только 6 px полоска токеном primary и aria-label
+ *     «Прогресс онбординга · N из M» (подробности о следующем шаге — в баннере «Обзора»).
+ *     Скрыта при N = M.
  *  b. «Пробный период · N дн.» и ссылка «Тариф».
- *  c. Личное меню (аватар): «Настройки» (кроме наблюдателя), «Справка» (пункт «Справка»
- *     больше не живёт в меню разделов), выбор темы (Системная/Светлая/Тёмная — «Тёплая
- *     редакция», этап 3: переключатель переехал из шапки), «Настроить меню», «Выйти».
+ *  c. Личное меню (аватар): местные часы (этап 10 A3 — переехали из шапки, role="group"),
+ *     «Настройки» (кроме наблюдателя), «Справка», выбор темы (Системная/Светлая/Тёмная),
+ *     «Настроить меню», «Выйти».
  *     Блок «Состояние» каналов перенесён из сайдбара в точку состояния в шапке
  *     (topbar-status) — дублей нет.
  * Свёрнутый режим: только аватар; личное меню доступно и оттуда.
@@ -44,33 +47,19 @@ export function SidebarBottom({ collapsed = false, onNavigate }: { collapsed?: b
     <div className="shrink-0 border-t border-border" data-testid="nav-bottom">
       {!collapsed ? (
         <>
-          {/* a. Настройка: N из M (скрыта при N = M) */}
+          {/* a. Тонкая полоска прогресса онбординга без текста и ссылки (этап 10, A2/макет) */}
           {setup && !setupDone ? (
             <div className="px-3 pt-3" data-testid="nav-setup">
-              <div className="flex items-center justify-between gap-2 text-[13px]">
-                <span className="min-w-0 truncate font-medium">
-                  {ru.sidebar.setupTitle}: {setup.done} из {setup.total}
-                </span>
-                <span className="shrink-0 text-xs text-muted-foreground" aria-hidden>
-                  {Math.round((setup.done / setup.total) * 100)}%
-                </span>
-              </div>
-              <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-chip bg-muted" role="progressbar" aria-valuemin={0} aria-valuemax={setup.total} aria-valuenow={setup.done} aria-label={`${ru.sidebar.setupTitle}: ${setup.done} из ${setup.total}`}>
+              <div
+                className="h-1.5 w-full overflow-hidden rounded-chip bg-muted"
+                role="progressbar"
+                aria-valuemin={0}
+                aria-valuemax={setup.total}
+                aria-valuenow={setup.done}
+                aria-label={`${ru.sidebar.setupProgressAria} · ${setup.done} из ${setup.total}`}
+              >
                 <div className="h-full bg-primary" style={{ width: `${Math.round((setup.done / setup.total) * 100)}%` }} />
               </div>
-              {setup.next ? (
-                setup.next.route ? (
-                  <Link href={setup.next.route} onClick={onNavigate} className="transition-ui mt-1.5 inline-flex min-h-6 max-w-full items-center gap-1 py-0.5 text-[13px] text-primary hover:underline" data-testid="nav-setup-next">
-                    <span className="min-w-0 truncate">
-                      {ru.sidebar.setupNext}: {setup.next.name} →
-                    </span>
-                  </Link>
-                ) : (
-                  <p className="mt-1.5 min-w-0 truncate text-[13px] text-muted-foreground" data-testid="nav-setup-next">
-                    {ru.sidebar.setupNext}: {setup.next.name}
-                  </p>
-                )
-              ) : null}
             </div>
           ) : null}
 
@@ -118,6 +107,8 @@ export function SidebarBottom({ collapsed = false, onNavigate }: { collapsed?: b
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align={collapsed ? "center" : "start"} className="w-48">
+            {/* Местные часы — из шапки в личное меню (этап 10, A3); role="group" допустимый ребёнок menu */}
+            <LocalClock className="flex w-full justify-between border-b border-border px-3 py-2 dark:border-border" />
             {canOpenSettings ? (
               <DropdownMenuItem asChild>
                 <Link href="/settings" onClick={onNavigate} data-testid="nav-personal-settings">

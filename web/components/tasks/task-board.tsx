@@ -24,11 +24,14 @@ import type { Task } from "@/lib/schemas";
 export function TaskBoard({
   tasks,
   onMove,
-  onToggle
+  onToggle,
+  readOnly = false
 }: {
   tasks: readonly Task[];
   onMove: (taskId: string, toPriority: TaskPriority) => void;
   onToggle: (task: Task) => void;
+  /** Наблюдатель — только чтение: перетаскивание и чек-тогглы отключены (этап 10, честность роли). */
+  readOnly?: boolean;
 }) {
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
@@ -36,6 +39,7 @@ export function TaskBoard({
   );
 
   const handleDragEnd = (event: DragEndEvent): void => {
+    if (readOnly) return;
     const { active, over } = event;
     if (!over) return;
     const toPriority = String(over.id) as TaskPriority;
@@ -47,12 +51,14 @@ export function TaskBoard({
       <div className="overflow-x-auto pb-2" data-testid="tasks-board">
         <div className="grid min-w-max grid-flow-col auto-cols-[minmax(240px,1fr)] items-start gap-3.5">
           {PRIORITIES.map((p) => (
-            <TaskColumn key={p.id} priority={p.id} label={p.label} tone={p.tone} tasks={tasks} onToggle={onToggle} />
+            <TaskColumn key={p.id} priority={p.id} label={p.label} tone={p.tone} tasks={tasks} onToggle={onToggle} readOnly={readOnly} />
           ))}
         </div>
       </div>
       <p className="mt-2 text-xs text-muted-foreground">
-        Перетащите карточку в колонку приоритета (мышь, касание или клавиатура dnd-kit).
+        {readOnly
+          ? "Роль «Наблюдатель» — только чтение: смена приоритета перетаскиванием недоступна."
+          : "Перетащите карточку в колонку приоритета (мышь, касание или клавиатура dnd-kit)."}
       </p>
     </DndContext>
   );
@@ -63,13 +69,15 @@ function TaskColumn({
   label,
   tone,
   tasks,
-  onToggle
+  onToggle,
+  readOnly
 }: {
   priority: TaskPriority;
   label: string;
   tone: "critical" | "accent" | "muted";
   tasks: readonly Task[];
   onToggle: (task: Task) => void;
+  readOnly: boolean;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: priority });
   const items = tasks.filter((t) => t.priority === priority);
@@ -93,14 +101,14 @@ function TaskColumn({
         {items.length === 0 ? (
           <div className="px-2 py-6 text-center text-xs text-muted-foreground">Перетащите карточку сюда</div>
         ) : (
-          items.map((t) => <TaskCard key={t.id} task={t} onToggle={onToggle} />)
+          items.map((t) => <TaskCard key={t.id} task={t} onToggle={onToggle} readOnly={readOnly} />)
         )}
       </div>
     </div>
   );
 }
 
-function TaskCard({ task, onToggle }: { task: Task; onToggle: (task: Task) => void }) {
+function TaskCard({ task, onToggle, readOnly }: { task: Task; onToggle: (task: Task) => void; readOnly: boolean }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: task.id, data: { priority: task.priority } });
   return (
     <div
@@ -109,12 +117,12 @@ function TaskCard({ task, onToggle }: { task: Task; onToggle: (task: Task) => vo
       data-testid="tasks-card"
       data-task={task.id}
     >
-      <TaskCheck task={task} onToggle={onToggle} />
+      {readOnly ? null : <TaskCheck task={task} onToggle={onToggle} />}
       <button
         type="button"
         {...attributes}
-        {...listeners}
-        className="min-w-0 flex-1 cursor-grab text-left focus-visible:outline-2 focus-visible:outline-ring"
+        {...(readOnly ? {} : listeners)}
+        className={cn("min-w-0 flex-1 text-left focus-visible:outline-2 focus-visible:outline-ring", readOnly ? "cursor-default" : "cursor-grab")}
         aria-label={task.title}
       >
         <span className={cn("block text-[13px] font-medium", task.done && "text-muted-foreground line-through")}>{task.title}</span>

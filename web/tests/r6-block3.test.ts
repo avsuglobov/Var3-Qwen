@@ -127,9 +127,10 @@ describe("R6 блок C: спарклайны KPI", () => {
     expect(activitySeries(points, "human")).toEqual([1, 0, 1]);
   });
 
-  it("одна точка — не линия; пустой ряд не drawable", () => {
+  it("ряд короче SERIES_MIN_POINTS — не линия (этап 10 A4.3); полный ряд drawable", () => {
     expect(seriesIsDrawable([1])).toBe(false);
     expect(seriesIsDrawable([])).toBe(false);
-    expect(seriesIsDrawable([0, 0, 0])).toBe(true); // честная нулевая линия допустима
+    expect(seriesIsDrawable([0, 0, 0])).toBe(false); // 3 точки — ещё шум, спарклайна нет
+    expect(seriesIsDrawable([0, 0, 0, 0, 0, 0, 0])).toBe(true); // 7 точек — честная нулевая линия допустима
   });
 });
