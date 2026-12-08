@@ -22,8 +22,9 @@ import { cn } from "@/lib/utils";
  * вызывающим кодом. Пункт: высота 34 px, иконка 18 px, название с truncate, справа единый
  * числовой бейдж — нейтральный (правка приёмки 2.4): приглушённый текст на тонкой плашке,
  * без красного; «Диалоги» — «нужен человек», «Задачи» — просроченные; нулевое значение
- * скрыто, больше 99 — «99+» (formatNavCount). Подпункты под активными «Диалогами»:
- * «Требуют человека» и «Без ответа» (счётчики тоже нейтральные). В свёрнутом виде
+ * скрыто, больше 99 — «99+» (formatNavCount). Подпункт под активными «Диалогами» —
+ * «Без ответа» (правка приёмки: «Требуют человека» убран — счётчик уже на самом пункте
+ * «Диалоги»; deep-link ?filter=need-human сохранён). В свёрнутом виде
  * остаются иконки с подсказками; индикатор — точка 8 px на иконке (critical — эскалации и
  * просрочки, primary — остальные события). Режим редактирования меню — NavEditor.
  */
@@ -137,7 +138,8 @@ export function SidebarNav({ collapsed, onNavigate }: { collapsed: boolean; onNa
   );
 }
 
-/** Подпункты «Диалогов»: фильтры need-human / unanswered (через ?filter=); «Мои» нет — поля назначения в данных нет. */
+/** Подпункт «Диалогов»: фильтр unanswered (через ?filter=); «Требуют человека» убран (правка
+ * приёмки — счётчик уже на пункте «Диалоги»), «Мои» нет — поля назначения в данных нет. */
 function DialogSubitems({ onNavigate }: { onNavigate?: () => void }) {
   const indicators = useNavIndicators();
   // Активный фильтр — из URL после монтирования (как deep-link в CRM: без useSearchParams,
@@ -150,7 +152,6 @@ function DialogSubitems({ onNavigate }: { onNavigate?: () => void }) {
     return () => window.removeEventListener("popstate", read);
   }, []);
   const rows: { id: "need-human" | "unanswered"; label: string; count: string | null; countClass: string }[] = [
-    { id: "need-human", label: ru.sidebar.subNeedHuman, count: formatNavCount(indicators.dialogs.needHuman), countClass: "text-muted-foreground" },
     { id: "unanswered", label: ru.sidebar.subUnanswered, count: formatNavCount(indicators.dialogs.unanswered), countClass: "text-muted-foreground" }
   ];
   return (

@@ -151,6 +151,28 @@ async function main() {
     await page.waitForFunction(() => document.querySelector("[data-testid=chat-thread]")?.getAttribute("data-conv-id") === "cv-2");
     check("второй диалог: «Клиент Е», сразу «Менеджер отвечает», 3 сообщения", /Клиент Е/.test(await page.locator("[data-testid=chat-thread]").innerText()) && (await chipText()) === "Менеджер отвечает" && (await msgs.count()) === 3);
     check("контекст второго диалога: «Кто обратился» и «Следующий шаг» заполнены", (await page.locator("[data-testid=chat-context]").innerText()).includes("Клиент Е") && (await page.locator("[data-testid=chat-context]").innerText()).includes("Оформить возврат менеджером"));
+    // правка приёмки: плашка «Нужен человек» в списке у диалогов, ждущих человека (макет)
+    check("правка приёмки: у диалога, ждущего человека, в списке плашка «Нужен человек»", /Нужен человек/.test(await page.locator('[data-testid=chat-item][data-key="chat:cv-2"]').innerText()));
+    check("правка приёмки: у диалога, отвечающего ИИ, плашки «Нужен человек» нет — чип «Кто отвечает»", (await page.locator('[data-testid=chat-item][data-key="chat:cv-1"] [data-testid=inbox-need-human]').count()) === 0 && /ИИ/.test(await page.locator('[data-testid=chat-item][data-key="chat:cv-1"] [data-testid=inbox-responder]').innerText()));
+    // правка приёмки: в шапке имя клиента и подпись «Канал · Сотрудник» — одной строкой
+    const headerOneLine = await page.evaluate(() => {
+      const a = document.querySelector("[data-testid=chat-contact-name]")?.getBoundingClientRect();
+      const b = document.querySelector("[data-testid=chat-contact-sub]")?.getBoundingClientRect();
+      return !!a && !!b && Math.abs((a.top + a.bottom) / 2 - (b.top + b.bottom) / 2) < 4 && a.left < b.left;
+    });
+    check("правка приёмки: в шапке имя клиента и подпись «Канал · Сотрудник» одной строкой", headerOneLine);
+    // правка приёмки: тред и панель «Кто обратился» без общей скруглённой рамки — колонки
+    // на всю высоту, разделены тонкой вертикальной линией
+    const flatColumns = await page.evaluate(() => {
+      const t = document.querySelector("[data-testid=chat-thread]")?.getBoundingClientRect();
+      const c = document.querySelector("[data-testid=chat-context]")?.getBoundingClientRect();
+      const th = document.querySelector("[data-testid=chat-thread]");
+      const ch = document.querySelector("[data-testid=chat-context]");
+      if (!t || !c || !th || !ch) return false;
+      const rounded = getComputedStyle(th).borderTopLeftRadius === "0px" && getComputedStyle(ch).borderTopLeftRadius === "0px";
+      return rounded && Math.abs(t.height - c.height) < 2 && c.left - t.right >= 0 && c.left - t.right < 2;
+    });
+    check("правка приёмки: тред и «Кто обратился» без скругления, одной высоты, вплотную (линию даёт divide-x)", flatColumns);
     const crmHref = await page.locator("[data-testid=chat-open-crm]").getAttribute("href");
     check("«Открыть в CRM» ведёт на /crm с лидом этого контакта (Клиент Е → LD-1035)", /^\/crm(\?lead=LD-\d+)?$/.test(crmHref ?? "") && (crmHref ?? "").includes("LD-1035"), crmHref);
 

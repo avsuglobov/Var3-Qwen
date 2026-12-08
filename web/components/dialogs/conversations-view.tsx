@@ -156,9 +156,12 @@ export function ConversationsView() {
 
           <div className={cn("min-w-0 space-y-4", pane === "list" && "hidden lg:block")} data-testid="inbox-pane-detail">
             {selectedChat ? (
-              <div className="grid min-w-0 xl:grid-cols-[minmax(0,1fr)_280px] xl:divide-x xl:divide-border">
-                {/* Колонки без внешних рамок, разделены тонкой вертикальной линией на всю высоту
-                    (правка приёмки п.4); отступы у колонок вместо gap */}
+              <div
+                className="grid min-w-0 xl:grid-cols-[minmax(0,1fr)_248px]"
+                // Колонки без общей скруглённой рамки, на всю высоту (растягиваются до одной);
+                // тонкая линия-разделитель — левая граница правой колонки (xl:border-l;
+                // divide-x в Tailwind v4 рисует линию и у предпоследнего ребёнка — лишняя на краю).
+              >
                 <ChatThread
                   conv={selectedChat}
                   channels={channels.data ?? []}
@@ -168,7 +171,7 @@ export function ConversationsView() {
                   className="xl:pr-4"
                 />
                 <ChatContextCard
-                  className="hidden border-0 xl:flex xl:pl-4"
+                  className="hidden xl:flex xl:border-l xl:border-border xl:pl-4"
                   conv={selectedChat}
                   channels={channels.data ?? []}
                   leadHref={(() => {
@@ -331,14 +334,25 @@ function InboxRow({ item, channel, active, onSelect }: {
         <div className="mt-1 truncate text-sm text-muted-foreground" data-testid="inbox-preview">{item.preview}</div>
         <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
           <span
-            className="rounded-full bg-muted text-foreground"
+            className="rounded-full bg-muted px-2 py-0.5 text-foreground"
             data-testid="inbox-status"
           >
             {item.status}
           </span>
-          <span className="rounded-full border border-border bg-card px-2 py-0.5 text-muted-foreground" data-testid="inbox-responder">
-            {INBOX_RESPONDER_LABELS[item.responder]}
-          </span>
+          {/* Диалоги, ждущие человека (тот же предикат, что у счётчика сайдбара), —
+              плашка «Нужен человек» вместо чипа «Кто отвечает» (правка приёмки, макет). */}
+          {item.responder === "human" && item.status !== "Обработано" ? (
+            <span
+              className="rounded-full bg-accent-soft px-2 py-0.5 text-accent"
+              data-testid="inbox-need-human"
+            >
+              Нужен человек
+            </span>
+          ) : (
+            <span className="rounded-full border border-border bg-card px-2 py-0.5 text-muted-foreground" data-testid="inbox-responder">
+              {INBOX_RESPONDER_LABELS[item.responder]}
+            </span>
+          )}
         </div>
       </button>
     </li>
