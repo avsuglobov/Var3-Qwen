@@ -44,7 +44,7 @@ export function ReactivationCard({ importedCount, agentName }: { importedCount: 
         {kpis.map((k) => (
           <div key={k.label} className="min-w-0 rounded-card border border-border p-4" data-testid={k.testid} data-kpi={k.label}>
             <div className="section-label">{k.label}</div>
-            <div className="mt-2 font-data text-[30px] font-medium leading-none" aria-label={k.value === null ? "нет данных" : undefined}>
+            <div className="font-heading mt-2 text-[30px] font-medium leading-none" aria-label={k.value === null ? "нет данных" : undefined}>
               {k.value === null ? "—" : k.value}
             </div>
             <div className="mt-3 text-[12.5px] text-muted-foreground">{k.value === null ? k.emptyHint : k.hint}</div>

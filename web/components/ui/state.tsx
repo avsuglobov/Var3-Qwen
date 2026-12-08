@@ -1,4 +1,4 @@
-import { AlertTriangle, Inbox } from "lucide-react";
+import { AlertTriangle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 /** Состояние «ошибка»: понятный текст и кнопка «Повторить». Критичный цвет — только у иконки, текст обычный. */
@@ -20,11 +20,10 @@ export function ErrorState({ message, onRetry }: { message: string; onRetry: () 
 /** Состояние «пусто»: что это значит и что делать дальше. */
 export function EmptyState({ title, hint }: { title: string; hint: string }) {
   return (
-    <div className="flex flex-col items-start gap-1 p-5 text-sm">
-      <div className="flex items-center gap-2 font-medium">
-        <Inbox className="size-4 text-muted-foreground" aria-hidden />
-        {title}
-      </div>
+    /* Правка приёмки п.8: без иконки; горизонтальный отступ — как у заголовка секции
+       (даётся CardContent, здесь только вертикальный). */
+    <div className="flex flex-col items-start gap-1 py-2 text-sm">
+      <div className="font-medium">{title}</div>
       <p className="text-muted-foreground">{hint}</p>
     </div>
   );

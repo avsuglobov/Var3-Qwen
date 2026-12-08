@@ -62,7 +62,7 @@ async function main() {
     const now = new Date();
     const y = now.getFullYear(), m = now.getMonth();
     const today = now.getFullYear() + "-" + String(m + 1).padStart(2, "0") + "-" + String(now.getDate()).padStart(2, "0");
-    check("шапка: «Календарь», заголовок «" + MONTHS[m] + " " + y + "», навигация и «.ics»", (await page.locator("h1").innerText()) === "Календарь" && (await page.locator("[data-testid=calendar-title]").innerText()).includes(MONTHS[m]) && (await page.locator("[data-testid=calendar-export]").count()) === 1);
+    check("шапка: раздел «Задачи», вкладка «Календарь» активна (правка приёмки п.2), заголовок «" + MONTHS[m] + " " + y + "», навигация и «.ics»", (await page.locator("h1").innerText()) === "Задачи" && (await page.locator("[data-testid=section-tab][data-tab-id=calendar][aria-current=page]").count()) === 1 && (await page.locator("[data-testid=calendar-title]").innerText()).includes(MONTHS[m]) && (await page.locator("[data-testid=calendar-export]").count()) === 1);
     check("сетка: дни недели Пн…Вс", (await page.locator("[data-testid=calendar-grid]").innerText()).includes("Пн") && (await page.locator("[data-testid=calendar-grid]").innerText()).includes("Вс"));
     check("сегодня выделен как ячейка с текущей датой", (await page.locator(`[data-testid=calendar-cell][data-date="${today}"]`).count()) === 1);
     // блок 4: сид-события относительные (сегодня … +3 дня) — месяц сида и даты берём из данных API,

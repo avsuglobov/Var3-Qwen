@@ -138,7 +138,7 @@ export function AnalyticsView() {
       </div>
 
       <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[1.4fr_1fr]">
-        <Card>
+        <Card soft>
           <CardContent>
             <div className="mb-3 flex min-w-0 items-center justify-between gap-2">
               <h2 className="section-label">Разбор диалогов</h2>
@@ -147,13 +147,13 @@ export function AnalyticsView() {
             </div>
             {review.length === 0 ? (
               <div className="min-w-0 overflow-x-auto">
-                <p className="py-6 text-center text-sm text-muted-foreground">Диалогов для разбора пока нет — появятся после первых обращений клиентов.</p>
+                <p className="py-6 text-center text-sm text-muted-foreground">Пока пусто. Разбор появится после первых обращений клиентов по каналам.</p>
               </div>
             ) : (
             <div className="min-w-0 overflow-x-auto">
               <table className="w-full min-w-[460px] text-left text-sm" data-testid="analytics-review">
                 <thead>
-                  <tr className="border-b border-border text-xs uppercase tracking-[0.04em] text-muted-foreground">
+                  <tr className="border-b border-border text-[13px] text-muted-foreground">
                     <th className="py-2 pr-3 font-medium">Диалог</th>
                     <th className="py-2 pr-3 font-medium">Клиент</th>
                     <th className="py-2 pr-3 font-medium">Режим</th>
@@ -180,7 +180,7 @@ export function AnalyticsView() {
                         ) : (
                           <span className="inline-flex items-center gap-1.5">
                             <Badge variant="outline" className="text-xs">
-                              <span className="size-1.5 rounded-full bg-accent" aria-hidden />
+                              <span className="size-1.5 rounded-full bg-critical" aria-hidden />
                               Нарушение
                             </Badge>
                             <span className="text-xs" data-testid="analytics-row-violations">{r.violations.join(" · ")}</span>
@@ -197,7 +197,7 @@ export function AnalyticsView() {
           </CardContent>
         </Card>
 
-        <Card>
+        <Card soft>
           <CardContent>
             <h2 className="section-label mb-3">Вопрос руководителю</h2>
             <div className="flex flex-col overflow-hidden rounded-sm border border-border">
@@ -269,7 +269,7 @@ function SalesSection({ leads, convs, agents }: { leads: ReturnType<typeof useLe
   const maxCount = Math.max(1, ...funnel.map((f) => f.count));
   return (
     <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[1fr_1.2fr]">
-      <Card>
+      <Card soft>
         <CardContent>
           <div className="mb-3 flex min-w-0 flex-wrap items-center justify-between gap-2">
             <h2 className="section-label">Воронка продаж и конверсии</h2>
@@ -291,9 +291,9 @@ function SalesSection({ leads, convs, agents }: { leads: ReturnType<typeof useLe
               <div key={f.stageId} className="flex items-center gap-2.5">
                 <span className="w-24 shrink-0 text-[12.5px]">{f.name}</span>
                 <div className="h-5 min-w-0 flex-1 rounded-sm bg-muted/40" aria-hidden>
-                  <div className={cn("h-5 rounded-sm", funnelBarTone(f.stageId) === "accent" ? "bg-accent" : funnelBarTone(f.stageId) === "status" ? "bg-status" : funnelBarTone(f.stageId) === "critical" ? "bg-critical" : "bg-muted-foreground/50")} style={{ width: `${Math.round((f.count / maxCount) * 100)}%` }} />
+                  <div className={cn("h-5 rounded-sm", funnelBarTone(f.stageId) === "accent" ? "bg-accent" : "bg-muted-foreground/50")} style={{ width: `${Math.round((f.count / maxCount) * 100)}%` }} />
                 </div>
-                <span className="w-28 shrink-0 text-right font-data text-xs text-muted-foreground" data-testid={`sales-funnel-${f.stageId}`}>
+                <span className="w-28 shrink-0 text-right text-xs text-muted-foreground" data-testid={`sales-funnel-${f.stageId}`}>
                   {f.count}{f.value !== null ? ` · ${f.value.toLocaleString("ru-RU")}` : ""}
                 </span>
               </div>
@@ -313,13 +313,13 @@ function SalesSection({ leads, convs, agents }: { leads: ReturnType<typeof useLe
           <p className="mt-2 text-xs text-muted-foreground">Конверсии — по текущей позиции лидов в воронке (лид, откатившийся назад, считается на своей стадии).</p>
         </CardContent>
       </Card>
-      <Card>
+      <Card soft>
         <CardContent>
           <h2 className="section-label mb-3">Активность менеджеров</h2>
           <div className="min-w-0 overflow-x-auto">
             <table className="w-full min-w-[420px] text-left text-sm" data-testid="sales-activity">
               <thead>
-                <tr className="border-b border-border text-xs uppercase tracking-[0.04em] text-muted-foreground">
+                <tr className="border-b border-border text-[13px] text-muted-foreground">
                   <th className="py-2 pr-3 font-medium">Агент-канал</th>
                   <th className="py-2 pr-3 font-medium">Роль</th>
                   <th className="py-2 pr-3 font-medium">Диалогов</th>
@@ -332,13 +332,13 @@ function SalesSection({ leads, convs, agents }: { leads: ReturnType<typeof useLe
                   <tr key={a.agent} className="border-b border-border last:border-b-0" data-testid="sales-activity-row">
                     <td className="py-2.5 pr-3">{a.agent}</td>
                     <td className="py-2.5 pr-3 text-muted-foreground">{a.role}</td>
-                    <td className="py-2.5 pr-3 font-data text-xs">{a.dialogs}</td>
-                    <td className="py-2.5 pr-3 font-data text-xs">{a.humanReplies}</td>
-                    <td className="py-2.5 font-data text-xs">{a.leads}</td>
+                    <td className="py-2.5 pr-3 text-xs">{a.dialogs}</td>
+                    <td className="py-2.5 pr-3 text-xs">{a.humanReplies}</td>
+                    <td className="py-2.5 text-xs">{a.leads}</td>
                   </tr>
                 ))}
                 {activity.length === 0 ? (
-                  <tr><td colSpan={5} className="py-3 text-muted-foreground">Агентов нет — активность появится после настройки каналов</td></tr>
+                  <tr><td colSpan={5} className="py-3 text-muted-foreground">Пока пусто. Активность появится после настройки каналов</td></tr>
                 ) : null}
               </tbody>
             </table>
@@ -368,7 +368,7 @@ function ReportsSection({ reports, isLoading, onInterval, onSend, feedback }: {
 }) {
   if (isLoading || !reports) {
     return (
-      <Card>
+      <Card soft>
         <CardContent>
           <h2 className="section-label mb-2">Отчёт на email</h2>
           <p className="text-[13px] text-muted-foreground" aria-busy="true">Загрузка настроек отчёта…</p>
@@ -378,7 +378,7 @@ function ReportsSection({ reports, isLoading, onInterval, onSend, feedback }: {
   }
   const sent = reports.lastSentAt ? new Date(reports.lastSentAt).toLocaleString("ru-RU") : null;
   return (
-    <Card>
+    <Card soft>
       <CardContent>
         <h2 className="section-label mb-3">Отчёт на email</h2>
         <div className="flex flex-wrap items-center gap-2" data-testid="reports-controls">
@@ -417,15 +417,14 @@ function ReportsSection({ reports, isLoading, onInterval, onSend, feedback }: {
 
 function Kpi({ label, hint, testId, value }: { label: string; hint: string; testId: string; value: ReactNode }) {
   return (
-    <Card>
-      <CardContent>
-        <div className="section-label">{label}</div>
-        <div className="mt-1.5 font-data text-2xl leading-tight" data-testid={testId}>
-          {value}
-        </div>
-        <p className="mt-1 inline-flex items-center gap-1.5 text-xs text-muted-foreground">{hint}</p>
-      </CardContent>
-    </Card>
+    // Без карточки (правка приёмки п.4): число прямо на фоне, как у KPI «Обзора».
+    <div className="flex min-w-0 flex-col">
+      <div className="section-label">{label}</div>
+      <div className="font-heading mt-2 text-[30px] font-medium leading-none" data-testid={testId}>
+        {value}
+      </div>
+      <p className="mt-1 inline-flex items-center gap-1.5 text-xs text-muted-foreground">{hint}</p>
+    </div>
   );
 }
 

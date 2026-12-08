@@ -28,7 +28,7 @@ export function Switch({ checked, onCheckedChange, label, testId, disabled = fal
       className={cn(
         /* Этап 3: 44×24 (было 36×20) — цель нажатия ≥24px по высоте (axe target-size). */
         "inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors",
-        checked ? "border-primary bg-primary" : "border-border bg-muted",
+        checked ? "border-foreground bg-foreground" : "border-border bg-muted",
         disabled && "cursor-not-allowed opacity-50"
       )}
       data-testid={testId}

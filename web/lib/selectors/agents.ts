@@ -26,7 +26,7 @@ export function agentsCounterHint(online: number, total: number): string {
  */
 export const STATUS_META: Record<AgentStatus, { label: string; dotClass: string; textClass: string }> = {
   online: { label: "В сети", dotClass: "bg-status", textClass: "text-foreground" },
-  idle: { label: "Ожидание", dotClass: "bg-primary", textClass: "text-muted-foreground" },
+  idle: { label: "Ожидание", dotClass: "bg-muted-foreground", textClass: "text-muted-foreground" },
   error: { label: "Критично", dotClass: "bg-critical", textClass: "text-foreground" },
   offline: { label: "Не в сети", dotClass: "bg-border", textClass: "text-muted-foreground" }
 };

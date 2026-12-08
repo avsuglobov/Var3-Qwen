@@ -2,7 +2,6 @@
 
 import { Download, FileText, Plus, Sparkles, Trash2 } from "lucide-react";
 import { Fragment, useEffect, useState } from "react";
-import { PageHeader } from "@/components/layout/page-header";
 import { CreateDocumentDialog } from "@/components/documents/create-document-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -181,7 +180,7 @@ export function DocumentsView() {
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <Badge variant="outline">
-                  <span className="size-1.5 rounded-full bg-accent" aria-hidden />
+                  <span className="size-1.5 rounded-full bg-muted-foreground" aria-hidden />
                   Согласует
                 </Badge>
                 <span className="text-xs text-muted-foreground">Счёт свыше лимита</span>
@@ -203,7 +202,7 @@ export function DocumentsView() {
                     onClick={() => { setFilter(f.id); clearFeedback(); }}
                     className={cn(
                       "inline-flex h-7 items-center rounded-chip px-2.5 text-xs font-medium",
-                      filter === f.id ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"
+                      filter === f.id ? "bg-foreground text-background" : "text-muted-foreground hover:text-foreground"
                     )}
                     data-testid="docs-filter"
                     data-filter={f.id}
@@ -228,7 +227,7 @@ export function DocumentsView() {
                   {visible.length === 0 ? (
                     <tr>
                       <td colSpan={6} className="px-3 py-6 text-center text-muted-foreground" data-testid="docs-table-empty">
-                        Нет документов по выбранному фильтру
+                        Пока пусто. Создайте документ кнопкой «Создать документ» или смените фильтр
                       </td>
                     </tr>
                   ) : (
@@ -243,7 +242,7 @@ export function DocumentsView() {
                           <td className="px-3 py-2.5">{doc.approver}</td>
                           <td className="px-3 py-2.5">
                             <Badge variant="outline">
-                              <span className={cn("size-1.5 rounded-full", meta.tone === "status" ? "bg-status" : meta.tone === "critical" ? "bg-critical" : "bg-accent")} aria-hidden />
+                              <span className={cn("size-1.5 rounded-full", meta.tone === "status" ? "bg-status" : meta.tone === "critical" ? "bg-critical" : "bg-muted-foreground")} aria-hidden />
                               {meta.label}
                             </Badge>
                           </td>
@@ -318,21 +317,14 @@ export function DocumentsView() {
   );
 }
 
-/** Шапка раздела: заголовок и «Создать документ» (pageHead прототипа). */
+/** Тулбар «Создать документ» (шапка раздела — на странице, правка приёмки п.2). */
 function Header({ onCreate }: { onCreate: () => void }) {
   return (
-    <PageHeader
-      title="Документы и согласование"
-      description="Шаблоны, очередь согласования, отправка PDF"
-      actionsBelow
-      actions={
-        <>
-        <Button onClick={onCreate} data-testid="docs-create-btn">
-          <Plus aria-hidden />
-          Создать документ
-        </Button>
-        </>
-      }
-    />
+    <div className="flex min-w-0 flex-wrap items-center gap-2">
+      <Button onClick={onCreate} data-testid="docs-create-btn">
+        <Plus aria-hidden />
+        Создать документ
+      </Button>
+    </div>
   );
 }

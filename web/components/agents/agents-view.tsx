@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { Plus } from "lucide-react";
-import { PageHeader } from "@/components/layout/page-header";
 import { AgentCard } from "@/components/agents/agent-card";
 import { AgentWizard } from "@/components/agents/agent-wizard";
 import { Button } from "@/components/ui/button";
@@ -25,16 +24,13 @@ export function AgentsView() {
 
   return (
     <div className="min-w-0 space-y-6">
-      <PageHeader
-        title="AI-сотрудники"
-        description="Команда AI-агентов: роли, каналы, воронки"
-        actions={
-          <Button variant="default" onClick={() => setWizardOpen(true)}>
-            <Plus aria-hidden />
-            Создать сотрудника
-          </Button>
-        }
-      />
+      {/* Правка приёмки (п.2): шапка раздела одна — на странице; здесь только тулбар действий. */}
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
+        <Button variant="default" onClick={() => setWizardOpen(true)}>
+          <Plus aria-hidden />
+          Создать сотрудника
+        </Button>
+      </div>
 
       {agents.isPending ? (
         <div className="grid min-w-0 gap-4 md:grid-cols-2 xl:grid-cols-3" aria-busy="true" aria-label="Загрузка сотрудников">

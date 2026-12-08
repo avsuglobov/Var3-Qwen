@@ -2,12 +2,11 @@
 
 import { Plus } from "lucide-react";
 import { useEffect, useState } from "react";
-import { PageHeader } from "@/components/layout/page-header";
 import { CreateTaskDialog } from "@/components/tasks/create-task-dialog";
 import { TaskBoard } from "@/components/tasks/task-board";
 import { TaskList } from "@/components/tasks/task-list";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+
 import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorState } from "@/components/ui/state";
 import { useAuthStatus, useDeleteTask, useToggleTask, useTasks, useUpdateTask } from "@/lib/api/hooks";
@@ -145,17 +144,16 @@ export function TasksView() {
 
 function Kpi({ label, value, testId, critical }: { label: string; value: number; testId: string; critical?: boolean }) {
   return (
-    <Card>
-      <CardContent>
-        <div className="section-label inline-flex items-center gap-1.5">
-          {label}
-          {critical ? <span className="size-1.5 rounded-full bg-critical" aria-hidden /> : null}
-        </div>
-        <div className="mt-1.5 font-data text-2xl leading-tight" data-testid={testId}>
-          {value}
-        </div>
-      </CardContent>
-    </Card>
+    // Без карточки (правка приёмки п.4): число прямо на фоне, как у KPI «Обзора».
+    <div className="flex min-w-0 flex-col">
+      <div className="section-label inline-flex items-center gap-1.5">
+        {label}
+        {critical ? <span className="size-1.5 rounded-full bg-critical" aria-hidden /> : null}
+      </div>
+      <div className="font-heading mt-2 text-[30px] font-medium leading-none" data-testid={testId}>
+        {value}
+      </div>
+    </div>
   );
 }
 
@@ -177,12 +175,8 @@ function Header({
   onCreate: () => void;
 }) {
   return (
-    <PageHeader
-      title="Задачи"
-      description="Дедлайны команды и AI-сотрудников"
-      actionsBelow
-      actions={
-        <>
+    // Правка приёмки (п.2): шапка раздела одна — на странице; здесь только тулбар действий.
+    <div className="flex min-w-0 flex-wrap items-center gap-2">
         {canWrite ? (
           <Button onClick={onCreate} data-testid="tasks-create-btn">
             <Plus aria-hidden />
@@ -203,9 +197,7 @@ function Header({
           onChange={(f) => onFilterChange(f as TaskFilter)}
           testId="tasks-filter"
         />
-        </>
-      }
-    />
+    </div>
   );
 }
 
@@ -232,7 +224,7 @@ function Segmented({
           onClick={() => onChange(it.id)}
           className={cn(
             "inline-flex h-7 items-center rounded-chip px-2.5 text-xs font-medium",
-            active === it.id ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"
+            active === it.id ? "bg-foreground text-background" : "text-muted-foreground hover:text-foreground"
           )}
           data-testid={testId}
           data-value={it.id}

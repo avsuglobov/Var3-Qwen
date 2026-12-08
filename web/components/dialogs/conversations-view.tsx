@@ -97,7 +97,7 @@ export function ConversationsView() {
   };
 
   return (
-    <div className="min-w-0 space-y-6">
+    <div className="flex min-h-0 min-w-0 flex-col space-y-6 lg:min-h-[calc(100dvh-var(--topbar-h)-28px)]">
       <PageHeader title="Диалоги" description="Единый inbox: чаты, письма и Telegram" />
 
       {loading ? (
@@ -110,7 +110,7 @@ export function ConversationsView() {
       ) : error ? (
         <ErrorState message={error.message} onRetry={retry} />
       ) : (
-        <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
+        <div className="grid min-w-0 flex-1 items-stretch gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
           <div className={cn("min-w-0 space-y-2", pane === "detail" && "hidden lg:block")} data-testid="inbox-pane-list">
             <InboxFilters source={source} status={status} onSource={setSource} onStatus={setStatus} counts={allItems} />
             {semantic ? (
@@ -154,10 +154,10 @@ export function ConversationsView() {
             )}
           </div>
 
-          <div className={cn("min-w-0 space-y-4", pane === "list" && "hidden lg:block")} data-testid="inbox-pane-detail">
+          <div className={cn("flex min-w-0 flex-col space-y-4", pane === "list" && "hidden lg:block")} data-testid="inbox-pane-detail">
             {selectedChat ? (
               <div
-                className="grid min-w-0 xl:grid-cols-[minmax(0,1fr)_248px]"
+                className="grid min-w-0 flex-1 xl:grid-cols-[minmax(0,1fr)_248px]"
                 // Колонки без общей скруглённой рамки, на всю высоту (растягиваются до одной);
                 // тонкая линия-разделитель — левая граница правой колонки (xl:border-l;
                 // divide-x в Tailwind v4 рисует линию и у предпоследнего ребёнка — лишняя на краю).
@@ -248,7 +248,7 @@ function InboxFilters({ source, status, onSource, onStatus, counts }: {
           onClick={() => onSource("all")}
           className={cn(
             "transition-ui inline-flex h-8 items-center whitespace-nowrap border-b-2 px-1 text-sm",
-            source === "all" ? "border-primary font-medium text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"
+            source === "all" ? "border-foreground font-medium text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"
           )}
         >
           Все
@@ -263,7 +263,7 @@ function InboxFilters({ source, status, onSource, onStatus, counts }: {
             onClick={() => onSource(s)}
             className={cn(
               "transition-ui inline-flex h-8 items-center whitespace-nowrap border-b-2 px-1 text-sm",
-              source === s ? "border-primary font-medium text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"
+              source === s ? "border-foreground font-medium text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"
             )}
           >
             {INBOX_SOURCE_LABELS[s]}

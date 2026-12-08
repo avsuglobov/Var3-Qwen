@@ -100,7 +100,7 @@ export function StorageView() {
       ) : null}
 
       <div className="grid min-w-0 items-start gap-4 lg:grid-cols-2">
-        <Card>
+        <Card soft>
           <CardContent>
             <div className="section-label mb-3">Описание компании</div>
             <div className="space-y-3">
@@ -114,7 +114,7 @@ export function StorageView() {
           </CardContent>
         </Card>
 
-        <Card>
+        <Card soft>
           <CardContent>
             <div className="section-label mb-3">Дополнительно</div>
             {/* Блок «честность интерфейса»: реализации веб-поиска нет (реестр lib/wip.ts, id web-search) —
@@ -136,12 +136,12 @@ export function StorageView() {
 
       <section className="min-w-0" aria-label="Источники знаний">
         <h2 className="section-label mb-2">Источники знаний</h2>
-        <Card>
+        <Card soft>
           <CardContent>
             <div className="min-w-0 overflow-x-auto">
               <table className="w-full min-w-[620px] text-left text-sm" data-testid="storage-table">
                 <thead>
-                  <tr className="border-b border-border text-xs uppercase tracking-[0.04em] text-muted-foreground">
+                  <tr className="border-b border-border text-[13px] text-muted-foreground">
                     <th className="py-2 pr-3 font-medium">Источник</th>
                     <th className="py-2 pr-3 font-medium">Тип</th>
                     <th className="py-2 pr-3 font-medium">Статус</th>
@@ -161,7 +161,7 @@ export function StorageView() {
                             {s.name}
                           </span>
                         </td>
-                        <td className="py-2.5 pr-3 font-data text-xs uppercase text-muted-foreground">{SOURCE_TYPE_LABEL[st]}</td>
+                        <td className="py-2.5 pr-3 text-[13px] text-muted-foreground">{SOURCE_TYPE_LABEL[st]}</td>
                         <td className="py-2.5 pr-3">
                           <Badge variant="outline" className="text-xs">
                             {tone === "status" ? <span className="size-1.5 rounded-full bg-status" aria-hidden /> : null}
@@ -204,7 +204,7 @@ export function StorageView() {
 
 function Header() {
   return (
-    <PageHeader title="Хранилище и база знаний" description="Описание компании и источники знаний" />
+    <PageHeader title="База знаний" description="Описание компании и источники знаний" />
   );
 }
 

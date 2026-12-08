@@ -15,7 +15,7 @@ export type ChatMessage = Conversation["messages"][number];
  */
 export const MODE_META: Record<ConversationMode, { label: string; dotClass: string | null; chipClass: string }> = {
   ai: { label: "ИИ отвечает", dotClass: "bg-primary", chipClass: "border border-border bg-card text-foreground" },
-  human: { label: "Менеджер отвечает", dotClass: null, chipClass: "bg-primary text-primary-foreground" },
+  human: { label: "Менеджер отвечает", dotClass: null, chipClass: "border border-border bg-muted text-foreground" },
   reading: { label: "ИИ в режиме чтения", dotClass: "bg-muted-foreground", chipClass: "border border-border bg-card text-muted-foreground" }
 };
 

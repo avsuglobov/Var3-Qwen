@@ -121,7 +121,8 @@ async function main() {
     check("журнал: 8 событий, первое — свежее местное время (±5 мин от часов), ИИ", journalOk && journalFresh, `журнал ${journalTime}, часы страницы ${pageHM}`);
     const colors = await page.evaluate(() => ({ ai: getComputedStyle(document.querySelector("[data-actor=ai] .font-medium")).color, human: getComputedStyle(document.querySelector("[data-actor=human] .font-medium")).color, fg: getComputedStyle(document.body).color }));
     check("журнал: метки «ИИ» и «Менеджер» без цвета (правка приёмки 2.8)", colors.ai === colors.human && colors.human === colors.fg, JSON.stringify(colors));
-    check("журнал: время моно-шрифтом (tabular-nums)", await page.evaluate(() => /mono|geist|jetbrains/i.test(getComputedStyle(document.querySelector("[data-testid=journal] time")).fontFamily)));
+    // правка приёмки п.5: время обычным шрифтом, моно — только у ID (LD-…)
+    check("журнал: время обычным шрифтом, ID — моно (правка приёмки п.5)", await page.evaluate(() => !/mono|jetbrains/i.test(getComputedStyle(document.querySelector("[data-testid=journal] time")).fontFamily) && /mono/i.test(getComputedStyle(document.querySelector("[data-testid=journal] [data-testid=journal-id], [data-testid=journal] .font-data, [data-testid=journal] td[class*=font-data], [data-testid=journal] span[class*=font-data]")).fontFamily)));
 
     // ---------- виджеты R6 (блок C): воронка, источники, задачи
     // Правка приёмки 2.2: спарклайнов нет совсем — ни линий, ни слота под них; у KPI нет никаких svg.

@@ -137,8 +137,8 @@ function KanbanCard({ lead, channel, onSelect, readOnly }: { lead: Lead; channel
         <ChannelGlyph name={channel?.icon ?? ""} />
         <span className="font-data">{lead.id}</span>
         {critical ? (
-          <span className="inline-flex items-center gap-1 font-semibold text-critical dark:text-foreground" data-testid="crm-kanban-critical">
-            <span className="size-1.5 shrink-0 rounded-full bg-critical" aria-hidden />
+          <span className="inline-flex items-center gap-1 font-medium text-muted-foreground" data-testid="crm-kanban-critical">
+            <span className="size-1.5 shrink-0 rounded-full bg-muted-foreground" aria-hidden />
             КРИТИЧНО
           </span>
         ) : null}

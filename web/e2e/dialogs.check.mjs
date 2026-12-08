@@ -161,6 +161,23 @@ async function main() {
       return !!a && !!b && Math.abs((a.top + a.bottom) / 2 - (b.top + b.bottom) / 2) < 4 && a.left < b.left;
     });
     check("правка приёмки: в шапке имя клиента и подпись «Канал · Сотрудник» одной строкой", headerOneLine);
+    // правка приёмки п.7: имя и подпись — целиком, без усечения (места не хватает —
+    // переносятся статус и кнопки, не имя)
+    const headerNotClipped = await page.evaluate(() => {
+      const name = document.querySelector("[data-testid=chat-contact-name]");
+      const sub = document.querySelector("[data-testid=chat-contact-sub]");
+      if (!name || !sub) return false;
+      const fits = (el) => el.scrollWidth <= el.clientWidth + 1;
+      return fits(name) && fits(sub) && !name.classList.contains("truncate") && !sub.className.includes("truncate");
+    });
+    check("правка приёмки п.7: имя клиента и подпись не обрезаются (нет ellipsis, ширина по содержимому)", headerNotClipped);
+    // правка приёмки п.7: колонки тянутся до низа окна
+    const columnsToBottom = await page.evaluate(() => {
+      const t = document.querySelector("[data-testid=chat-thread]")?.getBoundingClientRect();
+      if (!t) return false;
+      return window.innerHeight - t.bottom < 90;
+    });
+    check("правка приёмки п.7: колонки переписки тянутся до низа окна (на 1440 отступ от низа < 90px)", columnsToBottom);
     // правка приёмки: тред и панель «Кто обратился» без общей скруглённой рамки — колонки
     // на всю высоту, разделены тонкой вертикальной линией
     const flatColumns = await page.evaluate(() => {

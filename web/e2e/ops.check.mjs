@@ -56,7 +56,7 @@ async function main() {
     await waitFor(async () => (await page.locator("[aria-busy=true]").count()) === 0, { timeout: 10000 });
     check("loading → success: карточки и источники заполнены", (await page.locator("[aria-busy=true]").count()) === 0 && (await page.locator("[data-testid=storage-row]").count()) === 5);
     await setFaults({ latencyMs: 0 });
-    check("шапка: «Хранилище и база знаний», «Описание компании и источники знаний»", (await page.locator("h1").innerText()) === "Хранилище и база знаний" && /Описание компании и источники знаний/.test(await page.locator("main").innerText()));
+    check("шапка: «База знаний» — название совпадает с пунктом меню (правка приёмки п.2), «Описание компании и источники знаний»", (await page.locator("h1").innerText()) === "База знаний" && /Описание компании и источники знаний/.test(await page.locator("main").innerText()));
     check("форма заполнена демо-профилем: «Наша компания»", (await page.locator("[data-testid=storage-name]").inputValue()) === "Наша компания");
     await page.locator("[data-testid=storage-name]").fill("ООО «Тест-торг»");
     await page.locator("[data-testid=storage-save]").click();
@@ -93,7 +93,7 @@ async function main() {
 
     // ================= Цепочки (блок 3.3: было «Команда»)
     await open("/team");
-    check("шапка: «Цепочки», «Конструктор цепочек AI-сотрудников» («ИИ-» переименованы)", (await page.locator("h1").innerText()) === "Цепочки" && (await page.locator("main").innerText()).includes("Конструктор цепочек AI-сотрудников"));
+    check("шапка: раздел «AI-сотрудники», вкладка «Цепочки» активна (правка приёмки п.2: шапка одна, вкладки под ней)", (await page.locator("h1").innerText()) === "AI-сотрудники" && (await page.locator("[data-testid=section-tab][data-tab-id=team][aria-current=page]").count()) === 1);
     check("шапка: бейдж «Бета» в заголовке «Цепочек» (R5, источник lib/wip.ts)", (await page.locator("[data-testid=page-beta]").count()) === 1 && (await page.locator("[data-testid=page-beta]").innerText()).includes("Бета"));
     check("шаблоны: чипы «Услуги» и «Производство», активен первый", (await page.locator("[data-testid=team-tpl]").count()) === 2 && (await page.locator("[data-testid=team-tpl][data-tpl=ch-services]").getAttribute("aria-pressed")) === "true");
     check("цепочка «Услуги»: Поддержка → Продажи → РОП (3 узла, 2 стрелки)", (await page.locator("[data-testid=team-node]").count()) === 3 && /Квалификация и КП/.test(await page.locator("[data-testid=team-chain]").innerText()) && /Контроль качества/.test(await page.locator("[data-testid=team-chain]").innerText()));
@@ -157,7 +157,7 @@ async function main() {
     // ================= этап 25: аналитика продаж, экспорт CSV/XLSX, отчёт на email
     check("этап 25: воронка — 4 стадии с числами", (await page.locator("[data-testid=sales-funnel] > div").count()) === 4 && /^\d/.test(await page.locator("[data-testid=sales-funnel-deal]").innerText()));
     check("этап 25: конверсии — 3 перехода с процентами", (await page.locator("[data-testid=sales-conversions] > div").count()) === 3 && /%/.test(await page.locator("[data-testid=sales-conversions]").innerText()));
-    check("этап 25: активность менеджеров — строки по агентам (5 демо-агентов), колонки диалогов и ответов человека", (await page.locator("[data-testid=sales-activity-row]").count()) === 5 && (await page.locator("[data-testid=sales-activity]").innerText()).includes("ДИАЛОГОВ") && (await page.locator("[data-testid=sales-activity]").innerText()).includes("ОТВЕТОВ ЧЕЛОВЕКА"));
+    check("этап 25: активность менеджеров — строки по агентам (5 демо-агентов), колонки диалогов и ответов человека", (await page.locator("[data-testid=sales-activity-row]").count()) === 5 && (await page.locator("[data-testid=sales-activity]").innerText()).includes("Диалогов") && (await page.locator("[data-testid=sales-activity]").innerText()).includes("Ответов человека"));
     check("этап 25: ссылки экспорта — 8 (4 коллекции × CSV/XLSX)", (await page.locator("[data-testid^=sales-export-]").count()) === 8, "count=" + String(await page.locator("[data-testid^=sales-export-]").count()));
     // Этап 9 «Тёплой редакции» (находка аудита): зона нажатия ссылок выгрузки ≥24px — не только у CSV
     const expHeights = await page.evaluate(() => [...document.querySelectorAll("[data-testid^=sales-export-]")].map((a) => Math.round(a.getBoundingClientRect().height)));

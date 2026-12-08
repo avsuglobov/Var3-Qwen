@@ -199,15 +199,18 @@ export function ChatThread({ conv, channels, agentName, onBack, className, readO
           статус. Блок имени — flex-auto (базовая ширина по содержимому, усечение только при
           реальной нехватке), поэтому имя не вытесняется в ноль кнопками справа; на узкой
           ширине кнопки режима — иконками, у подписи — ellipsis. */}
-      <div className="flex min-w-0 items-center gap-2 border-b border-border px-3 py-2.5">
+      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-2 border-b border-border px-3 py-2.5">
         <Button variant="ghost" size="icon" className="lg:hidden" aria-label="К списку диалогов" title="К списку диалогов" onClick={onBack} data-testid="chat-back">
           <ChevronLeft aria-hidden />
         </Button>
-        <div className="flex min-w-0 flex-auto items-baseline gap-2 overflow-hidden">
-          <span className="truncate text-[13.5px] font-semibold" data-testid="chat-contact-name">{conv.contactName}</span>
+        {/* Правка приёмки п.7: имя клиента и подпись «Канал · Сотрудник» — целиком, без
+            усечения; при нехватке места на вторую строку переносятся статус и кнопки
+            (правая группа flex-wrap), а не имя. */}
+        <div className="flex min-w-0 flex-auto flex-wrap items-baseline gap-x-2">
+          <span className="min-w-0 text-[13.5px] font-semibold" data-testid="chat-contact-name">{conv.contactName}</span>
           <span className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground" data-testid="chat-contact-sub">
             {channel ? <ChannelGlyph name={channel.icon} /> : null}
-            <span className="truncate">{channel?.name ?? conv.channel} · {agentName}</span>
+            <span>{channel?.name ?? conv.channel} · {agentName}</span>
           </span>
         </div>
         <span className={cn("inline-flex shrink-0 items-center gap-1.5 rounded-chip px-2.5 py-1 text-xs font-medium", mode.chipClass)} data-testid="chat-mode">

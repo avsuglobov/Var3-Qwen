@@ -58,7 +58,7 @@ export function FunnelCard() {
                 <li key={r.id} className="flex min-w-0 items-center gap-3 text-sm" data-testid="funnel-row">
                   <span className="w-28 shrink-0 truncate text-muted-foreground" title={r.name}>{r.name}</span>
                   <span className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-chip bg-muted" aria-hidden data-testid="funnel-bar">
-                    <span className={cn("block h-full bg-primary")} style={{ width: max > 0 ? `${Math.round((r.count / max) * 100)}%` : "0%" }} />
+                    <span className={cn("block h-full bg-muted-foreground/60")} style={{ width: max > 0 ? `${Math.round((r.count / max) * 100)}%` : "0%" }} />
                   </span>
                   <span className="font-data w-8 shrink-0 text-right" aria-label={`${r.name}: ${r.count}`}>{r.count}</span>
                 </li>

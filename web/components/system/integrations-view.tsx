@@ -43,9 +43,10 @@ const INTEGRATION_ICON: Record<string, typeof FileText> = {
  * серверный планировщик для карточки (состояние в .data/secrets.json), прогоны планировщика
  * в журнале помечены припиской «(авто)».
  * Этап 5 «Тёплой редакции»: карточки — по паттерну карточек сотрудников (шапка: иконка-плашка,
- * название, бейджи состояния; футер с мета-статусом журнала и действием выровнен по сетке
- * через mt-auto и верхнюю границу). Бейдж подключения показывается только у карточек с
- * тумблером; «Управление в „Настройках"» в футере убрано — дублировало бейдж шапки.
+ * название, бейдж состояния; футер с деталями прогона и действием выровнен через mt-auto).
+ * Правка приёмки п.6: у карточки ОДИН статус (бейдж в шапке: «Не подключено» либо состояние
+ * из журнала прогонов); каналы из «Настроек» ведут туда одной кнопкой «Настроить»; неработающие
+ * («Скоро») собраны в свёрнутый блок без кнопок; тумблеры нейтральные.
  */
 export function IntegrationsView() {
   const integrationsQ = useIntegrations();
@@ -129,7 +130,7 @@ export function IntegrationsView() {
       ) : null}
 
       <div className="grid min-w-0 gap-4 sm:grid-cols-2 xl:grid-cols-4" data-testid="integrations-grid">
-        {effective.map((it) => (
+        {effective.filter((it) => it.available || managedElsewhere(it.id)).map((it) => (
           <IntegrationCard
             key={it.id}
             item={it}
@@ -143,6 +144,28 @@ export function IntegrationsView() {
           />
         ))}
       </div>
+
+      {/* Правка приёмки п.6: неработающие интеграции (без адаптера и не в «Настройках») —
+          в одном свёрнутом блоке «Скоро», без кнопок «Подключить» и пунктирных рамок. */}
+      <details className="min-w-0 rounded-card bg-muted" data-testid="integrations-soon">
+        <summary className="flex cursor-pointer select-none flex-wrap items-center gap-2 px-5 py-3 text-[13px] font-medium">
+          Скоро
+          <span className="min-w-0 text-muted-foreground">
+            {effective.filter((it) => !it.available && !managedElsewhere(it.id)).map((it) => it.name).join(" · ")}
+          </span>
+        </summary>
+        <div className="space-y-2 px-5 pb-4">
+          {effective.filter((it) => !it.available && !managedElsewhere(it.id)).map((it) => {
+            const Icon = INTEGRATION_ICON[it.icon] ?? Plug;
+            return (
+              <p key={it.id} className="flex min-w-0 items-start gap-2 text-[13px]" data-testid="integrations-soon-item" data-int={it.id}>
+                <Icon className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+                <span className="min-w-0"><span className="font-medium">{it.name}</span> — {it.desc}</span>
+              </p>
+            );
+          })}
+        </div>
+      </details>
 
       <CredentialsDialog key={keysFor?.id ?? "none"} open={keysFor !== null} integration={keysFor ?? effective[0]} onOpenChange={(next) => (next ? null : setKeysFor(null))} onSaved={(name) => setFeedback(`${name}: ключи сохранены`)} />
 
@@ -211,26 +234,34 @@ function runTimeOf(at: number | null): string {
 }
 
 /**
- * Честная строка статуса карточки (блок «честность интерфейса»): состояние из журнала
- * прогонов («Работает» / «Ошибка» / «Давно не запускалась» / при idle — честная причина:
- * «Не настроено» или «Ключи введены, связь не проверялась» — R5, пункт 2), время
- * последнего прогона и — при ошибке — текст последней ошибки отдельной строкой.
- * Статус не только цветом: рядом со словом точка, а текст ошибки виден целиком.
+ * Единый статус карточки (правка приёмки п.6): одно слово по фактическим данным —
+ * отключено в приложении → «Не подключено»; подключено → состояние из журнала прогонов
+ * («Работает» / «Ошибка» / «Давно не запускалась» / «Не настроено» / «Ключи введены,
+ * связь не проверялась»); у каналов из «Настроек» при подключении — «Подключено».
+ * Никогда не показываются два статуса одновременно.
  */
-function StatusLine({ status }: { status: IntegrationStatus | null }) {
-  if (!status) {
-    return <p className="text-xs text-muted-foreground" data-testid="integrations-status">Статус загружается…</p>;
-  }
-  const tone = integrationRunStateTone(status.state);
+function cardStatusText(item: Integration, status: IntegrationStatus | null): string {
+  if (!item.connected) return "Не подключено";
+  if (status) return integrationRunStateText(status.state, status.hasKeys);
+  return integrationStatusText(item.connected);
+}
+
+/** Тон единого статуса: успех — зелёная точка, ошибка — красная, остальное — нейтральная. */
+function cardStatusTone(item: Integration, status: IntegrationStatus | null): "status" | "critical" | "muted" {
+  if (!item.connected) return "muted";
+  if (status) return integrationRunStateTone(status.state);
+  return "status";
+}
+
+/** Детали по факту (без слова статуса — он один, в бейдже шапки): время последнего прогона
+    и — при ошибке — текст последней ошибки отдельной строкой. */
+function RunDetails({ status }: { status: IntegrationStatus | null }) {
+  if (!status) return null;
   return (
-    <div className="space-y-1" data-testid="integrations-status">
-      <p className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-        <span className={cn("size-1.5 shrink-0 rounded-full", tone === "status" ? "bg-status" : tone === "critical" ? "bg-critical" : "bg-muted-foreground")} aria-hidden />
-        <span className="min-w-0 truncate">
-          {integrationRunStateText(status.state, status.hasKeys)}
-          {status.lastRunAt !== null ? ` · последний прогон: ${runTimeOf(status.lastRunAt)}` : ""}
-        </span>
-      </p>
+    <div className="space-y-1" data-testid="integrations-run-details">
+      {status.lastRunAt !== null ? (
+        <p className="text-xs text-muted-foreground">Последний прогон: {runTimeOf(status.lastRunAt)}</p>
+      ) : null}
       {status.lastError ? (
         <p className="flex min-w-0 items-center gap-1.5 text-xs" title={status.lastError.message} data-testid="integrations-status-error">
           {/* Текст ошибки — обычным текстовым токеном: критический токен по дизайн-системе
@@ -244,6 +275,12 @@ function StatusLine({ status }: { status: IntegrationStatus | null }) {
   );
 }
 
+/**
+ * Карточка интеграции (правка приёмки п.6): единый статус бейджем в шапке; у каналов из
+ * «Настроек» — одна кнопка «Настроить» (deep-link на вкладку «Каналы и интеграции», без
+ * бейджа-дубля и круговых подписей); тумблер нейтральный. Неработающие («Скоро») живут
+ * в отдельном свёрнутом блоке и сюда не попадают.
+ */
 function IntegrationCard({
   item,
   run,
@@ -265,45 +302,27 @@ function IntegrationCard({
 }) {
   const Icon = INTEGRATION_ICON[item.icon] ?? Plug;
   const connected = item.connected;
-  // available — честная пометка из справочника (выводится из реестра адаптеров на сервере):
-  // без адаптера диалог ключей и кнопки действий недоступны — включать нечего.
+  // available — честная пометка из справочника (выводится из реестра адаптеров на сервере).
   const available = item.available;
   const adapter = adapterOf(item.id);
-  // R5, пункт 4: канал, настройка которого реализована во вкладке «Настроек» (Telegram,
-  // Календари) — карточка больше не претендует на «В разработке · Скоро», а ведёт туда.
+  // R5, пункт 4 + правка приёмки п.6: канал, настройка которого реализована во вкладке
+  // «Настроек» (Telegram, Календари), ведёт туда ОДНОЙ кнопкой — без дублей в шапке.
   const managed = managedElsewhere(item.id);
+  const tone = cardStatusTone(item, status);
   return (
-    // Не используем opacity для приглушения карточки без адаптера: полупрозрачность снижает
-    // контраст всех текстов ниже WCAG AA (a11y-аудит R4). Состояние показываем пунктирной
-    // рамкой и бейджем в шапке при полном контрасте: «В разработке · Скоро» — у ещё не
-    // реализованных, «В настройках» — у каналов, управление которыми живёт в «Настройках».
-    <Card className={cn("h-full", !available && "border-dashed")} data-testid="integrations-card" data-int={item.id}>
+    <Card soft className="h-full" data-testid="integrations-card" data-int={item.id}>
       <CardContent className="flex h-full flex-col gap-3">
-        {/* Шапка по паттерну карточек сотрудников (этап 5 «Тёплой редакции»): иконка-плашка,
-            название, под ним — бейджи состояния. Бейдж подключения — только там, где он
-            честный: у карточек с тумблером (адаптер или заглушка); у каналов «В настройках»
-            бейджа подключения нет — их состояние задаётся в «Настройках», не здесь. */}
         <div className="flex min-w-0 items-start gap-3">
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-sm bg-muted" aria-hidden>
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-sm bg-card" aria-hidden>
             <Icon className="size-4 text-muted-foreground" />
           </span>
           <div className="min-w-0 flex-1">
             <h2 className="truncate text-[14px] font-semibold">{item.name}</h2>
-            <div className="mt-1 flex min-w-0 flex-wrap gap-1.5">
-              {managed ? (
-                <Badge variant="outline" className="text-xs" data-testid="integrations-managed" data-int={item.id}>
-                  В настройках
-                </Badge>
-              ) : (
-                <Badge variant="outline" className="text-xs">
-                  <span className={cn("size-1.5 rounded-full", connected ? "bg-status" : "bg-muted-foreground")} aria-hidden />
-                  {integrationStatusText(connected)}
-                </Badge>
-              )}
-              {!available && !managed ? (
-                <Badge variant="outline" className="text-xs">В разработке · Скоро</Badge>
-              ) : null}
-            </div>
+            {/* Единый статус: одно слово + точка (цвет — не единственный носитель). */}
+            <Badge variant="outline" className="mt-1 text-xs" data-testid="integrations-status">
+              <span className={cn("size-1.5 rounded-full", tone === "status" ? "bg-status" : tone === "critical" ? "bg-critical" : "bg-muted-foreground")} aria-hidden />
+              {cardStatusText(item, status)}
+            </Badge>
           </div>
         </div>
         <p className="min-h-[34px] text-[13px] text-muted-foreground">{item.desc}</p>
@@ -324,27 +343,17 @@ function IntegrationCard({
             <AutoSyncRow id={item.id} name={item.name} onResult={onAutoSyncResult} />
             {run ? <RunLine run={run} /> : <p className="text-xs text-muted-foreground">Прогонов ещё не было</p>}
           </div>
-        ) : managed ? (
-          <p className="text-xs text-muted-foreground">{managed.hint}</p>
-        ) : (
-          <p className="text-xs text-muted-foreground">Адаптер появится позже — функция ещё в разработке</p>
-        )}
-        {/* Футер выровнен по сетке (как у карточек сотрудников): слева — мета (журнальный
-            статус у адаптеров), справа — действие карточки. У каналов «В настройках» бейджа
-            «Управление в „Настройках"» больше нет — дублировал бейдж шапки. */}
+        ) : null}
+        {/* Футер: справа — единственное действие карточки (тумблер у адаптеров, «Настроить»
+            у каналов из «Настроек»); слева — детали по факту без слова статуса. */}
         <div className="mt-auto flex min-w-0 items-center justify-between gap-2 border-t border-border pt-3">
-          {adapter ? (
-            <div className="min-w-0 flex-1">
-              <StatusLine status={status} />
-            </div>
-          ) : null}
-          {/* Этап 5: длинная подпись managed-кнопки («Настройках → Каналы и интеграции → …») —
-              сжимаем кнопку (база Button имеет shrink-0) и переносим по словам, иначе выход
-              за карточку; без адаптера — тумблер (заблокирован у недоступных). */}
+          <div className="min-w-0 flex-1">
+            <RunDetails status={adapter ? status : null} />
+          </div>
           {managed ? (
-            <Button variant="secondary" size="sm" asChild className="ml-auto h-auto min-h-8 shrink whitespace-normal text-left">
+            <Button variant="secondary" size="sm" asChild className="ml-auto shrink">
               <Link href={`/settings?tab=${managed.tab}`} data-testid="integrations-managed-open" data-int={item.id}>
-                Настроить в «Настройках → {managed.label}»
+                Настроить
                 <ExternalLink className="size-3.5" aria-hidden />
               </Link>
             </Button>
@@ -356,9 +365,6 @@ function IntegrationCard({
               data-testid="integrations-toggle"
               data-int={item.id}
               disabled={!available}
-              // У недоступной карточки кнопка заблокирована; disabled:opacity-100 отключает
-              // стандартное полупрозрачное затемнение (контраст падал ниже WCAG AA в пробе
-              // e2e) — «нажать нельзя» передают disabled, приглушённый токен-цвет и title.
               className={cn(!available && "disabled:opacity-100 text-muted-foreground")}
               title={available ? undefined : "Скоро — адаптер ещё в разработке"}
               onClick={() => onToggle(item.id, !connected)}
@@ -375,7 +381,7 @@ function IntegrationCard({
 function Header({ onRequest }: { onRequest?: () => void }) {
   return (
     <PageHeader
-      title="Интеграции"
+      title="Каналы и интеграции"
       description="Подключение внешних сервисов и каналов"
       actions={
         onRequest ? (

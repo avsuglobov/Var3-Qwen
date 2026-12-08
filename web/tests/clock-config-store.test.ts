@@ -27,15 +27,27 @@ describe("конфиг названия", () => {
 });
 
 describe("шрифты", () => {
-  const fonts = read("lib/fonts.ts");
-  it("каждое семейство имеет подмножество с кириллицей (unicode-range U+0400-045F)", () => {
-    const cyr = (fonts.match(/U\+0301,U\+0400-045F/g) ?? []).length;
-    const latin = (fonts.match(/U\+0000-00FF/g) ?? []).length;
+  // Правка приёмки (п.1): шрифты — @font-face в styles/globals.css, одна family на семейство
+  // (раздельные family на подмножества ломали кириллицу — fallback без unicode-range перехватывал её).
+  const css = read("styles/globals.css");
+  it("каждое семейство имеет лицо с кириллицей (unicode-range U+0400-045F) и латиницей", () => {
+    const cyr = (css.match(/U\+0301, U\+0400-045F/g) ?? []).length;
+    const latin = (css.match(/U\+0000-00FF/g) ?? []).length;
     // три семейства «Тёплой редакции»: Source Serif 4, Geist, Geist Mono — у каждого латиница + кириллица
     expect(cyr).toBe(3);
     expect(latin).toBe(3);
-    expect(fonts).toMatch(/source-serif-4-latin/);
-    expect(fonts).toMatch(/source-serif-4-cyrillic/);
+  });
+  it("семейство одно на шрифт (не по одному на подмножество) и файлы в public/fonts", () => {
+    expect((css.match(/font-family: "AppSerif";/g) ?? []).length).toBe(2);
+    expect((css.match(/font-family: "AppSans";/g) ?? []).length).toBe(2);
+    expect((css.match(/font-family: "AppMono";/g) ?? []).length).toBe(2);
+    expect(css).toMatch(/source-serif-4-latin\.woff2/);
+    expect(css).toMatch(/source-serif-4-cyrillic\.woff2/);
+    // стеки ссылаются на family целиком, без промежуточных переменных подмножеств
+    expect(css).toContain('--font-heading: "AppSerif", Georgia');
+    expect(css).toContain('--font-ui: "AppSans", system-ui');
+    expect(css).toContain('--font-data: "AppMono", ui-monospace');
+    expect(css).not.toMatch(/font-serif-latin|font-geist/);
   });
 });
 
