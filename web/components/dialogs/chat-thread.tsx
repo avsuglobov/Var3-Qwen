@@ -33,7 +33,8 @@ const MSG_CLASSES: Record<ChatMessage["from"], string> = {
 };
 
 /**
- * Переписка: шапка с чипом режима, лента сообщений, композер. Поведение прототипа:
+ * Переписка: шапка (имя клиента и подпись «Канал · Сотрудник» одной строкой — правка
+ * приёмки), чип режима, лента сообщений, композер. Поведение прототипа:
  * в режиме «ИИ» поле отключено («Передать менеджеру»), ответ менеджера отправляется
  * и переводит диалог в «ИИ в режиме чтения», лента прокручена к последнему сообщению.
  */
@@ -189,24 +190,25 @@ export function ChatThread({ conv, channels, agentName, onBack, className, readO
   };
 
   return (
-    <div className={cn("flex min-w-0 flex-col overflow-hidden rounded-card bg-card", className)} data-testid="chat-thread" data-conv-id={conv.id}>
-      {/* Шапка — одна строка без переноса (правка приёмки п.4): назад (мобильный), монограмма,
-          контакт, «Канал · Сотрудник» целиком, чип режима, «Передать менеджеру»/«Вернуть ИИ»
-          (на узких экранах — только иконки), компактный статус. Усечение подписи — только при
-          реальной нехватке места (overflow-hidden без truncate-на-всегда). */}
-      <div className="flex min-w-0 items-center gap-3 border-b border-border px-3 py-2.5">
+    // Колонки без общей скруглённой рамки (правка приёмки): тред — плоская колонка,
+    // линия-разделитель — левая граница панели контекста (xl:border-l).
+    <div className={cn("flex min-w-0 flex-col overflow-hidden bg-card", className)} data-testid="chat-thread" data-conv-id={conv.id}>
+      {/* Шапка — имя клиента и подпись «Канал · Сотрудник» одной строкой (правка приёмки,
+          как в макете): назад (мобильный), затем имя и подпись в одном ряду (без монограммы
+          — в макете её нет), чип режима, «Передать менеджеру»/«Вернуть ИИ», компактный
+          статус. Блок имени — flex-auto (базовая ширина по содержимому, усечение только при
+          реальной нехватке), поэтому имя не вытесняется в ноль кнопками справа; на узкой
+          ширине кнопки режима — иконками, у подписи — ellipsis. */}
+      <div className="flex min-w-0 items-center gap-2 border-b border-border px-3 py-2.5">
         <Button variant="ghost" size="icon" className="lg:hidden" aria-label="К списку диалогов" title="К списку диалогов" onClick={onBack} data-testid="chat-back">
           <ChevronLeft aria-hidden />
         </Button>
-        <span className="font-data flex size-7 shrink-0 items-center justify-center rounded-sm bg-primary text-xs font-semibold text-primary-foreground" aria-hidden>
-          {conv.agentId ? (agentName || "?").slice(0, 1).toUpperCase() : "?"}
-        </span>
-        <div className="min-w-0 flex-1 overflow-hidden">
-          <div className="truncate text-[13.5px] font-semibold">{conv.contactName}</div>
-          <div className="flex items-center gap-1 text-xs text-muted-foreground">
+        <div className="flex min-w-0 flex-auto items-baseline gap-2 overflow-hidden">
+          <span className="truncate text-[13.5px] font-semibold" data-testid="chat-contact-name">{conv.contactName}</span>
+          <span className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground" data-testid="chat-contact-sub">
             {channel ? <ChannelGlyph name={channel.icon} /> : null}
-            <span className="whitespace-nowrap">{channel?.name ?? conv.channel} · {agentName}</span>
-          </div>
+            <span className="truncate">{channel?.name ?? conv.channel} · {agentName}</span>
+          </span>
         </div>
         <span className={cn("inline-flex shrink-0 items-center gap-1.5 rounded-chip px-2.5 py-1 text-xs font-medium", mode.chipClass)} data-testid="chat-mode">
           {mode.dotClass ? <span className={cn("size-2 shrink-0 rounded-full", mode.dotClass)} aria-hidden /> : null}
@@ -214,25 +216,26 @@ export function ChatThread({ conv, channels, agentName, onBack, className, readO
         </span>
         {/* «Передать менеджеру» / «Вернуть ИИ» — в шапке переписки (правка приёмки 2.6, макет A7);
             из композера убраны. Тестовые id сохранены — проверки диалогов не меняют маршрут клика.
-            На узких экранах (<sm) — только иконки, шапка остаётся в одну строку. */}
+            На узких экранах и до 2xl — только иконки (подсказка и aria-label сохранены),
+            шапка остаётся в одну строку. */}
         {!readOnly && locked ? (
           <Button
             variant="secondary"
             size="sm"
-            className="shrink-0 px-2 sm:px-3"
+            className="shrink-0 px-2 2xl:px-3"
             data-testid="chat-takeover"
             title="Передать менеджеру"
             aria-label="Передать менеджеру"
             onClick={() => update.mutate({ id: conv.id, patch: { mode: "human" } }, { onError: fail })}
           >
             <Users aria-hidden />
-            <span className="hidden sm:inline">Передать менеджеру</span>
+            <span className="hidden 2xl:inline">Передать менеджеру</span>
           </Button>
         ) : null}
         {!readOnly && !locked ? (
-          <Button variant="secondary" size="sm" className="shrink-0 px-2 sm:px-3" data-testid="chat-giveback" title="Вернуть диалог ИИ" aria-label="Вернуть диалог ИИ" onClick={() => update.mutate({ id: conv.id, patch: { mode: "ai" } }, { onError: fail })}>
+          <Button variant="secondary" size="sm" className="shrink-0 px-2 2xl:px-3" data-testid="chat-giveback" title="Вернуть диалог ИИ" aria-label="Вернуть диалог ИИ" onClick={() => update.mutate({ id: conv.id, patch: { mode: "ai" } }, { onError: fail })}>
             <Bot aria-hidden />
-            <span className="hidden sm:inline">Вернуть ИИ</span>
+            <span className="hidden 2xl:inline">Вернуть ИИ</span>
           </Button>
         ) : null}
         {/* Статус обработки (R5, пункт 5) — независимое поле, отдельно от режима «Кто отвечает»;
@@ -254,8 +257,8 @@ export function ChatThread({ conv, channels, agentName, onBack, className, readO
         </select>
       </div>
 
-      {/* Лента сообщений */}
-      <div ref={listRef} className="h-[360px] min-w-0 overflow-y-auto px-4 py-3" data-testid="chat-messages">
+      {/* Лента сообщений: тянется на всю высоту колонки (flex-1), минимум 360 px */}
+      <div ref={listRef} className="min-h-[360px] min-w-0 flex-1 overflow-y-auto px-4 py-3" data-testid="chat-messages">
         <div className="flex flex-col gap-2.5">
           {conv.messages.map((m, i) => (
             <div

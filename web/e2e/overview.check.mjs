@@ -93,6 +93,13 @@ async function main() {
       check("онбординг-баннер A4.4: следующий шаг из данных", (await text("[data-testid=onboarding-next]")).includes(nextStep.name) && (await page.locator("[data-testid=onboarding] [role=checkbox]").count()) === 0, await text("[data-testid=onboarding-next]"));
       check("онбординг-баннер A4.4: «Выполнено N из M шагов» из данных", (await text("[data-testid=onboarding-progress]")).includes(`${doneN} из ${onboardApi.length} шагов`), await text("[data-testid=onboarding-progress]"));
       check("онбординг-баннер A4.4: «Начать →» ведёт в раздел шага (маршрут из ONBOARDING_STEP_ROUTES)", (await page.locator("[data-testid=onboarding-start]").getAttribute("href")) === stepRoutes[nextStep.id]);
+      // правка приёмки: баннер — на всю ширину под KPI (макет), а не в правой колонке сетки
+      const bannerWide = await page.evaluate(() => {
+        const o = document.querySelector("[data-testid=onboarding]")?.getBoundingClientRect();
+        const k = document.querySelector("[data-kpi]")?.parentElement?.getBoundingClientRect();
+        return !!o && !!k && Math.abs(o.width - k.width) < 2 && o.top > k.top && o.top - k.bottom < 80;
+      });
+      check("онбординг-баннер: на всю ширину, сразу под сеткой KPI (правка приёмки)", bannerWide);
     }
     // всё пройдено → баннер скрыт (восстанавливаем после)
     const origOnboard = onboardApi.map((st) => ({ id: st.id, done: st.done }));

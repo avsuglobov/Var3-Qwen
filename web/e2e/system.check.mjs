@@ -217,7 +217,7 @@ async function main() {
 
     // ================= Настройки
     await open("/settings");
-    check("шапка: «Настройки», подзаголовок перечисляет шесть вкладок (правка п.6)", (await page.locator("h1").innerText()) === "Настройки" && /Профиль · Команда и роли · Каналы и интеграции · Автоматизации · Безопасность · Тариф и данные/.test(await page.locator("main").innerText()));
+    check("шапка: «Настройки», подзаголовок — одна фраза без перечисления вкладок (правка приёмки: не дублирует меню вкладок)", (await page.locator("h1").innerText()) === "Настройки" && /Аккаунт, команда, каналы и безопасность/.test(await page.locator("main").innerText()) && !/Профиль · Команда и роли/.test(await page.locator("main").innerText()));
 
     // блок 3.1: старые адреса интеграций редиректят в единый раздел «Интеграции»
     await page.goto(BASE + "/settings?tab=integrations", { waitUntil: "domcontentloaded" });
