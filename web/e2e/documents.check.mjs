@@ -46,7 +46,7 @@ async function main() {
 
     // ---------- очередь: сид, статусы, типы
     await reset(); await open();
-    check("шапка: «Документы и согласование» и кнопка «Создать документ»", (await page.locator("h1").innerText()).includes("Документы и согласование") && (await page.locator("[data-testid=docs-create-btn]").count()) === 1);
+    check("шапка: раздел «CRM», вкладка «Документы» активна (правка приёмки п.2), кнопка «Создать документ»", (await page.locator("h1").innerText()) === "CRM" && (await page.locator("[data-testid=section-tab][data-tab-id=docs][aria-current=page]").count()) === 1 && (await page.locator("[data-testid=docs-create-btn]").count()) === 1);
     check("шаблоны: Счёт, Коммерческое предложение, Акт", /Счёт/.test(await page.locator("[data-testid=docs-templates]").innerText()) && /Коммерческое предложение/.test(await page.locator("[data-testid=docs-templates]").innerText()) && /Акт/.test(await page.locator("[data-testid=docs-templates]").innerText()));
     check("«Что ИИ делает сам»: два «Сам» и «Согласует» с лимитом счёта", (await page.getByText("Формирует счёт по шаблону").count()) === 1 && (await page.getByText("Готовит КП по тарифам").count()) === 1 && (await page.getByText("Счёт свыше лимита").count()) === 1);
     const firstRow = await page.locator("[data-testid=docs-row][data-doc=DOC-204]").innerText();
@@ -123,7 +123,7 @@ async function main() {
     await page.waitForSelector("[data-testid=docs-row][data-doc=DOC-202]", { state: "detached", timeout: 5000 });
     check("удаление DOC-202: очередь без отклонённых", (await feedback()).includes("Документ удалён") && (await page.locator("[data-testid=docs-row]").count()) === 4);
     await setFilter("rejected");
-    check("пустой фильтр: «Нет документов по выбранному фильтру»", (await page.locator("[data-testid=docs-table-empty]").innerText()).includes("Нет документов по выбранному фильтру"));
+    check("пустой фильтр: строка «Пока пусто. …» с подсказкой (правка приёмки п.5)", (await page.locator("[data-testid=docs-table-empty]").innerText()).includes("Пока пусто"));
     await setFilter("all");
 
     // ---------- «Документ» из CRM с клиентом из лида

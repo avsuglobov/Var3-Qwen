@@ -78,7 +78,7 @@ export function CrmTable({
             {leads.length === 0 ? (
               <tr>
                 <td colSpan={6} className="px-3 py-6 text-center text-muted-foreground" data-testid="crm-table-empty">
-                  Нет лидов на выбранной стадии
+                  Пока пусто. Создайте лид кнопкой «Создать лид» или выберите другую стадию
                 </td>
               </tr>
             ) : (
@@ -104,12 +104,12 @@ export function CrmTable({
                   </td>
                   <td className="px-3 py-2.5">
                     <Badge variant="outline">
-                      <span className="size-1.5 rounded-full bg-primary" aria-hidden />
+                      <span className="size-1.5 rounded-full bg-muted-foreground" aria-hidden />
                       {stages.find((s) => s.id === lead.stageId)?.name ?? "—"}
                     </Badge>
                   </td>
                   <td className="px-3 py-2.5">{agents.find((a) => a.id === lead.agentId)?.name ?? "—"}</td>
-                  <td className="font-data px-3 py-2.5">{formatLocalHM(lead.lastActivity) || "—"}</td>
+                  <td className="px-3 py-2.5">{formatLocalHM(lead.lastActivity) || "—"}</td>
                 </tr>
               ))
             )}

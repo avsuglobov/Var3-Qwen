@@ -2,7 +2,6 @@
 
 import { ArrowRight, GitBranch } from "lucide-react";
 import { useState } from "react";
-import { PageHeader } from "@/components/layout/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -29,7 +28,6 @@ export function TeamView() {
   if (loading) {
     return (
       <div className="min-w-0 space-y-6" aria-busy="true" aria-label="Загрузка команды">
-        <Header />
         <Skeleton className="h-6 w-full max-w-md" />
         <Skeleton className="h-48" />
       </div>
@@ -38,7 +36,6 @@ export function TeamView() {
   if (error) {
     return (
       <div className="min-w-0 space-y-6">
-        <Header />
         <ErrorState message={error.message} onRetry={() => void templatesQ.refetch()} />
       </div>
     );
@@ -46,8 +43,6 @@ export function TeamView() {
 
   return (
     <div className="min-w-0 space-y-6">
-      <Header />
-
       <div className="flex min-w-0 flex-wrap items-center gap-2" role="group" aria-label="Шаблоны цепочек">
         <span className="section-label">Шаблоны:</span>
         {templates.map((t) => (
@@ -58,7 +53,7 @@ export function TeamView() {
             onClick={() => setTplId(t.id)}
             className={cn(
               "inline-flex h-8 items-center rounded-chip border px-3 text-xs font-medium transition-colors",
-              active?.id === t.id ? "border-primary bg-accent-soft text-accent dark:text-foreground" : "border-border bg-card text-muted-foreground hover:text-foreground"
+              active?.id === t.id ? "border-transparent bg-foreground text-background" : "border-border bg-card text-muted-foreground hover:text-foreground"
             )}
             data-testid="team-tpl"
             data-tpl={t.id}
@@ -100,15 +95,11 @@ function ChainFragment({ role, name, arrow }: { role: string; name: string; arro
     <>
       {arrow ? <ArrowRight className="size-4 shrink-0 text-muted-foreground" aria-hidden /> : null}
       <div className="min-w-[130px] rounded-chip border border-border bg-muted px-3 py-2" data-testid="team-node">
-        <div className="text-xs font-medium uppercase tracking-wide text-accent dark:text-foreground">{role}</div>
+        <div className="text-xs font-medium text-muted-foreground">{role}</div>
         <div className="mt-0.5 text-[13px]">{name}</div>
       </div>
     </>
   );
 }
 
-function Header() {
-  return (
-    <PageHeader title="Цепочки" description="Конструктор цепочек AI-сотрудников" beta />
-  );
-}
+/** Шапки у вкладки нет (правка приёмки п.2): заголовок раздела один — на странице, вкладка подписана сама. */

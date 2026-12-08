@@ -2,7 +2,6 @@
 
 import { Download } from "lucide-react";
 import { useState } from "react";
-import { PageHeader } from "@/components/layout/page-header";
 import { ImportCard, type ImportResultView, type ImportStep } from "@/components/leads/import-card";
 import { ReactivationCard } from "@/components/leads/reactivation-card";
 import { Button } from "@/components/ui/button";
@@ -119,19 +118,13 @@ export function LeadsView() {
 
   return (
     <div className="min-w-0 space-y-6">
-      <PageHeader
-        title="Лиды и автокасания"
-        description="Импорт базы и сценарий реактивации"
-        actionsBelow
-        actions={
-          <>
-          <Button variant="secondary" size="sm" onClick={onTemplate} data-testid="leads-template-btn">
-            <Download className="size-3.5" aria-hidden />
-            Шаблон (CSV)
-          </Button>
-          </>
-        }
-      />
+      {/* Правка приёмки (п.2): шапка раздела одна — на странице; здесь только тулбар действий. */}
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
+        <Button variant="secondary" size="sm" onClick={onTemplate} data-testid="leads-template-btn">
+          <Download className="size-3.5" aria-hidden />
+          Шаблон (CSV)
+        </Button>
+      </div>
 
       {loading ? (
         <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[1fr_1fr]" aria-busy="true" aria-label="Загрузка лидов">

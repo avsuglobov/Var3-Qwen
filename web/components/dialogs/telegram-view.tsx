@@ -22,7 +22,7 @@ import { cn } from "@/lib/utils";
 const FIELD = "h-9 w-full rounded-sm border border-input bg-card px-3 text-sm focus-visible:outline-2 focus-visible:outline-ring";
 
 const STATUS_STYLE: Record<string, string> = {
-  "Новое": "bg-accent-soft text-accent",
+  "Новое": "bg-muted text-foreground",
   "В работе": "bg-muted",
   "Обработано": "bg-muted text-muted-foreground"
 };

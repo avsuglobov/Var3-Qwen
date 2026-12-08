@@ -106,10 +106,8 @@ export function managerActivity(leads: readonly Lead[], conversations: readonly 
     .sort((x, y) => y.dialogs - x.dialogs || y.leads - x.leads);
 }
 
-/** Тон полосы воронки: «Сделка» — акцент, «Квалификация» — статус, «В работе» — нейтральный, «Новые» — приглушённый. */
-export function funnelBarTone(stageId: string): "accent" | "status" | "muted" | "critical" {
-  if (stageId === "deal") return "accent";
-  if (stageId === "qual") return "status";
-  if (stageId === "work") return "critical";
-  return "muted";
+/** Тон полосы воронки (правка приёмки п.3): полосы нейтральные, единственный акцент —
+ *  итоговая стадия «Сделка»; промежуточные стадии не красятся (опасность — не для стадий). */
+export function funnelBarTone(stageId: string): "accent" | "muted" {
+  return stageId === "deal" ? "accent" : "muted";
 }

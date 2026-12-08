@@ -95,7 +95,7 @@ export function TrainingView() {
           const quiz = quizzes[c.id] ?? c.questions ?? undefined;
           const action = courseAction(c.progress, !!quiz);
           return (
-            <Card key={c.id}>
+            <Card soft key={c.id}>
               <CardContent>
                 <div className="mb-2 flex min-w-0 items-center justify-between gap-2">
                   <span className="min-w-0 text-sm font-semibold" data-testid="training-course-title">
@@ -144,7 +144,7 @@ export function TrainingView() {
 
       <section className="min-w-0" aria-label="Выданные сертификаты">
         <h2 className="section-label mb-2">Выданные сертификаты</h2>
-        <Card>
+        <Card soft>
           <CardContent>
             {certificates.length === 0 ? (
               <EmptyState title="Сертификатов пока нет" hint="Пройдите демо-тест курса — сертификат появится здесь." />

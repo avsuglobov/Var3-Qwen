@@ -1,6 +1,5 @@
 "use client";
 
-import { Info } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 /**
@@ -58,12 +57,13 @@ export function PercentWithSample({
       data-testid={testId}
       data-low={low ? "true" : undefined}
     >
-      <span className="font-data">{value}</span>
+      {/* Правка приёмки п.8: процент обычным шрифтом (моно — только ID); «мало данных» —
+          одной строкой текста без иконки-чипа. */}
+      <span>{value}</span>
       <span className="text-xs text-muted-foreground">· {pluralRu(sample, unit)}</span>
       {low ? (
-        <span className="inline-flex items-center gap-1 text-xs text-muted-foreground" data-testid={testId ? `${testId}-low` : undefined}>
-          <Info className="size-3.5 shrink-0" aria-hidden />
-          мало данных
+        <span className="text-xs text-muted-foreground" data-testid={testId ? `${testId}-low` : undefined}>
+          · мало данных — показатель может быть случайным
         </span>
       ) : null}
     </span>

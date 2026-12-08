@@ -35,7 +35,7 @@ export function TaskList({
       <CardContent>
         <div className="min-w-0" data-testid="tasks-list">
           {tasks.length === 0 ? (
-            <EmptyState title="Нет задач" hint="Создайте первую задачу или смените фильтр." />
+            <EmptyState title="Пока пусто" hint="Создайте первую задачу кнопкой «Новая задача» или смените фильтр." />
           ) : (
             tasks.map((t) => <TaskRow key={t.id} task={t} today={today} onToggle={onToggle} onDelete={onDelete} readOnly={readOnly} />)
           )}

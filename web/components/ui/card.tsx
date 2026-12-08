@@ -1,8 +1,13 @@
 import * as React from "react";
 import { cn } from "@/lib/utils";
 
-export function Card({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn("min-w-0 rounded-card border border-border bg-card text-foreground", className)} {...props} />;
+/**
+ * Поверхность. Два вида (правка приёмки п.4): обычная карточка — белая с тонкой рамкой;
+ * soft — «мягкая заливка» без рамки (bg-muted) для блоков разделов и карточек сущностей
+ * («Аналитика», «База знаний», «Снабжение», «Обучение», «AI-сотрудники»).
+ */
+export function Card({ className, soft = false, ...props }: React.HTMLAttributes<HTMLDivElement> & { soft?: boolean }) {
+  return <div className={cn("min-w-0 rounded-card text-foreground", soft ? "bg-muted" : "border border-border bg-card", className)} {...props} />;
 }
 
 export function CardHeader({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {

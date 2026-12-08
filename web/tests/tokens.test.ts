@@ -57,16 +57,20 @@ describe("токены тем («Тёплая редакция»: одна ди�
     expect(dark["shadow-pop"]).toBe("0 4px 16px rgba(12, 9, 7, 0.5)");
   });
 
-  it("шрифты одни в обеих темах: заголовки Source Serif 4 (кириллица + латиница), интерфейс Geist, данные Geist Mono", () => {
+  it("шрифты одни в обеих темах: заголовки Source Serif 4 (AppSerif), интерфейс Geist (AppSans), данные Geist Mono (AppMono)", () => {
+    // Правка приёмки п.1: одна family на семейство (лица с unicode-range объявлены в @font-face),
+    // промежуточных переменных подмножеств больше нет — иначе metric-fallback перехватывал кириллицу.
     for (const t of [light, dark]) {
-      expect(t["font-heading"]).toMatch(/serif-latin.*serif-cyr/);
-      expect(t["font-ui"]).toMatch(/geist-latin.*geist-cyr/);
-      expect(t["font-data"]).toMatch(/geist-mono-latin.*geist-mono-cyr/);
+      expect(t["font-heading"]).toContain('"AppSerif"');
+      expect(t["font-ui"]).toContain('"AppSans"');
+      expect(t["font-data"]).toContain('"AppMono"');
       // метки — тем же интерфейсным шрифтом, что и остальной UI (не моноширинным, не капсом)
       expect(t["font-label"]).toBe("var(--font-ui)");
     }
     // моноширинный — только для кода/номеров/идентификаторов: ни тема, ни метки его не навязывают
     expect(css).not.toMatch(/\.section-label[^}]*--font-data/);
+    // промежуточных переменных подмножеств в стеках больше нет
+    expect(css).not.toMatch(/--font-serif-|--font-geist-/);
   });
 
   it("без визуального шума: ни UPPERCASE-меток, ни зерна, ни лампы — в обеих темах", () => {

@@ -2,7 +2,6 @@
 
 import { BarChart3, MessagesSquare, Plus, SquareKanban } from "lucide-react";
 import { useEffect, useState } from "react";
-import { PageHeader } from "@/components/layout/page-header";
 import { CreateDocumentDialog } from "@/components/documents/create-document-dialog";
 import { CrmJournal } from "@/components/crm/crm-journal";
 import { CrmKanban } from "@/components/crm/crm-kanban";
@@ -306,12 +305,8 @@ function Header({
   onCreate: () => void;
 }) {
   return (
-    <PageHeader
-      title="CRM"
-      description="Воронки сделок и работа с лидами"
-      actionsBelow
-      actions={
-        <>
+    // Правка приёмки (п.2): шапка раздела одна — на странице; здесь только тулбар действий.
+    <div className="flex min-w-0 flex-wrap items-center gap-2">
         {canWrite ? (
           <Button onClick={onCreate} data-testid="crm-new-lead-btn">
             <Plus aria-hidden />
@@ -327,7 +322,7 @@ function Header({
               onClick={() => onViewChange(v)}
               className={cn(
                 "inline-flex h-7 items-center gap-1.5 rounded-chip px-2.5 text-xs font-medium",
-                view === v ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"
+                view === v ? "bg-foreground text-background" : "text-muted-foreground hover:text-foreground"
               )}
               data-testid="crm-view-switch"
               data-view={v}
@@ -360,8 +355,6 @@ function Header({
             {syncLabel}
           </Badge>
         ) : null}
-        </>
-      }
-    />
+    </div>
   );
 }

@@ -60,17 +60,21 @@ async function main() {
   const tok = async () => page.evaluate(() => { const s = getComputedStyle(document.documentElement); const b = document.querySelector("header button[aria-label^='Поиск']"); return { bg: s.getPropertyValue("--background").trim().toUpperCase(), primary: s.getPropertyValue("--primary").trim().toUpperCase(), bodyBg: getComputedStyle(document.body).backgroundColor, radius: getComputedStyle(b).borderRadius, h1: getComputedStyle(document.querySelector("h1")).fontFamily, body: getComputedStyle(document.body).fontFamily }; });
   const L = await tok();
   check("светлая: canvas #FAF7F2, accent #B8431A, радиус 8px, фон body rgb(250,247,242)", L.bg === "#FAF7F2" && L.primary === "#B8431A" && L.radius === "8px" && L.bodyBg === "rgb(250, 247, 242)");
-  check("светлая: заголовки — Source Serif 4 (латиница+кириллица), интерфейс — Geist", /sourceSerifLatin/i.test(L.h1) && /sourceSerifCyr/i.test(L.h1) && /geistLatin/i.test(L.body) && /geistCyr/i.test(L.body));
+  check("светлая: заголовки — Source Serif 4 (AppSerif), интерфейс — Geist (AppSans)", /AppSerif/i.test(L.h1) && /AppSans/i.test(L.body) && !/sourceSerif/i.test(L.h1));
   await setTheme("dark"); await go("overview");
   const D = await tok();
   check("тёмная: canvas #1C1714 (тёплый уголь), accent #DC7F5B, радиус 8px, фон body rgb(28,23,20)", D.bg === "#1C1714" && D.primary === "#DC7F5B" && D.radius === "8px" && D.bodyBg === "rgb(28, 23, 20)");
-  check("тёмная: шрифты те же, что в светлой — заголовки Source Serif 4, интерфейс Geist", /sourceSerifCyr/i.test(D.h1) && /sourceSerifLatin/i.test(D.h1) && /geistCyr/i.test(D.body) && /geistLatin/i.test(D.body));
+  check("тёмная: шрифты те же, что в светлой — заголовки Source Serif 4, интерфейс Geist", /AppSerif/i.test(D.h1) && /AppSans/i.test(D.body));
 
   // ---------- шрифты: реально загружены кириллические подмножества, внешних запросов нет
+  // Правка приёмки (п.1): одна family на семейство, два лица с unicode-range — кириллица
+  // берётся из кириллического файла, а не из metric-fallback (раньше он перехватывал её).
   await page.evaluate(() => document.fonts.ready);
   const faces = await page.evaluate(() => [...document.fonts].filter((f) => f.status === "loaded").map((f) => f.family + " " + f.unicodeRange));   // браузер нормализует unicode-range: U+0-FF, U+400-45F
-  check("шрифты: загружено кириллическое подмножество (U+400-45F)", faces.some((r) => /Cyr .*U\+400-45F/i.test(r)), faces.join(" | ").slice(0, 160));
-  check("шрифты: загружено латинское подмножество", faces.some((r) => /Latin .*U\+0-FF/i.test(r)));
+  const hasFace = (fam, re) => faces.some((r) => r.startsWith(fam + " ") && re.test(r));
+  check("шрифты: у всех трёх семейств загружено кириллическое лицо (U+400-45F)", hasFace("AppSerif", /U\+400-45F/) && hasFace("AppSans", /U\+400-45F/) && hasFace("AppMono", /U\+400-45F/), faces.join(" | ").slice(0, 160));
+  check("шрифты: у всех трёх семейств загружено латинское лицо (U+0-FF)", hasFace("AppSerif", /U\+0-FF/) && hasFace("AppSans", /U\+0-FF/) && hasFace("AppMono", /U\+0-FF/));
+  check("шрифты: кириллический глиф заголовка реально берётся из AppSerif (document.fonts.check)", await page.evaluate(() => document.fonts.check("28px AppSerif", "Заголовок") && document.fonts.check("14px AppSans", "Требует человека") && document.fonts.check("12px AppMono", "cv-1")));
   check("нет внешних запросов (шрифты и ресурсы только с localhost)", [...hosts].every((h) => /^(127\.0\.0\.1|localhost)(:\d+)?$/.test(h)), [...hosts].join(","));
 
   // ---------- визуальный шум убран, reduced motion
@@ -117,7 +121,7 @@ async function main() {
   await go("docs");
   check("вкладки: /docs редиректит на вкладку «Документы» CRM", page.url().includes("/crm?tab=docs") && (await page.locator("[data-testid=section-tab][data-tab-id=docs][aria-current=page]").count()) === 1);
   await go("team");
-  check("вкладки: /team редиректит на вкладку «Цепочки» AI-сотрудников (бейдж «Бета» в заголовке)", page.url().includes("/agents?tab=team") && (await page.locator("h1").innerText()) === "Цепочки" && (await page.locator("[data-testid=page-beta]").count()) === 1);
+  check("вкладки: /team редиректит на вкладку «Цепочки» AI-сотрудников (бейдж «Бета» в шапке раздела)", page.url().includes("/agents?tab=team") && (await page.locator("h1").innerText()) === "AI-сотрудники" && (await page.locator("[data-testid=page-beta]").count()) === 1);
   await go("calendar");
   check("вкладки: /calendar редиректит на вкладку «Календарь» Задач", page.url().includes("/tasks?tab=calendar") && (await page.locator("[data-testid=calendar-grid], main [role=alert]").count()) >= 1);
 

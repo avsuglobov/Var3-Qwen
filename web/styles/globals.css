@@ -4,6 +4,62 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /* ==========================================================================
+   ШРИФТЫ. Одна family на семейство, два лица с непересекающимися unicode-range
+   (схема CSS Google Fonts). Файлы в public/fonts, preload в app/layout.tsx.
+   Важно: у каждого семейства ровно ОДНА family — раздельные family на подмножества
+   ломают кириллицу (metric-fallback без unicode-range перехватывает её раньше
+   кириллического файла). Формат: имя_семейства + диапазон в описании лица.
+   ========================================================================== */
+@font-face {
+  /* Source Serif 4, латиница — «AppSerif latin» */
+  font-family: "AppSerif";
+  src: url("/fonts/source-serif-4-latin.woff2") format("woff2");
+  font-weight: 200 900;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  /* Source Serif 4, кириллица — «AppSerif cyr» */
+  font-family: "AppSerif";
+  src: url("/fonts/source-serif-4-cyrillic.woff2") format("woff2");
+  font-weight: 200 900;
+  font-display: swap;
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+@font-face {
+  /* Geist, латиница — «AppSans latin» */
+  font-family: "AppSans";
+  src: url("/fonts/geist-latin.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  /* Geist, кириллица — «AppSans cyr» */
+  font-family: "AppSans";
+  src: url("/fonts/geist-cyrillic.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+@font-face {
+  /* Geist Mono, латиница — «AppMono latin» */
+  font-family: "AppMono";
+  src: url("/fonts/geist-mono-latin.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  /* Geist Mono, кириллица — «AppMono cyr» */
+  font-family: "AppMono";
+  src: url("/fonts/geist-mono-cyrillic.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+
+/* ==========================================================================
    ТОКЕНЫ. Единственное место, где живут цвета, шрифты, радиусы, тени и плотность.
    В компонентах цвета не хардкодятся: только токены (bg-card, text-muted-foreground, border-border …).
    Имена совпадают с переменными shadcn/ui + свои: --elevated, --status, --critical, --font-*, --radius-*, --shadow-pop.
@@ -42,11 +98,11 @@
   --accent-soft: rgba(184, 67, 26, 0.08);
   --scrim: rgba(26, 26, 23, 0.40);
 
-  /* шрифты (одни в обеих темах): заголовки — Source Serif 4 (латиница + кириллица, локальные файлы),
-     интерфейс — Geist, данные — Geist Mono (только код, номера и идентификаторы) */
-  --font-heading: var(--font-serif-latin), var(--font-serif-cyr), Georgia, "Times New Roman", serif;
-  --font-ui: var(--font-geist-latin), var(--font-geist-cyr), system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-data: var(--font-geist-mono-latin), var(--font-geist-mono-cyr), ui-monospace, "SFMono-Regular", monospace;
+  /* шрифты (одни в обеих темах): заголовки — Source Serif 4, интерфейс — Geist, данные — Geist Mono
+     (лица семейств AppSerif/AppSans/AppMono объявлены выше; одна family на семейство) */
+  --font-heading: "AppSerif", Georgia, "Times New Roman", serif;
+  --font-ui: "AppSans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-data: "AppMono", ui-monospace, "SFMono-Regular", monospace;
   --font-label: var(--font-ui);
 
   /* радиусы: 8–12px (карточки 12px, кнопки 8px); пилюли только у чипов; одинаково в обеих темах */
@@ -99,9 +155,9 @@
   --scrim: rgba(12, 9, 7, 0.55);
 
   /* шрифты и радиусы те же, что в светлой теме: темы отличаются только значениями цвета */
-  --font-heading: var(--font-serif-latin), var(--font-serif-cyr), Georgia, "Times New Roman", serif;
-  --font-ui: var(--font-geist-latin), var(--font-geist-cyr), system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-data: var(--font-geist-mono-latin), var(--font-geist-mono-cyr), ui-monospace, "SFMono-Regular", monospace;
+  --font-heading: "AppSerif", Georgia, "Times New Roman", serif;
+  --font-ui: "AppSans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-data: "AppMono", ui-monospace, "SFMono-Regular", monospace;
   --font-label: var(--font-ui);
 
   --radius-sm: 8px;
@@ -175,6 +231,10 @@
   h1, h2, h3 { font-family: var(--font-heading); font-weight: 500; letter-spacing: -0.015em; }
   /* видимый фокус, управление с клавиатуры */
   :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+  /* Правка приёмки п.8: подсветка фуса — только с :focus-visible; после клика мышью
+     (в том числе после клиентской навигации, когда фокус остаётся на ссылке раздела)
+     никакого «залипшего» выделения не остаётся. */
+  :focus:not(:focus-visible) { outline: none; }
   /* иконки lucide: stroke 1.5, монохромные (цвет наследуется) */
   svg.lucide { stroke-width: 1.5; }
   ::selection { background: var(--accent-soft); }

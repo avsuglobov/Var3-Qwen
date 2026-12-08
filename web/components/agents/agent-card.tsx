@@ -14,9 +14,9 @@ export function AgentCard({ agent, channels, funnelName }: { agent: Agent; chann
   const shown = agent.channels.slice(0, 3).map((id) => byId.get(id)).filter((c) => c !== undefined);
   const extra = agent.channels.length - shown.length;
   return (
-    <Card className="flex flex-col p-5" data-testid="agent-card" data-agent-id={agent.id}>
+    <Card soft className="flex flex-col p-5" data-testid="agent-card" data-agent-id={agent.id}>
       <div className="mb-3 flex min-w-0 items-start gap-3">
-        <span className="font-data flex size-9 shrink-0 items-center justify-center rounded-sm bg-primary text-[13px] font-semibold text-primary-foreground" data-testid="agent-monogram" aria-hidden>
+        <span className="font-data flex size-9 shrink-0 items-center justify-center rounded-sm bg-accent-soft text-[13px] font-semibold text-foreground dark:bg-muted dark:text-foreground" data-testid="agent-monogram" aria-hidden>
           {agent.monogram}
         </span>
         <div className="min-w-0 flex-1">

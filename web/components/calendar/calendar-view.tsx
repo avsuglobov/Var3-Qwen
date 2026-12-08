@@ -2,7 +2,6 @@
 
 import { AlertTriangle, ChevronLeft, ChevronRight, Download, GraduationCap, Phone, Users } from "lucide-react";
 import { useState } from "react";
-import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/state";
@@ -216,12 +215,8 @@ function Header({
   onExportServer: () => void;
 }) {
   return (
-    <PageHeader
-      title="Календарь"
-      description="Встречи, дедлайны и обучение команды"
-      actionsBelow
-      actions={
-        <>
+    // Правка приёмки (п.2): шапка раздела одна — на странице; здесь только тулбар действий.
+    <div className="flex min-w-0 flex-wrap items-center gap-2">
         <Button variant="secondary" size="sm" onClick={() => onOffset(offset - 1)} aria-label="Предыдущий месяц" data-testid="calendar-prev">
           <ChevronLeft className="size-4" aria-hidden />
         </Button>
@@ -243,8 +238,6 @@ function Header({
           <Download className="size-3.5" aria-hidden />
           .ics с сервера
         </Button>
-        </>
-      }
-    />
+    </div>
   );
 }

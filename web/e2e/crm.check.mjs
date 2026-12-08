@@ -152,7 +152,7 @@ async function main() {
     await page.locator("[data-testid=crm-funnel-select]").selectOption("fn-support");
     await switchView("table");
     await page.locator("[data-testid=crm-stage-filter][data-filter=deal]").click();
-    check("пустая стадия: «Нет лидов на выбранной стадии»", (await page.locator("[data-testid=crm-table-empty]").innerText()).includes("Нет лидов"));
+    check("пустая стадия: строка «Пока пусто. …» с подсказкой (правка приёмки п.5)", (await page.locator("[data-testid=crm-table-empty]").innerText()).includes("Пока пусто"));
     await page.locator("[data-testid=crm-funnel-select]").selectOption("fn-sales");
 
     // ---------- создание лида

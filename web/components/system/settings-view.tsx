@@ -195,10 +195,11 @@ function ProfileSection() {
   );
 }
 
-/** Часовой пояс браузера — тот же источник, что у часов шапки (components/layout/local-clock). */
 /**
- * Часовой пояс браузера, читаемо (правка приёмки п.6): «UTC+7 Томск», а не сырой IANA-идентификатор
- * или «UTC». Смещение — текущее (с учётом DST), город — последний сегмент идентификатора.
+ * Часовой пояс браузера, читаемо (правка приёмки п.6, уточнение п.8): «UTC+7 Томск» —
+ * не сырой IANA-идентификатор и не последний сегмент (он латиницей: «Tomsk», «Krasnoyarsk»).
+ * Смещение — текущее (с учётом DST); город — по Intl.DisplayNames (CLDR, exemplarCity),
+ * где пояса не названы городом (например Etc/…) — только смещение.
  */
 function browserTimezone(): string {
   if (typeof Intl === "undefined") return "UTC";
@@ -209,7 +210,17 @@ function browserTimezone(): string {
   const h = Math.floor(abs / 60);
   const m = abs % 60;
   const offset = `UTC${sign}${h}${m ? ":" + String(m).padStart(2, "0") : ""}`;
-  const city = tz === "UTC" ? "UTC" : tz.split("/").pop()?.replace(/_/g, " ") ?? tz;
+  if (tz === "UTC") return offset;
+  let city = "";
+  try {
+    // "timezone" есть в CLDR/рантайме, но пока отсутствует в типах TS — локальное приведение.
+    city = (new Intl.DisplayNames(["ru"], { type: "timezone" } as unknown as Intl.DisplayNamesOptions).of(tz) as string) ?? "";
+  } catch {
+    city = "";
+  }
+  // CLDR возвращает название города («Томск»); для зон без города («Etc/GMT-7») — тот же
+  // идентификатор, тогда город не показываем вовсе, чтобы не выводить «Etc/GMT-7» латиницей.
+  if (!city || /[A-Za-z]/.test(city)) return offset;
   return `${offset} ${city}`;
 }
 
@@ -301,7 +312,7 @@ function RolesTable() {
     <div className="min-w-0 overflow-x-auto">
       <table className="w-full min-w-[320px] text-left text-sm" data-testid="settings-roles">
         <thead>
-          <tr className="border-b border-border text-xs uppercase tracking-[0.04em] text-muted-foreground">
+          <tr className="border-b border-border text-[13px] text-muted-foreground">
             <th className="py-2 pr-3 font-medium">Роль</th>
             <th className="py-2 font-medium">Доступ</th>
           </tr>

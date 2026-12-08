@@ -109,7 +109,7 @@ async function main() {
     check("фильтр «Выполненные»: только TK-5 (выполнена в сиде)", (await page.locator("[data-testid=tasks-row]").count()) === 1 && (await page.locator("[data-testid=tasks-row][data-task=TK-5]").count()) === 1);
     await page.locator("[data-testid=tasks-delete][data-task=TK-5]").click();
     await page.waitForSelector("[data-testid=tasks-row][data-task=TK-5]", { state: "detached", timeout: 5000 });
-    check("пустое состояние: «Нет задач» после удаления последней выполненной", (await page.locator("[data-testid=tasks-list]").innerText()).includes("Нет задач"));
+    check("пустое состояние: «Пока пусто» с подсказкой после удаления последней выполненной (правка приёмки п.5)", (await page.locator("[data-testid=tasks-list]").innerText()).includes("Пока пусто"));
     await setFilter("active");
     check("фильтр «Активные» не пуст", (await page.locator("[data-testid=tasks-row]").count()) >= 3);
     await setFilter("all");
