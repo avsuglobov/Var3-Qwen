@@ -71,28 +71,30 @@ async function main() {
     check("success: 5 карточек (3 адаптера + Telegram/Календари; правка приёмки п.6: неработающие — в «Скоро»), бейджей «Демо» нет", (await page.locator("[data-testid=integrations-card]").count()) === 5 && (await page.locator("[data-testid=integrations-card]:has-text('Демо')").count()) === 0);
     check("шапка: «Каналы и интеграции» — название совпадает с пунктом меню (правка приёмки п.2), «Подключение внешних сервисов и каналов»", (await page.locator("h1").innerText()) === "Каналы и интеграции" && /Подключение внешних сервисов и каналов/.test(await page.locator("main").innerText()));
     const amocrm = await page.locator("[data-testid=integrations-card][data-int=int-amocrm]").innerText();
-    check("amoCRM: «Синхронизация сделок и контактов», единый статус — одно слово, нет пары «Подключено»+«Не настроено» (правка приёмки п.6)", amocrm.includes("Синхронизация сделок и контактов") && (amocrm.includes("Не подключено") ? !/Подключено|Не настроено/.test(amocrm.replace("Не подключено", "")) : true) && (await page.locator("[data-testid=integrations-card][data-int=int-amocrm] [data-testid=integrations-status]").count()) === 1);
+    check("amoCRM: «Синхронизация сделок и контактов», единый статус — один бейдж (правка приёмки п.6)", amocrm.includes("Синхронизация сделок и контактов") && (await page.locator("[data-testid=integrations-card][data-int=int-amocrm] [data-testid=integrations-status]").count()) === 1);
+    // П.1 этапа 13: состояние — по фактическим данным (credentials/runs). В профиле карточки
+    // «подключены», но ключей нет — честное «Не настроено»: «Настроить»+«Ключи», без «Отключить»,
+    // автосинхронизация выключена и недоступна.
+    const unconfiguredCard = async (id) => {
+      const card = page.locator(`[data-testid=integrations-card][data-int=${id}]`);
+      return (await card.innerText()).includes("Не настроено")
+        && (await card.locator("[data-testid=integrations-setup]").count()) === 1
+        && (await card.locator("[data-testid=integrations-keys]").count()) === 1
+        && (await card.locator("[data-testid=integrations-toggle]").count()) === 0
+        && (await card.locator("[data-testid=integrations-autosync]").getAttribute("aria-checked")) === "false"
+        && (await card.locator("[data-testid=integrations-autosync]").isDisabled()) === true;
+    };
+    check("п.1 этапа 13: amoCRM/Bitrix24/REST API без ключей — статус «Не настроено», кнопки «Настроить»+«Ключи», без «Отключить», автосинхронизация выключена и недоступна", (await unconfiguredCard("int-amocrm")) && (await unconfiguredCard("int-bitrix")) && (await unconfiguredCard("int-api")));
+    check("п.1 этапа 13: у подключённых по факту (после сохранения ключей) — «Отключить» и доступная автосинхронизация; на старте (ключей нет) «Отключить» нет ни у одной карточки", (await page.locator("[data-testid=integrations-toggle]").count()) === 0 && (await page.getByRole("link", { name: "Настроить", exact: true }).count()) === 2);
     check("единый статус у всех карточек: один бейдж на карточку, «Подключено» и «Не настроено» не показываются вместе", (await page.locator("[data-testid=integrations-card] [data-testid=integrations-status]").count()) === 5 && (await page.evaluate(() => [...document.querySelectorAll("[data-testid=integrations-card]")].every((c) => !(/Не настроено/.test(c.textContent) && /(?<!Не )Подключено/.test(c.textContent))))));
     check("«Скоро»: свёрнутый блок с WhatsApp, Документами, Телефонией — без кнопок и пунктирных рамок (правка приёмки п.6)", (await page.locator("[data-testid=integrations-soon]").count()) === 1 && !(await page.locator("[data-testid=integrations-soon]").getAttribute("open")) === true && /WhatsApp/.test(await page.locator("[data-testid=integrations-soon]").innerText()) && /Телефония|Документы/.test(await page.locator("[data-testid=integrations-soon]").innerText()) && (await page.locator("[data-testid=integrations-soon] button").count()) === 0 && (await page.locator("[data-testid=integrations-soon-item]").count()) === 3);
-    check("«Подключить/Отключить» — только у трёх адаптеров; Telegram/Календари ведут в «Настройки» одной кнопкой «Настроить» (правка приёмки п.6)", (await page.locator("[data-testid=integrations-toggle]").count()) === 3 && (await page.getByRole("link", { name: "Настроить", exact: true }).count()) === 2);
     await page.locator("[data-testid=integrations-request]").click();
     check("«Запросить интеграцию»: «Запрос интеграции отправлен (демо)»", (await page.locator("[data-testid=integrations-feedback]").innerText()).includes("Запрос интеграции отправлен"));
-    // ---------- подключение/отключение с сохранением (этап 7)
-    await page.locator("[data-testid=integrations-toggle][data-int=int-amocrm]").click();
-    await page.waitForFunction(() => document.querySelector("[data-testid=integrations-card][data-int=int-amocrm]")?.textContent?.includes("Не подключено"), { timeout: 8000 });
-    check("отключение amoCRM: бейдж «Не подключено», состояние на сервере (connections)", (await profileOf())?.connections?.some((c) => c.id === "int-amocrm" && !c.connected) === true);
-    // блок «честность интерфейса» (правка приёмки п.6): неработающих карточек в сетке нет —
-    // у WhatsApp нет ни тумблера, ни пунктирной карточки, только строка в «Скоро»
+    // Блок «честность интерфейса» (правка приёмки п.6): неработающих карточек в сетке нет —
+    // у WhatsApp нет ни тумблера, ни пунктирной карточки, только строка в «Скоро».
+    // П.1 этапа 13: сценарий «отключение с сохранением» переносится ниже — после сохранения
+    // ключей REST API (состояние теперь по факту credentials, у «Не настроено» тумблера нет).
     check("честность: у WhatsApp нет тумблера и карточки — только строка в свёрнутом «Скоро»", (await page.locator("[data-testid=integrations-toggle][data-int=int-wa]").count()) === 0 && (await page.locator("[data-testid=integrations-card][data-int=int-wa]").count()) === 0 && (await page.locator('[data-testid=integrations-soon-item][data-int=int-wa]').count()) === 1);
-    // Блок «честность» R4: интеграции без адаптера заблокированы, поэтому сценарий
-    // «подключение» берёт интеграцию С адаптером, которая изначально подключена, — REST API
-    // отключается и состояние персистится (старый сценарий «подключение WhatsApp» невозможен:
-    // у WhatsApp нет адаптера, тумблер заблокирован — проверено строкой выше).
-    await page.locator("[data-testid=integrations-toggle][data-int=int-api]").click();
-    await page.waitForFunction(() => document.querySelector("[data-testid=integrations-card][data-int=int-api]")?.textContent?.includes("Не подключено"), { timeout: 8000 });
-    check("отключение REST API: бейдж «Не подключено», на сервере оба состояния", (await profileOf())?.connections?.some((c) => c.id === "int-amocrm" && !c.connected) === true && (await profileOf())?.connections?.some((c) => c.id === "int-api" && !c.connected) === true);
-    await open("/integrations");
-    check("перезагрузка: amoCRM и REST API отключены", (await page.locator("[data-testid=integrations-card][data-int=int-amocrm]").innerText()).includes("Не подключено") && (await page.locator("[data-testid=integrations-card][data-int=int-api]").innerText()).includes("Не подключено"));
     await open("/crm");
     // R5, пункт 2: состояние — из журнала прогонов; на свежей установке ключей нет —
     // честное «не настроено» (idle c hasKeys:false), а не «нет связи» по тумблеру
@@ -105,9 +107,9 @@ async function main() {
     await open("/integrations");
     // R5, пункт 4: Telegram и Календари управляются в «Настройках» — карточки честно ведут туда,
     // а не притворяются «В разработке»; «Адаптер появится позже» осталось у трёх нереализованных.
-    check("этап 8 + п.3.1 этапа 12: кнопки прогона и автосинхронизация — только у подключённых (REST API и amoCRM отключены выше), «Ключи» у всех адаптеров, у не подключённых — «Настроить»; неработающие — в «Скоро»", (await page.locator("[data-testid=integrations-check]").count()) === 1 && (await page.locator("[data-testid=integrations-sync]").count()) === 1 && (await page.locator("[data-testid=integrations-keys]").count()) === 3 && (await page.locator("[data-testid=integrations-setup]").count()) === 2 && (await page.locator("[data-testid=integrations-autosync-row]").count()) === 1 && (await page.locator("[data-testid=integrations-soon-item]").count()) === 3);
+    check("этап 8 + п.1 этапа 13: после очистки ключей у всех трёх адаптеров — «Настроить»+«Ключи», кнопок прогона нет, ряд автосинхронизации есть (тумблер выключен и disabled); неработающие — в «Скоро»", (await page.locator("[data-testid=integrations-check]").count()) === 0 && (await page.locator("[data-testid=integrations-sync]").count()) === 0 && (await page.locator("[data-testid=integrations-keys]").count()) === 3 && (await page.locator("[data-testid=integrations-setup]").count()) === 3 && (await page.locator("[data-testid=integrations-autosync-row]").count()) === 3 && (await page.locator("[data-testid=integrations-autosync]").count()) === 3 && (await page.evaluate(() => [...document.querySelectorAll("[data-testid=integrations-autosync]")].every((b) => b.disabled && b.getAttribute("aria-checked") === "false"))) && (await page.locator("[data-testid=integrations-soon-item]").count()) === 3);
     check("R5 + правка приёмки п.6: Telegram/Календари — одна кнопка «Настроить» на карточку, тумблера и бейджа-дубля нет", (await page.locator("[data-testid=integrations-managed-open]").count()) === 2 && (await page.locator("[data-testid=integrations-card][data-int=int-tg] [data-testid=integrations-managed-open]").count()) === 1 && (await page.locator("[data-testid=integrations-card][data-int=int-tg] [data-testid=integrations-toggle]").count()) === 0 && (await page.locator("[data-testid=integrations-card][data-int=int-tg] [data-testid=integrations-status]").count()) === 1);
-    check("п.3.1 этапа 12: «Отключить» — только у подключённых (здесь Bitrix24), у отключённых вместо тумблера «Настроить»+«Ключи», кнопки прогона скрыты", (await page.locator("[data-testid=integrations-toggle]").count()) === 1 && (await page.locator("[data-testid=integrations-card][data-int=int-amocrm] [data-testid=integrations-toggle]").count()) === 0 && (await page.locator("[data-testid=integrations-card][data-int=int-amocrm] [data-testid=integrations-setup]").count()) === 1);
+    check("п.1 этапа 13: «Отключить» нет ни у одной карточки (ключей нет у всех трёх — «Не настроено»), кнопки прогона скрыты", (await page.locator("[data-testid=integrations-toggle]").count()) === 0 && (await page.locator("[data-testid=integrations-card][data-int=int-amocrm] [data-testid=integrations-toggle]").count()) === 0 && (await page.locator("[data-testid=integrations-card][data-int=int-amocrm] [data-testid=integrations-setup]").count()) === 1);
     await page.locator("[data-testid=integrations-managed-open][data-int=int-tg]").click();
     await page.waitForFunction(() => document.querySelector("[data-testid=settings-tab-channels]")?.getAttribute("aria-pressed") === "true", { timeout: 8000 });
     await page.getByRole("heading", { name: "Telegram" }).waitFor({ state: "visible", timeout: 8000 });
@@ -127,6 +129,10 @@ async function main() {
     check("GET ключей: несекретное поле отдаётся целиком", cred.fields.find((f) => f.key === "url").plain === BASE + "/api/debug");
     await page.locator("[data-testid=integrations-keys-cancel]").click();
     await page.waitForFunction(() => !document.querySelector("[data-testid=integrations-keys-dialog]"), { timeout: 4000 });
+    // П.1 этапа 13: ключи сохранены → карточка подключена по факту: бейдж «Ключи введены,
+    // связь не проверялась», «Отключить» появился, автосинхронизация доступна.
+    await page.waitForFunction(() => document.querySelector("[data-testid=integrations-card][data-int=int-api]")?.textContent?.includes("Ключи введены"), { timeout: 8000 });
+    check("п.1 этапа 13: сохранение ключей подключает REST API — «Отключить» на карточке, автосинхронизация включена и доступна, кнопки прогона появились", (await page.locator("[data-testid=integrations-card][data-int=int-api] [data-testid=integrations-toggle]").count()) === 1 && (await page.locator("[data-testid=integrations-card][data-int=int-api] [data-testid=integrations-autosync]").getAttribute("aria-checked")) === "true" && (await page.locator("[data-testid=integrations-card][data-int=int-api] [data-testid=integrations-autosync]").isDisabled()) === false && (await page.locator("[data-testid=integrations-card][data-int=int-api] [data-testid=integrations-check]").count()) === 1);
     await page.locator("[data-testid=integrations-check][data-int=int-api]").click();
     await page.waitForSelector("[data-testid=integrations-run][data-int=int-api]:has-text('успех')", { timeout: 15000 });
     const runOkText = await page.locator("[data-testid=integrations-run][data-int=int-api]").innerText();
@@ -136,6 +142,21 @@ async function main() {
     await page.locator("[data-testid=integrations-sync][data-int=int-api]").click();
     await page.waitForFunction(() => { const el = document.querySelector("[data-testid=integrations-run][data-int=int-api]"); return el && el.textContent?.includes("Синхронизация"); }, { timeout: 15000 });
     check("синхронизация (webhook POST): «Синхронизация · успех»", /Синхронизация · успех/.test(await page.locator("[data-testid=integrations-run][data-int=int-api]").innerText()));
+    // П.1 этапа 13 + этап 7: «Отключить» у настроенной карточки — состояние персистится (connections)
+    await page.locator("[data-testid=integrations-toggle][data-int=int-api]").click();
+    await page.waitForFunction(() => document.querySelector("[data-testid=integrations-card][data-int=int-api]")?.textContent?.includes("Не подключено"), { timeout: 8000 });
+    check("п.1 этапа 13: отключение REST API — бейдж «Не подключено», состояние на сервере (connections)", (await profileOf())?.connections?.some((c) => c.id === "int-api" && !c.connected) === true);
+    check("п.1 этапа 13: после отключения — снова «Настроить»+«Ключи», без «Отключить», автосинхронизация выключена и недоступна", (await page.locator("[data-testid=integrations-card][data-int=int-api] [data-testid=integrations-setup]").count()) === 1 && (await page.locator("[data-testid=integrations-card][data-int=int-api] [data-testid=integrations-toggle]").count()) === 0 && (await page.locator("[data-testid=integrations-card][data-int=int-api] [data-testid=integrations-autosync]").getAttribute("aria-checked")) === "false" && (await page.locator("[data-testid=integrations-card][data-int=int-api] [data-testid=integrations-autosync]").isDisabled()) === true);
+    // Возврат: сохранение ключей снова подключает (п.3.1 этапа 12) — ключи в secrets.json остались
+    await page.locator("[data-testid=integrations-keys][data-int=int-api]").click();
+    await page.waitForSelector("[data-testid=integrations-keys-dialog]");
+    await page.locator("[data-testid=integrations-keys-save]").click();
+    await page.waitForSelector("[data-testid=integrations-keys-saved]", { timeout: 8000 });
+    await page.locator("[data-testid=integrations-keys-cancel]").click();
+    await page.waitForFunction(() => !document.querySelector("[data-testid=integrations-keys-dialog]"), { timeout: 4000 });
+    // после успешных прогонов журнал честно показывает «Работает»; до прогонов было бы «Ключи введены…»
+    await page.waitForFunction(() => { const t = document.querySelector("[data-testid=integrations-card][data-int=int-api]")?.textContent ?? ""; return t.includes("Работает") || t.includes("Ключи введены"); }, { timeout: 8000 });
+    check("п.1 этапа 13: повторное сохранение ключей снова подключает REST API (состояние по факту действия)", (await page.locator("[data-testid=integrations-card][data-int=int-api] [data-testid=integrations-toggle]").count()) === 1);
     await page.locator("[data-testid=integrations-keys][data-int=int-amocrm]").click();
     await page.waitForSelector("[data-testid=integrations-keys-dialog]");
     check("этап 10: в диалоге amoCRM OAuth-поля — clientId открытым, clientSecret/refreshToken секретными, токен необязателен", (await page.locator("[data-testid=integrations-key-input][data-field=clientId]").count()) === 1 && (await page.locator("[data-testid=integrations-key-input][data-field=clientSecret]").getAttribute("type")) === "password" && (await page.locator("[data-testid=integrations-key-input][data-field=refreshToken]").getAttribute("type")) === "password" && (await page.locator("[data-testid=integrations-key-input][data-field=accessToken]").getAttribute("type")) === "password");
@@ -185,7 +206,7 @@ async function main() {
     check("после перезагрузки: последний прогон на месте (журнал серверный)", (await page.locator("[data-testid=integrations-run]").count()) === 1 && /Проверка · ошибка/.test(await page.locator("[data-testid=integrations-run]").innerText()));
 
     // ---------- этап 14: тумблер «Автосинхронизация (15 мин)» и приписка «(авто)»
-    check("этап 14: у трёх карточек с адаптером ряд «Автосинхронизация», тумблер включён по умолчанию", (await page.locator("[data-testid=integrations-autosync-row]").count()) === 3 && (await page.locator("[data-testid=integrations-autosync]").count()) === 3 && (await page.locator("[data-testid=integrations-autosync-row][data-int=int-api] [role=switch]").getAttribute("aria-checked")) === "true");
+    check("этап 14 + п.1 этапа 13: у трёх карточек с адаптером ряд «Автосинхронизация»; у настроенных (REST API, amoCRM — ключи сохранены) тумблер включён и доступен, у Bitrix24 (ключей нет) выключен и недоступен", (await page.locator("[data-testid=integrations-autosync-row]").count()) === 3 && (await page.locator("[data-testid=integrations-autosync]").count()) === 3 && (await page.locator("[data-testid=integrations-autosync-row][data-int=int-api] [role=switch]").getAttribute("aria-checked")) === "true" && (await page.locator("[data-testid=integrations-autosync-row][data-int=int-api] [role=switch]").isDisabled()) === false && (await page.locator("[data-testid=integrations-autosync-row][data-int=int-bitrix] [role=switch]").getAttribute("aria-checked")) === "false" && (await page.locator("[data-testid=integrations-autosync-row][data-int=int-bitrix] [role=switch]").isDisabled()) === true);
     check("этап 14: ручной прогон в журнале без приписки «(авто)»", !(await page.locator("[data-testid=integrations-run][data-int=int-api]").innerText()).includes("(авто)"));
     await page.locator("[data-testid=integrations-autosync-row][data-int=int-api] [role=switch]").click();
     await page.waitForFunction(() => document.querySelector("[data-testid=integrations-feedback]")?.textContent?.includes("автосинхронизация выключена"), { timeout: 8000 });
@@ -213,7 +234,7 @@ async function main() {
     check("этап 9: повторный sync идемпотентен — «импортировано 3 (новых 0, обновлено 3)»", sync2.run?.ok === true && /импортировано 3 \(новых 0, обновлено 3\)/.test(sync2.run?.detail ?? ""));
     check("этап 12: полный sync сдвигает курсор инкремента — в деталях обоих прогонов «курсор синхронизации обновлён»", /курсор синхронизации обновлён/.test(sync1.run?.detail ?? "") && /курсор синхронизации обновлён/.test(sync2.run?.detail ?? ""));
     await open("/integrations");
-    check("этап 9: демо-источник не появляется в интерфейсе (кнопок адаптера по-прежнему 3)", (await page.locator("[data-testid=integrations-check]").count()) === 3);
+    check("этап 9 + п.1 этапа 13: демо-источник не появляется в интерфейсе (кнопки прогона только у настроенных — REST API и amoCRM с ключами; Bitrix24 без ключей кнопок не имеет)", (await page.locator("[data-testid=integrations-check]").count()) === 2 && (await page.locator("[data-testid=integrations-card][data-int=int-bitrix] [data-testid=integrations-check]").count()) === 0);
 
     // ================= Настройки
     await open("/settings");

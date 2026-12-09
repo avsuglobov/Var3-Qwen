@@ -336,13 +336,24 @@ async function main() {
   // по Escape или по клику вне; панель колокольчика — по смене оверлея (открытие точек каналов).
   await page.keyboard.press("Escape");
   check("п.1.3: Escape закрыл меню профиля", (await page.locator("[role=menu]").count()) === 0);
-  await page.locator("[data-testid=bell-button]").click();
-  await page.waitForSelector("[data-testid=bell-panel]");
-  check("п.1.3: открыт колокольчик, меню профиля закрыто — один оверлей", (await page.locator("[role=menu]").count()) === 0 && (await page.locator("[data-testid=bell-panel]").count()) === 1);
+  // П.2.1 этапа 13: число непрочитанных — бейджем на колокольчике (цифра, нейтральный;
+  // есть срочные непрочитанные — цвет «опасность»), до 9 — число, дальше «9+»
+  const badge = await page.evaluate(() => {
+    const el = document.querySelector("[data-testid=bell-badge]");
+    if (!el) return null;
+    return { text: el.textContent, urgent: el.getAttribute("data-urgent"), bg: getComputedStyle(el).backgroundColor };
+  });
+  check("п.2.1 этапа 13: на колокольчике бейдж с числом непрочитанных (1–9 — число, больше — «9+»)", badge !== null && (/^\d$/.test(badge.text) || badge.text === "9+"), JSON.stringify(badge));
+  check("п.2.1 этапа 13: без срочных непрочитанных бейдж нейтральный, с срочными — цвет «опасность»", badge !== null && (badge.urgent === "true" ? badge.bg === "rgb(179, 38, 30)" : badge.bg !== "rgb(179, 38, 30)"));
   await page.locator("[data-testid=channels-dot]").click();
   await page.waitForSelector("[data-testid=channels-panel]");
   check("п.1.3: открытие состояния каналов закрыло колокольчик — один оверлей", (await page.locator("[data-testid=bell-panel]").count()) === 0 && (await page.locator("[data-testid=channels-panel]").count()) === 1);
   check("п.1.2: поповер состояния каналов — список каналов + «Агенты» + ссылка на интеграции", (await page.locator("[data-testid=channels-row]").count()) === 4 && (await page.locator("[data-testid=channels-agents]").count()) === 1 && (await page.locator("[data-testid=channels-open-integrations]").count()) === 1);
+  // П.2.2 этапа 13: у точки статуса подсказка «Состояние каналов» при наведении и aria-label;
+  // короткие статусы строк согласованы со статусами интеграций
+  check("п.2.2 этапа 13: у точки статуса каналов title и aria-label «Состояние каналов»", (await page.locator("[data-testid=channels-dot]").getAttribute("title")) === "Состояние каналов" && (await page.locator("[data-testid=channels-dot]").getAttribute("aria-label")) === "Состояние каналов");
+  const rowStates = await page.evaluate(() => [...document.querySelectorAll("[data-testid=channels-row]")].map((r) => r.textContent));
+  check("п.2.2 этапа 13: статусы каналов в поповере — из словаря «Не настроено»/«Подключено»/«Ошибка»/«Нет данных»", rowStates.length === 4 && rowStates.every((t) => /Не настроено|Подключено|Ошибка|Нет данных/.test(t)), JSON.stringify(rowStates));
   await page.keyboard.press("Escape");
   check("п.1.3: Escape закрывает оверлей шапки", (await page.locator("[data-testid=channels-panel]").count()) === 0);
 

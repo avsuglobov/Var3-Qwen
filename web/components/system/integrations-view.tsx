@@ -215,8 +215,12 @@ function RunLine({ run }: { run: IntegrationRun }) {
 
 /** Тумблер «Автосинхронизация (15 мин)» карточки (этап 14): состояние — в .data/secrets.json
     (маршрут /api/integrations/auto-sync); записи нет — включена (поведение этапа 13). */
-function AutoSyncRow({ id, name, enabled, disabled, onResult }: { id: string; name: string; enabled: boolean; disabled?: boolean; onResult: (message: string) => void }) {
+function AutoSyncRow({ id, name, disabled, onResult }: { id: string; name: string; disabled?: boolean; onResult: (message: string) => void }) {
+  const q = useAutoSync(id);
   const set = useSetAutoSync();
+  // П.1 этапа 13: у карточки без ключей тумблер выключен и недоступен (disabled), у настроенной —
+  // состояние с сервера (.data/secrets.json); записи нет — включена (поведение этапа 14).
+  const enabled = disabled ? false : (q.data?.enabled ?? true);
   return (
     <div className="flex min-w-0 items-center justify-between gap-2" data-testid="integrations-autosync-row" data-int={id}>
       <span className="min-w-0 truncate text-xs text-muted-foreground">Автосинхронизация (15 мин)</span>
@@ -325,10 +329,6 @@ function IntegrationCard({
   // «Настроек» (Telegram, Календари), ведёт туда ОДНОЙ кнопкой — без дублей в шапке.
   const managed = managedElsewhere(item.id);
   const tone = cardStatusTone(item, status);
-  // П.1 этапа 13: тумблер автосинхронизации живёт только у настроенной карточки; состояние —
-  // с сервера (.data/secrets.json), запись отсутствует — включена (поведение этапа 14).
-  const autoSyncQ = useAutoSync(item.id);
-  const autoSyncEnabled = autoSyncQ.data?.enabled ?? true;
   return (
     <Card soft className="h-full" data-testid="integrations-card" data-int={item.id}>
       <CardContent className="flex h-full flex-col gap-3">
@@ -379,15 +379,9 @@ function IntegrationCard({
                 </>
               )}
             </div>
-            {/* П.1 этапа 13: тумблер автосинхронизации виден всегда (честная картина),
-                но без ключей выключен и недоступен; прогоны — только у настроенных. */}
-            <AutoSyncRow
-              id={item.id}
-              name={item.name}
-              enabled={configured ? autoSyncEnabled : false}
-              disabled={!configured}
-              onResult={onAutoSyncResult}
-            />
+            {/* П.1 этапа 13: тумблер автосинхронизации виден у каждого адаптера (честная
+                картина), но без ключей выключен и недоступен; прогоны — только у настроенных. */}
+            <AutoSyncRow id={item.id} name={item.name} disabled={!configured} onResult={onAutoSyncResult} />
             {configured ? (
               run ? <RunLine run={run} /> : <p className="text-xs text-muted-foreground">Прогонов ещё не было</p>
             ) : (
