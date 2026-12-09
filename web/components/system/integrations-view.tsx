@@ -215,14 +215,14 @@ function RunLine({ run }: { run: IntegrationRun }) {
 
 /** Тумблер «Автосинхронизация (15 мин)» карточки (этап 14): состояние — в .data/secrets.json
     (маршрут /api/integrations/auto-sync); записи нет — включена (поведение этапа 13). */
-function AutoSyncRow({ id, name, onResult }: { id: string; name: string; onResult: (message: string) => void }) {
-  const q = useAutoSync(id);
+function AutoSyncRow({ id, name, enabled, disabled, onResult }: { id: string; name: string; enabled: boolean; disabled?: boolean; onResult: (message: string) => void }) {
   const set = useSetAutoSync();
   return (
     <div className="flex min-w-0 items-center justify-between gap-2" data-testid="integrations-autosync-row" data-int={id}>
       <span className="min-w-0 truncate text-xs text-muted-foreground">Автосинхронизация (15 мин)</span>
       <Switch
-        checked={q.data?.enabled ?? true}
+        checked={enabled}
+        disabled={disabled}
         label={`Автосинхронизация ${name}`}
         testId="integrations-autosync"
         onCheckedChange={(next) =>
@@ -253,6 +253,8 @@ function runTimeOf(at: number | null): string {
  */
 function cardStatusText(item: Integration, status: IntegrationStatus | null): string {
   if (!item.connected) return "Не подключено";
+  // П.1 этапа 13: подключено в профиле, но ключей нет (credentials) — честное «Не настроено»
+  // (state «idle», hasKeys false), кнопки карточки ему соответствуют («Настроить» + «Ключи»).
   if (status) return integrationRunStateText(status.state, status.hasKeys);
   return integrationStatusText(item.connected);
 }
@@ -312,12 +314,21 @@ function IntegrationCard({
   onAutoSyncResult: (message: string) => void;
 }) {
   const Icon = INTEGRATION_ICON[item.icon] ?? Plug;
-  const connected = item.connected;
   const adapter = adapterOf(item.id);
+  // П.1 этапа 13: «настроено» — по фактическим данным, не по заглушке профиля:
+  // подключено в приложении И есть сохранённые ключи (credentials; hasKeys из статуса
+  // журнала прогонов). «Подключено» без ключей — честное «Не настроено»: кнопки как у
+  // отключённой («Настроить» + «Ключи»), без «Отключить», автосинхронизация выключена
+  // и недоступна; журнал прогонов не загружен (status null) — прежнее поведение.
+  const configured = item.connected && (status ? status.hasKeys !== false : true);
   // R5, пункт 4 + правка приёмки п.6: канал, настройка которого реализована во вкладке
   // «Настроек» (Telegram, Календари), ведёт туда ОДНОЙ кнопкой — без дублей в шапке.
   const managed = managedElsewhere(item.id);
   const tone = cardStatusTone(item, status);
+  // П.1 этапа 13: тумблер автосинхронизации живёт только у настроенной карточки; состояние —
+  // с сервера (.data/secrets.json), запись отсутствует — включена (поведение этапа 14).
+  const autoSyncQ = useAutoSync(item.id);
+  const autoSyncEnabled = autoSyncQ.data?.enabled ?? true;
   return (
     <Card soft className="h-full" data-testid="integrations-card" data-int={item.id}>
       <CardContent className="flex h-full flex-col gap-3">
@@ -343,7 +354,7 @@ function IntegrationCard({
         {adapter ? (
           <div className="space-y-1.5">
             <div className="flex min-w-0 flex-wrap gap-1.5">
-              {connected ? (
+              {configured ? (
                 <>
                   <Button variant="secondary" size="sm" data-testid="integrations-keys" data-int={item.id} onClick={onKeys}>
                     <KeyRound className="size-3.5" aria-hidden />
@@ -368,11 +379,17 @@ function IntegrationCard({
                 </>
               )}
             </div>
-            {connected ? (
-              <>
-                <AutoSyncRow id={item.id} name={item.name} onResult={onAutoSyncResult} />
-                {run ? <RunLine run={run} /> : <p className="text-xs text-muted-foreground">Прогонов ещё не было</p>}
-              </>
+            {/* П.1 этапа 13: тумблер автосинхронизации виден всегда (честная картина),
+                но без ключей выключен и недоступен; прогоны — только у настроенных. */}
+            <AutoSyncRow
+              id={item.id}
+              name={item.name}
+              enabled={configured ? autoSyncEnabled : false}
+              disabled={!configured}
+              onResult={onAutoSyncResult}
+            />
+            {configured ? (
+              run ? <RunLine run={run} /> : <p className="text-xs text-muted-foreground">Прогонов ещё не было</p>
             ) : (
               <p className="min-h-[34px] text-xs text-muted-foreground">Для запуска введите ключи — кнопками «Настроить» или «Ключи».</p>
             )}
@@ -391,7 +408,7 @@ function IntegrationCard({
                 <ExternalLink className="size-3.5" aria-hidden />
               </Link>
             </Button>
-          ) : connected ? (
+          ) : configured ? (
             <Button
               variant="secondary"
               size="sm"

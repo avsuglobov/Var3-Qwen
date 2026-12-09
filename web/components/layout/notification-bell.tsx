@@ -18,8 +18,9 @@ import { cn } from "@/lib/utils";
  *  — заголовок «Уведомления» — тот же serif-заголовок секций, что у виджетов (h2 20px);
  *  — список с внутренней прокруткой, снизу постоянная ссылка «Все уведомления»
  *    (на вкладку «Автоматизации» «Настроек» — тумблеры доставки событий);
- *  — индикатор непрочитанного — нейтральная точка; срочные (эскалация/ошибка агента) —
- *    точка цветом «опасность».
+ *  — индикатор непрочитанного — нейтральный бейдж с ЧИСЛОМ непрочитанных (п.2.1 этапа 13);
+ *    если среди непрочитанных есть срочные (эскалация/ошибка агента) — бейдж цветом «опасность»,
+ *    без срочных — нейтральный.
  */
 export function NotificationBell({ label }: { label: string }) {
   const overlay = useUi((s) => s.headerOverlay);
@@ -54,6 +55,8 @@ export function NotificationBell({ label }: { label: string }) {
   // handoff.requested (передача менеджеру) и agent.error (критичная ошибка сотрудника);
   // в демо-данных эскалация помечена типом «alert».
   const isUrgent = (type: string | null) => type === "handoff.requested" || type === "agent.error" || type === "alert";
+  // П.2.1 этапа 13: среди непрочитанных есть срочные — бейдж числа цветом «опасность»
+  const hasUrgentUnread = items.some((n) => !n.read && isUrgent(n.type));
 
   return (
     <div className="relative" ref={rootRef}>
@@ -67,8 +70,20 @@ export function NotificationBell({ label }: { label: string }) {
         onClick={() => setHeaderOverlay(open ? null : "bell")}
       >
         <Bell aria-hidden />
-        {/* Индикатор непрочитанного — нейтральная точка (п.2), число непрочитанных — в aria-label */}
-        {unread > 0 ? <span data-testid="bell-badge" className="absolute right-1 top-1 size-2 rounded-full bg-muted-foreground" aria-hidden /> : null}
+        {/* П.2.1 этапа 13: число непрочитанных — нейтральный бейдж; есть срочные
+            (эскалация/ошибка) — бейдж цветом «опасность». До 9 — число, дальше «9+». */}
+        {unread > 0 ? (
+          <span
+            data-testid="bell-badge"
+            data-urgent={hasUrgentUnread ? "true" : undefined}
+            className={cn(
+              "absolute right-0.5 top-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-medium leading-none",
+              hasUrgentUnread ? "bg-critical text-on-critical" : "bg-muted-foreground text-background"
+            )}
+          >
+            {unread > 9 ? "9+" : unread}
+          </span>
+        ) : null}
       </Button>
 
       {open ? (

@@ -157,7 +157,7 @@ export function ConversationsView() {
             )}
           </div>
 
-          <div className={cn("flex min-w-0 flex-col space-y-4", pane === "list" && "hidden lg:block")} data-testid="inbox-pane-detail">
+          <div className={cn("flex min-w-0 flex-col space-y-4", pane === "list" && "hidden lg:flex")} data-testid="inbox-pane-detail">
             {selectedChat ? (
               <div
                 className="grid min-w-0 flex-1 xl:grid-cols-[minmax(0,1fr)_248px]"
@@ -359,11 +359,14 @@ function InboxRow({ item, channel, active, onSelect }: {
           </span>
           {/* Диалоги, ждущие человека (тот же предикат, что у счётчика сайдбара), —
               плашка «Нужен человек» вместо чипа «Кто отвечает» (правка приёмки, макет). */}
+          {/* П.4.2 этапа 13: «Нужен человек» — цветом «опасность» (как срочное
+              уведомление в колокольчике): точка bg-critical + текст критического токена. */}
           {item.responder === "human" && item.status !== "Обработано" ? (
             <span
-              className="rounded-full bg-accent-soft px-2 py-0.5 text-accent"
+              className="inline-flex items-center gap-1.5 rounded-full bg-critical/10 px-2 py-0.5 text-critical dark:text-foreground"
               data-testid="inbox-need-human"
             >
+              <span className="size-1.5 rounded-full bg-critical" aria-hidden />
               Нужен человек
             </span>
           ) : (
