@@ -91,7 +91,8 @@ export function ChannelStatusDot() {
       {open ? (
         <div
           data-testid="channels-panel"
-          className="absolute right-0 top-[calc(100%+8px)] z-50 w-[min(300px,calc(100vw-32px))] rounded-sm border border-border bg-card shadow-lg"
+          // П.7 этапа 13: как у колокольчика — на <sm панель на всю ширину экрана (fixed)
+          className="absolute right-0 top-[calc(100%+8px)] z-50 w-[min(300px,calc(100vw-32px))] rounded-sm border border-border bg-card shadow-lg max-sm:fixed max-sm:inset-x-2 max-sm:top-[calc(var(--topbar-h)+8px)] max-sm:w-auto"
           role="dialog"
           aria-label={ru.status.title}
         >
