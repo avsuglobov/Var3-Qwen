@@ -56,6 +56,10 @@ export function createSqliteDriver(dataDir: string): StorageDriver {
   }
 
   const gc = (refs: Set<string>): void => {
+    // Мультитенантность (Промпт 1.1): blobs — общая таблица всех workspace (ключи с `@@ws:`).
+    // Сборка мусора по одному снимку удалила бы вложения других workspace — при наличии
+    // именованных workspace GC приостанавливается (Postgres-драйвер собирает мусор строго per-workspace).
+    if (db.prepare<[], { n: number }>("SELECT COUNT(*) AS n FROM kv WHERE key LIKE '%@@ws:%'").get()!.n > 0) return;
     for (const { id } of blobIdsStmt.all()) if (!refs.has(id)) blobDelStmt.run(id);
   };
   const isEmpty = (): boolean => db.prepare<[], { n: number }>("SELECT COUNT(*) AS n FROM kv").get()!.n === 0;

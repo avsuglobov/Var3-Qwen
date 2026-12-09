@@ -4,6 +4,7 @@ import { assertSetupCodeRate } from "@/lib/server/bootstrap-guard";
 import { errorResponse, readJsonBody } from "@/lib/server/store";
 import { readAuthBlock } from "@/lib/server/secrets";
 import { bootstrapNeedsSetupCode, consumeSetupCode, readSetupCode, setupCodeMatches } from "@/lib/server/setup-token";
+import { ensureUserWorkspace } from "@/lib/server/workspaces";
 
 /**
  * POST /api/auth/bootstrap — создание первого администратора; работает только пока пользователей
@@ -41,6 +42,11 @@ export async function POST(req: Request) {
     const base = auth ?? { users: [], sessions: [], fails: [], apiKeys: [], audit: [] };
     const { user, auth: withUser } = createUser(base, login, password, "admin");
     const final: typeof withUser = { ...withUser, pinHash: undefined, pinSalt: undefined }; // PIN отключается совсем
+    // Промпт 1.1: bootstrap мультитенантности — первому администратору создаётся workspace
+    // «Основное» (роль admin в workspace_members). Сессия стартует в default-режиме
+    // (обратная совместимость: данные существующих установок лежат без суффикса workspace) —
+    // в «Основное» пользователь переключается через POST /api/workspaces/switch.
+    await ensureUserWorkspace(user.id);
     const token = createSession(final, user.id);
     if (setupCodeChecked) consumeSetupCode(); // код одноразовый — файл удаляется после успеха
     return Response.json({ ok: true, user: { id: user.id, login: user.login, role: user.role } }, { headers: sessionCookieHeaders(token) });

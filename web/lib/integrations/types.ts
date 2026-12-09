@@ -116,11 +116,13 @@ export type SyncCursor = z.infer<typeof syncCursorSchema>;
 export const autoSyncStateSchema = z.object({ enabled: z.boolean() });
 export type AutoSyncState = z.infer<typeof autoSyncStateSchema>;
 
-/** Сессия пользователя (этап 18): случайный токен HttpOnly-куки, чей пользователь и время создания. */
+/** Сессия пользователя (этап 18): случайный токен HttpOnly-куки, чей пользователь и время создания.
+ *  Промпт 1.1: активный workspace сессии (переключение арендатора); записи нет — default-режим. */
 export const authSessionSchema = z.object({
   token: z.string().min(16).max(128),
   userId: z.string().min(1).max(64),
-  createdAt: z.number().int().positive()
+  createdAt: z.number().int().positive(),
+  workspaceId: z.string().regex(/^[A-Za-z0-9-]{1,64}$/).optional()
 });
 export type AuthSession = z.infer<typeof authSessionSchema>;
 
@@ -194,7 +196,9 @@ export const apiKeyEntrySchema = z.object({
   prefix: z.string().min(5).max(16),
   createdAt: z.number().int().positive(),
   lastUsedAt: z.number().int().positive().optional(),
-  enabled: z.boolean().default(true)
+  enabled: z.boolean().default(true),
+  /** Промпп 1.1: workspace, в котором ключ создан (вызовы /api/v1 идут в его данные); записи нет — default. */
+  workspaceId: z.string().regex(/^[A-Za-z0-9-]{1,64}$/).optional()
 });
 export type ApiKeyEntry = z.infer<typeof apiKeyEntrySchema>;
 

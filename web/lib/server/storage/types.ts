@@ -11,7 +11,7 @@ import type { StorageLike } from "@/lib/api/types";
 import type { SearchBackend } from "@/lib/server/search";
 
 export interface StorageDriver extends StorageLike {
-  readonly name: "file" | "sqlite";
+  readonly name: "file" | "sqlite" | "postgres";
   /**
    * Бэкенд полнотекстового поиска (этап 26): SQLite-драйвер — FTS5-таблица в той же базе,
    * файловый — линейный скан в памяти. Синхронизацию индекса выполняет store (после записи

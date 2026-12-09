@@ -1,5 +1,7 @@
 import { emitEvent } from "@/lib/server/events/bus";
 import { hookById, hookPayloadFields, hookSecretMatches, MAX_HOOK_BODY_BYTES, touchHook } from "@/lib/server/hooks";
+import { publicRouteWorkspace } from "@/lib/server/workspaces";
+import { DEFAULT_WORKSPACE_ID, runWithWorkspace } from "@/lib/server/workspaces/context";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -11,9 +13,18 @@ type Ctx = { params: Promise<{ id: string }> };
  * 400 не-JSON тело, 413 тело больше 256 КБ. Успех публикует hook.received в шину этапа 23:
  * колокольчик + правила автоматизаций этапа 27 (поля условий hook, bodyJson, name, from…).
  * Блокировки и повторные попытки — на стороне отправителя; идемпотентность — по телу.
+ * Промпт 1.1: workspace вебхука разрешается по отображению hook-id → workspaceId, записанному
+ * при создании (lib/server/workspaces, registerPublicRoute); вся обработка (секрет, шина событий
+ * того арендатора) выполняется в контексте этого workspace.
  */
 export async function POST(req: Request, ctx: Ctx): Promise<Response> {
   const { id } = await ctx.params;
+  const workspaceId = await publicRouteWorkspace("hook", id);
+  const run = (): Promise<Response> => handleHook(req, id);
+  return workspaceId && workspaceId !== DEFAULT_WORKSPACE_ID ? runWithWorkspace(workspaceId, run) : run();
+}
+
+async function handleHook(req: Request, id: string): Promise<Response> {
   try {
     const hook = hookById(id);
     if (!hook) {

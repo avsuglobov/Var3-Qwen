@@ -44,11 +44,15 @@ export interface SearchHit {
 }
 
 export interface SearchBackend {
-  readonly kind: "sqlite-fts" | "memory";
+  readonly kind: "sqlite-fts" | "memory" | "postgres-tsv";
   /** Полная замена индекса (объём демо-данных мал — перестройка дешевле diff'а). */
   replaceAll(docs: readonly SearchDoc[]): void;
-  /** Поиск: каждый токен должен совпасть (префиксно для FTS, подстрокой для памяти). */
-  query(q: string, opts: { type?: SearchType; limit: number }): SearchHit[];
+  /**
+   * Поиск: каждый токен должен совпасть (префиксно для FTS/Postgres, подстрокой для памяти).
+   * Postgres-бэкенд отвечает асинхронно (tsquery 'russian' + GIN по базе) — вызывающий код
+   * обязан учесть Promise (маршрут /api/search делает await); file/sqlite возвращают массив синхронно.
+   */
+  query(q: string, opts: { type?: SearchType; limit: number }): SearchHit[] | Promise<SearchHit[]>;
 }
 
 export const TYPE_LABELS: Record<SearchType, string> = {

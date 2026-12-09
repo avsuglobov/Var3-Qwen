@@ -3,6 +3,7 @@ import type { IntegrationRun } from "@/lib/integrations/types";
 import { isRunInFlight, runIntegration } from "@/lib/server/integrations";
 import { autoSyncEnabledOf, credentialsOf } from "@/lib/server/secrets";
 import { emitEvent } from "@/lib/server/events/bus";
+import { runTickAcrossWorkspaces } from "@/lib/server/workspaces";
 
 /**
  * Серверный планировщик авто-синхронизации (этапы 13–14): каждые 15 минут по каждой
@@ -26,7 +27,7 @@ const globalAuto = globalThis as unknown as { __aiwsAutoSyncTimer?: NodeJS.Timeo
 export function startAutoSync(): void {
   if (globalAuto.__aiwsAutoSyncTimer) return;
   const timer = setInterval(() => {
-    void autoSyncTick();
+    void runTickAcrossWorkspaces(autoSyncTick);
   }, AUTO_SYNC_INTERVAL_MS);
   timer.unref?.(); // таймер не должен сам держать процесс сервера живым
   globalAuto.__aiwsAutoSyncTimer = timer;

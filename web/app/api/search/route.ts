@@ -27,7 +27,7 @@ export async function GET(req: Request) {
     const rawLimit = Number(url.searchParams.get("limit") ?? 20);
     const limit = Number.isFinite(rawLimit) ? Math.min(Math.max(Math.trunc(rawLimit), 1), 50) : 20;
     const backend = getServerStore().driverSearch();
-    const results = backend ? backend.query(q, { type: (typeParam as SearchType) || undefined, limit }) : [];
+    const results = backend ? await backend.query(q, { type: (typeParam as SearchType) || undefined, limit }) : [];
     return Response.json({ query: q, results });
   } catch (e) {
     return errorResponse(e);

@@ -6,6 +6,7 @@ import { TRIAL_DAYS } from "@/lib/config";
 import { userRoleLabel } from "@/lib/constants";
 import { useNavIndicators } from "@/lib/hooks/use-nav-indicators";
 import { ProfileMenu } from "@/components/layout/profile-menu";
+import { WorkspaceSwitcher } from "@/components/layout/workspace-switcher";
 import { ru } from "@/lib/i18n/ru";
 import { cn } from "@/lib/utils";
 
@@ -54,6 +55,9 @@ export function SidebarBottom({ collapsed = false, onNavigate }: { collapsed?: b
               </div>
             </div>
           ) : null}
+
+          {/* b. Переключатель компании (workspace) — Промпт 1.1: активный арендатор сессии */}
+          <WorkspaceSwitcher collapsed={collapsed} />
 
           {/* b. Пробный период · Тариф */}
           <div className="flex items-center justify-between gap-2 px-3 pt-3 text-[13px] text-muted-foreground" data-testid="nav-trial">

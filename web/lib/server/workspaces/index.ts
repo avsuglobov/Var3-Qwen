@@ -1,0 +1,347 @@
+import { randomUUID } from "node:crypto";
+import { ApiError } from "@/lib/api/types";
+import { getServerStore } from "@/lib/server/store";
+import type { Role } from "@/lib/server/auth";
+import { DEFAULT_WORKSPACE_ID, WORKSPACE_ID_RE, currentWorkspaceId, runWithoutWorkspace, runWithWorkspace } from "./context";
+
+/**
+ * Реестр workspace (Промпт 1.1 — Этап 1, Шаг 1/3): создание, участники с ролями
+ * admin/manager/viewer, membership-проверки и разрешение публичных маршрутов.
+ *
+ * Хранение: postgres-драйвер — таблицы workspaces / workspace_members (схема
+ * storage/pg-migrations.ts); file/sqlite-драйверы — ключи реестра в том же kv-хранилище
+ * (`aiws-ws:<id>`, `aiws-wsm:<wsId>:<userId>`) — единая механика вне ws-контекста.
+ *
+ * Публичные маршруты (`/pay/<payToken>`, `/api/hook/<id>`, `/api/v1/*` по API-ключу)
+ * разрешают workspace по отображению «идентификатор маршрута → workspaceId», которое
+ * пишется в момент создания webhook'а / выдачи токена оплаты / выпуска API-ключа
+ * (ключи `aiws-route:<kind>:<id>`, postgres — workspace_kv арендатора default).
+ */
+
+export interface WorkspaceInfo {
+  id: string;
+  name: string;
+  slug: string;
+  plan: string;
+  createdAt: string;
+}
+
+export interface MemberInfo {
+  workspaceId: string;
+  userId: string;
+  role: Role;
+  createdAt: string;
+}
+
+/* ------------------------------------------------------------ драйвер и бэкенды */
+
+type PgDriver = { query(text: string, values?: unknown[]): Promise<{ rows: Record<string, unknown>[]; rowCount: number | null }>; whenReady(): Promise<void>; isReady(): boolean };
+
+function pgDriver(): PgDriver | null {
+  const driver = getServerStore().driver;
+  if (driver.name !== "postgres") return null;
+  const pg = driver as unknown as PgDriver;
+  if (!pg.isReady()) return null;
+  return pg;
+}
+
+const WS_KEY = "aiws-ws:";
+const MEMBER_KEY = "aiws-wsm:";
+const ROUTE_KEY = "aiws-route:";
+
+/* Реестр — ГЛОБАЛЬНЫЙ: чтение/запись ключей реестра всегда вне ws-контекста (ALS),
+ * иначе createWorkspace внутри контекста арендатора записал бы реестр в его данные. */
+const driverItem = (key: string): string | null => runWithoutWorkspace(() => getServerStore().driver.getItem(key));
+const driverSetItem = (key: string, value: string): void => runWithoutWorkspace(() => getServerStore().driver.setItem(key, value));
+const driverKeys = (prefix: string): string[] => runWithoutWorkspace(() => getServerStore().driver.keys(prefix));
+
+function kvWorkspace(id: string): WorkspaceInfo | null {
+  const raw = driverItem(WS_KEY + id);
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as Partial<WorkspaceInfo>;
+    return parsed.id && parsed.name ? ({ ...parsed, id: parsed.id, name: parsed.name } as WorkspaceInfo) : null;
+  } catch {
+    return null;
+  }
+}
+
+/* ------------------------------------------------------------ CRUD workspace */
+
+const nowIso = (): string => new Date().toISOString();
+
+function slugify(name: string): string {
+  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
+  return slug || "ws";
+}
+
+/** Список всех workspace (реестр глобальный — вне ws-контекста). */
+export async function listWorkspaces(): Promise<WorkspaceInfo[]> {
+  const pg = pgDriver();
+  if (pg) {
+    await pg.whenReady();
+    const rows = await pg.query("SELECT id, name, slug, plan, created_at FROM workspaces ORDER BY created_at");
+    return rows.rows.map((r) => ({
+      id: String(r.id),
+      name: String(r.name),
+      slug: String(r.slug),
+      plan: String(r.plan ?? "free"),
+      createdAt: r.created_at instanceof Date ? r.created_at.toISOString() : String(r.created_at)
+    }));
+  }
+  const keys = driverKeys(WS_KEY);
+  return keys
+    .map((k) => kvWorkspace(k.slice(WS_KEY.length)))
+    .filter((w): w is WorkspaceInfo => w !== null)
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+}
+
+/** Workspace по id; null — нет такого. */
+export async function getWorkspace(id: string): Promise<WorkspaceInfo | null> {
+  if (id === DEFAULT_WORKSPACE_ID) return null; // default — не реальный workspace, а режим совместимости
+  if (!WORKSPACE_ID_RE.test(id)) return null;
+  const pg = pgDriver();
+  if (pg) {
+    await pg.whenReady();
+    const rows = await pg.query("SELECT id, name, slug, plan, created_at FROM workspaces WHERE id = $1", [id]);
+    const r = rows.rows[0];
+    if (!r) return null;
+    return {
+      id: String(r.id),
+      name: String(r.name),
+      slug: String(r.slug),
+      plan: String(r.plan ?? "free"),
+      createdAt: r.created_at instanceof Date ? r.created_at.toISOString() : String(r.created_at)
+    };
+  }
+  return kvWorkspace(id);
+}
+
+const existsSlug = async (slug: string): Promise<boolean> => {
+  const pg = pgDriver();
+  if (pg) {
+    const rows = await pg.query("SELECT 1 FROM workspaces WHERE slug = $1 LIMIT 1", [slug]);
+    return rows.rowCount !== 0;
+  }
+  return listWorkspaces().then((list) => list.some((w) => w.slug === slug));
+};
+
+/**
+ * Создаёт workspace: имя 1–80 знаков, slug из имени (уникален — конфликт добирает суффикс).
+ * Создатель (если указан) становится админом workspace.
+ */
+export async function createWorkspace(name: string, creator?: { userId: string; role?: Role }): Promise<WorkspaceInfo> {
+  const trimmed = (name ?? "").trim();
+  if (trimmed.length < 1 || trimmed.length > 80) throw new ApiError("validation", "Название workspace: от 1 до 80 знаков");
+  const id = `ws-${randomUUID().slice(0, 12)}`;
+  let slug = slugify(trimmed);
+  for (let i = 2; await existsSlug(slug); i += 1) slug = `${slugify(trimmed).slice(0, 34)}-${i}`;
+  const info: WorkspaceInfo = { id, name: trimmed, slug, plan: "free", createdAt: nowIso() };
+  const pg = pgDriver();
+  if (pg) {
+    await pg.whenReady();
+    await pg.query("INSERT INTO workspaces (id, name, slug, plan, created_at) VALUES ($1, $2, $3, $4, $5)", [
+      id,
+      info.name,
+      info.slug,
+      info.plan,
+      info.createdAt
+    ]);
+  } else {
+    driverSetItem(WS_KEY + id, JSON.stringify(info));
+  }
+  if (creator) await addMember(id, creator.userId, creator.role ?? "admin");
+  return info;
+}
+
+/* ------------------------------------------------------------ участники */
+
+/**
+ * Кэш ролей membership (синхронное чтение из guardApi): ключ `${workspaceId}:${userId}` → роль.
+ * Наполняется при каждом обращении к реестру (вход, bootstrap, переключение, addMember);
+ * инстанс один (как и планировщик) — в пределах процесса кэш консистентен.
+ */
+const memberCache = new Map<string, Role>();
+
+const cacheKey = (workspaceId: string, userId: string): string => `${workspaceId}:${userId}`;
+
+/** Роль пользователя в workspace из синхронного кэша; null — membership не известен процессу. */
+export function membershipRoleCached(workspaceId: string, userId: string): Role | null {
+  return memberCache.get(cacheKey(workspaceId, userId)) ?? null;
+}
+
+export async function addMember(workspaceId: string, userId: string, role: Role): Promise<void> {
+  memberCache.set(cacheKey(workspaceId, userId), role);
+  const pg = pgDriver();
+  if (pg) {
+    await pg.whenReady();
+    await pg.query(
+      "INSERT INTO workspace_members (workspace_id, user_id, role, created_at) VALUES ($1, $2, $3, $4)" +
+        " ON CONFLICT (workspace_id, user_id) DO UPDATE SET role = excluded.role",
+      [workspaceId, userId, role, nowIso()]
+    );
+    return;
+  }
+  driverSetItem(MEMBER_KEY + workspaceId + ":" + userId, JSON.stringify({ workspaceId, userId, role, createdAt: nowIso() } satisfies MemberInfo));
+}
+
+export async function memberRole(workspaceId: string, userId: string): Promise<Role | null> {
+  const pg = pgDriver();
+  if (pg) {
+    await pg.whenReady();
+    const rows = await pg.query("SELECT role FROM workspace_members WHERE workspace_id = $1 AND user_id = $2", [workspaceId, userId]);
+    const r = rows.rows[0];
+    const role = r ? (String(r.role) as Role) : null;
+    if (role) memberCache.set(cacheKey(workspaceId, userId), role);
+    return role;
+  }
+  const raw = driverItem(MEMBER_KEY + workspaceId + ":" + userId);
+  if (!raw) return null;
+  try {
+    const role = (JSON.parse(raw) as MemberInfo).role ?? null;
+    if (role) memberCache.set(cacheKey(workspaceId, userId), role);
+    return role;
+  } catch {
+    return null;
+  }
+}
+
+/** Все workspace пользователя (membership); пусто — пользователю назначат default при входе. */
+export async function listWorkspacesOfUser(userId: string): Promise<WorkspaceInfo[]> {
+  const pg = pgDriver();
+  if (pg) {
+    await pg.whenReady();
+    const rows = await pg.query(
+      "SELECT w.id, w.name, w.slug, w.plan, w.created_at FROM workspaces w JOIN workspace_members m ON m.workspace_id = w.id" +
+        " WHERE m.user_id = $1 ORDER BY w.created_at",
+      [userId]
+    );
+    return rows.rows.map((r) => ({
+      id: String(r.id),
+      name: String(r.name),
+      slug: String(r.slug),
+      plan: String(r.plan ?? "free"),
+      createdAt: r.created_at instanceof Date ? r.created_at.toISOString() : String(r.created_at)
+    }));
+  }
+  const keys = driverKeys(MEMBER_KEY);
+  const ids = keys.filter((k) => k.endsWith(":" + userId)).map((k) => k.slice(MEMBER_KEY.length, k.length - userId.length - 1));
+  const list = await Promise.all(ids.map((id) => getWorkspace(id)));
+  return list.filter((w): w is WorkspaceInfo => w !== null);
+}
+
+/** Список участников workspace (админ-панель workspace). */
+export async function listMembers(workspaceId: string): Promise<MemberInfo[]> {
+  const pg = pgDriver();
+  if (pg) {
+    await pg.whenReady();
+    const rows = await pg.query("SELECT workspace_id, user_id, role, created_at FROM workspace_members WHERE workspace_id = $1", [workspaceId]);
+    return rows.rows.map((r) => ({
+      workspaceId: String(r.workspace_id),
+      userId: String(r.user_id),
+      role: String(r.role) as Role,
+      createdAt: r.created_at instanceof Date ? r.created_at.toISOString() : String(r.created_at)
+    }));
+  }
+  return driverKeys(MEMBER_KEY + workspaceId + ":")
+    .map((k) => {
+      try {
+        return JSON.parse(driverItem(k) ?? "") as MemberInfo;
+      } catch {
+        return null;
+      }
+    })
+    .filter((m): m is MemberInfo => m !== null);
+}
+
+/**
+ * WorkspaceId пользователя по умолчанию: первый по времени его workspace; нет ни одного —
+ * null (вызывающий код решает: создать «Основное» или остаться в default-режиме).
+ */
+export async function firstWorkspaceOfUser(userId: string): Promise<WorkspaceInfo | null> {
+  const list = await listWorkspacesOfUser(userId);
+  return list[0] ?? null;
+}
+
+/**
+ * Гарантирует пользователю workspace-привязку: нет membership → создаётся workspace
+ * «Основное» (bootstrap мультитенантности при первом входе) с ролью админ.
+ * Возвращает workspaceId активного workspace пользователя.
+ */
+export async function ensureUserWorkspace(userId: string): Promise<string> {
+  const existing = await firstWorkspaceOfUser(userId);
+  if (existing) return existing.id;
+  const created = await createWorkspace("Основное", { userId, role: "admin" });
+  return created.id;
+}
+
+/* ------------------------------------------------------------ планировщики */
+
+/**
+ * Все активные workspace для обхода планировщиками. Пусто/нет реестра → [default]:
+ * планировщик выполняет один тик в режиме совместимости (как до мультитенантности).
+ */
+export async function activeWorkspaceIds(): Promise<string[]> {
+  const list = await listWorkspaces();
+  return list.length === 0 ? [DEFAULT_WORKSPACE_ID] : list.map((w) => w.id);
+}
+
+/**
+ * Обход планировщика по всем активным workspace (Промпп 1.1): каждый тик выполняется
+ * в контексте своего арендатора — чтение secrets/mail/telegram-блоков и записи движка
+ * (лиды, письма, события) попадают в данные именно этого workspace. Default-режим
+ * (реестр пуст) — одиночный тик вне контекста, поведение прежнее.
+ */
+export async function runTickAcrossWorkspaces(tick: () => Promise<unknown>): Promise<void> {
+  const wsIds = await activeWorkspaceIds();
+  for (const wsId of wsIds) {
+    try {
+      if (wsId === DEFAULT_WORKSPACE_ID) await tick();
+      else await runWithWorkspace(wsId, tick);
+    } catch (e) {
+      const message = e instanceof Error ? e.message : "неизвестная ошибка";
+      console.warn(`[scheduler] тик workspace ${wsId} не выполнен: ${message.slice(0, 200)}`);
+    }
+  }
+}
+
+/* ------------------------------------------------------------ публичные маршруты */
+
+export type PublicRouteKind = "hook" | "pay" | "apikey";
+
+/** Пишет отображение «идентификатор публичного маршрута → workspace» (в момент создания). */
+export async function registerPublicRoute(kind: PublicRouteKind, routeId: string, workspaceId: string): Promise<void> {
+  if (workspaceId === DEFAULT_WORKSPACE_ID) return; // default не требует разрешения
+  const key = `${ROUTE_KEY}${kind}:${routeId}`;
+  const pg = pgDriver();
+  if (pg) {
+    await pg.whenReady();
+    await pg.query(
+      "INSERT INTO workspace_kv (workspace_id, key, value, updated_at) VALUES ('default', $1, to_jsonb($2::text), now())" +
+        " ON CONFLICT (workspace_id, key) DO UPDATE SET value = excluded.value, updated_at = now()",
+      [key, workspaceId]
+    );
+    return;
+  }
+  driverSetItem(key, workspaceId);
+}
+
+/** Workspace публичного маршрута (webhook / payToken / API-ключ); null — отображения нет (→ default). */
+export async function publicRouteWorkspace(kind: PublicRouteKind, routeId: string): Promise<string | null> {
+  const key = `${ROUTE_KEY}${kind}:${routeId}`;
+  const pg = pgDriver();
+  if (pg) {
+    await pg.whenReady();
+    const rows = await pg.query("SELECT value FROM workspace_kv WHERE workspace_id = 'default' AND key = $1", [key]);
+    const r = rows.rows[0];
+    if (!r) return null;
+    return typeof r.value === "string" ? r.value : null;
+  }
+  const raw = driverItem(key);
+  return raw && WORKSPACE_ID_RE.test(raw) ? raw : null;
+}
+
+/** WorkspaceId текущего контекста или default (для записи отображений маршрутов). */
+export function currentWorkspaceOrDefault(): string {
+  return currentWorkspaceId() ?? DEFAULT_WORKSPACE_ID;
+}

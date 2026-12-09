@@ -3,14 +3,21 @@ import { ApiError, type Api, type ApiErrorCode, type StorageLike } from "@/lib/a
 import { collectDocs, parseDbSnapshot, type BlobText } from "@/lib/server/search";
 import { attachmentTextOf } from "@/lib/server/ai/doc-text";
 import { createStorageDriver, type StorageDriver } from "@/lib/server/storage";
+import { DEFAULT_WORKSPACE_ID, currentWorkspaceId, runWithWorkspace } from "@/lib/server/workspaces/context";
 
 /**
  * Серверное хранилище (этап 4, этап 17): тот же движок, что и у адаптера localStorage (формат снимка
  * `aiws-db-v2`, Zod-валидация, демо-фикстуры), но состояние живёт на сервере, а не в браузере —
- * под движком снимка работает драйвер: SQLite (дефолт, `.data/db.sqlite3`) или JSON-файл
- * (`.data/db.json`, остался для dev и e2e — `AIWS_DB_DRIVER=file`). Содержимое вложений вынесено
+ * под движком снимка работает драйвер: SQLite (дефолт, `.data/db.sqlite3`), JSON-файл
+ * (`.data/db.json`, остался для dev и e2e — `AIWS_DB_DRIVER=file`) или PostgreSQL
+ * (`AIWS_DB_DRIVER=postgres` + `DATABASE_URL`, Промпт 1.1). Содержимое вложений вынесено
  * из снимка в blob-хранилище драйвера (файлы / таблица BLOB) — REST-контракт и клиент не меняются.
  * Клиент работает с хранилищем через REST-маршруты `app/api/*` и адаптер `lib/api/rest-adapter.ts`.
+ *
+ * Мультитенантность (Промпт 1.1, Этап 1): движок создаётся на workspace текущего запроса
+ * (AsyncLocalStorage, lib/server/workspaces) — данные каждого workspace изолированы по
+ * суффиксу ключа `@@ws:<id>` (PostgreSQL — workspace_kv по workspace_id). Default-workspace —
+ * режим полной обратной совместимости (ключи прежние, контекст не обязателен).
  *
  * Для e2e и демонстрации настоящих сетевых состояний — `/api/debug`: серверная задержка ответов,
  * имитация недоступности (503) и «повреждение» хранилища (приложение восстанавливает демо-данные).
@@ -23,7 +30,7 @@ export interface Faults {
   latencyMs: number;
 }
 
-interface ServerStore {
+export interface ServerStore {
   readonly api: Api;
   /** Драйвер хранения (пользовательские настройки lib/server/prefs.ts, вне движка снимка). */
   readonly driver: StorageDriver;
@@ -42,32 +49,43 @@ const GARBAGE = JSON.stringify({ version: 1, LEADS: "oops", ONBOARDING: [{ id: '
  * Синхронизация поискового индекса (этап 26): после каждой записи снимка полный rebuild
  * через debounce 150 мс (быстрая серия мутаций — одна перестройка). Полная замена строк —
  * объём демо-данных мал; рассинхрон исключён конструкцией (индекс всегда собирается из
- * последнего снимка). Бэкенд берётся у драйвера: SQLite — FTS5, файл — линейный скан.
+ * последнего снимка). Бэкенд берётся у драйвера: SQLite — FTS5, файл — линейный скан,
+ * PostgreSQL — tsvector 'russian' + GIN строго в пределах workspace. Мультитенантность
+ * (Промпт 1.1): таймер и pending-снимок — по workspace (ключ wsId); контекст workspace
+ * в колбэке таймера восстанавливается через runWithWorkspace (ALS через setTimeout не проходит).
  */
-function createSearchSync(driver: StorageDriver): (snapshotText: string) => void {
-  const globalSync = globalThis as unknown as { __aiwsSearchTimer?: NodeJS.Timeout; __aiwsSearchPending?: string };
-  return (snapshotText: string) => {
-    globalSync.__aiwsSearchPending = snapshotText;
-    if (globalSync.__aiwsSearchTimer) clearTimeout(globalSync.__aiwsSearchTimer);
+function createSearchSync(driver: StorageDriver): (snapshotText: string, ws: string) => void {
+  const globalSync = globalThis as unknown as { __aiwsSearchTimer?: Map<string, NodeJS.Timeout>; __aiwsSearchPending?: Map<string, string> };
+  return (snapshotText: string, ws: string) => {
+    const timers = (globalSync.__aiwsSearchTimer ??= new Map());
+    const pending = (globalSync.__aiwsSearchPending ??= new Map());
+    pending.set(ws, snapshotText);
+    const prev = timers.get(ws);
+    if (prev) clearTimeout(prev);
     const timer = setTimeout(() => {
-      globalSync.__aiwsSearchTimer = undefined;
-      try {
-        const backend = driver.search();
-        if (!backend) return;
-        const snapshot = parseDbSnapshot(globalSync.__aiwsSearchPending ?? null);
-        if (!snapshot) return;
-        const blobText: BlobText = (blobId, name, mime) => {
-          const bytes = driver.getBlob(blobId);
-          return bytes ? attachmentTextOf(name, mime, bytes) : null;
-        };
-        backend.replaceAll(collectDocs(snapshot, blobText));
-      } catch (e) {
-        const message = e instanceof Error ? e.message : "неизвестная ошибка";
-        console.warn(`[search] перестройка индекса не удалась: ${message.slice(0, 200)}`);
-      }
+      timers.delete(ws);
+      // Контекст workspace восстанавливается: для default — вне контекста (режим совместимости).
+      const restore = (): void => {
+        try {
+          const backend = driver.search();
+          if (!backend) return;
+          const snapshot = parseDbSnapshot(pending.get(ws) ?? null);
+          if (!snapshot) return;
+          const blobText: BlobText = (blobId, name, mime) => {
+            const bytes = driver.getBlob(blobId);
+            return bytes ? attachmentTextOf(name, mime, bytes) : null;
+          };
+          backend.replaceAll(collectDocs(snapshot, blobText));
+        } catch (e) {
+          const message = e instanceof Error ? e.message : "неизвестная ошибка";
+          console.warn(`[search] перестройка индекса не удалась: ${message.slice(0, 200)}`);
+        }
+      };
+      if (ws === DEFAULT_WORKSPACE_ID) restore();
+      else runWithWorkspace(ws, restore);
     }, 150);
     timer.unref?.();
-    globalSync.__aiwsSearchTimer = timer;
+    timers.set(ws, timer);
   };
 }
 
@@ -87,21 +105,63 @@ function withFaults(storage: StorageLike, faults: Faults, searchSync: (snapshotT
   };
 }
 
+/**
+ * Пространство имён ключей workspace (Промпт 1.1): движок снимка не знает о мультитенантности —
+ * он работает с теми же ключами; обёртка добавляет к каждому ключу суффикс `@@ws:<id>`.
+ * Default-workspace идёт без суффикса — существующие установки (SQLite/file) продолжают
+ * читать свои данные `aiws-db-v2` без миграции.
+ */
+function withWorkspaceNamespace(storage: StorageLike, ws: string): StorageLike {
+  if (ws === DEFAULT_WORKSPACE_ID) return storage;
+  const suffix = `@@ws:${ws}`;
+  return {
+    getItem: (k) => storage.getItem(k + suffix),
+    setItem: (k, v) => storage.setItem(k + suffix, v),
+    removeItem: (k) => storage.removeItem(k + suffix)
+  };
+}
+
 function createStore(): ServerStore {
   const faults: Faults = { fail: false, latencyMs: 0 };
   const driver: StorageDriver = createStorageDriver();
-  let engine: Api | null = null;
+  let engine: Api | null = null; // движок default-workspace (режим совместимости, ключи без суффикса)
+  const engines = new Map<string, Api>(); // движки остальных workspace (ключи `@@ws:<id>`)
   const searchSync = createSearchSync(driver);
-  const api = (): Api => {
-    if (!engine) engine = createLocalApi({ storage: withFaults(driver, faults, searchSync), latencyMs: 0 });
-    return engine;
+  const pgReady = (): boolean => {
+    const pg = driver as Partial<{ isReady(): boolean }>;
+    return !driver.name.startsWith("postgres") || pg.isReady?.() === true;
+  };
+  const apiOf = (ws: string): Api => {
+    if (!pgReady()) {
+      // Миграция/загрузка состояния PostgreSQL ещё идёт: честный 503 вместо частичных данных.
+      throw new ApiError("unavailable", "Хранилище инициализируется — повторите запрос через несколько секунд");
+    }
+    if (ws === DEFAULT_WORKSPACE_ID) {
+      if (!engine) engine = createLocalApi({ storage: withFaults(driver, faults, (t) => searchSync(t, ws)), latencyMs: 0 });
+      return engine;
+    }
+    let e = engines.get(ws);
+    if (!e) {
+      e = createLocalApi({ storage: withFaults(withWorkspaceNamespace(driver, ws), faults, (t) => searchSync(t, ws)), latencyMs: 0 });
+      engines.set(ws, e);
+    }
+    return e;
   };
   return {
     get api() {
-      return api();
+      return apiOf(currentWorkspaceId() ?? DEFAULT_WORKSPACE_ID);
     },
     driver,
-    driverSearch: () => driver.search(),
+    /**
+     * Поисковый бэкенд текущего контекста: PostgreSQL — per-workspace (tsvector, 'russian',
+     * GIN, workspace_id); file/sqlite — глобальный индекс default-workspace (у этих драйверов
+     * поиск мультитенантным не является — для именованных workspace честно null).
+     */
+    driverSearch: () => {
+      const ws = currentWorkspaceId() ?? DEFAULT_WORKSPACE_ID;
+      if (ws !== DEFAULT_WORKSPACE_ID && driver.name !== "postgres") return null;
+      return driver.search();
+    },
     getFaults: () => ({ ...faults }),
     setFaults(patch) {
       if (patch.fail !== undefined) faults.fail = patch.fail;
@@ -109,8 +169,10 @@ function createStore(): ServerStore {
       return this.getFaults();
     },
     corrupt() {
+      const ws = currentWorkspaceId() ?? DEFAULT_WORKSPACE_ID;
       driver.writeGarbage(GARBAGE);
-      engine = null; // движок пересоздаётся: следующая загрузка разберёт битые данные и восстановит демо-данные
+      if (ws === DEFAULT_WORKSPACE_ID) engine = null;
+      else engines.delete(ws); // движок workspace пересоздаётся: следующая загрузка разберёт битые данные
     }
   };
 }

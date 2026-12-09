@@ -1,5 +1,6 @@
 import { mailPollTick } from "@/lib/server/mail/ingest";
 import { readMailBlock } from "@/lib/server/secrets";
+import { runTickAcrossWorkspaces } from "@/lib/server/workspaces";
 
 /**
  * Планировщик фонового опроса почты (этап 21): тот же паттерн, что auto-sync этапа 13 —
@@ -17,7 +18,7 @@ export function startMailPoller(): void {
   // Интервал фиксируется при старте сервера; смена в Настройках применяется к тикам логики
   // (pollIntervalSec читается на каждом тике) и после перезапуска процесса.
   const timer = setInterval(() => {
-    void mailPollTickSafe();
+    void runTickAcrossWorkspaces(mailPollTickSafe);
   }, 60_000);
   timer.unref?.();
   globalMail.__aiwsMailTimer = timer;

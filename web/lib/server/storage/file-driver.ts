@@ -41,6 +41,10 @@ export function createFileDriver(dataDir: string): StorageDriver {
     }
   };
   const gc = (refs: Set<string>): void => {
+    // Мультитенантность (Промпт 1.1): blobs — общее хранилище всех workspace (ключи с `@@ws:`).
+    // Сборка мусора по одному снимку удалила бы вложения других workspace — при наличии
+    // именованных workspace GC приостанавливается (Postgres-драйвер собирает мусор строго per-workspace).
+    if (Object.keys(readAll()).some((k) => k.includes("@@ws:"))) return;
     let names: string[];
     try {
       names = fs.readdirSync(attachDir);
