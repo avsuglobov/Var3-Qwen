@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
-import { credentialsFileSchema, type AiBlock, type AuthBlock, type CalendarBlock, type CredentialsFile, type EventsBlock, type MailBlock, type NotificationsBlock, type ReportsBlock, type TelegramBlock } from "@/lib/integrations/types";
+import { aiGatewaySchema, credentialsFileSchema, type AiBlock, type AiGateway, type AuthBlock, type CalendarBlock, type CredentialsFile, type EventsBlock, type MailBlock, type NotificationsBlock, type ReportsBlock, type TelegramBlock } from "@/lib/integrations/types";
 import { decryptValue, ENC_PREFIX, ensureMasterKeyPolicy, loadMasterKey } from "@/lib/server/crypto";
 import { DEFAULT_WORKSPACE_ID, currentWorkspaceId } from "@/lib/server/workspaces/context";
 
@@ -325,6 +325,31 @@ export function readAuthBlock(): AuthBlock | null {
  */
 export function readAiBlock(): AiBlock | null {
   return readCredentials().ai ?? null;
+}
+
+/**
+ * Блок мульти-провайдерного шлюза воркспейса (Промпт 2.1); null — шлюз не настроен,
+ * используется legacy-блок ai. В контексте арендатора читается из
+ * .data/secrets-ws/<workspaceId>.json (workspace-блок readCredentials), API-ключи —
+ * только в зашифрованном файле, в браузер уходят маски maskSecret().
+ */
+export function readAiGatewayBlock(): AiGateway | null {
+  return readCredentials().aiGateway ?? null;
+}
+
+/**
+ * Атомарно сохраняет блок шлюза воркспейса (маршрут PUT /api/ai/config). Валидация схемой
+ * ДО записи обязательна: чтение секретов отбрасывает файл целиком при невалидном JSON,
+ * поэтому «травить» хранилище некорректным блоком нельзя (лимиты, профили, протоколы).
+ */
+export function writeAiGatewayBlock(gateway: AiGateway): void {
+  const parsed = aiGatewaySchema.safeParse(gateway);
+  if (!parsed.success) {
+    throw new Error(`aiGateway: конфигурация не прошла валидацию (${parsed.error.issues[0]?.path.join(".") ?? "структура"})`);
+  }
+  const file = readCredentials();
+  file.aiGateway = parsed.data;
+  writeCredentials(file);
 }
 
 /** Блок уведомлений (этап 20): SMTP-сервер, тумблеры событий, последняя ошибка отправки. */

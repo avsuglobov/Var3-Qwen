@@ -137,6 +137,8 @@ describe("runWorkflowRules по событию (этап 27)", () => {
     for (const [code, def] of Object.entries(EVENT_DEFS)) {
       // R4A: auth.bruteforce — внутренний алерт безопасности, триггером автоматизаций не является
       if (code === "auth.bruteforce") continue;
+      // Промпт 2.1: ai.handoff.required — внутренний алерт лимита ИИ (handoff), не триггер автоматизаций
+      if (code === "ai.handoff.required") continue;
       expect(WORKFLOW_TRIGGER_LABELS[code as keyof typeof WORKFLOW_TRIGGER_LABELS]).toBe(def.title);
     }
   });

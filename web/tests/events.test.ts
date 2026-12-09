@@ -210,7 +210,8 @@ describe("emitEvent (этап 23)", () => {
     expect(EVENT_CODES).toContain("hook.received");
     // R4A: алерт перебора логина администратора — внутреннее событие колокольчика
     expect(EVENT_CODES).toContain("auth.bruteforce");
-    expect(EVENT_CODES).toHaveLength(12);
+    // Промпт 2.1: + ai.handoff.required (лимит ИИ исчерпан — диалог требует человека)
+    expect(EVENT_CODES).toHaveLength(13);
   });
 });
 
@@ -299,7 +300,7 @@ describe("маршруты /api/events (этап 23)", () => {
     expect(body.role).toBe("admin"); // открытый режим — admin
     expect(body.notifications.some((n) => n.type === "lead.created")).toBe(true);
     expect(body.unread).toBeGreaterThanOrEqual(1);
-    expect(body.codes).toHaveLength(12); // этап 26: + doc.summary.ready, этап 34: + hook.received, R4A: + auth.bruteforce
+    expect(body.codes).toHaveLength(13); // этап 26: + doc.summary.ready, этап 34: + hook.received, R4A: + auth.bruteforce, Промпт 2.1: + ai.handoff.required
     const leadCode = body.codes.find((c) => c.code === "lead.created");
     expect(leadCode?.bell).toBe(true);
     expect(leadCode?.webhook).toBe(false);

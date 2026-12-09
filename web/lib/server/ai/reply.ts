@@ -1,9 +1,9 @@
 import { z } from "zod";
 import { ApiError } from "@/lib/api/types";
 import type { AiBlock } from "@/lib/integrations/types";
-import { readAiBlock } from "@/lib/server/secrets";
 import { getServerStore } from "@/lib/server/store";
-import { createAiProvider, type AiContentPart, type AiMessage, type AiProvider } from "@/lib/server/ai/provider";
+import { runGateway } from "@/lib/server/ai/gateway";
+import type { AiContentPart, AiMessage, AiProvider } from "@/lib/server/ai/provider";
 
 /**
  * Этап 16: сборка ответа AI-сотрудника на сервере. Контекст ответа — инструкция сотрудника
@@ -27,6 +27,8 @@ export const aiReplyRequestSchema = z
       .optional(),
     /** Сотрудник, чья инструкция задаёт контекст; обязателен для dialog/test. */
     agentId: z.string().max(100).optional(),
+    /** Идентификатор диалога — попадает в трассировку шлюза (Промпт 2.1). */
+    conversationId: z.string().max(100).optional(),
     /** Последние сообщения диалога; сервер берёт не больше 10 последних. */
     history: z
       .array(
@@ -140,19 +142,15 @@ export function buildSystemPrompt(agent: { name: string; instruction: string; kn
 }
 
 /**
- * Ответ AI-сотрудника: сборка сообщений (system + история ≤10 + реплика) и вызов провайдера.
- * deps.providerFactory инъектируется в unit-тестах — реальной сети и затрат нет.
+ * Ответ AI-сотрудника: сборка сообщений (system + история ≤10 + реплика) и вызов через
+ * LLM-шлюз воркспейса (Промпт 2.1: суточные квоты, fallback-провайдер, обезличивание ПДн,
+ * трассировка — вся оркестрация в lib/server/ai/gateway.ts). deps.providerFactory
+ * инъектируется в unit-тестах — реальной сети и затрат нет.
  */
 export async function aiReply(
   input: z.infer<typeof aiReplyRequestSchema>,
   deps: { providerFactory?: (config: AiBlock) => AiProvider } = {}
 ): Promise<AiReplyResult> {
-  const config = readAiBlock();
-  if (!config) {
-    // Этап 31: без настроенного провайдера демо-подмены нет — честное «в разработке» (503).
-    throw new ApiError("unavailable", "Ответы ИИ в разработке — подключите LLM-провайдера (Настройки → API, блок ai в secrets.json)");
-  }
-
   let agent: { name: string; instruction: string; knowledge: readonly string[] } | null = null;
   if (input.scope !== "boss" && input.scope !== "doc") {
     const loaded = await getServerStore().api.agents.get(input.agentId ?? "");
@@ -177,13 +175,12 @@ export async function aiReply(
     ...(input.history ?? []).slice(-HISTORY_LIMIT).map((h) => ({ role: h.role, content: escapeUntrustedText(h.content) })),
     { role: "user", content: userContent }
   ];
-  const provider = (deps.providerFactory ?? createAiProvider)(config);
-  let text: string;
-  try {
-    text = await provider.complete(messages);
-  } catch (e) {
-    if (e instanceof ApiError) throw e; // честная причина уже сформирована адаптером
-    throw new ApiError("unavailable", "Провайдер LLM недоступен — попробуйте позже или проверьте блок ai в secrets.json");
-  }
-  return { text, source: "llm", provider: provider.name, model: provider.model, note: provider.model ? `модель: ${provider.model}` : "ответ LLM" };
+  const r = await runGateway(messages, {
+    agentId: input.agentId ?? null,
+    conversationId: input.conversationId ?? null,
+    // База знаний включается в промпт целиком — «найденные» тезисы = все использованные номера.
+    sourceIds: agent && agent.knowledge.length ? agent.knowledge.map((_, i) => `knowledge:${i + 1}`) : [],
+    providerFactory: deps.providerFactory
+  });
+  return { text: r.text, source: "llm", provider: r.provider, model: r.model, note: r.note };
 }
