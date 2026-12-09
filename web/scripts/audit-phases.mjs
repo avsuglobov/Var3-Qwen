@@ -589,6 +589,18 @@ async function phaseP1b() {
 }
 
 const PHASES = { p1: phaseP1, p1a: phaseP1a, p1b: phaseP1b, p2: phaseP2, p3: phaseP3, p4: phaseP4, p5: phaseP5 };
-const phase = PHASES[process.argv[2]?.toLowerCase?.()];
-if (!phase) { console.error("фаза не найдена: " + process.argv[2]); process.exit(1); }
+/* Промпт 3.1: фазу можно передать позиционно (p1), флагом --phase=p1 или переменной AUDIT_PHASES=p1.
+   Приоритет: позиционный аргумент → --phase= → AUDIT_PHASES. Поведение npm run audit:screens
+   (позиционные фазы) не меняется. */
+function resolvePhase(argv) {
+  const positional = argv[2];
+  const flag = argv.find((a) => typeof a === "string" && a.startsWith("--phase="));
+  if (flag) return flag.slice("--phase=".length).toLowerCase();
+  if (positional) return String(positional).toLowerCase();
+  const env = process.env.AUDIT_PHASES?.trim().toLowerCase();
+  if (env) return env.split(",")[0].trim();
+  return undefined;
+}
+const phase = PHASES[resolvePhase(process.argv)];
+if (!phase) { console.error("фаза не найдена: " + (resolvePhase(process.argv) ?? "(не указана)")); process.exit(1); }
 phase().catch((e) => { console.error("фаза упала:", e); stopServer(); process.exit(1); });
