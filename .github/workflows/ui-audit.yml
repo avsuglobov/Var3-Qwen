@@ -1,0 +1,105 @@
+# UI-аудит (Промпт 3.1, Этап 3 — Шаг 1/2): визуальный аудит-стенд audit:screens.
+#  — pull_request в main при изменении UI-файлов: быстрый прогон только фазы p1 + пост-обработка;
+#  — workflow_dispatch (выбор p1 / full) и ночной cron: полный прогон npm run audit:screens (p1a..p5);
+#  — артефакты: findings.md, coverage.md, manifest.csv, audit-index.pdf; сводка findings.md —
+#    в $GITHUB_STEP_SUMMARY.
+name: UI-аудит
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "web/app/**"
+      - "web/components/**"
+      - "web/lib/i18n/**"
+      - "web/lib/nav*.ts"
+      - "web/lib/config.ts"
+      - "web/scripts/audit-*"
+      - "web/package.json"
+      - "web/package-lock.json"
+      - ".github/workflows/ui-audit.yml"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Режим прогона: p1 (быстрый) или full (полный p1a..p5)"
+        required: true
+        default: "full"
+        type: choice
+        options:
+          - p1
+          - full
+  schedule:
+    - cron: "0 21 * * *" # ежесуточно, 21:00 UTC (04:00 Tomsk) — полный прогон
+
+jobs:
+  ui-audit:
+    name: Аудит-съёмка (${{ github.event_name == 'workflow_dispatch' && inputs.mode || (github.event_name == 'schedule' && 'full' || 'p1') }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      AUDIT_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || (github.event_name == 'schedule' && 'full' || 'p1') }}
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Зависимости (npm ci + Pillow для audit-post.py)
+        working-directory: web
+        run: |
+          npm ci
+          python3 -m pip install --quiet pillow
+
+      - name: Playwright Chromium (с системными зависимостями)
+        working-directory: web
+        run: npx playwright install --with-deps chromium
+
+      - name: Production-сборка (нужна p1-режиму; full пересобирает сам через npm run audit:screens)
+        if: env.AUDIT_MODE == 'p1'
+        working-directory: web
+        run: npm run build
+
+      - name: Быстрый прогон — фаза p1 + пост-обработка
+        if: env.AUDIT_MODE == 'p1'
+        working-directory: web
+        run: |
+          node scripts/audit-phases.mjs --phase=p1
+          python3 scripts/audit-post.py
+
+      - name: Полный прогон — npm run audit:screens (build + p1a..p5 + post)
+        if: env.AUDIT_MODE == 'full'
+        working-directory: web
+        run: npm run audit:screens
+
+      - name: Сводка findings.md в Step Summary
+        if: always()
+        run: |
+          {
+            echo "## UI-аудит — автоматические находки (режим: $AUDIT_MODE)"
+            echo
+            if [ -f audit-output/findings.md ]; then
+              cat audit-output/findings.md
+            else
+              echo "_Пост-обработка не выполнилась — findings.md не создан; смотрите лог шага прогона._"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Артефакты аудита
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-audit-${{ github.run_id }}
+          if-no-files-found: warn
+          path: |
+            audit-output/findings.md
+            audit-output/coverage.md
+            audit-output/manifest.csv
+            audit-output/audit-index.pdf
