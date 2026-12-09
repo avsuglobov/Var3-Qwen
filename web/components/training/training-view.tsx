@@ -113,10 +113,12 @@ export function TrainingView() {
                   {quiz ? " · тест: " + quiz.length + " вопр." : ""}
                 </div>
                 <div className="h-1.5 w-full rounded-full bg-muted">
-                  <div className="h-full rounded-full bg-primary" style={{ width: pct + "%" }} data-testid="training-progress" data-pct={pct} />
+                  {/* П.6 этапа 12: полоса прогресса нейтральная (акцент — только кнопки/ссылки) */}
+                  <div className="h-full rounded-full bg-muted-foreground" style={{ width: pct + "%" }} data-testid="training-progress" data-pct={pct} />
                 </div>
                 <div className="mt-3 flex min-w-0 items-center justify-between gap-2">
-                  <Badge variant="outline" className="font-data text-xs">
+                  {/* П.5/п.10 этапа 12: «N%» не моноширинным (моно — только ID) */}
+                  <Badge variant="outline" className="text-xs">
                     {pct}%
                   </Badge>
                   {action === "cert" ? (

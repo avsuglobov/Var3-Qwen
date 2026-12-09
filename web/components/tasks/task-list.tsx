@@ -63,7 +63,9 @@ function TaskRow({ task, today, onToggle, onDelete, readOnly }: { task: Task; to
             {task.tag}
           </Badge>
           <Badge variant="outline" className="text-xs">
-            <span className={cn("size-1.5 rounded-full", pri.tone === "critical" ? "bg-critical" : pri.tone === "accent" ? "bg-accent" : "bg-muted-foreground")} aria-hidden />
+            {/* П.6 этапа 12: точки приоритетов нейтральные — красным остаются только
+                «Просрочено» и дата просрочки */}
+            <span className="size-1.5 rounded-full bg-muted-foreground" aria-hidden />
             {pri.label}
           </Badge>
           <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
@@ -102,7 +104,8 @@ export function TaskCheck({ task, onToggle }: { task: Task; onToggle: (task: Tas
       className={cn(
         /* Этап 3: 24×24 (было 20×20) — цель нажатия ≥24px (axe target-size). */
         "mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded-full border",
-        task.done ? "border-primary bg-primary text-primary-foreground" : "border-border text-transparent hover:border-primary"
+        /* П.6 этапа 12: отметка выполненной нейтральная (акцент — только основная кнопка) */
+        task.done ? "border-muted-foreground bg-muted-foreground text-background" : "border-border text-transparent hover:border-muted-foreground"
       )}
       data-testid="tasks-toggle"
       data-task={task.id}

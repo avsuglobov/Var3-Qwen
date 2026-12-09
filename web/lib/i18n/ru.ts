@@ -50,7 +50,18 @@ export const ru = {
     allOk: "Связь в порядке",
     hasError: "Есть ошибка связи",
     notChecked: "Связь не проверялась",
-    openIntegrations: "Открыть «Каналы и интеграции»"
+    openIntegrations: "Открыть «Каналы и интеграции»",
+    // Названия каналов и короткие статусы в поповере точки состояния шапки (п.1.2 этапа 12);
+    // полная причина — в title строки (как в прежних пилюлях сайдбара)
+    channelAi: "AI-модель",
+    channelTelegram: "Telegram",
+    channelMail: "Почта",
+    channelCrm: "CRM",
+    stateOk: "Связь OK",
+    stateError: "Ошибка",
+    stateIdle: "Не проверялась",
+    stateNotConfigured: "Не настроено",
+    stateUnknown: "Нет данных"
   },
   noAccess: {
     title: "Нет доступа",

@@ -57,15 +57,17 @@ export function PercentWithSample({
       data-testid={testId}
       data-low={low ? "true" : undefined}
     >
-      {/* Правка приёмки п.8: процент обычным шрифтом (моно — только ID); «мало данных» —
-          одной строкой текста без иконки-чипа. */}
+      {/* Правка приёмки п.8: процент обычным шрифтом (моно — только ID); п.5 этапа 12:
+          при малой выборке — одна короткая строка «мало данных: N диалогов» (без «·»
+          и без длинного хвоста про случайность — полная формулировка осталась в title). */}
       <span>{value}</span>
-      <span className="text-xs text-muted-foreground">· {pluralRu(sample, unit)}</span>
       {low ? (
         <span className="text-xs text-muted-foreground" data-testid={testId ? `${testId}-low` : undefined}>
-          · мало данных — показатель может быть случайным
+          мало данных: {pluralRu(sample, unit)}
         </span>
-      ) : null}
+      ) : (
+        <span className="text-xs text-muted-foreground">· {pluralRu(sample, unit)}</span>
+      )}
     </span>
   );
 }

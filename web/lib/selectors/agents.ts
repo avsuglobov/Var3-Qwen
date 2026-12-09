@@ -25,7 +25,9 @@ export function agentsCounterHint(online: number, total: number): string {
  * Критичный цвет — только у точки (не у мелкого текста, особенно в тёмной теме).
  */
 export const STATUS_META: Record<AgentStatus, { label: string; dotClass: string; textClass: string }> = {
-  online: { label: "В сети", dotClass: "bg-status", textClass: "text-foreground" },
+  // П.6 этапа 12: «В сети»/«Ожидание»/«Не в сети» — нейтральные (нейтральная точка,
+  // обычный текст); цвет «опасность» — только у «Критично»
+  online: { label: "В сети", dotClass: "bg-foreground", textClass: "text-foreground" },
   idle: { label: "Ожидание", dotClass: "bg-muted-foreground", textClass: "text-muted-foreground" },
   error: { label: "Критично", dotClass: "bg-critical", textClass: "text-foreground" },
   offline: { label: "Не в сети", dotClass: "bg-border", textClass: "text-muted-foreground" }

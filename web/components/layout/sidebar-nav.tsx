@@ -54,7 +54,7 @@ export function SidebarNav({ collapsed, onNavigate }: { collapsed: boolean; onNa
         <div key={group.id} className={group.id === NAV_MAIN_GROUP_ID ? "mb-1" : "mt-3"}>
           {/* Заголовок группы — только у «Ещё»: спокойная подпись 12px без капса; у главной группы заголовка нет. */}
           {group.id !== NAV_MAIN_GROUP_ID ? (
-            <div className={cn("truncate px-3 pb-1 pt-2 text-xs text-muted-foreground", collapsed && "sr-only")} title={group.label} data-testid="nav-group-label">
+            <div className={cn("truncate px-3 pb-1 pt-2 text-xs text-muted-foreground", collapsed && "sr-only")} title={collapsed ? group.label : undefined} data-testid="nav-group-label">
               {group.label}
             </div>
           ) : null}
@@ -79,7 +79,10 @@ export function SidebarNav({ collapsed, onNavigate }: { collapsed: boolean; onNa
                   <Link
                     href={`/${item.id}`}
                     aria-current={active ? "page" : undefined}
-                    title={item.label}
+                    // П.3.2 этапа 12: подсказка (title) — только в свёрнутом сайдбаре и только
+                    // для пункта под курсором; в развёрнутом название пункта и так видно,
+                    // нативный tooltip не «залипает» над соседями.
+                    title={collapsed ? item.label : undefined}
                     onClick={onNavigate}
                     className={cn(
                       "transition-ui relative flex h-[34px] items-center gap-3 rounded-sm px-3 text-[13.5px] text-muted-foreground hover:bg-muted hover:text-foreground",

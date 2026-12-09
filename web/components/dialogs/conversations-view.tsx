@@ -14,7 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/state";
-import { useAgents, useAuthStatus, useChannels, useConversations, useEmails, useLeads, useTgMessages } from "@/lib/api/hooks";
+import { useAgents, useAuthStatus, useChannels, useConversations, useEmails, useLeads, useTgMessages, useUpdateConversation } from "@/lib/api/hooks";
 import {
   buildUnifiedInbox,
   filterInboxNeedHuman,
@@ -54,6 +54,9 @@ export function ConversationsView() {
   const leads = useLeads();
   const [status, setStatus] = useState<InboxStatus | "all">("all");
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  /* П.7 этапа 12: ошибка смены статуса в панели «Кто обратился» (асинхронная, честная) */
+  const [statusError, setStatusError] = useState(false);
+  const updateConv = useUpdateConversation();
   // Мобильный режим: список ↔ деталь (для чатов «назад» рисует ChatThread).
   const [pane, setPane] = useState<"list" | "detail">("list");
   // R6, блок B: подпункты сайдбара ведут с ?filter=need-human|unanswered; «mine» в URL может
@@ -174,11 +177,19 @@ export function ConversationsView() {
                   className="hidden xl:flex xl:border-l xl:border-border xl:pl-4"
                   conv={selectedChat}
                   channels={channels.data ?? []}
+                  /* П.7 этапа 12: смена статуса обработки — здесь, в панели «Кто обратился» */
+                  onStatusChange={(status) => updateConv.mutate({ id: selectedChat.id, patch: { status } }, { onError: () => setStatusError(true), onSuccess: () => setStatusError(false) })}
+                  statusReadOnly={readOnly}
                   leadHref={(() => {
                     const lead = (leads.data ?? []).find((l) => l.name === selectedChat.contactName);
                     return lead ? `/crm?lead=${lead.id}` : undefined;
                   })()}
                 />
+                {statusError ? (
+                  <p className="hidden text-xs text-critical dark:text-foreground xl:block" role="status">
+                    Не удалось сохранить статус — попробуйте ещё раз.
+                  </p>
+                ) : null}
                 {/* Этап 2: на ширинах <xl панель контекста не пропадает — открывается
                     боковым Sheet по кнопке «Детали клиента» под тредом. */}
                 <div className="xl:hidden">
@@ -197,11 +208,18 @@ export function ConversationsView() {
                         className="flex border-0"
                         conv={selectedChat}
                         channels={channels.data ?? []}
+                        onStatusChange={(status) => updateConv.mutate({ id: selectedChat.id, patch: { status } }, { onError: () => setStatusError(true), onSuccess: () => setStatusError(false) })}
+                        statusReadOnly={readOnly}
                         leadHref={(() => {
                           const lead = (leads.data ?? []).find((l) => l.name === selectedChat.contactName);
                           return lead ? `/crm?lead=${lead.id}` : undefined;
                         })()}
                       />
+                      {statusError ? (
+                        <p className="px-4 pb-2 text-xs text-critical dark:text-foreground" role="status">
+                          Не удалось сохранить статус — попробуйте ещё раз.
+                        </p>
+                      ) : null}
                     </SheetContent>
                   </Sheet>
                 </div>

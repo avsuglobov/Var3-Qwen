@@ -167,7 +167,18 @@ export function IntegrationsView() {
         </div>
       </details>
 
-      <CredentialsDialog key={keysFor?.id ?? "none"} open={keysFor !== null} integration={keysFor ?? effective[0]} onOpenChange={(next) => (next ? null : setKeysFor(null))} onSaved={(name) => setFeedback(`${name}: ключи сохранены`)} />
+      {/* П.3.1 этапа 12: сохранение ключей подключает интеграцию (состояние — из профиля,
+          по факту действия пользователя, без заглушек); дальше — «Отключить» на карточке. */}
+      <CredentialsDialog
+        key={keysFor?.id ?? "none"}
+        open={keysFor !== null}
+        integration={keysFor ?? effective[0]}
+        onOpenChange={(next) => (next ? null : setKeysFor(null))}
+        onSaved={(name) => {
+          if (keysFor && !keysFor.connected) toggle(keysFor.id, true);
+          setFeedback(`${name}: ключи сохранены, интеграция подключена`);
+        }}
+      />
 
       {/* R5, пункт 1.4: экран «ИИ-провайдера» — конфигурация LLM без правки secrets.json и без перезапуска */}
       {isAdmin ? <AiProviderCard /> : null}
@@ -302,8 +313,6 @@ function IntegrationCard({
 }) {
   const Icon = INTEGRATION_ICON[item.icon] ?? Plug;
   const connected = item.connected;
-  // available — честная пометка из справочника (выводится из реестра адаптеров на сервере).
-  const available = item.available;
   const adapter = adapterOf(item.id);
   // R5, пункт 4 + правка приёмки п.6: канал, настройка которого реализована во вкладке
   // «Настроек» (Telegram, Календари), ведёт туда ОДНОЙ кнопкой — без дублей в шапке.
@@ -326,26 +335,51 @@ function IntegrationCard({
           </div>
         </div>
         <p className="min-h-[34px] text-[13px] text-muted-foreground">{item.desc}</p>
+        {/* П.3.1 этапа 12: кнопки не противоречат статусу. «Не подключено» — только
+            «Настроить» и «Ключи» (ввод ключей; сохранение ключей подключает интеграцию),
+            без «Отключить», без прогонов и без включённой автосинхронизации;
+            «Подключено» — «Отключить», автосинхронизация и прогоны. Одинаково для
+            amoCRM, Bitrix24 и REST API/webhook. */}
         {adapter ? (
           <div className="space-y-1.5">
             <div className="flex min-w-0 flex-wrap gap-1.5">
-              <Button variant="secondary" size="sm" data-testid="integrations-keys" data-int={item.id} onClick={onKeys}>
-                <KeyRound className="size-3.5" aria-hidden />
-                Ключи
-              </Button>
-              <Button variant="secondary" size="sm" data-testid="integrations-check" data-int={item.id} disabled={actionBusy} onClick={() => onAction(item.id, "check")}>
-                Проверить связь
-              </Button>
-              <Button variant="secondary" size="sm" data-testid="integrations-sync" data-int={item.id} disabled={actionBusy} onClick={() => onAction(item.id, "sync")}>
-                Синхронизировать
-              </Button>
+              {connected ? (
+                <>
+                  <Button variant="secondary" size="sm" data-testid="integrations-keys" data-int={item.id} onClick={onKeys}>
+                    <KeyRound className="size-3.5" aria-hidden />
+                    Ключи
+                  </Button>
+                  <Button variant="secondary" size="sm" data-testid="integrations-check" data-int={item.id} disabled={actionBusy} onClick={() => onAction(item.id, "check")}>
+                    Проверить связь
+                  </Button>
+                  <Button variant="secondary" size="sm" data-testid="integrations-sync" data-int={item.id} disabled={actionBusy} onClick={() => onAction(item.id, "sync")}>
+                    Синхронизировать
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <Button variant="secondary" size="sm" data-testid="integrations-setup" data-int={item.id} onClick={onKeys}>
+                    Настроить
+                  </Button>
+                  <Button variant="secondary" size="sm" data-testid="integrations-keys" data-int={item.id} onClick={onKeys}>
+                    <KeyRound className="size-3.5" aria-hidden />
+                    Ключи
+                  </Button>
+                </>
+              )}
             </div>
-            <AutoSyncRow id={item.id} name={item.name} onResult={onAutoSyncResult} />
-            {run ? <RunLine run={run} /> : <p className="text-xs text-muted-foreground">Прогонов ещё не было</p>}
+            {connected ? (
+              <>
+                <AutoSyncRow id={item.id} name={item.name} onResult={onAutoSyncResult} />
+                {run ? <RunLine run={run} /> : <p className="text-xs text-muted-foreground">Прогонов ещё не было</p>}
+              </>
+            ) : (
+              <p className="min-h-[34px] text-xs text-muted-foreground">Для запуска введите ключи — кнопками «Настроить» или «Ключи».</p>
+            )}
           </div>
         ) : null}
-        {/* Футер: справа — единственное действие карточки (тумблер у адаптеров, «Настроить»
-            у каналов из «Настроек»); слева — детали по факту без слова статуса. */}
+        {/* Футер: справа — единственное действие карточки («Отключить» у подключённых; у каналов
+            из «Настроек» — deep-link); слева — детали по факту без слова статуса. */}
         <div className="mt-auto flex min-w-0 items-center justify-between gap-2 border-t border-border pt-3">
           <div className="min-w-0 flex-1">
             <RunDetails status={adapter ? status : null} />
@@ -357,21 +391,18 @@ function IntegrationCard({
                 <ExternalLink className="size-3.5" aria-hidden />
               </Link>
             </Button>
-          ) : (
+          ) : connected ? (
             <Button
               variant="secondary"
               size="sm"
-              aria-label={connected ? `Отключить ${item.name}` : `Подключить ${item.name}`}
+              aria-label={`Отключить ${item.name}`}
               data-testid="integrations-toggle"
               data-int={item.id}
-              disabled={!available}
-              className={cn(!available && "disabled:opacity-100 text-muted-foreground")}
-              title={available ? undefined : "Скоро — адаптер ещё в разработке"}
-              onClick={() => onToggle(item.id, !connected)}
+              onClick={() => onToggle(item.id, false)}
             >
-              {connected ? "Отключить" : "Подключить"}
+              Отключить
             </Button>
-          )}
+          ) : null}
         </div>
       </CardContent>
     </Card>

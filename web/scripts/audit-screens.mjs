@@ -36,7 +36,9 @@ function startServer({ setupCode = false } = {}) {
   server.stderr.on("data", (d) => { serverLog.push(String(d)); });
   return waitReady();
 }
-function stopServer() { if (server) { server.kill(); server = null; } }
+function stopServer() { if (server) { // SIGKILL: next-server переживает SIGTERM при активных коннектах,
+  // а открытые stdio-pipe тогда держат процесс фазы живым и цепочка npm-фаз не переходит дальше
+  server.kill("SIGKILL"); server = null; } }
 async function waitReady() {
   for (let i = 0; i < 160; i++) {
     try { const r = await fetch(BASE + "/overview"); if (r.ok) return; } catch {}

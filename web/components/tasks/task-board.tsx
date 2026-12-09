@@ -51,7 +51,7 @@ export function TaskBoard({
       <div className="overflow-x-auto pb-2" data-testid="tasks-board">
         <div className="grid min-w-max grid-flow-col auto-cols-[minmax(240px,1fr)] items-start gap-3.5">
           {PRIORITIES.map((p) => (
-            <TaskColumn key={p.id} priority={p.id} label={p.label} tone={p.tone} tasks={tasks} onToggle={onToggle} readOnly={readOnly} />
+            <TaskColumn key={p.id} priority={p.id} label={p.label} tasks={tasks} onToggle={onToggle} readOnly={readOnly} />
           ))}
         </div>
       </div>
@@ -67,14 +67,12 @@ export function TaskBoard({
 function TaskColumn({
   priority,
   label,
-  tone,
   tasks,
   onToggle,
   readOnly
 }: {
   priority: TaskPriority;
   label: string;
-  tone: "critical" | "accent" | "muted";
   tasks: readonly Task[];
   onToggle: (task: Task) => void;
   readOnly: boolean;
@@ -90,10 +88,11 @@ function TaskColumn({
     >
       <div className="flex items-center justify-between px-1 pb-2.5 pt-1">
         <span className="section-label inline-flex items-center gap-1.5">
-          <span className={cn("size-1.5 rounded-full", tone === "critical" ? "bg-critical" : tone === "accent" ? "bg-accent" : "bg-muted-foreground")} aria-hidden />
+          {/* П.6 этапа 12: точки приоритетов нейтральные */}
+          <span className="size-1.5 rounded-full bg-muted-foreground" aria-hidden />
           {label}
         </span>
-        <span className="font-data text-xs text-muted-foreground" data-testid="tasks-col-count">
+        <span className="text-xs text-muted-foreground" data-testid="tasks-col-count">
           {items.length}
         </span>
       </div>
