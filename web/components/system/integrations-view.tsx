@@ -12,6 +12,7 @@ import { ErrorState } from "@/components/ui/state";
 import { useAutoSync, useAuthStatus, useCompanyProfile, useIntegrationAction, useIntegrationRuns, useIntegrations, useSaveCompanyProfile, useSetAutoSync } from "@/lib/api/hooks";
 import { CredentialsDialog } from "@/components/system/credentials-dialog";
 import { AiProviderCard } from "@/components/system/ai-provider-card";
+import { AiGatewayCard } from "@/components/system/ai-gateway-card";
 import { NoAccessView } from "@/components/system/no-access";
 import { adapterOf } from "@/lib/integrations/adapters";
 import { managedElsewhere } from "@/lib/integrations/managed";
@@ -182,6 +183,7 @@ export function IntegrationsView() {
 
       {/* R5, пункт 1.4: экран «ИИ-провайдера» — конфигурация LLM без правки secrets.json и без перезапуска */}
       {isAdmin ? <AiProviderCard /> : null}
+      {isAdmin ? <AiGatewayCard /> : null}
 
       <p className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
         <Plug className="size-3.5" aria-hidden />

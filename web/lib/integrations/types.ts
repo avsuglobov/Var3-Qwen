@@ -246,6 +246,60 @@ export const aiBlockSchema = z.object({
 });
 export type AiBlock = z.infer<typeof aiBlockSchema>;
 
+/** Промпт 2.1: протокол вызова LLM-провайдера. "zai" — SDK z-ai-web-dev-sdk (legacy-режим этапа 16). */
+export const aiProviderProtocol = z.enum(["openai-compatible", "anthropic", "yandex-gpt", "zai"]);
+export type AiProviderProtocol = z.infer<typeof aiProviderProtocol>;
+
+/** Промпт 2.1: юрисдикция / контур данных провайдера (152-ФЗ для РФ, локальный сервер — без внешних передач). */
+export const aiJurisdiction = z.enum(["ru", "cn", "us-eu", "local"]);
+export type AiJurisdiction = z.infer<typeof aiJurisdiction>;
+
+/**
+ * Профиль подключённого LLM-провайдера (Промпт 2.1). API-ключ хранится строго в зашифрованном
+ * блоке секретов воркспейса (.data/secrets-ws/<workspaceId>.json), в браузер уходит только маска.
+ */
+export const aiProviderProfileSchema = z.object({
+  id: z.string().max(60),
+  /** Название профиля, например «YandexGPT Продакшн», «DeepSeek API», «Локальный Ollama». */
+  name: z.string().max(120),
+  protocol: aiProviderProtocol,
+  /** Произвольный адрес эндпоинта; не нужен только для протокола "zai" (SDK сам знает адрес). */
+  baseUrl: z.string().max(500).optional(),
+  apiKey: z.string().max(2000).optional(),
+  /** Свободный ввод названия модели + подсказки популярных моделей (datalist в UI). */
+  model: z.string().max(120).optional(),
+  jurisdiction: aiJurisdiction.default("us-eu"),
+  /**
+   * Тумблер «Обезличивать ПДн перед отправкой во внешний LLM»; не задан — автоматически:
+   * юрисдикция ru/local → выключено, cn/us-eu → включено (данные уходят за рубеж).
+   */
+  piiScrubbing: z.boolean().optional(),
+  /** YandexGPT: идентификатор каталога (x-folder-id / modelUri gpt://{folderId}/{model}). */
+  yandexFolderId: z.string().max(120).optional()
+});
+export type AiProviderProfile = z.infer<typeof aiProviderProfileSchema>;
+
+/**
+ * Мульти-провайдерный шлюз воркспейса (Промпт 2.1): список подключённых провайдеров,
+ * основной и резервный (fallback на 429/5xx/таймаут), таймаут и суточные квоты на воркспейс.
+ * Блок лежит в зашифрованных секретах воркспейса; его нет — используется legacy-блок ai
+ * (обратная совместимость этапа 16).
+ */
+export const aiGatewaySchema = z.object({
+  providers: z.array(aiProviderProfileSchema).max(20),
+  /** Основной провайдер; не задан — первый из списка. */
+  primaryId: z.string().max(60).optional(),
+  /** Резервный провайдер — автоматический переход при отказе основного (429/5xx/таймаут). */
+  fallbackId: z.string().max(60).optional(),
+  /** Таймаут одной попытки вызова провайдера, мс (по умолчанию 30 с). */
+  timeoutMs: z.number().int().min(1000).max(120_000).default(30_000),
+  /** Суточный лимит запросов на воркспейс (защита бюджета). */
+  maxRequestsPerDay: z.number().int().min(1).max(1_000_000).default(500),
+  /** Суточный лимит токенов на воркспейс (prompt + completion). */
+  maxTokensPerDay: z.number().int().min(1000).max(100_000_000).default(500_000)
+});
+export type AiGateway = z.infer<typeof aiGatewaySchema>;
+
 /** Настройки уведомлений (этап 20): SMTP-сервер и тумблеры событий — вне снимка и экспорта. */
 export const smtpConfigSchema = z.object({
   host: z.string().min(1).max(200),
@@ -524,6 +578,8 @@ export const credentialsFileSchema = z.object({
   auth: authBlockSchema.optional(),
   /** LLM-провайдер AI-сотрудников (этап 16): ключ вне снимка, экспорта и клиента; блока нет — демо-ответы. */
   ai: aiBlockSchema.optional(),
+  /** Мульти-провайдерный шлюз (Промпт 2.1): профили провайдеров, fallback, квоты — в секретах воркспейса. */
+  aiGateway: aiGatewaySchema.optional(),
   /** Уведомления (этап 20): SMTP, тумблеры событий и последняя ошибка отправки. */
   notifications: notificationsBlockSchema.optional(),
   /** Почтовый канал (этап 21): учётные записи IMAP/SMTP, интервал опроса, курсоры папок. */

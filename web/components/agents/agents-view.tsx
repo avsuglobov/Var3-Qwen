@@ -8,7 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/state";
-import { useAgents, useChannels, useFunnels } from "@/lib/api/hooks";
+import { useAgents, useAuthStatus, useChannels, useFunnels } from "@/lib/api/hooks";
+import { AiTracesCard } from "@/components/agents/ai-traces-card";
 import type { Agent } from "@/lib/schemas";
 
 /** Раздел «AI-сотрудники» (этап 3, группа 1): список команды и мастер создания. Состояния loading/empty/error/success. */
@@ -16,6 +17,9 @@ export function AgentsView() {
   const agents = useAgents();
   const channels = useChannels();
   const funnels = useFunnels();
+  const authQ = useAuthStatus();
+  // Журнал трассировки ИИ (Промпт 2.1) — только admin; открытый режим демо/e2e — как admin.
+  const isAdmin = authQ.data?.mode === "open" || authQ.data?.user?.role === "admin";
   const [wizardOpen, setWizardOpen] = useState(false);
 
   const funnelName = (agent: Agent) =>
@@ -51,6 +55,8 @@ export function AgentsView() {
           ))}
         </div>
       )}
+
+      {isAdmin ? <AiTracesCard /> : null}
 
       <AgentWizard open={wizardOpen} onOpenChange={setWizardOpen} agents={data} channels={channels.data ?? []} />
     </div>

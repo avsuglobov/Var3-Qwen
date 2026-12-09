@@ -1359,7 +1359,17 @@ export function useAiStatus() {
   return useQuery({
     queryKey: qk.aiConfig,
     queryFn: () =>
-      integrationFetch<{ configured: boolean; provider: string | null; model: string | null; baseUrl: string | null; apiKeyMask: string | null }>("/api/ai/status")
+      integrationFetch<{
+        configured: boolean;
+        provider: string | null;
+        model: string | null;
+        baseUrl: string | null;
+        apiKeyMask: string | null;
+        /** Промпт 2.1: шлюз воркспейса (профили с масками ключей, fallback, лимиты). */
+        gateway: AiGatewayView | null;
+        /** Расход за текущие сутки (квоты воркспейса). */
+        usageToday: { date: string; requests: number; promptTokens: number; completionTokens: number; totalTokens: number };
+      }>("/api/ai/status")
   });
 }
 
@@ -1373,6 +1383,78 @@ export function useSaveAiConfig() {
         body: JSON.stringify(body)
       }),
     onSettled: () => void qc.invalidateQueries({ queryKey: qk.aiConfig })
+  });
+}
+
+/** Представление профиля шлюза в браузере (ключ — только маской). */
+export interface AiGatewayProfileView {
+  id: string;
+  name: string;
+  protocol: "openai-compatible" | "anthropic" | "yandex-gpt" | "zai";
+  baseUrl: string | null;
+  model: string | null;
+  jurisdiction: "ru" | "cn" | "us-eu" | "local";
+  apiKeyMask: string | null;
+  piiScrubbing: boolean;
+  piiScrubbingExplicit: boolean | null;
+  yandexFolderId: string | null;
+}
+
+/** Представление шлюза воркспейса в браузере (Промпт 2.1). */
+export interface AiGatewayView {
+  providers: AiGatewayProfileView[];
+  primaryId: string | null;
+  fallbackId: string | null;
+  timeoutMs: number;
+  maxRequestsPerDay: number;
+  maxTokensPerDay: number;
+}
+
+/** Сохранение шлюза воркспейса (admin): пустой apiKey профиля — оставить прежний ключ. */
+export function useSaveAiGateway() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (gateway: {
+      providers: Array<Partial<AiGatewayProfileView> & { name: string; protocol: AiGatewayProfileView["protocol"] } & ({ apiKey?: string } | { apiKey?: string })>;
+      primaryId?: string;
+      fallbackId?: string;
+      timeoutMs?: number;
+      maxRequestsPerDay?: number;
+      maxTokensPerDay?: number;
+    }) =>
+      integrationFetch<{ configured: boolean; gateway: AiGatewayView | null }>("/api/ai/config", {
+        method: "PUT",
+        body: JSON.stringify({ gateway })
+      }),
+    onSettled: () => void qc.invalidateQueries({ queryKey: qk.aiConfig })
+  });
+}
+
+/** Запись трассировки вызовов ИИ (admin, Промпт 2.1): метаданные вызовов без текстов сообщений. */
+export interface AiTraceView {
+  id: string;
+  ts: number;
+  agentId: string | null;
+  conversationId: string | null;
+  provider: string | null;
+  model: string | null;
+  fallback: boolean;
+  sourceIds: string[];
+  promptTokens: number;
+  completionTokens: number;
+  totalTokens: number;
+  latencyMs: number;
+  status: "success" | "error" | "quota_exceeded";
+  error?: string;
+}
+
+export function useAiTraces() {
+  return useQuery({
+    queryKey: ["ai-traces"] as const,
+    queryFn: () =>
+      integrationFetch<{ traces: AiTraceView[]; usageToday: { date: string; requests: number; promptTokens: number; completionTokens: number; totalTokens: number }; limits: { maxRequestsPerDay: number; maxTokensPerDay: number } }>(
+        "/api/ai/traces"
+      )
   });
 }
 
