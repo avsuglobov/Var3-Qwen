@@ -2,21 +2,26 @@ import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { exportSnapshotWithPrefs, importSnapshotWithPrefs } from "@/lib/server/prefs";
+import { listWsSecretsIds, secretsPath, wsSecretsPath } from "@/lib/server/secrets";
+import { runWithWorkspace, runWithoutWorkspace } from "@/lib/server/workspaces/context";
 
 /**
- * Резервные копии (этап 29): снимок данных (api.data.exportJSON — работает и для файлового,
- * и для БД-драйвера) + secrets.json (ключи и auth — права 0600, вне снимка и экспорта) в
- * .data/backups/. Расписание — тикер раз в минуту: если с последней копии прошло ≥24 ч,
- * создаётся новая; максимум 5 копий, старые удаляются (ротация). Формат копии — {version, time,
- * snapshot, secrets} одним JSON-файлом. R4B (пункт 1.5): рядом с JSON-копией создаётся и
- * физический бэкап БД db-backup-<ts>.sqlite (better-sqlite3 db.backup — консистентный
- * онлайн-бэкап; драйвер без поддержки, например файловый, — пропускается молча).
- * ВАЖНО: копия содержит зашифрованный secrets.json, но НЕ содержит master.key — храните
- * master.key отдельно (AIWS_MASTER_KEY); без него восстановить ключи интеграций нельзя.
+ * Резервные копии (этап 29 → Промпт 1.1, Шаг 2/3): два уровня изоляции.
+ *
+ * СИСТЕМНЫЙ бэкап (createBackup, .data/backups/, только системный суперадмин —
+ * guardSystemApi в маршрутах): снимок default-данных (вне workspace-контекста), общий
+ * secrets.json и зашифрованные файлы секретов ВСЕХ арендаторов .data/secrets-ws/<id>.json
+ * (идут на диске уже шифротекстом и копируются как есть) + физическая копия БД (R4B) —
+ * дамп содержит данные всех компаний. Расписание — тикер раз в минуту: ≥24 ч с последней
+ * копии; максимум 5 копий (ротация). ВАЖНО: копия содержит шифротекст секретов, но НЕ
+ * master.key — храните его отдельно (AIWS_MASTER_KEY); без него восстановить ключи нельзя.
+ *
+ * ВОРКСПЕЙС-копия (createWorkspaceBackup, .data/backups/ws/<workspaceId>/, admin этого
+ * workspace — /api/backups/workspace): ТОЛЬКО снимок данных текущего workspaceId. Файлы
+ * секретов (secrets.json, secrets-ws/*) и данные других компаний в копию не попадают никогда.
+ *
  * Восстановление (POST /api/backups/restore) прогоняет снимок через api.data.importJSON —
- * валидные коллекции заменяются, битые отбрасываются; secrets.json восстановлением
- * не трогается (текущая сессия и ключи интеграций остаются живыми), копия секретов лежит
- * в файле для ручного восстановления при потере.
+ * валидные коллекции заменяются, битые отбрасываются; секреты восстановлением не трогаются.
  */
 
 const BACKUP_INTERVAL_MS = 24 * 60 * 60 * 1000;
@@ -61,25 +66,35 @@ function backupFilePath(): string {
 }
 
 /**
- * Создать копию: снимок данных из store (работает для любого драйвера) + secrets.json
- * (в копии он зашифрован, но master.key в копию НЕ попадает — хранить отдельно, см. шапку
- * модуля) + физический бэкап БД для SQLite-драйвера (R4B). Возвращает имя JSON-копии.
+ * Создать СИСТЕМНУЮ копию: снимок default-данных из store (вне workspace-контекста —
+ * работает для любого драйвера) + secrets.json + зашифрованные секреты всех workspace + 
+ * физическая копия БД (дамп данных всех компаний). Возвращает имя JSON-копии.
  */
 export async function createBackup(reason: "schedule" | "manual"): Promise<string | null> {
   let snapshot: string;
   try {
-    snapshot = await exportSnapshotWithPrefs(); // снимок + USER_PREFS: раскладка меню переживает восстановление
+    snapshot = await runWithoutWorkspace(() => exportSnapshotWithPrefs()); // default + USER_PREFS, вне арендаторов
   } catch {
     return null; // store недоступен — копировать нечего
   }
   fs.mkdirSync(backupsDir(), { recursive: true });
-  const secretsPath = path.join(dataDir(), "secrets.json");
+  // Секреты на диске уже зашифрованы (конверт {encrypted:true,v:1} — secrets.ts) — копируем как есть.
+  const secretsWs: Record<string, string> = {};
+  for (const id of listWsSecretsIds()) {
+    try {
+      secretsWs[id] = fs.readFileSync(wsSecretsPath(id), "utf8");
+    } catch {
+      /* файл исчез между листингом и чтением — пропускаем */
+    }
+  }
   const payload = {
     version: 1,
+    scope: "system" as const,
     reason,
     time: Date.now(),
     snapshot,
-    secrets: fs.existsSync(secretsPath) ? fs.readFileSync(secretsPath, "utf8") : null
+    secrets: fs.existsSync(secretsPath()) ? fs.readFileSync(secretsPath(), "utf8") : null,
+    secretsWs
   };
   const file = backupFilePath();
   fs.writeFileSync(file, JSON.stringify(payload), { mode: 0o600 });
@@ -162,4 +177,43 @@ export function backupLastError(): string | undefined {
 
 export function backupIntervalMs(): number {
   return BACKUP_INTERVAL_MS;
+}
+
+/* ----------------------------------------------------- воркспейс-копии (Шаг 2/3) */
+
+function wsBackupsDir(workspaceId: string): string {
+  return path.join(dataDir(), "backups", "ws", workspaceId);
+}
+
+/** Список воркспейс-копий текущего арендатора: имя, время, размер. Новые сверху. */
+export function listWorkspaceBackups(workspaceId: string): { file: string; time: number; sizeBytes: number }[] {
+  const dir = wsBackupsDir(workspaceId);
+  if (!fs.existsSync(dir)) return [];
+  return fs
+    .readdirSync(dir)
+    .filter((f) => f.startsWith("backup-") && f.endsWith(".json"))
+    .map((f) => {
+      const st = fs.statSync(path.join(dir, f));
+      return { file: f, time: st.mtimeMs, sizeBytes: st.size };
+    })
+    .sort((a, b) => b.time - a.time);
+}
+
+/**
+ * Копия ОДНОГО workspace (Промпт 1.1, Шаг 2/3): снимок данных текущего workspaceId
+ * (exportSnapshotWithPrefs под runWithWorkspace) — и ничего больше. Файлы секретов
+ * (.data/secrets.json, .data/secrets-ws/*) и данные других компаний в копию не попадают
+ * никогда по построению: секреты живут вне снимка, контекст ограничивает выборку арендатором.
+ */
+export async function createWorkspaceBackup(workspaceId: string, reason: "manual" = "manual"): Promise<string> {
+  const snapshot = await runWithWorkspace(workspaceId, () => exportSnapshotWithPrefs());
+  const dir = wsBackupsDir(workspaceId);
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, `backup-${Date.now()}-${randomUUID().slice(0, 6)}.json`);
+  const payload = { version: 1, scope: "workspace" as const, workspaceId, reason, time: Date.now(), snapshot };
+  fs.writeFileSync(file, JSON.stringify(payload), { mode: 0o600 });
+  // Ротация: те же BACKUP_KEEP копий, каталог каждого арендатора независимо.
+  const all = listWorkspaceBackups(workspaceId);
+  for (const old of all.slice(BACKUP_KEEP)) fs.rmSync(path.join(dir, old.file), { force: true });
+  return path.basename(file);
 }

@@ -15,6 +15,19 @@ export async function register(): Promise<void> {
     // production генерируется, печатается в консоль и пишется в .data/setup-token (0600).
     const { ensureSetupCode } = await import("@/lib/server/setup-token");
     ensureSetupCode();
+    // Промпт 1.1 (Шаг 2/3): политика мастер-ключа секретов — production без AIWS_MASTER_KEY
+    // получает чёткое предупреждение, AIWS_REQUIRE_MASTER_KEY=1 блокирует старт; затем
+    // автомиграция открытых/legacy файлов секретов (secrets.json и secrets-ws/*) в конверт
+    // {encrypted:true,v:1}, если ключ задан (работающая установка переводится при старте).
+    const { ensureMasterKeyPolicy } = await import("@/lib/server/crypto");
+    ensureMasterKeyPolicy();
+    try {
+      const { migrateSecretsFiles } = await import("@/lib/server/secrets");
+      const migrated = migrateSecretsFiles();
+      if (migrated.length > 0) console.log(`[secrets] автомиграция на шифрование: ${migrated.length} файл(ов)`);
+    } catch (e) {
+      console.warn("[secrets] автомиграция файлов секретов не выполнена:", e instanceof Error ? e.message : e);
+    }
     const { startAutoSync } = await import("@/lib/server/auto-sync");
     startAutoSync();
     const { startMailPoller } = await import("@/lib/server/mail/poller");
