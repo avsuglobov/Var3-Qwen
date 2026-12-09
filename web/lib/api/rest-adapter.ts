@@ -34,7 +34,9 @@ async function toApiError(res: Response): Promise<ApiError> {
   }
   const code = isRecord(body) && isApiErrorCode(body["code"]) ? body["code"] : (CODE_BY_STATUS[res.status] ?? "unavailable");
   const message = isRecord(body) && typeof body["message"] === "string" ? body["message"] : `Сервис вернул ошибку ${res.status}`;
-  return new ApiError(code, message);
+  // Машиночитаемая причина (Промпт 2.2), например "ai_not_configured" у 503 шлюза.
+  const detail = isRecord(body) && typeof body["detail"] === "string" ? body["detail"] : undefined;
+  return new ApiError(code, message, detail);
 }
 
 async function request(path: string, init?: RequestInit, allow404 = false): Promise<Response> {

@@ -3,12 +3,14 @@ import { ApiError } from "@/lib/api/types";
 import { mailCategory, type Email } from "@/lib/schemas";
 import { createAiProvider, type AiMessage, type AiProvider } from "@/lib/server/ai/provider";
 import { readAiBlock } from "@/lib/server/secrets";
+import { forbidScriptedFallback } from "@/lib/server/ai/production-guard";
 
 /**
  * AI-функции писем (этап 21, решение пользователя — все три): саммари треда, классификация
  * (спам / продажи / поддержка / другое), черновик ответа в заданном тоне. Провайдер — адаптер
- * этапа 16 (блок ai в secrets.json); провайдер не настроен — честный scripted-fallback с
- * пометкой источника «scripted» (маркер «демо», не убирается). Сбой провайдера —
+ * этапа 16 (блок ai в secrets.json); провайдер не настроен — в dev/демо честный scripted-fallback с
+ * пометкой источника «scripted» (маркер «демо», не убирается); в продакшене (Промпт 2.2) заглушка
+ * запрещена — честная 503 ai_not_configured + handoff «Требует человека». Сбой провайдера —
  * ApiError("unavailable"), ответ не выдумывается.
  */
 
@@ -68,7 +70,12 @@ function scriptedResult(action: MailAiAction, email: Email): MailAiResult {
 /** Вызов AI-функции письма; deps.providerFactory инъектируется в unit-тестах (без сети и затрат). */
 export async function mailAi(action: MailAiAction, email: Email, tone: MailAiTone | null, deps: { providerFactory?: (config: import("@/lib/integrations/types").AiBlock) => AiProvider } = {}): Promise<MailAiResult> {
   const config = readAiBlock();
-  if (!config) return scriptedResult(action, email);
+  if (!config) {
+    // Промпт 2.2: в продакшене scripted-заглушка запрещена — честная 503 ai_not_configured
+    // + handoff «Требует человека» (колокольчик). В dev/демо — прежний scripted-ответ.
+    forbidScriptedFallback(`ИИ-функция писем «${action}»`);
+    return scriptedResult(action, email);
+  }
 
   const messages: AiMessage[] = [
     { role: "system", content: systemPrompt(action, tone) },

@@ -21,6 +21,7 @@
     "e2e:dialogs": "node e2e/dialogs.check.mjs",
     "e2e:crm": "node e2e/crm.check.mjs",
     "gen:seed": "node scripts/gen-seed.mjs",
+    "eval:ai": "node scripts/eval-ai.mjs",
     "e2e:leads": "node e2e/leads.check.mjs",
     "e2e:docs": "node e2e/documents.check.mjs",
     "e2e:tasks": "node e2e/tasks.check.mjs",

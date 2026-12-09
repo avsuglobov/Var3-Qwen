@@ -5,6 +5,7 @@ import type { AiBlock, AiProviderProfile } from "@/lib/integrations/types";
 import { DEFAULT_WORKSPACE_ID, currentWorkspaceId } from "@/lib/server/workspaces/context";
 import { readAiBlock, readAiGatewayBlock } from "@/lib/server/secrets";
 import { emitEvent } from "@/lib/server/events/bus";
+import { forbidScriptedFallback } from "@/lib/server/ai/production-guard";
 import {
   createAiProvider,
   completeWithProfile,
@@ -280,6 +281,9 @@ export async function runGateway(messages: AiMessage[], ctx: GatewayCallContext 
     }
     if (!legacy) {
       recordTrace("error", ctx, { latencyMs: Date.now() - started, error: "LLM-провайдер не настроен" });
+      // Промпт 2.2: в продакшене никакой scripted-заглушки — честная 503 ai_not_configured
+      // + handoff «Требует человека» (колокольчик менеджеру). В dev/демо — прежнее сообщение.
+      forbidScriptedFallback("генерация ответа AI-сотрудника", { agentId: ctx.agentId ?? null, conversationId: ctx.conversationId ?? null });
       throw new ApiError("unavailable", "Ответы ИИ в разработке — подключите LLM-провайдера (Настройки → API, блок ai в secrets.json)");
     }
     const provider = createAiProvider(legacy, { fetchImpl: ctx.fetchImpl, sdkFactory: ctx.sdkFactory });
