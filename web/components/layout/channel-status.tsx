@@ -54,12 +54,16 @@ export function ChannelStatusDot() {
     { key: "crm", label: ru.status.channelCrm, item: indicators.status.crm }
   ];
 
-  // Короткий статус строки: полная причина — в title (как в прежних пилюлях сайдбара R6).
+  // Короткий статус строки (п.2.2 этапа 13): тот же словарь, что у статусов интеграций —
+  // «Не настроено» / «Подключено» / «Ошибка» («Нет данных», когда журнал ещё не загружен).
+  // Полная причина и время — в title строки (как в прежних пилюлях сайдбара R6).
   const stateText = (item: NavStatusItem | null): string => {
     if (!item || item.state === "unknown") return ru.status.stateUnknown;
     if (item.state === "ok") return ru.status.stateOk;
     if (item.state === "error") return ru.status.stateError;
-    return item.reason.includes(ru.status.stateNotConfigured.toLowerCase()) ? ru.status.stateNotConfigured : ru.status.stateIdle;
+    // idle/stale — связь не подтверждена свежей проверкой: не подключено (причина в title
+    // различает «Не настроено» и «Ключи введены, связь не проверялась»)
+    return ru.status.stateIdle;
   };
   const dotClass = (item: NavStatusItem | null): string => {
     if (item?.state === "ok") return "bg-foreground";
@@ -72,6 +76,8 @@ export function ChannelStatusDot() {
       <button
         type="button"
         className="transition-ui flex size-9 items-center justify-center rounded-sm outline-offset-2 hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+        // П.2.2 этапа 13: подсказка «Состояние каналов» при наведении (title) + aria-label
+        title={ru.status.title}
         aria-label={ru.status.title}
         aria-expanded={open}
         aria-haspopup="dialog"

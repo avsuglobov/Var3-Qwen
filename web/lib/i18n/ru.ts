@@ -57,9 +57,11 @@ export const ru = {
     channelTelegram: "Telegram",
     channelMail: "Почта",
     channelCrm: "CRM",
-    stateOk: "Связь OK",
+    // П.2.2 этапа 13: короткие статусы поповера согласованы со статусами интеграций —
+    // «Не настроено» / «Подключено» / «Ошибка» (полная причина осталась в title строки)
+    stateOk: "Подключено",
     stateError: "Ошибка",
-    stateIdle: "Не проверялась",
+    stateIdle: "Не настроено",
     stateNotConfigured: "Не настроено",
     stateUnknown: "Нет данных"
   },
