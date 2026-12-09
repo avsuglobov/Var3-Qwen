@@ -1,5 +1,8 @@
 # AI Workspace — Next.js (этапы 1–11: каркас, данные, все 16 разделов, REST-бэкенд, a11y-аудит, «Скоро» закрыты, обмен с внешними сервисами, OAuth-выдача и автообновление токенов)
 
+[![CI](https://github.com/avsuglobov/Var3-Qwen/actions/workflows/ci.yml/badge.svg)](https://github.com/avsuglobov/Var3-Qwen/actions/workflows/ci.yml)
+[![UI-аудит](https://github.com/avsuglobov/Var3-Qwen/actions/workflows/ui-audit.yml/badge.svg)](https://github.com/avsuglobov/Var3-Qwen/actions/workflows/ui-audit.yml)
+
 > **[ПРОМТ ПРОДОЛЖЕНИЯ — не удалять]** Полный промт для нового чата (этапы 16–20, прод-контур) хранится в корне репозитория: [continuation-prompt.md](../continuation-prompt.md). Версия от 2026-11-27.
 
 Новое приложение строится рядом со статическим прототипом (`../download`), который служит живой спецификацией (вариант C из `../MIGRATION.md`).
@@ -43,6 +46,35 @@ npm run build && npm start
 Счётчики проверок в таблице — по факту последнего полного прогона (после правок приёмки п.1–8: один полный прогон e2e — 18/18 наборов зелёные; новые проверки правок добавлялись в наборы, счётчики синхронизированы).
 
 Для `e2e` нужен Chromium (`npx playwright install chromium`). Переменные: `BASE_URL` (использовать свой сервер), `PORT`, `CHROMIUM_PATH`, `CHROMIUM_ARGS`, `PLAYWRIGHT_MODULE`.
+
+## CI (GitHub Actions, Промпт 3.1)
+
+Каждый push в `main` и каждый PR в `main` проверяются двумя workflow-файлами в `.github/workflows/`.
+
+**ci.yml — основной пайплайн**, два независимых job:
+
+| Job | Что делает |
+|---|---|
+| `quality-and-tests` | поднимает сервис `postgres:16-alpine` (healthcheck `pg_isready`); Node 22 с кешем npm; `npm ci`; `npm run check` (typecheck + lint + vitest + check:colors — тесты `postgres-tenancy.test.ts` на реальной БД через `DATABASE_URL=postgresql://aiws:aiws@127.0.0.1:5432/aiws`); `npm run eval:ai -- --dry-run` (проверка стенда оценки качества AI на мок-шлюзе); `npm run build` с `AIWS_DB_DRIVER=postgres` и `NODE_ENV=production` (production-сборка не должна ломаться) |
+| `security-e2e` | Playwright Chromium (`npx playwright install --with-deps chromium`); `npm run build`; наборы `e2e:security-r4`, `e2e:security-r4b`, `e2e:security-r5` |
+
+**ui-audit.yml — визуальный аудит** (`npm run audit:screens`):
+
+| Режим | Когда | Что гоняет |
+|---|---|---|
+| быстрый (`p1`) | `pull_request` при изменении UI-файлов (`web/app/**`, `web/components/**`, `web/lib/i18n/**`, `web/lib/nav*.ts`, `web/lib/config.ts`, скрипты аудита) | `node scripts/audit-phases.mjs --phase=p1` + `python3 scripts/audit-post.py` |
+| полный (`full`) | вручную (`workflow_dispatch` с выбором `p1`/`full`) и по ночному расписанию (cron 21:00 UTC) | `npm run audit:screens` (build + фазы p1a…p5 + пост-обработка) |
+
+Артефакты прогона (`findings.md`, `coverage.md`, `manifest.csv`, `audit-index.pdf`) выгружаются в Actions Artifacts, сводка находок публикуется в Step Summary джоба. Фазу аудита можно передавать и локально: `node scripts/audit-phases.mjs --phase=p1`, `AUDIT_PHASES=p1 node scripts/audit-phases.mjs` или позиционно, как раньше.
+
+**Локальная проверка перед PR** (в `web/`, тот же набор, что гоняет CI):
+
+```bash
+npm run check                     # typecheck + lint + vitest + check:colors
+npm run eval:ai -- --dry-run      # стенд eval:ai на мок-шлюзе
+npm run build                     # прод-сборка (с PostgreSQL: AIWS_DB_DRIVER=postgres + DATABASE_URL)
+node scripts/audit-phases.mjs --phase=p1 && python3 scripts/audit-post.py   # быстрый UI-аудит
+```
 
 ## Структура
 

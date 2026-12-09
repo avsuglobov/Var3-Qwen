@@ -108,6 +108,63 @@ C += ["", "## Примечания",
       "- viewer: «Интеграции»/«Настройки» скрыты из меню; прямые заходы — state=forbidden-attempt; API интеграций для viewer — 403"]
 (OUT / "coverage.md").write_text("\n".join(C), encoding="utf-8")
 
+# audit-index.pdf (Промпт 3.1): компактный индекс прогона для выгрузки в CI-артефакты —
+# итоги по severity и перечень всех снимков. Только Pillow (уже нужен для pairs): страницы
+# рисуются как изображения и сохраняются напрямую в PDF. Шрифт — DejaVuSans (кириллица,
+# есть на ubuntu-latest); без него — load_default с транслитерацией.
+from PIL import ImageFont
+
+def _font(size):
+    for p in ("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"):
+        try:
+            return ImageFont.truetype(p, size)
+        except OSError:
+            continue
+    return ImageFont.load_default()
+
+_FONT_TTF = _font(12).__class__.__name__ == "FreeTypeFont"
+_TRANLIT = { "а":"a","б":"b","в":"v","г":"g","д":"d","е":"e","ё":"e","ж":"zh","з":"z","и":"i","й":"y","к":"k","л":"l","м":"m","н":"n","о":"o","п":"p","р":"r","с":"s","т":"t","у":"u","ф":"f","х":"h","ц":"c","ч":"ch","ш":"sh","щ":"sch","ъ":"","ы":"y","ь":"","э":"e","ю":"yu","я":"ya" }
+
+def _t(s):
+    s = str(s)
+    return s if _FONT_TTF else "".join(_TRANLIT.get(ch, ch) for ch in s)
+
+def write_index_pdf():
+    W, H, M, LH = 1240, 1600, 48, 26
+    title_font, body_font, small_font = _font(30), _font(17), _font(14)
+    total = sum(len(v) for v in groups.values())
+    phases = sorted(f.stem.replace("manifest-", "") for f in STATE.glob("manifest-*.json"))
+    pages, y = [[]], 0
+
+    def line(txt, font=body_font, dy=LH):
+        nonlocal y
+        pages[-1].append((txt, font, y))
+        y += dy
+        if y > H - M - 10:
+            pages.append([]); y = 0
+
+    line("AI Workspace — индекс аудита-съёмки (audit-index)", title_font, 44)
+    line(f"Снимков в manifest: {len(rows)} · находок: критично {len(groups['критично'])}, важно {len(groups['важно'])}, мелочь {len(groups['мелочь'])} (всего {total})", body_font, 34)
+    line(f"Фазы прогона: {', '.join(phases) or '—'} · детали: findings.md / coverage.md / manifest.csv", body_font, 34)
+    line("", body_font, 12)
+    for r in sorted(rows, key=lambda x: x["nn"]):
+        s_ = sev(r)
+        line(f"#{r['nn']:>3}  [{(s_ or 'ok'):>8}]  {_t(r['section'])} · {_t(r['name'])}  ({r['theme']}, {r['size']}, {r['role']}, env {r['env']})", small_font, 22)
+    while len(pages) > 1 and not pages[-1]:
+        pages.pop()
+    imgs = []
+    for pl in pages:
+        img = Image.new("RGB", (W, H), (252, 252, 252))
+        d_ = ImageDraw.Draw(img)
+        for txt, font, yy in pl:
+            d_.text((M, M + yy), txt, fill=(25, 25, 25), font=font)
+        imgs.append(img)
+    if imgs:
+        imgs[0].save(OUT / "audit-index.pdf", "PDF", resolution=150, save_all=True, append_images=imgs[1:])
+        print("audit-index.pdf:", len(imgs), "стр.")
+
+write_index_pdf()
+
 # pairs
 PAIRS.mkdir(exist_ok=True)
 by_key = {}
@@ -148,7 +205,7 @@ print("pairs:", made)
 # архивы
 for z in OUT.glob("aiws-audit-*.zip"): z.unlink()
 with zipfile.ZipFile(OUT / "aiws-audit-docs.zip", "w", zipfile.ZIP_DEFLATED) as z:
-    for f in ["manifest.csv", "manifest.json", "findings.md", "coverage.md", "README.md"]:
+    for f in ["manifest.csv", "manifest.json", "findings.md", "coverage.md", "audit-index.pdf", "README.md"]:
         if (OUT / f).exists(): z.write(OUT / f, f)
 with zipfile.ZipFile(OUT / "aiws-audit-pairs.zip", "w", zipfile.ZIP_DEFLATED) as z:
     for p in sorted(PAIRS.rglob("*.png")): z.write(p, str(p.relative_to(OUT)))

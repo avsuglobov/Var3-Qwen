@@ -1,6 +1,9 @@
 /* audit-screens.mjs — инвентаризация и скриншоты AI Workspace для внешнего UI-аудита.
    Только чтение: код продукта не меняется; результаты в audit-output/ (в git не коммитится).
    Фазы: node scripts/audit-screens.mjs p1|p2|p3|p4|p5|post  (сборка должна быть свежей: npm run build)
+   Промпт 3.1: фазу можно задать и флагом --phase=p1 или переменной AUDIT_PHASES=p1
+   (приоритет: позиционный аргумент → --phase= → AUDIT_PHASES → p1; поведение полного
+   прогона npm run audit:screens не меняется — там фазы передаются позиционно).
    Отчёт по правилам съёмки — см. coverage.md и README в aiws-audit-docs.zip. */
 import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
@@ -17,7 +20,17 @@ const BASE = `http://127.0.0.1:${PORT}`;
 const AXE_PATH = createRequire(path.join(ROOT, "package.json")).resolve("axe-core/axe.min.js");
 const SECRETS = path.join(ROOT, ".data", "secrets.json");
 
-const PHASE = (process.argv[2] || "p1").toLowerCase();
+/* Промпт 3.1: позиционный аргумент (как раньше), затем --phase=p1, затем AUDIT_PHASES=p1. */
+function resolvePhase(argv) {
+  const positional = argv[2];
+  const flag = argv.find((a) => typeof a === "string" && a.startsWith("--phase="));
+  if (flag) return flag.slice("--phase=".length).toLowerCase();
+  if (positional) return String(positional).toLowerCase();
+  const env = process.env.AUDIT_PHASES?.trim().toLowerCase();
+  if (env) return env.split(",")[0].trim();
+  return "p1";
+}
+const PHASE = resolvePhase(process.argv);
 mkdirSync(STATE, { recursive: true });
 
 const FIXED_DATE = "2026-12-04T10:30:00";
