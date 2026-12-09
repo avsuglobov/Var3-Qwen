@@ -16,6 +16,11 @@ services:
       AIWS_DB_DRIVER: sqlite
       # AIWS_DB_DRIVER: postgres
       # DATABASE_URL: postgresql://aiws:aiws@postgres:5432/aiws
+      # Мастер-ключ шифрования секретов (Промпт 1.1, Шаг 2/3). Генерация: openssl rand -hex 32.
+      # Задайте в .env рядом с compose (читается автоматически) или в менеджере секретов;
+      # в production без ключа сервер предупреждает, AIWS_REQUIRE_MASTER_KEY=1 блокирует старт.
+      AIWS_MASTER_KEY: ${AIWS_MASTER_KEY:-}
+      AIWS_REQUIRE_MASTER_KEY: ${AIWS_REQUIRE_MASTER_KEY:-}
     volumes:
       # всё изменяемое состояние: база .data/db.sqlite3 (+WAL), secrets.json с ключами и учётными записями, журнал интеграций
       - ./.data:/app/.data

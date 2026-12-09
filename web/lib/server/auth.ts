@@ -402,6 +402,30 @@ export function guardApi(req: Request, required?: "admin" | "manager"): Response
 }
 
 /**
+ * Guard системного уровня (Промпт 1.1, Шаг 2/3): null — разрешено; Response — 401/403.
+ * Доступ только у СИСТЕМНОГО суперадмина: админ default-workspace (глобальный уровень) либо
+ * legacy-админ без workspace-membership (установки до мультитенантности). Админ арендатора
+ * (чужой workspace) сюда не допускается: полная копия содержит секреты всех компаний.
+ * Успешный guard ставит контекст default-workspace: системные операции (создание копий,
+ * список копий) идут вне данных арендаторов. Открытый режим (демо и e2e) — разрешено.
+ */
+export function guardSystemApi(req: Request): Response | null {
+  if (readAuthBlock() === null) return null;
+  const ctx = sessionContextOf(req);
+  if (!ctx) return unauthorized();
+  const wsRole = ctx.user ? membershipRoleCached(DEFAULT_WORKSPACE_ID, ctx.user.id) : null;
+  const isSuper = wsRole === "admin" || (wsRole === null && ctx.user.role === "admin");
+  if (!isSuper) {
+    return Response.json(
+      { message: "Недостаточно прав — полная системная копия доступна только системному администратору" },
+      { status: 403 }
+    );
+  }
+  enterWorkspaceContext(DEFAULT_WORKSPACE_ID, { userId: ctx.user.id, role: "admin" });
+  return null;
+}
+
+/**
  * Роль сессии запроса (этап 23, для фильтрации событий колокольчика по роли): в открытом
  * режиме (демо и e2e) — "admin"; сессии нет — null. Не заменяет guardApi: только чтение роли.
  */

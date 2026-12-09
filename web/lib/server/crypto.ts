@@ -73,6 +73,44 @@ export function resetMasterKeyCache(): void {
   cachedKey = null;
 }
 
+/** Предупреждение «production без AIWS_MASTER_KEY» — один раз за жизнь процесса. */
+let prodKeyWarned = false;
+
+/**
+ * Есть ли источник мастер-ключа БЕЗ создания файла: env AIWS_MASTER_KEY или уже
+ * существующий master.key. Для политики запуска (не порождает файлы side-эффектом).
+ */
+export function hasMasterKeySource(): boolean {
+  const env = process.env.AIWS_MASTER_KEY;
+  if (env && env.trim()) return true;
+  return fs.existsSync(masterKeyPath());
+}
+
+/**
+ * Политика мастер-ключа (Промпт 1.1, Шаг 2/3): вызывается при старте сервера
+ * (instrumentation.register) и перед каждой записью секретов.
+ *  - AIWS_REQUIRE_MASTER_KEY=1 и AIWS_MASTER_KEY не задан → бросает ошибку: старт/запись
+ *    блокируются, пока ключ не появится в окружении;
+ *  - NODE_ENV=production без AIWS_MASTER_KEY → чёткое предупреждение в консоль один раз
+ *    (ключом служит файл .data/master.key; без него записи секретов в проде невозможны).
+ * Заданный AIWS_MASTER_KEY (генерация: openssl rand -hex 32) проходит проверку молча.
+ */
+export function ensureMasterKeyPolicy(): void {
+  if (process.env.AIWS_MASTER_KEY?.trim()) return;
+  if (process.env.AIWS_REQUIRE_MASTER_KEY === "1") {
+    throw new Error(
+      "AIWS_REQUIRE_MASTER_KEY=1, но AIWS_MASTER_KEY не задан — запуск заблокирован. Сгенерируйте ключ командой: openssl rand -hex 32"
+    );
+  }
+  if (process.env.NODE_ENV === "production" && !prodKeyWarned) {
+    prodKeyWarned = true;
+    console.warn(
+      "[secrets] NODE_ENV=production, но AIWS_MASTER_KEY не задан — секреты шифруются файловым ключом .data/master.key. " +
+        "Задайте переменную окружения AIWS_MASTER_KEY (генерация: openssl rand -hex 32) и храните её в менеджере секретов."
+    );
+  }
+}
+
 /** Шифрует строку AES-256-GCM: "enc:v1:<iv>:<tag>:<ciphertext>" (base64-части). */
 export function encryptValue(plain: string): string {
   const key = loadMasterKey();

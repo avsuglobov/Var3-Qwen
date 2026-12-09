@@ -1,16 +1,20 @@
-import { guardApi } from "@/lib/server/auth";
+import { guardSystemApi } from "@/lib/server/auth";
 import { errorResponse } from "@/lib/server/store";
 import { backupIntervalMs, backupLastError, createBackup, lastBackupTime, listBackups, startBackupTicker } from "@/lib/server/backups";
 
 /**
- * Резервные копии (этап 29): GET — список копий и состояние расписания (admin); POST — копия
- * сейчас (admin). Расписание: копия раз в 24 ч, максимум 5 (ротация), тикер стартует при первом
- * запросе. Копия содержит снимок db.json и secrets.json (ключи + auth, права 0600).
+ * Полные СИСТЕМНЫЕ резервные копии (этап 29 → Промпт 1.1, Шаг 2/3): GET — список копий и
+ * состояние расписания; POST — копия сейчас. Доступ — ТОЛЬКО системный суперадмин
+ * (guardSystemApi: админ default-workspace / legacy-глобальный админ; админ арендатора
+ * получает 403). Копия содержит снимок default-данных, дамп БД (данные всех компаний),
+ * зашифрованный secrets.json и зашифрованные файлы секретов всех workspace
+ * (.data/secrets-ws/<id>.json — шифротекст копируется как есть, см. lib/server/backups.ts).
+ * Копия данных ОДНОГО workspace без секретов — POST /api/backups/workspace.
  */
 
-/** GET /api/backups — список копий + состояние расписания. */
+/** GET /api/backups — список системных копий + состояние расписания (системный суперадмин). */
 export async function GET(req: Request) {
-  const denied = guardApi(req, "admin");
+  const denied = guardSystemApi(req);
   if (denied) return denied;
   try {
     startBackupTicker();
@@ -26,9 +30,9 @@ export async function GET(req: Request) {
   }
 }
 
-/** POST /api/backups — создать копию сейчас. */
+/** POST /api/backups — создать системную копию сейчас (системный суперадмин). */
 export async function POST(req: Request) {
-  const denied = guardApi(req, "admin");
+  const denied = guardSystemApi(req);
   if (denied) return denied;
   try {
     startBackupTicker();

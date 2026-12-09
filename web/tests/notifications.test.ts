@@ -10,7 +10,7 @@ import { EventEmitter } from "node:events";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { smtpSend, type SmtpSendConfig } from "@/lib/server/notify/smtp";
 import { notifyEvent, saveNotifyError, clearNotifyError } from "@/lib/server/notify";
-import { decryptValue } from "@/lib/server/crypto";
+import { decryptSecretsText } from "@/lib/server/secrets";
 import { writeCredentials, writeNotificationsBlock } from "@/lib/server/secrets";
 import { GET as notifGet, PUT as notifPut } from "@/app/api/notifications/route";
 import { PUT as smtpPut } from "@/app/api/notifications/smtp/route";
@@ -239,7 +239,7 @@ describe("маршруты /api/notifications* (этап 20)", () => {
 function readSecrets(): { notifications?: { smtp?: { host?: string; pass?: string; secure?: boolean }; toggles?: Record<string, boolean>; lastError?: { message: string; at: number } } } {
   try {
     // R4B: secrets.json шифруется целиком — сырое чтение расшифровывается тем же модулем.
-    return JSON.parse(decryptValue(fs.readFileSync(path.join(process.env.AIWS_DATA_DIR ?? ".data", "secrets.json"), "utf8")));
+    return JSON.parse(decryptSecretsText(fs.readFileSync(path.join(process.env.AIWS_DATA_DIR ?? ".data", "secrets.json"), "utf8")));
   } catch {
     return {};
   }

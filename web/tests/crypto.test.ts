@@ -11,6 +11,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ENC_PREFIX, decryptValue, encryptValue, masterKeyPath, resetMasterKeyCache } from "@/lib/server/crypto";
+import { isEncryptedEnvelope } from "@/lib/server/secrets";
 import { readCredentials, writeCredentials } from "@/lib/server/secrets";
 import type { CredentialsFile } from "@/lib/integrations/types";
 
@@ -112,7 +113,7 @@ describe("сквозной кейс: secrets.json шифруется целик�
     resetMasterKeyCache();
     writeCredentials(sample);
     const onDisk = fs.readFileSync(path.join(dir, "secrets.json"), "utf8");
-    expect(onDisk.startsWith(ENC_PREFIX)).toBe(true);
+    expect(isEncryptedEnvelope(onDisk)).toBe(true); // конверт {encrypted:true,v:1,iv,tag,data}
     expect(onDisk).not.toContain("ключ-интеграции-123"); // открытых ключей на диске нет
     expect(readCredentials()).toEqual(sample);
   });
@@ -122,6 +123,6 @@ describe("сквозной кейс: secrets.json шифруется целик�
     expect(readCredentials()).toEqual(sample);
     // Следующая запись мигрирует файл на шифрование
     writeCredentials(sample);
-    expect(fs.readFileSync(path.join(dir, "secrets.json"), "utf8").startsWith(ENC_PREFIX)).toBe(true);
+    expect(isEncryptedEnvelope(fs.readFileSync(path.join(dir, "secrets.json"), "utf8"))).toBe(true);
   });
 });

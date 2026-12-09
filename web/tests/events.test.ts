@@ -12,7 +12,7 @@ import { EventEmitter } from "node:events";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { emitEvent, EVENT_CODES, rolesVisibleTo, notificationVisibleTo, clearWebhookError } from "@/lib/server/events/bus";
 import { dueCheckTickSafe } from "@/lib/server/events/due-checker";
-import { decryptValue } from "@/lib/server/crypto";
+import { decryptSecretsText } from "@/lib/server/secrets";
 import { writeCredentials, writeEventsBlock, readEventsBlock } from "@/lib/server/secrets";
 import { getServerStore } from "@/lib/server/store";
 import { GET as eventsGet, PUT as eventsPut } from "@/app/api/events/route";
@@ -56,7 +56,7 @@ const HAPPY: Script = ["250-mail.test greets you\r\n250 OK"];
 function readSecrets(): { events?: { taskDueNotified?: Record<string, number>; webhookLastError?: { message: string } } } {
   // R4B: secrets.json шифруется целиком — сырое чтение расшифровывается тем же модулем.
   const raw = fs.readFileSync(path.join(process.env.AIWS_DATA_DIR ?? ".data", "secrets.json"), "utf8");
-  return JSON.parse(decryptValue(raw));
+  return JSON.parse(decryptSecretsText(raw));
 }
 
 function smtpConfigured(): void {

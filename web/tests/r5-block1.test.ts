@@ -17,7 +17,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createFullCopyForDownload, listBackups } from "@/lib/server/backups";
 import { resetMasterKeyCache } from "@/lib/server/crypto";
-import { readAiBlock, writeCredentials } from "@/lib/server/secrets";
+import { isEncryptedEnvelope, readAiBlock, writeCredentials } from "@/lib/server/secrets";
 import type { CredentialsFile } from "@/lib/integrations/types";
 import { PUT as putConfig } from "@/app/api/ai/config/route";
 import { POST as postCheck } from "@/app/api/ai/check/route";
@@ -45,7 +45,7 @@ describe("createFullCopyForDownload (R5, пункт 1.5)", () => {
   it("копия содержит снимок данных и зашифрованный secrets.json, но не master.key", async () => {
     writeCredentials({ version: 1, credentials: {}, ai: { provider: "openai", baseUrl: "https://api.test/v1", apiKey: "sk-test-1234567890" } } as CredentialsFile);
     const diskSecrets = fs.readFileSync(path.join(dir, "secrets.json"), "utf8");
-    expect(diskSecrets.startsWith("enc:v1:")).toBe(true);
+    expect(isEncryptedEnvelope(diskSecrets)).toBe(true); // конверт {encrypted:true,v:1}
 
     const copy = await createFullCopyForDownload();
     expect(copy).not.toBeNull();
@@ -57,7 +57,7 @@ describe("createFullCopyForDownload (R5, пункт 1.5)", () => {
     expect(Object.keys(snapshot).length).toBeGreaterThan(0);
     // зашифрованный secrets.json: шифротекст как на диске, открытый ключ в копию не попал
     expect(parsed.secrets).toBe(diskSecrets);
-    expect(parsed.secrets?.startsWith("enc:v1:")).toBe(true);
+    expect(parsed.secrets !== null && isEncryptedEnvelope(parsed.secrets)).toBe(true);
     expect((parsed.secrets ?? "").includes("sk-test-1234567890")).toBe(false);
     expect(fs.readFileSync(copy!.path, "utf8")).not.toContain(MASTER_KEY);
   });

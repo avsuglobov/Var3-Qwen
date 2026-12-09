@@ -1,7 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
+import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { credentialsFileSchema, type AiBlock, type AuthBlock, type CalendarBlock, type CredentialsFile, type EventsBlock, type MailBlock, type NotificationsBlock, type ReportsBlock, type TelegramBlock } from "@/lib/integrations/types";
-import { decryptValue, encryptValue, ENC_PREFIX } from "@/lib/server/crypto";
+import { decryptValue, ENC_PREFIX, ensureMasterKeyPolicy, loadMasterKey } from "@/lib/server/crypto";
 import { DEFAULT_WORKSPACE_ID, currentWorkspaceId } from "@/lib/server/workspaces/context";
 
 /**
@@ -25,6 +26,84 @@ import { DEFAULT_WORKSPACE_ID, currentWorkspaceId } from "@/lib/server/workspace
 const SECRETS_FILE = "secrets.json";
 const WS_SECRETS_DIR = "secrets-ws";
 
+/* ------------------------------------------------------------------ шифрование на диске
+   (Промпт 1.1, Шаг 2/3): файлы секретов — общий secrets.json и все secrets-ws/<id>.json —
+   шифруются ЦЕЛИКОМ AES-256-GCM (node:crypto): случайный 12-байтный IV на каждую запись,
+   тег аутентичности 16 байт, ключ — AIWS_MASTER_KEY (32 байта hex/base64) или файл
+   .data/master.key (lib/server/crypto.ts). На диске — JSON-конверт с явным заголовком
+   { "encrypted": true, "v": 1, "iv", "tag", "data" }: отличается от открытого JSON одним
+   взглядом, версия даёт пространство для будущих ротаций формата. Чтение принимает все три
+   вида: новый конверт, legacy-строку «enc:v1:iv:tag:data» (R4B) и открытый JSON — открытые
+   и legacy-файлы переводятся в конверт при первой же записи (автомиграция, migrateSecretsFiles).
+   GCM с неверным ключом не «расшифровывает мусор» — бросается понятная ошибка. */
+
+const ENVELOPE_VERSION = 1;
+/** AAD конверта: шифротекст привязан к назначению, а не к пути файла (файлы переезжают при DR). */
+const ENVELOPE_AAD = "aiws-secrets-file-v1";
+
+interface EncryptedEnvelope {
+  encrypted: true;
+  v: number;
+  iv: string;
+  tag: string;
+  data: string;
+}
+
+/** Распознаёт новый конверт {encrypted:true, v:1, iv, tag, data} в сырном тексте файла. */
+export function isEncryptedEnvelope(raw: string): boolean {
+  try {
+    const parsed = JSON.parse(raw) as Partial<EncryptedEnvelope> | null;
+    return (
+      parsed?.encrypted === true &&
+      parsed.v === ENVELOPE_VERSION &&
+      typeof parsed.iv === "string" &&
+      typeof parsed.tag === "string" &&
+      typeof parsed.data === "string"
+    );
+  } catch {
+    return false;
+  }
+}
+
+/** Шифрует содержимое файла секретов в JSON-конверт (AES-256-GCM, IV 12 байт, AAD). */
+function encryptSecretsText(plain: string): string {
+  const key = loadMasterKey();
+  const iv = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", key, iv);
+  cipher.setAAD(Buffer.from(ENVELOPE_AAD, "utf8"));
+  const data = Buffer.concat([cipher.update(plain, "utf8"), cipher.final()]);
+  const envelope: EncryptedEnvelope = {
+    encrypted: true,
+    v: ENVELOPE_VERSION,
+    iv: iv.toString("base64"),
+    tag: cipher.getAuthTag().toString("base64"),
+    data: data.toString("base64")
+  };
+  return JSON.stringify(envelope);
+}
+
+/**
+ * Расшифровывает сырный текст файла секретов: новый конверт, legacy «enc:v1:…», открытый
+ * JSON (возвращается как есть — миграция произойдёт при следующей записи). Неверный ключ
+ * или чужой конверт — понятная ошибка (файл не молча превращается в пустоту).
+ */
+export function decryptSecretsText(raw: string): string {
+  if (isEncryptedEnvelope(raw)) {
+    const env = JSON.parse(raw) as EncryptedEnvelope;
+    const key = loadMasterKey();
+    try {
+      const decipher = createDecipheriv("aes-256-gcm", key, Buffer.from(env.iv, "base64"));
+      decipher.setAAD(Buffer.from(ENVELOPE_AAD, "utf8"));
+      decipher.setAuthTag(Buffer.from(env.tag, "base64"));
+      return Buffer.concat([decipher.update(Buffer.from(env.data, "base64")), decipher.final()]).toString("utf8");
+    } catch {
+      throw new Error("Не удалось расшифровать файл секретов — мастер-ключ не подходит (проверьте AIWS_MASTER_KEY / master.key)");
+    }
+  }
+  if (raw.startsWith(ENC_PREFIX)) return decryptValue(raw);
+  return raw;
+}
+
 /** Предупреждение «пишем открытым текстом» — один раз за жизнь процесса (dev-режим). */
 let plainTextWarned = false;
 
@@ -44,6 +123,36 @@ function activeWsSecretsPath(): string | null {
 }
 
 /**
+ * Читает файл секретов с диска: конверт/legacy расшифровываются, открытый JSON — как есть.
+ * Файла нет — null; файл бит (невалидный JSON) — null (валидация отбросит мусор); ошибка
+ * расшифровки (чужой AIWS_MASTER_KEY) — БРОСАЕТСЯ: молча «потерять» секреты из-за опечатки
+ * в ключе опаснее, чем упасть с понятным сообщением.
+ */
+function readSecretsText(file: string): string | null {
+  let raw: string;
+  try {
+    raw = fs.readFileSync(file, "utf8");
+  } catch {
+    return null; // файла нет (или недоступен) — «секреты ещё не задавались»
+  }
+  try {
+    return decryptSecretsText(raw);
+  } catch (e) {
+    if (isEncryptedEnvelope(raw) || raw.startsWith(ENC_PREFIX)) throw e; // чужой ключ — наверх
+    return null; // не шифротекст, а битый/чужой файл — ведём себя как раньше
+  }
+}
+
+function parseSecretsText(text: string): CredentialsFile | null {
+  try {
+    const parsedFile = credentialsFileSchema.safeParse(JSON.parse(text));
+    return parsedFile.success ? parsedFile.data : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Читает файл секретов: «enc:v1:…» — расшифровывается целиком, плоский JSON — парсится как
  * раньше (миграция на шифрование при следующей записи). Файла нет или он бит — пустой набор
  * (валидация отбрасывает мусор).
@@ -53,14 +162,8 @@ function activeWsSecretsPath(): string | null {
  */
 export function readCredentials(): CredentialsFile {
   const read = (file: string): CredentialsFile | null => {
-    try {
-      const raw = fs.readFileSync(file, "utf8");
-      const parsed: unknown = JSON.parse(raw.startsWith(ENC_PREFIX) ? decryptValue(raw) : raw);
-      const parsedFile = credentialsFileSchema.safeParse(parsed);
-      return parsedFile.success ? parsedFile.data : null;
-    } catch {
-      return null;
-    }
+    const text = readSecretsText(file);
+    return text === null ? null : parseSecretsText(text);
   };
   const globalFile = read(secretsPath()) ?? { version: 1 as const, credentials: {} };
   const wsPath = activeWsSecretsPath();
@@ -98,22 +201,27 @@ export function writeCredentials(file: CredentialsFile): void {
 
 /** Читает общий файл секретов без workspace-слияния (auth — глобальный блок). */
 function readCredentialsGlobal(): CredentialsFile {
-  try {
-    const raw = fs.readFileSync(secretsPath(), "utf8");
-    const parsed: unknown = JSON.parse(raw.startsWith(ENC_PREFIX) ? decryptValue(raw) : raw);
-    const file = credentialsFileSchema.safeParse(parsed);
-    return file.success ? file.data : { version: 1, credentials: {} };
-  } catch {
-    return { version: 1, credentials: {} };
-  }
+  const text = readSecretsText(secretsPath());
+  if (text === null) return { version: 1, credentials: {} };
+  return parseSecretsText(text) ?? { version: 1, credentials: {} };
+}
+
+/** Атомарная запись текста с правами 0600 (tmp + rename): одна механика для записи и миграции. */
+function atomicWriteSecrets(target: string, text: string): void {
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  const tmp = `${target}.tmp`;
+  fs.writeFileSync(tmp, text, { mode: 0o600 });
+  fs.renameSync(tmp, target);
 }
 
 /** Пишет один файл секретов (шифрование, права 0600, tmp + rename). */
 function writeSecretsFile(target: string, file: CredentialsFile): void {
-  fs.mkdirSync(path.dirname(target), { recursive: true });
+  // Промпт 1.1 (Шаг 2/3): политика мастер-ключа — prod-предупреждение один раз,
+  // AIWS_REQUIRE_MASTER_KEY=1 блокирует запись секретов без заданного AIWS_MASTER_KEY.
+  ensureMasterKeyPolicy();
   let text: string;
   try {
-    text = encryptValue(JSON.stringify(file));
+    text = encryptSecretsText(JSON.stringify(file));
   } catch (e) {
     if (process.env.NODE_ENV === "production") {
       throw new Error(
@@ -126,9 +234,48 @@ function writeSecretsFile(target: string, file: CredentialsFile): void {
     }
     text = JSON.stringify(file);
   }
-  const tmp = `${target}.tmp`;
-  fs.writeFileSync(tmp, text, { mode: 0o600 });
-  fs.renameSync(tmp, target);
+  atomicWriteSecrets(target, text);
+}
+
+/** Идентификаторы workspace, у которых есть файл секретов (.data/secrets-ws/<id>.json). */
+export function listWsSecretsIds(): string[] {
+  const dir = path.join(process.env.AIWS_DATA_DIR ?? path.join(process.cwd(), ".data"), WS_SECRETS_DIR);
+  if (!fs.existsSync(dir)) return [];
+  return fs
+    .readdirSync(dir)
+    .filter((f) => f.endsWith(".json"))
+    .map((f) => f.slice(0, -".json".length));
+}
+
+/**
+ * Автомиграция открытых (и legacy «enc:v1:…») файлов секретов в конверт {encrypted:true,v:1}:
+ * общий secrets.json и все secrets-ws/<id>.json. Вызывается автоматически при каждой записи
+ * (writeSecretsFile шифрует всегда, когда ключ доступен) — эта функция для явного прогона
+ * после задания AIWS_MASTER_KEY на уже работающей установке. Битые/чужие-ключ файлы не трогает.
+ * Возвращает список мигрированных файлов.
+ */
+export function migrateSecretsFiles(): string[] {
+  ensureMasterKeyPolicy();
+  const migrated: string[] = [];
+  const targets = [secretsPath(), ...listWsSecretsIds().map(wsSecretsPath)];
+  for (const target of targets) {
+    let raw: string;
+    try {
+      raw = fs.readFileSync(target, "utf8");
+    } catch {
+      continue; // файла нет — мигрировать нечего
+    }
+    if (isEncryptedEnvelope(raw)) continue; // уже в новом формате
+    try {
+      const plain = decryptSecretsText(raw);
+      JSON.parse(plain); // мигрируем только валидный JSON
+      atomicWriteSecrets(target, encryptSecretsText(plain));
+      migrated.push(target);
+    } catch {
+      /* битый файл или шифротекст чужого ключа — оставляем как есть */
+    }
+  }
+  return migrated;
 }
 
 /** Сохранённые поля интеграции; null — ключи ещё не задавались. */
