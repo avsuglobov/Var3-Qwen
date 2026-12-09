@@ -2,6 +2,8 @@ import { randomBytes } from "node:crypto";
 import { readCredentials, writeCredentials } from "@/lib/server/secrets";
 import type { BillingBlock } from "@/lib/integrations/types";
 import type { Invoice } from "@/lib/schemas";
+import { currentWorkspaceOrDefault, publicRouteWorkspace, registerPublicRoute } from "@/lib/server/workspaces";
+import { DEFAULT_WORKSPACE_ID, runWithWorkspace } from "@/lib/server/workspaces/context";
 
 /**
  * Серверный слой биллинга-заглушки (этап 31): реквизиты карты владельца в secrets.json
@@ -87,9 +89,15 @@ export async function payTokenOf(invoiceId: string): Promise<string | null> {
   const store = getServerStore();
   const invoice = (await store.api.invoices.get(invoiceId)) ?? null;
   if (!invoice) return null;
-  if (invoice.payToken && PAY_TOKEN_RE.test(invoice.payToken)) return invoice.payToken;
+  if (invoice.payToken && PAY_TOKEN_RE.test(invoice.payToken)) {
+    // Промпт 1.1: отображение токен → workspace пишется и для уже существующего токена
+    // (ленивая миграция токенов, выпущенных до мультитенантности).
+    await registerPublicRoute("pay", invoice.payToken, currentWorkspaceOrDefault());
+    return invoice.payToken;
+  }
   const token = randomBytes(32).toString("base64url");
   await store.api.invoices.update(invoiceId, { payToken: token });
+  await registerPublicRoute("pay", token, currentWorkspaceOrDefault());
   return token;
 }
 
@@ -97,10 +105,17 @@ export async function payTokenOf(invoiceId: string): Promise<string | null> {
  * Счёт по токену публичной ссылки: совпадение по invoice.payToken. Любой неверный или старый
  * идентификатор (включая внутренний id счёта) — null: на странице /pay это единое сообщение
  * «Счёт не найден» без различения причин.
+ *
+ * Промпт 1.1: workspace счёта разрешается по отображению токен → workspaceId (пишется при
+ * выдаче ссылки); поиск ведётся в данных этого арендатора. Нет отображения — default-режим.
  */
 export async function invoiceByPayToken(token: string): Promise<Invoice | null> {
   if (!PAY_TOKEN_RE.test(token)) return null;
   const { getServerStore } = await import("@/lib/server/store");
-  const invoices = await getServerStore().api.invoices.list();
-  return invoices.find((inv) => inv.payToken === token) ?? null;
+  const wsId = await publicRouteWorkspace("pay", token);
+  const lookup = async (): Promise<Invoice | null> => {
+    const invoices = await getServerStore().api.invoices.list();
+    return invoices.find((inv) => inv.payToken === token) ?? null;
+  };
+  return wsId && wsId !== DEFAULT_WORKSPACE_ID ? runWithWorkspace(wsId, lookup) : lookup();
 }

@@ -1,6 +1,7 @@
 import { WORKFLOW_INTERVAL_MIN } from "@/lib/schemas";
 import { executeRule } from "@/lib/server/workflows";
 import { getServerStore } from "@/lib/server/store";
+import { runTickAcrossWorkspaces } from "@/lib/server/workspaces";
 
 /**
  * Тикер schedule-правил (этап 27): раз в минуту перечитывает WORKFLOWS и выполняет включённые
@@ -19,7 +20,7 @@ const MINUTE_MS = 60_000;
 export function startWorkflowScheduler(): void {
   if (globalTick.__aiwsWorkflowTimer) return;
   const timer = setInterval(() => {
-    void workflowTickSafe(Date.now());
+    void runTickAcrossWorkspaces(() => workflowTickSafe(Date.now()));
   }, MINUTE_MS);
   timer.unref?.();
   globalTick.__aiwsWorkflowTimer = timer;

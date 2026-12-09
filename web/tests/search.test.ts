@@ -58,25 +58,25 @@ describe("памятный бэкенд (файловый драйвер, эта
   backend.replaceAll(collectDocs(SEED_DATA));
 
   it("query: AND по токенам, фильтр по типу, лимит", () => {
-    const hits = backend.query("КП клиент", { limit: 50 });
+    const hits = backend.query("КП клиент", { limit: 50 }) as import("@/lib/server/search").SearchHit[];
     expect(hits.length).toBeGreaterThan(0);
     expect(hits.every((h) => h.snippet.length > 0)).toBe(true);
-    const tasks = backend.query("КП", { type: "task", limit: 50 });
+    const tasks = backend.query("КП", { type: "task", limit: 50 }) as import("@/lib/server/search").SearchHit[];
     expect(tasks.every((h) => h.type === "task")).toBe(true);
-    expect(backend.query("КП", { limit: 2 }).length).toBe(2);
-    expect(backend.query("а", { limit: 5 })).toEqual([]); // токен <2 символов
+    expect((backend.query("КП", { limit: 2 }) as import("@/lib/server/search").SearchHit[]).length).toBe(2);
+    expect(backend.query("а", { limit: 5 }) as import("@/lib/server/search").SearchHit[]).toEqual([]); // токен <2 символов
   });
 
   it("вложение документа (base64 в снимке) индексируется содержимым; бинарный — только имя", () => {
     const withAtt: DbSnapshot = { ...SEED_DATA, DOCUMENTS: [{ id: "DOC-X", type: "invoice", number: "Счёт №X", client: "Клиент X", status: "pending", approver: "А", amount: null, items: [], attachment: { name: "spec.txt", size: 5, mime: "text/plain", data: Buffer.from("тут вентиляция-цех-7", "utf8").toString("base64") } }] };
     const mem = createMemoryBackend();
     mem.replaceAll(collectDocs(withAtt));
-    const hits = mem.query("вентиляция", { limit: 10 });
+    const hits = mem.query("вентиляция", { limit: 10 }) as import("@/lib/server/search").SearchHit[];
     expect(hits.some((h) => h.type === "document" && h.refId === "DOC-X")).toBe(true);
     const bin: DbSnapshot = { ...SEED_DATA, DOCUMENTS: [{ id: "DOC-B", type: "act", number: "Акт №B", client: "Клиент B", status: "pending", approver: "А", amount: null, items: [], attachment: { name: "scan.pdf", size: 5, mime: "application/pdf", data: Buffer.from("%PDF").toString("base64") } }] };
     mem.replaceAll(collectDocs(bin));
-    expect(mem.query("PDF-бинарь", { limit: 5 })).toEqual([]); // содержимое бинарного не индексируется
-    const byName = mem.query("scan", { type: "document", limit: 5 });
+    expect(mem.query("PDF-бинарь", { limit: 5 }) as import("@/lib/server/search").SearchHit[]).toEqual([]); // содержимое бинарного не индексируется
+    const byName = mem.query("scan", { type: "document", limit: 5 }) as import("@/lib/server/search").SearchHit[];
     expect(byName.some((h) => h.refId === "DOC-B")).toBe(true); // имя файла — да
   });
 
@@ -100,16 +100,16 @@ describe("FTS5-бэкенд SQLite-драйвера (этап 26)", () => {
     expect(fts?.kind).toBe("sqlite-fts");
     fts!.replaceAll(collectDocs(SEED_DATA));
     
-    const hits = fts!.query("клиен", { limit: 50 }); // префикс: «клиен» находит «Клиент» (unicode61, токен с *)
+    const hits = fts!.query("клиен", { limit: 50 }) as import("@/lib/server/search").SearchHit[]; // префикс: «клиен» находит «Клиент» (unicode61, токен с *)
     expect(hits.length).toBeGreaterThan(0);
     expect(hits.some((h) => h.type === "lead")).toBe(true);
     expect(hits.every((h) => typeof h.refId === "string")).toBe(true);
     // Фильтр по типу
-    const onlyTasks = fts!.query("клиен", { type: "task", limit: 50 });
+    const onlyTasks = fts!.query("клиен", { type: "task", limit: 50 }) as import("@/lib/server/search").SearchHit[];
     expect(onlyTasks.every((h) => h.type === "task")).toBe(true);
     // Пустая замена → пустой результат
     fts!.replaceAll([]);
-    expect(fts!.query("демо", { limit: 10 })).toEqual([]);
+    expect(fts!.query("демо", { limit: 10 }) as import("@/lib/server/search").SearchHit[]).toEqual([]);
     driver.close();
   });
 
@@ -140,7 +140,7 @@ describe("FTS5-бэкенд SQLite-драйвера (этап 26)", () => {
     const driver = createSqliteDriver(dir);
     const fts = driver.search()!;
     fts.replaceAll(docs);
-    const hits = fts.query("тариф", { type: "attachment", limit: 10 });
+    const hits = fts.query("тариф", { type: "attachment", limit: 10 }) as import("@/lib/server/search").SearchHit[];
     expect(hits.length).toBe(1);
     expect(hits[0].snippet).toContain("[[тариф]]");
     driver.close();

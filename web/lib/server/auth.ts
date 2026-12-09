@@ -2,6 +2,8 @@ import { randomBytes, randomUUID, scryptSync, timingSafeEqual } from "node:crypt
 import { ApiError } from "@/lib/api/types";
 import type { AuthBlock, AuthFail, AuthSession, BackupCodeEntry, LoginTrace, UserAccount } from "@/lib/integrations/types";
 import { readAuthBlock, writeAuthBlock } from "@/lib/server/secrets";
+import { DEFAULT_WORKSPACE_ID, WORKSPACE_ID_RE, enterWorkspaceContext } from "@/lib/server/workspaces/context";
+import { membershipRoleCached } from "@/lib/server/workspaces";
 
 /**
  * Защита API (этап 18): вход по логину и паролю с ролями admin/manager/viewer вместо общего
@@ -21,8 +23,10 @@ import { readAuthBlock, writeAuthBlock } from "@/lib/server/secrets";
  * admin — всё, включая /api/debug, /api/data/reset|import и управление пользователями.
  * Совместимость: при отсутствии блока auth в secrets.json API открыт (демо-режим и e2e);
  * блок с PIN-хэшем от этапов 15–17, но без пользователей — вход по PIN до создания админа
- * (POST /api/auth/bootstrap), после чего PIN-хэш удаляется. Multi-tenant не поддерживается —
- * один инстанс обслуживает одну компанию (см. README).
+ * (POST /api/auth/bootstrap), после чего PIN-хэш удаляется. Промпт 1.1 (Этап 1): мультитенантность —
+ * один инстанс обслуживает несколько компаний: сессия несёт активный workspaceId; bootstrap первого
+ * администратора и вход создают/назначают workspace («Основное»), переключение — POST /api/workspaces/switch;
+ * guardApi устанавливает контекст арендатора { userId, role, workspaceId } для всего маршрута.
  */
 
 export type Role = "admin" | "manager" | "viewer";
@@ -273,13 +277,20 @@ export function isSessionAlive(s: AuthSession, now: number): boolean {
   return now - s.createdAt < SESSION_TTL_MS;
 }
 
-/** Создаёт сессию пользователя: новый токен добавляется в secrets.json (истёкшие вытесняются, максимум 20). */
-export function createSession(auth: AuthBlock, userId: string): string {
+/** Создаёт сессию пользователя: новый токен добавляется в secrets.json (истёкшие вытесняются, максимум 20).
+ *  Промпт 1.1: сессия несёт активный workspace арендатора (переключается POST /api/workspaces/switch). */
+export function createSession(auth: AuthBlock, userId: string, workspaceId?: string): string {
   const now = Date.now();
   const token = randomUUID().replaceAll("-", "") + randomUUID().replaceAll("-", "");
   const alive = auth.sessions.filter((s) => isSessionAlive(s, now)).slice(-19);
-  writeAuthBlock({ ...auth, sessions: [...alive, { token, userId, createdAt: now }] });
+  const session: AuthSession = { token, userId, createdAt: now, ...(workspaceId ? { workspaceId } : {}) };
+  writeAuthBlock({ ...auth, sessions: [...alive, session] });
   return token;
+}
+
+/** Переключение активного workspace живой сессии (membership проверяет вызывающий маршрут). */
+export function switchSessionWorkspace(auth: AuthBlock, token: string, workspaceId: string): AuthBlock {
+  return { ...auth, sessions: auth.sessions.map((s) => (s.token === token ? { ...s, workspaceId } : s)) };
 }
 
 /** Удаляет сессию (logout) — токен больше не открывает API. */
@@ -307,6 +318,8 @@ export interface SessionContext {
   auth: AuthBlock;
   session: AuthSession;
   user: UserAccount;
+  /** Активный workspace сессии (Промпт 1.1); null — default-режим совместимости. */
+  workspaceId: string | null;
 }
 
 /**
@@ -321,16 +334,17 @@ export function sessionContextOf(req: Request): SessionContext | null {
   const now = Date.now();
   const session = auth.sessions.find((s) => s.token === token && isSessionAlive(s, now));
   if (!session) return null;
+  const workspaceId = session.workspaceId && WORKSPACE_ID_RE.test(session.workspaceId) ? session.workspaceId : null;
   const user = auth.users.find((u) => u.id === session.userId);
   if (!user) {
     // Миграционная сессия по PIN (этапы 15–17 → 18): права админа, живёт только пока
     // пользователи не созданы и PIN-хэш на месте; после bootstrap гаснет сама.
     if (session.userId === "pending-pin" && auth.users.length === 0 && auth.pinHash) {
-      return { auth, session, user: { id: "pending-pin", login: "migration", passHash: "", passSalt: "", role: "admin", createdAt: session.createdAt } };
+      return { auth, session, user: { id: "pending-pin", login: "migration", passHash: "", passSalt: "", role: "admin", createdAt: session.createdAt }, workspaceId };
     }
     return null;
   }
-  return { auth, session, user };
+  return { auth, session, user, workspaceId };
 }
 
 /** Разблокирован ли запрос: блока auth нет (открытый режим) или сессия живая и пользователь существует. */
@@ -342,26 +356,48 @@ const unauthorized = (): Response =>
   Response.json({ message: "Требуется вход — сессия не найдена или истекла" }, { status: 401 });
 
 /**
+ * Контекст API-запроса (Промпт 1.1): { userId, role, workspaceId } — рабочая роль ПОЛЬЗОВАТЕЛЯ
+ * в активном workspace (membership-роль при наличии, иначе глобальная роль учётной записи).
+ * null — открытый режим/нет сессии. Не устанавливает контекст хранилища — только читает.
+ */
+export function apiContextOf(req: Request): { userId: string; role: Role; workspaceId: string | null } | null {
+  const ctx = sessionContextOf(req);
+  if (!ctx) return null;
+  const wsId = ctx.workspaceId;
+  const wsRole = wsId ? membershipRoleCached(wsId, ctx.user.id) : null;
+  return { userId: ctx.user.id, role: wsRole ?? ctx.user.role, workspaceId: wsId };
+}
+
+/**
  * Guard маршрута: null — запрос разрешён; Response — 401 (нет входа) или 403 (роль не подходит).
  * required === "admin" — только админ (админ-группа: debug, reset, import, пользователи).
  * required === "manager" — менеджер и выше (этап 25: выгрузка CSV/XLSX всей клиентской базы —
  * действие уровня экспорта данных; viewer-у достаточно чтения разделов).
  * Без required: viewer допускается только на чтение (GET/HEAD), manager и admin — на всё.
  * В открытом режиме (нет блока auth) разрешает всё — так живут демо и e2e.
+ *
+ * Промпт 1.1: при разрешённом доступе guard УСТАНАВЛИВАЕТ контекст арендатора
+ * { userId, role, workspaceId } (als.enterWith — до первого await маршрута): все обращения
+ * к store/secrets в маршруте попадают в данные активного workspace; роль — membership-роль
+ * в workspace (workspace_members, admin/manager/viewer), без membership — глобальная роль.
  */
 export function guardApi(req: Request, required?: "admin" | "manager"): Response | null {
   if (readAuthBlock() === null) return null; // открытый режим (демо и e2e): блока auth нет
   const ctx = sessionContextOf(req);
   if (!ctx) return unauthorized();
-  if (required === "admin" && ctx.user.role !== "admin") {
+  const wsRole = ctx.workspaceId ? membershipRoleCached(ctx.workspaceId, ctx.user.id) : null;
+  const role: Role = wsRole ?? ctx.user.role;
+  if (required === "admin" && role !== "admin") {
     return Response.json({ message: "Недостаточно прав — нужно быть администратором" }, { status: 403 });
   }
-  if (required === "manager" && ctx.user.role !== "admin" && ctx.user.role !== "manager") {
+  if (required === "manager" && role !== "admin" && role !== "manager") {
     return Response.json({ message: "Недостаточно прав — нужно быть менеджером или администратором" }, { status: 403 });
   }
-  if (!required && ctx.user.role === "viewer" && req.method !== "GET" && req.method !== "HEAD") {
+  if (!required && role === "viewer" && req.method !== "GET" && req.method !== "HEAD") {
     return Response.json({ message: "Роль «наблюдатель» — доступно только чтение" }, { status: 403 });
   }
+  // Контекст арендатора — на остаток запроса: workspaceId сессии или default-режим совместимости.
+  enterWorkspaceContext(ctx.workspaceId ?? DEFAULT_WORKSPACE_ID, { userId: ctx.user.id, role });
   return null;
 }
 

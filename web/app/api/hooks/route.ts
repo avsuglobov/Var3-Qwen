@@ -1,6 +1,7 @@
 import { errorResponse, readJsonBody } from "@/lib/server/store";
 import { guardApi } from "@/lib/server/auth";
 import { createHook, hooksSafeList, MAX_HOOKS } from "@/lib/server/hooks";
+import { currentWorkspaceOrDefault, registerPublicRoute } from "@/lib/server/workspaces";
 
 /**
  * Управление входящими вебхуками (этап 34): GET — список без секретов (маска), POST —
@@ -32,6 +33,9 @@ export async function POST(req: Request): Promise<Response> {
     }
     try {
       const hook = createHook(name);
+      // Промпт 1.1: webhook привязывается к активному workspace — публичный /api/hook/<id>
+      // разрешит арендатора по этому отображению и обработает событие в его данных.
+      await registerPublicRoute("hook", hook.id, currentWorkspaceOrDefault());
       return Response.json(hook, { status: 201 });
     } catch (e) {
       const message = e instanceof Error ? e.message : "неизвестная ошибка";

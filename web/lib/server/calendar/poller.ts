@@ -1,5 +1,6 @@
 import { syncAllAccounts } from "@/lib/server/calendar/sync";
 import { readCalendarBlock } from "@/lib/server/secrets";
+import { runTickAcrossWorkspaces } from "@/lib/server/workspaces";
 
 /**
  * Фоновый планировщик CalDAV-синхронизации (этап 24): тик раз в минуту, внутри тика синк
@@ -15,7 +16,7 @@ const globalCal = globalThis as unknown as { __aiwsCalendarTimer?: NodeJS.Timeou
 export function startCalendarPoller(): void {
   if (globalCal.__aiwsCalendarTimer) return;
   const timer = setInterval(() => {
-    void tickSafe();
+    void runTickAcrossWorkspaces(tickSafe);
   }, 60_000);
   timer.unref?.();
   globalCal.__aiwsCalendarTimer = timer;

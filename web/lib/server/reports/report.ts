@@ -3,6 +3,7 @@ import { salesConversions, salesFunnel, managerActivity } from "@/lib/selectors/
 import { analyticsKpis, dialogReview } from "@/lib/selectors/analytics";
 import { readNotificationsBlock, readReportsBlock, writeReportsBlock } from "@/lib/server/secrets";
 import { getServerStore } from "@/lib/server/store";
+import { runTickAcrossWorkspaces } from "@/lib/server/workspaces";
 
 /**
  * Периодические отчёты на email (этап 25): сводка «Аналитики» (воронка, конверсии,
@@ -72,7 +73,7 @@ export async function sendReportNow(socketFactory?: SocketFactory, now = new Dat
 export function startReportsChecker(): void {
   if (globalRep.__aiwsReportsTimer) return;
   const timer = setInterval(() => {
-    void tickSafe();
+    void runTickAcrossWorkspaces(tickSafe);
   }, HOUR_MS);
   timer.unref?.();
   globalRep.__aiwsReportsTimer = timer;

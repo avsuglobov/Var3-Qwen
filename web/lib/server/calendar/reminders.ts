@@ -1,6 +1,7 @@
 import { emitEvent } from "@/lib/server/events/bus";
 import { readCalendarBlock, writeCalendarBlock } from "@/lib/server/secrets";
 import { getServerStore } from "@/lib/server/store";
+import { runTickAcrossWorkspaces } from "@/lib/server/workspaces";
 
 /**
  * Напоминания о событиях календаря (этап 24): часовой тик публикует event.reminder в шину
@@ -22,7 +23,7 @@ const DEDUP_TTL_MS = 7 * 24 * HOUR_MS;
 export function startRemindersChecker(): void {
   if (globalRem.__aiwsReminderTimer) return;
   const timer = setInterval(() => {
-    void reminderTickSafe();
+    void runTickAcrossWorkspaces(reminderTickSafe);
   }, HOUR_MS);
   timer.unref?.();
   globalRem.__aiwsReminderTimer = timer;

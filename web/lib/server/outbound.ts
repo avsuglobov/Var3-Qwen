@@ -1,6 +1,7 @@
 import type { Lead } from "@/lib/schemas";
 import { readOutboundBlock, saveOutboundResult } from "@/lib/server/hooks";
 import { getServerStore } from "@/lib/server/store";
+import { runTickAcrossWorkspaces } from "@/lib/server/workspaces";
 
 /**
  * Выгрузка лидов наружу (этап 34): generic webhook-приёмник — URL и секрет задаёт
@@ -66,7 +67,7 @@ export async function sendOutboundExport(fetchImpl: typeof fetch = fetch): Promi
 export function startOutboundChecker(): void {
   if (globalOut.__aiwsOutboundTimer) return;
   const timer = setInterval(() => {
-    void tickSafe();
+    void runTickAcrossWorkspaces(tickSafe);
   }, HOUR_MS);
   timer.unref?.();
   globalOut.__aiwsOutboundTimer = timer;

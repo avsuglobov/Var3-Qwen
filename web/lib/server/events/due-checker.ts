@@ -2,6 +2,7 @@ import { emitEvent } from "@/lib/server/events/bus";
 import type { SocketFactory } from "@/lib/server/notify/smtp";
 import { readEventsBlock, writeEventsBlock } from "@/lib/server/secrets";
 import { getServerStore } from "@/lib/server/store";
+import { runTickAcrossWorkspaces } from "@/lib/server/workspaces";
 
 /**
  * Планировщик дедлайнов задач (этап 23): раз в час перечитывает TASKS и публикует task.due
@@ -29,7 +30,7 @@ const DEDUP_TTL_MS = 7 * 24 * HOUR_MS;
 export function startDueChecker(): void {
   if (globalDue.__aiwsDueTimer) return;
   const timer = setInterval(() => {
-    void dueCheckTickSafe();
+    void runTickAcrossWorkspaces(dueCheckTickSafe);
   }, HOUR_MS);
   timer.unref?.();
   globalDue.__aiwsDueTimer = timer;

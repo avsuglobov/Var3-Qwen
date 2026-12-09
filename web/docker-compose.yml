@@ -10,8 +10,12 @@ services:
     environment:
       # панель сбоев /api/debug в проде выключена (этап 19); локально для отладки задайте "1"
       AIWS_DEBUG: ""
-      # SQLite — рабочий драйвер прод-контура (этап 17); "file" только для dev/e2e
+      # SQLite — рабочий драйвер однотенантного контура (этап 17); "file" только для dev/e2e.
+      # Мультитенантность (Промпт 1.1): раскомментируйте пару ниже — драйвер PostgreSQL
+      # (схема поднимается автоматически при старте, см. web/lib/server/storage/pg-migrations.ts).
       AIWS_DB_DRIVER: sqlite
+      # AIWS_DB_DRIVER: postgres
+      # DATABASE_URL: postgresql://aiws:aiws@postgres:5432/aiws
     volumes:
       # всё изменяемое состояние: база .data/db.sqlite3 (+WAL), secrets.json с ключами и учётными записями, журнал интеграций
       - ./.data:/app/.data
@@ -21,3 +25,25 @@ services:
       timeout: 5s
       retries: 3
       start_period: 20s
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # Промпт 1.1 (Этап 1, Шаг 1/3): PostgreSQL для мультитенантного контура — один инстанс
+  # приложения обслуживает несколько компаний, данные изолированы по workspace_id.
+  # Включение: AIWS_DB_DRIVER=postgres + DATABASE_URL (переменные app выше).
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: aiws
+      POSTGRES_PASSWORD: aiws
+      POSTGRES_DB: aiws
+    volumes:
+      - ./.data-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aiws -d aiws"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s

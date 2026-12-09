@@ -60,7 +60,10 @@ export async function POST(req: Request) {
       keyHash: hashApiKey(key),
       prefix: key.slice(0, 9),
       createdAt: Date.now(),
-      enabled: true
+      enabled: true,
+      // Промпт 1.1: ключ привязывается к активному workspace создателя — вызовы /api/v1
+      // с этим ключом читают/пишут данные этого арендатора (guardV1 ставит контекст).
+      ...(session?.session.workspaceId ? { workspaceId: session.session.workspaceId } : {})
     };
     writeAuthBlock({ ...auth, apiKeys: [...auth.apiKeys, entry] });
     return Response.json({ ok: true, key: { ...entry, keyHash: undefined, ownerLogin: owner.login }, secret: key }, { status: 201 });

@@ -2,6 +2,14 @@
 
 Формат — упрощённый [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/): один релизный тег на состояние, внутри — группы работ по дорожной карте. Источник правды по плану — [ROADMAP.md](ROADMAP.md), по миграции — [MIGRATION.md](MIGRATION.md), по эксплуатации — [DEPLOY.md](DEPLOY.md), по демо — [DEMO.md](DEMO.md).
 
+## [Unreleased]
+
+### Этап 1 — Промпт 1.1: PostgreSQL и мультитенантность (workspaceId)
+
+- **Хранилище**: драйвер PostgreSQL (`web/lib/server/storage/postgres.ts`, включение — `AIWS_DB_DRIVER=postgres` + `DATABASE_URL`); автоматическая миграция схемы при старте (`pg-migrations.ts`): `workspaces`, `workspace_members` (роли admin/manager/viewer), `conversations`/`messages`/`leads`/`events`/`blobs` — все с `workspace_id` → `workspaces` ON DELETE CASCADE и составными индексами, `workspace_kv` (JSONB); полнотекстовый поиск — tsvector конфига 'russian' + GIN, строго в пределах workspace. Драйверы `file` (dev/e2e) и `sqlite` (дефолт) сохранены; docker-compose получил сервис `postgres:16-alpine`, `.env.example` — `DATABASE_URL=`.
+- **Изоляция арендаторов**: bootstrap первого администратора создаёт workspace «Основное»; сессия несёт активный workspaceId; `guardApi` устанавливает контекст `{ userId, role, workspaceId }` (AsyncLocalStorage) для всего маршрута; роли в workspace — из `workspace_members`. Secrets разделены: `.data/secrets-ws/<id>.json` (LLM, Telegram, IMAP/SMTP, интеграции, календарь, отчёты, биллинг), блок auth общий. Публичные маршруты `/api/hook/<id>`, `/pay/<payToken>` и `/api/v1/*` (API-ключ) автоматически разрешают workspace; планировщики почты/Telegram/авто-синхронизации/дедлайнов/календаря/отчётов/outbound/workflows обходят все workspace (`runTickAcrossWorkspaces`). UI: селектор «Компания» и создание workspace в сайдбаре; default-режим без workspace — обратная совместимость (существующие установки продолжают работать как раньше).
+- **Тесты**: `web/tests/postgres-tenancy.test.ts` — (1) изоляция арендаторов (B не читает/меняет/удаляет данные A — 404), (2) конкурентные записи в одном workspace (20 диалогов с сообщениями + правки лида — без потерь), (3) русский поиск («тарифы» находит «тарифов» своего workspace, чужие документы не видны). Suite требует живой PostgreSQL (`TEST_DATABASE_URL`/`DATABASE_URL`) и честно пропускается без него; без PostgreSQL `npm run check` — 794 теста, с PostgreSQL — 797.
+
 ## [1.0.0] — 2026-11-30
 
 Первый релизный тег: закрыты все 30 этапов дорожной карты (миграция 1–15, прод-контур 16–20, расширения 21–30), затем полировка и аудит. Юнит-тесты: 567 в 36 наборах, покрытие ~84,8% строк; полный e2e: 14 наборов (602 проверки), мобильный прогон 375px — 16/16 разделов без переполнений.

@@ -1,5 +1,6 @@
 import { telegramPollTick } from "@/lib/server/telegram/ingest";
 import { readTelegramBlock } from "@/lib/server/secrets";
+import { runTickAcrossWorkspaces } from "@/lib/server/workspaces";
 
 /**
  * Планировщик фонового опроса Telegram (этап 22): тот же паттерн, что auto-sync этапа 13 и
@@ -19,7 +20,7 @@ const GRID_MS = 5_000;
 export function startTelegramPoller(): void {
   if (globalTg.__aiwsTgTimer) return;
   const timer = setInterval(() => {
-    void telegramPollTickSafe();
+    void runTickAcrossWorkspaces(telegramPollTickSafe);
   }, GRID_MS);
   timer.unref?.();
   globalTg.__aiwsTgTimer = timer;
