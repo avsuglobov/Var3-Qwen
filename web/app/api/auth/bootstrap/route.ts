@@ -49,7 +49,7 @@ export async function POST(req: Request) {
     await ensureUserWorkspace(user.id);
     const token = createSession(final, user.id);
     if (setupCodeChecked) consumeSetupCode(); // код одноразовый — файл удаляется после успеха
-    return Response.json({ ok: true, user: { id: user.id, login: user.login, role: user.role } }, { headers: sessionCookieHeaders(token) });
+    return Response.json({ ok: true, user: { id: user.id, login: user.login, role: user.role } }, { headers: sessionCookieHeaders(token, req) });
   } catch (e) {
     return errorResponse(e);
   }

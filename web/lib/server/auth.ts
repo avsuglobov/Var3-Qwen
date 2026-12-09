@@ -434,16 +434,37 @@ export function sessionRole(req: Request): Role | null {
   return sessionContextOf(req)?.user.role ?? null;
 }
 
-/** Заголовки Set-Cookie для выданной сессии (HttpOnly, SameSite=Lax, 7 дней). */
-export function sessionCookieHeaders(token: string): Headers {
+/**
+ * Боевой HTTPS-контур (Промпт 1.1, Шаг 3/3): запрос считается HTTPS, если запрос пришёл
+ * с x-forwarded-proto: https (прокси/nginx перед контуром) или задан AIWS_SECURE_COOKIE=1
+ * (принудительный Secure независимо от прокси). Определение по заголовку запроса —
+ * cookie выдаётся в ответе на конкретный запрос.
+ */
+export function isSecureRequest(req?: Request | { headers: Headers }): boolean {
+  if (process.env.AIWS_SECURE_COOKIE === "1") return true;
+  const proto = req?.headers.get("x-forwarded-proto");
+  if (!proto) return false;
+  // Прокси может прислать цепочку "https,http" — учитываем первый (клиентский) хоп.
+  return proto.split(",")[0]?.trim().toLowerCase() === "https";
+}
+
+/**
+ * Заголовки Set-Cookie для выданной сессии (HttpOnly, SameSite=Lax, 7 дней).
+ * Промпт 1.1, Шаг 3/3: если запрос пришёл по HTTPS (x-forwarded-proto: https) или задан
+ * AIWS_SECURE_COOKIE=1 — добавляется флаг Secure (cookie не уйдёт по HTTP).
+ * Передайте req из маршрута входа/bootstrap; без req Secure ставится только по env-флагу.
+ */
+export function sessionCookieHeaders(token: string, req?: Request): Headers {
   const headers = new Headers();
-  headers.append("set-cookie", `${SESSION_COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${Math.floor(SESSION_TTL_MS / 1000)}`);
+  const secure = isSecureRequest(req) ? "; Secure" : "";
+  headers.append("set-cookie", `${SESSION_COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${Math.floor(SESSION_TTL_MS / 1000)}${secure}`);
   return headers;
 }
 
-/** Заголовок сброса куки (logout). */
-export function clearCookieHeaders(): Headers {
+/** Заголовок сброса куки (logout). Secure — по тем же правилам, что и выдача сессии. */
+export function clearCookieHeaders(req?: Request): Headers {
   const headers = new Headers();
-  headers.append("set-cookie", `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`);
+  const secure = isSecureRequest(req) ? "; Secure" : "";
+  headers.append("set-cookie", `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure}`);
   return headers;
 }

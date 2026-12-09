@@ -1,23 +1,35 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 /**
- * Middleware (R4B, пункт 1.4; R5, пункт 1.3): заголовки безопасности и ограничение частоты
- * для публичных страниц оплаты /pay/* и её публичного API (/api/pay/*, /api/billing/claim).
- * Страница открывается клиентом из QR-кода без входа в приложение, поэтому она не должна
- * кэшироваться (Cache-Control: no-store — актуальный статус счёта) и не должна попадать
- * в поисковые индексы (X-Robots-Tag: noindex; robots noindex в metadata страницы — дубль).
- * R5: скользящее окно 30 запросов в минуту на адрес клиента (lib/rate-limit.ts, per-process)
- * через middleware — лимит теперь стоит на КАЖДОМ запросе к /pay/* и /api/pay/*, а не только
- * на POST /api/billing/claim (свой лимит в маршруте сохранён как защита в глубину); излишек —
- * 429 с заголовком Retry-After и Cache-Control: no-store. IP определяется по x-forwarded-for /
- * x-real-ip (логика ipOf продублирована локально: middleware исполняется в edge-рантайме и
- * не может импортировать lib/server/auth.ts с node:fs).
+ * Middleware (R4B, пункт 1.4; R5, пункт 1.3; Промпт 1.1 — Шаг 3/3): три обязанности.
+ *
+ * 1. Заголовки безопасности и ограничение частоты для публичных страниц оплаты /pay/* и её
+ *    публичного API (/api/pay/*, /api/billing/claim). Страница открывается клиентом из
+ *    QR-кода без входа в приложение, поэтому она не должна кэшироваться (Cache-Control:
+ *    no-store — актуальный статус счёта) и не должна попадать в поисковые индексы
+ *    (X-Robots-Tag: noindex; robots noindex в metadata страницы — дубль). R5: скользящее
+ *    окно 30 запросов в минуту на адрес клиента (lib/rate-limit.ts, per-process) через
+ *    middleware — лимит стоит на КАЖДОМ запросе к /pay/* и /api/pay/*; излишек — 429 с
+ *    заголовком Retry-After и Cache-Control: no-store. IP определяется по x-forwarded-for /
+ *    x-real-ip (логика ipOf продублирована локально: middleware исполняется в edge-рантайме
+ *    и не может импортировать lib/server/auth.ts с node:fs).
+ *
+ * 2. CSRF-защита через проверку Origin (Промпт 1.1, Шаг 3/3 — дополнительный слой поверх
+ *    SameSite=Lax сессионной cookie): для state-changing запросов (POST/PUT/PATCH/DELETE)
+ *    к /api/* браузер присылает заголовок Origin — он обязан совпадать с Host /
+ *    X-Forwarded-Host; чужой Origin → 403. Запросы БЕЗ Origin (curl, серверные
+ *    интеграции, e2e-проверки) не блокируются — авторизацию они проходят в маршрутах.
+ *    Исключения: /api/hook/* (публичные вебхуки внешних систем) и /api/v1/* (открытый API
+ *    с авторизацией по API-ключу, callers вне браузера).
  */
 import { limit } from "@/lib/rate-limit";
 
 /** Лимит публичных запросов оплаты: 30 в минуту на адрес клиента. */
 const PAY_RATE_LIMIT = 30;
 const PAY_RATE_WINDOW_MS = 60_000;
+
+/** Методы, меняющие состояние: для них работает проверка Origin. */
+const STATE_CHANGING = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
 /** Адрес клиента по заголовкам прокси (дубль ipOf без server-импортов). */
 function ipOf(req: NextRequest): string {
@@ -31,23 +43,59 @@ function ipOf(req: NextRequest): string {
   return "-";
 }
 
-export function middleware(req: NextRequest): NextResponse {
-  const ip = ipOf(req);
-  const quota = limit(`pay-rl:${ip}`, PAY_RATE_LIMIT, PAY_RATE_WINDOW_MS);
-  if (!quota.ok) {
-    const secs = Math.max(1, Math.ceil(quota.retryAfterMs / 1000));
-    return new NextResponse(
-      JSON.stringify({ message: "Слишком много запросов — повторите позже" }),
-      { status: 429, headers: { "Content-Type": "application/json; charset=utf-8", "Retry-After": String(secs), "Cache-Control": "no-store" } }
-    );
+/**
+ * Origin совпадает с хостом запроса? Origin отсутствует (не браузер) — разрешаем;
+ * заголовок битый или хост другой (чужой сайт, CSRF) — запрещаем. Хост берётся из
+ * X-Forwarded-Host (за reverse-proxy), иначе Host.
+ */
+function originAllowed(req: NextRequest): boolean {
+  const origin = req.headers.get("origin");
+  if (!origin) return true; // не браузерный клиент (curl, вебхук-драйвер, e2e) — проверка в маршрутах
+  const host = (req.headers.get("x-forwarded-host") ?? req.headers.get("host") ?? "").trim();
+  if (!host) return false; // Origin есть, а хост определить не удалось — блокируем (fail-closed)
+  try {
+    return new URL(origin).host === host;
+  } catch {
+    return false; // синтаксически битый Origin — блокируем
   }
-  const res = NextResponse.next();
-  res.headers.set("Cache-Control", "no-store");
-  res.headers.set("X-Robots-Tag", "noindex");
-  return res;
 }
 
-/** Публичные поверхности оплаты: страница /pay/*, её API /api/pay/* и POST /api/billing/claim. */
+export function middleware(req: NextRequest): NextResponse {
+  const { pathname } = req.nextUrl;
+  const isPaySurface = pathname.startsWith("/pay") || pathname.startsWith("/api/pay") || pathname === "/api/billing/claim";
+
+  // Публичные поверхности оплаты: rate limit (R5) + no-store/noindex.
+  if (isPaySurface) {
+    const ip = ipOf(req);
+    const quota = limit(`pay-rl:${ip}`, PAY_RATE_LIMIT, PAY_RATE_WINDOW_MS);
+    if (!quota.ok) {
+      const secs = Math.max(1, Math.ceil(quota.retryAfterMs / 1000));
+      return new NextResponse(
+        JSON.stringify({ message: "Слишком много запросов — повторите позже" }),
+        { status: 429, headers: { "Content-Type": "application/json; charset=utf-8", "Retry-After": String(secs), "Cache-Control": "no-store" } }
+      );
+    }
+    const res = NextResponse.next();
+    res.headers.set("Cache-Control", "no-store");
+    res.headers.set("X-Robots-Tag", "noindex");
+    return res;
+  }
+
+  // CSRF-слой (Шаг 3/3): state-changing запросы к /api/* — только со своим Origin.
+  // Вебхуки (/api/hook/*) и открытый API (/api/v1/*) исключены: авторизация там не cookie.
+  const isApi = pathname === "/api" || pathname.startsWith("/api/");
+  const isExempt = pathname.startsWith("/api/hook/") || pathname.startsWith("/api/v1/");
+  if (isApi && !isExempt && STATE_CHANGING.has(req.method) && !originAllowed(req)) {
+    return new NextResponse(
+      JSON.stringify({ message: "Запрос отклонён: Origin не совпадает с адресом приложения (CSRF-защита)" }),
+      { status: 403, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } }
+    );
+  }
+
+  return NextResponse.next();
+}
+
+/** Поверхности middleware: страницы оплаты, её API и ВСЕ маршруты /api/* (CSRF-слой Шага 3/3). */
 export const config = {
-  matcher: ["/pay/:path*", "/api/pay/:path*", "/api/billing/claim"]
+  matcher: ["/pay/:path*", "/api/pay/:path*", "/api/billing/claim", "/api/:path*"]
 };
