@@ -89,7 +89,9 @@ export function NotificationBell({ label }: { label: string }) {
       {open ? (
         <div
           data-testid="bell-panel"
-          className="absolute right-0 top-[calc(100%+8px)] z-50 w-[min(360px,calc(100vw-32px))] rounded-sm border border-border bg-card shadow-lg"
+          // П.7 этапа 13: на <sm панель прижата к краям экрана (fixed) — триггер на узких
+          // экранах не у правого края вьюпорта, и absolute-панель выходила за левый край
+          className="absolute right-0 top-[calc(100%+8px)] z-50 w-[min(360px,calc(100vw-32px))] rounded-sm border border-border bg-card shadow-lg max-sm:fixed max-sm:inset-x-2 max-sm:top-[calc(var(--topbar-h)+8px)] max-sm:w-auto"
           role="dialog"
           aria-label="Центр уведомлений"
         >
