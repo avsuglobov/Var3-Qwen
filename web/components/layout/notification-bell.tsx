@@ -77,7 +77,7 @@ export function NotificationBell({ label }: { label: string }) {
             data-testid="bell-badge"
             data-urgent={hasUrgentUnread ? "true" : undefined}
             className={cn(
-              "absolute right-0.5 top-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-medium leading-none",
+              "absolute right-0.5 top-0.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-xs font-medium leading-none",
               hasUrgentUnread ? "bg-critical text-on-critical" : "bg-muted-foreground text-background"
             )}
           >

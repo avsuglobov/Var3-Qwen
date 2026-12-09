@@ -153,6 +153,13 @@ async function main() {
     check("контекст второго диалога: «Кто обратился» и «Следующий шаг» заполнены", (await page.locator("[data-testid=chat-context]").innerText()).includes("Клиент Е") && (await page.locator("[data-testid=chat-context]").innerText()).includes("Оформить возврат менеджером"));
     // правка приёмки: плашка «Нужен человек» в списке у диалогов, ждущих человека (макет)
     check("правка приёмки: у диалога, ждущего человека, в списке плашка «Нужен человек»", /Нужен человек/.test(await page.locator('[data-testid=chat-item][data-key="chat:cv-2"]').innerText()));
+    // П.4.2 этапа 13: плашка цветом «опасность» — точка bg-critical и текст критического токена
+    const needHumanColor = await page.evaluate(() => {
+      const el = document.querySelector('[data-testid=chat-item][data-key="chat:cv-2"] [data-testid=inbox-need-human]');
+      if (!el) return null;
+      return { color: getComputedStyle(el).color, dot: getComputedStyle(el.querySelector("span[aria-hidden]")).backgroundColor };
+    });
+    check("п.4.2 этапа 13: плашка «Нужен человек» цветом «опасность» (текст critical, точка bg-critical)", needHumanColor !== null && needHumanColor.color === "rgb(179, 38, 30)" && needHumanColor.dot === "rgb(179, 38, 30)", JSON.stringify(needHumanColor));
     check("правка приёмки: у диалога, отвечающего ИИ, плашки «Нужен человек» нет — чип «Кто отвечает»", (await page.locator('[data-testid=chat-item][data-key="chat:cv-1"] [data-testid=inbox-need-human]').count()) === 0 && /ИИ/.test(await page.locator('[data-testid=chat-item][data-key="chat:cv-1"] [data-testid=inbox-responder]').innerText()));
     // правка приёмки: в шапке имя клиента и подпись «Канал · Сотрудник» — одной строкой
     const headerOneLine = await page.evaluate(() => {
@@ -171,13 +178,17 @@ async function main() {
       return fits(name) && fits(sub) && !name.classList.contains("truncate") && !sub.className.includes("truncate");
     });
     check("правка приёмки п.7: имя клиента и подпись не обрезаются (нет ellipsis, ширина по содержимому)", headerNotClipped);
-    // правка приёмки п.7: колонки тянутся до низа окна
+    // Правка приёмки п.7 + п.4.1 этапа 13: колонки (список, тред, «Кто обратился»)
+    // тянутся до низа окна — все три колонки одной высоты, отступ от низа < 40px
     const columnsToBottom = await page.evaluate(() => {
       const t = document.querySelector("[data-testid=chat-thread]")?.getBoundingClientRect();
-      if (!t) return false;
-      return window.innerHeight - t.bottom < 90;
+      const c = document.querySelector("[data-testid=chat-context]")?.getBoundingClientRect();
+      const l = document.querySelector("[data-testid=inbox-pane-list]")?.getBoundingClientRect();
+      if (!t || !c || !l) return false;
+      const gap = (b) => window.innerHeight - b;
+      return gap(t.bottom) < 40 && gap(c.bottom) < 40 && gap(l.bottom) < 40 && Math.abs(t.height - c.height) < 2;
     });
-    check("правка приёмки п.7: колонки переписки тянутся до низа окна (на 1440 отступ от низа < 90px)", columnsToBottom);
+    check("п.4.1 этапа 13: список, переписка и «Кто обратился» тянутся до низа окна (отступ < 40px, тред и «Кто обратился» одной высоты)", columnsToBottom);
     // правка приёмки: тред и панель «Кто обратился» без общей скруглённой рамки — колонки
     // на всю высоту, разделены тонкой вертикальной линией
     const flatColumns = await page.evaluate(() => {
