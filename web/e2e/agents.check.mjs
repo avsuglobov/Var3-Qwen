@@ -77,7 +77,7 @@ async function main() {
     for (const t of ["instruction", "knowledge", "channels", "funnel", "approvals", "test"]) {
       await page.locator(`[data-testid=tab-${t}]`).click();
       await page.waitForTimeout(60);
-      if (t === "approvals") check("карточка: правила не заданы (честно пишется)", /Правила не заданы/.test(await text("[data-testid=agent-tab]")));
+      if (t === "approvals") check("карточка: правило по умолчанию «Согласует» (Шаг 3/3: безопасный дефолт approve)", /Согласует/.test(await text("[data-testid=agent-tab]")));
       if (t === "funnel") check("карточка: «Без воронки» для роли без воронки", /Без воронки/.test(await text("[data-testid=agent-tab]")));
     }
     check("карточка: все 6 вкладок открываются без ошибок в консоли", problems.length === 0, problems.slice(0, 2).join(" | "));

@@ -196,7 +196,8 @@ export const workflowRuleSchema = z.object({
   runs: z.array(workflowRunEntrySchema).max(MAX_WORKFLOW_RUNS)
 });
 
-export const approvalRuleSchema = z.object({ action: text(300), mode: z.enum(["auto", "approve"]), note: text(500) });
+// Промпт 1.1, Шаг 3/3: режим по умолчанию — "approve" (пилот ИИ: непроверенные ответы и действия — только с одобрения менеджера).
+export const approvalRuleSchema = z.object({ action: text(300), mode: z.enum(["auto", "approve"]).default("approve"), note: text(500) });
 
 export const agentSchema = z.object({
   id,

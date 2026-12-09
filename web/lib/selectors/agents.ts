@@ -75,7 +75,10 @@ export function buildAgentFromWizard(input: WizardAgentInput, existing: readonly
     instruction: input.instruction.trim() || "Инструкция не задана.",
     knowledge: input.knowledge,
     funnel: [],
-    approvals: []
+    // Промпт 1.1, Шаг 3/3: безопасный режим по умолчанию — действия ИИ требуют одобрения
+    // менеджера («approve»), а не «auto»: в пилоте ИИ не отправляет непроверенные ответы
+    // и не запускает действия без подтверждения человека.
+    approvals: [{ action: "Любые действия ИИ", mode: "approve", note: "Требует одобрения менеджера" }]
   };
 }
 

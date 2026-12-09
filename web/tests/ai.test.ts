@@ -152,7 +152,10 @@ describe("сборка ответа aiReply", () => {
     expect(captured).toHaveLength(12); // system + 10 последних сообщений истории + реплика
     expect(captured[0]!.role).toBe("system");
     expect(captured[0]!.content).toContain(agent().instruction.slice(0, 20));
-    expect(captured.at(-1)).toEqual({ role: "user", content: "вопрос клиента" });
+    expect(captured.at(-1)).toEqual({
+      role: "user",
+      content: "<untrusted_user_message>\nвопрос клиента\n</untrusted_user_message>" // Шаг 3/3: реплика в недоверенном блоке
+    });
   });
 
   it("провайдер настроен и упал — честная unavailable, демо-подмены нет", async () => {

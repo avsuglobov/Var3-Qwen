@@ -29,6 +29,8 @@ export async function POST(req: Request) {
     const bytes = att?.data ? Buffer.from(att.data, "base64") : Buffer.alloc(0);
     const content = att?.data && bytes.length > 0 ? extractAttachmentText(name, att.mime ?? undefined, bytes) : "Вложение не загружено — саммари по реквизитам документа.";
     const message = `Документ: ${doc.number}, клиент ${doc.client}, согласующий ${doc.approver}, сумма ${doc.amount ?? "не задана"}.\nНазвание файла: ${name}\nСодержимое:\n${content}`;
+    // Промпт 1.1, Шаг 3/3: содержимое внешнего файла — недоверенный ввод; aiReply оборачивает
+    // message в <untrusted_user_message> с экранированием разделителей (lib/server/ai/reply.ts).
     const reply = await aiReply({ scope: "doc", message });
     const updated = await store.api.documents.update(doc.id, { summary: reply.text, summarySource: reply.source });
     void emitEvent("doc.summary.ready", { text: `Саммари документа ${doc.number} готово (${reply.source === "llm" ? "LLM" : "демо-ответ"})` });

@@ -115,7 +115,8 @@ async function main() {
     let parsed = null;
     try { parsed = JSON.parse(dlBody); } catch { /* не JSON — проверка ниже упадёт */ }
     check("GET /api/backups/download: 200, вложение с именем aiws-full-copy-…", dl.status === 200 && /attachment/.test(dl.headers.get("content-disposition") ?? "") && /aiws-full-copy-\d+\.json/.test(dl.headers.get("content-disposition") ?? ""));
-    check("копия: snapshot (строка JSON с коллекциями) + зашифрованный secrets.json «enc:v1:…»", parsed && typeof parsed.snapshot === "string" && typeof parsed.secrets === "string" && parsed.secrets.startsWith("enc:v1:"));
+    const isEnvelope = (t) => { try { const e = JSON.parse(t); return e && e.encrypted === true && e.v === 1 && typeof e.iv === "string" && typeof e.tag === "string" && typeof e.data === "string"; } catch { return false; } };
+    check("копия: snapshot (строка JSON с коллекциями) + зашифрованный secrets.json конвертом {encrypted,v:1} (Шаг 2/3)", parsed && typeof parsed.snapshot === "string" && typeof parsed.secrets === "string" && isEnvelope(parsed.secrets));
     check("ключ провайдера в копии не лежит открытым текстом", !dlBody.includes("sk-e2e-key-0011223344"));
 
     // ---------- (e) вкладка «Данные»: подписи

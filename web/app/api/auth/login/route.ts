@@ -49,7 +49,7 @@ export async function POST(req: Request) {
         return fail("Неверный PIN");
       }
       const token = createSession(auth, "pending-pin");
-      return Response.json({ ok: true }, { headers: sessionCookieHeaders(token) });
+      return Response.json({ ok: true }, { headers: sessionCookieHeaders(token, req) });
     }
 
     const login = typeof body.login === "string" ? body.login : "";
@@ -123,7 +123,7 @@ export async function POST(req: Request) {
       usedBackupCode = true;
     }
     const token = createSession(clearFails(authNow, login, ip), user.id);
-    return Response.json({ ok: true, ...(usedBackupCode ? { usedBackupCode: true } : {}) }, { headers: sessionCookieHeaders(token) });
+    return Response.json({ ok: true, ...(usedBackupCode ? { usedBackupCode: true } : {}) }, { headers: sessionCookieHeaders(token, req) });
   } catch (e) {
     return errorResponse(e);
   }
