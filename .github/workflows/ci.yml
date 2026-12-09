@@ -1,0 +1,100 @@
+# CI (Промпт 3.1, Этап 3 — Шаг 1/2): каждый коммит и PR в main проходит
+#  1) quality-and-tests — typecheck + lint + vitest (включая postgres-tenancy.test.ts на
+#     реальном PostgreSQL 16 из services) + check:colors + eval:ai --dry-run + прод-сборка;
+#  2) security-e2e — наборы безопасности R4 / R4b / R5 в Chromium (Playwright).
+# UI-регрессии смотрит отдельный workflow ui-audit.yml.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  quality-and-tests:
+    name: Качество, тесты (PostgreSQL), eval:ai, prod-сборка
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: aiws
+          POSTGRES_PASSWORD: aiws
+          POSTGRES_DB: aiws
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U aiws -d aiws"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # Тесты мультитенантности (tests/postgres-tenancy.test.ts) берут TEST_DATABASE_URL ?? DATABASE_URL.
+      DATABASE_URL: postgresql://aiws:aiws@127.0.0.1:5432/aiws
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Зависимости (npm ci)
+        working-directory: web
+        run: npm ci
+
+      - name: npm run check — typecheck + lint + vitest + check:colors
+        working-directory: web
+        run: npm run check
+
+      - name: Стенд оценки качества AI — eval:ai --dry-run (мок-шлюз, без сети и затрат)
+        working-directory: web
+        run: npm run eval:ai -- --dry-run
+
+      - name: Production-сборка (AIWS_DB_DRIVER=postgres, NODE_ENV=production)
+        working-directory: web
+        env:
+          AIWS_DB_DRIVER: postgres
+          NODE_ENV: production
+        run: npm run build
+
+  security-e2e:
+    name: e2e-безопасность (R4 / R4b / R5)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Зависимости (npm ci)
+        working-directory: web
+        run: npm ci
+
+      - name: Playwright Chromium (с системными зависимостями)
+        working-directory: web
+        run: npx playwright install --with-deps chromium
+
+      - name: Production-сборка (e2e поднимает next start)
+        working-directory: web
+        run: npm run build
+
+      - name: "e2e:security-r4 — код установки, резервные коды 2FA, блокировка входа"
+        working-directory: web
+        run: npm run e2e:security-r4
+
+      - name: "e2e:security-r4b — R4B: сессии, роли, секреты"
+        working-directory: web
+        run: npm run e2e:security-r4b
+
+      - name: "e2e:security-r5 — R5: prompt injection и HTTP-гигиена"
+        working-directory: web
+        run: npm run e2e:security-r5
