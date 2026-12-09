@@ -187,9 +187,9 @@ export function getServerStore(): ServerStore {
 
 export const STATUS_BY_CODE: Record<ApiErrorCode, number> = { validation: 400, not_found: 404, duplicate: 409, invalid_import: 422, unavailable: 503, rate_limit: 429 };
 
-/** Ошибки слоя данных → HTTP-ответ с телом {code, message} (адаптер клиента разворачивает обратно в ApiError). */
+/** Ошибки слоя данных → HTTP-ответ с телом {code, message[, detail]} (адаптер клиента разворачивает обратно в ApiError). */
 export function errorResponse(e: unknown): Response {
-  if (e instanceof ApiError) return Response.json({ code: e.code, message: e.message }, { status: STATUS_BY_CODE[e.code] });
+  if (e instanceof ApiError) return Response.json({ code: e.code, message: e.message, ...(e.detail ? { detail: e.detail } : {}) }, { status: STATUS_BY_CODE[e.code] });
   console.error("[api] внутренняя ошибка:", e);
   return Response.json({ code: "unavailable", message: "Внутренняя ошибка сервиса" }, { status: 500 });
 }

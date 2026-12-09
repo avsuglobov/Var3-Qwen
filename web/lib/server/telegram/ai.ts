@@ -3,14 +3,16 @@ import { ApiError } from "@/lib/api/types";
 import { mailCategory, type TgMessage } from "@/lib/schemas";
 import { createAiProvider, type AiMessage, type AiProvider } from "@/lib/server/ai/provider";
 import { readAiBlock, readTelegramBlock } from "@/lib/server/secrets";
+import { forbidScriptedFallback } from "@/lib/server/ai/production-guard";
 import type { TelegramAiFlags } from "@/lib/integrations/types";
 
 /**
  * AI-функции Telegram-сообщений (этап 22, решение пользователя — все три включены, каждую
  * можно выключить фиче-флагом в Настройках): саммари чата, классификация (спам / продажи /
  * поддержка / другое), черновик ответа в заданном тоне. Провайдер — адаптер этапа 16 (блок
- * ai в secrets.json); провайдер не настроен — честный scripted-fallback с пометкой
- * источника «scripted» (маркер «демо», не убирается). Сбой провайдера —
+ * ai в secrets.json); провайдер не настроен — в dev/демо честный scripted-fallback с пометкой
+ * источника «scripted» (маркер «демо», не убирается); в продакшене (Промпт 2.2) заглушка
+ * запрещена — честная 503 ai_not_configured + handoff «Требует человека». Сбой провайдера —
  * ApiError("unavailable"), ответ не выдумывается. Выключенный флаг — честная ошибка,
  * функция не вызывается.
  */
@@ -86,7 +88,12 @@ function scriptedResult(action: TgAiAction, msg: TgMessage, _tone: TgAiTone | nu
 /** Вызов AI-функции сообщения; deps.providerFactory инъекцируется в unit-тестах (без сети и затрат). */
 export async function tgAi(action: TgAiAction, msg: TgMessage, tone: TgAiTone | null, deps: { providerFactory?: (config: import("@/lib/integrations/types").AiBlock) => AiProvider } = {}): Promise<TgAiResult> {
   const config = readAiBlock();
-  if (!config) return scriptedResult(action, msg, tone);
+  if (!config) {
+    // Промпт 2.2: в продакшене scripted-заглушка запрещена — честная 503 ai_not_configured
+    // + handoff «Требует человека» (колокольчик). В dev/демо — прежний scripted-ответ.
+    forbidScriptedFallback(`ИИ-функция Telegram «${action}»`);
+    return scriptedResult(action, msg, tone);
+  }
 
   const messages: AiMessage[] = [
     { role: "system", content: systemPrompt(action, tone) },

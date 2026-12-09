@@ -5,10 +5,13 @@ export type ApiErrorCode = "validation" | "not_found" | "duplicate" | "unavailab
 /** Ошибка слоя данных: код + сообщение на русском (показывается пользователю в состоянии «ошибка»). */
 export class ApiError extends Error {
   readonly code: ApiErrorCode;
-  constructor(code: ApiErrorCode, message: string) {
+  /** Машиночитаемая причина для клиента (Промпт 2.2): например "ai_not_configured". */
+  readonly detail?: string;
+  constructor(code: ApiErrorCode, message: string, detail?: string) {
     super(message);
     this.name = "ApiError";
     this.code = code;
+    this.detail = detail;
   }
 }
 

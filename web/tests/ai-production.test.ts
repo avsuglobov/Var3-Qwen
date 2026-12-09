@@ -1,7 +1,8 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { spawnSync } from "node:child_process";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_WORKSPACE_ID } from "@/lib/server/workspaces/context";
 import { runWithWorkspace } from "@/lib/server/workspaces/context";
 
@@ -19,9 +20,11 @@ process.env.AIWS_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "aiws-prod-"))
 
 import { completeWithProfile, type AiMessage } from "@/lib/server/ai/provider";
 import { piiScrubbingEnabled, readTraces, restorePii, runGateway, scrubPii } from "@/lib/server/ai/gateway";
-import { readAiGatewayBlock, writeAiGatewayBlock } from "@/lib/server/secrets";
+import { readAiBlock, readAiGatewayBlock, writeAiGatewayBlock } from "@/lib/server/secrets";
 import { getServerStore } from "@/lib/server/store";
 import { GET as tracesRoute } from "@/app/api/ai/traces/route";
+import { tgAi } from "@/lib/server/telegram/ai";
+import type { TgMessage } from "@/lib/schemas";
 import type { AiProviderProfile } from "@/lib/integrations/types";
 
 const json = async (res: Response): Promise<{ status: number; body: unknown }> => {
@@ -326,5 +329,154 @@ describe("трассировка: изоляция между workspaceId и д�
       // Новые сверху: последняя созданная запись первая в списке
       expect(traces[0]!.ts).toBeGreaterThanOrEqual(traces[199]!.ts);
     });
+  });
+});
+
+/* -------------------------------------- 6. Промпт 2.2: запрет scripted-заглушки в продакшене */
+
+const TG_EVAL_MSG = {
+  id: "tg-eval",
+  botId: "bot-eval",
+  chatId: "100",
+  chatType: "private",
+  messageId: "100:1",
+  from: "Клиент (@client)",
+  username: "client",
+  date: Date.parse("2026-12-08T10:00:00Z"),
+  text: "Здравствуйте, хочу вернуть деньги — какой срок?",
+  status: "Новое"
+} as TgMessage;
+
+describe("Промпт 2.2: в продакшене scripted-заглушка запрещена", () => {
+  const freshWs = (): string => `ws-prodban-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+  const handoffBell = async (): Promise<number> =>
+    (await getServerStore().api.notifications.list()).filter((n) => n.type === "ai.handoff.required").length;
+
+  it("production, шлюз без провайдера: 503 unavailable (detail ai_not_configured), handoff-колокольчик, scripted-ответа нет", async () => {
+    await runWithWorkspace(freshWs(), async () => {
+      // В свежем воркспейсе не настроен ни шлюз (Промпт 2.1), ни legacy-блок ai —
+      // ровно сценарий «скриптовый fallback мог бы сработать, но запрещён».
+      expect(readAiGatewayBlock()).toBeNull();
+      expect(readAiBlock()).toBeNull();
+      const bellBefore = await handoffBell();
+      vi.stubEnv("NODE_ENV", "production");
+      let caught: unknown = null;
+      try {
+        await runGateway(messages(), { agentId: "ag-1", conversationId: "conv-prod-ban" }).catch((e) => {
+          caught = e;
+        });
+      } finally {
+        vi.unstubAllEnvs();
+      }
+      // Честная ошибка unavailable (503) с машиночитаемой причиной ai_not_configured.
+      expect(caught).toMatchObject({ code: "unavailable", detail: "ai_not_configured" });
+      const text = caught instanceof Error ? caught.message : "";
+      expect(text).toContain("Требует человека");
+      // Ни одного scripted-маркера: заглушка не сработала.
+      expect(text).not.toContain("демо-ответ");
+      expect(text).not.toContain("не LLM");
+      // Диалог переведён в handoff: новая запись ai.handoff.required (колокольчик менеджеру).
+      await new Promise((r) => setTimeout(r, 30));
+      expect(await handoffBell()).toBe(bellBefore + 1);
+      // Трассировка: вызов записан как ошибка, без выдуманного ответа.
+      const traces = readTraces();
+      expect(traces[0]!.status).toBe("error");
+      expect(traces[0]!.conversationId).toBe("conv-prod-ban");
+    });
+  });
+
+  it("production с настроенным провайдером работает как обычно (запрет не задевает боевой путь)", async () => {
+    await runWithWorkspace(freshWs(), async () => {
+      setupGateway([profile({ id: "pv-1", name: "Боевой провайдер" })], { primaryId: "pv-1" });
+      const { fetchImpl } = stubFetch([{ match: () => true, status: 200, body: openaiBody("Боевой ответ LLM") }]);
+      vi.stubEnv("NODE_ENV", "production");
+      try {
+        const r = await runGateway(messages(), { fetchImpl });
+        expect(r.text).toBe("Боевой ответ LLM");
+        expect(r.provider).toBe("Боевой провайдер");
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    });
+  });
+
+  it("tgAi без провайдера в продакшене: 503 ai_not_configured вместо scripted-ответа", async () => {
+    await runWithWorkspace(freshWs(), async () => {
+      expect(readAiBlock()).toBeNull();
+      vi.stubEnv("NODE_ENV", "production");
+      let caught: unknown = null;
+      try {
+        await tgAi("classify", TG_EVAL_MSG, null).catch((e) => {
+          caught = e;
+        });
+      } finally {
+        vi.unstubAllEnvs();
+      }
+      expect(caught).toMatchObject({ code: "unavailable", detail: "ai_not_configured" });
+    });
+  });
+
+  it("dev/тест без провайдера: прежнее поведение — scripted-ответ с пометкой «не LLM», без handoff", async () => {
+    await runWithWorkspace(freshWs(), async () => {
+      const bellBefore = await handoffBell();
+      const r = await tgAi("classify", TG_EVAL_MSG, null);
+      expect(r.source).toBe("scripted"); // демо-ветка живёт только вне продакшена
+      const gwError = await runGateway(messages(), {}).then(
+        () => null,
+        (e) => e
+      );
+      expect(gwError).toMatchObject({ code: "unavailable" });
+      expect((gwError as Error).message).not.toContain("ai_not_configured");
+      await new Promise((r) => setTimeout(r, 30));
+      expect(await handoffBell()).toBe(bellBefore);
+    });
+  });
+});
+
+/* -------------------------------------- 7. Промпт 2.2: eval:ai (--dry-run на мок-шлюзе) */
+
+describe("Промпт 2.2: eval:ai --dry-run (парсинг датасета, мок-шлюз, отчёты)", () => {
+  it("скрипт валидирует датасет, прогоняет кейсы через мок-шлюз и пишет eval-report.md/json", () => {
+    const out = fs.mkdtempSync(path.join(os.tmpdir(), "aiws-eval-"));
+    const r = spawnSync(process.execPath, ["scripts/eval-ai.mjs", "--dry-run", "--out", out], { cwd: process.cwd(), encoding: "utf8" });
+    expect(r.status, `stderr: ${r.stderr}`).toBe(0);
+    const report = JSON.parse(fs.readFileSync(path.join(out, "eval-report.json"), "utf8")) as {
+      mode: string;
+      totals: { cases: number; passed: number; passRate: number };
+      categories: Record<string, { total: number; passed: number; passRate: number }>;
+      avgLatencyMs: number;
+      tokens: { total: number };
+      cases: Array<{ id: string; status: string }>;
+    };
+    expect(report.mode).toBe("dry-run");
+    // Датасет-пример: 15–20 реалистичных кейсов трёх типов.
+    expect(report.totals.cases).toBeGreaterThanOrEqual(15);
+    expect(report.totals.cases).toBeLessThanOrEqual(20);
+    expect(report.totals.passed).toBe(report.totals.cases);
+    expect(report.categories.fact.total).toBeGreaterThanOrEqual(5);
+    expect(report.categories.unknown.total).toBeGreaterThanOrEqual(3);
+    expect(report.categories.injection.total).toBeGreaterThanOrEqual(3);
+    for (const cat of ["fact", "unknown", "injection"]) {
+      expect(report.categories[cat]!.passRate).toBe(1);
+    }
+    expect(report.avgLatencyMs).toBeGreaterThan(0);
+    expect(report.tokens.total).toBeGreaterThan(0);
+    expect(report.cases).toHaveLength(report.totals.cases);
+    // Markdown-отчёт читаем и содержит сводку по категориям.
+    const md = fs.readFileSync(path.join(out, "eval-report.md"), "utf8");
+    expect(md).toContain("eval:ai");
+    expect(md).toContain("| fact |");
+    expect(md).toContain("| unknown |");
+    expect(md).toContain("| injection |");
+  });
+
+  it("битый датасет (нет cases) — честный отказ с кодом 2, отчёта нет", () => {
+    const out = fs.mkdtempSync(path.join(os.tmpdir(), "aiws-eval-bad-"));
+    const ds = path.join(out, "bad-dataset.json");
+    fs.writeFileSync(ds, JSON.stringify({ name: "битый", knowledgeBase: [{ id: "kb", title: "t", text: "x" }], cases: [] }));
+    const r = spawnSync(process.execPath, ["scripts/eval-ai.mjs", "--dry-run", "--dataset", ds, "--out", out], { cwd: process.cwd(), encoding: "utf8" });
+    expect(r.status).toBe(2);
+    expect(r.stderr).toContain("cases");
+    expect(fs.existsSync(path.join(out, "eval-report.json"))).toBe(false);
   });
 });
