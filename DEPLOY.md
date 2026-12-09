@@ -34,17 +34,38 @@ node .next/standalone/server.js   # PORT, HOSTNAME, AIWS_* — из окруже
 
 ## 4. Прод-запуск в Docker (рекомендуемый контур)
 
+### 4.1. Боевой контур Промпта 3.2: `docker-compose.prod.yml` (репозиторий-корень)
+
+Три сервиса в одной docker-сети, единственная точка входа — nginx:
+
+- **db** — `postgres:16-alpine`: persistent volume `./volumes/pgdata`, healthcheck `pg_isready`, порт наружу **не пробрасывается** (доступ только из docker-сети).
+- **app** — сборка `web/Dockerfile` (multi-stage standalone, не-root `aiws`): `NODE_ENV=production`, `AIWS_DB_DRIVER=postgres`, `AIWS_REQUIRE_MASTER_KEY=1` (старт блокирован без ключа), `AIWS_SECURE_COOKIE=1`, `AIWS_DEBUG=` пусто, healthcheck `GET /api/health`; порты наружу не публикует — nginx проксирует на `app:3000`.
+- **nginx** — `nginx:alpine`, порты 80/443: проксирование на app (SSE/long-polling: `proxy_http_version 1.1`, `proxy_buffering off`, `proxy_read_timeout 300s`), проброс реальных IP (`X-Real-IP`, `X-Forwarded-For`, `X-Forwarded-Proto` — нужны rate-limit, lockout и Secure-cookie), заголовки безопасности (HSTS, X-Frame-Options: DENY, nosniff, Referrer-Policy, CSP), `client_max_body_size 15M`, webroot для Certbot.
+
+Запуск на чистом VPS:
+
+```bash
+cp .env.production.example .env && chmod 600 .env
+# заполните: AIWS_MASTER_KEY (openssl rand -hex 32), POSTGRES_PASSWORD, ключи бэкапа/алертов
+docker compose -f docker-compose.prod.yml up -d
+docker compose -f docker-compose.prod.yml ps   # db healthy → app healthy → nginx
+```
+
+Проверка синтаксиса без запуска: `docker compose -f docker-compose.prod.yml config`. Выпуск TLS-сертификата и включение HTTPS — §6; конфиги — `deploy/nginx/`, бэкапы — §7, алерты — `deploy/scripts/healthcheck-alert.sh`.
+
+### 4.2. Упрощённый локальный контур `web/docker-compose.yml` (SQLite)
+
 ```bash
 cd web
 docker compose up -d --build
 ```
 
-- Образ — multi-stage `web/Dockerfile` на `node:22-bookworm-slim` (glibc: у better-sqlite3 есть готовый биндинг; alpine/musl потребовал бы компиляции), non-root пользователь `aiws`.
+- Образ — multi-stage `web/Dockerfile` на `node:22-bookworm-slim` (glibc: у better-sqlite3 есть готовый биндинг; alpine/musl потребовал бы компиляции), non-root пользователь `aiws`, `chmod 700 /app/.data`, HEALTHCHECK в образе.
 - Порт публикуется только на `127.0.0.1:3000`; наружу — обратный прокси (nginx) на 80/443.
 - Всё изменяемое состояние — bind-mount `./.data:/app/.data`.
 - Healthcheck контейнера — `GET /api/health` (30 с интервал, 3 попытки).
 
-## 5. Переменные окружения
+### 4.3. Переменные окружения
 
 | Переменная | Значение по умолчанию | Назначение |
 | --- | --- | --- |
@@ -54,12 +75,15 @@ docker compose up -d --build
 | `AIWS_DB_DRIVER` | `sqlite` | Драйвер хранилища: `sqlite` — прод (этап 17), `file` — dev/e2e; `postgres` — мультитенантный контур (Промпт 1.1) + `DATABASE_URL` |
 | `AIWS_MASTER_KEY` | пусто (файл `master.key`) | Мастер-ключ шифрования файлов секретов (AES-256-GCM): 32 байта hex-64/base64, генерация `openssl rand -hex 32`. Приоритетнее файла `.data/master.key` |
 | `AIWS_REQUIRE_MASTER_KEY` | пусто | `1` — блокировать старт/запись секретов, если `AIWS_MASTER_KEY` не задан (рекомендуется в проде) |
+| `AIWS_SECURE_COOKIE` | пусто | `1` — флаг `Secure` у cookie сессии безусловно (в прод-контуре задается в docker-compose.prod.yml; без флага флаг ставится по `x-forwarded-proto: https`) |
 | `AIWS_DEBUG` | пусто (выключено) | `1` — включает панель сбоев `/api/debug` (dev/тесты/e2e); без флага маршруты отвечают 404 |
 | `NEXT_TELEMETRY_DISABLED` | `1` | Телеметрия Next.js отключена |
 
+Переменные прод-контура (файл `.env` рядом с `docker-compose.prod.yml`, шаблон — `.env.production.example`): `POSTGRES_USER/PASSWORD/DB` (собирают `DATABASE_URL`), `AIWS_MASTER_KEY`, ключи бэкапов `BACKUP_ENCRYPTION_KEY`, `AIWS_BACKUP_DIR`, `AIWS_BACKUP_RETENTION_DAYS`, `RCLONE_REMOTE`/`RCLONE_BUCKET`, алерты `ALERT_TG_BOT_TOKEN`/`ALERT_TG_CHAT_ID`/`HEALTH_URL`.
+
 Значения секретов (ключи интеграций, SMTP, пароли IMAP/ботов) в env **не задаются** — они хранятся в зашифрованных файлах секретов и уходят в браузер только маской. Исключение — сам `AIWS_MASTER_KEY`: это ключ шифрования, а не секрет сервиса; храните его в менеджере секретов (Docker secrets, K8s Secret, systemd credentials). В `NODE_ENV=production` без `AIWS_MASTER_KEY` сервер логирует чёткое предупреждение; с `AIWS_REQUIRE_MASTER_KEY=1` старт блокируется до задания ключа.
 
-## 6. Секреты: шифрование на диске (`.data/secrets.json` и `.data/secrets-ws/<workspaceId>.json`)
+## 5. Секреты: шифрование на диске (`.data/secrets.json` и `.data/secrets-ws/<workspaceId>.json`)
 
 Файл создаётся сервером в `AIWS_DATA_DIR`, валидируется схемами (`lib/integrations/types.ts`), в снимок `/api/data/export` и клиент **не входит**. В контексте именованного workspace (Промпт 1.1) workspace-блоки (`ai`, `mail`, `telegram`, `calendar`, `reports`, `events`, `notifications`, `credentials`) читаются и пишутся в файл арендатора `.data/secrets-ws/<workspaceId>.json` — у каждой компании свои ключи; `auth` (пользователи/сессии) остаётся в общем `secrets.json`. Блоки:
 
@@ -79,7 +103,29 @@ docker compose up -d --build
 
 Порядок первого включения: первый администратор (bootstrap) → блок `ai` для настоящих LLM-ответов → SMTP → каналы (почта/Telegram/CalDAV) → API-ключи и 2FA. Пустое поле пароля при сохранении в UI означает «не менять».
 
-## 7. Резервные копии (этап 29 → Промпт 1.1, Шаг 2/3): два уровня
+## 6. Nginx и TLS (deploy/nginx/)
+
+Два конфига — две фазы развёртывания:
+
+- **`deploy/nginx/aiws.conf`** — HTTP-фаза: монтируется в контейнер nginx как `conf.d/default.conf` сразу (docker-compose.prod.yml). Проксирует на `app:3000`, отдает `/.well-known/acme-challenge/` из webroot, ставит заголовки безопасности.
+- **`deploy/nginx/aiws-ssl.conf.template`** — HTTPS-фаза: шаблон с плейсхолдером `__DOMAIN__` (HSTS, TLS 1.2/1.3, редирект 80→443). Монтируется в контейнер вне `conf.d/`, чтобы не подхватиться до выпуска сертификата.
+
+Выпуск сертификата (webroot-режим, certbot ставится на хосте):
+
+```bash
+sudo certbot certonly --webroot -w volumes/certbot/www -d aiws.example.com \
+  --email admin@example.com --agree-tos --no-eff-email
+# активация HTTPS-конфига:
+sed "s/__DOMAIN__/aiws.example.com/g" deploy/nginx/aiws-ssl.conf.template > volumes/nginx-default.conf
+sed -i 's|./deploy/nginx/aiws.conf:/etc/nginx/conf.d/default.conf:ro|./volumes/nginx-default.conf:/etc/nginx/conf.d/default.conf:ro|' docker-compose.prod.yml
+docker compose -f docker-compose.prod.yml up -d nginx   # пересоздание контейнера nginx
+```
+
+Продление (cron на хосте, дважды в месяц): `certbot renew --webroot -w volumes/certbot/www --quiet` — после продления `docker compose -f docker-compose.prod.yml exec nginx nginx -s reload`. Проверка конфига: `docker compose -f docker-compose.prod.yml exec nginx nginx -t`.
+
+Заголовки безопасности и проксирование: HSTS (`max-age=31536000; includeSubDomains`), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, базовый CSP (Next.js inline-гидрация + QR/шрифты через `data:`), `client_max_body_size 15M`; для SSE/стриминга и long-polling — `proxy_http_version 1.1`, `proxy_buffering off`, `proxy_read_timeout 300s`.
+
+## 7. Резервные копии (этап 29 → Промпт 1.1 → Промпт 3.2): три уровня
 
 **Воркспейс-копия** — данные одной компании (доступ: admin этого workspace):
 
@@ -94,14 +140,25 @@ docker compose up -d --build
 - ВАЖНО: копия содержит **шифротекст** секретов, но НЕ содержит `master.key` — храните `AIWS_MASTER_KEY`/`master.key` отдельно; без него восстановить ключи интеграций нельзя.
 - Восстановление: Настройки → Безопасность (подтверждение) или `POST /api/backups/restore {file}` (admin) — подменяет коллекции снимка текущего контекста; секреты восстановлением не трогаются (пользователи и ключи остаются). Имя файла передаётся через `path.basename` — traversal исключён.
 
+### 7.1. Хостовые копии всего контура (Промпт 3.2): `deploy/scripts/backup.sh` и `restore.sh`
+
+В дополнение к копиям уровня приложения — скрипты на хосте для полного бэкапа боевого контура (PostgreSQL + файлы секретов):
+
+- **`backup.sh`** (cron, рекомендация — nightly): `pg_dump -Fc` из контейнера `db` + tar-архив `secrets.json`, `secrets-ws/` (уже зашифрованы AIWS_MASTER_KEY) и файловых вложений `attachments/` (`blobs/`); итоговый архив `aiws-backup-<host>-<timestamp>.tar.gz.enc` (AES-256-CBC + PBKDF2, ключ — `BACKUP_ENCRYPTION_KEY` из `.env`; без ключа — открытый архив + предупреждение), retention — удаляет копии старше 14 дней (`AIWS_BACKUP_RETENTION_DAYS`), опционально — оффсайт-копия в S3 через rclone (`RCLONE_REMOTE`/`RCLONE_BUCKET` — Яндекс Object Storage / Selectel S3 / AWS S3), самопроверка архива в конце прогона.
+- **`restore.sh <архив> [--check|--force]`** — проверка (`--check`: расшифровка, tar-структура, сигнатура pg_dump — без изменений) и восстановление: пересоздание БД + `pg_restore`, файлы `.data` с сохранением текущих в `volumes/app-data.pre-restore-<ts>`, chown под uid контейнера, перезапуск app, пост-проверка `/api/health`.
+- Cron (хост): `30 2 * * * cd /opt/aiws && ./deploy/scripts/backup.sh >> /var/log/aiws-backup.log 2>&1`; алерт по логу — `deploy/scripts/healthcheck-alert.sh` (§8).
+- ВАЖНО: `AIWS_MASTER_KEY`/`master.key` в архив не попадают — без них секреты не расшифровываются; храните ключ отдельно. Полный чеклист — `docs/recap/DEPLOY_CHECKLIST.md`.
+
 ## 8. Состояние, обновление, мониторинг
 
-- Состояние: `.data/db.sqlite3` (+WAL) для драйвера sqlite или `.data/db.json` для file; parity обоих драйверов покрыта юнит-тестами (`tests/api-routes.test.ts`). Драйвер меняется переменной `AIWS_DB_DRIVER` без перегенерации данных.
+- Состояние: боевой контур — PostgreSQL (`AIWS_DB_DRIVER=postgres` + `DATABASE_URL`, данные в `volumes/pgdata`, мультитенантная схема workspace_id поднимается при старте); локальные контуры — `.data/db.sqlite3` (+WAL) для драйвера sqlite или `.data/db.json` для file; parity драйверов покрыта юнит-тестами (`tests/api-routes.test.ts`).
 - Обновление версии: `git pull` → `npm ci` → `npm run build` → перезапуск (в Docker — `docker compose up -d --build`). Снимки старых версий совместимы: недостающие коллекции дополняются пустыми массивами при загрузке (пример — WORKFLOWS этапа 27; с этапа 31 обновлённое приложение читает существующий снимок как есть).
-- Мониторинг: `GET /api/health` — всегда 200 (свойство живости): uptime, память, размеры базы/secrets/копий, время последней копии. Секретов в ответе нет.
+- Мониторинг: `GET /api/health` — всегда 200 (свойство живости): uptime, память, размеры базы/secrets/копий, время последней копии. Секретов в ответе нет. Алертинг — `deploy/scripts/healthcheck-alert.sh` по cron (`*/2 * * * *`): N неудачных проверок подряд (`ALERT_THRESHOLD`, default 2) → один алерт в Telegram администратора (`ALERT_TG_BOT_TOKEN`/`ALERT_TG_CHAT_ID`), сообщение о восстановлении при возврате 200, state-файл защищает от повторного спама.
 - Открытый API (этап 28): `GET/POST /api/v1/{leads,tasks,notifications}` с `X-API-Key` или `Bearer`; лимит 60 запросов/мин (429 + `Retry-After`), журнал аудита — Настройки → Открытый API.
 - Логи планировщиков (авто-синк, дедлайны, workflow, бэкапы) — в журналах соответствующих разделов и в `lastError` блоках secrets; постоянные ошибки видны в UI соответствующей вкладки Настроек.
 
-## 9. CI (статус)
+## 9. CI (GitHub Actions, Промпт 3.1 — Шаг 1/2, коммит 8dbdbb9 на main)
 
-Файл `.github/workflows/ci.yml` подготовлен (ветка `chore/ci-workflow`): на push/PR — `npm run check` + `npm run build`; по ночному расписанию (03:30 UTC) — сборка и полный e2e (14 наборов). Пуш заблокирован, пока у токена нет права `workflow` — после добавления права ветка уходит в PR, раздел обновится.
+- **`.github/workflows/ci.yml`** — на каждый push/PR в `main`: job `quality-and-tests` (PostgreSQL 16 из `services:`, `npm ci`, `npm run check` с postgres-tenancy на реальной БД, `eval:ai --dry-run`, прод-сборка `AIWS_DB_DRIVER=postgres NODE_ENV=production`) + job `security-e2e` (Playwright Chromium: `e2e:security-r4`, `e2e:security-r4b`, `e2e:security-r5`).
+- **`.github/workflows/ui-audit.yml`** — визуальный аудит: PR при изменении UI-файлов — быстрая фаза p1; `workflow_dispatch` (p1/full) и ночной cron — полный `audit:screens`; артефакты findings/coverage/manifest/audit-index.pdf, сводка в `$GITHUB_STEP_SUMMARY`.
+- Перед PR локально: `cd web && npm run check && npm run eval:ai -- --dry-run && npm run build`.

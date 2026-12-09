@@ -14,3 +14,11 @@ scripts/git-credential-helper.sh
 upload/
 tool-results/
 audit-output/
+
+# Прод-контур (Промпт 3.2): данные VPS и секреты — только локально, не в git
+volumes/
+backups/
+.alert-state/
+.env
+nginx-default.conf
+/var/log/aiws-backup.log

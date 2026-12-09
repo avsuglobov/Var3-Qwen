@@ -1,0 +1,91 @@
+# Промпт 3.2 (Этап 3, Шаг 2/2): боевой прод-контур AI Workspace на Linux VPS.
+#
+# Состав: db (PostgreSQL 16, только внутри docker-сети) → app (Next.js standalone,
+# не-root) → nginx (единственная точка входа 80/443, TLS + ACME).
+#
+# Запуск:  cp .env.production.example .env  →  отредактируйте  →
+#          docker compose -f docker-compose.prod.yml up -d
+# Проверка: docker compose -f docker-compose.prod.yml config
+# Бэкапы:   deploy/scripts/backup.sh (cron), восстановление — deploy/scripts/restore.sh.
+# Nginx и выпуск сертификатов — deploy/nginx/ и DEPLOY.md §4-5.
+#
+# Все секреты читаются из .env рядом с compose-файлом (см. .env.production.example):
+#   AIWS_MASTER_KEY      — ключ шифрования секретов (обязателен: AIWS_REQUIRE_MASTER_KEY=1
+#                          блокирует старт без него), генерация: openssl rand -hex 32;
+#   POSTGRES_PASSWORD    — пароль БД (смените дефолт!);
+#   DATABASE_URL собирается из этих переменных, отдельно не задавать.
+name: aiws
+
+services:
+  # PostgreSQL 16: мультитенантная схема (workspace_id) поднимается автоматически
+  # при старте приложения (web/lib/server/storage/pg-migrations.ts).
+  # Порт наружу НЕ пробрасывается — доступ только внутри docker-сети aiws_default.
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-aiws}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-aiws}
+      POSTGRES_DB: ${POSTGRES_DB:-aiws}
+      # качество логов для эксплуатации: медленные запросы видны в docker logs
+      POSTGRES_INITDB_ARGS: "--data-checksums"
+    volumes:
+      - ./volumes/pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-aiws} -d ${POSTGRES_DB:-aiws}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  # Приложение: multi-stage standalone-сборка (web/Dockerfile), не-root пользователь aiws.
+  # Наружу портов не публикует: nginx проксирует на app:3000 внутри docker-сети.
+  app:
+    build:
+      context: ./web
+    image: aiws-web:latest
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      # драйвер PostgreSQL (Промпт 1.1) — единственный боевой режим прод-контура
+      AIWS_DB_DRIVER: postgres
+      DATABASE_URL: postgresql://${POSTGRES_USER:-aiws}:${POSTGRES_PASSWORD:-aiws}@db:5432/${POSTGRES_DB:-aiws}
+      # мастер-ключ шифрования секретов (Промпт 1.1): из .env; без него старт блокируется
+      AIWS_MASTER_KEY: ${AIWS_MASTER_KEY:-}
+      AIWS_REQUIRE_MASTER_KEY: "1"
+      # флаг Secure у cookie сессии (за nginx с TLS обязательный)
+      AIWS_SECURE_COOKIE: "1"
+      # панель сбоев /api/debug в проде выключена — всегда пусто
+      AIWS_DEBUG: ""
+      NEXT_TELEMETRY_DISABLED: "1"
+    volumes:
+      # всё изменяемое состояние: secrets.json, secrets-ws/, attachments/, копии приложения
+      - ./volumes/app-data:/app/.data
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # Обратный прокси: единственная точка входа (80 → редирект/ACME, 443 → TLS).
+  # Конфиг: deploy/nginx/aiws.conf (HTTP-фаза, выпуск сертификатов) →
+  #         deploy/nginx/aiws-ssl.conf.template (после certbot, см. DEPLOY.md §5).
+  nginx:
+    image: nginx:alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/nginx/aiws.conf:/etc/nginx/conf.d/default.conf:ro
+      # шаблон лежит вне conf.d, чтобы не подхватиться до выпуска сертификатов
+      - ./deploy/nginx/aiws-ssl.conf.template:/etc/nginx/aiws-ssl.conf.template:ro
+      - ./volumes/certbot/www:/var/www/certbot:ro
+      - ./volumes/letsencrypt:/etc/letsencrypt:ro
+    depends_on:
+      app:
+        condition: service_healthy

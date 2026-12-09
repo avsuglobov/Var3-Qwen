@@ -18,14 +18,22 @@ RUN npm run build
 FROM node:22-bookworm-slim AS runner
 WORKDIR /app
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0 AIWS_DEBUG=
+LABEL org.opencontainers.image.title="AI Workspace" \
+      org.opencontainers.image.description="Next.js-приложение AI Workspace (standalone-сборка, PostgreSQL/SQLite)" \
+      org.opencontainers.image.licenses="MIT"
 RUN groupadd -r aiws && useradd -r -g aiws -d /app aiws
 # standalone-сервер и трассировка зависимостей из сборки
 COPY --from=build --chown=aiws:aiws /app/.next/standalone ./
 COPY --from=build --chown=aiws:aiws /app/.next/static ./.next/static
 # better-sqlite3 исключён из бандла сервера (serverExternalPackages): нативный модуль кладём рядом явно
 COPY --from=deps --chown=aiws:aiws /app/node_modules/better-sqlite3 ./node_modules/better-sqlite3
-RUN mkdir -p /app/.data && chown aiws:aiws /app/.data
+# .data — всё изменяемое состояние (секреты, snapshots): 700, только владелец aiws;
+# в проде монтируется volume'ом снаружи (docker-compose.prod.yml), права определяются при старте
+RUN mkdir -p /app/.data && chown aiws:aiws /app/.data && chmod 700 /app/.data
 # секреты (.data/secrets.json) монтируются снаружи, в образ не попадают
 USER aiws
 EXPOSE 3000
+# признак живости для docker run без compose (в docker-compose.prod.yml healthcheck переопределён тем же тестом)
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+  CMD node -e "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 CMD ["node", "server.js"]
