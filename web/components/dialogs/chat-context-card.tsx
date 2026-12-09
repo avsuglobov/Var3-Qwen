@@ -5,16 +5,21 @@ import { ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ChannelGlyph } from "@/components/agents/channel-icon";
 import { contextStatus } from "@/lib/selectors/dialogs";
-import type { Channel, Conversation } from "@/lib/schemas";
+import { MAIL_STATUSES, type Channel, type Conversation } from "@/lib/schemas";
 import { cn } from "@/lib/utils";
 
-/** Панель контекста диалога (как в прототипе): кто обратился, канал, история, данные клиента, следующий шаг. */
-export function ChatContextCard({ conv, channels, leadHref, className }: {
+/** Панель контекста диалога (как в прототипе): кто обратился, канал, история, данные клиента, следующий шаг.
+ *  Правка приёмки этапа 12 (п.7): выбор статуса обработки («Новое» и др.) живёт здесь —
+ *  в шапке переписки он больше не переносится на вторую строку (при нехватке места). */
+export function ChatContextCard({ conv, channels, leadHref, className, onStatusChange, statusReadOnly = false }: {
   conv: Conversation;
   channels: readonly Channel[];
   /** Ссылка на лида в CRM (этап 3, группа 3): /crm?lead=…, если у контакта есть лид. */
   leadHref?: string;
   className?: string;
+  /** Смена статуса обработки (п.7 этапа 12): передаётся из списка диалогов; нет — селект скрыт. */
+  onStatusChange?: (status: Conversation["status"]) => void;
+  statusReadOnly?: boolean;
 }) {
   const channel = channels.find((ch) => ch.id === conv.channel);
   const ctx = conv.context;
@@ -46,6 +51,27 @@ export function ChatContextCard({ conv, channels, leadHref, className }: {
           <dd data-testid="chat-context-status">{contextStatus(conv.mode)}</dd>
         </dl>
       </section>
+      {/* П.7 этапа 12: статус обработки диалога — здесь, не в шапке переписки */}
+      {onStatusChange ? (
+        <section>
+          <h3 className="section-label">Статус обработки</h3>
+          <label className="sr-only" htmlFor="chat-status">Статус обработки диалога</label>
+          <select
+            id="chat-status"
+            data-testid="chat-status"
+            aria-label="Статус обработки диалога"
+            className="mt-1.5 h-7 rounded-sm border border-input bg-card px-1.5 text-xs focus-visible:outline-2 focus-visible:outline-ring"
+            value={conv.status ?? "Новое"}
+            disabled={statusReadOnly}
+            title={statusReadOnly ? "Смена статуса недоступна: роль «Наблюдатель» — только чтение" : undefined}
+            onChange={(e) => onStatusChange(e.target.value as Conversation["status"])}
+          >
+            {MAIL_STATUSES.map((s) => (
+              <option key={s} value={s}>{s}</option>
+            ))}
+          </select>
+        </section>
+      ) : null}
       <section className="mt-auto border-t border-border pt-3">
         <h3 className="section-label">Следующий шаг</h3>
         <p className="mt-1.5 text-[13px]">{ctx.nextStep}</p>

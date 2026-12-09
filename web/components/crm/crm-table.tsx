@@ -43,7 +43,8 @@ export function CrmTable({
       onClick={() => onFilterChange(id)}
       className={cn(
         "rounded-chip border px-2.5 py-1 text-[12px] font-medium",
-        filter === id ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card text-muted-foreground hover:text-foreground"
+        // П.6 этапа 12: активный фильтр нейтральный — как переключатель вида (bg-foreground)
+        filter === id ? "border-transparent bg-foreground text-background" : "border-border bg-card text-muted-foreground hover:text-foreground"
       )}
       data-testid="crm-stage-filter"
       data-filter={id}

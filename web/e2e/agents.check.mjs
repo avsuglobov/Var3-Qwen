@@ -102,10 +102,15 @@ async function main() {
     check("пауза: статус «Не в сети», кнопка «Возобновить»", (await page.locator("[data-testid=agent-status]").innerText()).includes("Не в сети") && /Возобновить/.test(await text("[data-testid=agent-pause]")));
     await page.reload({ waitUntil: "networkidle" }); await page.waitForSelector("[data-testid=agent-status]");
     check("пауза: сохраняется после перезагрузки (на сервере)", (await page.locator("[data-testid=agent-status]").innerText()).includes("Не в сети"));
-    // Правка приёмки 2.8: счётчик агентов — поповер на аватаре шапки
+    // П.1.1 этапа 12: аватар шапки открывает то же меню профиля; счётчик агентов —
+    // в поповере состояния каналов (точка рядом с колокольчиком)
     await page.locator("[data-testid=topbar-avatar]").click();
-    await page.locator("[data-testid=topbar-agents]").waitFor({ state: "visible", timeout: 5000 });
-    check("правка 2.8: «2 / 6 агентов» после паузы и создания в поповере аватара (считаются только «В сети»)", /2\s*\/\s*6/.test(await page.locator("[data-testid=topbar-agents]").innerText()) && !/агентов/.test(await text("header.sticky")));
+    await page.locator("[data-testid=nav-personal-help]").waitFor({ state: "visible", timeout: 5000 });
+    await page.keyboard.press("Escape");
+    await page.locator("[data-testid=channels-dot]").click();
+    await page.locator("[data-testid=channels-agents]").waitFor({ state: "visible", timeout: 5000 });
+    check("п.1.1/п.1.2 этапа 12: «Агенты: 2 из 6» после паузы и создания — в поповере состояния каналов (считаются только «В сети»), в шапке слова «агентов» нет", /2\s*из\s*6/.test(await page.locator("[data-testid=channels-agents]").innerText()) && !/агентов/.test(await text("header.sticky")));
+    await page.keyboard.press("Escape");
     await page.keyboard.press("Escape");
     await page.locator("[data-testid=agent-pause]").click();
     await page.waitForTimeout(600);

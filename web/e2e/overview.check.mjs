@@ -62,11 +62,18 @@ async function main() {
     // Этап 6 «Тёплой редакции»: KPI без карточек — числа прямо на фоне страницы
     const kpiFrame = await kpi("Лиды за период").evaluate((el) => { const s = getComputedStyle(el); return { border: s.borderTopWidth, bg: s.backgroundColor }; });
     check("KPI без карточек: у показателя нет рамки и заливки (число на фоне страницы)", kpiFrame.border === "0px" && (kpiFrame.bg === "rgba(0, 0, 0, 0)" || kpiFrame.bg === "transparent"), JSON.stringify(kpiFrame));
-    // Правка приёмки 2.8: счётчик агентов — поповер на аватаре шапки (точки состояния каналов больше нет)
+    // П.1.1/п.1.2 этапа 12: аватар открывает меню профиля; «Агенты N из M» — в поповере
+    // состояния каналов (видимая точка рядом с колокольчиком)
     await page.locator("[data-testid=topbar-avatar]").click();
-    const agentsRow = page.locator("[data-testid=topbar-agents]");
+    await page.locator("[data-testid=nav-personal-help]").waitFor({ state: "visible", timeout: 5000 });
+    await page.keyboard.press("Escape");
+    await page.locator("[data-testid=channels-dot]").click();
+    const agentsRow = page.locator("[data-testid=channels-agents]");
     await agentsRow.waitFor({ state: "visible", timeout: 5000 });
-    check("правка 2.8: «3 / 5 агентов» в поповере аватара (в шапке дубля нет), точки состояния каналов нет", /3\s*\/\s*5/.test(await agentsRow.innerText()) && !/агентов/.test(await text("header.sticky")) && (await page.locator("[data-testid=topbar-status]").count()) === 0);
+    check("п.1.1/п.1.2 этапа 12: «Агенты: 3 из 5» в поповере состояния каналов обычным шрифтом (в шапке дубля нет)", /3\s*из\s*5/.test(await agentsRow.innerText()) && !/агентов/.test(await text("header.sticky")));
+    const dotVisible = await page.locator("[data-testid=channels-dot-mark]").evaluate((el) => { const s = getComputedStyle(el); const b = el.getBoundingClientRect(); return b.width > 0 && b.height > 0 && s.opacity === "1" && s.backgroundColor !== "rgba(0, 0, 0, 0)"; });
+    check("п.1.2 этапа 12: точка состояния каналов видимая (не нулевая, не прозрачная)", dotVisible);
+    check("п.1.2 этапа 12: в поповере — список каналов и состояние, «Агенты» обычным шрифтом", (await page.locator("[data-testid=channels-row]").count()) === 4);
     await page.keyboard.press("Escape");
     check("уведомления: «Уведомления: 3 непрочитанных» в aria-label (этап 23: панель колокольчика)", (await page.locator("header.sticky [aria-label^='Уведомления']").getAttribute("aria-label")) === "Уведомления: 3 непрочитанных");
 
@@ -176,7 +183,7 @@ async function main() {
     const empties = await Promise.all(["Лиды за период", "Созданные счета", "Сообщения от ИИ", "Передано менеджеру"].map((l) => kpi(l).innerText()));
     check("empty: все KPI показывают «—» и подсказку, что делать", empties.every((t) => t.includes("—")) && /Лиды появятся после подключения каналов/.test(empties[0]) && /Подключите канал/.test(empties[2]));
     check("empty: баннер онбординга скрыт (шагов нет — нечего показывать), журнал — понятное пустое состояние", (await page.locator("[data-testid=onboarding]").count()) === 0 && /Событий пока нет/.test(await text("[data-testid=journal]")));
-    check("empty: шапка не ломается (уведомления из своих коллекций, счётчик агентов — поповер на аватаре)", (await page.locator("[data-testid=topbar-status]").count()) === 0 && (await page.locator("[data-testid=topbar-avatar]").count()) === 1);
+    check("empty: шапка не ломается (уведомления из своих коллекций, точка состояния каналов видимая, аватар открывает меню профиля)", (await page.locator("[data-testid=channels-dot-mark]").count()) === 1 && (await page.locator("[data-testid=topbar-avatar]").count()) === 1);
 
     // ---------- error → повтор
     await reset(); await setFaults({ fail: true }); await open();

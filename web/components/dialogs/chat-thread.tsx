@@ -8,7 +8,7 @@ import { requestAiReply } from "@/lib/ai-client";
 import { useTranscribe, useUpdateConversation } from "@/lib/api/hooks";
 import { formatLocalHM } from "@/lib/clock";
 import { ACTOR_META, MODE_META, addMessagePatch, fmtBytes, nowTime } from "@/lib/selectors/dialogs";
-import { MAIL_STATUSES, MAX_ATTACHMENT_BYTES, MAX_MESSAGE_ATTACHMENTS, type Attachment, type Channel, type Conversation } from "@/lib/schemas";
+import { MAX_ATTACHMENT_BYTES, MAX_MESSAGE_ATTACHMENTS, type Attachment, type Channel, type Conversation } from "@/lib/schemas";
 import type { ChatMessage } from "@/lib/selectors/dialogs";
 import { cn } from "@/lib/utils";
 
@@ -241,23 +241,8 @@ export function ChatThread({ conv, channels, agentName, onBack, className, readO
             <span className="hidden 2xl:inline">Вернуть ИИ</span>
           </Button>
         ) : null}
-        {/* Статус обработки (R5, пункт 5) — независимое поле, отдельно от режима «Кто отвечает»;
-            сохраняется в прежнем хранилище (коллекция conversations), общего стора нет. */}
-        <label className="sr-only" htmlFor="chat-status">Статус обработки диалога</label>
-        <select
-          id="chat-status"
-          data-testid="chat-status"
-          aria-label="Статус обработки диалога"
-          className="h-7 shrink-0 rounded-sm border border-input bg-card px-1.5 text-xs focus-visible:outline-2 focus-visible:outline-ring"
-          value={conv.status ?? "Новое"}
-          disabled={readOnly}
-          title={readOnly ? "Смена статуса недоступна: роль «Наблюдатель» — только чтение" : undefined}
-          onChange={(e) => update.mutate({ id: conv.id, patch: { status: e.target.value as Conversation["status"] } }, { onError: fail })}
-        >
-          {MAIL_STATUSES.map((s) => (
-            <option key={s} value={s}>{s}</option>
-          ))}
-        </select>
+        {/* П.7 этапа 12: выбор статуса обработки («Новое» и др.) переехал из шапки в панель
+            «Кто обратился» (chat-context-card) — шапка больше не переносит его на вторую строку. */}
       </div>
 
       {/* Лента сообщений: тянется на всю высоту колонки (flex-1), минимум 360 px */}

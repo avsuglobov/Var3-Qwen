@@ -241,10 +241,13 @@ async function main() {
   const dialogLinkD = page.locator("[data-testid=nav-item][data-nav-id=dialogs]");
   check("R6 D: свёрнутый — у иконки «Диалогов» есть title-подсказка", (await dialogLinkD.getAttribute("title")) === "Диалоги");
   check("R6 D: свёрнутый — точка-индикатор на иконке при наличии событий", (await page.locator("[data-testid=nav-dot]").count()) >= 1);
-  // «Тёплая редакция»: «Состояние» из сайдбара перенесено в точку шапки; свёрнутый — только аватар с меню
-  // Правка приёмки 2.8: точки состояния каналов нет ни в сайдбаре, ни в шапке; счётчик агентов — поповер на аватаре
-  check("R6 D: свёрнутый — колонки точек состояния нет, точки в шапке тоже нет (правка 2.8), личное меню на аватаре", (await page.locator("[data-testid=nav-status-dots]").count()) === 0 && (await page.locator("[data-testid=topbar-status]").count()) === 0 && (await page.locator("[data-testid=topbar-avatar]").count()) === 1 && (await page.locator("[data-testid=nav-avatar-menu]").count()) === 1);
+  // «Тёплой редакции»: «Состояние» из сайдбара перенесено в точку шапки; свёрнутый — только аватар с меню
+  // П.1.2 этапа 12: точка состояния каналов — видимая нейтральная точка в шапке (в обеих темах)
+  check("R6 D: свёрнутый — колонки точек состояния нет; в шапке видимая точка состояния каналов, личное меню на аватаре", (await page.locator("[data-testid=nav-status-dots]").count()) === 0 && (await page.locator("[data-testid=channels-dot-mark]").count()) === 1 && (await page.locator("[data-testid=topbar-avatar]").count()) === 1 && (await page.locator("[data-testid=nav-avatar-menu]").count()) === 1);
+  check("п.3.2 этапа 12: в свёрнутом сайдбаре у пункта есть title-подсказка (только для пункта под курсором)", (await page.locator("[data-testid=nav-item][data-nav-id=dialogs]").getAttribute("title")) === "Диалоги");
   await page.getByRole("button", { name: "Развернуть меню" }).click(); await settledWidth();
+  // Развёрнутый: у пункта «Диалоги» title-подсказки нет (п.3.2 этапа 12: только свёрнутый сайдбар)
+  check("п.3.2 этапа 12: в развёрнутом сайдбаре у пунктов нет title-подсказки", (await page.locator("[data-testid=nav-item][data-nav-id=dialogs]").getAttribute("title")) === null);
   // N = M: все шаги онбординга выполнены → карточка «Настройка» в сайдбаре скрыта (восстанавливаем после)
   const origD = onboardD.map((st) => ({ id: st.id, done: st.done }));
   await Promise.all(onboardD.map((st) => fetch(`${BASE}/api/collections/onboarding/${st.id}`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...st, done: true }) })));
@@ -314,6 +317,34 @@ async function main() {
   await page.getByRole("button", { name: "Готово", exact: true }).click();
   const reset = await navState();
   check("меню: «Сбросить» возвращает исходное состояние", reset.groups.includes("Ещё") && !reset.groups.includes("Заказчики") && reset.items.slice(0, 4).join(",") === "Обзор,Диалоги,CRM,Задачи", JSON.stringify({ groups: reset.groups, items: reset.items.slice(0, 4) }));
+
+  // ---------- п.1.5 этапа 12: один вход в профиль, один оверлей шапки одновременно
+  await go("overview");
+  // подвал сайдбара и аватар шапки открывают ОДНО и то же меню (один компонент)
+  await page.locator("[data-testid=nav-avatar-menu]").click();
+  await page.locator("[data-testid=nav-personal-help]").waitFor({ state: "visible", timeout: 5000 });
+  const fromSidebar = (await page.locator("[role=menu]").innerText()).replace(/\s+/g, " ");
+  const clockInSidebarMenu = (await page.locator("[role=menu] [aria-label='Местное время']").count()) === 1;
+  await page.keyboard.press("Escape");
+  check("п.1.5: меню из подвала сайдбара содержит часы, Настройки, Справку, Тему, Настроить меню, Выйти", clockInSidebarMenu && /Настройки/.test(fromSidebar) && /Справка/.test(fromSidebar) && /Тема оформления/.test(fromSidebar) && /Настроить меню/.test(fromSidebar) && /Выйти/.test(fromSidebar), fromSidebar.slice(0, 120));
+  await page.locator("[data-testid=topbar-avatar]").click();
+  await page.locator("[data-testid=nav-personal-help]").waitFor({ state: "visible", timeout: 5000 });
+  const fromAvatar = (await page.locator("[role=menu]").innerText()).replace(/\s+/g, " ");
+  const clockInAvatarMenu = (await page.locator("[role=menu] [aria-label='Местное время']").count()) === 1;
+  check("п.1.5: аватар «A» открывает то же меню (те же пункты и часы, один компонент)", fromAvatar === fromSidebar && clockInAvatarMenu, fromAvatar.slice(0, 120));
+  // п.1.3: одновременно открыт только один оверлей шапки. Модальное меню Radix закрывается
+  // по Escape или по клику вне; панель колокольчика — по смене оверлея (открытие точек каналов).
+  await page.keyboard.press("Escape");
+  check("п.1.3: Escape закрыл меню профиля", (await page.locator("[role=menu]").count()) === 0);
+  await page.locator("[data-testid=bell-button]").click();
+  await page.waitForSelector("[data-testid=bell-panel]");
+  check("п.1.3: открыт колокольчик, меню профиля закрыто — один оверлей", (await page.locator("[role=menu]").count()) === 0 && (await page.locator("[data-testid=bell-panel]").count()) === 1);
+  await page.locator("[data-testid=channels-dot]").click();
+  await page.waitForSelector("[data-testid=channels-panel]");
+  check("п.1.3: открытие состояния каналов закрыло колокольчик — один оверлей", (await page.locator("[data-testid=bell-panel]").count()) === 0 && (await page.locator("[data-testid=channels-panel]").count()) === 1);
+  check("п.1.2: поповер состояния каналов — список каналов + «Агенты» + ссылка на интеграции", (await page.locator("[data-testid=channels-row]").count()) === 4 && (await page.locator("[data-testid=channels-agents]").count()) === 1 && (await page.locator("[data-testid=channels-open-integrations]").count()) === 1);
+  await page.keyboard.press("Escape");
+  check("п.1.3: Escape закрывает оверлей шапки", (await page.locator("[data-testid=channels-panel]").count()) === 0);
 
   // ---------- мобильный drawer
   await page.setViewportSize({ width: 375, height: 800 }); await go("overview");
