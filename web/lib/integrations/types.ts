@@ -507,6 +507,26 @@ export const widgetBlockSchema = z.object({
 });
 export type WidgetBlock = z.infer<typeof widgetBlockSchema>;
 
+/* --------------------------------- Потребление и лимиты тарифа (Волна 2, Шаг 8) */
+
+/** Политика воркспейса при достижении 100% лимита тарифа. */
+export const usagePolicySchema = z.enum(["handoff", "pause"]);
+export type UsagePolicy = z.infer<typeof usagePolicySchema>;
+
+/**
+ * Настройки потребления воркспейса (Волна 2, Шаг 8): порог предупреждения (запись в
+ * колокольчик админа при достижении доли лимита) и политика при 100% лимита — перевод
+ * диалогов на человека (handoff) или пауза автоответов (pause). Блок в секретах воркспейса;
+ * notified — дедуп уведомлений (ключ «YYYY-MM-DD:метрика:порог» → момент записи).
+ */
+export const usageBlockSchema = z.object({
+  warnPercent: z.number().int().min(50).max(95).default(80),
+  policy: usagePolicySchema.default("handoff"),
+  notified: z.record(z.string().max(60), z.number().int()).optional(),
+  updatedAt: z.number().int().positive().optional()
+});
+export type UsageBlock = z.infer<typeof usageBlockSchema>;
+
 /* --------------------------------- Агрегаторы мессенджеров (Волна 2, Шаг 6) */
 
 /** Провайдеры-агрегаторы мессенджеров (WhatsApp / VK / Max): универсальный адаптер поверх их API. */
@@ -723,6 +743,8 @@ export const credentialsFileSchema = z.object({
   widget: widgetBlockSchema.optional(),
   /** Агрегаторы мессенджеров (Волна 2, Шаг 6): каналы WhatsApp/VK/Max (Wazzup24/Green-API/Salebot). */
   messenger: messengerBlockSchema.optional(),
+  /** Потребление и лимиты тарифа (Волна 2, Шаг 8): порог предупреждения, политика 100%. */
+  usage: usageBlockSchema.optional(),
   /** Шина событий (этап 23): тумблеры доставки по кодам, webhook-адреса, дедуп task.due. */
   events: eventsBlockSchema.optional(),
   /** Календарный канал (этап 24): CalDAV-аккаунты, интервал синка, итоги/ошибки, дедуп напоминаний. */

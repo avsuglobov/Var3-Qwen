@@ -35,7 +35,9 @@ export const EVENT_CODES = [
   "auth.bruteforce",
   "event.reminder",
   // Промпт 2.1: суточный лимит ИИ исчерпан — диалог «Требует человека», менеджер в курсе
-  "ai.handoff.required"
+  "ai.handoff.required",
+  // Волна 2 (Шаг 8): порог потребления тарифа (80%/100% лимита) — виден только админам воркспейса
+  "usage.threshold"
 ] as const;
 export type EventCode = (typeof EVENT_CODES)[number];
 
@@ -67,7 +69,9 @@ export const EVENT_DEFS: Record<EventCode, EventDef> = {
   // Этап 24: напоминание о событии календаря в ближайшие 24 ч (без письма — в колокольчик и webhook)
   "event.reminder": { title: "Напоминание о событии", minRole: "viewer" },
   // Промпт 2.1: превышение суточного лимита ИИ — диалог передан менеджеру (handoff), а не 500-я ошибка
-  "ai.handoff.required": { title: "Диалог требует человека: лимит ИИ", minRole: "manager" }
+  "ai.handoff.required": { title: "Диалог требует человека: лимит ИИ", minRole: "manager" },
+  // Волна 2 (Шаг 8): порог потребления тарифа — уведомление администратору воркспейса без дублей
+  "usage.threshold": { title: "Лимит тарифа", minRole: "admin" }
 };
 
 /** Кому видно событие с данной минимальной ролью; undefined — всем (поле roles у записи отсутствует). */
