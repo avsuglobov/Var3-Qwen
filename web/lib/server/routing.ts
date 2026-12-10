@@ -18,7 +18,7 @@ import type { RoutingBlock, RoutingRule } from "@/lib/integrations/types";
  * (readCredentials), как mail/telegram.
  */
 
-export type RoutingChannel = "telegram" | "email" | "hook";
+export type RoutingChannel = "telegram" | "email" | "hook" | "widget" | "messenger";
 
 export interface RoutingInput {
   channel: RoutingChannel;

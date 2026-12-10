@@ -14,6 +14,7 @@ import { CredentialsDialog } from "@/components/system/credentials-dialog";
 import { AiProviderCard } from "@/components/system/ai-provider-card";
 import { AiGatewayCard } from "@/components/system/ai-gateway-card";
 import { WebSearchCard } from "@/components/system/web-search-card";
+import { WidgetCard } from "@/components/system/widget-card";
 import { NoAccessView } from "@/components/system/no-access";
 import { adapterOf } from "@/lib/integrations/adapters";
 import { managedElsewhere } from "@/lib/integrations/managed";
@@ -184,10 +185,12 @@ export function IntegrationsView() {
       />
 
       {/* R5, пункт 1.4: экран «ИИ-провайдера» — конфигурация LLM без правки secrets.json и без перезапуска.
-          Волна 1 (Шаг 4): рядом — карточка «Веб-поиск» (поисковый провайдер тумблера «Искать в интернете»). */}
+          Волна 1 (Шаг 4): рядом — карточка «Веб-поиск» (поисковый провайдер тумблера «Искать в интернете»).
+          Волна 2 (Шаг 5): рядом — карточка «Веб-виджет чата» (токен, сниппет встраивания, приветствие, домены). */}
       {isAdmin ? <AiProviderCard /> : null}
       {isAdmin ? <AiGatewayCard /> : null}
       {isAdmin ? <WebSearchCard /> : null}
+      {isAdmin ? <WidgetCard /> : null}
 
       <p className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
         <Plug className="size-3.5" aria-hidden />

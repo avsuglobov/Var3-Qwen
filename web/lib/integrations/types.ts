@@ -430,8 +430,9 @@ export type MailBlock = z.infer<typeof mailBlockSchema>;
  */
 export const routingRuleSchema = z.object({
   id: z.string().min(1).max(60),
-  /** Канал правила: telegram (бот/чат), email (аккаунт/отправитель), hook (вебхук). */
-  channel: z.enum(["telegram", "email", "hook"]),
+  /** Канал правила: telegram (бот/чат), email (аккаунт/отправитель), hook (вебхук),
+   *  widget (веб-виджет сайта, Волна 2 Шаг 5), messenger (агрегатор WhatsApp/VK/Max, Волна 2 Шаг 6). */
+  channel: z.enum(["telegram", "email", "hook", "widget", "messenger"]),
   /** Telegram: id бота; null — любой бот воркспейса. */
   botId: z.string().max(60).nullish(),
   /** Telegram: chat id; null — любой чат бота. */
@@ -474,6 +475,37 @@ export const webSearchBlockSchema = z.object({
   num: z.number().int().min(3).max(10).default(5)
 });
 export type WebSearchBlock = z.infer<typeof webSearchBlockSchema>;
+
+/* ------------------------------------------------- Веб-виджет (Волна 2, Шаг 5) */
+
+/** Позиция окна виджета на экране (левый/правый нижний угол). */
+export const widgetPositionSchema = z.enum(["bottom-right", "bottom-left"]);
+export type WidgetPosition = z.infer<typeof widgetPositionSchema>;
+
+/**
+ * Конфигурация публичного встраиваемого чат-виджета воркспейса (Волна 2, Шаг 5). Блок лежит
+ * в зашифрованных секретах воркспейса (виден только админу, ключей в нём нет — виджет
+ * публичный); widgetToken — адрес страницы /widget/<widgetToken> и параметр embed-скрипта,
+ * регистрируется в реестре публичных маршрутов (registerPublicRoute "widget").
+ * Домены: список разрешённых источников для проверки Origin (пусто — только свой хост).
+ */
+export const widgetBlockSchema = z.object({
+  /** Публичный токен виджета (wgt-<случайная часть>); генерируется один раз в «Интеграциях». */
+  token: z.string().min(12).max(80),
+  /** Записи нет — виджет включён. Выключенный виджет отвечает честным 403. */
+  enabled: z.boolean().optional(),
+  /** Заголовок окна чата. */
+  title: z.string().max(120).default("Чат поддержки"),
+  /** Приветственное сообщение — первая реплика от имени ИИ в новом диалоге посетителя. */
+  greeting: z.string().max(500).default("Здравствуйте! Задайте вопрос — ответим и при необходимости передадим менеджеру."),
+  /** Цвет акцента (кнопка/шапка) в формате #RRGGBB — задаёт владелец сайта. */
+  accent: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Цвет акцента — в формате #RRGGBB").optional(),
+  position: widgetPositionSchema.optional(),
+  /** Разрешённые домены embed'а («example.com», «*.example.com»); пусто — только собственный хост. */
+  domains: z.array(z.string().max(200)).max(20).default([]),
+  createdAt: z.number().int().positive()
+});
+export type WidgetBlock = z.infer<typeof widgetBlockSchema>;
 
 /* ---------------------------------------------------------------- Шина событий (этап 23) */
 
@@ -646,6 +678,8 @@ export const credentialsFileSchema = z.object({
   routing: routingBlockSchema.optional(),
   /** Веб-поиск (Волна 1, Шаг 4): поисковый провайдер, ключ, число результатов. */
   webSearch: webSearchBlockSchema.optional(),
+  /** Веб-виджет сайта (Волна 2, Шаг 5): токен, приветствие, акцент, позиция, домены. */
+  widget: widgetBlockSchema.optional(),
   /** Шина событий (этап 23): тумблеры доставки по кодам, webhook-адреса, дедуп task.due. */
   events: eventsBlockSchema.optional(),
   /** Календарный канал (этап 24): CalDAV-аккаунты, интервал синка, итоги/ошибки, дедуп напоминаний. */

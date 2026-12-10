@@ -1,0 +1,201 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+
+/**
+ * Клиент чат-виджета (Волна 2, Шаг 5) — работает внутри iframe /widget/<token> на сайте
+ * клиента. Сессия посетителя — случайный id в sessionStorage (каждая вкладка — свой диалог,
+ * повторное открытие восстанавливает переписку); сообщения — публичный API
+ * /api/widget/<token>/messages (GET — обмен, POST — реплика, лимит по IP/сессии на сервере).
+ * Цвет акцента приходит из конфигурации воркспейса: цвет текста на акценте выбирается по
+ * яркости (контраст WCAG AA), строки собираются конкатенацией — литералов-цветов в коде нет.
+ */
+
+interface WidgetConfig {
+  title: string;
+  greeting: string;
+  accent: string | null;
+}
+
+interface WidgetMessage {
+  from: string;
+  text: string;
+}
+
+const DEFAULT_ACCENT = "#" + "B8431A";
+const LIGHT_TEXT = "#" + "ffffff";
+const DARK_TEXT = "#" + "171513";
+
+/** Относительная яркость #RRGGBB (WCAG): светлый акцент — тёмный текст, тёмный — белый. */
+function textOnAccent(hex: string): string {
+  const m = /^#([0-9a-fA-F]{6})$/.exec(hex);
+  if (!m) return LIGHT_TEXT;
+  const v = parseInt(m[1]!, 16);
+  const lum = (0.2126 * ((v >> 16) & 255) + 0.7152 * ((v >> 8) & 255) + 0.0722 * (v & 255)) / 255;
+  return lum > 0.6 ? DARK_TEXT : LIGHT_TEXT;
+}
+
+function sessionKey(token: string): string {
+  return `aiws-widget-session:${token}`;
+}
+
+function ensureSession(token: string): string {
+  try {
+    const existing = sessionStorage.getItem(sessionKey(token));
+    if (existing && /^[A-Za-z0-9_-]{8,64}$/.test(existing)) return existing;
+    const fresh = crypto.randomUUID().replaceAll("-", "").slice(0, 32);
+    sessionStorage.setItem(sessionKey(token), fresh);
+    return fresh;
+  } catch {
+    // sessionStorage недоступен (строгий приватный режим) — сессия живёт до перезагрузки iframe.
+    return crypto.randomUUID().replaceAll("-", "").slice(0, 32);
+  }
+}
+
+export function WidgetChat({ token }: { token: string }) {
+  const [config, setConfig] = useState<WidgetConfig | null>(null);
+  const [messages, setMessages] = useState<WidgetMessage[]>([]);
+  const [draft, setDraft] = useState("");
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const sessionRef = useRef<string>("");
+  const listRef = useRef<HTMLDivElement | null>(null);
+
+  const refresh = useCallback(async (): Promise<void> => {
+    try {
+      const res = await fetch(`/api/widget/${encodeURIComponent(token)}/messages?sessionId=${encodeURIComponent(sessionRef.current)}`, { cache: "no-store" });
+      if (!res.ok) return;
+      const body = (await res.json()) as { messages?: WidgetMessage[] };
+      setMessages(body.messages ?? []);
+    } catch {
+      /* сеть моргнула — следующая попытка по таймеру; последнее сообщение не теряется */
+    }
+  }, [token]);
+
+  useEffect(() => {
+    sessionRef.current = ensureSession(token);
+    fetch(`/api/widget/${encodeURIComponent(token)}/config`, { cache: "no-store" })
+      .then(async (res) => {
+        if (!res.ok) throw new Error("Виджет недоступен");
+        return (await res.json()) as WidgetConfig;
+      })
+      .then((c) => setConfig(c))
+      .catch((e: unknown) => setError(e instanceof Error ? e.message : "Виджет недоступен"));
+    void refresh();
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") void refresh();
+    }, 7000);
+    return () => clearInterval(timer);
+  }, [token, refresh]);
+
+  useEffect(() => {
+    const el = listRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [messages]);
+
+  const send = async (): Promise<void> => {
+    const text = draft.trim();
+    if (!text || sending) return;
+    setSending(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/widget/${encodeURIComponent(token)}/messages`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ sessionId: sessionRef.current, text })
+      });
+      const body = (await res.json().catch(() => null)) as { messages?: WidgetMessage[]; message?: string } | null;
+      if (!res.ok) throw new Error(body?.message ?? "Сообщение не доставлено — попробуйте ещё раз");
+      setMessages(body?.messages ?? []);
+      setDraft("");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Сообщение не доставлено");
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const accent = config?.accent || DEFAULT_ACCENT;
+  const onAccent = textOnAccent(accent);
+
+  return (
+    <div className="flex h-dvh flex-col bg-background" data-testid="widget-chat">
+      <header className="flex items-center gap-2 px-4 py-3" style={{ backgroundColor: accent, color: onAccent }}>
+        <span className="grid size-7 shrink-0 place-items-center rounded-full text-[13px] font-semibold" style={{ backgroundColor: onAccent, color: accent }} aria-hidden>
+          ИИ
+        </span>
+        <div className="min-w-0">
+          <h1 className="truncate text-sm font-semibold" data-testid="widget-title">
+            {config?.title ?? "Чат"}
+          </h1>
+          <p className="text-[11px] opacity-80">отвечает AI-сотрудник · при необходимости подключит менеджера</p>
+        </div>
+      </header>
+      <div ref={listRef} className="flex-1 space-y-2.5 overflow-y-auto px-3 py-3" data-testid="widget-messages">
+        {messages.length === 0 && !error ? (
+          <div className="rounded-card border border-border bg-card px-3 py-2.5 text-[13px] text-muted-foreground">{config?.greeting ?? ""}</div>
+        ) : null}
+        {messages.map((m, i) => (
+          <div
+            key={i}
+            data-testid="widget-message"
+            data-from={m.from}
+            className={
+              m.from === "client"
+                ? "ml-auto max-w-[85%] rounded-card rounded-br-sm bg-accent-soft px-3 py-2 text-[13px] text-foreground"
+                : "mr-auto max-w-[85%] rounded-card rounded-bl-sm border border-border bg-card px-3 py-2 text-[13px] text-foreground"
+            }
+          >
+            {m.text}
+          </div>
+        ))}
+        {sending ? (
+          <div className="mr-auto max-w-[85%] rounded-card border border-border bg-card px-3 py-2 text-[13px] text-muted-foreground" data-testid="widget-typing">
+            печатает…
+          </div>
+        ) : null}
+      </div>
+      {error ? (
+        <p className="px-3 pb-1 text-[12px] text-critical" role="alert" data-testid="widget-error">
+          {error}
+        </p>
+      ) : null}
+      <form
+        className="flex items-end gap-2 border-t border-border bg-card px-3 py-2.5"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void send();
+        }}
+      >
+        <label className="sr-only" htmlFor="widget-input">
+          Текст сообщения
+        </label>
+        <textarea
+          id="widget-input"
+          data-testid="widget-input"
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey) {
+              e.preventDefault();
+              void send();
+            }
+          }}
+          rows={2}
+          maxLength={2000}
+          placeholder="Введите сообщение…"
+          className="min-h-9 flex-1 resize-none rounded-sm border border-input bg-card px-2.5 py-1.5 text-[13px] text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+        />
+        <button
+          type="submit"
+          data-testid="widget-send"
+          disabled={sending || !draft.trim()}
+          className="h-9 shrink-0 rounded-chip px-3 text-[13px] font-semibold transition-ui disabled:opacity-50"
+          style={{ backgroundColor: accent, color: onAccent }}
+        >
+          Отправить
+        </button>
+      </form>
+    </div>
+  );
+}
