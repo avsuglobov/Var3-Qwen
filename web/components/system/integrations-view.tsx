@@ -13,6 +13,7 @@ import { useAutoSync, useAuthStatus, useCompanyProfile, useIntegrationAction, us
 import { CredentialsDialog } from "@/components/system/credentials-dialog";
 import { AiProviderCard } from "@/components/system/ai-provider-card";
 import { AiGatewayCard } from "@/components/system/ai-gateway-card";
+import { WebSearchCard } from "@/components/system/web-search-card";
 import { NoAccessView } from "@/components/system/no-access";
 import { adapterOf } from "@/lib/integrations/adapters";
 import { managedElsewhere } from "@/lib/integrations/managed";
@@ -48,6 +49,7 @@ const INTEGRATION_ICON: Record<string, typeof FileText> = {
  * Правка приёмки п.6: у карточки ОДИН статус (бейдж в шапке: «Не подключено» либо состояние
  * из журнала прогонов); каналы из «Настроек» ведут туда одной кнопкой «Настроить»; неработающие
  * («Скоро») собраны в свёрнутый блок без кнопок; тумблеры нейтральные.
+ * Волна 1 (Шаг 4): рядом с LLM-карточками — карточка «Веб-поиск» (провайдер/ключ/число результатов).
  */
 export function IntegrationsView() {
   const integrationsQ = useIntegrations();
@@ -181,9 +183,11 @@ export function IntegrationsView() {
         }}
       />
 
-      {/* R5, пункт 1.4: экран «ИИ-провайдера» — конфигурация LLM без правки secrets.json и без перезапуска */}
+      {/* R5, пункт 1.4: экран «ИИ-провайдера» — конфигурация LLM без правки secrets.json и без перезапуска.
+          Волна 1 (Шаг 4): рядом — карточка «Веб-поиск» (поисковый провайдер тумблера «Искать в интернете»). */}
       {isAdmin ? <AiProviderCard /> : null}
       {isAdmin ? <AiGatewayCard /> : null}
+      {isAdmin ? <WebSearchCard /> : null}
 
       <p className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
         <Plug className="size-3.5" aria-hidden />
