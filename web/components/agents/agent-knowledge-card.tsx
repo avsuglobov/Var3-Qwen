@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/state";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Switch } from "@/components/ui/switch";
 import type { Agent, KnowledgeSource } from "@/lib/schemas";
 import { useKnowledgeSources, useUpdateAgent } from "@/lib/api/hooks";
 import { OWN_KNOWLEDGE_TITLE, sourceStatusTone, sourceTypeOf, type SourceType } from "@/lib/selectors/storage";
@@ -98,9 +99,11 @@ function SourceRow({
 }
 
 /**
- * Вкладка «Знания» (Волна 1, Шаг 1): режим базы знаний сотрудника — «Вся база знаний»
- * или «Выбранные документы» (поиск + чекбоксы источников), личные тезисы сотрудника.
- * Сохранение — useUpdateAgent (PUT /api/collections/agents/:id, patch knowledgeScope/knowledgeSourceIds).
+ * Вкладка «Знания» (Волна 1, Шаги 1 и 4): режим базы знаний сотрудника — «Вся база знаний»
+ * или «Выбранные документы» (поиск + чекбоксы источников), личные тезисы сотрудника и
+ * тумблер «Искать в интернете» (веб-поиск через поискового провайдера воркспейса).
+ * Сохранение — useUpdateAgent (PUT /api/collections/agents/:id, patch
+ * knowledgeScope/knowledgeSourceIds/webSearch).
  */
 export function AgentKnowledgeCard({ agent }: { agent: Agent }) {
   const sourcesQ = useKnowledgeSources();
@@ -149,6 +152,27 @@ export function AgentKnowledgeCard({ agent }: { agent: Agent }) {
             : `Выбрано источников: ${selected.length} из ${sources.length}`}
         </span>
       </div>
+
+      {/* Волна 1 (Шаг 4): тумблер веб-поиска — при отсутствии ответа в базе сотрудник ищет
+          в интернете через поискового провайдера воркспейса (Настройки → API); запрос
+          обезличивается (ПДн), результаты — недоверенный контент с цитированием URL. */}
+      <div className="flex items-center justify-between gap-3 rounded-sm border border-border bg-card px-3 py-2.5" data-testid="agent-websearch">
+        <div className="min-w-0">
+          <div className="text-[13.5px] font-medium">Искать в интернете</div>
+          <div className="text-xs text-muted-foreground">
+            При отсутствии ответа в базе — поиск в вебе через поискового провайдера воркспейса (Настройки → API); запрос обезличивается, в ответе сотрудник обязан сослаться на URL источника.
+          </div>
+        </div>
+        <Switch
+          checked={agent.webSearch === true}
+          onCheckedChange={(v) => update.mutate({ id: agent.id, patch: { webSearch: v } })}
+          label="Искать в интернете"
+          testId="agent-websearch-toggle"
+        />
+      </div>
+      {update.isError ? (
+        <p role="alert" className="text-[13px] text-critical">Не удалось сохранить настройку: {update.error.message}</p>
+      ) : null}
 
       {scope === "selected" && (
         <div className="space-y-2">
@@ -207,11 +231,6 @@ export function AgentKnowledgeCard({ agent }: { agent: Agent }) {
         )}
       </div>
 
-      {update.isError && (
-        <p role="alert" className="text-[13px] text-critical">
-          Не удалось сохранить режим базы знаний: {update.error.message}
-        </p>
-      )}
       <Button variant="secondary" size="sm" asChild>
         <Link href="/storage">Вести базу знаний в «Хранилище»</Link>
       </Button>
