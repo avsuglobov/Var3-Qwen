@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
-import { aiGatewaySchema, credentialsFileSchema, type AiBlock, type AiGateway, type AuthBlock, type CalendarBlock, type CredentialsFile, type EventsBlock, type MailBlock, type NotificationsBlock, type ReportsBlock, type TelegramBlock } from "@/lib/integrations/types";
+import { aiGatewaySchema, credentialsFileSchema, type AiBlock, type AiGateway, type AuthBlock, type CalendarBlock, type CredentialsFile, type EventsBlock, type MailBlock, type NotificationsBlock, type ReportsBlock, type RoutingBlock, type TelegramBlock } from "@/lib/integrations/types";
 import { decryptValue, ENC_PREFIX, ensureMasterKeyPolicy, loadMasterKey } from "@/lib/server/crypto";
 import { DEFAULT_WORKSPACE_ID, currentWorkspaceId } from "@/lib/server/workspaces/context";
 
@@ -398,6 +398,22 @@ export function readTelegramBlock(): TelegramBlock | null {
 export function writeTelegramBlock(telegram: TelegramBlock): void {
   const file = readCredentials();
   file.telegram = telegram;
+  writeCredentials(file);
+}
+
+/**
+ * Блок маршрутизации входящих (Волна 1, Шаг 2): правила «канал/адрес/вебхук + ключевые слова →
+ * AI-сотрудник» и сотрудник по умолчанию. Блока нет — маршрутизация не настроена: входящие
+ * уходят дефолтному сотруднику (ag-sales / первый в списке), как до Волны 1.
+ */
+export function readRoutingBlock(): RoutingBlock | null {
+  return readCredentials().routing ?? null;
+}
+
+/** Атомарно сохраняет блок маршрутизации целиком (маршрут /api/routing/rules, вкладка «Каналы»). */
+export function writeRoutingBlock(routing: RoutingBlock): void {
+  const file = readCredentials();
+  file.routing = routing;
   writeCredentials(file);
 }
 
