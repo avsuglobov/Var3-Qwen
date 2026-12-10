@@ -22,3 +22,10 @@ backups/
 .env
 nginx-default.conf
 /var/log/aiws-backup.log
+
+# Волна 1, Шаг 0: локальные данные, прототип и секреты — не в git
+download/
+.data*
+*.env*
+!.env.example
+!.env.production.example
