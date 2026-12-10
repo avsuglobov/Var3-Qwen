@@ -15,6 +15,8 @@ import type { TelegramAiFlags } from "@/lib/integrations/types";
  * запрещена — честная 503 ai_not_configured + handoff «Требует человека». Сбой провайдера —
  * ApiError("unavailable"), ответ не выдумывается. Выключенный флаг — честная ошибка,
  * функция не вызывается.
+ * Волна 1 (Шаг 2): сообщение, назначенное AI-сотруднику (маршрутизацией или вручную),
+ * обрабатывается от его роли и инструкции — deps.agent.
  */
 
 export type TgAiAction = "summary" | "classify" | "draft";
@@ -61,8 +63,12 @@ export function scriptedCategoryTg(msg: Pick<TgMessage, "text">): TgMessage["cat
   return "другое";
 }
 
-function systemPrompt(action: TgAiAction, tone: TgAiTone | null): string {
-  const base = `Ты — ассистент отдела продаж ${APP_NAME}. Пиши по-русски. Не выдумывай фактов: чего нет в сообщении — не приписывай.`;
+function systemPrompt(action: TgAiAction, tone: TgAiTone | null, agent?: { name: string; instruction: string }): string {
+  // Волна 1 (Шаг 2): сообщение назначено AI-сотруднику (маршрутизацией или вручную) — промпт
+  // строится от его роли и инструкции; не назначен — прежний промпт общего ассистента.
+  const base = agent
+    ? `Ты — AI-сотрудник «${agent.name}» отдела продаж ${APP_NAME}. Инструкция сотрудника: ${agent.instruction.trim() || "(инструкция не задана)"} Пиши по-русски. Не выдумывай фактов: чего нет в сообщении — не приписывай.`
+    : `Ты — ассистент отдела продаж ${APP_NAME}. Пиши по-русски. Не выдумывай фактов: чего нет в сообщении — не приписывай.`;
   if (action === "summary") return `${base} Сделай краткое саммари сообщения: о чём оно, что требуется от получателя (2–4 предложения).`;
   if (action === "classify") return `${base} Классифицируй сообщение одним словом — ровно одна из категорий: спам, продажи, поддержка, другое. Ответь только словом категории.`;
   return `${base} Напиши черновик ответа на сообщение в тоне: ${tone ?? "деловой"}. Без приветствия не обходись, но по существу и не длиннее 8–10 предложений — стиль чата, коротко.`;
@@ -85,8 +91,8 @@ function scriptedResult(action: TgAiAction, msg: TgMessage, _tone: TgAiTone | nu
   return { action, text: `${opener}\n\n(демо-черновик по сценарию, не LLM — подключите блок ai в secrets.json для полной генерации)`, source: "scripted", note: "демо-черновик по сценарию, не LLM" };
 }
 
-/** Вызов AI-функции сообщения; deps.providerFactory инъекцируется в unit-тестах (без сети и затрат). */
-export async function tgAi(action: TgAiAction, msg: TgMessage, tone: TgAiTone | null, deps: { providerFactory?: (config: import("@/lib/integrations/types").AiBlock) => AiProvider } = {}): Promise<TgAiResult> {
+/** Вызов AI-функции сообщения; deps.providerFactory инъекцируется в unit-тестах (без сети и затрат); deps.agent — контекст назначенного сотрудника (Волна 1, Шаг 2). */
+export async function tgAi(action: TgAiAction, msg: TgMessage, tone: TgAiTone | null, deps: { providerFactory?: (config: import("@/lib/integrations/types").AiBlock) => AiProvider; agent?: { name: string; instruction: string } } = {}): Promise<TgAiResult> {
   const config = readAiBlock();
   if (!config) {
     // Промпт 2.2: в продакшене scripted-заглушка запрещена — честная 503 ai_not_configured
@@ -96,7 +102,7 @@ export async function tgAi(action: TgAiAction, msg: TgMessage, tone: TgAiTone | 
   }
 
   const messages: AiMessage[] = [
-    { role: "system", content: systemPrompt(action, tone) },
+    { role: "system", content: systemPrompt(action, tone, deps.agent) },
     { role: "user", content: messageContext(msg) }
   ];
   const provider = (deps.providerFactory ?? createAiProvider)(config);
