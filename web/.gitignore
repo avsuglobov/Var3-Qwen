@@ -6,3 +6,10 @@ test-results
 coverage
 .data/
 .data-clean-start/
+
+# Волна 1, Шаг 0: локальные данные и секреты — не в git
+download/
+.data*
+*.env*
+!.env.example
+!.env.production.example
