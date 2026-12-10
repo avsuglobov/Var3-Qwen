@@ -127,7 +127,19 @@ async function main() {
     await page.waitForFunction(() => /Выбрано источников: 1 из 5/.test(document.querySelector("[data-testid=knowledge-count]")?.textContent ?? ""), { timeout: 5000 });
     check("знания: выбор источника чекбоксом сохраняется (счётчик «Выбрано источников: 1 из 5»)", true);
     await page.locator("[data-testid=tab-channels]").click();
-    check("каналы: 4 подключённых чипа, подключение помечено «Скоро»", (await page.locator("[data-testid=agent-tab] span[title]").count()) === 4 && (await page.getByRole("button", { name: "Подключить канал" }).isDisabled()));
+    await page.locator("[data-testid=agent-rules-empty]").waitFor({ state: "visible", timeout: 5000 });
+    check("каналы (Волна 1, Шаг 2): 4 подключённых чипа и блок «Маршрутизация входящих» с добавлением правила", (await page.locator("[data-testid=agent-tab] span[title]").count()) === 4 && (await page.locator("[data-testid=routing-add]").count()) === 1 && /Маршрутизация входящих/.test(await text("[data-testid=agent-tab]")));
+    await page.locator("[data-testid=routing-add]").click();
+    await page.locator("[data-testid=routing-keywords]").fill("тариф, цена");
+    await page.locator("[data-testid=routing-save]").click();
+    await page.waitForSelector("[data-testid=agent-rules] [data-testid=routing-rule-row]", { timeout: 5000 });
+    await page.reload({ waitUntil: "networkidle" }); await page.waitForSelector("[data-testid=agent-tab]");
+    await page.locator("[data-testid=tab-channels]").click();
+    await page.waitForSelector("[data-testid=agent-rules] [data-testid=routing-rule-row]", { timeout: 5000 });
+    check("каналы: правило маршрутизации сохраняется на сервере (после перезагрузки)", /тариф/.test(await text("[data-testid=agent-rules]")) && /Telegram/.test(await text("[data-testid=agent-rules]")));
+    await page.locator("[data-testid=routing-remove]").first().click();
+    await page.waitForSelector("[data-testid=agent-rules-empty]", { timeout: 5000 });
+    check("каналы: правило удаляется", true);
     // воронка
     await page.locator("[data-testid=tab-funnel]").click();
     await page.waitForSelector("[data-testid=agent-funnel] > div");
