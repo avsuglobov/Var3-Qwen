@@ -5,6 +5,7 @@ import type { Email } from "@/lib/schemas";
 import type { IncomingChannelMessage } from "@/lib/server/channels/types";
 import { emailFetchIncoming } from "@/lib/server/mail/channel";
 import { readMailBlock, writeMailBlock } from "@/lib/server/secrets";
+import { resolveRouting } from "@/lib/server/routing";
 import { emitEvent } from "@/lib/server/events/bus";
 import { getServerStore } from "@/lib/server/store";
 
@@ -16,6 +17,9 @@ import { getServerStore } from "@/lib/server/store";
  * лиду по адресу (новое поле email лида) или автосоздание лида (канал «email», решение этапа 21)
  * с уведомлением «Новый лид». Ошибка папки не останавливает остальные — причина в lastError
  * блока mail и логе сервера.
+ * Волна 1 (Шаг 2): каждое письмо маршрутизируется на AI-сотрудника (lib/server/routing.ts):
+ * правила аккаунта/отправителя/ключевых слов → фолбэк (агент по умолчанию); назначение пишется
+ * в запись письма (можно сменить вручную), в автолид и в payload события email.received.
  */
 
 export interface MailPollResult {
@@ -74,7 +78,7 @@ function nameForLead(msg: IncomingChannelMessage, address: string): string {
 }
 
 /**
- * Один тик загрузки почты. deps.socketFactory инъектируется в unit-тестах (без сети).
+ * Один тик загрузки почты. deps.socketFactory инъекцируется в unit-тестах (без сети).
  * Никогда не роняет вызвавший поток: ошибки папок собираются в результат и lastError.
  */
 export async function mailPollTick(deps: { socketFactory?: Parameters<typeof emailFetchIncoming>[3] } = {}): Promise<MailPollResult> {
@@ -90,9 +94,10 @@ export async function mailPollTick(deps: { socketFactory?: Parameters<typeof ema
     store.agents.list()
   ]);
   const knownMessageIds = new Set(existingEmails.map((e) => e.messageId).filter(Boolean) as string[]);
-  // Дефолты воронки/этапа/сотрудника: как у демо-сидов, а если справочник менялся — первые записи.
+  // Дефолты воронки/этапа: как у демо-сидов, а если справочник менялся — первые записи.
+  // Сотрудник назначается маршрутизацией (Волна 1, Шаг 2) отдельно для каждого письма:
+  // правила аккаунта/отправителя/ключевых слов + агент по умолчанию.
   const funnelId = funnels.find((f) => f.id === "fn-sales")?.id ?? funnels[0]?.id ?? "fn-sales";
-  const agentId = agents.find((a) => a.id === "ag-sales")?.id ?? agents[0]?.id ?? "ag-sales";
   const stages = funnels.find((f) => f.id === funnelId)?.stages ?? [];
   const stageId = stages[0] ?? "new";
 
@@ -111,6 +116,11 @@ export async function mailPollTick(deps: { socketFactory?: Parameters<typeof ema
           // Привязка к лиду по адресу; неизвестный отправитель — автосоздание лида (решение этапа 21).
           // Свои адреса учётных записей (например, тестовое письмо «Проверить соединение») лидами не становятся.
           const address = addressOf(item.from);
+          // Волна 1 (Шаг 2): маршрутизация письма на AI-сотрудника — правило (аккаунт/отправитель/
+          // ключевые слова темы и тела) → фолбэк; пишется в запись письма (можно сменить вручную),
+          // в автолид и в payload события email.received.
+          const routed = resolveRouting({ channel: "email", text: `${item.subject ?? ""}\n${item.body ?? ""}`, meta: { accountId: account.id, fromAddress: address } }, agents);
+          item.agentId = routed.agentId;
           const ownAddress = block.accounts.some((a) => a.user.toLowerCase() === address || a.from.toLowerCase() === address);
           const lead = leads.find((l) => (l.email ?? "").toLowerCase() === address);
           if (lead) {
@@ -125,7 +135,7 @@ export async function mailPollTick(deps: { socketFactory?: Parameters<typeof ema
               channel: "email",
               stageId,
               funnelId,
-              agentId,
+              agentId: routed.agentId,
               value: null,
               lastActivity: new Date(msg.date).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" }),
               note: `Создан автоматически из письма (${address})`,
@@ -151,8 +161,9 @@ export async function mailPollTick(deps: { socketFactory?: Parameters<typeof ema
           void emitEvent("email.received", {
             text: `Письмо от ${address}: ${item.subject ?? "(без темы)"}`,
             // Этап 27: контекст для правил автоматизаций — knownSender true, только если письмо
-          // СОПОСТАВЛЕНО с существующим лидом (автосоздание этапа 21 не считается «известным»)
-            payload: { from: address, subject: item.subject ?? "", knownSender: Boolean(lead) }
+          // СОПОСТАВЛЕНО с существующим лидом (автосоздание этапа 21 не считается «известным»);
+          // Волна 1 (Шаг 2): routedAgentId — назначение маршрутизатора для действия createLead.
+            payload: { from: address, subject: item.subject ?? "", knownSender: Boolean(lead), routedAgentId: routed.agentId }
           });
         }
         nextBlock = {
