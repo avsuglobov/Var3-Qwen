@@ -6,7 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/state";
-import { useLeads, useMailAi, useMailPoll, useMailReply, useUpdateEmail, type MailAiAction } from "@/lib/api/hooks";
+import { useAgents, useLeads, useMailAi, useMailPoll, useMailReply, useUpdateEmail, type MailAiAction } from "@/lib/api/hooks";
 import { MAIL_STATUSES, type Email } from "@/lib/schemas";
 import { INBOX_RESPONDER_LABELS } from "@/lib/selectors/unified-inbox";
 import { cn } from "@/lib/utils";
@@ -17,6 +17,8 @@ import { cn } from "@/lib/utils";
  * (саммари, классификация, черновик ответа) и отправка ответа через SMTP. Источники
  * AI-ответов помечены честно: «демо…, не LLM» или модель провайдера. Кнопка «Проверить
  * почту сейчас» — в шапке карточки (опрос канала, к списку переписки не относится).
+ * Волна 1 (Шаг 2): ручное переназначение AI-сотрудника (select «AI-сотрудник») — AI-функции
+ * письма работают от роли и инструкции назначенного сотрудника.
  */
 
 const FIELD = "h-9 w-full rounded-sm border border-input bg-card px-3 text-sm focus-visible:outline-2 focus-visible:outline-ring";
@@ -27,6 +29,7 @@ function timeLabel(ms: number): string {
 
 export function MailDetail({ email, onBack }: { email: Email; onBack?: () => void }) {
   const leads = useLeads();
+  const agents = useAgents();
   const updateEmail = useUpdateEmail();
   const mailAi = useMailAi();
   const mailReply = useMailReply();
@@ -125,6 +128,22 @@ export function MailDetail({ email, onBack }: { email: Email; onBack?: () => voi
             >
               {Object.entries(INBOX_RESPONDER_LABELS).map(([v, label]) => (
                 <option key={v} value={v}>{label}</option>
+              ))}
+            </select>
+            {/* Волна 1 (Шаг 2): ручное переназначение сотрудника — AI-функции письма (саммари,
+                классификация, черновик) работают от его роли и инструкции; null — не назначен. */}
+            <label className="sr-only" htmlFor="mail-agent">AI-сотрудник</label>
+            <select
+              id="mail-agent"
+              data-testid="mail-agent"
+              aria-label="AI-сотрудник"
+              className={cn(FIELD, "w-48")}
+              value={email.agentId ?? ""}
+              onChange={(e) => updateEmail.mutate({ id: email.id, patch: { agentId: e.target.value || null } })}
+            >
+              <option value="">Не назначен</option>
+              {(agents.data ?? []).map((a) => (
+                <option key={a.id} value={a.id}>{a.name}</option>
               ))}
             </select>
           </div>
