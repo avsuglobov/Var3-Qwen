@@ -48,6 +48,7 @@ function gatewayView() {
       apiKeyMask: p.apiKey ? maskSecret(p.apiKey) : null,
       piiScrubbing: piiScrubbingEnabled(p),
       piiScrubbingExplicit: p.piiScrubbing ?? null,
+      visionSupport: p.visionSupport ?? false,
       yandexFolderId: p.yandexFolderId ?? null
     })),
     primaryId: gw.primaryId ?? gw.providers[0]?.id ?? null,
@@ -157,6 +158,7 @@ export async function PUT(req: Request) {
           ...(str(p.model, 120) ? { model: str(p.model, 120) } : {}),
           ...(jurisdiction === "ru" || jurisdiction === "cn" || jurisdiction === "us-eu" || jurisdiction === "local" ? { jurisdiction } : {}),
           ...(typeof p.piiScrubbing === "boolean" ? { piiScrubbing: p.piiScrubbing } : {}),
+          ...(typeof p.visionSupport === "boolean" ? { visionSupport: p.visionSupport } : {}),
           ...(str(p.yandexFolderId, 120) ? { yandexFolderId: str(p.yandexFolderId, 120) } : {})
         });
       }

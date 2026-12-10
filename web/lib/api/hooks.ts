@@ -1440,6 +1440,8 @@ export interface AiGatewayProfileView {
   apiKeyMask: string | null;
   piiScrubbing: boolean;
   piiScrubbingExplicit: boolean | null;
+  /** Волна 3 (Шаг 12): тумблер «Поддержка изображений (Vision)» на профиле провайдера. */
+  visionSupport: boolean;
   yandexFolderId: string | null;
 }
 

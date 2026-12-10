@@ -3,6 +3,7 @@ import { ApiError } from "@/lib/api/types";
 import type { WidgetBlock } from "@/lib/integrations/types";
 import type { Conversation } from "@/lib/schemas";
 import { aiReply } from "@/lib/server/ai/reply";
+import { extractAttachmentText } from "@/lib/server/ai/doc-text";
 import { emitEvent } from "@/lib/server/events/bus";
 import { resolveRouting } from "@/lib/server/routing";
 import { readWidgetBlock } from "@/lib/server/secrets";
@@ -30,6 +31,65 @@ export const MAX_WIDGET_TEXT = 2000;
 export const WIDGET_IP_LIMIT = 30;
 export const WIDGET_SESSION_LIMIT = 12;
 export const WIDGET_WINDOW_MS = 60_000;
+
+/* ------------------------- вложения сообщения посетителя (Волна 3, Шаг 12) */
+
+/** Максимум вложений на сообщение виджета (как в схеме messageSchema). */
+export const MAX_WIDGET_ATTACHMENTS = 3;
+/** Лимит размера одного вложения (байты декодированного содержимого). */
+export const MAX_WIDGET_ATTACHMENT_BYTES = 1_048_576;
+/** Разрешённые типы вложений: изображения (Vision), PDF и текст; остальное — честный отказ. */
+export const WIDGET_ATTACHMENT_MIME = new Set(["image/jpeg", "image/png", "image/webp", "application/pdf", "text/plain"]);
+
+/** Вложение из формы виджета: имя, mime, base64-содержимое. */
+export interface WidgetAttachmentInput {
+  name: string;
+  mime: string;
+  data: string;
+}
+
+/** Вложение, разобранное для хранения и мультимодального ответа ИИ. */
+export interface ParsedWidgetAttachment {
+  /** Запись в сообщение диалога (base64 → на сохранении снимка уходит в blob-хранилище драйвера). */
+  stored: { name: string; mime: string; size: number; data: string };
+  /** Изображение — data-URL для vision-модели (без префикса data:, часть aiReply.images). */
+  imageUrl?: string;
+  /** Извлечённый текст (PDF/TXT) — блок <untrusted_attachment> в aiReply. */
+  text?: string;
+}
+
+/**
+ * Разбор и валидация вложений посетителя: белым списком MIME (JPG/PNG/WebP/PDF/TXT),
+ * ≤3 файла, каждый ≤1 МБ, имя ≤300 знаков, base64 декодируется. Нарушение любого
+ * условия — честная validation-ошибка, вложение не сохраняется и в ИИ не попадает.
+ */
+export function parseWidgetAttachments(raw: unknown): ParsedWidgetAttachment[] {
+  if (raw === undefined || raw === null) return [];
+  if (!Array.isArray(raw)) throw new ApiError("validation", "Вложения — массив");
+  if (raw.length > MAX_WIDGET_ATTACHMENTS) throw new ApiError("validation", `Максимум ${MAX_WIDGET_ATTACHMENTS} вложений на сообщение`);
+  return raw.map((item) => {
+    const a = item as Partial<WidgetAttachmentInput>;
+    const name = typeof a.name === "string" ? a.name.trim().slice(0, 300) : "";
+    const mime = typeof a.mime === "string" ? a.mime.toLowerCase().split(";")[0]?.trim() ?? "" : "";
+    if (!name) throw new ApiError("validation", "У вложения нет имени файла");
+    if (!WIDGET_ATTACHMENT_MIME.has(mime)) {
+      throw new ApiError("validation", `Тип файла «${name}» не поддерживается — разрешены JPG, PNG, WebP, PDF и TXT`);
+    }
+    if (typeof a.data !== "string" || a.data.length === 0 || a.data.length > 1_500_000) {
+      throw new ApiError("validation", `Файл «${name}» пуст или больше лимита 1 МБ`);
+    }
+    const bytes = Buffer.from(a.data, "base64");
+    if (bytes.length === 0 || bytes.length > MAX_WIDGET_ATTACHMENT_BYTES) {
+      throw new ApiError("validation", `Файл «${name}» пуст или больше лимита 1 МБ`);
+    }
+    const parsed: ParsedWidgetAttachment = {
+      stored: { name, mime, size: bytes.length, data: a.data }
+    };
+    if (mime.startsWith("image/")) parsed.imageUrl = `data:${mime};base64,${a.data}`;
+    else parsed.text = extractAttachmentText(name, mime, bytes);
+    return parsed;
+  });
+}
 
 /** Новый публичный токен виджета: префикс + случайная часть (ID_RE-совместимый). */
 export function newWidgetToken(): string {
@@ -114,10 +174,18 @@ export interface WidgetPostResult {
  * шлюз воркспейса); сбой — честная реплика о передаче менеджеру, mode "human" и событие
  * handoff.requested. Никогда не бросает на сбое ИИ — посетитель всегда получает ответ.
  */
-export async function handleWidgetMessage(input: { token: string; sessionId: string; text: string; visitorName?: string }): Promise<WidgetPostResult> {
+export async function handleWidgetMessage(input: { token: string; sessionId: string; text: string; visitorName?: string; attachments?: ParsedWidgetAttachment[] }): Promise<WidgetPostResult> {
   const block = widgetBlockByToken(input.token);
   const store = getServerStore().api;
   const text = input.text.trim();
+  // Волна 3 (Шаг 12): вложения сообщения — записи в схеме messageSchema (base64 уходит в
+  // blob-хранилище драйвера при сохранении снимка), содержимое — в контекст ответа ИИ.
+  const attachments = input.attachments ?? [];
+  const messageAttachments = attachments.map((a) => a.stored);
+  const imageUrls = attachments.map((a) => a.imageUrl).filter((v): v is string => Boolean(v));
+  const documentTexts = attachments
+    .filter((a) => a.text !== undefined)
+    .map((a) => ({ name: a.stored.name, text: a.text as string }));
   let conversation = await sessionConversation(input.sessionId);
   let leadId = conversation?.leadId ?? null;
   const now = Date.now();
@@ -159,18 +227,26 @@ export async function handleWidgetMessage(input: { token: string; sessionId: str
       lastTime: time,
       messages: [
         { from: "ai", text: block.greeting, note: "приветствие виджета" },
-        { from: "client", text: text.slice(0, 2000) }
+        { from: "client", text: text.slice(0, 2000), ...(messageAttachments.length > 0 ? { attachments: messageAttachments } : {}) }
       ],
-      context: { who: name, channel: "Веб-виджет сайта", history: "", nextStep: "", files: 0 },
+      context: { who: name, channel: "Веб-виджет сайта", history: "", nextStep: "", files: messageAttachments.length },
       externalId: input.sessionId,
       leadId: lead.id
     });
   } else {
     conversation = await store.conversations.update(conversation.id, {
-      messages: [...conversation.messages, { from: "client", text: text.slice(0, 2000) }],
+      messages: [
+        ...conversation.messages,
+        {
+          from: "client",
+          text: text.slice(0, 2000),
+          ...(messageAttachments.length > 0 ? { attachments: messageAttachments } : {})
+        }
+      ],
       lastPreview: text.slice(0, 300),
       lastTime: time,
-      ...(conversation.status === "Обработано" ? { status: "В работе" as const } : {})
+      ...(conversation.status === "Обработано" ? { status: "В работе" as const } : {}),
+      ...(messageAttachments.length > 0 ? { context: { ...conversation.context, files: (conversation.context.files ?? 0) + messageAttachments.length } } : {})
     });
   }
 
@@ -194,7 +270,11 @@ export async function handleWidgetMessage(input: { token: string; sessionId: str
       message: text.slice(0, 4000),
       agentId: routed.agentId,
       conversationId: conversation.id,
-      history: historyOf(conversation, true)
+      history: historyOf(conversation, true),
+      // Волна 3 (Шаг 12): мультимодальность — изображения (Vision-модели) и тексты
+      // документов (<untrusted_attachment>) из вложений посетителя.
+      ...(imageUrls.length > 0 ? { images: imageUrls.slice(0, 3) } : {}),
+      ...(documentTexts.length > 0 ? { attachments: documentTexts } : {})
     });
     reply = r.text;
   } catch (e) {

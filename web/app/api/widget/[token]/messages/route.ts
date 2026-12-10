@@ -11,6 +11,7 @@ import {
   WIDGET_WINDOW_MS,
   WIDGET_SESSION_RE,
   handleWidgetMessage,
+  parseWidgetAttachments,
   requestHost,
   widgetBlockByToken,
   widgetOriginAllowed,
@@ -73,7 +74,7 @@ async function handlePost(req: Request, token: string): Promise<Response> {
     // Лимит по IP: защита от флуда с одного адреса; по сессии: от автоспама в открытом окне.
     const byIp = limit(`widget-ip:${token}:${ip}`, WIDGET_IP_LIMIT, WIDGET_WINDOW_MS);
     if (!byIp.ok) return tooMany(byIp.retryAfterMs);
-    const body = (await readJsonBody(req)) as { sessionId?: unknown; text?: unknown; visitorName?: unknown };
+    const body = (await readJsonBody(req)) as { sessionId?: unknown; text?: unknown; visitorName?: unknown; attachments?: unknown };
     const sessionId = typeof body.sessionId === "string" ? body.sessionId : "";
     if (!WIDGET_SESSION_RE.test(sessionId)) throw new ApiError("validation", "Некорректная сессия посетителя");
     const bySession = limit(`widget-sess:${token}:${sessionId}`, WIDGET_SESSION_LIMIT, WIDGET_WINDOW_MS);
@@ -87,7 +88,10 @@ async function handlePost(req: Request, token: string): Promise<Response> {
       throw new ApiError("validation", `Текст сообщения: от 1 до ${MAX_WIDGET_TEXT} знаков`);
     }
     const visitorName = typeof body.visitorName === "string" && body.visitorName.trim() ? body.visitorName.trim().slice(0, 300) : undefined;
-    const result = await handleWidgetMessage({ token, sessionId, text, visitorName });
+    // Волна 3 (Шаг 12): вложения (JPG/PNG/WebP/PDF/TXT, ≤3 файла ≤1 МБ) — белый список
+    // MIME, лимиты и извлечение текста; нарушение — честная validation-ошибка.
+    const attachments = parseWidgetAttachments(body.attachments);
+    const result = await handleWidgetMessage({ token, sessionId, text, visitorName, attachments });
     const conversation = await getServerStore().api.conversations.get(result.conversationId);
     return Response.json({
       ok: true,

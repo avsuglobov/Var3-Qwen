@@ -168,7 +168,21 @@ export function TelegramDetail({ message, onBack }: { message: TgMessage; onBack
           <ul className="space-y-1 text-sm" data-testid="tg-attachments">
             {message.attachments.map((a, i) => (
               <li key={`${a.name}-${i}`}>
-                Медиа: {a.name} ({Math.max(1, Math.round(a.size / 1024))} КБ{a.data ? "" : " — крупнее лимита 10 МБ, содержимое не сохранено"})
+                Медиа:{" "}
+                {/* Волна 3 (Шаг 12): содержимое в blob-хранилище воркспейса — прямая ссылка скачивания. */}
+                {a.data ? (
+                  <a
+                    className="transition-ui underline decoration-dotted hover:text-foreground"
+                    href={`data:${a.contentType || "application/octet-stream"};base64,${a.data}`}
+                    download={a.name}
+                    data-testid="tg-attachment-link"
+                  >
+                    {a.name}
+                  </a>
+                ) : (
+                  <span className="text-muted-foreground">{a.name}</span>
+                )}{" "}
+                ({Math.max(1, Math.round(a.size / 1024))} КБ{a.data ? "" : " — крупнее лимита 10 МБ, содержимое не сохранено"})
               </li>
             ))}
           </ul>
