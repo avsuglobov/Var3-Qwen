@@ -16,6 +16,7 @@ import { ApiSettingsTab } from "@/components/system/api-settings-tab";
 import { HooksSettingsTab } from "@/components/system/hooks-settings-tab";
 import { BillingSettingsTab } from "@/components/system/billing-settings-tab";
 import { SecuritySettingsTab } from "@/components/system/security-settings-tab";
+import { UsageDashboard } from "@/components/system/usage-dashboard";
 import {
   DEFAULT_SETTINGS_TAB,
   DEFAULT_TARIFF,
@@ -150,6 +151,11 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }) {
           <>
             <SettingsSection title="Тариф">
               <TariffTab profileQ={profileQ} />
+            </SettingsSection>
+            {/* Волна 2 (Шаг 8): потребление воркспейса за сутки и месяц против лимитов тарифа,
+                пороги предупреждений и политика при 100% лимита. */}
+            <SettingsSection title="Потребление и лимиты">
+              <UsageDashboard />
             </SettingsSection>
             <SettingsSection title="Счета клиентам">
               <BillingSettingsTab />

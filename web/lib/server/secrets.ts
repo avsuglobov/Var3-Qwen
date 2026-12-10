@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
-import { aiGatewaySchema, credentialsFileSchema, type AiBlock, type AiGateway, type AuthBlock, type CalendarBlock, type CredentialsFile, type EventsBlock, type MailBlock, type MessengerBlock, type NotificationsBlock, type ReportsBlock, type RoutingBlock, type TelegramBlock, type WebSearchBlock, type WidgetBlock, messengerBlockSchema, widgetBlockSchema } from "@/lib/integrations/types";
+import { aiGatewaySchema, credentialsFileSchema, type AiBlock, type AiGateway, type AuthBlock, type CalendarBlock, type CredentialsFile, type EventsBlock, type MailBlock, type MessengerBlock, type NotificationsBlock, type ReportsBlock, type RoutingBlock, type TelegramBlock, type UsageBlock, type WebSearchBlock, type WidgetBlock, messengerBlockSchema, usageBlockSchema, widgetBlockSchema } from "@/lib/integrations/types";
 import { decryptValue, ENC_PREFIX, ensureMasterKeyPolicy, loadMasterKey } from "@/lib/server/crypto";
 import { DEFAULT_WORKSPACE_ID, currentWorkspaceId } from "@/lib/server/workspaces/context";
 
@@ -469,6 +469,25 @@ export function writeMessengerBlock(messenger: MessengerBlock): void {
   }
   const file = readCredentials();
   file.messenger = parsed.data;
+  writeCredentials(file);
+}
+
+/**
+ * Блок потребления (Волна 2, Шаг 8): порог предупреждения и политика при 100% лимита тарифа,
+ * дедуп уведомлений. Блока нет — дефолты (80%, handoff) из схемы.
+ */
+export function readUsageBlock(): UsageBlock | null {
+  return readCredentials().usage ?? null;
+}
+
+/** Атомарно сохраняет блок потребления целиком (маршрут /api/billing/usage, «Тариф и данные»). */
+export function writeUsageBlock(usage: UsageBlock): void {
+  const parsed = usageBlockSchema.safeParse(usage);
+  if (!parsed.success) {
+    throw new Error(`usage: конфигурация не прошла валидацию (${parsed.error.issues[0]?.path.join(".") ?? "структура"})`);
+  }
+  const file = readCredentials();
+  file.usage = parsed.data;
   writeCredentials(file);
 }
 

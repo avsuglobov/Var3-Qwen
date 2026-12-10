@@ -16,6 +16,7 @@ import {
   type FetchImpl,
   type SdkFactory
 } from "@/lib/server/ai/provider";
+import { checkUsageThresholds, recordUsage, tariffEnforced } from "@/lib/server/billing/usage";
 
 /**
  * Универсальный LLM-шлюз воркспейса (Промпт 2.1, Этап 2 — Шаг 1/2): единая точка вызова
@@ -184,6 +185,14 @@ function addUsage(usage: AiUsage): void {
     completionTokens: cur.completionTokens + usage.completionTokens,
     totalTokens: cur.totalTokens + usage.totalTokens
   });
+  // Волна 2 (Шаг 8): тот же расход уходит в накопитель календарного месяца и в проверку
+  // порогов тарифа (80%/100% → колокольчик админа без дублей). Никогда не роняет вызов.
+  try {
+    recordUsage(usage);
+    void checkUsageThresholds();
+  } catch (e) {
+    console.warn(`[gateway] учёт потребления тарифа не записан: ${e instanceof Error ? e.message.slice(0, 200) : "неизвестная ошибка"}`);
+  }
 }
 
 /** Журнал трассировки воркспейса (новые сверху, не более TRACE_LIMIT записей). */
@@ -267,6 +276,28 @@ function recordTrace(status: GatewayStatus, ctx: GatewayCallContext, patch: Part
 export async function runGateway(messages: AiMessage[], ctx: GatewayCallContext = {}): Promise<GatewayCallResult> {
   const started = Date.now();
   const gw = readAiGatewayBlock();
+
+  /* --- Волна 2 (Шаг 8): лимиты тарифа воркспейса — до любой ветки вызова провайдера.
+         100% суточного лимита тарифа: политика handoff — диалог «Требует человека»
+         (rate_limit, как и лимиты шлюза), pause — автоответы приостановлены (тот же
+         честный 429 с другим текстом). Тестовая инъекция providerFactory тариф не
+         проходит: юнит-тесты работают без накопителей тарифа. --- */
+  if (!ctx.providerFactory) {
+    const tariff = await tariffEnforced();
+    if (tariff.exceeded) {
+      recordTrace("quota_exceeded", ctx, { latencyMs: Date.now() - started, error: `лимит тарифа: ${tariff.reason}` });
+      void emitEvent("ai.handoff.required", {
+        text: `Суточный лимит тарифа исчерпан (${tariff.reason}). ${tariff.policy === "pause" ? "Автоответы приостановлены — отвечайте клиентам вручную." : "Диалоги переданы менеджеру — отвечайте вручную."}`,
+        payload: { conversationId: ctx.conversationId ?? undefined, agentId: ctx.agentId ?? undefined, source: "tariff" }
+      });
+      throw new ApiError(
+        "rate_limit",
+        tariff.policy === "pause"
+          ? `Автоответы приостановлены: суточный лимит тарифа исчерпан (${tariff.reason}). Увеличьте лимит в «Настройки → Тариф и данные» или ответьте клиенту вручную.`
+          : `Суточный лимит тарифа исчерпан (${tariff.reason}) — диалог передан менеджеру. Ответьте клиенту вручную или увеличьте лимит в «Настройки → Тариф и данные».`
+      );
+    }
+  }
 
   /* --- Legacy-путь (этап 16): инъекция фабрики в тестах или одиночный блок ai. --- */
   if (ctx.providerFactory || !gw || gw.providers.length === 0) {
