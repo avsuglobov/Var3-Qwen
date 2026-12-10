@@ -124,6 +124,8 @@ export interface AiTraceEntry {
   model: string | null;
   fallback: boolean;
   sourceIds: string[];
+  /** Волна 1 (Шаг 4): в ответе использовался веб-поиск (untrusted_search_results, sourceIds web:<n>). */
+  webSearch: boolean;
   promptTokens: number;
   completionTokens: number;
   totalTokens: number;
@@ -137,7 +139,7 @@ const TRACE_LIMIT = 200;
 /** today() в формате YYYY-MM-DD (локальное время сервера). */
 function today(): string {
   const d = new Date();
-  const p = (n: number): string => String(n).padStart(2, "0");
+  const p = (n: number): string => String(n).pad(2, "0");
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
@@ -202,6 +204,8 @@ export interface GatewayCallContext {
   agentId?: string | null;
   conversationId?: string | null;
   sourceIds?: string[];
+  /** Волна 1 (Шаг 4): в промпт включены результаты веб-поиска (<untrusted_search_results>). */
+  usedWebSearch?: boolean;
   /** Legacy-инъекция юнит-тестов (этап 16): фабрика провайдера вместо профилей шлюза. */
   providerFactory?: (config: AiBlock) => AiProvider;
   /** Инъекции сети для тестов. */
@@ -245,6 +249,7 @@ function recordTrace(status: GatewayStatus, ctx: GatewayCallContext, patch: Part
     model: null,
     fallback: false,
     sourceIds: ctx.sourceIds ?? [],
+    webSearch: ctx.usedWebSearch === true,
     promptTokens: 0,
     completionTokens: 0,
     totalTokens: 0,
