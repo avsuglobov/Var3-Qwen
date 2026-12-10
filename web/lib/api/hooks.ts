@@ -856,6 +856,23 @@ export function useTgReply() {
   });
 }
 
+/** Волна 2 (Шаг 6): исходящая отправка ответа в мессенджер из «Диалогов» (менеджер или ИИ;
+ *  approve — одобрение черновика ИИ). Лента conversations обновляется после каждого вызова. */
+export function useMessengerReply() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: { text?: string; source?: "human" | "ai"; approve?: boolean } }) =>
+      integrationFetch<{
+        ok: boolean;
+        sent: boolean;
+        heldForApproval?: boolean;
+        detail: string | null;
+        conversation: import("@/lib/schemas").Conversation;
+      }>(`/api/messenger/conversations/${encodeURIComponent(id)}/reply`, { method: "POST", body: JSON.stringify(body) }),
+    onSettled: () => void qc.invalidateQueries({ queryKey: qk.conversations })
+  });
+}
+
 /* ------------------------------------------------------------ Шина событий (этап 23) */
 
 /** Код события шины, как его отдаёт GET /api/events. */

@@ -14,6 +14,9 @@ const optText = z.string().max(2000).nullish();
 
 export const CHANNEL_IDS = ["telegram", "whatsapp", "max", "vk", "avito", "email", "phone", "site"] as const;
 export const channelId = z.enum(CHANNEL_IDS);
+/** Каналы CRM, обслуживаемые агрегаторами мессенджеров (Волна 2, Шаг 6: Wazzup24/Green-API/Salebot). */
+export const MESSENGER_CHANNELS = ["whatsapp", "vk", "max"] as const;
+export type MessengerLeadChannel = (typeof MESSENGER_CHANNELS)[number];
 export const agentRole = z.enum(["sales", "support", "supply", "hr", "rop"]);
 export const agentStatus = z.enum(["online", "idle", "offline", "error"]);
 export const actor = z.enum(["ai", "human"]);
