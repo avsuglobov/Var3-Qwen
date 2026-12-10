@@ -6,7 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/state";
-import { useLeads, useTgAi, useTgPoll, useTgReply, useUpdateTgMessage, type TgAiAction } from "@/lib/api/hooks";
+import { useAgents, useLeads, useTgAi, useTgPoll, useTgReply, useUpdateTgMessage, type TgAiAction } from "@/lib/api/hooks";
 import { TG_STATUSES, type TgMessage } from "@/lib/schemas";
 import { INBOX_RESPONDER_LABELS } from "@/lib/selectors/unified-inbox";
 import { cn } from "@/lib/utils";
@@ -19,6 +19,8 @@ import { cn } from "@/lib/utils";
  * ответа через бота (лимиты 60/час на бота, 1 сообщение / 3 с на чат — честная ошибка при
  * превышении). Источники AI-ответов помечены честно: «демо…, не LLM» или модель провайдера.
  * Кнопка «Проверить Telegram сейчас» — в шапке карточки (опрос канала, к списку не относится).
+ * Волна 1 (Шаг 2): ручное переназначение AI-сотрудника (select «AI-сотрудник») — AI-функции
+ * сообщения работают от роли и инструкции назначенного сотрудника.
  */
 
 const FIELD = "h-9 w-full rounded-sm border border-input bg-card px-3 text-sm focus-visible:outline-2 focus-visible:outline-ring";
@@ -29,6 +31,7 @@ function timeLabel(ms: number): string {
 
 export function TelegramDetail({ message, onBack }: { message: TgMessage; onBack?: () => void }) {
   const leads = useLeads();
+  const agents = useAgents();
   const updateMessage = useUpdateTgMessage();
   const tgAi = useTgAi();
   const tgReply = useTgReply();
@@ -127,6 +130,22 @@ export function TelegramDetail({ message, onBack }: { message: TgMessage; onBack
             >
               {Object.entries(INBOX_RESPONDER_LABELS).map(([v, label]) => (
                 <option key={v} value={v}>{label}</option>
+              ))}
+            </select>
+            {/* Волна 1 (Шаг 2): ручное переназначение сотрудника — AI-функции сообщения работают
+                от его роли и инструкции; null — не назначен. */}
+            <label className="sr-only" htmlFor="tg-agent">AI-сотрудник</label>
+            <select
+              id="tg-agent"
+              data-testid="tg-agent"
+              aria-label="AI-сотрудник"
+              className={cn(FIELD, "w-48")}
+              value={message.agentId ?? ""}
+              onChange={(e) => updateMessage.mutate({ id: message.id, patch: { agentId: e.target.value || null } })}
+            >
+              <option value="">Не назначен</option>
+              {(agents.data ?? []).map((a) => (
+                <option key={a.id} value={a.id}>{a.name}</option>
               ))}
             </select>
           </div>
