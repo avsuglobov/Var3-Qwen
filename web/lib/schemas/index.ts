@@ -210,6 +210,10 @@ export const agentSchema = z.object({
   funnelId: id.nullable(),
   channels: z.array(channelId),
   knowledge: z.array(text(300)),
+  /** Волна 1 (Шаг 1): режим базы знаний — «all» вся база источников воркспейса, «selected» только выбранные. */
+  knowledgeScope: z.enum(["all", "selected"]).default("all"),
+  /** Волна 1 (Шаг 1): id источников KNOWLEDGE_SOURCES, включённых при knowledgeScope "selected". */
+  knowledgeSourceIds: z.array(z.string()).default([]),
   funnel: z.array(text(300)),
   approvals: z.array(approvalRuleSchema)
 });
@@ -238,7 +242,14 @@ export const certificateSchema = z.object({
 });
 
 /* Разделы «Хранилище», «Команда», «Снабжение», «Обучение» (этап 3, группа 7). */
-export const knowledgeSourceSchema = z.object({ id, type: optText, name: text(300), status: optText });
+export const knowledgeSourceSchema = z.object({
+  id,
+  type: optText,
+  name: text(300),
+  status: optText,
+  /** Волна 1 (Шаг 1): извлечённые тезисы источника — попадают в базу знаний сотрудников (collectAgentKnowledge). */
+  content: z.array(z.string().max(500)).nullish()
+});
 
 export const chainNodeSchema = z.object({ role: text(60), name: text(300) });
 export const chainTemplateSchema = z.object({ id, name: text(120), nodes: z.array(chainNodeSchema).min(1) });
