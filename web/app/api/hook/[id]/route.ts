@@ -1,5 +1,7 @@
 import { emitEvent } from "@/lib/server/events/bus";
 import { hookById, hookPayloadFields, hookSecretMatches, MAX_HOOK_BODY_BYTES, touchHook } from "@/lib/server/hooks";
+import { resolveRouting } from "@/lib/server/routing";
+import { getServerStore } from "@/lib/server/store";
 import { publicRouteWorkspace } from "@/lib/server/workspaces";
 import { DEFAULT_WORKSPACE_ID, runWithWorkspace } from "@/lib/server/workspaces/context";
 
@@ -16,6 +18,8 @@ type Ctx = { params: Promise<{ id: string }> };
  * Промпт 1.1: workspace вебхука разрешается по отображению hook-id → workspaceId, записанному
  * при создании (lib/server/workspaces, registerPublicRoute); вся обработка (секрет, шина событий
  * того арендатора) выполняется в контексте этого workspace.
+ * Волна 1 (Шаг 2): вебхук маршрутизируется на AI-сотрудника (правило hookId + ключевые слова в
+ * JSON-теле → фолбэк); назначение уходит в payload события (routedAgentId) для createLead.
  */
 export async function POST(req: Request, ctx: Ctx): Promise<Response> {
   const { id } = await ctx.params;
@@ -63,9 +67,23 @@ async function handleHook(req: Request, id: string): Promise<Response> {
     const obj = body !== null && typeof body === "object" && !Array.isArray(body) ? (body as Record<string, unknown>) : { value: body };
 
     const fields = hookPayloadFields(obj);
+    // Волна 1 (Шаг 2): маршрутизация вебхука на AI-сотрудника — правило (id endpoint'а + ключевые
+    // слова в JSON-теле) → фолбэк; назначение уходит в payload события (routedAgentId), откуда
+    // его берёт действие createLead движка автоматизаций.
+    let routedAgentId: string | undefined;
+    try {
+      const agents = await getServerStore().api.agents.list();
+      routedAgentId = resolveRouting(
+        { channel: "hook", text: typeof fields.bodyJson === "string" ? fields.bodyJson : raw.slice(0, 2000), meta: { hookId: id } },
+        agents
+      ).agentId;
+    } catch {
+      routedAgentId = undefined; // маршрут недоступен — payload без назначение, createLead возьмёт дефолт
+    }
     await emitEvent("hook.received", {
       text: `Вебхук «${hook.name}» получен${typeof fields.from === "string" ? ` от ${String(fields.from).slice(0, 120)}` : ""}`,
-      payload: { hook: hook.name, ...fields }
+      // routedAgentId после ...fields — тело вебхука не может подменить назначение маршрутизатора.
+      payload: { hook: hook.name, ...fields, ...(routedAgentId ? { routedAgentId } : {}) }
     });
     touchHook(id, 200);
     return Response.json({ ok: true });
