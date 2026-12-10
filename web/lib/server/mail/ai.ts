@@ -12,6 +12,8 @@ import { forbidScriptedFallback } from "@/lib/server/ai/production-guard";
  * пометкой источника «scripted» (маркер «демо», не убирается); в продакшене (Промпт 2.2) заглушка
  * запрещена — честная 503 ai_not_configured + handoff «Требует человека». Сбой провайдера —
  * ApiError("unavailable"), ответ не выдумывается.
+ * Волна 1 (Шаг 2): письмо, назначенное AI-сотруднику (маршрутизацией или вручную),
+ * обрабатывается от его роли и инструкции — deps.agent.
  */
 
 export type MailAiAction = "summary" | "classify" | "draft";
@@ -44,8 +46,22 @@ export function scriptedCategory(email: Pick<Email, "from" | "subject" | "body">
   return "другое";
 }
 
-function systemPrompt(action: MailAiAction, tone: MailAiTone | null): string {
-  const base = `Ты — ассистент отдела продаж ${APP_NAME}. Пиши по-русски. Не выдумывай фактов: чего нет в письме — не приписывай.`;
+export interface RoutingAgentContext {
+  /** Имя назначенного сотрудника («AI-Поддержка»). */
+  name: string;
+  /** Инструкция сотрудника (агент может быть без инструкции — пустая строка). */
+  instruction: string;
+}
+
+/**
+ * Системный промпт AI-функции канала. Волна 1 (Шаг 2): письмо назначено конкретному
+ * AI-сотруднику (agentId — маршрутизацией или вручную) — промпт строится от его роли и
+ * инструкции вместо общего «ассистента отдела продаж»; не назначен — прежний промпт.
+ */
+function systemPrompt(action: MailAiAction, tone: MailAiTone | null, agent?: RoutingAgentContext): string {
+  const base = agent
+    ? `Ты — AI-сотрудник «${agent.name}» отдела продаж ${APP_NAME}. Инструкция сотрудника: ${agent.instruction.trim() || "(инструкция не задана)"} Пиши по-русски. Не выдумывай фактов: чего нет в письме — не приписывай.`
+    : `Ты — ассистент отдела продаж ${APP_NAME}. Пиши по-русски. Не выдумывай фактов: чего нет в письме — не приписывай.`;
   if (action === "summary") return `${base} Сделай краткое саммари письма: о чём оно, что требуется от получателя (2–4 предложения).`;
   if (action === "classify") return `${base} Классифицируй письмо одним словом — ровно одна из категорий: спам, продажи, поддержка, другое. Ответь только словом категории.`;
   return `${base} Напиши черновик ответа на письмо в тоне: ${tone ?? "деловой"}. Без приветственных шаблонов вроде «Добрый день!» не обходись, но тело письма — по существу и не длиннее 8–10 предложений.`;
@@ -67,8 +83,8 @@ function scriptedResult(action: MailAiAction, email: Email): MailAiResult {
   return { action, text: `${opener}\n\n(демо-черновик по сценарию, не LLM — подключите блок ai в secrets.json для полной генерации)`, source: "scripted", note: "демо-черновик по сценарию, не LLM" };
 }
 
-/** Вызов AI-функции письма; deps.providerFactory инъектируется в unit-тестах (без сети и затрат). */
-export async function mailAi(action: MailAiAction, email: Email, tone: MailAiTone | null, deps: { providerFactory?: (config: import("@/lib/integrations/types").AiBlock) => AiProvider } = {}): Promise<MailAiResult> {
+/** Вызов AI-функции письма; deps.providerFactory инъектируется в unit-тестах (без сети и затрат); deps.agent — контекст назначенного сотрудника (Волна 1, Шаг 2). */
+export async function mailAi(action: MailAiAction, email: Email, tone: MailAiTone | null, deps: { providerFactory?: (config: import("@/lib/integrations/types").AiBlock) => AiProvider; agent?: RoutingAgentContext } = {}): Promise<MailAiResult> {
   const config = readAiBlock();
   if (!config) {
     // Промпт 2.2: в продакшене scripted-заглушка запрещена — честная 503 ai_not_configured
@@ -78,7 +94,7 @@ export async function mailAi(action: MailAiAction, email: Email, tone: MailAiTon
   }
 
   const messages: AiMessage[] = [
-    { role: "system", content: systemPrompt(action, tone) },
+    { role: "system", content: systemPrompt(action, tone, deps.agent) },
     { role: "user", content: letterContext(email) }
   ];
   const provider = (deps.providerFactory ?? createAiProvider)(config);
