@@ -117,7 +117,15 @@ async function main() {
     check("возобновление: статус снова «В сети»", (await page.locator("[data-testid=agent-status]").innerText()).includes("В сети"));
     // знания и каналы
     await page.locator("[data-testid=tab-knowledge]").click();
-    check("знания: 3 источника с «Индексировано», добавление помечено «Скоро»", (await page.locator("[data-testid=agent-tab] >> text=Индексировано").count()) === 3 && (await page.getByRole("button", { name: "Добавить источник" }).isDisabled()));
+    await page.locator("[data-testid=knowledge-mode]").waitFor({ state: "visible", timeout: 5000 });
+    check("знания (Волна 1, Шаг 1): режим «Вся база знаний», 5 источников, 3 проиндексировано", (await page.locator("[data-testid=knowledge-source-list] [data-source]").count()) === 5 && (await page.locator("[data-testid=agent-tab] >> text=Индексировано").count()) === 3 && (await page.locator("[data-testid=knowledge-scope-all]").getAttribute("aria-pressed")) === "true");
+    await page.locator("[data-testid=knowledge-scope-selected]").click();
+    await page.locator("[data-testid=knowledge-search]").fill("продукт");
+    check("знания: режим «Выбранные документы», поиск фильтрует источники (1 из 5)", (await page.locator("[data-testid=knowledge-source-row]").count()) === 1 && (await page.locator("[data-testid=knowledge-scope-selected]").getAttribute("aria-pressed")) === "true");
+    await page.locator("[data-testid=knowledge-search]").fill("");
+    await page.locator('[data-testid=knowledge-source-row][aria-checked="false"]').first().click();
+    await page.waitForFunction(() => /Выбрано источников: 1 из 5/.test(document.querySelector("[data-testid=knowledge-count]")?.textContent ?? ""), { timeout: 5000 });
+    check("знания: выбор источника чекбоксом сохраняется (счётчик «Выбрано источников: 1 из 5»)", true);
     await page.locator("[data-testid=tab-channels]").click();
     check("каналы: 4 подключённых чипа, подключение помечено «Скоро»", (await page.locator("[data-testid=agent-tab] span[title]").count()) === 4 && (await page.getByRole("button", { name: "Подключить канал" }).isDisabled()));
     // воронка
