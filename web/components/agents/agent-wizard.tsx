@@ -6,6 +6,7 @@ import { ChannelGlyph } from "@/components/agents/channel-icon";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { useCreateAgent } from "@/lib/api/hooks";
+import { AGENT_TEMPLATES, agentTemplateById } from "@/lib/agent-templates";
 import { buildAgentFromWizard, ROLE_LABELS } from "@/lib/selectors/agents";
 import { CHANNEL_IDS, type Agent, type Channel } from "@/lib/schemas";
 import type { AgentRole } from "@/lib/types";
@@ -31,8 +32,12 @@ export function AgentWizard({ open, onOpenChange, agents, channels }: {
   const [instruction, setInstruction] = useState("");
   const [knowledge, setKnowledge] = useState(KNOWLEDGE_OPTIONS[0] ?? "");
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set(["telegram", "whatsapp"]));
+  // Волна 3 (Шаг 11): выбранный шаблон галереи — предзаполняет поля и включает bookSlot.
+  const [templateId, setTemplateId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const nameRef = useRef<HTMLInputElement>(null);
+
+  const activeTemplate = templateId ? agentTemplateById(templateId) : null;
 
   // Каждый вызов мастера начинается с чистого состояния (как в прототипе)
   useEffect(() => {
@@ -42,8 +47,21 @@ export function AgentWizard({ open, onOpenChange, agents, channels }: {
     setInstruction("");
     setKnowledge(KNOWLEDGE_OPTIONS[0] ?? "");
     setSelected(new Set(["telegram", "whatsapp"]));
+    setTemplateId(null);
     setError(null);
   }, [open]);
+
+  /** Применение шаблона: название (можно править), системный промпт с тоном, роль, подсказка БЗ. */
+  const applyTemplate = (id: string): void => {
+    const template = agentTemplateById(id);
+    if (!template) return;
+    setTemplateId(id);
+    setRole(template.role);
+    setName(template.name);
+    setInstruction(template.instruction);
+    setKnowledge(KNOWLEDGE_OPTIONS[0] ?? "");
+    if (error) setError(null);
+  };
 
   const toggleChannel = (id: string) => {
     setSelected((prev) => {
@@ -63,7 +81,7 @@ export function AgentWizard({ open, onOpenChange, agents, channels }: {
     }
     setError(null);
     const agent = buildAgentFromWizard(
-      { name: trimmed, role, instruction, knowledge: [knowledge], channels: CHANNEL_IDS.filter((c) => selected.has(c)) },
+      { name: trimmed, role, instruction, knowledge: [knowledge], channels: CHANNEL_IDS.filter((c) => selected.has(c)), booking: activeTemplate?.booking === true },
       agents
     );
     create.mutate(agent, {
@@ -85,6 +103,36 @@ export function AgentWizard({ open, onOpenChange, agents, channels }: {
         <DialogDescription className="sr-only">Роль, название, инструкция и каналы нового сотрудника</DialogDescription>
 
         <div className="space-y-4">
+          {/* --- Волна 3 (Шаг 11): галерея готовых ролевых шаблонов --- */}
+          <div className="space-y-1.5">
+            <span className="text-[13px] font-medium text-muted-foreground">Шаблон (предзаполняет инструкцию, тон и режим согласования)</span>
+            <div className="grid min-w-0 gap-1.5 sm:grid-cols-2" role="group" aria-label="Готовые шаблоны">
+              {AGENT_TEMPLATES.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  data-testid={`agent-template-${t.id}`}
+                  aria-pressed={templateId === t.id}
+                  onClick={() => applyTemplate(t.id)}
+                  className={cn(
+                    "rounded-card border px-2.5 py-2 text-left transition-ui",
+                    templateId === t.id ? "border-ring bg-accent-soft" : "border-border bg-card hover:bg-muted"
+                  )}
+                >
+                  <span className="block text-[13px] font-medium text-foreground">{t.name}</span>
+                  <span className="mt-0.5 block text-[12px] leading-snug text-muted-foreground">{t.description}</span>
+                  <span className="mt-1 block text-[11px] text-muted-foreground">Тон: {t.tone}</span>
+                </button>
+              ))}
+            </div>
+            {activeTemplate ? (
+              <p className="text-[12px] text-muted-foreground" data-testid="wizard-approval-note">
+                Согласование: «Любые действия ИИ — одобрение менеджера» (безопасный режим). Загрузите в Базу знаний: {activeTemplate.knowledgeHints.join(", ")}.
+                {activeTemplate.booking ? " Тумблер «Онлайн-запись» (bookSlot) будет включён — настройте слоты в «Календаре»." : ""}
+              </p>
+            ) : null}
+          </div>
+
           <div className="space-y-1.5">
             <span className="text-[13px] font-medium text-muted-foreground">Роль</span>
             <div className="flex min-w-0 flex-wrap gap-1.5" role="group" aria-label="Роль сотрудника">

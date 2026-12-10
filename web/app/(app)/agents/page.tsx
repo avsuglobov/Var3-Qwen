@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { AgentsView } from "@/components/agents/agents-view";
 import { TeamView } from "@/components/team/team-view";
 import { PageHeader } from "@/components/layout/page-header";
+import { isBetaSection } from "@/lib/wip";
 import { SectionTabs, type SectionTab } from "@/components/layout/section-tabs";
 
 export const metadata: Metadata = { title: "AI-сотрудники" };
@@ -25,7 +26,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ t
   const active = tab && TAB_IDS.includes(tab) ? tab : DEFAULT_TAB;
   return (
     <div className="space-y-6">
-      <PageHeader title="AI-сотрудники" description="Команда AI-агентов: роли, каналы, воронки" beta={active === "team"} />
+      <PageHeader title="AI-сотрудники" description="Команда AI-агентов: роли, каналы, воронки" beta={isBetaSection("team")} />
       <SectionTabs tabs={TABS} active={active} basePath="/agents" label="Вкладки AI-сотрудников" />
       {active === "agents" ? <AgentsView key="agents" /> : <TeamView key="team" />}
     </div>

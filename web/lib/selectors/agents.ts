@@ -59,6 +59,8 @@ export interface WizardAgentInput {
   instruction: string;
   knowledge: string[];
   channels: Agent["channels"];
+  /** Волна 3 (Шаг 11): шаблон «Администратор онлайн-записи» — включить инструмент bookSlot. */
+  booking?: boolean;
 }
 
 /** Новый сотрудник из мастера: те же значения по умолчанию, что в прототипе (sections.js, wizardModal). */
@@ -82,7 +84,9 @@ export function buildAgentFromWizard(input: WizardAgentInput, existing: readonly
     // Промпт 1.1, Шаг 3/3: безопасный режим по умолчанию — действия ИИ требуют одобрения
     // менеджера («approve»), а не «auto»: в пилоте ИИ не отправляет непроверенные ответы
     // и не запускает действия без подтверждения человека.
-    approvals: [{ action: "Любые действия ИИ", mode: "approve", note: "Требует одобрения менеджера" }]
+    approvals: [{ action: "Любые действия ИИ", mode: "approve", note: "Требует одобрения менеджера" }],
+    // Волна 3 (Шаг 11): шаблон «Администратор онлайн-записи» предзаполняет тумблер bookSlot.
+    ...(input.booking ? { booking: true } : {})
   };
 }
 

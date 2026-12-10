@@ -48,13 +48,13 @@ describe("этап 32: реестр «В разработке» (lib/wip.ts)", (
     expect(() => wipItem("nope")).toThrow(/Неизвестный пункт реестра/);
   });
 
-  it("бета-разделы (R5, пункт 3): «Цепочки» и «Снабжение», источник пометки — BETA_LABEL из этого файла", () => {
-    expect([...BETA_SECTION_IDS].sort()).toEqual(["supply", "team"]);
+  it("бета-разделы (R5, пункт 3; Волна 3, Шаг 11): «Команда» и «Снабжение» обкатаны — бейдж снят", () => {
+    // Волна 3 (Шаг 11): базовые сценарии работают — пометка «Бета» снята с team и supply.
+    expect([...BETA_SECTION_IDS]).toEqual([]);
     expect(BETA_LABEL).toBe("Бета");
     expect(BETA_NOTE.length).toBeGreaterThan(10);
-    for (const id of BETA_SECTION_IDS) expect(isBetaSection(id)).toBe(true);
-    // не бета-разделы: несколько id из lib/nav.ts
-    for (const id of ["crm", "dialogs", "storage", "help", "settings"]) expect(isBetaSection(id)).toBe(false);
+    // Механизм сохранён: isBetaSection отвечает согласованно с реестром (сейчас — никого).
+    for (const id of ["team", "supply", "crm", "dialogs", "storage", "help", "settings"]) expect(isBetaSection(id)).toBe(false);
   });
 
   it("устаревших отсылок «вместе с разделом …» в реестре нет (этап 32 их убрал)", () => {
