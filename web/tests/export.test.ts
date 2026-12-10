@@ -40,7 +40,7 @@ describe("CSV и XLSX генераторы (этап 25)", () => {
     expect(body.endsWith("\r\n")).toBe(true);
   });
 
-  it("csvRow: CSV-инъекция — значения с =,+,-,@ не исполняются как формулы (префикс «'»)", () => {
+  it("csvRow: CSV-инъекция — значения с =,+,-,@ не исполняются как формулы (префикс «'")", () => {
     const csv = buildCsv(["Название", "Телефон"], [["=HYPERLINK(\"http://x\")", "+79161234567"], ["@SUM(A1)", "-5"], ["обычный текст", 42]]);
     const body = csv.slice(1);
     // формула становится текстом: префикс ' внутри кавычек, прямые кавычки удвоены
@@ -83,7 +83,7 @@ describe("колонки выгрузок (этап 25)", () => {
   const lead = (over: Partial<Lead>): Lead => ({ id: "L-1", name: "Клиент А", channel: "telegram", stageId: "work", funnelId: "fn-sales", agentId: "ag-sales", value: 125000, lastActivity: "10:15", note: null, email: null, phone: null, telegramChatId: null, telegramUsername: null, events: [], ...over });
   const task = (over: Partial<Task>): Task => ({ id: "tk-1", title: "Позвонить", done: false, priority: "high", due: "2026-12-05", assignee: "ММ", tag: "crm", ...over });
   const conv = (over: Partial<Conversation>): Conversation => ({ id: "cv-1", contactName: "Клиент А", channel: "telegram", agentId: "ag-sales", mode: "ai", messages: [{ from: "client", text: "Привет" }, { from: "ai", text: "Здравствуйте!" }, { from: "human", text: "Я подключился" }], context: { who: "клиент", channel: "Telegram", history: "—", nextStep: "Согласовать время", files: 0 }, ...over });
-  const agent = (over: Partial<Agent>): Agent => ({ id: "ag-sales", name: "AI-Продажи", role: "sales", status: "online", monogram: "АП", summary: "", instruction: "", funnelId: "fn-sales", channels: ["telegram"], knowledge: [], funnel: ["fn-sales"], approvals: [], ...over });
+  const agent = (over: Partial<Agent>): Agent => ({ id: "ag-sales", name: "AI-Продажи", role: "sales", status: "online", monogram: "АП", summary: "", instruction: "", funnelId: "fn-sales", channels: ["telegram"], knowledge: [], knowledgeScope: "all", knowledgeSourceIds: [], funnel: ["fn-sales"], approvals: [], ...over });
 
   it("leadsRows: русские названия воронки/стадии/канала, стоимость числом, счётчик событий", () => {
     const t = leadsRows([lead({})]);
@@ -105,7 +105,7 @@ describe("колонки выгрузок (этап 25)", () => {
 /* -------------------------------------------------------------- аналитика продаж */
 
 describe("аналитика продаж (этап 25)", () => {
-  const agent = (over: Partial<Agent>): Agent => ({ id: "ag-sales", name: "AI-Продажи", role: "sales", status: "online", monogram: "АП", summary: "", instruction: "", funnelId: "fn-sales", channels: ["telegram"], knowledge: [], funnel: ["fn-sales"], approvals: [], ...over });
+  const agent = (over: Partial<Agent>): Agent => ({ id: "ag-sales", name: "AI-Продажи", role: "sales", status: "online", monogram: "АП", summary: "", instruction: "", funnelId: "fn-sales", channels: ["telegram"], knowledge: [], knowledgeScope: "all", knowledgeSourceIds: [], funnel: ["fn-sales"], approvals: [], ...over });
   const lead = (stageId: string, value: number | null): Lead => ({ id: `L-${stageId}-${Math.random()}`, name: "n", channel: "telegram", stageId, funnelId: "fn-sales", agentId: "ag-sales", value, lastActivity: null, note: null, email: null, phone: null, telegramChatId: null, telegramUsername: null, events: [] });
 
   it("salesFunnel: count и суммарная стоимость по стадиям в порядке воронки", () => {
