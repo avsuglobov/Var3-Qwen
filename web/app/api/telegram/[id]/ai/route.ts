@@ -9,6 +9,8 @@ import { errorResponse, getServerStore, readJsonBody } from "@/lib/server/store"
  * "classify" | "draft", tone? } — саммари, классификация, черновик ответа. manager и выше.
  * Выключенный фиче-флаг — честная ошибка (функция не вызывается). Классификация после
  * успешного вызова сохраняется в записи сообщения (category + честный categorySource).
+ * Волна 1 (Шаг 2): сообщение, назначенное AI-сотруднику (маршрутизацией или вручную),
+ * обрабатывается от его роли и инструкции.
  */
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -33,7 +35,10 @@ export async function POST(req: Request, ctx: Ctx) {
     tgAiFlagOrThrow(action as TgAiAction);
     const msg = await getServerStore().api.tgMessages.get(id);
     if (!msg) throw new ApiError("not_found", `Сообщение ${id} не найдено`);
-    const result = await tgAi(action as TgAiAction, msg, (tone as TgAiTone | null) ?? null);
+    // Волна 1 (Шаг 2): сообщение назначено AI-сотруднику (маршрутизацией или вручную) —
+    // AI-функции работают от его роли и инструкции.
+    const agent = msg.agentId ? await getServerStore().api.agents.get(msg.agentId) : null;
+    const result = await tgAi(action as TgAiAction, msg, (tone as TgAiTone | null) ?? null, agent ? { agent: { name: agent.name, instruction: agent.instruction } } : {});
     if (action === "classify") {
       const category = (mailCategory.options as readonly string[]).includes(result.text) ? (result.text as TgMessage["category"]) : "другое";
       await getServerStore().api.tgMessages.update(id, { category, categorySource: result.source });
