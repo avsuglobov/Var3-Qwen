@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { AlertTriangle, Send } from "lucide-react";
+import { AlertTriangle, GraduationCap, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { fetchAiStatus, requestAiReply, type AiStatus } from "@/lib/ai-client";
+import { useTeachAgent } from "@/lib/api/teach-hooks";
 import { cn } from "@/lib/utils";
 
 interface ChatMessage {
@@ -19,12 +20,22 @@ const GREETING = "Готов к проверке. Напишите реплик�
  * Вкладка «Тест»: чат с сотрудником. Ответ даёт серверный маршрут /api/ai/reply настоящим
  * провайдером; без настроенного провайдера (этап 31 «Чистый старт») — честная ошибка
  * «в разработке», демо-подмены ответов нет.
+ * Волна 1 (Шаг 3) — обучающий цикл: под каждым ответом сотрудника кнопка «Обучить» — вопрос
+ * клиента и исправленный ответ сохраняются тезисом «Вопрос: … Ответ: …» в базу знаний
+ * сотрудника (POST /api/ai/teach); сразу после сохранения здесь же можно пере-спросить —
+ * новый ответ строится уже с учётом добавленного знания.
  */
 export function AgentTestChatCard({ agentId }: { agentId: string }) {
   const [messages, setMessages] = useState<ChatMessage[]>([{ from: "agent", text: GREETING }]);
   const [input, setInput] = useState("");
   const [aiStatus, setAiStatus] = useState<AiStatus | null>(null);
   const listRef = useRef<HTMLUListElement>(null);
+  /** Индекс сообщения сотрудника, на котором открыт обучающий цикл (null — закрыт). */
+  const [teachFor, setTeachFor] = useState<number | null>(null);
+  const [teachQuestion, setTeachQuestion] = useState("");
+  const [teachAnswer, setTeachAnswer] = useState("");
+  const [teachFeedback, setTeachFeedback] = useState<string | null>(null);
+  const teach = useTeachAgent();
 
   useEffect(() => {
     fetchAiStatus()
@@ -41,6 +52,8 @@ export function AgentTestChatCard({ agentId }: { agentId: string }) {
     const text = input.trim();
     if (!text) return;
     setInput("");
+    setTeachFor(null);
+    setTeachFeedback(null);
     setMessages((prev) => [...prev, { from: "client", text }, { from: "agent", text: "…" }]);
     requestAiReply({ scope: "test", agentId, message: text })
       .then((r) => {
@@ -60,6 +73,40 @@ export function AgentTestChatCard({ agentId }: { agentId: string }) {
           return copy;
         });
       });
+  };
+
+  /** Открыть форму обучения на ответе сотрудника: вопрос — последняя реплика клиента перед ним. */
+  const openTeach = (index: number): void => {
+    const agentText = messages[index]?.text ?? "";
+    let question = "";
+    for (let i = index - 1; i >= 0; i -= 1) {
+      if (messages[i]?.from === "client") {
+        question = messages[i]!.text;
+        break;
+      }
+    }
+    setTeachFor(index);
+    setTeachQuestion(question);
+    setTeachAnswer(agentText);
+    setTeachFeedback(null);
+  };
+
+  const submitTeach = (): void => {
+    if (!teachQuestion.trim() || !teachAnswer.trim() || teachFor === null) return;
+    teach.mutate(
+      { agentId, question: teachQuestion.trim(), answer: teachAnswer.trim() },
+      {
+        onSuccess: (res) => {
+          setTeachFeedback(
+            res.duplicate
+              ? "Такой тезис уже есть в базе знаний сотрудника."
+              : `Знание сохранено (тезис ${res.count}): спросите то же самое ещё раз — ответ учтёт правку.`
+          );
+          setTeachFor(null);
+        },
+        onError: (e) => setTeachFeedback(e.message)
+      }
+    );
   };
 
   return (
@@ -90,9 +137,60 @@ export function AgentTestChatCard({ agentId }: { agentId: string }) {
                 {m.note}
               </span>
             ) : null}
+            {m.from === "agent" && i > 0 ? (
+              <span className="mt-1.5 block">
+                <Button variant="secondary" size="sm" onClick={() => openTeach(i)} aria-expanded={teachFor === i} data-testid="test-chat-teach">
+                  <GraduationCap aria-hidden />
+                  Обучить
+                </Button>
+              </span>
+            ) : null}
+            {teachFor === i ? (
+              <form
+                className="mt-2 space-y-2 rounded-sm border border-border bg-card p-2.5 text-left"
+                data-testid="test-chat-teach-form"
+                onSubmit={(e) => { e.preventDefault(); submitTeach(); }}
+              >
+                <label className="grid gap-1 text-xs text-muted-foreground">
+                  Вопрос клиента (переформулируйте, если нужно)
+                  <textarea
+                    value={teachQuestion}
+                    onChange={(e) => setTeachQuestion(e.target.value)}
+                    rows={2}
+                    aria-label="Вопрос клиента для знания"
+                    data-testid="test-chat-teach-question"
+                    className="w-full rounded-sm border border-input bg-card p-2 text-[13px] focus-visible:outline-2 focus-visible:outline-ring"
+                  />
+                </label>
+                <label className="grid gap-1 text-xs text-muted-foreground">
+                  Исправленный ответ сотрудника
+                  <textarea
+                    value={teachAnswer}
+                    onChange={(e) => setTeachAnswer(e.target.value)}
+                    rows={3}
+                    aria-label="Исправленный ответ сотрудника"
+                    data-testid="test-chat-teach-answer"
+                    className="w-full rounded-sm border border-input bg-card p-2 text-[13px] focus-visible:outline-2 focus-visible:outline-ring"
+                  />
+                </label>
+                <div className="flex items-center gap-2">
+                  <Button type="submit" size="sm" disabled={teach.isPending} data-testid="test-chat-teach-save">
+                    {teach.isPending ? "Сохраняю…" : "Сохранить знание"}
+                  </Button>
+                  <Button type="button" variant="ghost" size="sm" onClick={() => setTeachFor(null)}>
+                    Отмена
+                  </Button>
+                </div>
+              </form>
+            ) : null}
           </li>
         ))}
       </ul>
+      {teachFeedback ? (
+        <p className="text-xs text-muted-foreground" role="status" data-testid="test-chat-teach-feedback">
+          {teachFeedback}
+        </p>
+      ) : null}
       <form
         className="flex min-w-0 gap-2"
         onSubmit={(e) => { e.preventDefault(); send(); }}
