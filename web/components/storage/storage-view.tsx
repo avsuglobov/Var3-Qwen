@@ -3,7 +3,6 @@
 import { BarChart3, Code, FileText, Globe } from "lucide-react";
 import { useEffect, useState } from "react";
 import { PageHeader } from "@/components/layout/page-header";
-import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -12,7 +11,6 @@ import { ErrorState } from "@/components/ui/state";
 import { MaterialTestDialog } from "@/components/storage/material-test-dialog";
 import { useCompanyProfile, useCourses, useKnowledgeSources, useSaveCompanyProfile } from "@/lib/api/hooks";
 import { SOURCE_TYPE_LABEL, sourceStatusTone, sourceTypeOf, type SourceType } from "@/lib/selectors/storage";
-import { wipItem } from "@/lib/wip";
 import { cn } from "@/lib/utils";
 import type { Course } from "@/lib/schemas";
 
@@ -26,16 +24,17 @@ const SOURCE_ICON: Record<SourceType, typeof FileText> = {
 
 /**
  * Раздел «Хранилище и база знаний» (этап 3, группа 7) — поведение storage() прототипа:
- * описание компании (редактируется и сохраняется), переключатель «Искать в интернете»,
- * таблица источников знаний с типами и статусами. Этап 7 добавил «Сделать тест» —
- * генерацию теста курса из тезисов материала источника (material-test-dialog).
+ * описание компании (редактируется и сохраняется), таблица источников знаний с типами и
+ * статусами. Этап 7 добавил «Сделать тест» — генерацию теста курса из тезисов материала
+ * источника (material-test-dialog).
+ * Волна 1 (Шаг 4): веб-поиск реализован — прежняя заглушка-тумблер заменена честной подсказкой:
+ * тумблер «Искать в интернете» у сотрудника (вкладка «Знания»), провайдер — Настройки → API.
  */
 export function StorageView() {
   const profileQ = useCompanyProfile();
   const sourcesQ = useKnowledgeSources();
   const coursesQ = useCourses();
   const save = useSaveCompanyProfile();
-  const [webSearch] = useState(false); // честное состояние: реализации веб-поиска нет — тумблер заблокирован (реестр lib/wip.ts)
   const [name, setName] = useState("");
   const [about, setAbout] = useState("");
   const [audience, setAudience] = useState("");
@@ -117,19 +116,15 @@ export function StorageView() {
         <Card soft>
           <CardContent>
             <div className="section-label mb-3">Дополнительно</div>
-            {/* Блок «честность интерфейса»: реализации веб-поиска нет (реестр lib/wip.ts, id web-search) —
-                тумблер показывается выключенным и заблокированным, а не создаёт видимость работы. */}
-            <div className="flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <div className="text-[13.5px] font-medium">Искать в интернете</div>
-                <div className="text-xs text-muted-foreground">При отсутствии ответа в базе — {wipItem("web-search").marker}</div>
-              </div>
-              <Switch checked={webSearch} onCheckedChange={() => undefined} disabled label="Искать в интернете" testId="storage-websearch" />
+            {/* Волна 1 (Шаг 4): веб-поиск реализован — тумблер у сотрудника (вкладка «Знания»),
+                поисковый провайдер настраивается в Настройках → API. Раздел «Хранилища»
+                показывает честную подсказку, куда идти, вместо прежней заглушки. */}
+            <div className="flex items-start gap-2">
+              <Globe className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+              <p className="text-[13px] text-muted-foreground" data-testid="storage-websearch-note">
+                <span className="font-medium text-foreground">Искать в интернете</span> — включается у сотрудника на вкладке «Знания»; поисковый провайдер (Serper, Tavily или DuckDuckGo) настраивается в Настройках → API. Запрос перед поиском обезличивается, результаты — как внешний контент с обязательной ссылкой на источник.
+              </p>
             </div>
-            <p className="mt-3 inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-              <Globe className="size-3.5" aria-hidden />
-              Веб-поиск ещё в разработке — ответы строятся на базе знаний компании.
-            </p>
           </CardContent>
         </Card>
       </div>
