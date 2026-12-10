@@ -64,12 +64,10 @@ async function main() {
     check("«Сохранить описание»: «Описание сохранено», записано на сервере", (await page.locator("[data-testid=storage-feedback]").innerText()).includes("Описание сохранено") && (await profileOf())?.name === "ООО «Тест-торг»");
     await open();
     check("перезагрузка: имя компании сохранено", (await page.locator("[data-testid=storage-name]").inputValue()) === "ООО «Тест-торг»");
-    const sw = page.locator("[data-testid=storage-websearch]");
-    check("переключатель «Искать в интернете»: role=switch, честно выключен и заблокирован (веб-поиск в разработке)", (await sw.getAttribute("role")) === "switch" && (await sw.getAttribute("aria-checked")) === "false" && (await sw.getAttribute("aria-disabled")) === "true");
-    await sw.click({ force: true });
-    check("клик не переключает заблокированный тумблер (aria-checked=false)", (await sw.getAttribute("aria-checked")) === "false");
-    await sw.focus(); await page.keyboard.press("Space");
-    check("пробел тоже не переключает (aria-checked=false)", (await sw.getAttribute("aria-checked")) === "false");
+    // Волна 1 (Шаг 4): веб-поиск реализован — заглушка-тумблер в «Хранилище» заменена честной
+    // подсказкой (тумблер у сотрудника на вкладке «Знания», провайдер — Настройки → API).
+    const note = await page.locator("[data-testid=storage-websearch-note]").innerText();
+    check("Волна 1, Шаг 4: «Искать в интернете» — честная подсказка (тумблер у сотрудника, провайдер в Настройках → API)", note.includes("Искать в интернете") && note.includes("вкладке «Знания»") && note.includes("Настройках → API"));
     const row1 = await page.locator("[data-testid=storage-row][data-source=ks-1]").innerText();
     check("источник ks-1: «Описание продукта.pdf», тип PDF, бейдж «Индексировано»", row1.includes("Описание продукта.pdf") && row1.includes("PDF") && row1.includes("Индексировано"));
     const row4 = await page.locator("[data-testid=storage-row][data-source=ks-4]").innerText();
