@@ -74,6 +74,10 @@ export function buildAgentFromWizard(input: WizardAgentInput, existing: readonly
     summary: "Создан в мастере.",
     instruction: input.instruction.trim() || "Инструкция не задана.",
     knowledge: input.knowledge,
+    // Волна 1 (Шаг 1): новый сотрудник отвечает по всей базе знаний воркспейса;
+    // сузить до выбранных документов можно на вкладке «Знания».
+    knowledgeScope: "all",
+    knowledgeSourceIds: [],
     funnel: [],
     // Промпт 1.1, Шаг 3/3: безопасный режим по умолчанию — действия ИИ требуют одобрения
     // менеджера («approve»), а не «auto»: в пилоте ИИ не отправляет непроверенные ответы

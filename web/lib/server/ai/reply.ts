@@ -3,6 +3,7 @@ import { ApiError } from "@/lib/api/types";
 import type { AiBlock } from "@/lib/integrations/types";
 import { getServerStore } from "@/lib/server/store";
 import { runGateway } from "@/lib/server/ai/gateway";
+import { collectAgentKnowledge, type KnowledgeEntry } from "@/lib/server/ai/knowledge";
 import type { AiContentPart, AiMessage, AiProvider } from "@/lib/server/ai/provider";
 
 /**
@@ -99,13 +100,44 @@ export interface AiReplyResult {
 }
 
 /**
+ * Экранирует закрывающий тег блока знаний во внутреннем тексте тезиса/заголовка источника:
+ * тезисы читаются из снимка воркспейса (доверенные данные), но закрыть <knowledge_base>
+ * досрочно не должно уметь ничто, включая имя документа, введённое пользователем.
+ */
+function escapeKnowledgeText(text: string): string {
+  return text.replace(/<\/knowledge_base\s*>/gi, "<\\/knowledge_base>");
+}
+
+/**
+ * Волна 1 (Шаг 1): блок <knowledge_base> с привязкой к источникам. Каждый тезис подписан
+ * заголовком источника, промпт требует цитировать его в скобках: (источник: «Название документа»).
+ * Строка тезиса: `1. Текст тезиса (источник: «Название документа»)`.
+ */
+export function buildKnowledgeBase(entries: readonly KnowledgeEntry[]): string {
+  if (entries.length === 0) return "";
+  const CITATION_RULE =
+    "Цитирование: используя факт из базы знаний, указывай в конце предложения источник в скобках — (источник: «Название документа»). " +
+    "Факта нет ни в инструкции, ни в базе знаний — не выдумывай его; предложи передать вопрос менеджеру.";
+  const lines = entries.map((e, i) => `${i + 1}. ${escapeKnowledgeText(e.text)} (источник: «${escapeKnowledgeText(e.title)}»)`);
+  return `<knowledge_base>\n${lines.join("\n")}\n</knowledge_base>\n${CITATION_RULE}`;
+}
+
+/**
  * Системная инструкция провайдера (Промпт 1.1, Шаг 3/3). У dialog/test — роль AI-сотрудника:
  * его инструкция в блоке <system_instructions> и тезисы базы знаний в <knowledge_base>;
  * у boss — роль AI-руководителя отдела продаж; у doc — ассистент саммари документов.
  * Все три промпта содержат директиву безопасности PROMPT_INJECTION_DIRECTIVE.
  * Честность: провайдеру прямо запрещено выдумывать факты.
+ *
+ * Волна 1 (Шаг 1): agent.entries — тезисы с привязкой к источникам (collectAgentKnowledge);
+ * если они есть, блок строится по ним (с цитированием), иначе — прежний формат по agent.knowledge
+ * (обратная совместимость: тесты и вызывающие без подбора источников видят тот же промпт).
  */
-export function buildSystemPrompt(agent: { name: string; instruction: string; knowledge: readonly string[] }, scope: AiScope): string {
+export function buildSystemPrompt(
+  agent: { name: string; instruction: string; knowledge: readonly string[]; entries?: readonly KnowledgeEntry[] },
+  scope: AiScope,
+  entries: readonly KnowledgeEntry[] = []
+): string {
   if (scope === "doc") {
     return [
       "<system_instructions>",
@@ -125,7 +157,7 @@ export function buildSystemPrompt(agent: { name: string; instruction: string; kn
       PROMPT_INJECTION_DIRECTIVE
     ].join("\n");
   }
-  const knowledge = agent.knowledge.length
+  const knowledge = entries.length ? buildKnowledgeBase(entries) : agent.knowledge.length
     ? "<knowledge_base>\n" + agent.knowledge.map((t, i) => `${i + 1}. ${t}`).join("\n") + "\n</knowledge_base>"
     : "";
   return [
@@ -152,12 +184,16 @@ export async function aiReply(
   deps: { providerFactory?: (config: AiBlock) => AiProvider } = {}
 ): Promise<AiReplyResult> {
   let agent: { name: string; instruction: string; knowledge: readonly string[] } | null = null;
+  // Волна 1 (Шаг 1): тезисы с привязкой к источникам — личные тезисы сотрудника + тезисы
+  // источников базы знаний воркспейса (scope all/selected), с изоляцией по workspaceId.
+  let entries: KnowledgeEntry[] = [];
   if (input.scope !== "boss" && input.scope !== "doc") {
     const loaded = await getServerStore().api.agents.get(input.agentId ?? "");
     if (!loaded) throw new ApiError("not_found", "Сотрудник не найден");
     agent = { name: loaded.name, instruction: loaded.instruction, knowledge: loaded.knowledge };
+    entries = await collectAgentKnowledge(loaded, input.message);
   }
-  const system = buildSystemPrompt(agent ?? { name: "AI-РОП", instruction: "", knowledge: [] }, input.scope);
+  const system = buildSystemPrompt(agent ?? { name: "AI-РОП", instruction: "", knowledge: [] }, input.scope, entries);
   // Мультимодальный контент (этап 30): есть изображения — реплика пользователя собирается
   // из частей (текст + data-URL картинок), иначе строкой, как в этапе 16. Промпт 1.1 (Шаг 3/3):
   // недоверенный текст (реплика пользователя; в scope "doc" — и содержимое внешнего документа)
@@ -178,8 +214,9 @@ export async function aiReply(
   const r = await runGateway(messages, {
     agentId: input.agentId ?? null,
     conversationId: input.conversationId ?? null,
-    // База знаний включается в промпт целиком — «найденные» тезисы = все использованные номера.
-    sourceIds: agent && agent.knowledge.length ? agent.knowledge.map((_, i) => `knowledge:${i + 1}`) : [],
+    // Волна 1 (Шаг 1): в трассировку — реальные id включённых тезисов (ks:<id> / agent:<n>);
+    // без подбора источников — прежние номера личных тезисов.
+    sourceIds: entries.length ? entries.map((e) => e.sourceId) : agent && agent.knowledge.length ? agent.knowledge.map((_, i) => `knowledge:${i + 1}`) : [],
     providerFactory: deps.providerFactory
   });
   return { text: r.text, source: "llm", provider: r.provider, model: r.model, note: r.note };

@@ -21,3 +21,6 @@ export function sourceStatusTone(status: string | null | undefined): "status" | 
 export function sourceTypeOf(type: string | null | undefined): SourceType {
   return type === "pdf" || type === "docx" || type === "xlsx" || type === "web" || type === "api" ? type : "pdf";
 }
+
+/** Волна 1 (Шаг 1): заголовок личных тезисов сотрудника — единый источник подписи в UI и промпте. */
+export const OWN_KNOWLEDGE_TITLE = "База знаний сотрудника";
