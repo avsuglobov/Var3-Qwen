@@ -1,0 +1,102 @@
+import { limit } from "@/lib/rate-limit";
+import { ApiError } from "@/lib/api/types";
+import { publicRouteWorkspace } from "@/lib/server/workspaces";
+import { DEFAULT_WORKSPACE_ID, runWithWorkspace } from "@/lib/server/workspaces/context";
+import { getServerStore, errorResponse, readJsonBody } from "@/lib/server/store";
+import { ipOf } from "@/lib/server/auth";
+import {
+  MAX_WIDGET_TEXT,
+  WIDGET_IP_LIMIT,
+  WIDGET_SESSION_LIMIT,
+  WIDGET_WINDOW_MS,
+  WIDGET_SESSION_RE,
+  handleWidgetMessage,
+  requestHost,
+  widgetBlockByToken,
+  widgetOriginAllowed,
+  widgetMessagesOf
+} from "@/lib/server/widget";
+
+type Ctx = { params: Promise<{ token: string }> };
+
+/**
+ * Публичный API сообщений веб-виджета (Волна 2, Шаг 5). GET ?sessionId=… — реплики диалога
+ * посетителя (для iframe-страницы /widget/<token>); POST { sessionId, text, visitorName? } —
+ * новая реплика: лимит частоты по IP и по сессии (скользящее окно минуты), проверка Origin
+ * против разрешённых доменов воркспейса (свой хост разрешён, отсутствующий Origin — не
+ * браузер), затем пайплайн lib/server/widget.ts: диалог CONVERSATIONS + лид CRM + ответ
+ * AI-сотрудника через resolveRouting и aiReply. Workspace разрешается по отображению
+ * token → workspaceId (registerPublicRoute) — вся обработка в контексте арендатора.
+ */
+export async function GET(req: Request, ctx: Ctx): Promise<Response> {
+  const { token } = await ctx.params;
+  const workspaceId = await publicRouteWorkspace("widget", token);
+  const run = (): Promise<Response> => handleGet(req, token);
+  return workspaceId && workspaceId !== DEFAULT_WORKSPACE_ID ? runWithWorkspace(workspaceId, run) : run();
+}
+
+export async function POST(req: Request, ctx: Ctx): Promise<Response> {
+  const { token } = await ctx.params;
+  const workspaceId = await publicRouteWorkspace("widget", token);
+  const run = (): Promise<Response> => handlePost(req, token);
+  return workspaceId && workspaceId !== DEFAULT_WORKSPACE_ID ? runWithWorkspace(workspaceId, run) : run();
+}
+
+async function handleGet(req: Request, token: string): Promise<Response> {
+  try {
+    widgetBlockByToken(token);
+    const sessionId = new URL(req.url).searchParams.get("sessionId") ?? "";
+    if (!WIDGET_SESSION_RE.test(sessionId)) {
+      throw new ApiError("validation", "Некорректная сессия посетителя");
+    }
+    const list = await getServerStore().api.conversations.list();
+    const conversation = list.find((c) => c.channel === "site" && (c.externalId ?? "") === sessionId);
+    return Response.json({ messages: conversation ? widgetMessagesOf(conversation) : [] }, { headers: { "Cache-Control": "no-store" } });
+  } catch (e) {
+    return widgetErrorResponse(e);
+  }
+}
+
+async function handlePost(req: Request, token: string): Promise<Response> {
+  try {
+    const block = widgetBlockByToken(token);
+    const ip = ipOf(req);
+    // Лимит по IP: защита от флуда с одного адреса; по сессии: от автоспама в открытом окне.
+    const byIp = limit(`widget-ip:${token}:${ip}`, WIDGET_IP_LIMIT, WIDGET_WINDOW_MS);
+    if (!byIp.ok) return tooMany(byIp.retryAfterMs);
+    const body = (await readJsonBody(req)) as { sessionId?: unknown; text?: unknown; visitorName?: unknown };
+    const sessionId = typeof body.sessionId === "string" ? body.sessionId : "";
+    if (!WIDGET_SESSION_RE.test(sessionId)) throw new ApiError("validation", "Некорректная сессия посетителя");
+    const bySession = limit(`widget-sess:${token}:${sessionId}`, WIDGET_SESSION_LIMIT, WIDGET_WINDOW_MS);
+    if (!bySession.ok) return tooMany(bySession.retryAfterMs);
+    // Origin: свой хост и домены из списка разрешены; чужой/битый — 403.
+    if (!widgetOriginAllowed(req.headers.get("origin"), block.domains, requestHost(req.headers))) {
+      return Response.json({ code: "forbidden", message: "Домен сайта не разрешён в настройках виджета" }, { status: 403 });
+    }
+    const text = typeof body.text === "string" ? body.text.trim() : "";
+    if (text.length < 1 || text.length > MAX_WIDGET_TEXT) {
+      throw new ApiError("validation", `Текст сообщения: от 1 до ${MAX_WIDGET_TEXT} знаков`);
+    }
+    const visitorName = typeof body.visitorName === "string" && body.visitorName.trim() ? body.visitorName.trim().slice(0, 300) : undefined;
+    const result = await handleWidgetMessage({ token, sessionId, text, visitorName });
+    const conversation = await getServerStore().api.conversations.get(result.conversationId);
+    return Response.json({
+      ok: true,
+      conversationId: result.conversationId,
+      messages: conversation ? widgetMessagesOf(conversation) : [{ from: "ai", text: result.reply }]
+    });
+  } catch (e) {
+    return widgetErrorResponse(e);
+  }
+}
+
+function tooMany(retryAfterMs: number): Response {
+  return Response.json({ code: "rate_limit", message: "Слишком много сообщений — подождите немного" }, { status: 429, headers: { "Retry-After": String(Math.max(1, Math.ceil(retryAfterMs / 1000))), "Cache-Control": "no-store" } });
+}
+
+/** Честные коды публичного API: 404 токен неизвестен, 403 виджет выключен, остальное — errorResponse. */
+function widgetErrorResponse(e: unknown): Response {
+  if (e instanceof ApiError && e.code === "not_found") return Response.json({ code: "not_found", message: e.message }, { status: 404 });
+  if (e instanceof ApiError && e.code === "unavailable" && e.message.includes("выключен")) return Response.json({ code: "disabled", message: e.message }, { status: 403 });
+  return errorResponse(e);
+}

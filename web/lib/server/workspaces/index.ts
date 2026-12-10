@@ -308,7 +308,8 @@ export async function runTickAcrossWorkspaces(tick: () => Promise<unknown>): Pro
 
 /* ------------------------------------------------------------ публичные маршруты */
 
-export type PublicRouteKind = "hook" | "pay" | "apikey";
+/** Виды публичных маршрутов: вебхук, токен оплаты, API-ключ, токен веб-виджета (Волна 2, Шаг 5). */
+export type PublicRouteKind = "hook" | "pay" | "apikey" | "widget";
 
 /** Пишет отображение «идентификатор публичного маршрута → workspace» (в момент создания). */
 export async function registerPublicRoute(kind: PublicRouteKind, routeId: string, workspaceId: string): Promise<void> {

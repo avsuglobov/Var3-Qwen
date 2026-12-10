@@ -98,7 +98,12 @@ export const conversationSchema = z.object({
   lastPreview: optText,
   lastTime: optText,
   messages: z.array(messageSchema),
-  context: z.object({ who: text(), channel: text(), history: text(), nextStep: text(), files: z.number().finite() })
+  context: z.object({ who: text(), channel: text(), history: text(), nextStep: text(), files: z.number().finite() }),
+  /** Волна 2 (Шаги 5–6): внешний ключ диалога — сессия посетителя веб-виджета или chat-ключ
+   *  агрегатора мессенджеров (WhatsApp/VK/Max); у старых записей поля нет (совместимость). */
+  externalId: optText,
+  /** Волна 2 (Шаг 5): лид CRM, привязанный к диалогу виджета; у старых записей поля нет. */
+  leadId: optText
 });
 
 /** Позиция печатной формы (pdf.js itemsFor); цены не выдумываются — null допустим. */

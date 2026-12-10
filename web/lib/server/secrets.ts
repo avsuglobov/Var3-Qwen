@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
-import { aiGatewaySchema, credentialsFileSchema, type AiBlock, type AiGateway, type AuthBlock, type CalendarBlock, type CredentialsFile, type EventsBlock, type MailBlock, type NotificationsBlock, type ReportsBlock, type RoutingBlock, type TelegramBlock, type WebSearchBlock } from "@/lib/integrations/types";
+import { aiGatewaySchema, credentialsFileSchema, type AiBlock, type AiGateway, type AuthBlock, type CalendarBlock, type CredentialsFile, type EventsBlock, type MailBlock, type NotificationsBlock, type ReportsBlock, type RoutingBlock, type TelegramBlock, type WebSearchBlock, type WidgetBlock, widgetBlockSchema } from "@/lib/integrations/types";
 import { decryptValue, ENC_PREFIX, ensureMasterKeyPolicy, loadMasterKey } from "@/lib/server/crypto";
 import { DEFAULT_WORKSPACE_ID, currentWorkspaceId } from "@/lib/server/workspaces/context";
 
@@ -430,6 +430,25 @@ export function readWebSearchBlock(): WebSearchBlock | null {
 export function writeWebSearchBlock(webSearch: WebSearchBlock): void {
   const file = readCredentials();
   file.webSearch = webSearch;
+  writeCredentials(file);
+}
+
+/**
+ * Блок веб-виджета (Волна 2, Шаг 5): токен /widget/<token>, приветствие, акцент, позиция,
+ * разрешённые домены. Блока нет — виджет не создан: публичные маршруты дают честный 404.
+ */
+export function readWidgetBlock(): WidgetBlock | null {
+  return readCredentials().widget ?? null;
+}
+
+/** Атомарно сохраняет блок веб-виджета целиком (маршрут /api/widget/config, «Интеграции»). */
+export function writeWidgetBlock(widget: WidgetBlock): void {
+  const parsed = widgetBlockSchema.safeParse(widget);
+  if (!parsed.success) {
+    throw new Error(`widget: конфигурация не прошла валидацию (${parsed.error.issues[0]?.path.join(".") ?? "структура"})`);
+  }
+  const file = readCredentials();
+  file.widget = parsed.data;
   writeCredentials(file);
 }
 
