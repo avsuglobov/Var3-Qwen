@@ -282,6 +282,8 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
         funnelId: "fn-sales",
         channels: ["site"],
         knowledge: ["тарифы компании"],
+        knowledgeScope: "selected",
+        knowledgeSourceIds: ["ks-1"],
         funnel: [],
         approvals: [{ action: "Скидка больше 10%", mode: "approve", note: "" }]
       });
