@@ -3,7 +3,7 @@ import { extractBlobs, hydrateBlobs } from "./attachments";
 import { queryTokens, type SearchBackend, type SearchDoc, type SearchHit } from "@/lib/server/search";
 import { STORAGE_KEY } from "@/lib/api/local-adapter";
 import { currentWorkspaceId, DEFAULT_WORKSPACE_ID } from "@/lib/server/workspaces/context";
-import { migratePostgres } from "./pg-migrations";
+import { migratePostgres, ensureWorkspaceRow } from "./pg-migrations";
 import type { StorageDriver } from "./types";
 
 /**
@@ -41,6 +41,8 @@ interface PostgresDriverExtra {
   whenReady(): Promise<void>;
   /** SQL-запрос к базе (реестр workspace, разделение маршрутов — lib/server/workspaces). */
   query(text: string, values?: unknown[]): Promise<{ rows: Record<string, unknown>[]; rowCount: number | null }>;
+  /** Гарантирует строку workspace (guard FK для прямых SQL-записей реестра — routes/members). */
+  ensureWorkspace(ws: string): Promise<void>;
 }
 
 function createPostgresDriver(url: string): StorageDriver & PostgresDriverExtra {
@@ -53,12 +55,15 @@ function createPostgresDriver(url: string): StorageDriver & PostgresDriverExtra 
   const blobs = new Map<string, Map<string, Buffer>>(); // workspaceId → sha256 → байты
   const docs = new Map<string, SearchDoc[]>(); // workspaceId → поисковые документы
 
-  const wsMirror = (m: Map<string, KvMirror>): KvMirror => {
-    const ws = currentWorkspaceId() ?? DEFAULT_WORKSPACE_ID;
-    let inner = m.get(ws);
+  /** Зеркало kv конкретного workspace — БЕЗ чтения ALS: workspaceId передаётся явно.
+   *  Фоновые операции очереди (flush по таймеру/микротаску) не имеют контекста запроса,
+   *  поэтому читать workspaceId внутри них из AsyncLocalStorage нельзя (дефект smoke-теста №1,
+   *  «остаточный риск»): ws фиксируется в момент постановки в очередь. */
+  const mirrorFor = (ws: string): KvMirror => {
+    let inner = kv.get(ws);
     if (!inner) {
       inner = new Map();
-      m.set(ws, inner);
+      kv.set(ws, inner);
     }
     return inner;
   };
@@ -72,23 +77,39 @@ function createPostgresDriver(url: string): StorageDriver & PostgresDriverExtra 
   const queue: PendingOp[] = [];
   let chain: Promise<void> = Promise.resolve();
   let started = false;
+  /** Метки операций, не сохранившихся в последнем drain (flush() поверх этого бросает ошибку). */
+  const failures: string[] = [];
 
   const enqueue = (op: PendingOp): void => {
     queue.push(op);
     if (!started) {
       started = true;
       // Порядок операций очереди — порядок записей в зеркале: каждый op выполняется после предыдущего.
-      void Promise.resolve().then(drain);
+      // Ошибка drain логируется полностью, но не роняет процесс (очередь — фоновой писатель).
+      void Promise.resolve().then(() => drain()).catch((e: unknown) => {
+        console.error("[storage:pg] очередь персистентности аварийно завершена:", e);
+      });
     }
+  };
+
+  /** Полный лог причины ошибки записи (дефект №1: молчаливые потери данных): message,
+   *  код/ограничение/детали PostgreSQL и стек — без усечения причины до одного сообщения. */
+  const logWriteError = (label: string, e: unknown): void => {
+    const err = e as { message?: string; stack?: string; code?: string; detail?: string; constraint?: string; hint?: string };
+    const pg = [err.code && `code=${err.code}`, err.constraint && `constraint=${err.constraint}`, err.detail && `detail=${err.detail}`, err.hint && `hint=${err.hint}`]
+      .filter(Boolean)
+      .join(" ");
+    console.error(`[storage:pg] запись не сохранена (${label}): ${err.message ?? "неизвестная ошибка"}${pg ? ` [${pg}]` : ""}\n${err.stack ?? ""}`);
   };
 
   const drain = async (): Promise<void> => {
     started = false;
+    failures.length = 0;
     while (queue.length > 0) {
       const op = queue.shift()!;
       chain = chain.then(() => op.run()).catch((e: unknown) => {
-        const message = e instanceof Error ? e.message : "неизвестная ошибка";
-        console.warn(`[storage:pg] запись не сохранена (${op.label}): ${message.slice(0, 300)}`);
+        failures.push(op.label);
+        logWriteError(op.label, e);
       });
     }
     await chain;
@@ -134,9 +155,14 @@ function createPostgresDriver(url: string): StorageDriver & PostgresDriverExtra 
 
   void init();
 
-  const flushKv = (ws: string, key: string): PendingOp["run"] => {
-    const value = wsMirror(kv).get(key); // читаем на момент исполнения очереди
+  /** Оп записи kv-строки: workspaceId и значение фиксируются ЯВНО в момент постановки в
+   *  очередь (через переданное зеркало, без чтения ALS внутри отложенного run) — flush по
+   *  таймеру выполняется вне контекста запроса. Перед записью — guard строки workspace:
+   *  FK workspace_kv → workspaces отклонял записи, если строки нет (дефект smoke-теста №1). */
+  const flushKv = (ws: string, key: string, mirror: KvMirror): PendingOp["run"] => {
+    const value = mirror.get(key); // значение на момент постановки в очередь
     return async () => {
+      await ensureWorkspaceRow(pool, ws);
       if (value === undefined) {
         await pool.query("DELETE FROM workspace_kv WHERE workspace_id = $1 AND key = $2", [ws, key]);
         return;
@@ -153,7 +179,7 @@ function createPostgresDriver(url: string): StorageDriver & PostgresDriverExtra 
   /* ---------------------------------------------------------- blobs и сборка мусора */
 
   const putBlob = (id: string, bytes: Buffer): void => {
-    const ws = currentWorkspaceId() ?? DEFAULT_WORKSPACE_ID;
+    const ws = wsOf();
     let inner = blobs.get(ws);
     if (!inner) {
       inner = new Map();
@@ -163,6 +189,7 @@ function createPostgresDriver(url: string): StorageDriver & PostgresDriverExtra 
     enqueue({
       label: `blob ${ws}/${id}`,
       run: async () => {
+        await ensureWorkspaceRow(pool, ws);
         await pool.query(
           "INSERT INTO blobs (workspace_id, id, bytes) VALUES ($1, $2, $3) ON CONFLICT (workspace_id, id) DO NOTHING",
           [ws, id, bytes]
@@ -204,6 +231,9 @@ function createPostgresDriver(url: string): StorageDriver & PostgresDriverExtra 
       enqueue({
         label: `search ${ws}`,
         run: async () => {
+          // дефект smoke-теста №3: индекс не наполнялся — FK search_docs → workspaces
+          // отклонял вставки при отсутствии строки workspace; guard перед перестройкой.
+          await ensureWorkspaceRow(pool, ws);
           await pool.query("DELETE FROM search_docs WHERE workspace_id = $1", [ws]);
           const rows = docs.get(ws) ?? [];
           for (const d of rows) {
@@ -256,36 +286,44 @@ function createPostgresDriver(url: string): StorageDriver & PostgresDriverExtra 
   const driver: StorageDriver & PostgresDriverExtra = {
     name: "postgres",
     getItem: (k) => {
-      const raw = wsMirror(kv).get(k);
+      const raw = mirrorFor(wsOf()).get(k);
       return raw === null || raw === undefined ? null : hydrateBlobs(raw, getBlob);
     },
     setItem: (k, v) => {
       const ws = wsOf();
+      const mirror = mirrorFor(ws); // зеркало фиксируется на момент записи (без ALS в очереди)
       const { snapshot, refs } = extractBlobs(v, putBlob);
-      wsMirror(kv).set(k, snapshot);
+      mirror.set(k, snapshot);
       gcBlobs(ws, refs);
-      enqueue({ label: `kv ${ws}/${k}`, run: flushKv(ws, k) });
+      enqueue({ label: `kv ${ws}/${k}`, run: flushKv(ws, k, mirror) });
     },
     removeItem: (k) => {
       const ws = wsOf();
-      wsMirror(kv).delete(k);
-      enqueue({ label: `kv del ${ws}/${k}`, run: flushKv(ws, k) });
+      mirrorFor(ws).delete(k);
+      enqueue({ label: `kv del ${ws}/${k}`, run: flushKv(ws, k, mirrorFor(ws)) });
     },
-    keys: (prefix) => [...wsMirror(kv).keys()].filter((k) => k.startsWith(prefix)),
+    keys: (prefix) => [...mirrorFor(wsOf()).keys()].filter((k) => k.startsWith(prefix)),
     getBlob,
     writeGarbage(garbage) {
       const ws = wsOf();
-      wsMirror(kv).set(STORAGE_KEY, garbage);
-      enqueue({ label: `kv garbage ${ws}`, run: flushKv(ws, STORAGE_KEY) });
+      const mirror = mirrorFor(ws);
+      mirror.set(STORAGE_KEY, garbage);
+      enqueue({ label: `kv garbage ${ws}`, run: flushKv(ws, STORAGE_KEY, mirror) });
     },
     search: () => createPgSearchBackend(),
     async flush() {
       await init();
       await drain();
+      // Ошибки записи не глотаются молча: flush (тесты, асинхронный поиск, маршруты с
+      // явным ожиданием) узнаёт о несохранённых операциях и пробрасывает причину наверх.
+      if (failures.length > 0) {
+        throw new Error(`PostgreSQL: не сохранено записей — ${failures.length} (${[...new Set(failures)].slice(0, 5).join("; ")})`);
+      }
     },
     isReady: () => readyDone,
     whenReady: () => init(),
     query: (text, values) => pool.query(text, values as never[]),
+    ensureWorkspace: (ws) => ensureWorkspaceRow(pool, ws),
     close: () => void pool.end()
   };
   return driver;
