@@ -274,6 +274,12 @@ export const aiProviderProfileSchema = z.object({
    * юрисдикция ru/local → выключено, cn/us-eu → включено (данные уходят за рубеж).
    */
   piiScrubbing: z.boolean().optional(),
+  /**
+   * Волна 3 (Шаг 12): тумблер «Поддержка изображений (Vision)». Не задан (по умолчанию) —
+   * модель без Vision: изображения из вложений не отправляются, шлюз честно помечает
+   * «изображения пропущены». Включён — сообщения уходят с image_url-частями.
+   */
+  visionSupport: z.boolean().optional(),
   /** YandexGPT: идентификатор каталога (x-folder-id / modelUri gpt://{folderId}/{model}). */
   yandexFolderId: z.string().max(120).optional()
 });

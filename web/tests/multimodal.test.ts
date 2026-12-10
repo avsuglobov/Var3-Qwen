@@ -102,12 +102,12 @@ describe("vision: изображения в reply (этап 30)", () => {
       },
       { providerFactory: (config) => ({ name: "stub", model: config.model ?? null, complete: async (msgs) => { captured.push(msgs); return "LLM-ответ"; } }) }
     );
+    // Волна 3 (Шаг 12): legacy-блок ai не заявляет Vision — шлюз честно убирает
+    // image_url-части (текст сохраняется), в пометке ответа — «изображения пропущены».
     const user = captured[0]!.find((m) => m.role === "user")!;
     expect(Array.isArray(user.content)).toBe(true);
     const parts = user.content as Array<{ type: string }>;
-    expect(parts.length).toBe(4); // текст + 3 изображения
-    expect(parts[0]!.type).toBe("text");
-    expect(parts.slice(1).every((p) => p.type === "image_url")).toBe(true);
+    expect(parts.every((p) => p.type === "text")).toBe(true);
   });
 
   it("без изображений контент остаётся строкой (этап 16 не сломан); без провайдера vision — честная ошибка «в разработке» (этап 31)", async () => {

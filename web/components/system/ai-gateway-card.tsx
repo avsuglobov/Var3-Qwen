@@ -74,6 +74,8 @@ export function AiGatewayCard() {
   const [keyInput, setKeyInput] = useState("");
   const [jurisdiction, setJurisdiction] = useState<AiGatewayProfileView["jurisdiction"]>("us-eu");
   const [pii, setPii] = useState<boolean | null>(null); // null — «авто»
+  // Волна 3 (Шаг 12): тумблер «Поддержка изображений (Vision)» нового профиля.
+  const [vision, setVision] = useState(false);
   const [folderId, setFolderId] = useState("");
 
   const gw = statusQ.data?.gateway ?? null;
@@ -119,6 +121,7 @@ export function AiGatewayCard() {
     setKeyInput("");
     setJurisdiction("us-eu");
     setPii(null);
+    setVision(false);
     setFolderId("");
   };
 
@@ -134,7 +137,7 @@ export function AiGatewayCard() {
     setError("");
     const existing = gw?.providers ?? [];
     const next: Array<Partial<AiGatewayProfileView> & { name: string; protocol: AiGatewayProfileView["protocol"] }> = [
-      ...existing.map((p) => ({ id: p.id, name: p.name, protocol: p.protocol, baseUrl: p.baseUrl ?? undefined, model: p.model ?? undefined, jurisdiction: p.jurisdiction, piiScrubbingExplicit: p.piiScrubbingExplicit as boolean | null, yandexFolderId: p.yandexFolderId ?? undefined })),
+      ...existing.map((p) => ({ id: p.id, name: p.name, protocol: p.protocol, baseUrl: p.baseUrl ?? undefined, model: p.model ?? undefined, jurisdiction: p.jurisdiction, piiScrubbingExplicit: p.piiScrubbingExplicit as boolean | null, visionSupport: p.visionSupport, yandexFolderId: p.yandexFolderId ?? undefined })),
       {
         name: name.trim(),
         protocol,
@@ -143,6 +146,7 @@ export function AiGatewayCard() {
         ...(keyInput.trim() ? { apiKey: keyInput.trim() } : {}),
         jurisdiction,
         piiScrubbingExplicit: pii as boolean | null,
+        visionSupport: vision,
         ...(protocol === "yandex-gpt" && folderId.trim() ? { yandexFolderId: folderId.trim() } : {})
       }
     ];
@@ -249,6 +253,7 @@ export function AiGatewayCard() {
                     <td className="py-2 pr-3 font-mono text-[11.5px]">{p.apiKeyMask ?? "не задан"}</td>
                     <td className="py-2 pr-3">
                       <Badge>{p.piiScrubbing ? "Обезличивание вкл" : "Без изменений"}</Badge>
+                      {p.visionSupport ? <span className="ml-1"><Badge>Vision</Badge></span> : null}
                     </td>
                     <td className="py-2 text-right">
                       <span className="mr-1">
@@ -340,6 +345,10 @@ export function AiGatewayCard() {
               <label className="space-y-1 text-xs text-muted-foreground">
                 API-ключ (вводится только здесь, хранится шифрованным)
                 <input className={FIELD} type="password" autoComplete="off" value={keyInput} onChange={(e) => setKeyInput(e.target.value)} placeholder="sk-…" aria-label="API-ключ провайдера" data-testid="ai-gateway-key" />
+              </label>
+              <label className="flex items-center gap-2 text-xs text-muted-foreground sm:col-span-2" data-testid="ai-gateway-vision-row">
+                <input type="checkbox" checked={vision} onChange={(e) => setVision(e.target.checked)} aria-label="Поддержка изображений (Vision)" data-testid="ai-gateway-vision" />
+                Поддержка изображений (Vision) — включайте только для vision-совместимых моделей (GPT-4o, Claude, GLM-4V и т.п.): без тумблера изображения из вложений не отправляются, шлюз честно помечает «изображения пропущены».
               </label>
               <label className="flex items-center gap-2 text-xs text-muted-foreground sm:col-span-2" data-testid="ai-gateway-pii-row">
                 <input type="checkbox" checked={pii === true} onChange={(e) => setPii(e.target.checked)} aria-label="Обезличивать ПДн перед отправкой" data-testid="ai-gateway-pii" />

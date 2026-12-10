@@ -206,6 +206,22 @@ function appendTrace(entry: AiTraceEntry): void {
   writeJsonAtomic(path.join(dataDir("ai-traces"), `${wsKey()}.json`), list.slice(0, TRACE_LIMIT));
 }
 
+/* -------------------------------------------------- Vision (Волна 3, Шаг 12) */
+
+/** Сообщения содержат изображения (части image_url)? */
+export function hasImages(messages: AiMessage[]): boolean {
+  return messages.some((m) => typeof m.content !== "string" && m.content.some((p) => p.type === "image_url"));
+}
+
+/** Убирает image_url-части из сообщений (профиль без Vision): остаются только тексты. */
+export function stripImageParts(messages: AiMessage[]): AiMessage[] {
+  return messages.map((m) =>
+    typeof m.content === "string"
+      ? m
+      : { ...m, content: m.content.filter((p) => p.type === "text") as Array<{ type: "text"; text: string }> }
+  );
+}
+
 /* -------------------------------------------------- оркестрация вызова */
 
 export interface GatewayCallContext {
@@ -232,6 +248,8 @@ export interface GatewayCallResult {
   usage: AiUsage;
   latencyMs: number;
   note: string;
+  /** Волна 3 (Шаг 12): изображения из вложений пропущены — активная модель без Vision. */
+  imagesDropped?: boolean;
 }
 
 export type GatewayStatus = AiTraceEntry["status"];
@@ -300,11 +318,15 @@ export async function runGateway(messages: AiMessage[], ctx: GatewayCallContext 
   }
 
   /* --- Legacy-путь (этап 16): инъекция фабрики в тестах или одиночный блок ai. --- */
+  // Волна 3 (Шаг 12): у legacy-блока ai флага Vision нет — изображения честно пропускаются
+  // с пометкой (текст вопроса сохраняется, ответ не выдумывается).
+  const legacyImages = hasImages(messages);
+  const effectiveMessages = legacyImages ? stripImageParts(messages) : messages;
   if (ctx.providerFactory || !gw || gw.providers.length === 0) {
     const legacy: AiBlock | null = readAiBlock();
     if (ctx.providerFactory && legacy) {
       const provider = ctx.providerFactory(legacy);
-      const text = await provider.complete(messages).catch((e) => {
+      const text = await provider.complete(effectiveMessages).catch((e) => {
         recordTrace("error", ctx, { latencyMs: Date.now() - started, provider: provider.name, model: provider.model, error: e instanceof Error ? e.message : "ошибка провайдера" });
         // Честность этапа 16: не-ApiError провайдера оборачивается в понятную unavailable.
         if (e instanceof ApiError) throw e;
@@ -313,7 +335,7 @@ export async function runGateway(messages: AiMessage[], ctx: GatewayCallContext 
       const usage = estimateUsage(messages.map((m) => (typeof m.content === "string" ? m.content : "")).join(" ").length, text.length);
       addUsage(usage);
       recordTrace("success", ctx, { latencyMs: Date.now() - started, provider: provider.name, model: provider.model, ...usage });
-      return { text, provider: provider.name, model: provider.model, fallbackUsed: false, usage, latencyMs: Date.now() - started, note: provider.model ? `модель: ${provider.model}` : "ответ LLM" };
+      return { text, provider: provider.name, model: provider.model, fallbackUsed: false, usage, latencyMs: Date.now() - started, ...(legacyImages ? { imagesDropped: true } : {}), note: `${provider.model ? `модель: ${provider.model}` : "ответ LLM"}${legacyImages ? " · изображения пропущены (модель без Vision)" : ""}` };
     }
     if (!legacy) {
       recordTrace("error", ctx, { latencyMs: Date.now() - started, error: "LLM-провайдер не настроен" });
@@ -323,7 +345,7 @@ export async function runGateway(messages: AiMessage[], ctx: GatewayCallContext 
       throw new ApiError("unavailable", "Ответы ИИ в разработке — подключите LLM-провайдера (Настройки → API, блок ai в secrets.json)");
     }
     const provider = createAiProvider(legacy, { fetchImpl: ctx.fetchImpl, sdkFactory: ctx.sdkFactory });
-    const text = await provider.complete(messages).catch((e) => {
+    const text = await provider.complete(effectiveMessages).catch((e) => {
       recordTrace("error", ctx, { latencyMs: Date.now() - started, provider: provider.name, model: provider.model, error: e instanceof Error ? e.message : "ошибка провайдера" });
       if (e instanceof ApiError) throw e;
       throw new ApiError("unavailable", "Провайдер LLM недоступен — попробуйте позже или проверьте блок ai в secrets.json");
@@ -331,7 +353,7 @@ export async function runGateway(messages: AiMessage[], ctx: GatewayCallContext 
     const usage = estimateUsage(messages.map((m) => (typeof m.content === "string" ? m.content : "")).join(" ").length, text.length);
     addUsage(usage);
     recordTrace("success", ctx, { latencyMs: Date.now() - started, provider: provider.name, model: provider.model, ...usage });
-    return { text, provider: provider.name, model: provider.model, fallbackUsed: false, usage, latencyMs: Date.now() - started, note: provider.model ? `модель: ${provider.model}` : "ответ LLM" };
+    return { text, provider: provider.name, model: provider.model, fallbackUsed: false, usage, latencyMs: Date.now() - started, ...(legacyImages ? { imagesDropped: true } : {}), note: `${provider.model ? `модель: ${provider.model}` : "ответ LLM"}${legacyImages ? " · изображения пропущены (модель без Vision)" : ""}` };
   }
 
   /* --- Шлюз воркспейса: профили, квоты, fallback. --- */
@@ -358,13 +380,18 @@ export async function runGateway(messages: AiMessage[], ctx: GatewayCallContext 
   for (const step of plan) {
     for (let attempt = 1; attempt <= step.maxAttempts; attempt++) {
       const attemptStarted = Date.now();
-      const scrub = piiScrubbingEnabled(step.profile) ? scrubMessages(messages) : { messages, map: new Map<string, string>() };
+      // Волна 3 (Шаг 12): профиль без тумблера Vision — изображения из вложений не отправляются;
+      // шлюз честно помечает «изображения пропущены», текст вопроса сохраняется.
+      const images = hasImages(messages);
+      const callMessages = images && step.profile.visionSupport !== true ? stripImageParts(messages) : messages;
+      const scrub = piiScrubbingEnabled(step.profile) ? scrubMessages(callMessages) : { messages: callMessages, map: new Map<string, string>() };
       try {
         const r = await completeWithProfile(scrub.messages, step.profile, { fetchImpl: ctx.fetchImpl, sdkFactory: ctx.sdkFactory }, gw.timeoutMs);
         const text = scrub.map.size ? restorePii(r.text, scrub.map) : r.text;
         const usage = r.usage ?? estimateUsage(messages.map((m) => (typeof m.content === "string" ? m.content : "")).join(" ").length, r.text.length);
         addUsage(usage);
         recordTrace("success", ctx, { latencyMs: Date.now() - attemptStarted, provider: step.profile.name, model: step.profile.model ?? null, fallback: step.isFallback, ...usage });
+        const visionNote = images && step.profile.visionSupport !== true ? " · изображения пропущены (модель без Vision)" : "";
         return {
           text,
           provider: step.profile.name,
@@ -372,7 +399,8 @@ export async function runGateway(messages: AiMessage[], ctx: GatewayCallContext 
           fallbackUsed: step.isFallback,
           usage,
           latencyMs: Date.now() - started,
-          note: `модель: ${step.profile.model ?? "дефолт профиля"}${step.isFallback ? " · резервный провайдер" : ""}`
+          ...(images && step.profile.visionSupport !== true ? { imagesDropped: true } : {}),
+          note: `модель: ${step.profile.model ?? "дефолт профиля"}${step.isFallback ? " · резервный провайдер" : ""}${visionNote}`
         };
       } catch (e) {
         lastError = e;
