@@ -457,6 +457,24 @@ export const routingBlockSchema = z.object({
 });
 export type RoutingBlock = z.infer<typeof routingBlockSchema>;
 
+/* ------------------------------------------------- Веб-поиск (Волна 1, Шаг 4) */
+
+/**
+ * Конфигурация веб-поиска воркспейса (Волна 1, Шаг 4): поисковый провайдер + ключ + число
+ * результатов. Используется reply.ts, когда у сотрудника включён тумблер «Искать в интернете»:
+ * запрос обезличивается (scrubPii), результаты обёртываются в <untrusted_search_results>.
+ * duckduckgo работает без ключа (lite-фолбэк); serper/tavily требуют ключ (секрет воркспейса,
+ * в браузер только маска).
+ */
+export const webSearchBlockSchema = z.object({
+  provider: z.enum(["serper", "tavily", "duckduckgo"]),
+  /** API-ключ провайдера; для duckduckgo не нужен. В браузер уходит только маска maskSecret(). */
+  apiKey: z.string().max(500).optional(),
+  /** Сколько результатов брать в промпт (3–10, дефолт 5). */
+  num: z.number().int().min(3).max(10).default(5)
+});
+export type WebSearchBlock = z.infer<typeof webSearchBlockSchema>;
+
 /* ---------------------------------------------------------------- Шина событий (этап 23) */
 
 /** Тумблеры доставки события по каналам (этап 23): записи нет — дефолт (колокольчик вкл, webhook выкл). Email-доставка — тумблеры SMTP этапа 20 (маппинг кода на событие этапа 20), отдельного тумблера нет. */
@@ -626,6 +644,8 @@ export const credentialsFileSchema = z.object({
   telegram: telegramBlockSchema.optional(),
   /** Маршрутизация входящих на AI-сотрудников (Волна 1, Шаг 2): правила + агент по умолчанию. */
   routing: routingBlockSchema.optional(),
+  /** Веб-поиск (Волна 1, Шаг 4): поисковый провайдер, ключ, число результатов. */
+  webSearch: webSearchBlockSchema.optional(),
   /** Шина событий (этап 23): тумблеры доставки по кодам, webhook-адреса, дедуп task.due. */
   events: eventsBlockSchema.optional(),
   /** Календарный канал (этап 24): CalDAV-аккаунты, интервал синка, итоги/ошибки, дедуп напоминаний. */
