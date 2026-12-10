@@ -349,6 +349,8 @@ export const emailSchema = z.object({
   leadId: z.string().max(40).nullish(),
   /** Кто отвечает (R5, пункт 5): «ai / human / reading»; нет поля — «ai» (ИИ). */
   responder: conversationMode.nullish(),
+  /** Волна 1 (Шаг 2): назначенный AI-сотрудник — маршрутизацией при приёме или вручную в карточке; null — не назначен. */
+  agentId: optText,
   /** Категория классификации; null — ещё не классифицировано. */
   category: mailCategory.nullish(),
   /** Источник классификации: "llm" или "scripted" (честная пометка, как в этапах 16/21). */
@@ -399,6 +401,8 @@ export const tgMessageSchema = z.object({
   leadId: z.string().max(40).nullish(),
   /** Кто отвечает (R5, пункт 5): «ai / human / reading»; нет поля — «ai» (ИИ). */
   responder: conversationMode.nullish(),
+  /** Волна 1 (Шаг 2): назначенный AI-сотрудник — маршрутизацией при приёме или вручную в карточке; null — не назначен. */
+  agentId: optText,
   /** Категория классификации; null — ещё не классифицировано. */
   category: mailCategory.nullish(),
   /** Источник классификации: "llm" или "scripted" (честная пометка, как в этапах 16/21). */
