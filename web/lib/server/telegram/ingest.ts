@@ -5,6 +5,7 @@ import type { TgMessage as TgMessageItem } from "@/lib/schemas";
 import type { IncomingChannelMessage } from "@/lib/server/channels/types";
 import { tgErrorText, tgFetchIncoming } from "@/lib/server/telegram/channel";
 import { readTelegramBlock, writeTelegramBlock } from "@/lib/server/secrets";
+import { resolveRouting } from "@/lib/server/routing";
 import { emitEvent } from "@/lib/server/events/bus";
 import { getServerStore } from "@/lib/server/store";
 
@@ -18,6 +19,9 @@ import { getServerStore } from "@/lib/server/store";
  * (канал «telegram») с уведомлением «Новый лид». Сообщения ботов и edited_message
  * не попадают в инбокс. Ошибка бота не останавливает остальные — причина в lastError
  * блока telegram и логе сервера.
+ * Волна 1 (Шаг 2): каждый входящий маршрут огранизуется на AI-сотрудника (lib/server/routing.ts):
+ * правила канала/чата/ключевых слов → фолбэк (агент по умолчанию); назначение пишется в запись
+ * сообщения (можно сменить вручную), в автолид и в payload события telegram.received.
  */
 
 export interface TelegramPollResult {
@@ -106,9 +110,9 @@ export async function telegramPollTick(deps: { fetchImpl?: Parameters<typeof tgF
     store.agents.list()
   ]);
   const knownKeys = new Set(existingMessages.map((m) => m.messageId).filter(Boolean) as string[]);
-  // Дефолты воронки/этапа/сотрудника: как у почты этапа 21.
+  // Дефолты воронки/этапа: как у почты этапа 21. Сотрудник назначается маршрутизацией (Волна 1,
+  // Шаг 2) отдельно для каждого сообщения: правила канала/чата/ключевых слов + агент по умолчанию.
   const funnelId = funnels.find((f) => f.id === "fn-sales")?.id ?? funnels[0]?.id ?? "fn-sales";
-  const agentId = agents.find((a) => a.id === "ag-sales")?.id ?? agents[0]?.id ?? "ag-sales";
   const stages = funnels.find((f) => f.id === funnelId)?.stages ?? [];
   const stageId = stages[0] ?? "new";
 
@@ -128,6 +132,11 @@ export async function telegramPollTick(deps: { fetchImpl?: Parameters<typeof tgF
         if (msg.externalId && knownKeys.has(key)) continue; // дедуп по chatId:messageId
         if (String(msg.meta["isBot"] || "0") === "1") continue; // сообщения ботов — не инбокс и не лиды
         const item = toTgItem(msg);
+        // Волна 1 (Шаг 2): маршрутизация обращения на AI-сотрудника (правило → фолбэк);
+        // назначение пишется и в запись сообщения (видно в карточке, можно сменить вручную),
+        // и в автолид, и в payload события telegram.received (для правил автоматизаций).
+        const routed = resolveRouting({ channel: "telegram", text: item.text, meta: { botId: bot.id, chatId: item.chatId } }, agents);
+        item.agentId = routed.agentId;
         const username = (String(msg.meta["username"] || "") || null)?.toLowerCase() ?? null;
         const phone = normalizePhone(String(msg.meta["phone"] || ""));
         // Сопоставление с лидом цепочкой chat_id → username → phone (решение этапа 22).
@@ -144,7 +153,7 @@ export async function telegramPollTick(deps: { fetchImpl?: Parameters<typeof tgF
             channel: "telegram",
             stageId,
             funnelId,
-            agentId,
+            agentId: routed.agentId,
             value: null,
             lastActivity: new Date(msg.date).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" }),
             note: `Создан автоматически из Telegram (${item.chatId}${username ? `, @${username}` : ""})`,
@@ -170,8 +179,9 @@ export async function telegramPollTick(deps: { fetchImpl?: Parameters<typeof tgF
         // Этап 23: каждое новое сообщение бота — событие telegram.received в колокольчик (тумблер bell).
         void emitEvent("telegram.received", {
           text: `Сообщение в Telegram от ${item.from}: ${item.text?.slice(0, 120) ?? "(медиа без текста)"}`,
-          // Этап 27: контекст для правил автоматизаций — отправитель и его лид (сопоставление этапа 22)
-          payload: { from: item.from, username: item.username ?? "", chatId: item.chatId, knownSender: Boolean(lead) }
+          // Этап 27: контекст для правил автоматизаций — отправитель и его лид (сопоставление этапа 22);
+          // Волна 1 (Шаг 2): routedAgentId — назначение маршрутизатора для действия createLead.
+          payload: { from: item.from, username: item.username ?? "", chatId: item.chatId, knownSender: Boolean(lead), routedAgentId: routed.agentId }
         });
       }
       const newOffset = incoming.cursor ?? (firstRun ? 0 : (cursor ?? 0));
