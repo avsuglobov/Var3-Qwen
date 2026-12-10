@@ -1,17 +1,19 @@
 import { guardApi } from "@/lib/server/auth";
-import { maskSecret, readAiBlock, readAiGatewayBlock, readCredentials, writeAiGatewayBlock, writeCredentials } from "@/lib/server/secrets";
+import { maskSecret, readAiBlock, readAiGatewayBlock, readCredentials, readWebSearchBlock, writeAiGatewayBlock, writeCredentials, writeWebSearchBlock } from "@/lib/server/secrets";
 import { errorResponse, readJsonBody } from "@/lib/server/store";
 import { piiScrubbingEnabled } from "@/lib/server/ai/gateway";
-import { aiGatewaySchema } from "@/lib/integrations/types";
+import { aiGatewaySchema, webSearchBlockSchema } from "@/lib/integrations/types";
 
 /**
  * PUT /api/ai/config (R5, пункт 1.4; Промпт 2.1) — настройка LLM из экрана «ИИ-провайдер»
- * в «Интеграциях» (только admin). Два формата тела:
+ * в «Интеграциях» (только admin). Три формата тела:
  *  — legacy (этап 16): { provider: "zai"|"openai", baseUrl?, model?, apiKey? } — одиночный
  *    блок ai, поведение сохранено полностью (существующие UI и e2e не ломаются);
  *  — шлюз воркспейса (Промпт 2.1): { gateway: { providers: [...], primaryId?, fallbackId?,
  *    timeoutMs?, maxRequestsPerDay?, maxTokensPerDay? } } — профили любых провайдеров
- *    (протоколы openai-compatible / anthropic / yandex-gpt / zai). Ключи хранятся строго в
+ *    (протоколы openai-compatible / anthropic / yandex-gpt / zai);
+ *  — Волна 1 (Шаг 4): { webSearch: { provider: "serper"|"tavily"|"duckduckgo", apiKey?, num? } }
+ *    — поисковый провайдер для тумблера «Искать в интернете» у сотрудников. Ключи хранятся строго в
  *    зашифрованных секретах воркспейса (.data/secrets-ws/<workspaceId>.json); пустой/отсутствующий
  *    apiKey профиля сохраняет прежний ключ этого профиля (в интерфейсе — маска + «Заменить»).
  * Чтение — каждый раз с диска, изменения действуют сразу, без перезапуска приложения.
@@ -55,6 +57,17 @@ function gatewayView() {
   };
 }
 
+/** Отправляемое в браузер представление блока веб-поиска: ключ — только маской. */
+function webSearchView() {
+  const ws = readWebSearchBlock();
+  if (!ws) return null;
+  return {
+    provider: ws.provider,
+    apiKeyMask: ws.apiKey ? maskSecret(ws.apiKey) : null,
+    num: ws.num
+  };
+}
+
 export async function PUT(req: Request) {
   const denied = guardApi(req, "admin");
   if (denied) return denied;
@@ -65,7 +78,38 @@ export async function PUT(req: Request) {
       model?: unknown;
       apiKey?: unknown;
       gateway?: unknown;
+      webSearch?: unknown;
     };
+
+    /* --- Волна 1 (Шаг 4): блок веб-поиска воркспейса. --- */
+    if (body.webSearch !== undefined) {
+      const raw = (body.webSearch ?? {}) as { provider?: unknown; apiKey?: unknown; num?: unknown };
+      const provider = raw.provider;
+      if (provider !== "serper" && provider !== "tavily" && provider !== "duckduckgo") {
+        return Response.json({ code: "validation", message: "webSearch.provider: один из serper | tavily | duckduckgo" }, { status: 400 });
+      }
+      const previous = readWebSearchBlock();
+      // Пустой apiKey сохраняет прежний ключ провайдера (маска + «Заменить» в UI).
+      const apiKey = str(raw.apiKey, 500) ?? previous?.apiKey;
+      if (provider !== "duckduckgo" && !apiKey) {
+        return Response.json({ code: "validation", message: `Для «${provider}» нужен API-ключ (duckduckgo работает без ключа)` }, { status: 400 });
+      }
+      // Честная валидация num: задан и невалиден — 400, а не тихий дефолт.
+      const parsedNum = num(raw.num, 3, 10);
+      if (raw.num !== undefined && parsedNum === undefined) {
+        return Response.json({ code: "validation", message: "webSearch.num: целое число от 3 до 10" }, { status: 400 });
+      }
+      const parsed = webSearchBlockSchema.safeParse({
+        provider,
+        ...(apiKey ? { apiKey } : {}),
+        ...(parsedNum !== undefined ? { num: parsedNum } : {})
+      });
+      if (!parsed.success) {
+        return Response.json({ code: "validation", message: "webSearch: конфигурация не прошла валидацию (ключ, число результатов 3–10)" }, { status: 400 });
+      }
+      writeWebSearchBlock(parsed.data);
+      return Response.json({ configured: true, webSearch: webSearchView() });
+    }
 
     /* --- Промпт 2.1: мульти-провайдерный шлюз воркспейса. --- */
     if (body.gateway !== undefined) {

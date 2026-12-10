@@ -1,5 +1,5 @@
 import { guardApi } from "@/lib/server/auth";
-import { maskSecret, readAiBlock, readAiGatewayBlock } from "@/lib/server/secrets";
+import { maskSecret, readAiBlock, readAiGatewayBlock, readWebSearchBlock } from "@/lib/server/secrets";
 import { piiScrubbingEnabled, readDayUsage } from "@/lib/server/ai/gateway";
 
 /**
@@ -10,12 +10,14 @@ import { piiScrubbingEnabled, readDayUsage } from "@/lib/server/ai/gateway";
  * Промпт 2.1: дополнительно отдаёт мульти-провайдерный шлюз воркспейса (профили с масками
  * ключей, основной/резервный, лимиты) и расход за текущие сутки. Поля legacy-блока ai
  * сохранены — существующий UI и e2e не ломаются.
+ * Волна 1 (Шаг 4): блок webSearch (провайдер, маска ключа, число результатов) — null, если не настроен.
  */
 export async function GET(req: Request) {
   const denied = guardApi(req);
   if (denied) return denied;
   const ai = readAiBlock();
   const gw = readAiGatewayBlock();
+  const ws = readWebSearchBlock();
   const usage = readDayUsage();
   return Response.json({
     configured: ai !== null || (gw !== null && gw.providers.length > 0),
@@ -42,6 +44,10 @@ export async function GET(req: Request) {
           maxRequestsPerDay: gw.maxRequestsPerDay,
           maxTokensPerDay: gw.maxTokensPerDay
         }
+      : null,
+    // Волна 1 (Шаг 4): веб-поиск воркспейса (провайдер, маска ключа, число результатов).
+    webSearch: ws
+      ? { provider: ws.provider, apiKeyMask: ws.apiKey ? maskSecret(ws.apiKey) : null, num: ws.num }
       : null,
     usageToday: usage
   });
