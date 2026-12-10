@@ -16,6 +16,7 @@ import {
   widgetOriginAllowed,
   widgetMessagesOf
 } from "@/lib/server/widget";
+import { ratingStateForConversation } from "@/lib/server/csat";
 
 type Ctx = { params: Promise<{ token: string }> };
 
@@ -51,7 +52,15 @@ async function handleGet(req: Request, token: string): Promise<Response> {
     }
     const list = await getServerStore().api.conversations.list();
     const conversation = list.find((c) => c.channel === "site" && (c.externalId ?? "") === sessionId);
-    return Response.json({ messages: conversation ? widgetMessagesOf(conversation) : [] }, { headers: { "Cache-Control": "no-store" } });
+    // Волна 3 (Шаг 9): состояние интерактивного блока оценки — заявку создаёт закрытие
+    // диалога (статус «Обработано»); блок виден до первой оценки, после — благодарность.
+    return Response.json(
+      {
+        messages: conversation ? widgetMessagesOf(conversation) : [],
+        rating: ratingStateForConversation(conversation?.id)
+      },
+      { headers: { "Cache-Control": "no-store" } }
+    );
   } catch (e) {
     return widgetErrorResponse(e);
   }

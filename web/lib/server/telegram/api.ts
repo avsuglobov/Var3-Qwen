@@ -110,10 +110,26 @@ export async function tgGetUpdates(token: string, offset: number | null, timeout
   return telegramCall<TgUpdate[]>(token, "getUpdates", params, deps);
 }
 
-/** sendMessage: исходящее сообщение; возвращает message_id отправленного. Текст ≤4096 знаков (лимит Telegram). */
-export async function tgSendMessage(token: string, chatId: string, text: string, deps: { fetchImpl?: TgFetch } = {}): Promise<{ message_id: number }> {
+/** Кнопка inline-клавиатуры Bot API с URL (CSAT-оценка, Волна 3, Шаг 9). */
+export interface TgUrlButton {
+  text: string;
+  url: string;
+}
+
+/** sendMessage: исходящее сообщение; возвращает message_id отправленного. Текст ≤4096 знаков (лимит Telegram).
+    opts.buttons — inline-клавиатура с url-кнопками (оценка после закрытия диалога). */
+export async function tgSendMessage(token: string, chatId: string, text: string, deps: { fetchImpl?: TgFetch } = {}, opts: { buttons?: TgUrlButton[][] } = {}): Promise<{ message_id: number }> {
   if (!text.trim()) throw new ApiError("validation", "Текст сообщения пуст — Telegram не принимает пустые сообщения");
-  return telegramCall<{ message_id: number }>(token, "sendMessage", { chat_id: chatId, text: text.slice(0, 4096) }, deps);
+  return telegramCall<{ message_id: number }>(
+    token,
+    "sendMessage",
+    {
+      chat_id: chatId,
+      text: text.slice(0, 4096),
+      ...(opts.buttons && opts.buttons.length > 0 ? { reply_markup: { inline_keyboard: opts.buttons } } : {})
+    },
+    deps
+  );
 }
 
 /** getFile: путь к файлу на серверах Telegram (без содержимого). */

@@ -997,6 +997,20 @@ export function useCalendarSync() {
 export const useReportsSettings = () =>
   useQuery({ queryKey: ["reports"], queryFn: () => integrationFetch<{ intervalHours: number; lastSentAt: number | null; lastError: { message: string; at: number } | null }>("/api/reports/settings") });
 
+/* ------------------------------------------------------------ CSAT (Волна 3, Шаг 9) */
+
+export interface CsatStatsResponse {
+  requests: number;
+  rated: number;
+  avgScore: number | null;
+  positivePercent: number | null;
+  groups: Array<{ label: string; requests: number; rated: number; avgScore: number | null; positivePercent: number | null }>;
+}
+
+/** Статистика «Качество обслуживания (CSAT)» (Аналитика → карточка «CSAT»). */
+export const useCsatStats = () =>
+  useQuery({ queryKey: ["csat-stats"], queryFn: () => integrationFetch<CsatStatsResponse>("/api/analytics/csat") });
+
 /** Задать интервал периодической отправки (0 — выключено). */
 export function useSetReportInterval() {
   const qc = useQueryClient();

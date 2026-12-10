@@ -2,6 +2,8 @@ import { errorResponse, readJsonBody } from "@/lib/server/store";
 import { repoOf } from "@/lib/server/routes";
 import { guardApi } from "@/lib/server/auth";
 import { emitEvent } from "@/lib/server/events/bus";
+import { createDialogCsatRequest, createTelegramCsatRequest, publicOriginOf } from "@/lib/server/csat";
+import type { Conversation } from "@/lib/schemas";
 
 type Ctx = { params: Promise<{ collection: string; id: string }> };
 
@@ -38,6 +40,21 @@ export async function PUT(req: Request, ctx: Ctx) {
           lines: [contact ? `Клиент: ${contact}.` : `Диалог: ${id}.`, "Диалог переведён из режима «ИИ отвечает» в режим менеджера — требуется ответ."]
         }
       });
+    }
+    // Волна 3 (Шаг 9): закрытие диалога/сообщения Telegram («Обработано») — одна заявка
+    // на оценку качества (CSAT): токен /rate/<token> + inline-кнопки в Telegram / короткая
+    // ссылка в мессенджеры; у веб-виджета появляется интерактивный блок звёзд. Fire-and-forget:
+    // сбой канала оценки не откатывает закрытие диалога.
+    if (patch.status === "Обработано") {
+      const origin = publicOriginOf(req);
+      if (collection === "conversations") {
+        const conv = updated as Conversation;
+        void createDialogCsatRequest(conv, origin).catch(() => undefined);
+      }
+      if (collection === "tg-messages") {
+        const tg = updated as { id: string; botId: string; chatId: string; from: string; agentId?: string | null };
+        void createTelegramCsatRequest(tg, origin).catch(() => undefined);
+      }
     }
     return Response.json(updated);
   } catch (e) {
