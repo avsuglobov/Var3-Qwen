@@ -4,6 +4,7 @@ import { messengerBlockSchema, messengerChannelSchema, messengerProviderSchema }
 import { guardApi } from "@/lib/server/auth";
 import { readMessengerBlock, writeMessengerBlock } from "@/lib/server/secrets";
 import { channelView, newMessengerChannelId, newMessengerWebhookSecret } from "@/lib/server/messenger";
+import { logAudit } from "@/lib/server/audit-log";
 import { DEFAULT_WORKSPACE_ID, currentWorkspaceId } from "@/lib/server/workspaces/context";
 import { errorResponse, readJsonBody } from "@/lib/server/store";
 
@@ -78,6 +79,16 @@ export async function PUT(req: Request): Promise<Response> {
       return parsed;
     });
     writeMessengerBlock(messengerBlockSchema.parse({ channels }));
+    // Волна 3 (Шаг 10): изменение каналов мессенджеров — событие аудита; API-ключи и секреты
+    // вебхуков в описание не попадают (только провайдер, имя и признак новой записи).
+    const added = channels.filter((c) => !existing.some((e) => e.id === c.id));
+    logAudit({
+      action: "messenger.update",
+      targetType: "messenger",
+      targetId: null,
+      summary: `Каналы мессенджеров сохранены (${channels.length}); добавлены: ${added.map((c) => `«${c.name}» (${c.provider})`).join(", ") || "нет"}`,
+      req
+    });
     // Новые секреты в ответе (показываются один раз): только у каналов, где он создан/пересоздан.
     const secrets = channels
       .filter((c, i) => Boolean(body.data.channels[i]?.regenerateSecret) || !existing.some((e) => e.id === c.id))

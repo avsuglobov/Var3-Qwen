@@ -3,6 +3,7 @@ import { telegramBotSchema } from "@/lib/integrations/types";
 import { guardApi } from "@/lib/server/auth";
 import { errorResponse, readJsonBody } from "@/lib/server/store";
 import { maskSecret, readTelegramBlock, writeTelegramBlock } from "@/lib/server/secrets";
+import { logAudit } from "@/lib/server/audit-log";
 
 /**
  * Один бот Telegram-канала (этап 22). PUT — правка (админ; пустое поле token — «оставить
@@ -53,6 +54,14 @@ export async function PUT(req: Request, ctx: Ctx) {
     });
     if (!parsed.success) throw new ApiError("validation", `Некорректные данные бота: ${parsed.error.issues[0]?.message ?? "проверьте поля"}`);
     writeTelegramBlock({ ...block, bots: block.bots.map((b) => (b.id === id ? parsed.data : b)) });
+    // Волна 3 (Шаг 10): правка бота — событие аудита (токен в журнал не попадает, только признак замены).
+    logAudit({
+      action: "messenger.update",
+      targetType: "telegram-bot",
+      targetId: id,
+      summary: `Бот Telegram «${parsed.data.name}» изменён${typeof tokenRaw === "string" && tokenRaw.trim() ? " (токен заменён)" : ""}`,
+      req
+    });
     return Response.json({ ok: true, bot: maskedBot(parsed.data) });
   } catch (e) {
     return errorResponse(e);
@@ -65,10 +74,12 @@ export async function DELETE(req: Request, ctx: Ctx) {
   if (denied) return denied;
   try {
     const { id } = await ctx.params;
-    const { block } = findBot(id);
+    const { block, bot } = findBot(id);
     const cursors = Object.fromEntries(Object.entries(block.cursors ?? {}).filter(([key]) => key !== id));
     const lastError = Object.fromEntries(Object.entries(block.lastError ?? {}).filter(([key]) => key !== id));
     writeTelegramBlock({ ...block, bots: block.bots.filter((b) => b.id !== id), cursors, lastError });
+    // Волна 3 (Шаг 10): удаление бота — событие аудита.
+    logAudit({ action: "messenger.update", targetType: "telegram-bot", targetId: id, summary: `Удалён бот Telegram «${bot.name}»`, req });
     return Response.json({ ok: true });
   } catch (e) {
     return errorResponse(e);

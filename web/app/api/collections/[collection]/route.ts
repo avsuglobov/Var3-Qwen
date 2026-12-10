@@ -3,6 +3,8 @@ import { emitEvent } from "@/lib/server/events/bus";
 import { errorResponse, readJsonBody } from "@/lib/server/store";
 import { repoOf } from "@/lib/server/routes";
 import { guardApi } from "@/lib/server/auth";
+import { logAudit } from "@/lib/server/audit-log";
+import type { Agent } from "@/lib/schemas";
 
 type Ctx = { params: Promise<{ collection: string }> };
 
@@ -36,6 +38,17 @@ export async function POST(req: Request, ctx: Ctx) {
       void emitEvent("lead.created", {
         text: `Лид «${String(lead.name).slice(0, 120)}» создан вручную (канал: ${lead.channel})`,
         payload: { leadId: lead.id, name: lead.name }
+      });
+    }
+    // Волна 3 (Шаг 10): создание AI-сотрудника — событие аудита воркспейса.
+    if (collection === "agents") {
+      const agent = created as Agent;
+      logAudit({
+        action: "agent.create",
+        targetType: "agent",
+        targetId: agent.id,
+        summary: `Создан AI-сотрудник «${agent.name}» (${agent.role})`,
+        req
       });
     }
     return Response.json(created, { status: 201 });

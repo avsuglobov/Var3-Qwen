@@ -5,7 +5,7 @@ import { ShieldCheck, ShieldOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorState } from "@/components/ui/state";
-import { useBackups, useCreateBackup, useDownloadFullCopy, useKillSessions, useRestoreBackup, useSessions, useTotpAction, useTotpStatus } from "@/lib/api/hooks";
+import { useAuditLog, useAuthStatus, useBackups, useCreateBackup, useDownloadFullCopy, useKillSessions, useRestoreBackup, useSessions, useTotpAction, useTotpStatus, useUsers } from "@/lib/api/hooks";
 
 const FIELD = "h-9 w-32 rounded-sm border border-input bg-card px-2.5 text-sm focus-visible:outline-2 focus-visible:outline-ring";
 
@@ -15,6 +15,117 @@ const FIELD = "h-9 w-32 rounded-sm border border-input bg-card px-2.5 text-sm fo
  * «выйти со всех устройств») и резервные копии .data/ (расписание 24 ч, максимум 5 с ротацией,
  * копия сейчас, восстановление снимка — secrets.json сознательно не трогается).
  */
+
+/**
+ * Журнал аудита действий (Волна 3, Шаг 10): неизменяемые события изменения критичных
+ * настроек воркспейса. Только admin (403 у API для остальных ролей — честная пометка),
+ * фильтры по типу события и пользователю, «Экспорт CSV». Записи только добавляются —
+ * интерфейсов изменения/удаления у журнала нет и не будет.
+ */
+function AuditLogSection({ isAdmin }: { isAdmin: boolean }) {
+  const [action, setAction] = useState("all");
+  const [actor, setActor] = useState("all");
+  const auditQ = useAuditLog({ action, actor });
+  const usersQ = useUsers();
+  const entries = auditQ.data?.entries ?? [];
+  const actions = auditQ.data?.actions ?? [];
+
+  if (!isAdmin) {
+    return (
+      <section className="space-y-2" data-testid="audit-block">
+        <p className="text-sm font-medium">Журнал аудита действий</p>
+        <p className="text-[12.5px] text-muted-foreground">Журнал доступен только администратору воркспейса.</p>
+      </section>
+    );
+  }
+
+  return (
+    <section className="space-y-2" data-testid="audit-block">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm font-medium">Журнал аудита действий</p>
+        <a
+          className="transition-ui inline-flex min-h-6 items-center text-xs underline decoration-dotted hover:text-foreground"
+          href={`/api/audit-log/export?action=${encodeURIComponent(action)}&actor=${encodeURIComponent(actor)}`}
+          download
+          data-testid="audit-export-csv"
+        >
+          Экспорт CSV
+        </a>
+      </div>
+      <p className="text-[12.5px] text-muted-foreground">
+        Неизменяемые события: AI-сотрудники и правила согласования, ключи интеграций, вебхуки, мессенджеры, LLM-провайдеры, роли, 2FA. Секретные значения в журнал не попадают — только маски и имена полей.
+      </p>
+      <div className="flex flex-wrap items-end gap-2" data-testid="audit-filters">
+        <label className="space-y-1 text-xs text-muted-foreground" htmlFor="audit-action">
+          Тип события
+          <select
+            id="audit-action"
+            className={FIELD}
+            value={action}
+            onChange={(e) => setAction(e.target.value)}
+            data-testid="audit-filter-action"
+          >
+            <option value="all">Все события</option>
+            {actions.map((a) => (
+              <option key={a.id} value={a.id}>{a.title}</option>
+            ))}
+          </select>
+        </label>
+        <label className="space-y-1 text-xs text-muted-foreground" htmlFor="audit-actor">
+          Пользователь
+          <select
+            id="audit-actor"
+            className={FIELD}
+            value={actor}
+            onChange={(e) => setActor(e.target.value)}
+            data-testid="audit-filter-actor"
+          >
+            <option value="all">Все пользователи</option>
+            {(usersQ.data?.users ?? []).map((u) => (
+              <option key={u.id} value={u.login}>{u.login}</option>
+            ))}
+          </select>
+        </label>
+      </div>
+      {auditQ.isLoading ? (
+        <Skeleton className="h-16 w-full" />
+      ) : auditQ.isError ? (
+        <ErrorState message={"Журнал не загрузился: " + auditQ.error.message} onRetry={() => void auditQ.refetch()} />
+      ) : entries.length === 0 ? (
+        <p className="text-xs text-muted-foreground" data-testid="audit-empty">
+          Записей пока нет — события появляются при изменении критичных настроек воркспейса.
+        </p>
+      ) : (
+        <div className="min-w-0 overflow-x-auto">
+          <table className="w-full min-w-[560px] text-left text-sm" data-testid="audit-table">
+            <thead>
+              <tr className="border-b border-border text-[13px] text-muted-foreground">
+                <th className="py-2 pr-3 font-medium">Время</th>
+                <th className="py-2 pr-3 font-medium">Кто</th>
+                <th className="py-2 pr-3 font-medium">Событие</th>
+                <th className="py-2 pr-3 font-medium">Цель</th>
+                <th className="py-2 pr-3 font-medium">Описание</th>
+                <th className="py-2 font-medium">IP</th>
+              </tr>
+            </thead>
+            <tbody>
+              {entries.map((e) => (
+                <tr key={e.id} className="border-b border-border last:border-b-0" data-testid="audit-row" data-action={e.action}>
+                  <td className="py-2 pr-3 text-xs">{fmtTime(e.ts)}</td>
+                  <td className="py-2 pr-3 text-xs">{e.actorName ?? "—"}</td>
+                  <td className="py-2 pr-3 text-xs">{actions.find((a) => a.id === e.action)?.title ?? e.action}</td>
+                  <td className="py-2 pr-3 font-data text-xs">{e.targetType}{e.targetId ? ` · ${e.targetId}` : ""}</td>
+                  <td className="py-2 pr-3 text-xs">{e.summary}</td>
+                  <td className="py-2 font-data text-xs">{e.ip ?? "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
 
 function fmtTime(ms?: number | null): string {
   if (!ms) return "—";
@@ -37,6 +148,7 @@ export function SecuritySettingsTab() {
   const createBackup = useCreateBackup();
   const restore = useRestoreBackup();
   const downloadCopy = useDownloadFullCopy();
+  const authQ = useAuthStatus();
   const [code, setCode] = useState("");
   const [regPassword, setRegPassword] = useState("");
   const [secret, setSecret] = useState<{ secret: string; otpauthUrl: string } | null>(null);
@@ -298,6 +410,9 @@ export function SecuritySettingsTab() {
           </ul>
         )}
       </section>
+
+      {/* --- Волна 3 (Шаг 10): журнал аудита действий — только чтение, только admin --- */}
+      <AuditLogSection isAdmin={authQ.data?.user?.role === "admin"} />
 
       {notice ? (
         <p aria-live="polite" className="text-[12.5px]" data-testid="security-notice">{notice}</p>

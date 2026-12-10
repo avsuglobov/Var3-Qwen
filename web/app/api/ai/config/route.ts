@@ -1,5 +1,6 @@
 import { guardApi } from "@/lib/server/auth";
 import { maskSecret, readAiBlock, readAiGatewayBlock, readCredentials, readWebSearchBlock, writeAiGatewayBlock, writeCredentials, writeWebSearchBlock } from "@/lib/server/secrets";
+import { logAudit } from "@/lib/server/audit-log";
 import { errorResponse, readJsonBody } from "@/lib/server/store";
 import { piiScrubbingEnabled } from "@/lib/server/ai/gateway";
 import { aiGatewaySchema, webSearchBlockSchema } from "@/lib/integrations/types";
@@ -174,6 +175,14 @@ export async function PUT(req: Request) {
         return Response.json({ code: "validation", message: "gateway: конфигурация не прошла валидацию (проверьте поля профилей и лимиты)" }, { status: 400 });
       }
       writeAiGatewayBlock(parsed.data);
+      // Волна 3 (Шаг 10): изменение LLM-провайдеров — событие аудита (API-ключи в описание не попадают).
+      logAudit({
+        action: "llm.provider.update",
+        targetType: "llm-gateway",
+        targetId: primaryId ?? null,
+        summary: `Шлюз LLM сохранён: провайдеры ${parsed.data.providers.map((p) => `«${p.name}» (${p.protocol})`).join(", ")}${primaryId ? `; основной: ${primaryId}` : ""}`,
+        req
+      });
       return Response.json({ configured: true, gateway: gatewayView() });
     }
 
@@ -201,6 +210,8 @@ export async function PUT(req: Request) {
       ...(apiKey ? { apiKey } : {})
     };
     writeCredentials(file);
+    // Волна 3 (Шаг 10): изменение legacy-провайдера — событие аудита (ключ в описание не попадает).
+    logAudit({ action: "llm.provider.update", targetType: "llm-gateway", targetId: provider, summary: `LLM-провайдер сохранён: ${provider}${model ? ` (модель: ${model})` : ""}${newKey ? "; ключ заменён" : ""}`, req });
     const saved = readAiBlock();
     return Response.json({
       configured: true,

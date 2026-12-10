@@ -4,6 +4,7 @@ import { telegramBotSchema } from "@/lib/integrations/types";
 import { guardApi } from "@/lib/server/auth";
 import { errorResponse, readJsonBody } from "@/lib/server/store";
 import { maskSecret, readTelegramBlock, writeTelegramBlock } from "@/lib/server/secrets";
+import { logAudit } from "@/lib/server/audit-log";
 
 /**
  * Боты Telegram-канала (этап 22). GET — список с маской токена (токен никогда не покидает
@@ -64,6 +65,8 @@ export async function POST(req: Request) {
     if ((block?.bots.length ?? 0) >= 3) throw new ApiError("validation", "Максимум 3 бота (решение этапа 22)");
     const base = block ?? { bots: [], pollIntervalSec: 10, transport: "long-polling" as const };
     writeTelegramBlock({ ...base, bots: [...base.bots, bot] });
+    // Волна 3 (Шаг 10): добавление бота Telegram — событие аудита; токен в журнал не попадает.
+    logAudit({ action: "messenger.update", targetType: "telegram-bot", targetId: bot.id, summary: `Добавлен бот Telegram «${bot.name}»`, req });
     return Response.json({ ok: true, bot: maskedBot(bot) }, { status: 201 });
   } catch (e) {
     return errorResponse(e);

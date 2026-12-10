@@ -3,6 +3,7 @@ import { guardApi, newBackupCodeEntries, generateBackupCodes, sessionContextOf, 
 import { errorResponse, readJsonBody } from "@/lib/server/store";
 import { readAuthBlock, writeAuthBlock } from "@/lib/server/secrets";
 import { generateTotpSecret, totpUri, verifyTotp } from "@/lib/server/totp";
+import { logAudit } from "@/lib/server/audit-log";
 
 /**
  * Двухфакторная аутентификация (TOTP, этап 29) и резервные коды (R4A). POST {action}:
@@ -72,6 +73,9 @@ export async function POST(req: Request) {
     });
     writeAuthBlock({ ...auth, users });
     const me = users.find((u) => u.id === ctx.user.id)!;
+    // Волна 3 (Шаг 10): настройка 2FA — событие аудита; секреты и коды в описание не попадают.
+    const actionText = body.action === "setup" ? "запрошен секрет 2FA" : body.action === "enable" ? "2FA включена" : body.action === "disable" ? "2FA выключена" : "резервные коды 2FA перевыпущены";
+    logAudit({ action: "security.2fa", targetType: "user", targetId: me.id, summary: `${actionText} для «${me.login}»`, req });
     if (body.action === "setup") {
       return Response.json({ ok: true, secret: me.totpSecret, otpauthUrl: totpUri(me.totpSecret!, me.login), enabled: false });
     }
