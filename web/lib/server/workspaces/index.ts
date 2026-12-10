@@ -35,13 +35,21 @@ export interface MemberInfo {
 
 /* ------------------------------------------------------------ драйвер и бэкенды */
 
-type PgDriver = { query(text: string, values?: unknown[]): Promise<{ rows: Record<string, unknown>[]; rowCount: number | null }>; whenReady(): Promise<void>; isReady(): boolean };
+type PgDriver = { query(text: string, values?: unknown[]): Promise<{ rows: Record<string, unknown>[]; rowCount: number | null }>; whenReady(): Promise<void>; isReady(): boolean; ensureWorkspace?(ws: string): Promise<void> };
 
-function pgDriver(): PgDriver | null {
+/**
+ * Драйвер postgres для реестра — с ОЖИДАНИЕМ готовности (найдено при повторном smoke-тесте
+ * фиксов дефекта №1): раньше при обращении до завершения init (миграция + загрузка состояния)
+ * функция молча возвращала null и запись уходила в kv-фолбэк, а после готовности чтения шли
+ * уже из таблиц workspaces/workspace_members — раздвоение реестра (workspace создан, но
+ * переключение на него давало 404). Гонка реальна: bootstrap не касается хранилища, поэтому
+ * создание первого воркспейса легко обгоняет init драйвера.
+ */
+async function pgDriver(): Promise<PgDriver | null> {
   const driver = getServerStore().driver;
   if (driver.name !== "postgres") return null;
   const pg = driver as unknown as PgDriver;
-  if (!pg.isReady()) return null;
+  await pg.whenReady();
   return pg;
 }
 
@@ -77,9 +85,8 @@ function slugify(name: string): string {
 
 /** Список всех workspace (реестр глобальный — вне ws-контекста). */
 export async function listWorkspaces(): Promise<WorkspaceInfo[]> {
-  const pg = pgDriver();
+  const pg = await pgDriver();
   if (pg) {
-    await pg.whenReady();
     const rows = await pg.query("SELECT id, name, slug, plan, created_at FROM workspaces ORDER BY created_at");
     return rows.rows.map((r) => ({
       id: String(r.id),
@@ -100,9 +107,8 @@ export async function listWorkspaces(): Promise<WorkspaceInfo[]> {
 export async function getWorkspace(id: string): Promise<WorkspaceInfo | null> {
   if (id === DEFAULT_WORKSPACE_ID) return null; // default — не реальный workspace, а режим совместимости
   if (!WORKSPACE_ID_RE.test(id)) return null;
-  const pg = pgDriver();
+  const pg = await pgDriver();
   if (pg) {
-    await pg.whenReady();
     const rows = await pg.query("SELECT id, name, slug, plan, created_at FROM workspaces WHERE id = $1", [id]);
     const r = rows.rows[0];
     if (!r) return null;
@@ -118,7 +124,7 @@ export async function getWorkspace(id: string): Promise<WorkspaceInfo | null> {
 }
 
 const existsSlug = async (slug: string): Promise<boolean> => {
-  const pg = pgDriver();
+  const pg = await pgDriver();
   if (pg) {
     const rows = await pg.query("SELECT 1 FROM workspaces WHERE slug = $1 LIMIT 1", [slug]);
     return rows.rowCount !== 0;
@@ -137,9 +143,8 @@ export async function createWorkspace(name: string, creator?: { userId: string; 
   let slug = slugify(trimmed);
   for (let i = 2; await existsSlug(slug); i += 1) slug = `${slugify(trimmed).slice(0, 34)}-${i}`;
   const info: WorkspaceInfo = { id, name: trimmed, slug, plan: "free", createdAt: nowIso() };
-  const pg = pgDriver();
+  const pg = await pgDriver();
   if (pg) {
-    await pg.whenReady();
     await pg.query("INSERT INTO workspaces (id, name, slug, plan, created_at) VALUES ($1, $2, $3, $4, $5)", [
       id,
       info.name,
@@ -172,9 +177,8 @@ export function membershipRoleCached(workspaceId: string, userId: string): Role 
 
 export async function addMember(workspaceId: string, userId: string, role: Role): Promise<void> {
   memberCache.set(cacheKey(workspaceId, userId), role);
-  const pg = pgDriver();
+  const pg = await pgDriver();
   if (pg) {
-    await pg.whenReady();
     await pg.query(
       "INSERT INTO workspace_members (workspace_id, user_id, role, created_at) VALUES ($1, $2, $3, $4)" +
         " ON CONFLICT (workspace_id, user_id) DO UPDATE SET role = excluded.role",
@@ -186,9 +190,8 @@ export async function addMember(workspaceId: string, userId: string, role: Role)
 }
 
 export async function memberRole(workspaceId: string, userId: string): Promise<Role | null> {
-  const pg = pgDriver();
+  const pg = await pgDriver();
   if (pg) {
-    await pg.whenReady();
     const rows = await pg.query("SELECT role FROM workspace_members WHERE workspace_id = $1 AND user_id = $2", [workspaceId, userId]);
     const r = rows.rows[0];
     const role = r ? (String(r.role) as Role) : null;
@@ -208,9 +211,8 @@ export async function memberRole(workspaceId: string, userId: string): Promise<R
 
 /** Все workspace пользователя (membership); пусто — пользователю назначат default при входе. */
 export async function listWorkspacesOfUser(userId: string): Promise<WorkspaceInfo[]> {
-  const pg = pgDriver();
+  const pg = await pgDriver();
   if (pg) {
-    await pg.whenReady();
     const rows = await pg.query(
       "SELECT w.id, w.name, w.slug, w.plan, w.created_at FROM workspaces w JOIN workspace_members m ON m.workspace_id = w.id" +
         " WHERE m.user_id = $1 ORDER BY w.created_at",
@@ -232,9 +234,8 @@ export async function listWorkspacesOfUser(userId: string): Promise<WorkspaceInf
 
 /** Список участников workspace (админ-панель workspace). */
 export async function listMembers(workspaceId: string): Promise<MemberInfo[]> {
-  const pg = pgDriver();
+  const pg = await pgDriver();
   if (pg) {
-    await pg.whenReady();
     const rows = await pg.query("SELECT workspace_id, user_id, role, created_at FROM workspace_members WHERE workspace_id = $1", [workspaceId]);
     return rows.rows.map((r) => ({
       workspaceId: String(r.workspace_id),
@@ -313,9 +314,11 @@ export type PublicRouteKind = "hook" | "pay" | "apikey";
 export async function registerPublicRoute(kind: PublicRouteKind, routeId: string, workspaceId: string): Promise<void> {
   if (workspaceId === DEFAULT_WORKSPACE_ID) return; // default не требует разрешения
   const key = `${ROUTE_KEY}${kind}:${routeId}`;
-  const pg = pgDriver();
+  const pg = await pgDriver();
   if (pg) {
-    await pg.whenReady();
+    // FK workspace_kv → workspaces: без строки default (дефект smoke-теста №2 — 500 на
+    // GET /api/billing/invoices в именованном workspace) запись отображения отклонялась.
+    await (pg.ensureWorkspace?.("default") ?? Promise.resolve());
     await pg.query(
       "INSERT INTO workspace_kv (workspace_id, key, value, updated_at) VALUES ('default', $1, to_jsonb($2::text), now())" +
         " ON CONFLICT (workspace_id, key) DO UPDATE SET value = excluded.value, updated_at = now()",
@@ -329,9 +332,8 @@ export async function registerPublicRoute(kind: PublicRouteKind, routeId: string
 /** Workspace публичного маршрута (webhook / payToken / API-ключ); null — отображения нет (→ default). */
 export async function publicRouteWorkspace(kind: PublicRouteKind, routeId: string): Promise<string | null> {
   const key = `${ROUTE_KEY}${kind}:${routeId}`;
-  const pg = pgDriver();
+  const pg = await pgDriver();
   if (pg) {
-    await pg.whenReady();
     const rows = await pg.query("SELECT value FROM workspace_kv WHERE workspace_id = 'default' AND key = $1", [key]);
     const r = rows.rows[0];
     if (!r) return null;

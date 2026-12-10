@@ -24,6 +24,11 @@ import type { runWithWorkspace } from "@/lib/server/workspaces/context";
  *  3. Полнотекстовый поиск на русском — запрос «тарифы» находит документ с «тарифов»
  *     (tsvector, конфиг 'russian', GIN) СТРОГО в своём workspace и не видит документы
  *     другого арендатора.
+ *  4. Реальная персистентность (дефекты smoke-теста Промпта 3.2, Этап 3) — сущности
+ *     (воркспейс, AI-сотрудник, статья БЗ с «тарифов», лид, задача, счёт, default-профиль)
+ *     переживают имитацию перезапуска Node.js: пул закрывается, синглтоны процесса
+ *     сбрасываются, состояние читается из PostgreSQL заново; поиск «тарифы» находит статью;
+ *     payTokenOf (registerPublicRoute → workspace_kv default) не отклоняется FK.
  */
 
 const TEST_URL = process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL ?? "";
@@ -254,5 +259,110 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
     expect(rows.rows).toHaveLength(2);
     expect(new Set(rows.rows.map((r) => r.workspace_id)).size).toBe(2);
     await flush();
+  });
+
+  it("4. реальная персистентность (имитация перезапуска процесса): сущности читаются из PostgreSQL, поиск и billing работают", async () => {
+    const ws = await makeWs!("Персист Прод", { userId: "user-p", role: "admin" });
+
+    // Default-контекст (режим совместимости): раньше записи без строки default в workspaces
+    // отклонялись FK и молча терялись (дефект smoke-теста №1).
+    await api().companyProfile.update({ name: "Дефолт Персист", about: "описание default", audience: "" });
+
+    // Данные арендатора: AI-сотрудник, статья БЗ со словом «тарифов» (документ с вложением),
+    // лид в CRM на новом этапе, задача, счёт.
+    await runWs!(ws.id, async () => {
+      await api().agents.create({
+        id: "AG-9001",
+        name: "Менеджер Анна Персист",
+        role: "support",
+        status: "idle",
+        monogram: "МА",
+        summary: "Проверка персистентности",
+        instruction: "Отвечать вежливо",
+        funnelId: "fn-sales",
+        channels: ["site"],
+        knowledge: ["тарифы компании"],
+        funnel: [],
+        approvals: [{ action: "Скидка больше 10%", mode: "approve", note: "" }]
+      });
+      await api().documents.create({
+        id: "DOC-9001",
+        type: "offer",
+        number: "КП-9001",
+        client: "ООО Тарифов",
+        status: "pending",
+        approver: "admin",
+        amount: 9500,
+        attachment: {
+          name: "kb-article-tarify.txt",
+          size: 40,
+          mime: "text/plain",
+          data: Buffer.from("Статья базы знаний об изменении тарифов", "utf8").toString("base64")
+        }
+      });
+      await api().leads.create({
+        id: "LD-9003",
+        name: "Лид Персист",
+        channel: "site",
+        stageId: "qualified",
+        funnelId: "fn-sales",
+        agentId: "ag-sales",
+        value: 2500,
+        events: [],
+        phone: "+7 900 000-00-00"
+      });
+      await api().tasks.create({ id: "TSK-9001", title: "Подготовить КП по тарифу Бизнес", done: false, priority: "med" });
+      await api().invoices.create({ id: "inv-9001", number: "INV-9001", amountRub: 9500, purpose: "персистентность", status: "sent", createdAt: "2026-12-10 10:00", history: [] });
+    });
+
+    await flush();
+    // Перестройка поискового индекса — debounce 150 мс после записи снимка.
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    await flush(); // flush бросает ошибку, если какие-то записи не сохранились (ошибки не глотаются)
+
+    // --- имитация перезапуска Node.js: пул закрывается, синглтоны процесса сбрасываются.
+    (store.driver as unknown as { close(): void }).close();
+    const g = globalThis as unknown as { __aiwsServerStore?: unknown; __aiwsPgDriver?: unknown; __aiwsSearchTimer?: Map<string, NodeJS.Timeout>; __aiwsSearchPending?: Map<string, string> };
+    for (const t of g.__aiwsSearchTimer?.values() ?? []) clearTimeout(t);
+    delete g.__aiwsServerStore;
+    delete g.__aiwsPgDriver;
+    delete g.__aiwsSearchTimer;
+    delete g.__aiwsSearchPending;
+
+    // Новый «процесс»: свежие стор и драйвер, состояние целиком загружается из PostgreSQL.
+    const fresh = (await import("@/lib/server/store")).getServerStore();
+    await (fresh.driver as unknown as { whenReady(): Promise<void> }).whenReady();
+    const api2 = (): Api => fresh.api;
+
+    // Default-контекст: профиль компании пережил перезапуск.
+    await expect(api2().companyProfile.get()).resolves.toMatchObject({ name: "Дефолт Персист" });
+
+    await runWs!(ws.id, async () => {
+      // Все сущности арендатора читаются из PostgreSQL.
+      await expect(api2().agents.get("AG-9001")).resolves.toMatchObject({ name: "Менеджер Анна Персист" });
+      const doc = await api2().documents.get("DOC-9001");
+      expect(doc?.attachment?.name).toBe("kb-article-tarify.txt");
+      await expect(api2().leads.get("LD-9003")).resolves.toMatchObject({ name: "Лид Персист", stageId: "qualified" });
+      await expect(api2().tasks.get("TSK-9001")).resolves.toMatchObject({ title: "Подготовить КП по тарифу Бизнес" });
+      const invoices = await api2().invoices.list();
+      expect(invoices.map((i) => i.id)).toContain("inv-9001");
+
+      // Дефект №2: payTokenOf в ws-контексте (registerPublicRoute пишет в workspace_kv
+      // workspace 'default') больше не отклоняется FK → не 500.
+      const { payTokenOf } = await import("@/lib/server/billing");
+      const token = await payTokenOf("inv-9001");
+      expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/);
+      const { publicRouteWorkspace } = await import("@/lib/server/workspaces");
+      await expect(publicRouteWorkspace("pay", token!)).resolves.toBe(ws.id);
+    });
+
+    // Дефект №3: поиск «тарифы» находит статью («тарифов») из search_docs PostgreSQL —
+    // строго в рамках активного workspace.
+    const hits = (await runWs!(ws.id, () => fresh.driverSearch()!.query("тарифы", { limit: 50 }))) as { refId: string }[];
+    expect(hits.some((h) => h.refId === "DOC-9001")).toBe(true);
+    const pg = fresh.driver as unknown as { query(s: string, v?: unknown[]): Promise<{ rows: { workspace_id: string }[] }> };
+    const rows = await pg.query("SELECT workspace_id FROM search_docs WHERE ref_id = 'DOC-9001'");
+    expect(rows.rows[0]?.workspace_id).toBe(ws.id);
+    await (fresh.driver as unknown as { flush(): Promise<void> }).flush();
   });
 });

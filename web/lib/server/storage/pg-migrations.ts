@@ -22,6 +22,29 @@ import type { Pool } from "pg";
 /** Версия схемы (для будущих пошаговых миграций). */
 export const PG_SCHEMA_VERSION = 1;
 
+/**
+ * Гарантирует строку workspace в реестре (дефект smoke-теста №1): все «тяжёлые» таблицы
+ * несут FK workspace_id → workspaces(id), поэтому запись данных несуществующего
+ * workspace (например, default-контура — режима совместимости без реестра) отклоняется
+ * внешним ключом. Guard идемпотентен: существующая строка не трогается (имя/план
+ * арендатора сохраняются), конфликт slug (23505) добирает суффикс — повторов до 5.
+ */
+export async function ensureWorkspaceRow(pool: Pool, ws: string): Promise<void> {
+  const exists = await pool.query("SELECT 1 FROM workspaces WHERE id = $1 LIMIT 1", [ws]);
+  if ((exists.rowCount ?? 0) > 0) return;
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      await pool.query(
+        "INSERT INTO workspaces (id, name, slug, plan) VALUES ($1, $1, $2, 'free') ON CONFLICT (id) DO NOTHING",
+        [ws, attempt === 1 ? ws : `${ws}-${attempt}`]
+      );
+      return;
+    } catch (e) {
+      if ((e as { code?: string }).code !== "23505" || attempt >= 5) throw e;
+    }
+  }
+}
+
 export async function migratePostgres(pool: Pool): Promise<void> {
   await pool.query(`
     CREATE TABLE IF NOT EXISTS workspaces (
@@ -137,6 +160,11 @@ export async function migratePostgres(pool: Pool): Promise<void> {
       value  TEXT NOT NULL
     );
   `);
+  // Default-workspace (режим совместимости) должен существовать как строка: workspace_kv,
+  // search_docs и остальные таблицы ссылаются на workspaces внешним ключом — без этой
+  // строки любая запись default-контура (снимки, секреты-реестр маршрутов, индекс поиска)
+  // отклонялась FK и молча терялась (дефект smoke-теста №1). Идемпотентно.
+  await ensureWorkspaceRow(pool, "default");
   await pool.query(
     "INSERT INTO pg_schema_meta (key, value) VALUES ('version', $1) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
     [String(PG_SCHEMA_VERSION)]
