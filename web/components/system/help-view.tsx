@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { useIntegrationRuns, useIntegrations } from "@/lib/api/hooks";
+import { requestAiReply } from "@/lib/ai-client";
 import { adapterOf } from "@/lib/integrations/adapters";
 import { HELP_INITIAL, HELP_WHO, integrationRunStateText, integrationRunStateTone } from "@/lib/selectors/system";
 import { SETUP_FEATURES, WIP_FEATURES, wipItem, type WipItem } from "@/lib/wip";
@@ -20,38 +21,43 @@ interface ChatMsg {
 
 /**
  * Раздел «Справка» (этап 3, финальная группа; до блока 3.3 — «Помощь») — поведение help() прототипа: карточка
- * «Поддержка» (чипы каналов связи) и «Чат обучения» с ответом по сценарию
- * (scriptedReply, как bindChat прототипа: «Справка печатает…» и ответ через паузу).
- * Email честно помечен «Подключается на бэкенде» — адрес не выдумывается.
+ * «Поддержка» (чипы каналов связи) и «Чат обучения». Email честно помечен «Подключается на бэкенде» — адрес не выдумывается.
  * Этап 32: карточка «Статус функций» — инвентарь «В разработке» из единого реестра
  * lib/wip.ts (две группы: «В разработке» и «Требует настройки»); бейдж чата поддержки
  * тоже читается из реестра.
+ * Волна 1 (Шаг 3): чат обучения подключён к бэкенду — /api/ai/reply scope "boss"
+ * (AI-РОП отвечает на вопросы руководителя о работе с приложением по настроенному провайдеру);
+ * без провайдера — та же честная ошибка «в разработке», что и в других AI-точках.
  */
 export function HelpView() {
   const [messages, setMessages] = useState<ChatMsg[]>([{ from: "ai", text: HELP_INITIAL, meta: HELP_WHO }]);
   const [value, setValue] = useState("");
   const [typing, setTyping] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Лента прокручена к последнему сообщению (как chat-scroll прототипа)
   useEffect(() => {
     const el = listRef.current;
     if (el) el.scrollTop = el.scrollHeight;
   }, [messages, typing]);
-  useEffect(() => () => { if (timerRef.current) clearTimeout(timerRef.current); }, []);
 
   const send = (): void => {
     const text = value.trim();
-    if (!text) return;
+    if (!text || typing) return;
     setMessages((prev) => [...prev, { from: "human", text, meta: "Вы" }]);
     setValue("");
     setTyping(true);
-    timerRef.current = setTimeout(() => {
-      setTyping(false);
-      // Этап 31 «Чистый старт»: демо-сценарии ответов убраны — честное «в разработке».
-      setMessages((prev) => [...prev, { from: "ai", text: "Чат обучения — в разработке. Вопросы по работе с приложением направляйте в каналы поддержки.", meta: HELP_WHO }]);
-    }, 900);
+    // Минимальное время «печатает…» (400 мс): честная индикация работы, как bindChat прототипа.
+    const minDelay = new Promise((resolve) => setTimeout(resolve, 400));
+    Promise.all([requestAiReply({ scope: "boss", message: text }), minDelay])
+      .then(([r]) => {
+        setMessages((prev) => [...prev, { from: "ai", text: r.text, meta: r.note }]);
+      })
+      .catch((e: Error) => {
+        // Честность: ошибка провайдера/контура показывается текстом, не выдуманным ответом.
+        setMessages((prev) => [...prev, { from: "ai", text: e.message, meta: HELP_WHO }]);
+      })
+      .finally(() => setTyping(false));
   };
 
   return (
