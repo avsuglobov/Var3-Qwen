@@ -2,6 +2,7 @@
 
 import { AlertTriangle } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
+import { isBetaSection } from "@/lib/wip";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -124,6 +125,6 @@ export function SupplyView() {
 
 function Header() {
   return (
-    <PageHeader title="Снабжение" description="Запросы поставщикам и сводка условий" beta />
+    <PageHeader title="Снабжение" description="Запросы поставщикам и сводка условий" beta={isBetaSection("supply")} />
   );
 }
