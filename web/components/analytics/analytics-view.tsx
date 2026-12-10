@@ -13,7 +13,7 @@ import { formatLocalHM } from "@/lib/clock";
 import { analyticsKpis, dialogReview, reviewIsOk } from "@/lib/selectors/analytics";
 import { MODE_META } from "@/lib/selectors/dialogs";
 import { managerActivity, salesConversions, salesFunnel } from "@/lib/selectors/sales";
-import { useAgents, useReportsSettings, useSendReportNow, useSetReportInterval } from "@/lib/api/hooks";
+import { useAgents, useCsatStats, useReportsSettings, useSendReportNow, useSetReportInterval } from "@/lib/api/hooks";
 import { funnelBarTone } from "@/lib/selectors/sales";
 import { nowTime } from "@/lib/selectors/dialogs";
 import { PercentWithSample } from "@/components/analytics/percent-with-sample";
@@ -40,6 +40,7 @@ export function AnalyticsView() {
   const convsQ = useConversations();
   const agentsQ = useAgents();
   const reportsQ = useReportsSettings();
+  const csatQ = useCsatStats();
   const setInterval_ = useSetReportInterval();
   const sendReport = useSendReportNow();
   const [reportMsg, setReportMsg] = useState<{ text: string; kind: "status" | "alert" }>({ text: "", kind: "status" });
@@ -248,6 +249,7 @@ export function AnalyticsView() {
       </div>
 
       <SalesSection leads={leads} convs={convsQ.data ?? []} agents={agentsQ.data ?? []} />
+      <CsatSection stats={csatQ.data} isLoading={csatQ.isPending} error={csatQ.isError ? csatQ.error.message : null} onRetry={() => void csatQ.refetch()} />
       <ReportsSection
         reports={reportsQ.data}
         isLoading={reportsQ.isPending}
@@ -347,6 +349,90 @@ function SalesSection({ leads, convs, agents }: { leads: ReturnType<typeof useLe
         </CardContent>
       </Card>
     </div>
+  );
+}
+
+/* ------------------------------------------------------------ Качество обслуживания — CSAT (Волна 3, Шаг 9) */
+
+/**
+ * Карточка «Качество обслуживания (CSAT)»: средний балл и доля положительных оценок по
+ * воркспейсу + разбивка по каждому AI-сотруднику и менеджерам. Данные — заявки оценки
+ * закрытых диалогов (GET /api/analytics/csat); без оценок — честное «пока нет», нули
+ * не выдумываются.
+ */
+function CsatSection({ stats, isLoading, error, onRetry }: {
+  stats?: { requests: number; rated: number; avgScore: number | null; positivePercent: number | null; groups: Array<{ label: string; requests: number; rated: number; avgScore: number | null; positivePercent: number | null }> };
+  isLoading: boolean;
+  error: string | null;
+  onRetry: () => void;
+}) {
+  return (
+    <Card soft>
+      <CardContent>
+        <h2 className="section-label mb-3">Качество обслуживания (CSAT)</h2>
+        {isLoading ? (
+          <p className="text-[13px] text-muted-foreground" aria-busy="true" data-testid="csat-loading">Загрузка оценок…</p>
+        ) : error ? (
+          <ErrorState message={error} onRetry={onRetry} />
+        ) : (
+          <>
+            <div className="grid min-w-0 gap-4 sm:grid-cols-3" data-testid="csat-kpis">
+              <div className="min-w-0">
+                <div className="text-xs text-muted-foreground">Средний балл</div>
+                <div className="font-heading mt-1 text-[26px] font-medium leading-none" data-testid="csat-avg">
+                  {stats && stats.avgScore !== null ? stats.avgScore.toFixed(1) : "—"}
+                </div>
+                <p className="mt-1 text-xs text-muted-foreground">из 5 (звёзды/👍 в виджете и Telegram)</p>
+              </div>
+              <div className="min-w-0">
+                <div className="text-xs text-muted-foreground">Положительных оценок</div>
+                <div className="font-heading mt-1 text-[26px] font-medium leading-none" data-testid="csat-positive">
+                  {stats && stats.positivePercent !== null ? `${stats.positivePercent}%` : "—"}
+                </div>
+                <p className="mt-1 text-xs text-muted-foreground">оценка 4 или 5 считается положительной</p>
+              </div>
+              <div className="min-w-0">
+                <div className="text-xs text-muted-foreground">Оценок получено</div>
+                <div className="font-heading mt-1 text-[26px] font-medium leading-none" data-testid="csat-rated">
+                  {stats ? `${stats.rated}${stats.requests > 0 ? ` из ${stats.requests}` : ""}` : "—"}
+                </div>
+                <p className="mt-1 text-xs text-muted-foreground">запрос оценки приходит клиенту при закрытии диалога</p>
+              </div>
+            </div>
+            {stats && stats.groups.length > 0 ? (
+              <div className="mt-4 min-w-0 overflow-x-auto border-t border-border pt-3">
+                <table className="w-full min-w-[420px] text-left text-sm" data-testid="csat-groups">
+                  <thead>
+                    <tr className="border-b border-border text-[13px] text-muted-foreground">
+                      <th className="py-2 pr-3 font-medium">Сотрудник / менеджеры</th>
+                      <th className="py-2 pr-3 font-medium">Закрыто диалогов</th>
+                      <th className="py-2 pr-3 font-medium">Оценок</th>
+                      <th className="py-2 pr-3 font-medium">Средний балл</th>
+                      <th className="py-2 font-medium">Положительных</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {stats.groups.map((g) => (
+                      <tr key={g.label} className="border-b border-border last:border-b-0" data-testid="csat-group-row" data-label={g.label}>
+                        <td className="py-2.5 pr-3">{g.label}</td>
+                        <td className="py-2.5 pr-3 text-xs">{g.requests}</td>
+                        <td className="py-2.5 pr-3 text-xs">{g.rated}</td>
+                        <td className="py-2.5 pr-3 text-xs">{g.avgScore !== null ? g.avgScore.toFixed(1) : "—"}</td>
+                        <td className="py-2.5 text-xs">{g.positivePercent !== null ? `${g.positivePercent}%` : "—"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p className="mt-3 border-t border-border pt-3 text-xs text-muted-foreground" data-testid="csat-empty">
+                Оценок пока нет — клиент получает запрос оценки, когда менеджер закрывает диалог («Обработано»): звёзды в веб-виджете, кнопки 👍/👎 в Telegram, ссылка /rate в мессенджерах.
+              </p>
+            )}
+          </>
+        )}
+      </CardContent>
+    </Card>
   );
 }
 

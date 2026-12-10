@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
-import { aiGatewaySchema, credentialsFileSchema, type AiBlock, type AiGateway, type AuthBlock, type CalendarBlock, type CredentialsFile, type EventsBlock, type MailBlock, type MessengerBlock, type NotificationsBlock, type ReportsBlock, type RoutingBlock, type TelegramBlock, type UsageBlock, type WebSearchBlock, type WidgetBlock, messengerBlockSchema, usageBlockSchema, widgetBlockSchema } from "@/lib/integrations/types";
+import { aiGatewaySchema, credentialsFileSchema, type AiBlock, type AiGateway, type AuthBlock, type CalendarBlock, type CsatBlock, type CredentialsFile, type EventsBlock, type MailBlock, type MessengerBlock, type NotificationsBlock, type ReportsBlock, type RoutingBlock, type TelegramBlock, type UsageBlock, type WebSearchBlock, type WidgetBlock, csatBlockSchema, messengerBlockSchema, usageBlockSchema, widgetBlockSchema } from "@/lib/integrations/types";
 import { decryptValue, ENC_PREFIX, ensureMasterKeyPolicy, loadMasterKey } from "@/lib/server/crypto";
 import { DEFAULT_WORKSPACE_ID, currentWorkspaceId } from "@/lib/server/workspaces/context";
 
@@ -488,6 +488,25 @@ export function writeUsageBlock(usage: UsageBlock): void {
   }
   const file = readCredentials();
   file.usage = parsed.data;
+  writeCredentials(file);
+}
+
+/**
+ * Блок CSAT (Волна 3, Шаг 9): заявки на оценку качества закрытых диалогов — токен
+ * /rate/<token>, оценка (1..5), комментарий. Блока нет — заявок ещё не было.
+ */
+export function readCsatBlock(): CsatBlock | null {
+  return readCredentials().csat ?? null;
+}
+
+/** Атомарно сохраняет блок CSAT целиком (lib/server/csat.ts — создание заявки и оценка). */
+export function writeCsatBlock(csat: CsatBlock): void {
+  const parsed = csatBlockSchema.safeParse(csat);
+  if (!parsed.success) {
+    throw new Error(`csat: конфигурация не прошла валидацию (${parsed.error.issues[0]?.path.join(".") ?? "структура"})`);
+  }
+  const file = readCredentials();
+  file.csat = parsed.data;
   writeCredentials(file);
 }
 

@@ -22,6 +22,13 @@ interface WidgetMessage {
   text: string;
 }
 
+/** Состояние блока оценки качества (Волна 3, Шаг 9): asked — диалог закрыт, оценка ждёт. */
+interface WidgetRatingState {
+  asked: boolean;
+  score: number | null;
+  comment: string | null;
+}
+
 const DEFAULT_ACCENT = "#" + "B8431A";
 const LIGHT_TEXT = "#" + "ffffff";
 const DARK_TEXT = "#" + "171513";
@@ -55,6 +62,10 @@ function ensureSession(token: string): string {
 export function WidgetChat({ token }: { token: string }) {
   const [config, setConfig] = useState<WidgetConfig | null>(null);
   const [messages, setMessages] = useState<WidgetMessage[]>([]);
+  const [rating, setRating] = useState<WidgetRatingState>({ asked: false, score: null, comment: null });
+  const [rateScore, setRateScore] = useState<number | null>(null);
+  const [rateComment, setRateComment] = useState("");
+  const [rateSending, setRateSending] = useState(false);
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -65,8 +76,9 @@ export function WidgetChat({ token }: { token: string }) {
     try {
       const res = await fetch(`/api/widget/${encodeURIComponent(token)}/messages?sessionId=${encodeURIComponent(sessionRef.current)}`, { cache: "no-store" });
       if (!res.ok) return;
-      const body = (await res.json()) as { messages?: WidgetMessage[] };
+      const body = (await res.json()) as { messages?: WidgetMessage[]; rating?: WidgetRatingState };
       setMessages(body.messages ?? []);
+      setRating(body.rating ?? { asked: false, score: null, comment: null });
     } catch {
       /* сеть моргнула — следующая попытка по таймеру; последнее сообщение не теряется */
     }
@@ -118,6 +130,27 @@ export function WidgetChat({ token }: { token: string }) {
   const accent = config?.accent || DEFAULT_ACCENT;
   const onAccent = textOnAccent(accent);
 
+  /** Отправка оценки закрытого диалога (Волна 3, Шаг 9): одна попытка, повтор — честный отказ. */
+  const submitRating = async (): Promise<void> => {
+    if (rateScore === null || rateSending) return;
+    setRateSending(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/widget/${encodeURIComponent(token)}/rate`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ sessionId: sessionRef.current, score: rateScore, ...(rateComment.trim() ? { comment: rateComment.trim() } : {}) })
+      });
+      const body = (await res.json().catch(() => null)) as { message?: string } | null;
+      if (!res.ok) throw new Error(body?.message ?? "Оценку не удалось сохранить");
+      setRating({ asked: false, score: rateScore, comment: rateComment.trim() || null });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Оценку не удалось сохранить");
+    } finally {
+      setRateSending(false);
+    }
+  };
+
   return (
     <div className="flex h-dvh flex-col bg-background" data-testid="widget-chat">
       <header className="flex items-center gap-2 px-4 py-3" style={{ backgroundColor: accent, color: onAccent }}>
@@ -152,6 +185,51 @@ export function WidgetChat({ token }: { token: string }) {
         {sending ? (
           <div className="mr-auto max-w-[85%] rounded-card border border-border bg-card px-3 py-2 text-[13px] text-muted-foreground" data-testid="widget-typing">
             печатает…
+          </div>
+        ) : null}
+        {rating.asked ? (
+          <div className="mr-auto max-w-[95%] rounded-card border border-border bg-card px-3 py-2.5" data-testid="widget-rating">
+            <p className="text-[13px] font-semibold text-foreground">Диалог закрыт — оцените качество обслуживания</p>
+            <div className="mt-2 flex items-center gap-1.5" role="radiogroup" aria-label="Оценка от 1 до 5">
+              {[1, 2, 3, 4, 5].map((value) => (
+                <button
+                  key={value}
+                  type="button"
+                  data-testid={`widget-rate-star-${value}`}
+                  aria-checked={rateScore === value}
+                  aria-label={`${value} ${value === 1 ? "звезда" : value < 5 ? "звезды" : "звёзд"}`}
+                  role="radio"
+                  onClick={() => setRateScore(value)}
+                  className={`rounded-chip px-2 py-1 text-sm transition-ui ${rateScore !== null && value <= rateScore ? "bg-primary-bg text-primary-bg-fg" : "border border-border bg-background text-muted-foreground"}`}
+                >
+                  ★
+                </button>
+              ))}
+            </div>
+            <textarea
+              value={rateComment}
+              onChange={(e) => setRateComment(e.target.value)}
+              rows={2}
+              maxLength={500}
+              placeholder="Комментарий (необязательно)"
+              data-testid="widget-rate-comment"
+              className="mt-2 w-full resize-none rounded-sm border border-input bg-background px-2 py-1 text-[12px] text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+            />
+            <button
+              type="button"
+              data-testid="widget-rate-submit"
+              onClick={() => void submitRating()}
+              disabled={rateScore === null || rateSending}
+              className="mt-2 w-full rounded-chip px-3 py-1.5 text-[13px] font-semibold transition-ui disabled:opacity-50"
+              style={{ backgroundColor: accent, color: onAccent }}
+            >
+              {rateSending ? "Отправляем…" : "Отправить оценку"}
+            </button>
+          </div>
+        ) : null}
+        {!rating.asked && rating.score !== null ? (
+          <div className="mr-auto max-w-[95%] rounded-card border border-border bg-card px-3 py-2 text-[13px] text-foreground" data-testid="widget-rating-done" role="status">
+            Спасибо за оценку! {rating.comment ? `Комментарий записан: «${rating.comment}»` : ""}
           </div>
         ) : null}
       </div>

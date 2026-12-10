@@ -527,6 +527,46 @@ export const usageBlockSchema = z.object({
 });
 export type UsageBlock = z.infer<typeof usageBlockSchema>;
 
+/* --------------------------------- CSAT — оценка качества обслуживания (Волна 3, Шаг 9) */
+
+/**
+ * Заявка на оценку качества (CSAT) закрытого диалога (Волна 3, Шаг 9): создаётся один раз
+ * при переводе диалога/сообщения Telegram в статус «Обработано». token — адрес публичной
+ * страницы /rate/<token> (реестр публичных маршрутов, kind "rate"); оценка ставится один
+ * раз (повторная отправка — честный 409, защита от накрутки). score — 1..5 (👍 = 5,
+ * 👎 = 1, звёзды в веб-виджете — 1..5). Блок лежит в секретах воркспейса — изоляция по
+ * workspaceId без отдельных усилий.
+ */
+export const csatRequestSchema = z.object({
+  token: z.string().min(12).max(80),
+  /** Канал, на котором закрылся диалог: виджет, Telegram или агрегатор мессенджеров. */
+  channel: z.enum(["widget", "telegram", "messenger"]),
+  /** Диалог CONVERSATIONS (widget/messenger); у Telegram-сообщения его нет. */
+  conversationId: z.string().max(100).optional(),
+  /** Запись TG_MESSAGES (telegram). */
+  tgMessageId: z.string().max(100).optional(),
+  /** Telegram: бот и чат для отправки inline-кнопок. */
+  botId: z.string().max(60).optional(),
+  chatId: z.string().max(60).optional(),
+  /** Снимок на момент закрытия: контакт и сотрудник (имя — чтобы аналитика не зависела от удаления записей). */
+  contactName: z.string().max(300),
+  agentId: z.string().max(100).optional(),
+  agentName: z.string().max(120).optional(),
+  /** В диалоге отвечал человек (менеджер) — для разбивки «менеджеры» в аналитике. */
+  handledByHuman: z.boolean().optional(),
+  createdAt: z.number().int().positive(),
+  score: z.number().int().min(1).max(5).optional(),
+  comment: z.string().max(500).optional(),
+  ratedAt: z.number().int().positive().optional()
+});
+export type CsatRequest = z.infer<typeof csatRequestSchema>;
+
+/** Блок CSAT воркспейса: заявки на оценку закрытых диалогов (последние 2000). */
+export const csatBlockSchema = z.object({
+  requests: z.array(csatRequestSchema).max(2000).default([])
+});
+export type CsatBlock = z.infer<typeof csatBlockSchema>;
+
 /* --------------------------------- Агрегаторы мессенджеров (Волна 2, Шаг 6) */
 
 /** Провайдеры-агрегаторы мессенджеров (WhatsApp / VK / Max): универсальный адаптер поверх их API. */
@@ -745,6 +785,8 @@ export const credentialsFileSchema = z.object({
   messenger: messengerBlockSchema.optional(),
   /** Потребление и лимиты тарифа (Волна 2, Шаг 8): порог предупреждения, политика 100%. */
   usage: usageBlockSchema.optional(),
+  /** CSAT (Волна 3, Шаг 9): заявки на оценку качества закрытых диалогов, токены /rate/<token>. */
+  csat: csatBlockSchema.optional(),
   /** Шина событий (этап 23): тумблеры доставки по кодам, webhook-адреса, дедуп task.due. */
   events: eventsBlockSchema.optional(),
   /** Календарный канал (этап 24): CalDAV-аккаунты, интервал синка, итоги/ошибки, дедуп напоминаний. */
