@@ -419,6 +419,44 @@ export const mailBlockSchema = z.object({
 });
 export type MailBlock = z.infer<typeof mailBlockSchema>;
 
+/* ------------------------------------------------- Маршрутизация входящих (Волна 1, Шаг 2) */
+
+/**
+ * Правило маршрутизации входящего обращения на AI-сотрудника (Волна 1, Шаг 2): канал +
+ * уточнение (бот/чат Telegram, учётная запись/отправитель почты, endpoint вебхука) +
+ * ключевые слова текста → agentId. Незаданные уточнения — «любой»: правило с одним каналом
+ * и пустыми ключевыми словами ловит все обращения канала. Правила проверяются по порядку —
+ * первое совпавшее выигрывает (lib/server/routing.ts, resolveRouting).
+ */
+export const routingRuleSchema = z.object({
+  id: z.string().min(1).max(60),
+  /** Канал правила: telegram (бот/чат), email (аккаунт/отправитель), hook (вебхук). */
+  channel: z.enum(["telegram", "email", "hook"]),
+  /** Telegram: id бота; null — любой бот воркспейса. */
+  botId: z.string().max(60).nullish(),
+  /** Telegram: chat id; null — любой чат бота. */
+  chatId: z.string().max(60).nullish(),
+  /** Email: id учётной записи (блок mail); null — любой аккаунт. */
+  accountId: z.string().max(60).nullish(),
+  /** Email: адрес отправителя (без имени, без учёта регистра); null — любой отправитель. */
+  fromAddress: z.string().max(200).nullish(),
+  /** Вебхук: id endpoint'а (POST /api/hook/<id>); null — любой вебхук воркспейса. */
+  hookId: z.string().max(60).nullish(),
+  /** Ключевые слова: текст содержит любое из них (подстрока, без учёта регистра); пусто — текст не проверяется. */
+  keywords: z.array(z.string().min(1).max(120)).max(20).default([]),
+  /** Целевой AI-сотрудник (коллекция AGENTS). */
+  agentId: z.string().min(1).max(60)
+});
+export type RoutingRule = z.infer<typeof routingRuleSchema>;
+
+/** Блок маршрутизации воркспейса (в secrets рядом с mail/telegram): правила + сотрудник по умолчанию. */
+export const routingBlockSchema = z.object({
+  rules: z.array(routingRuleSchema).max(50).default([]),
+  /** Кому уходят обращения, не попавшие ни под одно правило; не задан — прежний дефолт (ag-sales / первый агент). */
+  defaultAgentId: z.string().max(60).optional()
+});
+export type RoutingBlock = z.infer<typeof routingBlockSchema>;
+
 /* ---------------------------------------------------------------- Шина событий (этап 23) */
 
 /** Тумблеры доставки события по каналам (этап 23): записи нет — дефолт (колокольчик вкл, webhook выкл). Email-доставка — тумблеры SMTP этапа 20 (маппинг кода на событие этапа 20), отдельного тумблера нет. */
@@ -586,6 +624,8 @@ export const credentialsFileSchema = z.object({
   mail: mailBlockSchema.optional(),
   /** Telegram-канал (этап 22): боты (токены — только маской), интервал опроса, флаги AI, курсоры. */
   telegram: telegramBlockSchema.optional(),
+  /** Маршрутизация входящих на AI-сотрудников (Волна 1, Шаг 2): правила + агент по умолчанию. */
+  routing: routingBlockSchema.optional(),
   /** Шина событий (этап 23): тумблеры доставки по кодам, webhook-адреса, дедуп task.due. */
   events: eventsBlockSchema.optional(),
   /** Календарный канал (этап 24): CalDAV-аккаунты, интервал синка, итоги/ошибки, дедуп напоминаний. */
