@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
-import { aiGatewaySchema, credentialsFileSchema, type AiBlock, type AiGateway, type AuthBlock, type CalendarBlock, type CredentialsFile, type EventsBlock, type MailBlock, type NotificationsBlock, type ReportsBlock, type RoutingBlock, type TelegramBlock } from "@/lib/integrations/types";
+import { aiGatewaySchema, credentialsFileSchema, type AiBlock, type AiGateway, type AuthBlock, type CalendarBlock, type CredentialsFile, type EventsBlock, type MailBlock, type NotificationsBlock, type ReportsBlock, type RoutingBlock, type TelegramBlock, type WebSearchBlock } from "@/lib/integrations/types";
 import { decryptValue, ENC_PREFIX, ensureMasterKeyPolicy, loadMasterKey } from "@/lib/server/crypto";
 import { DEFAULT_WORKSPACE_ID, currentWorkspaceId } from "@/lib/server/workspaces/context";
 
@@ -414,6 +414,22 @@ export function readRoutingBlock(): RoutingBlock | null {
 export function writeRoutingBlock(routing: RoutingBlock): void {
   const file = readCredentials();
   file.routing = routing;
+  writeCredentials(file);
+}
+
+/**
+ * Блок веб-поиска (Волна 1, Шаг 4): поисковый провайдер (Serper/Tavily/DuckDuckGo), API-ключ,
+ * число результатов. Блока нет — веб-поиск не настроен: включённый у сотрудника тумблер даёт
+ * честную ошибку с подсказкой, а не поиск без провайдера.
+ */
+export function readWebSearchBlock(): WebSearchBlock | null {
+  return readCredentials().webSearch ?? null;
+}
+
+/** Атомарно сохраняет блок веб-поиска целиком (PUT /api/ai/config, поле webSearch). */
+export function writeWebSearchBlock(webSearch: WebSearchBlock): void {
+  const file = readCredentials();
+  file.webSearch = webSearch;
   writeCredentials(file);
 }
 
