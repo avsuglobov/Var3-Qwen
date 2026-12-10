@@ -224,6 +224,8 @@ export const agentSchema = z.object({
   knowledgeSourceIds: z.array(z.string()).default([]),
   /** Волна 1 (Шаг 4): тумблер «Искать в интернете» — при отсутствии ответа в базе сотрудник ищет в вебе (провайдер — блок webSearch секретов); поле не задано — выключен (обратная совместимость старых записей). */
   webSearch: z.boolean().optional(),
+  /** Волна 2 (Шаг 7): тумблер «Онлайн-запись» — сотрудник предлагает свободные окна календаря и бронирует слоты инструментом bookSlot; поле не задано — выключен (обратная совместимость). */
+  booking: z.boolean().optional(),
   funnel: z.array(text(300)),
   approvals: z.array(approvalRuleSchema)
 });

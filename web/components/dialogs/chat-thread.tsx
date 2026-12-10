@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Bot, ChevronLeft, FileText, ImagePlus, Mic, Paperclip, Send, Square, Users, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ChannelGlyph } from "@/components/agents/channel-icon";
-import { requestAiReply } from "@/lib/ai-client";
+import { requestAiReply, type AiReplyResult } from "@/lib/ai-client";
 import { useMessengerReply, useTranscribe, useUpdateConversation } from "@/lib/api/hooks";
 import { formatLocalHM } from "@/lib/clock";
 import { ACTOR_META, MODE_META, addMessagePatch, fmtBytes, nowTime } from "@/lib/selectors/dialogs";
@@ -60,6 +60,9 @@ export function ChatThread({ conv, channels, agentName, onBack, className, readO
   /** Этап 16: запрос ответа ИИ по инструкции сотрудника и базе знаний. */
   const [aiBusy, setAiBusy] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
+  // Волна 2 (Шаг 7): бронь ИИ, удержанная правилом «Онлайн-запись» (approve) — ожидает кнопки менеджера.
+  const [bookingHold, setBookingHold] = useState<NonNullable<AiReplyResult["booking"]> | null>(null);
+  const [bookingBusy, setBookingBusy] = useState(false);
   /** Выбранные вложения (этап 6): валидируются до отправки, уходят вместе с сообщением. */
   const [files, setFiles] = useState<Attachment[]>([]);
   const [fileError, setFileError] = useState<string | null>(null);
@@ -104,6 +107,8 @@ export function ChatThread({ conv, channels, agentName, onBack, className, readO
       .map((m) => ({ role: m.from === "client" ? ("user" as const) : ("assistant" as const), content: m.text }));
     requestAiReply({ scope: "dialog", agentId: conv.agentId, message, history, ...(images.length ? { images } : {}) })
       .then((r) => {
+        // Волна 2 (Шаг 7): бронь из директивы BookSlot — approve-режим держит её для одобрения менеджера.
+        setBookingHold(r.booking && !r.booking.executed && !r.booking.error ? r.booking : null);
         // Волна 2 (Шаг 6): в диалоге мессенджера ответ ИИ уходит через адаптер агрегатора —
         // при правиле «Ответ клиенту: согласует» сервер сохранит его черновиком «ожидает одобрения».
         if (isMessenger) {
@@ -348,6 +353,40 @@ export function ChatThread({ conv, channels, agentName, onBack, className, readO
 
       {aiError ? (
         <p role="status" className="border-t border-border px-4 py-2 text-xs text-critical" data-testid="chat-ai-error" aria-live="polite">{aiError}</p>
+      ) : null}
+
+      {/* Волна 2 (Шаг 7): бронь из директивы BookSlot, удержанная правилом «Онлайн-запись» —
+          менеджер подтверждает одним действием: событие в «Календаре» + лид в CRM. */}
+      {bookingHold ? (
+        <div className="flex flex-wrap items-center gap-2 border-t border-border px-4 py-2">
+          <Button
+            size="sm"
+            variant="secondary"
+            data-testid="chat-booking-approve"
+            disabled={bookingBusy}
+            onClick={() => {
+              setBookingBusy(true);
+              fetch("/api/book/execute", {
+                method: "POST",
+                headers: { "content-type": "application/json" },
+                body: JSON.stringify({ date: bookingHold.date, time: bookingHold.time, name: bookingHold.name, contact: bookingHold.contact, leadId: bookingHold.leadId, agentId: conv.agentId })
+              })
+                .then(async (res) => {
+                  const body = (await res.json().catch(() => null)) as { message?: string } | null;
+                  if (!res.ok) throw new Error(body?.message ?? "Не удалось создать запись");
+                  setBookingHold(null);
+                })
+                .catch((e: Error) => setError(e.message || "Не удалось создать запись."))
+                .finally(() => setBookingBusy(false));
+            }}
+          >
+            <Bot aria-hidden />
+            {bookingBusy ? "Создаём запись…" : `Записать клиента: ${bookingHold.date} ${bookingHold.time}`}
+          </Button>
+          <span className="text-xs text-muted-foreground">
+            {bookingHold.name} · {bookingHold.contact} — правило «Онлайн-запись» требует одобрения
+          </span>
+        </div>
       ) : null}
 
       {/* Волна 2 (Шаг 6): черновик ИИ в диалоге мессенджера отправляется только после одобрения менеджера. */}

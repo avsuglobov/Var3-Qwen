@@ -133,6 +133,17 @@ const existsSlug = async (slug: string): Promise<boolean> => {
 };
 
 /**
+ * Workspace по публичному slug (Волна 2, Шаг 7 — страница онлайн-записи /book/<workspaceSlug>).
+ * «default» → null: режим совместимости без реестра (страница работает с общими данными).
+ */
+export async function workspaceBySlug(slug: string): Promise<WorkspaceInfo | null> {
+  if (slug === "default") return null;
+  if (!/^[a-z0-9-]{1,40}$/.test(slug)) return null;
+  const list = await listWorkspaces();
+  return list.find((w) => w.slug === slug) ?? null;
+}
+
+/**
  * Создаёт workspace: имя 1–80 знаков, slug из имени (уникален — конфликт добирает суффикс).
  * Создатель (если указан) становится админом workspace.
  */

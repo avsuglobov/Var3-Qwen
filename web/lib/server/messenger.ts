@@ -28,7 +28,7 @@ export function isMessengerChannel(channel: string): channel is MessengerLeadCha
 }
 
 /** Режим согласования исходящих ответов ИИ: правило «Ответ клиенту» или дефолт approve (пилот ИИ). */
-export function replyApprovalMode(agent: { approvals: ReadonlyArray<{ action: string; mode: "auto" | "approve" }> } | undefined | null): "auto" | "approve" {
+export function replyApprovalMode(agent: { approvals: ReadonlyArray<{ action: string; mode: "auto" | "approve"; note?: string }> } | undefined | null): "auto" | "approve" {
   return agent?.approvals.find((r) => r.action === "Ответ клиенту")?.mode ?? "approve";
 }
 

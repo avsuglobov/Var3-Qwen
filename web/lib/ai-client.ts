@@ -13,6 +13,17 @@ export interface AiReplyResult {
   model: string | null;
   /** Пометка источника для показа под сообщением: «модель: …». */
   note: string;
+  /** Волна 2 (Шаг 7): результат инструмента bookSlot (директива брони в ответе ИИ). */
+  booking?: {
+    date: string;
+    time: string;
+    name: string;
+    contact: string;
+    executed: boolean;
+    requested?: boolean;
+    error?: string;
+    leadId: string | null;
+  } | null;
 }
 
 export interface AiStatus {
