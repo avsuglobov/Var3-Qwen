@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { CHANNEL_IDS, type WorkflowRule } from "@/lib/schemas";
 import { EVENT_DEFS } from "@/lib/server/events/bus";
+import { fallbackAgentId } from "@/lib/server/routing";
 import { getServerStore } from "@/lib/server/store";
 import { nextLeadId, nowTime } from "@/lib/selectors/crm";
 
@@ -70,13 +71,20 @@ export async function executeRule(rule: WorkflowRule, payload: WorkflowPayload |
   if (rule.action === "createLead") {
     const leads = await store.api.leads.list();
     const name = fieldOf(payload, "name") ?? fieldOf(payload, "from") ?? fieldOf(payload, "username") ?? "Лид из автоматизации";
+    // Волна 1 (Шаг 2): сотрудник лида — назначение маршрутизатора входящих (routedAgentId в
+    // payload события от telegram/mail/hook пайплайнов); нет назначения — фолбэк маршрутизатора
+    // (агент по умолчанию блока routing → ag-sales / первый агент); schedule-правила уходят
+    // в фолбэк, правила повторно не прогоняются (пайплайн уже решил при приёме).
+    const agents = await store.api.agents.list();
+    const routed = fieldOf(payload, "routedAgentId");
+    const agentId = routed && agents.some((a) => a.id === routed) ? routed : fallbackAgentId(agents);
     const created = await store.api.leads.create({
       id: nextLeadId(leads),
       name: name.slice(0, 300),
       channel: leadChannel(rule),
       stageId: "new",
       funnelId: "fn-sales",
-      agentId: "ag-sales",
+      agentId,
       value: null,
       lastActivity: nowTime(),
       note: `Создан автоматически правилом «${rule.name.slice(0, 200)}» (этап 27)`,
