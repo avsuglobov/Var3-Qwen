@@ -1011,6 +1011,18 @@ export interface CsatStatsResponse {
 export const useCsatStats = () =>
   useQuery({ queryKey: ["csat-stats"], queryFn: () => integrationFetch<CsatStatsResponse>("/api/analytics/csat") });
 
+/** Записи журнала аудита действий (Настройки → Безопасность; только admin, только чтение). */
+export function useAuditLog(params: { action: string; actor: string }) {
+  return useQuery({
+    queryKey: ["audit-log", params.action, params.actor],
+    queryFn: () =>
+      integrationFetch<{
+        entries: Array<{ id: string; ts: number; actorUserId: string | null; actorLogin: string | null; actorName: string | null; action: string; targetType: string; targetId: string | null; summary: string; ip: string | null }>;
+        actions: Array<{ id: string; title: string }>;
+      }>(`/api/audit-log?action=${encodeURIComponent(params.action)}&actor=${encodeURIComponent(params.actor)}&limit=200`)
+  });
+}
+
 /** Задать интервал периодической отправки (0 — выключено). */
 export function useSetReportInterval() {
   const qc = useQueryClient();

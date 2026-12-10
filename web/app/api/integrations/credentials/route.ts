@@ -3,6 +3,7 @@ import { adapterOf } from "@/lib/integrations/adapters";
 import { errorResponse, readJsonBody } from "@/lib/server/store";
 import { credentialsOf, maskSecret, saveCredentials } from "@/lib/server/secrets";
 import { guardApi } from "@/lib/server/auth";
+import { logAudit } from "@/lib/server/audit-log";
 
 /**
  * Ключи внешних сервисов (этап 8). Ключи хранятся в .data/secrets.json и не отдаются
@@ -69,6 +70,19 @@ export async function PUT(req: Request) {
       if (value.trim().length > 0) fields[key] = value.trim();
     }
     saveCredentials(body.integrationId, fields);
+    // Волна 3 (Шаг 10): изменение ключей интеграции — событие аудита. В описании только
+    // имена полей и признак секретности — значения ключей в журнал не попадают никогда.
+    const adapterFields = new Map(adapter.fields.map((f) => [f.key, f.secret === true]));
+    const fieldList = Object.keys(fields)
+      .map((key) => `${key}${adapterFields.get(key) ? " (маска)" : ""}`)
+      .join(", ");
+    logAudit({
+      action: "integration.keys.update",
+      targetType: "integration",
+      targetId: body.integrationId,
+      summary: `Сохранены ключи интеграции «${body.integrationId}» (полей: ${Object.keys(fields).length}${fieldList ? `: ${fieldList}` : ""})`,
+      req
+    });
     return Response.json({ ok: true, updatedAt: credentialsOf(body.integrationId)?.updatedAt ?? null });
   } catch (e) {
     return errorResponse(e);

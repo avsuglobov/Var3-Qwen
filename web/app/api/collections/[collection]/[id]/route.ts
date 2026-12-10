@@ -3,7 +3,8 @@ import { repoOf } from "@/lib/server/routes";
 import { guardApi } from "@/lib/server/auth";
 import { emitEvent } from "@/lib/server/events/bus";
 import { createDialogCsatRequest, createTelegramCsatRequest, publicOriginOf } from "@/lib/server/csat";
-import type { Conversation } from "@/lib/schemas";
+import { logAudit } from "@/lib/server/audit-log";
+import type { Agent, Conversation } from "@/lib/schemas";
 
 type Ctx = { params: Promise<{ collection: string; id: string }> };
 
@@ -41,6 +42,29 @@ export async function PUT(req: Request, ctx: Ctx) {
         }
       });
     }
+    // Волна 3 (Шаг 10): правка AI-сотрудника — событие аудита; отдельно, если изменены
+    // правила согласования (approvalRule) — действие аудита «Изменение правил согласования».
+    if (collection === "agents") {
+      const agent = updated as Agent;
+      const patchObj = patch as Record<string, unknown>;
+      if (Array.isArray(patchObj["approvals"])) {
+        logAudit({
+          action: "approval.rule.update",
+          targetType: "agent",
+          targetId: agent.id,
+          summary: `Правила согласования «${agent.name}»: ${agent.approvals.map((a) => `${a.action} — ${a.mode}`).join("; ") || "пусто"}`,
+          req
+        });
+      } else {
+        logAudit({
+          action: "agent.update",
+          targetType: "agent",
+          targetId: agent.id,
+          summary: `Изменён AI-сотрудник «${agent.name}» (поля: ${Object.keys(patch).slice(0, 8).join(", ")})`,
+          req
+        });
+      }
+    }
     // Волна 3 (Шаг 9): закрытие диалога/сообщения Telegram («Обработано») — одна заявка
     // на оценку качества (CSAT): токен /rate/<token> + inline-кнопки в Telegram / короткая
     // ссылка в мессенджеры; у веб-виджета появляется интерактивный блок звёзд. Fire-and-forget:
@@ -68,6 +92,17 @@ export async function DELETE(req: Request, ctx: Ctx) {
   if (denied) return denied;
   try {
     const { collection, id } = await ctx.params;
+    // Волна 3 (Шаг 10): удаление AI-сотрудника — событие аудита до удаления записи.
+    if (collection === "agents") {
+      const agent = await repoOf(collection).get(id);
+      logAudit({
+        action: "agent.delete",
+        targetType: "agent",
+        targetId: id,
+        summary: `Удалён AI-сотрудник «${agent && typeof (agent as Agent).name === "string" ? (agent as Agent).name : id}»`,
+        req
+      });
+    }
     await repoOf(collection).remove(id);
     return new Response(null, { status: 204 });
   } catch (e) {

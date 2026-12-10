@@ -2,6 +2,7 @@ import { errorResponse, readJsonBody } from "@/lib/server/store";
 import { guardApi } from "@/lib/server/auth";
 import { createHook, hooksSafeList, MAX_HOOKS } from "@/lib/server/hooks";
 import { currentWorkspaceOrDefault, registerPublicRoute } from "@/lib/server/workspaces";
+import { logAudit } from "@/lib/server/audit-log";
 
 /**
  * Управление входящими вебхуками (этап 34): GET — список без секретов (маска), POST —
@@ -36,6 +37,8 @@ export async function POST(req: Request): Promise<Response> {
       // Промпт 1.1: webhook привязывается к активному workspace — публичный /api/hook/<id>
       // разрешит арендатора по этому отображению и обработает событие в его данных.
       await registerPublicRoute("hook", hook.id, currentWorkspaceOrDefault());
+      // Волна 3 (Шаг 10): создание вебхука — событие аудита; секрет вебхука в журнал не пишется.
+      logAudit({ action: "webhook.create", targetType: "webhook", targetId: hook.id, summary: `Создан вебхук «${hook.name}»`, req });
       return Response.json(hook, { status: 201 });
     } catch (e) {
       const message = e instanceof Error ? e.message : "неизвестная ошибка";

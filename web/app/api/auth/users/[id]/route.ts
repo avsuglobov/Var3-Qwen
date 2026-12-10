@@ -2,6 +2,7 @@ import { ApiError } from "@/lib/api/types";
 import { dropUserSessions, guardApi, hashSecret, newSalt, sessionContextOf, validatePassword, validateRole } from "@/lib/server/auth";
 import { errorResponse, readJsonBody } from "@/lib/server/store";
 import { readAuthBlock, writeAuthBlock } from "@/lib/server/secrets";
+import { logAudit } from "@/lib/server/audit-log";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -40,6 +41,18 @@ export async function PATCH(req: Request, ctx: Ctx) {
     const sessions = next.sessions.filter((s) => s.userId !== id || s.token === ownToken);
     writeAuthBlock({ ...next, sessions });
     const updated = next.users.find((u) => u.id === id)!;
+    // Волна 3 (Шаг 10): смена роли/пароля пользователя — событие аудита (без паролей).
+    if (body.role !== undefined) {
+      logAudit({
+        action: "member.role.update",
+        targetType: "user",
+        targetId: updated.id,
+        summary: `Роль пользователя «${updated.login}» изменена: ${user.role} → ${updated.role}`,
+        req
+      });
+    } else {
+      logAudit({ action: "member.role.update", targetType: "user", targetId: updated.id, summary: `Пароль пользователя «${updated.login}» изменён администратором`, req });
+    }
     return Response.json({ id: updated.id, login: updated.login, role: updated.role, createdAt: updated.createdAt });
   } catch (e) {
     return errorResponse(e);
@@ -60,6 +73,7 @@ export async function DELETE(req: Request, ctx: Ctx) {
       throw new ApiError("validation", "Нельзя удалить последнего администратора");
     }
     writeAuthBlock(dropUserSessions({ ...auth, users: auth.users.filter((u) => u.id !== id) }, id));
+    logAudit({ action: "member.role.update", targetType: "user", targetId: id, summary: `Удалена учётная запись «${user.login}» (роль ${user.role})`, req });
     return Response.json({ ok: true });
   } catch (e) {
     return errorResponse(e);
