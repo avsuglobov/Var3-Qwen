@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
-import { aiGatewaySchema, credentialsFileSchema, type AiBlock, type AiGateway, type AuthBlock, type CalendarBlock, type CredentialsFile, type EventsBlock, type MailBlock, type NotificationsBlock, type ReportsBlock, type RoutingBlock, type TelegramBlock, type WebSearchBlock, type WidgetBlock, widgetBlockSchema } from "@/lib/integrations/types";
+import { aiGatewaySchema, credentialsFileSchema, type AiBlock, type AiGateway, type AuthBlock, type CalendarBlock, type CredentialsFile, type EventsBlock, type MailBlock, type MessengerBlock, type NotificationsBlock, type ReportsBlock, type RoutingBlock, type TelegramBlock, type WebSearchBlock, type WidgetBlock, messengerBlockSchema, widgetBlockSchema } from "@/lib/integrations/types";
 import { decryptValue, ENC_PREFIX, ensureMasterKeyPolicy, loadMasterKey } from "@/lib/server/crypto";
 import { DEFAULT_WORKSPACE_ID, currentWorkspaceId } from "@/lib/server/workspaces/context";
 
@@ -449,6 +449,26 @@ export function writeWidgetBlock(widget: WidgetBlock): void {
   }
   const file = readCredentials();
   file.widget = parsed.data;
+  writeCredentials(file);
+}
+
+/**
+ * Блок агрегаторов мессенджеров (Волна 2, Шаг 6): каналы WhatsApp/VK/Max через Wazzup24 /
+ * Green-API / Salebot — API-ключи и ID каналов в зашифрованных секретах воркспейса.
+ * Блока нет — канал не настроен: вебхуки дают честный 404, исходящих отправок нет.
+ */
+export function readMessengerBlock(): MessengerBlock | null {
+  return readCredentials().messenger ?? null;
+}
+
+/** Атомарно сохраняет блок мессенджеров целиком (маршрут /api/messenger/config, «Интеграции»). */
+export function writeMessengerBlock(messenger: MessengerBlock): void {
+  const parsed = messengerBlockSchema.safeParse(messenger);
+  if (!parsed.success) {
+    throw new Error(`messenger: конфигурация не прошла валидацию (${parsed.error.issues[0]?.path.join(".") ?? "структура"})`);
+  }
+  const file = readCredentials();
+  file.messenger = parsed.data;
   writeCredentials(file);
 }
 

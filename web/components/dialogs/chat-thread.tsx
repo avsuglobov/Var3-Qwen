@@ -5,10 +5,10 @@ import { Bot, ChevronLeft, FileText, ImagePlus, Mic, Paperclip, Send, Square, Us
 import { Button } from "@/components/ui/button";
 import { ChannelGlyph } from "@/components/agents/channel-icon";
 import { requestAiReply } from "@/lib/ai-client";
-import { useTranscribe, useUpdateConversation } from "@/lib/api/hooks";
+import { useMessengerReply, useTranscribe, useUpdateConversation } from "@/lib/api/hooks";
 import { formatLocalHM } from "@/lib/clock";
 import { ACTOR_META, MODE_META, addMessagePatch, fmtBytes, nowTime } from "@/lib/selectors/dialogs";
-import { MAX_ATTACHMENT_BYTES, MAX_MESSAGE_ATTACHMENTS, type Attachment, type Channel, type Conversation } from "@/lib/schemas";
+import { MAX_ATTACHMENT_BYTES, MAX_MESSAGE_ATTACHMENTS, MESSENGER_CHANNELS, type Attachment, type Channel, type Conversation } from "@/lib/schemas";
 import type { ChatMessage } from "@/lib/selectors/dialogs";
 import { cn } from "@/lib/utils";
 
@@ -32,6 +32,9 @@ const MSG_CLASSES: Record<ChatMessage["from"], string> = {
   human: "bg-primary text-primary-foreground"
 };
 
+/** Волна 2 (Шаг 6): пометка черновика ИИ, ожидающего одобрения менеджера (совпадает с сервером). */
+const MESSENGER_DRAFT_NOTE = "Черновик ИИ — ожидает одобрения менеджера";
+
 /**
  * Переписка: шапка (имя клиента и подпись «Канал · Сотрудник» одной строкой — правка
  * приёмки), чип режима, лента сообщений, композер. Поведение прототипа:
@@ -48,6 +51,10 @@ export function ChatThread({ conv, channels, agentName, onBack, className, readO
   readOnly?: boolean;
 }) {
   const update = useUpdateConversation();
+  // Волна 2 (Шаг 6): диалоги мессенджеров (WhatsApp/VK/Max) отправляются адаптером агрегатора —
+  // ответ менеджера и одобренный черновик ИИ уходят провайдеру, реплика дописывается сервером.
+  const messengerReply = useMessengerReply();
+  const isMessenger = (MESSENGER_CHANNELS as readonly string[]).includes(conv.channel);
   const [value, setValue] = useState("");
   const [error, setError] = useState<string | null>(null);
   /** Этап 16: запрос ответа ИИ по инструкции сотрудника и базе знаний. */
@@ -97,6 +104,16 @@ export function ChatThread({ conv, channels, agentName, onBack, className, readO
       .map((m) => ({ role: m.from === "client" ? ("user" as const) : ("assistant" as const), content: m.text }));
     requestAiReply({ scope: "dialog", agentId: conv.agentId, message, history, ...(images.length ? { images } : {}) })
       .then((r) => {
+        // Волна 2 (Шаг 6): в диалоге мессенджера ответ ИИ уходит через адаптер агрегатора —
+        // при правиле «Ответ клиенту: согласует» сервер сохранит его черновиком «ожидает одобрения».
+        if (isMessenger) {
+          return messengerReply
+            .mutateAsync({ id: conv.id, body: { text: r.text, source: "ai" } })
+            .then((reply) => {
+              if (reply.heldForApproval) setAiError("Ответ ИИ сохранён черновиком — для отправки в мессенджер нужно одобрение менеджера.");
+            })
+            .catch((e: Error) => setAiError(e.message || "Не удалось отправить ответ в мессенджер."));
+        }
         const msg: ChatMessage = { from: "ai", text: r.text, time: nowTime(), note: r.note };
         update.mutate(
           { id: conv.id, patch: addMessagePatch(conv, msg) },
@@ -179,6 +196,19 @@ export function ChatThread({ conv, channels, agentName, onBack, className, readO
     const text = value.trim();
     if (!text && files.length === 0) return;
     setError(null);
+    // Волна 2 (Шаг 6): диалог мессенджера — текст уходит провайдеру через адаптер агрегатора;
+    // вложения адаптер не передаёт (честное предупреждение), лента обновляется сервером.
+    if (isMessenger) {
+      if (files.length > 0) {
+        setError("Вложения через агрегатор мессенджеров не отправляются — уйдёт только текст без файлов.");
+        return;
+      }
+      messengerReply
+        .mutateAsync({ id: conv.id, body: { text, source: "human" } })
+        .catch((e: Error) => setError(e.message || "Не удалось отправить сообщение в мессенджер."));
+      setValue("");
+      return;
+    }
     const msg: ChatMessage = { from: "human", text, time: nowTime(), ...(files.length ? { attachments: files } : {}) };
     update.mutate(
       { id: conv.id, patch: addMessagePatch(conv, msg, "reading") },
@@ -318,6 +348,22 @@ export function ChatThread({ conv, channels, agentName, onBack, className, readO
 
       {aiError ? (
         <p role="status" className="border-t border-border px-4 py-2 text-xs text-critical" data-testid="chat-ai-error" aria-live="polite">{aiError}</p>
+      ) : null}
+
+      {/* Волна 2 (Шаг 6): черновик ИИ в диалоге мессенджера отправляется только после одобрения менеджера. */}
+      {isMessenger && conv.messages.some((m) => m.note === MESSENGER_DRAFT_NOTE) ? (
+        <div className="flex flex-wrap items-center gap-2 border-t border-border px-4 py-2">
+          <Button
+            size="sm"
+            variant="secondary"
+            data-testid="chat-messenger-approve"
+            disabled={messengerReply.isPending}
+            onClick={() => messengerReply.mutate({ id: conv.id, body: { approve: true } }, { onError: (e: Error) => setError(e.message || "Не удалось одобрить черновик.") })}
+          >
+            <Send aria-hidden />
+            Одобрить черновик и отправить в мессенджер
+          </Button>
+        </div>
       ) : null}
 
       {error ? (

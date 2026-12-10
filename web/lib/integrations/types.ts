@@ -507,6 +507,47 @@ export const widgetBlockSchema = z.object({
 });
 export type WidgetBlock = z.infer<typeof widgetBlockSchema>;
 
+/* --------------------------------- Агрегаторы мессенджеров (Волна 2, Шаг 6) */
+
+/** Провайдеры-агрегаторы мессенджеров (WhatsApp / VK / Max): универсальный адаптер поверх их API. */
+export const messengerProviderSchema = z.enum(["wazzup24", "green-api", "salebot"]);
+export type MessengerProvider = z.infer<typeof messengerProviderSchema>;
+
+/**
+ * Канал агрегатора мессенджеров (Волна 2, Шаг 6): провайдер, API-ключ и ID канала — секреты
+ * воркспейса (зашифрованный .data/secrets-ws/<workspaceId>.json, в браузер только маски).
+ * Входящие — вебхук POST /api/hook/messenger/<workspaceId>/<channelId> с секретом в заголовке
+ * X-Messenger-Secret (или ?secret=); исходящие — lib/server/messenger (адаптер провайдера).
+ */
+export const messengerChannelSchema = z.object({
+  id: z.string().min(1).max(60),
+  /** Человекочитаемое имя («WhatsApp продажи»). */
+  name: z.string().min(1).max(120),
+  provider: messengerProviderSchema,
+  /** API-ключ агрегатора (Wazzup24 apiToken / Green-API idToken / Salebot token); маска в браузер. */
+  apiKey: z.string().min(4).max(300),
+  /** ID канала у агрегатора (Wazzup24 channel id / Green-API instanceId / Salebot project id); маска в браузер. */
+  channelId: z.string().min(1).max(120),
+  /** Секрет проверки вебхука (X-Messenger-Secret / ?secret=); показывается целиком один раз. */
+  webhookSecret: z.string().min(12).max(120),
+  /** Записи нет — канал включён. */
+  enabled: z.boolean().optional(),
+  createdAt: z.number().int().positive(),
+  /** Последняя ошибка (входящий вебхук или исходящая отправка) — показывается в карточке. */
+  lastError: notifyErrorSchema.optional(),
+  /** Момент последнего успешного вебхука/отправки (мс) — честное «связь есть» в карточке. */
+  lastOkAt: z.number().int().optional()
+});
+export type MessengerChannel = z.infer<typeof messengerChannelSchema>;
+
+/** Блок мессенджеров воркспейса; блока нет — канал не настроен, вебхуки дают честный 404. */
+export const messengerBlockSchema = z.object({
+  channels: z.array(messengerChannelSchema).max(10).default([]),
+  /** Дедуп вебхуков: channelId → последние 100 message-id агрегатора (повторная доставка не создаёт дублей). */
+  dedup: z.record(z.string().max(60), z.array(z.string().max(100)).max(100)).optional()
+});
+export type MessengerBlock = z.infer<typeof messengerBlockSchema>;
+
 /* ---------------------------------------------------------------- Шина событий (этап 23) */
 
 /** Тумблеры доставки события по каналам (этап 23): записи нет — дефолт (колокольчик вкл, webhook выкл). Email-доставка — тумблеры SMTP этапа 20 (маппинг кода на событие этапа 20), отдельного тумблера нет. */
@@ -680,6 +721,8 @@ export const credentialsFileSchema = z.object({
   webSearch: webSearchBlockSchema.optional(),
   /** Веб-виджет сайта (Волна 2, Шаг 5): токен, приветствие, акцент, позиция, домены. */
   widget: widgetBlockSchema.optional(),
+  /** Агрегаторы мессенджеров (Волна 2, Шаг 6): каналы WhatsApp/VK/Max (Wazzup24/Green-API/Salebot). */
+  messenger: messengerBlockSchema.optional(),
   /** Шина событий (этап 23): тумблеры доставки по кодам, webhook-адреса, дедуп task.due. */
   events: eventsBlockSchema.optional(),
   /** Календарный канал (этап 24): CalDAV-аккаунты, интервал синка, итоги/ошибки, дедуп напоминаний. */
