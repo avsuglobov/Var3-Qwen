@@ -170,6 +170,24 @@ export function AgentKnowledgeCard({ agent }: { agent: Agent }) {
           testId="agent-websearch-toggle"
         />
       </div>
+
+      {/* Волна 2 (Шаг 7): тумблер «Онлайн-запись» — сотрудник видит свободные окна «Календаря»
+          воркспейса и бронирует слоты инструментом bookSlot после подтверждения клиента
+          (событие в календаре + лид в CRM; согласование — по правилу «Онлайн-запись»). */}
+      <div className="flex items-center justify-between gap-3 rounded-sm border border-border bg-card px-3 py-2.5" data-testid="agent-booking">
+        <div className="min-w-0">
+          <div className="text-[13.5px] font-medium">Онлайн-запись на встречу</div>
+          <div className="text-xs text-muted-foreground">
+            Сотрудник видит свободные окна «Календаря» (10:00–19:00, час), предлагает их клиенту и бронирует слот после подтверждения; публичная запись — /book/&lt;workspace&gt;.
+          </div>
+        </div>
+        <Switch
+          checked={agent.booking === true}
+          onCheckedChange={(v) => update.mutate({ id: agent.id, patch: { booking: v } })}
+          label="Онлайн-запись"
+          testId="agent-booking-toggle"
+        />
+      </div>
       {update.isError ? (
         <p role="alert" className="text-[13px] text-critical">Не удалось сохранить настройку: {update.error.message}</p>
       ) : null}

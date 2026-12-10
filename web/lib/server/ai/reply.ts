@@ -7,6 +7,7 @@ import { collectAgentKnowledge, type KnowledgeEntry } from "@/lib/server/ai/know
 import { performWebSearch, type WebSearchResult } from "@/lib/server/ai/web-search";
 import { readWebSearchBlock } from "@/lib/server/secrets";
 import type { AiContentPart, AiMessage, AiProvider } from "@/lib/server/ai/provider";
+import { bookingApprovalMode, bookingToolPrompt, executeBooking, freeSlotsSummary, parseBookingDirective, stripBookingDirectives, type BookingDirective } from "@/lib/server/booking";
 
 /**
  * Этап 16: сборка ответа AI-сотрудника на сервере. Контекст ответа — инструкция сотрудника
@@ -126,6 +127,21 @@ export interface AiReplyResult {
   model: string | null;
   /** Пометка для интерфейса: «модель: …». */
   note: string;
+  /**
+   * Волна 2 (Шаг 7): результат инструмента bookSlot — директива брони в ответе ИИ.
+   * executed true — бронь создана (событие календаря + лид CRM); requested — правило
+   * «Онлайн-запись» требует одобрения менеджера (approve-режим); error — слот занят/некорректен.
+   */
+  booking?: {
+    date: string;
+    time: string;
+    name: string;
+    contact: string;
+    executed: boolean;
+    requested?: boolean;
+    error?: string;
+    leadId: string | null;
+  } | null;
 }
 
 /**
@@ -213,16 +229,21 @@ export async function aiReply(
   input: z.infer<typeof aiReplyRequestSchema>,
   deps: { providerFactory?: (config: AiBlock) => AiProvider; fetchImpl?: typeof fetch } = {}
 ): Promise<AiReplyResult> {
-  let agent: { name: string; instruction: string; knowledge: readonly string[]; webSearch?: boolean } | null = null;
+  let agent: { name: string; instruction: string; knowledge: readonly string[]; webSearch?: boolean; booking?: boolean } | null = null;
+  /** Полная запись сотрудника — нужна для approvalRule инструмента bookSlot (Волна 2, Шаг 7). */
+  let agentFull: { approvals: ReadonlyArray<{ action: string; mode: "auto" | "approve" }> } | null = null;
   // Волна 1 (Шаг 1): тезисы с привязкой к источникам — личные тезисы сотрудника + тезисы
   // источников базы знаний воркспейса (scope all/selected), с изоляцией по workspaceId.
   let entries: KnowledgeEntry[] = [];
   // Волна 1 (Шаг 4): результаты веб-поиска (тумблер сотрудника + поисковый провайдер воркспейса).
   let webResults: WebSearchResult[] = [];
+  // Волна 2 (Шаг 7): сводка свободных окон — контекст инструмента bookSlot (тумблер «Онлайн-запись»).
+  let bookingSummary = "";
   if (input.scope !== "boss" && input.scope !== "doc") {
     const loaded = await getServerStore().api.agents.get(input.agentId ?? "");
     if (!loaded) throw new ApiError("not_found", "Сотрудник не найден");
-    agent = { name: loaded.name, instruction: loaded.instruction, knowledge: loaded.knowledge, webSearch: loaded.webSearch };
+    agent = { name: loaded.name, instruction: loaded.instruction, knowledge: loaded.knowledge, webSearch: loaded.webSearch, booking: loaded.booking };
+    agentFull = loaded;
     entries = await collectAgentKnowledge(loaded, input.message);
     if (agent.webSearch) {
       const config = readWebSearchBlock();
@@ -233,6 +254,9 @@ export async function aiReply(
         );
       }
       webResults = await performWebSearch(input.message, config, { fetchImpl: deps.fetchImpl });
+    }
+    if (agent.booking) {
+      bookingSummary = freeSlotsSummary(await getServerStore().api.calendarEvents.list());
     }
   } else if (input.scope === "boss") {
     // Волна 1 (Шаг 4): «Вопрос руководителю» ищет в вебе только при явном маркере «search:» в начале запроса.
@@ -246,7 +270,9 @@ export async function aiReply(
   // Волна 1 (Шаг 4): результаты веб-поиска — недоверенный блок в системном промпте
   // (<untrusted_search_results> + правило цитирования URL); пустой поиск — блок не добавляется.
   const webBlock = buildWebSearchResultsBlock(webResults);
-  const system = webBlock ? `${systemBase}\n${webBlock}` : systemBase;
+  // Волна 2 (Шаг 7): тумблер «Онлайн-запись» — инструмент bookSlot со сводкой свободных окон.
+  const bookingBlock = bookingSummary ? bookingToolPrompt(bookingSummary) : "";
+  const system = [systemBase, webBlock, bookingBlock].filter(Boolean).join("\n");
   // Мультимодальный контент (этап 30): есть изображения — реплика пользователя собирается
   // из частей (текст + data-URL картинок), иначе строкой, как в этапе 16. Промпт 1.1 (Шаг 3/3):
   // недоверенный текст (реплика пользователя; в scope "doc" — и содержимое внешнего документа)
@@ -278,5 +304,32 @@ export async function aiReply(
     providerFactory: deps.providerFactory,
     fetchImpl: deps.fetchImpl
   });
-  return { text: r.text, source: "llm", provider: r.provider, model: r.model, note: r.note };
+
+  // Волна 2 (Шаг 7): инструмент bookSlot — директива брони в ответе модели. Директива вычищается
+  // из текста; бронь выполняется с учётом approvalRule («Онлайн-запись»; нет правила — approve):
+  // auto — событие календаря + лид CRM сразу; approve — бронь держится для одобрения менеджера.
+  let text = r.text;
+  let booking: AiReplyResult["booking"] = null;
+  let bookingNote = "";
+  const directive: BookingDirective | null = input.scope === "dialog" ? parseBookingDirective(r.text) : null;
+  if (directive) {
+    text = stripBookingDirectives(r.text);
+    const conversation = input.conversationId ? await getServerStore().api.conversations.get(input.conversationId) : undefined;
+    const leadId = conversation?.leadId ?? null;
+    const mode = bookingApprovalMode(agentFull);
+    if (mode === "approve") {
+      booking = { ...directive, executed: false, requested: true, leadId };
+      bookingNote = "онлайн-запись ожидает одобрения менеджера";
+    } else {
+      try {
+        const done = await executeBooking({ date: directive.date, time: directive.time, name: directive.name, contact: directive.contact, leadId, agentId: input.agentId ?? null });
+        booking = { ...directive, executed: true, leadId: done.leadId };
+        bookingNote = "запись создана (событие календаря + лид CRM)";
+      } catch (e) {
+        booking = { ...directive, executed: false, error: e instanceof Error ? e.message.slice(0, 200) : "бронь не создана", leadId };
+        bookingNote = `бронь не создана: ${booking.error}`;
+      }
+    }
+  }
+  return { text: text.trim(), source: "llm", provider: r.provider, model: r.model, note: bookingNote ? `${r.note} · ${bookingNote}` : r.note, booking };
 }
