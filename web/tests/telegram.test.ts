@@ -269,10 +269,16 @@ describe("telegramPollTick (этап 22)", () => {
     expect(readTelegramBlock()?.lastError?.["bot1"]).toBeUndefined();
   });
 
-  it("webhook-транспорт честно не опрашивается (задел этапа 22)", async () => {
-    await freshState(tgBlock({ transport: "webhook" }));
-    const result = await telegramPollTick({ fetchImpl: fetchOf({ getUpdates: [] }) });
-    expect(result.errors["(общая)"]).toContain("webhook");
+  it("Волна 4, Шаг 14: бот с активным вебхуком (webhookUrl) опросником пропускается — getUpdates не вызывается", async () => {
+    const fetchImpl = fetchOf({ getUpdates: [] });
+    await freshState(tgBlock({ bots: [{ id: "bot1", name: "Бот продаж", token: TOKEN, webhookUrl: "https://app.example.com/api/hook/telegram/default/bot1", webhookSecret: "tgwh-secret", webhookSetAt: 1 }] }));
+    const result = await telegramPollTick({ fetchImpl });
+    expect(result.fetched).toBe(0);
+    expect(Object.keys(result.errors)).toHaveLength(0);
+    // getUpdates не вызван ни разу (опрос отключён при активном вебхуке: 409 Conflict).
+    expect((fetchImpl as unknown as ReturnType<typeof vi.fn>).mock.calls).toHaveLength(0);
+    // Курсор webhook-бота не пишется, lastOkAt не трогается — состояние видно по карточке бота.
+    expect(readTelegramBlock()?.cursors?.["bot1"]).toBeUndefined();
   });
 });
 
@@ -416,7 +422,7 @@ describe("маршруты /api/telegram/* (этап 22)", () => {
     const webhook = await settingsPut(jsonRequest({ transport: "webhook" }));
     expect(webhook.status).toBe(400);
     const body = (await webhook.json()) as { message: string };
-    expect(body.message).toContain("не реализован");
+    expect(body.message).toContain("Транспорт задаётся на боте");
   });
 
   it("POST /api/telegram/[id]/ai для несуществующего сообщения — 404; выключенный флаг — честная ошибка", async () => {

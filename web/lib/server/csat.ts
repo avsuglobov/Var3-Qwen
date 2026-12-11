@@ -4,7 +4,7 @@ import type { CsatRequest } from "@/lib/integrations/types";
 import { readMessengerBlock, readCsatBlock, readTelegramBlock, writeCsatBlock } from "@/lib/server/secrets";
 import { registerPublicRoute, currentWorkspaceOrDefault } from "@/lib/server/workspaces";
 import { isMessengerChannel, messengerConversationOf, sendMessengerMessage } from "@/lib/server/messenger";
-import { tgSendMessage } from "@/lib/server/telegram/api";
+import { tgAnswerCallbackQuery, tgEditMessageReplyMarkup, tgSendMessage, type TgCallbackQuery, type TgFetch } from "@/lib/server/telegram/api";
 import { getServerStore } from "@/lib/server/store";
 import type { Conversation } from "@/lib/schemas";
 
@@ -118,11 +118,65 @@ export async function createDialogCsatRequest(conversation: Conversation, origin
 }
 
 /**
- * Заявка на оценку закрытого сообщения Telegram + inline-кнопки 👍/👎 (url-кнопки Bot API
- * на /rate/<token>?score=…). Бот не найден — заявка всё равно создаётся (ссылка из
- * аналитики/диалогов работает), кнопки не отправляются — причина в lastError бота.
+ * Inline-кнопки мгновенной оценки (Волна 4, Шаг 14): callback_data «csat:<token>:<score>» —
+ * оценка ставится в 1 клик прямо в Telegram (без перехода на /rate/<token>). Короткая ссылка
+ * /rate/<token> остаётся рабочим запасным способом (веб-виджет, мессенджеры).
  */
-export async function createTelegramCsatRequest(tgItem: { id: string; botId: string; chatId: string; from: string; agentId?: string | null }, origin: string, deps: { fetchImpl?: typeof fetch } = {}): Promise<CsatRequest | null> {
+export function telegramCsatButtons(token: string): Array<Array<{ text: string; callback_data: string }>> {
+  return [
+    [1, 2, 3, 4, 5].map((score) => ({ text: `${score} ★`, callback_data: `csat:${token}:${score}` }))
+  ];
+}
+
+/** Разбор callback_data кнопки оценки: «csat:<token>:<score>»; null — формат не совпал. */
+export function parseCsatCallbackData(data: string | undefined): { token: string; score: number } | null {
+  if (!data) return null;
+  const parts = data.split(":");
+  if (parts.length !== 3 || parts[0] !== "csat") return null;
+  const token = parts[1] ?? "";
+  const score = Number(parts[2]);
+  if (!token || !Number.isInteger(score) || score < 1 || score > 5) return null;
+  return { token, score };
+}
+
+/**
+ * Обработка callback_query (Волна 4, Шаг 14): нажатие inline-кнопки оценки. Данные кнопки
+ * не формата csat — null (не наш callback, обработка не выполняется). Оценка сохраняется
+ * напрямую через submitCsatRating (одна заявка — одна оценка: повтор — «уже принята» без
+ * ошибки), клиент получает мгновенный ответ «Спасибо за оценку!» (answerCallbackQuery),
+ * кнопки снимаются с сообщения (editMessageReplyMarkup) — сообщение обновляется в чате.
+ * Ошибка Bot API не роняет оценку: она уже сохранена в блоке csat секретов.
+ */
+export async function handleCsatCallbackQuery(bot: { id: string; name: string; token: string }, callback: TgCallbackQuery, deps: { fetchImpl?: TgFetch } = {}): Promise<{ handled: boolean; score?: number; reason?: string }> {
+  const parsed = parseCsatCallbackData(callback.data);
+  if (!parsed) return { handled: false, reason: "не csat-кнопка" };
+  const chatId = callback.message?.chat?.id ?? null;
+  const messageId = callback.message?.message_id ?? null;
+  try {
+    await submitCsatRating(parsed.token, parsed.score);
+    await tgAnswerCallbackQuery(bot.token, callback.id, `Спасибо за оценку: ${parsed.score}/5!`, { fetchImpl: deps.fetchImpl });
+    if (chatId && messageId) await tgEditMessageReplyMarkup(bot.token, String(chatId), messageId, { fetchImpl: deps.fetchImpl });
+    return { handled: true, score: parsed.score };
+  } catch (e) {
+    // Честные ответы клиенту: неизвестный токен / уже оценено; остальное — общая формулировка.
+    const message = e instanceof Error ? e.message : "";
+    const text = message.includes("не найдена") ? "Ссылка оценки устарела" : message.includes("уже принята") ? "Оценка уже принята — спасибо!" : "Не удалось принять оценку";
+    try {
+      await tgAnswerCallbackQuery(bot.token, callback.id, text, { fetchImpl: deps.fetchImpl });
+    } catch {
+      /* Bot API недоступен — оценка уже сохранена или честно отклонена, повтор не требуется */
+    }
+    return { handled: false, reason: text };
+  }
+}
+
+/**
+ * Заявка на оценку закрытого сообщения Telegram + inline-кнопки мгновенной оценки
+ * (callback_data, Волна 4, Шаг 14 — оценка в 1 клик без выхода из чата). Бот не найден —
+ * заявка всё равно создаётся (ссылка из аналитики/диалогов работает), кнопки не
+ * отправляются — причина в lastError бота.
+ */
+export async function createTelegramCsatRequest(tgItem: { id: string; botId: string; chatId: string; from: string; agentId?: string | null }, origin: string, deps: { fetchImpl?: TgFetch } = {}): Promise<CsatRequest | null> {
   const existing = listCsatRequests().find((r) => r.tgMessageId === tgItem.id);
   if (existing) return null;
   const agent = tgItem.agentId ? await getServerStore().api.agents.get(tgItem.agentId) : undefined;
@@ -147,14 +201,7 @@ export async function createTelegramCsatRequest(tgItem: { id: string; botId: str
         tgItem.chatId,
         "Спасибо за обращение! Оцените, пожалуйста, качество поддержки:",
         { fetchImpl: deps.fetchImpl },
-        {
-          buttons: [
-            [
-              { text: "👍 Понравилось", url: `${origin}/rate/${request.token}?score=5` },
-              { text: "👎 Не понравилось", url: `${origin}/rate/${request.token}?score=1` }
-            ]
-          ]
-        }
+        { buttons: telegramCsatButtons(request.token) }
       );
     } catch {
       /* ошибка отправки видна в lastError бота при следующем опросе — заявку не откатываем */

@@ -274,7 +274,7 @@ describe("волна 3, шаг 9: Telegram — inline-кнопки оценки"
     ...over
   });
 
-  it("закрытие сообщения Telegram отправляет sendMessage с inline_keyboard 👍/👎 на /rate/<token>", async () => {
+  it("закрытие сообщения Telegram отправляет sendMessage с inline_keyboard callback_data csat:<token>:<score> (Волна 4, Шаг 14)", async () => {
     writeTelegramBlock(tgBlock());
     const calls: Array<{ method: string; body: Record<string, unknown> }> = [];
     const fetchStub = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
@@ -285,10 +285,12 @@ describe("волна 3, шаг 9: Telegram — inline-кнопки оценки"
     expect(request).not.toBeNull();
     expect(request!.channel).toBe("telegram");
     expect(calls).toHaveLength(1);
-    const markup = calls[0]!.body.reply_markup as { inline_keyboard: Array<Array<{ text: string; url: string }>> };
-    expect(markup.inline_keyboard[0]).toHaveLength(2);
-    expect(markup.inline_keyboard[0][0].url).toBe(`https://app.example.com/rate/${request!.token}?score=5`);
-    expect(markup.inline_keyboard[0][1].url).toBe(`https://app.example.com/rate/${request!.token}?score=1`);
+    const markup = calls[0]!.body.reply_markup as { inline_keyboard: Array<Array<{ text: string; callback_data: string }>> };
+    expect(markup.inline_keyboard[0]).toHaveLength(5);
+    expect(markup.inline_keyboard[0][0]).toEqual({ text: "1 ★", callback_data: `csat:${request!.token}:1` });
+    expect(markup.inline_keyboard[0][4]).toEqual({ text: "5 ★", callback_data: `csat:${request!.token}:5` });
+    // Короткая ссылка /rate/<token> остаётся запасным способом (регистрация в реестре публичных маршрутов).
+    expect(request!.token.startsWith("rt-")).toBe(true);
     // Дедуп: повторное закрытие того же сообщения не спамит кнопками.
     const again = await createTelegramCsatRequest({ id: "tg-abc123", botId: "bot-1", chatId: "100200300", from: "Клиент из чата" }, "https://app.example.com", { fetchImpl: fetchStub as typeof fetch });
     expect(again).toBeNull();

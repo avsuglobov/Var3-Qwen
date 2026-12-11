@@ -24,10 +24,14 @@ function strField(body: Record<string, unknown>, key: string, max: number, requi
   return value;
 }
 
-/** Бот для клиента: токен заменён маской. */
-function maskedBot(bot: { id: string; name: string; token: string; botUsername?: string }) {
-  const { token, ...rest } = bot;
-  return { ...rest, tokenMask: maskSecret(token) };
+/** Бот для клиента: токен и секрет вебхука заменены маской (Волна 4, Шаг 14); webhookUrl — не секрет, остаётся. */
+function maskedBot(bot: { id: string; name: string; token: string; botUsername?: string; webhookUrl?: string; webhookSecret?: string; webhookSetAt?: number }) {
+  const { token, webhookSecret, ...rest } = bot;
+  return {
+    ...rest,
+    tokenMask: maskSecret(token),
+    ...(webhookSecret ? { webhookSecretMask: maskSecret(webhookSecret) } : {})
+  };
 }
 
 /** GET /api/telegram/bots — список ботов (маски), настройки опроса, флаги AI и последняя ошибка. */

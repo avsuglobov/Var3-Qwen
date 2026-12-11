@@ -9,17 +9,21 @@ import {
   useSaveTgSettings,
   useTestTgBot,
   useTgBots,
+  useTgWebhook,
   useUpdateTgBot,
   type TgBotView,
   type TgTestResult
 } from "@/lib/api/hooks";
 
 /**
- * Вкладка «Telegram» в Настройках (этап 22): боты Bot API (токен — только маской, пустое
- * поле = «оставить сохранённый», максимум 3 — решение пользователя), интервал фонового
- * опроса (5–600 с, дефолт 10 с), «Проверить соединение» (getMe, честный результат,
- * сохраняет @username бота), фиче-флаги AI-функций (все три включены по умолчанию —
- * решение пользователя), последняя ошибка опроса. Изменения доступны администратору;
+ * Вкладка «Telegram» в Настройках (этап 22; Волна 4, Шаг 14): боты Bot API (токен — только
+ * маской, пустое поле = «оставить сохранённый», максимум 3 — решение пользователя), интервал
+ * фонового опроса (5–600 с, дефолт 10 с), «Проверить соединение» (getMe, честный результат,
+ * сохраняет @username бота), фиче-флаги AI-функций (все три включены по умолчанию — решение
+ * пользователя), последняя ошибка опроса, webhook-транспорт на бота: «Установить вебхук»
+ * (setWebhook с секретом; входящий маршрут проверяет X-Telegram-Bot-Api-Secret-Token) и
+ * «Снять вебхук» (deleteWebhook); long polling остаётся fallback для локальной разработки
+ * без HTTPS. Изменения доступны администратору;
  * на сервере маршруты проверяют роль сами.
  */
 
@@ -38,12 +42,14 @@ export function TelegramSettingsTab() {
   const updateBot = useUpdateTgBot();
   const deleteBot = useDeleteTgBot();
   const testBot = useTestTgBot();
+  const webhook = useTgWebhook();
   const saveSettings = useSaveTgSettings();
   const [form, setForm] = useState<BotForm>(EMPTY_FORM);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [intervalSec, setIntervalSec] = useState<string>("10");
   const [feedback, setFeedback] = useState<{ text: string; kind: "status" | "alert" }>({ text: "", kind: "status" });
   const [testResult, setTestResult] = useState<Record<string, TgTestResult>>({});
+  const [hookUrl, setHookUrl] = useState<Record<string, string>>({});
 
   if (botsQ.isPending) {
     return <p className="text-[13px] text-muted-foreground" aria-busy="true">Загрузка ботов Telegram…</p>;
@@ -94,6 +100,26 @@ export function TelegramSettingsTab() {
     });
   };
 
+  /** Волна 4 (Шаг 14): установка/снятие webhook бота (setWebhook/deleteWebhook Bot API). */
+  const toggleWebhook = (bot: TgBotView, action: "set" | "delete"): void => {
+    setFeedback({ text: action === "set" ? "Установка вебхука…" : "Снятие вебхука…", kind: "status" });
+    webhook.mutate(
+      { id: bot.id, action, url: hookUrl[bot.id]?.trim() || undefined },
+      {
+        onSuccess: (res) => {
+          setHookUrl((p) => ({ ...p, [bot.id]: "" }));
+          setFeedback({
+            text: res.mode === "webhook"
+              ? `Вебхук установлен: ${res.hookPath ?? bot.webhookUrl ?? ""} — апдейты приходят без опроса`
+              : "Вебхук снят — бот снова работает через long polling",
+            kind: "status"
+          });
+        },
+        onError: (e) => setFeedback({ text: e.message, kind: "alert" })
+      }
+    );
+  };
+
   const saveInterval = (): void => {
     saveSettings.mutate(
       { pollIntervalSec: Number(intervalValue) || state.pollIntervalSec },
@@ -141,6 +167,29 @@ export function TelegramSettingsTab() {
                   {testResult[b.id].message}
                 </p>
               ) : null}
+              {/* Волна 4 (Шаг 14): webhook-транспорт бота — входящий маршрут /api/hook/telegram/<workspaceId>/<botId>. */}
+              <div className="mt-2 space-y-1.5 border-t border-border pt-2" data-testid={`settings-tg-webhook-${b.id}`}>
+                <div className="text-xs font-medium">Webhook-транспорт</div>
+                {b.webhookUrl ? (
+                  <p className="text-xs text-muted-foreground" data-testid={`settings-tg-webhook-url-${b.id}`}>
+                    Активен: <span className="break-all">{b.webhookUrl}</span>
+                  </p>
+                ) : (
+                  <input className={`${FIELD} text-xs`} type="url" placeholder="https://ваш-домен/api/hook/telegram/&lt;workspaceId&gt;/&lt;botId&gt;" aria-label={`URL вебхука для ${b.name}`} value={hookUrl[b.id] ?? ""} onChange={(e) => setHookUrl((p) => ({ ...p, [b.id]: e.target.value }))} data-testid={`settings-tg-webhook-input-${b.id}`} />
+                )}
+                <div className="flex flex-wrap gap-1.5">
+                  {!b.webhookUrl ? (
+                    <Button size="sm" variant="secondary" data-testid={`settings-tg-webhook-set-${b.id}`} onClick={() => toggleWebhook(b, "set")} disabled={webhook.isPending}>Установить вебхук</Button>
+                  ) : (
+                    <Button size="sm" variant="secondary" data-testid={`settings-tg-webhook-delete-${b.id}`} onClick={() => toggleWebhook(b, "delete")} disabled={webhook.isPending}>Снять вебхук</Button>
+                  )}
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  {b.webhookUrl
+                    ? "Апдейты приходят на входящий маршрут приложения; опрос бота отключён (getUpdates при активном вебхуке запрещён Telegram)."
+                    : "Требуется публичный https-домен (требование Telegram). Локально без HTTPS бот работает через long polling — fallback сохранён."}
+                </p>
+              </div>
             </li>
           ))}
         </ul>
@@ -175,7 +224,7 @@ export function TelegramSettingsTab() {
         </div>
         <p className="text-xs text-muted-foreground">
           Первый запуск бота начинает с новых сообщений — накопившаяся история в CRM не заливается. Новые сообщения подгружаются
-          автоматически; приём сообщений через webhook появится позже.
+          автоматически; боевой режим — webhook на боте выше, локальная разработка без HTTPS — long polling (fallback сохранён).
         </p>
       </div>
 

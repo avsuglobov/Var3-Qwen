@@ -50,6 +50,18 @@ export interface TgUpdate {
   message?: TgMessage;
   edited_message?: TgMessage;
   channel_post?: TgMessage;
+  /** Волна 4 (Шаг 14): нажатие inline-кнопки с callback_data (мгновенный CSAT). */
+  callback_query?: TgCallbackQuery;
+}
+
+/** Callback-запрос Bot API (Волна 4, Шаг 14): нажатие inline-кнопки с callback_data. */
+export interface TgCallbackQuery {
+  id: string;
+  from?: TgUser;
+  /** Данные кнопки; у url-кнопок поля нет. */
+  data?: string;
+  /** Сообщение, к которому была прикреплена кнопка (для снятия клавиатуры). */
+  message?: { message_id: number; chat?: { id: number } };
 }
 
 export interface TgFile {
@@ -105,20 +117,29 @@ export async function tgGetMe(token: string, deps: { fetchImpl?: TgFetch } = {})
  * request» честно пробрасывается — два опросника одного токена запрещены Telegram.
  */
 export async function tgGetUpdates(token: string, offset: number | null, timeoutSec = 0, deps: { fetchImpl?: TgFetch } = {}): Promise<TgUpdate[]> {
-  const params: Record<string, unknown> = { timeout: timeoutSec, allowed_updates: ["message", "edited_message", "channel_post"] };
+  const params: Record<string, unknown> = { timeout: timeoutSec, allowed_updates: ["message", "edited_message", "channel_post", "callback_query"] };
   if (offset !== null) params.offset = offset;
   return telegramCall<TgUpdate[]>(token, "getUpdates", params, deps);
 }
 
-/** Кнопка inline-клавиатуры Bot API с URL (CSAT-оценка, Волна 3, Шаг 9). */
+/** Кнопка inline-клавиатуры Bot API с URL (запасной способ оценки, Волна 3, Шаг 9). */
 export interface TgUrlButton {
   text: string;
   url: string;
 }
 
+/** Кнопка inline-клавиатуры с callback_data (мгновенный CSAT, Волна 4, Шаг 14). */
+export interface TgCallbackButton {
+  text: string;
+  callback_data: string;
+}
+
+/** Inline-кнопка: url или callback_data. */
+export type TgInlineButton = TgUrlButton | TgCallbackButton;
+
 /** sendMessage: исходящее сообщение; возвращает message_id отправленного. Текст ≤4096 знаков (лимит Telegram).
-    opts.buttons — inline-клавиатура с url-кнопками (оценка после закрытия диалога). */
-export async function tgSendMessage(token: string, chatId: string, text: string, deps: { fetchImpl?: TgFetch } = {}, opts: { buttons?: TgUrlButton[][] } = {}): Promise<{ message_id: number }> {
+    opts.buttons — inline-клавиатура (url- и callback-кнопки, оценка после закрытия диалога). */
+export async function tgSendMessage(token: string, chatId: string, text: string, deps: { fetchImpl?: TgFetch } = {}, opts: { buttons?: TgInlineButton[][] } = {}): Promise<{ message_id: number }> {
   if (!text.trim()) throw new ApiError("validation", "Текст сообщения пуст — Telegram не принимает пустые сообщения");
   return telegramCall<{ message_id: number }>(
     token,
@@ -135,6 +156,44 @@ export async function tgSendMessage(token: string, chatId: string, text: string,
 /** getFile: путь к файлу на серверах Telegram (без содержимого). */
 export async function tgGetFile(token: string, fileId: string, deps: { fetchImpl?: TgFetch } = {}): Promise<TgFile> {
   return telegramCall<TgFile>(token, "getFile", { file_id: fileId }, deps);
+}
+
+/* ------------------------------------------------- webhook и callback_query (Волна 4, Шаг 14) */
+
+/**
+ * setWebhook: переводит бота на webhook-транспорт — Telegram начнёт слать апдейты на url
+ * (обязателен HTTPS). secret_token — секрет для заголовка X-Telegram-Bot-Api-Secret-Token
+ * (1–256 знаков A-Z, a-z, 0-9, _ и -). allowed_updates — те же типы, что у опросника,
+ * плюс callback_query. drop_pending_updates: true — накопившаяся очередь старых апдейтов
+ * в CRM не заливается (тот же принцип «с новых сообщений», что у первого тика опроса).
+ */
+export async function tgSetWebhook(token: string, url: string, secretToken: string, deps: { fetchImpl?: TgFetch } = {}): Promise<true> {
+  return telegramCall<true>(
+    token,
+    "setWebhook",
+    {
+      url,
+      secret_token: secretToken,
+      drop_pending_updates: true,
+      allowed_updates: ["message", "edited_message", "channel_post", "callback_query"]
+    },
+    deps
+  );
+}
+
+/** deleteWebhook: снятие вебхука — бот возвращается к long polling (drop_pending_updates — по тем же причинам). */
+export async function tgDeleteWebhook(token: string, deps: { fetchImpl?: TgFetch } = {}): Promise<true> {
+  return telegramCall<true>(token, "deleteWebhook", { drop_pending_updates: true }, deps);
+}
+
+/** answerCallbackQuery: мгновенный ответ на нажатие inline-кнопки (всплывающее уведомление в чате). */
+export async function tgAnswerCallbackQuery(token: string, callbackQueryId: string, text: string, deps: { fetchImpl?: TgFetch } = {}): Promise<true> {
+  return telegramCall<true>(token, "answerCallbackQuery", { callback_query_id: callbackQueryId, text: text.slice(0, 200) }, deps);
+}
+
+/** editMessageReplyMarkup: снятие inline-клавиатуры с сообщения (кнопка оценки — одна заявка, одна оценка). */
+export async function tgEditMessageReplyMarkup(token: string, chatId: string, messageId: number, deps: { fetchImpl?: TgFetch } = {}): Promise<true> {
+  return telegramCall<true>(token, "editMessageReplyMarkup", { chat_id: chatId, message_id: messageId, reply_markup: { inline_keyboard: [] } }, deps);
 }
 
 /** Скачивание содержимого файла: https://api.telegram.org/file/bot<token>/<file_path>. */

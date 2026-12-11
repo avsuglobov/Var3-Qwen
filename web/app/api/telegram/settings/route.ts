@@ -7,8 +7,9 @@ import { readTelegramBlock, writeTelegramBlock } from "@/lib/server/secrets";
 /**
  * Настройки Telegram-канала (этап 22, админ): интервал фонового опроса (5–600 с, дефолт 10 с),
  * фиче-флаги AI-функций (решение пользователя: все три включены, каждую можно выключить),
- * транспорт. Транспорт webhook принимается только как задел: при выборе в этапе 22 возвращает
- * честную ошибку — загрузчик его не реализовал (long polling остаётся).
+ * транспорт. Волна 4 (Шаг 14): webhook задаётся на уровне бота (кнопка «Установить вебхук»,
+ * POST /api/telegram/bots/<id>/webhook, входящий маршрут /api/hook/telegram/<workspaceId>/<botId>);
+ * здесь принимается только long-polling (fallback для локальной разработки без HTTPS).
  */
 
 export async function GET(req: Request) {
@@ -41,11 +42,10 @@ export async function PUT(req: Request) {
       next.aiFlags = parsed.data;
     }
     if (body["transport"] !== undefined) {
-      if (body["transport"] === "webhook") {
-        throw new ApiError("validation", "Транспорт webhook ещё не реализован (задел этапа 22) — используется long polling");
-      }
+      // Волна 4 (Шаг 14): webhook задаётся на уровне каждого бота (кнопка «Установить вебхук»,
+      // POST /api/telegram/bots/<id>/webhook); поле transport в блоке осталось для совместимости.
       if (body["transport"] !== "long-polling") {
-        throw new ApiError("validation", "Транспорт должен быть long-polling (webhook появится позже)");
+        throw new ApiError("validation", "Транспорт задаётся на боте: long polling — по умолчанию, webhook — кнопкой «Установить вебхук» у бота");
       }
       next.transport = "long-polling";
     }

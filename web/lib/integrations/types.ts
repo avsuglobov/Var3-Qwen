@@ -369,7 +369,17 @@ export const telegramBotSchema = z.object({
   /** Токен бота из @BotFather; в браузер не уходит никогда — только маска maskSecret(). */
   token: z.string().min(10).max(200),
   /** @username бота — заполняется автоматически при «Проверить соединение» (getMe); у старых записей поля нет. */
-  botUsername: z.string().max(120).optional()
+  botUsername: z.string().max(120).optional(),
+  /**
+   * Волна 4 (Шаг 14): webhook-транспорт. webhookUrl — адрес, переданный в setWebhook
+   * (устанавливается кнопкой в Настройках → Telegram); поле есть — бот принимает апдейты
+   * вебхуком, опросник его пропускает (getUpdates при активном вебхуке запрещён Telegram).
+   * webhookSecret — проверка заголовка X-Telegram-Bot-Api-Secret-Token (timing-safe),
+   * генерируется при установке и уходит в setWebhook секретом. webhookSetAt — момент установки.
+   */
+  webhookUrl: z.string().max(500).optional(),
+  webhookSecret: z.string().max(120).optional(),
+  webhookSetAt: z.number().int().optional()
 });
 export type TelegramBot = z.infer<typeof telegramBotSchema>;
 
@@ -385,8 +395,10 @@ export type TelegramAiFlags = z.infer<typeof telegramAiFlagsSchema>;
 export const telegramCursorSchema = z.object({ offset: z.number().int().min(0) });
 
 /**
- * Транспорт входящих (этап 22, решение пользователя): long polling — реализован; webhook —
- * только в схеме и настройках как задел, при выборе даёт честную ошибку (не реализован в 22).
+ * Транспорт входящих (этап 22; актуализация Волны 4, Шаг 14): long polling — основной режим
+ * для локальной разработки без HTTPS; webhook — на уровне каждого бота (webhookUrl бота
+ * устанавливается кнопкой setWebhook, входящий маршрут /api/hook/telegram/<workspaceId>/<botId>).
+ * Поле transport сохраняется для совместимости настроек; фактический режим определяет webhookUrl бота.
  */
 export const telegramTransportSchema = z.enum(["long-polling", "webhook"]);
 

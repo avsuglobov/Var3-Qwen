@@ -69,6 +69,17 @@ export function TelegramDetail({ message, onBack }: { message: TgMessage; onBack
     );
   };
 
+  /** Волна 4 (Шаг 14): одобрение черновика авто-ответа ИИ (правило «Ответ клиенту» в режиме approve). */
+  const approveDraft = () => {
+    tgReply.mutate(
+      { id: message.id, approve: true },
+      {
+        onSuccess: (res) => setFeedback(`Черновик одобрен и отправлен в чат ${res.to}`),
+        onError: (e) => setFeedback(e.message)
+      }
+    );
+  };
+
   return (
     <Card data-testid="tg-card">
       <CardContent className="space-y-4">
@@ -216,6 +227,18 @@ export function TelegramDetail({ message, onBack }: { message: TgMessage; onBack
           <Button variant="secondary" data-testid="tg-ai-draft" onClick={() => runAi("draft")} disabled={tgAi.isPending}>Черновик ответа</Button>
         </div>
         {aiNote ? <p className="text-xs text-muted-foreground" data-testid="tg-ai-note">{aiNote}</p> : null}
+
+        {/* Волна 4 (Шаг 14): черновик авто-ответа ИИ (правило «Ответ клиенту» в режиме approve) —
+            ожидает одобрения менеджера; кнопка отправляет текст черновика клиенту через бота. */}
+        {message.aiDraft ? (
+          <div className="space-y-2 rounded-sm border border-border bg-muted/40 p-3" data-testid="tg-ai-draft-block">
+            <div className="text-xs font-medium">Черновик ответа ИИ — ожидает одобрения менеджера</div>
+            <div className="max-h-40 overflow-auto whitespace-pre-wrap text-sm" data-testid="tg-ai-draft">{message.aiDraft}</div>
+            <Button size="sm" data-testid="tg-approve-draft" onClick={approveDraft} disabled={tgReply.isPending}>
+              {tgReply.isPending ? "Отправляю…" : "Одобрить и отправить"}
+            </Button>
+          </div>
+        ) : null}
 
         <div className="space-y-2">
           <label className="text-sm text-muted-foreground" htmlFor="tg-reply">Ответ (через бота)</label>

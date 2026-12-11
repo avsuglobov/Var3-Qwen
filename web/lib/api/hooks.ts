@@ -726,12 +726,16 @@ export function useMailReply() {
 
 /* ------------------------------------------------------------ Telegram (этап 22) */
 
-/** Бот Telegram, как его отдаёт сервер: токен заменён маской tokenMask. */
+/** Бот Telegram, как его отдаёт сервер: токен и секрет вебхука заменены масками. */
 export interface TgBotView {
   id: string;
   name: string;
   botUsername?: string;
   tokenMask: string;
+  /** Волна 4 (Шаг 14): webhook-транспорт — адрес установлен через setWebhook; поле есть — опросник бот не опрашивает. */
+  webhookUrl?: string;
+  webhookSecretMask?: string;
+  webhookSetAt?: number;
 }
 
 export interface TgBotsState {
@@ -797,6 +801,19 @@ export function useTestTgBot() {
   });
 }
 
+/** Волна 4 (Шаг 14): установка/снятие webhook бота (setWebhook/deleteWebhook Bot API). */
+export function useTgWebhook() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, action, url }: { id: string; action: "set" | "delete"; url?: string }) =>
+      integrationFetch<{ ok: boolean; mode: "webhook" | "long-polling"; hookPath?: string; bot: TgBotView }>(
+        `/api/telegram/bots/${encodeURIComponent(id)}/webhook`,
+        { method: "POST", body: JSON.stringify({ action, ...(url ? { url } : {}) }) }
+      ),
+    onSettled: () => void qc.invalidateQueries({ queryKey: ["tgBots"] })
+  });
+}
+
 export function useSaveTgSettings() {
   const qc = useQueryClient();
   return useMutation({
@@ -850,8 +867,8 @@ export function useUpdateTgMessage() {
 export function useTgReply() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, text }: { id: string; text: string }) =>
-      integrationFetch<{ ok: boolean; to: string }>(`/api/telegram/${encodeURIComponent(id)}/reply`, { method: "POST", body: JSON.stringify({ text }) }),
+    mutationFn: ({ id, text, approve }: { id: string; text?: string; approve?: boolean }) =>
+      integrationFetch<{ ok: boolean; to: string }>(`/api/telegram/${encodeURIComponent(id)}/reply`, { method: "POST", body: JSON.stringify({ ...(approve ? { approve: true } : { text }) }) }),
     onSettled: () => void qc.invalidateQueries({ queryKey: qk.tgMessages })
   });
 }

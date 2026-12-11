@@ -2,7 +2,7 @@ import { ApiError } from "@/lib/api/types";
 import { MAX_TG_ATTACHMENT_BYTES, MAX_TG_ATTACHMENTS } from "@/lib/schemas";
 import type { TelegramBot } from "@/lib/integrations/types";
 import type { ChannelAttachment, ChannelIncoming, IncomingChannelMessage } from "@/lib/server/channels/types";
-import { tgDownloadFile, tgGetFile, tgGetUpdates, tgSendMessage, type TgFetch, type TgMessage, type TgUpdate } from "@/lib/server/telegram/api";
+import { tgDownloadFile, tgGetFile, tgGetUpdates, tgSendMessage, type TgCallbackQuery, type TgFetch, type TgMessage, type TgUpdate } from "@/lib/server/telegram/api";
 import { tgOutboundCheck, tgOutboundRecord } from "@/lib/server/telegram/outbound";
 
 /**
@@ -70,38 +70,51 @@ export function tgMessageOf(update: TgUpdate): TgMessage | null {
   return update.message ?? update.channel_post ?? null;
 }
 
-/** Загрузка новых апдейтов бота по offset-курсору (offset = update_id последнего + 1). Медиа скачиваются в потоке (≤10 МБ каждое, крупнее — метаданные). */
-export async function tgFetchIncoming(bot: TelegramBot, offset: number | null, fetchImpl?: TgFetch): Promise<ChannelIncoming> {
+/** Конвертация одного апдейта в общий формат канала (медиа скачиваются в потоке, ≤10 МБ). callback_query и edited_message — null (обрабатываются другим кодом). Волна 4 (Шаг 14): используется и опросником, и webhook-маршрутом. */
+export async function tgIncomingOfUpdate(bot: TelegramBot, update: TgUpdate, fetchImpl?: TgFetch): Promise<IncomingChannelMessage | null> {
+  const msg = tgMessageOf(update);
+  if (!msg) return null;
+  const sender = senderName(msg);
+  const text = (msg.text ?? msg.caption ?? "").trim();
+  return {
+    externalId: `${msg.chat.id}:${msg.message_id}`,
+    from: String(msg.chat.id),
+    fromName: sender.name,
+    subject: null,
+    date: msg.date * 1000,
+    text: text.length > MAX_TG_TEXT ? `${text.slice(0, MAX_TG_TEXT - 1)}…` : text || null,
+    attachments: await attachmentsOf(bot, msg, fetchImpl),
+    meta: {
+      botId: bot.id,
+      chatType: msg.chat.type,
+      username: sender.username ?? "",
+      messageId: String(msg.message_id),
+      updateId: update.update_id,
+      // Телефон из contact-сообщения — третья ступень сопоставления с лидами (решение этапа 22).
+      phone: msg.contact?.phone_number ?? "",
+      // Сообщения самих ботов (is_bot) в инбокс не попадают (ingest.ts пропускает).
+      isBot: msg.from?.is_bot === true ? 1 : 0
+    }
+  };
+}
+
+/** Загрузка новых апдейтов бота по offset-курсору (offset = update_id последнего + 1). Медиа скачиваются в потоке (≤10 МБ каждое, крупнее — метаданные). Волна 4 (Шаг 14): callback_query (нажатия inline-кнопок) возвращаются в поле callbacks — опросник передаёт их обработчику CSAT. */
+export async function tgFetchIncoming(bot: TelegramBot, offset: number | null, fetchImpl?: TgFetch): Promise<ChannelIncoming & { callbacks: TgCallbackQuery[] }> {
   const updates = await tgGetUpdates(bot.token, offset, 0, { fetchImpl });
   const messages: IncomingChannelMessage[] = [];
+  const callbacks: TgCallbackQuery[] = [];
   for (const update of updates) {
-    const msg = tgMessageOf(update);
-    if (!msg) continue;
-    const sender = senderName(msg);
-    const text = (msg.text ?? msg.caption ?? "").trim();
-    messages.push({
-      externalId: `${msg.chat.id}:${msg.message_id}`,
-      from: String(msg.chat.id),
-      fromName: sender.name,
-      subject: null,
-      date: msg.date * 1000,
-      text: text.length > MAX_TG_TEXT ? `${text.slice(0, MAX_TG_TEXT - 1)}…` : text || null,
-      attachments: await attachmentsOf(bot, msg, fetchImpl),
-      meta: {
-        botId: bot.id,
-        chatType: msg.chat.type,
-        username: sender.username ?? "",
-        messageId: String(msg.message_id),
-        updateId: update.update_id,
-        // Телефон из contact-сообщения — третья ступень сопоставления с лидами (решение этапа 22).
-        phone: msg.contact?.phone_number ?? "",
-        // Сообщения самих ботов (is_bot) в инбокс не попадают (ingest.ts пропускает).
-        isBot: msg.from?.is_bot === true ? 1 : 0
-      }
-    });
+    const incoming = await tgIncomingOfUpdate(bot, update, fetchImpl);
+    if (!incoming) {
+      // Волна 4 (Шаг 14): callback_query — нажатие inline-кнопки (CSAT в 1 клик); сообщения
+      // не создаётся — апдейт отдаётся обработчику callback_query целиком.
+      if (update.callback_query) callbacks.push(update.callback_query);
+      continue;
+    }
+    messages.push(incoming);
   }
   const cursor = updates.length > 0 ? updates[updates.length - 1].update_id + 1 : null;
-  return { messages, cursor };
+  return { messages, cursor, callbacks };
 }
 
 /**

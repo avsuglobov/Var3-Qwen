@@ -419,6 +419,8 @@ export const tgMessageSchema = z.object({
   category: mailCategory.nullish(),
   /** Источник классификации: "llm" или "scripted" (честная пометка, как в этапах 16/21). */
   categorySource: optText,
+  /** Волна 4 (Шаг 14): черновик авто-ответа ИИ, ожидающий одобрения менеджера (правило «Ответ клиенту» в режиме approve); null — черновика нет. */
+  aiDraft: optText,
   /** Медиа: фото (крупнейший размер), документы, голос — до 10 шт., каждое ≤10 МБ в blob (крупнее — только метаданные). */
   attachments: z.array(mailAttachmentSchema).max(MAX_TG_ATTACHMENTS)
 });
