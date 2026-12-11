@@ -1,6 +1,7 @@
-# CI (Промпт 3.1, Этап 3 — Шаг 1/2): каждый коммит и PR в main проходит
-#  1) quality-and-tests — typecheck + lint + vitest (включая postgres-tenancy.test.ts на
-#     реальном PostgreSQL 16 из services) + check:colors + eval:ai --dry-run + прод-сборка;
+# CI (Промпт 3.1, Этап 3; актуализация Волны 4, Шаг 13): каждый коммит и PR в main проходит
+#  1) quality-and-tests — typecheck + lint + vitest (полный набор suites, включая csat,
+#     audit-log, multimodal-attachments и postgres-tenancy.test.ts на реальном PostgreSQL 16
+#     из services) + check:colors + eval:ai --dry-run + прод-сборка;
 #  2) security-e2e — наборы безопасности R4 / R4b / R5 в Chromium (Playwright).
 # UI-регрессии смотрит отдельный workflow ui-audit.yml.
 name: CI
