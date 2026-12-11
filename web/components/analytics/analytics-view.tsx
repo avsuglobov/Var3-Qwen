@@ -17,6 +17,7 @@ import { useAgents, useCsatStats, useReportsSettings, useSendReportNow, useSetRe
 import { funnelBarTone } from "@/lib/selectors/sales";
 import { nowTime } from "@/lib/selectors/dialogs";
 import { PercentWithSample } from "@/components/analytics/percent-with-sample";
+import { AiEffectivenessSection } from "@/components/analytics/ai-effectiveness";
 import { useConversations, useLeads } from "@/lib/api/hooks";
 import { cn } from "@/lib/utils";
 
@@ -249,6 +250,8 @@ export function AnalyticsView() {
       </div>
 
       <SalesSection leads={leads} convs={convsQ.data ?? []} agents={agentsQ.data ?? []} />
+      {/* Волна 4 (Шаг 16): метрики эффективности ИИ — FRT, передачи, конверсия в запись, CSAT */}
+      <AiEffectivenessSection />
       <CsatSection stats={csatQ.data} isLoading={csatQ.isPending} error={csatQ.isError ? csatQ.error.message : null} onRetry={() => void csatQ.refetch()} />
       <ReportsSection
         reports={reportsQ.data}

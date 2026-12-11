@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getApi } from "@/lib/api";
 import type { IntegrationRun, IntegrationStatus } from "@/lib/integrations/types";
+import type { AiEffectiveness, AiPeriodDays } from "@/lib/selectors/ai-analytics";
 import type { Agent, CompanyProfile, Conversation, Course, Document, Lead, OnboardingStep, Task, WorkflowRule } from "@/lib/schemas";
 
 /** Ключи запросов. Все данные приходят через интерфейс Api (localStorage сейчас, REST потом). */
@@ -1028,6 +1029,13 @@ export interface CsatStatsResponse {
 /** Статистика «Качество обслуживания (CSAT)» (Аналитика → карточка «CSAT»). */
 export const useCsatStats = () =>
   useQuery({ queryKey: ["csat-stats"], queryFn: () => integrationFetch<CsatStatsResponse>("/api/analytics/csat") });
+
+/** «Эффективность ИИ» (Аналитика, Волна 4, Шаг 16): FRT, передачи человеку, конверсия в запись, CSAT. */
+export const useAiAnalytics = (days: AiPeriodDays) =>
+  useQuery({
+    queryKey: ["ai-analytics", days],
+    queryFn: () => integrationFetch<AiEffectiveness>(`/api/analytics/ai?days=${days === 0 ? "all" : days}`)
+  });
 
 /** Записи журнала аудита действий (Настройки → Безопасность; только admin, только чтение). */
 export function useAuditLog(params: { action: string; actor: string }) {
