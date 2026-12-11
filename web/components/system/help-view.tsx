@@ -3,14 +3,13 @@
 import { BookOpen, Mail, MessageCircle, Send } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { PageHeader } from "@/components/layout/page-header";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { useIntegrationRuns, useIntegrations } from "@/lib/api/hooks";
 import { requestAiReply } from "@/lib/ai-client";
 import { adapterOf } from "@/lib/integrations/adapters";
 import { HELP_INITIAL, HELP_WHO, integrationRunStateText, integrationRunStateTone } from "@/lib/selectors/system";
-import { SETUP_FEATURES, WIP_FEATURES, wipItem, type WipItem } from "@/lib/wip";
+import { SETUP_FEATURES, WIP_FEATURES, type WipItem } from "@/lib/wip";
 import { cn } from "@/lib/utils";
 
 interface ChatMsg {
@@ -69,14 +68,18 @@ export function HelpView() {
           <CardContent>
             <h2 className="section-label mb-3">Поддержка</h2>
             <div className="space-y-3">
-              <div className="flex min-w-0 flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 rounded-chip border border-border bg-card px-2.5 py-1 text-xs" data-testid="help-support-chat">
+              {/* Волна 4 (Шаг 15): честный блок вместо бейджа «В разработке» — отдельного чата
+                  поддержки нет, обращения идут через настроенные каналы; выдуманного email нет. */}
+              <div className="space-y-2 rounded-sm border border-border bg-card p-3" data-testid="help-support-chat">
+                <p className="flex items-center gap-1.5 text-[13px] font-medium">
                   <MessageCircle className="size-3.5" aria-hidden />
-                  Чат с поддержкой
-                </span>
-                <Badge variant="outline" className="text-xs">
-                  {wipItem("support-chat").marker}
-                </Badge>
+                  Поддержка — через ваши каналы
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  Отдельного чата поддержки нет и он не прячется: обращения клиентов принимают настроенные каналы — почта
+                  (IMAP-канал в «Каналах и интеграциях») и Telegram-боты (в том числе боевая схема с вебхуком). Для команды здесь
+                  же есть чат обучения с ИИ (справа); при сбое ИИ ответ честно уходит менеджеру через «Передачу менеджеру».
+                </p>
               </div>
               <div className="flex min-w-0 flex-wrap items-center gap-2">
                 <span className="inline-flex items-center gap-1.5 rounded-chip border border-border bg-card px-2.5 py-1 text-xs" data-testid="help-support-email">

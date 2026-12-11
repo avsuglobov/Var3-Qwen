@@ -19,8 +19,10 @@ describe("этап 32: реестр «В разработке» (lib/wip.ts)", (
     }
   });
 
-  it("обе группы непусты и согласованы с kind", () => {
-    expect(WIP_FEATURES.length).toBeGreaterThan(0);
+  it("обе группы согласованы с kind; «В разработке» пуста после Волны 4 (Шаг 15)", () => {
+    // Волна 4 (Шаг 15): последние три пункта «В разработке» реализованы — группа пуста,
+    // механизм сохранён: новый пункт появится записью в WIP_ITEMS с kind "wip".
+    expect(WIP_FEATURES).toHaveLength(0);
     expect(SETUP_FEATURES.length).toBeGreaterThan(0);
     expect(WIP_FEATURES.every((item) => item.kind === "wip")).toBe(true);
     expect(SETUP_FEATURES.every((item) => item.kind === "setup")).toBe(true);
@@ -29,19 +31,21 @@ describe("этап 32: реестр «В разработке» (lib/wip.ts)", (
 
   it("ключевые ограничения присутствуют в реестре (маркеры разделов и инвентарь)", () => {
     const ids = [
-      // Волна 1 (Шаги 1–3): «agent-channels», «agent-knowledge» и «training-chat» реализованы
-      // и убраны из реестра (выбор источников, маршрутизация и чат обучения работают)
-      "support-chat", // Справка → бейдж чата поддержки (блок 3.3)
-      "account-profile", // Настройки → Профиль: сохранение полей
-      "billing-external", // Тариф/Счета клиентам: внешний сервис (блок 3.3)
-      // «inbound-webhooks» удалён (R5, пункт 3): входящие вебхуки и выгрузка лидов
-      // по расписанию реализованы этапом 34 — пункт реестра стал ложью и убран
+      // «ai-provider», «amocrm-live», «adapters», «email-support» — группа «Требует настройки»
       "ai-provider", // LLM: честная 503 без провайдера
       "amocrm-live", // amoCRM: ждёт аккаунта и HTTPS
       "adapters", // Интеграции без адаптера
       "email-support" // Email поддержки: подключается на бэкенде
     ];
     for (const id of ids) expect(wipItem(id).id, id).toBe(id);
+  });
+
+  it("реализованные пункты убраны из реестра (Волна 4, Шаг 15)", () => {
+    // Профиль учётной записи, онлайн-оплата (ЮKassa) и блок поддержки реализованы —
+    // пункты реестра стали ложью и убраны; обращение по старому id — понятная ошибка.
+    for (const id of ["account-profile", "billing-external", "support-chat", "agent-knowledge", "agent-channels", "training-chat", "web-search"]) {
+      expect(() => wipItem(id)).toThrow(/Неизвестный пункт реестра/);
+    }
   });
 
   it("wipItem бросает понятную ошибку на неизвестном id (не молчаливый undefined)", () => {

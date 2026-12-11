@@ -48,8 +48,12 @@ export const AUDIT_ACTIONS = [
   { id: "messenger.update", title: "Изменение мессенджеров" },
   { id: "llm.provider.update", title: "Изменение LLM-провайдеров" },
   { id: "member.role.update", title: "Изменение ролей пользователей" },
+  { id: "member.profile.update", title: "Изменение профиля учётной записи" },
   { id: "security.2fa", title: "Настройка 2FA" },
-  { id: "security.sessions", title: "Управление сессиями" }
+  { id: "security.password", title: "Смена пароля" },
+  { id: "security.sessions", title: "Управление сессиями" },
+  { id: "billing.payment", title: "Оплата счёта (онлайн)" },
+  { id: "billing.provider.update", title: "Изменение платёжного провайдера" }
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number]["id"];

@@ -6,7 +6,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
-import { useAddCalendarAccount, useAuthStatus, useBootstrapAdmin, useCalendarAccounts, useCalendarSync, useChannels, useCompanyProfile, useCreateUser, useDeleteCalendarAccount, useDeleteUser, useEventsCenter, useExportData, useImportData, useLoadDemoData, useLogout, useNotifySettings, usePatchUser, useResetData, useSaveCompanyProfile, useSaveSmtp, useSaveWebhooks, useSetEventToggle, useSetNotifyToggle, useTestNotification, useUpdateCalendarAccount, useUsers } from "@/lib/api/hooks";
+import { useAddCalendarAccount, useAuthStatus, useBootstrapAdmin, useCalendarAccounts, useCalendarSync, useChannels, useCompanyProfile, useCreateUser, useDeleteCalendarAccount, useDeleteUser, useEventsCenter, useExportData, useImportData, useLoadDemoData, useLogout, useNotifySettings, usePatchUser, useResetData, useSaveCompanyProfile, useSaveProfile, useSaveSmtp, useSaveWebhooks, useSetEventToggle, useSetNotifyToggle, useTestNotification, useUpdateCalendarAccount, useUsers } from "@/lib/api/hooks";
 import type { PublicUser } from "@/lib/api/hooks";
 import { MailSettingsTab } from "@/components/system/mail-settings-tab";
 import { NoAccessView } from "@/components/system/no-access";
@@ -40,8 +40,9 @@ const FIELD = "h-9 w-full rounded-sm border border-input bg-card px-3 text-sm fo
  * одноуровневые — секции идут друг под другом без вложенных карточек; опасное действие
  * («Очистить данные») — внизу вкладки «Тариф и данные», отдельной секцией. Механика выбора
  * вкладки — состояние клиента, deep-link ?tab= задаёт начальную (карта легаси 15→6 —
- * LEGACY_SETTINGS_TAB_MAP). Профиль: имя — из auth (только чтение), часовой пояс — браузерный
- * (тот же источник, что у часов шапки), email — «—» (учётные записи без email, сохранение — «Скоро»).
+ * LEGACY_SETTINGS_TAB_MAP). Профиль: имя — логин из auth (только чтение), email, часовой
+ * пояс и смена пароля — самообслуживание (Волна 4, Шаг 15: PATCH /api/auth/profile с
+ * подтверждением текущего пароля и записью в журнал аудита).
  */
 export function SettingsView({ initialTab }: { initialTab?: SettingsTab }) {
   // Deep-link ?tab= (R5, пункт 4): начальная вкладка из URL, дальше — состояние клиента,
@@ -181,53 +182,148 @@ function SettingsSection({ title, danger = false, children }: { title: string; d
 /* ------------------------------------------------------------ Профиль */
 
 /**
- * Учётная запись (этап 35; правка приёмки 2.7): имя — логин из auth (в открытом режиме —
- * «Администратор», отдельной учётной записи нет), email — «—» (у приложения нет email
- * учётной записи), часовой пояс — определяется браузером, тот же источник, что у часов
- * (Intl time zone). Значения показываются текстом, а не серыми полями ввода; бейджа
- * «В разработке» нет — одна строка «Редактирование появится позже».
+ * Учётная запись (этап 35; правка приёмки 2.7). Волна 4 (Шаг 15): профиль редактируется —
+ * email и часовой пояс сохраняются в учётной записи (PATCH /api/auth/profile, аудит
+ * member.profile.update), пароль меняется ТОЛЬКО с подтверждением текущего (аудит
+ * security.password, прочие сессии гасятся). Имя — логин входа: только чтение, честная
+ * пометка (логин меняет администратор в «Пользователях»). Открытый режим (демо, без учётных
+ * записей) — честное пояснение без форм: менять нечего.
  */
 function ProfileSection() {
   const auth = useAuthStatus();
-  const name = auth.data?.user?.login ?? "Администратор";
-  const tz = browserTimezone();
+  const user = auth.data?.user ?? null;
   return (
     <div className="space-y-3">
-      <ReadOnlyField label="Имя (логин)" value={name} id="settings-name" testId="settings-field-name" />
-      <ReadOnlyField label="Email" value="—" id="settings-email" testId="settings-field-email" />
-      <ReadOnlyField label="Часовой пояс" value={tz} id="settings-tz" testId="settings-field-tz" />
-      <p className="text-xs text-muted-foreground">Редактирование появится позже</p>
+      <ReadOnlyField label="Имя (логин)" value={user?.login ?? "Администратор"} id="settings-name" testId="settings-field-name" />
+      <p className="text-xs text-muted-foreground">Логин — идентификатор входа; меняет администратор в «Роли и доступ → Пользователи и вход».</p>
+      {user ? (
+        <ProfileEditForm user={user} />
+      ) : (
+        <p className="text-[13px] text-muted-foreground" data-testid="settings-profile-demo">
+          Открытый режим (демо): учётная запись не создана — email, часовой пояс и смена пароля появятся после создания первого администратора (вход в приложение).
+        </p>
+      )}
     </div>
   );
 }
 
 /**
- * Часовой пояс браузера, читаемо (правка приёмки п.6, уточнение п.8): «UTC+7 Томск» —
- * не сырой IANA-идентификатор и не последний сегмент (он латиницей: «Tomsk», «Krasnoyarsk»).
- * Смещение — текущее (с учётом DST); город — по Intl.DisplayNames (CLDR, exemplarCity),
- * где пояса не названы городом (например Etc/…) — только смещение.
+ * Формы профиля (Волна 4, Шаг 15): email + часовой пояс (сохранение — PATCH /api/auth/profile)
+ * и смена пароля с обязательным текущим паролем. Каждая форма — своя кнопка и свой честный
+ * фидбек; ошибка сервера показывается текстом (например «Текущий пароль неверный»).
  */
-function browserTimezone(): string {
+function ProfileEditForm({ user }: { user: { login: string; role: string; email?: string | null; timezone?: string | null } }) {
+  const save = useSaveProfile();
+  const [email, setEmail] = useState(user.email ?? "");
+  const [timezone, setTimezone] = useState(user.timezone ?? browserTimezoneRaw());
+  const [profileMsg, setProfileMsg] = useState("");
+  const [profileErr, setProfileErr] = useState("");
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const [next2, setNext2] = useState("");
+  const [passMsg, setPassMsg] = useState("");
+  const [passErr, setPassErr] = useState("");
+
+  const saveProfile = (): void => {
+    setProfileErr("");
+    setProfileMsg("");
+    save.mutate(
+      { email, timezone },
+      {
+        onSuccess: (res) => setProfileMsg("Профиль сохранён" + (res.profileChanged ? " — изменения записаны в журнал аудита" : " (без изменений)")),
+        onError: (e) => setProfileErr(e.message)
+      }
+    );
+  };
+
+  const changePassword = (): void => {
+    setPassErr("");
+    setPassMsg("");
+    save.mutate(
+      { currentPassword: current, newPassword: next, newPassword2: next2 },
+      {
+        onSuccess: () => {
+          setPassMsg("Пароль изменён — прочие сессии погашены, текущая осталась");
+          setCurrent("");
+          setNext("");
+          setNext2("");
+        },
+        onError: (e) => setPassErr(e.message)
+      }
+    );
+  };
+
+  return (
+    <>
+      <div className="space-y-3" data-testid="settings-profile-form">
+        <div className="space-y-1.5">
+          <label htmlFor="settings-profile-email" className="text-[13px] font-medium text-muted-foreground">
+            Email
+          </label>
+          <input id="settings-profile-email" className={FIELD} type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="имя@домен.зона" autoComplete="off" data-testid="settings-profile-email" />
+        </div>
+        <div className="space-y-1.5">
+          <label htmlFor="settings-profile-tz" className="text-[13px] font-medium text-muted-foreground">
+            Часовой пояс (IANA)
+          </label>
+          <input id="settings-profile-tz" className={FIELD} value={timezone} onChange={(e) => setTimezone(e.target.value)} placeholder="Europe/Moscow" autoComplete="off" data-testid="settings-profile-tz" />
+        </div>
+        <Button size="sm" disabled={save.isPending} onClick={saveProfile} data-testid="settings-profile-save">
+          Сохранить профиль
+        </Button>
+        {profileMsg ? (
+          <p role="status" aria-live="polite" className="text-[12.5px]" data-testid="settings-profile-message">
+            {profileMsg}
+          </p>
+        ) : null}
+        {profileErr ? (
+          <p role="alert" aria-live="polite" className="text-[12.5px] text-critical" data-testid="settings-profile-error">
+            {profileErr}
+          </p>
+        ) : null}
+      </div>
+      <div className="space-y-3 border-t border-border pt-4" data-testid="settings-password-form">
+        <p className="text-[13px] font-medium">Смена пароля</p>
+        <p className="text-xs text-muted-foreground">Текущий пароль обязателен — без него смена не применяется. После смены прочие сессии погашаются (текущая остаётся), событие пишется в журнал аудита.</p>
+        <div className="grid min-w-0 gap-2 sm:grid-cols-2">
+          <PasswordInput value={current} onChange={setCurrent} label="Текущий пароль" testId="settings-password-current" autoComplete="current-password" />
+          <PasswordInput value={next} onChange={setNext} label="Новый пароль" testId="settings-password-new" autoComplete="new-password" />
+          <PasswordInput value={next2} onChange={setNext2} label="Новый пароль ещё раз" testId="settings-password-new2" autoComplete="new-password" />
+        </div>
+        <Button size="sm" disabled={!current || !next || save.isPending} onClick={changePassword} data-testid="settings-password-submit">
+          Изменить пароль
+        </Button>
+        {passMsg ? (
+          <p role="status" aria-live="polite" className="text-[12.5px]" data-testid="settings-password-message">
+            {passMsg}
+          </p>
+        ) : null}
+        {passErr ? (
+          <p role="alert" aria-live="polite" className="text-[12.5px] text-critical" data-testid="settings-password-error">
+            {passErr}
+          </p>
+        ) : null}
+      </div>
+    </>
+  );
+}
+
+/** Поле пароля: type=password с подписью и testId (единый стиль полей вкладки). */
+function PasswordInput({ value, onChange, label, testId, autoComplete }: { value: string; onChange: (v: string) => void; label: string; testId: string; autoComplete: string }) {
+  return (
+    <div className="space-y-1.5">
+      <label htmlFor={testId} className="text-[13px] font-medium text-muted-foreground">
+        {label}
+      </label>
+      <input id={testId} type="password" className={FIELD} value={value} onChange={(e) => onChange(e.target.value)} autoComplete={autoComplete} data-testid={testId} />
+    </div>
+  );
+}
+
+/** Сырой IANA-идентификатор браузерного пояса — начальное значение поля «Часовой пояс». */
+function browserTimezoneRaw(): string {
   if (typeof Intl === "undefined") return "UTC";
-  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
-  const offsetMin = -new Date().getTimezoneOffset();
-  const sign = offsetMin >= 0 ? "+" : "−";
-  const abs = Math.abs(offsetMin);
-  const h = Math.floor(abs / 60);
-  const m = abs % 60;
-  const offset = `UTC${sign}${h}${m ? ":" + String(m).padStart(2, "0") : ""}`;
-  if (tz === "UTC") return offset;
-  let city = "";
-  try {
-    // "timezone" есть в CLDR/рантайме, но пока отсутствует в типах TS — локальное приведение.
-    city = (new Intl.DisplayNames(["ru"], { type: "timezone" } as unknown as Intl.DisplayNamesOptions).of(tz) as string) ?? "";
-  } catch {
-    city = "";
-  }
-  // CLDR возвращает название города («Томск»); для зон без города («Etc/GMT-7») — тот же
-  // идентификатор, тогда город не показываем вовсе, чтобы не выводить «Etc/GMT-7» латиницей.
-  if (!city || /[A-Za-z]/.test(city)) return offset;
-  return `${offset} ${city}`;
+  return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 }
 
 /** Поле только для чтения: значение показывается текстом (правка приёмки 2.7 — не серым полем ввода). */

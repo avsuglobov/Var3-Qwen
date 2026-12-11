@@ -154,7 +154,11 @@ export const userAccountSchema = z.object({
   /** Последний использованный при входе шаг TOTP (replay-защита): код этого или более старого шага повторно не принимается. */
   totpLastStep: z.number().int().nonnegative().optional(),
   /** R4A: резервные коды 2FA (хэши); гасятся при использовании, перевыпуск удаляет прежние. */
-  backupCodes: z.array(backupCodeEntrySchema).max(20).optional()
+  backupCodes: z.array(backupCodeEntrySchema).max(20).optional(),
+  /** Волна 4 (Шаг 15): email учётной записи для профиля (не секрет, но хранится рядом с учётной записью). */
+  email: z.string().max(120).optional(),
+  /** Волна 4 (Шаг 15): часовой пояс пользователя (IANA-идентификатор, «Europe/Moscow»). */
+  timezone: z.string().max(64).optional()
 });
 export type UserAccount = z.infer<typeof userAccountSchema>;
 
@@ -711,6 +715,32 @@ export const billingBlockSchema = z.object({
 });
 export type BillingBlock = z.infer<typeof billingBlockSchema>;
 
+/* --------------------------------- Онлайн-оплата счетов (Волна 4, Шаг 15) */
+
+/**
+ * Подключение внешнего платёжного провайдера (Волна 4, Шаг 15): ЮKassa (карты, СБП).
+ * shopId и secretKey хранятся ТОЛЬКО в файле секретов воркспейса
+ * .data/secrets-ws/<workspaceId>.json (весь файл шифруется AES-256-GCM) — вне снимка,
+ * экспорта и клиента; в браузер уходят только маски. Оплата — редирект на подтверждение
+ * ЮKassa со страницы /pay/<токен>; приём результата — вебхук
+ * POST /api/hook/payments/<workspaceId> (без подписи в теле — честная проверка повторным
+ * запросом платежа в API ЮKassa перед сменой статуса).
+ */
+export const paymentsBlockSchema = z.object({
+  /** Провайдер онлайн-оплаты; пока один — ЮKassa (расширение — новым значением enum). */
+  provider: z.enum(["yookassa"]),
+  /** Идентификатор магазина в ЮKassa (число-строка, «123456»). */
+  shopId: z.string().min(1).max(60),
+  /** Секретный ключ магазина ЮKassa (live/test); хранится только в зашифрованном файле секретов. */
+  secretKey: z.string().min(8).max(200),
+  /** Записи нет — приём платежей включён; явное false — временно выключен (реквизиты сохранены). */
+  enabled: z.boolean().optional(),
+  /** Последняя ошибка обращения к API провайдера — показывается в «Счетах клиентам». */
+  lastError: notifyErrorSchema.optional(),
+  updatedAt: z.number().int().positive()
+});
+export type PaymentsBlock = z.infer<typeof paymentsBlockSchema>;
+
 /* ---------------------------------------------------------------- Отчёты (этап 25) */
 
 /** Блок периодических отчётов на email (этап 25); блока нет — отчёты выключены (intervalHours 0). */
@@ -816,7 +846,9 @@ export const credentialsFileSchema = z.object({
   /** Выгрузка лидов наружу (этап 34): приёмник, расписание, последний итог. */
   outbound: outboundBlockSchema.optional(),
   /** Биллинг (этап 31): карта владельца для ручной оплаты счетов — вне снимка, в браузер только маска. */
-  billing: billingBlockSchema.optional()
+  billing: billingBlockSchema.optional(),
+  /** Онлайн-оплата счетов (Волна 4, Шаг 15): ЮKassa shopId/secretKey в секретах воркспейса. */
+  payments: paymentsBlockSchema.optional()
 });
 export type CredentialsFile = z.infer<typeof credentialsFileSchema>;
 

@@ -162,7 +162,7 @@ export const notificationSchema = z.object({
 /* ---------------------------------------------------------------- автоматизации (этап 27) */
 
 /** Триггер правила: код шины событий этапа 23 или «schedule» — по расписанию (тикер каждую минуту). */
-export const workflowTrigger = z.enum(["schedule", "lead.created", "handoff.requested", "email.received", "telegram.received", "hook.received", "task.due", "ai.reply.ready", "doc.summary.ready", "agent.error", "sync.finished", "event.reminder"]);
+export const workflowTrigger = z.enum(["schedule", "lead.created", "handoff.requested", "email.received", "telegram.received", "hook.received", "task.due", "ai.reply.ready", "doc.summary.ready", "agent.error", "sync.finished", "event.reminder", "invoice.paid"]);
 export type WorkflowTrigger = z.infer<typeof workflowTrigger>;
 
 /** Поле условия: ключ payload события; "none" — условие отсутствует (правило выполняется всегда). */
@@ -448,6 +448,8 @@ export const invoiceSchema = z.object({
   paidAt: optText,
   /** R4B (пункт 1.4): токен публичной ссылки оплаты — 32 байта base64url (43 символа). Выдаётся лениво при первом показе QR/ссылки; старые id инвойса на /pay больше не работают. */
   payToken: optText,
+  /** Волна 4 (Шаг 15): id платежа в провайдере онлайн-оплаты (ЮKassa) — связка вебхук → счёт. */
+  payPaymentId: optText,
   history: z.array(invoiceHistoryEntrySchema).max(20)
 });
 

@@ -12,6 +12,7 @@ export const qk = {
   workflows: ["workflows"] as const,
   invoices: ["invoices"] as const,
   billingSettings: ["billing-settings"] as const,
+  billingPayments: ["billing-payments"] as const,
   conversations: ["conversations"] as const,
   onboarding: ["onboarding"] as const,
   agents: ["agents"] as const,
@@ -492,7 +493,7 @@ export const useTestNotification = () =>
 export interface AuthStatus {
   mode: "open" | "pin" | "users";
   unlocked: boolean;
-  user: { login: string; role: "admin" | "manager" | "viewer" } | null;
+  user: { login: string; role: "admin" | "manager" | "viewer"; email?: string | null; timezone?: string | null } | null;
   setupCodeRequired?: boolean;
 }
 
@@ -1158,6 +1159,52 @@ export function useUpdateInvoice() {
     mutationFn: ({ id, status }: { id: string; status: "paid" | "cancelled" }) =>
       integrationFetch<unknown>(`/api/billing/invoices/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify({ status }) }),
     onSettled: () => void qc.invalidateQueries({ queryKey: qk.invoices })
+  });
+}
+
+/* --------------------------------------- онлайн-оплата ЮKassa (Волна 4, Шаг 15) */
+
+/** Подключение онлайн-оплаты: только маски — secretKey не покидает сервер. */
+export interface BillingPaymentsView {
+  configured: boolean;
+  enabled: boolean;
+  provider: "yookassa" | null;
+  shopId: string;
+  secretKeyMask: string;
+  webhookPath: string;
+  lastError: { at: number; message: string } | null;
+}
+
+export function useBillingPayments() {
+  return useQuery({ queryKey: qk.billingPayments, queryFn: () => integrationFetch<BillingPaymentsView>("/api/billing/payments") });
+}
+
+/** Сохранение/выключение-включение реквизитов ЮKassa (админ); ответ — свежее состояние с масками. */
+export function useSaveBillingPayments() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { shopId?: string; secretKey?: string; enabled?: boolean }) =>
+      integrationFetch<{ ok: true } & BillingPaymentsView>("/api/billing/payments", { method: "PUT", body: JSON.stringify(body) }),
+    onSuccess: (res) => qc.setQueryData(qk.billingPayments, res)
+  });
+}
+
+/** «Проверить связь»: настоящий запрос GET /v3/payments?limit=1 — без побочных эффектов. */
+export function useTestBillingPayments() {
+  return useMutation({
+    mutationFn: () => integrationFetch<{ ok: boolean; shopId: string; message: string }>("/api/billing/payments/test", { method: "POST" })
+  });
+}
+
+/* --------------------------------------------------- профиль учётной записи (Шаг 15) */
+
+/** Сохранение своего профиля: email, часовой пояс и смена пароля (текущий подтверждается). */
+export function useSaveProfile() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { email?: string; timezone?: string; currentPassword?: string; newPassword?: string; newPassword2?: string }) =>
+      authFetch<{ login: string; role: string; email: string | null; timezone: string | null; passwordChanged: boolean; profileChanged: boolean }>("/api/auth/profile", { method: "PATCH", body: JSON.stringify(body) }),
+    onSettled: () => void qc.invalidateQueries({ queryKey: qk.authStatus })
   });
 }
 

@@ -37,7 +37,9 @@ export const EVENT_CODES = [
   // Промпт 2.1: суточный лимит ИИ исчерпан — диалог «Требует человека», менеджер в курсе
   "ai.handoff.required",
   // Волна 2 (Шаг 8): порог потребления тарифа (80%/100% лимита) — виден только админам воркспейса
-  "usage.threshold"
+  "usage.threshold",
+  // Волна 4 (Шаг 15): счёт оплачен онлайн через ЮKassa (вебхук подтвердил платеж по API)
+  "invoice.paid"
 ] as const;
 export type EventCode = (typeof EVENT_CODES)[number];
 
@@ -71,7 +73,9 @@ export const EVENT_DEFS: Record<EventCode, EventDef> = {
   // Промпт 2.1: превышение суточного лимита ИИ — диалог передан менеджеру (handoff), а не 500-я ошибка
   "ai.handoff.required": { title: "Диалог требует человека: лимит ИИ", minRole: "manager" },
   // Волна 2 (Шаг 8): порог потребления тарифа — уведомление администратору воркспейса без дублей
-  "usage.threshold": { title: "Лимит тарифа", minRole: "admin" }
+  "usage.threshold": { title: "Лимит тарифа", minRole: "admin" },
+  // Волна 4 (Шаг 15): онлайн-оплата счёта подтверждена провайдером — менеджерам и админу
+  "invoice.paid": { title: "Счёт оплачен онлайн", minRole: "manager" }
 };
 
 /** Кому видно событие с данной минимальной ролью; undefined — всем (поле roles у записи отсутствует). */

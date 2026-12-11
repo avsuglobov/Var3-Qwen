@@ -18,7 +18,9 @@ export const WORKFLOW_TRIGGER_LABELS: Record<WorkflowTrigger, string> = {
   "doc.summary.ready": "Саммари документа готово",
   "agent.error": "Ошибка агента (КРИТИЧНО)",
   "sync.finished": "Итог синхронизации",
-  "event.reminder": "Напоминание о событии"
+  "event.reminder": "Напоминание о событии",
+  // Волна 4 (Шаг 15): счёт оплачен онлайн через ЮKassa — подтверждено провайдером
+  "invoice.paid": "Счёт оплачен онлайн"
 };
 
 export const WORKFLOW_ACTION_LABELS: Record<WorkflowActionType, string> = {

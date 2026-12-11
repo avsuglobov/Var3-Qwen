@@ -6,17 +6,20 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorState } from "@/components/ui/state";
-import { useBillingSettings, useCreateInvoice, useInvoices, useLeads, useSaveBillingSettings, useUpdateInvoice, type BillingSettings } from "@/lib/api/hooks";
+import { useBillingPayments, useBillingSettings, useCreateInvoice, useInvoices, useLeads, useSaveBillingPayments, useSaveBillingSettings, useTestBillingPayments, useUpdateInvoice, type BillingSettings } from "@/lib/api/hooks";
 import type { Invoice } from "@/lib/schemas";
 
 const FIELD = "h-9 w-full rounded-sm border border-input bg-card px-2.5 text-sm focus-visible:outline-2 focus-visible:outline-ring";
 
 /**
- * Вкладка «Счета клиентам» (этап 31; до блока 3.3 — «Биллинг»): реквизиты карты владельца и счета. Это честная заглушка до
- * подключения внешнего сервиса выставления счетов (решение этапа 7): оплата — ручной перевод по номеру
- * карты. Владелец указывает карту (хранится в secrets.json, в браузер уходит только маска),
- * выставляет счёт и делится QR-кодом; клиент по ссылке /pay/<id> видит реквизиты и отмечает
- * «Я оплатил», владелец подтверждает. Номер карты на публичной странице — реквизит перевода.
+ * Вкладка «Счета клиентам» (этап 31; до блока 3.3 — «Биллинг»). Волна 4 (Шаг 15): прежняя
+ * честная заглушка «внешний сервис — в разработке» закрыта — онлайн-оплата подключена
+ * (ЮKassa: карты и СБП); ручной перевод по карте остаётся альтернативным способом.
+ * Реквизиты карты — secrets.json воркспейса; shopId/secretKey ЮKassa — блок payments того
+ * же файла секретов (шифруется AES-256-GCM целиком), в браузер — только маски.
+ * Клиент по ссылке /pay/<токен> видит кнопку «Оплатить картой / СБП онлайн» (редирект
+ * на подтверждение ЮKassa) или реквизиты перевода; результат подтверждает вебхук
+ * POST /api/hook/payments/<workspaceId> — счёт переходит в paid без человека.
  */
 
 const STATUS_LABEL: Record<Invoice["status"], string> = {
@@ -34,6 +37,7 @@ export function BillingSettingsTab() {
   const settingsQ = useBillingSettings();
   const invoicesQ = useInvoices();
   const leadsQ = useLeads();
+  const paymentsQ = useBillingPayments();
   const save = useSaveBillingSettings();
   const create = useCreateInvoice();
   const update = useUpdateInvoice();
@@ -48,12 +52,12 @@ export function BillingSettingsTab() {
   const [qrFor, setQrFor] = useState<Invoice | null>(null);
   const [copied, setCopied] = useState(false);
 
-  if (settingsQ.isLoading || invoicesQ.isLoading) {
+  if (settingsQ.isLoading || invoicesQ.isLoading || paymentsQ.isLoading) {
     return <div className="space-y-2"><Skeleton className="h-10 w-full" /><Skeleton className="h-10 w-4/5" /><Skeleton className="h-10 w-3/5" /></div>;
   }
-  if (settingsQ.isError || invoicesQ.isError) {
-    const err = settingsQ.isError ? settingsQ.error : invoicesQ.error;
-    return <ErrorState message={"Счета клиентам не загрузились: " + (err?.message ?? "ошибка")} onRetry={() => { void settingsQ.refetch(); void invoicesQ.refetch(); }} />;
+  if (settingsQ.isError || invoicesQ.isError || paymentsQ.isError) {
+    const err = settingsQ.isError ? settingsQ.error : invoicesQ.isError ? invoicesQ.error : paymentsQ.error;
+    return <ErrorState message={"Счета клиентам не загрузились: " + (err?.message ?? "ошибка")} onRetry={() => { void settingsQ.refetch(); void invoicesQ.refetch(); void paymentsQ.refetch(); }} />;
   }
 
   const settings = settingsQ.data as BillingSettings;
@@ -102,13 +106,14 @@ export function BillingSettingsTab() {
   return (
     <div className="space-y-4">
       <div>
-        <p className="text-sm font-medium">Счета клиентам — оплата переводом по карте</p>
+        <p className="text-sm font-medium">Счета клиентам — онлайн-оплата и перевод по карте</p>
         <p className="text-xs text-muted-foreground">
-          Временная заглушка до подключения внешнего сервиса выставления счетов: счёт выставляется здесь, клиент переводит деньги
-          по номеру карты и отмечает «Я оплатил» на странице оплаты, вы подтверждаете получение. Автосписаний нет —
-          статус меняет человек.
+          Счёт выставляется здесь; клиент платит онлайн (ЮKassa: карты и СБП — счёт закрывается автоматически по вебхуку)
+          или переводом по номеру карты (тогда клиент отмечает «Я оплатил», вы подтверждаете).
         </p>
       </div>
+
+      <YookassaSection paymentsQ={paymentsQ.data ?? { configured: false, enabled: false, provider: null, shopId: "", secretKeyMask: "", webhookPath: "", lastError: null }} />
 
       {feedback ? <p role="status" aria-live="polite" className="text-[12.5px]" data-testid="billing-feedback">{feedback}</p> : null}
       {error ? <p role="alert" aria-live="polite" className="text-[12.5px] text-critical" data-testid="billing-error">{error}</p> : null}
@@ -234,6 +239,145 @@ export function BillingSettingsTab() {
             </div>
           </div>
         </div>
+      ) : null}
+    </div>
+  );
+}
+
+/* --------------------------------------------- ЮKassa (Волна 4, Шаг 15) */
+
+type PaymentsView = NonNullable<ReturnType<typeof useBillingPayments>["data"]>;
+
+/**
+ * Секция «Онлайн-оплата (ЮKassa)»: подключение магазина (shopId + секретный ключ — пишутся
+ * в секреты воркспейса, в браузер остаётся только маска), «Проверить связь» (настоящий
+ * запрос GET /v3/payments?limit=1 — без побочных эффектов), адрес вебхука для кабинета
+ * ЮKassa и честный статус. Новый ключ сохраняется выключенным — включается после успешной
+ * проверки связи (боевой провайдер не активируется «по умолчанию»).
+ */
+function YookassaSection({ paymentsQ }: { paymentsQ: PaymentsView }) {
+  const save = useSaveBillingPayments();
+  const test = useTestBillingPayments();
+  const [shopId, setShopId] = useState("");
+  const [secretKey, setSecretKey] = useState("");
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+
+  const saveKeys = (): void => {
+    setError("");
+    setMessage("");
+    save.mutate(
+      { shopId, secretKey },
+      {
+        onSuccess: () => {
+          setShopId("");
+          setSecretKey("");
+          setMessage("Реквизиты ЮKassa сохранены и выключены — проверьте связь, затем включите приём платежей");
+        },
+        onError: (e) => setError(e.message)
+      }
+    );
+  };
+
+  const toggle = (enabled: boolean): void => {
+    setError("");
+    setMessage("");
+    save.mutate(
+      { enabled },
+      {
+        onSuccess: () => setMessage(enabled ? "Онлайн-оплата включена — кнопка появилась на страницах счетов" : "Онлайн-оплата выключена — клиенту останется перевод по карте"),
+        onError: (e) => setError(e.message)
+      }
+    );
+  };
+
+  const check = (): void => {
+    setError("");
+    setMessage("");
+    test.mutate(
+      undefined,
+      {
+        onSuccess: (res) => setMessage(res.message),
+        onError: (e) => setError(e.message)
+      }
+    );
+  };
+
+  const webhookUrl = (): string => {
+    const origin = typeof window !== "undefined" ? window.location.origin : "";
+    return `${origin.replace(/\/+$/, "")}${paymentsQ.webhookPath}`;
+  };
+
+  return (
+    <div className="space-y-2 rounded-sm border border-border p-3" data-testid="billing-payments">
+      <p className="text-[13px] font-medium">Онлайн-оплата (ЮKassa — карты и СБП)</p>
+      {paymentsQ.configured ? (
+        <p className="text-[12px] text-muted-foreground" data-testid="billing-payments-status">
+          Подключён магазин {paymentsQ.shopId}, ключ {paymentsQ.secretKeyMask}. Приём платежей {paymentsQ.enabled ? "включён" : "выключен"}.
+        </p>
+      ) : (
+        <p className="text-[12px] text-muted-foreground" data-testid="billing-payments-empty">
+          ЮKassa не подключена — кнопка онлайн-оплаты на страницах счетов не показывается, клиенту доступен перевод по карте.
+        </p>
+      )}
+      {paymentsQ.lastError ? (
+        <p className="text-[12px] text-critical" role="note" data-testid="billing-payments-last-error">
+          Последняя ошибка провайдера: {paymentsQ.lastError.message}
+        </p>
+      ) : null}
+      <div className="grid min-w-0 gap-2 sm:grid-cols-2">
+        <input
+          className={FIELD}
+          placeholder="shopId магазина ЮKassa"
+          inputMode="numeric"
+          autoComplete="off"
+          value={shopId}
+          onChange={(e) => setShopId(e.target.value)}
+          aria-label="shopId магазина ЮKassa"
+          data-testid="billing-payments-shopid"
+        />
+        <input
+          className={FIELD}
+          placeholder="Секретный ключ (live или test)"
+          type="password"
+          autoComplete="new-password"
+          value={secretKey}
+          onChange={(e) => setSecretKey(e.target.value)}
+          aria-label="Секретный ключ ЮKassa"
+          data-testid="billing-payments-secret"
+        />
+      </div>
+      <p className="text-xs text-muted-foreground">Ключ хранится в секретах воркспейса (файл шифруется целиком); в интерфейсе видна только маска.</p>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button size="sm" disabled={!shopId || !secretKey || save.isPending} onClick={saveKeys} data-testid="billing-payments-save">
+          Сохранить реквизиты
+        </Button>
+        {paymentsQ.configured ? (
+          <>
+            <Button variant="secondary" size="sm" disabled={test.isPending} onClick={check} data-testid="billing-payments-test">
+              Проверить связь
+            </Button>
+            <Button variant={paymentsQ.enabled ? "ghost" : "secondary"} size="sm" disabled={save.isPending} onClick={() => toggle(!paymentsQ.enabled)} data-testid="billing-payments-toggle">
+              {paymentsQ.enabled ? "Выключить приём" : "Включить приём"}
+            </Button>
+          </>
+        ) : null}
+      </div>
+      {paymentsQ.configured ? (
+        <div className="space-y-1">
+          <p className="text-xs text-muted-foreground">Адрес вебхука для кабинета ЮKassa (HTTP-уведомления: payment.succeeded, payment.canceled):</p>
+          <code className="block overflow-x-auto rounded-sm bg-card px-2 py-1.5 text-xs" data-testid="billing-payments-webhook">{webhookUrl()}</code>
+        </div>
+      ) : null}
+      {message ? (
+        <p role="status" aria-live="polite" className="text-[12.5px]" data-testid="billing-payments-message">
+          {message}
+        </p>
+      ) : null}
+      {error ? (
+        <p role="alert" aria-live="polite" className="text-[12.5px] text-critical" data-testid="billing-payments-error">
+          {error}
+        </p>
       ) : null}
     </div>
   );
