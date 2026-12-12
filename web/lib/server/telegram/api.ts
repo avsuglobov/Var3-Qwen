@@ -38,8 +38,8 @@ export interface TgMessage {
   /** Медиа-поля (по одному на сообщение; альбом приходит отдельными апдейтами). */
   photo?: TgPhotoSize[];
   document?: { file_id: string; file_name?: string; file_size?: number; mime_type?: string };
-  voice?: { file_id: string; file_size?: number; mime_type?: string };
-  audio?: { file_id: string; file_name?: string; file_size?: number; mime_type?: string };
+  voice?: { file_id: string; file_size?: number; mime_type?: string; duration?: number };
+  audio?: { file_id: string; file_name?: string; file_size?: number; mime_type?: string; duration?: number };
   video?: { file_id: string; file_name?: string; file_size?: number; mime_type?: string };
   /** Сообщение с контактом: phone_number для третьей ступени сопоставления с лидами. */
   contact?: { phone_number?: string; first_name?: string };

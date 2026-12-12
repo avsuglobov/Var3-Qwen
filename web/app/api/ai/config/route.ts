@@ -1,9 +1,9 @@
 import { guardApi } from "@/lib/server/auth";
-import { maskSecret, readAiBlock, readAiGatewayBlock, readCredentials, readWebSearchBlock, writeAiGatewayBlock, writeCredentials, writeWebSearchBlock } from "@/lib/server/secrets";
+import { maskSecret, readAiBlock, readAiGatewayBlock, readCredentials, readSttBlock, readWebSearchBlock, writeAiGatewayBlock, writeCredentials, writeSttBlock, writeWebSearchBlock } from "@/lib/server/secrets";
 import { logAudit } from "@/lib/server/audit-log";
 import { errorResponse, readJsonBody } from "@/lib/server/store";
 import { piiScrubbingEnabled } from "@/lib/server/ai/gateway";
-import { aiGatewaySchema, webSearchBlockSchema } from "@/lib/integrations/types";
+import { aiGatewaySchema, sttBlockSchema, webSearchBlockSchema } from "@/lib/integrations/types";
 
 /**
  * PUT /api/ai/config (R5, пункт 1.4; Промпт 2.1) — настройка LLM из экрана «ИИ-провайдер»
@@ -70,6 +70,19 @@ function webSearchView() {
   };
 }
 
+/** Отправляемое в браузер представление блока STT (Волна 5, Шаг 18): ключ — только маской. */
+function sttView() {
+  const stt = readSttBlock();
+  if (!stt) return null;
+  return {
+    provider: stt.provider,
+    apiKeyMask: maskSecret(stt.apiKey),
+    baseUrl: stt.baseUrl ?? null,
+    model: stt.model ?? null,
+    folderId: stt.folderId ?? null
+  };
+}
+
 export async function PUT(req: Request) {
   const denied = guardApi(req, "admin");
   if (denied) return denied;
@@ -81,7 +94,46 @@ export async function PUT(req: Request) {
       apiKey?: unknown;
       gateway?: unknown;
       webSearch?: unknown;
+      stt?: unknown;
     };
+
+    /* --- Волна 5 (Шаг 18): блок STT-шлюза воркспейса (распознавание голосовых). --- */
+    if (body.stt !== undefined) {
+      const raw = (body.stt ?? {}) as { provider?: unknown; apiKey?: unknown; baseUrl?: unknown; model?: unknown; folderId?: unknown };
+      const provider = raw.provider;
+      if (provider !== "whisper" && provider !== "yandex") {
+        return Response.json({ code: "validation", message: "stt.provider: один из whisper | yandex" }, { status: 400 });
+      }
+      const previous = readSttBlock();
+      // Пустой apiKey сохраняет прежний ключ (маска + «Заменить» в UI), как у шлюза LLM.
+      const apiKey = str(raw.apiKey, 500) ?? previous?.apiKey;
+      if (!apiKey) {
+        return Response.json({ code: "validation", message: "Для STT нужен API-ключ провайдера" }, { status: 400 });
+      }
+      if (provider === "yandex" && !str(raw.folderId, 200) && !previous?.folderId) {
+        return Response.json({ code: "validation", message: "Для Yandex SpeechKit нужен Folder ID облака" }, { status: 400 });
+      }
+      const parsed = sttBlockSchema.safeParse({
+        provider,
+        apiKey,
+        ...(str(raw.baseUrl, 500) ? { baseUrl: str(raw.baseUrl, 500) } : {}),
+        ...(str(raw.model, 120) ? { model: str(raw.model, 120) } : {}),
+        ...(str(raw.folderId, 200) ? { folderId: str(raw.folderId, 200) } : {})
+      });
+      if (!parsed.success) {
+        return Response.json({ code: "validation", message: "stt: конфигурация не прошла валидацию (ключ, адрес, модель, folderId)" }, { status: 400 });
+      }
+      writeSttBlock(parsed.data);
+      // Волна 3 (Шаг 10): изменение ключей интеграций — событие аудита (значения ключей в описание не попадают).
+      logAudit({
+        action: "integration.keys.update",
+        targetType: "stt",
+        targetId: parsed.data.provider,
+        summary: `STT-шлюз сохранён: провайдер ${parsed.data.provider}${parsed.data.baseUrl ? ` (${parsed.data.baseUrl})` : ""}, ключ обновлён/подтверждён`,
+        req
+      });
+      return Response.json({ configured: true, stt: sttView() });
+    }
 
     /* --- Волна 1 (Шаг 4): блок веб-поиска воркспейса. --- */
     if (body.webSearch !== undefined) {

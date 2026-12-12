@@ -14,6 +14,7 @@ import { CredentialsDialog } from "@/components/system/credentials-dialog";
 import { AiProviderCard } from "@/components/system/ai-provider-card";
 import { AiGatewayCard } from "@/components/system/ai-gateway-card";
 import { WebSearchCard } from "@/components/system/web-search-card";
+import { SttCard } from "@/components/system/stt-card";
 import { WidgetCard } from "@/components/system/widget-card";
 import { MessengerCard } from "@/components/system/messenger-card";
 import { NoAccessView } from "@/components/system/no-access";
@@ -192,6 +193,8 @@ export function IntegrationsView() {
       {isAdmin ? <AiProviderCard /> : null}
       {isAdmin ? <AiGatewayCard /> : null}
       {isAdmin ? <WebSearchCard /> : null}
+      {/* Волна 5 (Шаг 18): STT-шлюз — распознавание голосовых (whisper/yandex), секреты воркспейса */}
+      {isAdmin ? <SttCard /> : null}
       {isAdmin ? <WidgetCard /> : null}
       {isAdmin ? <MessengerCard /> : null}
 

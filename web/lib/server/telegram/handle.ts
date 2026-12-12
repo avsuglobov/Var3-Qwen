@@ -11,6 +11,7 @@ import { replyApprovalMode } from "@/lib/server/messenger";
 import { emitEvent } from "@/lib/server/events/bus";
 import { resolveRouting } from "@/lib/server/routing";
 import { readAiGatewayBlock } from "@/lib/server/secrets";
+import { maskPiiForLlm, readSttConfig, transcribeAudio } from "@/lib/stt";
 import { getServerStore } from "@/lib/server/store";
 import { handleCsatCallbackQuery } from "@/lib/server/csat";
 import { tgIncomingOfUpdate, tgErrorText, tgSendOutbound } from "@/lib/server/telegram/channel";
@@ -237,7 +238,10 @@ export async function maybeTelegramAutoReply(bot: TelegramBot, item: TgMessageIt
   const mode = replyApprovalMode(agent);
   const images = imageUrlsOf(item);
   const documentTexts = documentTextsOf(item);
-  const message = item.text?.trim() || "Клиент прислал вложение без текста — посмотри его и ответь по существу.";
+  // Волна 5 (Шаг 18): текст распознанного голосового перед передачей в LLM обезличивается
+  // (152-ФЗ): телефоны/email клиента в модели не раскрываются (в хранилище — полный текст).
+  const rawMessage = item.text?.trim() || "Клиент прислал вложение без текста — посмотри его и ответь по существу.";
+  const message = rawMessage.startsWith("🎤 [Голосовое]:") ? `🎤 [Голосовое]: ${maskPiiForLlm(rawMessage.slice("🎤 [Голосовое]:".length).trim())}` : rawMessage;
   let text: string;
   try {
     const r = await aiReply(
@@ -284,15 +288,61 @@ export function telegramSecretMatches(provided: string | null, secret: string): 
 
 /**
  * Один апдейт Telegram (тело вебхука или апдейт из getUpdates): сообщение — нормализация
- * (медиа скачиваются) → приём в инбокс → авто-ответ по правилу «Ответ клиенту»;
+ * (медиа скачиваются) → STT голосового/аудио (Волна 5, Шаг 18: до записи в инбокс —
+ * идемпотентность по дедупу, ретрай вебхука не распознаёт повторно; текст «🎤 [Голосовое]: …»
+ * виден оператору, идёт в поиск и LLM) → приём в инбокс → авто-ответ по правилу «Ответ клиенту»;
  * callback_query — мгновенная оценка CSAT (answerCallbackQuery + снятие кнопок).
  * Ошибка отдельного апдейта не роняет партию: причина — в outcome / логе сервера.
  */
 export async function handleTelegramUpdate(bot: TelegramBot, update: TgUpdate, ctx: TelegramIngestCtx, opts: { fetchImpl?: TgFetch; providerFactory?: (config: AiBlock) => AiProvider } = {}): Promise<TelegramUpdateOutcome> {
   const incoming = await tgIncomingOfUpdate(bot, update, opts.fetchImpl);
   if (incoming) {
+    // Волна 5 (Шаг 18): голосовое/аудио — распознавание до записи (идемпотентность: ретрай
+    // вебхука по externalMessageId не проходит повторный дедуп и не вызывает STT снова).
+    let sttRefused: string | null = null;
+    const voiceKind = String(incoming.meta["voiceKind"] ?? "");
+    const overLimit = Number(incoming.meta["voiceOverLimit"] ?? 0) === 1;
+    if (voiceKind && !ctx.knownKeys.has(tgDedupKey(incoming))) {
+      if (overLimit) {
+        // Лимит превышен: файл не скачивался и STT не вызывался — вежливый текстовый отказ клиенту.
+        const duration = Number(incoming.meta["voiceDuration"] ?? 0);
+        sttRefused = `Голосовые сообщения распознаются только до 120 секунд — ваше сообщение ${duration > 0 ? `длиной ${Math.round(duration)} с ` : ""}в обработку текстом не попало. Напишите, пожалуйста, текстом.`;
+        incoming.text = `🎤 [Голосовое]: не распознано — ${sttRefused.slice(0, 160)}`;
+      } else {
+        const audioAny = incoming.attachments.find((a) => (a.contentType ?? "").startsWith("audio/"));
+        const audio = audioAny && audioAny.bytes.length > 0 ? audioAny : null;
+        const config = readSttConfig();
+        if (audio && config) {
+          try {
+            const result = await transcribeAudio(audio.bytes, audio.contentType ?? "audio/ogg", config, { fetchImpl: opts.fetchImpl as unknown as typeof fetch }, { conversationId: null, bytes: audio.bytes.length, durationSec: Number(incoming.meta["voiceDuration"] ?? 0) || null });
+            // Полный текст — в инбокс (оператор читает как есть); обезличивание ПДн — только
+            // перед передачей в LLM (maybeTelegramAutoReply маскирует 🎤-текст перед aiReply).
+            incoming.text = `🎤 [Голосовое]: ${result.text}`;
+          } catch (e) {
+            const reason = e instanceof Error ? e.message.slice(0, 120) : "провайдер STT недоступен";
+            incoming.text = "🎤 [Голосовое]: (не удалось распознать — сообщение передано в инбокс как медиа)";
+            void emitEvent("handoff.requested", {
+              text: `STT Telegram не удался, сообщение требует человека: ${displayFrom(incoming)} — ${reason}`,
+              payload: { source: "stt", botId: bot.id, chatId: incoming.from }
+            });
+          }
+        } else if (audioAny) {
+          incoming.text = audio && !config
+            ? "🎤 [Голосовое]: (распознавание не настроено — настройте STT в «Настройках → AI и модели»)"
+            : "🎤 [Голосовое]: (не удалось скачать аудио — сообщение передано в инбокс как медиа)";
+        }
+      }
+    }
     const item = await ingestTelegramMessage(bot, incoming, ctx);
     if (!item) return { ingested: null };
+    // Вежливый отказ отправляется после записи сообщения (не теряется при ретраях: дедуп не даст повторно).
+    if (sttRefused) {
+      try {
+        await tgSendOutbound(bot, item.chatId, sttRefused, opts.fetchImpl);
+      } catch {
+        /* отказ не критичен для приёма: сообщение уже в инбоксе, ошибка лимитов — в логе сервера */
+      }
+    }
     const reply = await maybeTelegramAutoReply(bot, item, ctx, opts);
     return { ingested: item, ...(reply ? { aiReply: reply } : {}) };
   }

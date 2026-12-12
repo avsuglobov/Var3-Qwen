@@ -528,6 +528,14 @@ CI/CD: GitHub Actions workflows в репозитории **не настрое�
 
 ---
 
+---
+
+## 8б. Волна 5 «Готовность к голосу»: Шаг 18 — STT голосовых сообщений (2026-12-12)
+
+18. **Распознавание голосовых (STT)** — единый шлюз `lib/stt/` (в репозитории нет каталога `src/`, путь по конвенции проекта): интерфейс `transcribeAudio(buffer, mimeType, config)` с двумя драйверами — whisper (OpenAI-совместимый POST /v1/audio/transcriptions; кастомный `baseUrl` покрывает Groq и локальный whisper-сервер; модели whisper-1 / whisper-large-v3) и yandex SpeechKit REST (stt.api.cloud.yandex.net/speech/v1/stt:recognize, нативный oggopus, Api-Key + Folder ID облака). Конфиг (провайдер, ключ, baseUrl/model/folderId) — в зашифрованных секретах воркспейса `.data/secrets-ws/<id>.json` (AES-256-GCM через общий механизм secrets), UI — карточка «Распознавание голосовых (STT)» в «AI и модели» (Интеграции, admin, ключ только маской, PUT /api/ai/config { stt: … } + событие аудита). Лимиты: 120 секунд / 5 МБ — проверка по метаданным (duration/file_size у Telegram, content-length у провайдеров) ДО скачивания файла и ДО вызова STT; превышение — файл не скачивается, клиенту уходит вежливый текстовый отказ (Telegram — sendMessage, мессенджеры — sendMessengerMessage), в инбоксе честная пометка. Учёт: квоты воркспейса (ai-usage/<ws>.json, счётчик sttRequests за сутки) и отдельный шаг `stt` в трассировке (ai-traces/<ws>.json: провайдер, latencyMs, статус, sttChars). 152-ФЗ: распознанный текст перед передачей в LLM обязан проходить обезличивание ПДн — maskPiiForLlm (обёртка scrubPii шлюза) применяется в одной точке сборки промпта aiReply (текст сообщения и история диалога с маркером «🎤 [Голосовое]:») для всех каналов независимо от профиля провайдера; в хранилище лежит полный текст (оператор читает как есть). Интеграция: Telegram voice/audio — оба транспорта (poller + webhook /api/hook/telegram/…) через общий handleTelegramUpdate: скачивание getFile только в пределах лимитов, текст «🎤 [Голосовое]: …» виден оператору, в поиске и в LLM; идемпотентность по дедупу chatId:messageId (ретрай вебхука не распознаёт повторно); STT не настроен — честная пометка, сбой провайдера — событие handoff.requested. Адаптер мессенджеров: voiceMessage/audioMessage Green-API и аудио-URI Wazzup24/Salebot — скачивание по URL с таймаутом 10 с, лимиты по content-length до чтения тела, тот же формат текста и дедуп по message-id (аудио без текста больше не пропускается). Тесты tests/stt.test.ts (16: лимиты, maskPii, оба драйвера на моках fetch, error-трейс без квоты, изоляция workspaceId (секреты+квоты+трейсы), Telegram — распознавание/отказ/идемпотентность/не-настроен/timing-safe, мессенджеры — Green-API STT, дедуп, >5 МБ, Wazzup24 URI).
+
+---
+
 ## 9. Инструкция по локальному запуску и переносу на сервер
 
 ### 9.1. Локальный запуск

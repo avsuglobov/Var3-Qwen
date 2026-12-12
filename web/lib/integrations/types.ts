@@ -508,6 +508,28 @@ export const webSearchBlockSchema = z.object({
 });
 export type WebSearchBlock = z.infer<typeof webSearchBlockSchema>;
 
+/**
+ * Блок STT-шлюза (Волна 5, Шаг 18): распознавание голосовых сообщений (speech-to-text).
+ * Драйверы: whisper — совместимый с OpenAI POST /v1/audio/transcriptions (кастомный baseUrl
+ * для Groq и локального whisper-сервера, модель по умолчанию whisper-1); yandex — Yandex
+ * SpeechKit REST (stt.api.cloud.yandex.net/speech/v1/stt:recognize, нативный oggopus,
+ * нужен folderId облака). Ключи и Folder ID — секреты воркспейса (AES-256-GCM,
+ * .data/secrets-ws/<workspaceId>.json), в браузер только маска. Блока нет — голосовые
+ * сохраняются как медиа без распознавания (честно, без выдуманного текста).
+ */
+export const sttBlockSchema = z.object({
+  provider: z.enum(["whisper", "yandex"]),
+  /** API-ключ провайдера; в браузер уходит только маска maskSecret(). */
+  apiKey: z.string().min(3).max(500),
+  /** Кастомный адрес (OpenAI-совместимый: Groq — https://api.groq.com, локальный whisper); по умолчанию api.openai.com. */
+  baseUrl: z.string().max(500).optional(),
+  /** Модель whisper (по умолчанию whisper-1; для Groq — например, whisper-large-v3). */
+  model: z.string().max(120).optional(),
+  /** Folder ID облака Яндекс (обязателен для SpeechKit). */
+  folderId: z.string().max(200).optional()
+});
+export type SttBlock = z.infer<typeof sttBlockSchema>;
+
 /* ------------------------------------------------- Веб-виджет (Волна 2, Шаг 5) */
 
 /** Позиция окна виджета на экране (левый/правый нижний угол). */
@@ -839,6 +861,8 @@ export const credentialsFileSchema = z.object({
   routing: routingBlockSchema.optional(),
   /** Веб-поиск (Волна 1, Шаг 4): поисковый провайдер, ключ, число результатов. */
   webSearch: webSearchBlockSchema.optional(),
+  /** STT-шлюз (Волна 5, Шаг 18): распознавание голосовых (whisper/yandex) — ключ в секретах воркспейса. */
+  stt: sttBlockSchema.optional(),
   /** Веб-виджет сайта (Волна 2, Шаг 5): токен, приветствие, акцент, позиция, домены. */
   widget: widgetBlockSchema.optional(),
   /** Агрегаторы мессенджеров (Волна 2, Шаг 6): каналы WhatsApp/VK/Max (Wazzup24/Green-API/Salebot). */

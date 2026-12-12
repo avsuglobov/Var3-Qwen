@@ -1,5 +1,6 @@
 import { ApiError } from "@/lib/api/types";
 import { MAX_TG_ATTACHMENT_BYTES, MAX_TG_ATTACHMENTS } from "@/lib/schemas";
+import { STT_MAX_BYTES, STT_MAX_DURATION_SEC } from "@/lib/stt";
 import type { TelegramBot } from "@/lib/integrations/types";
 import type { ChannelAttachment, ChannelIncoming, IncomingChannelMessage } from "@/lib/server/channels/types";
 import { tgDownloadFile, tgGetFile, tgGetUpdates, tgSendMessage, type TgCallbackQuery, type TgFetch, type TgMessage, type TgUpdate } from "@/lib/server/telegram/api";
@@ -44,23 +45,40 @@ async function attachmentOf(bot: TelegramBot, fileId: string, filename: string, 
   }
 }
 
-/** Медиа-вложения апдейта (до MAX_TG_ATTACHMENTS). */
+/** Медиа-вложения апдейта (до MAX_TG_ATTACHMENTS). Волна 5 (Шаг 18): голосовое/аудио
+ *  скачивается только в пределах лимитов STT (120 с / 5 МБ, проверка по метаданным
+ *  duration/file_size ДО скачивания — file не запрашивается и байты не передаются),
+ *  превышение — только метаданные + флаг sttOverLimit (вежливый отказ клиенту в handle.ts). */
 async function attachmentsOf(bot: TelegramBot, msg: TgMessage, fetchImpl?: TgFetch): Promise<ChannelAttachment[]> {
   const out: ChannelAttachment[] = [];
   if (msg.photo && msg.photo.length > 0) {
     const biggest = [...msg.photo].sort((a, b) => (b.file_size ?? 0) - (a.file_size ?? 0))[0];
     out.push(await attachmentOf(bot, biggest.file_id, "photo.jpg", "image/jpeg", biggest.file_size, fetchImpl));
   }
-  const docs = [
-    msg.document,
-    msg.voice ? { file_id: msg.voice.file_id, file_name: "voice.ogg", file_size: msg.voice.file_size, mime_type: msg.voice.mime_type } : undefined,
-    msg.audio,
-    msg.video
-  ];
+  const isVoice = Boolean(msg.voice);
+  const audio = msg.voice ?? msg.audio;
+  if (audio) {
+    const filename = isVoice ? "voice.ogg" : (msg.audio?.file_name ?? "audio.mp3");
+    const duration = audio.duration ?? null;
+    const limits = { ok: true, reason: "" };
+    if (duration !== null && duration > STT_MAX_DURATION_SEC) {
+      limits.ok = false;
+      limits.reason = `голосовое длиннее ${STT_MAX_DURATION_SEC} секунд (${duration})`;
+    } else if (audio.file_size !== undefined && audio.file_size > STT_MAX_BYTES) {
+      limits.ok = false;
+      limits.reason = `аудио больше ${Math.round(STT_MAX_BYTES / (1024 * 1024))} МБ`;
+    }
+    if (!limits.ok) {
+      // Лимит превышен: файл не скачивается и STT не вызывается — только метаданные вложения.
+      out.push({ filename, contentType: audio.mime_type ?? "audio/ogg", bytes: Buffer.alloc(0) });
+    } else {
+      out.push(await attachmentOf(bot, audio.file_id, filename, audio.mime_type ?? "audio/ogg", audio.file_size, fetchImpl));
+    }
+  }
+  const docs = [msg.document, msg.video].filter((d): d is NonNullable<typeof msg.document> => Boolean(d));
   for (const doc of docs) {
-    if (!doc) continue;
-    out.push(await attachmentOf(bot, doc.file_id, doc.file_name ?? "file", doc.mime_type ?? null, doc.file_size, fetchImpl));
     if (out.length >= MAX_TG_ATTACHMENTS) break;
+    out.push(await attachmentOf(bot, doc.file_id, doc.file_name ?? "file", doc.mime_type ?? null, doc.file_size, fetchImpl));
   }
   return out.slice(0, MAX_TG_ATTACHMENTS);
 }
@@ -76,6 +94,8 @@ export async function tgIncomingOfUpdate(bot: TelegramBot, update: TgUpdate, fet
   if (!msg) return null;
   const sender = senderName(msg);
   const text = (msg.text ?? msg.caption ?? "").trim();
+  // Волна 5 (Шаг 18): метаданные голосового/аудио для STT-шлюза (лимиты и провайдер).
+  const voice = msg.voice ?? msg.audio;
   return {
     externalId: `${msg.chat.id}:${msg.message_id}`,
     from: String(msg.chat.id),
@@ -93,7 +113,11 @@ export async function tgIncomingOfUpdate(bot: TelegramBot, update: TgUpdate, fet
       // Телефон из contact-сообщения — третья ступень сопоставления с лидами (решение этапа 22).
       phone: msg.contact?.phone_number ?? "",
       // Сообщения самих ботов (is_bot) в инбокс не попадают (ingest.ts пропускает).
-      isBot: msg.from?.is_bot === true ? 1 : 0
+      isBot: msg.from?.is_bot === true ? 1 : 0,
+      // STT (Волна 5, Шаг 18): вид аудио, длительность по метаданным Telegram (до скачивания) и флаг превышения лимитов.
+      voiceKind: msg.voice ? "voice" : msg.audio ? "audio" : "",
+      voiceDuration: voice?.duration ?? 0,
+      voiceOverLimit: voice && ((voice.duration ?? 0) > STT_MAX_DURATION_SEC || (voice.file_size ?? 0) > STT_MAX_BYTES) ? 1 : 0
     }
   };
 }

@@ -51,6 +51,8 @@ async function handleMessengerWebhook(req: Request, channelId: string): Promise<
       return Response.json({ code: "bad_json", message: "Тело не является корректным JSON" }, { status: 400 });
     }
     const updates = parseMessengerUpdates(channel.provider, payload);
+    // Волна 5 (Шаг 18): аудио STT — скачивание и распознавание внутри handleMessengerUpdates
+    // (глобальный fetch; юнит-тесты инъецируют fetchImpl напрямую в handleMessengerUpdates).
     const result = await handleMessengerUpdates(channel, updates);
     return Response.json({ ok: true, ...result });
   } catch (e) {

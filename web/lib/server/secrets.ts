@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
-import { aiGatewaySchema, credentialsFileSchema, type AiBlock, type AiGateway, type AuthBlock, type CalendarBlock, type CsatBlock, type CredentialsFile, type EventsBlock, type MailBlock, type MessengerBlock, type NotificationsBlock, type ReportsBlock, type RoutingBlock, type TelegramBlock, type UsageBlock, type WebSearchBlock, type WidgetBlock, csatBlockSchema, messengerBlockSchema, usageBlockSchema, widgetBlockSchema } from "@/lib/integrations/types";
+import { aiGatewaySchema, credentialsFileSchema, type AiBlock, type AiGateway, type AuthBlock, type CalendarBlock, type CsatBlock, type CredentialsFile, type EventsBlock, type MailBlock, type MessengerBlock, type NotificationsBlock, type ReportsBlock, type RoutingBlock, type SttBlock, type TelegramBlock, type UsageBlock, type WebSearchBlock, type WidgetBlock, csatBlockSchema, messengerBlockSchema, usageBlockSchema, widgetBlockSchema } from "@/lib/integrations/types";
 import { decryptValue, ENC_PREFIX, ensureMasterKeyPolicy, loadMasterKey } from "@/lib/server/crypto";
 import { DEFAULT_WORKSPACE_ID, currentWorkspaceId } from "@/lib/server/workspaces/context";
 
@@ -398,6 +398,23 @@ export function readTelegramBlock(): TelegramBlock | null {
 export function writeTelegramBlock(telegram: TelegramBlock): void {
   const file = readCredentials();
   file.telegram = telegram;
+  writeCredentials(file);
+}
+
+/**
+ * Блок STT-шлюза (Волна 5, Шаг 18): провайдер распознавания голосовых (whisper/yandex),
+ * API-ключ, baseUrl/model/folderId. Ключи — в зашифрованных секретах воркспейса
+ * (.data/secrets-ws/<workspaceId>.json, AES-256-GCM); блока нет — голосовые идут медиа
+ * без распознавания (честно, текст не выдумывается).
+ */
+export function readSttBlock(): SttBlock | null {
+  return readCredentials().stt ?? null;
+}
+
+/** Атомарно сохраняет блок STT целиком (маршрут PUT /api/ai/config { stt: … }, только admin). */
+export function writeSttBlock(stt: SttBlock): void {
+  const file = readCredentials();
+  file.stt = stt;
   writeCredentials(file);
 }
 

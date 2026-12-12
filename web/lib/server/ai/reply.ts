@@ -3,6 +3,7 @@ import { ApiError } from "@/lib/api/types";
 import type { AiBlock } from "@/lib/integrations/types";
 import { getServerStore } from "@/lib/server/store";
 import { runGateway } from "@/lib/server/ai/gateway";
+import { maskPiiForLlm } from "@/lib/stt";
 import { collectAgentKnowledge, type KnowledgeEntry } from "@/lib/server/ai/knowledge";
 import { performWebSearch, type WebSearchResult } from "@/lib/server/ai/web-search";
 import { readWebSearchBlock } from "@/lib/server/secrets";
@@ -315,7 +316,17 @@ export async function aiReply(
   // недоверенный текст (реплика пользователя; в scope "doc" — и содержимое внешнего документа)
   // оборачивается в <untrusted_user_message> с экранированием разделителей; история — тоже
   // недоверенный ввод клиента, разделители в ней экранируются тем же escapeUntrustedText.
-  const wrappedMessage = wrapUntrusted(input.message);
+  // Волна 5 (Шаг 18), 152-ФЗ: текст распознанного голосового (STT) обязан проходить
+  // обезличивание ПДн перед передачей в LLM — применяется в одной точке сборки промпта,
+  // для всех каналов (Telegram, мессенджеры, виджет) независимо от профиля провайдера.
+  const voicePrefix = "🎤 [Голосовое]:";
+  const maskedMessage = input.message.startsWith(voicePrefix)
+    ? `${voicePrefix} ${maskPiiForLlm(input.message.slice(voicePrefix.length))}`
+    : input.message;
+  const maskedHistory = (input.history ?? []).map((h) =>
+    h.content.startsWith(voicePrefix) ? { ...h, content: `${voicePrefix} ${maskPiiForLlm(h.content.slice(voicePrefix.length))}` } : h
+  );
+  const wrappedMessage = wrapUntrusted(maskedMessage);
   const userContent: string | AiContentPart[] = input.images?.length
     ? [
         { type: "text", text: wrappedMessage },
@@ -324,7 +335,7 @@ export async function aiReply(
     : wrappedMessage;
   const messages: AiMessage[] = [
     { role: "system", content: system },
-    ...(input.history ?? []).slice(-HISTORY_LIMIT).map((h) => ({ role: h.role, content: escapeUntrustedText(h.content) })),
+    ...maskedHistory.slice(-HISTORY_LIMIT).map((h) => ({ role: h.role, content: escapeUntrustedText(h.content) })),
     { role: "user", content: userContent }
   ];
   const r = await runGateway(messages, {

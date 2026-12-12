@@ -4,6 +4,8 @@ import type { MessengerChannel, MessengerProvider } from "@/lib/integrations/typ
 import { MESSENGER_CHANNELS, type Conversation, type MessengerLeadChannel } from "@/lib/schemas";
 import { resolveRouting } from "@/lib/server/routing";
 import { maskSecret, readMessengerBlock, writeMessengerBlock } from "@/lib/server/secrets";
+import { checkSttLimits, readSttConfig, transcribeAudio, STT_MAX_BYTES } from "@/lib/stt";
+import { emitEvent } from "@/lib/server/events/bus";
 import { getServerStore } from "@/lib/server/store";
 
 /**
@@ -63,12 +65,18 @@ export interface MessengerUpdate {
   chatKey: string;
   /** Имя отправителя (или null — показывается chatKey). */
   fromName: string | null;
-  /** Текст сообщения; null — событие без текста (статусы, медиа без подписи) — пропускается. */
+  /** Текст сообщения; null — событие без текста (статусы, медиа без подписи). Голосовое после STT получает текст «🎤 [Голосовое]: …». */
   text: string | null;
   /** Message-id агрегатора для дедупа; null — дедуп по тексту невозможен, сообщение принимается. */
   messageId: string | null;
   /** Канал CRM: wazzup24 читает префикс chatId, остальные — фиксированный маппинг. */
   leadChannel: MessengerLeadChannel;
+  /** Волна 5 (Шаг 18): URL аудио/голосового (voice/audio) — скачивается и распознаётся STT-шлюзом. */
+  audioUrl?: string;
+  /** MIME аудио (если провайдер его передал). */
+  audioMime?: string | null;
+  /** Длительность аудио в секундах (если провайдер её передал) — проверка лимита 120 с до скачивания. */
+  audioDurationSec?: number | null;
 }
 
 /**
@@ -102,6 +110,9 @@ function str(v: unknown): string | null {
   return typeof v === "string" && v.trim() ? v.trim() : null;
 }
 
+/** Аудио-ссылка для STT: URL с аудио-расширением (ogg/opus/mp3/m4a/wav) — по документациям провайдеров медиа приходит URI. */
+const AUDIO_URL_RE = /^https?:\/\/\S+\.(ogg|oga|opus|mp3|m4a|wav)(\?\S*)?$/i;
+
 function normalizeWazzup(e: Record<string, unknown>): MessengerUpdate | null {
   const chatId = str(e["chatId"]);
   if (!chatId) return null;
@@ -109,13 +120,18 @@ function normalizeWazzup(e: Record<string, unknown>): MessengerUpdate | null {
   const [prefix, ...rest] = chatId.split("/");
   const known = (MESSENGER_LEAD_CHANNELS as readonly string[]).includes(prefix ?? "");
   const chatKey = rest.length > 0 ? rest.join("/") : chatId;
-  const text = str(e["text"]) ?? str(e["content"]);
+  const rawContent = str(e["content"]);
+  const text = str(e["text"]) ?? rawContent;
+  // Волна 5 (Шаг 18): медиа Wazzup24 приходит содержимым-URI — ссылка на аудиофайл (ogg/opus/mp3/m4a/wav)
+  // трактуется как голосовое для STT (текстом её показывать бессмысленно).
+  const audioUrl = !str(e["text"]) && rawContent && AUDIO_URL_RE.test(rawContent) ? rawContent : undefined;
   return {
     chatKey: `${prefix}/${chatKey}`,
     fromName: str(e["senderName"]),
     text,
     messageId: str(e["messageId"]),
-    leadChannel: (known ? prefix : "whatsapp") as MessengerLeadChannel
+    leadChannel: (known ? prefix : "whatsapp") as MessengerLeadChannel,
+    ...(audioUrl ? { audioUrl, audioMime: null, audioDurationSec: null } : {})
   };
 }
 
@@ -127,6 +143,24 @@ function normalizeGreenApi(obj: Record<string, unknown>): MessengerUpdate | null
   const extMsg = (messageData["extendedTextMessageData"] ?? {}) as Record<string, unknown>;
   const chatId = str(sender["chatId"]);
   if (!chatId) return null;
+  // Волна 5 (Шаг 18): голосовое (voiceMessage) и аудио (audioMessage) Green-API — URL медиа
+  // из messageData; распознаётся STT-шлюзом (скачивание с таймаутом 10 с, лимиты до сети).
+  const type = str(messageData["typeMessage"]);
+  if (type === "voiceMessage" || type === "audioMessage") {
+    const url = str(messageData["url"]) ?? str(messageData["fileUrl"]);
+    if (url) {
+      return {
+        chatKey: chatId,
+        fromName: str(sender["senderName"]),
+        text: str(textMsg["text"]) ?? str(extMsg["text"]),
+        messageId: str(obj["idMessage"]),
+        leadChannel: "whatsapp",
+        audioUrl: url,
+        audioMime: str(messageData["mimeType"]),
+        audioDurationSec: typeof messageData["durationSeconds"] === "number" ? (messageData["durationSeconds"] as number) : null
+      };
+    }
+  }
   return {
     chatKey: chatId,
     fromName: str(sender["senderName"]),
@@ -140,14 +174,19 @@ function normalizeSalebot(obj: Record<string, unknown>): MessengerUpdate | null 
   const chatId = str(obj["chat_id"]);
   if (!chatId) return null;
   const message = obj["message"];
-  const text = typeof message === "string" ? str(message) : message !== null && typeof message === "object" ? str((message as Record<string, unknown>)["text"]) : null;
+  const msgObj = message !== null && typeof message === "object" ? (message as Record<string, unknown>) : {};
+  const text = typeof message === "string" ? str(message) : message !== null && typeof message === "object" ? str(msgObj["text"]) : null;
   const client = (obj["client"] ?? {}) as Record<string, unknown>;
+  // Волна 5 (Шаг 18): голосовое Salebot — ссылка на аудио в объекте message (media/file url);
+  // если текста нет, а аудио есть — сообщение не пропускается, а распознаётся STT-шлюзом.
+  const audioUrl = str(msgObj["media_url"]) ?? str(msgObj["file_url"]) ?? str(msgObj["url"]);
   return {
     chatKey: chatId,
     fromName: str(client["name"]),
     text,
     messageId: str(obj["message_id"]),
-    leadChannel: "max"
+    leadChannel: "max",
+    ...(audioUrl && AUDIO_URL_RE.test(audioUrl) ? { audioUrl, audioMime: null, audioDurationSec: null } : {})
   };
 }
 
@@ -252,7 +291,62 @@ export interface MessengerIngestResult {
  * accountId = id канала — правило настраивается на вкладке «Каналы»). Реплика клиента
  * дописывается в диалог; перевод диалога ИИ-сотруднику происходит при ответе из «Диалогов».
  */
-export async function handleMessengerUpdates(channel: MessengerChannel, updates: MessengerUpdate[]): Promise<MessengerIngestResult> {
+/** Скачивание аудио по URL провайдера с таймаутом 10 с (Волна 5, Шаг 18); >5 МБ — null до чтения тела. */
+async function downloadMessengerAudio(url: string, fetchImpl?: typeof fetch): Promise<{ bytes: Buffer; mime: string | null } | { overLimit: true } | null> {
+  const doFetch = fetchImpl ?? fetch;
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 10_000);
+    let res: Response;
+    try {
+      res = await doFetch(url, { signal: controller.signal });
+    } finally {
+      clearTimeout(timer);
+    }
+    if (!res.ok) return null;
+    const declared = Number(res.headers.get("content-length") ?? 0);
+    if (declared > STT_MAX_BYTES) return { overLimit: true };
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (buf.length > STT_MAX_BYTES) return { overLimit: true };
+    return { bytes: buf, mime: res.headers.get("content-type") };
+  } catch {
+    return null; // недоступный файл — честная пометка, сообщение не роняется
+  }
+}
+
+/**
+ * STT голосового мессенджера (Волна 5, Шаг 18): лимиты → скачивание по URL (10 с) →
+ * transcribeAudio. Возвращает текст «🎤 [Голосовое]: …» или честную пометку, почему текста нет.
+ */
+async function messengerAudioText(channel: MessengerChannel, update: MessengerUpdate, fetchImpl?: typeof fetch): Promise<string | null> {
+  const duration = update.audioDurationSec ?? null;
+  const limits = checkSttLimits(duration, null);
+  if (!limits.ok) {
+    try {
+      await sendMessengerMessage(channel, update.chatKey, "Голосовые сообщения распознаются только до 120 секунд — напишите, пожалуйста, текстом.");
+    } catch { /* отказ best effort: канал мог стать недоступен */ }
+    return `🎤 [Голосовое]: не распознано — ${limits.reason}`;
+  }
+  const config = readSttConfig();
+  const file = await downloadMessengerAudio(update.audioUrl!, fetchImpl);
+  if (!file) return "🎤 [Голосовое]: (не удалось скачать аудио — сообщение передано в инбокс без текста)";
+  if ("overLimit" in file) return "🎤 [Голосовое]: не распознано — аудио больше 5 МБ (лимит распознавания)";
+  if (!config) return "🎤 [Голосовое]: (распознавание не настроено — настройте STT в «Настройках → AI и модели»)";
+  try {
+    const result = await transcribeAudio(file.bytes, file.mime ?? update.audioMime ?? "audio/ogg", config, { fetchImpl }, { bytes: file.bytes.length, durationSec: duration });
+    // Полный текст — в диалог (оператор читает как есть); обезличивание ПДн — перед LLM (replyApprovalMode).
+    return `🎤 [Голосовое]: ${result.text}`;
+  } catch (e) {
+    const reason = e instanceof Error ? e.message.slice(0, 120) : "провайдер STT недоступен";
+    void emitEvent("handoff.requested", {
+      text: `STT мессенджеров не удался, сообщение требует человека: ${update.fromName ?? update.chatKey} — ${reason}`,
+      payload: { source: "stt", channel: channel.provider }
+    });
+    return "🎤 [Голосовое]: (не удалось распознать — сообщение передано в инбокс без текста)";
+  }
+}
+
+export async function handleMessengerUpdates(channel: MessengerChannel, updates: MessengerUpdate[], fetchImpl?: typeof fetch): Promise<MessengerIngestResult> {
   const store = getServerStore().api;
   const result: MessengerIngestResult = { accepted: 0, skipped: 0, errors: [] };
   let block = readMessengerBlock() ?? { channels: [channel], dedup: {} };
@@ -265,17 +359,31 @@ export async function handleMessengerUpdates(channel: MessengerChannel, updates:
   const funnelId = funnels.find((f) => f.id === "fn-sales")?.id ?? funnels[0]?.id ?? "fn-sales";
   const stageId = funnels.find((f) => f.id === funnelId)?.stages[0] ?? "new";
 
-  for (const update of updates) {
-    if (!update.text) {
+  for (let update of updates) {
+    // Дедуп до STT (Волна 5, Шаг 18): ретрай вебхука с тем же messageId не скачивает и
+    // не распознаёт голосовое повторно (идемпотентность по externalMessageId).
+    if (update.messageId && isDuplicate(block, channel.id, update.messageId)) {
       result.skipped += 1;
       continue;
     }
-    if (isDuplicate(block, channel.id, update.messageId)) {
+    if (!update.text && !update.audioUrl) {
       result.skipped += 1;
       continue;
     }
-    block = rememberId(block, channel.id, update.messageId);
     try {
+      if (!update.text && update.audioUrl) {
+        const audioText = await messengerAudioText(channel, update, fetchImpl);
+        if (!audioText) {
+          result.skipped += 1;
+          continue;
+        }
+        update = { ...update, text: audioText };
+      }
+      if (!update.text) {
+        result.skipped += 1;
+        continue;
+      }
+      block = rememberId(block, channel.id, update.messageId);
       const time = clock();
       const now = Date.now();
       const externalId = `${channel.provider}:${channel.id}:${update.chatKey}`.slice(0, 2000);

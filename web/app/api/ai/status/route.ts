@@ -1,5 +1,5 @@
 import { guardApi } from "@/lib/server/auth";
-import { maskSecret, readAiBlock, readAiGatewayBlock, readWebSearchBlock } from "@/lib/server/secrets";
+import { maskSecret, readAiBlock, readAiGatewayBlock, readSttBlock, readWebSearchBlock } from "@/lib/server/secrets";
 import { piiScrubbingEnabled, readDayUsage } from "@/lib/server/ai/gateway";
 
 /**
@@ -11,6 +11,7 @@ import { piiScrubbingEnabled, readDayUsage } from "@/lib/server/ai/gateway";
  * ключей, основной/резервный, лимиты) и расход за текущие сутки. Поля legacy-блока ai
  * сохранены — существующий UI и e2e не ломаются.
  * Волна 1 (Шаг 4): блок webSearch (провайдер, маска ключа, число результатов) — null, если не настроен.
+ * Волна 5 (Шаг 18): блок stt (провайдер, маска ключа, baseUrl/model/folderId) — null, если не настроен.
  */
 export async function GET(req: Request) {
   const denied = guardApi(req);
@@ -48,6 +49,16 @@ export async function GET(req: Request) {
     // Волна 1 (Шаг 4): веб-поиск воркспейса (провайдер, маска ключа, число результатов).
     webSearch: ws
       ? { provider: ws.provider, apiKeyMask: ws.apiKey ? maskSecret(ws.apiKey) : null, num: ws.num }
+      : null,
+    // Волна 5 (Шаг 18): STT-шлюз (провайдер, маска ключа, baseUrl/model/folderId) — null, если не настроен.
+    stt: readSttBlock()
+      ? {
+          provider: readSttBlock()!.provider,
+          apiKeyMask: maskSecret(readSttBlock()!.apiKey),
+          baseUrl: readSttBlock()!.baseUrl ?? null,
+          model: readSttBlock()!.model ?? null,
+          folderId: readSttBlock()!.folderId ?? null
+        }
       : null,
     usageToday: usage
   });
