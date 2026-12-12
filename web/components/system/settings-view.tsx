@@ -827,6 +827,7 @@ function EventsBusSection() {
   const saveWebhooks = useSaveWebhooks();
   const [urls, setUrls] = useState<string[] | null>(null);
   const [enabled, setEnabled] = useState<boolean | null>(null);
+  const [secret, setSecret] = useState("");
   const [feedback, setFeedback] = useState<{ text: string; kind: "status" | "alert" }>({ text: "", kind: "status" });
 
   if (eventsQ.isPending) {
@@ -855,12 +856,17 @@ function EventsBusSection() {
   const save = (): void => {
     setFeedback({ text: "Сохранение webhook-приёмников…", kind: "status" });
     saveWebhooks.mutate(
-      { enabled: enabledForm, urls: urlForm.map((u) => u.trim()).filter((u) => u.length > 0) },
       {
-        onSuccess: (d) => setFeedback({ text: `Webhook сохранён: приёмников ${d.webhooks.urls.length}${d.webhooks.enabled ? ", включён" : ", выключен"}`, kind: "status" }),
+        enabled: enabledForm,
+        urls: urlForm.map((u) => u.trim()).filter((u) => u.length > 0),
+        ...(secret.trim() ? { secret: secret.trim() } : {})
+      },
+      {
+        onSuccess: (d) => setFeedback({ text: `Webhook сохранён: приёмников ${d.webhooks.urls.length}${d.webhooks.enabled ? ", включён" : ", выключен"}${d.webhooks.secretMasked ? `, секрет подписи ${d.webhooks.secretMasked}` : ""}`, kind: "status" }),
         onError: (e) => setFeedback({ text: e.message, kind: "alert" })
       }
     );
+    setSecret("");
   };
 
   const ROLE_LABEL: Record<string, string> = { viewer: "все роли", manager: "менеджер и выше", admin: "только админ" };
@@ -869,7 +875,8 @@ function EventsBusSection() {
     <div className="space-y-2 border-t border-border pt-3" data-testid="settings-events-bus">
       <div className="section-label">Шина событий</div>
       <p className="text-xs text-muted-foreground">
-        События платформы приходят в колокольчик; вебхук — уведомления POST-запросом на приёмники (подпись и повторные доставки — в разработке); письма — тумблеры SMTP выше.
+        События платформы приходят в колокольчик; вебхук — уведомления POST-запросом на приёмники (повторные доставки — в
+        разработке; при заданном секрете доставки подписываются HMAC-SHA256, см. ниже); письма — тумблеры SMTP выше.
       </p>
       <div className="space-y-2">
         {state.codes.map((c) => (
@@ -934,6 +941,29 @@ function EventsBusSection() {
             />
           ))}
         </div>
+        {/* Волна 6 (Шаг 22): секрет HMAC-SHA256 подписи исходящих вебхуков (X-AIWS-Timestamp /
+            X-AIWS-Signature от строки `${timestamp}.${rawBody}`); в браузер уходит только маска. */}
+        <div className="grid min-w-0 gap-2 sm:grid-cols-[1fr_auto]" data-testid="bus-secret-row">
+          <input
+            className={FIELD}
+            type="password"
+            autoComplete="new-password"
+            placeholder={state.webhooks.secretMasked ? `Секрет подписи (${state.webhooks.secretMasked}) — введите новый или оставьте пустым` : "Секрет HMAC-подписи приёмника (необязательно)"}
+            aria-label="Секрет HMAC-подписи webhook-приёмника"
+            value={secret}
+            onChange={(e) => setSecret(e.target.value)}
+            data-testid="bus-secret"
+          />
+          {state.webhooks.secretMasked ? (
+            <Button size="sm" variant="ghost" data-testid="bus-secret-clear" onClick={() => saveWebhooks.mutate({ enabled: enabledForm, urls: urlForm.map((u) => u.trim()).filter((u) => u.length > 0), clearSecret: true }, { onSuccess: () => setFeedback({ text: "Секрет подписи убран — доставки уходят без подписи", kind: "status" }), onError: (e) => setFeedback({ text: e.message, kind: "alert" }) })}>
+              Убрать секрет
+            </Button>
+          ) : null}
+        </div>
+        <p className="text-xs text-muted-foreground">
+          Секрет задан — каждая доставка подписывается: заголовки X-AIWS-Timestamp и X-AIWS-Signature «sha256=&lt;hex&gt;» от строки
+          «время_в_мс.тело» ключом-секретом (HMAC-SHA256). Проверка на приёмнике: пересчитайте HMAC и сверьте подпись и свежесть timestamp.
+        </p>
         <div className="flex flex-wrap items-center gap-2">
           <Button size="sm" data-testid="bus-webhooks-save" onClick={save}>Сохранить webhook</Button>
         </div>

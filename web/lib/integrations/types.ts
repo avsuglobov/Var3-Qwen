@@ -761,7 +761,7 @@ export type MessengerBlock = z.infer<typeof messengerBlockSchema>;
 export const eventChannelTogglesSchema = z.object({
   /** Запись в коллекцию NOTIFICATIONS (колокольчик). */
   bell: z.boolean().optional(),
-  /** POST на настроенные webhook-URL (этап 23; подпись HMAC и ретраи — этап 24, честно). */
+  /** POST на настроенные webhook-URL (этап 23; HMAC-подпись — Волна 6, Шаг 22). */
   webhook: z.boolean().optional()
 });
 export type EventChannelToggles = z.infer<typeof eventChannelTogglesSchema>;
@@ -773,7 +773,10 @@ export const eventsBlockSchema = z.object({
   /** Webhook-адреса: до 3 URL (решение этапа 23). */
   webhooks: z.object({
     enabled: z.boolean(),
-    urls: z.array(z.string().min(8).max(500)).max(3)
+    urls: z.array(z.string().min(8).max(500)).max(3),
+    /** Волна 6, Шаг 22: общий секрет приёмников — HMAC-SHA256 подпись доставок
+     *  (X-AIWS-Timestamp / X-AIWS-Signature от строки `${timestamp}.${rawBody}`). Пусто — без подписи. */
+    secret: z.string().max(200).optional()
   }).optional(),
   /** Последняя ошибка webhook-доставки — показывается в Настройках → Уведомления. */
   webhookLastError: notifyErrorSchema.optional(),

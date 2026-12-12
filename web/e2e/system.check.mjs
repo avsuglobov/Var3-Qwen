@@ -789,8 +789,8 @@ async function main() {
     await fetch(BASE + "/api/events", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ code: "email.received", channels: { bell: true, webhook: false } }) }); // возврат дефолта
     const evBad = await fetch(BASE + "/api/events", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ code: "nope", channels: {} }) });
     check("этап 23: неизвестный код события — честная 400", evBad.status === 400);
-    const evHook = await fetch(BASE + "/api/events", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ webhooks: { enabled: true, urls: ["https://receiver.test/hook"] } }) }).then((r) => r.json());
-    check("этап 23: webhook-приёмник сохраняется (адрес до 3 URL; HMAC и ретраи — этап 24, честно)", evHook.webhooks.enabled === true && evHook.webhooks.urls.length === 1);
+    const evHook = await fetch(BASE + "/api/events", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ webhooks: { enabled: true, urls: ["https://receiver.test/hook"], secret: "bus-hmac-secret-99" } }) }).then((r) => r.json());
+    check("этап 23 + Волна 6 (Шаг 22): webhook-приёмник и секрет HMAC-подписи сохраняются (маска в ответе, полного секрета нет)", evHook.webhooks.enabled === true && evHook.webhooks.urls.length === 1 && typeof evHook.webhooks.secretMasked === "string" && evHook.webhooks.secret === undefined);
     await page.goto(BASE + "/overview", { waitUntil: "networkidle" });
     await page.locator("[data-testid=bell-button]").click();
     await page.waitForSelector("[data-testid=bell-panel]");

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { LocalTunnelHint } from "@/components/system/local-tunnel-hint";
 import { Switch } from "@/components/ui/switch";
 import {
   useCreateTgBot,
@@ -189,6 +190,8 @@ export function TelegramSettingsTab() {
                     ? "Апдейты приходят на входящий маршрут приложения; опрос бота отключён (getUpdates при активном вебхуке запрещён Telegram)."
                     : "Требуется публичный https-домен (требование Telegram). Локально без HTTPS бот работает через long polling — fallback сохранён."}
                 </p>
+                {/* Волна 6 (Шаг 22): приложение открыто с localhost — setWebhook с локальным URL Telegram не примет. */}
+                {!b.webhookUrl ? <LocalTunnelHint testId={`settings-tg-tunnel-hint-${b.id}`} /> : null}
               </div>
             </li>
           ))}

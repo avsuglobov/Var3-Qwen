@@ -5,6 +5,7 @@ import { Users } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { LocalTunnelHint } from "@/components/system/local-tunnel-hint";
 import { Skeleton } from "@/components/ui/skeleton";
 
 /** Статус канала ВКонтакте (GET /api/vk/config; локальный тип — общий хук не расширяется). */
@@ -158,6 +159,8 @@ export function VkCard() {
                 </Button>
               ) : null}
             </div>
+            {/* Волна 6 (Шаг 22): приложение открыто с localhost — внешние вебхуки не достучатся. */}
+            <LocalTunnelHint testId="vk-tunnel-hint" />
             <div className="grid max-w-xl gap-3 sm:grid-cols-2">
               <label className="grid gap-1 text-[13px] text-muted-foreground">
                 ID сообщества (обязателен)

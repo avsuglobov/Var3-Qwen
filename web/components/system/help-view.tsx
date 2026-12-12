@@ -3,6 +3,7 @@
 import { BookOpen, Mail, MessageCircle, Send } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { PageHeader } from "@/components/layout/page-header";
+import { OnboardingWizardLauncher } from "@/components/onboarding/onboarding-wizard";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { useIntegrationRuns, useIntegrations } from "@/lib/api/hooks";
@@ -61,7 +62,8 @@ export function HelpView() {
 
   return (
     <div className="min-w-0 space-y-6">
-      <PageHeader title="Справка" description="Поддержка и чат обучения" />
+      {/* Волна 6 (Шаг 22): «Мастер настройки» — вход в визард первого запуска из «Справки». */}
+      <PageHeader title="Справка" description="Поддержка и чат обучения" actions={<OnboardingWizardLauncher testId="help-wizard-open" />} />
 
       <div className="grid min-w-0 items-start gap-4 lg:grid-cols-2">
         <Card>

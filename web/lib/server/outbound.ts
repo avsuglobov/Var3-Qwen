@@ -2,14 +2,19 @@ import type { Lead } from "@/lib/schemas";
 import { readOutboundBlock, saveOutboundResult } from "@/lib/server/hooks";
 import { getServerStore } from "@/lib/server/store";
 import { runTickAcrossWorkspaces } from "@/lib/server/workspaces";
+import { webhookSignatureHeaders } from "@/lib/server/webhook-sign";
 
 /**
  * Выгрузка лидов наружу (этап 34): generic webhook-приёмник — URL и секрет задаёт
  * пользователь (Настройки → Вебхуки). POST JSON {sentAt, count, leads:[…]} с заголовком
- * X-Export-Secret; файловые выгрузки CSV/XLSX (этап 25) остаются как есть. Формат приёмника
- * не навязывается приложением — это честный транспорт: получатель свои поля разберёт сам.
- * Расписание — часовой тикер по образцу отчётов этапа 25 (intervalHours 0 — только вручную).
- * Без настроенного приёмника — честная ошибка, выгрузка не «тихо пропадает».
+ * X-Export-Secret; Волна 6, Шаг 22: при заданном секрете тело дополнительно подписывается
+ * HMAC-SHA256 — заголовки X-AIWS-Timestamp / X-AIWS-Signature от строки
+ * `${timestamp}.${rawBody}` (lib/server/webhook-sign.ts), приёмник может проверить
+ * подлинность и свежесть. Файловые выгрузки CSV/XLSX (этап 25) остаются как есть. Формат
+ * приёмника не навязывается приложением — это честный транспорт: получатель свои поля
+ * разберёт сам. Расписание — часовой тикер по образцу отчётов этапа 25 (intervalHours
+ * 0 — только вручную). Без настроенного приёмника — честная ошибка, выгрузка не «тихо
+ * пропадает».
  */
 
 const globalOut = globalThis as unknown as { __aiwsOutboundTimer?: NodeJS.Timeout };
@@ -23,15 +28,18 @@ export function buildExportPayload(leads: readonly Lead[], sentAt = new Date()):
   return { sentAt: sentAt.toISOString(), count: leads.length, leads: [...leads] };
 }
 
-/** POST выгрузки в приёмник; возвращает число отправленных лидов или бросает понятную ошибку. */
+/** POST выгрузки в приёмник; возвращает число отправленных лидов или бросает понятную ошибку.
+ *  Волна 6 (Шаг 22): заданный secret — HMAC-подпись тела (X-AIWS-Timestamp/X-AIWS-Signature). */
 export async function postOutboundExport(url: string, secret: string | undefined, payload: unknown, fetchImpl: typeof fetch = fetch): Promise<number> {
+  const rawBody = JSON.stringify(payload);
   const res = await fetchImpl(url, {
     method: "POST",
     headers: {
       "content-type": "application/json",
-      ...(secret ? { "x-export-secret": secret } : {})
+      ...(secret ? { "x-export-secret": secret } : {}),
+      ...webhookSignatureHeaders(secret, rawBody)
     },
-    body: JSON.stringify(payload),
+    body: rawBody,
     signal: AbortSignal.timeout(OUTBOUND_TIMEOUT_MS)
   });
   if (!res.ok) {

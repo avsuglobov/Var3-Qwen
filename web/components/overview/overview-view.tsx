@@ -10,6 +10,7 @@ import { KpiSection } from "@/components/overview/kpi-section";
 import { OnboardingCard } from "@/components/overview/onboarding-card";
 import { SourcesCard } from "@/components/overview/sources-card";
 import { TasksCard } from "@/components/overview/tasks-card";
+import { OnboardingWizardLauncher } from "@/components/onboarding/onboarding-wizard";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -32,10 +33,15 @@ export function OverviewView() {
         title="Обзор"
         description="Что происходит с AI-сотрудниками сегодня"
         actions={
-          <Button variant="secondary" onClick={() => void qc.invalidateQueries()} aria-busy={fetching}>
-            <RefreshCw className={cn(fetching && "animate-spin")} aria-hidden />
-            Обновить
-          </Button>
+          <>
+            {/* Волна 6 (Шаг 22): «Мастер настройки» рядом с «Обновить»; autoOpen — визард
+                открывается сам, когда администратор вошёл в пустой воркспейс (раз на браузер). */}
+            <OnboardingWizardLauncher autoOpen />
+            <Button variant="secondary" onClick={() => void qc.invalidateQueries()} aria-busy={fetching}>
+              <RefreshCw className={cn(fetching && "animate-spin")} aria-hidden />
+              Обновить
+            </Button>
+          </>
         }
       />
 

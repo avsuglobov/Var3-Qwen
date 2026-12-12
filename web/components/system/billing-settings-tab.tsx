@@ -4,6 +4,7 @@ import { Check, Copy, ExternalLink, Plus, X } from "lucide-react";
 import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { LocalTunnelHint } from "@/components/system/local-tunnel-hint";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorState } from "@/components/ui/state";
 import { useBillingPayments, useBillingSettings, useCreateInvoice, useInvoices, useLeads, useSaveBillingPayments, useSaveBillingSettings, useTestBillingPayments, useUpdateInvoice, type BillingSettings } from "@/lib/api/hooks";
@@ -367,6 +368,8 @@ function YookassaSection({ paymentsQ }: { paymentsQ: PaymentsView }) {
         <div className="space-y-1">
           <p className="text-xs text-muted-foreground">Адрес вебхука для кабинета ЮKassa (HTTP-уведомления: payment.succeeded, payment.canceled):</p>
           <code className="block overflow-x-auto rounded-sm bg-card px-2 py-1.5 text-xs" data-testid="billing-payments-webhook">{webhookUrl()}</code>
+          {/* Волна 6 (Шаг 22): приложение открыто с localhost — уведомления ЮKassa до него не дойдут. */}
+          <LocalTunnelHint testId="billing-payments-tunnel-hint" />
         </div>
       ) : null}
       {message ? (

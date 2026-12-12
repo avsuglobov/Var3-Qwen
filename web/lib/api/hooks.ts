@@ -934,7 +934,7 @@ export interface EventsCenterState {
   notifications: EventNotificationView[];
   unread: number;
   codes: Array<{ code: EventCodeView; title: string; minRole: "admin" | "manager" | "viewer"; bell: boolean; webhook: boolean }>;
-  webhooks: { enabled: boolean; urls: string[]; lastError: { message: string; at: number } | null };
+  webhooks: { enabled: boolean; urls: string[]; secretMasked: string | null; lastError: { message: string; at: number } | null };
 }
 
 /** Колокольчик + подписки шины: список событий по роли сессии и тумблеры доставки. */
@@ -960,12 +960,12 @@ export function useSetEventToggle() {
   });
 }
 
-/** Webhook-приёмники (до 3 URL) — только админ. */
+/** Webhook-приёмники (до 3 URL) и секрет HMAC-подписи — только админ (Волна 6, Шаг 22). */
 export function useSaveWebhooks() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (payload: { enabled: boolean; urls: string[] }) =>
-      integrationFetch<{ ok: boolean; webhooks: { enabled: boolean; urls: string[] } }>("/api/events", { method: "PUT", body: JSON.stringify({ webhooks: payload }) }),
+    mutationFn: (payload: { enabled: boolean; urls: string[]; secret?: string; clearSecret?: boolean }) =>
+      integrationFetch<{ ok: boolean; webhooks: { enabled: boolean; urls: string[]; secretMasked?: string | null } }>("/api/events", { method: "PUT", body: JSON.stringify({ webhooks: payload }) }),
     onSettled: () => void qc.invalidateQueries({ queryKey: ["eventsCenter"] })
   });
 }

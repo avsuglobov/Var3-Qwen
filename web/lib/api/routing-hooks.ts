@@ -14,7 +14,8 @@ export const ROUTING_QUERY_KEY = ["routing-rules"] as const;
 /** Правило маршрутизации, как его отдаёт GET /api/routing/rules (форма zod-схемы routingRuleSchema). */
 export interface RoutingRuleView {
   id: string;
-  channel: "telegram" | "email" | "hook" | "vk" | "avito";
+  // Волна 6 (Шаг 22): канал widget добавлен — мастер первого запуска ведёт виджет на сотрудника правилом.
+  channel: "telegram" | "email" | "hook" | "widget" | "vk" | "avito";
   botId?: string | null;
   chatId?: string | null;
   accountId?: string | null;

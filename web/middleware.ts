@@ -21,12 +21,42 @@ import { NextResponse, type NextRequest } from "next/server";
  *    интеграции, e2e-проверки) не блокируются — авторизацию они проходят в маршрутах.
  *    Исключения: /api/hook/* (публичные вебхуки внешних систем) и /api/v1/* (открытый API
  *    с авторизацией по API-ключу, callers вне браузера).
+ *
+ * 3. Rate limiting публичных эндпоинтов (Волна 6, Шаг 22): скользящее окно lib/rate-limit.ts
+ *    (per-process, автоочистка устаревших ключей) на POST /api/auth/login — 10 запросов в
+ *    минуту на IP (дополнение к lockout 5 неудач: лимит режет и успешные переборы), и на все
+ *    публичные вебхуки /api/hook/* и /api/webhooks/* — 120 запросов в минуту на пару
+ *    «IP + workspaceId» (workspaceId берётся из пути вебхука, где он есть; /api/hook/<id>
+ *    ключится по id endpoint'а, у которого тоже соответствие 1:1 с воркспейсом). Излишек —
+ *    честный 429 с заголовком Retry-After (секунды до освобождения слота) и no-store.
  */
 import { limit } from "@/lib/rate-limit";
 
 /** Лимит публичных запросов оплаты: 30 в минуту на адрес клиента. */
 const PAY_RATE_LIMIT = 30;
 const PAY_RATE_WINDOW_MS = 60_000;
+
+/** Лимит входа (Волна 6, Шаг 22): 10 запросов в минуту на IP. */
+const LOGIN_RATE_LIMIT = 10;
+/** Лимит публичных вебхуков: 120 запросов в минуту на пару IP + workspaceId. */
+const WEBHOOK_RATE_LIMIT = 120;
+const LOGIN_WEBHOOK_WINDOW_MS = 60_000;
+
+/**
+ * workspaceId публичного вебхука из пути (Волна 6, Шаг 22): /api/webhooks/{vk|avito}/<ws>,
+ * /api/hook/{messenger|telegram|payments}/<ws>/…, /api/hook/<id> — id endpoint'а (не ws,
+ * но соответствие 1:1 с воркспейсом — ключ лимита честный). null — базовый маршрут без
+ * идентификатора в пути (ключится только по IP). Экспортируется для юнит-тестов.
+ */
+export function webhookWorkspaceSegmentOf(pathname: string): string | null {
+  const parts = pathname.split("/").filter(Boolean);
+  if (parts[0] !== "api") return null;
+  if (parts[1] === "webhooks") return parts[3] ?? null; // /api/webhooks/{vk|avito}/<ws>
+  if (parts[1] !== "hook") return null;
+  // /api/hook/<id> — id endpoint'а; /api/hook/{kind}/<ws>/… — workspaceId после вида канала
+  if (parts[2] === "messenger" || parts[2] === "telegram" || parts[2] === "payments") return parts[3] ?? null;
+  return parts[2] ?? null;
+}
 
 /** Методы, меняющие состояние: для них работает проверка Origin. */
 const STATE_CHANGING = new Set(["POST", "PUT", "PATCH", "DELETE"]);
@@ -41,6 +71,15 @@ function ipOf(req: NextRequest): string {
   const real = req.headers.get("x-real-ip");
   if (real && real.trim()) return real.trim().slice(0, 64);
   return "-";
+}
+
+/** Ответ 429 с честным Retry-After (секунды до освобождения слота) — общий для всех лимитов. */
+function rateLimitedResponse(retryAfterMs: number): NextResponse {
+  const secs = Math.max(1, Math.ceil(retryAfterMs / 1000));
+  return new NextResponse(
+    JSON.stringify({ message: "Слишком много запросов — повторите позже" }),
+    { status: 429, headers: { "Content-Type": "application/json; charset=utf-8", "Retry-After": String(secs), "Cache-Control": "no-store" } }
+  );
 }
 
 /**
@@ -68,17 +107,25 @@ export function middleware(req: NextRequest): NextResponse {
   if (isPaySurface) {
     const ip = ipOf(req);
     const quota = limit(`pay-rl:${ip}`, PAY_RATE_LIMIT, PAY_RATE_WINDOW_MS);
-    if (!quota.ok) {
-      const secs = Math.max(1, Math.ceil(quota.retryAfterMs / 1000));
-      return new NextResponse(
-        JSON.stringify({ message: "Слишком много запросов — повторите позже" }),
-        { status: 429, headers: { "Content-Type": "application/json; charset=utf-8", "Retry-After": String(secs), "Cache-Control": "no-store" } }
-      );
-    }
+    if (!quota.ok) return rateLimitedResponse(quota.retryAfterMs);
     const res = NextResponse.next();
     res.headers.set("Cache-Control", "no-store");
     res.headers.set("X-Robots-Tag", "noindex");
     return res;
+  }
+
+  // Волна 6 (Шаг 22): rate limit входа (10 в минуту на IP) и публичных вебхуков
+  // (120 в минуту на пару IP + workspaceId) — до CSRF-слоя: вебхуки внешних систем
+  // и перебор логина не должны проходить мимо лимита ни с каким Origin.
+  const isLogin = pathname === "/api/auth/login";
+  const isPublicWebhook = pathname.startsWith("/api/hook/") || pathname.startsWith("/api/webhooks/");
+  if (isLogin || isPublicWebhook) {
+    const ip = ipOf(req);
+    const key = isLogin
+      ? `login-rl:${ip}`
+      : `hook-rl:${ip}:${webhookWorkspaceSegmentOf(pathname) ?? "-"}`;
+    const quota = limit(key, isLogin ? LOGIN_RATE_LIMIT : WEBHOOK_RATE_LIMIT, LOGIN_WEBHOOK_WINDOW_MS);
+    if (!quota.ok) return rateLimitedResponse(quota.retryAfterMs);
   }
 
   // CSRF-слой (Шаг 3/3): state-changing запросы к /api/* — только со своим Origin.

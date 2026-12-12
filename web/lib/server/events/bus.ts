@@ -6,13 +6,16 @@ import type { SocketFactory } from "@/lib/server/notify/smtp";
 import { readEventsBlock, writeEventsBlock } from "@/lib/server/secrets";
 import { getServerStore } from "@/lib/server/store";
 import { runWorkflowRules } from "@/lib/server/workflows";
+import { webhookSignatureHeaders } from "@/lib/server/webhook-sign";
 
 /**
  * Внутренняя шина событий (этап 23): единая точка emitEvent — запись в коллекцию
  * NOTIFICATIONS (колокольчик) и разветвление доставок: email через SMTP-движок этапа 20
  * (код события маппится на событие этапа 20 — тумблеры «Уведомлений» остаются совместимыми)
- * и webhook POST на настроенные URL (до 3, таймаут 10 с, fire-and-forget; подпись HMAC и
- * ретраи — этап 24, честно; push — вне этапа, «опционально» по дорожной карте).
+ * и webhook POST на настроенные URL (до 3, таймаут 10 с, fire-and-forget; Волна 6, Шаг 22:
+ * при заданном секрете приёмника каждая доставка подписывается HMAC-SHA256 — заголовки
+ * X-AIWS-Timestamp / X-AIWS-Signature от строки `${timestamp}.${rawBody}`;
+ * ретраи — вне этапа; push — вне этапа, «опционально» по дорожной карте).
  * Подписки по роли: у каждого кода минимальная роль видимости — запись с roles видна в
  * колокольчике только этим ролям (фильтрует GET /api/events); записи нет — всем.
  * Шина никогда не роняет вызвавший поток: каждая доставка в try/catch, сбои — в лог и
@@ -159,7 +162,7 @@ export async function emitEvent(code: EventCode, opts: EmitOptions): Promise<num
 
   if (webhook && block?.webhooks?.enabled && block.webhooks.urls.length > 0) {
     // Тело webhook обрезается до того же лимита 2000, что и запись колокольчика
-    void deliverWebhooks(block.webhooks.urls, { code, title: def.title, text: opts.text.slice(0, 2000), at: Date.now() }, opts.fetchImpl);
+    void deliverWebhooks(block.webhooks.urls, { code, title: def.title, text: opts.text.slice(0, 2000), at: Date.now() }, opts.fetchImpl, block.webhooks.secret);
   }
 
   // Этап 27: событийные правила автоматизаций — после записи события; fire-and-forget,
@@ -178,16 +181,23 @@ export interface WebhookPayload {
   at: number;
 }
 
-/** POST на все URL параллельно; любой сбой — webhookLastError блока events (Настройки показывают). */
-export async function deliverWebhooks(urls: readonly string[], body: WebhookPayload, fetchImpl?: typeof fetch): Promise<void> {
+/**
+ * POST на все URL параллельно; любой сбой — webhookLastError блока events (Настройки показывают).
+ * Волна 6 (Шаг 22): заданный secret приёмника подписывает каждую доставку HMAC-SHA256
+ * (заголовки X-AIWS-Timestamp / X-AIWS-Signature, lib/server/webhook-sign.ts) — без секрета
+ * доставка как прежде (совместимость с прежними приёмниками).
+ */
+export async function deliverWebhooks(urls: readonly string[], body: WebhookPayload, fetchImpl?: typeof fetch, secret?: string): Promise<void> {
   const doFetch = fetchImpl ?? fetch;
   try {
+    const rawBody = JSON.stringify(body);
+    const signature = webhookSignatureHeaders(secret, rawBody);
     const results = await Promise.allSettled(
       urls.map(async (url) => {
         const res = await doFetch(url, {
           method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify(body),
+          headers: { "content-type": "application/json", ...signature },
+          body: rawBody,
           signal: AbortSignal.timeout(WEBHOOK_TIMEOUT_MS)
         });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);

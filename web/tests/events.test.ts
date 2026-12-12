@@ -315,7 +315,8 @@ describe("маршруты /api/events (этап 23)", () => {
     expect(leadCode?.bell).toBe(true);
     expect(leadCode?.webhook).toBe(false);
     expect(leadCode?.minRole).toBe("viewer");
-    expect(body.webhooks).toEqual({ enabled: false, urls: [], lastError: null });
+    // Волна 6 (Шаг 22): в вебхук-блоке — маска секрета HMAC-подписи (null — секрет не задан)
+    expect(body.webhooks).toEqual({ enabled: false, urls: [], secretMasked: null, lastError: null });
   });
 
   it("GET фильтрует по роли: запись с roles [admin] не видна viewer'у", async () => {

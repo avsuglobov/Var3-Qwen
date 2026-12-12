@@ -11,13 +11,15 @@ import { useRoutingRules, useUpdateRoutingRules, type RoutingRuleView } from "@/
 import { cn } from "@/lib/utils";
 
 // Волна 5 (Шаг 20): + vk — нативный Callback API сообщества (уточнение — ID сообщества).
-const CHANNEL_LABELS: Record<RoutingRuleView["channel"], string> = { telegram: "Telegram", email: "Почта", hook: "Вебхук", vk: "ВКонтакте", avito: "Авито" };
+// Волна 6 (Шаг 22): + widget — веб-виджет (мастер первого запуска ведёт его на сотрудника правилом).
+const CHANNEL_LABELS: Record<RoutingRuleView["channel"], string> = { telegram: "Telegram", email: "Почта", hook: "Вебхук", widget: "Веб-виджет", vk: "ВКонтакте", avito: "Авито" };
 
 /** Описания каналов для формы добавления правила: поле уточнения и подсказка-плейсхолдер. */
 const SCOPE_FIELDS: Record<RoutingRuleView["channel"], { field: keyof RoutingRuleView; label: string; placeholder: string }> = {
   telegram: { field: "chatId", label: "Chat id (пусто — любой чат)", placeholder: "например, 555 или bot1" },
   email: { field: "fromAddress", label: "Адрес отправителя (пусто — любой)", placeholder: "например, client@example.com" },
   hook: { field: "hookId", label: "Id вебхука (пусто — любой)", placeholder: "например, wh-1" },
+  widget: { field: "accountId", label: "Уточнения нет — правило ловит весь виджет", placeholder: "оставьте пустым" },
   vk: { field: "accountId", label: "ID сообщества (пусто — любое)", placeholder: "например, 210345678" },
   avito: { field: "accountId", label: "userId профиля Авито (пусто — любой)", placeholder: "например, 1234567" }
 };

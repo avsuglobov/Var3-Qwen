@@ -2,7 +2,7 @@ import { ApiError } from "@/lib/api/types";
 import { EVENT_CODES, EVENT_DEFS, notificationVisibleTo, type EventCode } from "@/lib/server/events/bus";
 import { guardApi, sessionRole, apiContextOf } from "@/lib/server/auth";
 import { errorResponse, getServerStore, readJsonBody } from "@/lib/server/store";
-import { readEventsBlock, writeEventsBlock } from "@/lib/server/secrets";
+import { maskSecret, readEventsBlock, writeEventsBlock } from "@/lib/server/secrets";
 
 /**
  * Центр уведомлений и подписки шины событий (этап 23). GET — записи NOTIFICATIONS, видимые
@@ -39,6 +39,8 @@ export async function GET(req: Request) {
       webhooks: {
         enabled: block?.webhooks?.enabled ?? false,
         urls: block?.webhooks?.urls ?? [],
+        // Волна 6 (Шаг 22): секрет подписи в браузер не уходит — только маска
+        secretMasked: block?.webhooks?.secret ? maskSecret(block.webhooks.secret) : null,
         lastError: block?.webhookLastError ?? null
       }
     });
@@ -55,7 +57,7 @@ function isHttpUrl(value: string): boolean {
   return /^https?:\/\/\S+$/.test(value);
 }
 
-/** PUT /api/events — { action: "mark-all-read" } | { code, channels } | { webhooks: { enabled, urls } }. */
+/** PUT /api/events — { action: "mark-all-read" } | { code, channels } | { webhooks: { enabled, urls, secret?, clearSecret? } }. */
 export async function PUT(req: Request) {
   const denied = guardApi(req);
   if (denied) return denied;
@@ -64,7 +66,7 @@ export async function PUT(req: Request) {
       action?: unknown;
       code?: unknown;
       channels?: { bell?: unknown; webhook?: unknown };
-      webhooks?: { enabled?: unknown; urls?: unknown };
+      webhooks?: { enabled?: unknown; urls?: unknown; secret?: unknown; clearSecret?: unknown };
     };
 
     if (body.action === "mark-all-read") {
@@ -109,9 +111,25 @@ export async function PUT(req: Request) {
         if (typeof u !== "string" || !isHttpUrl(u.trim())) throw new ApiError("validation", `Адрес приёмника должен быть http(s) URL: ${String(u).slice(0, 60)}`);
         return u.trim().slice(0, 500);
       });
+      // Волна 6 (Шаг 22): секрет HMAC-подписи доставок (пустое поле — прежнее значение сохраняется,
+      // как у интеграционных ключей); в браузер уходит только маска.
+      const rawSecret = (body.webhooks as { secret?: unknown }).secret;
+      if (rawSecret !== undefined && typeof rawSecret !== "string") throw new ApiError("validation", "Секрет приёмника должен быть строкой");
+      const secret = typeof rawSecret === "string" && rawSecret.trim() ? rawSecret.trim().slice(0, 200) : (body.webhooks as { clearSecret?: unknown }).clearSecret === true ? undefined : readEventsBlock()?.webhooks?.secret;
       const block = readEventsBlock();
-      writeEventsBlock({ ...block, webhooks: { enabled, urls: clean }, webhookLastError: undefined });
-      return Response.json({ ok: true, webhooks: { enabled, urls: clean } });
+      writeEventsBlock({
+        ...block,
+        webhooks: {
+          enabled,
+          urls: clean,
+          ...(secret ? { secret } : {})
+        },
+        webhookLastError: undefined
+      });
+      return Response.json({
+        ok: true,
+        webhooks: { enabled, urls: clean, ...(secret ? { secretMasked: maskSecret(secret) } : {}) }
+      });
     }
 
     throw new ApiError("validation", "Пустое действие: нужен action=mark-all-read, code или webhooks");
