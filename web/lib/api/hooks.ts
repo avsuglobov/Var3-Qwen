@@ -1091,6 +1091,22 @@ export function useResendCsat() {
   });
 }
 
+/** Волна 5 (Шаг 19): ручная «Отправить в CRM» из карточки диалога/лида (manager+). */
+export function useCrmSync() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { conversationId?: string; leadId?: string }) =>
+      integrationFetch<{ ok: boolean; created: boolean; externalId?: string; externalUrl?: string; detail: string }>("/api/crm/sync", {
+        method: "POST",
+        body: JSON.stringify(input)
+      }),
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: qk.conversations });
+      void qc.invalidateQueries({ queryKey: qk.leads });
+    }
+  });
+}
+
 /** Внутренняя заметка к диалогу (Волна 4, Шаг 17): @упоминания коллег → адресные уведомления. */
 export function useAddConversationNote() {
   const qc = useQueryClient();

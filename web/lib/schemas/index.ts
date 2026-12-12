@@ -41,6 +41,26 @@ export const leadEventSchema = z.object({
   text: text()
 });
 
+/**
+ * Состояние синхронизации с внешней CRM (Волна 5, Шаг 19: AmoCRM / Bitrix24) — идемпотентность:
+ * externalCrmLeadId (id сделки/лида в CRM) и externalCrmUrl (прямая ссылка на карточку) хранятся
+ * на лиде или диалоге; у записи с externalId повторный триггер не создаёт дубль — добавляет
+ * только примечание. У старых записей поля нет (совместимость).
+ */
+export const crmSyncStateSchema = z.object({
+  provider: z.enum(["bitrix24", "amocrm"]),
+  /** externalCrmLeadId: id сделки/лида (Bitrix24) или лида (amoCRM) во внешней CRM. */
+  externalId: optText,
+  /** externalCrmUrl: прямая ссылка на карточку сделки/лида в CRM (если домен известен). */
+  externalUrl: optText,
+  /** Момент последней синхронизации, мс. */
+  syncedAt: z.number().int().positive(),
+  status: z.enum(["synced", "error"]),
+  /** Последняя ошибка (status="error"); при повторной успешной синхронизации очищается. */
+  error: optText
+});
+export type CrmSyncState = z.infer<typeof crmSyncStateSchema>;
+
 export const leadSchema = z.object({
   id,
   name: text(300),
@@ -59,6 +79,8 @@ export const leadSchema = z.object({
   telegramChatId: optText,
   /** @username Telegram-лида (этап 22): вторая ступень сопоставления (без @, без учёта регистра). */
   telegramUsername: optText,
+  /** Волна 5 (Шаг 19): состояние синхронизации лида с внешней CRM (AmoCRM/Bitrix24); поля нет — не синхронизирован. */
+  crmSync: crmSyncStateSchema.nullish(),
   events: z.array(leadEventSchema)
 });
 
@@ -99,6 +121,7 @@ export const conversationNoteSchema = z.object({
 });
 export type ConversationNote = z.infer<typeof conversationNoteSchema>;
 
+
 export const conversationSchema = z.object({
   id,
   contactName: text(300),
@@ -119,7 +142,9 @@ export const conversationSchema = z.object({
   leadId: optText,
   /** Волна 4 (Шаг 17): внутренние заметки команды (клиенту не отправляются) с @упоминаниями
    *  коллег (логины); у старых записей поля нет (совместимость). */
-  notes: z.array(conversationNoteSchema).max(100).optional()
+  notes: z.array(conversationNoteSchema).max(100).optional(),
+  /** Волна 5 (Шаг 19): состояние синхронизации с внешней CRM; у старых записей поля нет. */
+  crmSync: crmSyncStateSchema.nullish()
 });
 
 /** Позиция печатной формы (pdf.js itemsFor); цены не выдумываются — null допустим. */

@@ -141,6 +141,8 @@ describe("runWorkflowRules по событию (этап 27)", () => {
       if (code === "ai.handoff.required" || code === "usage.threshold") continue;
       // Волна 4 (Шаг 17): member.mentioned — адресное уведомление упомянутым, не триггер автоматизаций
       if (code === "member.mentioned") continue;
+      // Волна 5 (Шаг 19): crm.sync.failed — внутренний алерт сбоя CRM, не триггер автоматизаций
+      if (code === "crm.sync.failed") continue;
       expect(WORKFLOW_TRIGGER_LABELS[code as keyof typeof WORKFLOW_TRIGGER_LABELS]).toBe(def.title);
     }
   });

@@ -530,6 +530,37 @@ export const sttBlockSchema = z.object({
 });
 export type SttBlock = z.infer<typeof sttBlockSchema>;
 
+/**
+ * Блок CRM-шлюза (Волна 5, Шаг 19): синхронизация лидов/диалогов с AmoCRM и Bitrix24.
+ * Драйверы: bitrix24 — входящий вебхук REST (crm.contact.add, crm.deal.add / crm.lead.add,
+ * crm.timeline.comment.add; токен внутри URL вебхука — без модерации маркетплейса); amocrm —
+ * долгосрочный токен доступа (или токен OAuth-интеграции int-amocrm) и домен, API v4
+ * (POST /api/v4/leads/complex атомарно создаёт сделку + контакт + тег, POST /api/v4/leads/<id>/notes —
+ * примечание с диалогом). Режим срабатывания: on_lead_or_booking (bookSlot / фиксация контакта),
+ * on_conversation_close (закрытие диалога), manual (только кнопка «Отправить в CRM»).
+ * Секреты воркспейса (.data/secrets-ws/<workspaceId>.json, AES-256-GCM), в браузер только маска.
+ */
+export const crmBlockSchema = z.object({
+  provider: z.enum(["bitrix24", "amocrm"]),
+  /** Режим срабатывания синхронизации; не задан — on_lead_or_booking. */
+  triggerMode: z.enum(["on_lead_or_booking", "on_conversation_close", "manual"]).default("on_lead_or_booking"),
+  /** Bitrix24: полный URL входящего вебхука (https://<домен>/rest/<user>/<код>). */
+  webhookUrl: z.string().max(500).optional(),
+  /** amoCRM: домен портала (https://<subdomain>.amocrm.ru). */
+  domain: z.string().max(200).optional(),
+  /** amoCRM: долгосрочный токен доступа; пустой — используется токен OAuth-интеграции (int-amocrm), если есть. */
+  accessToken: z.string().max(1000).optional(),
+  /** Воронка по умолчанию (Bitrix24 CATEGORY_ID; amoCRM pipeline_id); пусто — воронка CRM по умолчанию. */
+  pipelineId: z.string().max(60).optional(),
+  /** Стадия по умолчанию (Bitrix24 STAGE_ID; amoCRM status_id); пусто — первая стадия воронки CRM. */
+  statusId: z.string().max(60).optional(),
+  /** Последняя ошибка синхронизации/подключения (для статуса в карточке). */
+  lastError: z.string().max(300).optional(),
+  /** Момент последнего успешного вызова CRM (мс). */
+  lastOkAt: z.number().int().positive().optional()
+});
+export type CrmBlock = z.infer<typeof crmBlockSchema>;
+
 /* ------------------------------------------------- Веб-виджет (Волна 2, Шаг 5) */
 
 /** Позиция окна виджета на экране (левый/правый нижний угол). */
@@ -863,6 +894,8 @@ export const credentialsFileSchema = z.object({
   webSearch: webSearchBlockSchema.optional(),
   /** STT-шлюз (Волна 5, Шаг 18): распознавание голосовых (whisper/yandex) — ключ в секретах воркспейса. */
   stt: sttBlockSchema.optional(),
+  /** CRM-шлюз (Волна 5, Шаг 19): AmoCRM / Bitrix24 (вебхук/токен, режим) — секреты воркспейса. */
+  crm: crmBlockSchema.optional(),
   /** Веб-виджет сайта (Волна 2, Шаг 5): токен, приветствие, акцент, позиция, домены. */
   widget: widgetBlockSchema.optional(),
   /** Агрегаторы мессенджеров (Волна 2, Шаг 6): каналы WhatsApp/VK/Max (Wazzup24/Green-API/Salebot). */

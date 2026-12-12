@@ -54,7 +54,9 @@ export const AUDIT_ACTIONS = [
   { id: "security.sessions", title: "Управление сессиями" },
   { id: "billing.payment", title: "Оплата счёта (онлайн)" },
   { id: "billing.provider.update", title: "Изменение платёжного провайдера" },
-  { id: "conversation.note", title: "Заметка к диалогу" }
+  { id: "conversation.note", title: "Заметка к диалогу" },
+  // Волна 5 (Шаг 19): ручная и автоматическая отправка лида/диалога в CRM
+  { id: "crm.sync", title: "Отправка в CRM" }
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number]["id"];

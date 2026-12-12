@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
-import { aiGatewaySchema, credentialsFileSchema, type AiBlock, type AiGateway, type AuthBlock, type CalendarBlock, type CsatBlock, type CredentialsFile, type EventsBlock, type MailBlock, type MessengerBlock, type NotificationsBlock, type ReportsBlock, type RoutingBlock, type SttBlock, type TelegramBlock, type UsageBlock, type WebSearchBlock, type WidgetBlock, csatBlockSchema, messengerBlockSchema, usageBlockSchema, widgetBlockSchema } from "@/lib/integrations/types";
+import { aiGatewaySchema, credentialsFileSchema, type AiBlock, type AiGateway, type AuthBlock, type CalendarBlock, type CsatBlock, type CredentialsFile, type EventsBlock, type MailBlock, type MessengerBlock, type NotificationsBlock, type ReportsBlock, type RoutingBlock, type CrmBlock, type SttBlock, type TelegramBlock, type UsageBlock, type WebSearchBlock, type WidgetBlock, csatBlockSchema, messengerBlockSchema, usageBlockSchema, widgetBlockSchema } from "@/lib/integrations/types";
 import { decryptValue, ENC_PREFIX, ensureMasterKeyPolicy, loadMasterKey } from "@/lib/server/crypto";
 import { DEFAULT_WORKSPACE_ID, currentWorkspaceId } from "@/lib/server/workspaces/context";
 
@@ -415,6 +415,23 @@ export function readSttBlock(): SttBlock | null {
 export function writeSttBlock(stt: SttBlock): void {
   const file = readCredentials();
   file.stt = stt;
+  writeCredentials(file);
+}
+
+/**
+ * Блок CRM-шлюза (Волна 5, Шаг 19): провайдер (bitrix24/amocrm), вебхук/токен, домен,
+ * воронка/стадия по умолчанию и режим срабатывания. Ключи — в зашифрованных секретах
+ * воркспейса (.data/secrets-ws/<workspaceId>.json, AES-256-GCM); блока нет — синхронизация
+ * с CRM выключена (кнопка «Отправить в CRM» отвечает честной подсказкой о настройке).
+ */
+export function readCrmBlock(): CrmBlock | null {
+  return readCredentials().crm ?? null;
+}
+
+/** Атомарно сохраняет блок CRM целиком (маршрут PUT /api/crm/config, только admin). */
+export function writeCrmBlock(crm: CrmBlock): void {
+  const file = readCredentials();
+  file.crm = crm;
   writeCredentials(file);
 }
 

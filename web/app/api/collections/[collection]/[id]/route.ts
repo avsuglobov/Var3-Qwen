@@ -4,6 +4,7 @@ import { guardApi } from "@/lib/server/auth";
 import { emitEvent } from "@/lib/server/events/bus";
 import { createDialogCsatRequest, createTelegramCsatRequest, publicOriginOf } from "@/lib/server/csat";
 import { logAudit } from "@/lib/server/audit-log";
+import { syncToCrmForEntity } from "@/lib/server/crm-triggers";
 import type { Agent, Conversation } from "@/lib/schemas";
 
 type Ctx = { params: Promise<{ collection: string; id: string }> };
@@ -74,6 +75,10 @@ export async function PUT(req: Request, ctx: Ctx) {
       if (collection === "conversations") {
         const conv = updated as Conversation;
         void createDialogCsatRequest(conv, origin).catch(() => undefined);
+        // Волна 5 (Шаг 19): закрытие диалога — CRM-триггер on_conversation_close. Fire-and-forget
+        // (как CSAT): сбой CRM не откатывает закрытие, ошибка — событие crm.sync.failed и статус
+        // синхронизации в карточке диалога; идемпотентность — externalCrmLeadId в crmSync.
+        void syncToCrmForEntity({ conversation: conv, trigger: "close", origin }).catch(() => undefined);
       }
       if (collection === "tg-messages") {
         const tg = updated as { id: string; botId: string; chatId: string; from: string; agentId?: string | null };

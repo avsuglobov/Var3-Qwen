@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { formatLocalHM } from "@/lib/clock";
+import { useCrmSync } from "@/lib/api/hooks";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/state";
 import { ACTOR_META, type JournalRow } from "@/lib/selectors/crm";
@@ -138,6 +139,8 @@ function LeadInspector({
   const stage = stages.find((s) => s.id === lead.stageId);
   const channel = channels[lead.channel];
   const agent = agents.find((a) => a.id === lead.agentId);
+  // Волна 5 (Шаг 19): ручная «Отправить в CRM» у менеджеров; статус — честный из crmSync лида.
+  const crmSync = useCrmSync();
 
   return (
     <Card data-testid="crm-inspector">
@@ -159,6 +162,23 @@ function LeadInspector({
           <dd>{agent?.name ?? "—"}</dd>
           <dt className="text-muted-foreground">Активность</dt>
           <dd>{formatLocalHM(lead.lastActivity) || "—"}</dd>
+          {lead.crmSync ? (
+            <>
+              <dt className="text-muted-foreground">CRM</dt>
+              <dd data-testid="crm-lead-crm-sync">
+                {lead.crmSync.status === "synced" ? "Синхронизировано" : "Ошибка синхронизации"}
+                {lead.crmSync.externalUrl ? (
+                  <>
+                    {" · "}
+                    <a href={lead.crmSync.externalUrl} target="_blank" rel="noreferrer" className="underline" data-testid="crm-lead-crm-link">
+                      карточка в CRM
+                    </a>
+                  </>
+                ) : null}
+                {lead.crmSync.status === "error" && lead.crmSync.error ? <span className="block text-destructive">{lead.crmSync.error}</span> : null}
+              </dd>
+            </>
+          ) : null}
         </dl>
         <h3 className="section-label mt-4">Лента событий лида</h3>
         <ul className="mt-1 divide-y divide-border" data-testid="crm-lead-events">
@@ -225,6 +245,25 @@ function LeadInspector({
             >
               <FileText aria-hidden />
               Документ
+            </Button>
+          )}
+          {readOnly ? null : (
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={crmSync.isPending}
+              onClick={() =>
+                crmSync.mutate(
+                  { leadId: lead.id },
+                  {
+                    onSuccess: (d) => onFeedback(`${d.created ? "Создана запись в CRM" : "Примечание добавлено в CRM"}: ${d.detail}`),
+                    onError: (e) => onFeedback(e.message, "alert")
+                  }
+                )
+              }
+              data-testid="crm-send-crm"
+            >
+              {crmSync.isPending ? "Отправка…" : lead.crmSync?.externalId ? "Обновить в CRM" : "Отправить в CRM"}
             </Button>
           )}
           <span className="flex-1" />

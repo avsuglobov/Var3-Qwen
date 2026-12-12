@@ -1,6 +1,7 @@
 import { ApiError } from "@/lib/api/types";
 import type { CalendarEvent } from "@/lib/schemas";
 import { emitEvent } from "@/lib/server/events/bus";
+import { syncToCrmForEntity } from "@/lib/server/crm-triggers";
 import { parseDuration, parseStart } from "@/lib/selectors/calendar";
 import { getServerStore } from "@/lib/server/store";
 
@@ -196,6 +197,16 @@ export async function executeBooking(input: { date: string; time: string; name: 
       payload: { leadId: lead.id, name, source: "booking" }
     });
   }
+  // Волна 5 (Шаг 19): успешная запись bookSlot = фиксация контакта — CRM-триггер
+  // on_lead_or_booking. Fire-and-forget: сбой CRM не ломает ответ клиенту
+  // (ошибка — событие crm.sync.failed и честный статус в карточке диалога/лида).
+  void syncToCrmForEntity({
+    leadId: leadId ?? null,
+    trigger: "lead_or_booking",
+    booking: { date: input.date, time: input.time },
+    fallbackContact: contact,
+    origin: null
+  }).catch(() => undefined);
   return { event, leadId, leadCreated };
 }
 

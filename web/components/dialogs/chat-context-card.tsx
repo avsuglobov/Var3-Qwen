@@ -6,7 +6,7 @@ import { ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ChannelGlyph } from "@/components/agents/channel-icon";
 import { contextStatus } from "@/lib/selectors/dialogs";
-import { useAddConversationNote, useResendCsat } from "@/lib/api/hooks";
+import { useAddConversationNote, useCrmSync, useResendCsat } from "@/lib/api/hooks";
 import { MAIL_STATUSES, type Channel, type Conversation } from "@/lib/schemas";
 import { cn } from "@/lib/utils";
 
@@ -32,6 +32,8 @@ export function ChatContextCard({ conv, channels, leadHref, className, onStatusC
   const closed = conv.status === "Обработано";
   const resend = useResendCsat();
   const note = useAddConversationNote();
+  const crmSync = useCrmSync();
+  const [crmText, setCrmText] = useState<{ text: string; ok: boolean; url?: string } | null>(null);
   const [csatText, setCsatText] = useState<{ text: string; ok: boolean } | null>(null);
   const [noteText, setNoteText] = useState("");
   const [noteStatus, setNoteStatus] = useState<{ text: string; ok: boolean } | null>(null);
@@ -43,6 +45,18 @@ export function ChatContextCard({ conv, channels, leadHref, className, onStatusC
       {
         onSuccess: (d) => setCsatText({ text: d.message, ok: true }),
         onError: (e) => setCsatText({ text: e.message, ok: false })
+      }
+    );
+  };
+
+  // Волна 5 (Шаг 19): ручная «Отправить в CRM» — идемпотентно (повтор — примечание, не дубль).
+  const sendToCrm = () => {
+    setCrmText(null);
+    crmSync.mutate(
+      { conversationId: conv.id },
+      {
+        onSuccess: (d) => setCrmText({ text: `${d.created ? "Создана запись в CRM" : "Примечание добавлено в CRM"}: ${d.detail}`, ok: true, url: d.externalUrl }),
+        onError: (e) => setCrmText({ text: e.message, ok: false })
       }
     );
   };
@@ -183,6 +197,52 @@ export function ChatContextCard({ conv, channels, leadHref, className, onStatusC
               aria-live="polite"
             >
               {noteStatus.text}
+            </p>
+          ) : null}
+        </section>
+      ) : null}
+      {/* Волна 5 (Шаг 19): CRM — статус синхронизации + ручная отправка (manager+: onStatusChange != null) */}
+      {onStatusChange ? (
+        <section>
+          <h3 className="section-label">CRM</h3>
+          {conv.crmSync?.externalUrl ? (
+            <p className="mt-1.5 text-[12.5px]" data-testid="chat-crm-sync">
+              {conv.crmSync.status === "synced" ? "Синхронизировано" : "Ошибка синхронизации"}
+              {conv.crmSync.externalUrl ? (
+                <>
+                  {" · "}
+                  <a href={conv.crmSync.externalUrl} target="_blank" rel="noreferrer" className="underline" data-testid="chat-crm-link">
+                    карточка в CRM
+                  </a>
+                </>
+              ) : null}
+              {conv.crmSync.status === "error" && conv.crmSync.error ? <span className="block text-destructive">{conv.crmSync.error}</span> : null}
+            </p>
+          ) : (
+            <p className="mt-1.5 text-[12px] text-muted-foreground" data-testid="chat-crm-sync">
+              Ещё не отправлено в CRM.
+            </p>
+          )}
+          <Button variant="secondary" size="sm" className="mt-1.5 w-full" onClick={sendToCrm} disabled={crmSync.isPending} data-testid="chat-crm-send">
+            {crmSync.isPending ? "Отправка…" : conv.crmSync?.externalId ? "Обновить в CRM (примечание)" : "Отправить в CRM"}
+          </Button>
+          {crmText ? (
+            <p
+              role={crmText.ok ? "status" : "alert"}
+              className={cn("mt-1.5 text-[12px]", crmText.ok ? "text-muted-foreground" : "text-destructive")}
+              data-testid="chat-crm-status"
+              aria-live="polite"
+            >
+              {crmText.url ? (
+                <>
+                  {crmText.text}{" "}
+                  <a href={crmText.url} target="_blank" rel="noreferrer" className="underline">
+                    открыть в CRM
+                  </a>
+                </>
+              ) : (
+                crmText.text
+              )}
             </p>
           ) : null}
         </section>

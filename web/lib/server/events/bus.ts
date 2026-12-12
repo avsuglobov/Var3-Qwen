@@ -41,7 +41,9 @@ export const EVENT_CODES = [
   // Волна 4 (Шаг 15): счёт оплачен онлайн через ЮKassa (вебхук подтвердил платеж по API)
   "invoice.paid",
   // Волна 4 (Шаг 17): @упоминание коллеги во внутренней заметке диалога — адресное уведомление
-  "member.mentioned"
+  "member.mentioned",
+  // Волна 5 (Шаг 19): сбой синхронизации с внешней CRM (AmoCRM/Bitrix24) — менеджерам
+  "crm.sync.failed"
 ] as const;
 export type EventCode = (typeof EVENT_CODES)[number];
 
@@ -79,7 +81,9 @@ export const EVENT_DEFS: Record<EventCode, EventDef> = {
   // Волна 4 (Шаг 15): онлайн-оплата счёта подтверждена провайдером — менеджерам и админу
   "invoice.paid": { title: "Счёт оплачен онлайн", minRole: "manager" },
   // Волна 4 (Шаг 17): упоминание в заметке видно только упомянутым пользователям (users записи)
-  "member.mentioned": { title: "Упоминание в заметке диалога", minRole: "viewer" }
+  "member.mentioned": { title: "Упоминание в заметке диалога", minRole: "viewer" },
+  // Волна 5 (Шаг 19): CRM недоступна или отклонила запрос — менеджерам и админу, ответ клиенту не затронут
+  "crm.sync.failed": { title: "Сбой синхронизации с CRM", minRole: "manager" }
 };
 
 /** Кому видно событие с данной минимальной ролью; undefined — всем (поле roles у записи отсутствует). */
