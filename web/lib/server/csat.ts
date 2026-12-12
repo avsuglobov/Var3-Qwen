@@ -5,8 +5,9 @@ import { readMessengerBlock, readCsatBlock, readTelegramBlock, writeCsatBlock } 
 import { registerPublicRoute, currentWorkspaceOrDefault } from "@/lib/server/workspaces";
 import { isMessengerChannel, messengerConversationOf, sendMessengerMessage } from "@/lib/server/messenger";
 import { tgAnswerCallbackQuery, tgEditMessageReplyMarkup, tgSendMessage, type TgCallbackQuery, type TgFetch } from "@/lib/server/telegram/api";
-import { readVkBlock } from "@/lib/server/secrets";
+import { readVkBlock, readAvitoBlock } from "@/lib/server/secrets";
 import { vkConversationOf, vkCsatKeyboard, vkSendMessage } from "@/lib/server/vk/api";
+import { avitoConversationOf, avitoSendMessage } from "@/lib/server/avito/api";
 import type { VkBlock } from "@/lib/integrations/types";
 import { getServerStore } from "@/lib/server/store";
 import type { Conversation } from "@/lib/schemas";
@@ -77,7 +78,7 @@ async function dialogSnapshot(conversation: Conversation): Promise<{ contactName
   };
 }
 
-async function baseRequest(conversation: Conversation, channel: "widget" | "messenger" | "vk"): Promise<CsatRequest> {
+async function baseRequest(conversation: Conversation, channel: "widget" | "messenger" | "vk" | "avito"): Promise<CsatRequest> {
   const snapshot = await dialogSnapshot(conversation);
   return {
     token: newRateToken(),
@@ -99,12 +100,15 @@ async function baseRequest(conversation: Conversation, channel: "widget" | "mess
  * роняет закрытие диалога — заявка и ссылка уже существуют).
  */
 export async function createDialogCsatRequest(conversation: Conversation, origin: string, deps: { fetchImpl?: typeof fetch } = {}): Promise<CsatRequest | null> {
-  // Волна 5 (Шаг 20): нативное сообщество ВКонтакте — inline-клавиатура callback-кнопок 1–5.
-  // Проверка vk-native ПЕРЕД isMessengerChannel: канал "vk" входит и в список мессенджеров,
-  // но нативное сообщество (внешний ключ «vknative:…») отличается от канала агрегатора.
+  // Волна 5 (Шаг 20/21): нативные каналы ВКонтакте (inline-клавиатура callback-кнопок) и
+  // Авито (текстовая ссылка /rate/<token> — inline-кнопок у Авито нет). Проверка нативных
+  // каналов ПЕРЕД isMessengerChannel: "vk"/"avito" входят и в список мессенджеров, но
+  // нативные ключи («vknative:…» / «avitonative:…») отличаются от каналов агрегатора.
   const vkPeer = conversation.channel === "vk" ? vkConversationOf(conversation) : null;
   const vkBlock = vkPeer ? readVkBlock() : null;
-  const channel = vkPeer && vkBlock ? ("vk" as const) : conversation.channel === "site" ? ("widget" as const) : isMessengerChannel(conversation.channel) ? ("messenger" as const) : null;
+  const avitoChat = conversation.channel === "avito" ? avitoConversationOf(conversation) : null;
+  const avitoBlock = avitoChat ? readAvitoBlock() : null;
+  const channel = vkPeer && vkBlock ? ("vk" as const) : avitoChat && avitoBlock ? ("avito" as const) : conversation.channel === "site" ? ("widget" as const) : isMessengerChannel(conversation.channel) ? ("messenger" as const) : null;
   if (!channel) return null;
   if (csatRequestForConversation(conversation.id)) return null;
   const request = await baseRequest(conversation, channel);
@@ -113,6 +117,14 @@ export async function createDialogCsatRequest(conversation: Conversation, origin
   }
   saveRequests([...listCsatRequests(), request]);
   await registerPublicRoute("rate", request.token, currentWorkspaceOrDefault());
+  if (channel === "avito" && avitoBlock && avitoChat) {
+    // Авито: inline-кнопок нет — короткая ссылка на страницу оценки текстом (как у мессенджеров).
+    try {
+      await avitoSendMessage(avitoBlock as never, avitoChat.chatId, `Спасибо за обращение! Оцените, пожалуйста, качество поддержки: ${origin.replace(/\/+$/, "")}/rate/${request.token}`, { fetchImpl: deps.fetchImpl as never });
+    } catch {
+      /* ошибка доставки видна в lastError блока avito — повторно не спамим */
+    }
+  }
   if (channel === "vk" && vkBlock && vkPeer) {
     // Inline-клавиатура в ВК — best effort: сбой доставки не роняет закрытие диалога.
     try {
@@ -286,7 +298,19 @@ export async function resendConversationCsatRequest(
   }
   const request = existing ?? (await createDialogCsatRequest(conversation, origin, deps));
   if (!request) {
-    throw new ApiError("validation", "Для этого канала запрос оценки недоступен — работает для виджета, мессенджеров и ВКонтакте");
+    throw new ApiError("validation", "Для этого канала запрос оценки недоступен — работает для виджета, мессенджеров, ВКонтакте и Авито");
+  }
+  // Волна 5 (Шаг 21): повторная отправка ссылки оценки в Авито (кулдаун проверён выше).
+  if (existing && request.channel === "avito") {
+    const avitoBlock = readAvitoBlock();
+    const chat = avitoConversationOf(conversation);
+    if (avitoBlock && chat) {
+      try {
+        await avitoSendMessage(avitoBlock as never, chat.chatId, `Напоминаем: оцените, пожалуйста, качество поддержки: ${origin.replace(/\/+$/, "")}/rate/${request.token}`, { fetchImpl: deps.fetchImpl as never });
+      } catch {
+        /* ошибка доставки видна в lastError блока avito — заявку не откатываем */
+      }
+    }
   }
   // Волна 5 (Шаг 20): повторная отправка inline-клавиатуры ВКонтакте (кулдаун проверён выше).
   if (existing && request.channel === "vk") {

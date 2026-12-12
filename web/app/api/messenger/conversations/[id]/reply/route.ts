@@ -3,7 +3,8 @@ import { ApiError } from "@/lib/api/types";
 import { guardApi } from "@/lib/server/auth";
 import { sendMessengerMessage, messengerConversationOf, replyApprovalMode } from "@/lib/server/messenger";
 import { vkConversationOf, vkSendMessage, vkErrorText } from "@/lib/server/vk/api";
-import { readVkBlock, writeVkBlock } from "@/lib/server/secrets";
+import { avitoConversationOf, avitoSendMessage, avitoErrorText } from "@/lib/server/avito/api";
+import { readVkBlock, writeVkBlock, readAvitoBlock, writeAvitoBlock } from "@/lib/server/secrets";
 import { readMessengerBlock, writeMessengerBlock } from "@/lib/server/secrets";
 import { getServerStore, errorResponse, readJsonBody } from "@/lib/server/store";
 
@@ -60,8 +61,12 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
     // messages.send токеном сообщества; иначе — канал агрегатора (WhatsApp/VK/Max).
     const vkPeer = bound ? null : vkConversationOf(conversation);
     const vkBlock = vkPeer ? readVkBlock() : null;
-    if (!bound && !(vkPeer && vkBlock)) {
-      throw new ApiError("validation", "Диалог не привязан к настроенному каналу мессенджера или сообществу ВКонтакте — отправка недоступна");
+    // Волна 5 (Шаг 21): нативный канал Авито Мессенджер — отправка через
+    // POST /messenger/v1/accounts/{user_id}/chats/{chat_id}/messages.
+    const avitoChat = bound || vkPeer ? null : avitoConversationOf(conversation);
+    const avitoBlock = avitoChat ? readAvitoBlock() : null;
+    if (!bound && !(vkPeer && vkBlock) && !(avitoChat && avitoBlock)) {
+      throw new ApiError("validation", "Диалог не привязан к настроенному каналу мессенджера, сообществу ВКонтакте или профилю Авито — отправка недоступна");
     }
 
     // Одобрение черновика: текст берётся из последней реплики с пометкой «ожидает одобрения»,
@@ -93,6 +98,30 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
       return Response.json({ ok: true, sent: false, heldForApproval: true, detail: null, conversation: conversationOut });
     }
 
+    if (avitoChat && avitoBlock) {
+      // Нативный Авито: отправка с разбиением > 4000 символов; ошибка — честный 502.
+      try {
+        await avitoSendMessage(avitoBlock, avitoChat.chatId, text);
+        writeAvitoBlock({ ...avitoBlock, lastOkAt: Date.now(), lastError: undefined });
+      } catch (e) {
+        const detail = avitoErrorText(e).slice(0, 300);
+        const failNote = `${NOT_DELIVERED_PREFIX}: ${detail.slice(0, 160)}`;
+        const finalMessages = draftIndex !== null ? messages.map((m, i) => (i === draftIndex ? { ...m, note: failNote } : m)) : [...messages, { from, text, note: failNote }];
+        const conversationOut = await store.conversations.update(id, {
+          messages: finalMessages,
+          lastPreview: text.slice(0, 300),
+          lastTime: nowTime()
+        });
+        writeAvitoBlock({ ...avitoBlock, lastError: detail, ...(avitoBlock.lastOkAt ? { lastOkAt: avitoBlock.lastOkAt } : {}) });
+        return Response.json({ code: "unavailable", message: `Avito API не принял сообщение: ${detail}`, conversation: conversationOut }, { status: 502 });
+      }
+      const conversationOut = await store.conversations.update(id, {
+        messages: draftIndex !== null ? messages : [...messages, { from, text, note: body.data.approve ? APPROVED_NOTE : source === "ai" ? AI_NOTE : HUMAN_NOTE }],
+        lastPreview: text.slice(0, 300),
+        lastTime: nowTime()
+      });
+      return Response.json({ ok: true, sent: true, detail: "Отправлено через Avito API", conversation: conversationOut });
+    }
     if (vkPeer && vkBlock) {
       // Нативный ВКонтакте: messages.send с разбиением > 4000 символов; ошибка — честный 502.
       try {

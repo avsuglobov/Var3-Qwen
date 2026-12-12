@@ -464,8 +464,9 @@ export const routingRuleSchema = z.object({
   id: z.string().min(1).max(60),
   /** Канал правила: telegram (бот/чат), email (аккаунт/отправитель), hook (вебхук),
    *  widget (веб-виджет сайта, Волна 2 Шаг 5), messenger (агрегатор WhatsApp/VK/Max, Волна 2 Шаг 6),
-   *  vk (нативный Callback API сообщества ВКонтакте, Волна 5 Шаг 20; уточнение — accountId = ID сообщества). */
-  channel: z.enum(["telegram", "email", "hook", "widget", "messenger", "vk"]),
+   *  vk (нативный Callback API сообщества ВКонтакте, Волна 5 Шаг 20; уточнение — accountId = ID сообщества),
+   *  avito (Авито Мессенджер, Волна 5 Шаг 21; уточнение — accountId = user_id профиля Авито). */
+  channel: z.enum(["telegram", "email", "hook", "widget", "messenger", "vk", "avito"]),
   /** Telegram: id бота; null — любой бот воркспейса. */
   botId: z.string().max(60).nullish(),
   /** Telegram: chat id; null — любой чат бота. */
@@ -592,6 +593,34 @@ export const vkBlockSchema = z.object({
 });
 export type VkBlock = z.infer<typeof vkBlockSchema>;
 
+/**
+ * Блок канала Авито Мессенджер (Волна 5, Шаг 21): нативное подключение Avito API.
+ * OAuth2 client_credentials (POST https://api.avito.ru/token) с кэшем токена и обновлением
+ * с запасом за 5 минут до истечения expires_in; вебхуки Messenger API v3
+ * (POST /api/webhooks/avito/<workspaceId>; регистрация — POST /messenger/v3/webhook).
+ * Исходящие — POST /messenger/v1/accounts/{user_id}/chats/{chat_id}/messages. Секреты
+ * воркспейса (.data/secrets-ws/<workspaceId>.json, AES-256-GCM), в браузер только маски.
+ */
+export const avitoBlockSchema = z.object({
+  /** Client ID приложения Авито (профиль → «Работа с API»). */
+  clientId: z.string().min(1).max(120),
+  /** Client Secret приложения Авито. */
+  clientSecret: z.string().min(1).max(300),
+  /** ID профиля продавца Авито (user_id); может быть получен автоматически GET /core/v1/accounts/self. */
+  userId: z.string().max(60),
+  /** Флаг активности вебхука: true — URL подписан через POST /messenger/v3/webhook. */
+  webhookEnabled: z.boolean().default(false),
+  /** Кэш OAuth2-токена (access_token + момент истечения, мс) — обновление за 5 минут до expiry. */
+  tokenCache: z.object({ accessToken: z.string().max(600), expiresAt: z.number().int().positive() }).optional(),
+  /** Дедуп входящих сообщений (ID сообщений Авито, последние 200) — идемпотентность вебхука. */
+  seenMessages: z.array(z.string().max(120)).max(200).optional(),
+  /** Последняя ошибка отправки/подписки (для статуса в карточке). */
+  lastError: z.string().max(300).optional(),
+  /** Момент последнего успешного вызова Avito API (мс). */
+  lastOkAt: z.number().int().positive().optional()
+});
+export type AvitoBlock = z.infer<typeof avitoBlockSchema>;
+
 /* ------------------------------------------------- Веб-виджет (Волна 2, Шаг 5) */
 
 /** Позиция окна виджета на экране (левый/правый нижний угол). */
@@ -655,8 +684,8 @@ export type UsageBlock = z.infer<typeof usageBlockSchema>;
  */
 export const csatRequestSchema = z.object({
   token: z.string().min(12).max(80),
-  /** Канал, на котором закрылся диалог: виджет, Telegram, агрегатор мессенджеров или нативное сообщество ВК. */
-  channel: z.enum(["widget", "telegram", "messenger", "vk"]),
+  /** Канал, на котором закрылся диалог: виджет, Telegram, агрегатор мессенджеров, нативное сообщество ВК или Авито. */
+  channel: z.enum(["widget", "telegram", "messenger", "vk", "avito"]),
   /** Диалог CONVERSATIONS (widget/messenger); у Telegram-сообщения его нет. */
   conversationId: z.string().max(100).optional(),
   /** Запись TG_MESSAGES (telegram). */
@@ -929,6 +958,8 @@ export const credentialsFileSchema = z.object({
   crm: crmBlockSchema.optional(),
   /** Канал ВКонтакте (Волна 5, Шаг 20): Callback API сообщества (токен/секрет/подтверждение) — секреты воркспейса. */
   vk: vkBlockSchema.optional(),
+  /** Канал Авито Мессенджер (Волна 5, Шаг 21): OAuth2 client_credentials + Messenger API v3 — секреты воркспейса. */
+  avito: avitoBlockSchema.optional(),
   /** Веб-виджет сайта (Волна 2, Шаг 5): токен, приветствие, акцент, позиция, домены. */
   widget: widgetBlockSchema.optional(),
   /** Агрегаторы мессенджеров (Волна 2, Шаг 6): каналы WhatsApp/VK/Max (Wazzup24/Green-API/Salebot). */

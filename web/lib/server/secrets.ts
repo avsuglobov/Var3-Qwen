@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
-import { aiGatewaySchema, credentialsFileSchema, type AiBlock, type AiGateway, type AuthBlock, type CalendarBlock, type CsatBlock, type CredentialsFile, type EventsBlock, type MailBlock, type MessengerBlock, type NotificationsBlock, type ReportsBlock, type RoutingBlock, type CrmBlock, type SttBlock, type VkBlock, type TelegramBlock, type UsageBlock, type WebSearchBlock, type WidgetBlock, csatBlockSchema, messengerBlockSchema, usageBlockSchema, widgetBlockSchema } from "@/lib/integrations/types";
+import { aiGatewaySchema, credentialsFileSchema, type AiBlock, type AiGateway, type AuthBlock, type CalendarBlock, type CsatBlock, type CredentialsFile, type EventsBlock, type MailBlock, type MessengerBlock, type NotificationsBlock, type ReportsBlock, type RoutingBlock, type AvitoBlock, type CrmBlock, type SttBlock, type VkBlock, type TelegramBlock, type UsageBlock, type WebSearchBlock, type WidgetBlock, csatBlockSchema, messengerBlockSchema, usageBlockSchema, widgetBlockSchema } from "@/lib/integrations/types";
 import { decryptValue, ENC_PREFIX, ensureMasterKeyPolicy, loadMasterKey } from "@/lib/server/crypto";
 import { DEFAULT_WORKSPACE_ID, currentWorkspaceId } from "@/lib/server/workspaces/context";
 
@@ -448,6 +448,22 @@ export function readVkBlock(): VkBlock | null {
 export function writeVkBlock(vk: VkBlock): void {
   const file = readCredentials();
   file.vk = vk;
+  writeCredentials(file);
+}
+
+/**
+ * Блок канала Авито (Волна 5, Шаг 21): clientId/clientSecret, user_id профиля, флаг вебхука,
+ * кэш OAuth2-токена и дедуп сообщений. Ключи — в зашифрованных секретах воркспейса;
+ * блока нет — канал Авито не подключён (вебхук отвечает честной ошибкой).
+ */
+export function readAvitoBlock(): AvitoBlock | null {
+  return readCredentials().avito ?? null;
+}
+
+/** Атомарно сохраняет блок Avito целиком (маршрут PUT /api/avito/config, только admin). */
+export function writeAvitoBlock(avito: AvitoBlock): void {
+  const file = readCredentials();
+  file.avito = avito;
   writeCredentials(file);
 }
 

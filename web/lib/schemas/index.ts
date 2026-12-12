@@ -134,7 +134,15 @@ export const conversationSchema = z.object({
   lastPreview: optText,
   lastTime: optText,
   messages: z.array(messageSchema),
-  context: z.object({ who: text(), channel: text(), history: text(), nextStep: text(), files: z.number().finite() }),
+  context: z.object({
+    who: text(),
+    channel: text(),
+    history: text(),
+    nextStep: text(),
+    files: z.number().finite(),
+    /** Волна 5 (Шаг 21): контекст объявления Авито при первом сообщении чата (title/price/url) — для промпта и оператора. */
+    item: z.object({ title: optText, price: optText, url: optText }).nullish()
+  }),
   /** Волна 2 (Шаги 5–6): внешний ключ диалога — сессия посетителя веб-виджета или chat-ключ
    *  агрегатора мессенджеров (WhatsApp/VK/Max); у старых записей поля нет (совместимость). */
   externalId: optText,

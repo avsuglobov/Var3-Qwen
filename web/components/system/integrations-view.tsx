@@ -17,6 +17,7 @@ import { WebSearchCard } from "@/components/system/web-search-card";
 import { SttCard } from "@/components/system/stt-card";
 import { CrmCard } from "@/components/system/crm-card";
 import { VkCard } from "@/components/system/vk-card";
+import { AvitoCard } from "@/components/system/avito-card";
 import { WidgetCard } from "@/components/system/widget-card";
 import { MessengerCard } from "@/components/system/messenger-card";
 import { NoAccessView } from "@/components/system/no-access";
@@ -201,6 +202,8 @@ export function IntegrationsView() {
       {isAdmin ? <CrmCard /> : null}
       {/* Волна 5 (Шаг 20): канал ВКонтакте — Callback API сообщества (токен/секрет/подтверждение), секреты воркспейса */}
       {isAdmin ? <VkCard /> : null}
+      {/* Волна 5 (Шаг 21): канал Авито Мессенджер — OAuth2 + Messenger API v3, секреты воркспейса */}
+      {isAdmin ? <AvitoCard /> : null}
       {isAdmin ? <WidgetCard /> : null}
       {isAdmin ? <MessengerCard /> : null}
 
