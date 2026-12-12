@@ -19,8 +19,12 @@ import {
   listCsatRequests,
   newRateToken,
   publicOriginOf,
+  resendCooldownLeft,
+  resendConversationCsatRequest,
+  resendTelegramCsatRequest,
   submitCsatRating
 } from "@/lib/server/csat";
+import { POST as csatResendPost } from "@/app/api/csat/resend/route";
 import { readTelegramBlock, writeCredentials, writeTelegramBlock, writeWidgetBlock } from "@/lib/server/secrets";
 import { getServerStore } from "@/lib/server/store";
 import { createWorkspace } from "@/lib/server/workspaces";
@@ -366,5 +370,60 @@ describe("волна 3, шаг 9: API аналитики и публичный o
       else process.env.AIWS_PUBLIC_URL = prev;
     }
     expect(publicOriginOf(new Request("http://x/y", { headers: { host: "internal:3000" } }))).toBe("http://internal:3000");
+  });
+});
+
+/* --------------------------------------------- Повторный запрос оценки (Волна 4, Шаг 17) */
+
+describe("волна 4, шаг 17: повторный запрос оценки", () => {
+  it("создаёт заявку, если её не было; повторная — по кулдауну (429), после оценки — 409", async () => {
+    const conv = await createConversation();
+    // Заявки нет — resend создаёт и доставляет как при закрытии (widget: блок в чате виджета)
+    const first = await resendConversationCsatRequest(conv, "http://localhost:3000");
+    expect(first.ok).toBe(true);
+    expect(first.resent).toBe(false);
+    // Кулдаун: не чаще раза в час — честный rate_limit с количеством минут
+    await expect(resendConversationCsatRequest(conv, "http://localhost:3000")).rejects.toMatchObject({ code: "rate_limit" });
+    // Оценка поставлена — повторный запрос не нужен (409)
+    await submitCsatRating(first.token, 5);
+    await expect(resendConversationCsatRequest(conv, "http://localhost:3000")).rejects.toMatchObject({ code: "duplicate" });
+  });
+
+  it("кулдаун считается от resentAt и от createdAt; resendCooldownLeft возвращает минуты", () => {
+    const now = Date.now();
+    expect(resendCooldownLeft({ createdAt: now - 10 * 60_000 }, now)).toBe(50);
+    expect(resendCooldownLeft({ createdAt: now - 2 * 60 * 60_000, resentAt: now - 30 * 60_000 }, now)).toBe(30);
+    expect(resendCooldownLeft({ createdAt: now - 3 * 60 * 60_000 }, now)).toBe(0);
+  });
+
+  it("мессенджер: повторная доставка отправляет ссылку текстом (best effort)", async () => {
+    const conv = await createConversation({ channel: "whatsapp" });
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ ok: true }), { status: 200 }));
+    const first = await resendConversationCsatRequest(conv, "https://app.example.com", { fetchImpl: fetchMock });
+    expect(first.ok).toBe(true);
+    // Канал мессенджера не сконфигурирован — заявка создана, отправка best effort (ссылка есть)
+    expect(first.token).toMatch(/^rt-/);
+  });
+
+  it("telegram: повторная отправка кнопок по заявке закрытого сообщения; без заявки — 404", async () => {
+    const tg = { id: `tg-${Date.now()}`, botId: "bot-1", chatId: "100", from: "Клиент" };
+    const request = (await createTelegramCsatRequest(tg, "http://localhost:3000"))!;
+    // Бот не сконфигурирован — честная ошибка unavailable, заявка не ломается
+    await expect(resendTelegramCsatRequest(tg.id)).rejects.toMatchObject({ code: "unavailable" });
+    // Кулдаун от момента создания заявки
+    const left = resendCooldownLeft(request);
+    expect(left).toBeGreaterThan(0);
+    // Неизвестное сообщение — 404
+    await expect(resendTelegramCsatRequest("tg-unknown")).rejects.toMatchObject({ code: "not_found" });
+  });
+
+  it("маршрут POST /api/csat/resend: chat — ок; telegram без заявки — 404; битое тело — 400", async () => {
+    const conv = await createConversation();
+    const ok = await csatResendPost(json({ source: "chat", conversationId: conv.id }));
+    expect(ok.status).toBe(200);
+    const missing = await csatResendPost(json({ source: "telegram", tgMessageId: "tg-none" }));
+    expect(missing.status).toBe(404);
+    const bad = await csatResendPost(json({ source: "carrier" }));
+    expect(bad.status).toBe(400);
   });
 });

@@ -1,16 +1,22 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 import { ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ChannelGlyph } from "@/components/agents/channel-icon";
 import { contextStatus } from "@/lib/selectors/dialogs";
+import { useAddConversationNote, useResendCsat } from "@/lib/api/hooks";
 import { MAIL_STATUSES, type Channel, type Conversation } from "@/lib/schemas";
 import { cn } from "@/lib/utils";
 
-/** Панель контекста диалога (как в прототипе): кто обратился, канал, история, данные клиента, следующий шаг.
- *  Правка приёмки этапа 12 (п.7): выбор статуса обработки («Новое» и др.) живёт здесь —
- *  в шапке переписки он больше не переносится на вторую строку (при нехватке места). */
+/**
+ * Панель контекста диалога (как в прототипе): кто обратился, канал, история, данные клиента, следующий шаг.
+ * Правка приёмки этапа 12 (п.7): выбор статуса обработки («Новое» и др.) живёт здесь —
+ * в шапке переписки он больше не переносится на вторую строку (при нехватке места).
+ * Волна 4 (Шаг 17): у закрытого диалога — кнопка «Отправить запрос оценки повторно»
+ * (оценка ещё не поставлена; кулдаун от спама на сервере — честный текст ошибки в панели).
+ */
 export function ChatContextCard({ conv, channels, leadHref, className, onStatusChange, statusReadOnly = false }: {
   conv: Conversation;
   channels: readonly Channel[];
@@ -23,6 +29,39 @@ export function ChatContextCard({ conv, channels, leadHref, className, onStatusC
 }) {
   const channel = channels.find((ch) => ch.id === conv.channel);
   const ctx = conv.context;
+  const closed = conv.status === "Обработано";
+  const resend = useResendCsat();
+  const note = useAddConversationNote();
+  const [csatText, setCsatText] = useState<{ text: string; ok: boolean } | null>(null);
+  const [noteText, setNoteText] = useState("");
+  const [noteStatus, setNoteStatus] = useState<{ text: string; ok: boolean } | null>(null);
+
+  const resendRating = () => {
+    setCsatText(null);
+    resend.mutate(
+      { source: "chat", conversationId: conv.id },
+      {
+        onSuccess: (d) => setCsatText({ text: d.message, ok: true }),
+        onError: (e) => setCsatText({ text: e.message, ok: false })
+      }
+    );
+  };
+
+  const saveNote = () => {
+    if (!noteText.trim()) return;
+    setNoteStatus(null);
+    note.mutate(
+      { id: conv.id, text: noteText },
+      {
+        onSuccess: (d) => {
+          setNoteText("");
+          const skipped = d.skipped.length > 0 ? ` Упоминания без учётной записи пропущены: ${d.skipped.join(", ")}.` : "";
+          setNoteStatus({ text: `Заметка сохранена${d.mentioned.length > 0 ? `, уведомлены: @${d.mentioned.join(", @")}` : ""}.${skipped}`, ok: true });
+        },
+        onError: (e) => setNoteStatus({ text: e.message, ok: false })
+      }
+    );
+  };
   return (
     // Панель «Кто обратился» — плоская колонка без скругления и заливки (правка приёмки):
     // линия-разделитель с тредом — левая граница колонки (xl:border-l в conversations-view).
@@ -70,6 +109,82 @@ export function ChatContextCard({ conv, channels, leadHref, className, onStatusC
               <option key={s} value={s}>{s}</option>
             ))}
           </select>
+        </section>
+      ) : null}
+      {/* Волна 4 (Шаг 17): повторный запрос оценки у закрытого диалога */}
+      {closed && onStatusChange ? (
+        <section>
+          <h3 className="section-label">Оценка качества</h3>
+          <Button
+            variant="secondary"
+            size="sm"
+            className="mt-1.5 w-full"
+            onClick={resendRating}
+            disabled={resend.isPending}
+            data-testid="chat-csat-resend"
+          >
+            {resend.isPending ? "Отправка…" : "Отправить запрос оценки повторно"}
+          </Button>
+          {csatText ? (
+            <p
+              role={csatText.ok ? "status" : "alert"}
+              className={cn("mt-1.5 text-[12px]", csatText.ok ? "text-muted-foreground" : "text-destructive")}
+              data-testid="chat-csat-resend-status"
+              aria-live="polite"
+            >
+              {csatText.text}
+            </p>
+          ) : null}
+        </section>
+      ) : null}
+      {/* Волна 4 (Шаг 17): внутренние заметки команды с @упоминаниями (клиенту не отправляются) */}
+      {onStatusChange ? (
+        <section>
+          <h3 className="section-label">Внутренние заметки</h3>
+          {(conv.notes ?? []).length > 0 ? (
+            <ul className="mt-1.5 space-y-2" data-testid="chat-notes-list">
+              {(conv.notes ?? []).map((n) => (
+                <li key={n.id} className="rounded-sm border border-border bg-muted px-2 py-1.5" data-testid="chat-note-item">
+                  <p className="whitespace-pre-wrap text-[12.5px]">{n.text}</p>
+                  <p className="mt-1 text-[11px] text-muted-foreground">
+                    {n.authorLogin} · {new Date(n.at).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}
+                    {n.mentions.length > 0 ? ` · @${n.mentions.join(", @")}` : ""}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-1.5 text-[12px] text-muted-foreground">Заметок пока нет — здесь команда оставляет пометки, клиент их не видит.</p>
+          )}
+          <label className="sr-only" htmlFor="chat-note">Внутренняя заметка (можно @упомянуть коллегу по логину)</label>
+          <textarea
+            id="chat-note"
+            className="mt-1.5 min-h-16 w-full rounded-sm border border-input bg-card px-2.5 py-1.5 text-[12.5px] focus-visible:outline-2 focus-visible:outline-ring"
+            placeholder="Заметка для команды; @логин — упомянуть коллегу"
+            value={noteText}
+            onChange={(e) => setNoteText(e.target.value)}
+            data-testid="chat-note-input"
+          />
+          <Button
+            variant="secondary"
+            size="sm"
+            className="mt-1.5 w-full"
+            onClick={saveNote}
+            disabled={note.isPending || !noteText.trim()}
+            data-testid="chat-note-save"
+          >
+            {note.isPending ? "Сохранение…" : "Добавить заметку"}
+          </Button>
+          {noteStatus ? (
+            <p
+              role={noteStatus.ok ? "status" : "alert"}
+              className={cn("mt-1.5 text-[12px]", noteStatus.ok ? "text-muted-foreground" : "text-destructive")}
+              data-testid="chat-note-status"
+              aria-live="polite"
+            >
+              {noteStatus.text}
+            </p>
+          ) : null}
         </section>
       ) : null}
       <section className="mt-auto border-t border-border pt-3">

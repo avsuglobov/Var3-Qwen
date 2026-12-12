@@ -1,6 +1,6 @@
 import { ApiError } from "@/lib/api/types";
 import { EVENT_CODES, EVENT_DEFS, notificationVisibleTo, type EventCode } from "@/lib/server/events/bus";
-import { guardApi, sessionRole } from "@/lib/server/auth";
+import { guardApi, sessionRole, apiContextOf } from "@/lib/server/auth";
 import { errorResponse, getServerStore, readJsonBody } from "@/lib/server/store";
 import { readEventsBlock, writeEventsBlock } from "@/lib/server/secrets";
 
@@ -18,9 +18,11 @@ export async function GET(req: Request) {
   if (denied) return denied;
   try {
     const role = sessionRole(req) ?? "viewer";
+    // Волна 4 (Шаг 17): адресные записи (упоминания в заметках) видны только их получателям
+    const userId = apiContextOf(req)?.userId ?? null;
     const all = await getServerStore().api.notifications.list();
     const visible = all
-      .filter((n) => notificationVisibleTo(n.roles, role))
+      .filter((n) => notificationVisibleTo(n.roles, role, n.users, userId))
       .sort((a, b) => Number(a.read) - Number(b.read) || (b.type ?? "").localeCompare(a.type ?? ""));
     const block = readEventsBlock();
     return Response.json({
@@ -69,9 +71,10 @@ export async function PUT(req: Request) {
       // Отдельно от guardApi:viewer выше — отметка «прочитано» доступна любой роли (состояние UI).
       const role = sessionRole(req);
       if (!role) return Response.json({ message: "Требуется вход — сессия не найдена" }, { status: 401 });
+      const userId = apiContextOf(req)?.userId ?? null;
       const api = getServerStore().api.notifications;
       const all = await api.list();
-      for (const n of all.filter((x) => !x.read && notificationVisibleTo(x.roles, role))) {
+      for (const n of all.filter((x) => !x.read && notificationVisibleTo(x.roles, role, x.users, userId))) {
         await api.update(n.id, { read: true });
       }
       return Response.json({ ok: true });

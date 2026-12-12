@@ -5,7 +5,7 @@ import path from "node:path";
 process.env.AIWS_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "aiws-audit-"));
 
 import { beforeEach, describe, expect, it } from "vitest";
-import { logAudit, readAuditEntries, auditCsv, AUDIT_ACTIONS, resetAuditLogForTests } from "@/lib/server/audit-log";
+import { logAudit, readAuditEntries, readAuditPage, auditCsv, AUDIT_ACTIONS, resetAuditLogForTests } from "@/lib/server/audit-log";
 import { createSession, SESSION_COOKIE } from "@/lib/server/auth";
 import { readAuthBlock, writeAuthBlock, writeCredentials } from "@/lib/server/secrets";
 import { getServerStore } from "@/lib/server/store";
@@ -218,5 +218,73 @@ describe("волна 3, шаг 10: события аудита из маршру
     expect(entries[0]?.action).toBe("member.role.update");
     expect(entries[0]?.summary).toContain("manager → viewer");
     expect(entries[0]?.actorLogin).toBe("root@example.com");
+  });
+});
+
+/* ------------------------- Диапазон дат и пагинация (Волна 4, Шаг 17) */
+
+describe("волна 4, шаг 17: фильтр дат и постраничная выдача", () => {
+  it("фильтр from/to режет журнал по дням включительно", () => {
+    const day = (offset: number): number => {
+      const d = new Date();
+      d.setDate(d.getDate() + offset);
+      d.setHours(12, 0, 0, 0);
+      return d.getTime();
+    };
+    const iso = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
+    logAudit({ action: "agent.create", targetType: "agent", targetId: "old", summary: "старая", req: json({}) });
+    // Пишем записи с нужными ts напрямую через readAuditEntries-несовместимый путь нельзя — журнал append-only,
+    // поэтому момент записи подменяется файлом: три записи — вчера, сегодня, завтра.
+    const file = `${process.env.AIWS_DATA_DIR}/audit/default.json`;
+    const entries = JSON.parse(fs.readFileSync(file, "utf8")) as Array<{ ts: number }>;
+    entries[0].ts = day(-1);
+    entries.push({ ...entries[0], ts: day(0) } as never);
+    entries.push({ ...entries[0], ts: day(1) } as never);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify(entries));
+    const yesterday = readAuditEntries({ from: iso(day(-1)), to: iso(day(-1)) });
+    expect(yesterday).toHaveLength(1);
+    const today = readAuditEntries({ from: iso(day(0)), to: iso(day(0)) });
+    expect(today).toHaveLength(1);
+    const upToToday = readAuditEntries({ to: iso(day(0)) });
+    expect(upToToday).toHaveLength(2);
+    expect(readAuditEntries({ from: "не дата" })).toHaveLength(3); // битая дата игнорируется
+  });
+
+  it("readAuditPage: честные total и страницы, страница за границей пуста", () => {
+    for (let i = 0; i < 7; i += 1) logAudit({ action: "agent.create", targetType: "agent", targetId: `a-${i}`, summary: `запись ${i}` });
+    const p1 = readAuditPage({ pageSize: 3, page: 1 });
+    expect(p1.total).toBe(7);
+    expect(p1.entries).toHaveLength(3);
+    expect(p1.entries[0]!.summary).toBe("запись 6"); // новые сверху
+    const p3 = readAuditPage({ pageSize: 3, page: 3 });
+    expect(p3.entries).toHaveLength(1);
+    const beyond = readAuditPage({ pageSize: 3, page: 4 });
+    expect(beyond.entries).toHaveLength(0);
+    expect(beyond.total).toBe(7);
+    expect(readAuditPage({ pageSize: 300 }).pageSize).toBe(200); // верхняя граница размера страницы
+  });
+
+  it("маршрут GET /api/audit-log?page&pageSize&from&to возвращает total; экспорт принимает даты", async () => {
+    for (let i = 0; i < 5; i += 1) logAudit({ action: "agent.create", targetType: "agent", targetId: `a-${i}`, summary: `запись ${i}` });
+    const res = await auditGet(new Request("http://x/api/audit-log?page=2&pageSize=2"));
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { entries: unknown[]; total: number; page: number; pageSize: number };
+    expect(body.entries).toHaveLength(2);
+    expect(body.total).toBe(5);
+    expect(body.page).toBe(2);
+    expect(body.pageSize).toBe(2);
+    const withDates = await auditGet(new Request(`http://x/api/audit-log?from=2000-01-01&to=2099-01-01&page=1&pageSize=10`));
+    const bodyDates = (await withDates.json()) as { total: number };
+    expect(bodyDates.total).toBe(5);
+    // Экспорт с фильтром дат и лимитом журнала 5000 (строка CSV — только заголовок + записи)
+    const exp = await auditExportGet(new Request("http://x/api/audit-log/export?from=2000-01-01&to=2099-01-01"));
+    const csv = await exp.text();
+    expect(csv.split("\n")).toHaveLength(6);
+    // Совместимость: вызов без page/pageSize (limit) работает как раньше
+    const legacy = await auditGet(new Request("http://x/api/audit-log?limit=3"));
+    const legacyBody = (await legacy.json()) as { entries: unknown[]; total: number };
+    expect(legacyBody.entries).toHaveLength(3);
+    expect(legacyBody.total).toBe(3);
   });
 });

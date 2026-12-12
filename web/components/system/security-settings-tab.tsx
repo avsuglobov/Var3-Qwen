@@ -19,16 +19,30 @@ const FIELD = "h-9 w-32 rounded-sm border border-input bg-card px-2.5 text-sm fo
 /**
  * Журнал аудита действий (Волна 3, Шаг 10): неизменяемые события изменения критичных
  * настроек воркспейса. Только admin (403 у API для остальных ролей — честная пометка),
- * фильтры по типу события и пользователю, «Экспорт CSV». Записи только добавляются —
- * интерфейсов изменения/удаления у журнала нет и не будет.
+ * фильтры по типу события, пользователю и диапазону дат (с/по, Волна 4, Шаг 17),
+ * постраничная выдача («Страница N из M», по 25 записей), «Экспорт CSV» (до 5000 записей).
+ * Записи только добавляются — интерфейсов изменения/удаления у журнала нет и не будет.
  */
+const AUDIT_PAGE_SIZE = 25;
+
 function AuditLogSection({ isAdmin }: { isAdmin: boolean }) {
   const [action, setAction] = useState("all");
   const [actor, setActor] = useState("all");
-  const auditQ = useAuditLog({ action, actor });
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const [page, setPage] = useState(1);
+  const auditQ = useAuditLog({ action, actor, from, to, page, pageSize: AUDIT_PAGE_SIZE });
   const usersQ = useUsers();
   const entries = auditQ.data?.entries ?? [];
   const actions = auditQ.data?.actions ?? [];
+  const total = auditQ.data?.total ?? 0;
+  const totalPages = Math.max(Math.ceil(total / AUDIT_PAGE_SIZE), 1);
+
+  // Смена фильтра возвращает на первую страницу (иначе можно остаться за границей списка).
+  const onFilter = <T,>(setter: (v: T) => void) => (v: T) => {
+    setPage(1);
+    setter(v);
+  };
 
   if (!isAdmin) {
     return (
@@ -45,7 +59,7 @@ function AuditLogSection({ isAdmin }: { isAdmin: boolean }) {
         <p className="text-sm font-medium">Журнал аудита действий</p>
         <a
           className="transition-ui inline-flex min-h-6 items-center text-xs underline decoration-dotted hover:text-foreground"
-          href={`/api/audit-log/export?action=${encodeURIComponent(action)}&actor=${encodeURIComponent(actor)}`}
+          href={`/api/audit-log/export?action=${encodeURIComponent(action)}&actor=${encodeURIComponent(actor)}${from ? `&from=${encodeURIComponent(from)}` : ""}${to ? `&to=${encodeURIComponent(to)}` : ""}`}
           download
           data-testid="audit-export-csv"
         >
@@ -53,7 +67,7 @@ function AuditLogSection({ isAdmin }: { isAdmin: boolean }) {
         </a>
       </div>
       <p className="text-[12.5px] text-muted-foreground">
-        Неизменяемые события: AI-сотрудники и правила согласования, ключи интеграций, вебхуки, мессенджеры, LLM-провайдеры, роли, 2FA. Секретные значения в журнал не попадают — только маски и имена полей.
+        Неизменяемые события: AI-сотрудники и правила согласования, ключи интеграций, вебхуки, мессенджеры, LLM-провайдеры, роли, 2FA. Секретные значения в журнал не попадают — только маски и имена полей. Экспорт CSV — до 5000 записей (размер журнала).
       </p>
       <div className="flex flex-wrap items-end gap-2" data-testid="audit-filters">
         <label className="space-y-1 text-xs text-muted-foreground" htmlFor="audit-action">
@@ -62,7 +76,7 @@ function AuditLogSection({ isAdmin }: { isAdmin: boolean }) {
             id="audit-action"
             className={FIELD}
             value={action}
-            onChange={(e) => setAction(e.target.value)}
+            onChange={(e) => onFilter(setAction)(e.target.value)}
             data-testid="audit-filter-action"
           >
             <option value="all">Все события</option>
@@ -77,7 +91,7 @@ function AuditLogSection({ isAdmin }: { isAdmin: boolean }) {
             id="audit-actor"
             className={FIELD}
             value={actor}
-            onChange={(e) => setActor(e.target.value)}
+            onChange={(e) => onFilter(setActor)(e.target.value)}
             data-testid="audit-filter-actor"
           >
             <option value="all">Все пользователи</option>
@@ -86,6 +100,30 @@ function AuditLogSection({ isAdmin }: { isAdmin: boolean }) {
             ))}
           </select>
         </label>
+        <label className="space-y-1 text-xs text-muted-foreground" htmlFor="audit-from">
+          С даты
+          <input
+            id="audit-from"
+            type="date"
+            className={FIELD}
+            value={from}
+            max={to || undefined}
+            onChange={(e) => onFilter(setFrom)(e.target.value)}
+            data-testid="audit-filter-from"
+          />
+        </label>
+        <label className="space-y-1 text-xs text-muted-foreground" htmlFor="audit-to">
+          По дату
+          <input
+            id="audit-to"
+            type="date"
+            className={FIELD}
+            value={to}
+            min={from || undefined}
+            onChange={(e) => onFilter(setTo)(e.target.value)}
+            data-testid="audit-filter-to"
+          />
+        </label>
       </div>
       {auditQ.isLoading ? (
         <Skeleton className="h-16 w-full" />
@@ -93,35 +131,50 @@ function AuditLogSection({ isAdmin }: { isAdmin: boolean }) {
         <ErrorState message={"Журнал не загрузился: " + auditQ.error.message} onRetry={() => void auditQ.refetch()} />
       ) : entries.length === 0 ? (
         <p className="text-xs text-muted-foreground" data-testid="audit-empty">
-          Записей пока нет — события появляются при изменении критичных настроек воркспейса.
+          Записей нет — события появляются при изменении критичных настроек воркспейса (под фильтр дат тоже может не попасть ничего).
         </p>
       ) : (
-        <div className="min-w-0 overflow-x-auto">
-          <table className="w-full min-w-[560px] text-left text-sm" data-testid="audit-table">
-            <thead>
-              <tr className="border-b border-border text-[13px] text-muted-foreground">
-                <th className="py-2 pr-3 font-medium">Время</th>
-                <th className="py-2 pr-3 font-medium">Кто</th>
-                <th className="py-2 pr-3 font-medium">Событие</th>
-                <th className="py-2 pr-3 font-medium">Цель</th>
-                <th className="py-2 pr-3 font-medium">Описание</th>
-                <th className="py-2 font-medium">IP</th>
-              </tr>
-            </thead>
-            <tbody>
-              {entries.map((e) => (
-                <tr key={e.id} className="border-b border-border last:border-b-0" data-testid="audit-row" data-action={e.action}>
-                  <td className="py-2 pr-3 text-xs">{fmtTime(e.ts)}</td>
-                  <td className="py-2 pr-3 text-xs">{e.actorName ?? "—"}</td>
-                  <td className="py-2 pr-3 text-xs">{actions.find((a) => a.id === e.action)?.title ?? e.action}</td>
-                  <td className="py-2 pr-3 font-data text-xs">{e.targetType}{e.targetId ? ` · ${e.targetId}` : ""}</td>
-                  <td className="py-2 pr-3 text-xs">{e.summary}</td>
-                  <td className="py-2 font-data text-xs">{e.ip ?? "—"}</td>
+        <>
+          <div className="min-w-0 overflow-x-auto">
+            <table className="w-full min-w-[560px] text-left text-sm" data-testid="audit-table">
+              <thead>
+                <tr className="border-b border-border text-[13px] text-muted-foreground">
+                  <th className="py-2 pr-3 font-medium">Время</th>
+                  <th className="py-2 pr-3 font-medium">Кто</th>
+                  <th className="py-2 pr-3 font-medium">Событие</th>
+                  <th className="py-2 pr-3 font-medium">Цель</th>
+                  <th className="py-2 pr-3 font-medium">Описание</th>
+                  <th className="py-2 font-medium">IP</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {entries.map((e) => (
+                  <tr key={e.id} className="border-b border-border last:border-b-0" data-testid="audit-row" data-action={e.action}>
+                    <td className="py-2 pr-3 text-xs">{fmtTime(e.ts)}</td>
+                    <td className="py-2 pr-3 text-xs">{e.actorName ?? "—"}</td>
+                    <td className="py-2 pr-3 text-xs">{actions.find((a) => a.id === e.action)?.title ?? e.action}</td>
+                    <td className="py-2 pr-3 font-data text-xs">{e.targetType}{e.targetId ? ` · ${e.targetId}` : ""}</td>
+                    <td className="py-2 pr-3 text-xs">{e.summary}</td>
+                    <td className="py-2 font-data text-xs">{e.ip ?? "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-2" data-testid="audit-pagination">
+            <span className="text-xs text-muted-foreground" data-testid="audit-page-info">
+              Страница {page} из {totalPages} · всего {total}
+            </span>
+            <span className="flex gap-2">
+              <Button variant="secondary" size="sm" disabled={page <= 1} onClick={() => setPage((p) => Math.max(p - 1, 1))} data-testid="audit-page-prev">
+                Назад
+              </Button>
+              <Button variant="secondary" size="sm" disabled={page >= totalPages} onClick={() => setPage((p) => p + 1)} data-testid="audit-page-next">
+                Дальше
+              </Button>
+            </span>
+          </div>
+        </>
       )}
     </section>
   );

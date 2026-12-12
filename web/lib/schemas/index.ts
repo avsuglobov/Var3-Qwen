@@ -89,6 +89,16 @@ export const messageSchema = z.object({
   attachments: z.array(attachmentSchema).max(MAX_MESSAGE_ATTACHMENTS).nullish()
 });
 
+/** Внутренняя заметка диалога (Волна 4, Шаг 17): автор, момент, текст и упомянутые логины. */
+export const conversationNoteSchema = z.object({
+  id,
+  text: text(2000),
+  authorLogin: text(120),
+  at: z.number().int().positive(),
+  mentions: z.array(z.string().min(1).max(40)).max(10)
+});
+export type ConversationNote = z.infer<typeof conversationNoteSchema>;
+
 export const conversationSchema = z.object({
   id,
   contactName: text(300),
@@ -106,7 +116,10 @@ export const conversationSchema = z.object({
    *  агрегатора мессенджеров (WhatsApp/VK/Max); у старых записей поля нет (совместимость). */
   externalId: optText,
   /** Волна 2 (Шаг 5): лид CRM, привязанный к диалогу виджета; у старых записей поля нет. */
-  leadId: optText
+  leadId: optText,
+  /** Волна 4 (Шаг 17): внутренние заметки команды (клиенту не отправляются) с @упоминаниями
+   *  коллег (логины); у старых записей поля нет (совместимость). */
+  notes: z.array(conversationNoteSchema).max(100).optional()
 });
 
 /** Позиция печатной формы (pdf.js itemsFor); цены не выдумываются — null допустим. */
@@ -156,7 +169,10 @@ export const notificationSchema = z.object({
   type: optText,
   read: z.boolean(),
   /** Кому видно событие (этап 23); поля нет — видно всем ролям (демо-записи и события без ограничения). */
-  roles: z.array(notificationRole).max(3).optional()
+  roles: z.array(notificationRole).max(3).optional(),
+  /** Волна 4 (Шаг 17): адресная видимость — id пользователей (упоминания в заметках);
+   *  поле задано — запись видна ТОЛЬКО этим пользователям, роли не расширяют видимость. */
+  users: z.array(z.string().min(1).max(64)).max(20).optional()
 });
 
 /* ---------------------------------------------------------------- автоматизации (этап 27) */

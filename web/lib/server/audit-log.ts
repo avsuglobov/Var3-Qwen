@@ -53,7 +53,8 @@ export const AUDIT_ACTIONS = [
   { id: "security.password", title: "Смена пароля" },
   { id: "security.sessions", title: "Управление сессиями" },
   { id: "billing.payment", title: "Оплата счёта (онлайн)" },
-  { id: "billing.provider.update", title: "Изменение платёжного провайдера" }
+  { id: "billing.provider.update", title: "Изменение платёжного провайдера" },
+  { id: "conversation.note", title: "Заметка к диалогу" }
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number]["id"];
@@ -140,18 +141,66 @@ export interface AuditFilter {
   action?: string;
   /** Логин автора (точное совпадение) или «все». */
   actor?: string;
-  /** Лимит выборки (новые сверху), по умолчанию 200. */
+  /** Лимит выборки (новые сверху), по умолчанию 200. Волна 4 (Шаг 17): максимум поднят до 5000 — размер журнала. */
   limit?: number;
+  /** Волна 4 (Шаг 17): дата «с» (включительно, «YYYY-MM-DD», локальный день). */
+  from?: string;
+  /** Волна 4 (Шаг 17): дата «по» (включительно, «YYYY-MM-DD», локальный день). */
+  to?: string;
+  /** Волна 4 (Шаг 17): страница выдачи (с 1) — для readAuditPage. */
+  page?: number;
+  /** Волна 4 (Шаг 17): размер страницы (1–200) — для readAuditPage. */
+  pageSize?: number;
 }
 
-/** Записи журнала воркспейса (новые сверху) с фильтрами; изменения записей API не предоставляет. */
+/** Границы дня «YYYY-MM-DD» в миллисекундах [начало, конец); некорректная дата — null. */
+function dayRange(value: string | undefined): [number, number] | null {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const start = new Date(`${value}T00:00:00`).getTime();
+  if (!Number.isFinite(start)) return null;
+  return [start, start + 86_400_000];
+}
+
+/**
+ * Записи журнала воркспейса (новые сверху) с фильтрами; изменения записей API не предоставляет.
+ * Волна 4 (Шаг 17): добавлены фильтры диапазона дат (с/по, дни включительно) и лимит до 5000 —
+ * размер журнала (постраничную выдачу делает readAuditPage поверх этого фильтра).
+ */
 export function readAuditEntries(filter: AuditFilter = {}): AuditEntry[] {
-  const limit = Math.min(Math.max(filter.limit ?? 200, 1), 1000);
+  const limit = Math.min(Math.max(filter.limit ?? 200, 1), 5000);
+  const from = dayRange(filter.from);
+  const to = dayRange(filter.to);
   return readJson()
     .filter((e) => (filter.action && filter.action !== "all" ? e.action === filter.action : true))
     .filter((e) => (filter.actor && filter.actor !== "all" ? e.actorLogin === filter.actor : true))
+    .filter((e) => (from ? e.ts >= from[0] : true))
+    .filter((e) => (to ? e.ts < to[1] : true))
     .slice(-limit)
     .reverse();
+}
+
+export interface AuditPage {
+  entries: AuditEntry[];
+  /** Всего записей под фильтром (без учёта страницы) — для «Страница N из M». */
+  total: number;
+  page: number;
+  pageSize: number;
+  /** Страниц больше нет (page > 1 и записей меньше смещения). */
+  empty: boolean;
+}
+
+/**
+ * Постраничная выдача журнала (Волна 4, Шаг 17): фильтры те же, что у readAuditEntries
+ * (даты с/по, действие, автор); pageSize 1–200 (по умолчанию 50), page с 1. Страница за
+ * границей — entries пусто, total честный (UI показывает «нет записей», а не ошибку).
+ */
+export function readAuditPage(filter: AuditFilter = {}): AuditPage {
+  const pageSize = Math.min(Math.max(filter.pageSize ?? 50, 1), 200);
+  const page = Math.max(filter.page ?? 1, 1);
+  const all = readAuditEntries({ ...filter, limit: 5000 });
+  const total = all.length;
+  const start = (page - 1) * pageSize;
+  return { entries: all.slice(start, start + pageSize), total, page, pageSize, empty: total === 0 };
 }
 
 /** CSV-экспорт журнала (заголовок + строки; кавычки и переводы строк экранируются по RFC 4180). */

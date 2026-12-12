@@ -6,7 +6,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
-import { useAddCalendarAccount, useAuthStatus, useBootstrapAdmin, useCalendarAccounts, useCalendarSync, useChannels, useCompanyProfile, useCreateUser, useDeleteCalendarAccount, useDeleteUser, useEventsCenter, useExportData, useImportData, useLoadDemoData, useLogout, useNotifySettings, usePatchUser, useResetData, useSaveCompanyProfile, useSaveProfile, useSaveSmtp, useSaveWebhooks, useSetEventToggle, useSetNotifyToggle, useTestNotification, useUpdateCalendarAccount, useUsers } from "@/lib/api/hooks";
+import { useAddCalendarAccount, useAuthStatus, useBootstrapAdmin, useCalendarAccounts, useCalendarSync, useChannels, useCompanyProfile, useCreateUser, useDeleteCalendarAccount, useDeleteUser, useEventsCenter, useExportData, useImportData, useLoadDemoData, useLogout, useNotifySettings, usePatchUser, useResetData, useSaveCompanyProfile, useSaveProfile, useSaveSmtp, useSaveWebhooks, useSendDigestNow, useSetDigestMode, useSetEventToggle, useSetNotifyToggle, useTestNotification, useUpdateCalendarAccount, useUsers } from "@/lib/api/hooks";
 import type { PublicUser } from "@/lib/api/hooks";
 import { MailSettingsTab } from "@/components/system/mail-settings-tab";
 import { NoAccessView } from "@/components/system/no-access";
@@ -654,6 +654,8 @@ function NotificationsTab() {
   const setToggle = useSetNotifyToggle();
   const saveSmtp = useSaveSmtp();
   const sendTest = useTestNotification();
+  const setDigest = useSetDigestMode();
+  const sendDigest = useSendDigestNow();
   const [toggles, setToggles] = useState<Record<string, boolean>>({});
   const [smtp, setSmtp] = useState({ host: "", port: "587", secure: false, user: "", pass: "", from: "", to: "" });
   const [smtpTouched, setSmtpTouched] = useState(false);
@@ -731,6 +733,51 @@ function NotificationsTab() {
           Последняя ошибка отправки: {state.lastError.message}
         </p>
       )}
+      {/* Волна 4 (Шаг 17): SMTP-дайджест сводки для администраторов */}
+      <div className="space-y-2 border-t border-border pt-3" data-testid="settings-digest">
+        <div className="section-label">Дайджест для администраторов</div>
+        <p className="text-xs text-muted-foreground">
+          Регулярная сводка на email администраторов (email заполняется в «Настройки → Профиль»): новые лиды, закрытые диалоги, передачи человеку, сообщения Telegram и средняя оценка CSAT. Отправляется через SMTP выше; ежедневный и еженедельный — после 09:00, не чаще раза в период.
+        </p>
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="sr-only" htmlFor="digest-mode">Режим дайджеста</label>
+          <select
+            id="digest-mode"
+            className="h-9 rounded-sm border border-input bg-card px-2 text-sm focus-visible:outline-2 focus-visible:outline-ring"
+            value={state.digest?.mode ?? "off"}
+            onChange={(e) =>
+              setDigest.mutate(e.target.value as "off" | "daily" | "weekly", {
+                onSuccess: () => setFeedback({ text: "Режим дайджеста сохранён", kind: "status" }),
+                onError: (err) => setFeedback({ text: err.message, kind: "alert" })
+              })
+            }
+            data-testid="settings-digest-mode"
+          >
+            <option value="off">Выключен</option>
+            <option value="daily">Ежедневно</option>
+            <option value="weekly">Еженедельно</option>
+          </select>
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={sendDigest.isPending}
+            onClick={() =>
+              sendDigest.mutate("daily", {
+                onSuccess: (d) => setFeedback({ text: d.message, kind: d.ok ? "status" : "alert" }),
+                onError: (err) => setFeedback({ text: err.message, kind: "alert" })
+              })
+            }
+            data-testid="settings-digest-send"
+          >
+            {sendDigest.isPending ? "Отправка…" : "Отправить сейчас (за сутки)"}
+          </Button>
+        </div>
+        {state.digest?.lastResult ? (
+          <p className="text-xs text-muted-foreground" data-testid="settings-digest-lastresult">
+            Последний итог: {state.digest.lastResult}
+          </p>
+        ) : null}
+      </div>
       <div className="space-y-2 border-t border-border pt-3">
         <div className="section-label">SMTP-сервер</div>
         <div className="grid min-w-0 gap-2 sm:grid-cols-2">

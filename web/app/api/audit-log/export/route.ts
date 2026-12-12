@@ -4,8 +4,10 @@ import { auditCsv, readAuditEntries } from "@/lib/server/audit-log";
 
 /**
  * GET /api/audit-log/export — экспорт журнала аудита в CSV (Волна 3, Шаг 10), те же
- * фильтры, что у GET /api/audit-log. Только админ воркспейса; выгрузка — только чтение,
- * записи журнала неизменяемы (маршрутов модификации нет).
+ * фильтры, что у GET /api/audit-log. Волна 4 (Шаг 17): лимит выгрузки поднят до 5000
+ * записей (размер журнала) и добавлены фильтры диапазона дат from/to («YYYY-MM-DD»).
+ * Только админ воркспейса; выгрузка — только чтение, записи журнала неизменяемы
+ * (маршрутов модификации нет).
  */
 export async function GET(req: Request): Promise<Response> {
   const denied = guardApi(req, "admin");
@@ -15,7 +17,9 @@ export async function GET(req: Request): Promise<Response> {
     const entries = readAuditEntries({
       action: url.searchParams.get("action") ?? "all",
       actor: url.searchParams.get("actor") ?? "all",
-      limit: 1000
+      from: url.searchParams.get("from") ?? undefined,
+      to: url.searchParams.get("to") ?? undefined,
+      limit: 5000
     });
     return new Response(auditCsv(entries), {
       headers: {

@@ -6,7 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/state";
-import { useAgents, useLeads, useTgAi, useTgPoll, useTgReply, useUpdateTgMessage, type TgAiAction } from "@/lib/api/hooks";
+import { useAgents, useLeads, useResendCsat, useTgAi, useTgPoll, useTgReply, useUpdateTgMessage, type TgAiAction } from "@/lib/api/hooks";
 import { TG_STATUSES, type TgMessage } from "@/lib/schemas";
 import { INBOX_RESPONDER_LABELS } from "@/lib/selectors/unified-inbox";
 import { cn } from "@/lib/utils";
@@ -36,10 +36,12 @@ export function TelegramDetail({ message, onBack }: { message: TgMessage; onBack
   const tgAi = useTgAi();
   const tgReply = useTgReply();
   const tgPoll = useTgPoll();
+  const csatResend = useResendCsat();
   const [reply, setReply] = useState("");
   const [tone, setTone] = useState("деловой");
   const [aiNote, setAiNote] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [csatText, setCsatText] = useState<{ text: string; ok: boolean } | null>(null);
 
   const runAi = (action: TgAiAction) => {
     setAiNote(null);
@@ -168,6 +170,39 @@ export function TelegramDetail({ message, onBack }: { message: TgMessage; onBack
             <span className="text-xs text-muted-foreground">
               {message.categorySource === "llm" ? "классификация LLM" : message.categorySource === "scripted" ? "демо-классификация по ключевым словам, не LLM" : ""}
             </span>
+          </div>
+        ) : null}
+
+        {/* Волна 4 (Шаг 17): повторный запрос оценки у закрытого сообщения Telegram */}
+        {message.status === "Обработано" ? (
+          <div className="flex flex-wrap items-center gap-2" data-testid="tg-csat-resend-block">
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                setCsatText(null);
+                csatResend.mutate(
+                  { source: "telegram", tgMessageId: message.id },
+                  {
+                    onSuccess: (d) => setCsatText({ text: d.message, ok: true }),
+                    onError: (e) => setCsatText({ text: e.message, ok: false })
+                  }
+                );
+              }}
+              disabled={csatResend.isPending}
+              data-testid="tg-csat-resend"
+            >
+              {csatResend.isPending ? "Отправка…" : "Отправить запрос оценки повторно"}
+            </Button>
+            {csatText ? (
+              <span
+                role={csatText.ok ? "status" : "alert"}
+                className={cn("text-xs", csatText.ok ? "text-muted-foreground" : "text-destructive")}
+                data-testid="tg-csat-resend-status"
+              >
+                {csatText.text}
+              </span>
+            ) : null}
           </div>
         ) : null}
 

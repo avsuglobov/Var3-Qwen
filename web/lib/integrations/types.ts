@@ -328,11 +328,21 @@ export type SmtpConfig = z.infer<typeof smtpConfigSchema>;
 export const notifyErrorSchema = z.object({ message: z.string().max(300), at: z.number().int() });
 export type NotifyError = z.infer<typeof notifyErrorSchema>;
 
+/** Настройки дайджеста (Волна 4, Шаг 17): режим, момент последней отправки и её итог. */
+export const digestSettingsSchema = z.object({
+  mode: z.enum(["off", "daily", "weekly"]).default("off"),
+  lastSentAt: z.number().int().positive().optional(),
+  lastResult: z.string().max(300).optional()
+});
+export type DigestSettings = z.infer<typeof digestSettingsSchema>;
+
 export const notificationsBlockSchema = z.object({
   smtp: smtpConfigSchema.optional(),
   /** Серверные тумблеры событий; записи нет — дефолт из NOTIFICATION_TOGGLES (клиентский список). */
   toggles: z.record(z.string().max(60), z.boolean()).optional(),
-  lastError: notifyErrorSchema.optional()
+  lastError: notifyErrorSchema.optional(),
+  /** Волна 4 (Шаг 17): SMTP-дайджест сводки для администраторов (off/daily/weekly). */
+  digest: digestSettingsSchema.optional()
 });
 export type NotificationsBlock = z.infer<typeof notificationsBlockSchema>;
 
@@ -579,7 +589,9 @@ export const csatRequestSchema = z.object({
   createdAt: z.number().int().positive(),
   score: z.number().int().min(1).max(5).optional(),
   comment: z.string().max(500).optional(),
-  ratedAt: z.number().int().positive().optional()
+  ratedAt: z.number().int().positive().optional(),
+  /** Волна 4 (Шаг 17): момент последнего повторного запроса оценки (кулдаун от спама). */
+  resentAt: z.number().int().positive().optional()
 });
 export type CsatRequest = z.infer<typeof csatRequestSchema>;
 

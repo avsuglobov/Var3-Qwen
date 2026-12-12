@@ -214,7 +214,9 @@ describe("emitEvent (этап 23)", () => {
     // Волна 2 (Шаг 8): + usage.threshold (порог потребления тарифа — админу)
     // Волна 4 (Шаг 15): + invoice.paid (счёт оплачен онлайн через ЮKassa — менеджерам и админу)
     expect(EVENT_CODES).toContain("invoice.paid");
-    expect(EVENT_CODES).toHaveLength(15);
+    // Волна 4 (Шаг 17): + member.mentioned (@упоминание коллеги во внутренней заметке диалога)
+    expect(EVENT_CODES).toContain("member.mentioned");
+    expect(EVENT_CODES).toHaveLength(16);
   });
 });
 
@@ -306,7 +308,7 @@ describe("маршруты /api/events (этап 23)", () => {
     // Этап 26: + doc.summary.ready, этап 34: + hook.received, R4A: + auth.bruteforce,
     // Промпт 2.1: + ai.handoff.required, Волна 2 (Шаг 8): + usage.threshold,
     // Волна 4 (Шаг 15): + invoice.paid (счёт оплачен онлайн — ЮKassa вебхук)
-    expect(body.codes).toHaveLength(15);
+    expect(body.codes).toHaveLength(16);
     const leadCode = body.codes.find((c) => c.code === "lead.created");
     expect(leadCode?.bell).toBe(true);
     expect(leadCode?.webhook).toBe(false);

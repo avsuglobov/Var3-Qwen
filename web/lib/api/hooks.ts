@@ -453,6 +453,8 @@ export interface NotificationsState {
   smtp: { host: string; port: number; secure: boolean; user: string; pass: string; from: string; to: string } | null;
   toggles: Record<string, boolean>;
   lastError: { message: string; at: number } | null;
+  /** Волна 4 (Шаг 17): SMTP-дайджест для администраторов (режим, последняя отправка, итог). */
+  digest: { mode: "off" | "daily" | "weekly"; lastSentAt: number | null; lastResult: string | null };
 }
 
 /** Состояние уведомлений: настроен ли SMTP (пароль — маской), тумблеры, последняя ошибка отправки. */
@@ -485,6 +487,26 @@ export function useSaveSmtp() {
 /** Тестовая отправка (админ): честный результат — сбой соединения не выглядит сбоем приложения. */
 export const useTestNotification = () =>
   useMutation({ mutationFn: () => integrationFetch<{ ok: boolean; message: string }>("/api/notifications/test", { method: "POST" }) });
+
+/** Режим SMTP-дайджеста для администраторов (Волна 4, Шаг 17): off/daily/weekly. */
+export function useSetDigestMode() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (mode: "off" | "daily" | "weekly") =>
+      integrationFetch<{ ok: boolean }>("/api/notifications", { method: "PUT", body: JSON.stringify({ digest: { mode } }) }),
+    onSettled: () => qc.invalidateQueries({ queryKey: ["notifySettings"] })
+  });
+}
+
+/** Отправить дайджест сейчас (админ): честный {ok, message}; итог также в lastResult блока. */
+export function useSendDigestNow() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (period: "daily" | "weekly") =>
+      integrationFetch<{ ok: boolean; message: string }>("/api/notifications/digest", { method: "POST", body: JSON.stringify({ period }) }),
+    onSettled: () => qc.invalidateQueries({ queryKey: ["notifySettings"] })
+  });
+}
 
 /* ------------------------------------------------------------ Вход и пользователи (этап 18) */
 
@@ -1037,21 +1059,56 @@ export const useAiAnalytics = (days: AiPeriodDays) =>
     queryFn: () => integrationFetch<AiEffectiveness>(`/api/analytics/ai?days=${days === 0 ? "all" : days}`)
   });
 
-/** Записи журнала аудита действий (Настройки → Безопасность; только admin, только чтение). */
-export function useAuditLog(params: { action: string; actor: string }) {
+/** Записи журнала аудита действий (Настройки → Безопасность; только admin, только чтение).
+ *  Волна 4 (Шаг 17): фильтры диапазона дат (с/по) и постраничная выдача (page/pageSize). */
+export function useAuditLog(params: { action: string; actor: string; from: string; to: string; page: number; pageSize: number }) {
+  const qs = new URLSearchParams({
+    action: params.action,
+    actor: params.actor,
+    ...(params.from ? { from: params.from } : {}),
+    ...(params.to ? { to: params.to } : {}),
+    page: String(params.page),
+    pageSize: String(params.pageSize)
+  });
   return useQuery({
-    queryKey: ["audit-log", params.action, params.actor],
+    queryKey: ["audit-log", params.action, params.actor, params.from, params.to, params.page, params.pageSize],
     queryFn: () =>
       integrationFetch<{
         entries: Array<{ id: string; ts: number; actorUserId: string | null; actorLogin: string | null; actorName: string | null; action: string; targetType: string; targetId: string | null; summary: string; ip: string | null }>;
+        total: number;
+        page: number;
+        pageSize: number;
         actions: Array<{ id: string; title: string }>;
-      }>(`/api/audit-log?action=${encodeURIComponent(params.action)}&actor=${encodeURIComponent(params.actor)}&limit=200`)
+      }>(`/api/audit-log?${qs.toString()}`)
+  });
+}
+
+/** Повторный запрос оценки CSAT (Волна 4, Шаг 17): честные {ok, message}; 409/429 — текст ошибки. */
+export function useResendCsat() {
+  return useMutation({
+    mutationFn: (input: { source: "chat"; conversationId: string } | { source: "telegram"; tgMessageId: string }) =>
+      integrationFetch<{ ok: boolean; message: string }>("/api/csat/resend", { method: "POST", body: JSON.stringify(input) })
+  });
+}
+
+/** Внутренняя заметка к диалогу (Волна 4, Шаг 17): @упоминания коллег → адресные уведомления. */
+export function useAddConversationNote() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { id: string; text: string }) =>
+      integrationFetch<{ ok: boolean; note: { id: string; text: string; authorLogin: string; at: number; mentions: string[] }; mentioned: string[]; skipped: string[] }>(
+        `/api/conversations/${encodeURIComponent(input.id)}/notes`,
+        { method: "POST", body: JSON.stringify({ text: input.text }) }
+      ),
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: qk.conversations });
+      void qc.invalidateQueries({ queryKey: qk.notifications });
+    }
   });
 }
 
 /** Задать интервал периодической отправки (0 — выключено). */
-export function useSetReportInterval() {
-  const qc = useQueryClient();
+export function useSetReportInterval() {  const qc = useQueryClient();
   return useMutation({
     mutationFn: (intervalHours: number) => integrationFetch<{ ok: boolean }>("/api/reports/settings", { method: "PUT", body: JSON.stringify({ intervalHours }) }),
     onSettled: () => void qc.invalidateQueries({ queryKey: ["reports"] })

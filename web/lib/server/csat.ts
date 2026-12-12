@@ -233,3 +233,81 @@ export async function submitCsatRating(token: string, score: number, comment?: s
   saveRequests(updated);
   return { ok: true, score };
 }
+
+/* ------------------------------------------------ Повторный запрос оценки (Волна 4, Шаг 17) */
+
+/** Кулдаун повторного запроса оценки: не чаще раза в час (защита клиента от спама). */
+export const CSAT_RESEND_COOLDOWN_MS = 60 * 60 * 1000;
+
+/** Честный текст кулдауна: сколько минут осталось до следующего запроса. */
+export function resendCooldownLeft(request: { resentAt?: number; createdAt: number }, now = Date.now()): number {
+  const lastSent = request.resentAt ?? request.createdAt;
+  return Math.max(0, Math.ceil((lastSent + CSAT_RESEND_COOLDOWN_MS - now) / 60_000));
+}
+
+/**
+ * Повторный запрос оценки закрытого диалога (Волна 4, Шаг 17) — кнопка в карточке диалога.
+ * Заявки нет — создаётся и доставляется как при закрытии; оценка уже стоит — честный 409;
+ * кулдаун (не чаще раза в час) — 429. Виджет: блок звёзд и так показывается в чате при
+ * открытии — повторная доставка не требуется; мессенджеры: короткая ссылка отправляется
+ * текстом (best effort, как при создании).
+ */
+export async function resendConversationCsatRequest(
+  conversation: Conversation,
+  origin: string,
+  deps: { fetchImpl?: typeof fetch } = {}
+): Promise<{ ok: true; token: string; resent: boolean; message: string }> {
+  const existing = csatRequestForConversation(conversation.id);
+  if (existing && existing.score !== undefined) {
+    throw new ApiError("duplicate", "Оценка уже принята — повторный запрос не нужен");
+  }
+  if (existing) {
+    const minutes = resendCooldownLeft(existing);
+    if (minutes > 0) throw new ApiError("rate_limit", `Повторный запрос уже отправлялся — следующий можно через ${minutes} мин`);
+  }
+  const request = existing ?? (await createDialogCsatRequest(conversation, origin, deps));
+  if (!request) {
+    throw new ApiError("validation", "Для этого канала запрос оценки недоступен — работает для виджета и мессенджеров");
+  }
+  if (existing && request.channel === "messenger") {
+    const link = messengerConversationOf(conversation);
+    const block = readMessengerBlock();
+    if (link && block) {
+      try {
+        await sendMessengerMessage(link.channel, link.chatKey, `Напоминаем: оцените, пожалуйста, качество обслуживания: ${origin}/rate/${request.token}`, deps.fetchImpl);
+      } catch {
+        /* ошибка доставки видна в lastError канала — заявку не откатываем */
+      }
+    }
+  }
+  if (existing) {
+    saveRequests(listCsatRequests().map((r) => (r.token === request.token ? { ...r, resentAt: Date.now() } : r)));
+    return { ok: true, token: request.token, resent: true, message: "Запрос оценки отправлен клиенту повторно" };
+  }
+  return { ok: true, token: request.token, resent: false, message: "Запрос оценки создан и отправлен клиенту" };
+}
+
+/**
+ * Повторный запрос оценки по закрытому сообщению Telegram (Волна 4, Шаг 17): inline-кнопки
+ * отправляются в чат заново. Заявки нет — 404 (создание оценки привязано к закрытию
+ * сообщения, повторное «закрытие» не выполняется кнопкой), оценка уже стоит — 409,
+ * кулдаун — 429; бот не настроен — честная ошибка, заявка не изменяется.
+ */
+export async function resendTelegramCsatRequest(tgMessageId: string, deps: { fetchImpl?: TgFetch } = {}): Promise<{ ok: true; token: string; message: string }> {
+  const request = listCsatRequests().find((r) => r.tgMessageId === tgMessageId);
+  if (!request) throw new ApiError("not_found", "Заявка на оценку для этого сообщения не найдена");
+  if (request.score !== undefined) throw new ApiError("duplicate", "Оценка уже принята — повторный запрос не нужен");
+  const bot = readTelegramBlock()?.bots.find((b) => b.id === request.botId);
+  if (!bot || !request.chatId) throw new ApiError("unavailable", "Бот для этого диалога не настроен — отправить кнопки не удалось");
+  const minutes = resendCooldownLeft(request);
+  if (minutes > 0) throw new ApiError("rate_limit", `Повторный запрос уже отправлялся — следующий можно через ${minutes} мин`);
+  await tgSendMessage(
+    bot.token,
+    request.chatId,
+    "Напоминаем: оцените, пожалуйста, качество поддержки:",
+    { fetchImpl: deps.fetchImpl },
+    { buttons: telegramCsatButtons(request.token) }
+  );
+  saveRequests(listCsatRequests().map((r) => (r.token === request.token ? { ...r, resentAt: Date.now() } : r)));
+  return { ok: true, token: request.token, message: "Кнопки оценки отправлены в Telegram повторно" };
+}

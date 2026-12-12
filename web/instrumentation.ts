@@ -49,5 +49,8 @@ export async function register(): Promise<void> {
     startWorkflowScheduler();
     const { startBackupTicker } = await import("@/lib/server/backups");
     startBackupTicker();
+    // Волна 4 (Шаг 17): SMTP-дайджест сводки для администраторов (off/daily/weekly, тик раз в полчаса)
+    const { startDigestScheduler } = await import("@/lib/server/notify/digest");
+    startDigestScheduler();
   }
 }

@@ -39,7 +39,9 @@ export const EVENT_CODES = [
   // Волна 2 (Шаг 8): порог потребления тарифа (80%/100% лимита) — виден только админам воркспейса
   "usage.threshold",
   // Волна 4 (Шаг 15): счёт оплачен онлайн через ЮKassa (вебхук подтвердил платеж по API)
-  "invoice.paid"
+  "invoice.paid",
+  // Волна 4 (Шаг 17): @упоминание коллеги во внутренней заметке диалога — адресное уведомление
+  "member.mentioned"
 ] as const;
 export type EventCode = (typeof EVENT_CODES)[number];
 
@@ -75,7 +77,9 @@ export const EVENT_DEFS: Record<EventCode, EventDef> = {
   // Волна 2 (Шаг 8): порог потребления тарифа — уведомление администратору воркспейса без дублей
   "usage.threshold": { title: "Лимит тарифа", minRole: "admin" },
   // Волна 4 (Шаг 15): онлайн-оплата счёта подтверждена провайдером — менеджерам и админу
-  "invoice.paid": { title: "Счёт оплачен онлайн", minRole: "manager" }
+  "invoice.paid": { title: "Счёт оплачен онлайн", minRole: "manager" },
+  // Волна 4 (Шаг 17): упоминание в заметке видно только упомянутым пользователям (users записи)
+  "member.mentioned": { title: "Упоминание в заметке диалога", minRole: "viewer" }
 };
 
 /** Кому видно событие с данной минимальной ролью; undefined — всем (поле roles у записи отсутствует). */
@@ -84,8 +88,13 @@ export function rolesVisibleTo(minRole: Role): Exclude<Role, "viewer">[] | undef
   return minRole === "manager" ? ["admin", "manager"] : ["admin"];
 }
 
-/** Видна ли запись колокольчика роли сессии (учитывая, что поля roles может не быть). */
-export function notificationVisibleTo(roles: string[] | undefined, role: Role): boolean {
+/**
+ * Видна ли запись колокольчика роли сессии (учитывая, что поля roles может не быть).
+ * Волна 4 (Шаг 17): адресная запись (users — id упомянутых пользователей) видна ТОЛЬКО
+ * этим пользователям — роли при адресной записи не расширяют видимость.
+ */
+export function notificationVisibleTo(roles: string[] | undefined, role: Role, users?: string[], userId?: string | null): boolean {
+  if (users && users.length > 0) return Boolean(userId) && users.includes(userId as string);
   if (!roles || roles.length === 0) return true;
   return roles.includes(role);
 }
@@ -97,6 +106,8 @@ export interface EmitOptions {
   payload?: Record<string, string | boolean | number | undefined | null>;
   /** Тема и строки письма для SMTP-доставки; у кодов без smtp-маппинга игнорируется. */
   smtp?: { subject: string; lines: string[] };
+  /** Волна 4 (Шаг 17): id пользователей, которым адресно видна запись (упоминания в заметках). */
+  users?: string[];
   /** Инъекция сокета для юнит-тестов SMTP (этап 20) — без сети. */
   socketFactory?: SocketFactory;
   /** Инъекция fetch для юнит-тестов webhook — без сети. */
@@ -127,7 +138,9 @@ export async function emitEvent(code: EventCode, opts: EmitOptions): Promise<num
         time: nowStamp(),
         type: code,
         read: false,
-        roles: rolesVisibleTo(def.minRole)
+        roles: rolesVisibleTo(def.minRole),
+        // Волна 4 (Шаг 17): адресная видимость — только упомянутым пользователям
+        ...(opts.users && opts.users.length > 0 ? { users: opts.users.slice(0, 20) } : {})
       });
       written = 1;
     } catch (e) {
