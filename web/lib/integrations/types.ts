@@ -463,8 +463,9 @@ export type MailBlock = z.infer<typeof mailBlockSchema>;
 export const routingRuleSchema = z.object({
   id: z.string().min(1).max(60),
   /** Канал правила: telegram (бот/чат), email (аккаунт/отправитель), hook (вебхук),
-   *  widget (веб-виджет сайта, Волна 2 Шаг 5), messenger (агрегатор WhatsApp/VK/Max, Волна 2 Шаг 6). */
-  channel: z.enum(["telegram", "email", "hook", "widget", "messenger"]),
+   *  widget (веб-виджет сайта, Волна 2 Шаг 5), messenger (агрегатор WhatsApp/VK/Max, Волна 2 Шаг 6),
+   *  vk (нативный Callback API сообщества ВКонтакте, Волна 5 Шаг 20; уточнение — accountId = ID сообщества). */
+  channel: z.enum(["telegram", "email", "hook", "widget", "messenger", "vk"]),
   /** Telegram: id бота; null — любой бот воркспейса. */
   botId: z.string().max(60).nullish(),
   /** Telegram: chat id; null — любой чат бота. */
@@ -561,6 +562,36 @@ export const crmBlockSchema = z.object({
 });
 export type CrmBlock = z.infer<typeof crmBlockSchema>;
 
+/**
+ * Блок канала ВКонтакте (Волна 5, Шаг 20): нативное подключение Callback API сообщества.
+ * События confirmation/message_new/message_event приходят на вебхук
+ * /api/webhooks/vk/<workspaceId>; secretKey проверяется timing-safe, строка подтверждения
+ * возвращается plain text. Исходящие — messages.send (community token), CSAT — inline-клавиатура
+ * (callback-кнопки 1–5) + sendMessageEventAnswer. Секреты воркспейса
+ * (.data/secrets-ws/<workspaceId>.json, AES-256-GCM), в браузер только маски.
+ */
+export const vkBlockSchema = z.object({
+  /** ID сообщества VK (без минуса, как в настройках Callback API). */
+  groupId: z.string().min(1).max(60),
+  /** Токен доступа сообщества (scopes: messages, manage). */
+  accessToken: z.string().min(1).max(300),
+  /** Строка подтверждения сервера из настроек Callback API сообщества. */
+  confirmationCode: z.string().min(1).max(200),
+  /** Секретный ключ Callback API (защита вебхука от подделки). */
+  secretKey: z.string().min(1).max(200),
+  /** Версия VK API (5.199 по умолчанию). */
+  apiVersion: z.string().max(20).default("5.199"),
+  /** Кэш имён пользователей users.get (userId → «Имя Фамилия»), чтобы не дёргать API на каждое сообщение. */
+  userCache: z.record(z.string().max(60), z.string().max(300)).optional(),
+  /** Дедуп событий Callback API (group_id:event_id, последние 200) — защита от повторных ретраев. */
+  seenEvents: z.array(z.string().max(120)).max(200).optional(),
+  /** Последняя ошибка отправки/приёма (для статуса в карточке). */
+  lastError: z.string().max(300).optional(),
+  /** Момент последнего успешного вызова VK API (мс). */
+  lastOkAt: z.number().int().positive().optional()
+});
+export type VkBlock = z.infer<typeof vkBlockSchema>;
+
 /* ------------------------------------------------- Веб-виджет (Волна 2, Шаг 5) */
 
 /** Позиция окна виджета на экране (левый/правый нижний угол). */
@@ -624,8 +655,8 @@ export type UsageBlock = z.infer<typeof usageBlockSchema>;
  */
 export const csatRequestSchema = z.object({
   token: z.string().min(12).max(80),
-  /** Канал, на котором закрылся диалог: виджет, Telegram или агрегатор мессенджеров. */
-  channel: z.enum(["widget", "telegram", "messenger"]),
+  /** Канал, на котором закрылся диалог: виджет, Telegram, агрегатор мессенджеров или нативное сообщество ВК. */
+  channel: z.enum(["widget", "telegram", "messenger", "vk"]),
   /** Диалог CONVERSATIONS (widget/messenger); у Telegram-сообщения его нет. */
   conversationId: z.string().max(100).optional(),
   /** Запись TG_MESSAGES (telegram). */
@@ -896,6 +927,8 @@ export const credentialsFileSchema = z.object({
   stt: sttBlockSchema.optional(),
   /** CRM-шлюз (Волна 5, Шаг 19): AmoCRM / Bitrix24 (вебхук/токен, режим) — секреты воркспейса. */
   crm: crmBlockSchema.optional(),
+  /** Канал ВКонтакте (Волна 5, Шаг 20): Callback API сообщества (токен/секрет/подтверждение) — секреты воркспейса. */
+  vk: vkBlockSchema.optional(),
   /** Веб-виджет сайта (Волна 2, Шаг 5): токен, приветствие, акцент, позиция, домены. */
   widget: widgetBlockSchema.optional(),
   /** Агрегаторы мессенджеров (Волна 2, Шаг 6): каналы WhatsApp/VK/Max (Wazzup24/Green-API/Salebot). */

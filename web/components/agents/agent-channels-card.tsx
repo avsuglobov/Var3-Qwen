@@ -10,13 +10,15 @@ import type { Agent, Channel } from "@/lib/schemas";
 import { useRoutingRules, useUpdateRoutingRules, type RoutingRuleView } from "@/lib/api/routing-hooks";
 import { cn } from "@/lib/utils";
 
-const CHANNEL_LABELS: Record<RoutingRuleView["channel"], string> = { telegram: "Telegram", email: "Почта", hook: "Вебхук" };
+// Волна 5 (Шаг 20): + vk — нативный Callback API сообщества (уточнение — ID сообщества).
+const CHANNEL_LABELS: Record<RoutingRuleView["channel"], string> = { telegram: "Telegram", email: "Почта", hook: "Вебхук", vk: "ВКонтакте" };
 
 /** Описания каналов для формы добавления правила: поле уточнения и подсказка-плейсхолдер. */
 const SCOPE_FIELDS: Record<RoutingRuleView["channel"], { field: keyof RoutingRuleView; label: string; placeholder: string }> = {
   telegram: { field: "chatId", label: "Chat id (пусто — любой чат)", placeholder: "например, 555 или bot1" },
   email: { field: "fromAddress", label: "Адрес отправителя (пусто — любой)", placeholder: "например, client@example.com" },
-  hook: { field: "hookId", label: "Id вебхука (пусто — любой)", placeholder: "например, wh-1" }
+  hook: { field: "hookId", label: "Id вебхука (пусто — любой)", placeholder: "например, wh-1" },
+  vk: { field: "accountId", label: "ID сообщества (пусто — любое)", placeholder: "например, 210345678" }
 };
 
 /** Короткое описание правила для строки списка: канал + уточнение + ключевые слова. */
@@ -115,6 +117,7 @@ export function AgentChannelsCard({ agent, channels }: { agent: Agent; channels:
               {modeButton("telegram", "Telegram")}
               {modeButton("email", "Почта")}
               {modeButton("hook", "Вебхук")}
+              {modeButton("vk", "ВКонтакте")}
             </div>
             <div className="grid gap-2">
               <label className="grid gap-1 text-[13px] text-muted-foreground">

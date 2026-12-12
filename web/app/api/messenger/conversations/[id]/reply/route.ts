@@ -2,6 +2,8 @@ import { z } from "zod";
 import { ApiError } from "@/lib/api/types";
 import { guardApi } from "@/lib/server/auth";
 import { sendMessengerMessage, messengerConversationOf, replyApprovalMode } from "@/lib/server/messenger";
+import { vkConversationOf, vkSendMessage, vkErrorText } from "@/lib/server/vk/api";
+import { readVkBlock, writeVkBlock } from "@/lib/server/secrets";
 import { readMessengerBlock, writeMessengerBlock } from "@/lib/server/secrets";
 import { getServerStore, errorResponse, readJsonBody } from "@/lib/server/store";
 
@@ -54,8 +56,12 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
     const conversation = await store.conversations.get(id);
     if (!conversation) throw new ApiError("not_found", "Диалог не найден");
     const bound = messengerConversationOf(conversation);
-    if (!bound) {
-      throw new ApiError("validation", "Диалог не привязан к настроенному каналу мессенджера (WhatsApp/VK/Max) — отправка недоступна");
+    // Волна 5 (Шаг 20): нативный канал ВКонтакте (Callback API сообщества) — отправка через
+    // messages.send токеном сообщества; иначе — канал агрегатора (WhatsApp/VK/Max).
+    const vkPeer = bound ? null : vkConversationOf(conversation);
+    const vkBlock = vkPeer ? readVkBlock() : null;
+    if (!bound && !(vkPeer && vkBlock)) {
+      throw new ApiError("validation", "Диалог не привязан к настроенному каналу мессенджера или сообществу ВКонтакте — отправка недоступна");
     }
 
     // Одобрение черновика: текст берётся из последней реплики с пометкой «ожидает одобрения»,
@@ -87,7 +93,31 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
       return Response.json({ ok: true, sent: false, heldForApproval: true, detail: null, conversation: conversationOut });
     }
 
-    const delivery = await sendMessengerMessage(bound.channel, bound.chatKey, text);
+    if (vkPeer && vkBlock) {
+      // Нативный ВКонтакте: messages.send с разбиением > 4000 символов; ошибка — честный 502.
+      try {
+        await vkSendMessage(vkBlock, vkPeer.peerId, text);
+        writeVkBlock({ ...vkBlock, lastOkAt: Date.now(), lastError: undefined });
+      } catch (e) {
+        const detail = vkErrorText(e).slice(0, 300);
+        const failNote = `${NOT_DELIVERED_PREFIX}: ${detail.slice(0, 160)}`;
+        const finalMessages = draftIndex !== null ? messages.map((m, i) => (i === draftIndex ? { ...m, note: failNote } : m)) : [...messages, { from, text, note: failNote }];
+        const conversationOut = await store.conversations.update(id, {
+          messages: finalMessages,
+          lastPreview: text.slice(0, 300),
+          lastTime: nowTime()
+        });
+        writeVkBlock({ ...vkBlock, lastError: detail, ...(vkBlock.lastOkAt ? { lastOkAt: vkBlock.lastOkAt } : {}) });
+        return Response.json({ code: "unavailable", message: `VK API не принял сообщение: ${detail}`, conversation: conversationOut }, { status: 502 });
+      }
+      const conversationOut = await store.conversations.update(id, {
+        messages: draftIndex !== null ? messages : [...messages, { from, text, note: body.data.approve ? APPROVED_NOTE : source === "ai" ? AI_NOTE : HUMAN_NOTE }],
+        lastPreview: text.slice(0, 300),
+        lastTime: nowTime()
+      });
+      return Response.json({ ok: true, sent: true, detail: "Отправлено через VK API", conversation: conversationOut });
+    }
+    const delivery = await sendMessengerMessage(bound!.channel, bound!.chatKey, text);
     if (!delivery.ok) {
       // Честность: реплика остаётся в диалоге с пометкой «Не доставлено», ошибка уходит в интерфейс и карточку канала.
       const failNote = `${NOT_DELIVERED_PREFIX}: ${delivery.detail.slice(0, 160)}`;
@@ -97,7 +127,7 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
         lastPreview: text.slice(0, 300),
         lastTime: nowTime()
       });
-      patchChannel(bound.channel.id, () => ({ lastError: { message: delivery.detail.slice(0, 300), at: Date.now() } }));
+      patchChannel(bound!.channel.id, () => ({ lastError: { message: delivery.detail.slice(0, 300), at: Date.now() } }));
       return Response.json({ code: "unavailable", message: `Агрегатор не принял сообщение: ${delivery.detail}`, conversation: conversationOut }, { status: 502 });
     }
 
@@ -107,7 +137,7 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
       lastPreview: text.slice(0, 300),
       lastTime: nowTime()
     });
-    patchChannel(bound.channel.id, () => ({ lastOkAt: Date.now(), lastError: undefined }));
+    patchChannel(bound!.channel.id, () => ({ lastOkAt: Date.now(), lastError: undefined }));
     return Response.json({ ok: true, sent: true, detail: delivery.detail, conversation: conversationOut });
   } catch (e) {
     return errorResponse(e);

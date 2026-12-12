@@ -16,6 +16,7 @@ import { AiGatewayCard } from "@/components/system/ai-gateway-card";
 import { WebSearchCard } from "@/components/system/web-search-card";
 import { SttCard } from "@/components/system/stt-card";
 import { CrmCard } from "@/components/system/crm-card";
+import { VkCard } from "@/components/system/vk-card";
 import { WidgetCard } from "@/components/system/widget-card";
 import { MessengerCard } from "@/components/system/messenger-card";
 import { NoAccessView } from "@/components/system/no-access";
@@ -198,6 +199,8 @@ export function IntegrationsView() {
       {isAdmin ? <SttCard /> : null}
       {/* Волна 5 (Шаг 19): CRM-шлюз — AmoCRM / Bitrix24 (вебхук/токен, режим срабатывания), секреты воркспейса */}
       {isAdmin ? <CrmCard /> : null}
+      {/* Волна 5 (Шаг 20): канал ВКонтакте — Callback API сообщества (токен/секрет/подтверждение), секреты воркспейса */}
+      {isAdmin ? <VkCard /> : null}
       {isAdmin ? <WidgetCard /> : null}
       {isAdmin ? <MessengerCard /> : null}
 

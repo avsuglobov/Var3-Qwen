@@ -5,6 +5,9 @@ import { readMessengerBlock, readCsatBlock, readTelegramBlock, writeCsatBlock } 
 import { registerPublicRoute, currentWorkspaceOrDefault } from "@/lib/server/workspaces";
 import { isMessengerChannel, messengerConversationOf, sendMessengerMessage } from "@/lib/server/messenger";
 import { tgAnswerCallbackQuery, tgEditMessageReplyMarkup, tgSendMessage, type TgCallbackQuery, type TgFetch } from "@/lib/server/telegram/api";
+import { readVkBlock } from "@/lib/server/secrets";
+import { vkConversationOf, vkCsatKeyboard, vkSendMessage } from "@/lib/server/vk/api";
+import type { VkBlock } from "@/lib/integrations/types";
 import { getServerStore } from "@/lib/server/store";
 import type { Conversation } from "@/lib/schemas";
 
@@ -74,7 +77,7 @@ async function dialogSnapshot(conversation: Conversation): Promise<{ contactName
   };
 }
 
-async function baseRequest(conversation: Conversation, channel: "widget" | "messenger"): Promise<CsatRequest> {
+async function baseRequest(conversation: Conversation, channel: "widget" | "messenger" | "vk"): Promise<CsatRequest> {
   const snapshot = await dialogSnapshot(conversation);
   return {
     token: newRateToken(),
@@ -96,12 +99,28 @@ async function baseRequest(conversation: Conversation, channel: "widget" | "mess
  * роняет закрытие диалога — заявка и ссылка уже существуют).
  */
 export async function createDialogCsatRequest(conversation: Conversation, origin: string, deps: { fetchImpl?: typeof fetch } = {}): Promise<CsatRequest | null> {
-  const channel = conversation.channel === "site" ? ("widget" as const) : isMessengerChannel(conversation.channel) ? ("messenger" as const) : null;
+  // Волна 5 (Шаг 20): нативное сообщество ВКонтакте — inline-клавиатура callback-кнопок 1–5.
+  // Проверка vk-native ПЕРЕД isMessengerChannel: канал "vk" входит и в список мессенджеров,
+  // но нативное сообщество (внешний ключ «vknative:…») отличается от канала агрегатора.
+  const vkPeer = conversation.channel === "vk" ? vkConversationOf(conversation) : null;
+  const vkBlock = vkPeer ? readVkBlock() : null;
+  const channel = vkPeer && vkBlock ? ("vk" as const) : conversation.channel === "site" ? ("widget" as const) : isMessengerChannel(conversation.channel) ? ("messenger" as const) : null;
   if (!channel) return null;
   if (csatRequestForConversation(conversation.id)) return null;
   const request = await baseRequest(conversation, channel);
+  if (channel === "vk" && vkPeer) {
+    (request as CsatRequest & { chatId?: string }).chatId = vkPeer.peerId.slice(0, 60);
+  }
   saveRequests([...listCsatRequests(), request]);
   await registerPublicRoute("rate", request.token, currentWorkspaceOrDefault());
+  if (channel === "vk" && vkBlock && vkPeer) {
+    // Inline-клавиатура в ВК — best effort: сбой доставки не роняет закрытие диалога.
+    try {
+      await vkSendMessage(vkBlock as VkBlock, vkPeer.peerId, "Спасибо за обращение! Оцените, пожалуйста, качество поддержки:", { fetchImpl: deps.fetchImpl as never, keyboard: vkCsatKeyboard(request.token) });
+    } catch {
+      /* ошибка доставки видна в lastError блока vk — повторно не спамим */
+    }
+  }
   if (channel === "messenger") {
     // Ссылка оценки в мессенджер — best effort: сбой доставки не должен ломать закрытие диалога.
     const link = messengerConversationOf(conversation);
@@ -267,7 +286,19 @@ export async function resendConversationCsatRequest(
   }
   const request = existing ?? (await createDialogCsatRequest(conversation, origin, deps));
   if (!request) {
-    throw new ApiError("validation", "Для этого канала запрос оценки недоступен — работает для виджета и мессенджеров");
+    throw new ApiError("validation", "Для этого канала запрос оценки недоступен — работает для виджета, мессенджеров и ВКонтакте");
+  }
+  // Волна 5 (Шаг 20): повторная отправка inline-клавиатуры ВКонтакте (кулдаун проверён выше).
+  if (existing && request.channel === "vk") {
+    const vkBlock = readVkBlock();
+    const peer = vkConversationOf(conversation);
+    if (vkBlock && peer) {
+      try {
+        await vkSendMessage(vkBlock as VkBlock, peer.peerId, "Напоминаем: оцените, пожалуйста, качество поддержки:", { fetchImpl: deps.fetchImpl as never, keyboard: vkCsatKeyboard(request.token) });
+      } catch {
+        /* ошибка доставки видна в lastError блока vk — заявку не откатываем */
+      }
+    }
   }
   if (existing && request.channel === "messenger") {
     const link = messengerConversationOf(conversation);

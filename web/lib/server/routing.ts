@@ -18,7 +18,7 @@ import type { RoutingBlock, RoutingRule } from "@/lib/integrations/types";
  * (readCredentials), как mail/telegram.
  */
 
-export type RoutingChannel = "telegram" | "email" | "hook" | "widget" | "messenger";
+export type RoutingChannel = "telegram" | "email" | "hook" | "widget" | "messenger" | "vk";
 
 export interface RoutingInput {
   channel: RoutingChannel;
@@ -28,6 +28,8 @@ export interface RoutingInput {
     botId?: string;
     chatId?: string;
     accountId?: string;
+    /** ВКонтакте (Волна 5, Шаг 20): ID сообщества, пришедший в событии Callback API. */
+    groupId?: string;
     fromAddress?: string;
     hookId?: string;
   };
@@ -47,7 +49,8 @@ function ruleMatches(rule: RoutingRule, input: RoutingInput): boolean {
   if (rule.channel !== input.channel) return false;
   if (rule.botId && norm(rule.botId) !== norm(input.meta.botId)) return false;
   if (rule.chatId && norm(rule.chatId) !== norm(input.meta.chatId)) return false;
-  if (rule.accountId && norm(rule.accountId) !== norm(input.meta.accountId)) return false;
+  // ВКонтакте: ID сообщества сравнивается с groupId инпута (или напрямую с accountId).
+  if (rule.accountId && norm(rule.accountId) !== norm(input.meta.accountId ?? input.meta.groupId)) return false;
   if (rule.fromAddress && norm(rule.fromAddress) !== norm(input.meta.fromAddress)) return false;
   if (rule.hookId && norm(rule.hookId) !== norm(input.meta.hookId)) return false;
   if (rule.keywords.length > 0) {

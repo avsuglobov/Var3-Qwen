@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
-import { aiGatewaySchema, credentialsFileSchema, type AiBlock, type AiGateway, type AuthBlock, type CalendarBlock, type CsatBlock, type CredentialsFile, type EventsBlock, type MailBlock, type MessengerBlock, type NotificationsBlock, type ReportsBlock, type RoutingBlock, type CrmBlock, type SttBlock, type TelegramBlock, type UsageBlock, type WebSearchBlock, type WidgetBlock, csatBlockSchema, messengerBlockSchema, usageBlockSchema, widgetBlockSchema } from "@/lib/integrations/types";
+import { aiGatewaySchema, credentialsFileSchema, type AiBlock, type AiGateway, type AuthBlock, type CalendarBlock, type CsatBlock, type CredentialsFile, type EventsBlock, type MailBlock, type MessengerBlock, type NotificationsBlock, type ReportsBlock, type RoutingBlock, type CrmBlock, type SttBlock, type VkBlock, type TelegramBlock, type UsageBlock, type WebSearchBlock, type WidgetBlock, csatBlockSchema, messengerBlockSchema, usageBlockSchema, widgetBlockSchema } from "@/lib/integrations/types";
 import { decryptValue, ENC_PREFIX, ensureMasterKeyPolicy, loadMasterKey } from "@/lib/server/crypto";
 import { DEFAULT_WORKSPACE_ID, currentWorkspaceId } from "@/lib/server/workspaces/context";
 
@@ -432,6 +432,22 @@ export function readCrmBlock(): CrmBlock | null {
 export function writeCrmBlock(crm: CrmBlock): void {
   const file = readCredentials();
   file.crm = crm;
+  writeCredentials(file);
+}
+
+/**
+ * Блок канала ВКонтакте (Волна 5, Шаг 20): сообщество, токен, строка подтверждения,
+ * секретный ключ Callback API, версия API, кэш имён и дедуп событий. Ключи — в зашифрованных
+ * секретах воркспейса; блока нет — канал ВК не подключён (вебхук отвечает честной ошибкой).
+ */
+export function readVkBlock(): VkBlock | null {
+  return readCredentials().vk ?? null;
+}
+
+/** Атомарно сохраняет блок VK целиком (маршрут PUT /api/vk/config, только admin). */
+export function writeVkBlock(vk: VkBlock): void {
+  const file = readCredentials();
+  file.vk = vk;
   writeCredentials(file);
 }
 
