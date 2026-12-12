@@ -33,8 +33,8 @@ export function ReactivationCard({ importedCount, agentName }: { importedCount: 
         {nodes.map((n, i) => (
           <Fragment key={n.role}>
             {i > 0 ? <ArrowRight className="size-4 shrink-0 text-muted-foreground" aria-hidden /> : null}
-            <span className="min-w-0 rounded-card border border-border bg-muted p-3 text-center">
-              <span className="block text-xs uppercase tracking-[0.04em] text-muted-foreground-strong">{n.role}</span>
+            <span className="min-w-0 rounded-card bg-muted p-3 text-center">
+              <span className="block text-xs text-muted-foreground-strong">{n.role}</span>
               <span className="block text-sm font-medium">{n.name}</span>
             </span>
           </Fragment>
@@ -44,7 +44,7 @@ export function ReactivationCard({ importedCount, agentName }: { importedCount: 
         {kpis.map((k) => (
           <div key={k.label} className="min-w-0 rounded-card border border-border p-4" data-testid={k.testid} data-kpi={k.label}>
             <div className="section-label">{k.label}</div>
-            <div className="font-heading mt-2 text-[30px] font-medium leading-none" aria-label={k.value === null ? "нет данных" : undefined}>
+            <div className="font-heading mt-2 text-[30px] font-medium leading-none lg:text-[40px]" aria-label={k.value === null ? "нет данных" : undefined}>
               {k.value === null ? "—" : k.value}
             </div>
             <div className="mt-3 text-[12.5px] text-muted-foreground">{k.value === null ? k.emptyHint : k.hint}</div>

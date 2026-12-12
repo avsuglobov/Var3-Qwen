@@ -160,7 +160,7 @@ export function UsageDashboard() {
             </div>
           </div>
 
-          <div className="space-y-2 rounded-card border border-border px-3 py-3" data-testid="usage-settings">
+          <div className="space-y-2 rounded-card bg-muted px-3 py-3" data-testid="usage-settings">
             <p className="text-[13px] font-medium text-foreground">Пороги предупреждений и политика при 100%</p>
             <p className="text-xs text-muted-foreground">
               При достижении порога и 100% лимита — уведомление в колокольчик администратора воркспейса (без дублей за сутки). При 100%:

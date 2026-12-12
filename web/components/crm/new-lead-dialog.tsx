@@ -3,7 +3,7 @@
 import { AlertTriangle } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader } from "@/components/ui/dialog";
 import { useCreateLead } from "@/lib/api/hooks";
 import { buildLead } from "@/lib/selectors/crm";
 import { CHANNEL_IDS, type Agent, type Channel, type Funnel, type Lead } from "@/lib/schemas";
@@ -63,11 +63,10 @@ export function NewLeadDialog({
   const field = "h-9 w-full rounded-sm border border-input bg-card px-2.5 text-sm focus-visible:outline-2 focus-visible:outline-ring";
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!create.isPending) onOpenChange(next); }}>
-      <DialogContent>
-        <DialogTitle className="pr-8 text-[15px] font-medium">Создать лид</DialogTitle>
-        <DialogDescription className="sr-only">Имя клиента, канал, воронка, агент и заметка нового лида</DialogDescription>
-
-        <div className="space-y-4">
+      <DialogContent className="max-w-md">
+        <DialogHeader title="Создать лид" description="Имя клиента, канал, воронка, агент и заметка нового лида" />
+        <DialogBody>
+        <div className="space-y-4 pb-2">
           <div className="space-y-1.5">
             <label htmlFor="lead-name" className="text-[13px] font-medium text-muted-foreground">
               Имя клиента
@@ -143,15 +142,16 @@ export function NewLeadDialog({
             </p>
           )}
         </div>
+        </DialogBody>
 
-        <div className="mt-5 flex justify-end gap-2">
+        <DialogFooter>
           <Button variant="ghost" onClick={close} data-testid="crm-new-lead-cancel">
             Отмена
           </Button>
           <Button onClick={submit} disabled={create.isPending} data-testid="crm-new-lead-save">
             Создать
           </Button>
-        </div>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

@@ -27,6 +27,8 @@ export function ChannelStatusDot() {
   const auth = useAuthStatus();
   const open = overlay === "channels";
   const rootRef = useRef<HTMLDivElement>(null);
+  // П1 (доступность): Escape закрывает панель и возвращает фокус на кнопку-триггер
+  const triggerRef = useRef<HTMLButtonElement>(null);
 
   // Панель — не Radix: закрывается сама по Escape и клику вне (п.1.3 этапа 12);
   // открытие другого оверлея шапки закрывает её через общий headerOverlay.
@@ -36,7 +38,10 @@ export function ChannelStatusDot() {
       if (rootRef.current && !rootRef.current.contains(e.target as Node)) setHeaderOverlay(null);
     };
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setHeaderOverlay(null);
+      if (e.key === "Escape") {
+        setHeaderOverlay(null);
+        requestAnimationFrame(() => triggerRef.current?.focus());
+      }
     };
     document.addEventListener("mousedown", onPointerDown);
     document.addEventListener("keydown", onKeyDown);
@@ -74,6 +79,7 @@ export function ChannelStatusDot() {
   return (
     <div className="relative shrink-0" ref={rootRef}>
       <button
+        ref={triggerRef}
         type="button"
         className="transition-ui flex size-9 items-center justify-center rounded-sm outline-offset-2 hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
         // П.2.2 этапа 13: подсказка «Состояние каналов» при наведении (title) + aria-label
@@ -92,7 +98,7 @@ export function ChannelStatusDot() {
         <div
           data-testid="channels-panel"
           // П.7 этапа 13: как у колокольчика — на <sm панель на всю ширину экрана (fixed)
-          className="absolute right-0 top-[calc(100%+8px)] z-50 w-[min(300px,calc(100vw-32px))] rounded-sm border border-border bg-card shadow-lg max-sm:fixed max-sm:inset-x-2 max-sm:top-[calc(var(--topbar-h)+8px)] max-sm:w-auto"
+          className="absolute right-0 top-[calc(100%+8px)] z-[var(--z-popover)] w-[min(300px,calc(100vw-32px))] rounded-sm border border-border bg-card shadow-pop max-sm:fixed max-sm:inset-x-2 max-sm:top-[calc(var(--topbar-h)+8px)] max-sm:w-auto"
           role="dialog"
           aria-label={ru.status.title}
         >

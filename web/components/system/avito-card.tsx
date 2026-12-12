@@ -140,7 +140,7 @@ export function AvitoCard() {
               clientSecret: {masks.secret}
             </span>
           ) : null}
-          {webhookEnabled ? <span className="text-xs text-emerald-600" data-testid="avito-webhook-enabled">вебхук подписан</span> : null}
+          {webhookEnabled ? <span className="text-xs text-status" data-testid="avito-webhook-enabled">вебхук подписан</span> : null}
         </div>
         <p className="text-xs text-muted-foreground">
           Нативное подключение Avito Messenger API v3: сообщения клиентов (текст, фото, голосовые с распознаванием речи в

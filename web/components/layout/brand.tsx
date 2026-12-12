@@ -10,10 +10,10 @@ import { cn } from "@/lib/utils";
 export function Brand({ collapsed = false }: { collapsed?: boolean }) {
   return (
     <div className={cn("flex h-[var(--topbar-h)] shrink-0 items-center gap-3 border-b border-border px-4", collapsed && "justify-center px-0")}>
-      <div className="font-data flex size-[34px] shrink-0 items-center justify-center rounded-[8px] bg-primary text-[13px] font-semibold text-primary-foreground" aria-hidden>
+      <div className="flex size-[34px] shrink-0 items-center justify-center rounded-[8px] bg-primary text-[13px] font-semibold text-primary-foreground" aria-hidden>
         AI
       </div>
-      <div className={cn("min-w-0 truncate font-heading text-[15px] font-semibold", collapsed && "sr-only")}>
+      <div className={cn("min-w-0 truncate font-heading text-[22px] font-semibold leading-none", collapsed && "sr-only")}>
         {APP_NAME}
       </div>
     </div>

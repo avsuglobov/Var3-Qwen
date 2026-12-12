@@ -33,7 +33,7 @@ export function Switch({ checked, onCheckedChange, label, testId, disabled = fal
       )}
       data-testid={testId}
     >
-      <span className={cn("mx-0.5 size-5 rounded-full bg-card shadow-sm transition-transform", checked && "translate-x-5")} aria-hidden />
+      <span className={cn("mx-0.5 size-5 rounded-full bg-card transition-transform", checked && "translate-x-5")} aria-hidden />
     </button>
   );
 }

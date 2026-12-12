@@ -86,7 +86,7 @@ export function BookingView({ slug, workspaceName }: { slug: string; workspaceNa
     const label = dateLabel(success.date);
     return (
       <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center bg-background p-5" data-testid="book-success">
-        <div className="rounded-card border border-border bg-card p-5">
+        <div className="rounded-card bg-card p-5">
           <h1 className="text-lg font-semibold text-foreground">Вы записаны!</h1>
           <p className="mt-2 text-sm text-muted-foreground">
             Встреча с {workspaceName}: {label.weekday}, {label.day} {label.month}, {success.time} (час). Мы создали событие в календаре компании — при переносе времени с вами свяжутся по указанному контакту.
@@ -163,7 +163,7 @@ export function BookingView({ slug, workspaceName }: { slug: string; workspaceNa
                   data-testid={`book-slot-${t}`}
                   onClick={() => setSelectedSlot(t)}
                   className={cn(
-                    "transition-ui h-9 rounded-chip border px-2 text-[13px] font-data font-medium",
+                    "transition-ui num h-9 rounded-chip border px-2 text-[13px] font-medium",
                     selectedSlot === t ? "border-ring bg-accent-soft text-foreground" : "border-border bg-card text-foreground hover:border-ring"
                   )}
                 >
@@ -174,7 +174,7 @@ export function BookingView({ slug, workspaceName }: { slug: string; workspaceNa
           </div>
 
           <form
-            className="mt-5 space-y-2 rounded-card border border-border bg-card p-4"
+            className="mt-5 space-y-2 rounded-card bg-card p-4"
             onSubmit={(e) => {
               e.preventDefault();
               void submit();

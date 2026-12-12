@@ -4,11 +4,12 @@ import { useEffect, useRef, useState } from "react";
 import { AlertTriangle } from "lucide-react";
 import { ChannelGlyph } from "@/components/agents/channel-icon";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader } from "@/components/ui/dialog";
 import { useCreateAgent } from "@/lib/api/hooks";
 import { AGENT_TEMPLATES, agentTemplateById } from "@/lib/agent-templates";
 import { buildAgentFromWizard, ROLE_LABELS } from "@/lib/selectors/agents";
 import { CHANNEL_IDS, type Agent, type Channel } from "@/lib/schemas";
+import { isWipChannel, WIP_CHANNEL_NOTE } from "@/lib/wip";
 import type { AgentRole } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -31,7 +32,7 @@ export function AgentWizard({ open, onOpenChange, agents, channels }: {
   const [name, setName] = useState("");
   const [instruction, setInstruction] = useState("");
   const [knowledge, setKnowledge] = useState(KNOWLEDGE_OPTIONS[0] ?? "");
-  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set(["telegram", "whatsapp"]));
+  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set(["telegram"]));
   // Волна 3 (Шаг 11): выбранный шаблон галереи — предзаполняет поля и включает bookSlot.
   const [templateId, setTemplateId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -46,7 +47,7 @@ export function AgentWizard({ open, onOpenChange, agents, channels }: {
     setName("");
     setInstruction("");
     setKnowledge(KNOWLEDGE_OPTIONS[0] ?? "");
-    setSelected(new Set(["telegram", "whatsapp"]));
+    setSelected(new Set(["telegram"]));
     setTemplateId(null);
     setError(null);
   }, [open]);
@@ -98,11 +99,11 @@ export function AgentWizard({ open, onOpenChange, agents, channels }: {
 
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!create.isPending) onOpenChange(next); }}>
-      <DialogContent>
-        <DialogTitle className="pr-8 text-[15px] font-medium">Создание AI-сотрудника</DialogTitle>
-        <DialogDescription className="sr-only">Роль, название, инструкция и каналы нового сотрудника</DialogDescription>
+      <DialogContent className="max-w-xl">
+        <DialogHeader title="Создание AI-сотрудника" description="Роль, название, инструкция и каналы нового сотрудника" />
 
-        <div className="space-y-4">
+        <DialogBody>
+        <div className="space-y-4 pb-2">
           {/* --- Волна 3 (Шаг 11): галерея готовых ролевых шаблонов --- */}
           <div className="space-y-1.5">
             <span className="text-[13px] font-medium text-muted-foreground">Шаблон (предзаполняет инструкцию, тон и режим согласования)</span>
@@ -188,6 +189,22 @@ export function AgentWizard({ open, onOpenChange, agents, channels }: {
             <span className="text-[13px] font-medium text-muted-foreground">Каналы</span>
             <div className="flex min-w-0 flex-wrap gap-1.5" role="group" aria-label="Каналы подключения">
               {channels.map((c) => {
+                // Честность интерфейса (G12): нереализованные каналы — выключенные чипы
+                // с пометкой «скоро», не имитируют рабочие кнопки (без ховера и выбора).
+                if (isWipChannel(c.id)) {
+                  return (
+                    <span
+                      key={c.id}
+                      aria-disabled="true"
+                      title={WIP_CHANNEL_NOTE}
+                      data-wip-channel={c.id}
+                      className="inline-flex h-7 cursor-not-allowed items-center gap-1.5 rounded-chip border border-border bg-muted px-2.5 text-xs font-medium text-muted-foreground/60"
+                    >
+                      <ChannelGlyph name={c.icon} />
+                      {c.name} · скоро
+                    </span>
+                  );
+                }
                 const active = selected.has(c.id);
                 return (
                   <button key={c.id} type="button" className={chip(active)} aria-pressed={active} onClick={() => toggleChannel(c.id)}>
@@ -211,11 +228,12 @@ export function AgentWizard({ open, onOpenChange, agents, channels }: {
             Сотрудник появится в списке и сохранится в этом браузере
           </p>
         </div>
+        </DialogBody>
 
-        <div className="mt-5 flex justify-end gap-2 border-t border-border pt-4">
+        <DialogFooter>
           <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={create.isPending}>Отмена</Button>
           <Button variant="default" onClick={submit} aria-busy={create.isPending}>Создать</Button>
-        </div>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

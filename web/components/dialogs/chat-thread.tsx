@@ -242,7 +242,7 @@ export function ChatThread({ conv, channels, agentName, onBack, className, readO
             усечения; при нехватке места на вторую строку переносятся статус и кнопки
             (правая группа flex-wrap), а не имя. */}
         <div className="flex min-w-0 flex-auto flex-wrap items-baseline gap-x-2">
-          <span className="min-w-0 text-[13.5px] font-semibold" data-testid="chat-contact-name">{conv.contactName}</span>
+          <span className="font-heading min-w-0 text-[20px] font-semibold leading-tight" data-testid="chat-contact-name">{conv.contactName}</span>
           <span className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground" data-testid="chat-contact-sub">
             {channel ? <ChannelGlyph name={channel.icon} /> : null}
             <span>{channel?.name ?? conv.channel} · {agentName}</span>

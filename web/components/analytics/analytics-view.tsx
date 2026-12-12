@@ -509,7 +509,7 @@ function Kpi({ label, hint, testId, value }: { label: string; hint: string; test
     // Без карточки (правка приёмки п.4): число прямо на фоне, как у KPI «Обзора».
     <div className="flex min-w-0 flex-col">
       <div className="section-label">{label}</div>
-      <div className="font-heading mt-2 text-[30px] font-medium leading-none" data-testid={testId}>
+      <div className="font-heading mt-2 text-[30px] font-medium leading-none lg:text-[40px]" data-testid={testId}>
         {value}
       </div>
       <p className="mt-1 inline-flex items-center gap-1.5 text-xs text-muted-foreground">{hint}</p>

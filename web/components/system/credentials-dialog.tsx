@@ -3,7 +3,7 @@
 import { KeyRound } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogTitle } from "@/components/ui/dialog";
 import { useAmocrmAuthorize, useCredentials, useSaveCredentials } from "@/lib/api/hooks";
 import type { Integration } from "@/lib/schemas";
 
@@ -116,6 +116,7 @@ export function CredentialsDialog({
           полей видна только маска. Запросы к внешнему сервису выполняет сервер приложения.
         </DialogDescription>
 
+        <DialogBody>
         {(creds.data?.fields ?? []).map((f) => (
           <div key={f.key}>
             <label className={LABEL} htmlFor={`cred-${f.key}`}>
@@ -170,14 +171,16 @@ export function CredentialsDialog({
           </p>
         ) : null}
 
-        <div className="mt-4 flex justify-end gap-2">
+        </DialogBody>
+
+        <DialogFooter>
           <Button variant="secondary" onClick={close} data-testid="integrations-keys-cancel">
             Закрыть
           </Button>
           <Button onClick={submit} disabled={save.isPending} data-testid="integrations-keys-save">
             Сохранить
           </Button>
-        </div>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

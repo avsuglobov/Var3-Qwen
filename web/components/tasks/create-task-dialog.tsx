@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader } from "@/components/ui/dialog";
 import { useCreateTask } from "@/lib/api/hooks";
 import { ASSIGNEES, TASK_TAGS, buildTask, type NewTaskInput, type TaskPriority } from "@/lib/selectors/tasks";
 import type { Task } from "@/lib/schemas";
@@ -60,11 +60,10 @@ export function CreateTaskDialog({
 
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!create.isPending) onOpenChange(next); }}>
-      <DialogContent>
-        <DialogTitle className="pr-8 text-[15px] font-medium">Новая задача</DialogTitle>
-        <DialogDescription className="sr-only">Название, приоритет, срок, исполнитель и раздел</DialogDescription>
-
-        <div className="space-y-4">
+      <DialogContent className="max-w-md">
+        <DialogHeader title="Новая задача" description="Название, приоритет, срок, исполнитель и раздел" />
+        <DialogBody>
+        <div className="space-y-4 pb-2">
           <div className="space-y-1.5">
             <label htmlFor="task-title" className="text-[13px] font-medium text-muted-foreground">
               Что сделать
@@ -130,15 +129,16 @@ export function CreateTaskDialog({
             </p>
           ) : null}
         </div>
+        </DialogBody>
 
-        <div className="mt-5 flex justify-end gap-2">
+        <DialogFooter>
           <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={create.isPending} data-testid="tasks-new-cancel">
             Отмена
           </Button>
           <Button onClick={submit} disabled={create.isPending} data-testid="tasks-new-save">
             Создать
           </Button>
-        </div>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

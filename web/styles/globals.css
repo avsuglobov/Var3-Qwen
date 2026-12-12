@@ -27,17 +27,17 @@
   unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
 }
 @font-face {
-  /* Geist, латиница — «AppSans latin» */
+  /* Inter (variable, 400/500/600), латиница — «AppSans latin» */
   font-family: "AppSans";
-  src: url("/fonts/geist-latin.woff2") format("woff2");
+  src: url("/fonts/inter-latin.woff2") format("woff2-variations");
   font-weight: 100 900;
   font-display: swap;
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 @font-face {
-  /* Geist, кириллица — «AppSans cyr» */
+  /* Inter (variable, 400/500/600), кириллица — «AppSans cyr» */
   font-family: "AppSans";
-  src: url("/fonts/geist-cyrillic.woff2") format("woff2");
+  src: url("/fonts/inter-cyrillic.woff2") format("woff2-variations");
   font-weight: 100 900;
   font-display: swap;
   unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
@@ -119,6 +119,15 @@
   --motion-base: 280ms;
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
 
+  /* Шкала слоёв (G1/M1/M3/O1): контент и таблицы 1–10; сайдбар/шапка/нижняя мобильная
+     панель 30; поповеры шапки и выпадающие списки 40; подложка и [role="dialog"] 50.
+     Единственный источник: компоненты берут слои из этих переменных, мобильная панель
+     всегда ПОД модалками и поповерами. */
+  --z-content: 1;
+  --z-chrome: 30;
+  --z-popover: 40;
+  --z-dialog: 50;
+
   /* раскладка: сайдбар 272px, свёрнутый 64px */
   --sidebar-w: 272px;
   --sidebar-w-collapsed: 64px;
@@ -171,6 +180,12 @@
   --motion-fast: 200ms;
   --motion-base: 280ms;
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* Шкала слоёв одинакова в обеих темах (тест tokens.test.ts: одинаковый набор токенов) */
+  --z-content: 1;
+  --z-chrome: 30;
+  --z-popover: 40;
+  --z-dialog: 50;
 }
 
 /* Привязка токенов к Tailwind. Дефолтная палитра отключена: цвет можно взять только из токенов. */
@@ -212,6 +227,13 @@
 
 @utility font-heading { font-family: var(--font-heading); }
 @utility font-data { font-family: var(--font-data); font-variant-numeric: tabular-nums; }
+/* G2 п.3: утилита .num — числа/время/проценты интерфейсным шрифтом с табличными цифрами
+   (моноширинный оставлен только идентификаторам и коду — см. .id-badge/font-data). */
+.num { font-variant-numeric: tabular-nums; }
+/* G2 п.4: моноширинный шрифт — строго идентификаторы (LD-…, INV-…, TK-…, cv-…) и код.
+   Утилита .id-badge — семантическая обёртка для ID-бейджей. */
+.id-badge { font-family: var(--font-data); font-variant-numeric: tabular-nums; }
+code, pre, [data-key] { font-family: var(--font-data); }
 @utility shadow-pop { box-shadow: var(--shadow-pop); }
 @utility rounded-card { border-radius: var(--radius-card); }
 @utility rounded-chip { border-radius: var(--radius-chip); }
@@ -226,8 +248,15 @@
     font-family: var(--font-ui);
     font-size: 14px;
     line-height: 1.5;
+    /* G18: все числа, счётчики, время и проценты — табличные цифры (ровные колонки KPI) */
+    font-variant-numeric: tabular-nums;
     -webkit-font-smoothing: antialiased;
   }
+  /* G19/G20: UPPERCASE и искусственный трекинг запрещены на заголовках, th и label —
+     защита от возврата практики (рубит и авторские стили утилитами) */
+  h1, h2, h3, th, label { text-transform: none; letter-spacing: normal; }
+  /* G2/G9: заголовки и крупные числа — AppSerif (кириллический Source Serif 4);
+     вес 500: 600 слишком тёмный для 40px на кремовом фоне (проверено приёмкой) */
   h1, h2, h3 { font-family: var(--font-heading); font-weight: 500; letter-spacing: -0.015em; }
   /* видимый фокус, управление с клавиатуры */
   :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }

@@ -28,7 +28,7 @@ export function Topbar() {
   }, []);
 
   return (
-    <header className="sticky top-0 z-30 flex h-[var(--topbar-h)] shrink-0 items-center gap-3 border-b border-border bg-background px-4 lg:px-6">
+    <header className="sticky top-0 z-[var(--z-chrome)] flex h-[var(--topbar-h)] shrink-0 items-center gap-3 border-b border-border bg-background px-4 lg:px-6">
       <Button variant="ghost" size="icon" className="lg:hidden" aria-label={ru.topbar.openMenu} onClick={() => setMobileNav(true)}>
         <Menu aria-hidden />
       </Button>
@@ -46,7 +46,7 @@ export function Topbar() {
       >
         <Search className="size-4 shrink-0" aria-hidden />
         <span className="min-w-0 flex-1 truncate">{ru.search.placeholder}</span>
-        <kbd aria-hidden className="font-data hidden shrink-0 rounded-sm border border-border px-1.5 text-xs sm:inline">{shortcut}</kbd>
+        <kbd aria-hidden data-key className="hidden shrink-0 rounded-sm border border-border px-1.5 text-xs sm:inline">{shortcut}</kbd>
       </button>
 
       <div className="ml-auto flex shrink-0 items-center gap-3">

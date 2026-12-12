@@ -288,7 +288,7 @@ export function DocumentsView() {
                           <tr key={doc.id + "-summary"} data-testid="docs-summary-row" data-doc={doc.id}>
                             <td colSpan={6} className="border-b border-border px-3 pb-3 pt-0 last:border-b-0">
                               <div className="rounded-sm border border-border bg-muted/30 px-3 py-2 text-[12.5px]">
-                                <span className="mr-1.5 text-xs uppercase tracking-[0.04em] text-muted-foreground">AI-саммари{doc.summarySource === "scripted" ? " · демо-ответ" : doc.summarySource ? ` · ${doc.summarySource}` : ""}</span>
+                                <span className="mr-1.5 text-xs text-muted-foreground">AI-саммари{doc.summarySource === "scripted" ? " · демо-ответ" : doc.summarySource ? ` · ${doc.summarySource}` : ""}</span>
                                 <span className="whitespace-pre-line">{doc.summary}</span>
                               </div>
                             </td>

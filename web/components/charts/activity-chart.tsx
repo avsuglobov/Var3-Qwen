@@ -8,9 +8,9 @@ function ChartTooltip({ active, payload, label }: TooltipContentProps) {
   if (!active || !payload?.length) return null;
   return (
     <div className="rounded-sm border border-border bg-popover px-3 py-2 text-xs shadow-pop">
-      <div className="font-data mb-1 text-muted-foreground">{label}</div>
+      <div className="num mb-1 text-muted-foreground">{label}</div>
       {payload.map((p) => (
-        <div key={String(p.dataKey)} className="font-data flex items-center gap-2">
+        <div key={String(p.dataKey)} className="num flex items-center gap-2">
           <span className="size-2 rounded-[1px]" style={{ background: p.color }} aria-hidden />
           <span>
             {p.name}: {p.value}

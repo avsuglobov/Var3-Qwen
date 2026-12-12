@@ -212,7 +212,7 @@ export function BillingSettingsTab() {
 
       {qrFor ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-scrim p-4" role="dialog" aria-modal="true" aria-label={`QR-код счёта ${qrFor.number}`} data-testid="billing-qr-modal" onClick={() => setQrFor(null)}>
-          <div className="max-w-sm space-y-3 rounded-sm border border-border bg-card p-4" onClick={(e) => e.stopPropagation()}>
+          <div className="max-w-sm space-y-3 rounded-sm bg-muted p-4" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between gap-2">
               <p className="text-sm font-medium">{qrFor.number} · {fmtRub(qrFor.amountRub)}</p>
               <Button variant="ghost" size="sm" aria-label="Закрыть" onClick={() => setQrFor(null)} data-testid="billing-qr-close"><X className="size-4" aria-hidden /></Button>

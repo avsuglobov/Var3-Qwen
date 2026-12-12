@@ -165,7 +165,7 @@ export function WorkflowsSettingsTab() {
                     <ul className="space-y-1">
                       {r.runs.map((run, i) => (
                         <li key={i} className="text-xs text-muted-foreground">
-                          <span className="font-data mr-1.5 text-foreground">{formatLocalHM(run.time)}</span>
+                          <span className="num mr-1.5 text-foreground">{formatLocalHM(run.time)}</span>
                           {run.summary}
                         </li>
                       ))}

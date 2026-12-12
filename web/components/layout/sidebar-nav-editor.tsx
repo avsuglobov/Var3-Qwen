@@ -20,7 +20,7 @@ import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, v
 import { CSS } from "@dnd-kit/utilities";
 import { GripVertical, Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader } from "@/components/ui/dialog";
 import { useNavLayout } from "@/lib/hooks/use-nav-layout";
 import { useReducedMotion } from "@/lib/hooks/use-reduced-motion";
 import { navLayoutFromGroups } from "@/lib/nav-layout";
@@ -474,9 +474,9 @@ export function NavEditControls({ collapsed = false }: { collapsed?: boolean }) 
       </div>
       <Dialog open={confirm} onOpenChange={setConfirm}>
         <DialogContent>
-          <DialogTitle className="pr-8">Вернуть меню по умолчанию?</DialogTitle>
-          <DialogDescription className="pr-8">Порядок групп и пунктов и их названия будут сброшены на этом устройстве и на сервере.</DialogDescription>
-          <div className="mt-4 flex justify-end gap-2">
+          <DialogHeader title="Вернуть меню по умолчанию?" description="Порядок групп и пунктов и их названия будут сброшены на этом устройстве и на сервере." />
+          <DialogBody />
+          <DialogFooter>
             <Button variant="ghost" size="sm" onClick={() => setConfirm(false)}>
               Отмена
             </Button>
@@ -490,7 +490,7 @@ export function NavEditControls({ collapsed = false }: { collapsed?: boolean }) 
             >
               Сбросить
             </Button>
-          </div>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

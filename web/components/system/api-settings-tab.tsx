@@ -164,7 +164,7 @@ export function ApiSettingsTab() {
                 <ul className="space-y-1">
                   {audit.slice(0, 10).map((a: ApiAuditEntry, i) => (
                     <li key={i} className="text-xs text-muted-foreground">
-                      <span className="font-data mr-1.5 text-foreground">{fmtTime(a.time)}</span>
+                      <span className="num mr-1.5 text-foreground">{fmtTime(a.time)}</span>
                       <span className="font-data mr-1.5">{a.keyPrefix}</span>
                       {a.method} {a.route} — {STATUS_LABEL[a.status] ?? String(a.status)}
                     </li>

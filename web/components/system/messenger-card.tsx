@@ -127,7 +127,7 @@ export function MessengerCard() {
         ) : (
           <>
             {channels.map((ch, i) => (
-              <div key={ch.id ?? i} className="space-y-1.5 rounded-card border border-border bg-elevated px-3 py-2.5" data-testid={`messenger-channel-${ch.id}`}>
+              <div key={ch.id ?? i} className="space-y-1.5 rounded-card bg-elevated px-3 py-2.5" data-testid={`messenger-channel-${ch.id}`}>
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-[13px] font-medium text-foreground">{ch.name}</span>
                   <span className="rounded-chip border border-border bg-card px-2 py-0.5 text-xs text-muted-foreground">{PROVIDER_LABELS[ch.provider]}</span>
@@ -173,7 +173,7 @@ export function MessengerCard() {
                 </label>
               </div>
             ))}
-            <div className="space-y-2 rounded-card border border-border px-3 py-2.5" data-testid="messenger-draft">
+            <div className="space-y-2 rounded-card bg-muted px-3 py-2.5" data-testid="messenger-draft">
               <p className="text-xs font-medium text-foreground">Добавить канал</p>
               <div className="flex min-w-0 flex-wrap gap-1.5" role="group" aria-label="Провайдер агрегатора">
                 {(Object.keys(PROVIDER_LABELS) as Array<keyof typeof PROVIDER_LABELS>).map((p) => (

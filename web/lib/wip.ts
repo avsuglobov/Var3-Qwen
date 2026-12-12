@@ -15,6 +15,19 @@
 
 export type WipKind = "wip" | "setup";
 
+/**
+ * Каналы, которых ещё нет (честность интерфейса, G12): в мастере создания сотрудника
+ * и в чипах подключения они показываются выключенными (disabled, приглушённый стиль,
+ * без ховера) и не имитируют рабочие кнопки. vk/avito — нативные каналы (Волна 5).
+ */
+export const WIP_CHANNEL_IDS: readonly string[] = ["whatsapp", "max", "phone"];
+export const WIP_CHANNEL_NOTE = "Канал в разработке — скоро";
+
+/** Канал ещё не реализован? */
+export function isWipChannel(channelId: string): boolean {
+  return WIP_CHANNEL_IDS.includes(channelId);
+}
+
 export interface WipItem {
   /** Стабильный идентификатор — по нему компоненты, тесты и e2e ссылаются на пункт. */
   id: string;

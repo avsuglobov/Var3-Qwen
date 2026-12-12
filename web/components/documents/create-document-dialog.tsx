@@ -3,7 +3,7 @@
 import { AlertTriangle, FileUp, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader } from "@/components/ui/dialog";
 import { useCreateDocument } from "@/lib/api/hooks";
 import { APPROVERS, TYPE_META, buildDocument, type DocType } from "@/lib/selectors/documents";
 import type { Document } from "@/lib/schemas";
@@ -89,11 +89,10 @@ export function CreateDocumentDialog({
 
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!create.isPending) onOpenChange(next); }}>
-      <DialogContent>
-        <DialogTitle className="pr-8 text-[15px] font-medium">Создать документ</DialogTitle>
-        <DialogDescription className="sr-only">Тип документа, клиент и согласующий</DialogDescription>
-
-        <div className="space-y-4">
+      <DialogContent className="max-w-md">
+        <DialogHeader title="Создать документ" description="Тип документа, клиент и согласующий" />
+        <DialogBody>
+        <div className="space-y-4 pb-2">
           <div className="space-y-1.5">
             <label htmlFor="doc-type" className="text-[13px] font-medium text-muted-foreground">
               Тип документа
@@ -177,15 +176,16 @@ export function CreateDocumentDialog({
             </p>
           ) : null}
         </div>
+        </DialogBody>
 
-        <div className="mt-5 flex justify-end gap-2">
+        <DialogFooter>
           <Button variant="ghost" onClick={close} disabled={create.isPending} data-testid="docs-new-cancel">
             Отмена
           </Button>
           <Button onClick={submit} disabled={create.isPending} data-testid="docs-new-save">
             Создать
           </Button>
-        </div>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

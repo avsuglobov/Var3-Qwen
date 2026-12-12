@@ -1,0 +1,282 @@
+[
+  {
+    "key": "overview · 1440x900 · light",
+    "serifLoaded": true,
+    "sansLoaded": true,
+    "facesTotal": 6,
+    "scrollWidth": 1440,
+    "innerWidth": 1440,
+    "ok": true,
+    "issues": []
+  },
+  {
+    "key": "dialogs · 1440x900 · light",
+    "serifLoaded": true,
+    "sansLoaded": true,
+    "facesTotal": 6,
+    "scrollWidth": 1440,
+    "innerWidth": 1440,
+    "ok": true,
+    "issues": []
+  },
+  {
+    "key": "crm · 1440x900 · light",
+    "serifLoaded": true,
+    "sansLoaded": true,
+    "facesTotal": 6,
+    "scrollWidth": 1440,
+    "innerWidth": 1440,
+    "ok": true,
+    "issues": []
+  },
+  {
+    "key": "tasks · 1440x900 · light",
+    "serifLoaded": true,
+    "sansLoaded": true,
+    "facesTotal": 6,
+    "scrollWidth": 1440,
+    "innerWidth": 1440,
+    "ok": true,
+    "issues": []
+  },
+  {
+    "key": "agents · 1440x900 · light",
+    "serifLoaded": true,
+    "sansLoaded": true,
+    "facesTotal": 6,
+    "scrollWidth": 1440,
+    "innerWidth": 1440,
+    "ok": true,
+    "issues": []
+  },
+  {
+    "key": "integrations · 1440x900 · light",
+    "serifLoaded": true,
+    "sansLoaded": true,
+    "facesTotal": 6,
+    "scrollWidth": 1440,
+    "innerWidth": 1440,
+    "ok": true,
+    "issues": []
+  },
+  {
+    "key": "settings · 1440x900 · light",
+    "serifLoaded": true,
+    "sansLoaded": true,
+    "facesTotal": 6,
+    "scrollWidth": 1440,
+    "innerWidth": 1440,
+    "ok": true,
+    "issues": []
+  },
+  {
+    "key": "overview · 1440x900 · dark",
+    "serifLoaded": true,
+    "sansLoaded": true,
+    "facesTotal": 6,
+    "scrollWidth": 1440,
+    "innerWidth": 1440,
+    "ok": true,
+    "issues": []
+  },
+  {
+    "key": "dialogs · 1440x900 · dark",
+    "serifLoaded": true,
+    "sansLoaded": true,
+    "facesTotal": 6,
+    "scrollWidth": 1440,
+    "innerWidth": 1440,
+    "ok": true,
+    "issues": []
+  },
+  {
+    "key": "crm · 1440x900 · dark",
+    "serifLoaded": true,
+    "sansLoaded": true,
+    "facesTotal": 6,
+    "scrollWidth": 1440,
+    "innerWidth": 1440,
+    "ok": true,
+    "issues": []
+  },
+  {
+    "key": "tasks · 1440x900 · dark",
+    "serifLoaded": true,
+    "sansLoaded": true,
+    "facesTotal": 6,
+    "scrollWidth": 1440,
+    "innerWidth": 1440,
+    "ok": true,
+    "issues": []
+  },
+  {
+    "key": "agents · 1440x900 · dark",
+    "serifLoaded": true,
+    "sansLoaded": true,
+    "facesTotal": 6,
+    "scrollWidth": 1440,
+    "innerWidth": 1440,
+    "ok": true,
+    "issues": []
+  },
+  {
+    "key": "integrations · 1440x900 · dark",
+    "serifLoaded": true,
+    "sansLoaded": true,
+    "facesTotal": 6,
+    "scrollWidth": 1440,
+    "innerWidth": 1440,
+    "ok": true,
+    "issues": []
+  },
+  {
+    "key": "settings · 1440x900 · dark",
+    "serifLoaded": true,
+    "sansLoaded": true,
+    "facesTotal": 6,
+    "scrollWidth": 1440,
+    "innerWidth": 1440,
+    "ok": true,
+    "issues": []
+  },
+  {
+    "key": "overview · 390x844 · light",
+    "serifLoaded": true,
+    "sansLoaded": true,
+    "facesTotal": 6,
+    "scrollWidth": 390,
+    "innerWidth": 390,
+    "ok": true,
+    "issues": []
+  },
+  {
+    "key": "dialogs · 390x844 · light",
+    "serifLoaded": true,
+    "sansLoaded": true,
+    "facesTotal": 6,
+    "scrollWidth": 390,
+    "innerWidth": 390,
+    "ok": true,
+    "issues": []
+  },
+  {
+    "key": "crm · 390x844 · light",
+    "serifLoaded": true,
+    "sansLoaded": true,
+    "facesTotal": 6,
+    "scrollWidth": 390,
+    "innerWidth": 390,
+    "ok": true,
+    "issues": []
+  },
+  {
+    "key": "tasks · 390x844 · light",
+    "serifLoaded": true,
+    "sansLoaded": true,
+    "facesTotal": 6,
+    "scrollWidth": 390,
+    "innerWidth": 390,
+    "ok": true,
+    "issues": []
+  },
+  {
+    "key": "agents · 390x844 · light",
+    "serifLoaded": true,
+    "sansLoaded": true,
+    "facesTotal": 6,
+    "scrollWidth": 390,
+    "innerWidth": 390,
+    "ok": true,
+    "issues": []
+  },
+  {
+    "key": "integrations · 390x844 · light",
+    "serifLoaded": true,
+    "sansLoaded": true,
+    "facesTotal": 6,
+    "scrollWidth": 390,
+    "innerWidth": 390,
+    "ok": true,
+    "issues": []
+  },
+  {
+    "key": "settings · 390x844 · light",
+    "serifLoaded": true,
+    "sansLoaded": true,
+    "facesTotal": 6,
+    "scrollWidth": 390,
+    "innerWidth": 390,
+    "ok": true,
+    "issues": []
+  },
+  {
+    "key": "overview · 390x844 · dark",
+    "serifLoaded": true,
+    "sansLoaded": true,
+    "facesTotal": 6,
+    "scrollWidth": 390,
+    "innerWidth": 390,
+    "ok": true,
+    "issues": []
+  },
+  {
+    "key": "dialogs · 390x844 · dark",
+    "serifLoaded": true,
+    "sansLoaded": true,
+    "facesTotal": 6,
+    "scrollWidth": 390,
+    "innerWidth": 390,
+    "ok": true,
+    "issues": []
+  },
+  {
+    "key": "crm · 390x844 · dark",
+    "serifLoaded": true,
+    "sansLoaded": true,
+    "facesTotal": 6,
+    "scrollWidth": 390,
+    "innerWidth": 390,
+    "ok": true,
+    "issues": []
+  },
+  {
+    "key": "tasks · 390x844 · dark",
+    "serifLoaded": true,
+    "sansLoaded": true,
+    "facesTotal": 6,
+    "scrollWidth": 390,
+    "innerWidth": 390,
+    "ok": true,
+    "issues": []
+  },
+  {
+    "key": "agents · 390x844 · dark",
+    "serifLoaded": true,
+    "sansLoaded": true,
+    "facesTotal": 6,
+    "scrollWidth": 390,
+    "innerWidth": 390,
+    "ok": true,
+    "issues": []
+  },
+  {
+    "key": "integrations · 390x844 · dark",
+    "serifLoaded": true,
+    "sansLoaded": true,
+    "facesTotal": 6,
+    "scrollWidth": 390,
+    "innerWidth": 390,
+    "ok": true,
+    "issues": []
+  },
+  {
+    "key": "settings · 390x844 · dark",
+    "serifLoaded": true,
+    "sansLoaded": true,
+    "facesTotal": 6,
+    "scrollWidth": 390,
+    "innerWidth": 390,
+    "ok": true,
+    "issues": []
+  }
+]

@@ -13,7 +13,7 @@ export function PageHeader({ title, description, actions, beta = false, actionsB
   const heading = (
     <div className="min-w-0">
       <div className="flex min-w-0 flex-wrap items-center gap-3">
-        <h1 className="text-[28px] leading-tight">{title}</h1>
+        <h1 className="text-[30px] leading-tight lg:text-[40px]">{title}</h1>
         {beta && (
           <span title={BETA_NOTE} data-testid="page-beta">
             <Badge>{BETA_LABEL}</Badge>

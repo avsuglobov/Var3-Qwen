@@ -29,6 +29,8 @@ export function NotificationBell({ label }: { label: string }) {
   const markAll = useMarkAllEventsRead();
   const open = overlay === "bell";
   const rootRef = useRef<HTMLDivElement>(null);
+  // П1 (доступность): Escape закрывает панель и возвращает фокус на кнопку-триггер
+  const triggerRef = useRef<HTMLButtonElement>(null);
 
   // Панель колокольчика — не Radix: закрывается сама по Escape и клику вне (п.1.3 этапа 12);
   // открытие другого оверлея шапки закрывает её через общий headerOverlay.
@@ -38,7 +40,10 @@ export function NotificationBell({ label }: { label: string }) {
       if (rootRef.current && !rootRef.current.contains(e.target as Node)) setHeaderOverlay(null);
     };
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setHeaderOverlay(null);
+      if (e.key === "Escape") {
+        setHeaderOverlay(null);
+        requestAnimationFrame(() => triggerRef.current?.focus());
+      }
     };
     document.addEventListener("mousedown", onPointerDown);
     document.addEventListener("keydown", onKeyDown);
@@ -61,6 +66,7 @@ export function NotificationBell({ label }: { label: string }) {
   return (
     <div className="relative" ref={rootRef}>
       <Button
+        ref={triggerRef}
         variant="ghost"
         size="icon"
         className="relative"
@@ -91,7 +97,7 @@ export function NotificationBell({ label }: { label: string }) {
           data-testid="bell-panel"
           // П.7 этапа 13: на <sm панель прижата к краям экрана (fixed) — триггер на узких
           // экранах не у правого края вьюпорта, и absolute-панель выходила за левый край
-          className="absolute right-0 top-[calc(100%+8px)] z-50 w-[min(360px,calc(100vw-32px))] rounded-sm border border-border bg-card shadow-lg max-sm:fixed max-sm:inset-x-2 max-sm:top-[calc(var(--topbar-h)+8px)] max-sm:w-auto"
+          className="absolute right-0 top-[calc(100%+8px)] z-[var(--z-popover)] w-[min(360px,calc(100vw-32px))] rounded-sm border border-border bg-card shadow-pop max-sm:fixed max-sm:inset-x-2 max-sm:top-[calc(var(--topbar-h)+8px)] max-sm:w-auto"
           role="dialog"
           aria-label="Центр уведомлений"
         >

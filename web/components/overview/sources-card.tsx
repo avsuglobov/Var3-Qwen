@@ -56,7 +56,7 @@ export function SourcesCard() {
                       {r.fresh} новых
                     </span>
                   ) : null}
-                  <span className="font-data w-8 shrink-0 text-right" aria-label={`${r.label}: всего ${r.total}`}>{r.total}</span>
+                  <span className="num w-8 shrink-0 text-right" aria-label={`${r.label}: всего ${r.total}`}>{r.total}</span>
                 </Link>
               </li>
             ))}

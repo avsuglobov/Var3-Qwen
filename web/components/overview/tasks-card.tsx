@@ -44,7 +44,7 @@ export function TasksCard() {
             {rows.map((r) => (
               <li key={r.label} className="flex min-w-0 items-center justify-between gap-3 text-sm">
                 <span className="min-w-0 truncate text-muted-foreground">{r.label}</span>
-                <span className={cn("font-data shrink-0 font-medium", r.critical && r.value > 0 && "text-critical-text")} aria-label={`${r.label}: ${r.value}`}>
+                <span className={cn("num shrink-0 font-medium", r.critical && r.value > 0 && "text-critical-text")} aria-label={`${r.label}: ${r.value}`}>
                   {r.value}
                 </span>
               </li>

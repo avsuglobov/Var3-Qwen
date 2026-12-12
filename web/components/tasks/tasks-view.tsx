@@ -150,7 +150,7 @@ function Kpi({ label, value, testId, critical }: { label: string; value: number;
         {label}
         {critical ? <span className="size-1.5 rounded-full bg-critical" aria-hidden /> : null}
       </div>
-      <div className="font-heading mt-2 text-[30px] font-medium leading-none" data-testid={testId}>
+      <div className="font-heading mt-2 text-[30px] font-medium leading-none lg:text-[40px]" data-testid={testId}>
         {value}
       </div>
     </div>

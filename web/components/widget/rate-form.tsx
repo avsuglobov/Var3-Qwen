@@ -75,7 +75,7 @@ export function RateForm({ token }: { token: string }) {
 
   if (state === "loading") {
     return (
-      <div className="w-full max-w-md rounded-card border border-border bg-card p-5 text-sm text-muted-foreground" role="status">
+      <div className="w-full max-w-md rounded-card bg-card p-5 text-sm text-muted-foreground" role="status">
         Загружаем форму оценки…
       </div>
     );
@@ -83,7 +83,7 @@ export function RateForm({ token }: { token: string }) {
 
   if (state === "done") {
     return (
-      <div className="w-full max-w-md rounded-card border border-border bg-card p-5 text-sm" data-testid="rate-done" role="status">
+      <div className="w-full max-w-md rounded-card bg-card p-5 text-sm" data-testid="rate-done" role="status">
         Спасибо! Ваша оценка сохранена — мы используем её, чтобы сделать обслуживание лучше.
       </div>
     );
@@ -91,14 +91,14 @@ export function RateForm({ token }: { token: string }) {
 
   if (state === "rated") {
     return (
-      <div className="w-full max-w-md rounded-card border border-border bg-card p-5 text-sm" data-testid="rate-already" role="status">
+      <div className="w-full max-w-md rounded-card bg-card p-5 text-sm" data-testid="rate-already" role="status">
         Оценка по этой ссылке уже принята. Спасибо за обратную связь!
       </div>
     );
   }
 
   return (
-    <div className="w-full max-w-md rounded-card border border-border bg-card p-5" data-testid="rate-form">
+    <div className="w-full max-w-md rounded-card bg-card p-5" data-testid="rate-form">
       <h1 className="text-base font-semibold text-foreground">Оцените качество обслуживания</h1>
       <p className="mt-1 text-sm text-muted-foreground">
         {info ? (

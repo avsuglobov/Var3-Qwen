@@ -195,7 +195,7 @@ export function WidgetCard() {
             </div>
             <div className="space-y-1">
               <p className="text-xs font-medium text-foreground">Сниппет для вставки на сайт (перед &lt;/body&gt;):</p>
-              <pre data-testid="widget-snippet" className="overflow-x-auto rounded-card border border-border bg-elevated px-3 py-2 font-data text-[11px] leading-relaxed text-foreground">
+              <pre data-testid="widget-snippet" className="overflow-x-auto rounded-card bg-elevated px-3 py-2 font-data text-[11px] leading-relaxed text-foreground">
                 {snippet}
               </pre>
               <Button size="sm" variant="secondary" onClick={() => void copy()} data-testid="widget-copy">

@@ -3,7 +3,7 @@
 import { AlertTriangle } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader } from "@/components/ui/dialog";
 import { useCreateCourse } from "@/lib/api/hooks";
 import { buildTestCourse } from "@/lib/selectors/training";
 import type { Course } from "@/lib/schemas";
@@ -62,10 +62,9 @@ export function MaterialTestDialog({
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!create.isPending) onOpenChange(next); }}>
       <DialogContent data-testid="material-dialog">
-        <DialogTitle className="pr-8 text-[15px] font-medium">Тест из материала</DialogTitle>
-        <DialogDescription className="sr-only">Тезисы материала источника знаний — из них собирается тест курса</DialogDescription>
-
-        <div className="space-y-4">
+        <DialogHeader title="Тест из материала" description="Тезисы материала источника знаний — из них собирается тест курса" />
+        <DialogBody>
+        <div className="space-y-4 pb-2">
           <div className="space-y-1.5">
             <label htmlFor="material-source-name" className="text-[13px] font-medium text-muted-foreground">
               Источник
@@ -108,14 +107,16 @@ export function MaterialTestDialog({
           ) : null}
         </div>
 
-        <div className="mt-5 flex justify-end gap-2">
+        </DialogBody>
+
+        <DialogFooter>
           <Button variant="ghost" onClick={close} data-testid="material-cancel">
             Отмена
           </Button>
           <Button onClick={submit} disabled={create.isPending || !source} data-testid="material-save">
             Создать тест
           </Button>
-        </div>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

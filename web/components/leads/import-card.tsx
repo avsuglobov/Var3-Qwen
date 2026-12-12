@@ -176,7 +176,7 @@ function MapStep({
       </p>
 
       <div className="section-label mb-2">Превью первых строк</div>
-      <div className="mb-5 min-w-0 overflow-x-auto rounded-card border border-border">
+      <div className="mb-5 min-w-0 overflow-x-auto rounded-card bg-muted">
         <table className="w-full min-w-max text-sm" data-testid="leads-preview">
           <thead>
             <tr className="border-b border-border bg-muted">

@@ -1,12 +1,10 @@
 "use client";
 
-import Link from "next/link";
 import { useAuthStatus } from "@/lib/api/hooks";
 import { TRIAL_DAYS } from "@/lib/config";
 import { userRoleLabel } from "@/lib/constants";
 import { useNavIndicators } from "@/lib/hooks/use-nav-indicators";
 import { ProfileMenu } from "@/components/layout/profile-menu";
-import { WorkspaceSwitcher } from "@/components/layout/workspace-switcher";
 import { ru } from "@/lib/i18n/ru";
 import { cn } from "@/lib/utils";
 
@@ -56,17 +54,12 @@ export function SidebarBottom({ collapsed = false, onNavigate }: { collapsed?: b
             </div>
           ) : null}
 
-          {/* b. Переключатель компании (workspace) — Промпт 1.1: активный арендатор сессии */}
-          <WorkspaceSwitcher collapsed={collapsed} />
-
-          {/* b. Пробный период · Тариф */}
-          <div className="flex items-center justify-between gap-2 px-3 pt-3 text-[13px] text-muted-foreground" data-testid="nav-trial">
+          {/* b. Пробный период · N дн. (S4/S6: отдельной ссылки «Тариф» больше нет —
+              тариф и смена компании доступны в личном меню профиля и «Настройках») */}
+          <div className="flex items-center px-3 pt-3 text-[13px] text-muted-foreground" data-testid="nav-trial">
             <span className="min-w-0 truncate">
               {ru.topbar.trial} · {TRIAL_DAYS} {ru.topbar.trialDays}
             </span>
-            <Link href="/settings?tab=tariff" onClick={onNavigate} className="transition-ui inline-flex min-h-6 shrink-0 items-center py-0.5 text-primary hover:underline">
-              {ru.sidebar.tariff}
-            </Link>
           </div>
         </>
       ) : null}

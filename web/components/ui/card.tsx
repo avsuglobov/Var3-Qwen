@@ -2,12 +2,13 @@ import * as React from "react";
 import { cn } from "@/lib/utils";
 
 /**
- * Поверхность. Два вида (правка приёмки п.4): обычная карточка — белая с тонкой рамкой;
- * soft — «мягкая заливка» без рамки (bg-muted) для блоков разделов и карточек сущностей
- * («Аналитика», «База знаний», «Снабжение», «Обучение», «AI-сотрудники»).
+ * Поверхность (G8 — «чистота поверхностей»): карточка и секция БЕЗ рамки и тени —
+ * глубина задаётся ступенью фона (bg-card на canvas / bg-muted для soft). Рамки
+ * разрешены только интерактивным элементам (input/select/textarea/button),
+ * [role="dialog"], [role="menu"], [role="listbox"] и .segmented.
  */
 export function Card({ className, soft = false, ...props }: React.HTMLAttributes<HTMLDivElement> & { soft?: boolean }) {
-  return <div className={cn("min-w-0 rounded-card text-foreground", soft ? "bg-muted" : "border border-border bg-card", className)} {...props} />;
+  return <div className={cn("min-w-0 rounded-card text-foreground", soft ? "bg-muted" : "bg-card", className)} {...props} />;
 }
 
 export function CardHeader({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {

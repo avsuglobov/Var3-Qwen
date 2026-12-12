@@ -40,7 +40,7 @@ function Shell({ children }: { children: ReactNode }) {
 
       {/* Десктоп: сворачиваемый сайдбар (ширина из токенов; низ закреплён, список прокручивается) */}
       <aside
-        className="transition-width hidden h-dvh shrink-0 flex-col overflow-hidden border-r border-border bg-card lg:flex"
+        className="transition-width z-[var(--z-chrome)] hidden h-dvh shrink-0 flex-col overflow-hidden border-r border-border bg-card lg:flex"
         style={{ width: collapsed ? "var(--sidebar-w-collapsed)" : "var(--sidebar-w)" }}
       >
         <SidebarBody collapsed={collapsed} />

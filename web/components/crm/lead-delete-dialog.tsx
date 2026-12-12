@@ -1,7 +1,7 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader } from "@/components/ui/dialog";
 import { useDeleteLead } from "@/lib/api/hooks";
 import type { Lead } from "@/lib/schemas";
 
@@ -22,14 +22,16 @@ export function LeadDeleteDialog({
   return (
     <Dialog open={lead !== null} onOpenChange={(next) => { if (!remove.isPending) onOpenChange(next); }}>
       <DialogContent>
-        <DialogTitle className="pr-8 text-[15px] font-medium">Удалить лид?</DialogTitle>
-        <DialogDescription className="sr-only">Лид будет удалён без возможности восстановления</DialogDescription>
+        <DialogHeader title="Удалить лид?" description="Лид будет удалён без возможности восстановления" />
+        <DialogBody>
         {lead ? (
           <p className="text-sm text-muted-foreground" data-testid="crm-delete-text">
             Лид «{lead.name}» ({lead.id}) будет удалён без возможности восстановления.
           </p>
         ) : null}
-        <div className="mt-5 flex justify-end gap-2">
+        </DialogBody>
+
+        <DialogFooter>
           <Button variant="ghost" onClick={() => onOpenChange(false)} data-testid="crm-delete-cancel">
             Отмена
           </Button>
@@ -49,7 +51,7 @@ export function LeadDeleteDialog({
           >
             Удалить
           </Button>
-        </div>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

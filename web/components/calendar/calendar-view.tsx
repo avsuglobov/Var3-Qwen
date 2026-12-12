@@ -130,7 +130,7 @@ export function CalendarView() {
                     data-date={c.date}
                     aria-label={c.date + (c.events.length ? ", событий: " + c.events.length : "")}
                   >
-                    <span className={cn("font-data text-xs", c.isToday && "font-semibold text-accent")}>{c.day}</span>
+                    <span className={cn("num text-xs", c.isToday && "font-semibold text-accent")}>{c.day}</span>
                     {c.events.length ? (
                       <span className="mt-1 flex flex-wrap gap-0.5" data-testid="calendar-dots">
                         {c.events.map((e) => (

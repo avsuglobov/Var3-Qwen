@@ -229,7 +229,7 @@ export function WidgetChat({ token }: { token: string }) {
       </header>
       <div ref={listRef} className="flex-1 space-y-2.5 overflow-y-auto px-3 py-3" data-testid="widget-messages">
         {messages.length === 0 && !error ? (
-          <div className="rounded-card border border-border bg-card px-3 py-2.5 text-[13px] text-muted-foreground">{config?.greeting ?? ""}</div>
+          <div className="rounded-card bg-card px-3 py-2.5 text-[13px] text-muted-foreground">{config?.greeting ?? ""}</div>
         ) : null}
         {messages.map((m, i) => (
           <div
@@ -246,12 +246,12 @@ export function WidgetChat({ token }: { token: string }) {
           </div>
         ))}
         {sending ? (
-          <div className="mr-auto max-w-[85%] rounded-card border border-border bg-card px-3 py-2 text-[13px] text-muted-foreground" data-testid="widget-typing">
+          <div className="mr-auto max-w-[85%] rounded-card bg-card px-3 py-2 text-[13px] text-muted-foreground" data-testid="widget-typing">
             печатает…
           </div>
         ) : null}
         {rating.asked ? (
-          <div className="mr-auto max-w-[95%] rounded-card border border-border bg-card px-3 py-2.5" data-testid="widget-rating">
+          <div className="mr-auto max-w-[95%] rounded-card bg-card px-3 py-2.5" data-testid="widget-rating">
             <p className="text-[13px] font-semibold text-foreground">Диалог закрыт — оцените качество обслуживания</p>
             <div className="mt-2 flex items-center gap-1.5" role="radiogroup" aria-label="Оценка от 1 до 5">
               {[1, 2, 3, 4, 5].map((value) => (
@@ -291,7 +291,7 @@ export function WidgetChat({ token }: { token: string }) {
           </div>
         ) : null}
         {!rating.asked && rating.score !== null ? (
-          <div className="mr-auto max-w-[95%] rounded-card border border-border bg-card px-3 py-2 text-[13px] text-foreground" data-testid="widget-rating-done" role="status">
+          <div className="mr-auto max-w-[95%] rounded-card bg-card px-3 py-2 text-[13px] text-foreground" data-testid="widget-rating-done" role="status">
             Спасибо за оценку! {rating.comment ? `Комментарий записан: «${rating.comment}»` : ""}
           </div>
         ) : null}

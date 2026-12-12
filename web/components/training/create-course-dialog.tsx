@@ -3,7 +3,7 @@
 import { AlertTriangle, Plus, X } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader } from "@/components/ui/dialog";
 import { useCreateCourse } from "@/lib/api/hooks";
 import { buildCourse } from "@/lib/selectors/training";
 import type { Course } from "@/lib/schemas";
@@ -86,11 +86,10 @@ export function CreateCourseDialog({
 
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!create.isPending) onOpenChange(next); }}>
-      <DialogContent className="max-h-[85vh] overflow-y-auto" data-testid="course-dialog">
-        <DialogTitle className="pr-8 text-[15px] font-medium">Создать курс</DialogTitle>
-        <DialogDescription className="sr-only">Название курса, уроки и необязательный тест с верными ответами</DialogDescription>
-
-        <div className="space-y-4">
+      <DialogContent className="max-w-xl" data-testid="course-dialog">
+        <DialogHeader title="Создать курс" description="Название курса, уроки и необязательный тест с верными ответами" />
+        <DialogBody>
+        <div className="space-y-4 pb-2">
           <div className="space-y-1.5">
             <label htmlFor="course-title" className="text-[13px] font-medium text-muted-foreground">
               Название курса
@@ -210,14 +209,16 @@ export function CreateCourseDialog({
           ) : null}
         </div>
 
-        <div className="mt-5 flex justify-end gap-2">
+        </DialogBody>
+
+        <DialogFooter>
           <Button variant="ghost" onClick={close} data-testid="course-cancel">
             Отмена
           </Button>
           <Button onClick={submit} disabled={create.isPending} data-testid="course-save">
             Создать курс
           </Button>
-        </div>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

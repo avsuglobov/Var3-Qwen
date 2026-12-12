@@ -113,7 +113,7 @@ export function AgentChannelsCard({ agent, channels }: { agent: Agent; channels:
         </div>
 
         {adding && (
-          <div className="space-y-2 rounded-sm border border-border bg-card p-3" data-testid="routing-form">
+          <div className="space-y-2 rounded-sm bg-muted p-3" data-testid="routing-form">
             <div className="flex min-w-0 flex-wrap gap-1.5" role="group" aria-label="Канал правила">
               {modeButton("telegram", "Telegram")}
               {modeButton("email", "Почта")}
@@ -165,7 +165,7 @@ export function AgentChannelsCard({ agent, channels }: { agent: Agent; channels:
         ) : (
           <ul className="space-y-1.5" aria-label={`Правила маршрутизации сотрудника ${agent.name}`} data-testid="agent-rules">
             {mine.map((rule) => (
-              <li key={rule.id} data-rule={rule.id} data-testid="routing-rule-row" className="flex min-w-0 flex-wrap items-center gap-2 rounded-sm border border-border bg-card px-2.5 py-1.5">
+              <li key={rule.id} data-rule={rule.id} data-testid="routing-rule-row" className="flex min-w-0 flex-wrap items-center gap-2 rounded-sm bg-muted px-2.5 py-1.5">
                 <span className="min-w-0 flex-1 truncate text-[13px]">{ruleSummary(rule)}</span>
                 <button
                   type="button"

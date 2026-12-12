@@ -70,7 +70,7 @@ export function HelpView() {
             <div className="space-y-3">
               {/* Волна 4 (Шаг 15): честный блок вместо бейджа «В разработке» — отдельного чата
                   поддержки нет, обращения идут через настроенные каналы; выдуманного email нет. */}
-              <div className="space-y-2 rounded-sm border border-border bg-card p-3" data-testid="help-support-chat">
+              <div className="space-y-2 rounded-sm bg-card p-3" data-testid="help-support-chat">
                 <p className="flex items-center gap-1.5 text-[13px] font-medium">
                   <MessageCircle className="size-3.5" aria-hidden />
                   Поддержка — через ваши каналы

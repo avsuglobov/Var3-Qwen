@@ -95,13 +95,13 @@ function KanbanColumn({
   return (
     <div
       ref={setNodeRef}
-      className={cn("min-h-[200px] snap-start rounded-card border bg-muted p-2.5", isOver ? "border-primary" : "border-border")}
+      className={cn("min-h-[200px] snap-start rounded-card bg-muted p-2.5", isOver && "bg-accent-soft")}
       data-testid="crm-kanban-col"
       data-stage={stage.id}
     >
       <div className="flex items-center justify-between px-1 pb-2.5 pt-1">
         <span className="section-label">{stage.name}</span>
-        <span className="font-data text-xs text-muted-foreground" data-testid="crm-kanban-col-count">
+        <span className="num text-xs text-muted-foreground" data-testid="crm-kanban-col-count">
           {leads.length}
         </span>
       </div>

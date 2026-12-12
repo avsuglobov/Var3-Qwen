@@ -3,7 +3,7 @@
 import { AlertTriangle, CheckCircle2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useCompleteCourse } from "@/lib/api/hooks";
 import { pctOf, quizResultTitle, quizScore } from "@/lib/selectors/training";
 import { cn } from "@/lib/utils";
@@ -95,9 +95,11 @@ export function QuizDialog({ course, questions, pass, onOpenChange }: {
   return (
     <Dialog open onOpenChange={(next) => { if (!saving && !complete.isPending) onOpenChange(next); }}>
       <DialogContent data-testid="quiz-dialog">
-        <DialogTitle className="pr-8 text-[15px] font-medium">Тест · {course.title}</DialogTitle>
-        <DialogDescription className="sr-only">Тест по материалам курса</DialogDescription>
-
+        <DialogHeader title={undefined}>
+          <DialogTitle className="font-heading text-[22px] font-medium leading-tight">Тест · {course.title}</DialogTitle>
+          <DialogDescription className="sr-only">Тест по материалам курса</DialogDescription>
+        </DialogHeader>
+        <DialogBody>
         {stage === "intro" ? (
           <div className="space-y-4" data-testid="quiz-intro">
             <p className="text-[13px] text-muted-foreground">
@@ -237,6 +239,7 @@ export function QuizDialog({ course, questions, pass, onOpenChange }: {
             )}
           </div>
         ) : null}
+        </DialogBody>
       </DialogContent>
     </Dialog>
   );

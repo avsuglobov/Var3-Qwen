@@ -35,10 +35,10 @@ export function AgentFunnelCard({ agent }: { agent: Agent }) {
       ) : (
         <div className="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-4" data-testid="agent-funnel">
           {funnelColumns(agent.funnelId, stages.data ?? [], leads.data ?? []).map(({ stage, count }) => (
-            <div key={stage.id} className="rounded-card border border-border p-3" data-stage={stage.id}>
+            <div key={stage.id} className="rounded-card bg-muted p-3" data-stage={stage.id}>
               <div className="flex items-center justify-between gap-2">
                 <span className="truncate text-[13px] font-medium">{stage.name}</span>
-                <span className="font-data text-sm text-muted-foreground" aria-label={`Лидов: ${count}`}>{count}</span>
+                <span className="num text-sm text-muted-foreground" aria-label={`Лидов: ${count}`}>{count}</span>
               </div>
             </div>
           ))}

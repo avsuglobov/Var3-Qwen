@@ -15,9 +15,9 @@ export function KpiCard({ label, value, hint, emptyHint }: {
 }) {
   const empty = value === null || value === 0;
   return (
-    <div className="flex min-w-0 flex-col" data-kpi={label}>
+    <div className="flex h-full min-w-0 flex-col" data-kpi={label}>
       <span className="section-label">{label}</span>
-      <div className="font-heading mt-2 text-[30px] font-medium leading-none" aria-label={empty ? "нет данных" : undefined}>
+      <div className="font-heading mt-2 text-[30px] font-medium leading-none lg:text-[40px]" aria-label={empty ? "нет данных" : undefined}>
         {empty ? "—" : value}
       </div>
       <div className="mt-1.5 text-[12.5px] text-muted-foreground">{empty ? emptyHint : hint}</div>
