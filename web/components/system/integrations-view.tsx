@@ -1,8 +1,9 @@
 "use client";
 
-import { Calendar, Code, ExternalLink, FileText, KeyRound, MessageCircle, Phone, Plug, Plus, RefreshCw, Send } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { ArrowDown, Calendar, Code, ExternalLink, FileText, KeyRound, MessageCircle, Mic, PanelTop, Phone, Plug, Plus, RefreshCw, Send, Store } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { PageHeader } from "@/components/layout/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -23,6 +24,7 @@ import { MessengerCard } from "@/components/system/messenger-card";
 import { NoAccessView } from "@/components/system/no-access";
 import { adapterOf } from "@/lib/integrations/adapters";
 import { managedElsewhere } from "@/lib/integrations/managed";
+import { INTEGRATION_ANCHORS, INTEGRATION_BLOCKS, INTEGRATIONS_TABS, matchesGroup, groupOfReference, type IntegrationAnchor, type IntegrationsTab } from "@/lib/integrations/view-groups";
 import type { IntegrationRun, IntegrationStatus } from "@/lib/integrations/types";
 import { applyConnectionStates, integrationRunStateText, integrationRunStateTone, integrationStatusText } from "@/lib/selectors/system";
 import { cn } from "@/lib/utils";
@@ -36,7 +38,11 @@ const INTEGRATION_ICON: Record<string, typeof FileText> = {
   calendar: Calendar,
   code: Code,
   "file-text": FileText,
-  phone: Phone
+  phone: Phone,
+  // иконки якорных карточек Волны 5 (UX-правка витрины)
+  store: Store,
+  mic: Mic,
+  "panel-top": PanelTop
 };
 
 /**
@@ -56,8 +62,13 @@ const INTEGRATION_ICON: Record<string, typeof FileText> = {
  * из журнала прогонов); каналы из «Настроек» ведут туда одной кнопкой «Настроить»; неработающие
  * («Скоро») собраны в свёрнутый блок без кнопок; тумблеры нейтральные.
  * Волна 1 (Шаг 4): рядом с LLM-карточками — карточка «Веб-поиск» (провайдер/ключ/число результатов).
+ * UX-правка: под заголовком — панель вкладок-фильтров (Все / Каналы связи / CRM и календари /
+ * AI, голос и API), активная вкладка в URL (?tab=); в верхней витрине — 4 якорные карточки
+ * Волны 5 (ВКонтакте, Авито, STT, Веб-виджет) с честным статусом из конфигов; кнопка «Настроить»
+ * якоря плавно прокручивает к развёрнутому блоку ниже и подсвечивает его 1.5 с. ID, поля и
+ * обработчики существующих форм не менялись.
  */
-export function IntegrationsView() {
+export function IntegrationsView({ initialTab }: { initialTab?: IntegrationsTab }) {
   const integrationsQ = useIntegrations();
   const profileQ = useCompanyProfile();
   const save = useSaveCompanyProfile();
@@ -66,6 +77,33 @@ export function IntegrationsView() {
   const authQ = useAuthStatus();
   const [feedback, setFeedback] = useState("");
   const [keysFor, setKeysFor] = useState<Integration | null>(null);
+  // UX-правка: вкладки-фильтры витрины (deep-link ?tab= валидируется на странице /integrations).
+  const [tab, setTab] = useState<IntegrationsTab>(initialTab ?? "all");
+  // Подсветка развёрнутого блока после клика «Настроить» на карточке-якоре (1.5 с).
+  const [highlightKey, setHighlightKey] = useState<string | null>(null);
+  const highlightTimer = useRef<number | null>(null);
+  useEffect(() => () => { if (highlightTimer.current !== null) window.clearTimeout(highlightTimer.current); }, []);
+
+  /** Смена вкладки: состояние клиента + ?tab= в URL (replaceState — без лишней навигации). */
+  const switchTab = (next: IntegrationsTab): void => {
+    setTab(next);
+    const url = new URL(window.location.href);
+    if (next === "all") url.searchParams.delete("tab");
+    else url.searchParams.set("tab", next);
+    window.history.replaceState(null, "", url.toString());
+  };
+
+  /**
+   * Кнопка «Настроить» якорной карточки: плавная прокрутка к развёрнутому блоку настроек
+   * ниже и подсветка на 1.5 секунды (повторный клик перезапускает таймер).
+   */
+  const scrollToBlock = (blockId: string, key: string): void => {
+    document.getElementById(blockId)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    setHighlightKey(key);
+    if (highlightTimer.current !== null) window.clearTimeout(highlightTimer.current);
+    highlightTimer.current = window.setTimeout(() => setHighlightKey(null), 1500);
+  };
+
   // Экран «ИИ-провайдера» — только admin (открытый режим демо/e2e без auth-блока — как admin).
   const isAdmin = authQ.data?.mode === "open" || authQ.data?.user?.role === "admin";
   // Честность роли (этап 10): наблюдателю — страница «Нет доступа» без карточек и контролов
@@ -132,6 +170,30 @@ export function IntegrationsView() {
     <div className="min-w-0 space-y-6">
       <Header onRequest={() => setFeedback("Запрос интеграции отправлен (демо)")} />
 
+      {/* UX-правка: панель вкладок-фильтров под заголовком — тот же стиль подчёркивания, что
+          у вкладок «Настроек»; на узкой ширине — горизонтальный скролл. Активная вкладка
+          сохраняется в URL (?tab=) — прямые ссылки работают. */}
+      <nav data-testid="integrations-tabs" aria-label="Группы интеграций" className="min-w-0 border-b border-border">
+        <ul className="flex items-center gap-1 overflow-x-auto">
+          {INTEGRATIONS_TABS.map((t) => (
+            <li key={t.id}>
+              <button
+                type="button"
+                aria-pressed={tab === t.id}
+                onClick={() => switchTab(t.id)}
+                className={cn(
+                  "transition-ui inline-flex h-9 items-center whitespace-nowrap border-b-2 px-3 text-[13.5px] focus-visible:outline-2 focus-visible:outline-ring",
+                  tab === t.id ? "border-primary font-semibold text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"
+                )}
+                data-testid={`integrations-tab-${t.id}`}
+              >
+                {t.label}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </nav>
+
       {feedback ? (
         <p role="status" aria-live="polite" className="text-[13px]" data-testid="integrations-feedback">
           {feedback}
@@ -139,7 +201,7 @@ export function IntegrationsView() {
       ) : null}
 
       <div className="grid min-w-0 gap-4 sm:grid-cols-2 xl:grid-cols-4" data-testid="integrations-grid">
-        {effective.filter((it) => it.available || managedElsewhere(it.id)).map((it) => (
+        {effective.filter((it) => (it.available || managedElsewhere(it.id)) && matchesGroup(tab, groupOfReference(it.id))).map((it) => (
           <IntegrationCard
             key={it.id}
             item={it}
@@ -152,19 +214,27 @@ export function IntegrationsView() {
             onAutoSyncResult={(message) => setFeedback(message)}
           />
         ))}
+        {/* Якорные карточки Волны 5 в едином дизайне витрины (admin — как и блоки ниже):
+            честный статус подключения из реальных конфигов и кнопка «Настроить», ведущая
+            прокруткой к развёрнутому блоку. */}
+        {isAdmin ? INTEGRATION_ANCHORS.filter((a) => matchesGroup(tab, a.group)).map((a) => (
+          <Wave5AnchorCard key={a.key} anchor={a} onSetup={() => scrollToBlock(a.blockId, a.key)} />
+        )) : null}
       </div>
 
       {/* Правка приёмки п.6: неработающие интеграции (без адаптера и не в «Настройках») —
-          в одном свёрнутом блоке «Скоро», без кнопок «Подключить» и пунктирных рамок. */}
+          в одном свёрнутом блоке «Скоро», без кнопок «Подключить» и пунктирных рамок;
+          содержимое фильтруется вкладкой, пустой список — блок не показывается. */}
+      {effective.filter((it) => !it.available && !managedElsewhere(it.id) && matchesGroup(tab, groupOfReference(it.id))).length > 0 ? (
       <details className="min-w-0 rounded-card bg-muted" data-testid="integrations-soon">
         <summary className="flex cursor-pointer select-none flex-wrap items-center gap-2 px-5 py-3 text-[13px] font-medium">
           Скоро
           <span className="min-w-0 text-muted-foreground">
-            {effective.filter((it) => !it.available && !managedElsewhere(it.id)).map((it) => it.name).join(" · ")}
+            {effective.filter((it) => !it.available && !managedElsewhere(it.id) && matchesGroup(tab, groupOfReference(it.id))).map((it) => it.name).join(" · ")}
           </span>
         </summary>
         <div className="space-y-2 px-5 pb-4">
-          {effective.filter((it) => !it.available && !managedElsewhere(it.id)).map((it) => {
+          {effective.filter((it) => !it.available && !managedElsewhere(it.id) && matchesGroup(tab, groupOfReference(it.id))).map((it) => {
             const Icon = INTEGRATION_ICON[it.icon] ?? Plug;
             return (
               <p key={it.id} className="flex min-w-0 items-start gap-2 text-[13px]" data-testid="integrations-soon-item" data-int={it.id}>
@@ -175,6 +245,7 @@ export function IntegrationsView() {
           })}
         </div>
       </details>
+      ) : null}
 
       {/* П.3.1 этапа 12: сохранение ключей подключает интеграцию (состояние — из профиля,
           по факту действия пользователя, без заглушек); дальше — «Отключить» на карточке. */}
@@ -192,20 +263,45 @@ export function IntegrationsView() {
       {/* R5, пункт 1.4: экран «ИИ-провайдера» — конфигурация LLM без правки secrets.json и без перезапуска.
           Волна 1 (Шаг 4): рядом — карточка «Веб-поиск» (поисковый провайдер тумблера «Искать в интернете»).
           Волна 2 (Шаг 5): рядом — карточка «Веб-виджет чата» (токен, сниппет встраивания, приветствие, домены).
-          Волна 2 (Шаг 6): рядом — карточка «Мессенджеры (WhatsApp/VK/Max)» — Wazzup24/Green-API/Salebot. */}
-      {isAdmin ? <AiProviderCard /> : null}
-      {isAdmin ? <AiGatewayCard /> : null}
-      {isAdmin ? <WebSearchCard /> : null}
-      {/* Волна 5 (Шаг 18): STT-шлюз — распознавание голосовых (whisper/yandex), секреты воркспейса */}
-      {isAdmin ? <SttCard /> : null}
-      {/* Волна 5 (Шаг 19): CRM-шлюз — AmoCRM / Bitrix24 (вебхук/токен, режим срабатывания), секреты воркспейса */}
-      {isAdmin ? <CrmCard /> : null}
-      {/* Волна 5 (Шаг 20): канал ВКонтакте — Callback API сообщества (токен/секрет/подтверждение), секреты воркспейса */}
-      {isAdmin ? <VkCard /> : null}
-      {/* Волна 5 (Шаг 21): канал Авито Мессенджер — OAuth2 + Messenger API v3, секреты воркспейса */}
-      {isAdmin ? <AvitoCard /> : null}
-      {isAdmin ? <WidgetCard /> : null}
-      {isAdmin ? <MessengerCard /> : null}
+          Волна 2 (Шаг 6): рядом — карточка «Мессенджеры (WhatsApp/VK/Max)» — Wazzup24/Green-API/Salebot.
+          UX-правка: каждый блок обёрнут в секцию-якорь (id из INTEGRATION_BLOCKS) — кнопка «Настроить»
+          якорной карточки прокручивает сюда; сама карточка (testid, поля, обработчики) не изменена.
+          Секции фильтруются вкладкой: чужая группа — не рендерится. */}
+      {isAdmin ? (
+        <>
+          <BlockSection blockKey="ai-provider" tab={tab} highlighted={highlightKey === "ai-provider"}>
+            <AiProviderCard />
+          </BlockSection>
+          <BlockSection blockKey="ai-gateway" tab={tab} highlighted={highlightKey === "ai-gateway"}>
+            <AiGatewayCard />
+          </BlockSection>
+          <BlockSection blockKey="web-search" tab={tab} highlighted={highlightKey === "web-search"}>
+            <WebSearchCard />
+          </BlockSection>
+          {/* Волна 5 (Шаг 18): STT-шлюз — распознавание голосовых (whisper/yandex), секреты воркспейса */}
+          <BlockSection blockKey="stt" tab={tab} highlighted={highlightKey === "stt"}>
+            <SttCard />
+          </BlockSection>
+          {/* Волна 5 (Шаг 19): CRM-шлюз — AmoCRM / Bitrix24 (вебхук/токен, режим срабатывания), секреты воркспейса */}
+          <BlockSection blockKey="crm" tab={tab} highlighted={highlightKey === "crm"}>
+            <CrmCard />
+          </BlockSection>
+          {/* Волна 5 (Шаг 20): канал ВКонтакте — Callback API сообщества (токен/секрет/подтверждение), секреты воркспейса */}
+          <BlockSection blockKey="vk" tab={tab} highlighted={highlightKey === "vk"}>
+            <VkCard />
+          </BlockSection>
+          {/* Волна 5 (Шаг 21): канал Авито Мессенджер — OAuth2 + Messenger API v3, секреты воркспейса */}
+          <BlockSection blockKey="avito" tab={tab} highlighted={highlightKey === "avito"}>
+            <AvitoCard />
+          </BlockSection>
+          <BlockSection blockKey="widget" tab={tab} highlighted={highlightKey === "widget"}>
+            <WidgetCard />
+          </BlockSection>
+          <BlockSection blockKey="messenger" tab={tab} highlighted={highlightKey === "messenger"}>
+            <MessengerCard />
+          </BlockSection>
+        </>
+      ) : null}
 
       <p className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
         <Plug className="size-3.5" aria-hidden />
@@ -220,6 +316,102 @@ export function IntegrationsView() {
 
 function nameOf(items: readonly Integration[], id: string): string {
   return items.find((it) => it.id === id)?.name ?? id;
+}
+
+/** Секция-якорь развёрнутого блока настроек: id для scrollIntoView, фильтр по вкладке
+    и подсветка (ring) на 1.5 с после клика «Настроить» на якорной карточке. Внутри —
+    прежняя карточка без изменений. */
+function BlockSection({
+  blockKey,
+  tab,
+  highlighted,
+  children
+}: {
+  blockKey: string;
+  tab: IntegrationsTab;
+  highlighted: boolean;
+  children: ReactNode;
+}) {
+  const block = INTEGRATION_BLOCKS.find((b) => b.key === blockKey);
+  if (!block || !matchesGroup(tab, block.group)) return null;
+  return (
+    <section
+      id={block.id}
+      data-testid="integrations-block"
+      data-block={blockKey}
+      aria-label={block.name}
+      className={cn(
+        "min-w-0 scroll-mt-24",
+        highlighted && "ring-2 ring-primary ring-offset-2 ring-offset-background"
+      )}
+    >
+      {children}
+    </section>
+  );
+}
+
+/** Статус якорной карточки Волны 5 по фактическому конфигу (те же маршруты, что читают
+    развёрнутые блоки ниже): ключ сохранён → «Подключено», иначе «Не настроено». */
+function anchorConfigured(key: string, data: unknown): boolean {
+  const d = data as { vk?: { accessTokenMask?: string } | null; avito?: { clientSecretMask?: string } | null; stt?: { apiKeyMask?: string } | null; token?: string | null } | null;
+  if (!d) return false;
+  if (key === "vk") return Boolean(d.vk?.accessTokenMask);
+  if (key === "avito") return Boolean(d.avito?.clientSecretMask);
+  if (key === "stt") return Boolean(d.stt?.apiKeyMask);
+  if (key === "widget") return Boolean(d.token);
+  return false;
+}
+
+/** Маршрут статуса якорной карточки — тот же, что читает её развёрнутый блок. */
+function anchorStatusUrl(key: string): string {
+  if (key === "vk") return "/api/vk/config";
+  if (key === "avito") return "/api/avito/config";
+  if (key === "stt") return "/api/ai/status";
+  return "/api/widget/config";
+}
+
+/**
+ * Якорная карточка Волны 5 в верхней витрине (UX-правка): единый дизайн с карточками
+ * справочника — иконка-плашка, название, бейдж честного статуса («Подключено» /
+ * «Не настроено»), описание и кнопка «Настроить», которая плавно прокручивает страницу
+ * к развёрнутому блоку настроек ниже (scrollIntoView smooth) и подсвечивает его 1.5 с.
+ */
+function Wave5AnchorCard({ anchor, onSetup }: { anchor: IntegrationAnchor; onSetup: () => void }) {
+  const statusQ = useQuery({
+    queryKey: ["integrations-anchor", anchor.key],
+    queryFn: async () => {
+      const res = await fetch(anchorStatusUrl(anchor.key), { headers: { "content-type": "application/json" } });
+      if (!res.ok) throw new Error("Не удалось получить статус");
+      return (await res.json()) as unknown;
+    }
+  });
+  const Icon = INTEGRATION_ICON[anchor.icon] ?? Plug;
+  const configured = statusQ.data !== undefined ? anchorConfigured(anchor.key, statusQ.data) : false;
+  return (
+    <Card soft className="h-full" data-testid="integrations-anchor-card" data-int={anchor.key}>
+      <CardContent className="flex h-full flex-col gap-3">
+        <div className="flex min-w-0 items-start gap-3">
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-sm bg-card" aria-hidden>
+            <Icon className="size-4 text-muted-foreground" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <h2 className="truncate text-[14px] font-semibold">{anchor.name}</h2>
+            <Badge variant="outline" className="mt-1 text-xs" data-testid="integrations-anchor-status">
+              <span className={cn("size-1.5 rounded-full", configured ? "bg-status" : "bg-muted-foreground")} aria-hidden />
+              {statusQ.isPending ? "Проверка…" : configured ? "Подключено" : "Не настроено"}
+            </Badge>
+          </div>
+        </div>
+        <p className="min-h-[34px] text-[13px] text-muted-foreground">{anchor.desc}</p>
+        <div className="mt-auto flex min-w-0 items-center justify-end border-t border-border pt-3">
+          <Button variant="secondary" size="sm" onClick={onSetup} data-testid="integrations-anchor-open" data-int={anchor.key}>
+            Настроить
+            <ArrowDown className="size-3.5" aria-hidden />
+          </Button>
+        </div>
+      </CardContent>
+    </Card>
+  );
 }
 
 /** Строка последнего прогона: статус не только цветом (точка + слово «успех»/«ошибка»);
