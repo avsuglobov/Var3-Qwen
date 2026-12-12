@@ -873,10 +873,15 @@ function EventsBusSection() {
       </p>
       <div className="space-y-2">
         {state.codes.map((c) => (
-          <div key={c.code} className="flex flex-wrap items-center justify-between gap-2">
-            <div className="min-w-0 text-[13.5px]">
-              <span className="font-medium">{c.title}</span>
-              <span className="ml-2 font-data text-xs text-muted-foreground">{c.code} · {ROLE_LABEL[c.minRole]}</span>
+          /* Строка события — жёсткий flex без переноса: текст слева (min-width: 0, flex: 1 —
+             длинные коды обрезаются внутри своего блока), тумблеры справа (shrink-0) всегда
+             в одной строке и выстроены в ровную вертикальную колонку по правому краю. */
+          <div key={c.code} className="flex items-center justify-between gap-4">
+            <div className="flex min-w-0 flex-1 flex-col">
+              <span className="truncate text-[13.5px]">
+                <span className="font-medium">{c.title}</span>
+                <span className="ml-2 font-data text-xs text-muted-foreground">{c.code} · {ROLE_LABEL[c.minRole]}</span>
+              </span>
             </div>
             <div className="flex shrink-0 items-center gap-3">
               <label className="flex items-center gap-1.5 text-[12px] text-muted-foreground" htmlFor={`bus-bell-${c.code}`}>
