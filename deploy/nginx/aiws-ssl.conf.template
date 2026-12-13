@@ -13,6 +13,18 @@ upstream aiws_app {
     keepalive 32;
 }
 
+# Этап 2 (аудит утечек): токен входящего вебхука Avito — секрет в пути запроса
+# (POST /api/webhooks/avito/<workspaceId>/<token>); в access-лог он не должен попадать
+# в открытом виде — сегмент токена маскируется через map на «<token>».
+map $request_uri $aiws_uri_masked {
+    default $request_uri;
+    ~^/api/webhooks/avito/(?<aiws_ws>[^/?#]+)/(?<aiws_seg>[0-9a-f]{16,64})(?<aiws_rest>[?#].*)?$ /api/webhooks/avito/$aiws_ws/<token>$aiws_rest;
+}
+log_format aiws_masked '$remote_addr - $remote_user [$time_local] '
+                       '"$request_method $aiws_uri_masked $server_protocol" '
+                       '$status $body_bytes_sent "$http_referer" "$http_user_agent"';
+access_log /var/log/nginx/access.log aiws_masked;
+
 # HTTP: ACME challenge + редирект на HTTPS (HSTS включён только в TLS-сервере,
 # чтобы браузер не «запомнил» HTTPS до выпуска сертификата)
 server {

@@ -24,8 +24,14 @@ export async function startServer() {
   // AIWS_DEBUG=1: панель сбоев /api/debug нужна наборам (setFaults), в проде флаг не задают (этап 19)
   // AIWS_REQUIRE_SETUP_CODE=0: наборы живут в открытом режиме, код установки им не нужен и
   // файл .data/setup-token на свежей установке не создаётся (R4A; свой набор у security-r4.check.mjs)
-  return spawn(process.execPath, [createRequire(import.meta.url).resolve("next/dist/bin/next"), "start", "-p", PORT], { stdio: "ignore", env: { ...process.env, AIWS_DEBUG: "1", AIWS_REQUIRE_SETUP_CODE: "0", NEXT_TELEMETRY_DISABLED: "1" } });
+  // AIWS_ALLOW_OPEN_MODE=1 + AIWS_MASTER_KEY (этап 2, fail-closed): наборы поднимают production-сборку
+  // (`next start`), где открытый режим — явный opt-in; без флага guard честно отвечал бы 503.
+  // В прод-контуре эти переменные не задаются — там приложение работает по сессии.
+  return spawn(process.execPath, [createRequire(import.meta.url).resolve("next/dist/bin/next"), "start", "-p", PORT], { stdio: "ignore", env: { ...process.env, AIWS_DEBUG: "1", AIWS_REQUIRE_SETUP_CODE: "0", AIWS_ALLOW_OPEN_MODE: "1", AIWS_MASTER_KEY: E2E_MASTER_KEY, NEXT_TELEMETRY_DISABLED: "1" } });
 }
+
+/** Тестовый мастер-ключ e2e (hex-64, НЕ секрет — только для локальных наборов и CI). */
+export const E2E_MASTER_KEY = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 
 export async function waitReady(path = "/overview") {
   for (let i = 0; i < 120; i++) { try { if ((await fetch(BASE + path)).ok) return; } catch { /* ждём */ } await new Promise((r) => setTimeout(r, 500)); }

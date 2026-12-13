@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ensureMasterKeyPolicy, resetMasterKeyCache } from "@/lib/server/crypto";
+import { ensureMasterKeyPolicy, masterKeySource, resetMasterKeyCache, resetMasterKeyPolicyWarnings } from "@/lib/server/crypto";
 import {
   credentialsOf,
   decryptSecretsText,
@@ -46,6 +46,8 @@ beforeEach(() => {
   process.env.AIWS_DB_DRIVER = "file";
   delete process.env.AIWS_MASTER_KEY;
   delete process.env.AIWS_REQUIRE_MASTER_KEY;
+  delete process.env.AIWS_ALLOW_MASTER_KEY_FILE;
+  delete process.env.AIWS_ALLOW_OPEN_MODE;
   delete (globalThis as unknown as { __aiwsServerStore?: unknown }).__aiwsServerStore;
   resetMasterKeyCache();
   prevNodeEnv = process.env.NODE_ENV;
@@ -57,6 +59,8 @@ afterEach(() => {
   delete process.env.AIWS_DB_DRIVER;
   delete process.env.AIWS_MASTER_KEY;
   delete process.env.AIWS_REQUIRE_MASTER_KEY;
+  delete process.env.AIWS_ALLOW_MASTER_KEY_FILE;
+  delete process.env.AIWS_ALLOW_OPEN_MODE;
   // NODE_ENV в типизации Next.js readonly — меняем только через приведение (восстанавливаем в afterEach).
   const envCast = process.env as unknown as Record<string, string | undefined>;
   if (prevNodeEnv === undefined) delete envCast.NODE_ENV;
@@ -202,16 +206,52 @@ describe("мастер-ключ: чужой ключ и политика зап�
     expect(fs.existsSync(secretsPath())).toBe(false); // открытым текстом не записано
   });
 
-  it("production без AIWS_MASTER_KEY — чёткое предупреждение в консоль один раз", () => {
+  it("Этап 2: production без AIWS_MASTER_KEY и без master.key блокирует запуск (fail-closed)", () => {
+    delete process.env.AIWS_MASTER_KEY;
+    delete process.env.AIWS_ALLOW_MASTER_KEY_FILE;
+    (process.env as unknown as { NODE_ENV: string }).NODE_ENV = "production";
+    expect(() => ensureMasterKeyPolicy()).toThrow(/fail-closed/);
+    // И запись секретов тоже блокируется — молча создавать файловый ключ запрещено.
+    expect(() => writeAuthBlock(authBlock())).toThrow(/fail-closed/);
+    expect(fs.existsSync(secretsPath())).toBe(false);
+    // Автоматически созданный master.key не появился.
+    expect(fs.existsSync(path.join(dir, "master.key"))).toBe(false);
+  });
+
+  it("Этап 2: production с существующим файловым master.key продолжает работать (совместимость)", () => {
+    delete process.env.AIWS_MASTER_KEY;
+    delete process.env.AIWS_ALLOW_MASTER_KEY_FILE;
+    (process.env as unknown as { NODE_ENV: string }).NODE_ENV = "production";
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, "master.key"), Buffer.alloc(32, 7), { mode: 0o600 });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect(() => ensureMasterKeyPolicy()).not.toThrow();
+    expect(warn).toHaveBeenCalledTimes(1); // однократное предупреждение, старт не блокируется
+    expect(String(warn.mock.calls[0]?.[0])).toContain("master.key");
+    // Запись секретов работает с файловым ключом — доступ к ранее зашифрованным данным сохранён.
+    expect(() => writeAuthBlock(authBlock())).not.toThrow();
+    expect(() => readAuthBlock()).not.toThrow();
+    // Ротация не выполнялась: файл ключа не перезаписан.
+    expect(fs.readFileSync(path.join(dir, "master.key")).every((b) => b === 7)).toBe(true);
+    warn.mockRestore();
+  });
+
+  it("Этап 2: AIWS_ALLOW_MASTER_KEY_FILE=1 — явный opt-in на файловый ключ в production", () => {
     delete process.env.AIWS_MASTER_KEY;
     (process.env as unknown as { NODE_ENV: string }).NODE_ENV = "production";
+    process.env.AIWS_ALLOW_MASTER_KEY_FILE = "1";
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    ensureMasterKeyPolicy();
-    expect(warn).toHaveBeenCalledTimes(1);
-    expect(String(warn.mock.calls[0]?.[0])).toContain("AIWS_MASTER_KEY");
-    expect(String(warn.mock.calls[0]?.join(" "))).toContain("openssl rand -hex 32");
-    ensureMasterKeyPolicy(); // повторный вызов не спамит
-    expect(warn).toHaveBeenCalledTimes(1);
+    // Файла нет: политика проходит (opt-in), ключ создаётся только при обращении к секретам.
+    expect(() => ensureMasterKeyPolicy()).not.toThrow();
+    expect(fs.existsSync(path.join(dir, "master.key"))).toBe(false);
+    expect(() => writeAuthBlock(authBlock())).not.toThrow();
+    expect(fs.existsSync(path.join(dir, "master.key"))).toBe(true);
+    // Опция «0» opt-in НЕ включает: поведение как без флага (блокировка).
+    process.env.AIWS_ALLOW_MASTER_KEY_FILE = "0";
+    fs.rmSync(path.join(dir, "master.key"), { force: true });
+    resetMasterKeyCache();
+    expect(() => ensureMasterKeyPolicy()).toThrow(/fail-closed/);
+    warn.mockRestore();
   });
 
   it("заданный AIWS_MASTER_KEY в hex и base64 проходит проверку молча", () => {
@@ -219,9 +259,54 @@ describe("мастер-ключ: чужой ключ и политика зап�
     process.env.AIWS_MASTER_KEY = KEY_A;
     expect(() => ensureMasterKeyPolicy()).not.toThrow();
     expect(warn).not.toHaveBeenCalled();
-    process.env.AIWS_MASTER_KEY = Buffer.from("bb".repeat(16), "hex").toString("base64"); // те же 32 байта в base64
+    process.env.AIWS_MASTER_KEY = Buffer.from("bb".repeat(32), "hex").toString("base64"); // те же 32 байта в base64
     expect(() => ensureMasterKeyPolicy()).not.toThrow();
     expect(() => writeAuthBlock(authBlock())).not.toThrow();
+    warn.mockRestore();
+  });
+
+  it("Доппроверка §2: AIWS_MASTER_KEY задан, но НЕ 32 байта — fail-fast на старте, а не при первой записи", () => {
+    (process.env as unknown as { NODE_ENV: string }).NODE_ENV = "production";
+    process.env.AIWS_MASTER_KEY = "abc"; // не hex-64 и не 32 байта base64
+    resetMasterKeyCache();
+    expect(() => ensureMasterKeyPolicy()).toThrow(/32 байта/);
+    // и запись секретов блокируется той же ошибкой (согласованность старта и записи)
+    expect(() => writeAuthBlock(authBlock())).toThrow(/32 байта/);
+    expect(fs.existsSync(secretsPath())).toBe(false);
+  });
+
+  it("Доппроверка §2: приоритет env над файлом — оба источника есть, предупреждения нет", () => {
+    (process.env as unknown as { NODE_ENV: string }).NODE_ENV = "production";
+    resetMasterKeyPolicyWarnings();
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, "master.key"), Buffer.alloc(32, 7), { mode: 0o600 });
+    process.env.AIWS_MASTER_KEY = KEY_A;
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect(() => ensureMasterKeyPolicy()).not.toThrow();
+    expect(warn).not.toHaveBeenCalled(); // env приоритетен — предупреждение о файловом ключе не нужно
+    expect(masterKeySource()).toBe("env");
+    warn.mockRestore();
+  });
+
+  it("Доппроверка §2: данные, зашифрованные файловым ключом, доступны после рестарта политики; шифротекст НЕ перезаписывается (авто-ротации нет)", () => {
+    // Вне production: создаётся файловый ключ, пишем секрет интеграции.
+    saveCredentials("int-avito", { token: "top-secret-value" });
+    const envelopeBefore = fs.readFileSync(secretsPath(), "utf8");
+    expect(isEncryptedEnvelope(envelopeBefore)).toBe(true);
+    // «Рестарт» в production: env не задан, файл на месте — политика проходит с предупреждением.
+    delete process.env.AIWS_MASTER_KEY;
+    delete process.env.AIWS_ALLOW_MASTER_KEY_FILE;
+    (process.env as unknown as { NODE_ENV: string }).NODE_ENV = "production";
+    resetMasterKeyCache();
+    resetMasterKeyPolicyWarnings();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect(() => ensureMasterKeyPolicy()).not.toThrow();
+    expect(masterKeySource()).toBe("file");
+    // Чтение без записи: шифротекст на диске побайтово тот же (никакой автоматической ротации/переписи).
+    expect(fs.readFileSync(secretsPath(), "utf8")).toBe(envelopeBefore);
+    // Данные доступны через те же обработчики, что и при первом шифровании.
+    expect(credentialsOf("int-avito")?.fields.token).toBe("top-secret-value");
+    warn.mockRestore();
   });
 });
 

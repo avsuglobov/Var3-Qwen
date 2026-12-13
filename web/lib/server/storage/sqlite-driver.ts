@@ -102,6 +102,10 @@ export function createSqliteDriver(dataDir: string): StorageDriver {
      * копия SQLite-файла (включая WAL-состояние) без остановки приложения.
      */
     backup: (destPath) => db.backup(destPath).then(() => true),
-    close: () => db.close()
+    // Этап 2: интерфейс допускает void | Promise<void>; SQLite закрывается синхронно —
+    // явный void-блок, чтобы результат db.close() не трактовался как значение.
+    close: (): void => {
+      db.close();
+    }
   };
 }

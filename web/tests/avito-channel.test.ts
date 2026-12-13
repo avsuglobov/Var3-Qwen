@@ -6,6 +6,7 @@ process.env.AIWS_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "aiws-avito-")
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { POST as avitoWebhookPost } from "@/app/api/webhooks/avito/[workspaceId]/route";
+import { POST as avitoTokenWebhookPost } from "@/app/api/webhooks/avito/[workspaceId]/[token]/route";
 import { PUT as avitoConfigPut, GET as avitoConfigGet } from "@/app/api/avito/config/route";
 import { POST as avitoTestPost } from "@/app/api/avito/test/route";
 import { avitoSplitMessage, avitoSendMessage, avitoExternalId, avitoConversationOf, avitoAccessToken, avitoTokenValid } from "@/lib/server/avito/api";
@@ -34,6 +35,8 @@ const AVITO: AvitoBlock = {
   clientSecret: "top-secret-avito",
   userId: "1234567",
   webhookEnabled: false,
+  // Этап 2: токен вебхука — обязательный сегмент URL защищённого маршрута.
+  webhookToken: "ab12cd34ef56ab12cd34ef56ab12cd34ef56ab12cd34ef56",
   apiVersion: undefined as never
 } as unknown as AvitoBlock;
 
@@ -48,10 +51,19 @@ const GATEWAY = {
 const json = (body: unknown, method = "PUT"): Request =>
   new Request("http://x/api/avito/config", { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 
-const hookPost = (req: Request, workspaceId = "default"): Promise<Response> => avitoWebhookPost(req, { params: Promise.resolve({ workspaceId }) });
+/** Этап 2: POST на защищённый маршрут с актуальным токеном блока (блок ws создаётся
+ *  PUT-конфигом с собственным сгенерированным токеном — читаем его из контекста). */
+const hookPost = (req: Request, workspaceId = "default"): Promise<Response> => {
+  const token = readCredentials().avito?.webhookToken ?? (AVITO.webhookToken as string);
+  return avitoTokenWebhookPost(req, { params: Promise.resolve({ workspaceId, token }) });
+};
+
+/** POST на legacy-маршрут без токена (старый URL) — после этапа 2 честная 404. */
+const hookPostLegacy = (req: Request, workspaceId = "default"): Promise<Response> =>
+  avitoWebhookPost(req, { params: Promise.resolve({ workspaceId }) });
 
 const avitoPost = (body: unknown, workspaceId = "default"): Request =>
-  new Request(`http://x/api/webhooks/avito/${workspaceId}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  new Request(`http://x/api/webhooks/avito/${workspaceId}/${AVITO.webhookToken}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 
 /** message-вебхук: клиент 9001, чат 777, текст; content — опционально. */
 /** message-вебхук: клиент 9001, чат 777, текст; оверрайды мержатся в value (id/content/...). */
@@ -183,13 +195,36 @@ describe("волна 5, шаг 21: вебхук — свои сообщения,
 
   it("не-JSON и другие типы payload: не-JSON — 400, type chat — молча {ok:true}", async () => {
     writeCredentials({ version: 1, credentials: {}, avito: AVITO } as never);
-    const bad = new Request("http://x/api/webhooks/avito/default", { method: "POST", body: "not json" });
+    const bad = new Request(`http://x/api/webhooks/avito/default/${AVITO.webhookToken}`, { method: "POST", body: "not json" });
     expect((await hookPost(bad)).status).toBe(400);
     const chat = await hookPost(avitoPost({ payload: { type: "chat", value: {} } }));
     const chatBody = (await chat.json()) as { ok: boolean };
     expect(chatBody.ok).toBe(true);
     expect(parseAvitoPayload({ payload: { type: "chat", value: {} } })?.type).toBe("chat");
     expect(parseAvitoPayload("junk")).toBeNull();
+  });
+
+  it("Этап 2: legacy-URL без токена и неверный токен — честная 404, чужой воркспейс не открывается", async () => {
+    writeCredentials({ version: 1, credentials: {}, avito: AVITO } as never);
+    // Старый URL (без токена) больше не обрабатывает payload — 404 с подсказкой переподписать.
+    const legacy = await hookPostLegacy(avitoPost({ payload: { type: "chat", value: {} } }));
+    expect(legacy.status).toBe(404);
+    // Сегмент не hex — 404 ещё до чтения блока.
+    const garbage = await avitoTokenWebhookPost(
+      new Request("http://x/api/webhooks/avito/default/../../etc", { method: "POST", body: "{}" }),
+      { params: Promise.resolve({ workspaceId: "default", token: "zzz" }) }
+    );
+    expect(garbage.status).toBe(404);
+    // Верный workspaceId, неверный токен — 404 без деталей.
+    const wrong = await avitoTokenWebhookPost(
+      new Request(`http://x/api/webhooks/avito/default/${"f".repeat(48)}`, { method: "POST", body: JSON.stringify({ payload: { type: "chat", value: {} } }) }),
+      { params: Promise.resolve({ workspaceId: "default", token: "f".repeat(48) }) }
+    );
+    expect(wrong.status).toBe(404);
+    // Блок без токена (установка не мигрировала) — 404, а не открытый приём.
+    writeCredentials({ version: 1, credentials: {}, avito: { ...AVITO, webhookToken: undefined } } as never);
+    const noToken = await hookPost(avitoPost({ payload: { type: "chat", value: {} } }));
+    expect(noToken.status).toBe(404);
   });
 
   it("изоляция workspaceId: вебхук и конфиг работают в контексте своего воркспейса, default не затронут", async () => {

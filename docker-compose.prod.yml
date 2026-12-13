@@ -12,7 +12,8 @@
 # Все секреты читаются из .env рядом с compose-файлом (см. .env.production.example):
 #   AIWS_MASTER_KEY      — ключ шифрования секретов (обязателен: AIWS_REQUIRE_MASTER_KEY=1
 #                          блокирует старт без него), генерация: openssl rand -hex 32;
-#   POSTGRES_PASSWORD    — пароль БД (смените дефолт!);
+#   POSTGRES_PASSWORD    — пароль БД (ОБЯЗАТЕЛЕН: без него compose отклоняет запуск,
+#                          генерация: openssl rand -hex 16);
 #   DATABASE_URL собирается из этих переменных, отдельно не задавать.
 name: aiws
 
@@ -25,7 +26,7 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-aiws}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-aiws}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD обязателен — задайте в .env (openssl rand -hex 16), дефолтные пароли запрещены}
       POSTGRES_DB: ${POSTGRES_DB:-aiws}
       # качество логов для эксплуатации: медленные запросы видны в docker logs
       POSTGRES_INITDB_ARGS: "--data-checksums"
@@ -49,7 +50,7 @@ services:
       NODE_ENV: production
       # драйвер PostgreSQL (Промпт 1.1) — единственный боевой режим прод-контура
       AIWS_DB_DRIVER: postgres
-      DATABASE_URL: postgresql://${POSTGRES_USER:-aiws}:${POSTGRES_PASSWORD:-aiws}@db:5432/${POSTGRES_DB:-aiws}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-aiws}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD обязателен}@db:5432/${POSTGRES_DB:-aiws}
       # мастер-ключ шифрования секретов (Промпт 1.1): из .env; без него старт блокируется
       AIWS_MASTER_KEY: ${AIWS_MASTER_KEY:-}
       AIWS_REQUIRE_MASTER_KEY: "1"
