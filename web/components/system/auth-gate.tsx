@@ -4,12 +4,14 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { isAuthError, useAuthStatus, useLogin } from "@/lib/api/hooks";
+import { isAuthError, useAuthStatus, useBootstrapAdmin, useLogin } from "@/lib/api/hooks";
 
 const FIELD = "h-9 w-full rounded-sm border border-input bg-card px-3 text-sm focus-visible:outline-2 focus-visible:outline-ring";
 
-/** Режим гейта: «open» — приложение открыто (демо и e2e), «login» — вход по логину/паролю, «pin» — миграционный вход по PIN. */
-export type AuthGateMode = "open" | "login" | "pin";
+/** Режим гейта: «open» — приложение открыто (демо и e2e), «login» — вход по логину/паролю,
+ *  «pin» — миграционный вход по PIN, «setup» — первичная настройка (этап 2, fail-closed:
+ *  production без настроенной авторизации — форма первого администратора вместо открытого API). */
+export type AuthGateMode = "open" | "login" | "pin" | "setup";
 
 /**
  * Хук статуса входа (этап 18). Показывается по открытому маршруту /api/auth/status, а также
@@ -38,7 +40,7 @@ export function useAuthGateMode(): AuthGateMode {
     return unsub;
   }, [qc]);
 
-  return status.data?.mode === "open" ? "open" : forced || (status.isSuccess && !status.data.unlocked) ? (status.data?.mode === "pin" ? "pin" : "login") : "open";
+  return status.data?.mode === "open" ? "open" : forced || (status.isSuccess && !status.data.unlocked) ? (status.data?.mode === "pin" ? "pin" : status.data?.mode === "setup" ? "setup" : "login") : "open";
 }
 
 /**
@@ -46,7 +48,7 @@ export function useAuthGateMode(): AuthGateMode {
  * до успешного входа. В карточке допустимы: заголовок, подзаголовок, форма (логин, пароль,
  * 2FA-код при необходимости) и кнопка «Войти» — никаких разделов и счётчиков данных.
  */
-export function AuthGateScreen({ mode }: { mode: Exclude<AuthGateMode, "open"> }) {
+export function AuthGateScreen({ mode }: { mode: Exclude<AuthGateMode, "open" | "setup"> }) {
   const [login, setLogin] = useState("");
   const [password, setPassword] = useState("");
   const [pin, setPin] = useState("");
@@ -157,9 +159,115 @@ export function AuthGateScreen({ mode }: { mode: Exclude<AuthGateMode, "open"> }
   );
 }
 
-/** Обёртка каркаса: пока приложение закрыто — только экран входа, children (сайдбар, шапка, данные) не рендерятся. */
+/** Обёртка каркаса: пока приложение закрыто — только экран входа или первичной настройки (этап 2,
+ *  fail-closed setup), children (сайдбар, шапка, данные) не рендерятся. */
 export function AuthGate({ children }: { children: ReactNode }) {
   const mode = useAuthGateMode();
   if (mode === "open") return <>{children}</>;
+  if (mode === "setup") return <SetupGateScreen />;
   return <AuthGateScreen mode={mode} />;
+}
+
+/**
+ * Экран первичной настройки (этап 2, fail-closed): production без блока auth показывает форму
+ * первого администратора вместо открытого приложения. Логин + пароль + подтверждение и,
+ * когда сервер требует (свежая установка в production), одноразовый код установки — тот же
+ * POST /api/auth/bootstrap, что и для PIN-миграции. После успешного bootstrap статус
+ * становится «users», гейт переходит ко входу — бесконечного цикла настройки нет: уже
+ * настроенная система флагом не ослабляется (без сессии — 401 даже при AIWS_ALLOW_OPEN_MODE=1).
+ */
+function SetupGateScreen() {
+  const [login, setLogin] = useState("");
+  const [password, setPassword] = useState("");
+  const [password2, setPassword2] = useState("");
+  const [setupCode, setSetupCode] = useState("");
+  const doBootstrap = useBootstrapAdmin();
+  const status = useAuthStatus();
+
+  const busy = doBootstrap.isPending;
+  const error = doBootstrap.error;
+  const needCode = status.data?.setupCodeRequired === true;
+
+  const submit = (): void =>
+    doBootstrap.mutate(
+      { login, password, password2, ...(needCode && setupCode ? { setupCode } : {}) },
+      {
+        onSuccess: () => {
+          setLogin("");
+          setPassword("");
+          setPassword2("");
+          setSetupCode("");
+        }
+      }
+    );
+
+  return (
+    <div className="flex min-h-dvh items-center justify-center bg-background p-4" data-testid="auth-gate">
+      <Card className="w-full max-w-sm">
+        <CardContent className="space-y-3 p-5">
+          <h1 className="text-lg font-semibold">Первоначальная настройка</h1>
+          <p className="text-xs text-muted-foreground">
+            Создайте первого администратора — это единственный способ открыть приложение. Дальше вход выполняется по логину и паролю.
+          </p>
+          <input
+            className={FIELD}
+            type="text"
+            autoComplete="username"
+            placeholder="Логин"
+            aria-label="Логин"
+            value={login}
+            onChange={(e) => setLogin(e.target.value)}
+            data-testid="setup-login"
+          />
+          <input
+            className={FIELD}
+            type="password"
+            autoComplete="new-password"
+            placeholder="Пароль (от 10 знаков, с цифрой)"
+            aria-label="Пароль"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            data-testid="setup-password"
+          />
+          <input
+            className={FIELD}
+            type="password"
+            autoComplete="new-password"
+            placeholder="Подтверждение пароля"
+            aria-label="Подтверждение пароля"
+            value={password2}
+            onChange={(e) => setPassword2(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter" && !busy) submit(); }}
+            data-testid="setup-password2"
+          />
+          {needCode ? (
+            <input
+              className={FIELD}
+              type="text"
+              autoComplete="one-time-code"
+              placeholder="Код установки (выводится в консоль сервера)"
+              aria-label="Код установки"
+              value={setupCode}
+              onChange={(e) => setSetupCode(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter" && !busy) submit(); }}
+              data-testid="setup-code"
+            />
+          ) : null}
+          {error ? (
+            <p role="alert" className="text-[13px] text-critical" data-testid="setup-error">
+              {error.message}
+            </p>
+          ) : null}
+          <Button
+            className="w-full"
+            disabled={busy || login.length === 0 || password.length === 0 || password2.length === 0}
+            onClick={submit}
+            data-testid="setup-submit"
+          >
+            {busy ? "Создаём…" : "Создать администратора"}
+          </Button>
+        </CardContent>
+      </Card>
+    </div>
+  );
 }

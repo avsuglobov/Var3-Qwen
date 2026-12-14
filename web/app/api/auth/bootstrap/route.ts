@@ -15,7 +15,22 @@ import { ensureUserWorkspace } from "@/lib/server/workspaces";
  * проверка — constant-time, не чаще 5 попыток в минуту на IP, после успеха файл кода удаляется.
  * Ответ 200 ставит куку сессии нового админа.
  */
-export async function POST(req: Request) {
+
+/* Доппроверка Подэтапа 1 (§3): конкурентные запросы bootstrap сериализуются — обработка
+   следующего запроса начинается только после завершения предыдущего, поэтому повторное
+   чтение auth-блока видит пользователя, созданного первым запросом, и честно отвечает
+   409 (без гонки «оба увидели пустой список — оба создали админа»). Развёртывание
+   документировано как один инстанс процесса на каталог данных; для кластера инстансов
+   гонку исключал бы внешний примитив, чего текущее развёртывание не предполагает. */
+let bootstrapChain: Promise<unknown> = Promise.resolve();
+
+export function POST(req: Request): Promise<Response> {
+  const run = bootstrapChain.then(() => handleBootstrap(req));
+  bootstrapChain = run.catch(() => undefined); // цепочка не рвётся на ошибке обработчика
+  return run;
+}
+
+async function handleBootstrap(req: Request): Promise<Response> {
   try {
     const body = (await readJsonBody(req)) as { login?: unknown; password?: unknown; password2?: unknown; pin?: unknown; setupCode?: unknown };
     const auth = readAuthBlock();

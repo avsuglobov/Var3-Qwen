@@ -41,8 +41,11 @@ const results = [];
 const check = (name, ok, extra) => { results.push({ name, ok: !!ok }); console.log((ok ? "  ok   " : "  FAIL ") + name + (extra ? " — " + extra : "")); };
 
 let server = null, serverLog = [];
+/* Тестовый мастер-ключ UI-аудита (hex-64 из «a», НЕ секрет — только тестовому дочернему процессу
+   production-сервера аудита; то же значение, что E2E_MASTER_KEY в e2e/lib/harness.mjs). */
+const AUDIT_MASTER_KEY = "a".repeat(64);
 function startServer({ setupCode = false } = {}) {
-  const env = { ...process.env, NEXT_TELEMETRY_DISABLED: "1", PORT: String(PORT), AIWS_DEBUG: "1" };
+  const env = { ...process.env, NEXT_TELEMETRY_DISABLED: "1", PORT: String(PORT), AIWS_DEBUG: "1", AIWS_MASTER_KEY: AUDIT_MASTER_KEY };
   if (!setupCode) env.AIWS_REQUIRE_SETUP_CODE = "0";
   server = spawn(process.execPath, [createRequire(path.join(ROOT, "package.json")).resolve("next/dist/bin/next"), "start", "-p", String(PORT)], { stdio: ["ignore", "pipe", "pipe"], env, cwd: ROOT });
   server.stdout.on("data", (d) => { serverLog.push(String(d)); });
@@ -52,11 +55,68 @@ function startServer({ setupCode = false } = {}) {
 function stopServer() { if (server) { // SIGKILL: next-server переживает SIGTERM при активных коннектах,
   // а открытые stdio-pipe тогда держат процесс фазы живым и цепочка npm-фаз не переходит дальше
   server.kill("SIGKILL"); server = null; } }
+/* Диагностика неудачи waitReady: перед ошибкой печатаем не более 30 строк лога сервера —
+   и только прошедших строгий allowlist. Главный принцип: при сомнении строка не выводится,
+   безопасность важнее полноты диагностики.
+   1) Allowlist — основной механизм допуска. Разрешены только фактически наблюдаемые
+      безопасные формы вывода `next start` Next.js 15.5.29 и узнаваемые системные ошибки:
+      «Ready in N ms» (строгий формат: число + «ms», без суффиксов/хвостов),
+      «Failed to start server», НОРМАЛИЗОВАННОЕ имя известной системной ошибки
+      (EADDRINUSE/ECONNREFUSED/EACCES/ENOENT без адресов, портов и произвольных значений),
+      строгие поля дампа кода ошибки (code/errno/syscall/address/port) и скобки дампа.
+      Сообщений «Compiled …» в production-старте Next.js 15.5.29 нет (формат dev-режима) —
+      соответствующая ветка удалена, любые «Compiled»-строки отбрасываются.
+      Произвольные «Error: …», кадры стека «at …», URL, query-параметры и любые неопознанные
+      сообщения не выводятся вовсе (безопасной нормализации stack-кадров нет — отбрасываем).
+   2) Deny-фильтр поверх allowlist — дополнительная страховка: маркеры учётных данных
+      (authorization/cookie/token/api key/secret/password/session/bearer/env), префиксы ключей
+      (sk-/ghp_/gho_/github_pat_), JWT (eyJ), URL и query (?&=, http(s)://), длинные
+      буквенно-цифровые/Base64-последовательности (≥24), hex (≥16), числовые серии (≥16),
+      длина строки >200 символов.
+   Успешный запуск ничего не печатает; если безопасных строк нет — только исходная ошибка.
+   Исходный serverLog наружу не экспортируется: единственный публичный интерфейс — чистая
+   функция safeLogLines(lines, max), принимающая строки вызывающего и возвращающая только
+   отфильтрованные; доступ к необработанному массиву есть только внутри этого модуля. */
+const UNSAFE_LOG_MARK = /(AIWS_|authorization|set-cookie|cookie|secret|passw|token|api[_-]?key|access[_-]?key|credential|bearer|nonce|env|jwt|session|sk-|ghp_|gho_|github_pat_|\?|&|=|eyJ|https?:\/\/|[A-Za-z0-9+\/=_-]{24,}|[a-f0-9]{16,}|\d{16,})/i;
+const SAFE_DUMP_LINE = /^\s*(?:code: '(?:EADDRINUSE|ECONNREFUSED|EACCES|ENOENT)',?|errno: -?\d{1,5},?|syscall: '[a-z]{2,20}',?|address: '(?:::|0\.0\.0\.0|[0-9.]{7,15}|)',?|port: \d{1,5},?)$/;
+const KNOWN_ERR_CODE = /^\s*Error: (?:(?:listen|connect|bind|write|read|open) )?(EADDRINUSE|ECONNREFUSED|EACCES|ENOENT)\b/;
+function normalizeSafeLogLine(l) {
+  if (!l || l.length > 200) return null;
+  let m;
+  if (/^\s*[✓⨯!-]*\s*Ready in \d{1,6}ms$/.test(l)) return l.trim();
+  if (/^\s*[✓⨯!-]*\s*Failed to start server$/.test(l)) return l.trim();
+  // известный код системной ошибки → ФИКСИРОВАННАЯ нормализованная строка «Error: <КОД>»;
+  // исходное описание, адреса, порты, пути и произвольный хвост никогда не попадают в вывод
+  if ((m = l.match(KNOWN_ERR_CODE))) return "Error: " + m[1];
+  if (SAFE_DUMP_LINE.test(l)) return l.trim();
+  if (/^\s*[{}]\s*$/.test(l)) return l.trim();
+  return null;
+}
+/* Чистая функция-фильтр: принимает строки вызывающего, возвращает только безопасные (≤ max).
+   Единственный экспортируемый интерфейс диагностики логов — исходный serverLog наружу
+   не раскрывается. max: принимается только конечное неотрицательное целое число, не более 30;
+   любое некорректное значение (отрицательное, дробное, NaN, Infinity, null, undefined и т.п.)
+   молча заменяется безопасным значением по умолчанию 30 — функция не выбрасывает ошибок. */
+export function safeLogLines(rawLines, max = 30) {
+  const limit = Number.isInteger(max) && max >= 0 && max <= 30 ? max : 30;
+  const safe = [];
+  for (const raw of rawLines) {
+    if (safe.length >= limit) break;
+    const norm = normalizeSafeLogLine(typeof raw === "string" ? raw.trimEnd() : "");
+    if (norm !== null && !UNSAFE_LOG_MARK.test(norm)) safe.push(norm);
+  }
+  return safe;
+}
+function tailServerLogSafe(max = 30) {
+  return safeLogLines(serverLog.join("").split(/\r?\n/).filter(Boolean), max);
+}
 async function waitReady() {
   for (let i = 0; i < 160; i++) {
     try { const r = await fetch(BASE + "/overview"); if (r.ok) return; } catch {}
     await new Promise((r) => setTimeout(r, 500));
   }
+  const tail = tailServerLogSafe(30);
+  if (tail.length) console.error("Последние строки лога сервера (чувствительные строки скрыты):\n" + tail.join("\n"));
   throw new Error("сервер не поднялся");
 }
 

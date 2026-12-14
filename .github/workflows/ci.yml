@@ -34,6 +34,7 @@ jobs:
     env:
       # Тесты мультитенантности (tests/postgres-tenancy.test.ts) берут TEST_DATABASE_URL ?? DATABASE_URL.
       DATABASE_URL: postgresql://aiws:aiws@127.0.0.1:5432/aiws
+      AIWS_PG_LIVE_REQUIRED: "1"
       NEXT_TELEMETRY_DISABLED: "1"
     steps:
       - uses: actions/checkout@v5

@@ -52,6 +52,10 @@ export const AUDIT_ACTIONS = [
   { id: "security.2fa", title: "Настройка 2FA" },
   { id: "security.password", title: "Смена пароля" },
   { id: "security.sessions", title: "Управление сессиями" },
+  // Этап 2: аудит входа/выхода/неудачных попыток (события безопасности доступа)
+  { id: "auth.login", title: "Вход в систему" },
+  { id: "auth.login.failed", title: "Неудачная попытка входа" },
+  { id: "auth.logout", title: "Выход из системы" },
   { id: "billing.payment", title: "Оплата счёта (онлайн)" },
   { id: "billing.provider.update", title: "Изменение платёжного провайдера" },
   { id: "conversation.note", title: "Заметка к диалогу" },

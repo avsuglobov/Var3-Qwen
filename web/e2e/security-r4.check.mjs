@@ -52,7 +52,7 @@ async function startFresh() {
   const child = spawn(process.execPath, [require_.resolve("next/dist/bin/next"), "start", "-p", String(PORT)], {
     cwd: process.cwd(),
     stdio: ["ignore", "pipe", "pipe"],
-    env: { ...process.env, AIWS_DATA_DIR: dataDir, AIWS_REQUIRE_SETUP_CODE: "1", AIWS_DEBUG: "1", NEXT_TELEMETRY_DISABLED: "1" }
+    env: { ...process.env, AIWS_DATA_DIR: dataDir, AIWS_REQUIRE_SETUP_CODE: "1", AIWS_DEBUG: "1", AIWS_ALLOW_OPEN_MODE: "1", AIWS_MASTER_KEY: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", NEXT_TELEMETRY_DISABLED: "1" }
   });
   const logs = [];
   child.stdout.on("data", (d) => logs.push(String(d)));

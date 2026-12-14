@@ -43,6 +43,43 @@ interface PostgresDriverExtra {
   query(text: string, values?: unknown[]): Promise<{ rows: Record<string, unknown>[]; rowCount: number | null }>;
   /** Гарантирует строку workspace (guard FK для прямых SQL-записей реестра — routes/members). */
   ensureWorkspace(ws: string): Promise<void>;
+  /** Этап 2: телеметрия очереди записи — {pending, failed, retries, lastFailedLabel, lastRetryLabel}. */
+  writeHealth(): PostgresWriteHealth;
+}
+
+/** Телеметрия записи (этап 2): без секретов и значений записей — только счётчики и метки операций. */
+export interface PostgresWriteHealth {
+  /** Операций, ожидающих записи прямо сейчас. */
+  pending: number;
+  /** Операций, не сохранившихся в последнем drain (после исчерпания ретраев). */
+  failed: number;
+  /** Всего повторных попыток с момента создания драйвера. */
+  retries: number;
+  /** Метка последней несохранившейся операции (например «kv default/aiws-db-v2»). */
+  lastFailedLabel: string | null;
+  /** Метка последней операции, потребовавшей повтора. */
+  lastRetryLabel: string | null;
+}
+
+/* --------------------------------- этап 2: классификация ошибок записи -------------------------------- */
+
+/** Коды PostgreSQL, при которых повтор имеет смысл: разрывы соединения, serialization failure/deadlock,
+ *  перегрузка подключений, «сервер не принимает соединения». Ошибки конфигурации (3D000/28000/42P01…),
+ *  ограничений и некорректных данных (23505/23503/22P02…) НЕ повторяются — бессмысленные
+ *  ретраи только затягивают сбой. */
+const RETRYABLE_PG_CODES = new Set([
+  "08000", "08001", "08003", "08006", "08007", "08P01",
+  "40001", "40P01",
+  "53300", "57P03"
+]);
+
+/** Временная ли ошибка (стоит ли повторять): код PostgreSQL или признак разрыва соединения.
+ *  Экспортируется для юнит-тестов классификации (postgres-reliability). */
+export function isRetryableWriteError(e: unknown): boolean {
+  const err = e as { code?: string; message?: string } | null;
+  if (!err) return false;
+  if (err.code && RETRYABLE_PG_CODES.has(err.code)) return true;
+  return /ECONNRESET|ECONNREFUSED|EPIPE|ETIMEDOUT|Connection terminated|connection closed|timeout exceeded/i.test(err.message ?? "");
 }
 
 function createPostgresDriver(url: string): StorageDriver & PostgresDriverExtra {
@@ -79,6 +116,10 @@ function createPostgresDriver(url: string): StorageDriver & PostgresDriverExtra 
   let started = false;
   /** Метки операций, не сохранившихся в последнем drain (flush() поверх этого бросает ошибку). */
   const failures: string[] = [];
+  /** Этап 2: счётчики повторных попыток и метки последних проблемных операций (writeHealth). */
+  let retryCount = 0;
+  let lastRetryLabel: string | null = null;
+  let lastFailedLabel: string | null = null;
 
   const enqueue = (op: PendingOp): void => {
     queue.push(op);
@@ -102,15 +143,55 @@ function createPostgresDriver(url: string): StorageDriver & PostgresDriverExtra 
     console.error(`[storage:pg] запись не сохранена (${label}): ${err.message ?? "неизвестная ошибка"}${pg ? ` [${pg}]` : ""}\n${err.stack ?? ""}`);
   };
 
+  /* -------------------------------- этап 2: ретраи и классификация ошибок ------------------------------- */
+
+  /** Лимит повторов (AIWS_PG_WRITE_RETRIES, по умолчанию 3; 0 — без повторов; потолок 10 — бесконечных ретраев нет). */
+  const retryLimit = (): number => {
+    const raw = Number(process.env.AIWS_PG_WRITE_RETRIES ?? 3);
+    return Number.isFinite(raw) ? Math.min(Math.max(Math.floor(raw), 0), 10) : 3;
+  };
+  /** База паузы повтора (AIWS_PG_WRITE_RETRY_DELAY_MS, по умолчанию 750; пауза — база × номер попытки). */
+  const retryDelayMs = (): number => {
+    const raw = Number(process.env.AIWS_PG_WRITE_RETRY_DELAY_MS ?? 750);
+    return Number.isFinite(raw) ? Math.max(0, raw) : 750;
+  };
+
+  const logRetry = (label: string, attempt: number, e: unknown): void => {
+    const err = e as { message?: string; code?: string };
+    console.warn(`[storage:pg] временная ошибка записи (${label}), попытка ${attempt}: ${err.message ?? "неизвестная ошибка"}${err.code ? ` [code=${err.code}]` : ""} — повтор запланирован`);
+  };
+
+  /** Выполнение операции с ограниченными повторами для ВРЕМЕННЫХ ошибок (этап 2).
+   *  Операции идемпотентны (INSERT … ON CONFLICT / DELETE), поэтому повтор не создаёт дублей. */
+  const runWithRetries = async (op: PendingOp): Promise<void> => {
+    const attempts = 1 + retryLimit();
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        await op.run();
+        return;
+      } catch (e) {
+        // Исчерпание попыток или не-временная ошибка — бросаем сразу, счётчик ретраев не растёт.
+        if (attempt >= attempts || !isRetryableWriteError(e)) throw e;
+        retryCount += 1; // считаем только ФАКТИЧЕСКИ выполняемые повторы
+        lastRetryLabel = op.label;
+        logRetry(op.label, attempt, e);
+        await new Promise((resolve) => setTimeout(resolve, retryDelayMs() * attempt));
+      }
+    }
+  };
+
   const drain = async (): Promise<void> => {
     started = false;
     failures.length = 0;
     while (queue.length > 0) {
       const op = queue.shift()!;
-      chain = chain.then(() => op.run()).catch((e: unknown) => {
-        failures.push(op.label);
-        logWriteError(op.label, e);
-      });
+      chain = chain
+        .then(() => runWithRetries(op))
+        .catch((e: unknown) => {
+          failures.push(op.label);
+          lastFailedLabel = op.label;
+          logWriteError(op.label, e);
+        });
     }
     await chain;
   };
@@ -153,7 +234,14 @@ function createPostgresDriver(url: string): StorageDriver & PostgresDriverExtra 
     return ready;
   };
 
-  void init();
+  // Этап 2: отказ стартовой загрузки (БД недоступна при старте) — честный лог, а не unhandled
+  // rejection; store.ts продолжает отвечать 503 «unavailable» до готовности (whenReady бросает).
+  void init().catch((e: unknown) => {
+    console.error(
+      "[storage:pg] стартовая загрузка PostgreSQL не выполнена (запросы данных отвечают 503 до готовности):",
+      e instanceof Error ? e.message : e
+    );
+  });
 
   /** Оп записи kv-строки: workspaceId и значение фиксируются ЯВНО в момент постановки в
    *  очередь (через переданное зеркало, без чтения ALS внутри отложенного run) — flush по
@@ -324,7 +412,28 @@ function createPostgresDriver(url: string): StorageDriver & PostgresDriverExtra 
     whenReady: () => init(),
     query: (text, values) => pool.query(text, values as never[]),
     ensureWorkspace: (ws) => ensureWorkspaceRow(pool, ws),
-    close: () => void pool.end()
+    // Этап 2: телеметрия очереди записи для /api/health (failed > 0 — сигнал «данные могли не сохраниться»).
+    writeHealth: () => ({
+      pending: queue.length,
+      failed: failures.length,
+      retries: retryCount,
+      lastFailedLabel,
+      lastRetryLabel
+    }),
+    // Этап 2: завершение дожидается очереди персистентности (в пределах ретраев), логирует
+    // несохранившееся и только затем закрывает пул соединений — сессии и сообщения не теряются
+    // из-за мгновенного pool.end() поверх непустой очереди.
+    close: async (): Promise<void> => {
+      try {
+        await drain();
+        if (failures.length > 0) {
+          console.error(`[storage:pg] close: не сохранено записей — ${failures.length} (${[...new Set(failures)].slice(0, 5).join("; ")})`);
+        }
+      } catch (e) {
+        logWriteError("close", e);
+      }
+      await pool.end();
+    }
   };
   return driver;
 }

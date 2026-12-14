@@ -610,6 +610,10 @@ export const avitoBlockSchema = z.object({
   userId: z.string().max(60),
   /** Флаг активности вебхука: true — URL подписан через POST /messenger/v3/webhook. */
   webhookEnabled: z.boolean().default(false),
+  /** Этап 2: токен входящего вебхука (hex 16–64, randomBytes-24 → hex-48) — обязательный
+   *  сегмент URL POST /api/webhooks/avito/<workspaceId>/<token>; хранится в зашифрованном
+   *  блоке секретов, наружу отдаётся только в составе URL для админа. */
+  webhookToken: z.string().max(64).optional(),
   /** Кэш OAuth2-токена (access_token + момент истечения, мс) — обновление за 5 минут до expiry. */
   tokenCache: z.object({ accessToken: z.string().max(600), expiresAt: z.number().int().positive() }).optional(),
   /** Дедуп входящих сообщений (ID сообщений Авито, последние 200) — идемпотентность вебхука. */

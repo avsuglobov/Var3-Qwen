@@ -21,7 +21,10 @@ import { membershipRoleCached } from "@/lib/server/workspaces";
  * с индивидуальной солью, использованный гасится, перевыпуск удаляет прежние.
  * Роли: viewer — только чтение (GET/HEAD), manager — всё, кроме админ-группы маршрутов,
  * admin — всё, включая /api/debug, /api/data/reset|import и управление пользователями.
- * Совместимость: при отсутствии блока auth в secrets.json API открыт (демо-режим и e2e);
+ * Совместимость: при отсутствии блока auth в secrets.json API открыт (демо-режим и e2e),
+ * но ТОЛЬКО вне production или при явном AIWS_ALLOW_OPEN_MODE=1 (этап 2, fail-closed):
+ * в production без настройки guard честно отвечает 503 — отсутствие auth-конфигурации
+ * больше не открывает бизнес-API;
  * блок с PIN-хэшем от этапов 15–17, но без пользователей — вход по PIN до создания админа
  * (POST /api/auth/bootstrap), после чего PIN-хэш удаляется. Промпт 1.1 (Этап 1): мультитенантность —
  * один инстанс обслуживает несколько компаний: сессия несёт активный workspaceId; bootstrap первого
@@ -356,6 +359,34 @@ const unauthorized = (): Response =>
   Response.json({ message: "Требуется вход — сессия не найдена или истекла" }, { status: 401 });
 
 /**
+ * Этап 2 (fail-closed): открытый режим (блока auth нет — всё без входа) разрешён ТОЛЬКО вне
+ * production (локальная разработка, юнит-тесты) или при явном AIWS_ALLOW_OPEN_MODE=1.
+ * Флаг-«0» запрещает открытый режим даже там, где он разрешён по умолчанию; значение кроме
+ * «1» (в том числе «0» и мусор) в production открытый режим не включает. Уже настроенная
+ * система флагом не ослабляется: при наличии блока auth доступ всегда по сессии.
+ */
+export function openModeAllowed(): boolean {
+  if (process.env.NODE_ENV !== "production") return process.env.AIWS_ALLOW_OPEN_MODE !== "0";
+  return process.env.AIWS_ALLOW_OPEN_MODE === "1";
+}
+
+/**
+ * Этап 2 (fail-closed): честный отказ для production при не настроенной авторизации —
+ * 503 вместо молчаливого открытого доступа. Служебные маршруты (/api/auth/status, вход,
+ * bootstrap, /api/health) этот guard не проходят и продолжают работать: гейт показывает
+ * экран первичной настройки.
+ */
+export function authNotConfiguredResponse(): Response {
+  return Response.json(
+    {
+      message:
+        "Авторизация не настроена — доступ к API закрыт (fail-closed). Выполните первичную настройку: первый администратор создаётся на экране входа (bootstrap)."
+    },
+    { status: 503 }
+  );
+}
+
+/**
  * Контекст API-запроса (Промпт 1.1): { userId, role, workspaceId } — рабочая роль ПОЛЬЗОВАТЕЛЯ
  * в активном workspace (membership-роль при наличии, иначе глобальная роль учётной записи).
  * null — открытый режим/нет сессии. Не устанавливает контекст хранилища — только читает.
@@ -382,7 +413,12 @@ export function apiContextOf(req: Request): { userId: string; role: Role; worksp
  * в workspace (workspace_members, admin/manager/viewer), без membership — глобальная роль.
  */
 export function guardApi(req: Request, required?: "admin" | "manager"): Response | null {
-  if (readAuthBlock() === null) return null; // открытый режим (демо и e2e): блока auth нет
+  if (readAuthBlock() === null) {
+    // Этап 2 (fail-closed): открытый режим — только вне production или с явным
+    // AIWS_ALLOW_OPEN_MODE=1; в production без настройки — честный 503, а не открытый API.
+    if (openModeAllowed()) return null;
+    return authNotConfiguredResponse();
+  }
   const ctx = sessionContextOf(req);
   if (!ctx) return unauthorized();
   const wsRole = ctx.workspaceId ? membershipRoleCached(ctx.workspaceId, ctx.user.id) : null;
@@ -410,7 +446,11 @@ export function guardApi(req: Request, required?: "admin" | "manager"): Response
  * список копий) идут вне данных арендаторов. Открытый режим (демо и e2e) — разрешено.
  */
 export function guardSystemApi(req: Request): Response | null {
-  if (readAuthBlock() === null) return null;
+  if (readAuthBlock() === null) {
+    // Этап 2 (fail-closed): как guardApi — без настройки авторизации в production 503.
+    if (openModeAllowed()) return null;
+    return authNotConfiguredResponse();
+  }
   const ctx = sessionContextOf(req);
   if (!ctx) return unauthorized();
   const wsRole = ctx.user ? membershipRoleCached(DEFAULT_WORKSPACE_ID, ctx.user.id) : null;
@@ -430,7 +470,9 @@ export function guardSystemApi(req: Request): Response | null {
  * режиме (демо и e2e) — "admin"; сессии нет — null. Не заменяет guardApi: только чтение роли.
  */
 export function sessionRole(req: Request): Role | null {
-  if (readAuthBlock() === null) return "admin";
+  // Этап 2 (fail-closed): в открытом режиме (демо и e2e) — "admin"; в production без
+  // настроенной авторизации роли НЕТ (null) — отсутствие auth-блока больше не даёт админа.
+  if (readAuthBlock() === null) return openModeAllowed() ? "admin" : null;
   return sessionContextOf(req)?.user.role ?? null;
 }
 

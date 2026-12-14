@@ -30,6 +30,10 @@ export interface StorageDriver extends StorageLike {
    * реализуют — бэкап JSON-снимка продолжает работать.
    */
   backup?(destPath: string): Promise<boolean>;
-  /** Освобождение ресурсов (закрыть соединение SQLite). */
-  close(): void;
+  /**
+   * Освобождение ресурсов (закрыть соединение SQLite). Этап 2: драйвер может вернуть
+   * Promise (PostgreSQL дожидается очереди персистентности перед pool.end()) — синхронные
+   * драйверы возвращают void, вызывающий код совместим с обоими вариантами.
+   */
+  close(): void | Promise<void>;
 }

@@ -511,10 +511,12 @@ export function useSendDigestNow() {
 /* ------------------------------------------------------------ Вход и пользователи (этап 18) */
 
 /** Состояние входа (открытый маршрут /api/auth/status): mode «open» — API открыт (демо/e2e),
- *  «pin» — миграция с PIN-установки, «users» — вход по логину/паролю; user — текущий вход.
- *  R4A: setupCodeRequired — создание первого администратора требует одноразовый код установки. */
+ *  «setup» — авторизация не настроена в production (fail-closed, этап 2): гейт показывает
+ *  форму первого администратора; «pin» — миграция с PIN-установки, «users» — вход по логину/паролю;
+ *  user — текущий вход. R4A: setupCodeRequired — создание первого администратора требует
+ *  одноразовый код установки. */
 export interface AuthStatus {
-  mode: "open" | "pin" | "users";
+  mode: "open" | "setup" | "pin" | "users";
   unlocked: boolean;
   user: { login: string; role: "admin" | "manager" | "viewer"; email?: string | null; timezone?: string | null } | null;
   setupCodeRequired?: boolean;

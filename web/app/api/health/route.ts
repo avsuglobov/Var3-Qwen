@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { masterKeySource } from "@/lib/server/crypto";
 
 /**
  * GET /api/health — признак живости процесса (этап 8): не касается хранилища,
@@ -7,6 +8,10 @@ import path from "node:path";
  * webhook-адаптера в e2e (реальная сеть не нужна). Этап 29: метрики эксплуатации —
  * uptime и память процесса, размер файлов .data (снимок, секреты, копии) через stat,
  * факт расписания бэкапов. Никаких секретов и содержимого данных — только числа.
+ * Этап 2: источник мастер-ключа (категория без значения) и, при AIWS_DB_DRIVER=postgres,
+ * телеметрия очереди записи {pending, failed, retries, lastFailedLabel, lastRetryLabel} —
+ * failed > 0 означает «данные могли не сохраниться» (сигнал для мониторинга); метки
+ * операций не содержат значений записей или секретов.
  */
 export async function GET() {
   const mem = process.memoryUsage();
@@ -36,8 +41,20 @@ export async function GET() {
   } catch {
     // каталог копий недоступен — метрика просто не заполнена
   }
+  let storage: { pending: number; failed: number; retries: number; lastFailedLabel: string | null; lastRetryLabel: string | null } | null = null;
+  if (process.env.AIWS_DB_DRIVER === "postgres" && process.env.DATABASE_URL?.trim()) {
+    try {
+      // Тот же синглтон, что у store.ts (globalThis-кэш): счётчики живой очереди процесса.
+      const { createPostgresDriverSingleton } = await import("@/lib/server/storage/postgres");
+      storage = createPostgresDriverSingleton(process.env.DATABASE_URL).writeHealth();
+    } catch {
+      storage = null; // телеметрия не должна ломать health-check
+    }
+  }
   return Response.json({
     ok: true,
+    masterKeySource: masterKeySource(),
+    ...(storage ? { storage } : {}),
     uptimeSec: Math.floor(process.uptime()),
     memory: { rssBytes: mem.rss, heapUsedBytes: mem.heapUsed },
     data: {

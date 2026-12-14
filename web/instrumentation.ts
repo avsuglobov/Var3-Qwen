@@ -15,10 +15,16 @@ export async function register(): Promise<void> {
     // production генерируется, печатается в консоль и пишется в .data/setup-token (0600).
     const { ensureSetupCode } = await import("@/lib/server/setup-token");
     ensureSetupCode();
-    // Промпт 1.1 (Шаг 2/3): политика мастер-ключа секретов — production без AIWS_MASTER_KEY
-    // получает чёткое предупреждение, AIWS_REQUIRE_MASTER_KEY=1 блокирует старт; затем
-    // автомиграция открытых/legacy файлов секретов (secrets.json и secrets-ws/*) в конверт
-    // {encrypted:true,v:1}, если ключ задан (работающая установка переводится при старте).
+    // Этап 2 (fail-closed): проверка обязательной production-конфигурации ДО миграции секретов —
+    // production без DATABASE_URL или с общеизвестным паролем БД не стартует (значения не выводятся).
+    const { assertProductionConfig } = await import("@/lib/server/production-config");
+    assertProductionConfig();
+    // Промпт 1.1 (Шаг 2/3) + этап 2 (fail-closed): политика мастер-ключа — production без
+    // AIWS_MASTER_KEY и без существующего master.key блокирует старт; существующий файловый
+    // ключ продолжает работать (совместимость, однократное предупреждение); AIWS_REQUIRE_MASTER_KEY=1
+    // блокирует старт в любом окружении; затем автомиграция открытых/legacy файлов секретов
+    // (secrets.json и secrets-ws/*) в конверт {encrypted:true,v:1}, если ключ задан
+    // (работающая установка переводится при старте).
     const { ensureMasterKeyPolicy } = await import("@/lib/server/crypto");
     ensureMasterKeyPolicy();
     try {
@@ -52,5 +58,9 @@ export async function register(): Promise<void> {
     // Волна 4 (Шаг 17): SMTP-дайджест сводки для администраторов (off/daily/weekly, тик раз в полчаса)
     const { startDigestScheduler } = await import("@/lib/server/notify/digest");
     startDigestScheduler();
+    // Этап 2 (надёжность записи): SIGTERM/SIGINT дожидают очереди персистентности
+    // (PostgreSQL write-behind) до завершения процесса — ограниченный таймаут, без зависаний.
+    const { installStorageFlushOnShutdown } = await import("@/lib/server/storage/shutdown");
+    installStorageFlushOnShutdown();
   }
 }
