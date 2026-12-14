@@ -382,7 +382,11 @@ function createPostgresDriver(url: string): StorageDriver & PostgresDriverExtra 
       const mirror = mirrorFor(ws); // зеркало фиксируется на момент записи (без ALS в очереди)
       const { snapshot, refs } = extractBlobs(v, putBlob);
       mirror.set(k, snapshot);
-      gcBlobs(ws, refs);
+      // GC blobs — ТОЛЬКО при записи снимка workspace (ключ `aiws-db-v2` / `aiws-db-v2@@ws:<id>`):
+      // список refs рассчитан по структуре снимка. Запись прочих ключей (настройки `aiws-pref:*`,
+      // флаги сбоя и т.п.) не содержит ссылок на вложения — раньше пустой refs выметал все blobs
+      // workspace (P0-1: обычная запись пользовательской настройки удаляла вложения).
+      if (k === STORAGE_KEY || k.startsWith(`${STORAGE_KEY}@@ws:`)) gcBlobs(ws, refs);
       enqueue({ label: `kv ${ws}/${k}`, run: flushKv(ws, k, mirror) });
     },
     removeItem: (k) => {
