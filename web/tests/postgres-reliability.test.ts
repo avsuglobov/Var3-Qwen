@@ -14,6 +14,17 @@ import { runWithWorkspace } from "@/lib/server/workspaces/context";
 
 const envRetry = { AIWS_PG_WRITE_RETRIES: "1", AIWS_PG_WRITE_RETRY_DELAY_MS: "10" };
 
+/* П-1 (fix): URL живого PostgreSQL захвачен ПРИ ЗАГРУЗКЕ МОДУЛЯ — до любых beforeEach/
+   afterEach. Раньше live-блок перечитывал process.env в момент выполнения, но afterEach
+   предыдущих юнит-кейсов уже удалял DATABASE_URL/TEST_DATABASE_URL → livePgUrl() возвращал
+   null, suite самовыключался и засчитывался как passed (в том числе в CI с живым PostgreSQL 16).
+   Паттерн как в postgres-tenancy.test.ts: захват на загрузке + TCP-проверка + describe.skipIf. */
+const LIVE_URL = process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL ?? "";
+/* AIWS_PG_LIVE_REQUIRED=1 (CI): живая БД обязательна — при недоступности шаг ПАДАЕТ,
+   зелёный CI при фактическом пропуске live-suite невозможен. Локально без флага —
+   честный видимый пропуск (skipped), как в postgres-tenancy. */
+const liveRequired = process.env.AIWS_PG_LIVE_REQUIRED === "1";
+
 let pgUrl: string | null = null;
 let closedPort = 0;
 let server: net.Server | null = null;
@@ -46,24 +57,30 @@ const reserveClosedPort = async (): Promise<number> => {
   return port;
 };
 
-/** Живой PostgreSQL из окружения (TEST_DATABASE_URL/DATABASE_URL); null — среды нет. */
-const livePgUrl = async (): Promise<string | null> => {
-  const url = process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL;
-  if (!url) return null;
-  // Быстрая проверка доступности: сервер может быть не поднят — suite честно пропускается.
-  const parsed = new URL(url);
+/** Живой PostgreSQL из окружения (TEST_DATABASE_URL/DATABASE_URL), захваченный при загрузке
+ *  модуля (П-1): TCP-проверка доступности; false — переменной нет или сервер не поднят. */
+const livePgReady = async (url: string): Promise<boolean> => {
+  if (!url) return false;
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return false;
+  }
   return await new Promise((resolve) => {
     const sock = net.connect(Number(parsed.port || 5432), parsed.hostname, () => {
       sock.destroy();
-      resolve(url);
+      resolve(true);
     });
-    sock.on("error", () => resolve(null));
+    sock.on("error", () => resolve(false));
     sock.setTimeout(1500, () => {
       sock.destroy();
-      resolve(null);
+      resolve(false);
     });
   });
 };
+
+const liveReady = await livePgReady(LIVE_URL);
 
 describe("ошибки записи и телеметрия (закрытый TCP-порт — реальный отказ)", () => {
   it("ошибка записи обнаруживается: flush() бросает честную ошибку, writeHealth показывает failed", async () => {
@@ -136,16 +153,30 @@ describe("ошибки записи и телеметрия (закрытый TC
   }, 15000);
 });
 
-describe("успешная запись (только с живым PostgreSQL)", () => {
+/* Live-suite (П-1): доступность решается на загрузке модуля по LIVE_URL — afterEach
+   юнит-кейсов больше не может самовыключить live-проверки. Пропуск виден как skipped
+   (а не «passed» с console.warn), при AIWS_PG_LIVE_REQUIRED=1 недоступность — ошибка. */
+if (!liveReady && liveRequired) {
+  describe("успешная запись (только с живым PostgreSQL)", () => {
+    it("живой PostgreSQL обязателен (AIWS_PG_LIVE_REQUIRED=1) — CI падает вместо пропуска", () => {
+      throw new Error(
+        LIVE_URL
+          ? "Живой PostgreSQL недоступен: TEST_DATABASE_URL/DATABASE_URL заданы, но сервер не отвечает — live-suite обязателен (AIWS_PG_LIVE_REQUIRED=1), пропуск недопустим"
+          : "Живой PostgreSQL не настроен: TEST_DATABASE_URL/DATABASE_URL не заданы — live-suite обязателен (AIWS_PG_LIVE_REQUIRED=1), пропуск недопустим"
+      );
+    });
+  });
+} else if (!liveReady) {
+  console.warn(
+    "[postgres-reliability] живой PostgreSQL недоступен (TEST_DATABASE_URL/DATABASE_URL) — live-suite пропущен и виден как skipped; юнит-тесты НЕ заменяют integration на реальной БД"
+  );
+}
+
+describe.skipIf(!liveReady)("успешная запись (только с живым PostgreSQL)", () => {
   it("запись сохраняется и читается после перезапуска драйвера; writeHealth без ошибок", async () => {
-    const url = await livePgUrl();
-    if (!url) {
-      console.warn("[postgres-reliability] живой PostgreSQL недоступен (TEST_DATABASE_URL/DATABASE_URL) — suite честно пропущен; юнит-тесты НЕ заменяют integration на реальной БД");
-      return;
-    }
     process.env.AIWS_DB_DRIVER = "postgres";
-    process.env.DATABASE_URL = url;
-    const driver = createPostgresDriverSingleton(url);
+    process.env.DATABASE_URL = LIVE_URL;
+    const driver = createPostgresDriverSingleton(LIVE_URL);
     await driver.whenReady();
     runWithWorkspace("default", () => driver.setItem("aiws-pg-rel-check", JSON.stringify({ at: Date.now(), value: "persisted" })));
     await driver.flush();
@@ -154,7 +185,7 @@ describe("успешная запись (только с живым PostgreSQL)"
     // Имитация перезапуска процесса: пул закрыт, синглтон сброшен, состояние читается из БД заново.
     await driver.close();
     delete (globalThis as unknown as { __aiwsPgDriver?: unknown }).__aiwsPgDriver;
-    const driver2 = createPostgresDriverSingleton(url);
+    const driver2 = createPostgresDriverSingleton(LIVE_URL);
     await driver2.whenReady();
     expect(driver2.getItem("aiws-pg-rel-check")).toContain("persisted");
     runWithWorkspace("default", () => driver2.removeItem("aiws-pg-rel-check"));
