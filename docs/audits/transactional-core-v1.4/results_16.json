@@ -1,0 +1,1671 @@
+{
+ "version": 16,
+ "rows": [
+  {
+   "id": "BASE-01",
+   "desc": "exact 59-table composition on PG16",
+   "pass_": true,
+   "expected": "['actor_context_keys', 'actor_context_nonces', 'actor_sessions', 'agents', 'ai_usage_ledger', 'analytics_grants', 'audit_events', 'blobs', 'calendar_events', 'channel_messages', 'contacts', 'conversations', 'document_attachments', 'documents', 'email_messages', 'integration_catalog', 'integration_cursors', 'integration_versions', 'invoice_status_history', 'invoices', 'knowledge_sources', 'lead_events', 'leads', 'message_attachments', 'messages', 'notification_recipients', 'notifications', 'operation_receipts', 'operations', 'operator_accounts', 'payment_operations', 'plan_versions', 'plans', 'projection_checkpoints', 'public_routes', 'recovery_log', 'search_documents', 'secret_references', 'snapshot_blob_refs', 'subscriptions', 'supply_offers', 'supply_requests', 'support_grants', 'tasks', 'tenant_control', 'tenant_integrations', 'tenant_memberships', 'tenants', 'transactional_inbox', 'transactional_outbox', 'usage_reservations', 'users', 'workflow_runs', 'workflows', 'workspace_control', 'workspace_memberships', 'workspace_settings', 'workspace_snapshots', 'workspaces']",
+   "actual": "['actor_context_keys', 'actor_context_nonces', 'actor_sessions', 'agents', 'ai_usage_ledger', 'analytics_grants', 'audit_events', 'blobs', 'calendar_events', 'channel_messages', 'contacts', 'conversations', 'document_attachments', 'documents', 'email_messages', 'integration_catalog', 'integration_cursors', 'integration_versions', 'invoice_status_history', 'invoices', 'knowledge_sources', 'lead_events', 'leads', 'message_attachments', 'messages', 'notification_recipients', 'notifications', 'operation_receipts', 'operations', 'operator_accounts', 'payment_operations', 'plan_versions', 'plans', 'projection_checkpoints', 'public_routes', 'recovery_log', 'search_documents', 'secret_references', 'snapshot_blob_refs', 'subscriptions', 'supply_offers', 'supply_requests', 'support_grants', 'tasks', 'tenant_control', 'tenant_integrations', 'tenant_memberships', 'tenants', 'transactional_inbox', 'transactional_outbox', 'usage_reservations', 'users', 'workflow_runs', 'workflows', 'workspace_control', 'workspace_memberships', 'workspace_settings', 'workspace_snapshots', 'workspaces']"
+  },
+  {
+   "id": "BASE-02",
+   "desc": "FK count matches the design source",
+   "pass_": true,
+   "expected": "130",
+   "actual": "130"
+  },
+  {
+   "id": "BASE-03",
+   "desc": "CHECK count matches the design source",
+   "pass_": true,
+   "expected": "99",
+   "actual": "99"
+  },
+  {
+   "id": "BASE-04",
+   "desc": "trigger count matches the design source",
+   "pass_": true,
+   "expected": "16",
+   "actual": "16"
+  },
+  {
+   "id": "BASE-05",
+   "desc": "tables without tenant_id are exactly the platform-global set",
+   "pass_": true,
+   "expected": "['actor_context_keys', 'actor_context_nonces', 'integration_catalog', 'integration_versions', 'operator_accounts', 'plan_versions', 'plans', 'projection_checkpoints', 'tenants', 'users']",
+   "actual": "['actor_context_keys', 'actor_context_nonces', 'integration_catalog', 'integration_versions', 'operator_accounts', 'plan_versions', 'plans', 'projection_checkpoints', 'tenants', 'users']"
+  },
+  {
+   "id": "BASE-06",
+   "desc": "FORCE RLS enabled on every app table",
+   "pass_": true,
+   "expected": "0",
+   "actual": "0"
+  },
+  {
+   "id": "RLS-01",
+   "desc": "no context -> 0 rows (fail closed)",
+   "pass_": true,
+   "expected": "0",
+   "actual": "0"
+  },
+  {
+   "id": "RLS-02",
+   "desc": "tenant A sees only its workspace A1 rows",
+   "pass_": true,
+   "expected": "2",
+   "actual": "2"
+  },
+  {
+   "id": "RLS-03",
+   "desc": "cross-tenant read (spoofed tenant B) -> 0 rows",
+   "pass_": true,
+   "expected": "0",
+   "actual": "0"
+  },
+  {
+   "id": "RLS-04",
+   "desc": "workspace membership required: admin of A1 sees 0 rows in A2",
+   "pass_": true,
+   "expected": "0",
+   "actual": "0"
+  },
+  {
+   "id": "RLS-05",
+   "desc": "viewer cannot widen to tenant scope",
+   "pass_": true,
+   "expected": "0",
+   "actual": "0"
+  },
+  {
+   "id": "RLS-06",
+   "desc": "tenant_admin tenant-scope sees A1+A2 (positive control)",
+   "pass_": true,
+   "expected": "3",
+   "actual": "3"
+  },
+  {
+   "id": "RLS-07",
+   "desc": "cross-tenant UPDATE invisible under ctx A1 (rowcount 0)",
+   "pass_": true,
+   "expected": "('ok', 0)",
+   "actual": "('ok', 0)"
+  },
+  {
+   "id": "RLS-08",
+   "desc": "cross-workspace UPDATE invisible under ctx A1 (rowcount 0)",
+   "pass_": true,
+   "expected": "('ok', 0)",
+   "actual": "('ok', 0)"
+  },
+  {
+   "id": "RLS-09",
+   "desc": "own-workspace UPDATE works (rowcount 1)",
+   "pass_": true,
+   "expected": "('ok', 1)",
+   "actual": "('ok', 1)"
+  },
+  {
+   "id": "RLS-10",
+   "desc": "INSERT into another tenant violates RLS WITH CHECK",
+   "pass_": true,
+   "expected": "('err', '42501')",
+   "actual": "('err', '42501')"
+  },
+  {
+   "id": "RLS-11",
+   "desc": "spoofed actor cannot see foreign user row",
+   "pass_": true,
+   "expected": "0",
+   "actual": "0"
+  },
+  {
+   "id": "RLS-12",
+   "desc": "self-update of privileged column (status) denied",
+   "pass_": true,
+   "expected": "('err', '42501')",
+   "actual": "('err', '42501')"
+  },
+  {
+   "id": "RLS-13",
+   "desc": "self-update of pass_hash denied",
+   "pass_": true,
+   "expected": "('err', '42501')",
+   "actual": "('err', '42501')"
+  },
+  {
+   "id": "RLS-14",
+   "desc": "password change with correct old hash allowed via definer fn",
+   "pass_": true,
+   "expected": "('ok', True)",
+   "actual": "('ok', True)"
+  },
+  {
+   "id": "RLS-15",
+   "desc": "comember read: admin sees co-member of same tenant",
+   "pass_": true,
+   "expected": "1",
+   "actual": "1"
+  },
+  {
+   "id": "RLS-16",
+   "desc": "comember read: user of tenant B cannot see tenant A user",
+   "pass_": true,
+   "expected": "0",
+   "actual": "0"
+  },
+  {
+   "id": "RLS-17",
+   "desc": "operator with NO grant row sees 0 rows",
+   "pass_": true,
+   "expected": "0",
+   "actual": "0"
+  },
+  {
+   "id": "RLS-18",
+   "desc": "identity is NOT taken from app.operator_id GUC (no grant -> 0 rows)",
+   "pass_": true,
+   "expected": "0",
+   "actual": "0"
+  },
+  {
+   "id": "RLS-19",
+   "desc": "issued but unapproved grant gives no access",
+   "pass_": true,
+   "expected": "0",
+   "actual": "0"
+  },
+  {
+   "id": "RLS-20",
+   "desc": "self-approval (approver == issuer) forbidden",
+   "pass_": true,
+   "expected": "('err', '23514')",
+   "actual": "('err', '23514')"
+  },
+  {
+   "id": "RLS-21",
+   "desc": "approved read grant -> operator reads granted workspace",
+   "pass_": true,
+   "expected": "2",
+   "actual": "2"
+  },
+  {
+   "id": "RLS-22",
+   "desc": "workspace grant does not open other workspace row",
+   "pass_": true,
+   "expected": "0",
+   "actual": "0"
+  },
+  {
+   "id": "RLS-23",
+   "desc": "grant on tenant A does not open tenant B row",
+   "pass_": true,
+   "expected": "0",
+   "actual": "0"
+  },
+  {
+   "id": "RLS-24",
+   "desc": "read-only grant cannot UPDATE business rows",
+   "pass_": true,
+   "expected": "('ok', 0)",
+   "actual": "('ok', 0)"
+  },
+  {
+   "id": "RLS-25",
+   "desc": "read_write grant allows UPDATE of business rows",
+   "pass_": true,
+   "expected": "('ok', 1)",
+   "actual": "('ok', 1)"
+  },
+  {
+   "id": "RLS-26",
+   "desc": "operator INSERT into business table denied (no policy)",
+   "pass_": true,
+   "expected": "('err', '42501')",
+   "actual": "('err', '42501')"
+  },
+  {
+   "id": "RLS-27",
+   "desc": "revoked grant closes access (rw grant g2 still covers A1)",
+   "pass_": true,
+   "expected": "2",
+   "actual": "2"
+  },
+  {
+   "id": "RLS-28",
+   "desc": "expired grant closes access",
+   "pass_": true,
+   "expected": "0",
+   "actual": "0"
+  },
+  {
+   "id": "RLS-29",
+   "desc": "operator INSERT of own grant denied",
+   "pass_": true,
+   "expected": "('err', '42501')",
+   "actual": "('err', '42501')"
+  },
+  {
+   "id": "RLS-30",
+   "desc": "operator UPDATE of grants denied (extends nothing)",
+   "pass_": true,
+   "expected": "('err', '42501')",
+   "actual": "('err', '42501')"
+  },
+  {
+   "id": "RLS-31",
+   "desc": "readonly role cannot SELECT client tables",
+   "pass_": true,
+   "expected": "('err', '42501')",
+   "actual": "('err', '42501')"
+  },
+  {
+   "id": "RLS-32",
+   "desc": "readonly may read platform catalog (plans)",
+   "pass_": true,
+   "expected": "True",
+   "actual": "True"
+  },
+  {
+   "id": "RLS-33",
+   "desc": "BI without analytics grant -> no aggregates",
+   "pass_": true,
+   "expected": "0",
+   "actual": "0"
+  },
+  {
+   "id": "RLS-34",
+   "desc": "BI with analytics grant -> aggregate visible",
+   "pass_": true,
+   "expected": "1",
+   "actual": "1"
+  },
+  {
+   "id": "RLS-35",
+   "desc": "analytics grant is tenant-scoped (B -> 0)",
+   "pass_": true,
+   "expected": "0",
+   "actual": "0"
+  },
+  {
+   "id": "RLS-36",
+   "desc": "revoked analytics grant closes aggregates",
+   "pass_": true,
+   "expected": "0",
+   "actual": "0"
+  },
+  {
+   "id": "RLS-37",
+   "desc": "operator role cannot execute grant-issue fn (no EXECUTE)",
+   "pass_": true,
+   "expected": "('err', '42501')",
+   "actual": "('err', '42501')"
+  },
+  {
+   "id": "RLS-38",
+   "desc": "unprivileged login cannot execute closed fn",
+   "pass_": true,
+   "expected": "('err', '42501')",
+   "actual": "('err', '42501')"
+  },
+  {
+   "id": "RLS-39",
+   "desc": "issue works without GUC: identity comes from trusted binding",
+   "pass_": true,
+   "expected": "('ok', ('180ca2bd-4cb6-4d42-bf39-f9827bff82e8',))",
+   "actual": "('ok', ('180ca2bd-4cb6-4d42-bf39-f9827bff82e8',))"
+  },
+  {
+   "id": "RLS-40",
+   "desc": "grant lifecycle audited (issued/approved/revoked)",
+   "pass_": true,
+   "expected": "True",
+   "actual": "True"
+  },
+  {
+   "id": "RLS-41",
+   "desc": "runtime cannot SET ROLE into privileged roles",
+   "pass_": true,
+   "expected": "aiws_migrator=42501|aiws_rls_helper=42501|aiws_grant_admin=42501",
+   "actual": "aiws_migrator=42501|aiws_rls_helper=42501|aiws_grant_admin=42501"
+  },
+  {
+   "id": "RLS-42",
+   "desc": "FORCE RLS on all app tables",
+   "pass_": true,
+   "expected": "True",
+   "actual": "True"
+  },
+  {
+   "id": "RLS-43",
+   "desc": "SET row_security=off does not bypass RLS",
+   "pass_": true,
+   "expected": "error 42501",
+   "actual": "error 42501"
+  },
+  {
+   "id": "RLS-44",
+   "desc": "viewer cannot raise own membership role (trigger)",
+   "pass_": true,
+   "expected": "('err', '42501')",
+   "actual": "('err', '42501')"
+  },
+  {
+   "id": "RLS-45",
+   "desc": "invited user accepts own invite (self-transition)",
+   "pass_": true,
+   "expected": "('ok', None)",
+   "actual": "('ok', None)"
+  },
+  {
+   "id": "OP-01",
+   "desc": "ws-only grant: tenants table hidden from operator (v1.2 leak fixed)",
+   "pass_": true,
+   "expected": "0",
+   "actual": "0"
+  },
+  {
+   "id": "OP-02",
+   "desc": "ws-only grant: tenant_memberships hidden from operator",
+   "pass_": true,
+   "expected": "0",
+   "actual": "0"
+  },
+  {
+   "id": "OP-03",
+   "desc": "ws-only grant: subscriptions hidden from operator",
+   "pass_": true,
+   "expected": "0",
+   "actual": "0"
+  },
+  {
+   "id": "OP-04",
+   "desc": "ws-only grant: operator still reads granted workspace contacts",
+   "pass_": true,
+   "expected": "2",
+   "actual": "2"
+  },
+  {
+   "id": "OP-05",
+   "desc": "tenant-wide grant: operator sees exactly its tenant row (content)",
+   "pass_": true,
+   "expected": "[('6e479d8e-786c-45a1-b456-d29e9c88c067', 'ta')]",
+   "actual": "[('6e479d8e-786c-45a1-b456-d29e9c88c067', 'ta')]"
+  },
+  {
+   "id": "OP-06",
+   "desc": "tenant-wide grant: tenant_memberships content = TA users only",
+   "pass_": true,
+   "expected": "['3a548466-1620-44b7-bd13-4765453c23a0', '3a90bb87-29a7-4b19-bdc9-0496665807a2', '84f4965a-3f9e-4c5b-8ae5-3bfdac7887bb']",
+   "actual": "['3a548466-1620-44b7-bd13-4765453c23a0', '3a90bb87-29a7-4b19-bdc9-0496665807a2', '84f4965a-3f9e-4c5b-8ae5-3bfdac7887bb']"
+  },
+  {
+   "id": "OP-07",
+   "desc": "tenant-wide grant: subscriptions of TA visible, TB absent",
+   "pass_": true,
+   "expected": "1",
+   "actual": "1"
+  },
+  {
+   "id": "OP-08",
+   "desc": "tenant-wide grant: contacts of TA (A1+A2) visible, TB not",
+   "pass_": true,
+   "expected": "3",
+   "actual": "3"
+  },
+  {
+   "id": "RLS-NULL-01",
+   "desc": "ws-A1-only grant does not open tenant-wide audit row",
+   "pass_": true,
+   "expected": "0",
+   "actual": "0"
+  },
+  {
+   "id": "RLS-NULL-02",
+   "desc": "tenant-wide grant opens tenant-wide audit row",
+   "pass_": true,
+   "expected": "1",
+   "actual": "1"
+  },
+  {
+   "id": "RLS-NULL-03",
+   "desc": "tenant-wide grant opens all TA workspace audit rows",
+   "pass_": true,
+   "expected": "2",
+   "actual": "2"
+  },
+  {
+   "id": "RLS-NULL-04",
+   "desc": "tenant-wide TA grant does not open TB audit rows",
+   "pass_": true,
+   "expected": "0",
+   "actual": "0"
+  },
+  {
+   "id": "SCOPE-01",
+   "desc": "tenant-wide read grant / tenant-wide row -> allowed",
+   "pass_": true,
+   "expected": "True",
+   "actual": "True"
+  },
+  {
+   "id": "SCOPE-02",
+   "desc": "tenant-wide read grant / workspace A1 row -> allowed",
+   "pass_": true,
+   "expected": "True",
+   "actual": "True"
+  },
+  {
+   "id": "SCOPE-03",
+   "desc": "tenant-wide read grant / workspace A2 row -> allowed",
+   "pass_": true,
+   "expected": "True",
+   "actual": "True"
+  },
+  {
+   "id": "SCOPE-04",
+   "desc": "tenant-wide read grant / other tenant row -> forbidden",
+   "pass_": true,
+   "expected": "False",
+   "actual": "False"
+  },
+  {
+   "id": "SCOPE-05",
+   "desc": "ws-A1 read grant / tenant-wide row -> forbidden",
+   "pass_": true,
+   "expected": "False",
+   "actual": "False"
+  },
+  {
+   "id": "SCOPE-06",
+   "desc": "ws-A1 read grant / workspace A1 row -> allowed",
+   "pass_": true,
+   "expected": "True",
+   "actual": "True"
+  },
+  {
+   "id": "SCOPE-07",
+   "desc": "ws-A1 read grant / workspace A2 row -> forbidden",
+   "pass_": true,
+   "expected": "False",
+   "actual": "False"
+  },
+  {
+   "id": "SCOPE-08",
+   "desc": "ws-A1 read grant / write request -> forbidden",
+   "pass_": true,
+   "expected": "False",
+   "actual": "False"
+  },
+  {
+   "id": "SCOPE-09",
+   "desc": "ws-A1 read_write grant / write own ws -> allowed",
+   "pass_": true,
+   "expected": "True",
+   "actual": "True"
+  },
+  {
+   "id": "SCOPE-10",
+   "desc": "ws-A1 read_write grant / write tenant-wide row -> forbidden",
+   "pass_": true,
+   "expected": "False",
+   "actual": "False"
+  },
+  {
+   "id": "SCOPE-11",
+   "desc": "ws-A1 read_write grant / write other ws -> forbidden",
+   "pass_": true,
+   "expected": "False",
+   "actual": "False"
+  },
+  {
+   "id": "SPOOF-01",
+   "desc": "spoofed app.operator_id does not widen RLS scope (still op1's grants)",
+   "pass_": true,
+   "expected": "3",
+   "actual": "3"
+  },
+  {
+   "id": "SPOOF-02",
+   "desc": "spoofed app.operator_id ignored: issuer stays trusted binding",
+   "pass_": true,
+   "expected": "180ca2bd-4cb6-4d42-bf39-f9827bff82e8",
+   "actual": "180ca2bd-4cb6-4d42-bf39-f9827bff82e8"
+  },
+  {
+   "id": "SPOOF-03",
+   "desc": "issuer recorded from trusted identity (GUC matches)",
+   "pass_": true,
+   "expected": "180ca2bd-4cb6-4d42-bf39-f9827bff82e8",
+   "actual": "180ca2bd-4cb6-4d42-bf39-f9827bff82e8"
+  },
+  {
+   "id": "SPOOF-04",
+   "desc": "revoked binding: lifecycle fn refused (no trusted identity)",
+   "pass_": true,
+   "expected": "('err', '42501')",
+   "actual": "('err', '42501')"
+  },
+  {
+   "id": "SPOOF-05",
+   "desc": "binding restored: lifecycle fn works again",
+   "pass_": true,
+   "expected": "('ok', (True,))",
+   "actual": "('ok', (True,))"
+  },
+  {
+   "id": "SPOOF-06",
+   "desc": "beneficiary (op3) cannot approve own grant",
+   "pass_": true,
+   "expected": "('err', '23514')",
+   "actual": "('err', '23514')"
+  },
+  {
+   "id": "SPOOF-07",
+   "desc": "operator cannot SET ROLE into aiws_grant_admin",
+   "pass_": true,
+   "expected": "42501",
+   "actual": "42501"
+  },
+  {
+   "id": "OP-09",
+   "desc": "ws-A1 grant: op4 sees exactly 2 TA A1 contacts (content)",
+   "pass_": true,
+   "expected": "2",
+   "actual": "2"
+  },
+  {
+   "id": "OP-10",
+   "desc": "ws-A1 grant: op4 sees no TA tenant row",
+   "pass_": true,
+   "expected": "0",
+   "actual": "0"
+  },
+  {
+   "id": "SD-01",
+   "desc": "search_path hijack does not affect helper functions",
+   "pass_": true,
+   "expected": "('ok', True)",
+   "actual": "('ok', True)"
+  },
+  {
+   "id": "SD-02",
+   "desc": "helper checks membership correctly (cross-tenant false)",
+   "pass_": true,
+   "expected": "('ok', False)",
+   "actual": "('ok', False)"
+  },
+  {
+   "id": "SD-03",
+   "desc": "pg_temp shadow table cannot fake operator binding (search_path order)",
+   "pass_": true,
+   "expected": "('ok', 'fe49e7be-60e7-4429-8cea-9d43fa880e79')",
+   "actual": "('ok', 'fe49e7be-60e7-4429-8cea-9d43fa880e79')"
+  },
+  {
+   "id": "ROLE-01",
+   "desc": "functional roles have the exact safe attribute set",
+   "pass_": true,
+   "expected": "{'aiws_migrator': 'False,True,False,False,False,False,-1,False', 'aiws_app': 'False,True,False,False,False,False,-1,False', 'aiws_readonly': 'False,True,False,False,False,False,-1,False', 'aiws_operator': 'False,True,False,False,False,False,-1,False', 'aiws_rls_helper': 'False,True,False,False,False,False,-1,True', 'aiws_grant_admin': 'False,True,False,False,False,False,-1,False'}",
+   "actual": "{'aiws_migrator': 'False,True,False,False,False,False,-1,False', 'aiws_app': 'False,True,False,False,False,False,-1,False', 'aiws_readonly': 'False,True,False,False,False,False,-1,False', 'aiws_operator': 'False,True,False,False,False,False,-1,False', 'aiws_rls_helper': 'False,True,False,False,False,False,-1,True', 'aiws_grant_admin': 'False,True,False,False,False,False,-1,False'}"
+  },
+  {
+   "id": "ROLE-02",
+   "desc": "no functional role is a member of another role",
+   "pass_": true,
+   "expected": "0",
+   "actual": "0"
+  },
+  {
+   "id": "ROLE-03",
+   "desc": "logins cannot SET ROLE into privileged roles",
+   "pass_": true,
+   "expected": "{'op': {'aiws_grant_admin': '42501', 'aiws_migrator': '42501', 'aiws_rls_helper': '42501'}, 'app': {'aiws_operator': '42501', 'aiws_migrator': '42501'}, 'ga': {'aiws_migrator': '42501', 'aiws_rls_helper': '42501'}}",
+   "actual": "{'op': {'aiws_grant_admin': '42501', 'aiws_migrator': '42501', 'aiws_rls_helper': '42501'}, 'app': {'aiws_operator': '42501', 'aiws_migrator': '42501'}, 'ga': {'aiws_migrator': '42501', 'aiws_rls_helper': '42501'}}"
+  },
+  {
+   "id": "ROLE-04",
+   "desc": "pre-existing dangerous role attributes are normalized by the script",
+   "pass_": true,
+   "expected": "(False, False, False, False)",
+   "actual": "(False, False, False, False)"
+  },
+  {
+   "id": "ROLE-05",
+   "desc": "pre-existing dangerous membership (readonly<-rls_helper) revoked",
+   "pass_": true,
+   "expected": "0",
+   "actual": "0"
+  },
+  {
+   "id": "GRANT-01",
+   "desc": "PUBLIC has zero table and function privileges in app",
+   "pass_": true,
+   "expected": "(0, 0)",
+   "actual": "(0, 0)"
+  },
+  {
+   "id": "GRANT-02",
+   "desc": "aiws_app has no access to control-plane tables",
+   "pass_": true,
+   "expected": "{'aiws_app/support_grants/SELECT': False, 'aiws_app/support_grants/INSERT': False, 'aiws_app/support_grants/UPDATE': False, 'aiws_app/support_grants/DELETE': False, 'aiws_app/analytics_grants/SELECT': False, 'aiws_app/analytics_grants/INSERT': False, 'aiws_app/analytics_grants/UPDATE': False, 'aiws_app/analytics_grants/DELETE': False, 'aiws_app/operator_accounts/SELECT': False, 'aiws_app/operator_accounts/INSERT': False, 'aiws_app/operator_accounts/UPDATE': False, 'aiws_app/operator_accounts/DELETE': False}",
+   "actual": "{'aiws_app/support_grants/SELECT': False, 'aiws_app/support_grants/INSERT': False, 'aiws_app/support_grants/UPDATE': False, 'aiws_app/support_grants/DELETE': False, 'aiws_app/analytics_grants/SELECT': False, 'aiws_app/analytics_grants/INSERT': False, 'aiws_app/analytics_grants/UPDATE': False, 'aiws_app/analytics_grants/DELETE': False, 'aiws_app/operator_accounts/SELECT': False, 'aiws_app/operator_accounts/INSERT': False, 'aiws_app/operator_accounts/UPDATE': False, 'aiws_app/operator_accounts/DELETE': False}"
+  },
+  {
+   "id": "GRANT-03",
+   "desc": "aiws_operator cannot DML grants or operator accounts",
+   "pass_": true,
+   "expected": "{'op/sg/INSERT': False, 'op/sg/UPDATE': False, 'op/sg/DELETE': False, 'op/ag/INSERT': False, 'op/ag/UPDATE': False, 'op/ag/DELETE': False, 'op/oa/UPDATE': False, 'op/oa/INSERT': False, 'op/oa/DELETE': False}",
+   "actual": "{'op/sg/INSERT': False, 'op/sg/UPDATE': False, 'op/sg/DELETE': False, 'op/ag/INSERT': False, 'op/ag/UPDATE': False, 'op/ag/DELETE': False, 'op/oa/UPDATE': False, 'op/oa/INSERT': False, 'op/oa/DELETE': False}"
+  },
+  {
+   "id": "GRANT-04",
+   "desc": "operator SELECT/UPDATE surface is grant-scoped by design",
+   "pass_": true,
+   "expected": "{'op/contacts/SELECT': True, 'op/contacts/UPDATE': True, 'op/contacts/INSERT': False, 'op/contacts/DELETE': False, 'op/invoices/UPDATE': True, 'op/operations/UPDATE': False}",
+   "actual": "{'op/contacts/SELECT': True, 'op/contacts/UPDATE': True, 'op/contacts/INSERT': False, 'op/contacts/DELETE': False, 'op/invoices/UPDATE': True, 'op/operations/UPDATE': False}"
+  },
+  {
+   "id": "GRANT-05",
+   "desc": "aiws_readonly: catalogs only, no client data",
+   "pass_": true,
+   "expected": "{'ro/plans/SELECT': True, 'ro/contacts/SELECT': False, 'ro/users/SELECT': False}",
+   "actual": "{'ro/plans/SELECT': True, 'ro/contacts/SELECT': False, 'ro/users/SELECT': False}"
+  },
+  {
+   "id": "GRANT-06",
+   "desc": "EXECUTE matrix for SECURITY DEFINER functions",
+   "pass_": true,
+   "expected": "{'issue/app_login': False, 'issue/op_login': False, 'issue/ga_login': True, 'approve/ga_login': True, 'approve/app_login': False, 'allows/op_login': True, 'allows/app_login': False, 'chpass/app_login': True, 'chpass/op_login': False, 'analytics/ro_login': True, 'analytics/app_login': False}",
+   "actual": "{'issue/app_login': False, 'issue/op_login': False, 'issue/ga_login': True, 'approve/ga_login': True, 'approve/app_login': False, 'allows/op_login': True, 'allows/app_login': False, 'chpass/app_login': True, 'chpass/op_login': False, 'analytics/ro_login': True, 'analytics/app_login': False}"
+  },
+  {
+   "id": "GRANT-07",
+   "desc": "column privileges: sensitive user columns not updatable by app",
+   "pass_": true,
+   "expected": "{'app/pass_hash/UPDATE': False, 'app/status/UPDATE': False, 'app/login/UPDATE': True, 'app/display_name/UPDATE': True, 'helper/pass_hash/UPDATE': True}",
+   "actual": "{'app/pass_hash/UPDATE': False, 'app/status/UPDATE': False, 'app/login/UPDATE': True, 'app/display_name/UPDATE': True, 'helper/pass_hash/UPDATE': True}"
+  },
+  {
+   "id": "MIGRATION-01",
+   "desc": "migrator INSERT (backfill) works under FORCE RLS without GUCs",
+   "pass_": true,
+   "expected": "('ok', 1)",
+   "actual": "('ok', 1)"
+  },
+  {
+   "id": "MIGRATION-02",
+   "desc": "migrator sees ALL rows (RLS USING(true) policy)",
+   "pass_": true,
+   "expected": "True",
+   "actual": "True"
+  },
+  {
+   "id": "MIGRATION-03",
+   "desc": "runtime aiws_app cannot create tables in app schema",
+   "pass_": true,
+   "expected": "42501",
+   "actual": "42501"
+  },
+  {
+   "id": "MIGRATION-04",
+   "desc": "migrator performs migration DDL (create/drop)",
+   "pass_": true,
+   "expected": "('ok', 'ok')",
+   "actual": "('ok', 'ok')"
+  },
+  {
+   "id": "MIGRATION-05",
+   "desc": "after backfill runtime scope is unchanged (RLS still enforced)",
+   "pass_": true,
+   "expected": "3",
+   "actual": "3"
+  },
+  {
+   "id": "TM-01",
+   "desc": "TX-1 registers operation (registered)",
+   "pass_": true,
+   "expected": "(True, 'registered')",
+   "actual": "(True, 'registered')"
+  },
+  {
+   "id": "TM-02",
+   "desc": "same key+hash -> same operation (no dup)",
+   "pass_": true,
+   "expected": "0a1c3985-d1ec-4977-bd86-136f92c1595b",
+   "actual": "0a1c3985-d1ec-4977-bd86-136f92c1595b"
+  },
+  {
+   "id": "TM-03",
+   "desc": "no duplicate row for same key",
+   "pass_": true,
+   "expected": "1",
+   "actual": "1"
+  },
+  {
+   "id": "TM-04",
+   "desc": "same key + different hash -> conflict detected",
+   "pass_": true,
+   "expected": "True",
+   "actual": "True"
+  },
+  {
+   "id": "TM-05",
+   "desc": "system-level operation registered independently",
+   "pass_": true,
+   "expected": "1",
+   "actual": "1"
+  },
+  {
+   "id": "TM-06",
+   "desc": "system-level dedup: second insert -> no new row",
+   "pass_": true,
+   "expected": "None",
+   "actual": "None"
+  },
+  {
+   "id": "TM-07",
+   "desc": "concurrent same-key TX-1: exactly one row",
+   "pass_": true,
+   "expected": "(1, 1)",
+   "actual": "(1, 1)"
+  },
+  {
+   "id": "TM-08",
+   "desc": "known ROLLBACK: durable status back to registered, no receipt",
+   "pass_": true,
+   "expected": "('registered', 0)",
+   "actual": "('registered', 0)"
+  },
+  {
+   "id": "TM-09",
+   "desc": "retry after known rollback commits with receipt",
+   "pass_": true,
+   "expected": "('committed', 1)",
+   "actual": "('committed', 1)"
+  },
+  {
+   "id": "TM-10",
+   "desc": "business effect applied exactly once",
+   "pass_": true,
+   "expected": "1",
+   "actual": "1"
+  },
+  {
+   "id": "TM-11",
+   "desc": "known COMMIT replay: stored result, no double effect",
+   "pass_": true,
+   "expected": "('committed', 'ok', 1)",
+   "actual": "('committed', 'ok', 1)"
+  },
+  {
+   "id": "TM-12",
+   "desc": "concurrent claims: single execution, loser cannot claim after commit",
+   "pass_": true,
+   "expected": "True",
+   "actual": "True"
+  },
+  {
+   "id": "TM-13",
+   "desc": "reconciliation waits/skips while executor runs; no double effect",
+   "pass_": true,
+   "expected": "True",
+   "actual": "True"
+  },
+  {
+   "id": "TM-14",
+   "desc": "illegal transition committed->registered rejected",
+   "pass_": true,
+   "expected": "23514",
+   "actual": "23514"
+  },
+  {
+   "id": "TM-15",
+   "desc": "illegal transition registered->committed rejected",
+   "pass_": true,
+   "expected": "23514",
+   "actual": "23514"
+  },
+  {
+   "id": "TM-16",
+   "desc": "illegal transition failed->executing rejected",
+   "pass_": true,
+   "expected": "23514",
+   "actual": "23514"
+  },
+  {
+   "id": "TM-17",
+   "desc": "attempt_count regression rejected",
+   "pass_": true,
+   "expected": "('err',)",
+   "actual": "('err',)"
+  },
+  {
+   "id": "TM-18",
+   "desc": "bounded re-arm failed->registered allowed",
+   "pass_": true,
+   "expected": "('ok', True)",
+   "actual": "('ok', True)"
+  },
+  {
+   "id": "TM-19",
+   "desc": "runtime DELETE of operations denied",
+   "pass_": true,
+   "expected": "('err', '42501')",
+   "actual": "('err', '42501')"
+  },
+  {
+   "id": "TM-20",
+   "desc": "receipt with foreign namespace rejected",
+   "pass_": true,
+   "expected": "23514",
+   "actual": "23514"
+  },
+  {
+   "id": "TM-21",
+   "desc": "receipt of another tenant rejected",
+   "pass_": true,
+   "expected": "23514",
+   "actual": "23514"
+  },
+  {
+   "id": "TM-22",
+   "desc": "receipt with foreign request_hash rejected",
+   "pass_": true,
+   "expected": "23514",
+   "actual": "23514"
+  },
+  {
+   "id": "TM-23",
+   "desc": "system-level receipt allowed and stored",
+   "pass_": true,
+   "expected": "('ok', 1)",
+   "actual": "('ok', 1)"
+  },
+  {
+   "id": "TM-24",
+   "desc": "duplicate system receipt rejected by partial UK",
+   "pass_": true,
+   "expected": "23505",
+   "actual": "23505"
+  },
+  {
+   "id": "TM-25",
+   "desc": "system receipt with foreign tenant rejected",
+   "pass_": true,
+   "expected": "23514",
+   "actual": "23514"
+  },
+  {
+   "id": "IDEMPOTENCY-01",
+   "desc": "duplicate idempotency key rejected by partial UK",
+   "pass_": true,
+   "expected": "23505",
+   "actual": "23505"
+  },
+  {
+   "id": "IDEMPOTENCY-02",
+   "desc": "same key different hash: no second op, stored hash differs (conflict)",
+   "pass_": true,
+   "expected": "(UUID('0875ad36-0ba5-4cef-9657-7999c1b67673'), False)",
+   "actual": "(UUID('0875ad36-0ba5-4cef-9657-7999c1b67673'), False)"
+  },
+  {
+   "id": "TM-UNKNOWN-01",
+   "desc": "connection drop before COMMIT: durable registered, no receipt, no effect",
+   "pass_": true,
+   "expected": "('registered', 0, 0)",
+   "actual": "('registered', 0, 0)"
+  },
+  {
+   "id": "TM-UNKNOWN-02",
+   "desc": "reconciliation after drop: committed, receipt, exactly one effect",
+   "pass_": true,
+   "expected": "('committed', 1, 1)",
+   "actual": "('committed', 1, 1)"
+  },
+  {
+   "id": "TM-RECOVERY-01",
+   "desc": "two concurrent reconciliation workers: exactly one claims and one effect",
+   "pass_": true,
+   "expected": "(1, 1, 'committed')",
+   "actual": "(1, 1, 'committed')"
+  },
+  {
+   "id": "TM-RECOVERY-02",
+   "desc": "reconciliation after completed TX-2: no new claim, no new effect",
+   "pass_": true,
+   "expected": "(None, 1)",
+   "actual": "(None, 1)"
+  },
+  {
+   "id": "TM-FENCE-01",
+   "desc": "stale claim is fenced: late worker blocked while running and after commit",
+   "pass_": true,
+   "expected": "True",
+   "actual": "True"
+  },
+  {
+   "id": "OUTBOX-01",
+   "desc": "aborted TX-2 leaves NO business row, event, audit or receipt",
+   "pass_": true,
+   "expected": "(0, 0, 0, 0)",
+   "actual": "(0, 0, 0, 0)"
+  },
+  {
+   "id": "OUTBOX-02",
+   "desc": "committed TX-2 stores business row + event + receipt atomically",
+   "pass_": true,
+   "expected": "(1, 1, 1, 'committed')",
+   "actual": "(1, 1, 1, 'committed')"
+  },
+  {
+   "id": "FK-01",
+   "desc": "operation tenant NULL + workspace set rejected by CHECK",
+   "pass_": true,
+   "expected": "23514",
+   "actual": "23514"
+  },
+  {
+   "id": "FK-02",
+   "desc": "inbox cannot attach cross-tenant operation",
+   "pass_": true,
+   "expected": "23514",
+   "actual": "23514"
+  },
+  {
+   "id": "FK-03",
+   "desc": "inbox cannot attach operation of another workspace (same tenant)",
+   "pass_": true,
+   "expected": "23514",
+   "actual": "23514"
+  },
+  {
+   "id": "FK-04",
+   "desc": "outbox cannot attach cross-tenant operation",
+   "pass_": true,
+   "expected": "23514",
+   "actual": "23514"
+  },
+  {
+   "id": "FK-05",
+   "desc": "ledger cannot reference cross-tenant reservation",
+   "pass_": true,
+   "expected": "23514",
+   "actual": "23514"
+  },
+  {
+   "id": "FK-06",
+   "desc": "ledger cannot reference reservation of another workspace",
+   "pass_": true,
+   "expected": "23514",
+   "actual": "23514"
+  },
+  {
+   "id": "FK-07",
+   "desc": "payment op cannot attach cross-tenant inbox event",
+   "pass_": true,
+   "expected": "23503",
+   "actual": "23503"
+  },
+  {
+   "id": "FK-08",
+   "desc": "workspace without existing tenant rejected",
+   "pass_": true,
+   "expected": "23503",
+   "actual": "23503"
+  },
+  {
+   "id": "FK-09",
+   "desc": "workspace/tenant pair mismatch rejected (composite FK)",
+   "pass_": true,
+   "expected": "23503",
+   "actual": "23503"
+  },
+  {
+   "id": "FK-10",
+   "desc": "snapshot ref cannot cross workspace",
+   "pass_": true,
+   "expected": "23503",
+   "actual": "23503"
+  },
+  {
+   "id": "FK-11",
+   "desc": "support grant cannot reference workspace of another tenant (v1.3 composite FK)",
+   "pass_": true,
+   "expected": "23503",
+   "actual": "23503"
+  },
+  {
+   "id": "FK-12",
+   "desc": "lead cannot reference contact of another tenant",
+   "pass_": true,
+   "expected": "23503",
+   "actual": "23503"
+  },
+  {
+   "id": "FK-13",
+   "desc": "conversation cannot reference lead of another workspace",
+   "pass_": true,
+   "expected": "23503",
+   "actual": "23503"
+  },
+  {
+   "id": "FK-14",
+   "desc": "payment op cannot reference invoice of another tenant",
+   "pass_": true,
+   "expected": "23503",
+   "actual": "23503"
+  },
+  {
+   "id": "FK-15",
+   "desc": "ledger of B cannot reference reservation of A (guard)",
+   "pass_": true,
+   "expected": "23514",
+   "actual": "23514"
+  },
+  {
+   "id": "FK-16",
+   "desc": "payment op of A cannot reference invoice of B (composite FK)",
+   "pass_": true,
+   "expected": "23503",
+   "actual": "23503"
+  },
+  {
+   "id": "DELETE-01",
+   "desc": "parent op delete: inbox survives, scope kept, ref NULL",
+   "pass_": true,
+   "expected": "('6e479d8e-786c-45a1-b456-d29e9c88c067', '8aa748f4-bf93-43cf-a80e-316ef0082979', None)",
+   "actual": "('6e479d8e-786c-45a1-b456-d29e9c88c067', '8aa748f4-bf93-43cf-a80e-316ef0082979', None)"
+  },
+  {
+   "id": "DELETE-02",
+   "desc": "parent op delete: outbox survives, scope kept, ref NULL",
+   "pass_": true,
+   "expected": "('6e479d8e-786c-45a1-b456-d29e9c88c067', '8aa748f4-bf93-43cf-a80e-316ef0082979', None)",
+   "actual": "('6e479d8e-786c-45a1-b456-d29e9c88c067', '8aa748f4-bf93-43cf-a80e-316ef0082979', None)"
+  },
+  {
+   "id": "DELETE-03",
+   "desc": "contact delete: lead survives, tenant/ws kept, contact_id NULL",
+   "pass_": true,
+   "expected": "('6e479d8e-786c-45a1-b456-d29e9c88c067', '8aa748f4-bf93-43cf-a80e-316ef0082979', None)",
+   "actual": "('6e479d8e-786c-45a1-b456-d29e9c88c067', '8aa748f4-bf93-43cf-a80e-316ef0082979', None)"
+  },
+  {
+   "id": "DELETE-04",
+   "desc": "agent delete: lead survives, tenant/ws kept, agent_id NULL",
+   "pass_": true,
+   "expected": "('6e479d8e-786c-45a1-b456-d29e9c88c067', '8aa748f4-bf93-43cf-a80e-316ef0082979', None)",
+   "actual": "('6e479d8e-786c-45a1-b456-d29e9c88c067', '8aa748f4-bf93-43cf-a80e-316ef0082979', None)"
+  },
+  {
+   "id": "DELETE-05",
+   "desc": "contact delete: conversation survives, contact_id NULL, scope kept",
+   "pass_": true,
+   "expected": "('6e479d8e-786c-45a1-b456-d29e9c88c067', '8aa748f4-bf93-43cf-a80e-316ef0082979', None)",
+   "actual": "('6e479d8e-786c-45a1-b456-d29e9c88c067', '8aa748f4-bf93-43cf-a80e-316ef0082979', None)"
+  },
+  {
+   "id": "DELETE-06",
+   "desc": "lead delete: conversation survives, lead_id NULL, scope kept",
+   "pass_": true,
+   "expected": "('6e479d8e-786c-45a1-b456-d29e9c88c067', '8aa748f4-bf93-43cf-a80e-316ef0082979', None)",
+   "actual": "('6e479d8e-786c-45a1-b456-d29e9c88c067', '8aa748f4-bf93-43cf-a80e-316ef0082979', None)"
+  },
+  {
+   "id": "DELETE-07",
+   "desc": "agent delete: conversation survives, agent_id NULL, scope kept",
+   "pass_": true,
+   "expected": "('6e479d8e-786c-45a1-b456-d29e9c88c067', '8aa748f4-bf93-43cf-a80e-316ef0082979', None)",
+   "actual": "('6e479d8e-786c-45a1-b456-d29e9c88c067', '8aa748f4-bf93-43cf-a80e-316ef0082979', None)"
+  },
+  {
+   "id": "DELETE-08",
+   "desc": "lead delete: document survives, lead_id NULL, scope kept",
+   "pass_": true,
+   "expected": "('6e479d8e-786c-45a1-b456-d29e9c88c067', '8aa748f4-bf93-43cf-a80e-316ef0082979', None)",
+   "actual": "('6e479d8e-786c-45a1-b456-d29e9c88c067', '8aa748f4-bf93-43cf-a80e-316ef0082979', None)"
+  },
+  {
+   "id": "DELETE-09",
+   "desc": "lead delete: email_message survives, lead_id NULL, scope kept",
+   "pass_": true,
+   "expected": "('6e479d8e-786c-45a1-b456-d29e9c88c067', '8aa748f4-bf93-43cf-a80e-316ef0082979', None)",
+   "actual": "('6e479d8e-786c-45a1-b456-d29e9c88c067', '8aa748f4-bf93-43cf-a80e-316ef0082979', None)"
+  },
+  {
+   "id": "DELETE-10",
+   "desc": "lead delete: channel_message survives, lead_id NULL, scope kept",
+   "pass_": true,
+   "expected": "('6e479d8e-786c-45a1-b456-d29e9c88c067', '8aa748f4-bf93-43cf-a80e-316ef0082979', None)",
+   "actual": "('6e479d8e-786c-45a1-b456-d29e9c88c067', '8aa748f4-bf93-43cf-a80e-316ef0082979', None)"
+  },
+  {
+   "id": "DELETE-11",
+   "desc": "conversation delete: channel_message survives, conversation_id NULL",
+   "pass_": true,
+   "expected": "('6e479d8e-786c-45a1-b456-d29e9c88c067', '8aa748f4-bf93-43cf-a80e-316ef0082979', None)",
+   "actual": "('6e479d8e-786c-45a1-b456-d29e9c88c067', '8aa748f4-bf93-43cf-a80e-316ef0082979', None)"
+  },
+  {
+   "id": "DELETE-12",
+   "desc": "lead delete: invoice survives, lead_id NULL, scope kept",
+   "pass_": true,
+   "expected": "('6e479d8e-786c-45a1-b456-d29e9c88c067', '8aa748f4-bf93-43cf-a80e-316ef0082979', None)",
+   "actual": "('6e479d8e-786c-45a1-b456-d29e9c88c067', '8aa748f4-bf93-43cf-a80e-316ef0082979', None)"
+  },
+  {
+   "id": "DELETE-13",
+   "desc": "append-only ledger: reservation delete rejected (23503) while referenced; both rows intact",
+   "pass_": true,
+   "expected": "('23503', ('6e479d8e-786c-45a1-b456-d29e9c88c067', 'ea2911ab-96c0-4a4f-8e35-e13d6762013f'), 1)",
+   "actual": "('23503', ('6e479d8e-786c-45a1-b456-d29e9c88c067', 'ea2911ab-96c0-4a4f-8e35-e13d6762013f'), 1)"
+  },
+  {
+   "id": "DELETE-14",
+   "desc": "inbox event delete: payment op survives, tenant kept, inbox_event_id NULL",
+   "pass_": true,
+   "expected": "('6e479d8e-786c-45a1-b456-d29e9c88c067', None)",
+   "actual": "('6e479d8e-786c-45a1-b456-d29e9c88c067', None)"
+  },
+  {
+   "id": "ACT-01",
+   "desc": "forged signature rejected (42501)",
+   "pass_": true,
+   "expected": "('err', '42501')",
+   "actual": "('err', '42501')"
+  },
+  {
+   "id": "ACT-02",
+   "desc": "nonce replay rejected (42501)",
+   "pass_": true,
+   "expected": "('err', '42501')",
+   "actual": "('err', '42501')"
+  },
+  {
+   "id": "ACT-03",
+   "desc": "expired context rejected (42501)",
+   "pass_": true,
+   "expected": "('err', '42501')",
+   "actual": "('err', '42501')"
+  },
+  {
+   "id": "ACT-04",
+   "desc": "context beyond max TTL rejected (42501)",
+   "pass_": true,
+   "expected": "('err', '42501')",
+   "actual": "('err', '42501')"
+  },
+  {
+   "id": "ACT-05",
+   "desc": "unknown signing key rejected (42501)",
+   "pass_": true,
+   "expected": "('err', '42501')",
+   "actual": "('err', '42501')"
+  },
+  {
+   "id": "ACT-06",
+   "desc": "set_config GUC spoof has NO effect on visibility",
+   "pass_": true,
+   "expected": "(10, 10)",
+   "actual": "(10, 10)"
+  },
+  {
+   "id": "ACT-07",
+   "desc": "runtime cannot mint a context for another user (no secret)",
+   "pass_": true,
+   "expected": "('err', '42501')",
+   "actual": "('err', '42501')"
+  },
+  {
+   "id": "ACT-08",
+   "desc": "viewer cannot escalate via GUC spoof (visibility unchanged)",
+   "pass_": true,
+   "expected": "(10, 10)",
+   "actual": "(10, 10)"
+  },
+  {
+   "id": "ACT-09",
+   "desc": "invited (not activated) member sees no tenant data",
+   "pass_": true,
+   "expected": "0",
+   "actual": "0"
+  },
+  {
+   "id": "ACT-10",
+   "desc": "suspended membership loses access immediately (durable re-check)",
+   "pass_": true,
+   "expected": "0",
+   "actual": "0"
+  },
+  {
+   "id": "ACT-11",
+   "desc": "multi-tenant user: context tenant pins visibility",
+   "pass_": true,
+   "expected": "(10, 1)",
+   "actual": "(10, 1)"
+  },
+  {
+   "id": "ACT-12",
+   "desc": "session isolation: another session has no context",
+   "pass_": true,
+   "expected": "(None,)",
+   "actual": "(None,)"
+  },
+  {
+   "id": "ACT-13",
+   "desc": "clear: fn_actor_session_clear drops the context (fail closed)",
+   "pass_": true,
+   "expected": "0",
+   "actual": "0"
+  },
+  {
+   "id": "ACT-14",
+   "desc": "signing key table is invisible to runtime",
+   "pass_": true,
+   "expected": "('err', '42501')",
+   "actual": "('err', '42501')"
+  },
+  {
+   "id": "ACT-15",
+   "desc": "runtime cannot INSERT session rows directly",
+   "pass_": true,
+   "expected": "('err', '42501')",
+   "actual": "('err', '42501')"
+  },
+  {
+   "id": "ACT-16",
+   "desc": "fn_operator_establish refused without trusted binding (app login)",
+   "pass_": true,
+   "expected": "('err', '42501')",
+   "actual": "('err', '42501')"
+  },
+  {
+   "id": "ACT-17",
+   "desc": "operator without grant sees nothing even with context",
+   "pass_": true,
+   "expected": "0",
+   "actual": "0"
+  },
+  {
+   "id": "ACT-18",
+   "desc": "operator context + approved tenant-wide grant opens the tenant",
+   "pass_": true,
+   "expected": "11",
+   "actual": "11"
+  },
+  {
+   "id": "SGR-01",
+   "desc": "no grant -> operator sees nothing",
+   "pass_": true,
+   "expected": "0",
+   "actual": "0"
+  },
+  {
+   "id": "SGR-02",
+   "desc": "issued but NOT approved -> still no access",
+   "pass_": true,
+   "expected": "0",
+   "actual": "0"
+  },
+  {
+   "id": "SGR-03",
+   "desc": "self-approval by issuer forbidden (23514)",
+   "pass_": true,
+   "expected": "('err', '23514')",
+   "actual": "('err', '23514')"
+  },
+  {
+   "id": "SGR-04",
+   "desc": "beneficiary (op3, grant-admin) cannot approve own grant (23514)",
+   "pass_": true,
+   "expected": "('err', '23514')",
+   "actual": "('err', '23514')"
+  },
+  {
+   "id": "SGR-05",
+   "desc": "approved by a DIFFERENT grant-admin -> access appears",
+   "pass_": true,
+   "expected": "10",
+   "actual": "10"
+  },
+  {
+   "id": "SGR-06",
+   "desc": "workspace grant does NOT open another workspace",
+   "pass_": true,
+   "expected": "0",
+   "actual": "0"
+  },
+  {
+   "id": "SGR-07",
+   "desc": "READ grant cannot WRITE (UPDATE hidden by RLS: 0 rows)",
+   "pass_": true,
+   "expected": "('ok', None)",
+   "actual": "('ok', None)"
+  },
+  {
+   "id": "SGR-08",
+   "desc": "revoke the single valid grant -> access disappears",
+   "pass_": true,
+   "expected": "0",
+   "actual": "0"
+  },
+  {
+   "id": "SGR-09",
+   "desc": "re-approve of a REVOKED grant is forbidden (23514)",
+   "pass_": true,
+   "expected": "('err', '23514')",
+   "actual": "('err', '23514')"
+  },
+  {
+   "id": "SGR-10",
+   "desc": "second revoke is a no-op (false), access not restored",
+   "pass_": true,
+   "expected": "(False, 0)",
+   "actual": "(False, 0)"
+  },
+  {
+   "id": "SGR-11",
+   "desc": "grant effective right after approve (control)",
+   "pass_": true,
+   "expected": "True",
+   "actual": "True"
+  },
+  {
+   "id": "SGR-12",
+   "desc": "expired single grant -> access disappears",
+   "pass_": true,
+   "expected": "0",
+   "actual": "0"
+  },
+  {
+   "id": "SGR-13",
+   "desc": "operator cannot INSERT grant rows via DML (42501)",
+   "pass_": true,
+   "expected": "('err', '42501')",
+   "actual": "('err', '42501')"
+  },
+  {
+   "id": "SGR-14",
+   "desc": "dual control: approver != issuer != beneficiary enforced",
+   "pass_": true,
+   "expected": "('err', '23514')",
+   "actual": "('err', '23514')"
+  },
+  {
+   "id": "SGR-15",
+   "desc": "concurrent approve/revoke race: final state revoked, grant never effective",
+   "pass_": true,
+   "expected": "(True, False, False, True)",
+   "actual": "(True, False, False, True)"
+  },
+  {
+   "id": "IMM-00",
+   "desc": "operation committed for immutability tests",
+   "pass_": true,
+   "expected": "('committed', 1)",
+   "actual": "('committed', 1)"
+  },
+  {
+   "id": "IMM-01",
+   "desc": "committed operation: UPDATE tenant_id forbidden",
+   "pass_": true,
+   "expected": "('err', '23514')",
+   "actual": "('err', '23514')"
+  },
+  {
+   "id": "IMM-02",
+   "desc": "committed operation: UPDATE workspace_id forbidden",
+   "pass_": true,
+   "expected": "('err', '23514')",
+   "actual": "('err', '23514')"
+  },
+  {
+   "id": "IMM-03",
+   "desc": "committed operation: UPDATE command_namespace forbidden",
+   "pass_": true,
+   "expected": "('err', '23514')",
+   "actual": "('err', '23514')"
+  },
+  {
+   "id": "IMM-04",
+   "desc": "committed operation: UPDATE idempotency_key forbidden",
+   "pass_": true,
+   "expected": "('err', '23514')",
+   "actual": "('err', '23514')"
+  },
+  {
+   "id": "IMM-05",
+   "desc": "committed operation: UPDATE request_hash forbidden",
+   "pass_": true,
+   "expected": "('err', '23514')",
+   "actual": "('err', '23514')"
+  },
+  {
+   "id": "IMM-06",
+   "desc": "committed operation: UPDATE status forbidden",
+   "pass_": true,
+   "expected": "('err', '23514')",
+   "actual": "('err', '23514')"
+  },
+  {
+   "id": "IMM-07",
+   "desc": "committed operation: UPDATE attempt_count forbidden",
+   "pass_": true,
+   "expected": "('err', '23514')",
+   "actual": "('err', '23514')"
+  },
+  {
+   "id": "IMM-08",
+   "desc": "committed operation: UPDATE registered_at forbidden",
+   "pass_": true,
+   "expected": "('err', '23514')",
+   "actual": "('err', '23514')"
+  },
+  {
+   "id": "IMM-09",
+   "desc": "committed operation: UPDATE last_attempt_at forbidden",
+   "pass_": true,
+   "expected": "('err', '23514')",
+   "actual": "('err', '23514')"
+  },
+  {
+   "id": "IMM-10",
+   "desc": "committed operation: UPDATE committed_at forbidden",
+   "pass_": true,
+   "expected": "('err', '23514')",
+   "actual": "('err', '23514')"
+  },
+  {
+   "id": "IMM-11",
+   "desc": "committed operation: UPDATE resolved_at forbidden",
+   "pass_": true,
+   "expected": "('err', '23514')",
+   "actual": "('err', '23514')"
+  },
+  {
+   "id": "IMM-12",
+   "desc": "receipt is append-only: UPDATE refused (42501 grant / 23514 trigger)",
+   "pass_": true,
+   "expected": "('err', '42501')",
+   "actual": "('err', '42501')"
+  },
+  {
+   "id": "IMM-13",
+   "desc": "receipt is append-only: DELETE refused (42501 grant / 23514 trigger)",
+   "pass_": true,
+   "expected": "('err', '42501')",
+   "actual": "('err', '42501')"
+  },
+  {
+   "id": "SM-01",
+   "desc": "same-status UPDATE cannot change attempt_count",
+   "pass_": true,
+   "expected": "('err', '23514')",
+   "actual": "('err', '23514')"
+  },
+  {
+   "id": "SM-02",
+   "desc": "claim WITHOUT attempt increment is forbidden",
+   "pass_": true,
+   "expected": "('err', '23514')",
+   "actual": "('err', '23514')"
+  },
+  {
+   "id": "SM-03",
+   "desc": "claim WITH double increment (+2) is forbidden",
+   "pass_": true,
+   "expected": "('err', '23514')",
+   "actual": "('err', '23514')"
+  },
+  {
+   "id": "SM-04",
+   "desc": "non-claim transition cannot change attempt_count",
+   "pass_": true,
+   "expected": "('err', '23514')",
+   "actual": "('err', '23514')"
+  },
+  {
+   "id": "SM-05",
+   "desc": "re-arm -> retry increments attempt exactly once (total 1)",
+   "pass_": true,
+   "expected": "1",
+   "actual": "1"
+  },
+  {
+   "id": "SM-06",
+   "desc": "retry after failed re-arm commits (receipt exists)",
+   "pass_": true,
+   "expected": "('committed', 1)",
+   "actual": "('committed', 1)"
+  },
+  {
+   "id": "OWN-01",
+   "desc": "tenant integration: version of ANOTHER integration refused (23503)",
+   "pass_": true,
+   "expected": "('err', '23503')",
+   "actual": "('err', '23503')"
+  },
+  {
+   "id": "OWN-02",
+   "desc": "tenant integration: matching version accepted",
+   "pass_": true,
+   "expected": "1",
+   "actual": "1"
+  },
+  {
+   "id": "OWN-03",
+   "desc": "notification recipient of ANOTHER tenant refused (trigger 23514)",
+   "pass_": true,
+   "expected": "('err', '23514')",
+   "actual": "('err', '23514')"
+  },
+  {
+   "id": "OWN-04",
+   "desc": "recipient: same tenant but NO workspace membership refused (trigger 23514)",
+   "pass_": true,
+   "expected": "('err', '23514')",
+   "actual": "('err', '23514')"
+  },
+  {
+   "id": "OWN-05",
+   "desc": "recipient with SUSPENDED workspace membership refused",
+   "pass_": true,
+   "expected": "('err', '23514')",
+   "actual": "('err', '23514')"
+  },
+  {
+   "id": "OWN-06",
+   "desc": "recipient with active tenant+workspace membership accepted",
+   "pass_": true,
+   "expected": "1",
+   "actual": "1"
+  },
+  {
+   "id": "OWN-07",
+   "desc": "task assignee of ANOTHER tenant refused",
+   "pass_": true,
+   "expected": "('err', '23514')",
+   "actual": "('err', '23514')"
+  },
+  {
+   "id": "OWN-08",
+   "desc": "task assignee without workspace membership refused",
+   "pass_": true,
+   "expected": "('err', '23514')",
+   "actual": "('err', '23514')"
+  },
+  {
+   "id": "OWN-09",
+   "desc": "task assignee with active workspace membership accepted",
+   "pass_": true,
+   "expected": "1",
+   "actual": "1"
+  },
+  {
+   "id": "OWN-10",
+   "desc": "calendar assignee of ANOTHER tenant refused",
+   "pass_": true,
+   "expected": "('err', '23514')",
+   "actual": "('err', '23514')"
+  },
+  {
+   "id": "OWN-11",
+   "desc": "usage reservation: user of ANOTHER tenant refused",
+   "pass_": true,
+   "expected": "('err', '23514')",
+   "actual": "('err', '23514')"
+  },
+  {
+   "id": "OWN-12",
+   "desc": "usage reservation: system row without user accepted",
+   "pass_": true,
+   "expected": "1",
+   "actual": "1"
+  },
+  {
+   "id": "OWN-13",
+   "desc": "AI usage ledger: user of ANOTHER tenant refused",
+   "pass_": true,
+   "expected": "('err', '23514')",
+   "actual": "('err', '23514')"
+  },
+  {
+   "id": "OWN-14",
+   "desc": "AI usage ledger: active tenant member accepted",
+   "pass_": true,
+   "expected": "1",
+   "actual": "1"
+  },
+  {
+   "id": "UNK-01",
+   "desc": "Unknown COMMIT: client lost the response; receipt proves outcome; replay has no double effect",
+   "pass_": true,
+   "expected": "('committed', 1, 1, UUID('4f341f3f-dbe4-4839-9665-a58a0e8d53a2'))",
+   "actual": "('committed', 1, 1, UUID('4f341f3f-dbe4-4839-9665-a58a0e8d53a2'))"
+  },
+  {
+   "id": "REPEAT-01",
+   "desc": "security re-run leaves the FULL security snapshot unchanged",
+   "pass_": true,
+   "expected": "f9698c0ec58f4d1467a8a68c38459822",
+   "actual": "f9698c0ec58f4d1467a8a68c38459822"
+  },
+  {
+   "id": "REPEAT-02",
+   "desc": "drift repaired: extra grants/memberships/attrs/PUBLIC removed",
+   "pass_": true,
+   "expected": "(False, False, 0, 0, False, False, 0)",
+   "actual": "(False, False, 0, 0, False, False, 0)"
+  },
+  {
+   "id": "REPEAT-03",
+   "desc": "after drift repair the snapshot matches the approved contract",
+   "pass_": true,
+   "expected": "f9698c0ec58f4d1467a8a68c38459822",
+   "actual": "f9698c0ec58f4d1467a8a68c38459822"
+  }
+ ]
+}
