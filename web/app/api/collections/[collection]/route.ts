@@ -1,0 +1,58 @@
+import type { CollectionName, Lead, ItemOf } from "@/lib/schemas";
+import { emitEvent } from "@/lib/server/events/bus";
+import { errorResponse, readJsonBody } from "@/lib/server/store";
+import { repoOf } from "@/lib/server/routes";
+import { guardApi } from "@/lib/server/auth";
+import { logAudit } from "@/lib/server/audit-log";
+import type { Agent } from "@/lib/schemas";
+
+type Ctx = { params: Promise<{ collection: string }> };
+
+/** GET /api/collections/[collection] — список записей коллекции. */
+export async function GET(req: Request, ctx: Ctx) {
+  const denied = guardApi(req);
+  if (denied) return denied;
+  try {
+    const { collection } = await ctx.params;
+    return Response.json(await repoOf(collection).list());
+  } catch (e) {
+    return errorResponse(e);
+  }
+}
+
+/**
+ * POST /api/collections/[collection] — создание записи (201); схема коллекции проверяется движком.
+ * Этап 23: создание лида вручную (маршрутом, не загрузчиками каналов — те публикуют свои
+ * lead.created) публикует lead.created в шину; пакетный импорт (batch) и восстановление демо-
+ * данных события не создают — туда колокольчик не спамит.
+ */
+export async function POST(req: Request, ctx: Ctx) {
+  const denied = guardApi(req);
+  if (denied) return denied;
+  try {
+    const { collection } = await ctx.params;
+    const item = await readJsonBody(req);
+    const created = await repoOf(collection).create(item as ItemOf<Exclude<CollectionName, "COMPANY_PROFILE">>);
+    if (collection === "leads") {
+      const lead = created as Lead;
+      void emitEvent("lead.created", {
+        text: `Лид «${String(lead.name).slice(0, 120)}» создан вручную (канал: ${lead.channel})`,
+        payload: { leadId: lead.id, name: lead.name }
+      });
+    }
+    // Волна 3 (Шаг 10): создание AI-сотрудника — событие аудита воркспейса.
+    if (collection === "agents") {
+      const agent = created as Agent;
+      logAudit({
+        action: "agent.create",
+        targetType: "agent",
+        targetId: agent.id,
+        summary: `Создан AI-сотрудник «${agent.name}» (${agent.role})`,
+        req
+      });
+    }
+    return Response.json(created, { status: 201 });
+  } catch (e) {
+    return errorResponse(e);
+  }
+}

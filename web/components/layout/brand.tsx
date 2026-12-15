@@ -1,0 +1,21 @@
+import { APP_NAME } from "@/lib/config";
+import { cn } from "@/lib/utils";
+
+/**
+ * Бренд сайдбара (R6, блок B): логотип 34 px со скруглением 8 px (в обеих темах — скругление
+ * фиксированное, не токен темы: у «Fincher Monitor» радиусы 2–4 px относятся к поверхностям,
+ * а не к монограмме), название без подзаголовка (правка приёмки: «Платформа AI-сотрудников»
+ * убрано), одна строка с truncate.
+ */
+export function Brand({ collapsed = false }: { collapsed?: boolean }) {
+  return (
+    <div className={cn("flex h-[var(--topbar-h)] shrink-0 items-center gap-3 border-b border-border px-4", collapsed && "justify-center px-0")}>
+      <div className="flex size-[34px] shrink-0 items-center justify-center rounded-[8px] bg-primary text-[13px] font-semibold text-primary-foreground" aria-hidden>
+        AI
+      </div>
+      <div className={cn("min-w-0 truncate font-heading text-[22px] font-semibold leading-none", collapsed && "sr-only")}>
+        {APP_NAME}
+      </div>
+    </div>
+  );
+}
