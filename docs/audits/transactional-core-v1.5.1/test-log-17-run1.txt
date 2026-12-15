@@ -1,0 +1,276 @@
+Var3-Qwen Transactional Core v1.5.1 — test log
+PostgreSQL: 17 | run: run1 | run_id: run1-4638dd313499
+started: 2026-12-15T14:07:17.287708+00:00 | finished: 2026-12-15T14:08:27.515463+00:00
+pg_version: PostgreSQL 17.12 on x86_64-pc-linux-gnu, compiled by gcc (Ubuntu 7.5.0-3ubuntu1~18.04) 7.5.0, 64-bit
+PASS 264 / FAIL 0 / TOTAL 264
+environment: {"python": "3.12.16", "psycopg": "3.3.10", "unix_socket_dir": "/tmp/pgrun15", "ports": {"16": 54316, "17": 54317}, "TX_ONLY": "17"}
+
+[PASS] BASE-01: exact 59-table composition on PG17 | expected=['actor_context_keys', 'actor_context_nonces', 'actor_sessions', 'agents', 'ai_usage_ledger', 'analytics_grants', 'audit_events', 'blobs', 'calendar_events', 'channel_messages', 'contacts', 'conversations', 'document_attachments', 'documents', 'email_messages', 'integration_catalog', 'integration_cursors', 'integration_versions', 'invoice_status_history', 'invoices', 'knowledge_sources', 'lead_events', 'leads', 'message_attachments', 'messages', 'notification_recipients', 'notifications', 'operation_receipts', 'operations', 'operator_accounts', 'payment_operations', 'plan_versions', 'plans', 'projection_checkpoints', 'public_routes', 'recovery_log', 'search_documents', 'secret_references', 'snapshot_blob_refs', 'subscriptions', 'supply_offers', 'supply_requests', 'support_grants', 'tasks', 'tenant_control', 'tenant_integrations', 'tenant_memberships', 'tenants', 'transactional_inbox', 'transactional_outbox', 'usage_reservations', 'users', 'workflow_runs', 'workflows', 'workspace_control', 'workspace_memberships', 'workspace_settings', 'workspace_snapshots', 'workspaces'] | actual=['actor_context_keys', 'actor_context_nonces', 'actor_sessions', 'agents', 'ai_usage_ledger', 'analytics_grants', 'audit_events', 'blobs', 'calendar_events', 'channel_messages', 'contacts', 'conversations', 'document_attachments', 'documents', 'email_messages', 'integration_catalog', 'integration_cursors', 'integration_versions', 'invoice_status_history', 'invoices', 'knowledge_sources', 'lead_events', 'leads', 'message_attachments', 'messages', 'notification_recipients', 'notifications', 'operation_receipts', 'operations', 'operator_accounts', 'payment_operations', 'plan_versions', 'plans', 'projection_checkpoints', 'public_routes', 'recovery_log', 'search_documents', 'secret_references', 'snapshot_blob_refs', 'subscriptions', 'supply_offers', 'supply_requests', 'support_grants', 'tasks', 'tenant_control', 'tenant_integrations', 'tenant_memberships', 'tenants', 'transactional_inbox', 'transactional_outbox', 'usage_reservations', 'users', 'workflow_runs', 'workflows', 'workspace_control', 'workspace_memberships', 'workspace_settings', 'workspace_snapshots', 'workspaces']
+[PASS] BASE-02: FK count matches the design source | expected=130 | actual=130
+[PASS] BASE-03: CHECK count matches the design source | expected=99 | actual=99
+[PASS] BASE-04: trigger count matches the design source | expected=16 | actual=16
+[PASS] BASE-05: tables without tenant_id are exactly the platform-global set | expected=['actor_context_keys', 'actor_context_nonces', 'integration_catalog', 'integration_versions', 'operator_accounts', 'plan_versions', 'plans', 'projection_checkpoints', 'tenants', 'users'] | actual=['actor_context_keys', 'actor_context_nonces', 'integration_catalog', 'integration_versions', 'operator_accounts', 'plan_versions', 'plans', 'projection_checkpoints', 'tenants', 'users']
+[PASS] BASE-06: FORCE RLS enabled on every app table | expected=0 | actual=0
+[PASS] RLS-01: no context -> 0 rows (fail closed) | expected=0 | actual=0
+[PASS] RLS-02: tenant A sees only its workspace A1 rows | expected=2 | actual=2
+[PASS] RLS-03: cross-tenant read (spoofed tenant B) -> 0 rows | expected=0 | actual=0
+[PASS] RLS-04: workspace membership required: admin of A1 sees 0 rows in A2 | expected=0 | actual=0
+[PASS] RLS-05: viewer cannot widen to tenant scope | expected=0 | actual=0
+[PASS] RLS-06: tenant_admin tenant-scope sees A1+A2 (positive control) | expected=3 | actual=3
+[PASS] RLS-07: cross-tenant UPDATE invisible under ctx A1 (rowcount 0) | expected=('ok', 0) | actual=('ok', 0)
+[PASS] RLS-08: cross-workspace UPDATE invisible under ctx A1 (rowcount 0) | expected=('ok', 0) | actual=('ok', 0)
+[PASS] RLS-09: own-workspace UPDATE works (rowcount 1) | expected=('ok', 1) | actual=('ok', 1)
+[PASS] RLS-10: INSERT into another tenant violates RLS WITH CHECK | expected=('err', '42501') | actual=('err', '42501')
+[PASS] RLS-11: spoofed actor cannot see foreign user row | expected=0 | actual=0
+[PASS] RLS-12: self-update of privileged column (status) denied | expected=('err', '42501') | actual=('err', '42501')
+[PASS] RLS-13: self-update of pass_hash denied | expected=('err', '42501') | actual=('err', '42501')
+[PASS] RLS-14: password change with correct old hash allowed via definer fn | expected=('ok', True) | actual=('ok', True)
+[PASS] RLS-15: comember read: admin sees co-member of same tenant | expected=1 | actual=1
+[PASS] RLS-16: comember read: user of tenant B cannot see tenant A user | expected=0 | actual=0
+[PASS] RLS-17: operator with NO grant row sees 0 rows | expected=0 | actual=0
+[PASS] RLS-18: identity is NOT taken from app.operator_id GUC (no grant -> 0 rows) | expected=0 | actual=0
+[PASS] RLS-19: issued but unapproved grant gives no access | expected=0 | actual=0
+[PASS] RLS-20: self-approval (approver == issuer) forbidden | expected=('err', '23514') | actual=('err', '23514')
+[PASS] RLS-21: approved read grant -> operator reads granted workspace | expected=2 | actual=2
+[PASS] RLS-22: workspace grant does not open other workspace row | expected=0 | actual=0
+[PASS] RLS-23: grant on tenant A does not open tenant B row | expected=0 | actual=0
+[PASS] RLS-24: read-only grant cannot UPDATE business rows | expected=('ok', 0) | actual=('ok', 0)
+[PASS] RLS-25: read_write grant allows UPDATE of business rows | expected=('ok', 1) | actual=('ok', 1)
+[PASS] RLS-26: operator INSERT into business table denied (no policy) | expected=('err', '42501') | actual=('err', '42501')
+[PASS] RLS-27: revoked grant closes access (rw grant g2 still covers A1) | expected=2 | actual=2
+[PASS] RLS-28: expired grant closes access | expected=0 | actual=0
+[PASS] RLS-29: operator INSERT of own grant denied | expected=('err', '42501') | actual=('err', '42501')
+[PASS] RLS-30: operator UPDATE of grants denied (extends nothing) | expected=('err', '42501') | actual=('err', '42501')
+[PASS] RLS-31: readonly role cannot SELECT client tables | expected=('err', '42501') | actual=('err', '42501')
+[PASS] RLS-32: readonly may read platform catalog (plans) | expected=True | actual=True
+[PASS] RLS-33: BI without analytics grant -> no aggregates | expected=0 | actual=0
+[PASS] RLS-34: BI with analytics grant -> aggregate visible | expected=1 | actual=1
+[PASS] RLS-35: analytics grant is tenant-scoped (B -> 0) | expected=0 | actual=0
+[PASS] RLS-36: revoked analytics grant closes aggregates | expected=0 | actual=0
+[PASS] RLS-37: operator role cannot execute grant-issue fn (no EXECUTE) | expected=('err', '42501') | actual=('err', '42501')
+[PASS] RLS-38: unprivileged login cannot execute closed fn | expected=('err', '42501') | actual=('err', '42501')
+[PASS] RLS-39: issue works without GUC: identity comes from trusted binding | expected=('ok', ('54c55195-0341-443d-9d3a-cfbb6a4ca9fe',)) | actual=('ok', ('54c55195-0341-443d-9d3a-cfbb6a4ca9fe',))
+[PASS] RLS-40: grant lifecycle audited (issued/approved/revoked) | expected=True | actual=True
+[PASS] RLS-41: runtime cannot SET ROLE into privileged roles | expected=aiws_migrator=42501|aiws_rls_helper=42501|aiws_grant_admin=42501 | actual=aiws_migrator=42501|aiws_rls_helper=42501|aiws_grant_admin=42501
+[PASS] RLS-42: FORCE RLS on all app tables | expected=True | actual=True
+[PASS] RLS-43: SET row_security=off does not bypass RLS | expected=error 42501 | actual=error 42501
+[PASS] RLS-44: viewer cannot raise own membership role (trigger) | expected=('err', '42501') | actual=('err', '42501')
+[PASS] RLS-45: invited user accepts own invite (self-transition) | expected=('ok', None) | actual=('ok', None)
+[PASS] OP-01: ws-only grant: tenants table hidden from operator (v1.2 leak fixed) | expected=0 | actual=0
+[PASS] OP-02: ws-only grant: tenant_memberships hidden from operator | expected=0 | actual=0
+[PASS] OP-03: ws-only grant: subscriptions hidden from operator | expected=0 | actual=0
+[PASS] OP-04: ws-only grant: operator still reads granted workspace contacts | expected=2 | actual=2
+[PASS] OP-05: tenant-wide grant: operator sees exactly its tenant row (content) | expected=[('99a34dad-6583-4aee-9e64-babe5569231c', 'ta')] | actual=[('99a34dad-6583-4aee-9e64-babe5569231c', 'ta')]
+[PASS] OP-06: tenant-wide grant: tenant_memberships content = TA users only | expected=['577ea5e9-015f-496d-aff7-015144189cc5', '5a644582-1784-42f1-8812-e4b2392e3a89', 'e37138a3-dee8-496d-b8ed-52e6d2aa815d'] | actual=['577ea5e9-015f-496d-aff7-015144189cc5', '5a644582-1784-42f1-8812-e4b2392e3a89', 'e37138a3-dee8-496d-b8ed-52e6d2aa815d']
+[PASS] OP-07: tenant-wide grant: subscriptions of TA visible, TB absent | expected=1 | actual=1
+[PASS] OP-08: tenant-wide grant: contacts of TA (A1+A2) visible, TB not | expected=3 | actual=3
+[PASS] RLS-NULL-01: ws-A1-only grant does not open tenant-wide audit row | expected=0 | actual=0
+[PASS] RLS-NULL-02: tenant-wide grant opens tenant-wide audit row | expected=1 | actual=1
+[PASS] RLS-NULL-03: tenant-wide grant opens all TA workspace audit rows | expected=2 | actual=2
+[PASS] RLS-NULL-04: tenant-wide TA grant does not open TB audit rows | expected=0 | actual=0
+[PASS] SCOPE-01: tenant-wide read grant / tenant-wide row -> allowed | expected=True | actual=True
+[PASS] SCOPE-02: tenant-wide read grant / workspace A1 row -> allowed | expected=True | actual=True
+[PASS] SCOPE-03: tenant-wide read grant / workspace A2 row -> allowed | expected=True | actual=True
+[PASS] SCOPE-04: tenant-wide read grant / other tenant row -> forbidden | expected=False | actual=False
+[PASS] SCOPE-05: ws-A1 read grant / tenant-wide row -> forbidden | expected=False | actual=False
+[PASS] SCOPE-06: ws-A1 read grant / workspace A1 row -> allowed | expected=True | actual=True
+[PASS] SCOPE-07: ws-A1 read grant / workspace A2 row -> forbidden | expected=False | actual=False
+[PASS] SCOPE-08: ws-A1 read grant / write request -> forbidden | expected=False | actual=False
+[PASS] SCOPE-09: ws-A1 read_write grant / write own ws -> allowed | expected=True | actual=True
+[PASS] SCOPE-10: ws-A1 read_write grant / write tenant-wide row -> forbidden | expected=False | actual=False
+[PASS] SCOPE-11: ws-A1 read_write grant / write other ws -> forbidden | expected=False | actual=False
+[PASS] SPOOF-01: spoofed app.operator_id does not widen RLS scope (still op1's grants) | expected=3 | actual=3
+[PASS] SPOOF-02: spoofed app.operator_id ignored: issuer stays trusted binding | expected=54c55195-0341-443d-9d3a-cfbb6a4ca9fe | actual=54c55195-0341-443d-9d3a-cfbb6a4ca9fe
+[PASS] SPOOF-03: issuer recorded from trusted identity (GUC matches) | expected=54c55195-0341-443d-9d3a-cfbb6a4ca9fe | actual=54c55195-0341-443d-9d3a-cfbb6a4ca9fe
+[PASS] SPOOF-04: revoked binding: lifecycle fn refused (no trusted identity) | expected=('err', '42501') | actual=('err', '42501')
+[PASS] SPOOF-05: binding restored: lifecycle fn works again | expected=('ok', (True,)) | actual=('ok', (True,))
+[PASS] SPOOF-06: beneficiary (op3) cannot approve own grant | expected=('err', '23514') | actual=('err', '23514')
+[PASS] SPOOF-07: operator cannot SET ROLE into aiws_grant_admin | expected=42501 | actual=42501
+[PASS] OP-09: ws-A1 grant: op4 sees exactly 2 TA A1 contacts (content) | expected=2 | actual=2
+[PASS] OP-10: ws-A1 grant: op4 sees no TA tenant row | expected=0 | actual=0
+[PASS] SD-01: search_path hijack does not affect helper functions | expected=('ok', True) | actual=('ok', True)
+[PASS] SD-02: helper checks membership correctly (cross-tenant false) | expected=('ok', False) | actual=('ok', False)
+[PASS] SD-03: pg_temp shadow table cannot fake operator binding (search_path order) | expected=('ok', '6736e497-6e28-4b34-8435-d0e6501d7b5c') | actual=('ok', '6736e497-6e28-4b34-8435-d0e6501d7b5c')
+[PASS] ROLE-01: functional roles have the exact safe attribute set | expected={'aiws_migrator': 'False,True,False,False,False,False,-1,False', 'aiws_app': 'False,True,False,False,False,False,-1,False', 'aiws_readonly': 'False,True,False,False,False,False,-1,False', 'aiws_operator': 'False,True,False,False,False,False,-1,False', 'aiws_rls_helper': 'False,True,False,False,False,False,-1,True', 'aiws_grant_admin': 'False,True,False,False,False,False,-1,False'} | actual={'aiws_migrator': 'False,True,False,False,False,False,-1,False', 'aiws_app': 'False,True,False,False,False,False,-1,False', 'aiws_readonly': 'False,True,False,False,False,False,-1,False', 'aiws_operator': 'False,True,False,False,False,False,-1,False', 'aiws_rls_helper': 'False,True,False,False,False,False,-1,True', 'aiws_grant_admin': 'False,True,False,False,False,False,-1,False'}
+[PASS] ROLE-02: no functional role is a member of another role | expected=0 | actual=0
+[PASS] ROLE-03: logins cannot SET ROLE into privileged roles | expected={'op': {'aiws_grant_admin': '42501', 'aiws_migrator': '42501', 'aiws_rls_helper': '42501'}, 'app': {'aiws_operator': '42501', 'aiws_migrator': '42501'}, 'ga': {'aiws_migrator': '42501', 'aiws_rls_helper': '42501'}} | actual={'op': {'aiws_grant_admin': '42501', 'aiws_migrator': '42501', 'aiws_rls_helper': '42501'}, 'app': {'aiws_operator': '42501', 'aiws_migrator': '42501'}, 'ga': {'aiws_migrator': '42501', 'aiws_rls_helper': '42501'}}
+[PASS] ROLE-04: pre-existing dangerous role attributes are normalized by the script | expected=(False, False, False, False) | actual=(False, False, False, False)
+[PASS] ROLE-05: pre-existing dangerous membership (readonly<-rls_helper) revoked | expected=0 | actual=0
+[PASS] GRANT-01: PUBLIC has zero table and function privileges in app | expected=(0, 0) | actual=(0, 0)
+[PASS] GRANT-02: aiws_app has no access to control-plane tables | expected={'aiws_app/support_grants/SELECT': False, 'aiws_app/support_grants/INSERT': False, 'aiws_app/support_grants/UPDATE': False, 'aiws_app/support_grants/DELETE': False, 'aiws_app/analytics_grants/SELECT': False, 'aiws_app/analytics_grants/INSERT': False, 'aiws_app/analytics_grants/UPDATE': False, 'aiws_app/analytics_grants/DELETE': False, 'aiws_app/operator_accounts/SELECT': False, 'aiws_app/operator_accounts/INSERT': False, 'aiws_app/operator_accounts/UPDATE': False, 'aiws_app/operator_accounts/DELETE': False} | actual={'aiws_app/support_grants/SELECT': False, 'aiws_app/support_grants/INSERT': False, 'aiws_app/support_grants/UPDATE': False, 'aiws_app/support_grants/DELETE': False, 'aiws_app/analytics_grants/SELECT': False, 'aiws_app/analytics_grants/INSERT': False, 'aiws_app/analytics_grants/UPDATE': False, 'aiws_app/analytics_grants/DELETE': False, 'aiws_app/operator_accounts/SELECT': False, 'aiws_app/operator_accounts/INSERT': False, 'aiws_app/operator_accounts/UPDATE': False, 'aiws_app/operator_accounts/DELETE': False}
+[PASS] GRANT-03: aiws_operator cannot DML grants or operator accounts | expected={'op/sg/INSERT': False, 'op/sg/UPDATE': False, 'op/sg/DELETE': False, 'op/ag/INSERT': False, 'op/ag/UPDATE': False, 'op/ag/DELETE': False, 'op/oa/UPDATE': False, 'op/oa/INSERT': False, 'op/oa/DELETE': False} | actual={'op/sg/INSERT': False, 'op/sg/UPDATE': False, 'op/sg/DELETE': False, 'op/ag/INSERT': False, 'op/ag/UPDATE': False, 'op/ag/DELETE': False, 'op/oa/UPDATE': False, 'op/oa/INSERT': False, 'op/oa/DELETE': False}
+[PASS] GRANT-04: operator SELECT/UPDATE surface is grant-scoped by design | expected={'op/contacts/SELECT': True, 'op/contacts/UPDATE': True, 'op/contacts/INSERT': False, 'op/contacts/DELETE': False, 'op/invoices/UPDATE': True, 'op/operations/UPDATE': False} | actual={'op/contacts/SELECT': True, 'op/contacts/UPDATE': True, 'op/contacts/INSERT': False, 'op/contacts/DELETE': False, 'op/invoices/UPDATE': True, 'op/operations/UPDATE': False}
+[PASS] GRANT-05: aiws_readonly: catalogs only, no client data | expected={'ro/plans/SELECT': True, 'ro/contacts/SELECT': False, 'ro/users/SELECT': False} | actual={'ro/plans/SELECT': True, 'ro/contacts/SELECT': False, 'ro/users/SELECT': False}
+[PASS] GRANT-06: EXECUTE matrix for SECURITY DEFINER functions | expected={'issue/app_login': False, 'issue/op_login': False, 'issue/ga_login': True, 'approve/ga_login': True, 'approve/app_login': False, 'allows/op_login': True, 'allows/app_login': False, 'chpass/app_login': True, 'chpass/op_login': False, 'analytics/ro_login': True, 'analytics/app_login': False} | actual={'issue/app_login': False, 'issue/op_login': False, 'issue/ga_login': True, 'approve/ga_login': True, 'approve/app_login': False, 'allows/op_login': True, 'allows/app_login': False, 'chpass/app_login': True, 'chpass/op_login': False, 'analytics/ro_login': True, 'analytics/app_login': False}
+[PASS] GRANT-07: column privileges: sensitive user columns not updatable by app | expected={'app/pass_hash/UPDATE': False, 'app/status/UPDATE': False, 'app/login/UPDATE': True, 'app/display_name/UPDATE': True, 'helper/pass_hash/UPDATE': True} | actual={'app/pass_hash/UPDATE': False, 'app/status/UPDATE': False, 'app/login/UPDATE': True, 'app/display_name/UPDATE': True, 'helper/pass_hash/UPDATE': True}
+[PASS] MIGRATION-01: migrator INSERT (backfill) works under FORCE RLS without GUCs | expected=('ok', 1) | actual=('ok', 1)
+[PASS] MIGRATION-02: migrator sees ALL rows (RLS USING(true) policy) | expected=True | actual=True
+[PASS] MIGRATION-03: runtime aiws_app cannot create tables in app schema | expected=42501 | actual=42501
+[PASS] MIGRATION-04: migrator performs migration DDL (create/drop) | expected=('ok', 'ok') | actual=('ok', 'ok')
+[PASS] MIGRATION-05: after backfill runtime scope is unchanged (RLS still enforced) | expected=3 | actual=3
+[PASS] TM-01: TX-1 registers operation (registered) | expected=(True, 'registered') | actual=(True, 'registered')
+[PASS] TM-02: same key+hash -> same operation (no dup) | expected=1e9fbefc-1b13-44ba-92ee-432641e5b2ab | actual=1e9fbefc-1b13-44ba-92ee-432641e5b2ab
+[PASS] TM-03: no duplicate row for same key | expected=1 | actual=1
+[PASS] TM-04: same key + different hash -> conflict detected | expected=True | actual=True
+[PASS] TM-05: system-level operation registered independently | expected=1 | actual=1
+[PASS] TM-06: system-level dedup: second insert -> no new row | expected=None | actual=None
+[PASS] TM-07: concurrent same-key TX-1: exactly one row | expected=(1, 1) | actual=(1, 1)
+[PASS] TM-08: known ROLLBACK: durable status back to registered, no receipt | expected=('registered', 0) | actual=('registered', 0)
+[PASS] TM-09: retry after known rollback commits with receipt | expected=('committed', 1) | actual=('committed', 1)
+[PASS] TM-10: business effect applied exactly once | expected=1 | actual=1
+[PASS] TM-11: known COMMIT replay: stored result, no double effect | expected=('committed', 'ok', 1) | actual=('committed', 'ok', 1)
+[PASS] TM-12: concurrent claims: single execution, loser cannot claim after commit | expected=True | actual=True
+[PASS] TM-13: reconciliation waits/skips while executor runs; no double effect | expected=True | actual=True
+[PASS] TM-14: illegal transition committed->registered rejected | expected=23514 | actual=23514
+[PASS] TM-15: illegal transition registered->committed rejected | expected=23514 | actual=23514
+[PASS] TM-16: illegal transition failed->executing rejected | expected=23514 | actual=23514
+[PASS] TM-17: attempt_count regression rejected | expected=('err',) | actual=('err',)
+[PASS] TM-18: bounded re-arm failed->registered allowed | expected=('ok', True) | actual=('ok', True)
+[PASS] TM-19: runtime DELETE of operations denied | expected=('err', '42501') | actual=('err', '42501')
+[PASS] TM-20: receipt with foreign namespace rejected | expected=23514 | actual=23514
+[PASS] TM-21: receipt of another tenant rejected | expected=23514 | actual=23514
+[PASS] TM-22: receipt with foreign request_hash rejected | expected=23514 | actual=23514
+[PASS] TM-23: system-level receipt allowed and stored | expected=('ok', 1) | actual=('ok', 1)
+[PASS] TM-24: duplicate system receipt rejected by partial UK | expected=23505 | actual=23505
+[PASS] TM-25: system receipt with foreign tenant rejected | expected=23514 | actual=23514
+[PASS] IDEMPOTENCY-01: duplicate idempotency key rejected by partial UK | expected=23505 | actual=23505
+[PASS] IDEMPOTENCY-02: same key different hash: no second op, stored hash differs (conflict) | expected=(UUID('3512e671-a2ad-4167-981d-f46853baadfd'), False) | actual=(UUID('3512e671-a2ad-4167-981d-f46853baadfd'), False)
+[PASS] TM-UNKNOWN-01: connection drop before COMMIT: durable registered, no receipt, no effect | expected=('registered', 0, 0) | actual=('registered', 0, 0)
+[PASS] TM-UNKNOWN-02: reconciliation after drop: committed, receipt, exactly one effect | expected=('committed', 1, 1) | actual=('committed', 1, 1)
+[PASS] TM-RECOVERY-01: two concurrent reconciliation workers: exactly one claims and one effect | expected=(1, 1, 'committed') | actual=(1, 1, 'committed')
+[PASS] TM-RECOVERY-02: reconciliation after completed TX-2: no new claim, no new effect | expected=(None, 1) | actual=(None, 1)
+[PASS] TM-FENCE-01: stale claim is fenced: late worker blocked while running and after commit | expected=True | actual=True
+[PASS] OUTBOX-01: aborted TX-2 leaves NO business row, event, audit or receipt | expected=(0, 0, 0, 0) | actual=(0, 0, 0, 0)
+[PASS] OUTBOX-02: committed TX-2 stores business row + event + receipt atomically | expected=(1, 1, 1, 'committed') | actual=(1, 1, 1, 'committed')
+[PASS] FK-01: operation tenant NULL + workspace set rejected by CHECK | expected=23514 | actual=23514
+[PASS] FK-02: inbox cannot attach cross-tenant operation | expected=23514 | actual=23514
+[PASS] FK-03: inbox cannot attach operation of another workspace (same tenant) | expected=23514 | actual=23514
+[PASS] FK-04: outbox cannot attach cross-tenant operation | expected=23514 | actual=23514
+[PASS] FK-05: ledger cannot reference cross-tenant reservation | expected=23514 | actual=23514
+[PASS] FK-06: ledger cannot reference reservation of another workspace | expected=23514 | actual=23514
+[PASS] FK-07: payment op cannot attach cross-tenant inbox event | expected=23503 | actual=23503
+[PASS] FK-08: workspace without existing tenant rejected | expected=23503 | actual=23503
+[PASS] FK-09: workspace/tenant pair mismatch rejected (composite FK) | expected=23503 | actual=23503
+[PASS] FK-10: snapshot ref cannot cross workspace | expected=23503 | actual=23503
+[PASS] FK-11: support grant cannot reference workspace of another tenant (v1.3 composite FK) | expected=23503 | actual=23503
+[PASS] FK-12: lead cannot reference contact of another tenant | expected=23503 | actual=23503
+[PASS] FK-13: conversation cannot reference lead of another workspace | expected=23503 | actual=23503
+[PASS] FK-14: payment op cannot reference invoice of another tenant | expected=23503 | actual=23503
+[PASS] FK-15: ledger of B cannot reference reservation of A (guard) | expected=23514 | actual=23514
+[PASS] FK-16: payment op of A cannot reference invoice of B (composite FK) | expected=23503 | actual=23503
+[PASS] DELETE-01: parent op delete: inbox survives, scope kept, ref NULL | expected=('99a34dad-6583-4aee-9e64-babe5569231c', '994fb39e-5449-4b56-a2fb-4499cb43750a', None) | actual=('99a34dad-6583-4aee-9e64-babe5569231c', '994fb39e-5449-4b56-a2fb-4499cb43750a', None)
+[PASS] DELETE-02: parent op delete: outbox survives, scope kept, ref NULL | expected=('99a34dad-6583-4aee-9e64-babe5569231c', '994fb39e-5449-4b56-a2fb-4499cb43750a', None) | actual=('99a34dad-6583-4aee-9e64-babe5569231c', '994fb39e-5449-4b56-a2fb-4499cb43750a', None)
+[PASS] DELETE-03: contact delete: lead survives, tenant/ws kept, contact_id NULL | expected=('99a34dad-6583-4aee-9e64-babe5569231c', '994fb39e-5449-4b56-a2fb-4499cb43750a', None) | actual=('99a34dad-6583-4aee-9e64-babe5569231c', '994fb39e-5449-4b56-a2fb-4499cb43750a', None)
+[PASS] DELETE-04: agent delete: lead survives, tenant/ws kept, agent_id NULL | expected=('99a34dad-6583-4aee-9e64-babe5569231c', '994fb39e-5449-4b56-a2fb-4499cb43750a', None) | actual=('99a34dad-6583-4aee-9e64-babe5569231c', '994fb39e-5449-4b56-a2fb-4499cb43750a', None)
+[PASS] DELETE-05: contact delete: conversation survives, contact_id NULL, scope kept | expected=('99a34dad-6583-4aee-9e64-babe5569231c', '994fb39e-5449-4b56-a2fb-4499cb43750a', None) | actual=('99a34dad-6583-4aee-9e64-babe5569231c', '994fb39e-5449-4b56-a2fb-4499cb43750a', None)
+[PASS] DELETE-06: lead delete: conversation survives, lead_id NULL, scope kept | expected=('99a34dad-6583-4aee-9e64-babe5569231c', '994fb39e-5449-4b56-a2fb-4499cb43750a', None) | actual=('99a34dad-6583-4aee-9e64-babe5569231c', '994fb39e-5449-4b56-a2fb-4499cb43750a', None)
+[PASS] DELETE-07: agent delete: conversation survives, agent_id NULL, scope kept | expected=('99a34dad-6583-4aee-9e64-babe5569231c', '994fb39e-5449-4b56-a2fb-4499cb43750a', None) | actual=('99a34dad-6583-4aee-9e64-babe5569231c', '994fb39e-5449-4b56-a2fb-4499cb43750a', None)
+[PASS] DELETE-08: lead delete: document survives, lead_id NULL, scope kept | expected=('99a34dad-6583-4aee-9e64-babe5569231c', '994fb39e-5449-4b56-a2fb-4499cb43750a', None) | actual=('99a34dad-6583-4aee-9e64-babe5569231c', '994fb39e-5449-4b56-a2fb-4499cb43750a', None)
+[PASS] DELETE-09: lead delete: email_message survives, lead_id NULL, scope kept | expected=('99a34dad-6583-4aee-9e64-babe5569231c', '994fb39e-5449-4b56-a2fb-4499cb43750a', None) | actual=('99a34dad-6583-4aee-9e64-babe5569231c', '994fb39e-5449-4b56-a2fb-4499cb43750a', None)
+[PASS] DELETE-10: lead delete: channel_message survives, lead_id NULL, scope kept | expected=('99a34dad-6583-4aee-9e64-babe5569231c', '994fb39e-5449-4b56-a2fb-4499cb43750a', None) | actual=('99a34dad-6583-4aee-9e64-babe5569231c', '994fb39e-5449-4b56-a2fb-4499cb43750a', None)
+[PASS] DELETE-11: conversation delete: channel_message survives, conversation_id NULL | expected=('99a34dad-6583-4aee-9e64-babe5569231c', '994fb39e-5449-4b56-a2fb-4499cb43750a', None) | actual=('99a34dad-6583-4aee-9e64-babe5569231c', '994fb39e-5449-4b56-a2fb-4499cb43750a', None)
+[PASS] DELETE-12: lead delete: invoice survives, lead_id NULL, scope kept | expected=('99a34dad-6583-4aee-9e64-babe5569231c', '994fb39e-5449-4b56-a2fb-4499cb43750a', None) | actual=('99a34dad-6583-4aee-9e64-babe5569231c', '994fb39e-5449-4b56-a2fb-4499cb43750a', None)
+[PASS] DELETE-13: append-only ledger: reservation delete rejected (23503) while referenced; both rows intact | expected=('23503', ('99a34dad-6583-4aee-9e64-babe5569231c', '4aaeb735-11d9-4ed1-8fb7-afddb0b8156b'), 1) | actual=('23503', ('99a34dad-6583-4aee-9e64-babe5569231c', '4aaeb735-11d9-4ed1-8fb7-afddb0b8156b'), 1)
+[PASS] DELETE-14: inbox event delete: payment op survives, tenant kept, inbox_event_id NULL | expected=('99a34dad-6583-4aee-9e64-babe5569231c', None) | actual=('99a34dad-6583-4aee-9e64-babe5569231c', None)
+[PASS] ACT-01: forged signature rejected (42501) | expected=('err', '42501') | actual=('err', '42501')
+[PASS] ACT-02: nonce replay rejected (42501) | expected=('err', '42501') | actual=('err', '42501')
+[PASS] ACT-03: expired context rejected (42501) | expected=('err', '42501') | actual=('err', '42501')
+[PASS] ACT-04: context beyond max TTL rejected (42501) | expected=('err', '42501') | actual=('err', '42501')
+[PASS] ACT-05: unknown signing key rejected (42501) | expected=('err', '42501') | actual=('err', '42501')
+[PASS] ACT-06: set_config GUC spoof has NO effect on visibility | expected=(10, 10) | actual=(10, 10)
+[PASS] ACT-07: runtime cannot mint a context for another user (no secret) | expected=('err', '42501') | actual=('err', '42501')
+[PASS] ACT-08: viewer cannot escalate via GUC spoof (visibility unchanged) | expected=(10, 10) | actual=(10, 10)
+[PASS] ACT-09: invited (not activated) member sees no tenant data | expected=0 | actual=0
+[PASS] ACT-10: suspended membership loses access immediately (durable re-check) | expected=0 | actual=0
+[PASS] ACT-11: multi-tenant user: context tenant pins visibility | expected=(10, 1) | actual=(10, 1)
+[PASS] ACT-12: session isolation: another session has no context | expected=(None,) | actual=(None,)
+[PASS] ACT-13: clear: fn_actor_session_clear drops the context (fail closed) | expected=0 | actual=0
+[PASS] ACT-14: signing key table is invisible to runtime | expected=('err', '42501') | actual=('err', '42501')
+[PASS] ACT-15: runtime cannot INSERT session rows directly | expected=('err', '42501') | actual=('err', '42501')
+[PASS] ACT-16: fn_operator_establish refused without trusted binding (app login) | expected=('err', '42501') | actual=('err', '42501')
+[PASS] ACT-17: operator without grant sees nothing even with context | expected=0 | actual=0
+[PASS] ACT-18: operator context + approved tenant-wide grant opens the tenant | expected=11 | actual=11
+[PASS] SGR-01: no grant -> operator sees nothing | expected=0 | actual=0
+[PASS] SGR-02: issued but NOT approved -> still no access | expected=0 | actual=0
+[PASS] SGR-03: self-approval by issuer forbidden (23514) | expected=('err', '23514') | actual=('err', '23514')
+[PASS] SGR-04: beneficiary (op3, grant-admin) cannot approve own grant (23514) | expected=('err', '23514') | actual=('err', '23514')
+[PASS] SGR-05: approved by a DIFFERENT grant-admin -> access appears | expected=10 | actual=10
+[PASS] SGR-06: workspace grant does NOT open another workspace | expected=0 | actual=0
+[PASS] SGR-07: READ grant cannot WRITE (UPDATE hidden by RLS: 0 rows) | expected=('ok', None) | actual=('ok', None)
+[PASS] SGR-08: revoke the single valid grant -> access disappears | expected=0 | actual=0
+[PASS] SGR-09: re-approve of a REVOKED grant is forbidden (23514) | expected=('err', '23514') | actual=('err', '23514')
+[PASS] SGR-10: second revoke is a no-op (false), access not restored | expected=(False, 0) | actual=(False, 0)
+[PASS] SGR-11: grant effective right after approve (control) | expected=True | actual=True
+[PASS] SGR-12: expired single grant -> access disappears | expected=0 | actual=0
+[PASS] SGR-13: operator cannot INSERT grant rows via DML (42501) | expected=('err', '42501') | actual=('err', '42501')
+[PASS] SGR-14: dual control: approver != issuer != beneficiary enforced | expected=('err', '23514') | actual=('err', '23514')
+[PASS] SGR-15: concurrent approve/revoke race: final state revoked, grant never effective | expected=(True, False, False, True) | actual=(True, False, False, True)
+[PASS] IMM-00: operation committed for immutability tests | expected=('committed', 1) | actual=('committed', 1)
+[PASS] IMM-01: committed operation: UPDATE tenant_id forbidden | expected=('err', '23514') | actual=('err', '23514')
+[PASS] IMM-02: committed operation: UPDATE workspace_id forbidden | expected=('err', '23514') | actual=('err', '23514')
+[PASS] IMM-03: committed operation: UPDATE command_namespace forbidden | expected=('err', '23514') | actual=('err', '23514')
+[PASS] IMM-04: committed operation: UPDATE idempotency_key forbidden | expected=('err', '23514') | actual=('err', '23514')
+[PASS] IMM-05: committed operation: UPDATE request_hash forbidden | expected=('err', '23514') | actual=('err', '23514')
+[PASS] IMM-06: committed operation: UPDATE status forbidden | expected=('err', '23514') | actual=('err', '23514')
+[PASS] IMM-07: committed operation: UPDATE attempt_count forbidden | expected=('err', '23514') | actual=('err', '23514')
+[PASS] IMM-08: committed operation: UPDATE registered_at forbidden | expected=('err', '23514') | actual=('err', '23514')
+[PASS] IMM-09: committed operation: UPDATE last_attempt_at forbidden | expected=('err', '23514') | actual=('err', '23514')
+[PASS] IMM-10: committed operation: UPDATE committed_at forbidden | expected=('err', '23514') | actual=('err', '23514')
+[PASS] IMM-11: committed operation: UPDATE resolved_at forbidden | expected=('err', '23514') | actual=('err', '23514')
+[PASS] IMM-12: receipt is append-only: UPDATE refused (42501 grant / 23514 trigger) | expected=('err', '42501') | actual=('err', '42501')
+[PASS] IMM-13: receipt is append-only: DELETE refused (42501 grant / 23514 trigger) | expected=('err', '42501') | actual=('err', '42501')
+[PASS] SM-01: same-status UPDATE cannot change attempt_count | expected=('err', '23514') | actual=('err', '23514')
+[PASS] SM-02: claim WITHOUT attempt increment is forbidden | expected=('err', '23514') | actual=('err', '23514')
+[PASS] SM-03: claim WITH double increment (+2) is forbidden | expected=('err', '23514') | actual=('err', '23514')
+[PASS] SM-04: non-claim transition cannot change attempt_count | expected=('err', '23514') | actual=('err', '23514')
+[PASS] SM-05: re-arm -> retry increments attempt exactly once (total 1) | expected=1 | actual=1
+[PASS] SM-06: retry after failed re-arm commits (receipt exists) | expected=('committed', 1) | actual=('committed', 1)
+[PASS] OWN-01: tenant integration: version of ANOTHER integration refused (23503) | expected=('err', '23503') | actual=('err', '23503')
+[PASS] OWN-02: tenant integration: matching version accepted | expected=1 | actual=1
+[PASS] OWN-03: notification recipient of ANOTHER tenant refused (trigger 23514) | expected=('err', '23514') | actual=('err', '23514')
+[PASS] OWN-04: recipient: same tenant but NO workspace membership refused (trigger 23514) | expected=('err', '23514') | actual=('err', '23514')
+[PASS] OWN-05: recipient with SUSPENDED workspace membership refused | expected=('err', '23514') | actual=('err', '23514')
+[PASS] OWN-06: recipient with active tenant+workspace membership accepted | expected=1 | actual=1
+[PASS] OWN-07: task assignee of ANOTHER tenant refused | expected=('err', '23514') | actual=('err', '23514')
+[PASS] OWN-08: task assignee without workspace membership refused | expected=('err', '23514') | actual=('err', '23514')
+[PASS] OWN-09: task assignee with active workspace membership accepted | expected=1 | actual=1
+[PASS] OWN-10: calendar assignee of ANOTHER tenant refused | expected=('err', '23514') | actual=('err', '23514')
+[PASS] OWN-11: usage reservation: user of ANOTHER tenant refused | expected=('err', '23514') | actual=('err', '23514')
+[PASS] OWN-12: usage reservation: system row without user accepted | expected=1 | actual=1
+[PASS] OWN-13: AI usage ledger: user of ANOTHER tenant refused | expected=('err', '23514') | actual=('err', '23514')
+[PASS] OWN-14: AI usage ledger: active tenant member accepted | expected=1 | actual=1
+[PASS] UNX-01: Unknown COMMIT: proxy forwarded COMMIT, RECEIVED CommandComplete('COMMIT') from the server, then deleted the response; control connection proves the durable state while the client is UNKNOWN | expected=(True, True, True, 'committed', 1, 1, 1) | actual=(True, True, True, 'committed', 1, 1, 1)
+[PASS] UNX-02: loss BEFORE COMMIT: no commit proof possible, durable registered, no effects; retry then commits exactly once: one new receipt, one effect, one outbox row, attempt_count==1 | expected=(True, False, True, 'registered', 0, 0, 0, 'committed', 1, 1, 1, 1) | actual=(True, False, True, 'registered', 0, 0, 0, 'committed', 1, 1, 1, 1)
+[PASS] UNX-03: COMMIT truncated mid-message: server aborts, durable registered, no effects; retry commits exactly once: one new receipt, one effect, one outbox row, attempt_count==1 | expected=(True, False, True, 'registered', 0, 0, 0, 'committed', 1, 1, 1, 1) | actual=(True, False, True, 'registered', 0, 0, 0, 'committed', 1, 1, 1, 1)
+[PASS] UNX-04: KNOWN rollback (client SAW the ROLLBACK response): retry commits exactly once | expected=('registered', 0, 'committed', 1, 1) | actual=('registered', 0, 'committed', 1, 1)
+[PASS] UNX-05: retry with SAME key + SAME hash after UNKNOWN: original op id, ORIGINAL stored result, no duplicate operation/receipt/effect/outbox | expected=(UUID('7b108355-9d63-457e-8db4-d1ebbeb5ec12'), '{"proxy": true}', 'committed', 1, 1, 1, 1) | actual=(UUID('7b108355-9d63-457e-8db4-d1ebbeb5ec12'), '{"proxy": true}', 'committed', 1, 1, 1, 1)
+[PASS] UNX-06: retry with SAME key but DIFFERENT request hash: same operation returned, stored hash unchanged, no second op | expected=(UUID('7b108355-9d63-457e-8db4-d1ebbeb5ec12'), False, 1) | actual=(UUID('7b108355-9d63-457e-8db4-d1ebbeb5ec12'), False, 1)
+[PASS] UNX-07: two PARALLEL retries of one operation: exactly one executor wins; loser cannot claim; single effect; attempt_count==1 | expected=('committed', 1, 1, 1, 1) | actual=('committed', 1, 1, 1, 1)
+[PASS] UNX-08: retry after LEASE EXPIRY: claim refused while lease held; re-claim succeeds after expiry with a NEW token; the committed operation still has exactly one receipt and one effect | expected=(None, UUID('dc03aeab-e243-46bf-a4f6-1c97d1a27294'), '6d912820-f4a2-4b0f-b8f8-e706b206b93b', 'committed', 1, 1) | actual=(None, UUID('dc03aeab-e243-46bf-a4f6-1c97d1a27294'), '6d912820-f4a2-4b0f-b8f8-e706b206b93b', 'committed', 1, 1)
+[PASS] UNX-09: reconciliation FAILURE mid-flight (worker died before COMMIT): no partial effects; later retry commits exactly once with attempt_count==1 | expected=('registered', 0, 0, 'committed', 1, 1, 1) | actual=('registered', 0, 0, 'committed', 1, 1, 1)
+[PASS] REPEAT-01: security re-run leaves the FULL security snapshot unchanged | expected=57c137bc1d7661c5649a62f17b22130f | actual=57c137bc1d7661c5649a62f17b22130f
+[PASS] REPEAT-02: drift repaired: extra grants/memberships/attrs/PUBLIC removed | expected=(False, False, 0, 0, False, False, 0) | actual=(False, False, 0, 0, False, False, 0)
+[PASS] REPEAT-03: after drift repair the snapshot matches the approved contract | expected=57c137bc1d7661c5649a62f17b22130f | actual=57c137bc1d7661c5649a62f17b22130f
+[PASS] LR-01: inventory: every allowlisted LOGIN role has EXACTLY the safe attribute set in the live catalog | expected={'app_login': (True, False, False, False, False, False, True), 'op_login': (True, False, False, False, False, False, True), 'op2_login': (True, False, False, False, False, False, True), 'op3_login': (True, False, False, False, False, False, True), 'ro_login': (True, False, False, False, False, False, True), 'bi_login': (True, False, False, False, False, False, True), 'ga_login': (True, False, False, False, False, False, True), 'ga2_login': (True, False, False, False, False, False, True)} | actual={'app_login': (True, False, False, False, False, False, True), 'op_login': (True, False, False, False, False, False, True), 'op2_login': (True, False, False, False, False, False, True), 'op3_login': (True, False, False, False, False, False, True), 'ro_login': (True, False, False, False, False, False, True), 'bi_login': (True, False, False, False, False, False, True), 'ga_login': (True, False, False, False, False, False, True), 'ga2_login': (True, False, False, False, False, False, True)}
+[PASS] LR-02: inventory: membership set of every LOGIN role equals the documented contract exactly | expected={'app_login': ['aiws_app'], 'op_login': ['aiws_operator'], 'op2_login': ['aiws_operator'], 'op3_login': ['aiws_grant_admin', 'aiws_operator'], 'ro_login': ['aiws_readonly'], 'bi_login': ['aiws_readonly'], 'ga_login': ['aiws_grant_admin'], 'ga2_login': ['aiws_grant_admin']} | actual={'app_login': ['aiws_app'], 'op_login': ['aiws_operator'], 'op2_login': ['aiws_operator'], 'op3_login': ['aiws_grant_admin', 'aiws_operator'], 'ro_login': ['aiws_readonly'], 'bi_login': ['aiws_readonly'], 'ga_login': ['aiws_grant_admin'], 'ga2_login': ['aiws_grant_admin']}
+[PASS] LR-03: inventory: transitive reach of every LOGIN role stays inside its allowed groups (no hidden chains) | expected={'app_login': ['aiws_app'], 'op_login': ['aiws_operator'], 'op2_login': ['aiws_operator'], 'op3_login': ['aiws_grant_admin', 'aiws_operator'], 'ro_login': ['aiws_readonly'], 'bi_login': ['aiws_readonly'], 'ga_login': ['aiws_grant_admin'], 'ga2_login': ['aiws_grant_admin']} | actual={'app_login': ['aiws_app'], 'op_login': ['aiws_operator'], 'op2_login': ['aiws_operator'], 'op3_login': ['aiws_grant_admin', 'aiws_operator'], 'ro_login': ['aiws_readonly'], 'bi_login': ['aiws_readonly'], 'ga_login': ['aiws_grant_admin'], 'ga2_login': ['aiws_grant_admin']}
+[PASS] LR-04: inventory: zero direct ACL entries (tables/columns/functions/schema) for LOGIN roles in schema app | expected=0 | actual=0
+[PASS] LR-05: drift: app_login made SUPERUSER -> security SQL normalizes it and the power is REALLY gone (TAC keys unreadable) | expected=(False, ('err', '42501')) | actual=(False, ('err', '42501'))
+[PASS] LR-06: drift: app_login made BYPASSRLS -> normalized and RLS REALLY enforced (sees 1 tenant of 2) | expected=(False, 1, 2) | actual=(False, 1, 2)
+[PASS] LR-07: drift: ga_login made CREATEROLE -> normalized and role creation REALLY denied | expected=(False, ('err', '42501'), 0) | actual=(False, ('err', '42501'), 0)
+[PASS] LR-08: drift: bi_login made CREATEDB -> normalized and database creation REALLY denied | expected=(False, ('err', '42501'), 0) | actual=(False, ('err', '42501'), 0)
+[PASS] LR-09: drift: ga_login granted aiws_migrator -> membership revoked; SET ROLE aiws_migrator REALLY denied; allowed group still works | expected=(0, ('err', '42501'), 'aiws_grant_admin') | actual=(0, ('err', '42501'), 'aiws_grant_admin')
+[PASS] LR-10: drift: ro_login granted pg_read_all_data -> membership revoked, table privileges REALLY gone | expected=(0, False, False, ('err', '42501')) | actual=(0, False, False, ('err', '42501'))
+[PASS] LR-11: transitive chain op2_login -> lr_mid_role -> aiws_rls_helper: BOTH links revoked; SET ROLE to intermediate and helper REALLY denied; allowed group works | expected=(0, 0, ('err', '42501'), ('err', '42501'), 'aiws_operator') | actual=(0, 0, ('err', '42501'), ('err', '42501'), 'aiws_operator')
+[PASS] LR-12: drift: direct GRANT SELECT on app.actor_context_keys to app_login -> revoked, access REALLY denied | expected=(False, ('err', '42501')) | actual=(False, ('err', '42501'))
+[PASS] LR-13: drift: direct EXECUTE on fn_issue_support_grant (SECURITY DEFINER) to app_login -> revoked, has_function_privilege=false, call REALLY denied | expected=(False, ('err', '42501')) | actual=(False, ('err', '42501'))
+[PASS] LR-14: combined drift (CREATEDB + forbidden membership + direct GRANT + direct EXECUTE + pg_signal_backend): one security re-run repairs ALL of it and the snapshot returns to the approved contract | expected=('57c137bc1d7661c5649a62f17b22130f', '57c137bc1d7661c5649a62f17b22130f', False, 0, False, False, False) | actual=('57c137bc1d7661c5649a62f17b22130f', '57c137bc1d7661c5649a62f17b22130f', False, 0, False, False, False)
+[PASS] LR-15: unknown privileged LOGIN role: security script ABORTS (fail closed, nothing applied), then succeeds again after removal; contract state restored | expected=(('err', '42501'), {'app_login': (True, False, False, False, False, False, True), 'op_login': (True, False, False, False, False, False, True), 'op2_login': (True, False, False, False, False, False, True), 'op3_login': (True, False, False, False, False, False, True), 'ro_login': (True, False, False, False, False, False, True), 'bi_login': (True, False, False, False, False, False, True), 'ga_login': (True, False, False, False, False, False, True), 'ga2_login': (True, False, False, False, False, False, True)}) | actual=(('err', '42501'), {'app_login': (True, False, False, False, False, False, True), 'op_login': (True, False, False, False, False, False, True), 'op2_login': (True, False, False, False, False, False, True), 'op3_login': (True, False, False, False, False, False, True), 'ro_login': (True, False, False, False, False, False, True), 'bi_login': (True, False, False, False, False, False, True), 'ga_login': (True, False, False, False, False, False, True), 'ga2_login': (True, False, False, False, False, False, True)})
+[PASS] LR-16: SET ROLE escalation matrix: NO LOGIN role can enter aiws_migrator/aiws_rls_helper; its own allowlisted group works | expected={'app_login': ('err', 'err', 'ok'), 'op_login': ('err', 'err', 'ok'), 'op2_login': ('err', 'err', 'ok'), 'op3_login': ('err', 'err', 'ok'), 'ro_login': ('err', 'err', 'ok'), 'bi_login': ('err', 'err', 'ok'), 'ga_login': ('err', 'err', 'ok'), 'ga2_login': ('err', 'err', 'ok')} | actual={'app_login': ('err', 'err', 'ok'), 'op_login': ('err', 'err', 'ok'), 'op2_login': ('err', 'err', 'ok'), 'op3_login': ('err', 'err', 'ok'), 'ro_login': ('err', 'err', 'ok'), 'bi_login': ('err', 'err', 'ok'), 'ga_login': ('err', 'err', 'ok'), 'ga2_login': ('err', 'err', 'ok')}
+[PASS] LR-17: drift: op_login made REPLICATION -> security SQL normalizes it and a real replication connection (replication=database) is REALLY refused | expected=('ok', False, 'denied') | actual=('ok', False, 'denied')
+[PASS] UNX-10: PostgreSQL RESTART after a committed operation: clean stop+start succeeds, durable state (status/receipt/effect) survives, retry returns the same op and stored result | expected=(0, True, 'committed', 1, 1, UUID('f15333b6-1107-43c8-9c9f-5165ddb4cfea'), '{"id": 1}') | actual=(0, True, 'committed', 1, 1, UUID('f15333b6-1107-43c8-9c9f-5165ddb4cfea'), '{"id": 1}')
+
+--- driver evidence (v15_clean_runs.py, v1.5.1) ---
+harness env: TX_ONLY=17 TX_RUN=run1; exit code 0; 264 of 264 checks green (from results JSON)
+pre-run hygiene + post-run cleanup: verified clean baseline (databases, roles, tablespaces, extensions) — see driver log
+--- end driver evidence ---
