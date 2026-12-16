@@ -1,0 +1,292 @@
+diff --git a/.github/workflows/txcore-security-drift.yml b/.github/workflows/txcore-security-drift.yml
+index 72c7e0a..892864c 100644
+--- a/.github/workflows/txcore-security-drift.yml
++++ b/.github/workflows/txcore-security-drift.yml
+@@ -1,4 +1,4 @@
+-# Периодический security drift-check Transactional Core (W-1).
++# Периодический security drift-check Transactional Core (W-1, R1).
+ #
+ # Расписание: каждый понедельник 04:00 UTC (11:00 Asia/Tomsk). Ветка
+ # обновляется через workflow_dispatch.
+@@ -10,15 +10,27 @@
+ # автоматических исправлений БД без отдельного разрешения владельца);
+ # критический drift = FAIL, диагностика печатается и попадает в артефакт.
+ #
+-# Режимы:
+-#   1) self-check (по умолчанию, включая расписание и PR): на чистом
+-#      PostgreSQL применяется TC-0101…TC-0108 раннером, затем drift-check
+-#      против свежего эталона v1.5.1 — PASS обязателен; плюс негативный
+-#      контроль (внесённый drift ОБЯЗАН быть обнаружен с диагностикой).
+-#   2) production-режим: если настроен секрет TX_DRIFT_TARGET_DSN, проверка
+-#      выполняется против указанной БД (принципал DSN обязан иметь CREATEDB
+-#      для построения эталонной БД в том же кластере). Без секрета работа
+-#      режима 1 — подключение production остаётся решением владельца.
++# Модель безопасности (R1, 2026-12-17):
++#   * TARGET-кластер (127.0.0.1:5432) — цель проверки: drift_check работает
++#     на цели строго READ-ONLY (default_transaction_read_only), не требует
++#     CREATEDB/SUPERUSER/BYPASSRLS и не создаёт/не удаляет на ней НИЧЕГО;
++#   * REFERENCE-кластер (127.0.0.1:5433) — отдельный изолированный кластер:
++#     эталонная БД строится ТОЛЬКО здесь (уникальное имя + ownership-маркер,
++#     DROP только после доказательства владения); совпадение кластеров
++#     цели и эталона (system_identifier) = FAIL CLOSED;
++#   * production-like DSN (нелокальный хост цели) = FAIL CLOSED до любых
++#     операций; CI не передаёт и не хранит production-credentials
++#     (секрет TX_DRIFT_TARGET_DSN удалён из CI — подключение production
++#     выполняется только вручную по runbook DRIFT-CHECK.md с
++#     --allow-remote-target);
++#   * негативные тесты безопасности (7 сценариев fail-closed) обязательны.
++#
++# 2026-12-16: job переведён с postgres-сервис-контейнеров на PGDG-кластер
++# (как w1-matrix): анонимные пулы Docker Hub на GitHub-раннерах упёрлись в
++# rate-limit — все контейнерные job'ы падали за 7-28 c до выполнения
++# какой-либо логики в двух независимых ранах (20:33, 20:43), все
++# apt-based job'ы проходили в обоих. Источник исправления:
++# docs/waves/w-1-database-foundation/artifacts/prepared-ci-fix/ (R1).
+ name: Transactional Core security drift-check
+ 
+ on:
+@@ -43,27 +55,13 @@ jobs:
+       fail-fast: false
+       matrix:
+         pg: [16, 17]
+-    services:
+-      postgres:
+-        # POSTGRES_USER = postgres: TC-0108 fail-closed допускает только
+-        # документированное исключение `postgres` для привилегированного LOGIN
+-        image: "postgres:${{ matrix.pg }}-alpine"
+-        env:
+-          POSTGRES_USER: postgres
+-          POSTGRES_PASSWORD: aiws
+-          POSTGRES_DB: aiws
+-        ports:
+-          - 5432:5432
+-        options: >-
+-          --health-cmd "pg_isready -U postgres -d aiws"
+-          --health-interval 10s
+-          --health-timeout 5s
+-          --health-retries 10
+     env:
+-      TEST_DATABASE_URL: postgresql://postgres:aiws@127.0.0.1:5432/aiws
+-      # опциональная production-цель (решение владельца); пустая по умолчанию —
+-      # тогда выполняется только self-check режим
+-      TX_DRIFT_TARGET_DSN: ${{ secrets.TX_DRIFT_TARGET_DSN }}
++      # Локальный PGDG TARGET-кластер (шаг ниже) вместо сервис-контейнера:
++      # TC-0108 fail-closed допускает только документированное исключение
++      # `postgres` для привилегированного LOGIN; trust-auth — DSN без пароля.
++      TEST_DATABASE_URL: postgresql://postgres@127.0.0.1:5432/aiws
++      # admin-DSN ИЗОЛИРОВАННОГО reference-кластера (отдельный шаг ниже)
++      TX_W1_REF_DSN: postgresql://postgres@127.0.0.1:5433/postgres
+       PYTHONUTF8: "1"
+       PYTHONIOENCODING: utf-8
+     steps:
+@@ -78,32 +76,70 @@ jobs:
+       - name: psycopg
+         run: pip install "psycopg[binary]"
+ 
+-      - name: "Production-цель настроена? (информационно)"
++      - name: Установка PostgreSQL ${{ matrix.pg }} (PGDG, с contrib)
+         run: |
+-          if [ -n "$TX_DRIFT_TARGET_DSN" ]; then
+-            echo "TX_DRIFT_TARGET_DSN настроен: drift-check будет выполнен и против production-цели"
+-          else
+-            echo "TX_DRIFT_TARGET_DSN не настроен: выполняется self-check режим (подключение production — отдельное решение владельца)"
+-          fi
++          sudo install -d /usr/share/postgresql-common/pgdg
++          curl -sSf https://www.postgresql.org/media/keys/ACCC4CF8.asc \
++            | sudo tee /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc >/dev/null
++          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" \
++            | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
++          sudo apt-get update -qq
++          sudo apt-get install -y -qq "postgresql-${{ matrix.pg }}" "postgresql-contrib-${{ matrix.pg }}"
++          "/usr/lib/postgresql/${{ matrix.pg }}/bin/postgres" --version
+ 
+-      - name: "Self-check: применить TC-0101…TC-0108 и сверить с эталоном v1.5.1"
++      - name: "TARGET-кластер (цель проверки; trust, UTF8, TCP 127.0.0.1:5432)"
++        run: |
++          PG_BIN="/usr/lib/postgresql/${{ matrix.pg }}/bin"
++          mkdir -p /tmp/w1-drift-data /tmp/w1-drift-sock
++          "$PG_BIN/initdb" -D /tmp/w1-drift-data -U postgres --auth=trust --no-locale \
++            --encoding=UTF8 --data-checksums
++          cat >> /tmp/w1-drift-data/postgresql.conf <<CONF
++          listen_addresses = '127.0.0.1'
++          port = 5432
++          unix_socket_directories = '/tmp/w1-drift-sock'
++          max_prepared_transactions = 0
++          CONF
++          "$PG_BIN/pg_ctl" -D /tmp/w1-drift-data -l /tmp/w1-drift-pg.log start
++          "$PG_BIN/psql" -h 127.0.0.1 -p 5432 -U postgres -d postgres -tAc "CREATE DATABASE aiws"
++          "$PG_BIN/pg_isready" -h 127.0.0.1 -p 5432
++
++      - name: "Изолированный REFERENCE-кластер (target/reference изоляция, R1)"
++        run: |
++          PG_BIN="/usr/lib/postgresql/${{ matrix.pg }}/bin"
++          mkdir -p /tmp/w1-drift-ref-data /tmp/w1-drift-ref-sock
++          "$PG_BIN/initdb" -D /tmp/w1-drift-ref-data -U postgres --auth=trust --no-locale \
++            --encoding=UTF8 --data-checksums
++          cat >> /tmp/w1-drift-ref-data/postgresql.conf <<CONF
++          listen_addresses = '127.0.0.1'
++          port = 5433
++          unix_socket_directories = '/tmp/w1-drift-ref-sock'
++          max_prepared_transactions = 0
++          CONF
++          "$PG_BIN/pg_ctl" -D /tmp/w1-drift-ref-data -l /tmp/w1-drift-ref-pg.log start
++          "$PG_BIN/pg_isready" -h 127.0.0.1 -p 5433
++
++      - name: "Self-check: применить TC-0101…TC-0108 и сверить с эталоном v1.5.1 (reference — изолированный кластер)"
+         run: |
+           python3 infra/txcore/migrate.py --dsn "$TEST_DATABASE_URL"
+           python3 infra/txcore/verify_reference_slices.py
+           python3 infra/txcore/drift_check.py --target "$TEST_DATABASE_URL" \
+-            --build-reference --json drift-report.json --report drift-report.txt
++            --build-reference --reference-admin-dsn "$TX_W1_REF_DSN" \
++            --json drift-report.json --report drift-report.txt
+ 
+       - name: "Негативный контроль: внесённый drift обязан быть обнаружен"
+         run: |
+           python3 - <<'EOF'
+           import os, subprocess, sys, psycopg
+           dsn = os.environ["TEST_DATABASE_URL"]
++          ref = os.environ["TX_W1_REF_DSN"]
+           c = psycopg.connect(dsn, autocommit=True)
+           c.execute("GRANT UPDATE ON app.tenants TO aiws_app")   # недопустимый грант
+           c.execute("ALTER TABLE app.leads NO FORCE ROW LEVEL SECURITY")
+           c.close()
+           p = subprocess.run([sys.executable, "infra/txcore/drift_check.py",
+-                              "--target", dsn, "--build-reference"],
++                              "--target", dsn,
++                              "--build-reference",
++                              "--reference-admin-dsn", ref],
+                              capture_output=True, text=True, timeout=600)
+           ok = (p.returncode == 1 and "FAIL" in p.stdout
+                 and "GRANT/REVOKE on tables" in p.stdout
+@@ -115,11 +151,22 @@ jobs:
+           print("OK: внесённый drift обнаружен с категоризированной диагностикой (exit 1)")
+           EOF
+ 
+-      - name: "Production drift-check (если настроен TX_DRIFT_TARGET_DSN)"
+-        if: env.TX_DRIFT_TARGET_DSN != ''
++      - name: "Негативные тесты безопасности drift-check (R1: 7 сценариев fail-closed)"
++        env:
++          TX_NEG_TARGET_ADMIN: postgresql://postgres@127.0.0.1:5432/postgres
++          TX_NEG_REF_ADMIN: postgresql://postgres@127.0.0.1:5433/postgres
++        run: |
++          set -o pipefail
++          python3 infra/txcore/drift_check_negative_tests.py 2>&1 | tee drift-negative-tests.txt
++          grep -q "ALL NEGATIVE DRIFT TESTS PASSED" drift-negative-tests.txt
++
++      - name: "Production-режим: только runbook владельца (R1)"
+         run: |
+-          python3 infra/txcore/drift_check.py --target "$TX_DRIFT_TARGET_DSN" \
+-            --build-reference --json drift-prod-report.json --report drift-prod-report.txt
++          echo "CI проверяет только изолированные локальные кластеры (self-check +"
++          echo "негативный контроль + негативные тесты). Подключение production-БД —"
++          echo "ручная процедура владельца по DRIFT-CHECK.md (--allow-remote-target:"
++          echo "цель read-only, эталон — в изолированном кластере оператора)."
++          echo "CI не хранит и не передаёт production-DSN (секрет TX_DRIFT_TARGET_DSN удалён по R1)."
+ 
+       - uses: actions/upload-artifact@v4
+         if: always()
+@@ -128,6 +175,5 @@ jobs:
+           path: |
+             drift-report.json
+             drift-report.txt
+-            drift-prod-report.json
+-            drift-prod-report.txt
++            drift-negative-tests.txt
+           if-no-files-found: warn
+diff --git a/.github/workflows/w1-database-foundation.yml b/.github/workflows/w1-database-foundation.yml
+index b301ddc..274285a 100644
+--- a/.github/workflows/w1-database-foundation.yml
++++ b/.github/workflows/w1-database-foundation.yml
+@@ -4,6 +4,17 @@
+ # job ошибкой; SKIP без БД невозможен (AIWS_PG_LIVE_REQUIRED).
+ # Новый workflow волны W-1; существующие workflows не изменялись
+ # (ci.yml / ui-audit.yml / w01-*.yml продолжают работать как есть).
++#
++# 2026-12-16: legacy-smoke переведён с postgres-сервис-контейнеров на
++# PGDG-кластер (как job w1-matrix): анонимные пулы Docker Hub на GitHub-
++# раннерах упёрлись в rate-limit — ВСЕ контейнерные job'ы (включая чужие
++# ci.yml/w01-migrations, не изменяемые волной) падали за 7-28 c до
++# выполнения какой-либо логики в двух независимых ранах (20:33, 20:43),
++# все apt-based job'ы проходили в обоих. Источник исправления:
++# docs/waves/w-1-database-foundation/artifacts/prepared-ci-fix/ (R1).
++#
++# 2026-12-17 (R1): run-w1-matrix.sh дополнительно поднимает изолированный
++# reference-кластер для drift-проверок W1-22* (target/reference изоляция).
+ name: W-1 Database Foundation (PG16/PG17)
+ 
+ on:
+@@ -83,7 +94,7 @@ jobs:
+           "$PG_BIN/pg_isready" -h "$TX_W1_PGHOST" -p "$PORT"
+           "$PG_BIN/pg_isready" -h 127.0.0.1 -p "$PORT"
+ 
+-      - name: Полный гейт W-1 (эталон v1.5.1 + срезы + 264 L1 + W-1 suite)
++      - name: Полный гейт W-1 (эталон v1.5.1 + срезы + 264 L1 + W-1 suite + изолированный reference-кластер)
+         run: bash infra/txcore/run-w1-matrix.sh "${{ matrix.pg }}" "ci-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" w1-out
+ 
+       - name: Сводка результатов
+@@ -106,24 +117,12 @@ jobs:
+       fail-fast: false
+       matrix:
+         pg: [16, 17]
+-    services:
+-      postgres:
+-        # POSTGRES_USER = postgres: TC-0108 fail-closed допускает только
+-        # документированное исключение `postgres` для привилегированного LOGIN
+-        image: "postgres:${{ matrix.pg }}-alpine"
+-        env:
+-          POSTGRES_USER: postgres
+-          POSTGRES_PASSWORD: aiws
+-          POSTGRES_DB: aiws
+-        ports:
+-          - 5432:5432
+-        options: >-
+-          --health-cmd "pg_isready -U postgres -d aiws"
+-          --health-interval 10s
+-          --health-timeout 5s
+-          --health-retries 10
+     env:
+-      TEST_DATABASE_URL: postgresql://postgres:aiws@127.0.0.1:5432/aiws
++      # Локальный PGDG-кластер (шаг ниже) вместо сервис-контейнера:
++      # TC-0108 fail-closed допускает только документированное исключение
++      # `postgres` для привилегированного LOGIN — кластер поднимается под
++      # ним; trust-auth, поэтому DSN без пароля.
++      TEST_DATABASE_URL: postgresql://postgres@127.0.0.1:5432/aiws
+       AIWS_PG_LIVE_REQUIRED: "1"
+       AIWS_DATA_DIR: /tmp/aiws-w1
+       NEXT_TELEMETRY_DISABLED: "1"
+@@ -143,7 +142,33 @@ jobs:
+       - name: psycopg (для раннера миграций)
+         run: pip install "psycopg[binary]"
+ 
+-      - name: "Применить TC-0101…TC-0108 к БД приложения (deploy-принципал aiws)"
++      - name: Установка PostgreSQL ${{ matrix.pg }} (PGDG, с contrib)
++        run: |
++          sudo install -d /usr/share/postgresql-common/pgdg
++          curl -sSf https://www.postgresql.org/media/keys/ACCC4CF8.asc \
++            | sudo tee /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc >/dev/null
++          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" \
++            | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
++          sudo apt-get update -qq
++          sudo apt-get install -y -qq "postgresql-${{ matrix.pg }}" "postgresql-contrib-${{ matrix.pg }}"
++          "/usr/lib/postgresql/${{ matrix.pg }}/bin/postgres" --version
++
++      - name: Локальный кластер вместо сервис-контейнера (trust, UTF8, TCP 127.0.0.1:5432)
++        run: |
++          PG_BIN="/usr/lib/postgresql/${{ matrix.pg }}/bin"
++          mkdir -p /tmp/w1-legacy-data /tmp/w1-legacy-sock
++          "$PG_BIN/initdb" -D /tmp/w1-legacy-data -U postgres --auth=trust --no-locale \
++            --encoding=UTF8 --data-checksums
++          cat >> /tmp/w1-legacy-data/postgresql.conf <<CONF
++          listen_addresses = '127.0.0.1'
++          port = 5432
++          unix_socket_directories = '/tmp/w1-legacy-sock'
++          CONF
++          "$PG_BIN/pg_ctl" -D /tmp/w1-legacy-data -l /tmp/w1-legacy-pg.log start
++          "$PG_BIN/psql" -h 127.0.0.1 -p 5432 -U postgres -d postgres -tAc "CREATE DATABASE aiws"
++          "$PG_BIN/pg_isready" -h 127.0.0.1 -p 5432
++
++      - name: "Применить TC-0101…TC-0108 к БД приложения (deploy-принципал postgres)"
+         # приложение НЕ переключается на схему app: миграции создают целевую
+         # схему РЯДОМ с legacy-схемой public — проверка совместимости W-1
+         run: |
