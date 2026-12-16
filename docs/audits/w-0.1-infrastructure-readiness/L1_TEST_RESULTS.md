@@ -97,16 +97,45 @@ matrix 16/17 → PGDG-установка PostgreSQL → initdb trust-класт�
 | **существующий** `ci.yml` quality job (run `49733467927`, PR #61) | `postgres-tenancy.test.ts` FAIL: тот же `error: deadlock detected` (40P01, AccessExclusiveLock) | **предсуществующий вероятностный дефект основного CI**: 60+ файлов vitest параллельно, PG-тесты впервые подключаются к одной БД сервиса → конкурентные миграции → изредка дедлок (на `main` 10 последних прогонов прошли — тайминги runner'а PR-среды триггерили чаще) | шаг `npm run check` разложен на typecheck/lint/vitest/check:colors, vitest — `--no-file-parallelism`; состав проверок не менялся, тесты не ослаблялись |
 | `ci.yml` (commit `65aa66a`) | сам новый шаг: YAML-скаляр имени шага с `: ` → workflow без job'ов | тот же класс ошибки YAML-скаляра в имени шага, допущен при разложении check | имя взято в кавычки (commit `cff47be`); все 7 YAML-файлов ветки валидированы `yaml.safe_load` перед пушем |
 
-### Итог CI (head `cff47be`, 2026-12-16 06:24 UTC, все 8 job'ов SUCCESS)
+### Итог CI (head `69c4979`, 2026-12-16 06:31 UTC, все 8 job'ов SUCCESS)
 
 | Workflow | PG16 | PG17 | Run URL |
 |----------|------|------|---------|
-| W-0.1 L1 Matrix (264 сценариев) | 264/264 PASS, 0 FAIL | 264/264 PASS, 0 FAIL | https://github.com/avsuglobov/Var3-Qwen/actions/runs/49734560644 |
-| W-0.1 Migrations | success | success | https://github.com/avsuglobov/Var3-Qwen/actions/runs/49734560616 |
-| W-0.1 Backup / PITR validation | ALL PASS | ALL PASS | https://github.com/avsuglobov/Var3-Qwen/actions/runs/49734560458 |
-| CI (основной: vitest полный набор, e2e, prod-сборка) | success | — | https://github.com/avsuglobov/Var3-Qwen/actions/runs/49734560742 |
+| W-0.1 L1 Matrix (264 сценариев) | 264/264 PASS, 0 FAIL | 264/264 PASS, 0 FAIL | https://github.com/avsuglobov/Var3-Qwen/actions/runs/49735594135 |
+| W-0.1 Migrations | success | success | https://github.com/avsuglobov/Var3-Qwen/actions/runs/49735594157 |
+| W-0.1 Backup / PITR validation | ALL PASS | ALL PASS | https://github.com/avsuglobov/Var3-Qwen/actions/runs/49735594182 |
+| CI (основной: vitest полный набор, e2e, prod-сборка) | success | — | https://github.com/avsuglobov/Var3-Qwen/actions/runs/49735594042 |
 
 Важно: ни один дефект не относится к тестам, матрице или эталону v1.5.1 — все
 четыре ошибки были в конфигурации CI-среды (включая один предсуществующий
 вероятностный дефект основного ci.yml) и исправлены конфигурационными изменениями.
 Повторные прогоны после исправлений — см. check runs PR #61.
+
+### Раунд независимого аудита (head `765ad3a`, 2026-12-16 07:24 UTC)
+
+Независимый аудит PR #61 подтвердил, что три замечания не были исправлены в
+опубликованном коде (drill не был fail-closed, RTO измерялись не-монотонными
+часами, SQL_ASCII-лог выдавался за актуальный UTF8-прогон). Исправления —
+коммиты `3a0bff0` (pitr-staging.sh fail-closed v2 + монотонные часы + UTF8-гейт),
+`37add63` (негативный тест), `32874b7` (CI job негативного теста + PITR_GIT_SHA),
+`765ad3a` (фикс установки подмены). Итоговый CI на head `765ad3a` (push run):
+
+| Workflow | PG16 | PG17 | Run URL |
+|----------|------|------|---------|
+| W-0.1 L1 Matrix (264 сценариев) | 264/264 PASS, 0 FAIL | 264/264 PASS, 0 FAIL | https://github.com/avsuglobov/Var3-Qwen/actions/runs/49743377451 |
+| W-0.1 Migrations | success | success | https://github.com/avsuglobov/Var3-Qwen/actions/runs/49743377427 |
+| W-0.1 Backup / PITR validation | ALL PASS (UTF8 ×4, RTO монотонные) | ALL PASS | https://github.com/avsuglobov/Var3-Qwen/actions/runs/49743377581 |
+| W-0.1 Негативный тест pg_amcheck | NEGATIVE_TEST: PASS (drill exit 1) | NEGATIVE_TEST: PASS | https://github.com/avsuglobov/Var3-Qwen/actions/runs/49743377581 |
+| CI (основной: vitest полный набор, e2e, prod-сборка) | success | — | https://github.com/avsuglobov/Var3-Qwen/actions/runs/49743388146 |
+
+По ходу раунда в контуре негативного теста был найден и исправлен дефект самой
+тестовой обвязки (не drill): `cat >` через симлинк писал В РЕАЛЬНЫЙ root-owned
+бинарник pg_amcheck — Permission denied, подмена не ставилась, drill честно
+проходил с настоящим amcheck и тест корректно объявлял провал (run 49742333755).
+Исправлено в `765ad3a`: rm-симлинка перед записью + страховки валидности
+(подмена — обычный файл, реальный pg_amcheck отвечает, контроль заглушки обязан
+вернуть ровно exit 3). В PR-событии того же head один job negative-amcheck PG17
+упал на старте из-за внешнего флака runner'а (apt-репозиторий
+packages.microsoft.com вернул 403 на `apt-get update` — до запуска теста);
+head-прогон (push) того же коммита полностью зелёный, все 4 job'а.
+Тесты, матрица и эталон v1.5.1 по-прежнему не менялись.

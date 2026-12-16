@@ -1,0 +1,8 @@
+[2026-12-16 07:24:19] == Негативный тест: подменённый pg_amcheck (ненулевой exit code на любой вызов) ==
+[2026-12-16 07:24:19] реальные бинарники: /usr/lib/postgresql/16/bin (postgres (PostgreSQL) 16.16 (Ubuntu 16.16-1.pgdg26.04+1))
+[2026-12-16 07:24:20] подмена установлена: /tmp/w01-neg/fake-bin/pg_amcheck — всегда exit 3
+[2026-12-16 07:24:20] контроль заглушки: exit=3 — корректно
+[2026-12-16 07:24:20] запуск pitr-staging.sh с PITR_PG_BIN=/tmp/w01-neg/fake-bin (ожидание: FAIL всего drill)...
+[2026-12-16 07:24:29] drill завершился с кодом 1
+[2026-12-16 07:24:29] все критерии выполнены: exit=1 (≠0), FAIL по pg_amcheck(A) зафиксирован, DRILL_RESULT: FAIL, ALL PASS отсутствует
+[2026-12-16 07:24:29] NEGATIVE_TEST: PASS — fail-closed контур drill подтверждён

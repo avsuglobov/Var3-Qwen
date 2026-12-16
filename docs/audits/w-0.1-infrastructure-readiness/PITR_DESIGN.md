@@ -66,7 +66,14 @@
 ## 3. Конфигурация (staging, воспроизводимо)
 
 - Скрипт: `infra/backup/pitr-staging.sh` (полностью автоматизированный drill,
-  fail-closed: код возврата 0 только при ALL PASS).
+  **fail-closed v2**: exit code проверяется для КАЖДОЙ обязательной операции —
+  pg_amcheck, запуск/остановка каждого инстанса, SQL-операции, команды
+  восстановления; любой сбой ⇒ exit != 0 и `DRILL_RESULT: FAIL`;
+  `ALL PASS` — только при успехе всех проверок; RTO — монотонными часами
+  `time.monotonic_ns()`; явный `SHOW server_encoding`=UTF8 на каждом инстансе;
+  SHA коммита прогона и версия PostgreSQL фиксируются в логе).
+  Негативный контроль: `infra/backup/test-negative-amcheck.sh` — подменённый
+  pg_amcheck (всегда exit 3) обязан ронять drill.
 - Параметры: `PITR_PG_BIN` (бинарники, требуется contrib amcheck), `PITR_WORKDIR`,
   порты 54318 (primary) / 54319 (PITR target) / 54320 (latest-WAL target), `PITR_SOCK`.
 - Изоляция: кластеры в отдельных каталогах, отдельные порты, production не задействован,
@@ -74,17 +81,21 @@
 
 ## 4. Результат staging-валидации (факт)
 
-Полный отчёт с измерениями — `RESTORE_DRILL_REPORT.md`. Кратко (2026-12-16, PG 17.12):
+Полный отчёт с измерениями — `RESTORE_DRILL_REPORT.md`. Кратко (CI-прогоны
+2026-12-16 07:24 UTC, run 49743377581, head `765ad3a`, PG 16.16 и PG 17.12 —
+по одному полному drill на версию; оба `DRILL_RESULT: ALL PASS`, exit 0):
 
 | Проверка | Результат |
 |----------|-----------|
-| base backup + manifest | PASS (`pg_verifybackup`: successfully verified) |
-| непрерывность WAL-архива | PASS (без разрывов, 3+ сегментов от START WAL) |
-| PITR на `recovery_target_time` | PASS — 17 строк, партия #3 исключена, md5 совпал |
+| base backup + manifest | PASS (`pg_verifybackup`: successfully verified, exit code проверен) |
+| непрерывность WAL-архива | PASS (без разрывов, 3 сегмента от START WAL, `failed_count=0`) |
+| PITR на `recovery_target_time` | PASS — 17 строк, партия #3 исключена, md5 совпал, timeline=2 (обе версии) |
 | восстановление до конца архива | PASS — md5 == primary, **RPO = 0** |
-| логический drill (`pg_dump`/`pg_restore`) | PASS — 22 строки, 3/3 constraints validated, amcheck clean |
-| amcheck после PITR | clean (heap + indexes) |
-| RTO (физический, мс-точность) | 205–721 мс на данных drill (оценка для прод — см. RISKS) |
+| логический drill (`pg_dump`/`pg_restore`) | PASS — 22 строки, 3/3 constraints validated, amcheck exit 0 |
+| amcheck после PITR и логического drill | exit 0 на обеих версиях (exit code обязателен) |
+| `SHOW server_encoding` | UTF8 ×4 (primary, A, B, business_restored) на обеих версиях |
+| негативный тест (подменённый pg_amcheck, exit 3) | PASS — drill роняется (exit 1, `DRILL_RESULT: FAIL`) на обеих версиях |
+| RTO (монотонные часы `time.monotonic_ns`) | A: 1227.8/759.2 мс, B: 1317.4/338.1 мс, логический: 288.8/334.5 мс (PG16/PG17) — все значения неотрицательные (оценка для прод — см. RISKS) |
 
 ## 5. Внедрение в прод-контур (план, требует отдельного разрешения пользователя)
 
@@ -101,8 +112,10 @@
 
 ## 6. Ограничения staging-проверки
 
-- Drill выполнен на PostgreSQL 17.12 (Debian-бинарники с contrib amcheck); конфигурация
-  версия-агностична, в CI (`w01-backup-restore.yml`) тот же скрипт исполняется на PG 16 и 17.
+- Первоначальный drill был исполнен на PostgreSQL 17.12 в песочнице; в раунде
+  аудита PR #61 тот же скрипт (fail-closed v2) исполнен в CI на PG 16.16 и PG 17.12
+  (`w01-backup-restore.yml`, все 4 job'а SUCCESS), логи обеих версий опубликованы
+  в `artifacts/` с SHA коммита прогона и явными UTF8-проверками.
 - Объём данных drill — синтетический (сотни строк); время RTO на проде будет
   доминироваться объёмом PGDATA и скоростью восстановления WAL (линейно от объёма).
 - Offsite-копирование WAL в песочнице имитировано локальным каталогом; в проде —

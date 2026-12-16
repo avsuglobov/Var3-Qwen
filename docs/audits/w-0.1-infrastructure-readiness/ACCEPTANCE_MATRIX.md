@@ -16,12 +16,12 @@
 | 9 | W-0.1.3 264/264 PASS на PostgreSQL 17 | **PASS** | 3 прогона, run_id там же |
 | 10 | W-0.1.3 0 FAIL, 0 SKIP, без подмены mock-тестами | **PASS** | 1584/1584 PASS; harness v1.5.1 запущен без изменений (SHA256), strict expected==actual |
 | 11 | W-0.1.3 Логи, версия PG, commit SHA, run_id, время, checksums сохранены в GitHub | **PASS** | `artifacts/` (results JSON × 6 + logs × 6 + SHA256SUMS), run_id/времена — в JSON |
-| 12 | W-0.1.4 WAL/PITR: физический base backup, WAL-архив, непрерывность, restore на отдельный экземпляр, PITR до точки | **PASS** | `PITR_DESIGN.md` + `RESTORE_DRILL_REPORT.md` + `artifacts/pitr-drill-log.txt` |
-| 13 | W-0.1.4 Не ограничиваться проверкой существования backup-файлов | **PASS** | фактическое восстановление на 2 отдельных экземплярах с amcheck и контрольными суммами |
-| 14 | W-0.1.5 Restore Drill: контрольные записи, метки времени, checksums, RPO/RTO | **PASS** | `RESTORE_DRILL_REPORT.md` (RPO=0 с, RTO 188–721 мс) |
+| 12 | W-0.1.4 WAL/PITR: физический base backup, WAL-архив, непрерывность, restore на отдельный экземпляр, PITR до точки | **PASS** | `PITR_DESIGN.md` + `RESTORE_DRILL_REPORT.md` + CI-логи `artifacts/pitr-drill-log.txt` (PG16) / `pitr-drill-log-pg17.txt` (PG17) — оба `DRILL_RESULT: ALL PASS` |
+| 13 | W-0.1.4 Не ограничиваться проверкой существования backup-файлов | **PASS** | фактическое восстановление на 2 отдельных экземплярах с amcheck (exit code проверен) и контрольными суммами |
+| 14 | W-0.1.5 Restore Drill: контрольные записи, метки времени, checksums, RPO/RTO | **PASS** | `RESTORE_DRILL_REPORT.md` (RPO=0 с; RTO 288.8–1317.4 мс, монотонные часы, оба значения неотрицательные) |
 | 15 | W-0.1.6 Мониторинг: pool, connections, долгие транзакции, дедлоки, блокировки, миграции, место, WAL-archive failures, recovery | **PASS** | `infra/monitoring/pg_health.sql` (9 проверок) + `pg-health-check.sh` (fail-closed) + прогоны на обоих контурах |
-| 16 | W-0.1.7 CI: отдельные job PG16, PG17, L1, migration tests, backup/restore validation | **PASS** | `w01-pg-matrix.yml`, `w01-migrations.yml`, `w01-backup-restore.yml` (все — матрица 16/17) |
-| 17 | W-0.1.7 Fail-closed: недоступность БД ≠ SKIP | **PASS** | `AIWS_PG_LIVE_REQUIRED=1` в миграциях; SHA256+«264 PASS»-гейты в матрице; pitr exit-код |
+| 16 | W-0.1.7 CI: отдельные job PG16, PG17, L1, migration tests, backup/restore validation | **PASS** | `w01-pg-matrix.yml`, `w01-migrations.yml`, `w01-backup-restore.yml` (матрица 16/17; backup-workflow — 4 job'а: 2 drill + 2 негативных) |
+| 17 | W-0.1.7 Fail-closed: недоступность БД ≠ SKIP | **PASS** | `AIWS_PG_LIVE_REQUIRED=1` в миграциях; SHA256+«264 PASS»-гейты в матрице; drill fail-closed v2 (exit code каждой обязательной операции, включая pg_amcheck) + негативный тест с подменённым pg_amcheck (обе версии: drill роняется, exit 1) |
 | 18 | W-0.1.7 Все проверки из GitHub Actions | **PASS** | workflows в `.github/workflows/`; статус запусков — в PR и финальном отчёте |
 | 19 | Структура документации: 10 обязательных файлов | **PASS** | все файлы настоящего каталога (без пустых файлов-заглушек) |
 | 20 | Не изменять `main`, production-конфигурацию, схему; не переносить бизнес-данные | **PASS** | изменения — только новые файлы (`infra/`, `docs/audits/w-0.1-*`, 3 новых workflow) |
@@ -34,5 +34,5 @@
 
 - **24/24 критериев PASS.**
 - Оставшиеся риски (R-8, R-10–R-12) — вне объёма W-0.1, план в `RISKS_AND_LIMITATIONS.md`.
-- Ограничения валидации (R-5, R-7, R-13) зафиксированы честно и компенсированы CI-прогонами.
+- Ограничения валидации зафиксированы честно и компенсированы CI-прогонами; R-7 (drill только на одной версии + SQL_ASCII-лог) закрыт в раунде аудита PR #61 — drill исполнен в CI на обеих версиях с явными UTF8-проверками.
 - Вердикт агента: **READY** (финальное решение о приёмке — за пользователем и независимой проверкой).
