@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # W-0.1.4 + W-0.1.5: staging-only валидация WAL/PITR и Restore Drill.
 #
-# Fail-closed v2 (по замечаниям независимого аудита PR #61):
+# Fail-closed v3 (исправления по замечаниям независимого аудита PR #61):
 #   - проверяется код возврата КАЖДОЙ обязательной операции: pg_amcheck,
 #     запуск и остановка каждого PostgreSQL-инстанса, критические SQL-операции
 #     и команды восстановления (initdb, pg_basebackup, pg_verifybackup,
@@ -16,12 +16,34 @@
 #     обязана быть UTF8 — явная проверка SHOW server_encoding;
 #   - PITR_GIT_SHA (SHA коммита, в контексте которого выполняется прогон) и
 #     версия PostgreSQL фиксируются в логе как доказательный контекст.
+#   НОВОЕ (замечание №2 — корректный парсер WAL):
+#   - непрерывность архива проверяет wal_continuity.py: имя WAL-файла
+#     TTTTTTTTLLLLLLLLSSSSSSSS разбирается по полям Timeline/Log/Segment,
+#     номер сегмента = log*256 + segment (16 MiB); перенос FF->00 — это +1
+#     номера сегмента; непрерывность проверяется ВНУТРИ каждого timeline,
+#     переключения timeline подтверждаются файлами .history (формат
+#     PostgreSQL: parentTLI switchpoint-LSN); архив обязан покрывать все
+#     сегменты от START WAL до конца; незаконные имена файлов, разрывы и
+#     неподтверждённые переключения => FAIL. Словарная сортировка не
+#     считается доказательством непрерывности;
+#   НОВОЕ (замечание №3 — безопасная очистка staging):
+#   - PITR_WORKDIR и PITR_SOCK валидируются ДО любых mkdir/rm/pg_ctl
+#     (pitr-safety.sh): канонический путь без симлинков, не '/', не $HOME,
+#     не системный/проектный/production каталог, не пустое значение;
+#   - удаление разрешено ТОЛЬКО строго внутри staging root;
+#     каталог данных PostgreSQL удаляется ТОЛЬКО после ПОДТВЕРЖДЁННОЙ
+#     остановки (pg_ctl stop с проверкой rc + повторная проверка status);
+#     не удалось подтвердить остановку => немедленный отказ (exit != 0),
+#     rm -rf не выполняется; '|| true' на остановке/удалении запрещён;
+#   - cleanup-ловушка никогда не удаляет данные: только останавливает
+#     кластеры с проверкой rc.
 #
 # Использование: ./pitr-staging.sh
 # Переменные окружения:
 #   PITR_PG_BIN        каталог с бинарниками PostgreSQL
 #                      (default: /usr/lib/postgresql/16/bin; требуется contrib amcheck)
-#   PITR_WORKDIR       рабочий каталог (default: /tmp/w01-pitr)
+#   PITR_WORKDIR       рабочий каталог (default: /tmp/w01-pitr) — обязан быть
+#                      каноническим путём вне системных/домашних/production каталогов
 #   PITR_PORT_PRIMARY  порт primary (default 54318)
 #   PITR_PORT_A        порт restore-инстанса A — PITR по времени (default 54319)
 #   PITR_PORT_B        порт restore-инстанса B — до конца архива (default 54320)
@@ -34,19 +56,40 @@
 #   [2/9] synthetic-схема business (orders ↔ order_items FK) + контрольная партия #1
 #   [3/9] физический base backup: pg_basebackup -Fp -X none + pg_verifybackup (manifest SHA256)
 #   [4/9] партии #2 (WAL-only после backup) и #3 (после цели PITR), md5-контрольные суммы
-#   [5/9] непрерывность WAL-архива (без разрывов от START WAL до last_archived), failed_count=0
+#   [5/9] непрерывность WAL-архива (wal_continuity.py: поля Timeline/Log/Segment,
+#         segno=log*256+segment, .history-переключения, покрытие START WAL->конец)
 #   [6/9] сценарий A: PITR на recovery_target_time на ОТДЕЛЬНОМ экземпляре @A (партия #3 исключена)
 #   [7/9] сценарий B: восстановление до конца архива @B — RPO=0 (checksum == primary)
 #   [8/9] логический drill: pg_dump -Fc с primary -> pg_restore в отдельную БД @B
 #   [9/9] целостность: amcheck (--heapallindexed --parent-check), convalidated FK, md5
 # Restore-инстансы получают archive_mode=off — их новые таймлайны не попадают в общий архив.
 set -uo pipefail
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PG_BIN="${PITR_PG_BIN:-/usr/lib/postgresql/16/bin}"
-ROOT="${PITR_WORKDIR:-/tmp/w01-pitr}"
+ROOT=""
 P="${PITR_PORT_PRIMARY:-54318}"
 RAP="${PITR_PORT_A:-54319}"
 RBP="${PITR_PORT_B:-54320}"
-SOCK="${PITR_SOCK:-/tmp/w01-pitr-run}"
+SOCK=""
+ARCHIVE=""
+BASE=""
+LOG=""
+ROOT_VALID=0
+RESULT_PRINTED=0
+
+SAFETY_LIB="$SCRIPT_DIR/pitr-safety.sh"
+WALC_LIB="$SCRIPT_DIR/wal_continuity.py"
+[[ -r "$SAFETY_LIB" ]] || { echo "не найдена библиотека безопасности: $SAFETY_LIB" >&2; exit 2; }
+[[ -r "$WALC_LIB" ]] || { echo "не найден проверщик непрерывности WAL: $WALC_LIB" >&2; exit 2; }
+command -v python3 >/dev/null 2>&1 || { echo "python3 недоступен (нужен для wal_continuity.py и монотонных часов)" >&2; exit 2; }
+# shellcheck source=pitr-safety.sh
+source "$SAFETY_LIB"
+
+# --- [0] валидация рабочих каталогов ДО любых mkdir/rm/pg_ctl (замечание №3) --
+ROOT_CANON=$(pitr_safety_validate_workdir "${PITR_WORKDIR:-/tmp/w01-pitr}") || exit 2
+ROOT="$ROOT_CANON"
+SOCK_CANON=$(pitr_safety_validate_workdir "${PITR_SOCK:-/tmp/w01-pitr-run}") || exit 2
+SOCK="$SOCK_CANON"
 ARCHIVE="$ROOT/wal-archive"
 BASE="$ROOT/base-backup"
 LOG="$ROOT/drill-log.txt"
@@ -57,12 +100,18 @@ for tool in pg_ctl pg_basebackup pg_verifybackup pg_amcheck pg_dump pg_restore i
 done
 
 mkdir -p "$ROOT" "$SOCK"
-for dd in "$ROOT/data-primary" "$ROOT/data-restore-a" "$ROOT/data-restore-b"; do
-  "$PG_BIN/pg_ctl" -D "$dd" stop -m immediate -w >/dev/null 2>&1 || true
+
+# Предочистка прошлого прогона: только внутри staging root и только после
+# подтверждённой остановки кластеров (pitr_safety_rm_staging; rc обязателен).
+PRECLEAN_LOG="$ROOT/pre-clean.log"
+: > "$PRECLEAN_LOG"
+for dd in "$ROOT/data-primary" "$ROOT/data-restore-a" "$ROOT/data-restore-b" "$ROOT/db-dump" "$BASE" "$ARCHIVE"; do
+  pitr_safety_rm_staging "$dd" "$ROOT" "$PG_BIN/pg_ctl" "$PRECLEAN_LOG" 30 \
+    || { echo "SAFETY: предочистка '$dd' отклонена (см. $PRECLEAN_LOG) — drill остановлен без изменений данных" >&2; exit 1; }
 done
-rm -rf "$ROOT/data-primary" "$ROOT/data-restore-a" "$ROOT/data-restore-b" "$ROOT/db-dump" "$BASE" "$ARCHIVE"
 mkdir -p "$ARCHIVE" "$ROOT/db-dump"
 : > "$LOG"
+ROOT_VALID=1
 
 say() { echo "[$(date -u '+%F %T')] $*" | tee -a "$LOG"; }
 fail() { say "FAIL: $*"; exit 1; }
@@ -113,18 +162,15 @@ run_amcheck() { # $1 порт, $2 база, $3 файл вывода, $4 мет�
   say "amcheck($4): OK — exit 0, вывод пуст при отсутствии повреждений (${bytes} байт)"
 }
 
-RESULT_PRINTED=0
-cleanup() {
-  for dd in "$ROOT/data-primary" "$ROOT/data-restore-a" "$ROOT/data-restore-b"; do
-    "$PG_BIN/pg_ctl" -D "$dd" stop -m immediate -w >/dev/null 2>&1 || true
-  done
+cleanup() { # безопасный cleanup: останавливает, НИКОГДА не удаляет
+  pitr_safety_cleanup_trap "$ROOT" "$PG_BIN/pg_ctl" "$LOG"
 }
 on_exit() { # единый источник маркера DRILL_RESULT: FAIL при любом ненулевом коде
   local rc=$?
-  if (( rc != 0 )) && (( RESULT_PRINTED == 0 )); then
+  if (( rc != 0 )) && (( RESULT_PRINTED == 0 )) && [[ -n "$LOG" && -f "$LOG" ]]; then
     say "DRILL_RESULT: FAIL (exit=$rc — см. FAIL выше; ALL PASS возможен только при успехе всех проверок)"
   fi
-  cleanup
+  (( ROOT_VALID == 1 )) && cleanup
   exit "$rc"
 }
 trap on_exit EXIT
@@ -134,8 +180,10 @@ CONT_OK=0; A_OK=0; B_OK=0; L_OK=0
 say "== [0/9] контекст прогона =="
 say "postgres: $("$PG_BIN/postgres" --version)"
 say "PITR_PG_BIN=$PG_BIN, порты primary=$P A=$RAP B=$RBP"
+say "staging root (валидирован, канонический): $ROOT; сокеты: $SOCK"
 say "git commit (контекст прогона): ${PITR_GIT_SHA:-не задан (локальный прогон)}"
 say "fail-closed: любая ошибка обязательной операции => exit != 0 и DRILL_RESULT: FAIL"
+say "безопасность: удаление только внутри $ROOT и только после подтверждённой остановки кластеров"
 
 say "== [1/9] initdb primary (encoding=UTF8, checksums on, archive_mode=on) =="
 "$PG_BIN/initdb" -D "$ROOT/data-primary" -U postgres --auth=trust --no-locale \
@@ -212,21 +260,20 @@ ARCH_FAILS=$(PSQL $P "SELECT failed_count FROM pg_stat_archiver") || fail "pg_st
 [[ "$ARCH_FAILS" == "0" ]] || fail "WAL-архив: failed_count=$ARCH_FAILS (обязан быть 0)"
 say "archive: last_archived=$LAST_ARCH failed_count=$ARCH_FAILS"
 
-say "== [5/9] непрерывность WAL-архива =="
-ls "$ARCHIVE" | grep -E '^[0-9A-F]{24}$' | sort > "$ROOT/archive-list.txt" || true
-N_SEGS=$(grep -cE '^[0-9A-F]{24}$' "$ROOT/archive-list.txt")
-python3 - "$START_LSN" "$ROOT/archive-list.txt" >>"$LOG" 2>&1 <<'PY' && CONT_OK=1 || CONT_OK=0
-import sys
-start, listfile = sys.argv[1], sys.argv[2]
-def seg_num(s): return int(s[:8], 16) * 256 + int(s[9:24], 16)
-start_n = seg_num(start)
-segs = sorted(seg_num(l.strip()) for l in open(listfile))
-assert segs and segs[0] <= start_n, "archive не содержит сегменты backup-старта"
-missing = [hex(i) for i in range(start_n, max(segs) + 1) if i not in set(segs)]
-assert not missing, f"разрывы архива: {missing}"
+say "== [5/9] непрерывность WAL-архива (wal_continuity.py) =="
+N_SEGS=$(python3 - "$ARCHIVE" <<'PY'
+import os, re, sys
+print(sum(1 for n in os.listdir(sys.argv[1]) if re.fullmatch(r"[0-9A-F]{24}", n)))
 PY
-[[ "$CONT_OK" == 1 ]] || fail "непрерывность WAL-архива нарушена (сегментов=$N_SEGS; старт=$START_LSN; детали в логе)"
-say "archive continuity: OK — сегменты с $START_LSN непрерывны ($N_SEGS сегментов)"
+) || fail "не удалось перечислить архив WAL"
+WALC_RC=0
+WALC_OUT=$(python3 "$WALC_LIB" --start "$START_LSN" --archive "$ARCHIVE" 2>&1) || WALC_RC=$?
+printf '%s\n' "$WALC_OUT" | while IFS= read -r wl; do say "  wal_continuity: $wl"; done
+if (( WALC_RC != 0 )); then
+  fail "непрерывность WAL-архива нарушена (старт=$START_LSN; сегментов=$N_SEGS; детали wal_continuity выше)"
+fi
+say "archive continuity: OK — от START WAL $START_LSN разрывов нет, timeline-переключения подтверждены ($N_SEGS сегментов)"
+CONT_OK=1
 
 say "== [6/9] сценарий A: PITR на recovery_target_time @$RAP =="
 RA="$ROOT/data-restore-a"
@@ -329,11 +376,12 @@ say "primary stopped: OK"
 say "== SUMMARY (фактические проверки) =="
 say "fail-closed обязательные операции: initdb/pg_basebackup/pg_verifybackup/pg_dump/pg_restore, старт и стоп primary+A+B, pg_amcheck (exit 0), SQL-операции, failed_count=0 — выполнены (иначе скрипт уже завершился бы с FAIL)"
 say "server_encoding: UTF8 на primary, scenarioA, scenarioB, business_restored"
-say "archive continuity:     $([[ "$CONT_OK" == 1 ]] && echo PASS || echo FAIL) — $N_SEGS сегментов без разрывов"
+say "archive continuity:     $([[ "$CONT_OK" == 1 ]] && echo PASS || echo FAIL) — $N_SEGS сегментов, разбор TLI/Log/Seg (segno=log*256+segment), .history-переключения, покрытие START WAL->конец"
 say "PITR target-time (A):   $([[ "$A_OK" == 1 ]] && echo PASS || echo FAIL) — RTO $RTO_A мс"
 say "PITR latest-WAL (B):    $([[ "$B_OK" == 1 ]] && echo PASS || echo FAIL) — RTO $RTO_B мс, RPO = 0"
 say "logical drill:          $([[ "$L_OK" == 1 ]] && echo PASS || echo FAIL) — RTO $RTO_L мс"
 say "длительности измерены монотонными часами (time.monotonic_ns), все значения неотрицательные"
+say "очистка: staging-каталоги не удалялись (артефакты для доказательной базы); остановки проверены (rc + status)"
 if [[ "$CONT_OK" == 1 && "$A_OK" == 1 && "$B_OK" == 1 && "$L_OK" == 1 ]]; then
   say "DRILL_RESULT: ALL PASS"
   exit 0
