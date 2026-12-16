@@ -25,10 +25,16 @@
     если более поздние сегменты присутствуют (ложный PASS исключён); если
     первый найденный сегмент позже START WAL — FAIL;
   * сегменты timeline T >= 2 допустимы только при наличии T.history в архиве;
-    родительская цепочка .history обязана приводить к timeline 1, формат строк
-    обязан соответствовать PostgreSQL (parentTLI switchpoint-LSN [причина]);
-    switchpoint обязана находиться в сегменте, с которого начинается дочерний
-    timeline (дочерний timeline продолжает писать В ТОМ ЖЕ сегменте);
+    формат .history PostgreSQL: строки перечисляют ВСЕХ предков от старейшего
+    к новейшему, НЕПОСРЕДСТВЕННЫЙ РОДИТЕЛЬ данного timeline — ПОСЛЕДНЯЯ
+    запись файла (не первая; каждая строка: parentTLI switchpoint-LSN
+    [причина]); цепочка обязана быть полной до timeline 1: первая запись —
+    timeline 1, parentTLI строго возрастают, switchpoint не убывают; история
+    потомка обязана дословно продолжать полную историю непосредственного
+    родителя (инвариант writeTimeLineHistory); сегменты дочернего timeline
+    обязаны начинаться с сегмента switchpoint (дочерний timeline продолжает
+    писать В ТОМ ЖЕ сегменте); непосредственный родитель обязан иметь
+    сегменты, дотягивающиеся до точки переключения;
   * каждое имя файла в архиве обязано быть: сегментом (24 hex),
     метаданными base backup (24 hex + '.' + 8 hex + '.backup') или историей
     (8 hex + '.history'); любое другое имя — незаконно (FAIL);
@@ -179,6 +185,40 @@ def _gaps(tli, segs, from_segno):
     return gaps
 
 
+def validate_history_chain(tli, entries):
+    """Проверить цепочку предков в T.history. Возвращает текст ошибки или None.
+
+    Семантика формата PostgreSQL .history (src/backend/access/transam/
+    timeline.c, writeTimeLineHistory): строки перечисляются от СТАРЕЙШЕГО
+    предка к НОВЕЙШЕМУ; ПОСЛЕДНЯЯ строка описывает непосредственного родителя
+    данного timeline и точку переключения, с которой начался сам TLI (первая
+    строка — старейший предок, НЕ обязательно непосредственный родитель).
+    История потомка дословно наследует полную историю родителя и дописывает
+    одну строку, поэтому:
+      * первая запись обязана быть timeline 1 (корень всех цепочек);
+      * parentTLI в цепочке обязаны строго возрастать (каждый следующий
+        предок новее предыдущего);
+      * switchpoint обязаны не убывать (позиция WAL движется только вперёд);
+      * циклы исключены на этапе разбора: parse_history_text требует
+        parentTLI < tli, поэтому цепочка всегда строго убывает вниз к 1.
+    Нарушение любого из условий — циклическая, некорректная или разорванная
+    цепочка (FAIL).
+    """
+    if entries[0][0] != 1:
+        return ("T%08X.history: цепочка не начинается с timeline 1 (первая "
+                "запись — предок %d) — разорванная цепочка" % (tli, entries[0][0]))
+    prev_tli, prev_sp = entries[0]
+    for parent, sp in entries[1:]:
+        if parent <= prev_tli:
+            return ("T%08X.history: предки в цепочке не возрастают строго "
+                    "(%d после %d) — некорректная цепочка" % (tli, parent, prev_tli))
+        if sp < prev_sp:
+            return ("T%08X.history: switchpoint уменьшается (%d < %d) — "
+                    "некорректная цепочка" % (tli, sp, prev_sp))
+        prev_tli, prev_sp = parent, sp
+    return None
+
+
 def check_archive(archive_dir, start_tli, start_segno):
     """Проверить архив. Возвращает (ok, [строки отчёта])."""
     lines = []
@@ -237,51 +277,68 @@ def check_archive(archive_dir, start_tli, start_segno):
             errors.append("в архиве есть сегменты timeline %d, но %s.history "
                           "отсутствует — переключение timeline не подтверждено" % (
                               tli, "%08X" % tli))
-    # Истории, не привязанные ни к каким сегментам, тоже обязаны быть валидны.
-    parent_graph = {}
+    # Разбор ВСЕХ историй (в т.ч. не привязанных к сегментам): каждая обязана
+    # описывать полную корректную цепочку предков до timeline 1.
+    # НЕПОСРЕДСТВЕННЫЙ РОДИТЕЛЬ — ПОСЛЕДНЯЯ запись файла (entries[-1]), а не
+    # первая: первая запись — старейший предок цепочки.
+    chain_info = {}  # tli -> (direct_parent, switch_segno, entries)
     for tli, text in sorted(histories.items()):
         try:
             entries = parse_history_text(tli, text)
         except WalError as exc:
             errors.append(str(exc))
             continue
-        parent_graph[tli] = entries[0][0] if entries else None
-        lines.append("история %08X.history: parent=%s switch_segno=%d" % (
-            tli, entries[0][0], entries[0][1]))
+        chain_err = validate_history_chain(tli, entries)
+        if chain_err:
+            errors.append(chain_err)
+            continue
+        direct_parent, switch_segno = entries[-1]
+        chain_info[tli] = (direct_parent, switch_segno, entries)
+        lines.append("история %08X.history: цепочка предков %s -> %d; "
+                     "непосредственный родитель=%d switch_segno=%d" % (
+                         tli, " -> ".join(str(p) for p, _ in entries), tli,
+                         direct_parent, switch_segno))
 
-    def reachable_to_root(tli, seen=None):
-        seen = seen or set()
-        if tli == 1:
-            return True
-        if tli in seen:
-            return False
-        seen.add(tli)
-        parent = parent_graph.get(tli)
-        if parent is None:
-            return False
-        return reachable_to_root(parent, seen)
+    # Инвариант PostgreSQL writeTimeLineHistory: история потомка = полная
+    # история непосредственного родителя (дословно) + одна последняя строка.
+    # Префикс цепочки потомка обязан совпадать с полной цепочкой родителя.
+    for tli in sorted(chain_info):
+        direct_parent, _, entries = chain_info[tli]
+        if direct_parent in chain_info:
+            parent_entries = chain_info[direct_parent][2]
+            if entries[:-1] != parent_entries:
+                errors.append(
+                    "T%08X.history: префикс цепочки предков не совпадает с полной "
+                    "историей непосредственного родителя %08X — противоречивые "
+                    "цепочки" % (tli, direct_parent))
 
+    # Проверки каждого timeline с сегментами: старт в точке переключения,
+    # наличие и достаточность сегментов непосредственного родителя.
     for tli in histories_needed:
-        if tli in histories:
-            if not reachable_to_root(tli):
-                errors.append("цепочка родительских .history для timeline %d не "
-                              "приводит к timeline 1" % tli)
-            else:
-                parent = parent_graph[tli]
-                _, switch_segno = parse_history_text(tli, histories[tli])[0]
-                if min(segments.get(tli, set())) != switch_segno:
-                    errors.append("timeline %d начинается с сегмента %s, но switchpoint "
-                                  "его истории — сегмент %d (дочерний timeline обязан "
-                                  "начинаться с сегмента switchpoint)" % (
-                                      tli, wal_name(tli, min(segments[tli])), switch_segno))
-                if parent not in segments and parent != 1:
-                    errors.append("в архиве нет сегментов родительского timeline %d "
-                                  "для переключения на %d" % (parent, tli))
-                elif parent in segments and max(segments[parent]) < switch_segno - 1:
-                    errors.append("родительский timeline %d заканчивается на сегменте %s, "
-                                  "что раньше сегмента switchpoint %s" % (
-                                      parent, wal_name(parent, max(segments[parent])),
-                                      wal_name(parent, switch_segno)))
+        if tli not in chain_info:
+            continue  # ошибка разбора/цепочки уже записана выше
+        direct_parent, switch_segno, _ = chain_info[tli]
+        child_segs = segments.get(tli, set())
+        if child_segs and min(child_segs) != switch_segno:
+            errors.append("timeline %d начинается с сегмента %s, но switchpoint "
+                          "его истории — сегмент %d (дочерний timeline обязан "
+                          "начинаться с сегмента switchpoint)" % (
+                              tli, wal_name(tli, min(child_segs)), switch_segno))
+        if direct_parent == 1 and 1 not in segments:
+            # Корневой timeline вне архива: его WAL не требуется для
+            # восстановления с более нового timeline (старт не на timeline 1).
+            continue
+        if direct_parent in segments:
+            if max(segments[direct_parent]) < switch_segno - 1:
+                errors.append("родительский timeline %d заканчивается на сегменте %s, "
+                              "что раньше сегмента switchpoint %s — переключение "
+                              "невозможно" % (
+                                  direct_parent,
+                                  wal_name(direct_parent, max(segments[direct_parent])),
+                                  wal_name(direct_parent, switch_segno)))
+        else:
+            errors.append("в архиве нет сегментов родительского timeline %d для "
+                          "переключения на %d" % (direct_parent, tli))
 
     if errors:
         lines.insert(0, "WAL_CONTINUITY: FAIL")
