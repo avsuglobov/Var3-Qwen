@@ -95,6 +95,16 @@ matrix 16/17 → PGDG-установка PostgreSQL → initdb trust-класт�
 | `w01-migrations` (run `49729835565`) | run зарегистрирован, но 0 job'ов: `YAML ERROR: mapping values are not allowed here, line 61 column 227` | в шаге Guard безэкранированная строка `run:` содержала `postgres: ready` — `: ` внутри YAML-скаляра | шаг переписан block-scalar'ом (`run: |`), guard ужесточён (явный exit 1 при пустом `TEST_DATABASE_URL`); YAML валидирован `yaml.safe_load` |
 | `w01-migrations` (runs `49731887979`, `49731897203`) | `postgres-blob-gc.test.ts` FAIL: `error: deadlock detected` | 4 воркера vitest параллельно впервые подключались к одной чистой БД и конкурентно применяли миграции (DDL-блокировки) → дедлок; тайминги runner'а выявили то, что локально не проявлялось | `vitest run --no-file-parallelism` — файлы выполняются последовательно (изоляция прогона, тесты не ослаблялись; тот же принцип run-isolation, что и `TX_ONLY` в матрице) |
 | **существующий** `ci.yml` quality job (run `49733467927`, PR #61) | `postgres-tenancy.test.ts` FAIL: тот же `error: deadlock detected` (40P01, AccessExclusiveLock) | **предсуществующий вероятностный дефект основного CI**: 60+ файлов vitest параллельно, PG-тесты впервые подключаются к одной БД сервиса → конкурентные миграции → изредка дедлок (на `main` 10 последних прогонов прошли — тайминги runner'а PR-среды триггерили чаще) | шаг `npm run check` разложен на typecheck/lint/vitest/check:colors, vitest — `--no-file-parallelism`; состав проверок не менялся, тесты не ослаблялись |
+| `ci.yml` (commit `65aa66a`) | сам новый шаг: YAML-скаляр имени шага с `: ` → workflow без job'ов | тот же класс ошибки YAML-скаляра в имени шага, допущен при разложении check | имя взято в кавычки (commit `cff47be`); все 7 YAML-файлов ветки валидированы `yaml.safe_load` перед пушем |
+
+### Итог CI (head `cff47be`, 2026-12-16 06:24 UTC, все 8 job'ов SUCCESS)
+
+| Workflow | PG16 | PG17 | Run URL |
+|----------|------|------|---------|
+| W-0.1 L1 Matrix (264 сценариев) | 264/264 PASS, 0 FAIL | 264/264 PASS, 0 FAIL | https://github.com/avsuglobov/Var3-Qwen/actions/runs/49734560644 |
+| W-0.1 Migrations | success | success | https://github.com/avsuglobov/Var3-Qwen/actions/runs/49734560616 |
+| W-0.1 Backup / PITR validation | ALL PASS | ALL PASS | https://github.com/avsuglobov/Var3-Qwen/actions/runs/49734560458 |
+| CI (основной: vitest полный набор, e2e, prod-сборка) | success | — | https://github.com/avsuglobov/Var3-Qwen/actions/runs/49734560742 |
 
 Важно: ни один дефект не относится к тестам, матрице или эталону v1.5.1 — все
 четыре ошибки были в конфигурации CI-среды (включая один предсуществующий
