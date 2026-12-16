@@ -64,4 +64,8 @@ jobs:
 
       - name: PG-интеграционные тесты (миграции применяются драйвером на чистой БД)
         working-directory: web
-        run: npx vitest run tests/postgres-tenancy.test.ts tests/postgres-reliability.test.ts tests/postgres-blob-gc.test.ts tests/postgres-migrations-concurrency.test.ts
+        # --no-file-parallelism: файлы выполняются последовательно. Параллельный
+        # запуск 4 воркеров против одной чистой БД даёт конкурентное применение
+        # миграций из разных процессов -> deadlock (run 49731897203); на main CI
+        # наборы так же не пересекаются. Изоляция прогона, не ослабление тестов.
+        run: npx vitest run --no-file-parallelism tests/postgres-tenancy.test.ts tests/postgres-reliability.test.ts tests/postgres-blob-gc.test.ts tests/postgres-migrations-concurrency.test.ts

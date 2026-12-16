@@ -52,12 +52,17 @@ jobs:
           sudo apt-get install -y -qq "postgresql-${{ matrix.pg }}" "postgresql-contrib-${{ matrix.pg }}"
           "/usr/lib/postgresql/${{ matrix.pg }}/bin/postgres" --version
 
-      - name: Кластер для матрицы (trust, unix + TCP 127.0.0.1)
+      - name: Кластер для матрицы (trust, unix + TCP 127.0.0.1, UTF8-кодировка)
         run: |
           PG_BIN="/usr/lib/postgresql/${{ matrix.pg }}/bin"
           if [[ "${{ matrix.pg }}" == "16" ]]; then PORT=54316; else PORT=54317; fi
           mkdir -p "$TX_PGHOST" /tmp/w01-pgdata
-          "$PG_BIN/initdb" -D /tmp/w01-pgdata -U postgres --auth=trust --no-locale --data-checksums
+          # --encoding=UTF8 обязателен: harness выполняет запросы с русским текстом;
+          # без него initdb создаёт SQL_ASCII-кластер и psycopg падает на encode
+          # (UnicodeEncodeError 'ascii' at psycopg _ensure_bytes, run 49731897235)
+          "$PG_BIN/initdb" -D /tmp/w01-pgdata -U postgres --auth=trust --no-locale \
+            --encoding=UTF8 --data-checksums
+          "$PG_BIN/pg_controldata" /tmp/w01-pgdata | grep "Database cluster state\|Maximum data page" || true
           cat >> /tmp/w01-pgdata/postgresql.conf <<CONF
           listen_addresses = '127.0.0.1'
           port = $PORT

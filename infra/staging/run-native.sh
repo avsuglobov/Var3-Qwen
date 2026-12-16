@@ -44,7 +44,8 @@ fi
 
 if [[ ! -f "$DATA/PG_VERSION" ]]; then
   mkdir -p "$DATA" "$SOCK"
-  "$BIN/bin/initdb" -D "$DATA" -U postgres --auth=trust --no-locale --data-checksums >/dev/null
+  "$BIN/bin/initdb" -D "$DATA" -U postgres --auth=trust --no-locale \
+    --encoding=UTF8 --data-checksums >/dev/null
   cat >> "$DATA/postgresql.conf" <<CONF
 listen_addresses = '127.0.0.1'
 port = $PORT

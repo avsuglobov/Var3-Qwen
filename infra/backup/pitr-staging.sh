@@ -63,7 +63,8 @@ stop_verified() {
 }
 
 say "== [1/9] initdb primary (checksums on, archive_mode=on) =="
-"$PG_BIN/initdb" -D "$ROOT/data-primary" -U postgres --auth=trust --no-locale --data-checksums >>"$LOG" 2>&1 || { say "FAIL initdb"; exit 1; }
+"$PG_BIN/initdb" -D "$ROOT/data-primary" -U postgres --auth=trust --no-locale \
+  --encoding=UTF8 --data-checksums >>"$LOG" 2>&1 || { say "FAIL initdb"; exit 1; }
 cat >> "$ROOT/data-primary/postgresql.conf" <<CONF
 listen_addresses = '127.0.0.1'
 port = $P
