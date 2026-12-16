@@ -82,3 +82,17 @@ de0bb23d80fe72ba195c35ce1a3ccd9cf055c2c35ee566d8a3ce8f1c33ac44c9  txcore_securit
 matrix 16/17 → PGDG-установка PostgreSQL → initdb trust-кластера → SHA256-проверка
 эталона → 264 сценариев → артефакты job. Недоступность БД или не-264 результат
 делают job красным (fail-closed).
+
+## 7. CI: первые прогоны, причины отказов и исправления (честная история)
+
+Первые CI-прогоны на ветке (runs `49729837894` и `49730917669`) выявили два дефекта
+**контура CI** (не матрицы и не кода репозитория); оба исправлены на этой же ветке:
+
+| Прогон | Что упало | Причина (из логов job) | Исправление |
+|--------|-----------|------------------------|-------------|
+| `w01-pg-matrix` (4 job'а L1) | `run_tests.py` упал сразу после SHA256-проверки: `UnicodeEncodeError: 'ascii' codec can't encode character '\u2014'` → harness зафиксировал `suite crashed`, `0 PASS / 1 FAIL of 1` | stdout Python'а на GitHub runner работал в ASCII-режиме: harness печатает русские описания с эм-дашами. SHA256-проверка эталона и старт кластера при этом прошли штатно | Явный UTF-8 stdout: `export PYTHONUTF8=1` + `PYTHONIOENCODING=utf-8` в `infra/txcore/run-l1-matrix.sh` и env job'а (PEP 540). Сам harness и эталонные артефакты **не менялись** (SHA256 не тронуты) |
+| `w01-migrations` (run `49729835565`) | run зарегистрирован, но 0 job'ов: `YAML ERROR: mapping values are not allowed here, line 61 column 227` | в шаге Guard безэкранированная строка `run:` содержала `postgres: ready` — `: ` внутри YAML-скаляра | шаг переписан block-scalar'ом (`run: |`), guard ужесточён (явный exit 1 при пустом `TEST_DATABASE_URL`); YAML валидирован `yaml.safe_load` |
+
+Важно: в обоих случаях ошибки были в **конфигурации CI-среды**, а не в тестах/матрице;
+эталонные артефакты v1.5.1 не изменялись (SHA256 сверяются в каждом CI-прогоне
+fail-closed). Повторные прогоны после исправлений — см. check runs PR #61.
