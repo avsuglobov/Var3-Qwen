@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # pitr-safety.sh — fail-closed библиотека безопасной очистки staging-каталогов
-# (исправление замечания №3 независимого аудита PR #61).
+# (исправление замечания №3 независимого аудита PR #61; усиление корректирующего
+# круга W-0.1 №2 — вложенные пути чёрного списка и шлюз разрешённых staging-баз).
 #
 # ГАРАНТИИ (библиотека не делает ничего вне этих правил):
 #   * удаление разрешено ТОЛЬКО строго внутри специализированного staging root
@@ -9,8 +10,14 @@
 #   * PITR_WORKDIR/стaging root обязаны пройти валидацию ДО любых
 #     mkdir/rm/pg_ctl (pitr_safety_validate_workdir): непустое абсолютное
 #     значение, канонический путь БЕЗ симлинков, не '/', не $HOME, не
-#     системный каталог (/bin,/etc,/usr,/var,/tmp,...), не корень репозитория
-#     и не CI-воркспейс, не путь с компонентом 'production';
+#     системный каталог (/bin,/etc,/usr,/var,...) И НЕ ЛЮБОЙ ИХ ВЛОЖЕННЫЙ
+#     ПУТЬ (например '/etc/some-directory' — отказ: совпадение по префиксу,
+#     а не только точное), не корень репозитория и не CI-воркспейс (и все
+#     их вложенные пути), не путь с компонентом 'production'; ДОПОЛНИТЕЛЬНО
+#     путь обязан лежать СТРОГО ВНУТРИ единственной разрешённой staging-базы
+#     /tmp (сам /tmp — отказ); невозможно канонизировать путь — FAIL CLOSED;
+#   * при КАЖДОМ удалении (pitr_safety_rm_staging) staging root повторно
+#     проходит полную валидацию до любых операций с файловой системой;
 #   * остановка кластера PostgreSQL выполняется с проверкой кода возврата
 #     pg_ctl (никаких '|| true') и повторной проверкой ФАКТИЧЕСКОЙ остановки
 #     (pg_ctl status); pitr_safety_rm_staging отказывается удалять каталог
@@ -36,7 +43,11 @@ pitr_safety_canonical() {
 }
 
 pitr_safety_blacklist() {
-  # чёрный список канонических путей (по одному на строку)
+  # чёрный список ЗАПРЕЩЁННЫХ БАЗ (по одному на строку); запрещены сами базы
+  # И ВСЕ ИХ ВЛОЖЕННЫЕ ПУТИ (сравнение по каноническому префиксу).
+  # /tmp здесь НЕТ: это единственная разрешённая staging-база, но сам /tmp
+  # запрещён отдельно (обязан быть СТРОГО ВНУТРИ базы) — см.
+  # pitr_safety_allowed_staging_roots и шлюз в pitr_safety_validate_workdir.
   cat <<'BL'
 /
 /bin
@@ -58,18 +69,29 @@ pitr_safety_blacklist() {
 /sbin
 /srv
 /sys
-/tmp
 /usr
 /var
 BL
-  # домашний каталог пользователя
+  # домашний каталог пользователя (и все вложенные пути)
   if [[ -n "${HOME:-}" ]]; then pitr_safety_canonical "$HOME" 2>/dev/null || true; fi
-  # CI-воркспейс
+  # CI-воркспейс (и все вложенные пути)
   if [[ -n "${GITHUB_WORKSPACE:-}" ]]; then pitr_safety_canonical "$GITHUB_WORKSPACE" 2>/dev/null || true; fi
-  # корень репозитория, если pitr-safety.sh лежит внутри git-репозитория
+  # корень репозитория (и все вложенные пути), если pitr-safety.sh внутри git-репозитория
   local gr
   gr=$(git -C "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" rev-parse --show-toplevel 2>/dev/null) || gr=""
   if [[ -n "$gr" ]]; then pitr_safety_canonical "$gr" 2>/dev/null || true; fi
+  return 0
+}
+
+pitr_safety_allowed_staging_roots() {
+  # Единственная разрешённая база staging-каталогов: /tmp (изолированная
+  # временная область CI/локальных прогонов). Сам /tmp разрешённым НЕ является:
+  # WORKDIR обязан лежать СТРОГО ВНУТРИ базы. Канонизация обязательна;
+  # если канонизировать базу невозможно — она не разрешается (fail-closed).
+  local r
+  if r=$(pitr_safety_canonical "/tmp" 2>/dev/null) && [[ -n "$r" ]]; then
+    printf '%s\n' "$r"
+  fi
   return 0
 }
 
@@ -100,11 +122,34 @@ pitr_safety_validate_workdir() {
   local bl
   while IFS= read -r bl; do
     [[ -z "$bl" ]] && continue
-    if [[ "$canon" == "$bl" ]]; then
-      pitr_say_err "SAFETY: WORKDIR '$canon' входит в чёрный список системных/домашних/проектных каталогов — отказ"
+    # Корень '/' запрещён точным совпадением; прочие базы запрещены ВМЕСТЕ
+    # СО ВСЕМИ ВЛОЖЕННЫМИ ПУТЯМИ (замечание аудита круга №2: '/etc/some-directory'
+    # не проходит проверку только потому, что он не равен '/etc').
+    if [[ "$bl" == "/" ]]; then
+      if [[ "$canon" == "/" ]]; then
+        pitr_say_err "SAFETY: WORKDIR '$canon' — корень файловой системы — отказ"
+        return 1
+      fi
+    elif [[ "$canon" == "$bl" || "$canon" == "$bl"/* ]]; then
+      pitr_say_err "SAFETY: WORKDIR '$canon' входит в чёрный список системных/домашних/проектных каталогов или в их вложенные пути (запрещённая база: '$bl') — отказ"
       return 1
     fi
   done < <(pitr_safety_blacklist)
+  # Шлюз разрешённых staging-баз: путь обязан лежать СТРОГО ВНУТРИ разрешённой
+  # базы (/tmp; сам /tmp запрещён). Если ни одну разрешённую базу не удалось
+  # канонизировать — путь не разрешается (FAIL CLOSED).
+  local allowed ok_root=1
+  while IFS= read -r allowed; do
+    [[ -z "$allowed" ]] && continue
+    if [[ "$canon" == "$allowed"/* ]]; then
+      ok_root=0
+      break
+    fi
+  done < <(pitr_safety_allowed_staging_roots)
+  if (( ok_root != 0 )); then
+    pitr_say_err "SAFETY: WORKDIR '$canon' не находится строго внутри разрешённой staging-базы (/tmp) — отказ (разрешены только изолированные staging-каталоги внутри /tmp)"
+    return 1
+  fi
   printf '%s\n' "$canon"
   return 0
 }
@@ -151,15 +196,21 @@ pitr_safety_rm_staging() {
   # Удаляет цель ТОЛЬКО если она строго внутри staging root; каталог данных
   # PostgreSQL (PG_VERSION или postmaster.pid) — только после ПОДТВЕРЖДЁННОЙ
   # остановки. Любой отказ: rc!=0 и ничего не удалено.
-  local target="$1" root="$2" pgctl="$3" logf="$4" tmo="${5:-30}" canon
+  # Глубокая защита (круг №2): staging root повторно проходит ПОЛНУЮ
+  # валидацию (pitr_safety_validate_workdir) до любых операций с файловой
+  # системой — включая проверку вложенных путей чёрного списка и шлюза
+  # разрешённых staging-баз; невозможно канонизировать — FAIL CLOSED.
+  local target="$1" root="$2" pgctl="$3" logf="$4" tmo="${5:-30}" canon root_canon
   if [[ ! -x "$pgctl" ]]; then
     pitr_say_err "SAFETY: pg_ctl недоступен ('$pgctl') — безопасное удаление невозможно, отказ"
     return 1
   fi
+  root_canon=$(pitr_safety_validate_workdir "$root") \
+    || { pitr_say_err "SAFETY: staging root '$root' не прошёл безопасную валидацию — удаление запрещено"; return 1; }
   canon=$(pitr_safety_canonical "$target") \
     || { pitr_say_err "SAFETY: не удалось канонизировать путь '$target' — отказ"; return 1; }
-  if ! pitr_safety_in_staging_root "$canon" "$root"; then
-    pitr_say_err "SAFETY: отказ от удаления '$canon' — путь вне staging root '$root' (разрешено удалять только внутри специализированного staging root)"
+  if ! pitr_safety_in_staging_root "$canon" "$root_canon"; then
+    pitr_say_err "SAFETY: отказ от удаления '$canon' — путь вне staging root '$root_canon' (разрешено удалять только внутри специализированного staging root)"
     return 1
   fi
   if [[ -e "$canon" || -L "$canon" ]]; then
