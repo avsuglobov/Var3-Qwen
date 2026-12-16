@@ -58,7 +58,9 @@ jobs:
         run: npm ci
 
       - name: Guard — PostgreSQL обязан быть доступен (fail-closed, без SKIP)
-        run: test -n "$TEST_DATABASE_URL" && pg_isready_check=$(node -e "const net=require('net');const u=new URL(process.env.TEST_DATABASE_URL);const s=net.connect(+u.port,u.hostname);s.on('connect',()=>{console.log('postgres: ready');process.exit(0)});s.on('error',()=>process.exit(1));s.setTimeout(10000,()=>process.exit(1))")
+        run: |
+          test -n "$TEST_DATABASE_URL" || { echo "ОШИБКА: TEST_DATABASE_URL не задан — fail-closed"; exit 1; }
+          node -e "const net=require('net');const u=new URL(process.env.TEST_DATABASE_URL);const s=net.connect(+u.port,u.hostname);s.on('connect',()=>{console.log('postgres: ready');process.exit(0)});s.on('error',()=>process.exit(1));s.setTimeout(10000,()=>process.exit(1))"
 
       - name: PG-интеграционные тесты (миграции применяются драйвером на чистой БД)
         working-directory: web

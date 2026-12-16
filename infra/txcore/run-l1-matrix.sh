@@ -15,6 +15,11 @@
 #   порт TX_P16=54316 / TX_P17=54317, обязательный TCP 127.0.0.1.
 #   Зависимости: python3 + psycopg (pip install psycopg).
 set -euo pipefail
+# GitHub runner может иметь ASCII-locale stdout: harness печатает русские
+# описания с эм-дашами — без явного UTF-8 будет UnicodeEncodeError и suite
+# crashed (см. CI run 49730917669). Явно включаем UTF-8 mode (PEP 540).
+export PYTHONUTF8=1
+export PYTHONIOENCODING=utf-8
 VER="${1:-}"
 RUN_LABEL="${2:-ci-$(date +%Y%m%d%H%M%S)}"
 OUTDIR="${3:-l1-out}"
