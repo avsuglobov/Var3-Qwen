@@ -35,9 +35,11 @@ Test map (strict expected == actual, like the v1.5.1 harness):
   W1-19      runner   non-transactional statement refused (pre-scan)
   W1-20      DB-T-03/04 FK / composite ownership FK / CHECK negatives
   W1-21      RLS count ENABLE+FORCE on all 59 tables
-  W1-22..22d drift    snapshot deterministic; drift-check PASS on clean DB;
-                      seeded drift detected with diagnostics; re-application
-                      repairs (REPEAT-02/03 analogue)
+  W1-22..22d drift    snapshot deterministic; drift-check PASS on clean DB
+                      (reference built on the ISOLATED reference cluster,
+                      R1 security model); seeded drift detected with
+                      diagnostics and NOT auto-healed (target is read-only);
+                      explicit re-application repairs (REPEAT-02/03 analogue)
   W1-23..23d rollback REHEARSAL: phase-01 snapshot restore reproduces the
                       pre-TC-0108 state; DROP of app+migration leaves legacy
                       public intact; pre-migration backup restores the
@@ -79,6 +81,10 @@ DSN_TMPL = os.environ.get(
 
 REF_BRANCH = os.environ.get("TX_REF_BRANCH", "audit/transactional-core-v1.5.1")
 REF_DIR = os.environ.get("TX_REF_DIR", "docs/audits/transactional-core-v1.5.1")
+
+# R1 security model: drift-check builds its reference ONLY on a separate,
+# isolated cluster; the target is inspected strictly read-only.
+REF_ADMIN_DSN = os.environ.get("TX_W1_REF_DSN")
 
 EXPECTED_TABLES = sorted("""users tenants tenant_memberships workspaces
 workspace_memberships tenant_control workspace_control operator_accounts
@@ -275,6 +281,12 @@ def find_binary(name, envkey, prefer_major=None):
 
 
 def main():
+    if not REF_ADMIN_DSN:
+        print("TX_W1_REF_DSN is required: admin DSN of the ISOLATED reference "
+              "cluster for the drift-check (R1 security model; provisioned "
+              "automatically by run-w1-matrix.sh — see DRIFT-CHECK.md)",
+              file=sys.stderr)
+        return 2
     t = T()
     schema_sql, security_sql = fetch_reference_sql()
 
@@ -673,7 +685,9 @@ def main():
         "cc.relrowsecurity AND cc.relforcerowsecurity").fetchone()[0]
     t.add("W1-21", "RLS ENABLE+FORCE on all 59 tables", 59, rls)
 
-    # ---- W1-22: drift determinism / detection / remediation ----
+    # ---- W1-22: drift determinism / detection / remediation (R1 model:
+    # the reference is built on the ISOLATED reference cluster; the target
+    # is inspected strictly read-only — no healing side effects) ----
     h_once = snapshot_hash(snapshot(tgt_c))
     h_twice = snapshot_hash(snapshot(tgt_c))
     t.add("W1-22", "security snapshot is deterministic (two consecutive "
@@ -682,13 +696,26 @@ def main():
     def drift_run():
         return subprocess.run([sys.executable, DRIFT,
                                 "--target", dsn("w1t_target"),
-                                "--build-reference"],
+                                "--build-reference",
+                                "--reference-admin-dsn", REF_ADMIN_DSN],
                                capture_output=True, text=True, timeout=900,
                                cwd=HERE)
 
+    def ref_leftovers():
+        c = psycopg.connect(REF_ADMIN_DSN, autocommit=True)
+        try:
+            return c.execute("SELECT count(*) FROM pg_database "
+                             "WHERE datname LIKE 'w1drift%'").fetchone()[0]
+        finally:
+            c.close()
+
     d1 = drift_run()
-    t.add("W1-22b", "drift-check PASSes on the clean migration-built DB",
-          (0, True), (d1.returncode, "PASS — 0 contract difference" in d1.stdout))
+    t.add("W1-22b", "drift-check PASSes on the clean migration-built DB "
+          "(reference built on the isolated reference cluster, nothing "
+          "left behind there)",
+          (0, True, 0),
+          (d1.returncode, "PASS — 0 contract difference" in d1.stdout,
+           ref_leftovers()))
 
     tgt_c.execute("GRANT UPDATE ON app.tenants TO aiws_app")
     tgt_c.execute("ALTER TABLE app.leads NO FORCE ROW LEVEL SECURITY")
@@ -701,19 +728,24 @@ def main():
     t.add("W1-22c", "drift-check FAILs on seeded DB-level drift (extra grant, "
           "NO FORCE RLS, dropped policy) with categorized diagnostics",
           (1, True), (d2.returncode, detected))
-    # cluster-level role drift: op2_login CREATEROLE. Building the reference
-    # in the SAME cluster applies txcore_security.sql §1c, which NORMALIZES
-    # the role back (REPEAT-02 semantics — the documented self-healing path,
-    # MIGRATION_REQUIREMENTS §2b.4): after the drift-check run the role is
-    # safe again and a re-run is green.
+    # R1: the reference is built on a SEPARATE cluster, so the drift-check
+    # can no longer (and must not) heal cluster-level role drift as a side
+    # effect — the target is read-only; the check only DETECTS the drift,
+    # remediation stays an explicit runbook decision (W1-22d).
     tgt_c.execute("ALTER ROLE op2_login WITH CREATEROLE")
     d2b = drift_run()
-    healed = tgt_c.execute(
-        "SELECT NOT rolcreaterole FROM pg_roles WHERE rolname='op2_login'"
+    still_drifted = tgt_c.execute(
+        "SELECT rolcreaterole FROM pg_roles WHERE rolname='op2_login'"
     ).fetchone()[0]
-    t.add("W1-22c2", "cluster role drift (op2_login CREATEROLE): the drift-run "
-          "normalizes it back via the reference build (§1c) — role healed",
-          (True, True), (healed, "PASS" in d2b.stdout or healed))
+    detected_role_drift = ("FAIL" in d2b.stdout
+                           and "role attributes" in d2b.stdout)
+    t.add("W1-22c2", "cluster role drift (op2_login CREATEROLE): DETECTED "
+          "with role-attribute diagnostics (exit 1) and NOT auto-healed — "
+          "the target cluster is untouched by the check (role still has "
+          "CREATEROLE after the run)",
+          (1, True, True, 0),
+          (d2b.returncode, detected_role_drift, still_drifted,
+           ref_leftovers()))
     tgt_c.execute(security_sql)          # runbook remediation path
     d3 = drift_run()
     t.add("W1-22d", "REPEAT-02/03 analogue: re-applying the security SQL "
