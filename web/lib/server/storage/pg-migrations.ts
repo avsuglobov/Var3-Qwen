@@ -1,4 +1,4 @@
-import type { Pool } from "pg";
+import type { Pool, PoolClient } from "pg";
 
 /**
  * Схема PostgreSQL (Промпт 1.1 — Этап 1, Шаг 1/3): таблицы мультитенантности и реляционного
@@ -29,12 +29,12 @@ export const PG_SCHEMA_VERSION = 1;
  * внешним ключом. Guard идемпотентен: существующая строка не трогается (имя/план
  * арендатора сохраняются), конфликт slug (23505) добирает суффикс — повторов до 5.
  */
-export async function ensureWorkspaceRow(pool: Pool, ws: string): Promise<void> {
-  const exists = await pool.query("SELECT 1 FROM workspaces WHERE id = $1 LIMIT 1", [ws]);
+export async function ensureWorkspaceRow(client: PoolClient, ws: string): Promise<void> {
+  const exists = await client.query("SELECT 1 FROM workspaces WHERE id = $1 LIMIT 1", [ws]);
   if ((exists.rowCount ?? 0) > 0) return;
   for (let attempt = 1; ; attempt += 1) {
     try {
-      await pool.query(
+      await client.query(
         "INSERT INTO workspaces (id, name, slug, plan) VALUES ($1, $1, $2, 'free') ON CONFLICT (id) DO NOTHING",
         [ws, attempt === 1 ? ws : `${ws}-${attempt}`]
       );
@@ -45,8 +45,34 @@ export async function ensureWorkspaceRow(pool: Pool, ws: string): Promise<void> 
   }
 }
 
+/**
+ * Инициализация схемы сериализована транзакционной advisory-блокировкой.
+ *
+ * Несколько Node/Vitest процессов могут одновременно создать независимые Pool и вызвать
+ * migratePostgres() против одной БД. CREATE TABLE IF NOT EXISTS не сериализует конкурентное
+ * создание relation/type в системном каталоге PostgreSQL. Блокировка берётся на выделенном
+ * соединении и удерживается до COMMIT/ROLLBACK; DDL, default workspace и schema version
+ * выполняются на том же соединении и в одной транзакции.
+ *
+ * Двухкомпонентный ключ зарезервирован для AI Workspace schema migration lock.
+ * PostgreSQL advisory lock действует на уровне базы, поэтому синхронизирует разные процессы
+ * и экземпляры приложения, а не только локальный singleton.
+ */
+const MIGRATION_LOCK_NAMESPACE = 1095325523; // ASCII "AIWS"
+const MIGRATION_LOCK_ID = 1;
+
 export async function migratePostgres(pool: Pool): Promise<void> {
-  await pool.query(`
+  const client = await pool.connect();
+  let transactionStarted = false;
+  try {
+    await client.query("BEGIN");
+    transactionStarted = true;
+    await client.query("SELECT pg_advisory_xact_lock($1, $2)", [
+      MIGRATION_LOCK_NAMESPACE,
+      MIGRATION_LOCK_ID
+    ]);
+
+    await client.query(`
     CREATE TABLE IF NOT EXISTS workspaces (
       id          TEXT PRIMARY KEY,
       name        TEXT NOT NULL,
@@ -159,14 +185,26 @@ export async function migratePostgres(pool: Pool): Promise<void> {
       key    TEXT PRIMARY KEY,
       value  TEXT NOT NULL
     );
-  `);
-  // Default-workspace (режим совместимости) должен существовать как строка: workspace_kv,
-  // search_docs и остальные таблицы ссылаются на workspaces внешним ключом — без этой
-  // строки любая запись default-контура (снимки, секреты-реестр маршрутов, индекс поиска)
-  // отклонялась FK и молча терялась (дефект smoke-теста №1). Идемпотентно.
-  await ensureWorkspaceRow(pool, "default");
-  await pool.query(
-    "INSERT INTO pg_schema_meta (key, value) VALUES ('version', $1) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
-    [String(PG_SCHEMA_VERSION)]
-  );
+    `);
+
+    // Выполняется на том же соединении и в той же транзакции, что и DDL.
+    await ensureWorkspaceRow(client, "default");
+    await client.query(
+      "INSERT INTO pg_schema_meta (key, value) VALUES ('version', $1) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+      [String(PG_SCHEMA_VERSION)]
+    );
+    await client.query("COMMIT");
+    transactionStarted = false;
+  } catch (error) {
+    if (transactionStarted) {
+      try {
+        await client.query("ROLLBACK");
+      } catch {
+        // Сохраняем исходную ошибку миграции; соединение всё равно будет освобождено.
+      }
+    }
+    throw error;
+  } finally {
+    client.release();
+  }
 }
