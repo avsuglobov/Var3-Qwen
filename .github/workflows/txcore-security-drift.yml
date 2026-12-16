@@ -1,0 +1,133 @@
+# Периодический security drift-check Transactional Core (W-1).
+#
+# Расписание: каждый понедельник 04:00 UTC (11:00 Asia/Tomsk). Ветка
+# обновляется через workflow_dispatch.
+#
+# Что проверяется: фактическое состояние БД против эталона v1.5.1
+# (роли/атрибуты/членства, владение, GRANT/REVOKE, RLS ENABLE+FORCE, политики,
+# функции SECURITY DEFINER, триггеры, PUBLIC-гигиена) + SPEC §3.3 таймауты —
+# infra/txcore/drift_check.py. Проверка ТОЛЬКО обнаруживает drift (никаких
+# автоматических исправлений БД без отдельного разрешения владельца);
+# критический drift = FAIL, диагностика печатается и попадает в артефакт.
+#
+# Режимы:
+#   1) self-check (по умолчанию, включая расписание и PR): на чистом
+#      PostgreSQL применяется TC-0101…TC-0108 раннером, затем drift-check
+#      против свежего эталона v1.5.1 — PASS обязателен; плюс негативный
+#      контроль (внесённый drift ОБЯЗАН быть обнаружен с диагностикой).
+#   2) production-режим: если настроен секрет TX_DRIFT_TARGET_DSN, проверка
+#      выполняется против указанной БД (принципал DSN обязан иметь CREATEDB
+#      для построения эталонной БД в том же кластере). Без секрета работа
+#      режима 1 — подключение production остаётся решением владельца.
+name: Transactional Core security drift-check
+
+on:
+  schedule:
+    - cron: "0 4 * * 1"   # каждый понедельник 04:00 UTC
+  pull_request:
+    branches: [main]
+    paths:
+      - "infra/txcore/**"
+      - ".github/workflows/txcore-security-drift.yml"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  drift-check:
+    name: "Drift-check v1.5.1 (self-check + негативный контроль, PG ${{ matrix.pg }})"
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        pg: [16, 17]
+    services:
+      postgres:
+        # POSTGRES_USER = postgres: TC-0108 fail-closed допускает только
+        # документированное исключение `postgres` для привилегированного LOGIN
+        image: "postgres:${{ matrix.pg }}-alpine"
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: aiws
+          POSTGRES_DB: aiws
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d aiws"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql://postgres:aiws@127.0.0.1:5432/aiws
+      # опциональная production-цель (решение владельца); пустая по умолчанию —
+      # тогда выполняется только self-check режим
+      TX_DRIFT_TARGET_DSN: ${{ secrets.TX_DRIFT_TARGET_DSN }}
+      PYTHONUTF8: "1"
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0   # эталон v1.5.1 берётся из ветки аудита
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: psycopg
+        run: pip install "psycopg[binary]"
+
+      - name: "Production-цель настроена? (информационно)"
+        run: |
+          if [ -n "$TX_DRIFT_TARGET_DSN" ]; then
+            echo "TX_DRIFT_TARGET_DSN настроен: drift-check будет выполнен и против production-цели"
+          else
+            echo "TX_DRIFT_TARGET_DSN не настроен: выполняется self-check режим (подключение production — отдельное решение владельца)"
+          fi
+
+      - name: "Self-check: применить TC-0101…TC-0108 и сверить с эталоном v1.5.1"
+        run: |
+          python3 infra/txcore/migrate.py --dsn "$TEST_DATABASE_URL"
+          python3 infra/txcore/verify_reference_slices.py
+          python3 infra/txcore/drift_check.py --target "$TEST_DATABASE_URL" \
+            --build-reference --json drift-report.json --report drift-report.txt
+
+      - name: "Негативный контроль: внесённый drift обязан быть обнаружен"
+        run: |
+          python3 - <<'EOF'
+          import os, subprocess, sys, psycopg
+          dsn = os.environ["TEST_DATABASE_URL"]
+          c = psycopg.connect(dsn, autocommit=True)
+          c.execute("GRANT UPDATE ON app.tenants TO aiws_app")   # недопустимый грант
+          c.execute("ALTER TABLE app.leads NO FORCE ROW LEVEL SECURITY")
+          c.close()
+          p = subprocess.run([sys.executable, "infra/txcore/drift_check.py",
+                              "--target", dsn, "--build-reference"],
+                             capture_output=True, text=True, timeout=600)
+          ok = (p.returncode == 1 and "FAIL" in p.stdout
+                and "GRANT/REVOKE on tables" in p.stdout
+                and "RLS ENABLE+FORCE" in p.stdout)
+          print(p.stdout)
+          if not ok:
+              print("FAIL: негативный контроль не сработал", file=sys.stderr)
+              sys.exit(1)
+          print("OK: внесённый drift обнаружен с категоризированной диагностикой (exit 1)")
+          EOF
+
+      - name: "Production drift-check (если настроен TX_DRIFT_TARGET_DSN)"
+        if: env.TX_DRIFT_TARGET_DSN != ''
+        run: |
+          python3 infra/txcore/drift_check.py --target "$TX_DRIFT_TARGET_DSN" \
+            --build-reference --json drift-prod-report.json --report drift-prod-report.txt
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: drift-report-pg${{ matrix.pg }}
+          path: |
+            drift-report.json
+            drift-report.txt
+            drift-prod-report.json
+            drift-prod-report.txt
+          if-no-files-found: warn
