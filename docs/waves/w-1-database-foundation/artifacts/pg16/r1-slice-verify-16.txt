@@ -1,0 +1,34 @@
+MIGRATION_REQUIREMENTS.md: OK
+README.md: OK
+REVIEW_FINDINGS.md: OK
+SECURITY_CONTRACT.md: OK
+SECURITY_RLS_MATRIX.md: OK
+TEST_TRACEABILITY_MATRIX.md: OK
+THREAT_MODEL.md: OK
+TRANSACTIONAL_CORE_PHYSICAL_DESIGN.md: OK
+results_16_run1.json: OK
+results_16_run2.json: OK
+results_16_run3.json: OK
+results_17_run1.json: OK
+results_17_run2.json: OK
+results_17_run3.json: OK
+run_tests.py: OK
+test-log-16-run1.txt: OK
+test-log-16-run2.txt: OK
+test-log-16-run3.txt: OK
+test-log-17-run1.txt: OK
+test-log-17-run2.txt: OK
+test-log-17-run3.txt: OK
+test-logs-final.txt: OK
+txcore_schema.sql: OK
+txcore_security.sql: OK
+v15_clean_runs.py: OK
+v15_verify_consistency.py: OK
+OK   TC-0102: byte-identical v1.5.1 slice (13577 bytes, sha256=19f4ae9060d2d16d…)
+OK   TC-0103: byte-identical v1.5.1 slice (21247 bytes, sha256=96a90058c60c65fb…)
+OK   TC-0104: byte-identical v1.5.1 slice (23244 bytes, sha256=435a6b5a2131598c…)
+OK   TC-0105: byte-identical v1.5.1 slice (11522 bytes, sha256=adb8c65ecdab224a…)
+OK   TC-0106: byte-identical v1.5.1 slice (5089 bytes, sha256=1a9a0ea36da55c5e…)
+OK   TC-0107: byte-identical v1.5.1 slice (6447 bytes, sha256=c15bf8d615cd707d…)
+OK   TC-0108: byte-identical txcore_security.sql copy (74856 bytes, sha256=de0bb23d80fe72ba…)
+RESULT: OK — all migration files are literal v1.5.1 reference slices

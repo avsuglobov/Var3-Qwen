@@ -1,0 +1,10 @@
+security drift-check: FAIL — 4 contract difference(s), 0 SPEC §3.3 difference(s)
+  target   snapshot sha256: b5132ed36c3f6bfb1abf7dd16c2ea7a735e7367998d7793e3bd28108a0f59a37
+  reference snapshot sha256: 39f0dae18e965af00f7b6ae5c4cb6deb1d4afa8a70b292cc4a1b5a678b6572e7
+  CONTRACT DRIFT (critical — never masked as warning):
+    [GRANT/REVOKE on tables] [table_acls] missing in target: {"relname": "tenants", "case": "EXPLICIT", "coalesce": "aiws_app=SELECT,aiws_migrator=DELETE,aiws_migrator=INSERT,aiws_migrator=REFERENCES,aiws_migrator=SELECT,aiws_migrator=TRIGGER,aiws_migrator=TRUNCATE,aiws_migrator=UPDATE,aiws_operator=SELECT"}
+    [GRANT/REVOKE on tables] [table_acls] unexpected in target: {"relname": "tenants", "case": "EXPLICIT", "coalesce": "aiws_app=SELECT,aiws_app=UPDATE,aiws_migrator=DELETE,aiws_migrator=INSERT,aiws_migrator=REFERENCES,aiws_migrator=SELECT,aiws_migrator=TRIGGER,aiws_migrator=TRUNCATE,aiws_migrator=UPDATE,aiws_operator=SELECT"}
+    [object ownership / RLS ENABLE+FORCE] [tables] missing in target: {"relname": "leads", "pg_get_userbyid": "aiws_migrator", "relrowsecurity": true, "relforcerowsecurity": true}
+    [object ownership / RLS ENABLE+FORCE] [tables] unexpected in target: {"relname": "leads", "pg_get_userbyid": "aiws_migrator", "relrowsecurity": true, "relforcerowsecurity": false}
+
+OK: injected drift detected with categorized diagnostics (exit 1)
