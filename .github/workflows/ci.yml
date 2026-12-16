@@ -49,9 +49,26 @@ jobs:
         working-directory: web
         run: npm ci
 
-      - name: npm run check — typecheck + lint + vitest + check:colors
+      # npm run check = typecheck && lint && test && check:colors. Шаги разнесены,
+      # чтобы vitest шёл с --no-file-parallelism: параллельные воркеры, впервые
+      # подключаясь к одной БД сервиса, конкурентно применяют миграции и изредка
+      # упираются в deadlock (40P01) — вероятностный сбой, проявившийся в run
+      # 49733467927 (PR #61). Состав проверок не менялся, тесты не ослаблялись.
+      - name: npm run typecheck
         working-directory: web
-        run: npm run check
+        run: npm run typecheck
+
+      - name: npm run lint
+        working-directory: web
+        run: npm run lint
+
+      - name: vitest — все suites (файлы последовательно: изоляция миграций, см. PR #61)
+        working-directory: web
+        run: npx vitest run --no-file-parallelism
+
+      - name: npm run check:colors
+        working-directory: web
+        run: npm run check:colors
 
       - name: Стенд оценки качества AI — eval:ai --dry-run (мок-шлюз, без сети и затрат)
         working-directory: web
