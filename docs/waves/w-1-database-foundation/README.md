@@ -1,0 +1,58 @@
+# W-1 «Database Foundation» — комплект волны
+
+Реализация волны W-1 по `IMPLEMENTATION_ROADMAP.md` (Transactional Core
+Implementation v1.0.1) и `POSTGRES_MIGRATION_PLAN.md` (фаза 01): полная целевая
+схема PostgreSQL `app` + security-контракт v1.5.1 (expand, без данных, без
+изменения поведения приложения), журнал миграций `migration` и раннер.
+
+- База: `main` @ `b1dfd3bc5431e779a940dc438a419409eb2093f2` (W-0.2 слит, PR #63).
+- Эталон: `audit/transactional-core-v1.5.1` @ `7c1d93207b11e5e12555ec23d61a007701f9e8df`
+  (`txcore_schema.sql`, `txcore_security.sql` — неизменяемые; TC-0102…TC-0107 —
+  побайтовые срезы, TC-0108 — побайтовая копия; проверяется
+  `infra/txcore/verify_reference_slices.py`).
+- Ветка: `implementation/w-1-database-foundation`.
+
+## Состав комплекта
+
+| Файл | Содержимое |
+|---|---|
+| `WAVE-APPLICATION.md` | заявка волны по `IMPLEMENTATION_WAVE_TEMPLATE.md` (12 разделов) |
+| `MIGRATION-RUNBOOK.md` | процедура применения TC-0101…TC-0108 (включая пароли LOGIN-ролей и предусловия) |
+| `ROLLBACK-RUNBOOK.md` | процедуры отката фазы 01 (снимок фазы 01, DROP, восстановление) — репетиция выполнена |
+| `ACCEPTANCE-MATRIX.md` | 16 обязательных критериев W-1 + доказательства (локальные прогоны + CI) |
+| `LEGACY-COMPATIBILITY-REPORT.md` | отчёт о совместимости с действующим приложением |
+| `DRIFT-CHECK.md` | периодический security drift-check: расписание, режимы, операции |
+| `artifacts/` | компактные свидетельства локальных прогонов (264×2 L1, W-1 suite ×2, срезы) |
+
+## Ключевые результаты (локальные прогоны, PostgreSQL 16.16 и 17.12 — версии эталона)
+
+| Гейт | PG 16.16 | PG 17.12 |
+|---|---|---|
+| L1-матрица v1.5.1 (`run_tests.py`, TX_ONLY, эталонные SQL) | **264/264 PASS** | **264/264 PASS** |
+| Побайтовая верификация срезов TC-0102…TC-0108 | OK | OK |
+| W-1 suite (`w1_suite.py`, 38 проверок) | **38/38 PASS** | **38/38 PASS** |
+| Каталожная эквивалентность миграция↔эталон (sha256 снапшота) | идентичны | идентичны |
+| Rollback rehearsal | PASS | PASS |
+
+CI-подтверждение: workflow `W-1 Database Foundation (PG16/PG17)` (job
+`w1-matrix` × 2 версии + job `legacy-smoke` × 2 версии) и workflow
+`Transactional Core security drift-check` (self-check + негативный контроль).
+Артефакты прогонов приложены к CI-ранам (results JSON + логи).
+
+## Изменённые/новые файлы волны
+
+- `infra/txcore/migrations/TC-0101…TC-0108` (8 SQL-миграций; TC-0108 —
+  побайтовая копия `txcore_security.sql`, sha256 `de0bb23d…`);
+- `infra/txcore/migrate.py` — раннер миграций (журнал, checksum, advisory-lock,
+  атомарность, fail-closed, SPEC §3.3);
+- `infra/txcore/verify_reference_slices.py` — генератор/верификатор срезов;
+- `infra/txcore/verify_schema.py` — детерминированный каталожный снапшот/сравнение;
+- `infra/txcore/drift_check.py` — security drift-check (только обнаружение);
+- `infra/txcore/w1_suite.py` — 38 проверок волны;
+- `infra/txcore/run-w1-matrix.sh` — fail-closed драйвер полного гейта;
+- `.github/workflows/w1-database-foundation.yml`, `.github/workflows/txcore-security-drift.yml`
+  (новые; существующие workflows не изменены);
+- настоящий каталог.
+
+Не изменялись: runtime-код приложения, схема `public`, артефакты v1.5.1,
+существующие CI-workflows, производство.
