@@ -29,7 +29,7 @@ export const PG_SCHEMA_VERSION = 1;
  * внешним ключом. Guard идемпотентен: существующая строка не трогается (имя/план
  * арендатора сохраняются), конфликт slug (23505) добирает суффикс — повторов до 5.
  */
-export async function ensureWorkspaceRow(client: PoolClient, ws: string): Promise<void> {
+export async function ensureWorkspaceRow(client: Pool | PoolClient, ws: string): Promise<void> {
   const exists = await client.query("SELECT 1 FROM workspaces WHERE id = $1 LIMIT 1", [ws]);
   if ((exists.rowCount ?? 0) > 0) return;
   for (let attempt = 1; ; attempt += 1) {
