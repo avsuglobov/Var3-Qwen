@@ -20,7 +20,10 @@
     номеров сегментов разных timeline как одной линейной последовательности
     ЗАПРЕЩЕНО (это ложные разрывы/ложная непрерывность при переключениях);
   * архив обязан покрывать все сегменты от START WAL до последнего
-    заархивированного сегмента timeline старта;
+    заархивированного сегмента timeline старта; ПЕРВЫЙ ОБЯЗАТЕЛЬНЫЙ СЕГМЕНТ
+    проверяемого диапазона — РОВНО START WAL: его отсутствие — FAIL, даже
+    если более поздние сегменты присутствуют (ложный PASS исключён); если
+    первый найденный сегмент позже START WAL — FAIL;
   * сегменты timeline T >= 2 допустимы только при наличии T.history в архиве;
     родительская цепочка .history обязана приводить к timeline 1, формат строк
     обязан соответствовать PostgreSQL (parentTLI switchpoint-LSN [причина]);
@@ -151,13 +154,25 @@ def scan_archive(archive_dir):
 
 
 def _gaps(tli, segs, from_segno):
-    """Разрывы в [max(min(segs), from_segno) .. max(segs)] -> [(от, до)]."""
-    ordered = sorted(s for s in segs if s >= from_segno)
-    if not ordered:
-        return []
+    """Разрывы в [from_segno .. max(segs)] -> [(от, до)].
+
+    Первый обязательный сегмент проверяемого диапазона — ровно from_segno
+    (START WAL). Отсутствие стартового сегмента — это разрыв (from_segno ..
+    первый найденный более поздний сегмент - 1), даже если более поздние
+    сегменты присутствуют: ложный PASS при отсутствии START WAL исключён.
+    Сегменты до START WAL вне проверяемого диапазона (дополнительное покрытие
+    архива раньше старта допустимо и не считается разрывом).
+    """
+    if from_segno not in segs:
+        later = sorted(s for s in segs if s > from_segno)
+        if later:
+            return [(from_segno, later[0] - 1)]
+        return [(from_segno, from_segno)]
     gaps = []
-    expected = ordered[0]
-    for s in ordered:
+    expected = from_segno
+    for s in sorted(segs):
+        if s < from_segno:
+            continue
         if s > expected:
             gaps.append((expected, s - 1))
         expected = s + 1
@@ -187,17 +202,25 @@ def check_archive(archive_dir, start_tli, start_segno):
     if start_tli not in segments:
         errors.append("в архиве нет сегментов timeline %d старта backup (%s)" % (
             start_tli, wal_name(start_tli, start_segno)))
-    else:
-        segs = segments[start_tli]
-        oldest = min(segs)
-        if oldest > start_segno:
-            errors.append("архив не покрывает START WAL: старейший сегмент %s позже "
-                          "старта %s" % (wal_name(start_tli, oldest),
-                                         wal_name(start_tli, start_segno)))
+    elif start_segno not in segments[start_tli]:
+        # Отсутствие именно START WAL не маскируется ни более поздними
+        # сегментами, ни сегментами до старта — обязательный диагноз.
+        segs_t = segments[start_tli]
+        later = sorted(s for s in segs_t if s > start_segno)
+        if later:
+            errors.append(
+                "START WAL %s отсутствует в архиве — есть более поздние сегменты "
+                "(%s и далее): непрерывность от START WAL не подтверждена" % (
+                    wal_name(start_tli, start_segno), wal_name(start_tli, later[0])))
         else:
-            for lo, hi in _gaps(start_tli, segs, start_segno):
-                errors.append("разрыв в timeline %d: отсутствуют сегменты %s..%s" % (
-                    start_tli, wal_name(start_tli, lo), wal_name(start_tli, hi)))
+            errors.append(
+                "START WAL %s отсутствует в архиве — есть только сегменты до "
+                "старта (%s и ранее): покрытие не достигает START WAL" % (
+                    wal_name(start_tli, start_segno), wal_name(start_tli, max(segs_t))))
+    else:
+        for lo, hi in _gaps(start_tli, segments[start_tli], start_segno):
+            errors.append("разрыв в timeline %d: отсутствуют сегменты %s..%s" % (
+                start_tli, wal_name(start_tli, lo), wal_name(start_tli, hi)))
 
     # Непрерывность каждого прочего timeline внутри его собственного диапазона.
     for tli in sorted(segments):
