@@ -62,7 +62,7 @@ jobs:
         working-directory: web
         run: npm run lint
 
-      - name: vitest — все suites (файлы последовательно: изоляция миграций, см. PR #61)
+      - name: "vitest — все suites (файлы последовательно: изоляция миграций, PR #61)"
         working-directory: web
         run: npx vitest run --no-file-parallelism
 
