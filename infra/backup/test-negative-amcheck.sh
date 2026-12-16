@@ -36,6 +36,9 @@ say() { echo "[$(date -u '+%F %T')] $*" | tee -a "$LOG"; }
 say "== Негативный тест: подменённый pg_amcheck (ненулевой exit code на любой вызов) =="
 say "реальные бинарники: $REAL_BIN ($("$REAL_BIN/postgres" --version))"
 for b in "$REAL_BIN"/*; do ln -sf "$b" "$FAKE_BIN/$(basename "$b")"; done
+# Сначала remove-симлинк: `cat >` через симлинк записал бы В РЕАЛЬНЫЙ бинарник
+# (на runner он принадлежит root — Permission denied, и подмена молча не ставится).
+rm -f "$FAKE_BIN/pg_amcheck"
 cat > "$FAKE_BIN/pg_amcheck" <<'FAKE'
 #!/bin/sh
 # Подмена для негативного теста: имитирует pg_amcheck, обнаруживший повреждение.
@@ -43,10 +46,16 @@ echo "simulated integrity failure: fake pg_amcheck exits non-zero (negative test
 exit 3
 FAKE
 chmod +x "$FAKE_BIN/pg_amcheck"
+# Страховки валидности теста: подмена — обычный файл (не ссылка), реальный
+# pg_amcheck не повреждён, заглушка действительно возвращает именно exit 3.
+[[ -f "$FAKE_BIN/pg_amcheck" && ! -L "$FAKE_BIN/pg_amcheck" ]] \
+  || { say "FAIL: $FAKE_BIN/pg_amcheck не является обычным файлом — подмена не установлена"; exit 1; }
+"$REAL_BIN/pg_amcheck" --version >/dev/null 2>&1 \
+  || { say "FAIL: реальный pg_amcheck в $REAL_BIN не отвечает — тест невалиден"; exit 1; }
 say "подмена установлена: $FAKE_BIN/pg_amcheck — всегда exit 3"
 "$FAKE_BIN/pg_amcheck" >/dev/null 2>&1; RC_FAKE=$?
-[[ $RC_FAKE -ne 0 ]] || { say "FAIL: заглушка сама вернула 0 — тест некорректен"; exit 1; }
-say "контроль заглушки: exit=$RC_FAKE (≠0) — корректно"
+[[ $RC_FAKE -eq 3 ]] || { say "FAIL: контроль заглушки вернул exit=$RC_FAKE, ожидался 3 — подмена не работает, тест невалиден"; exit 1; }
+say "контроль заглушки: exit=3 — корректно"
 
 say "запуск pitr-staging.sh с PITR_PG_BIN=$FAKE_BIN (ожидание: FAIL всего drill)..."
 PITR_PG_BIN="$FAKE_BIN" PITR_WORKDIR="$DRILL_DIR" bash "$(dirname "$0")/pitr-staging.sh" \
