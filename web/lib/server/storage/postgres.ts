@@ -382,7 +382,8 @@ function createPostgresDriver(url: string): StorageDriver & PostgresDriverExtra 
       const mirror = mirrorFor(ws); // зеркало фиксируется на момент записи (без ALS в очереди)
       const { snapshot, refs } = extractBlobs(v, putBlob);
       mirror.set(k, snapshot);
-      gcBlobs(ws, refs);
+      // Run blob GC only when writing a workspace snapshot; preference keys carry no blob refs.
+      if (k === STORAGE_KEY || k.startsWith(`${STORAGE_KEY}@@ws:`)) gcBlobs(ws, refs);
       enqueue({ label: `kv ${ws}/${k}`, run: flushKv(ws, k, mirror) });
     },
     removeItem: (k) => {
