@@ -104,7 +104,7 @@ REF_TOKEN_GUC = "app.w1_drift_ref_token"
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 
 _SECRET_RE = re.compile(
-    r"(?:(password|pass|pwd)\s*[=:]\s*)[^\s&\"'] +"
+    r"(?:(password|pass|pwd)\s*[=:]\s*)[^\s&'\"]+"
     r"|(?<=://)[^\s/@:]+:[^\s/@]+(?=@)",
     re.IGNORECASE)
 

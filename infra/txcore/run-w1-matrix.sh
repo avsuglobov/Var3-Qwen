@@ -16,12 +16,17 @@
 #   4) the W-1 suite (w1_suite.py): 38 checks — runner contract (journal,
 #      checksums, atomicity, concurrency, interruption, fail-closed),
 #      schema equivalence to the reference, security negatives, SPEC §3.3,
-#      drift determinism/detection/remediation, rollback rehearsal.
+#      drift determinism/detection/remediation (reference built on a
+#      SEPARATE isolated cluster — R1 security model), rollback rehearsal.
 #
 # Cluster requirements (same as run-l1-matrix.sh): PostgreSQL <ver>, trust
 # auth, superuser postgres, unix socket dir TX_W1_PGHOST (default
 # /tmp/pgrun13), port TX_W1_PORT (default 54316/54317 by version), TCP
 # 127.0.0.1. Dependencies: python3 + psycopg, pg_dump/psql of the same major.
+#
+# R1 reference cluster: the driver provisions a DEDICATED isolated cluster
+# for the drift-check reference (default port 54326/54327, datadir
+# /tmp/w1-ref-pgdata-<ver>) unless TX_W1_REF_DSN already points at one.
 set -euo pipefail
 export PYTHONUTF8=1
 export PYTHONIOENCODING=utf-8
@@ -71,8 +76,48 @@ c.close()
 print("harness leftovers dropped")
 PYEOF
 
+# ---- R1: isolated reference cluster for the drift-check ----
+# The reference DB must be built on a cluster SEPARATE from the target
+# (drift_check.py verifies cluster identity via system_identifier and
+# fails closed otherwise). Unless TX_W1_REF_DSN is provided, a dedicated
+# throwaway cluster is provisioned here.
+if [ -z "${TX_W1_REF_DSN:-}" ]; then
+  REF_PORT="${TX_W1_REF_PORT:-$((54300 + VER + 10))}"
+  REF_HOST="${TX_W1_REF_PGHOST:-$TX_W1_PGHOST}"
+  REF_DATA="${TX_W1_REF_DATA:-/tmp/w1-ref-pgdata-$VER}"
+  PG_BIN="${TX_PG_BIN:-}"
+  if [ -z "$PG_BIN" ]; then
+    for cand in "/usr/lib/postgresql/$VER/bin" \
+                "/home/z/pgroot/usr/lib/postgresql/$VER/bin"; do
+      [ -d "$cand" ] && PG_BIN="$cand" && break
+    done
+  fi
+  [ -n "$PG_BIN" ] || { echo "FAIL: PostgreSQL $VER binaries not found for the reference cluster (set TX_PG_BIN)" >&2; exit 2; }
+  mkdir -p "$REF_HOST" "$REF_DATA"
+  if [ ! -f "$REF_DATA/PG_VERSION" ]; then
+    "$PG_BIN/initdb" -D "$REF_DATA" -U postgres --auth=trust --no-locale \
+      --encoding=UTF8 --data-checksums
+    cat >> "$REF_DATA/postgresql.conf" <<CONF
+listen_addresses = '127.0.0.1'
+port = $REF_PORT
+unix_socket_directories = '$REF_HOST'
+max_prepared_transactions = 0
+CONF
+    cat > "$REF_DATA/pg_hba.conf" <<HBA
+local   all             all                                     trust
+host    all             all             127.0.0.1/32            trust
+host    all             all             ::1/128                 trust
+HBA
+  fi
+  "$PG_BIN/pg_ctl" -D "$REF_DATA" status >/dev/null 2>&1 \
+    || "$PG_BIN/pg_ctl" -D "$REF_DATA" -l "$REF_DATA/postgres.log" -w start
+  "$PG_BIN/pg_isready" -h "$REF_HOST" -p "$REF_PORT"
+  export TX_W1_REF_DSN="postgresql://postgres@/postgres?host=$REF_HOST&port=$REF_PORT&connect_timeout=10"
+  echo "isolated reference cluster up (port $REF_PORT) — separate from the target cluster (port $TX_W1_PORT)"
+fi
+
 echo "== [3/4] W-1 suite: migrations + runner + security + drift + rollback rehearsal =="
-TX_W1_PGHOST="$TX_W1_PGHOST" TX_W1_PORT="$TX_W1_PORT" \
+TX_W1_PGHOST="$TX_W1_PGHOST" TX_W1_PORT="$TX_W1_PORT" TX_W1_REF_DSN="$TX_W1_REF_DSN" \
   python3 "$HERE/w1_suite.py" | tee "$OUTDIR/w1-suite-$VER-$RUN_LABEL.txt"
 grep -q "^ALL W-1 TESTS PASSED" "$OUTDIR/w1-suite-$VER-$RUN_LABEL.txt" \
   || { echo "FAIL: the W-1 suite is not green — see $OUTDIR" >&2; exit 1; }
