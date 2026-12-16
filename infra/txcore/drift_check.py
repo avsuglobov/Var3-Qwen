@@ -1,44 +1,71 @@
 #!/usr/bin/env python3
-"""Var3-Qwen Transactional Core — periodic security drift-check (W-1).
+"""Var3-Qwen Transactional Core — periodic security drift-check (W-1, R1 hardening).
 
 Verifies that the ACTUAL database state still matches the v1.5.1 security
 contract (roles, memberships, ownership, grants/REVOKE, RLS ENABLE+FORCE,
 policies, functions incl. SECURITY DEFINER and search_path, triggers,
 append-only surfaces, PUBLIC hygiene) and the SPEC §3.3 deployment timeouts.
 
-How the expected state is derived: the verifier builds a REFERENCE database
-by applying the v1.5.1 reference SQL (txcore_schema.sql + txcore_security.sql,
-SHA256-verified from the audit branch) and compares the deterministic catalog
-snapshot of TARGET vs REFERENCE (same snapshot machinery as verify_schema.py).
+Security model (R1 corrective round, 2026-12-17):
 
-Behaviour:
-  * any drift => exit code 1 with a categorized diagnostic report
-    (owners / grants / RLS / policies / functions / triggers / roles / PUBLIC);
-    critical drift is never masked as a warning;
-  * SPEC §3.3 aiws_app timeouts are checked against the exact expected set
-    (they are deployment config outside the v1.5.1 contract — reported
-    separately, mismatch = drift);
-  * the check is read-only: it NEVER repairs anything (re-application of
-    txcore_security.sql for remediation is a runbook decision — see
-    docs/waves/w-1-database-foundation/DRIFT-CHECK.md);
-  * --json writes a machine-readable report.
+  * TARGET DSN is used strictly READ-ONLY. The target session runs with
+    default_transaction_read_only=on; the check NEVER creates, alters or
+    drops ANYTHING on the target cluster — no database, no role, no object.
+    The target principal needs neither CREATEDB, nor SUPERUSER, nor
+    BYPASSRLS. (Previously the scratch reference DB was built INSIDE the
+    target cluster with a fixed name and DROP DATABASE ... WITH (FORCE) —
+    that behaviour is removed entirely.)
+  * The REFERENCE is built ONLY on a separate, isolated reference cluster
+    (a different PostgreSQL cluster, verified via pg_control_system().
+    system_identifier before any operation). The scratch reference DB gets
+    a UNIQUE per-run name (w1drift_ref_<ts>_<rand>) plus an ownership
+    marker (app.w1_drift_ref_token in pg_db_role_setting); it is dropped at
+    the end ONLY after the marker proves it belongs to this run. An
+    existing DB without a matching marker is never dropped (fail-closed).
+    Alternative: --reference-dsn compares against an already-prepared
+    reference DB (still required to live on a DIFFERENT cluster).
+  * Production-like targets (non-local host in the target DSN) are refused
+    FAIL-CLOSED before any connection or any other operation, unless the
+    operator explicitly passes --allow-remote-target (owner runbook mode;
+    the check stays read-only on the target either way — see
+    docs/waves/w-1-database-foundation/DRIFT-CHECK.md).
+  * Credentials are never written to stdout/stderr/report/JSON (DSNs are
+    not echoed; error texts are redacted).
+
+Behaviour on drift: exit code 1 with a categorized diagnostic report
+(owners / grants / RLS / policies / functions / triggers / roles / PUBLIC);
+critical drift is never masked as a warning. SPEC §3.3 aiws_app timeouts
+are deployment config outside the v1.5.1 contract — reported separately,
+mismatch = drift. The check NEVER repairs anything (re-application of
+txcore_security.sql for remediation is a runbook decision).
 
 Usage:
-  drift_check.py --target DSN [--reference-dsn DSN | --build-reference]
+  drift_check.py --target DSN
+                 (--build-reference --reference-admin-dsn REF_ADMIN_DSN
+                  | --reference-dsn REF_DSN)
+                 [--allow-remote-target] [--ref-dbname NAME]
                  [--json PATH] [--report PATH]
 
-  --build-reference creates a scratch database `w1_drift_reference` in the
-  TARGET's cluster (needs CREATEDB rights — the administrative deploy
-  principal), applies the reference SQL there, compares, and drops it.
+  --build-reference creates a uniquely-named, ownership-marked scratch
+  database on the REFERENCE cluster (the admin DSN must point to a
+  maintenance DB such as `postgres` of that cluster; the principal needs
+  CREATEDB there — never on the target), applies the SHA256-verified
+  v1.5.1 reference SQL, compares, and drops it after marker re-verification.
+  --ref-dbname (or env TX_DRIFT_REF_DBNAME) pins the scratch DB name; a
+  name collision with a foreign DB is refused, not deleted.
 """
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
+import time
+import uuid
 
 import psycopg
 
@@ -73,52 +100,182 @@ SECTION_CATEGORY = {
 REF_BRANCH = os.environ.get("TX_REF_BRANCH", "audit/transactional-core-v1.5.1")
 REF_DIR = os.environ.get("TX_REF_DIR", "docs/audits/transactional-core-v1.5.1")
 
+REF_TOKEN_GUC = "app.w1_drift_ref_token"
+LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 
-def build_reference(target_dsn: str) -> tuple[str, callable]:
-    """Create a scratch reference DB in the target cluster; returns
-    (reference_dsn, cleanup_callable)."""
-    from psycopg.conninfo import make_conninfo, conninfo_to_dict
-    params = conninfo_to_dict(target_dsn)
-    dbname = "w1_drift_reference"
-    params["dbname"] = dbname
-    ref_dsn = make_conninfo(**params)
-    conn = psycopg.connect(target_dsn, autocommit=True)
+_SECRET_RE = re.compile(
+    r"(?:(password|pass|pwd)\s*[=:]\s*)[^\s&\"'] +"
+    r"|(?<=://)[^\s/@:]+:[^\s/@]+(?=@)",
+    re.IGNORECASE)
+
+
+def redact(text: str) -> str:
+    """Mask credentials in any text destined for logs/reports."""
+    return _SECRET_RE.sub(
+        lambda m: (m.group(1) + "=***") if m.group(1) else "***@", text)
+
+
+class DriftCheckError(Exception):
+    """Fail-closed condition (never retried, never masked)."""
+
+
+class ReferenceNotOwned(DriftCheckError):
+    """The scratch reference DB exists but does not belong to this run."""
+
+
+def dsn_params(dsn: str) -> dict:
+    from psycopg.conninfo import conninfo_to_dict
+    return conninfo_to_dict(dsn)
+
+
+def is_local_target_dsn(dsn: str) -> bool:
+    """A target is considered local (safe to inspect by default) only for
+    loopback hosts or unix-socket DSNs. Everything else is production-like."""
+    params = dsn_params(dsn)
+    hosts = params.get("host")
+    if not hosts:                      # no host => unix socket
+        return True
+    if isinstance(hosts, str):
+        hosts = [hosts]
+    for host in hosts:
+        if host.startswith("/"):       # unix socket directory
+            continue
+        if host.strip("[]").lower() not in LOCAL_HOSTS:
+            return False
+    return True
+
+
+def connect_target(dsn: str):
+    """Read-only connection to the target: default_transaction_read_only=on
+    guarantees the check cannot modify the target even by accident."""
+    conn = psycopg.connect(dsn, autocommit=True)
+    conn.execute("SET default_transaction_read_only = on")
+    return conn
+
+
+def system_identifier(conn) -> int:
+    return conn.execute(
+        "SELECT system_identifier FROM pg_control_system()").fetchone()[0]
+
+
+def derive_ref_token(reference_system_identifier: int, ref_name: str) -> str:
+    """Stable ownership token: proves the scratch DB was created by a
+    drift-check run for exactly this (cluster, name) pair."""
+    material = f"w1-drift-reference:{reference_system_identifier}:{ref_name}"
+    return hashlib.sha256(material.encode()).hexdigest()[:32]
+
+
+def ref_db_marker(admin_conn, ref_name: str) -> str | None:
+    """Current value of the ownership marker stored in the scratch DB
+    (pg_db_role_setting, database-wide, role=0). None if not set."""
+    row = admin_conn.execute(
+        "SELECT s.setconfig FROM pg_db_role_setting s "
+        "JOIN pg_database d ON d.oid = s.setdatabase "
+        "WHERE d.datname = %s AND s.setrole = 0", (ref_name,)).fetchone()
+    if not row or not row[0]:
+        return None
+    for item in row[0]:
+        if item.startswith(REF_TOKEN_GUC + "="):
+            return item.split("=", 1)[1]
+    return None
+
+
+def default_ref_name() -> str:
+    stamp = time.strftime("%Y%m%dt%H%M%S", time.gmtime())
+    return f"w1drift_ref_{stamp}_{uuid.uuid4().hex[:8]}"
+
+
+def valid_dbname(name: str) -> bool:
+    return bool(re.fullmatch(r"[a-z0-9_]{1,63}", name))
+
+
+def build_reference(reference_admin_dsn: str, ref_name: str | None = None,
+                    ref_token: str | None = None):
+    """Create the scratch reference DB on the REFERENCE cluster given by
+    reference_admin_dsn (a maintenance-DB DSN such as `postgres` there).
+    The TARGET cluster is never touched here. Returns (ref_dsn, cleanup).
+
+    Ownership rules:
+      * unique per-run name by default (never a fixed guessable name);
+      * if a DB with the chosen name already exists, it is dropped ONLY
+        after the ownership marker matches this run's token;
+      * marker mismatch / absence => ReferenceNotOwned (fail-closed; the
+        foreign DB is left untouched)."""
+    from psycopg.conninfo import make_conninfo
+    params = dsn_params(reference_admin_dsn)
+    ref_name = ref_name or default_ref_name()
+    if not valid_dbname(ref_name):
+        raise DriftCheckError(f"invalid reference database name {ref_name!r}")
+    admin = psycopg.connect(reference_admin_dsn, autocommit=True)
     try:
-        conn.execute(f"DROP DATABASE IF EXISTS {dbname} WITH (FORCE)")
-        conn.execute(f"CREATE DATABASE {dbname}")
+        ref_sysid = system_identifier(admin)
+        token = ref_token or derive_ref_token(ref_sysid, ref_name)
+        exists = admin.execute(
+            "SELECT 1 FROM pg_database WHERE datname = %s",
+            (ref_name,)).fetchone()
+        if exists:
+            marker = ref_db_marker(admin, ref_name)
+            if marker != token:
+                raise ReferenceNotOwned(
+                    f"reference database {ref_name!r} already exists but is "
+                    "NOT owned by this run (ownership marker absent or "
+                    "foreign) — refusing to touch it (fail-closed)")
+            admin.execute(f'DROP DATABASE "{ref_name}" WITH (FORCE)')
+        admin.execute(f'CREATE DATABASE "{ref_name}"')
     finally:
-        conn.close()
-    root = subprocess.run(["git", "rev-parse", "--show-toplevel"],
-                          capture_output=True, text=True,
-                          cwd=os.path.dirname(os.path.abspath(__file__)),
-                          check=True).stdout.strip()
-    here = os.path.dirname(os.path.abspath(__file__))
-    with tempfile.TemporaryDirectory() as tmp:
-        subprocess.run(["git", "archive", f"origin/{REF_BRANCH}", "--", REF_DIR],
-                       check=True, cwd=root,
-                       stdout=open(os.path.join(tmp, "ref.tar"), "wb"))
-        subprocess.run(["tar", "-x", "-f", os.path.join(tmp, "ref.tar"), "-C", tmp],
-                      check=True)
-        refdir = os.path.join(tmp, REF_DIR)
-        subprocess.run(["sha256sum", "-c", "SHA256SUMS.txt"], cwd=refdir,
-                       check=True, stdout=subprocess.DEVNULL)
-        schema_sql = open(os.path.join(refdir, "txcore_schema.sql")).read()
-        security_sql = open(os.path.join(refdir, "txcore_security.sql")).read()
+        admin.close()
+
+    ref_dsn = make_conninfo(**{**params, "dbname": ref_name})
     refconn = psycopg.connect(ref_dsn, autocommit=True)
     try:
+        refconn.execute(
+            f'ALTER DATABASE "{ref_name}" SET {REF_TOKEN_GUC} = \'{token}\'')
+        schema_sql, security_sql = fetch_reference_sql()
         refconn.execute(schema_sql)
         refconn.execute(security_sql)
     finally:
         refconn.close()
 
     def cleanup():
-        c = psycopg.connect(target_dsn, autocommit=True)
+        c = psycopg.connect(reference_admin_dsn, autocommit=True)
         try:
-            c.execute(f"DROP DATABASE IF EXISTS {dbname} WITH (FORCE)")
+            marker = ref_db_marker(c, ref_name)
+            if marker != token:
+                # Never drop a DB we cannot prove we own (fail-closed).
+                raise ReferenceNotOwned(
+                    f"reference database {ref_name!r} lost its ownership "
+                    "marker before cleanup — refusing to drop it "
+                    "(fail-closed)")
+            c.execute(f'DROP DATABASE IF EXISTS "{ref_name}" WITH (FORCE)')
         finally:
             c.close()
 
     return ref_dsn, cleanup
+
+
+def fetch_reference_sql():
+    """v1.5.1 reference artifacts from the audit branch (SHA256SUMS-verified)."""
+    local = os.environ.get("TXCORE_REF_LOCAL")
+    if local:
+        return (open(os.path.join(local, "txcore_schema.sql")).read(),
+                open(os.path.join(local, "txcore_security.sql")).read())
+    root = subprocess.run(["git", "rev-parse", "--show-toplevel"],
+                          capture_output=True, text=True, check=True,
+                          cwd=os.path.dirname(os.path.abspath(__file__))
+                          ).stdout.strip()
+    subprocess.run(["git", "fetch", "--quiet", "origin", REF_BRANCH],
+                   check=True, cwd=root)
+    with tempfile.TemporaryDirectory() as tmp:
+        subprocess.run(["git", "archive", f"origin/{REF_BRANCH}", "--", REF_DIR],
+                       check=True, cwd=root,
+                       stdout=open(os.path.join(tmp, "ref.tar"), "wb"))
+        subprocess.run(["tar", "-x", "-f", os.path.join(tmp, "ref.tar"),
+                       "-C", tmp], check=True)
+        refdir = os.path.join(tmp, REF_DIR)
+        subprocess.run(["sha256sum", "-c", "SHA256SUMS.txt"], cwd=refdir,
+                       check=True, stdout=subprocess.DEVNULL)
+        return (open(os.path.join(refdir, "txcore_schema.sql")).read(),
+                open(os.path.join(refdir, "txcore_security.sql")).read())
 
 
 def check_spec33(target_conn) -> list:
@@ -136,54 +293,148 @@ def check_spec33(target_conn) -> list:
     return problems
 
 
+def fail_closed(reason: str, args) -> int:
+    """Deterministic refusal: diagnostic FAIL before any destructive work.
+    Never echoes DSNs or credentials."""
+    print(f"security drift-check: FAIL CLOSED — {reason}")
+    if args.json:
+        with open(args.json, "w") as f:
+            json.dump({"result": "FAIL CLOSED", "fail_closed": reason},
+                      f, indent=1)
+    if args.report:
+        with open(args.report, "w") as f:
+            f.write(f"security drift-check: FAIL CLOSED — {reason}\n")
+    return 1
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--target", required=True, help="target database DSN")
+    ap.add_argument("--target", required=True, help="target database DSN "
+                    "(inspected strictly read-only)")
     ap.add_argument("--reference-dsn",
-                    help="existing reference database DSN")
+                    help="existing reference database DSN (must live on a "
+                         "cluster DIFFERENT from the target)")
+    ap.add_argument("--reference-admin-dsn",
+                    help="admin/maintenance DSN of the ISOLATED reference "
+                         "cluster (e.g. its postgres DB); used with "
+                         "--build-reference; the principal needs CREATEDB "
+                         "there (never on the target)")
     ap.add_argument("--build-reference", action="store_true",
-                    help="create a scratch reference DB in the target cluster "
-                         "from the v1.5.1 reference SQL, then compare")
+                    help="build a uniquely-named, ownership-marked scratch "
+                         "reference DB on the reference cluster from the "
+                         "v1.5.1 reference SQL, then compare")
+    ap.add_argument("--ref-dbname",
+                    default=os.environ.get("TX_DRIFT_REF_DBNAME"),
+                    help="pin the scratch reference DB name (env "
+                         "TX_DRIFT_REF_DBNAME); a collision with a foreign "
+                         "DB is refused, never deleted")
+    ap.add_argument("--allow-remote-target", action="store_true",
+                    help="owner runbook mode: permit a non-local (production-"
+                         "like) target DSN; the check stays read-only on "
+                         "the target and still requires a separate isolated "
+                         "reference cluster")
     ap.add_argument("--json", help="write a machine-readable drift report")
     ap.add_argument("--report", help="write the human-readable report to a file")
     args = ap.parse_args()
 
-    if not args.reference_dsn and not args.build_reference:
-        ap.error("one of --reference-dsn / --build-reference is required")
+    if args.reference_dsn and args.build_reference:
+        ap.error("--reference-dsn and --build-reference are mutually exclusive")
+    if not args.reference_dsn and not (
+            args.build_reference and args.reference_admin_dsn):
+        ap.error("one of --reference-dsn / "
+                 "(--build-reference + --reference-admin-dsn) is required")
 
+    # [1] production-like target => FAIL CLOSED before ANY operation
+    if not args.allow_remote_target and not is_local_target_dsn(args.target):
+        return fail_closed(
+            "the target DSN points to a non-local (production-like) host — "
+            "drift-check refuses to run against it by default; use the owner "
+            "runbook (--allow-remote-target: read-only target, isolated "
+            "reference cluster; see DRIFT-CHECK.md)", args)
+
+    # [2] connect the TARGET first (read-only session). If the target is
+    # unreachable, no reference work happens at all.
+    try:
+        tgt_conn = connect_target(args.target)
+    except psycopg.Error as e:
+        return fail_closed(
+            "cannot connect to the target database "
+            f"({getattr(e, 'sqlstate', None)}: "
+            f"{redact(str(e).splitlines()[0])[:300]}) — no operations were "
+            "performed", args)
     cleanup = None
     ref_dsn = args.reference_dsn
-    if args.build_reference:
-        try:
-            ref_dsn, cleanup = build_reference(args.target)
-        except psycopg.Error as e:
-            # The reference build itself aborted. The v1.5.1 security SQL is
-            # fail-closed: e.g. an unknown privileged LOGIN role in the
-            # CLUSTER aborts it (42501). That IS drift at the cluster level —
-            # report it as such; never mask it as a warning.
-            print("security drift-check: FAIL — reference build aborted "
-                  "(fail-closed security contract refused to run)")
-            print(f"  [cluster-level drift] {getattr(e, 'sqlstate', None)}: "
-                  f"{str(e).splitlines()[0][:300]}")
-            print("  inspect pg_roles for privileged LOGIN roles outside the "
-                  "documented contract (MIGRATION_REQUIREMENTS §2b)")
-            if args.json:
-                with open(args.json, "w") as f:
-                    json.dump({"result": "FAIL",
-                               "cluster_drift": str(e)[:1000]}, f, indent=1)
-            return 1
-
-    tgt_conn = psycopg.connect(args.target)
-    ref_conn = psycopg.connect(ref_dsn)
     try:
-        tgt = snapshot(tgt_conn)
-        ref = snapshot(ref_conn)
-        spec33 = check_spec33(tgt_conn)
+        try:
+            tgt_sysid = system_identifier(tgt_conn)
+        except psycopg.Error as e:
+            return fail_closed(
+                "cannot read the target cluster identity "
+                f"({getattr(e, 'sqlstate', None)}: "
+                f"{redact(str(e).splitlines()[0])[:300]})", args)
+
+        # [3] reference: CLUSTER ISOLATION is verified BEFORE anything is
+        # built — target and reference must be different PostgreSQL
+        # clusters (pg_control_system().system_identifier).
+        if ref_dsn:
+            try:
+                rc = psycopg.connect(ref_dsn, autocommit=True)
+            except psycopg.Error as e:
+                return fail_closed(
+                    "cannot connect to the reference database "
+                    f"({getattr(e, 'sqlstate', None)}: "
+                    f"{redact(str(e).splitlines()[0])[:300]})", args)
+            try:
+                ref_sysid = system_identifier(rc)
+            finally:
+                rc.close()
+            if ref_sysid == tgt_sysid:
+                return fail_closed(
+                    "target and reference DSNs point to the SAME PostgreSQL "
+                    "cluster (identical system_identifier) — the reference "
+                    "must live on a separate isolated cluster", args)
+        else:
+            try:
+                ac = psycopg.connect(args.reference_admin_dsn,
+                                     autocommit=True)
+            except psycopg.Error as e:
+                return fail_closed(
+                    "cannot connect to the reference cluster admin DSN "
+                    f"({getattr(e, 'sqlstate', None)}: "
+                    f"{redact(str(e).splitlines()[0])[:300]})", args)
+            try:
+                ref_sysid = system_identifier(ac)
+            finally:
+                ac.close()
+            if ref_sysid == tgt_sysid:
+                return fail_closed(
+                    "target and reference DSNs point to the SAME PostgreSQL "
+                    "cluster (identical system_identifier) — the reference "
+                    "must be built on a separate isolated cluster", args)
+            try:
+                ref_dsn, cleanup = build_reference(
+                    args.reference_admin_dsn, ref_name=args.ref_dbname)
+            except ReferenceNotOwned as e:
+                return fail_closed(redact(str(e)), args)
+
+        # [4] compare the deterministic catalog snapshots (read-only on
+        # both sides), then clean the proven-owned scratch reference.
+        ref_conn = psycopg.connect(ref_dsn, autocommit=True)
+        try:
+            tgt = snapshot(tgt_conn)
+            ref = snapshot(ref_conn)
+            spec33 = check_spec33(tgt_conn)
+        finally:
+            ref_conn.close()
     finally:
         tgt_conn.close()
-        ref_conn.close()
         if cleanup:
-            cleanup()
+            try:
+                cleanup()
+            except Exception as e:            # noqa: BLE001 — hygiene only
+                print("security drift-check: WARNING — reference cleanup "
+                      "refused, the scratch reference DB was left in place "
+                      f"(nothing was dropped): {redact(str(e).splitlines()[0])[:200]}")
 
     diffs = diff_snapshots(ref, tgt)
     report = {
@@ -216,7 +467,7 @@ def main():
             lines.append(f"    {p}")
     if not diffs and not spec33:
         lines.append("  no drift: the database matches the v1.5.1 security "
-                     "contract and SPEC §3.3 timeouts")
+                    "contract and SPEC §3.3 timeouts")
     text = "\n".join(lines)
     print(text)
     if args.json:
