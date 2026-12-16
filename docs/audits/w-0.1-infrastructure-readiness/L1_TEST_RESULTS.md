@@ -1,0 +1,84 @@
+# W-0.1.3 — L1 Test Matrix: результаты запуска эталонной матрицы v1.5.1
+
+## 1. Целостность эталона (проверка checksums)
+
+Источник эталона: ветка `audit/transactional-core-v1.5.1` (commit `7c1d93207b11e5e12555ec23d61a007701f9e8df`),
+каталог `docs/audits/transactional-core-v1.5.1/`.
+
+```
+$ sha256sum -c SHA256SUMS.txt
+26 файлов: OK (все)
+```
+
+Ключевые checksums эталона (полный список — `SHA256SUMS.txt` эталонной ветки):
+
+```
+eb34b550759bbb5644b708c5951c2607514aee5884aa98b8974d2fcae775fc44  run_tests.py
+2285cb1801428095dc0bcff4ace5a74aa859582783ed7f6c7a816efeb615dc13  txcore_schema.sql
+de0bb23d80fe72ba195c35ce1a3ccd9cf055c2c35ee566d8a3ce8f1c33ac44c9  txcore_security.sql
+```
+
+Артефакты НЕ модифицировались (эталонная матрица не подгонялась под результат —
+запускалась как есть, результат фиксировался полностью).
+
+## 2. Методология воспроизведения
+
+- Harness: `run_tests.py` v1.5.1 — 264 сценария, строгий `expected == actual`,
+  обязательная изоляция `TX_ONLY=16|17`.
+- Кластеры: PostgreSQL **16.16.0** (порт 54316) и **17.12.0** (порт 54317), trust auth,
+  superuser `postgres`, unix-сокет `/tmp/pgrun13` + TCP 127.0.0.1 (требование UNX-прокси),
+  data-checksums; изолированные каталоги данных (см. `POSTGRES_16_17_MATRIX.md`).
+- Методология эталона воспроизведена: **по 3 прогона на версию** (эталон содержит
+  `results_16_run{1..3}.json` / `results_17_run{1..3}.json`).
+- Runner: `infra/txcore/run-l1-matrix.sh` (fetch артефактов → SHA256 fail-closed → запуск).
+- Запуск выполнен из GitHub-первой среды; артефакты прогонов опубликованы в этом PR
+  (`artifacts/`), CI-воспроизведение — `.github/workflows/w01-pg-matrix.yml`.
+
+## 3. Результаты: 6 прогонов × 264 сценария
+
+| Прогон | Версия | Результат | run_id | Начало (UTC) | Завершение (UTC) | Длительность |
+|--------|--------|-----------|--------|--------------|------------------|--------------|
+| w01-r1 | PostgreSQL 16.16.0 | **264 PASS / 0 FAIL / 0 SKIP** | `w01-r1-4c5681694fff` | 05:12:48 | 05:13:59 | 71 с |
+| w01-r1 | PostgreSQL 17.12.0 | **264 PASS / 0 FAIL / 0 SKIP** | `w01-r1-587f9a3e9ff8` | 05:13:59 | 05:15:10 | 71 с |
+| w01-r2 | PostgreSQL 16.16.0 | **264 PASS / 0 FAIL / 0 SKIP** | `w01-r2-340821cfade3` | 05:15:59 | 05:17:09 | 70 с |
+| w01-r2 | PostgreSQL 17.12.0 | **264 PASS / 0 FAIL / 0 SKIP** | `w01-r2-24ec57fe752a` | 05:17:10 | 05:18:20 | 70 с |
+| w01-r3 | PostgreSQL 16.16.0 | **264 PASS / 0 FAIL / 0 SKIP** | `w01-r3-f0e378e35450` | 05:18:37 | 05:19:47 | 70 с |
+| w01-r3 | PostgreSQL 17.12.0 | **264 PASS / 0 FAIL / 0 SKIP** | `w01-r3-71cfd201c83e` | 05:19:48 | 05:20:58 | 70 с |
+
+**Итого: 1584/1584 PASS. Требование W-0.1.3 выполнено: 264/264 на PostgreSQL 16 и
+264/264 на PostgreSQL 17, 0 FAIL, 0 SKIP** (во всех трёх прогонах на каждой версии).
+
+Полная версия каждого кластера (из results JSON):
+- PG16: `PostgreSQL 16.16 on x86_64-pc-linux-gnu, compiled by gcc (Ubuntu 7.5.0-3ubuntu1~18.04) 7.5.0, 64-bit`
+- PG17: `PostgreSQL 17.12 on x86_64-pc-linux-gnu, compiled by gcc (Ubuntu 7.5.0-3ubuntu1~18.04) 7.5.0, 64-bit`
+
+## 4. Артефакты прогонов (опубликованы в репозитории)
+
+| Артефакт | Описание |
+|----------|----------|
+| `artifacts/results_16_w01-r{1,2,3}.json` | полные результаты 264 сценариев на PG16 (per-test expected/actual, метаданные) |
+| `artifacts/results_17_w01-r{1,2,3}.json` | полные результаты 264 сценариев на PG17 |
+| `artifacts/results_all.json` (`w01-r{1,2,3}`) | суммарные JSON обоих версий за прогон |
+| `artifacts/test-log-16-w01-r{1,2,3}.txt`, `artifacts/test-log-17-w01-r{1,2,3}.txt` | логи запуска (PASS/FAIL-строки, run_id, время, окружение) |
+| `artifacts/pitr-drill-log.txt`, `artifacts/amcheck-*.txt` | доказательства W-0.1.4/0.1.5 (см. `RESTORE_DRILL_REPORT.md`) |
+| `artifacts/SHA256SUMS.txt` | checksums всех артефактов |
+
+## 5. Отрицательные сценарии и корректность harness
+
+- Отрицательные сценарии входят в матрицу v1.5.1 и прошли: LR (контракт LOGIN-ролей,
+  включая попытки SET ROLE / прямые гранты / обход RLS), UNX (Unknown COMMIT через
+  TCP fault-injection прокси, включая UNX-10 — реальный рестарт кластера через `pg_ctl`
+  с проверкой долговечности закоммиченной операции) — все зафиксированы как PASS
+  в results JSON.
+- Корректность harness подтверждается его собственной строгостью: PASS засчитывается
+  только при `expected == actual`; моков/подмен нет (проверяется по коду `run_tests.py`,
+  checksum которых сверен с `SHA256SUMS.txt`).
+- Дополнительно выполнен контрольный запуск скрипта публикации
+  `infra/txcore/run-l1-matrix.sh 17` (тот же fail-closed путь, что и в CI): `PG17 verify-test: 264 PASS / 0 FAIL of 264`.
+
+## 6. CI-воспроизведение
+
+`.github/workflows/w01-pg-matrix.yml` повторяет эту методологию на GitHub Actions:
+matrix 16/17 → PGDG-установка PostgreSQL → initdb trust-кластера → SHA256-проверка
+эталона → 264 сценариев → артефакты job. Недоступность БД или не-264 результат
+делают job красным (fail-closed).
