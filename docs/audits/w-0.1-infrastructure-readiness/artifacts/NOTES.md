@@ -25,6 +25,47 @@
 
 Проверка целостности: `sha256sum -c SHA256SUMS.txt` из этого каталога.
 
+## Корректирующий круг W-0.1 №2 (2026-12-16, база 4fdd87a → head 505714d)
+
+Независимый аудит PR #61 (круг №2) выявил три остаточных дефекта; исправления и
+доказательства круга (коммиты `99cf2ee` — START WAL, `22c3000` — многоуровневые
+Timeline history, `f2f4816` — 36 тестов парсера, `d49b651` — чёрный список по
+префиксу + шлюз staging-баз, `505714d` — матрица WORKDIR в cleanup-тестах):
+
+- задача №1: `_gaps()` не требовала наличия именно START WAL (ложный PASS при
+  отсутствии стартового сегмента, если более поздние сегменты присутствуют);
+- задача №2: непосредственный родитель Timeline брался из ПЕРВОЙ записи
+  T.history (старейший предок), а не из ПОСЛЕДНЕЙ (формат PostgreSQL
+  writeTimeLineHistory) — для цепочек 1→2→3 давало ложные FAIL/PASS;
+- задача №3: чёрный список WORKDIR проверялся точным совпадением — вложенный
+  путь `/etc/some-directory` проходил проверку.
+
+Новые артефакты круга №2 (прежние имена логов не менялись; суффикс `-sandbox`
+обозначает прогон в песочнице агента, вне GitHub Actions):
+
+| Файл | Содержимое |
+|------|------------|
+| `wal-continuity-test-pg16-sandbox.txt`, `wal-continuity-test-pg17-sandbox.txt` | полный сьют `infra/backup/test-wal-continuity.py`: **36/36 PASS** на PostgreSQL 16.16 и 17.12 (наборы A: покрытие START WAL ×12; B: многоуровневые Timeline history ×12; C: разбор имён/историй ×6; D: РЕАЛЬНЫЙ архив от initdb+archive_mode+pg_switch_wal ×6 — PASS на настоящих именах, FAIL при удалении среднего сегмента, FAIL при удалении START WAL) |
+| `cleanup-safety-test-pg16-sandbox.txt`, `cleanup-safety-test-pg17-sandbox.txt` | `test-cleanup-safety.sh`: **62/62 PASS** (сцены 1–8 + сцена 3b: матрица валидации WORKDIR из 13+ обязательных негативных сценариев — вложенные пути чёрного списка, сам /tmp, корень и вложенные каталоги репозитория, симлинки, разрешённый staging root) на PG16/PG17; нулевое воздействие доказано снимками файлов + SHA256 до/после |
+| `monitoring-fail-closed-pg16-sandbox.txt`, `monitoring-fail-closed-pg17-sandbox.txt` | `test-monitoring.sh`: **9/9 PASS** на PG16/PG17 (регрессия: fail-closed контур мониторинга не затронут кругом №2) |
+| CI L1-матрица v1.5.1 на head `505714d` (run 49789383312, fail-closed гейт «264 PASS / 0 FAIL» + SHA256-гейт эталона): **264/264 PASS на PG16 и PG17** — регрессия круга №2 подтверждена в CI. Дополнительный песочный прогон w01-r4 тем же runner'ом: run_id `w01-r4-82de0fc1fca5` (PostgreSQL 16.16, 264/264, 11:30:18–11:31:28 UTC) и `w01-r4-29570f44455b` (PostgreSQL 17.12, 264/264, 11:31:34–11:32:44 UTC); полные results-JSON обоих песочных прогонов сохранены в среде агента (в репозиторий не включены — CI-прогон является первичным доказательством) |
+| `pitr-drill-log-pg17-sandbox-r2.txt` | Restore Drill актуальным скриптом (с исправленным `wal_continuity.py` и `pitr-safety.sh`) на PostgreSQL 17.12, контекст прогона `PITR_GIT_SHA=505714d5b9cbf…`, **DRILL_RESULT: ALL PASS** |
+| `w01-backup-restore-r2-proposed.yml` | ГОТОВЫЙ к применению workflow для задачи №4 круга №2: три обязательных job'а (`wal-continuity-parser` — полный сьют test-wal-continuity.py вкл. набор D на реальном PostgreSQL; `monitoring-fail-closed`; `cleanup-safety`) матрицей PG16+PG17, без continue-on-error/`|| true`/SKIP, с upload'ом артефактов. Валидирован `yaml.safe_load`; запись в `.github/workflows/*` отклонена GitHub API (403 — GitHub App агента без scope `workflows`), поэтому файл лежит здесь как артефакт-передача: достаточно скопировать в `.github/workflows/w01-backup-restore.yml` одним коммитом |
+
+CI-прогоны круга №2 на head `505714d` (push в `infra/**`, три workflow + основной
+CI — см. таблицу в `L1_TEST_RESULTS.md` §7, круг №2).
+
+Ограничение круга №2 (зафиксировано честно): подключение трёх новых тестовых
+job'ов (`wal-continuity-parser`, `monitoring-fail-closed`, `cleanup-safety`) к
+`.github/workflows/w01-backup-restore.yml` **не выполнено**: запись в файлы
+`.github/workflows/*` отклонена GitHub API с 403 «Resource not accessible by
+integration» — GitHub App, через который работает агент, имеет scope `contents`,
+но не `workflows` (политика GitHub: изменение workflow-файлов требует отдельного
+scope). Готовый YAML — артефакт `w01-backup-restore-r2-proposed.yml` (выше);
+новые тесты при этом реально исполнены на обеих
+версиях PostgreSQL в песочнице (артефакты выше). Подключение job'ов — одно
+коммит-действие для обладателя scope `workflows`.
+
 Историческая справка (прозрачность доказательной базы): прежний `pitr-drill-log.txt`
 (песочница, PG 17.12, 2026-12-16 05:42 UTC) создан версией скрипта до введения
 `initdb --encoding=UTF8` — кластер прогона имел SQL_ASCII. Этот лог не является

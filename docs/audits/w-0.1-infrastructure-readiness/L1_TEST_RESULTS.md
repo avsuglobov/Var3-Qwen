@@ -58,7 +58,7 @@ de0bb23d80fe72ba195c35ce1a3ccd9cf055c2c35ee566d8a3ce8f1c33ac44c9  txcore_securit
 |----------|----------|
 | `artifacts/results_16_w01-r{1,2,3}.json` | полные результаты 264 сценариев на PG16 (per-test expected/actual, метаданные) |
 | `artifacts/results_17_w01-r{1,2,3}.json` | полные результаты 264 сценариев на PG17 |
-| `artifacts/results_all.json` (`w01-r{1,2,3}`) | суммарные JSON обоих версий за прогон |
+| `artifacts/results_all.json` (`w01-r{1,2,3}`) | суммарные JSON обеих версий за прогон |
 | `artifacts/test-log-16-w01-r{1,2,3}.txt`, `artifacts/test-log-17-w01-r{1,2,3}.txt` | логи запуска (PASS/FAIL-строки, run_id, время, окружение) |
 | `artifacts/pitr-drill-log.txt`, `artifacts/amcheck-*.txt` | доказательства W-0.1.4/0.1.5 (см. `RESTORE_DRILL_REPORT.md`) |
 | `artifacts/SHA256SUMS.txt` | checksums всех артефактов |
@@ -139,3 +139,54 @@ matrix 16/17 → PGDG-установка PostgreSQL → initdb trust-класт�
 packages.microsoft.com вернул 403 на `apt-get update` — до запуска теста);
 head-прогон (push) того же коммита полностью зелёный, все 4 job'а.
 Тесты, матрица и эталон v1.5.1 по-прежнему не менялись.
+
+### Круг №2 (head `505714d`, 2026-12-16 11:38–11:56 UTC)
+
+Второй раунд независимого аудита PR #61 выявил три остаточных дефекта опубликованного
+кода. Все три — дефекты проверщиков, а не матрицы/эталона; исправлены коммитами:
+
+| Дефект (задача) | Симптом | Исправление |
+|-----------------|---------|-------------|
+| №1: покрытие START WAL (`99cf2ee`) | `_gaps()` начинала диапазон с первого найденного сегмента ≥ from_segno: при отсутствии START WAL, но наличии более поздних сегментов — **ложный PASS** | первый обязательный сегмент диапазона — ровно from_segno; явный диагноз «START WAL отсутствует» (есть более поздние / только более ранние) |
+| №2: многоуровневые Timeline history (`22c3000`) | непосредственный родитель брался из ПЕРВОЙ записи T.history (старейший предок): для цепочек 1→2→3 — ложные FAIL/PASS | непосредственный родитель — ПОСЛЕДНЯЯ запись (формат PostgreSQL writeTimeLineHistory); полная цепочка до timeline 1 (первая запись — timeline 1, строго возрастающие parentTLI, неубывающие switchpoints); префикс-инвариант «история потомка = история родителя + последняя строка»; дочерний timeline начинается с сегмента switchpoint; родитель дотягивается до точки переключения; циклы исключены разбором (parentTLI < tli) |
+| №3: чёрный список WORKDIR (`d49b651`) | проверка точным совпадением: `/etc/some-directory` проходил как «не равный /etc» | запрет баз И ВСЕХ вложенных путей (канонический префикс): системные каталоги, $HOME, $GITHUB_WORKSPACE, корень git-репозитория; шлюз разрешённых staging-баз (только строго внутри /tmp, сам /tmp — отказ); повторная полная валидация root при каждом удалении |
+
+Новые обязательные тесты: `infra/backup/test-wal-continuity.py` — 36 сценариев
+(12 START WAL, 12 timeline-цепочек, 6 разбора имён/историй, 6 интеграции с РЕАЛЬНЫМ
+PostgreSQL) (`f2f4816`); матрица валидации WORKDIR 13+ сценариев в
+`test-cleanup-safety.sh` — сцена 3b, 62 проверки суммарно (`505714d`).
+
+#### Регрессия круга №2 (артефакты в `artifacts/`, суффикс `-sandbox` — прогоны песочницы агента на PG 16.16 / 17.12)
+
+| Проверка | PG16 | PG17 |
+|----------|------|------|
+| `test-wal-continuity.py` (36 сценариев, вкл. набор D на реальном архиве) | 36/36 PASS | 36/36 PASS |
+| `test-cleanup-safety.sh` (62 проверки, вкл. 13+ негативных сценариев WORKDIR) | 62/62 PASS | 62/62 PASS |
+| `test-monitoring.sh` (регрессия) | 9/9 PASS | 9/9 PASS |
+| L1-матрица 264 сценариев — CI на head `505714d` (run 49789383312, fail-closed гейт «264 PASS / 0 FAIL», SHA256-гейт эталона OK) и песочный прогон w01-r4 (run_id `w01-r4-82de0fc1fca5` / `w01-r4-29570f44455b`) | 264/264 PASS / 0 FAIL / 0 SKIP | 264/264 PASS / 0 FAIL / 0 SKIP |
+| PITR Restore Drill (исправленный wal_continuity.py + pitr-safety.sh) | (PG16 — в CI, ниже) | ALL PASS (`pitr-drill-log-pg17-sandbox-r2.txt`, PITR_GIT_SHA=505714d) |
+
+#### CI на head `505714d` (push в `infra/**` — w01-backup-restore.yml ×2 job, w01-pg-matrix.yml ×2, w01-migrations.yml ×2, ci.yml)
+
+| Workflow | PG16 | PG17 | Run |
+|----------|------|------|-----|
+| W-0.1 Backup / PITR validation (drill с исправленным парсером) | ALL PASS | ALL PASS | run 49789383237 (push) |
+| W-0.1 Негативный тест pg_amcheck | NEGATIVE_TEST: PASS | NEGATIVE_TEST: PASS | run 49789383237 |
+| W-0.1 L1 Matrix (264 сценариев) | 264/264 PASS, 0 FAIL | 264/264 PASS, 0 FAIL | run 49789383312 |
+| W-0.1 Migrations | success | success | run 49789383266 |
+| CI основной (vitest полный набор + prod-сборка; e2e R4/R4b/R5) | success | — | run 49789394387 (PR-событие того же head) |
+
+#### Ограничение круга №2 (честно зафиксировано)
+
+Подключение трёх новых job'ов (`wal-continuity-parser`, `monitoring-fail-closed`,
+`cleanup-safety`; матрица PG16+PG17, без continue-on-error/`|| true`/SKIP) к
+`.github/workflows/w01-backup-restore.yml` **не выполнено**: push изменения
+workflow-файла отклонён GitHub API — 403 «Resource not accessible by integration»
+(GitHub App агента имеет scope `contents`, но не `workflows`; политика GitHub
+требует отдельного scope для записи в `.github/workflows/*`). Готовый YAML трёх
+job'ов (PGDG-установка PostgreSQL, шаги запуска трёх сьютов, upload артефактов)
+подготовлен и валидирован `yaml.safe_load`/`bash -n` (артефакт
+`w01-backup-restore-r2-proposed.yml`); для завершения задачи №4
+достаточно одного коммита обладателем scope `workflows`. До этого новые сьюты
+исполняются вне CI (доказательства — артефакты `-sandbox` выше и CI-прогонами
+drill'а, в котором исправленный `wal_continuity.py` выполняется в шаге [5/9]).
