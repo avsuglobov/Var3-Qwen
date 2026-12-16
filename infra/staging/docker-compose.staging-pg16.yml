@@ -1,0 +1,38 @@
+# W-0.1.2 — Staging-контур PostgreSQL 16 (изолированный)
+#
+# Запуск (из каталога infra/staging/):
+#   STAGE16_PG_PASSWORD=$(openssl rand -hex 16) docker compose \
+#     -f docker-compose.staging-pg16.yml up -d
+# Проверка: docker compose -f docker-compose.staging-pg16.yml ps
+# Остановка/снос: docker compose -f docker-compose.staging-pg16.yml down [-v]
+#
+# Изоляция:
+#   * отдельный compose-проект (name: aiws-w01-staging16) — не пересекается с продом;
+#   * отдельный volume ./volumes/stage16-pgdata (относительно infra/staging/);
+#   * отдельные credentials (aiws_stage16); пароль НЕ коммитится — задаётся при запуске;
+#   * прод-контейнер/прод-volume/прод DATABASE_URL не используются;
+#   * порт проброшен ТОЛЬКО на 127.0.0.1 (недоступен снаружи).
+#
+# Подключение: postgresql://aiws_stage16:<пароль>@127.0.0.1:54326/aiws_stage16
+name: aiws-w01-staging16
+
+services:
+  db-stage16:
+    image: postgres:16-alpine
+    container_name: aiws-w01-stage16-db
+    restart: no
+    environment:
+      POSTGRES_USER: aiws_stage16
+      POSTGRES_PASSWORD: ${STAGE16_PG_PASSWORD:?задайте STAGE16_PG_PASSWORD (openssl rand -hex 16) — дефолтные пароли запрещены}
+      POSTGRES_DB: aiws_stage16
+      POSTGRES_INITDB_ARGS: "--data-checksums"
+    ports:
+      - "127.0.0.1:54326:5432"
+    volumes:
+      - ./volumes/stage16-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aiws_stage16 -d aiws_stage16"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s

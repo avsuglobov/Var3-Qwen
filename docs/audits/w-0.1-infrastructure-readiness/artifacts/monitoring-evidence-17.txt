@@ -1,0 +1,17 @@
+=== W-0.1 pg-health-check @ /tmp/pgrun13:54317/aiws17 2026-12-16 05:37:15 ===
+[connections] active=1 idle=0 idle_in_tx=0 max=100
+[long_transactions] >30мин: 0
+[blocking_locks] ожидающих сессий: 0
+[deadlocks] всего с последнего старта: 0
+[wal_archiver] failed_count=0 last_failed=n/a
+[recovery_state] in_recovery=f lagging_replicas=0
+[database_sizes]
+  txtest|24 MB
+  txrole|11 MB
+  aiws17|8454 kB
+  template1|7598 kB
+  postgres|7526 kB
+  template0|7369 kB
+[invalid_objects] невалидных индексов: 0
+------------------------------------------------------------
+VERDICT: OK — аномалий не обнаружено

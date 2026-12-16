@@ -1,0 +1,51 @@
+[2026-12-16 11:55:55] == [0/9] контекст прогона ==
+[2026-12-16 11:55:55] postgres: postgres (PostgreSQL) 17.12 (Debian 17.12-0+deb13u1)
+[2026-12-16 11:55:55] PITR_PG_BIN=/home/z/my-project/pg/deb17-root/usr/lib/postgresql/17/bin, порты primary=54318 A=54319 B=54320
+[2026-12-16 11:55:55] staging root (валидирован, канонический): /tmp/w01-pitr-local; сокеты: /tmp/w01-pitr-run
+[2026-12-16 11:55:55] git commit (контекст прогона): 505714d5b9cbf345d4ffe3ca648dd51af4532a6a
+[2026-12-16 11:55:55] fail-closed: любая ошибка обязательной операции => exit != 0 и DRILL_RESULT: FAIL
+[2026-12-16 11:55:55] безопасность: удаление только внутри /tmp/w01-pitr-local и только после подтверждённой остановки кластеров
+[2026-12-16 11:55:55] == [1/9] initdb primary (encoding=UTF8, checksums on, archive_mode=on) ==
+[2026-12-16 11:55:56] primary: PostgreSQL 17.12 (Debian 17.12-0+deb13u1) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit
+[2026-12-16 11:55:56] server_encoding(primary): UTF8
+[2026-12-16 11:55:56] amcheck: расширение установлено на primary
+[2026-12-16 11:55:56] == [2/9] synthetic schema + контрольная партия #1 (до base backup) ==
+[2026-12-16 11:55:57] batch1: rows=10 checksum=a6afccd27b6af30ec3b0e65a9afa9a3f
+[2026-12-16 11:55:57] == [3/9] физический base backup (pg_basebackup -Fp -X none) + pg_verifybackup ==
+[2026-12-16 11:55:59] base backup: 23M, pg_verifybackup(-n): OK (backup successfully verified), 1228.4 мс
+[2026-12-16 11:55:59] backup START WAL: 000000010000000000000002
+[2026-12-16 11:55:59] == [4/9] партии #2 (WAL-only) и #3 (после цели PITR) ==
+[2026-12-16 11:56:01] target_time=2026-12-16 11:56:00.254128191 (17 строк, checksum=2507e93f17dc93dec95ea9250ac612ba); после batch3: rows=22 checksum=35bf2327048bca3e0b125b40e70b0ea4
+[2026-12-16 11:56:04] archive: last_archived=000000010000000000000003 failed_count=0
+[2026-12-16 11:56:04] == [5/9] непрерывность WAL-архива (wal_continuity.py) ==
+[2026-12-16 11:56:04]   wal_continuity: WAL_CONTINUITY: PASS — от START WAL 000000010000000000000002 до 000000010000000000000003 (timeline 1) разрывов нет; переключения timeline подтверждены историями
+[2026-12-16 11:56:04]   wal_continuity: сегментов всего: 3 (timeline: 1:3); метаданных backup: 1; историй: нет
+[2026-12-16 11:56:04] archive continuity: OK — от START WAL 000000010000000000000002 разрывов нет, timeline-переключения подтверждены (3 сегментов)
+[2026-12-16 11:56:04] == [6/9] сценарий A: PITR на recovery_target_time @54319 ==
+[2026-12-16 11:56:05] server_encoding(scenarioA): UTF8
+[2026-12-16 11:56:05] scenario A: PASS — точный PITR на 2026-12-16 11:56:00.254128191 (rows=17, batch3=0, checksum совпал, FK=3 validated, timeline=2)
+[2026-12-16 11:56:05] RTO(A) = 257.8 мс (copy + restore + promote + verify)
+[2026-12-16 11:56:05] amcheck(A): OK — exit 0, вывод пуст при отсутствии повреждений (0 байт)
+[2026-12-16 11:56:05] instance A stopped: OK
+[2026-12-16 11:56:05] == [7/9] сценарий B: восстановление до конца архива @54320 — RPO = 0 ==
+[2026-12-16 11:56:05] server_encoding(scenarioB): UTF8
+[2026-12-16 11:56:05] scenario B: PASS — RPO = 0 (rows=22 batch3=5, checksum идентичен primary)
+[2026-12-16 11:56:05] RTO(B) = 217.0 мс
+[2026-12-16 11:56:05] == [8/9] логический drill: pg_dump -Fc (primary) -> pg_restore в отдельную БД @B ==
+[2026-12-16 11:56:05] pg_dump signature: OK (8.0K custom-формат)
+[2026-12-16 11:56:05] server_encoding(business_restored): UTF8
+[2026-12-16 11:56:05] amcheck(logical): OK — exit 0, вывод пуст при отсутствии повреждений (0 байт)
+[2026-12-16 11:56:05] logical restore: rows=22, validated FK=3, amcheck OK — логический drill: PASS
+[2026-12-16 11:56:05] RTO(logical) = 297.4 мс (dump + restore + amcheck)
+[2026-12-16 11:56:06] instance B stopped: OK
+[2026-12-16 11:56:06] primary stopped: OK
+[2026-12-16 11:56:06] == SUMMARY (фактические проверки) ==
+[2026-12-16 11:56:06] fail-closed обязательные операции: initdb/pg_basebackup/pg_verifybackup/pg_dump/pg_restore, старт и стоп primary+A+B, pg_amcheck (exit 0), SQL-операции, failed_count=0 — выполнены (иначе скрипт уже завершился бы с FAIL)
+[2026-12-16 11:56:06] server_encoding: UTF8 на primary, scenarioA, scenarioB, business_restored
+[2026-12-16 11:56:06] archive continuity:     PASS — 3 сегментов, разбор TLI/Log/Seg (segno=log*256+segment), .history-переключения, покрытие START WAL->конец
+[2026-12-16 11:56:06] PITR target-time (A):   PASS — RTO 257.8 мс
+[2026-12-16 11:56:06] PITR latest-WAL (B):    PASS — RTO 217.0 мс, RPO = 0
+[2026-12-16 11:56:06] logical drill:          PASS — RTO 297.4 мс
+[2026-12-16 11:56:06] длительности измерены монотонными часами (time.monotonic_ns), все значения неотрицательные
+[2026-12-16 11:56:06] очистка: staging-каталоги не удалялись (артефакты для доказательной базы); остановки проверены (rc + status)
+[2026-12-16 11:56:06] DRILL_RESULT: ALL PASS

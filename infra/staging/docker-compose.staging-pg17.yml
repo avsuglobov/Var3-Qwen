@@ -1,0 +1,34 @@
+# W-0.1.2 — Staging-контур PostgreSQL 17 (изолированный)
+#
+# Запуск (из каталога infra/staging/):
+#   STAGE17_PG_PASSWORD=$(openssl rand -hex 16) docker compose \
+#     -f docker-compose.staging-pg17.yml up -d
+# Проверка: docker compose -f docker-compose.staging-pg17.yml ps
+# Остановка/снос: docker compose -f docker-compose.staging-pg17.yml down [-v]
+#
+# Изоляция — см. docker-compose.staging-pg16.yml (отдельный проект aiws-w01-staging17,
+# отдельный volume, отдельные credentials, loopback-порт).
+#
+# Подключение: postgresql://aiws_stage17:<пароль>@127.0.0.1:54327/aiws_stage17
+name: aiws-w01-staging17
+
+services:
+  db-stage17:
+    image: postgres:17-alpine
+    container_name: aiws-w01-stage17-db
+    restart: no
+    environment:
+      POSTGRES_USER: aiws_stage17
+      POSTGRES_PASSWORD: ${STAGE17_PG_PASSWORD:?задайте STAGE17_PG_PASSWORD (openssl rand -hex 16) — дефолтные пароли запрещены}
+      POSTGRES_DB: aiws_stage17
+      POSTGRES_INITDB_ARGS: "--data-checksums"
+    ports:
+      - "127.0.0.1:54327:5432"
+    volumes:
+      - ./volumes/stage17-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aiws_stage17 -d aiws_stage17"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
