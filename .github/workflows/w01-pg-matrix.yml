@@ -29,6 +29,11 @@ jobs:
       TX_PGHOST: /tmp/w01-pgrun
       PYTHONUTF8: "1"
       PYTHONIOENCODING: utf-8
+      # UNX-10 выполняет РЕАЛЬНЫЙ рестарт кластера через pg_ctl (документированные
+      # переменные harness v1.5.1). Дефолтные пути харнесса (/home/z/my-project/pg/*)
+      # существовали только в песочной среде; на runner'е пути задаём явно.
+      TX_PGCTL_${{ matrix.pg }}: /usr/lib/postgresql/${{ matrix.pg }}/bin/pg_ctl
+      TX_PGDATA_${{ matrix.pg }}: /tmp/w01-pgdata
     steps:
       - uses: actions/checkout@v5
         with:
