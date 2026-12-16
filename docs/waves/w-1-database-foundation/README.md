@@ -21,7 +21,7 @@ Implementation v1.0.1) и `POSTGRES_MIGRATION_PLAN.md` (фаза 01): полна
 | `ROLLBACK-RUNBOOK.md` | процедуры отката фазы 01 (снимок фазы 01, DROP, восстановление) — репетиция выполнена |
 | `ACCEPTANCE-MATRIX.md` | 16 обязательных критериев W-1 + доказательства (локальные прогоны + CI) |
 | `LEGACY-COMPATIBILITY-REPORT.md` | отчёт о совместимости с действующим приложением |
-| `DRIFT-CHECK.md` | периодический security drift-check: расписание, режимы, операции |
+| `DRIFT-CHECK.md` | периодический security drift-check: модель безопасности R1 (read-only цель, изолированный reference-кластер, production — runbook), расписание, режимы, операции |
 | `artifacts/` | компактные свидетельства локальных прогонов (264×2 L1, W-1 suite ×2, срезы) |
 
 ## Ключевые результаты (локальные прогоны, PostgreSQL 16.16 и 17.12 — версии эталона)
@@ -47,8 +47,11 @@ CI-подтверждение: workflow `W-1 Database Foundation (PG16/PG17)` (j
   атомарность, fail-closed, SPEC §3.3);
 - `infra/txcore/verify_reference_slices.py` — генератор/верификатор срезов;
 - `infra/txcore/verify_schema.py` — детерминированный каталожный снапшот/сравнение;
-- `infra/txcore/drift_check.py` — security drift-check (только обнаружение);
-- `infra/txcore/w1_suite.py` — 38 проверок волны;
+- `infra/txcore/drift_check.py` — security drift-check (только обнаружение;
+  модель безопасности R1: read-only цель, изолированный reference-кластер);
+- `infra/txcore/drift_check_negative_tests.py` — 7 обязательных негативных
+  тестов безопасности drift-check (R1);
+- `infra/txcore/w1_suite.py` — 38 проверок волны (W1-22* — на модели R1);
 - `infra/txcore/run-w1-matrix.sh` — fail-closed драйвер полного гейта;
 - `.github/workflows/w1-database-foundation.yml`, `.github/workflows/txcore-security-drift.yml`
   (новые; существующие workflows не изменены);
@@ -56,3 +59,34 @@ CI-подтверждение: workflow `W-1 Database Foundation (PG16/PG17)` (j
 
 Не изменялись: runtime-код приложения, схема `public`, артефакты v1.5.1,
 существующие CI-workflows, производство.
+
+## Корректирующий круг R1 (2026-12-17)
+
+По замечаниям независимого ревью PR #64 (без изменения архитектуры v1.5.1 и
+без расширения scope W-1):
+
+- **CI**: собственные job'ы волны (legacy-smoke, drift-check) переведены с
+  postgres-сервис-контейнеров на PGDG-кластер — R1-версии обоих workflow
+  подготовлены и проверены (готовые копии + точный патч:
+  `artifacts/prepared-ci-fix/r1/`). **Применение к реальным файлам
+  `.github/workflows/` заблокировано правами** — GitHub App интеграция
+  возвращает 403 «Resource not accessible by integration» на
+  `.github/workflows/**` (нет разрешения Workflows); требуется выдать
+  интеграции право **Workflows: read and write** либо применить патч
+  вручную (инструкции — `artifacts/prepared-ci-fix/r1/README.md`).
+  Кодовая часть фикса (run-w1-matrix.sh: изолированный reference-кластер)
+  применена полностью.
+- **Drift-check**: новая модель безопасности — цель строго read-only
+  (CREATEDB/SUPERUSER/BYPASSRLS не требуются), эталон строится ТОЛЬКО в
+  отдельном изолированном reference-кластере (уникальное имя +
+  ownership-маркер; DROP только после доказательства владения),
+  production-like DSN — FAIL CLOSED, секрет production-цели из CI удалён
+  (production — ручной runbook владельца). Негативные тесты безопасности
+  (7 сценариев): `infra/txcore/drift_check_negative_tests.py`.
+- **Аудит `branches: ain]`**: дефект никогда не существовал в
+  workflow-файлах (артефакт отображения, ошибочно зафиксированный в тексте
+  W-1); все триггеры корректны — `branches: [main]` (байтовая проверка).
+- Перегон всех гейтов на PostgreSQL 16.16/17.12: L1 264/264 ×2,
+  W-1 suite 38/38 ×2, негативные тесты 9/9 ×2, drift self-check +
+  негативный контроль ×2, legacy smoke ×2 — артефакты
+  `artifacts/pg{16,17}/r1-*`; полный отчёт — `R1-CORRECTIVE-REPORT.md`.
