@@ -19,6 +19,10 @@
 #      stop rc!=0 => отказ; status «не работает» => удаление разрешено
 #   7. отсутствующий каталог данных внутри root => корректный no-op (rc 0)
 #   8. позитивный: реальный PostgreSQL, подтверждённая остановка => удаление OK
+# Круг W-0.1 №2, сцена 3b: матрица валидации WORKDIR из 13 обязательных
+# негативных сценариев (/, /etc и вложенные, /var и вложенные, $HOME и
+# вложенные, $GITHUB_WORKSPACE и вложенные, корень и вложенные каталоги
+# репозитория, симлинки, сам /tmp, разрешённый staging root => PASS).
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 REAL_BIN="${CLN_TEST_PGBIN:?CLN_TEST_PGBIN должен указывать на каталог с бинарниками PostgreSQL}"
@@ -27,7 +31,9 @@ LOG="$WORK/cleanup-test-log.txt"
 
 [[ -x "$REAL_BIN/pg_ctl" && -x "$REAL_BIN/initdb" && -x "$REAL_BIN/psql" ]] \
   || { echo "CLN_TEST_PGBIN=$REAL_BIN: нет pg_ctl/initdb/psql" >&2; exit 2; }
-[[ -r "$HERE/pitr-safety.sh" && -x "$HERE/pitr-staging.sh" ]] \
+# Сценарии в CI и локально запускаются как `bash <script>` (exec-бит не
+# обязателен), поэтому проверяется читаемость, а не исполняемость.
+[[ -r "$HERE/pitr-safety.sh" && -r "$HERE/pitr-staging.sh" ]] \
   || { echo "не найдены pitr-safety.sh / pitr-staging.sh" >&2; exit 2; }
 
 rm -rf "$WORK"; mkdir -p "$WORK" "$WORK/sock"
@@ -81,7 +87,7 @@ for p in /data-primary /data-restore-a /data-restore-b /wal-archive /base-backup
   [[ -e "$p" ]] && PREEXISTED[$p]=1
 done
 check "сцена 1: PITR_WORKDIR=/ отклонён (ненулевой rc)" test "$RC1" -ne 0
-check "сцена 1: сообщение о чёрном списке" grep -q "чёрн" <<<"$OUT1"
+check "сцена 1: сообщение о чёрном списке/корне ФС" grep -qE "чёрн|корень файловой системы" <<<"$OUT1"
 check "сцена 1: в / не создан data-primary" assert_absent /data-primary
 check "сцена 1: в / не создан wal-archive" assert_absent /wal-archive
 check "сцена 1: в / не создан base-backup" assert_absent /base-backup
@@ -111,6 +117,96 @@ say "сцена 3: rc=$RC3, сообщение: $(printf '%s' "$OUT3" | grep -m1
 check "сцена 3: симлинк-путь отклонён" test "$RC3" -ne 0
 check "сцена 3: сообщение о запрете симлинков" grep -q "симлинк" <<<"$OUT3"
 check "сцена 3: цель симлинка не тронута" verify_unchanged "$WORK/sym-target" "$WORK/m3"
+
+# ============ [3b] матрица валидации WORKDIR (круг W-0.1 №2) ===================
+# Чёрный список обязан запрещать не только сами каталоги, но и ВСЕ их вложенные
+# пути; WORKDIR обязан лежать строго внутри разрешённой staging-базы /tmp;
+# симлинки запрещены; fail-closed при невозможности канонизации. Отказ
+# валидации ДО любых операций — подтверждается контрольными снимками/канарейками.
+say "-- сцена 3b: матрица валидации WORKDIR (13 обязательных сценариев) --"
+expect_reject() { # $1 имя, $2 кандидат; rc обязано быть != 0
+  local name="$1" cand="$2" out rc
+  out=$(pitr_safety_validate_workdir "$cand" 2>&1); rc=$?
+  TOTAL=$((TOTAL+1))
+  if (( rc != 0 )); then PASSED=$((PASSED+1)); say "PASS: $name"; else say "FAIL: $name (rc=0 — fail-closed обойдён!)"; fi
+  return 0
+}
+expect_reject "3b-1: / — отказ" "/"
+expect_reject "3b-2: /etc — отказ" "/etc"
+expect_reject "3b-3: /etc/some-directory (вложенный) — отказ" "/etc/some-directory"
+expect_reject "3b-4: /var — отказ" "/var"
+expect_reject "3b-5: /var/lib/some-directory (вложенный) — отказ" "/var/lib/some-directory"
+expect_reject "3b-tmp: сам /tmp — отказ (только строго внутри базы)" "/tmp"
+
+# [6] $HOME — отказ; канарейка в HOME не тронута
+mkdir -p "$HOME/csn-canary-home" # уже создано сценой 2; повтор идемпотентен
+HOME_SNAP="$WORK/m3b-home"
+snapshot "$HOME/csn-canary-home" "$HOME_SNAP"
+OUT3B6=$(pitr_safety_validate_workdir "$HOME" 2>&1); RC3B6=$?
+check "3b-6: \$HOME — отказ" test "$RC3B6" -ne 0
+check "3b-6: канарейка в \$HOME не тронута (снимок+SHA256)" verify_unchanged "$HOME/csn-canary-home" "$HOME_SNAP"
+
+# [7] $HOME/subdirectory — отказ; реальный подкаталог с канарейкой не тронут
+mkdir -p "$HOME/csn-neg-sub/precious"
+echo "home-nested-do-not-delete" > "$HOME/csn-neg-sub/precious/data.txt"
+snapshot "$HOME/csn-neg-sub" "$WORK/m3b-homesub"
+OUT3B7=$(pitr_safety_validate_workdir "$HOME/csn-neg-sub" 2>&1); RC3B7=$?
+check "3b-7: \$HOME/subdirectory — отказ" test "$RC3B7" -ne 0
+check "3b-7: подкаталог в \$HOME не тронут (снимок+SHA256)" verify_unchanged "$HOME/csn-neg-sub" "$WORK/m3b-homesub"
+
+# [8] $GITHUB_WORKSPACE/subdirectory — отказ; канарейка не тронута
+mkdir -p "$WORK/fake-ws/sub/precious"
+echo "ws-nested-do-not-delete" > "$WORK/fake-ws/sub/precious/data.txt"
+snapshot "$WORK/fake-ws/sub" "$WORK/m3b-wssub"
+OUT3B8=$(GITHUB_WORKSPACE="$WORK/fake-ws" pitr_safety_validate_workdir "$WORK/fake-ws/sub" 2>&1); RC3B8=$?
+check "3b-8: \$GITHUB_WORKSPACE/subdirectory — отказ" test "$RC3B8" -ne 0
+check "3b-8: подкаталог CI-воркспейса не тронут (снимок+SHA256)" verify_unchanged "$WORK/fake-ws/sub" "$WORK/m3b-wssub"
+
+# [9] корень репозитория — отказ; [10] вложенный каталог репозитория — отказ
+REPO_ROOT="$(git -C "$HERE" rev-parse --show-toplevel 2>/dev/null || true)"
+if [[ -n "$REPO_ROOT" ]]; then
+  expect_reject "3b-9: корень репозитория — отказ" "$REPO_ROOT"
+  expect_reject "3b-10: вложенный каталог репозитория — отказ" "$REPO_ROOT/infra"
+  FILESHA_BEFORE=$(sha256sum "$REPO_ROOT/infra/backup/wal_continuity.py" 2>/dev/null | cut -d' ' -f1)
+  pitr_safety_validate_workdir "$REPO_ROOT/infra" >/dev/null 2>&1 || true
+  FILESHA_AFTER=$(sha256sum "$REPO_ROOT/infra/backup/wal_continuity.py" 2>/dev/null | cut -d' ' -f1)
+  check "3b-10: файл в репозитории не изменён (SHA256 до/после)" test "$FILESHA_BEFORE" == "$FILESHA_AFTER"
+else
+  TOTAL=$((TOTAL+1)); say "FAIL: 3b-9/10 — не определён корень репозитория"
+fi
+
+# [11] симлинк НА разрешённый каталог — отказ; [12] симлинк ВНЕ staging root — отказ
+mkdir -p "$WORK/allowed-target/precious" "$WORK/outside-ws/precious"
+echo "allowed-do-not-delete" > "$WORK/allowed-target/precious/data.txt"
+echo "outside-do-not-delete" > "$WORK/outside-ws/precious/data.txt"
+snapshot "$WORK/allowed-target" "$WORK/m3b-allowed"
+snapshot "$WORK/outside-ws" "$WORK/m3b-outside"
+ln -sfn "$WORK/allowed-target" "$WORK/link-to-allowed"
+ln -sfn "$WORK/outside-ws" "$WORK/link-outside"
+OUT3B11=$(pitr_safety_validate_workdir "$WORK/link-to-allowed" 2>&1); RC3B11=$?
+check "3b-11: симлинк на разрешённый каталог — отказ" test "$RC3B11" -ne 0
+OUT3B12=$(pitr_safety_validate_workdir "$WORK/link-outside" 2>&1); RC3B12=$?
+check "3b-12: симлинк вне staging root — отказ" test "$RC3B12" -ne 0
+check "3b-11: цель симлинка (разрешённая) не тронута" verify_unchanged "$WORK/allowed-target" "$WORK/m3b-allowed"
+check "3b-12: цель симлинка (внешняя) не тронута" verify_unchanged "$WORK/outside-ws" "$WORK/m3b-outside"
+# 12b: rm_staging отказывает симлинку, убегающему из root (уровень удаления)
+mkdir -p "$WORK/root3b"
+ln -sfn "$WORK/outside-ws" "$WORK/root3b/escape-link"
+RC3BE=0; pitr_safety_rm_staging "$WORK/root3b/escape-link" "$WORK/root3b" "$REAL_BIN/pg_ctl" "$LOG" 5 || RC3BE=$?
+check "3b-12b: rm_staging: симлинк, убегающий из root — отказ" test "$RC3BE" -ne 0
+check "3b-12b: внешняя цель убегающего симлинка цела" test -f "$WORK/outside-ws/precious/data.txt"
+
+# [13] разрешённый изолированный staging root — PASS
+mkdir -p "$WORK/allowed-staging"
+CANON_OK=$(pitr_safety_validate_workdir "$WORK/allowed-staging" 2>/dev/null); RC3B13=$?
+check "3b-13: разрешённый изолированный staging root (в /tmp) — PASS" \
+  bash -c "test '$RC3B13' -eq 0 && test '$CANON_OK' == '$WORK/allowed-staging'"
+
+# Уровень pitr-staging.sh: вложенный системный путь отклонён ДО любых операций
+OUT3B14=$(PITR_PG_BIN="$REAL_BIN" PITR_WORKDIR=/var/lib/some-directory bash "$HERE/pitr-staging.sh" 2>&1); RC3B14=$?
+check "3b-14: pitr-staging: /var/lib/some-directory отклонён" test "$RC3B14" -ne 0
+check "3b-14: вложенный системный путь не создан" test ! -e "/var/lib/some-directory"
+check "3b-14: сообщение о чёрном списке" grep -q "чёрн" <<<"$OUT3B14"
 
 # ===================== [4] удаление вне staging root (библиотека) ==============
 say "-- сцена 4: pitr_safety_rm_staging вне staging root --"
@@ -235,7 +331,7 @@ pgrep -f "unix_socket_directories = '$WORK/sock'" >/dev/null 2>&1 && {
 
 say "== Итог тестов безопасности очистки =="
 say "CLEANUP-TEST: $PASSED/$TOTAL PASS"
-if (( PASSED == TOTAL )) && (( TOTAL >= 10 )); then
+if (( PASSED == TOTAL )) && (( TOTAL >= 35 )); then
   say "CLEANUP-TEST: PASS — безопасная очистка staging подтверждена"
   exit 0
 fi

@@ -29,7 +29,8 @@ REAL_BIN="${MON_TEST_PGBIN:?MON_TEST_PGBIN должен указывать на 
 WORK="${MON_TEST_WORKDIR:-/tmp/w01-mon-test}"
 LOG="$WORK/monitoring-test-log.txt"
 
-[[ -x "$RUNNER" && -r "$SPEC" ]] || { echo "не найден runner или спецификация: $RUNNER / $SPEC" >&2; exit 2; }
+# Runner в CI запускается как `bash $RUNNER` (exec-бит не обязателен).
+[[ -r "$RUNNER" && -r "$SPEC" ]] || { echo "не найден runner или спецификация: $RUNNER / $SPEC" >&2; exit 2; }
 [[ -x "$REAL_BIN/psql" && -x "$REAL_BIN/initdb" && -x "$REAL_BIN/pg_ctl" ]] \
   || { echo "MON_TEST_PGBIN=$REAL_BIN: нет psql/initdb/pg_ctl" >&2; exit 2; }
 command -v timeout >/dev/null 2>&1 || { echo "утилита timeout недоступна" >&2; exit 2; }
