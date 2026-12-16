@@ -54,7 +54,7 @@ export async function ensureWorkspaceRow(client: Pool | PoolClient, ws: string):
  * соединении и удерживается до COMMIT/ROLLBACK; DDL, default workspace и schema version
  * выполняются на том же соединении и в одной транзакции.
  *
- * Двухкомпонентный ключ зарезервирован для AI Workspace schema migration lock.
+ * Двухкомпонентный ключ зарезервирован для schema migration lock.
  * PostgreSQL advisory lock действует на уровне базы, поэтому синхронизирует разные процессы
  * и экземпляры приложения, а не только локальный singleton.
  */
