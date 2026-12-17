@@ -604,7 +604,7 @@ async function phaseP5() {
      не доходило). Манифесты к этому моменту записаны (flushRows), поэтому выход явный.
      Известный FAIL «2FA-секрет не получен» — ограничение скрипта (снимки totp-code-reused/
      login-lockout не снимались и в исходном аудите); не блокируем цепочку. */
-  process.exit(p5Failures === 0 ? 0 : 1);
+  if (p5Failures > 0) throw new Error(`P5: ${p5Failures} проверок завершились неуспешно`);
 }
 
 function readSetupCodeFromLog() {
