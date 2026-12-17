@@ -6,8 +6,6 @@
 name: UI-аудит
 
 on:
-  push:
-    branches: [design/ui-platform]
   pull_request:
     branches: [main]
     paths:
@@ -33,7 +31,7 @@ on:
 
 jobs:
   ui-audit:
-    name: Аудит-съёмка (${{ github.event_name == 'workflow_dispatch' && inputs.mode || (github.event_name == 'push' && 'full' || 'p1') }})
+    name: Аудит-съёмка (${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'p1' }})
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
