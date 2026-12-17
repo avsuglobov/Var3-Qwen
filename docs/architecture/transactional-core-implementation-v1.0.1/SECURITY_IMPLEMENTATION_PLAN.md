@@ -60,7 +60,7 @@
 | SEC-SCHEMA | Установка схемы повторно; частичный отказ; счётчики FK/CHECK/триггеры | BASE-01…06 + [NEW] partial-failure | W-1 |
 | SEC-RLS-ISO | RLS-изоляция tenant/workspace (45 сценариев), cross-tenant DML | RLS-01…45 | W-1, W-3 |
 | SEC-RLS-NULL | tenant-wide строки (workspace_id IS NULL) | RLS-NULL-01…04 | W-1 |
-| SEC-SPOOF | Подмена GUC/идентичности | SPOOF-01…07, ACT-06/07/08 | W-2 |
+| SEC-SPOOF | Подмена GUC/идентичности | SPOOF-01…07, ACT-06/08 (GUC-инертность); ACT-07 — отдельная проверка, что runtime не может выпустить контекст без секрета | W-2 |
 | SEC-TAC | Поддельная подпись, replay nonce, expired/over-TTL, неизвестный ключ, отсутствие секрета у runtime, изоляция сессий, clear, прямой INSERT в actor_sessions | ACT-01…18 | W-2 |
 | SEC-POOL | Утечка контекста между транзакциями пула (вкл. PgBouncer при вводе) | R-14-impl + [NEW] IMPL-TAC-06…08 | W-2 (PgBouncer — OAD-20) |
 | SEC-SGR | Lifecycle support grant: выдача/подтверждение/отзыв/истечение/двойной контроль/гонка | SGR-01…15 | W-1, W-3 |
