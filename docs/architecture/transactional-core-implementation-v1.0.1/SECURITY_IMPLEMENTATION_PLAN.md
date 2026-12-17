@@ -10,7 +10,7 @@
 - **Роли:** 6 функциональных NOLOGIN (`aiws_migrator`, `aiws_app`, `aiws_readonly`, `aiws_operator`, `aiws_rls_helper` с BYPASSRLS, `aiws_grant_admin`) + 8 LOGIN по контракту §1b/§1c (нормализация атрибутов/членств/прямых ACL при каждом применении security SQL; fail-closed на неизвестную привилегированную LOGIN).
 - **RLS:** ENABLE+FORCE на всех 62 таблицах; одна permissive-политика `tenant_workspace_app` для `aiws_app` (tenant AND workspace по durable memberships через `fn_session_*`/`fn_actor_is_*`); оператор — `operator_grant_read/write` по `fn_support_grant_allows`; `migrator_full USING(true)`; отсутствие/истечение контекста = 0 строк (fail closed).
 - **TAC:** контекст только через `fn_actor_establish` (HMAC-SHA256, nonce, TTL); GUC инертны. Оператор — `fn_operator_establish` по привязке `operator_accounts.db_principal ↔ session_user`.
-- **SD-функции:** 22 функции, владелец `aiws_rls_helper`, `SET search_path = app, pg_temp`, ноль dynamic SQL, EXECUTE отозван у PUBLIC, точечная матрица исполнения.
+- **Функции `aiws_rls_helper`:** 21 функция контекста (16 `SECURITY DEFINER` + 5 `SECURITY INVOKER`), `SET search_path = app, pg_temp`, ноль dynamic SQL, EXECUTE отозван у PUBLIC, точечная матрица исполнения. Ещё 11 guard-функций принадлежат `aiws_migrator`; всего в схеме `app` — 32 функции.
 
 ## 2. Внедрение в backend (обязательства приложения)
 
