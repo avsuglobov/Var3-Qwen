@@ -18,9 +18,9 @@
 
 ## Итоговый вердикт
 
-**READY WITH CONDITIONS** (см. `FINAL_AUDIT_REPORT.md` §6 и `OPEN_QUESTIONS.md`).
+**READY WITH CONDITIONS** (см. `FINAL_AUDIT_REPORT.md` §6 и `OPEN_QUESTIONS.md`): F-01 закрыт, N-1…N-3 формально признаны утраченными и неактуальными; остаётся условие интеграции W-2.0-CLOSE в `main` (F-02).
 
-Счётчик замечаний: **Critical — 0; High — 0; Medium — 0; Low — 2; Informational — 7.**
+Счётчик замечаний: **Critical — 0; High — 0; Medium — 0; Low — 1; Informational — 7.**
 
 ## Состав комплекта (8 документов)
 
