@@ -1,0 +1,213 @@
+# W-1 Database Foundation — полный гейт волны на PostgreSQL 16 и 17.
+# Fail-closed: любой шаг (целостность эталона v1.5.1, побайтовые срезы
+# миграций, 264/264 L1-матрица, W-1 suite 38/38, legacy smoke) завершает
+# job ошибкой; SKIP без БД невозможен (AIWS_PG_LIVE_REQUIRED).
+# Новый workflow волны W-1; существующие workflows не изменялись
+# (ci.yml / ui-audit.yml / w01-*.yml продолжают работать как есть).
+#
+# 2026-12-16: legacy-smoke переведён с postgres-сервис-контейнеров на
+# PGDG-кластер (как job w1-matrix): анонимные пулы Docker Hub на GitHub-
+# раннерах упёрлись в rate-limit — ВСЕ контейнерные job'ы (включая чужие
+# ci.yml/w01-migrations, не изменяемые волной) падали за 7-28 c до
+# выполнения какой-либо логики в двух независимых ранах (20:33, 20:43),
+# все apt-based job'ы проходили в обоих. Источник исправления:
+# docs/waves/w-1-database-foundation/artifacts/prepared-ci-fix/ (R1).
+#
+# 2026-12-17 (R1): run-w1-matrix.sh дополнительно поднимает изолированный
+# reference-кластер для drift-проверок W1-22* (target/reference изоляция).
+name: W-1 Database Foundation (PG16/PG17)
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches:
+      - "implementation/**"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  w1-matrix:
+    name: "W-1: срезы + 264 L1 + миграции + runner + security + rollback (${{ matrix.pg }})"
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        pg: [16, 17]
+    env:
+      TX_W1_PGHOST: /tmp/w1-pgrun
+      TX_PGDATA: /tmp/w1-pgdata
+      PYTHONUTF8: "1"
+      PYTHONIOENCODING: utf-8
+      # UNX-10 выполняет РЕАЛЬНЫЙ рестарт кластера через pg_ctl
+      TX_PGCTL_${{ matrix.pg }}: /usr/lib/postgresql/${{ matrix.pg }}/bin/pg_ctl
+      TX_PGDATA_${{ matrix.pg }}: /tmp/w1-pgdata
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0   # verify_reference_slices.py / run-w1-matrix.sh читают
+                           # ветку аудита origin/audit/transactional-core-v1.5.1
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: psycopg (python-драйвер harness и раннера)
+        run: pip install "psycopg[binary]"
+
+      - name: Установка PostgreSQL ${{ matrix.pg }} (PGDG, с contrib)
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          curl -sSf https://www.postgresql.org/media/keys/ACCC4CF8.asc \
+            | sudo tee /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc >/dev/null
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" \
+            | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq "postgresql-${{ matrix.pg }}" "postgresql-contrib-${{ matrix.pg }}"
+          echo "/usr/lib/postgresql/${{ matrix.pg }}/bin" >> "$GITHUB_PATH"
+          "/usr/lib/postgresql/${{ matrix.pg }}/bin/postgres" --version
+
+      - name: Кластер для волны W-1 (trust, UTF8, unix + TCP 127.0.0.1, replication в pg_hba)
+        run: |
+          PG_BIN="/usr/lib/postgresql/${{ matrix.pg }}/bin"
+          if [[ "${{ matrix.pg }}" == "16" ]]; then PORT=54316; else PORT=54317; fi
+          mkdir -p "$TX_W1_PGHOST" "$TX_PGDATA"
+          "$PG_BIN/initdb" -D "$TX_PGDATA" -U postgres --auth=trust --no-locale \
+            --encoding=UTF8 --data-checksums
+          cat >> "$TX_PGDATA/postgresql.conf" <<CONF
+          listen_addresses = '127.0.0.1'
+          port = $PORT
+          unix_socket_directories = '$TX_W1_PGHOST'
+          max_prepared_transactions = 0
+          CONF
+          cat > "$TX_PGDATA/pg_hba.conf" <<HBA
+          local   all             all                                     trust
+          host    all             all             127.0.0.1/32            trust
+          host    all             all             ::1/128                 trust
+          host    replication     all             127.0.0.1/32            trust
+          host    replication     all             ::1/128                 trust
+          HBA
+          "$PG_BIN/pg_ctl" -D "$TX_PGDATA" -l /tmp/w1-pg.log start
+          "$PG_BIN/pg_isready" -h "$TX_W1_PGHOST" -p "$PORT"
+          "$PG_BIN/pg_isready" -h 127.0.0.1 -p "$PORT"
+
+      - name: Полный гейт W-1 (эталон v1.5.1 + срезы + 264 L1 + W-1 suite + изолированный reference-кластер)
+        run: bash infra/txcore/run-w1-matrix.sh "${{ matrix.pg }}" "ci-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" w1-out
+
+      - name: Сводка результатов
+        run: |
+          grep -E "OK: 264/264|ALL W-1 TESTS PASSED|ALL GREEN" w1-out/*.txt || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: w1-results-pg${{ matrix.pg }}
+          path: |
+            w1-out/
+          if-no-files-found: error
+
+  legacy-smoke:
+    name: "Legacy smoke: приложение на БД с применённой схемой W-1 (PG ${{ matrix.pg }})"
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        pg: [16, 17]
+    env:
+      # Локальный PGDG-кластер (шаг ниже) вместо сервис-контейнера:
+      # TC-0108 fail-closed допускает только документированное исключение
+      # `postgres` для привилегированного LOGIN — кластер поднимается под
+      # ним; trust-auth, поэтому DSN без пароля.
+      TEST_DATABASE_URL: postgresql://postgres@127.0.0.1:5432/aiws
+      AIWS_PG_LIVE_REQUIRED: "1"
+      AIWS_DATA_DIR: /tmp/aiws-w1
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: psycopg (для раннера миграций)
+        run: pip install "psycopg[binary]"
+
+      - name: Установка PostgreSQL ${{ matrix.pg }} (PGDG, с contrib)
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          curl -sSf https://www.postgresql.org/media/keys/ACCC4CF8.asc \
+            | sudo tee /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc >/dev/null
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" \
+            | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq "postgresql-${{ matrix.pg }}" "postgresql-contrib-${{ matrix.pg }}"
+          "/usr/lib/postgresql/${{ matrix.pg }}/bin/postgres" --version
+
+      - name: Локальный кластер вместо сервис-контейнера (trust, UTF8, TCP 127.0.0.1:5432)
+        run: |
+          PG_BIN="/usr/lib/postgresql/${{ matrix.pg }}/bin"
+          mkdir -p /tmp/w1-legacy-data /tmp/w1-legacy-sock
+          "$PG_BIN/initdb" -D /tmp/w1-legacy-data -U postgres --auth=trust --no-locale \
+            --encoding=UTF8 --data-checksums
+          cat >> /tmp/w1-legacy-data/postgresql.conf <<CONF
+          listen_addresses = '127.0.0.1'
+          port = 5432
+          unix_socket_directories = '/tmp/w1-legacy-sock'
+          CONF
+          "$PG_BIN/pg_ctl" -D /tmp/w1-legacy-data -l /tmp/w1-legacy-pg.log start
+          "$PG_BIN/psql" -h 127.0.0.1 -p 5432 -U postgres -d postgres -tAc "CREATE DATABASE aiws"
+          "$PG_BIN/pg_isready" -h 127.0.0.1 -p 5432
+
+      - name: "Применить TC-0101…TC-0108 к БД приложения (deploy-принципал postgres)"
+        # приложение НЕ переключается на схему app: миграции создают целевую
+        # схему РЯДОМ с legacy-схемой public — проверка совместимости W-1
+        run: |
+          test -n "$TEST_DATABASE_URL" || { echo "FAIL: TEST_DATABASE_URL не задан"; exit 1; }
+          python3 infra/txcore/migrate.py --dsn "$TEST_DATABASE_URL"
+          python3 - <<'EOF'
+          import os, psycopg
+          dsn = os.environ["TEST_DATABASE_URL"]
+          c = psycopg.connect(dsn, autocommit=True)
+          tables = c.execute("SELECT count(*) FROM pg_tables WHERE schemaname='app'").fetchone()[0]
+          rls = c.execute("SELECT count(*) FROM pg_class x JOIN pg_namespace n ON n.oid=x.relnamespace WHERE n.nspname='app' AND x.relkind='r' AND x.relrowsecurity AND x.relforcerowsecurity").fetchone()[0]
+          journal = c.execute("SELECT count(*) FROM migration.schema_migrations").fetchone()[0]
+          legacy = c.execute("SELECT count(*) FROM pg_tables WHERE schemaname='public'").fetchone()[0]
+          c.close()
+          assert (tables, rls, journal) == (59, 59, 8), (tables, rls, journal)
+          print(f"W-1 схема активна: 59 таблиц, 59 FORCE RLS, журнал 8/8; legacy public таблиц: {legacy}")
+          EOF
+
+      - name: Зависимости (npm ci)
+        working-directory: web
+        run: npm ci
+
+      - name: "Guard — PostgreSQL обязан быть доступен (fail-closed)"
+        run: |
+          node -e "const net=require('net');const u=new URL(process.env.TEST_DATABASE_URL);const s=net.connect(+u.port,u.hostname);s.on('connect',()=>{console.log('postgres: ready');process.exit(0)});s.on('error',()=>process.exit(1));s.setTimeout(10000,()=>process.exit(1))"
+
+      - name: "PG-интеграционные тесты приложения НА БД со схемой W-1 (миграции legacy применяются драйвером)"
+        working-directory: web
+        run: npx vitest run --no-file-parallelism tests/postgres-tenancy.test.ts tests/postgres-reliability.test.ts tests/postgres-blob-gc.test.ts tests/postgres-migrations-concurrency.test.ts
+
+      - name: "Проверка после тестов: схема W-1 не повреждена приложением"
+        run: |
+          python3 - <<'EOF'
+          import os, psycopg
+          dsn = os.environ["TEST_DATABASE_URL"]
+          c = psycopg.connect(dsn, autocommit=True)
+          tables = c.execute("SELECT count(*) FROM pg_tables WHERE schemaname='app'").fetchone()[0]
+          journal = c.execute("SELECT count(*) FROM migration.schema_migrations").fetchone()[0]
+          c.close()
+          assert (tables, journal) == (59, 8), (tables, journal)
+          print("после legacy-тестов: схема app не изменена (59 таблиц, журнал 8/8) — приложение работает только в public")
+          EOF

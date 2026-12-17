@@ -1,0 +1,4 @@
+security drift-check: PASS — 0 contract difference(s), 0 SPEC §3.3 difference(s)
+  target   snapshot sha256: 39f0dae18e965af00f7b6ae5c4cb6deb1d4afa8a70b292cc4a1b5a678b6572e7
+  reference snapshot sha256: 39f0dae18e965af00f7b6ae5c4cb6deb1d4afa8a70b292cc4a1b5a678b6572e7
+  no drift: the database matches the v1.5.1 security contract and SPEC §3.3 timeouts

@@ -1,0 +1,8 @@
+{
+ "contract_drift": [],
+ "reference_snapshot_sha256": "8a7a8c337f28327982855cbfad4c4f74d52874704a203a9a144f5159c1f3b746",
+ "result": "PASS",
+ "spec_33_drift": [],
+ "summary": "0 contract difference(s), 0 SPEC §3.3 difference(s)",
+ "target_snapshot_sha256": "8a7a8c337f28327982855cbfad4c4f74d52874704a203a9a144f5159c1f3b746"
+}
