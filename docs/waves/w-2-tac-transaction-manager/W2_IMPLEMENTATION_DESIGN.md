@@ -32,7 +32,7 @@
 | Алгоритм | HMAC-SHA256; БД проверяет `public.hmac(convert_to(canon,'UTF8'), secret, 'sha256')` | TC-0108:558-562 |
 | Каноническая строка | `key_id \| nonce \| floor(extract(epoch from until))::bigint::text \| coalesce(actor,'-') \| coalesce(tenant,'-') \| coalesce(workspace,'-') \| scope` | TC-0108:552-557 |
 | Подпись | hex; сверка `v_mac IS DISTINCT FROM decode(p_signature,'hex')` | TC-0108:559-562 |
-| Ключ | `actor_context_keys.secret bytea` ≥32 байт CSPRNG; `key_id='tac-<yyyymm>-1'`; `max_ttl_seconds` — prod ≤300, стартовое 120 | TC-0103:414-422; OAD-04 §6 шаг 2 |
+| Ключ | `actor_context_keys.secret bytea` ≥32 байт CSPRNG; `max_ttl_seconds` ≤300, стартовое значение 120. `tac-<yyyymm>-1` — пример `key_id`, не обязательный формат с env-суффиксом; уникальность `key_id` требуется в пределах БД | TC-0103:414-422; OAD-04 §6 шаг 2 |
 | Nonce | 128-bit CSPRNG, одноразовый, хранится в `actor_context_nonces` (повтор → 42501) | SPEC §4.1; TC-0108:566-573 |
 | TTL | `until = now + TTL`, TTL ≤ max_ttl ключа; стартовое 120 c | SPEC §4.1 (стр. 112); CORRECTION_CHANGELOG C-4 |
 | Поля токена | `(key_id, nonce, until, actor_id, tenant_id, workspace_id, scope)`; `scope ∈ {tenant, workspace}`; workspace NULL ⇔ scope='tenant' | TC-0108:535-539 |
@@ -124,7 +124,7 @@
 
 ## 4. Провижининг секрета TAC (W-2.1) — по OAD-04 (без изменений)
 
-Механизм (после утверждения; сначала staging, production — при приёмке волны):
+Механизм (OAD-04 уже утверждён merge PR #63; до W-2.1 требуется синхронизация реестра/журнала и решение D-02. Базовые прогоны — локальные эфемерные БД; staging — только после D-11 и отдельного разрешения; production — вне W-2.1):
 
 | Шаг | Действие | Контроль |
 |---|---|---|
