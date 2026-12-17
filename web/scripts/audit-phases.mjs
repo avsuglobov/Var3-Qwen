@@ -604,7 +604,7 @@ async function phaseP5() {
 
 function readSetupCodeFromLog() {
   // код установки лежит в .data/setup-token и печатается в консоль сервера
-  try { return readFileSync(path.join(ROOT_DATA(), ".data", "setup-token"), "utf-8").trim(); } catch { return null; }
+  try { return readFileSync(path.join(path.dirname(SECRETS), "setup-token"), "utf-8").trim(); } catch { return null; }
 }
 
 async function phaseP1a() {
