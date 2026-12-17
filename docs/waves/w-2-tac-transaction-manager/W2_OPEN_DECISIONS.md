@@ -45,7 +45,7 @@
 - **Контекст.** Формулировка v1.0.1 о «22 SECURITY DEFINER/контекстных функциях» не совпадает с фактическим составом TC-0108: 16 SECURITY DEFINER и 5 SECURITY INVOKER функций у aiws_rls_helper; 11 guard-функций входят в общий счётчик 32, но не должны автоматически считаться SECURITY DEFINER. Норматив — определения функций в TC-0108.
 - **Норматив:** фактический SQL TC-0108 является источником истины: 16 SECURITY DEFINER, 5 SECURITY INVOKER у helper, 11 guard-функций, 32 функции всего. Не заявлять 22 SECURITY DEFINER.
 - **Рекомендация:** принять как есть; при желании — корректирующая заметка в документации (не в SQL).
-- **Статус W-2.0-CLOSE:** readiness-документ использует нормативный счётчик TC-0108: 16 SECURITY DEFINER + 5 SECURITY INVOKER у `aiws_rls_helper`, 11 guard-функций, 32 функции всего; guard-функции не названы SECURITY DEFINER без подтверждения SQL.
+- **Статус W-2.0-CLOSE:** исправлена не только сводка readiness: канонические `TRANSACTIONAL_CORE_IMPLEMENTATION_SPEC.md` v1.0.1 §3 и `SECURITY_IMPLEMENTATION_PLAN.md` v1.0.1, а также `WAVE-APPLICATION.md` W-1 теперь используют нормативный счётчик TC-0108: 16 SECURITY DEFINER + 5 SECURITY INVOKER у `aiws_rls_helper`, 11 guard-функций у `aiws_migrator`, 32 функции всего. Guard-функции не названы SECURITY DEFINER без подтверждения SQL.
 
 ### D-07. Канонические имена прикладных тестов TAC/pool-hygiene
 
