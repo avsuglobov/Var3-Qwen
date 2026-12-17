@@ -101,3 +101,5 @@ jobs:
             audit-output/coverage.md
             audit-output/manifest.csv
             audit-output/audit-index.pdf
+            audit-output/screens/
+            audit-output/pairs/
