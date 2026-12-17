@@ -1,13 +1,45 @@
 #!/usr/bin/env python3
 """Var3-Qwen Transactional Core — W-2.1.1a TAC provisioning adapter test suite.
 
-Runs on ONE or TWO pinned ephemeral clusters (PG16/PG17) given by
---pg16-dsn / --pg17-dsn (admin DSN of the `postgres` database on a throwaway
-trust-auth cluster provisioned by run-provision-matrix.sh). All databases and
-roles the suite creates are created AND dropped by the suite; production and
-shared environments are never touched. A cluster that is not provided or not
-reachable is reported UNAVAILABLE and its checks are NOT counted PASS
-(fail-closed reporting, per the W-2.1.1a assignment §6).
+Corrected per the W-2.1.1a corrective assignment §3 (R-02): the suite no
+longer trusts its caller. It runs ONLY on an ephemeral cluster that it can
+PROVE was provisioned for THIS run, and it drops ONLY the objects it can
+PROVE it created itself.
+
+Ownership model (fail-closed, verified BEFORE any destructive operation):
+  * --run-id          REQUIRED unique marker of the test run (uuid issued by
+                      run-provision-matrix.sh for this exact invocation);
+  * --expected-data-root REQUIRED path of the driver's mktemp run root;
+                      the suite verifies the run manifest
+                      `<root>/w2prov-run.json` (same run_id) AND that the
+                      server's data_directory is exactly
+                      `<root>/pgdata-<major>` — i.e. the connected server is
+                      the throwaway cluster of THIS run;
+  * environment checks before anything else: server major version matches
+    the label (PG16/PG17), the principal is a superuser, the cluster is
+    unix-socket-only and not read-only;
+  * the suite database name embeds the run id (w2prov_<runid12>_t) and MUST
+    NOT exist at start — an existing name is refused (cannot be proven to be
+    ours);
+  * contract roles (app_login…aiws_migrator) pre-existing on the cluster
+    REFUSE the whole run (they are not owned by this run; the name check
+    alone is explicitly NOT trusted);
+  * before any migration runs, the suite records its claim + the
+    pre-existing database/role snapshot into w2prov_meta.* INSIDE its own
+    database; teardown re-reads THAT record (not memory) and drops only
+      - the suite database whose w2prov_meta.run_ownership row matches
+        run_id, and
+      - contract roles absent from the recorded pre-snapshot;
+    unexpected new roles are reported and left in place; any refusal leaves
+    objects untouched (fail-closed) even on exceptions;
+  * PT-16 proves the run footprint (pre-existing objects intact, only the
+    expected objects added); PT-17 proves the teardown decisions (every
+    destructive statement had ownership proof, pre-existing objects intact
+    after teardown).
+
+A cluster that is not provided, not reachable, or whose ownership cannot be
+proven is reported UNAVAILABLE / GUARD-REFUSED and its checks are NOT counted
+PASS (fail-closed reporting, per the W-2.1.1a assignment §6). No bypass modes.
 
 Checks (map to the W-2.1.1a assignment §6 and the W-2.1.0 matrix):
   PT-01  PS-01        provision success on this PG version (synthetic key,
@@ -42,17 +74,24 @@ Checks (map to the W-2.1.1a assignment §6 and the W-2.1.0 matrix):
                       (sha256 pinned to the base main commit)
   PT-15  DESIGN §4.1  after every provisioning attempt the table holds exactly
                       the provisioned keys (no row left by a failed attempt)
+  PT-16  R-02 §3.4    run footprint integrity: every pre-existing database and
+                      role of the cluster still exists; the only additions are
+                      the suite database and the contract roles
+  PT-17  R-02 §3.5    teardown ownership integrity: teardown completed with
+                      proof (suite DB + only run-created contract roles
+                      dropped), pre-existing objects still intact afterwards
 
 Only SYNTHETIC secrets are used (secrets.token_hex(32), in-memory only); they
 are never written to disk, logs or artifacts, and never passed via argv/env.
 
-Exit code: 0 — every check PASS on every provided cluster; 1 — any FAIL or
-any UNAVAILABLE cluster; 2 — usage.
+Exit codes: 0 — every check PASS on every provided cluster; 1 — any FAIL, any
+UNAVAILABLE cluster, any GUARD-REFUSED cluster; 2 — usage.
 """
 from __future__ import annotations
 
 import argparse
 import hashlib
+import json
 import os
 import re
 import secrets
@@ -61,6 +100,7 @@ import sys
 import time
 
 import psycopg
+from psycopg import sql
 from psycopg.conninfo import make_conninfo
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -80,7 +120,6 @@ MIGRATIONS_DIR = os.path.join(HERE, "migrations")
 EXPECTED_RUNNER_SHA256 = (
     "e8ee56dfb833666b7eda27850b0addacc46a801fccfaebfad78779fbc2185430")
 
-TEST_DB = "w2prov_t"
 KEY_MAIN = "tac-202612-test-1"       # provisioned by PT-01
 KEY_API = "tac-202612-test-2"        # provisioned in-process by PT-08
 
@@ -88,10 +127,28 @@ LOGIN_ROLES = ["app_login", "op_login", "op2_login", "op3_login", "ro_login",
                "bi_login", "ga_login", "ga2_login"]
 FUNCTIONAL_ROLES = ["aiws_grant_admin", "aiws_operator", "aiws_readonly",
                     "aiws_app", "aiws_rls_helper", "aiws_migrator"]
+CONTRACT_ROLES = LOGIN_ROLES + FUNCTIONAL_ROLES
 
 # stdout/stderr of every adapter subprocess run, kept in memory only and
 # scanned for secret leakage by PT-09 (never written to disk).
 ADAPTER_OUTPUTS = []
+
+# Teardown decision log: every destructive statement is recorded here with
+# its ownership proof; PT-17 audits this record (in memory only).
+TEARDOWN_LOG: list[dict] = []
+
+
+class GuardRefusal(Exception):
+    """Fail-closed refusal BEFORE any destructive operation.
+
+    Raised when the run marker, cluster ownership or expected test
+    environment cannot be proven. The refusal happens BEFORE the suite
+    creates or drops anything.
+    """
+
+    def __init__(self, stage: str, message: str):
+        super().__init__(message)
+        self.stage = stage
 
 
 class T:
@@ -121,15 +178,124 @@ class T:
         return sum(1 for r in self.rows if not r["pass_"])
 
 
-def db_dsn(admin_dsn: str, dbname: str = TEST_DB) -> str:
+def db_dsn(admin_dsn: str, dbname: str) -> str:
     return make_conninfo(admin_dsn, dbname=dbname)
 
 
-def sql_err(conn, sql, params=None):
+def derive_test_db(run_id: str) -> str:
+    """Suite database name embedding the run marker (unique per run)."""
+    rid = re.sub(r"[^0-9a-f]", "", run_id.lower())[:12]
+    if len(rid) < 8:
+        raise GuardRefusal(
+            "run-id-validate",
+            "run marker does not carry enough hex characters to derive a "
+            "unique suite database name")
+    return f"w2prov_{rid}_t"
+
+
+def read_run_manifest(expected_root: str, run_id: str) -> dict:
+    """Verify the driver's run manifest belongs to THIS run (fail-closed)."""
+    if not os.path.isabs(expected_root):
+        raise GuardRefusal(
+            "marker-validate", "--expected-data-root must be an absolute path")
+    root_real = os.path.realpath(expected_root)
+    if not os.path.isdir(root_real):
+        raise GuardRefusal(
+            "marker-validate",
+            f"expected data root does not exist: {expected_root}")
+    mpath = os.path.join(root_real, "w2prov-run.json")
+    if not os.path.isfile(mpath):
+        raise GuardRefusal(
+            "marker-validate",
+            f"run manifest missing: {mpath} — this server was not provisioned "
+            "for this run (fail-closed)")
+    try:
+        with open(mpath, encoding="utf-8") as f:
+            man = json.load(f)
+    except (OSError, ValueError) as e:
+        raise GuardRefusal("marker-validate",
+                           f"run manifest unreadable: {type(e).__name__}")
+    if man.get("kind") != "w2prov-test-run":
+        raise GuardRefusal("marker-validate", "run manifest kind mismatch")
+    if man.get("run_id") != run_id:
+        raise GuardRefusal(
+            "marker-mismatch",
+            f"run manifest belongs to run {man.get('run_id')!r}, not to this "
+            f"run {run_id!r} — refusing (fail-closed)")
+    if os.path.realpath(str(man.get("run_root", ""))) != root_real:
+        raise GuardRefusal("marker-validate",
+                           "run manifest run_root does not match the expected "
+                           "data root")
+    return man
+
+
+def snapshot_databases(conn) -> list[str]:
+    return sorted(r[0] for r in
+                  conn.execute("SELECT datname FROM pg_database").fetchall())
+
+
+def snapshot_roles(conn) -> list[str]:
+    return sorted(r[0] for r in conn.execute(
+        "SELECT rolname FROM pg_roles WHERE rolname NOT LIKE 'pg\\\\_%' "
+        "ORDER BY 1").fetchall())
+
+
+def verify_cluster_identity(conn, label: str, run_id: str,
+                            expected_root: str) -> None:
+    """Prove the connected server is THIS run's ephemeral test cluster.
+
+    Raises GuardRefusal BEFORE anything is created or dropped when:
+      * the server major version does not match the requested label;
+      * the principal is not a superuser (the suite must be able to run the
+        unchanged W-1 runner and SET SESSION AUTHORIZATION);
+      * data_directory is not exactly <expected_root>/pgdata-<major> (i.e.
+        the server is NOT the throwaway cluster of this run);
+      * the cluster is read-only or TCP-listening (expected environment:
+        unix-socket-only throwaway).
+    """
+    try:
+        ver = int(label.replace("PG", ""))
+    except ValueError:
+        raise GuardRefusal("label-validate", f"bad cluster label {label!r}")
+    num = conn.execute(
+        "SELECT current_setting('server_version_num')::int").fetchone()[0]
+    if num // 10000 != ver:
+        raise GuardRefusal(
+            "environment-mismatch",
+            f"{label} requested but server major version is {num // 10000}")
+    su = conn.execute(
+        "SELECT rolsuper FROM pg_roles WHERE rolname = current_user"
+    ).fetchone()
+    if not su or not su[0]:
+        raise GuardRefusal(
+            "principal-check",
+            f"principal {conn.execute('SELECT current_user').fetchone()[0]!r} "
+            "is not a superuser — the suite only runs on the throwaway "
+            "cluster of its own run (fail-closed)")
+    datadir = conn.execute("SHOW data_directory").fetchone()[0]
+    expected_datadir = os.path.join(os.path.realpath(expected_root),
+                                    f"pgdata-{ver}")
+    if os.path.realpath(datadir) != expected_datadir:
+        raise GuardRefusal(
+            "cluster-ownership",
+            f"data_directory {datadir!r} is not this run's ephemeral datadir "
+            f"({expected_datadir!r}) — refusing to touch this cluster")
+    if conn.execute("SHOW transaction_read_only").fetchone()[0] != "off":
+        raise GuardRefusal("environment-mismatch",
+                           "cluster is read_only — not the expected test "
+                           "environment")
+    if not conn.execute("SELECT inet_server_addr() IS NULL").fetchone()[0]:
+        raise GuardRefusal(
+            "environment-mismatch",
+            "cluster accepts TCP connections — the expected throwaway "
+            "environment is unix-socket-only (listen_addresses='')")
+
+
+def sql_err(conn, sqltext, params=None):
     """Execute; return ('err', SQLSTATE) or ('ok', rows)."""
     try:
         with conn.cursor() as cur:
-            cur.execute(sql, params)
+            cur.execute(sqltext, params)
             return ("ok", cur.fetchall())
     except psycopg.Error as e:
         conn.rollback()
@@ -151,11 +317,100 @@ def journal_snapshot(conn):
         "FROM migration.schema_migrations ORDER BY id").fetchall()
 
 
-def cleanup_cluster(adm):
-    """Drop the suite's DB and the TC-0108 role footprint (reversible)."""
-    adm.execute(f"DROP DATABASE IF EXISTS {TEST_DB} WITH (FORCE)")
-    for role in LOGIN_ROLES + FUNCTIONAL_ROLES:
-        adm.execute(f"DROP ROLE IF EXISTS {role}")
+def teardown_owned(adm, admin_dsn: str, label: str, run_id: str,
+                   expected_root: str, test_db: str) -> bool:
+    """Drop ONLY the objects proven to be created by THIS run (fail-closed).
+
+    Proof chain, re-verified at teardown time from persistent records (not
+    from memory): run manifest → cluster identity → w2prov_meta.run_ownership
+    row inside the suite database → recorded pre-existing snapshot. Any
+    unproven step REFUSES the corresponding drop and leaves objects in place.
+    Every decision is appended to TEARDOWN_LOG.
+    """
+    try:
+        verify_cluster_identity(adm, label, run_id, expected_root)
+    except GuardRefusal as e:
+        TEARDOWN_LOG.append(dict(action="teardown", target=test_db,
+                                 proven=False, note=f"{e.stage}: {e}"))
+        print(f"[{label}] teardown REFUSED (cluster identity unproven): "
+              f"{e.stage}: {e}", file=sys.stderr)
+        return False
+
+    # ownership record + recorded pre-existing snapshot, from the DB itself
+    try:
+        with psycopg.connect(db_dsn(admin_dsn, test_db), autocommit=True,
+                             connect_timeout=10) as own:
+            owners = [r[0] for r in own.execute(
+                "SELECT run_id FROM w2prov_meta.run_ownership").fetchall()]
+            if owners != [run_id]:
+                raise GuardRefusal(
+                    "ownership-mismatch",
+                    f"w2prov_meta.run_ownership holds {owners!r}, expected "
+                    f"[{run_id!r}] — refusing to drop anything")
+            pre_dbs = [r[0] for r in own.execute(
+                "SELECT name FROM w2prov_meta.preexisting "
+                "WHERE kind = 'database' ORDER BY 1").fetchall()]
+            pre_roles = [r[0] for r in own.execute(
+                "SELECT name FROM w2prov_meta.preexisting "
+                "WHERE kind = 'role' ORDER BY 1").fetchall()]
+    except GuardRefusal as e:
+        TEARDOWN_LOG.append(dict(action="teardown", target=test_db,
+                                 proven=False, note=str(e)))
+        print(f"[{label}] teardown REFUSED (ownership record mismatch): {e}",
+              file=sys.stderr)
+        return False
+    except psycopg.Error as e:
+        TEARDOWN_LOG.append(dict(action="teardown", target=test_db,
+                                 proven=False,
+                                 note=f"ownership record unreadable "
+                                      f"({type(e).__name__})"))
+        print(f"[{label}] teardown REFUSED (ownership record unreadable: "
+              f"{type(e).__name__}) — objects left in place", file=sys.stderr)
+        return False
+
+    # 1) the suite database — only after the ownership proof above
+    try:
+        adm.execute(sql.SQL("DROP DATABASE {} WITH (FORCE)")
+                    .format(sql.Identifier(test_db)))
+    except psycopg.Error as e:
+        TEARDOWN_LOG.append(dict(action="drop-database", target=test_db,
+                                 proven=False,
+                                 note=f"DROP failed: {type(e).__name__} "
+                                      f"{getattr(e, 'sqlstate', None)}"))
+        print(f"[{label}] teardown STOPPED: DROP DATABASE {test_db} failed "
+              f"({type(e).__name__}) — roles left untouched", file=sys.stderr)
+        return False
+    TEARDOWN_LOG.append(dict(action="drop-database", target=test_db,
+                             proven=True, note="ownership record verified"))
+
+    # 2) roles: ONLY those absent from the RECORDED pre-existing snapshot and
+    #    inside the known contract set; anything else is left in place
+    pre_roles_set = set(pre_roles)
+    roles_now = snapshot_roles(adm)
+    new_roles = [r for r in roles_now if r not in pre_roles_set]
+    for r in (r for r in new_roles if r not in CONTRACT_ROLES):
+        TEARDOWN_LOG.append(dict(action="drop-role", target=r, proven=False,
+                                 note="unexpected NEW role outside the "
+                                      "contract set — NOT dropped "
+                                      "(fail-closed)"))
+        print(f"[{label}] teardown WARNING: unexpected new role {r!r} left "
+              f"in place (outside the contract set)", file=sys.stderr)
+    for r in (r for r in new_roles if r in CONTRACT_ROLES):
+        try:
+            adm.execute(sql.SQL("DROP ROLE {}").format(sql.Identifier(r)))
+        except psycopg.Error as e:
+            TEARDOWN_LOG.append(dict(action="drop-role", target=r,
+                                     proven=False,
+                                     note=f"DROP failed: "
+                                          f"{type(e).__name__} "
+                                          f"{getattr(e, 'sqlstate', None)}"))
+            print(f"[{label}] teardown STOPPED: DROP ROLE {r} failed — "
+                  f"remaining roles left untouched", file=sys.stderr)
+            return False
+        TEARDOWN_LOG.append(dict(action="drop-role", target=r, proven=True,
+                                 note="absent from the recorded pre-existing "
+                                      "snapshot"))
+    return True
 
 
 class RecordingCursor(psycopg.Cursor):
@@ -175,15 +430,83 @@ class RecordingCursor(psycopg.Cursor):
         return super().execute(query, params, prepare=prepare)
 
 
-def run_cluster(t: T, label: str, admin_dsn: str) -> None:
+def preflight(label: str, admin_dsn: str, run_id: str,
+              expected_root: str):
+    """Prove the cluster is this run's throwaway BEFORE creating anything.
+
+    Returns (adm, pg_version, pre_dbs, pre_roles, test_db, tgt_dsn).
+    Raises GuardRefusal — nothing has been created at that point.
+    """
     print(f"===== W-2.1.1a adapter suite on {label} =====", flush=True)
-    adm = psycopg.connect(admin_dsn, autocommit=True)
+    read_run_manifest(expected_root, run_id)     # marker check: BEFORE connect
+    adm = psycopg.connect(admin_dsn, autocommit=True, connect_timeout=10)
     pg_version = adm.execute("SELECT version()").fetchone()[0]
     print(f"cluster: {pg_version.split(',')[0]}", flush=True)
 
-    cleanup_cluster(adm)
-    adm.execute(f"CREATE DATABASE {TEST_DB}")
-    tgt_dsn = db_dsn(admin_dsn)
+    verify_cluster_identity(adm, label, run_id, expected_root)
+
+    pre_dbs = snapshot_databases(adm)
+    pre_roles = snapshot_roles(adm)
+    test_db = derive_test_db(run_id)
+
+    if test_db in pre_dbs:
+        raise GuardRefusal(
+            "database-collision",
+            f"database {test_db!r} already exists and cannot be proven to "
+            "belong to this run — refusing (fail-closed)")
+    foreign = [r for r in pre_roles if r in CONTRACT_ROLES]
+    if foreign:
+        raise GuardRefusal(
+            "preexisting-roles",
+            f"contract roles already exist and are NOT owned by this run: "
+            f"{foreign} — refusing (a shared/foreign cluster is never "
+            "touched by this suite)")
+
+    adm.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(test_db)))
+    with psycopg.connect(db_dsn(admin_dsn, test_db), autocommit=True) as own:
+        with own.cursor() as cur:
+            cur.execute("CREATE SCHEMA w2prov_meta")
+            cur.execute(
+                "CREATE TABLE w2prov_meta.run_ownership ("
+                "run_id text PRIMARY KEY, suite text NOT NULL, "
+                "created_at timestamptz NOT NULL DEFAULT now())")
+            cur.execute(
+                "CREATE TABLE w2prov_meta.preexisting ("
+                "kind text NOT NULL, name text NOT NULL, "
+                "PRIMARY KEY (kind, name))")
+            cur.execute("INSERT INTO w2prov_meta.run_ownership (run_id, "
+                        "suite) VALUES (%s, %s)",
+                        (run_id, "provision_tac_key_tests"))
+            cur.executemany(
+                "INSERT INTO w2prov_meta.preexisting (kind, name) "
+                "VALUES (%s, %s)",
+                [("database", d) for d in pre_dbs]
+                + [("role", r) for r in pre_roles])
+            # read-back proof: the PERSISTENT record of pre-existing objects
+            # must match the live snapshot, otherwise nothing is trustworthy
+            # and the run stops BEFORE any migration (fail-closed).
+            rec_dbs = sorted(r[0] for r in cur.execute(
+                "SELECT name FROM w2prov_meta.preexisting "
+                "WHERE kind = 'database' ORDER BY 1").fetchall())
+            rec_roles = sorted(r[0] for r in cur.execute(
+                "SELECT name FROM w2prov_meta.preexisting "
+                "WHERE kind = 'role' ORDER BY 1").fetchall())
+    if rec_dbs != sorted(pre_dbs) or rec_roles != sorted(pre_roles):
+        raise GuardRefusal(
+            "ownership-record",
+            "recorded pre-existing snapshot does not match the live "
+            "snapshot — refusing (fail-closed)")
+    print(f"run claim recorded: db={test_db} run_id={run_id} "
+          f"pre-existing databases={len(pre_dbs)} roles={len(pre_roles)}",
+          flush=True)
+    return adm, pg_version, pre_dbs, pre_roles, test_db, \
+        db_dsn(admin_dsn, test_db)
+
+
+def run_cluster(t: T, label: str, admin_dsn: str, run_id: str,
+                expected_root: str) -> None:
+    adm, pg_version, pre_dbs, pre_roles, test_db, tgt_dsn = \
+        preflight(label, admin_dsn, run_id, expected_root)
 
     # TC-0101…TC-0108 through the UNCHANGED runner (the W-1 gate path).
     runner.run(tgt_dsn, MIGRATIONS_DIR)
@@ -387,47 +710,128 @@ def run_cluster(t: T, label: str, admin_dsn: str) -> None:
           "holds exactly the 2 provisioned keys (PT-01, PT-08), both enabled "
           "— no failed attempt left a row, no partial state",
           (2, 2), (total_rows, enabled_cnt))
-
     tgt.close()
-    cleanup_cluster(adm)
+
+    # ---- PT-16: run footprint integrity (before teardown, R-02 §3.4) ----
+    dbs_now = snapshot_databases(adm)
+    roles_now = snapshot_roles(adm)
+    t.add(f"PT-16[{label}]", "R-02: run footprint integrity — every "
+          "pre-existing database and role still exists; the only additions "
+          "are the suite database and the contract roles (nothing foreign "
+          "was touched)",
+          (sorted(pre_dbs + [test_db]),
+           sorted(set(pre_roles) | set(CONTRACT_ROLES))),
+          (dbs_now, roles_now))
+
+    # ---- guarded teardown + PT-17 (R-02 §3.5) ----
+    teardown_ok = teardown_owned(adm, admin_dsn, label, run_id,
+                                 expected_root, test_db)
+    dbs_final = snapshot_databases(adm)
+    roles_final = snapshot_roles(adm)
+    drop_targets_ok = all(
+        e["target"] == test_db or e["target"] in CONTRACT_ROLES
+        for e in TEARDOWN_LOG if e["action"] in ("drop-database", "drop-role"))
+    all_proven = all(e["proven"] for e in TEARDOWN_LOG
+                     if e["action"] in ("drop-database", "drop-role"))
+    t.add(f"PT-17[{label}]", "R-02: teardown ownership integrity — teardown "
+          "completed with proof (suite DB dropped only after its "
+          "w2prov_meta.run_ownership row matched run_id; only run-created "
+          "contract roles dropped), every destructive statement had "
+          "ownership proof, pre-existing objects still intact afterwards",
+          (True, True, True, True, True),
+          (teardown_ok,
+           test_db not in dbs_final,
+           set(pre_dbs).issubset(set(dbs_final)),
+           set(pre_roles).issubset(set(roles_final)),
+           drop_targets_ok and all_proven))
+
     adm.close()
     print(f"W-2.1.1a adapter suite on {label} "
           f"({pg_version.split(',')[0]}): "
           f"{t.passed} PASS / {t.failed} FAIL so far", flush=True)
 
 
+def _check_ids():
+    return ("PT-01", "PT-02", "PT-03", "PT-04", "PT-05", "PT-06", "PT-07",
+            "PT-08", "PT-08b", "PT-09", "PT-10", "PT-11", "PT-12", "PT-13",
+            "PT-14", "PT-15", "PT-16", "PT-17")
+
+
+_CHECK_DESCS = {
+    "PT-01": "PS-01 provision success",
+    "PT-02": "PS-01 confirm row without reading secret",
+    "PT-03": "enabled counter == 1",
+    "PT-04": "duplicate key_id refusal",
+    "PT-05": "PS-21 db unavailable fail-closed",
+    "PT-06": "invalid key_id refusal",
+    "PT-07": "invalid secret length refusal",
+    "PT-08": "PS-19 placeholder + bind parameter",
+    "PT-08b": "PS-19 corollary: row persisted",
+    "PT-09": "PS-18/TH-01 secret absent from logs",
+    "PT-10": "T-04-02/PS-08 runtime roles denied",
+    "PT-11": "TAC-02/PS-13/PS-14 op_login 0 rows",
+    "PT-12": "PS-16/AU-02 journal unchanged",
+    "PT-13": "PS-15 registry unchanged / no TC-0301",
+    "PT-14": "PS-15 migrate.py unmodified",
+    "PT-15": "no rows left by failed attempts / enabled intact",
+    "PT-16": "R-02 run footprint integrity (pre-existing intact)",
+    "PT-17": "R-02 teardown ownership integrity",
+}
+
+
 def mark_unavailable(t: T, label: str, reason: str) -> None:
     """Every check of an unreachable cluster is NOT PASS (fail-closed)."""
-    for tid, desc in (
-            ("PT-01", "PS-01 provision success"),
-            ("PT-02", "PS-01 confirm row without reading secret"),
-            ("PT-03", "enabled counter == 1"),
-            ("PT-04", "duplicate key_id refusal"),
-            ("PT-05", "PS-21 db unavailable fail-closed"),
-            ("PT-06", "invalid key_id refusal"),
-            ("PT-07", "invalid secret length refusal"),
-            ("PT-08", "PS-19 placeholder + bind parameter"),
-            ("PT-09", "PS-18/TH-01 secret absent from logs"),
-            ("PT-10", "T-04-02/PS-08 runtime roles denied"),
-            ("PT-11", "TAC-02/PS-13/PS-14 op_login 0 rows"),
-            ("PT-12", "PS-16/AU-02 journal unchanged"),
-            ("PT-13", "PS-15 registry unchanged / no TC-0301"),
-            ("PT-14", "PS-15 migrate.py unmodified"),
-            ("PT-15", "no rows left by failed attempts / enabled intact")):
-        t.add(f"{tid}[{label}]", f"{desc} — CLUSTER UNAVAILABLE: {reason}",
+    for tid in _check_ids():
+        t.add(f"{tid}[{label}]",
+              f"{_CHECK_DESCS[tid]} — CLUSTER UNAVAILABLE: {reason}",
               "PASS", "UNAVAILABLE")
+
+
+def mark_refused(t: T, label: str, reason: str) -> None:
+    """Every check of a guard-refused cluster is NOT PASS (fail-closed).
+
+    GUARD-REFUSED means: the suite stopped BEFORE any destructive operation
+    because the run marker, cluster ownership or expected environment could
+    not be proven. Nothing was created or dropped on that cluster.
+    """
+    for tid in _check_ids():
+        t.add(f"{tid}[{label}]",
+              f"{_CHECK_DESCS[tid]} — GUARD-REFUSED (nothing touched): "
+              f"{reason}",
+              "PASS", "GUARD-REFUSED")
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(
         description="W-2.1.1a TAC provisioning adapter test suite "
-                    "(ephemeral PG16/PG17)")
+                    "(ephemeral PG16/PG17, run-marker guarded)")
     ap.add_argument("--pg16-dsn", default=os.environ.get("TX_PROVISION_PG16_DSN"),
                     help="admin DSN of the ephemeral PG16 cluster")
     ap.add_argument("--pg17-dsn", default=os.environ.get("TX_PROVISION_PG17_DSN"),
                     help="admin DSN of the ephemeral PG17 cluster")
+    ap.add_argument("--run-id", required=True,
+                    help="REQUIRED unique run marker (uuid issued by "
+                         "run-provision-matrix.sh for this exact run)")
+    ap.add_argument("--expected-data-root", required=True,
+                    help="REQUIRED absolute path of the driver's mktemp run "
+                         "root (must contain w2prov-run.json with the same "
+                         "run-id; server data_directory must be "
+                         "<root>/pgdata-<major>)")
+    ap.add_argument("--required", default="16,17",
+                    help="comma-separated PG versions this run must cover "
+                         "(default 16,17; a missing DSN for a required "
+                         "version is reported UNAVAILABLE and is NOT PASS)")
     args = ap.parse_args()
 
+    if not re.fullmatch(r"[0-9a-fA-F][0-9a-fA-F-]{7,63}", args.run_id):
+        print("usage: --run-id must be a uuid-like run marker (8..64 chars "
+              "of hex and dashes)", file=sys.stderr)
+        return 2
+    req = [v.strip() for v in args.required.split(",") if v.strip()]
+    if not req or any(v not in ("16", "17") for v in req):
+        print("usage: --required must be a comma-separated list drawn from "
+              "16 and 17", file=sys.stderr)
+        return 2
     clusters = [("PG16", args.pg16_dsn), ("PG17", args.pg17_dsn)]
     if not any(d for _, d in clusters):
         print("usage: provide --pg16-dsn and/or --pg17-dsn (admin DSNs of "
@@ -437,15 +841,41 @@ def main() -> int:
 
     t = T()
     for label, dsn in clusters:
+        ver = label.replace("PG", "")
+        if ver not in req:
+            continue
         if not dsn:
             mark_unavailable(t, label, "no DSN provided (PG version absent)")
             continue
         try:
-            run_cluster(t, label, dsn)
+            run_cluster(t, label, dsn, args.run_id, args.expected_data_root)
+        except GuardRefusal as e:
+            mark_refused(t, label, f"{e.stage}: {e}")
+            print(f"[{label}] GUARD-REFUSED before any destructive "
+                  f"operation: {e.stage}: {e}", file=sys.stderr)
         except Exception as e:                       # noqa: BLE001
             mark_unavailable(t, label, f"{type(e).__name__}")
             print(f"[{label}] cluster run aborted: {type(e).__name__}",
                   file=sys.stderr)
+            # best-effort teardown of THIS run's own objects only; the guard
+            # refuses everything it cannot prove (never touches foreign
+            # objects, even on exceptions)
+            try:
+                adm = psycopg.connect(dsn, autocommit=True,
+                                      connect_timeout=5)
+                ok = teardown_owned(adm, dsn, label, args.run_id,
+                                    args.expected_data_root,
+                                    derive_test_db(args.run_id))
+                adm.close()
+                outcome = ("completed" if ok
+                           else "REFUSED — objects left in place for "
+                                "manual review")
+                print(f"[{label}] best-effort guarded teardown: {outcome}",
+                      file=sys.stderr)
+            except Exception as e2:                  # noqa: BLE001
+                print(f"[{label}] best-effort guarded teardown skipped: "
+                      f"{type(e2).__name__} (cluster unreachable; objects "
+                      "left in place)", file=sys.stderr)
 
     print(f"\nW-2.1.1a adapter suite: {t.passed} PASS / {t.failed} FAIL "
           f"of {len(t.rows)} checks")
