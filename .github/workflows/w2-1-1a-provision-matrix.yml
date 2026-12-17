@@ -103,7 +103,7 @@ jobs:
       - name: Install PostgreSQL 16 and 17 (PGDG)
         run: |
           sudo install -d /usr/share/postgresql-common/pgdg
-          curl -sSf https://www.postgresql.org/media/keys/ACCCF8.asc \
+          curl -sSf https://www.postgresql.org/media/keys/ACCC4CF8.asc \
             | sudo tee /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc >/dev/null
           echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" \
             | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
