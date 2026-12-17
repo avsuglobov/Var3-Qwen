@@ -1,0 +1,1141 @@
+diff --git a/docs/waves/w-2-tac-transaction-manager/w2-1-secret-provisioning/W2_1_0_AUDIT_REPORT.md b/docs/waves/w-2-tac-transaction-manager/w2-1-secret-provisioning/W2_1_0_AUDIT_REPORT.md
+new file mode 100644
+index 0000000..3c4cc4f
+--- /dev/null
++++ b/docs/waves/w-2-tac-transaction-manager/w2-1-secret-provisioning/W2_1_0_AUDIT_REPORT.md
+@@ -0,0 +1,251 @@
++# W2_1_0_AUDIT_REPORT — Аудит текущего состояния и проектирование TAC Secret Provisioning
++
++**Подэтап:** W-2.1.0 — read-only аудит и дизайн (без реализации; реализация — W-2.1.1, только по отдельному разрешению владельца).
++**Режим работы:** строго read-only — без изменений кода, SQL, миграций, CI/CD; единственный допустимый git-артефакт — ветка `audit/w2-1-0-tac-secret-provisioning` от актуального `main` с документами W-2.1.0 (§3 задания W-2.1.0).
++**Дата:** 2026-12-17.
++**Задание:** PROMPT W-2.1.0 (read-only audit / design: TAC Secret Provisioning; разделы 3–11).
++
++---
++
++## 0. База аудита
++
++| Параметр | Значение |
++|---|---|
++| Repository URL | https://github.com/avsuglobov/Var3-Qwen |
++| **Исходный SHA `main` (HEAD на момент ответвления)** | **`75a850e5eddf1c6587073c01b4001ff35e26f349`** |
++| Исходный Git tree SHA `main` | `2b136229ec7776bc9726980fba896cb621073129` |
++| HEAD `main` — merge-коммит PR #66 «W-2.0 closeout and independent audit» | `75a850e` (2026-12-17) |
++| Ветка аудита W-2.1.0 | `audit/w2-1-0-tac-secret-provisioning` (создана от `75a850e`; до добавления документов — идентичный tree, см. Приложение B) |
++| Состояние рабочего дерева при клонировании | чистое (`git status --porcelain` — пусто); незавершённых изменений нет |
++| Количество отслеживаемых файлов | **1179** (`git ls-files`, полный перечень — Приложение A) |
++| Способ верификации | свежий `git clone` по HTTPS (не устаревшая локальная копия); SHAs зафиксированы до создания ветки |
++
++Правила сохранности соблюдены (§3.5 задания): существующие файлы не удалялись и не переименовывались; исходный код, SQL-миграции, конфигурация CI не изменялись; новые документы добавляются только в `docs/waves/w-2-tac-transaction-manager/w2-1-secret-provisioning/`; force push не используется; `main` не изменяется.
++
++---
++
++## 1. Проверенные компоненты и материалы (§6.1 задания)
++
++Каждая строка — фактический источник в репозитории на SHA `75a850e`. Формат ссылок: `файл:строки`.
++
++### 1.1. SQL-контракт TAC (применён волной W-1, верифицирован)
++
++| Компонент | Источник | Фактическое состояние |
++|---|---|---|
++| Таблица `app.actor_context_keys` (группа J) | `infra/txcore/migrations/TC-0103-schema-BJ-core-tac.sql:414-422` | `key_id text PK`; `secret bytea NOT NULL CHECK (octet_length(secret) >= 32)`; `max_ttl_seconds integer NOT NULL DEFAULT 300 CHECK (BETWEEN 5 AND 3600)`; `enabled boolean DEFAULT true`; `created_at`; `retired_at timestamptz` (без удаления) |
++| Таблица `app.actor_context_nonces` | `TC-0103:424-431` | `nonce text PK`; FK `key_id` с `ON DELETE CASCADE`; `expires_at`; индекс по `expires_at` |
++| Таблица `app.actor_sessions` | `TC-0103:433-446` | PK `backend_pid`; привязка `(backend_pid, server_start)`; TTL-колонка `expires_at`; `scope ∈ {tenant, workspace}` |
++| `app.fn_actor_establish` | `TC-0108:511-590` | SECURITY DEFINER; unknown/disabled `key_id` → 42501 (523-529); TTL-проверка `until` против `max_ttl_seconds` (530-534); валидация payload (535-539); проверка активного пользователя (547-550); каноническая строка `key_id|nonce|epoch|actor|tenant|workspace|scope` (552-557); HMAC-SHA256 через `public.hmac(...,'sha256')` (558-562); одноразовый nonce — `unique_violation` → 42501 (566-573); UPSERT `actor_sessions` с привязкой `pg_backend_pid()/pg_postmaster_start_time()` (574-587) |
++| `app.fn_actor_session_clear` | `TC-0108:593-599` | удаление строки контекста своего backend (clear-on-return, ACT-13) |
++| `app.fn_operator_establish` | `TC-0108:607-644` | операторский контекст без подписи — якорь `db_principal ↔ session_user`; TTL 15 минут (633) |
++| `app.fn_session_context` / `fn_session_actor_id` / `fn_session_tenant_id` / `fn_session_workspace_id` / `fn_session_scope` | `TC-0108:650-676` | чтение контекста ТОЛЬКО из строки своего backend с `(pid, server_start, expires_at > now())` — fail-closed |
++
++### 1.2. Ролевой контракт и грантовая модель (W-1)
++
++| Компонент | Источник | Фактическое состояние |
++|---|---|---|
++| 6 функциональных NOLOGIN-ролей | `TC-0108:60-75` | `aiws_migrator`, `aiws_app`, `aiws_readonly`, `aiws_operator`, `aiws_rls_helper (BYPASSRLS)`, `aiws_grant_admin`; нормализация NOLOGIN+NOSUPERUSER+… на каждом применении (79-99) |
++| LOGIN-контракт (8 ролей, v1.5 P0-LR) | `TC-0108:157-355` | allowlist: `app_login→aiws_app`; `op_login/op2_login/op3_login→aiws_operator` (+`op3_login→aiws_grant_admin`); `ro_login/bi_login→aiws_readonly`; `ga_login/ga2_login→aiws_grant_admin` (182-189, 193-195). Атрибуты нормализуются при каждом прогоне (208-214); прямые ACL LOGIN-ролей в `app` отзываются на каждом прогоне (249-253); fail-closed верификация атрибутов/членств/транзитивной достижимости/остаточных ACL/чужих привилегированных LOGIN (255-353) |
++| Создание LOGIN-ролей без паролей | `TC-0108:209-213` | «passwordless; **production provisioning MUST set credentials**» (211) — пароли задаются администратором БД вне миграции |
++| Гранты группы J | `TC-0108:390-395` | `SELECT` на `actor_context_keys`, `SELECT/INSERT/DELETE` на nonces, полный CRUD на `actor_sessions` — **только** `aiws_rls_helper`; `REVOKE ALL ON SCHEMA app FROM PUBLIC` (365); runtime-роли (`aiws_app`) грантов на группу J не имеют; deny-all: «No RLS policies exist on these tables (deny-all for runtime roles)» (`TC-0103:411`) |
++| Миграционный журнал | `TC-0101:29-41` | `migration.schema_migrations (id, name, checksum sha256, applied_at, applied_by, duration_ms)`; записывается раннером в той же транзакции, что и DDL; административная поверхность без доступа runtime |
++| Fail-closed верификация окружения | `TC-0101:50-106` | PG 16/17, pgcrypto, `max_prepared_transactions=0`, UTF8 — иначе EXCEPTION; серверная конфигурация раннером не меняется |
++| Раннер `migrate.py` | `MIGRATION-RUNBOOK:55-68`; `infra/txcore/migrate.py:330-343` | строгий порядок TC-0101…TC-0108; сверка checksum; advisory lock; fail-closed при неизвестном состоянии журнала; DSN — аргумент `--dsn` либо env `TX_MIGRATE_DSN` |
++| Единственный привилегированный LOGIN | `MIGRATION-RUNBOOK:19-21`; `TC-0108:196-201` | кластерный bootstrap-принципал `postgres` (exemption), любая иная привилегированная LOGIN прерывает deployment |
++
++### 1.3. Документы и принятые решения (не пересматриваются)
++
++| Документ | Статус | Ключевое для W-2.1.0 |
++|---|---|---|
++| `docs/architecture/transactional-core-oad-decisions-v1.0/OAD-04-TAC-SECRET-PROVISIONING.md` | **Утверждён** владельцем — merge PR #63 от 2026-12-16 (`b1dfd3b`); строка статуса: OAD-04:3 | Единая модель: секрет рождается во внешнем защищённом источнике; deploy-принципал (НЕ runtime) делает контрактный INSERT в `app.actor_context_keys` и доставляет секрет в память backend (§4:47-55); целевой источник V1 (KMS), переходный V2 (deployment-secret: файл 0600 сервис-аккаунта / инъекция оркестратора); «просто env» НЕ безопасен (§3:40, §8:111-119); ротация ≥90 дней, 6 шагов, дренаж ≤ max_ttl 120 c, `retired_at` без удаления (§7:94-107); аварийная ротация — retire до деплоя нового (§7:107); гигиена артефактов (§8); fail-closed при отсутствии секрета (§10:136); аудит-протокол без значения секрета (§11:141-145); тесты T-04-01…15 (§12); OQ-04-1 (KMS), OQ-04-2 (Ed25519), **OQ-04-3 (изоляция секретов сред — детализируется настоящим W-2.1.0)** (§15:191-197) |
++| `docs/architecture/transactional-core-oad-decisions-v1.0/DECISION-LOG.md:46-56` | D-OAD-04 — запись журнала | класс Blocker; гейт W-2 (TC-0301); правило изменения решений (§3:70-74) |
++| `docs/waves/w-2-tac-transaction-manager/W2_OPEN_DECISIONS.md:18-24` | **D-02 — ПРИНЯТО владельцем 2026-12-17** | отдельные TAC secret values и отдельные keyring для Development/Test/Staging/Production; один секрет не используется в нескольких окружениях; production-секрет недоступен разработчикам, CI и Staging; раздельные полномочия provisioning/delivery/rotation/revoke; все операции аудируются; секреты запрещено помещать в GitHub, логи, CI; единый KMS допустим при раздельных секретах/keyring/namespace/политиках; dev/test — эфемерные; конкретный провайдер и пошаговый runbook — задача W-2.1 |
++| `W2_OPEN_DECISIONS.md:26-30` | D-11 (гейт staging, W-2.2+) | применение W-1 к staging — только после установки паролей 8 LOGIN-ролей (`docs/waves/w-1-database-foundation/MIGRATION-RUNBOOK.md:99-113` — блокирующее условие); пароли задаёт DB-админ по защищённому каналу, «единый пароль для всех ролей запрещён»; секреты в CI запрещены — staging-прогоны ACT/SPOOF выполняются вне CI-секретов |
++| `W2_OPEN_DECISIONS.md:79-82` | OQ-04-1 / OQ-04-2 | выбор KMS не блокирует волны (V2 полностью работоспособен); Ed25519 — вне базового плана |
++| `docs/waves/w-2-tac-transaction-manager/W2_READINESS_REPORT.md` | W-2.0-CLOSE (PR #66) | §3.1 — TAC/TM в `web/` отсутствуют полностью; §3.2 — SQL-контракт применён и верифицирован; §9 — критерии входа W-2.1 (строка 229); §11 — статусы D-01…D-13 (строки 260-266); R-09 «Нет инфраструктуры секрета TAC» (строка 196); R-17 «Секреты в CI запрещены» (строка 204) |
++| `W2_IMPLEMENTATION_DESIGN.md` | проект W-2.0 | §2.1 — криптосхема без изменений (HMAC-SHA256, канонизация, `key_id` — пример `tac-<yyyymm>-1`, «не обязательный формат с env-суффиксом; уникальность key_id требуется в пределах БД», стр. 35); §2.3 — `tac/keys.ts` keyring ТОЛЬКО в памяти, fail-closed старт (стр. 53-55); §4 — механизм провижининга W-2.1 по OAD-04, `key_id='tac-<yyyymm>[-<env>]-1'` допустим, изоляция сред по D-02 (стр. 138) |
++| `W2_IMPLEMENTATION_PLAN.md:16-30` | план W-2.1 | объём: TC-0301 (формат по `POSTGRES_MIGRATION_PLAN.md:196-204`), delivery, `web/lib/server/tac/keys.ts`, ротация/отзыв, аудит, TAC-09-сканер; критерии выхода (стр. 30); staging — только после D-11; production вне W-2.1 |
++| `docs/architecture/transactional-core-oad-decisions-v1.0/SECURITY-REQUIREMENTS.md:46-64` | SR-16…SR-20 | SR-16 единая модель; SR-17 гигиена (env не безопасен по умолчанию); SR-18 ротация ≥90 дней + немедленно при компрометации, retired без удаления; SR-19 гигиена пула; SR-20 deny-all группы J; матрица хранения чувствительных данных (§3:57-64): «Секрет TAC — внешний источник + память backend + actor_context_keys (deny-all); НЕ в логах/дампах/CI/репозитории/журнале миграций» |
++| `docs/architecture/transactional-core-implementation-v1.0.1/POSTGRES_MIGRATION_PLAN.md:196-204` | TC-0301 спека | INSERT `(key_id='tac-<yyyymm>-1', secret=<32+ байта>, max_ttl_seconds=120, enabled=true)`; rollback `UPDATE ... SET retired_at=now()`; validation T-04-01…03; секрет не попадает в журнал/логи/дампы |
++
++### 1.4. Код приложения и текущая конфигурация секретов
++
++| Компонент | Источник | Фактическое состояние |
++|---|---|---|
++| TAC/TM в `web/` | grep по `web/lib`, `web/app` (`actor_context_keys`, `fn_actor_establish`, `tac/`) | **0 вхождений** — код TAC/TM отсутствует (независимо подтверждает `W2_READINESS_REPORT.md` §3.1:74). Проверка выполнена по всему дереву `web/lib` и `web/app` |
++| Подключение к PostgreSQL (легаси) | `web/.env.example` (комментарии «postgres — мультитенантный контур»); `docker-compose.prod.yml:53` | `DATABASE_URL` — единый пользователь (`aiws`), пароль из env compose (`${POSTGRES_PASSWORD:?…}`); 8-ролевой контракт W-1 приложением пока не используется (переключение пулов — W-2.3, `W2_IMPLEMENTATION_DESIGN.md:109`) |
++| Легаси-vault секретов | `web/lib/server/secrets.ts`; `web/.env.example` (шапка); `web/tests/secrets-crypto.test.ts` | интеграционные credentials в `.data/secrets.json` (AES-256-GCM `AIWS_MASTER_KEY`); production без ключа НЕ стартует — fail-closed (`AIWS_REQUIRE_MASTER_KEY="1"`, `docker-compose.prod.yml:56`); вне периметра TAC-секрета (относится к OAD-06/OAD-13) |
++| Прод-доставка секретов (легаси) | `docker-compose.prod.yml:12-15,27-29,49-56`; `.env.production.example` | `.env` рядом с compose (chmod 600 рекомендован, строка 3 примера): `POSTGRES_PASSWORD`, `AIWS_MASTER_KEY`, `BACKUP_ENCRYPTION_KEY`, `ALERT_TG_BOT_TOKEN`. Обязательная проверка пустых значений в compose (`:?`) и приложении (`assertProductionConfig` — комментарий `.env.production.example:17`) |
++| Гигиена репозитория | `.gitignore:11-31` | `.env`, `.secrets/`, `.data*`, `*.env*` (кроме `!.env.example`, `!.env.production.example`) вне git; проверка трекинга: секретоподобные файлы в индексе отсутствуют (только примеры с пустыми значениями — `.env.production.example:11,18,24,37`; `web/.env.example`) |
++| Staging-контур W-0.1.2 | `infra/staging/README.md:13-15,61-68` | отдельные БД `aiws_stage16/17`, пароли генерируются на месте и не сохраняются, loopback-only, изоляция от прод-стека; single-user модель (ещё не 8 LOGIN-ролей) |
++| Backups | `deploy/scripts/backup.sh`; `.env.production.example:21-24` | шифрование архива `BACKUP_ENCRYPTION_KEY` (если не задан — открыто + loud warning); pg_dump приложения не должен содержать группу J — требование OAD-04 §8:116 («группа J исключена из дампов приложения; dumps выполняет DB-админ») |
++
++### 1.5. CI/CD (существующая конфигурация не меняется)
++
++| Workflow | Триггеры (`.github/workflows/…`) | Секреты |
++|---|---|---|
++| `ci.yml:9-13` | push в `main`, PR в `main` | нет `secrets.*`; локальный PG16 сервис-контейнер с тестовыми `aiws:aiws` (стр. 20-38) |
++| `txcore-security-drift.yml:36-44` | schedule (пн 04:00 UTC), PR в `main` (paths `infra/txcore/**`, сам workflow), `workflow_dispatch` | нет `secrets.*`; production-DSN удалён из CI (R1, стр. 22-25, 163-169: «CI не хранит и не передаёт production-DSN»); target read-only; негативные тесты fail-closed (129-161) |
++| `ui-audit.yml` | PR в `main` (paths web UI), dispatch | — |
++| `w01-backup-restore.yml`, `w01-migrations.yml`, `w01-pg-matrix.yml` | PR в `main`; **push в ветки `infra/**` и `audit/**`**; dispatch | локальные эфемерные PG-кластеры |
++| `w1-database-foundation.yml` | PR в `main`; push в `implementation/**`; dispatch | локальные эфемерные PG-кластеры |
++
++**Следствие для W-2.1.0:** push ветки `audit/w2-1-0-tac-secret-provisioning` попадает под шаблон `audit/**` и **автоматически запускает** `w01-backup-restore`, `w01-migrations`, `w01-pg-matrix` (конфигурация CI не меняется — §3.5 задания). Ручные запуски не производились; фактический результат автопрогонов зафиксирован в финальном отчёте W-2.1.0. Документационные изменения (`docs/**`) не влияют на их исход, т.к. три workflow проверяют W-1-инфраструктуру на локальных эфемерных кластерах.
++
++---
++
++## 2. Подтверждённые факты (F-01…F-18)
++
++| ID | Факт | Источник |
++|---|---|---|
++| F-01 | Репозиторий публичен (анонимный HTTPS clone и страница репозитория доступны без аутентификации) | клонирование без credentials; `https://github.com/avsuglobov/Var3-Qwen` → HTTP 200 |
++| F-02 | База аудита: `main` @ `75a850e5eddf1c6587073c01b4001ff35e26f349`, tree `2b136229ec7776bc9726980fba896cb621073129`, 1179 файлов, рабочее дерево чистое | §0; Приложение B |
++| F-03 | SQL-контракт группы J (TAC-хранилище) и TAC-функций применён волной W-1 и верифицирован (26 обязательных проверок) | `TC-0103:397-447`; `TC-0108:473-676`; `W2_READINESS_REPORT.md` §3.2 |
++| F-04 | Группа J deny-all для runtime-ролей: гранты только `aiws_rls_helper`; `REVOKE ALL ... FROM PUBLIC`; прямые ACL LOGIN-ролей в `app` отзываются на каждом прогоне | `TC-0108:365,390-395,249-253`; `TC-0103:411` |
++| F-05 | `fn_actor_establish`: unknown/disabled key → 42501; TTL против `max_ttl_seconds`; HMAC-SHA256 проверяется в БД; nonce одноразовый (replay → 42501) | `TC-0108:523-573` |
++| F-06 | Контракт секрета: ≥32 байта CSPRNG; `max_ttl_seconds` 5..3600 (default 300); стартовое значение 120 c по TC-0301/OAD-04; TTL токена ≤ max_ttl | `TC-0103:414-422`; `POSTGRES_MIGRATION_PLAN.md:196-204`; `OAD-04:29` |
++| F-07 | 8 LOGIN-ролей создаются БЕЗ паролей; «production provisioning MUST set credentials»; пароли задаёт DB-админ по защищённому каналу, уникальные, единый пароль запрещён; повторное применение TC-0108 НЕ сбрасывает пароли | `TC-0108:209-213`; `MIGRATION-RUNBOOK.md:99-113` |
++| F-08 | Миграции — только через административный deploy-принципал `postgres` (документированное исключение); журнал миграций атомарен и не содержит секрета | `MIGRATION-RUNBOOK.md:3-7,55-68`; `OAD-04:86` |
++| F-09 | Код TAC/TM в приложении отсутствует (W-2.2/W-2.3 не начаты); никакие маршруты не переключены | grep `web/lib`, `web/app` — 0 вхождений; `W2_READINESS_REPORT.md` §3.1 |
++| F-10 | Текущий (легаси) контур секретов: `DATABASE_URL` (один пользователь `aiws`) + `AIWS_MASTER_KEY` из env compose; отдельного канала для TAC-секрета нет | `docker-compose.prod.yml:49-56`; `web/.env.example` |
++| F-11 | CI-триггеры: `ci.yml` — только `main`; drift — расписание/PR(paths)/dispatch; `w01-*` — дополнительно push в `audit/**`, `infra/**` | `ci.yml:9-13`; `txcore-security-drift.yml:36-44`; `w01-*.yml` секции `on:` |
++| F-12 | Ни один workflow не использует `secrets.*` GitHub; production-DSN удалён из CI (R1); все PG-кластеры CI — локальные эфемерные с trust/тестовыми credentials | grep `secrets\.` по `.github/workflows/` — 0 вхождений; `txcore-security-drift.yml:22-25,163-169` |
++| F-13 | Staging-контур W-0.1.2 существует как локальные контуры PG16/17 (Docker/нативные), пароли генерируются на месте, изоляция от прод | `infra/staging/README.md:13-15,61-68` |
++| F-14 | Инфраструктура KMS/secret-manager в репозитории отсутствует (ни кода, ни конфигурации) — подтверждает R-09 W-2.0 | manifest (Приложение A); `W2_READINESS_REPORT.md:196` |
++| F-15 | Гигиена git: `.env`, `.secrets/`, `.data*` вне индекса; в репозитории нет реальных секретов (только примеры с пустыми значениями) | `.gitignore:11-31`; проверка трекинга §1.4 |
++| F-16 | Статусы решений: OAD-04 утверждён (PR #63, `b1dfd3b`); D-01 закрыт (синхронизация реестра/журнала); D-02 принято 2026-12-17; D-11 — гейт staging W-2.2+ (детали — за владельцем); D-12/D-13 — порядок работы ветки и источник фикстур | `OAD-04:3`; `DECISION-LOG.md:46-56`; `W2_OPEN_DECISIONS.md:14-30,100-101,109-112`; `W2_READINESS_REPORT.md:260-266` |
++| F-17 | `key_id` уникален в пределах БД; префикс `tac-<yyyymm>[-<env>]-N` — рекомендуемый формат; env-суффикс допустим (не обязателен) | `W2_IMPLEMENTATION_DESIGN.md:35,138`; `W2_IMPLEMENTATION_PLAN.md:21` |
++| F-18 | Тестовые гейты секрета TAC канонизированы: T-04-01…15 (OAD-04 §12), TAC-01…10, ACT-01…18 — без переименований (D-07) | `OAD-04:147-166`; `W2_TEST_ACCEPTANCE_MATRIX.md:67-82,115-134` |
++
++---
++
++## 3. Обнаруженные пробелы (G-01…G-10)
++
++Каждый пробел сформулирован как «не обнаружено в проверенном периметре». Проверенный периметр указан явно; отсутствие механизма в непроверенных внешних системах (хосты, VPS, секрет-хранилища вне репозитория) не утверждается (§8 задания).
++
++| ID | Пробел | Проверенный периметр | Последствие для W-2.1 |
++|---|---|---|---|
++| G-01 | KMS/secret-manager отсутствует (F-14) | manifest репозитория; `infra/`, `web/lib/` | W-2.1 стартует на переходном V2 (файл 0600/инъекция оркестратора) — это допустимо и не блокирует волны (`W2_OPEN_DECISIONS.md:79-82`); переход V2→V1 — OQ-04-1/D-03 |
++| G-02 | Формат и раскладка deployment-secret для keyring backend не определены: нигде не заданы имя/путь/владелец/права файла 0600, порядок per-env размещения, способ доставки в контейнер | `OAD-04:85-87`; `W2_IMPLEMENTATION_DESIGN.md:53`; `docker-compose.prod.yml` (TAC-секрета нет); `infra/` | Дизайн — `W2_1_0_SECRET_PROVISIONING_DESIGN.md` §4.3; реализация — W-2.1.1 |
++| G-03 | Пароли 8 LOGIN-ролей: процедура генерации/доставки/хранения/ротации не описана (есть только блокирующее условие и принципы) | `MIGRATION-RUNBOOK.md:99-113`; `W2_OPEN_DECISIONS.md:26-30` | Дизайн — DESIGN §4.6; критичность: D-11 гейт staging (W-2.2+) |
++| G-04 | Аудит-протокол провижининга: состав записи задан (дата, key_id, исполнитель, checksum — OAD-04:90), но форма, место хранения и право записи протокола не определены; репозиторий публичный (F-01) | `OAD-04:90,141-145` | Дизайн — DESIGN §4.8; решение владельца — OD-02 (`W2_1_0_OPEN_DECISIONS.md`) |
++| G-05 | Мониторинг секрета (счётчик enabled-ключей, возраст ключа, 42501-шторм) задан требованиями, реализация отсутствует (код W-2.4 не написан) | `OAD-04:143`; `SECURITY-REQUIREMENTS.md:78-89` | Входит в W-2.4 (не W-2.1); зафиксировано в плане |
++| G-06 | Легаси-канал секретов (env compose) не отвечает требованию OAD-04 §8 для TAC-секрета — применяется пока только к легаси-секретам; специального риска для TAC нет (TAC-секрет ещё не существует), но контур `.env`-файлов является типовым вектором межсредового копирования | `docker-compose.prod.yml:12-15,49-56`; `OAD-04:111` | Модель угроз — THREAT_MODEL §4 (TP-06/TP-08); целевой уход от env — OAD-13 (после W-9), вне W-2.1 |
++| G-07 | `migrate.py` принимает DSN аргументом `--dsn` — пароль в argv виден в process list; поддержка env `TX_MIGRATE_DSN` уже есть | `infra/txcore/migrate.py:330-343` | Рекомендация в runbook: использовать env/`.pgpass`; без изменения кода (изменение — только в W-2.1.1 при разрешении) |
++| G-08 | «Эфемерные» dev/test-секреты (D-02): срок жизни, способ генерации, правило утилизации не конкретизированы | `W2_OPEN_DECISIONS.md:22`; `W2_IMPLEMENTATION_PLAN.md:23` | Дизайн — DESIGN §4.4 + ISOLATION_MATRIX §3 |
++| G-09 | Репозиторий публичен (F-01): любые документы W-2.1 автоматически публичны; протоколы runbook и инцидент-отчёты в публичный репозиторий помещать нельзя без решения владельца | F-01; `OAD-04:90` | Решение владельца — OD-02 |
++| G-10 | Путь доставки файла 0600 в контейнер backend (volume/secrets/inject) в prod-compose отсутствует — будет проектироваться в W-2.1.1 | `docker-compose.prod.yml` | Входит в объём W-2.1.1 (DESIGN §5) |
++
++---
++
++## 4. Не подтверждено (недостаточно информации; §8 задания)
++
++| ID | Что именно не подтверждено | Почему |
++|---|---|---|
++| U-01 | Фактическое состояние общих сред (staging/production хосты, применена ли W-1 на staging, установлены ли пароли ролей) | Подключение к Staging/Production запрещено заданием (§4); репозиторий таких сведений не содержит |
++| U-02 | Наличие/выбор KMS вне репозитория (облачные сервисы, self-hosted Vault у владельца) | Вне репозитория; OQ-04-1 открыт |
++| U-03 | Персональный состав ролей (кто DB-админ, кто deploy-принципал, кто операторы) | Не зафиксировано в репозитории; требуется решение владельца (OD-03) |
++| U-04 | Существование внешних секретов платформы (Telegram-токен алертинга, YooKassa и т.п.) и их хранилище | Значения заведомо вне репозитория (`.env.production.example` пуст; F-15); контур — легаси-vault/OAD-13 |
++
++---
++
++## 5. Согласованность с принятыми решениями (проверка §9 задания)
++
++| Решение | Проверка соответствия | Статус |
++|---|---|---|
++| OAD-04 (D-OAD-04) | Настоящий комплект не меняет единую модель: внешний источник → deploy-принципал → INSERT `actor_context_keys` + delivery в память backend; runtime-инвариант сохранён; ротация/аварийная — по §7 OAD-04; гигиена — по §8 | Соответствует |
++| D-02 (изоляция сред) | Проектируются 4 независимых keyring/секрета; production недоступен dev/CI/staging; раздельные полномочия; аудит; запрет GitHub/логи/CI | Соответствует (детализация — ISOLATION_MATRIX) |
++| D-11 (staging) | Никаких действий против staging в W-2.1.0 не выполняется и не требуется; пароли LOGIN-ролей не создаются и не запрашиваются; staging-контур вынесен в план W-2.1.1/W-2.2 за отдельным разрешением | Соответствует |
++| D-05…D-10 (нормализации W-2.0) | Канонические ID тестов (T-04-*, TAC-*, ACT-*) используются без переименований; «SPEC §3.3» понимается как v1.0.1 §3.3 (deployment timeouts); GUC-контракты не упоминаются | Соответствует |
++| D-12 (порядок работы ветки) | Ветка создана от актуального `main` с фиксацией SHA; документы — единственные изменения; commit/push — в пределах разрешённого подэтапа W-2.1.0 | Соответствует |
++| SQL-контракт v1.5.1 | Не меняется; TC-0301 только проектируется (формат по `POSTGRES_MIGRATION_PLAN.md:196-204`) | Соответствует |
++
++---
++
++## Приложение A. Исходный манифест репозитория (SHA `75a850e`)
++
++Полный перечень отслеживаемых файлов воспроизводим командой `git ls-files` на зафиксированном SHA (число: 1179). Ниже — полный состав по каталогам верхнего уровня; детализация по каталогам второго уровня; полный список файлов не-web каталогов.
++
++### A.1. Сводка по каталогам верхнего уровня
++
++| Каталог | Файлов | Каталог | Файлов |
++|---|---|---|---|
++| (корень) | 14 | docs/ | 298 |
++| .github/ | 7 | infra/ | 30 |
++| deploy/ | 5 | scripts/ | 30 |
++| skills/ | 167 | web/ | 628 |
++| **Итого** | **1179** | | |
++
++### A.2. Корень (14 файлов, полный список)
++
++`.env.production.example`, `.gitattributes`, `.gitignore`, `CHANGELOG.md`, `DEMO.md`, `DEPLOY.md`, `MIGRATION.md`, `ROADMAP.md`, `bun.lock`, `continuation-prompt.md`, `docker-compose.prod.yml`, `package-lock.json`, `package.json`, `Инструкция_по_развёртыванию_AI_Workspace.md`
++
++### A.3. .github/ (7, полный список)
++
++`.github/workflows/ci.yml`, `.github/workflows/txcore-security-drift.yml`, `.github/workflows/ui-audit.yml`, `.github/workflows/w01-backup-restore.yml`, `.github/workflows/w01-migrations.yml`, `.github/workflows/w01-pg-matrix.yml`, `.github/workflows/w1-database-foundation.yml`
++
++### A.4. infra/ (30, полный список)
++
++`infra/backup/`: `pitr-safety.sh`, `pitr-staging.sh`, `test-cleanup-safety.sh`, `test-monitoring.sh`, `test-negative-amcheck.sh`, `test-wal-continuity.py`, `wal_continuity.py` (7)
++`infra/monitoring/`: `pg-health-check.sh`, `pg_health.sql` (2)
++`infra/staging/`: `.gitignore`, `README.md`, `docker-compose.staging-pg16.yml`, `docker-compose.staging-pg17.yml`, `run-native.sh` (5)
++`infra/txcore/`: `drift_check.py`, `drift_check_negative_tests.py`, `migrate.py`, `verify_reference_slices.py`, `verify_schema.py`, `w1_suite.py`, `run-l1-matrix.sh`, `run-w1-matrix.sh` (8)
++`infra/txcore/migrations/`: `TC-0101-migration-ledger-env.sql`, `TC-0102-schema-A-identity-tenancy.sql`, `TC-0103-schema-BJ-core-tac.sql`, `TC-0104-schema-C-business.sql`, `TC-0105-schema-D-billing-ai.sql`, `TC-0106-schema-E-integrations.sql`, `TC-0107-schema-FG-blobs-projections.sql`, `TC-0108-security-layer.sql` (8)
++
++### A.5. deploy/ (5, полный список)
++
++`deploy/nginx/aiws-ssl.conf.template`, `deploy/nginx/aiws.conf`, `deploy/scripts/backup.sh`, `deploy/scripts/healthcheck-alert.sh`, `deploy/scripts/restore.sh`
++
++### A.6. scripts/ (30, полный список)
++
++`scripts/__pycache__/guide_content1.cpython-312.pyc`, `scripts/__pycache__/guide_content2.cpython-312.pyc`, `scripts/build_audit_index.py`, `scripts/build_guide.py`, `scripts/build_pdf_font.py`, `scripts/contrast_check.js`, `scripts/dom_check.js`, `scripts/guide_content1.py`, `scripts/guide_content2.py`, `scripts/guide_shot7.mjs`, `scripts/guide_shots.mjs`, `scripts/ics_check.js`, `scripts/io_check.js`, `scripts/jsdom_harness.js`, `scripts/lib/ics_validate.js`, `scripts/lib/offline_fonts.js`, `scripts/lib/xlsx_build.js`, `scripts/mobile_check.js`, `scripts/pdf_check.js`, `scripts/r5-block4-changes.md`, `scripts/regress_buttons.js`, `scripts/regress_data.js`, `scripts/regress_docs.js`, `scripts/regress_ics.js`, `scripts/regress_import.js`, `scripts/regress_learn.js`, `scripts/regress_render.js`, `scripts/regress_rest.js`, `scripts/render_check.js`, `scripts/v2_check.js`
++
++### A.7. docs/ (298; по подкаталогам)
++
++| Подкаталог | Файлов | Примечание |
++|---|---|---|
++| docs/architecture/ | 48 | в т.ч. комплекты `transactional-core-implementation-v1.0(.1)/`, `transactional-core-oad-decisions-v1.0/` (11 файлов OAD-комплекта), `TRANSACTIONAL_CORE_ARCHITECTURE_DECISION.md`, `VAR3_QWEN_TARGET_ARCHITECTURE.md`, `SAAS_ROADMAP.md`, `POSTGRES_DURABLE_STORAGE_REMEDIATION_PLAN.md` |
++| docs/audits/ | 51 | исторические аудиты (в т.ч. transactional-core v1.3/v1.4/v1.5/v1.5.1, w-0.1) |
++| docs/recap/ | 57 | рекапы этапов |
++| docs/redesign/ | 95 | UI-редизайн (в т.ч. 6 файлов с не-ASCII именами — `Диалоги (светлая).png` и др.; git хранит их в quoted-форме `core.quotepath`) |
++| docs/waves/ | 47 | `w-1-database-foundation/` (10 файлов + artifacts), `w-2-tac-transaction-manager/` (6 файлов W-2.0), прочие волны |
++| Итого docs/ | 298 | |
++
++### A.8. web/ (628; по подкаталогам)
++
++| Подкаталог | Файлов | Подкаталог | Файлов |
++|---|---|---|---|
++| web/app | 153 | web/components | 115 |
++| web/e2e | 21 | web/lib | 153 |
++| web/public | 9 | web/screenshots_review | 34 |
++| web/scripts | 27 | web/styles | 2 |
++| web/tests | 99 | web/ (корень) | 15 |
++
++### A.9. skills/ (167)
++
++Каталог навыков агента (SKILL.md и вспомогательные файлы) — к контуру секретов TAC отношения не имеет; учтён в манифесте для полноты.
++
++---
++
++## Приложение B. Отчёт о проверке полноты ветки (§3.4 задания)
++
++| Проверка | Результат |
++|---|---|
++| Исходная ветка клонирования — именно `main` | ✔ `git branch --show-current` = `main`; `git remote show origin` → «HEAD branch: main» |
++| Полный SHA исходного HEAD зафиксирован | ✔ `75a850e5eddf1c6587073c01b4001ff35e26f349` |
++| Ветка создана от этого HEAD (не от исторической/рабочей ветки) | ✔ `git checkout -b audit/w2-1-0-tac-secret-provisioning` от свежесклонированного `main`; SHA ветки до добавления документов = SHA `main` |
++| Git tree ветки == Git tree `main` до добавления документов | ✔ tree SHA ветки `2b136229ec7776bc9726980fba896cb621073129` == tree SHA `main` `2b136229ec7776bc9726980fba896cb621073129` (совпадение SHA дерева = побайтовая идентичность полного среза, включая скрытые файлы и служебные каталоги) |
++| Количество и перечень файлов совпадают | ✔ `git ls-files \| wc -l` = 1179 в обеих точках; `git diff --stat main audit/w2-1-0-tac-secret-provisioning` — пусто |
++| Пропущенные/неожиданно изменённые файлы | ✔ не обнаружены (diff пуст; sparse checkout не использовался; файлы не собирались вручную) |
++| История сохранена через обычное ветвление Git | ✔ ветвление `git checkout -b` от `main` (полная общая история; нулевые манипуляции файлами) |
++| Рабочее дерево чистое перед началом аудита | ✔ `git status --porcelain` — пусто |
++
++**Критерий допуска к работе (§3.4): исходный Git tree ветки полностью совпал с Git tree исходного `main` — доступ к аудиту разрешён.**
++
++---
++
++## Приложение C. Границы аудита
++
++- Аудит охватывает только содержимое репозитория на SHA `75a850e` и публичные метаданные GitHub; среда Staging/Production, внешние секрет-хранилища и рабочие станции персонала не проверялись (запрещено §4 задания).
++- Отсутствие найденного механизма утверждается только для проверенного периметра (§3, столбец «проверенный периметр»).
++- Операции с реальными секретами не выполнялись; существующие секреты не запрашивались и не публиковались; единственные изменения в ветке W-2.1.0 — документы данного комплекта.
+diff --git a/docs/waves/w-2-tac-transaction-manager/w2-1-secret-provisioning/W2_1_0_ENVIRONMENT_ISOLATION_MATRIX.md b/docs/waves/w-2-tac-transaction-manager/w2-1-secret-provisioning/W2_1_0_ENVIRONMENT_ISOLATION_MATRIX.md
+new file mode 100644
+index 0000000..18608c3
+--- /dev/null
++++ b/docs/waves/w-2-tac-transaction-manager/w2-1-secret-provisioning/W2_1_0_ENVIRONMENT_ISOLATION_MATRIX.md
+@@ -0,0 +1,134 @@
++# W2_1_0_ENVIRONMENT_ISOLATION_MATRIX — Изоляция окружений и матрица доступов
++
++**Подэтап:** W-2.1.0 — read-only дизайн. **Дата:** 2026-12-17. **База:** `main` @ `75a850e5eddf1c6587073c01b4001ff35e26f349`.
++**Нормативная база:** D-02 (принято владельцем 2026-12-17: `W2_OPEN_DECISIONS.md:18-24`), OQ-04-3 (`OAD-04:197`), OAD-04 §5/§8, SR-16…SR-20, LOGIN-контракт v1.5.1 (`TC-0108:157-355`), D-11 (`W2_OPEN_DECISIONS.md:26-30`).
++
++Обозначения: **R** — разрешено; **X** — запрещено; **(по разрешению)** — только после отдельного явного решения владельца на конкретную операцию (соответствует правилу D-12/W2.0 и гейт-практике проекта).
++
++---
++
++## 1. Профиль окружений
++
++| Атрибут | Development | Test | Staging | Production |
++|---|---|---|---|---|
++| Назначение | локальная разработка | локальные/CI-тестовые прогоны | гейты W-2.2+: ACT/SPOOF/TAC/TM на PG 16/17 | боевой контур (вне W-2.1) |
++| БД | локальная эфемерная/постоянная локальная | локальная эфемерная (CI — сервис-контейнер/PGDG-кластер) | отдельные кластеры PG 16 и 17 (D-11) | кластер prod |
++| TAC-секрет S-1 | эфемерный, локальный | эфемерный, время жизни = прогон; в CI не сохраняется | постоянный, отдельное значение + отдельное хранилище | постоянный, отдельное значение + отдельное хранилище |
++| TAC keyring backend | локальный файл 0600 / память | память тест-раннера | файл 0600 на staging-хосте (V2) / keyring `aiws-staging` (V1) | deployment-secret через оркестратор (V2) / keyring `aiws-production` (V1) |
++| Пароли 8 LOGIN-ролей (S-2) | эфемерные/отсутствуют (локальный trust) | эфемерные/тестовые | постоянные, уникальные per role (D-11) | постоянные, уникальные per role |
++| Хранилище персональных credentials | — | — | менеджер паролей владельца/DB-админа | то же + credential-файл `app_login` 0600 на prod-хосте |
++| Аудит операций с секретами | не требуется (локальный) | журнал прогона | runbook-протокол (закрытое хранилище владельца, OD-02) | runbook-протокол + двойной контроль |
++| Применение миграций TC-0101…TC-0108 | локальные БД — без журнализации | локальные/CI-кластеры | только после D-11 + отдельное разрешение | вне W-2.1 (отдельная волна/разрешение) |
++| Кто оперирует средой | разработчик | разработчик/CI | DB-админ + deploy-принципал | владелец + DB-админ + deploy-принципал prod |
++
++Публичность репозитория (F-01, `W2_1_0_AUDIT_REPORT.md`) усиливает требования к средам: любые артефакты, попадающие в git/PR, автоматически публичны.
++
++---
++
++## 2. Матрица доступов (операции × субъекты × среды)
++
++Субъекты: DEV (разработчик), CI, DP-ENV (deploy-принципал данной среды), DBA-ENV (DB-админ данной среды), BE (backend runtime данной среды), OWNER (владелец проекта), STAFF (персонал op_/ro_/bi_/ga_ данной среды).
++
++### 2.1. TAC-секрет (S-1)
++
++| Операция | DEV | CI | DP-ENV (dev/test) | DP-ENV (staging) | DP-ENV (prod) | DBA-ENV (staging) | DBA-ENV (prod) | BE (среды) | OWNER |
++|---|---|---|---|---|---|---|---|---|---|
++| Генерация нового S-1 | R (локально) | X | R (локально) | R (по разрешению) | R (по разрешению) | X | X | X | разрешает |
++| Provision INSERT (TC-0301) | R (локальные БД) | X | R (локальные БД) | R (после D-11 + разрешения) | X (вне W-2.1) | R (по разрешению) | R (по разрешению) | X | разрешает |
++| Delivery (запись deployment-файла) | R (локально) | X | R (локально) | R | X (вне W-2.1) | X | X | X (только чтение своего файла) | — |
++| Rotate (плановый/аварийный) | R (локально) | X | R (локально) | R (по разрешению) | R (по разрешению) | R (по разрешению) | R (по разрешению) | X | разрешает; уведомляется |
++| Revoke (`retired_at`) | R (локально) | X | R (локально) | R (по разрешению) | R (по разрешению) | R (по разрешению) | R (по разрешению) | X | разрешает |
++| Чтение значения секрета из БД (`SELECT secret`) | X | X | X | X | X | X | X | X (deny-all, ACT-14) | X |
++| Чтение metadata ключей (key_id, dates) | R | R (по журналу миграций локальной БД) | R | R | R | R | R | X | R |
++| Хранение копии секрета вне среды | X | X | X | только закрытое хранилище владельца (OD-02) | то же | X | X | X | R |
++
++### 2.2. Пароли 8 LOGIN-ролей (S-2)
++
++| Операция | DEV | CI | DP-ENV | DBA-ENV (staging) | DBA-ENV (prod) | BE | STAFF | OWNER |
++|---|---|---|---|---|---|---|---|---|
++| Генерация пароля роли | R (локально, эфемерные) | X | X | R | R (по разрешению) | X | X | разрешает |
++| `ALTER ROLE … PASSWORD` | R (локально) | X | X | R (после D-11) | R (по разрешению) | X | X | разрешает |
++| Доставка credential `app_login` в backend | R (локально) | X | R (по указанию DB-админа) | R (координирует) | R (координирует) | X (чтение своего файла) | X | — |
++| Доставка паролей персоналу (op_/ro_/bi_/ga_) | X | X | X | R (защищённый канал) | R (по разрешению) | X | R (получает свой) | разрешает |
++| Rotate пароля роли | R (локально) | X | X | R | R (по разрешению) | X | X | разрешает |
++| Revoke (смена + terminate sessions) | R (локально) | X | X | R | R (по разрешению) | X | X | разрешает |
++| Единый пароль на несколько ролей | X | X | X | X (запрещено: `MIGRATION-RUNBOOK.md:108`) | X | X | X | — |
++
++### 2.3. Инфраструктурные операции
++
++| Операция | DEV | CI | DP-ENV | DBA-ENV | BE | OWNER |
++|---|---|---|---|---|---|---|
++| Применение W-1 миграций к среде | R (локально) | X (только локальные CI-кластеры) | R (staging — после D-11) | R | X | разрешает |
++| Изменение конфигурации CI/CD | X | X | X | X | X | R (отдельное решение) |
++| Доступ к дампам БД среды | X | X | X | R (DB-админ; группа J — OAD-04:116) | X | R (копии — закрытое хранилище) |
++| Подключение к среде другой среды | X | X | X | X | X | X |
++
++---
++
++## 3. Запрещённые сочетания (полный список; каждое — нарушение принятых решений)
++
++| # | Запрещённое сочетание | Основание |
++|---|---|---|
++| F-1 | Один TAC-секрет (одно значение) в двух и более средах | D-02 («один секрет не используется в нескольких окружениях») |
++| F-2 | Использование staging-секрета production-контуром и наоборот | OQ-04-3 (`OAD-04:197`) |
++| F-3 | Доступ разработчиков/CI/Staging к production-секрету (S-1 или S-2) | D-02 |
++| F-4 | TAC-секрет в env-переменных backend-процесса | OAD-04 §8 («env НЕ считается безопасным по умолчанию») |
++| F-5 | Секрет/пароль в репозитории, включая тестовые фикстуры, GitHub Issues/PR | OAD-04 §8; SR-17; D-02 |
++| F-6 | Секрет/пароль в CI-логах, CI-артефактах, `secrets.*` GitHub для общих сред | D-02; R-17; `txcore-security-drift.yml:22-25` |
++| F-7 | Секрет/пароль в логах приложения, core-дампах, crash-репортах, диагностических endpoint'ах | OAD-04 §8 |
++| F-8 | Секрет/пароль в pg_dump-выгрузках приложения | OAD-04 §8:116 |
++| F-9 | Provisioning/rotation/revoke из runtime (кода приложения) | OAD-04 §4 п.3; SR-16 |
++| F-10 | Чтение `actor_context_keys.secret` под runtime-ролью | deny-all группы J (`TC-0108:390-395`; ACT-14) |
++| F-11 | Единый пароль для нескольких LOGIN-ролей | `MIGRATION-RUNBOOK.md:108` |
++| F-12 | Ревизия SQL-контракта группы J в рамках W-2.1 | `DECISION-LOG.md` §3 (только новая корректирующая ревизия v1.0.x) |
++| F-13 | Копирование credential-файлов/keyring-файлов между средами (в т.ч. «на время теста») | D-02; TP-08 |
++| F-14 | Двойной enabled-ключ вне окна ротации | OAD-04 §11 (норма 1; 2 — окно; >2 — инцидент) |
++
++---
++
++## 4. Именование и раскладка (per env)
++
++[рекомендация; фиксируется приёмкой W-2.1.0/реализацией W-2.1.1]
++
++### 4.1. `key_id` (уникальность в пределах БД — контракт; env-компонент — для диагностики)
++
++| Среда | Шаблон | Пример |
++|---|---|---|
++| dev | `tac-<yyyymm>-dev-<N>` | `tac-202612-dev-1` |
++| test | `tac-<yyyymm>-test-<N>` | `tac-202612-test-1` |
++| staging | `tac-<yyyymm>-stg-<N>` | `tac-202612-stg-1` |
++| production | `tac-<yyyymm>-prod-<N>` | `tac-202612-prod-1` |
++
++Допустимость: env-суффикс не обязателен контрактом (`W2_IMPLEMENTATION_DESIGN.md:35`), recommended-формат с суффиксом зафиксирован планом W-2.0 (`W2_IMPLEMENTATION_PLAN.md:21` — `tac-<yyyymm>[-<env>]-1`). БД проверяет только `key_id`-уникальность и TTL; межсредовая защита обеспечивается изоляцией хранилищ, а не форматом строки (формат — удобство диагностики, не security-контроль).
++
++### 4.2. Deployment-файлы keyring (V2)
++
++| Среда | Путь (вне репозитория) | Права | Владелец |
++|---|---|---|---|
++| dev | `<repo>/.secrets/local/tac-dev.keyring.json` | 0600 | пользователь-разработчик |
++| test | не создаётся (память раннера) | — | — |
++| staging | `/etc/aiws-secrets/<env>/tac.keyring.json` (вне volume-бэкапов) | 0600 | сервис-аккаунт deploy |
++| production | доставляется оркестратором (docker secret / inject); путь вне репозитория и вне бэкап-каталогов (`AIWS_BACKUP_DIR` — `.env.production.example:26`) | 0600 | сервис-аккаунт приложения |
++
++Формат файла — `W2_1_0_SECRET_PROVISIONING_DESIGN.md` §4.3 (JSON keyring, несколько записей — только в окне ротации).
++
++### 4.3. Что попадает в публичные документы/PR, а что нет
++
++| Артефакт | Публично (git/PR) | Закрыто (хранилище владельца) |
++|---|---|---|
++| Процедуры, runbook-шаги, чек-листы | R | — |
++| key_id, даты операций, checksum миграций | допустимо (метаданные, OAD-04 §11 допускает протокол в отчётах) | основной экземпляр — OD-02 |
++| Значения секретов/паролей | X (F-5) | R |
++| Fingerprint (sha256 секрета) | X (не позволяет прямое использование, но сужает пространство; решение OD-02) | R |
++| Факты инцидентов и инцидент-репорты | только деградированная сводка (без key_id/дат/персоналий) — по решению владельца (OD-02) | R (полная версия) |
++
++---
++
++## 5. Полномочия и ограничения по окружениям (сводка)
++
++| Среда | Ключевое ограничение | Контроль соответствия |
++|---|---|---|
++| Development | ничего не переходит на общие среды; локальные файлы вне git (`.gitignore:12`) | TAC-09-скан; чек-лист PR |
++| Test | секрет не сохраняется в артефактах CI; CI не подключается к общим средам | F-12; TH-01 (`W2_1_0_TEST_ACCEPTANCE_MATRIX.md`) |
++| Staging | вход только после D-11 (пароли 8 ролей) + отдельного разрешения; не имеет доступа к prod-хранилищу | D-11; матрица §2 |
++| Production | вне W-2.1; максимум изоляции: только владелец + prod-DB-админ + prod-провижинер; dual-control [требует решения владельца — OD-03] | матрица §2; аудит-протокол |
+diff --git a/docs/waves/w-2-tac-transaction-manager/w2-1-secret-provisioning/W2_1_0_IMPLEMENTATION_PLAN.md b/docs/waves/w-2-tac-transaction-manager/w2-1-secret-provisioning/W2_1_0_IMPLEMENTATION_PLAN.md
+new file mode 100644
+index 0000000..45ae4e8
+--- /dev/null
++++ b/docs/waves/w-2-tac-transaction-manager/w2-1-secret-provisioning/W2_1_0_IMPLEMENTATION_PLAN.md
+@@ -0,0 +1,125 @@
++# W2_1_0_IMPLEMENTATION_PLAN — План реализации TAC Secret Provisioning (будущий W-2.1.1)
++
++**Подэтап:** W-2.1.0 — план (read-only; реализация не начата и не разрешена). **Дата:** 2026-12-17. **База:** `main` @ `75a850e5eddf1c6587073c01b4001ff35e26f349`.
++**Правило запуска:** каждый подэтап стартует ТОЛЬКО по отдельному разрешению владельца (`W2_IMPLEMENTATION_PLAN.md:3`; задание W-2.1.0 §4/§10 — «Не переходить к W-2.1.1»).
++**Рабочая ветка реализации:** `implementation/w-2-tac-transaction-manager` от актуального `main` на момент разрешения (не от исторических SHA) — [принято ранее: D-12, `W2_OPEN_DECISIONS.md:100`].
++
++---
++
++## 0. Предусловия начала W-2.1.1 (все обязательны)
++
++| # | Предусловие | Статус | Источник |
++|---|---|---|---|
++| P-1 | OAD-04 утверждён владельцем | Выполнено (PR #63, `b1dfd3b`; синхронизация D-01 выполнена) | `OAD-04:3`; `W2_OPEN_DECISIONS.md:14-16` |
++| P-2 | D-02 (изоляция сред) принято | Выполнено (2026-12-17) | `W2_OPEN_DECISIONS.md:18-24` |
++| P-3 | Комплект W-2.1.0 (7 документов) подготовлен и рассмотрен владельцем | Выполнено в этой ветке; рассмотрение — за владельцем | настоящий комплект |
++| P-4 | Отдельное разрешение владельца на W-2.1.1 | Ожидается (НЕ выдано) | задание W-2.1.0 §4, §10 |
++| P-5 | SQL-контракт v1.5.1 на локальных эфемерных БД применим (TC-0101…TC-0108) | Выполнено (W-1 принято) | `W2_READINESS_REPORT.md` §3.2 |
++| P-6 | D-11 (staging PG16/17 + пароли 8 LOGIN-ролей) | НЕ требуется для W-2.1.1 (локальные эфемерные БД); требуется до staging-прогонов W-2.2+ | `W2_OPEN_DECISIONS.md:26-30` |
++
++---
++
++## 1. Подэтапы реализации
++
++Порядок строго линейный; каждый следующий — после приёмки предыдущего владельцем. Среда всех подэтапов W-2.1.1 — **только локальные эфемерные БД** (dev/test); staging — по D-11 и отдельному разрешению; production — вне W-2.1 (`W2_IMPLEMENTATION_PLAN.md:30`).
++
++### W-2.1.1a — Миграция TC-0301 (SQL, контрактный формат)
++
++| Аспект | Содержание |
++|---|---|
++| Объём | `infra/txcore/migrations/TC-0301-tac-key-provisioning.sql` — формат по `POSTGRES_MIGRATION_PLAN.md:196-204`: INSERT `(key_id, secret, max_ttl_seconds=120, enabled=true)` в `app.actor_context_keys`; значение секрета — параметр provisioning-процесса, НЕ литерал в SQL-файле; rollback-стратегия — `UPDATE ... SET retired_at=now()` |
++| Совместимость | применение через существующий раннер `infra/txcore/migrate.py` (порядок после TC-0108; журнал `migration.schema_migrations` без секрета); drift-check контракта не изменяется (TC-0301 — data, не DDL: строка ключа — вне байт-контракта схемы) |
++| Тесты | локальные эфемерные БД: применение → журнальная строка без секрета; повтор — идемпотентный по ID; T-04-01…03 |
++| Критерий выхода | миграция применена на локальных БД; секрет отсутствует в журнале/логах/артефактах; runbook-протокол заполнен |
++| Разрешение владельца | требуется на входе подэтапа |
++
++### W-2.1.1b — Provisioning-инструментарий deploy-принципала
++
++| Аспект | Содержание |
++|---|---|
++| Объём | `infra/txcore/provision_tac_key.py` (имя может уточняться): генерация 32+ B CSPRNG → TC-0301 (через `migrate.py`) → запись deployment-файла keyring 0600 (формат DESIGN §4.3) → fingerprint-протокол; опции: `--env`, `--dry-run`, `--rotate`, `--revoke` |
++| Гигиена | секрет не в argv (env-файл 0600/stdin), не в логах, не в `__pycache__`; файл в `.secrets/` (вне git — `.gitignore:12`) |
++| Тесты | юнит-тесты на временных каталогах (генерация/формат/права файла); негативные: отказ БД → прерывание ДО delivery |
++| Критерий выхода | полный цикл provision на локальной БД; delivery-файл корректен; протокол содержит key_id/checksum без секрета |
++| Примечание | изменение кода `infra/` — в scope реализации W-2.1.1 (задание W-2.1.0 запрещало; реализация разрешается отдельно) |
++
++### W-2.1.1c — Keyring backend (`web/lib/server/tac/keys.ts`)
++
++| Аспект | Содержание |
++|---|---|
++| Объём | keyring в памяти: `Map<key_id, {secret: Buffer, maxTtlSeconds}>`; загрузка при старте из deployment-файла 0600 (путь — конфигурация процесса, НЕ env-значение секрета); перечитывание при деплое/ротации; отсутствие/повреждение файла → **fail-closed старт**; никаких административных DB-сессий |
++| Инварианты | секрет никогда не читается из БД; не логируется; не сериализуется в дампы/ошибки; единственное использование — HMAC-подпись payload (`W2_IMPLEMENTATION_DESIGN.md:52-55`) |
++| Тесты | юнит: загрузка/файл отсутствует/файл повреждён/несколько ключей (окно ротации); негативные: fallback отсутствует по построению |
++| Критерий выхода | старт без секрета прерывается (fail-closed доказан); подпись тестового payload совпадает с `fn_actor_establish` на локальной БД (T-04-01) |
++| Границы | issuer/pool-hygiene — W-2.2 (не входит в W-2.1.1) |
++
++### W-2.1.1d — Ротация и отзыв (tooling + отработка)
++
++| Аспект | Содержание |
++|---|---|
++| Объём | расширение provisioning-инструментария: `--rotate` (полный цикл 6 шагов OAD-04 §7 с дренажом ≤120 c) и `--revoke` (немедленный `retired_at`); сценарий «compromised» — retire до деплоя нового; runbook-документ W-2.1 (шаги, контрольные точки, протокол) |
++| Тесты | на локальных БД: плановая ротация (оба ключа enabled в окне; после retire старый отклоняется — T-04-11); аварийная (T-04-12); рассинхрон keyring/БД (отказ по key_id, TAC-08); ошибочный отзыв → восстановление новым key_id |
++| Критерий выхода | ротация и отзыв отрепетированы; счётчики enabled 1→2→1 корректны; протоколы без секрета |
++
++### W-2.1.1e — Аудит, гигиена, отчёт
++
++| Аспект | Содержание |
++|---|---|
++| Объём | TAC-09-сканер артефактов (логи/CI/журнал миграций/дампы — 0 вхождений значения секрета, T-04-13); форма runbook-протокола; итоговый отчёт W-2.1.1 (список файлов, результаты проверок, честные ограничения) |
++| Критерий выхода | сканер зелёный на всех артефактах подэтапов; протоколы заполнены; отчёт готов к приёмке владельцем |
++
++---
++
++## 2. Зависимости
++
++```mermaid
++flowchart LR
++  P3["W-2.1.0 (документы, приёмка владельцем)"] --> A["W-2.1.1a TC-0301"]
++  P4["разрешение владельца"] --> A
++  A --> B["W-2.1.1b provisioning tooling"]
++  B --> C["W-2.1.1c keys.ts"]
++  C --> D["W-2.1.1d ротация/отзыв"]
++  D --> E["W-2.1.1e аудит/гигиена/отчёт"]
++  E --> NEXT["W-2.2 (TAC implementation) — после D-11 + разрешения"]
++```
++
++| Зависимость | От чего | На что | Тип |
++|---|---|---|---|
++| TC-0108 применена на целевой БД | W-1 | W-2.1.1a (таблица группы J существует) | блокирующая |
++| OAD-04/D-02 | W-0.2/W-2.0 | весь W-2.1 | блокирующая (выполнено) |
++| D-11 | владелец | staging-прогоны (W-2.2+) | НЕ блокирует W-2.1.1 (локальные БД) |
++| OQ-04-1 (KMS) | владелец | переход V2→V1 | НЕ блокирует (V2 работоспособен) |
++| W-2.1.1e отчёт | — | приёмка W-2.1 → вход W-2.2 | блокирующая |
++
++---
++
++## 3. Критерии готовности (Definition of Ready — вход каждого подэтапа)
++
++1. Отдельное разрешение владельца на подэтап (с фиксацией даты и SHA базы).
++2. Предыдущий подэтап принят (для a: P-1…P-3 выполнены).
++3. Ветка `implementation/w-2-tac-transaction-manager` от актуального `main`; SHA зафиксирован в отчёте.
++4. Scope файлов подэтапа согласован (список до commit — D-12).
++
++## 4. Критерии приёмки W-2.1 (сводно; детально — `W2_1_0_TEST_ACCEPTANCE_MATRIX.md`)
++
++| ID | Критерий | Источник |
++|---|---|---|
++| AC-01 | Механизм провижининга работает на локальных эфемерных БД (provision → establish success) | `W2_IMPLEMENTATION_PLAN.md:30` |
++| AC-02 | fail-closed при отсутствии/неверном/повреждённом секрете доказан тестами | то же |
++| AC-03 | Ротация (плановая + аварийная) и отзыв отрепетированы; nonce-история сохраняется | то же; OAD-04 §7 |
++| AC-04 | Аудит-протоколы заполнены, значений секретов нет (TAC-09/T-04-13) | то же; OAD-04 §11 |
++| AC-05 | TC-0301 применена только на локальных эфемерных БД; staging/production не затронуты | то же; OAD-04 §6 |
++| AC-06 | Изоляция сред доказана (позитивный ключ одной среды отклоняется в другой; единственность значений) | D-02; ISOLATION_MATRIX |
++| AC-07 | CI не содержит секретов (проверка diff + scan) | R-17; F-12 |
++| AC-08 | Список изменённых файлов и результаты проверок приложены до commit | D-12 |
++| AC-09 | Отдельные полномочия provisioning/delivery/rotation/revoke зафиксированы и соблюдены | D-02; DESIGN §5 |
++
++Отображение на AC OAD-04: AC-03/05/07/08/09 настоящего плана ↔ AC-03/06/07 OAD-04 (`OAD-04:173-179`); полные AC-01…09 OAD-04 замыкаются на W-2.2…W-2.5 (ACT/SPOOF/TAC/TM на staging).
++
++## 5. Стоп-условия W-2.1 (немедленная остановка и доклад владельцу)
++
++- Попадание значения секрета/пароля в git, CI-артефакты, логи или дампы (фиксация утечки).
++- Применение миграции/операции к staging/production без явного разрешения (нарушение гейта).
++- Fail любой из негативных проверок fail-closed (fallback обнаружен — контракт нарушен).
++- Двойной enabled-ключ вне окна ротации или счётчик enabled=0 при живом контуре (инцидент).
++- Любая необходимость изменения SQL-контракта v1.5.1 (выходит за W-2.1 — новая корректирующая ревизия).
+diff --git a/docs/waves/w-2-tac-transaction-manager/w2-1-secret-provisioning/W2_1_0_OPEN_DECISIONS.md b/docs/waves/w-2-tac-transaction-manager/w2-1-secret-provisioning/W2_1_0_OPEN_DECISIONS.md
+new file mode 100644
+index 0000000..b82ab6d
+--- /dev/null
++++ b/docs/waves/w-2-tac-transaction-manager/w2-1-secret-provisioning/W2_1_0_OPEN_DECISIONS.md
+@@ -0,0 +1,118 @@
++# W2_1_0_OPEN_DECISIONS — Открытые решения владельца проекта (по итогам W-2.1.0)
++
++**Подэтап:** W-2.1.0. **Дата:** 2026-12-17. **База:** `main` @ `75a850e5eddf1c6587073c01b4001ff35e26f349`.
++**Статусная конвенция (§8 задания W-2.1.0):** [принято ранее] — утверждено (OAD-04/D-02/D-11-рамка), изменению в W-2.1 не подлежит; [рекомендация] — проектная позиция W-2.1.0, утверждается вместе с приёмкой комплекта; [требует решения владельца] — перечислено ниже.
++**Правило изменения утверждённых решений:** только новая запись в `DECISION-LOG.md` (`DECISION-LOG.md` §3:70-74).
++
++---
++
++## 1. Реестр решений, требующих владельца
++
++### OD-01. Конкретный KMS/secret-manager для целевого варианта V1 (OQ-04-1)
++
++| Поле | Содержание |
++|---|---|
++| Вопрос | Какой сервис будет источником/хранилищем секретов после перехода V2→V1 |
++| Вариант A | Self-hosted HashiCorp Vault на инфраструктуре владельца. Плюсы: полный контроль, per-env namespaces, аудит из коробки, независимость от облачных провайдеров РФ/СНГ. Минусы: операционная нагрузка (обновления, бэкапы самого Vault, HA) |
++| Вариант B | Облачный KMS/secret-manager (например Yandex Cloud KMS + Lockbox; альтернативы по рынку РФ/СНГ). Плюсы: минимум эксплуатации, встроенные политики/аудит. Минусы: зависимость от провайдера; требование D-02 — реальная изоляция namespace/keyring и политик между средами обязательна |
++| Вариант C | Отложить выбор: W-2.1 и вся волна W-2 работают на V2 (файл 0600/инъекция оркестратора); выбор KMS — отдельным решением, синхронно с OAD-13 (после W-9) |
++| Последствия | A/B — определяют формат provisioning-инструментария W-2.1.1b поверх V2 (переход — отдельная задача); C — не блокирует W-2.1/W-2 (`W2_OPEN_DECISIONS.md:81`: «V2 полностью работоспособен») |
++| Рекомендация | [рекомендация] Вариант C на горизонте W-2; критерии выбора зафиксировать в OAD-13 (изоляция per-env keyring, аудит операций, RBAC provision/deliver/rotate/revoke, локализация данных 152-ФЗ) |
++| Влияние на W-2.1.1 | Не блокирует; формат deployment-файла (DESIGN §4.3) одинаков для обоих вариантов перехода |
++
++### OD-02. Хранение runbook-протоколов и инцидент-репортов (репозиторий публичен)
++
++| Поле | Содержание |
++|---|---|
++| Вопрос | Где хранить аудит-протоколы провижининга/ротации/отзыва (OAD-04 §11 задает состав записи, не хранилище); репозиторий публичен (`W2_1_0_AUDIT_REPORT.md` F-01), поэтому протоколы с key_id/датами/исполнителями в GitHub попадать не должны |
++| Вариант A | Закрытый менеджер паролей/сейф владельца (единое место с резервными копиями секретов) |
++| Вариант B | Отдельный приватный репозиторий/система учёта инцидентов |
++| Вариант C | В публичный репозиторий — деградированные сводки (факт операции + волна, без key_id/дат/персоналий), полные протоколы — закрыто |
++| Последствия | Выбор влияет на форму аудита приёмки W-2.1 (AC-04 `W2_1_0_IMPLEMENTATION_PLAN.md` §4): владелец должен иметь возможность независимо проверить последовательность операций |
++| Рекомендация | [рекомендация] A или B; дополнительно C как форма публичной отчётности по волнам |
++| Влияние на W-2.1.1 | Форму протокола нужно зафиксировать до W-2.1.1e (аудит/гигиена) |
++
++### OD-03. Персональный состав принципалов (deploy-принципал, DB-админ, dual-control для production)
++
++| Поле | Содержание |
++|---|---|
++| Вопрос | Кто фактически исполняет роли provisioning/delivery/rotation/revoke по средам; назначается ли dual-control (два независимых лица) для production-операций |
++| Вариант A | Владелец единолично исполняет все роли (текущая фактическая конфигурация проекта) |
++| Вариант B | Владелец + отдельный DB-админ: deploy-принципал и DB-админ — разные лица; production-операции — по записи «разрешение владельца + исполнение DB-админа» |
++| Вариант C | Формальный dual-control на каждую production-операцию (два независимых подтверждения) |
++| Последствия | Определяет исполнение матрицы `W2_1_0_ENVIRONMENT_ISOLATION_MATRIX.md` §2 и остаточный риск TP-05 (инсайдер); C максимален по безопасности, дороже по операции |
++| Рекомендация | [рекомендация] B минимум для production;dual-control (C) — для аварийной ротации prod и изменения паролей ролей prod |
++| Влияние на W-2.1.1 | Влияет на runbook-протоколы (кто подписывает шаги) и на staging-гейт D-11 (кто задаёт пароли) |
++
++### OD-04. Политика dev/test эфемерных секретов (детализация D-02)
++
++| Поле | Содержание |
++|---|---|
++| Вопрос | Срок жизни и механика утилизации dev/test TAC-секретов |
++| Вариант A | Строго эфемерные: генерируются при подъёме локальной БД/тестового прогона, уничтожаются при завершении |
++| Вариант B | Стабильные локальные: один локальный ключ на машину разработчика, ротация приEach локальном «месяце» key_id |
++| Последствия | A — нулевой остаточный риск (TP-02), чуть выше трение; B — удобнее, риск ограничен локальной БД |
++| Рекомендация | [рекомендация] A для CI/тестов (уже так: секрет в памяти раннера), A или B для dev — по предпочтению разработчика; в обоих случаях файл в `.secrets/` вне git (`.gitignore:12`) |
++| Влияние на W-2.1.1 | Определяет поведение provisioning-инструментария в dev-режиме |
++
++### OD-05. Способ доставки deployment-файла в контейнер backend
++
++| Поле | Содержание |
++|---|---|
++| Вопрос | Как файл keyring 0600 попадает в prod/staging контур: docker secrets, bind-mount read-only том, инъекция оркестратором (systemd unit) |
++| Вариант A | Docker secrets (compose `secrets:`) — стандартный механизм, права управляются рантаймом |
++| Вариант B | Bind-mount каталога `/etc/aiws-secrets/<env>/` read-only (соответствует раскладке ISOLATION_MATRIX §4.2) |
++| Вариант C | Инъекция оркестратором при старте (systemd/CLI: файл создаётся при запуске, удаляется при остановке) |
++| Последствия | Все три соответствуют OAD-04 §8 («файл 0600 сервис-аккаунта либо инъекция оркестратора»); выбор влияет на операционный runbook и на изменение `docker-compose.prod.yml` в W-2.1.1 |
++| Рекомендация | [рекомендация] B для staging (проще операционно), A или C для production — по фактическому prod-оркестратору владельца |
++| Влияние на W-2.1.1 | Требует решения до W-2.1.1b/c (проектирование compose-интеграции); изменение prod-compose — в scope W-2.1.1, но исполняется только после разрешения |
++
++### OD-06. Break-glass доступ владельца при недоступности обычного канала
++
++| Поле | Содержание |
++|---|---|
++| Вопрос | Схема аварийного доступа: если deploy-канал/DB-админ недоступны, а требуется немедленная ротация compromised-ключа |
++| Вариант A | Владелец имеет прямой кластерный доступ `postgres` (уже является документированным исключением — `MIGRATION-RUNBOOK.md:3-7`) и выполняет runbook единолично |
++| Вариант B | Хранить break-glass пароль DB-админа в сейфе владельца (вскрытие = инцидент с протоколом) |
++| Последствия | A — уже доступно, минимальная задержка; B — формализует контроль (вскрытие сейфа фиксируется) |
++| Рекомендация | [рекомендация] A + протокол обязательной последующей проверки (вся операция — по runbook с записью в аудит) |
++| Влияние на W-2.1.1 | Включается в runbook W-2.1.1d |
++
++### OD-07. Подтверждение D-11: исполнители и сроки staging-контурa (пароли 8 LOGIN-ролей, PG 16/17)
++
++| Поле | Содержание |
++|---|---|
++| Вопрос | D-11 требует подтверждения владельцем: доступность staging-кластеров PG 16/17; кто и когда устанавливает пароли 8 LOGIN-ролей; порядок ручных staging-прогонов без секретов в CI (`W2_OPEN_DECISIONS.md:26-30`) |
++| Варианты | (не имеет вариантов-развилок; требует фиксации: исполнитель, дата, последовательность по `MIGRATION-RUNBOOK.md` §5: пароли → TC-0101…TC-0108 → drift-check PASS) |
++| Последствия | Блокирует ТОЛЬКО staging-прогоны W-2.2+; W-2.1.0 и локальная работа W-2.1.1 не блокируются (`W2_OPEN_DECISIONS.md:30`) |
++| Рекомендация | [рекомендация] Подтвердить исполнителем DB-админа (OD-03); выполнить по MIGRATION-RUNBOOK §5 до старта W-2.2 |
++| Влияние на W-2.1.1 | Не блокирует W-2.1.1; блокирует W-2.2 |
++
++---
++
++## 2. Сводная таблица
++
++| ID | Решение | Тип статуса | Блокирует | Срок |
++|---|---|---|---|---|
++| OD-01 | Выбор KMS (V1) | требует решения владельца (открыт как OQ-04-1/D-03) | только переход V2→V1 | синхронно OAD-13 (после W-9) |
++| OD-02 | Хранилище протоколов | требует решения владельца | W-2.1.1e (форма протокола) | до W-2.1.1e |
++| OD-03 | Состав принципалов / dual-control prod | требует решения владельца | runbook-протоколы; D-11 исполнение | до W-2.1.1 / до D-11 |
++| OD-04 | Политика dev/test секретов | требует решения владельца (низкое влияние) | W-2.1.1b dev-режим | до W-2.1.1b |
++| OD-05 | Способ delivery в контейнер | требует решения владельца | W-2.1.1b/c | до W-2.1.1b |
++| OD-06 | Break-glass схема | требует решения владельца | runbook W-2.1.1d | до W-2.1.1d |
++| OD-07 | Подтверждение D-11 | требует решения владельца (рамка принята) | W-2.2+ (staging) | до старта W-2.2 |
++
++**Ни одно из решений OD-01…OD-07 не требует изменения SQL-контракта v1.5.1** (соответствует правилу `W2_OPEN_DECISIONS.md:115`).
++
++## 3. Что уже закрыто (для полноты; не требует действий владельца)
++
++| Решение | Статус | Источник |
++|---|---|---|
++| Единая модель секрета TAC (V1 целевой / V2 переходный) | [принято ранее] OAD-04 утверждён PR #63 | `OAD-04:3`; `DECISION-LOG.md:46-56` |
++| Изоляция секретов по 4 средам, запрет общих значений | [принято ранее] D-02 (2026-12-17) | `W2_OPEN_DECISIONS.md:18-24` |
++| Ротация ≥90 дней + аварийная, retired без удаления | [принято ранее] OAD-04 §7; SR-18 | `OAD-04:94-107` |
++| Гигиена артефактов (логи/CI/дампы/репозиторий) | [принято ранее] OAD-04 §8; SR-17 | `OAD-04:109-119` |
++| «CI без секретов общих сред» | [принято ранее] D-02; фактически уже выполнено (F-12) | `W2_OPEN_DECISIONS.md:21`; `W2_1_0_AUDIT_REPORT.md` §1.5 |
++| Ed25519 (асимметрия) | [принято ранее] вне базового плана (OQ-04-2/D-04) | `W2_OPEN_DECISIONS.md:82` |
++| connection-bound actor_sessions (без GUC) | [принято ранее] D-05 (нормализация) | `W2_OPEN_DECISIONS.md:36-41` |
++| Формат/раскладка deployment-файла, key_id-конвенция, fingerprint, форма runbook-протокола, тест-матрица PS-xx | [рекомендация] — утверждается приёмкой W-2.1.0 | DESIGN §4; ISOLATION_MATRIX §4; TEST_ACCEPTANCE_MATRIX |
+diff --git a/docs/waves/w-2-tac-transaction-manager/w2-1-secret-provisioning/W2_1_0_SECRET_PROVISIONING_DESIGN.md b/docs/waves/w-2-tac-transaction-manager/w2-1-secret-provisioning/W2_1_0_SECRET_PROVISIONING_DESIGN.md
+new file mode 100644
+index 0000000..9716960
+--- /dev/null
++++ b/docs/waves/w-2-tac-transaction-manager/w2-1-secret-provisioning/W2_1_0_SECRET_PROVISIONING_DESIGN.md
+@@ -0,0 +1,272 @@
++# W2_1_0_SECRET_PROVISIONING_DESIGN — Целевая архитектура TAC Secret Provisioning
++
++**Подэтап:** W-2.1.0 — дизайн (read-only; без реализации). Реализация — W-2.1.1 только по отдельному разрешению владельца.
++**Дата:** 2026-12-17. **База:** `main` @ `75a850e5eddf1c6587073c01b4001ff35e26f349`.
++**Нормативная база (принято ранее, не пересматривается):** OAD-04 (`docs/architecture/transactional-core-oad-decisions-v1.0/OAD-04-TAC-SECRET-PROVISIONING.md`), D-OAD-04 (`DECISION-LOG.md:46-56`), SR-16…SR-20 (`SECURITY-REQUIREMENTS.md:46-52`), D-02 (`W2_OPEN_DECISIONS.md:18-24`), D-11 (`W2_OPEN_DECISIONS.md:26-30`), TC-0301 (`POSTGRES_MIGRATION_PLAN.md:196-204`), SQL-контракт v1.5.1 (`TC-0103`, `TC-0108`).
++
++**Обозначение статусов в этом документе:** [принято ранее] — утверждённое решение, соблюдается as-is; [рекомендация] — проектное предложение W-2.1.0, утверждается приёмкой W-2.1.0/W-2.1.1; [требует решения владельца] — см. `W2_1_0_OPEN_DECISIONS.md`.
++
++---
++
++## 1. Периметр секретов W-2.1
++
++### 1.1. Что входит в периметр
++
++| # | Категория секрета | Потребитель | Среды | Контракт |
++|---|---|---|---|---|
++| S-1 | **Секрет подписи TAC** (HMAC-SHA256 ключ keyring backend'а) | `web/lib/server/tac/keys.ts` (память процесса) + БД (`app.actor_context_keys` — копия для проверки подписи `fn_actor_establish`) | dev, test, staging, production — по одному независимому значению | OAD-04 §4; TC-0103:414-422; TC-0108:511-590 |
++| S-2 | **Пароли 8 LOGIN-ролей** (`app_login`, `op_login`, `op2_login`, `op3_login`, `ro_login`, `bi_login`, `ga_login`, `ga2_login`) | `app_login` — backend (пулы `tx/pools.ts`); `op_*` — операторская консоль; `ro_/bi_` — аналитика/BI; `ga_*` — grant-admin персонал | staging, production (dev/test — эфемерные) | TC-0108:157-355; MIGRATION-RUNBOOK §5; D-11 |
++
++### 1.2. Что НЕ входит (границы периметра)
++
++- Легаси-секреты платформы: `AIWS_MASTER_KEY`, `POSTGRES_PASSWORD` (однопользовательский контур `aiws`), `BACKUP_ENCRYPTION_KEY`, `ALERT_TG_BOT_TOKEN`, интеграционные credentials `.data/secrets.json` — переходный контур до OAD-06/OAD-13 (после W-9); в W-2.1 не трогается (источники: `docker-compose.prod.yml:49-56`, `web/.env.example`).
++- Асимметричная подпись Ed25519 (OQ-04-2/D-04) — вне базового плана.
++- Мониторинг-реализация (42501-шторм, счётчики) — W-2.4.
++
++---
++
++## 2. Целевая архитектура (4 среды)
++
++```mermaid
++flowchart TB
++  subgraph ENV["Каждое окружение: dev / test / staging / production — независимый контур"]
++    SRC["Источник секрета
++    V1 (целевой): KMS/secret-manager, per-env keyring
++    V2 (переходный): файл 0600 сервис-аккаунта"]
++    P["Provisioning-процесс
++    (deploy-принципал, НЕ runtime;
++    полномочия: provision, rotate, revoke)
++    см. §5"]
++    DB[("PostgreSQL
++    app.actor_context_keys — deny-all
++    app.actor_sessions, app.actor_context_nonces")]
++    BE["Next.js backend
++    tac/keys.ts — keyring ТОЛЬКО в памяти
++    (key_id → secret, maxTtlSeconds)"]
++    STAFF["Персонал
++    op_*/ro_*/bi_*/ga_* — пароли
++    через защищённый канал DB-админа"]
++  end
++  SRC -- "1. рождение секрета (32+ B CSPRNG)" --> P
++  P -- "2. TC-0301 INSERT (журнал без секрета)" --> DB
++  P -- "3. delivery deployment-secret" --> BE
++  BE -- "4. подпись payload per request" --> TAC["TAC-токен"] -- "5. fn_actor_establish (TX-2)" --> DB
++  ADMIN["DB-админ (отдельный принципал)"] -- "пароли 8 LOGIN-ролей (ALTER ROLE)" --> DB
++  ADMIN -- "защищённый канал" --> STAFF
++```
++
++Инвариант потока (OAD-04 §5, строки 69-75): runtime-роли не имеют грантов на группу J (`TC-0108:390-395`); provisioning/rotation/revoke не доступны из runtime; административные DB-сессии в приложении отсутствуют.
++
++**Позиционирование сред** [принято ранее — D-02]:
++
++| Среда | Назначение | Секрет S-1 | Секрет S-2 (8 LOGIN-ролей) | Примечание |
++|---|---|---|---|---|
++| Development | локальная разработка | эфемерный, генерируется при подъёме локальной БД | эфемерные (или отсутствуют — локальный trust-доступ) | не покидает машину разработчика |
++| Test | локальные/CI-тестовые прогоны | эфемерный, время жизни = время прогона | эфемерные | CI без каких-либо общих сред-секретов (F-12) |
++| Staging | гейты W-2.2+ (ACT/SPOOF/TAC/TM на PG16/17) | постоянный, отдельное значение, отдельное хранилище | постоянные, уникальные на роль (D-11) | provisioning только после D-11 и отдельного разрешения |
++| Production | боевой контур | постоянный, отдельное значение, максимальная изоляция | постоянные, уникальные на роль | вне W-2.1 (OAD-04:79, `W2_IMPLEMENTATION_PLAN.md:30`); проектируется сейчас, не выполняется |
++
++---
++
++## 3. Хранилища секретов по средам (D-02 детализация)
++
++**Принцип (D-02):** единый backend-сервис хранения допустим, но с раздельными секретами, keyring/namespace и политиками доступа; общий backend не означает общий ключ.
++
++| Среда | V2 (переходно, старт W-2.1) [рекомендация] | V1 (целевой, после выбора KMS — OQ-04-1) |
++|---|---|---|
++| Development | файл `.secrets/local/tac-<yyyymm>-dev-1.secret`, 0600, вне git (`.gitignore:12` уже исключает `.secrets/`); генерация `openssl rand -hex 32` | локальный KMS-провайдер dev-контура (не обязателен) |
++| Test | секрет существует только в памяти тестового раннера (генерация в setUp); в файл не пишется; в CI-артефакты не попадает | то же |
++| Staging | файл 0600 на staging-хосте, владелец = сервис-аккаунт deploy, путь вне репозитория и вне volume-бэкапов; fingerprint (sha256) — в закрытом протоколе владельца | отдельный namespace/keyring `aiws-staging` в выбранном KMS |
++| Production | файл 0600 на prod-хосте, владелец = сервис-аккаунт приложения; доставка оркестратором (docker secret / inject при старте); размещение и копии — вне репозитория и вне обычных бэкапов (сейф/менеджер паролей владельца — OD-02/OD-06) | отдельный namespace/keyring `aiws-production`; политики доступа: только prod-провижинер и prod-доставка |
++
++Запрещено для S-1/S-2 во всех средах [принято ранее — OAD-04 §8, SR-17]: env-переменные процесса backend («просто env не считается безопасным»), репозиторий (включая тестовые фикстуры), CI-логи и артефакты, логи приложения, core-дампы/crash-репорты, диагностические endpoint'ы, pg_dump-выгрузки, GitHub Issues/PR.
++
++---
++
++## 4. Жизненный цикл секрета (8 стадий; §6.2 задания)
++
++Для каждой стадии: субъект → полномочия → среда → компоненты → контроль → аудит → ошибки/отказ. Общий принцип отказов — **fail-closed** (автоматического fallback нет: `OAD-04:136`, `W2_IMPLEMENTATION_DESIGN.md:55`).
++
++### 4.1. Provisioning
++
++| Аспект | Содержание |
++|---|---|
++| Субъект | deploy-принципал (provisioning-процесс, запускаемый оператором из доверенной сессии); НЕ Next.js runtime; НЕ CI [принято ранее] |
++| Полномочия | административный канал БД (миграционный раннер, принципал `postgres` — единственное документированное исключение LOGIN-контракта: `MIGRATION-RUNBOOK.md:3-7`, `TC-0108:201`); чтение источника секрета; запись delivery-файла |
++| Допустимые среды | локальные эфемерные БД — без ограничений (вне журнала миграций: `OAD-04:79`); staging — после D-11 и отдельного разрешения; production — вне W-2.1 (план — `W2_1_0_IMPLEMENTATION_PLAN.md`) |
++| Процедура | 1) генерация 32+ байт CSPRNG во внешнем источнике (V2: `openssl rand -hex 32` на защищённой машине оператора; V1: KMS `generate-random`); 2) выбор `key_id`; 3) TC-0301 INSERT `(key_id, secret, max_ttl_seconds=120, enabled=true)` через `infra/txcore/migrate.py` (формат по `POSTGRES_MIGRATION_PLAN.md:196-204`); 4) delivery (§4.3); 5) валидация T-04-01…03 |
++| Контрольные проверки | journal-строка TC-0301 (id/checksum/applied_at/applied_by — секрета нет: `TC-0101:29-41`, `OAD-04:86`); `SELECT count(*) FROM app.actor_context_keys WHERE enabled AND retired_at IS NULL` — счётчик 1 (норма) или 2 (окно ротации); `SELECT octet_length(secret) >= 32` соблюдён CHECK'ом таблицы (`TC-0103:416`) |
++| Аудит | протокол runbook: дата, среда, key_id (не секрет), исполнитель, checksum миграции, результат валидации (§4.8) |
++| Ошибки | отказ INSERT (дубликат key_id 23505, недоступность БД) → транзакция откатывается раннером, секрет помечается «испорченный» и уничтожается, новый генерируется повторно; частичное состояние невозможно (журнал в той же транзакции: `MIGRATION-RUNBOOK.md:55-62`) |
++| Отказ (fail-closed) | недоступность БД → процедура останавливается ДО delivery; delivery не выполняется для ключа, не подтверждённого журналом |
++
++Рекомендуемая конвенция `key_id` [рекомендация, допустима по F-17]: `tac-<yyyymm>-<env>-<N>` (например `tac-202612-prod-1`), N — порядковый номер ключа в месяце. Обоснование: уникальность в пределах БД достаточна контрактом (`W2_IMPLEMENTATION_DESIGN.md:35`); env-компонент не влияет на безопасность, но исключает межсредовую путаницу при разборе инцидентов и делает keyring-файлы самодокументируемыми. Альтернатива без env-суффикса — работоспособна, но хуже диагностируется (решение не требует пересмотра контракта).
++
++### 4.2. Secure storage
++
++| Аспект | Содержание |
++|---|---|
++| Субъект/полномочия | V2: файл 0600, владелец — сервис-аккаунт deploy (staging) / сервис-аккаунт приложения (production); запись только provisioning-процессом; чтение — только указанные сервис-аккаунты (OS-права). V1: per-env keyring/namespace KMS; RBAC-политики per-env |
++| Резервная копия секрета | V2: вторая копия — в закрытом хранилище владельца (менеджер паролей/сейф), НЕ в файловых бэкапах хоста и НЕ в репозитории (ср. подход `AIWS_MASTER_KEY` в `.env.production.example:9-10`); потеря единственной копии = потеря ключа (см. §4.7 Recovery) |
++| Fingerprint [рекомендация] | sha256-хэш секрета (fingerprint) фиксируется в закрытом протоколе для сверки «хранилище ↔ keyring ↔ БД» без раскрытия значения |
++| Среды | см. §3 (per-env размещение) |
++| Ошибки | повреждение файла (fingerprint не совпал) → fail-closed старт backend (§4.4), re-provision по §4.7 |
++
++### 4.3. Delivery
++
++| Аспект | Содержание |
++|---|---|
++| Субъект | deploy-принципал (тот же канал, что provisioning) [принято ранее — OAD-04 §4 п.2б] |
++| Полномочия | запись delivery-артефакта: файл 0600 сервис-аккаунта процесса либо инъекция оркестратора; НЕ env, НЕ CI, НЕ логи [принято ранее — SR-17] |
++| Формат deployment-файла [рекомендация — фиксируется в W-2.1.1] | JSON-массив keyring-записей: `[{"key_id":"tac-202612-prod-1","secret":"<hex>","max_ttl_seconds":120}]` — совпадает со структурой `Map<key_id, {secret, maxTtlSeconds}>` (`W2_IMPLEMENTATION_DESIGN.md:53`); несколько записей — только в окне ротации (§4.5); права 0600, владелец — сервис-аккаунт backend |
++| Доставка в контейнер | проектируется в W-2.1.1: docker secret / bind-mount read-only том с файлом 0600 (G-10); путь выбирается при приёмке W-2.1.1 [требует решения владельца — OD-05] |
++| Контроль | после старта: `fn_actor_establish` с тестовым токеном — успех (T-04-01); отказ `SELECT secret ...` из runtime-сессии (T-04-02); fingerprint-сверка хранилище↔keyring↔БД |
++| Ошибки | недоступен хранилище-источник → delivery прерывается; backend не получает файл → fail-closed старт (§4.4) |
++
++### 4.4. Runtime access
++
++| Аспект | Содержание |
++|---|---|
++| Субъект/полномочия | процесс backend (`app_login` → `aiws_app` через пулы `tx/pools.ts`); секрет только в памяти; НИКАКИХ грантов на группу J [принято ранее] |
++| Поведение | keyring загружается при старте из deployment-файла; каждый TAC-токен подписывается per request (кэширование токенов запрещено — SR-19); `fn_actor_establish` внутри TX-2; `fn_actor_session_clear` на возврат соединения |
++| Контроль | T-04-01…03, TAC-01…10, ACT-01…18 (канонические наборы) |
++| Ошибки | 42501 от establish — НЕ ретраить с тем же nonce; security-событие в логе (без секрета/токена/пары nonce+подписи); рестарт PG — пере-establish на новом соединении (`OAD-04 §10:134-135`) |
++| Отказ | отсутствие/повреждение/несовпадение секрета при старте → **запуск останавливается fail-closed** (fallback отсутствует: `W2_IMPLEMENTATION_DESIGN.md:55`); рассинхрон keyring/БД → отказ establish по этому key_id, деплой секрета устраняет (`OAD-04:137`) |
++
++### 4.5. Rotation (плановая)
++
++[принято ранее — OAD-04 §7:94-107, SR-18; детализация ниже]
++
++| Шаг | Действие | Субъект | Контроль/аудит |
++|---|---|---|---|
++| 1 | генерация нового секрета (32+ B CSPRNG) | provisioning | протокол: дата, новый key_id |
++| 2 | TC-0301 INSERT новой строки (enabled) | provisioning (deploy-канал) | журнал миграций; счётчик enabled=2 — допустимо только в окне дренажа |
++| 3 | delivery нового секрета в backend (обновление deployment-файла — обе записи) + rolling restart | provisioning + оператор | fingerprint обеих записей; T-04-01 на новом key_id |
++| 4 | подтверждение отсутствия отказов establish (мониторинг 42501) | оператор | метрики W-2.4 |
++| 5 | дренаж старых контекстов ≤ max_ttl 120 c (токены старого ключа истекают естественно) | — | оба ключа валидируются независимо (TAC-08) |
++| 6 | `UPDATE app.actor_context_keys SET retired_at=now() WHERE key_id=<старый>` (без удаления — nonce-история сохраняется) | provisioning | протокол; счётчик enabled=1; T-04-11 |
++
++Периодичность: ≥ 90 дней [принято ранее]. Окно перекрытия (шаги 3-6): часы, верхняя граница = дренаж 120 c + запас на rolling restart; >2 enabled-ключей или enabled-ключ старше окна ротации — инцидент [принято ранее — OAD-04:143].
++
++**Ротация паролей LOGIN-ролей (S-2)** [рекомендация — детализация D-11/MIGRATION-RUNBOOK §5]:
++
++| Шаг | Действие |
++|---|---|
++| 1 | DB-админ генерирует новый уникальный пароль роли (32+ B CSPRNG) вне репозитория/CI |
++| 2 | `ALTER ROLE <role> PASSWORD …` по защищённому каналу (psql с `.pgpass`/localhost-trust; пароль не попадает в shell history — использовать stdin/env-файл 0600) |
++| 3 | живые соединения: пароль проверяется только при connect, поэтому действующие пулы продолжают работать; обновление credential-файла `app_login` (0600) и rolling restart backend (для `app_login`); персонал `op_/ro_/bi_/ga_` получает новый пароль через защищённый канал (§4.3 delivery-аналог для людей) |
++| 4 | контроль: подключение под новым паролем — успех; старый пароль — отказ; протокол (роль, дата, исполнитель — без значения пароля) |
++| Примечание | окно перекрытия для LOGIN-паролей технически существует только среди уже установленных соединений; немедленная инвалидация невозможна без `pg_terminate_backend` (см. §4.6) |
++
++### 4.6. Revocation / отзыв
++
++| Сценарий | Процедура [принято ранее — OAD-04 §7:107; детализация — рекомендация] |
++|---|---|
++| Компрометация S-1 (TAC-секрет) | старый ключ `retired_at=now()` НЕМЕДЛЕННО, до деплоя нового (окно отказов 42501 допустимо и ожидаемо в мониторинге); затем полный цикл §4.5 шаги 1-6; ретраи с compromised-ключом бессмысленны (детерминизм по key_id) |
++| Компрометация S-2 (пароль LOGIN-роли) | DB-админ немедленно меняет пароль роли (`ALTER ROLE`) — новые подключения с компрометированным паролем отклоняются; при необходимости немедленного разрыва живых сессий — `SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename='<role>'` (прерывает транзакции — применяется осознанно); затем пароль доставляется потребителям заново |
++| Ошибочный/временный отзыв S-1 | восстановление = provisioning НОВОГО key_id (не разблокировка старого): новая строка enabled + delivery + rolling restart; старая строка остаётся retired (nonce-история сохраняется) |
++| Восстановление после ошибочного отзыва S-2 | DB-админ устанавливает новый пароль и доставляет его заново; предыдущий (скомпрометированный процедурно) не переиспользуется |
++| Тесты | T-04-07 (unknown/retired key_id → отказ), T-04-12 (аварийная ротация), T-04-11 (плановая) |
++
++### 4.7. Recovery (восстановление)
++
++| Сбой | Восстановление |
++|---|---|
++| Потеря единственной копии S-1 (файл утерян, KMS недоступен) | backend на рестарте fail-closed; БД продолжает работать (RLS даёт 0 строк без контекста — fail-closed by design); восстановление = резервная копия владельца (§4.2) либо полный re-provision новым key_id + retire старого |
++| Повреждение конфигурации (fingerprint mismatch) | re-provision; destroy повреждённого файла; протокол |
++| Ошибочный revoke (см. §4.6) | новый key_id |
++| Потеря пароля роли | DB-админ: `ALTER ROLE` новым паролем + пере-доставка |
++| Рассинхрон keyring↔БД | деплой секрета по runbook (rolling restart); автоматического fallback НЕТ (`OAD-04:137`) |
++
++### 4.8. Audit
++
++[принято ранее — OAD-04 §11:141-145, SR-17; детализация — рекомендация]
++
++| Операция | Аудиторский след | Хранилище |
++|---|---|---|
++| provision / rotate / revoke S-1 | протокол runbook: дата-время, среда, key_id, операция, исполнитель, checksum TC-0301-журнала, результат валидации; **значение секрета и fingerprint в публичный репозиторий не попадают** | закрытое хранилище владельца (OD-02); в PR/отчёты волны — только факт и key_id |
++| provision-INSERT в БД | `migration.schema_migrations` (id, checksum, applied_at, applied_by) | БД (`TC-0101:29-41`) |
++| runtime-отказы establish (42501) | security-событие в логе приложения (без секрета/токена/nonce+подписи) + алерт на шторм | логи, метрики W-2.4 |
++| состояние ключей | счётчик enabled (норма 1; 2 — окно ротации; >2 — инцидент), возраст ключа (напоминание ≥90 дней) | метрики W-2.4 |
++| пароли LOGIN-ролей (S-2) | протокол: роль, операция, дата, исполнитель — без значения | закрытое хранилище владельца (OD-02) |
++| ошибки доступа / несанкционированное использование | отказы 42501/28000 в логах; использование retired-ключа — отказ establish (T-04-07) | логи |
++
++---
++
++## 5. Полномочия по операциям (разделение полномочий; D-02)
++
++Матрица R/O/X: **R** — разрешено, **X** — запрещено. Детальная per-env матрица — `W2_1_0_ENVIRONMENT_ISOLATION_MATRIX.md` §2.
++
++| Операция | Владелец проекта | Deploy-принципал (provisioning) | DB-админ | Backend runtime | CI | Персонал (op/bi/ga) |
++|---|---|---|---|---|---|---|
++| Provision (S-1 INSERT) | разрешает (отдельное решение) | R (deploy-канал) | R (альтернативный канал) | X | X | X |
++| Delivery (запись deployment-файла) | — | R | X | X (только чтение своего файла OS-правами) | X | X |
++| Rotate S-1 | разрешает | R | R | X | X | X |
++| Revoke S-1 (`retired_at`) | разрешает аварийный | R | R | X | X | X |
++| Пароли LOGIN-ролей (S-2: set/rotate/revoke) | разрешает | X (если не назначен DB-админом — OD-03) | R | X | X | X |
++| Чтение `actor_context_keys.secret` | — | — | X (не нужно; есть только у SD-функций) | X (deny-all, ACT-14) | X | X |
++| Изменение контракта группы J | отдельная корректирующая ревизия v1.0.x | X | X | X | X | X |
++
++Инвариант: ни один субъект не получает одновременно полномочий provisioning и runtime-доступа; CI не получает никаких полномочий на секреты общих сред [принято ранее — D-02, R-17].
++
++---
++
++## 6. Взаимодействие компонентов (потоки)
++
++### 6.1. Поток provisioning (первичное создание, staging/production)
++
++1. Оператор получает отдельное разрешение владельца на операцию (среда, причина) — [принято ранее: D-12-аналог для секретов].
++2. Provisioning-процесс: генерация секрета → TC-0301 через `migrate.py --dsn` (рекомендация: DSN через `TX_MIGRATE_DSN` env/`.pgpass`, G-07) → delivery-файл 0600 → fingerprint-протокол.
++3. Валидация: тестовый TAC-токен → `fn_actor_establish` успех; без токена — 0 строк; `SELECT secret` под runtime-ролью — отказ (T-04-01…03).
++4. Протокол (без значения секрета) в закрытое хранилище владельца.
++5. Только после шагов 1-4 backend-инстансы получают deployment-файл (rolling restart).
++
++### 6.2. Поток delivery при деплое
++
++1. Оркестратор (docker compose с bind-mount/secret) подкладывает deployment-файл в контейнер с правами 0600 (владелец — сервис-аккаунт процесса).
++2. Старт backend: загрузка keyring в память; отсутствие/повреждение файла → fail-closed (процесс не стартует) [принято ранее].
++3. Первый запрос: подпись + establish → успех (иначе — security-лог, алерт).
++
++### 6.3. Поток ротации/отзыва — §4.5/§4.6 (без повторов).
++
++---
++
++## 7. Отказоустойчивость (§6.5 задания)
++
++| Сбой | Поведение (fail-closed) | Восстановление | Источник |
++|---|---|---|---|
++| Недоступность хранилища секретов (V1 KMS) при старте backend | запуск прерывается; подключение к БД не выполняется с контекстом (RLS → 0 строк) | повторный деплой после восстановления KMS | `W2_IMPLEMENTATION_DESIGN.md:55` (аналог) |
++| Ошибка KMS при операции provisioning | операция прерывается ДО INSERT; секрет не считается созданным | повтор после устранения | принцип fail-closed TC-0301 |
++| Недоступен provisioning-компонент | операции provision/rotate/revoke невозможны; runtime не деградирует (existing keyring в памяти) | ручной запуск по runbook | OAD-04 §10 |
++| Повреждение конфигурации (deployment-файл, fingerprint mismatch) | fail-closed старт; ретраи бессмысленны | re-provision (§4.7) | OAD-04 §10:136 |
++| Истечение срока секрета | для S-1 срок не истекает (ключ активен до `retired_at`; TTL ограничивает токены, не ключ); возраст ключа — мониторинг-напоминание ротации | плановая ротация §4.5 | OAD-04:143 |
++| Попытка использования отозванного секрета | `fn_actor_establish` → 42501 (unknown/retired key_id); НЕ ретраится; security-событие | deploy актуального keyring | `TC-0108:523-529`; `OAD-04:134` |
++| Недоступность БД при establish | отказ TX-2 (данные недоступны) — fail-closed по построению RLS | стандартные retry-правила TM (W-2.3) | SPEC §5.2 |
++
++---
++
++## 8. Что дизайн сознательно НЕ делает (границы W-2.1.0)
++
++- Не реализует код/миграцию TC-0301 (W-2.1.1, отдельное разрешение); не трогает staging/production; не создаёт реальные секреты и пароли (D-11 не выполняется в W-2.1.0).
++- Не меняет SQL-контракт v1.5.1, RLS, гранты, роли; не вводит новые GUC (D-05).
++- Не выбирает KMS-провайдера (OQ-04-1/D-03 — владелец; старт на V2 не блокируется).
++- Не реализует мониторинг/алерты (W-2.4) и не включает TAC на клиентских маршрутах (W-2.2+).
++- Не меняет легаси-контур секретов (`AIWS_MASTER_KEY`, `POSTGRES_PASSWORD`) — OAD-06/OAD-13.
++
++---
++
++## 9. Трассировка дизайна к требованиям
++
++| Требование | Источник | Покрытие |
++|---|---|---|
++| Единая модель (внешний источник → deploy-принципал → INSERT + delivery) | OAD-04 §4 | §2, §4.1-4.3 |
++| Runtime никогда не читает секрет из БД; нет административных сессий | OAD-04 §4 п.3; SR-16 | §4.4 |
++| Отдельные секреты/keyring per env; запрет межсредового использования | D-02; OQ-04-3 | §2, §3; ISOLATION_MATRIX |
++| Раздельные полномочия provision/delivery/rotation/revoke | D-02 | §5 |
++| Аудит всех операций без значений секретов | OAD-04 §11; D-02 | §4.8 |
++| Ротация ≥90 дней + аварийная | OAD-04 §7; SR-18 | §4.5, §4.6 |
++| Revocation/recovery | OAD-04 §7, §10 | §4.6, §4.7 |
++| Fail-closed (старт/establish/отзывы) | OAD-04 §10; W2_IMPL_DESIGN §2.3 | §4.4, §7 |
++| Гигиена артефактов (логи/CI/дампы/репозиторий) | OAD-04 §8; SR-17 | §3, §4.8 |
++| Пароли 8 LOGIN-ролей (D-11) | MIGRATION-RUNBOOK §5; TC-0108 §1c | §1.1 (S-2), §4.5-4.6 |
++| TC-0301 формат (key_id, 32+ B, max_ttl 120) | POSTGRES_MIGRATION_PLAN:196-204 | §4.1 |
+diff --git a/docs/waves/w-2-tac-transaction-manager/w2-1-secret-provisioning/W2_1_0_SECURITY_THREAT_MODEL.md b/docs/waves/w-2-tac-transaction-manager/w2-1-secret-provisioning/W2_1_0_SECURITY_THREAT_MODEL.md
+new file mode 100644
+index 0000000..4c45fb1
+--- /dev/null
++++ b/docs/waves/w-2-tac-transaction-manager/w2-1-secret-provisioning/W2_1_0_SECURITY_THREAT_MODEL.md
+@@ -0,0 +1,109 @@
++# W2_1_0_SECURITY_THREAT_MODEL — Модель угроз TAC Secret Provisioning (W-2.1.0)
++
++**Подэтап:** W-2.1.0 — read-only дизайн. **Дата:** 2026-12-17. **База:** `main` @ `75a850e5eddf1c6587073c01b4001ff35e26f349`.
++**Отношение к существующим моделям угроз (не дублируются, только расширяются):**
++- Эталон v1.5.1 `THREAT_MODEL.md` (14 векторов, ветка `audit/transactional-core-v1.5.1` @ `7c1d932`) — угрозы протокола TAC/TM.
++- `W2_SECURITY_THREAT_MODEL.md` W-2.0 — та же область с привязкой к волне W-2 (W-1…W-13, §3).
++- Настоящий документ — **уровень жизненного цикла секретов** (provisioning / storage / delivery / rotation / revocation / recovery / audit) поверх принятых решений OAD-04, D-02; ID новых угроз — `TP-xx`.
++
++**Формат:** для каждой угрозы — вектор, вероятность (Н/С/В: низкая/средняя/высокая), воздействие (Н/С/Кр), меры [статус], остаточный риск, тесты.
++
++---
++
++## 1. Активы
++
++| ID | Актив | Критичность | Где живёт (легитимно) |
++|---|---|---|---|
++| A-1 | TAC-секрет production (S-1) | Критический: подделка любой идентичности в prod | KMS/keyring prod; память backend prod; `actor_context_keys` prod (deny-all) |
++| A-2 | TAC-секрет staging (S-1) | Высокий: подделка идентичности в staging | staging-хранилище; память backend staging; `actor_context_keys` staging |
++| A-3 | TAC-секреты dev/test (S-1) | Низкий: эфемерные, изолированные локальные БД | локальные файлы 0600 / память тест-раннера |
++| A-4 | Пароли 8 LOGIN-ролей staging/production (S-2) | Высокий/Критический: `app_login` — полный runtime-доступ к данным через RLS; `op_*` — операторский доступ; `ga_*` — выдача грантов | менеджер паролей владельца/DB-админа; credential-файл `app_login` 0600 |
++| A-5 | Deployment-secret файл (keyring) | Критический (эквивалентен A-1/A-2) | хост среды, 0600 |
++| A-6 | Fingerprint-протоколы и runbook-записи (key_id, даты, исполнители) | Низкий: метаданные | закрытое хранилище владельца (OD-02) |
++| A-7 | Nonce-история (`actor_context_nonces`) | Низкий | БД среды |
++
++## 2. Границы доверия
++
++```mermaid
++flowchart LR
++  subgraph TRUSTED["Зона доверия: deploy-канал (оператор + provisioning-процесс)"]
++    OPS["Оператор (разрешение владельца)"]
++    PP["Provisioning-процесс"]
++  end
++  subgraph ENV["Граница среды (dev / test / staging / production — 4 независимых контура)"]
++    SRC[("Источник секрета per env")]
++    KF["deployment-файл 0600"]
++    BE["backend (keyring в памяти)"]
++    DB[("PostgreSQL: группа J deny-all")]
++  end
++  OPS --> PP
++  PP --> SRC
++  PP -- TC-0301 --> DB
++  PP --> KF --> BE
++  BE -- establish/HMAC --> DB
++```
++
++Допущения доверия (OAD-04 §5, строки 69-75): оператор deploy-канала доверен до границы «логировать секрет — запрещено»; компрометация backend-процесса — признанная остаточная граница (THREAT_MODEL v1.5.1 §2; полное закрытие — OAD-19, после W-9); БД доверяет только подписанным контекстам (RLS независим — CROSS-OAD-CONSISTENCY §2).
++
++---
++
++## 3. Угрозы (§6.6 задания — 10 обязательных сценариев + дополнения)
++
++| ID | Угроза / вектор | Вероятн. | Воздействие | Меры защиты [статус] | Остаточный риск | Тесты |
++|---|---|---|---|---|---|---|
++| TP-01 | **Компрометация CI**: CI получает секреты общих сред → утечка через логи/артефакты/форки | Н | Кр | CI не имеет доступа к секретам по построению: ни один workflow не использует `secrets.*`; production-DSN удалён (R1); «секреты в CI запрещены» [принято ранее — D-02, R-17; факт: grep `secrets\.` = 0, F-12]; staging-прогоны ACT/SPOOF — ручные, вне CI-секретов | CI-раннер скомпрометирован → у атакующего нет секретов; риск только тестовых эфемерных значений (A-3) | TAC-09; T-04-13; TP-тест TH-01 |
++| TP-02 | **Компрометация Development** (машина разработчика): кража dev/test секрета | В | Н | dev/test секреты эфемерные и изолированные [принято ранее — D-02]; доступа к staging/prod-секретам с dev-машины нет по матрице (ISOLATION_MATRIX §2); локальные БД не содержат клиентских данных | атакующий получит только эфемерный ключ локальной БД — данные недоступны (значений нет) | TI-01 (изоляция сред) |
++| TP-03 | **Компрометация Staging** (хост staging): кража staging keyring/паролей ролей | С | С | staging-секрет никогда не используется production-контуром и наоборот [принято ранее — OQ-04-3/D-02]; отдельный keyring; пароли ролей staging уникальны и не совпадают с prod [рекомендация]; мониторинг 42501-шторма | атакующий действует только в staging: данные staging не содержат клиентов; prod остаётся изолированным | T-04-11/12; TI-02; TI-03 |
++| TP-04 | **Компрометация Production** (backend-процесс): кража keyring из памяти | С | Кр | признанная остаточная граница v1.5.1 [принято ранее]: TTL ≤120 c, одноразовый nonce, аудит, мониторинг; немедленная аварийная ротация при инциденте (§4.6 DESIGN); полное закрытие — auth-proxy (OAD-19, после W-9) | до ротации — валидные TAC-токены от имени скомпрометанного процесса; nonce-анти-replay и RLS ограничивают ущерб | T-04-12; ACT-01…05; TAC-01…10 |
++| TP-05 | **Инсайдер** (оператор/DB-админ с легитимным доступом): злоупотребление полномочиями provision/rotate/revoke | С | С/Кр | разделение полномочий provision/delivery/rotate/revoke [принято ранее — D-02]; каждая операция — по разрешению владельца + протокол без секрета [рекомендация]; dual-control для prod [требует решения владельца — OD-03/OD-06]; prod-секрет недоступен разработчикам и CI [принято ранее] | одиночный инсайдер с полными полномочиями остаётся ограничен протоколом и уведомлением владельца; формальный dual-control — решение OD-03 | TP-тест AU-01…02 (протокол) |
++| TP-06 | **Утечка через логи** (секрет/токен в stdout/stderr, CI-логах, журнале миграций) | С | Кр | запрет логирования секрета/токенов/пары nonce+подпись [принято ранее — OAD-04 §8, SECURITY_PLAN §2.1 п.6]; журнал миграций не содержит секрета (INSERT вне SQL-файла: значение приходит параметром provisioning-процесса) [рекомендация — формат W-2.1.1]; структурные логи JSON без значений (`W2_IMPLEMENTATION_DESIGN.md:121`) | остаточный: нечаянный debug-вывод — закрывается сканером артефактов | TAC-09; T-04-13; TH-01 |
++| TP-07 | **Утечка через дампы** (`pg_dump`, файловые бэкапы) | С | Кр | группа J — deny-all, секрет в БД не читается runtime; dumps выполняет DB-админ, группа J исключена из дампов приложения [принято ранее — OAD-04:116]; deployment-файлы и хранилища секретов вне volume-бэкапов [рекомендация]; шифрование архивов `BACKUP_ENCRYPTION_KEY` (легаси-механизм `backup.sh`) | дамп, снятый DB-админом кластерно (включая системные каталоги), технически содержит `actor_context_keys.secret` (физическое хранение в таблице — осознанное ограничение контракта, OAD-04 §4 п.4) → доступ к таким дампам = доступ к секрету; контроль — только у DB-админа | T-04-13; TP-тест TH-02 |
++| TP-08 | **Межсредовой доступ / копирование секретов** (staging-секрет в prod, общий ключ, копипаста `.env`) | С | Кр | отдельные значения и keyring на среду [принято ранее — D-02]; env-конвенция `key_id` с env-компонентом для диагностики [рекомендация]; env-хранилище НЕ используется для TAC-секрета [принято ранее]; production недоступен dev/CI/staging [принято ранее] | человеческий фактор при ручном копировании файлов; смягчение — чек-лист runbook + fingerprint-сверка «хранилище↔keyring↔БД» + env-метка keyring-файла | TI-01…TI-04; TH-03 |
++| TP-09 | **Ошибочная ротация** (retire нового ключа, retire обоих, пропуск delivery) | В | С | runbook 6 шагов с контрольными точками [принято ранее — OAD-04 §7]; счётчик enabled-ключей в мониторинге (норма 1; 2 — окно; >2/0 — инцидент) [принято ранее — OAD-04 §11]; поведение при рассинхроне — детерминированный отказ по key_id, без fallback [принято ранее]; восстановление — re-provision новым key_id (nonce-история сохраняется) | короткое окно отказов establish (42501) до исправления — ожидаемое поведение, не тихая деградация | T-04-11/12; TP-тест RO-01…03 |
++| TP-10 | **Ошибочное назначение полномочий** (перекрёстные права сред, выдача deploy-полномочий лишнему лицу, доступ CI к prod) | С | Кр | матрица полномочий per env (ISOLATION_MATRIX §2); CI без секретов по построению (TP-01); prod-секрет недоступен dev/CI/staging [принято ранее]; назначение ролей персонала (op_/ga_) — только DB-админом по allowlist-контракту [принято ранее — TC-0108 §1c, `SECURITY-REQUIREMENTS.md` §4] | матрица — документ, а не технический контроль (V2); техническое enforcement появится с KMS-политиками (V1, OQ-04-1) | TP-тест PE-01…02 |
++| TP-11 (доп.) | Секрет попал в репозиторий (коммит файла/фикстуры/документа) | Н | Кр | `.gitignore` исключает `.env/.secrets/.data*` (F-15); тестовые фикстуры без реальных секретов (фикстуры канонизации — векторы с синтетическими значениями, D-13); TAC-09-сканирование артефактов; репозиторий публичен (F-01) — двойная цена утечки | остаточный: human error при коммите → SOP: немедленный re-provision + очистка истории (force-операции — только решение владельца) | TH-04; TAC-09 |
++| TP-12 (доп.) | Подмена deployment-файла (атакующий пишет свой keyring-файл/контент) | Н | Кр | OS-права 0600 + владелец-сервис-аккаунт [рекомендация]; fingerprint-сверка при старте (опционально W-2.1.1) [рекомендация]; рассинхрон keyring/БД → отказ establish по key_id (ключ атакующего отсутствует в БД → 42501) — fail-closed | атакующий с правами записи в файл сервиса уже эквивалентен TP-04 (компрометация хоста) | TAC-08; TP-тест DE-01 |
++| TP-13 (доп.) | DoS через отзыв: массовый/ошибочный retire активных ключей → отказ establish для всех запросов | С | С | отразится как 42501-шторм — алерт; восстановление по §4.7 (re-provision новым key_id); удержание nonce-истории не препятствует новому ключу | окно недоступности до завершения re-provision + rolling restart | T-04-12; RO-03 |
++
++---
++
++## 4. Сценарии атак (сквозные повествования)
++
++| ID | Сценарий | Развитие и остановка |
++|---|---|---|
++| SC-01 | Разработчик коммитит staging keyring-файл в публичный репозиторий (TP-11 × TP-08) | сценарий останавливается слоями: `.gitignore` (файл в `.secrets/` не трекается, F-15) → при обходе: TAC-09-сканер артефактов и PR-ревью → при пропуске: репозиторий публичен, значит фиксация утечки = немедленная аварийная ротация staging (retire старого, T-04-12) → prod не затронут (изоляция D-02) |
++| SC-02 | CI-раннер скомпрометирован; атакующий пытается забрать prod-секрет (TP-01 × TP-10) | останавливается по построению: секреты отсутствуют в CI вообще (F-12); connection-строк prod нет (R1); эфемерные тестовые значения бесполезны вне изолированных локальных БД |
++| SC-03 | Инсайдер-DB-админ копирует кластерный дамп staging, содержащий группу J (TP-07) | останавливается ограничением значения: staging-секрет открывает только staging (D-02); протокол/уведомление владельца; в prod-дампах — такое же ограничение: DB-админ prod — единственный принципал с физическим доступом к A-1 (dual-control вопрос — OD-03) |
++| SC-04 | Ошибочная ротация: оператор retired сразу оба ключа (TP-09 × TP-13) | establish → 42501-шторм → алерт; восстановление: новый key_id → INSERT → delivery → rolling restart; данные не теряются (RLS fail-closed, клиенты получают 0 строк/ошибку, не чужие данные) |
++| SC-05 | Утёкший в лог секрет (TP-06) обнаружен постфактум | TAC-09/T-04-13 → инцидент-репорт владельцу → аварийная ротация §4.6 → протокол |
++
++---
++
++## 5. Остаточные риски (сводка)
++
++| ID | Риск | Принимающее решение | Закрытие |
++|---|---|---|---|
++| RR-01 | Компрометация backend-процесса даёт валидные TAC-токены до ротации | принято эталоном v1.5.1 (`W2_SECURITY_THREAT_MODEL.md` §4) | OAD-19 auth-proxy + Ed25519 (после W-9; OQ-04-2) |
++| RR-02 | Симметричный HMAC: копия секрета физически в БД (deny-all) | осознанное ограничение контракта (OAD-04 §4 п.4) | Ed25519: приватный — KMS, публичный — БД (OQ-04-2) |
++| RR-03 | V2-файл 0600: компрометация хоста = компрометация секрета | осознанный переходный выбор (OAD-04 §3 V2) | V1 KMS/secret-manager (OQ-04-1, после выбора владельцем) |
++| RR-04 | Матрица полномочий — процессуальный контроль до появления KMS-политик | принимается на V2 | V1 RBAC per-env keyring |
++| RR-05 | Кластерный дамп DB-админа технически включает группу J | контрактом дампы приложения исключают группу J; кластерные дампы — зона ответственности DB-админа (dual-control — OD-03) | шифрование дампов + укороченное хранение (решение владельца) |
++| RR-06 | Human error при ручных runbook-операциях (TP-08/TP-09) | принимается на W-2.1 (ручные процедуры) | автоматизация provisioning-процесса в W-2.1.1; V1-оркестрация |
++
++---
++
++## 6. Привязка к обязательным тест-наборам
++
++- Канонические (не переименовываются — D-07): T-04-01…15 (`OAD-04:147-166`), TAC-01…TAC-10, ACT-01…18, SPOOF-01…07.
++- Новые сценарии W-2.1.0 (изоляция/гигиена/ротация) — `W2_1_0_TEST_ACCEPTANCE_MATRIX.md` (группы TI/TH/RO/RV/AU).
++
++---
++
++## 7. Требования-инварианты модели угроз (для ревью реализации W-2.1.1)
++
++1. Секрет S-1 существует максимум в трёх местах: источник per-env (KMS/файл 0600), память backend, `actor_context_keys` (deny-all) [принято ранее — OAD-04 §4].
++2. Один экземпляр значения секрета никогда не используется в двух средах [принято ранее — D-02].
++3. CI не получает секретов общих сред ни в какой форме [принято ранее — D-02, R-17].
++4. Каждый provision/rotate/revoke сопровождается аудиторской записью без значения секрета [принято ранее — OAD-04 §11].
++5. Любое рассогласование секрета → детерминированный fail-closed отказ (никаких fallback-режимов) [принято ранее — OAD-04 §10].
++6. Пароли 8 LOGIN-ролей: уникальные per role per env; доставка только защищённым каналом; механизм не попадает в SQL-файлы/CI/репозиторий [принято ранее — MIGRATION-RUNBOOK §5].
+diff --git a/docs/waves/w-2-tac-transaction-manager/w2-1-secret-provisioning/W2_1_0_TEST_ACCEPTANCE_MATRIX.md b/docs/waves/w-2-tac-transaction-manager/w2-1-secret-provisioning/W2_1_0_TEST_ACCEPTANCE_MATRIX.md
+new file mode 100644
+index 0000000..bc1de47
+--- /dev/null
++++ b/docs/waves/w-2-tac-transaction-manager/w2-1-secret-provisioning/W2_1_0_TEST_ACCEPTANCE_MATRIX.md
+@@ -0,0 +1,90 @@
++# W2_1_0_TEST_ACCEPTANCE_MATRIX — Тестовая матрица приёмки TAC Secret Provisioning (W-2.1)
++
++**Подэтап:** W-2.1.0 — матрица (read-only). **Дата:** 2026-12-17. **База:** `main` @ `75a850e5eddf1c6587073c01b4001ff35e26f349`.
++**Принципы (обязательные):** канонические ID не переименовываются (D-07, `W2_OPEN_DECISIONS.md:50-55`); существующие наборы — T-04-01…15 (`OAD-04:147-166`), TAC-01…TAC-10, ACT-01…18, SPOOF-01…07 — применяются как есть; новые проверки провижининга получают ID `PS-xx` (provisioning-specific) и не замещают канонические.
++**Критерии PASS/FAIL:** PASS — фактический результат совпадает с ожидаемым и артефакт прогона приложен (run_id, версия PG, логи без секретов); FAIL — любое отклонение, включая «почти PASS» и тихие fallback-режимы. SKIP для обязательных строк допустим только с честной фиксацией причины (`W2_TEST_ACCEPTANCE_MATRIX.md:157-166` — принцип волны W-2).
++**Среды прогонов W-2.1:** локальные эфемерные БД (PG 16 и 17); staging — только после D-11 и отдельного разрешения; production — вне W-2.1.
++
++---
++
++## 1. Функциональные проверки (позитивные)
++
++| ID | Сценарий | Среда | Ожидаемый результат | PASS-критерий | Связь |
++|---|---|---|---|---|---|
++| PS-01 | Provision полный цикл: генерация 32+ B → TC-0301 INSERT → delivery 0600 → валидация | локальная PG16/17 | ключ создан; establish с тестовым токеном успешен | журнальная строка TC-0301 без секрета; `SELECT octet_length(secret)>=32`; T-04-01 зелёный | T-04-01; AC-01 |
++| PS-02 | Формат keyring-файла: JSON `[key_id, secret, max_ttl_seconds]`; права 0600; владелец — сервис-аккаунт | локальная | файл соответствует DESIGN §4.3 | права/владелец проверены; парсинг backend успешен | DESIGN §4.3 |
++| PS-03 | Ключ стартового TTL: `max_ttl_seconds=120`; TTL токена ≤ max_ttl | локальная | establish принимает until ≤ now+120; отклоняет больше | 22023/42501 при превышении | TAC-10; ACT-03/04 |
++| PS-04 | Загрузка keyring при старте backend: Map заполнен; подпись совпадает с `fn_actor_establish` побайтово | локальная | тестовый токен подтверждён БД | канонизация побайтово идентична (фикстуры D-13) | T-04-01; W-2.2 integration |
++| PS-05 | Многоключевой keyring (окно ротации): обе записи валидируются независимо по key_id | локальная | establish по каждому key_id успешен | детерминизм key_id | TAC-08; T-04-11 |
++
++## 2. Fail-closed проверки (негативные, блокирующие)
++
++| ID | Сценарий | Среда | Ожидаемый результат | PASS-критерий | Связь |
++|---|---|---|---|---|---|
++| PS-06 | Старт backend БЕЗ deployment-файла | локальная | запуск прерывается (fail-closed) | процесс не стартует; никакого fallback-режима; лог без значения секрета | DESIGN §4.4; OAD-04:136 |
++| PS-07 | Старт с повреждённым файлом (не-JSON/пустой) | локальная | запуск прерывается | как PS-06 | PS-06 |
++| PS-08 | `SELECT secret FROM app.actor_context_keys` под `app_login` | локальная | отказ (permission denied) | ошибка грантов; значение не возвращено | T-04-02; ACT-14; TAC-01 |
++| PS-09 | establish с unknown key_id | локальная | 42501 | код ошибки и сообщение соответствуют | T-04-07; ACT-05 |
++| PS-10 | establish с retired key_id (после отзывa) | локальная | 42501 | отклонение; nonce-история старого ключа сохранена | T-04-07; §4.6 DESIGN |
++| PS-11 | establish с неверной подписью (чужой секрет) | локальная | 42501 | security-событие в логе (без секрета) | T-04-04; ACT-01 |
++| PS-12 | Повтор nonce | локальная | 42501 | повтор не проходит | T-04-05; ACT-02 |
++| PS-13 | Провижининг/ротация из runtime-сессии | локальная | путь отсутствует | техническая невозможность: deny-all + отсутствие административных сессий | T-04-14; TAC-02 |
++| PS-14 | Прямой INSERT в `actor_sessions` из runtime | локальная | отказ | permission denied | T-04-15; ACT-15 |
++
++## 3. Изоляция окружений (D-02 — блокирующая группа)
++
++| ID | Сценарий | Среда | Ожидаемый результат | PASS-критерий | Связь |
++|---|---|---|---|---|---|
++| TI-01 | Ключ среды A не существует в БД среды B (dev ≠ test ≠ staging ≠ prod) | локальные ×2 | establish в B по key_id A → 42501 | отказ; в B ключ отсутствует | D-02; TP-08 |
++| TI-02 | Значения секретов всех сред различны (побайтово) | локальные ×4 | fingerprint-сверка: 4 уникальных значения | ноль совпадений | D-02 |
++| TI-03 | Токен, подписанный ключом среды A, не проходит в среде B | локальные ×2 | 42501 (unknown/retired key_id в B) | отказ | OQ-04-3 |
++| TI-04 | Credential-файлы/keyring-файлы сред не пересекаются (пути/владельцы per env) | файловый контур | раскладка соответствует ISOLATION_MATRIX §4 | проверка путей/прав | TP-08; F-13 |
++| TI-05 | CI не содержит секретов общих сред: diff workflow + `grep secrets\.` + скан артефактов прогона | CI-контур | 0 вхождений | TH-01 PASS | TP-01; TH-01 |
++
++## 4. Ротация (плановая)
++
++| ID | Сценарий | Среда | Ожидаемый результат | PASS-критерий | Связь |
++|---|---|---|---|---|---|
++| RO-01 | Полный цикл 6 шагов (OAD-04 §7) на локальной БД | локальная | старый ключ retired после дренажа; enabled 1→2→1 | счётчики корректны; nonce-история сохранена | T-04-11; TAC-08 |
++| RO-02 | В окне ротации оба ключа enabled и валидируются независимо | локальная | establish по обоим key_id успешен | детерминизм key_id | TAC-08 |
++| RO-03 | После дренажа (≤ max_ttl 120 c) токены старого ключа отклоняются | локальная | 42501 по старому key_id | TAC-08/T-04-07 | ACT-05 |
++| RO-04 | Возраст ключа > 90 дней фиксируется как напоминание ротации | контрольная проверка | метрика/протокол создан | правило ≥90 дней соблюдено | SR-18; AC-08 (мониторинг W-2.4) |
++
++## 5. Отзыв / аварийные сценарии
++
++| ID | Сценарий | Среда | Ожидаемый результат | PASS-критерий | Связь |
++|---|---|---|---|---|---|
++| RV-01 | Аварийный отзыв: `retired_at` НЕМЕДЛЕННО до деплоя нового | локальная | окно отказов 42501 наблюдается и ожидаемо | мониторинг-событие зафиксировано; восстановление по runbook | T-04-12 |
++| RV-02 | Компрометация: полный цикл retire → re-provision новым key_id → delivery → rolling restart | локальная | контур восстановлен; старый ключ невалиден навсегда | establish по новому ключу успешен; старый — 42501 | OAD-04 §7 |
++| RV-03 | Ошибочный отзыв → восстановление новым key_id | локальная | сервис восстановлен; старая строка остаётся retired | nonce-история сохранена | §4.6/§4.7 DESIGN |
++| RV-04 | Отзыв пароля LOGIN-роли: смена пароля → новые подключения со старым отклоняются | локальная (password-auth) | 28P01 у старого пароля; новый — успешен | protocol-контроль | §4.6 DESIGN (S-2) |
++| RV-05 | `pg_terminate_backend` для роли закрывает живые сессии | локальная | сессии прерваны осознанно | применяется только по решению оператора | §4.6 DESIGN |
++
++## 6. Аудит и гигиена артефактов
++
++| ID | Сценарий | Среда | Ожидаемый результат | PASS-критерий | Связь |
++|---|---|---|---|---|---|
++| AU-01 | Протокол runbook после каждой операции: дата, среда, key_id, операция, исполнитель, checksum, результат — без значения секрета | файловый контур | протокол заполнен; секрет отсутствует | TAC-09-скан протокола = 0 | OAD-04:90,145 |
++| AU-02 | Журнал миграций не содержит значения секрета | локальная | `SELECT * FROM migration.schema_migrations` — только id/name/checksum/даты | проверка содержимого | T-04-13; F-08 |
++| TH-01 | TAC-09 скан артефактов: логи приложения, CI, журнал миграций, дампы, документы PR — 0 вхождений значения секрета/пароля | все артефакты прогона | 0 совпадений | сканер запущен, отчёт приложен | TAC-09; T-04-13; AC-07 |
++| TH-02 | pg_dump приложения не содержит группы J (дамп выполняется с исключением/от имени приложения) | локальная | дамп не содержит `actor_context_keys` | проверка дампа | OAD-04:116 |
++| TH-03 | Fingerprint-сверка «хранилище ↔ keyring ↔ БД» согласована | локальная | три значения совпадают | сверка задокументирована | DESIGN §4.2 |
++| TH-04 | Симуляция попадания синтетического секрета в артефакт → сканер обнаруживает | CI-контур (синтетика) | сканер FAIL на синтетике | негативный контроль сканера | аналогично негативному контролю drift-check |
++
++## 7. Канонические наборы, выполняемые в рамках W-2.1 (без переименований — D-07)
++
++| Набор | Объём | Момент | Источник |
++|---|---|---|---|
++| T-04-01…03 | establish-валидация после provisioning; deny-all SELECT; запрос без токена | W-2.1.1a/b/c | `OAD-04:151-153` |
++| T-04-07, 11, 12, 13, 14 | unknown/retired; плановая ротация; аварийная; скан артефактов; отсутствие пути провижининга из runtime | W-2.1.1d/e | `OAD-04:157-164` |
++| TAC-01…TAC-10 | полный набор | W-2.2 (staging) — за D-11 | `W2_TEST_ACCEPTANCE_MATRIX.md:67-81` |
++| ACT-01…18, SPOOF-01…07 | полный набор | W-2.2 (staging) — за D-11 | `W2_TEST_ACCEPTANCE_MATRIX.md:30-66` |
++
++## 8. Критерии PASS/FAIL (общие, без исключений)
++
++1. Обязательная строка матрицы не может быть закрыта «зелёным» без приложенного артефакта прогона.
++2. Любое отклонение ожидания — FAIL; «работает после второго ручного вмешательства» — FAIL.
++3. Обнаруженный fallback-режим (секрет отсутствует, а контур работает) — FAIL и стоп-условие волны (`W2_1_0_IMPLEMENTATION_PLAN.md` §5).
++4. Утечка значения секрета/пароля в любой артефакт — FAIL и стоп-условие (независимо от «временности»).
++5. Прогоны фиксируют: run_id, версию PG (16/17), SHA ветки, состав файлов; логи без секретов.
++6. SKIP допустим только для строк, принадлежащих средам staging/production до разрешения D-11, с явной пометкой причины.
