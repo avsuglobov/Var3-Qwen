@@ -45,8 +45,7 @@ let server = null, serverLog = [];
    production-сервера аудита; то же значение, что E2E_MASTER_KEY в e2e/lib/harness.mjs). */
 const AUDIT_MASTER_KEY = "a".repeat(64);
 function startServer({ setupCode = false } = {}) {
-  const env = { ...process.env, NEXT_TELEMETRY_DISABLED: "1", PORT: String(PORT), AIWS_DEBUG: "1", AIWS_MASTER_KEY: AUDIT_MASTER_KEY };
-  if (!setupCode) env.AIWS_REQUIRE_SETUP_CODE = "0";
+  const env = { ...process.env, NEXT_TELEMETRY_DISABLED: "1", PORT: String(PORT), AIWS_DEBUG: "1", AIWS_MASTER_KEY: AUDIT_MASTER_KEY, AIWS_REQUIRE_SETUP_CODE: setupCode ? "1" : "0" };
   server = spawn(process.execPath, [createRequire(path.join(ROOT, "package.json")).resolve("next/dist/bin/next"), "start", "-p", String(PORT)], { stdio: ["ignore", "pipe", "pipe"], env, cwd: ROOT });
   server.stdout.on("data", (d) => { serverLog.push(String(d)); });
   server.stderr.on("data", (d) => { serverLog.push(String(d)); });
