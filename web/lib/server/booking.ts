@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { ApiError } from "@/lib/api/types";
 import type { CalendarEvent } from "@/lib/schemas";
 import { emitEvent } from "@/lib/server/events/bus";
@@ -151,8 +152,11 @@ export async function executeBooking(input: { date: string; time: string; name: 
     throw new ApiError("duplicate", "Слот уже занят — выберите другое время");
   }
 
+  // ID из crypto.randomUUID (PR #65, run 49976298900): прежняя схема ev-<мс base36><3 цифры> давала
+  // лишь 900 вариантов на миллисекунду — две брони в одну мс совпадали ID с вероятностью 1/900,
+  // и движок хранилища правомерно отклонял вторую как duplicate. 39 знаков — в границах ID_RE (40).
   const event = await store.calendarEvents.create({
-    id: `ev-${Date.now().toString(36)}${Math.floor(Math.random() * 900 + 100)}`.slice(0, 40).replace(/[^A-Za-z0-9_-]/g, ""),
+    id: `ev-${randomUUID()}`,
     title: `Встреча: ${name}`.slice(0, 1000),
     date: input.date,
     time: input.time,
@@ -179,7 +183,7 @@ export async function executeBooking(input: { date: string; time: string; name: 
     const funnelId = funnels.find((f) => f.id === "fn-sales")?.id ?? funnels[0]?.id ?? "fn-sales";
     const stageId = funnels.find((f) => f.id === funnelId)?.stages[0] ?? "new";
     const lead = await store.leads.create({
-      id: `LD-${Date.now().toString(36)}${Math.floor(Math.random() * 900 + 100)}`.slice(0, 40).replace(/[^A-Za-z0-9_-]/g, ""),
+      id: `LD-${randomUUID()}`,
       name,
       channel: "site",
       stageId,
