@@ -97,6 +97,7 @@ MANIFEST="$RUN_ROOT/w2prov-run.json"
 # Run manifest: the authoritative record of what THIS run created. Cleanup
 # consumes THIS record only; nothing outside RUN_ROOT is ever deleted.
 RUN_ROOT_REAL="$(realpath -m -- "$RUN_ROOT")"
+PID="$$"   # this driver process's PID, recorded in the run manifest
 python3 - "$MANIFEST" "$RUN_ID" "$RUN_ROOT_REAL" "$RUN_LABEL" "$PID" <<'PY'
 import json, sys, datetime
 path, run_id, root, label, pid = sys.argv[1:6]
