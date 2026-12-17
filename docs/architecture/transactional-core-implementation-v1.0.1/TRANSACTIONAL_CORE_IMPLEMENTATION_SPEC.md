@@ -75,7 +75,7 @@ Feature-флаги (env, единый реестр): `AIWS_TX_ENABLED` (глоб
 | `aiws_readonly` | NOLOGIN | платформенные каталоги + SD-агрегат `fn_analytics_usage_monthly` | `ro_login`, `bi_login` |
 | `aiws_operator` | NOLOGIN | support-консоль: SELECT по гранту, UPDATE при scope read_write | `op_login`, `op2_login`, `op3_login` |
 | `aiws_grant_admin` | NOLOGIN | авторизация lifecycle-функций грантов | `ga_login`, `ga2_login`, `op3_login` |
-| `aiws_rls_helper` | NOLOGIN, **BYPASSRLS** (единственное обоснованное исключение) | owner 22 SECURITY DEFINER/контекстных функций | никто |
+| `aiws_rls_helper` | NOLOGIN, **BYPASSRLS** (единственное обоснованное исключение) | owner 21 функций контекста: 16 SECURITY DEFINER + 5 SECURITY INVOKER; ещё 11 guard-функций принадлежат `aiws_migrator` (32 функции в `app` всего) | никто |
 
 LOGIN-контракт (8 учётных записей, атрибуты нормализуются при каждом применении security SQL, fail-closed): `app_login`, `op_login`, `op2_login`, `op3_login` (dual-role), `ro_login`, `bi_login`, `ga_login`, `ga2_login`. Добавление нового staff-логина = изменение контракта (SECURITY_CONTRACT §1b + LR-матрица), не ручной GRANT. Периодическое применение `txcore_security.sql` по расписанию — обязательное эксплуатационное требование (drift-контроль, MIGRATION_REQUIREMENTS §2b).
 

@@ -1,6 +1,6 @@
 # OAD-04 — Секрет TAC: единая модель получения и провижининга
 
-**Статус:** проект решения W-0.2; требует утверждения владельцем проекта (см. `DECISION-LOG.md`, D-OAD-04). Утверждение выполняется merge PR W-0.2 или отдельным письменным решением владельца.
+**Статус:** **УТВЕРЖДЕНО (Accepted) владельцем** — merge PR #63 от 2026-12-16 (`b1dfd3b`; https://github.com/avsuglobov/Var3-Qwen/pull/63); см. `DECISION-LOG.md`, D-OAD-04. Синхронизация статуса — 2026-12-17 (D-01, W-2.0-CLOSE); повторное утверждение не требуется.
 **Класс в реестре:** Blocker (гейт W-2: TC-0301).
 **База проверки:** `main` @ `5b4d402d29e8c815b27240997676b286c3c34208`; эталон v1.5.1 @ `7c1d93207b11e5e12555ec23d61a007701f9e8df`. Runtime-код не менялся относительно аудита v1.0.1 (изменения PR #61/#62 — `infra/`, `.github/`, `docs/`).
 **Связанные документы:** `TRANSACTIONAL_CORE_IMPLEMENTATION_SPEC.md` §4.1–§4.5; `SECURITY_IMPLEMENTATION_PLAN.md` §2.1–§2.3; `POSTGRES_MIGRATION_PLAN.md` TC-0301; MIGRATION_REQUIREMENTS v1.5.1 §2–§4, §7; THREAT_MODEL v1.5.1 §2, §4; `IMPLEMENTATION_ROADMAP.md` W-2 (п. 2); `../OAD-02-SESSIONS-API-KEYS.md`; `../DATA-MODEL.md`; `../SECURITY-REQUIREMENTS.md`; `../TRANSACTION-BOUNDARIES.md`; `../ACCEPTANCE-CRITERIA.md`.

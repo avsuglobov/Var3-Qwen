@@ -1,6 +1,6 @@
 # OAD-03 — Тарифы и монетизация (SaaS-модель для рынка РФ/СНГ)
 
-**Статус:** проект решения W-0.2; требует утверждения владельцем проекта (см. `DECISION-LOG.md`, D-OAD-03). Утверждение выполняется merge PR W-0.2 или отдельным письменным решением владельца.
+**Статус:** **УТВЕРЖДЕНО (Accepted) владельцем** — merge PR #63 от 2026-12-16 (`b1dfd3b`); см. `DECISION-LOG.md`, D-OAD-03. Синхронизация статуса — 2026-12-17 (D-01, W-2.0-CLOSE).
 **Класс в реестре:** Blocker (гейт W-3: содержимое каталога TC-0204; правила монетизации — гейт W-8: OAD-08/OAD-10).
 **База проверки:** `main` @ `5b4d402d29e8c815b27240997676b286c3c34208`; эталон v1.5.1 @ `7c1d93207b11e5e12555ec23d61a007701f9e8df`. Кодовые факты проверены по текущему `main` (`web/lib/server/billing/usage.ts` — `PLAN_LIMITS`; `web/lib/server/workspaces/index.ts` — создание workspace с `plan:'free'`).
 **Связанные документы:** `TRANSACTIONAL_CORE_IMPLEMENTATION_SPEC.md` §8, §11.1; `BILLING_AI_USAGE_IMPLEMENTATION.md` (вся спецификация; §2 — математика квоты, §9 — продуктовые требования); `POSTGRES_MIGRATION_PLAN.md` TC-0204/TC-0205/TC-0501/TC-0502; `../OAD-01-TENANT-MAPPING.md`; `../OAD-02-SESSIONS-API-KEYS.md`; `../DATA-MODEL.md`; `../TRANSACTION-BOUNDARIES.md`; `../ACCEPTANCE-CRITERIA.md`.

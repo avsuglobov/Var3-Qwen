@@ -8,7 +8,7 @@
 
 Полная целевая схема PostgreSQL `app` (59 таблиц групп A/B/C/D/E/F/G/J со всеми
 FK/UNIQUE/CHECK/индексами/триггерами), security-контракт v1.5.1 as-is (роли,
-гранты, RLS ENABLE+FORCE, 199 политик, 22 SECURITY DEFINER функции,
+гранты, RLS ENABLE+FORCE, 199 политик, 16 SECURITY DEFINER + 5 SECURITY INVOKER функций у `aiws_rls_helper`, 11 guard-функций у `aiws_migrator` (32 функции всего),
 append-only триггеры), журнал `migration.schema_migrations` и раннер
 TC-0101…TC-0108 — на целевой БД (expand, без данных), при полностью
 сохранённом поведении legacy-приложения (`public` не затрагивается).

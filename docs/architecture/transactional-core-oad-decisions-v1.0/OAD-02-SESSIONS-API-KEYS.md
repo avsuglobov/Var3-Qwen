@@ -1,6 +1,6 @@
 # OAD-02 — Единая модель сессий и API-ключей (аутентификация/авторизация)
 
-**Статус:** проект решения W-0.2; требует утверждения владельцем проекта (см. `DECISION-LOG.md`, D-OAD-02).
+**Статус:** **УТВЕРЖДЕНО (Accepted) владельцем** — merge PR #63 от 2026-12-16 (`b1dfd3b`); см. `DECISION-LOG.md`, D-OAD-02. Синхронизация статуса — 2026-12-17 (D-01, W-2.0-CLOSE).
 **Класс в реестре:** Blocker (гейт W-3: TC-0202).
 **База проверки:** `main` @ `5b4d402d29e8c815b27240997676b286c3c34208`; кодовые факты — `web/lib/server/auth.ts`, `web/lib/server/api-keys.ts`, `web/lib/server/workspaces/index.ts` (проверено по текущему `main`).
 **Связанные документы:** SPEC §4.1 (TAC-выпуск после аутентификации), §7.2; PMP TC-0202/TC-0203; `../OAD-01-TENANT-MAPPING.md`; `../DATA-MODEL.md`; `../SECURITY-REQUIREMENTS.md`.

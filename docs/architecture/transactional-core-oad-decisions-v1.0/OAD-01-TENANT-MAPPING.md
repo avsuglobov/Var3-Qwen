@@ -1,6 +1,6 @@
 # OAD-01 — Tenant migration mapping (карта переноса Workspace → Tenant)
 
-**Статус:** проект решения W-0.2; требует утверждения владельцем проекта (см. `DECISION-LOG.md`, D-OAD-01). Утверждение выполняется merge PR W-0.2 или отдельным письменным решением владельца.
+**Статус:** **УТВЕРЖДЕНО (Accepted) владельцем** — merge PR #63 от 2026-12-16 (`b1dfd3b`); см. `DECISION-LOG.md`, D-OAD-01. Синхронизация статуса — 2026-12-17 (D-01, W-2.0-CLOSE).
 **Класс в реестре:** Blocker (гейт W-3: TC-0201, TC-0203).
 **База проверки:** `main` @ `5b4d402d29e8c815b27240997676b286c3c34208`; эталон v1.5.1 @ `7c1d93207b11e5e12555ec23d61a007701f9e8df`; PR #62 слит (merge `a7f2d29`). Кодовые ссылки проверены по текущему `main` (изменения PR #61/#62 затрагивали только `infra/`, `.github/` и `docs/`, runtime-код не менялся относительно аудита v1.0.1).
 **Связанные документы:** `TRANSACTIONAL_CORE_IMPLEMENTATION_SPEC.md` §7.2; `POSTGRES_MIGRATION_PLAN.md` TC-0201…TC-0203; `../OAD-02-SESSIONS-API-KEYS.md`; `../DATA-MODEL.md`; `../TRANSACTION-BOUNDARIES.md`; `../ACCEPTANCE-CRITERIA.md`.

@@ -10,7 +10,7 @@
 - **Роли:** 6 функциональных NOLOGIN (`aiws_migrator`, `aiws_app`, `aiws_readonly`, `aiws_operator`, `aiws_rls_helper` с BYPASSRLS, `aiws_grant_admin`) + 8 LOGIN по контракту §1b/§1c (нормализация атрибутов/членств/прямых ACL при каждом применении security SQL; fail-closed на неизвестную привилегированную LOGIN).
 - **RLS:** ENABLE+FORCE на всех 62 таблицах; одна permissive-политика `tenant_workspace_app` для `aiws_app` (tenant AND workspace по durable memberships через `fn_session_*`/`fn_actor_is_*`); оператор — `operator_grant_read/write` по `fn_support_grant_allows`; `migrator_full USING(true)`; отсутствие/истечение контекста = 0 строк (fail closed).
 - **TAC:** контекст только через `fn_actor_establish` (HMAC-SHA256, nonce, TTL); GUC инертны. Оператор — `fn_operator_establish` по привязке `operator_accounts.db_principal ↔ session_user`.
-- **SD-функции:** 22 функции, владелец `aiws_rls_helper`, `SET search_path = app, pg_temp`, ноль dynamic SQL, EXECUTE отозван у PUBLIC, точечная матрица исполнения.
+- **Функции `aiws_rls_helper`:** 21 функция контекста (16 `SECURITY DEFINER` + 5 `SECURITY INVOKER`), `SET search_path = app, pg_temp`, ноль dynamic SQL, EXECUTE отозван у PUBLIC, точечная матрица исполнения. Ещё 11 guard-функций принадлежат `aiws_migrator`; всего в схеме `app` — 32 функции.
 
 ## 2. Внедрение в backend (обязательства приложения)
 
@@ -60,7 +60,7 @@
 | SEC-SCHEMA | Установка схемы повторно; частичный отказ; счётчики FK/CHECK/триггеры | BASE-01…06 + [NEW] partial-failure | W-1 |
 | SEC-RLS-ISO | RLS-изоляция tenant/workspace (45 сценариев), cross-tenant DML | RLS-01…45 | W-1, W-3 |
 | SEC-RLS-NULL | tenant-wide строки (workspace_id IS NULL) | RLS-NULL-01…04 | W-1 |
-| SEC-SPOOF | Подмена GUC/идентичности | SPOOF-01…07, ACT-06/07/08 | W-2 |
+| SEC-SPOOF | Подмена GUC/идентичности | SPOOF-01…07, ACT-06/08 (GUC-инертность); ACT-07 — отдельная проверка, что runtime не может выпустить контекст без секрета | W-2 |
 | SEC-TAC | Поддельная подпись, replay nonce, expired/over-TTL, неизвестный ключ, отсутствие секрета у runtime, изоляция сессий, clear, прямой INSERT в actor_sessions | ACT-01…18 | W-2 |
 | SEC-POOL | Утечка контекста между транзакциями пула (вкл. PgBouncer при вводе) | R-14-impl + [NEW] IMPL-TAC-06…08 | W-2 (PgBouncer — OAD-20) |
 | SEC-SGR | Lifecycle support grant: выдача/подтверждение/отзыв/истечение/двойной контроль/гонка | SGR-01…15 | W-1, W-3 |
