@@ -1,5 +1,7 @@
 # W-1 «Database Foundation» — комплект волны
 
+> **Актуальный статус (2026-12-17):** CI на PR #64, HEAD `474480e444435a3db5f101de1b2de4486e5b296c`, полностью зелёный: 26/26 check runs SUCCESS. R1 workflow-патч применён к обоим workflow одним commit. PR открыт, не слит; main не изменён. Подробности и run IDs — в `ACCEPTANCE-MATRIX.md` и финальной актуализации `R2-COMPLETION-REPORT.md`.
+
 Реализация волны W-1 по `IMPLEMENTATION_ROADMAP.md` (Transactional Core
 Implementation v1.0.1) и `POSTGRES_MIGRATION_PLAN.md` (фаза 01): полная целевая
 схема PostgreSQL `app` + security-контракт v1.5.1 (expand, без данных, без
@@ -93,3 +95,8 @@ CI-подтверждение: workflow `W-1 Database Foundation (PG16/PG17)` (j
   контроль ×2, негативные тесты безопасности 9/9 ×2, slice-verify +
   26/26 checksums — артефакты `artifacts/pg{16,17}/r1-*`
   (drift-доказательства); полный отчёт — `R1-CORRECTIVE-REPORT.md`.
+
+
+## Финальный статус после R1-патча
+
+Подготовленный R1-патч применён 2026-12-17 в commit `474480e444435a3db5f101de1b2de4486e5b296c`: изменены только два workflow-файла волны. Drift-check PG16/PG17 и все обязательные негативные тесты теперь исполняются в CI и проходят. На этом HEAD GitHub сообщает 26/26 успешных check runs; W-1 suite 38/38 и L1 264/264 на обеих версиях. Прежний раздел о блокировке правами GitHub App ниже описывает историческое состояние до применения патча и больше не является текущим статусом.

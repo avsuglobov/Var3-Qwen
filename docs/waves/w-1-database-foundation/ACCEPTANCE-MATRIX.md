@@ -1,5 +1,7 @@
 # W-1 — Матрица приёмки
 
+> **Актуальный CI-статус на 2026-12-17:** 16/16 критериев PASS; на точном PR HEAD `474480e444435a3db5f101de1b2de4486e5b296c` все 26/26 GitHub check runs — SUCCESS. R1 workflow-патч применён; прежние формулировки PREPARED — NOT APPLIED ниже являются историей корректирующего процесса и superseded финальной актуализацией в конце файла.
+
 База: ветка `implementation/w-1-database-foundation` от `main` @
 `b1dfd3bc5431e779a940dc438a419409eb2093f2`. Дата: 2026-12-16.
 Среда: изолированные кластеры PostgreSQL **16.16** и **17.12** (точные версии
@@ -107,3 +109,44 @@ run_id: `w1gate16-00cf97b98f07` (PG16, 2026-12-16T16:20Z),
    (snapshot-хэши воспроизводимы), негативный контроль ×2, негативные
    тесты безопасности 9/9 ×2, slice-verify + 26/26 checksums — артефакты
    `artifacts/pg{16,17}/r1-*`.
+
+
+---
+
+## Финальная актуализация после применения R1-патча — 2026-12-17
+
+**Актуальный проверенный commit:** `474480e444435a3db5f101de1b2de4486e5b296c` (PR #64, ветка `implementation/w-1-database-foundation`).
+**Статус workflow-патча:** APPLIED. Оба файла `.github/workflows/txcore-security-drift.yml` и `.github/workflows/w1-database-foundation.yml` обновлены одним commit `474480e`; подготовленные копии в `artifacts/prepared-ci-fix/r1/` теперь являются архивными доказательствами, а не инструкцией к применению.
+
+### Подтверждение GitHub Actions на точном HEAD
+
+Все **26/26 check runs завершились success**, без failed, skipped или cancelled. Семь workflow-run записей на этом HEAD:
+
+| Workflow | Run | Итог |
+|---|---:|---|
+| W-0.1 Backup / PITR validation | [49939456586](https://github.com/avsuglobov/Var3-Qwen/actions/runs/49939456586) | 10/10 jobs success |
+| W-0.1 Migrations (PG16/PG17) | [49939456638](https://github.com/avsuglobov/Var3-Qwen/actions/runs/49939456638) | 2/2 success |
+| Transactional Core security drift-check | [49939456685](https://github.com/avsuglobov/Var3-Qwen/actions/runs/49939456685) | 2/2 success |
+| W-0.1 L1 Matrix | [49939456578](https://github.com/avsuglobov/Var3-Qwen/actions/runs/49939456578) | 2/2 success |
+| W-1 Database Foundation | [49939456765](https://github.com/avsuglobov/Var3-Qwen/actions/runs/49939456765) | 4/4 success |
+| CI | [49939456591](https://github.com/avsuglobov/Var3-Qwen/actions/runs/49939456591) | 2/2 success |
+| W-1 Database Foundation (push-run) | [49939450001](https://github.com/avsuglobov/Var3-Qwen/actions/runs/49939450001) | 4/4 success |
+
+### Ключевые результаты из job logs
+
+- L1: 264/264 PASS на PostgreSQL 16 и 17; W-1 suite: 38/38 PASS на каждой версии.
+- Drift-check: self-check `0 contract difference(s), 0 SPEC §3.3 difference(s)` на PG16/PG17; обязательный шаг `ALL NEGATIVE DRIFT TESTS PASSED` выполнен на обеих версиях. NEG-DRIFT-01…07, NEG-DRIFT-02b и NEG-DRIFT-HYGIENE отмечены PASS.
+- Миграции и legacy-smoke: оба PostgreSQL matrix legs успешны.
+- WAL continuity parser: 36/36 PASS на PG16 и PG17.
+- Fail-closed monitoring: 9/9 PASS на PG16 и PG17.
+- Cleanup safety: 62/62 PASS на PG16 и PG17.
+- PITR: точечное восстановление по времени и восстановление до последнего WAL прошли; в последнем сценарии подтверждён RPO = 0; логическое восстановление также прошло.
+- Основной CI: Vitest — 95 файлов, 1221 тест успешно; typecheck, lint, eval:ai dry-run, production build и E2E security job завершились успешно.
+
+### Состояние PR и границы приёмки
+
+На момент проверки PR #64 остаётся OPEN, `merged=false`; base/main — `b1dfd3bc5431e779a940dc438a419409eb2093f2`. Main не менялся. PR содержит 24 commits, 58 файлов, +15407/−0. Runtime `web/**` не изменялся; TC-0109 не входит в волну; production-миграции не выполнялись.
+
+**CI verdict: PASS.** Эта актуализация заменяет все более ранние в этом документе формулировки PREPARED — NOT APPLIED / BLOCKED и прогнозы о падении drift-check. Исторические сведения о блокировке R1/R2 оставлены только как история последовательности исправлений.
+
+**W-1 готов к формальной приёмке владельцем.** Этот документ сам по себе не выполняет merge и не означает применение миграций к staging/production. Условия эксплуатации LOGIN-ролей и ручной production drift-check остаются обязательными и описаны в `MIGRATION-RUNBOOK.md` и `DRIFT-CHECK.md`.
