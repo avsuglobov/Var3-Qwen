@@ -603,4 +603,8 @@ function resolvePhase(argv) {
 }
 const phase = PHASES[resolvePhase(process.argv)];
 if (!phase) { console.error("фаза не найдена: " + (resolvePhase(process.argv) ?? "(не указана)")); process.exit(1); }
-phase().catch((e) => { console.error("фаза упала:", e); stopServer(); process.exit(1); });
+// Each phase is a separate Node process in the npm audit chain. Playwright or
+// child-process handles may keep the event loop alive after all phase work is
+// complete, preventing the next phase from starting. All phase artifacts and
+// summaries are written synchronously before the phase promise resolves.
+phase().then(() => process.exit(0)).catch((e) => { console.error("фаза упала:", e); stopServer(); process.exit(1); });
