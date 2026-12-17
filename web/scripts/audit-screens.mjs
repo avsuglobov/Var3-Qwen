@@ -148,11 +148,11 @@ async function newPage(browser, { size = SIZES.d1440, role = "admin", clock = tr
   const ctx = await browser.newContext({ viewport: { width: size[0], height: size[1] }, locale: "ru-RU", timezoneId: "Asia/Tomsk", reducedMotion: "reduce", deviceScaleFactor: 1 });
   const page = await ctx.newPage();
   if (clock) await page.clock.install({ time: FIXED_DATE }); // фиксированные часы (зона — из контекста, Asia/Tomsk)
-  const consoleProblems = [], failed = [];
+  const consoleProblems = [], failed = [], preAuthFailed = [];
   page.on("console", (m) => { if (["error", "warning"].includes(m.type())) consoleProblems.push(m.type() + ": " + m.text().slice(0, 200)); });
   page.on("response", (r) => { if (r.status() >= 400) failed.push(r.status() + " " + new URL(r.url()).pathname); });
   page.on("requestfailed", (r) => failed.push("failed " + new URL(r.url()).pathname));
-  page._audit = { consoleProblems, failed };
+  page._audit = { consoleProblems, failed, preAuthFailed };
   await page.addInitScript(() => { try { localStorage.removeItem("aiws-theme"); } catch {} });
   if (role !== "admin") await loginAs(page, role);
   return page;
@@ -201,7 +201,7 @@ async function collectChecks(page, url) {
   return page.evaluate(async ({ url }) => {
     const vis = (el) => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== "hidden" && s.display !== "none"; };
     const txt = (el) => (el.textContent || "").trim().replace(/\s+/g, " ").slice(0, 90);
-    const out = { url, title: document.title, h1: document.querySelectorAll("h1").length, console: [], overflow: [], smallText: [], truncated: [], imgNoAlt: [], noName: [], tapSmall: [], focusOrder: [] };
+    const out = { url, title: document.title, h1: document.querySelectorAll("h1").length, console: [], failed: [], preAuthFailed: [], overflow: [], smallText: [], truncated: [], imgNoAlt: [], noName: [], tapSmall: [], focusOrder: [] };
     // переполнение
     const body = document.body;
     if (body.scrollWidth > body.clientWidth + 1) out.overflow.push("body " + body.scrollWidth + ">" + body.clientWidth);
@@ -286,6 +286,7 @@ async function shot(page, opts) {
         const checks = await collectChecks(page, page.url());
         checks.console = page._audit.consoleProblems.splice(0);
         checks.failed = page._audit.failed.splice(0);
+        checks.preAuthFailed = page._audit.preAuthFailed.splice(0);
         // полные страницы: >6000px — частями
         const scrollH = await page.evaluate(() => document.documentElement.scrollHeight);
         const files = [];
@@ -325,6 +326,7 @@ export function reportResults(title) {
   const fails = results.filter((r) => !r.ok);
   console.log(`\n${title}: ok=${results.length - fails.length} fail=${fails.length}`);
   for (const f of fails) console.log("  FAIL " + f.name);
+  return fails.length;
 }
 
 export { BASE, OUT, SCR, PAIRS, STATE, SECRETS, PHASE, check, startServer, stopServer, swapData, saveData, api, loadDemo, newBrowser, newPage, setTheme, settle, collectChecks, shot, gotoSection, loginAs, results, rows, SIZES };
