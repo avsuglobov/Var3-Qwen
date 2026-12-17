@@ -136,6 +136,32 @@ describe("волна 2, шаг 7: бронь executeBooking (событие + л
     expect(third.leadCreated).toBe(true);
     expect(third.leadId).not.toBe(first.leadId);
   });
+
+  // Регрессия PR #65 (CI run 49976298900): ID вида ev-<мс base36><3 цифры> имели лишь 900
+  // вариантов на миллисекунду — две брони в одну мс (37% пар в замере) совпадали ID с
+  // вероятностью 1/900, и вторая получала ложный duplicate («Запись ev-mxr2d4zu450 уже
+  // существует»). Замораживаем и мс, и Math.random — точные условия сбоя: брони обязаны
+  // проходить, ID обязаны различаться (случайность теперь из crypto.randomUUID).
+  it("брони в одну и ту же миллисекунду — уникальные ID, ложного duplicate нет", async () => {
+    const realNow = Date.now;
+    const realRandom = Math.random;
+    Date.now = () => 1797481986186; // мс из ID упавшей записи CI: ev-mxr2d4zu450
+    Math.random = () => 0.389; // floor(0.389*900+100) = 450 — суффикс из упавшей записи
+    try {
+      const first = await executeBooking({ date: TOMORROW, time: "10:00", name: "Иван", contact: "+7 999 000-00-00" });
+      const second = await executeBooking({ date: TOMORROW, time: "12:00", name: "Иван", contact: "+7 999 000-00-00", leadId: first.leadId });
+      expect(second.leadCreated).toBe(false);
+      expect(second.leadId).toBe(first.leadId);
+      expect(second.event.id).not.toBe(first.event.id);
+      const third = await executeBooking({ date: TOMORROW, time: "13:00", name: "Иван", contact: "+7 999 000-00-00", leadId: "LD-gone" });
+      expect(third.leadCreated).toBe(true);
+      expect(third.leadId).not.toBe(first.leadId);
+      expect(third.event.id).not.toBe(second.event.id);
+    } finally {
+      Date.now = realNow;
+      Math.random = realRandom;
+    }
+  });
 });
 
 describe("волна 2, шаг 7: инструмент bookSlot (директива в ответе ИИ)", () => {
