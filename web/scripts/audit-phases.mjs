@@ -92,6 +92,7 @@ async function adminSession(page) {
     );
   }
 
+  page._audit.preAuthFailed = page._audit.failed.splice(0);
   const dbgGate = await page.locator("[data-testid=auth-gate]").count();
   const dbgAside = await page.locator("aside").count();
 
