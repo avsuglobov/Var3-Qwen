@@ -236,7 +236,7 @@ def snapshot_databases(conn) -> list[str]:
 
 def snapshot_roles(conn) -> list[str]:
     return sorted(r[0] for r in conn.execute(
-        "SELECT rolname FROM pg_roles WHERE rolname NOT LIKE 'pg\\\\_%' "
+        "SELECT rolname FROM pg_roles WHERE rolname NOT LIKE 'pg\\_%' "
         "ORDER BY 1").fetchall())
 
 
