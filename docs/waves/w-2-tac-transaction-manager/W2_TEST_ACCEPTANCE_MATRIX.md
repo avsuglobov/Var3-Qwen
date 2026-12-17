@@ -140,7 +140,7 @@
 | Rollback с последующим новым запросом | TM-08 (L1: known ROLLBACK → registered) + IMPL-SEC-04 | статус registered, контекст снят clear |
 | Исключение до установки контекста | TM-группа юнитов tx/tm.ts | ROLLBACK; nonce не потреблён (INSERT откатился) |
 | Исключение после установки контекста | TM-группа юнитов + ACT-13 | ROLLBACK; clear-on-return обязателен |
-| Отмена запроса (statement timeout) | IMPL-OPS-05/08; таймауты SPEC §3.3 | 5s/2s/30s |
+| Отмена запроса (statement timeout) | IMPL-OPS-05/08; deployment timeouts из `TRANSACTIONAL_CORE_IMPLEMENTATION_SPEC.md` v1.0.1 §3.3 | 5s/2s/30s |
 | Таймаут | lock_timeout 2 s → 409 busy | TM-группа |
 | Аварийное завершение транзакции | UNX-01…10 (L1) + TM-11 | Unknown COMMIT-протокол |
 
