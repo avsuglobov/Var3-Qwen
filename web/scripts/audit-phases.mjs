@@ -541,15 +541,20 @@ async function phaseP5() {
     await page.locator("[data-testid=auth-submit]").click();
     await page.waitForFunction(() => !document.querySelector("[data-testid=auth-gate]"), null, { timeout: 10000 }).catch(() => {});
     await bootstrapAdmin(undefined, "1555"); // PIN-миграция: право создать админа подтверждает PIN
-    // включение 2FA
-    await page.goto(BASE + "/settings?tab=security", { waitUntil: "networkidle" }).catch(() => {});
-    await page.locator("[data-testid=settings-tab-security]").click().catch(() => {});
-    await page.locator("[data-testid=totp-setup-start]").click().catch(() => {});
-    await page.waitForSelector("[data-testid=totp-secret]", { timeout: 10000 }).catch(() => {});
-    await settle(page);
-    await shot(page, { section: "auth", name: "totp-setup", env: "D", state: "2fa-setup", themes: ["light"] });
-    const secretText = (await page.locator("[data-testid=totp-secret]").innerText().catch(() => "")).trim();
     await page.context().close();
+    // Новый контекст проходит обычный вход администратора: cookie bootstrap-запроса
+    // не переносится между Node fetch и браузером.
+    const securityPage = await newPage(browser2);
+    await adminSession(securityPage);
+    // включение 2FA
+    await securityPage.goto(BASE + "/settings?tab=security", { waitUntil: "networkidle" }).catch(() => {});
+    await securityPage.locator("[data-testid=settings-tab-security]").click().catch(() => {});
+    await securityPage.locator("[data-testid=totp-setup-start]").click().catch(() => {});
+    await securityPage.waitForSelector("[data-testid=totp-secret]", { timeout: 10000 }).catch(() => {});
+    await settle(securityPage);
+    await shot(securityPage, { section: "auth", name: "totp-setup", env: "D", state: "2fa-setup", themes: ["light"] });
+    const secretText = (await securityPage.locator("[data-testid=totp-secret]").innerText().catch(() => "")).trim();
+    await securityPage.context().close();
     // вход с шагом «Код из аутентификатора» + повторно использованный код + блокировка
     const page3 = await newPage(browser2);
     await gotoSection(page3, "overview");
