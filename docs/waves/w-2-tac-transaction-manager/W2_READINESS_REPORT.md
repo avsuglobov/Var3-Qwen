@@ -146,7 +146,8 @@ Migration runner (`migrate.py`: журнал+checksum, advisory-lock, fail-close
 │ │    HMAC-SHA256(hex) побайтово                 ├── operation.ts — register/claim/  │
 │ │    идентично fn_actor_establish               │    receipt/re-arm (SQL-обёртки)   │
 │  ├── keys.ts — keyring key_id→secret          ├── fencing.ts — FOR SHARE на        │
-│ │    deployment-secret; НИКОГДА не              │    tenant_control/workspace_       │
+│ │    ТОЛЬКО в памяти; секрет из                 │    tenant_control/workspace_       │
+│ │    deployment-secret; НИКОГДА не              │    control; generation            │
 │ │    из БД; reload при деплое/ротации           ├── reconciliation.ts — каждые 30 c,│
 │  └── pool-hygiene.ts — перехват                │    батч 50, FOR UPDATE            │
 │ │    release(): app.fn_actor_session_clear()   ├── errors.ts — retryable /         │
@@ -167,7 +168,7 @@ Migration runner (`migrate.py`: журнал+checksum, advisory-lock, fail-close
 │ отзыв retired_at │                            │  fn_actor_session_clear           │
 │ Аудит: runbook   │                            │  GROUP B: operations/receipts/     │
 │ (дата,key_id,    │                            │  inbox|outbox/audit_events         │
-│ checksum, без     │                            │  fencing: generation; RLS 199      │
+│ checksum, без    │                            │  fencing: generation; RLS 199      │
 │ значения секрета)│                            │  политик ENABLE+FORCE ×59; GUC    │
 └──────────────────┘                            │  инертны; контекст → fn_session_* │
                                                 └───────────────────────────────────┘
