@@ -36,6 +36,9 @@ A check whose prerequisites are missing (e.g. PG binaries absent) is reported
 UNAVAILABLE and is NOT counted PASS (fail-closed reporting).
 
 Usage: python3 provision_guard_tests.py [--work-parent DIR]
+The guard work-parent is intentionally RETAINED for inspection. It is never
+recursively deleted by this suite; remove it manually only after reviewing
+its contents and proving that no unowned resources remain.
 Exit codes: 0 — all executed checks PASS; 1 — any FAIL/UNAVAILABLE; 2 — usage.
 """
 from __future__ import annotations
@@ -247,17 +250,37 @@ def dir_digest(path: str) -> str:
 _driver_work_parent = [tempfile.gettempdir()]
 
 
+def retain_guard_work_parent(path: str) -> bool:
+    """Retain the guard workspace; never recursively delete it.
+
+    This directory contains decoys and may contain a run-root left behind by
+    a refused/failed ownership-guard cleanup. The outer test harness has no
+    authority to infer ownership of every descendant, so it must not call
+    shutil.rmtree() here. Retention is deliberate and reported for manual,
+    post-inspection cleanup.
+    """
+    if not os.path.isabs(path) or not os.path.isdir(path):
+        return False
+    print(f"GUARD-WORK-PARENT-RETAINED={path}", flush=True)
+    return True
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(
         description="W-2.1.1a guard tests (corrective assignment §5)")
     ap.add_argument("--work-parent", default=tempfile.gettempdir(),
-                    help="parent directory for every driver run root and "
-                         "decoy of this guard run (isolated; cleaned up)")
+                    help="parent directory for driver run roots and decoys "
+                         "(isolated; retained for inspection)")
     args = ap.parse_args()
 
     t = T()
     work_parent = tempfile.mkdtemp(prefix="w2prov-guard-work.",
                                    dir=args.work_parent)
+    # A synthetic unowned descendant proves that the outer finally block
+    # cannot erase data merely because it lives below our temporary parent.
+    retention_probe = os.path.join(work_parent, "unowned-retention-probe.txt")
+    with open(retention_probe, "x", encoding="utf-8") as probe:
+        probe.write("retain-unless-ownership-is-proven\n")
     _driver_work_parent[0] = work_parent
     avail = pg_available()
     print(f"guard run: work parent {work_parent}; "
@@ -267,7 +290,17 @@ def main() -> int:
     try:
         _run_checks(t, work_parent, avail)
     finally:
-        shutil.rmtree(work_parent, ignore_errors=True)
+        # R-03: never recursively remove this parent. A child may be a
+        # deliberately retained cluster/run-root after guarded teardown
+        # refused to prove ownership. The suite itself has no proof for all
+        # descendants, so preserve the complete workspace for inspection.
+        retained = retain_guard_work_parent(work_parent)
+        probe_intact = (os.path.isfile(retention_probe)
+                        and open(retention_probe, encoding="utf-8").read()
+                        == "retain-unless-ownership-is-proven\n")
+        t.add("GT-11[R-03]", "outer finally retains guard workspace and an "
+              "unowned descendant; no recursive cleanup bypasses inner "
+              "ownership guards", (True, True), (retained, probe_intact))
 
     print(f"\nW-2.1.1a guard suite: {t.passed} PASS / {t.failed} FAIL "
           f"of {len(t.rows)} checks")
