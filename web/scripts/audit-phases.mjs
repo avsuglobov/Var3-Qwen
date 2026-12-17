@@ -30,24 +30,80 @@ async function bootstrapAdmin(setupCode, pin) {
 }
 
 async function adminSession(page) {
-  await page.goto(BASE + "/overview", { waitUntil: "networkidle" }).catch(() => {});
-  // ждём появления либо гейта, либо каркаса (гейт рендерится клиентом, на domcontentloaded его может не быть)
-  // 40с: на холодной VM первый рендер каркаса после старта сервера может превышать 15с
-  // (этап 12: снятые «флаки» P1a «гейта нет» — именно тайминг, не код)
-  await page.waitForSelector("[data-testid=auth-gate], aside", { timeout: 40000 }).catch(() => {});
+  await page.goto(BASE + "/overview", {
+    waitUntil: "networkidle"
+  }).catch(() => {});
+
+  await page.waitForSelector("[data-testid=auth-gate], aside", {
+    timeout: 40000
+  }).catch(() => {});
+
   const gate = page.locator("[data-testid=auth-gate]");
+
   if (await gate.count()) {
     await page.locator("[data-testid=auth-login]").fill(ADMIN.login);
     await page.locator("[data-testid=auth-password]").fill(ADMIN.password);
     await page.locator("[data-testid=auth-submit]").click();
-    await page.waitForFunction(() => !document.querySelector("[data-testid=auth-gate]"), null, { timeout: 10000 });
+
+    await page.waitForFunction(async () => {
+      const response = await fetch("/api/auth/status", {
+        cache: "no-store"
+      }).catch(() => null);
+
+      if (!response?.ok) return false;
+
+      const status = await response.json().catch(() => null);
+
+      return !!status?.unlocked &&
+        (status.mode === "open" ||
+         status.user?.role === "admin");
+    }, null, { timeout: 15000 });
   }
-  await page.locator("aside").first().waitFor({ timeout: 20000 }).catch(() => {});
-  // диагностика этапа 12: стабильный FAIL «гейта нет» — смотрим фактическое состояние
+
+  await page.locator("aside").first().waitFor({
+    timeout: 20000
+  });
+
+  const authStatus = await page.evaluate(async () => {
+    const response = await fetch("/api/auth/status", {
+      cache: "no-store"
+    });
+
+    if (!response.ok) return null;
+
+    return response.json();
+  });
+
+  const authorized = !!authStatus?.unlocked &&
+    (authStatus.mode === "open" ||
+     authStatus.user?.role === "admin");
+
+  check(
+    "сервер подтвердил доступ администратора",
+    authorized,
+    authStatus
+      ? `mode=${authStatus.mode}, unlocked=${authStatus.unlocked}, role=${authStatus.user?.role ?? "none"}`
+      : "auth status недоступен"
+  );
+
+  if (!authorized) {
+    throw new Error(
+      "adminSession: сервер не подтвердил административную сессию"
+    );
+  }
+
   const dbgGate = await page.locator("[data-testid=auth-gate]").count();
   const dbgAside = await page.locator("aside").count();
-  console.log(`  [dbg] gate=${dbgGate} aside=${dbgAside} url=${page.url()}`);
-  try { await page.screenshot({ path: path.join(BASE_DIR(), "dbg-admin-session.png") }); } catch {}
+
+  console.log(
+    `  [dbg] gate=${dbgGate} aside=${dbgAside} authMode=${authStatus.mode} unlocked=${authStatus.unlocked}`
+  );
+
+  try {
+    await page.screenshot({
+      path: path.join(BASE_DIR(), "dbg-admin-session.png")
+    });
+  } catch {}
 }
 
 async function prepareEnvA({ users = true, demo = true } = {}) {
@@ -607,4 +663,8 @@ if (!phase) { console.error("фаза не найдена: " + (resolvePhase(pro
 // child-process handles may keep the event loop alive after all phase work is
 // complete, preventing the next phase from starting. All phase artifacts and
 // summaries are written synchronously before the phase promise resolves.
-phase().then(() => process.exit(0)).catch((e) => { console.error("фаза упала:", e); stopServer(); process.exit(1); });
+phase().then(() => process.exit(0)).catch((e) => {
+  console.error("фаза упала:", e);
+  stopServer();
+  process.exit(1);
+});
