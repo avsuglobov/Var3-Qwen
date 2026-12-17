@@ -53,6 +53,12 @@ D-11 staging PostgreSQL LOGIN-role credentials remain a prerequisite before stag
 
 ## 5. Branch and merge status
 
-At acceptance time, PR #69 is open and unmerged. The implementation branch is three commits behind current `main`; GitHub Actions run #6 tested the synthetic PR merge ref `19a0c6333157e1fff6cebe8c877ab62829b058c7` against current `main` `c369470123b1e9bffaf2330d30291ab84efc68e0`, and GitHub reported the PR mergeable.
+At the time of formal acceptance, PR #69 was open and unmerged. The owner subsequently authorized the merge.
 
-Formal acceptance of W-2.1.1a is **not** an instruction to merge PR #69. Merge remains a separate owner action requiring explicit approval.
+- PR #69: **MERGED** — https://github.com/avsuglobov/Var3-Qwen/pull/69
+- Merge commit: `ea470ad2de3cb564f76adacae588fde49da0fd66`
+- Merge method: merge commit.
+- The accepted implementation and this acceptance record are present in `main`.
+- Staging and production were not accessed or modified by the merge.
+
+This section records the actual post-acceptance repository state. It does not expand the accepted scope beyond W-2.1.1a.
