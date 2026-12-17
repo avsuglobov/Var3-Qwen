@@ -68,7 +68,7 @@
 | `infra/txcore/provision_guard_tests.py` | НОВЫЙ | негативная матрица GT-01…GT-10 + секрет-гигиена артефактов |
 | `docs/…/W2_1_1A_PROVISIONING_ADAPTER.md` | дополнен | §9 модель владения/уникальные каталоги/проверка принадлежности/безопасная очистка/негативные тесты/отказные сценарии; §6.8–6.9, §7 обновлены |
 | `docs/…/W2_1_1A_CORRECTION_REPORT.md` | НОВЫЙ | настоящий отчёт |
-| `.github/workflows/w2-1-1a-provision-matrix.yml` | НОВЫЙ | CI: selftest-guard без PG + матрица PG16/PG17 (PGDG) + guard-тесты на обоих PG |
+| `.github/workflows/w2-1-1a-provision-matrix.yml` | ПОДГОТОВЛЕН, публикация в ветку отклонена GitHub API (403, требуется App scope `workflows`); полное содержимое сохранено в комментарии PR #69 и готово к публикации владельцем | CI: selftest-guard без PG + матрица PG16/PG17 (PGDG) + guard-тесты на обоих PG — см. §6 и §8 |
 
 Проверка сохранности: четыре исходных файла PR #69 присутствуют (`provision_tac_key.py` — без изменений по содержанию, см. diff; `provision_tac_key_tests.py`, `run-provision-matrix.sh`, `W2_1_1A_PROVISIONING_ADAPTER.md` — дополнены).
 
@@ -108,13 +108,15 @@
 
 ## 6. CI (GitHub Actions)
 
-Workflow `.github/workflows/w2-1-1a-provision-matrix.yml` (добавлен этой коррекцией) запускается на pull_request → main, push → `implementation/**` и вручную:
+Подготовлен workflow `.github/workflows/w2-1-1a-provision-matrix.yml`; запускается на pull_request → main, push → `implementation/**` и вручную:
 
 - job `guard-static` — `py_compile` трёх python-файлов + `--selftest-guard` (не требует PG);
 - job `provision-matrix` (matrix PG16, PG17) — установка PostgreSQL 16/17 из PGDG + полный прогон драйвера `--only <ver>`;
 - job `guard-db` — полная негативная матрица GT-01…GT-10 на обоих PG.
 
-Идентификаторы CI-прогонов: см. §8 (заполняется фактическими run ID после публикации коммита; отчёты о прогонах доступны в PR #69 checks).
+**Статус публикации (честно):** запись файла в ветку через текущую интеграцию отклонена GitHub API с `403 Resource not accessible by integration` на `POST /git/trees` — GitHub требует у App/OAuth scope **`workflows`** для записи в `.github/workflows/` (все остальные файлы коррекции публикуются этим же токеном без ошибок). Файл в ветку НЕ добавлен; его полное содержимое (116 строк, YAML-валидность проверена `yaml.safe_load`) сохранено дословно в комментарии PR #69 — [issuecomment-7810496420](https://github.com/avsuglobov/Var3-Qwen/pull/69#issuecomment-7810496420) — для публикации владельцем вручную (`git add .github/workflows/w2-1-1a-provision-matrix.yml`) или после расширения scope интеграции. До публикации этого файла прогоны коррекционной матрицы в CI не выполняются; существующие workflow репозитория (ci.yml и др.) на PR #69 проходят независимо — см. checks PR #69.
+
+Идентификаторы CI-прогонов существующих workflow: см. checks PR #69; отчёт не дублирует их вручную, чтобы не расходиться с фактическими данными GitHub.
 
 ## 7. Подтверждение неизменности `main`
 
@@ -131,9 +133,11 @@ Workflow `.github/workflows/w2-1-1a-provision-matrix.yml` (добавлен эт
   - `0887ee0c492446a720530cb942bb944a69c899a6`, `ccb12b930198e0a62ad1b56b4c1446a254eb6ed5` — промежуточные правки аргумента PID при публикации;
   - `758655c63ef8ef019efae2dc505742e4e3d657c5` — драйвер: PID в манифесте через переменную (финальная версия драйвера; сверена байт-в-байт с локально проверенной);
   - `476b5517f3fa828267f39cdf3051cc920106842b`, `e460913a253da7a24aeb03b70f862d50940af7ce` — R-02: сьют (правка экранирования фильтра системных ролей `pg\_%`; финальная версия сьюта сверена байт-в-байт);
-  - `e5d0549cef2000989b18456c2cf9b7a254049026` — guard-матрица GT-01…GT-10 + секрет-гигиена (финальная версия сверена байт-в-байт).
+  - `e5d0549cef2000989b18456c2cf9b7a254049026` — guard-матрица GT-01…GT-10 + секрет-гигиена (финальная версия сверена байт-в-байт);
+  - `d13d9083216b072e9beb601fae986c9fe1abe738` — настоящий отчёт;
+  - `56eb806518de7e84c21e4f496671d8aaea382418` — документ adapter'а (§9 модель владения; сверен байт-в-байт).
 - **Сверка сохранности:** после каждой публикации выполнялось сравнение `git diff <remote> -- <file>` / побайтовое сравнение — расхождений между локально проверенными и опубликованными версиями нет.
-- **CI run IDs:** прогоны workflow `W-2.1.1a provisioning adapter matrix (PG16/PG17, R-01/R-02)` видны в checks PR #69 (планируемая публикация workflow-файла — в составе этой коррекции; идентификаторы прогонов фиксируются в checks, отчёт не дублирует их вручную, чтобы не расходиться с фактическими данными GitHub).
+- **CI workflow:** подготовлен, публикация отклонена scope-ограничением GitHub (см. §6); содержимое — в комментарии PR #69 [issuecomment-7810496420](https://github.com/avsuglobov/Var3-Qwen/pull/69#issuecomment-7810496420).
 
 ## 9. Оставшиеся ограничения
 
