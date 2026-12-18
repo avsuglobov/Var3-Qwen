@@ -16,13 +16,13 @@ async function bootstrapAdmin(setupCode, pin) {
   const body = { login: ADMIN.login, password: ADMIN.password, password2: ADMIN.password };
   if (setupCode) body.setupCode = setupCode;
   if (pin) body.pin = pin;
-  let r = await fetch(BASE + "/api/auth/bootstrap", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  let r = await fetch(BASE + "/api/auth/bootstrap", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(20_000) });
   if (r.status === 400 && !setupCode && !pin) {
     // production-сервер пишет одноразовый .data/setup-token при старте — берём его (это «код из консоли»)
     const code = readSetupCodeFromLog();
     if (code) {
       body.setupCode = code;
-      r = await fetch(BASE + "/api/auth/bootstrap", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+      r = await fetch(BASE + "/api/auth/bootstrap", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(20_000) });
     }
   }
   if (!r.ok) throw new Error("bootstrap → " + r.status + " " + (await r.text()).slice(0, 120));
@@ -51,12 +51,19 @@ async function adminSession(page) {
 }
 
 async function prepareEnvA({ users = true, demo = true } = {}) {
+  console.log(`  подготовка среды: demo=${demo}, users=${users}`);
   swapData(null);
+  console.log("  запуск тестового сервера");
   await startServer();
+  console.log("  сервер запущен, создание администратора");
   const cookie = await bootstrapAdmin();
-  if (demo) { const r = await fetch(BASE + "/api/data/demo", { method: "POST", headers: { cookie } }); if (!r.ok) throw new Error("demo → " + r.status); }
+  console.log("  администратор создан");
+  if (demo) {
+    const r = await fetch(BASE + "/api/data/demo", { method: "POST", headers: { cookie }, signal: AbortSignal.timeout(20_000) });
+    if (!r.ok) throw new Error("demo → " + r.status);
+  }
   if (users) for (const [login, role] of [["manager1", "manager"], ["viewer1", "viewer"]]) {
-    const r = await fetch(BASE + "/api/auth/users", { method: "POST", headers: { "content-type": "application/json", cookie }, body: JSON.stringify({ login, password: "Password123", password2: "Password123", role }) });
+    const r = await fetch(BASE + "/api/auth/users", { method: "POST", headers: { "content-type": "application/json", cookie }, body: JSON.stringify({ login, password: "Password123", password2: "Password123", role }), signal: AbortSignal.timeout(20_000) });
     if (r.status !== 201 && r.status !== 409) throw new Error("users " + login + " → " + r.status);
   }
   check(`среда подготовлена (demo=${demo}, users=${users})`, true);
@@ -180,6 +187,7 @@ async function emptySubmitValidate(page, submitName) {
 }
 
 async function phaseP2() {
+  console.log("=== Фаза P2: начало ===");
   swapData(ENV.A);
   await startServer();
   const browser = await newBrowser();
@@ -317,6 +325,7 @@ async function phaseP2() {
 
 /* ---------- P3: 1024 и 390 для ключевых экранов ---------- */
 async function phaseP3() {
+  console.log("=== Фаза P3: начало ===");
   swapData(ENV.A);
   await startServer();
   const browser = await newBrowser();
@@ -336,6 +345,7 @@ async function phaseP3() {
 
 /* ---------- P4: роли manager и viewer + попытки запрещённых URL ---------- */
 async function phaseP4() {
+  console.log("=== Фаза P4: начало ===");
   swapData(ENV.A);
   await startServer();
   const browser = await newBrowser();
@@ -392,6 +402,7 @@ async function writePinBlock(pin = "1555") {
 function ROOT_DATA() { return path.resolve(path.dirname(new URL(import.meta.url).pathname), ".."); }
 
 async function phaseP5() {
+  console.log("=== Фаза P5: начало ===");
   // --- оплаты: среда A с тестовыми реквизитами и счетами в трёх статусах
   swapData(ENV.A);
   await startServer();
@@ -552,6 +563,7 @@ function readSetupCodeFromLog() {
 }
 
 async function phaseP1a() {
+  console.log("=== Фаза P1a: начало ===");
   // Свежий клон не имеет сохранённой среды A (раньше: «среда A не сохранена — запустите p1»,
   // а p1 целиком не помещается в таймаут-бюджет) — готовим среду A на месте, как это делает p1.
   // Всегда свежая среда A: старый снимок мог быть снят на другом билде (этап 12: прогон
@@ -575,6 +587,7 @@ async function phaseP1a() {
 /* P1b — вторая половина P1 (среда B, пустые состояния) отдельным запуском: p1 целиком
    не помещается в таймаут-бюджет, разбивка p1a/p1b ничего не меняет по покрытию. */
 async function phaseP1b() {
+  console.log("=== Фаза P1b: начало ===");
   await prepareEnvA({ users: false, demo: false });
   saveData(ENV.B);
   const browser = await newBrowser();
