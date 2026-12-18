@@ -285,7 +285,7 @@ async function takeRedactedScreenshot(page, options) {
     [data-testid="billing-qr-link"],
     [data-testid="billing-payments-secret"],
     [data-testid="billing-payments-webhook"] {
-      filter: blur(12px) !important;
+      visibility: hidden !important;
       user-select: none !important;
     }
     [data-testid="billing-qr-img"] { visibility: hidden !important; }
@@ -337,6 +337,7 @@ async function shot(page, opts) {
       } catch (e) {
         results.push({ name: "shot " + tag, ok: false });
         rows.push({ nn: NN, section, name, tag, files: [], theme, size: sizeKey, role, env, state: opts.state || "default", modal, error: String(e).slice(0, 200) });
+        writeFileSync(path.join(STATE, "manifest-live.json"), JSON.stringify(rows, null, 1));
         console.log(`  SKIP ${tag}: ${String(e).slice(0, 120)}`);
       }
     }
