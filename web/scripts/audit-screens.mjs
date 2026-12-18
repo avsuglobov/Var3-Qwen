@@ -111,13 +111,24 @@ function tailServerLogSafe(max = 30) {
   return safeLogLines(serverLog.join("").split(/\r?\n/).filter(Boolean), max);
 }
 async function waitReady() {
-  for (let i = 0; i < 160; i++) {
-    try { const r = await fetch(BASE + "/overview"); if (r.ok) return; } catch {}
+  const deadline = Date.now() + 90_000;
+  let attempt = 0;
+  while (Date.now() < deadline) {
+    attempt += 1;
+    try {
+      const r = await fetch(BASE + "/overview", { signal: AbortSignal.timeout(5_000) });
+      if (r.ok) {
+        console.log(`  сервер готов после ${attempt} проверок`);
+        return;
+      }
+    } catch (error) {
+      if (attempt % 10 === 0) console.log(`  ожидание сервера: попытка ${attempt} (${error?.name || "ошибка"})`);
+    }
     await new Promise((r) => setTimeout(r, 500));
   }
   const tail = tailServerLogSafe(30);
   if (tail.length) console.error("Последние строки лога сервера (чувствительные строки скрыты):\n" + tail.join("\n"));
-  throw new Error("сервер не поднялся");
+  throw new Error("сервер не поднялся за 90 секунд");
 }
 
 /* ---------- окружения .data ---------- */
@@ -266,6 +277,26 @@ const TRANSLIT = { а:"a",б:"b",в:"v",г:"g",д:"d",е:"e",ё:"e",ж:"zh",з:"
 function slugify(name) {
   return name.toLowerCase().split("").map((ch) => TRANSLIT[ch] ?? ch).join("").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "screen";
 }
+async function takeRedactedScreenshot(page, options) {
+  // Не включаем в артефакты аудита TOTP seed/URI, платёжные QR и токенизированные ссылки.
+  const style = await page.addStyleTag({ content: `
+    [data-testid="totp-uri"],
+    [data-testid="totp-secret"],
+    [data-testid="billing-qr-link"],
+    [data-testid="billing-payments-secret"],
+    [data-testid="billing-payments-webhook"] {
+      filter: blur(12px) !important;
+      user-select: none !important;
+    }
+    [data-testid="billing-qr-img"] { visibility: hidden !important; }
+  ` });
+  try {
+    await page.screenshot(options);
+  } finally {
+    await style.evaluate((el) => el.remove()).catch(() => {});
+  }
+}
+
 async function shot(page, opts) {
   const { section, name, env, role = "admin", sizes = ["d1440"], themes = ["light", "dark"], modal = false, action } = opts;
   for (const sizeKey of sizes) {
@@ -292,14 +323,16 @@ async function shot(page, opts) {
           const parts = Math.ceil(scrollH / 6000);
           for (let p = 0; p < parts; p++) {
             const f = file.replace(".png", `-part${p + 1}.png`);
-            await page.screenshot({ path: f, clip: { x: 0, y: p * 6000, width: vw, height: Math.min(6000, scrollH - p * 6000) }, fullPage: false });
+            await takeRedactedScreenshot(page, { path: f, clip: { x: 0, y: p * 6000, width: vw, height: Math.min(6000, scrollH - p * 6000) }, fullPage: false });
             files.push(f);
           }
         } else {
-          await page.screenshot({ path: file, fullPage: !modal });
+          await takeRedactedScreenshot(page, { path: file, fullPage: !modal });
           files.push(file);
         }
         rows.push({ nn: NN, section, name, tag, files: files.map((f) => path.relative(OUT, f)), theme, size: sizeKey, role, env, state: opts.state || "default", modal, ...checks });
+        // Checkpoint после каждого кадра: при таймауте фазы уже снятые изображения остаются описанными в manifest-live.json.
+        writeFileSync(path.join(STATE, "manifest-live.json"), JSON.stringify(rows, null, 1));
         console.log(`  shot ${tag}`);
       } catch (e) {
         results.push({ name: "shot " + tag, ok: false });
