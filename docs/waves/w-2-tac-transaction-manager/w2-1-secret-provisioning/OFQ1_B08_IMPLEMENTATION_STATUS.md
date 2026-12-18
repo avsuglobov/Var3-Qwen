@@ -62,3 +62,33 @@ The workflow is intended to run the integration suite against disposable Postgre
 5. Implement a production-capable target verifier/audit/hold adapter only after the actual platform and trust contracts are selected and independently reviewed.
 
 Passing CI on this increment does not close B-03/B-04/B-06/B-07, does not authorize staging/production, and does not authorize PR merge.
+
+## 6. Increment 2 — pure execution lifecycle gate
+
+Added:
+- `infra/txcore/ofq1_execution_gate.py` — pure, side-effect-free state machine enforcing the documented lifecycle order.
+- `infra/txcore/ofq1_execution_gate_tests.py` — adversarial tests for out-of-order transitions, exact backend-session binding, role-switch rejection, durable INTENT/STARTED ordering, uncertain COMMIT, reconnect, and hold retention.
+- The OFQ-1 CI job now compiles the lifecycle gate and runs its pure tests before the disposable PostgreSQL preflight tests.
+
+The gate deliberately does not implement a cryptographic verifier or claim that an attestation is authentic. It only compares an already-verified attestation binding to the observed backend facts supplied by its caller. The trust adapter that establishes that authenticity remains unimplemented and mandatory.
+
+Important safety behavior:
+- No transition reaches mutation unless release, one-time approval, backend authentication, target binding, journal verification, preconditions, durable INTENT acknowledgement, transaction open, and durable STARTED acknowledgement have occurred in order.
+- An uncertain COMMIT moves the attempt to `UNKNOWN` and activates a hold.
+- A reconnect cannot inherit the prior backend binding or authorize a retry.
+- A terminal audit acknowledgement does not itself release the hold. Hold release remains an external owner-controlled action and is not implemented here.
+- The gate is not wired to a database executor. No DDL or journal writes are performed.
+
+## 7. Remaining implementation blockers
+
+The transaction executor remains intentionally absent pending the unresolved contracts recorded in B-03/B-02:
+- independently verified signed target attestation and actual backend binding;
+- selected journal schema/bootstrap/owner/grants contract;
+- selected privilege model (Model A or Model B);
+- durable external audit API with idempotent event IDs and authenticated acknowledgements;
+- approval authority, replay prevention and separation of duties;
+- authoritative HA primary/fencing/timeline contract for reconciliation;
+- hold authority and independent release process;
+- measured timeout limits and owner-approved defaults.
+
+The new gate is a testable lifecycle guard, not a production-ready transaction manager. CI results must be checked on the exact final commit before this increment is accepted.
