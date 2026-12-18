@@ -92,3 +92,22 @@ The transaction executor remains intentionally absent pending the unresolved con
 - measured timeout limits and owner-approved defaults.
 
 The new gate is a testable lifecycle guard, not a production-ready transaction manager. CI results must be checked on the exact final commit before this increment is accepted.
+
+## 8. Increment 3 — trust-service contracts and deny-by-default adapters
+
+Added:
+- `infra/txcore/ofq1_trust_contracts.py`
+- `infra/txcore/ofq1_trust_contracts_tests.py`
+
+The module defines typed contracts for:
+- signed target-attestation verification against observed backend-session facts;
+- one-time approval consumption bound to operation/version/target/checksum;
+- durable authenticated external audit acknowledgements;
+- external execution-hold acquisition/retention;
+- exact corrective-journal physical-contract verification.
+
+Every concrete adapter currently available is deliberately deny-by-default and raises `TrustUnavailable`. No local stub, DSN label, environment variable or synthetic CI implementation can satisfy a production trust gate. Audit acknowledgement validation requires the expected event type, non-empty event ID, durable persistence and authenticated acknowledgement.
+
+The CI workflow compiles these modules and runs their negative tests alongside the lifecycle-gate tests.
+
+No concrete cryptographic verifier, approval backend, external audit transport, hold provider or journal bootstrap has been selected or implemented. The interfaces are not evidence that these services exist. The transaction executor remains blocked from safe implementation until the physical journal and privilege/ownership contract are finalized. No SQL DDL, database connection, staging or production operation was added.
