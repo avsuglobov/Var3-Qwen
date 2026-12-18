@@ -243,13 +243,17 @@ async function phaseP2() {
   await settle(page);
   await shot(page, { section: "shell", name: "menu-create-dropdown", env: "A", modal: true, state: "dropdown" });
   await page.keyboard.press("Escape").catch(() => {});
-  await page.locator("[data-testid=nav-profile], aside button:has-text('admin'), aside button:has-text('Настроить меню')").first().click().catch(() => {});
+  await page.locator('[data-testid="nav-avatar-menu"]').click();
+  await page.locator('[data-testid="nav-personal-edit-menu"]').waitFor({ state: "visible", timeout: 5000 });
   await settle(page);
   await shot(page, { section: "shell", name: "menu-profile", env: "A", modal: true, state: "dropdown" });
   await page.keyboard.press("Escape").catch(() => {});
-  await page.locator("header button[aria-label='Центр уведомлений']").first().click().catch(() => {});
+  const bellButton = page.locator('[data-testid="bell-button"]');
+  await bellButton.waitFor({ state: "visible", timeout: 5000 });
+  await bellButton.click();
+  await page.locator('[data-testid="bell-panel"]').waitFor({ state: "visible", timeout: 5000 });
   await settle(page);
-  await shot(page, { section: "shell", name: "notifications-panel", env: "A", modal: true, state: "panel", expectVisible: ["[data-testid=bell-panel]"] });
+  await shot(page, { section: "shell", name: "notifications-panel", env: "A", modal: true, state: "panel", expectVisible: ['[data-testid="bell-panel"]'] });
   await page.keyboard.press("Escape").catch(() => {});
   await page.keyboard.press("ControlOrMeta+k");
   await settle(page);
@@ -259,12 +263,15 @@ async function phaseP2() {
   await page.keyboard.press("Escape").catch(() => {});
   // --- режим «Настроить меню» до/после; свёрнутый сайдбар; мобильная шторка
   await gotoSection(page, "overview");
-  await page.getByRole("button", { name: "Настроить меню" }).click().catch(() => {});
+  await page.locator('[data-testid="nav-personal-edit-menu"]').click();
+  await page.locator('nav[aria-label="Редактирование меню"]').waitFor({ state: "visible", timeout: 5000 });
   await settle(page);
   await shot(page, { section: "shell", name: "nav-edit-before", env: "A", state: "nav-edit", expectVisible: ['nav[aria-label="Редактирование меню"]'] });
-  await page.getByRole("button", { name: /Переименовать/ }).first().click().catch(() => {});
-  await page.locator("input").first().fill("Заказчики").catch(() => {});
-  await page.keyboard.press("Enter").catch(() => {});
+  await page.locator('button[aria-label^="Переименовать:"]').first().click();
+  const groupNameInput = page.locator('input[aria-label="Название группы"]');
+  await groupNameInput.waitFor({ state: "visible", timeout: 5000 });
+  await groupNameInput.fill("Заказчики");
+  await groupNameInput.press("Enter");
   await settle(page);
   await shot(page, { section: "shell", name: "nav-edit-after-rename", env: "A", state: "nav-edit", expectVisible: ['nav[aria-label="Редактирование меню"]'] });
   await page.getByRole("button", { name: "Готово" }).click().catch(() => {});
@@ -475,14 +482,17 @@ async function phaseP5() {
   await startServer({ setupCode: true });
   const setupCode = readSetupCodeFromLog();
   check("код установки получен из консоли/файла", !!setupCode, setupCode ? "ок" : "не найден");
+  if (!setupCode) throw new Error("код установки не найден в изолированном каталоге данных или безопасной части лога");
   const browser2 = await newBrowser();
   {
     const page = await newPage(browser2);
     await page.goto(BASE + "/settings?tab=roles", { waitUntil: "networkidle" }).catch(() => {});
     await settle(page);
     await shot(page, { section: "auth", name: "first-run-bootstrap-form", env: "D", state: "first-run", themes: ["light"], expectVisible: ['[data-testid=auth-gate]', '[data-testid=setup-code]'] });
-    if (setupCode) await page.locator("[data-testid=setup-code]").fill(setupCode).catch(() => {});
-    await shot(page, { section: "auth", name: "first-run-bootstrap-code-filled", env: "D", state: "first-run", themes: ["light"] });
+    const setupCodeInput = page.locator('[data-testid="setup-code"]');
+    await setupCodeInput.fill(setupCode);
+    check("код установки заполнен в форме первого запуска", (await setupCodeInput.inputValue()) === setupCode);
+    await shot(page, { section: "auth", name: "first-run-bootstrap-code-filled", env: "D", state: "first-run", themes: ["light"], expectVisible: ['[data-testid="auth-gate"]', '[data-testid="setup-code"]'] });
     await page.context().close();
   }
   // --- экран входа, 2FA, блокировка, повторно использованный код (PIN-миграция как в system.check)
@@ -506,11 +516,21 @@ async function phaseP5() {
     // включение 2FA
     await page.goto(BASE + "/settings?tab=security", { waitUntil: "networkidle" }).catch(() => {});
     await page.locator("[data-testid=settings-tab-security]").click().catch(() => {});
-    await page.locator("[data-testid=totp-setup-start]").click().catch(() => {});
+    await page.locator("[data-testid=totp-setup-start]").click();
     await page.locator("[data-testid=totp-setup]").waitFor({ state: "visible", timeout: 10000 });
     await settle(page);
     await shot(page, { section: "auth", name: "totp-setup", env: "D", state: "2fa-setup", themes: ["light"], expectVisible: ["[data-testid=totp-setup]", "[data-testid=totp-secret]"] });
-    const secretText = (await page.locator("[data-testid=totp-secret]").innerText().catch(() => "")).trim();
+    const secretText = (await page.locator("[data-testid=totp-secret]").innerText()).trim();
+    check("секрет TOTP получен и имеет ожидаемый формат", /^[A-Z2-7]{32}$/.test(secretText));
+    if (!/^[A-Z2-7]{32}$/.test(secretText)) throw new Error("не получен корректный секрет TOTP");
+    // Настройка только создаёт pending-секрет: для активации нужно подтвердить свежим кодом.
+    const enrollmentCode = totpNow(secretText);
+    await page.locator('[data-testid="totp-enable-code"]').fill(enrollmentCode);
+    await page.locator('[data-testid="totp-enable-submit"]').click();
+    await page.locator('[data-testid="totp-enabled-note"]').waitFor({ state: "visible", timeout: 10000 });
+    const totpEnabled = await page.evaluate(async () => (await (await fetch("/api/auth/totp")).json()).enabled === true);
+    check("2FA включена после подтверждения TOTP-кода", totpEnabled);
+    if (!totpEnabled) throw new Error("сервер не подтвердил включение 2FA");
     await page.context().close();
     // вход с шагом «Код из аутентификатора» + повторно использованный код + блокировка
     const page3 = await newPage(browser2);
@@ -556,12 +576,9 @@ async function phaseP5() {
   await browser2.close();
   stopServer();
   reportResults("P5");
-  /* Этап 5: phaseP5 завершал работу, но процесс не выходил (незакрытые хендлы сервера/браузера
-     держали event loop — вся цепочка npm run audit:screens зависала после p5, до post-шага дело
-     не доходило). Манифесты к этому моменту записаны (flushRows), поэтому выход явный.
-     Известный FAIL «2FA-секрет не получен» — ограничение скрипта (снимки totp-code-reused/
-     login-lockout не снимались и в исходном аудите); не блокируем цепочку. */
-  process.exit(0);
+  // P5 — полноценная приёмочная фаза: любые проваленные проверки/снимки должны завершать её
+  // ненулевым кодом, чтобы финальный gate не принимал частичный сценарий за успех.
+  process.exit(results.some((result) => !result.ok) ? 1 : 0);
 }
 
 function readSetupCodeFromLog() {
