@@ -15,7 +15,11 @@
 | B-05 | Duplicate remediation | Owner-approved controlled procedure | No automatic mutation; backup, approval, execution, witness and verification defined | OPEN |
 | B-06 | Independent security review | Sanitized report | No unresolved critical/high findings; residual risk accepted | OPEN |
 | B-07 | Test acceptance | PG16/PG17 test matrix and run artifacts | All required tests pass on exact implementation HEAD | NOT STARTED |
-| B-08 | Owner implementation authorization | Explicit approval referencing exact PR/scope | Separate written authorization after design/review gates | NOT GRANTED |\n| R-01 | Journal uniqueness scope | Explicit composite idempotency key or per-target journal justification | Target/operation/version uniqueness and checksum mismatch behavior specified | OPEN |\n| R-02 | Executor attribution | Session identity capture specification | session_user and current_user captured where role switching is possible; caller spoofing prevented | OPEN |\n| R-03 | Advisory-lock contract | Deterministic namespace/key, lock order and timeout spec, or explicit removal | No ambiguous optional lock behavior; table lock remains correctness boundary | OPEN |\n| R-04 | Trusted target identity | Trust-anchor and target-binding protocol + negative-test plan | Caller cannot substitute environment label/DSN/target; independent reviewer accepts | OPEN |
+| B-08 | Owner implementation authorization | Explicit approval referencing exact PR/scope | Separate written authorization after design/review gates | NOT GRANTED |
+| R-01 | Journal uniqueness scope | Explicit composite idempotency key or per-target journal justification | Target/operation/version uniqueness and checksum mismatch behavior specified | OPEN |
+| R-02 | Executor attribution | Session identity capture specification | session_user and current_user captured where role switching is possible; caller spoofing prevented | OPEN |
+| R-03 | Advisory-lock contract | Deterministic namespace/key, lock order and timeout spec, or explicit removal | No ambiguous optional lock behavior; table lock remains correctness boundary | OPEN |
+| R-04 | Trusted target identity | Trust-anchor and target-binding protocol + negative-test plan | Caller cannot substitute environment label/DSN/target; independent reviewer accepts | OPEN |
 
 ## 2. Evidence and repository policy
 
@@ -40,11 +44,16 @@ The owner-controlled secure evidence store is authoritative for sensitive operat
 4. Data owner prepares B-05; no duplicate row is changed before separate approval.
 5. Independent reviewer completes B-06 against a pinned commit.
 6. Test plan is finalized (B-07) before implementation.
-7. Close R-01…R-04 in the runner/journal design and test plan; independent reviewer accepts each finding.\n8. Owner explicitly authorizes implementation scope (B-08).
+7. Close R-01…R-04 in the runner/journal design and test plan; independent reviewer accepts each finding.
+8. Owner explicitly authorizes implementation scope (B-08).
 
 Stop if target topology is ambiguous, journal/runner ownership is unresolved, duplicate active rows exist without approved remediation, a timeout outcome is ambiguous, an index is invalid/mismatched, or independent review has unresolved critical/high findings.
 
-## 4. Review findings R-01…R-04\n\nThe independent review of PR #73 recorded four additional mandatory pre-implementation gates. Detailed requirements are in `OFQ1_CORRECTIVE_WAVE_RUNNER_AND_JOURNAL_DESIGN.md` §9. All remain OPEN: R-01 journal uniqueness scope; R-02 authenticated executor attribution; R-03 advisory-lock contract (if used); R-04 trusted target identity (P1). These findings do not block merging the documentation-only package, but they block implementation readiness.\n\n## 5. Explicit non-authorization
+## 4. Review findings R-01…R-04
+
+The independent review of PR #73 recorded four additional mandatory pre-implementation gates. Detailed requirements are in `OFQ1_CORRECTIVE_WAVE_RUNNER_AND_JOURNAL_DESIGN.md` §9. All remain OPEN: R-01 journal uniqueness scope; R-02 authenticated executor attribution; R-03 advisory-lock contract (if used); R-04 trusted target identity (P1). These findings do not block merging the documentation-only package, but they block implementation readiness.
+
+## 5. Explicit non-authorization
 
 This tracker does not authorize:
 - implementation of SQL, DDL, runner, journal or CI workflow;
