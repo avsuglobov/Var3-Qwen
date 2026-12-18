@@ -47,7 +47,7 @@ const AUDIT_MASTER_KEY = "a".repeat(64);
 function startServer({ setupCode = false } = {}) {
   // Аудит всегда использует собственный каталог web/.data: окружение CI не должно
   // подменять его внешним/сохранённым AIWS_DATA_DIR, иначе «чистая установка» не чистая.
-  const env = { ...process.env, NEXT_TELEMETRY_DISABLED: "1", PORT: String(PORT), AIWS_DEBUG: "1", AIWS_MASTER_KEY: AUDIT_MASTER_KEY, AIWS_DATA_DIR: path.join(ROOT, ".data") };
+  const env = { ...process.env, NEXT_TELEMETRY_DISABLED: "1", PORT: String(PORT), AIWS_DEBUG: "1", AIWS_ALLOW_OPEN_MODE: "1", AIWS_MASTER_KEY: AUDIT_MASTER_KEY, AIWS_DATA_DIR: path.join(ROOT, ".data") };
   env.AIWS_REQUIRE_SETUP_CODE = setupCode ? "1" : "0";
   server = spawn(process.execPath, [createRequire(path.join(ROOT, "package.json")).resolve("next/dist/bin/next"), "start", "-p", String(PORT)], { stdio: ["ignore", "pipe", "pipe"], env, cwd: ROOT });
   server.stdout.on("data", (d) => { serverLog.push(String(d)); });
