@@ -109,6 +109,11 @@ export function safeLogLines(rawLines, max = 30) {
 function tailServerLogSafe(max = 30) {
   return safeLogLines(serverLog.join("").split(/\r?\n/).filter(Boolean), max);
 }
+/* Extract the one-time setup code only for the in-process audit; never print it. */
+export function readSetupCodeFromServerLog() {
+  const match = serverLog.join("").match(/\\[setup\\] Код установки для создания первого администратора:\\s*([A-HJ-KM-NP-Z2-9]{4}-[A-HJ-KM-NP-Z2-9]{4})/);
+  return match?.[1] ?? null;
+}
 async function waitReady() {
   for (let i = 0; i < 160; i++) {
     try { const r = await fetch(BASE + "/overview"); if (r.ok) return; } catch {}
@@ -329,4 +334,4 @@ export function reportResults(title) {
   return fails.length;
 }
 
-export { BASE, OUT, SCR, PAIRS, STATE, SECRETS, PHASE, check, startServer, stopServer, swapData, saveData, api, loadDemo, newBrowser, newPage, setTheme, settle, collectChecks, shot, gotoSection, loginAs, results, rows, SIZES };
+export { BASE, OUT, SCR, PAIRS, STATE, SECRETS, PHASE, check, startServer, stopServer, swapData, saveData, api, loadDemo, newBrowser, newPage, setTheme, settle, collectChecks, shot, gotoSection, loginAs, readSetupCodeFromServerLog, results, rows, SIZES };
