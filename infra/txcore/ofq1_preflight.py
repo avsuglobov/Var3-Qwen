@@ -57,7 +57,10 @@ SELECT ns.nspname,
        i.indisready,
        i.indislive,
        pg_get_indexdef(i.indexrelid),
-       pg_get_expr(i.indpred, i.indrelid)
+       pg_get_expr(i.indpred, i.indrelid),
+       i.indnatts,
+       i.indnkeyatts,
+       pg_get_indexdef(i.indexrelid, 1, true)
   FROM pg_index i
   JOIN pg_class idx ON idx.oid = i.indexrelid
   JOIN pg_class tbl ON tbl.oid = i.indrelid
@@ -158,6 +161,9 @@ class IndexFacts:
     live: bool
     definition: str
     predicate: str | None
+    attribute_count: int
+    key_attribute_count: int
+    key_expression: str
 
 
 @dataclass(frozen=True)
@@ -184,6 +190,12 @@ class PreflightReport:
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
+
+
+def _normalize_expression(value: str | None) -> str:
+    if value is None:
+        return ""
+    return "".join(ch for ch in value.lower() if ch not in " \\t\\r\\n()\\\"")
 
 
 def _relation(cursor, schema: str, name: str) -> RelationFacts | None:
@@ -292,6 +304,11 @@ def inspect_connection(connection) -> PreflightReport:
                     or journal.rewrite_rule_count
                 ):
                     findings.append("CORRECTIVE_JOURNAL_OBJECT_DRIFT")
+                # The physical journal schema, owner role and grants have not
+                # yet been finalized by B-03. Report this explicitly instead
+                # of treating the presence of a relation as acceptance.
+                findings.append("CORRECTIVE_JOURNAL_SCHEMA_CONTRACT_NOT_FINALIZED")
+                findings.append("CORRECTIVE_JOURNAL_OWNER_AND_GRANTS_NOT_VERIFIED")
 
             if session.major_version not in (16, 17):
                 findings.append("UNSUPPORTED_POSTGRES_MAJOR_VERSION")
