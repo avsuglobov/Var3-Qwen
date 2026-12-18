@@ -217,11 +217,42 @@ Run applicable tests against disposable PostgreSQL 16/17 and simulated routing/c
 
 ## 12. Operational state machine and stop behavior
 
-Future runner state sequence:
+Future runner state sequence (the sequence is normative; branch outcomes below are part of the state machine):
 
-UNINITIALIZED → RELEASE_VERIFIED → APPROVAL_VERIFIED → TARGET_BOUND → SESSION_AUTHENTICATED → JOURNAL_VERIFIED → PRECONDITIONS_VERIFIED → LOCKED → MUTATION → COMMIT_CONFIRMED → POSTCHECK_CONFIRMED.
+UNINITIALIZED
+→ RELEASE_VERIFIED
+→ APPROVAL_VERIFIED
+→ TARGET_ROUTE_RESOLVED
+→ SESSION_AUTHENTICATED
+→ TARGET_BOUND
+→ JOURNAL_VERIFIED
+→ PRECONDITIONS_VERIFIED
+→ EXECUTION_INTENT_ACKED
+→ MUTATION_TRANSACTION_OPENED
+→ EXECUTION_STARTED_ACKED
+→ LOCKED
+→ MUTATION
+→ COMMIT_CONFIRMED
+→ POSTCHECK_CONFIRMED
+→ EXECUTION_SUCCEEDED_ACKED.
 
-Any failed transition terminates before mutation. After mutation begins, lost connection or ambiguous COMMIT enters UNKNOWN; do not retry or select another target until a fresh trusted connection to the same verified target establishes journal/catalog state under B-02.
+The ordering is deliberate:
+- TARGET_ROUTE_RESOLVED is only preliminary endpoint selection from the protected registry; it is not proof of target identity.
+- SESSION_AUTHENTICATED establishes the actual PostgreSQL connection and database-observed login/effective-role checks.
+- TARGET_BOUND is permitted only after a fresh trusted provider/control-plane attestation has been cryptographically verified as bound to that exact authenticated backend session, and all TLS, registry and database-observed signals agree. A target cannot be declared bound before the session exists.
+- EXECUTION_INTENT_ACKED is a durable external-audit acknowledgement obtained before opening the mutating database transaction.
+- EXECUTION_STARTED_ACKED is a durable external-audit acknowledgement obtained after the transaction is opened but before acquiring the table lock or issuing DDL. If this acknowledgement is unavailable, rollback/close without mutation.
+- No table lock or mutation may begin before both audit acknowledgements.
+
+Required terminal and recovery branches:
+- Any failed validation before MUTATION terminates with STOP and no DDL. If audit intent was recorded, append a correlated failure/aborted event when the channel is available.
+- If the audit channel becomes unavailable after MUTATION begins, enter AUDIT_PENDING/UNKNOWN and place the target under an owner-controlled execution hold. Do not start another operation, open a retry transaction or blindly repeat DDL. The already-started transaction may only be driven to a definitive commit/rollback outcome; no success is claimed until journal/catalog reconciliation completes.
+- A confirmed rollback transitions to ROLLBACK_CONFIRMED → EXECUTION_FAILED_ROLLED_BACK_ACKED when the audit channel is available.
+- A confirmed commit transitions to COMMIT_CONFIRMED → POSTCHECK_CONFIRMED. If the success event cannot be durably acknowledged, enter AUDIT_PENDING/UNKNOWN and retain the execution hold.
+- Lost connection or ambiguous COMMIT transitions to UNKNOWN → RECONCILIATION_REQUIRED. A trusted reconciler must establish a fresh authenticated session, rebind it to the same verified target, and read the pre-bootstrapped journal plus PostgreSQL catalog state. It then records EXECUTION_SUCCEEDED_RECONCILED_ACKED only when the journal/checksum and catalog/post-check evidence prove success; otherwise it records a bounded EXECUTION_OUTCOME_UNKNOWN/STOP. No blind DDL retry is permitted.
+- Release of an execution hold requires durable audit acknowledgement of the reconciled terminal outcome and an owner-controlled release decision. Audit-channel restoration alone does not release the hold.
+
+Every reconnect/failover repeats SESSION_AUTHENTICATED and TARGET_BOUND. Any target mismatch, missing attestation, journal drift or uncertain transaction outcome remains STOP/UNKNOWN.
 
 No force, skip-validation, target override, dry-run-to-mutate switch or emergency bypass exists in runner interface. Emergency recovery is a separately approved owner-controlled procedure.
 
