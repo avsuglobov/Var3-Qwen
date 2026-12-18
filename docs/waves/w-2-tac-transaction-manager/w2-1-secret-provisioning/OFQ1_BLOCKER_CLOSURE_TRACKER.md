@@ -10,16 +10,16 @@
 |---|---|---|---|---|
 | B-01 | Target database topology | Target topology decision + future deployment-conformance record | Four distinct database targets defined now; actual deployment mapping independently verified before first TAC provisioning/corrective-wave execution | DESIGN DEFINED; DEPLOYMENT VERIFICATION DEFERRED |
 | B-02 | Corrective journal architecture | OFQ1_B02_CORRECTIVE_JOURNAL_DESIGN.md | Separate pre-bootstrapped per-target journal; composite idempotency key; immutable checksum; session attribution; atomic DDL+success record; crash/COMMIT recovery | DESIGN PROPOSAL MERGED; INDEPENDENT ACCEPTANCE OPEN |
-| B-03 | Runner trust model | OFQ1_B03_RUNNER_TRUST_MODEL.md | Signed immutable release; protected target registry; cross-checked target binding; least privilege; authorization and fail-closed negative tests | DESIGN DRAFTED; REVIEW OPEN |
-| B-04 | Timeout policy | Config contract + PG16/17 measurements | Distinct lock/advisory/statement/operation limits, evidence-based values | OPEN |
+| B-03 | Runner trust model | OFQ1_B03_RUNNER_TRUST_MODEL.md | Signed immutable release; backend-bound target attestation; protected target registry; durable audit-event sequencing; structurally prohibited role switching; owner-controlled DDL identity; fail-closed negative tests | DESIGN REVISED; INDEPENDENT REVIEW OPEN |
+| B-04 | Timeout policy | Config contract + PG16/17 measurements | Distinct table lock_timeout, statement_timeout and overall operation deadline; evidence-based values. No OFQ-1 PostgreSQL advisory-lock timeout because B-03 proposes removing that lock. Any non-PostgreSQL advisory mechanism must be separately identified and justified if later introduced. | OPEN |
 | B-05 | Duplicate remediation | Owner-approved controlled procedure | No automatic mutation; backup, approval, execution, witness and verification defined | OPEN |
 | B-06 | Independent security review | Sanitized report | No unresolved critical/high findings; residual risk accepted | OPEN |
 | B-07 | Test acceptance | PG16/PG17 test matrix and run artifacts | All required tests pass on exact implementation HEAD | NOT STARTED |
 | B-08 | Owner implementation authorization | Explicit approval referencing exact PR/scope | Separate written authorization after design/review gates | NOT GRANTED |
 | R-01 | Journal uniqueness scope | Explicit composite idempotency key | target/operation/version uniqueness and checksum mismatch behavior specified | DESIGN SPECIFIED; REVIEW OPEN |
-| R-02 | Executor attribution | Session identity capture specification | session_user and current_user captured; caller spoofing prevented | DESIGN SPECIFIED; REVIEW OPEN |
-| R-03 | Advisory-lock contract | Explicit removal or deterministic contract | No ambiguous optional lock behavior; table lock remains correctness boundary | REMOVAL PROPOSED; REVIEW OPEN |
-| R-04 | Trusted target identity | Trust-anchor and target-binding protocol + negative-test plan | Caller cannot substitute environment label/DSN/target; independent reviewer accepts | DESIGN SPECIFIED; REVIEW OPEN |
+| R-02 | Executor attribution | Session identity capture specification | session_user/current_user captured; caller spoofing prevented; SET ROLE/RESET ROLE and role-switch/restore structurally prohibited or independently attested and negative-tested | DESIGN REVISED; REVIEW OPEN |
+| R-03 | Advisory-lock contract | Explicit removal or deterministic contract | No advisory lock in OFQ-1 runner; table lock plus duplicate recheck is correctness boundary; PG16/17 concurrency evidence required | REMOVAL PROPOSED; REVIEW OPEN |
+| R-04 | Trusted target identity | Trust-anchor and target-binding protocol + negative-test plan | Fresh, anti-replay provider/control-plane attestation bound to the actual backend session; TLS/proxy/pooler/failover semantics specified; independent reviewer accepts | DESIGN REVISED; PLATFORM EVIDENCE DEFERRED; REVIEW OPEN |
 
 ## 2. B-01 target topology decision
 
@@ -37,7 +37,7 @@ The document is merged as a design proposal; independent security acceptance rem
 
 See OFQ1_B03_RUNNER_TRUST_MODEL.md. The proposal requires a signed immutable runner release; protected owner-controlled target registry; no caller-supplied DSN/credentials/SQL/checksum; combined TLS, infrastructure-control-plane and database-observed target identity; per-target credentials and execution principals; journal ownership/grant verification; dual-control authorization for critical production actions; and fail-closed handling of uncertain target/COMMIT state.
 
-R-03 proposes removing PostgreSQL advisory locking from the corrective runner. The table lock plus duplicate recheck remains the correctness boundary. This is a proposal pending independent review and PG16/17 concurrency tests. R-04 remains open until the actual platform trust anchor and connection-routing guarantees are selected and evidenced.
+R-03 proposes removing PostgreSQL advisory locking from the corrective runner. The table lock plus duplicate recheck remains the correctness boundary. This is a proposal pending independent review and PG16/17 concurrency tests. B-04 therefore excludes a PostgreSQL advisory-lock timeout unless a different advisory-lock mechanism is separately introduced and justified. R-04 remains open until the actual platform trust anchor, fresh anti-replay attestation and actual-backend connection-routing guarantees are selected and evidenced. B-03 also defines a fail-closed external audit-channel policy, structural prohibition of role switching, and an owner-controlled DDL execution arrangement as requirements; these are not yet implemented or operationally proven.
 
 ## 5. Evidence and repository policy
 
