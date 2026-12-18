@@ -108,6 +108,7 @@
   /* Единая шкала интерфейса: размеры контролов, типографика и базовый ритм. */
   --control-height: 36px;
   --control-height-compact: 32px;
+  --control-touch-target: 44px;
   --control-icon-size: 16px;
   --icon-nav-size: 18px;
   --text-xs: 12px;
@@ -190,6 +191,7 @@
 
   --control-height: 36px;
   --control-height-compact: 32px;
+  --control-touch-target: 44px;
   --control-icon-size: 16px;
   --icon-nav-size: 18px;
   --text-xs: 12px;
