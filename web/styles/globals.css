@@ -279,7 +279,7 @@ code, pre, [data-key] { font-family: var(--font-data); }
     background: var(--background);
     color: var(--foreground);
     font-family: var(--font-ui);
-    font-size: 14px;
+    font-size: var(--text-base);
     line-height: 1.5;
     /* G18: все числа, счётчики, время и проценты — табличные цифры (ровные колонки KPI) */
     font-variant-numeric: tabular-nums;
@@ -303,7 +303,7 @@ code, pre, [data-key] { font-family: var(--font-data); }
 }
 
 /* Метка секции: обычный регистр в обеих темах (UPPERCASE не используется нигде). */
-.section-label { font-family: var(--font-label); font-size: 12px; color: var(--muted-foreground); }
+.section-label { font-family: var(--font-label); font-size: var(--text-xs); color: var(--muted-foreground); }
 .on-elevated { color: var(--muted-foreground-strong); }
 
 /* Плавность переходов — из токенов */
@@ -327,4 +327,4 @@ code, pre, [data-key] { font-family: var(--font-data); }
 }
 
 /* Заголовки групп командной палитры — как метки секций, обычный регистр */
-[cmdk-group-heading] { padding: 6px 8px; font-family: var(--font-label); font-size: 12px; color: var(--muted-foreground); }
+[cmdk-group-heading] { padding: 6px 8px; font-family: var(--font-label); font-size: var(--text-xs); color: var(--muted-foreground); }
