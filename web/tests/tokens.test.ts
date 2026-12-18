@@ -46,7 +46,7 @@ describe("токены тем («Тёплая редакция»: одна ди�
   });
 
   it("темы равноправны: радиусы, анимации и структура теней одинаковы, отличается только цвет", () => {
-    for (const k of ["radius-sm", "radius-md", "radius-chip", "radius-card", "motion-fast", "motion-base", "ease", "font-heading", "font-ui", "font-data", "font-label", "control-height", "control-height-compact", "control-touch-target", "control-icon-size", "icon-nav-size", "text-xs", "text-sm", "text-base", "text-card-title", "text-dialog-title", "space-card-x", "space-card-top", "space-card-bottom", "space-card-content-top", "space-dialog-mobile", "space-dialog-desktop", "space-page-stack", "space-section-stack"]) {
+    for (const k of ["radius-sm", "radius-md", "radius-chip", "radius-card", "motion-fast", "motion-base", "ease", "font-heading", "font-ui", "font-data", "font-label", "control-height", "control-height-compact", "control-touch-target", "control-icon-size", "icon-nav-size", "text-xs", "text-sm", "text-base", "text-card-title", "text-dialog-title", "space-card-mobile", "space-card-x", "space-card-top", "space-card-bottom", "space-card-content-top", "space-dialog-mobile", "space-dialog-desktop", "space-page-stack", "space-section-stack"]) {
       expect(dark[k], `dark == light: ${k}`).toBe(light[k]);
     }
     expect(light["radius-sm"]).toBe("8px");
@@ -55,6 +55,11 @@ describe("токены тем («Тёплая редакция»: одна ди�
     expect(light["ease"]).toBe("cubic-bezier(0.22, 1, 0.36, 1)");
     // у поповеров одна тень, в тёмной — тёплая и сдержанная (глубина в остальном ступенями поверхностей)
     expect(dark["shadow-pop"]).toBe("0 4px 16px rgba(12, 9, 7, 0.5)");
+  });
+
+  it("мобильные карточки используют компактный горизонтальный отступ", () => {
+    expect(light["space-card-mobile"]).toBe("16px");
+    expect(css).toMatch(/--space-card-mobile:\s*16px/);
   });
 
   it("сенсорная цель управления соответствует 44px", () => {
@@ -73,7 +78,7 @@ describe("токены тем («Тёплая редакция»: одна ди�
   });
 
   it("шкала размеров, типографики и отступов одинакова в обеих темах", () => {
-    for (const k of ["control-height", "control-height-compact", "control-touch-target", "control-icon-size", "icon-nav-size", "text-xs", "text-sm", "text-base", "text-card-title", "text-dialog-title", "space-card-x", "space-card-top", "space-card-bottom", "space-card-content-top", "space-dialog-mobile", "space-dialog-desktop", "space-page-stack", "space-section-stack"]) {
+    for (const k of ["control-height", "control-height-compact", "control-touch-target", "control-icon-size", "icon-nav-size", "text-xs", "text-sm", "text-base", "text-card-title", "text-dialog-title", "space-card-mobile", "space-card-x", "space-card-top", "space-card-bottom", "space-card-content-top", "space-dialog-mobile", "space-dialog-desktop", "space-page-stack", "space-section-stack"]) {
       expect(dark[k], `dark == light: ${k}`).toBe(light[k]);
       expect(light[k], `light: ${k}`).toBeTruthy();
     }
