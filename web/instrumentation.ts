@@ -10,11 +10,21 @@
  * startBackupTicker (этап 29; globalThis).
  */
 export async function register(): Promise<void> {
-  if (process.env.NEXT_RUNTIME === "nodejs") {
+  const auditDiagnostics = process.env.AIWS_AUDIT_DIAGNOSTICS === "1";
+  const isNodeRuntime = process.env.NEXT_RUNTIME === "nodejs";
+  if (auditDiagnostics) console.info(`[audit-diag] instrumentation.register invoked; nodeRuntime=${isNodeRuntime}`);
+  if (isNodeRuntime) {
     // R4A: код установки первой администраторской учётной записи — на свежей установке в
     // production генерируется, печатается в консоль и пишется в .data/setup-token (0600).
-    const { ensureSetupCode } = await import("@/lib/server/setup-token");
+    const { ensureSetupCode, setupRequiredByEnv, setupCodeFileExists } = await import("@/lib/server/setup-token");
+    if (auditDiagnostics) {
+      const { readAuthBlock } = await import("@/lib/server/secrets");
+      const auth = readAuthBlock();
+      console.info(`[audit-diag] setup before ensure; required=${setupRequiredByEnv()}; authBlock=${!!auth}; users=${auth?.users?.length ?? 0}; pinConfigured=${!!auth?.pinHash}; fileExists=${setupCodeFileExists()}`);
+      console.info("[audit-diag] ensureSetupCode started");
+    }
     ensureSetupCode();
+    if (auditDiagnostics) console.info(`[audit-diag] ensureSetupCode returned; fileExists=${setupCodeFileExists()}`);
     // Этап 2 (fail-closed): проверка обязательной production-конфигурации ДО миграции секретов —
     // production без DATABASE_URL или с общеизвестным паролем БД не стартует (значения не выводятся).
     const { assertProductionConfig } = await import("@/lib/server/production-config");
