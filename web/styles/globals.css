@@ -121,6 +121,8 @@
   --space-card-content-top: 16px;
   --space-dialog-mobile: 16px;
   --space-dialog-desktop: 24px;
+  --space-page-stack: 24px;
+  --space-section-stack: 16px;
 
   /* радиусы: 8–12px (карточки 12px, кнопки 8px); пилюли только у чипов; одинаково в обеих темах */
   --radius-sm: 8px;
@@ -201,6 +203,8 @@
   --space-card-content-top: 16px;
   --space-dialog-mobile: 16px;
   --space-dialog-desktop: 24px;
+  --space-page-stack: 24px;
+  --space-section-stack: 16px;
 
   --radius-sm: 8px;
   --radius-md: 8px;
