@@ -111,7 +111,7 @@ function tailServerLogSafe(max = 30) {
 }
 /* Extract the one-time setup code only for the in-process audit; never print it. */
 export function readSetupCodeFromServerLog() {
-  const match = serverLog.join("").match(/\\[setup\\] Код установки для создания первого администратора:\\s*([A-HJ-KM-NP-Z2-9]{4}-[A-HJ-KM-NP-Z2-9]{4})/);
+  const match = serverLog.join("").match(/\[setup\] Код установки для создания первого администратора:\s*([A-HJ-KM-NP-Z2-9]{4}-[A-HJ-KM-NP-Z2-9]{4})/);
   return match?.[1] ?? null;
 }
 async function waitReady() {
