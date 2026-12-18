@@ -12,13 +12,13 @@ export function Card({ className, soft = false, ...props }: React.HTMLAttributes
 }
 
 export function CardHeader({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn("flex items-center gap-3 px-5 pt-5", className)} {...props} />;
+  return <div className={cn("flex items-center gap-3 px-[var(--space-card-x)] pt-[var(--space-card-top)]", className)} {...props} />;
 }
 
 export function CardTitle({ className, ...props }: React.HTMLAttributes<HTMLHeadingElement>) {
-  return <h2 className={cn("text-[15px] font-medium leading-tight", className)} {...props} />;
+  return <h2 className={cn("text-[length:var(--text-card-title)] font-medium leading-tight", className)} {...props} />;
 }
 
 export function CardContent({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn("px-5 pb-5 pt-4", className)} {...props} />;
+  return <div className={cn("px-[var(--space-card-x)] pb-[var(--space-card-bottom)] pt-[var(--space-card-content-top)]", className)} {...props} />;
 }
