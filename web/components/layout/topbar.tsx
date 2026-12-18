@@ -55,7 +55,7 @@ export function Topbar() {
         {/* П.1.2: видимая нейтральная точка состояния каналов с поповером (каналы, «Агенты N из M») */}
         <ChannelStatusDot />
         {/* П.1.1: тот же профиль, что в подвале сайдбара (один компонент ProfileMenu) */}
-        <ProfileMenu align="end" testId="topbar-avatar" ownerId="topbar">
+        <ProfileMenu align="end" testId="topbar-avatar" ownerId="topbar" triggerClassName="inline-flex min-h-[var(--control-touch-target)] min-w-[var(--control-touch-target)] items-center justify-center">
           <span className="flex size-8 shrink-0 items-center justify-center rounded-sm border border-border bg-muted text-xs font-semibold" role="img" aria-label={ru.topbar.demoUser}>
             {ru.topbar.demoMonogram}
           </span>
