@@ -40,23 +40,44 @@ const SIZES = { d1440: [1440, 900], d1024: [1024, 768], d390: [390, 844] };
 const results = [];
 const check = (name, ok, extra) => { results.push({ name, ok: !!ok }); console.log((ok ? "  ok   " : "  FAIL ") + name + (extra ? " — " + extra : "")); };
 
-let server = null, serverLog = [];
+let server = null, serverExit = null, serverLog = [];
 /* Тестовый мастер-ключ UI-аудита (hex-64 из «a», НЕ секрет — только тестовому дочернему процессу
    production-сервера аудита; то же значение, что E2E_MASTER_KEY в e2e/lib/harness.mjs). */
 const AUDIT_MASTER_KEY = "a".repeat(64);
-function startServer({ setupCode = false } = {}) {
+async function startServer({ setupCode = false } = {}) {
+  if (server) throw new Error("нельзя запустить сервер аудита до остановки предыдущего");
+  // Не переносим вывод прошлого процесса: setup-token читается только из текущего запуска.
+  serverLog = [];
   // Аудит всегда использует собственный каталог web/.data: окружение CI не должно
   // подменять его внешним/сохранённым AIWS_DATA_DIR, иначе «чистая установка» не чистая.
   const env = { ...process.env, NEXT_TELEMETRY_DISABLED: "1", PORT: String(PORT), AIWS_DEBUG: "1", AIWS_ALLOW_OPEN_MODE: "1", AIWS_MASTER_KEY: AUDIT_MASTER_KEY, AIWS_DATA_DIR: path.join(ROOT, ".data") };
   env.AIWS_REQUIRE_SETUP_CODE = setupCode ? "1" : "0";
-  server = spawn(process.execPath, [createRequire(path.join(ROOT, "package.json")).resolve("next/dist/bin/next"), "start", "-p", String(PORT)], { stdio: ["ignore", "pipe", "pipe"], env, cwd: ROOT });
-  server.stdout.on("data", (d) => { serverLog.push(String(d)); });
-  server.stderr.on("data", (d) => { serverLog.push(String(d)); });
-  return waitReady();
+  const child = spawn(process.execPath, [createRequire(path.join(ROOT, "package.json")).resolve("next/dist/bin/next"), "start", "-p", String(PORT)], { stdio: ["ignore", "pipe", "pipe"], env, cwd: ROOT });
+  server = child;
+  serverExit = new Promise((resolve) => {
+    child.once("exit", (code, signal) => resolve({ code, signal }));
+    child.once("error", (error) => resolve({ error }));
+  });
+  child.stdout.on("data", (d) => { serverLog.push(String(d)); });
+  child.stderr.on("data", (d) => { serverLog.push(String(d)); });
+  return waitReady(child, serverExit);
 }
-function stopServer() { if (server) { // SIGKILL: next-server переживает SIGTERM при активных коннектах,
-  // а открытые stdio-pipe тогда держат процесс фазы живым и цепочка npm-фаз не переходит дальше
-  server.kill("SIGKILL"); server = null; } }
+async function stopServer() {
+  const child = server;
+  const exited = serverExit;
+  if (!child) return;
+  server = null;
+  serverExit = null;
+  // SIGKILL завершает next-server надёжно; обязательно ждём событие exit до очистки .data.
+  if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+  if (exited) {
+    const result = await Promise.race([
+      exited,
+      new Promise((_, reject) => setTimeout(() => reject(new Error("сервер аудита не завершился за 5 секунд")), 5000))
+    ]);
+    if (result?.error) throw result.error;
+  }
+}
 /* Диагностика неудачи waitReady: перед ошибкой печатаем не более 30 строк лога сервера —
    и только прошедших строгий allowlist. Главный принцип: при сомнении строка не выводится,
    безопасность важнее полноты диагностики.
@@ -117,15 +138,21 @@ export function setupCodeFromServerLog() {
   const match = serverLog.join("").match(/\[setup\] Код установки для создания первого администратора: ([ABCDEFGHJKMNPQRSTUVWXYZ23456789]{4}-[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{4})/);
   return match?.[1] ?? null;
 }
-async function waitReady() {
+async function waitReady(child, exited) {
   const deadline = Date.now() + 90_000;
   let attempt = 0;
   while (Date.now() < deadline) {
+    // Не принимаем ответ постороннего/старого процесса за готовность только что созданного child.
+    if (child.exitCode !== null || child.signalCode !== null) {
+      const result = await exited;
+      throw new Error(`сервер аудита завершился до готовности (code=${result?.code ?? "—"}, signal=${result?.signal ?? "—"})`);
+    }
     attempt += 1;
     try {
       const r = await fetch(BASE + "/overview", { signal: AbortSignal.timeout(5_000) });
       if (r.ok) {
-        console.log(`  сервер готов после ${attempt} проверок`);
+        if (child.exitCode !== null || child.signalCode !== null) continue;
+        console.log(`  сервер готов после ${attempt} проверок (pid=${child.pid})`);
         return;
       }
     } catch (error) {
