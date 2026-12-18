@@ -187,6 +187,7 @@ class PreflightReport:
     expected_index: IndexFacts | None
     journal: JournalFacts | None
     findings: tuple[str, ...]
+    execution_permitted: bool
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -342,7 +343,14 @@ def inspect_connection(connection) -> PreflightReport:
         "CORRECTIVE_JOURNAL_OBJECT_DRIFT",
         "UNSUPPORTED_POSTGRES_MAJOR_VERSION",
         "ROLE_SWITCHING_VISIBLE_IN_SESSION",
+        "CORRECTIVE_JOURNAL_SCHEMA_CONTRACT_NOT_FINALIZED",
+        "CORRECTIVE_JOURNAL_OWNER_AND_GRANTS_NOT_VERIFIED",
+        "TARGET_IDENTITY_NOT_CRYPTOGRAPHICALLY_VERIFIED",
+        "EXTERNAL_AUDIT_APPROVAL_AND_HOLD_NOT_CONNECTED",
     }
+    # This preflight has no target-attestation verifier or external audit/hold
+    # integration. It must therefore never emit a state that a caller could
+    # interpret as permission to execute a mutating corrective operation.
     status = "STOP" if hard_stops.intersection(findings) else "READ_ONLY_PREFLIGHT_ONLY"
     return PreflightReport(
         status=status,
@@ -357,4 +365,5 @@ def inspect_connection(connection) -> PreflightReport:
         expected_index=index,
         journal=journal,
         findings=tuple(findings),
+        execution_permitted=False,
     )
