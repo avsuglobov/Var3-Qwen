@@ -153,6 +153,16 @@ class Ofq1PreflightTests(unittest.TestCase):
         self.assertTrue(report.expected_index.live)
         self.assertEqual(report.expected_index.access_method, "btree")
 
+    def test_wrong_index_definition_is_a_hard_stop(self):
+        self.conn.execute("""
+            CREATE UNIQUE INDEX uq_actor_context_keys_single_active
+            ON app.actor_context_keys (key_id)
+            WHERE enabled AND retired_at IS NULL
+        """)
+        report = self.report()
+        self.assertEqual(report.status, "STOP")
+        self.assertIn("EXPECTED_INDEX_NAME_HAS_UNSAFE_STATE", report.findings)
+
     def test_report_contains_no_secret_column_values(self):
         secret = bytes.fromhex("ab" * 32)
         self.conn.execute(
