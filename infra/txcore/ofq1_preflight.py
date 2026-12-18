@@ -253,15 +253,28 @@ def inspect_connection(connection) -> PreflightReport:
                     ready=bool(index_row[6]), live=bool(index_row[7]),
                     definition=str(index_row[8]),
                     predicate=str(index_row[9]) if index_row[9] is not None else None,
+                    attribute_count=int(index_row[10]),
+                    key_attribute_count=int(index_row[11]),
+                    key_expression=str(index_row[12]),
                 )
                 if active_count > 1:
                     findings.append("DUPLICATE_ACTIVE_KEYS")
-                if index is not None and not (
-                    index.unique and index.valid and index.ready and index.live
-                    and index.access_method == "btree"
-                    and index.predicate is not None
-                ):
-                    findings.append("EXPECTED_INDEX_NAME_HAS_UNSAFE_STATE")
+                if index is not None:
+                    expected_predicate = "enabledandretired_atisnull"
+                    actual_predicate = _normalize_expression(index.predicate)
+                    actual_key = _normalize_expression(index.key_expression)
+                    if not (
+                        index.unique
+                        and index.valid
+                        and index.ready
+                        and index.live
+                        and index.access_method == "btree"
+                        and index.attribute_count == 1
+                        and index.key_attribute_count == 1
+                        and actual_key == "enabled"
+                        and actual_predicate == expected_predicate
+                    ):
+                        findings.append("EXPECTED_INDEX_NAME_HAS_UNSAFE_STATE")
 
             journal_relation = _relation(cur, JOURNAL_SCHEMA, JOURNAL_TABLE)
             journal = None
