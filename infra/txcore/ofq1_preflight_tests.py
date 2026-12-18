@@ -158,6 +158,12 @@ class Ofq1PreflightTests(unittest.TestCase):
         self.assertTrue(report.expected_index.live)
         self.assertEqual(report.expected_index.access_method, "btree")
 
+    def test_missing_expected_index_is_a_hard_stop(self):
+        report = self.report()
+        self.assertEqual(report.status, "STOP")
+        self.assertIsNone(report.expected_index)
+        self.assertIn("EXPECTED_INDEX_MISSING", report.findings)
+
     def test_wrong_index_definition_is_a_hard_stop(self):
         self.conn.execute("""
             CREATE UNIQUE INDEX uq_actor_context_keys_single_active
