@@ -8,7 +8,7 @@
 
 | ID | Blocker / deliverable | Required artifact | Acceptance condition | Status |
 |---|---|---|---|---|
-| B-01 | Prove dedicated DB target per environment | Sanitized topology matrix + opaque evidence refs | Independent reviewer confirms no environment shares a target | OPEN |
+| B-01 | Prove dedicated DB target per environment | Sanitized topology matrix + opaque evidence refs | Independent reviewer confirms no environment shares a target | BLOCKED — evidence not present; see `OFQ1_B01_DATABASE_TOPOLOGY_EVIDENCE_ASSESSMENT.md` |
 | B-02 | Corrective journal architecture | Schema/ownership/bootstrap/idempotency/recovery specification | DDL/journal atomicity and crash/COMMIT recovery fully specified | OPEN |
 | B-03 | Runner trust model | Allowlist, target binding, checksum, least-privilege and threat model | No arbitrary SQL/target override; negative tests specified | OPEN |
 | B-04 | Timeout policy | Config contract + PG16/17 measurements | Distinct lock/advisory/statement/operation limits, evidence-based values | OPEN |
