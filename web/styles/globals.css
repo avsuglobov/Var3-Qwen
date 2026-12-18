@@ -105,6 +105,22 @@
   --font-data: "AppMono", ui-monospace, "SFMono-Regular", monospace;
   --font-label: var(--font-ui);
 
+  /* Единая шкала интерфейса: размеры контролов, типографика и базовый ритм. */
+  --control-height: 36px;
+  --control-height-compact: 32px;
+  --control-icon-size: 16px;
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-base: 14px;
+  --text-card-title: 15px;
+  --text-dialog-title: 22px;
+  --space-card-x: 20px;
+  --space-card-top: 20px;
+  --space-card-bottom: 20px;
+  --space-card-content-top: 16px;
+  --space-dialog-mobile: 16px;
+  --space-dialog-desktop: 24px;
+
   /* радиусы: 8–12px (карточки 12px, кнопки 8px); пилюли только у чипов; одинаково в обеих темах */
   --radius-sm: 8px;
   --radius-md: 8px;
@@ -168,6 +184,21 @@
   --font-ui: "AppSans", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-data: "AppMono", ui-monospace, "SFMono-Regular", monospace;
   --font-label: var(--font-ui);
+
+  --control-height: 36px;
+  --control-height-compact: 32px;
+  --control-icon-size: 16px;
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-base: 14px;
+  --text-card-title: 15px;
+  --text-dialog-title: 22px;
+  --space-card-x: 20px;
+  --space-card-top: 20px;
+  --space-card-bottom: 20px;
+  --space-card-content-top: 16px;
+  --space-dialog-mobile: 16px;
+  --space-dialog-desktop: 24px;
 
   --radius-sm: 8px;
   --radius-md: 8px;
