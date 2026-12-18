@@ -98,8 +98,8 @@
   --accent-soft: rgba(184, 67, 26, 0.08);
   --scrim: rgba(26, 26, 23, 0.40);
 
-  /* шрифты (одни в обеих темах): заголовки — Source Serif 4, интерфейс — Geist, данные — Geist Mono
-     (лица семейств AppSerif/AppSans/AppMono объявлены выше; одна family на семейство) */
+  /* Шрифты (одни в обеих темах): заголовки — Source Serif 4, интерфейс — Inter, данные — Geist Mono.
+     Имена CSS-семейств AppSerif/AppSans/AppMono намеренно отделены от названий исходных гарнитур. */
   --font-heading: "AppSerif", Georgia, "Times New Roman", serif;
   --font-ui: "AppSans", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-data: "AppMono", ui-monospace, "SFMono-Regular", monospace;
