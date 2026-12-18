@@ -1,0 +1,94 @@
+name: Visual Polish Validation
+
+on:
+  push:
+    branches:
+      - design/visual-polish
+
+permissions:
+  contents: read
+
+jobs:
+  quality-and-tests:
+    name: Typecheck, lint, tests, colors, AI dry-run, production build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: aiws
+          POSTGRES_PASSWORD: aiws
+          POSTGRES_DB: aiws
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U aiws -d aiws"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://aiws:aiws@127.0.0.1:5432/aiws
+      AIWS_PG_LIVE_REQUIRED: "1"
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install dependencies
+        working-directory: web
+        run: npm ci
+      - name: TypeScript
+        working-directory: web
+        run: npm run typecheck
+      - name: ESLint
+        working-directory: web
+        run: npm run lint
+      - name: Vitest (sequential files)
+        working-directory: web
+        run: npx vitest run --no-file-parallelism
+      - name: Color token checks
+        working-directory: web
+        run: npm run check:colors
+      - name: AI evaluation dry-run
+        working-directory: web
+        run: npm run eval:ai -- --dry-run
+      - name: Production build
+        working-directory: web
+        env:
+          AIWS_DB_DRIVER: postgres
+          NODE_ENV: production
+        run: npm run build
+
+  security-e2e:
+    name: Security E2E (R4, R4b, R5)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install dependencies
+        working-directory: web
+        run: npm ci
+      - name: Install Playwright Chromium
+        working-directory: web
+        run: npx playwright install --with-deps chromium
+      - name: Production build
+        working-directory: web
+        run: npm run build
+      - name: Security E2E R4
+        working-directory: web
+        run: npm run e2e:security-r4
+      - name: Security E2E R4b
+        working-directory: web
+        run: npm run e2e:security-r4b
+      - name: Security E2E R5
+        working-directory: web
+        run: npm run e2e:security-r5
