@@ -263,7 +263,11 @@ async function phaseP2() {
   await page.keyboard.press("Escape").catch(() => {});
   // --- режим «Настроить меню» до/после; свёрнутый сайдбар; мобильная шторка
   await gotoSection(page, "overview");
-  await page.locator('[data-testid="nav-personal-edit-menu"]').click();
+  // Пункт редактирования находится внутри меню профиля и недоступен до его открытия.
+  await page.locator('[data-testid="nav-avatar-menu"]').click();
+  const editMenuItem = page.locator('[data-testid="nav-personal-edit-menu"]');
+  await editMenuItem.waitFor({ state: "visible", timeout: 5000 });
+  await editMenuItem.click();
   await page.locator('nav[aria-label="Редактирование меню"]').waitFor({ state: "visible", timeout: 5000 });
   await settle(page);
   await shot(page, { section: "shell", name: "nav-edit-before", env: "A", state: "nav-edit", expectVisible: ['nav[aria-label="Редактирование меню"]'] });
