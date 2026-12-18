@@ -480,7 +480,7 @@ async function phaseP5() {
     const page = await newPage(browser2);
     await page.goto(BASE + "/settings?tab=roles", { waitUntil: "networkidle" }).catch(() => {});
     await settle(page);
-    await shot(page, { section: "auth", name: "first-run-bootstrap-form", env: "D", state: "first-run", themes: ["light"] });
+    await shot(page, { section: "auth", name: "first-run-bootstrap-form", env: "D", state: "first-run", themes: ["light"], expectVisible: ['[data-testid=auth-gate]', '[data-testid=setup-code]'] });
     if (setupCode) await page.locator("[data-testid=setup-code]").fill(setupCode).catch(() => {});
     await shot(page, { section: "auth", name: "first-run-bootstrap-code-filled", env: "D", state: "first-run", themes: ["light"] });
     await page.context().close();
