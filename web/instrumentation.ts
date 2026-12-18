@@ -11,9 +11,8 @@
  */
 export async function register(): Promise<void> {
   const auditDiagnostics = process.env.AIWS_AUDIT_DIAGNOSTICS === "1";
-  const isNodeRuntime = process.env.NEXT_RUNTIME === "nodejs";
-  if (auditDiagnostics) console.info(`[audit-diag] instrumentation.register invoked; nodeRuntime=${isNodeRuntime}`);
-  if (isNodeRuntime) {
+  if (auditDiagnostics) console.info(`[audit-diag] instrumentation.register invoked; nodeRuntime=${process.env.NEXT_RUNTIME === "nodejs"}`);
+  if (process.env.NEXT_RUNTIME === "nodejs") {
     // R4A: код установки первой администраторской учётной записи — на свежей установке в
     // production генерируется, печатается в консоль и пишется в .data/setup-token (0600).
     const { ensureSetupCode, setupRequiredByEnv, setupCodeFileExists } = await import("@/lib/server/setup-token");
