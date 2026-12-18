@@ -116,6 +116,7 @@
   --text-base: 14px;
   --text-card-title: 15px;
   --text-dialog-title: 22px;
+  --space-card-mobile: 16px;
   --space-card-x: 20px;
   --space-card-top: 20px;
   --space-card-bottom: 20px;
@@ -199,6 +200,7 @@
   --text-base: 14px;
   --text-card-title: 15px;
   --text-dialog-title: 22px;
+  --space-card-mobile: 16px;
   --space-card-x: 20px;
   --space-card-top: 20px;
   --space-card-bottom: 20px;
