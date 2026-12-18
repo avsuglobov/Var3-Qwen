@@ -481,7 +481,7 @@ async function phaseP5() {
     await page.goto(BASE + "/settings?tab=roles", { waitUntil: "networkidle" }).catch(() => {});
     await settle(page);
     await shot(page, { section: "auth", name: "first-run-bootstrap-form", env: "D", state: "first-run", themes: ["light"] });
-    if (setupCode) await page.locator("input").first().fill(setupCode).catch(() => {});
+    if (setupCode) await page.locator("[data-testid=setup-code]").fill(setupCode).catch(() => {});
     await shot(page, { section: "auth", name: "first-run-bootstrap-code-filled", env: "D", state: "first-run", themes: ["light"] });
     await page.context().close();
   }
