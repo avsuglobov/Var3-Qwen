@@ -81,7 +81,7 @@ export function TasksView() {
 
   if (loading) {
     return (
-      <div className="min-w-0 space-y-6">
+      <div className="min-w-0 space-y-[var(--space-page-stack)]">
         <Header view={view} filter={filter} canWrite={!readOnly} onViewChange={() => undefined} onFilterChange={() => undefined} onCreate={() => undefined} />
         <div className="grid min-w-0 grid-cols-2 gap-4 lg:grid-cols-4" aria-busy="true" aria-label="Загрузка задач">
           <Skeleton className="h-24" />
@@ -94,7 +94,7 @@ export function TasksView() {
   }
   if (error) {
     return (
-      <div className="min-w-0 space-y-6">
+      <div className="min-w-0 space-y-[var(--space-page-stack)]">
         <Header view={view} filter={filter} canWrite={!readOnly} onViewChange={() => undefined} onFilterChange={() => undefined} onCreate={() => undefined} />
         <ErrorState message={error.message} onRetry={() => void tasksQ.refetch()} />
       </div>
@@ -102,7 +102,7 @@ export function TasksView() {
   }
 
   return (
-    <div className="min-w-0 space-y-6">
+    <div className="min-w-0 space-y-[var(--space-page-stack)]">
       <Header view={view} filter={filter} canWrite={!readOnly} onViewChange={setView} onFilterChange={setFilter} onCreate={() => { clearFeedback(); setCreateOpen(true); }} />
 
       {readOnly ? (
