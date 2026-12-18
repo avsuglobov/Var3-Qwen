@@ -1,8 +1,4 @@
-# UI-аудит (Промпт 3.1, Этап 3 — Шаг 1/2): визуальный аудит-стенд audit:screens.
-#  — pull_request в main при изменении UI-файлов: быстрый прогон только фазы p1 + пост-обработка;
-#  — workflow_dispatch (выбор p1 / full): ручной прогон (быстрый или полный npm run audit:screens);
-#  — артефакты: findings.md, coverage.md, manifest.csv, audit-index.pdf; сводка findings.md —
-#    в $GITHUB_STEP_SUMMARY.
+# UI-аудит: фазы выполняются отдельно, с контрольными тайм-аутами и checkpoint-артефактами.
 name: UI-аудит
 
 on:
@@ -33,7 +29,7 @@ jobs:
   ui-audit:
     name: Аудит-съёмка (${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'p1' }})
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 180
     env:
       AUDIT_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'p1' }}
       NEXT_TELEMETRY_DISABLED: "1"
@@ -60,22 +56,164 @@ jobs:
         working-directory: web
         run: npx playwright install --with-deps chromium
 
-      - name: Production-сборка (нужна p1-режиму; full пересобирает сам через npm run audit:screens)
+      - name: Production-сборка
         if: env.AUDIT_MODE == 'p1'
         working-directory: web
         run: npm run build
+        timeout-minutes: 30
 
-      - name: Быстрый прогон — фаза p1 + пост-обработка
+      - name: Быстрый прогон — фаза p1
         if: env.AUDIT_MODE == 'p1'
         working-directory: web
-        run: |
-          node scripts/audit-phases.mjs --phase=p1
-          python3 scripts/audit-post.py
+        run: node scripts/audit-phases.mjs --phase=p1
+        timeout-minutes: 30
 
-      - name: Полный прогон — npm run audit:screens (build + p1a..p5 + post)
+      - name: Пост-обработка быстрого прогона
+        if: env.AUDIT_MODE == 'p1'
+        working-directory: web
+        run: python3 scripts/audit-post.py
+        timeout-minutes: 15
+
+      - name: Production-сборка (full)
         if: env.AUDIT_MODE == 'full'
         working-directory: web
-        run: npm run audit:screens
+        run: npm run build
+        timeout-minutes: 30
+
+      - name: P1a — основные экраны, среда A
+        id: p1a
+        if: env.AUDIT_MODE == 'full'
+        continue-on-error: true
+        timeout-minutes: 25
+        working-directory: web
+        run: node scripts/audit-phases.mjs p1a
+
+      - name: Checkpoint P1a
+        if: always() && env.AUDIT_MODE == 'full'
+        uses: actions/upload-artifact@v6
+        with:
+          name: ui-audit-${{ github.run_id }}-p1a
+          if-no-files-found: warn
+          path: |
+            audit-output/screens/
+            audit-output/state/manifest-*.json
+
+      - name: P1b — пустое состояние, среда B
+        id: p1b
+        if: env.AUDIT_MODE == 'full'
+        continue-on-error: true
+        timeout-minutes: 25
+        working-directory: web
+        run: node scripts/audit-phases.mjs p1b
+
+      - name: Checkpoint P1b
+        if: always() && env.AUDIT_MODE == 'full'
+        uses: actions/upload-artifact@v6
+        with:
+          name: ui-audit-${{ github.run_id }}-p1b
+          if-no-files-found: warn
+          path: |
+            audit-output/screens/
+            audit-output/state/manifest-*.json
+
+      - name: P2 — модальные окна и формы
+        id: p2
+        if: env.AUDIT_MODE == 'full'
+        continue-on-error: true
+        timeout-minutes: 25
+        working-directory: web
+        run: node scripts/audit-phases.mjs p2
+
+      - name: Checkpoint P2
+        if: always() && env.AUDIT_MODE == 'full'
+        uses: actions/upload-artifact@v6
+        with:
+          name: ui-audit-${{ github.run_id }}-p2
+          if-no-files-found: warn
+          path: |
+            audit-output/screens/
+            audit-output/state/manifest-*.json
+
+      - name: P3 — адаптивные размеры
+        id: p3
+        if: env.AUDIT_MODE == 'full'
+        continue-on-error: true
+        timeout-minutes: 25
+        working-directory: web
+        run: node scripts/audit-phases.mjs p3
+
+      - name: Checkpoint P3
+        if: always() && env.AUDIT_MODE == 'full'
+        uses: actions/upload-artifact@v6
+        with:
+          name: ui-audit-${{ github.run_id }}-p3
+          if-no-files-found: warn
+          path: |
+            audit-output/screens/
+            audit-output/state/manifest-*.json
+
+      - name: P4 — роли и запретные URL
+        id: p4
+        if: env.AUDIT_MODE == 'full'
+        continue-on-error: true
+        timeout-minutes: 25
+        working-directory: web
+        run: node scripts/audit-phases.mjs p4
+
+      - name: Checkpoint P4
+        if: always() && env.AUDIT_MODE == 'full'
+        uses: actions/upload-artifact@v6
+        with:
+          name: ui-audit-${{ github.run_id }}-p4
+          if-no-files-found: warn
+          path: |
+            audit-output/screens/
+            audit-output/state/manifest-*.json
+
+      - name: P5 — вход, 2FA и первый запуск
+        id: p5
+        if: env.AUDIT_MODE == 'full'
+        continue-on-error: true
+        timeout-minutes: 25
+        working-directory: web
+        run: node scripts/audit-phases.mjs p5
+
+      - name: Checkpoint P5
+        if: always() && env.AUDIT_MODE == 'full'
+        uses: actions/upload-artifact@v6
+        with:
+          name: ui-audit-${{ github.run_id }}-p5
+          if-no-files-found: warn
+          path: |
+            audit-output/screens/
+            audit-output/state/manifest-*.json
+
+      - name: Пост-обработка (включая частичные результаты)
+        if: always()
+        working-directory: web
+        run: |
+          if [ -d ../audit-output/state ]; then
+            python3 scripts/audit-post.py
+          else
+            echo "Нет сохранённых данных фаз; пост-обработка пропущена."
+          fi
+        timeout-minutes: 20
+
+      - name: Итоговый артефакт (скриншоты + отчёты)
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: ui-audit-${{ github.run_id }}-final
+          if-no-files-found: warn
+          path: |
+            audit-output/screens/
+            audit-output/findings.md
+            audit-output/coverage.md
+            audit-output/manifest.csv
+            audit-output/manifest.json
+            audit-output/audit-index.pdf
+            audit-output/aiws-audit-docs.zip
+            audit-output/aiws-audit-pairs.zip
 
       - name: Сводка findings.md в Step Summary
         if: always()
@@ -86,18 +224,25 @@ jobs:
             if [ -f audit-output/findings.md ]; then
               cat audit-output/findings.md
             else
-              echo "_Пост-обработка не выполнилась — findings.md не создан; смотрите лог шага прогона._"
+              echo "_Пост-обработка не создала findings.md; смотрите логи и checkpoint-артефакты._"
             fi
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Артефакты аудита
-        if: always()
-        uses: actions/upload-artifact@v6
-        with:
-          name: ui-audit-${{ github.run_id }}
-          if-no-files-found: warn
-          path: |
-            audit-output/findings.md
-            audit-output/coverage.md
-            audit-output/manifest.csv
-            audit-output/audit-index.pdf
+      - name: Проверка полноты полного прогона
+        if: always() && env.AUDIT_MODE == 'full'
+        run: |
+          failed=0
+          for phase in p1a p1b p2 p3 p4 p5; do
+            outcome="${{ steps.p1a.outcome }}"
+            case "$phase" in
+              p1a) outcome="${{ steps.p1a.outcome }}" ;;
+              p1b) outcome="${{ steps.p1b.outcome }}" ;;
+              p2) outcome="${{ steps.p2.outcome }}" ;;
+              p3) outcome="${{ steps.p3.outcome }}" ;;
+              p4) outcome="${{ steps.p4.outcome }}" ;;
+              p5) outcome="${{ steps.p5.outcome }}" ;;
+            esac
+            echo "$phase: $outcome"
+            if [ "$outcome" != "success" ]; then failed=1; fi
+          done
+          exit "$failed"
