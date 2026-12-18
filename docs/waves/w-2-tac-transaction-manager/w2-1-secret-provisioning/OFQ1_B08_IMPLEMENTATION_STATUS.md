@@ -111,3 +111,19 @@ Every concrete adapter currently available is deliberately deny-by-default and r
 The CI workflow compiles these modules and runs their negative tests alongside the lifecycle-gate tests.
 
 No concrete cryptographic verifier, approval backend, external audit transport, hold provider or journal bootstrap has been selected or implemented. The interfaces are not evidence that these services exist. The transaction executor remains blocked from safe implementation until the physical journal and privilege/ownership contract are finalized. No SQL DDL, database connection, staging or production operation was added.
+
+## 9. Increment 4 — uncertain-COMMIT reconciliation classifier
+
+Added:
+- `infra/txcore/ofq1_reconciliation.py`
+- `infra/txcore/ofq1_reconciliation_tests.py`
+
+This is a pure classifier over evidence supplied by future trusted read-only adapters. It does not connect to a database, query the journal/catalog, verify signatures, establish primary/fencing status, or authorize retries.
+
+It returns `SUCCESS_CONFIRMED` only when all of the following are positively evidenced: verified target attestation, exact backend binding, authoritative-primary confirmation, fencing confirmation, complete journal read, exactly one journal row matching target/operation/version/checksum with SUCCEEDED outcome and non-switched role identity, and catalog state matching the expected valid unique btree partial index.
+
+Any absent, contradictory, incomplete or ambiguous evidence returns `UNKNOWN`. `retry_permitted` is always false and the execution hold remains required even for classified success; release remains an external owner-controlled action after terminal audit and reconciliation policy.
+
+Adversarial tests cover missing journal, index-only state, journal/catalog disagreement, checksum/target mismatch, duplicate rows, missing primary/fencing proof, missing attestation/backend binding, incomplete journal read and role mismatch. These tests are added to the existing CI workflow.
+
+Important limitation: primary/fencing evidence is only represented as required inputs; no provider contract or implementation has been selected. Therefore this classifier is not a recovery mechanism and does not resolve the open B-03/PR #79 findings. No DDL executor, retry path, SQL mutation, database connection, staging or production operation was added.
