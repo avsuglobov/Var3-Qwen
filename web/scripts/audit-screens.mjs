@@ -46,7 +46,7 @@ let server = null, serverLog = [];
 const AUDIT_MASTER_KEY = "a".repeat(64);
 function startServer({ setupCode = false } = {}) {
   const env = { ...process.env, NEXT_TELEMETRY_DISABLED: "1", PORT: String(PORT), AIWS_DEBUG: "1", AIWS_MASTER_KEY: AUDIT_MASTER_KEY };
-  if (!setupCode) env.AIWS_REQUIRE_SETUP_CODE = "0";
+  env.AIWS_REQUIRE_SETUP_CODE = setupCode ? "1" : "0";
   server = spawn(process.execPath, [createRequire(path.join(ROOT, "package.json")).resolve("next/dist/bin/next"), "start", "-p", String(PORT)], { stdio: ["ignore", "pipe", "pipe"], env, cwd: ROOT });
   server.stdout.on("data", (d) => { serverLog.push(String(d)); });
   server.stderr.on("data", (d) => { serverLog.push(String(d)); });
@@ -109,6 +109,11 @@ export function safeLogLines(rawLines, max = 30) {
 }
 function tailServerLogSafe(max = 30) {
   return safeLogLines(serverLog.join("").split(/\r?\n/).filter(Boolean), max);
+}
+// Код установки читается только внутри audit-процесса и никогда не выводится в логах.
+export function setupCodeFromServerLog() {
+  const match = serverLog.join("").match(/\\[setup\\] Код установки для создания первого администратора: ([ABCDEFGHJKMNPQRSTUVWXYZ23456789]{4}-[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{4})/);
+  return match?.[1] ?? null;
 }
 async function waitReady() {
   const deadline = Date.now() + 90_000;
@@ -206,8 +211,12 @@ async function settle(page) {
 
 /* ---------- технические проверки (раздел 5 ТЗ) ---------- */
 async function collectChecks(page, url) {
-  const axeSrc = readFileSync(AXE_PATH, "utf-8");
-  return page.evaluate(async ({ url, axeSrc }) => {
+  // axe-core — UMD script: eval() возвращает undefined и перезаписывает window.axe.
+  // Загружаем файл как обычный script в контекст страницы, затем проверяем публичный API.
+  if (!(await page.evaluate(() => typeof window.axe?.run === "function"))) {
+    await page.addScriptTag({ path: AXE_PATH });
+  }
+  return page.evaluate(async ({ url }) => {
     const vis = (el) => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== "hidden" && s.display !== "none"; };
     const txt = (el) => (el.textContent || "").trim().replace(/\s+/g, " ").slice(0, 90);
     const out = { url, title: document.title, h1: document.querySelectorAll("h1").length, console: [], overflow: [], smallText: [], truncated: [], imgNoAlt: [], noName: [], tapSmall: [], focusOrder: [] };
@@ -262,16 +271,17 @@ async function collectChecks(page, url) {
     }
     // axe-core
     try {
-      window.axe = eval(axeSrc);
-      const r = await window.axe.run(document, { tags: ["wcag2a", "wcag21a", "wcag2aa", "wcag21aa"] });
+      if (typeof window.axe?.run !== "function") throw new Error("axe-core API window.axe.run unavailable");
+      const r = await window.axe.run(document, { runOnly: { type: "tag", values: ["wcag2a", "wcag21a", "wcag2aa", "wcag21aa"] } });
       out.axe = r.violations.map((v) => ({ id: v.id, impact: v.impact, nodes: v.nodes.length, sample: (v.nodes[0]?.target || []).join(" ") }));
-    } catch (e) { out.axe = [{ id: "axe-error", impact: "unknown", nodes: 0, sample: String(e).slice(0, 80) }]; }
+    } catch (e) { out.axe = [{ id: "axe-error", impact: "unknown", nodes: 0, sample: String(e).slice(0, 120) }]; }
     return out;
-  }, { url, axeSrc });
+  }, { url });
 }
 
 /* ---------- съёмка ---------- */
 let NN = 0;
+let axeHealthRecorded = false;
 const rows = [];
 const TRANSLIT = { а:"a",б:"b",в:"v",г:"g",д:"d",е:"e",ё:"e",ж:"zh",з:"z",и:"i",й:"y",к:"k",л:"l",м:"m",н:"n",о:"o",п:"p",р:"r",с:"s",т:"t",у:"u",ф:"f",х:"h",ц:"c",ч:"ch",ш:"sh",щ:"sch",ъ:"",ы:"y",ь:"",э:"e",ю:"yu",я:"ya" };
 function slugify(name) {
@@ -298,7 +308,7 @@ async function takeRedactedScreenshot(page, options) {
 }
 
 async function shot(page, opts) {
-  const { section, name, env, role = "admin", sizes = ["d1440"], themes = ["light", "dark"], modal = false, action } = opts;
+  const { section, name, env, role = "admin", sizes = ["d1440"], themes = ["light", "dark"], modal = false, action, expectVisible = [], expectHidden = [] } = opts;
   for (const sizeKey of sizes) {
     const [w, h] = SIZES[sizeKey];
     if (page.viewportSize().width !== w) await page.setViewportSize({ width: w, height: h });
@@ -312,7 +322,12 @@ async function shot(page, opts) {
         await setTheme(page, theme);
         if (action) await action(page, theme);
         await settle(page);
+        for (const selector of expectVisible) await page.locator(selector).first().waitFor({ state: "visible", timeout: 5000 });
+        for (const selector of expectHidden) await page.locator(selector).first().waitFor({ state: "hidden", timeout: 5000 });
         const checks = await collectChecks(page, page.url());
+        const axeFailed = checks.axe?.some((v) => v.id === "axe-error");
+        if (axeFailed) check("axe-core доступен и выполнил WCAG-проверку", false, checks.axe[0].sample);
+        else if (!axeHealthRecorded) { check("axe-core доступен и выполнил WCAG-проверку", true); axeHealthRecorded = true; }
         checks.console = page._audit.consoleProblems.splice(0);
         checks.failed = page._audit.failed.splice(0);
         // полные страницы: >6000px — частями
