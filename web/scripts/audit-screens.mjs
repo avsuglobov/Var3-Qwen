@@ -71,11 +71,16 @@ async function stopServer() {
   // SIGKILL завершает next-server надёжно; обязательно ждём событие exit до очистки .data.
   if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
   if (exited) {
-    const result = await Promise.race([
-      exited,
-      new Promise((_, reject) => setTimeout(() => reject(new Error("сервер аудита не завершился за 5 секунд")), 5000))
-    ]);
-    if (result?.error) throw result.error;
+    let timeout;
+    try {
+      const result = await Promise.race([
+        exited,
+        new Promise((_, reject) => { timeout = setTimeout(() => reject(new Error("сервер аудита не завершился за 5 секунд")), 5000); })
+      ]);
+      if (result?.error) throw result.error;
+    } finally {
+      if (timeout) clearTimeout(timeout);
+    }
   }
 }
 /* Диагностика неудачи waitReady: перед ошибкой печатаем не более 30 строк лога сервера —
