@@ -449,6 +449,13 @@ async function writePinBlock(pin = "1555") {
 function ROOT_DATA() { return path.resolve(path.dirname(new URL(import.meta.url).pathname), ".."); }
 
 async function phaseP5() {
+  // Отдельный запуск P5 начинается на чистом runner без сохранённой среды A.
+  // Готовим её здесь, чтобы не требовать предварительного запуска P1.
+  if (!existsSync(ENV.A)) {
+    await prepareEnvA();
+    saveData(ENV.A);
+    await stopServer();
+  }
   // --- оплаты: среда A с тестовыми реквизитами и счетами в трёх статусах
   swapData(ENV.A);
   await startServer();
