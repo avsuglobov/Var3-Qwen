@@ -45,6 +45,9 @@ let server = null, serverLog = [];
    production-сервера аудита; то же значение, что E2E_MASTER_KEY в e2e/lib/harness.mjs). */
 const AUDIT_MASTER_KEY = "a".repeat(64);
 function startServer({ setupCode = false } = {}) {
+  // Каждый дочерний сервер получает отдельный журнал: диагностика не должна смешиваться
+  // с предыдущими фазами/перезапусками.
+  serverLog = [];
   const env = { ...process.env, NEXT_TELEMETRY_DISABLED: "1", PORT: String(PORT), AIWS_DEBUG: "1", AIWS_MASTER_KEY: AUDIT_MASTER_KEY, AIWS_DATA_DIR: path.dirname(SECRETS), AIWS_REQUIRE_SETUP_CODE: setupCode ? "1" : "0", AIWS_AUDIT_DIAGNOSTICS: setupCode ? "1" : "0" };
   server = spawn(process.execPath, [createRequire(path.join(ROOT, "package.json")).resolve("next/dist/bin/next"), "start", "-p", String(PORT)], { stdio: ["ignore", "pipe", "pipe"], env, cwd: ROOT });
   server.stdout.on("data", (d) => { serverLog.push(String(d)); });
@@ -113,6 +116,16 @@ function tailServerLogSafe(max = 30) {
 export function readSetupCodeFromServerLog() {
   const match = serverLog.join("").match(/\[setup\] Код установки для создания первого администратора:\s*([A-HJ-KM-NP-Z2-9]{4}-[A-HJ-KM-NP-Z2-9]{4})/);
   return match?.[1] ?? null;
+}
+/* Только безопасные диагностические флаги instrumentation; строки [setup] с одноразовым
+   кодом намеренно не возвращаются и никогда не выводятся в журнал Actions. */
+export function getAuditDiagnosticsFromServerLog() {
+  return serverLog.join("").split(/\r?\n/).filter((line) =>
+    /^\[audit-diag\] instrumentation\.register invoked; nodeRuntime=(true|false)$/.test(line.trim()) ||
+    /^\[audit-diag\] setup before ensure; required=(true|false); authBlock=(true|false); users=\d+; pinConfigured=(true|false); fileExists=(true|false)$/.test(line.trim()) ||
+    /^\[audit-diag\] ensureSetupCode started$/.test(line.trim()) ||
+    /^\[audit-diag\] ensureSetupCode returned; fileExists=(true|false)$/.test(line.trim())
+  ).map((line) => line.trim());
 }
 async function waitReady() {
   for (let i = 0; i < 160; i++) {
