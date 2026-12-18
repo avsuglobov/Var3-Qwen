@@ -60,7 +60,7 @@ async function main() {
   const tok = async () => page.evaluate(() => { const s = getComputedStyle(document.documentElement); const b = document.querySelector("header button[aria-label^='Поиск']"); return { bg: s.getPropertyValue("--background").trim().toUpperCase(), primary: s.getPropertyValue("--primary").trim().toUpperCase(), bodyBg: getComputedStyle(document.body).backgroundColor, radius: getComputedStyle(b).borderRadius, h1: getComputedStyle(document.querySelector("h1")).fontFamily, body: getComputedStyle(document.body).fontFamily }; });
   const L = await tok();
   check("светлая: canvas #FAF7F2, accent #B8431A, радиус 8px, фон body rgb(250,247,242)", L.bg === "#FAF7F2" && L.primary === "#B8431A" && L.radius === "8px" && L.bodyBg === "rgb(250, 247, 242)");
-  check("светлая: заголовки — Source Serif 4 (AppSerif), интерфейс — Geist (AppSans)", /AppSerif/i.test(L.h1) && /AppSans/i.test(L.body) && !/sourceSerif/i.test(L.h1));
+  check("светлая: заголовки — Source Serif 4 (AppSerif), интерфейс — Inter (AppSans)", /AppSerif/i.test(L.h1) && /AppSans/i.test(L.body) && !/sourceSerif/i.test(L.h1));
   await setTheme("dark"); await go("overview");
   const D = await tok();
   check("тёмная: canvas #1C1714 (тёплый уголь), accent #DC7F5B, радиус 8px, фон body rgb(28,23,20)", D.bg === "#1C1714" && D.primary === "#DC7F5B" && D.radius === "8px" && D.bodyBg === "rgb(28, 23, 20)");
