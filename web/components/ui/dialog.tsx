@@ -67,9 +67,9 @@ export function DialogHeader({ title, description, className, children }: {
   children?: React.ReactNode;
 }) {
   return (
-    <div className={cn("shrink-0 px-4 pb-3 pr-16 pt-4 sm:px-6 sm:pt-5", className)}>
-      {title ? <DialogTitle className="font-heading text-[22px] font-medium leading-tight">{title}</DialogTitle> : null}
-      {description ? <DialogDescription className="mt-1 text-[13px] leading-snug text-muted-foreground">{description}</DialogDescription> : null}
+    <div className={cn("shrink-0 px-[var(--space-dialog-mobile)] pb-3 pr-16 pt-4 sm:px-[var(--space-dialog-desktop)] sm:pt-5", className)}>
+      {title ? <DialogTitle className="font-heading text-[length:var(--text-dialog-title)] font-medium leading-tight">{title}</DialogTitle> : null}
+      {description ? <DialogDescription className="mt-1 text-[length:var(--text-sm)] leading-snug text-muted-foreground">{description}</DialogDescription> : null}
       {children}
     </div>
   );
@@ -77,12 +77,12 @@ export function DialogHeader({ title, description, className, children }: {
 
 /** Тело формы: единственная скроллящаяся область (overscroll-behavior: contain — не протягивает фон). */
 export const DialogBody = React.forwardRef<HTMLDivElement, React.ComponentPropsWithoutRef<"div">>(function DialogBody({ className, ...props }, ref) {
-  return <div ref={ref} className={cn("min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-2 sm:px-6", className)} {...props} />;
+  return <div ref={ref} className={cn("min-h-0 flex-1 overflow-y-auto overscroll-contain px-[var(--space-dialog-mobile)] pb-2 sm:px-[var(--space-dialog-desktop)]", className)} {...props} />;
 });
 
 /** Футер с кнопками: shrink-0, всегда виден; кнопки в одну строку без переноса. */
 export const DialogFooter = React.forwardRef<HTMLDivElement, React.ComponentPropsWithoutRef<"div">>(function DialogFooter({ className, ...props }, ref) {
-  return <div ref={ref} className={cn("flex shrink-0 flex-wrap items-center justify-end gap-3 px-4 pb-4 pt-3 sm:px-6 sm:pb-5", className)} {...props} />;
+  return <div ref={ref} className={cn("flex shrink-0 flex-wrap items-center justify-end gap-3 px-[var(--space-dialog-mobile)] pb-4 pt-3 sm:px-[var(--space-dialog-desktop)] sm:pb-5", className)} {...props} />;
 });
 
 /** Нейтральная кнопка «Отмена» для футера модалки (закрывает диалог). */
