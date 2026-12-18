@@ -42,16 +42,31 @@ of the safe rollout protocol for the target partial unique index
                 restores work; post-rollout enforcement probes pass
                 (second provision 23505, first provision exit 0);
   IR-21         cleanup safety: kit role/policy dropped, throwaway cluster
-                removed (ownership-marker guarded), a foreign sentinel
-                directory is NEVER touched by cleanup, migration journal
-                unchanged, repository checkout clean.
+                removed (triple ownership proof — see below), a foreign
+                sentinel directory is NEVER touched by cleanup, migration
+                journal unchanged, repository checkout clean.
 
-Safety: throwaway socket-only cluster under /tmp (own working directory
-only); synthetic secrets in memory only (never printed, never argv/env);
-the repository checkout is used READ-ONLY (git clean status checked);
-no project files are modified; the kit never connects to any pre-existing
-cluster or database; the synthetic provisioning role/policy exist only in
-the throwaway cluster and are dropped by cleanup.
+Revision 4.2 (F-10 resolution): the working directory is now created with
+tempfile.mkdtemp() — a UNIQUE directory per process run; no pre-existing
+directory is ever removed, reused or run over; cleanup requires a triple
+ownership proof (exact mkdtemp path + .w2kit-owned marker + per-run random
+token) and removes ONLY the directory created by the current process; the
+foreign-resource sentinel is also created via mkdtemp (unique per run);
+parallel runs of this kit cannot conflict (prove it with the F-10 isolation
+kit, W2_1_1B_0_F10_ISOLATION_KIT). Self-checks IR-22 (workdir/marker
+integrity) and IR-23 (own-directory cleanup) were added; IR-01..IR-21
+semantics are unchanged.
+
+Safety (rev.4.2, F-10): throwaway socket-only cluster under a UNIQUE
+tempfile.mkdtemp() working directory (parallel runs of this kit are safe by
+construction); synthetic secrets in memory only (never printed, never
+argv/env); the repository checkout is used READ-ONLY (git clean status
+checked); no project files are modified; the kit never connects to any
+pre-existing cluster or database; the synthetic provisioning role/policy
+exist only in the throwaway cluster and are dropped by cleanup; a directory
+left by a crashed run is NEVER removed or reused — it is left in place for
+manual inspection; OUT_DIR is used to WRITE the evidence log only and is
+never deleted.
 
 Usage:
     python3 f08_rollout_kit.py [PGBIN] [PGVER_LABEL] [REPO_ROOT] [OUT_DIR]
@@ -70,6 +85,7 @@ import secrets
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 
@@ -80,18 +96,25 @@ PGVER_LABEL = sys.argv[2] if len(sys.argv) > 2 else "PG17"
 REPO = os.path.abspath(sys.argv[3] if len(sys.argv) > 3 else os.path.join(
     os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "..", "..", ".."))
 OUT_DIR = os.path.abspath(sys.argv[4] if len(sys.argv) > 4 else os.getcwd())
-WORK = f"/tmp/w2f08kit-{PGVER_LABEL}"
+WORK = tempfile.mkdtemp(prefix=f"w2f08kit-{PGVER_LABEL}-")  # unique per run
 SOCK = os.path.join(WORK, "sock")
 DATADIR = os.path.join(WORK, f"pgdata-{PGVER_LABEL}")
-SENTINEL = f"{WORK}-SENTINEL"          # simulates a FOREIGN directory that
+# F-10: the foreign-resource sentinel is ALSO created via mkdtemp — unique
+# per run, outside WORK, so that even parallel runs each have their own
+# sentinel and no run can ever confuse a foreign path with its own.
+SENTINEL = tempfile.mkdtemp(prefix="w2f08kit-sentinel-")
 SENTINEL_FILE = os.path.join(SENTINEL, "foreign-resource.txt")
-PORT = "55433"
+PORT = "55433"                       # unix-socket-only cluster: the port is
+                                     # part of the socket FILE name inside the
+                                     # unique SOCK dir -> no cross-run conflict
 DBNAME = "w2f08_t"
 DSN = f"host={SOCK} port={PORT} user=postgres dbname={DBNAME}"
 ADMIN_DSN = f"host={SOCK} port={PORT} user=postgres dbname=postgres"
 REPO_TX = os.path.join(REPO, "infra", "txcore")
 ADAPTER = os.path.join(REPO_TX, "provision_tac_key.py")
-MARKER = os.path.join(WORK, ".w2kit-owned")
+MARKER_NAME = ".w2kit-owned"
+MARKER = os.path.join(WORK, MARKER_NAME)
+RUN_TOKEN = secrets.token_hex(16)    # per-run ownership token (F-10)
 EVIDENCE_LOG = os.path.join(OUT_DIR, f"f08_evidence_{PGVER_LABEL}.log")
 
 IDX_NAME = "uq_actor_context_keys_single_active"
@@ -204,20 +227,49 @@ def present(conn) -> str:
 
 
 def rmtree_owned(path: str) -> None:
-    marker = os.path.join(path, ".w2kit-owned")
-    if os.path.isdir(path):
-        if not os.path.isfile(marker):
-            raise SystemExit(
-                f"refusing to remove {path}: kit ownership marker missing — "
-                "not a kit-created directory")
-        shutil.rmtree(path)
+    """Remove ONLY the working directory created by THIS process run.
+
+    Triple ownership proof (F-10, rev.4.2) — ALL of:
+      1. path resolves to exactly the directory this run created with
+         tempfile.mkdtemp() (recorded in WORK at startup; realpath compare);
+      2. the .w2kit-owned marker file exists and is readable;
+      3. the marker contains THIS run's random ownership token RUN_TOKEN.
+    The marker alone is NOT treated as proof of ownership. Any mismatch ->
+    safe refusal (SystemExit), nothing is deleted; foreign or pre-existing
+    directories are never touched. shutil.rmtree runs WITHOUT ignore_errors:
+    cleanup failures propagate instead of being hidden."""
+    if not os.path.isdir(path):
+        return                       # nothing to remove (already cleaned)
+    if WORK is None or os.path.realpath(path) != os.path.realpath(WORK):
+        raise SystemExit(
+            f"refusing to remove {path}: not the working directory created "
+            "by this run (ownership proof 1 failed)")
+    try:
+        with open(MARKER, encoding="utf-8") as f:
+            content = f.read()
+    except OSError as e:
+        raise SystemExit(
+            f"refusing to remove {path}: ownership marker unreadable ({e}) "
+            "(ownership proof 2 failed)")
+    if RUN_TOKEN not in content:
+        raise SystemExit(
+            f"refusing to remove {path}: ownership token mismatch — the "
+            "marker does not prove that this run created the directory "
+            "(ownership proof 3 failed)")
+    shutil.rmtree(path)              # own directory only; errors propagate
 
 
 def start_cluster() -> str:
-    rmtree_owned(WORK)
+    # F-10: WORK was created fresh by tempfile.mkdtemp() for THIS run.
+    # A directory left by a crashed run is NEVER removed or reused here —
+    # its ownership cannot be proven by the current process, so it stays
+    # in place for manual inspection (each run gets its own unique path,
+    # so leftovers cannot conflict with this run either).
     os.makedirs(SOCK, exist_ok=True)
-    with open(MARKER, "w") as f:
+    with open(MARKER, "w") as f:           # ownership marker + run token
         f.write("w2f08kit throwaway working directory\n")
+        f.write(f"run-token: {RUN_TOKEN}\n")
+        f.write(f"created-by-pid: {os.getpid()}\n")
     subprocess.run([os.path.join(PGBIN, "initdb"), "-D", DATADIR,
                     "-U", "postgres", "-A", "trust", "--no-locale",
                     "-E", "UTF8"], check=True, capture_output=True)
@@ -237,10 +289,15 @@ def start_cluster() -> str:
 
 
 def stop_cluster() -> None:
-    subprocess.run([os.path.join(PGBIN, "pg_ctl"), "-D", DATADIR,
-                    "-m", "fast", "-w", "stop"],
-                   capture_output=True, timeout=60)
-    rmtree_owned(WORK)
+    # F-10: cleanup of OWN resources must not depend on PGBIN validity —
+    # if pg_ctl itself is unavailable (bogus PGBIN / never-started cluster),
+    # the guarded removal of the run's own directory still happens.
+    pgctl = os.path.join(PGBIN, "pg_ctl")
+    if os.path.isfile(pgctl):
+        subprocess.run([pgctl, "-D", DATADIR,
+                        "-m", "fast", "-w", "stop"],
+                       capture_output=True, timeout=60)
+    rmtree_owned(WORK)             # triple ownership proof enforced inside
 
 
 class PrecheckRefused(Exception):
@@ -279,17 +336,47 @@ def main() -> int:
     emit(f"repo HEAD: {head}")
     emit(f"pgbin: {PGBIN}")
     emit(f"evidence log: {EVIDENCE_LOG}")
+    emit(f"workdir (unique per run, mkdtemp): {WORK}")
+    try:
+        return _run_checks()
+    except SystemExit:
+        raise
+    except BaseException as e:                     # noqa: BLE001 — safe-fail
+        # F-10: on any error the kit stops its OWN throwaway cluster (if any)
+        # and removes ONLY its own mkdtemp directory (ownership provable).
+        # Foreign resources (including the sentinel) and crashed-run
+        # leftovers are never touched.
+        emit(f"SAFE-FAIL: {type(e).__name__}: {e}")
+        try:
+            stop_cluster()
+            emit("SAFE-FAIL: own cluster stopped and own workdir removed")
+        except Exception as stop_err:              # noqa: BLE001
+            emit(f"SAFE-FAIL: cleanup incomplete ({stop_err}); the workdir "
+                  f"{WORK} (if any) is left for manual inspection")
+        return 1
 
+
+def _run_checks() -> int:
     # sentinel = a directory OUTSIDE the kit workdir that cleanup must never
-    # touch (F-09 cleanup-safety requirement); created by the kit, removed
-    # explicitly at the very end AFTER the intact-assertion.
-    os.makedirs(SENTINEL, exist_ok=True)
+    # touch (F-09/F-10 cleanup-safety requirement); created by the kit via
+    # mkdtemp (unique per run), removed explicitly at the very end AFTER the
+    # intact-assertion.
     with open(SENTINEL_FILE, "w") as f:
         f.write("foreign-resource sentinel: kit cleanup must not touch this\n")
 
     ver = start_cluster()
     emit(f"cluster: {ver.split(',')[0]}")
     check("IR-01", "throwaway socket-only cluster started", True, True)
+    marker_ok = os.path.isfile(MARKER) and RUN_TOKEN in open(
+        MARKER, encoding="utf-8").read()
+    check("IR-22", "workdir created FRESH and UNIQUE for this run "
+          "(tempfile.mkdtemp; no pre-existing path was removed or reused; "
+          "ownership marker present with this run's token; sentinel also "
+          "unique per run and outside the workdir)",
+          (True, True),
+          (marker_ok,
+           os.path.basename(WORK).startswith(f"w2f08kit-{PGVER_LABEL}-")
+           and os.path.basename(SENTINEL).startswith("w2f08kit-sentinel-")))
 
     # ---- IR-02: apply the project's own migrations via the unchanged runner
     import migrate as runner
@@ -704,6 +791,9 @@ def main() -> int:
     check("IR-21c", "sentinel removed by the kit itself as its OWN resource "
           "(explicit, not by the guarded cleanup)",
           True, not os.path.exists(SENTINEL))
+    check("IR-23", "cleanup removed exactly THIS run's workdir (triple "
+          "ownership proof enforced; no other path was deleted)",
+          True, not os.path.exists(WORK))
     st_clean = subprocess.run(["git", "-C", REPO, "status", "--porcelain"],
                               capture_output=True, text=True)
     check("IR-21d", "repository checkout used READ-ONLY: git status clean",
