@@ -57,6 +57,12 @@ describe("токены тем («Тёплая редакция»: одна ди�
     expect(dark["shadow-pop"]).toBe("0 4px 16px rgba(12, 9, 7, 0.5)");
   });
 
+  it("базовая типографика использует общую шкалу токенов", () => {
+    expect(css).toMatch(/body\s*\{[^}]*font-size:\s*var\(--text-base\)/s);
+    expect(css).toMatch(/\.section-label\s*\{[^}]*font-size:\s*var\(--text-xs\)/);
+    expect(css).toMatch(/\[cmdk-group-heading\]\s*\{[^}]*font-size:\s*var\(--text-xs\)/);
+  });
+
   it("шкала размеров, типографики и отступов одинакова в обеих темах", () => {
     for (const k of ["control-height", "control-height-compact", "control-icon-size", "icon-nav-size", "text-xs", "text-sm", "text-base", "text-card-title", "text-dialog-title", "space-card-x", "space-card-top", "space-card-bottom", "space-card-content-top", "space-dialog-mobile", "space-dialog-desktop"]) {
       expect(dark[k], `dark == light: ${k}`).toBe(light[k]);
