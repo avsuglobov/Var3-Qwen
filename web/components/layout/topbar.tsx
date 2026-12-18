@@ -44,7 +44,7 @@ export function Topbar() {
         aria-label={`${ru.search.placeholder} ${shortcut} — открыть палитру команд`}
         className="transition-ui flex h-9 min-w-0 max-w-[440px] flex-1 items-center gap-2 rounded-sm border border-border bg-card px-3 text-left text-[length:var(--text-sm)] text-muted-foreground hover:border-border-strong"
       >
-        <Search className="size-4 shrink-0" aria-hidden />
+        <Search className="size-[var(--control-icon-size)] shrink-0" aria-hidden />
         <span className="min-w-0 flex-1 truncate">{ru.search.placeholder}</span>
         <kbd aria-hidden data-key className="hidden shrink-0 rounded-sm border border-border px-1.5 text-xs sm:inline">{shortcut}</kbd>
       </button>
