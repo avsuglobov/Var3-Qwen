@@ -1,6 +1,6 @@
 # UI-аудит (Промпт 3.1, Этап 3 — Шаг 1/2): визуальный аудит-стенд audit:screens.
 #  — pull_request в main при изменении UI-файлов: быстрый прогон только фазы p1 + пост-обработка;
-#  — workflow_dispatch (выбор p1 / full): ручной прогон (быстрый или полный npm run audit:screens);
+#  — workflow_dispatch (выбор p1 / p5 / full): ручной прогон отдельной фазы или полного аудита;
 #  — артефакты: findings.md, coverage.md, manifest.csv, audit-index.pdf; сводка findings.md —
 #    в $GITHUB_STEP_SUMMARY.
 name: UI-аудит
@@ -21,12 +21,13 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "Режим прогона: p1 (быстрый) или full (полный p1a..p5)"
+        description: "Режим прогона: p1 (быстрый), p5 (первый запуск/авторизация) или full (p1a..p5)"
         required: true
         default: "full"
         type: choice
         options:
           - p1
+          - p5
           - full
 
 jobs:
@@ -60,8 +61,8 @@ jobs:
         working-directory: web
         run: npx playwright install --with-deps chromium
 
-      - name: Production-сборка (нужна p1-режиму; full пересобирает сам через npm run audit:screens)
-        if: env.AUDIT_MODE == 'p1'
+      - name: Production-сборка (нужна отдельным режимам p1 и p5; full пересобирает сам)
+        if: env.AUDIT_MODE == 'p1' || env.AUDIT_MODE == 'p5'
         working-directory: web
         run: npm run build
 
@@ -72,6 +73,17 @@ jobs:
           node scripts/audit-phases.mjs --phase=p1
           python3 scripts/audit-post.py
 
+      - name: Отдельный прогон P5 — первый запуск и авторизация
+        if: env.AUDIT_MODE == 'p5'
+        working-directory: web
+        run: |
+          set +e
+          node scripts/audit-phases.mjs p5
+          p5_status=$?
+          python3 scripts/audit-post.py
+          post_status=$?
+          if [ "$p5_status" -ne 0 ]; then exit "$p5_status"; else exit "$post_status"; fi
+
       - name: Полный прогон — npm run audit:screens (build + p1a..p5 + post)
         if: env.AUDIT_MODE == 'full'
         working-directory: web
@@ -80,7 +92,7 @@ jobs:
       # Read-only диагностика: проверяем, что Next.js положил instrumentation
       # в production output. Не читаем и не выводим runtime secrets или setup-token.
       - name: Диагностика production instrumentation (read-only)
-        if: always() && env.AUDIT_MODE == 'full'
+        if: always() && (env.AUDIT_MODE == 'full' || env.AUDIT_MODE == 'p5')
         working-directory: web
         continue-on-error: true
         run: |
