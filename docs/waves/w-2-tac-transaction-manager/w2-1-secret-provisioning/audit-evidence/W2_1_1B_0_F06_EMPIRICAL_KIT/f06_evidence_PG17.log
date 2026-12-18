@@ -1,0 +1,32 @@
+===== F-06 empirical verification kit on PG17 =====
+repo: /home/z/my-project/work-var3q
+repo HEAD: e5811fe74276150ab0b843ea69315622e2c6fe94
+pgbin: /home/z/pgroot/usr/lib/postgresql/17/bin
+evidence log: /home/z/my-project/kits-run/f06_evidence_PG17.log
+cluster: PostgreSQL 17.12 (Debian 17.12-0+deb13u1) on x86_64-pc-linux-gnu
+[PASS] V-01: throwaway socket-only cluster started | expected=True | actual=True
+[PASS] V-02: unchanged migrate.py applied the SQL contract; journal is exactly TC-0101..TC-0108 | expected=['TC-0101', 'TC-0102', 'TC-0103', 'TC-0104', 'TC-0105', 'TC-0106', 'TC-0107', 'TC-0108'] | actual=['TC-0101', 'TC-0102', 'TC-0103', 'TC-0104', 'TC-0105', 'TC-0106', 'TC-0107', 'TC-0108']
+[PASS] V-03: clean state: 0 active keys | expected=0 | actual=0
+[PASS] V-04a: phase 0: adapter provisions key 1 (exit 0) | expected=(0, 1) | actual=(0, 1)
+[PASS] V-04b: phase 0: DIRECT second adapter call while a key is active SUCCEEDS (residual channel confirmed: adapter has no pre-guard, DB has no constraint) | expected=(0, 2) | actual=(0, 2)
+[PASS] V-04c: phase 0: second protocol reports enabled_keys=2 (informational, no refusal) | expected=True | actual=True
+[PASS] V-05: cleanup: all keys retired | expected=(2, 0) | actual=(2, 0)
+[PASS] V-06: target DDL (partial UNIQUE on enabled) is valid on this PG version | expected=created | actual=created
+    ddl forms: {"const-key": "created", "env-key": "created", "enabled-key": "created"}
+    indexdef: CREATE UNIQUE INDEX uq_actor_context_keys_single_active ON app.actor_context_keys USING btree (enabled) WHERE (enabled AND (retired_at IS NULL))
+    indpred : (enabled AND (retired_at IS NULL))
+[PASS] V-07: target index is catalog-verifiable (UNIQUE; predicate mentions enabled and retired_at IS NULL in both indexdef and pg_get_expr) | expected=(True, True, True) | actual=(True, True, True)
+[PASS] V-08: phase 1: normal provision through the index (exit 0, count=1) | expected=(0, 1) | actual=(0, 1)
+[PASS] V-09: phase 1: direct second adapter call FAILS CLOSED (exit 1, sqlstate 23505, no partial state, active count=1) | expected=(1, True, 0, 1) | actual=(1, True, 0, 1)
+[PASS] V-10: phase 1: raw SQL INSERT of a second enabled key (bypass path) refused by the index | expected=('23505/23505', 1) | actual=('23505/23505', 1)
+[PASS] V-11: phase 1: INSERT with enabled=false succeeds (pre-staged rotation key allowed) | expected=1 | actual=1
+[PASS] V-12: phase 1: UPDATE disabled->enabled while an active key exists refused (UPDATE path guarded) | expected=('23505/23505', 1) | actual=('23505/23505', 1)
+[PASS] V-13: phase 1: retire-first rotation in a single transaction allowed (never 2 active committed; external observers see exactly 1 active before and after the commit) | expected=('committed', 1) | actual=('committed', 1)
+[PASS] V-14: phase 1: insert-first rotation order refused at statement time (rotation must be retire-first) | expected=('23505/23505', 1) | actual=('23505/23505', 1)
+[PASS] V-15: phase 1: 10 rounds of two parallel adapter provisions -> exactly one success + one 23505, final count=1 every round (race-free) | expected=10 | actual=10
+    rounds: r0: exits=[0, 1] 23505=1 cnt=1; r1: exits=[0, 1] 23505=1 cnt=1; r2: exits=[0, 1] 23505=1 cnt=1; r3: exits=[0, 1] 23505=1 cnt=1; r4: exits=[0, 1] 23505=1 cnt=1; r5: exits=[0, 1] 23505=1 cnt=1; r6: exits=[0, 1] 23505=1 cnt=1; r7: exits=[0, 1] 23505=1 cnt=1; r8: exits=[0, 1] 23505=1 cnt=1; r9: exits=[0, 1] 23505=1 cnt=1
+[PASS] V-16: advisory lock held (1 entry) but did NOT block a foreign INSERT (L2 committed in 1 ms while L1 held the lock); end of L1 tx did not cancel L2's committed row (cooperative-only property) | expected=(1, False, 0) | actual=(1, False, 0)
+[PASS] V-17: migration journal unchanged after all experiments; repo clone has no modifications | expected=(8, '') | actual=(8, '')
+[PASS] V-18: throwaway cluster stopped and removed | expected=True | actual=True
+
+F-06 empirical verification kit on PG17: 20 PASS / 0 FAIL of 20
