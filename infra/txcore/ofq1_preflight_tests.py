@@ -98,8 +98,13 @@ class Ofq1PreflightTests(unittest.TestCase):
         after = self.conn.execute(
             "SELECT count(*) FROM app.actor_context_keys"
         ).fetchone()[0]
-        self.assertEqual(report.status, "READ_ONLY_PREFLIGHT_ONLY")
+        self.assertEqual(report.status, "STOP")
         self.assertFalse(report.target_identity_verified)
+        self.assertFalse(report.execution_permitted)
+        self.assertIn("CORRECTIVE_JOURNAL_SCHEMA_CONTRACT_NOT_FINALIZED",
+                      report.findings)
+        self.assertIn("CORRECTIVE_JOURNAL_OWNER_AND_GRANTS_NOT_VERIFIED",
+                      report.findings)
         self.assertEqual(before, after)
         self.assertIn("TARGET_IDENTITY_NOT_CRYPTOGRAPHICALLY_VERIFIED",
                       report.findings)
