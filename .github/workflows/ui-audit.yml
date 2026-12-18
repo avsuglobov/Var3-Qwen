@@ -2,6 +2,11 @@
 name: UI-аудит
 
 on:
+  push:
+    branches: [design/visual-polish]
+    paths:
+      - "web/scripts/audit-*"
+      - ".github/workflows/ui-audit.yml"
   pull_request:
     branches: [main]
     paths:
@@ -31,7 +36,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 180
     env:
-      AUDIT_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'p1' }}
+      AUDIT_MODE: ${{ github.event_name == 'pull_request' && 'p1' || (github.event_name == 'workflow_dispatch' && inputs.mode || 'full') }}
       NEXT_TELEMETRY_DISABLED: "1"
     steps:
       - uses: actions/checkout@v5
