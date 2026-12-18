@@ -260,6 +260,8 @@ def inspect_connection(connection) -> PreflightReport:
                 )
                 if active_count > 1:
                     findings.append("DUPLICATE_ACTIVE_KEYS")
+                if index is None:
+                    findings.append("EXPECTED_INDEX_MISSING")
                 if index is not None:
                     expected_predicate = "enabledandretired_atisnull"
                     actual_predicate = _normalize_expression(index.predicate)
@@ -339,6 +341,7 @@ def inspect_connection(connection) -> PreflightReport:
         "ACTOR_CONTEXT_TABLE_MISSING",
         "DUPLICATE_ACTIVE_KEYS",
         "EXPECTED_INDEX_NAME_HAS_UNSAFE_STATE",
+        "EXPECTED_INDEX_MISSING",
         "CORRECTIVE_JOURNAL_MISSING",
         "CORRECTIVE_JOURNAL_OBJECT_DRIFT",
         "UNSUPPORTED_POSTGRES_MAJOR_VERSION",
