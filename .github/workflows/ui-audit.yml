@@ -77,6 +77,34 @@ jobs:
         working-directory: web
         run: npm run audit:screens
 
+      # Read-only диагностика: проверяем, что Next.js положил instrumentation
+      # в production output. Не читаем и не выводим runtime secrets или setup-token.
+      - name: Диагностика production instrumentation (read-only)
+        if: always() && env.AUDIT_MODE == 'full'
+        working-directory: web
+        continue-on-error: true
+        run: |
+          set +e
+          echo "[instrumentation-check] build directory:"
+          if [ -d .next/server ]; then
+            echo "present"
+          else
+            echo "missing"
+          fi
+          echo "[instrumentation-check] candidate files:"
+          find .next/server .next/standalone -type f \\( -iname '*instrumentation*' -o -iname '*middleware*' \\) -print 2>/dev/null | head -80
+          echo "[instrumentation-check] register markers:"
+          find .next/server .next/standalone -type f \\( -iname '*instrumentation*' -o -iname '*middleware*' \\) -print0 2>/dev/null |
+            xargs -0 -r grep -Il 'register' 2>/dev/null | head -40
+          echo "[instrumentation-check] required-server-files:"
+          if [ -f .next/required-server-files.json ]; then
+            grep -o '"instrumentationHook":[^,}]*' .next/required-server-files.json || true
+            echo "required-server-files present"
+          else
+            echo "required-server-files missing"
+          fi
+          exit 0
+
       - name: Сводка findings.md в Step Summary
         if: always()
         run: |
