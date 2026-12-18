@@ -57,7 +57,7 @@ describe("токены тем («Тёплая редакция»: одна ди�
     expect(dark["shadow-pop"]).toBe("0 4px 16px rgba(12, 9, 7, 0.5)");
   });
 
-  it("шрифты одни в обеих темах: заголовки Source Serif 4 (AppSerif), интерфейс Geist (AppSans), данные Geist Mono (AppMono)", () => {
+  it("шрифты одни в обеих темах: заголовки Source Serif 4 (AppSerif), интерфейс Inter (AppSans), данные Geist Mono (AppMono)", () => {
     // Правка приёмки п.1: одна family на семейство (лица с unicode-range объявлены в @font-face),
     // промежуточных переменных подмножеств больше нет — иначе metric-fallback перехватывал кириллицу.
     for (const t of [light, dark]) {
