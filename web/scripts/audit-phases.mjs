@@ -1,4 +1,4 @@
-/* audit-phases.mjs — фазы съёмки аудита. Запуск: node scripts/audit-phases.mjs p1|p2|p3|p4|p5|post
+/* audit-phases.mjs — фазы съёмки аудита. Запуск: node scripts/audit-phases.mjs p1|p2|p3|p4|p5
    Среды: A «Демо» (админ + manager1/viewer1 + демо-данные), B «Пусто» (только админ),
    C «Ошибки» (моки API поверх A), D «Первый запуск/Вход» (код установки, гейт, 2FA, блокировка). */
 import {
@@ -746,7 +746,7 @@ if (!phase) { console.error("фаза не найдена: " + (resolvePhase(pro
 // child-process handles may keep the event loop alive after all phase work is
 // complete, preventing the next phase from starting. All phase artifacts and
 // summaries are written synchronously before the phase promise resolves.
-phase().then(() => process.exit(0)).catch((e) => {
+phase().then(() => process.exit(0)).catch(async (e) => {
   console.error("фаза упала:", e);
   await stopServer();
   process.exit(1);
