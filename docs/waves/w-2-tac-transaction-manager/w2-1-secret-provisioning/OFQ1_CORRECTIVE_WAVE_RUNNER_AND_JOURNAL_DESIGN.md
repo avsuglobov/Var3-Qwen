@@ -99,3 +99,28 @@ The runner records authenticated principal, operation/checksum, target identity,
 - Independent security review and owner acceptance.
 
 **Implementation status:** NOT AUTHORIZED. No SQL, runner, journal table, CI workflow, or database operation is included in this change.
+
+
+## 9. Review findings R-01…R-04 — mandatory design gates
+
+These findings were recorded in the independent technical review of PR #73. They do not block merging this documentation package, but must be resolved and independently checked before any implementation authorization.
+
+### R-01 — Journal uniqueness scope (P2)
+
+Define the journal's idempotency key explicitly. Preferred logical uniqueness is `(target_identity, operation_id, operation_version)`, with checksum compared as immutable content identity. If the journal is physically created separately inside each target database, document why a narrower key is sufficient and how cross-target reporting remains unambiguous. A checksum mismatch for the same logical operation/version/target is a hard stop, never an update-in-place. The physical key, constraints, and upgrade behavior remain OPEN pending journal schema design.
+
+### R-02 — Authenticated executor attribution (P2)
+
+Do not accept executor identity from CLI arguments, environment variables, config labels, or caller-supplied journal fields. Capture PostgreSQL-authenticated identity from the session: record `session_user`; also record `current_user` when `SET ROLE` or role switching is possible, and document their distinction. The runner must not allow an untrusted caller to spoof either value. If an external orchestrator identity is also recorded, treat it as a separate authenticated attestation with a defined trust source, not a replacement for database session identity.
+
+### R-03 — Advisory-lock contract (P2; conditional)
+
+If advisory locking is retained, specify a stable namespace and deterministic key derivation bound to the verified target identity and fixed operation ID/version. Define lock acquisition order relative to the table lock (one order for all runner versions), collision properties, timeout behavior, and release semantics. Advisory locking is supplemental serialization only; the table lock plus duplicate recheck remains the database correctness boundary because ordinary application writers may not participate in advisory locking. If no advisory lock is needed, explicitly remove it from the future runner contract and test plan rather than leaving ambiguous optional behavior.
+
+### R-04 — Trusted target identity (P1 implementation gate)
+
+Define a trust anchor independent of caller-supplied environment labels. The target-verification design must combine authenticated connection routing/configuration controlled by the trusted deployment boundary with database-observed identity (for example, database name and stable cluster/system identity where available), and compare the result to an owner-controlled allowlist. Explain how the allowlist is protected, how credentials are bound to the intended target, and how DNS/proxy/connection-pool redirection or a substituted DSN is detected or constrained. `current_database()` or a free-form environment label alone is insufficient. No mutating runner mode is permitted until this protocol is implemented, negative-tested, and independently reviewed.
+
+### Required closure evidence
+
+For each R-01…R-04, publish a sanitized design update, test requirements, named accountable role (not a personal secret), reviewer conclusion, and opaque reference to any sensitive evidence held outside GitHub. All four remain OPEN until accepted. These review findings do not authorize live DB inspection, SQL/DDL, runner implementation, or staging/production access.
