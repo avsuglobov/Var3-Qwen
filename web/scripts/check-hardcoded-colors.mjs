@@ -25,7 +25,7 @@ const TEXT_NONCOLOR = new Set(["xs", "sm", "base", "lg", "xl", "2xl", "3xl", "4x
 const BORDER_GEOM = new Set(["t", "b", "l", "r", "x", "y", "collapse", "dashed", "solid", "dotted", "double", "hidden", "none", "spacing", "offset"]);
 
 /* Класс-токен с префиксом цвета: модификаторы до ':' берём по последнему сегменту, прозрачность /NN отбрасываем. */
-const CLASS_RE = /\b(?:text|bg|border|ring|fill|stroke)-([A-Za-z0-9][\w.\[\]%\/-]*)/g;
+const CLASS_RE = /(?<!-)\b(?:text|bg|border|ring|fill|stroke)-([A-Za-z0-9][\w.\[\]%\/-]*)/g;
 const INNER_RE = /^(text|bg|border|ring|fill|stroke)-([A-Za-z0-9][\w.\[\]%\/-]*)$/;
 
 function unknownColorClass(token) {
