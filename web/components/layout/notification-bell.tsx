@@ -75,7 +75,7 @@ export function NotificationBell({ label }: { label: string }) {
         data-testid="bell-button"
         onClick={() => setHeaderOverlay(open ? null : "bell")}
       >
-        <Bell aria-hidden />
+        <Bell className="size-[var(--control-icon-size)]" aria-hidden />
         {/* П.2.1 этапа 13: число непрочитанных — нейтральный бейдж; есть срочные
             (эскалация/ошибка) — бейдж цветом «опасность». До 9 — число, дальше «9+». */}
         {unread > 0 ? (
