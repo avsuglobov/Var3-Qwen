@@ -146,7 +146,7 @@ async function phaseP1() {
   await shotSectionDefaults(page, "A");
   await flushRows("p1a");
   // среда B — пустые состояния
-  stopServer();
+  await stopServer();
   await prepareEnvA({ users: false, demo: false });
   saveData(ENV.B);
   page = await newPage(browser);
@@ -154,7 +154,7 @@ async function phaseP1() {
   await shotSectionDefaults(page, "B");
   await flushRows("p1b");
   await browser.close();
-  stopServer();
+  await stopServer();
   reportResults("P1");
   process.exit(results.some((result) => !result.ok) ? 1 : 0);
 }
@@ -295,7 +295,7 @@ async function phaseP2() {
 
   await flushRows("p2-shapes");
   await browser.close();
-  stopServer();
+  await stopServer();
 
   // --- среда C: моки API (500 / 403 / пустой / медленный 5 с)
   swapData(ENV.A);
@@ -331,7 +331,7 @@ async function phaseP2() {
   await shot(page2, { section: "overview", name: "loading-activity-5s", env: "C", state: "loading", themes: ["light"] });
   await flushRows("p2-errors");
   await browser2.close();
-  stopServer();
+  await stopServer();
   reportResults("P2");
   process.exit(results.some((result) => !result.ok) ? 1 : 0);
 }
@@ -352,7 +352,7 @@ async function phaseP3() {
   }
   await flushRows("p3");
   await browser.close();
-  stopServer();
+  await stopServer();
   reportResults("P3");
   process.exit(results.some((result) => !result.ok) ? 1 : 0);
 }
@@ -378,7 +378,7 @@ async function phaseP4() {
     await page.context().close();
   }
   await browser.close();
-  stopServer();
+  await stopServer();
   reportResults("P4");
   process.exit(results.some((result) => !result.ok) ? 1 : 0);
 }
@@ -478,11 +478,11 @@ async function phaseP5() {
     await flushRows("p5-pay");
     await page.context().close();
   }
-  stopServer();
+  await stopServer();
 
   // --- первый запуск: открытый режим без администратора, форма с кодом установки (AIWS_REQUIRE_SETUP_CODE не задан)
   swapData(null);
-  stopServer();
+  await stopServer();
   await startServer({ setupCode: true });
   const setupCode = readSetupCodeFromLog();
   check("код установки получен из консоли/файла", !!setupCode, setupCode ? "ок" : "не найден");
@@ -500,7 +500,7 @@ async function phaseP5() {
     await page.context().close();
   }
   // --- экран входа, 2FA, блокировка, повторно использованный код (PIN-миграция как в system.check)
-  stopServer();
+  await stopServer();
   swapData(null);
   rmSync(SECRETS, { force: true });
   await startServer({ setupCode: false });
@@ -578,7 +578,7 @@ async function phaseP5() {
   }
   rmSync(SECRETS, { force: true });
   await browser2.close();
-  stopServer();
+  await stopServer();
   reportResults("P5");
   // P5 — полноценная приёмочная фаза: любые проваленные проверки/снимки должны завершать её
   // ненулевым кодом, чтобы финальный gate не принимал частичный сценарий за успех.
@@ -612,7 +612,7 @@ async function phaseP1a() {
   await shotSectionDefaults(page, "A");
   await flushRows("p1a");
   await browser.close();
-  stopServer();
+  await stopServer();
   reportResults("P1a");
   process.exit(results.some((result) => !result.ok) ? 1 : 0);
 }
@@ -630,7 +630,7 @@ async function phaseP1b() {
   await shotSectionDefaults(page, "B");
   await flushRows("p1b");
   await browser.close();
-  stopServer();
+  await stopServer();
   reportResults("P1b");
   process.exit(results.some((result) => !result.ok) ? 1 : 0);
 }
@@ -650,4 +650,4 @@ function resolvePhase(argv) {
 }
 const phase = PHASES[resolvePhase(process.argv)];
 if (!phase) { console.error("фаза не найдена: " + (resolvePhase(process.argv) ?? "(не указана)")); process.exit(1); }
-phase().catch((e) => { console.error("фаза упала:", e); stopServer(); process.exit(1); });
+phase().catch(async (e) => { console.error("фаза упала:", e); await stopServer().catch(() => {}); process.exit(1); });
