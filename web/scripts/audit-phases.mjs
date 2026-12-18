@@ -698,6 +698,7 @@ async function phaseP1a() {
   rmSync(ENV.A, { force: true, recursive: true });
   await prepareEnvA();
   saveData(ENV.A);
+  await stopServer();
   swapData(ENV.A);
   await startServer();
   const browser = await newBrowser();
