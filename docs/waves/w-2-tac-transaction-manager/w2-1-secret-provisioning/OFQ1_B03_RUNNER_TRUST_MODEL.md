@@ -87,12 +87,17 @@ Target validation combines independent trusted deployment evidence and authentic
 ### B. Database-observed evidence
 - Verify current_database() against expected database name.
 - Verify server version against approved support policy.
-- Verify session_user and current_user against target-specific principal/role policy; reject unexpected role switching.
-- Where available and permitted, obtain PostgreSQL cluster system identifier through a narrowly authorized read-only observer path (for example, PostgreSQL control-system identity interface) and compare with owner-controlled expected value. This privilege is not granted to ordinary runtime role. If unavailable, require independently attested provider/control-plane cluster identity and document limitation.
+- Verify session_user and current_user against target-specific principal/role policy. These values identify the authenticated login/effective role, not the PostgreSQL cluster; they are not cluster-identity evidence.
+- The execution connection must structurally prohibit role switching: use a dedicated login with no membership in roles that can be assumed, do not issue SET ROLE/RESET ROLE, prohibit caller-controlled session initialization/options, and use a connection configuration that cannot be altered by the caller. If the selected platform cannot enforce this structurally, implementation is blocked until a reviewed transition-attestation mechanism exists.
+- current_database(), session_user and current_user are necessary session checks but do not identify a PostgreSQL cluster or prove which backend resource accepted the connection.
+- A cluster system identifier may be used only through a specifically selected, supported and independently reviewed read-only interface, with its exact privilege boundary and binding to the same live backend session documented. Do not assume a generic SQL function or caller-provided value is authoritative.
+- Otherwise require a signed provider/control-plane attestation whose subject is the actual backend/cluster serving this authenticated session, not merely a DNS name, endpoint label or intended resource. The attestation contract must define issuer/trust root, signature verification, resource identifier, session/connection binding, freshness/expiry, nonce or anti-replay protection, failover semantics and revocation behavior.
 - Verify expected schema/table and journal object identities, owners, constraints, grants and definitions before mutation.
 
 ### C. Cross-check
-- Compare trusted registry identity, TLS/server identity, infrastructure resource identity and DB-observed identity as one target-binding decision.
+- Compare trusted registry identity, authenticated TLS/server identity, infrastructure resource identity and DB-observed session identity as one target-binding decision. Each signal must be cryptographically or administratively anchored to an identified trust root; a list of matching labels is not sufficient.
+- The selected platform must provide a documented attestation chain from the protected registry to the actual backend serving the live session. Define how a managed proxy/pooler proves backend identity, how connection pooling preserves per-session binding, and how failover changes are attested. If the platform cannot bind the evidence to the actual backend, R-04 remains open and mutation is prohibited.
+- Attestations must be fresh for the operation and revalidated after every reconnect/failover. Reject stale, replayed, unsigned, expired or unverifiable attestations.
 - All required signals must agree. Missing or contradictory signals produce UNKNOWN/STOP.
 - Derive target_identity internally from verified registry and observed evidence; never accept it from caller or write it to journal before validation.
 - Binding is immutable for operation lifetime. Any reconnect, failover, endpoint or session identity change requires full revalidation.
@@ -121,7 +126,7 @@ Before transaction and immediately before journal insert, capture session_user a
 ### Execution principal
 The execution principal is target-specific and not a runtime application identity. It has no superuser, replication, role-creation or database-creation privileges; no credentials for other environments; and only the object ownership/DDL capability strictly required for the one approved index operation plus narrowly scoped journal read/insert permissions. It has no journal UPDATE/DELETE/TRUNCATE or schema alteration rights.
 
-PostgreSQL index creation generally requires table ownership authority. Final implementation must document exact owner-controlled execution identity/ownership arrangement; do not solve this by granting superuser. If narrow scope cannot be achieved, stop and redesign.
+PostgreSQL index creation generally requires table ownership authority; a generic GRANT of CREATE on the schema is not sufficient to authorize CREATE INDEX on an existing table. Before implementation, select and document one exact owner-controlled arrangement: either a dedicated per-target non-login table-owner role assumed only by a narrowly controlled deployment identity, or a separately reviewed narrowly scoped SECURITY DEFINER routine owned by that role. The design must enumerate role memberships, SET ROLE capability, function search_path/EXECUTE grants if applicable, object ownership, and exact DDL surface. No superuser, broad runtime ownership, shared cross-environment owner credential or caller-controlled role switch is permitted. Prove the arrangement with positive and negative privilege tests; otherwise stop and redesign.
 
 Runtime application principals cannot execute corrective operations, write journal or create/drop indexes.
 
@@ -145,7 +150,21 @@ Before production execution require:
 
 OD-03 small-team exception must be policy-controlled and independently auditable. This proposal does not invent or grant an exception; eligible operations, compensating controls, expiry and retrospective review remain owner/security decisions. No lower-risk dev/test approval profile can bypass target binding, artifact integrity, least privilege or journal invariants.
 
-## 9. Advisory-lock decision (R-03)
+## 9. Durable audit-channel and approval sequencing
+
+B-02 assigns failed-attempt lifecycle and execution events to an owner-controlled append-only external audit channel. The following policy is mandatory:
+
+1. Before opening a mutating database transaction, the runner must durably append and receive authenticated acknowledgement for an `EXECUTION_INTENT` event containing the immutable request ID, target ID, operation/version, artifact digest, approval references, runner release identity and correlation ID. Approval evidence must already be durably present and validated. No acknowledgement means no mutation session is opened.
+2. If the audit channel is unavailable before intent acknowledgement, the runner fails closed. No local-only spool, offline mode, operator override or deferred unacknowledged execution is permitted.
+3. The append-only channel must durably acknowledge an `EXECUTION_STARTED` event before the table lock/DDL phase. If it becomes unavailable before mutation, stop without mutation.
+4. If the channel becomes unavailable after mutation begins, the runner must not start another operation or retry. It completes only the already-started transaction according to the database transaction outcome; it must not claim success until journal/catalog reconciliation is complete. The final state is `AUDIT_PENDING/UNKNOWN`, and the target is placed under an owner-controlled execution hold until the event channel is restored and the outcome is reconciled.
+5. After confirmed COMMIT, append `EXECUTION_SUCCEEDED` with the journal key, checksum and post-check result. If the client disconnects after COMMIT, a trusted reconciler reconnects to the same verified target, reads journal/catalog state, then appends either `EXECUTION_SUCCEEDED_RECONCILED` or a bounded `UNKNOWN/STOP` event. It never blindly retries DDL.
+6. If COMMIT is confirmed rolled back, append `EXECUTION_FAILED_ROLLED_BACK`. If the result cannot be established, append `EXECUTION_OUTCOME_UNKNOWN` when service returns; retain the execution hold until resolved.
+7. Events are append-only, idempotently correlated by request/correlation ID and monotonically sequenced by the audit service. Duplicate delivery must be safely deduplicated by event ID without overwriting prior events. Audit records contain no secrets, raw DSNs or private network details.
+
+This policy intentionally prefers availability loss over an unrecorded privileged operation. A local spool is not accepted in this design because it would create a second trust and tamper-resistance boundary that is not currently specified.
+
+## 10. Advisory-lock decision (R-03)
 
 **Proposed decision: remove PostgreSQL advisory locking from the OFQ-1 corrective runner contract.**
 
@@ -162,7 +181,7 @@ No PostgreSQL advisory lock is acquired. Lock order is transaction start → tab
 
 This removal remains a proposal pending independent review and PG16/17 concurrency tests. It does not alter W-1 advisory-lock behavior.
 
-## 10. Required negative/adversarial tests
+## 11. Required negative/adversarial tests
 
 Before implementation acceptance, demonstrate fail-closed behavior for:
 1. unknown target ID, alias, duplicate registry entry or expired registry version;
@@ -182,6 +201,10 @@ Before implementation acceptance, demonstrate fail-closed behavior for:
 15. arbitrary SQL path/text, dynamic migration discovery, caller-controlled journal name or search_path injection;
 16. unsupported PostgreSQL major version;
 17. unexpected session_user/current_user, role switch or identity change before journal insert;
+17a. attempted SET ROLE, RESET ROLE, role switch followed by restoration, caller-controlled startup options or role membership enabling role assumption; all must be rejected or proven impossible;
+17b. audit channel unavailable before intent, before mutation, during mutation and after COMMIT; no unacknowledged mutation, no blind retry, and correct AUDIT_PENDING/UNKNOWN recovery;
+17c. missing, stale, replayed, unsigned or wrong-backend target attestation; provider proxy/pooler failover without a fresh attestation;
+17d. execution identity attempts CREATE INDEX without approved ownership arrangement; runtime identity attempts SET ROLE/assume owner role; all denied;
 18. journal missing, shadowed, wrong owner, wrong constraints, extra triggers or excessive grants;
 19. execution principal attempts journal UPDATE/DELETE/TRUNCATE, role creation, superuser action or DDL outside target object;
 20. runtime principal attempts runner invocation, index DDL or journal write;
@@ -192,7 +215,7 @@ Before implementation acceptance, demonstrate fail-closed behavior for:
 
 Run applicable tests against disposable PostgreSQL 16/17 and simulated routing/control-plane harness only after implementation is separately authorized. These are future acceptance requirements, not tests run by this documentation change.
 
-## 11. Operational state machine and stop behavior
+## 12. Operational state machine and stop behavior
 
 Future runner state sequence:
 
@@ -202,14 +225,17 @@ Any failed transition terminates before mutation. After mutation begins, lost co
 
 No force, skip-validation, target override, dry-run-to-mutate switch or emergency bypass exists in runner interface. Emergency recovery is a separately approved owner-controlled procedure.
 
-## 12. Open dependencies and residual risks
+## 13. Open dependencies and residual risks
 
 This proposal advances B-03 and R-03/R-04 but does not close them until independent review accepts:
 - actual trust anchor and provider/control-plane identity source;
 - TLS and proxy/pooler backend identity guarantees for selected future platform;
 - protected target registry format, signing, distribution, rotation and rollback controls;
 - secret delivery and credential-to-target binding;
-- exact role ownership/grants required for index creation and journal access;
+- exact role ownership/grants required for index creation and journal access, including the selected owner-controlled DDL execution arrangement;
+- external audit-channel availability, durable acknowledgement, event ordering, reconciliation and execution-hold semantics;
+- prohibition of SET ROLE/RESET ROLE and proof that role switching cannot be enabled through role membership or session configuration;
+- target attestation issuer, freshness, anti-replay and binding to the actual backend session, including proxy/pooler/failover semantics;
 - workload/operator attestation and dual-control implementation;
 - artifact canonicalization/signing/release verification;
 - advisory-lock removal and PG16/17 concurrency test design;
@@ -217,8 +243,8 @@ This proposal advances B-03 and R-03/R-04 but does not close them until independ
 
 The platform is not provisioned. No provider, DNS, proxy, KMS, secret manager, TLS topology, registry implementation or cluster identity has been selected. This document defines requirements, not evidence for a nonexistent deployment.
 
-## 13. Explicit non-authorization
+## 14. Explicit non-authorization
 
 This document does not authorize implementation of runner, bootstrap, SQL/DDL, journal schema or CI workflows; changes to W-1 migrate.py, TC-0101…TC-0108, migration.schema_migrations or accepted W-2.1.1a adapter/tests; database/infra access; index creation; TAC row changes; migrations; provisioning; or staging/production deployment.
 
-B-03 remains a design proposal pending independent security review. B-08 implementation authorization has not been granted.
+B-03 remains a design proposal pending independent security review. The audit-channel policy, role-switch prohibition, backend-bound target attestation and owner-controlled DDL arrangement are design requirements only; none has been implemented or operationally evidenced. B-08 implementation authorization has not been granted.
