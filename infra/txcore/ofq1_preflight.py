@@ -195,7 +195,7 @@ class PreflightReport:
 def _normalize_expression(value: str | None) -> str:
     if value is None:
         return ""
-    return "".join(ch for ch in value.lower() if ch not in " \\t\\r\\n()\\\"")
+    return "".join(value.lower().split()).replace("(", "").replace(")", "").replace('"', "")
 
 
 def _relation(cursor, schema: str, name: str) -> RelationFacts | None:
