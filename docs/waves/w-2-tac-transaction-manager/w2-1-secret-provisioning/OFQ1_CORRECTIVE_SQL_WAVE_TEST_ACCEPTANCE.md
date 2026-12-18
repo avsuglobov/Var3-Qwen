@@ -5,7 +5,7 @@
 
 | ID | Проверка | Ожидаемый результат | Среда | Блокирует приёмку |
 |---|---|---|---|---|
-| OFQ1-PRE-01 | Подтверждение области уникальности (глобальная БД или per-environment) | Формальный контракт согласован с фактической схемой и key_id | read-only audit | Да |
+| OFQ1-PRE-01 | Подтверждение топологии DB targets | Sanitized evidence: dev/test/staging/production mapped to separate DB targets; no environment mixing in one DB | read-only deployment/config audit | Да |
 | OFQ1-PRE-02 | Каталоговая проверка существующего индекса | Отсутствие либо точное валидное определение; invalid/mismatch → STOP | PG16/17 | Да |
 | OFQ1-PRE-03 | Инвентаризация активных строк | Список безопасных key_id/created_at; секреты не читаются | PG16/17 | Да |
 | OFQ1-PRE-04 | Duplicate pre-check | count ≤ 1; count > 1 вызывает STOP без изменения данных | PG16/17 | Да |
@@ -24,7 +24,9 @@
 | OFQ1-BHV-05 | Concurrent provisioning pair | Ровно одна транзакция commit-ит активный ключ | PG16/17 | Да |
 | OFQ1-BHV-06 | Retired/disabled predecessor | Не блокирует создание нового допустимого активного ключа | PG16/17 | Да |
 | OFQ1-ROLE-01 | Runtime principal | Не имеет DDL/provisioning прав; чтение runtime работает | PG16/17 | Да |
-| OFQ1-JRN-01 | Journal atomicity | DDL + применение отражены согласованно; выбранный отдельный journal mechanism проверен | PG16/17 | Да |
+| OFQ1-JRN-01 | Journal atomicity | DDL + отдельная corrective-wave journal row commit/rollback атомарны | PG16/17 | Да |
+| OFQ1-JRN-03 | Runner allowlist and target verification | Arbitrary SQL rejected; only pinned OFQ wave IDs/checksums; target DB identity mismatch fails closed | PG16/17 | Да |
+| OFQ1-JRN-04 | W-1 isolation | migrate.py, TC-0101…TC-0108 and migration.schema_migrations unchanged | static diff + PG16/17 | Да |
 | OFQ1-JRN-02 | Existing W-1 journal unchanged | TC-0101…TC-0108 записи не изменены; OFQ-1 не добавлен в migration.schema_migrations | PG16/17 | Да |
 | OFQ1-REC-01 | Crash/rollback before commit | Исходное состояние; нет индекса и application record | PG16/17 | Да |
 | OFQ1-REC-02 | Crash after commit before post-check | Повторный запуск диагностирует валидный индекс и согласованный journal, без повторного DDL | PG16/17 | Да |
