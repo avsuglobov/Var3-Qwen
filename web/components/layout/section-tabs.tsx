@@ -35,7 +35,7 @@ export function SectionTabs({ tabs, active, basePath, label }: {
                 href={`${basePath}?tab=${tab.id}`}
                 aria-current={isActive ? "page" : undefined}
                 className={cn(
-                  "transition-ui inline-flex h-9 items-center gap-1.5 whitespace-nowrap border-b-2 px-3 text-[length:var(--text-sm)]",
+                  "transition-ui inline-flex h-[var(--control-touch-target)] sm:h-9 items-center gap-1.5 whitespace-nowrap border-b-2 px-3 text-[length:var(--text-sm)]",
                   isActive
                     ? "border-primary font-semibold text-foreground"
                     : "border-transparent text-muted-foreground hover:text-foreground"
