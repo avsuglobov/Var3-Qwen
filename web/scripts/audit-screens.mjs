@@ -329,6 +329,7 @@ async function shot(page, opts) {
         if (axeFailed) check("axe-core доступен и выполнил WCAG-проверку", false, checks.axe[0].sample);
         else if (!axeHealthRecorded) { check("axe-core доступен и выполнил WCAG-проверку", true); axeHealthRecorded = true; }
         checks.console = page._audit.consoleProblems.splice(0);
+        if (axeFailed) checks.console.push("audit tool error: axe-core WCAG scan did not execute");
         checks.failed = page._audit.failed.splice(0);
         // полные страницы: >6000px — частями
         const scrollH = await page.evaluate(() => document.documentElement.scrollHeight);
