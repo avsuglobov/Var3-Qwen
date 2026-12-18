@@ -3,7 +3,7 @@
    C «Ошибки» (моки API поверх A), D «Первый запуск/Вход» (код установки, гейт, 2FA, блокировка). */
 import {
   BASE, SECRETS, SIZES, check, flushRows, gotoSection, loadDemo, loginAs, newBrowser, newPage,
-  reportResults, results, rows, saveData, settle, shot, startServer, stopServer, swapData, setTheme, readSetupCodeFromServerLog
+  reportResults, results, rows, saveData, settle, shot, startServer, stopServer, swapData, setTheme, readSetupCodeFromServerLog, getAuditDiagnosticsFromServerLog
 } from "./audit-screens.mjs";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -516,6 +516,12 @@ async function phaseP5() {
   stopServer();
   await startServer({ setupCode: true });
   const setupCode = await waitForSetupCode();
+  // Печатаем только строки со строгим allowlist безопасных флагов; одноразовый код,
+  // содержимое secrets.json и любые значения секретов сюда не попадают.
+  const setupDiagnostics = getAuditDiagnosticsFromServerLog();
+  console.info("[audit-diag] setup phase log lines=" + setupDiagnostics.length);
+  for (const line of setupDiagnostics) console.info(line);
+  console.info(`[audit-diag] setup file exists after wait=${existsSync(path.join(path.dirname(SECRETS), "setup-token"))}`);
   check("код установки получен из .data/setup-token", !!setupCode, setupCode ? "ок" : `не найден (${path.join(path.dirname(SECRETS), "setup-token")})`);
   const browser2 = await newBrowser();
   {
