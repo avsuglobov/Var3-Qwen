@@ -92,9 +92,9 @@ jobs:
             echo "missing"
           fi
           echo "[instrumentation-check] candidate files:"
-          find .next/server .next/standalone -type f \\( -iname '*instrumentation*' -o -iname '*middleware*' \\) -print 2>/dev/null | head -80
+          find .next/server .next/standalone -type f \( -iname '*instrumentation*' -o -iname '*middleware*' \) -print 2>/dev/null | head -80
           echo "[instrumentation-check] register markers:"
-          find .next/server .next/standalone -type f \\( -iname '*instrumentation*' -o -iname '*middleware*' \\) -print0 2>/dev/null |
+          find .next/server .next/standalone -type f \( -iname '*instrumentation*' -o -iname '*middleware*' \) -print0 2>/dev/null |
             xargs -0 -r grep -Il 'register' 2>/dev/null | head -40
           echo "[instrumentation-check] required-server-files:"
           if [ -f .next/required-server-files.json ]; then
