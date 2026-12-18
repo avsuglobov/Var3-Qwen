@@ -20,7 +20,7 @@ export function KpiCard({ label, value, hint, emptyHint }: {
       <div className="font-heading mt-2 text-[30px] font-medium leading-none lg:text-[40px]" aria-label={empty ? "нет данных" : undefined}>
         {empty ? "—" : value}
       </div>
-      <div className="mt-1.5 text-[12.5px] text-muted-foreground">{empty ? emptyHint : hint}</div>
+      <div className="mt-1.5 text-[length:var(--text-xs)] text-muted-foreground">{empty ? emptyHint : hint}</div>
     </div>
   );
 }
