@@ -9,7 +9,7 @@
 
 - `infra/txcore/ofq1_preflight.py` — read-only inspector for an already-open, fresh PostgreSQL connection.
 - `infra/txcore/ofq1_preflight_tests.py` — integration tests that refuse to reset a non-local/non-postgres target and use synthetic data only.
-- `.github/workflows/ofq1-preflight.yml` — isolated PostgreSQL 16/17 service matrix.
+- An additive `ofq1-preflight` job in `.github/workflows/w2-1-1a-provision-matrix.yml` — isolated PostgreSQL 16/17 service matrix; existing W-2.1.1a jobs remain unchanged.
 
 The inspector:
 - requires an idle connection and starts a READ ONLY transaction;
