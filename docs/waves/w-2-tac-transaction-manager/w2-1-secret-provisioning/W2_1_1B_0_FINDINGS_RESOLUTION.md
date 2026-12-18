@@ -161,7 +161,8 @@ PB-28 (отказ записи tmp: ENOSPC/RO — final не тронут) · PB
 | **Ревизия 2, коммит 1** — спецификация + матрица | `0c8365a9b9131274a151e40748e0378d918fdae9` | «docs(w2-1.1b.0): resolve F-06/F-07 in implementation spec and test matrix (rev.2)» — ТЗ §5.2/§5.3/§8 FC-12/FC-13; PB-21…PB-37; PB-13/PB-14 |
 | **Ревизия 2, коммит 2** — аудит + OD-анализ + манифест | `ee20c5196c0b5d60443b56dc9dadb077d4062d8e` | «docs(w2-1.1b.0): record F-06/F-07 in readiness audit history, extend OD-05 invariants (I-9), update file manifest (rev.2)» — аудит §13 R-07/R-08; OD I-9/§3.6/Q-05-7; манифест §1/§5 |
 | **Ревизия 2, коммит 3** — настоящий отчёт | `0bee97a9cd1bc44ae42a620f86c290aad235770c` | «docs(w2-1.1b.0): add findings resolution report F-06/F-07 (rev.2)» — этот документ |
-| **Ревизия 2, коммит 4** — типографика | см. историю ветки PR #70 (head) | «docs(w2-1.1b.0): fix mixed-script typos (rev.2 typography)» — устранены 3 смешанно-алфавитных опечатки (ТЗ §5.2 п.1, манифест §1/§2) и стабилизирована ссылка на счётчик коммитов в §1 настоящего отчёта; содержание не менялось |
+| **Ревизия 2, коммит 4** — типографика №1 | `9cd8b43e5b0ba4df00018bfd3b001638e7cc05dc` | «docs(w2-1.1b.0): fix mixed-script typos in rev.2 documents (docs-only)» — манифест §1 («БД/ФС») и §2 («к будущей compose-интеграции»); реестр настоящего отчёта; заявленное в сообщении исправление ТЗ в этот push не вошло |
+| **Ревизия 2, коммит 5** — типографика №2, ТЗ | см. историю ветки PR #70 (head) | «docs(w2-1.1b.0): complete typography pass — spec §5.2 o-macron fix (docs-only)» — фактически применяет к ТЗ §5.2 п.1 исправление «освобōнляются» → «освобождаются», заявленное в коммите 4; содержание не менялось |
 
 Актуальный head ветки и полный список коммитов: [PR #70](https://github.com/avsuglobov/Var3-Qwen/pull/70) и [история ветки](https://github.com/avsuglobov/Var3-Qwen/commits/audit/w2-1-1b-readiness/).
 
