@@ -112,7 +112,7 @@ function tailServerLogSafe(max = 30) {
 }
 // Код установки читается только внутри audit-процесса и никогда не выводится в логах.
 export function setupCodeFromServerLog() {
-  const match = serverLog.join("").match(/\\[setup\\] Код установки для создания первого администратора: ([ABCDEFGHJKMNPQRSTUVWXYZ23456789]{4}-[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{4})/);
+  const match = serverLog.join("").match(/\[setup\] Код установки для создания первого администратора: ([ABCDEFGHJKMNPQRSTUVWXYZ23456789]{4}-[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{4})/);
   return match?.[1] ?? null;
 }
 async function waitReady() {
