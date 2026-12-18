@@ -83,7 +83,7 @@ export function TasksView() {
     return (
       <div className="min-w-0 space-y-[var(--space-page-stack)]">
         <Header view={view} filter={filter} canWrite={!readOnly} onViewChange={() => undefined} onFilterChange={() => undefined} onCreate={() => undefined} />
-        <div className="grid min-w-0 grid-cols-2 gap-4 lg:grid-cols-4" aria-busy="true" aria-label="Загрузка задач">
+        <div className="grid min-w-0 grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4" aria-busy="true" aria-label="Загрузка задач">
           <Skeleton className="h-24" />
           <Skeleton className="h-24" />
           <Skeleton className="h-24" />
@@ -117,7 +117,7 @@ export function TasksView() {
         </p>
       ) : null}
 
-      <div className="grid min-w-0 grid-cols-2 gap-4 lg:grid-cols-4">
+      <div className="grid min-w-0 grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <Kpi label="Всего" value={stats.total} testId="tasks-kpi-total" />
         <Kpi label="Активные" value={stats.active} testId="tasks-kpi-active" />
         <Kpi label="Выполнено" value={stats.done} testId="tasks-kpi-done" />
