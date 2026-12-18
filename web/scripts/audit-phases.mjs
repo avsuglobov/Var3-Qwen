@@ -2,7 +2,7 @@
    Среды: A «Демо» (админ + manager1/viewer1 + демо-данные), B «Пусто» (только админ),
    C «Ошибки» (моки API поверх A), D «Первый запуск/Вход» (код установки, гейт, 2FA, блокировка). */
 import {
-  BASE, SECRETS, SIZES, check, flushRows, gotoSection, loadDemo, loginAs, newBrowser, newPage,
+  BASE, SECRETS, SIZES, check, flushRows, gotoSection, loadDemo, loginAs, newBrowser, newPage, setupCodeFromServerLog,
   reportResults, results, rows, saveData, settle, shot, startServer, stopServer, swapData, setTheme
 } from "./audit-screens.mjs";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -156,7 +156,7 @@ async function phaseP1() {
   await browser.close();
   stopServer();
   reportResults("P1");
-  process.exit(0);
+  process.exit(results.some((result) => !result.ok) ? 1 : 0);
 }
 
 /* ---------- P2: модалки, формы, dropdowns, режимы меню; среда C — ошибки и загрузка ---------- */
@@ -249,7 +249,7 @@ async function phaseP2() {
   await page.keyboard.press("Escape").catch(() => {});
   await page.locator("header button[aria-label='Центр уведомлений']").first().click().catch(() => {});
   await settle(page);
-  await shot(page, { section: "shell", name: "notifications-panel", env: "A", modal: true, state: "panel" });
+  await shot(page, { section: "shell", name: "notifications-panel", env: "A", modal: true, state: "panel", expectVisible: ["[data-testid=bell-panel]"] });
   await page.keyboard.press("Escape").catch(() => {});
   await page.keyboard.press("ControlOrMeta+k");
   await settle(page);
@@ -261,21 +261,21 @@ async function phaseP2() {
   await gotoSection(page, "overview");
   await page.getByRole("button", { name: "Настроить меню" }).click().catch(() => {});
   await settle(page);
-  await shot(page, { section: "shell", name: "nav-edit-before", env: "A", state: "nav-edit" });
+  await shot(page, { section: "shell", name: "nav-edit-before", env: "A", state: "nav-edit", expectVisible: ['nav[aria-label="Редактирование меню"]'] });
   await page.getByRole("button", { name: /Переименовать/ }).first().click().catch(() => {});
   await page.locator("input").first().fill("Заказчики").catch(() => {});
   await page.keyboard.press("Enter").catch(() => {});
   await settle(page);
-  await shot(page, { section: "shell", name: "nav-edit-after-rename", env: "A", state: "nav-edit" });
+  await shot(page, { section: "shell", name: "nav-edit-after-rename", env: "A", state: "nav-edit", expectVisible: ['nav[aria-label="Редактирование меню"]'] });
   await page.getByRole("button", { name: "Готово" }).click().catch(() => {});
   await page.getByRole("button", { name: "Свернуть меню" }).click().catch(() => {});
   await settle(page);
-  await shot(page, { section: "shell", name: "sidebar-collapsed-64", env: "A", state: "collapsed" });
+  await shot(page, { section: "shell", name: "sidebar-collapsed-64", env: "A", state: "collapsed", expectVisible: ['button[aria-label="Развернуть меню"]'] });
   await page.getByRole("button", { name: "Развернуть меню" }).click().catch(() => {});
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("button", { name: "Открыть меню" }).click().catch(() => {});
   await settle(page);
-  await shot(page, { section: "shell", name: "mobile-drawer", env: "A", sizes: ["d390"], state: "drawer" });
+  await shot(page, { section: "shell", name: "mobile-drawer", env: "A", sizes: ["d390"], state: "drawer", expectVisible: ['[role="dialog"]', '[role="dialog"] nav[aria-label]'] });
   await page.setViewportSize({ width: 1440, height: 900 });
   // --- тултипы пилюль «Состояние» (native title: в кадр не попадает, фиксируем атрибут)
   await page.locator("[data-testid=nav-status]").first().hover().catch(() => {});
@@ -322,7 +322,7 @@ async function phaseP2() {
   await browser2.close();
   stopServer();
   reportResults("P2");
-  process.exit(0);
+  process.exit(results.some((result) => !result.ok) ? 1 : 0);
 }
 
 /* ---------- P3: 1024 и 390 для ключевых экранов ---------- */
@@ -343,7 +343,7 @@ async function phaseP3() {
   await browser.close();
   stopServer();
   reportResults("P3");
-  process.exit(0);
+  process.exit(results.some((result) => !result.ok) ? 1 : 0);
 }
 
 /* ---------- P4: роли manager и viewer + попытки запрещённых URL ---------- */
@@ -369,7 +369,7 @@ async function phaseP4() {
   await browser.close();
   stopServer();
   reportResults("P4");
-  process.exit(0);
+  process.exit(results.some((result) => !result.ok) ? 1 : 0);
 }
 
 /* ---------- P5: первый запуск, вход, 2FA, блокировка; страницы оплаты ---------- */
@@ -499,14 +499,17 @@ async function phaseP5() {
     await page.locator("[data-testid=auth-pin]").fill("1555");
     await page.locator("[data-testid=auth-submit]").click();
     await page.waitForFunction(() => !document.querySelector("[data-testid=auth-gate]"), null, { timeout: 10000 }).catch(() => {});
-    await bootstrapAdmin(undefined, "1555"); // PIN-миграция: право создать админа подтверждает PIN
+    const sessionCookie = await bootstrapAdmin(undefined, "1555"); // PIN подтверждает право создать админа
+    const [cookieName, cookieValue] = sessionCookie.split("=", 2);
+    if (!cookieName || !cookieValue) throw new Error("bootstrap не вернул cookie сессии администратора");
+    await page.context().addCookies([{ name: cookieName, value: cookieValue, url: BASE, httpOnly: true, sameSite: "Lax" }]);
     // включение 2FA
     await page.goto(BASE + "/settings?tab=security", { waitUntil: "networkidle" }).catch(() => {});
     await page.locator("[data-testid=settings-tab-security]").click().catch(() => {});
     await page.locator("[data-testid=totp-setup-start]").click().catch(() => {});
-    await page.waitForSelector("[data-testid=totp-secret]", { timeout: 10000 }).catch(() => {});
+    await page.locator("[data-testid=totp-setup]").waitFor({ state: "visible", timeout: 10000 });
     await settle(page);
-    await shot(page, { section: "auth", name: "totp-setup", env: "D", state: "2fa-setup", themes: ["light"] });
+    await shot(page, { section: "auth", name: "totp-setup", env: "D", state: "2fa-setup", themes: ["light"], expectVisible: ["[data-testid=totp-setup]", "[data-testid=totp-secret]"] });
     const secretText = (await page.locator("[data-testid=totp-secret]").innerText().catch(() => "")).trim();
     await page.context().close();
     // вход с шагом «Код из аутентификатора» + повторно использованный код + блокировка
@@ -515,9 +518,9 @@ async function phaseP5() {
     await page3.locator("[data-testid=auth-login]").fill(ADMIN.login);
     await page3.locator("[data-testid=auth-password]").fill(ADMIN.password);
     await page3.locator("[data-testid=auth-submit]").click().catch(() => {});
-    await page3.waitForSelector("[data-testid=auth-totp], input[inputmode=numeric]", { timeout: 10000 }).catch(() => {});
+    await page3.locator("[data-testid=auth-totp], input[inputmode=numeric]").first().waitFor({ state: "visible", timeout: 10000 });
     await settle(page3);
-    await shot(page3, { section: "auth", name: "login-totp-step", env: "D", state: "2fa-step", themes: ["light"] });
+    await shot(page3, { section: "auth", name: "login-totp-step", env: "D", state: "2fa-step", themes: ["light"], expectVisible: ["[data-testid=auth-totp], input[inputmode=numeric]"] });
     if (secretText) {
       const code = totpNow(secretText);
       const totpInput = page3.locator("[data-testid=auth-totp], input[inputmode=numeric]").first();
@@ -563,7 +566,11 @@ async function phaseP5() {
 
 function readSetupCodeFromLog() {
   // код установки лежит в .data/setup-token и печатается в консоль сервера
-  try { return readFileSync(path.join(ROOT_DATA(), ".data", "setup-token"), "utf-8").trim(); } catch { return null; }
+  try {
+    const fromFile = readFileSync(path.join(ROOT_DATA(), ".data", "setup-token"), "utf-8").trim();
+    if (fromFile) return fromFile;
+  } catch {}
+  return setupCodeFromServerLog();
 }
 
 async function phaseP1a() {
@@ -586,7 +593,7 @@ async function phaseP1a() {
   await browser.close();
   stopServer();
   reportResults("P1a");
-  process.exit(0);
+  process.exit(results.some((result) => !result.ok) ? 1 : 0);
 }
 
 /* P1b — вторая половина P1 (среда B, пустые состояния) отдельным запуском: p1 целиком
@@ -604,7 +611,7 @@ async function phaseP1b() {
   await browser.close();
   stopServer();
   reportResults("P1b");
-  process.exit(0);
+  process.exit(results.some((result) => !result.ok) ? 1 : 0);
 }
 
 const PHASES = { p1: phaseP1, p1a: phaseP1a, p1b: phaseP1b, p2: phaseP2, p3: phaseP3, p4: phaseP4, p5: phaseP5 };
