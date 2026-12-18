@@ -99,7 +99,12 @@ async function shotSectionDefaults(page, env, { sizes = ["d1440"], role = "admin
       await settle(page);
       await shot(page, { section: "agents", name: "agent-card-tab-" + tab.toLowerCase().replace(/[^a-zа-я]+/gi, "-"), env, role, sizes, state: "card-tab" });
     }
-  } else check("agents: ни одного сотрудника — карточка не снята (в среде B это ожидаемо)", false);
+  } else if (env === "B") {
+    // В среде B отсутствие сотрудников — целевое пустое состояние, а не ошибка аудита.
+    check("agents: пустое состояние без сотрудников подтверждено (среда B)", true);
+  } else {
+    check("agents: в демо-среде A не найден сотрудник — карточка не снята", false);
+  }
   // Диалоги: чипы каналов и подпункты
   await gotoSection(page, "dialogs");
   await shot(page, { section: "dialogs", name: "dialogs-all", env, role, sizes, state: "chip-all" });
@@ -603,6 +608,9 @@ async function phaseP1a() {
   rmSync(ENV.A, { force: true, recursive: true });
   await prepareEnvA();
   saveData(ENV.A);
+  // prepareEnvA оставляет сервер работающим; останавливаем его до замены .data
+  // и повторного старта на зафиксированном снимке среды A.
+  await stopServer();
   swapData(ENV.A);
   await startServer();
   const browser = await newBrowser();
