@@ -156,6 +156,7 @@ async function phaseP1() {
   await browser.close();
   stopServer();
   reportResults("P1");
+  process.exit(0);
 }
 
 /* ---------- P2: модалки, формы, dropdowns, режимы меню; среда C — ошибки и загрузка ---------- */
@@ -321,6 +322,7 @@ async function phaseP2() {
   await browser2.close();
   stopServer();
   reportResults("P2");
+  process.exit(0);
 }
 
 /* ---------- P3: 1024 и 390 для ключевых экранов ---------- */
@@ -341,6 +343,7 @@ async function phaseP3() {
   await browser.close();
   stopServer();
   reportResults("P3");
+  process.exit(0);
 }
 
 /* ---------- P4: роли manager и viewer + попытки запрещённых URL ---------- */
@@ -366,6 +369,7 @@ async function phaseP4() {
   await browser.close();
   stopServer();
   reportResults("P4");
+  process.exit(0);
 }
 
 /* ---------- P5: первый запуск, вход, 2FA, блокировка; страницы оплаты ---------- */
@@ -582,6 +586,7 @@ async function phaseP1a() {
   await browser.close();
   stopServer();
   reportResults("P1a");
+  process.exit(0);
 }
 
 /* P1b — вторая половина P1 (среда B, пустые состояния) отдельным запуском: p1 целиком
@@ -599,6 +604,7 @@ async function phaseP1b() {
   await browser.close();
   stopServer();
   reportResults("P1b");
+  process.exit(0);
 }
 
 const PHASES = { p1: phaseP1, p1a: phaseP1a, p1b: phaseP1b, p2: phaseP2, p3: phaseP3, p4: phaseP4, p5: phaseP5 };
