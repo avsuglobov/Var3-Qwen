@@ -1,0 +1,37 @@
+pre-existing foreign directory: /tmp/w2f10kit-preexist-x6rrc7i4
+
+--- unit scenarios (real kit modules, isolated subprocess) ---
+f06 unit: {"foreign_refused": true, "refusal_msg": "refusing to remove /tmp/w2f10kit-preexist-x6rrc7i4: not the working directory created by this run (ownership proof 1 failed)", "foreign_exists": true, "canary_intact": true, "wrong_token_refused": true, "own_exists_after_refusal": true, "own_removed": true}
+[PASS] F10-01: F-06 kit ownership proof: foreign dir with planted old-format .w2kit-owned marker REFUSED (safe SystemExit, exists, canary intact); own workdir with wrong token REFUSED and kept; own workdir with this run's token removed | expected=(True, True, True, True, True, True) | actual=(True, True, True, True, True, True)
+f08 unit: {"foreign_refused": true, "refusal_msg": "refusing to remove /tmp/w2f10kit-preexist-x6rrc7i4: not the working directory created by this run (ownership proof 1 failed)", "foreign_exists": true, "canary_intact": true, "wrong_token_refused": true, "own_exists_after_refusal": true, "own_removed": true}
+[PASS] F10-02: F-08 kit ownership proof: the same properties | expected=(True, True, True, True, True, True) | actual=(True, True, True, True, True, True)
+[PASS] F10-03: refusal semantics are SAFE: both refusals produced explanatory ownership-proof messages; the foreign directory is byte-identical after all unit scenarios; nothing was deleted (tree sha256 bd49e5d9560b388d…) | expected=(True, True, 'bd49e5d9560b388d') | actual=(True, True, 'bd49e5d9560b388d')
+
+--- integration scenarios (full kit runs on throwaway clusters) ---
+f04a: exit=0 workdir=/tmp/w2f06kit-PG17-g2mzw437 summary=F-06 empirical verification kit on PG17: 22 PASS / 0 FAIL of 22
+f04b: exit=0 workdir=/tmp/w2f06kit-PG17-f41cykmx summary=F-06 empirical verification kit on PG17: 22 PASS / 0 FAIL of 22
+[PASS] F10-04: two PARALLEL full F-06 runs: both exit 0 with all checks PASS; distinct mkdtemp workdirs (no fixed legacy path) | expected=(0, 0, True, True, 2) | actual=(0, 0, True, True, 2)
+f05a: exit=0 workdir=/tmp/w2f08kit-PG17-x03qs_4n summary=F-08 index rollout safety kit on PG17: 39 PASS / 0 FAIL of 39
+f05b: exit=0 workdir=/tmp/w2f08kit-PG17-kopdsi8k summary=F-08 index rollout safety kit on PG17: 39 PASS / 0 FAIL of 39
+[PASS] F10-05: two PARALLEL full F-08 runs: both exit 0 with all checks PASS; distinct workdirs | expected=(0, 0, True, True, 2) | actual=(0, 0, True, True, 2)
+f06a: exit=0 workdir=/tmp/w2f06kit-PG17-f6y9k_p7 summary=F-06 empirical verification kit on PG17: 22 PASS / 0 FAIL of 22
+f08a workdir /tmp/w2f08kit-PG17-8oj6fbme: overlap_seen=True state-at-f06-exit=True (f08 socket was up before f06 launch: True)
+f08a: exit=0 workdir=/tmp/w2f08kit-PG17-8oj6fbme summary=F-08 index rollout safety kit on PG17: 39 PASS / 0 FAIL of 39
+[PASS] F10-06: F-06 and F-08 run SIMULTANEOUSLY: distinct workdirs; DETERMINISTIC coexistence: at the F-06 launch instant the F-08 workdir exists while the F-08 run is alive, and it was sampled as existing during the F-06 lifetime; if the F-08 run was still alive at the F-06 exit instant, its workdir still existed there (no cross-run cleanup); both complete with all checks PASS | expected=(True, True, True, 0, 0, 2) | actual=(True, True, True, 0, 0, 2)
+[PASS] F10-07: Unix socket paths: all 6 concurrent runs used UNIQUE socket paths inside their own workdirs (no sharing, no fixed legacy /tmp/w2fXXkit-* paths) | expected=(6, True, True) | actual=(6, True, True)
+[PASS] F10-09: own-directory cleanup: after every successful run exits, its OWN workdir is gone (6 of 6; triple ownership proof enforced inside rmtree_owned) | expected=(6, True) | actual=(6, True)
+killed run: workdir=/tmp/w2f06kit-PG17-fnstydgv socket-was-ready=True
+orphan postgres still running after SIGKILL: True
+rerun: exit=0 workdir=/tmp/w2f06kit-PG17-whnlg_fw summary=F-06 empirical verification kit on PG17: 22 PASS / 0 FAIL of 22
+[PASS] F10-10: crash (SIGKILL mid-run): the leaked workdir REMAINS (the orphan cluster keeps writing into its own datadir — its live files are the orphan's own; the invariant is the ownership marker, which is UNCHANGED); a rerun after the crash gets a NEW distinct workdir and completes all checks PASS; the rerun does NOT remove the leaked directory or touch its marker | expected=(True, True, True, 0, True, True) | actual=(True, True, True, 0, True, True)
+orphan cluster stopped non-destructively: True; leaked directory LEFT IN PLACE for manual inspection: /tmp/w2f06kit-PG17-fnstydgv
+[PASS] F10-10b: orphan cluster of the killed process stopped with pg_ctl (non-destructive); the leaked DIRECTORY itself is left for manual inspection (never auto-deleted by the kit) | expected=(True, True) | actual=(True, True)
+bogus-pgbin run: exit=1 safe-fail-recorded=True workdir=/tmp/w2f06kit-PG17-flz8awjj orphan=False
+[PASS] F10-11: failure before/during cluster init (bogus PGBIN): non-zero exit, SAFE-FAIL recorded, own workdir removed (ownership provable), no orphan postgres | expected=(True, True, True, False) | actual=(True, True, True, False)
+corrupted-migration run: exit=1 safe-fail-recorded=True workdir=/tmp/w2f06kit-PG17-4jgipu44 orphan=False
+[PASS] F10-12: failure AFTER PostgreSQL started (corrupted migration in a repo copy): non-zero exit, SAFE-FAIL recorded, own cluster stopped (no orphan postgres), own workdir removed | expected=(True, True, False, True) | actual=(True, True, False, True)
+pre-existing directory after all scenarios: tree sha256 bd49e5d9560b388d... (was bd49e5d9560b388d...)
+[PASS] F10-08: PRE-EXISTING directory with planted old-format .w2kit-owned marker: never deleted, never modified, never run over by PostgreSQL (byte-identical after the unit scenarios and all full kit runs incl. the crash scenario; no postmaster.pid in its fake pgdata; tree sha256 bd49e5d9560b388d…) | expected=('bd49e5d9560b388d', True) | actual=('bd49e5d9560b388d', True)
+
+F-10 temp-resource isolation kit on PG17: 13 PASS / 0 FAIL of 13
+NOT RUN: F-10 PG16 parity (isolation mechanics are process/filesystem-level and PG-version-independent; the single-version run covers them)

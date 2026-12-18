@@ -1,10 +1,12 @@
 ===== F-06 empirical verification kit on PG17 =====
-repo: /home/z/my-project/work-var3q
-repo HEAD: e5811fe74276150ab0b843ea69315622e2c6fe94
+repo: /home/z/my-project/Var3-Qwen
+repo HEAD: 3c83bcbca5fce572fd6eaf8d08e8283e872c3441
 pgbin: /home/z/pgroot/usr/lib/postgresql/17/bin
-evidence log: /home/z/my-project/kits-run/f06_evidence_PG17.log
+evidence log: /tmp/w2f042-evidence/f06_evidence_PG17.log
+workdir (unique per run, mkdtemp): /tmp/w2f06kit-PG17-p6rmyqtt
 cluster: PostgreSQL 17.12 (Debian 17.12-0+deb13u1) on x86_64-pc-linux-gnu
 [PASS] V-01: throwaway socket-only cluster started | expected=True | actual=True
+[PASS] V-19: workdir created FRESH and UNIQUE for this run (tempfile.mkdtemp; no pre-existing path was removed or reused; ownership marker present with this run's token) | expected=(True, True) | actual=(True, True)
 [PASS] V-02: unchanged migrate.py applied the SQL contract; journal is exactly TC-0101..TC-0108 | expected=['TC-0101', 'TC-0102', 'TC-0103', 'TC-0104', 'TC-0105', 'TC-0106', 'TC-0107', 'TC-0108'] | actual=['TC-0101', 'TC-0102', 'TC-0103', 'TC-0104', 'TC-0105', 'TC-0106', 'TC-0107', 'TC-0108']
 [PASS] V-03: clean state: 0 active keys | expected=0 | actual=0
 [PASS] V-04a: phase 0: adapter provisions key 1 (exit 0) | expected=(0, 1) | actual=(0, 1)
@@ -28,5 +30,6 @@ cluster: PostgreSQL 17.12 (Debian 17.12-0+deb13u1) on x86_64-pc-linux-gnu
 [PASS] V-16: advisory lock held (1 entry) but did NOT block a foreign INSERT (L2 committed in 1 ms while L1 held the lock); end of L1 tx did not cancel L2's committed row (cooperative-only property) | expected=(1, False, 0) | actual=(1, False, 0)
 [PASS] V-17: migration journal unchanged after all experiments; repo clone has no modifications | expected=(8, '') | actual=(8, '')
 [PASS] V-18: throwaway cluster stopped and removed | expected=True | actual=True
+[PASS] V-20: cleanup removed exactly THIS run's workdir (triple ownership proof enforced; no other path was deleted) | expected=True | actual=True
 
-F-06 empirical verification kit on PG17: 20 PASS / 0 FAIL of 20
+F-06 empirical verification kit on PG17: 22 PASS / 0 FAIL of 22

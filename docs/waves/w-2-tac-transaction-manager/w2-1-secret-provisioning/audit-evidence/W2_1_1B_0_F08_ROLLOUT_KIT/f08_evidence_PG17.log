@@ -1,10 +1,12 @@
 ===== F-08 index rollout safety kit on PG17 =====
-repo: /home/z/my-project/work-var3q
-repo HEAD: e5811fe74276150ab0b843ea69315622e2c6fe94
+repo: /home/z/my-project/Var3-Qwen
+repo HEAD: 3c83bcbca5fce572fd6eaf8d08e8283e872c3441
 pgbin: /home/z/pgroot/usr/lib/postgresql/17/bin
-evidence log: /home/z/my-project/kits-run/f08_evidence_PG17.log
+evidence log: /tmp/w2f042-evidence/f08_evidence_PG17.log
+workdir (unique per run, mkdtemp): /tmp/w2f08kit-PG17-qpqb2ae6
 cluster: PostgreSQL 17.12 (Debian 17.12-0+deb13u1) on x86_64-pc-linux-gnu
 [PASS] IR-01: throwaway socket-only cluster started | expected=True | actual=True
+[PASS] IR-22: workdir created FRESH and UNIQUE for this run (tempfile.mkdtemp; no pre-existing path was removed or reused; ownership marker present with this run's token; sentinel also unique per run and outside the workdir) | expected=(True, True) | actual=(True, True)
 [PASS] IR-02: unchanged migrate.py applied the SQL contract; journal is exactly TC-0101..TC-0108 | expected=['TC-0101', 'TC-0102', 'TC-0103', 'TC-0104', 'TC-0105', 'TC-0106', 'TC-0107', 'TC-0108'] | actual=['TC-0101', 'TC-0102', 'TC-0103', 'TC-0104', 'TC-0105', 'TC-0106', 'TC-0107', 'TC-0108']
 [PASS] IR-03: catalog query pattern detects index ABSENCE (pg_index/pg_class/pg_indexes returns no row) | expected=absent | actual=absent
     indexdef: CREATE UNIQUE INDEX uq_actor_context_keys_single_active ON app.actor_context_keys USING btree (enabled) WHERE (enabled AND (retired_at IS NULL))
@@ -28,7 +30,7 @@ cluster: PostgreSQL 17.12 (Debian 17.12-0+deb13u1) on x86_64-pc-linux-gnu
     CIC in transaction block -> 25001
 [PASS] IR-18: CIC cannot run inside a transaction block (SQLSTATE 25001 on both PG16 and PG17) | expected=25001 | actual=25001
     filler: 600000 retired rows loaded (widens the CIC window deterministically)
-    CIC outcome: sqlstate=23505 (could not create unique index "uq_actor_context_keys_single_active"); commit done 0 ms after the INSERT; premise (commit before CIC end): True
+    CIC outcome: sqlstate=23505 (could not create unique index "uq_actor_context_keys_single_active"); commit done 4 ms after the INSERT; premise (commit before CIC end): True
 [PASS] IR-19: unmanaged race: a concurrent active-key INSERT COMMITTED WHILE CIC was running (deterministically — CIC waits for that very transaction) makes the build FAIL and leaves the INVALID artifact; pre-check alone cannot prevent this (TOCTOU hazard proven) | expected=(True, True, False, False) | actual=(True, True, False, False)
 [PASS] IR-20a: synthetic provisioning role set up (explicit grants + dedicated RLS policy, throwaway-cluster only): provision through the UNCHANGED adapter works (exit 0, count=1) | expected=(0, 1) | actual=(0, 1)
 [PASS] IR-20b: freeze: REVOKE INSERT, UPDATE from the provisioning role committed while the in-flight writer transaction was still open (no blocking, no data change) | expected=True | actual=True
@@ -45,6 +47,7 @@ cluster: PostgreSQL 17.12 (Debian 17.12-0+deb13u1) on x86_64-pc-linux-gnu
 [PASS] IR-21a: throwaway cluster stopped and the kit workdir removed (ownership-marker guarded) | expected=True | actual=True
 [PASS] IR-21b: cleanup NEVER touched the foreign sentinel directory (created by the kit outside its workdir; removed explicitly by the kit itself only after this assertion) | expected=True | actual=True
 [PASS] IR-21c: sentinel removed by the kit itself as its OWN resource (explicit, not by the guarded cleanup) | expected=True | actual=True
+[PASS] IR-23: cleanup removed exactly THIS run's workdir (triple ownership proof enforced; no other path was deleted) | expected=True | actual=True
 [PASS] IR-21d: repository checkout used READ-ONLY: git status clean | expected= | actual=
 
-F-08 index rollout safety kit on PG17: 37 PASS / 0 FAIL of 37
+F-08 index rollout safety kit on PG17: 39 PASS / 0 FAIL of 39
