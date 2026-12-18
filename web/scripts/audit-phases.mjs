@@ -3,7 +3,7 @@
    C «Ошибки» (моки API поверх A), D «Первый запуск/Вход» (код установки, гейт, 2FA, блокировка). */
 import {
   BASE, SECRETS, SIZES, check, flushRows, gotoSection, loadDemo, loginAs, newBrowser, newPage,
-  reportResults, results, rows, saveData, settle, shot, startServer, stopServer, swapData, setTheme
+  reportResults, results, rows, saveData, settle, shot, startServer, stopServer, swapData, setTheme, readSetupCodeFromServerLog
 } from "./audit-screens.mjs";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -557,6 +557,20 @@ async function phaseP5() {
         await shot(securityPage, { section: "auth", name: "totp-setup", env: "D", state: "2fa-setup", themes: ["light"] });
         secretText = (await securityPage.locator("[data-testid=totp-secret]").innerText()).trim();
         check("2FA: секрет настройки получен", !!secretText);
+        if (secretText) {
+          // setup issues a secret but does not enable 2FA; confirm enable with a live TOTP.
+          const enableCode = totpNow(secretText);
+          const enableResponse = await securityPage.evaluate(async (code) => {
+            const response = await fetch("/api/auth/totp", {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({ action: "enable", code })
+            });
+            return { ok: response.ok, status: response.status };
+          }, enableCode);
+          check("2FA: включение подтверждено действующим TOTP", enableResponse.ok, `HTTP ${enableResponse.status}`);
+          if (!enableResponse.ok) secretText = "";
+        }
       } catch (error) {
         check("2FA: экран настройки и секрет доступны", false, String(error).slice(0, 140));
       } finally {
@@ -644,19 +658,23 @@ async function phaseP5() {
   if (p5Failures > 0) throw new Error(`P5: ${p5Failures} проверок завершились неуспешно`);
 }
 
-function readSetupCodeFromLog() {
-  // Сервер аудита получает AIWS_DATA_DIR явно (см. audit-screens.mjs); читаем тот же путь.
-  try { return readFileSync(path.join(path.dirname(SECRETS), "setup-token"), "utf-8").trim() || null; } catch { return null; }
+function readSetupCode() {
+  // First read AIWS_DATA_DIR; if file creation failed, use the child server's штатный setup log.
+  try {
+    const fromFile = readFileSync(path.join(path.dirname(SECRETS), "setup-token"), "utf-8").trim();
+    if (fromFile) return fromFile;
+  } catch {}
+  return readSetupCodeFromServerLog();
 }
 
 async function waitForSetupCode(timeoutMs = 8000) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
-    const code = readSetupCodeFromLog();
+    const code = readSetupCode();
     if (code) return code;
     await new Promise((resolve) => setTimeout(resolve, 200));
   }
-  return readSetupCodeFromLog();
+  return readSetupCode();
 }
 
 async function phaseP1a() {
