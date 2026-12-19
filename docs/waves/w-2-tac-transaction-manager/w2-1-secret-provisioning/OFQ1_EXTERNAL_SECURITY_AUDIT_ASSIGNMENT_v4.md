@@ -29,10 +29,10 @@ The baseline includes the following relevant merged change history:
 
 | PR | Merge commit | Scope to inspect |
 |---|---|---|
-| #76 | `19 Dec 2026 merge; see immutable baseline ancestry` | B-03 runner trust model and runner threat boundaries |
-| #77 | `19 Dec 2026 merge; see immutable baseline ancestry` | F-11 corrective SQL specification and pre-bootstrapped journal rule |
-| #78 | `19 Dec 2026 merge; see immutable baseline ancestry` | Security review package, candidate findings, adversarial matrix and gates |
-| #79 | `19 Dec 2026 merge; see immutable baseline ancestry` | External audit assignment/checklist/report/test matrix and preliminary review |
+| #76 | `e062588b783453c4c063611a611637e2362419c9` | B-03 runner trust model and runner threat boundaries |
+| #77 | `093a2131baa5d5cb25e0da57461222afef48021f` | F-11 corrective SQL specification and pre-bootstrapped journal rule |
+| #78 | `ce92c53cd53bfbee1cd58dc212b05710a77d0dd0` | Security review package, candidate findings, adversarial matrix and gates |
+| #79 | `a9ee02e5f632e8b85e125d8d548c02243514af9b` | External audit assignment/checklist/report/test matrix and preliminary review |
 | #80 | `3e3cacc8c1ef8e633d62bc896cc653bd592224c` | B-08.1 preflight/core implementation boundary |
 | #82 | `b288dc33a5ed8c0f8668eba1df96136a5d33ae12` | B-08.2.1 attempt-bound approval and separation of duties |
 | #83 | `f8d0ec12be8d460913d5171e9aa7437576a2aca6` | B-08.2.2 signed sequenced external-audit acknowledgement |
