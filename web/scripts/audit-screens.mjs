@@ -212,16 +212,94 @@ async function newPage(browser, { size = SIZES.d1440, role = "admin", clock = tr
 }
 
 async function loginAs(page, role) {
-  // сессия роли: вход через UI (cookie сессии в контексте); users созданы в среде A
-  await page.goto(BASE + "/overview", { waitUntil: "networkidle" }).catch(() => {});
-  await page.waitForSelector("[data-testid=auth-gate], aside", { timeout: 15000 }).catch(() => {});
-  const gate = page.locator("[data-testid=auth-gate]");
-  if (await gate.count()) {
-    await page.locator("[data-testid=auth-login]").fill(role === "manager" ? "manager1" : "viewer1");
-    await page.locator("[data-testid=auth-password]").fill("Password123");
-    await page.locator("[data-testid=auth-submit]").click();
-    await page.waitForFunction(() => !document.querySelector("[data-testid=auth-gate]"), null, { timeout: 10000 }).catch(() => {});
+  const credentials = {
+    admin: { login: "admin", password: "Password123", expectedRole: "admin" },
+    manager: { login: "manager1", password: "Password123", expectedRole: "manager" },
+    viewer: { login: "viewer1", password: "Password123", expectedRole: "viewer" }
+  }[role];
+
+  if (!credentials) {
+    throw new Error(`audit auth: неизвестная роль "${role}"`);
   }
+
+  await page.goto(BASE + "/overview", {
+    waitUntil: "domcontentloaded",
+    timeout: 20000
+  });
+
+  const loginResult = await page.evaluate(async ({ login, password }) => {
+    const response = await fetch("/api/auth/login", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ login, password })
+    });
+
+    let body = {};
+    try {
+      body = await response.json();
+    } catch {}
+
+    return {
+      status: response.status,
+      ok: response.ok && body.ok === true,
+      totpRequired: body.totpRequired === true
+    };
+  }, credentials);
+
+  if (!loginResult.ok) {
+    throw new Error(
+      `audit auth: вход "${role}" не выполнен ` +
+      `(HTTP ${loginResult.status}, TOTP required=${loginResult.totpRequired})`
+    );
+  }
+
+  const authStatus = await page.evaluate(async () => {
+    const response = await fetch("/api/auth/status", {
+      credentials: "same-origin",
+      cache: "no-store"
+    });
+
+    if (!response.ok) {
+      return { httpStatus: response.status };
+    }
+
+    const body = await response.json();
+
+    return {
+      httpStatus: response.status,
+      unlocked: body.unlocked === true,
+      login: body.user?.login ?? null,
+      role: body.user?.role ?? null
+    };
+  });
+
+  if (
+    authStatus.httpStatus !== 200 ||
+    !authStatus.unlocked ||
+    authStatus.login !== credentials.login ||
+    authStatus.role !== credentials.expectedRole
+  ) {
+    throw new Error(
+      `audit auth: сессия "${role}" не подтверждена ` +
+      `(HTTP ${authStatus.httpStatus}, unlocked=${authStatus.unlocked}, ` +
+      `login=${authStatus.login}, role=${authStatus.role})`
+    );
+  }
+
+  await page.goto(BASE + "/overview", {
+    waitUntil: "domcontentloaded",
+    timeout: 20000
+  });
+
+  await page.locator("aside").first().waitFor({
+    state: "visible",
+    timeout: 20000
+  });
+
+  console.log(
+    `  audit auth: ${credentials.login} / ${credentials.expectedRole} — подтверждено`
+  );
 }
 
 const THEME_LABELS = { light: "Светлая", dark: "Тёмная" };
