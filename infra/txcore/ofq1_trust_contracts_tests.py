@@ -199,6 +199,41 @@ class DenyByDefaultTests(unittest.TestCase):
                     target_identity="db-stage-01", payload=payload,
                 )
 
+    def test_audit_payload_rejects_ambiguous_or_resource_exhausting_shapes(self):
+        class DictSubclass(dict):
+            pass
+
+        too_deep = {}
+        cursor = too_deep
+        for _ in range(34):
+            cursor["nested"] = {}
+            cursor = cursor["nested"]
+
+        too_many_items = {"items": list(range(10001))}
+        invalid_payloads = [
+            {1: "integer key"},
+            {None: "null key"},
+            {"tuple": (1, 2)},
+            DictSubclass({"custom": "mapping"}),
+            {"deep": too_deep},
+            too_many_items,
+            {"large": "x" * 65537},
+        ]
+        for payload in invalid_payloads:
+            with self.subTest(payload_type=type(payload).__name__), self.assertRaises(TrustUnavailable):
+                audit_event_payload_digest(
+                    event_type="EXECUTION_INTENT", correlation_id="corr-1",
+                    target_identity="db-stage-01", payload=payload,
+                )
+
+        # A structurally valid object can still exceed the final byte budget.
+        with self.assertRaises(TrustUnavailable):
+            audit_event_payload_digest(
+                event_type="EXECUTION_INTENT", correlation_id="corr-1",
+                target_identity="db-stage-01",
+                payload={"chunks": ["x" * 60000 for _ in range(18)]},
+            )
+
     def test_audit_idempotency_key_is_stable_and_event_specific(self):
         args = dict(
             operation_id="ofq1-corrective-index", operation_version="1",
