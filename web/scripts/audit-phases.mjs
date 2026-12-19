@@ -476,7 +476,7 @@ async function phaseP5() {
         const response = await fetch(img.src, { cache: "no-store" });
         if (!response.ok || !(response.headers.get("content-type") ?? "").includes("image/svg+xml")) return false;
         const svg = await response.text();
-        return /<path\\s+d="M[^"]{20,}"/.test(svg) && /<svg[^>]*\\bwidth="\\d+"[^>]*\\bheight="\\d+"/.test(svg);
+        return /<path\s+d="M[^"]{20,}"/.test(svg) && /<svg[^>]*\bwidth="\\d+"[^>]*\bheight="\\d+"/.test(svg);
       } catch { return false; }
     }).catch(() => false);
     const qrRenderedPixels = await qrImg.evaluate(async (img) => {
