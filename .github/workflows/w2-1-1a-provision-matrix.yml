@@ -114,3 +114,56 @@ jobs:
 
       - name: Guard tests GT-01…GT-10 (negative matrix R-01/R-02)
         run: python3 infra/txcore/provision_guard_tests.py
+
+
+  # OFQ-1 read-only preflight integration tests. This is a separate disposable
+  # service matrix; it does not modify or reuse the W-2.1.1a adapter clusters.
+  ofq1-preflight:
+    name: "OFQ-1 read-only preflight — PostgreSQL ${{ matrix.pg }}"
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        pg: [16, 17]
+    services:
+      postgres:
+        image: postgres:${{ matrix.pg }}
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      PYTHONUTF8: "1"
+      PYTHONIOENCODING: utf-8
+      OFQ1_TEST_DSN: postgresql://postgres:postgres@localhost:5432/postgres
+      OFQ1_TEST_ALLOW_RESET: "1"
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install OFQ-1 Python test dependencies
+        run: python -m pip install "psycopg[binary]" "cryptography==45.0.7"
+
+      - name: Compile OFQ-1 preflight and lifecycle gate
+        run: python -m py_compile infra/txcore/ofq1_preflight.py infra/txcore/ofq1_preflight_tests.py infra/txcore/ofq1_execution_gate.py infra/txcore/ofq1_execution_gate_tests.py infra/txcore/ofq1_trust_contracts.py infra/txcore/ofq1_trust_contracts_tests.py infra/txcore/ofq1_reconciliation.py infra/txcore/ofq1_reconciliation_tests.py
+
+      - name: Run pure lifecycle gate and deny-by-default trust tests
+        working-directory: infra/txcore
+        run: |
+          python ofq1_execution_gate_tests.py
+          python ofq1_trust_contracts_tests.py
+          python ofq1_reconciliation_tests.py
+
+      - name: Run tests against disposable PostgreSQL ${{ matrix.pg }}
+        run: python infra/txcore/ofq1_preflight_tests.py
