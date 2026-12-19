@@ -462,6 +462,24 @@ async function phaseP5() {
     const qrBtn = page.locator("button[aria-label*='QR'], button[aria-label*='qr'], [data-testid^=billing-qr]").first();
     await qrBtn.click().catch(() => {});
     await settle(page);
+    const qrImg = page.locator("[data-testid=billing-qr-img]");
+    await qrImg.waitFor({ state: "visible", timeout: 5000 }).catch(() => {});
+    await page.waitForFunction(() => {
+      const img = document.querySelector("[data-testid='billing-qr-img']");
+      return img instanceof HTMLImageElement && img.complete && img.naturalWidth > 0 && img.naturalHeight > 0;
+    }, { timeout: 5000 }).catch(() => {});
+    const qrImageLoaded = await qrImg.evaluate((img) => img instanceof HTMLImageElement && img.complete && img.naturalWidth > 0 && img.naturalHeight > 0).catch(() => false);
+    const qrSvgHasModules = await page.evaluate(async () => {
+      const img = document.querySelector("[data-testid='billing-qr-img']");
+      if (!(img instanceof HTMLImageElement) || !img.src) return false;
+      try {
+        const response = await fetch(img.src, { cache: "no-store" });
+        if (!response.ok || !(response.headers.get("content-type") ?? "").includes("image/svg+xml")) return false;
+        const svg = await response.text();
+        return /<path\\s+d="M[^"]{20,}"/.test(svg);
+      } catch { return false; }
+    }).catch(() => false);
+    check("QR счёта: SVG загружен и содержит модули", qrImageLoaded && qrSvgHasModules);
     await shot(page, { section: "public", name: "pay-qr-modal", env: "A", modal: true, state: "modal" });
     await page.keyboard.press("Escape").catch(() => {});
     for (const [status, slug] of [["sent", "pay-sent"], ["claimed", "pay-claimed"], ["paid", "pay-paid"]]) {
