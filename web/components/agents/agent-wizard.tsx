@@ -217,7 +217,7 @@ export function AgentWizard({ open, onOpenChange, agents, channels }: {
           </div>
 
           {error && (
-            <p id="wiz-error" role="alert" className="flex items-center gap-1.5 text-[13px]">
+            <p id="wiz-error" role="alert" className="flex items-center gap-1.5 text-[13px] text-critical-text">
               <AlertTriangle className="size-4 shrink-0 text-critical" aria-hidden />
               {error}
             </p>
