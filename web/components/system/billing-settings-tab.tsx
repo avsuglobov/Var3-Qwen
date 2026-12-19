@@ -52,6 +52,7 @@ export function BillingSettingsTab() {
   const [error, setError] = useState("");
   const [qrFor, setQrFor] = useState<Invoice | null>(null);
   const [copied, setCopied] = useState(false);
+  const [qrImageError, setQrImageError] = useState(false);
 
   if (settingsQ.isLoading || invoicesQ.isLoading || paymentsQ.isLoading) {
     return <div className="space-y-2"><Skeleton className="h-10 w-full" /><Skeleton className="h-10 w-4/5" /><Skeleton className="h-10 w-3/5" /></div>;
@@ -198,7 +199,7 @@ export function BillingSettingsTab() {
                   /* Этап 2: действия строки счёта — отдельной строкой на мобильной ширине
                      (выровнены по левому краю), в одну линию с реквизитами от sm и выше. */
                   <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:flex-nowrap">
-                    <Button variant="secondary" size="sm" onClick={() => { setQrFor(inv); setCopied(false); }} data-testid={`billing-qr-${inv.number}`}>QR</Button>
+                    <Button variant="secondary" size="sm" onClick={() => { setQrFor(inv); setCopied(false); setQrImageError(false); }} data-testid={`billing-qr-${inv.number}`}>QR</Button>
                     {inv.status === "claimed" ? (
                       <Button variant="secondary" size="sm" disabled={update.isPending} onClick={() => update.mutate({ id: inv.id, status: "paid" })} data-testid={`billing-confirm-${inv.number}`}>Подтвердить оплату</Button>
                     ) : null}
@@ -219,10 +220,11 @@ export function BillingSettingsTab() {
               <Button variant="ghost" size="sm" aria-label="Закрыть" onClick={() => setQrFor(null)} data-testid="billing-qr-close"><X className="size-4" aria-hidden /></Button>
             </div>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={`/api/billing/invoices/${encodeURIComponent(qrFor.id)}/qr`} alt={`QR-код счёта ${qrFor.number}`} className="mx-auto h-56 w-56" data-testid="billing-qr-img" />
+            <img src={`/api/billing/invoices/${encodeURIComponent(qrFor.id)}/qr`} alt={`QR-код счёта ${qrFor.number}`} className="mx-auto h-56 w-56" data-testid="billing-qr-img" onError={() => setQrImageError(true)} />
             <p className="text-xs text-muted-foreground">Клиент сканирует QR — откроется страница оплаты с реквизитами и кнопкой «Я оплатил».</p>
+            {qrImageError ? <p role="alert" className="text-xs text-critical-text">QR-код не загрузился. Скопируйте ссылку на оплату и отправьте её клиенту.</p> : null}
             <div className="flex items-center gap-2">
-              <code className="min-w-0 flex-1 overflow-x-auto rounded-sm bg-card px-2 py-1.5 text-xs" data-testid="billing-qr-link">{payUrl(qrFor)}</code>
+              <code tabIndex={0} aria-label="Ссылка на страницу оплаты" className="min-w-0 flex-1 overflow-x-auto rounded-sm bg-card px-2 py-1.5 text-xs" data-testid="billing-qr-link">{payUrl(qrFor)}</code>
               <Button
                 variant="secondary"
                 size="sm"
