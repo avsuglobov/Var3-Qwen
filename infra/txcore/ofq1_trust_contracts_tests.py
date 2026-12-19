@@ -44,6 +44,8 @@ class DenyByDefaultTests(unittest.TestCase):
             DenyApprovalVerifier().consume_once(
                 None, operation_id="op", operation_version="1",
                 target_identity="target", checksum="sha256:abc",
+                attempt_id="attempt-1", requester_identity="requester-1",
+                executor_identity="executor-1", policy_version="policy-v1",
             )
 
     def test_external_audit_fails_closed(self):
@@ -300,6 +302,8 @@ class TrustEvidenceShapeValidationTests(unittest.TestCase):
             approver_identity="security-approver-1",
             signature=b"approval-signature",
             key_id="approval-key-1",
+            attempt_id="attempt-1", requester_identity="requester-1",
+            executor_identity="executor-1", policy_version="policy-v1",
         )
         self.journal = JournalEvidence(
             target_identity="db-stage-01",
@@ -349,14 +353,30 @@ class TrustEvidenceShapeValidationTests(unittest.TestCase):
             self.approval.operation_version, self.approval.target_identity,
             "sha256:abc", self.approval.expires_at, self.approval.nonce,
             self.approval.approver_identity, self.approval.signature,
+            self.approval.key_id, self.approval.attempt_id,
+            self.approval.requester_identity, self.approval.executor_identity,
+            self.approval.policy_version,
         )
         bad_signature = Approval(
             self.approval.approval_id, self.approval.operation_id,
             self.approval.operation_version, self.approval.target_identity,
             self.approval.checksum, self.approval.expires_at, self.approval.nonce,
-            self.approval.approver_identity, b"",
+            self.approval.approver_identity, b"", self.approval.key_id,
+            self.approval.attempt_id, self.approval.requester_identity,
+            self.approval.executor_identity, self.approval.policy_version,
         )
         for value in (bad_checksum, bad_signature):
+            with self.subTest(value=value), self.assertRaises(TrustUnavailable):
+                validate_approval(value)
+
+    def test_approval_requires_attempt_binding_and_separation_of_duties(self):
+        invalid = [
+            Approval(**{**self.approval.__dict__, "attempt_id": ""}),
+            Approval(**{**self.approval.__dict__, "policy_version": ""}),
+            Approval(**{**self.approval.__dict__, "requester_identity": "security-approver-1"}),
+            Approval(**{**self.approval.__dict__, "executor_identity": "security-approver-1"}),
+        ]
+        for value in invalid:
             with self.subTest(value=value), self.assertRaises(TrustUnavailable):
                 validate_approval(value)
 
@@ -391,6 +411,7 @@ class CanonicalSigningEnvelopeTests(unittest.TestCase):
             "approval-1", "ofq1-index", "1", "db-stage-01",
             "sha256:" + "a" * 64, "2026-12-19T02:05:00Z",
             "nonce-2", "security-approver", b"signature", "approval-key-1",
+            "attempt-1", "requester-1", "executor-1", "policy-v1",
         )
 
     def test_backend_binding_is_stable_across_equivalent_timezone_notation(self):
@@ -425,6 +446,8 @@ class CanonicalSigningEnvelopeTests(unittest.TestCase):
             self.approval.operation_version, self.approval.target_identity,
             "sha256:" + "b" * 64, self.approval.expires_at,
             self.approval.nonce, self.approval.approver_identity, b"signature", self.approval.key_id,
+            self.approval.attempt_id, self.approval.requester_identity,
+            self.approval.executor_identity, self.approval.policy_version,
         )
         self.assertNotEqual(first, approval_signing_bytes(changed))
 
@@ -612,11 +635,14 @@ class Ed25519ApprovalVerifierTests(unittest.TestCase):
         public = self.public
         unsigned = Approval("approval-1", "ofq1-index", "1", "db-stage-01",
             "sha256:" + "a" * 64, "2026-12-19T02:03:00Z", "approval-nonce-1",
-            "security-approver", b"placeholder", "approval-key-1")
+            "security-approver", b"placeholder", "approval-key-1",
+            "attempt-1", "requester-1", "executor-1", "policy-v1")
         self.approval = Approval(unsigned.approval_id, unsigned.operation_id,
             unsigned.operation_version, unsigned.target_identity, unsigned.checksum,
             unsigned.expires_at, unsigned.nonce, unsigned.approver_identity,
-            private.sign(approval_signing_bytes(unsigned)), unsigned.key_id)
+            private.sign(approval_signing_bytes(unsigned)), unsigned.key_id,
+            unsigned.attempt_id, unsigned.requester_identity,
+            unsigned.executor_identity, unsigned.policy_version)
         self.registry = _TestKeyRegistry(TrustedEd25519Key("approval-key-1",
             "corrective-approval", public, "security-approver",
             "2026-12-18T00:00:00Z", "2026-12-20T00:00:00Z",
@@ -627,7 +653,9 @@ class Ed25519ApprovalVerifierTests(unittest.TestCase):
 
     def consume(self, approval=None, **changes):
         args = dict(operation_id="ofq1-index", operation_version="1",
-            target_identity="db-stage-01", checksum="sha256:" + "a" * 64)
+            target_identity="db-stage-01", checksum="sha256:" + "a" * 64,
+            attempt_id="attempt-1", requester_identity="requester-1",
+            executor_identity="executor-1", policy_version="policy-v1")
         args.update(changes)
         return self.verifier.consume_once(approval or self.approval, **args)
 
@@ -637,7 +665,9 @@ class Ed25519ApprovalVerifierTests(unittest.TestCase):
 
     def test_operation_target_version_or_checksum_mismatch_is_rejected(self):
         cases = ({"operation_id":"other"}, {"operation_version":"2"},
-            {"target_identity":"db-prod-01"}, {"checksum":"sha256:"+"b"*64})
+            {"target_identity":"db-prod-01"}, {"checksum":"sha256:"+"b"*64},
+            {"attempt_id":"attempt-2"}, {"requester_identity":"other-requester"},
+            {"executor_identity":"other-executor"}, {"policy_version":"policy-v2"})
         for case in cases:
             with self.subTest(case=case), self.assertRaises(TrustUnavailable):
                 self.consume(**case)
@@ -653,11 +683,15 @@ class Ed25519ApprovalVerifierTests(unittest.TestCase):
         with self.assertRaises(TrustUnavailable):
             verifier.consume_once(self.approval, operation_id="ofq1-index",
                 operation_version="1", target_identity="db-stage-01",
-                checksum="sha256:"+"a"*64)
+                checksum="sha256:"+"a"*64, attempt_id="attempt-1",
+                requester_identity="requester-1", executor_identity="executor-1",
+                policy_version="policy-v1")
         bad = Approval(self.approval.approval_id, self.approval.operation_id,
             self.approval.operation_version, self.approval.target_identity,
             self.approval.checksum, self.approval.expires_at, self.approval.nonce,
-            self.approval.approver_identity, b"bad-signature", self.approval.key_id)
+            self.approval.approver_identity, b"bad-signature", self.approval.key_id,
+            self.approval.attempt_id, self.approval.requester_identity,
+            self.approval.executor_identity, self.approval.policy_version)
         with self.assertRaises(TrustUnavailable): self.consume(approval=bad)
 
 

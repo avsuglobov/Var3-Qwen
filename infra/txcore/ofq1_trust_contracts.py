@@ -50,6 +50,10 @@ class Approval:
     approver_identity: str
     signature: bytes
     key_id: str = ""
+    attempt_id: str = ""
+    requester_identity: str = ""
+    executor_identity: str = ""
+    policy_version: str = ""
 
 
 @dataclass(frozen=True)
@@ -86,6 +90,8 @@ class ApprovalVerifier(Protocol):
     def consume_once(
         self, approval: Approval, *, operation_id: str,
         operation_version: str, target_identity: str, checksum: str,
+        attempt_id: str, requester_identity: str, executor_identity: str,
+        policy_version: str,
     ) -> str: ...
 
 
@@ -186,6 +192,12 @@ def validate_approval(approval: Approval) -> Approval:
     _require_token(approval.nonce, "approval nonce", max_length=256)
     _require_token(approval.approver_identity, "approver_identity", max_length=256)
     _require_token(approval.key_id, "approval key_id", max_length=128)
+    _require_token(approval.attempt_id, "approval attempt_id", max_length=256)
+    requester = _require_token(approval.requester_identity, "approval requester_identity", max_length=256)
+    executor = _require_token(approval.executor_identity, "approval executor_identity", max_length=256)
+    _require_token(approval.policy_version, "approval policy_version", max_length=128)
+    if requester == approval.approver_identity or executor == approval.approver_identity:
+        raise TrustUnavailable("approval violates requester/approver/executor separation of duties")
     if not isinstance(approval.signature, bytes) or not approval.signature:
         raise TrustUnavailable("approval signature must be non-empty bytes")
     return approval
@@ -255,6 +267,10 @@ def approval_signing_bytes(approval: Approval) -> bytes:
     validate_approval(approval)
     return _canonical_json_bytes("OFQ1_CORRECTIVE_APPROVAL", {
         "approval_id": approval.approval_id,
+        "attempt_id": approval.attempt_id,
+        "executor_identity": approval.executor_identity,
+        "policy_version": approval.policy_version,
+        "requester_identity": approval.requester_identity,
         "approver_identity": approval.approver_identity,
         "checksum": approval.checksum,
         "expires_at": _canonical_timestamp(approval.expires_at, "expires_at"),
@@ -480,7 +496,9 @@ class Ed25519ApprovalVerifier:
         self._max_future = max_future_expiry_seconds
 
     def consume_once(self, approval: Approval, *, operation_id: str, operation_version: str,
-                     target_identity: str, checksum: str) -> str:
+                     target_identity: str, checksum: str, attempt_id: str,
+                     requester_identity: str, executor_identity: str,
+                     policy_version: str) -> str:
         from datetime import timezone
         validate_approval(approval)
         for value, field, limit in ((operation_id, "expected operation_id", 512),
@@ -488,6 +506,17 @@ class Ed25519ApprovalVerifier:
             (target_identity, "expected target_identity", 512),
             (checksum, "expected checksum", 80)):
             _require_token(value, field, max_length=limit)
+        expected_context = (attempt_id, requester_identity, executor_identity, policy_version)
+        for value, field, limit in zip(expected_context,
+            ("attempt_id", "requester_identity", "executor_identity", "policy_version"),
+            (256, 256, 256, 128)):
+            _require_token(value, "expected approval " + field, max_length=limit)
+        actual_context = (approval.attempt_id, approval.requester_identity,
+                          approval.executor_identity, approval.policy_version)
+        if actual_context != expected_context:
+            raise TrustUnavailable("approval does not authorize this exact execution attempt and principals")
+        if requester_identity == approval.approver_identity or executor_identity == approval.approver_identity:
+            raise TrustUnavailable("approval violates requester/approver/executor separation of duties")
         if (approval.operation_id, approval.operation_version, approval.target_identity, approval.checksum) != (
             operation_id, operation_version, target_identity, checksum):
             raise TrustUnavailable("approval does not authorize this exact operation")
@@ -519,6 +548,8 @@ class DenyApprovalVerifier:
     def consume_once(
         self, approval: Approval, *, operation_id: str,
         operation_version: str, target_identity: str, checksum: str,
+        attempt_id: str, requester_identity: str, executor_identity: str,
+        policy_version: str,
     ) -> str:
         raise TrustUnavailable("no one-time approval verifier is configured")
 
