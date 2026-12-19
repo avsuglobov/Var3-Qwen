@@ -390,8 +390,8 @@ class TrustEvidenceShapeValidationTests(unittest.TestCase):
             {"approver_identity": "alice@corp"},
             {"approver_identity": "alice@corp."},
             {"requester_identity": "Аlice"},
-            {"executor_identity": "alice\\u200b"},
-            {"requester_identity": "alice\\x7f"},
+            {"executor_identity": "alice" + chr(0x200b)},
+            {"requester_identity": "alice" + chr(0x7f)},
         ]
         for changes in invalid:
             with self.subTest(changes=changes), self.assertRaises(TrustUnavailable):
