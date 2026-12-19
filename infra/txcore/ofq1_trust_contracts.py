@@ -271,16 +271,69 @@ class TrustedKeyRegistry(Protocol):
     def get_key(self, key_id: str) -> TrustedEd25519Key: ...
 
 
+@dataclass(frozen=True)
+class NonceReservationReceipt:
+    """Evidence returned by a nonce adapter after a durable atomic reservation.
+
+    The flags are adapter assertions, not cryptographic proof. A production
+    adapter must be independently reviewed for linearizability, persistence,
+    failover behavior and uniqueness enforcement before it can be trusted.
+    """
+    reservation_id: str
+    namespace: str
+    nonce_digest: str
+    expires_at: str
+    durable: bool
+    atomic: bool
+
+
 @runtime_checkable
 class AtomicNonceStore(Protocol):
-    """External durable store; reservation must be atomic across workers."""
-    def reserve_once(self, *, namespace: str, nonce: str, expires_at: str) -> str: ...
+    """External store with linearizable, durable reserve-once semantics.
+
+    Uniqueness key is (namespace, SHA-256(nonce)); reservation must survive
+    process restart and supported failover, be atomic across all workers, and
+    never be released/reused before expires_at plus the configured retention
+    margin. An ambiguous store outcome is an error and must fail closed.
+    """
+    def reserve_once(
+        self, *, namespace: str, nonce: str, expires_at: str
+    ) -> NonceReservationReceipt: ...
 
 
 def _parse_utc(value: str, field: str):
     from datetime import datetime, timezone
     _require_aware_timestamp(value, field)
     return datetime.fromisoformat(value.replace("Z", "+00:00")).astimezone(timezone.utc)
+
+
+def require_nonce_reservation(
+    receipt: NonceReservationReceipt, *, namespace: str, nonce: str, expires_at: str
+) -> str:
+    """Validate adapter receipt shape and binding; never infer durability."""
+    import hashlib
+
+    if not isinstance(receipt, NonceReservationReceipt):
+        raise TrustUnavailable("nonce store returned an unexpected receipt type")
+    reservation_id = _require_token(receipt.reservation_id, "nonce reservation_id", max_length=256)
+    actual_namespace = _require_token(receipt.namespace, "nonce reservation namespace", max_length=512)
+    nonce_digest = _require_token(receipt.nonce_digest, "nonce reservation digest", max_length=80)
+    if type(receipt.durable) is not bool or receipt.durable is not True:
+        raise TrustUnavailable("nonce reservation is not confirmed durable")
+    if type(receipt.atomic) is not bool or receipt.atomic is not True:
+        raise TrustUnavailable("nonce reservation is not confirmed atomic")
+    expected_digest = "sha256:" + hashlib.sha256(
+        _require_token(nonce, "nonce", max_length=256).encode("utf-8")
+    ).hexdigest()
+    if actual_namespace != _require_token(namespace, "nonce namespace", max_length=512):
+        raise TrustUnavailable("nonce reservation namespace mismatch")
+    if nonce_digest != expected_digest:
+        raise TrustUnavailable("nonce reservation digest mismatch")
+    if _canonical_timestamp(receipt.expires_at, "nonce reservation expires_at") != _canonical_timestamp(
+        expires_at, "expected nonce expires_at"
+    ):
+        raise TrustUnavailable("nonce reservation expiry mismatch")
+    return reservation_id
 
 
 def _trusted_key(registry, key_id: str, purpose: str, now) -> TrustedEd25519Key:
@@ -365,14 +418,18 @@ class Ed25519TargetAttestationVerifier:
         key = _trusted_key(self._keys, attestation.key_id, "target-attestation", now)
         _verify_ed25519(key.public_key, attestation.signature,
                         target_attestation_signing_bytes(attestation))
+        namespace = "ofq1:target-attestation:" + key.key_id
         try:
             receipt = self._nonces.reserve_once(
-                namespace="ofq1:target-attestation:" + key.key_id,
-                nonce=attestation.nonce, expires_at=attestation.expires_at,
+                namespace=namespace, nonce=attestation.nonce,
+                expires_at=attestation.expires_at,
             )
         except Exception as exc:
             raise TrustUnavailable("nonce reservation failed or attestation was replayed") from exc
-        return _require_token(receipt, "nonce reservation receipt", max_length=256)
+        return require_nonce_reservation(
+            receipt, namespace=namespace, nonce=attestation.nonce,
+            expires_at=attestation.expires_at,
+        )
 
 
 class DenyTargetAttestationVerifier:
@@ -416,13 +473,17 @@ class Ed25519ApprovalVerifier:
         if key.principal_identity != approval.approver_identity:
             raise TrustUnavailable("approval signer does not match the declared approver")
         _verify_ed25519(key.public_key, approval.signature, approval_signing_bytes(approval))
+        namespace = "ofq1:corrective-approval:" + key.key_id
         try:
             receipt = self._nonces.reserve_once(
-                namespace="ofq1:corrective-approval:" + key.key_id,
-                nonce=approval.nonce, expires_at=approval.expires_at)
+                namespace=namespace, nonce=approval.nonce,
+                expires_at=approval.expires_at)
         except Exception as exc:
             raise TrustUnavailable("approval nonce reservation failed or approval was replayed") from exc
-        return _require_token(receipt, "approval reservation receipt", max_length=256)
+        return require_nonce_reservation(
+            receipt, namespace=namespace, nonce=approval.nonce,
+            expires_at=approval.expires_at,
+        )
 
 
 class DenyApprovalVerifier:
