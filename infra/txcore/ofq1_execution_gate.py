@@ -195,4 +195,11 @@ class ExecutionGate:
         new_binding.validate()
         # A new backend is not the old authenticated session. It cannot inherit
         # the previous target binding or authorize mutation/retry.
-        return ExecutionGate(Phase.HOLD, binding=None, hold_required=True)
+        return ExecutionGate(
+            Phase.HOLD,
+            binding=None,
+            intent_event_id=self.intent_event_id,
+            started_event_id=self.started_event_id,
+            terminal_event_id=self.terminal_event_id,
+            hold_required=True,
+        )
