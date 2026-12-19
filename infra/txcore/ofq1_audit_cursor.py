@@ -166,3 +166,76 @@ def validate_cursor_advance_receipt(
         if type(value) is not bool or value is not True:
             raise TrustUnavailable("cursor advance is not confirmed " + field)
     return receipt.revision
+
+
+
+class CursorAdvanceUnknown(TrustUnavailable):
+    """CAS may have committed; reconcile a fresh signed cursor before retry."""
+
+
+def advance_cursor_once(
+    store: AuditCursorStore, cursor: SignedAuditCursor,
+    ack: SequencedAuditAcknowledgement, *, stream_id: str,
+    target_identity: str, expected_signer_identity: str,
+    key_registry: TrustedKeyRegistry, now, idempotency_key: str,
+) -> int:
+    """Attempt one CAS transition; never retry an ambiguous store outcome."""
+    verify_cursor_ack_pair(
+        cursor, ack, stream_id=stream_id, target_identity=target_identity,
+        expected_signer_identity=expected_signer_identity,
+        key_registry=key_registry, now=now,
+    )
+    _require_token(idempotency_key, "cursor advance idempotency_key", max_length=512)
+    try:
+        receipt = store.advance_once(
+            stream_id=stream_id, target_identity=target_identity,
+            expected_revision=cursor.revision, expected_sequence=cursor.sequence,
+            expected_digest=cursor.last_event_digest,
+            next_sequence=ack.sequence, next_digest=ack.event_digest,
+            idempotency_key=idempotency_key,
+        )
+    except Exception as exc:
+        raise CursorAdvanceUnknown(
+            "cursor CAS outcome is unknown; load and authenticate a fresh cursor before any retry"
+        ) from exc
+    try:
+        return validate_cursor_advance_receipt(
+            receipt, stream_id=stream_id, target_identity=target_identity,
+            previous_revision=cursor.revision, next_sequence=ack.sequence,
+            next_digest=ack.event_digest,
+        )
+    except TrustUnavailable as exc:
+        raise CursorAdvanceUnknown(
+            "cursor CAS receipt is not trustworthy; reconcile using a fresh authenticated cursor"
+        ) from exc
+
+
+def reconcile_cursor_advance(
+    observed: SignedAuditCursor, original: SignedAuditCursor,
+    ack: SequencedAuditAcknowledgement, *, stream_id: str,
+    target_identity: str, expected_signer_identity: str,
+    key_registry: TrustedKeyRegistry, now,
+) -> str:
+    """Classify an uncertain CAS using a freshly authenticated cursor.
+
+    ADVANCED means this exact ACK is now the cursor head.
+    NOT_ADVANCED means the cursor is byte-for-byte at the previous logical
+    position and a retry may be considered with the SAME provider idempotency
+    key and immutable event. Any other state is a hard stop.
+    """
+    verify_signed_audit_cursor(
+        observed, stream_id=stream_id, target_identity=target_identity,
+        expected_signer_identity=expected_signer_identity,
+        key_registry=key_registry, now=now,
+    )
+    if (observed.sequence == ack.sequence
+        and observed.last_event_digest == ack.event_digest
+        and observed.revision == original.revision + 1):
+        return "ADVANCED"
+    if (observed.sequence == original.sequence
+        and observed.last_event_digest == original.last_event_digest
+        and observed.revision == original.revision):
+        return "NOT_ADVANCED"
+    raise TrustUnavailable(
+        "cursor is divergent from both the prior head and the expected ACK; execution must stop"
+    )
