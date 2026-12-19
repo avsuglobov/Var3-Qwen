@@ -24,6 +24,8 @@ from ofq1_trust_contracts import (
     backend_binding_digest,
     target_attestation_signing_bytes,
     approval_signing_bytes,
+    TrustedEd25519Key,
+    Ed25519TargetAttestationVerifier,
 )
 
 
@@ -263,6 +265,88 @@ class CanonicalSigningEnvelopeTests(unittest.TestCase):
             target_attestation_signing_bytes(self.attestation),
             target_attestation_signing_bytes(changed_signature_only),
         )
+
+
+
+class _TestKeyRegistry:
+    def __init__(self, record): self.record = record
+    def get_key(self, key_id):
+        if self.record is None: raise KeyError(key_id)
+        return self.record
+
+
+class _TestAtomicNonceStore:
+    """Test-only in-memory replay model; not a production implementation."""
+    def __init__(self): self.entries = set()
+    def reserve_once(self, *, namespace, nonce, expires_at):
+        item = (namespace, nonce)
+        if item in self.entries: raise ValueError("replay")
+        self.entries.add(item)
+        return "test-reservation-" + str(len(self.entries))
+
+
+class Ed25519TargetAttestationVerifierTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+        from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+        cls.private = Ed25519PrivateKey.generate()
+        cls.public = cls.private.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
+
+    def setUp(self):
+        from datetime import datetime, timezone
+        self.now = datetime(2026, 12, 19, 2, 1, tzinfo=timezone.utc)
+        self.session = BackendSession("aiws", "ofq1_runner", "ofq1_runner", 42,
+            "2026-12-19T02:00:00Z", "2026-12-19T01:00:00Z")
+        unsigned = TargetAttestation("att-1", "db-stage-01", backend_binding_digest(self.session),
+            "2026-12-19T02:00:30Z", "2026-12-19T02:02:30Z", "nonce-1", b"placeholder", "key-1")
+        self.attestation = TargetAttestation(unsigned.attestation_id, unsigned.target_identity,
+            unsigned.backend_binding_digest, unsigned.issued_at, unsigned.expires_at, unsigned.nonce,
+            self.private.sign(target_attestation_signing_bytes(unsigned)), unsigned.key_id)
+        self.registry = _TestKeyRegistry(TrustedEd25519Key("key-1", "target-attestation",
+            self.public, "control-plane", "2026-12-18T00:00:00Z", "2026-12-20T00:00:00Z"))
+        self.nonces = _TestAtomicNonceStore()
+        self.verifier = Ed25519TargetAttestationVerifier(key_registry=self.registry,
+            nonce_store=self.nonces, clock=lambda: self.now)
+
+    def test_valid_signature_is_accepted_once_and_replay_is_rejected(self):
+        self.assertEqual(self.verifier.verify(self.session, self.attestation), "test-reservation-1")
+        with self.assertRaises(TrustUnavailable):
+            self.verifier.verify(self.session, self.attestation)
+
+    def test_tampered_claim_and_wrong_backend_are_rejected(self):
+        changed = TargetAttestation(self.attestation.attestation_id, "db-prod-01",
+            self.attestation.backend_binding_digest, self.attestation.issued_at,
+            self.attestation.expires_at, self.attestation.nonce, self.attestation.signature,
+            self.attestation.key_id)
+        with self.assertRaises(TrustUnavailable): self.verifier.verify(self.session, changed)
+        other = BackendSession("aiws", "ofq1_runner", "ofq1_runner", 43,
+            self.session.backend_started_at, self.session.server_started_at)
+        with self.assertRaises(TrustUnavailable): self.verifier.verify(other, self.attestation)
+        self.assertEqual(self.nonces.entries, set())
+
+    def test_revoked_wrong_purpose_and_unknown_keys_fail_closed(self):
+        records = [
+            TrustedEd25519Key("key-1", "target-attestation", self.public, "cp",
+                "2026-12-18T00:00:00Z", "2026-12-20T00:00:00Z", True),
+            TrustedEd25519Key("key-1", "approval", self.public, "cp",
+                "2026-12-18T00:00:00Z", "2026-12-20T00:00:00Z", False),
+        ]
+        for record in records:
+            verifier = Ed25519TargetAttestationVerifier(key_registry=_TestKeyRegistry(record),
+                nonce_store=_TestAtomicNonceStore(), clock=lambda: self.now)
+            with self.assertRaises(TrustUnavailable): verifier.verify(self.session, self.attestation)
+        verifier = Ed25519TargetAttestationVerifier(key_registry=_TestKeyRegistry(None),
+            nonce_store=_TestAtomicNonceStore(), clock=lambda: self.now)
+        with self.assertRaises(TrustUnavailable): verifier.verify(self.session, self.attestation)
+
+    def test_expired_attestation_fails_closed(self):
+        expired = TargetAttestation(self.attestation.attestation_id, self.attestation.target_identity,
+            self.attestation.backend_binding_digest, "2026-12-19T01:00:00Z",
+            "2026-12-19T01:30:00Z", "nonce-expired", b"invalid", self.attestation.key_id)
+        with self.assertRaises(TrustUnavailable): self.verifier.verify(self.session, expired)
+
+
 
 
 if __name__ == "__main__":
