@@ -207,7 +207,7 @@ class Ofq1PreflightTests(unittest.TestCase):
         self.assertEqual(_catalog_text(b"actor_context_keys", "name"), "actor_context_keys")
         self.assertEqual(_catalog_text("actor_context_keys", "name"), "actor_context_keys")
         with self.assertRaises(ValueError):
-            _catalog_text(b"\\xff", "name")
+            _catalog_text(bytes([255]), "name")
         with self.assertRaises(TypeError):
             _catalog_text(123, "name")
 
