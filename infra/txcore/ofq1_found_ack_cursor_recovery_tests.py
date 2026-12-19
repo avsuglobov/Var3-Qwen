@@ -67,6 +67,9 @@ class FoundAckCursorRecoveryTests(unittest.TestCase):
         return replace(unsigned, signature=sig)
 
     def classify(self, cursor, **overrides):
+        lookup = overrides.pop("lookup", self.lookup)
+        ack = overrides.pop("ack", self.ack)
+        request = overrides.pop("request", self.request)
         args = dict(
             stream_id="ofq1-main",
             expected_lookup_signer="audit-provider", lookup_key_registry=self.lookup_registry,
@@ -75,7 +78,7 @@ class FoundAckCursorRecoveryTests(unittest.TestCase):
             now=self.now,
         )
         args.update(overrides)
-        return classify_found_ack_cursor(self.lookup, self.ack, self.request, cursor, **args)
+        return classify_found_ack_cursor(lookup, ack, request, cursor, **args)
 
     def test_predecessor_yields_exact_one_shot_cas_base(self):
         decision = self.classify(self.cursor())
