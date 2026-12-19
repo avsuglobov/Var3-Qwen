@@ -77,6 +77,8 @@ def cursor_signing_bytes(cursor: SignedAuditCursor) -> bytes:
         "issued_at": _parse_utc(cursor.issued_at, "cursor issued_at").isoformat(),
         "expires_at": _parse_utc(cursor.expires_at, "cursor expires_at").isoformat(),
         "key_id": _require_token(cursor.key_id, "cursor key_id", max_length=128),
+        "durable": cursor.durable,
+        "authenticated": cursor.authenticated,
     })
 
 

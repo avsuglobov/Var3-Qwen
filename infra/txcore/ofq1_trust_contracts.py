@@ -717,6 +717,8 @@ def audit_ack_signing_bytes(ack: SequencedAuditAcknowledgement) -> bytes:
     if not isinstance(ack.signature, bytes) or not ack.signature:
         raise TrustUnavailable("audit acknowledgement signature must be non-empty bytes")
     return _canonical_json_bytes("OFQ1_EXTERNAL_AUDIT_ACK", {
+        "authenticated": ack.authenticated,
+        "durable": ack.durable,
         "event_digest": ack.event_digest,
         "key_id": ack.key_id,
         "sequence": ack.sequence,

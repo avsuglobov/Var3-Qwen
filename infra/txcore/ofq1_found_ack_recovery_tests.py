@@ -44,7 +44,7 @@ class FoundAckRecoveryTests(unittest.TestCase):
         self.cursor=replace(cursor0,signature=self.cursor_private.sign(cursor_signing_bytes(cursor0)))
     def verify(self,lookup=None,ack=None,request=None):
         return verify_found_audit_ack(lookup or self.lookup,ack or self.ack,request or self.request,
-          expected_lookup_signer="audit-provider",lookup_key_registry=self.lookup_registry,
+          expected_lookup_id="lookup-5",lookup_max_age_seconds=120,expected_lookup_signer="audit-provider",lookup_key_registry=self.lookup_registry,
           expected_ack_signer="audit-provider",ack_key_registry=self.ack_registry,
           expected_sequence=5,expected_previous_event_digest="sha256:"+"1"*64,now=self.now)
     def test_exact_original_ack_is_verified(self):
@@ -54,6 +54,14 @@ class FoundAckRecoveryTests(unittest.TestCase):
         bad_absent=replace(bad_absent,signature=self.lookup_private.sign(audit_lookup_signing_bytes(bad_absent)))
         for bad in (bad_absent,replace(self.lookup,event_id="other"),replace(self.lookup,event_digest="sha256:"+"b"*64)):
             with self.assertRaises(TrustUnavailable): self.verify(lookup=bad)
+    def test_ack_signature_covers_durable_and_authenticated_assertions(self):
+        for changed in (replace(self.ack, durable=False),
+                        replace(self.ack, authenticated=False)):
+            self.assertNotEqual(audit_ack_signing_bytes(changed), audit_ack_signing_bytes(self.ack))
+            forged = replace(changed, signature=self.ack_private.sign(audit_ack_signing_bytes(self.ack)))
+            with self.assertRaises(TrustUnavailable):
+                self.verify(ack=forged)
+
     def test_ack_signature_and_request_binding_are_verified(self):
         with self.assertRaises(TrustUnavailable): self.verify(ack=replace(self.ack,signature=b"bad"))
         with self.assertRaises(TrustUnavailable): self.verify(request=replace(self.request,payload_digest="sha256:"+"c"*64))
@@ -62,7 +70,7 @@ class FoundAckRecoveryTests(unittest.TestCase):
         with self.assertRaises(TrustUnavailable): self.verify(ack=replace(self.ack,sequence=6))
         with self.assertRaises(TrustUnavailable): self.verify(ack=replace(self.ack,previous_event_digest="sha256:"+"2"*64))
     def test_cursor_binding_requires_fresh_signed_predecessor(self):
-        args=dict(expected_lookup_signer="audit-provider",lookup_key_registry=self.lookup_registry,
+        args=dict(expected_lookup_id="lookup-5",lookup_max_age_seconds=120,expected_lookup_signer="audit-provider",lookup_key_registry=self.lookup_registry,
           expected_cursor_signer="cursor-service",cursor_key_registry=self.cursor_registry,
           expected_ack_signer="audit-provider",ack_key_registry=self.ack_registry,stream_id="ofq1-main",now=self.now)
         self.assertEqual(verify_found_ack_against_cursor(self.lookup,self.ack,self.request,self.cursor,**args),
