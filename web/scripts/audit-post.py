@@ -49,6 +49,18 @@ def expected_http(entry, row):
     # Прочие requestfailed (net::ERR_CONNECTION_REFUSED и т.п.) остаются в отчёте.
     if "net::ERR_ABORTED" in text:
         return True
+    # Единственное исключение для 503 bootstrap: только конкретный снимок формы
+    # первичной настройки в среде D, и только если все 503 этого снимка относятся
+    # к collection API. Это покрывает generic console message без URL.
+    if (
+        str(row.get("env", "")) == "D"
+        and str(row.get("section", "")) == "auth"
+        and str(row.get("name", "")) == "first-run-bootstrap-form"
+        and str(row.get("state", "")) == "first-run"
+        and re.search(r"\b503\b", text)
+        and first_run_collection_503(row)
+    ):
+        return True
     match = re.search(r"(?:status of |^)(401|403|404|500|503)\b", text)
     if not match:
         return False
@@ -62,11 +74,8 @@ def expected_http(entry, row):
     if env == "D" and status in (401, 403):
         return True
     if env == "D" and status == 503:
-        # 503 первого запуска — только с контекстом снимка (first_run_collection_503:
-        # замена прежней записи «/api/collections/onboarding» в статичном наборе).
-        # Прочие 503 среды D — прежний узкий набор путей; всё остальное остаётся находкой.
-        if first_run_collection_503(row):
-            return True
+        # За пределами точного bootstrap-снимка действуют только эти известные пути.
+        # Все прочие 503 среды D остаются в отчёте как потенциальные ошибки.
         return path in {
             "/api/integrations/runs",
             "/api/company-profile",
