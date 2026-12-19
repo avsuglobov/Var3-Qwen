@@ -336,3 +336,24 @@ code, pre, [data-key] { font-family: var(--font-data); }
 
 /* Заголовки групп командной палитры — как метки секций, обычный регистр */
 [cmdk-group-heading] { padding: 6px 8px; font-family: var(--font-label); font-size: var(--text-xs); color: var(--muted-foreground); }
+
+/* UI Audit #70 (Stage F.5): зона нажатия ссылки «Интеграции» на вкладке «Каналы» Настроек
+   (data-testid=settings-channels-integrations-link) — ~83×15 px, меньше минимума 24 px.
+   Расширяем реальную область клика без изменения визуального стиля: inline-block с
+   вертикальным паддингом и компенсирующим отрицательным полем — вклад в строку остаётся
+   16 px (line-height text-xs), типографика, базовая линия и активное состояние не меняются,
+   другие навигационные элементы не затронуты. Минимум 24 px по высоте везде, 44 px
+   (--control-touch-target) на мобильных ширинах (<40rem, Tailwind max-sm). */
+[data-testid="settings-channels-integrations-link"] {
+  display: inline-block;
+  min-height: 24px;
+  padding-block: 4px;
+  margin-block: -4px;
+}
+@media (width < 40rem) {
+  [data-testid="settings-channels-integrations-link"] {
+    min-height: var(--control-touch-target);
+    padding-block: 14px;
+    margin-block: -14px;
+  }
+}
