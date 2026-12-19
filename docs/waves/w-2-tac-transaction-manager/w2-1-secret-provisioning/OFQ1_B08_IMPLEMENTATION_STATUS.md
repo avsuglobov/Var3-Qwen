@@ -194,3 +194,21 @@ Added negative tests for truthy string trust flags, malformed catalog booleans, 
 ### Verification boundary
 
 The prior exact HEAD `e46fbf91ea90b3f38c54ab1d8a2adebb12a15e0d` had 38/38 GitHub check-runs completed successfully. Increment 7 was committed afterward; its test results must be taken only from CI runs attached to the new exact HEAD. No local test execution is claimed. No SQL, DDL, database, role, grant, journal bootstrap, staging or production operation was performed.
+
+
+## 14. Increment 8 — strict shape validation for trust-boundary inputs
+
+Added pure validation helpers in `infra/txcore/ofq1_trust_contracts.py` for backend-session facts, target-attestation envelopes, one-time approval envelopes and corrective-journal evidence.
+
+The validators reject:
+- unexpected runtime object types, missing/empty/padded tokens and control characters;
+- backend PID values that are booleans, strings, zero or negative;
+- a backend session where `current_user` differs from `session_user`;
+- timestamps without an explicit UTC offset or with malformed ISO-8601 syntax;
+- absent/non-bytes signature material;
+- non-canonical approval checksums (must be `sha256:` plus 64 lowercase hexadecimal characters);
+- incomplete or malformed journal fingerprints.
+
+Added adversarial unit tests for these cases. These helpers validate input shape only. They do **not** verify signatures, key trust, nonce uniqueness/replay, timestamp freshness/expiry, approval authority, target identity, journal authenticity or any external trust service. Those remain mandatory responsibilities of concrete deny-by-default adapters and independent review. The validators do not authorize execution and are not wired to a mutating entrypoint.
+
+No SQL/DDL, role, grant, ownership, journal bootstrap, database, staging, production or merge operation was performed. W-1 and W-2.1.1a remain unchanged. CI must be checked against the exact resulting branch HEAD; no local test execution is claimed.
