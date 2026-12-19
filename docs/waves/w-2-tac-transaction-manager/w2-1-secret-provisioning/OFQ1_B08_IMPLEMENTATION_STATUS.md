@@ -313,3 +313,12 @@ The acknowledgement also requires a non-empty event ID and strict boolean `durab
 Added adversarial tests for mismatched event type, idempotency key, correlation, target and payload digest; malformed/padded values; and non-boolean durability/authentication claims.
 
 **Security boundary:** these are typed contract and validation improvements only. The boolean flags and echoed fields remain adapter assertions, not cryptographic proof. No external audit provider, durable event store, signature verification for acknowledgements, sequence/retention proof, or tamper-evident audit implementation exists. No execution entrypoint consumes this contract. The deny-by-default audit adapter remains in place. No database, SQL/DDL, role/grant, staging/production or merge operation was performed.
+
+
+## Increment 15 — canonical external-audit payload digest validation
+
+Tightened the audit acknowledgement boundary: both the digest supplied by the caller and the digest echoed by the audit provider must now be exactly sha256: followed by 64 lowercase hexadecimal characters. Short, long, uppercase, malformed and padded values fail closed before an acknowledgement can be accepted.
+
+Added adversarial tests for malformed expected digests and malformed provider acknowledgements. This closes a representation/validation gap in increment 14; it does not prove that the provider actually hashed the immutable event payload or that the event store is authentic, durable, append-only, tamper-evident, correctly sequenced or retained. Those remain adapter/provider trust obligations and require independent security review.
+
+No provider, database adapter, execution entrypoint, SQL/DDL, journal, role/grant/ownership, staging/production or merge operation was added. CI on the exact new HEAD is required before accepting this increment.
