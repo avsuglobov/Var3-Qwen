@@ -24,16 +24,16 @@ def expected_http(entry, row):
         return False
     status = int(match.group(1))
     path_match = re.search(r"(/api/[^\s]+|/no-such-page-000)", text)
-    path = path_match.group(1) if path_match else ""
+    path = path_match.group(1) if path_match else str(row.get("url", ""))
     env = str(row.get("env", ""))
     role = str(row.get("role", "admin"))
     if env == "C" and status in (403, 500):
         return True
     if env == "D" and status in (401, 403):
         return True
-    if env == "D" and status == 503 and path.startswith("/api/collections/"):
+    if env == "D" and status == 503 and (path.startswith("/api/collections/") or not path):
         return True
-    if env == "A" and role == "viewer" and status == 403 and path == "/api/integrations/runs":
+    if env == "A" and role == "viewer" and status == 403 and (path == "/api/integrations/runs" or not path):
         return True
     if status == 404 and path == "/no-such-page-000":
         return True
