@@ -65,12 +65,18 @@ class ReconciliationDecision:
 
 
 def _norm(value: str) -> str:
+    if not isinstance(value, str):
+        return ""
     return "".join(value.lower().split()).replace("(", "").replace(")", "").replace('"', "")
 
 
 def classify_reconciliation(evidence: ReconciliationEvidence) -> ReconciliationDecision:
     """Return success only when every required authoritative signal agrees."""
     reasons: list[str] = []
+    if not isinstance(evidence, ReconciliationEvidence):
+        return ReconciliationDecision(
+            ReconciliationOutcome.UNKNOWN, ("EVIDENCE_OBJECT_INVALID",), False, True
+        )
     if not evidence.target_attestation_verified:
         reasons.append("TARGET_ATTESTATION_NOT_VERIFIED")
     if not evidence.backend_binding_matches:
@@ -85,8 +91,12 @@ def classify_reconciliation(evidence: ReconciliationEvidence) -> ReconciliationD
         reasons.append("OPERATION_IDENTITY_INCOMPLETE")
     if not evidence.operation_version or not evidence.checksum:
         reasons.append("OPERATION_VERSION_OR_CHECKSUM_MISSING")
-    if len(evidence.journal_rows) != 1:
+    if not isinstance(evidence.journal_rows, tuple):
+        reasons.append("JOURNAL_ROWS_CONTAINER_INVALID")
+    elif len(evidence.journal_rows) != 1:
         reasons.append("JOURNAL_ROW_COUNT_NOT_EXACTLY_ONE")
+    elif not isinstance(evidence.journal_rows[0], JournalRowEvidence):
+        reasons.append("JOURNAL_ROW_EVIDENCE_INVALID")
     else:
         row = evidence.journal_rows[0]
         if (
@@ -97,11 +107,17 @@ def classify_reconciliation(evidence: ReconciliationEvidence) -> ReconciliationD
             or row.outcome != "SUCCEEDED"
         ):
             reasons.append("JOURNAL_ROW_DOES_NOT_MATCH_OPERATION")
-        if not row.session_user or not row.current_user or row.session_user != row.current_user:
+        if (
+            not isinstance(row.session_user, str) or not row.session_user.strip()
+            or not isinstance(row.current_user, str) or not row.current_user.strip()
+            or row.session_user != row.current_user
+        ):
             reasons.append("JOURNAL_SESSION_IDENTITY_INVALID")
     catalog = evidence.catalog
     if catalog is None:
         reasons.append("CATALOG_EVIDENCE_MISSING")
+    elif not isinstance(catalog, CatalogEvidence):
+        reasons.append("CATALOG_EVIDENCE_INVALID")
     elif not (
         catalog.expected_index_present
         and catalog.unique and catalog.valid and catalog.ready and catalog.live
