@@ -2,19 +2,14 @@
 import unittest
 from unittest.mock import patch
 from dataclasses import dataclass
-from ofq1_trust_contracts import TrustUnavailable
+from ofq1_trust_contracts import TrustUnavailable, SequencedAuditAcknowledgement
+from ofq1_audit_provider_recovery import AuditAppendRequest
 from ofq1_audit_cursor import CursorAdvanceUnknown
 from ofq1_found_ack_cursor_recovery import FoundAckCursorDecision
 from ofq1_found_ack_cursor_orchestration import recover_found_ack_cursor_once
 
 
-@dataclass(frozen=True)
-class Request:
-    idempotency_key: str = "idem-1"
-    event_type: str = "EVENT"
-    correlation_id: str = "attempt-1"
-    target_identity: str = "db-test-1"
-    payload_digest: str = "sha256:" + "a"*64
+Request = AuditAppendRequest
 
 
 @dataclass(frozen=True)
@@ -26,9 +21,7 @@ class Cursor:
     revision: int = 9
 
 
-@dataclass(frozen=True)
-class Ack:
-    pass
+Ack = SequencedAuditAcknowledgement
 
 
 @dataclass(frozen=True)
@@ -59,8 +52,11 @@ class OrchestrationTests(unittest.TestCase):
     def setUp(self):
         self.cursor = Cursor()
         self.advanced = Cursor(sequence=5, last_event_digest="sha256:"+"2"*64, revision=10)
-        self.request = Request()
-        self.ack = Ack()
+        self.request = Request("idem-1", "EVENT", "attempt-1", "db-test-1",
+            "sha256:" + "a"*64, "2026-12-19T07:59:30Z")
+        self.ack = Ack("event-1", "idem-1", "EVENT", "attempt-1", "db-test-1",
+            "sha256:" + "a"*64, 5, "sha256:" + "1"*64, "sha256:" + "2"*64,
+            "ack-key", b"signature", True, True)
         self.lookup = Lookup()
         self.kwargs = dict(
             stream_id="stream-1",
