@@ -226,7 +226,9 @@ def reconcile_cursor_advance(
     observed: SignedAuditCursor, original: SignedAuditCursor,
     ack: SequencedAuditAcknowledgement, *, stream_id: str,
     target_identity: str, expected_signer_identity: str,
-    key_registry: TrustedKeyRegistry, now,
+    key_registry: TrustedKeyRegistry, ack_key_registry: TrustedKeyRegistry,
+    ack_signer_identity: str, expected_event_type: str, correlation_id: str,
+    payload_digest: str, idempotency_key: str, now,
 ) -> str:
     """Classify an uncertain CAS using a freshly authenticated cursor.
 
@@ -239,6 +241,15 @@ def reconcile_cursor_advance(
         observed, stream_id=stream_id, target_identity=target_identity,
         expected_signer_identity=expected_signer_identity,
         key_registry=key_registry, now=now,
+    )
+    verify_sequenced_audit_ack(
+        ack, expected_event_type=expected_event_type,
+        idempotency_key=idempotency_key, correlation_id=correlation_id,
+        target_identity=target_identity, payload_digest=payload_digest,
+        expected_sequence=original.sequence + 1,
+        expected_previous_event_digest=original.last_event_digest,
+        expected_signer_identity=ack_signer_identity,
+        key_registry=ack_key_registry, now=now,
     )
     if (observed.sequence == ack.sequence
         and observed.last_event_digest == ack.event_digest
