@@ -202,6 +202,15 @@ class Ofq1PreflightTests(unittest.TestCase):
         self.conn.execute("RESET search_path")
         self.conn.execute("DROP SCHEMA evil CASCADE")
 
+    def test_catalog_text_decodes_sql_ascii_bytes_without_repr(self):
+        from ofq1_preflight import _catalog_text
+        self.assertEqual(_catalog_text(b"actor_context_keys", "name"), "actor_context_keys")
+        self.assertEqual(_catalog_text("actor_context_keys", "name"), "actor_context_keys")
+        with self.assertRaises(ValueError):
+            _catalog_text(b"\\xff", "name")
+        with self.assertRaises(TypeError):
+            _catalog_text(123, "name")
+
     def test_report_contains_no_secret_column_values(self):
         secret = bytes.fromhex("ab" * 32)
         self.conn.execute(
