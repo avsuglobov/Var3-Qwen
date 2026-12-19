@@ -5,7 +5,12 @@ on:
   push:
     branches: [design/visual-polish]
     paths:
+      - "web/app/**"
+      - "web/components/**"
+      - "web/styles/**"
       - "web/scripts/audit-*"
+      - "web/package.json"
+      - "web/package-lock.json"
       - ".github/workflows/ui-audit.yml"
   pull_request:
     branches: [main]
