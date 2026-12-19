@@ -26,6 +26,7 @@ from ofq1_trust_contracts import (
     approval_signing_bytes,
     TrustedEd25519Key,
     Ed25519TargetAttestationVerifier,
+    Ed25519ApprovalVerifier,
 )
 
 
@@ -345,6 +346,64 @@ class Ed25519TargetAttestationVerifierTests(unittest.TestCase):
             self.attestation.backend_binding_digest, "2026-12-19T01:00:00Z",
             "2026-12-19T01:30:00Z", "nonce-expired", b"invalid", self.attestation.key_id)
         with self.assertRaises(TrustUnavailable): self.verifier.verify(self.session, expired)
+
+
+
+
+
+class Ed25519ApprovalVerifierTests(unittest.TestCase):
+    def setUp(self):
+        from datetime import datetime, timezone
+        self.now = datetime(2026, 12, 19, 2, 1, tzinfo=timezone.utc)
+        private = Ed25519TargetAttestationVerifierTests.private
+        public = Ed25519TargetAttestationVerifierTests.public
+        unsigned = Approval("approval-1", "ofq1-index", "1", "db-stage-01",
+            "sha256:" + "a" * 64, "2026-12-19T02:03:00Z", "approval-nonce-1",
+            "security-approver", b"placeholder", "approval-key-1")
+        self.approval = Approval(unsigned.approval_id, unsigned.operation_id,
+            unsigned.operation_version, unsigned.target_identity, unsigned.checksum,
+            unsigned.expires_at, unsigned.nonce, unsigned.approver_identity,
+            private.sign(approval_signing_bytes(unsigned)), unsigned.key_id)
+        self.registry = _TestKeyRegistry(TrustedEd25519Key("approval-key-1",
+            "corrective-approval", public, "security-approver",
+            "2026-12-18T00:00:00Z", "2026-12-20T00:00:00Z"))
+        self.nonces = _TestAtomicNonceStore()
+        self.verifier = Ed25519ApprovalVerifier(key_registry=self.registry,
+            nonce_store=self.nonces, clock=lambda: self.now)
+
+    def consume(self, approval=None, **changes):
+        args = dict(operation_id="ofq1-index", operation_version="1",
+            target_identity="db-stage-01", checksum="sha256:" + "a" * 64)
+        args.update(changes)
+        return self.verifier.consume_once(approval or self.approval, **args)
+
+    def test_exact_approval_is_consumed_once(self):
+        self.assertEqual(self.consume(), "test-reservation-1")
+        with self.assertRaises(TrustUnavailable): self.consume()
+
+    def test_operation_target_version_or_checksum_mismatch_is_rejected(self):
+        cases = ({"operation_id":"other"}, {"operation_version":"2"},
+            {"target_identity":"db-prod-01"}, {"checksum":"sha256:"+"b"*64})
+        for case in cases:
+            with self.subTest(case=case), self.assertRaises(TrustUnavailable):
+                self.consume(**case)
+        self.assertEqual(self.nonces.entries, set())
+
+    def test_wrong_signer_and_invalid_signature_are_rejected(self):
+        wrong = TrustedEd25519Key("approval-key-1", "corrective-approval",
+            Ed25519TargetAttestationVerifierTests.public, "other-approver",
+            "2026-12-18T00:00:00Z", "2026-12-20T00:00:00Z")
+        verifier = Ed25519ApprovalVerifier(key_registry=_TestKeyRegistry(wrong),
+            nonce_store=_TestAtomicNonceStore(), clock=lambda: self.now)
+        with self.assertRaises(TrustUnavailable):
+            verifier.consume_once(self.approval, operation_id="ofq1-index",
+                operation_version="1", target_identity="db-stage-01",
+                checksum="sha256:"+"a"*64)
+        bad = Approval(self.approval.approval_id, self.approval.operation_id,
+            self.approval.operation_version, self.approval.target_identity,
+            self.approval.checksum, self.approval.expires_at, self.approval.nonce,
+            self.approval.approver_identity, b"bad-signature", self.approval.key_id)
+        with self.assertRaises(TrustUnavailable): self.consume(approval=bad)
 
 
 
