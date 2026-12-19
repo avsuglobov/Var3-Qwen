@@ -262,3 +262,23 @@ Tests cover successful one-time consumption, replay, operation/target/version/ch
 This completes concrete Ed25519 verification for the two signed evidence types at the library boundary, but does not complete the trust system: production key-registry and durable nonce-store adapters, external audit, target attestation issuance/binding by the selected platform, approval policy/dual-control enforcement, and independent security review remain open. No execution entrypoint calls these verifiers.
 
 No SQL/DDL, DB mutation, role/grant/ownership change, journal bootstrap, staging/production action, or PR merge was performed.
+
+
+## 18. Increment 12 — explicit durable nonce reservation receipt contract
+
+Hardened the boundary between the Ed25519 verifiers and their injected replay-prevention service.
+
+Added NonceReservationReceipt and require_nonce_reservation():
+- a nonce adapter must return a typed receipt, not an arbitrary string;
+- the receipt must bind the exact namespace, SHA-256 digest of the nonce, and canonical expiry;
+- durable and atomic must be actual booleans and exactly true;
+- missing, malformed, substituted, padded or ambiguous receipts fail closed;
+- target-attestation and approval verifiers return a reservation ID only after validating the receipt.
+
+Expanded the AtomicNonceStore contract: uniqueness is over (namespace, SHA-256(nonce)); reservation must be linearizable across workers, survive process restart and supported failover, and must not be released/reused before expiry plus a configured retention margin. Ambiguous outcomes fail closed.
+
+Tests use only a test-only in-memory store and now cover valid receipt binding, non-boolean durability claims, non-atomic claims, namespace/nonce/expiry substitution and malformed IDs.
+
+**Important limitation:** durable=True and atomic=True are assertions made by an adapter, not cryptographic proof. No production nonce adapter, persistence schema, distributed locking mechanism, key registry backend, external audit channel, execution hold or target-identity provider was implemented. The in-memory test store is not production-safe. A concrete adapter requires a selected platform, documented consistency/failover semantics, concurrency and crash tests, and independent security review.
+
+No database connection or mutation, SQL/DDL, journal bootstrap, role/grant/ownership change, staging/production operation, PR merge, or W-1/W-2.1.1a modification was performed. CI on the exact new HEAD is required before accepting this increment.
