@@ -245,3 +245,20 @@ Added ephemeral Ed25519-key tests for valid signature, replay rejection, tampere
 Pinned `cryptography==45.0.7` in the OFQ-1 workflow dependency installation so CI tests exercise the real cryptographic primitive rather than a mock. No private key or trust root is committed. Trusted-key registry and durable nonce-store production adapters remain unimplemented and must be selected and independently reviewed before any execution path can consume this verifier.
 
 No approval-signature verifier, SQL/DDL executor, journal bootstrap, database mutation, role/grant/ownership change, staging/production action, or PR merge was performed. The target verifier is not wired into an execution entrypoint. CI on the resulting HEAD is required before claiming test success.
+
+
+## 17. Increment 11 — Ed25519 operation-approval verification
+
+Added an Ed25519 approval verifier bound to the exact operation ID, operation version, target identity and canonical SHA-256 checksum. It also enforces:
+- a trusted key with the dedicated `corrective-approval` purpose;
+- exact signer/principal identity match with the declared approver;
+- key validity and revocation checks shared with target-attestation verification;
+- a bounded approval expiry window;
+- signature verification over the canonical approval envelope, including the key ID;
+- atomic one-time nonce reservation through the external nonce-store contract.
+
+Tests cover successful one-time consumption, replay, operation/target/version/checksum substitution, wrong signer and invalid signature. The in-memory nonce implementation remains test-only.
+
+This completes concrete Ed25519 verification for the two signed evidence types at the library boundary, but does not complete the trust system: production key-registry and durable nonce-store adapters, external audit, target attestation issuance/binding by the selected platform, approval policy/dual-control enforcement, and independent security review remain open. No execution entrypoint calls these verifiers.
+
+No SQL/DDL, DB mutation, role/grant/ownership change, journal bootstrap, staging/production action, or PR merge was performed.
