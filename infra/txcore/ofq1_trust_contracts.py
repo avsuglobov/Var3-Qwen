@@ -55,7 +55,11 @@ class Approval:
 @dataclass(frozen=True)
 class AuditAcknowledgement:
     event_id: str
+    idempotency_key: str
     event_type: str
+    correlation_id: str
+    target_identity: str
+    payload_digest: str
     durable: bool
     authenticated: bool
 
@@ -88,7 +92,7 @@ class ApprovalVerifier(Protocol):
 @runtime_checkable
 class ExternalAuditChannel(Protocol):
     def append_and_ack(
-        self, *, event_type: str, correlation_id: str,
+        self, *, idempotency_key: str, event_type: str, correlation_id: str,
         target_identity: str, payload_digest: str,
     ) -> AuditAcknowledgement: ...
 
@@ -513,7 +517,7 @@ class DenyApprovalVerifier:
 
 class DenyExternalAuditChannel:
     def append_and_ack(
-        self, *, event_type: str, correlation_id: str,
+        self, *, idempotency_key: str, event_type: str, correlation_id: str,
         target_identity: str, payload_digest: str,
     ) -> AuditAcknowledgement:
         raise TrustUnavailable("durable external audit channel is not configured")
@@ -532,18 +536,34 @@ class DenyJournalContractVerifier:
         raise TrustUnavailable("corrective journal physical contract is not finalized")
 
 
-def require_durable_ack(ack: AuditAcknowledgement, expected_type: str) -> str:
-    if (
-        not isinstance(ack, AuditAcknowledgement)
-        or ack.event_type != expected_type
-        or not isinstance(ack.event_id, str)
-        or not ack.event_id.strip()
-        or not isinstance(ack.event_type, str)
-        or ack.event_id != ack.event_id.strip()
-        or type(ack.durable) is not bool
-        or ack.durable is not True
-        or type(ack.authenticated) is not bool
-        or ack.authenticated is not True
-    ):
-        raise TrustUnavailable("audit acknowledgement is absent, unauthenticated or non-durable")
+def require_durable_ack(
+    ack: AuditAcknowledgement, expected_type: str, *,
+    idempotency_key: str, correlation_id: str,
+    target_identity: str, payload_digest: str,
+) -> str:
+    """Require an authenticated durable ACK bound to the exact append request.
+
+    The external adapter must enforce idempotency for (idempotency_key) and
+    return the persisted event's immutable identity fields. Boolean flags are
+    assertions by the adapter, not standalone cryptographic proof.
+    """
+    if not isinstance(ack, AuditAcknowledgement):
+        raise TrustUnavailable("audit acknowledgement has an unexpected type")
+    expected = (
+        (ack.idempotency_key, idempotency_key, "idempotency_key"),
+        (ack.event_type, expected_type, "event_type"),
+        (ack.correlation_id, correlation_id, "correlation_id"),
+        (ack.target_identity, target_identity, "target_identity"),
+        (ack.payload_digest, payload_digest, "payload_digest"),
+    )
+    for actual, wanted, field in expected:
+        _require_token(wanted, "expected audit " + field, max_length=512)
+        _require_token(actual, "audit acknowledgement " + field, max_length=512)
+        if actual != wanted:
+            raise TrustUnavailable("audit acknowledgement " + field + " mismatch")
+    _require_token(ack.event_id, "audit acknowledgement event_id", max_length=256)
+    if type(ack.durable) is not bool or ack.durable is not True:
+        raise TrustUnavailable("audit acknowledgement is not confirmed durable")
+    if type(ack.authenticated) is not bool or ack.authenticated is not True:
+        raise TrustUnavailable("audit acknowledgement is not authenticated")
     return ack.event_id
