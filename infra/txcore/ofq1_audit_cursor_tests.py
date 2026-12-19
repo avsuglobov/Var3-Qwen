@@ -8,7 +8,6 @@ from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
 from ofq1_trust_contracts import (
     SequencedAuditAcknowledgement, TrustedEd25519Key, TrustUnavailable,
-    TrustUnavailable,
 )
 from ofq1_trust_contracts import audit_ack_event_digest, audit_ack_signing_bytes
 from ofq1_audit_cursor import (
