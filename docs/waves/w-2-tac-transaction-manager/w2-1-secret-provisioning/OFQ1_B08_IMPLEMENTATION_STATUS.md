@@ -3,7 +3,7 @@
 **Owner authorization:** Explicitly granted in ChatGPT conversation on 2026-12-18 for B-08 implementation in a separate branch, with no merge and no staging/production operations.  
 **Branch:** `implementation/ofq1-b08-core`  
 **Base:** `a5d76c4e78b829cea2566eae3828acf0085c1305`  
-**Current scope:** Read-only PostgreSQL preflight foundation and disposable PG16/PG17 tests.
+**Current scope:** Read-only PostgreSQL preflight, pure lifecycle/trust/reconciliation components, and disposable PG16/PG17 tests.
 
 ## 1. Implemented in this increment
 
@@ -27,7 +27,7 @@ No mutating runner, journal bootstrap, SQL DDL, target-attestation verifier, app
 
 These are not safe to invent from the current repository because the required contracts are still open:
 - R-04 trusted target identity and binding to the actual PostgreSQL backend;
-- B-03 privilege/ownership model (Model A vs Model B);
+- B-03 privilege/ownership model is now owner-selected as Model B (SECURITY DEFINER); its concrete SQL/function hardening and independent review remain open;
 - B-02 final physical journal schema, owner, grants and bootstrap;
 - B-04 signed/approved timeout configuration and measured bounds;
 - R-03 advisory-lock decision (retain with a fully specified contract or remove);
@@ -84,7 +84,7 @@ Important safety behavior:
 The transaction executor remains intentionally absent pending the unresolved contracts recorded in B-03/B-02:
 - independently verified signed target attestation and actual backend binding;
 - selected journal schema/bootstrap/owner/grants contract;
-- selected privilege model (Model A or Model B);
+- concrete Model B SECURITY DEFINER function design, owner role, grants, fixed safe search_path, argument validation, and proof that the runner cannot perform arbitrary DDL;
 - durable external audit API with idempotent event IDs and authenticated acknowledgements;
 - approval authority, replay prevention and separation of duties;
 - authoritative HA primary/fencing/timeline contract for reconciliation;
@@ -139,3 +139,20 @@ A review of the pure evidence classifiers found that malformed runtime values co
 Added adversarial tests for malformed journal containers, malformed catalog objects, invalid session identity values and malformed audit acknowledgement fields. These cases must produce `UNKNOWN` or `TrustUnavailable`, not an uncaught attribute/type error.
 
 This is input-validation hardening only. It does not authenticate evidence or provide target, primary, fencing, approval, audit, hold or journal services. No database or SQL execution was added.
+
+
+## 11. Owner decision — B-03 privilege model
+
+**Decision:** Model B — narrowly scoped SECURITY DEFINER routine — selected by the repository owner on 2026-12-19.
+
+Required implementation constraints before any mutating executor is authorized:
+- a dedicated NOLOGIN role owns the corrective-journal table and any narrowly scoped mutation routine;
+- the routine has a fixed, safe search_path and schema-qualified object references;
+- the routine accepts only validated operation identifiers/version/checksum and narrowly required inputs; it must not accept caller-supplied SQL, identifiers, predicates, or executable fragments;
+- PUBLIC receives no execution privilege; only the trusted runner principal receives EXECUTE;
+- the runner principal has no direct table ownership or broad DDL privileges and cannot assume the owner role;
+- function owner, routine definition, grants, dependencies, and effective privileges are verified against catalog state before execution;
+- negative tests prove direct DDL/DML is denied to the runner, unauthorized callers cannot execute the routine, malformed arguments fail closed, and no role-switch or search_path manipulation bypass exists;
+- independent security review is required before enabling a mutation-capable entrypoint.
+
+This decision does NOT select a production platform/provider, finalize the physical journal bootstrap, authorize SQL/DDL implementation or execution, authorize PR merge, or authorize staging/production operations.
