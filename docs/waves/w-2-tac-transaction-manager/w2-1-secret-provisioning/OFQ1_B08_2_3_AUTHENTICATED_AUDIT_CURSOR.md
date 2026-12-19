@@ -26,3 +26,15 @@ Pure tests cover signed cursor acceptance, field/signature tampering, stream/tar
 ## Not included / not authorized
 
 No SQL/DDL, schema, journal bootstrap, database, role/grant, secrets, CI secrets, runtime config, external service, execution hold, HA fencing, SECURITY DEFINER routine or mutating runner. No staging/production actions. Independent security acceptance remains OPEN.
+
+
+## B-08.2.4 — uncertain CAS outcome and recovery
+
+The cursor contract now includes a single-attempt CAS helper that verifies both the signed cursor and the signed ACK before advancing. A timeout, transport failure, or malformed receipt is classified as an unknown outcome; the helper does not retry.
+
+Recovery requires a fresh, authenticated, signed cursor:
+- `ADVANCED`: exact ACK sequence/digest is the cursor head and revision advanced exactly once.
+- `NOT_ADVANCED`: cursor remains at the exact prior revision/sequence/digest. A retry may only reuse the same immutable provider event and idempotency key.
+- Any divergent cursor state: hard stop and retain execution hold.
+
+The recovery classifier re-verifies the ACK signature and its exact event, target, payload, correlation, sequence and predecessor bindings. It does not claim atomicity across the audit provider and cursor store; the crash window and concrete provider/store recovery semantics still require an implementation-specific contract and independent review.
