@@ -65,7 +65,7 @@ class DenyByDefaultTests(unittest.TestCase):
                 target_identity="target", session=None
             )
 
-        def audit_ack(self, **overrides):
+    def audit_ack(self, **overrides):
         values = dict(
             event_id="evt-1", idempotency_key="intent-001",
             event_type="EXECUTION_INTENT", correlation_id="corr-001",
