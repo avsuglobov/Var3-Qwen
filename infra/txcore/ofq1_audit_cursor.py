@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from typing import Protocol, runtime_checkable
 
 from ofq1_trust_contracts import (
-    SequencedAuditAcknowledgement, TrustUnavailable, TrustedKeyRegistry,
+    SequencedAuditAcknowledgement, TrustUnavailable, TrustedEd25519Key, TrustedKeyRegistry,
     _canonical_json_bytes, _parse_utc, _require_sha256_digest, _require_token,
     _trusted_key, _verify_ed25519, audit_ack_event_digest,
     verify_sequenced_audit_ack,
@@ -117,6 +117,73 @@ def verify_signed_audit_cursor(
         raise TrustUnavailable("audit cursor signer identity mismatch")
     if not isinstance(cursor.signature, bytes) or not cursor.signature:
         raise TrustUnavailable("audit cursor signature must be non-empty bytes")
+    _verify_ed25519(key.public_key, cursor.signature, cursor_signing_bytes(cursor))
+    return cursor
+
+
+def verify_historical_signed_audit_cursor(
+    cursor: SignedAuditCursor, *, stream_id: str, target_identity: str,
+    expected_signer_identity: str, key_registry: TrustedKeyRegistry, now,
+    max_lifetime_seconds: int = 120,
+) -> SignedAuditCursor:
+    """Verify a cached predecessor at its signed issuance time during recovery.
+
+    This does NOT make an expired cursor current or usable for a new CAS. It
+    only authenticates the immutable historical predecessor. The registry
+    lookup must still be fresh/authenticated and the signing key must not be
+    currently revoked. The key must have been within its validity interval at
+    cursor issuance. The freshly loaded current cursor is always verified by
+    verify_signed_audit_cursor().
+    """
+    from datetime import timezone
+    if not isinstance(cursor, SignedAuditCursor):
+        raise TrustUnavailable("historical audit cursor has an unexpected type")
+    if cursor.stream_id != _require_token(stream_id, "expected cursor stream_id", max_length=256):
+        raise TrustUnavailable("historical audit cursor stream mismatch")
+    if cursor.target_identity != _require_token(target_identity, "expected cursor target"):
+        raise TrustUnavailable("historical audit cursor target mismatch")
+    if type(cursor.durable) is not bool or cursor.durable is not True:
+        raise TrustUnavailable("historical audit cursor is not confirmed durable")
+    if type(cursor.authenticated) is not bool or cursor.authenticated is not True:
+        raise TrustUnavailable("historical audit cursor is not authenticated")
+    if not hasattr(now, "tzinfo") or now.tzinfo is None or now.utcoffset() is None:
+        raise TrustUnavailable("historical cursor verifier clock must be timezone-aware")
+    now = now.astimezone(timezone.utc)
+    issued = _parse_utc(cursor.issued_at, "historical cursor issued_at")
+    expires = _parse_utc(cursor.expires_at, "historical cursor expires_at")
+    if issued > now or expires <= issued:
+        raise TrustUnavailable("historical cursor issuance interval is invalid")
+    if type(max_lifetime_seconds) is not int or max_lifetime_seconds <= 0:
+        raise TrustUnavailable("historical cursor maximum lifetime must be positive")
+    if (expires - issued).total_seconds() > max_lifetime_seconds:
+        raise TrustUnavailable("historical cursor lifetime exceeds policy")
+    if not isinstance(key_registry, TrustedKeyRegistry):
+        raise TrustUnavailable("trusted cursor key registry is unavailable")
+    try:
+        key = key_registry.get_key(cursor.key_id)
+    except Exception as exc:
+        raise TrustUnavailable("historical cursor key lookup failed") from exc
+    if not isinstance(key, TrustedEd25519Key):
+        raise TrustUnavailable("historical cursor key record has an unexpected type")
+    _require_token(key.key_id, "historical cursor key_id", max_length=128)
+    if key.key_id != cursor.key_id or key.purpose != "external-audit-cursor":
+        raise TrustUnavailable("historical cursor key identity or purpose mismatch")
+    if key.principal_identity != _require_token(expected_signer_identity, "expected cursor signer", max_length=256):
+        raise TrustUnavailable("historical cursor signer identity mismatch")
+    if type(key.authenticated) is not bool or key.authenticated is not True:
+        raise TrustUnavailable("historical cursor key record is not authenticated")
+    if type(key.fresh) is not bool or key.fresh is not True:
+        raise TrustUnavailable("historical cursor key registry response is stale")
+    if type(key.revoked) is not bool or key.revoked:
+        raise TrustUnavailable("historical cursor signing key is revoked")
+    if not isinstance(key.public_key, bytes) or len(key.public_key) != 32:
+        raise TrustUnavailable("historical cursor Ed25519 key must be 32 bytes")
+    key_start = _parse_utc(key.valid_from, "historical cursor key valid_from")
+    key_end = _parse_utc(key.valid_until, "historical cursor key valid_until")
+    if key_end <= key_start or issued < key_start or issued >= key_end:
+        raise TrustUnavailable("historical cursor key was not valid at cursor issuance")
+    if not isinstance(cursor.signature, bytes) or not cursor.signature:
+        raise TrustUnavailable("historical cursor signature must be non-empty bytes")
     _verify_ed25519(key.public_key, cursor.signature, cursor_signing_bytes(cursor))
     return cursor
 
@@ -243,7 +310,7 @@ def reconcile_cursor_advance(
     """
     # Re-authenticate the cached pre-CAS cursor as recovery may run in a
     # separate process; never trust caller-supplied prior revision/digest.
-    verify_signed_audit_cursor(
+    verify_historical_signed_audit_cursor(
         original, stream_id=stream_id, target_identity=target_identity,
         expected_signer_identity=expected_signer_identity,
         key_registry=key_registry, now=now,
