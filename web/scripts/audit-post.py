@@ -102,7 +102,47 @@ for f in sorted(STATE.glob("manifest-*.json")):
             rows[key] = r
 rows = [r for r in rows.values() if r.get("files") and (OUT / r["files"][0]).exists()]
 for r in rows:
+    is_first_run_target = (
+        str(r.get("env", "")) == "D"
+        and str(r.get("section", "")) == "auth"
+        and str(r.get("name", "")) == "first-run-bootstrap-form"
+        and str(r.get("state", "")) == "first-run"
+    )
+    if is_first_run_target:
+        predicate = first_run_collection_503(r)
+        console_before = r.get("console") or []
+        failed_before = r.get("failed") or []
+        print(
+            "bootstrap-503 diagnostic:",
+            json.dumps({
+                "env": r.get("env"),
+                "section": r.get("section"),
+                "name": r.get("name"),
+                "state": r.get("state"),
+                "collection_503_predicate": predicate,
+                "console_count_before": len(console_before),
+                "console_expected_matches": sum(expected_http(x, r) for x in console_before),
+                "failed_count_before": len(failed_before),
+                "failed_expected_matches": sum(expected_http(x, r) for x in failed_before),
+                "failed_503_paths": snapshot_503_paths(r),
+            }, ensure_ascii=False),
+        )
     demote_expected(r)
+    if is_first_run_target and first_run_collection_503(r):
+        remaining_console_503 = [
+            x for x in (r.get("console") or []) if re.search(r"\\b503\\b", str(x))
+        ]
+        remaining_failed_503 = [
+            x for x in (r.get("failed") or []) if re.search(r"^503\\b", str(x))
+        ]
+        if remaining_console_503 or remaining_failed_503:
+            raise RuntimeError(
+                "bootstrap-503 audit invariant failed after filtering: "
+                + json.dumps({
+                    "console": remaining_console_503,
+                    "failed": remaining_failed_503,
+                }, ensure_ascii=False)
+            )
 print("валидных строк:", len(rows))
 
 def fmt(v, limit=6):
