@@ -228,3 +228,20 @@ Added tests for deterministic output, timezone-equivalent timestamps, signature-
 **Security boundary:** this increment defines exactly which bytes a future verifier must authenticate. It does not implement or claim Ed25519 (or any other) signature verification, trust-root/key rotation, attestation freshness policy, durable nonce replay prevention, approval consumption, approver authorization, or trusted target identity. The existing verifier interfaces remain deny-by-default. No mutation entrypoint consumes these payloads.
 
 No SQL/DDL, role/grant/ownership change, journal bootstrap, database operation, staging/production action, or PR merge was performed. CI on the exact new HEAD is the source of test status; no local test execution is claimed.
+
+
+## 16. Increment 10 — Ed25519 target-attestation verification
+
+Implemented a concrete target-attestation verifier using the maintained Python `cryptography` Ed25519 primitive. The verifier:
+- resolves a key only by exact key ID from an injected trusted-key registry;
+- requires the key purpose to be `target-attestation`, validates the 32-byte public key, principal identity, validity interval and explicit revocation state;
+- verifies the signature over the canonical, domain-separated payload;
+- checks issued-at, expiry, maximum age, maximum lifetime and bounded clock skew;
+- recomputes and compares the attestation's backend-session binding digest;
+- reserves the nonce only after all claim and signature checks, through an injected atomic durable nonce-store contract; any reservation failure/replay fails closed.
+
+Added ephemeral Ed25519-key tests for valid signature, replay rejection, tampered claims, backend-session substitution, revoked/wrong-purpose/unknown keys and expiry. The test nonce store is explicitly test-only and in-memory; it is not a production replay-prevention implementation.
+
+Pinned `cryptography==45.0.7` in the OFQ-1 workflow dependency installation so CI tests exercise the real cryptographic primitive rather than a mock. No private key or trust root is committed. Trusted-key registry and durable nonce-store production adapters remain unimplemented and must be selected and independently reviewed before any execution path can consume this verifier.
+
+No approval-signature verifier, SQL/DDL executor, journal bootstrap, database mutation, role/grant/ownership change, staging/production action, or PR merge was performed. The target verifier is not wired into an execution entrypoint. CI on the resulting HEAD is required before claiming test success.
