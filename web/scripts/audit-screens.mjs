@@ -216,3 +216,294 @@ async function newPage(browser, { size = SIZES.d1440, role = "admin", clock = tr
   if (role !== "admin") await loginAs(page, role);
   return page;
 }
+
+async function loginAs(page, role) {
+  const credentials = {
+    admin: { login: "admin", password: "Password123", expectedRole: "admin" },
+    manager: { login: "manager1", password: "Password123", expectedRole: "manager" },
+    viewer: { login: "viewer1", password: "Password123", expectedRole: "viewer" }
+  }[role];
+
+  if (!credentials) {
+    throw new Error(`audit auth: неизвестная роль "${role}"`);
+  }
+
+  await page.goto(BASE + "/overview", {
+    waitUntil: "domcontentloaded",
+    timeout: 20000
+  });
+
+  const loginResult = await page.evaluate(async ({ login, password }) => {
+    const response = await fetch("/api/auth/login", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ login, password })
+    });
+
+    let body = {};
+    try {
+      body = await response.json();
+    } catch {}
+
+    return {
+      status: response.status,
+      ok: response.ok && body.ok === true,
+      totpRequired: body.totpRequired === true
+    };
+  }, credentials);
+
+  if (!loginResult.ok) {
+    throw new Error(
+      `audit auth: вход "${role}" не выполнен ` +
+      `(HTTP ${loginResult.status}, TOTP required=${loginResult.totpRequired})`
+    );
+  }
+
+  const authStatus = await page.evaluate(async () => {
+    const response = await fetch("/api/auth/status", {
+      credentials: "same-origin",
+      cache: "no-store"
+    });
+
+    if (!response.ok) {
+      return { httpStatus: response.status };
+    }
+
+    const body = await response.json();
+
+    return {
+      httpStatus: response.status,
+      unlocked: body.unlocked === true,
+      login: body.user?.login ?? null,
+      role: body.user?.role ?? null
+    };
+  });
+
+  if (
+    authStatus.httpStatus !== 200 ||
+    !authStatus.unlocked ||
+    authStatus.login !== credentials.login ||
+    authStatus.role !== credentials.expectedRole
+  ) {
+    throw new Error(
+      `audit auth: сессия "${role}" не подтверждена ` +
+      `(HTTP ${authStatus.httpStatus}, unlocked=${authStatus.unlocked}, ` +
+      `login=${authStatus.login}, role=${authStatus.role})`
+    );
+  }
+
+  await page.goto(BASE + "/overview", {
+    waitUntil: "domcontentloaded",
+    timeout: 20000
+  });
+
+  await page.locator("aside").first().waitFor({
+    state: "visible",
+    timeout: 20000
+  });
+
+  console.log(
+    `  audit auth: ${credentials.login} / ${credentials.expectedRole} — подтверждено`
+  );
+
+  // Исключаем ошибки навигации до входа; дальше собираем события
+  // только подтверждённой авторизованной сессии.
+  page._audit?.consoleProblems.splice(0);
+  page._audit?.failed.splice(0);
+}
+
+const THEME_LABELS = { light: "Светлая", dark: "Тёмная" };
+async function setTheme(page, theme) {
+  // штатная кнопка: dropdown «Переключить тему» → пункт «Светлая/Тёмная»
+  await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
+  const already = await page.evaluate((t) => document.documentElement.classList.contains(t), theme);
+  if (already) return;
+  const btn = page.getByRole("button", { name: "Переключить тему" });
+  if (await btn.count()) {
+    await btn.click();
+    const item = page.getByRole("menuitemradio", { name: THEME_LABELS[theme] });
+    if (await item.count()) { await item.click(); await page.waitForTimeout(250); return; }
+    await page.keyboard.press("Escape");
+  }
+}
+
+async function settle(page) {
+  await page.waitForLoadState("networkidle", { timeout: 12000 }).catch(() => {});
+  await page.evaluate(() => document.fonts.ready.then(() => {}));
+  await page.waitForTimeout(400);
+}
+
+/* ---------- технические проверки (раздел 5 ТЗ) ---------- */
+async function collectChecks(page, url) {
+  // axe-core — UMD script: eval() возвращает undefined и перезаписывает window.axe.
+  // Загружаем файл как обычный script в контекст страницы, затем проверяем публичный API.
+  if (!(await page.evaluate(() => typeof window.axe?.run === "function"))) {
+    await page.addScriptTag({ path: AXE_PATH });
+  }
+  return page.evaluate(async ({ url }) => {
+    const vis = (el) => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== "hidden" && s.display !== "none"; };
+    const txt = (el) => (el.textContent || "").trim().replace(/\s+/g, " ").slice(0, 90);
+    const out = { url, title: document.title, h1: document.querySelectorAll("h1").length, console: [], overflow: [], smallText: [], truncated: [], imgNoAlt: [], noName: [], tapSmall: [], focusOrder: [] };
+    // переполнение
+    const body = document.body;
+    if (body.scrollWidth > body.clientWidth + 1) out.overflow.push("body " + body.scrollWidth + ">" + body.clientWidth);
+    for (const el of document.querySelectorAll("main *")) {
+      if (!vis(el)) continue;
+      // Этап 5: штатные механики не дефекты — горизонтальный скролл (overflow-x: auto/scroll)
+      // и усечение с многоточием (text-overflow: ellipsis, отдельно учитывается правилом «усечено») не считаем overflow.
+      const sOv = getComputedStyle(el);
+      if (el.scrollWidth > el.clientWidth + 2 && !["auto", "scroll"].includes(sOv.overflowX) && sOv.textOverflow !== "ellipsis" && el.clientWidth > 40 && out.overflow.length < 12) out.overflow.push(el.tagName.toLowerCase() + (el.getAttribute("data-testid") ? `[data-testid=${el.getAttribute("data-testid")}]` : "") + " " + el.scrollWidth + ">" + el.clientWidth);
+    }
+    // текст мельче 12px
+    const seen = new Set();
+    for (const el of document.querySelectorAll("main *, header *, aside *")) {
+      if (!vis(el) || el.children.length) continue;
+      const t = txt(el); if (!t) continue;
+      const fs = parseFloat(getComputedStyle(el).fontSize);
+      if (fs < 12 && !seen.has(t)) { seen.add(t); out.smallText.push(fs.toFixed(1) + "px " + t); if (out.smallText.length >= 25) break; }
+    }
+    // усечённые тексты
+    for (const el of document.querySelectorAll("main *, aside *, header *")) {
+      if (!vis(el) || el.children.length) continue;
+      const t = txt(el); if (!t) continue;
+      const s = getComputedStyle(el);
+      // Ложные срабатывания (UI Audit #70: «AI Workspace» в логотипе сайдбара — brand.tsx
+      // держит защитный класс truncate, но название помещается целиком): стиль ellipsis
+      // сам по себе — не признак обрезки. Усечение фиксируем только при фактическом
+      // переполнении DOM-элемента (scrollWidth > clientWidth); реальная обрезка текста
+      // в остальных элементах интерфейса проверяется как раньше.
+      const clipped = el.scrollWidth > el.clientWidth + 2;
+      if (clipped && (s.textOverflow === "ellipsis" || ["hidden", "clip"].includes(s.overflowX))) { if (!seen.has("t" + t)) { seen.add("t" + t); out.truncated.push(t); if (out.truncated.length >= 25) break; } }
+    }
+    // изображения без alt
+    for (const img of document.querySelectorAll("img")) if (vis(img) && (img.alt === undefined || img.alt === "") && !img.getAttribute("aria-hidden")) out.imgNoAlt.push(img.src.split("/").pop().slice(0, 50));
+    // кнопки/ссылки без доступного имени
+    for (const el of document.querySelectorAll("button, a, [role=button], [role=tab], [role=menuitem]")) {
+      if (!vis(el)) continue;
+      const n = (el.getAttribute("aria-label") || txt(el) || (el.getAttribute("aria-labelledby") ? "labelled" : "")).trim();
+      const hiddenChild = el.querySelector("[aria-hidden=true]") && !txt(el) && !el.getAttribute("aria-label");
+      if (!n || hiddenChild) out.noName.push((el.tagName.toLowerCase()) + " " + (el.getAttribute("data-testid") || el.className.toString().slice(0, 30)));
+      if (out.noName.length >= 15) break;
+    }
+    // элементы нажатия меньше 24×24
+    for (const el of document.querySelectorAll("button, a, [role=button], [role=tab], [role=menuitem], [role=checkbox]")) {
+      if (!vis(el)) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width < 24 || r.height < 24) { out.tapSmall.push(`${el.tagName.toLowerCase()} ${Math.round(r.width)}x${Math.round(r.height)} ${txt(el).slice(0, 30)}`); if (out.tapSmall.length >= 15) break; }
+    }
+    // порядок фокуса — первые 10 Tab
+    for (let i = 0; i < 10; i++) {
+      const el = document.activeElement;
+      out.focusOrder.push((el.tagName.toLowerCase()) + (el.getAttribute("aria-label") ? ":" + el.getAttribute("aria-label").slice(0, 40) : el.textContent ? ":" + el.textContent.trim().slice(0, 40) : ""));
+      const next = [...document.querySelectorAll("a[href], button, [tabindex]:not([tabindex='-1'])")].filter((c) => vis(c) && (document.activeElement.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING));
+      if (!next.length) break;
+      next[0].focus();
+    }
+    // axe-core
+    try {
+      if (typeof window.axe?.run !== "function") throw new Error("axe-core API window.axe.run unavailable");
+      const r = await window.axe.run(document, { runOnly: { type: "tag", values: ["wcag2a", "wcag21a", "wcag2aa", "wcag21aa"] } });
+      out.axe = r.violations.map((v) => ({ id: v.id, impact: v.impact, nodes: v.nodes.length, sample: (v.nodes[0]?.target || []).join(" ") }));
+    } catch (e) { out.axe = [{ id: "axe-error", impact: "unknown", nodes: 0, sample: String(e).slice(0, 120) }]; }
+    return out;
+  }, { url });
+}
+
+/* ---------- съёмка ---------- */
+let NN = 0;
+let axeHealthRecorded = false;
+const rows = [];
+const TRANSLIT = { а:"a",б:"b",в:"v",г:"g",д:"d",е:"e",ё:"e",ж:"zh",з:"z",и:"i",й:"y",к:"k",л:"l",м:"m",н:"n",о:"o",п:"p",р:"r",с:"s",т:"t",у:"u",ф:"f",х:"h",ц:"c",ч:"ch",ш:"sh",щ:"sch",ъ:"",ы:"y",ь:"",э:"e",ю:"yu",я:"ya" };
+function slugify(name) {
+  return name.toLowerCase().split("").map((ch) => TRANSLIT[ch] ?? ch).join("").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "screen";
+}
+async function takeRedactedScreenshot(page, options) {
+  // Не включаем в артефакты аудита TOTP seed/URI, платёжные QR и токенизированные ссылки.
+  const style = await page.addStyleTag({ content: `
+    [data-testid="totp-uri"],
+    [data-testid="totp-secret"],
+    [data-testid="billing-qr-link"],
+    [data-testid="billing-payments-secret"],
+    [data-testid="billing-payments-webhook"] {
+      visibility: hidden !important;
+      user-select: none !important;
+    }
+    [data-testid="billing-qr-img"] { visibility: hidden !important; }
+  ` });
+  try {
+    await page.screenshot(options);
+  } finally {
+    await style.evaluate((el) => el.remove()).catch(() => {});
+  }
+}
+
+async function shot(page, opts) {
+  const { section, name, env, role = "admin", sizes = ["d1440"], themes = ["light", "dark"], modal = false, action, expectVisible = [], expectHidden = [] } = opts;
+  for (const sizeKey of sizes) {
+    const [w, h] = SIZES[sizeKey];
+    if (page.viewportSize().width !== w) await page.setViewportSize({ width: w, height: h });
+    for (const theme of themes) {
+      NN += 1;
+      const tag = `${String(NN).padStart(3, "0")}-${slugify(name)}--${sizeKey}--${role}--${env}`;
+      const dir = path.join(SCR, theme, section);
+      mkdirSync(dir, { recursive: true });
+      const file = path.join(dir, `${tag}.png`);
+      try {
+        await setTheme(page, theme);
+        if (action) await action(page, theme);
+        await settle(page);
+        for (const selector of expectVisible) await page.locator(selector).first().waitFor({ state: "visible", timeout: 5000 });
+        for (const selector of expectHidden) await page.locator(selector).first().waitFor({ state: "hidden", timeout: 5000 });
+        const checks = await collectChecks(page, page.url());
+        const axeFailed = checks.axe?.some((v) => v.id === "axe-error");
+        if (axeFailed) check("axe-core доступен и выполнил WCAG-проверку", false, checks.axe[0].sample);
+        else if (!axeHealthRecorded) { check("axe-core доступен и выполнил WCAG-проверку", true); axeHealthRecorded = true; }
+        checks.console = page._audit.consoleProblems.splice(0);
+        if (axeFailed) checks.console.push("audit tool error: axe-core WCAG scan did not execute");
+        checks.failed = page._audit.failed.splice(0);
+        // полные страницы: >6000px — частями
+        const scrollH = await page.evaluate(() => document.documentElement.scrollHeight);
+        const files = [];
+        if (!modal && scrollH > 6000) {
+          const vw = page.viewportSize().width, vh = page.viewportSize().height;
+          const parts = Math.ceil(scrollH / 6000);
+          for (let p = 0; p < parts; p++) {
+            const f = file.replace(".png", `-part${p + 1}.png`);
+            await takeRedactedScreenshot(page, { path: f, clip: { x: 0, y: p * 6000, width: vw, height: Math.min(6000, scrollH - p * 6000) }, fullPage: false });
+            files.push(f);
+          }
+        } else {
+          await takeRedactedScreenshot(page, { path: file, fullPage: !modal });
+          files.push(file);
+        }
+        rows.push({ nn: NN, section, name, tag, files: files.map((f) => path.relative(OUT, f)), theme, size: sizeKey, role, env, state: opts.state || "default", modal, ...checks });
+        // Checkpoint после каждого кадра: при таймауте фазы уже снятые изображения остаются описанными в manifest-live.json.
+        writeFileSync(path.join(STATE, "manifest-live.json"), JSON.stringify(rows, null, 1));
+        console.log(`  shot ${tag}`);
+      } catch (e) {
+        results.push({ name: "shot " + tag, ok: false });
+        rows.push({ nn: NN, section, name, tag, files: [], theme, size: sizeKey, role, env, state: opts.state || "default", modal, error: String(e).slice(0, 200) });
+        writeFileSync(path.join(STATE, "manifest-live.json"), JSON.stringify(rows, null, 1));
+        console.log(`  SKIP ${tag}: ${String(e).slice(0, 120)}`);
+      }
+    }
+  }
+}
+
+async function gotoSection(page, id) {
+  await page.goto(`${BASE}/${id}`, { waitUntil: "networkidle", timeout: 20000 }).catch(() => {});
+}
+
+/* ---------- POST-обработка вынесена в audit-post.mjs ---------- */
+export async function flushRows(suffix) {
+  writeFileSync(path.join(STATE, `manifest-${suffix}.json`), JSON.stringify(rows, null, 1));
+  results.push({ name: `manifest-${suffix}: строк ${rows.length}`, ok: rows.length > 0 });
+}
+export function reportResults(title) {
+  const fails = results.filter((r) => !r.ok);
+  console.log(`\n${title}: ok=${results.length - fails.length} fail=${fails.length}`);
+  for (const f of fails) console.log("  FAIL " + f.name);
+}
+
+export { BASE, OUT, SCR, PAIRS, STATE, SECRETS, PHASE, check, startServer, stopServer, swapData, saveData, api, loadDemo, newBrowser, newPage, setTheme, settle, collectChecks, shot, gotoSection, loginAs, results, rows, SIZES };
