@@ -369,7 +369,8 @@ class Ed25519TargetAttestationVerifierTests(unittest.TestCase):
             unsigned.backend_binding_digest, unsigned.issued_at, unsigned.expires_at, unsigned.nonce,
             self.private.sign(target_attestation_signing_bytes(unsigned)), unsigned.key_id)
         self.registry = _TestKeyRegistry(TrustedEd25519Key("key-1", "target-attestation",
-            self.public, "control-plane", "2026-12-18T00:00:00Z", "2026-12-20T00:00:00Z"))
+            self.public, "control-plane", "2026-12-18T00:00:00Z", "2026-12-20T00:00:00Z",
+            False, "test-revision-1", True, True))
         self.nonces = _TestAtomicNonceStore()
         self.verifier = Ed25519TargetAttestationVerifier(key_registry=self.registry,
             nonce_store=self.nonces, clock=lambda: self.now)
@@ -393,9 +394,20 @@ class Ed25519TargetAttestationVerifierTests(unittest.TestCase):
     def test_revoked_wrong_purpose_and_unknown_keys_fail_closed(self):
         records = [
             TrustedEd25519Key("key-1", "target-attestation", self.public, "cp",
-                "2026-12-18T00:00:00Z", "2026-12-20T00:00:00Z", True),
+                "2026-12-18T00:00:00Z", "2026-12-20T00:00:00Z",
+                True, "test-revision-1", True, True),
             TrustedEd25519Key("key-1", "approval", self.public, "cp",
-                "2026-12-18T00:00:00Z", "2026-12-20T00:00:00Z", False),
+                "2026-12-18T00:00:00Z", "2026-12-20T00:00:00Z",
+                False, "test-revision-1", True, True),
+            TrustedEd25519Key("key-1", "target-attestation", self.public, "cp",
+                "2026-12-18T00:00:00Z", "2026-12-20T00:00:00Z",
+                False, "test-revision-1", False, True),
+            TrustedEd25519Key("key-1", "target-attestation", self.public, "cp",
+                "2026-12-18T00:00:00Z", "2026-12-20T00:00:00Z",
+                False, "test-revision-1", True, False),
+            TrustedEd25519Key("key-1", "target-attestation", self.public, "cp",
+                "2026-12-18T00:00:00Z", "2026-12-20T00:00:00Z",
+                False, "", True, True),
         ]
         for record in records:
             verifier = Ed25519TargetAttestationVerifier(key_registry=_TestKeyRegistry(record),
@@ -437,7 +449,8 @@ class Ed25519ApprovalVerifierTests(unittest.TestCase):
             private.sign(approval_signing_bytes(unsigned)), unsigned.key_id)
         self.registry = _TestKeyRegistry(TrustedEd25519Key("approval-key-1",
             "corrective-approval", public, "security-approver",
-            "2026-12-18T00:00:00Z", "2026-12-20T00:00:00Z"))
+            "2026-12-18T00:00:00Z", "2026-12-20T00:00:00Z",
+            False, "test-revision-1", True, True))
         self.nonces = _TestAtomicNonceStore()
         self.verifier = Ed25519ApprovalVerifier(key_registry=self.registry,
             nonce_store=self.nonces, clock=lambda: self.now)
@@ -463,7 +476,8 @@ class Ed25519ApprovalVerifierTests(unittest.TestCase):
     def test_wrong_signer_and_invalid_signature_are_rejected(self):
         wrong = TrustedEd25519Key("approval-key-1", "corrective-approval",
             self.public, "other-approver",
-            "2026-12-18T00:00:00Z", "2026-12-20T00:00:00Z")
+            "2026-12-18T00:00:00Z", "2026-12-20T00:00:00Z",
+            False, "test-revision-1", True, True)
         verifier = Ed25519ApprovalVerifier(key_registry=_TestKeyRegistry(wrong),
             nonce_store=_TestAtomicNonceStore(), clock=lambda: self.now)
         with self.assertRaises(TrustUnavailable):
