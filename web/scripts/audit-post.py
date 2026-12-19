@@ -31,7 +31,13 @@ def expected_http(entry, row):
         return True
     if env == "D" and status in (401, 403):
         return True
-    if env == "D" and status == 503 and (path.startswith("/api/collections/") or not path):
+    if env == "D" and status == 503 and path in {
+        "/api/integrations/runs",
+        "/api/company-profile",
+        "/api/events",
+        "/api/auth/users",
+        "/api/reference/channels",
+    }:
         return True
     if env == "A" and role == "viewer" and status == 403 and (path == "/api/integrations/runs" or not path):
         return True

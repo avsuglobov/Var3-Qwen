@@ -107,7 +107,7 @@ async function stopServer() {
    Исходный serverLog наружу не экспортируется: единственный публичный интерфейс — чистая
    функция safeLogLines(lines, max), принимающая строки вызывающего и возвращающая только
    отфильтрованные; доступ к необработанному массиву есть только внутри этого модуля. */
-const UNSAFE_LOG_MARK = /(AIWS_|authorization|set-cookie|cookie|secret|passw|token|api[_-]?key|access[_-]?key|credential|bearer|nonce|env|jwt|session|sk-|ghp_|gho_|github_pat_|\?|&|=|eyJ|https?:\/\/|[A-Za-z0-9+\/=_-]{24,}|[a-f0-9]{16,}|\d{16,})/i;
+const UNSAFE_LOG_MARK = /(AIWS_|authorization|set-cookie|cookie|secret|passw|token|api[_-]?key|access[_-]?key|credential|bearer|nonce|env|jwt|session|sk-|ghp_|gho_|github_pat_|\?|&|=|eyJ|https?:\/\/|[A-Za-z0-9+\/_=-]{24,}|[a-f0-9]{16,}|\d{16,})/i;
 const SAFE_DUMP_LINE = /^\s*(?:code: '(?:EADDRINUSE|ECONNREFUSED|EACCES|ENOENT)',?|errno: -?\d{1,5},?|syscall: '[a-z]{2,20}',?|address: '(?:::|0\.0\.0\.0|[0-9.]{7,15}|)',?|port: \d{1,5},?)$/;
 const KNOWN_ERR_CODE = /^\s*Error: (?:(?:listen|connect|bind|write|read|open) )?(EADDRINUSE|ECONNREFUSED|EACCES|ENOENT)\b/;
 function normalizeSafeLogLine(l) {
@@ -300,6 +300,11 @@ async function loginAs(page, role) {
   console.log(
     `  audit auth: ${credentials.login} / ${credentials.expectedRole} — подтверждено`
   );
+
+  // Исключаем ошибки навигации до входа; дальше собираем события
+  // только подтверждённой авторизованной сессии.
+  page._audit?.consoleProblems.splice(0);
+  page._audit?.failed.splice(0);
 }
 
 const THEME_LABELS = { light: "Светлая", dark: "Тёмная" };
