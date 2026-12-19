@@ -19,6 +19,11 @@ MAX_PART = 20 * 1024 * 1024
 # 401 в демо-среде A не маскируем: после реального входа это потенциальная ошибка продукта.
 def expected_http(entry, row):
     text = str(entry or "")
+    # Отмена запроса браузером (net::ERR_ABORTED, типично при уходе со страницы) —
+    # штатное поведение, а не сетевая ошибка: исключаем ТОЛЬКО подтверждённые отмены.
+    # Прочие requestfailed (net::ERR_CONNECTION_REFUSED и т.п.) остаются в отчёте.
+    if "net::ERR_ABORTED" in text:
+        return True
     match = re.search(r"(?:status of |^)(401|403|404|500|503)\b", text)
     if not match:
         return False
@@ -37,6 +42,10 @@ def expected_http(entry, row):
         "/api/events",
         "/api/auth/users",
         "/api/reference/channels",
+        # Подтверждено кодом (Stage F.5): guardApi при отсутствии auth-блока (до bootstrap)
+        # и AIWS_ALLOW_OPEN_MODE=0 отвечает 503 fail-closed — web/lib/server/auth.ts,
+        # authNotConfiguredResponse(); /api/collections/[collection] проходит guardApi.
+        "/api/collections/onboarding",
     }:
         return True
     if env == "A" and role == "viewer" and status == 403 and (path == "/api/integrations/runs" or not path):

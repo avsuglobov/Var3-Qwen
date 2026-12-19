@@ -204,7 +204,13 @@ async function newPage(browser, { size = SIZES.d1440, role = "admin", clock = tr
   const consoleProblems = [], failed = [];
   page.on("console", (m) => { if (["error", "warning"].includes(m.type())) consoleProblems.push(m.type() + ": " + m.text().slice(0, 200)); });
   page.on("response", (r) => { if (r.status() >= 400) failed.push(r.status() + " " + new URL(r.url()).pathname); });
-  page.on("requestfailed", (r) => failed.push("failed " + new URL(r.url()).pathname));
+  page.on("requestfailed", (r) => {
+    // Диагностика причин сетевых сбоев: метод, путь и errorText (например net::ERR_ABORTED —
+    // штатная отмена браузером при навигации, или настоящая сетевая ошибка).
+    // Тело запроса, заголовки (включая авторизацию), cookies, токены и персональные
+    // данные не записываются — только метод, путь и код ошибки сети.
+    failed.push(`failed ${r.method()} ${new URL(r.url()).pathname} ${r.failure()?.errorText ?? "unknown"}`);
+  });
   page._audit = { consoleProblems, failed };
   await page.addInitScript(() => { try { localStorage.removeItem("aiws-theme"); } catch {} });
   if (role !== "admin") await loginAs(page, role);
