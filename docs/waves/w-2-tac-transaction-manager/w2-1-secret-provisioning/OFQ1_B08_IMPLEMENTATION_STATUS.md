@@ -282,3 +282,16 @@ Tests use only a test-only in-memory store and now cover valid receipt binding, 
 **Important limitation:** durable=True and atomic=True are assertions made by an adapter, not cryptographic proof. No production nonce adapter, persistence schema, distributed locking mechanism, key registry backend, external audit channel, execution hold or target-identity provider was implemented. The in-memory test store is not production-safe. A concrete adapter requires a selected platform, documented consistency/failover semantics, concurrency and crash tests, and independent security review.
 
 No database connection or mutation, SQL/DDL, journal bootstrap, role/grant/ownership change, staging/production operation, PR merge, or W-1/W-2.1.1a modification was performed. CI on the exact new HEAD is required before accepting this increment.
+
+
+## 19. Increment 13 — trusted key registry provenance contract
+
+Hardened trusted-key lookup so a verifier no longer accepts a key record solely because its key ID, purpose, validity interval and public-key bytes look correct.
+
+TrustedEd25519Key now carries a registry revision plus explicit authenticated and fresh assertions. The shared key-validation path requires a non-empty revision and exact boolean true for both assertions, in addition to the existing exact key-ID/purpose match, revocation check, key length and validity interval. Target-attestation and approval verification share this same validation path.
+
+Expanded adversarial tests to reject unauthenticated records, stale records, missing registry revision, invalid flag types, revoked keys, wrong purposes and unknown IDs. Test fixtures use explicitly marked test-only registry provenance.
+
+**Trust boundary:** authenticated/fresh are assertions made by the registry adapter; they do not cryptographically prove the adapter's correctness. A production registry must provide authenticated exact-ID lookups, authoritative revocation state, no silent fallback, a documented freshness/cache policy, revision semantics and availability/failover behavior. Its concrete implementation requires platform selection and independent review. No production key registry or trust root was provisioned.
+
+No database, SQL/DDL, journal, role/grant/ownership, staging/production, merge or W-1/W-2.1.1a operation was performed. CI on the exact new HEAD is required before accepting increments 12–13.
