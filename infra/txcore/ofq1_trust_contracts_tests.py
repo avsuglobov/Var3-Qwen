@@ -67,6 +67,17 @@ class DenyByDefaultTests(unittest.TestCase):
         with self.assertRaises(TrustUnavailable):
             require_durable_ack(malformed, "EXECUTION_INTENT")
 
+    def test_ack_rejects_whitespace_and_non_boolean_flags(self):
+        malformed = [
+            AuditAcknowledgement(" evt-1", "EXECUTION_INTENT", True, True),
+            AuditAcknowledgement("evt-1", "EXECUTION_INTENT", 1, True),
+            AuditAcknowledgement("evt-1", "EXECUTION_INTENT", True, "yes"),
+        ]
+        for ack in malformed:
+            with self.subTest(ack=ack):
+                with self.assertRaises(TrustUnavailable):
+                    require_durable_ack(ack, "EXECUTION_INTENT")
+
     def test_unexpected_ack_object_fails_closed(self):
         with self.assertRaises(TrustUnavailable):
             require_durable_ack(None, "EXECUTION_INTENT")
