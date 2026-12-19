@@ -714,6 +714,8 @@ def audit_ack_signing_bytes(ack: SequencedAuditAcknowledgement) -> bytes:
     if _require_sha256_digest(ack.event_digest, "audit event_digest") != expected_digest:
         raise TrustUnavailable("audit acknowledgement event digest mismatch")
     _require_token(ack.key_id, "audit acknowledgement key_id", max_length=128)
+    if type(ack.durable) is not bool or type(ack.authenticated) is not bool:
+        raise TrustUnavailable("audit acknowledgement trust flags must be strict booleans")
     if not isinstance(ack.signature, bytes) or not ack.signature:
         raise TrustUnavailable("audit acknowledgement signature must be non-empty bytes")
     return _canonical_json_bytes("OFQ1_EXTERNAL_AUDIT_ACK", {
