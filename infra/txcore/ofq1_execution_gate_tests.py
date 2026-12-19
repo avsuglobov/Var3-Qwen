@@ -117,6 +117,20 @@ class ExecutionGateTests(unittest.TestCase):
         with self.assertRaises(GateError):
             rebound.intent_acknowledged("retry")
 
+    def test_reconnect_preserves_lifecycle_event_ids_for_replay_detection(self):
+        gate = (ready_to_intent().intent_acknowledged("intent-event")
+                .transaction_opened().started_acknowledged("started-event")
+                .commit_outcome_unknown().terminal_audit_acknowledged("terminal-event"))
+        rebound = gate.reconnect(binding(backend_pid=778))
+        self.assertIsNone(rebound.binding)
+        self.assertEqual(rebound.phase, Phase.HOLD)
+        self.assertEqual(rebound.intent_event_id, "intent-event")
+        self.assertEqual(rebound.started_event_id, "started-event")
+        self.assertEqual(rebound.terminal_event_id, "terminal-event")
+        for replayed in ("intent-event", "started-event", "terminal-event"):
+            with self.subTest(event_id=replayed), self.assertRaises(GateError):
+                rebound.terminal_audit_acknowledged(replayed)
+
     def test_terminal_ack_does_not_release_execution_hold(self):
         gate = (ready_to_intent().intent_acknowledged("intent")
                 .transaction_opened().started_acknowledged("started")
