@@ -62,6 +62,31 @@ class ExecutionGateTests(unittest.TestCase):
         gate = gate.started_acknowledged("started-event-1")
         self.assertEqual(gate.lock_acquired().phase, Phase.LOCKED)
 
+    def test_audit_event_ids_cannot_be_replayed_across_lifecycle_types(self):
+        gate = ready_to_intent().intent_acknowledged("same-event")
+        with self.assertRaises(GateError):
+            gate.transaction_opened().started_acknowledged("same-event")
+
+        gate = (ready_to_intent().intent_acknowledged("intent")
+                .transaction_opened().started_acknowledged("started")
+                .lock_acquired().mutation_applied().commit_confirmed()
+                .postcheck_confirmed())
+        with self.assertRaises(GateError):
+            gate.success_acknowledged("intent")
+        with self.assertRaises(GateError):
+            gate.success_acknowledged("started")
+
+    def test_terminal_audit_event_id_cannot_replay_prior_or_terminal_event(self):
+        gate = (ready_to_intent().intent_acknowledged("intent")
+                .transaction_opened().started_acknowledged("started")
+                .commit_outcome_unknown())
+        with self.assertRaises(GateError):
+            gate.terminal_audit_acknowledged("intent")
+        held = gate.terminal_audit_acknowledged("terminal-1")
+        with self.assertRaises(GateError):
+            held.terminal_audit_acknowledged("terminal-1")
+        self.assertEqual(held.phase, Phase.HOLD)
+
     def test_uncertain_commit_enters_unknown_and_keeps_hold(self):
         gate = (ready_to_intent().intent_acknowledged("intent")
                 .transaction_opened().started_acknowledged("started")
