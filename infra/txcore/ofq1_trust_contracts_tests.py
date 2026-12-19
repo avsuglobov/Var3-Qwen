@@ -384,6 +384,19 @@ class TrustEvidenceShapeValidationTests(unittest.TestCase):
             with self.subTest(value=value), self.assertRaises(TrustUnavailable):
                 validate_approval(value)
 
+    def test_approval_principals_must_be_canonical_opaque_idp_subjects(self):
+        invalid = [
+            {"approver_identity": "Alice"},
+            {"approver_identity": "alice@corp"},
+            {"approver_identity": "alice@corp."},
+            {"requester_identity": "Аlice"},
+            {"executor_identity": "alice" + chr(0x200b)},
+            {"requester_identity": "alice" + chr(0x7f)},
+        ]
+        for changes in invalid:
+            with self.subTest(changes=changes), self.assertRaises(TrustUnavailable):
+                validate_approval(Approval(**{**self.approval.__dict__, **changes}))
+
     def test_journal_evidence_rejects_missing_or_padded_fingerprints(self):
         missing = JournalEvidence("target", "schema", "owner", "grants", "", "indexes")
         padded = JournalEvidence("target", "schema", "owner", " grants", "constraints", "indexes")
