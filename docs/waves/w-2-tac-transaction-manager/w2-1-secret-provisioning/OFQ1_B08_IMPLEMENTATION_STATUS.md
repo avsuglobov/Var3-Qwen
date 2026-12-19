@@ -127,3 +127,15 @@ Any absent, contradictory, incomplete or ambiguous evidence returns `UNKNOWN`. `
 Adversarial tests cover missing journal, index-only state, journal/catalog disagreement, checksum/target mismatch, duplicate rows, missing primary/fencing proof, missing attestation/backend binding, incomplete journal read and role mismatch. These tests are added to the existing CI workflow.
 
 Important limitation: primary/fencing evidence is only represented as required inputs; no provider contract or implementation has been selected. Therefore this classifier is not a recovery mechanism and does not resolve the open B-03/PR #79 findings. No DDL executor, retry path, SQL mutation, database connection, staging or production operation was added.
+
+## 10. Increment 5 — malformed evidence hardening
+
+A review of the pure evidence classifiers found that malformed runtime values could raise incidental Python exceptions instead of returning a controlled fail-closed result. Hardened:
+- reconciliation evidence container/type validation;
+- catalog evidence type validation and normalization of non-string expressions;
+- journal session identity type/emptiness checks;
+- external audit acknowledgement event ID and event type validation.
+
+Added adversarial tests for malformed journal containers, malformed catalog objects, invalid session identity values and malformed audit acknowledgement fields. These cases must produce `UNKNOWN` or `TrustUnavailable`, not an uncaught attribute/type error.
+
+This is input-validation hardening only. It does not authenticate evidence or provide target, primary, fencing, approval, audit, hold or journal services. No database or SQL execution was added.
