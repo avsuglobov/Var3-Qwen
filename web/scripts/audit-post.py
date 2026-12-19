@@ -19,11 +19,11 @@ MAX_PART = 20 * 1024 * 1024
 # 401 в демо-среде A не маскируем: после реального входа это потенциальная ошибка продукта.
 def expected_http(entry, row):
     text = str(entry or "")
-    match = re.search(r"(?:status of |^)(401|403|404|500|503)\\b", text)
+    match = re.search(r"(?:status of |^)(401|403|404|500|503)\b", text)
     if not match:
         return False
     status = int(match.group(1))
-    path_match = re.search(r"(/api/[^\\s]+|/no-such-page-000)", text)
+    path_match = re.search(r"(/api/[^\s]+|/no-such-page-000)", text)
     path = path_match.group(1) if path_match else ""
     env = str(row.get("env", ""))
     role = str(row.get("role", "admin"))
