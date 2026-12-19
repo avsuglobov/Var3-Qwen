@@ -156,3 +156,21 @@ Required implementation constraints before any mutating executor is authorized:
 - independent security review is required before enabling a mutation-capable entrypoint.
 
 This decision does NOT select a production platform/provider, finalize the physical journal bootstrap, authorize SQL/DDL implementation or execution, authorize PR merge, or authorize staging/production operations.
+
+
+## 12. Increment 6 — Model B contract and gate input hardening
+
+Added `OFQ1_B08_MODEL_B_ROUTINE_CONTRACT.md` as a design-only contract for the owner-selected SECURITY DEFINER model. It defines role separation, fixed safe `search_path`, no caller-controlled SQL/identifiers, atomic DDL plus one SUCCEEDED journal row, and mandatory privilege/catalog negative tests.
+
+The contract records an important PostgreSQL ownership constraint: creating an index requires ownership authority over the target table. The eventual SECURITY DEFINER owner therefore needs a reviewed ownership arrangement for `app.actor_context_keys`; a normal grant is not enough. Current catalog evidence does not establish that an ownership transfer or assignment is safe, so this remains an explicit blocker. No role, grant, ownership transfer, SQL or DDL was created.
+
+Hardened the pure lifecycle gate:
+- backend PID must be a positive integer; booleans and coercible strings are rejected;
+- acknowledgement/evidence tokens with surrounding whitespace are rejected to avoid ambiguous token representations;
+- added negative tests for malformed backend PID values and padded audit event IDs.
+
+### Verification evidence
+
+GitHub Actions on prior exact HEAD `5a055744bd815c62683320addc6f1c666a271599` completed successfully for all 38 registered check-runs, including OFQ-1 read-only preflight on PostgreSQL 16 and 17 and the repository's migration/security/CI checks.
+
+The changes in Increment 6 were committed after that successful run. Therefore those new changes are **awaiting CI verification on the new exact HEAD**; the prior green run is not evidence that the latest changes passed. No local test execution is claimed.
