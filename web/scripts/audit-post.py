@@ -23,8 +23,8 @@ def expected_http(entry, row):
     if not match:
         return False
     status = int(match.group(1))
-    path_match = re.search(r"(/api/[^\s]+|/no-such-page-000)", text)
-    path = path_match.group(1) if path_match else str(row.get("url", ""))
+    path_match = re.search(r"(/api/[^\s]+|/no-such-page-000)", text + " " + str(row.get("url", "")))
+    path = path_match.group(1) if path_match else ""
     env = str(row.get("env", ""))
     role = str(row.get("role", "admin"))
     if env == "C" and status in (403, 500):
