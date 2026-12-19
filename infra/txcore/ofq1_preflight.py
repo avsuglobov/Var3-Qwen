@@ -193,6 +193,18 @@ class PreflightReport:
         return asdict(self)
 
 
+def _catalog_text(value: object, field: str) -> str:
+    """Decode PostgreSQL text/name values without turning bytes into b'...' strings."""
+    if isinstance(value, str):
+        return value
+    if isinstance(value, bytes):
+        try:
+            return value.decode("utf-8", errors="strict")
+        except UnicodeDecodeError as exc:
+            raise ValueError(f"{field} is not valid UTF-8 under SQL_ASCII") from exc
+    raise TypeError(f"{field} must be returned as text or bytes")
+
+
 def _normalize_expression(value: str | None) -> str:
     if value is None:
         return ""
@@ -204,7 +216,10 @@ def _relation(cursor, schema: str, name: str) -> RelationFacts | None:
     if row is None:
         return None
     return RelationFacts(
-        schema=row[0], name=row[1], relkind=row[2], owner=row[3],
+        schema=_catalog_text(row[0], "relation schema"),
+        name=_catalog_text(row[1], "relation name"),
+        relkind=_catalog_text(row[2], "relation kind"),
+        owner=_catalog_text(row[3], "relation owner"),
         row_security=bool(row[4]), force_row_security=bool(row[5]),
         is_partition=bool(row[6]), has_parent=bool(row[7]),
     )
@@ -232,9 +247,9 @@ def inspect_connection(connection) -> PreflightReport:
             cur.execute("SET LOCAL search_path = pg_catalog")
             raw = cur.execute(SQL_SESSION_FACTS).fetchone()
             session = SessionFacts(
-                database_name=str(raw[0]),
-                session_user=str(raw[1]),
-                current_user=str(raw[2]),
+                database_name=_catalog_text(raw[0], "database name"),
+                session_user=_catalog_text(raw[1], "session user"),
+                current_user=_catalog_text(raw[2], "current user"),
                 backend_pid=int(raw[3]),
                 server_version_num=int(raw[4]),
                 postmaster_started_at=raw[5].isoformat(),
@@ -252,15 +267,17 @@ def inspect_connection(connection) -> PreflightReport:
                     SQL_INDEX, (INDEX_SCHEMA, INDEX_TABLE, INDEX_NAME)
                 ).fetchone()
                 index = None if index_row is None else IndexFacts(
-                    schema=str(index_row[0]), table=str(index_row[1]),
-                    name=str(index_row[2]), access_method=str(index_row[3]),
+                    schema=_catalog_text(index_row[0], "index schema"),
+                    table=_catalog_text(index_row[1], "index table"),
+                    name=_catalog_text(index_row[2], "index name"),
+                    access_method=_catalog_text(index_row[3], "index access method"),
                     unique=bool(index_row[4]), valid=bool(index_row[5]),
                     ready=bool(index_row[6]), live=bool(index_row[7]),
-                    definition=str(index_row[8]),
-                    predicate=str(index_row[9]) if index_row[9] is not None else None,
+                    definition=_catalog_text(index_row[8], "index definition"),
+                    predicate=_catalog_text(index_row[9], "index predicate") if index_row[9] is not None else None,
                     attribute_count=int(index_row[10]),
                     key_attribute_count=int(index_row[11]),
-                    key_expression=str(index_row[12]),
+                    key_expression=_catalog_text(index_row[12], "index key expression"),
                 )
                 if active_count > 1:
                     findings.append("DUPLICATE_ACTIVE_KEYS")
@@ -292,18 +309,18 @@ def inspect_connection(connection) -> PreflightReport:
                     SQL_JOURNAL_OBJECTS, (JOURNAL_SCHEMA, JOURNAL_TABLE)
                 ).fetchone()
                 columns = tuple(
-                    (str(r[0]), str(r[1]), bool(r[2]))
+                    (_catalog_text(r[0], "journal column name"), _catalog_text(r[1], "journal column type"), bool(r[2]))
                     for r in cur.execute(
                         SQL_JOURNAL_COLUMNS, (JOURNAL_SCHEMA, JOURNAL_TABLE)
                     ).fetchall()
                 )
                 qualified = f"{JOURNAL_SCHEMA}.{JOURNAL_TABLE}"
                 constraints = tuple(
-                    (str(r[0]), str(r[1]), str(r[2]))
+                    (_catalog_text(r[0], "journal constraint name"), _catalog_text(r[1], "journal constraint type"), _catalog_text(r[2], "journal constraint definition"))
                     for r in cur.execute(SQL_JOURNAL_CONSTRAINTS, (qualified,)).fetchall()
                 )
                 indexes = tuple(
-                    (str(r[0]), bool(r[1]), bool(r[2]), str(r[3]))
+                    (_catalog_text(r[0], "journal index name"), bool(r[1]), bool(r[2]), _catalog_text(r[3], "journal index definition"))
                     for r in cur.execute(SQL_JOURNAL_INDEXES, (qualified,)).fetchall()
                 )
                 journal = JournalFacts(
