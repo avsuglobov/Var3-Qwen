@@ -62,6 +62,11 @@ class DenyByDefaultTests(unittest.TestCase):
                 with self.assertRaises(TrustUnavailable):
                     require_durable_ack(ack, "EXECUTION_INTENT")
 
+    def test_malformed_ack_fields_fail_closed(self):
+        malformed = AuditAcknowledgement(None, "EXECUTION_INTENT", True, True)
+        with self.assertRaises(TrustUnavailable):
+            require_durable_ack(malformed, "EXECUTION_INTENT")
+
     def test_unexpected_ack_object_fails_closed(self):
         with self.assertRaises(TrustUnavailable):
             require_durable_ack(None, "EXECUTION_INTENT")
