@@ -115,7 +115,7 @@ export function NotificationBell({ label }: { label: string }) {
               Отметить всё прочитанным
             </Button>
           </div>
-          <div className="max-h-[320px] overflow-y-auto">
+          <div className="max-h-[320px] overflow-y-auto" role="region" aria-label="Список уведомлений" tabIndex={0}>
             {events.isPending ? (
               <p className="px-3 py-4 text-sm text-muted-foreground" data-testid="bell-loading">
                 Загрузка…
@@ -136,10 +136,13 @@ export function NotificationBell({ label }: { label: string }) {
                       <span className={cn("min-w-0 flex-1", !n.read && "font-medium")}>{n.text}</span>
                       {/* Непрочитано — нейтральная точка; срочное (эскалация/ошибка) — опасность */}
                       {!n.read ? (
-                        <span
-                          className={cn("mt-1 size-2 shrink-0 rounded-full", isUrgent(n.type) ? "bg-critical" : "bg-muted-foreground")}
-                          aria-label={isUrgent(n.type) ? "срочное, непрочитано" : "непрочитано"}
-                        />
+                        <>
+                          <span
+                            className={cn("mt-1 size-2 shrink-0 rounded-full", isUrgent(n.type) ? "bg-critical" : "bg-muted-foreground")}
+                            aria-hidden="true"
+                          />
+                          <span className="sr-only">{isUrgent(n.type) ? "Срочное, непрочитано" : "Непрочитано"}</span>
+                        </>
                       ) : null}
                     </div>
                     {/* Время — обычным шрифтом приглушённым цветом (моно — только ID, п.2) */}
@@ -152,7 +155,7 @@ export function NotificationBell({ label }: { label: string }) {
           {/* Нижняя строка не обрезается: постоянная ссылка «Все уведомления» (тумблеры доставки
               событий — вкладка «Автоматизации» «Настроек») */}
           <div className="border-t border-border px-3 py-2" data-testid="bell-footer">
-            <Link href="/settings?tab=automation" className="text-sm text-primary hover:underline">
+            <Link href="/settings?tab=automation" className="inline-flex min-h-11 items-center text-sm text-primary hover:underline">
               Все уведомления
             </Link>
           </div>
