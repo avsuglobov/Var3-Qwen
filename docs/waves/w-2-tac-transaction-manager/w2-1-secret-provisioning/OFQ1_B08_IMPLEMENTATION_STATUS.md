@@ -174,3 +174,23 @@ Hardened the pure lifecycle gate:
 GitHub Actions on prior exact HEAD `5a055744bd815c62683320addc6f1c666a271599` completed successfully for all 38 registered check-runs, including OFQ-1 read-only preflight on PostgreSQL 16 and 17 and the repository's migration/security/CI checks.
 
 The changes in Increment 6 were committed after that successful run. Therefore those new changes are **awaiting CI verification on the new exact HEAD**; the prior green run is not evidence that the latest changes passed. No local test execution is claimed.
+
+
+## 13. Increment 7 — strict runtime-shape validation for trust evidence
+
+Hardened the pure reconciliation classifier against malformed values that Python would otherwise treat as truthy:
+- all five trust flags must be actual booleans, not strings/integers;
+- operation identity fields must be non-empty strings;
+- journal identity/outcome fields must be non-empty strings before matching;
+- catalog state flags must be actual booleans and exactly true;
+- malformed values remain UNKNOWN; retry remains permanently false and the execution hold remains required.
+
+Hardened external audit acknowledgement validation:
+- event IDs with surrounding whitespace are rejected;
+- `durable` and `authenticated` must be actual booleans and exactly true (integers such as `1` are rejected).
+
+Added negative tests for truthy string trust flags, malformed catalog booleans, non-string operation identity, whitespace event IDs and non-boolean acknowledgement flags.
+
+### Verification boundary
+
+The prior exact HEAD `e46fbf91ea90b3f38c54ab1d8a2adebb12a15e0d` had 38/38 GitHub check-runs completed successfully. Increment 7 was committed afterward; its test results must be taken only from CI runs attached to the new exact HEAD. No local test execution is claimed. No SQL, DDL, database, role, grant, journal bootstrap, staging or production operation was performed.
