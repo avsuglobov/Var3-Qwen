@@ -123,6 +123,8 @@ class ExecutionGate:
     def started_acknowledged(self, event_id: str) -> "ExecutionGate":
         self._require(Phase.TRANSACTION_OPEN)
         event_id = self._token(event_id, "durable EXECUTION_STARTED")
+        if event_id == self.intent_event_id:
+            raise GateError("audit event ID replayed across EXECUTION_INTENT and EXECUTION_STARTED")
         return ExecutionGate(Phase.STARTED_ACKED, self.binding, self.intent_event_id, event_id)
 
     def lock_acquired(self) -> "ExecutionGate":
@@ -144,6 +146,8 @@ class ExecutionGate:
     def success_acknowledged(self, event_id: str) -> "ExecutionGate":
         self._require(Phase.POSTCHECK_CONFIRMED)
         event_id = self._token(event_id, "durable EXECUTION_SUCCEEDED")
+        if event_id in {self.intent_event_id, self.started_event_id}:
+            raise GateError("audit event ID replayed across lifecycle event types")
         return ExecutionGate(
             Phase.SUCCEEDED_ACKED, self.binding, self.intent_event_id,
             self.started_event_id, event_id, False,
@@ -170,6 +174,10 @@ class ExecutionGate:
         if self.phase not in {Phase.UNKNOWN, Phase.HOLD}:
             raise GateError("terminal audit acknowledgement requires an unresolved attempt")
         event_id = self._token(event_id, "terminal audit acknowledgement")
+        if event_id in {self.intent_event_id, self.started_event_id}:
+            raise GateError("audit event ID replayed across lifecycle event types")
+        if event_id == self.terminal_event_id:
+            raise GateError("terminal audit event ID must be new for this acknowledgement")
         return ExecutionGate(
             Phase.HOLD, self.binding, self.intent_event_id,
             self.started_event_id, event_id, True,
