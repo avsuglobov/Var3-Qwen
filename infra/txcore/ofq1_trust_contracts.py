@@ -90,6 +90,8 @@ class ApprovalVerifier(Protocol):
     def consume_once(
         self, approval: Approval, *, operation_id: str,
         operation_version: str, target_identity: str, checksum: str,
+        attempt_id: str, requester_identity: str, executor_identity: str,
+        policy_version: str,
     ) -> str: ...
 
 
