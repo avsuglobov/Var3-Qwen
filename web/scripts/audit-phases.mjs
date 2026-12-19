@@ -30,24 +30,7 @@ async function bootstrapAdmin(setupCode, pin) {
 }
 
 async function adminSession(page) {
-  await page.goto(BASE + "/overview", { waitUntil: "networkidle" }).catch(() => {});
-  // ждём появления либо гейта, либо каркаса (гейт рендерится клиентом, на domcontentloaded его может не быть)
-  // 40с: на холодной VM первый рендер каркаса после старта сервера может превышать 15с
-  // (этап 12: снятые «флаки» P1a «гейта нет» — именно тайминг, не код)
-  await page.waitForSelector("[data-testid=auth-gate], aside", { timeout: 40000 }).catch(() => {});
-  const gate = page.locator("[data-testid=auth-gate]");
-  if (await gate.count()) {
-    await page.locator("[data-testid=auth-login]").fill(ADMIN.login);
-    await page.locator("[data-testid=auth-password]").fill(ADMIN.password);
-    await page.locator("[data-testid=auth-submit]").click();
-    await page.waitForFunction(() => !document.querySelector("[data-testid=auth-gate]"), null, { timeout: 10000 });
-  }
-  await page.locator("aside").first().waitFor({ timeout: 20000 }).catch(() => {});
-  // диагностика этапа 12: стабильный FAIL «гейта нет» — смотрим фактическое состояние
-  const dbgGate = await page.locator("[data-testid=auth-gate]").count();
-  const dbgAside = await page.locator("aside").count();
-  console.log(`  [dbg] gate=${dbgGate} aside=${dbgAside} url=${page.url()}`);
-  try { await page.screenshot({ path: path.join(BASE_DIR(), "dbg-admin-session.png") }); } catch {}
+  await loginAs(page, "admin");
 }
 
 async function prepareEnvA({ users = true, demo = true } = {}) {
