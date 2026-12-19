@@ -23,27 +23,27 @@ SQL_SESSION_FACTS = """
 SELECT current_database(),
        session_user,
        current_user,
-       pg_backend_pid(),
-       current_setting('server_version_num')::integer,
-       pg_postmaster_start_time(),
+       pg_catalog.pg_backend_pid(),
+       pg_catalog.current_setting('server_version_num')::integer,
+       pg_catalog.pg_postmaster_start_time(),
        (SELECT backend_start
-          FROM pg_stat_activity
-         WHERE pid = pg_backend_pid())
+          FROM pg_catalog.pg_stat_activity
+         WHERE pid = pg_catalog.pg_backend_pid())
 """
 
 SQL_RELATION = """
 SELECT n.nspname,
        c.relname,
        c.relkind,
-       pg_get_userbyid(c.relowner),
+       pg_catalog.pg_get_userbyid(c.relowner),
        c.relrowsecurity,
        c.relforcerowsecurity,
        c.relispartition,
        EXISTS (
-         SELECT 1 FROM pg_inherits h WHERE h.inhrelid = c.oid
+         SELECT 1 FROM pg_catalog.pg_inherits h WHERE h.inhrelid = c.oid
        ) AS has_parent
-  FROM pg_class c
-  JOIN pg_namespace n ON n.oid = c.relnamespace
+  FROM pg_catalog.pg_class c
+  JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
  WHERE n.nspname = %s AND c.relname = %s
 """
 
@@ -56,16 +56,16 @@ SELECT ns.nspname,
        i.indisvalid,
        i.indisready,
        i.indislive,
-       pg_get_indexdef(i.indexrelid),
-       pg_get_expr(i.indpred, i.indrelid),
+       pg_catalog.pg_get_indexdef(i.indexrelid),
+       pg_catalog.pg_get_expr(i.indpred, i.indrelid),
        i.indnatts,
        i.indnkeyatts,
-       pg_get_indexdef(i.indexrelid, 1, true)
-  FROM pg_index i
-  JOIN pg_class idx ON idx.oid = i.indexrelid
-  JOIN pg_class tbl ON tbl.oid = i.indrelid
-  JOIN pg_namespace ns ON ns.oid = tbl.relnamespace
-  JOIN pg_am am ON am.oid = idx.relam
+       pg_catalog.pg_get_indexdef(i.indexrelid, 1, true)
+  FROM pg_catalog.pg_index i
+  JOIN pg_catalog.pg_class idx ON idx.oid = i.indexrelid
+  JOIN pg_catalog.pg_class tbl ON tbl.oid = i.indrelid
+  JOIN pg_catalog.pg_namespace ns ON ns.oid = tbl.relnamespace
+  JOIN pg_catalog.pg_am am ON am.oid = idx.relam
  WHERE ns.nspname = %s
    AND tbl.relname = %s
    AND idx.relname = %s
@@ -80,25 +80,25 @@ SELECT count(*)
 
 SQL_JOURNAL_OBJECTS = """
 SELECT c.relkind,
-       pg_get_userbyid(c.relowner),
+       pg_catalog.pg_get_userbyid(c.relowner),
        c.relrowsecurity,
        c.relforcerowsecurity,
        c.relispartition,
-       EXISTS (SELECT 1 FROM pg_inherits h WHERE h.inhrelid = c.oid),
-       (SELECT count(*) FROM pg_trigger t
+       EXISTS (SELECT 1 FROM pg_catalog.pg_inherits h WHERE h.inhrelid = c.oid),
+       (SELECT count(*) FROM pg_catalog.pg_trigger t
          WHERE t.tgrelid = c.oid AND NOT t.tgisinternal),
-       (SELECT count(*) FROM pg_rewrite r
+       (SELECT count(*) FROM pg_catalog.pg_rewrite r
          WHERE r.ev_class = c.oid AND r.rulename <> '_RETURN')
-  FROM pg_class c
-  JOIN pg_namespace n ON n.oid = c.relnamespace
+  FROM pg_catalog.pg_class c
+  JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
  WHERE n.nspname = %s AND c.relname = %s
 """
 
 SQL_JOURNAL_COLUMNS = """
-SELECT a.attname, format_type(a.atttypid, a.atttypmod), a.attnotnull
-  FROM pg_attribute a
-  JOIN pg_class c ON c.oid = a.attrelid
-  JOIN pg_namespace n ON n.oid = c.relnamespace
+SELECT a.attname, pg_catalog.format_type(a.atttypid, a.atttypmod), a.attnotnull
+  FROM pg_catalog.pg_attribute a
+  JOIN pg_catalog.pg_class c ON c.oid = a.attrelid
+  JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
  WHERE n.nspname = %s
    AND c.relname = %s
    AND a.attnum > 0
@@ -107,17 +107,17 @@ SELECT a.attname, format_type(a.atttypid, a.atttypmod), a.attnotnull
 """
 
 SQL_JOURNAL_CONSTRAINTS = """
-SELECT conname, contype, pg_get_constraintdef(oid)
-  FROM pg_constraint
- WHERE conrelid = to_regclass(%s)
+SELECT conname, contype, pg_catalog.pg_get_constraintdef(oid)
+  FROM pg_catalog.pg_constraint
+ WHERE conrelid = pg_catalog.to_regclass(%s)
  ORDER BY conname
 """
 
 SQL_JOURNAL_INDEXES = """
-SELECT ci.relname, i.indisunique, i.indisvalid, pg_get_indexdef(i.indexrelid)
-  FROM pg_index i
-  JOIN pg_class ci ON ci.oid = i.indexrelid
- WHERE i.indrelid = to_regclass(%s)
+SELECT ci.relname, i.indisunique, i.indisvalid, pg_catalog.pg_get_indexdef(i.indexrelid)
+  FROM pg_catalog.pg_index i
+  JOIN pg_catalog.pg_class ci ON ci.oid = i.indexrelid
+ WHERE i.indrelid = pg_catalog.to_regclass(%s)
  ORDER BY ci.relname
 """
 
@@ -226,6 +226,10 @@ def inspect_connection(connection) -> PreflightReport:
     with connection.transaction():
         with connection.cursor() as cur:
             cur.execute("SET TRANSACTION READ ONLY")
+            # Catalog references below are schema-qualified as defense in depth.
+            # Pin the transaction search_path so future unqualified catalog names
+            # cannot be redirected through caller-controlled schemas.
+            cur.execute("SET LOCAL search_path = pg_catalog")
             raw = cur.execute(SQL_SESSION_FACTS).fetchone()
             session = SessionFacts(
                 database_name=str(raw[0]),

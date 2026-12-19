@@ -174,6 +174,34 @@ class Ofq1PreflightTests(unittest.TestCase):
         self.assertEqual(report.status, "STOP")
         self.assertIn("EXPECTED_INDEX_NAME_HAS_UNSAFE_STATE", report.findings)
 
+    def test_catalog_shadowing_search_path_cannot_forge_relation_facts(self):
+        self.conn.execute("CREATE SCHEMA evil")
+        self.conn.execute("""
+            CREATE TABLE evil.pg_class (
+                oid oid, relname name, relkind "char", relowner oid,
+                relrowsecurity boolean, relforcerowsecurity boolean,
+                relispartition boolean, relnamespace oid
+            )
+        """)
+        self.conn.execute("""
+            CREATE TABLE evil.pg_namespace (oid oid, nspname name)
+        """)
+        self.conn.execute("""
+            INSERT INTO evil.pg_namespace VALUES (900001, 'app')
+        """)
+        self.conn.execute("""
+            INSERT INTO evil.pg_class VALUES
+              (900002, 'actor_context_keys', 'r', 10, false, false, false, 900001)
+        """)
+        self.conn.execute("SET search_path = evil, pg_catalog")
+        report = self.report()
+        self.assertTrue(report.actor_context_table_present)
+        self.assertEqual(report.session.database_name, "postgres")
+        self.assertIn("CORRECTIVE_JOURNAL_SCHEMA_CONTRACT_NOT_FINALIZED",
+                      report.findings)
+        self.conn.execute("RESET search_path")
+        self.conn.execute("DROP SCHEMA evil CASCADE")
+
     def test_report_contains_no_secret_column_values(self):
         secret = bytes.fromhex("ab" * 32)
         self.conn.execute(
