@@ -13,6 +13,10 @@ from ofq1_trust_contracts import (
     DenyTargetAttestationVerifier,
     TrustUnavailable,
     require_durable_ack,
+    SequencedAuditAcknowledgement,
+    audit_ack_event_digest,
+    audit_ack_signing_bytes,
+    verify_sequenced_audit_ack,
     audit_event_payload_digest,
     audit_event_idempotency_key,
     BackendSession,
@@ -693,6 +697,106 @@ class Ed25519ApprovalVerifierTests(unittest.TestCase):
             self.approval.attempt_id, self.approval.requester_identity,
             self.approval.executor_identity, self.approval.policy_version)
         with self.assertRaises(TrustUnavailable): self.consume(approval=bad)
+
+
+
+
+
+class SequencedAuditAcknowledgementTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+        from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+        cls.private = Ed25519PrivateKey.generate()
+        cls.public = cls.private.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
+
+    def setUp(self):
+        from datetime import datetime, timezone
+        self.now = datetime(2026, 12, 19, 2, 1, tzinfo=timezone.utc)
+        self.previous = "sha256:" + "0" * 64
+        self.payload_digest = "sha256:" + "a" * 64
+        self.registry = _TestKeyRegistry(TrustedEd25519Key(
+            "audit-key-1", "external-audit-ack", self.public, "audit-service",
+            "2026-12-18T00:00:00Z", "2026-12-20T00:00:00Z",
+            False, "audit-registry-rev-1", True, True,
+        ))
+        unsigned = SequencedAuditAcknowledgement(
+            event_id="audit-event-0001", idempotency_key="ofq1:audit:v1:request-1",
+            event_type="EXECUTION_INTENT", correlation_id="attempt-1",
+            target_identity="db-stage-01", payload_digest=self.payload_digest,
+            sequence=1, previous_event_digest=self.previous,
+            event_digest="sha256:" + "0" * 64, key_id="audit-key-1",
+            signature=b"placeholder", durable=True, authenticated=True,
+        )
+        digest = audit_ack_event_digest(unsigned)
+        with_digest = SequencedAuditAcknowledgement(
+            **{**unsigned.__dict__, "event_digest": digest}
+        )
+        self.ack = SequencedAuditAcknowledgement(
+            **{**with_digest.__dict__,
+               "signature": self.private.sign(audit_ack_signing_bytes(with_digest))}
+        )
+        self.expected = dict(
+            expected_event_type="EXECUTION_INTENT",
+            idempotency_key="ofq1:audit:v1:request-1",
+            correlation_id="attempt-1", target_identity="db-stage-01",
+            payload_digest=self.payload_digest, expected_sequence=1,
+            expected_previous_event_digest=self.previous,
+            expected_signer_identity="audit-service",
+            key_registry=self.registry, now=self.now,
+        )
+
+    def verify(self, ack=None, **changes):
+        value = ack or self.ack
+        args = dict(self.expected)
+        args.update(changes)
+        return verify_sequenced_audit_ack(value, **args)
+
+    def test_signed_ack_is_accepted_and_returns_event_id(self):
+        self.assertEqual(self.verify(), "audit-event-0001")
+
+    def test_sequence_and_predecessor_must_match_trusted_cursor(self):
+        with self.assertRaises(TrustUnavailable):
+            self.verify(expected_sequence=2)
+        with self.assertRaises(TrustUnavailable):
+            self.verify(expected_previous_event_digest="sha256:" + "1" * 64)
+
+    def test_event_fields_and_signature_are_cryptographically_bound(self):
+        from dataclasses import replace
+        altered = [
+            replace(self.ack, event_id="audit-event-evil"),
+            replace(self.ack, sequence=2),
+            replace(self.ack, previous_event_digest="sha256:" + "1" * 64),
+            replace(self.ack, payload_digest="sha256:" + "b" * 64),
+            replace(self.ack, signature=b"invalid-signature"),
+        ]
+        for ack in altered:
+            with self.subTest(ack=ack), self.assertRaises(TrustUnavailable):
+                self.verify(ack=ack)
+
+    def test_ack_requires_durable_authenticated_flags_and_trusted_signer(self):
+        from dataclasses import replace
+        for ack in (replace(self.ack, durable=False),
+                    replace(self.ack, authenticated=False)):
+            with self.subTest(ack=ack), self.assertRaises(TrustUnavailable):
+                self.verify(ack=ack)
+        with self.assertRaises(TrustUnavailable):
+            self.verify(expected_signer_identity="different-service")
+        revoked = TrustedEd25519Key(
+            "audit-key-1", "external-audit-ack", self.public, "audit-service",
+            "2026-12-18T00:00:00Z", "2026-12-20T00:00:00Z",
+            True, "audit-registry-rev-1", True, True,
+        )
+        with self.assertRaises(TrustUnavailable):
+            self.verify(key_registry=_TestKeyRegistry(revoked))
+
+    def test_malformed_sequence_and_digest_fail_closed(self):
+        from dataclasses import replace
+        for ack in (replace(self.ack, sequence=True),
+                    replace(self.ack, event_digest="sha256:bad"),
+                    replace(self.ack, previous_event_digest="bad")):
+            with self.subTest(ack=ack), self.assertRaises(TrustUnavailable):
+                self.verify(ack=ack)
 
 
 

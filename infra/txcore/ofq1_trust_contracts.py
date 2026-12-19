@@ -69,6 +69,24 @@ class AuditAcknowledgement:
 
 
 @dataclass(frozen=True)
+class SequencedAuditAcknowledgement:
+    """Signed, sequence-bound receipt from the external append-only audit service."""
+    event_id: str
+    idempotency_key: str
+    event_type: str
+    correlation_id: str
+    target_identity: str
+    payload_digest: str
+    sequence: int
+    previous_event_digest: str
+    event_digest: str
+    key_id: str
+    signature: bytes
+    durable: bool
+    authenticated: bool
+
+
+@dataclass(frozen=True)
 class JournalEvidence:
     target_identity: str
     schema_fingerprint: str
@@ -662,6 +680,102 @@ def audit_event_idempotency_key(
     }
     encoded = _canonical_json_bytes("OFQ1_EXTERNAL_AUDIT_IDEMPOTENCY", fields)
     return "ofq1:audit:v1:" + hashlib.sha256(encoded).hexdigest()
+
+
+def audit_ack_event_digest(ack: SequencedAuditAcknowledgement) -> str:
+    """Hash the immutable event and its predecessor/sequence position."""
+    import hashlib
+
+    if not isinstance(ack, SequencedAuditAcknowledgement):
+        raise TrustUnavailable("sequenced audit acknowledgement has an unexpected type")
+    if type(ack.sequence) is not int or ack.sequence <= 0:
+        raise TrustUnavailable("audit acknowledgement sequence must be a positive integer")
+    fields = {
+        "event_id": _require_token(ack.event_id, "audit event_id", max_length=256),
+        "idempotency_key": _require_token(ack.idempotency_key, "audit idempotency_key", max_length=512),
+        "event_type": _require_token(ack.event_type, "audit event_type", max_length=128),
+        "correlation_id": _require_token(ack.correlation_id, "audit correlation_id"),
+        "target_identity": _require_token(ack.target_identity, "audit target_identity"),
+        "payload_digest": _require_sha256_digest(ack.payload_digest, "audit payload_digest"),
+        "sequence": ack.sequence,
+        "previous_event_digest": _require_sha256_digest(
+            ack.previous_event_digest, "audit previous_event_digest"
+        ),
+    }
+    encoded = _canonical_json_bytes("OFQ1_EXTERNAL_AUDIT_CHAIN_EVENT", fields)
+    return "sha256:" + hashlib.sha256(encoded).hexdigest()
+
+
+def audit_ack_signing_bytes(ack: SequencedAuditAcknowledgement) -> bytes:
+    """Canonical signature envelope for a sequence-bound external audit ACK."""
+    if not isinstance(ack, SequencedAuditAcknowledgement):
+        raise TrustUnavailable("sequenced audit acknowledgement has an unexpected type")
+    expected_digest = audit_ack_event_digest(ack)
+    if _require_sha256_digest(ack.event_digest, "audit event_digest") != expected_digest:
+        raise TrustUnavailable("audit acknowledgement event digest mismatch")
+    _require_token(ack.key_id, "audit acknowledgement key_id", max_length=128)
+    if not isinstance(ack.signature, bytes) or not ack.signature:
+        raise TrustUnavailable("audit acknowledgement signature must be non-empty bytes")
+    return _canonical_json_bytes("OFQ1_EXTERNAL_AUDIT_ACK", {
+        "event_digest": ack.event_digest,
+        "key_id": ack.key_id,
+        "sequence": ack.sequence,
+    })
+
+
+def verify_sequenced_audit_ack(
+    ack: SequencedAuditAcknowledgement, *,
+    expected_event_type: str, idempotency_key: str, correlation_id: str,
+    target_identity: str, payload_digest: str, expected_sequence: int,
+    expected_previous_event_digest: str, expected_signer_identity: str,
+    key_registry: TrustedKeyRegistry, now=None,
+) -> str:
+    """Verify signed ACK binding, chain continuity and durable provider assertions.
+
+    The caller must obtain expected_sequence and expected_previous_event_digest
+    from an authenticated, durable cursor. This function does not implement that
+    cursor or the provider's atomic append/idempotency transaction.
+    """
+    if not isinstance(ack, SequencedAuditAcknowledgement):
+        raise TrustUnavailable("sequenced audit acknowledgement has an unexpected type")
+    expected_fields = (
+        (ack.event_type, expected_event_type, "event_type", 128),
+        (ack.idempotency_key, idempotency_key, "idempotency_key", 512),
+        (ack.correlation_id, correlation_id, "correlation_id", 512),
+        (ack.target_identity, target_identity, "target_identity", 512),
+    )
+    for actual, expected, field, limit in expected_fields:
+        _require_token(expected, "expected audit " + field, max_length=limit)
+        _require_token(actual, "audit acknowledgement " + field, max_length=limit)
+        if actual != expected:
+            raise TrustUnavailable("audit acknowledgement " + field + " mismatch")
+    _require_sha256_digest(payload_digest, "expected audit payload_digest")
+    if _require_sha256_digest(ack.payload_digest, "audit payload_digest") != payload_digest:
+        raise TrustUnavailable("audit acknowledgement payload_digest mismatch")
+    if type(expected_sequence) is not int or expected_sequence <= 0:
+        raise TrustUnavailable("expected audit sequence must be a positive integer")
+    if type(ack.sequence) is not int or ack.sequence != expected_sequence:
+        raise TrustUnavailable("audit acknowledgement sequence is not contiguous")
+    _require_sha256_digest(expected_previous_event_digest, "expected previous event digest")
+    if _require_sha256_digest(
+        ack.previous_event_digest, "audit previous_event_digest"
+    ) != expected_previous_event_digest:
+        raise TrustUnavailable("audit acknowledgement predecessor digest mismatch")
+    if type(ack.durable) is not bool or ack.durable is not True:
+        raise TrustUnavailable("audit acknowledgement is not confirmed durable")
+    if type(ack.authenticated) is not bool or ack.authenticated is not True:
+        raise TrustUnavailable("audit acknowledgement is not authenticated")
+    signer = _require_token(expected_signer_identity, "expected audit signer", max_length=256)
+    if now is None:
+        from datetime import datetime, timezone
+        now = datetime.now(timezone.utc)
+    if not hasattr(now, "tzinfo") or now.tzinfo is None or now.utcoffset() is None:
+        raise TrustUnavailable("audit verifier clock must be timezone-aware")
+    key = _trusted_key(key_registry, ack.key_id, "external-audit-ack", now)
+    if key.principal_identity != signer:
+        raise TrustUnavailable("audit acknowledgement signer identity mismatch")
+    _verify_ed25519(key.public_key, ack.signature, audit_ack_signing_bytes(ack))
+    return ack.event_id
 
 
 def require_durable_ack(
