@@ -257,6 +257,7 @@ def approval_signing_bytes(approval: Approval) -> bytes:
 
 @dataclass(frozen=True)
 class TrustedEd25519Key:
+    """Key material plus adapter-attested registry provenance and freshness."""
     key_id: str
     purpose: str
     public_key: bytes
@@ -271,6 +272,14 @@ class TrustedEd25519Key:
 
 @runtime_checkable
 class TrustedKeyRegistry(Protocol):
+    """Authenticated exact-ID lookup with authoritative revocation state.
+
+    Implementations must not silently fall back to another key or trust a
+    stale cache. Each response must identify its registry revision and assert
+    that the lookup is authenticated and fresh under the provider's reviewed
+    consistency/freshness contract. These response flags are not proof by
+    themselves; the concrete adapter is part of the trust boundary.
+    """
     def get_key(self, key_id: str) -> TrustedEd25519Key: ...
 
 
