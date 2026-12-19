@@ -212,3 +212,19 @@ The validators reject:
 Added adversarial unit tests for these cases. These helpers validate input shape only. They do **not** verify signatures, key trust, nonce uniqueness/replay, timestamp freshness/expiry, approval authority, target identity, journal authenticity or any external trust service. Those remain mandatory responsibilities of concrete deny-by-default adapters and independent review. The validators do not authorize execution and are not wired to a mutating entrypoint.
 
 No SQL/DDL, role, grant, ownership, journal bootstrap, database, staging, production or merge operation was performed. W-1 and W-2.1.1a remain unchanged. CI must be checked against the exact resulting branch HEAD; no local test execution is claimed.
+
+
+## 15. Increment 9 — canonical cryptographic signing envelopes
+
+Added deterministic, versioned, domain-separated serialization helpers for:
+- observed PostgreSQL backend-session binding digests;
+- target-attestation signature payloads;
+- corrective-operation approval signature payloads.
+
+All signed timestamps are normalized to UTC with fixed microsecond precision. Payload serialization uses UTF-8 JSON with sorted keys, compact separators and NaN rejection. The signature bytes themselves are excluded from the signed payload. Target identity, backend binding, operation/version, target, checksum, nonce, key ID and expiry are included in the appropriate envelope.
+
+Added tests for deterministic output, timezone-equivalent timestamps, signature-independent payload bytes, and binding changes when security-relevant fields change.
+
+**Security boundary:** this increment defines exactly which bytes a future verifier must authenticate. It does not implement or claim Ed25519 (or any other) signature verification, trust-root/key rotation, attestation freshness policy, durable nonce replay prevention, approval consumption, approver authorization, or trusted target identity. The existing verifier interfaces remain deny-by-default. No mutation entrypoint consumes these payloads.
+
+No SQL/DDL, role/grant/ownership change, journal bootstrap, database operation, staging/production action, or PR merge was performed. CI on the exact new HEAD is the source of test status; no local test execution is claimed.
