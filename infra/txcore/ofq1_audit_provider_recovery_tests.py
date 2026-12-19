@@ -21,7 +21,7 @@ class AuditProviderRecoveryTests(unittest.TestCase):
         self.request=AuditAppendRequest("idem-123","EXECUTION_INTENT","attempt-123","db-stage-01",
           "sha256:"+"a"*64,"2026-12-19T07:59:30Z")
         unsigned=SignedAuditLookupReceipt("lookup-1","idem-123",audit_append_request_digest(self.request),
-          "db-stage-01","ABSENT","2026-12-19T07:59:50Z","2026-12-19T07:59:55Z",
+          "db-stage-01","ABSENT","2026-12-19T08:00:00Z","2026-12-19T07:59:55Z",
           "linearizable-index-91",True,True,True,None,None,"lookup-key",b"placeholder")
         self.receipt=replace(unsigned,signature=self.private.sign(audit_lookup_signing_bytes(unsigned)))
     def verify(self,receipt=None,request=None,expected_lookup_id="lookup-1"):

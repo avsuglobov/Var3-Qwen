@@ -36,7 +36,7 @@ class FoundAckRecoveryTests(unittest.TestCase):
         ack0=replace(ack0,event_digest=audit_ack_event_digest(ack0))
         self.ack=replace(ack0,signature=self.ack_private.sign(audit_ack_signing_bytes(ack0)))
         lookup0=SignedAuditLookupReceipt("lookup-5","idem-5",audit_append_request_digest(self.request),
-          "db-stage-01","FOUND","2026-12-19T07:59:55Z","2026-12-19T08:00:00Z",
+          "db-stage-01","FOUND","2026-12-19T08:00:00Z","2026-12-19T07:59:55Z",
           "linearizable-position-5",True,True,True,self.ack.event_id,self.ack.event_digest,"lookup-key",b"placeholder")
         self.lookup=replace(lookup0,signature=self.lookup_private.sign(audit_lookup_signing_bytes(lookup0)))
         cursor0=SignedAuditCursor("ofq1-main","db-stage-01",4,"sha256:"+"1"*64,7,
