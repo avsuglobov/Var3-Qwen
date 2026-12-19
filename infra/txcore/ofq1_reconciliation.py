@@ -77,20 +77,27 @@ def classify_reconciliation(evidence: ReconciliationEvidence) -> ReconciliationD
         return ReconciliationDecision(
             ReconciliationOutcome.UNKNOWN, ("EVIDENCE_OBJECT_INVALID",), False, True
         )
-    if not evidence.target_attestation_verified:
+    for flag_name in (
+        "target_attestation_verified", "backend_binding_matches",
+        "authoritative_primary_confirmed", "fencing_confirmed",
+        "journal_read_complete",
+    ):
+        if type(getattr(evidence, flag_name)) is not bool:
+            reasons.append(f"{flag_name.upper()}_FLAG_INVALID")
+    if evidence.target_attestation_verified is not True:
         reasons.append("TARGET_ATTESTATION_NOT_VERIFIED")
-    if not evidence.backend_binding_matches:
+    if evidence.backend_binding_matches is not True:
         reasons.append("BACKEND_BINDING_NOT_MATCHED")
-    if not evidence.authoritative_primary_confirmed:
+    if evidence.authoritative_primary_confirmed is not True:
         reasons.append("AUTHORITATIVE_PRIMARY_NOT_CONFIRMED")
-    if not evidence.fencing_confirmed:
+    if evidence.fencing_confirmed is not True:
         reasons.append("FENCING_NOT_CONFIRMED")
-    if not evidence.journal_read_complete:
+    if evidence.journal_read_complete is not True:
         reasons.append("JOURNAL_READ_NOT_PROVEN_COMPLETE")
-    if not evidence.target_identity or not evidence.operation_id:
-        reasons.append("OPERATION_IDENTITY_INCOMPLETE")
-    if not evidence.operation_version or not evidence.checksum:
-        reasons.append("OPERATION_VERSION_OR_CHECKSUM_MISSING")
+    for field_name in ("target_identity", "operation_id", "operation_version", "checksum"):
+        field_value = getattr(evidence, field_name)
+        if not isinstance(field_value, str) or not field_value.strip():
+            reasons.append(f"{field_name.upper()}_INVALID")
     if not isinstance(evidence.journal_rows, tuple):
         reasons.append("JOURNAL_ROWS_CONTAINER_INVALID")
     elif len(evidence.journal_rows) != 1:
@@ -100,7 +107,11 @@ def classify_reconciliation(evidence: ReconciliationEvidence) -> ReconciliationD
     else:
         row = evidence.journal_rows[0]
         if (
-            row.target_identity != evidence.target_identity
+            not all(isinstance(value, str) and value.strip() for value in (
+                row.target_identity, row.operation_id, row.operation_version,
+                row.checksum, row.outcome,
+            ))
+            or row.target_identity != evidence.target_identity
             or row.operation_id != evidence.operation_id
             or row.operation_version != evidence.operation_version
             or row.checksum != evidence.checksum
@@ -119,8 +130,14 @@ def classify_reconciliation(evidence: ReconciliationEvidence) -> ReconciliationD
     elif not isinstance(catalog, CatalogEvidence):
         reasons.append("CATALOG_EVIDENCE_INVALID")
     elif not (
-        catalog.expected_index_present
-        and catalog.unique and catalog.valid and catalog.ready and catalog.live
+        all(type(value) is bool for value in (
+            catalog.expected_index_present, catalog.unique, catalog.valid,
+            catalog.ready, catalog.live,
+        ))
+        and catalog.expected_index_present is True
+        and catalog.unique is True and catalog.valid is True
+        and catalog.ready is True and catalog.live is True
+        and isinstance(catalog.access_method, str)
         and catalog.access_method == "btree"
         and _norm(catalog.key_expression) == "enabled"
         and _norm(catalog.predicate) == "enabledandretired_atisnull"
