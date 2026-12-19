@@ -479,6 +479,7 @@ async function phaseP5() {
         return /<path\\s+d="M[^"]{20,}"/.test(svg);
       } catch { return false; }
     }).catch(() => false);
+    // Fail the audit if the QR endpoint returns an empty/invalid SVG or the image never decodes.
     check("QR счёта: SVG загружен и содержит модули", qrImageLoaded && qrSvgHasModules);
     await shot(page, { section: "public", name: "pay-qr-modal", env: "A", modal: true, state: "modal" });
     await page.keyboard.press("Escape").catch(() => {});
