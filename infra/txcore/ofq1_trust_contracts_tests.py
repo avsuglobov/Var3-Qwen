@@ -369,6 +369,17 @@ class TrustEvidenceShapeValidationTests(unittest.TestCase):
             with self.subTest(value=value), self.assertRaises(TrustUnavailable):
                 validate_approval(value)
 
+    def test_approval_requires_attempt_binding_and_separation_of_duties(self):
+        invalid = [
+            Approval(**{**self.approval.__dict__, "attempt_id": ""}),
+            Approval(**{**self.approval.__dict__, "policy_version": ""}),
+            Approval(**{**self.approval.__dict__, "requester_identity": "security-approver-1"}),
+            Approval(**{**self.approval.__dict__, "executor_identity": "security-approver-1"}),
+        ]
+        for value in invalid:
+            with self.subTest(value=value), self.assertRaises(TrustUnavailable):
+                validate_approval(value)
+
     def test_journal_evidence_rejects_missing_or_padded_fingerprints(self):
         missing = JournalEvidence("target", "schema", "owner", "grants", "", "indexes")
         padded = JournalEvidence("target", "schema", "owner", " grants", "constraints", "indexes")
