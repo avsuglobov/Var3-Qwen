@@ -544,6 +544,15 @@ class DenyJournalContractVerifier:
         raise TrustUnavailable("corrective journal physical contract is not finalized")
 
 
+def _require_sha256_digest(value: object, field: str) -> str:
+    import re
+
+    token = _require_token(value, field, max_length=71)
+    if re.fullmatch(r"sha256:[0-9a-f]{64}", token) is None:
+        raise TrustUnavailable(f"{field} must be a canonical SHA-256 digest")
+    return token
+
+
 def require_durable_ack(
     ack: AuditAcknowledgement, expected_type: str, *,
     idempotency_key: str, correlation_id: str,
@@ -565,8 +574,12 @@ def require_durable_ack(
         (ack.payload_digest, payload_digest, "payload_digest"),
     )
     for actual, wanted, field in expected:
-        _require_token(wanted, "expected audit " + field, max_length=512)
-        _require_token(actual, "audit acknowledgement " + field, max_length=512)
+        if field == "payload_digest":
+            _require_sha256_digest(wanted, "expected audit payload_digest")
+            _require_sha256_digest(actual, "audit acknowledgement payload_digest")
+        else:
+            _require_token(wanted, "expected audit " + field, max_length=512)
+            _require_token(actual, "audit acknowledgement " + field, max_length=512)
         if actual != wanted:
             raise TrustUnavailable("audit acknowledgement " + field + " mismatch")
     _require_token(ack.event_id, "audit acknowledgement event_id", max_length=256)
