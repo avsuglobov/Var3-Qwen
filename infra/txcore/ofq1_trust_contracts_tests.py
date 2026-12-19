@@ -13,6 +13,14 @@ from ofq1_trust_contracts import (
     DenyTargetAttestationVerifier,
     TrustUnavailable,
     require_durable_ack,
+    BackendSession,
+    TargetAttestation,
+    Approval,
+    JournalEvidence,
+    validate_backend_session,
+    validate_target_attestation,
+    validate_approval,
+    validate_journal_evidence,
 )
 
 
@@ -81,6 +89,112 @@ class DenyByDefaultTests(unittest.TestCase):
     def test_unexpected_ack_object_fails_closed(self):
         with self.assertRaises(TrustUnavailable):
             require_durable_ack(None, "EXECUTION_INTENT")
+
+
+class TrustEvidenceShapeValidationTests(unittest.TestCase):
+    def setUp(self):
+        self.session = BackendSession(
+            database_name="aiws",
+            session_user="ofq1_runner",
+            current_user="ofq1_runner",
+            backend_pid=42,
+            backend_started_at="2026-12-19T02:00:00+00:00",
+            server_started_at="2026-12-19T01:00:00Z",
+        )
+        self.attestation = TargetAttestation(
+            attestation_id="att-1",
+            target_identity="db-stage-01",
+            backend_binding_digest="sha256:backend-binding",
+            issued_at="2026-12-19T02:00:00Z",
+            expires_at="2026-12-19T02:05:00+00:00",
+            nonce="0123456789abcdef",
+            signature=b"signature",
+            key_id="target-key-1",
+        )
+        self.approval = Approval(
+            approval_id="approval-1",
+            operation_id="ofq1-corrective-index",
+            operation_version="1",
+            target_identity="db-stage-01",
+            checksum="sha256:" + "a" * 64,
+            expires_at="2026-12-19T02:05:00Z",
+            nonce="fedcba9876543210",
+            approver_identity="security-approver-1",
+            signature=b"approval-signature",
+        )
+        self.journal = JournalEvidence(
+            target_identity="db-stage-01",
+            schema_fingerprint="sha256:schema",
+            owner_identity="ofq1_owner",
+            grants_fingerprint="sha256:grants",
+            constraints_fingerprint="sha256:constraints",
+            indexes_fingerprint="sha256:indexes",
+        )
+
+    def test_valid_evidence_shapes_are_accepted(self):
+        self.assertIs(validate_backend_session(self.session), self.session)
+        self.assertIs(validate_target_attestation(self.attestation), self.attestation)
+        self.assertIs(validate_approval(self.approval), self.approval)
+        self.assertIs(validate_journal_evidence(self.journal), self.journal)
+
+    def test_backend_session_rejects_role_switch_and_malformed_pid(self):
+        cases = [
+            BackendSession("aiws", "runner", "owner", 42, self.session.backend_started_at, self.session.server_started_at),
+            BackendSession("aiws", "runner", "runner", True, self.session.backend_started_at, self.session.server_started_at),
+            BackendSession("aiws", "runner", "runner", "42", self.session.backend_started_at, self.session.server_started_at),
+            BackendSession("aiws", "runner", "runner", 0, self.session.backend_started_at, self.session.server_started_at),
+        ]
+        for value in cases:
+            with self.subTest(value=value), self.assertRaises(TrustUnavailable):
+                validate_backend_session(value)
+
+    def test_backend_session_requires_timezone_aware_timestamps(self):
+        malformed = BackendSession("aiws", "runner", "runner", 42, "2026-12-19T02:00:00", "2026-12-19T01:00:00Z")
+        with self.assertRaises(TrustUnavailable):
+            validate_backend_session(malformed)
+
+    def test_attestation_rejects_missing_signature_and_bad_expiry_shape(self):
+        cases = [
+            TargetAttestation("att", "target", "binding", "2026-12-19T02:00:00Z", "2026-12-19T02:05:00Z", "nonce", b"", "key"),
+            TargetAttestation("att", "target", "binding", "2026-12-19T02:00:00", "2026-12-19T02:05:00Z", "nonce", b"sig", "key"),
+            TargetAttestation("att", "target", "binding", "2026-12-19T02:00:00Z", "not-a-time", "nonce", b"sig", "key"),
+            TargetAttestation("att", "target", "binding", "2026-12-19T02:00:00Z", "2026-12-19T02:05:00Z", " nonce", b"sig", "key"),
+        ]
+        for value in cases:
+            with self.subTest(value=value), self.assertRaises(TrustUnavailable):
+                validate_target_attestation(value)
+
+    def test_approval_rejects_noncanonical_checksum_and_missing_signature(self):
+        bad_checksum = Approval(
+            self.approval.approval_id, self.approval.operation_id,
+            self.approval.operation_version, self.approval.target_identity,
+            "sha256:abc", self.approval.expires_at, self.approval.nonce,
+            self.approval.approver_identity, self.approval.signature,
+        )
+        bad_signature = Approval(
+            self.approval.approval_id, self.approval.operation_id,
+            self.approval.operation_version, self.approval.target_identity,
+            self.approval.checksum, self.approval.expires_at, self.approval.nonce,
+            self.approval.approver_identity, b"",
+        )
+        for value in (bad_checksum, bad_signature):
+            with self.subTest(value=value), self.assertRaises(TrustUnavailable):
+                validate_approval(value)
+
+    def test_journal_evidence_rejects_missing_or_padded_fingerprints(self):
+        missing = JournalEvidence("target", "schema", "owner", "grants", "", "indexes")
+        padded = JournalEvidence("target", "schema", "owner", " grants", "constraints", "indexes")
+        for value in (missing, padded):
+            with self.subTest(value=value), self.assertRaises(TrustUnavailable):
+                validate_journal_evidence(value)
+
+    def test_all_validators_reject_unexpected_runtime_types(self):
+        for validator in (
+            validate_backend_session, validate_target_attestation,
+            validate_approval, validate_journal_evidence,
+        ):
+            with self.subTest(validator=validator.__name__), self.assertRaises(TrustUnavailable):
+                validator(None)
 
 
 if __name__ == "__main__":
