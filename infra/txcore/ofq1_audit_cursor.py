@@ -237,6 +237,13 @@ def reconcile_cursor_advance(
     position and a retry may be considered with the SAME provider idempotency
     key and immutable event. Any other state is a hard stop.
     """
+    # Re-authenticate the cached pre-CAS cursor as recovery may run in a
+    # separate process; never trust caller-supplied prior revision/digest.
+    verify_signed_audit_cursor(
+        original, stream_id=stream_id, target_identity=target_identity,
+        expected_signer_identity=expected_signer_identity,
+        key_registry=key_registry, now=now,
+    )
     verify_signed_audit_cursor(
         observed, stream_id=stream_id, target_identity=target_identity,
         expected_signer_identity=expected_signer_identity,
