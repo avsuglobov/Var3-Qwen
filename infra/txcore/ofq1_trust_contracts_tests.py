@@ -683,7 +683,9 @@ class Ed25519ApprovalVerifierTests(unittest.TestCase):
         with self.assertRaises(TrustUnavailable):
             verifier.consume_once(self.approval, operation_id="ofq1-index",
                 operation_version="1", target_identity="db-stage-01",
-                checksum="sha256:"+"a"*64)
+                checksum="sha256:"+"a"*64, attempt_id="attempt-1",
+                requester_identity="requester-1", executor_identity="executor-1",
+                policy_version="policy-v1")
         bad = Approval(self.approval.approval_id, self.approval.operation_id,
             self.approval.operation_version, self.approval.target_identity,
             self.approval.checksum, self.approval.expires_at, self.approval.nonce,
