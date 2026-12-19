@@ -264,6 +264,9 @@ class TrustedEd25519Key:
     valid_from: str
     valid_until: str
     revoked: bool = False
+    registry_revision: str = ""
+    authenticated: bool = False
+    fresh: bool = False
 
 
 @runtime_checkable
@@ -350,6 +353,11 @@ def _trusted_key(registry, key_id: str, purpose: str, now) -> TrustedEd25519Key:
     _require_token(record.principal_identity, "trusted key principal", max_length=256)
     if record.key_id != key_id or record.purpose != purpose:
         raise TrustUnavailable("trusted key identity or purpose mismatch")
+    _require_token(record.registry_revision, "trusted registry revision", max_length=256)
+    if type(record.authenticated) is not bool or record.authenticated is not True:
+        raise TrustUnavailable("trusted key record is not authenticated")
+    if type(record.fresh) is not bool or record.fresh is not True:
+        raise TrustUnavailable("trusted key record is stale or freshness is unverified")
     if type(record.revoked) is not bool or record.revoked:
         raise TrustUnavailable("trusted key is revoked or has invalid revocation state")
     if not isinstance(record.public_key, bytes) or len(record.public_key) != 32:
