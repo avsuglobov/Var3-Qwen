@@ -135,6 +135,29 @@ class DenyByDefaultTests(unittest.TestCase):
                 **{**self.audit_binding(), "correlation_id": " corr-001"},
             )
 
+    def test_audit_payload_digest_must_be_canonical_sha256(self):
+        invalid_expected = [
+            "sha256:abc",
+            "SHA256:" + "a" * 64,
+            "sha256:" + "A" * 64,
+            "sha256:" + "a" * 63,
+            "sha256:" + "a" * 65,
+        ]
+        for digest in invalid_expected:
+            binding = {**self.audit_binding(), "payload_digest": digest}
+            with self.subTest(digest=digest), self.assertRaises(TrustUnavailable):
+                require_durable_ack(
+                    self.audit_ack(payload_digest=digest),
+                    "EXECUTION_INTENT", **binding,
+                )
+
+        for digest in invalid_expected:
+            with self.subTest(ack_digest=digest), self.assertRaises(TrustUnavailable):
+                require_durable_ack(
+                    self.audit_ack(payload_digest=digest),
+                    "EXECUTION_INTENT", **self.audit_binding(),
+                )
+
     def test_unexpected_ack_object_fails_closed(self):
         with self.assertRaises(TrustUnavailable):
             require_durable_ack(
