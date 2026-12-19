@@ -15,15 +15,33 @@ OUT = Path(__file__).resolve().parents[2] / "audit-output"
 SCR, PAIRS, STATE = OUT / "screens", OUT / "pairs", OUT / "state"
 MAX_PART = 20 * 1024 * 1024
 
-# Ожидаемые в тестовых средах ответы: среда C — моки (500/403/пустой/медленный),
-# среда D — экраны входа до авторизации (гейт отвечает 401/403 на закрытые API).
-EXPECTED_HTTP = re.compile(r"Failed to load resource.*status of (?:401|403|500)|^(?:401|403|500)\s")
+# Ожидаемые HTTP-ответы подавляются только в конкретных тестовых сценариях.
+# 401 в демо-среде A не маскируем: после реального входа это потенциальная ошибка продукта.
+def expected_http(entry, row):
+    text = str(entry or "")
+    match = re.search(r"(?:status of |^)(401|403|404|500|503)\\b", text)
+    if not match:
+        return False
+    status = int(match.group(1))
+    path_match = re.search(r"(/api/[^\\s]+|/no-such-page-000)", text)
+    path = path_match.group(1) if path_match else ""
+    env = str(row.get("env", ""))
+    role = str(row.get("role", "admin"))
+    if env == "C" and status in (403, 500):
+        return True
+    if env == "D" and status in (401, 403):
+        return True
+    if env == "D" and status == 503 and path.startswith("/api/collections/"):
+        return True
+    if env == "A" and role == "viewer" and status == 403 and path == "/api/integrations/runs":
+        return True
+    if status == 404 and path == "/no-such-page-000":
+        return True
+    return False
 
 def demote_expected(r):
-    if r["env"] not in ("C", "D"):
-        return
-    r["console"] = [c for c in (r.get("console") or []) if not EXPECTED_HTTP.search(c)]
-    r["failed"] = [f for f in (r.get("failed") or []) if not EXPECTED_HTTP.match(f)]
+    r["console"] = [c for c in (r.get("console") or []) if not expected_http(c, r)]
+    r["failed"] = [f for f in (r.get("failed") or []) if not expected_http(f, r)]
 
 rows = {}
 for f in sorted(STATE.glob("manifest-*.json")):
