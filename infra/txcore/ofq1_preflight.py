@@ -25,6 +25,7 @@ SELECT current_database(),
        current_user,
        pg_catalog.pg_backend_pid(),
        pg_catalog.current_setting('server_version_num')::integer,
+       pg_catalog.current_setting('transaction_isolation'),
        pg_catalog.pg_postmaster_start_time(),
        (SELECT backend_start
           FROM pg_catalog.pg_stat_activity
@@ -129,6 +130,7 @@ class SessionFacts:
     current_user: str
     backend_pid: int
     server_version_num: int
+    transaction_isolation: str
     postmaster_started_at: str
     backend_started_at: str | None
 
@@ -240,7 +242,7 @@ def inspect_connection(connection) -> PreflightReport:
     findings: list[str] = []
     with connection.transaction():
         with connection.cursor() as cur:
-            cur.execute("SET TRANSACTION READ ONLY")
+            cur.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
             # Catalog references below are schema-qualified as defense in depth.
             # Pin the transaction search_path so future unqualified catalog names
             # cannot be redirected through caller-controlled schemas.
@@ -252,8 +254,9 @@ def inspect_connection(connection) -> PreflightReport:
                 current_user=_catalog_text(raw[2], "current user"),
                 backend_pid=int(raw[3]),
                 server_version_num=int(raw[4]),
-                postmaster_started_at=raw[5].isoformat(),
-                backend_started_at=raw[6].isoformat() if raw[6] else None,
+                transaction_isolation=_catalog_text(raw[5], "transaction isolation"),
+                postmaster_started_at=raw[6].isoformat(),
+                backend_started_at=raw[7].isoformat() if raw[7] else None,
             )
 
             actor_relation = _relation(cur, INDEX_SCHEMA, INDEX_TABLE)
