@@ -60,6 +60,7 @@ class OrchestrationTests(unittest.TestCase):
         self.lookup = Lookup()
         self.kwargs = dict(
             stream_id="stream-1",
+            expected_lookup_id="lookup-1", lookup_max_age_seconds=120,
             expected_lookup_signer="audit-provider",
             lookup_key_registry=object(),
             expected_cursor_signer="cursor-service",
