@@ -127,6 +127,7 @@ class TrustEvidenceShapeValidationTests(unittest.TestCase):
             nonce="fedcba9876543210",
             approver_identity="security-approver-1",
             signature=b"approval-signature",
+            key_id="approval-key-1",
         )
         self.journal = JournalEvidence(
             target_identity="db-stage-01",
@@ -217,7 +218,7 @@ class CanonicalSigningEnvelopeTests(unittest.TestCase):
         self.approval = Approval(
             "approval-1", "ofq1-index", "1", "db-stage-01",
             "sha256:" + "a" * 64, "2026-12-19T02:05:00Z",
-            "nonce-2", "security-approver", b"signature",
+            "nonce-2", "security-approver", b"signature", "approval-key-1",
         )
 
     def test_backend_binding_is_stable_across_equivalent_timezone_notation(self):
@@ -251,7 +252,7 @@ class CanonicalSigningEnvelopeTests(unittest.TestCase):
             self.approval.approval_id, self.approval.operation_id,
             self.approval.operation_version, self.approval.target_identity,
             "sha256:" + "b" * 64, self.approval.expires_at,
-            self.approval.nonce, self.approval.approver_identity, b"signature",
+            self.approval.nonce, self.approval.approver_identity, b"signature", self.approval.key_id,
         )
         self.assertNotEqual(first, approval_signing_bytes(changed))
 
