@@ -47,8 +47,9 @@ class DenyByDefaultTests(unittest.TestCase):
     def test_external_audit_fails_closed(self):
         with self.assertRaises(TrustUnavailable):
             DenyExternalAuditChannel().append_and_ack(
-                event_type="EXECUTION_INTENT", correlation_id="corr",
-                target_identity="target", payload_digest="sha256:abc",
+                idempotency_key="intent-001", event_type="EXECUTION_INTENT",
+                correlation_id="corr", target_identity="target",
+                payload_digest="sha256:abc",
             )
 
     def test_hold_service_fails_closed(self):
@@ -64,39 +65,81 @@ class DenyByDefaultTests(unittest.TestCase):
                 target_identity="target", session=None
             )
 
-    def test_audit_ack_must_be_authenticated_and_durable(self):
-        valid = AuditAcknowledgement("evt-1", "EXECUTION_INTENT", True, True)
-        self.assertEqual(require_durable_ack(valid, "EXECUTION_INTENT"), "evt-1")
+        def audit_ack(self, **overrides):
+        values = dict(
+            event_id="evt-1", idempotency_key="intent-001",
+            event_type="EXECUTION_INTENT", correlation_id="corr-001",
+            target_identity="db-stage-01",
+            payload_digest="sha256:" + "a" * 64,
+            durable=True, authenticated=True,
+        )
+        values.update(overrides)
+        return AuditAcknowledgement(**values)
+
+    def audit_binding(self):
+        return dict(
+            idempotency_key="intent-001", correlation_id="corr-001",
+            target_identity="db-stage-01",
+            payload_digest="sha256:" + "a" * 64,
+        )
+
+    def test_audit_ack_must_be_authenticated_durable_and_request_bound(self):
+        valid = self.audit_ack()
+        self.assertEqual(
+            require_durable_ack(valid, "EXECUTION_INTENT", **self.audit_binding()),
+            "evt-1",
+        )
         invalid = [
-            AuditAcknowledgement("evt-2", "EXECUTION_INTENT", False, True),
-            AuditAcknowledgement("evt-3", "EXECUTION_INTENT", True, False),
-            AuditAcknowledgement("", "EXECUTION_INTENT", True, True),
-            AuditAcknowledgement("evt-4", "EXECUTION_STARTED", True, True),
+            self.audit_ack(durable=False),
+            self.audit_ack(authenticated=False),
+            self.audit_ack(event_id=""),
+            self.audit_ack(event_type="EXECUTION_STARTED"),
+            self.audit_ack(idempotency_key="different-key"),
+            self.audit_ack(correlation_id="different-correlation"),
+            self.audit_ack(target_identity="db-prod-01"),
+            self.audit_ack(payload_digest="sha256:" + "b" * 64),
         ]
         for ack in invalid:
-            with self.subTest(ack=ack):
-                with self.assertRaises(TrustUnavailable):
-                    require_durable_ack(ack, "EXECUTION_INTENT")
+            with self.subTest(ack=ack), self.assertRaises(TrustUnavailable):
+                require_durable_ack(
+                    ack, "EXECUTION_INTENT", **self.audit_binding()
+                )
 
     def test_malformed_ack_fields_fail_closed(self):
-        malformed = AuditAcknowledgement(None, "EXECUTION_INTENT", True, True)
+        malformed = self.audit_ack(event_id=None)
         with self.assertRaises(TrustUnavailable):
-            require_durable_ack(malformed, "EXECUTION_INTENT")
+            require_durable_ack(
+                malformed, "EXECUTION_INTENT", **self.audit_binding()
+            )
 
     def test_ack_rejects_whitespace_and_non_boolean_flags(self):
         malformed = [
-            AuditAcknowledgement(" evt-1", "EXECUTION_INTENT", True, True),
-            AuditAcknowledgement("evt-1", "EXECUTION_INTENT", 1, True),
-            AuditAcknowledgement("evt-1", "EXECUTION_INTENT", True, "yes"),
+            self.audit_ack(event_id=" evt-1"),
+            self.audit_ack(idempotency_key=" intent-001"),
+            self.audit_ack(correlation_id=" corr-001"),
+            self.audit_ack(target_identity=" db-stage-01"),
+            self.audit_ack(payload_digest=" sha256:" + "a" * 64),
+            self.audit_ack(durable=1),
+            self.audit_ack(authenticated="yes"),
         ]
         for ack in malformed:
-            with self.subTest(ack=ack):
-                with self.assertRaises(TrustUnavailable):
-                    require_durable_ack(ack, "EXECUTION_INTENT")
+            with self.subTest(ack=ack), self.assertRaises(TrustUnavailable):
+                require_durable_ack(
+                    ack, "EXECUTION_INTENT", **self.audit_binding()
+                )
+
+    def test_expected_audit_binding_must_be_well_formed(self):
+        with self.assertRaises(TrustUnavailable):
+            require_durable_ack(
+                self.audit_ack(), "EXECUTION_INTENT",
+                **{**self.audit_binding(), "correlation_id": " corr-001"},
+            )
 
     def test_unexpected_ack_object_fails_closed(self):
         with self.assertRaises(TrustUnavailable):
-            require_durable_ack(None, "EXECUTION_INTENT")
+            require_durable_ack(
+                None, "EXECUTION_INTENT", **self.audit_binding()
+            )
 
 
 class TrustEvidenceShapeValidationTests(unittest.TestCase):
