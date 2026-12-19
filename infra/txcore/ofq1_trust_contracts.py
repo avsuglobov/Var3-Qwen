@@ -195,6 +195,17 @@ def validate_target_attestation(attestation: TargetAttestation) -> TargetAttesta
     return attestation
 
 
+def _require_principal_subject_id(value: object, field: str) -> str:
+    """Require a canonical opaque IdP subject, never a display name or email alias."""
+    import re
+    token = _require_token(value, field, max_length=256)
+    if re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,255}", token) is None:
+        raise TrustUnavailable(
+            f"{field} must be a canonical lowercase ASCII identity-provider subject ID"
+        )
+    return token
+
+
 def validate_approval(approval: Approval) -> Approval:
     if not isinstance(approval, Approval):
         raise TrustUnavailable("approval evidence has an unexpected type")
@@ -208,11 +219,11 @@ def validate_approval(approval: Approval) -> Approval:
         raise TrustUnavailable("approval checksum must be a canonical SHA-256 digest")
     _require_aware_timestamp(approval.expires_at, "approval expires_at")
     _require_token(approval.nonce, "approval nonce", max_length=256)
-    _require_token(approval.approver_identity, "approver_identity", max_length=256)
+    _require_principal_subject_id(approval.approver_identity, "approver_identity")
     _require_token(approval.key_id, "approval key_id", max_length=128)
     _require_token(approval.attempt_id, "approval attempt_id", max_length=256)
-    requester = _require_token(approval.requester_identity, "approval requester_identity", max_length=256)
-    executor = _require_token(approval.executor_identity, "approval executor_identity", max_length=256)
+    requester = _require_principal_subject_id(approval.requester_identity, "approval requester_identity")
+    executor = _require_principal_subject_id(approval.executor_identity, "approval executor_identity")
     _require_token(approval.policy_version, "approval policy_version", max_length=128)
     if requester == approval.approver_identity or executor == approval.approver_identity:
         raise TrustUnavailable("approval violates requester/approver/executor separation of duties")
@@ -528,7 +539,9 @@ class Ed25519ApprovalVerifier:
         for value, field, limit in zip(expected_context,
             ("attempt_id", "requester_identity", "executor_identity", "policy_version"),
             (256, 256, 256, 128)):
-            _require_token(value, "expected approval " + field, max_length=limit)
+            (_require_principal_subject_id(value, "expected approval " + field)
+             if field in ("requester_identity", "executor_identity")
+             else _require_token(value, "expected approval " + field, max_length=limit))
         actual_context = (approval.attempt_id, approval.requester_identity,
                           approval.executor_identity, approval.policy_version)
         if actual_context != expected_context:
@@ -546,7 +559,7 @@ class Ed25519ApprovalVerifier:
         if expires <= now or (expires - now).total_seconds() > self._max_future:
             raise TrustUnavailable("approval is expired or exceeds the permitted validity window")
         key = _trusted_key(self._keys, approval.key_id, "corrective-approval", now)
-        if key.principal_identity != approval.approver_identity:
+        if _require_principal_subject_id(key.principal_identity, "approval key principal") != approval.approver_identity:
             raise TrustUnavailable("approval signer does not match the declared approver")
         _verify_ed25519(key.public_key, approval.signature, approval_signing_bytes(approval))
         namespace = "ofq1:corrective-approval:" + key.key_id
