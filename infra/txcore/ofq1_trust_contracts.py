@@ -141,7 +141,9 @@ def require_durable_ack(ack: AuditAcknowledgement, expected_type: str) -> str:
     if (
         not isinstance(ack, AuditAcknowledgement)
         or ack.event_type != expected_type
+        or not isinstance(ack.event_id, str)
         or not ack.event_id.strip()
+        or not isinstance(ack.event_type, str)
         or not ack.durable
         or not ack.authenticated
     ):
