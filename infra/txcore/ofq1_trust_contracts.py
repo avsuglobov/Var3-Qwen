@@ -189,6 +189,68 @@ def validate_journal_evidence(evidence: JournalEvidence) -> JournalEvidence:
     return evidence
 
 
+def _canonical_timestamp(value: str, field: str) -> str:
+    from datetime import timezone
+
+    _require_aware_timestamp(value, field)
+    from datetime import datetime
+    parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    return parsed.astimezone(timezone.utc).isoformat(timespec="microseconds").replace("+00:00", "Z")
+
+
+def _canonical_json_bytes(domain: str, payload: dict[str, object]) -> bytes:
+    import json
+
+    _require_token(domain, "signature domain", max_length=128)
+    envelope = {"domain": domain, "payload": payload, "version": 1}
+    return json.dumps(
+        envelope, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False
+    ).encode("utf-8")
+
+
+def backend_binding_digest(session: BackendSession) -> str:
+    import hashlib
+
+    validate_backend_session(session)
+    payload = {
+        "backend_pid": session.backend_pid,
+        "backend_started_at": _canonical_timestamp(session.backend_started_at, "backend_started_at"),
+        "database_name": session.database_name,
+        "server_started_at": _canonical_timestamp(session.server_started_at, "server_started_at"),
+        "session_user": session.session_user,
+    }
+    return "sha256:" + hashlib.sha256(
+        _canonical_json_bytes("OFQ1_BACKEND_SESSION_BINDING", payload)
+    ).hexdigest()
+
+
+def target_attestation_signing_bytes(attestation: TargetAttestation) -> bytes:
+    validate_target_attestation(attestation)
+    return _canonical_json_bytes("OFQ1_TARGET_ATTESTATION", {
+        "attestation_id": attestation.attestation_id,
+        "backend_binding_digest": attestation.backend_binding_digest,
+        "expires_at": _canonical_timestamp(attestation.expires_at, "expires_at"),
+        "issued_at": _canonical_timestamp(attestation.issued_at, "issued_at"),
+        "key_id": attestation.key_id,
+        "nonce": attestation.nonce,
+        "target_identity": attestation.target_identity,
+    })
+
+
+def approval_signing_bytes(approval: Approval) -> bytes:
+    validate_approval(approval)
+    return _canonical_json_bytes("OFQ1_CORRECTIVE_APPROVAL", {
+        "approval_id": approval.approval_id,
+        "approver_identity": approval.approver_identity,
+        "checksum": approval.checksum,
+        "expires_at": _canonical_timestamp(approval.expires_at, "expires_at"),
+        "nonce": approval.nonce,
+        "operation_id": approval.operation_id,
+        "operation_version": approval.operation_version,
+        "target_identity": approval.target_identity,
+    })
+
+
 class DenyTargetAttestationVerifier:
     def verify(self, session: BackendSession, attestation: TargetAttestation) -> str:
         raise TrustUnavailable("no production target-attestation verifier is configured")
