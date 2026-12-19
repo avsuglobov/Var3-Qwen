@@ -27,6 +27,8 @@ from ofq1_trust_contracts import (
     TrustedEd25519Key,
     Ed25519TargetAttestationVerifier,
     Ed25519ApprovalVerifier,
+    NonceReservationReceipt,
+    require_nonce_reservation,
 )
 
 
@@ -281,10 +283,71 @@ class _TestAtomicNonceStore:
     """Test-only in-memory replay model; not a production implementation."""
     def __init__(self): self.entries = set()
     def reserve_once(self, *, namespace, nonce, expires_at):
+        import hashlib
         item = (namespace, nonce)
         if item in self.entries: raise ValueError("replay")
         self.entries.add(item)
-        return "test-reservation-" + str(len(self.entries))
+        return NonceReservationReceipt(
+            reservation_id="test-reservation-" + str(len(self.entries)),
+            namespace=namespace,
+            nonce_digest="sha256:" + hashlib.sha256(nonce.encode("utf-8")).hexdigest(),
+            expires_at=expires_at,
+            durable=True,
+            atomic=True,
+        )
+
+
+class NonceReservationReceiptTests(unittest.TestCase):
+    def setUp(self):
+        self.namespace = "ofq1:test:key-1"
+        self.nonce = "one-time-value"
+        self.expires = "2026-12-19T02:05:00Z"
+        self.valid = _TestAtomicNonceStore().reserve_once(
+            namespace=self.namespace, nonce=self.nonce, expires_at=self.expires
+        )
+
+    def test_exact_durable_atomic_receipt_is_accepted(self):
+        self.assertEqual(
+            require_nonce_reservation(
+                self.valid, namespace=self.namespace, nonce=self.nonce,
+                expires_at=self.expires,
+            ),
+            "test-reservation-1",
+        )
+
+    def test_receipt_rejects_missing_or_malformed_durability_claims(self):
+        cases = [
+            NonceReservationReceipt("r", self.namespace, self.valid.nonce_digest,
+                self.expires, False, True),
+            NonceReservationReceipt("r", self.namespace, self.valid.nonce_digest,
+                self.expires, True, False),
+            NonceReservationReceipt("r", self.namespace, self.valid.nonce_digest,
+                self.expires, 1, True),
+            NonceReservationReceipt("r", self.namespace, self.valid.nonce_digest,
+                self.expires, True, "yes"),
+            None,
+        ]
+        for receipt in cases:
+            with self.subTest(receipt=receipt), self.assertRaises(TrustUnavailable):
+                require_nonce_reservation(
+                    receipt, namespace=self.namespace, nonce=self.nonce,
+                    expires_at=self.expires,
+                )
+
+    def test_receipt_rejects_namespace_nonce_or_expiry_substitution(self):
+        cases = [
+            (self.valid, "other-namespace", self.nonce, self.expires),
+            (self.valid, self.namespace, "different-nonce", self.expires),
+            (self.valid, self.namespace, self.nonce, "2026-12-19T02:06:00Z"),
+            (NonceReservationReceipt(" padded", self.namespace,
+                self.valid.nonce_digest, self.expires, True, True),
+                self.namespace, self.nonce, self.expires),
+        ]
+        for receipt, namespace, nonce, expires in cases:
+            with self.subTest(receipt=receipt), self.assertRaises(TrustUnavailable):
+                require_nonce_reservation(
+                    receipt, namespace=namespace, nonce=nonce, expires_at=expires,
+                )
 
 
 class Ed25519TargetAttestationVerifierTests(unittest.TestCase):
