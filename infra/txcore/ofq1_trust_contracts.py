@@ -91,6 +91,14 @@ class ApprovalVerifier(Protocol):
 
 @runtime_checkable
 class ExternalAuditChannel(Protocol):
+    """Append-only external audit with durable idempotency semantics.
+
+    The caller supplies a stable idempotency key for one logical event. A
+    repeated request with the same key and identical immutable event fields
+    must return the same persisted event; reuse with different fields must be
+    rejected. The adapter must authenticate the acknowledgement and bind it
+    to the exact key, type, correlation, target and payload digest.
+    """
     def append_and_ack(
         self, *, idempotency_key: str, event_type: str, correlation_id: str,
         target_identity: str, payload_digest: str,
