@@ -1,0 +1,29 @@
+name: OFQ-1 FOUND ACK recovery contract
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches:
+      - "security/**"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  found-ack-recovery:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install cryptographic test dependency
+        run: python -m pip install "cryptography==45.0.7"
+      - name: Compile FOUND ACK recovery contracts
+        run: python -m py_compile infra/txcore/ofq1_trust_contracts.py infra/txcore/ofq1_audit_provider_recovery.py infra/txcore/ofq1_audit_cursor.py infra/txcore/ofq1_found_ack_recovery.py infra/txcore/ofq1_found_ack_recovery_tests.py
+      - name: Run FOUND ACK recovery tests
+        working-directory: infra/txcore
+        run: python ofq1_found_ack_recovery_tests.py
