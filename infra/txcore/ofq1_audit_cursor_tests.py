@@ -12,7 +12,7 @@ from ofq1_trust_contracts import (
 from ofq1_trust_contracts import audit_ack_event_digest, audit_ack_signing_bytes
 from ofq1_audit_cursor import (
     SignedAuditCursor, CursorAdvanceReceipt, cursor_signing_bytes,
-    verify_signed_audit_cursor, verify_cursor_ack_pair,
+    verify_signed_audit_cursor, verify_historical_signed_audit_cursor, verify_cursor_ack_pair,
     validate_cursor_advance_receipt,
 )
 
@@ -42,6 +42,33 @@ class AuditCursorTests(unittest.TestCase):
             self.cursor, stream_id="ofq1-main", target_identity="db-stage-01",
             expected_signer_identity="audit-cursor-service",
             key_registry=self.registry, now=self.now), self.cursor)
+
+    def test_expired_cursor_can_only_be_verified_as_historical_predecessor(self):
+        expired = replace(self.cursor, expires_at="2026-12-19T07:59:30Z")
+        expired = replace(expired, signature=self.private.sign(cursor_signing_bytes(expired)))
+        with self.assertRaises(TrustUnavailable):
+            verify_signed_audit_cursor(expired, stream_id="ofq1-main",
+                target_identity="db-stage-01", expected_signer_identity="audit-cursor-service",
+                key_registry=self.registry, now=self.now)
+        self.assertEqual(verify_historical_signed_audit_cursor(expired,
+            stream_id="ofq1-main", target_identity="db-stage-01",
+            expected_signer_identity="audit-cursor-service",
+            key_registry=self.registry, now=self.now), expired)
+
+    def test_historical_cursor_rejects_revoked_or_not_yet_valid_key(self):
+        expired = replace(self.cursor, expires_at="2026-12-19T07:59:30Z")
+        expired = replace(expired, signature=self.private.sign(cursor_signing_bytes(expired)))
+        revoked = Registry(replace(self.registry.record, revoked=True))
+        with self.assertRaises(TrustUnavailable):
+            verify_historical_signed_audit_cursor(expired, stream_id="ofq1-main",
+                target_identity="db-stage-01", expected_signer_identity="audit-cursor-service",
+                key_registry=revoked, now=self.now)
+        not_yet_valid = Registry(replace(self.registry.record,
+            valid_from="2026-12-19T07:59:30Z"))
+        with self.assertRaises(TrustUnavailable):
+            verify_historical_signed_audit_cursor(expired, stream_id="ofq1-main",
+                target_identity="db-stage-01", expected_signer_identity="audit-cursor-service",
+                key_registry=not_yet_valid, now=self.now)
 
     def test_cursor_tampering_binding_and_trust_fail_closed(self):
         cases = [
