@@ -553,6 +553,49 @@ def _require_sha256_digest(value: object, field: str) -> str:
     return token
 
 
+def audit_event_payload_digest(
+    *, event_type: str, correlation_id: str, target_identity: str,
+    payload: dict[str, object],
+) -> str:
+    """Hash the complete immutable audit envelope using canonical serialization."""
+    import hashlib
+
+    event_type = _require_token(event_type, "audit event_type", max_length=128)
+    correlation_id = _require_token(correlation_id, "audit correlation_id")
+    target_identity = _require_token(target_identity, "audit target_identity")
+    if not isinstance(payload, dict):
+        raise TrustUnavailable("audit payload must be a mapping")
+    envelope = {
+        "correlation_id": correlation_id,
+        "event_type": event_type,
+        "payload": payload,
+        "target_identity": target_identity,
+    }
+    try:
+        encoded = _canonical_json_bytes("OFQ1_EXTERNAL_AUDIT_EVENT", envelope)
+    except (TypeError, ValueError) as exc:
+        raise TrustUnavailable("audit payload is not canonical JSON data") from exc
+    return "sha256:" + hashlib.sha256(encoded).hexdigest()
+
+
+def audit_event_idempotency_key(
+    *, operation_id: str, operation_version: str, event_type: str,
+    target_identity: str, payload_digest: str,
+) -> str:
+    """Derive a stable idempotency key for one immutable operation event."""
+    import hashlib
+
+    fields = {
+        "event_type": _require_token(event_type, "audit event_type", max_length=128),
+        "operation_id": _require_token(operation_id, "audit operation_id"),
+        "operation_version": _require_token(operation_version, "audit operation_version", max_length=128),
+        "payload_digest": _require_sha256_digest(payload_digest, "audit payload_digest"),
+        "target_identity": _require_token(target_identity, "audit target_identity"),
+    }
+    encoded = _canonical_json_bytes("OFQ1_EXTERNAL_AUDIT_IDEMPOTENCY", fields)
+    return "ofq1:audit:v1:" + hashlib.sha256(encoded).hexdigest()
+
+
 def require_durable_ack(
     ack: AuditAcknowledgement, expected_type: str, *,
     idempotency_key: str, correlation_id: str,
