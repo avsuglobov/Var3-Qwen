@@ -728,7 +728,7 @@ def verify_sequenced_audit_ack(
     expected_event_type: str, idempotency_key: str, correlation_id: str,
     target_identity: str, payload_digest: str, expected_sequence: int,
     expected_previous_event_digest: str, expected_signer_identity: str,
-    key_registry: TrustedKeyRegistry,
+    key_registry: TrustedKeyRegistry, now=None,
 ) -> str:
     """Verify signed ACK binding, chain continuity and durable provider assertions.
 
@@ -766,7 +766,12 @@ def verify_sequenced_audit_ack(
     if type(ack.authenticated) is not bool or ack.authenticated is not True:
         raise TrustUnavailable("audit acknowledgement is not authenticated")
     signer = _require_token(expected_signer_identity, "expected audit signer", max_length=256)
-    key = _trusted_key(key_registry, ack.key_id, "external-audit-ack", __import__("datetime").datetime.now(__import__("datetime").timezone.utc))
+    if now is None:
+        from datetime import datetime, timezone
+        now = datetime.now(timezone.utc)
+    if not hasattr(now, "tzinfo") or now.tzinfo is None or now.utcoffset() is None:
+        raise TrustUnavailable("audit verifier clock must be timezone-aware")
+    key = _trusted_key(key_registry, ack.key_id, "external-audit-ack", now)
     if key.principal_identity != signer:
         raise TrustUnavailable("audit acknowledgement signer identity mismatch")
     _verify_ed25519(key.public_key, ack.signature, audit_ack_signing_bytes(ack))
