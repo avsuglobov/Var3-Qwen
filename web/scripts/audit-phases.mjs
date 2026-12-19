@@ -476,11 +476,29 @@ async function phaseP5() {
         const response = await fetch(img.src, { cache: "no-store" });
         if (!response.ok || !(response.headers.get("content-type") ?? "").includes("image/svg+xml")) return false;
         const svg = await response.text();
-        return /<path\s+d="M[^"]{20,}"/.test(svg);
+        return /<path\\s+d="M[^"]{20,}"/.test(svg) && /<svg[^>]*\\bwidth="\\d+"[^>]*\\bheight="\\d+"/.test(svg);
       } catch { return false; }
     }).catch(() => false);
-    // Fail the audit if the QR endpoint returns an empty/invalid SVG or the image never decodes.
-    check("QR счёта: SVG загружен и содержит модули", qrImageLoaded && qrSvgHasModules);
+    const qrRenderedPixels = await qrImg.evaluate(async (img) => {
+      if (!(img instanceof HTMLImageElement) || !img.complete || !img.naturalWidth) return false;
+      try {
+        await img.decode();
+        const canvas = document.createElement("canvas");
+        canvas.width = img.naturalWidth;
+        canvas.height = img.naturalHeight;
+        const context = canvas.getContext("2d", { willReadFrequently: true });
+        if (!context) return false;
+        context.drawImage(img, 0, 0);
+        const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+        let dark = 0;
+        for (let i = 0; i < pixels.length; i += 4) {
+          if (pixels[i + 3] > 0 && pixels[i] < 80 && pixels[i + 1] < 80 && pixels[i + 2] < 80) dark += 1;
+        }
+        return dark > 100;
+      } catch { return false; }
+    }).catch(() => false);
+    // Verify both the SVG payload and actual rasterized dark QR modules, not just HTTP success.
+    check("QR счёта: SVG загружен и QR реально отрисован", qrImageLoaded && qrSvgHasModules && qrRenderedPixels);
     await shot(page, { section: "public", name: "pay-qr-modal", env: "A", modal: true, state: "modal" });
     await page.keyboard.press("Escape").catch(() => {});
     for (const [status, slug] of [["sent", "pay-sent"], ["claimed", "pay-claimed"], ["paid", "pay-paid"]]) {
