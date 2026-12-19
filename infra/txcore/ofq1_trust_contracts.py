@@ -553,18 +553,53 @@ def _require_sha256_digest(value: object, field: str) -> str:
     return token
 
 
+def _validate_audit_json_value(value: object, *, depth: int = 0, budget: list[int] | None = None) -> None:
+    """Accept only bounded, unambiguous JSON values (no coercion or custom types)."""
+    if budget is None:
+        budget = [10000]
+    budget[0] -= 1
+    if budget[0] < 0:
+        raise TrustUnavailable("audit payload exceeds the maximum item count")
+    if depth > 32:
+        raise TrustUnavailable("audit payload exceeds the maximum nesting depth")
+    value_type = type(value)
+    if value is None or value_type in (str, bool, int):
+        if value_type is str and len(value) > 65536:
+            raise TrustUnavailable("audit payload string exceeds the maximum length")
+        return
+    if value_type is float:
+        import math
+        if not math.isfinite(value):
+            raise TrustUnavailable("audit payload numbers must be finite")
+        return
+    if value_type is list:
+        for item in value:
+            _validate_audit_json_value(item, depth=depth + 1, budget=budget)
+        return
+    if value_type is dict:
+        for key, item in value.items():
+            if type(key) is not str:
+                raise TrustUnavailable("audit payload object keys must be strings")
+            if len(key) > 256:
+                raise TrustUnavailable("audit payload object key exceeds the maximum length")
+            _validate_audit_json_value(item, depth=depth + 1, budget=budget)
+        return
+    raise TrustUnavailable("audit payload contains a value outside the JSON data model")
+
+
 def audit_event_payload_digest(
     *, event_type: str, correlation_id: str, target_identity: str,
     payload: dict[str, object],
 ) -> str:
-    """Hash the complete immutable audit envelope using canonical serialization."""
+    """Hash a bounded, unambiguous immutable audit envelope."""
     import hashlib
 
     event_type = _require_token(event_type, "audit event_type", max_length=128)
     correlation_id = _require_token(correlation_id, "audit correlation_id")
     target_identity = _require_token(target_identity, "audit target_identity")
-    if not isinstance(payload, dict):
-        raise TrustUnavailable("audit payload must be a mapping")
+    if type(payload) is not dict:
+        raise TrustUnavailable("audit payload must be a plain mapping")
+    _validate_audit_json_value(payload)
     envelope = {
         "correlation_id": correlation_id,
         "event_type": event_type,
@@ -575,6 +610,8 @@ def audit_event_payload_digest(
         encoded = _canonical_json_bytes("OFQ1_EXTERNAL_AUDIT_EVENT", envelope)
     except (TypeError, ValueError) as exc:
         raise TrustUnavailable("audit payload is not canonical JSON data") from exc
+    if len(encoded) > 1_048_576:
+        raise TrustUnavailable("audit payload exceeds the maximum encoded size")
     return "sha256:" + hashlib.sha256(encoded).hexdigest()
 
 
