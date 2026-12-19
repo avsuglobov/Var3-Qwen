@@ -95,6 +95,23 @@ class ReconciliationTests(unittest.TestCase):
         result = classify_reconciliation(evidence(journal_read_complete=False))
         self.assertEqual(result.outcome, ReconciliationOutcome.UNKNOWN)
 
+    def test_malformed_catalog_and_journal_container_fail_closed(self):
+        result = classify_reconciliation(evidence(catalog=object()))
+        self.assertEqual(result.outcome, ReconciliationOutcome.UNKNOWN)
+        self.assertIn("CATALOG_EVIDENCE_INVALID", result.reasons)
+        result = classify_reconciliation(evidence(journal_rows=None))
+        self.assertEqual(result.outcome, ReconciliationOutcome.UNKNOWN)
+        self.assertIn("JOURNAL_ROWS_CONTAINER_INVALID", result.reasons)
+
+    def test_malformed_session_identity_fails_closed_without_exception(self):
+        row = JournalRowEvidence(
+            "db-target-01", "OFQ1-001", "1", "sha256:abc", "SUCCEEDED",
+            None, "ofq_runner",
+        )
+        result = classify_reconciliation(evidence(journal_rows=(row,)))
+        self.assertEqual(result.outcome, ReconciliationOutcome.UNKNOWN)
+        self.assertIn("JOURNAL_SESSION_IDENTITY_INVALID", result.reasons)
+
     def test_role_switching_in_journal_evidence_means_unknown(self):
         row = JournalRowEvidence(
             "db-target-01", "OFQ1-001", "1", "sha256:abc", "SUCCEEDED",
