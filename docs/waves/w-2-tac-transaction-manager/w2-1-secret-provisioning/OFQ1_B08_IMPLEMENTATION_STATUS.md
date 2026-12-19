@@ -295,3 +295,21 @@ Expanded adversarial tests to reject unauthenticated records, stale records, mis
 **Trust boundary:** authenticated/fresh are assertions made by the registry adapter; they do not cryptographically prove the adapter's correctness. A production registry must provide authenticated exact-ID lookups, authoritative revocation state, no silent fallback, a documented freshness/cache policy, revision semantics and availability/failover behavior. Its concrete implementation requires platform selection and independent review. No production key registry or trust root was provisioned.
 
 No database, SQL/DDL, journal, role/grant/ownership, staging/production, merge or W-1/W-2.1.1a operation was performed. CI on the exact new HEAD is required before accepting increments 12–13.
+
+
+## Increment 14 — exact external-audit acknowledgement binding and idempotency
+
+Hardened the external audit contract so a durable/authenticated acknowledgement cannot be accepted merely because its event type and booleans look correct.
+
+The append request now carries a caller-supplied stable `idempotency_key`. The acknowledgement must echo and match the exact:
+- idempotency key;
+- event type;
+- correlation ID;
+- target identity;
+- immutable payload digest.
+
+The acknowledgement also requires a non-empty event ID and strict boolean `durable is True` and `authenticated is True`. Malformed or substituted request fields fail closed. The protocol now requires an append-only provider to return the same persisted event for an identical idempotent retry and reject reuse of the key with different immutable fields.
+
+Added adversarial tests for mismatched event type, idempotency key, correlation, target and payload digest; malformed/padded values; and non-boolean durability/authentication claims.
+
+**Security boundary:** these are typed contract and validation improvements only. The boolean flags and echoed fields remain adapter assertions, not cryptographic proof. No external audit provider, durable event store, signature verification for acknowledgements, sequence/retention proof, or tamper-evident audit implementation exists. No execution entrypoint consumes this contract. The deny-by-default audit adapter remains in place. No database, SQL/DDL, role/grant, staging/production or merge operation was performed.
