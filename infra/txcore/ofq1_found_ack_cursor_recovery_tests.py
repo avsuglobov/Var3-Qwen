@@ -52,7 +52,7 @@ class FoundAckCursorRecoveryTests(unittest.TestCase):
         self.ack = replace(unsigned_ack, signature=self.ack_private.sign(audit_ack_signing_bytes(unsigned_ack)))
         unsigned_lookup = SignedAuditLookupReceipt(
             "lookup-5", "idem-5", audit_append_request_digest(self.request), "db-stage-01",
-            "FOUND", "2026-12-19T07:59:55Z", "2026-12-19T08:00:00Z",
+            "FOUND", "2026-12-19T08:00:00Z", "2026-12-19T07:59:55Z",
             "linearizable-position-5", True, True, True, self.ack.event_id,
             self.ack.event_digest, "lookup-key", b"placeholder")
         self.lookup = replace(unsigned_lookup, signature=self.lookup_private.sign(audit_lookup_signing_bytes(unsigned_lookup)))
@@ -72,6 +72,7 @@ class FoundAckCursorRecoveryTests(unittest.TestCase):
         request = overrides.pop("request", self.request)
         args = dict(
             stream_id="ofq1-main",
+            expected_lookup_id="lookup-5", lookup_max_age_seconds=120,
             expected_lookup_signer="audit-provider", lookup_key_registry=self.lookup_registry,
             expected_cursor_signer="cursor-service", cursor_key_registry=self.cursor_registry,
             expected_ack_signer="audit-provider", ack_key_registry=self.ack_registry,

@@ -33,6 +33,8 @@ def recover_found_ack_cursor_once(
     request: AuditAppendRequest,
     *,
     stream_id: str,
+    expected_lookup_id: str,
+    lookup_max_age_seconds: int,
     expected_lookup_signer: str,
     lookup_key_registry: TrustedKeyRegistry,
     expected_cursor_signer: str,
@@ -67,6 +69,8 @@ def recover_found_ack_cursor_once(
     decision = classify_found_ack_cursor(
         lookup, ack, request, original,
         stream_id=stream_id,
+        expected_lookup_id=expected_lookup_id,
+        lookup_max_age_seconds=lookup_max_age_seconds,
         expected_lookup_signer=expected_lookup_signer,
         lookup_key_registry=lookup_key_registry,
         expected_cursor_signer=expected_cursor_signer,

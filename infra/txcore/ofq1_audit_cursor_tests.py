@@ -61,6 +61,16 @@ class AuditCursorTests(unittest.TestCase):
             with self.subTest(changes=changes), self.assertRaises(TrustUnavailable):
                 verify_signed_audit_cursor(cursor, **args)
 
+    def test_cursor_signature_covers_durable_and_authenticated_assertions(self):
+        for changed in (replace(self.cursor, durable=False),
+                        replace(self.cursor, authenticated=False)):
+            self.assertNotEqual(cursor_signing_bytes(changed), cursor_signing_bytes(self.cursor))
+            forged = replace(changed, signature=self.private.sign(cursor_signing_bytes(self.cursor)))
+            with self.assertRaises(TrustUnavailable):
+                verify_signed_audit_cursor(forged, stream_id="ofq1-main",
+                    target_identity="db-stage-01", expected_signer_identity="audit-cursor-service",
+                    key_registry=self.registry, now=self.now)
+
     def test_cursor_must_be_fresh_and_short_lived(self):
         with self.assertRaises(TrustUnavailable):
             verify_signed_audit_cursor(self.cursor, stream_id="ofq1-main",

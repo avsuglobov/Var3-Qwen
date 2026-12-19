@@ -68,6 +68,8 @@ def cursor_signing_bytes(cursor: SignedAuditCursor) -> bytes:
         raise TrustUnavailable("audit cursor sequence must be a non-negative integer")
     if type(cursor.revision) is not int or cursor.revision < 0:
         raise TrustUnavailable("audit cursor revision must be a non-negative integer")
+    if type(cursor.durable) is not bool or type(cursor.authenticated) is not bool:
+        raise TrustUnavailable("audit cursor trust flags must be strict booleans")
     return _canonical_json_bytes("OFQ1_EXTERNAL_AUDIT_CURSOR", {
         "stream_id": _require_token(cursor.stream_id, "cursor stream_id", max_length=256),
         "target_identity": _require_token(cursor.target_identity, "cursor target_identity"),
@@ -77,6 +79,8 @@ def cursor_signing_bytes(cursor: SignedAuditCursor) -> bytes:
         "issued_at": _parse_utc(cursor.issued_at, "cursor issued_at").isoformat(),
         "expires_at": _parse_utc(cursor.expires_at, "cursor expires_at").isoformat(),
         "key_id": _require_token(cursor.key_id, "cursor key_id", max_length=128),
+        "durable": cursor.durable,
+        "authenticated": cursor.authenticated,
     })
 
 

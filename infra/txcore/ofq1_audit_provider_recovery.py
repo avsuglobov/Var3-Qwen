@@ -85,9 +85,14 @@ def audit_lookup_signing_bytes(receipt: SignedAuditLookupReceipt) -> bytes:
     })
 
 def verify_audit_lookup_receipt(receipt: SignedAuditLookupReceipt, request: AuditAppendRequest,
-    *, expected_signer_identity: str, key_registry: TrustedKeyRegistry, now) -> str:
+    *, expected_lookup_id: str, max_age_seconds: int,
+    expected_signer_identity: str, key_registry: TrustedKeyRegistry, now) -> str:
     if not isinstance(receipt, SignedAuditLookupReceipt):
         raise TrustUnavailable("unexpected audit lookup receipt type")
+    if receipt.lookup_id != _require_token(expected_lookup_id, "expected lookup_id", max_length=256):
+        raise TrustUnavailable("lookup challenge ID mismatch")
+    if type(max_age_seconds) is not int or max_age_seconds <= 0:
+        raise TrustUnavailable("lookup maximum age must be a positive integer")
     if receipt.idempotency_key != request.idempotency_key:
         raise TrustUnavailable("lookup idempotency key mismatch")
     if receipt.request_digest != audit_append_request_digest(request):
@@ -103,8 +108,10 @@ def verify_audit_lookup_receipt(receipt: SignedAuditLookupReceipt, request: Audi
     observed = _parse_utc(receipt.observed_at, "observed_at")
     covers = _parse_utc(receipt.covers_through, "covers_through")
     started = _parse_utc(request.attempt_started_at, "attempt_started_at")
-    if observed > now or covers < started:
-        raise TrustUnavailable("lookup does not cover the uncertain append attempt")
+    if observed > now or covers < started or covers > observed:
+        raise TrustUnavailable("lookup does not provide a valid coverage interval for the append attempt")
+    if (now - observed).total_seconds() > max_age_seconds:
+        raise TrustUnavailable("lookup receipt is stale for the configured recovery policy")
     if not isinstance(receipt.signature, bytes) or not receipt.signature:
         raise TrustUnavailable("lookup signature must be non-empty bytes")
     key = _trusted_key(key_registry, receipt.key_id, "external-audit-lookup", now)
@@ -114,8 +121,10 @@ def verify_audit_lookup_receipt(receipt: SignedAuditLookupReceipt, request: Audi
     return receipt.status
 
 def classify_audit_append_recovery(receipt: SignedAuditLookupReceipt, request: AuditAppendRequest,
-    *, expected_signer_identity: str, key_registry: TrustedKeyRegistry, now) -> str:
+    *, expected_lookup_id: str, max_age_seconds: int,
+    expected_signer_identity: str, key_registry: TrustedKeyRegistry, now) -> str:
     status = verify_audit_lookup_receipt(receipt, request,
+      expected_lookup_id=expected_lookup_id, max_age_seconds=max_age_seconds,
       expected_signer_identity=expected_signer_identity, key_registry=key_registry, now=now)
     if status == "UNKNOWN":
         raise TrustUnavailable("append outcome remains unknown; retain hold and stop")
