@@ -112,6 +112,27 @@ class ReconciliationTests(unittest.TestCase):
         self.assertEqual(result.outcome, ReconciliationOutcome.UNKNOWN)
         self.assertIn("JOURNAL_SESSION_IDENTITY_INVALID", result.reasons)
 
+    def test_truthy_non_boolean_trust_flags_are_unknown(self):
+        result = classify_reconciliation(evidence(
+            target_attestation_verified="false"
+        ))
+        self.assertEqual(result.outcome, ReconciliationOutcome.UNKNOWN)
+        self.assertIn("TARGET_ATTESTATION_VERIFIED_FLAG_INVALID", result.reasons)
+
+    def test_truthy_non_boolean_catalog_flags_are_unknown(self):
+        catalog = CatalogEvidence(
+            "false", True, True, True, True, "btree", "enabled",
+            "(enabled AND (retired_at IS NULL))",
+        )
+        result = classify_reconciliation(evidence(catalog=catalog))
+        self.assertEqual(result.outcome, ReconciliationOutcome.UNKNOWN)
+        self.assertIn("CATALOG_STATE_DOES_NOT_MATCH_EXPECTED_DDL", result.reasons)
+
+    def test_non_string_operation_identity_is_unknown(self):
+        result = classify_reconciliation(evidence(operation_id=123))
+        self.assertEqual(result.outcome, ReconciliationOutcome.UNKNOWN)
+        self.assertIn("OPERATION_ID_INVALID", result.reasons)
+
     def test_role_switching_in_journal_evidence_means_unknown(self):
         row = JournalRowEvidence(
             "db-target-01", "OFQ1-001", "1", "sha256:abc", "SUCCEEDED",
