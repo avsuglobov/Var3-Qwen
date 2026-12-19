@@ -13,6 +13,8 @@ from ofq1_trust_contracts import (
     DenyTargetAttestationVerifier,
     TrustUnavailable,
     require_durable_ack,
+    audit_event_payload_digest,
+    audit_event_idempotency_key,
     BackendSession,
     TargetAttestation,
     Approval,
@@ -157,6 +159,73 @@ class DenyByDefaultTests(unittest.TestCase):
                     self.audit_ack(payload_digest=digest),
                     "EXECUTION_INTENT", **self.audit_binding(),
                 )
+
+    def test_audit_event_digest_is_canonical_and_binds_complete_envelope(self):
+        payload_a = {"operation_id": "op-1", "result": {"index": "idx_a", "valid": True}}
+        payload_reordered = {"result": {"valid": True, "index": "idx_a"}, "operation_id": "op-1"}
+        digest = audit_event_payload_digest(
+            event_type="EXECUTION_INTENT", correlation_id="corr-1",
+            target_identity="db-stage-01", payload=payload_a,
+        )
+        self.assertEqual(digest, audit_event_payload_digest(
+            event_type="EXECUTION_INTENT", correlation_id="corr-1",
+            target_identity="db-stage-01", payload=payload_reordered,
+        ))
+        self.assertNotEqual(digest, audit_event_payload_digest(
+            event_type="EXECUTION_STARTED", correlation_id="corr-1",
+            target_identity="db-stage-01", payload=payload_a,
+        ))
+        self.assertNotEqual(digest, audit_event_payload_digest(
+            event_type="EXECUTION_INTENT", correlation_id="corr-2",
+            target_identity="db-stage-01", payload=payload_a,
+        ))
+        self.assertNotEqual(digest, audit_event_payload_digest(
+            event_type="EXECUTION_INTENT", correlation_id="corr-1",
+            target_identity="db-prod-01", payload=payload_a,
+        ))
+        self.assertNotEqual(digest, audit_event_payload_digest(
+            event_type="EXECUTION_INTENT", correlation_id="corr-1",
+            target_identity="db-stage-01",
+            payload={"operation_id": "op-2", "result": {"index": "idx_a", "valid": True}},
+        ))
+        self.assertTrue(digest.startswith("sha256:"))
+        self.assertEqual(len(digest), 71)
+
+    def test_audit_digest_rejects_noncanonical_payload_values(self):
+        for payload in (None, [], {"not_json": object()}, {"not_finite": float("nan")}):
+            with self.subTest(payload=payload), self.assertRaises(TrustUnavailable):
+                audit_event_payload_digest(
+                    event_type="EXECUTION_INTENT", correlation_id="corr-1",
+                    target_identity="db-stage-01", payload=payload,
+                )
+
+    def test_audit_idempotency_key_is_stable_and_event_specific(self):
+        args = dict(
+            operation_id="ofq1-corrective-index", operation_version="1",
+            event_type="EXECUTION_INTENT", target_identity="db-stage-01",
+            payload_digest="sha256:" + "a" * 64,
+        )
+        key = audit_event_idempotency_key(**args)
+        self.assertEqual(key, audit_event_idempotency_key(**args))
+        self.assertTrue(key.startswith("ofq1:audit:v1:"))
+        self.assertEqual(len(key), len("ofq1:audit:v1:") + 64)
+        self.assertNotEqual(key, audit_event_idempotency_key(
+            **{**args, "event_type": "EXECUTION_STARTED"}
+        ))
+        self.assertNotEqual(key, audit_event_idempotency_key(
+            **{**args, "target_identity": "db-prod-01"}
+        ))
+        self.assertNotEqual(key, audit_event_idempotency_key(
+            **{**args, "payload_digest": "sha256:" + "b" * 64}
+        ))
+
+    def test_audit_idempotency_key_rejects_malformed_digest(self):
+        with self.assertRaises(TrustUnavailable):
+            audit_event_idempotency_key(
+                operation_id="op", operation_version="1",
+                event_type="EXECUTION_INTENT", target_identity="db-stage-01",
+                payload_digest="sha256:invalid",
+            )
 
     def test_unexpected_ack_object_fails_closed(self):
         with self.assertRaises(TrustUnavailable):
