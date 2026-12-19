@@ -52,6 +52,16 @@ class ExecutionGateTests(unittest.TestCase):
         with self.assertRaises(GateError):
             binding(current_user="other_role").validate()
 
+    def test_backend_pid_must_be_a_positive_integer_not_bool(self):
+        for invalid_pid in (None, "321", True, 0, -1):
+            with self.subTest(backend_pid=invalid_pid):
+                with self.assertRaises(GateError):
+                    binding(backend_pid=invalid_pid).validate()
+
+    def test_acknowledgement_ids_reject_surrounding_whitespace(self):
+        with self.assertRaises(GateError):
+            ready_to_intent().intent_acknowledged(" intent-event ")
+
     def test_intent_ack_precedes_transaction_and_started_ack_precedes_lock(self):
         gate = ready_to_intent().intent_acknowledged("intent-event-1")
         with self.assertRaises(GateError):
