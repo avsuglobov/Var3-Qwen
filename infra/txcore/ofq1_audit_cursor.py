@@ -13,6 +13,7 @@ from ofq1_trust_contracts import (
     SequencedAuditAcknowledgement, TrustUnavailable, TrustedKeyRegistry,
     _canonical_json_bytes, _parse_utc, _require_sha256_digest, _require_token,
     _trusted_key, _verify_ed25519, audit_ack_event_digest,
+    verify_sequenced_audit_ack,
 )
 
 
@@ -177,13 +178,24 @@ def advance_cursor_once(
     store: AuditCursorStore, cursor: SignedAuditCursor,
     ack: SequencedAuditAcknowledgement, *, stream_id: str,
     target_identity: str, expected_signer_identity: str,
-    key_registry: TrustedKeyRegistry, now, idempotency_key: str,
+    key_registry: TrustedKeyRegistry, ack_key_registry: TrustedKeyRegistry,
+    ack_signer_identity: str, expected_event_type: str, correlation_id: str,
+    payload_digest: str, now, idempotency_key: str,
 ) -> int:
-    """Attempt one CAS transition; never retry an ambiguous store outcome."""
+    """Verify cursor and ACK, then attempt one CAS; never retry ambiguity."""
     verify_cursor_ack_pair(
         cursor, ack, stream_id=stream_id, target_identity=target_identity,
         expected_signer_identity=expected_signer_identity,
         key_registry=key_registry, now=now,
+    )
+    verify_sequenced_audit_ack(
+        ack, expected_event_type=expected_event_type,
+        idempotency_key=idempotency_key, correlation_id=correlation_id,
+        target_identity=target_identity, payload_digest=payload_digest,
+        expected_sequence=cursor.sequence + 1,
+        expected_previous_event_digest=cursor.last_event_digest,
+        expected_signer_identity=ack_signer_identity,
+        key_registry=ack_key_registry, now=now,
     )
     _require_token(idempotency_key, "cursor advance idempotency_key", max_length=512)
     try:
