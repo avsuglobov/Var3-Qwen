@@ -49,6 +49,7 @@ class Approval:
     nonce: str
     approver_identity: str
     signature: bytes
+    key_id: str = ""
 
 
 @dataclass(frozen=True)
@@ -172,6 +173,7 @@ def validate_approval(approval: Approval) -> Approval:
     _require_aware_timestamp(approval.expires_at, "approval expires_at")
     _require_token(approval.nonce, "approval nonce", max_length=256)
     _require_token(approval.approver_identity, "approver_identity", max_length=256)
+    _require_token(approval.key_id, "approval key_id", max_length=128)
     if not isinstance(approval.signature, bytes) or not approval.signature:
         raise TrustUnavailable("approval signature must be non-empty bytes")
     return approval
@@ -245,6 +247,7 @@ def approval_signing_bytes(approval: Approval) -> bytes:
         "checksum": approval.checksum,
         "expires_at": _canonical_timestamp(approval.expires_at, "expires_at"),
         "nonce": approval.nonce,
+        "key_id": approval.key_id,
         "operation_id": approval.operation_id,
         "operation_version": approval.operation_version,
         "target_identity": approval.target_identity,
@@ -375,6 +378,51 @@ class Ed25519TargetAttestationVerifier:
 class DenyTargetAttestationVerifier:
     def verify(self, session: BackendSession, attestation: TargetAttestation) -> str:
         raise TrustUnavailable("no production target-attestation verifier is configured")
+
+
+
+class Ed25519ApprovalVerifier:
+    """Verify one operation-bound approval and consume its nonce atomically."""
+    def __init__(self, *, key_registry, nonce_store, clock=None, max_future_expiry_seconds: int = 300):
+        from datetime import datetime, timezone
+        if type(max_future_expiry_seconds) is not int or max_future_expiry_seconds <= 0:
+            raise TrustUnavailable("approval expiry limit must be a positive integer")
+        if not isinstance(key_registry, TrustedKeyRegistry) or not isinstance(nonce_store, AtomicNonceStore):
+            raise TrustUnavailable("trusted key registry and durable nonce store are required")
+        self._keys, self._nonces = key_registry, nonce_store
+        self._clock = clock or (lambda: datetime.now(timezone.utc))
+        self._max_future = max_future_expiry_seconds
+
+    def consume_once(self, approval: Approval, *, operation_id: str, operation_version: str,
+                     target_identity: str, checksum: str) -> str:
+        from datetime import timezone
+        validate_approval(approval)
+        for value, field, limit in ((operation_id, "expected operation_id", 512),
+            (operation_version, "expected operation_version", 128),
+            (target_identity, "expected target_identity", 512),
+            (checksum, "expected checksum", 80)):
+            _require_token(value, field, max_length=limit)
+        if (approval.operation_id, approval.operation_version, approval.target_identity, approval.checksum) != (
+            operation_id, operation_version, target_identity, checksum):
+            raise TrustUnavailable("approval does not authorize this exact operation")
+        now = self._clock()
+        if not hasattr(now, "tzinfo") or now.tzinfo is None or now.utcoffset() is None:
+            raise TrustUnavailable("verifier clock must be timezone-aware")
+        now = now.astimezone(timezone.utc)
+        expires = _parse_utc(approval.expires_at, "approval expires_at")
+        if expires <= now or (expires - now).total_seconds() > self._max_future:
+            raise TrustUnavailable("approval is expired or exceeds the permitted validity window")
+        key = _trusted_key(self._keys, approval.key_id, "corrective-approval", now)
+        if key.principal_identity != approval.approver_identity:
+            raise TrustUnavailable("approval signer does not match the declared approver")
+        _verify_ed25519(key.public_key, approval.signature, approval_signing_bytes(approval))
+        try:
+            receipt = self._nonces.reserve_once(
+                namespace="ofq1:corrective-approval:" + key.key_id,
+                nonce=approval.nonce, expires_at=approval.expires_at)
+        except Exception as exc:
+            raise TrustUnavailable("approval nonce reservation failed or approval was replayed") from exc
+        return _require_token(receipt, "approval reservation receipt", max_length=256)
 
 
 class DenyApprovalVerifier:
