@@ -20,6 +20,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Install cryptographic contract dependency
+        run: python -m pip install "cryptography==45.0.7"
       - name: Compile FOUND ACK cursor orchestration
         run: python -m py_compile infra/txcore/ofq1_trust_contracts.py infra/txcore/ofq1_audit_provider_recovery.py infra/txcore/ofq1_audit_cursor.py infra/txcore/ofq1_found_ack_recovery.py infra/txcore/ofq1_found_ack_cursor_recovery.py infra/txcore/ofq1_found_ack_cursor_orchestration.py infra/txcore/ofq1_found_ack_cursor_orchestration_tests.py
       - name: Run orchestration tests
