@@ -38,7 +38,20 @@ def first_run_collection_503(row):
     if str(row.get("env", "")) != "D" or str(row.get("state", "")) != "first-run":
         return False
     paths = snapshot_503_paths(row)
-    return bool(paths) and all(p.startswith("/api/collections/") for p in paths)
+    # На первом экране до bootstrap все бизнес API закрыты fail-closed через guardApi.
+    # Разрешаем только известные маршруты, реально вызванные этим экраном; неизвестный
+    # путь оставляет predicate false и сохраняет 503 в findings.
+    known_guarded = {
+        "/api/integrations/runs",
+        "/api/company-profile",
+        "/api/events",
+        "/api/auth/users",
+        "/api/reference/channels",
+    }
+    return bool(paths) and all(
+        p.startswith("/api/collections/") or p in known_guarded
+        for p in paths
+    )
 
 # Ожидаемые HTTP-ответы подавляются только в конкретных тестовых сценариях.
 # 401 в демо-среде A не маскируем: после реального входа это потенциальная ошибка продукта.
