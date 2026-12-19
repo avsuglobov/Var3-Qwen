@@ -1,0 +1,3 @@
+def demote_expected(r):
+    r["console"] = [c for c in (r.get("console") or []) if not expected_http(c, r)]
+    r["failed"] = [f for f in (r.get("failed") or []) if not expected_http(f, r)]
