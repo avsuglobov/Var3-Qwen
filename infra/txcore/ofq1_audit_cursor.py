@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from typing import Protocol, runtime_checkable
 
 from ofq1_trust_contracts import (
-    SequencedAuditAcknowledgement, TrustUnavailable, TrustedKeyRegistry,
+    SequencedAuditAcknowledgement, TrustUnavailable, TrustedEd25519Key, TrustedKeyRegistry,
     _canonical_json_bytes, _parse_utc, _require_sha256_digest, _require_token,
     _trusted_key, _verify_ed25519, audit_ack_event_digest,
     verify_sequenced_audit_ack,
