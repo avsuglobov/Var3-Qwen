@@ -335,3 +335,16 @@ Added deterministic helpers for the external audit boundary:
 This closes a caller-side canonicalization gap in the audit contract; it does not prove that an external provider persisted the same payload, enforced uniqueness, authenticated acknowledgements, or maintained durable/tamper-evident storage. Provider implementation and independent review remain mandatory. These helpers are not connected to an execution entrypoint.
 
 No database connection or mutation, SQL/DDL, journal bootstrap, role/grant/ownership change, staging/production action, merge or W-1/W-2.1.1a modification was performed. CI must be checked against the exact resulting HEAD; no local test execution is claimed.
+
+
+## Increment 17 — bounded and unambiguous external-audit payloads
+
+Hardened caller-side canonical audit payload validation before hashing:
+- only plain JSON data types are accepted; custom mapping/list subclasses, tuples and other coercible Python objects are rejected;
+- object keys must be strings, preventing JSON key coercion and ambiguous representations;
+- nesting depth, total item count, individual string/key lengths and final encoded payload size are bounded;
+- non-finite floating-point values remain rejected.
+
+Added adversarial tests for non-string keys, custom mapping subclasses, tuples, excessive nesting, item count, string length and encoded size. Canonical ordering and stable digest behavior remain unchanged for valid JSON payloads.
+
+This is input-shape and resource-boundary hardening only. It does not authenticate payload origin, provide immutable storage, prove provider-side digest recomputation, or implement an external audit provider. No execution entrypoint, database, SQL/DDL, role/grant/ownership, staging/production or merge operation was added. CI must be checked against the exact resulting branch HEAD; no local test execution is claimed.
