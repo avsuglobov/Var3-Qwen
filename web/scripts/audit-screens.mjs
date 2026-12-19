@@ -50,9 +50,9 @@ async function startServer({ setupCode = false } = {}) {
   serverLog = [];
   // Аудит всегда использует собственный каталог web/.data: окружение CI не должно
   // подменять его внешним/сохранённым AIWS_DATA_DIR, иначе «чистая установка» не чистая.
-  // Для чистой установки open-mode обязан быть выключен: иначе auth/status
-  // вернёт mode=open раньше, чем AuthGate сможет показать форму bootstrap.
-  const env = { ...process.env, NEXT_TELEMETRY_DISABLED: "1", PORT: String(PORT), AIWS_DEBUG: "1", AIWS_ALLOW_OPEN_MODE: setupCode ? "0" : "1", AIWS_MASTER_KEY: AUDIT_MASTER_KEY, AIWS_DATA_DIR: path.join(ROOT, ".data") };
+  // Open-mode выключен во всех средах: аудит должен проверять реальные cookie-сессии,
+  // а не обходить AuthGate. После bootstrap adminSession входит через UI.
+  const env = { ...process.env, NEXT_TELEMETRY_DISABLED: "1", PORT: String(PORT), AIWS_DEBUG: "1", AIWS_ALLOW_OPEN_MODE: "0", AIWS_MASTER_KEY: AUDIT_MASTER_KEY, AIWS_DATA_DIR: path.join(ROOT, ".data") };
   env.AIWS_REQUIRE_SETUP_CODE = setupCode ? "1" : "0";
   const child = spawn(process.execPath, [createRequire(path.join(ROOT, "package.json")).resolve("next/dist/bin/next"), "start", "-p", String(PORT)], { stdio: ["ignore", "pipe", "pipe"], env, cwd: ROOT });
   server = child;
