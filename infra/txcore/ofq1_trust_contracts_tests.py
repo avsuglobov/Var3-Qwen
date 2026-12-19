@@ -21,6 +21,9 @@ from ofq1_trust_contracts import (
     validate_target_attestation,
     validate_approval,
     validate_journal_evidence,
+    backend_binding_digest,
+    target_attestation_signing_bytes,
+    approval_signing_bytes,
 )
 
 
@@ -195,6 +198,71 @@ class TrustEvidenceShapeValidationTests(unittest.TestCase):
         ):
             with self.subTest(validator=validator.__name__), self.assertRaises(TrustUnavailable):
                 validator(None)
+
+
+class CanonicalSigningEnvelopeTests(unittest.TestCase):
+    def setUp(self):
+        self.session = BackendSession(
+            "aiws", "ofq1_runner", "ofq1_runner", 42,
+            "2026-12-19T02:00:00+00:00", "2026-12-19T01:00:00Z",
+        )
+        self.attestation = TargetAttestation(
+            "att-1", "db-stage-01", "sha256:binding",
+            "2026-12-19T02:00:00Z", "2026-12-19T02:05:00+00:00",
+            "nonce-1", b"signature", "key-1",
+        )
+        self.approval = Approval(
+            "approval-1", "ofq1-index", "1", "db-stage-01",
+            "sha256:" + "a" * 64, "2026-12-19T02:05:00Z",
+            "nonce-2", "security-approver", b"signature",
+        )
+
+    def test_backend_binding_is_stable_across_equivalent_timezone_notation(self):
+        first = backend_binding_digest(self.session)
+        equivalent = BackendSession(
+            "aiws", "ofq1_runner", "ofq1_runner", 42,
+            "2026-12-19T05:00:00+03:00", "2026-12-19T01:00:00+00:00",
+        )
+        self.assertEqual(first, backend_binding_digest(equivalent))
+        changed = BackendSession(
+            "aiws", "ofq1_runner", "ofq1_runner", 43,
+            self.session.backend_started_at, self.session.server_started_at,
+        )
+        self.assertNotEqual(first, backend_binding_digest(changed))
+
+    def test_target_attestation_signing_bytes_are_deterministic_and_domain_separated(self):
+        first = target_attestation_signing_bytes(self.attestation)
+        self.assertEqual(first, target_attestation_signing_bytes(self.attestation))
+        self.assertIn(b"OFQ1_TARGET_ATTESTATION", first)
+        changed = TargetAttestation(
+            "att-1", "db-stage-02", "sha256:binding",
+            self.attestation.issued_at, self.attestation.expires_at,
+            self.attestation.nonce, b"different-signature", "key-1",
+        )
+        self.assertNotEqual(first, target_attestation_signing_bytes(changed))
+
+    def test_approval_signing_bytes_bind_all_authorization_dimensions(self):
+        first = approval_signing_bytes(self.approval)
+        self.assertIn(b"OFQ1_CORRECTIVE_APPROVAL", first)
+        changed = Approval(
+            self.approval.approval_id, self.approval.operation_id,
+            self.approval.operation_version, self.approval.target_identity,
+            "sha256:" + "b" * 64, self.approval.expires_at,
+            self.approval.nonce, self.approval.approver_identity, b"signature",
+        )
+        self.assertNotEqual(first, approval_signing_bytes(changed))
+
+    def test_signing_envelopes_normalize_timezone_and_ignore_signature_bytes(self):
+        changed_signature_only = TargetAttestation(
+            self.attestation.attestation_id, self.attestation.target_identity,
+            self.attestation.backend_binding_digest, "2026-12-19T05:00:00+03:00",
+            "2026-12-19T02:05:00Z", self.attestation.nonce, b"other-signature",
+            self.attestation.key_id,
+        )
+        self.assertEqual(
+            target_attestation_signing_bytes(self.attestation),
+            target_attestation_signing_bytes(changed_signature_only),
+        )
 
 
 if __name__ == "__main__":
