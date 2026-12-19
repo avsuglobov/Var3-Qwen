@@ -353,11 +353,18 @@ class Ed25519TargetAttestationVerifierTests(unittest.TestCase):
 
 
 class Ed25519ApprovalVerifierTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+        from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+        cls.private = Ed25519PrivateKey.generate()
+        cls.public = cls.private.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
+
     def setUp(self):
         from datetime import datetime, timezone
         self.now = datetime(2026, 12, 19, 2, 1, tzinfo=timezone.utc)
-        private = Ed25519TargetAttestationVerifierTests.private
-        public = Ed25519TargetAttestationVerifierTests.public
+        private = self.private
+        public = self.public
         unsigned = Approval("approval-1", "ofq1-index", "1", "db-stage-01",
             "sha256:" + "a" * 64, "2026-12-19T02:03:00Z", "approval-nonce-1",
             "security-approver", b"placeholder", "approval-key-1")
@@ -392,7 +399,7 @@ class Ed25519ApprovalVerifierTests(unittest.TestCase):
 
     def test_wrong_signer_and_invalid_signature_are_rejected(self):
         wrong = TrustedEd25519Key("approval-key-1", "corrective-approval",
-            Ed25519TargetAttestationVerifierTests.public, "other-approver",
+            self.public, "other-approver",
             "2026-12-18T00:00:00Z", "2026-12-20T00:00:00Z")
         verifier = Ed25519ApprovalVerifier(key_registry=_TestKeyRegistry(wrong),
             nonce_store=_TestAtomicNonceStore(), clock=lambda: self.now)
