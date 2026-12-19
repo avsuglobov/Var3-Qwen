@@ -24,7 +24,7 @@ SELECT current_database(),
        session_user,
        current_user,
        pg_catalog.pg_backend_pid(),
-       current_setting('server_version_num')::integer,
+       pg_catalog.current_setting('server_version_num')::integer,
        pg_catalog.pg_postmaster_start_time(),
        (SELECT backend_start
           FROM pg_catalog.pg_stat_activity
@@ -62,8 +62,8 @@ SELECT ns.nspname,
        i.indnkeyatts,
        pg_catalog.pg_get_indexdef(i.indexrelid, 1, true)
   FROM pg_catalog.pg_index i
-  JOIN pg_class idx ON idx.oid = i.indexrelid
-  JOIN pg_class tbl ON tbl.oid = i.indrelid
+  JOIN pg_catalog.pg_class idx ON idx.oid = i.indexrelid
+  JOIN pg_catalog.pg_class tbl ON tbl.oid = i.indrelid
   JOIN pg_catalog.pg_namespace ns ON ns.oid = tbl.relnamespace
   JOIN pg_catalog.pg_am am ON am.oid = idx.relam
  WHERE ns.nspname = %s
@@ -107,7 +107,7 @@ SELECT a.attname, pg_catalog.format_type(a.atttypid, a.atttypmod), a.attnotnull
 """
 
 SQL_JOURNAL_CONSTRAINTS = """
-SELECT conname, contype, pg_get_constraintdef(oid)
+SELECT conname, contype, pg_catalog.pg_get_constraintdef(oid)
   FROM pg_catalog.pg_constraint
  WHERE conrelid = pg_catalog.to_regclass(%s)
  ORDER BY conname
