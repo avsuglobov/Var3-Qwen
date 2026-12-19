@@ -144,8 +144,11 @@ def require_durable_ack(ack: AuditAcknowledgement, expected_type: str) -> str:
         or not isinstance(ack.event_id, str)
         or not ack.event_id.strip()
         or not isinstance(ack.event_type, str)
-        or not ack.durable
-        or not ack.authenticated
+        or ack.event_id != ack.event_id.strip()
+        or type(ack.durable) is not bool
+        or ack.durable is not True
+        or type(ack.authenticated) is not bool
+        or ack.authenticated is not True
     ):
         raise TrustUnavailable("audit acknowledgement is absent, unauthenticated or non-durable")
     return ack.event_id
