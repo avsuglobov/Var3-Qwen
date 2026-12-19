@@ -322,3 +322,16 @@ Tightened the audit acknowledgement boundary: both the digest supplied by the ca
 Added adversarial tests for malformed expected digests and malformed provider acknowledgements. This closes a representation/validation gap in increment 14; it does not prove that the provider actually hashed the immutable event payload or that the event store is authentic, durable, append-only, tamper-evident, correctly sequenced or retained. Those remain adapter/provider trust obligations and require independent security review.
 
 No provider, database adapter, execution entrypoint, SQL/DDL, journal, role/grant/ownership, staging/production or merge operation was added. CI on the exact new HEAD is required before accepting this increment.
+
+
+## Increment 16 — canonical external-audit event identity
+
+Added deterministic helpers for the external audit boundary:
+
+- `audit_event_payload_digest()` hashes a canonical, domain-separated envelope containing event type, correlation ID, target identity and the complete immutable payload. JSON key ordering is normalized; unsupported values and non-finite numbers fail closed.
+- `audit_event_idempotency_key()` derives a stable versioned key from operation ID/version, event type, target identity and the canonical payload digest. Different event stages or immutable payloads therefore produce different keys, while retries of the same logical event reproduce the same key.
+- Added tests for canonical ordering, metadata/payload substitution, malformed payloads, deterministic retries and event-specific key separation.
+
+This closes a caller-side canonicalization gap in the audit contract; it does not prove that an external provider persisted the same payload, enforced uniqueness, authenticated acknowledgements, or maintained durable/tamper-evident storage. Provider implementation and independent review remain mandatory. These helpers are not connected to an execution entrypoint.
+
+No database connection or mutation, SQL/DDL, journal bootstrap, role/grant/ownership change, staging/production action, merge or W-1/W-2.1.1a modification was performed. CI must be checked against the exact resulting HEAD; no local test execution is claimed.
