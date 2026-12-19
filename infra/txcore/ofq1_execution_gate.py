@@ -54,8 +54,12 @@ class BackendBinding:
         )
         if any(not isinstance(value, str) or not value.strip() for value in values):
             raise GateError("backend binding contains an empty identity field")
-        if self.backend_pid <= 0:
-            raise GateError("backend PID must be positive")
+        if (
+            isinstance(self.backend_pid, bool)
+            or not isinstance(self.backend_pid, int)
+            or self.backend_pid <= 0
+        ):
+            raise GateError("backend PID must be a positive integer")
         if self.session_user != self.current_user:
             raise GateError("role switching is not permitted")
 
@@ -77,6 +81,8 @@ class ExecutionGate:
     def _token(value: str, label: str) -> str:
         if not isinstance(value, str) or not value.strip():
             raise GateError(f"{label} acknowledgement/evidence is required")
+        if value != value.strip():
+            raise GateError(f"{label} must not contain surrounding whitespace")
         return value
 
     def release_verified(self, evidence_id: str) -> "ExecutionGate":
