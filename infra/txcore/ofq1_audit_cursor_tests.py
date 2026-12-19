@@ -55,6 +55,16 @@ class AuditCursorTests(unittest.TestCase):
             expected_signer_identity="audit-cursor-service",
             key_registry=self.registry, now=self.now), expired)
 
+    def test_historical_cursor_accepts_key_expired_after_issuance_if_not_revoked(self):
+        expired = replace(self.cursor, expires_at="2026-12-19T07:59:30Z")
+        expired = replace(expired, signature=self.private.sign(cursor_signing_bytes(expired)))
+        rotated_registry = Registry(replace(self.registry.record,
+            valid_until="2026-12-19T07:59:30Z", revoked=False))
+        self.assertEqual(verify_historical_signed_audit_cursor(expired,
+            stream_id="ofq1-main", target_identity="db-stage-01",
+            expected_signer_identity="audit-cursor-service",
+            key_registry=rotated_registry, now=self.now), expired)
+
     def test_historical_cursor_rejects_revoked_or_not_yet_valid_key(self):
         expired = replace(self.cursor, expires_at="2026-12-19T07:59:30Z")
         expired = replace(expired, signature=self.private.sign(cursor_signing_bytes(expired)))
