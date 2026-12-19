@@ -101,6 +101,7 @@ class Ofq1PreflightTests(unittest.TestCase):
         self.assertEqual(report.status, "STOP")
         self.assertFalse(report.target_identity_verified)
         self.assertFalse(report.execution_permitted)
+        self.assertEqual(report.session.transaction_isolation, "repeatable read")
         self.assertIn("CORRECTIVE_JOURNAL_SCHEMA_CONTRACT_NOT_FINALIZED",
                       report.findings)
         self.assertIn("CORRECTIVE_JOURNAL_OWNER_AND_GRANTS_NOT_VERIFIED",
