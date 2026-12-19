@@ -251,6 +251,127 @@ def approval_signing_bytes(approval: Approval) -> bytes:
     })
 
 
+
+@dataclass(frozen=True)
+class TrustedEd25519Key:
+    key_id: str
+    purpose: str
+    public_key: bytes
+    principal_identity: str
+    valid_from: str
+    valid_until: str
+    revoked: bool = False
+
+
+@runtime_checkable
+class TrustedKeyRegistry(Protocol):
+    def get_key(self, key_id: str) -> TrustedEd25519Key: ...
+
+
+@runtime_checkable
+class AtomicNonceStore(Protocol):
+    """External durable store; reservation must be atomic across workers."""
+    def reserve_once(self, *, namespace: str, nonce: str, expires_at: str) -> str: ...
+
+
+def _parse_utc(value: str, field: str):
+    from datetime import datetime, timezone
+    _require_aware_timestamp(value, field)
+    return datetime.fromisoformat(value.replace("Z", "+00:00")).astimezone(timezone.utc)
+
+
+def _trusted_key(registry, key_id: str, purpose: str, now) -> TrustedEd25519Key:
+    if not isinstance(registry, TrustedKeyRegistry):
+        raise TrustUnavailable("trusted key registry is unavailable")
+    try:
+        record = registry.get_key(key_id)
+    except Exception as exc:
+        raise TrustUnavailable("trusted key lookup failed") from exc
+    if not isinstance(record, TrustedEd25519Key):
+        raise TrustUnavailable("trusted key record has an unexpected type")
+    _require_token(record.key_id, "trusted key_id", max_length=128)
+    _require_token(record.purpose, "trusted key purpose", max_length=64)
+    _require_token(record.principal_identity, "trusted key principal", max_length=256)
+    if record.key_id != key_id or record.purpose != purpose:
+        raise TrustUnavailable("trusted key identity or purpose mismatch")
+    if type(record.revoked) is not bool or record.revoked:
+        raise TrustUnavailable("trusted key is revoked or has invalid revocation state")
+    if not isinstance(record.public_key, bytes) or len(record.public_key) != 32:
+        raise TrustUnavailable("Ed25519 public key must be exactly 32 bytes")
+    start = _parse_utc(record.valid_from, "trusted key valid_from")
+    end = _parse_utc(record.valid_until, "trusted key valid_until")
+    if end <= start or now < start or now >= end:
+        raise TrustUnavailable("trusted key is outside its validity interval")
+    return record
+
+
+def _verify_ed25519(public_key: bytes, signature: bytes, payload: bytes) -> None:
+    try:
+        from cryptography.exceptions import InvalidSignature
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+    except ImportError as exc:
+        raise TrustUnavailable("Ed25519 provider dependency is unavailable") from exc
+    try:
+        Ed25519PublicKey.from_public_bytes(public_key).verify(signature, payload)
+    except (InvalidSignature, ValueError, TypeError) as exc:
+        raise TrustUnavailable("Ed25519 signature verification failed") from exc
+
+
+class Ed25519TargetAttestationVerifier:
+    """Verify target claims; durable replay prevention is delegated externally."""
+    def __init__(self, *, key_registry, nonce_store, clock=None,
+                 max_age_seconds: int = 120, max_lifetime_seconds: int = 300,
+                 allowed_clock_skew_seconds: int = 5):
+        from datetime import datetime, timezone
+        for name, value in (("max_age_seconds", max_age_seconds),
+                            ("max_lifetime_seconds", max_lifetime_seconds),
+                            ("allowed_clock_skew_seconds", allowed_clock_skew_seconds)):
+            if type(value) is not int or value < 0:
+                raise TrustUnavailable(f"{name} must be a non-negative integer")
+        if max_age_seconds == 0 or max_lifetime_seconds == 0:
+            raise TrustUnavailable("attestation age and lifetime limits must be positive")
+        if not isinstance(key_registry, TrustedKeyRegistry):
+            raise TrustUnavailable("trusted key registry is unavailable")
+        if not isinstance(nonce_store, AtomicNonceStore):
+            raise TrustUnavailable("durable atomic nonce store is unavailable")
+        self._keys, self._nonces = key_registry, nonce_store
+        self._clock = clock or (lambda: datetime.now(timezone.utc))
+        self._max_age, self._max_lifetime = max_age_seconds, max_lifetime_seconds
+        self._skew = allowed_clock_skew_seconds
+
+    def verify(self, session: BackendSession, attestation: TargetAttestation) -> str:
+        from datetime import timezone
+        validate_backend_session(session)
+        validate_target_attestation(attestation)
+        now = self._clock()
+        if not hasattr(now, "tzinfo") or now.tzinfo is None or now.utcoffset() is None:
+            raise TrustUnavailable("verifier clock must be timezone-aware")
+        now = now.astimezone(timezone.utc)
+        issued = _parse_utc(attestation.issued_at, "attestation issued_at")
+        expires = _parse_utc(attestation.expires_at, "attestation expires_at")
+        if (issued - now).total_seconds() > self._skew:
+            raise TrustUnavailable("target attestation is not yet valid")
+        if expires <= now or expires <= issued:
+            raise TrustUnavailable("target attestation is expired or has invalid lifetime")
+        if (now - issued).total_seconds() > self._max_age:
+            raise TrustUnavailable("target attestation exceeds maximum age")
+        if (expires - issued).total_seconds() > self._max_lifetime:
+            raise TrustUnavailable("target attestation exceeds maximum lifetime")
+        if attestation.backend_binding_digest != backend_binding_digest(session):
+            raise TrustUnavailable("attestation is not bound to this backend session")
+        key = _trusted_key(self._keys, attestation.key_id, "target-attestation", now)
+        _verify_ed25519(key.public_key, attestation.signature,
+                        target_attestation_signing_bytes(attestation))
+        try:
+            receipt = self._nonces.reserve_once(
+                namespace="ofq1:target-attestation:" + key.key_id,
+                nonce=attestation.nonce, expires_at=attestation.expires_at,
+            )
+        except Exception as exc:
+            raise TrustUnavailable("nonce reservation failed or attestation was replayed") from exc
+        return _require_token(receipt, "nonce reservation receipt", max_length=256)
+
+
 class DenyTargetAttestationVerifier:
     def verify(self, session: BackendSession, attestation: TargetAttestation) -> str:
         raise TrustUnavailable("no production target-attestation verifier is configured")
