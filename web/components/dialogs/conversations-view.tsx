@@ -46,7 +46,7 @@ import { cn } from "@/lib/utils";
  */
 export function ConversationsView() {
   const auth = useAuthStatus();
-  const readOnly = auth.data?.user?.role === "viewer";
+  const readOnly = auth.isPending || auth.data?.user?.role === "viewer";
   const conversations = useConversations();
   const channels = useChannels();
   const agents = useAgents();
