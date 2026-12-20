@@ -8,6 +8,8 @@ name: W-2.1.1a provisioning adapter matrix (PG16/PG17, R-01/R-02)
 on:
   pull_request:
     branches: [main]
+    paths-ignore:
+      - "web/**"
   push:
     branches:
       - "implementation/**"
