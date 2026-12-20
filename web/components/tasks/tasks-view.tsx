@@ -8,7 +8,7 @@ import { TaskList } from "@/components/tasks/task-list";
 import { Button } from "@/components/ui/button";
 
 import { Skeleton } from "@/components/ui/skeleton";
-import { ErrorState } from "@/components/ui/state";
+import { EmptyState, ErrorState } from "@/components/ui/state";
 import { useAuthStatus, useDeleteTask, useToggleTask, useTasks, useUpdateTask } from "@/lib/api/hooks";
 import { TASK_FILTERS, TASK_VIEWS, filterTasks, taskStats, todayISO, type TaskFilter, type TaskView } from "@/lib/selectors/tasks";
 import { cn } from "@/lib/utils";
@@ -124,7 +124,9 @@ export function TasksView() {
         <Kpi label="Просрочено" value={stats.overdue} testId="tasks-kpi-overdue" critical={stats.overdue > 0} />
       </div>
 
-      {view === "board" ? (
+      {view === "board" ? visible.length === 0 ? (
+        <EmptyState title={tasks.length === 0 ? "Задач пока нет" : "Нет задач по выбранному фильтру"} hint={tasks.length === 0 ? "Создайте первую задачу кнопкой «Новая задача»." : filter === "done" ? "Выполненных задач пока нет. Выберите «Все» или «Активные»." : "Все задачи выполнены. Выберите «Все» или «Выполненные»."} />
+      ) : (
         <TaskBoard tasks={visible} onMove={onMove} onToggle={onToggle} readOnly={readOnly} />
       ) : (
         <TaskList tasks={visible} totalCount={tasks.length} filter={filter} today={today} onToggle={onToggle} onDelete={onDelete} readOnly={readOnly} />
