@@ -9,6 +9,7 @@ in subsequent increments after these primitives are covered.
 from __future__ import annotations
 
 import argparse
+import os
 import time
 from dataclasses import dataclass
 from typing import Callable, Optional
@@ -185,10 +186,10 @@ def build_parser() -> argparse.ArgumentParser:
         allow_abbrev=False,
     )
     parser.add_argument("--env", required=True, choices=("dev", "test"))
-    parser.add_argument("--dsn", required=True, help="dev/test provisioning DSN")
-    parser.add_argument("--key-id", required=True)
+    parser.add_argument("--dsn", default=os.environ.get("TX_PROVISION_DSN"), help="dev/test provisioning DSN (default: TX_PROVISION_DSN)")
+    parser.add_argument("--key-id", default=None, help="optional explicit key_id; provision mode may allocate the next free suffix")
     parser.add_argument("--max-ttl", type=int, default=120)
-    parser.add_argument("--keyring-path", required=True)
+    parser.add_argument("--keyring-path", default=None, help="dev keyring path; test mode requires an explicit path for local file delivery")
     parser.add_argument("--operator", default=None)
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--dry-run", action="store_true")
