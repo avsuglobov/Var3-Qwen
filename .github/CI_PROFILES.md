@@ -16,7 +16,7 @@ The UI-only paths excluded from broad backend workflows are:
 - `web/app/(app)/**`, `web/app/pay/**`, and the root UI shell files `layout.tsx`, `page.tsx`, `not-found.tsx`, `icon.svg`
 - `web/lib/i18n/**` and `web/lib/nav*.ts`
 - `web/scripts/audit-*` and `web/scripts/check-hardcoded-colors.mjs`
-- UI suites `web/tests/tokens.test.ts`, `web/tests/overview-selectors.test.ts`, and the shell browser check `web/e2e/shell.check.mjs`
+- UI suites `web/tests/tokens.test.ts`, `web/tests/overview-selectors.test.ts`, `web/tests/qrcode.test.ts`, and the shell browser check `web/e2e/shell.check.mjs`
 - UI styling configuration `web/tailwind.config.*` and `web/postcss.config.*`
 - The two UI workflow definitions themselves.
 
@@ -25,8 +25,10 @@ The UI-only paths excluded from broad backend workflows are:
 Some UI-adjacent files remain intentionally outside the backend exclusions because they execute on the server or affect runtime behavior:
 
 - `web/instrumentation.ts` — server startup instrumentation used by the audit harness.
-- `web/lib/server/billing/qrcode.ts` — server-side QR SVG generation.
-- `web/package.json` and `web/package-lock.json` — dependency and script manifests.
+- `web/lib/server/billing/qrcode.ts` — server-side QR SVG generation; its focused unit test also runs in UI CI.
+- `web/package-lock.json` — dependency lockfile; dependency changes continue to trigger backend quality checks.
+
+`web/package.json` alone is treated as UI-only because this branch changes the audit script entry; UI CI still runs `npm ci`, lint, tests, and build. A package-lock change is not excluded.
 
 When these files change, the relevant backend/quality workflows may run alongside the UI workflows. This is intentional: the UI-only filter must not hide server-side regressions.
 
