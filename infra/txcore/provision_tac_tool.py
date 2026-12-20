@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
-"""W-2.1.1b provisioning tool — fail-closed timeout/configuration foundation.
+"""W-2.1.1b provisioning tool — fail-closed configuration and preflight primitives.
 
-This module deliberately does not alter the accepted W-2.1.1a adapter.
-All timeout values are explicit CLI inputs in seconds; no defaults or numeric
-upper bounds are invented. The full provisioning/delivery pipeline is added
-in subsequent increments after these primitives are covered.
+The accepted W-2.1.1a adapter is deliberately left unchanged. This increment
+validates CLI/D-02 inputs and the local delivery directory only; it does not
+provision database keys or publish a keyring.
 """
 from __future__ import annotations
 
@@ -345,10 +344,7 @@ def probe_delivery_directory(directory: Path) -> None:
                 candidate.unlink()
             except FileNotFoundError:
                 pass
-        try:
-            _fsync_directory(directory)
-        except OSError:
-            pass
+        _fsync_directory(directory)
 
 
 def build_parser() -> argparse.ArgumentParser:
