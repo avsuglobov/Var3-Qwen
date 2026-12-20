@@ -359,6 +359,99 @@ def check_tool_behaviour(dsn, label, checks, work):
     checks.add(f"{label} PB-09 safe unavailable-DB protocol",
                True, not re.search(r"\\b[0-9a-fA-F]{64}\\b", p.stdout + p.stderr))
 
+    # PB-10: after retiring the first row, retry the same key_id. The
+    # adapter must reach INSERT (23505), roll back, preserve delivery, and
+    # release the advisory lock.
+    with psycopg.connect(dsn, autocommit=True) as conn:
+        retire_all(conn)
+    before_duplicate_keyring = keyring.read_bytes()
+    duplicate = run_tool(dsn, "test", first, keyring)
+    with psycopg.connect(dsn, autocommit=True) as conn:
+        duplicate_rows = conn.execute(
+            "SELECT count(*) FROM app.actor_context_keys WHERE key_id=%s",
+            (first,)).fetchone()[0]
+        duplicate_active = active_count(conn)
+        duplicate_locks = conn.execute(
+            "SELECT count(*) FROM pg_locks WHERE classid=%s",
+            (tool.LOCK_CLASSID,)).fetchone()[0]
+    checks.add(f"{label} PB-10 duplicate key_id INSERT rolls back",
+               (1, 1, 0, 0, True),
+               (duplicate.returncode, duplicate_rows, duplicate_active,
+                duplicate_locks, keyring.read_bytes() == before_duplicate_keyring))
+    checks.add(f"{label} PB-10 duplicate failure protocol is secret-safe",
+               True, not re.search(r"\\b[0-9a-fA-F]{64}\\b",
+                                   duplicate.stdout + duplicate.stderr))
+
+    # PB-10 CHECK violation: inject a DB-level invalid TTL INSERT after the
+    # cooperative lock has been acquired; PostgreSQL must reject and roll back.
+    check_id = month_key("test", 901)
+    check_code = r"""
+import sys, psycopg
+sys.path.insert(0, sys.argv[1])
+import provision_tac_tool as tool
+def invalid_check_insert(dsn, key_id, secret, ttl):
+    with psycopg.connect(dsn) as conn:
+        conn.execute(
+            "INSERT INTO app.actor_context_keys "
+            "(key_id, secret, max_ttl_seconds, enabled) VALUES (%s, %s, 0, true)",
+            (key_id, bytes(secret)))
+tool.provision = invalid_check_insert
+raise SystemExit(tool.main(["--env", "test", "--dsn", sys.argv[2],
+                            "--key-id", sys.argv[3], "--keyring-path", sys.argv[4]]))
+"""
+    check_proc = subprocess.run(
+        [sys.executable, "-c", check_code, str(HERE), dsn, check_id, str(keyring)],
+        capture_output=True, text=True, timeout=90, cwd=str(HERE))
+    with psycopg.connect(dsn, autocommit=True) as conn:
+        check_rows = conn.execute(
+            "SELECT count(*) FROM app.actor_context_keys WHERE key_id=%s",
+            (check_id,)).fetchone()[0]
+        check_active = active_count(conn)
+        check_locks = conn.execute(
+            "SELECT count(*) FROM pg_locks WHERE classid=%s",
+            (tool.LOCK_CLASSID,)).fetchone()[0]
+    checks.add(f"{label} PB-10 CHECK violation rolls back and releases lock",
+               (1, 0, 0, 0), (check_proc.returncode, check_rows, check_active, check_locks))
+    checks.add(f"{label} PB-10 CHECK failure protocol is secret-safe",
+               True, not re.search(r"\\b[0-9a-fA-F]{64}\\b",
+                                   check_proc.stdout + check_proc.stderr))
+
+    # PB-12: the adapter commit succeeds, then the delivery adapter fails.
+    # The tool must disclose the orphaned key_id and safe recovery direction.
+    orphan_id = month_key("test", 902)
+    orphan_code = r"""
+import sys
+sys.path.insert(0, sys.argv[1])
+import provision_tac_tool as tool
+def fail_delivery(path, key_id, secret, ttl):
+    raise tool.ToolError("delivery-tmp", "injected delivery failure")
+tool.deliver = fail_delivery
+raise SystemExit(tool.main(["--env", "test", "--dsn", sys.argv[2],
+                            "--key-id", sys.argv[3], "--keyring-path", sys.argv[4]]))
+"""
+    before_orphan_keyring = keyring.read_bytes()
+    orphan_proc = subprocess.run(
+        [sys.executable, "-c", orphan_code, str(HERE), dsn, orphan_id, str(keyring)],
+        capture_output=True, text=True, timeout=90, cwd=str(HERE))
+    with psycopg.connect(dsn, autocommit=True) as conn:
+        orphan_rows = conn.execute(
+            "SELECT count(*) FROM app.actor_context_keys WHERE key_id=%s AND enabled",
+            (orphan_id,)).fetchone()[0]
+        orphan_active = active_count(conn)
+        orphan_locks = conn.execute(
+            "SELECT count(*) FROM pg_locks WHERE classid=%s",
+            (tool.LOCK_CLASSID,)).fetchone()[0]
+        retire_all(conn)
+    orphan_output = orphan_proc.stdout + orphan_proc.stderr
+    checks.add(f"{label} PB-12 post-commit delivery failure leaves one documented orphan",
+               (1, 1, 1, 0, True, True),
+               (orphan_proc.returncode, orphan_rows, orphan_active, orphan_locks,
+                keyring.read_bytes() == before_orphan_keyring,
+                f"key_id={orphan_id}" in orphan_output and
+                "recovery=retire-key-in-W-2.1.1d-or-dispose-ephemeral-db" in orphan_output))
+    checks.add(f"{label} PB-12 orphan protocol is secret-safe",
+               True, not re.search(r"\\b[0-9a-fA-F]{64}\\b", orphan_output))
+
     # A second cooperative provisioning request must fail before INSERT.
     second = month_key("test", 2)
     p = run_tool(dsn, "test", second, keyring)
