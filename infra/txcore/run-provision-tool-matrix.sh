@@ -12,7 +12,7 @@ SELFTEST=0
 usage() { echo "usage: run-provision-tool-matrix.sh [--only 16|17] [--selftest-guard] [outdir]"; }
 while [ "$#" -gt 0 ]; do
   case "$1" in
-    --only) ONLY="\${2:-}"; shift 2 ;;
+    --only) ONLY="${2:-}"; shift 2 ;;
     --selftest-guard) SELFTEST=1; shift ;;
     -h|--help) usage; exit 0 ;;
     *) OUTDIR="$1"; shift ;;
@@ -29,14 +29,14 @@ if [ "$SELFTEST" = 1 ]; then
 fi
 ARGS=(--hold)
 [ -n "$ONLY" ] && ARGS+=(--only "$ONLY")
-coproc HOLDPROC { bash "$BASE" "\${ARGS[@]}"; }
-HOLD_IN="\${HOLDPROC[1]}"
-HOLD_OUT="\${HOLDPROC[0]}"
+coproc HOLDPROC { bash "$BASE" "${ARGS[@]}"; }
+HOLD_IN="${HOLDPROC[1]}"
+HOLD_OUT="${HOLDPROC[0]}"
 HOLD_PID="$HOLDPROC_PID"
 RUN_ID="" RUN_ROOT="" REQ="" DSN16="" DSN17=""
 READY=0
 cleanup_hold() {
-  if [ -n "\${HOLD_IN:-}" ] && kill -0 "$HOLD_PID" 2>/dev/null; then
+  if [ -n "${HOLD_IN:-}" ] && kill -0 "$HOLD_PID" 2>/dev/null; then
     printf 'quit\n' >&"$HOLD_IN" 2>/dev/null || true
     wait "$HOLD_PID" 2>/dev/null || true
   fi
@@ -45,11 +45,11 @@ trap cleanup_hold EXIT INT TERM
 while IFS= read -r line <&"$HOLD_OUT"; do
   printf '%s\n' "$line" | tee -a "$OUTDIR/driver.log"
   case "$line" in
-    RUN_ID=*) RUN_ID="\${line#RUN_ID=}" ;;
-    RUN_ROOT=*) RUN_ROOT="\${line#RUN_ROOT=}" ;;
-    REQ=*) REQ="\${line#REQ=}" ;;
-    DSN16=*) DSN16="\${line#DSN16=}" ;;
-    DSN17=*) DSN17="\${line#DSN17=}" ;;
+    RUN_ID=*) RUN_ID="${line#RUN_ID=}" ;;
+    RUN_ROOT=*) RUN_ROOT="${line#RUN_ROOT=}" ;;
+    REQ=*) REQ="${line#REQ=}" ;;
+    DSN16=*) DSN16="${line#DSN16=}" ;;
+    DSN17=*) DSN17="${line#DSN17=}" ;;
     READY) READY=1; break ;;
   esac
 done
@@ -61,7 +61,7 @@ CMD=(python3 "$HERE/provision_tac_tool_tests.py" --run-id "$RUN_ID" --expected-d
 [ -n "$DSN16" ] && CMD+=(--pg16-dsn "$DSN16")
 [ -n "$DSN17" ] && CMD+=(--pg17-dsn "$DSN17")
 RC=0
-"\${CMD[@]}" 2>&1 | tee "$OUTDIR/provision-tool-suite-$RUN_ID.log" || RC=$?
+"${CMD[@]}" 2>&1 | tee "$OUTDIR/provision-tool-suite-$RUN_ID.log" || RC=$?
 if grep -R -Eiq '(^|[^0-9a-fA-F])[0-9a-fA-F]{64}([^0-9a-fA-F]|$)' "$OUTDIR"; then
   echo "FAIL: HYG scan found a 64-hex token in test artifacts" >&2
   RC=1
