@@ -106,21 +106,24 @@ jobs:
         working-directory: web
         run: npm run build
 
-      - name: Проверить fail-closed запуск без TAC keyring
+      - name: Проверить fail-closed запуск с недоступным TAC keyring
         working-directory: web
         shell: bash
         run: |
           set -euo pipefail
           log_file="$RUNNER_TEMP/tac-keyring-missing.log"
+          missing_keyring="$RUNNER_TEMP/does-not-exist/tac.keyring.json"
           set +e
-          timeout 30s env -u AIWS_TAC_KEYRING_PATH -u AIWS_TAC_ENV npm start >"$log_file" 2>&1
+          timeout 30s env AIWS_TAC_KEYRING_PATH="$missing_keyring" AIWS_TAC_ENV=test npm start >"$log_file" 2>&1
           status=$?
           set -e
           if [[ "$status" -eq 0 || "$status" -eq 124 ]]; then
-            echo "Next.js unexpectedly stayed running without a TAC keyring"
+            cat "$log_file"
+            echo "Next.js unexpectedly stayed running with an unavailable TAC keyring"
             exit 1
           fi
           if ! grep -q "TAC keyring rejected" "$log_file"; then
+            cat "$log_file"
             echo "Next.js failed for an unexpected reason; fail-closed keyring guard was not observed"
             exit 1
           fi
