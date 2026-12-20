@@ -34,6 +34,7 @@ export function TasksView() {
   const [createOpen, setCreateOpen] = useState(false);
   const [feedback, setFeedback] = useState<{ text: string; kind: "status" | "alert" }>({ text: "", kind: "status" });
 
+  // R6, блок B: кнопка «Создать» сайдбара — /tasks?create=task открывает существующую модалку «Новая задача».
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get("create") === "task") setCreateOpen(true);
   }, []);
@@ -145,6 +146,7 @@ export function TasksView() {
 
 function Kpi({ label, value, testId, critical }: { label: string; value: number; testId: string; critical?: boolean }) {
   return (
+    // Без карточки (правка приёмки п.4): число прямо на фоне, как у KPI «Обзора».
     <div className="flex min-w-0 flex-col">
       <div className="section-label inline-flex items-center gap-1.5">
         {label}
@@ -175,15 +177,28 @@ function Header({
   onCreate: () => void;
 }) {
   return (
+    // Правка приёмки (п.2): шапка раздела одна — на странице; здесь только тулбар действий.
     <div className="flex min-w-0 flex-wrap items-center gap-2">
-      {canWrite ? (
-        <Button onClick={onCreate} data-testid="tasks-create-btn">
-          <Plus aria-hidden />
-          Новая задача
-        </Button>
-      ) : null}
-      <Segmented group="Вид раздела" active={view} items={TASK_VIEWS} onChange={(v) => onViewChange(v as TaskView)} testId="tasks-view" />
-      <Segmented group="Фильтр задач" active={filter} items={TASK_FILTERS} onChange={(f) => onFilterChange(f as TaskFilter)} testId="tasks-filter" />
+        {canWrite ? (
+          <Button onClick={onCreate} data-testid="tasks-create-btn">
+            <Plus aria-hidden />
+            Новая задача
+          </Button>
+        ) : null}
+        <Segmented
+          group="Вид раздела"
+          active={view}
+          items={TASK_VIEWS}
+          onChange={(v) => onViewChange(v as TaskView)}
+          testId="tasks-view"
+        />
+        <Segmented
+          group="Фильтр задач"
+          active={filter}
+          items={TASK_FILTERS}
+          onChange={(f) => onFilterChange(f as TaskFilter)}
+          testId="tasks-filter"
+        />
     </div>
   );
 }
