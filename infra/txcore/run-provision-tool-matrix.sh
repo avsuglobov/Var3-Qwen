@@ -44,7 +44,9 @@ cleanup_hold() {
 }
 trap cleanup_hold EXIT INT TERM
 while IFS= read -r line <&"$HOLD_OUT"; do
-  printf '%s\n' "$line" | tee -a "$OUTDIR/driver.log"
+  # Migration runner emits SHA-256 file checksums; redact 64-hex values in
+  # retained logs so the artifact scanner can reserve that pattern for secrets.
+  printf '%s\n' "$line" | sed -E 's/\b[0-9a-fA-F]{64}\b/[sha256-redacted]/g' | tee -a "$OUTDIR/driver.log"
   case "$line" in
     RUN_ID=*) RUN_ID="${line#RUN_ID=}" ;;
     RUN_ROOT=*) RUN_ROOT="${line#RUN_ROOT=}" ;;
