@@ -459,6 +459,10 @@ def recover_delivery(final_path: Path, *, expected_uid: Optional[int] = None) ->
                 backup.unlink()
                 action = "cleanup"
             else:
+                # Never replace the current path with an untrusted recovery
+                # artifact. Validate the backup itself (including lstat type,
+                # owner, mode and document shape) before the atomic restore.
+                _validate_keyring_file(backup, expected_uid=uid)
                 os.replace(backup, final_path)
                 _fsync_directory(directory)
                 _validate_keyring_file(final_path, expected_uid=uid)
