@@ -181,3 +181,17 @@ This contract does not authorize:
 - deployment or use of a mutating runner.
 
 **Current disposition: design contract proposed; independent security acceptance and all implementation/platform gates remain open.**
+
+
+## 13. Historical repository integration — B-08.3 reconciliation (2026-12-20)
+
+The repository history records the limited OFQ-1 increments in PRs #80–#102 as merged into `main`. The checked GitHub PR metadata identifies the repository owner account `avsuglobov` as the merger. PR #80 explicitly states that it does not request or authorize merge. The repository materials reviewed for this reconciliation did not establish a separate prior written merge authorization; an out-of-band owner decision cannot be ruled out.
+
+This section records historical integration only. It does not change the gate states above and does not convert merged code, passing CI, owner merge activity or documentation completion into independent security acceptance.
+
+- G1 remains OPEN pending a reviewer-authored independent security report.
+- G2 remains NOT IMPLEMENTED / not accepted as a production implementation; the merged helpers and pure gates are not a mutating executor or concrete production trust-service stack.
+- G4 remains NOT AUTHORIZED.
+- No corrective SQL/DDL, journal bootstrap/repair, live database operation, staging/production provisioning or deployment is authorized by this historical reconciliation.
+
+Further implementation and any operational action require separate, explicit owner authorization after the applicable design, independent review and test gates.
