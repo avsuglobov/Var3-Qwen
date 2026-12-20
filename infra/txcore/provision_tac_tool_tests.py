@@ -406,7 +406,7 @@ def check_tool_behaviour(dsn, label, checks, work):
                (duplicate.returncode, duplicate_rows, duplicate_active,
                 duplicate_locks, keyring.read_bytes() == before_duplicate_keyring))
     checks.add(f"{label} PB-10 duplicate failure protocol is secret-safe",
-               True, not re.search(r"\\b[0-9a-fA-F]{64}\\b",
+               True, not re.search(r"\b[0-9a-fA-F]{64}\b",
                                    duplicate.stdout + duplicate.stderr))
 
     # PB-10 CHECK violation: inject a DB-level invalid TTL INSERT after the
@@ -440,7 +440,7 @@ raise SystemExit(tool.main(["--env", "test", "--dsn", sys.argv[2],
     checks.add(f"{label} PB-10 CHECK violation rolls back and releases lock",
                (1, 0, 0, 0), (check_proc.returncode, check_rows, check_active, check_locks))
     checks.add(f"{label} PB-10 CHECK failure protocol is secret-safe",
-               True, not re.search(r"\\b[0-9a-fA-F]{64}\\b",
+               True, not re.search(r"\b[0-9a-fA-F]{64}\b",
                                    check_proc.stdout + check_proc.stderr))
 
     # PB-12: the adapter commit succeeds, then the delivery adapter fails.
@@ -477,7 +477,7 @@ raise SystemExit(tool.main(["--env", "test", "--dsn", sys.argv[2],
                 f"key_id={orphan_id}" in orphan_output and
                 "recovery=retire-key-in-W-2.1.1d-or-dispose-ephemeral-db" in orphan_output))
     checks.add(f"{label} PB-12 orphan protocol is secret-safe",
-               True, not re.search(r"\\b[0-9a-fA-F]{64}\\b", orphan_output))
+               True, not re.search(r"\b[0-9a-fA-F]{64}\b", orphan_output))
 
     # Reject production before DB activity.
     p = run_tool(dsn, "production", first, keyring)
