@@ -60,7 +60,7 @@ if [ "$READY" != 1 ] || [ -z "$RUN_ID" ] || [ -z "$RUN_ROOT" ] || [ -z "$REQ" ];
   echo "FAIL: reviewed ephemeral-cluster driver did not reach READY" >&2
   exit 1
 fi
-CMD=(python3 "$HERE/provision_tac_tool_tests.py" --run-id "$RUN_ID" --expected-data-root "$RUN_ROOT" --required "$REQ")
+CMD=(python3 "$HERE/provision_tac_tool_tests.py" --run-id "$RUN_ID" --expected-data-root "$RUN_ROOT" --evidence-dir "$OUTDIR" --required "$REQ")
 [ -n "$DSN16" ] && CMD+=(--pg16-dsn "$DSN16")
 [ -n "$DSN17" ] && CMD+=(--pg17-dsn "$DSN17")
 RC=0
