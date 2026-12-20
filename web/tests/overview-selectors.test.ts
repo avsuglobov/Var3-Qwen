@@ -1,4 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { renderToStaticMarkup } from "react-dom/server";
+import { KpiCard } from "@/components/overview/kpi-card";
+import { workspaceSwitchErrorMessage } from "@/components/layout/workspace-switcher";
 import { SEED_DATA } from "@/lib/mock-data/seed";
 import { compareNewestFirst, computeKpis, funnelIsFlat, onboardingProgress, recentJournal } from "@/lib/selectors/overview";
 
@@ -20,8 +23,24 @@ describe("KPI обзора", () => {
     conversations[1]!.mode = "reading";
     expect(computeKpis([], [], conversations).managerConversations).toBe(1);
   });
+
+  it("нулевой KPI отображается как 0, а null — как отсутствие данных", () => {
+    const zero = renderToStaticMarkup(KpiCard({ label: "Лиды", value: 0, hint: "В базе", emptyHint: "Нет данных" }));
+    expect(zero).toContain(">0</div>");
+    expect(zero).not.toContain("нет данных");
+    const missing = renderToStaticMarkup(KpiCard({ label: "Лиды", value: null, hint: "В базе", emptyHint: "Нет данных" }));
+    expect(missing).toContain(">—</div>");
+    expect(missing).toContain("нет данных");
+  });
   it("пустые данные → нули (интерфейс покажет «—»)", () => {
     expect(computeKpis([], [], [])).toEqual({ leads: 0, documents: 0, aiMessages: 0, managerConversations: 0, escalated: 0 });
+  });
+});
+
+describe("переключение workspace", () => {
+  it("показывает сообщение сервера и безопасный fallback при ошибке", () => {
+    expect(workspaceSwitchErrorMessage("Нет доступа")).toBe("Нет доступа");
+    expect(workspaceSwitchErrorMessage("  ")).toBe("Не удалось переключить компанию. Попробуйте ещё раз.");
   });
 });
 
