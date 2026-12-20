@@ -1596,11 +1596,11 @@ finally:
     overlong_id = "tac-" + "2" * 60
     overlong = run_tool(unavailable_dsn, "test", overlong_id)
     checks.add(f"{label} PB-16 invalid month rejected before DB access",
-               True, bad_month.returncode == 2 and
+               True, bad_month.returncode == 1 and
                "stage=tool-args-validate" in (bad_month.stdout + bad_month.stderr) and
                "database unavailable" not in (bad_month.stdout + bad_month.stderr).lower())
     checks.add(f"{label} PB-16 overlong key_id rejected before DB access",
-               True, overlong.returncode == 2 and
+               True, overlong.returncode == 1 and
                "stage=tool-args-validate" in (overlong.stdout + overlong.stderr) and
                "database unavailable" not in (overlong.stdout + overlong.stderr).lower())
 
