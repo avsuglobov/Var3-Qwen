@@ -1890,11 +1890,13 @@ class ProcessHygieneAudit:
                 except Exception:
                     findings.append("keyring-pin-mismatch")
             if self.TOKEN.search(raw):
-                findings.append("unaccounted-64hex")
+                # Report only the basename and finding class; never include
+                # matched bytes, hashes, or file contents in CI output.
+                findings.append(f"unaccounted-64hex:{candidate.name}")
             for keyring_path, secret_pairs in pins.items():
                 if candidate != keyring_path and any(raw_secret in raw
                                                      for _hex_value, raw_secret in secret_pairs):
-                    findings.append("raw-secret-outside-keyring")
+                    findings.append(f"raw-secret-outside-keyring:{candidate.name}")
                     break
         return findings
 
