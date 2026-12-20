@@ -92,7 +92,7 @@ export function AgentChannelsCard({ agent, channels }: { agent: Agent; channels:
 
   return (
     <div className="space-y-4">
-      <h3 className="section-label">Каналы подключения</h3>
+      <h2 className="section-label">Каналы подключения</h2>
       {connected.length === 0 ? (
         <EmptyState title="Каналы не подключены" hint="Подключите канал, чтобы сотрудник отвечал клиентам." />
       ) : (
@@ -103,10 +103,10 @@ export function AgentChannelsCard({ agent, channels }: { agent: Agent; channels:
 
       <div className="space-y-2 border-t border-border pt-3">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <h4 className="section-label flex items-center gap-1.5">
+          <h3 className="section-label flex items-center gap-1.5">
             <Route className="size-3.5 shrink-0" aria-hidden />
             Маршрутизация входящих
-          </h4>
+          </h3>
           {isDefault && <Badge className="text-xs">Сотрудник по умолчанию</Badge>}
           <Button variant="secondary" size="sm" onClick={toggleAdding} aria-expanded={adding} data-testid="routing-add">
             <Plus aria-hidden />
