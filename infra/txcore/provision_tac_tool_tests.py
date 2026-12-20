@@ -357,7 +357,24 @@ def check_tool_behaviour(dsn, label, checks, work):
                 pb09_rows, pb09_journal))
     checks.add(f"{label} PB-09 unavailable DB leaves no advisory lock", 0, pb09_locks)
     checks.add(f"{label} PB-09 safe unavailable-DB protocol",
-               True, not re.search(r"\\b[0-9a-fA-F]{64}\\b", p.stdout + p.stderr))
+               True, not re.search(r"\b[0-9a-fA-F]{64}\b", p.stdout + p.stderr))
+
+    # A second cooperative provisioning request must fail before INSERT.
+    second = month_key("test", 2)
+    p = run_tool(dsn, "test", second, keyring)
+    with psycopg.connect(dsn, autocommit=True) as conn:
+        after_duplicate = active_count(conn)
+        duplicate_row = conn.execute(
+            "SELECT count(*) FROM app.actor_context_keys WHERE key_id=%s",
+            (second,)).fetchone()[0]
+    checks.add(f"{label} PB-09 FC-07 active key blocks second provision",
+               (1, 0), (p.returncode, duplicate_row))
+    checks.add(f"{label} PB-09 DB state remains one active key", 1, after_duplicate)
+    with psycopg.connect(dsn, autocommit=True) as conn:
+        locks_after_failure = conn.execute(
+            "SELECT count(*) FROM pg_locks WHERE classid=%s",
+            (tool.LOCK_CLASSID,)).fetchone()[0]
+    checks.add(f"{label} PB-26 advisory lock released after FC-07 refusal", 0, locks_after_failure)
 
     # PB-10: after retiring the first row, retry the same key_id. The
     # adapter must reach INSERT (23505), roll back, preserve delivery, and
@@ -451,23 +468,6 @@ raise SystemExit(tool.main(["--env", "test", "--dsn", sys.argv[2],
                 "recovery=retire-key-in-W-2.1.1d-or-dispose-ephemeral-db" in orphan_output))
     checks.add(f"{label} PB-12 orphan protocol is secret-safe",
                True, not re.search(r"\\b[0-9a-fA-F]{64}\\b", orphan_output))
-
-    # A second cooperative provisioning request must fail before INSERT.
-    second = month_key("test", 2)
-    p = run_tool(dsn, "test", second, keyring)
-    with psycopg.connect(dsn, autocommit=True) as conn:
-        after_duplicate = active_count(conn)
-        duplicate_row = conn.execute(
-            "SELECT count(*) FROM app.actor_context_keys WHERE key_id=%s",
-            (second,)).fetchone()[0]
-    checks.add(f"{label} PB-09 FC-07 active key blocks second provision",
-               (1, 0), (p.returncode, duplicate_row))
-    checks.add(f"{label} PB-09 DB state remains one active key", 1, after_duplicate)
-    with psycopg.connect(dsn, autocommit=True) as conn:
-        locks_after_failure = conn.execute(
-            "SELECT count(*) FROM pg_locks WHERE classid=%s",
-            (tool.LOCK_CLASSID,)).fetchone()[0]
-    checks.add(f"{label} PB-26 advisory lock released after FC-07 refusal", 0, locks_after_failure)
 
     # Reject production before DB activity.
     p = run_tool(dsn, "production", first, keyring)
