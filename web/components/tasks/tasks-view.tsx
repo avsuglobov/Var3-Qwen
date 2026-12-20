@@ -27,7 +27,7 @@ export function TasksView() {
   const update = useUpdateTask();
   const remove = useDeleteTask();
   const auth = useAuthStatus();
-  const readOnly = auth.data?.user?.role === "viewer";
+  const readOnly = auth.isPending || auth.data?.user?.role === "viewer";
 
   const [view, setView] = useState<TaskView>("list");
   const [filter, setFilter] = useState<TaskFilter>("all");
