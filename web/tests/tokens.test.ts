@@ -57,6 +57,17 @@ describe("токены тем («Тёплая редакция»: одна ди�
     expect(dark["shadow-pop"]).toBe("0 4px 16px rgba(12, 9, 7, 0.5)");
   });
 
+  it("шкала типографики, контролов и отступов одинакова в обеих темах", () => {
+    const scale = ["control-height", "control-height-compact", "control-touch-target", "control-icon-size", "icon-nav-size", "text-xs", "text-sm", "text-base", "text-card-title", "text-dialog-title", "space-card-mobile", "space-card-x", "space-card-top", "space-card-bottom", "space-card-content-top", "space-dialog-mobile", "space-dialog-desktop", "space-page-stack", "space-section-stack"];
+    for (const key of scale) {
+      expect(light[key], `light: ${key}`).toBeTruthy();
+      expect(dark[key], `dark: ${key}`).toBe(light[key]);
+    }
+    expect(light["control-touch-target"]).toBe("44px");
+    expect(light["space-card-mobile"]).toBe("16px");
+    expect(light["space-page-stack"]).toBe("24px");
+  });
+
   it("шрифты одни в обеих темах: заголовки Source Serif 4 (AppSerif), интерфейс Geist (AppSans), данные Geist Mono (AppMono)", () => {
     // Правка приёмки п.1: одна family на семейство (лица с unicode-range объявлены в @font-face),
     // промежуточных переменных подмножеств больше нет — иначе metric-fallback перехватывал кириллицу.
