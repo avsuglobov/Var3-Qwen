@@ -17,31 +17,20 @@ This proposal must not repurpose, rename, or silently change any of those existi
 
 The existing W-2.1.1a provisioning adapter provisions a TAC key into PostgreSQL. It does not by itself provide a complete runtime keyring delivery, loading, rotation, or revocation lifecycle. W-2.1.1b remains separately gated and not authorized by this document.
 
-## 2. Proposed delivery model
+## 2. Delivery options — decision remains open
 
-**Preferred design for evaluation:** a host-managed, protected keyring file exposed to the application container through a read-only bind mount.
+The confirmed platform is Linux VPS + Docker Compose. This platform fact does **not** select a TAC keyring delivery mechanism, mount type, or filesystem path. OD-05 remains OPEN until the alternatives below have been evaluated against the actual Compose version, host filesystem, application image, and runtime reload behavior.
 
-Conceptual host path (proposal, not an existing deployed path):
+Options to compare:
 
-```text
-/var/lib/aiws/secrets/tac/
-  keyring.json
-  .staging/
-  .recovery/
-```
+1. **Read-only directory bind mount.** The host-managed keyring directory is mounted read-only into the application container. Evaluate atomic replacement of files within the mounted directory, directory ownership/modes, visibility of newly published inodes, and whether staging/recovery files could be exposed to the container.
+2. **Read-only single-file bind mount.** One host keyring file is mounted read-only at a container path. Specifically test whether host-side atomic replacement is visible through the existing container mount or whether container recreation is required; do not assume rename semantics.
+3. **Docker Compose secrets.** Evaluate file-backed secret behavior on the actual Compose implementation, including UID/GID/mode handling, source-file replacement, update propagation, and container recreation requirements. Do not assume Swarm semantics apply to standalone Compose.
+4. **Controlled startup injection or another host-managed mechanism.** Consider only if it can meet secret-hygiene, least-privilege, audit, recovery, and reload requirements without introducing an unapproved orchestrator or secret service.
 
-Conceptual Compose fragment (not production-ready configuration):
+No option is selected by this document. No exact host path, container path, filename, UID/GID, or mount mode is normative here. Any paths used in experiments must be clearly marked as disposable test values and must not be copied into production configuration by implication.
 
-```yaml
-services:
-  app:
-    volumes:
-      - /var/lib/aiws/secrets/tac/keyring.json:/run/aiws-secrets/tac/keyring.json:ro
-```
-
-The exact host path, container path, UID/GID, directory permissions, mount behavior, and runtime reload contract must be verified against the actual deployment and application image before implementation.
-
-A read-only mount prevents writes from the container through that mount. It does **not** protect against VPS root, Docker daemon administrators, host compromise, or a privileged operator. Those remain trusted platform authorities and must be included in the threat model.
+A read-only container mount, whichever form is selected, does not protect against VPS root, Docker daemon administrators, host compromise, or a privileged operator. Those remain trusted platform authorities and must be included in the threat model.
 
 ## 3. Principals and separation of duties
 
@@ -132,17 +121,21 @@ All tests use synthetic keys in isolated environments. A test not run must be ma
 
 ## 8. Docker Compose-specific decisions still to verify
 
-Before implementation, record evidence for:
-- Compose implementation/version on target VPS;
-- host filesystem and mount semantics;
-- actual image UID/GID;
-- whether a single-file bind mount or directory bind mount is selected;
-- container recreation/reload behavior;
-- permissions after deployment and after host reboot;
-- backup/restore behavior;
-- whether the delivery process can be separated from the Compose deployment operator.
+Before closing OD-05, run a controlled comparison on the actual target platform and record:
+- exact Docker Engine and Docker Compose implementation/version;
+- host filesystem type and relevant mount/rename semantics;
+- actual application image UID/GID and effective access to mounted files;
+- directory bind mount versus single-file bind mount behavior during atomic host-side replacement;
+- whether an already-running container sees a replacement, retains an old inode, or requires recreation;
+- Compose secrets behavior for file-backed secrets, including ownership/mode limitations and update propagation;
+- startup injection feasibility and secret exposure surfaces, if retained as an option;
+- permissions and mount behavior after container recreation and host reboot;
+- backup/restore and crash-recovery behavior;
+- whether delivery can be separated from the Compose deployment operator.
 
-Do not assume Docker Compose file-backed secrets provide the required ownership/mode semantics. Compare them against the bind-mount design on the actual Compose version before closing the decision.
+The comparison must include evidence for interrupted publication, rollback to a known-good version, runtime reload, and rotation with in-flight actor contexts. The result must identify the selected option and rejected alternatives, but that selection requires a separate explicit owner decision.
+
+Do not assume Docker Compose file-backed secrets provide the required ownership/mode semantics. Do not assume a single-file bind mount observes host-side atomic replacement. Neither behavior is accepted without a reproducible test on the target version.
 
 ## 9. Decision record required to close OD-05
 
