@@ -39,7 +39,7 @@ export function KpiSection() {
   const k = computeKpis(leads.data, documents.data, conversations.data);
   return (
     <div className="grid min-w-0 grid-cols-2 gap-x-4 gap-y-6 xl:grid-cols-4">
-      <KpiCard label="Лиды за период" value={k.leads} hint={`В базе сейчас: ${k.leads}`} emptyHint="Лиды появятся после подключения каналов" />
+      <KpiCard label="Всего лидов" value={k.leads} hint="Во всех рабочих пространствах текущей компании" emptyHint="Лиды появятся после подключения каналов" />
       <KpiCard label="Созданные счета" value={k.documents} hint="ИИ готовит по шаблону" emptyHint="Счета появятся, когда ИИ подготовит первый документ" />
       <KpiCard label="Сообщения от ИИ" value={k.aiMessages} hint="Ответы из базы знаний" emptyHint="Подключите канал и включите AI-сотрудника" />
       <KpiCard label="Передано менеджеру" value={k.handedOff} hint="Передача по правилам" emptyHint="Передачи появятся по правилам согласования" />
