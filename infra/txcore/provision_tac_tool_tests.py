@@ -252,6 +252,26 @@ def check_tool_behaviour(dsn, label, checks, work):
             conn.execute("DELETE FROM app.tenants WHERE id=%s", (pb01_tenant,))
         checks.add(f"{label} PB-01 T-04-01 signed token establishes actor context",
                    (True, 1), (pb01_established, pb01_session_count))
+
+        # W-2.1.1c: repeat establishment using the production Node keyring
+        # loader and signer against this same isolated PostgreSQL cluster.
+        integration_env = os.environ.copy()
+        integration_env.update({
+            "TAC_INTEGRATION_DATABASE_URL": dsn,
+            "AIWS_TAC_KEYRING_PATH": str(keyring.resolve()),
+            "AIWS_TAC_ENV": "test",
+            "TAC_INTEGRATION_KEY_ID": first,
+        })
+        integration_script = HERE.parents[1] / "web" / "scripts" / "tac-establish.integration.mjs"
+        integration = subprocess.run(
+            ["node", "--experimental-strip-types", str(integration_script)],
+            cwd=HERE.parents[1], env=integration_env,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=60,
+        )
+        checks.add(f"{label} W-2.1.1c Node signer accepted by fn_actor_establish",
+                   (0, True),
+                   (integration.returncode,
+                    "PASS: Node keyring signature accepted by app.fn_actor_establish" in integration.stdout))
     finally:
         for index in range(len(pb01_secret)):
             pb01_secret[index] = 0
