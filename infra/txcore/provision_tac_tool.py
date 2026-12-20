@@ -737,10 +737,12 @@ def run_provisioning(args: argparse.Namespace, timeouts: TimeoutConfig) -> dict:
     delivery_path = Path(args.keyring_path)
     probe_delivery_directory(delivery_path.parent)
     recover_delivery(delivery_path)
+    deadline.check()
     if args.dry_run or args.validate:
-        # Non-mutating modes stop before secret generation and adapter invocation.
+        # This increment performs filesystem preflight only; it does not claim
+        # DB target validation or provisioning in non-mutating modes.
         return {
-            "mode": "dry-run" if args.dry_run else "validate",
+            "mode": "preflight-only",
             "keyring_path": str(delivery_path),
         }
 
@@ -822,9 +824,9 @@ def main(argv: Optional[list[str]] = None) -> int:
         parser.exit(2, "not implemented in W-2.1.1b; scheduled for W-2.1.1d\n")
     try:
         result = run_provisioning(args, timeouts)
-        if result["mode"] in ("dry-run", "validate"):
+        if result["mode"] == "preflight-only":
             print(
-                f"[provision-tac-tool] result=VALIDATED mode={result['mode']} "
+                f"[provision-tac-tool] result=PREFLIGHT_ONLY "
                 f"env={args.env} keyring_path={result['keyring_path']}",
                 flush=True,
             )
