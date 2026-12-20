@@ -295,7 +295,8 @@ async function phaseP2() {
   await settle(page);
   await shot(page, { section: "shell", name: "menu-profile", env: "A", modal: true, state: "dropdown" });
   await page.keyboard.press("Escape").catch(() => {});
-  await page.locator("header button[aria-label='Центр уведомлений']").first().click().catch(() => {});
+  await page.locator("[data-testid=bell-button]").click();
+  await page.locator("[data-testid=bell-panel]").waitFor({ state: "visible", timeout: 5000 });
   await settle(page);
   await shot(page, { section: "shell", name: "notifications-panel", env: "A", modal: true, state: "panel" });
   await page.keyboard.press("Escape").catch(() => {});
