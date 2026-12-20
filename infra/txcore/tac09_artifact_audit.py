@@ -76,7 +76,6 @@ def inspect_artifact(path: Path, secrets: list[bytes]) -> tuple[bool, int, int]:
         leaked += content.count(secret)
         # Secret hex can be exposed by JSON keyrings or diagnostics.
         leaked += content.lower().count(secret.hex().encode("ascii"))
-        leaked += content.lower().count(secret.hex().upper().encode("ascii").lower())
     heuristic = len(HEX64.findall(content))
     return leaked == 0, leaked, heuristic
 
