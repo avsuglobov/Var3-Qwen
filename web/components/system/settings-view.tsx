@@ -10,6 +10,7 @@ import { useAddCalendarAccount, useAuthStatus, useBootstrapAdmin, useCalendarAcc
 import type { PublicUser } from "@/lib/api/hooks";
 import { MailSettingsTab } from "@/components/system/mail-settings-tab";
 import { NoAccessView } from "@/components/system/no-access";
+import { Skeleton } from "@/components/ui/skeleton";
 import { TelegramSettingsTab } from "@/components/system/telegram-settings-tab";
 import { WorkflowsSettingsTab } from "@/components/system/workflows-settings-tab";
 import { ApiSettingsTab } from "@/components/system/api-settings-tab";
@@ -54,6 +55,15 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }) {
   // Честность роли (этап 10): наблюдателю — страница «Нет доступа» без вкладок и форм
   // (сервер по-прежнему 403 — интерфейс не показывает заведомо отказанные действия).
   const auth = useAuthStatus();
+  if (auth.isPending) {
+    return (
+      <div className="space-y-4" aria-busy="true" aria-label="Загрузка прав доступа">
+        <Skeleton className="h-8 w-40" />
+        <Skeleton className="h-5 w-72" />
+        <Skeleton className="h-48 w-full" />
+      </div>
+    );
+  }
   if (auth.data?.user?.role === "viewer") {
     return <NoAccessView section="settings" description="Настройки рабочего пространства" />;
   }

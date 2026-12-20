@@ -20,7 +20,7 @@ export function SidebarCreate({ collapsed = false }: { collapsed?: boolean }) {
   const router = useRouter();
   const auth = useAuthStatus();
 
-  const viewer = auth.data?.user?.role === "viewer";
+  const viewer = auth.isPending || auth.data?.user?.role === "viewer";
   if (viewer) return null;
 
   if (collapsed) {

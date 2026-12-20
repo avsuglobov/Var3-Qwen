@@ -8,9 +8,9 @@ import { TaskList } from "@/components/tasks/task-list";
 import { Button } from "@/components/ui/button";
 
 import { Skeleton } from "@/components/ui/skeleton";
-import { ErrorState } from "@/components/ui/state";
+import { EmptyState, ErrorState } from "@/components/ui/state";
 import { useAuthStatus, useDeleteTask, useToggleTask, useTasks, useUpdateTask } from "@/lib/api/hooks";
-import { TASK_FILTERS, TASK_VIEWS, filterTasks, taskStats, todayISO, type TaskFilter, type TaskView } from "@/lib/selectors/tasks";
+import { TASK_FILTERS, TASK_VIEWS, filterTasks, taskEmptyState, taskStats, todayISO, type TaskFilter, type TaskView } from "@/lib/selectors/tasks";
 import { cn } from "@/lib/utils";
 import type { Task } from "@/lib/schemas";
 
@@ -27,7 +27,7 @@ export function TasksView() {
   const update = useUpdateTask();
   const remove = useDeleteTask();
   const auth = useAuthStatus();
-  const readOnly = auth.data?.user?.role === "viewer";
+  const readOnly = auth.isPending || auth.data?.user?.role === "viewer";
 
   const [view, setView] = useState<TaskView>("list");
   const [filter, setFilter] = useState<TaskFilter>("all");
@@ -124,10 +124,12 @@ export function TasksView() {
         <Kpi label="Просрочено" value={stats.overdue} testId="tasks-kpi-overdue" critical={stats.overdue > 0} />
       </div>
 
-      {view === "board" ? (
-        <TaskBoard tasks={visible} onMove={onMove} onToggle={onToggle} readOnly={readOnly} />
+      {view === "board" ? (visible.length === 0 ? (
+        <EmptyState {...taskEmptyState(tasks.length, filter, readOnly)} />
       ) : (
-        <TaskList tasks={visible} filter={filter} today={today} onToggle={onToggle} onDelete={onDelete} readOnly={readOnly} />
+        <TaskBoard tasks={visible} onMove={onMove} onToggle={onToggle} readOnly={readOnly} />
+      )) : (
+        <TaskList tasks={visible} totalCount={tasks.length} filter={filter} today={today} onToggle={onToggle} onDelete={onDelete} readOnly={readOnly} />
       )}
 
       {readOnly ? null : (
@@ -201,13 +203,7 @@ function Header({
   );
 }
 
-function Segmented({
-  group,
-  active,
-  items,
-  onChange,
-  testId
-}: {
+function Segmented({ group, active, items, onChange, testId }: {
   group: string;
   active: string;
   items: readonly { id: string; label: string }[];
@@ -222,10 +218,7 @@ function Segmented({
           type="button"
           aria-pressed={active === it.id}
           onClick={() => onChange(it.id)}
-          className={cn(
-            "inline-flex h-7 items-center rounded-chip px-2.5 text-xs font-medium",
-            active === it.id ? "bg-foreground text-background" : "text-muted-foreground hover:text-foreground"
-          )}
+          className={cn("inline-flex h-7 items-center rounded-chip px-2.5 text-xs font-medium", active === it.id ? "bg-foreground text-background" : "text-muted-foreground hover:text-foreground")}
           data-testid={testId}
           data-value={it.id}
         >
