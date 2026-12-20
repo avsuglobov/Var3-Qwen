@@ -220,7 +220,7 @@ def check_tool_behaviour(dsn, label, checks, work):
 
     # PB-31: deterministic malformed temporary keyring before publication.
     previous = keyring.read_bytes()
-    bad_secret = bytearray(b"\\x41" * 32)
+    bad_secret = bytearray(bytes([0x41]) * 32)
     original_read = tool.read_keyring
     def reject_tmp(path):
         if Path(path).name.endswith(".tmp"):
@@ -244,7 +244,7 @@ def check_tool_behaviour(dsn, label, checks, work):
 
     # PB-32a: atomic rename fails before publication; previous remains intact.
     previous = keyring.read_bytes()
-    rename_secret = bytearray(b"\\x42" * 32)
+    rename_secret = bytearray(bytes([0x42]) * 32)
     original_replace = tool.os.replace
     def fail_tmp_rename(src, dst):
         if Path(src).name.endswith(".tmp") and Path(dst) == keyring:
@@ -268,7 +268,7 @@ def check_tool_behaviour(dsn, label, checks, work):
 
     # PB-32b: rename completed, then directory fsync fails; restore from backup.
     previous = keyring.read_bytes()
-    post_secret = bytearray(b"\\x43" * 32)
+    post_secret = bytearray(bytes([0x43]) * 32)
     original_fsync_dir = tool.fsync_dir
     fsync_calls = {"n": 0}
     def fail_after_rename(directory):
@@ -292,25 +292,42 @@ def check_tool_behaviour(dsn, label, checks, work):
         for i in range(len(post_secret)):
             post_secret[i] = 0
 
-    # PB-35: independent reader continuously parses the final while it is replaced.
-    reader_stop = threading.Event()
-    reader_errors = []
-    reader_observations = []
-    def read_during_delivery():
-        while not reader_stop.is_set():
-            try:
-                observed = tool.read_keyring(keyring)
-                if len(observed) != 1 or len(observed[0]["secret"]) != 64:
-                    reader_errors.append("partial keyring shape")
-                else:
-                    reader_observations.append(observed[0]["key_id"])
-            except Exception as exc:
-                reader_errors.append(type(exc).__name__)
-            time.sleep(0.001)
-    reader = threading.Thread(target=read_during_delivery, daemon=True)
-    reader.start()
+    # PB-35: a separate OS process continuously parses the final during replacement.
+    reader_ready = keyring_dir / "pb35-reader.ready"
+    reader_stop = keyring_dir / "pb35-reader.stop"
+    reader_status = keyring_dir / "pb35-reader.status"
+    reader_code = r"""
+import json, os, pathlib, stat, sys, time
+final, ready, stop, status = map(pathlib.Path, sys.argv[1:5])
+count = 0
+ready.write_text("ready")
+try:
+    while not stop.exists():
+        st = final.lstat()
+        if not stat.S_ISREG(st.st_mode) or stat.S_IMODE(st.st_mode) != 0o600 or st.st_uid != os.getuid():
+            raise RuntimeError("mode-or-owner")
+        data = json.loads(final.read_text(encoding="utf-8"))
+        if not isinstance(data, list) or len(data) != 1 or len(data[0].get("secret", "")) != 64:
+            raise RuntimeError("partial-shape")
+        count += 1
+        time.sleep(0.001)
+    status.write_text("OK " + str(count))
+except Exception as exc:
+    status.write_text("FAIL " + type(exc).__name__)
+    raise
+"""
+    reader = subprocess.Popen(
+        [sys.executable, "-c", reader_code, str(keyring), str(reader_ready),
+         str(reader_stop), str(reader_status)],
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, cwd=str(HERE))
     delivery_errors = []
     try:
+        deadline = time.monotonic() + 10
+        while not reader_ready.exists() and time.monotonic() < deadline:
+            if reader.poll() is not None:
+                break
+            time.sleep(0.01)
+        reader_started = reader_ready.exists() and reader.poll() is None
         for index in range(10):
             reader_secret = bytearray(bytes([0x50 + index]) * 32)
             try:
@@ -321,13 +338,22 @@ def check_tool_behaviour(dsn, label, checks, work):
                 for offset in range(len(reader_secret)):
                     reader_secret[offset] = 0
     finally:
-        reader_stop.set()
-        reader.join(timeout=10)
-    reader_clean = (not reader.is_alive() and not reader_errors and
-                    not delivery_errors and bool(reader_observations) and
+        reader_stop.touch(exist_ok=True)
+        try:
+            reader_stdout, reader_stderr = reader.communicate(timeout=10)
+        except subprocess.TimeoutExpired:
+            reader.kill()
+            reader_stdout, reader_stderr = reader.communicate()
+    reader_result = reader_status.read_text() if reader_status.exists() else ""
+    reader_clean = (reader_started and reader.returncode == 0 and
+                    reader_result.startswith("OK ") and
+                    int(reader_result.split()[1]) > 0 and
+                    not delivery_errors and
                     not list(keyring_dir.glob(keyring.name + ".*.tmp")) and
                     not Path(str(keyring) + ".tool.bak").exists())
-    checks.add(f"{label} PB-35 concurrent reader sees only complete keyrings",
+    for marker in (reader_ready, reader_stop, reader_status):
+        marker.unlink(missing_ok=True)
+    checks.add(f"{label} PB-35 separate-process reader sees only complete keyrings",
                True, reader_clean)
 
     # PB-21..PB-27: simultaneous cooperative starts; repeat ten times.
