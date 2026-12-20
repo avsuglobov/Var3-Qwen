@@ -66,7 +66,7 @@ jobs:
         env:
           EXPECTED_PG_MAJOR: ${{ matrix.pg }}
 
-      - name: Run CLI and delivery unit-tests unit tests
+      - name: Run W-2.1.1b unit tests
         run: bash infra/txcore/run-provision-tool-matrix.sh --only ${{ matrix.pg }} "w2-1-1b-out-pg${{ matrix.pg }}"
 
       - uses: actions/upload-artifact@v4
