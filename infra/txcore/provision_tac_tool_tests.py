@@ -1637,10 +1637,13 @@ def run_cluster(label, admin_dsn, run_id, expected_root, checks):
             if re.search(r"\bPB-(?:38|39|40|41|42|43|44|45|46|47|48)\b", name):
                 scenario = name.split(" ", 1)[1] if " " in name else name
                 pb49_scenarios.append({"scenario": scenario, "passed": bool(passed)})
-        (work / "pb49-summary.json").write_text(
+        summary_path = evidence_dir / "pb49-summary.json"
+        summary_path.write_text(
             json.dumps({"postgres_label": label, "scenarios": pb49_scenarios},
                        sort_keys=True, separators=(",", ":")) + "\n",
             encoding="utf-8")
+        os.chmod(summary_path, 0o600)
+        print(f"[{label}] PB-49 summary published to evidence directory", flush=True)
     finally:
         if adm is not None and test_db is not None:
             base.teardown_owned(adm, admin_dsn, label, run_id,
@@ -1721,6 +1724,7 @@ def main(argv=None):
     ap.add_argument("--pg17-dsn")
     ap.add_argument("--run-id")
     ap.add_argument("--expected-data-root")
+    ap.add_argument("--evidence-dir", required=False)
     ap.add_argument("--required", default="16,17")
     ap.add_argument("--selftest-guard", action="store_true")
     args = ap.parse_args(argv)
@@ -1733,6 +1737,11 @@ def main(argv=None):
     if not os.path.isabs(args.expected_data_root):
         print("FAIL: expected-data-root must be absolute", file=sys.stderr)
         return 2
+    if args.evidence_dir and not os.path.isabs(os.path.abspath(args.evidence_dir)):
+        print("FAIL: evidence-dir path is invalid", file=sys.stderr)
+        return 2
+    evidence_dir = Path(args.evidence_dir).resolve() if args.evidence_dir else Path(args.expected_data_root).resolve()
+    evidence_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
     checks = Checks()
     required = {v.strip() for v in args.required.split(",") if v.strip()}
     provided = {"16": args.pg16_dsn, "17": args.pg17_dsn}
