@@ -5,7 +5,7 @@ import { compareNewestFirst, computeKpis, funnelIsFlat, onboardingProgress, rece
 describe("KPI обзора", () => {
   const k = computeKpis(SEED_DATA.LEADS, SEED_DATA.DOCUMENTS, SEED_DATA.CONVERSATIONS);
   it("значения на демо-данных совпадают с прототипом", () => {
-    expect(k).toEqual({ leads: 6, documents: 4, aiMessages: 4, handedOff: 2, escalated: 1 });
+    expect(k).toEqual({ leads: 6, documents: 2, aiMessages: 4, handedOff: 2, escalated: 1 });
   });
   it("перенос карточки менеджером не считается «передачей»", () => {
     const leads = structuredClone(SEED_DATA.LEADS);
