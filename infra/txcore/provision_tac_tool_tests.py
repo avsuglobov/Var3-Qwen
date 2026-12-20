@@ -286,6 +286,16 @@ def check_tool_behaviour(dsn, label, checks, work):
     os.chmod(pb07_unknown, 0o600)
     p = run_tool(dsn, "test", None, pb07_unknown, "--validate")
     checks.add(f"{label} PB-07 key absent from DB rejected", 1, p.returncode)
+    with psycopg.connect(dsn, autocommit=True) as conn:
+        conn.execute(
+            "UPDATE app.actor_context_keys SET retired_at=now() WHERE key_id=%s",
+            (first,))
+    p = run_tool(dsn, "test", None, keyring, "--validate")
+    checks.add(f"{label} PB-07 retired key rejected", 1, p.returncode)
+    with psycopg.connect(dsn, autocommit=True) as conn:
+        conn.execute(
+            "UPDATE app.actor_context_keys SET retired_at=NULL WHERE key_id=%s",
+            (first,))
     for invalid_path in (pb07_bad_json, pb07_bad_mode, pb07_cross_env, pb07_unknown):
         invalid_path.unlink(missing_ok=True)
 
@@ -1548,6 +1558,15 @@ finally:
         mismatch_active = active_count(conn)
     checks.add(f"{label} PB-16 environment mismatch rejected pre-insert",
                (1, 0, 0), (mismatch.returncode, mismatch_row, mismatch_active))
+    bad_month = run_tool(unavailable_dsn, "test", "tac-202613-test-501")
+    overlong_id = "tac-" + "2" * 60
+    overlong = run_tool(unavailable_dsn, "test", overlong_id)
+    checks.add(f"{label} PB-16 invalid month rejected before DB access",
+               True, bad_month.returncode == 1 and
+               "database unavailable" not in (bad_month.stdout + bad_month.stderr).lower())
+    checks.add(f"{label} PB-16 overlong key_id rejected before DB access",
+               True, overlong.returncode == 1 and
+               "database unavailable" not in (overlong.stdout + overlong.stderr).lower())
 
     # Test-only memory delivery: no keyring path is created by default.
     memory_id = month_key("test", 10)
