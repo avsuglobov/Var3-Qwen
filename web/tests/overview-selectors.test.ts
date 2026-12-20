@@ -5,18 +5,23 @@ import { compareNewestFirst, computeKpis, funnelIsFlat, onboardingProgress, rece
 describe("KPI обзора", () => {
   const k = computeKpis(SEED_DATA.LEADS, SEED_DATA.DOCUMENTS, SEED_DATA.CONVERSATIONS);
   it("значения на демо-данных совпадают с прототипом", () => {
-    expect(k).toEqual({ leads: 6, documents: 2, aiMessages: 4, handedOff: 2, escalated: 1 });
+    expect(k).toEqual({ leads: 6, documents: 2, aiMessages: 4, managerConversations: 1, escalated: 1 });
   });
-  it("перенос карточки менеджером не считается «передачей»", () => {
+  it("считает только диалоги в режиме менеджера, а не текстовые события лидов", () => {
     const leads = structuredClone(SEED_DATA.LEADS);
-    leads[0]!.events.push({ t: "10:00", ts: 1, actor: "human", text: "Перемещён в стадию «В работе»" });
-    expect(computeKpis(leads, [], []).handedOff).toBe(k.handedOff);
-    leads[0]!.events.push({ t: "10:01", ts: 2, actor: "human", text: "Передано менеджеру на закрытие" });
-    expect(computeKpis(leads, [], []).handedOff).toBe(k.handedOff + 1);
+    leads[0]!.events.push({ t: "10:00", ts: 1, actor: "human", text: "Передано менеджеру на закрытие" });
+    const conversations = structuredClone(SEED_DATA.CONVERSATIONS);
+    conversations[2]!.mode = "reading";
+    expect(computeKpis(leads, [], conversations).managerConversations).toBe(1);
+
+    conversations[0]!.mode = "human";
+    expect(computeKpis([], [], conversations).managerConversations).toBe(2);
+
+    conversations[1]!.mode = "reading";
+    expect(computeKpis([], [], conversations).managerConversations).toBe(1);
   });
-  it("пустые данные → нули; ноль остаётся числовым результатом KPI", () => {
-    expect(computeKpis([], [], [])).toEqual({ leads: 0, documents: 0, aiMessages: 0, handedOff: 0, escalated: 0 });
-    expect(computeKpis([], [], []).leads).toBe(0);
+  it("пустые данные → нули (интерфейс покажет «—»)", () => {
+    expect(computeKpis([], [], [])).toEqual({ leads: 0, documents: 0, aiMessages: 0, managerConversations: 0, escalated: 0 });
   });
 });
 
@@ -54,7 +59,7 @@ describe("воронка: плоский список (этап 10, A4.5)", () =
   });
   it("заметная разница значений — полосы остаются", () => {
     expect(funnelIsFlat([row("a", 4), row("b", 1)])).toBe(false);
-    expect(funnelIsFlat([row("a", 9), row("b", 9), row("c", 9)])).toBe(false);
+    expect(funnelIsFlat([row("a", 9), row("b", 9), row("c", 9)])).toBe(false); // значения больше 4
   });
   it("пустая воронка и больше 4 стадий — не плоский режим", () => {
     expect(funnelIsFlat([])).toBe(false);
