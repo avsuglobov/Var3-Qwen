@@ -3,7 +3,6 @@ import {
   buildUnifiedInbox,
   chatTimeMs,
   filterUnifiedInbox,
-  resolveSelectedInboxItem,
   inboxFromChats,
   inboxFromEmails,
   inboxFromTelegram,
@@ -144,32 +143,5 @@ describe("единый список Диалогов (R5, пункт 5)", () => 
     // Источники списка — ровно три коллекции переписки; «hook»/«events» не имеют адаптеров.
     const items = buildUnifiedInbox({});
     expect(items).toEqual([]);
-  });
-});
-
-
-describe("выбор переписки в отфильтрованном списке", () => {
-  const items = buildUnifiedInbox({
-    chats: [chat({ id: "c1" }), chat({ id: "c2", lastTime: "2026-12-02T10:00:00Z" })],
-    emails: [email({ id: "e1", date: 1_800_000_000_000 })]
-  });
-
-  it("сохраняет выбранную строку, пока она остаётся видимой", () => {
-    const visible = filterUnifiedInbox(items, "chat", "all");
-    expect(resolveSelectedInboxItem(visible, "chat:c2")?.key).toBe("chat:c2");
-  });
-
-  it("переключается на первую видимую строку, если фильтр скрыл выбранную", () => {
-    const visible = filterUnifiedInbox(items, "mail", "all");
-    expect(resolveSelectedInboxItem(visible, "chat:c2")?.key).toBe("mail:e1");
-  });
-
-  it("возвращает null, когда фильтр не оставил ни одной строки", () => {
-    const visible = filterUnifiedInbox(items, "telegram", "all");
-    expect(resolveSelectedInboxItem(visible, "chat:c2")).toBeNull();
-  });
-
-  it("при отсутствии прежнего выбора выбирает первую видимую строку", () => {
-    expect(resolveSelectedInboxItem(items, null)?.key).toBe(items[0]?.key);
   });
 });

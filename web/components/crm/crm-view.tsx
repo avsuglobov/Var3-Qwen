@@ -54,7 +54,7 @@ export function CrmView() {
   const integrationsQ = useIntegrations();
   const profileQ = useCompanyProfile();
   const authQ = useAuthStatus();
-  const readOnly = authQ.isPending || authQ.isError || !authQ.data || (authQ.data.mode !== "open" && (!authQ.data.user?.role || authQ.data.user.role === "viewer"));
+  const readOnly = authQ.isPending || authQ.isError || !authQ.data || (authQ.data.mode !== "open" && !["admin", "manager"].includes(authQ.data.user?.role ?? ""));
   // R5, пункт 2: бейдж синхронизации в шапке — по честным статусам из журнала прогонов,
   // а не по статическому тумблеру подключения (тот же расчёт, что у карточек «Интеграций»).
   const runsQ = useIntegrationRuns();

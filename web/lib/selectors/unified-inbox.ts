@@ -148,17 +148,6 @@ export function filterUnifiedInbox(
   return items.filter((it) => (source === "all" || it.source === source) && (status === "all" || it.status === status));
 }
 
-/**
- * Выбранная переписка должна принадлежать текущему видимому набору.
- * Если фильтр скрыл выбранную строку, показываем первую доступную; пустой список даёт null.
- */
-export function resolveSelectedInboxItem(
-  visible: readonly ConversationListItem[],
-  selectedKey: string | null
-): ConversationListItem | null {
-  return visible.find((item) => item.key === selectedKey) ?? visible[0] ?? null;
-}
-
 /* ------------------------------------------------------- подпункты «Диалогов» (R6, блок B) */
 
 /** Семантические фильтры подпунктов сайдбара. «mine» в списке нет: поля назначения в данных

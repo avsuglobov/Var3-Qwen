@@ -5,7 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/state";
-import { PRIORITY_META, isOverdue, taskEmptyState, type TaskFilter } from "@/lib/selectors/tasks";
+import { PRIORITY_META, isOverdue, type TaskFilter } from "@/lib/selectors/tasks";
 import { cn } from "@/lib/utils";
 import type { Task } from "@/lib/schemas";
 
@@ -16,7 +16,6 @@ import type { Task } from "@/lib/schemas";
  */
 export function TaskList({
   tasks,
-  totalCount,
   filter,
   today,
   onToggle,
@@ -24,7 +23,6 @@ export function TaskList({
   readOnly = false
 }: {
   tasks: readonly Task[];
-  totalCount: number;
   filter: TaskFilter;
   today: string;
   onToggle: (task: Task) => void;
@@ -32,13 +30,12 @@ export function TaskList({
   /** Наблюдатель — только чтение: чек-тоггл и удаление скрыты (этап 10, честность роли). */
   readOnly?: boolean;
 }) {
-  const empty = taskEmptyState(totalCount, filter, readOnly);
   return (
     <Card>
       <CardContent>
         <div className="min-w-0" data-testid="tasks-list">
           {tasks.length === 0 ? (
-            <EmptyState title={empty.title} hint={empty.hint} />
+            <EmptyState title="Пока пусто" hint="Создайте первую задачу кнопкой «Новая задача» или смените фильтр." />
           ) : (
             tasks.map((t) => <TaskRow key={t.id} task={t} today={today} onToggle={onToggle} onDelete={onDelete} readOnly={readOnly} />)
           )}

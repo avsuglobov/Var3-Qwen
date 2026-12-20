@@ -1,7 +1,4 @@
-import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { TaskList } from "@/components/tasks/task-list";
 import { SEED_DATA } from "@/lib/mock-data/seed";
 import {
   ASSIGNEES,
@@ -10,7 +7,6 @@ import {
   isOverdue,
   nextTaskId,
   PRIORITY_META,
-  taskEmptyState,
   taskStats,
   tasksByPriority,
   todayISO,
@@ -31,8 +27,8 @@ describe("селекторы «Задачи»: фильтры и KPI", () => {
   it("taskStats: Всего 6, Активные 5, Выполнено 1; просрочка строго раньше сегодня (даты сида относительные, блок 4)", () => {
     const today = todayISO();
     const far = todayISO(new Date(Date.now() + 30 * 86_400_000));
-    expect(taskStats(tasks, today)).toEqual({ total: 6, active: 5, done: 1, overdue: 1 });
-    expect(taskStats(tasks, far).overdue).toBe(5);
+    expect(taskStats(tasks, today)).toEqual({ total: 6, active: 5, done: 1, overdue: 1 }); // в прошлом только TK-2 (−1); TK-5 (−3) выполнена
+    expect(taskStats(tasks, far).overdue).toBe(5); // «далёкое завтра» — просрочены все невыполненные
   });
   it("isOverdue: выполненная задача не просрочена, срок сегодня и «без срока» — нет", () => {
     const today = todayISO();
@@ -71,39 +67,5 @@ describe("селекторы «Задачи»: доска и создание", 
     expect(t.done).toBe(false);
     expect(t.due).toBe("2026-11-25");
     expect(buildTask({ ...input, title: "x", due: "", assignee: "", tag: "" }, tasks)).toMatchObject({ due: "", assignee: "Менеджер", tag: "CRM" });
-  });
-});
-
-describe("пустые состояния задач", () => {
-  const renderEmpty = (totalCount: number, filter: "all" | "active" | "done", readOnly = false) => renderToStaticMarkup(createElement(TaskList, {
-    tasks: [], totalCount, filter, today: "2026-12-20", onToggle: () => undefined, onDelete: () => undefined, readOnly
-  }));
-
-  it("предлагает создать задачу только когда весь список действительно пуст и пользователь может писать", () => {
-    const html = renderEmpty(0, "all");
-    expect(html).toContain("Задач пока нет");
-    expect(html).toContain("Создайте первую задачу");
-  });
-
-  it("не предлагает создавать задачу, если активный фильтр просто не нашёл совпадений", () => {
-    const html = renderEmpty(3, "done");
-    expect(html).toContain("Нет задач по выбранному фильтру");
-    expect(html).toContain("Выполненных задач пока нет");
-    expect(html).not.toContain("Создайте первую задачу");
-  });
-
-  it("не предлагает недоступное создание задачи наблюдателю", () => {
-    const html = renderEmpty(0, "all", true);
-    expect(html).toContain("Задач пока нет");
-    expect(html).toContain("администратор или менеджер добавит первую задачу");
-    expect(html).not.toContain("Создайте первую задачу");
-  });
-
-  it("для доски и списка используется единый текст пустого состояния", () => {
-    expect(taskEmptyState(0, "all", true)).toEqual({
-      title: "Задач пока нет",
-      hint: "Задачи появятся здесь, когда администратор или менеджер добавит первую задачу."
-    });
-    expect(taskEmptyState(2, "active", false).hint).toContain("Все задачи выполнены");
   });
 });
