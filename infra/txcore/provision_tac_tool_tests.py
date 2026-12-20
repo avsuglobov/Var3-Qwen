@@ -748,6 +748,47 @@ finally:
     keyring.write_bytes(pb37_previous)
     os.chmod(keyring, 0o600)
 
+    # PB-42: adapter/database failure after the tool has acquired its
+    # transaction-scoped advisory lock but before INSERT. The lock transaction
+    # must roll back, no row/file may appear, and a clean retry must succeed.
+    pb42_id = month_key("test", 420)
+    pb42_path = keyring_dir / "pb42.keyring.json"
+    pb42_output = io.StringIO()
+    with psycopg.connect(dsn, autocommit=True) as conn:
+        retire_all(conn)
+    with mock.patch.object(tool, "provision", side_effect=psycopg.OperationalError("injected pre-INSERT disconnect")):
+        with contextlib.redirect_stdout(pb42_output):
+            pb42_exit = tool.main([
+                "--env", "test", "--dsn", dsn, "--key-id", pb42_id,
+                "--keyring-path", str(pb42_path),
+            ])
+    with psycopg.connect(dsn, autocommit=True) as conn:
+        pb42_count = active_count(conn)
+        pb42_rows = conn.execute(
+            "SELECT count(*) FROM app.actor_context_keys WHERE key_id=%s", (pb42_id,)
+        ).fetchone()[0]
+        pb42_locks = conn.execute(
+            "SELECT count(*) FROM pg_locks WHERE classid=%s", (tool.LOCK_CLASSID,)
+        ).fetchone()[0]
+    checks.add(f"{label} PB-42 pre-INSERT adapter failure is fail-closed",
+               (1, 0, 0, False),
+               (pb42_exit, pb42_count, pb42_locks, pb42_path.exists()))
+    checks.add(f"{label} PB-42 failure protocol is secret-safe", True,
+               "result=FAILED" in pb42_output.getvalue()
+               and not re.search(r"\\b[0-9a-fA-F]{64}\\b", pb42_output.getvalue()))
+    pb42_retry = run_tool(dsn, "test", pb42_id, pb42_path)
+    with psycopg.connect(dsn, autocommit=True) as conn:
+        pb42_retry_state = (active_count(conn), conn.execute(
+            "SELECT count(*) FROM app.actor_context_keys WHERE key_id=%s AND enabled",
+            (pb42_id,)).fetchone()[0], conn.execute(
+            "SELECT count(*) FROM pg_locks WHERE classid=%s", (tool.LOCK_CLASSID,)
+        ).fetchone()[0])
+        retire_all(conn)
+    checks.add(f"{label} PB-42 clean retry succeeds after rollback",
+               (0, (1, 1, 0)), (pb42_retry.returncode, pb42_retry_state))
+    pb42_path.unlink(missing_ok=True)
+    Path(str(pb42_path) + ".tool.lock").unlink(missing_ok=True)
+
     # PB-39 phase 0: force a direct adapter INSERT after the tool's
     # adapter transaction commits but before its post-guard runs.
     with psycopg.connect(dsn, autocommit=True) as conn:
