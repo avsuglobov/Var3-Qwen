@@ -419,7 +419,7 @@ def check_tool_behaviour(dsn, label, checks, work):
 
     # PB-08: automatic key_id follows tac-YYYYMM-test-N and is persisted.
     auto = run_tool(dsn, "test", None, keyring)
-    auto_match = re.search(r"key_id=(tac-\\d{6}-test-\\d+)", auto.stdout)
+    auto_match = re.search(r"key_id=(tac-\d{6}-test-\d+)", auto.stdout)
     with psycopg.connect(dsn, autocommit=True) as conn:
         auto_row = conn.execute(
             "SELECT count(*) FROM app.actor_context_keys WHERE key_id=%s AND enabled",
