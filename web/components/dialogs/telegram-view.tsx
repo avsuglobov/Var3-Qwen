@@ -245,10 +245,10 @@ export function TelegramView() {
                 <Button data-testid="tg-send" onClick={sendReply} disabled={tgReply.isPending || !reply.trim()}>
                   {tgReply.isPending ? "Отправляю…" : "Ответить"}
                 </Button>
-                {feedback ? <span className="text-xs text-muted-foreground" data-testid="tg-feedback">{feedback}</span> : null}
+                
               </div>
             </div> : <p className="text-sm text-muted-foreground">Роль «Наблюдатель» — только чтение.</p>}
-            {feedback ? <p role="alert" className="text-xs text-muted-foreground" data-testid="tg-feedback">{feedback}</p> : null}
+            {feedback ? <p role="status" aria-live="polite" className="text-xs text-muted-foreground" data-testid="tg-feedback">{feedback}</p> : null}
           </CardContent>
         </Card>
       ) : (
