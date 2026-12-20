@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/state";
 import { useAuthStatus, useDeleteTask, useToggleTask, useTasks, useUpdateTask } from "@/lib/api/hooks";
-import { TASK_FILTERS, TASK_VIEWS, filterTasks, taskStats, todayISO, type TaskFilter, type TaskView } from "@/lib/selectors/tasks";
+import { TASK_FILTERS, TASK_VIEWS, filterTasks, taskEmptyState, taskStats, todayISO, type TaskFilter, type TaskView } from "@/lib/selectors/tasks";
 import { cn } from "@/lib/utils";
 import type { Task } from "@/lib/schemas";
 
@@ -34,7 +34,6 @@ export function TasksView() {
   const [createOpen, setCreateOpen] = useState(false);
   const [feedback, setFeedback] = useState<{ text: string; kind: "status" | "alert" }>({ text: "", kind: "status" });
 
-  // R6, блок B: кнопка «Создать» сайдбара — /tasks?create=task открывает существующую модалку «Новая задача».
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get("create") === "task") setCreateOpen(true);
   }, []);
@@ -125,7 +124,7 @@ export function TasksView() {
       </div>
 
       {view === "board" ? (visible.length === 0 ? (
-        <EmptyState title={tasks.length === 0 ? "Задач пока нет" : "Нет задач по выбранному фильтру"} hint={tasks.length === 0 ? "Создайте первую задачу кнопкой «Новая задача»." : filter === "done" ? "Выполненных задач пока нет. Выберите «Все» или «Активные»." : "Все задачи выполнены. Выберите «Все» или «Выполненные»."} />
+        <EmptyState {...taskEmptyState(tasks.length, filter, readOnly)} />
       ) : (
         <TaskBoard tasks={visible} onMove={onMove} onToggle={onToggle} readOnly={readOnly} />
       )) : (
@@ -146,7 +145,6 @@ export function TasksView() {
 
 function Kpi({ label, value, testId, critical }: { label: string; value: number; testId: string; critical?: boolean }) {
   return (
-    // Без карточки (правка приёмки п.4): число прямо на фоне, как у KPI «Обзора».
     <div className="flex min-w-0 flex-col">
       <div className="section-label inline-flex items-center gap-1.5">
         {label}
@@ -177,39 +175,20 @@ function Header({
   onCreate: () => void;
 }) {
   return (
-    // Правка приёмки (п.2): шапка раздела одна — на странице; здесь только тулбар действий.
     <div className="flex min-w-0 flex-wrap items-center gap-2">
-        {canWrite ? (
-          <Button onClick={onCreate} data-testid="tasks-create-btn">
-            <Plus aria-hidden />
-            Новая задача
-          </Button>
-        ) : null}
-        <Segmented
-          group="Вид раздела"
-          active={view}
-          items={TASK_VIEWS}
-          onChange={(v) => onViewChange(v as TaskView)}
-          testId="tasks-view"
-        />
-        <Segmented
-          group="Фильтр задач"
-          active={filter}
-          items={TASK_FILTERS}
-          onChange={(f) => onFilterChange(f as TaskFilter)}
-          testId="tasks-filter"
-        />
+      {canWrite ? (
+        <Button onClick={onCreate} data-testid="tasks-create-btn">
+          <Plus aria-hidden />
+          Новая задача
+        </Button>
+      ) : null}
+      <Segmented group="Вид раздела" active={view} items={TASK_VIEWS} onChange={(v) => onViewChange(v as TaskView)} testId="tasks-view" />
+      <Segmented group="Фильтр задач" active={filter} items={TASK_FILTERS} onChange={(f) => onFilterChange(f as TaskFilter)} testId="tasks-filter" />
     </div>
   );
 }
 
-function Segmented({
-  group,
-  active,
-  items,
-  onChange,
-  testId
-}: {
+function Segmented({ group, active, items, onChange, testId }: {
   group: string;
   active: string;
   items: readonly { id: string; label: string }[];
@@ -224,10 +203,7 @@ function Segmented({
           type="button"
           aria-pressed={active === it.id}
           onClick={() => onChange(it.id)}
-          className={cn(
-            "inline-flex h-7 items-center rounded-chip px-2.5 text-xs font-medium",
-            active === it.id ? "bg-foreground text-background" : "text-muted-foreground hover:text-foreground"
-          )}
+          className={cn("inline-flex h-7 items-center rounded-chip px-2.5 text-xs font-medium", active === it.id ? "bg-foreground text-background" : "text-muted-foreground hover:text-foreground")}
           data-testid={testId}
           data-value={it.id}
         >
