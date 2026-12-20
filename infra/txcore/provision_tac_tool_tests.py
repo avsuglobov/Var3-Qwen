@@ -120,7 +120,7 @@ def check_tool_behaviour(dsn, label, checks, work):
                (first, 120, True, 32), row)
     checks.add(f"{label} PB-03 enabled-key count", 1, count)
     checks.add(f"{label} PB-18 migration journal unchanged",
-               initial_journal, journal)
+               True, initial_journal == journal)
 
     # Validate mode checks and DB metadata only; the secret is not printed.
     p = run_tool(dsn, "test", None, keyring, "--validate")
@@ -133,7 +133,7 @@ def check_tool_behaviour(dsn, label, checks, work):
     p = run_tool(dsn, "test", None, keyring, "--dry-run")
     checks.add(f"{label} dry-run exit", 0, p.returncode)
     checks.add(f"{label} dry-run leaves keyring byte-identical",
-               before, keyring.read_bytes())
+               True, before == keyring.read_bytes())
 
     # A second cooperative provisioning request must fail before INSERT.
     second = month_key("test", 2)
@@ -151,7 +151,7 @@ def check_tool_behaviour(dsn, label, checks, work):
     p = run_tool(dsn, "production", first, keyring)
     checks.add(f"{label} PB-19/20 production denied", 1, p.returncode)
     checks.add(f"{label} production denial is explicit",
-               True, "not authorized" in (p.stdout + p.stderr).lower())
+               True, "not_authorized" in (p.stdout + p.stderr).lower())
 
     # In-process F-07 restore test: injected post-publication verification failure.
     previous = keyring.read_bytes()
@@ -339,14 +339,17 @@ def main(argv=None):
     ap = argparse.ArgumentParser(allow_abbrev=False)
     ap.add_argument("--pg16-dsn")
     ap.add_argument("--pg17-dsn")
-    ap.add_argument("--run-id", required=True)
-    ap.add_argument("--expected-data-root", required=True)
+    ap.add_argument("--run-id")
+    ap.add_argument("--expected-data-root")
     ap.add_argument("--required", default="16,17")
     ap.add_argument("--selftest-guard", action="store_true")
     args = ap.parse_args(argv)
     if args.selftest_guard:
         static_selftest()
         return 0
+    if not args.run_id or not args.expected_data_root:
+        print("FAIL: run-id and expected-data-root are required", file=sys.stderr)
+        return 2
     if not os.path.isabs(args.expected_data_root):
         print("FAIL: expected-data-root must be absolute", file=sys.stderr)
         return 2
