@@ -14,7 +14,7 @@ export function AgentFunnelCard({ agent }: { agent: Agent }) {
   if (!agent.funnelId) {
     return (
       <div className="space-y-4">
-        <h3 className="section-label">Воронка продаж</h3>
+        <h2 className="section-label">Воронка продаж</h2>
         <EmptyState title="Без воронки" hint="Для этой роли воронка не используется." />
       </div>
     );
@@ -25,7 +25,7 @@ export function AgentFunnelCard({ agent }: { agent: Agent }) {
 
   return (
     <div className="space-y-4">
-      <h3 className="section-label">Воронка продаж</h3>
+      <h2 className="section-label">Воронка продаж</h2>
       {loading ? (
         <div aria-busy="true" aria-label="Загрузка воронки">
           <Skeleton className="h-16" />

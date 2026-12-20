@@ -26,13 +26,12 @@ export function CopyCardButton({ digits }: { digits: string }) {
     <button
       type="button"
       onClick={() => void copy()}
-      aria-label={copied ? "Номер карты скопирован" : "Скопировать номер карты"}
       title="Скопировать номер карты"
       data-testid="pay-copy-card"
       className="transition-ui inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-sm border border-border bg-card px-3 text-[13px] font-medium text-foreground hover:border-border-strong"
     >
       {copied ? <Check className="size-4 text-status" aria-hidden /> : <Copy className="size-4" aria-hidden />}
-      <span aria-hidden>{copied ? "Готово" : "Копировать"}</span>
+      <span>{copied ? "Готово" : "Копировать"}</span>
     </button>
   );
 }

@@ -10,7 +10,7 @@ import type { Agent } from "@/lib/schemas";
 export function AgentApprovalsCard({ agent }: { agent: Agent }) {
   return (
     <div className="space-y-4">
-      <h3 className="section-label">Что ИИ делает сам, что согласует</h3>
+      <h2 className="section-label">Что ИИ делает сам, что согласует</h2>
       {agent.approvals.length === 0 ? (
         <p className="text-sm text-muted-foreground">Правила не заданы: у сотрудника, созданного в мастере, пока нет правил согласования.</p>
       ) : (
