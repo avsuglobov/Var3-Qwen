@@ -1795,6 +1795,102 @@ def check_cross_environment_isolation(dev_dsn, test_dsn, label, checks, work):
             buf[index] = 0
 
 
+
+class ProcessHygieneAudit:
+    """Observe every subprocess launch without retaining argv/env values."""
+    TOKEN = re.compile(rb"(?<![0-9a-fA-F])[0-9a-fA-F]{64}(?![0-9a-fA-F])")
+
+    def __init__(self):
+        self.launches = 0
+        self.findings = []
+
+    @contextlib.contextmanager
+    def installed(self):
+        original = subprocess.Popen
+        audit = self
+
+        class AuditedPopen(original):
+            def __init__(self, args, *pargs, **kwargs):
+                audit.launches += 1
+                try:
+                    argv = os.fsencode(args if isinstance(args, (str, bytes)) else
+                                       "\\0".join(os.fsdecode(x) for x in args))
+                except Exception:
+                    argv = b"<uninspectable>"
+                if audit.TOKEN.search(argv):
+                    audit.findings.append("argv")
+                child_env = kwargs.get("env")
+                env_values = (child_env if child_env is not None else os.environ).values()
+                for value in env_values:
+                    try:
+                        raw = os.fsencode(value)
+                    except Exception:
+                        continue
+                    if audit.TOKEN.search(raw):
+                        audit.findings.append("env")
+                        break
+                super().__init__(args, *pargs, **kwargs)
+
+        with mock.patch.object(subprocess, "Popen", AuditedPopen):
+            yield self
+
+    def scan_artifacts(self, roots):
+        """Scan run artifacts and __pycache__; pin only parsed keyring secrets."""
+        findings = []
+        files = []
+        for root in roots:
+            root = Path(root)
+            if not root.exists():
+                continue
+            candidates = [root] if root.is_file() else root.rglob("*")
+            for candidate in candidates:
+                if not candidate.is_file():
+                    continue
+                # PostgreSQL datadirs are database storage, not emitted test
+                # artifacts. All run-root control files and logs remain in scope.
+                if any(part.startswith("pgdata-") for part in candidate.parts):
+                    continue
+                files.append(candidate)
+
+        pins = {}
+        for candidate in files:
+            if candidate.name.endswith(".keyring.json"):
+                try:
+                    records = json.loads(candidate.read_text(encoding="utf-8"))
+                    values = [record["secret"].encode("ascii") for record in records]
+                    if not records or any(len(value) != 64 or
+                                          not re.fullmatch(rb"[0-9a-f]{64}", value)
+                                          for value in values):
+                        findings.append("invalid-keyring")
+                    else:
+                        pins[candidate] = values
+                except Exception:
+                    findings.append("unparseable-keyring")
+
+        for candidate in files:
+            try:
+                raw = candidate.read_bytes()
+            except OSError:
+                findings.append("unreadable-file")
+                continue
+            if candidate in pins:
+                # The only permitted 64-hex values are the exact secret fields
+                # in a structurally parsed keyring at its expected file path.
+                try:
+                    text = raw.decode("utf-8")
+                    parsed = json.loads(text)
+                    for value in pins[candidate]:
+                        if text.count(value.decode("ascii")) != 1:
+                            findings.append("keyring-pin-mismatch")
+                            break
+                        raw = raw.replace(value, b"<PINNED-KEYRING-SECRET>")
+                except Exception:
+                    findings.append("keyring-pin-mismatch")
+            if self.TOKEN.search(raw):
+                findings.append("unaccounted-64hex")
+        return findings
+
+
 def run_cluster(label, admin_dsn, run_id, expected_root, evidence_dir, checks):
     adm = None
     test_db = None
@@ -1807,8 +1903,19 @@ def run_cluster(label, admin_dsn, run_id, expected_root, evidence_dir, checks):
             label, admin_dsn, run_id, expected_root, adm)
         work = Path(expected_root) / ("w2tool-" + label.lower())
         work.mkdir(mode=0o700)
-        check_tool_behaviour(target_dsn, label, checks, work)
-        check_cross_environment_isolation(target_dsn, secondary_dsn, label, checks, work)
+        process_audit = ProcessHygieneAudit()
+        with process_audit.installed():
+            check_tool_behaviour(target_dsn, label, checks, work)
+            check_cross_environment_isolation(target_dsn, secondary_dsn, label, checks, work)
+        filesystem_findings = process_audit.scan_artifacts([
+            expected_root, work, evidence_dir, HERE / "__pycache__"
+        ])
+        checks.add(f"{label} PB-17 subprocess argv/env hygiene",
+                   [], sorted(set(process_audit.findings)))
+        checks.add(f"{label} PB-17 run-root/work/evidence/__pycache__ HYG scan",
+                   [], filesystem_findings)
+        checks.add(f"{label} PB-17 subprocess launches audited",
+                   True, process_audit.launches > 0)
         pb49_scenarios = []
         for name, passed, _expected, _actual in checks.rows:
             if name.startswith(label + " ") and re.search(r"\bPB-(?:38|39|40|41|42|43|44|45|46|47|48)\b", name):
