@@ -23,7 +23,7 @@ command -v python3 >/dev/null || { echo "python3 not found" >&2; exit 2; }
 python3 -c "import psycopg" 2>/dev/null || { echo "psycopg not installed: pip install 'psycopg[binary]'" >&2; exit 2; }
 mkdir -p "$OUTDIR"
 if [ "$SELFTEST" = 1 ]; then
-  bash "$BASE" --selftest-guard
+  bash "$BASE" --selftest-guard "$OUTDIR/base-guard-out"
   python3 -m py_compile "$HERE/provision_tac_tool.py" "$HERE/provision_tac_tool_tests.py"
   python3 "$HERE/provision_tac_tool_tests.py" --selftest-guard
   exit $?
