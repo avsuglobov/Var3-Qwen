@@ -182,8 +182,8 @@ def read_keyring(path: Path) -> list[dict]:
         secret_hex = item["secret"]
         if not isinstance(secret_hex, str) or not re.fullmatch(r"[0-9a-fA-F]+", secret_hex) or len(secret_hex) % 2:
             raise ValueError("keyring secret encoding invalid")
-        secret = bytes.fromhex(secret_hex)
-        if not (MIN_SECRET_BYTES <= len(secret) <= MAX_SECRET_BYTES):
+        secret_length = len(secret_hex) // 2
+        if not (MIN_SECRET_BYTES <= secret_length <= MAX_SECRET_BYTES):
             raise ValueError("keyring secret length invalid")
         if not isinstance(item["max_ttl_seconds"], int) or not (
             MIN_TTL_SECONDS <= item["max_ttl_seconds"] <= MAX_TTL_SECONDS
