@@ -289,7 +289,14 @@ def prepare_delivery_directory(directory: Path, *, uid: Optional[int] = None) ->
     """
     try:
         requested = Path(directory).expanduser().absolute()
+        # Reject a symlink at the caller-selected delivery target itself
+        # before resolve() canonicalizes it away. Parent aliases such as
+        # macOS /tmp -> /private/tmp remain supported by canonicalization.
+        if requested.is_symlink():
+            raise ToolError("keyring directory target must not be a symlink")
         directory = requested.resolve(strict=False)
+    except ToolError:
+        raise
     except (OSError, RuntimeError):
         raise ToolError("keyring directory path cannot be safely resolved") from None
 
