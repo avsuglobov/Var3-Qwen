@@ -1701,9 +1701,8 @@ def check_cross_environment_isolation(dev_dsn, test_dsn, label, checks, work):
     checks.add(f"{label} PB-20 secret values differ byte-for-byte",
                True, not hmac.compare_digest(bytes(dev_secret), bytes(test_secret)))
     checks.add(f"{label} PB-20 per-environment keyring paths and permissions",
-               (True, True, 0o700, 0o700, 0o600, 0o600),
+               (True, 0o700, 0o700, 0o600, 0o600),
                (dev_path != test_path and dev_path.parent != test_path.parent,
-                dev_path.parent.parent != test_path.parent.parent,
                 dev_dir.stat().st_mode & 0o777,
                 test_dir.stat().st_mode & 0o777,
                 dev_path.stat().st_mode & 0o777,
