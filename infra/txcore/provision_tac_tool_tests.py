@@ -1,0 +1,280 @@
+#!/usr/bin/env python3
+"""W-2.1.1b provisioning tool tests.
+
+The PostgreSQL suite accepts ONLY the socket-only clusters held by
+run-provision-tool-matrix.sh. Cluster identity and destructive teardown reuse
+the independently reviewed W-2.1.1a ownership proof. Test TAC values are
+synthetic, generated in memory, and never passed through argv or env.
+"""
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import subprocess
+import sys
+import tempfile
+import time
+from unittest import mock
+
+import psycopg
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import provision_tac_tool as tool
+import provision_tac_key_tests as base
+import migrate as runner
+
+TOOL = HERE / "provision_tac_tool.py"
+MIGRATIONS = HERE / "migrations"
+
+
+class Checks:
+    def __init__(self):
+        self.rows = []
+
+    def add(self, name, expected, actual):
+        ok = expected == actual
+        self.rows.append((name, ok, expected, actual))
+        print(f"[{'PASS' if ok else 'FAIL'}] {name}: expected={expected!r} actual={actual!r}",
+              flush=True)
+        return ok
+
+    @property
+    def passed(self):
+        return sum(1 for _, ok, _, _ in self.rows if ok)
+
+    @property
+    def failed(self):
+        return sum(1 for _, ok, _, _ in self.rows if not ok)
+
+
+def run_tool(dsn, env, key_id=None, keyring=None, *flags):
+    cmd = [sys.executable, str(TOOL), "--env", env, "--dsn", dsn]
+    if key_id:
+        cmd += ["--key-id", key_id]
+    if keyring:
+        cmd += ["--keyring-path", str(keyring)]
+    cmd += list(flags)
+    return subprocess.run(cmd, capture_output=True, text=True, timeout=90,
+                          cwd=str(HERE))
+
+
+def month_key(env, n):
+    month = dt.datetime.now(dt.timezone.utc).strftime("%Y%m")
+    return f"tac-{month}-{env}-{n}"
+
+
+def active_count(conn):
+    return conn.execute(
+        "SELECT count(*) FROM app.actor_context_keys "
+        "WHERE enabled AND retired_at IS NULL").fetchone()[0]
+
+
+def retire_all(conn):
+    conn.execute(
+        "UPDATE app.actor_context_keys SET retired_at=now() "
+        "WHERE enabled AND retired_at IS NULL")
+
+
+def check_tool_behaviour(dsn, label, checks, work):
+    with psycopg.connect(dsn, autocommit=True) as conn:
+        initial_journal = base.journal_snapshot(conn)
+        initial_count = conn.execute(
+            "SELECT count(*) FROM app.actor_context_keys").fetchone()[0]
+
+    keyring_dir = work / "keyring"
+    keyring_dir.mkdir(mode=0o700)
+    keyring = keyring_dir / "tac-test.keyring.json"
+    first = month_key("test", 1)
+
+    # Full provision: generated value is in-process; only metadata is printed.
+    p = run_tool(dsn, "test", first, keyring)
+    checks.add(f"{label} PB-01 tool provision exit", 0, p.returncode)
+    checks.add(f"{label} PB-01 safe success protocol",
+               True, "result=SUCCESS" in p.stdout and first in p.stdout)
+    checks.add(f"{label} PB-17 no secret/fingerprint in protocol",
+               True, not re.search(r"\b[0-9a-fA-F]{64}\b", p.stdout + p.stderr))
+    checks.add(f"{label} PB-02 keyring created with 0600",
+               (True, 0o600, os.getuid()),
+               (keyring.is_file(),
+                keyring.stat().st_mode & 0o777 if keyring.exists() else None,
+                keyring.stat().st_uid if keyring.exists() else None))
+    data = json.loads(keyring.read_text(encoding="utf-8"))
+    checks.add(f"{label} PB-02 canonical keyring shape",
+               True, isinstance(data, list) and len(data) == 1
+               and set(data[0]) == {"key_id", "secret", "max_ttl_seconds"}
+               and data[0]["key_id"] == first
+               and len(data[0]["secret"]) == 64)
+
+    with psycopg.connect(dsn, autocommit=True) as conn:
+        row = conn.execute(
+            "SELECT key_id, max_ttl_seconds, enabled, octet_length(secret) "
+            "FROM app.actor_context_keys WHERE key_id=%s", (first,)).fetchone()
+        count = active_count(conn)
+        journal = base.journal_snapshot(conn)
+    checks.add(f"{label} PB-01/02 DB row metadata",
+               (first, 120, True, 32), row)
+    checks.add(f"{label} PB-03 enabled-key count", 1, count)
+    checks.add(f"{label} PB-18 migration journal unchanged",
+               initial_journal, journal)
+
+    # Validate mode checks and DB metadata only; the secret is not printed.
+    p = run_tool(dsn, "test", keyring=keyring, *("--validate",))
+    checks.add(f"{label} validate existing keyring", 0, p.returncode)
+    checks.add(f"{label} validate does not print secret",
+               True, not re.search(r"\b[0-9a-fA-F]{64}\b", p.stdout + p.stderr))
+
+    # Dry-run is read-only and does not alter the delivered file.
+    before = keyring.read_bytes()
+    p = run_tool(dsn, "test", keyring=keyring, *("--dry-run",))
+    checks.add(f"{label} dry-run exit", 0, p.returncode)
+    checks.add(f"{label} dry-run leaves keyring byte-identical",
+               before, keyring.read_bytes())
+
+    # A second cooperative provisioning request must fail before INSERT.
+    second = month_key("test", 2)
+    p = run_tool(dsn, "test", second, keyring)
+    with psycopg.connect(dsn, autocommit=True) as conn:
+        after_duplicate = active_count(conn)
+        duplicate_row = conn.execute(
+            "SELECT count(*) FROM app.actor_context_keys WHERE key_id=%s",
+            (second,)).fetchone()[0]
+    checks.add(f"{label} PB-09 FC-07 active key blocks second provision",
+               (1, 0), (p.returncode, duplicate_row))
+    checks.add(f"{label} PB-09 DB state remains one active key", 1, after_duplicate)
+
+    # Reject production before DB activity.
+    p = run_tool(dsn, "production", first, keyring)
+    checks.add(f"{label} PB-19/20 production denied", 1, p.returncode)
+    checks.add(f"{label} production denial is explicit",
+               True, "not authorized" in (p.stdout + p.stderr).lower())
+
+    # In-process F-07 restore test: injected post-publication verification failure.
+    previous = keyring.read_bytes()
+    old_secret = bytearray(b"\x31" * 32)
+    new_secret = bytearray(b"\x32" * 32)
+    original_read = tool.read_keyring
+    calls = {"n": 0}
+    def fail_after_publish(path):
+        calls["n"] += 1
+        if calls["n"] == 2:
+            raise ValueError("injected post-check failure")
+        return original_read(path)
+    try:
+        with mock.patch.object(tool, "read_keyring", side_effect=fail_after_publish):
+            try:
+                tool.deliver(keyring, month_key("test", 3), new_secret, 120)
+                restored = False
+            except tool.ToolError:
+                restored = keyring.read_bytes() == previous
+        checks.add(f"{label} PB-33 F-07 restore previous keyring", True, restored)
+        checks.add(f"{label} PB-36 no tmp/bak residue",
+                   [], sorted(p.name for p in keyring_dir.iterdir()
+                              if p.name.endswith(".tmp") or p.name.endswith(".tool.bak")))
+    finally:
+        for buf in (old_secret, new_secret):
+            for i in range(len(buf)):
+                buf[i] = 0
+
+    # F-06 boundary: direct adapter is an explicitly documented bypass in phase 0.
+    # This proves the residual; it does NOT claim the tool can prevent that path.
+    bypass_id = month_key("test", 9)
+    bypass_secret = secrets.token_hex(32)
+    cmd = [sys.executable, str(HERE / "provision_tac_key.py"),
+           "--dsn", dsn, "--key-id", bypass_id, "--env", "test"]
+    p = subprocess.run(cmd, input=bypass_secret, capture_output=True, text=True,
+                       timeout=60, cwd=str(HERE))
+    with psycopg.connect(dsn, autocommit=True) as conn:
+        residual_count = active_count(conn)
+    checks.add(f"{label} PB-41 F-06 documented adapter bypass",
+               (0, 2), (p.returncode, residual_count))
+    checks.add(f"{label} PB-41 adapter protocol contains no secret",
+               True, bypass_secret not in p.stdout + p.stderr)
+    # This isolated test DB is disposable. Retire both rows before the next group.
+    with psycopg.connect(dsn, autocommit=True) as conn:
+        retire_all(conn)
+        checks.add(f"{label} cleanup returns active count to zero", 0, active_count(conn))
+    keyring.unlink(missing_ok=True)
+    Path(str(keyring) + ".tool.lock").unlink(missing_ok=True)
+
+    # Test-only memory delivery: no keyring path is created by default.
+    memory_id = month_key("test", 10)
+    p = run_tool(dsn, "test", memory_id)
+    checks.add(f"{label} test environment defaults to memory-only", 0, p.returncode)
+    checks.add(f"{label} memory-only protocol", True,
+               "owner=memory-only" in p.stdout and "keyring_path=" not in p.stdout)
+    with psycopg.connect(dsn, autocommit=True) as conn:
+        checks.add(f"{label} memory-only row committed", 1, active_count(conn))
+        retire_all(conn)
+    checks.add(f"{label} PB-18 schema migration runner untouched",
+               True, not any(p.name.startswith("TC-0301-") for p in MIGRATIONS.iterdir()))
+    checks.add(f"{label} no test keyring leaked into repo",
+               False, (HERE.parent.parent / ".secrets" / "local" / "tac-dev.keyring.json").exists())
+
+    # No TAC value is included in test artifacts or protocol strings.
+    return initial_count
+
+
+def run_cluster(label, admin_dsn, run_id, expected_root, checks):
+    adm = None
+    test_db = None
+    try:
+        adm, pg_version, pre_dbs, pre_roles, test_db, target_dsn = base.preflight(
+            label, admin_dsn, run_id, expected_root)
+        runner.run(target_dsn, str(MIGRATIONS))
+        work = Path(expected_root) / ("w2tool-" + label.lower())
+        work.mkdir(mode=0o700)
+        check_tool_behaviour(target_dsn, label, checks, work)
+    finally:
+        if adm is not None and test_db is not None:
+            base.teardown_owned(adm, admin_dsn, label, run_id,
+                                expected_root, test_db)
+            adm.close()
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(allow_abbrev=False)
+    ap.add_argument("--pg16-dsn")
+    ap.add_argument("--pg17-dsn")
+    ap.add_argument("--run-id", required=True)
+    ap.add_argument("--expected-data-root", required=True)
+    ap.add_argument("--required", default="16,17")
+    ap.add_argument("--selftest-guard", action="store_true")
+    args = ap.parse_args(argv)
+    if args.selftest_guard:
+        print("W-2.1.1b static selftest: no destructive actions requested")
+        return 0
+    if not os.path.isabs(args.expected_data_root):
+        print("FAIL: expected-data-root must be absolute", file=sys.stderr)
+        return 2
+    checks = Checks()
+    required = {v.strip() for v in args.required.split(",") if v.strip()}
+    provided = {"16": args.pg16_dsn, "17": args.pg17_dsn}
+    for ver in ("16", "17"):
+        dsn = provided[ver]
+        if ver not in required:
+            continue
+        if not dsn:
+            print(f"UNAVAILABLE PG{ver}: required cluster DSN missing", file=sys.stderr)
+            return 1
+        try:
+            run_cluster("PG" + ver, dsn, args.run_id,
+                        args.expected_data_root, checks)
+        except Exception as exc:
+            print(f"FAIL PG{ver}: {type(exc).__name__}: {exc}", file=sys.stderr)
+            return 1
+    print(f"W-2.1.1b provisioning tool suite: {checks.passed} PASS / {checks.failed} FAIL",
+          flush=True)
+    if checks.failed:
+        return 1
+    print("ALL W-2.1.1b PROVISIONING TOOL TESTS PASSED", flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
