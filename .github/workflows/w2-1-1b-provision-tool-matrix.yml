@@ -120,3 +120,44 @@ jobs:
           /usr/lib/postgresql/17/bin/postgres --version
       - name: Run unchanged W-2.1.1a negative guard suite
         run: python infra/txcore/provision_guard_tests.py
+
+  parity-pg16-pg17:
+    name: "PB-49: PostgreSQL 16/17 scenario parity"
+    needs: [provision-matrix]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: w2-1-1b-provisioning-pg*
+          path: pb49-input
+      - name: Compare normalized PB-38…PB-48 outcomes
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          summaries = list(Path("pb49-input").rglob("pb49-summary.json"))
+          by_version = {}
+          for path in summaries:
+              data = json.loads(path.read_text(encoding="utf-8"))
+              version = data["postgres_label"]
+              if version in by_version:
+                  raise SystemExit(f"PB-49 duplicate summary for {version}")
+              by_version[version] = [
+                  (item["scenario"], item["passed"])
+                  for item in data["scenarios"]
+              ]
+          if set(by_version) != {"PG16", "PG17"}:
+              raise SystemExit(
+                  f"PB-49 requires PG16 and PG17 summaries; found {sorted(by_version)}"
+              )
+          if by_version["PG16"] != by_version["PG17"]:
+              left, right = by_version["PG16"], by_version["PG17"]
+              print("PB-49 PG16:", left)
+              print("PB-49 PG17:", right)
+              raise SystemExit("PB-49 FAIL: scenario outcomes differ across PostgreSQL versions")
+          if not by_version["PG16"] or not all(ok for _, ok in by_version["PG16"]):
+              raise SystemExit("PB-49 FAIL: missing or failed PB-38…PB-48 scenario")
+          print(f"PB-49 PASS: {len(by_version['PG16'])} matching PB-38…PB-48 scenario outcomes on PG16/PG17")
+          PY
