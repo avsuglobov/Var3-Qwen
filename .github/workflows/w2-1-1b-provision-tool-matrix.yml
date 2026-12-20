@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   timeout-primitives:
-    name: "Timeout primitives — PostgreSQL \${{ matrix.pg }} service (no provisioning)"
+    name: "Timeout primitives — PostgreSQL ${{ matrix.pg }} service (no provisioning)"
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
@@ -25,7 +25,7 @@ jobs:
         pg: [16, 17]
     services:
       postgres:
-        image: postgres:\${{ matrix.pg }}
+        image: postgres:${{ matrix.pg }}
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
@@ -64,14 +64,14 @@ jobs:
               print(f"PostgreSQL {major}: service reachable; no schema or data changes")
           PY
         env:
-          EXPECTED_PG_MAJOR: \${{ matrix.pg }}
+          EXPECTED_PG_MAJOR: ${{ matrix.pg }}
 
       - name: Run timeout primitive unit tests
-        run: bash infra/txcore/run-provision-tool-matrix.sh --only \${{ matrix.pg }} "w2-1-1b-out-pg\${{ matrix.pg }}"
+        run: bash infra/txcore/run-provision-tool-matrix.sh --only ${{ matrix.pg }} "w2-1-1b-out-pg${{ matrix.pg }}"
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: w2-1-1b-timeout-unit-pg\${{ matrix.pg }}
-          path: w2-1-1b-out-pg\${{ matrix.pg }}/
+          name: w2-1-1b-timeout-unit-pg${{ matrix.pg }}
+          path: w2-1-1b-out-pg${{ matrix.pg }}/
           if-no-files-found: warn
