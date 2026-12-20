@@ -6,6 +6,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuLabel,
+  DropdownMenuItem,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuTrigger
@@ -126,8 +127,8 @@ export function WorkspaceSwitcher({ collapsed = false }: { collapsed?: boolean }
           </DropdownMenuTrigger>
           <DropdownMenuContent side="right" align="end">
             <DropdownMenuLabel>Компания</DropdownMenuLabel>
+            <DropdownMenuItem onSelect={() => void switchTo("")}>Компания по умолчанию</DropdownMenuItem>
             <DropdownMenuRadioGroup value={active} onValueChange={(value) => void switchTo(value)}>
-              <DropdownMenuRadioItem value="">Компания по умолчанию</DropdownMenuRadioItem>
               {rows.map((w) => (
                 <DropdownMenuRadioItem key={w.id} value={w.id}>{w.name}</DropdownMenuRadioItem>
               ))}
