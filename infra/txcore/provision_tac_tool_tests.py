@@ -280,9 +280,9 @@ def check_tool_behaviour(dsn, label, checks, work):
             (line.strip() for line in diagnostic_source.splitlines() if line.strip()),
             "no diagnostic output",
         )[:500]
-        diagnostic = re.sub(r"(?i)postgres(?:ql)?://\\S+", "[redacted-dsn]", diagnostic)
+        diagnostic = re.sub(r"(?i)postgres(?:ql)?://\S+", "[redacted-dsn]", diagnostic)
         diagnostic = diagnostic.replace(str(keyring.resolve()), "[redacted-keyring-path]")
-        diagnostic = re.sub(r"(?i)\\b[0-9a-f]{64,}\\b", "[redacted-hex]", diagnostic)
+        diagnostic = re.sub(r"(?i)\b[0-9a-f]{64,}\b", "[redacted-hex]", diagnostic)
         checks.add(f"{label} W-2.1.1c Node signer accepted by fn_actor_establish",
                    (0, True),
                    (integration.returncode, integration_pass, diagnostic))
