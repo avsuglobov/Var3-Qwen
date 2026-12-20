@@ -493,6 +493,7 @@ except Exception as exc:
     # PB-21..PB-27: simultaneous cooperative starts; repeat ten times.
     with psycopg.connect(dsn, autocommit=True) as conn:
         retire_all(conn)
+        pb38_journal_before = base.journal_snapshot(conn)
     concurrent_pass = True
     concurrent_hyg = True
     for iteration in range(10):
@@ -516,11 +517,12 @@ except Exception as exc:
             lock_count = conn.execute(
                 "SELECT count(*) FROM pg_locks WHERE classid=%s",
                 (tool.LOCK_CLASSID,)).fetchone()[0]
+            journal_unchanged = base.journal_snapshot(conn) == pb38_journal_before
             pb47_48_ledger.append((f"PB-38-iteration-{iteration+1}", 1, count, lock_count, False))
             retire_all(conn)
         valid_keyrings = [delivered for delivered in (left_path, right_path) if delivered.exists()]
         pair_ok = (outcomes == [0, 1] and count == 1 and lock_count == 0
-                   and len(valid_keyrings) == 1
+                   and journal_unchanged and len(valid_keyrings) == 1
                    and len(tool.read_keyring(valid_keyrings[0])) == 1)
         concurrent_pass = concurrent_pass and pair_ok
         for delivered in (left_path, right_path):
@@ -529,6 +531,8 @@ except Exception as exc:
         concurrent_hyg = concurrent_hyg and not re.search(
             r"\b[0-9a-fA-F]{64}\b", oa + ea + ob + eb)
     checks.add(f"{label} PB-21..27 ten concurrent tool pairs",
+               True, concurrent_pass)
+    checks.add(f"{label} PB-38 ten two-tool races preserve one keyring and journal",
                True, concurrent_pass)
     checks.add(f"{label} PB-21..27 concurrent protocol hygiene",
                True, concurrent_hyg)
@@ -1354,6 +1358,15 @@ def run_cluster(label, admin_dsn, run_id, expected_root, checks):
         work = Path(expected_root) / ("w2tool-" + label.lower())
         work.mkdir(mode=0o700)
         check_tool_behaviour(target_dsn, label, checks, work)
+        pb49_scenarios = []
+        for name, passed, _expected, _actual in checks.rows:
+            if re.search(r"\\bPB-(?:38|39|40|41|42|43|44|45|46|47|48)\\b", name):
+                scenario = name.split(" ", 1)[1] if " " in name else name
+                pb49_scenarios.append({"scenario": scenario, "passed": bool(passed)})
+        (work / "pb49-summary.json").write_text(
+            json.dumps({"postgres_label": label, "scenarios": pb49_scenarios},
+                       sort_keys=True, separators=(",", ":")) + "\\n",
+            encoding="utf-8")
     finally:
         if adm is not None and test_db is not None:
             base.teardown_owned(adm, admin_dsn, label, run_id,
