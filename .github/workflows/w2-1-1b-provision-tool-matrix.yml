@@ -1,4 +1,4 @@
-name: W-2.1.1b provisioning tool — CLI and delivery preflight
+name: W-2.1.1b provisioning tool — CLI and delivery unit-tests
 
 on:
   push:
@@ -15,8 +15,8 @@ permissions:
   contents: read
 
 jobs:
-  preflight-primitives:
-    name: "Preflight primitives — PostgreSQL ${{ matrix.pg }} service (no provisioning)"
+  unit-tests-primitives:
+    name: "Unit tests — provisioning primitives — PostgreSQL ${{ matrix.pg }} service (no production or shared provisioning)"
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
@@ -40,7 +40,7 @@ jobs:
     env:
       PYTHONUTF8: "1"
       PYTHONIOENCODING: utf-8
-      TX_PROV_DSN: postgresql://postgres:postgres@localhost:5432/postgres
+      TX_PROVISION_DSN: postgresql://postgres:postgres@localhost:5432/postgres
     steps:
       - uses: actions/checkout@v5
 
@@ -56,7 +56,7 @@ jobs:
           python - <<'PY'
           import os
           import psycopg
-          with psycopg.connect(os.environ["TX_PROV_DSN"]) as conn:
+          with psycopg.connect(os.environ["TX_PROVISION_DSN"]) as conn:
               version = conn.execute("SHOW server_version_num").fetchone()[0]
               major = int(version) // 10000
               expected = int(os.environ["EXPECTED_PG_MAJOR"])
@@ -66,12 +66,12 @@ jobs:
         env:
           EXPECTED_PG_MAJOR: ${{ matrix.pg }}
 
-      - name: Run CLI and delivery preflight unit tests
+      - name: Run CLI and delivery unit-tests unit tests
         run: bash infra/txcore/run-provision-tool-matrix.sh --only ${{ matrix.pg }} "w2-1-1b-out-pg${{ matrix.pg }}"
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: w2-1-1b-preflight-unit-pg${{ matrix.pg }}
+          name: w2-1-1b-unit-tests-unit-pg${{ matrix.pg }}
           path: w2-1-1b-out-pg${{ matrix.pg }}/
           if-no-files-found: warn
