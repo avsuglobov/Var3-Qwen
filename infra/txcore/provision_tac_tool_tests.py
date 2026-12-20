@@ -277,6 +277,25 @@ class PreflightValidationTests(unittest.TestCase):
             with self.assertRaises(tool.ToolError):
                 tool.prepare_delivery_directory(link)
 
+    def test_prepare_directory_rejects_unsafe_existing_ancestor(self):
+        with tempfile.TemporaryDirectory() as root:
+            parent = Path(root) / "parent"
+            parent.mkdir(mode=0o700)
+            parent.chmod(0o777)
+            target = parent / "delivery"
+            with self.assertRaisesRegex(tool.ToolError, "ancestor is group/world writable"):
+                tool.prepare_delivery_directory(target)
+
+    def test_prepare_directory_allows_sticky_shared_ancestor(self):
+        with tempfile.TemporaryDirectory() as root:
+            shared = Path(root) / "shared"
+            shared.mkdir(mode=0o700)
+            shared.chmod(0o1777)
+            target = shared / "delivery"
+            result = tool.prepare_delivery_directory(target)
+            self.assertEqual(result, target.resolve())
+            self.assertEqual(stat.S_IMODE(result.stat().st_mode), 0o700)
+
     def test_probe_uses_non_secret_file_and_cleans_up(self):
         with tempfile.TemporaryDirectory() as root:
             target = Path(root) / "delivery"
