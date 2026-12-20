@@ -1360,12 +1360,12 @@ def run_cluster(label, admin_dsn, run_id, expected_root, checks):
         check_tool_behaviour(target_dsn, label, checks, work)
         pb49_scenarios = []
         for name, passed, _expected, _actual in checks.rows:
-            if re.search(r"\\bPB-(?:38|39|40|41|42|43|44|45|46|47|48)\\b", name):
+            if re.search(r"\bPB-(?:38|39|40|41|42|43|44|45|46|47|48)\b", name):
                 scenario = name.split(" ", 1)[1] if " " in name else name
                 pb49_scenarios.append({"scenario": scenario, "passed": bool(passed)})
         (work / "pb49-summary.json").write_text(
             json.dumps({"postgres_label": label, "scenarios": pb49_scenarios},
-                       sort_keys=True, separators=(",", ":")) + "\\n",
+                       sort_keys=True, separators=(",", ":")) + "\n",
             encoding="utf-8")
     finally:
         if adm is not None and test_db is not None:
