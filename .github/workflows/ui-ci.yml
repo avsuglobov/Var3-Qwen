@@ -22,6 +22,7 @@ on:
       - "web/lib/nav*.ts"
       - "web/scripts/check-hardcoded-colors.mjs"
       - "web/scripts/audit-*"
+      - "web/lib/server/billing/qrcode.ts"
       - "web/package.json"
       - "web/package-lock.json"
       - "web/tailwind.config.*"
