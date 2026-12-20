@@ -1622,7 +1622,7 @@ finally:
     return initial_count
 
 
-def run_cluster(label, admin_dsn, run_id, expected_root, checks):
+def run_cluster(label, admin_dsn, run_id, expected_root, evidence_dir, checks):
     adm = None
     test_db = None
     try:
@@ -1634,7 +1634,7 @@ def run_cluster(label, admin_dsn, run_id, expected_root, checks):
         check_tool_behaviour(target_dsn, label, checks, work)
         pb49_scenarios = []
         for name, passed, _expected, _actual in checks.rows:
-            if re.search(r"\bPB-(?:38|39|40|41|42|43|44|45|46|47|48)\b", name):
+            if name.startswith(label + " ") and re.search(r"\bPB-(?:38|39|40|41|42|43|44|45|46|47|48)\b", name):
                 scenario = name.split(" ", 1)[1] if " " in name else name
                 pb49_scenarios.append({"scenario": scenario, "passed": bool(passed)})
         summary_path = evidence_dir / "pb49-summary.json"
@@ -1751,7 +1751,7 @@ def main(argv=None):
             return 1
         try:
             run_cluster("PG" + ver, dsn, args.run_id,
-                        args.expected_data_root, checks)
+                        args.expected_data_root, evidence_dir, checks)
         except Exception as exc:
             print(f"FAIL PG{ver}: {type(exc).__name__}: {exc}", file=sys.stderr)
             return 1
