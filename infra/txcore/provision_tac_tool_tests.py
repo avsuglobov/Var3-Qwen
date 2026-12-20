@@ -209,6 +209,10 @@ def check_tool_behaviour(dsn, label, checks, work):
     checks.add(f"{label} PB-21..27 ten concurrent tool pairs",
                True, concurrent_pass)
 
+    seed_id = month_key("test", 90)
+    seed = run_tool(dsn, "test", seed_id, keyring)
+    checks.add(f"{label} F-06 bypass precondition: one active tool key", 0, seed.returncode)
+
     # F-06 boundary: direct adapter is an explicitly documented bypass in phase 0.
     # This proves the residual; it does NOT claim the tool can prevent that path.
     bypass_id = month_key("test", 9)
