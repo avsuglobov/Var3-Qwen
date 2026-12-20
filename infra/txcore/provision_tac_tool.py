@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import secrets
 import time
 from dataclasses import dataclass
 from typing import Callable, Optional
@@ -17,6 +18,37 @@ from typing import Callable, Optional
 
 class ToolError(Exception):
     """Expected fail-closed tool error without secret material."""
+
+
+MIN_SECRET_BYTES = 32
+GENERATED_SECRET_BYTES = 32
+MAX_SECRET_BYTES = 512
+
+
+def generate_secret() -> bytearray:
+    """Generate the contract's 32-byte TAC secret using the OS CSPRNG."""
+    value = bytearray(secrets.token_bytes(GENERATED_SECRET_BYTES))
+    if len(value) != GENERATED_SECRET_BYTES:
+        wipe_secret(value)
+        raise ToolError("CSPRNG returned an unexpected secret length")
+    return value
+
+
+def validate_secret(secret: bytearray) -> None:
+    """Validate secret size without formatting or logging its contents."""
+    if not isinstance(secret, bytearray):
+        raise ToolError("secret buffer must be a bytearray")
+    if len(secret) < MIN_SECRET_BYTES or len(secret) > MAX_SECRET_BYTES:
+        raise ToolError(
+            f"secret length must be {MIN_SECRET_BYTES}..{MAX_SECRET_BYTES} bytes"
+        )
+
+
+def wipe_secret(secret: bytearray) -> None:
+    """Best-effort in-place zeroing; Python heap erasure is not guaranteed."""
+    if isinstance(secret, bytearray):
+        for index in range(len(secret)):
+            secret[index] = 0
 
 
 @dataclass(frozen=True)
