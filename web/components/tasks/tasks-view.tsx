@@ -127,7 +127,7 @@ export function TasksView() {
       {view === "board" ? (
         <TaskBoard tasks={visible} onMove={onMove} onToggle={onToggle} readOnly={readOnly} />
       ) : (
-        <TaskList tasks={visible} filter={filter} today={today} onToggle={onToggle} onDelete={onDelete} readOnly={readOnly} />
+        <TaskList tasks={visible} totalCount={tasks.length} filter={filter} today={today} onToggle={onToggle} onDelete={onDelete} readOnly={readOnly} />
       )}
 
       {readOnly ? null : (
