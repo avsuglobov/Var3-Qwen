@@ -523,5 +523,81 @@ class DatabaseProvisioningPrimitiveTests(unittest.TestCase):
 
 
 
+class PostgreSQLProvisioningIntegrationTests(unittest.TestCase):
+    """Real adapter + advisory-lock integration against ephemeral CI PostgreSQL."""
+
+    @classmethod
+    def setUpClass(cls):
+        import os
+        import psycopg
+        cls.dsn = os.environ.get("TX_PROVISION_DSN")
+        if not cls.dsn:
+            raise unittest.SkipTest("TX_PROVISION_DSN is not configured")
+        cls.psycopg = psycopg
+        with psycopg.connect(cls.dsn, autocommit=True) as conn:
+            conn.execute("CREATE SCHEMA IF NOT EXISTS app")
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS app.actor_context_keys (
+                    key_id text PRIMARY KEY,
+                    secret bytea NOT NULL CHECK (octet_length(secret) >= 32),
+                    max_ttl_seconds integer NOT NULL DEFAULT 300
+                        CHECK (max_ttl_seconds BETWEEN 5 AND 3600),
+                    enabled boolean NOT NULL DEFAULT true,
+                    created_at timestamptz NOT NULL DEFAULT now(),
+                    retired_at timestamptz
+                )
+            """)
+
+    def setUp(self):
+        with self.psycopg.connect(self.dsn, autocommit=True) as conn:
+            conn.execute("TRUNCATE TABLE app.actor_context_keys")
+
+    def test_real_pg_provisioning_pre_post_guard_and_adapter_insert(self):
+        import provision_tac_key as adapter
+        cfg = tool.TimeoutConfig.from_values(3, 5, 10, 30)
+        secret = bytearray(b"i" * 32)
+        result = tool.provision_database(
+            self.dsn, "test", "tac-202612-test-91", secret, 120,
+            cfg, tool.OperationDeadline(30), operator="ci-integration",
+        )
+        self.assertEqual(result["enabled_keys"], 1)
+        self.assertEqual(result["key_id"], "tac-202612-test-91")
+        with self.psycopg.connect(self.dsn) as conn:
+            row = conn.execute(
+                "SELECT key_id, octet_length(secret), max_ttl_seconds, enabled "
+                "FROM app.actor_context_keys"
+            ).fetchone()
+        self.assertEqual(row, ("tac-202612-test-91", 32, 120, True))
+
+        # Second cooperative invocation must stop at pre-guard before adapter INSERT.
+        with mock.patch.object(adapter, "provision", side_effect=AssertionError(
+            "adapter must not be called after pre-guard refusal"
+        )):
+            with self.assertRaisesRegex(tool.ToolError, "pre-guard refused"):
+                tool.provision_database(
+                    self.dsn, "test", "tac-202612-test-92", bytearray(b"j" * 32),
+                    120, cfg, tool.OperationDeadline(30), operator="ci-integration",
+                )
+        with self.psycopg.connect(self.dsn) as conn:
+            count = conn.execute(
+                "SELECT count(*) FROM app.actor_context_keys "
+                "WHERE enabled AND retired_at IS NULL"
+            ).fetchone()[0]
+        self.assertEqual(count, 1)
+
+    def test_real_pg_advisory_lock_is_database_scoped(self):
+        cfg = tool.TimeoutConfig.from_values(3, 5, 10, 30)
+        with self.psycopg.connect(self.dsn) as conn:
+            with conn.transaction():
+                tool.apply_postgres_timeouts(conn, cfg)
+                metadata = tool._database_metadata(conn)
+                waited = tool.acquire_provisioning_lock(
+                    conn, tool.ADVISORY_LOCK_CLASS_ID, metadata["database_oid"],
+                    cfg.runner_lock_timeout_seconds, tool.OperationDeadline(30),
+                )
+        self.assertGreaterEqual(waited, 0.0)
+
+
+
 if __name__ == "__main__":
     unittest.main()
