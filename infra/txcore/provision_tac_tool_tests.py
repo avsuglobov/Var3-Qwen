@@ -181,6 +181,34 @@ def check_tool_behaviour(dsn, label, checks, work):
             for i in range(len(buf)):
                 buf[i] = 0
 
+    # PB-21..PB-27: simultaneous cooperative starts; repeat ten times.
+    with psycopg.connect(dsn, autocommit=True) as conn:
+        retire_all(conn)
+    concurrent_pass = True
+    for iteration in range(10):
+        left = month_key("test", 100 + iteration * 2)
+        right = month_key("test", 101 + iteration * 2)
+        def command_for(kid):
+            return [sys.executable, str(TOOL), "--env", "test", "--dsn", dsn,
+                    "--key-id", kid, "--keyring-path", str(keyring)]
+        pa = subprocess.Popen(command_for(left), stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE, text=True, cwd=str(HERE))
+        pb = subprocess.Popen(command_for(right), stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE, text=True, cwd=str(HERE))
+        oa, ea = pa.communicate(timeout=90)
+        ob, eb = pb.communicate(timeout=90)
+        outcomes = sorted([pa.returncode, pb.returncode])
+        with psycopg.connect(dsn, autocommit=True) as conn:
+            count = active_count(conn)
+            lock_count = conn.execute(
+                "SELECT count(*) FROM pg_locks WHERE classid=%s",
+                (tool.LOCK_CLASSID,)).fetchone()[0]
+            retire_all(conn)
+        pair_ok = outcomes == [0, 1] and count == 1 and lock_count == 0
+        concurrent_pass = concurrent_pass and pair_ok
+    checks.add(f"{label} PB-21..27 ten concurrent tool pairs",
+               True, concurrent_pass)
+
     # F-06 boundary: direct adapter is an explicitly documented bypass in phase 0.
     # This proves the residual; it does NOT claim the tool can prevent that path.
     bypass_id = month_key("test", 9)
