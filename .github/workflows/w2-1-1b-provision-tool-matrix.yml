@@ -1,0 +1,77 @@
+name: W-2.1.1b provisioning tool — initial timeout primitives
+
+on:
+  push:
+    branches:
+      - "implementation/**"
+    paths:
+      - "infra/txcore/provision_tac_tool.py"
+      - "infra/txcore/provision_tac_tool_tests.py"
+      - "infra/txcore/run-provision-tool-matrix.sh"
+      - ".github/workflows/w2-1-1b-provision-tool-matrix.yml"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  timeout-primitives:
+    name: "Timeout primitives — PostgreSQL \${{ matrix.pg }} service (no provisioning)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        pg: [16, 17]
+    services:
+      postgres:
+        image: postgres:\${{ matrix.pg }}
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      PYTHONUTF8: "1"
+      PYTHONIOENCODING: utf-8
+      TX_PROV_DSN: postgresql://postgres:postgres@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install psycopg for PostgreSQL service probe
+        run: python -m pip install "psycopg[binary]"
+
+      - name: Verify isolated PostgreSQL service version
+        run: |
+          python - <<'PY'
+          import os
+          import psycopg
+          with psycopg.connect(os.environ["TX_PROV_DSN"]) as conn:
+              version = conn.execute("SHOW server_version_num").fetchone()[0]
+              major = int(version) // 10000
+              expected = int(os.environ["EXPECTED_PG_MAJOR"])
+              assert major == expected, (major, expected)
+              print(f"PostgreSQL {major}: service reachable; no schema or data changes")
+          PY
+        env:
+          EXPECTED_PG_MAJOR: \${{ matrix.pg }}
+
+      - name: Run timeout primitive unit tests
+        run: bash infra/txcore/run-provision-tool-matrix.sh --only \${{ matrix.pg }} "w2-1-1b-out-pg\${{ matrix.pg }}"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: w2-1-1b-timeout-unit-pg\${{ matrix.pg }}
+          path: w2-1-1b-out-pg\${{ matrix.pg }}/
+          if-no-files-found: warn
