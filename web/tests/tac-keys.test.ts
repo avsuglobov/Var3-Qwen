@@ -2,7 +2,7 @@ import { createHmac, randomBytes } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   getTacKey,
   getTacKeyringMetadata,
@@ -78,6 +78,14 @@ describe("W-2.1.1c TAC keyring loader", () => {
   it("rejects unsafe permissions, wrong owner and non-regular files", () => {
     writeKeyring([record(KEY_A, SECRET_A)], 0o644);
     expect(() => loadTacKeyring(file, "test")).toThrow(/permissions/);
+
+    const realUid = process.getuid();
+    const uidSpy = vi.spyOn(process, "getuid").mockReturnValue(realUid + 1);
+    try {
+      expect(() => loadTacKeyring(file, "test")).toThrow(/ownership or permissions/);
+    } finally {
+      uidSpy.mockRestore();
+    }
 
     fs.unlinkSync(file);
     fs.mkdirSync(file, { mode: 0o700 });
