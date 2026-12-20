@@ -186,3 +186,9 @@
 ## 8. Уточнение механизма TC-0301 (OD-08, вариант A)
 
 TC-0301 — отдельная доверенная provisioning-операция, а не SQL-файл для текущего migration runner. `infra/txcore/migrate.py` остаётся фазовым runner'ом TC-0101…TC-0108 и не принимает/не передаёт TAC-секрет. Отдельный adapter W-2.1.1 выполняет контрактный INSERT/UPDATE в `app.actor_context_keys` через параметризованный интерфейс драйвера (или другой отдельно проверенный безопасный механизм); секрет не попадает в SQL-текст, argv, env, migration journal, логи или дампы. Runtime principal остаётся без административных DB-сессий и доступа к секрету. `migration.schema_migrations` — только фазовый журнал W-1. Подробная запись: OAD-04 §16, DECISION-LOG D-OAD-04-rev1.
+
+## Runtime versus infrastructure clarification — 2026-12-20
+
+Verified baseline: `6a390a94ff57a718a5faf9b680ecd3dec37bbc4a`.
+
+Distinguish three layers: (1) `web/` remains on the legacy application request path; complete TAC issuer/session binding and Transaction Manager runtime were not verified. (2) `infra/txcore/` contains OFQ-1 preflight, pure lifecycle/state-machine, trust-contract and reconciliation helper components; these are not a mutating executor or production adapters. (3) TC-0101…TC-0108 provide SQL foundation; their presence does not prove application runtime integration or deployment to any target database. PR #69 is the limited W-2.1.1a adapter; PRs #80–#102 are OFQ-1 increments and must not be conflated with W-2.2/W-2.3 completion. Existing authorization gates remain effective.

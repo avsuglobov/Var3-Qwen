@@ -168,3 +168,9 @@
 1. Построчные определения ACT-01…18/SPOOF-01…07 приведены из `run_tests.py` эталонной ветки (проверено чтением строк 848–880 и 1669–1753); полные expected/actual прогона v1.5.1 — в `results_16/17_run1-3.json` эталонной ветки (доступны для сверки).
 2. Нормализация test-ID: IMPL-SEC-01…04 определены в TESTING_AND_ACCEPTANCE_PLAN §3; IMPL-TAC-06…08 определены в SECURITY_IMPLEMENTATION_PLAN §2.2 как pool-hygiene. Обозначение IMPL-TAC/SEC-01…04 не является каноническим; новые ID не вводятся.
 3. Сценарий «использование контекста после завершения транзакции» в утверждённом контракте = контекст соединения с TTL + clear-on-return (не transaction-local GUC — см. D-05); соответствующие тесты — ACT-12/13 и IMPL-SEC-04.
+
+## Evidence classification supplement — 2026-12-20
+
+Verified baseline: `6a390a94ff57a718a5faf9b680ecd3dec37bbc4a`.
+
+Classify evidence separately: **IMPLEMENTED AND MERGED**, **SPECIFICATION ONLY**, **TESTED IN ISOLATED CI**, **NOT RUN / NOT VERIFIED**, **BLOCKED BY OWNER DECISION**, and **OPERATIONALLY VERIFIED**. Operational verification requires evidence from an explicitly authorized operational environment; CI cannot satisfy this category. Do not combine PR #69 W-2.1.1a adapter acceptance with OFQ-1 PR #80–#102 helper increments or mark W-2.2/W-2.3 runtime scenarios PASS based solely on helper unit tests. SKIPPED, NOT RUN and BLOCKED are never PASS.

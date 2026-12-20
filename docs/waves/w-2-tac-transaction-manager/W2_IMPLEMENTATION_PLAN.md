@@ -116,3 +116,9 @@
 ---
 
 **План подготовлен в W-2.0. Реализация W-2.1…W-2.5 не начиналась и стартует только после отдельного разрешения владельца проекта по каждому подэтапу.**
+
+## Repository-state reconciliation addendum — 2026-12-20
+
+Verified baseline: `6a390a94ff57a718a5faf9b680ecd3dec37bbc4a`.
+
+This addendum supplements historical records and does not replace immutable audit baselines or owner decisions. PR #69 is the limited W-2.1.1a TAC signing-key provisioning adapter; it does not complete the full provisioning lifecycle or close OD-05. PRs #80–#102 contain limited OFQ-1 preflight, lifecycle, trust, audit/recovery and hardening increments. Their merge does not establish a mutating SQL executor, production TAC/TM runtime, or operational readiness. The complete TAC issuer/session-binding and Transaction Manager runtime in `web/` were not verified at this baseline. The verified migration registry remains TC-0101…TC-0108; historical TC-0301 references do not authorize a new migration or its application. W-2.1.1b–e, W-2.2–W-2.5 and W-3 remain subject to separate specifications, evidence and owner authorization. No staging/production operation is authorized by this addendum.

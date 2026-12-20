@@ -338,3 +338,9 @@ CI (W-2.4): w2-гейт в GitHub Actions — PG16/17, ACT/SPOOF/TAC/TM-набо
 **Ограничения и остаточные условия:** W-2.1.0 является read-only audit/design/documentation этапом; он не доказывает работоспособность provisioning-adapter, поскольку adapter не реализован и секреты не создавались. OD-01…OD-07 остаются открытыми/отложенными в пределах, указанных в W2_1_0_OPEN_DECISIONS.md; в частности OD-05 (доставка/владение deployment-файлом) и OD-03 (разделение принципалов/dual control) должны быть закрыты до соответствующих реализационных операций. D-11 нужен до staging-прогонов последующих этапов, но не блокировал W-2.1.0.
 
 **Решение по следующему этапу:** W-2.1.0 закрыт и принят. **W-2.1.1 НЕ начат и НЕ разрешён настоящей записью.** Перед его началом требуется отдельное явное разрешение владельца на конкретный объём W-2.1.1; обязательны локальные эфемерные PG16/17, fail-closed и секрет-гигиена. Staging/Production, реальные секреты, KMS/Vault и PostgreSQL LOGIN credentials остаются вне текущего разрешения.
+
+## Current-state supplement — 2026-12-20
+
+Verified baseline: `6a390a94ff57a718a5faf9b680ecd3dec37bbc4a`.
+
+W-1 SQL foundation and isolated PostgreSQL CI evidence exist; this is not staging/production deployment evidence. PR #69 provides a limited W-2.1.1a provisioning adapter and does not close the full keyring lifecycle or OD-05. PRs #80–#102 add OFQ-1 preflight and helper contracts/tests; they do not establish a mutating SQL executor or production adapters for key registry, durable nonce storage, approval issuance/revocation, external audit or hold enforcement. Complete TAC issuer/session binding and Transaction Manager integration in `web/` were not verified. W-3 Tenant API/migration and subscription runtime were not verified as implemented in the application. CI evidence is isolated test evidence, not operational verification or independent security acceptance. OD-05 remains open unless superseded by a newer explicit owner decision.

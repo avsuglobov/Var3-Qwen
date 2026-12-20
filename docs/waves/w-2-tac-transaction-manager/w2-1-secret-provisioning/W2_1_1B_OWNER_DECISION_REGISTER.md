@@ -165,3 +165,9 @@
 **Дополнение OFQ-1:** отдельная SQL-волна обязана до создания индекса проверить активные строки (`enabled = true AND retired_at IS NULL`) и остановиться без DDL, если обнаружены дубликаты. Устранение дублей — отдельная контролируемая процедура. Индекс создаётся по согласованному транзакционному протоколу Variant A.
 
 **Не разрешено:** W-2.1.1b implementation; корректирующая SQL-волна/DDL; изменение принятого W-2.1.1a adapter/test suite; любые staging/production операции; merge PR #71. Каждый шаг требует отдельного явного разрешения владельца.
+
+## Provenance clarification — 2026-12-20
+
+Verified baseline: `6a390a94ff57a718a5faf9b680ecd3dec37bbc4a`.
+
+This note records repository history without changing any owner decision. PR #69 is the limited W-2.1.1a provisioning adapter. The narrow B-08 implementation authorization recorded for 2026-12-18 covered a separate-branch, limited increment. PRs #80–#102 were subsequently merged into `main`; checked repository evidence establishes those merge actions but does not by itself establish separate prior approval for every merge. The B-08 history does not authorize further W-2.1.1b/c/d/e implementation, mutating SQL/DDL, journal bootstrap, staging or production operations. OD-05 remains OPEN/BLOCKED. Existing prohibitions in this register remain effective unless superseded by a new explicit owner decision.

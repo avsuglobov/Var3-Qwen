@@ -78,3 +78,9 @@ This tracker does not authorize:
 - provisioning infrastructure or deploying to staging/production.
 
 Each implementation, database operation and deployment requires its own explicit owner authorization. Documentation PR merge does not authorize implementation or operational execution.
+
+## B-08 status interpretation supplement — 2026-12-20
+
+Verified baseline: `6a390a94ff57a718a5faf9b680ecd3dec37bbc4a`.
+
+The historical limited B-08 implementation increment and the status of further work are separate. The repository records a narrow owner authorization for a separate-branch increment; PRs #80–#102 were merged into `main`. Further implementation authorization is not granted by that historical increment. The tracker status `NOT GRANTED` continues to block additional implementation unless a new explicit owner authorization identifies the exact scope. No SQL/DDL execution, journal bootstrap, shared database, staging or production operation is authorized by the merged PR history. B-06 independent security review and B-07 test acceptance remain open gates. A merged PR or successful CI run is not owner authorization for subsequent work or operational/security acceptance.

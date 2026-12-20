@@ -348,3 +348,9 @@ Hardened caller-side canonical audit payload validation before hashing:
 Added adversarial tests for non-string keys, custom mapping subclasses, tuples, excessive nesting, item count, string length and encoded size. Canonical ordering and stable digest behavior remain unchanged for valid JSON payloads.
 
 This is input-shape and resource-boundary hardening only. It does not authenticate payload origin, provide immutable storage, prove provider-side digest recomputation, or implement an external audit provider. No execution entrypoint, database, SQL/DDL, role/grant/ownership, staging/production or merge operation was added. CI must be checked against the exact resulting branch HEAD; no local test execution is claimed.
+
+## Scope and provenance supplement — 2026-12-20
+
+Verified baseline: `6a390a94ff57a718a5faf9b680ecd3dec37bbc4a`.
+
+PRs #80–#102 contain limited OFQ-1 preflight, lifecycle, trust, audit/recovery and hardening components. They do not establish a mutating executor, journal bootstrap, production target verifier, production key registry, durable nonce-store adapter, external audit provider, independent hold enforcement or operational deployment. The narrow B-08 implementation increment recorded for 2026-12-18 must be distinguished from authorization for additional implementation and from operational authorization. No additional implementation, SQL/DDL, database, staging or production action is authorized by this status note. B-06 independent security review and B-07 test acceptance remain separate gates.
