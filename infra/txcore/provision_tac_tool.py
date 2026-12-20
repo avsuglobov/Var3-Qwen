@@ -692,7 +692,13 @@ def provision_database(
                         "adapter outcome is UNKNOWN; no retry or keyring delivery "
                         "is permitted; manual reconciliation required"
                     ) from None
-                deadline.check()
+                try:
+                    deadline.check()
+                except ToolError:
+                    raise ToolError(
+                        "adapter transaction is committed but operation deadline expired "
+                        "before post-guard; keyring delivery withheld; manual reconciliation required"
+                    ) from None
                 post_count = _enabled_key_count(lock_connection)
                 if post_count != 1 or adapter_result.get("enabled_keys") != 1:
                     raise ToolError(
@@ -752,7 +758,13 @@ def run_provisioning(args: argparse.Namespace, timeouts: TimeoutConfig) -> dict:
             deadline,
             operator=args.operator or os.environ.get("USER", "unknown"),
         )
-        deadline.check()
+        try:
+            deadline.check()
+        except ToolError:
+            raise ToolError(
+                "database key is committed but operation deadline expired before keyring delivery; "
+                "manual reconciliation required; do not retry provisioning"
+            ) from None
         try:
             published = write_keyring_atomic(
                 delivery_path, result["key_id"], secret, args.max_ttl
