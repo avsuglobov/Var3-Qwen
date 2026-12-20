@@ -226,6 +226,11 @@ class PreflightValidationTests(unittest.TestCase):
             with self.subTest(ttl=ttl), self.assertRaisesRegex(tool.ToolError, "5..300"):
                 tool.validate_tool_arguments(self.make_args(max_ttl=ttl))
 
+    def test_dev_environment_uses_documented_default_keyring_path(self):
+        args = self.make_args(keyring_path=None)
+        tool.validate_tool_arguments(args)
+        self.assertEqual(Path(args.keyring_path), tool.default_keyring_path("dev"))
+
     def test_test_environment_requires_explicit_keyring_path(self):
         with self.assertRaisesRegex(tool.ToolError, "required for test"):
             tool.validate_tool_arguments(
