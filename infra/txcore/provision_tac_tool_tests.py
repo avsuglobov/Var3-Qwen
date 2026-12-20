@@ -403,6 +403,32 @@ class KeyringDeliveryTests(unittest.TestCase):
             tool._validate_keyring_file(self.final)
 
 
+
+class LocalDsnGuardTests(unittest.TestCase):
+    def test_rejects_remote_database_endpoint(self):
+        parser = tool.build_parser()
+        args = parser.parse_args([
+            "--env", "dev", "--dsn", "postgresql://u:p@db.example.com/db",
+            "--runner-lock-timeout-seconds", "3",
+            "--postgres-lock-timeout-seconds", "5",
+            "--postgres-statement-timeout-seconds", "10",
+            "--operation-deadline-seconds", "30",
+        ])
+        with self.assertRaisesRegex(tool.ToolError, "only local PostgreSQL"):
+            tool.validate_tool_arguments(args)
+
+    def test_accepts_loopback_database_endpoint(self):
+        parser = tool.build_parser()
+        args = parser.parse_args([
+            "--env", "dev", "--dsn", "postgresql://u:p@127.0.0.1/db",
+            "--runner-lock-timeout-seconds", "3",
+            "--postgres-lock-timeout-seconds", "5",
+            "--postgres-statement-timeout-seconds", "10",
+            "--operation-deadline-seconds", "30",
+        ])
+        tool.validate_tool_arguments(args)
+
+
 class DatabaseProvisioningPrimitiveTests(unittest.TestCase):
     def test_adapter_dsn_enforces_both_postgres_timeouts(self):
         import psycopg.conninfo
