@@ -165,3 +165,16 @@
 **Дополнение OFQ-1:** отдельная SQL-волна обязана до создания индекса проверить активные строки (`enabled = true AND retired_at IS NULL`) и остановиться без DDL, если обнаружены дубликаты. Устранение дублей — отдельная контролируемая процедура. Индекс создаётся по согласованному транзакционному протоколу Variant A.
 
 **Не разрешено:** W-2.1.1b implementation; корректирующая SQL-волна/DDL; изменение принятого W-2.1.1a adapter/test suite; любые staging/production операции; merge PR #71. Каждый шаг требует отдельного явного разрешения владельца.
+
+
+## 8. Clarification — historical OFQ-1 limited increments (2026-12-20)
+
+This register's implementation and merge restrictions remain prospective and continue to apply. The separate, narrow B-08 authorization recorded for 2026-12-18 permitted implementation in a separate branch but explicitly excluded merge and staging/production operations.
+
+Subsequent GitHub history records PRs #80–#102 as merged into `main`, with the checked PR metadata identifying `avsuglobov` as the merger. PR #80 expressly stated that it did not request or authorize merge. The repository materials reviewed for the B-08.3 reconciliation did not contain a separate prior written merge authorization. The merge is recorded as a historical action; it is not treated as proof of prior authorization, nor as a blanket or retrospective authorization for further work. An out-of-band owner approval cannot be ruled out.
+
+Accordingly:
+- the limited increments already merged remain part of the repository's factual history;
+- this does not authorize W-2.1.1b/c/d/e implementation beyond those historical increments;
+- no mutating runner, SQL/DDL, journal bootstrap, migration, CI/runtime change, staging or production operation is authorized by this clarification;
+- each future implementation, merge and operational action requires the separate explicit authorization and acceptance gates applicable to that action.
