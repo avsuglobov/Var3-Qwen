@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/state";
-import { useEmails, useLeads, useMailAi, useMailPoll, useMailReply, useUpdateEmail, type MailAiAction } from "@/lib/api/hooks";
+import { useAuthStatus, useEmails, useLeads, useMailAi, useMailPoll, useMailReply, useUpdateEmail, type MailAiAction } from "@/lib/api/hooks";
 import { MAIL_STATUSES, type Email } from "@/lib/schemas";
 import { cn } from "@/lib/utils";
 
@@ -32,6 +32,8 @@ function timeLabel(ms: number): string {
 export function MailView() {
   const emails = useEmails();
   const leads = useLeads();
+  const auth = useAuthStatus();
+  const readOnly = auth.data?.user?.role === "viewer";
   const updateEmail = useUpdateEmail();
   const mailAi = useMailAi();
   const mailReply = useMailReply();
@@ -58,6 +60,9 @@ export function MailView() {
 
   if (emails.isError) {
     return <ErrorState message={emails.error.message} onRetry={() => void emails.refetch()} />;
+  }
+  if (leads.isError) {
+    return <ErrorState message={`Не удалось загрузить лиды: ${leads.error.message}`} onRetry={() => void leads.refetch()} />;
   }
 
   const runAi = (action: MailAiAction) => {
@@ -94,7 +99,7 @@ export function MailView() {
       <div className="min-w-0 space-y-2">
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-sm text-muted-foreground">Писем: {list.length}</h2>
-          <Button
+          {!readOnly ? <Button
             variant="secondary"
             data-testid="mail-poll-now"
             disabled={mailPoll.isPending}
@@ -109,7 +114,7 @@ export function MailView() {
             }
           >
             {mailPoll.isPending ? "Проверяю…" : "Проверить почту сейчас"}
-          </Button>
+          </Button> : null}
         </div>
         {list.length === 0 ? (
           <Card data-testid="mail-empty">
@@ -157,18 +162,18 @@ export function MailView() {
                 </div>
               </div>
               <div className="flex items-center gap-2">
-                <label className="sr-only" htmlFor="mail-status">Статус письма</label>
-                <select
+                {!readOnly ? <label className="sr-only" htmlFor="mail-status">Статус письма</label> : null}
+                {!readOnly ? <select
                   id="mail-status"
                   data-testid="mail-status"
                   className={FIELD}
                   value={selected.status}
-                  onChange={(e) => updateEmail.mutate({ id: selected.id, patch: { status: e.target.value } })}
+                  onChange={(e) => updateEmail.mutate({ id: selected.id, patch: { status: e.target.value } }, { onError: (error) => setFeedback(`Не удалось изменить статус: ${error.message}`) })}
                 >
                   {MAIL_STATUSES.map((s) => (
                     <option key={s} value={s}>{s}</option>
                   ))}
-                </select>
+                </select> : <span className="text-sm text-muted-foreground">{selected.status}</span>}
               </div>
             </div>
 
@@ -197,21 +202,21 @@ export function MailView() {
 
             <div className="space-y-2">
               <label className="text-sm text-muted-foreground" htmlFor="mail-lead">Привязка к лиду</label>
-              <select
+              {!readOnly ? <select
                 id="mail-lead"
                 data-testid="mail-lead"
                 className={FIELD}
                 value={selected.leadId ?? ""}
-                onChange={(e) => updateEmail.mutate({ id: selected.id, patch: { leadId: e.target.value || null } })}
+                onChange={(e) => updateEmail.mutate({ id: selected.id, patch: { leadId: e.target.value || null } }, { onError: (error) => setFeedback(`Не удалось изменить привязку: ${error.message}`) })}
               >
                 <option value="">— без лида —</option>
                 {(leads.data ?? []).map((l) => (
                   <option key={l.id} value={l.id}>{l.name}</option>
                 ))}
-              </select>
+              </select> : <p className="text-sm text-muted-foreground">{(leads.data ?? []).find((l) => l.id === selected.leadId)?.name ?? "— без лида —"}</p>}
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            {!readOnly ? <div className="flex flex-wrap items-center gap-2">
               <Button variant="secondary" data-testid="mail-ai-summary" onClick={() => runAi("summary")} disabled={mailAi.isPending}>Саммари</Button>
               <Button variant="secondary" data-testid="mail-ai-classify" onClick={() => runAi("classify")} disabled={mailAi.isPending}>Классифицировать</Button>
               <label className="sr-only" htmlFor="mail-tone">Тон ответа</label>
@@ -221,10 +226,10 @@ export function MailView() {
                 <option value="короткий">Короткий</option>
               </select>
               <Button variant="secondary" data-testid="mail-ai-draft" onClick={() => runAi("draft")} disabled={mailAi.isPending}>Черновик ответа</Button>
-            </div>
-            {aiNote ? <p className="text-xs text-muted-foreground" data-testid="mail-ai-note">{aiNote}</p> : null}
+            </div> : null}
+            {!readOnly && aiNote ? <p className="text-xs text-muted-foreground" data-testid="mail-ai-note">{aiNote}</p> : null}
 
-            <div className="space-y-2">
+            {!readOnly ? <div className="space-y-2">
               <label className="text-sm text-muted-foreground" htmlFor="mail-reply">Ответ</label>
               <textarea
                 id="mail-reply"
@@ -240,7 +245,8 @@ export function MailView() {
                 </Button>
                 {feedback ? <span className="text-xs text-muted-foreground" data-testid="mail-feedback">{feedback}</span> : null}
               </div>
-            </div>
+            </div> : <p className="text-sm text-muted-foreground">Роль «Наблюдатель» — только чтение.</p>}
+            {feedback ? <p role="alert" className="text-xs text-muted-foreground" data-testid="mail-feedback">{feedback}</p> : null}
           </CardContent>
         </Card>
       ) : (
