@@ -348,3 +348,14 @@ Hardened caller-side canonical audit payload validation before hashing:
 Added adversarial tests for non-string keys, custom mapping subclasses, tuples, excessive nesting, item count, string length and encoded size. Canonical ordering and stable digest behavior remain unchanged for valid JSON payloads.
 
 This is input-shape and resource-boundary hardening only. It does not authenticate payload origin, provide immutable storage, prove provider-side digest recomputation, or implement an external audit provider. No execution entrypoint, database, SQL/DDL, role/grant/ownership, staging/production or merge operation was added. CI must be checked against the exact resulting branch HEAD; no local test execution is claimed.
+
+
+## 0.1 Repository integration and authorization provenance (2026-12-20)
+
+The owner authorization recorded above was narrow: it permitted implementation of B-08 in a separate branch and explicitly did not authorize merge or staging/production operations. That original authorization is preserved as written and is not retrospectively broadened by this section.
+
+Repository history subsequently records PRs #80–#102 as merged into `main`. GitHub PR metadata records the repository owner account `avsuglobov` as the merger for the checked PRs in this series. PR #80 itself states that no merge was requested or authorized by that PR. The merge is therefore recorded here as a completed repository action, not as evidence that a separate prior merge authorization was documented. No separate pre-merge authorization record was identified in the repository materials reviewed for this reconciliation; an out-of-band approval cannot be ruled out.
+
+The merged increments add read-only preflight, pure lifecycle/trust/reconciliation logic, verification helpers, tests and design contracts. They do not constitute a mutating OFQ-1 executor or operational deployment. Their presence in `main` does not close B-06/B-07, satisfy G1/G2/G4, or authorize SQL/DDL, journal bootstrap, database mutation, staging or production operations.
+
+**Current disposition:** limited B-08 increments are implemented and merged; provenance of a separate prior merge approval is not established by the reviewed repository records; further implementation and all operational actions remain subject to separate explicit authorization and open gates.
