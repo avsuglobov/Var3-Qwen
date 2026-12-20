@@ -12,6 +12,7 @@ import { EmptyState, ErrorState } from "@/components/ui/state";
 import { useAuthStatus, useDeleteTask, useToggleTask, useTasks, useUpdateTask } from "@/lib/api/hooks";
 import { TASK_FILTERS, TASK_VIEWS, filterTasks, taskEmptyState, taskStats, todayISO, type TaskFilter, type TaskView } from "@/lib/selectors/tasks";
 import { cn } from "@/lib/utils";
+import { isAuthReadOnly } from "@/lib/selectors/auth-ui";
 import type { Task } from "@/lib/schemas";
 
 /**
@@ -27,7 +28,7 @@ export function TasksView() {
   const update = useUpdateTask();
   const remove = useDeleteTask();
   const auth = useAuthStatus();
-  const readOnly = auth.isPending || auth.isError || !auth.data || (auth.data.mode !== "open" && !["admin", "manager"].includes(auth.data.user?.role ?? ""));
+  const readOnly = isAuthReadOnly({ isPending: auth.isPending, isError: auth.isError, data: auth.data });
 
   const [view, setView] = useState<TaskView>("list");
   const [filter, setFilter] = useState<TaskFilter>("all");

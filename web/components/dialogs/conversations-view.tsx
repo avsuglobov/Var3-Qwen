@@ -32,6 +32,7 @@ import {
 } from "@/lib/selectors/unified-inbox";
 import type { Channel, Conversation } from "@/lib/schemas";
 import { cn } from "@/lib/utils";
+import { isAuthReadOnly } from "@/lib/selectors/auth-ui";
 
 /**
  * Раздел «Диалоги» (этап 3, группа 2; R5, пункт 5): единый список поверх существующих
@@ -46,7 +47,7 @@ import { cn } from "@/lib/utils";
  */
 export function ConversationsView() {
   const auth = useAuthStatus();
-  const readOnly = auth.isPending || auth.isError || !auth.data || (auth.data.mode !== "open" && !["admin", "manager"].includes(auth.data.user?.role ?? ""));
+  const readOnly = isAuthReadOnly({ isPending: auth.isPending, isError: auth.isError, data: auth.data });
   const conversations = useConversations();
   const channels = useChannels();
   const agents = useAgents();
