@@ -490,7 +490,17 @@ def main(argv=None) -> int:
         result, waited_ms, lock_db_oid = lock_and_provision(
             args.dsn, args.key_id, secret, args.max_ttl, args.lock_timeout)
         if path is not None:
-            _, had_backup = deliver(path, args.key_id, secret, args.max_ttl)
+            try:
+                _, had_backup = deliver(path, args.key_id, secret, args.max_ttl)
+            except ToolError as exc:
+                # The adapter transaction has already committed. Make the
+                # orphaned DB row and its safe recovery path explicit without
+                # exposing the TAC value or its fingerprint.
+                emit("ORPHANED", key_id=args.key_id, env=args.env,
+                     stage=exc.stage,
+                     recovery="retire-key-in-W-2.1.1d-or-dispose-ephemeral-db",
+                     reason=type(exc).__name__)
+                raise
         else:
             had_backup = False
         emit("SUCCESS", mode="provision", key_id=args.key_id, enabled_keys=1,
