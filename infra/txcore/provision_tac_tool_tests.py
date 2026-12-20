@@ -97,7 +97,8 @@ def check_tool_behaviour(dsn, label, checks, work):
     checks.add(f"{label} PB-01 safe success protocol",
                True, "result=SUCCESS" in p.stdout and first in p.stdout)
     checks.add(f"{label} PB-17 no secret/fingerprint in protocol",
-               True, not re.search(r"\b[0-9a-fA-F]{64}\b", p.stdout + p.stderr))
+               True, data[0]["secret"] not in p.stdout + p.stderr
+               and not re.search(r"\b[0-9a-fA-F]{64}\b", p.stdout + p.stderr))
     checks.add(f"{label} PB-02 keyring created with 0600",
                (True, 0o600, os.getuid()),
                (keyring.is_file(),
@@ -184,6 +185,7 @@ def check_tool_behaviour(dsn, label, checks, work):
     with psycopg.connect(dsn, autocommit=True) as conn:
         retire_all(conn)
     concurrent_pass = True
+    concurrent_hyg = True
     for iteration in range(10):
         left = month_key("test", 100 + iteration * 2)
         right = month_key("test", 101 + iteration * 2)
@@ -205,8 +207,12 @@ def check_tool_behaviour(dsn, label, checks, work):
             retire_all(conn)
         pair_ok = outcomes == [0, 1] and count == 1 and lock_count == 0
         concurrent_pass = concurrent_pass and pair_ok
+        concurrent_hyg = concurrent_hyg and not re.search(
+            r"\b[0-9a-fA-F]{64}\b", oa + ea + ob + eb)
     checks.add(f"{label} PB-21..27 ten concurrent tool pairs",
                True, concurrent_pass)
+    checks.add(f"{label} PB-21..27 concurrent protocol hygiene",
+               True, concurrent_hyg)
 
     seed_id = month_key("test", 90)
     seed = run_tool(dsn, "test", seed_id, keyring)
