@@ -162,7 +162,7 @@ def check_tool_behaviour(dsn, label, checks, work):
     calls = {"n": 0}
     def fail_after_publish(path):
         calls["n"] += 1
-        if calls["n"] == 2:
+        if calls["n"] == 3:
             raise ValueError("injected post-check failure")
         return original_read(path)
     try:
