@@ -13,13 +13,17 @@ import {
   signTacPayload,
 } from "../lib/server/tac/keys.ts";
 
-const databaseUrl = process.env.TAC_INTEGRATION_DATABASE_URL;
+const pgHost = process.env.TAC_INTEGRATION_PGHOST;
+const pgPort = Number(process.env.TAC_INTEGRATION_PGPORT);
+const pgUser = process.env.TAC_INTEGRATION_PGUSER;
+const pgDatabase = process.env.TAC_INTEGRATION_PGDATABASE;
 const keyringPath = process.env.AIWS_TAC_KEYRING_PATH;
 const keyId = process.env.TAC_INTEGRATION_KEY_ID;
 const environment = process.env.AIWS_TAC_ENV;
 
-if (!databaseUrl || !keyringPath || !keyId || environment !== "test") {
-  throw new Error("TAC integration test requires database URL, keyring path, key ID and test environment");
+if (!pgHost || !Number.isInteger(pgPort) || pgPort < 1 || pgPort > 65535
+    || !pgUser || !pgDatabase || !keyringPath || !keyId || environment !== "test") {
+  throw new Error("TAC integration test requires PostgreSQL connection fields, keyring path, key ID and test environment");
 }
 
 const metadata = loadTacKeyring(keyringPath, "test");
@@ -43,7 +47,7 @@ const canonical = [
 ].join("|");
 const signature = signTacPayload(keyId, canonical);
 
-const pool = new Pool({ connectionString: databaseUrl, max: 1 });
+const pool = new Pool({ host: pgHost, port: pgPort, user: pgUser, database: pgDatabase, max: 1 });
 try {
   const client = await pool.connect();
   try {
