@@ -1,4 +1,4 @@
-name: W-2.1.1b provisioning tool — initial timeout primitives
+name: W-2.1.1b provisioning tool — CLI and delivery preflight
 
 on:
   push:
@@ -15,8 +15,8 @@ permissions:
   contents: read
 
 jobs:
-  timeout-primitives:
-    name: "Timeout primitives — PostgreSQL ${{ matrix.pg }} service (no provisioning)"
+  preflight-primitives:
+    name: "Preflight primitives — PostgreSQL ${{ matrix.pg }} service (no provisioning)"
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
@@ -66,12 +66,12 @@ jobs:
         env:
           EXPECTED_PG_MAJOR: ${{ matrix.pg }}
 
-      - name: Run timeout primitive unit tests
+      - name: Run CLI and delivery preflight unit tests
         run: bash infra/txcore/run-provision-tool-matrix.sh --only ${{ matrix.pg }} "w2-1-1b-out-pg${{ matrix.pg }}"
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: w2-1-1b-timeout-unit-pg${{ matrix.pg }}
+          name: w2-1-1b-preflight-unit-pg${{ matrix.pg }}
           path: w2-1-1b-out-pg${{ matrix.pg }}/
           if-no-files-found: warn
