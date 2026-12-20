@@ -10,8 +10,11 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import secrets
+import stat
 import time
+from pathlib import Path
 from dataclasses import dataclass
 from typing import Callable, Optional
 
@@ -23,6 +26,11 @@ class ToolError(Exception):
 MIN_SECRET_BYTES = 32
 GENERATED_SECRET_BYTES = 32
 MAX_SECRET_BYTES = 512
+MIN_TTL_SECONDS = 5
+MAX_TTL_SECONDS = 300
+DEFAULT_TTL_SECONDS = 120
+KEY_ID_PATTERN = re.compile(r"^tac-(20\\d{4})-(dev|test|staging|production)-(\\d{1,4})$")
+MAX_KEY_ID_LENGTH = 64
 
 
 def generate_secret() -> bytearray:
@@ -212,6 +220,137 @@ def acquire_provisioning_lock(
         sleeper(min(poll_interval_seconds, remaining))
 
 
+
+def validate_key_id(key_id: str, expected_env: str) -> str:
+    """Validate the adapter's canonical key_id format and D-02 env binding."""
+    if not isinstance(key_id, str) or not key_id or len(key_id) > MAX_KEY_ID_LENGTH:
+        raise ToolError(f"key_id length must be 1..{MAX_KEY_ID_LENGTH} characters")
+    match = KEY_ID_PATTERN.fullmatch(key_id)
+    if not match:
+        raise ToolError("key_id must match tac-<yyyymm>-<env>-<N> with env in dev|test|staging|production")
+    month = int(match.group(1)[4:])
+    if not 1 <= month <= 12:
+        raise ToolError("key_id month component must be in range 01..12")
+    key_env = match.group(2)
+    if key_env != expected_env:
+        raise ToolError("key_id environment does not match --env (D-02)")
+    if key_env not in ("dev", "test"):
+        raise ToolError("staging/production provisioning is not authorized in W-2.1.1b")
+    return key_env
+
+
+def validate_tool_arguments(args: argparse.Namespace) -> None:
+    """Validate non-secret CLI inputs before filesystem, database, or CSPRNG work."""
+    if args.env not in ("dev", "test"):
+        raise ToolError("only dev/test environments are authorized in W-2.1.1b")
+    if args.dsn is None or not str(args.dsn).strip():
+        raise ToolError("provisioning DSN is required via --dsn or TX_PROVISION_DSN")
+    if isinstance(args.max_ttl, bool) or not isinstance(args.max_ttl, int):
+        raise ToolError("max_ttl_seconds must be an integer")
+    if not MIN_TTL_SECONDS <= args.max_ttl <= MAX_TTL_SECONDS:
+        raise ToolError(f"max_ttl_seconds must be {MIN_TTL_SECONDS}..{MAX_TTL_SECONDS}")
+    if args.key_id is not None:
+        validate_key_id(args.key_id, args.env)
+    if args.env == "test" and not args.keyring_path:
+        raise ToolError("--keyring-path is required for test environment")
+    if args.keyring_path is not None and not str(args.keyring_path).strip():
+        raise ToolError("--keyring-path must not be empty")
+
+
+def default_keyring_path(env: str) -> Optional[Path]:
+    """Resolve only the documented dev default; test has no implicit file."""
+    if env == "test":
+        return None
+    repo_root = Path(__file__).resolve().parents[2]
+    return repo_root / ".secrets" / "local" / "tac-dev.keyring.json"
+
+
+def _fsync_directory(directory: Path) -> None:
+    flags = os.O_RDONLY
+    if hasattr(os, "O_DIRECTORY"):
+        flags |= os.O_DIRECTORY
+    fd = os.open(str(directory), flags)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def prepare_delivery_directory(directory: Path, *, uid: Optional[int] = None) -> Path:
+    """Create missing path components as 0700; reject unsafe existing directories.
+
+    Existing path components are not chmodded or chowned. Symlinks and
+    directories not owned by the current runtime identity fail closed.
+    """
+    directory = Path(directory).expanduser().absolute()
+    expected_uid = os.getuid() if uid is None else uid
+    missing = []
+    cursor = directory
+    while not cursor.exists():
+        missing.append(cursor)
+        parent = cursor.parent
+        if parent == cursor:
+            raise ToolError("cannot locate an existing parent for keyring directory")
+        cursor = parent
+    if cursor.is_symlink() or not cursor.is_dir():
+        raise ToolError("keyring directory path contains a non-directory or symlink")
+    for item in reversed(missing):
+        try:
+            item.mkdir(mode=0o700)
+            os.chmod(item, 0o700)
+        except FileExistsError:
+            pass
+    for item in reversed(missing):
+        info = item.lstat()
+        if not stat.S_ISDIR(info.st_mode) or info.st_uid != expected_uid:
+            raise ToolError("keyring directory must be owned by runtime identity")
+        if stat.S_IMODE(info.st_mode) != 0o700:
+            raise ToolError("keyring directory permissions must be exactly 0700")
+    info = directory.lstat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != expected_uid:
+        raise ToolError("keyring directory must be owned by runtime identity")
+    if stat.S_IMODE(info.st_mode) != 0o700:
+        raise ToolError("keyring directory permissions must be exactly 0700")
+    return directory
+
+
+def probe_delivery_directory(directory: Path) -> None:
+    """Verify exclusive create, fsync, atomic replace and cleanup using non-secret bytes."""
+    directory = prepare_delivery_directory(directory)
+    token = secrets.token_hex(16)
+    temporary = directory / f".w2-probe-{token}.tmp"
+    published = directory / f".w2-probe-{token}.published"
+    fd = None
+    try:
+        fd = os.open(str(temporary), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "wb", closefd=True) as stream:
+            fd = None
+            stream.write(b"W2-1-1b-delivery-probe")
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, published)
+        _fsync_directory(directory)
+        info = published.lstat()
+        if not stat.S_ISREG(info.st_mode) or stat.S_IMODE(info.st_mode) != 0o600:
+            raise ToolError("delivery probe file permissions/type are unsafe")
+        if info.st_uid != os.getuid():
+            raise ToolError("delivery probe file owner does not match runtime identity")
+    except OSError as exc:
+        raise ToolError(f"delivery directory probe failed: {exc.__class__.__name__}") from None
+    finally:
+        if fd is not None:
+            os.close(fd)
+        for candidate in (temporary, published):
+            try:
+                candidate.unlink()
+            except FileNotFoundError:
+                pass
+        try:
+            _fsync_directory(directory)
+        except OSError:
+            pass
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="W-2.1.1b TAC provisioning tool (dev/test only)",
@@ -220,7 +359,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--env", required=True, choices=("dev", "test"))
     parser.add_argument("--dsn", default=os.environ.get("TX_PROVISION_DSN"), help="dev/test provisioning DSN (default: TX_PROVISION_DSN)")
     parser.add_argument("--key-id", default=None, help="optional explicit key_id; provision mode may allocate the next free suffix")
-    parser.add_argument("--max-ttl", type=int, default=120)
+    parser.add_argument("--max-ttl", type=int, default=DEFAULT_TTL_SECONDS)
     parser.add_argument("--keyring-path", default=None, help="dev keyring path; test mode requires an explicit path for local file delivery")
     parser.add_argument("--operator", default=None)
     modes = parser.add_mutually_exclusive_group()
@@ -237,6 +376,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     args = parser.parse_args(argv)
     try:
         timeout_config_from_args(args)
+        validate_tool_arguments(args)
     except ToolError as exc:
         parser.error(str(exc))
     # Until the complete DB + atomic keyring delivery path is implemented,
