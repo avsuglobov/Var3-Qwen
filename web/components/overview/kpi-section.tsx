@@ -42,7 +42,7 @@ export function KpiSection() {
       <KpiCard label="Лиды за период" value={k.leads} hint={`В базе сейчас: ${k.leads}`} emptyHint="Лиды появятся после подключения каналов" />
       <KpiCard label="Созданные счета" value={k.documents} hint="ИИ готовит по шаблону" emptyHint="Счета появятся, когда ИИ подготовит первый документ" />
       <KpiCard label="Сообщения от ИИ" value={k.aiMessages} hint="Ответы из базы знаний" emptyHint="Подключите канал и включите AI-сотрудника" />
-      <KpiCard label="Передано менеджеру" value={k.handedOff} hint="Передача по правилам" emptyHint="Передачи появятся по правилам согласования" />
+      <KpiCard label="Диалоги у менеджера" value={k.managerConversations} hint="Диалоги в режиме «Менеджер отвечает»" emptyHint="Здесь появятся диалоги, переданные менеджеру" />
     </div>
   );
 }
