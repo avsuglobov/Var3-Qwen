@@ -305,6 +305,38 @@ class PreflightValidationTests(unittest.TestCase):
 
 
 
+class CliExitCodeContractTests(unittest.TestCase):
+    def _argv(self, *extra):
+        return [
+            "--env", "dev",
+            "--dsn", "postgresql://tester@127.0.0.1/db",
+            "--runner-lock-timeout-seconds", "3",
+            "--postgres-lock-timeout-seconds", "5",
+            "--postgres-statement-timeout-seconds", "10",
+            "--operation-deadline-seconds", "30",
+            *extra,
+        ]
+
+    def test_unsupported_environment_fails_with_exit_one(self):
+        import contextlib
+        import io
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            code = tool.main(self._argv("--env", "staging"))
+        self.assertEqual(code, 1)
+        self.assertIn("only dev/test", stderr.getvalue())
+
+    def test_invalid_key_id_fails_with_exit_one_before_work(self):
+        import contextlib
+        import io
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            code = tool.main(self._argv("--key-id", "tac-202613-dev-1"))
+        self.assertEqual(code, 1)
+        self.assertIn("month component", stderr.getvalue())
+
+
+
 class KeyringDeliveryTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
