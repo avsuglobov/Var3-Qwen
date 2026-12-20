@@ -33,6 +33,7 @@ esac
 
 command -v python3 >/dev/null || { echo "python3 not found" >&2; exit 2; }
 mkdir -p "$OUTDIR"
+OUTDIR="$(cd "$OUTDIR" && pwd)"
 LOG="$OUTDIR/timeout-unit-${ONLY:-all}.txt"
 
 (
