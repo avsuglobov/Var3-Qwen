@@ -120,10 +120,9 @@ def validate_args(args) -> str | None:
     return env_component
 
 
-def ensure_private_dir(path: Path) -> None:
+def check_private_dir(path: Path) -> None:
     parent = path.parent
     try:
-        parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         st = parent.lstat()
     except OSError as exc:
         raise ToolError("tool-preflight", f"delivery directory unavailable ({type(exc).__name__})") from None
@@ -133,6 +132,14 @@ def ensure_private_dir(path: Path) -> None:
         raise ToolError("tool-preflight", "delivery path must not traverse symlinked directories")
     if st.st_uid != os.getuid() or stat.S_IMODE(st.st_mode) & 0o077:
         raise ToolError("tool-preflight", "delivery directory must be owned by current uid and private (0700)")
+
+
+def ensure_private_dir(path: Path) -> None:
+    try:
+        path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    except OSError as exc:
+        raise ToolError("tool-preflight", f"delivery directory unavailable ({type(exc).__name__})") from None
+    check_private_dir(path)
 
 
 def acquire_delivery_lock(path: Path) -> int:
@@ -396,9 +403,11 @@ def deliver(path: Path, key_id: str, secret: bytearray, ttl: int) -> tuple[str, 
             try:
                 if backup.exists():
                     os.replace(backup, path)
-                else:
+                elif not had_previous:
                     path.unlink(missing_ok=True)
-                fsync_dir(path.parent)
+                # If a previous keyring existed and its backup has already
+                # been removed, retain the verified new final; deleting it
+                # would destroy the only usable copy.
                 emit("FAILED", stage="delivery-restore", reason=type(exc).__name__)
             except Exception:
                 raise ToolError("delivery-restore", "restore failed; fail-closed FC-13") from None
@@ -419,7 +428,7 @@ def deliver(path: Path, key_id: str, secret: bytearray, ttl: int) -> tuple[str, 
 
 def validate_existing(path: Path, dsn: str, expected_env: str) -> None:
     try:
-        ensure_private_dir(path)
+        check_private_dir(path)
         records = read_keyring(path)
         if any(validate_key_id(record["key_id"]) != expected_env for record in records):
             raise ToolError("tool-validate", "keyring contains a different environment (D-02)")
