@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# W-2.1.1b preflight unit-test driver. This increment validates CLI/D-02
-# guards and local delivery-directory primitives; no DB provisioning occurs.
+# W-2.1.1b test driver. Unit coverage includes DB orchestration primitives;
+# PB-01..PB-49 remain a separate acceptance matrix.
 set -euo pipefail
 umask 077
 export PYTHONUTF8=1
@@ -42,6 +42,6 @@ LOG="$OUTDIR/preflight-unit-${ONLY:-all}.txt"
   python3 -m unittest -v provision_tac_tool_tests
 ) 2>&1 | tee "$LOG"
 
-echo "SCOPE=cli-d02-and-delivery-directory-preflight-unit-tests-only"
+echo "SCOPE=unit-tests-for-cli-delivery-and-db-orchestration-primitives"
 echo "PB-01..PB-49=NOT_RUN"
-echo "DATABASE_PROVISIONING=NOT_IMPLEMENTED"
+echo "FULL_ACCEPTANCE=NOT_ESTABLISHED"
