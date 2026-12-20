@@ -4,9 +4,39 @@ from __future__ import annotations
 
 import argparse
 import unittest
+from unittest import mock
 from unittest.mock import Mock
 
 import provision_tac_tool as tool
+
+
+class SecretPrimitiveTests(unittest.TestCase):
+    def test_generate_secret_uses_32_bytes_from_csprng(self):
+        with mock.patch.object(tool.secrets, "token_bytes", return_value=b"x" * 32) as rng:
+            secret = tool.generate_secret()
+        rng.assert_called_once_with(32)
+        self.assertIsInstance(secret, bytearray)
+        self.assertEqual(len(secret), 32)
+        tool.validate_secret(secret)
+
+    def test_generate_secret_rejects_unexpected_csprng_length(self):
+        with unittest.mock.patch.object(tool.secrets, "token_bytes", return_value=b"x" * 31):
+            with self.assertRaisesRegex(tool.ToolError, "unexpected secret length"):
+                tool.generate_secret()
+
+    def test_secret_validation_rejects_short_and_oversized_values(self):
+        for value in (bytearray(31), bytearray(513)):
+            with self.subTest(length=len(value)), self.assertRaises(tool.ToolError):
+                tool.validate_secret(value)
+
+    def test_secret_wipe_overwrites_mutable_buffer(self):
+        secret = bytearray(b"secret-material-not-for-logs")
+        tool.wipe_secret(secret)
+        self.assertEqual(secret, bytearray(len(secret)))
+
+    def test_secret_validation_rejects_immutable_input(self):
+        with self.assertRaises(tool.ToolError):
+            tool.validate_secret(b"x" * 32)
 
 
 class TimeoutConfigTests(unittest.TestCase):
