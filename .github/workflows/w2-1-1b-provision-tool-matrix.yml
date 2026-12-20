@@ -4,6 +4,8 @@ name: W-2.1.1b provisioning tool matrix (PG16/PG17)
 on:
   pull_request:
     branches: [main]
+    paths-ignore:
+      - "web/**"
   push:
     branches: [main, "implementation/**"]
     paths:
