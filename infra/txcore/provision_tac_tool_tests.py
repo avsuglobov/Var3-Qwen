@@ -98,6 +98,62 @@ def retire_all(conn):
         "WHERE enabled AND retired_at IS NULL")
 
 
+def pb35_during_failure(final: Path, workdir: Path, name: str, operation):
+    """Run the PB-35 external reader concurrently with one injected failure."""
+    ready = workdir / (name + ".ready")
+    stop = workdir / (name + ".stop")
+    status = workdir / (name + ".status")
+    code = r"""
+import json, os, pathlib, stat, sys, time
+final, ready, stop, status = map(pathlib.Path, sys.argv[1:5])
+count = 0
+ready.write_text("ready")
+try:
+    while not stop.exists():
+        st = final.lstat()
+        if not stat.S_ISREG(st.st_mode) or stat.S_IMODE(st.st_mode) != 0o600 or st.st_uid != os.getuid():
+            raise RuntimeError("mode-or-owner")
+        data = json.loads(final.read_text(encoding="utf-8"))
+        if not isinstance(data, list) or len(data) != 1 or len(data[0].get("secret", "")) != 64:
+            raise RuntimeError("partial-shape")
+        count += 1
+        time.sleep(0.001)
+    status.write_text("OK " + str(count))
+except Exception as exc:
+    status.write_text("FAIL " + type(exc).__name__)
+    raise
+"""
+    reader = subprocess.Popen(
+        [sys.executable, "-c", code, str(final), str(ready), str(stop), str(status)],
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, cwd=str(HERE))
+    started = False
+    operation_error = None
+    try:
+        deadline = time.monotonic() + 10
+        while not ready.exists() and time.monotonic() < deadline and reader.poll() is None:
+            time.sleep(0.005)
+        started = ready.exists() and reader.poll() is None
+        if not started:
+            raise RuntimeError("PB-35 reader did not start")
+        try:
+            operation()
+        except Exception as exc:
+            operation_error = type(exc).__name__
+    finally:
+        stop.touch(exist_ok=True)
+        try:
+            out, err = reader.communicate(timeout=10)
+        except subprocess.TimeoutExpired:
+            reader.kill()
+            out, err = reader.communicate()
+    result = status.read_text() if status.exists() else ""
+    for marker in (ready, stop, status):
+        marker.unlink(missing_ok=True)
+    valid = (started and reader.returncode == 0 and result.startswith("OK ")
+             and int(result.split()[1]) > 0)
+    return valid, operation_error
+
+
 def check_tool_behaviour(dsn, label, checks, work):
     with psycopg.connect(dsn, autocommit=True) as conn:
         initial_journal = base.journal_snapshot(conn)
@@ -205,7 +261,7 @@ def check_tool_behaviour(dsn, label, checks, work):
     try:
         with mock.patch.object(tool, "read_keyring", side_effect=fail_after_publish):
             try:
-                tool.deliver(keyring, month_key("test", 3), new_secret, 120)
+                pb35_during_failure(keyring, keyring_dir, "pb35-pb33", lambda: tool.deliver(keyring, month_key("test", 3), new_secret, 120))
                 restored = False
             except tool.ToolError:
                 restored = keyring.read_bytes() == previous
@@ -226,8 +282,7 @@ def check_tool_behaviour(dsn, label, checks, work):
     try:
         try:
             with mock.patch.object(tool.os, "write", side_effect=fail_tmp_write):
-                tool.deliver(keyring, month_key("test", 7),
-                             bytearray(bytes([0x37]) * 32), 120)
+                pb35_during_failure(keyring, keyring_dir, "pb35-pb28", lambda: tool.deliver(keyring, month_key("test", 7), bytearray(bytes([0x37]) * 32), 120))
             pb28_failed = False
         except tool.ToolError:
             pb28_failed = True
@@ -250,8 +305,7 @@ def check_tool_behaviour(dsn, label, checks, work):
     try:
         try:
             with mock.patch.object(tool.os, "open", side_effect=open_bad_mode):
-                tool.deliver(keyring, month_key("test", 8),
-                             bytearray(bytes([0x38]) * 32), 120)
+                pb35_during_failure(keyring, keyring_dir, "pb35-pb29", lambda: tool.deliver(keyring, month_key("test", 8), bytearray(bytes([0x38]) * 32), 120))
             pb29_failed = False
         except tool.ToolError:
             pb29_failed = True
@@ -269,8 +323,7 @@ def check_tool_behaviour(dsn, label, checks, work):
     try:
         try:
             with mock.patch.object(tool.os, "getuid", return_value=actual_uid + 1):
-                tool.deliver(keyring, month_key("test", 9),
-                             bytearray(bytes([0x39]) * 32), 120)
+                pb35_during_failure(keyring, keyring_dir, "pb35-pb30", lambda: tool.deliver(keyring, month_key("test", 9), bytearray(bytes([0x39]) * 32), 120))
             pb30_failed = False
         except tool.ToolError:
             pb30_failed = True
@@ -293,7 +346,7 @@ def check_tool_behaviour(dsn, label, checks, work):
     try:
         try:
             with mock.patch.object(tool, "read_keyring", side_effect=reject_tmp):
-                tool.deliver(keyring, month_key("test", 4), bad_secret, 120)
+                pb35_during_failure(keyring, keyring_dir, "pb35-pb31", lambda: tool.deliver(keyring, month_key("test", 4), bad_secret, 120))
             pb31_failed = False
         except tool.ToolError:
             pb31_failed = True
@@ -317,7 +370,7 @@ def check_tool_behaviour(dsn, label, checks, work):
     try:
         try:
             with mock.patch.object(tool.os, "replace", side_effect=fail_tmp_rename):
-                tool.deliver(keyring, month_key("test", 5), rename_secret, 120)
+                pb35_during_failure(keyring, keyring_dir, "pb35-pb32a", lambda: tool.deliver(keyring, month_key("test", 5), rename_secret, 120))
             pb32a_failed = False
         except tool.ToolError:
             pb32a_failed = True
@@ -343,7 +396,7 @@ def check_tool_behaviour(dsn, label, checks, work):
     try:
         try:
             with mock.patch.object(tool, "fsync_dir", side_effect=fail_after_rename):
-                tool.deliver(keyring, month_key("test", 6), post_secret, 120)
+                pb35_during_failure(keyring, keyring_dir, "pb35-pb32b", lambda: tool.deliver(keyring, month_key("test", 6), post_secret, 120))
             pb32b_failed = False
         except tool.ToolError:
             pb32b_failed = True
