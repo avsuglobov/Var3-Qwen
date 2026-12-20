@@ -1274,16 +1274,18 @@ finally:
     # record; phase-0 bypasses are visibly marked as documented OFQ-1 residuals.
     pb47_expected = all(actual == expected for _, expected, actual, _, _ in pb47_48_ledger)
     pb48_clear = all(lock_count == 0 for _, _, _, lock_count, _ in pb47_48_ledger)
-    pb47_residuals_marked = all(
-        residual and scenario in {"PB-39/PB-46(c)", "PB-40", "PB-41"}
-        for scenario, _, _, _, residual in pb47_48_ledger
-        if scenario in {"PB-39/PB-46(c)", "PB-40", "PB-41"})
+    pb47_residual_names = {
+        scenario for scenario, _, _, _, residual in pb47_48_ledger if residual
+    }
+    pb47_residuals_marked = (
+        pb47_residual_names == {"PB-39/PB-46(c)", "PB-40", "PB-41"}
+    )
     checks.add(f"{label} PB-47 per-scenario active-key ledger",
                (True, True), (pb47_expected, pb47_residuals_marked))
     checks.add(f"{label} PB-48 per-scenario advisory-lock release",
                True, pb48_clear)
     checks.add(f"{label} PB-47/48 ledger completeness",
-               True, len(pb47_48_ledger) >= 16)
+               17, len(pb47_48_ledger))
     # This isolated test DB is disposable. Retire both rows before the next group.
     with psycopg.connect(dsn, autocommit=True) as conn:
         retire_all(conn)
