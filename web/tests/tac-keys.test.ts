@@ -167,3 +167,46 @@ describe("W-2.1.1c TAC keyring loader", () => {
     expect(() => loadTacKeyring(file, "test")).toThrow(/size is invalid/);
   });
 });
+
+
+describe("W-2.1.1c PostgreSQL HMAC byte-parity", () => {
+  const databaseUrl = process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL ?? "";
+
+  it.skipIf(!databaseUrl)("matches PostgreSQL pgcrypto for the fn_actor_establish canonical UTF-8 payload", async () => {
+    const { Pool } = await import("pg");
+    const pool = new Pool({ connectionString: databaseUrl, max: 1 });
+    try {
+      await pool.query("CREATE EXTENSION IF NOT EXISTS pgcrypto");
+      writeKeyring([record(KEY_A, SECRET_A)]);
+      loadTacKeyring(file, "test");
+
+      // Keep this field order and epoch flooring byte-for-byte aligned with
+      // app.fn_actor_establish in TC-0108-security-layer.sql.
+      const keyId = KEY_A;
+      const nonce = "w2-1-1c-parity-nonce-0001";
+      const expiresEpoch = 1797782400;
+      const actor = "11111111-1111-4111-8111-111111111111";
+      const tenant = "22222222-2222-4222-8222-222222222222";
+      const workspace = "33333333-3333-4333-8333-333333333333";
+      const scope = "workspace";
+      const canonical = [
+        keyId,
+        nonce,
+        String(Math.floor(expiresEpoch)),
+        actor,
+        tenant,
+        workspace,
+        scope
+      ].join("|");
+
+      const nodeSignature = signTacPayload(KEY_A, canonical);
+      const sql = await pool.query<{ signature: string }>(
+        "SELECT encode(public.hmac(convert_to($1, 'UTF8'), decode($2, 'hex'), 'sha256'), 'hex') AS signature",
+        [canonical, SECRET_A]
+      );
+      expect(sql.rows[0]?.signature).toBe(nodeSignature);
+    } finally {
+      await pool.end();
+    }
+  });
+});
