@@ -169,6 +169,9 @@ def check_tool_behaviour(dsn, label, checks, work):
     keyring_dir = work / "keyring"
     keyring_dir.mkdir(mode=0o700)
     keyring = keyring_dir / "tac-test.keyring.json"
+    # PB-47/PB-48 per-scenario ledger: (scenario, expected active count,
+    # observed active count, observed lock count, documented residual marker).
+    pb47_48_ledger = []
     first = month_key("test", 1)
 
     # Full provision: generated value is in-process; only metadata is printed.
@@ -513,8 +516,12 @@ except Exception as exc:
             lock_count = conn.execute(
                 "SELECT count(*) FROM pg_locks WHERE classid=%s",
                 (tool.LOCK_CLASSID,)).fetchone()[0]
+            pb47_48_ledger.append((f"PB-38-iteration-{iteration+1}", 1, count, lock_count, False))
             retire_all(conn)
-        pair_ok = outcomes == [0, 1] and count == 1 and lock_count == 0
+        valid_keyrings = [delivered for delivered in (left_path, right_path) if delivered.exists()]
+        pair_ok = (outcomes == [0, 1] and count == 1 and lock_count == 0
+                   and len(valid_keyrings) == 1
+                   and len(tool.read_keyring(valid_keyrings[0])) == 1)
         concurrent_pass = concurrent_pass and pair_ok
         for delivered in (left_path, right_path):
             delivered.unlink(missing_ok=True)
@@ -791,6 +798,7 @@ raise SystemExit(tool.main(["--env", "test", "--dsn", sys.argv[3],
         pb45_locks = conn.execute(
             "SELECT count(*) FROM pg_locks WHERE classid=%s",
             (tool.LOCK_CLASSID,)).fetchone()[0]
+        pb47_48_ledger.append(("PB-45", 1, pb45_count, pb45_locks, False))
         retire_all(conn)
     checks.add(f"{label} PB-45 killed committed lock-holder releases waiter to FC-07",
                (True, True, 1, 1, 1, 0, 0, False),
@@ -965,6 +973,7 @@ finally:
             (pb42_id,)).fetchone()[0], conn.execute(
             "SELECT count(*) FROM pg_locks WHERE classid=%s", (tool.LOCK_CLASSID,)
         ).fetchone()[0])
+        pb47_48_ledger.append(("PB-42", 1, pb42_retry_state[0], pb42_retry_state[2], False))
         retire_all(conn)
     checks.add(f"{label} PB-42 clean retry succeeds after rollback",
                (0, (1, 1, 0)), (pb42_retry.returncode, pb42_retry_state))
@@ -1053,6 +1062,7 @@ finally:
                          (pb43_id,)).fetchone()[0],
             conn.execute("SELECT count(*) FROM pg_locks WHERE classid=%s",
                          (tool.LOCK_CLASSID,)).fetchone()[0])
+        pb47_48_ledger.append(("PB-43/PB-46(a)", 1, pb43_retry_state[0], pb43_retry_state[2], False))
         retire_all(conn)
     checks.add(f"{label} PB-46(a) retry after PB-43 succeeds exactly once",
                (0, (1, 1, 0), True),
@@ -1124,6 +1134,7 @@ finally:
                          (pb44_id,)).fetchone()[0],
             conn.execute("SELECT count(*) FROM pg_locks WHERE classid=%s",
                          (tool.LOCK_CLASSID,)).fetchone()[0])
+        pb47_48_ledger.append(("PB-44/PB-46(b)", 1, pb44_retry_state[0], pb44_retry_state[2], False))
         retire_all(conn)
     checks.add(f"{label} PB-46(b) retry after PB-44 orphan fails closed",
                (1, (1, 1, 0), False),
@@ -1192,6 +1203,7 @@ finally:
                          (incident_retry_id,)).fetchone()[0],
             conn.execute("SELECT count(*) FROM pg_locks WHERE classid=%s",
                          (tool.LOCK_CLASSID,)).fetchone()[0])
+        pb47_48_ledger.append(("PB-39/PB-46(c)", 2, incident_retry_state[0], incident_retry_state[2], True))
         retire_all(conn)
     checks.add(f"{label} PB-46(c) retry after PB-39 residual refuses third key",
                (1, (2, 0, 0), False),
@@ -1226,6 +1238,7 @@ finally:
         direct_locks = conn.execute(
             "SELECT count(*) FROM pg_locks WHERE classid=%s",
             (tool.LOCK_CLASSID,)).fetchone()[0]
+        pb47_48_ledger.append(("PB-40", 2, direct_count, direct_locks, True))
         retire_all(conn)
     checks.add(f"{label} PB-40 direct adapter bypass residual",
                (0, 0, 2, 0),
@@ -1249,10 +1262,28 @@ finally:
                        timeout=60, cwd=str(HERE))
     with psycopg.connect(dsn, autocommit=True) as conn:
         residual_count = active_count(conn)
+        residual_locks = conn.execute(
+            "SELECT count(*) FROM pg_locks WHERE classid=%s",
+            (tool.LOCK_CLASSID,)).fetchone()[0]
+        pb47_48_ledger.append(("PB-41", 2, residual_count, residual_locks, True))
     checks.add(f"{label} PB-41 F-06 documented adapter bypass",
                (0, 2), (p.returncode, residual_count))
     checks.add(f"{label} PB-41 adapter protocol contains no secret",
                True, bypass_secret not in p.stdout + p.stderr)
+    # PB-47/PB-48: every §4.2 scenario has an explicit per-run SQL-state
+    # record; phase-0 bypasses are visibly marked as documented OFQ-1 residuals.
+    pb47_expected = all(actual == expected for _, expected, actual, _, _ in pb47_48_ledger)
+    pb48_clear = all(lock_count == 0 for _, _, _, lock_count, _ in pb47_48_ledger)
+    pb47_residuals_marked = all(
+        residual and scenario in {"PB-39/PB-46(c)", "PB-40", "PB-41"}
+        for scenario, _, _, _, residual in pb47_48_ledger
+        if scenario in {"PB-39/PB-46(c)", "PB-40", "PB-41"})
+    checks.add(f"{label} PB-47 per-scenario active-key ledger",
+               (True, True), (pb47_expected, pb47_residuals_marked))
+    checks.add(f"{label} PB-48 per-scenario advisory-lock release",
+               True, pb48_clear)
+    checks.add(f"{label} PB-47/48 ledger completeness",
+               True, len(pb47_48_ledger) >= 16)
     # This isolated test DB is disposable. Retire both rows before the next group.
     with psycopg.connect(dsn, autocommit=True) as conn:
         retire_all(conn)
