@@ -1,0 +1,164 @@
+#!/usr/bin/env python3
+"""Unit tests for W-2.1.1b timeout/configuration primitives."""
+from __future__ import annotations
+
+import argparse
+import unittest
+from unittest.mock import Mock
+
+import provision_tac_tool as tool
+
+
+class TimeoutConfigTests(unittest.TestCase):
+    def valid(self):
+        return tool.TimeoutConfig.from_values(3, 5, 10, 30)
+
+    def test_accepts_four_explicit_positive_seconds(self):
+        cfg = self.valid()
+        self.assertEqual(cfg.runner_lock_timeout_seconds, 3)
+        self.assertEqual(cfg.postgres_lock_timeout_seconds, 5)
+        self.assertEqual(cfg.postgres_statement_timeout_seconds, 10)
+        self.assertEqual(cfg.operation_deadline_seconds, 30)
+
+    def test_rejects_zero_and_negative_values(self):
+        for index in range(4):
+            values = [3, 5, 10, 30]
+            values[index] = 0
+            with self.subTest(index=index), self.assertRaises(tool.ToolError):
+                tool.TimeoutConfig.from_values(*values)
+            values[index] = -1
+            with self.subTest(index=index, negative=True), self.assertRaises(tool.ToolError):
+                tool.TimeoutConfig.from_values(*values)
+
+    def test_rejects_boolean_api_values(self):
+        with self.assertRaises(tool.ToolError):
+            tool.TimeoutConfig.from_values(True, 5, 10, 30)
+
+    def test_rejects_component_timeout_longer_than_operation_deadline(self):
+        with self.assertRaisesRegex(tool.ToolError, "cannot exceed"):
+            tool.TimeoutConfig.from_values(31, 5, 10, 30)
+
+    def test_no_numeric_upper_bound_is_invented(self):
+        cfg = tool.TimeoutConfig.from_values(100_000, 100_000, 100_000, 200_000)
+        self.assertEqual(cfg.operation_deadline_seconds, 200_000)
+
+    def test_cli_timeout_arguments_are_required(self):
+        parser = tool.build_parser()
+        with self.assertRaises(SystemExit):
+            parser.parse_args(["--env", "dev", "--dsn", "postgresql://x",
+                               "--key-id", "tac-202612-dev-1",
+                               "--keyring-path", "/tmp/keyring.json"])
+
+    def test_cli_parses_seconds_without_defaults(self):
+        parser = tool.build_parser()
+        args = parser.parse_args([
+            "--env", "dev", "--dsn", "postgresql://x",
+            "--key-id", "tac-202612-dev-1", "--keyring-path", "/tmp/keyring.json",
+            "--runner-lock-timeout-seconds", "3",
+            "--postgres-lock-timeout-seconds", "5",
+            "--postgres-statement-timeout-seconds", "10",
+            "--operation-deadline-seconds", "30",
+        ])
+        self.assertEqual(tool.timeout_config_from_args(args), self.valid())
+
+    def test_cli_rejects_non_positive_timeout(self):
+        with self.assertRaises(argparse.ArgumentTypeError):
+            tool.positive_seconds("0")
+        with self.assertRaises(argparse.ArgumentTypeError):
+            tool.positive_seconds("-2")
+        with self.assertRaises(argparse.ArgumentTypeError):
+            tool.positive_seconds("1.5")
+
+
+class DeadlineTests(unittest.TestCase):
+    def test_deadline_uses_monotonic_remaining_time(self):
+        ticks = iter([100.0, 102.0, 106.0])
+        deadline = tool.OperationDeadline(5, clock=lambda: next(ticks))
+        self.assertEqual(deadline.remaining_seconds(), 3.0)
+        with self.assertRaisesRegex(tool.ToolError, "deadline exceeded"):
+            deadline.check()
+
+    def test_rejects_invalid_deadline(self):
+        with self.assertRaises(tool.ToolError):
+            tool.OperationDeadline(0)
+
+
+class PostgresTimeoutTests(unittest.TestCase):
+    def test_guc_durations_are_seconds(self):
+        self.assertEqual(tool.postgres_timeout_value(7), "7s")
+        with self.assertRaises(tool.ToolError):
+            tool.postgres_timeout_value(0)
+
+    def test_applies_two_independent_transaction_local_gucs(self):
+        cursor = Mock()
+        connection = Mock()
+        connection.cursor.return_value.__enter__.return_value = cursor
+        cfg = tool.TimeoutConfig.from_values(3, 5, 10, 30)
+        tool.apply_postgres_timeouts(connection, cfg)
+        self.assertEqual(cursor.execute.call_count, 2)
+        calls = cursor.execute.call_args_list
+        self.assertEqual(calls[0].args[0], "SELECT set_config('lock_timeout', %s, true)")
+        self.assertEqual(calls[0].args[1], ("5s",))
+        self.assertEqual(calls[1].args[0], "SELECT set_config('statement_timeout', %s, true)")
+        self.assertEqual(calls[1].args[1], ("10s",))
+
+
+class AdvisoryLockTests(unittest.TestCase):
+    class Cursor:
+        def __init__(self, values):
+            self.values = iter(values)
+            self.sql = None
+            self.params = None
+        def __enter__(self):
+            return self
+        def __exit__(self, *_):
+            return False
+        def execute(self, sql, params):
+            self.sql, self.params = sql, params
+        def fetchone(self):
+            return (next(self.values),)
+
+    class Connection:
+        def __init__(self, values):
+            self.cursor_instance = AdvisoryLockTests.Cursor(values)
+        def cursor(self):
+            return self.cursor_instance
+
+    def test_lock_is_acquired_with_try_lock_and_parameterized_ids(self):
+        clock_values = iter([10.0, 10.1])
+        conn = self.Connection([True])
+        waited = tool.acquire_provisioning_lock(
+            conn, 208021729, 16384, 5,
+            tool.OperationDeadline(20, clock=lambda: 0.0),
+            clock=lambda: next(clock_values),
+        )
+        self.assertAlmostEqual(waited, 100.0)
+        self.assertEqual(conn.cursor_instance.sql,
+                         "SELECT pg_try_advisory_xact_lock(%s, %s)")
+        self.assertEqual(conn.cursor_instance.params, (208021729, 16384))
+
+    def test_lock_wait_timeout_fails_closed(self):
+        now = [0.0]
+        def clock():
+            return now[0]
+        def sleep(seconds):
+            now[0] += seconds
+        conn = self.Connection([False] * 10)
+        with self.assertRaisesRegex(tool.ToolError, "runner advisory-lock timeout"):
+            tool.acquire_provisioning_lock(
+                conn, 208021729, 16384, 1,
+                tool.OperationDeadline(10, clock=lambda: 0.0),
+                clock=clock, sleeper=sleep, poll_interval_seconds=0.5,
+            )
+
+    def test_invalid_lock_identity_rejected(self):
+        conn = self.Connection([True])
+        with self.assertRaises(tool.ToolError):
+            tool.acquire_provisioning_lock(
+                conn, -1, 16384, 5,
+                tool.OperationDeadline(10, clock=lambda: 0.0),
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()
