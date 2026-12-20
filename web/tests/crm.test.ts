@@ -9,6 +9,7 @@ import {
   crmSyncLabel,
   crmSyncRows,
   crmSyncTone,
+  crmTableEmptyMessage,
   createdLeadEvent,
   filterByStage,
   funnelLeads,
@@ -60,6 +61,11 @@ describe("канбан: стадии и критичность", () => {
 
 describe("таблица: фильтр и сортировки", () => {
   const fLeads = funnelLeads(SEED_DATA.LEADS, "fn-sales");
+  it("пустое состояние различает пустую воронку и пустой фильтр", () => {
+    expect(crmTableEmptyMessage(0, "all")).toBe("В этой воронке пока нет лидов. Создайте лид кнопкой «Создать лид».");
+    expect(crmTableEmptyMessage(4, "work")).toBe("На выбранной стадии пока нет лидов. Выберите другую стадию или нажмите «Все».");
+    expect(crmTableEmptyMessage(4, "all")).toBe("Лидов для отображения нет.");
+  });
   it("filterByStage: «all» и по стадии", () => {
     expect(filterByStage(fLeads, "all").length).toBe(fLeads.length);
     expect(filterByStage(fLeads, "new").every((l) => l.stageId === "new")).toBe(true);

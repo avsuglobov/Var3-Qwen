@@ -100,6 +100,13 @@ export function isCritical(note: string | null | undefined): boolean {
   return !!note && note.includes("Эскалация");
 }
 
+/** Текст пустого состояния таблицы различает пустую воронку и пустой результат фильтра. */
+export function crmTableEmptyMessage(totalCount: number, filter: string): string {
+  if (totalCount === 0) return "В этой воронке пока нет лидов. Создайте лид кнопкой «Создать лид».";
+  if (filter !== "all") return "На выбранной стадии пока нет лидов. Выберите другую стадию или нажмите «Все».";
+  return "Лидов для отображения нет.";
+}
+
 /** Фильтр таблицы: «all» или стадия (как chip-фильтр crmTable). */
 export function filterByStage(leads: readonly Lead[], stageId: string): Lead[] {
   return leads.filter((l) => stageId === "all" || l.stageId === stageId);

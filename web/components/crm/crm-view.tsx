@@ -210,6 +210,7 @@ export function CrmView() {
       ) : (
         <CrmTable
           leads={sortTableLeads(filterByStage(fLeads, filter), sort)}
+          totalCount={fLeads.length}
           stages={viewStages.length ? viewStages : stages}
           channels={channelsById}
           agents={agents}
