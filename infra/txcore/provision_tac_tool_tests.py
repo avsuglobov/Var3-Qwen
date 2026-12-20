@@ -237,6 +237,71 @@ def run_cluster(label, admin_dsn, run_id, expected_root, checks):
             adm.close()
 
 
+def static_selftest():
+    """Filesystem and delivery safety checks; no PostgreSQL or real secrets."""
+    with tempfile.TemporaryDirectory(prefix="w2tool-selftest-") as raw:
+        root = Path(raw)
+        os.chmod(root, 0o700)
+        keydir = root / "keyring"
+        keydir.mkdir(mode=0o700)
+        final = keydir / "selftest.json"
+        key_id = month_key("test", 1)
+        secret = bytearray(b"\\x41" * 32)
+        tool.probe_delivery(final)
+        marker, had_previous = tool.deliver(final, key_id, secret, 120)
+        assert marker and not had_previous
+        assert tool.read_keyring(final)[0]["key_id"] == key_id
+        assert stat_mode(final) == 0o600
+        previous = final.read_bytes()
+
+        # Recovery restores a valid hardlink backup over a corrupt final.
+        backup = Path(str(final) + ".tool.bak")
+        os.link(final, backup)
+        final.write_text("corrupt", encoding="utf-8")
+        assert tool.recover_delivery(final) == "restored-backup"
+        assert final.read_bytes() == previous and not backup.exists()
+
+        # Recovery removes a redundant backup when final is already valid.
+        os.link(final, backup)
+        assert tool.recover_delivery(final) == "removed-stale-backup"
+        assert not backup.exists()
+
+        # Post-publication verification failure restores the previous bytes.
+        newer = bytearray(b"\\x42" * 32)
+        original = tool.read_keyring
+        seen = {"count": 0}
+        def injected(candidate):
+            seen["count"] += 1
+            if seen["count"] == 2:
+                raise ValueError("injected post-check failure")
+            return original(candidate)
+        try:
+            with mock.patch.object(tool, "read_keyring", side_effect=injected):
+                try:
+                    tool.deliver(final, month_key("test", 2), newer, 120)
+                except tool.ToolError:
+                    pass
+                else:
+                    raise AssertionError("injected post-check failure was not raised")
+            assert final.read_bytes() == previous
+            assert not backup.exists()
+        finally:
+            for buf in (secret, newer):
+                for i in range(len(buf)):
+                    buf[i] = 0
+
+        assert not list(keydir.glob("*.tmp"))
+        assert not list(keydir.glob("*.tool.bak"))
+        lock_fd = tool.acquire_delivery_lock(final)
+        tool.fcntl.flock(lock_fd, tool.fcntl.LOCK_UN)
+        os.close(lock_fd)
+    print("W-2.1.1b static selftest: PASS (probe, 0600, recovery, restore, lock, cleanup)", flush=True)
+
+
+def stat_mode(path):
+    return path.stat().st_mode & 0o777
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(allow_abbrev=False)
     ap.add_argument("--pg16-dsn")
@@ -247,7 +312,7 @@ def main(argv=None):
     ap.add_argument("--selftest-guard", action="store_true")
     args = ap.parse_args(argv)
     if args.selftest_guard:
-        print("W-2.1.1b static selftest: no destructive actions requested")
+        static_selftest()
         return 0
     if not os.path.isabs(args.expected_data_root):
         print("FAIL: expected-data-root must be absolute", file=sys.stderr)
