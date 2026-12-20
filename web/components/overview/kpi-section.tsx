@@ -8,11 +8,8 @@ import { useActivity, useConversations, useDocuments, useLeads } from "@/lib/api
 import { computeKpis } from "@/lib/selectors/overview";
 
 /**
- * Четыре показателя-сводки без карточек (этап 6 «Тёплой редакции»: числа прямо на фоне;
- * правка приёмки 2.2: без спарклайнов — в макете их нет, слот под линию убран, все блоки
- * одной высоты за счёт одинаковой структуры). Сетка 2×2 на мобильном (правка 2.3: без
- * пустых дыр от спарклайн-слотов), четыре в ряд от xl. Состояния: загрузка (скелетон),
- * ошибка (с «Повторить»), нет данных («—» и подсказка), успех.
+ * Четыре показателя-сводки. Сетка 2×2 на мобильном, четыре в ряд от xl.
+ * Состояния: загрузка, ошибка, отсутствие данных и успешный результат.
  */
 export function KpiSection() {
   const leads = useLeads();
@@ -39,7 +36,7 @@ export function KpiSection() {
   const k = computeKpis(leads.data, documents.data, conversations.data);
   return (
     <div className="grid min-w-0 grid-cols-2 gap-x-4 gap-y-6 xl:grid-cols-4">
-      <KpiCard label="Лиды за период" value={k.leads} hint={`В базе сейчас: ${k.leads}`} emptyHint="Лиды появятся после подключения каналов" />
+      <KpiCard label="Лиды в базе" value={k.leads} hint={`Всего лидов в базе: ${k.leads}`} emptyHint="Лиды появятся после подключения каналов" />
       <KpiCard label="Созданные счета" value={k.documents} hint="ИИ готовит по шаблону" emptyHint="Счета появятся, когда ИИ подготовит первый документ" />
       <KpiCard label="Сообщения от ИИ" value={k.aiMessages} hint="Ответы из базы знаний" emptyHint="Подключите канал и включите AI-сотрудника" />
       <KpiCard label="Передано менеджеру" value={k.handedOff} hint="Передача по правилам" emptyHint="Передачи появятся по правилам согласования" />
