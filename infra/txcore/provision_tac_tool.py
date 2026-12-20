@@ -106,7 +106,9 @@ def validate_args(args) -> str | None:
         try:
             env_component = validate_key_id(args.key_id)
         except ProvisionError as exc:
-            raise ToolError("tool-args-validate", str(exc), 2) from None
+            # PB-16 contract: malformed key IDs are rejected as a policy
+            # failure (exit 1), before any DB access or secret generation.
+            raise ToolError("tool-args-validate", str(exc), 1) from None
         if env_component != args.env:
             raise ToolError("tool-env-guard", "--env does not match key_id environment")
     if args.validate and not args.keyring_path:
