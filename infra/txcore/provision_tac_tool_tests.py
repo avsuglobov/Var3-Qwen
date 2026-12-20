@@ -466,12 +466,12 @@ import pathlib, sys, time
 sys.path.insert(0, sys.argv[1])
 import provision_tac_tool as tool
 ready = pathlib.Path(sys.argv[2])
+original_provision = tool.provision
 def pause_after_commit(dsn, key_id, secret, ttl):
-    result = tool.provision_original(dsn, key_id, secret, ttl)
-    ready.write_text("locked")
+    result = original_provision(dsn, key_id, secret, ttl)
+    ready.write_text("committed")
     while True:
         time.sleep(1)
-tool.provision_original = tool.provision
 tool.provision = pause_after_commit
 raise SystemExit(tool.main(["--env", "test", "--dsn", sys.argv[3],
                             "--key-id", sys.argv[4]]))
@@ -517,12 +517,13 @@ raise SystemExit(tool.main(["--env", "test", "--dsn", sys.argv[3],
     holder_code = r"""
 import pathlib, sys, time, psycopg
 dsn, ready, classid = sys.argv[1], pathlib.Path(sys.argv[2]), int(sys.argv[3])
-with psycopg.connect(dsn, autocommit=True) as conn:
-    oid = conn.execute("SELECT oid FROM pg_database WHERE datname=current_database()").fetchone()[0]
-    conn.execute("SELECT pg_advisory_lock(%s, %s)", (classid, oid))
-    ready.write_text("locked")
-    while True:
-        time.sleep(1)
+with psycopg.connect(dsn) as conn:
+    with conn.transaction():
+        oid = conn.execute("SELECT oid FROM pg_database WHERE datname=current_database()").fetchone()[0]
+        conn.execute("SELECT pg_advisory_xact_lock(%s, %s)", (classid, oid))
+        ready.write_text("locked")
+        while True:
+            time.sleep(1)
 """
     holder = subprocess.Popen(
         [sys.executable, "-c", holder_code, dsn, str(holder_ready),
