@@ -403,5 +403,99 @@ class KeyringDeliveryTests(unittest.TestCase):
             tool._validate_keyring_file(self.final)
 
 
+class DatabaseProvisioningPrimitiveTests(unittest.TestCase):
+    def test_adapter_dsn_enforces_both_postgres_timeouts(self):
+        import psycopg.conninfo
+        cfg = tool.TimeoutConfig.from_values(3, 5, 10, 30)
+        value = tool.dsn_with_postgres_timeouts(
+            "postgresql://tester:pw@localhost:5432/db", cfg
+        )
+        options = psycopg.conninfo.conninfo_to_dict(value)["options"]
+        self.assertIn("-c lock_timeout=5s", options)
+        self.assertIn("-c statement_timeout=10s", options)
+
+    def test_key_id_allocator_uses_first_free_suffix(self):
+        class Cursor:
+            def __enter__(self): return self
+            def __exit__(self, *args): return False
+            def execute(self, query, params):
+                self.params = params
+            def fetchall(self):
+                return [("tac-202612-dev-1",), ("tac-202612-dev-3",)]
+        class Connection:
+            def cursor(self): return Cursor()
+        from datetime import datetime, timezone
+        result = tool._allocate_key_id(
+            Connection(), "dev",
+            now=datetime(2026, 12, 20, tzinfo=timezone.utc),
+        )
+        self.assertEqual(result, "tac-202612-dev-2")
+
+    def test_enabled_guard_reads_only_count(self):
+        class Cursor:
+            def __enter__(self): return self
+            def __exit__(self, *args): return False
+            def execute(self, query):
+                self.query = query
+            def fetchone(self):
+                return (0,)
+        class Connection:
+            def cursor(self): return Cursor()
+        self.assertEqual(tool._enabled_key_count(Connection()), 0)
+
+    def test_database_provisioning_runs_pre_and_post_guard_under_lock(self):
+        import contextlib
+        import provision_tac_key as adapter
+
+        class Cursor:
+            def __init__(self, connection):
+                self.connection = connection
+                self.query = ""
+            def __enter__(self): return self
+            def __exit__(self, *args): return False
+            def execute(self, query, params=None):
+                self.query = query
+                if "pg_database" in query:
+                    self.connection.last = ("isolated_test", 4242)
+                elif "pg_try_advisory_xact_lock" in query:
+                    self.connection.last = (True,)
+                elif "count(*)" in query:
+                    self.connection.count_calls += 1
+                    self.connection.last = ((0,) if self.connection.count_calls == 1 else (1,))
+                return self
+            def fetchone(self):
+                return self.connection.last
+
+        class Connection:
+            def __init__(self):
+                self.last = None
+                self.count_calls = 0
+            def __enter__(self): return self
+            def __exit__(self, *args): return False
+            @contextlib.contextmanager
+            def transaction(self):
+                yield self
+            def cursor(self): return Cursor(self)
+
+        connection = Connection()
+        cfg = tool.TimeoutConfig.from_values(3, 5, 10, 30)
+        deadline = tool.OperationDeadline(30)
+        with mock.patch("psycopg.connect", return_value=connection), \
+             mock.patch.object(adapter, "provision", return_value={
+                 "enabled_keys": 1, "session_user": "provisioner",
+                 "pg_version": "PostgreSQL 17",
+             }) as provision:
+            result = tool.provision_database(
+                "postgresql://tester@localhost/db", "test",
+                "tac-202612-test-1", bytearray(b"x" * 32), 120,
+                cfg, deadline, operator="unit-test",
+            )
+        provision.assert_called_once()
+        self.assertEqual(connection.count_calls, 2)
+        self.assertEqual(result["enabled_keys"], 1)
+        self.assertEqual(result["database_oid"], 4242)
+
+
+
 if __name__ == "__main__":
     unittest.main()
