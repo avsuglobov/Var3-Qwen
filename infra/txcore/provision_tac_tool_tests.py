@@ -712,6 +712,99 @@ with psycopg.connect(dsn) as conn:
                 waiting.returncode if waiting is not None else None,
                 waiting_count, waiting_locks))
 
+    # PB-45: the first real tool operation commits its adapter row and holds
+    # the transaction lock before post-guard; a second tool waits. Killing the
+    # first process releases the lock, and the waiter must observe the
+    # committed row and refuse rather than creating a second key.
+    pb45_holder_id = month_key("test", 450)
+    pb45_waiter_id = month_key("test", 451)
+    pb45_holder_path = keyring_dir / "pb45-holder.keyring.json"
+    pb45_waiter_path = keyring_dir / "pb45-waiter.keyring.json"
+    pb45_ready = keyring_dir / "pb45-holder.ready"
+    pb45_script = r"""
+import pathlib, sys, time
+sys.path.insert(0, sys.argv[1])
+import provision_tac_tool as tool
+ready = pathlib.Path(sys.argv[2])
+original = tool.provision
+def pause_after_adapter_commit(dsn, key_id, secret, ttl):
+    result = original(dsn, key_id, secret, ttl)
+    ready.write_text("adapter-committed")
+    while True:
+        time.sleep(1)
+tool.provision = pause_after_adapter_commit
+raise SystemExit(tool.main(["--env", "test", "--dsn", sys.argv[3],
+    "--key-id", sys.argv[4], "--keyring-path", sys.argv[5]]))
+"""
+    pb45_holder = subprocess.Popen(
+        [sys.executable, "-c", pb45_script, str(HERE), str(pb45_ready),
+         dsn, pb45_holder_id, str(pb45_holder_path)],
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, cwd=str(HERE))
+    pb45_waiter = None
+    pb45_waiting = False
+    pb45_holder_started = False
+    pb45_waiter_out = pb45_waiter_err = ""
+    try:
+        deadline = time.monotonic() + 30
+        while not pb45_ready.exists() and time.monotonic() < deadline:
+            if pb45_holder.poll() is not None:
+                break
+            time.sleep(0.02)
+        pb45_holder_started = pb45_ready.exists() and pb45_holder.poll() is None
+        if pb45_holder_started:
+            pb45_waiter = subprocess.Popen(
+                command_for(pb45_waiter_id, pb45_waiter_path),
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, cwd=str(HERE))
+            wait_deadline = time.monotonic() + 15
+            while time.monotonic() < wait_deadline and pb45_waiter.poll() is None:
+                with psycopg.connect(dsn, autocommit=True) as monitor:
+                    blocked = monitor.execute(
+                        "SELECT count(*) FROM pg_stat_activity "
+                        "WHERE wait_event_type='Lock' "
+                        "AND query ILIKE '%pg_advisory_xact_lock%'"
+                    ).fetchone()[0]
+                if blocked:
+                    pb45_waiting = True
+                    break
+                time.sleep(0.02)
+        if pb45_holder.poll() is None:
+            pb45_holder.kill()
+        pb45_holder.communicate(timeout=10)
+        if pb45_waiter is not None:
+            pb45_waiter_out, pb45_waiter_err = pb45_waiter.communicate(timeout=90)
+    finally:
+        if pb45_holder.poll() is None:
+            pb45_holder.kill()
+        pb45_holder.communicate()
+        if pb45_waiter is not None and pb45_waiter.poll() is None:
+            pb45_waiter.kill()
+            pb45_waiter.communicate()
+        pb45_ready.unlink(missing_ok=True)
+    with psycopg.connect(dsn, autocommit=True) as conn:
+        pb45_count = active_count(conn)
+        pb45_holder_rows = conn.execute(
+            "SELECT count(*) FROM app.actor_context_keys WHERE key_id=%s AND enabled",
+            (pb45_holder_id,)).fetchone()[0]
+        pb45_waiter_rows = conn.execute(
+            "SELECT count(*) FROM app.actor_context_keys WHERE key_id=%s",
+            (pb45_waiter_id,)).fetchone()[0]
+        pb45_locks = conn.execute(
+            "SELECT count(*) FROM pg_locks WHERE classid=%s",
+            (tool.LOCK_CLASSID,)).fetchone()[0]
+        retire_all(conn)
+    checks.add(f"{label} PB-45 killed committed lock-holder releases waiter to FC-07",
+               (True, True, 1, 1, 0, 0, False, False),
+               (pb45_holder_started, pb45_waiting,
+                pb45_waiter.returncode if pb45_waiter is not None else None,
+                pb45_count, pb45_holder_rows, pb45_waiter_rows, pb45_locks,
+                pb45_holder_path.exists() or pb45_waiter_path.exists()))
+    checks.add(f"{label} PB-45 waiter protocol hygiene", True,
+               not re.search(r"\\b[0-9a-fA-F]{64}\\b",
+                             pb45_waiter_out + pb45_waiter_err))
+    for target in (pb45_holder_path, pb45_waiter_path):
+        target.unlink(missing_ok=True)
+        Path(str(target) + ".tool.lock").unlink(missing_ok=True)
+
     # PB-37: kill -9 at deterministic delivery boundaries, then run recovery.
     pb37_previous = keyring.read_bytes()
     crash_points = [
