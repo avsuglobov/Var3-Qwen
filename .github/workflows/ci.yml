@@ -26,6 +26,11 @@ on:
       - "web/tests/overview-selectors.test.ts"
       - "web/tailwind.config.*"
       - "web/postcss.config.*"
+      - "web/app/pay/**"
+      - "web/e2e/shell.check.mjs"
+      - "web/scripts/check-hardcoded-colors.mjs"
+      - ".github/workflows/ui-audit.yml"
+      - ".github/workflows/ui-ci.yml"
 
 jobs:
   quality-and-tests:
