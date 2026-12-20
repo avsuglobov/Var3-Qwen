@@ -239,7 +239,7 @@ def check_tool_behaviour(dsn, label, checks, work):
                ([0, 1, 1, 1], 1, 0, 1),
                (n_codes, n_count, n_locks, len(n_key_ids)))
     checks.add(f"{label} PB-22 N=4 protocol hygiene",
-               True, all(not re.search(r"\\b[0-9a-fA-F]{64}\\b", out + err)
+               True, all(not re.search(r"\b[0-9a-fA-F]{64}\b", out + err)
                          for out, err in n_outputs))
 
     # PB-23: concurrent starts while one active key already exists all fail.
@@ -264,7 +264,7 @@ def check_tool_behaviour(dsn, label, checks, work):
                (existing.returncode, existing_codes, existing_count,
                 len(existing_ids), existing_locks))
     checks.add(f"{label} PB-23 protocol hygiene",
-               True, all(not re.search(r"\\b[0-9a-fA-F]{64}\\b", out + err)
+               True, all(not re.search(r"\b[0-9a-fA-F]{64}\b", out + err)
                          for out, err in existing_outputs))
     keyring.unlink(missing_ok=True)
     Path(str(keyring) + ".tool.lock").unlink(missing_ok=True)
