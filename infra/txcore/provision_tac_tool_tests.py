@@ -9,7 +9,9 @@ synthetic, generated in memory, and never passed through argv or env.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import datetime as dt
+import io
 import json
 import os
 from pathlib import Path
@@ -18,6 +20,7 @@ import secrets
 import subprocess
 import sys
 import tempfile
+import threading
 from unittest import mock
 
 import psycopg
@@ -213,6 +216,94 @@ def check_tool_behaviour(dsn, label, checks, work):
                True, concurrent_pass)
     checks.add(f"{label} PB-21..27 concurrent protocol hygiene",
                True, concurrent_hyg)
+
+    # PB-39 phase 0: force a direct adapter INSERT after the tool's
+    # adapter transaction commits but before its post-guard runs.
+    with psycopg.connect(dsn, autocommit=True) as conn:
+        retire_all(conn)
+    incident_path = keyring_dir / "pb39.keyring.json"
+    incident_tool_id = month_key("test", 80)
+    incident_direct_id = month_key("test", 81)
+    inserted = threading.Event()
+    release = threading.Event()
+    output = io.StringIO()
+    result_codes = []
+    original_adapter_provision = base.adapter.provision
+
+    def pause_after_tool_insert(target_dsn, kid, secret, ttl):
+        result = original_adapter_provision(target_dsn, kid, secret, ttl)
+        inserted.set()
+        if not release.wait(30):
+            raise RuntimeError("test barrier timed out")
+        return result
+
+    def run_incident_tool():
+        with contextlib.redirect_stdout(output):
+            result_codes.append(tool.main([
+                "--env", "test", "--dsn", dsn, "--key-id", incident_tool_id,
+                "--keyring-path", str(incident_path),
+            ]))
+
+    with mock.patch.object(tool, "provision", side_effect=pause_after_tool_insert):
+        worker = threading.Thread(target=run_incident_tool, daemon=True)
+        worker.start()
+        reached_barrier = inserted.wait(30)
+        direct_buf = bytearray(secrets.token_bytes(32))
+        direct_ok = False
+        try:
+            if reached_barrier:
+                base.adapter.provision(dsn, incident_direct_id, direct_buf, 120)
+                direct_ok = True
+                with psycopg.connect(dsn, autocommit=True) as conn:
+                    incident_count = active_count(conn)
+            else:
+                incident_count = -1
+        finally:
+            for index in range(len(direct_buf)):
+                direct_buf[index] = 0
+            release.set()
+            worker.join(90)
+    with psycopg.connect(dsn, autocommit=True) as conn:
+        incident_locks = conn.execute(
+            "SELECT count(*) FROM pg_locks WHERE classid=%s",
+            (tool.LOCK_CLASSID,)).fetchone()[0]
+        retire_all(conn)
+    incident_output = output.getvalue()
+    checks.add(f"{label} PB-39 F-06 bypass triggers INCIDENT",
+               (True, True, 1, 2, 0),
+               (reached_barrier and direct_ok and not worker.is_alive(),
+                result_codes == [1],
+                "result=INCIDENT" in incident_output and "classid=208021729" in incident_output and "objid=" in incident_output,
+                incident_count, incident_locks))
+    checks.add(f"{label} PB-39 bypass protocol hygiene",
+               True, not re.search(r"\b[0-9a-fA-F]{64}\b", incident_output)
+               and not incident_path.exists())
+    Path(str(incident_path) + ".tool.lock").unlink(missing_ok=True)
+
+    # PB-40 phase 0: two direct adapter calls do not participate in the
+    # cooperative lock and can both commit; this is the documented residual.
+    direct_ids = [month_key("test", 82), month_key("test", 83)]
+    direct_results = []
+    for kid in direct_ids:
+        value = secrets.token_hex(32)
+        cmd = [sys.executable, str(HERE / "provision_tac_key.py"),
+               "--dsn", dsn, "--key-id", kid, "--env", "test"]
+        direct_results.append(subprocess.run(
+            cmd, input=value, capture_output=True, text=True,
+            timeout=60, cwd=str(HERE)))
+    with psycopg.connect(dsn, autocommit=True) as conn:
+        direct_count = active_count(conn)
+        direct_locks = conn.execute(
+            "SELECT count(*) FROM pg_locks WHERE classid=%s",
+            (tool.LOCK_CLASSID,)).fetchone()[0]
+        retire_all(conn)
+    checks.add(f"{label} PB-40 direct adapter bypass residual",
+               (0, 0, 2, 0),
+               (direct_results[0].returncode, direct_results[1].returncode,
+                direct_count, direct_locks))
+    checks.add(f"{label} PB-40 direct adapter protocol hygiene",
+               True, all(not re.search(r"\b[0-9a-fA-F]{64}\b", p.stdout + p.stderr)
+                         for p in direct_results))
 
     seed_id = month_key("test", 90)
     seed = run_tool(dsn, "test", seed_id, keyring)
