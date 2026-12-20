@@ -18,6 +18,8 @@ name: W-0.1 Backup / PITR validation
 on:
   pull_request:
     branches: [main]
+    paths-ignore:
+      - "web/**"
   push:
     branches:
       - "infra/**"
