@@ -10,9 +10,11 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import fcntl
 import getpass
 import json
 import os
+import re
 from pathlib import Path
 import secrets
 import stat
@@ -128,6 +130,23 @@ def ensure_private_dir(path: Path) -> None:
         raise ToolError("tool-preflight", "delivery directory must be owned by current uid and private (0700)")
 
 
+def acquire_delivery_lock(path: Path) -> int:
+    # Persistent lock inode prevents concurrent recovery/publication races.
+    lock_path = Path(str(path) + ".tool.lock")
+    try:
+        fd = os.open(lock_path, os.O_RDWR | os.O_CREAT, 0o600)
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode) or st.st_uid != os.getuid() or stat.S_IMODE(st.st_mode) != 0o600:
+            os.close(fd)
+            raise ToolError("delivery-lock", "delivery lock ownership/mode mismatch")
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        return fd
+    except ToolError:
+        raise
+    except OSError as exc:
+        raise ToolError("delivery-lock", f"cannot acquire delivery lock ({type(exc).__name__})") from None
+
+
 def fsync_dir(directory: Path) -> None:
     fd = os.open(directory, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
     try:
@@ -153,7 +172,7 @@ def read_keyring(path: Path) -> list[dict]:
             raise ValueError("keyring record shape mismatch")
         env = validate_key_id(item["key_id"])
         secret_hex = item["secret"]
-        if not isinstance(secret_hex, str) or len(secret_hex) % 2:
+        if not isinstance(secret_hex, str) or not re.fullmatch(r"[0-9a-fA-F]+", secret_hex) or len(secret_hex) % 2:
             raise ValueError("keyring secret encoding invalid")
         secret = bytes.fromhex(secret_hex)
         if not (MIN_SECRET_BYTES <= len(secret) <= MAX_SECRET_BYTES):
@@ -315,10 +334,15 @@ def deliver(path: Path, key_id: str, secret: bytearray, ttl: int) -> tuple[str, 
     payload = (json.dumps(record, separators=(",", ":"), ensure_ascii=True) + "\n").encode()
     fd = None
     published = False
-    had_previous = path.exists()
+    had_previous = path.exists() or path.is_symlink()
     try:
+        if had_previous:
+            read_keyring(path)
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-        os.write(fd, payload)
+        view = memoryview(payload)
+        while view:
+            written = os.write(fd, view)
+            view = view[written:]
         os.fsync(fd)
         os.close(fd)
         fd = None
@@ -385,6 +409,7 @@ def validate_existing(path: Path, dsn: str) -> None:
 
 def main(argv=None) -> int:
     secret = None
+    delivery_lock_fd = None
     try:
         args = parse_args(argv)
         validate_args(args)
@@ -399,6 +424,8 @@ def main(argv=None) -> int:
             if not path.is_absolute():
                 path = Path.cwd() / path
             ensure_private_dir(path)
+            if not args.dry_run:
+                delivery_lock_fd = acquire_delivery_lock(path)
             if args.dry_run:
                 probe_delivery(path)
             else:
@@ -447,6 +474,11 @@ def main(argv=None) -> int:
         emit("FAILED", stage="unexpected", reason=type(exc).__name__)
         return 1
     finally:
+        if delivery_lock_fd is not None:
+            try:
+                fcntl.flock(delivery_lock_fd, fcntl.LOCK_UN)
+            finally:
+                os.close(delivery_lock_fd)
         if secret is not None:
             for index in range(len(secret)):
                 secret[index] = 0
