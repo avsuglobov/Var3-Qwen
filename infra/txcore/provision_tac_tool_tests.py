@@ -1203,7 +1203,7 @@ finally:
                          (incident_retry_id,)).fetchone()[0],
             conn.execute("SELECT count(*) FROM pg_locks WHERE classid=%s",
                          (tool.LOCK_CLASSID,)).fetchone()[0])
-        pb47_48_ledger.append(("PB-39/PB-46(c)", 2, incident_retry_state[0], incident_retry_state[2], True))
+        pb47_48_ledger.append(("PB-39/PB-46(c) documented residual, OFQ-1", 2, incident_retry_state[0], incident_retry_state[2], True))
         retire_all(conn)
     checks.add(f"{label} PB-46(c) retry after PB-39 residual refuses third key",
                (1, (2, 0, 0), False),
@@ -1238,7 +1238,7 @@ finally:
         direct_locks = conn.execute(
             "SELECT count(*) FROM pg_locks WHERE classid=%s",
             (tool.LOCK_CLASSID,)).fetchone()[0]
-        pb47_48_ledger.append(("PB-40", 2, direct_count, direct_locks, True))
+        pb47_48_ledger.append(("PB-40 documented residual, OFQ-1", 2, direct_count, direct_locks, True))
         retire_all(conn)
     checks.add(f"{label} PB-40 direct adapter bypass residual",
                (0, 0, 2, 0),
@@ -1265,7 +1265,7 @@ finally:
         residual_locks = conn.execute(
             "SELECT count(*) FROM pg_locks WHERE classid=%s",
             (tool.LOCK_CLASSID,)).fetchone()[0]
-        pb47_48_ledger.append(("PB-41", 2, residual_count, residual_locks, True))
+        pb47_48_ledger.append(("PB-41 documented residual, OFQ-1", 2, residual_count, residual_locks, True))
     checks.add(f"{label} PB-41 F-06 documented adapter bypass",
                (0, 2), (p.returncode, residual_count))
     checks.add(f"{label} PB-41 adapter protocol contains no secret",
@@ -1278,7 +1278,11 @@ finally:
         scenario for scenario, _, _, _, residual in pb47_48_ledger if residual
     }
     pb47_residuals_marked = (
-        pb47_residual_names == {"PB-39/PB-46(c)", "PB-40", "PB-41"}
+        pb47_residual_names == {
+            "PB-39/PB-46(c) documented residual, OFQ-1",
+            "PB-40 documented residual, OFQ-1",
+            "PB-41 documented residual, OFQ-1",
+        }
     )
     checks.add(f"{label} PB-47 per-scenario active-key ledger",
                (True, True), (pb47_expected, pb47_residuals_marked))
@@ -1286,6 +1290,7 @@ finally:
                True, pb48_clear)
     checks.add(f"{label} PB-47/48 ledger completeness",
                17, len(pb47_48_ledger))
+    print(f"[{label} PB-47/48] scenario ledger={pb47_48_ledger!r}", flush=True)
     # This isolated test DB is disposable. Retire both rows before the next group.
     with psycopg.connect(dsn, autocommit=True) as conn:
         retire_all(conn)
