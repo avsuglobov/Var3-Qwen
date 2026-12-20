@@ -272,34 +272,34 @@ export function TelegramDetail({ message, onBack, readOnly = false }: { message:
           </div>
           {aiNote ? <p className="text-xs text-muted-foreground" data-testid="tg-ai-note">{aiNote}</p> : null}
 
-        {/* Волна 4 (Шаг 14): черновик авто-ответа ИИ (правило «Ответ клиенту» в режиме approve) —
-            ожидает одобрения менеджера; кнопка отправляет текст черновика клиенту через бота. */}
-        {!readOnly && message.aiDraft ? (
-          <div className="space-y-2 rounded-sm border border-border bg-muted/40 p-3" data-testid="tg-ai-draft-block">
-            <div className="text-xs font-medium">Черновик ответа ИИ — ожидает одобрения менеджера</div>
-            <div className="max-h-40 overflow-auto whitespace-pre-wrap text-sm" data-testid="tg-ai-draft">{message.aiDraft}</div>
-            <Button size="sm" data-testid="tg-approve-draft" onClick={approveDraft} disabled={tgReply.isPending}>
-              {tgReply.isPending ? "Отправляю…" : "Одобрить и отправить"}
-            </Button>
-          </div>
-        ) : null}
+          {/* Волна 4 (Шаг 14): черновик авто-ответа ИИ (правило «Ответ клиенту» в режиме approve) —
+              ожидает одобрения менеджера; кнопка отправляет текст черновика клиенту через бота. */}
+          {message.aiDraft ? (
+            <div className="space-y-2 rounded-sm border border-border bg-muted/40 p-3" data-testid="tg-ai-draft-block">
+              <div className="text-xs font-medium">Черновик ответа ИИ — ожидает одобрения менеджера</div>
+              <div className="max-h-40 overflow-auto whitespace-pre-wrap text-sm" data-testid="tg-ai-draft">{message.aiDraft}</div>
+              <Button size="sm" data-testid="tg-approve-draft" onClick={approveDraft} disabled={tgReply.isPending}>
+                {tgReply.isPending ? "Отправляю…" : "Одобрить и отправить"}
+              </Button>
+            </div>
+          ) : null}
 
-        {!readOnly ? <div className="space-y-2">
-          <label className="text-sm text-muted-foreground" htmlFor="tg-reply">Ответ (через бота)</label>
-          <textarea
-            id="tg-reply"
-            data-testid="tg-reply"
-            className="min-h-28 w-full rounded-sm border border-input bg-card p-2 text-sm focus-visible:outline-2 focus-visible:outline-ring"
-            placeholder="Текст ответа (можно сгенерировать черновик); не чаще 1 сообщения в 3 секунды"
-            value={reply}
-            onChange={(e) => setReply(e.target.value)}
-          />
-          <div className="flex items-center gap-2">
-            <Button data-testid="tg-send" onClick={sendReply} disabled={tgReply.isPending || !reply.trim()}>
-              {tgReply.isPending ? "Отправляю…" : "Ответить"}
-            </Button>
+          <div className="space-y-2">
+            <label className="text-sm text-muted-foreground" htmlFor="tg-reply">Ответ (через бота)</label>
+            <textarea
+              id="tg-reply"
+              data-testid="tg-reply"
+              className="min-h-28 w-full rounded-sm border border-input bg-card p-2 text-sm focus-visible:outline-2 focus-visible:outline-ring"
+              placeholder="Текст ответа (можно сгенерировать черновик); не чаще 1 сообщения в 3 секунды"
+              value={reply}
+              onChange={(e) => setReply(e.target.value)}
+            />
+            <div className="flex items-center gap-2">
+              <Button data-testid="tg-send" onClick={sendReply} disabled={tgReply.isPending || !reply.trim()}>
+                {tgReply.isPending ? "Отправляю…" : "Ответить"}
+              </Button>
+            </div>
           </div>
-        </div> : <p className="text-sm text-muted-foreground">Роль «Наблюдатель» — только чтение.</p>}
         </> : <p className="text-sm text-muted-foreground">Роль «Наблюдатель» — только чтение.</p>}
         {feedback ? <p role="status" aria-live="polite" className="text-xs text-muted-foreground" data-testid="tg-feedback">{feedback}</p> : null}
       </CardContent>
