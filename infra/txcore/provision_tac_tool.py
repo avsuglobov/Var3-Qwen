@@ -493,6 +493,7 @@ def write_keyring_atomic(final_path: Path, key_id: str, secret: bytearray,
     backup = Path(str(final_path) + ".tool.bak")
     published = False
     backup_created = False
+    post_verified = False
     fd = None
     try:
         if backup.exists() or backup.is_symlink():
@@ -517,13 +518,17 @@ def write_keyring_atomic(final_path: Path, key_id: str, secret: bytearray,
         _fsync_directory(directory)
         _validate_keyring_file(final_path, expected_uid=uid,
                                expected_key_id=key_id, expected_ttl=max_ttl_seconds)
+        post_verified = True
         if backup_created:
             backup.unlink()
             backup_created = False
-            _fsync_directory(directory)
-        return backup_created is False and final_path.exists()
+            try:
+                _fsync_directory(directory)
+            except OSError:
+                raise ToolError("keyring is published and verified, but backup cleanup durability is uncertain; recovery required") from None
+        return final_path.exists()
     except Exception as exc:
-        if published:
+        if published and not post_verified:
             try:
                 if backup_created and backup.exists():
                     os.replace(backup, final_path)
