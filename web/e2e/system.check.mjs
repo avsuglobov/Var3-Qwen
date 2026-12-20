@@ -575,6 +575,61 @@ async function main() {
     const seedEmail = await page.evaluate(() => fetch("/api/collections/emails", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: "em-v10", accountId: "acc-v10", folder: "INBOX", uid: 10, messageId: "<v10@test>", from: "Иван Тестов <ivan@test>", to: "sales@test", subject: "Письмо для проверки роли", date: Date.now(), body: "Тестовое письмо для режима чтения.", status: "Новое", leadId: "LD-v10", category: null, categorySource: null, attachments: [] }) }).then((r) => r.status));
     const seedTg = await page.evaluate(() => fetch("/api/collections/tg-messages", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: "tg-v10", botId: "bot-v10", chatId: "555110", chatType: "private", messageId: "555110:10", from: "Иван Тестов (@ivan_test)", username: "ivan_test", date: Date.now(), text: "Тестовое сообщение для режима чтения.", status: "Обработано", leadId: "LD-v10", category: null, categorySource: null, attachments: [] }) }).then((r) => r.status));
     check("этап 10: админ завёл лид, задачу, письмо и Telegram для viewer-проверок (201)", seedLead === 201 && seedTask === 201 && seedEmail === 201 && seedTg === 201);
+    // UI-11/UI-12: ошибки загрузки лидов и записи в карточках unified inbox видимы пользователю.
+    await page.route("**/api/collections/leads", async (route) => {
+      if (route.request().method() === "GET") {
+        await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ message: "Тестовая ошибка загрузки лидов" }) });
+      } else {
+        await route.continue();
+      }
+    });
+    await page.goto(BASE + "/dialogs", { waitUntil: "networkidle" });
+    await page.locator('[data-testid=inbox-chip][data-source=mail]').click();
+    await page.locator("[data-testid=mail-item]").first().click();
+    await page.waitForSelector("[data-testid=mail-card] [role=alert]");
+    check("UI-11: ошибка загрузки лидов видна в карточке почты", (await page.locator("[data-testid=mail-card] [role=alert]").innerText()).includes("Тестовая ошибка загрузки лидов"));
+    await page.locator('[data-testid=inbox-chip][data-source=telegram]').click();
+    await page.locator("[data-testid=tg-item]").first().click();
+    await page.waitForSelector("[data-testid=tg-card] [role=alert]");
+    check("UI-11: ошибка загрузки лидов видна в карточке Telegram", (await page.locator("[data-testid=tg-card] [role=alert]").innerText()).includes("Тестовая ошибка загрузки лидов"));
+    await page.unroute("**/api/collections/leads");
+    await page.reload({ waitUntil: "networkidle" });
+    await page.locator('[data-testid=inbox-chip][data-source=mail]').click();
+    await page.locator("[data-testid=mail-item]").first().click();
+    await page.waitForSelector("[data-testid=mail-status]");
+
+    await page.route("**/api/collections/emails/em-v10", async (route) => {
+      if (route.request().method() === "PUT") {
+        await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ message: "Тестовая ошибка записи письма" }) });
+      } else {
+        await route.continue();
+      }
+    });
+    await page.locator("[data-testid=mail-status]").selectOption({ index: 1 });
+    await page.waitForFunction(() => (document.querySelector("[data-testid=mail-feedback]")?.textContent ?? "").includes("Не удалось изменить статус"));
+    check("UI-12: ошибка изменения статуса письма показана в карточке", (await page.locator("[data-testid=mail-feedback]").innerText()).includes("Не удалось изменить статус"));
+    await page.locator("[data-testid=mail-lead]").selectOption("");
+    await page.waitForFunction(() => (document.querySelector("[data-testid=mail-feedback]")?.textContent ?? "").includes("Не удалось изменить привязку"));
+    check("UI-12: ошибка привязки лида в почте показана в карточке", (await page.locator("[data-testid=mail-feedback]").innerText()).includes("Не удалось изменить привязку"));
+    await page.unroute("**/api/collections/emails/em-v10");
+
+    await page.locator('[data-testid=inbox-chip][data-source=telegram]').click();
+    await page.locator("[data-testid=tg-item]").first().click();
+    await page.waitForSelector("[data-testid=tg-status]");
+    await page.route("**/api/collections/tg-messages/tg-v10", async (route) => {
+      if (route.request().method() === "PUT") {
+        await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ message: "Тестовая ошибка записи Telegram" }) });
+      } else {
+        await route.continue();
+      }
+    });
+    await page.locator("[data-testid=tg-status]").selectOption({ index: 1 });
+    await page.waitForFunction(() => (document.querySelector("[data-testid=tg-feedback]")?.textContent ?? "").includes("Не удалось изменить статус"));
+    check("UI-12: ошибка изменения статуса Telegram показана в карточке", (await page.locator("[data-testid=tg-feedback]").innerText()).includes("Не удалось изменить статус"));
+    await page.locator("[data-testid=tg-lead]").selectOption("");
+    await page.waitForFunction(() => (document.querySelector("[data-testid=tg-feedback]")?.textContent ?? "").includes("Не удалось изменить привязку"));
+    check("UI-12: ошибка привязки лида в Telegram показана в карточке", (await page.locator("[data-testid=tg-feedback]").innerText()).includes("Не удалось изменить привязку"));
+    await page.unroute("**/api/collections/tg-messages/tg-v10");
     await open("/settings");
     await page.locator("[data-testid=settings-tab-profile]").click();
     await page.locator("[data-testid=settings-lock-button]").click();
