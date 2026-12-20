@@ -1,0 +1,59 @@
+# UI-only CI for design branches and web-only pull requests.
+# Backend, database, architecture and security workflows are skipped for PRs
+# that change only web/**; mixed UI + backend/infra PRs still run both profiles.
+name: UI CI
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "web/**"
+      - ".github/workflows/ui-ci.yml"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  ui-quality:
+    name: Frontend typecheck, lint, UI tests and production build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install dependencies
+        working-directory: web
+        run: npm ci
+
+      - name: TypeScript
+        working-directory: web
+        run: npm run typecheck
+
+      - name: ESLint
+        working-directory: web
+        run: npm run lint
+
+      - name: Design token and color guard
+        working-directory: web
+        run: npm run check:colors
+
+      # Keep this list focused on UI-facing unit suites; add new UI suites here.
+      - name: UI unit tests
+        working-directory: web
+        run: npx vitest run tests/tokens.test.ts tests/overview-selectors.test.ts
+
+      - name: Production build
+        working-directory: web
+        env:
+          AIWS_DB_DRIVER: postgres
+          NODE_ENV: production
+        run: npm run build
