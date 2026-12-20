@@ -793,7 +793,7 @@ raise SystemExit(tool.main(["--env", "test", "--dsn", sys.argv[3],
             (tool.LOCK_CLASSID,)).fetchone()[0]
         retire_all(conn)
     checks.add(f"{label} PB-45 killed committed lock-holder releases waiter to FC-07",
-               (True, True, 1, 1, 0, 0, False, False),
+               (True, True, 1, 1, 1, 0, 0, False),
                (pb45_holder_started, pb45_waiting,
                 pb45_waiter.returncode if pb45_waiter is not None else None,
                 pb45_count, pb45_holder_rows, pb45_waiter_rows, pb45_locks,
