@@ -16,6 +16,7 @@ import type { Task } from "@/lib/schemas";
  */
 export function TaskList({
   tasks,
+  totalCount,
   filter,
   today,
   onToggle,
@@ -23,6 +24,7 @@ export function TaskList({
   readOnly = false
 }: {
   tasks: readonly Task[];
+  totalCount: number;
   filter: TaskFilter;
   today: string;
   onToggle: (task: Task) => void;
@@ -35,7 +37,7 @@ export function TaskList({
       <CardContent>
         <div className="min-w-0" data-testid="tasks-list">
           {tasks.length === 0 ? (
-            <EmptyState title="Пока пусто" hint="Создайте первую задачу кнопкой «Новая задача» или смените фильтр." />
+            <EmptyState title={totalCount === 0 ? "Задач пока нет" : "Нет задач по выбранному фильтру"} hint={totalCount === 0 ? "Создайте первую задачу кнопкой «Новая задача»." : filter === "done" ? "Выполненных задач пока нет. Выберите «Все» или «Активные»." : "Все задачи выполнены. Выберите «Все» или «Выполненные»."} />
           ) : (
             tasks.map((t) => <TaskRow key={t.id} task={t} today={today} onToggle={onToggle} onDelete={onDelete} readOnly={readOnly} />)
           )}
