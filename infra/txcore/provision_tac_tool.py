@@ -278,12 +278,21 @@ def _fsync_directory(directory: Path) -> None:
 
 
 def prepare_delivery_directory(directory: Path, *, uid: Optional[int] = None) -> Path:
-    """Create missing path components as 0700; reject unsafe existing directories.
+    """Create private delivery directories and validate the complete existing path.
 
-    Existing path components are not chmodded or chowned. Symlinks and
-    directories not owned by the current runtime identity fail closed.
+    Existing ancestors are canonicalized (so platform aliases such as macOS
+    /tmp -> /private/tmp remain usable), then checked individually. A
+    group/world-writable ancestor is rejected unless it has the sticky bit
+    (for example /tmp). The final delivery directory remains owned by the
+    runtime identity with exact 0700 permissions. No ancestor is chmodded
+    or chowned.
     """
-    directory = Path(directory).expanduser().absolute()
+    try:
+        requested = Path(directory).expanduser().absolute()
+        directory = requested.resolve(strict=False)
+    except (OSError, RuntimeError):
+        raise ToolError("keyring directory path cannot be safely resolved") from None
+
     expected_uid = os.getuid() if uid is None else uid
     missing = []
     cursor = directory
@@ -293,20 +302,36 @@ def prepare_delivery_directory(directory: Path, *, uid: Optional[int] = None) ->
         if parent == cursor:
             raise ToolError("cannot locate an existing parent for keyring directory")
         cursor = parent
-    if cursor.is_symlink() or not cursor.is_dir():
-        raise ToolError("keyring directory path contains a non-directory or symlink")
+
+    # Inspect every existing ancestor, not only the nearest existing parent.
+    # Sticky world-writable locations (notably /tmp) are valid staging parents.
+    for ancestor in (cursor, *cursor.parents):
+        try:
+            info = ancestor.lstat()
+        except OSError:
+            raise ToolError("keyring directory ancestor cannot be inspected") from None
+        if not stat.S_ISDIR(info.st_mode):
+            raise ToolError("keyring directory path contains a non-directory component")
+        mode = stat.S_IMODE(info.st_mode)
+        if mode & 0o022 and not (info.st_mode & stat.S_ISVTX):
+            raise ToolError("keyring directory ancestor is group/world writable without sticky bit")
+
     for item in reversed(missing):
         try:
             item.mkdir(mode=0o700)
             os.chmod(item, 0o700)
         except FileExistsError:
             pass
+        except OSError as exc:
+            raise ToolError(f"keyring directory creation failed: {exc.__class__.__name__}") from None
+
     for item in reversed(missing):
         info = item.lstat()
         if not stat.S_ISDIR(info.st_mode) or info.st_uid != expected_uid:
             raise ToolError("keyring directory must be owned by runtime identity")
         if stat.S_IMODE(info.st_mode) != 0o700:
             raise ToolError("keyring directory permissions must be exactly 0700")
+
     info = directory.lstat()
     if not stat.S_ISDIR(info.st_mode) or info.st_uid != expected_uid:
         raise ToolError("keyring directory must be owned by runtime identity")
