@@ -1,4 +1,7 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { TaskList } from "@/components/tasks/task-list";
 import { SEED_DATA } from "@/lib/mock-data/seed";
 import {
   ASSIGNEES,
@@ -67,5 +70,25 @@ describe("селекторы «Задачи»: доска и создание", 
     expect(t.done).toBe(false);
     expect(t.due).toBe("2026-11-25");
     expect(buildTask({ ...input, title: "x", due: "", assignee: "", tag: "" }, tasks)).toMatchObject({ due: "", assignee: "Менеджер", tag: "CRM" });
+  });
+});
+
+
+describe("пустые состояния списка задач", () => {
+  const renderEmpty = (totalCount: number, filter: "all" | "active" | "done") => renderToStaticMarkup(createElement(TaskList, {
+    tasks: [], totalCount, filter, today: "2026-12-20", onToggle: () => undefined, onDelete: () => undefined
+  }));
+
+  it("предлагает создать задачу только когда весь список действительно пуст", () => {
+    const html = renderEmpty(0, "all");
+    expect(html).toContain("Задач пока нет");
+    expect(html).toContain("Создайте первую задачу");
+  });
+
+  it("не предлагает создавать задачу, если активный фильтр просто не нашёл совпадений", () => {
+    const html = renderEmpty(3, "done");
+    expect(html).toContain("Нет задач по выбранному фильтру");
+    expect(html).toContain("Выполненных задач пока нет");
+    expect(html).not.toContain("Создайте первую задачу");
   });
 });
