@@ -111,8 +111,8 @@ export function WorkflowsSettingsTab() {
                   }
                 />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-medium">{r.name}</span>
-                  <span className="block truncate text-xs text-muted-foreground">{ruleSummary(r)}</span>
+                  <span className="block whitespace-normal break-words text-sm font-medium">{r.name}</span>
+                  <span className="block whitespace-normal break-words text-xs text-muted-foreground">{ruleSummary(r)}</span>
                 </span>
                 <Badge variant="outline" className={r.enabled ? "text-status" : "text-muted-foreground"}>
                   <span className={r.enabled ? "size-1.5 rounded-full bg-status" : "size-1.5 rounded-full bg-muted-foreground"} aria-hidden />

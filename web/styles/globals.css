@@ -105,6 +105,27 @@
   --font-data: "AppMono", ui-monospace, "SFMono-Regular", monospace;
   --font-label: var(--font-ui);
 
+  /* Общая шкала типографики, контролов и вертикального ритма. */
+  --control-height: 36px;
+  --control-height-compact: 32px;
+  --control-touch-target: 44px;
+  --control-icon-size: 16px;
+  --icon-nav-size: 18px;
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-base: 14px;
+  --text-card-title: 15px;
+  --text-dialog-title: 22px;
+  --space-card-mobile: 16px;
+  --space-card-x: 20px;
+  --space-card-top: 20px;
+  --space-card-bottom: 20px;
+  --space-card-content-top: 16px;
+  --space-dialog-mobile: 16px;
+  --space-dialog-desktop: 24px;
+  --space-page-stack: 24px;
+  --space-section-stack: 16px;
+
   /* радиусы: 8–12px (карточки 12px, кнопки 8px); пилюли только у чипов; одинаково в обеих темах */
   --radius-sm: 8px;
   --radius-md: 8px;
@@ -246,7 +267,7 @@ code, pre, [data-key] { font-family: var(--font-data); }
     background: var(--background);
     color: var(--foreground);
     font-family: var(--font-ui);
-    font-size: 14px;
+    font-size: var(--text-base);
     line-height: 1.5;
     /* G18: все числа, счётчики, время и проценты — табличные цифры (ровные колонки KPI) */
     font-variant-numeric: tabular-nums;
@@ -270,7 +291,7 @@ code, pre, [data-key] { font-family: var(--font-data); }
 }
 
 /* Метка секции: обычный регистр в обеих темах (UPPERCASE не используется нигде). */
-.section-label { font-family: var(--font-label); font-size: 12px; color: var(--muted-foreground); }
+.section-label { font-family: var(--font-label); font-size: var(--text-xs); color: var(--muted-foreground); }
 .on-elevated { color: var(--muted-foreground-strong); }
 
 /* Плавность переходов — из токенов */
@@ -294,4 +315,20 @@ code, pre, [data-key] { font-family: var(--font-data); }
 }
 
 /* Заголовки групп командной палитры — как метки секций, обычный регистр */
-[cmdk-group-heading] { padding: 6px 8px; font-family: var(--font-label); font-size: 12px; color: var(--muted-foreground); }
+[cmdk-group-heading] { padding: 6px 8px; font-family: var(--font-label); font-size: var(--text-xs); color: var(--muted-foreground); }
+
+
+/* UI Audit #70: расширенная область нажатия ссылки интеграций. */
+[data-testid="settings-channels-integrations-link"] {
+  display: inline-block;
+  min-height: 24px;
+  padding-block: 4px;
+  margin-block: -4px;
+}
+@media (width < 40rem) {
+  [data-testid="settings-channels-integrations-link"] {
+    min-height: var(--control-touch-target);
+    padding-block: 14px;
+    margin-block: -14px;
+  }
+}

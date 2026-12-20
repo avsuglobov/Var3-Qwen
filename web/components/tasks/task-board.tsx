@@ -122,7 +122,6 @@ function TaskCard({ task, onToggle, readOnly }: { task: Task; onToggle: (task: T
         {...attributes}
         {...(readOnly ? {} : listeners)}
         className={cn("min-w-0 flex-1 text-left focus-visible:outline-2 focus-visible:outline-ring", readOnly ? "cursor-default" : "cursor-grab")}
-        aria-label={task.title}
       >
         <span className={cn("block text-[13px] font-medium", task.done && "text-muted-foreground line-through")}>{task.title}</span>
         <span className="mt-1 flex min-w-0 flex-wrap items-center gap-2 text-xs text-muted-foreground">

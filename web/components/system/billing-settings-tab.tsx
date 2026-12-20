@@ -52,6 +52,7 @@ export function BillingSettingsTab() {
   const [error, setError] = useState("");
   const [qrFor, setQrFor] = useState<Invoice | null>(null);
   const [copied, setCopied] = useState(false);
+  const [qrImageError, setQrImageError] = useState(false);
 
   if (settingsQ.isLoading || invoicesQ.isLoading || paymentsQ.isLoading) {
     return <div className="space-y-2"><Skeleton className="h-10 w-full" /><Skeleton className="h-10 w-4/5" /><Skeleton className="h-10 w-3/5" /></div>;
@@ -117,7 +118,7 @@ export function BillingSettingsTab() {
       <YookassaSection paymentsQ={paymentsQ.data ?? { configured: false, enabled: false, provider: null, shopId: "", secretKeyMask: "", webhookPath: "", lastError: null }} />
 
       {feedback ? <p role="status" aria-live="polite" className="text-[12.5px]" data-testid="billing-feedback">{feedback}</p> : null}
-      {error ? <p role="alert" aria-live="polite" className="text-[12.5px] text-critical" data-testid="billing-error">{error}</p> : null}
+      {error ? <p role="alert" aria-live="polite" className="text-[12.5px] text-critical-text" data-testid="billing-error">{error}</p> : null}
 
       <div className="space-y-2 rounded-sm border border-border p-3" data-testid="billing-requisites">
         <p className="text-[13px] font-medium">Реквизиты для оплаты</p>
@@ -180,7 +181,7 @@ export function BillingSettingsTab() {
         <p className="text-[13px] font-medium">Счета ({invoices.length})</p>
         {/* R5, пункт 1.3: ссылки оплаты теперь по токену счёта (256 бит); прежние ссылки вида
             /pay/INV-… клиенту больше не открываются — продавцу нужно отправить новую ссылку. */}
-        <p className="text-[12.5px] text-critical" role="note" data-testid="billing-old-links-warning">
+        <p className="text-[12.5px] text-critical-text" role="note" data-testid="billing-old-links-warning">
           Ссылки оплаты, отправленные клиентам до обновления (вида /pay/INV-…), больше не работают: страница оплаты
           теперь открывается только по защищённому токену счёта. Откройте QR нужного счёта и отправьте клиенту новую ссылку.
         </p>
@@ -192,13 +193,13 @@ export function BillingSettingsTab() {
               <div key={inv.id} className="flex flex-wrap items-center gap-2 rounded-sm border border-border px-2.5 py-2" data-testid="billing-invoice" data-status={inv.status}>
                 <span className="font-mono text-[12px]" data-testid="billing-invoice-number">{inv.number}</span>
                 <span className="text-[13px] font-medium">{fmtRub(inv.amountRub)}</span>
-                <span className="min-w-0 flex-1 truncate text-[12px] text-muted-foreground">{inv.purpose}{inv.leadId ? ` · лид ${inv.leadId}` : ""}</span>
+                <span className="min-w-0 flex-1 whitespace-normal break-words text-[12px] text-muted-foreground">{inv.purpose}{inv.leadId ? ` · лид ${inv.leadId}` : ""}</span>
                 <Badge variant="outline" className="text-xs" data-testid="billing-invoice-status">{STATUS_LABEL[inv.status]}</Badge>
                 {inv.status === "sent" || inv.status === "claimed" ? (
                   /* Этап 2: действия строки счёта — отдельной строкой на мобильной ширине
                      (выровнены по левому краю), в одну линию с реквизитами от sm и выше. */
                   <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:flex-nowrap">
-                    <Button variant="secondary" size="sm" onClick={() => { setQrFor(inv); setCopied(false); }} data-testid={`billing-qr-${inv.number}`}>QR</Button>
+                    <Button variant="secondary" size="sm" onClick={() => { setQrFor(inv); setCopied(false); setQrImageError(false); }} data-testid={`billing-qr-${inv.number}`}>QR</Button>
                     {inv.status === "claimed" ? (
                       <Button variant="secondary" size="sm" disabled={update.isPending} onClick={() => update.mutate({ id: inv.id, status: "paid" })} data-testid={`billing-confirm-${inv.number}`}>Подтвердить оплату</Button>
                     ) : null}
@@ -219,10 +220,11 @@ export function BillingSettingsTab() {
               <Button variant="ghost" size="sm" aria-label="Закрыть" onClick={() => setQrFor(null)} data-testid="billing-qr-close"><X className="size-4" aria-hidden /></Button>
             </div>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={`/api/billing/invoices/${encodeURIComponent(qrFor.id)}/qr`} alt={`QR-код счёта ${qrFor.number}`} className="mx-auto h-56 w-56" data-testid="billing-qr-img" />
+            <img src={`/api/billing/invoices/${encodeURIComponent(qrFor.id)}/qr`} alt={`QR-код счёта ${qrFor.number}`} className="mx-auto h-56 w-56" data-testid="billing-qr-img" onError={() => setQrImageError(true)} />
             <p className="text-xs text-muted-foreground">Клиент сканирует QR — откроется страница оплаты с реквизитами и кнопкой «Я оплатил».</p>
+            {qrImageError ? <p role="alert" className="text-xs text-critical-text">QR-код не загрузился. Скопируйте ссылку на оплату и отправьте её клиенту.</p> : null}
             <div className="flex items-center gap-2">
-              <code className="min-w-0 flex-1 overflow-x-auto rounded-sm bg-card px-2 py-1.5 text-xs" data-testid="billing-qr-link">{payUrl(qrFor)}</code>
+              <code tabIndex={0} aria-label="Ссылка на страницу оплаты" className="min-w-0 flex-1 overflow-x-auto rounded-sm bg-card px-2 py-1.5 text-xs" data-testid="billing-qr-link">{payUrl(qrFor)}</code>
               <Button
                 variant="secondary"
                 size="sm"
@@ -322,7 +324,7 @@ function YookassaSection({ paymentsQ }: { paymentsQ: PaymentsView }) {
         </p>
       )}
       {paymentsQ.lastError ? (
-        <p className="text-[12px] text-critical" role="note" data-testid="billing-payments-last-error">
+        <p className="text-[12px] text-critical-text" role="note" data-testid="billing-payments-last-error">
           Последняя ошибка провайдера: {paymentsQ.lastError.message}
         </p>
       ) : null}
@@ -378,7 +380,7 @@ function YookassaSection({ paymentsQ }: { paymentsQ: PaymentsView }) {
         </p>
       ) : null}
       {error ? (
-        <p role="alert" aria-live="polite" className="text-[12.5px] text-critical" data-testid="billing-payments-error">
+        <p role="alert" aria-live="polite" className="text-[12.5px] text-critical-text" data-testid="billing-payments-error">
           {error}
         </p>
       ) : null}

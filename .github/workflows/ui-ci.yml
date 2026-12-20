@@ -7,22 +7,25 @@ on:
   pull_request:
     branches: [main]
     paths:
-      - "web/components/**"
-      - "web/styles/**"
       - "web/app/(app)/**"
+      - "web/app/pay/**"
       - "web/app/layout.tsx"
       - "web/app/page.tsx"
       - "web/app/not-found.tsx"
       - "web/app/icon.svg"
-      - "web/lib/i18n/**"
-      - "web/lib/nav*.ts"
-      - "web/scripts/audit-*"
+      - "web/components/**"
+      - "web/styles/**"
       - "web/tests/tokens.test.ts"
       - "web/tests/overview-selectors.test.ts"
-      - "web/tailwind.config.*"
-      - "web/postcss.config.*"
+      - "web/e2e/shell.check.mjs"
+      - "web/lib/i18n/**"
+      - "web/lib/nav*.ts"
+      - "web/scripts/check-hardcoded-colors.mjs"
+      - "web/scripts/audit-*"
       - "web/package.json"
       - "web/package-lock.json"
+      - "web/tailwind.config.*"
+      - "web/postcss.config.*"
       - ".github/workflows/ui-ci.yml"
   workflow_dispatch: {}
 

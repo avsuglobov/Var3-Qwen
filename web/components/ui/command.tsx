@@ -45,7 +45,7 @@ export const CommandItem = React.forwardRef<HTMLDivElement, React.ComponentProps
     <CommandPrimitive.Item
       ref={ref}
       className={cn(
-        "relative flex cursor-pointer select-none items-center gap-3 rounded-sm px-2 py-2 text-sm text-foreground data-[selected=true]:bg-muted [&_svg]:size-4 [&_svg]:text-muted-foreground",
+        "relative flex min-h-[var(--control-touch-target)] cursor-pointer select-none items-center gap-3 rounded-sm px-2 py-2 text-sm text-foreground data-[selected=true]:bg-muted sm:min-h-[var(--control-height)] [&_svg]:size-4 [&_svg]:text-muted-foreground",
         className
       )}
       {...props}

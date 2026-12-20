@@ -56,7 +56,7 @@ export function SidebarBottom({ collapsed = false, onNavigate }: { collapsed?: b
 
           {/* b. Пробный период · N дн. (S4/S6: отдельной ссылки «Тариф» больше нет —
               тариф и смена компании доступны в личном меню профиля и «Настройках») */}
-          <div className="flex items-center px-3 pt-3 text-[13px] text-muted-foreground" data-testid="nav-trial">
+          <div className="flex items-center px-3 pt-3 text-[length:var(--text-sm)] text-muted-foreground" data-testid="nav-trial">
             <span className="min-w-0 truncate">
               {ru.topbar.trial} · {TRIAL_DAYS} {ru.topbar.trialDays}
             </span>
@@ -82,7 +82,7 @@ export function SidebarBottom({ collapsed = false, onNavigate }: { collapsed?: b
           </span>
           {!collapsed ? (
             <span className="min-w-0 flex-1 leading-tight text-left">
-              <span className="block truncate text-[13px] font-medium">{name}</span>
+              <span className="block truncate text-[length:var(--text-sm)] font-medium">{name}</span>
               {showRole ? <span className="block truncate text-xs text-muted-foreground">{roleLabel}</span> : null}
             </span>
           ) : (

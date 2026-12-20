@@ -46,7 +46,7 @@ export const DropdownMenuRadioItem = React.forwardRef<HTMLDivElement, React.Comp
     >
       <span className="absolute left-2 flex size-4 items-center justify-center">
         <DropdownMenuPrimitive.ItemIndicator>
-          <Check className="size-4" />
+          <Check className="size-[var(--control-icon-size)]" />
         </DropdownMenuPrimitive.ItemIndicator>
       </span>
       {children}

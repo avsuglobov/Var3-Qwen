@@ -26,14 +26,14 @@ export function Switch({ checked, onCheckedChange, label, testId, disabled = fal
       onClick={() => { if (!disabled) onCheckedChange(!checked); }}
       onKeyDown={(e) => { if (disabled) return; if (e.key === " " || e.key === "Enter") { e.preventDefault(); onCheckedChange(!checked); } }}
       className={cn(
-        /* Этап 3: 44×24 (было 36×20) — цель нажатия ≥24px по высоте (axe target-size). */
-        "inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors",
-        checked ? "border-foreground bg-foreground" : "border-border bg-muted",
+        "inline-flex h-[var(--control-touch-target)] w-[var(--control-touch-target)] shrink-0 items-center justify-center rounded-full transition-opacity",
         disabled && "cursor-not-allowed opacity-50"
       )}
       data-testid={testId}
     >
-      <span className={cn("mx-0.5 size-5 rounded-full bg-card transition-transform", checked && "translate-x-5")} aria-hidden />
+      <span className={cn("inline-flex h-6 w-11 items-center rounded-full border transition-colors", checked ? "border-foreground bg-foreground" : "border-border bg-muted")}>
+        <span className={cn("mx-0.5 size-5 rounded-full bg-card transition-transform", checked && "translate-x-5")} aria-hidden />
+      </span>
     </button>
   );
 }

@@ -1,6 +1,8 @@
 "use client";
 
 import { Brand } from "@/components/layout/brand";
+import { TenantContextPlaceholder } from "@/components/layout/tenant-context-placeholder";
+import { WorkspaceSwitcher } from "@/components/layout/workspace-switcher";
 import { SidebarCreate } from "@/components/layout/sidebar-create";
 import { SidebarNav } from "@/components/layout/sidebar-nav";
 import { NavEditControls } from "@/components/layout/sidebar-nav-editor";
@@ -16,6 +18,8 @@ export function SidebarBody({ collapsed = false, onNavigate }: { collapsed?: boo
   return (
     <>
       <Brand collapsed={collapsed} />
+      <TenantContextPlaceholder collapsed={collapsed} />
+      <WorkspaceSwitcher collapsed={collapsed} />
       <SidebarCreate collapsed={collapsed} />
       <SidebarNav collapsed={collapsed} onNavigate={onNavigate} />
       <NavEditControls collapsed={collapsed} />

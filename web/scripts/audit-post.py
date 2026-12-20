@@ -15,15 +15,96 @@ OUT = Path(__file__).resolve().parents[2] / "audit-output"
 SCR, PAIRS, STATE = OUT / "screens", OUT / "pairs", OUT / "state"
 MAX_PART = 20 * 1024 * 1024
 
-# Ожидаемые в тестовых средах ответы: среда C — моки (500/403/пустой/медленный),
-# среда D — экраны входа до авторизации (гейт отвечает 401/403 на закрытые API).
-EXPECTED_HTTP = re.compile(r"Failed to load resource.*status of (?:401|403|500)|^(?:401|403|500)\s")
+def snapshot_503_paths(row):
+    """Пути всех 503-ответов, зафиксированных в том же снимке: список row['failed']
+    содержит записи «503 /api/...» от обработчика page.on('response') этого снимка."""
+    paths = []
+    for f in (row.get("failed") or []):
+        m = re.match(r"^503 (/api/\S+)", str(f))
+        if m:
+            paths.append(m.group(1).split("?")[0])
+    return paths
+
+def first_run_collection_503(row):
+    """503 ожидаем только в контексте первого запуска, все условия одновременно:
+    среда D; состояние «first-run» (снимки формы bootstrap, фаза P5 — audit-phases.mjs);
+    каждый 503-ответ этого снимка пришёл от collection API до завершения первоначальной
+    настройки. Подтверждено кодом: guardApi при отсутствии auth-блока (до bootstrap) и
+    AIWS_ALLOW_OPEN_MODE=0 отвечает 503 fail-closed — web/lib/server/auth.ts,
+    authNotConfiguredResponse(); /api/collections/[collection] проходит guardApi.
+    Generic console-сообщение о 503 связывается с реальными HTTP-ответами того же снимка:
+    без соответствующих 503-ответов ничего не подавляется (текст консоли сам по себе —
+    не основание). Все прочие 503 остаются в отчёте как потенциальные ошибки."""
+    if str(row.get("env", "")) != "D" or str(row.get("state", "")) != "first-run":
+        return False
+    paths = snapshot_503_paths(row)
+    # На первом экране до bootstrap все бизнес API закрыты fail-closed через guardApi.
+    # Разрешаем только известные маршруты, реально вызванные этим экраном; неизвестный
+    # путь оставляет predicate false и сохраняет 503 в findings.
+    known_guarded = {
+        "/api/integrations/runs",
+        "/api/company-profile",
+        "/api/events",
+        "/api/auth/users",
+        "/api/reference/channels",
+    }
+    return bool(paths) and all(
+        p.startswith("/api/collections/") or p in known_guarded
+        for p in paths
+    )
+
+# Ожидаемые HTTP-ответы подавляются только в конкретных тестовых сценариях.
+# 401 в демо-среде A не маскируем: после реального входа это потенциальная ошибка продукта.
+def expected_http(entry, row):
+    text = str(entry or "")
+    # Отмена запроса браузером (net::ERR_ABORTED, типично при уходе со страницы) —
+    # штатное поведение, а не сетевая ошибка: исключаем ТОЛЬКО подтверждённые отмены.
+    # Прочие requestfailed (net::ERR_CONNECTION_REFUSED и т.п.) остаются в отчёте.
+    if "net::ERR_ABORTED" in text:
+        return True
+    # Единственное исключение для 503 bootstrap: только конкретный снимок формы
+    # первичной настройки в среде D, и только если все 503 этого снимка относятся
+    # к collection API. Это покрывает generic console message без URL.
+    if (
+        str(row.get("env", "")) == "D"
+        and str(row.get("section", "")) == "auth"
+        and str(row.get("name", "")) == "first-run-bootstrap-form"
+        and str(row.get("state", "")) == "first-run"
+        and re.search(r"\b503\b", text)
+        and first_run_collection_503(row)
+    ):
+        return True
+    match = re.search(r"(?:status of |^)(401|403|404|500|503)\b", text)
+    if not match:
+        return False
+    status = int(match.group(1))
+    path_match = re.search(r"(/api/[^\s]+|/no-such-page-000)", text + " " + str(row.get("url", "")))
+    path = path_match.group(1) if path_match else ""
+    env = str(row.get("env", ""))
+    role = str(row.get("role", "admin"))
+    if env == "C" and status in (403, 500):
+        return True
+    if env == "D" and status in (401, 403):
+        return True
+    if env == "D" and status == 503:
+        # За пределами точного bootstrap-снимка действуют только эти известные пути.
+        # Все прочие 503 среды D остаются в отчёте как потенциальные ошибки.
+        return path in {
+            "/api/integrations/runs",
+            "/api/company-profile",
+            "/api/events",
+            "/api/auth/users",
+            "/api/reference/channels",
+        }
+    if env == "A" and role == "viewer" and status == 403 and (path == "/api/integrations/runs" or not path):
+        return True
+    if status == 404 and path == "/no-such-page-000":
+        return True
+    return False
 
 def demote_expected(r):
-    if r["env"] not in ("C", "D"):
-        return
-    r["console"] = [c for c in (r.get("console") or []) if not EXPECTED_HTTP.search(c)]
-    r["failed"] = [f for f in (r.get("failed") or []) if not EXPECTED_HTTP.match(f)]
+    r["console"] = [c for c in (r.get("console") or []) if not expected_http(c, r)]
+    r["failed"] = [f for f in (r.get("failed") or []) if not expected_http(f, r)]
 
 rows = {}
 for f in sorted(STATE.glob("manifest-*.json")):
@@ -34,7 +115,47 @@ for f in sorted(STATE.glob("manifest-*.json")):
             rows[key] = r
 rows = [r for r in rows.values() if r.get("files") and (OUT / r["files"][0]).exists()]
 for r in rows:
+    is_first_run_target = (
+        str(r.get("env", "")) == "D"
+        and str(r.get("section", "")) == "auth"
+        and str(r.get("name", "")) == "first-run-bootstrap-form"
+        and str(r.get("state", "")) == "first-run"
+    )
+    if is_first_run_target:
+        predicate = first_run_collection_503(r)
+        console_before = r.get("console") or []
+        failed_before = r.get("failed") or []
+        print(
+            "bootstrap-503 diagnostic:",
+            json.dumps({
+                "env": r.get("env"),
+                "section": r.get("section"),
+                "name": r.get("name"),
+                "state": r.get("state"),
+                "collection_503_predicate": predicate,
+                "console_count_before": len(console_before),
+                "console_expected_matches": sum(expected_http(x, r) for x in console_before),
+                "failed_count_before": len(failed_before),
+                "failed_expected_matches": sum(expected_http(x, r) for x in failed_before),
+                "failed_503_paths": snapshot_503_paths(r),
+            }, ensure_ascii=False),
+        )
     demote_expected(r)
+    if is_first_run_target and first_run_collection_503(r):
+        remaining_console_503 = [
+            x for x in (r.get("console") or []) if re.search(r"\\b503\\b", str(x))
+        ]
+        remaining_failed_503 = [
+            x for x in (r.get("failed") or []) if re.search(r"^503\\b", str(x))
+        ]
+        if remaining_console_503 or remaining_failed_503:
+            raise RuntimeError(
+                "bootstrap-503 audit invariant failed after filtering: "
+                + json.dumps({
+                    "console": remaining_console_503,
+                    "failed": remaining_failed_503,
+                }, ensure_ascii=False)
+            )
 print("валидных строк:", len(rows))
 
 def fmt(v, limit=6):

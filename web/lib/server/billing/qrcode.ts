@@ -416,7 +416,7 @@ export function qrSvg(data: string, options: QrOptions = {}): string {
       if (matrix[r][c]) path += `M${c + quiet} ${r + quiet}h1v1h-1z`;
     }
   }
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${total} ${total}" shape-rendering="crispEdges" role="img" aria-label="QR-код оплаты">` +
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${total}" height="${total}" viewBox="0 0 ${total} ${total}" shape-rendering="crispEdges" role="img" aria-label="QR-код оплаты">` +
     `<rect width="${total}" height="${total}" fill="white"/>` +
     `<path d="${path}" fill="black"/>` +
     `</svg>`;

@@ -182,7 +182,7 @@ export function IntegrationsView({ initialTab }: { initialTab?: IntegrationsTab 
                 aria-pressed={tab === t.id}
                 onClick={() => switchTab(t.id)}
                 className={cn(
-                  "transition-ui inline-flex h-9 items-center whitespace-nowrap border-b-2 px-3 text-[13.5px] focus-visible:outline-2 focus-visible:outline-ring",
+                  "transition-ui inline-flex h-11 sm:h-9 items-center whitespace-nowrap border-b-2 px-3 text-[13.5px] focus-visible:outline-2 focus-visible:outline-ring",
                   tab === t.id ? "border-primary font-semibold text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"
                 )}
                 data-testid={`integrations-tab-${t.id}`}
@@ -395,7 +395,7 @@ function Wave5AnchorCard({ anchor, onSetup }: { anchor: IntegrationAnchor; onSet
             <Icon className="size-4 text-muted-foreground" />
           </span>
           <div className="min-w-0 flex-1">
-            <h2 className="truncate text-[14px] font-semibold">{anchor.name}</h2>
+            <h2 className="min-w-0 whitespace-normal break-words text-[14px] font-semibold">{anchor.name}</h2>
             <Badge variant="outline" className="mt-1 text-xs" data-testid="integrations-anchor-status">
               <span className={cn("size-1.5 rounded-full", configured ? "bg-status" : "bg-muted-foreground")} aria-hidden />
               {statusQ.isPending ? "Проверка…" : configured ? "Подключено" : "Не настроено"}

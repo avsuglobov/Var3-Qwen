@@ -74,7 +74,7 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }) {
                 aria-pressed={tab === t.id}
                 onClick={() => setTab(t.id)}
                 className={cn(
-                  "transition-ui inline-flex h-9 items-center whitespace-nowrap border-b-2 px-3 text-[13.5px] focus-visible:outline-2 focus-visible:outline-ring",
+                  "transition-ui inline-flex h-11 sm:h-9 items-center whitespace-nowrap border-b-2 px-3 text-[13.5px] focus-visible:outline-2 focus-visible:outline-ring",
                   tab === t.id ? "border-primary font-semibold text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"
                 )}
                 data-testid={`settings-tab-${t.id}`}
@@ -173,7 +173,7 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }) {
 function SettingsSection({ title, danger = false, children }: { title: string; danger?: boolean; children: ReactNode }) {
   return (
     <section className={cn("min-w-0 space-y-3.5 border-t border-border pt-6 first:border-t-0 first:pt-0", danger && "border-destructive/40")}>
-      <h2 className={cn("text-sm font-semibold", danger && "text-destructive")}>{title}</h2>
+      <h2 className={cn("text-sm font-semibold", danger && "text-critical-text")}>{title}</h2>
       {children}
     </section>
   );

@@ -120,9 +120,9 @@ export function SttCard() {
   return (
     <Card data-testid="stt-card">
       <CardContent className="space-y-3">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <Mic className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-          <h3 className="section-label">Распознавание голосовых (STT)</h3>
+          <h3 className="section-label min-w-0 break-words">Распознавание голосовых (STT)</h3>
           {apiKeyMask ? <span className="text-xs text-muted-foreground" data-testid="stt-key-mask">ключ: {apiKeyMask}</span> : null}
         </div>
         <p className="text-xs text-muted-foreground">

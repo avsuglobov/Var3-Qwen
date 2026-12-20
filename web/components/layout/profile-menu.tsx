@@ -79,14 +79,14 @@ export function ProfileMenu({
         {canOpenSettings ? (
           <DropdownMenuItem asChild>
             <Link href="/settings" onClick={onNavigate} data-testid="nav-personal-settings">
-              <Settings className="mr-2 size-4" aria-hidden />
+              <Settings className="mr-2 size-[var(--control-icon-size)]" aria-hidden />
               {ru.sidebar.personalSettings}
             </Link>
           </DropdownMenuItem>
         ) : null}
         <DropdownMenuItem asChild>
           <Link href="/help" onClick={onNavigate} data-testid="nav-personal-help">
-            <CircleHelp className="mr-2 size-4" aria-hidden />
+            <CircleHelp className="mr-2 size-[var(--control-icon-size)]" aria-hidden />
             {ru.sidebar.personalHelp}
           </Link>
         </DropdownMenuItem>
@@ -98,11 +98,11 @@ export function ProfileMenu({
           <DropdownMenuRadioItem value="system" data-testid="nav-theme-system">{ru.theme.system}</DropdownMenuRadioItem>
         </DropdownMenuRadioGroup>
         <DropdownMenuItem onSelect={() => setNavEditing(true)} data-testid="nav-personal-edit-menu">
-          <ListChecks className="mr-2 size-4" aria-hidden />
+          <ListChecks className="mr-2 size-[var(--control-icon-size)]" aria-hidden />
           {ru.sidebar.editMenu}
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={() => logout.mutate()} data-testid="nav-personal-logout">
-          <LogOut className="mr-2 size-4" aria-hidden />
+          <LogOut className="mr-2 size-[var(--control-icon-size)]" aria-hidden />
           {ru.sidebar.logout}
         </DropdownMenuItem>
       </DropdownMenuContent>

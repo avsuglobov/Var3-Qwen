@@ -42,7 +42,7 @@ export function CrmTable({
       aria-pressed={filter === id}
       onClick={() => onFilterChange(id)}
       className={cn(
-        "rounded-chip border px-2.5 py-1 text-[12px] font-medium",
+        "min-h-11 sm:min-h-0 rounded-chip border px-2.5 py-1 text-[12px] font-medium",
         // П.6 этапа 12: активный фильтр нейтральный — как переключатель вида (bg-foreground)
         filter === id ? "border-transparent bg-foreground text-background" : "border-border bg-card text-muted-foreground hover:text-foreground"
       )}

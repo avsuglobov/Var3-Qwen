@@ -40,21 +40,37 @@ const SIZES = { d1440: [1440, 900], d1024: [1024, 768], d390: [390, 844] };
 const results = [];
 const check = (name, ok, extra) => { results.push({ name, ok: !!ok }); console.log((ok ? "  ok   " : "  FAIL ") + name + (extra ? " — " + extra : "")); };
 
-let server = null, serverLog = [];
+let server = null, serverLog = [], serverClosed = true;
 /* Тестовый мастер-ключ UI-аудита (hex-64 из «a», НЕ секрет — только тестовому дочернему процессу
    production-сервера аудита; то же значение, что E2E_MASTER_KEY в e2e/lib/harness.mjs). */
 const AUDIT_MASTER_KEY = "a".repeat(64);
-function startServer({ setupCode = false } = {}) {
-  const env = { ...process.env, NEXT_TELEMETRY_DISABLED: "1", PORT: String(PORT), AIWS_DEBUG: "1", AIWS_MASTER_KEY: AUDIT_MASTER_KEY };
-  if (!setupCode) env.AIWS_REQUIRE_SETUP_CODE = "0";
+async function startServer({ setupCode = false } = {}) {
+  if (server && !serverClosed) throw new Error("предыдущий тестовый сервер ещё работает");
+  // Каждый дочерний сервер получает отдельный журнал: диагностика не должна смешиваться
+  // с предыдущими фазами/перезапусками.
+  serverLog = [];
+  const env = { ...process.env, NEXT_TELEMETRY_DISABLED: "1", PORT: String(PORT), AIWS_DEBUG: "1", AIWS_MASTER_KEY: AUDIT_MASTER_KEY, AIWS_DATA_DIR: path.dirname(SECRETS), AIWS_REQUIRE_SETUP_CODE: setupCode ? "1" : "0", AIWS_AUDIT_DIAGNOSTICS: setupCode ? "1" : "0" };
   server = spawn(process.execPath, [createRequire(path.join(ROOT, "package.json")).resolve("next/dist/bin/next"), "start", "-p", String(PORT)], { stdio: ["ignore", "pipe", "pipe"], env, cwd: ROOT });
-  server.stdout.on("data", (d) => { serverLog.push(String(d)); });
-  server.stderr.on("data", (d) => { serverLog.push(String(d)); });
-  return waitReady();
+  const child = server;
+  serverClosed = false;
+  child.on("close", () => { serverClosed = true; });
+  child.on("error", (error) => { serverLog.push(String(error)); });
+  child.stdout.on("data", (d) => { serverLog.push(String(d)); });
+  child.stderr.on("data", (d) => { serverLog.push(String(d)); });
+  return waitReady(child);
 }
-function stopServer() { if (server) { // SIGKILL: next-server переживает SIGTERM при активных коннектах,
-  // а открытые stdio-pipe тогда держат процесс фазы живым и цепочка npm-фаз не переходит дальше
-  server.kill("SIGKILL"); server = null; } }
+async function stopServer() {
+  const child = server;
+  if (!child) return;
+  server = null;
+  // Не запускаем следующую фазу, пока ОС не подтвердила завершение старого процесса.
+  // Это исключает ответ старого next-server на readiness-запрос нового запуска.
+  if (!serverClosed) {
+    const closed = new Promise((resolve) => child.once("close", resolve));
+    if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+    await closed;
+  }
+}
 /* Диагностика неудачи waitReady: перед ошибкой печатаем не более 30 строк лога сервера —
    и только прошедших строгий allowlist. Главный принцип: при сомнении строка не выводится,
    безопасность важнее полноты диагностики.
@@ -110,8 +126,28 @@ export function safeLogLines(rawLines, max = 30) {
 function tailServerLogSafe(max = 30) {
   return safeLogLines(serverLog.join("").split(/\r?\n/).filter(Boolean), max);
 }
-async function waitReady() {
+/* Extract the one-time setup code only for the in-process audit; never print it. */
+export function readSetupCodeFromServerLog() {
+  const match = serverLog.join("").match(/\[setup\] Код установки для создания первого администратора:\s*([A-HJ-KM-NP-Z2-9]{4}-[A-HJ-KM-NP-Z2-9]{4})/);
+  return match?.[1] ?? null;
+}
+/* Только безопасные диагностические флаги instrumentation; строки [setup] с одноразовым
+   кодом намеренно не возвращаются и никогда не выводятся в журнал Actions. */
+export function getAuditDiagnosticsFromServerLog() {
+  return serverLog.join("").split(/\r?\n/).filter((line) =>
+    /^\[audit-diag\] instrumentation\.register invoked; nodeRuntime=(true|false)$/.test(line.trim()) ||
+    /^\[audit-diag\] setup before ensure; required=(true|false); authBlock=(true|false); users=\d+; pinConfigured=(true|false); fileExists=(true|false)$/.test(line.trim()) ||
+    /^\[audit-diag\] ensureSetupCode started$/.test(line.trim()) ||
+    /^\[audit-diag\] ensureSetupCode returned; fileExists=(true|false)$/.test(line.trim())
+  ).map((line) => line.trim());
+}
+async function waitReady(child) {
   for (let i = 0; i < 160; i++) {
+    if (child.exitCode !== null || child.signalCode !== null) {
+      const tail = tailServerLogSafe(30);
+      if (tail.length) console.error("Лог завершившегося сервера (чувствительные строки скрыты):\n" + tail.join("\n"));
+      throw new Error("тестовый сервер завершился до подтверждения готовности");
+    }
     try { const r = await fetch(BASE + "/overview"); if (r.ok) return; } catch {}
     await new Promise((r) => setTimeout(r, 500));
   }
@@ -149,11 +185,11 @@ async function newPage(browser, { size = SIZES.d1440, role = "admin", clock = tr
   const ctx = await browser.newContext({ viewport: { width: size[0], height: size[1] }, locale: "ru-RU", timezoneId: "Asia/Tomsk", reducedMotion: "reduce", deviceScaleFactor: 1 });
   const page = await ctx.newPage();
   if (clock) await page.clock.install({ time: FIXED_DATE }); // фиксированные часы (зона — из контекста, Asia/Tomsk)
-  const consoleProblems = [], failed = [];
+  const consoleProblems = [], failed = [], preAuthFailed = [];
   page.on("console", (m) => { if (["error", "warning"].includes(m.type())) consoleProblems.push(m.type() + ": " + m.text().slice(0, 200)); });
   page.on("response", (r) => { if (r.status() >= 400) failed.push(r.status() + " " + new URL(r.url()).pathname); });
   page.on("requestfailed", (r) => failed.push("failed " + new URL(r.url()).pathname));
-  page._audit = { consoleProblems, failed };
+  page._audit = { consoleProblems, failed, preAuthFailed };
   await page.addInitScript(() => { try { localStorage.removeItem("aiws-theme"); } catch {} });
   if (role !== "admin") await loginAs(page, role);
   return page;
@@ -195,11 +231,14 @@ async function settle(page) {
 
 /* ---------- технические проверки (раздел 5 ТЗ) ---------- */
 async function collectChecks(page, url) {
-  const axeSrc = readFileSync(AXE_PATH, "utf-8");
-  return page.evaluate(async ({ url, axeSrc }) => {
+  // Load the UMD bundle as a browser script; eval() does not return its global API.
+  if (await page.evaluate(() => typeof window.axe?.run) !== "function") {
+    await page.addScriptTag({ path: AXE_PATH });
+  }
+  return page.evaluate(async ({ url }) => {
     const vis = (el) => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== "hidden" && s.display !== "none"; };
     const txt = (el) => (el.textContent || "").trim().replace(/\s+/g, " ").slice(0, 90);
-    const out = { url, title: document.title, h1: document.querySelectorAll("h1").length, console: [], overflow: [], smallText: [], truncated: [], imgNoAlt: [], noName: [], tapSmall: [], focusOrder: [] };
+    const out = { url, title: document.title, h1: document.querySelectorAll("h1").length, console: [], failed: [], preAuthFailed: [], overflow: [], smallText: [], truncated: [], imgNoAlt: [], noName: [], tapSmall: [], focusOrder: [] };
     // переполнение
     const body = document.body;
     if (body.scrollWidth > body.clientWidth + 1) out.overflow.push("body " + body.scrollWidth + ">" + body.clientWidth);
@@ -251,12 +290,12 @@ async function collectChecks(page, url) {
     }
     // axe-core
     try {
-      window.axe = eval(axeSrc);
+      if (typeof window.axe?.run !== "function") throw new Error("axe-core browser API was not initialized");
       const r = await window.axe.run(document, { tags: ["wcag2a", "wcag21a", "wcag2aa", "wcag21aa"] });
       out.axe = r.violations.map((v) => ({ id: v.id, impact: v.impact, nodes: v.nodes.length, sample: (v.nodes[0]?.target || []).join(" ") }));
     } catch (e) { out.axe = [{ id: "axe-error", impact: "unknown", nodes: 0, sample: String(e).slice(0, 80) }]; }
     return out;
-  }, { url, axeSrc });
+  }, { url });
 }
 
 /* ---------- съёмка ---------- */
@@ -284,6 +323,7 @@ async function shot(page, opts) {
         const checks = await collectChecks(page, page.url());
         checks.console = page._audit.consoleProblems.splice(0);
         checks.failed = page._audit.failed.splice(0);
+        checks.preAuthFailed = page._audit.preAuthFailed.splice(0);
         // полные страницы: >6000px — частями
         const scrollH = await page.evaluate(() => document.documentElement.scrollHeight);
         const files = [];
@@ -323,6 +363,7 @@ export function reportResults(title) {
   const fails = results.filter((r) => !r.ok);
   console.log(`\n${title}: ok=${results.length - fails.length} fail=${fails.length}`);
   for (const f of fails) console.log("  FAIL " + f.name);
+  return fails.length;
 }
 
 export { BASE, OUT, SCR, PAIRS, STATE, SECRETS, PHASE, check, startServer, stopServer, swapData, saveData, api, loadDemo, newBrowser, newPage, setTheme, settle, collectChecks, shot, gotoSection, loginAs, results, rows, SIZES };
