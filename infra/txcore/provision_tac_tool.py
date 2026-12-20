@@ -405,6 +405,7 @@ def deliver(path: Path, key_id: str, secret: bytearray, ttl: int) -> tuple[str, 
 
 def validate_existing(path: Path, dsn: str, expected_env: str) -> None:
     try:
+        ensure_private_dir(path)
         records = read_keyring(path)
         if any(validate_key_id(record["key_id"]) != expected_env for record in records):
             raise ToolError("tool-validate", "keyring contains a different environment (D-02)")
