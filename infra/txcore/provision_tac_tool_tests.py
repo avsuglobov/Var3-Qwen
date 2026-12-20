@@ -771,11 +771,11 @@ finally:
             "SELECT count(*) FROM pg_locks WHERE classid=%s", (tool.LOCK_CLASSID,)
         ).fetchone()[0]
     checks.add(f"{label} PB-42 pre-INSERT adapter failure is fail-closed",
-               (1, 0, 0, False),
-               (pb42_exit, pb42_count, pb42_locks, pb42_path.exists()))
+               (1, 0, 0, 0, False),
+               (pb42_exit, pb42_count, pb42_rows, pb42_locks, pb42_path.exists()))
     checks.add(f"{label} PB-42 failure protocol is secret-safe", True,
                "result=FAILED" in pb42_output.getvalue()
-               and not re.search(r"\\b[0-9a-fA-F]{64}\\b", pb42_output.getvalue()))
+               and not re.search(r"\b[0-9a-fA-F]{64}\b", pb42_output.getvalue()))
     pb42_retry = run_tool(dsn, "test", pb42_id, pb42_path)
     with psycopg.connect(dsn, autocommit=True) as conn:
         pb42_retry_state = (active_count(conn), conn.execute(
