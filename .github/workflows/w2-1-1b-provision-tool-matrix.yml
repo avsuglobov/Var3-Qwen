@@ -1,4 +1,4 @@
-name: W-2.1.1b provisioning tool — CLI and delivery unit-tests
+name: W-2.1.1b provisioning tool — unit and ephemeral PostgreSQL integration tests
 
 on:
   push:
@@ -66,12 +66,12 @@ jobs:
         env:
           EXPECTED_PG_MAJOR: ${{ matrix.pg }}
 
-      - name: Run W-2.1.1b unit tests
+      - name: Run W-2.1.1b unit + real PostgreSQL integration tests
         run: bash infra/txcore/run-provision-tool-matrix.sh --only ${{ matrix.pg }} "w2-1-1b-out-pg${{ matrix.pg }}"
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: w2-1-1b-unit-tests-unit-pg${{ matrix.pg }}
+          name: w2-1-1b-integration-tests-pg${{ matrix.pg }}
           path: w2-1-1b-out-pg${{ matrix.pg }}/
           if-no-files-found: warn
