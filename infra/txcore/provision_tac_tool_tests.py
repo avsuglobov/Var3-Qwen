@@ -1644,22 +1644,29 @@ def create_secondary_owned_database(label, admin_dsn, run_id, expected_root, adm
         raise base.GuardRefusal(
             "secondary-database-collision",
             "secondary database name already exists; refusing to reuse it")
-    adm.execute(base.sql.SQL("CREATE DATABASE {}").format(
-        base.sql.Identifier(secondary_db)))
+    active_template_sessions = adm.execute(
+        "SELECT count(*) FROM pg_stat_activity "
+        "WHERE datname=%s AND pid <> pg_backend_pid()", (primary_db,)
+    ).fetchone()[0]
+    if active_template_sessions:
+        raise base.GuardRefusal(
+            "secondary-template-busy",
+            "primary database has active sessions; refusing to clone it")
+    adm.execute(base.sql.SQL("CREATE DATABASE {} WITH TEMPLATE {}").format(
+        base.sql.Identifier(secondary_db), base.sql.Identifier(primary_db)))
     secondary_dsn = base.db_dsn(admin_dsn, secondary_db)
     with psycopg.connect(secondary_dsn, autocommit=True) as own:
-        own.execute("CREATE SCHEMA w2prov_meta")
+        owners = [row[0] for row in own.execute(
+            "SELECT run_id FROM w2prov_meta.run_ownership").fetchall()]
+        if owners != [run_id]:
+            raise base.GuardRefusal(
+                "secondary-ownership-clone",
+                "cloned ownership record does not match the current run")
         own.execute(
-            "CREATE TABLE w2prov_meta.run_ownership ("
-            "run_id text PRIMARY KEY, suite text NOT NULL, "
-            "created_at timestamptz NOT NULL DEFAULT now())")
-        own.execute(
-            "CREATE TABLE w2prov_meta.preexisting ("
-            "kind text NOT NULL, name text NOT NULL, "
-            "PRIMARY KEY (kind, name))")
-        own.execute(
-            "INSERT INTO w2prov_meta.run_ownership (run_id, suite) "
-            "VALUES (%s, %s)", (run_id, "provision_tac_tool_tests_secondary"))
+            "UPDATE w2prov_meta.run_ownership "
+            "SET suite=%s WHERE run_id=%s",
+            ("provision_tac_tool_tests_secondary", run_id))
+        own.execute("DELETE FROM w2prov_meta.preexisting")
         own.executemany(
             "INSERT INTO w2prov_meta.preexisting (kind, name) VALUES (%s, %s)",
             [("database", name) for name in pre_dbs]
@@ -1802,7 +1809,6 @@ def run_cluster(label, admin_dsn, run_id, expected_root, evidence_dir, checks):
         runner.run(target_dsn, str(MIGRATIONS))
         secondary_db, secondary_dsn = create_secondary_owned_database(
             label, admin_dsn, run_id, expected_root, adm)
-        runner.run(secondary_dsn, str(MIGRATIONS))
         work = Path(expected_root) / ("w2tool-" + label.lower())
         work.mkdir(mode=0o700)
         check_tool_behaviour(target_dsn, label, checks, work)
