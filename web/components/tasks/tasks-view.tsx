@@ -124,11 +124,11 @@ export function TasksView() {
         <Kpi label="Просрочено" value={stats.overdue} testId="tasks-kpi-overdue" critical={stats.overdue > 0} />
       </div>
 
-      {view === "board" ? visible.length === 0 ? (
+      {view === "board" ? (visible.length === 0 ? (
         <EmptyState title={tasks.length === 0 ? "Задач пока нет" : "Нет задач по выбранному фильтру"} hint={tasks.length === 0 ? "Создайте первую задачу кнопкой «Новая задача»." : filter === "done" ? "Выполненных задач пока нет. Выберите «Все» или «Активные»." : "Все задачи выполнены. Выберите «Все» или «Выполненные»."} />
       ) : (
         <TaskBoard tasks={visible} onMove={onMove} onToggle={onToggle} readOnly={readOnly} />
-      ) : (
+      )) : (
         <TaskList tasks={visible} totalCount={tasks.length} filter={filter} today={today} onToggle={onToggle} onDelete={onDelete} readOnly={readOnly} />
       )}
 
