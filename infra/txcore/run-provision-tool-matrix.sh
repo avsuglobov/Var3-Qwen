@@ -24,8 +24,8 @@ python3 -c "import psycopg" 2>/dev/null || { echo "psycopg not installed: pip in
 mkdir -p "$OUTDIR"
 if [ "$SELFTEST" = 1 ]; then
   bash "$BASE" --selftest-guard "$OUTDIR/base-guard-out"
-  python3 -m py_compile "$HERE/provision_tac_tool.py" "$HERE/provision_tac_tool_tests.py"
-  python3 "$HERE/provision_tac_tool_tests.py" --selftest-guard
+  python3 -B -c 'from pathlib import Path; root=Path("'"$HERE"'"); [compile((root/name).read_text(encoding="utf-8"), str(root/name), "exec") for name in ("provision_tac_tool.py", "provision_tac_tool_tests.py")]'
+  python3 -B "$HERE/provision_tac_tool_tests.py" --selftest-guard
   exit $?
 fi
 ARGS=(--hold)
@@ -60,7 +60,7 @@ if [ "$READY" != 1 ] || [ -z "$RUN_ID" ] || [ -z "$RUN_ROOT" ] || [ -z "$REQ" ];
   echo "FAIL: reviewed ephemeral-cluster driver did not reach READY" >&2
   exit 1
 fi
-CMD=(python3 "$HERE/provision_tac_tool_tests.py" --run-id "$RUN_ID" --expected-data-root "$RUN_ROOT" --evidence-dir "$OUTDIR" --required "$REQ")
+CMD=(python3 -B "$HERE/provision_tac_tool_tests.py" --run-id "$RUN_ID" --expected-data-root "$RUN_ROOT" --evidence-dir "$OUTDIR" --required "$REQ")
 [ -n "$DSN16" ] && CMD+=(--pg16-dsn "$DSN16")
 [ -n "$DSN17" ] && CMD+=(--pg17-dsn "$DSN17")
 RC=0
