@@ -107,7 +107,7 @@ export function loadTacKeyring(filePath: string, expectedEnv: TacEnvironment): r
     for (const entry of next.values()) entry.secret.fill(0);
     clearKeyring();
     if (error instanceof Error && error.message.startsWith("TAC keyring rejected:")) throw error;
-    fail("file is missing, unreadable, or malformed");
+    return fail("file is missing, unreadable, or malformed");
   } finally {
     raw?.fill(0);
     if (fd !== undefined) closeSync(fd);
