@@ -216,7 +216,7 @@ export function DocumentsView() {
               <table className="w-full min-w-max border-collapse text-sm" data-testid="docs-table">
                 <thead>
                   <tr className="border-b border-border text-left">
-                    {["Документ", "Тип", "Клиент", "Согласующий", "Статус", ""].map((h, i) => (
+                    {["Документ", "Тип", "Клиент", "Согласующий", "Статус", "Действия"].map((h, i) => (
                       <th key={h + i} className="section-label px-3 py-2 font-normal">
                         {h}
                       </th>

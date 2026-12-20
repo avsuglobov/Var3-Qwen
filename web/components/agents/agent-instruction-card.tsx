@@ -47,7 +47,7 @@ export function AgentInstructionCard({ agent }: { agent: Agent }) {
 
   return (
     <div className="space-y-4">
-      <h3 className="section-label">Инструкция сотруднику</h3>
+      <h2 className="section-label">Инструкция сотруднику</h2>
       <p className="text-sm">{agent.instruction}</p>
       <div className="space-y-1.5">
         <label htmlFor="agent-instruction" className="text-[13px] font-medium text-muted-foreground">Текст инструкции</label>

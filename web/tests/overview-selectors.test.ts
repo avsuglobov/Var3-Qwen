@@ -14,8 +14,9 @@ describe("KPI обзора", () => {
     leads[0]!.events.push({ t: "10:01", ts: 2, actor: "human", text: "Передано менеджеру на закрытие" });
     expect(computeKpis(leads, [], []).handedOff).toBe(k.handedOff + 1);
   });
-  it("пустые данные → нули (интерфейс покажет «—»)", () => {
+  it("пустые данные → нули; ноль остаётся числовым результатом KPI", () => {
     expect(computeKpis([], [], [])).toEqual({ leads: 0, documents: 0, aiMessages: 0, handedOff: 0, escalated: 0 });
+    expect(computeKpis([], [], []).leads).toBe(0);
   });
 });
 
@@ -53,7 +54,7 @@ describe("воронка: плоский список (этап 10, A4.5)", () =
   });
   it("заметная разница значений — полосы остаются", () => {
     expect(funnelIsFlat([row("a", 4), row("b", 1)])).toBe(false);
-    expect(funnelIsFlat([row("a", 9), row("b", 9), row("c", 9)])).toBe(false); // значения больше 4
+    expect(funnelIsFlat([row("a", 9), row("b", 9), row("c", 9)])).toBe(false);
   });
   it("пустая воронка и больше 4 стадий — не плоский режим", () => {
     expect(funnelIsFlat([])).toBe(false);

@@ -64,7 +64,7 @@ export function NotificationBell({ label }: { label: string }) {
   const hasUrgentUnread = items.some((n) => !n.read && isUrgent(n.type));
 
   return (
-    <div className="relative" ref={rootRef}>
+    <div className="relative h-[var(--control-touch-target)] w-[var(--control-touch-target)] lg:h-[var(--control-height)] lg:w-[var(--control-height)]" ref={rootRef}>
       <Button
         ref={triggerRef}
         variant="ghost"
@@ -75,7 +75,7 @@ export function NotificationBell({ label }: { label: string }) {
         data-testid="bell-button"
         onClick={() => setHeaderOverlay(open ? null : "bell")}
       >
-        <Bell aria-hidden />
+        <Bell className="size-[var(--control-icon-size)]" aria-hidden />
         {/* П.2.1 этапа 13: число непрочитанных — нейтральный бейдж; есть срочные
             (эскалация/ошибка) — бейдж цветом «опасность». До 9 — число, дальше «9+». */}
         {unread > 0 ? (
@@ -115,7 +115,7 @@ export function NotificationBell({ label }: { label: string }) {
               Отметить всё прочитанным
             </Button>
           </div>
-          <div className="max-h-[320px] overflow-y-auto">
+          <div className="max-h-[320px] overflow-y-auto" role="region" aria-label="Список уведомлений" tabIndex={0}>
             {events.isPending ? (
               <p className="px-3 py-4 text-sm text-muted-foreground" data-testid="bell-loading">
                 Загрузка…
@@ -136,10 +136,13 @@ export function NotificationBell({ label }: { label: string }) {
                       <span className={cn("min-w-0 flex-1", !n.read && "font-medium")}>{n.text}</span>
                       {/* Непрочитано — нейтральная точка; срочное (эскалация/ошибка) — опасность */}
                       {!n.read ? (
-                        <span
-                          className={cn("mt-1 size-2 shrink-0 rounded-full", isUrgent(n.type) ? "bg-critical" : "bg-muted-foreground")}
-                          aria-label={isUrgent(n.type) ? "срочное, непрочитано" : "непрочитано"}
-                        />
+                        <>
+                          <span
+                            className={cn("mt-1 size-2 shrink-0 rounded-full", isUrgent(n.type) ? "bg-critical" : "bg-muted-foreground")}
+                            aria-hidden="true"
+                          />
+                          <span className="sr-only">{isUrgent(n.type) ? "Срочное, непрочитано" : "Непрочитано"}</span>
+                        </>
                       ) : null}
                     </div>
                     {/* Время — обычным шрифтом приглушённым цветом (моно — только ID, п.2) */}
@@ -152,7 +155,7 @@ export function NotificationBell({ label }: { label: string }) {
           {/* Нижняя строка не обрезается: постоянная ссылка «Все уведомления» (тумблеры доставки
               событий — вкладка «Автоматизации» «Настроек») */}
           <div className="border-t border-border px-3 py-2" data-testid="bell-footer">
-            <Link href="/settings?tab=automation" className="text-sm text-primary hover:underline">
+            <Link href="/settings?tab=automation" className="inline-flex min-h-11 items-center text-sm text-primary hover:underline">
               Все уведомления
             </Link>
           </div>

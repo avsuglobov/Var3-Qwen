@@ -141,7 +141,7 @@ export function AgentKnowledgeCard({ agent }: { agent: Agent }) {
 
   return (
     <div className="space-y-4">
-      <h3 className="section-label">База знаний сотрудника</h3>
+      <h2 className="section-label">База знаний сотрудника</h2>
 
       <div className="flex min-w-0 flex-wrap items-center gap-2" role="group" aria-label="Режим базы знаний" data-testid="knowledge-mode">
         {modeButton("all", "Вся база знаний")}
@@ -232,10 +232,10 @@ export function AgentKnowledgeCard({ agent }: { agent: Agent }) {
       )}
 
       <div>
-        <h4 className="section-label flex items-center gap-1.5">
+        <h3 className="section-label flex items-center gap-1.5">
           <BookOpen className="size-3.5 shrink-0" aria-hidden />
           {OWN_KNOWLEDGE_TITLE}
-        </h4>
+        </h3>
         {agent.knowledge.length === 0 ? (
           <EmptyState title="Личных тезисов пока нет" hint="Они задаются в мастере создания сотрудника и всегда входят в базу знаний." />
         ) : (

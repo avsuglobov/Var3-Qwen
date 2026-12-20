@@ -81,22 +81,22 @@ export function ChatContextCard({ conv, channels, leadHref, className, onStatusC
     // линия-разделитель с тредом — левая граница колонки (xl:border-l в conversations-view).
     <div className={cn("flex min-w-0 flex-col gap-4 p-4", className)} data-testid="chat-context">
       <section>
-        <h3 className="section-label">Кто обратился</h3>
+        <h2 className="section-label">Кто обратился</h2>
         <p className="mt-1.5 truncate text-[13.5px] font-semibold">{ctx.who}</p>
       </section>
       <section>
-        <h3 className="section-label">Канал</h3>
+        <h2 className="section-label">Канал</h2>
         <p className="mt-1.5 flex min-w-0 items-center gap-1.5 text-sm">
           {channel ? <ChannelGlyph name={channel.icon} /> : null}
           <span className="truncate">{ctx.channel}</span>
         </p>
       </section>
       <section>
-        <h3 className="section-label">История</h3>
+        <h2 className="section-label">История</h2>
         <p className="mt-1.5 text-[12.5px] text-muted-foreground">{ctx.history}</p>
       </section>
       <section>
-        <h3 className="section-label">Данные клиента</h3>
+        <h2 className="section-label">Данные клиента</h2>
         <dl className="mt-1.5 grid min-w-0 grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[12.5px]">
           <dt className="text-muted-foreground">Файлы</dt>
           <dd>{ctx.files}</dd>
@@ -107,7 +107,7 @@ export function ChatContextCard({ conv, channels, leadHref, className, onStatusC
       {/* П.7 этапа 12: статус обработки диалога — здесь, не в шапке переписки */}
       {onStatusChange ? (
         <section>
-          <h3 className="section-label">Статус обработки</h3>
+          <h2 className="section-label">Статус обработки</h2>
           <label className="sr-only" htmlFor="chat-status">Статус обработки диалога</label>
           <select
             id="chat-status"
@@ -128,7 +128,7 @@ export function ChatContextCard({ conv, channels, leadHref, className, onStatusC
       {/* Волна 4 (Шаг 17): повторный запрос оценки у закрытого диалога */}
       {closed && onStatusChange ? (
         <section>
-          <h3 className="section-label">Оценка качества</h3>
+          <h2 className="section-label">Оценка качества</h2>
           <Button
             variant="secondary"
             size="sm"
@@ -154,7 +154,7 @@ export function ChatContextCard({ conv, channels, leadHref, className, onStatusC
       {/* Волна 4 (Шаг 17): внутренние заметки команды с @упоминаниями (клиенту не отправляются) */}
       {onStatusChange ? (
         <section>
-          <h3 className="section-label">Внутренние заметки</h3>
+          <h2 className="section-label">Внутренние заметки</h2>
           {(conv.notes ?? []).length > 0 ? (
             <ul className="mt-1.5 space-y-2" data-testid="chat-notes-list">
               {(conv.notes ?? []).map((n) => (
@@ -204,7 +204,7 @@ export function ChatContextCard({ conv, channels, leadHref, className, onStatusC
       {/* Волна 5 (Шаг 19): CRM — статус синхронизации + ручная отправка (manager+: onStatusChange != null) */}
       {onStatusChange ? (
         <section>
-          <h3 className="section-label">CRM</h3>
+          <h2 className="section-label">CRM</h2>
           {conv.crmSync?.externalUrl ? (
             <p className="mt-1.5 text-[12.5px]" data-testid="chat-crm-sync">
               {conv.crmSync.status === "synced" ? "Синхронизировано" : "Ошибка синхронизации"}
@@ -248,7 +248,7 @@ export function ChatContextCard({ conv, channels, leadHref, className, onStatusC
         </section>
       ) : null}
       <section className="mt-auto border-t border-border pt-3">
-        <h3 className="section-label">Следующий шаг</h3>
+        <h2 className="section-label">Следующий шаг</h2>
         <p className="mt-1.5 text-[13px]">{ctx.nextStep}</p>
         <Button asChild variant="secondary" size="sm" className="mt-2 w-full">
           <Link href={leadHref ?? "/crm"} data-testid="chat-open-crm">
