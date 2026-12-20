@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  getTacKey,
+  getTacKeyMetadata,
   getTacKeyringMetadata,
   loadTacKeyring,
   loadTacKeyringFromEnvironment,
@@ -49,11 +49,10 @@ describe("W-2.1.1c TAC keyring loader", () => {
     expect(metadata).toEqual([{ keyId: KEY_A, maxTtlSeconds: 120 }]);
     expect(JSON.stringify(metadata)).not.toContain(SECRET_A);
     expect(getTacKeyringMetadata()).toEqual(metadata);
-    const key = getTacKey(KEY_A);
-    expect(key.secret.toString("hex")).toBe(SECRET_A);
-    expect(key.maxTtlSeconds).toBe(120);
-    key.secret.fill(0);
-    expect(getTacKey(KEY_A).secret.toString("hex")).toBe(SECRET_A);
+    expect(getTacKeyMetadata(KEY_A)).toEqual({ keyId: KEY_A, maxTtlSeconds: 120 });
+    expect(signTacPayload(KEY_A, "key-access-check")).toBe(
+      createHmac("sha256", Buffer.from(SECRET_A, "hex")).update("key-access-check").digest("hex")
+    );
   });
 
   it("rejects a missing keyring and clears previously loaded key material", () => {
@@ -61,7 +60,7 @@ describe("W-2.1.1c TAC keyring loader", () => {
     loadTacKeyring(file, "test");
     expect(() => loadTacKeyring(path.join(dir, "missing.json"), "test")).toThrow(/fail-closed/);
     expect(getTacKeyringMetadata()).toEqual([]);
-    expect(() => getTacKey(KEY_A)).toThrow(/unavailable/);
+    expect(() => getTacKeyMetadata(KEY_A)).toThrow(/unavailable/);
   });
 
   it("rejects malformed JSON without leaking file contents or key material", () => {
@@ -137,8 +136,8 @@ describe("W-2.1.1c TAC keyring loader", () => {
     writeKeyring([record(KEY_A, SECRET_A), record(KEY_B, SECRET_B, 90)]);
     const metadata = loadTacKeyring(file, "test");
     expect(metadata).toHaveLength(2);
-    expect(getTacKey(KEY_A).secret.toString("hex")).toBe(SECRET_A);
-    expect(getTacKey(KEY_B).secret.toString("hex")).toBe(SECRET_B);
+    expect(getTacKeyMetadata(KEY_A)).toEqual({ keyId: KEY_A, maxTtlSeconds: 120 });
+    expect(getTacKeyMetadata(KEY_B)).toEqual({ keyId: KEY_B, maxTtlSeconds: 90 });
   });
 
   it("signs payload with HMAC-SHA256 and does not expose key material in the result", () => {

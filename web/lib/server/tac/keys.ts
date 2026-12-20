@@ -116,21 +116,21 @@ export function loadTacKeyring(filePath: string, expectedEnv: TacEnvironment): r
 
 import { lstatSync } from "node:fs";
 
-/** Returns a defensive copy; callers cannot mutate the process-owned key material. */
-export function getTacKey(keyId: string): { secret: Buffer; maxTtlSeconds: number } {
+function requireTacKey(keyId: string): TacKey {
   const entry = keyring.get(keyId);
   if (!entry) throw new Error("TAC signing key is unavailable (fail-closed)");
-  return { secret: Buffer.from(entry.secret), maxTtlSeconds: entry.maxTtlSeconds };
+  return entry;
 }
 
-/** The only supported cryptographic use of a TAC key in this wave: HMAC-SHA256. */
+export function getTacKeyMetadata(keyId: string): TacKeyMetadata {
+  const entry = requireTacKey(keyId);
+  return Object.freeze({ keyId, maxTtlSeconds: entry.maxTtlSeconds });
+}
+
+/** The only supported cryptographic use of a TAC key: HMAC-SHA256. Raw key bytes never leave this module. */
 export function signTacPayload(keyId: string, payload: string | Buffer): string {
-  const key = getTacKey(keyId);
-  try {
-    return createHmac("sha256", key.secret).update(payload).digest("hex");
-  } finally {
-    key.secret.fill(0);
-  }
+  const entry = requireTacKey(keyId);
+  return createHmac("sha256", entry.secret).update(payload).digest("hex");
 }
 
 export function getTacKeyringMetadata(): readonly TacKeyMetadata[] {
