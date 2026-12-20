@@ -39,10 +39,24 @@ class Checks:
     def __init__(self):
         self.rows = []
 
+    @staticmethod
+    def _safe_log_value(value):
+        if isinstance(value, str):
+            return re.sub(r"\b[0-9a-fA-F]{64}\b", "[sha256-redacted]", value)
+        if isinstance(value, tuple):
+            return tuple(Checks._safe_log_value(item) for item in value)
+        if isinstance(value, list):
+            return [Checks._safe_log_value(item) for item in value]
+        if isinstance(value, dict):
+            return {key: Checks._safe_log_value(item) for key, item in value.items()}
+        return value
+
     def add(self, name, expected, actual):
         ok = expected == actual
         self.rows.append((name, ok, expected, actual))
-        print(f"[{'PASS' if ok else 'FAIL'}] {name}: expected={expected!r} actual={actual!r}",
+        safe_expected = self._safe_log_value(expected)
+        safe_actual = self._safe_log_value(actual)
+        print(f"[{'PASS' if ok else 'FAIL'}] {name}: expected={safe_expected!r} actual={safe_actual!r}",
               flush=True)
         return ok
 
