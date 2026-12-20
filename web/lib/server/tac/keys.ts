@@ -114,8 +114,6 @@ export function loadTacKeyring(filePath: string, expectedEnv: TacEnvironment): r
   }
 }
 
-import { lstatSync } from "node:fs";
-
 function requireTacKey(keyId: string): TacKey {
   const entry = keyring.get(keyId);
   if (!entry) throw new Error("TAC signing key is unavailable (fail-closed)");
