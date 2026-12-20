@@ -1,5 +1,5 @@
 import { createHmac } from "node:crypto";
-import { constants, openSync, closeSync, fstatSync, readFileSync } from "node:fs";
+import { constants, openSync, closeSync, fstatSync, lstatSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 const MAX_KEYRING_BYTES = 64 * 1024;
@@ -64,7 +64,7 @@ export function loadTacKeyring(filePath: string, expectedEnv: TacEnvironment): r
   try {
     const before = (awaitlessLstat(filePath));
     if (!before.isFile() || before.nlink !== 1) fail("keyring must be a regular file");
-    if (before.mode & 0o7777 !== 0o600 || before.uid !== process.getuid?.()) {
+    if ((before.mode & 0o7777) !== 0o600 || before.uid !== process.getuid?.()) {
       fail("keyring ownership or permissions are unsafe");
     }
     if (before.size <= 0 || before.size > MAX_KEYRING_BYTES) fail("keyring size is invalid");
