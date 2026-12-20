@@ -18,7 +18,6 @@ import secrets
 import subprocess
 import sys
 import tempfile
-import time
 from unittest import mock
 
 import psycopg
@@ -256,7 +255,7 @@ def run_cluster(label, admin_dsn, run_id, expected_root, checks):
     adm = None
     test_db = None
     try:
-        adm, pg_version, pre_dbs, pre_roles, test_db, target_dsn = base.preflight(
+        adm, _pg_version, _pre_dbs, _pre_roles, test_db, target_dsn = base.preflight(
             label, admin_dsn, run_id, expected_root)
         runner.run(target_dsn, str(MIGRATIONS))
         work = Path(expected_root) / ("w2tool-" + label.lower())
