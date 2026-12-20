@@ -69,3 +69,17 @@ No automatic “keep newest”, “disable older”, or “retire all but one”
 - Owner approval and independent reviewer sign-off.
 
 **Open:** all numeric values, upper/lower bounds, retry policy and production maintenance window. This document does not authorize a live rehearsal or production measurement.
+
+
+## 7. Запись решения владельца OFQ-2 от 2026-12-20
+
+Владелец утвердил промежуточный конфигурационный контракт:
+
+- используются четыре независимых параметра: `runner_lock_timeout`, `postgres_lock_timeout`, `postgres_statement_timeout`, `operation_deadline`;
+- универсальное значение по умолчанию отсутствует;
+- численные defaults и допустимые нижние/верхние границы остаются OPEN до измерений на изолированных PostgreSQL 16 и 17 и отдельного решения владельца;
+- все четыре значения обязательны для запуска соответствующего provisioning workflow; отсутствие или некорректность любого обязательного значения приводит к отказу до начала provisioning и до открытия изменяющей транзакции;
+- неизвестный результат COMMIT запрещает автоматический повтор до завершения I-9 recovery/hold и независимой проверки состояния каталога и журнала;
+- решение не разрешает staging/production измерения, SQL/DDL, применение корректирующей SQL-волны или эксплуатационные операции.
+
+Механизм реализации каждого timeout, формат конфигурации, единицы измерения и численные пределы должны быть определены в реализации и проверены тестами до использования. Настоящая запись не утверждает численные значения или диапазоны.
