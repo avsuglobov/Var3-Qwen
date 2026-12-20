@@ -715,6 +715,30 @@ async function main() {
     ));
     check("UI-10: viewer — карточка Telegram не показывает изменяющие, AI, одобряющие и отправляющие действия",
       Object.values(telegramViewer).every((count) => count === 0) && /Наблюдател/.test(await page.locator("[data-testid=tg-card]").innerText()), JSON.stringify(telegramViewer));
+    // UI-13: до получения auth/status нельзя показывать write-контролы роли admin по умолчанию.
+    await page.route("**/api/auth/status", async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 2500));
+      await route.continue();
+    });
+    await page.goto(BASE + "/dialogs", { waitUntil: "domcontentloaded" });
+    await page.waitForSelector("[data-testid=inbox-pane-list]", { timeout: 10000 });
+    check("UI-13: пока роль загружается, кнопка «Создать» скрыта", (await page.locator("[data-testid=nav-create]").count()) === 0);
+    await page.locator('[data-testid=inbox-chip][data-source=mail]').click();
+    await page.waitForSelector("[data-testid=mail-item]", { timeout: 8000 });
+    await page.locator("[data-testid=mail-item]").first().click();
+    await page.waitForSelector("[data-testid=mail-card]");
+    check("UI-13: пока роль загружается, действия письма не показываются", (await page.locator("[data-testid=mail-status]").count()) === 0 && (await page.locator("[data-testid=mail-send]").count()) === 0);
+
+    await page.goto(BASE + "/tasks", { waitUntil: "domcontentloaded" });
+    await page.waitForSelector("[data-testid=tasks-list]", { timeout: 10000 });
+    check("UI-13: пока роль загружается, действия задач не показываются", (await page.locator("[data-testid=tasks-create-btn]").count()) === 0 && (await page.locator("[data-testid=tasks-toggle]").count()) === 0);
+
+    await page.goto(BASE + "/settings", { waitUntil: "domcontentloaded" });
+    await page.waitForSelector('[aria-label="Загрузка прав доступа"]', { timeout: 5000 });
+    check("UI-13: настройки показывают skeleton до определения роли, а не формы", (await page.locator("main input, main select, main button").count()) === 0);
+    await page.waitForSelector("main [data-testid=no-access]", { timeout: 10000 });
+    await page.unroute("**/api/auth/status");
+
     // Этап 9 «Тёплой редакции» (расширение dark × viewer): геометрические критерии — зоны нажатия
     // ≥24px и текст ≥12px — и в тёмной теме, и под наблюдателем. Свип scripts/audit-geometry.mjs
     // (10 разделов × 2 темы × viewer, 1440) находок не дал; проверка закрепляет инвариант в e2e.
