@@ -615,6 +615,22 @@ def _database_metadata(connection) -> dict:
     return {"database_name": row[0], "database_oid": row[1]}
 
 
+def dsn_with_postgres_timeouts(dsn: str, config: TimeoutConfig) -> str:
+    """Return an adapter DSN with PostgreSQL timeout settings enforced."""
+    import psycopg.conninfo
+    try:
+        parts = psycopg.conninfo.conninfo_to_dict(dsn)
+        existing = parts.get("options", "").strip()
+        enforced = (
+            f"-c lock_timeout={postgres_timeout_value(config.postgres_lock_timeout_seconds)} "
+            f"-c statement_timeout={postgres_timeout_value(config.postgres_statement_timeout_seconds)}"
+        )
+        parts["options"] = f"{existing} {enforced}".strip()
+        return psycopg.conninfo.make_conninfo(**parts)
+    except Exception:
+        raise ToolError("cannot safely apply PostgreSQL timeouts to adapter connection") from None
+
+
 def provision_database(
     dsn: str,
     env: str,
@@ -665,8 +681,9 @@ def provision_database(
                 deadline.check()
                 adapter_started = True
                 try:
+                    adapter_dsn = dsn_with_postgres_timeouts(dsn, timeouts)
                     adapter_result = adapter.provision(
-                        dsn, adapter_key_id, secret, max_ttl_seconds
+                        adapter_dsn, adapter_key_id, secret, max_ttl_seconds
                     )
                 except Exception as exc:
                     # Adapter may have lost the connection during COMMIT.
