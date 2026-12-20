@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# W-2.1.1b test driver. Unit coverage includes DB orchestration primitives;
-# PB-01..PB-49 remain a separate acceptance matrix.
+# W-2.1.1b driver. Runs unit tests and real DB integration tests when
+# TX_PROVISION_DSN points to the isolated PostgreSQL CI service.
 set -euo pipefail
 umask 077
 export PYTHONUTF8=1
@@ -34,7 +34,7 @@ esac
 command -v python3 >/dev/null || { echo "python3 not found" >&2; exit 2; }
 mkdir -p "$OUTDIR"
 OUTDIR="$(cd "$OUTDIR" && pwd)"
-LOG="$OUTDIR/preflight-unit-${ONLY:-all}.txt"
+LOG="$OUTDIR/provisioning-integration-${ONLY:-all}.txt"
 
 (
   cd "$HERE"
@@ -42,6 +42,6 @@ LOG="$OUTDIR/preflight-unit-${ONLY:-all}.txt"
   python3 -m unittest -v provision_tac_tool_tests
 ) 2>&1 | tee "$LOG"
 
-echo "SCOPE=unit-tests-for-cli-delivery-and-db-orchestration-primitives"
+echo "SCOPE=unit-tests-plus-ephemeral-postgresql-integration-when-dsn-configured"
 echo "PB-01..PB-49=NOT_RUN"
 echo "FULL_ACCEPTANCE=NOT_ESTABLISHED"
