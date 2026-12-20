@@ -243,10 +243,10 @@ export function MailView() {
                 <Button data-testid="mail-send" onClick={sendReply} disabled={mailReply.isPending || !reply.trim()}>
                   {mailReply.isPending ? "Отправляю…" : "Ответить"}
                 </Button>
-                {feedback ? <span className="text-xs text-muted-foreground" data-testid="mail-feedback">{feedback}</span> : null}
+                
               </div>
             </div> : <p className="text-sm text-muted-foreground">Роль «Наблюдатель» — только чтение.</p>}
-            {feedback ? <p role="alert" className="text-xs text-muted-foreground" data-testid="mail-feedback">{feedback}</p> : null}
+            {feedback ? <p role="status" aria-live="polite" className="text-xs text-muted-foreground" data-testid="mail-feedback">{feedback}</p> : null}
           </CardContent>
         </Card>
       ) : (
