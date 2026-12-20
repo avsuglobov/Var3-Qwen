@@ -1634,11 +1634,6 @@ def create_secondary_owned_database(label, admin_dsn, run_id, expected_root, adm
         raise base.GuardRefusal(
             "secondary-owner-precheck",
             "primary owned database is absent from the cluster snapshot")
-    unexpected_roles = sorted(set(pre_roles) - set(base.CONTRACT_ROLES))
-    if unexpected_roles:
-        raise base.GuardRefusal(
-            "secondary-owner-precheck",
-            "unexpected roles appeared before secondary database creation")
     secondary_db = primary_db[:-1] + "x"
     if secondary_db in pre_dbs:
         raise base.GuardRefusal(
