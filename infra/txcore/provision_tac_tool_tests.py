@@ -3,7 +3,11 @@
 from __future__ import annotations
 
 import argparse
+import os
+import stat
+import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 from unittest.mock import Mock
 
@@ -188,6 +192,92 @@ class AdvisoryLockTests(unittest.TestCase):
                 conn, -1, 16384, 5,
                 tool.OperationDeadline(10, clock=lambda: 0.0),
             )
+
+
+class PreflightValidationTests(unittest.TestCase):
+    def make_args(self, **overrides):
+        values = dict(
+            env="dev", dsn="postgresql://test.invalid/db", max_ttl=120,
+            key_id="tac-202612-dev-1", keyring_path="/tmp/tac.keyring",
+        )
+        values.update(overrides)
+        return argparse.Namespace(**values)
+
+    def test_key_id_accepts_matching_dev_and_test(self):
+        self.assertEqual(tool.validate_key_id("tac-202612-dev-1", "dev"), "dev")
+        self.assertEqual(tool.validate_key_id("tac-202601-test-9999", "test"), "test")
+
+    def test_key_id_rejects_bad_month_format_and_environment_mismatch(self):
+        for key_id, env in (
+            ("tac-202600-dev-1", "dev"),
+            ("tac-202613-dev-1", "dev"),
+            ("tac-202612-dev-10000", "dev"),
+            ("tac-202612-test-1", "dev"),
+            ("tac-202612-production-1", "production"),
+            ("not-a-key-id", "dev"),
+        ):
+            with self.subTest(key_id=key_id), self.assertRaises(tool.ToolError):
+                tool.validate_key_id(key_id, env)
+
+    def test_cli_validation_requires_dsn_and_enforces_ttl(self):
+        with self.assertRaisesRegex(tool.ToolError, "DSN is required"):
+            tool.validate_tool_arguments(self.make_args(dsn=None))
+        for ttl in (4, 301):
+            with self.subTest(ttl=ttl), self.assertRaisesRegex(tool.ToolError, "5..300"):
+                tool.validate_tool_arguments(self.make_args(max_ttl=ttl))
+
+    def test_test_environment_requires_explicit_keyring_path(self):
+        with self.assertRaisesRegex(tool.ToolError, "required for test"):
+            tool.validate_tool_arguments(
+                self.make_args(env="test", key_id="tac-202612-test-1", keyring_path=None)
+            )
+
+    def test_staging_and_production_are_rejected(self):
+        for env in ("staging", "production"):
+            with self.subTest(env=env), self.assertRaises(tool.ToolError):
+                tool.validate_tool_arguments(
+                    self.make_args(env=env, key_id=f"tac-202612-{env}-1")
+                )
+
+    def test_dev_default_path_is_documented_location_and_test_has_none(self):
+        dev_path = tool.default_keyring_path("dev")
+        self.assertEqual(dev_path.parts[-3:], (".secrets", "local", "tac-dev.keyring.json"))
+        self.assertIsNone(tool.default_keyring_path("test"))
+
+    def test_prepare_directory_creates_private_directory(self):
+        with tempfile.TemporaryDirectory() as root:
+            target = Path(root) / "new" / "private"
+            result = tool.prepare_delivery_directory(target)
+            self.assertEqual(result, target)
+            info = target.lstat()
+            self.assertTrue(stat.S_ISDIR(info.st_mode))
+            self.assertEqual(stat.S_IMODE(info.st_mode), 0o700)
+            self.assertEqual(info.st_uid, os.getuid())
+
+    def test_prepare_directory_rejects_existing_unsafe_mode(self):
+        with tempfile.TemporaryDirectory() as root:
+            target = Path(root) / "private"
+            target.mkdir(mode=0o700)
+            target.chmod(0o755)
+            with self.assertRaisesRegex(tool.ToolError, "exactly 0700"):
+                tool.prepare_delivery_directory(target)
+
+    def test_prepare_directory_rejects_symlink_target(self):
+        with tempfile.TemporaryDirectory() as root:
+            actual = Path(root) / "actual"
+            actual.mkdir(mode=0o700)
+            link = Path(root) / "link"
+            link.symlink_to(actual, target_is_directory=True)
+            with self.assertRaises(tool.ToolError):
+                tool.prepare_delivery_directory(link)
+
+    def test_probe_uses_non_secret_file_and_cleans_up(self):
+        with tempfile.TemporaryDirectory() as root:
+            target = Path(root) / "delivery"
+            tool.probe_delivery_directory(target)
+            self.assertEqual(list(target.iterdir()), [])
+            self.assertEqual(stat.S_IMODE(target.stat().st_mode), 0o700)
+
 
 
 if __name__ == "__main__":
