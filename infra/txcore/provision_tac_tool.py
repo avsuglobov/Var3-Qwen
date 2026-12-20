@@ -351,8 +351,15 @@ def deliver(path: Path, key_id: str, secret: bytearray, ttl: int) -> tuple[str, 
             if backup.exists():
                 raise ToolError("delivery-bak", "backup already exists after recovery (FC-13)")
             os.link(path, backup)
-        os.replace(tmp, path)
-        published = True
+        try:
+            os.replace(tmp, path)
+            published = True
+        except OSError:
+            # Resolve the rename ambiguity by observing the source path, as F-07 requires.
+            if not tmp.exists() and path.exists():
+                published = True
+            else:
+                raise
         fsync_dir(path.parent)
         read_keyring(path)
         st = path.stat()
@@ -388,9 +395,11 @@ def deliver(path: Path, key_id: str, secret: bytearray, ttl: int) -> tuple[str, 
             os.close(fd)
 
 
-def validate_existing(path: Path, dsn: str) -> None:
+def validate_existing(path: Path, dsn: str, expected_env: str) -> None:
     try:
         records = read_keyring(path)
+        if any(validate_key_id(record["key_id"]) != expected_env for record in records):
+            raise ToolError("tool-validate", "keyring contains a different environment (D-02)")
         with psycopg.connect(dsn) as conn:
             with conn.cursor() as cur:
                 for record in records:
@@ -417,7 +426,7 @@ def main(argv=None) -> int:
             raise ToolError("tool-args-validate", "--rotate/--revoke scheduled for W-2.1.1d", 2)
         operator = args.operator or safe_operator()
         if args.validate:
-            validate_existing(Path(args.keyring_path), args.dsn)
+            validate_existing(Path(args.keyring_path), args.dsn, args.env)
             return 0
         path = Path(args.keyring_path).expanduser() if args.keyring_path else None
         if path is not None:
