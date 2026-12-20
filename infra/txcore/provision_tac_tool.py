@@ -23,7 +23,6 @@ import time
 import uuid
 
 import psycopg
-from psycopg import errors
 
 from provision_tac_key import (
     DEFAULT_TTL_SECONDS, MAX_SECRET_BYTES, MAX_TTL_SECONDS, MIN_SECRET_BYTES,
@@ -173,7 +172,7 @@ def read_keyring(path: Path) -> list[dict]:
         if not isinstance(item, dict) or set(item) != {"key_id", "secret", "max_ttl_seconds"}:
             raise ValueError("keyring record shape mismatch")
         try:
-            env = validate_key_id(item["key_id"])
+            validate_key_id(item["key_id"])
         except (ProvisionError, TypeError):
             raise ValueError("keyring key_id invalid") from None
         secret_hex = item["secret"]
@@ -446,7 +445,7 @@ def main(argv=None) -> int:
                 recovery = recover_delivery(path)
         else:
             recovery = "not-applicable"
-        db_user, pg_version, db_oid, enabled = database_metadata(args.dsn)
+        db_user, pg_version, _db_oid, enabled = database_metadata(args.dsn)
         if args.dry_run:
             emit("SUCCESS", mode="dry-run", env=args.env, enabled_keys=enabled,
                  session_user=db_user, pg_version=pg_version,
