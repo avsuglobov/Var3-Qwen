@@ -66,6 +66,8 @@ function TaskRow({ task, today, onToggle, onDelete, readOnly }: { task: Task; to
             {task.tag}
           </Badge>
           <Badge variant="outline" className="text-xs">
+            {/* П.6 этапа 12: точки приоритетов нейтральные — красным остаются только
+                «Просрочено» и дата просрочки */}
             <span className="size-1.5 rounded-full bg-muted-foreground" aria-hidden />
             {pri.label}
           </Badge>
@@ -103,7 +105,9 @@ export function TaskCheck({ task, onToggle }: { task: Task; onToggle: (task: Tas
       aria-label={task.done ? "Вернуть в работу" : "Готово"}
       aria-pressed={task.done}
       className={cn(
+        /* Этап 3: 24×24 (было 20×20) — цель нажатия ≥24px (axe target-size). */
         "mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded-full border",
+        /* П.6 этапа 12: отметка выполненной нейтральная (акцент — только основная кнопка) */
         task.done ? "border-muted-foreground bg-muted-foreground text-background" : "border-border text-transparent hover:border-muted-foreground"
       )}
       data-testid="tasks-toggle"
