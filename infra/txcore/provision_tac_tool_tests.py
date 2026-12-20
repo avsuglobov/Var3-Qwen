@@ -614,8 +614,19 @@ with psycopg.connect(dsn) as conn:
             waiting = subprocess.Popen(command_for(waiting_id),
                                         stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                         text=True, cwd=str(HERE))
-            time.sleep(0.5)
-            waiting_was_blocked = waiting.poll() is None
+            wait_deadline = time.monotonic() + 10
+            waiting_was_blocked = False
+            while time.monotonic() < wait_deadline and waiting.poll() is None:
+                with psycopg.connect(dsn, autocommit=True) as monitor:
+                    blocked = monitor.execute(
+                        "SELECT count(*) FROM pg_stat_activity "
+                        "WHERE wait_event_type='Lock' "
+                        "AND query ILIKE '%pg_advisory_xact_lock%'"
+                    ).fetchone()[0]
+                if blocked:
+                    waiting_was_blocked = True
+                    break
+                time.sleep(0.02)
             holder.kill()
             holder.communicate(timeout=10)
             waiting_out, waiting_err = waiting.communicate(timeout=90)
