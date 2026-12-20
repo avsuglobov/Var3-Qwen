@@ -97,6 +97,10 @@ def validate_args(args) -> str | None:
         raise ToolError("tool-args-validate", f"--max-ttl must be {MIN_TTL_SECONDS}..{MAX_TTL_SECONDS}", 2)
     if not (1 <= args.lock_timeout <= 300):
         raise ToolError("tool-args-validate", "--lock-timeout must be 1..300", 2)
+    if not args.operator or len(args.operator) > 80 or not all(
+        ch.isalnum() or ch in "._-@" for ch in args.operator
+    ):
+        raise ToolError("tool-args-validate", "--operator contains unsupported characters", 2)
     env_component = None
     if args.key_id:
         try:
