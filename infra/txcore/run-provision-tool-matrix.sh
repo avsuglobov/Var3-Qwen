@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# W-2.1.1b initial unit-test driver. This increment validates only timeout
-# primitives; it does NOT claim PB-01…PB-49 or perform database provisioning.
+# W-2.1.1b preflight unit-test driver. This increment validates CLI/D-02
+# guards and local delivery-directory primitives; no DB provisioning occurs.
 set -euo pipefail
 umask 077
 export PYTHONUTF8=1
@@ -34,7 +34,7 @@ esac
 command -v python3 >/dev/null || { echo "python3 not found" >&2; exit 2; }
 mkdir -p "$OUTDIR"
 OUTDIR="$(cd "$OUTDIR" && pwd)"
-LOG="$OUTDIR/timeout-unit-${ONLY:-all}.txt"
+LOG="$OUTDIR/preflight-unit-${ONLY:-all}.txt"
 
 (
   cd "$HERE"
@@ -42,6 +42,6 @@ LOG="$OUTDIR/timeout-unit-${ONLY:-all}.txt"
   python3 -m unittest -v provision_tac_tool_tests
 ) 2>&1 | tee "$LOG"
 
-echo "SCOPE=timeout-primitives-unit-tests-only"
+echo "SCOPE=cli-d02-and-delivery-directory-preflight-unit-tests-only"
 echo "PB-01..PB-49=NOT_RUN"
 echo "DATABASE_PROVISIONING=NOT_IMPLEMENTED"
