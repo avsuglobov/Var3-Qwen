@@ -1863,7 +1863,8 @@ class ProcessHygieneAudit:
                                           for value in values):
                         findings.append("invalid-keyring")
                     else:
-                        pins[candidate] = values
+                        pins[candidate] = [(value, bytes.fromhex(value.decode("ascii")))
+                                           for value in values]
                 except Exception:
                     findings.append("unparseable-keyring")
 
@@ -1879,15 +1880,22 @@ class ProcessHygieneAudit:
                 try:
                     text = raw.decode("utf-8")
                     parsed = json.loads(text)
-                    for value in pins[candidate]:
-                        if text.count(value.decode("ascii")) != 1:
+                    for hex_value, raw_secret in pins[candidate]:
+                        if text.count(hex_value.decode("ascii")) != 1:
                             findings.append("keyring-pin-mismatch")
                             break
-                        raw = raw.replace(value, b"<PINNED-KEYRING-SECRET>")
+                        if raw_secret in raw:
+                            findings.append("raw-secret-in-keyring-file")
+                        raw = raw.replace(hex_value, b"<PINNED-KEYRING-SECRET>")
                 except Exception:
                     findings.append("keyring-pin-mismatch")
             if self.TOKEN.search(raw):
                 findings.append("unaccounted-64hex")
+            for keyring_path, secret_pairs in pins.items():
+                if candidate != keyring_path and any(raw_secret in raw
+                                                     for _hex_value, raw_secret in secret_pairs):
+                    findings.append("raw-secret-outside-keyring")
+                    break
         return findings
 
 
