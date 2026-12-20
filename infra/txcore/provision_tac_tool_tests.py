@@ -21,6 +21,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 from unittest import mock
 
 import psycopg
@@ -290,6 +291,44 @@ def check_tool_behaviour(dsn, label, checks, work):
     finally:
         for i in range(len(post_secret)):
             post_secret[i] = 0
+
+    # PB-35: independent reader continuously parses the final while it is replaced.
+    reader_stop = threading.Event()
+    reader_errors = []
+    reader_observations = []
+    def read_during_delivery():
+        while not reader_stop.is_set():
+            try:
+                observed = tool.read_keyring(keyring)
+                if len(observed) != 1 or len(observed[0]["secret"]) != 64:
+                    reader_errors.append("partial keyring shape")
+                else:
+                    reader_observations.append(observed[0]["key_id"])
+            except Exception as exc:
+                reader_errors.append(type(exc).__name__)
+            time.sleep(0.001)
+    reader = threading.Thread(target=read_during_delivery, daemon=True)
+    reader.start()
+    delivery_errors = []
+    try:
+        for index in range(10):
+            reader_secret = bytearray(bytes([0x50 + index]) * 32)
+            try:
+                tool.deliver(keyring, month_key("test", 200 + index), reader_secret, 120)
+            except tool.ToolError as exc:
+                delivery_errors.append(type(exc).__name__)
+            finally:
+                for offset in range(len(reader_secret)):
+                    reader_secret[offset] = 0
+    finally:
+        reader_stop.set()
+        reader.join(timeout=10)
+    reader_clean = (not reader.is_alive() and not reader_errors and
+                    not delivery_errors and bool(reader_observations) and
+                    not list(keyring_dir.glob(keyring.name + ".*.tmp")) and
+                    not Path(str(keyring) + ".tool.bak").exists())
+    checks.add(f"{label} PB-35 concurrent reader sees only complete keyrings",
+               True, reader_clean)
 
     # PB-21..PB-27: simultaneous cooperative starts; repeat ten times.
     with psycopg.connect(dsn, autocommit=True) as conn:
