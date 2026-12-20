@@ -217,6 +217,80 @@ def check_tool_behaviour(dsn, label, checks, work):
             for i in range(len(buf)):
                 buf[i] = 0
 
+    # PB-31: deterministic malformed temporary keyring before publication.
+    previous = keyring.read_bytes()
+    bad_secret = bytearray(b"\\x41" * 32)
+    original_read = tool.read_keyring
+    def reject_tmp(path):
+        if Path(path).name.endswith(".tmp"):
+            raise ValueError("injected malformed temporary JSON")
+        return original_read(path)
+    try:
+        try:
+            with mock.patch.object(tool, "read_keyring", side_effect=reject_tmp):
+                tool.deliver(keyring, month_key("test", 4), bad_secret, 120)
+            pb31_failed = False
+        except tool.ToolError:
+            pb31_failed = True
+        pb31_clean = (keyring.read_bytes() == previous and
+                      not list(keyring_dir.glob(keyring.name + ".*.tmp")) and
+                      not Path(str(keyring) + ".tool.bak").exists())
+        checks.add(f"{label} PB-31 invalid temporary keyring fails before publish",
+                   (True, True), (pb31_failed, pb31_clean))
+    finally:
+        for i in range(len(bad_secret)):
+            bad_secret[i] = 0
+
+    # PB-32a: atomic rename fails before publication; previous remains intact.
+    previous = keyring.read_bytes()
+    rename_secret = bytearray(b"\\x42" * 32)
+    original_replace = tool.os.replace
+    def fail_tmp_rename(src, dst):
+        if Path(src).name.endswith(".tmp") and Path(dst) == keyring:
+            raise OSError("injected atomic rename failure")
+        return original_replace(src, dst)
+    try:
+        try:
+            with mock.patch.object(tool.os, "replace", side_effect=fail_tmp_rename):
+                tool.deliver(keyring, month_key("test", 5), rename_secret, 120)
+            pb32a_failed = False
+        except tool.ToolError:
+            pb32a_failed = True
+        pb32a_clean = (keyring.read_bytes() == previous and
+                       not list(keyring_dir.glob(keyring.name + ".*.tmp")) and
+                       not Path(str(keyring) + ".tool.bak").exists())
+        checks.add(f"{label} PB-32a rename failure preserves previous keyring",
+                   (True, True), (pb32a_failed, pb32a_clean))
+    finally:
+        for i in range(len(rename_secret)):
+            rename_secret[i] = 0
+
+    # PB-32b: rename completed, then directory fsync fails; restore from backup.
+    previous = keyring.read_bytes()
+    post_secret = bytearray(b"\\x43" * 32)
+    original_fsync_dir = tool.fsync_dir
+    fsync_calls = {"n": 0}
+    def fail_after_rename(directory):
+        fsync_calls["n"] += 1
+        if fsync_calls["n"] == 1:
+            raise OSError("injected post-rename directory fsync failure")
+        return original_fsync_dir(directory)
+    try:
+        try:
+            with mock.patch.object(tool, "fsync_dir", side_effect=fail_after_rename):
+                tool.deliver(keyring, month_key("test", 6), post_secret, 120)
+            pb32b_failed = False
+        except tool.ToolError:
+            pb32b_failed = True
+        pb32b_restored = (keyring.read_bytes() == previous and
+                          not Path(str(keyring) + ".tool.bak").exists() and
+                          not list(keyring_dir.glob(keyring.name + ".*.tmp")))
+        checks.add(f"{label} PB-32b post-rename failure restores previous keyring",
+                   (True, True), (pb32b_failed, pb32b_restored))
+    finally:
+        for i in range(len(post_secret)):
+            post_secret[i] = 0
+
     # PB-21..PB-27: simultaneous cooperative starts; repeat ten times.
     with psycopg.connect(dsn, autocommit=True) as conn:
         retire_all(conn)
