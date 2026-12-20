@@ -11,6 +11,8 @@ from __future__ import annotations
 import argparse
 import contextlib
 import datetime as dt
+import hashlib
+import hmac
 import io
 import json
 import os
@@ -22,6 +24,7 @@ import sys
 import tempfile
 import threading
 import time
+import uuid
 from unittest import mock
 
 import psycopg
@@ -202,6 +205,54 @@ def check_tool_behaviour(dsn, label, checks, work):
         journal = base.journal_snapshot(conn)
     checks.add(f"{label} PB-01/02 DB row metadata",
                (first, 120, True, 32), row)
+
+    # PB-01 / T-04-01: use the delivered synthetic key to sign the canonical
+    # TAC payload and establish it through the real SECURITY DEFINER function.
+    pb01_nonce = secrets.token_hex(16)
+    pb01_actor = uuid.uuid4()
+    pb01_tenant = uuid.uuid4()
+    pb01_until_epoch = int(
+        (dt.datetime.now(dt.timezone.utc) + dt.timedelta(seconds=90)).timestamp()
+    )
+    pb01_until = dt.datetime.fromtimestamp(pb01_until_epoch, tz=dt.timezone.utc)
+    pb01_canonical = (
+        f"{first}|{pb01_nonce}|{pb01_until_epoch}|{pb01_actor}|"
+        f"{pb01_tenant}|-|tenant"
+    )
+    pb01_secret = bytearray.fromhex(data[0]["secret"])
+    pb01_signature = hmac.new(
+        bytes(pb01_secret), pb01_canonical.encode("utf-8"), hashlib.sha256
+    ).hexdigest()
+    pb01_session_count = 0
+    try:
+        with psycopg.connect(dsn) as conn:
+            conn.execute(
+                "INSERT INTO app.users (id, login, pass_hash, pass_salt, status) "
+                "VALUES (%s, %s, %s, %s, 'active')",
+                (pb01_actor, "pb01-" + pb01_nonce, "test-hash", "test-salt"))
+            conn.execute(
+                "INSERT INTO app.tenants (id, slug, name) VALUES (%s, %s, %s)",
+                (pb01_tenant, "pb01-" + pb01_nonce, "PB-01 synthetic tenant"))
+            pb01_established = conn.execute(
+                "SELECT app.fn_actor_establish(%s, %s, %s, %s, %s, %s, %s, %s)",
+                (first, pb01_nonce, pb01_until, pb01_actor, pb01_tenant,
+                 None, "tenant", pb01_signature)).fetchone()[0]
+            pb01_session_count = conn.execute(
+                "SELECT count(*) FROM app.actor_sessions "
+                "WHERE backend_pid=pg_backend_pid() AND actor_id=%s "
+                "AND tenant_id=%s AND nonce=%s",
+                (pb01_actor, pb01_tenant, pb01_nonce)).fetchone()[0]
+            conn.execute("SELECT app.fn_actor_session_clear()")
+            conn.execute("DELETE FROM app.actor_context_nonces WHERE nonce=%s",
+                         (pb01_nonce,))
+            conn.execute("DELETE FROM app.users WHERE id=%s", (pb01_actor,))
+            conn.execute("DELETE FROM app.tenants WHERE id=%s", (pb01_tenant,))
+        checks.add(f"{label} PB-01 T-04-01 signed token establishes actor context",
+                   (True, 1), (pb01_established, pb01_session_count))
+    finally:
+        for index in range(len(pb01_secret)):
+            pb01_secret[index] = 0
+
     checks.add(f"{label} PB-03 enabled-key count", 1, count)
     with psycopg.connect(dsn, autocommit=True) as conn:
         locks_after_success = conn.execute(
