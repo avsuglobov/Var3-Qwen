@@ -49,6 +49,22 @@ export function filterTasks(tasks: readonly Task[], filter: TaskFilter): Task[] 
   return [...tasks];
 }
 
+/** Согласованные пустые состояния для списка и доски с учётом доступности действия создания. */
+export function taskEmptyState(totalCount: number, filter: TaskFilter, readOnly = false): { title: string; hint: string } {
+  if (totalCount === 0) {
+    return {
+      title: "Задач пока нет",
+      hint: readOnly
+        ? "Задачи появятся здесь, когда администратор или менеджер добавит первую задачу."
+        : "Создайте первую задачу кнопкой «Новая задача»."
+    };
+  }
+  if (filter === "done") {
+    return { title: "Нет задач по выбранному фильтру", hint: "Выполненных задач пока нет. Выберите «Все» или «Активные»." };
+  }
+  return { title: "Нет задач по выбранному фильтру", hint: "Все задачи выполнены. Выберите «Все» или «Выполненные»." };
+}
+
 /** Просрочена: не выполнена и срок раньше сегодняшнего дня (сравнение строк YYYY-MM-DD). */
 export function isOverdue(task: Task, today: string): boolean {
   return !task.done && !!task.due && task.due < today;

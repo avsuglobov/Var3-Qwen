@@ -20,6 +20,7 @@ import {
   filterInboxNeedHuman,
   filterInboxUnanswered,
   filterUnifiedInbox,
+  resolveSelectedInboxItem,
   INBOX_RESPONDER_LABELS,
   INBOX_SOURCE_LABELS,
   INBOX_SOURCES,
@@ -45,7 +46,7 @@ import { cn } from "@/lib/utils";
  */
 export function ConversationsView() {
   const auth = useAuthStatus();
-  const readOnly = auth.data?.user?.role === "viewer";
+  const readOnly = auth.isPending || auth.isError || !auth.data || auth.data.user?.role === "viewer";
   const conversations = useConversations();
   const channels = useChannels();
   const agents = useAgents();
@@ -89,7 +90,7 @@ export function ConversationsView() {
       : semantic === "unanswered"
         ? filterInboxUnanswered(channelStatus, { chats: conversations.data ?? [], emails: emails.data ?? [], telegram: tgMessages.data ?? [] })
         : channelStatus;
-  const selected: ConversationListItem | null = allItems.find((it) => it.key === selectedKey) ?? visible[0] ?? null;
+  const selected: ConversationListItem | null = resolveSelectedInboxItem(visible, selectedKey);
   const selectedChat: Conversation | null =
     selected?.source === "chat" ? (conversations.data ?? []).find((c) => c.id === selected.id) ?? null : null;
   const selectedEmail = selected?.source === "mail" ? (emails.data ?? []).find((e) => e.id === selected.id) ?? null : null;
@@ -102,6 +103,7 @@ export function ConversationsView() {
   return (
     <div className="flex min-h-0 min-w-0 flex-col space-y-6 lg:min-h-[calc(100dvh-var(--topbar-h)-28px)]">
       <PageHeader title="Диалоги" description="Единый inbox: чаты, письма и Telegram" />
+      {readOnly ? <p className="text-[13px] text-muted-foreground" data-testid="inbox-readonly-hint" role={auth.isError || !auth.data ? "alert" : "status"}>{auth.isError || !auth.data ? "Не удалось определить права. Действия в диалогах временно отключены." : auth.isPending ? "Проверяем права доступа. Действия временно отключены." : "Роль «Наблюдатель» — режим чтения."}</p> : null}
 
       {loading ? (
         <div className="min-w-0" aria-busy="true" aria-label="Загрузка диалогов">
@@ -225,9 +227,9 @@ export function ConversationsView() {
                 </div>
               </div>
             ) : selectedEmail ? (
-              <MailDetail key={selectedEmail.id} email={selectedEmail} onBack={() => setPane("list")} />
+              <MailDetail key={selectedEmail.id} email={selectedEmail} onBack={() => setPane("list")} readOnly={readOnly} />
             ) : selectedTg ? (
-              <TelegramDetail key={selectedTg.id} message={selectedTg} onBack={() => setPane("list")} />
+              <TelegramDetail key={selectedTg.id} message={selectedTg} onBack={() => setPane("list")} readOnly={readOnly} />
             ) : selected?.source === "mail" ? (
               <MailDetailEmpty />
             ) : selected?.source === "telegram" ? (

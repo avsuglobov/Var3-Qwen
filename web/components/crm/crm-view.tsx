@@ -54,7 +54,7 @@ export function CrmView() {
   const integrationsQ = useIntegrations();
   const profileQ = useCompanyProfile();
   const authQ = useAuthStatus();
-  const readOnly = authQ.data?.user?.role === "viewer";
+  const readOnly = authQ.isPending || authQ.isError || !authQ.data || authQ.data.user?.role === "viewer";
   // R5, пункт 2: бейдж синхронизации в шапке — по честным статусам из журнала прогонов,
   // а не по статическому тумблеру подключения (тот же расчёт, что у карточек «Интеграций»).
   const runsQ = useIntegrationRuns();
@@ -154,8 +154,8 @@ export function CrmView() {
         onCreate={() => setCreateOpen(true)}
       />
       {readOnly ? (
-        <p className="text-[13px] text-muted-foreground" data-testid="crm-readonly-hint">
-          Роль «Наблюдатель» — только чтение: создание, удаление и смена стадии лидов недоступны.
+        <p className="text-[13px] text-muted-foreground" data-testid="crm-readonly-hint" role={authQ.isError ? "alert" : "status"}>
+          {authQ.isError || !authQ.data ? "Не удалось определить права. CRM временно доступна только для чтения." : authQ.isPending ? "Проверяем права доступа. Действия записи временно скрыты." : "Роль «Наблюдатель» — только чтение: создание, удаление и смена стадии лидов недоступны."}
         </p>
       ) : null}
       {feedback.text ? (
