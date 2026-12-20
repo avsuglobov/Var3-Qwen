@@ -5,7 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/state";
-import { PRIORITY_META, isOverdue, type TaskFilter } from "@/lib/selectors/tasks";
+import { PRIORITY_META, isOverdue, taskEmptyState, type TaskFilter } from "@/lib/selectors/tasks";
 import { cn } from "@/lib/utils";
 import type { Task } from "@/lib/schemas";
 
@@ -32,12 +32,13 @@ export function TaskList({
   /** Наблюдатель — только чтение: чек-тоггл и удаление скрыты (этап 10, честность роли). */
   readOnly?: boolean;
 }) {
+  const empty = taskEmptyState(totalCount, filter, readOnly);
   return (
     <Card>
       <CardContent>
         <div className="min-w-0" data-testid="tasks-list">
           {tasks.length === 0 ? (
-            <EmptyState title={totalCount === 0 ? "Задач пока нет" : "Нет задач по выбранному фильтру"} hint={totalCount === 0 ? "Создайте первую задачу кнопкой «Новая задача»." : filter === "done" ? "Выполненных задач пока нет. Выберите «Все» или «Активные»." : "Все задачи выполнены. Выберите «Все» или «Выполненные»."} />
+            <EmptyState title={empty.title} hint={empty.hint} />
           ) : (
             tasks.map((t) => <TaskRow key={t.id} task={t} today={today} onToggle={onToggle} onDelete={onDelete} readOnly={readOnly} />)
           )}
@@ -65,8 +66,6 @@ function TaskRow({ task, today, onToggle, onDelete, readOnly }: { task: Task; to
             {task.tag}
           </Badge>
           <Badge variant="outline" className="text-xs">
-            {/* П.6 этапа 12: точки приоритетов нейтральные — красным остаются только
-                «Просрочено» и дата просрочки */}
             <span className="size-1.5 rounded-full bg-muted-foreground" aria-hidden />
             {pri.label}
           </Badge>
@@ -104,9 +103,7 @@ export function TaskCheck({ task, onToggle }: { task: Task; onToggle: (task: Tas
       aria-label={task.done ? "Вернуть в работу" : "Готово"}
       aria-pressed={task.done}
       className={cn(
-        /* Этап 3: 24×24 (было 20×20) — цель нажатия ≥24px (axe target-size). */
         "mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded-full border",
-        /* П.6 этапа 12: отметка выполненной нейтральная (акцент — только основная кнопка) */
         task.done ? "border-muted-foreground bg-muted-foreground text-background" : "border-border text-transparent hover:border-muted-foreground"
       )}
       data-testid="tasks-toggle"
