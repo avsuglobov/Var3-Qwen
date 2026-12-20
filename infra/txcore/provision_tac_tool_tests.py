@@ -217,6 +217,58 @@ def check_tool_behaviour(dsn, label, checks, work):
     checks.add(f"{label} PB-21..27 concurrent protocol hygiene",
                True, concurrent_hyg)
 
+    # PB-22: N>=4 simultaneous cooperative starts; exactly one winner.
+    with psycopg.connect(dsn, autocommit=True) as conn:
+        retire_all(conn)
+    n_ids = [month_key("test", 120 + i) for i in range(4)]
+    n_procs = [subprocess.Popen(command_for(kid), stdout=subprocess.PIPE,
+                                stderr=subprocess.PIPE, text=True, cwd=str(HERE))
+               for kid in n_ids]
+    n_outputs = [proc.communicate(timeout=90) for proc in n_procs]
+    n_codes = sorted(proc.returncode for proc in n_procs)
+    with psycopg.connect(dsn, autocommit=True) as conn:
+        n_count = active_count(conn)
+        n_locks = conn.execute(
+            "SELECT count(*) FROM pg_locks WHERE classid=%s",
+            (tool.LOCK_CLASSID,)).fetchone()[0]
+        n_key_ids = [row[0] for row in conn.execute(
+            "SELECT key_id FROM app.actor_context_keys WHERE enabled AND retired_at IS NULL"
+        ).fetchall()]
+        retire_all(conn)
+    checks.add(f"{label} PB-22 N=4 cooperative starts",
+               ([0, 1, 1, 1], 1, 0, 1),
+               (n_codes, n_count, n_locks, len(n_key_ids)))
+    checks.add(f"{label} PB-22 N=4 protocol hygiene",
+               True, all(not re.search(r"\\b[0-9a-fA-F]{64}\\b", out + err)
+                         for out, err in n_outputs))
+
+    # PB-23: concurrent starts while one active key already exists all fail.
+    existing_id = month_key("test", 124)
+    existing = run_tool(dsn, "test", existing_id, keyring)
+    existing_procs = [subprocess.Popen(command_for(month_key("test", 130 + i)),
+                                       stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                       text=True, cwd=str(HERE)) for i in range(4)]
+    existing_outputs = [proc.communicate(timeout=90) for proc in existing_procs]
+    existing_codes = sorted(proc.returncode for proc in existing_procs)
+    with psycopg.connect(dsn, autocommit=True) as conn:
+        existing_count = active_count(conn)
+        existing_ids = [row[0] for row in conn.execute(
+            "SELECT key_id FROM app.actor_context_keys WHERE enabled AND retired_at IS NULL"
+        ).fetchall()]
+        existing_locks = conn.execute(
+            "SELECT count(*) FROM pg_locks WHERE classid=%s",
+            (tool.LOCK_CLASSID,)).fetchone()[0]
+        retire_all(conn)
+    checks.add(f"{label} PB-23 N=4 starts with existing active key",
+               (0, [1, 1, 1, 1], 1, 1, 0),
+               (existing.returncode, existing_codes, existing_count,
+                len(existing_ids), existing_locks))
+    checks.add(f"{label} PB-23 protocol hygiene",
+               True, all(not re.search(r"\\b[0-9a-fA-F]{64}\\b", out + err)
+                         for out, err in existing_outputs))
+    keyring.unlink(missing_ok=True)
+    Path(str(keyring) + ".tool.lock").unlink(missing_ok=True)
+
     # PB-39 phase 0: force a direct adapter INSERT after the tool's
     # adapter transaction commits but before its post-guard runs.
     with psycopg.connect(dsn, autocommit=True) as conn:
