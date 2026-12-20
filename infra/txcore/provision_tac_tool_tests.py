@@ -1737,9 +1737,6 @@ def main(argv=None):
     if not os.path.isabs(args.expected_data_root):
         print("FAIL: expected-data-root must be absolute", file=sys.stderr)
         return 2
-    if args.evidence_dir and not os.path.isabs(os.path.abspath(args.evidence_dir)):
-        print("FAIL: evidence-dir path is invalid", file=sys.stderr)
-        return 2
     evidence_dir = Path(args.evidence_dir).resolve() if args.evidence_dir else Path(args.expected_data_root).resolve()
     evidence_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
     checks = Checks()
