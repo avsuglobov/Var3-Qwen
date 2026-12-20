@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths-ignore:
       - "web/**"
+    paths-ignore:
+      - "web/**"
   push:
     branches:
       - "security/**"
