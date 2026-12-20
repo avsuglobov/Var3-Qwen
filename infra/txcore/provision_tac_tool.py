@@ -816,7 +816,7 @@ def build_parser() -> argparse.ArgumentParser:
         description="W-2.1.1b TAC provisioning tool (dev/test only)",
         allow_abbrev=False,
     )
-    parser.add_argument("--env", required=True, choices=("dev", "test"))
+    parser.add_argument("--env", required=True, help="environment (only dev/test are authorized)")
     parser.add_argument("--dsn", default=os.environ.get("TX_PROVISION_DSN"), help="dev/test provisioning DSN (default: TX_PROVISION_DSN)")
     parser.add_argument("--key-id", default=None, help="optional explicit key_id; provision mode may allocate the next free suffix")
     parser.add_argument("--max-ttl", type=int, default=DEFAULT_TTL_SECONDS)
@@ -838,7 +838,12 @@ def main(argv: Optional[list[str]] = None) -> int:
         timeouts = timeout_config_from_args(args)
         validate_tool_arguments(args)
     except ToolError as exc:
-        parser.error(str(exc))
+        print(
+            f"[provision-tac-tool] result=FAILED reason={exc}",
+            file=__import__("sys").stderr,
+            flush=True,
+        )
+        return 1
     if args.rotate or args.revoke:
         parser.exit(2, "not implemented in W-2.1.1b; scheduled for W-2.1.1d\n")
     try:
