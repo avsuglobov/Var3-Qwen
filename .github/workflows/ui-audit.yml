@@ -11,6 +11,10 @@ on:
     paths:
       - "web/app/**"
       - "web/components/**"
+      - "web/styles/**"
+      - "web/tests/**"
+      - "web/tailwind.config.*"
+      - "web/postcss.config.*"
       - "web/lib/i18n/**"
       - "web/lib/nav*.ts"
       - "web/lib/config.ts"
