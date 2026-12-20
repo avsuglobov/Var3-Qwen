@@ -273,13 +273,18 @@ def check_tool_behaviour(dsn, label, checks, work):
             and "PASS: Node keyring signature accepted by app.fn_actor_establish"
             in integration.stdout
         )
-        # Surface only a bounded, redacted first-line diagnostic. Never emit
-        # connection strings, keyring paths, signatures, or captured payloads.
+        # Surface bounded, redacted diagnostics from the end of stderr/stdout.
+        # Node may print an ExperimentalWarning before the actionable exception.
+        # Never emit connection strings, keyring paths, signatures, or payloads.
         diagnostic_source = integration.stderr or integration.stdout
-        diagnostic = next(
-            (line.strip() for line in diagnostic_source.splitlines() if line.strip()),
-            "no diagnostic output",
-        )[:500]
+        diagnostic_lines = [
+            line.strip() for line in diagnostic_source.splitlines()
+            if line.strip()
+            and "ExperimentalWarning" not in line
+            and "Type Stripping is an experimental feature" not in line
+        ]
+        diagnostic = " | ".join(diagnostic_lines[-3:]) or "no diagnostic output"
+        diagnostic = diagnostic[:700]
         diagnostic = re.sub(r"(?i)postgres(?:ql)?://\S+", "[redacted-dsn]", diagnostic)
         diagnostic = diagnostic.replace(str(keyring.resolve()), "[redacted-keyring-path]")
         diagnostic = re.sub(r"(?i)\b[0-9a-f]{64,}\b", "[redacted-hex]", diagnostic)
