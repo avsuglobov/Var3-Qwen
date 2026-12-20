@@ -65,6 +65,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22.12"
+      - name: Install Node dependencies for W-2.1.1c integration
+        run: npm ci --prefix web
       - name: Install psycopg
         run: python -m pip install "psycopg[binary]"
       - name: Configure PostgreSQL PGDG repository
