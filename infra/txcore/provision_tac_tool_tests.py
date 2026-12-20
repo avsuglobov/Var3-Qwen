@@ -124,14 +124,14 @@ def check_tool_behaviour(dsn, label, checks, work):
                initial_journal, journal)
 
     # Validate mode checks and DB metadata only; the secret is not printed.
-    p = run_tool(dsn, "test", keyring=keyring, *("--validate",))
+    p = run_tool(dsn, "test", None, keyring, "--validate")
     checks.add(f"{label} validate existing keyring", 0, p.returncode)
     checks.add(f"{label} validate does not print secret",
                True, not re.search(r"\b[0-9a-fA-F]{64}\b", p.stdout + p.stderr))
 
     # Dry-run is read-only and does not alter the delivered file.
     before = keyring.read_bytes()
-    p = run_tool(dsn, "test", keyring=keyring, *("--dry-run",))
+    p = run_tool(dsn, "test", None, keyring, "--dry-run")
     checks.add(f"{label} dry-run exit", 0, p.returncode)
     checks.add(f"{label} dry-run leaves keyring byte-identical",
                before, keyring.read_bytes())
