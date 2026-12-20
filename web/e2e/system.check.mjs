@@ -601,7 +601,7 @@ async function main() {
     await page.waitForFunction(() => document.querySelector("[data-testid=nav-profile]")?.innerText.includes("Наблюдатель"), null, { timeout: 8000 });
     const diag = {
       profile: (await page.locator("[data-testid=nav-profile]").innerText()).replace(/\n/g, " | ").slice(0, 80),
-      topbarStatus: await page.locator("[data-testid=topbar-status]").count(),
+      topbarStatus: await page.locator("[data-testid=channels-dot]").count(),
       pills: await page.locator("[data-testid=nav-pill]").evaluateAll((els) => els.map((e) => e.closest("[data-testid=nav-item]")?.getAttribute("data-nav-id") + "=" + e.textContent))
     };
     // коллекции для счётчиков доезжают после auth-запроса: ждём отрисовки сайдбара по данным,
@@ -724,7 +724,7 @@ async function main() {
     });
     await page.goto(BASE + "/dialogs", { waitUntil: "domcontentloaded" });
     await page.waitForSelector("[data-testid=inbox-pane-list]", { timeout: 10000 });
-    check("UI-13: пока роль загружается, кнопка «Создать» скрыта", (await page.locator("[data-testid=nav-create]").count()) === 0);
+    check("UI-13: пока роль загружается, кнопка «Создать» и индикатор каналов скрыты", (await page.locator("[data-testid=nav-create]").count()) === 0 && (await page.locator("[data-testid=channels-dot]").count()) === 0);
     await page.locator('[data-testid=inbox-chip][data-source=mail]').click();
     await page.waitForSelector("[data-testid=mail-item]", { timeout: 8000 });
     await page.locator("[data-testid=mail-item]").first().click();
