@@ -20,6 +20,8 @@ name: W-1 Database Foundation (PG16/PG17)
 on:
   pull_request:
     branches: [main]
+    paths-ignore:
+      - "web/**"
   push:
     branches:
       - "implementation/**"
