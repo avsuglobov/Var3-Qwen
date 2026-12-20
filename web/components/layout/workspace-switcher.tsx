@@ -2,18 +2,22 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger
+} from "@/components/ui/dropdown-menu";
 
-/**
- * Переключатель workspace (Промпт 1.1 — Этап 1, Шаг 1/3): селектор в нижнем блоке сайдбара.
- * Данные — GET /api/workspaces (membership пользователя + активный workspace сессии);
- * переключение — POST /api/workspaces/switch { workspaceId }, после которого страница
- * перезагружается: все REST-запросы нового экрана уходят в данные выбранного арендатора
- * (guardApi ставит контекст workspace из сессии). «Компания по умолчанию» — default-режим
- * совместимости (данные без суффикса workspace). Создание — POST /api/workspaces (только admin).
- */
 interface WorkspaceRow {
   id: string;
   name: string;
+}
+
+export function workspaceSwitchErrorMessage(message?: string): string {
+  return message?.trim() || "Не удалось переключить компанию. Попробуйте ещё раз.";
 }
 
 export function WorkspaceSwitcher({ collapsed = false }: { collapsed?: boolean }) {
@@ -21,6 +25,7 @@ export function WorkspaceSwitcher({ collapsed = false }: { collapsed?: boolean }
   const [active, setActive] = useState<string>("");
   const [busy, setBusy] = useState(false);
   const [canCreate, setCanCreate] = useState(false);
+  const [switchError, setSwitchError] = useState<string | null>(null);
 
   const load = useCallback(async (): Promise<void> => {
     try {
@@ -30,7 +35,7 @@ export function WorkspaceSwitcher({ collapsed = false }: { collapsed?: boolean }
       setRows(data.workspaces ?? []);
       setActive(data.activeWorkspaceId ?? "");
     } catch {
-      /* переключатель не критичен: сеть моргнула — оставляем прошлые значения */
+      /* Сохраняем последние успешно загруженные значения при временной ошибке сети. */
     }
   }, []);
 
@@ -45,13 +50,21 @@ export function WorkspaceSwitcher({ collapsed = false }: { collapsed?: boolean }
   const switchTo = async (workspaceId: string): Promise<void> => {
     if (busy || workspaceId === active) return;
     setBusy(true);
+    setSwitchError(null);
     try {
       const res = await fetch("/api/workspaces/switch", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ workspaceId })
       });
-      if (res.ok) window.location.reload();
+      if (res.ok) {
+        window.location.reload();
+        return;
+      }
+      const data = (await res.json().catch(() => null)) as { message?: string } | null;
+      setSwitchError(workspaceSwitchErrorMessage(data?.message));
+    } catch {
+      setSwitchError(workspaceSwitchErrorMessage());
     } finally {
       setBusy(false);
     }
@@ -94,23 +107,37 @@ export function WorkspaceSwitcher({ collapsed = false }: { collapsed?: boolean }
             data-testid="nav-workspaces-select"
           >
             <option value="">Компания по умолчанию</option>
-            {rows.map((w) => (
-              <option key={w.id} value={w.id}>
-                {w.name}
-              </option>
-            ))}
+            {rows.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
           </select>
         </label>
       ) : (
-        <button
-          type="button"
-          className="flex h-8 w-full items-center justify-center rounded-chip border border-border text-xs"
-          onClick={() => void switchTo(rows[0]?.id ?? "")}
-          aria-label="Переключить компанию"
-        >
-          ⇄
-        </button>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              className="flex h-8 w-full items-center justify-center rounded-chip border border-border text-xs disabled:opacity-50"
+              disabled={busy}
+              aria-label="Выбрать компанию"
+              title="Выбрать компанию"
+              data-testid="nav-workspaces-collapsed-trigger"
+            >
+              ⇄
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent side="right" align="end">
+            <DropdownMenuLabel>Компания</DropdownMenuLabel>
+            <DropdownMenuRadioGroup value={active} onValueChange={(value) => void switchTo(value)}>
+              <DropdownMenuRadioItem value="">Компания по умолчанию</DropdownMenuRadioItem>
+              {rows.map((w) => (
+                <DropdownMenuRadioItem key={w.id} value={w.id}>{w.name}</DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
       )}
+      {switchError ? (
+        <p role="alert" className="mt-2 text-xs text-destructive" data-testid="nav-workspaces-error">{switchError}</p>
+      ) : null}
       {canCreate && !collapsed ? (
         <button
           type="button"
