@@ -241,6 +241,9 @@ def probe_delivery(path: Path) -> None:
     fd = None
     try:
         fd = os.open(source, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        probe_stat = os.fstat(fd)
+        if stat.S_IMODE(probe_stat.st_mode) != 0o600 or probe_stat.st_uid != os.getuid():
+            raise ToolError("tool-preflight", "delivery probe mode/owner mismatch")
         os.write(fd, secrets.token_bytes(16))
         os.fsync(fd)
         os.close(fd)
@@ -448,6 +451,7 @@ def main(argv=None) -> int:
                 probe_delivery(path)
             else:
                 recovery = recover_delivery(path)
+                probe_delivery(path)
         else:
             recovery = "not-applicable"
         db_user, pg_version, _db_oid, enabled = database_metadata(args.dsn)
