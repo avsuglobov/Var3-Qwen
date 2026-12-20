@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { isAuthReadOnly } from "@/lib/selectors/auth-ui";
 import type { AuthStatus } from "@/lib/api/hooks";
 
-const status = (mode: AuthStatus["mode"], role: AuthStatus["user"] extends infer U ? (U extends { role: infer R } ? R : never) : never): AuthStatus => ({
+const status = (mode: AuthStatus["mode"], role: "admin" | "manager" | "viewer" | null): AuthStatus => ({
   mode,
   unlocked: true,
   user: role ? { login: "test", role } : null
