@@ -21,7 +21,20 @@ on:
   pull_request:
     branches: [main]
     paths-ignore:
-      - "web/**"
+      - "web/components/**"
+      - "web/styles/**"
+      - "web/app/(app)/**"
+      - "web/app/layout.tsx"
+      - "web/app/page.tsx"
+      - "web/app/not-found.tsx"
+      - "web/app/icon.svg"
+      - "web/lib/i18n/**"
+      - "web/lib/nav*.ts"
+      - "web/scripts/audit-*"
+      - "web/tests/tokens.test.ts"
+      - "web/tests/overview-selectors.test.ts"
+      - "web/tailwind.config.*"
+      - "web/postcss.config.*"
   push:
     branches:
       - "implementation/**"
