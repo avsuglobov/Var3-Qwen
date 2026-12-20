@@ -457,6 +457,118 @@ except Exception as exc:
         dest.unlink(missing_ok=True)
         Path(str(dest) + ".tool.lock").unlink(missing_ok=True)
 
+    # PB-24: terminate the provisioning backend after the adapter commit.
+    # PostgreSQL must release the session advisory lock when the process dies.
+    crash_id = month_key("test", 170)
+    crash_ready = keyring_dir / "pb24-backend-ready"
+    crash_code = r"""
+import pathlib, sys, time
+sys.path.insert(0, sys.argv[1])
+import provision_tac_tool as tool
+ready = pathlib.Path(sys.argv[2])
+def pause_after_commit(dsn, key_id, secret, ttl):
+    result = tool.provision_original(dsn, key_id, secret, ttl)
+    ready.write_text("locked")
+    while True:
+        time.sleep(1)
+tool.provision_original = tool.provision
+tool.provision = pause_after_commit
+raise SystemExit(tool.main(["--env", "test", "--dsn", sys.argv[3],
+                            "--key-id", sys.argv[4]]))
+"""
+    crash = subprocess.Popen(
+        [sys.executable, "-c", crash_code, str(HERE), str(crash_ready),
+         dsn, crash_id], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        text=True, cwd=str(HERE))
+    try:
+        deadline = time.monotonic() + 30
+        while not crash_ready.exists() and time.monotonic() < deadline:
+            if crash.poll() is not None:
+                break
+            time.sleep(0.02)
+        crash_reached = crash_ready.exists() and crash.poll() is None
+        if crash.poll() is None:
+            crash.kill()
+        crash.communicate(timeout=10)
+    finally:
+        crash_ready.unlink(missing_ok=True)
+    with psycopg.connect(dsn, autocommit=True) as conn:
+        crash_count = active_count(conn)
+        crash_locks = conn.execute(
+            "SELECT count(*) FROM pg_locks WHERE classid=%s",
+            (tool.LOCK_CLASSID,)).fetchone()[0]
+        retire_all(conn)
+    crash_retry_id = month_key("test", 171)
+    crash_retry = run_tool(dsn, "test", crash_retry_id)
+    with psycopg.connect(dsn, autocommit=True) as conn:
+        crash_retry_count = active_count(conn)
+        crash_retry_locks = conn.execute(
+            "SELECT count(*) FROM pg_locks WHERE classid=%s",
+            (tool.LOCK_CLASSID,)).fetchone()[0]
+        retire_all(conn)
+    checks.add(f"{label} PB-24 killed backend releases lock and retry succeeds",
+               (True, 1, 0, 0, 1, 0),
+               (crash_reached, crash_count, crash_locks,
+                crash_retry.returncode, crash_retry_count, crash_retry_locks))
+
+    # PB-27: an operation waiting on a held session lock proceeds after the
+    # lock-owning backend is terminated by the operating system.
+    holder_ready = keyring_dir / "pb27-holder-ready"
+    holder_code = r"""
+import pathlib, sys, time, psycopg
+dsn, ready, classid = sys.argv[1], pathlib.Path(sys.argv[2]), int(sys.argv[3])
+with psycopg.connect(dsn, autocommit=True) as conn:
+    oid = conn.execute("SELECT oid FROM pg_database WHERE datname=current_database()").fetchone()[0]
+    conn.execute("SELECT pg_advisory_lock(%s, %s)", (classid, oid))
+    ready.write_text("locked")
+    while True:
+        time.sleep(1)
+"""
+    holder = subprocess.Popen(
+        [sys.executable, "-c", holder_code, dsn, str(holder_ready),
+         str(tool.LOCK_CLASSID)], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        text=True, cwd=str(HERE))
+    waiting_id = month_key("test", 172)
+    waiting = None
+    try:
+        deadline = time.monotonic() + 30
+        while not holder_ready.exists() and time.monotonic() < deadline:
+            if holder.poll() is not None:
+                break
+            time.sleep(0.02)
+        holder_started = holder_ready.exists() and holder.poll() is None
+        if holder_started:
+            waiting = subprocess.Popen(command_for(waiting_id),
+                                        stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                        text=True, cwd=str(HERE))
+            time.sleep(0.5)
+            waiting_was_blocked = waiting.poll() is None
+            holder.kill()
+            holder.communicate(timeout=10)
+            waiting_out, waiting_err = waiting.communicate(timeout=90)
+        else:
+            waiting_was_blocked = False
+            waiting_out, waiting_err = "", ""
+    finally:
+        if holder.poll() is None:
+            holder.kill()
+        holder.communicate()
+        if waiting is not None and waiting.poll() is None:
+            waiting.kill()
+            waiting.communicate()
+        holder_ready.unlink(missing_ok=True)
+    with psycopg.connect(dsn, autocommit=True) as conn:
+        waiting_count = active_count(conn)
+        waiting_locks = conn.execute(
+            "SELECT count(*) FROM pg_locks WHERE classid=%s",
+            (tool.LOCK_CLASSID,)).fetchone()[0]
+        retire_all(conn)
+    checks.add(f"{label} PB-27 waiter proceeds after lock backend termination",
+               (True, True, 0, 1, 0),
+               (holder_started, waiting_was_blocked,
+                waiting.returncode if waiting is not None else None,
+                waiting_count, waiting_locks))
+
     # PB-39 phase 0: force a direct adapter INSERT after the tool's
     # adapter transaction commits but before its post-guard runs.
     with psycopg.connect(dsn, autocommit=True) as conn:
