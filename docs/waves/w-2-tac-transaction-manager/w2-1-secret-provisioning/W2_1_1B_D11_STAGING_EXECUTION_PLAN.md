@@ -1,4 +1,4 @@
-# W-2.1.1b D-11 — Isolated Staging Execution Plan
+# W-2.1.1b D-11 — PostgreSQL LOGIN-Role Staging Plan
 
 **Status:** proposed staging plan; requires owner approval and confirmation of actual staging resources.  
 **Target platform:** Linux VPS + Docker Compose (owner-confirmed 2026-12-20).  
@@ -6,28 +6,32 @@
 
 ## 1. Purpose
 
-Define prerequisites, isolation boundaries, execution sequence, evidence requirements, and acceptance criteria for future W-2 staging validation on PostgreSQL 16 and PostgreSQL 17.
+Define prerequisites, isolation boundaries, execution sequence, evidence requirements, and acceptance criteria for the W-2 staging workstream concerning the eight PostgreSQL LOGIN-role credentials and their least-privilege grants on PostgreSQL 16 and PostgreSQL 17.
 
-Existing ephemeral CI PostgreSQL jobs are useful evidence for the tests they actually run. They are not, by themselves, proof that dedicated staging VPS resources, staging credentials, the full TAC runtime, or an operational keyring delivery process exist.
+D-11 is the **PostgreSQL LOGIN-role credential/staging contour**. It is not the TAC signing-keyring delivery plan. TAC keyring delivery, mount behavior, runtime loading, rotation, and recovery are governed separately by OD-05. The two workstreams have different secrets, principals, acceptance criteria, and authorization gates.
+
+Existing ephemeral CI PostgreSQL jobs are evidence only for the tests they actually run. They do not prove that dedicated staging resources, staging credentials, or operational acceptance exist.
 
 ## 2. Scope and exclusions
 
-In scope for this plan:
-- readiness assessment of two isolated PostgreSQL test environments;
-- role and credential inventory;
-- synthetic/staging-only TAC key material;
-- validation of the approved keyring delivery design;
-- controlled execution of explicitly approved test cases;
-- evidence collection and cleanup.
+In scope:
+- readiness assessment of two isolated PostgreSQL environments, one PG16 and one PG17;
+- authoritative inventory of the eight required PostgreSQL LOGIN roles;
+- approved role attributes and least-privilege grants;
+- unique, environment-specific staging credentials for those roles;
+- separation of provisioning, delivery, runtime, DBA, CI, and review responsibilities;
+- controlled execution of explicitly approved role/credential and database-security tests;
+- evidence collection, credential rotation/retirement, and cleanup.
 
 Out of scope:
-- production deployment or production database access;
-- live customer data;
-- use of production credentials or production key material;
-- corrective SQL wave or mutating OFQ-1 executor;
-- W-2.1.1b/c/d/e implementation without separate authorization;
-- treating CI success as staging acceptance;
+- TAC signing key generation, provisioning, keyring files, keyring mounts, runtime key loading, TAC rotation/revocation, and OD-05 acceptance;
+- W-2.1.1b provisioning-tool implementation or acceptance PB-01…PB-49;
+- corrective SQL wave OFQ-1(b) implementation itself or execution of PB-50…PB-62 as part of D-11;
+- mutating OFQ-1 executor or journal bootstrap;
+- production deployment, production database access, live customer data, or production credentials;
 - applying migrations to any shared environment.
+
+The exact eight role names, attributes, and grants must be copied from the pinned normative W-1/W-2 specifications and migration SQL. This plan intentionally does not invent role names or passwords.
 
 ## 3. Environment topology
 
@@ -39,51 +43,53 @@ Two independent environments are required:
 | Compose project/network | Unique | Unique |
 | PostgreSQL major | 16 | 17 |
 | Database and data volume | Dedicated | Dedicated |
-| DB credentials | Unique, environment-specific | Unique, environment-specific |
-| TAC test keyring | Unique, staging-only | Unique, staging-only |
-| App runtime identity | Verified UID/GID | Verified UID/GID |
-| Host secret directory | Separate | Separate |
+| LOGIN-role credentials | Unique, environment-specific | Unique, environment-specific |
+| App/runtime identity | Verified UID/GID | Verified UID/GID |
 | Production connectivity | Denied | Denied |
 
-The environments may share a physical VPS only if the owner accepts the residual risk and the isolation assessment proves separate Compose projects, networks, volumes, credentials, keyring directories, and resource ownership. Separate hosts are preferable for stronger failure-domain isolation.
+The environments may share a physical VPS only if the owner accepts the residual risk and the isolation assessment proves separate Compose projects, networks, volumes, databases, credentials, and resource ownership. Separate hosts are preferable for stronger failure-domain isolation.
 
-The actual staging hosts and their availability have not been verified by this document. They must be recorded before execution.
+Actual staging hosts and availability have not been verified. Record them in a restricted operational record; do not publish sensitive host details or credentials in repository documentation.
 
-## 4. Identity and credential inventory
+## 4. LOGIN-role and credential inventory
 
-The W-2 staging readiness record must inventory the eight required PostgreSQL LOGIN roles referenced by the applicable W-2 staging requirements, including:
-- exact role name;
-- purpose and least-privilege grants;
+For each of the eight authoritative PostgreSQL LOGIN roles, record:
+- exact role name and normative source;
+- purpose and approved least-privilege attributes/grants;
 - environment (PG16 or PG17);
 - credential source and delivery owner;
-- rotation owner;
-- whether the role is needed for the specific test;
-- proof that it is not shared with production.
-
-The authoritative role names and grants must be taken from the pinned normative W-1/W-2 documents and migration SQL. This plan intentionally does not invent the eight role names or passwords.
+- rotation and retirement owner;
+- which approved test requires the role;
+- proof that credentials are unique to the environment and not shared with production.
 
 Requirements:
-1. Each environment has unique credentials.
-2. Credentials are not stored in Git, CI logs, command-line arguments, or unprotected artifacts.
+1. Role names, attributes, and grants must match the pinned normative specification and migration contract.
+2. Each environment has unique credentials; PG16 and PG17 must not share passwords.
 3. No production credential is copied into staging.
-4. Provisioning, delivery, runtime, and database-administration responsibilities are separated.
-5. The test runner receives only the minimum credential required for its test.
-6. Secret values are synthetic or specifically issued for staging and are never reused in production.
-7. Secret cleanup and rotation are recorded without disclosing secret values.
+4. Credentials are not stored in Git, CI logs, command-line arguments, unprotected artifacts, or ordinary environment dumps.
+5. Provisioning, credential delivery, runtime use, and database administration responsibilities are separated according to the approved principal matrix.
+6. The test runner receives only the minimum credential required for its specific test.
+7. Secret values are synthetic or specifically issued for staging and are never reused in production.
+8. Rotation, retirement, and cleanup are recorded without disclosing secret values.
 
-## 5. TAC keyring staging
+## 5. Mandatory OFQ-1 precondition gate
 
-Each staging environment must have a distinct keyring and environment binding.
+**No D-11 staging database role provisioning, credential delivery, or W-2 staging acceptance test may begin until OFQ-1 has been implemented and verified for both PostgreSQL 16 and PostgreSQL 17.**
 
-The staging keyring delivery mechanism must follow the separately reviewed OD-05 design. Before tests:
-- verify host directory and file ownership/modes;
-- verify the application runtime can read but cannot write;
-- verify no other service/container receives the mount;
-- verify the keyring is absent from image layers, Git, environment variables, argv, and logs;
-- verify runtime load/reload behavior;
-- verify that the PG16 keyring cannot be substituted into PG17 and vice versa.
+This is a mandatory owner-approved prerequisite, not a task delegated to D-11. The corrective SQL wave and any schema/index changes require their own explicit implementation authorization and must not be performed under this plan.
 
-Use only synthetic or staging-only key material. No production TAC signing key may be used.
+The gate must have reproducible evidence for each target PostgreSQL major version demonstrating:
+1. the approved OFQ-1 database-level invariant is present and valid;
+2. the target partial unique index has the exact approved predicate for active TAC keys (enabled = true AND retired_at IS NULL);
+3. pre-existing duplicate active keys were checked and handled only through the separately approved procedure before index creation;
+4. attempts through every identified alternative key-creation/write path cannot bypass the invariant;
+5. the approved OFQ-1 corrective-wave acceptance evidence (including the applicable PB-50…PB-62 criteria or their explicitly approved successor) is complete for PG16 and PG17;
+6. the evidence is bound to the exact source commit, migration checksums, database versions, and test artifacts;
+7. independent review and the required owner decision are recorded.
+
+A CI success badge, design-level test, document statement, or unverified claim that the migration was applied is not sufficient. Missing, stale, or contradictory evidence means **BLOCKED**. PB-50…PB-62 belong to the separate OFQ-1(b) corrective SQL wave; they are not reclassified as W-2.1.1b tests.
+
+Permitted before this gate passes: documentation review and non-mutating inventory of proposed staging resources. Not permitted: staging database mutations, role/credential provisioning, W-2 staging tests, or any shared-environment operation.
 
 ## 6. Execution gates
 
@@ -93,73 +99,74 @@ Execution proceeds only after all applicable gates are explicitly satisfied:
 |---|---|---|
 | G0 — Owner scope | Written authorization naming exact tests, environments, branch/commit, and allowed operations | Stop |
 | G1 — Baseline | Pinned commit SHA, file/blob manifest, migration checksums | Stop on mismatch |
-| G2 — Isolation | Network, volume, database, credential, and keyring separation evidence | Stop |
-| G3 — Identity | Role inventory, grants, UID/GID, principal separation | Stop |
-| G4 — Readiness | PostgreSQL health, backups/snapshots if applicable, cleanup plan | Stop |
-| G5 — Test authorization | Explicitly approved test matrix and execution identity | Stop |
-| G6 — Evidence | Reproducible logs/results with secret-hygiene checks | Acceptance blocked |
-| G7 — Cleanup | Evidence that temporary resources and credentials were safely removed/retired | Acceptance blocked |
+| G2 — OFQ-1 | Mandatory evidence in §5 for both PG16 and PG17, independently reviewed and owner-accepted | Stop; BLOCKED |
+| G3 — Isolation | Network, volume, database, and credential separation evidence | Stop |
+| G4 — Identity | Eight-role inventory, grants, UID/GID, and principal separation | Stop |
+| G5 — Readiness | PostgreSQL health, backups/snapshots if applicable, cleanup plan | Stop |
+| G6 — Test authorization | Explicitly approved D-11 test matrix and execution identity | Stop |
+| G7 — Evidence | Reproducible logs/results with secret-hygiene checks | Acceptance blocked |
+| G8 — Cleanup | Evidence that temporary resources and credentials were safely removed/retired | Acceptance blocked |
 
-No gate is considered passed merely because a workflow completed successfully. The evidence must support the specific gate.
+No gate is considered passed merely because a workflow completed successfully. Evidence must support the specific gate.
 
 ## 7. Proposed execution sequence
 
-1. **Inventory:** record actual VPS/VM identifiers in the restricted operational record, Compose version, OS, filesystem, network, volume, and PostgreSQL versions. Do not put sensitive host details or credentials in public repository documentation.
-2. **Pin baseline:** record exact source commit and relevant migration checksums.
-3. **Prepare isolation:** create separate Compose projects, networks, data volumes, and host secret directories for PG16 and PG17.
-4. **Prepare identities:** provision only approved test roles with least privilege and distinct credentials.
-5. **Prepare test keyrings:** create distinct staging keyrings and verify OD-05 file/mount requirements.
-6. **Preflight:** verify the expected database identity, PostgreSQL major version, role grants, and environment marker.
-7. **Execute authorized tests:** run only the explicitly approved matrix. Record each test as PASS, FAIL, BLOCKED, or NOT RUN with evidence.
-8. **Negative tests:** attempt prohibited access, cross-environment substitution, wrong identity, missing key, invalid keyring, and recovery failure scenarios.
-9. **Evidence review:** verify logs and artifacts contain no secret values, prohibited fingerprints, or unrelated environment data.
-10. **Cleanup:** remove ephemeral resources and retire staging credentials/key material according to the approved retention policy.
+1. **Non-mutating inventory:** record actual VPS/VM identifiers in the restricted operational record, Compose version, OS, filesystem, network, volume, and PostgreSQL versions.
+2. **Pin baseline:** record exact source commit, normative role/grant sources, and relevant migration checksums.
+3. **Prepare isolation:** after the applicable authorization, create separate Compose projects, networks, data volumes, and databases for PG16 and PG17.
+4. **Verify OFQ-1 gate:** independently verify and record every item in §5 before role/credential changes or D-11 tests.
+5. **Prepare identities:** provision only the eight approved test roles with exact approved attributes/grants and distinct credentials.
+6. **Preflight:** verify expected database identity, PostgreSQL major version, role attributes/grants, and environment marker.
+7. **Execute authorized tests:** run only the explicitly approved D-11 matrix. Record each test as PASS, FAIL, BLOCKED, or NOT RUN with evidence.
+8. **Negative tests:** attempt prohibited privilege escalation, cross-environment credential substitution, unauthorized role use, and access outside approved grants.
+9. **Evidence review:** verify logs and artifacts contain no secret values or unrelated environment data.
+10. **Cleanup:** retire ephemeral resources and staging credentials according to the approved retention policy.
 11. **Independent acceptance:** have a reviewer who did not implement the tested component assess the evidence and residual risks.
 
 ## 8. Required test groups
 
-The exact test IDs must be mapped to the approved W-2.1.0 and W-2.1.1b acceptance matrices. At minimum:
+Exact test IDs must be mapped to the approved W-1/W-2 role and database-security acceptance matrices. At minimum:
 
 ### 8.1 Platform and isolation
 - PG16 and PG17 are independently identified.
 - Staging app can connect only to its intended database.
 - Cross-environment network and credential substitution are denied.
-- Volumes and keyring directories are not shared unintentionally.
+- Databases, volumes, and credentials are not shared unintentionally.
 - No production endpoint or credential is reachable from the test runner.
 
-### 8.2 PostgreSQL roles and security
-- Expected LOGIN roles exist with exact approved attributes.
+### 8.2 PostgreSQL LOGIN roles and security
+- Exactly the expected eight LOGIN roles exist with approved attributes.
+- Grants match the pinned least-privilege contract.
 - Runtime roles do not have SUPERUSER, CREATEROLE, CREATEDB, REPLICATION, or BYPASSRLS unless a specifically reviewed exception applies.
 - SECURITY DEFINER ownership, fixed search_path, and EXECUTE ACLs match the pinned migration contract.
 - RLS behavior is tested for allowed, denied, and revoked membership cases.
 - Session/actor context cannot be substituted or replayed across connections or environments.
 
-### 8.3 Keyring delivery and recovery
-- Read-only mount and runtime file access are verified.
-- Invalid ownership, permissions, schema, environment binding, or key state are rejected.
-- Interrupted publication preserves a known-good version.
-- Runtime reload and rotation behavior are verified.
-- Rollback and recovery are exercised using staging-only material.
+### 8.3 Credential lifecycle and hygiene
+- PG16 and PG17 credentials are distinct and environment-bound.
+- Unauthorized principals cannot retrieve or replace credentials.
+- Rotation and retirement follow the approved procedure.
+- Interrupted delivery or cleanup does not leave an untracked usable credential.
+- Logs, argv, environment dumps, and artifacts contain no credential values.
 
-### 8.4 TAC and transaction lifecycle
-- Only implemented and authorized runtime paths are tested.
-- Approval, attempt binding, nonce reservation, target identity, audit acknowledgement, cursor recovery, execution hold, and uncertain commit outcomes are tested end-to-end where adapters exist.
+### 8.4 TAC and transaction lifecycle boundary
+- D-11 does not claim to validate TAC keyring delivery or the complete TAC runtime.
+- Any TAC runtime checks are performed only under their own approved scope and after the applicable OFQ-1 gate.
 - Missing production adapters are marked BLOCKED/NOT IMPLEMENTED, not simulated as PASS.
 - No test invokes a mutating production executor.
 
 ## 9. Evidence package
 
-For each PG version, preserve:
-- pinned source commit SHA and manifest;
-- Compose and image identifiers (without secret interpolation values);
+For each PostgreSQL version, preserve:
+- pinned source commit SHA and file/blob manifest;
+- Compose and image identifiers without secret interpolation values;
 - PostgreSQL server version and environment identity;
-- role/grant inventory with sensitive fields redacted;
+- eight-role inventory and grant evidence with sensitive fields redacted;
 - test IDs, command identity, timestamps, status, and safe output;
-- relevant database catalog evidence;
-- keyring permission/ownership evidence without key contents or reusable fingerprints;
-- fault-injection and recovery outcomes;
+- relevant database catalog evidence, including OFQ-1 gate evidence;
 - secret-hygiene scan result;
-- cleanup result and outstanding residual resources.
+- cleanup result and outstanding residual resources;
+- independent review and owner acceptance records.
 
 Evidence must distinguish:
 - **CI:** automated ephemeral workflow;
@@ -167,13 +174,13 @@ Evidence must distinguish:
 - **STAGING ACCEPTANCE:** test on the dedicated staging contour;
 - **OPERATIONAL VERIFICATION:** evidence from a real controlled operational process.
 
-These categories are not interchangeable. Archive digests should be checked against downloaded artifacts where applicable. A GitHub artifact digest alone does not establish that the extracted contents were independently inspected.
+These categories are not interchangeable. An artifact digest alone does not establish that extracted contents were independently inspected.
 
 ## 10. PASS / FAIL / BLOCKED / NOT RUN
 
 - **PASS:** exact acceptance criteria met and supporting evidence retained.
 - **FAIL:** test executed and a required assertion failed.
-- **BLOCKED:** test could not be meaningfully executed because a required runtime, adapter, environment, or prerequisite is absent.
+- **BLOCKED:** test could not meaningfully execute because a mandatory prerequisite, runtime, adapter, environment, or authorization is absent.
 - **NOT RUN:** test was not executed.
 - A blocked or not-run test must never be represented as PASS.
 - A design-level unit test does not prove a production adapter or end-to-end runtime behavior.
@@ -184,11 +191,11 @@ Stop the affected environment/test immediately if:
 - production connectivity or production credentials are detected;
 - environment identity is ambiguous;
 - baseline or migration checksum differs from the approved manifest;
+- the OFQ-1 gate in §5 is incomplete, differs between PG16/PG17, or cannot be independently evidenced;
 - an unexpected privileged role or grant is present;
-- keyring permissions, owner, or environment binding are incorrect;
-- secret material appears in logs, argv, environment dumps, or artifacts;
+- credentials appear in logs, argv, environment dumps, or artifacts;
 - isolation between PG16 and PG17 cannot be demonstrated;
-- a recovery action could overwrite the only known-good keyring;
+- a recovery action could destroy the only known-good credential set;
 - a test would perform an operation outside the exact owner authorization.
 
 ## 12. Owner authorization record
@@ -197,9 +204,10 @@ Before staging execution, record:
 - exact staging hosts/VMs or approved isolated runner identities;
 - exact Compose project names and database identities;
 - PG16/PG17 resource owners;
-- approved source commit and test matrix;
+- approved source commit and D-11 test matrix;
+- OFQ-1 evidence package and owner acceptance for both versions;
 - identities permitted to provision, deliver, execute, and review;
-- credentials/keyring lifecycle owner;
+- credential lifecycle owner;
 - allowed database operations;
 - backup/restore and cleanup responsibilities;
 - start/end window and stop authority;
@@ -211,7 +219,7 @@ This document does not authorize staging execution. Staging requires a separate 
 
 This plan does not authorize:
 - W-2.1.1b/c/d/e implementation;
-- SQL/DDL or schema changes;
+- SQL/DDL or schema changes, including OFQ-1 implementation;
 - mutating OFQ-1 execution, journal bootstrap, or corrective SQL;
 - provisioning, rotation, or revocation in shared environments;
 - staging database operations or deployment;
