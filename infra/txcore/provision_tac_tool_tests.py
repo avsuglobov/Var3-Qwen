@@ -246,7 +246,7 @@ def static_selftest():
         keydir.mkdir(mode=0o700)
         final = keydir / "selftest.json"
         key_id = month_key("test", 1)
-        secret = bytearray(b"\\x41" * 32)
+        secret = bytearray(bytes([65]) * 32)
         tool.probe_delivery(final)
         marker, had_previous = tool.deliver(final, key_id, secret, 120)
         assert marker and not had_previous
@@ -256,18 +256,20 @@ def static_selftest():
 
         # Recovery restores a valid hardlink backup over a corrupt final.
         backup = Path(str(final) + ".tool.bak")
-        os.link(final, backup)
+        backup.write_bytes(previous)
+        os.chmod(backup, 0o600)
         final.write_text("corrupt", encoding="utf-8")
         assert tool.recover_delivery(final) == "restored-backup"
         assert final.read_bytes() == previous and not backup.exists()
 
         # Recovery removes a redundant backup when final is already valid.
-        os.link(final, backup)
+        backup.write_bytes(previous)
+        os.chmod(backup, 0o600)
         assert tool.recover_delivery(final) == "removed-stale-backup"
         assert not backup.exists()
 
         # Post-publication verification failure restores the previous bytes.
-        newer = bytearray(b"\\x42" * 32)
+        newer = bytearray(bytes([66]) * 32)
         original = tool.read_keyring
         seen = {"count": 0}
         def injected(candidate):
