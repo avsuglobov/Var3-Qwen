@@ -33,7 +33,7 @@ function validateKeyId(value: unknown, expectedEnv: TacEnvironment): string {
     fail("invalid key identifier");
   }
   if (match[2] !== expectedEnv) fail("keyring environment mismatch");
-  return value;
+  return value as string;
 }
 
 function clearKeyring(): void {
