@@ -9,7 +9,11 @@ on:
   pull_request:
     branches: [main]
     paths:
-      - "web/app/**"
+      - "web/app/(app)/**"
+      - "web/app/layout.tsx"
+      - "web/app/page.tsx"
+      - "web/app/not-found.tsx"
+      - "web/app/icon.svg"
       - "web/components/**"
       - "web/styles/**"
       - "web/tests/**"
