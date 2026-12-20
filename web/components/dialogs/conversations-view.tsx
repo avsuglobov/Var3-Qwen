@@ -226,9 +226,9 @@ export function ConversationsView() {
                 </div>
               </div>
             ) : selectedEmail ? (
-              <MailDetail key={selectedEmail.id} email={selectedEmail} onBack={() => setPane("list")} />
+              <MailDetail key={selectedEmail.id} email={selectedEmail} onBack={() => setPane("list")} readOnly={readOnly} />
             ) : selectedTg ? (
-              <TelegramDetail key={selectedTg.id} message={selectedTg} onBack={() => setPane("list")} />
+              <TelegramDetail key={selectedTg.id} message={selectedTg} onBack={() => setPane("list")} readOnly={readOnly} />
             ) : selected?.source === "mail" ? (
               <MailDetailEmpty />
             ) : selected?.source === "telegram" ? (
