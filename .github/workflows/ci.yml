@@ -13,6 +13,8 @@ on:
     branches: [main]
     paths-ignore:
       - "web/**"
+    paths-ignore:
+      - "web/**"
 
 jobs:
   quality-and-tests:
