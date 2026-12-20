@@ -250,6 +250,8 @@ def validate_tool_arguments(args: argparse.Namespace) -> None:
         raise ToolError(f"max_ttl_seconds must be {MIN_TTL_SECONDS}..{MAX_TTL_SECONDS}")
     if args.key_id is not None:
         validate_key_id(args.key_id, args.env)
+    if args.keyring_path is None and args.env == "dev":
+        args.keyring_path = str(default_keyring_path("dev"))
     if args.env == "test" and not args.keyring_path:
         raise ToolError("--keyring-path is required for test environment")
     if args.keyring_path is not None and not str(args.keyring_path).strip():
