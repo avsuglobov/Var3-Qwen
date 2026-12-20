@@ -125,7 +125,7 @@ export function IntegrationsView({ initialTab }: { initialTab?: IntegrationsTab 
     return <NoAccessView section="integrations" description="Каналы и интеграции — настройка подключений" />;
   }
 
-  if (integrationsQ.isPending || profileQ.isPending) {
+  if (authQ.isPending || integrationsQ.isPending || profileQ.isPending) {
     return (
       <div className="min-w-0 space-y-6" aria-busy="true" aria-label="Загрузка интеграций">
         <Header />
