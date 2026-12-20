@@ -356,6 +356,14 @@ def check_tool_behaviour(dsn, label, checks, work):
         for i in range(len(post_secret)):
             post_secret[i] = 0
 
+    # PB-34: aggregate invariant — every pre/post-publish fault above preserves
+    # the previous usable keyring (or restores it after publication).
+    checks.add(f"{label} PB-34 previous keyring preserved across PB-28..PB-33",
+               True, all((pb28_failed, pb28_clean, pb29_failed, pb29_clean,
+                          pb30_failed, pb30_clean, pb31_failed, pb31_clean,
+                          pb32a_failed, pb32a_clean, pb32b_failed,
+                          pb32b_restored, restored)))
+
     # PB-35: a separate OS process continuously parses the final during replacement.
     reader_ready = keyring_dir / "pb35-reader.ready"
     reader_stop = keyring_dir / "pb35-reader.stop"
