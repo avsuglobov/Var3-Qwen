@@ -417,6 +417,34 @@ def check_tool_behaviour(dsn, label, checks, work):
     keyring.unlink(missing_ok=True)
     Path(str(keyring) + ".tool.lock").unlink(missing_ok=True)
 
+    # PB-08: automatic key_id follows tac-YYYYMM-test-N and is persisted.
+    auto = run_tool(dsn, "test", None, keyring)
+    auto_match = re.search(r"key_id=(tac-\\d{6}-test-\\d+)", auto.stdout)
+    with psycopg.connect(dsn, autocommit=True) as conn:
+        auto_row = conn.execute(
+            "SELECT count(*) FROM app.actor_context_keys WHERE key_id=%s AND enabled",
+            (auto_match.group(1) if auto_match else "",)).fetchone()[0]
+        retire_all(conn)
+    checks.add(f"{label} PB-08 automatic key_id format and DB row",
+               (0, True, 1),
+               (auto.returncode, bool(auto_match), auto_row))
+
+    # PB-15: rotation/revocation remain explicit W-2.1.1d stubs.
+    rotate = run_tool(dsn, "test", None, None, "--rotate")
+    revoke = run_tool(dsn, "test", None, None, "--revoke")
+    checks.add(f"{label} PB-15 rotate/revoke fail closed",
+               (2, 2), (rotate.returncode, revoke.returncode))
+
+    # PB-16: environment/key_id mismatch is rejected before DB mutation.
+    mismatch = run_tool(dsn, "test", month_key("dev", 501), None)
+    with psycopg.connect(dsn, autocommit=True) as conn:
+        mismatch_row = conn.execute(
+            "SELECT count(*) FROM app.actor_context_keys WHERE key_id=%s",
+            (month_key("dev", 501),)).fetchone()[0]
+        mismatch_active = active_count(conn)
+    checks.add(f"{label} PB-16 environment mismatch rejected pre-insert",
+               (1, 0, 0), (mismatch.returncode, mismatch_row, mismatch_active))
+
     # Test-only memory delivery: no keyring path is created by default.
     memory_id = month_key("test", 10)
     p = run_tool(dsn, "test", memory_id)
