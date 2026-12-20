@@ -283,8 +283,10 @@ def check_tool_behaviour(dsn, label, checks, work):
             and "ExperimentalWarning" not in line
             and "Type Stripping is an experimental feature" not in line
         ]
-        diagnostic = " | ".join(diagnostic_lines[-3:]) or "no diagnostic output"
-        diagnostic = diagnostic[:700]
+        # Keep the exception header and its first stack frames; the tail often
+        # contains only generic pg protocol frames and omits the root cause.
+        diagnostic = " | ".join(diagnostic_lines[:8]) or "no diagnostic output"
+        diagnostic = diagnostic[:1800]
         diagnostic = re.sub(r"(?i)postgres(?:ql)?://\S+", "[redacted-dsn]", diagnostic)
         diagnostic = diagnostic.replace(str(keyring.resolve()), "[redacted-keyring-path]")
         diagnostic = re.sub(r"(?i)\b[0-9a-f]{64,}\b", "[redacted-hex]", diagnostic)
