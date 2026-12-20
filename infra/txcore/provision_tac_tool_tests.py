@@ -353,6 +353,35 @@ class KeyringDeliveryTests(unittest.TestCase):
         self.assertEqual(tool._validate_keyring_file(self.final)["key_id"], "tac-202612-dev-1")
         self.assertFalse(backup.exists())
 
+    def test_recovery_rejects_invalid_backup_without_replacing_final(self):
+        backup = Path(str(self.final) + ".tool.bak")
+        self.final.write_text("invalid-final")
+        self.final.chmod(0o600)
+        backup.write_text("invalid-backup")
+        backup.chmod(0o600)
+        original_final = self.final.read_bytes()
+        original_backup = backup.read_bytes()
+        with self.assertRaisesRegex(tool.ToolError, "invalid JSON"):
+            tool.recover_delivery(self.final)
+        self.assertEqual(self.final.read_bytes(), original_final)
+        self.assertEqual(backup.read_bytes(), original_backup)
+        self.assertTrue(backup.exists())
+
+    def test_recovery_rejects_symlink_backup_without_replacing_final(self):
+        backup = Path(str(self.final) + ".tool.bak")
+        self.final.write_text("invalid-final")
+        self.final.chmod(0o600)
+        target = self.directory / "outside.json"
+        target.write_text("not-a-keyring")
+        target.chmod(0o600)
+        backup.symlink_to(target)
+        original_final = self.final.read_bytes()
+        with self.assertRaisesRegex(tool.ToolError, "regular file"):
+            tool.recover_delivery(self.final)
+        self.assertEqual(self.final.read_bytes(), original_final)
+        self.assertTrue(backup.is_symlink())
+        self.assertEqual(target.read_text(), "not-a-keyring")
+
     def test_recovery_cleans_backup_when_final_is_valid(self):
         backup = Path(str(self.final) + ".tool.bak")
         self.final.write_text('[{"key_id":"tac-202612-dev-1","secret":"' + "33" * 32 + '","max_ttl_seconds":120}]')
