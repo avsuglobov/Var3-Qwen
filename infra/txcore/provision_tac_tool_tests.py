@@ -192,12 +192,15 @@ def check_tool_behaviour(dsn, label, checks, work):
     for iteration in range(10):
         left = month_key("test", 100 + iteration * 2)
         right = month_key("test", 101 + iteration * 2)
-        def command_for(kid):
+        def command_for(kid, destination=None):
+            target = destination or keyring
             return [sys.executable, str(TOOL), "--env", "test", "--dsn", dsn,
-                    "--key-id", kid, "--keyring-path", str(keyring)]
-        pa = subprocess.Popen(command_for(left), stdout=subprocess.PIPE,
+                    "--key-id", kid, "--keyring-path", str(target)]
+        left_path = keyring_dir / (left + ".json")
+        right_path = keyring_dir / (right + ".json")
+        pa = subprocess.Popen(command_for(left, left_path), stdout=subprocess.PIPE,
                               stderr=subprocess.PIPE, text=True, cwd=str(HERE))
-        pb = subprocess.Popen(command_for(right), stdout=subprocess.PIPE,
+        pb = subprocess.Popen(command_for(right, right_path), stdout=subprocess.PIPE,
                               stderr=subprocess.PIPE, text=True, cwd=str(HERE))
         oa, ea = pa.communicate(timeout=90)
         ob, eb = pb.communicate(timeout=90)
@@ -210,6 +213,9 @@ def check_tool_behaviour(dsn, label, checks, work):
             retire_all(conn)
         pair_ok = outcomes == [0, 1] and count == 1 and lock_count == 0
         concurrent_pass = concurrent_pass and pair_ok
+        for delivered in (left_path, right_path):
+            delivered.unlink(missing_ok=True)
+            Path(str(delivered) + ".tool.lock").unlink(missing_ok=True)
         concurrent_hyg = concurrent_hyg and not re.search(
             r"\b[0-9a-fA-F]{64}\b", oa + ea + ob + eb)
     checks.add(f"{label} PB-21..27 ten concurrent tool pairs",
@@ -221,9 +227,10 @@ def check_tool_behaviour(dsn, label, checks, work):
     with psycopg.connect(dsn, autocommit=True) as conn:
         retire_all(conn)
     n_ids = [month_key("test", 120 + i) for i in range(4)]
-    n_procs = [subprocess.Popen(command_for(kid), stdout=subprocess.PIPE,
+    n_paths = [keyring_dir / (kid + ".json") for kid in n_ids]
+    n_procs = [subprocess.Popen(command_for(kid, dest), stdout=subprocess.PIPE,
                                 stderr=subprocess.PIPE, text=True, cwd=str(HERE))
-               for kid in n_ids]
+               for kid, dest in zip(n_ids, n_paths)]
     n_outputs = [proc.communicate(timeout=90) for proc in n_procs]
     n_codes = sorted(proc.returncode for proc in n_procs)
     with psycopg.connect(dsn, autocommit=True) as conn:
@@ -241,13 +248,19 @@ def check_tool_behaviour(dsn, label, checks, work):
     checks.add(f"{label} PB-22 N=4 protocol hygiene",
                True, all(not re.search(r"\b[0-9a-fA-F]{64}\b", out + err)
                          for out, err in n_outputs))
+    for dest in n_paths:
+        dest.unlink(missing_ok=True)
+        Path(str(dest) + ".tool.lock").unlink(missing_ok=True)
 
     # PB-23: concurrent starts while one active key already exists all fail.
     existing_id = month_key("test", 124)
     existing = run_tool(dsn, "test", existing_id, keyring)
-    existing_procs = [subprocess.Popen(command_for(month_key("test", 130 + i)),
+    existing_ids_to_try = [month_key("test", 130 + i) for i in range(4)]
+    existing_paths = [keyring_dir / (kid + ".json") for kid in existing_ids_to_try]
+    existing_procs = [subprocess.Popen(command_for(kid, dest),
                                        stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                       text=True, cwd=str(HERE)) for i in range(4)]
+                                       text=True, cwd=str(HERE))
+                      for kid, dest in zip(existing_ids_to_try, existing_paths)]
     existing_outputs = [proc.communicate(timeout=90) for proc in existing_procs]
     existing_codes = sorted(proc.returncode for proc in existing_procs)
     with psycopg.connect(dsn, autocommit=True) as conn:
@@ -268,6 +281,9 @@ def check_tool_behaviour(dsn, label, checks, work):
                          for out, err in existing_outputs))
     keyring.unlink(missing_ok=True)
     Path(str(keyring) + ".tool.lock").unlink(missing_ok=True)
+    for dest in existing_paths:
+        dest.unlink(missing_ok=True)
+        Path(str(dest) + ".tool.lock").unlink(missing_ok=True)
 
     # PB-39 phase 0: force a direct adapter INSERT after the tool's
     # adapter transaction commits but before its post-guard runs.
