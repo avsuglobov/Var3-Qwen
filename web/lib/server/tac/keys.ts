@@ -7,7 +7,7 @@ const MIN_SECRET_BYTES = 32;
 const MAX_SECRET_BYTES = 512;
 const MIN_TTL_SECONDS = 5;
 const MAX_TTL_SECONDS = 300;
-const KEY_ID_RE = /^tac-(20\\d{4})-(dev|test|staging|production)-(\\d{1,4})$/;
+const KEY_ID_RE = /^tac-(20\d{4})-(dev|test|staging|production)-(\d{1,4})$/;
 const ALLOWED_ENVS = new Set(["dev", "test", "staging", "production"]);
 
 export type TacEnvironment = "dev" | "test" | "staging" | "production";
@@ -19,12 +19,6 @@ interface TacKey {
   secret: Buffer;
   maxTtlSeconds: number;
 }
-interface KeyringRecord {
-  key_id: string;
-  secret: string;
-  max_ttl_seconds: number;
-}
-
 let keyring = new Map<string, TacKey>();
 
 function fail(reason: string): never {
@@ -62,7 +56,7 @@ export function loadTacKeyring(filePath: string, expectedEnv: TacEnvironment): r
   let raw: Buffer | undefined;
   const next = new Map<string, TacKey>();
   try {
-    const before = (awaitlessLstat(filePath));
+    const before = lstatSync(filePath);
     if (!before.isFile() || before.nlink !== 1) fail("keyring must be a regular file");
     if ((before.mode & 0o7777) !== 0o600 || before.uid !== process.getuid?.()) {
       fail("keyring ownership or permissions are unsafe");
@@ -118,12 +112,6 @@ export function loadTacKeyring(filePath: string, expectedEnv: TacEnvironment): r
     raw?.fill(0);
     if (fd !== undefined) closeSync(fd);
   }
-}
-
-// Kept separate so lstat failures are normalized without leaking path or OS details.
-function awaitlessLstat(filePath: string) {
-  // requireSync is intentionally avoided; import is static and the filesystem call is synchronous at startup.
-  return lstatSync(filePath);
 }
 
 import { lstatSync } from "node:fs";
