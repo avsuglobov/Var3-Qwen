@@ -799,7 +799,7 @@ raise SystemExit(tool.main(["--env", "test", "--dsn", sys.argv[3],
                 pb45_count, pb45_holder_rows, pb45_waiter_rows, pb45_locks,
                 pb45_holder_path.exists() or pb45_waiter_path.exists()))
     checks.add(f"{label} PB-45 waiter protocol hygiene", True,
-               not re.search(r"\\b[0-9a-fA-F]{64}\\b",
+               not re.search(r"\b[0-9a-fA-F]{64}\b",
                              pb45_waiter_out + pb45_waiter_err))
     for target in (pb45_holder_path, pb45_waiter_path):
         target.unlink(missing_ok=True)
@@ -1044,7 +1044,7 @@ finally:
                0, pb43_rows)
     checks.add(f"{label} PB-43 failure protocol is secret-safe", True,
                "result=FAILED" in pb43_output.getvalue()
-               and not re.search(r"\\b[0-9a-fA-F]{64}\\b", pb43_output.getvalue()))
+               and not re.search(r"\b[0-9a-fA-F]{64}\b", pb43_output.getvalue()))
     # PB-46(a): retry after a pre-COMMIT failure converges to one valid key.
     pb43_retry = run_tool(dsn, "test", pb43_id, pb43_path)
     with psycopg.connect(dsn, autocommit=True) as conn:
@@ -1115,7 +1115,7 @@ finally:
     checks.add(f"{label} PB-44 committed adapter row remains", 1, pb44_rows)
     checks.add(f"{label} PB-44 failure protocol is secret-safe", True,
                "result=FAILED" in pb44_output.getvalue()
-               and not re.search(r"\\b[0-9a-fA-F]{64}\\b", pb44_output.getvalue()))
+               and not re.search(r"\b[0-9a-fA-F]{64}\b", pb44_output.getvalue()))
     # PB-46(b): orphan state blocks retry; it must not create another key.
     pb44_retry = run_tool(dsn, "test", pb44_id, pb44_path)
     with psycopg.connect(dsn, autocommit=True) as conn:
