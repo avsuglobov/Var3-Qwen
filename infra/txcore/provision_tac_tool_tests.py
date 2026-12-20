@@ -323,6 +323,42 @@ def check_tool_behaviour(dsn, label, checks, work):
                (1, initial_journal, 0),
                (dry_run_count, dry_run_journal, dry_run_locks))
 
+    # PB-06/PB-09: unavailable DB must fail closed before any key generation,
+    # DB write, migration-journal touch, or keyring mutation.
+    unavailable_dsn = "postgresql://invalid:invalid@127.0.0.1:1/postgres?connect_timeout=1"
+    before_unavailable = keyring.read_bytes()
+    p = run_tool(unavailable_dsn, "test", None, keyring, "--dry-run")
+    checks.add(f"{label} PB-06 dry-run rejects unavailable DB",
+               (1, True, True),
+               (p.returncode, keyring.read_bytes() == before_unavailable,
+                not re.search(r"\\b[0-9a-fA-F]{64}\\b", p.stdout + p.stderr)))
+    blocked_parent = keyring_dir / "not-a-directory"
+    blocked_parent.write_text("sentinel", encoding="utf-8")
+    blocked_target = blocked_parent / "keyring.json"
+    p = run_tool(dsn, "test", None, blocked_target, "--dry-run")
+    checks.add(f"{label} PB-06 dry-run rejects unavailable delivery path",
+               (1, True), (p.returncode, blocked_parent.read_text(encoding="utf-8") == "sentinel"))
+    blocked_parent.unlink()
+
+    pb09_key_id = month_key("test", 909)
+    before_pb09 = keyring.read_bytes()
+    p = run_tool(unavailable_dsn, "test", pb09_key_id, keyring)
+    with psycopg.connect(dsn, autocommit=True) as conn:
+        pb09_rows = conn.execute(
+            "SELECT count(*) FROM app.actor_context_keys WHERE key_id=%s",
+            (pb09_key_id,)).fetchone()[0]
+        pb09_locks = conn.execute(
+            "SELECT count(*) FROM pg_locks WHERE classid=%s",
+            (tool.LOCK_CLASSID,)).fetchone()[0]
+        pb09_journal = base.journal_snapshot(conn)
+    checks.add(f"{label} PB-09 unavailable DB leaves keyring and DB unchanged",
+               (1, True, 0, initial_journal),
+               (p.returncode, keyring.read_bytes() == before_pb09,
+                pb09_rows, pb09_journal))
+    checks.add(f"{label} PB-09 unavailable DB leaves no advisory lock", 0, pb09_locks)
+    checks.add(f"{label} PB-09 safe unavailable-DB protocol",
+               True, not re.search(r"\\b[0-9a-fA-F]{64}\\b", p.stdout + p.stderr))
+
     # A second cooperative provisioning request must fail before INSERT.
     second = month_key("test", 2)
     p = run_tool(dsn, "test", second, keyring)
