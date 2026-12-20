@@ -199,7 +199,7 @@ def check_tool_behaviour(dsn, label, checks, work):
     calls = {"n": 0}
     def fail_after_publish(path):
         calls["n"] += 1
-        if calls["n"] == 3:
+        if calls["n"] == 2:
             raise ValueError("injected post-check failure")
         return original_read(path)
     try:
@@ -217,6 +217,70 @@ def check_tool_behaviour(dsn, label, checks, work):
         for buf in (old_secret, new_secret):
             for i in range(len(buf)):
                 buf[i] = 0
+
+    # PB-28: ENOSPC while writing the temporary file; previous final is untouched.
+    previous = keyring.read_bytes()
+    original_write = tool.os.write
+    def fail_tmp_write(fd, payload):
+        raise OSError(28, "injected ENOSPC")
+    try:
+        try:
+            with mock.patch.object(tool.os, "write", side_effect=fail_tmp_write):
+                tool.deliver(keyring, month_key("test", 7),
+                             bytearray(bytes([0x37]) * 32), 120)
+            pb28_failed = False
+        except tool.ToolError:
+            pb28_failed = True
+        pb28_clean = (keyring.read_bytes() == previous and
+                      not list(keyring_dir.glob(keyring.name + ".*.tmp")) and
+                      not Path(str(keyring) + ".tool.bak").exists())
+        checks.add(f"{label} PB-28 ENOSPC before publish preserves previous keyring",
+                   (True, True), (pb28_failed, pb28_clean))
+    finally:
+        pass
+
+    # PB-29: force an incorrect temporary-file mode before pre-publish parsing.
+    previous = keyring.read_bytes()
+    original_open = tool.os.open
+    def open_bad_mode(path, flags, mode=0o777, *args, **kwargs):
+        fd = original_open(path, flags, mode, *args, **kwargs)
+        if Path(path).name.endswith(".tmp"):
+            os.fchmod(fd, 0o644)
+        return fd
+    try:
+        try:
+            with mock.patch.object(tool.os, "open", side_effect=open_bad_mode):
+                tool.deliver(keyring, month_key("test", 8),
+                             bytearray(bytes([0x38]) * 32), 120)
+            pb29_failed = False
+        except tool.ToolError:
+            pb29_failed = True
+        pb29_clean = (keyring.read_bytes() == previous and
+                      not list(keyring_dir.glob(keyring.name + ".*.tmp")) and
+                      not Path(str(keyring) + ".tool.bak").exists())
+        checks.add(f"{label} PB-29 invalid temporary mode fails before publish",
+                   (True, True), (pb29_failed, pb29_clean))
+    finally:
+        pass
+
+    # PB-30: emulate an owner mismatch during temporary-file verification.
+    previous = keyring.read_bytes()
+    actual_uid = os.getuid()
+    try:
+        try:
+            with mock.patch.object(tool.os, "getuid", return_value=actual_uid + 1):
+                tool.deliver(keyring, month_key("test", 9),
+                             bytearray(bytes([0x39]) * 32), 120)
+            pb30_failed = False
+        except tool.ToolError:
+            pb30_failed = True
+        pb30_clean = (keyring.read_bytes() == previous and
+                      not list(keyring_dir.glob(keyring.name + ".*.tmp")) and
+                      not Path(str(keyring) + ".tool.bak").exists())
+        checks.add(f"{label} PB-30 temporary owner mismatch fails before publish",
+                   (True, True), (pb30_failed, pb30_clean))
+    finally:
+        pass
 
     # PB-31: deterministic malformed temporary keyring before publication.
     previous = keyring.read_bytes()
