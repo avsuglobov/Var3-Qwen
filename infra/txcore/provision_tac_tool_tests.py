@@ -298,9 +298,11 @@ def check_tool_behaviour(dsn, label, checks, work):
         diagnostic = re.sub(r"(?i)postgres(?:ql)?://\S+", "[redacted-dsn]", diagnostic)
         diagnostic = diagnostic.replace(str(keyring.resolve()), "[redacted-keyring-path]")
         diagnostic = re.sub(r"(?i)\b[0-9a-f]{64,}\b", "[redacted-hex]", diagnostic)
+        integration_result = ((integration.returncode, integration_pass)
+                              if integration_pass else
+                              (integration.returncode, integration_pass, diagnostic))
         checks.add(f"{label} W-2.1.1c Node signer accepted by fn_actor_establish",
-                   (0, True),
-                   (integration.returncode, integration_pass, diagnostic))
+                   (0, True), integration_result)
     finally:
         for index in range(len(pb01_secret)):
             pb01_secret[index] = 0
