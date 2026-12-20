@@ -126,6 +126,7 @@ class PostgresTimeoutTests(unittest.TestCase):
     def test_applies_two_independent_transaction_local_gucs(self):
         cursor = Mock()
         connection = Mock()
+        connection.cursor.return_value = mock.MagicMock()
         connection.cursor.return_value.__enter__.return_value = cursor
         cfg = tool.TimeoutConfig.from_values(3, 5, 10, 30)
         tool.apply_postgres_timeouts(connection, cfg)
