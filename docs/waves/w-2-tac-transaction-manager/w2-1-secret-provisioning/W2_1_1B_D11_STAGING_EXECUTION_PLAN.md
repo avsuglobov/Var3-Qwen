@@ -31,7 +31,24 @@ Out of scope:
 - production deployment, production database access, live customer data, or production credentials;
 - applying migrations to any shared environment.
 
-The exact eight role names, attributes, and grants must be copied from the pinned normative W-1/W-2 specifications and migration SQL. This plan intentionally does not invent role names or passwords.
+The authoritative LOGIN-role contract in `infra/txcore/migrations/TC-0108-security-layer.sql` (section 1c, pinned baseline required for the test run) defines these eight LOGIN roles and nine functional-group memberships:
+
+| PostgreSQL LOGIN role | Allowed functional-group membership |
+|---|---|
+| `app_login` | `aiws_app` |
+| `op_login` | `aiws_operator` |
+| `op2_login` | `aiws_operator` |
+| `op3_login` | `aiws_operator`; `aiws_grant_admin` |
+| `ro_login` | `aiws_readonly` |
+| `bi_login` | `aiws_readonly` |
+| `ga_login` | `aiws_grant_admin` |
+| `ga2_login` | `aiws_grant_admin` |
+
+This is **eight LOGIN roles and nine role-membership pairs**. `op3_login` is the only listed LOGIN role with two functional-group memberships; the test must verify both, and must also verify that no unlisted membership remains.
+
+For each listed LOGIN role, the staging test must verify the normative attributes (`LOGIN`, `INHERIT`, `NOSUPERUSER`, `NOCREATEDB`, `NOCREATEROLE`, `NOREPLICATION`, `NOBYPASSRLS`), exact allowed membership set, absence of transitive/unapproved memberships, and absence of direct privileges in schema `app`, in accordance with the pinned TC-0108 contract. The exact source commit and migration checksum must be recorded with the evidence. If the normative migration changes before execution, re-review this inventory and update the test baseline rather than silently using a stale list.
+
+The role names and memberships above are normative identifiers, not credentials. This plan intentionally does not specify or invent passwords, secret values, or production credential material.
 
 ## 3. Environment topology
 
