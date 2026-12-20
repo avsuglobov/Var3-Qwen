@@ -287,7 +287,6 @@ def choose_key_id(dsn: str, env: str) -> str:
 
 def lock_and_provision(dsn: str, key_id: str, secret: bytearray,
                        ttl: int, timeout: int) -> tuple[dict, int, int]:
-    start = time.monotonic()
     try:
         lock_conn = psycopg.connect(dsn, autocommit=True)
     except psycopg.Error as exc:
@@ -298,8 +297,9 @@ def lock_and_provision(dsn: str, key_id: str, secret: bytearray,
             with lock_conn.cursor() as cur:
                 cur.execute("SELECT set_config('lock_timeout', %s, true)", (f"{timeout}s",))
                 db_oid = int(cur.execute(DB_ID_SQL).fetchone()[0])
+                lock_started = time.monotonic()
                 cur.execute(LOCK_SQL, (LOCK_CLASSID, db_oid))
-            waited_ms = int((time.monotonic() - start) * 1000)
+                waited_ms = int((time.monotonic() - lock_started) * 1000)
             with lock_conn.cursor() as cur:
                 count = int(cur.execute(ACTIVE_COUNT_SQL).fetchone()[0])
             if count >= 1:
