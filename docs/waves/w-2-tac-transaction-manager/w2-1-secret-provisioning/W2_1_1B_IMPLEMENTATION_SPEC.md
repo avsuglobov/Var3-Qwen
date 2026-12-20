@@ -16,7 +16,7 @@ W-2.1.1b по плану (`W2_1_0_IMPLEMENTATION_PLAN.md` §1) — **инстр�
 
 **В объёме W-2.1.1b (локальный контур dev/test):**
 
-1. Инструмент `infra/txcore/provision_tac_tool.py` (имя предварительное — фиксируется при разрешении вместе с манифестом файлов, D-12): полный цикл provision в одном процессе; режимы `provision` (default), `--dry-run`, `--validate`; опции `--env`, `--dsn`, `--key-id`, `--max-ttl`, `--keyring-path`, `--operator`, `--lock-timeout`; стабы `--rotate`/`--revoke`.
+1. Инструмент `infra/txcore/provision_tac_tool.py` (имя предварительное — фиксируется при разрешении вместе с манифестом файлов, D-12): полный цикл provision в одном процессе; режимы `provision` (default), `--dry-run`, `--validate`; опции `--env`, `--dsn`, `--key-id`, `--max-ttl`, `--keyring-path`, `--operator`; timeout controls передаются через обязательную конфигурацию OFQ-2; стабы `--rotate`/`--revoke`.
 2. Тестовый сьют PB-01…PB-49 (`W2_1_1B_TEST_ACCEPTANCE_MATRIX.md`; ревизия 2: +PB-21…PB-27 — конкурентность F-06, +PB-28…PB-37 — доставка F-07; ревизия 3: +PB-38…PB-49 — обходные и граничные сценарии F-06), драйвер матрицы и CI-workflow (`W2_1_1B_FILE_MANIFEST.md`).
 3. Протокол операции — безопасные метаданные в stdout (образец — adapter W-2.1.1a); закрытое хранение — OD-02, вне b.
 
@@ -96,7 +96,7 @@ finally: best-effort обнуление буферов секрета (огра�
 | `--dsn` | DSN админ-канала | default `TX_PROVISION_DSN` (DSN — не TAC-секрет; тот же контракт, что у adapter) |
 | `--keyring-path` | путь | default (dev): `<repo>/.secrets/local/tac-dev.keyring.json` (ISOLATION_MATRIX §4.2, вне git — `.gitignore:12`); для `--env test` файл по умолчанию НЕ создаётся (память/эphemeral-контур) — требуется явный путь для локальных экспериментов; пути вне репозитория допустимы |
 | `--operator` | имя оператора | для протокола (default — ОС-пользователь, как `_safe_user()` adapter'а) |
-| `--lock-timeout` | int 1…300 | таймаут ожидания advisory-блокировки provisioning, секунды (ревизия 2, F-06; default 30; применяется как `SET LOCAL lock_timeout` до захвата §5.2; истечение → FC-12; утверждение значения — вопрос владельца OFQ-2) |
+| Timeout configuration | обязательная конфигурация | четыре независимых обязательных ключа: `runner_lock_timeout`, `postgres_lock_timeout`, `postgres_statement_timeout`, `operation_deadline`; единицы/схема кодирования и механизм применения фиксируются до реализации; численные defaults и диапазоны OPEN до PG16/PG17 measurements и отдельного решения владельца; отсутствие/ошибка — fail-closed до provisioning |
 
 Стадии инструмента (расширяют словарь стадий adapter'а для диагностики отказов, §8): `tool-args-validate`, `tool-env-guard`, `tool-preflight`, `delivery-recovery`, `tool-generate`, `tool-secret-validate`, `db-lock-acquire`, `db-enabled-precheck`, `delivery-tmp`, `delivery-verify-pre`, `delivery-bak`, `delivery-rename`, `delivery-verify-post`, `delivery-restore`, `hygiene-self-check`.
 
