@@ -268,10 +268,24 @@ def check_tool_behaviour(dsn, label, checks, work):
             cwd=HERE.parents[1], env=integration_env,
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=60,
         )
+        integration_pass = (
+            integration.returncode == 0
+            and "PASS: Node keyring signature accepted by app.fn_actor_establish"
+            in integration.stdout
+        )
+        # Surface only a bounded, redacted first-line diagnostic. Never emit
+        # connection strings, keyring paths, signatures, or captured payloads.
+        diagnostic_source = integration.stderr or integration.stdout
+        diagnostic = next(
+            (line.strip() for line in diagnostic_source.splitlines() if line.strip()),
+            "no diagnostic output",
+        )[:500]
+        diagnostic = re.sub(r"(?i)postgres(?:ql)?://\\S+", "[redacted-dsn]", diagnostic)
+        diagnostic = diagnostic.replace(str(keyring.resolve()), "[redacted-keyring-path]")
+        diagnostic = re.sub(r"(?i)\\b[0-9a-f]{64,}\\b", "[redacted-hex]", diagnostic)
         checks.add(f"{label} W-2.1.1c Node signer accepted by fn_actor_establish",
                    (0, True),
-                   (integration.returncode,
-                    "PASS: Node keyring signature accepted by app.fn_actor_establish" in integration.stdout))
+                   (integration.returncode, integration_pass, diagnostic))
     finally:
         for index in range(len(pb01_secret)):
             pb01_secret[index] = 0
