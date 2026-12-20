@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/state";
-import { useLeads, useTgAi, useTgMessages, useTgPoll, useTgReply, useUpdateTgMessage, type TgAiAction } from "@/lib/api/hooks";
+import { useAuthStatus, useLeads, useTgAi, useTgMessages, useTgPoll, useTgReply, useUpdateTgMessage, type TgAiAction } from "@/lib/api/hooks";
 import { TG_STATUSES, type TgMessage } from "@/lib/schemas";
 import { cn } from "@/lib/utils";
 
@@ -34,6 +34,8 @@ function timeLabel(ms: number): string {
 export function TelegramView() {
   const messages = useTgMessages();
   const leads = useLeads();
+  const auth = useAuthStatus();
+  const readOnly = auth.data?.user?.role === "viewer";
   const updateMessage = useUpdateTgMessage();
   const tgAi = useTgAi();
   const tgReply = useTgReply();
@@ -60,6 +62,9 @@ export function TelegramView() {
 
   if (messages.isError) {
     return <ErrorState message={messages.error.message} onRetry={() => void messages.refetch()} />;
+  }
+  if (leads.isError) {
+    return <ErrorState message={`Не удалось загрузить лиды: ${leads.error.message}`} onRetry={() => void leads.refetch()} />;
   }
 
   const runAi = (action: TgAiAction) => {
@@ -96,7 +101,7 @@ export function TelegramView() {
       <div className="min-w-0 space-y-2">
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-sm text-muted-foreground">Сообщений: {list.length}</h2>
-          <Button
+          {!readOnly ? <Button
             variant="secondary"
             data-testid="tg-poll-now"
             disabled={tgPoll.isPending}
@@ -111,7 +116,7 @@ export function TelegramView() {
             }
           >
             {tgPoll.isPending ? "Проверяю…" : "Проверить Telegram сейчас"}
-          </Button>
+          </Button> : null}
         </div>
         {list.length === 0 ? (
           <Card data-testid="tg-empty">
@@ -159,18 +164,18 @@ export function TelegramView() {
                 </div>
               </div>
               <div className="flex items-center gap-2">
-                <label className="sr-only" htmlFor="tg-status">Статус сообщения</label>
-                <select
+                {!readOnly ? <label className="sr-only" htmlFor="tg-status">Статус сообщения</label> : null}
+                {!readOnly ? <select
                   id="tg-status"
                   data-testid="tg-status"
                   className={FIELD}
                   value={selected.status}
-                  onChange={(e) => updateMessage.mutate({ id: selected.id, patch: { status: e.target.value } })}
+                  onChange={(e) => updateMessage.mutate({ id: selected.id, patch: { status: e.target.value } }, { onError: (error) => setFeedback(`Не удалось изменить статус: ${error.message}`) })}
                 >
                   {TG_STATUSES.map((s) => (
                     <option key={s} value={s}>{s}</option>
                   ))}
-                </select>
+                </select> : <span className="text-sm text-muted-foreground">{selected.status}</span>}
               </div>
             </div>
 
@@ -199,21 +204,21 @@ export function TelegramView() {
 
             <div className="space-y-2">
               <label className="text-sm text-muted-foreground" htmlFor="tg-lead">Привязка к лиду (можно отвязать или перепривязать)</label>
-              <select
+              {!readOnly ? <select
                 id="tg-lead"
                 data-testid="tg-lead"
                 className={FIELD}
                 value={selected.leadId ?? ""}
-                onChange={(e) => updateMessage.mutate({ id: selected.id, patch: { leadId: e.target.value || null } })}
+                onChange={(e) => updateMessage.mutate({ id: selected.id, patch: { leadId: e.target.value || null } }, { onError: (error) => setFeedback(`Не удалось изменить привязку: ${error.message}`) })}
               >
                 <option value="">— без лида —</option>
                 {(leads.data ?? []).map((l) => (
                   <option key={l.id} value={l.id}>{l.name}</option>
                 ))}
-              </select>
+              </select> : <p className="text-sm text-muted-foreground">{(leads.data ?? []).find((l) => l.id === selected.leadId)?.name ?? "— без лида —"}</p>}
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            {!readOnly ? <div className="flex flex-wrap items-center gap-2">
               <Button variant="secondary" data-testid="tg-ai-summary" onClick={() => runAi("summary")} disabled={tgAi.isPending}>Саммари</Button>
               <Button variant="secondary" data-testid="tg-ai-classify" onClick={() => runAi("classify")} disabled={tgAi.isPending}>Классифицировать</Button>
               <label className="sr-only" htmlFor="tg-tone">Тон ответа</label>
@@ -223,10 +228,10 @@ export function TelegramView() {
                 <option value="короткий">Короткий</option>
               </select>
               <Button variant="secondary" data-testid="tg-ai-draft" onClick={() => runAi("draft")} disabled={tgAi.isPending}>Черновик ответа</Button>
-            </div>
-            {aiNote ? <p className="text-xs text-muted-foreground" data-testid="tg-ai-note">{aiNote}</p> : null}
+            </div> : null}
+            {!readOnly && aiNote ? <p className="text-xs text-muted-foreground" data-testid="tg-ai-note">{aiNote}</p> : null}
 
-            <div className="space-y-2">
+            {!readOnly ? <div className="space-y-2">
               <label className="text-sm text-muted-foreground" htmlFor="tg-reply">Ответ (через бота)</label>
               <textarea
                 id="tg-reply"
@@ -242,7 +247,8 @@ export function TelegramView() {
                 </Button>
                 {feedback ? <span className="text-xs text-muted-foreground" data-testid="tg-feedback">{feedback}</span> : null}
               </div>
-            </div>
+            </div> : <p className="text-sm text-muted-foreground">Роль «Наблюдатель» — только чтение.</p>}
+            {feedback ? <p role="alert" className="text-xs text-muted-foreground" data-testid="tg-feedback">{feedback}</p> : null}
           </CardContent>
         </Card>
       ) : (
