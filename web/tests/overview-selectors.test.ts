@@ -17,12 +17,27 @@ describe("KPI обзора", () => {
     leads[0]!.events.push({ t: "10:01", ts: 2, actor: "human", text: "Передано менеджеру на закрытие" });
     expect(computeKpis(leads, [], []).handedOff).toBe(k.handedOff + 1);
   });
-  it("нулевой KPI отображается как 0, а null — как отсутствие данных", () => {\n    const zero = renderToStaticMarkup(KpiCard({ label: "Лиды", value: 0, hint: "В базе", emptyHint: "Нет данных" }));\n    expect(zero).toContain(">0</div>");\n    expect(zero).not.toContain("нет данных");\n    const missing = renderToStaticMarkup(KpiCard({ label: "Лиды", value: null, hint: "В базе", emptyHint: "Нет данных" }));\n    expect(missing).toContain(">—</div>");\n    expect(missing).toContain("нет данных");\n  });\n  it("пустые данные → нули (интерфейс покажет 0)", () => {
+  it("нулевой KPI отображается как 0, а null — как отсутствие данных", () => {
+    const zero = renderToStaticMarkup(KpiCard({ label: "Лиды", value: 0, hint: "В базе", emptyHint: "Нет данных" }));
+    expect(zero).toContain(">0</div>");
+    expect(zero).not.toContain("нет данных");
+    const missing = renderToStaticMarkup(KpiCard({ label: "Лиды", value: null, hint: "В базе", emptyHint: "Нет данных" }));
+    expect(missing).toContain(">—</div>");
+    expect(missing).toContain("нет данных");
+  });
+  it("пустые данные → нули", () => {
     expect(computeKpis([], [], [])).toEqual({ leads: 0, documents: 0, aiMessages: 0, handedOff: 0, escalated: 0 });
   });
 });
 
-describe("переключение workspace", () => {\n  it("показывает сообщение сервера и безопасный fallback при ошибке", () => {\n    expect(workspaceSwitchErrorMessage("Нет доступа")).toBe("Нет доступа");\n    expect(workspaceSwitchErrorMessage("  ")).toBe("Не удалось переключить компанию. Попробуйте ещё раз.");\n  });\n});\n\ndescribe("журнал смены", () => {
+describe("переключение workspace", () => {
+  it("показывает сообщение сервера и безопасный fallback при ошибке", () => {
+    expect(workspaceSwitchErrorMessage("Нет доступа")).toBe("Нет доступа");
+    expect(workspaceSwitchErrorMessage("  ")).toBe("Не удалось переключить компанию. Попробуйте ещё раз.");
+  });
+});
+
+describe("журнал смены", () => {
   it("демо-события отсортированы по времени, новые события (ts) всегда выше", () => {
     const rows = recentJournal(SEED_DATA.LEADS, 8);
     expect(rows).toHaveLength(8);
@@ -56,7 +71,7 @@ describe("воронка: плоский список (этап 10, A4.5)", () =
   });
   it("заметная разница значений — полосы остаются", () => {
     expect(funnelIsFlat([row("a", 4), row("b", 1)])).toBe(false);
-    expect(funnelIsFlat([row("a", 9), row("b", 9), row("c", 9)])).toBe(false); // значения больше 4
+    expect(funnelIsFlat([row("a", 9), row("b", 9), row("c", 9)])).toBe(false);
   });
   it("пустая воронка и больше 4 стадий — не плоский режим", () => {
     expect(funnelIsFlat([])).toBe(false);
