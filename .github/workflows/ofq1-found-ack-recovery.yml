@@ -3,6 +3,8 @@ name: OFQ-1 FOUND ACK recovery contract
 on:
   pull_request:
     branches: [main]
+    paths-ignore:
+      - "web/**"
   push:
     branches:
       - "security/**"
