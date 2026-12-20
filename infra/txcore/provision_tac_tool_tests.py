@@ -274,7 +274,7 @@ def static_selftest():
         seen = {"count": 0}
         def injected(candidate):
             seen["count"] += 1
-            if seen["count"] == 2:
+            if seen["count"] == 3:
                 raise ValueError("injected post-check failure")
             return original(candidate)
         try:
