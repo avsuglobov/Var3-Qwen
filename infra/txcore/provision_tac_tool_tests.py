@@ -187,6 +187,9 @@ def check_tool_behaviour(dsn, label, checks, work):
                (keyring.is_file(),
                 keyring.stat().st_mode & 0o777 if keyring.exists() else None,
                 keyring.stat().st_uid if keyring.exists() else None))
+    checks.add(f"{label} PB-03 keyring parent is private 0700",
+               (0o700, os.getuid()),
+               (keyring_dir.stat().st_mode & 0o777, keyring_dir.stat().st_uid))
     data = json.loads(keyring.read_text(encoding="utf-8"))
     checks.add(f"{label} PB-17 no secret/fingerprint in protocol",
                True, data[0]["secret"] not in p.stdout + p.stderr
@@ -254,6 +257,42 @@ def check_tool_behaviour(dsn, label, checks, work):
             pb01_secret[index] = 0
 
     checks.add(f"{label} PB-03 enabled-key count", 1, count)
+
+    # PB-07 negative validation variants: malformed JSON, unsafe mode,
+    # cross-environment key_id, and a syntactically valid but absent DB key.
+    pb07_bad_json = keyring_dir / "pb07-malformed.json"
+    pb07_bad_json.write_text("{", encoding="utf-8")
+    os.chmod(pb07_bad_json, 0o600)
+    p = run_tool(dsn, "test", None, pb07_bad_json, "--validate")
+    checks.add(f"{label} PB-07 malformed JSON rejected safely",
+               (1, True), (p.returncode, "secret" not in p.stdout + p.stderr))
+    pb07_bad_mode = keyring_dir / "pb07-mode.json"
+    pb07_bad_mode.write_bytes(keyring.read_bytes())
+    os.chmod(pb07_bad_mode, 0o644)
+    p = run_tool(dsn, "test", None, pb07_bad_mode, "--validate")
+    checks.add(f"{label} PB-07 unsafe mode rejected", 1, p.returncode)
+    os.chmod(pb07_bad_mode, 0o600)
+    pb07_cross_env = keyring_dir / "pb07-cross-env.json"
+    pb07_records = json.loads(keyring.read_text(encoding="utf-8"))
+    pb07_records[0]["key_id"] = month_key("dev", 77)
+    pb07_cross_env.write_text(json.dumps(pb07_records), encoding="utf-8")
+    os.chmod(pb07_cross_env, 0o600)
+    p = run_tool(dsn, "test", None, pb07_cross_env, "--validate")
+    checks.add(f"{label} PB-07 cross-environment key rejected", 1, p.returncode)
+    pb07_unknown = keyring_dir / "pb07-unknown-db-key.json"
+    pb07_records[0]["key_id"] = month_key("test", 77)
+    pb07_records[0]["secret"] = secrets.token_hex(32)
+    pb07_unknown.write_text(json.dumps(pb07_records), encoding="utf-8")
+    os.chmod(pb07_unknown, 0o600)
+    p = run_tool(dsn, "test", None, pb07_unknown, "--validate")
+    checks.add(f"{label} PB-07 key absent from DB rejected", 1, p.returncode)
+    for invalid_path in (pb07_bad_json, pb07_bad_mode, pb07_cross_env, pb07_unknown):
+        invalid_path.unlink(missing_ok=True)
+
+    # PB-08 auto-numbering selects the next free monthly sequence from DB metadata.
+    pb08_candidate = tool.choose_key_id(dsn, "test")
+    checks.add(f"{label} PB-08 next free monthly key_id",
+               month_key("test", 2), pb08_candidate)
     with psycopg.connect(dsn, autocommit=True) as conn:
         locks_after_success = conn.execute(
             "SELECT count(*) FROM pg_locks WHERE classid=%s",
