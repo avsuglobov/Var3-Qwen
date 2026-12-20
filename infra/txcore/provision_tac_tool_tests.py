@@ -733,9 +733,12 @@ finally:
                 records = tool.read_keyring(keyring)
                 expected_id = (new_id if expected_version == "new"
                                else json.loads(pb37_previous.decode())[0]["key_id"])
+                expected_action = ("none" if point == "before-D6"
+                                   else "removed-stale-backup")
                 state_ok = (len(records) == 1 and records[0]["key_id"] == expected_id
                             and keyring.stat().st_mode & 0o777 == 0o600
-                            and keyring.stat().st_uid == os.getuid())
+                            and keyring.stat().st_uid == os.getuid()
+                            and recovery_action == expected_action)
                 clean = (not list(keyring_dir.glob(keyring.name + ".*.tmp"))
                          and not Path(str(keyring) + ".tool.bak").exists())
                 pb37_results.append(reached and state_ok and clean)
@@ -745,6 +748,33 @@ finally:
             pb37_results.append(False)
     checks.add(f"{label} PB-37 SIGKILL recovery at four delivery boundaries",
                [True, True, True, True], pb37_results)
+
+    # PB-37 D8 failure path: directory fsync reports an error after the new
+    # final has been renamed. The in-process recovery must restore previous.
+    d8_previous = keyring.read_bytes()
+    d8_id = month_key("test", 184)
+    d8_secret = bytearray(bytes([0x6A]) * 32)
+    original_fsync_dir = tool.fsync_dir
+    d8_calls = {"n": 0}
+    def fail_d8_after_rename(directory):
+        d8_calls["n"] += 1
+        if d8_calls["n"] == 1:
+            raise OSError("injected D8 directory fsync failure")
+        return original_fsync_dir(directory)
+    try:
+        with mock.patch.object(tool, "fsync_dir", side_effect=fail_d8_after_rename):
+            try:
+                tool.deliver(keyring, d8_id, d8_secret, 120)
+                d8_restored = False
+            except tool.ToolError:
+                d8_restored = keyring.read_bytes() == d8_previous
+        d8_clean = (not Path(str(keyring) + ".tool.bak").exists()
+                    and not list(keyring_dir.glob(keyring.name + ".*.tmp")))
+    finally:
+        for i in range(len(d8_secret)):
+            d8_secret[i] = 0
+    checks.add(f"{label} PB-37 D8 fsync failure restores previous", True,
+               d8_restored and d8_clean)
     keyring.write_bytes(pb37_previous)
     os.chmod(keyring, 0o600)
 
