@@ -29,7 +29,7 @@ MAX_SECRET_BYTES = 512
 MIN_TTL_SECONDS = 5
 MAX_TTL_SECONDS = 300
 DEFAULT_TTL_SECONDS = 120
-KEY_ID_PATTERN = re.compile(r"^tac-(20\\d{4})-(dev|test|staging|production)-(\\d{1,4})$")
+KEY_ID_PATTERN = re.compile(r"^tac-(20\d{4})-(dev|test|staging|production)-(\d{1,4})$")
 MAX_KEY_ID_LENGTH = 64
 
 
