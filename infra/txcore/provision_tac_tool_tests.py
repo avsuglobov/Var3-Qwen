@@ -642,6 +642,101 @@ with psycopg.connect(dsn) as conn:
                 waiting.returncode if waiting is not None else None,
                 waiting_count, waiting_locks))
 
+    # PB-37: kill -9 at deterministic delivery boundaries, then run recovery.
+    pb37_previous = keyring.read_bytes()
+    crash_points = [
+        ("before-D6", "link-before", "previous"),
+        ("after-D6-before-D7", "replace-before", "previous"),
+        ("after-D7-before-D8", "fsync-before", "new"),
+        ("after-D8-before-D9", "backup-unlink-before", "new"),
+    ]
+    pb37_results = []
+    for index, (point, hook, expected_version) in enumerate(crash_points):
+        keyring.write_bytes(pb37_previous)
+        os.chmod(keyring, 0o600)
+        ready = keyring_dir / f"pb37-{index}.ready"
+        new_id = month_key("test", 180 + index)
+        crash_script = r"""
+import pathlib, sys, time
+sys.path.insert(0, sys.argv[1])
+import provision_tac_tool as tool
+from pathlib import Path
+path, ready, hook, kid = Path(sys.argv[2]), Path(sys.argv[3]), sys.argv[4], sys.argv[5]
+def pause():
+    ready.write_text("at-boundary")
+    while True:
+        time.sleep(1)
+if hook == "link-before":
+    original = tool.os.link
+    def injected(src, dst, *args, **kwargs):
+        pause()
+        return original(src, dst, *args, **kwargs)
+    tool.os.link = injected
+elif hook == "replace-before":
+    original = tool.os.replace
+    def injected(src, dst, *args, **kwargs):
+        if str(src).endswith(".tmp") and Path(dst) == path:
+            pause()
+        return original(src, dst, *args, **kwargs)
+    tool.os.replace = injected
+elif hook == "fsync-before":
+    original = tool.fsync_dir
+    def injected(directory):
+        pause()
+        return original(directory)
+    tool.fsync_dir = injected
+elif hook == "backup-unlink-before":
+    original = Path.unlink
+    def injected(self, *args, **kwargs):
+        if self == Path(str(path) + ".tool.bak"):
+            pause()
+        return original(self, *args, **kwargs)
+    Path.unlink = injected
+secret = bytearray(bytes([0x60 + int(kid[-1])]) * 32)
+try:
+    tool.deliver(path, kid, secret, 120)
+finally:
+    for i in range(len(secret)):
+        secret[i] = 0
+"""
+        child = subprocess.Popen(
+            [sys.executable, "-c", crash_script, str(HERE), str(keyring),
+             str(ready), hook, new_id],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, cwd=str(HERE))
+        reached = False
+        try:
+            deadline = time.monotonic() + 20
+            while not ready.exists() and time.monotonic() < deadline:
+                if child.poll() is not None:
+                    break
+                time.sleep(0.01)
+            reached = ready.exists() and child.poll() is None
+            if child.poll() is None:
+                child.kill()
+            child.communicate(timeout=10)
+        finally:
+            ready.unlink(missing_ok=True)
+        if reached:
+            try:
+                recovery_action = tool.recover_delivery(keyring, "test")
+                records = tool.read_keyring(keyring)
+                expected_id = (new_id if expected_version == "new"
+                               else json.loads(pb37_previous.decode())[0]["key_id"])
+                state_ok = (len(records) == 1 and records[0]["key_id"] == expected_id
+                            and keyring.stat().st_mode & 0o777 == 0o600
+                            and keyring.stat().st_uid == os.getuid())
+                clean = (not list(keyring_dir.glob(keyring.name + ".*.tmp"))
+                         and not Path(str(keyring) + ".tool.bak").exists())
+                pb37_results.append(reached and state_ok and clean)
+            except Exception:
+                pb37_results.append(False)
+        else:
+            pb37_results.append(False)
+    checks.add(f"{label} PB-37 SIGKILL recovery at four delivery boundaries",
+               [True, True, True, True], pb37_results)
+    keyring.write_bytes(pb37_previous)
+    os.chmod(keyring, 0o600)
+
     # PB-39 phase 0: force a direct adapter INSERT after the tool's
     # adapter transaction commits but before its post-guard runs.
     with psycopg.connect(dsn, autocommit=True) as conn:
