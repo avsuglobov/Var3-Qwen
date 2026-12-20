@@ -126,6 +126,8 @@ def ensure_private_dir(path: Path) -> None:
         raise ToolError("tool-preflight", f"delivery directory unavailable ({type(exc).__name__})") from None
     if stat.S_ISLNK(st.st_mode) or not stat.S_ISDIR(st.st_mode):
         raise ToolError("tool-preflight", "delivery parent must be a real directory")
+    if os.path.realpath(parent) != os.path.abspath(parent):
+        raise ToolError("tool-preflight", "delivery path must not traverse symlinked directories")
     if st.st_uid != os.getuid() or stat.S_IMODE(st.st_mode) & 0o077:
         raise ToolError("tool-preflight", "delivery directory must be owned by current uid and private (0700)")
 
@@ -170,7 +172,10 @@ def read_keyring(path: Path) -> list[dict]:
     for item in data:
         if not isinstance(item, dict) or set(item) != {"key_id", "secret", "max_ttl_seconds"}:
             raise ValueError("keyring record shape mismatch")
-        env = validate_key_id(item["key_id"])
+        try:
+            env = validate_key_id(item["key_id"])
+        except (ProvisionError, TypeError):
+            raise ValueError("keyring key_id invalid") from None
         secret_hex = item["secret"]
         if not isinstance(secret_hex, str) or not re.fullmatch(r"[0-9a-fA-F]+", secret_hex) or len(secret_hex) % 2:
             raise ValueError("keyring secret encoding invalid")
