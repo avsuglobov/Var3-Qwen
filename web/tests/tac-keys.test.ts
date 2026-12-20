@@ -78,7 +78,7 @@ describe("W-2.1.1c TAC keyring loader", () => {
     writeKeyring([record(KEY_A, SECRET_A)], 0o644);
     expect(() => loadTacKeyring(file, "test")).toThrow(/permissions/);
 
-    const realUid = process.getuid();
+    fs.chmodSync(file, 0o600);\n    const realUid = process.getuid();
     const uidSpy = vi.spyOn(process, "getuid").mockReturnValue(realUid + 1);
     try {
       expect(() => loadTacKeyring(file, "test")).toThrow(/ownership or permissions/);
