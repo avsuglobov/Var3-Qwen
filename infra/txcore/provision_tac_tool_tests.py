@@ -305,5 +305,74 @@ class PreflightValidationTests(unittest.TestCase):
 
 
 
+class KeyringDeliveryTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.directory = Path(self.temp.name) / "private"
+        self.directory.mkdir(mode=0o700)
+        self.final = self.directory / "tac.keyring.json"
+        self.secret = bytearray(b"x" * 32)
+
+    def tearDown(self):
+        tool.wipe_secret(self.secret)
+        self.temp.cleanup()
+
+    def test_keyring_document_has_exact_single_record_shape(self):
+        import json
+        value = json.loads(tool._keyring_document("tac-202612-dev-1", self.secret, 120))
+        self.assertEqual(len(value), 1)
+        self.assertEqual(set(value[0]), {"key_id", "secret", "max_ttl_seconds"})
+        self.assertEqual(value[0]["secret"], "78" * 32)
+
+    def test_atomic_delivery_creates_0600_keyring(self):
+        result = tool.write_keyring_atomic(self.final, "tac-202612-dev-1", self.secret, 120)
+        self.assertTrue(result)
+        info = self.final.lstat()
+        self.assertEqual(stat.S_IMODE(info.st_mode), 0o600)
+        self.assertEqual(info.st_uid, os.getuid())
+        self.assertEqual(tool._validate_keyring_file(self.final)["key_id"], "tac-202612-dev-1")
+        self.assertFalse(Path(str(self.final) + ".tool.bak").exists())
+        self.assertEqual(list(self.directory.glob("*.tmp")), [])
+
+    def test_atomic_delivery_preserves_previous_inode_until_success(self):
+        self.final.write_text('[{"key_id":"tac-202612-dev-1","secret":"' + "11" * 32 + '","max_ttl_seconds":120}]')
+        self.final.chmod(0o600)
+        previous = self.final.read_bytes()
+        tool.write_keyring_atomic(self.final, "tac-202612-dev-2", self.secret, 90)
+        self.assertNotEqual(self.final.read_bytes(), previous)
+        self.assertFalse(Path(str(self.final) + ".tool.bak").exists())
+
+    def test_recovery_restores_backup_when_final_is_invalid(self):
+        backup = Path(str(self.final) + ".tool.bak")
+        self.final.write_text("invalid")
+        self.final.chmod(0o600)
+        backup.write_text('[{"key_id":"tac-202612-dev-1","secret":"' + "22" * 32 + '","max_ttl_seconds":120}]')
+        backup.chmod(0o600)
+        action = tool.recover_delivery(self.final)
+        self.assertEqual(action, "restored")
+        self.assertEqual(tool._validate_keyring_file(self.final)["key_id"], "tac-202612-dev-1")
+        self.assertFalse(backup.exists())
+
+    def test_recovery_cleans_backup_when_final_is_valid(self):
+        backup = Path(str(self.final) + ".tool.bak")
+        self.final.write_text('[{"key_id":"tac-202612-dev-1","secret":"' + "33" * 32 + '","max_ttl_seconds":120}]')
+        self.final.chmod(0o600)
+        os.link(self.final, backup)
+        self.assertEqual(tool.recover_delivery(self.final), "cleanup")
+        self.assertFalse(backup.exists())
+
+    def test_recovery_removes_stale_tmp_when_no_backup(self):
+        stale = self.directory / "tac.keyring.json.deadbeef.tmp"
+        stale.write_text("incomplete")
+        self.assertEqual(tool.recover_delivery(self.final), "none")
+        self.assertFalse(stale.exists())
+
+    def test_validation_rejects_multiple_records(self):
+        self.final.write_text("[]")
+        self.final.chmod(0o600)
+        with self.assertRaises(tool.ToolError):
+            tool._validate_keyring_file(self.final)
+
+
 if __name__ == "__main__":
     unittest.main()

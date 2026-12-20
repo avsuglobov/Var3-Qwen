@@ -381,6 +381,177 @@ def probe_delivery_directory(directory: Path) -> None:
         _fsync_directory(directory)
 
 
+
+def _keyring_document(key_id: str, secret: bytearray, max_ttl_seconds: int) -> bytes:
+    """Serialize exactly one deployment keyring record; never log this value."""
+    import json
+    validate_key_id(key_id, "dev" if "-dev-" in key_id else "test")
+    validate_secret(secret)
+    if isinstance(max_ttl_seconds, bool) or not isinstance(max_ttl_seconds, int):
+        raise ToolError("max_ttl_seconds must be an integer")
+    if not MIN_TTL_SECONDS <= max_ttl_seconds <= MAX_TTL_SECONDS:
+        raise ToolError("max_ttl_seconds is outside the permitted range")
+    record = {
+        "key_id": key_id,
+        "secret": bytes(secret).hex(),
+        "max_ttl_seconds": max_ttl_seconds,
+    }
+    return (json.dumps([record], separators=(",", ":"), ensure_ascii=True) + "\n").encode("utf-8")
+
+
+def _validate_keyring_file(path: Path, *, expected_uid: Optional[int] = None,
+                           expected_key_id: Optional[str] = None,
+                           expected_ttl: Optional[int] = None) -> dict:
+    """Validate metadata and shape without emitting or returning secret bytes."""
+    import json
+    try:
+        info = path.lstat()
+        if not stat.S_ISREG(info.st_mode):
+            raise ToolError("keyring must be a regular file")
+        uid = os.getuid() if expected_uid is None else expected_uid
+        if info.st_uid != uid or stat.S_IMODE(info.st_mode) != 0o600:
+            raise ToolError("keyring owner or permissions are unsafe")
+        raw = path.read_bytes()
+        value = json.loads(raw.decode("utf-8"))
+    except ToolError:
+        raise
+    except (OSError, UnicodeError, ValueError):
+        raise ToolError("keyring is unreadable or invalid JSON") from None
+    if not isinstance(value, list) or len(value) != 1 or not isinstance(value[0], dict):
+        raise ToolError("keyring must contain exactly one record")
+    record = value[0]
+    if set(record) != {"key_id", "secret", "max_ttl_seconds"}:
+        raise ToolError("keyring record fields do not match the contract")
+    key_id = record["key_id"]
+    secret_hex = record["secret"]
+    ttl = record["max_ttl_seconds"]
+    try:
+        validate_key_id(key_id, "dev" if "-dev-" in key_id else "test")
+    except (ToolError, TypeError):
+        raise ToolError("keyring key_id is invalid") from None
+    if not isinstance(secret_hex, str) or re.fullmatch(r"[0-9a-f]{64}", secret_hex) is None:
+        raise ToolError("keyring secret must be 32 bytes of lowercase hex")
+    if isinstance(ttl, bool) or not isinstance(ttl, int) or not MIN_TTL_SECONDS <= ttl <= MAX_TTL_SECONDS:
+        raise ToolError("keyring max_ttl_seconds is invalid")
+    if expected_key_id is not None and key_id != expected_key_id:
+        raise ToolError("keyring key_id does not match the requested key")
+    if expected_ttl is not None and ttl != expected_ttl:
+        raise ToolError("keyring TTL does not match the requested TTL")
+    return {"key_id": key_id, "max_ttl_seconds": ttl}
+
+
+def recover_delivery(final_path: Path, *, expected_uid: Optional[int] = None) -> str:
+    """Idempotently reconcile interrupted tmp/bak delivery artifacts (spec §5.3 R)."""
+    final_path = Path(final_path)
+    directory = final_path.parent
+    backup = Path(str(final_path) + ".tool.bak")
+    temporary_pattern = final_path.name + ".*.tmp"
+    uid = os.getuid() if expected_uid is None else expected_uid
+    try:
+        backup_exists = backup.exists() or backup.is_symlink()
+        if backup_exists:
+            try:
+                _validate_keyring_file(final_path, expected_uid=uid)
+                final_valid = True
+            except ToolError:
+                final_valid = False
+            if final_valid:
+                backup.unlink()
+                action = "cleanup"
+            else:
+                os.replace(backup, final_path)
+                _fsync_directory(directory)
+                _validate_keyring_file(final_path, expected_uid=uid)
+                action = "restored"
+        else:
+            action = "none"
+        for candidate in directory.glob(temporary_pattern):
+            try:
+                if candidate.is_symlink() or not stat.S_ISREG(candidate.lstat().st_mode):
+                    raise ToolError("unsafe delivery temporary artifact")
+                candidate.unlink()
+            except FileNotFoundError:
+                pass
+        _fsync_directory(directory)
+        return action
+    except ToolError:
+        raise
+    except OSError as exc:
+        raise ToolError(f"delivery recovery failed: {exc.__class__.__name__}") from None
+
+
+def write_keyring_atomic(final_path: Path, key_id: str, secret: bytearray,
+                         max_ttl_seconds: int, *, expected_uid: Optional[int] = None) -> bool:
+    """Publish a verified keyring with hardlink backup and atomic rollback (spec §5.3)."""
+    final_path = Path(final_path)
+    directory = prepare_delivery_directory(final_path.parent, uid=expected_uid)
+    final_path = directory / final_path.name
+    uid = os.getuid() if expected_uid is None else expected_uid
+    payload = _keyring_document(key_id, secret, max_ttl_seconds)
+    marker = secrets.token_hex(16)
+    temporary = directory / f"{final_path.name}.{marker}.tmp"
+    backup = Path(str(final_path) + ".tool.bak")
+    published = False
+    backup_created = False
+    fd = None
+    try:
+        if backup.exists() or backup.is_symlink():
+            raise ToolError("delivery backup already exists; recovery is required")
+        fd = os.open(str(temporary), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "wb", closefd=True) as stream:
+            fd = None
+            stream.write(payload)
+            stream.flush()
+            os.fsync(stream.fileno())
+        _validate_keyring_file(temporary, expected_uid=uid,
+                               expected_key_id=key_id, expected_ttl=max_ttl_seconds)
+        if final_path.exists() or final_path.is_symlink():
+            info = final_path.lstat()
+            if not stat.S_ISREG(info.st_mode):
+                raise ToolError("existing keyring is not a regular file")
+            os.link(final_path, backup)
+            backup_created = True
+            _fsync_directory(directory)
+        os.replace(temporary, final_path)
+        published = True
+        _fsync_directory(directory)
+        _validate_keyring_file(final_path, expected_uid=uid,
+                               expected_key_id=key_id, expected_ttl=max_ttl_seconds)
+        if backup_created:
+            backup.unlink()
+            backup_created = False
+            _fsync_directory(directory)
+        return backup_created is False and final_path.exists()
+    except Exception as exc:
+        if published:
+            try:
+                if backup_created and backup.exists():
+                    os.replace(backup, final_path)
+                    backup_created = False
+                else:
+                    final_path.unlink(missing_ok=True)
+                _fsync_directory(directory)
+            except OSError:
+                raise ToolError("delivery failed and automatic restore failed; manual hold required") from None
+        if isinstance(exc, ToolError):
+            raise
+        if isinstance(exc, OSError):
+            raise ToolError(f"keyring delivery failed: {exc.__class__.__name__}") from None
+        raise
+    finally:
+        if fd is not None:
+            os.close(fd)
+        try:
+            temporary.unlink()
+        except FileNotFoundError:
+            pass
+        if not published or not backup_created:
+            try:
+                _fsync_directory(directory)
+            except OSError:
+                pass
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="W-2.1.1b TAC provisioning tool (dev/test only)",
