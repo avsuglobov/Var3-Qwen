@@ -154,7 +154,7 @@ export function CrmView() {
         onCreate={() => setCreateOpen(true)}
       />
       {readOnly ? (
-        <p className="text-[13px] text-muted-foreground" data-testid="crm-readonly-hint" role={authQ.isError ? "alert" : "status"}>
+        <p className="text-[13px] text-muted-foreground" data-testid="crm-readonly-hint" role={authQ.isError || !authQ.data ? "alert" : "status"}>
           {authQ.isError || !authQ.data ? "Не удалось определить права. CRM временно доступна только для чтения." : authQ.isPending ? "Проверяем права доступа. Действия записи временно скрыты." : "Роль «Наблюдатель» — только чтение: создание, удаление и смена стадии лидов недоступны."}
         </p>
       ) : null}
