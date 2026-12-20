@@ -258,6 +258,40 @@ def check_tool_behaviour(dsn, label, checks, work):
 
     checks.add(f"{label} PB-03 enabled-key count", 1, count)
 
+    # PB-19 / GROUP J: runtime login and functional role cannot read or
+    # provision TAC secrets. The SECURITY DEFINER establish path was exercised
+    # above using the delivered key; these checks exercise the runtime ACL.
+    runtime_acl = {}
+    with psycopg.connect(dsn, autocommit=True) as conn:
+        for role in ("app_login", "aiws_app"):
+            conn.execute(f"SET ROLE {role}")
+            try:
+                try:
+                    conn.execute(
+                        "SELECT secret FROM app.actor_context_keys WHERE key_id=%s",
+                        (first,)).fetchall()
+                    runtime_acl[f"{role}:select"] = "allowed"
+                except psycopg.errors.InsufficientPrivilege:
+                    runtime_acl[f"{role}:select"] = "42501"
+                    conn.rollback()
+                try:
+                    conn.execute(
+                        "INSERT INTO app.actor_context_keys "
+                        "(key_id, secret, max_ttl_seconds, enabled) "
+                        "VALUES (%s, %s, 120, true)",
+                        (month_key("test", 990), secrets.token_bytes(32)))
+                    runtime_acl[f"{role}:insert"] = "allowed"
+                except psycopg.errors.InsufficientPrivilege:
+                    runtime_acl[f"{role}:insert"] = "42501"
+                    conn.rollback()
+            finally:
+                conn.execute("RESET ROLE")
+    checks.add(f"{label} PB-19 runtime roles denied TAC SELECT/INSERT",
+               {f"{role}:{action}": "42501"
+                for role in ("app_login", "aiws_app")
+                for action in ("select", "insert")},
+               runtime_acl)
+
     # PB-07 negative validation variants: malformed JSON, unsafe mode,
     # cross-environment key_id, and a syntactically valid but absent DB key.
     pb07_bad_json = keyring_dir / "pb07-malformed.json"
