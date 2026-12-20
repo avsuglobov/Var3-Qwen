@@ -1,6 +1,6 @@
-# UI-only CI for design branches and web-only pull requests.
-# Backend, database, architecture and security workflows are skipped for PRs
-# that change only web/**; mixed UI + backend/infra PRs still run both profiles.
+# Focused frontend CI for design/UI-only pull requests.
+# Backend, database, architecture and security workflows are skipped only when
+# every changed path is in the explicit UI-only exclusion list; mixed PRs run both.
 name: UI CI
 
 on:
