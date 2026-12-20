@@ -192,19 +192,22 @@ def read_keyring(path: Path) -> list[dict]:
     return data
 
 
-def recover_delivery(path: Path) -> str:
+def recover_delivery(path: Path, expected_env: str | None = None) -> str:
     """Recover only this tool's deterministic .tool.bak and matching tmp files."""
     backup = Path(str(path) + ".tool.bak")
+    def check_env(records):
+        if expected_env and any(validate_key_id(item["key_id"]) != expected_env for item in records):
+            raise ValueError("keyring environment mismatch")
     if backup.exists():
         try:
-            read_keyring(path)
-            read_keyring(backup)
+            check_env(read_keyring(path))
+            check_env(read_keyring(backup))
             backup.unlink()
             fsync_dir(path.parent)
             action = "removed-stale-backup"
         except FileNotFoundError:
             try:
-                read_keyring(backup)
+                check_env(read_keyring(backup))
                 os.replace(backup, path)
                 fsync_dir(path.parent)
                 action = "restored-backup"
@@ -212,13 +215,18 @@ def recover_delivery(path: Path) -> str:
                 raise ToolError("delivery-recovery", "final and backup are not recoverable (FC-13)") from None
         except Exception:
             try:
-                read_keyring(backup)
+                check_env(read_keyring(backup))
                 os.replace(backup, path)
                 fsync_dir(path.parent)
                 action = "restored-backup"
             except Exception:
                 raise ToolError("delivery-recovery", "final and backup are not recoverable (FC-13)") from None
     else:
+        if path.exists() or path.is_symlink():
+            try:
+                check_env(read_keyring(path))
+            except Exception:
+                raise ToolError("delivery-recovery", "existing keyring is invalid or belongs to another environment (FC-13)") from None
         action = "none"
     # Only remove regular files matching this final's private temporary naming convention.
     for candidate in path.parent.glob(path.name + ".*.tmp"):
@@ -348,7 +356,10 @@ def deliver(path: Path, key_id: str, secret: bytearray, ttl: int) -> tuple[str, 
     had_previous = path.exists() or path.is_symlink()
     try:
         if had_previous:
-            read_keyring(path)
+            previous_records = read_keyring(path)
+            if any(validate_key_id(item["key_id"]) != validate_key_id(key_id)
+                   for item in previous_records):
+                raise ToolError("delivery-verify-pre", "existing keyring environment mismatch (D-02)")
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         view = memoryview(payload)
         while view:
@@ -450,7 +461,7 @@ def main(argv=None) -> int:
             if args.dry_run:
                 probe_delivery(path)
             else:
-                recovery = recover_delivery(path)
+                recovery = recover_delivery(path, args.env)
                 probe_delivery(path)
         else:
             recovery = "not-applicable"
