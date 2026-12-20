@@ -2,6 +2,16 @@
 
 The repository separates UI validation from backend, database, architecture, and security validation.
 
+## Design branch consolidation
+
+The active UI workstream is `ci/ui-only-design-branches`. It consolidates the current UI changes from:
+
+- `design/ui-platform` — the newer visual-audit runner, audit workflow, and audit-only instrumentation.
+- `design/visual-polish` — shared UI tokens, navigation/workspace hierarchy, responsive controls, page polish, and audit improvements.
+- `design/visual-polish-final` — KPI zero-state correction, KPI label clarification, and mobile control refinements.
+
+Do not merge the legacy design branches directly into `main`; review the consolidated branch instead. The old `visual-polish-validation.yml` workflow was not carried forward because the focused `ui-ci.yml` and `ui-audit.yml` workflows replace its role.
+
 ## UI-only pull requests
 
 A pull request that changes only the UI paths below runs both UI workflows:
