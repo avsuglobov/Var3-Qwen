@@ -15,7 +15,7 @@
 | B-05 | Duplicate remediation | Owner-approved controlled procedure | No automatic mutation; backup, approval, execution, witness and verification defined | OPEN |
 | B-06 | Independent security review | Sanitized report | No unresolved critical/high findings; residual risk accepted | OPEN |
 | B-07 | Test acceptance | PG16/PG17 test matrix and run artifacts | All required tests pass on exact implementation HEAD | NOT STARTED |
-| B-08 | Owner implementation authorization | Explicit approval referencing exact PR/scope | Separate written authorization after design/review gates | NOT GRANTED |
+| B-08 | Owner implementation authorization | Explicit approval referencing exact PR/scope | Separate written authorization after design/review gates | LIMITED INCREMENTS IMPLEMENTED AND MERGED; FURTHER IMPLEMENTATION AUTHORIZATION NOT GRANTED |
 | R-01 | Journal uniqueness scope | Explicit composite idempotency key | target/operation/version uniqueness and checksum mismatch behavior specified | DESIGN SPECIFIED; REVIEW OPEN |
 | R-02 | Executor attribution | Session identity capture specification | session_user/current_user captured; caller spoofing prevented; SET ROLE/RESET ROLE and role-switch/restore structurally prohibited or independently attested and negative-tested | DESIGN REVISED; REVIEW OPEN |
 | R-03 | Advisory-lock contract | Explicit removal or deterministic contract | No advisory lock in OFQ-1 runner; table lock plus duplicate recheck is correctness boundary; PG16/17 concurrency evidence required | REMOVAL PROPOSED; REVIEW OPEN |
@@ -78,3 +78,14 @@ This tracker does not authorize:
 - provisioning infrastructure or deploying to staging/production.
 
 Each implementation, database operation and deployment requires its own explicit owner authorization. Documentation PR merge does not authorize implementation or operational execution.
+
+
+## 1.1 B-08 implementation and merge provenance reconciliation (2026-12-20)
+
+The initial B-08 authorization recorded in `OFQ1_B08_IMPLEMENTATION_STATUS.md` permitted a limited implementation in a separate branch and explicitly excluded merge and staging/production operations. The repository history now records PRs #80–#102 as merged into `main`; the checked PR metadata identifies the repository owner account `avsuglobov` as merger. PR #80 states that it does not request or authorize merge.
+
+This tracker records the merge as a historical repository fact. The reviewed repository materials did not establish a separate prior written authorization for those merges. This is a provenance gap, not a finding that an unauthorized person performed the merges; an out-of-band owner decision may exist.
+
+This historical integration does not grant prospective permission. B-08 is only partially satisfied as to the limited increments already merged. Further implementation—including a mutating runner, SQL/DDL, journal bootstrap or CI/runtime changes—requires a new, explicit owner authorization naming the precise scope. Database access, staging and production actions require their own separate authorization and all applicable gates.
+
+B-06 remains OPEN. B-07 remains NOT STARTED unless and until the required acceptance matrix and artifacts are recorded against the exact implementation HEAD. G1/G2/G4 remain in the states defined by the B-08.2 security contract.
