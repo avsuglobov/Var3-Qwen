@@ -270,7 +270,7 @@ def check_tool_behaviour(dsn, label, checks, work):
         retire_all(conn)
     incident_output = output.getvalue()
     checks.add(f"{label} PB-39 F-06 bypass triggers INCIDENT",
-               (True, True, 1, 2, 0),
+               (True, True, True, 2, 0),
                (reached_barrier and direct_ok and not worker.is_alive(),
                 result_codes == [1],
                 "result=INCIDENT" in incident_output and "classid=208021729" in incident_output and "objid=" in incident_output,
