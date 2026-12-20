@@ -11,6 +11,7 @@ import type { PublicUser } from "@/lib/api/hooks";
 import { MailSettingsTab } from "@/components/system/mail-settings-tab";
 import { NoAccessView } from "@/components/system/no-access";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ErrorState } from "@/components/ui/state";
 import { TelegramSettingsTab } from "@/components/system/telegram-settings-tab";
 import { WorkflowsSettingsTab } from "@/components/system/workflows-settings-tab";
 import { ApiSettingsTab } from "@/components/system/api-settings-tab";
@@ -30,6 +31,7 @@ import {
   type SettingsTab
 } from "@/lib/selectors/system";
 import { cn } from "@/lib/utils";
+import { isAuthReadOnly } from "@/lib/selectors/auth-ui";
 import { USER_ROLES, userRoleLabel } from "@/lib/constants";
 import type { CompanyProfile } from "@/lib/schemas";
 
@@ -64,7 +66,14 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }) {
       </div>
     );
   }
-  if (auth.data?.user?.role === "viewer") {
+  if (auth.isError || !auth.data) {
+    return (
+      <div className="space-y-4">
+        <ErrorState message="Не удалось определить права доступа. Настройки временно заблокированы." onRetry={() => void auth.refetch()} />
+      </div>
+    );
+  }
+  if (isAuthReadOnly({ isPending: auth.isPending, isError: auth.isError, data: auth.data })) {
     return <NoAccessView section="settings" description="Настройки рабочего пространства" />;
   }
 
