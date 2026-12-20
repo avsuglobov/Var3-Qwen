@@ -28,6 +28,7 @@ import uuid
 from unittest import mock
 
 import psycopg
+from psycopg.conninfo import conninfo_to_dict
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -256,8 +257,15 @@ def check_tool_behaviour(dsn, label, checks, work):
         # W-2.1.1c: repeat establishment using the production Node keyring
         # loader and signer against this same isolated PostgreSQL cluster.
         integration_env = os.environ.copy()
+        # Convert libpq connection strings to discrete node-postgres fields.
+        # The ephemeral clusters use Unix-socket URLs with an empty authority;
+        # node-postgres misparses that URL form (resolving "base" as hostname).
+        pg_config = conninfo_to_dict(dsn)
         integration_env.update({
-            "TAC_INTEGRATION_DATABASE_URL": dsn,
+            "TAC_INTEGRATION_PGHOST": pg_config.get("host", ""),
+            "TAC_INTEGRATION_PGPORT": pg_config.get("port", ""),
+            "TAC_INTEGRATION_PGUSER": pg_config.get("user", ""),
+            "TAC_INTEGRATION_PGDATABASE": pg_config.get("dbname", ""),
             "AIWS_TAC_KEYRING_PATH": str(keyring.resolve()),
             "AIWS_TAC_ENV": "test",
             "TAC_INTEGRATION_KEY_ID": first,
