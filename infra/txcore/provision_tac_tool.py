@@ -712,7 +712,13 @@ def provision_database(
                         "adapter transaction is committed but operation deadline expired "
                         "before post-guard; keyring delivery withheld; manual reconciliation required"
                     ) from None
-                post_count = _enabled_key_count(lock_connection)
+                try:
+                    post_count = _enabled_key_count(lock_connection)
+                except Exception:
+                    raise ToolError(
+                        "adapter transaction is committed but post-guard could not be verified; "
+                        "keyring delivery withheld; manual hold required"
+                    ) from None
                 if post_count != 1 or adapter_result.get("enabled_keys") != 1:
                     raise ToolError(
                         "POST-GUARD INCIDENT: expected exactly one active key; "
