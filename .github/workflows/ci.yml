@@ -106,6 +106,25 @@ jobs:
         working-directory: web
         run: npm run build
 
+      - name: Проверить fail-closed запуск без TAC keyring
+        working-directory: web
+        shell: bash
+        run: |
+          set -euo pipefail
+          log_file="$RUNNER_TEMP/tac-keyring-missing.log"
+          set +e
+          timeout 30s env -u AIWS_TAC_KEYRING_PATH -u AIWS_TAC_ENV npm start >"$log_file" 2>&1
+          status=$?
+          set -e
+          if [[ "$status" -eq 0 || "$status" -eq 124 ]]; then
+            echo "Next.js unexpectedly stayed running without a TAC keyring"
+            exit 1
+          fi
+          if ! grep -q "TAC keyring rejected" "$log_file"; then
+            echo "Next.js failed for an unexpected reason; fail-closed keyring guard was not observed"
+            exit 1
+          fi
+
       - name: Подготовить эфемерный TAC keyring для запуска Next.js
         shell: bash
         run: |
@@ -124,7 +143,7 @@ jobs:
           fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
           with os.fdopen(fd, "w", encoding="utf-8") as stream:
               json.dump(payload, stream, separators=(",", ":"))
-              stream.write("\\n")
+              stream.write("\n")
               stream.flush()
               os.fsync(stream.fileno())
           PY
