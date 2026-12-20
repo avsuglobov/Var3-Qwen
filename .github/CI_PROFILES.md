@@ -7,23 +7,30 @@ The repository separates UI validation from backend, database, architecture, and
 A pull request that changes only the UI paths below runs both UI workflows:
 
 - `.github/workflows/ui-ci.yml`: frontend TypeScript, ESLint, design-token/color guard, focused UI unit tests, and production build.
-- `.github/workflows/ui-audit.yml`: visual UI audit.
+- `.github/workflows/ui-audit.yml`: visual UI audit (including the P1/P5/full audit modes).
 
-The UI-only paths currently excluded from broad backend workflows are:
+The UI-only paths excluded from broad backend workflows are:
 
 - `web/components/**`
 - `web/styles/**`
-- `web/app/(app)/**` and the root UI shell files `layout.tsx`, `page.tsx`, `not-found.tsx`, `icon.svg`
+- `web/app/(app)/**`, `web/app/pay/**`, and the root UI shell files `layout.tsx`, `page.tsx`, `not-found.tsx`, `icon.svg`
 - `web/lib/i18n/**` and `web/lib/nav*.ts`
-- `web/scripts/audit-*`
-- The focused UI unit suites `web/tests/tokens.test.ts` and `web/tests/overview-selectors.test.ts`
+- `web/scripts/audit-*` and `web/scripts/check-hardcoded-colors.mjs`
+- UI suites `web/tests/tokens.test.ts`, `web/tests/overview-selectors.test.ts`, and the shell browser check `web/e2e/shell.check.mjs`
 - UI styling configuration `web/tailwind.config.*` and `web/postcss.config.*`
+- The two UI workflow definitions themselves.
 
-## Mixed or backend/architecture pull requests
+## Mixed UI and server-side changes
 
-If a pull request includes any file outside those UI-only paths, the applicable broad/backend workflows continue to run. This includes API routes under `web/app/api/**`, server-side code under `web/lib/**`, database and infrastructure files, and backend tests.
+Some UI-adjacent files remain intentionally outside the backend exclusions because they execute on the server or affect runtime behavior:
 
-UI workflows run when their own UI path filters match. Thus a mixed UI + backend PR can run both profiles, while a UI-only PR avoids duplicating the backend profile.
+- `web/instrumentation.ts` — server startup instrumentation used by the audit harness.
+- `web/lib/server/billing/qrcode.ts` — server-side QR SVG generation.
+- `web/package.json` and `web/package-lock.json` — dependency and script manifests.
+
+When these files change, the relevant backend/quality workflows may run alongside the UI workflows. This is intentional: the UI-only filter must not hide server-side regressions.
+
+Any API route under `web/app/api/**`, server code under `web/lib/server/**`, database, infrastructure, architecture, or security change continues to trigger its applicable backend checks.
 
 ## Main branch
 
@@ -32,6 +39,6 @@ Existing `push` checks on `main` remain unchanged. The path filters apply only t
 ## Maintenance
 
 - Keep frontend checks in `ui-ci.yml` and visual checks in `ui-audit.yml`.
-- Add new UI unit-test files to the focused test command in `ui-ci.yml` and to the relevant UI path filters.
+- Add new UI unit-test files to the focused test command in `ui-ci.yml` and the relevant UI path filters.
 - When adding a backend, database, architecture, or security workflow, use the same explicit UI-only `paths-ignore` list on its PR trigger unless that workflow genuinely validates UI behavior.
 - Do not use a blanket `web/**` exclusion: server/API code also lives under `web`.
