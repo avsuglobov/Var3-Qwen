@@ -151,7 +151,13 @@ except Exception as exc:
         marker.unlink(missing_ok=True)
     valid = (started and reader.returncode == 0 and result.startswith("OK ")
              and int(result.split()[1]) > 0)
-    return valid, operation_error
+    if not valid:
+        raise AssertionError("PB-35 reader observed an invalid or partial keyring")
+    if operation_error != "ToolError":
+        raise AssertionError("injected delivery fault did not fail with ToolError")
+    # Preserve the caller's existing failure assertion while proving that the
+    # independent reader remained healthy throughout the same fault window.
+    raise tool.ToolError("pb35-observed-failure", "expected injected delivery failure")
 
 
 def check_tool_behaviour(dsn, label, checks, work):
