@@ -1622,16 +1622,192 @@ finally:
     return initial_count
 
 
+
+def create_secondary_owned_database(label, admin_dsn, run_id, expected_root, adm):
+    """Create a second DB with the same persistent ownership proof as W-1.1a."""
+    base.read_run_manifest(expected_root, run_id)
+    base.verify_cluster_identity(adm, label, run_id, expected_root)
+    pre_dbs = base.snapshot_databases(adm)
+    pre_roles = base.snapshot_roles(adm)
+    primary_db = base.derive_test_db(run_id)
+    if primary_db not in pre_dbs:
+        raise base.GuardRefusal(
+            "secondary-owner-precheck",
+            "primary owned database is absent from the cluster snapshot")
+    unexpected_roles = sorted(set(pre_roles) - set(base.CONTRACT_ROLES))
+    if unexpected_roles:
+        raise base.GuardRefusal(
+            "secondary-owner-precheck",
+            "unexpected roles appeared before secondary database creation")
+    secondary_db = primary_db[:-1] + "x"
+    if secondary_db in pre_dbs:
+        raise base.GuardRefusal(
+            "secondary-database-collision",
+            "secondary database name already exists; refusing to reuse it")
+    adm.execute(base.sql.SQL("CREATE DATABASE {}").format(
+        base.sql.Identifier(secondary_db)))
+    secondary_dsn = base.db_dsn(admin_dsn, secondary_db)
+    with psycopg.connect(secondary_dsn, autocommit=True) as own:
+        own.execute("CREATE SCHEMA w2prov_meta")
+        own.execute(
+            "CREATE TABLE w2prov_meta.run_ownership ("
+            "run_id text PRIMARY KEY, suite text NOT NULL, "
+            "created_at timestamptz NOT NULL DEFAULT now())")
+        own.execute(
+            "CREATE TABLE w2prov_meta.preexisting ("
+            "kind text NOT NULL, name text NOT NULL, "
+            "PRIMARY KEY (kind, name))")
+        own.execute(
+            "INSERT INTO w2prov_meta.run_ownership (run_id, suite) "
+            "VALUES (%s, %s)", (run_id, "provision_tac_tool_tests_secondary"))
+        own.executemany(
+            "INSERT INTO w2prov_meta.preexisting (kind, name) VALUES (%s, %s)",
+            [("database", name) for name in pre_dbs]
+            + [("role", name) for name in pre_roles])
+        recorded_dbs = sorted(row[0] for row in own.execute(
+            "SELECT name FROM w2prov_meta.preexisting "
+            "WHERE kind='database' ORDER BY 1").fetchall())
+        recorded_roles = sorted(row[0] for row in own.execute(
+            "SELECT name FROM w2prov_meta.preexisting "
+            "WHERE kind='role' ORDER BY 1").fetchall())
+    if recorded_dbs != sorted(pre_dbs) or recorded_roles != sorted(pre_roles):
+        raise base.GuardRefusal(
+            "secondary-ownership-record",
+            "secondary database ownership snapshot did not read back exactly")
+    print(f"[{label}] secondary owned database recorded", flush=True)
+    return secondary_db, secondary_dsn
+
+
+def check_cross_environment_isolation(dev_dsn, test_dsn, label, checks, work):
+    """PB-20: separate dev/test DBs, keyrings, and TAC key namespaces."""
+    dev_dir = work / "secrets" / "dev"
+    test_dir = work / "secrets" / "test"
+    dev_dir.mkdir(mode=0o700, parents=True)
+    test_dir.mkdir(mode=0o700, parents=True)
+    dev_path = dev_dir / "tac-dev.keyring.json"
+    test_path = test_dir / "tac-test.keyring.json"
+    dev_id = month_key("dev", 701)
+    test_id = month_key("test", 701)
+
+    dev_result = run_tool(dev_dsn, "dev", dev_id, dev_path)
+    test_result = run_tool(test_dsn, "test", test_id, test_path)
+    checks.add(f"{label} PB-20 dev/test provisioning succeeds",
+               (0, 0), (dev_result.returncode, test_result.returncode))
+
+    dev_records = json.loads(dev_path.read_text(encoding="utf-8"))
+    test_records = json.loads(test_path.read_text(encoding="utf-8"))
+    dev_secret = bytearray.fromhex(dev_records[0]["secret"])
+    test_secret = bytearray.fromhex(test_records[0]["secret"])
+    checks.add(f"{label} PB-20 secret values differ byte-for-byte",
+               True, not hmac.compare_digest(bytes(dev_secret), bytes(test_secret)))
+    checks.add(f"{label} PB-20 per-environment keyring paths and permissions",
+               (True, True, 0o700, 0o700, 0o600, 0o600),
+               (dev_path != test_path and dev_path.parent != test_path.parent,
+                dev_path.parent.parent != test_path.parent.parent,
+                dev_dir.stat().st_mode & 0o777,
+                test_dir.stat().st_mode & 0o777,
+                dev_path.stat().st_mode & 0o777,
+                test_path.stat().st_mode & 0o777))
+
+    with psycopg.connect(dev_dsn, autocommit=True) as dev_conn:
+        dev_row = dev_conn.execute(
+            "SELECT count(*) FROM app.actor_context_keys "
+            "WHERE key_id=%s AND enabled AND retired_at IS NULL",
+            (dev_id,)).fetchone()[0]
+    with psycopg.connect(test_dsn, autocommit=True) as test_conn:
+        test_row = test_conn.execute(
+            "SELECT count(*) FROM app.actor_context_keys "
+            "WHERE key_id=%s AND enabled AND retired_at IS NULL",
+            (test_id,)).fetchone()[0]
+        foreign_row = test_conn.execute(
+            "SELECT count(*) FROM app.actor_context_keys WHERE key_id=%s",
+            (dev_id,)).fetchone()[0]
+    checks.add(f"{label} PB-20 keys exist only in their own database",
+               (1, 1, 0), (dev_row, test_row, foreign_row))
+
+    copied_path = test_dir / "copied-dev.keyring.json"
+    copied_path.write_bytes(dev_path.read_bytes())
+    os.chmod(copied_path, 0o600)
+    copied_validation = run_tool(
+        test_dsn, "test", None, copied_path, "--validate")
+    checks.add(f"{label} PB-20 copied dev keyring rejected in test environment",
+               True, copied_validation.returncode == 1
+               and not re.search(r"\b[0-9a-fA-F]{64}\b",
+                                 copied_validation.stdout + copied_validation.stderr))
+
+    nonce = secrets.token_hex(16)
+    actor = uuid.uuid4()
+    tenant = uuid.uuid4()
+    until_epoch = int(
+        (dt.datetime.now(dt.timezone.utc) + dt.timedelta(seconds=90)).timestamp()
+    )
+    until = dt.datetime.fromtimestamp(until_epoch, tz=dt.timezone.utc)
+    canonical = (
+        f"{dev_id}|{nonce}|{until_epoch}|{actor}|{tenant}|-|tenant"
+    )
+    signature = hmac.new(
+        bytes(dev_secret), canonical.encode("utf-8"), hashlib.sha256
+    ).hexdigest()
+    establish_sqlstate = None
+    unexpectedly_established = False
+    try:
+        with psycopg.connect(test_dsn) as conn:
+            conn.execute(
+                "INSERT INTO app.users (id, login, pass_hash, pass_salt, status) "
+                "VALUES (%s, %s, %s, %s, 'active')",
+                (actor, "pb20-" + nonce, "test-hash", "test-salt"))
+            conn.execute(
+                "INSERT INTO app.tenants (id, slug, name) VALUES (%s, %s, %s)",
+                (tenant, "pb20-" + nonce, "PB-20 synthetic tenant"))
+            try:
+                conn.execute(
+                    "SELECT app.fn_actor_establish(%s, %s, %s, %s, %s, %s, %s, %s)",
+                    (dev_id, nonce, until, actor, tenant, None, "tenant", signature))
+                unexpectedly_established = True
+                conn.execute("SELECT app.fn_actor_session_clear()")
+            except psycopg.errors.InsufficientPrivilege as exc:
+                establish_sqlstate = exc.sqlstate
+                conn.rollback()
+    finally:
+        if unexpectedly_established:
+            with psycopg.connect(test_dsn, autocommit=True) as cleanup:
+                cleanup.execute("DELETE FROM app.actor_context_nonces WHERE nonce=%s",
+                                (nonce,))
+                cleanup.execute("DELETE FROM app.users WHERE id=%s", (actor,))
+                cleanup.execute("DELETE FROM app.tenants WHERE id=%s", (tenant,))
+    checks.add(f"{label} PB-20 dev key rejected by test DB with 42501",
+               "42501", establish_sqlstate)
+    checks.add(f"{label} PB-20 dev key never established in test DB",
+               False, unexpectedly_established)
+
+    copied_path.unlink(missing_ok=True)
+    for path in (dev_path, test_path):
+        path.unlink(missing_ok=True)
+        Path(str(path) + ".tool.lock").unlink(missing_ok=True)
+    with psycopg.connect(dev_dsn, autocommit=True) as dev_conn:
+        retire_all(dev_conn)
+    with psycopg.connect(test_dsn, autocommit=True) as test_conn:
+        retire_all(test_conn)
+    for buf in (dev_secret, test_secret):
+        for index in range(len(buf)):
+            buf[index] = 0
+
+
 def run_cluster(label, admin_dsn, run_id, expected_root, evidence_dir, checks):
     adm = None
     test_db = None
+    secondary_db = None
     try:
         adm, _pg_version, _pre_dbs, _pre_roles, test_db, target_dsn = base.preflight(
             label, admin_dsn, run_id, expected_root)
         runner.run(target_dsn, str(MIGRATIONS))
+        secondary_db, secondary_dsn = create_secondary_owned_database(
+            label, admin_dsn, run_id, expected_root, adm)
+        runner.run(secondary_dsn, str(MIGRATIONS))
         work = Path(expected_root) / ("w2tool-" + label.lower())
         work.mkdir(mode=0o700)
         check_tool_behaviour(target_dsn, label, checks, work)
+        check_cross_environment_isolation(target_dsn, secondary_dsn, label, checks, work)
         pb49_scenarios = []
         for name, passed, _expected, _actual in checks.rows:
             if name.startswith(label + " ") and re.search(r"\bPB-(?:38|39|40|41|42|43|44|45|46|47|48)\b", name):
@@ -1645,9 +1821,13 @@ def run_cluster(label, admin_dsn, run_id, expected_root, evidence_dir, checks):
         os.chmod(summary_path, 0o600)
         print(f"[{label}] PB-49 summary published to evidence directory", flush=True)
     finally:
-        if adm is not None and test_db is not None:
-            base.teardown_owned(adm, admin_dsn, label, run_id,
-                                expected_root, test_db)
+        if adm is not None:
+            if secondary_db is not None:
+                base.teardown_owned(adm, admin_dsn, label, run_id,
+                                    expected_root, secondary_db)
+            if test_db is not None:
+                base.teardown_owned(adm, admin_dsn, label, run_id,
+                                    expected_root, test_db)
             adm.close()
 
 
