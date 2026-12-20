@@ -17,6 +17,7 @@ on:
       - "web/styles/**"
       - "web/tests/tokens.test.ts"
       - "web/tests/overview-selectors.test.ts"
+      - "web/tests/qrcode.test.ts"
       - "web/e2e/shell.check.mjs"
       - "web/lib/i18n/**"
       - "web/lib/nav*.ts"
@@ -68,7 +69,7 @@ jobs:
       # Keep this list focused on UI-facing unit suites; add new UI suites here.
       - name: UI unit tests
         working-directory: web
-        run: npx vitest run tests/tokens.test.ts tests/overview-selectors.test.ts
+        run: npx vitest run tests/tokens.test.ts tests/overview-selectors.test.ts tests/qrcode.test.ts
 
       - name: Production build
         working-directory: web
