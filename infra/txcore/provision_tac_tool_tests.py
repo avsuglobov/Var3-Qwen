@@ -123,6 +123,11 @@ def check_tool_behaviour(dsn, label, checks, work):
     checks.add(f"{label} PB-01/02 DB row metadata",
                (first, 120, True, 32), row)
     checks.add(f"{label} PB-03 enabled-key count", 1, count)
+    with psycopg.connect(dsn, autocommit=True) as conn:
+        locks_after_success = conn.execute(
+            "SELECT count(*) FROM pg_locks WHERE classid=%s",
+            (tool.LOCK_CLASSID,)).fetchone()[0]
+    checks.add(f"{label} PB-25 advisory lock released after success", 0, locks_after_success)
     checks.add(f"{label} PB-18 migration journal unchanged",
                True, initial_journal == journal)
 
@@ -138,6 +143,15 @@ def check_tool_behaviour(dsn, label, checks, work):
     checks.add(f"{label} dry-run exit", 0, p.returncode)
     checks.add(f"{label} dry-run leaves keyring byte-identical",
                True, before == keyring.read_bytes())
+    with psycopg.connect(dsn, autocommit=True) as conn:
+        dry_run_count = active_count(conn)
+        dry_run_journal = base.journal_snapshot(conn)
+        dry_run_locks = conn.execute(
+            "SELECT count(*) FROM pg_locks WHERE classid=%s",
+            (tool.LOCK_CLASSID,)).fetchone()[0]
+    checks.add(f"{label} PB-06 dry-run is DB read-only",
+               (1, initial_journal, 0),
+               (dry_run_count, dry_run_journal, dry_run_locks))
 
     # A second cooperative provisioning request must fail before INSERT.
     second = month_key("test", 2)
@@ -150,6 +164,11 @@ def check_tool_behaviour(dsn, label, checks, work):
     checks.add(f"{label} PB-09 FC-07 active key blocks second provision",
                (1, 0), (p.returncode, duplicate_row))
     checks.add(f"{label} PB-09 DB state remains one active key", 1, after_duplicate)
+    with psycopg.connect(dsn, autocommit=True) as conn:
+        locks_after_failure = conn.execute(
+            "SELECT count(*) FROM pg_locks WHERE classid=%s",
+            (tool.LOCK_CLASSID,)).fetchone()[0]
+    checks.add(f"{label} PB-26 advisory lock released after FC-07 refusal", 0, locks_after_failure)
 
     # Reject production before DB activity.
     p = run_tool(dsn, "production", first, keyring)
