@@ -22,6 +22,7 @@ on:
       - "web/lib/nav*.ts"
       - "web/scripts/audit-*"
       - "web/instrumentation.ts"
+      - "web/lib/server/billing/qrcode.ts"
       - "web/package.json"
       - "web/package-lock.json"
       - "web/tailwind.config.*"
