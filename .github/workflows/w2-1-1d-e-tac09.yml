@@ -1,0 +1,34 @@
+name: W-2.1.1d/e TAC-09 static acceptance
+
+on:
+  pull_request:
+    branches:
+      - main
+      - implementation/w2-1-1c-tac-keyring-backend
+  push:
+    branches:
+      - "implementation/**"
+    paths:
+      - "infra/txcore/tac09_artifact_audit.py"
+      - "infra/txcore/tac09_artifact_audit_tests.py"
+      - ".github/workflows/w2-1-1d-e-tac09.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  tac09-static:
+    name: TAC-09 scanner safety tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile scanner and tests
+        run: python -m py_compile infra/txcore/tac09_artifact_audit.py infra/txcore/tac09_artifact_audit_tests.py
+      - name: Run TAC-09 scanner selftest
+        run: python infra/txcore/tac09_artifact_audit.py --selftest
+      - name: Run TAC-09 unit tests
+        run: python infra/txcore/tac09_artifact_audit_tests.py
