@@ -561,6 +561,206 @@ def write_keyring_atomic(final_path: Path, key_id: str, secret: bytearray,
                 pass
 
 
+
+
+ADVISORY_LOCK_CLASS_ID = 208021729
+
+
+def _enabled_key_count(connection) -> int:
+    """Read the database-wide active-key count; never select secret material."""
+    import provision_tac_key as adapter
+    with connection.cursor() as cursor:
+        cursor.execute(adapter.SQL_ENABLED_COUNT)
+        row = cursor.fetchone()
+    if not row or isinstance(row[0], bool) or not isinstance(row[0], int):
+        raise ToolError("database enabled-key guard returned an invalid result")
+    return row[0]
+
+
+def _allocate_key_id(connection, env: str, *, now=None) -> str:
+    """Allocate the first free monthly suffix while the cooperative lock is held."""
+    from datetime import datetime, timezone
+    current = now or datetime.now(timezone.utc)
+    prefix = f"tac-{current:%Y%m}-{env}-"
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT key_id FROM app.actor_context_keys WHERE key_id LIKE %s",
+            (prefix + "%",),
+        )
+        rows = cursor.fetchall()
+    used = set()
+    for row in rows:
+        value = row[0]
+        if isinstance(value, str) and value.startswith(prefix):
+            suffix = value[len(prefix):]
+            if suffix.isdigit() and 1 <= int(suffix) <= 9999:
+                used.add(int(suffix))
+    for number in range(1, 10000):
+        if number not in used:
+            key_id = f"{prefix}{number}"
+            validate_key_id(key_id, env)
+            return key_id
+    raise ToolError("no free key_id suffix remains for the current month")
+
+
+def _database_metadata(connection) -> dict:
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT current_database(), oid FROM pg_database "
+            "WHERE datname = current_database()"
+        )
+        row = cursor.fetchone()
+    if not row or not isinstance(row[1], int) or row[1] <= 0:
+        raise ToolError("cannot establish target database metadata")
+    return {"database_name": row[0], "database_oid": row[1]}
+
+
+def provision_database(
+    dsn: str,
+    env: str,
+    requested_key_id: Optional[str],
+    secret: bytearray,
+    max_ttl_seconds: int,
+    timeouts: TimeoutConfig,
+    deadline: OperationDeadline,
+    *,
+    operator: str,
+) -> dict:
+    """Provision via the accepted adapter under a cooperative DB advisory lock.
+
+    The adapter commits on its own connection. Therefore an adapter-side
+    connection/COMMIT error is treated as UNKNOWN and must never be retried
+    automatically. The lock protects only cooperating W-2.1.1b invocations;
+    it is not a DB-level constraint against raw SQL or other writers.
+    """
+    import psycopg
+    import provision_tac_key as adapter
+
+    adapter_key_id = requested_key_id
+    adapter_started = False
+    lock_wait_ms = None
+    metadata = None
+    try:
+        with psycopg.connect(dsn) as lock_connection:
+            with lock_connection.transaction():
+                deadline.check()
+                apply_postgres_timeouts(lock_connection, timeouts)
+                metadata = _database_metadata(lock_connection)
+                lock_wait_ms = acquire_provisioning_lock(
+                    lock_connection,
+                    ADVISORY_LOCK_CLASS_ID,
+                    metadata["database_oid"],
+                    timeouts.runner_lock_timeout_seconds,
+                    deadline,
+                )
+                deadline.check()
+                pre_count = _enabled_key_count(lock_connection)
+                if pre_count >= 1:
+                    raise ToolError(
+                        "pre-guard refused provisioning: an active TAC key already exists"
+                    )
+                if adapter_key_id is None:
+                    adapter_key_id = _allocate_key_id(lock_connection, env)
+                validate_key_id(adapter_key_id, env)
+                deadline.check()
+                adapter_started = True
+                try:
+                    adapter_result = adapter.provision(
+                        dsn, adapter_key_id, secret, max_ttl_seconds
+                    )
+                except Exception as exc:
+                    # Adapter may have lost the connection during COMMIT.
+                    # Its transaction outcome cannot safely be inferred here.
+                    raise ToolError(
+                        "adapter outcome is UNKNOWN; no retry or keyring delivery "
+                        "is permitted; manual reconciliation required"
+                    ) from None
+                deadline.check()
+                post_count = _enabled_key_count(lock_connection)
+                if post_count != 1 or adapter_result.get("enabled_keys") != 1:
+                    raise ToolError(
+                        "POST-GUARD INCIDENT: expected exactly one active key; "
+                        "adapter transaction may already be committed; manual hold required"
+                    )
+                # Exiting this transaction commits the lock connection and releases
+                # the transaction-scoped advisory lock.
+        return {
+            "key_id": adapter_key_id,
+            "enabled_keys": post_count,
+            "database_name": metadata["database_name"],
+            "database_oid": metadata["database_oid"],
+            "session_user": adapter_result.get("session_user"),
+            "pg_version": adapter_result.get("pg_version"),
+            "lock_wait_ms": round(lock_wait_ms, 3),
+        }
+    except ToolError:
+        if adapter_started:
+            raise
+        raise
+    except Exception as exc:
+        if adapter_started:
+            raise ToolError(
+                "database/lock outcome is UNKNOWN after adapter invocation; "
+                "no retry or keyring delivery is permitted; manual reconciliation required"
+            ) from None
+        raise ToolError(
+            f"database provisioning preflight failed: {type(exc).__name__}"
+        ) from None
+
+
+def run_provisioning(args: argparse.Namespace, timeouts: TimeoutConfig) -> dict:
+    """Execute dev/test provisioning and publish the keyring only after DB checks."""
+    deadline = OperationDeadline(timeouts.operation_deadline_seconds)
+    delivery_path = Path(args.keyring_path)
+    probe_delivery_directory(delivery_path.parent)
+    recover_delivery(delivery_path)
+    if args.dry_run or args.validate:
+        # Non-mutating modes stop before secret generation and adapter invocation.
+        return {
+            "mode": "dry-run" if args.dry_run else "validate",
+            "keyring_path": str(delivery_path),
+        }
+
+    secret = generate_secret()
+    try:
+        validate_secret(secret)
+        deadline.check()
+        result = provision_database(
+            args.dsn,
+            args.env,
+            args.key_id,
+            secret,
+            args.max_ttl,
+            timeouts,
+            deadline,
+            operator=args.operator or os.environ.get("USER", "unknown"),
+        )
+        deadline.check()
+        try:
+            published = write_keyring_atomic(
+                delivery_path, result["key_id"], secret, args.max_ttl
+            )
+        except Exception:
+            raise ToolError(
+                "database key is committed but keyring delivery failed; "
+                "manual reconciliation required; do not retry provisioning"
+            ) from None
+        if not published:
+            raise ToolError(
+                "database key is committed but keyring publication was not confirmed; "
+                "manual reconciliation required"
+            )
+        result.update({
+            "keyring_path": str(delivery_path),
+            "mode": "provision",
+            "max_ttl_seconds": args.max_ttl,
+        })
+        return result
+    finally:
+        wipe_secret(secret)
+        del secret
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="W-2.1.1b TAC provisioning tool (dev/test only)",
@@ -585,15 +785,36 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     try:
-        timeout_config_from_args(args)
+        timeouts = timeout_config_from_args(args)
         validate_tool_arguments(args)
     except ToolError as exc:
         parser.error(str(exc))
-    # Until the complete DB + atomic keyring delivery path is implemented,
-    # do not imply that dry-run/validate/provision has been executed.
     if args.rotate or args.revoke:
         parser.exit(2, "not implemented in W-2.1.1b; scheduled for W-2.1.1d\n")
-    parser.exit(1, "W-2.1.1b provisioning pipeline is not complete yet; refusing to run\n")
+    try:
+        result = run_provisioning(args, timeouts)
+        if result["mode"] in ("dry-run", "validate"):
+            print(
+                f"[provision-tac-tool] result=VALIDATED mode={result['mode']} "
+                f"env={args.env} keyring_path={result['keyring_path']}",
+                flush=True,
+            )
+            return 0
+        print(
+            "[provision-tac-tool] result=SUCCESS "
+            f"key_id={result['key_id']} enabled_keys={result['enabled_keys']} "
+            f"env={args.env} max_ttl_seconds={result['max_ttl_seconds']} "
+            f"keyring_path={result['keyring_path']} mode=0600 "
+            f"owner={os.getuid()} operator={args.operator or os.environ.get('USER', 'unknown')} "
+            f"session_user={result['session_user']} pg_version={result['pg_version']} "
+            f"lock_timeout={timeouts.runner_lock_timeout_seconds} "
+            f"lock_wait_ms={result['lock_wait_ms']:.3f}",
+            flush=True,
+        )
+        return 0
+    except ToolError as exc:
+        print(f"[provision-tac-tool] result=FAILED reason={exc}", file=__import__("sys").stderr, flush=True)
+        return 1
 
 
 if __name__ == "__main__":
