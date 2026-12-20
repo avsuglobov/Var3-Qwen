@@ -13,7 +13,7 @@ export function KpiCard({ label, value, hint, emptyHint }: {
   hint: string;
   emptyHint: string;
 }) {
-  const empty = value === null || value === 0;
+  const empty = value === null;
   return (
     <div className="flex h-full min-w-0 flex-col" data-kpi={label}>
       <span className="section-label">{label}</span>
