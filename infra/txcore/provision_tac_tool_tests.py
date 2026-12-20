@@ -1662,10 +1662,11 @@ def create_secondary_owned_database(label, admin_dsn, run_id, expected_root, adm
             "SET suite=%s WHERE run_id=%s",
             ("provision_tac_tool_tests_secondary", run_id))
         own.execute("DELETE FROM w2prov_meta.preexisting")
-        own.executemany(
-            "INSERT INTO w2prov_meta.preexisting (kind, name) VALUES (%s, %s)",
-            [("database", name) for name in pre_dbs]
-            + [("role", name) for name in pre_roles])
+        with own.cursor() as cur:
+            cur.executemany(
+                "INSERT INTO w2prov_meta.preexisting (kind, name) VALUES (%s, %s)",
+                [("database", name) for name in pre_dbs]
+                + [("role", name) for name in pre_roles])
         recorded_dbs = sorted(row[0] for row in own.execute(
             "SELECT name FROM w2prov_meta.preexisting "
             "WHERE kind='database' ORDER BY 1").fetchall())
