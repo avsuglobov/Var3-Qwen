@@ -182,7 +182,7 @@ export function IntegrationsView({ initialTab }: { initialTab?: IntegrationsTab 
                 aria-pressed={tab === t.id}
                 onClick={() => switchTab(t.id)}
                 className={cn(
-                  "transition-ui inline-flex h-9 items-center whitespace-nowrap border-b-2 px-3 text-[13.5px] focus-visible:outline-2 focus-visible:outline-ring",
+                  "transition-ui inline-flex h-11 sm:h-9 items-center whitespace-nowrap border-b-2 px-3 text-[13.5px] focus-visible:outline-2 focus-visible:outline-ring",
                   tab === t.id ? "border-primary font-semibold text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"
                 )}
                 data-testid={`integrations-tab-${t.id}`}
