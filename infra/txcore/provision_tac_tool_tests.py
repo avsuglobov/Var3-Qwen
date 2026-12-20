@@ -198,7 +198,7 @@ class AdvisoryLockTests(unittest.TestCase):
 class PreflightValidationTests(unittest.TestCase):
     def make_args(self, **overrides):
         values = dict(
-            env="dev", dsn="postgresql://test.invalid/db", max_ttl=120,
+            env="dev", dsn="postgresql://127.0.0.1/db", max_ttl=120,
             key_id="tac-202612-dev-1", keyring_path="/tmp/tac.keyring",
         )
         values.update(overrides)
