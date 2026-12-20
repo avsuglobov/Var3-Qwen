@@ -244,6 +244,19 @@ def validate_tool_arguments(args: argparse.Namespace) -> None:
         raise ToolError("only dev/test environments are authorized in W-2.1.1b")
     if args.dsn is None or not str(args.dsn).strip():
         raise ToolError("provisioning DSN is required via --dsn or TX_PROVISION_DSN")
+    # D-12 permits only local/ephemeral PG16/17 targets. A caller-supplied
+    # remote endpoint is outside scope and is rejected before filesystem/DB work.
+    try:
+        import psycopg.conninfo
+        dsn_parts = psycopg.conninfo.conninfo_to_dict(str(args.dsn))
+        hosts = [item.strip().strip("[]").lower()
+                 for item in (dsn_parts.get("host") or "").split(",") if item.strip()]
+        if any(host not in ("localhost", "127.0.0.1", "::1") for host in hosts):
+            raise ToolError("W-2.1.1b accepts only local PostgreSQL endpoints")
+    except ToolError:
+        raise
+    except Exception:
+        raise ToolError("provisioning DSN cannot be safely parsed") from None
     if isinstance(args.max_ttl, bool) or not isinstance(args.max_ttl, int):
         raise ToolError("max_ttl_seconds must be an integer")
     if not MIN_TTL_SECONDS <= args.max_ttl <= MAX_TTL_SECONDS:
