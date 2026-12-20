@@ -878,6 +878,166 @@ finally:
     pb42_path.unlink(missing_ok=True)
     Path(str(pb42_path) + ".tool.lock").unlink(missing_ok=True)
 
+    # PB-43: terminate the adapter backend immediately after SQL_INSERT and
+    # before its transaction can COMMIT. PostgreSQL must roll the INSERT back.
+    with psycopg.connect(dsn, autocommit=True) as conn:
+        retire_all(conn)
+        pb43_journal_before = base.journal_snapshot(conn)
+    pb43_id = month_key("test", 430)
+    pb43_path = keyring_dir / "pb43.keyring.json"
+    original_adapter_connect = base.adapter._connect
+    class PB43Cursor:
+        def __init__(self, cursor, pid):
+            self.cursor, self.pid = cursor, pid
+        def __enter__(self):
+            self.cursor.__enter__()
+            return self
+        def __exit__(self, *args):
+            return self.cursor.__exit__(*args)
+        def __getattr__(self, name):
+            return getattr(self.cursor, name)
+        def execute(self, query, params=None):
+            result = (self.cursor.execute(query, params) if params is not None
+                      else self.cursor.execute(query))
+            if query == base.adapter.SQL_INSERT:
+                with psycopg.connect(dsn, autocommit=True) as killer:
+                    terminated = killer.execute(
+                        "SELECT pg_terminate_backend(%s)", (self.pid,)
+                    ).fetchone()[0]
+                deadline = time.monotonic() + 10
+                while time.monotonic() < deadline:
+                    with psycopg.connect(dsn, autocommit=True) as observer:
+                        alive = observer.execute(
+                            "SELECT 1 FROM pg_stat_activity WHERE pid=%s",
+                            (self.pid,)).fetchone()
+                    if not alive:
+                        break
+                    time.sleep(0.01)
+                if not terminated or alive:
+                    raise AssertionError("PB-43 adapter backend termination was not confirmed")
+            return result
+    class PB43Connection:
+        def __init__(self, conn):
+            self.conn, self.pid = conn, conn.info.backend_pid
+        def cursor(self, *args, **kwargs):
+            return PB43Cursor(self.conn.cursor(*args, **kwargs), self.pid)
+        def transaction(self):
+            return self.conn.transaction()
+        def close(self):
+            return self.conn.close()
+    def pb43_connect(target_dsn):
+        return PB43Connection(original_adapter_connect(target_dsn))
+    pb43_output = io.StringIO()
+    with mock.patch.object(base.adapter, "_connect", side_effect=pb43_connect):
+        with contextlib.redirect_stdout(pb43_output):
+            pb43_exit = tool.main([
+                "--env", "test", "--dsn", dsn, "--key-id", pb43_id,
+                "--keyring-path", str(pb43_path),
+            ])
+    with psycopg.connect(dsn, autocommit=True) as conn:
+        pb43_count = active_count(conn)
+        pb43_rows = conn.execute(
+            "SELECT count(*) FROM app.actor_context_keys WHERE key_id=%s",
+            (pb43_id,)).fetchone()[0]
+        pb43_locks = conn.execute(
+            "SELECT count(*) FROM pg_locks WHERE classid=%s",
+            (tool.LOCK_CLASSID,)).fetchone()[0]
+        pb43_journal_after = base.journal_snapshot(conn)
+    checks.add(f"{label} PB-43 backend termination before adapter COMMIT rolls INSERT back",
+               (1, 0, 0, True, False),
+               (pb43_exit, pb43_count, pb43_locks,
+                pb43_journal_before == pb43_journal_after, pb43_path.exists()))
+    checks.add(f"{label} PB-43 terminated-adapter row absent",
+               0, pb43_rows)
+    checks.add(f"{label} PB-43 failure protocol is secret-safe", True,
+               "result=FAILED" in pb43_output.getvalue()
+               and not re.search(r"\\b[0-9a-fA-F]{64}\\b", pb43_output.getvalue()))
+    # PB-46(a): retry after a pre-COMMIT failure converges to one valid key.
+    pb43_retry = run_tool(dsn, "test", pb43_id, pb43_path)
+    with psycopg.connect(dsn, autocommit=True) as conn:
+        pb43_retry_state = (active_count(conn),
+            conn.execute("SELECT count(*) FROM app.actor_context_keys WHERE key_id=%s AND enabled",
+                         (pb43_id,)).fetchone()[0],
+            conn.execute("SELECT count(*) FROM pg_locks WHERE classid=%s",
+                         (tool.LOCK_CLASSID,)).fetchone()[0])
+        retire_all(conn)
+    checks.add(f"{label} PB-46(a) retry after PB-43 succeeds exactly once",
+               (0, (1, 1, 0), True),
+               (pb43_retry.returncode, pb43_retry_state, pb43_path.exists()))
+    pb43_path.unlink(missing_ok=True)
+    Path(str(pb43_path) + ".tool.lock").unlink(missing_ok=True)
+
+    # PB-44: terminate the tool's lock backend after adapter COMMIT but before
+    # the post-guard. The committed row is an expected orphan; no keyring ships.
+    pb44_id = month_key("test", 440)
+    pb44_path = keyring_dir / "pb44.keyring.json"
+    original_connect = tool.psycopg.connect
+    captured_lock_pid = {"pid": None}
+    def capture_lock_connect(*args, **kwargs):
+        conn = original_connect(*args, **kwargs)
+        if kwargs.get("autocommit") is True and captured_lock_pid["pid"] is None:
+            captured_lock_pid["pid"] = conn.info.backend_pid
+        return conn
+    original_tool_provision = tool.provision
+    def commit_then_kill_lock(target_dsn, kid, secret, ttl):
+        result = original_tool_provision(target_dsn, kid, secret, ttl)
+        pid = captured_lock_pid["pid"]
+        if pid is None:
+            raise AssertionError("PB-44 lock backend was not captured")
+        with original_connect(dsn, autocommit=True) as killer:
+            terminated = killer.execute(
+                "SELECT pg_terminate_backend(%s)", (pid,)
+            ).fetchone()[0]
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline:
+            with original_connect(dsn, autocommit=True) as observer:
+                alive = observer.execute(
+                    "SELECT 1 FROM pg_stat_activity WHERE pid=%s", (pid,)
+                ).fetchone()
+            if not alive:
+                break
+            time.sleep(0.01)
+        if not terminated or alive:
+            raise AssertionError("PB-44 lock backend termination was not confirmed")
+        return result
+    pb44_output = io.StringIO()
+    with mock.patch.object(tool.psycopg, "connect", side_effect=capture_lock_connect):
+        with mock.patch.object(tool, "provision", side_effect=commit_then_kill_lock):
+            with contextlib.redirect_stdout(pb44_output):
+                pb44_exit = tool.main([
+                    "--env", "test", "--dsn", dsn, "--key-id", pb44_id,
+                    "--keyring-path", str(pb44_path),
+                ])
+    with psycopg.connect(dsn, autocommit=True) as conn:
+        pb44_count = active_count(conn)
+        pb44_rows = conn.execute(
+            "SELECT count(*) FROM app.actor_context_keys WHERE key_id=%s AND enabled",
+            (pb44_id,)).fetchone()[0]
+        pb44_locks = conn.execute(
+            "SELECT count(*) FROM pg_locks WHERE classid=%s",
+            (tool.LOCK_CLASSID,)).fetchone()[0]
+    checks.add(f"{label} PB-44 lock backend termination after adapter COMMIT records orphan",
+               (1, 1, 0, False),
+               (pb44_exit, pb44_count, pb44_locks, pb44_path.exists()))
+    checks.add(f"{label} PB-44 committed adapter row remains", 1, pb44_rows)
+    checks.add(f"{label} PB-44 failure protocol is secret-safe", True,
+               "result=FAILED" in pb44_output.getvalue()
+               and not re.search(r"\\b[0-9a-fA-F]{64}\\b", pb44_output.getvalue()))
+    # PB-46(b): orphan state blocks retry; it must not create another key.
+    pb44_retry = run_tool(dsn, "test", pb44_id, pb44_path)
+    with psycopg.connect(dsn, autocommit=True) as conn:
+        pb44_retry_state = (active_count(conn),
+            conn.execute("SELECT count(*) FROM app.actor_context_keys WHERE key_id=%s",
+                         (pb44_id,)).fetchone()[0],
+            conn.execute("SELECT count(*) FROM pg_locks WHERE classid=%s",
+                         (tool.LOCK_CLASSID,)).fetchone()[0])
+        retire_all(conn)
+    checks.add(f"{label} PB-46(b) retry after PB-44 orphan fails closed",
+               (1, (1, 1, 0), False),
+               (pb44_retry.returncode, pb44_retry_state, pb44_path.exists()))
+    pb44_path.unlink(missing_ok=True)
+    Path(str(pb44_path) + ".tool.lock").unlink(missing_ok=True)
+
     # PB-39 phase 0: force a direct adapter INSERT after the tool's
     # adapter transaction commits but before its post-guard runs.
     with psycopg.connect(dsn, autocommit=True) as conn:
@@ -928,7 +1088,23 @@ finally:
         incident_locks = conn.execute(
             "SELECT count(*) FROM pg_locks WHERE classid=%s",
             (tool.LOCK_CLASSID,)).fetchone()[0]
+    # PB-46(c): after the documented two-row phase-0 residual, a new tool
+    # request must refuse without creating a third enabled row.
+    incident_retry_id = month_key("test", 84)
+    incident_retry_path = keyring_dir / "pb39-retry.keyring.json"
+    incident_retry = run_tool(dsn, "test", incident_retry_id, incident_retry_path)
+    with psycopg.connect(dsn, autocommit=True) as conn:
+        incident_retry_state = (active_count(conn),
+            conn.execute("SELECT count(*) FROM app.actor_context_keys WHERE key_id=%s",
+                         (incident_retry_id,)).fetchone()[0],
+            conn.execute("SELECT count(*) FROM pg_locks WHERE classid=%s",
+                         (tool.LOCK_CLASSID,)).fetchone()[0])
         retire_all(conn)
+    checks.add(f"{label} PB-46(c) retry after PB-39 residual refuses third key",
+               (1, (2, 0, 0), False),
+               (incident_retry.returncode, incident_retry_state, incident_retry_path.exists()))
+    incident_retry_path.unlink(missing_ok=True)
+    Path(str(incident_retry_path) + ".tool.lock").unlink(missing_ok=True)
     incident_output = output.getvalue()
     checks.add(f"{label} PB-39 F-06 bypass triggers INCIDENT",
                (True, True, True, 2, 0),
