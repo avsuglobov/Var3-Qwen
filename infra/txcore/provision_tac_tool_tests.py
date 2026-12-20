@@ -331,7 +331,7 @@ def check_tool_behaviour(dsn, label, checks, work):
     checks.add(f"{label} PB-06 dry-run rejects unavailable DB",
                (1, True, True),
                (p.returncode, keyring.read_bytes() == before_unavailable,
-                not re.search(r"\\b[0-9a-fA-F]{64}\\b", p.stdout + p.stderr)))
+                not re.search(r"\b[0-9a-fA-F]{64}\b", p.stdout + p.stderr)))
     blocked_parent = keyring_dir / "not-a-directory"
     blocked_parent.write_text("sentinel", encoding="utf-8")
     blocked_target = blocked_parent / "keyring.json"
