@@ -5,8 +5,8 @@ export interface OverviewKpis {
   leads: number;
   documents: number;
   aiMessages: number;
-  /** Лиды, переданные менеджеру (а не любое действие человека: перенос карточки передачей не считается). */
-  handedOff: number;
+  /** Диалоги, которые сейчас находятся в режиме ответа менеджера. */
+  managerConversations: number;
   /** Лиды с пометкой об эскалации. */
   escalated: number;
 }
@@ -16,7 +16,7 @@ export function computeKpis(leads: Lead[], documents: Document[], conversations:
     leads: leads.length,
     documents: documents.length,
     aiMessages: conversations.reduce((n, c) => n + c.messages.filter((m) => m.from === "ai").length, 0),
-    handedOff: leads.filter((l) => l.events.some((e) => e.actor === "human" && /передан/i.test(e.text))).length,
+    managerConversations: conversations.filter((conversation) => conversation.mode === "human").length,
     escalated: leads.filter((l) => /эскалац/i.test(l.note ?? "")).length
   };
 }
