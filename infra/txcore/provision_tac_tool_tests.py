@@ -96,15 +96,15 @@ def check_tool_behaviour(dsn, label, checks, work):
     checks.add(f"{label} PB-01 tool provision exit", 0, p.returncode)
     checks.add(f"{label} PB-01 safe success protocol",
                True, "result=SUCCESS" in p.stdout and first in p.stdout)
-    checks.add(f"{label} PB-17 no secret/fingerprint in protocol",
-               True, data[0]["secret"] not in p.stdout + p.stderr
-               and not re.search(r"\b[0-9a-fA-F]{64}\b", p.stdout + p.stderr))
     checks.add(f"{label} PB-02 keyring created with 0600",
                (True, 0o600, os.getuid()),
                (keyring.is_file(),
                 keyring.stat().st_mode & 0o777 if keyring.exists() else None,
                 keyring.stat().st_uid if keyring.exists() else None))
     data = json.loads(keyring.read_text(encoding="utf-8"))
+    checks.add(f"{label} PB-17 no secret/fingerprint in protocol",
+               True, data[0]["secret"] not in p.stdout + p.stderr
+               and not re.search(r"\b[0-9a-fA-F]{64}\b", p.stdout + p.stderr))
     checks.add(f"{label} PB-02 canonical keyring shape",
                True, isinstance(data, list) and len(data) == 1
                and set(data[0]) == {"key_id", "secret", "max_ttl_seconds"}
