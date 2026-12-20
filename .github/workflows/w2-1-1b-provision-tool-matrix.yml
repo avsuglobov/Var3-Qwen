@@ -1,0 +1,163 @@
+# W-2.1.1b local TAC provisioning tool: static, PG16/PG17, and inherited DB guards.
+name: W-2.1.1b provisioning tool matrix (PG16/PG17)
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main, "implementation/**"]
+    paths:
+      - "infra/txcore/**"
+      - ".github/workflows/w2-1-1b-provision-tool-matrix.yml"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  guard-static:
+    name: "Static guards + delivery selftests"
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      PYTHONUTF8: "1"
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install psycopg
+        run: python -m pip install "psycopg[binary]"
+      - name: Compile new tool and suite
+        run: |
+          python -m py_compile infra/txcore/provision_tac_tool.py infra/txcore/provision_tac_tool_tests.py
+          bash -n infra/txcore/run-provision-tool-matrix.sh
+      - name: Cleanup and delivery selftests (no persistent DB)
+        run: bash infra/txcore/run-provision-tool-matrix.sh --selftest-guard "static-out"
+      - name: HYG scan
+        if: always()
+        run: |
+          if grep -R -Eiq '(^|[^0-9a-fA-F])[0-9a-fA-F]{64}([^0-9a-fA-F]|$)' static-out; then
+            echo "HYG FAIL: 64-hex token found in static artifacts"
+            exit 1
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: w2-1-1b-static-evidence
+          path: static-out/
+          if-no-files-found: warn
+
+  provision-matrix:
+    name: "Provisioning acceptance on PostgreSQL ${{ matrix.pg }}"
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        pg: [16, 17]
+    env:
+      PYTHONUTF8: "1"
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install psycopg
+        run: python -m pip install "psycopg[binary]"
+      - name: Configure PostgreSQL PGDG repository
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          curl -sSf https://www.postgresql.org/media/keys/ACCC4CF8.asc \
+            | sudo tee /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc >/dev/null
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" \
+            | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq "postgresql-${{ matrix.pg }}"
+          "/usr/lib/postgresql/${{ matrix.pg }}/bin/postgres" --version
+      - name: Run isolated W-2.1.1b suite on PG${{ matrix.pg }}
+        run: bash infra/txcore/run-provision-tool-matrix.sh --only ${{ matrix.pg }} "provision-tool-out-pg${{ matrix.pg }}"
+      - name: HYG scan
+        if: always()
+        run: |
+          if grep -R -Eiq '(^|[^0-9a-fA-F])[0-9a-fA-F]{64}([^0-9a-fA-F]|$)' "provision-tool-out-pg${{ matrix.pg }}"; then
+            echo "HYG FAIL: 64-hex token found in provisioning artifacts"
+            exit 1
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: w2-1-1b-provisioning-pg${{ matrix.pg }}
+          path: provision-tool-out-pg${{ matrix.pg }}/
+          if-no-files-found: error
+
+  guard-db:
+    name: "Regression: accepted W-2.1.1a DB guards"
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      PYTHONUTF8: "1"
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install psycopg
+        run: python -m pip install "psycopg[binary]"
+      - name: Configure PostgreSQL PGDG repository
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          curl -sSf https://www.postgresql.org/media/keys/ACCC4CF8.asc \
+            | sudo tee /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc >/dev/null
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" \
+            | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-16 postgresql-17
+          /usr/lib/postgresql/16/bin/postgres --version
+          /usr/lib/postgresql/17/bin/postgres --version
+      - name: Run unchanged W-2.1.1a negative guard suite
+        run: python infra/txcore/provision_guard_tests.py
+
+  parity-pg16-pg17:
+    name: "PB-49: PostgreSQL 16/17 scenario parity"
+    needs: [provision-matrix]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: w2-1-1b-provisioning-pg*
+          path: pb49-input
+      - name: Compare normalized PB-38…PB-48 outcomes
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          summaries = list(Path("pb49-input").rglob("pb49-summary.json"))
+          by_version = {}
+          for path in summaries:
+              data = json.loads(path.read_text(encoding="utf-8"))
+              version = data["postgres_label"]
+              if version in by_version:
+                  raise SystemExit(f"PB-49 duplicate summary for {version}")
+              by_version[version] = [
+                  (item["scenario"], item["passed"])
+                  for item in data["scenarios"]
+              ]
+          if set(by_version) != {"PG16", "PG17"}:
+              raise SystemExit(
+                  f"PB-49 requires PG16 and PG17 summaries; found {sorted(by_version)}"
+              )
+          if by_version["PG16"] != by_version["PG17"]:
+              left, right = by_version["PG16"], by_version["PG17"]
+              print("PB-49 PG16:", left)
+              print("PB-49 PG17:", right)
+              raise SystemExit("PB-49 FAIL: scenario outcomes differ across PostgreSQL versions")
+          if not by_version["PG16"] or not all(ok for _, ok in by_version["PG16"]):
+              raise SystemExit("PB-49 FAIL: missing or failed PB-38…PB-48 scenario")
+          print(f"PB-49 PASS: {len(by_version['PG16'])} matching PB-38…PB-48 scenario outcomes on PG16/PG17")
+          PY
