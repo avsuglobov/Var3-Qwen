@@ -14,7 +14,7 @@ export interface OverviewKpis {
 export function computeKpis(leads: Lead[], documents: Document[], conversations: Conversation[]): OverviewKpis {
   return {
     leads: leads.length,
-    documents: documents.length,
+    documents: documents.filter((document) => document.type === "invoice").length,
     aiMessages: conversations.reduce((n, c) => n + c.messages.filter((m) => m.from === "ai").length, 0),
     handedOff: leads.filter((l) => l.events.some((e) => e.actor === "human" && /передан/i.test(e.text))).length,
     escalated: leads.filter((l) => /эскалац/i.test(l.note ?? "")).length
