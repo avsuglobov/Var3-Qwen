@@ -7,6 +7,12 @@ name: W-0.1 L1 Matrix (264 x PG16/PG17)
 on:
   pull_request:
     branches: [main]
+    paths:
+      - "infra/txcore/run-l1-matrix.sh"
+      - "infra/txcore/l1/**"
+      - "infra/txcore/reference/**"
+      - "docs/waves/w-0-1/**"
+      - ".github/workflows/w01-pg-matrix.yml"
   push:
     branches:
       - "infra/**"
