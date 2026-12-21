@@ -13,7 +13,7 @@ function run(workspaces: unknown[], analysisAsOf = "2026-12-21T00:00:00.000Z") {
   const output = path.join(dir, "out");
   writeFileSync(input, JSON.stringify({ analysisAsOf, workspaces }));
   const stdout = execFileSync(process.execPath, [script, input, output], { encoding: "utf8" });
-  const read = (name: string) => readFileSync(path.join(output, name + ".csv"), "utf8").replace(/^\uFEFF/, "");
+  const read = (name: string) => readFileSync(path.join(output, name.endsWith(".csv") ? name : name + ".csv"), "utf8").replace(/^\uFEFF/, "");
   return { stdout: JSON.parse(stdout), mapping: read("tenant_mapping_proposal.csv"), review: read("pending_review.csv"),
     evidence: read("identity_evidence.csv"), summary: read("migration_summary.csv"), defaults: read("default_workspace_analysis.csv") };
 }
