@@ -189,3 +189,19 @@ See OFQ1_A1_PHASE0_IMPLEMENTATION.md. The provider-neutral contracts, signed ack
 
 ### Index validator hardening (audit DEF-05 / SQL catalog checks)
 The SECURITY DEFINER routine checks the expected index's uniqueness, valid/ready/live state, one key and one total attribute, enabled key column, partial predicate, btree access method and bool_ops operator class. It also checks column-level ACL drift and runner membership drift at invocation. The Python validator mirrors the catalog properties and now has a dedicated adversarial unit suite covering each relevant catalog field, missing index and duplicate catalog rows. The new suite is wired into W-2.1.1d/e static acceptance. Index-validator code-level closure is pending that exact-head workflow result; this does not remove the independent review or operational execution gates. In the Block A work breakdown, A3 refers to external append-only audit and execution hold, which remains open until the accepted provider-neutral Phase 1 integration is implemented and independently reviewed.
+
+
+## 11. Постоянное ограничение доверенной инфраструктуры — 2026-12-21
+
+**Внешняя доверенная инфраструктура для критических операций не подключена.**
+
+Это постоянное архитектурное ограничение и обязательный пункт для всех будущих планов, реализаций, аудитов и решений о вводе критических операций в эксплуатацию. На текущий момент не выбран и не подключён независимый внешний append-only/WORM audit provider; не развёрнут production execution-hold authority; нет сквозной серверной проверки authorization, hold, внешнего INTENT ACK, одноразового permit и terminal ACK в PostgreSQL execution path.
+
+Следствия:
+- обычные SaaS-функции могут развиваться независимо от этой инфраструктуры при соблюдении штатных security/tenant-isolation controls;
+- критические административные операции остаются **DENY-BY-DEFAULT / DISABLED**;
+- EXECUTE для ops.apply_ofq1_corrective_wave не выдаётся ни PUBLIC, ни ofq1_runner;
+- локальный журнал, SQLite, hash-chain, CI fixture или Python guard не заменяют внешнюю доверенную инфраструктуру;
+- подключение провайдера, настройка hold authority, threat model permit, интеграционные тесты и независимый аудит должны быть отдельным обязательным gate до включения критических операций.
+
+Не трактовать прохождение CI как подключение или наличие внешней доверенной инфраструктуры.
