@@ -205,6 +205,19 @@ BEGIN
 
     IF EXISTS (
         SELECT 1
+        FROM pg_catalog.pg_class c
+        JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+        JOIN pg_catalog.pg_attribute a ON a.attrelid = c.oid
+        CROSS JOIN LATERAL pg_catalog.aclexplode(a.attacl) acl
+        WHERE n.nspname = 'app' AND c.relname = 'actor_context_keys'
+          AND a.attnum > 0 AND NOT a.attisdropped
+          AND acl.grantee <> c.relowner
+    ) THEN
+        RAISE EXCEPTION 'TAC table has unexpected column-level ACL entries';
+    END IF;
+
+    IF EXISTS (
+        SELECT 1
         FROM pg_catalog.pg_attribute a
         JOIN pg_catalog.pg_class c ON c.oid = a.attrelid
         JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
