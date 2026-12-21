@@ -120,7 +120,7 @@ function analyze(workspaces, inputDigest, referenceTime) {
     const sharedAdmin = intersection.some((key) =>
       membersA.some((m) => m.identityKey === key && m.role === "admin") &&
       membersB.some((m) => m.identityKey === key && m.role === "admin"));
-    if (jaccard >= 0.5 && sharedAdmin)
+    if (jaccard >= 0.5 && sharedAdmin && intersection.length >= 2)
       evidence("S2_MEMBERSHIP_OVERLAP", a.id, b.id, "Membership overlap >= 0.5 with shared admin; contractor identities excluded.");
 
     const adminsA = membersA.filter((m) => m.role === "admin");
@@ -152,10 +152,11 @@ function analyze(workspaces, inputDigest, referenceTime) {
   const parent = new Map(ids.map((id) => [id, id]));
   const find = (x) => { let p = parent.get(x); while (p !== parent.get(p)) p = parent.get(p); let y=x; while(parent.get(y)!==p){const n=parent.get(y);parent.set(y,p);y=n;} return p; };
   const hardPairs = new Set(review.filter((r) => r.conflict_class === "HARD_CONFLICT").map((r) => r.workspace_ids.split(";").sort().join("\u0000")));
-  const proposals = [...edges.entries()].filter(([key, sig]) => sig.length >= 2 && !hardPairs.has(key))
+  const proposals = [...edges.entries()].filter(([key, sig]) =>
+    new Set(sig.map((item) => item.signal.startsWith("S4_") ? "S4" : item.signal)).size >= 2 && !hardPairs.has(key))
     .sort(([a], [b]) => a.localeCompare(b));
   for (const [key, sig] of edges) {
-    if (sig.length === 1 && !hardPairs.has(key)) {
+    if (new Set(sig.map((item) => item.signal.startsWith("S4_") ? "S4" : item.signal)).size < 2 && !hardPairs.has(key)) {
       const [a,b] = key.split("\u0000");
       review.push({ case_id: opaque("case", key + "single-signal"), workspace_ids: [a,b].join(";"),
         conflict_class: "SINGLE_SIGNAL", redacted_evidence_summary: sig[0].signal + " is insufficient alone.",
@@ -214,7 +215,7 @@ function analyze(workspaces, inputDigest, referenceTime) {
       const businessCounts=Object.values(a.recordCounts??{}).reduce((n,v)=>n+(Number(v)||0),0);
       const active=Number(a.activeUsers)||0, payments=Number(a.succeededPayments)||0, integrations=Number(a.activeProductionIntegrations)||0;
       const recent=ageMonths<=6;
-      const hasBusiness=payments>0||integrations>0||active>0||recent||businessCounts>0;
+      const hasBusiness=payments>0||integrations>0||active>=2||recent||businessCounts>=10;
       defaultRows.push({category:"default-workspace",counts:businessCounts,threshold:"proposal: >=10 records OR >=1 succeeded payment OR >=2 active users; recent activity window 3-6 months",
         evidence_status:"OBSERVED_INPUTS_ONLY",proposed_disposition:hasBusiness?"PENDING_REVIEW_BUSINESS_CANDIDATE":a.demoOrBootstrap?"COMPAT_CANDIDATE":a.empty&&ageMonths>12?"ARCHIVE_CANDIDATE":"PENDING_REVIEW",
         review_reason:"No record-level automatic movement; verify business-data threshold and mixed content. Active integrations: "+integrations+"; payments: "+payments+"; active users: "+active+"; recent activity: "+recent});
