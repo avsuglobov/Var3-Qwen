@@ -30,7 +30,7 @@ BEGIN
     END IF;
 
     SELECT oid INTO v_migrator_oid
-    FROM pg_catalog.pg_roles
+    FROM pg_catalog.pg_authid
     WHERE rolname = 'aiws_migrator' AND NOT rolcanlogin;
 
     IF v_migrator_oid IS NULL THEN
@@ -73,11 +73,11 @@ BEGIN
 
     IF EXISTS (
         SELECT 1 FROM pg_catalog.pg_auth_members am
-        JOIN pg_catalog.pg_roles member_role ON member_role.oid = am.member
+        JOIN pg_catalog.pg_authid member_role ON member_role.oid = am.member
         WHERE member_role.rolname = 'ofq1_runner'
     ) OR EXISTS (
         SELECT 1 FROM pg_catalog.pg_auth_members am
-        JOIN pg_catalog.pg_roles granted_role ON granted_role.oid = am.roleid
+        JOIN pg_catalog.pg_authid granted_role ON granted_role.oid = am.roleid
         WHERE granted_role.rolname = 'ofq1_runner'
     ) THEN
         RAISE EXCEPTION 'ofq1_runner must have no memberships and no members';
@@ -226,7 +226,7 @@ BEGIN
           AND (
               acl.grantee = 0
               OR (acl.grantee <> n.nspowner AND (
-                  acl.grantee <> (SELECT oid FROM pg_catalog.pg_roles WHERE rolname='ofq1_runner')
+                  acl.grantee <> (SELECT oid FROM pg_catalog.pg_authid WHERE rolname='ofq1_runner')
                   OR acl.privilege_type <> 'USAGE'
               ))
           )
