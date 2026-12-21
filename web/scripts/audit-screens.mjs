@@ -114,11 +114,16 @@ export function safeLogLines(rawLines, max = 30) {
 function tailServerLogSafe(max = 30) {
   return safeLogLines(serverLog.join("").split(/\r?\n/).filter(Boolean), max);
 }
+function startupFailure(message) {
+  const tail = tailServerLogSafe(30);
+  if (tail.length) console.error("Последние строки лога сервера (чувствительные строки скрыты):\\n" + tail.join("\\n"));
+  return new Error(message);
+}
 async function waitReady() {
   let lastStatus = null;
   for (let i = 0; i < 160; i++) {
-    if (serverSpawnError) throw new Error("не удалось запустить процесс сервера (" + serverSpawnError + ")");
-    if (serverExit) throw new Error("процесс сервера завершился до готовности (code=" + serverExit.code + ", signal=" + (serverExit.signal || "none") + ")");
+    if (serverSpawnError) throw startupFailure("не удалось запустить процесс сервера (" + serverSpawnError + ")");
+    if (serverExit) throw startupFailure("процесс сервера завершился до готовности (code=" + serverExit.code + ", signal=" + (serverExit.signal || "none") + ")");
     try {
       const r = await fetch(BASE + "/overview");
       lastStatus = r.status;
@@ -126,11 +131,8 @@ async function waitReady() {
     } catch {}
     await new Promise((r) => setTimeout(r, 500));
   }
-  const tail = tailServerLogSafe(30);
-  if (tail.length) console.error("Последние строки лога сервера (чувствительные строки скрыты):\n" + tail.join("\n"));
-  throw new Error("сервер не поднялся (последний HTTP status=" + (lastStatus ?? "нет ответа") + ")");
+  throw startupFailure("сервер не поднялся (последний HTTP status=" + (lastStatus ?? "нет ответа") + ")");
 }
-
 /* ---------- окружения .data ---------- */
 // envStore("A") — каталог снимка состояния; активное .data подменяется до старта сервера.
 function swapData(src) {
