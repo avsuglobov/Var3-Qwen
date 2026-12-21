@@ -71,3 +71,8 @@ Critical-operation enablement still requires all of the following:
 7. Obtain independent security review of the exact final HEAD.
 
 **Conclusion:** A1 Phase 0 (provider-neutral contracts and deny-by-default gate) is implemented as a code/documentation baseline. A1 is not fully accepted for critical-operation execution. Phase 1 remains an explicit gate, consistent with the owner's accepted hybrid architecture. Ordinary SaaS operation does not depend on selecting the external provider; critical administrative operations remain disabled.
+
+
+## 7. Automated Phase 0 workflow
+
+The dedicated workflow .github/workflows/ofq1-phase0-gate-contracts.yml compiles and runs the trust-contract and execution-gate adversarial suites with a pinned cryptographic test dependency. It is triggered for the architecture/security branch paths and pull requests to main. Its exact-head result is required before treating the Phase 0 test baseline as verified.
