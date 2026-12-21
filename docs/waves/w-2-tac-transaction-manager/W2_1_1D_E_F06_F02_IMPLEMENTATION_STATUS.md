@@ -80,8 +80,13 @@ The mutation path is now explicitly fail-closed: a host proof cannot invoke `app
 
 - A0 live baseline: complete for the original audited HEAD `4590fd461632e88711be5a3d3d11dcc473aa81d2`.
 - A1 Model B role/ownership decision: documented; W-1 ownership contract preserved.
-- A2 bootstrap: SQL artifacts, privilege-negative integration tests and PG16/PG17 matrix wiring added. **Execution status: NOT YET VERIFIED on the current PR HEAD.**
+- A2 bootstrap: SQL artifacts, privilege-negative integration tests and PG16/PG17 matrix wiring added. The first exact-head matrix exposed a fixture defect: the disposable cluster did not contain `aiws_migrator`, but the test attempted to create `app` owned by that role. The test now provisions a minimal NOLOGIN W-1 owner fixture only inside its uniquely owned disposable cluster, refuses to adopt a pre-existing role, and removes the fixture during guarded cleanup. The SQL now checks that `aiws_migrator` has neither memberships nor members.
+- Failure correction committed as `85308abad6805ed3f66d7d7f9f6e62ee7fa74769`. A new PG16/PG17 matrix run was queued; **the correction is NOT YET VERIFIED**.
 - A3 external append-only audit and execution hold: no concrete independent provider selected or implemented. Deny-by-default remains mandatory; this is an OPEN blocker.
 - A4 Block A acceptance: OPEN pending exact-head CI, PG16/PG17 bootstrap execution, routine implementation and independent review.
 
 See `PR121_REMEDIATION_AND_ACCEPTANCE_PLAN.md` for the controlling A–D stage list and global W-3.1 exit gates.
+
+### Exact-head CI failure record
+
+At HEAD `63c6282e5a3488501a639258bfe220b9680983f0`, 13 of 14 PR workflow runs completed successfully; the only failed run was `W-2.1.1b provisioning tool matrix (PG16/PG17)`. Both PG16 and PG17 reached 106/106 provisioning checks and 15/15 rotation/revoke checks, then failed at `ofq1_bootstrap_tests.py:95` because `aiws_migrator` had not been created in the disposable cluster. This is corrected in the next commits, but acceptance awaits the rerun on the latest HEAD.
