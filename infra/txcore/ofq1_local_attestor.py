@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse, hashlib, hmac, json, os, secrets, sqlite3, stat, sys, time
 from pathlib import Path
 import psycopg
+from psycopg.conninfo import conninfo_to_dict
 from ofq1_corrective_wave import WaveError, _attestor_issue_proof, apply_wave
 
 CONFIG=Path("/etc/var3-qwen/ofq1-targets.json")
@@ -58,11 +59,16 @@ def run_target(target_id,config=CONFIG,state=STATE,key_path=KEY,incarnation_path
     if not isinstance(target,dict): raise WaveError("target is not enrolled")
     if target.get("environment") not in {"dev","test"}: raise WaveError("stage/prod targets are fail-closed")
     dsn=secure_file(Path(target["dsn_file"])).decode().strip()
-    if "sslmode=verify-full" not in dsn or ("host=" not in dsn and "hostaddr=" not in dsn):
-        raise WaveError("registered DSN must use direct TCP and sslmode=verify-full")
+    conninfo=conninfo_to_dict(dsn)
+    if conninfo.get("sslmode")!="verify-full" or conninfo.get("host")!=target.get("tls_server_name"):
+        raise WaveError("registered DSN host must match TLS server name and enforce sslmode=verify-full")
+    if not conninfo.get("host"):
+        raise WaveError("Unix socket DSNs are not accepted")
     machine_id=Path("/etc/machine-id").read_text().strip()
     incarnation=secure_file(incarnation_path).decode().strip()
-    if len(machine_id)!=32 or len(incarnation)<32: raise WaveError("host identity/enrollment is invalid")
+    if len(machine_id)!=32 or any(ch not in "0123456789abcdef" for ch in machine_id.lower()): raise WaveError("host machine-id is invalid")
+    if len(incarnation)<32 or any(ch not in "0123456789abcdef-" for ch in incarnation): raise WaveError("host enrollment incarnation is invalid")
+    os.umask(0o077)
     key=secure_file(key_path)
     if len(key)!=32: raise WaveError("attestor HMAC key must be exactly 32 random bytes")
     db=challenge_store(state)
