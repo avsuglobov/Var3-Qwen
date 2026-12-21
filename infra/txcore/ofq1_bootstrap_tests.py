@@ -117,7 +117,7 @@ def run_suite(dsn: str, label: str, run_id: str, expected_root: Path) -> int:
                 "SELECT rolcanlogin, rolinherit, rolsuper, rolcreatedb, "
                 "rolcreaterole, rolreplication, rolbypassrls, "
                 "pg_catalog.shobj_description(oid,'pg_authid') "
-                "FROM pg_catalog.pg_roles WHERE rolname='ofq1_runner'"
+                "FROM pg_catalog.pg_authid WHERE rolname='ofq1_runner'"
             ).fetchone()
             checks.check("runner role has exact non-privileged LOGIN attributes and provenance",
                          role_state == (True, False, False, False, False, False, False, ROLE_COMMENT))
@@ -149,45 +149,45 @@ def run_suite(dsn: str, label: str, run_id: str, expected_root: Path) -> int:
             # A superuser test connection changes session authorization to
             # exercise the actual runner privilege boundary, not just catalog
             # assertions. Each statement is autocommitted independently.
-            target.execute("SET SESSION AUTHORIZATION ofq1_runner")
-            identity = target.execute(
-                "SELECT session_user, current_user"
-            ).fetchone()
-            checks.check("session authorization accurately represents runner",
-                         identity == ("ofq1_runner", "ofq1_runner"))
-            checks.check("runner cannot SET ROLE aiws_migrator",
-                         expect_denied(target, "SET ROLE aiws_migrator",
-                                       "SET ROLE aiws_migrator"))
-            checks.check("runner cannot create index on TAC table",
-                         expect_denied(target, "CREATE INDEX on app.actor_context_keys",
-                                       "CREATE INDEX ofq1_runner_forbidden_idx "
-                                       "ON app.actor_context_keys (enabled)"))
-            checks.check("runner cannot read corrective journal",
-                         expect_denied(target, "SELECT journal",
-                                       "SELECT * FROM ops.corrective_wave_journal"))
-            checks.check("runner cannot insert corrective journal",
-                         expect_denied(target, "INSERT journal",
-                                       "INSERT INTO ops.corrective_wave_journal "
-                                       "(target_identity,operation_id,operation_version,"
-                                       "checksum_algorithm,checksum,outcome,started_at,"
-                                       "completed_at,session_user_name,current_user_name,"
-                                       "runner_version,correlation_id) VALUES "
-                                       "('x','x','1','sha256','x','SUCCEEDED',now(),now(),"
-                                       "'x','x','x','x')"))
-            checks.check("runner cannot create objects in ops",
-                         expect_denied(target, "CREATE TABLE in ops",
-                                       "CREATE TABLE ops.runner_forbidden(id integer)"))
-            target.execute("RESET SESSION AUTHORIZATION")
+            with psycopg.connect(target_dsn, autocommit=True) as runner_session:
+                runner_session.execute("SET SESSION AUTHORIZATION ofq1_runner")
+                identity = runner_session.execute(
+                    "SELECT session_user, current_user"
+                ).fetchone()
+                checks.check("session authorization accurately represents runner",
+                             identity == ("ofq1_runner", "ofq1_runner"))
+                checks.check("runner cannot SET ROLE aiws_migrator",
+                             expect_denied(runner_session, "SET ROLE aiws_migrator",
+                                           "SET ROLE aiws_migrator"))
+                checks.check("runner cannot create index on TAC table",
+                             expect_denied(runner_session, "CREATE INDEX on app.actor_context_keys",
+                                           "CREATE INDEX ofq1_runner_forbidden_idx "
+                                           "ON app.actor_context_keys (enabled)"))
+                checks.check("runner cannot read corrective journal",
+                             expect_denied(runner_session, "SELECT journal",
+                                           "SELECT * FROM ops.corrective_wave_journal"))
+                checks.check("runner cannot insert corrective journal",
+                             expect_denied(runner_session, "INSERT journal",
+                                           "INSERT INTO ops.corrective_wave_journal "
+                                           "(target_identity,operation_id,operation_version,"
+                                           "checksum_algorithm,checksum,outcome,started_at,"
+                                           "completed_at,session_user_name,current_user_name,"
+                                           "runner_version,correlation_id) VALUES "
+                                           "('x','x','1','sha256','x','SUCCEEDED',now(),now(),"
+                                           "'x','x','x','x')"))
+                checks.check("runner cannot create objects in ops",
+                             expect_denied(runner_session, "CREATE TABLE in ops",
+                                           "CREATE TABLE ops.runner_forbidden(id integer)"))
 
             # The exact checked-in bootstrap must refuse re-execution and
             # preserve the installed object. This tests no silent adoption.
             refused = False
-            try:
-                target.execute(db_sql)
-            except psycopg.Error:
-                refused = True
+            with psycopg.connect(target_dsn, autocommit=True) as second_admin:
+                try:
+                    second_admin.execute(db_sql)
+                except psycopg.Error:
+                    refused = True
             checks.check("database bootstrap refuses to adopt existing ops schema", refused)
-            target.rollback()
 
         print(f"{label} OFQ-1 bootstrap contract: {checks.passed} PASS / {checks.failed} FAIL",
               flush=True)
@@ -210,7 +210,7 @@ def run_suite(dsn: str, label: str, run_id: str, expected_root: Path) -> int:
             with psycopg.connect(dsn, autocommit=True) as admin:
                 role_comment = admin.execute(
                     "SELECT pg_catalog.shobj_description(oid,'pg_authid') "
-                    "FROM pg_catalog.pg_roles WHERE rolname='ofq1_runner'"
+                    "FROM pg_catalog.pg_authid WHERE rolname='ofq1_runner'"
                 ).fetchone()
                 if role_comment and role_comment[0] == ROLE_COMMENT:
                     admin.execute("DROP ROLE ofq1_runner")
