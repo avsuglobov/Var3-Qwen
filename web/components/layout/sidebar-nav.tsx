@@ -32,7 +32,7 @@ export function SidebarNav({ collapsed, onNavigate }: { collapsed: boolean; onNa
   const pathname = usePathname();
   const navEditing = useUi((s) => s.navEditing);
   const auth = useAuthStatus();
-  const role = auth.data?.user?.role ?? "admin";
+  const role = auth.isPending ? "viewer" : auth.data?.user?.role ?? "admin";
   const { groups: allGroups } = useNavLayout();
   const indicators = useNavIndicators();
 

@@ -4,14 +4,15 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { isAuthError, useAuthStatus, useBootstrapAdmin, useLogin } from "@/lib/api/hooks";
+import { isAuthError, qk, useAuthStatus, useBootstrapAdmin, useLogin } from "@/lib/api/hooks";
+import { resolveAuthGateMode, type AuthGateMode } from "@/lib/selectors/auth-gate-mode";
 
 const FIELD = "h-9 w-full rounded-sm border border-input bg-card px-3 text-sm focus-visible:outline-2 focus-visible:outline-ring";
 
 /** Режим гейта: «open» — приложение открыто (демо и e2e), «login» — вход по логину/паролю,
  *  «pin» — миграционный вход по PIN, «setup» — первичная настройка (этап 2, fail-closed:
  *  production без настроенной авторизации — форма первого администратора вместо открытого API). */
-export type AuthGateMode = "open" | "login" | "pin" | "setup";
+
 
 /**
  * Хук статуса входа (этап 18). Показывается по открытому маршруту /api/auth/status, а также
@@ -40,7 +41,43 @@ export function useAuthGateMode(): AuthGateMode {
     return unsub;
   }, [qc]);
 
-  return status.data?.mode === "open" ? "open" : forced || (status.isSuccess && !status.data.unlocked) ? (status.data?.mode === "pin" ? "pin" : status.data?.mode === "setup" ? "setup" : "login") : "open";
+  return resolveAuthGateMode({
+    isPending: status.isPending,
+    isSuccess: status.isSuccess,
+    isError: status.isError,
+    data: status.data,
+    forced
+  });
+}
+
+/** Экран ожидания/ошибки проверки auth status. Защищённое приложение не монтируется. */
+function AuthStatusGateScreen({ mode }: { mode: "loading" | "error" }) {
+  const qc = useQueryClient();
+  const failed = mode === "error";
+  return (
+    <div role="main" className="flex min-h-dvh items-center justify-center bg-background p-4" data-testid="auth-gate">
+      <Card className="w-full max-w-sm">
+        <CardContent className="space-y-3 p-5">
+          <h1 className="text-lg font-semibold">
+            {failed ? "Не удалось проверить авторизацию" : "Проверяем авторизацию…"}
+          </h1>
+          <p className="text-xs text-muted-foreground">
+            {failed
+              ? "Приложение закрыто, пока статус авторизации недоступен. Повторите проверку."
+              : "Защищённые разделы пока не загружаются."}
+          </p>
+          {failed ? (
+            <Button
+              className="w-full"
+              onClick={() => void qc.invalidateQueries({ queryKey: qk.authStatus })}
+            >
+              Повторить проверку
+            </Button>
+          ) : null}
+        </CardContent>
+      </Card>
+    </div>
+  );
 }
 
 /**
@@ -48,7 +85,7 @@ export function useAuthGateMode(): AuthGateMode {
  * до успешного входа. В карточке допустимы: заголовок, подзаголовок, форма (логин, пароль,
  * 2FA-код при необходимости) и кнопка «Войти» — никаких разделов и счётчиков данных.
  */
-export function AuthGateScreen({ mode }: { mode: Exclude<AuthGateMode, "open" | "setup"> }) {
+export function AuthGateScreen({ mode }: { mode: "login" | "pin" }) {
   const [login, setLogin] = useState("");
   const [password, setPassword] = useState("");
   const [pin, setPin] = useState("");
@@ -81,7 +118,7 @@ export function AuthGateScreen({ mode }: { mode: Exclude<AuthGateMode, "open" | 
   };
 
   return (
-    <div className="flex min-h-dvh items-center justify-center bg-background p-4" data-testid="auth-gate">
+    <div role="main" className="flex min-h-dvh items-center justify-center bg-background p-4" data-testid="auth-gate">
       <Card className="w-full max-w-sm">
         <CardContent className="space-y-3 p-5">
           <h1 className="text-lg font-semibold">{mode === "pin" ? "Вход по PIN" : "Приложение закрыто"}</h1>
@@ -164,8 +201,9 @@ export function AuthGateScreen({ mode }: { mode: Exclude<AuthGateMode, "open" | 
 export function AuthGate({ children }: { children: ReactNode }) {
   const mode = useAuthGateMode();
   if (mode === "open") return <>{children}</>;
+  if (mode === "loading" || mode === "error") return <AuthStatusGateScreen mode={mode} />;
   if (mode === "setup") return <SetupGateScreen />;
-  return <AuthGateScreen mode={mode} />;
+  return <AuthGateScreen mode={mode === "pin" ? "pin" : "login"} />;
 }
 
 /**
@@ -202,7 +240,7 @@ function SetupGateScreen() {
     );
 
   return (
-    <div className="flex min-h-dvh items-center justify-center bg-background p-4" data-testid="auth-gate">
+    <div role="main" className="flex min-h-dvh items-center justify-center bg-background p-4" data-testid="auth-gate">
       <Card className="w-full max-w-sm">
         <CardContent className="space-y-3 p-5">
           <h1 className="text-lg font-semibold">Первоначальная настройка</h1>

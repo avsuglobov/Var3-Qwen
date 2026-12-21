@@ -11,6 +11,16 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+    paths-ignore:
+      - "web/app/**"
+      - "web/components/**"
+      - "web/styles/**"
+      - "web/lib/i18n/**"
+      - "web/lib/nav*.ts"
+      - "web/lib/config.ts"
+      - "web/scripts/audit-*"
+      - "docs/audits/ui-audit-*.md"
+      - ".github/workflows/ui-audit.yml"
 
 jobs:
   quality-and-tests:

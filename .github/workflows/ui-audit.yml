@@ -1,5 +1,5 @@
 # UI-аудит (Промпт 3.1, Этап 3 — Шаг 1/2): визуальный аудит-стенд audit:screens.
-#  — pull_request в main при изменении UI-файлов: быстрый прогон только фазы p1 + пост-обработка;
+#  — pull_request в main при изменении UI-файлов: полный прогон p1a..p5 + пост-обработка;
 #  — workflow_dispatch (выбор p1 / full): ручной прогон (быстрый или полный npm run audit:screens);
 #  — артефакты: findings.md, coverage.md, manifest.csv, audit-index.pdf; сводка findings.md —
 #    в $GITHUB_STEP_SUMMARY.
@@ -11,6 +11,7 @@ on:
     paths:
       - "web/app/**"
       - "web/components/**"
+      - "web/styles/**"
       - "web/lib/i18n/**"
       - "web/lib/nav*.ts"
       - "web/lib/config.ts"
@@ -31,11 +32,11 @@ on:
 
 jobs:
   ui-audit:
-    name: Аудит-съёмка (${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'p1' }})
+    name: Аудит-съёмка (${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'full' }})
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
-      AUDIT_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'p1' }}
+      AUDIT_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'full' }}
       NEXT_TELEMETRY_DISABLED: "1"
     steps:
       - uses: actions/checkout@v5

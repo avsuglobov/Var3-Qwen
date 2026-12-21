@@ -5,7 +5,7 @@ import { ChevronLeft } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { EmptyState } from "@/components/ui/state";
+import { EmptyState, ErrorState } from "@/components/ui/state";
 import { useAgents, useLeads, useResendCsat, useTgAi, useTgPoll, useTgReply, useUpdateTgMessage, type TgAiAction } from "@/lib/api/hooks";
 import { TG_STATUSES, type TgMessage } from "@/lib/schemas";
 import { INBOX_RESPONDER_LABELS } from "@/lib/selectors/unified-inbox";
@@ -29,7 +29,7 @@ function timeLabel(ms: number): string {
   return new Date(ms).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 }
 
-export function TelegramDetail({ message, onBack }: { message: TgMessage; onBack?: () => void }) {
+export function TelegramDetail({ message, onBack, readOnly = false }: { message: TgMessage; onBack?: () => void; readOnly?: boolean }) {
   const leads = useLeads();
   const agents = useAgents();
   const updateMessage = useUpdateTgMessage();
@@ -101,7 +101,7 @@ export function TelegramDetail({ message, onBack }: { message: TgMessage; onBack
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <Button
+            {!readOnly ? <Button
               variant="secondary"
               size="sm"
               data-testid="tg-poll-now"
@@ -117,50 +117,52 @@ export function TelegramDetail({ message, onBack }: { message: TgMessage; onBack
               }
             >
               {tgPoll.isPending ? "Проверяю…" : "Проверить Telegram сейчас"}
-            </Button>
-            <label className="sr-only" htmlFor="tg-status">Статус сообщения</label>
-            <select
-              id="tg-status"
-              data-testid="tg-status"
-              className={FIELD}
-              value={message.status}
-              onChange={(e) => updateMessage.mutate({ id: message.id, patch: { status: e.target.value } })}
-            >
-              {TG_STATUSES.map((s) => (
-                <option key={s} value={s}>{s}</option>
-              ))}
-            </select>
+            </Button> : null}
+            {!readOnly ? <>
+              <label className="sr-only" htmlFor="tg-status">Статус сообщения</label>
+              <select
+                id="tg-status"
+                data-testid="tg-status"
+                className={FIELD}
+                value={message.status}
+                onChange={(e) => updateMessage.mutate({ id: message.id, patch: { status: e.target.value } }, { onError: (error) => setFeedback(`Не удалось изменить статус: ${error.message}`) })}
+              >
+                {TG_STATUSES.map((s) => (
+                  <option key={s} value={s}>{s}</option>
+                ))}
+              </select>
+            </> : <span className="text-sm text-muted-foreground">{message.status}</span>}
             {/* Кто отвечает (R5, пункт 5) — независимое поле, отдельно от статуса;
                 хранится в прежнем хранилище (коллекция tg-messages), общего стора нет. */}
-            <label className="sr-only" htmlFor="tg-responder">Кто отвечает</label>
-            <select
-              id="tg-responder"
-              data-testid="tg-responder"
-              aria-label="Кто отвечает"
-              className={cn(FIELD, "w-44")}
-              value={message.responder ?? "ai"}
-              onChange={(e) => updateMessage.mutate({ id: message.id, patch: { responder: e.target.value } })}
-            >
-              {Object.entries(INBOX_RESPONDER_LABELS).map(([v, label]) => (
-                <option key={v} value={v}>{label}</option>
-              ))}
-            </select>
-            {/* Волна 1 (Шаг 2): ручное переназначение сотрудника — AI-функции сообщения работают
-                от его роли и инструкции; null — не назначен. */}
-            <label className="sr-only" htmlFor="tg-agent">AI-сотрудник</label>
-            <select
-              id="tg-agent"
-              data-testid="tg-agent"
-              aria-label="AI-сотрудник"
-              className={cn(FIELD, "w-48")}
-              value={message.agentId ?? ""}
-              onChange={(e) => updateMessage.mutate({ id: message.id, patch: { agentId: e.target.value || null } })}
-            >
-              <option value="">Не назначен</option>
-              {(agents.data ?? []).map((a) => (
-                <option key={a.id} value={a.id}>{a.name}</option>
-              ))}
-            </select>
+            {!readOnly ? <>
+              <label className="sr-only" htmlFor="tg-responder">Кто отвечает</label>
+              <select
+                id="tg-responder"
+                data-testid="tg-responder"
+                aria-label="Кто отвечает"
+                className={cn(FIELD, "w-44")}
+                value={message.responder ?? "ai"}
+                onChange={(e) => updateMessage.mutate({ id: message.id, patch: { responder: e.target.value } }, { onError: (error) => setFeedback(`Не удалось изменить настройку ответа: ${error.message}`) })}
+              >
+                {Object.entries(INBOX_RESPONDER_LABELS).map(([v, label]) => (
+                  <option key={v} value={v}>{label}</option>
+                ))}
+              </select>
+              <label className="sr-only" htmlFor="tg-agent">AI-сотрудник</label>
+              <select
+                id="tg-agent"
+                data-testid="tg-agent"
+                aria-label="AI-сотрудник"
+                className={cn(FIELD, "w-48")}
+                value={message.agentId ?? ""}
+                onChange={(e) => updateMessage.mutate({ id: message.id, patch: { agentId: e.target.value || null } }, { onError: (error) => setFeedback(`Не удалось назначить AI-сотрудника: ${error.message}`) })}
+              >
+                <option value="">Не назначен</option>
+                {(agents.data ?? []).map((a) => (
+                  <option key={a.id} value={a.id}>{a.name}</option>
+                ))}
+              </select>
+            </> : <span className="text-xs text-muted-foreground">{INBOX_RESPONDER_LABELS[message.responder ?? "ai"]}</span>}
           </div>
         </div>
 
@@ -174,7 +176,7 @@ export function TelegramDetail({ message, onBack }: { message: TgMessage; onBack
         ) : null}
 
         {/* Волна 4 (Шаг 17): повторный запрос оценки у закрытого сообщения Telegram */}
-        {message.status === "Обработано" ? (
+        {!readOnly && message.status === "Обработано" ? (
           <div className="flex flex-wrap items-center gap-2" data-testid="tg-csat-resend-block">
             <Button
               variant="secondary"
@@ -236,62 +238,70 @@ export function TelegramDetail({ message, onBack }: { message: TgMessage; onBack
 
         <div className="space-y-2">
           <label className="text-sm text-muted-foreground" htmlFor="tg-lead">Привязка к лиду (можно отвязать или перепривязать)</label>
-          <select
-            id="tg-lead"
-            data-testid="tg-lead"
-            className={FIELD}
-            value={message.leadId ?? ""}
-            onChange={(e) => updateMessage.mutate({ id: message.id, patch: { leadId: e.target.value || null } })}
-          >
-            <option value="">— без лида —</option>
-            {(leads.data ?? []).map((l) => (
-              <option key={l.id} value={l.id}>{l.name}</option>
-            ))}
-          </select>
+          {leads.isError ? (
+            <ErrorState message={`Не удалось загрузить лиды: ${leads.error.message}`} onRetry={() => void leads.refetch()} />
+          ) : readOnly ? (
+            <p className="text-sm text-muted-foreground">{leads.data?.find((l) => l.id === message.leadId)?.name ?? (message.leadId ? "Лид не найден в загруженном списке" : "— без лида —")}</p>
+          ) : (
+            <select
+              id="tg-lead"
+              data-testid="tg-lead"
+              className={FIELD}
+              value={message.leadId ?? ""}
+              onChange={(e) => updateMessage.mutate({ id: message.id, patch: { leadId: e.target.value || null } }, { onError: (error) => setFeedback(`Не удалось изменить привязку: ${error.message}`) })}
+            >
+              <option value="">— без лида —</option>
+              {(leads.data ?? []).map((l) => (
+                <option key={l.id} value={l.id}>{l.name}</option>
+              ))}
+            </select>
+          )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <Button variant="secondary" data-testid="tg-ai-summary" onClick={() => runAi("summary")} disabled={tgAi.isPending}>Саммари</Button>
-          <Button variant="secondary" data-testid="tg-ai-classify" onClick={() => runAi("classify")} disabled={tgAi.isPending}>Классифицировать</Button>
-          <label className="sr-only" htmlFor="tg-tone">Тон ответа</label>
-          <select id="tg-tone" className={cn(FIELD, "w-40")} value={tone} onChange={(e) => setTone(e.target.value)}>
-            <option value="деловой">Деловой</option>
-            <option value="дружелюбный">Дружелюбный</option>
-            <option value="короткий">Короткий</option>
-          </select>
-          <Button variant="secondary" data-testid="tg-ai-draft" onClick={() => runAi("draft")} disabled={tgAi.isPending}>Черновик ответа</Button>
-        </div>
-        {aiNote ? <p className="text-xs text-muted-foreground" data-testid="tg-ai-note">{aiNote}</p> : null}
-
-        {/* Волна 4 (Шаг 14): черновик авто-ответа ИИ (правило «Ответ клиенту» в режиме approve) —
-            ожидает одобрения менеджера; кнопка отправляет текст черновика клиенту через бота. */}
-        {message.aiDraft ? (
-          <div className="space-y-2 rounded-sm border border-border bg-muted/40 p-3" data-testid="tg-ai-draft-block">
-            <div className="text-xs font-medium">Черновик ответа ИИ — ожидает одобрения менеджера</div>
-            <div className="max-h-40 overflow-auto whitespace-pre-wrap text-sm" data-testid="tg-ai-draft">{message.aiDraft}</div>
-            <Button size="sm" data-testid="tg-approve-draft" onClick={approveDraft} disabled={tgReply.isPending}>
-              {tgReply.isPending ? "Отправляю…" : "Одобрить и отправить"}
-            </Button>
+        {!readOnly ? <>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="secondary" data-testid="tg-ai-summary" onClick={() => runAi("summary")} disabled={tgAi.isPending}>Саммари</Button>
+            <Button variant="secondary" data-testid="tg-ai-classify" onClick={() => runAi("classify")} disabled={tgAi.isPending}>Классифицировать</Button>
+            <label className="sr-only" htmlFor="tg-tone">Тон ответа</label>
+            <select id="tg-tone" className={cn(FIELD, "w-40")} value={tone} onChange={(e) => setTone(e.target.value)}>
+              <option value="деловой">Деловой</option>
+              <option value="дружелюбный">Дружелюбный</option>
+              <option value="короткий">Короткий</option>
+            </select>
+            <Button variant="secondary" data-testid="tg-ai-draft" onClick={() => runAi("draft")} disabled={tgAi.isPending}>Черновик ответа</Button>
           </div>
-        ) : null}
+          {aiNote ? <p className="text-xs text-muted-foreground" data-testid="tg-ai-note">{aiNote}</p> : null}
 
-        <div className="space-y-2">
-          <label className="text-sm text-muted-foreground" htmlFor="tg-reply">Ответ (через бота)</label>
-          <textarea
-            id="tg-reply"
-            data-testid="tg-reply"
-            className="min-h-28 w-full rounded-sm border border-input bg-card p-2 text-sm focus-visible:outline-2 focus-visible:outline-ring"
-            placeholder="Текст ответа (можно сгенерировать черновик); не чаще 1 сообщения в 3 секунды"
-            value={reply}
-            onChange={(e) => setReply(e.target.value)}
-          />
-          <div className="flex items-center gap-2">
-            <Button data-testid="tg-send" onClick={sendReply} disabled={tgReply.isPending || !reply.trim()}>
-              {tgReply.isPending ? "Отправляю…" : "Ответить"}
-            </Button>
-            {feedback ? <span className="text-xs text-muted-foreground" data-testid="tg-feedback">{feedback}</span> : null}
+          {/* Волна 4 (Шаг 14): черновик авто-ответа ИИ (правило «Ответ клиенту» в режиме approve) —
+              ожидает одобрения менеджера; кнопка отправляет текст черновика клиенту через бота. */}
+          {message.aiDraft ? (
+            <div className="space-y-2 rounded-sm border border-border bg-muted/40 p-3" data-testid="tg-ai-draft-block">
+              <div className="text-xs font-medium">Черновик ответа ИИ — ожидает одобрения менеджера</div>
+              <div className="max-h-40 overflow-auto whitespace-pre-wrap text-sm" data-testid="tg-ai-draft">{message.aiDraft}</div>
+              <Button size="sm" data-testid="tg-approve-draft" onClick={approveDraft} disabled={tgReply.isPending}>
+                {tgReply.isPending ? "Отправляю…" : "Одобрить и отправить"}
+              </Button>
+            </div>
+          ) : null}
+
+          <div className="space-y-2">
+            <label className="text-sm text-muted-foreground" htmlFor="tg-reply">Ответ (через бота)</label>
+            <textarea
+              id="tg-reply"
+              data-testid="tg-reply"
+              className="min-h-28 w-full rounded-sm border border-input bg-card p-2 text-sm focus-visible:outline-2 focus-visible:outline-ring"
+              placeholder="Текст ответа (можно сгенерировать черновик); не чаще 1 сообщения в 3 секунды"
+              value={reply}
+              onChange={(e) => setReply(e.target.value)}
+            />
+            <div className="flex items-center gap-2">
+              <Button data-testid="tg-send" onClick={sendReply} disabled={tgReply.isPending || !reply.trim()}>
+                {tgReply.isPending ? "Отправляю…" : "Ответить"}
+              </Button>
+            </div>
           </div>
-        </div>
+        </> : <p className="text-sm text-muted-foreground">Роль «Наблюдатель» — только чтение.</p>}
+        {feedback ? <p role="status" aria-live="polite" className="text-xs text-muted-foreground" data-testid="tg-feedback">{feedback}</p> : null}
       </CardContent>
     </Card>
   );

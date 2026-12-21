@@ -7,7 +7,7 @@
   не поднимаются до «критично» (они отражают штатное поведение тестовых сред).
 Запуск: python3 scripts/audit-post.py (последний шаг npm run audit:screens).
 """
-import csv, json, re, zipfile
+import csv, json, os, re, sys, zipfile
 from pathlib import Path
 from PIL import Image, ImageDraw
 
@@ -20,10 +20,51 @@ MAX_PART = 20 * 1024 * 1024
 EXPECTED_HTTP = re.compile(r"Failed to load resource.*status of (?:401|403|500)|^(?:401|403|500)\s")
 
 def demote_expected(r):
-    if r["env"] not in ("C", "D"):
-        return
-    r["console"] = [c for c in (r.get("console") or []) if not EXPECTED_HTTP.search(c)]
-    r["failed"] = [f for f in (r.get("failed") or []) if not EXPECTED_HTTP.match(f)]
+    # Ответы моков C и экрана первого запуска D ожидаемы по сценарию.
+    if r["env"] in ("C", "D"):
+        r["console"] = [c for c in (r.get("console") or []) if not EXPECTED_HTTP.search(c)]
+        r["failed"] = [f for f in (r.get("failed") or []) if not EXPECTED_HTTP.match(f)]
+
+    # Viewer direct-navigation denials are filtered only for named forbidden-attempt snapshots.
+# Viewer намеренно проверяет запрет на запуск интеграций: 403 — подтверждение
+    # read-only политики, а не ошибка интерфейса. Не скрываем другие 403.
+    expected_viewer_forbidden_route = (
+        r.get("role") == "viewer"
+        and r.get("state") == "forbidden-attempt"
+        and r.get("name") in {
+            "role-settings-attempt-viewer",
+            "role-integrations-attempt-viewer",
+        }
+    )
+    if expected_viewer_forbidden_route:
+        # Only the two explicit direct-navigation denial scenarios are expected.
+        # Keep 403s in shell, overview, and dialogs visible as possible regressions.
+        r["console"] = [
+            c for c in (r.get("console") or [])
+            if not re.search(r"Failed to load resource.*status of 403", c, re.I)
+        ]
+        r["failed"] = [
+            f for f in (r.get("failed") or [])
+            if not re.search(r"^403\s", f)
+        ]
+
+    # Сценарий not-found-404 намеренно открывает отсутствующий URL для проверки
+    # страницы 404; исключаем только этот точный запрос, не прочие 404.
+    intentional_not_found = (
+        r.get("name") == "not-found-404"
+        and re.search(r"/no-such-page-000(?:[?#]|$)", r.get("url") or "") is not None
+    )
+    if intentional_not_found:
+        # Chromium may omit the URL from its console text; bind suppression to the
+        # exact synthetic page URL and the matching 404 resource diagnostic only.
+        r["console"] = [
+            c for c in (r.get("console") or [])
+            if not re.search(r"Failed to load resource.*status of 404", c, re.I)
+        ]
+        r["failed"] = [
+            f for f in (r.get("failed") or [])
+            if not ("/no-such-page-000" in f and re.search(r"^404\s", f))
+        ]
 
 rows = {}
 for f in sorted(STATE.glob("manifest-*.json")):
@@ -42,7 +83,11 @@ def fmt(v, limit=6):
     return " ;; ".join(str(x) for x in v[:limit]) + (" …" if len(v) > limit else "")
 
 def sev(r):
+    axe_errors = [a for a in (r.get("axe") or []) if a.get("id") == "axe-error"]
     axe = [a for a in (r.get("axe") or []) if a.get("id") != "axe-error"]
+    # Сбой самого сканера — не «чистый» результат: помечаем как важную проблему аудита.
+    if axe_errors:
+        return "важно"
     if [a for a in axe if a.get("impact") in ("critical", "serious")] or r.get("h1") != 1 or r.get("console"):
         return "критично"
     if r.get("failed") or r.get("noName") or r.get("overflow") or [a for a in axe if a.get("impact") == "moderate"] or r.get("imgNoAlt"):
@@ -81,8 +126,11 @@ for s_ in ("критично", "важно", "мелочь"):
         L.append(f"### {sec}")
         for r in by_sec[sec][:40]:
             why = []
-            for a in [a for a in (r.get("axe") or []) if a.get("id") != "axe-error"]:
-                why.append(f"axe:{a['id']}({a.get('impact')},узлов:{a['nodes']})")
+            for a in (r.get("axe") or []):
+                if a.get("id") == "axe-error":
+                    why.append("axe не выполнен: " + a.get("sample", "неизвестная ошибка")[:80])
+                else:
+                    why.append(f"axe:{a['id']}({a.get('impact')},узлов:{a['nodes']})")
             if r.get("h1") != 1: why.append(f"h1={r['h1']}")
             if r.get("console"): why.append("консоль: " + r["console"][0][:80])
             if r.get("failed"): why.append("сеть: " + r["failed"][0])
@@ -199,7 +247,7 @@ print("pairs:", made)
 Детерминизм: page.clock.install 2026-12-04 (Asia/Tomsk), locale ru-RU, reduced-motion + анти-анимационный CSS, document.fonts.ready.
 Темы — штатной кнопкой «Переключить тему». Среды: A демо (admin/manager1/viewer1, Password123), B пусто, C моки API (500/403/пустой/медленный 5с), D первый запуск/гейт/2FA/блокировка.
 Тестовые значения: PIN 1555, ключ sk-TEST-0000, карта 4111 1111 1111 1111 (стендовые, поле принимает тестовые данные). secrets.json/master.key/.env/db.sqlite3 в архивы не включаются.
-С этапа 5: overflow не учитывает штатные скролл-контейнеры и ellipsis; 401/403/500 сред C/D не поднимаются до «критично».
+Сканер выводит селектор, классы и текст проблемного узла для overflow. CI завершается ошибкой при критичных/важных находках (AUDIT_FAIL_ON=критично,важно); мелочь остаётся в отчёте.
 """, encoding="utf-8")
 
 # архивы
@@ -222,3 +270,13 @@ if z: z.close()
 for f in sorted(OUT.glob("aiws-audit-*.zip")):
     print(f"{f.name}: {f.stat().st_size / 1e6:.1f} МБ")
 print("post завершён")
+
+# CI gate: находки остаются в отчёте и одновременно делают проверку красной.
+# Список блокирующих уровней можно настроить через AUDIT_FAIL_ON.
+fail_levels = {x.strip() for x in os.environ.get("AUDIT_FAIL_ON", "критично,важно").split(",") if x.strip()}
+blocking = [(level, len(items)) for level, items in groups.items() if level in fail_levels and items]
+if blocking:
+    summary = ", ".join(f"{level}: {count}" for level, count in blocking)
+    print("UI-аудит: найдены блокирующие проблемы — " + summary, file=sys.stderr)
+    sys.exit(1)
+print("UI-аудит: блокирующих находок нет")

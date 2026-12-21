@@ -44,7 +44,7 @@ export function ProfileMenu({
   const logout = useLogout();
   const demo = useCompanyProfile().data?.demoMode === true;
   const role = auth.data?.user?.role ?? "admin";
-  const canOpenSettings = sectionAllowedForRole(role, "settings");
+  const canOpenSettings = !auth.isPending && sectionAllowedForRole(role, "settings");
   const { theme, setTheme } = useTheme();
   const open = overlay === `profile-${ownerId}`;
 
