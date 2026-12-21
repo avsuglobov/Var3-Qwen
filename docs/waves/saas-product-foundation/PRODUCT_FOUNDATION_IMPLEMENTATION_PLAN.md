@@ -78,6 +78,10 @@ Transactional Core остаётся целевой транзакционной 
 
 **Acceptance:** отрицательные cross-tenant тесты на каждый класс доступа; один User в нескольких Tenant с независимыми ролями; Workspace всегда принадлежит ровно одному Tenant; ни один защищённый путь не падает в общий default scope.
 
+**Текущий PF-1 implementation slice:** добавлены строгий Tenant context carrier и policy boundary `withTenantWorkspaceAccess` с fail-closed проверкой обоих membership уровней, статусов Tenant/Workspace control и вычислением least-privilege роли. Добавлены unit tests на synthetic repository fixture. Это НЕ готовая авторизация: PostgreSQL/TAC/Transaction Manager provider отсутствует, маршруты не подключены, тесты БД и реальная изоляция не доказаны.
+
+**Блокирующая зависимость для provider и route integration:** W-2.1.1 требует отдельного разрешения владельца; после него необходимы принятые TAC и Transaction Manager integration с callback внутри TX-2. До этого запрещены preflight membership SELECT, использование legacy `workspace_members`/write-behind storage как доказательства Tenant membership и включение новых SaaS-маршрутов на основании этого policy seam. См. `PF1_TENANT_MEMBERSHIP_ADAPTER_CONTRACT.md`.
+
 ### PF-2 — Собственные продуктовые модули и доменные данные
 - Составить реестр существующих модулей и определить Tenant-owned vs Workspace-owned сущности.
 - Для каждой сущности определить owner, composite FK/constraints, authorization policy и transaction boundary.
