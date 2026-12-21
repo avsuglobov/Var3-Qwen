@@ -23,6 +23,17 @@ class Tac09Tests(unittest.TestCase):
     def test_utf16_bom(self):
         p=self.artifact("utf16",self.secret.hex().encode("utf-16"))
         self.assertFalse(audit.inspect_artifact(p,[self.secret])[0])
+    def test_utf16_without_bom_le_and_be(self):
+        for encoding in ("utf-16-le", "utf-16-be"):
+            with self.subTest(encoding=encoding):
+                raw = self.secret.hex().encode("ascii").decode("ascii").encode(encoding)
+                self.assertFalse(audit.inspect_artifact(self.artifact(encoding, raw), [self.secret])[0])
+
+    def test_bomless_utf16_invalid_text_fails_closed(self):
+        raw = b"A\x00" * 7 + b"\x00\xd8"
+        with self.assertRaisesRegex(audit.AuditError, "artifact-utf16-invalid"):
+            audit.inspect_artifact(self.artifact("utf16-invalid", raw), [self.secret])
+
     def test_rejects_empty_artifact(self):
         with self.assertRaisesRegex(audit.AuditError,"artifact-empty"): audit.inspect_artifact(self.artifact("empty",b""),[self.secret])
     def test_rejects_zip_archive(self):

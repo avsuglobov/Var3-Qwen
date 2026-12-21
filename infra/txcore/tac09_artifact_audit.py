@@ -68,6 +68,29 @@ def _reject_container(content: bytes) -> None:
     if b"PK\x03\x04" in content[:4096] or b"ustar" in content[:512]:
         raise AuditError("artifact-unsupported-container")
 
+def _bomless_utf16_view(content: bytes) -> bytes | None:
+    """Decode recognizable BOM-less UTF-16 text without treating arbitrary binary as text."""
+    if len(content) < 16 or len(content) % 2:
+        return None
+    even_nulls = sum(content[i] == 0 for i in range(0, len(content), 2))
+    odd_nulls = sum(content[i] == 0 for i in range(1, len(content), 2))
+    half = len(content) // 2
+    threshold = max(4, half // 5)
+    if odd_nulls >= threshold and even_nulls <= max(1, half // 32):
+        encoding = "utf-16-le"
+    elif even_nulls >= threshold and odd_nulls <= max(1, half // 32):
+        encoding = "utf-16-be"
+    else:
+        return None
+    try:
+        decoded = content.decode(encoding, errors="strict")
+    except UnicodeError:
+        raise AuditError("artifact-utf16-invalid") from None
+    if "\x00" in decoded:
+        raise AuditError("artifact-utf16-invalid")
+    return decoded.encode("utf-8")
+
+
 def _decoded_views(content: bytes) -> list[bytes]:
     if not content: raise AuditError("artifact-empty")
     _reject_container(content)
@@ -79,6 +102,9 @@ def _decoded_views(content: bytes) -> list[bytes]:
         if digest in seen: continue
         seen.add(digest); views.append(current)
         candidates = []
+        if not current.startswith((b"\xff\xfe", b"\xfe\xff")):
+            bomless = _bomless_utf16_view(current)
+            if bomless is not None: candidates.append(bomless)
         if current.startswith((b"\xff\xfe", b"\xfe\xff")):
             try: candidates.append(current.decode("utf-16").encode("utf-8"))
             except UnicodeError: raise AuditError("artifact-utf16-invalid") from None
