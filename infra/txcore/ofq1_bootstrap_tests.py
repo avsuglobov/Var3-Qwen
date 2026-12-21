@@ -291,42 +291,6 @@ def run_suite(dsn: str, label: str, run_id: str, expected_root: Path) -> int:
                 runner_session.execute("CREATE TEMP TABLE actor_context_keys(id integer)")
                 runner_session.execute("CREATE TEMP TABLE corrective_wave_journal(id integer)")
                 runner_session.execute("SET search_path = pg_temp, public")
-                operation_id = str(uuid.uuid4())
-                applied = runner_session.execute(
-                    "SELECT ops.apply_ofq1_corrective_wave(%s,%s::uuid,%s)",
-                    ("ci-" + run_id.replace("-", "")[:16], operation_id, "ci-evidence:" + run_id),
-                ).fetchone()[0]
-                checks.check(
-                    "routine ignores hostile search_path and temporary shadow tables",
-                    applied.get("status") == "APPLIED",
-                )
-                runner_session.execute("RESET search_path")
-                checks.check("runner can execute only the fixed SECURITY DEFINER operation",
-                             applied.get("status") == "APPLIED"
-                             and applied.get("active_key_count") == 1
-                             and applied.get("correlation_id") == operation_id)
-                identity_row = target.execute(
-                    "SELECT session_user_name,current_user_name FROM ops.corrective_wave_journal "
-                    "WHERE correlation_id=%s", (operation_id,)
-                ).fetchone()
-                checks.check("journal records authenticated runner and definer owner",
-                             identity_row == ("ofq1_runner", "aiws_migrator"))
-
-                # A row lock from another session conflicts with the routine's
-                # SHARE ROW EXCLUSIVE lock. The fixed timeout must stop safely.
-                target.execute("BEGIN")
-                target.execute("LOCK TABLE app.actor_context_keys IN ROW EXCLUSIVE MODE")
-                checks.check(
-                    "routine fails closed on lock timeout",
-                    expect_sqlstate(
-                        runner_session, "lock timeout",
-                        "SELECT ops.apply_ofq1_corrective_wave("
-                        "'ci-lock-" + run_id.replace("-", "")[:12] +
-                        "',gen_random_uuid(),'ci-lock-timeout')",
-                        "55P03",
-                    ),
-                )
-                target.execute("ROLLBACK")
                 # Force the journal write to fail after the routine attempts
                 # its DDL. PostgreSQL must roll back both effects atomically.
                 target.execute(
@@ -363,6 +327,42 @@ def run_suite(dsn: str, label: str, run_id: str, expected_root: Path) -> int:
                     "DROP CONSTRAINT ofq1_test_force_journal_rollback"
                 )
 
+                operation_id = str(uuid.uuid4())
+                applied = runner_session.execute(
+                    "SELECT ops.apply_ofq1_corrective_wave(%s,%s::uuid,%s)",
+                    ("ci-" + run_id.replace("-", "")[:16], operation_id, "ci-evidence:" + run_id),
+                ).fetchone()[0]
+                checks.check(
+                    "routine ignores hostile search_path and temporary shadow tables",
+                    applied.get("status") == "APPLIED",
+                )
+                runner_session.execute("RESET search_path")
+                checks.check("runner can execute only the fixed SECURITY DEFINER operation",
+                             applied.get("status") == "APPLIED"
+                             and applied.get("active_key_count") == 1
+                             and applied.get("correlation_id") == operation_id)
+                identity_row = target.execute(
+                    "SELECT session_user_name,current_user_name FROM ops.corrective_wave_journal "
+                    "WHERE correlation_id=%s", (operation_id,)
+                ).fetchone()
+                checks.check("journal records authenticated runner and definer owner",
+                             identity_row == ("ofq1_runner", "aiws_migrator"))
+
+                # A row lock from another session conflicts with the routine's
+                # SHARE ROW EXCLUSIVE lock. The fixed timeout must stop safely.
+                target.execute("BEGIN")
+                target.execute("LOCK TABLE app.actor_context_keys IN ROW EXCLUSIVE MODE")
+                checks.check(
+                    "routine fails closed on lock timeout",
+                    expect_sqlstate(
+                        runner_session, "lock timeout",
+                        "SELECT ops.apply_ofq1_corrective_wave("
+                        "'ci-lock-" + run_id.replace("-", "")[:12] +
+                        "',gen_random_uuid(),'ci-lock-timeout')",
+                        "55P03",
+                    ),
+                )
+                target.execute("ROLLBACK")
                 repeated = runner_session.execute(
                     "SELECT ops.apply_ofq1_corrective_wave(%s,%s::uuid,%s)",
                     ("ci-" + run_id.replace("-", "")[:16], operation_id, "ci-evidence:" + run_id),
