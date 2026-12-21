@@ -17,7 +17,7 @@ on:
       - "web/lib/config.ts"
       - "web/scripts/audit-*"
       - "docs/audits/ui-audit-*.md"
-      - ".github/workflows/**"
+      - ".github/workflows/ui-audit.yml"
   push:
     branches:
       - "implementation/**"
