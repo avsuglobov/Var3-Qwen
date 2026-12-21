@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 """Unit tests for the W-2.1.1e TAC-09 artifact scanner."""
+import base64
+import gzip
 import json
 import os
 from pathlib import Path
@@ -39,6 +41,21 @@ class Tac09Tests(unittest.TestCase):
         p = self.root / "sha.log"
         p.write_text("sha256=" + "a" * 64)
         self.assertEqual(audit.inspect_artifact(p, [self.secret]), (True, 0, 1))
+
+    def test_detects_base64_encoded_secret(self):
+        p = self.root / "base64.log"
+        p.write_text(base64.b64encode(self.secret).decode("ascii"))
+        self.assertFalse(audit.inspect_artifact(p, [self.secret])[0])
+
+    def test_detects_gzip_compressed_secret(self):
+        p = self.root / "compressed.log.gz"
+        p.write_bytes(gzip.compress(self.secret))
+        self.assertFalse(audit.inspect_artifact(p, [self.secret])[0])
+
+    def test_detects_utf16_hex_secret(self):
+        p = self.root / "utf16.log"
+        p.write_bytes(self.secret.hex().encode("utf-16"))
+        self.assertFalse(audit.inspect_artifact(p, [self.secret])[0])
 
     def test_rejects_bad_keyring_mode(self):
         os.chmod(self.keyring, 0o644)
