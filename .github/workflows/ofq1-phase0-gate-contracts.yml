@@ -1,0 +1,44 @@
+name: OFQ-1 Phase 0 trust and execution-gate contracts
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches:
+      - "architecture/**"
+      - "security/**"
+    paths:
+      - "infra/txcore/ofq1_trust_contracts.py"
+      - "infra/txcore/ofq1_trust_contracts_tests.py"
+      - "infra/txcore/ofq1_execution_gate.py"
+      - "infra/txcore/ofq1_execution_gate_tests.py"
+      - ".github/workflows/ofq1-phase0-gate-contracts.yml"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  phase0-contracts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install cryptographic test dependency
+        run: python -m pip install "cryptography==45.0.7"
+      - name: Compile trust and execution-gate contracts
+        run: |
+          python -m py_compile \
+            infra/txcore/ofq1_trust_contracts.py \
+            infra/txcore/ofq1_trust_contracts_tests.py \
+            infra/txcore/ofq1_execution_gate.py \
+            infra/txcore/ofq1_execution_gate_tests.py
+      - name: Run trust contract tests
+        working-directory: infra/txcore
+        run: python ofq1_trust_contracts_tests.py
+      - name: Run execution-gate lifecycle tests
+        working-directory: infra/txcore
+        run: python ofq1_execution_gate_tests.py
