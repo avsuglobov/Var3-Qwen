@@ -1628,10 +1628,10 @@ finally:
                (0, True, 1),
                (auto.returncode, bool(auto_match), auto_row))
 
-    # PB-15: rotation/revocation remain explicit W-2.1.1d stubs.
+    # PB-15: rotation/revocation require explicit keyring and quiescence controls.
     rotate = run_tool(dsn, "test", None, None, "--rotate")
     revoke = run_tool(dsn, "test", None, None, "--revoke")
-    checks.add(f"{label} PB-15 rotate/revoke fail closed",
+    checks.add(f"{label} PB-15 rotate/revoke reject incomplete safety controls",
                (2, 2), (rotate.returncode, revoke.returncode))
 
     # PB-16: environment/key_id mismatch is rejected before DB mutation.
