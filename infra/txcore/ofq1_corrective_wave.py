@@ -46,6 +46,21 @@ class TargetProof:
     _sentinel: object
 
 
+_ATTESTOR_SENTINEL = object()
+
+
+def _attestor_issue_proof(connection, logical_target_id: str, registry_revision: str) -> TargetProof:
+    """Issue a local-host proof only inside the root-owned agent process."""
+    if os.geteuid() != 0:
+        raise WaveError("local attestor proof can only be issued by root")
+    if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._:-]{2,127}", logical_target_id):
+        raise WaveError("invalid registered target identity")
+    if not re.fullmatch(r"[0-9a-f]{64}", registry_revision):
+        raise WaveError("invalid registry revision")
+    return TargetProof(id(connection), connection.info.dbname, logical_target_id,
+                       registry_revision, False, _ATTESTOR_SENTINEL)
+
+
 def _test_only_issue_proof(connection, logical_target_id: str) -> TargetProof:
     """Issue a deliberately non-production proof for disposable CI fixtures."""
     if os.environ.get("OFQ1_TEST_ALLOW_RESET") != "1":
@@ -167,7 +182,11 @@ def _journal_row(conn, target_id: str):
 
 
 def apply_wave(connection, proof: TargetProof, lock_timeout_ms: int = 5000) -> dict:
-    if not isinstance(proof, TargetProof) or proof._sentinel is not _SENTINEL or not proof.test_only:
+    if not isinstance(proof, TargetProof):
+        raise WaveError("trusted F-02 target attestation is unavailable")
+    test_proof = proof._sentinel is _SENTINEL and proof.test_only
+    host_proof = proof._sentinel is _ATTESTOR_SENTINEL and not proof.test_only and os.geteuid() == 0
+    if not (test_proof or host_proof):
         raise WaveError("trusted F-02 target attestation is unavailable")
     if proof.connection_id != id(connection):
         raise WaveError("target proof is not bound to this exact connection")
