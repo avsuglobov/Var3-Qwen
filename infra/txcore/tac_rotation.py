@@ -168,18 +168,20 @@ def recover_rotation(dsn: str, path: Path, env: str) -> str:
         facts = _db_preflight(conn, env)
         active = _active_rows(conn)
         old_state = conn.execute(
-            "SELECT enabled, retired_at FROM app.actor_context_keys WHERE key_id=%s",
+            "SELECT enabled, retired_at, secret, max_ttl_seconds FROM app.actor_context_keys WHERE key_id=%s",
             (old["key_id"],),
         ).fetchone()
         new_state = conn.execute(
-            "SELECT enabled, retired_at FROM app.actor_context_keys WHERE key_id=%s",
+            "SELECT enabled, retired_at, secret, max_ttl_seconds FROM app.actor_context_keys WHERE key_id=%s",
             (new["key_id"],),
         ).fetchone()
-    if len(active) == 1 and active[0][0] == new["key_id"] and old_state and not old_state[0] and old_state[1] is not None and new_state and new_state[0] and new_state[1] is None:
+    old_matches = bool(old_state and bytes(old_state[2]) == bytes.fromhex(old["secret"]) and int(old_state[3]) == old["max_ttl_seconds"])
+    new_matches = bool(new_state and bytes(new_state[2]) == bytes.fromhex(new["secret"]) and int(new_state[3]) == new["max_ttl_seconds"])
+    if len(active) == 1 and active[0][0] == new["key_id"] and old_state and not old_state[0] and old_state[1] is not None and new_state and new_state[0] and new_state[1] is None and old_matches and new_matches:
         _atomic_write(path, [new])
         stage.unlink()
         return "published-committed-new-key"
-    if len(active) == 1 and active[0][0] == old["key_id"] and old_state and old_state[0] and old_state[1] is None and new_state is None:
+    if len(active) == 1 and active[0][0] == old["key_id"] and old_state and old_state[0] and old_state[1] is None and new_state is None and old_matches:
         stage.unlink()
         return "discarded-uncommitted-stage"
     raise RotationError("rotation stage and database state disagree; preserve stage and stop")
@@ -212,11 +214,11 @@ def rotate(dsn: str, path: Path, env: str, new_key_id: str, max_ttl: int,
             if len(active) != 1 or active[0][0] != old["key_id"]:
                 raise RotationError("database active key does not match the delivered keyring")
             db_old = conn.execute(
-                "SELECT max_ttl_seconds FROM app.actor_context_keys WHERE key_id=%s",
+                "SELECT secret, max_ttl_seconds FROM app.actor_context_keys WHERE key_id=%s",
                 (old["key_id"],),
             ).fetchone()
-            if db_old is None or int(db_old[0]) != old["max_ttl_seconds"]:
-                raise RotationError("database/keyring TTL mismatch")
+            if db_old is None or bytes(db_old[0]) != bytes.fromhex(old["secret"]) or int(db_old[1]) != old["max_ttl_seconds"]:
+                raise RotationError("database/keyring secret or TTL mismatch")
             if conn.execute(
                 "SELECT 1 FROM app.actor_context_keys WHERE key_id=%s", (new_key_id,)
             ).fetchone():
@@ -230,6 +232,7 @@ def rotate(dsn: str, path: Path, env: str, new_key_id: str, max_ttl: int,
                     conn.execute("SELECT set_config('lock_timeout', %s, true)", (f"{lock_timeout}s",))
                     conn.execute("SELECT pg_catalog.pg_advisory_xact_lock(%s, %s)", (LOCK_CLASSID, db_oid))
                     conn.execute("LOCK TABLE app.actor_context_keys IN SHARE ROW EXCLUSIVE MODE")
+                    _verify_index(conn)
                     active = _active_rows(conn)
                     if len(active) != 1 or active[0][0] != old["key_id"]:
                         raise RotationError("active key changed during rotation preflight")
@@ -282,7 +285,8 @@ def revoke(dsn: str, path: Path, env: str, key_id: str, lock_timeout: int,
     with psycopg.connect(dsn, autocommit=True) as conn:
         facts = _db_preflight(conn, env)
         active = _active_rows(conn)
-        if len(active) != 1 or active[0][0] != key_id:
+        db_key = conn.execute("SELECT secret FROM app.actor_context_keys WHERE key_id=%s", (key_id,)).fetchone()
+        if len(active) != 1 or active[0][0] != key_id or db_key is None or bytes(db_key[0]) != bytes.fromhex(records[0]["secret"]):
             raise RotationError("database active key does not match revoke target")
         db_oid = int(conn.execute(
             "SELECT oid FROM pg_catalog.pg_database WHERE datname=current_database()"
@@ -291,6 +295,7 @@ def revoke(dsn: str, path: Path, env: str, key_id: str, lock_timeout: int,
             conn.execute("SELECT set_config('lock_timeout', %s, true)", (f"{lock_timeout}s",))
             conn.execute("SELECT pg_catalog.pg_advisory_xact_lock(%s, %s)", (LOCK_CLASSID, db_oid))
             conn.execute("LOCK TABLE app.actor_context_keys IN SHARE ROW EXCLUSIVE MODE")
+            _verify_index(conn)
             changed = conn.execute(
                 "UPDATE app.actor_context_keys SET enabled=false, retired_at=now() "
                 "WHERE key_id=%s AND enabled IS TRUE AND retired_at IS NULL",
