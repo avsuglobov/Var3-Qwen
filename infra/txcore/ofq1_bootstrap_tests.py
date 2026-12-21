@@ -138,10 +138,14 @@ def run_suite(dsn: str, label: str, run_id: str, expected_root: Path) -> int:
             privileges = target.execute(
                 "SELECT has_schema_privilege('ofq1_runner','ops','USAGE'), "
                 "has_schema_privilege('ofq1_runner','ops','CREATE'), "
-                "has_table_privilege('ofq1_runner','ops.corrective_wave_journal',"
-                "'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER'), "
-                "has_table_privilege('ofq1_runner','app.actor_context_keys',"
-                "'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')"
+                "coalesce((SELECT bool_or(has_table_privilege('ofq1_runner',"
+                "'ops.corrective_wave_journal',p.privilege_name)) FROM unnest(ARRAY["
+                "'SELECT','INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER'"
+                "]) AS p(privilege_name)),false), "
+                "coalesce((SELECT bool_or(has_table_privilege('ofq1_runner',"
+                "'app.actor_context_keys',p.privilege_name)) FROM unnest(ARRAY["
+                "'SELECT','INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER'"
+                "]) AS p(privilege_name)),false)"
             ).fetchone()
             checks.check("runner has only ops USAGE and no table or CREATE privilege",
                          privileges == (True, False, False, False))
