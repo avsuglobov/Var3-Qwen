@@ -39,9 +39,21 @@ def demote_expected(r):
 
     # Сценарий not-found-404 намеренно открывает отсутствующий URL для проверки
     # страницы 404; исключаем только этот точный запрос, не прочие 404.
-    if r.get("name") == "not-found-404":
-        r["console"] = [c for c in (r.get("console") or []) if "/no-such-page-000" not in c]
-        r["failed"] = [f for f in (r.get("failed") or []) if "/no-such-page-000" not in f]
+    intentional_not_found = (
+        r.get("name") == "not-found-404"
+        and re.search(r"/no-such-page-000(?:[?#]|$)", r.get("url") or "") is not None
+    )
+    if intentional_not_found:
+        # Chromium may omit the URL from its console text; bind suppression to the
+        # exact synthetic page URL and the matching 404 resource diagnostic only.
+        r["console"] = [
+            c for c in (r.get("console") or [])
+            if not re.search(r"Failed to load resource.*status of 404", c, re.I)
+        ]
+        r["failed"] = [
+            f for f in (r.get("failed") or [])
+            if not ("/no-such-page-000" in f and re.search(r"^404\\s", f))
+        ]
 
 rows = {}
 for f in sorted(STATE.glob("manifest-*.json")):
