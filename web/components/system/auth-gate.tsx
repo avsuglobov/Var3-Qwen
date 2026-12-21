@@ -50,6 +50,36 @@ export function useAuthGateMode(): AuthGateMode {
   });
 }
 
+/** Экран ожидания/ошибки проверки auth status. Защищённое приложение не монтируется. */
+function AuthStatusGateScreen({ mode }: { mode: "loading" | "error" }) {
+  const qc = useQueryClient();
+  const failed = mode === "error";
+  return (
+    <div className="flex min-h-dvh items-center justify-center bg-background p-4" data-testid="auth-gate">
+      <Card className="w-full max-w-sm">
+        <CardContent className="space-y-3 p-5">
+          <h1 className="text-lg font-semibold">
+            {failed ? "Не удалось проверить авторизацию" : "Проверяем авторизацию…"}
+          </h1>
+          <p className="text-xs text-muted-foreground">
+            {failed
+              ? "Приложение закрыто, пока статус авторизации недоступен. Повторите проверку."
+              : "Защищённые разделы пока не загружаются."}
+          </p>
+          {failed ? (
+            <Button
+              className="w-full"
+              onClick={() => void qc.invalidateQueries({ queryKey: qk.authStatus })}
+            >
+              Повторить проверку
+            </Button>
+          ) : null}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
 /**
  * Экран «Приложение закрыто» (блок 4): заменяет собой весь каркас — единственный контент
  * до успешного входа. В карточке допустимы: заголовок, подзаголовок, форма (логин, пароль,
@@ -173,7 +203,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
   if (mode === "open") return <>{children}</>;
   if (mode === "loading" || mode === "error") return <AuthStatusGateScreen mode={mode} />;
   if (mode === "setup") return <SetupGateScreen />;
-  return <AuthGateScreen mode={mode} />;
+  return <AuthGateScreen mode={mode === "pin" ? "pin" : "login"} />;
 }
 
 /**
