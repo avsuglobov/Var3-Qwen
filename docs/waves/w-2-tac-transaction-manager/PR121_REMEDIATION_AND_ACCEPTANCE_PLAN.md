@@ -186,3 +186,12 @@ The following is the authoritative current disposition of Block A and supersedes
 - **A4 — CODE TESTS PARTIAL; EXTERNAL ACCEPTANCE BLOCKED:** code-level checks are wired and prior exact-code-head CI passed, but the latest expanded PG16/PG17 run is pending. Independent security review and actual Ubuntu Server rehearsal have not been performed. The block cannot be globally accepted without them.
 
 No local hash chain, SQLite, PostgreSQL journal, CI fixture, synthetic ACK or Python-only gate is to be represented as independent external trust infrastructure. Critical operations remain disabled and `EXECUTE` remains withheld. No staging/production connection, target enrollment, credentials, deployment or DDL is authorized.
+
+
+### Expanded A1/A2 test correction — 2026-12-21
+
+The first expanded PG16/PG17 run `50774608423` passed the hostile search_path/temp-table test, malformed target identity rejection and lock-timeout test, but exposed a test-order defect in the atomic rollback case: the rollback injection ran after the routine had already created the index, so the routine correctly stopped at the existing-index/journal mismatch guard (`P0001`) before reaching the injected journal constraint. The test did not demonstrate the intended DDL+journal atomic rollback.
+
+Corrected by moving the forced journal-failure scenario before the first successful operation. The test now creates a NOT VALID check constraint that rejects new SUCCEEDED journal rows, invokes the routine while the target index is still absent, expects SQLSTATE `23514`, and verifies that the attempted index creation was rolled back and no journal row was written. The constraint is then removed before the normal APPLIED/ALREADY_APPLIED tests.
+
+Correction commit: `74ffac63afb59897188262bd27492bf701fe65ce`. New PG16/PG17 workflow run: `50774850958`, QUEUED at this documentation update. The earlier failed run is retained as historical evidence; it is not counted as a pass. Block A1/A2 expanded verification remains pending until the corrected run completes successfully.
