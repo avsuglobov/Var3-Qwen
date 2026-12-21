@@ -370,3 +370,16 @@ A code review found a false-clean edge in the bounded decoder: the loop could st
 **Verification status:** not run yet. The user requested that implementation and documentation be completed as one block before starting tests. CI evidence must be collected only after the final code/documentation commit is established. This is not a claim that TAC-09 or Block D is closed.
 
 Remaining D0/D1 gaps include ZIP/nested archive handling, a complete required-artifact manifest, actual matrix artifact provenance/coverage and parent-directory trust policy. External security review, Ubuntu rehearsal and all A3/provider-hold gates remain open. No staging/production action, secret provisioning, deployment, runner EXECUTE grant or critical operation was performed.
+
+
+## 19. TAC-09 manifest/provenance hardening — implementation submitted
+
+Code commit: `aed5295f99a52fd2a616f7be3e374c9ed3bc00f6` (scanner and tests); follow-up hardening is included in the documentation commit that records this section.
+
+- Added a versioned JSON manifest contract with run ID/attempt, absolute trusted run root, per-artifact category/path/SHA-256/size/owner UID, and explicit source-status fields.
+- The scanner requires the complete category set: workflow logs, test reports, PostgreSQL 16 matrix, PostgreSQL 17 matrix, security E2E and build outputs. Missing/duplicate/unknown categories, path escapes, digest/size/owner mismatches, CLI/manifest disagreement and unsupported provenance claims fail closed.
+- argv/env/keyring provenance remains explicitly `NOT_VERIFIED`; the manifest rejects a claim of verification without a separately supported proof source.
+- Empty artifacts and recognized unsupported archive/container formats (ZIP, TAR, 7z, RAR, bzip2, xz, zstd) fail closed. Gzip remains supported only as a single complete member; UTF-16 requires a BOM; base64 decoding remains bounded. Nested/unsupported containers are rejected, not silently skipped.
+- Added manifest completeness, path-escape, empty-file and archive rejection tests alongside existing encoding, depth, view-limit and symlink tests.
+
+**Important boundary:** this commit implements and unit-tests the manifest verifier; it does not yet collect and bind artifacts emitted by the separate PG16/PG17, E2E and build workflows into one real run manifest. Those workflow-to-manifest provenance links remain **NOT VERIFIED / OPEN**. Synthetic unit fixtures prove parser behavior only, not real CI artifact coverage. Parent-directory trust policy and end-to-end scanner invocation over downloaded matrix artifacts remain open D1 work. No claim is made that D0/D1 or Block D is accepted.

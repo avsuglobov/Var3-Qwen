@@ -261,3 +261,16 @@ The current scanner previously stopped decoding silently when it reached its max
 - Tests have deliberately **not yet been run**, per the requested sequence: finish the entire implementation/documentation block first, then launch verification once against the resulting code head.
 
 Scope limitation: this closes only the bounded-decoder exhaustion and final-component symlink-read gap. It does not implement ZIP/nested archive traversal, a complete required-artifact manifest, real CI artifact provenance, or full D0/D1 acceptance. Parent-directory path trust still depends on the caller's controlled run-root and artifact-path policy. No production credentials, staging/production resources, deployment, or critical-operation execution are involved.
+
+
+### Block D implementation update — TAC-09 manifest/provenance hardening
+
+Code commit `aed5295f99a52fd2a616f7be3e374c9ed3bc00f6` adds a strict manifest contract and required artifact category set (workflow logs, test reports, PostgreSQL 16 matrix, PostgreSQL 17 matrix, security E2E and build outputs). It binds each listed artifact to a SHA-256 digest, byte size, owner UID and path beneath a trusted absolute run root; run ID/attempt are validated and compared with `GITHUB_RUN_ID` when available. Missing/duplicate categories, path escapes, metadata mismatch, unsupported source-verification claims and CLI/manifest disagreement fail closed. argv/env/keyring are explicitly `NOT_VERIFIED`.
+
+The scanner rejects empty files and recognized unsupported archive/container formats rather than returning clean; gzip single-member, BOM-marked UTF-16 and bounded base64 remain supported. The manifest parser and these failure cases have unit tests, but tests are not yet run for this commit.
+
+**D0 disposition:** implementation now explicitly rejects recognized unsupported containers and empty artifacts; this is not a general archive decoder. Unknown binary/container formats outside the signature denylist remain a coverage limitation and must not be described as fully decoded.
+
+**D1 disposition:** manifest validation and artifact metadata binding are implemented. Real provenance remains OPEN: the separate PG16/PG17 matrix, E2E and build workflows have not yet been wired to publish a common manifest and the scanner has not yet been run against their actual downloaded artifacts. argv/env/keyring remain NOT VERIFIED. Parent-directory trust policy remains open.
+
+No `docs/owner/` file is changed. No staging/production action, secret provisioning, deployment, operational EXECUTE grant or critical operation is authorized.

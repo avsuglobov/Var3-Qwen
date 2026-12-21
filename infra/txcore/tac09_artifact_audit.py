@@ -178,7 +178,7 @@ def run(keyrings: list[Path], artifacts: list[tuple[str, Path]], manifest: Path 
             ok, matches, heuristic = inspect_artifact(item["_path"], secrets, item["sha256"], item["size_bytes"], item["owner_uid"])
             print(f"TAC09 status={'PASS' if ok else 'FAIL'} category={item['category']} matches={matches} heuristic64={heuristic}")
             failures += not ok
-        print(f"TAC09 status={'PASS' if not failures else 'FAIL'} run_id={json.loads(manifest.read_text())['run_id']} coverage=COMPLETE sources=NOT_VERIFIED")
+        print(f"TAC09 status={'PASS' if not failures else 'FAIL'} run_id={run_id} coverage=COMPLETE sources=NOT_VERIFIED")
         return 1 if failures else 0
     except AuditError as exc: print(f"TAC09 status=FAIL reason={exc}"); return 1
     finally:
