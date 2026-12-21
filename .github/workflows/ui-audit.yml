@@ -36,7 +36,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
-      AUDIT_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'p1' }}
+      AUDIT_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'full' }}
       NEXT_TELEMETRY_DISABLED: "1"
     steps:
       - uses: actions/checkout@v5
