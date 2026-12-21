@@ -251,7 +251,10 @@ async function collectChecks(page, url) {
     }
     // axe-core
     try {
-      window.axe = eval(axeSrc);
+      // axe-core — UMD-скрипт: он сам устанавливает window.axe и не возвращает API
+      // как значение eval. Не присваиваем результат eval, иначе затираем рабочий объект undefined.
+      window.eval(axeSrc);
+      if (!window.axe || typeof window.axe.run !== "function") throw new Error("axe-core API не загружен");
       const r = await window.axe.run(document, { tags: ["wcag2a", "wcag21a", "wcag2aa", "wcag21aa"] });
       out.axe = r.violations.map((v) => ({ id: v.id, impact: v.impact, nodes: v.nodes.length, sample: (v.nodes[0]?.target || []).join(" ") }));
     } catch (e) { out.axe = [{ id: "axe-error", impact: "unknown", nodes: 0, sample: String(e).slice(0, 80) }]; }
