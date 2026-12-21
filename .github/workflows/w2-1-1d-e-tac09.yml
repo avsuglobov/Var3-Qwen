@@ -8,6 +8,7 @@ on:
   push:
     branches:
       - "implementation/**"
+      - "architecture/**"
     paths:
       - "infra/txcore/tac09_artifact_audit.py"
       - "infra/txcore/tac09_artifact_audit_tests.py"
