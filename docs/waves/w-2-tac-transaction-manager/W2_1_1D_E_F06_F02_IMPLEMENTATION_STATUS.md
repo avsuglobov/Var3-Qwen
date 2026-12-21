@@ -383,3 +383,15 @@ Code commit: `aed5295f99a52fd2a616f7be3e374c9ed3bc00f6` (scanner and tests); fol
 - Added manifest completeness, path-escape, empty-file and archive rejection tests alongside existing encoding, depth, view-limit and symlink tests.
 
 **Important boundary:** this commit implements and unit-tests the manifest verifier; it does not yet collect and bind artifacts emitted by the separate PG16/PG17, E2E and build workflows into one real run manifest. Those workflow-to-manifest provenance links remain **NOT VERIFIED / OPEN**. Synthetic unit fixtures prove parser behavior only, not real CI artifact coverage. Parent-directory trust policy and end-to-end scanner invocation over downloaded matrix artifacts remain open D1 work. No claim is made that D0/D1 or Block D is accepted.
+
+## 20. Authoritative reconciliation — PR #121 HEAD 4930f334 — 2026-12-21
+
+This addendum supersedes older blanket statements in this status file that say the Ubuntu Server was not started, all of Block A/A3 must close before ordinary SaaS merge, or exact-head CI is still pending.
+
+- Live PR snapshot: OPEN, unmerged, base main, HEAD `4930f33407d0897f52fef4ce5d8314fe7abe8bec`, mergeable=true.
+- Current live GitHub check-runs: 27/27 completed SUCCESS. Applicable checks include PG16/PG17 provisioning, general CI, W-1.1a regression, PB-49 parity, TAC-09 scanner safety, OFQ-1 contract/recovery and security drift.
+- Independent audits remain tied to their historical SHAs: `AUDIT PASSED WITH FINDINGS` at `1606c1a6be579c6e60f3e91779725f021dd2fdb0`; separate Block A `REJECT` at `fa7919172125cd4ea1368287cd8777534bab5438`. DEF-02 was corrected and subsequent regression CI passed; DEF-03 is superseded by later successful CI. DEF-01 (no external independent audit provider/hold authority and no server-side composition) remains an operational critical-execution blocker, not an ordinary SaaS merge blocker while the routine remains fail-closed and runner EXECUTE is withheld.
+- Owner-reported Ubuntu Server startup evidence was supplied. Status: **SERVER STARTUP REPORTED; FULL F-02 REHEARSAL ACCEPTANCE NOT YET ESTABLISHED**. Do not label startup NOT RUN and do not repeat already demonstrated steps. Map the supplied run to the F-02 checklist; only missing attestor-specific proof (identity binding, TLS, anti-replay, systemd/restart/STOP behavior as applicable) remains open.
+- TAC-09 scanner/manifest parser tests are implemented and current CI is green. Actual workflow-to-manifest binding of real PG16/PG17, E2E and build artifacts remains NOT VERIFIED; argv/env/keyring provenance remains NOT_VERIFIED; parent-directory trust policy remains open.
+- Ordinary SaaS/W-3.1 may proceed under owner-approved fast-track. Critical OFQ-1 execution remains DENY-BY-DEFAULT / DISABLED. No EXECUTE grant, staging/production action, deployment or corrective DDL is authorized.
+- PR #121 remains unmerged pending ordinary-SaaS merge criteria and explicit final owner acceptance. No docs/owner files were changed.
