@@ -82,7 +82,7 @@ Implementation stages:
 - **D2 — documentation consistency:** reconcile PR status, branch state, attestor claims, CLI messages and deployment boundaries.
 - **D3 — exact-head acceptance:** all required workflows complete on the final PR HEAD; inspect job logs and artifacts; no skipped/unavailable tests counted as PASS.
 - **D4 — independent review:** obtain fresh Qwen/Claude or equivalent independent review against the final exact HEAD; all HIGH findings closed and no unresolved critical/high blocker.
-- **D5 — final gate:** Ubuntu rehearsal evidence, B-01/B-02/B-03 evidence, F-02/F-06 acceptance, external reviews and owner acceptance. Only then consider W-3.1 and PR merge.
+- **D5 — critical-operation enablement gate:** Ubuntu/F-02 rehearsal evidence, B-01/B-02/B-03 evidence, external audit/hold provider, server-side authorization/permit/audit composition and independent operational review. This gate controls critical-operation enablement only; it is not a blanket prerequisite for ordinary SaaS merge or W-3.1.
 
 ## 3. Separate acceptance gates — authoritative policy
 
@@ -293,7 +293,7 @@ The scanner rejects empty files and recognized unsupported archive/container for
 
 No `docs/owner/` file is changed. No staging/production action, secret provisioning, deployment, operational EXECUTE grant or critical operation is authorized.
 
-## 20. Authoritative disposition at PR HEAD 4930f334 — 2026-12-21
+## 20. Authoritative disposition — code HEAD 4930f334 — 2026-12-21
 
 This section supersedes earlier status statements in this file that say “do not start W-3.1”, make all external gates mandatory for merge, describe the latest CI as pending, or state that no Ubuntu Server startup was reported.
 
@@ -302,6 +302,7 @@ This section supersedes earlier status statements in this file that say “do no
 - The live check-runs endpoint for that HEAD returned **27/27 completed SUCCESS**. This includes the latest general CI, PG16/PG17 provisioning acceptance, W-1.1a regression, PB-49 parity, TAC-09 scanner safety, OFQ-1 contract/recovery and security drift checks.
 - No submitted GitHub review and no review comments are currently recorded on PR #121. The owner’s final merge acceptance is therefore still outstanding.
 - `main` was not changed by this documentation reconciliation.
+- The acceptance-plan and status reconciliation are documentation-only commits; they do not change the tested code. Current documentation HEAD is `aab3e09ce4bd54df95e1beefce8317e995a4b8e9`. On that documentation HEAD, GitHub has started a fresh 21-check PR set: at the last live snapshot 1 SUCCESS, 15 IN_PROGRESS and 5 QUEUED, with no failures. Do not call the documentation HEAD fully green until those checks finish.
 
 **Independent audit evidence and disposition**
 - An independent report recorded `AUDIT PASSED WITH FINDINGS` against historical code HEAD `1606c1a6be579c6e60f3e91779725f021dd2fdb0`, with findings F-01–F-07. It is not a review of current HEAD.
