@@ -173,3 +173,19 @@ Implementation commits:
 The exact code-head GitHub Actions runs were triggered. Their latest observed state before this status update was QUEUED; no PASS is claimed until every required job completes and logs are inspected. The documentation commits do not themselves establish code test success.
 
 **Current decision:** A2/A4 corrections are submitted but unverified; A3 is partial; A1 remains blocked on the accepted hybrid trust-boundary implementation and independent review. F-02, operational F-06, Block A acceptance, PR merge and W-3.1 remain BLOCKED. No runner EXECUTE grant, staging/production access, deployment or Ubuntu rehearsal was performed.
+
+
+## 10. Follow-up remediation — TAC-09, A1 Phase 0 and index validation
+
+### TAC-09 test failure correction
+At PR HEAD 58797464b6a020cd81b8ecfeb570280b57479b18, the TAC-09 unit job failed exactly two tests:
+- gzip-compressed secret detection;
+- UTF-16 BOM/hex secret detection.
+
+The scanner compared against byte literals containing escaped backslash characters rather than the actual gzip and UTF-16 BOM bytes. Corrected the signatures in infra/txcore/tac09_artifact_audit.py. The new exact-commit TAC-09 workflow run 50751768944 completed SUCCESS, including compile, scanner selftest and all nine unit tests. This is verified for the scanner fix commit; the remaining exact-head matrix is tracked separately.
+
+### A1 Phase 0
+See OFQ1_A1_PHASE0_IMPLEMENTATION.md. The provider-neutral contracts, signed acknowledgement verification primitives, cursor/recovery contracts, one-time approval verification primitives, and fail-closed lifecycle gate are present. This closes the Phase 0 implementation baseline only. No local journal or hash chain is treated as independent audit. There is still no selected external provider, production hold service, composed permit path, or server-side verification of external ACK/permit/hold. Critical operations remain disabled and runner EXECUTE remains withheld.
+
+### A3 — index validator hardening
+The SECURITY DEFINER routine checks the expected index's uniqueness, valid/ready/live state, one key and one total attribute, enabled key column, partial predicate, btree access method and bool_ops operator class. It also checks column-level ACL drift and runner membership drift at invocation. The Python validator mirrors the catalog properties and now has a dedicated adversarial unit suite covering each relevant catalog field, missing index and duplicate catalog rows. The new suite is wired into W-2.1.1d/e static acceptance. A3 code-level closure is pending that exact-head workflow result; this does not remove the independent review or operational execution gates.
