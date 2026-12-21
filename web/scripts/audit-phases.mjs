@@ -557,9 +557,9 @@ async function phaseP5() {
   await browser2.close();
   await stopServer();
   reportResults("P5");
-  // Полный аудит не может считаться успешным при пропущенных сценариях P5.
-  // Cleanup выполнен выше; обычный exit позволяет npm-цепочке продолжить только при PASS.
-  if (results.some((item) => !item.ok)) process.exitCode = 1;
+  // Все контексты и сервер закрыты; завершаем фазу явно, но сохраняем реальный PASS/FAIL.
+  // audit:screens запускает post-processing независимо от статуса фаз и затем возвращает FAIL.
+  process.exit(results.some((item) => !item.ok) ? 1 : 0);
 }
 
 function readSetupCodeFromLog() {
