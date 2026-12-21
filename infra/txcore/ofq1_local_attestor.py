@@ -59,6 +59,15 @@ def consume_challenge(db,target,revision):
     if cur.rowcount!=1: raise WaveError("one-use challenge consumption failed")
     return challenge
 
+def _require_postgresql_tls(conn):
+    """Verify TLS from PostgreSQL's backend view, not a version-specific ConnInfo field."""
+    row = conn.execute(
+        "SELECT ssl FROM pg_catalog.pg_stat_ssl WHERE pid = pg_catalog.pg_backend_pid()"
+    ).fetchone()
+    if row is None or row[0] is not True:
+        raise WaveError("PostgreSQL TLS is mandatory or could not be verified")
+
+
 def run_target(target_id,config=CONFIG,state=STATE,key_path=KEY,incarnation_path=INCARNATION):
     if os.geteuid()!=0: raise WaveError("root privileges required")
     registry,revision=load_registry(config); target=registry["targets"].get(target_id)
@@ -83,7 +92,7 @@ def run_target(target_id,config=CONFIG,state=STATE,key_path=KEY,incarnation_path
     finally: db.close()
     # Agent owns the connection continuously through observation, DDL and verification.
     with psycopg.connect(dsn,autocommit=True,connect_timeout=5) as conn:
-        if not conn.info.ssl_in_use: raise WaveError("PostgreSQL TLS is mandatory")
+        _require_postgresql_tls(conn)
         echoed=conn.execute("SELECT %s::text,pg_backend_pid()",(challenge,)).fetchone()
         facts=conn.execute("""SELECT current_database(),session_user,current_user,
           current_setting('server_version_num')::int,pg_backend_pid(),

@@ -22,7 +22,7 @@ import psycopg
 
 WAVE_ID = "OFQ1_TAC_SINGLE_ACTIVE_KEY"
 WAVE_VERSION = "1"
-RUNNER_VERSION = "0.1.0"
+RUNNER_VERSION = "0.2.0"
 INDEX_NAME = "uq_actor_context_keys_single_active"
 DDL = (
     "CREATE UNIQUE INDEX uq_actor_context_keys_single_active "

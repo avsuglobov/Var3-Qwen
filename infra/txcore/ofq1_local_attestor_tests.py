@@ -6,6 +6,19 @@ import ofq1_local_attestor as a
 import ofq1_corrective_wave as wave
 from ofq1_corrective_wave import WaveError
 class Tests(unittest.TestCase):
+ def test_tls_verification_uses_pg_stat_ssl(self):
+  class Result:
+   def __init__(self,row): self.row=row
+   def fetchone(self): return self.row
+  class Connection:
+   def __init__(self,row): self.row=row; self.query=None
+   def execute(self,query): self.query=query; return Result(self.row)
+  conn=Connection((True,)); a._require_postgresql_tls(conn)
+  self.assertIn("pg_stat_ssl",conn.query)
+  with self.assertRaisesRegex(WaveError,"TLS is mandatory"):
+   a._require_postgresql_tls(Connection((False,)))
+  with self.assertRaisesRegex(WaveError,"TLS is mandatory"):
+   a._require_postgresql_tls(Connection(None))
  def test_invalid_registry_schema_fails_closed(self):
   with patch.object(a,"secure_file",return_value=b'{"schema":"bad","targets":{}}'):
    with self.assertRaises(WaveError): a.load_registry(Path("/unused"))

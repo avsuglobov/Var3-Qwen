@@ -20,6 +20,7 @@ from psycopg.conninfo import make_conninfo
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from tac_rotation_tests import validate_owned_cluster
+from ofq1_corrective_wave import RUNNER_VERSION
 
 ROLE_BOOTSTRAP = HERE / "ofq1_runner_role_bootstrap.sql"
 DB_BOOTSTRAP = HERE / "ofq1_corrective_journal_bootstrap.sql"
@@ -150,6 +151,10 @@ def run_suite(dsn: str, label: str, run_id: str, expected_root: Path) -> int:
             target.execute("RESET ROLE")
             target.execute(db_sql)
             target.execute(routine_sql)
+            checks.check(
+                "SQL installer runner version matches Python implementation",
+                f"'{RUNNER_VERSION}', p_evidence_ref" in routine_sql,
+            )
 
             owners = target.execute(
                 "SELECT pg_catalog.pg_get_userbyid(n.nspowner), "
@@ -242,6 +247,25 @@ def run_suite(dsn: str, label: str, run_id: str, expected_root: Path) -> int:
                 target.execute(
                     "GRANT EXECUTE ON FUNCTION ops.apply_ofq1_corrective_wave(text,uuid,text) "
                     "TO ofq1_runner"
+                )
+
+                # Runtime guard regression: later PUBLIC EXECUTE grants on this
+                # SECURITY DEFINER function must be detected from inside it.
+                target.execute(
+                    "GRANT EXECUTE ON FUNCTION ops.apply_ofq1_corrective_wave(text,uuid,text) TO PUBLIC"
+                )
+                checks.check(
+                    "routine rejects its own PUBLIC EXECUTE ACL drift",
+                    expect_sqlstate(
+                        runner_session, "routine function ACL drift",
+                        "SELECT ops.apply_ofq1_corrective_wave("
+                        "'ci-function-acl-" + run_id.replace("-", "")[:12] +
+                        "',gen_random_uuid(),'ci-function-acl')",
+                        "42501",
+                    ),
+                )
+                target.execute(
+                    "REVOKE EXECUTE ON FUNCTION ops.apply_ofq1_corrective_wave(text,uuid,text) FROM PUBLIC"
                 )
 
                 # Runtime guard regression: a column-only ACL must be rejected
@@ -405,6 +429,12 @@ def run_suite(dsn: str, label: str, run_id: str, expected_root: Path) -> int:
                              applied.get("status") == "APPLIED"
                              and applied.get("active_key_count") == 1
                              and applied.get("correlation_id") == operation_id)
+                version_row = target.execute(
+                    "SELECT runner_version FROM ops.corrective_wave_journal WHERE correlation_id=%s",
+                    (operation_id,),
+                ).fetchone()
+                checks.check("journal records the canonical runner version",
+                             version_row == (RUNNER_VERSION,))
                 identity_row = target.execute(
                     "SELECT session_user_name,current_user_name FROM ops.corrective_wave_journal "
                     "WHERE correlation_id=%s", (operation_id,)
@@ -529,6 +559,7 @@ def main() -> int:
             "unexpected column-level ACL entries",
             "unexpected table-level ACL entries",
             "ops schema ACL drift detected",
+            "routine owner/ACL/SECURITY DEFINER/search_path drift detected",
         )
         if any(token not in routine for token in required):
             raise SystemExit("OFQ-1 routine missing a required Model B fail-closed guard")
