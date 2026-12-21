@@ -76,3 +76,10 @@ Critical-operation enablement still requires all of the following:
 ## 7. Automated Phase 0 workflow
 
 The dedicated workflow .github/workflows/ofq1-phase0-gate-contracts.yml compiles and runs the trust-contract and execution-gate adversarial suites with a pinned cryptographic test dependency. It is triggered for the architecture/security branch paths and pull requests to main. Its exact-head result is required before treating the Phase 0 test baseline as verified.
+
+
+## 8. Постоянное ограничение для будущих этапов
+
+**Внешняя доверенная инфраструктура для критических операций не подключена.**
+
+Phase 0 contracts и deny-by-default gate не означают, что внешний audit provider или production hold authority существуют. До реализации Phase 1 критические операции остаются отключёнными; EXECUTE не выдаётся. Это ограничение необходимо переносить в будущие ТЗ, implementation plans, audit checklists и acceptance criteria. Успешные тесты не снимают это ограничение.
