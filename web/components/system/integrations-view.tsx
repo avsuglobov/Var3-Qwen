@@ -200,7 +200,7 @@ export function IntegrationsView({ initialTab }: { initialTab?: IntegrationsTab 
         </p>
       ) : null}
 
-      <div className="grid min-w-0 gap-4 sm:grid-cols-2 xl:grid-cols-4" data-testid="integrations-grid">
+      <div className="grid min-w-0 gap-4 sm:grid-cols-2 xl:grid-cols-4 [&>*]:min-w-0" data-testid="integrations-grid">
         {effective.filter((it) => (it.available || managedElsewhere(it.id)) && matchesGroup(tab, groupOfReference(it.id))).map((it) => (
           <IntegrationCard
             key={it.id}
