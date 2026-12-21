@@ -532,7 +532,7 @@ async function phaseP5() {
   }
   rmSync(SECRETS, { force: true });
   await browser2.close();
-  stopServer();
+  await stopServer();
   reportResults("P5");
   /* Этап 5: phaseP5 завершал работу, но процесс не выходил (незакрытые хендлы сервера/браузера
      держали event loop — вся цепочка npm run audit:screens зависала после p5, до post-шага дело
