@@ -1,18 +1,19 @@
--- OFQ-1 B-02/B-03 bootstrap — separate DBA-only prerequisite.
+-- OFQ-1 B-02/B-03 database bootstrap — separate DBA-only prerequisite.
 --
 -- Role model: aiws_migrator remains the W-1 NOLOGIN owner of
 -- app.actor_context_keys. The eventual allowlisted SECURITY DEFINER routine
--- is owned by aiws_migrator. ofq1_runner is a non-member LOGIN principal with
--- no direct table/journal privileges; routine EXECUTE is granted only by the
--- separately reviewed routine-installation artifact.
+-- is owned by aiws_migrator. ofq1_runner is a pre-created cluster-level
+-- non-member LOGIN principal with no direct table/journal privileges; routine
+-- EXECUTE is granted only by the separately reviewed routine installation.
 --
--- Run once, after TC-0101..TC-0108, as a PostgreSQL superuser on a disposable
--- target for acceptance. This script does not install the routine, execute
--- corrective DDL, or authorize staging/production. It deliberately refuses
--- to adopt an existing ops schema or ofq1_runner role.
+-- Run once per target database, after TC-0101..TC-0108, as a PostgreSQL
+-- superuser. The cluster-level role must first be created by
+-- ofq1_runner_role_bootstrap.sql. This script does not install the routine,
+-- execute corrective DDL, or authorize staging/production. It deliberately
+-- refuses to adopt an existing ops schema.
 --
 -- No password/secret is embedded. Provision client-certificate or other
--- approved authentication out-of-band after this bootstrap.
+-- approved authentication out-of-band.
 
 BEGIN;
 
@@ -25,7 +26,7 @@ BEGIN
         SELECT 1 FROM pg_catalog.pg_roles
         WHERE rolname = session_user AND rolsuper
     ) THEN
-        RAISE EXCEPTION 'OFQ1 bootstrap requires the separately controlled DBA superuser identity';
+        RAISE EXCEPTION 'OFQ1 database bootstrap requires the separately controlled DBA superuser identity';
     END IF;
 
     SELECT oid INTO v_migrator_oid
@@ -54,19 +55,36 @@ BEGIN
         RAISE EXCEPTION 'app.actor_context_keys owner must be aiws_migrator; observed %', v_target_owner;
     END IF;
 
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_catalog.pg_roles
+        WHERE rolname = 'ofq1_runner'
+          AND rolcanlogin AND NOT rolinherit
+          AND NOT rolsuper AND NOT rolcreatedb AND NOT rolcreaterole
+          AND NOT rolreplication AND NOT rolbypassrls
+    ) THEN
+        RAISE EXCEPTION 'ofq1_runner is missing or its role attributes are unsafe';
+    END IF;
+
+    IF (SELECT shobj_description(oid, 'pg_authid')
+        FROM pg_catalog.pg_roles WHERE rolname = 'ofq1_runner')
+       IS DISTINCT FROM 'Var3-Qwen OFQ1 runner role bootstrap v1' THEN
+        RAISE EXCEPTION 'ofq1_runner bootstrap provenance comment mismatch';
+    END IF;
+
+    IF EXISTS (
+        SELECT 1 FROM pg_catalog.pg_auth_members am
+        JOIN pg_catalog.pg_roles member_role ON member_role.oid = am.member
+        WHERE member_role.rolname = 'ofq1_runner'
+    ) THEN
+        RAISE EXCEPTION 'ofq1_runner must have no role memberships';
+    END IF;
+
     IF EXISTS (
         SELECT 1 FROM pg_catalog.pg_namespace WHERE nspname = 'ops'
     ) THEN
         RAISE EXCEPTION 'ops schema already exists; bootstrap will not adopt or repair it';
     END IF;
 
-    IF EXISTS (
-        SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'ofq1_runner'
-    ) THEN
-        RAISE EXCEPTION 'ofq1_runner role already exists; bootstrap will not adopt it';
-    END IF;
-
-    EXECUTE 'CREATE ROLE ofq1_runner LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS';
     EXECUTE format('GRANT CONNECT ON DATABASE %I TO ofq1_runner', current_database());
 END
 $bootstrap_preflight$;
@@ -108,8 +126,7 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA ops
 
 RESET ROLE;
 
--- Remove any direct application-schema grants to the newly created runner.
--- No role memberships are created by this bootstrap.
+-- Remove any direct application-schema grants to the runner.
 REVOKE ALL PRIVILEGES ON SCHEMA app FROM ofq1_runner;
 REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA app FROM ofq1_runner;
 REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA app FROM ofq1_runner;
