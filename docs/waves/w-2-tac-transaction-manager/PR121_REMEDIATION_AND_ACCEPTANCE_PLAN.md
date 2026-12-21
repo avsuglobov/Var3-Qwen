@@ -108,3 +108,14 @@ At plan creation, GitHub reported PR #121 OPEN, not merged, head `4590fd461632e8
 
 - 2026-12-21 — created consolidated A–D remediation and acceptance plan in PR #121. Block A is active. Blocks B–D are pending. PR merge and W-3.1 remain blocked.
 - 2026-12-21 — Block A implementation started: selected Model B owner contract documented without changing W-1; added separate runner-role and journal bootstrap SQL, adversarial PG16/PG17 bootstrap tests and CI wiring; blocked the local-attestor mutation bypass until external trust gates are connected. Exact-head CI and runtime SQL tests are pending.
+
+
+### Block A CI failure analysis — 2026-12-21
+
+The first exact-head PG16/PG17 run of the new bootstrap integration suite failed before executing the database bootstrap. Both jobs raised `psycopg.errors.UndefinedObject: role "aiws_migrator" does not exist` at the test fixture statement creating schema `app`. The disposable matrix cluster does not run W-1 migrations before this standalone suite, while the suite had assumed that the W-1 owner role already existed. This is a test-fixture orchestration defect, not evidence that the production W-1 role is absent.
+
+Correction committed in the same PR:
+- The isolated integration suite now refuses to adopt a pre-existing `aiws_migrator`, creates a minimal NOLOGIN/non-privileged W-1 owner fixture in its disposable cluster, and removes it only after the uniquely marked test database has been dropped and the fixture attributes are rechecked.
+- The database bootstrap now verifies that `aiws_migrator` has neither role memberships nor members, matching the documented W-1 contract.
+
+Correction HEAD: `85308abad6805ed3f66d7d7f9f6e62ee7fa74769`. A new provisioning matrix run was triggered and was QUEUED at the time of this note. The fix is therefore submitted but not yet verified; Block A remains OPEN.
