@@ -178,6 +178,62 @@ BEGIN
             USING ERRCODE = '42501';
     END IF;
 
+    -- Revalidate relation-level ACLs on every invocation as well. A grant
+    -- added after bootstrap must not silently give the runner direct table
+    -- access even though the SECURITY DEFINER routine itself is still safe.
+    IF EXISTS (
+        SELECT 1
+        FROM pg_catalog.pg_class c
+        JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+        CROSS JOIN LATERAL pg_catalog.aclexplode(
+            coalesce(c.relacl, pg_catalog.acldefault('r', c.relowner))
+        ) acl
+        WHERE n.nspname = 'app' AND c.relname = 'actor_context_keys'
+          AND c.relkind IN ('r','p')
+          AND acl.grantee <> c.relowner
+    ) THEN
+        RAISE EXCEPTION 'app.actor_context_keys has unexpected table-level ACL entries'
+            USING ERRCODE = '42501';
+    END IF;
+
+    IF EXISTS (
+        SELECT 1
+        FROM pg_catalog.pg_class c
+        JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+        CROSS JOIN LATERAL pg_catalog.aclexplode(
+            coalesce(c.relacl, pg_catalog.acldefault('r', c.relowner))
+        ) acl
+        WHERE n.nspname = 'ops' AND c.relname = 'corrective_wave_journal'
+          AND c.relkind = 'r'
+          AND acl.grantee <> c.relowner
+    ) THEN
+        RAISE EXCEPTION 'corrective journal has unexpected table-level ACL entries'
+            USING ERRCODE = '42501';
+    END IF;
+
+    -- The runner may use the fixed routine's schema but must not create
+    -- objects there; PUBLIC and all other non-owner grants are forbidden.
+    IF NOT pg_catalog.has_schema_privilege('ofq1_runner', 'ops', 'USAGE')
+       OR pg_catalog.has_schema_privilege('ofq1_runner', 'ops', 'CREATE')
+       OR EXISTS (
+           SELECT 1
+           FROM pg_catalog.pg_namespace n
+           CROSS JOIN LATERAL pg_catalog.aclexplode(
+               coalesce(n.nspacl, pg_catalog.acldefault('n', n.nspowner))
+           ) acl
+           WHERE n.nspname = 'ops'
+             AND acl.grantee <> n.nspowner
+             AND NOT (
+                 acl.grantee = (
+                     SELECT oid FROM pg_catalog.pg_roles WHERE rolname = 'ofq1_runner'
+                 )
+                 AND acl.privilege_type = 'USAGE'
+             )
+       ) THEN
+        RAISE EXCEPTION 'ops schema ACL drift detected'
+            USING ERRCODE = '42501';
+    END IF;
+
     SELECT pg_catalog.pg_get_userbyid(n.nspowner)
     INTO v_owner
     FROM pg_catalog.pg_namespace n WHERE n.nspname = 'ops';
