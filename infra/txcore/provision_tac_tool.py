@@ -24,6 +24,8 @@ import uuid
 
 import psycopg
 
+from tac_rotation import RotationError, rotate as rotate_tac_key, revoke as revoke_tac_key
+
 from provision_tac_key import (
     DEFAULT_TTL_SECONDS, MAX_SECRET_BYTES, MAX_TTL_SECONDS, MIN_SECRET_BYTES,
     MIN_TTL_SECONDS, ProvisionError, provision, validate_key_id,
@@ -82,17 +84,28 @@ def parse_args(argv=None):
     ap.add_argument("--keyring-path")
     ap.add_argument("--operator", default=safe_operator())
     ap.add_argument("--lock-timeout", type=int, default=DEFAULT_LOCK_TIMEOUT)
+    ap.add_argument("--issuance-quiesced", action="store_true", help="operator confirms every issuer replica is stopped")
+    ap.add_argument("--drain-complete", action="store_true", help="operator confirms the full TAC TTL drain completed")
+    ap.add_argument("--drain-seconds", type=int, default=0, help="confirmed elapsed drain window; must cover active key TTL + 30s")
     return ap.parse_args(argv)
 
 
 def validate_args(args) -> str | None:
-    if args.rotate or args.revoke:
-        raise ToolError("tool-args-validate",
-                        "--rotate/--revoke are not implemented in W-2.1.1b (W-2.1.1d)", 2)
     if args.env not in ("dev", "test"):
         raise ToolError("tool-env-guard", "staging/production are not authorized in W-2.1.1b")
     if not args.dsn:
         raise ToolError("tool-args-validate", "provide --dsn or TX_PROVISION_DSN", 2)
+    if args.rotate or args.revoke:
+        if not args.keyring_path:
+            raise ToolError("tool-args-validate", "--rotate/--revoke require --keyring-path", 2)
+        if not args.issuance_quiesced:
+            raise ToolError("tool-args-validate", "--issuance-quiesced is required", 2)
+        if args.revoke and not args.key_id:
+            raise ToolError("tool-args-validate", "--revoke requires --key-id", 2)
+        if args.rotate and not args.drain_complete:
+            raise ToolError("tool-args-validate", "--drain-complete is required for rotation", 2)
+        if args.drain_seconds < 0:
+            raise ToolError("tool-args-validate", "--drain-seconds cannot be negative", 2)
     if not (MIN_TTL_SECONDS <= args.max_ttl <= MAX_TTL_SECONDS):
         raise ToolError("tool-args-validate", f"--max-ttl must be {MIN_TTL_SECONDS}..{MAX_TTL_SECONDS}", 2)
     if not (1 <= args.lock_timeout <= 300):
@@ -456,9 +469,33 @@ def main(argv=None) -> int:
     try:
         args = parse_args(argv)
         validate_args(args)
-        if args.rotate or args.revoke:
-            raise ToolError("tool-args-validate", "--rotate/--revoke scheduled for W-2.1.1d", 2)
         operator = args.operator or safe_operator()
+        if args.rotate or args.revoke:
+            path = Path(args.keyring_path).expanduser()
+            if not path.is_absolute():
+                path = Path.cwd() / path
+            ensure_private_dir(path)
+            delivery_lock_fd = acquire_delivery_lock(path)
+            if args.rotate:
+                new_key_id = args.key_id or choose_key_id(args.dsn, args.env)
+                outcome = rotate_tac_key(
+                    args.dsn, path, args.env, new_key_id, args.max_ttl,
+                    args.lock_timeout, args.issuance_quiesced,
+                    args.drain_complete, args.drain_seconds)
+                emit("SUCCESS", mode="rotate", old_key_id=outcome["old_key_id"],
+                     new_key_id=outcome["new_key_id"], env=args.env,
+                     postgres_major=outcome["postgres_major"],
+                     issuance_quiesced="yes", drain_seconds=args.drain_seconds,
+                     keyring_path=path)
+            else:
+                outcome = revoke_tac_key(
+                    args.dsn, path, args.env, args.key_id,
+                    args.lock_timeout, args.issuance_quiesced)
+                emit("SUCCESS", mode="revoke", key_id=outcome["key_id"],
+                     env=args.env, postgres_major=outcome["postgres_major"],
+                     issuance_quiesced="yes", keyring_removed="yes",
+                     keyring_path=path)
+            return 0
         if args.validate:
             validate_existing(Path(args.keyring_path), args.dsn, args.env)
             return 0
