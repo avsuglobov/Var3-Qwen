@@ -11,6 +11,7 @@ on:
     paths:
       - "web/app/**"
       - "web/components/**"
+      - "web/styles/**"
       - "web/lib/i18n/**"
       - "web/lib/nav*.ts"
       - "web/lib/config.ts"
