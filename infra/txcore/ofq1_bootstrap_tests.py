@@ -1,0 +1,245 @@
+#!/usr/bin/env python3
+"""PG16/PG17 integration tests for the OFQ-1 role and journal bootstrap.
+
+Only accepts the socket-only disposable cluster created by the reviewed
+W-2.1.1a matrix driver. Creates a uniquely named throwaway database, runs the
+checked-in cluster/database bootstrap SQL verbatim, tests runner denials, and
+drops only resources bearing this run's ownership marker.
+"""
+from __future__ import annotations
+
+import argparse
+from pathlib import Path
+import sys
+
+import psycopg
+from psycopg import sql
+from psycopg.conninfo import make_conninfo
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+from tac_rotation_tests import validate_owned_cluster
+
+ROLE_BOOTSTRAP = HERE / "ofq1_runner_role_bootstrap.sql"
+DB_BOOTSTRAP = HERE / "ofq1_corrective_journal_bootstrap.sql"
+ROLE_COMMENT = "Var3-Qwen OFQ1 runner role bootstrap v1"
+
+
+class Checks:
+    def __init__(self) -> None:
+        self.passed = 0
+        self.failed = 0
+
+    def check(self, name: str, ok: bool) -> None:
+        if ok:
+            self.passed += 1
+            print(f"[PASS] {name}", flush=True)
+        else:
+            self.failed += 1
+            print(f"[FAIL] {name}", flush=True)
+
+
+def expect_denied(conn: psycopg.Connection, name: str, statement: str) -> bool:
+    try:
+        conn.execute(statement)
+        print(f"[FAIL] runner denied: {name} (statement unexpectedly succeeded)", flush=True)
+        return False
+    except psycopg.errors.InsufficientPrivilege:
+        print(f"[PASS] runner denied: {name}", flush=True)
+        return True
+
+
+def run_suite(dsn: str, label: str, run_id: str, expected_root: Path) -> int:
+    checks = Checks()
+    _, detected_label = validate_owned_cluster(dsn, run_id, expected_root)
+    if label != detected_label:
+        raise RuntimeError("caller PostgreSQL label does not match server version")
+
+    role_sql = ROLE_BOOTSTRAP.read_text(encoding="utf-8")
+    db_sql = DB_BOOTSTRAP.read_text(encoding="utf-8")
+    if not role_sql.strip() or not db_sql.strip():
+        raise RuntimeError("bootstrap SQL artifact is empty")
+
+    dbname = f"ofq1boot_{run_id.replace('-', '')[:12]}_{label.lower()}"
+    db_comment = f"Var3-Qwen OFQ1 bootstrap test run {run_id}"
+    created_db = False
+    created_role = False
+    target_dsn = make_conninfo(dsn, dbname=dbname)
+
+    try:
+        with psycopg.connect(dsn, autocommit=True) as admin:
+            existing = admin.execute(
+                "SELECT 1 FROM pg_catalog.pg_database WHERE datname=%s", (dbname,)
+            ).fetchone()
+            if existing:
+                raise RuntimeError("unique bootstrap test database already exists; refusing to adopt")
+            role = admin.execute(
+                "SELECT 1 FROM pg_catalog.pg_roles WHERE rolname='ofq1_runner'"
+            ).fetchone()
+            if role:
+                raise RuntimeError("ofq1_runner already exists before test; refusing to adopt")
+
+            admin.execute(role_sql)
+            created_role = True
+            admin.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(dbname)))
+            created_db = True
+            admin.execute(
+                sql.SQL("COMMENT ON DATABASE {} IS {}").format(
+                    sql.Identifier(dbname), sql.Literal(db_comment)
+                )
+            )
+
+        with psycopg.connect(target_dsn, autocommit=True) as target:
+            # Reproduce the accepted W-1 ownership contract without touching
+            # any shared database or changing the W-1 migration artifacts.
+            target.execute("CREATE SCHEMA app AUTHORIZATION aiws_migrator")
+            target.execute("SET ROLE aiws_migrator")
+            target.execute(
+                "CREATE TABLE app.actor_context_keys ("
+                "key_id text PRIMARY KEY, enabled boolean NOT NULL DEFAULT true, "
+                "retired_at timestamptz)"
+            )
+            target.execute("RESET ROLE")
+            target.execute(db_sql)
+
+            owners = target.execute(
+                "SELECT pg_catalog.pg_get_userbyid(n.nspowner), "
+                "(SELECT pg_catalog.pg_get_userbyid(c.relowner) "
+                " FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace ns "
+                " ON ns.oid=c.relnamespace WHERE ns.nspname='ops' "
+                " AND c.relname='corrective_wave_journal') "
+                "FROM pg_catalog.pg_namespace n WHERE n.nspname='ops'"
+            ).fetchone()
+            checks.check("schema and journal are owned by aiws_migrator",
+                         owners == ("aiws_migrator", "aiws_migrator"))
+
+            role_state = target.execute(
+                "SELECT rolcanlogin, rolinherit, rolsuper, rolcreatedb, "
+                "rolcreaterole, rolreplication, rolbypassrls, "
+                "pg_catalog.shobj_description(oid,'pg_authid') "
+                "FROM pg_catalog.pg_roles WHERE rolname='ofq1_runner'"
+            ).fetchone()
+            checks.check("runner role has exact non-privileged LOGIN attributes and provenance",
+                         role_state == (True, False, False, False, False, False, False, ROLE_COMMENT))
+
+            memberships = target.execute(
+                "SELECT count(*) FROM pg_catalog.pg_auth_members am "
+                "JOIN pg_catalog.pg_roles r ON r.oid=am.member "
+                "WHERE r.rolname='ofq1_runner'"
+            ).fetchone()[0]
+            memberships_as_parent = target.execute(
+                "SELECT count(*) FROM pg_catalog.pg_auth_members am "
+                "JOIN pg_catalog.pg_roles r ON r.oid=am.roleid "
+                "WHERE r.rolname='ofq1_runner'"
+            ).fetchone()[0]
+            checks.check("runner has no memberships and no members",
+                         memberships == 0 and memberships_as_parent == 0)
+
+            privileges = target.execute(
+                "SELECT has_schema_privilege('ofq1_runner','ops','USAGE'), "
+                "has_schema_privilege('ofq1_runner','ops','CREATE'), "
+                "has_table_privilege('ofq1_runner','ops.corrective_wave_journal',"
+                "'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER'), "
+                "has_table_privilege('ofq1_runner','app.actor_context_keys',"
+                "'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')"
+            ).fetchone()
+            checks.check("runner has only ops USAGE and no table or CREATE privilege",
+                         privileges == (True, False, False, False))
+
+            # A superuser test connection changes session authorization to
+            # exercise the actual runner privilege boundary, not just catalog
+            # assertions. Each statement is autocommitted independently.
+            target.execute("SET SESSION AUTHORIZATION ofq1_runner")
+            identity = target.execute(
+                "SELECT session_user, current_user"
+            ).fetchone()
+            checks.check("session authorization accurately represents runner",
+                         identity == ("ofq1_runner", "ofq1_runner"))
+            checks.check("runner cannot SET ROLE aiws_migrator",
+                         expect_denied(target, "SET ROLE aiws_migrator",
+                                       "SET ROLE aiws_migrator"))
+            checks.check("runner cannot create index on TAC table",
+                         expect_denied(target, "CREATE INDEX on app.actor_context_keys",
+                                       "CREATE INDEX ofq1_runner_forbidden_idx "
+                                       "ON app.actor_context_keys (enabled)"))
+            checks.check("runner cannot read corrective journal",
+                         expect_denied(target, "SELECT journal",
+                                       "SELECT * FROM ops.corrective_wave_journal"))
+            checks.check("runner cannot insert corrective journal",
+                         expect_denied(target, "INSERT journal",
+                                       "INSERT INTO ops.corrective_wave_journal "
+                                       "(target_identity,operation_id,operation_version,"
+                                       "checksum_algorithm,checksum,outcome,started_at,"
+                                       "completed_at,session_user_name,current_user_name,"
+                                       "runner_version,correlation_id) VALUES "
+                                       "('x','x','1','sha256','x','SUCCEEDED',now(),now(),"
+                                       "'x','x','x','x')"))
+            checks.check("runner cannot create objects in ops",
+                         expect_denied(target, "CREATE TABLE in ops",
+                                       "CREATE TABLE ops.runner_forbidden(id integer)"))
+            target.execute("RESET SESSION AUTHORIZATION")
+
+            # The exact checked-in bootstrap must refuse re-execution and
+            # preserve the installed object. This tests no silent adoption.
+            refused = False
+            try:
+                target.execute(db_sql)
+            except psycopg.Error:
+                refused = True
+            checks.check("database bootstrap refuses to adopt existing ops schema", refused)
+            target.rollback()
+
+        print(f"{label} OFQ-1 bootstrap contract: {checks.passed} PASS / {checks.failed} FAIL",
+              flush=True)
+        return 1 if checks.failed else 0
+    finally:
+        if created_db:
+            with psycopg.connect(dsn, autocommit=True) as admin:
+                marker = admin.execute(
+                    "SELECT shobj_description(oid,'pg_database') "
+                    "FROM pg_catalog.pg_database WHERE datname=%s", (dbname,)
+                ).fetchone()
+                if marker and marker[0] == db_comment:
+                    admin.execute(
+                        sql.SQL("DROP DATABASE {} WITH (FORCE)").format(sql.Identifier(dbname))
+                    )
+                else:
+                    print("[WARN] bootstrap test database ownership marker mismatch; retained",
+                          file=sys.stderr)
+        if created_role:
+            with psycopg.connect(dsn, autocommit=True) as admin:
+                role_comment = admin.execute(
+                    "SELECT pg_catalog.shobj_description(oid,'pg_authid') "
+                    "FROM pg_catalog.pg_roles WHERE rolname='ofq1_runner'"
+                ).fetchone()
+                if role_comment and role_comment[0] == ROLE_COMMENT:
+                    admin.execute("DROP ROLE ofq1_runner")
+                else:
+                    print("[WARN] runner role ownership marker mismatch; retained",
+                          file=sys.stderr)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--dsn")
+    parser.add_argument("--label", choices=("PG16", "PG17"))
+    parser.add_argument("--run-id")
+    parser.add_argument("--expected-data-root")
+    parser.add_argument("--selftest-guard", action="store_true")
+    args = parser.parse_args()
+
+    if args.selftest_guard:
+        for path in (ROLE_BOOTSTRAP, DB_BOOTSTRAP):
+            text = path.read_text(encoding="utf-8")
+            if not text.strip() or "COMMIT;" not in text or "BEGIN;" not in text:
+                raise SystemExit(f"bootstrap artifact missing transaction envelope: {path.name}")
+        print("OFQ-1 bootstrap static guard: PASS")
+        return 0
+
+    if not all((args.dsn, args.label, args.run_id, args.expected_data_root)):
+        parser.error("--dsn, --label, --run-id and --expected-data-root are required")
+    return run_suite(args.dsn, args.label, args.run_id, Path(args.expected_data_root).resolve())
+
+
+if __name__ == "__main__":
+    sys.exit(main())
