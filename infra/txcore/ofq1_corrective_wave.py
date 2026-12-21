@@ -94,12 +94,15 @@ def _index_state(conn):
     rows = conn.execute(
         "SELECT i.indisunique, i.indisvalid, i.indisready, i.indislive, "
         "pg_catalog.pg_get_expr(i.indpred, i.indrelid), "
-        "pg_catalog.pg_get_indexdef(i.indexrelid, 1, true), am.amname "
+        "pg_catalog.pg_get_indexdef(i.indexrelid, 1, true), am.amname, "
+        "i.indnkeyatts, i.indnatts, i.indkey[0], a.attname, opc.opcname "
         "FROM pg_catalog.pg_index i "
         "JOIN pg_catalog.pg_class x ON x.oid=i.indexrelid "
         "JOIN pg_catalog.pg_class t ON t.oid=i.indrelid "
         "JOIN pg_catalog.pg_namespace n ON n.oid=t.relnamespace "
         "JOIN pg_catalog.pg_am am ON am.oid=x.relam "
+        "JOIN pg_catalog.pg_attribute a ON a.attrelid=t.oid AND a.attnum=i.indkey[0] "
+        "JOIN pg_catalog.pg_opclass opc ON opc.oid=i.indclass[0] "
         "WHERE n.nspname='app' AND t.relname='actor_context_keys' AND x.relname=%s",
         (INDEX_NAME,),
     ).fetchall()
@@ -111,6 +114,8 @@ def _index_state(conn):
     pred = "".join((row[4] or "").lower().split()).replace("(", "").replace(")", "").replace('"', "")
     key = "".join((row[5] or "").lower().split()).replace('"', "")
     if not (row[0] and row[1] and row[2] and row[3] and row[6] == "btree"
+            and row[7] == 1 and row[8] == 1 and row[9] > 0
+            and row[10] == "enabled" and row[11] == "bool_ops"
             and pred == "enabledandretired_atisnull" and key == "enabled"):
         raise WaveError("same-name index is invalid or has unexpected definition")
     return row
