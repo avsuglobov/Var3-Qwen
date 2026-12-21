@@ -158,6 +158,8 @@ def run_suite(dsn: str, label: str, run_id: str, root: Path, evidence: Path) -> 
         seed_key(test_dsn, "tac-202612-test-20", secrets.token_bytes(32))
         write_keyring(path, old_id, old_secret)
         os.environ["OFQ1_TEST_ALLOW_RESET"] = "1"
+        os.environ["OFQ1_TEST_RUN_ROOT"] = str(root)
+        os.environ["OFQ1_TEST_RUN_ID"] = run_id
         with psycopg.connect(test_dsn, autocommit=True) as conn:
             proof = ofq1._test_only_issue_proof(conn, "DISPOSABLE-" + label)
             duplicate_rejected = False
