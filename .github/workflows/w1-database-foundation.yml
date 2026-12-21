@@ -20,6 +20,11 @@ name: W-1 Database Foundation (PG16/PG17)
 on:
   pull_request:
     branches: [main]
+    paths:
+      - "infra/txcore/run-w1-matrix.sh"
+      - "infra/txcore/migrate.py"
+      - "infra/txcore/migrations/**"
+      - "docs/waves/w-1-database-foundation/**"
   push:
     branches:
       - "implementation/**"

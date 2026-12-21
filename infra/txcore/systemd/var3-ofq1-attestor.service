@@ -1,0 +1,18 @@
+[Unit]
+Description=Var3-Qwen OFQ-1 local Ubuntu attestor (one-shot)
+After=network-online.target postgresql.service
+Wants=network-online.target
+[Service]
+Type=oneshot
+User=root
+Group=root
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/var3-qwen
+ReadOnlyPaths=/etc/var3-qwen /etc/machine-id
+ExecStart=/usr/bin/python3 /opt/var3-qwen/infra/txcore/ofq1_local_attestor.py --target local-dev
+[Install]
+WantedBy=multi-user.target
