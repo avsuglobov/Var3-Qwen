@@ -87,6 +87,10 @@ const UNSAFE_LOG_MARK = /(AIWS_|authorization|set-cookie|cookie|secret|passw|tok
 const SAFE_DUMP_LINE = /^\s*(?:code: '(?:EADDRINUSE|ECONNREFUSED|EACCES|ENOENT)',?|errno: -?\d{1,5},?|syscall: '[a-z]{2,20}',?|address: '(?:::|0\.0\.0\.0|[0-9.]{7,15}|)',?|port: \d{1,5},?)$/;
 const KNOWN_ERR_CODE = /^\s*Error: (?:(?:listen|connect|bind|write|read|open) )?(EADDRINUSE|ECONNREFUSED|EACCES|ENOENT)\b/;
 function normalizeSafeLogLine(l) {
+  if (typeof l !== "string" || !l) return null;
+  // Next.js/Node may color stderr even in CI. Strip terminal control sequences
+  // before applying the allowlist; never print the original line.
+  l = l.replace(/\u001B\[[0-?]*[ -/]*[@-~]/g, "").replace(/\u001B\][^\u0007]*(?:\u0007|\u001B\\)/g, "").trim();
   if (!l || l.length > 200) return null;
   let m;
   if (/^\s*[✓⨯!-]*\s*Ready in \d{1,6}ms$/.test(l)) return l.trim();
@@ -142,7 +146,18 @@ function tailServerLogSafe(max = 30) {
 }
 function startupFailure(message) {
   const tail = tailServerLogSafe(30);
-  if (tail.length) console.error("Классифицированные строки лога сервера (исходный текст скрыт):\\n" + tail.join("\\n"));
+  if (tail.length) {
+    console.error("Классифицированные строки лога сервера (исходный текст скрыт):\n" + tail.join("\n"));
+  } else {
+    // Distinguish a silent process exit from a sanitizer miss without exposing
+    // raw output, paths, URLs, credentials, or configuration.
+    const raw = serverLog.join("");
+    const lineCount = raw ? raw.split(/\r?\n/).filter(Boolean).length : 0;
+    const hasAnsi = /\u001B/.test(raw);
+    console.error("Диагностика запуска: stdout/stderr bytes=" + Buffer.byteLength(raw) +
+      ", lines=" + lineCount + ", ansi=" + (hasAnsi ? "yes" : "no") +
+      ", safe-classified-lines=0");
+  }
   return new Error(message);
 }
 async function waitReady() {
