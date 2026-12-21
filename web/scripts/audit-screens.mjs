@@ -40,7 +40,7 @@ const SIZES = { d1440: [1440, 900], d1024: [1024, 768], d390: [390, 844] };
 const results = [];
 const check = (name, ok, extra) => { results.push({ name, ok: !!ok }); console.log((ok ? "  ok   " : "  FAIL ") + name + (extra ? " — " + extra : "")); };
 
-let server = null, serverLog = [], serverExit = null, serverSpawnError = null;
+let server = null, serverLog = [], serverExit = null, serverSpawnError = null, serverClosed = Promise.resolve();
 /* Тестовый мастер-ключ UI-аудита (hex-64 из «a», НЕ секрет — только тестовому дочернему процессу
    production-сервера аудита; то же значение, что E2E_MASTER_KEY в e2e/lib/harness.mjs). */
 const AUDIT_MASTER_KEY = "a".repeat(64);
@@ -49,7 +49,9 @@ function startServer({ setupCode = false } = {}) {
   if (!setupCode) env.AIWS_REQUIRE_SETUP_CODE = "0";
   serverExit = null;
   serverSpawnError = null;
+  serverLog = [];
   server = spawn(process.execPath, [createRequire(path.join(ROOT, "package.json")).resolve("next/dist/bin/next"), "start", "-p", String(PORT)], { stdio: ["ignore", "pipe", "pipe"], env, cwd: ROOT });
+  serverClosed = new Promise((resolve) => server.once("close", resolve));
   server.stdout.on("data", (d) => { serverLog.push(String(d)); });
   server.stderr.on("data", (d) => { serverLog.push(String(d)); });
   server.once("error", (error) => { serverSpawnError = error?.code || "SPAWN_ERROR"; });
@@ -147,7 +149,12 @@ async function waitReady() {
   let lastStatus = null;
   for (let i = 0; i < 160; i++) {
     if (serverSpawnError) throw startupFailure("не удалось запустить процесс сервера (" + serverSpawnError + ")");
-    if (serverExit) throw startupFailure("процесс сервера завершился до готовности (code=" + serverExit.code + ", signal=" + (serverExit.signal || "none") + ")");
+    if (serverExit) {
+      // Node emits "exit" before stdout/stderr are guaranteed to be fully drained.
+      // Wait for "close" so the final diagnostic bytes reach serverLog before sanitizing.
+      await serverClosed;
+      throw startupFailure("процесс сервера завершился до готовности (code=" + serverExit.code + ", signal=" + (serverExit.signal || "none") + ")");
+    }
     try {
       const r = await fetch(BASE + "/overview");
       lastStatus = r.status;
