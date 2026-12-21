@@ -25,7 +25,8 @@ def demote_expected(r):
         r["console"] = [c for c in (r.get("console") or []) if not EXPECTED_HTTP.search(c)]
         r["failed"] = [f for f in (r.get("failed") or []) if not EXPECTED_HTTP.match(f)]
 
-    # Viewer намеренно проверяет запрет на запуск интеграций: 403 — подтверждение
+    # Viewer direct-navigation denials are filtered only for named forbidden-attempt snapshots.
+# Viewer намеренно проверяет запрет на запуск интеграций: 403 — подтверждение
     # read-only политики, а не ошибка интерфейса. Не скрываем другие 403.
     expected_viewer_forbidden_route = (
         r.get("role") == "viewer"
