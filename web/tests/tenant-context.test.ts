@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   TenantContextRequiredError,
+  enterTenantWorkspaceContext,
   requireTenantContext,
   runWithTenantWorkspace,
-  runWithWorkspace
+  runWithWorkspace,
+  runWithoutWorkspace
 } from "@/lib/server/workspaces/context";
 
 const tenantId = "11111111-1111-4111-8111-111111111111";
@@ -42,6 +44,26 @@ describe("verified Tenant request context", () => {
       { tenantId, workspaceId: "ws-legacy-123", userId, role: "admin" },
       () => undefined
     )).toThrow(TenantContextRequiredError);
+  });
+
+  it("installs a verified Tenant scope only inside the current async request", () => {
+    runWithWorkspace("legacy-parent", () => {
+      enterTenantWorkspaceContext({ tenantId, workspaceId, userId, role: "manager" });
+      expect(requireTenantContext()).toMatchObject({ tenantId, workspaceId, userId, role: "manager" });
+    });
+    expect(() => requireTenantContext()).toThrow(TenantContextRequiredError);
+  });
+
+  it("clears Tenant scope for global registry/audit operations and restores the parent scope", () => {
+    runWithTenantWorkspace(
+      { tenantId, workspaceId, userId, role: "admin" },
+      () => {
+        runWithoutWorkspace(() => {
+          expect(() => requireTenantContext()).toThrow(TenantContextRequiredError);
+        });
+        expect(requireTenantContext().tenantId).toBe(tenantId);
+      }
+    );
   });
 
   it("does not inherit a parent Tenant scope into an explicitly legacy Workspace scope", () => {
