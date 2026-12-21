@@ -512,17 +512,28 @@ async function phaseP5() {
     const secretText = (await page.locator("[data-testid=totp-secret]").innerText().catch(() => "")).trim();
     check("2FA setup API вернул секрет", setupResponse.ok() && !!secretText,
       "HTTP " + setupResponse.status() + (secretText ? ", секрет отображён" : ", секрет не отображён"));
+    let totpEnabled = false;
+    if (setupResponse.ok() && secretText) {
+      // setup только создаёт секрет; отдельное подтверждение кодом обязательно включает 2FA.
+      const enableCode = totpNow(secretText);
+      await page.locator("[data-testid=totp-enable-code]").fill(enableCode);
+      await page.locator("[data-testid=totp-enable-submit]").click();
+      await page.locator("[data-testid=totp-enabled-note]").waitFor({ state: "visible", timeout: 15000 }).catch(() => {});
+      totpEnabled = (await page.locator("[data-testid=totp-enabled-note]").count()) > 0;
+      check("2FA включена подтверждением TOTP-кода", totpEnabled);
+      if (totpEnabled) await shot(page, { section: "auth", name: "totp-enabled", env: "D", state: "2fa-enabled", themes: ["light"] });
+    }
     await page.context().close();
     // вход с шагом «Код из аутентификатора» + повторно использованный код + блокировка
     const page3 = await newPage(browser2);
     await gotoSection(page3, "overview");
     await page3.locator("[data-testid=auth-login]").fill(ADMIN.login);
     await page3.locator("[data-testid=auth-password]").fill(ADMIN.password);
-    await page3.locator("[data-testid=auth-submit]").click().catch(() => {});
-    await page3.waitForSelector("[data-testid=auth-totp], input[inputmode=numeric]", { timeout: 10000 }).catch(() => {});
+    await page3.locator("[data-testid=auth-submit]").click();
+    await page3.locator("[data-testid=auth-totp]").waitFor({ state: "visible", timeout: 10000 }).catch(() => {});
     await settle(page3);
     await shot(page3, { section: "auth", name: "login-totp-step", env: "D", state: "2fa-step", themes: ["light"] });
-    if (secretText) {
+    if (totpEnabled) {
       const code = totpNow(secretText);
       const totpInput = page3.locator("[data-testid=auth-totp], input[inputmode=numeric]").first();
       await totpInput.fill(code).catch(() => {});
@@ -549,7 +560,7 @@ async function phaseP5() {
       }
       await settle(page3);
       await shot(page3, { section: "auth", name: "login-lockout-5-fails", env: "D", state: "lockout", themes: ["light"] });
-    } else check("2FA-секрет не получен — шаги входа с 2FA не сняты", false);
+    } else check("2FA не включена — сценарии входа с TOTP не могут быть выполнены", false);
     await flushRows("p5-auth");
     await page3.context().close();
   }
