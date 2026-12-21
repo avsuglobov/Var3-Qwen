@@ -25,6 +25,7 @@ This file is the controlling execution record for the combined W-2.1.1d/e, F-06 
 ### Block A — roles, ownership, bootstrap, independent audit and execution hold
 
 **Status:** IN PROGRESS  
+**Current progress (2026-12-21):** A0 baseline reconciliation complete; A1 Model B role/ownership decision recorded in `OFQ1_B03_MODEL_B_IMPLEMENTATION_DECISION.md`; A2 cluster-level runner-role bootstrap, per-database journal bootstrap and a PG16/PG17 integration suite have been added to the matrix but have NOT YET RUN on this PR head. A fail-closed guard now prevents the local Ubuntu attestor from calling the mutating function while approval/external-audit/hold providers are absent. A3 concrete external provider is not selected and remains DENY. A4 is pending.  
 **Audit findings:** Claude H-09, H-10, H-12; Qwen ownership/bootstrap/audit findings; B-02/B-03.
 
 Implementation stages:
@@ -106,3 +107,4 @@ At plan creation, GitHub reported PR #121 OPEN, not merged, head `4590fd461632e8
 ## 5. Change log
 
 - 2026-12-21 — created consolidated A–D remediation and acceptance plan in PR #121. Block A is active. Blocks B–D are pending. PR merge and W-3.1 remain blocked.
+- 2026-12-21 — Block A implementation started: selected Model B owner contract documented without changing W-1; added separate runner-role and journal bootstrap SQL, adversarial PG16/PG17 bootstrap tests and CI wiring; blocked the local-attestor mutation bypass until external trust gates are connected. Exact-head CI and runtime SQL tests are pending.
