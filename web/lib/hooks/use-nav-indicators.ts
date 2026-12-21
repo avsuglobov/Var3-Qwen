@@ -22,7 +22,7 @@ import type { UserRole } from "@/lib/constants";
  */
 export function useNavIndicators(): NavIndicators {
   const auth = useAuthStatus();
-  const role: UserRole = auth.data?.user?.role ?? "admin";
+  const role: UserRole = auth.isPending ? "viewer" : auth.data?.user?.role ?? "admin";
 
   // Существующие ключи qk.* — мутации проекта уже инвалидируют их в onSettled.
   const chats = useQuery({ queryKey: qk.conversations, queryFn: () => getApi().conversations.list(), refetchInterval: 30_000, refetchOnWindowFocus: true });
@@ -31,7 +31,11 @@ export function useNavIndicators(): NavIndicators {
   const documents = useQuery({ queryKey: qk.documents, queryFn: () => getApi().documents.list(), refetchInterval: 30_000, refetchOnWindowFocus: true });
   const tasks = useQuery({ queryKey: qk.tasks, queryFn: () => getApi().tasks.list(), refetchInterval: 30_000, refetchOnWindowFocus: true });
   const onboarding = useQuery({ queryKey: qk.onboarding, queryFn: () => getApi().onboarding.list(), refetchInterval: 30_000, refetchOnWindowFocus: true });
-  const runs = useIntegrationRuns({ refetchInterval: 30_000, refetchOnWindowFocus: true });
+  const runs = useIntegrationRuns({
+    enabled: auth.isSuccess && role !== "viewer",
+    refetchInterval: 30_000,
+    refetchOnWindowFocus: true
+  });
 
   return useMemo(
     () =>
