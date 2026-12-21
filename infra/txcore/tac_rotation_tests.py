@@ -205,6 +205,8 @@ def run_suite(dsn: str, label: str, run_id: str, root: Path, evidence: Path) -> 
         checks.check("crash recovery publishes committed new key from protected stage",
                      recovery == "published-committed-new-key" and len(recovered) == 1
                      and recovered[0]["key_id"] == new2)
+        with psycopg.connect(test_dsn, autocommit=True) as conn:
+            conn.execute("UPDATE app.actor_context_keys SET enabled=false, retired_at=now() WHERE key_id=%s", (new2,))
 
         # Recovery before DB commit discards only the staged new key.
         old3, new3 = "tac-202612-test-6", "tac-202612-test-7"
