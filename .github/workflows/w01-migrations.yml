@@ -5,6 +5,10 @@ name: W-0.1 Migrations (PG16/PG17)
 on:
   pull_request:
     branches: [main]
+    paths:
+      - "web/**"
+      - "infra/migrations/**"
+      - ".github/workflows/w01-migrations.yml"
   push:
     branches:
       - "infra/**"
