@@ -75,5 +75,33 @@ class Tac09Tests(unittest.TestCase):
         self.assertEqual(audit.run([self.keyring], []), 2)
 
 
+    def test_detects_base64_wrapped_gzip_secret(self):
+        compressed = gzip.compress(self.secret)
+        wrapped = base64.b64encode(compressed)
+        p = self.root / "base64-gzip.log"
+        p.write_bytes(wrapped)
+        self.assertFalse(audit.inspect_artifact(p, [self.secret])[0])
+
+    def test_detects_utf16_big_endian_hex_secret(self):
+        p = self.root / "utf16-be.log"
+        p.write_bytes(self.secret.hex().encode("utf-16-be"))
+        # No BOM means this is intentionally not decoded as UTF-16. Add a
+        # proper big-endian BOM to make the encoding self-identifying.
+        p.write_bytes(b"\xfe\xff" + p.read_bytes())
+        self.assertFalse(audit.inspect_artifact(p, [self.secret])[0])
+
+    def test_rejects_truncated_gzip_instead_of_reporting_clean(self):
+        p = self.root / "truncated.log.gz"
+        p.write_bytes(gzip.compress(self.secret)[:-5])
+        with self.assertRaisesRegex(audit.AuditError, "artifact-gzip-incomplete"):
+            audit.inspect_artifact(p, [self.secret])
+
+    def test_rejects_concatenated_gzip_members_until_fully_supported(self):
+        p = self.root / "concatenated.log.gz"
+        p.write_bytes(gzip.compress(b"clean") + gzip.compress(self.secret))
+        with self.assertRaisesRegex(audit.AuditError, "artifact-gzip-incomplete-or-trailing"):
+            audit.inspect_artifact(p, [self.secret])
+
+
 if __name__ == "__main__":
     unittest.main()
