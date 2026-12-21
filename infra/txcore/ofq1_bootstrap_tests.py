@@ -51,6 +51,21 @@ def expect_denied(conn: psycopg.Connection, name: str, statement: str) -> bool:
         return True
 
 
+
+def expect_sqlstate(conn: psycopg.Connection, name: str, statement: str, sqlstate: str) -> bool:
+    try:
+        conn.execute(statement)
+        print(f"[FAIL] expected SQLSTATE {sqlstate}: {name} (statement unexpectedly succeeded)", flush=True)
+        return False
+    except psycopg.Error as exc:
+        actual = exc.sqlstate
+        if actual == sqlstate:
+            print(f"[PASS] expected SQLSTATE {sqlstate}: {name}", flush=True)
+            return True
+        print(f"[FAIL] expected SQLSTATE {sqlstate}: {name} (got {actual})", flush=True)
+        return False
+
+
 def run_suite(dsn: str, label: str, run_id: str, expected_root: Path) -> int:
     checks = Checks()
     _, detected_label = validate_owned_cluster(dsn, run_id, expected_root)
@@ -261,11 +276,31 @@ def run_suite(dsn: str, label: str, run_id: str, expected_root: Path) -> int:
                 )
                 target.execute("REVOKE aiws_migrator FROM ofq1_runner")
 
+                # Malformed operation identity must fail before any mutation.
+                checks.check(
+                    "routine rejects malformed target identity",
+                    expect_sqlstate(
+                        runner_session, "malformed target identity",
+                        "SELECT ops.apply_ofq1_corrective_wave('bad target',gen_random_uuid(),'evidence')",
+                        "22023",
+                    ),
+                )
+
+                # Hostile caller search_path and temporary shadow objects must
+                # not redirect SECURITY DEFINER reads/writes away from app/ops.
+                runner_session.execute("CREATE TEMP TABLE actor_context_keys(id integer)")
+                runner_session.execute("CREATE TEMP TABLE corrective_wave_journal(id integer)")
+                runner_session.execute("SET search_path = pg_temp, public")
                 operation_id = str(uuid.uuid4())
                 applied = runner_session.execute(
                     "SELECT ops.apply_ofq1_corrective_wave(%s,%s::uuid,%s)",
                     ("ci-" + run_id.replace("-", "")[:16], operation_id, "ci-evidence:" + run_id),
                 ).fetchone()[0]
+                checks.check(
+                    "routine ignores hostile search_path and temporary shadow tables",
+                    applied.get("status") == "APPLIED",
+                )
+                runner_session.execute("RESET search_path")
                 checks.check("runner can execute only the fixed SECURITY DEFINER operation",
                              applied.get("status") == "APPLIED"
                              and applied.get("active_key_count") == 1
@@ -276,6 +311,58 @@ def run_suite(dsn: str, label: str, run_id: str, expected_root: Path) -> int:
                 ).fetchone()
                 checks.check("journal records authenticated runner and definer owner",
                              identity_row == ("ofq1_runner", "aiws_migrator"))
+
+                # A row lock from another session conflicts with the routine's
+                # SHARE ROW EXCLUSIVE lock. The fixed timeout must stop safely.
+                target.execute("BEGIN")
+                target.execute("LOCK TABLE app.actor_context_keys IN ROW EXCLUSIVE MODE")
+                checks.check(
+                    "routine fails closed on lock timeout",
+                    expect_sqlstate(
+                        runner_session, "lock timeout",
+                        "SELECT ops.apply_ofq1_corrective_wave("
+                        "'ci-lock-" + run_id.replace("-", "")[:12] +
+                        "',gen_random_uuid(),'ci-lock-timeout')",
+                        "55P03",
+                    ),
+                )
+                target.execute("ROLLBACK")
+                # Force the journal write to fail after the routine attempts
+                # its DDL. PostgreSQL must roll back both effects atomically.
+                target.execute(
+                    "ALTER TABLE ops.corrective_wave_journal "
+                    "ADD CONSTRAINT ofq1_test_force_journal_rollback "
+                    "CHECK (outcome <> 'SUCCEEDED') NOT VALID"
+                )
+                checks.check(
+                    "journal failure aborts the routine transaction",
+                    expect_sqlstate(
+                        runner_session, "forced journal constraint failure",
+                        "SELECT ops.apply_ofq1_corrective_wave("
+                        "'ci-rollback-" + run_id.replace("-", "")[:12] +
+                        "',gen_random_uuid(),'ci-atomic-rollback')",
+                        "23514",
+                    ),
+                )
+                index_after_rollback = target.execute(
+                    "SELECT 1 FROM pg_catalog.pg_class i "
+                    "JOIN pg_catalog.pg_namespace n ON n.oid=i.relnamespace "
+                    "WHERE n.nspname='app' "
+                    "AND i.relname='uq_actor_context_keys_single_active'"
+                ).fetchone()
+                rollback_journal_rows = target.execute(
+                    "SELECT count(*) FROM ops.corrective_wave_journal "
+                    "WHERE target_identity LIKE 'ci-rollback-%'"
+                ).fetchone()[0]
+                checks.check(
+                    "failed journal insert rolls back DDL and leaves no journal row",
+                    index_after_rollback is None and rollback_journal_rows == 0,
+                )
+                target.execute(
+                    "ALTER TABLE ops.corrective_wave_journal "
+                    "DROP CONSTRAINT ofq1_test_force_journal_rollback"
+                )
+
                 repeated = runner_session.execute(
                     "SELECT ops.apply_ofq1_corrective_wave(%s,%s::uuid,%s)",
                     ("ci-" + run_id.replace("-", "")[:16], operation_id, "ci-evidence:" + run_id),
