@@ -64,6 +64,7 @@ def run_suite(dsn: str, label: str, run_id: str, expected_root: Path) -> int:
     db_comment = f"Var3-Qwen OFQ1 bootstrap test run {run_id}"
     created_db = False
     created_role = False
+    created_migrator = False
     target_dsn = make_conninfo(dsn, dbname=dbname)
 
     try:
@@ -78,9 +79,22 @@ def run_suite(dsn: str, label: str, run_id: str, expected_root: Path) -> int:
             ).fetchone()
             if role:
                 raise RuntimeError("ofq1_runner already exists before test; refusing to adopt")
+            migrator = admin.execute(
+                "SELECT 1 FROM pg_catalog.pg_roles WHERE rolname='aiws_migrator'"
+            ).fetchone()
+            if migrator:
+                raise RuntimeError("aiws_migrator already exists in disposable cluster; refusing to adopt")
 
             admin.execute(role_sql)
             created_role = True
+            # This isolated cluster has not run the W-1 migration bootstrap.
+            # Create only the minimal NOLOGIN owner fixture needed to exercise
+            # the real W-1 ownership contract; never do this on a user target.
+            admin.execute(
+                "CREATE ROLE aiws_migrator NOLOGIN NOSUPERUSER NOCREATEDB "
+                "NOCREATEROLE NOREPLICATION NOBYPASSRLS"
+            )
+            created_migrator = True
             admin.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(dbname)))
             created_db = True
             admin.execute(
@@ -210,17 +224,29 @@ def run_suite(dsn: str, label: str, run_id: str, expected_root: Path) -> int:
                 else:
                     print("[WARN] bootstrap test database ownership marker mismatch; retained",
                           file=sys.stderr)
-        if created_role:
+        if created_role or created_migrator:
             with psycopg.connect(dsn, autocommit=True) as admin:
-                role_comment = admin.execute(
-                    "SELECT pg_catalog.shobj_description(oid,'pg_authid') "
-                    "FROM pg_catalog.pg_authid WHERE rolname='ofq1_runner'"
-                ).fetchone()
-                if role_comment and role_comment[0] == ROLE_COMMENT:
-                    admin.execute("DROP ROLE ofq1_runner")
-                else:
-                    print("[WARN] runner role ownership marker mismatch; retained",
-                          file=sys.stderr)
+                if created_role:
+                    role_comment = admin.execute(
+                        "SELECT pg_catalog.shobj_description(oid,'pg_authid') "
+                        "FROM pg_catalog.pg_authid WHERE rolname='ofq1_runner'"
+                    ).fetchone()
+                    if role_comment and role_comment[0] == ROLE_COMMENT:
+                        admin.execute("DROP ROLE ofq1_runner")
+                    else:
+                        print("[WARN] runner role ownership marker mismatch; retained",
+                              file=sys.stderr)
+                if created_migrator:
+                    migrator_state = admin.execute(
+                        "SELECT rolcanlogin, rolsuper, rolcreatedb, rolcreaterole, "
+                        "rolreplication, rolbypassrls FROM pg_catalog.pg_roles "
+                        "WHERE rolname='aiws_migrator'"
+                    ).fetchone()
+                    if migrator_state == (False, False, False, False, False, False):
+                        admin.execute("DROP ROLE aiws_migrator")
+                    else:
+                        print("[WARN] aiws_migrator fixture state mismatch; retained",
+                              file=sys.stderr)
 
 
 def main() -> int:
