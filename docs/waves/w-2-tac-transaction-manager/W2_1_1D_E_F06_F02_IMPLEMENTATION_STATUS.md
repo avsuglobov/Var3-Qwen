@@ -122,3 +122,17 @@ Independent audit of PR #121 at HEAD `fa7919172125cd4ea1368287cd8777534bab5438` 
 The DEF-02 correction has been pushed to the same PR #121 branch. Exact-head workflows for the new code commits must complete and their logs must be inspected before treating the correction as verified. No local PostgreSQL runtime execution is claimed.
 
 **Decision remains REJECT / Block A OPEN.** DEF-01 requires a concrete independently controlled provider and hold authority, integration, negative tests and independent review. Do not grant EXECUTE, enable operational corrective DDL, deploy, or merge PR #121 until all acceptance gates are satisfied.
+
+
+## 7. Accepted hybrid SaaS / independent-audit decision — 2026-12-21
+
+The project owner accepted a hybrid architecture. The controlling design is `docs/architecture/HYBRID_SAAS_INDEPENDENT_AUDIT_DECISION.md`.
+
+- Normal SaaS product capabilities are designed to operate without an external critical-operation audit provider.
+- Authorization/policy evaluation and the deny-by-default execution gate remain Var3-Qwen components.
+- Critical administrative operations require a provider-neutral external append-only audit adapter plus valid authorization and no active hold.
+- No external vendor is selected or configured yet.
+- Critical operations remain fail-closed; local journals are not a substitute for independent audit.
+- The PostgreSQL SECURITY DEFINER routine continues to have EXECUTE withheld from PUBLIC and `ofq1_runner`.
+- This is an accepted architecture direction, not implementation acceptance. Block A, F-02 and F-06 remain OPEN pending code, exact-head CI, independent review and required host rehearsal.
+
