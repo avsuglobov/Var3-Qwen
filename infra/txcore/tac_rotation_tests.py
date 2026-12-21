@@ -15,6 +15,7 @@ from pathlib import Path
 import secrets
 import shutil
 import stat
+import subprocess
 import sys
 import tempfile
 import threading
@@ -185,9 +186,13 @@ def run_suite(dsn: str, label: str, run_id: str, root: Path, evidence: Path) -> 
                      applied["status"] == "APPLIED" and index_state is not None and journal_count == 1)
         checks.check("OFQ-1 repeat is idempotent only with matching index and journal",
                      repeated["status"] == "ALREADY_APPLIED")
-        result = rotation.rotate(
-            test_dsn, path, "test", new_id, 120, 5,
-            issuance_quiesced=True, drain_complete=True, drain_seconds=150,
+        result = subprocess.run(
+            [sys.executable, str(HERE / "provision_tac_tool.py"),
+             "--env", "test", "--dsn", test_dsn, "--keyring-path", str(path),
+             "--rotate", "--key-id", new_id, "--max-ttl", "120",
+             "--lock-timeout", "5", "--issuance-quiesced",
+             "--drain-complete", "--drain-seconds", "150"],
+            capture_output=True, text=True, timeout=60, cwd=str(HERE),
         )
         records = rotation._read_records(path, "test")
         with psycopg.connect(test_dsn) as conn:
@@ -197,15 +202,15 @@ def run_suite(dsn: str, label: str, run_id: str, root: Path, evidence: Path) -> 
             active = conn.execute(
                 "SELECT key_id FROM app.actor_context_keys WHERE enabled AND retired_at IS NULL"
             ).fetchall()
-        checks.check("rotation commits retire-first switch with exactly one active key",
-                     len(active) == 1 and active[0][0] == new_id and len(rows) == 2
+        checks.check("rotation CLI commits retire-first switch with exactly one active key",
+                     result.returncode == 0 and len(active) == 1 and active[0][0] == new_id and len(rows) == 2
                      and rows[0][1] is False and rows[0][2] is not None and rows[1][1] is True)
         checks.check("published keyring contains only the new key and matches DB secret",
                      len(records) == 1 and records[0]["key_id"] == new_id
                      and bytes.fromhex(records[0]["secret"]) == bytes(rows[1][3]))
-        checks.check("rotation output contains only safe identifiers",
-                     result["old_key_id"] == old_id and result["new_key_id"] == new_id
-                     and "secret" not in json.dumps(result).lower())
+        checks.check("rotation CLI output contains safe identifiers and no secret material",
+                     f"old_key_id={old_id}" in result.stdout and f"new_key_id={new_id}" in result.stdout
+                     and "secret" not in (result.stdout + result.stderr).lower())
         checks.check("successful rotation removes recovery stage",
                      not Path(str(path) + ".rotate-stage").exists())
 
@@ -231,13 +236,20 @@ def run_suite(dsn: str, label: str, run_id: str, root: Path, evidence: Path) -> 
         checks.check("revoke of retired key fails closed without changing active key",
                      bad_revoke and still_active == [(new_id,)])
 
-        revoke_result = rotation.revoke(test_dsn, path, "test", new_id, 5, True)
+        revoke_result = subprocess.run(
+            [sys.executable, str(HERE / "provision_tac_tool.py"),
+             "--env", "test", "--dsn", test_dsn, "--keyring-path", str(path),
+             "--revoke", "--key-id", new_id, "--lock-timeout", "5",
+             "--issuance-quiesced"],
+            capture_output=True, text=True, timeout=60, cwd=str(HERE),
+        )
         with psycopg.connect(test_dsn) as conn:
             remaining = conn.execute(
                 "SELECT count(*) FROM app.actor_context_keys WHERE enabled AND retired_at IS NULL"
             ).fetchone()[0]
         checks.check("emergency revoke retires key and removes keyring to fail closed",
-                     remaining == 0 and not path.exists() and revoke_result["key_id"] == new_id)
+                     revoke_result.returncode == 0 and remaining == 0 and not path.exists()
+                     and f"key_id={new_id}" in revoke_result.stdout)
 
         # Recovery after DB commit but before keyring publication.
         old2, new2 = "tac-202612-test-4", "tac-202612-test-5"
