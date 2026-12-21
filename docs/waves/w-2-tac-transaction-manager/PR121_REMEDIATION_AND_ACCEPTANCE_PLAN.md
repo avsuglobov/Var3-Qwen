@@ -219,3 +219,32 @@ This is evidence for the corrected A1/A2 expanded matrix only. It does not repla
 - Obtain independent review of the exact PR HEAD and the complete SECURITY DEFINER/role/execution trust boundary.
 - Keep provider/hold Phase 1 as a separately tracked prerequisite to critical-operation enablement; it is not a prerequisite for ordinary SaaS development.
 - Do not merge PR #121 or start W-3.1 until the controlling global acceptance criteria and owner approval are satisfied.
+
+
+## 15. Exact-HEAD CI and plan refresh — 2026-12-21
+
+Live GitHub verification was performed against PR #121 HEAD `1606c1a6be579c6e60f3e91779725f021dd2fdb0`, base `main` at `21fa8378b85b70593cf24cef5025c9e8a008834c`.
+
+- PR state: OPEN, unmerged; main is unchanged.
+- Applicable pull-request workflow runs for this exact HEAD: **11 completed / 11 SUCCESS**.
+- Check runs for this exact HEAD: **22 completed / 22 SUCCESS**.
+- The successful checks include general CI (quality/tests/PostgreSQL/eval:ai/production build and E2E security), W-2.1.1a and W-2.1.1b provisioning matrices, PostgreSQL 16 and 17 acceptance, W-1.1a regression, PB-49 parity, TAC-09/index-validator acceptance, OFQ-1 Phase 0 trust/execution-gate contracts, audit-provider recovery, authenticated audit cursor, FOUND ACK recovery/orchestration, and Transactional Core security drift checks.
+- The four unrelated W-0.1/W-1 workflows scoped by the recent path-filter change did not run for this Block A-only PR change. They are **NOT APPLICABLE / NOT RUN**, not PASS. Their push/manual triggers and path-specific PR triggers remain available. No test source files were deleted or weakened.
+
+### Updated Block A disposition
+
+- **A0 — COMPLETE.**
+- **A1 — IMPLEMENTATION AND EXPANDED PG16/PG17 VERIFICATION PASS** on the exact current PR HEAD's applicable CI. Model B remains unchanged; operational runner EXECUTE remains withheld. Independent security review is still required.
+- **A2 — IMPLEMENTATION AND PG16/PG17 BOOTSTRAP/PRIVILEGE VERIFICATION PASS** on the exact current PR HEAD's applicable CI. No production/staging bootstrap or DDL was performed.
+- **A3 — PHASE 0 PASS; PHASE 1 BLOCKED BY EXTERNAL DEPENDENCIES.** Contract/state-machine CI is green. No independent append-only/WORM provider or independently controlled production hold authority is connected; server-side authorization/permit/audit/hold composition is not accepted. Do not describe A3 as operationally closed.
+- **A4 — REPOSITORY CI PASS; EXTERNAL ACCEPTANCE OPEN.** Applicable code-level checks are green on exact HEAD. Independent security audit and practical Ubuntu Server rehearsal are being prepared/performed separately; neither is proven by CI.
+
+### Next work, updated from the exact-HEAD evidence
+
+1. Continue independent security audit against this exact HEAD; record findings and retest any resulting code changes on the new exact HEAD.
+2. Continue isolated Ubuntu Server VM preparation and rehearsal; preserve sanitized runtime evidence.
+3. Close any remaining repository-verifiable findings from the auditor's report. Do not rerun unrelated W-0.1/W-1 suites unless their owned paths change or a manual run is needed.
+4. Keep external audit-provider and production hold Phase 1 as a separately tracked prerequisite to critical-operation enablement, not a blocker to ordinary SaaS development.
+5. Keep PR #121 open/unmerged and do not start W-3.1 until the controlling global exit criteria and owner acceptance are satisfied.
+
+This exact-HEAD CI result is necessary evidence, not independent security acceptance, Ubuntu rehearsal evidence, external trust-provider integration, or permission to grant EXECUTE or perform critical operations.
