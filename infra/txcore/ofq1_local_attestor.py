@@ -18,6 +18,12 @@ def secure_file(path):
         raise WaveError(f"file must be root-owned regular file mode 0600 or stricter: {path}")
     return path.read_bytes()
 
+def secure_trust_file(path):
+    st=path.lstat()
+    if not stat.S_ISREG(st.st_mode) or st.st_uid!=0 or stat.S_IMODE(st.st_mode)&0o022:
+        raise WaveError(f"TLS trust file must be root-owned and not group/world writable: {path}")
+    return path.read_bytes()
+
 def load_registry(path):
     raw=secure_file(path)
     try: data=json.loads(raw)
@@ -62,8 +68,9 @@ def run_target(target_id,config=CONFIG,state=STATE,key_path=KEY,incarnation_path
     conninfo=conninfo_to_dict(dsn)
     if conninfo.get("sslmode")!="verify-full" or conninfo.get("host")!=target.get("tls_server_name"):
         raise WaveError("registered DSN host must match TLS server name and enforce sslmode=verify-full")
-    if not conninfo.get("host"):
-        raise WaveError("Unix socket DSNs are not accepted")
+    if not conninfo.get("host") or not conninfo.get("sslrootcert"):
+        raise WaveError("direct TCP TLS and an explicit owner-controlled sslrootcert are mandatory")
+    secure_trust_file(Path(conninfo["sslrootcert"]))
     machine_id=Path("/etc/machine-id").read_text().strip()
     incarnation=secure_file(incarnation_path).decode().strip()
     if len(machine_id)!=32 or any(ch not in "0123456789abcdef" for ch in machine_id.lower()): raise WaveError("host machine-id is invalid")
