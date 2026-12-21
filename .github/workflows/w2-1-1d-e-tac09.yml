@@ -12,6 +12,8 @@ on:
     paths:
       - "infra/txcore/tac09_artifact_audit.py"
       - "infra/txcore/tac09_artifact_audit_tests.py"
+      - "infra/txcore/ofq1_corrective_wave.py"
+      - "infra/txcore/ofq1_index_validator_tests.py"
       - ".github/workflows/w2-1-1d-e-tac09.yml"
 
 permissions:
@@ -33,3 +35,7 @@ jobs:
         run: python infra/txcore/tac09_artifact_audit.py --selftest
       - name: Run TAC-09 unit tests
         run: python infra/txcore/tac09_artifact_audit_tests.py
+      - name: Compile and run OFQ-1 index validator tests
+        run: |
+          python -m py_compile infra/txcore/ofq1_corrective_wave.py infra/txcore/ofq1_index_validator_tests.py
+          python infra/txcore/ofq1_index_validator_tests.py
