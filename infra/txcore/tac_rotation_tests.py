@@ -182,7 +182,8 @@ def run_suite(dsn: str, label: str, run_id: str, root: Path, evidence: Path) -> 
             applied = ofq1.apply_wave(conn, proof)
             repeated = ofq1.apply_wave(conn, proof)
         with psycopg.connect(test_dsn) as conn:
-            index_state = rotation._index_state(conn)
+            index_state = ofq1._index_state(conn)
+            rotation._verify_index(conn)
             journal_count = conn.execute("SELECT count(*) FROM ops.corrective_wave_journal").fetchone()[0]
         checks.check("OFQ-1 Variant A commits valid partial unique index and atomic journal row",
                      applied["status"] == "APPLIED" and index_state is not None and journal_count == 1)
