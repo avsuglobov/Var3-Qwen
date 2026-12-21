@@ -20,10 +20,28 @@ MAX_PART = 20 * 1024 * 1024
 EXPECTED_HTTP = re.compile(r"Failed to load resource.*status of (?:401|403|500)|^(?:401|403|500)\s")
 
 def demote_expected(r):
-    if r["env"] not in ("C", "D"):
-        return
-    r["console"] = [c for c in (r.get("console") or []) if not EXPECTED_HTTP.search(c)]
-    r["failed"] = [f for f in (r.get("failed") or []) if not EXPECTED_HTTP.match(f)]
+    # Ответы моков C и экрана первого запуска D ожидаемы по сценарию.
+    if r["env"] in ("C", "D"):
+        r["console"] = [c for c in (r.get("console") or []) if not EXPECTED_HTTP.search(c)]
+        r["failed"] = [f for f in (r.get("failed") or []) if not EXPECTED_HTTP.match(f)]
+
+    # Viewer намеренно проверяет запрет на запуск интеграций: 403 — подтверждение
+    # read-only политики, а не ошибка интерфейса. Не скрываем другие 403.
+    if r.get("role") == "viewer":
+        r["console"] = [
+            c for c in (r.get("console") or [])
+            if not ("/api/integrations/runs" in c and re.search(r"\\b403\\b", c))
+        ]
+        r["failed"] = [
+            f for f in (r.get("failed") or [])
+            if not ("/api/integrations/runs" in f and re.search(r"^403\\s", f))
+        ]
+
+    # Сценарий not-found-404 намеренно открывает отсутствующий URL для проверки
+    # страницы 404; исключаем только этот точный запрос, не прочие 404.
+    if r.get("name") == "not-found-404":
+        r["console"] = [c for c in (r.get("console") or []) if "/no-such-page-000" not in c]
+        r["failed"] = [f for f in (r.get("failed") or []) if "/no-such-page-000" not in f]
 
 rows = {}
 for f in sorted(STATE.glob("manifest-*.json")):
