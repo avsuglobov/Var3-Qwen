@@ -40,16 +40,20 @@ const SIZES = { d1440: [1440, 900], d1024: [1024, 768], d390: [390, 844] };
 const results = [];
 const check = (name, ok, extra) => { results.push({ name, ok: !!ok }); console.log((ok ? "  ok   " : "  FAIL ") + name + (extra ? " — " + extra : "")); };
 
-let server = null, serverLog = [];
+let server = null, serverLog = [], serverExit = null, serverSpawnError = null;
 /* Тестовый мастер-ключ UI-аудита (hex-64 из «a», НЕ секрет — только тестовому дочернему процессу
    production-сервера аудита; то же значение, что E2E_MASTER_KEY в e2e/lib/harness.mjs). */
 const AUDIT_MASTER_KEY = "a".repeat(64);
 function startServer({ setupCode = false } = {}) {
   const env = { ...process.env, NEXT_TELEMETRY_DISABLED: "1", PORT: String(PORT), AIWS_DEBUG: "1", AIWS_MASTER_KEY: AUDIT_MASTER_KEY };
   if (!setupCode) env.AIWS_REQUIRE_SETUP_CODE = "0";
+  serverExit = null;
+  serverSpawnError = null;
   server = spawn(process.execPath, [createRequire(path.join(ROOT, "package.json")).resolve("next/dist/bin/next"), "start", "-p", String(PORT)], { stdio: ["ignore", "pipe", "pipe"], env, cwd: ROOT });
   server.stdout.on("data", (d) => { serverLog.push(String(d)); });
   server.stderr.on("data", (d) => { serverLog.push(String(d)); });
+  server.once("error", (error) => { serverSpawnError = error?.code || "SPAWN_ERROR"; });
+  server.once("exit", (code, signal) => { serverExit = { code, signal }; });
   return waitReady();
 }
 function stopServer() { if (server) { // SIGKILL: next-server переживает SIGTERM при активных коннектах,
@@ -111,13 +115,20 @@ function tailServerLogSafe(max = 30) {
   return safeLogLines(serverLog.join("").split(/\r?\n/).filter(Boolean), max);
 }
 async function waitReady() {
+  let lastStatus = null;
   for (let i = 0; i < 160; i++) {
-    try { const r = await fetch(BASE + "/overview"); if (r.ok) return; } catch {}
+    if (serverSpawnError) throw new Error("не удалось запустить процесс сервера (" + serverSpawnError + ")");
+    if (serverExit) throw new Error("процесс сервера завершился до готовности (code=" + serverExit.code + ", signal=" + (serverExit.signal || "none") + ")");
+    try {
+      const r = await fetch(BASE + "/overview");
+      lastStatus = r.status;
+      if (r.ok) return;
+    } catch {}
     await new Promise((r) => setTimeout(r, 500));
   }
   const tail = tailServerLogSafe(30);
   if (tail.length) console.error("Последние строки лога сервера (чувствительные строки скрыты):\n" + tail.join("\n"));
-  throw new Error("сервер не поднялся");
+  throw new Error("сервер не поднялся (последний HTTP status=" + (lastStatus ?? "нет ответа") + ")");
 }
 
 /* ---------- окружения .data ---------- */
