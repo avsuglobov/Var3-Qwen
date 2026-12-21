@@ -7,7 +7,9 @@
    Отчёт по правилам съёмки — см. coverage.md и README в aiws-audit-docs.zip. */
 import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import os from "node:os";
 import path from "node:path";
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), ".."); // web/
@@ -44,8 +46,50 @@ let server = null, serverLog = [], serverExit = null, serverSpawnError = null, s
 /* Тестовый мастер-ключ UI-аудита (hex-64 из «a», НЕ секрет — только тестовому дочернему процессу
    production-сервера аудита; то же значение, что E2E_MASTER_KEY в e2e/lib/harness.mjs). */
 const AUDIT_MASTER_KEY = "a".repeat(64);
+/* TAC requires an owner-only ephemeral keyring for the isolated UI audit server.
+   Reuse one test keyring across server restarts in this parent process. */
+let auditTacKeyring = null;
+function ensureAuditTacKeyring() {
+  if (auditTacKeyring) return auditTacKeyring;
+  const dir = mkdtempSync(path.join(os.tmpdir(), "aiws-ui-audit-tac-"));
+  try {
+    chmodSync(dir, 0o700);
+    const now = new Date();
+    const keyId = `tac-${now.getUTCFullYear()}${String(now.getUTCMonth() + 1).padStart(2, "0")}-test-1`;
+    const keyringPath = path.join(dir, "tac.keyring.json");
+    const payload = [{ key_id: keyId, secret: randomBytes(32).toString("hex"), max_ttl_seconds: 120 }];
+    writeFileSync(keyringPath, JSON.stringify(payload), { flag: "wx", mode: 0o600 });
+    chmodSync(keyringPath, 0o600);
+    auditTacKeyring = { dir, path: keyringPath };
+    return auditTacKeyring;
+  } catch (error) {
+    rmSync(dir, { recursive: true, force: true });
+    throw error;
+  }
+}
+function cleanupAuditTacKeyring() {
+  if (!auditTacKeyring) return;
+  const { dir } = auditTacKeyring;
+  auditTacKeyring = null;
+  try {
+    chmodSync(dir, 0o700);
+    rmSync(dir, { recursive: true, force: true });
+  } catch {
+    // Best-effort cleanup inside the runner's ephemeral temp root.
+  }
+}
+process.once("exit", cleanupAuditTacKeyring);
 function startServer({ setupCode = false } = {}) {
-  const env = { ...process.env, NEXT_TELEMETRY_DISABLED: "1", PORT: String(PORT), AIWS_DEBUG: "1", AIWS_MASTER_KEY: AUDIT_MASTER_KEY };
+  const tacKeyring = ensureAuditTacKeyring();
+  const env = {
+    ...process.env,
+    NEXT_TELEMETRY_DISABLED: "1",
+    PORT: String(PORT),
+    AIWS_DEBUG: "1",
+    AIWS_MASTER_KEY: AUDIT_MASTER_KEY,
+    AIWS_TAC_KEYRING_PATH: tacKeyring.path,
+    AIWS_TAC_ENV: "test"
+  };
   if (!setupCode) env.AIWS_REQUIRE_SETUP_CODE = "0";
   serverExit = null;
   serverSpawnError = null;
@@ -94,6 +138,10 @@ function normalizeSafeLogLine(l) {
   let m;
   if (/^\s*[✓⨯!-]*\s*Ready in \d{1,6}ms$/.test(l)) return l.trim();
   if (/^\s*[✓⨯!-]*\s*Failed to start server$/.test(l)) return l.trim();
+  // Summarize this exact fail-closed TAC message without exposing variable names or values.
+  if (/^\\[TAC\\] startup rejected; terminating server \\(fail-closed\\): TAC keyring rejected: AIWS_TAC_KEYRING_PATH and AIWS_TAC_ENV must be configured \\(fail-closed\\)$/i.test(l)) {
+    return "TAC startup: keyring rejected (fail-closed)";
+  }
   if ((m = l.match(KNOWN_ERR_CODE))) return "Error: " + m[1];
   if (SAFE_DUMP_LINE.test(l)) return l.trim();
   if (/^\s*[{}]\s*$/.test(l)) return l.trim();
@@ -155,6 +203,11 @@ function classifyPrivateLogLine(raw) {
   if (/^-\s*Local:/i.test(line)) return "next-cli-local-address-hidden";
   if (/^-\s*Network:/i.test(line)) return "next-cli-network-address-hidden";
   if (/^-\s*Environments:/i.test(line)) return "next-cli-env-file-list-hidden";
+
+  // Classify TAC startup rejection without exposing environment variable names or values.
+  if (/^\\[TAC\\] startup rejected; terminating server \\(fail-closed\\): TAC keyring rejected:/i.test(line)) {
+    return "tac-keyring-rejected";
+  }
 
   // Detect common fatal categories before applying the broad secret-pattern denylist.
   const errorMatch = line.match(/\b(TypeError|ReferenceError|SyntaxError|RangeError|URIError|EvalError|Error)\b/i);
