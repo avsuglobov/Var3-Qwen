@@ -39,9 +39,9 @@ BEGIN
 
     IF EXISTS (
         SELECT 1 FROM pg_catalog.pg_auth_members
-        WHERE roleid = v_migrator_oid
+        WHERE roleid = v_migrator_oid OR member = v_migrator_oid
     ) THEN
-        RAISE EXCEPTION 'aiws_migrator must remain memberless; refusing bootstrap';
+        RAISE EXCEPTION 'aiws_migrator must have no memberships and no members; refusing bootstrap';
     END IF;
 
     SELECT pg_catalog.pg_get_userbyid(c.relowner)
