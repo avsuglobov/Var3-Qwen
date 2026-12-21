@@ -3,6 +3,16 @@ name: OFQ-1 FOUND ACK recovery contract
 on:
   pull_request:
     branches: [main]
+    paths-ignore:
+      - "web/app/**"
+      - "web/components/**"
+      - "web/styles/**"
+      - "web/lib/i18n/**"
+      - "web/lib/nav*.ts"
+      - "web/lib/config.ts"
+      - "web/scripts/audit-*"
+      - "docs/audits/ui-audit-*.md"
+      - ".github/workflows/**"
   push:
     branches:
       - "security/**"
