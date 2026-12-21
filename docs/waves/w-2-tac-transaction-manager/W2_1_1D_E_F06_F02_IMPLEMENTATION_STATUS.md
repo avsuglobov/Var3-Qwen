@@ -30,17 +30,11 @@ Implemented in this branch:
 
 ## 4. F-02 — VPS attestor
 
-The existing VPS design is retained. The branch does not claim an attestor implementation. The test-only proof issuer in `ofq1_corrective_wave.py` is enabled only by `OFQ1_TEST_ALLOW_RESET=1` and only accepts a local socket-only disposable PostgreSQL test connection. It is not a production trust mechanism.
+The branch contains a provider-neutral local Ubuntu attestor implementation, but it is **not accepted as F-02 proof**. Both independent audits returned REJECT on the audited HEAD and identified defects in TLS inspection, target enrollment binding, challenge/replay semantics and evidence durability. The implementation is retained only as a remediation candidate.
 
-F-02 remains HIGH/OPEN until all of the following exist and pass independent review:
-- selected VPS provider/resource identity source and owner-controlled target registry;
-- root-owned signing/revocation custody and durable one-use challenge authority;
-- exact TLS/backend connection-possession proof, bound to the same live connection used for mutation;
-- clone/restore/re-enrollment and failover semantics;
-- PG16/PG17 and provider-specific negative matrix (A/B connection swap, replay, expiry, endpoint redirect, clone/restore, reconnect);
-- independent PostgreSQL/platform-security review.
+The code must not be used to execute corrective DDL. A fail-closed guard now rejects the host-proof path in `apply_wave` until the reviewed SECURITY DEFINER routine and mandatory approval/external-audit/hold gate are wired. Test-only proof remains restricted to disposable socket-only CI clusters.
 
-A signed object over caller-supplied PID/database/role facts is explicitly not accepted as F-02 proof.
+F-02 remains HIGH/OPEN until the C-block gates in `PR121_REMEDIATION_AND_ACCEPTANCE_PLAN.md` pass, including live PostgreSQL 16/17 TLS and negative integration tests, independent review and actual Ubuntu Server rehearsal.
 
 ## 5. Acceptance gates
 
@@ -55,24 +49,39 @@ No staging/production operation, secret creation, target enrollment, or VPS prov
 
 ## 6. Pull request tracking
 
-Implementation candidate is tracked in [PR #121](https://github.com/avsuglobov/Var3-Qwen/pull/121). The earlier stacked PR #113 was closed as superseded after its TAC-09 work was carried forward. PR #121 remains Draft pending exact-head CI and review; no merge is authorized by this status note.
+Implementation candidate is tracked in [PR #121](https://github.com/avsuglobov/Var3-Qwen/pull/121). The PR is OPEN, not Draft, and not merged. No merge is authorized by this status note. Exact-head CI must be checked after every remediation push; prior green runs on an earlier SHA do not establish the status of a later SHA.
 
-## 7. Additional operational blocker discovered during role-contract review
+## 7. Role and ownership contract — Block A decision
 
-The accepted W-1 security layer normalizes `aiws_migrator` to NOLOGIN and explicitly states that it is entered via `SET ROLE` from an administrative session. The OFQ-1/F-02 execution contract currently rejects role switching and requires the authenticated session principal to be the owner of `app.actor_context_keys`. Therefore the current role model has no approved non-superuser LOGIN principal that can execute the corrective DDL while satisfying both constraints.
+The accepted W-1 contract remains unchanged: `aiws_migrator` is NOLOGIN, memberless, and owns `app.actor_context_keys`. It must not be made LOGIN and `ofq1_runner` must not become its member.
 
-This is not solved by the disposable CI fixture, where the test database owner is `postgres`. Before operational OFQ-1 execution, the owner/security reviewer must select one of:
-- a separately reviewed DBA-controlled one-shot application with dual-control and external audit evidence (the fallback described in the OFQ-1 wave specification); or
-- a revised least-privilege execution/ownership contract that preserves the F-02 same-principal requirement without broad runtime privileges.
+The owner-selected Model B is now resolved as a SECURITY DEFINER routine owned by the existing `aiws_migrator` role. A dedicated `ofq1_runner` LOGIN principal is separate, has no role memberships and receives no direct target-table or journal privileges; its only mutation capability will be EXECUTE on the one reviewed routine. Inside that routine, `session_user=ofq1_runner` and `current_user=aiws_migrator` are both expected and must be checked. The earlier requirement that both identities be equal is incompatible with Model B and is superseded by `OFQ1_B03_MODEL_B_IMPLEMENTATION_DECISION.md`.
 
-The current branch deliberately does neither. This keeps F-06 operational rollout and F-02 fail-closed.
+Added bootstrap artifacts:
+- `infra/txcore/ofq1_runner_role_bootstrap.sql` — cluster-level, DBA-only role creation with no embedded password.
+- `infra/txcore/ofq1_corrective_journal_bootstrap.sql` — per-database DBA-only creation of `ops` and the journal as `aiws_migrator`, with explicit runner and ACL checks.
+- `infra/txcore/ofq1_bootstrap_tests.py` — disposable PG16/PG17 bootstrap/privilege integration tests, wired into the provisioning matrix.
 
-## 8. Provider-neutral Ubuntu Server attestor added
+These tests and SQL have not yet been executed on the current PR head. The routine installation, its final catalog attestation and independent review remain pending. The bootstrap is not authorization to run DDL on any deployed target.
 
-Added:
-- `infra/txcore/ofq1_local_attestor.py` — root-owned one-shot local agent; target-ID-only interface, root-protected registry/DSN/key/incarnation, direct TLS, same-connection observation and mutation, durable one-use challenge ledger, local HMAC evidence; dev/test only.
-- `infra/txcore/ofq1_local_attestor_tests.py` — offline negative guards.
-- `infra/txcore/examples/ofq1-target-registry.example.json` and `infra/txcore/systemd/var3-ofq1-attestor.service`.
-- Workflow compilation and offline test step.
+## 8. Provider-neutral Ubuntu Server attestor — implementation status
 
-The owner-operated Ubuntu host is now the selected provider-neutral trust anchor. This is not a cloud provider identity assertion and does not defend against root/kernel compromise or whole-host cloning. No deployment has been performed on the user's server. F-02 remains HIGH/OPEN pending real-host PG16/17 negative integration, independent security review and accepted B-01/B-02/B-03 evidence; operational F-06 remains blocked.
+The following files are present as an unaccepted implementation candidate:
+- `infra/txcore/ofq1_local_attestor.py`
+- `infra/txcore/ofq1_local_attestor_tests.py`
+- `infra/txcore/examples/ofq1-target-registry.example.json`
+- `infra/txcore/systemd/var3-ofq1-attestor.service`
+
+The previous claim that these files provide a complete durable one-use challenge and verified target identity is withdrawn. The audits demonstrated that the code does not yet prove the enrolled host/cluster identity and that the challenge is not an independent anti-replay authority. The host implementation has not been installed or rehearsed on the user's Ubuntu Server.
+
+The mutation path is now explicitly fail-closed: a host proof cannot invoke `apply_wave` while the external approval, audit and hold providers and the reviewed SECURITY DEFINER routine are not connected. F-02 remains HIGH/OPEN; operational F-06 remains blocked.
+
+## 9. Block A remediation progress — 2026-12-21
+
+- A0 live baseline: complete for the original audited HEAD `4590fd461632e88711be5a3d3d11dcc473aa81d2`.
+- A1 Model B role/ownership decision: documented; W-1 ownership contract preserved.
+- A2 bootstrap: SQL artifacts, privilege-negative integration tests and PG16/PG17 matrix wiring added. **Execution status: NOT YET VERIFIED on the current PR HEAD.**
+- A3 external append-only audit and execution hold: no concrete independent provider selected or implemented. Deny-by-default remains mandatory; this is an OPEN blocker.
+- A4 Block A acceptance: OPEN pending exact-head CI, PG16/PG17 bootstrap execution, routine implementation and independent review.
+
+See `PR121_REMEDIATION_AND_ACCEPTANCE_PLAN.md` for the controlling A–D stage list and global W-3.1 exit gates.
