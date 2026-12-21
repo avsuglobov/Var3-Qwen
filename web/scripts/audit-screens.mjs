@@ -162,14 +162,13 @@ async function newPage(browser, { size = SIZES.d1440, role = "admin", clock = tr
 async function loginAs(page, role) {
   // сессия роли: вход через UI (cookie сессии в контексте); users созданы в среде A
   await page.goto(BASE + "/overview", { waitUntil: "networkidle" }).catch(() => {});
-  await page.waitForSelector("[data-testid=auth-gate], aside", { timeout: 15000 }).catch(() => {});
-  const gate = page.locator("[data-testid=auth-gate]");
-  if (await gate.count()) {
-    await page.locator("[data-testid=auth-login]").fill(role === "manager" ? "manager1" : "viewer1");
-    await page.locator("[data-testid=auth-password]").fill("Password123");
-    await page.locator("[data-testid=auth-submit]").click();
-    await page.waitForFunction(() => !document.querySelector("[data-testid=auth-gate]"), null, { timeout: 10000 }).catch(() => {});
-  }
+  // Новый BrowserContext не имеет сессии: ждём именно gate, а не ранний aside,
+  // иначе сценарий manager/viewer может пропустить вход и снять публичный/ошибочный экран.
+  await page.locator("[data-testid=auth-gate]").waitFor({ state: "visible", timeout: 30000 });
+  await page.locator("[data-testid=auth-login]").fill(role === "manager" ? "manager1" : "viewer1");
+  await page.locator("[data-testid=auth-password]").fill("Password123");
+  await page.locator("[data-testid=auth-submit]").click();
+  await page.locator("[data-testid=auth-gate]").waitFor({ state: "detached", timeout: 20000 });
 }
 
 const THEME_LABELS = { light: "Светлая", dark: "Тёмная" };
