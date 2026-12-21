@@ -205,3 +205,28 @@ The SECURITY DEFINER routine checks the expected index's uniqueness, valid/ready
 - подключение провайдера, настройка hold authority, threat model permit, интеграционные тесты и независимый аудит должны быть отдельным обязательным gate до включения критических операций.
 
 Не трактовать прохождение CI как подключение или наличие внешней доверенной инфраструктуры.
+
+
+## 12. Block A consolidated closeout pass — 2026-12-21
+
+This section supersedes earlier progress snapshots in this file where their status differs. All Block A implementation work is being handled in PR #121; no new PR is created.
+
+| Sub-block | Code/documentation status | Acceptance status |
+|---|---|---|
+| A0 baseline | Complete; current PR/base/branch and protected W-1/W-2.1.1c invariants reconciled | Repository baseline recorded; independent acceptance is separate |
+| A1 Model B routine and role boundary | Implemented: `aiws_migrator` remains NOLOGIN/memberless; `ofq1_runner` remains separate LOGIN/non-member; fixed SECURITY DEFINER routine, pinned search_path, explicit identity/role/ACL checks, EXECUTE withheld | PG16/PG17 workflow previously passed on code HEAD `1b1249c`; expanded hostile search_path, lock-timeout and atomic rollback tests are now submitted and awaiting exact-commit PG16/PG17 run. Independent review remains required |
+| A2 bootstrap | Cluster role and per-database journal bootstrap are implemented; owner, membership, table/column ACL and no-adoption checks are present | PG16/PG17 integration workflow passed on code HEAD `1b1249c`; latest expanded suite is pending on commit `61ae32c` |
+| A3 trust gate | Provider-neutral typed contracts, signed ACK/cursor/recovery primitives, one-time approval primitives and fail-closed lifecycle state machine are implemented; Phase 0 tests passed on code HEAD `1b1249c` | **External Phase 1 is BLOCKED by the accepted project constraint:** no independent append-only/WORM provider or production execution-hold authority is connected; no composed server-side permit/audit/hold path exists. This cannot be marked operationally closed without those external dependencies and independent review |
+| A4 acceptance | SQL/runtime and static test harnesses are wired; TAC-09/index-validator code-level tests passed on code HEAD `1b1249c` | Exact new PG16/PG17 suite result pending; independent security review and actual Ubuntu Server rehearsal are not performed. Therefore Block A is not globally ACCEPTED |
+
+### New adversarial runtime coverage submitted
+
+`infra/txcore/ofq1_bootstrap_tests.py` now additionally exercises:
+- malformed target identity rejection with SQLSTATE `22023`;
+- caller-controlled hostile `search_path` and temporary shadow tables;
+- lock contention and the routine's bounded lock timeout (`55P03`);
+- forced journal constraint failure and proof that the index DDL and journal write roll back atomically (`23514`).
+
+The tests run only in the existing uniquely identified disposable PostgreSQL matrix databases. They do not grant operational runner EXECUTE, touch staging/production, or authorize deployment. Exact push workflow: `50774608423` (W-2.1.1b PG16/PG17 provisioning matrix), initially QUEUED at submission. No PASS is claimed until it completes successfully and its PG16/PG17 logs/artifacts are inspected.
+
+**Block A disposition:** A0 and the A1/A2 code baselines are implemented; A3 Phase 0 contract baseline is implemented. A1/A2 latest adversarial verification is pending. A3 external trust infrastructure and A4 independent review/Ubuntu rehearsal remain explicit BLOCKED external acceptance gates. Do not mark the entire Block A CLOSED, do not grant EXECUTE, do not enable critical operations, and do not merge PR #121 on the basis of CI alone.
