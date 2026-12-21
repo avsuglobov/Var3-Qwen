@@ -75,3 +75,16 @@ The W-3.1 code must not invent or automatically approve legacy workspace-to-Tena
 - Legacy session and `ws-*` compatibility tests pass.
 - Database migration tests run against supported PostgreSQL versions and all applicable project CI checks pass.
 - No production/staging data migration or cutover is implied by code-level test success.
+
+## 8. Additional repository search findings
+
+The current code search also found:
+
+- No runtime implementation of Tenant lifecycle operations (create/activate/suspend/close) in the searched web runtime code.
+- No `removeMember()`, `memberCache.delete()`, or `memberCache.clear()` implementation. The existing `addMember()` is an upsert; there is no corresponding supported membership-revocation API in the workspace registry.
+- `apiContextOf()` has three non-definition call sites: `web/app/api/events/route.ts`, `web/app/api/conversations/[id]/notes/route.ts`, and `web/lib/server/audit-log.ts`.
+- `guardSystemApi()` has two route call sites: `web/app/api/backups/route.ts` and `web/app/api/backups/download/route.ts`.
+- `sessionContextOf()` is called directly by auth/session/profile/workspace/API-key routes in addition to the guard functions. These call sites need separate treatment; converting only `guardApi()` would leave alternate request paths outside the new membership resolver.
+- The web runtime migration currently has no `updated_at` column on `public.workspace_members`; the target OAD-02 cache-key rule therefore cannot be implemented by simply reusing the present schema unchanged.
+
+The code-search result for `guardApi()` returned 100 matching paths, so that search result is not treated as a complete caller inventory. The implementation must enumerate the full source tree and verify every route entry point before replacing the synchronous guard contract.
