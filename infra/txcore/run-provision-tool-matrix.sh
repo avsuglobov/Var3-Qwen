@@ -24,8 +24,10 @@ python3 -c "import psycopg" 2>/dev/null || { echo "psycopg not installed: pip in
 mkdir -p "$OUTDIR"
 if [ "$SELFTEST" = 1 ]; then
   bash "$BASE" --selftest-guard "$OUTDIR/base-guard-out"
-  python3 -B -c 'from pathlib import Path; root=Path("'"$HERE"'"); [compile((root/name).read_text(encoding="utf-8"), str(root/name), "exec") for name in ("provision_tac_tool.py", "provision_tac_tool_tests.py")]'
+  python3 -B -c 'from pathlib import Path; root=Path("'"$HERE"'"); [compile((root/name).read_text(encoding="utf-8"), str(root/name), "exec") for name in ("provision_tac_tool.py", "provision_tac_tool_tests.py", "tac09_artifact_audit.py", "tac09_artifact_audit_tests.py")]'
   python3 -B "$HERE/provision_tac_tool_tests.py" --selftest-guard
+  python3 -B "$HERE/tac09_artifact_audit.py" --selftest
+  python3 -B "$HERE/tac09_artifact_audit_tests.py"
   exit $?
 fi
 ARGS=(--hold)
