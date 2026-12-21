@@ -81,20 +81,27 @@ def _decoded_views(content: bytes) -> list[bytes]:
         if current.startswith((b"\xff\xfe", b"\xfe\xff")):
             try:
                 decoded = current.decode("utf-16").encode("utf-8")
-                if len(decoded) <= MAX_ARTIFACT_BYTES:
-                    pending.append((decoded, depth + 1))
             except UnicodeError:
-                pass
+                raise AuditError("artifact-utf16-invalid") from None
+            if len(decoded) > MAX_ARTIFACT_BYTES:
+                raise AuditError("artifact-utf16-size")
+            pending.append((decoded, depth + 1))
 
         # Gzip is streamed with a hard output bound to avoid decompression bombs.
         if current.startswith(b"\x1f\x8b"):
             try:
                 decoder = zlib.decompressobj(16 + zlib.MAX_WBITS)
                 decoded = decoder.decompress(current, MAX_ARTIFACT_BYTES + 1)
-                if len(decoded) <= MAX_ARTIFACT_BYTES and not decoder.unconsumed_tail:
-                    pending.append((decoded, depth + 1))
             except zlib.error:
-                pass
+                raise AuditError("artifact-gzip-invalid") from None
+            if len(decoded) > MAX_ARTIFACT_BYTES or decoder.unconsumed_tail:
+                raise AuditError("artifact-gzip-size")
+            # Do not silently skip truncated streams or concatenated members.
+            # Until multi-member parsing is implemented, unknown trailing data
+            # is a hard scan failure rather than a clean result.
+            if not decoder.eof or decoder.unused_data:
+                raise AuditError("artifact-gzip-incomplete-or-trailing")
+            pending.append((decoded, depth + 1))
 
         # Decode complete base64 tokens only; malformed and partial tokens are ignored.
         for token in encoded_token.findall(current):
