@@ -56,3 +56,13 @@ No staging/production operation, secret creation, target enrollment, or VPS prov
 ## 6. Pull request tracking
 
 Implementation candidate is tracked in [PR #121](https://github.com/avsuglobov/Var3-Qwen/pull/121). The earlier stacked PR #113 was closed as superseded after its TAC-09 work was carried forward. PR #121 remains Draft pending exact-head CI and review; no merge is authorized by this status note.
+
+## 7. Additional operational blocker discovered during role-contract review
+
+The accepted W-1 security layer normalizes `aiws_migrator` to NOLOGIN and explicitly states that it is entered via `SET ROLE` from an administrative session. The OFQ-1/F-02 execution contract currently rejects role switching and requires the authenticated session principal to be the owner of `app.actor_context_keys`. Therefore the current role model has no approved non-superuser LOGIN principal that can execute the corrective DDL while satisfying both constraints.
+
+This is not solved by the disposable CI fixture, where the test database owner is `postgres`. Before operational OFQ-1 execution, the owner/security reviewer must select one of:
+- a separately reviewed DBA-controlled one-shot application with dual-control and external audit evidence (the fallback described in the OFQ-1 wave specification); or
+- a revised least-privilege execution/ownership contract that preserves the F-02 same-principal requirement without broad runtime privileges.
+
+The current branch deliberately does neither. This keeps F-06 operational rollout and F-02 fail-closed.
