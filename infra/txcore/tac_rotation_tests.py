@@ -13,6 +13,7 @@ import json
 import os
 from pathlib import Path
 import secrets
+import shutil
 import stat
 import sys
 import tempfile
@@ -124,6 +125,9 @@ def run_suite(dsn: str, label: str, run_id: str, root: Path, evidence: Path) -> 
     test_dsn = create_fixture(dsn, dbname, run_id)
     work = Path(tempfile.mkdtemp(prefix="w2rotation-", dir=evidence))
     os.chmod(work, 0o700)
+    marker = work / ".w2rotation-owned"
+    marker.write_text(run_id, encoding="ascii")
+    os.chmod(marker, 0o600)
     path = work / "tac-test.keyring.json"
     old_id = "tac-202612-test-1"
     new_id = "tac-202612-test-2"
@@ -282,6 +286,14 @@ def run_suite(dsn: str, label: str, run_id: str, root: Path, evidence: Path) -> 
                     admin.execute(sql.SQL("DROP DATABASE {} WITH (FORCE)").format(sql.Identifier(dbname)))
         except Exception as exc:
             print(f"[WARN] owned disposable DB cleanup requires review ({type(exc).__name__})", file=sys.stderr)
+        try:
+            st = work.lstat()
+            if stat.S_ISDIR(st.st_mode) and not stat.S_ISLNK(st.st_mode) and st.st_uid == os.getuid() and marker.read_text(encoding="ascii") == run_id:
+                shutil.rmtree(work)
+            else:
+                print("[WARN] rotation test workdir ownership mismatch; secrets retained for manual review", file=sys.stderr)
+        except Exception as exc:
+            print(f"[WARN] rotation test workdir cleanup requires review ({type(exc).__name__})", file=sys.stderr)
     print(f"{label} W-2.1.1d rotation/revoke: {checks.passed} PASS / {checks.failed} FAIL", flush=True)
     return 1 if checks.failed else 0
 
