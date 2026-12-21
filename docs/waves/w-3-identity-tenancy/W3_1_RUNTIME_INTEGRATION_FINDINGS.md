@@ -88,3 +88,12 @@ The current code search also found:
 - The web runtime migration currently has no `updated_at` column on `public.workspace_members`; the target OAD-02 cache-key rule therefore cannot be implemented by simply reusing the present schema unchanged.
 
 The code-search result for `guardApi()` returned 100 matching paths, so that search result is not treated as a complete caller inventory. The implementation must enumerate the full source tree and verify every route entry point before replacing the synchronous guard contract.
+
+
+### 8.1 Async route migration sizing (2026-12-21)
+
+A focused repository search for `guardApi(req` returned 99 matches, of which 96 are distinct files under `web/app/api/`. This is a search-result count, not a proof of exhaustive coverage. A sample of the first 24 route files was fetched and inspected: all exported HTTP handlers in that sample are declared `async`, so an awaited guard is mechanically plausible for those handlers. The remaining route files, all alternate direct session/context callers, and any wrappers/helpers still require full-tree verification before a bulk conversion.
+
+The 96-route footprint makes a partial migration unsafe: leaving even one protected route on the synchronous cache path would preserve a second authorization authority. The implementation therefore must not introduce a new async guard and migrate only a handful of routes while presenting the result as a unified authorization boundary. The route migration, system-guard migration, and direct session-context handling must be validated together.
+
+No application runtime code was changed by this inventory update. It records sizing and compatibility evidence only; it is not an implementation-complete claim.
