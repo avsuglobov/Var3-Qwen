@@ -356,3 +356,17 @@ The pending status in Section 16 is superseded by the completed exact-code verif
 - The current documentation-only commit at the time of this update is `723350b07aed9840c2ef20423aed5564f0297383`; the above code tests ran against `866950e835ee4f5edbd42fe283d9b00851719ed2`. Do not describe the docs-only HEAD itself as having undergone a new code test run.
 
 This closes the newly added relation/schema ACL-drift regression verification on disposable PostgreSQL 16 and 17 only. It does **not** close Block A or authorize operational execution: independent security review, Ubuntu Server rehearsal, external append-only/WORM audit provider, independently controlled production hold, and server-side authorization/permit/audit/hold composition remain outstanding. Runner EXECUTE remains withheld; critical operations remain DENY-BY-DEFAULT / DISABLED. No staging/production access, secrets, deployment, live DDL or merge was performed.
+
+
+## 18. TAC-09 bounded-decoder fail-closed hardening — 2026-12-21
+
+A code review found a false-clean edge in the bounded decoder: the loop could stop at its maximum decoded-view count, and the depth guard could skip further supported wrappers without reporting incomplete coverage. This is corrected.
+
+- `tac09_artifact_audit.py` now raises `artifact-decoding-depth` when supported nested content remains beyond the configured depth, and `artifact-decoding-view-limit` when pending views remain after the view budget is exhausted.
+- Keyring and artifact reads use no-follow open flags where supported and validate the opened descriptor via `fstat`, instead of validating one path object and then reopening by path.
+- `tac09_artifact_audit_tests.py` now includes nested-base64 depth exhaustion, decoded-view exhaustion, and symlink rejection for both keyring and artifact inputs.
+- Implementation commits: `aea42e4d408d195db76de1401ffb6feb3cd46716` (scanner) and `d76ba6cd55310835bbe48b71e63564d74440466a` (tests).
+
+**Verification status:** not run yet. The user requested that implementation and documentation be completed as one block before starting tests. CI evidence must be collected only after the final code/documentation commit is established. This is not a claim that TAC-09 or Block D is closed.
+
+Remaining D0/D1 gaps include ZIP/nested archive handling, a complete required-artifact manifest, actual matrix artifact provenance/coverage and parent-directory trust policy. External security review, Ubuntu rehearsal and all A3/provider-hold gates remain open. No staging/production action, secret provisioning, deployment, runner EXECUTE grant or critical operation was performed.
