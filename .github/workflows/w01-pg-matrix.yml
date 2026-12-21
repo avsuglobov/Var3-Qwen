@@ -7,6 +7,16 @@ name: W-0.1 L1 Matrix (264 x PG16/PG17)
 on:
   pull_request:
     branches: [main]
+    paths-ignore:
+      - "web/app/**"
+      - "web/components/**"
+      - "web/styles/**"
+      - "web/lib/i18n/**"
+      - "web/lib/nav*.ts"
+      - "web/lib/config.ts"
+      - "web/scripts/audit-*"
+      - "docs/audits/ui-audit-*.md"
+      - ".github/workflows/**"
   push:
     branches:
       - "infra/**"
