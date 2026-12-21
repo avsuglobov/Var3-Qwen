@@ -32,13 +32,13 @@ Implementation stages:
 
 - **A0 — live baseline and source reconciliation:** inspect PR #121 head, W-1 role contract, current B-02/B-03/B-08 decisions, CI and review state. Record exact SHAs and conflicts.  
   **Exit:** exact baseline and protected invariants documented.
-- **A1 — role/ownership decision:** retain `aiws_migrator` as NOLOGIN owner of `app.actor_context_keys`; implement the already selected Model B as a single immutable SECURITY DEFINER routine owned by that role. A dedicated non-member LOGIN principal may receive EXECUTE on that routine only. It must not be able to SET ROLE to or inherit `aiws_migrator`. The routine owner and journal owner must be catalog-verified. No ownership transfer of W-1 objects.  
-  **Exit:** role graph and effective privileges are explicit and adversarially tested on PG16/PG17.
+- **A1 — role/ownership decision and fixed routine:** retain `aiws_migrator` as NOLOGIN owner of `app.actor_context_keys`; install one fixed allowlisted SECURITY DEFINER routine owned by that role. `ofq1_runner` remains a non-member LOGIN principal with no direct table/journal privileges. The routine pins `search_path=pg_catalog`, verifies `session_user=ofq1_runner` and `current_user=aiws_migrator`, checks the W-1/journal owners, locks the TAC table, validates the one-key invariant and performs only the fixed index DDL plus journal write. Installer deliberately withholds EXECUTE from PUBLIC and `ofq1_runner`; a temporary grant is used only inside disposable integration tests. No ownership transfer of W-1 objects.  
+  **Exit:** routine installation and PG16/PG17 adversarial execution tests pass; EXECUTE remains withheld until A3 is independently accepted.
 - **A2 — physical bootstrap:** make the separately versioned bootstrap create/verify the `ops` schema and journal with explicit owner, constraints, ACL and safe default privileges. Missing/drifted objects are a hard stop; no runner self-heal. Runner receives no direct journal mutation privileges. Bootstrap must reject execution by the operational runner and must not silently adopt pre-existing objects.  
   **Exit:** execute the exact checked-in bootstrap after the normal migrations on clean disposable PG16/PG17; verify ownership, schema/table shape, all table/column ACLs, PUBLIC grants, RLS, triggers, rules, inheritance/partitioning and role membership.
 - **A3 — external audit and hold boundary:** wire mandatory interfaces for durable INTENT, STARTED and terminal outcome acknowledgements, idempotent event identity, sequence/chain continuity, and externally controlled execution hold. Missing provider, invalid ACK, lost ACK or uncertain COMMIT must retain hold and return UNKNOWN/STOP. A local file/SQLite ledger is not an independent append-only provider. Until a real provider and trust domain are selected and independently reviewed, production adapters remain deny-by-default and operational F-06 remains blocked.  
   **Exit:** provider contract and negative tests; a concrete provider is accepted only with authenticated durable ACKs, tamper evidence, retention/recovery evidence and independent review.
-- **A4 — Block A acceptance:** PG16/PG17 role and bootstrap tests, exact SQL execution evidence, security review of SECURITY DEFINER function/role graph, external audit/hold integration or explicit unresolved gate, and updated status/decision documents.  
+- **A4 — Block A acceptance:** PG16/PG17 role/bootstrap/routine tests, exact SQL execution evidence, independent security review of the SECURITY DEFINER function/role graph, and external audit/hold integration.  
   **Exit:** all code-level A gates PASS; external B-03 gate separately marked ACCEPTED or BLOCKED, never inferred.
 
 ### Block B — Transactional Core invariants and crash recovery
@@ -119,3 +119,13 @@ Correction committed in the same PR:
 - The database bootstrap now verifies that `aiws_migrator` has neither role memberships nor members, matching the documented W-1 contract.
 
 Correction HEAD: `85308abad6805ed3f66d7d7f9f6e62ee7fa74769`. A new provisioning matrix run was triggered and was QUEUED at the time of this note. The fix is therefore submitted but not yet verified; Block A remains OPEN.
+
+
+### Block A implementation update — Model B routine (2026-12-21)
+
+- Added `infra/txcore/ofq1_corrective_routine_install.sql`: a fixed allowlisted SECURITY DEFINER routine owned by `aiws_migrator`, pinned to `search_path=pg_catalog`, checking the authenticated runner/definer identities and performing only the OFQ-1 partial unique index plus journal write in one transaction.
+- The installer explicitly revokes EXECUTE from PUBLIC and `ofq1_runner`; it does not grant runner execution. This is intentional: no operational call is possible until the independent approval/audit/hold trust boundary is implemented and accepted.
+- Extended `ofq1_bootstrap_tests.py` to install the exact checked-in routine on disposable PG16/PG17 clusters, inspect owner/SECURITY DEFINER/search_path/ACL, temporarily grant EXECUTE only inside the isolated test database, verify the authenticated session/definer identities and journal attribution, test APPLIED/ALREADY_APPLIED behavior, and revoke the temporary grant.
+- Static selftest now verifies the critical Model B guards and rejects an installer that grants runner EXECUTE.
+- These are implementation and test additions only. Exact-head CI has not yet run for this update; no local PostgreSQL runtime execution is claimed. Independent review remains required before acceptance.
+- A3 remains blocked: no external append-only audit provider or independently controlled execution-hold authority has been selected or wired. No local SQLite/file substitute will be represented as an independent provider.
