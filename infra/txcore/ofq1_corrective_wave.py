@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Allowlisted OFQ-1 corrective wave.
 
-The executable CLI is intentionally fail-closed until an independently
-reviewed F-02 live-target attestor and B-03 execution/audit authority exist.
-The transaction function is exercised only through the test-only proof issuer
-against disposable socket-only PostgreSQL clusters.
+The module CLI remains fail-closed. The provider-neutral local Ubuntu agent
+may invoke the transaction function only as root, using its own registered
+target configuration and the exact PostgreSQL connection it owns. The
+test-only proof issuer remains limited to disposable socket-only CI clusters.
+Stage/production and operational use remain blocked pending independent review
+and B-01/B-02/B-03 acceptance.
 """
 from __future__ import annotations
 
