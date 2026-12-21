@@ -1,0 +1,4 @@
+DDL string       : CREATE UNIQUE INDEX uq_actor_context_keys_single_active ON app.actor_context_keys (enabled) WHERE enabled AND retired_at IS NULL
+sha256(DDL)      : 7bc86359f1ec96f3dbafa314bde5ea5c09dd43face8d81f4746cfaf911160f61
+SQL routine const: 7bc86359f1ec96f3dbafa314bde5ea5c09dd43face8d81f4746cfaf911160f61
+PARITY: MATCH

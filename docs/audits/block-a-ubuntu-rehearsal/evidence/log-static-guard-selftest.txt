@@ -1,0 +1,25 @@
+SELFTEST-GUARD PASS [hostile: empty path]: deletion refused, nothing deleted
+SELFTEST-GUARD PASS [hostile: relative name not in manifest]: deletion refused, nothing deleted
+SELFTEST-GUARD PASS [hostile: absolute path outside run root]: deletion refused, nothing deleted
+SELFTEST-GUARD PASS [hostile: traversal escape]: deletion refused, nothing deleted
+SELFTEST-GUARD PASS [decoy outside run root untouched]
+SELFTEST-GUARD PASS [hostile: tampered manifest run_id]: deletion refused, nothing deleted
+SELFTEST-GUARD PASS [hostile: manifest missing]: deletion refused, nothing deleted
+SELFTEST-GUARD PASS [hostile: run root absent]: deletion refused, nothing deleted
+SELFTEST-GUARD PASS [hostile: existing datadir owned by ANOTHER run]: deletion refused, nothing deleted
+SELFTEST-GUARD PASS [foreign datadir left intact]
+SELFTEST-GUARD PASS [hostile: datadir without ownership record]: deletion refused, nothing deleted
+SELFTEST-GUARD PASS [owned datadir deleted with proof]
+SELFTEST-GUARD PASS [own run root destroyed via guard]
+SELFTEST-GUARD: ALL CASES REFUSED/PROVEN CORRECTLY
+[provision-tac-tool] result=FAILED stage=delivery-restore reason=ValueError
+W-2.1.1b static selftest: PASS (probe, 0600, recovery, restore, lock, cleanup)
+OFQ-1 bootstrap and Model B routine static guards: PASS
+TAC09 selftest=PASS cases=3
+.......TAC09 status=NOT_PROVIDED category=keyring
+TAC09 status=NOT_PROVIDED category=artifacts
+......
+----------------------------------------------------------------------
+Ran 13 tests in 0.006s
+
+OK

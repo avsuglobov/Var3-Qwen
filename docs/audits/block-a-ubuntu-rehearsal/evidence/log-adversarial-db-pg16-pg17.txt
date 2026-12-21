@@ -1,0 +1,78 @@
+
+########## ADVERSARIAL SUITE ON POSTGRESQL 16 ##########
+[PASS] PG16-CAT1 :: owner=aiws_migrator prosecdef=True proconfig=['search_path=pg_catalog']
+[PASS] PG16-CAT2 :: runner EXECUTE withheld=True; PUBLIC EXECUTE absent=True
+[PASS] PG16-DEN1 :: expected 42501, got 42501 (0.0s) :: permission denied for function apply_ofq1_corrective_wave
+[PASS] PG16-DEN2 :: expected 42501, got 42501 (0.0s) :: permission denied for schema app
+[PASS] PG16-DEN3 :: expected 42501, got 42501 (0.0s) :: permission denied for table corrective_wave_journal
+[PASS] PG16-DEN4 :: expected 42501, got 42501 (0.0s) :: permission denied for table corrective_wave_journal
+[PASS] PG16-DEN5 :: expected 42501, got 42501 (0.0s) :: permission denied for schema app
+[PASS] PG16-DEN6 :: expected 42501, got 42501 (0.0s) :: permission denied to set role "aiws_migrator"
+[GRANT] PG16: temporary EXECUTE granted to ofq1_runner INSIDE disposable db='advq1a_16'
+[PASS] PG16-IDX1 :: expected P0001, got P0001 (0.0s) :: same-name TAC index has an unexpected or unsafe definition
+[PASS] PG16-IDX2 :: expected P0001, got P0001 (0.0s) :: same-name TAC index has an unexpected or unsafe definition
+[PASS] PG16-IDX3 :: expected P0001, got P0001 (0.0s) :: same-name TAC index has an unexpected or unsafe definition
+[PASS] PG16-JRN1 :: expected P0001, got P0001 (0.0s) :: journal/index state disagreement; manual reconciliation required
+[PASS] PG16-ADV1 :: hostile search_path+temp shadows: status=APPLIED active_key_count=1 (decoy temp table had 5 rows)
+[PASS] PG16-ADV2 :: expected 22023, got 22023 (0.0s) :: invalid OFQ-1 operation identity/evidence parameters
+[PASS] PG16-ADV3 :: expected 22023, got 22023 (0.0s) :: invalid OFQ-1 operation identity/evidence parameters
+[PASS] PG16-ADV4 :: expected 22P02, got 22P02 (0.0s) :: invalid input syntax for type uuid: "not-a-uuid"
+[PASS] PG16-ADV5 :: replay: first=ALREADY_APPLIED second=ALREADY_APPLIED journal_rows=1
+[PASS] PG16-ADV6 :: expected P0001, got P0001 (0.0s) :: index exists without matching journal evidence; manual reconciliation required
+[PASS] PG16-ADV11 :: expected 42501, got 42501 (0.0s) :: OFQ-1 runner role attributes or membership drift detected
+[PASS] PG16-ADV12 :: after drift revert: status=ALREADY_APPLIED
+[PASS] PG16-ADV7 :: expected 55P03, got 55P03 (5.0s) :: canceling statement due to lock timeout
+[GAP] PG16-GAP1 table-level ACL drift (GRANT SELECT on TAC table to runner) -> routine outcome: ALREADY_APPLIED :: server-side drift check does NOT inspect table-level relacl (finding F-01; drift-check job compensates weekly only)
+[GAP] PG16-GAP2 PUBLIC EXECUTE granted post-install -> routine outcome: ALREADY_APPLIED :: routine does not re-verify its own ACL at runtime (finding F-02)
+[PASS] PG16-RVK1 :: temporary EXECUTE revoked; has_function_privilege=False
+[PASS] PG16-RVK2 :: expected 42501, got 42501 (0.0s) :: permission denied for function apply_ofq1_corrective_wave
+[GRANT] PG16: temporary EXECUTE granted INSIDE disposable db='advq1b_16'
+[PASS] PG16-ADV9 :: connection loss mid-tx: index_absent=True journal_rows=0 (uncommitted DDL+journal rolled back after abrupt client death)
+[PASS] PG16-ADV10 :: re-run after uncertain outcome: status=APPLIED (deterministic reconciliation; no blind retry ambiguity)
+[GRANT] PG16: temporary EXECUTE granted INSIDE disposable db='advq1c_16'
+[PASS] PG16-ADV8 :: concurrent first application: statuses=['ALREADY_APPLIED', 'APPLIED'] journal_rows=1 (lock serializes; exactly one APPLIED)
+[PASS] PG16-RVK4 :: db3 temporary EXECUTE revoked; has_function_privilege=False
+[PASS] PG16-RVK3 :: db2 temporary EXECUTE revoked; has_function_privilege=False
+
+PG16 adversarial summary: 28 PASS / 0 FAIL
+
+
+########## ADVERSARIAL SUITE ON POSTGRESQL 17 ##########
+[PASS] PG17-CAT1 :: owner=aiws_migrator prosecdef=True proconfig=['search_path=pg_catalog']
+[PASS] PG17-CAT2 :: runner EXECUTE withheld=True; PUBLIC EXECUTE absent=True
+[PASS] PG17-DEN1 :: expected 42501, got 42501 (0.0s) :: permission denied for function apply_ofq1_corrective_wave
+[PASS] PG17-DEN2 :: expected 42501, got 42501 (0.0s) :: permission denied for schema app
+[PASS] PG17-DEN3 :: expected 42501, got 42501 (0.0s) :: permission denied for table corrective_wave_journal
+[PASS] PG17-DEN4 :: expected 42501, got 42501 (0.0s) :: permission denied for table corrective_wave_journal
+[PASS] PG17-DEN5 :: expected 42501, got 42501 (0.0s) :: permission denied for schema app
+[PASS] PG17-DEN6 :: expected 42501, got 42501 (0.0s) :: permission denied to set role "aiws_migrator"
+[GRANT] PG17: temporary EXECUTE granted to ofq1_runner INSIDE disposable db='advq1a_17'
+[PASS] PG17-IDX1 :: expected P0001, got P0001 (0.0s) :: same-name TAC index has an unexpected or unsafe definition
+[PASS] PG17-IDX2 :: expected P0001, got P0001 (0.0s) :: same-name TAC index has an unexpected or unsafe definition
+[PASS] PG17-IDX3 :: expected P0001, got P0001 (0.0s) :: same-name TAC index has an unexpected or unsafe definition
+[PASS] PG17-JRN1 :: expected P0001, got P0001 (0.0s) :: journal/index state disagreement; manual reconciliation required
+[PASS] PG17-ADV1 :: hostile search_path+temp shadows: status=APPLIED active_key_count=1 (decoy temp table had 5 rows)
+[PASS] PG17-ADV2 :: expected 22023, got 22023 (0.0s) :: invalid OFQ-1 operation identity/evidence parameters
+[PASS] PG17-ADV3 :: expected 22023, got 22023 (0.0s) :: invalid OFQ-1 operation identity/evidence parameters
+[PASS] PG17-ADV4 :: expected 22P02, got 22P02 (0.0s) :: invalid input syntax for type uuid: "not-a-uuid"
+[PASS] PG17-ADV5 :: replay: first=ALREADY_APPLIED second=ALREADY_APPLIED journal_rows=1
+[PASS] PG17-ADV6 :: expected P0001, got P0001 (0.0s) :: index exists without matching journal evidence; manual reconciliation required
+[PASS] PG17-ADV11 :: expected 42501, got 42501 (0.0s) :: OFQ-1 runner role attributes or membership drift detected
+[PASS] PG17-ADV12 :: after drift revert: status=ALREADY_APPLIED
+[PASS] PG17-ADV7 :: expected 55P03, got 55P03 (5.0s) :: canceling statement due to lock timeout
+[GAP] PG17-GAP1 table-level ACL drift (GRANT SELECT on TAC table to runner) -> routine outcome: ALREADY_APPLIED :: server-side drift check does NOT inspect table-level relacl (finding F-01; drift-check job compensates weekly only)
+[GAP] PG17-GAP2 PUBLIC EXECUTE granted post-install -> routine outcome: ALREADY_APPLIED :: routine does not re-verify its own ACL at runtime (finding F-02)
+[PASS] PG17-RVK1 :: temporary EXECUTE revoked; has_function_privilege=False
+[PASS] PG17-RVK2 :: expected 42501, got 42501 (0.0s) :: permission denied for function apply_ofq1_corrective_wave
+[GRANT] PG17: temporary EXECUTE granted INSIDE disposable db='advq1b_17'
+[PASS] PG17-ADV9 :: connection loss mid-tx: index_absent=True journal_rows=0 (uncommitted DDL+journal rolled back after abrupt client death)
+[PASS] PG17-ADV10 :: re-run after uncertain outcome: status=APPLIED (deterministic reconciliation; no blind retry ambiguity)
+[GRANT] PG17: temporary EXECUTE granted INSIDE disposable db='advq1c_17'
+[PASS] PG17-ADV8 :: concurrent first application: statuses=['ALREADY_APPLIED', 'APPLIED'] journal_rows=1 (lock serializes; exactly one APPLIED)
+[PASS] PG17-RVK4 :: db3 temporary EXECUTE revoked; has_function_privilege=False
+[PASS] PG17-RVK3 :: db2 temporary EXECUTE revoked; has_function_privilege=False
+
+PG17 adversarial summary: 28 PASS / 0 FAIL
+
+
+TOTAL: 56 PASS / 0 FAIL across PG16+PG17

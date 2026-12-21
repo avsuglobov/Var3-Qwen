@@ -1,0 +1,99 @@
+=========== B4: attestor scenarios (synthetic data only) ===========
+--- S1 normal (valid enrolled dev target, TLS PG up) ---
+Traceback (most recent call last):
+  File "/home/z/my-project/var3q/infra/txcore/ofq1_local_attestor.py", line 117, in <module>
+    if __name__=="__main__": raise SystemExit(main())
+                                              ^^^^^^
+  File "/home/z/my-project/var3q/infra/txcore/ofq1_local_attestor.py", line 113, in main
+    try: result=run_target(a.target,a.config,a.state,a.key,a.incarnation)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/z/my-project/var3q/infra/txcore/ofq1_local_attestor.py", line 86, in run_target
+    if not conn.info.ssl_in_use: raise WaveError("PostgreSQL TLS is mandatory")
+           ^^^^^^^^^^^^^^^^^^^^
+AttributeError: 'ConnectionInfo' object has no attribute 'ssl_in_use' (exit=1)
+S1-exit=1
+--- S2 non-root execution ---
+STOP: WaveError: root privileges required (exit=2)
+--- S3 missing key ---
+STOP: FileNotFoundError: [Errno 2] No such file or directory: '/tmp/attestor-rh/etc/absent.key' (exit=2)
+--- S4 corrupted key (16 bytes) ---
+STOP: WaveError: attestor HMAC key must be exactly 32 random bytes (exit=2)
+--- S5 world-readable key (mode 0644) ---
+STOP: WaveError: file must be root-owned regular file mode 0600 or stricter: /tmp/attestor-rh/etc/loose.key (exit=2)
+--- S6 unenrolled target ---
+STOP: WaveError: target is not enrolled (exit=2)
+--- S7 production environment target ---
+STOP: WaveError: stage/prod targets are fail-closed (exit=2)
+--- S8 invalid registry JSON ---
+STOP: WaveError: invalid target registry JSON (exit=2)
+--- S9 DSN without verify-full ---
+STOP: WaveError: registered DSN host must match TLS server name and enforce sslmode=verify-full (exit=2)
+--- S10 DSN without sslrootcert ---
+STOP: WaveError: direct TCP TLS and an explicit owner-controlled sslrootcert are mandatory (exit=2)
+--- S11 unreachable PostgreSQL (wrong port) ---
+STOP: OperationalError: connection failed: connection to server at "127.0.0.1", port 9 failed: Connection refused
+        Is the server running on that host and accepting TCP/IP connections?
+Multiple connection attempts failed. All failures were:
+- host: 'localhost', port: '9', hostaddr: '::1': connection failed: connection to server at "::1", port 9 failed: Connection refused
+        Is the server running on that host and accepting TCP/IP connections?
+- host: 'localhost', port: '9', hostaddr: '127.0.0.1': connection failed: connection to server at "127.0.0.1", port 9 failed: Connection refused
+        Is the server running on that host and accepting TCP/IP connections? (exit=2)
+--- S12 invalid incarnation ---
+STOP: WaveError: host enrollment incarnation is invalid (exit=2)
+--- S13 corrupted challenge state (recovery) ---
+STOP: DatabaseError: file is not a database (exit=2)
+--- S14 SIGKILL mid-run, then deterministic rerun ---
+Traceback (most recent call last):
+  File "/home/z/my-project/var3q/infra/txcore/ofq1_local_attestor.py", line 117, in <module>
+    if __name__=="__main__": raise SystemExit(main())
+                                              ^^^^^^
+  File "/home/z/my-project/var3q/infra/txcore/ofq1_local_attestor.py", line 113, in main
+    try: result=run_target(a.target,a.config,a.state,a.key,a.incarnation)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/z/my-project/var3q/infra/txcore/ofq1_local_attestor.py", line 86, in run_target
+    if not conn.info.ssl_in_use: raise WaveError("PostgreSQL TLS is mandatory")
+           ^^^^^^^^^^^^^^^^^^^^
+AttributeError: 'ConnectionInfo' object has no attribute 'ssl_in_use'
+killed-rerun: exit=1
+Traceback (most recent call last):
+  File "/home/z/my-project/var3q/infra/txcore/ofq1_local_attestor.py", line 117, in <module>
+    if __name__=="__main__": raise SystemExit(main())
+                                              ^^^^^^
+  File "/home/z/my-project/var3q/infra/txcore/ofq1_local_attestor.py", line 113, in main
+    try: result=run_target(a.target,a.config,a.state,a.key,a.incarnation)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/z/my-project/var3q/infra/txcore/ofq1_local_attestor.py", line 86, in run_target
+    if not conn.info.ssl_in_use: raise WaveError("PostgreSQL TLS is mandatory")
+           ^^^^^^^^^^^^^^^^^^^^
+AttributeError: 'ConnectionInfo' object has no attribute 'ssl_in_use' (exit=1)
+--- S15 wrong enrolled server address ---
+Traceback (most recent call last):
+  File "/home/z/my-project/var3q/infra/txcore/ofq1_local_attestor.py", line 117, in <module>
+    if __name__=="__main__": raise SystemExit(main())
+                                              ^^^^^^
+  File "/home/z/my-project/var3q/infra/txcore/ofq1_local_attestor.py", line 113, in main
+    try: result=run_target(a.target,a.config,a.state,a.key,a.incarnation)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/z/my-project/var3q/infra/txcore/ofq1_local_attestor.py", line 86, in run_target
+    if not conn.info.ssl_in_use: raise WaveError("PostgreSQL TLS is mandatory")
+           ^^^^^^^^^^^^^^^^^^^^
+AttributeError: 'ConnectionInfo' object has no attribute 'ssl_in_use' (exit=1)
+--- S16 wrong enrolled login role ---
+Traceback (most recent call last):
+  File "/home/z/my-project/var3q/infra/txcore/ofq1_local_attestor.py", line 117, in <module>
+    if __name__=="__main__": raise SystemExit(main())
+                                              ^^^^^^
+  File "/home/z/my-project/var3q/infra/txcore/ofq1_local_attestor.py", line 113, in main
+    try: result=run_target(a.target,a.config,a.state,a.key,a.incarnation)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/z/my-project/var3q/infra/txcore/ofq1_local_attestor.py", line 86, in run_target
+    if not conn.info.ssl_in_use: raise WaveError("PostgreSQL TLS is mandatory")
+           ^^^^^^^^^^^^^^^^^^^^
+AttributeError: 'ConnectionInfo' object has no attribute 'ssl_in_use' (exit=1)
+--- S17 TLS mismatch: connect without TLS to the TLS-enabled server ---
+STOP: WaveError: registered DSN host must match TLS server name and enforce sslmode=verify-full (exit=2)
+
+=== final state: challenge db rows (one-use challenges) ===
+challenges recorded: 4; consumed flags: [1, 1, 1, 1]
+=== B5: evidence that var3_dev was NEVER mutated ===
+non-system tables in var3_dev: 0 (expected 0 - no DDL ever executed)
