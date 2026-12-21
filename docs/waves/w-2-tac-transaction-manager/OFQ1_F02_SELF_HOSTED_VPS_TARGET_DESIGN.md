@@ -66,3 +66,25 @@ Before F-02 closure:
 ## 6. Scope and operational boundary
 
 This design does not provision a VPS, open network ports, install PostgreSQL, alter firewall/TLS certificates, create database roles, execute SQL/DDL or access staging/production. Those operations require a separate target-specific operational authorization. Until implementation and review evidence exists, F-02 remains HIGH/OPEN and any W-2 runner requiring target attestation remains fail-closed.
+## 7. Local Ubuntu Server reference implementation
+
+A provider-neutral first implementation is added in `infra/txcore/ofq1_local_attestor.py`:
+- accepts an enrolled target ID only; no caller-provided DSN or connection;
+- requires root-owned mode-0600 registry, DSN, HMAC key and host-incarnation files;
+- connects directly over PostgreSQL TLS with `sslmode=verify-full`, checks database, login role, server address and PG16/17;
+- opens and retains the exact connection through challenge observation, OFQ-1 execution and post-commit verification;
+- uses a durable SQLite challenge ledger (WAL, synchronous FULL) and content-addresses the registry revision;
+- records a hash of `/etc/machine-id` plus an owner-generated host enrollment incarnation;
+- refuses stage/prod. The initial systemd unit is a hardened one-shot example; it is not enabled automatically.
+
+The registry example is `infra/txcore/examples/ofq1-target-registry.example.json`. The unit is `infra/txcore/systemd/var3-ofq1-attestor.service`.
+
+### Ubuntu host provisioning contract
+
+Install the repository under `/opt/var3-qwen`. Create `/etc/var3-qwen` as root-owned 0750 and `/var/lib/var3-qwen` as root-owned 0700. Provision registry and DSN files under `/etc/var3-qwen` with mode 0600; create a 32-byte random HMAC key at `ofq1-attestor.key` (0600) and a fresh random UUID in `host-incarnation` (0600). Configure PostgreSQL with a direct TCP endpoint and a server certificate whose SAN matches the DSN hostname; do not use transaction-pooling proxies. Adapt the sample target, database role and paths before invoking the unit manually. The repository does not create roles, alter PostgreSQL TLS settings, open firewall ports, or enable the service.
+
+### Limits
+
+This is an owner-controlled local host trust anchor, not provider-issued resource identity. It does not protect against a malicious root administrator, compromised kernel, cloned whole-host image or compromised PostgreSQL superuser. HMAC evidence is locally verifiable only by custody of the root-only key. A host clone/restore must be quarantined and re-enrolled. The local agent has not yet been installed or exercised on the user's Ubuntu Server.
+
+**F-02 remains HIGH/OPEN** pending PG16/PG17 host-level negative integration tests, evidence for registry/key/state ownership and backup/restore handling, and independent PostgreSQL/platform-security review. B-01/B-02/B-03 and operational F-06 acceptance are not implied.
