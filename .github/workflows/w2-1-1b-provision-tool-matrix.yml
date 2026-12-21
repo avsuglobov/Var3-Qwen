@@ -5,7 +5,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main, "implementation/**"]
+    branches: [main, "implementation/**", "architecture/**"]
     paths:
       - "infra/txcore/**"
       - ".github/workflows/w2-1-1b-provision-tool-matrix.yml"
