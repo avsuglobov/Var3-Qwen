@@ -343,3 +343,16 @@ Submitted on this branch:
 - Therefore the new PG16/PG17 ACL-drift integration cases are **NOT YET VERIFIED**. No PASS is claimed for them until the matrix jobs complete and their logs are inspected.
 
 No W-1 migration, accepted W-2.1.1a adapter, schema, live database, staging/production target, credential, runner EXECUTE grant or deployment was changed. PR #121 remains open and unmerged.
+
+
+## 17. Runtime relation/schema ACL drift — exact CI verification — 2026-12-21
+
+The pending status in Section 16 is superseded by the completed exact-code verification below.
+
+- Tested code commit: `866950e835ee4f5edbd42fe283d9b00851719ed2`.
+- PR workflow `50796976888` (W-2.1.1b provisioning tool matrix, PG16/PG17): **SUCCESS**, all 5 jobs succeeded. The PG16 and PG17 job logs were inspected individually.
+- In both PostgreSQL majors, the logs explicitly show PASS for rejection of target-table table-level ACL drift, journal table-level ACL drift, and `ops` schema CREATE privilege drift; each rejection returned SQLSTATE `42501`. The suite also confirms these denials leave no index or journal mutation. Existing column-level ACL, hostile search_path/temp shadow-table, atomic rollback, routine EXECUTE revocation and no-adoption checks passed in the same run.
+- The general CI workflow `50796976877`, W-2.1.1a adapter matrix `50796977030`, TAC-09/index-validator workflow `50796976891`, external-audit recovery `50796976950`, Transactional Core security drift check `50796976866`, OFQ-1 Phase 0 `50796976854`, authenticated audit cursor `50796977002`, FOUND ACK recovery/orchestration workflows `50796976884`, `50796977041`, `50796977065` all completed **SUCCESS** on the PR workflow set for this code commit. The push-triggered provisioning matrix `50796967391` also completed **SUCCESS**.
+- The current documentation-only commit at the time of this update is `723350b07aed9840c2ef20423aed5564f0297383`; the above code tests ran against `866950e835ee4f5edbd42fe283d9b00851719ed2`. Do not describe the docs-only HEAD itself as having undergone a new code test run.
+
+This closes the newly added relation/schema ACL-drift regression verification on disposable PostgreSQL 16 and 17 only. It does **not** close Block A or authorize operational execution: independent security review, Ubuntu Server rehearsal, external append-only/WORM audit provider, independently controlled production hold, and server-side authorization/permit/audit/hold composition remain outstanding. Runner EXECUTE remains withheld; critical operations remain DENY-BY-DEFAULT / DISABLED. No staging/production access, secrets, deployment, live DDL or merge was performed.
