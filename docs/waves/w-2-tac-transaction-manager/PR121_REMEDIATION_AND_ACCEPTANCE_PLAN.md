@@ -327,3 +327,26 @@ This section supersedes earlier status statements in this file that say “do no
 - Never modify `docs/owner/` as part of this reconciliation.
 - Ordinary SaaS development and W-3.1 may proceed under the accepted fast-track policy.
 
+
+
+## 21. Final scope reconciliation — 2026-12-21
+
+This addendum closes the remaining *scope/wording* decisions without claiming evidence that has not been inspected. It supersedes any earlier wording that treats the deferred evidence items as undifferentiated merge blockers.
+
+### Ubuntu Server / F-02 evidence
+
+- The owner-provided Ubuntu Server startup is acknowledged as supplied evidence; it is not “NOT RUN”. The associated evidence package inventory identifies `UBUNTU_INSTALL_REHEARSAL.md`, `UBUNTU_SERVER_ENVIRONMENT.md`, `evidence/log-attestor-rehearsal.txt` and `evidence/log-systemd-and-drift-notes.txt` among its materials.
+- The original archive is identified by SHA-256 `79326ef04ede94eecff04088a826f5c0a184edb26a9725a8e99af841a4998d37`. Its binary archive is not present in the PR branch at this reconciliation, and the individual log contents have not been independently mapped here to each F-02 checklist assertion. Therefore the only demonstrated status recorded from the currently inspectable evidence is **Ubuntu Server startup reported**; do not infer full attestor acceptance.
+- Keep the precise residual status: **FULL F-02 REHEARSAL ACCEPTANCE NOT ESTABLISHED**. Remaining evidence is limited to the specific attestor assertions not yet evidenced in the inspectable record: target/cluster identity binding, TLS identity on the same live connection, challenge one-use/replay behavior, and service restart/reboot plus safe STOP behavior. No server restart or already-reported startup step is to be repeated merely to recreate evidence. This evidence gap is not a blocker to ordinary SaaS merge while the critical mutation path remains disabled; it remains a hard gate to critical-operation enablement.
+
+### Block D / TAC-09 evidence provenance
+
+- **D0 scanner hardening and manifest parser implementation/tests:** implemented; applicable scanner checks are included in the code-HEAD CI evidence.
+- **D1 real workflow-to-manifest provenance:** explicitly **DEFERRED OUT OF PR #121 ACCEPTANCE SCOPE**. The separate PG16/PG17, E2E and build workflow artifacts are not yet bound into a single verified real-run manifest; argv/env/keyring provenance remains `NOT_VERIFIED`; parent-directory trust policy remains an explicit limitation.
+- The scanner must remain fail-closed. No “real-artifact provenance verified”, “full TAC-09 evidence acceptance”, or equivalent claim is permitted. Deferred D1 must be completed in a separately scoped evidence/provenance follow-up before relying on TAC-09 as proof of complete CI artifact coverage. This bounded deferral is not a blocker to ordinary SaaS merge because no scanner bypass or false-clean fallback is accepted; it does not relax any critical-operation gate.
+
+### Ordinary SaaS merge disposition
+
+The only remaining ordinary-SaaS merge conditions are: applicable required checks complete successfully for the final PR HEAD; no unresolved Critical/High finding in ordinary-SaaS-reachable code; Model B and the critical OFQ-1 path remain fail-closed; W-1/W-2.1.1c contracts remain intact; documentation matches evidence; and explicit owner merge acceptance. External WORM/hold Phase 1, full F-02 operational rehearsal, and deferred D1 real-artifact provenance are not ordinary-SaaS merge gates under the accepted fast-track policy. They remain gates for their respective critical-operation/evidence claims.
+
+No code, SQL, workflow, role, credential, target enrollment, staging/production resource, deployment or operational permission is changed by this addendum. PR #121 remains open and unmerged.
