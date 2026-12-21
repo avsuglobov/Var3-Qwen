@@ -230,3 +230,12 @@ This section supersedes earlier progress snapshots in this file where their stat
 The tests run only in the existing uniquely identified disposable PostgreSQL matrix databases. They do not grant operational runner EXECUTE, touch staging/production, or authorize deployment. Exact push workflow: `50774608423` (W-2.1.1b PG16/PG17 provisioning matrix), initially QUEUED at submission. No PASS is claimed until it completes successfully and its PG16/PG17 logs/artifacts are inspected.
 
 **Block A disposition:** A0 and the A1/A2 code baselines are implemented; A3 Phase 0 contract baseline is implemented. A1/A2 latest adversarial verification is pending. A3 external trust infrastructure and A4 independent review/Ubuntu rehearsal remain explicit BLOCKED external acceptance gates. Do not mark the entire Block A CLOSED, do not grant EXECUTE, do not enable critical operations, and do not merge PR #121 on the basis of CI alone.
+
+
+### Expanded A1/A2 test correction — 2026-12-21
+
+The first expanded PG16/PG17 run `50774608423` passed the hostile search_path/temp-table test, malformed target identity rejection and lock-timeout test, but exposed a test-order defect in the atomic rollback case: the rollback injection ran after the routine had already created the index, so the routine correctly stopped at the existing-index/journal mismatch guard (`P0001`) before reaching the injected journal constraint. The test did not demonstrate the intended DDL+journal atomic rollback.
+
+Corrected by moving the forced journal-failure scenario before the first successful operation. The test now creates a NOT VALID check constraint that rejects new SUCCEEDED journal rows, invokes the routine while the target index is still absent, expects SQLSTATE `23514`, and verifies that the attempted index creation was rolled back and no journal row was written. The constraint is then removed before the normal APPLIED/ALREADY_APPLIED tests.
+
+Correction commit: `74ffac63afb59897188262bd27492bf701fe65ce`. New PG16/PG17 workflow run: `50774850958`, QUEUED at this documentation update. The earlier failed run is retained as historical evidence; it is not counted as a pass. Block A1/A2 expanded verification remains pending until the corrected run completes successfully.
