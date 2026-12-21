@@ -64,7 +64,7 @@ class Tac09Tests(unittest.TestCase):
         with self.assertRaisesRegex(audit.AuditError,"required-category-missing"): audit._load_manifest(manifest)
     def test_manifest_rejects_path_escape(self):
         p=self.artifact("outside",b"clean")
-        payload={"schema_version":1,"run_id":"123","run_attempt":1,"run_root":str(self.root/"sub"),
+        payload={"schema_version":1,"run_id":os.environ.get("GITHUB_RUN_ID", "123"),"run_attempt":1,"run_root":str(self.root/"sub"),
                  "artifacts":[{"category":"workflow_logs","path":str(p),"sha256":"0"*64,"size_bytes":5,"owner_uid":os.getuid()}],
                  "source_status":{"argv":"NOT_VERIFIED","env":"NOT_VERIFIED","keyring":"NOT_VERIFIED"}}
         sub=self.root/"sub"; sub.mkdir()

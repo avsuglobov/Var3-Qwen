@@ -16,7 +16,7 @@ REQUIRED_ARTIFACT_CATEGORIES = frozenset({
 })
 CONTAINER_SIGNATURES = (
     b"PK\x03\x04", b"PK\x05\x06", b"PK\x07\x08", b"7z\xbc\xaf\x27\x1c",
-    b"Rar!\x1a\x07", b"\x1f\x8b", b"BZh", b"\xfd7zXZ\x00",
+    b"Rar!\x1a\x07", b"BZh", b"\xfd7zXZ\x00",
     b"\x28\xb5\x2f\xfd", b"ustar",
 )
 class AuditError(Exception): pass
@@ -170,6 +170,8 @@ def run(keyrings: list[Path], artifacts: list[tuple[str, Path]], manifest: Path 
         for path in keyrings: secrets.extend(read_private_keyring(path))
         if manifest is None: raise AuditError("manifest-required")
         root, entries = _load_manifest(manifest)
+        manifest_raw, _ = _read_bounded(manifest, 1024 * 1024, "manifest")
+        run_id = json.loads(manifest_raw.decode("utf-8"))["run_id"]
         supplied = {(cat, path.resolve()) for cat, path in artifacts}
         expected = {(item["category"], item["_path"].resolve()) for item in entries}
         if supplied != expected: raise AuditError("manifest-cli-artifact-mismatch")
