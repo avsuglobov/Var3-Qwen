@@ -222,3 +222,21 @@ if z: z.close()
 for f in sorted(OUT.glob("aiws-audit-*.zip")):
     print(f"{f.name}: {f.stat().st_size / 1e6:.1f} МБ")
 print("post завершён")
+
+# CI gate: отчёт не должен маскировать найденные дефекты зелёным exit code.
+# По умолчанию блокируем критичные и важные находки; мелочь остаётся информационной.
+import os
+import sys
+
+fail_on = {
+    item.strip().lower()
+    for item in os.environ.get("AUDIT_FAIL_ON", "критично,важно").split(",")
+    if item.strip()
+}
+blocking = {severity: len(items) for severity, items in groups.items() if severity in fail_on and items}
+if blocking:
+    summary = ", ".join(f"{severity}: {count} снимков" for severity, count in blocking.items())
+    print(f"ОШИБКА: UI-аудит обнаружил блокирующие находки ({summary}).", file=sys.stderr)
+    sys.exit(1)
+print("CI gate: блокирующих находок нет.")
+
