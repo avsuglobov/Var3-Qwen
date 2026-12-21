@@ -336,6 +336,10 @@ def main() -> int:
             "current_user <> 'aiws_migrator'",
             "REVOKE ALL ON FUNCTION",
             "runner EXECUTE must remain withheld",
+            "coalesce(min(am.amname::text), '')",
+            "coalesce(min(opc.opcname::text), '')",
+            "v_index_access_method IS NOT DISTINCT FROM 'btree'",
+            "v_index_opclass IS NOT DISTINCT FROM 'bool_ops'",
         )
         if any(token not in routine for token in required):
             raise SystemExit("OFQ-1 routine missing a required Model B fail-closed guard")
