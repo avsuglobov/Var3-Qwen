@@ -136,3 +136,17 @@ The project owner accepted a hybrid architecture. The controlling design is `doc
 - The PostgreSQL SECURITY DEFINER routine continues to have EXECUTE withheld from PUBLIC and `ofq1_runner`.
 - This is an accepted architecture direction, not implementation acceptance. Block A, F-02 and F-06 remain OPEN pending code, exact-head CI, independent review and required host rehearsal.
 
+
+
+## 8. Hybrid trust-boundary implementation inventory — 2026-12-21
+
+Existing code-level contracts have been reviewed and mapped to the accepted architecture:
+
+- `ofq1_trust_contracts.py` defines typed interfaces for target attestation, one-time approval, external audit acknowledgements, execution hold, trusted key lookup, atomic nonce reservation and journal verification. Missing production trust services have deny-by-default adapters.
+- `ofq1_audit_provider_recovery.py`, `ofq1_audit_cursor.py`, and the FOUND ACK recovery/orchestration modules define signed acknowledgement, sequence continuity and uncertain-outcome recovery contracts.
+- `ofq1_execution_gate.py` is a pure fail-closed lifecycle state machine with adversarial unit tests. It is not a network adapter, durable hold service or integrated executor.
+- These contracts are not yet composed into a production execution path; no concrete external audit provider is selected or configured. The PostgreSQL SECURITY DEFINER installer still withholds EXECUTE from PUBLIC and `ofq1_runner`.
+
+Architecture alignment: authorization/policy and the execution gate remain Var3-Qwen components; critical-operation audit is a pluggable external dependency. Ordinary SaaS operation must not require this provider. Critical administrative operations remain disabled until external audit, the internal gate, the reviewed database boundary and exact-head acceptance are integrated.
+
+This is a code inventory, not a test-pass or acceptance claim.
