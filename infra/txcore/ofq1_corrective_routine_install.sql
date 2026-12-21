@@ -108,6 +108,9 @@ DECLARE
     v_prior_found boolean;
     v_started timestamptz;
     v_expected_checksum constant text := '7bc86359f1ec96f3dbafa314bde5ea5c09dd43face8d81f4746cfaf911160f61';
+    v_routine_owner text;
+    v_routine_security_definer boolean;
+    v_routine_config text[];
 BEGIN
     -- Model B identity: the authenticated login remains visible as
     -- session_user while current_user is the SECURITY DEFINER owner.
@@ -133,6 +136,39 @@ BEGIN
         WHERE r.rolname = session_user
     ) THEN
         RAISE EXCEPTION 'OFQ-1 runner role attributes or membership drift detected'
+            USING ERRCODE = '42501';
+    END IF;
+
+    -- Revalidate this function's own ACL and security attributes on every call.
+    -- Installation-time REVOKE is not sufficient: later GRANT/ALTER drift must
+    -- fail closed before the privileged body performs any read or mutation.
+    SELECT pg_catalog.pg_get_userbyid(p.proowner), p.prosecdef, p.proconfig
+    INTO v_routine_owner, v_routine_security_definer, v_routine_config
+    FROM pg_catalog.pg_proc p
+    WHERE p.oid = pg_catalog.to_regprocedure(
+        'ops.apply_ofq1_corrective_wave(text,uuid,text)'
+    );
+
+    IF v_routine_owner IS DISTINCT FROM 'aiws_migrator'
+       OR v_routine_security_definer IS DISTINCT FROM TRUE
+       OR NOT ('search_path=pg_catalog' = ANY(coalesce(v_routine_config, ARRAY[]::text[])))
+       OR EXISTS (
+           SELECT 1
+           FROM pg_catalog.pg_proc p
+           CROSS JOIN LATERAL pg_catalog.aclexplode(
+               coalesce(p.proacl, pg_catalog.acldefault('f', p.proowner))
+           ) acl
+           WHERE p.oid = pg_catalog.to_regprocedure(
+               'ops.apply_ofq1_corrective_wave(text,uuid,text)'
+           )
+             AND (acl.grantee NOT IN (
+                      p.proowner,
+                      (SELECT oid FROM pg_catalog.pg_roles WHERE rolname = 'ofq1_runner')
+                  )
+                  OR acl.privilege_type <> 'EXECUTE'
+                  OR acl.is_grantable)
+       ) THEN
+        RAISE EXCEPTION 'OFQ-1 routine owner/ACL/SECURITY DEFINER/search_path drift detected'
             USING ERRCODE = '42501';
     END IF;
 
