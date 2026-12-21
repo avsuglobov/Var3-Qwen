@@ -181,10 +181,12 @@ BEGIN
         coalesce(min(pg_catalog.regexp_replace(
             pg_catalog.lower(pg_catalog.pg_get_expr(i.indpred, i.indrelid)),
             '[[:space:]()"]', '', 'g'
-        )), '')
+        )), ''),
+        coalesce(min(am.amname::text), ''),
+        coalesce(min(opc.opcname::text), '')
     INTO v_index_exists, v_index_valid, v_index_unique, v_index_ready,
          v_index_live, v_index_nkeys, v_index_nattrs, v_index_key_name,
-         v_index_predicate
+         v_index_predicate, v_index_access_method, v_index_opclass
     FROM pg_catalog.pg_index i
     JOIN pg_catalog.pg_class idx ON idx.oid = i.indexrelid
     JOIN pg_catalog.pg_class tbl ON tbl.oid = i.indrelid
@@ -201,8 +203,8 @@ BEGIN
         AND v_index_nkeys = 1 AND v_index_nattrs = 1
         AND v_index_key_name = 'enabled'
         AND v_index_predicate = 'enabledandretired_atisnull'
-        AND v_index_access_method = 'btree'
-        AND v_index_opclass = 'bool_ops'
+        AND v_index_access_method IS NOT DISTINCT FROM 'btree'
+        AND v_index_opclass IS NOT DISTINCT FROM 'bool_ops'
     ) THEN
         RAISE EXCEPTION 'same-name TAC index has an unexpected or unsafe definition';
     END IF;
