@@ -41,6 +41,8 @@ def _private_parent(path: Path) -> None:
         raise RotationError("keyring parent must be a real directory")
     if st.st_uid != os.getuid() or stat.S_IMODE(st.st_mode) & 0o077:
         raise RotationError("keyring parent must be owned and private (0700)")
+    if os.path.realpath(path.parent) != os.path.abspath(path.parent):
+        raise RotationError("keyring path must not traverse symlinked directories")
 
 
 def _read_records(path: Path, env: str, allow_two: bool = False) -> list[dict]:
@@ -164,6 +166,9 @@ def recover_rotation(dsn: str, path: Path, env: str) -> str:
     if len(records) != 2:
         raise RotationError("rotation stage must contain old and new keys")
     old, new = records
+    final_records = _read_records(path, env)
+    if final_records[0]["key_id"] not in (old["key_id"], new["key_id"]):
+        raise RotationError("published keyring does not match the protected rotation stage")
     with psycopg.connect(dsn) as conn:
         facts = _db_preflight(conn, env)
         active = _active_rows(conn)
@@ -178,10 +183,11 @@ def recover_rotation(dsn: str, path: Path, env: str) -> str:
     old_matches = bool(old_state and bytes(old_state[2]) == bytes.fromhex(old["secret"]) and int(old_state[3]) == old["max_ttl_seconds"])
     new_matches = bool(new_state and bytes(new_state[2]) == bytes.fromhex(new["secret"]) and int(new_state[3]) == new["max_ttl_seconds"])
     if len(active) == 1 and active[0][0] == new["key_id"] and old_state and not old_state[0] and old_state[1] is not None and new_state and new_state[0] and new_state[1] is None and old_matches and new_matches:
-        _atomic_write(path, [new])
+        if final_records[0]["key_id"] != new["key_id"]:
+            _atomic_write(path, [new])
         stage.unlink()
         return "published-committed-new-key"
-    if len(active) == 1 and active[0][0] == old["key_id"] and old_state and old_state[0] and old_state[1] is None and new_state is None and old_matches:
+    if len(active) == 1 and active[0][0] == old["key_id"] and old_state and old_state[0] and old_state[1] is None and new_state is None and old_matches and final_records[0]["key_id"] == old["key_id"]:
         stage.unlink()
         return "discarded-uncommitted-stage"
     raise RotationError("rotation stage and database state disagree; preserve stage and stop")
