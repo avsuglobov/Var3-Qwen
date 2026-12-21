@@ -205,12 +205,17 @@ def run_suite(dsn: str, label: str, run_id: str, root: Path, evidence: Path) -> 
             active = conn.execute(
                 "SELECT key_id FROM app.actor_context_keys WHERE enabled AND retired_at IS NULL"
             ).fetchall()
+        rows_by_id = {row[0]: row for row in rows}
+        old_row = rows_by_id.get(old_id)
+        new_row = rows_by_id.get(new_id)
         checks.check("rotation CLI commits retire-first switch with exactly one active key",
-                     result.returncode == 0 and len(active) == 1 and active[0][0] == new_id and len(rows) == 2
-                     and rows[0][1] is False and rows[0][2] is not None and rows[1][1] is True)
+                     result.returncode == 0 and len(active) == 1 and active[0][0] == new_id
+                     and old_row is not None and old_row[1] is False and old_row[2] is not None
+                     and new_row is not None and new_row[1] is True and new_row[2] is None)
         checks.check("published keyring contains only the new key and matches DB secret",
                      len(records) == 1 and records[0]["key_id"] == new_id
-                     and bytes.fromhex(records[0]["secret"]) == bytes(rows[1][3]))
+                     and new_row is not None
+                     and bytes.fromhex(records[0]["secret"]) == bytes(new_row[3]))
         checks.check("rotation CLI output contains safe identifiers and no secret material",
                      f"old_key_id={old_id}" in result.stdout and f"new_key_id={new_id}" in result.stdout
                      and "secret" not in (result.stdout + result.stderr).lower())
