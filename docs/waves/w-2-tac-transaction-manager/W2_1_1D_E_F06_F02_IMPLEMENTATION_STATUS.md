@@ -239,3 +239,44 @@ The first expanded PG16/PG17 run `50774608423` passed the hostile search_path/te
 Corrected by moving the forced journal-failure scenario before the first successful operation. The test now creates a NOT VALID check constraint that rejects new SUCCEEDED journal rows, invokes the routine while the target index is still absent, expects SQLSTATE `23514`, and verifies that the attempted index creation was rolled back and no journal row was written. The constraint is then removed before the normal APPLIED/ALREADY_APPLIED tests.
 
 Correction commit: `74ffac63afb59897188262bd27492bf701fe65ce`. New PG16/PG17 workflow run: `50774850958`, QUEUED at this documentation update. The earlier failed run is retained as historical evidence; it is not counted as a pass. Block A1/A2 expanded verification remains pending until the corrected run completes successfully.
+
+
+## 13. Ускоренный режим продолжения Block A — принято владельцем проекта, 2026-12-21
+
+Владелец проекта принял поэтапную стратегию: отсутствие внешней доверенной инфраструктуры не блокирует обычную SaaS-разработку, но остаётся безусловным запретом на включение критических операций.
+
+### Два режима эксплуатации
+
+**Режим 1 — обычные SaaS-функции (разработка и эксплуатация разрешены в рамках штатных security controls):**
+- tenant isolation, RBAC, API, подписки и учёт AI-потребления;
+- очереди, обычные административные сценарии, собственные модули и расширяемость;
+- эти сценарии не должны зависеть от внешнего критического audit provider.
+
+**Режим 2 — критическое исполнение (DENY-BY-DEFAULT / DISABLED):**
+- корректирующие DDL и вызов `ops.apply_ofq1_corrective_wave`;
+- любые действия, требующие внешнего INTENT ACK, одноразового permit, независимого hold и terminal ACK;
+- операционный `EXECUTE` остаётся отозванным у PUBLIC и `ofq1_runner`.
+
+Тестовые адаптеры audit/hold разрешены только как явно маркированные non-production fixtures для контрактных и интеграционных тестов. Они не могут считаться независимым WORM-аудитом или production execution-hold authority.
+
+### Подтверждение исправленного PG16/PG17 прогона
+
+Workflow [50774850958](https://github.com/avsuglobov/Var3-Qwen/actions/runs/50774850958) завершился SUCCESS. Все пять jobs завершились SUCCESS:
+- Static guards + delivery selftests;
+- Provisioning acceptance on PostgreSQL 16;
+- Regression: accepted W-2.1.1a DB guards;
+- Provisioning acceptance on PostgreSQL 17;
+- PB-49: PostgreSQL 16/17 scenario parity.
+
+Workflow проверял кодовый commit `74ffac63afb59897188262bd27492bf701fe65ce`. Ветка PR после документирующего commit остаётся на HEAD `cdd4c6b58a08c34cf9058375266b3e00ccdfe686`. Этот результат закрывает конкретный прогон исправленного набора A1/A2 на PG16/PG17; он не является независимым security review и не подтверждает подключение внешней доверенной инфраструктуры.
+
+### Текущий статус и ускоренный порядок
+
+- A0: COMPLETE.
+- A1/A2: implementation и расширенный PG16/PG17 workflow — PASS на указанном code commit; остаётся независимая проверка точного PR HEAD.
+- A3: Phase 0 contracts/state machine — реализованы; Phase 1 external provider/hold — BLOCKED до отдельного подключения. Это принятое инфраструктурное ограничение, а не повод останавливать обычную SaaS-разработку.
+- A4: code test harnesses расширены; независимый аудит и фактическая Ubuntu Server rehearsal ещё не выполнены. Глобальное принятие Block A пока невозможно.
+
+Дальнейшая работа ведётся без ожидания внешнего провайдера: (1) завершить оставшиеся локально проверяемые DEF-04/DEF-05/TAC-09 и evidence gaps; (2) подготовить единый пакет exact-head review; (3) передать его независимому аудитору; (4) отдельно запланировать Phase 1 provider/hold integration перед любым снятием запрета критического исполнения.
+
+Не объединять эти статусы: «код и CI готовы к независимой проверке» не означает «Block A принят» и не разрешает merge, выдачу EXECUTE, staging/production DDL или запуск критических операций.
