@@ -102,10 +102,10 @@ DECLARE
     v_index_nattrs smallint;
     v_index_key_name text;
     v_index_predicate text;
+    v_index_access_method text;
     v_prior record;
+    v_prior_found boolean;
     v_started timestamptz;
-    v_checksum constant text :=
-        'e5c25b8c2fbbd6a5a9a9e3b2bfb5f6e5f7c5e0b4b1f1c6f4a8f9d3e2c1b0a987';
     v_expected_checksum text;
 BEGIN
     -- Model B identity: the authenticated login remains visible as
@@ -192,14 +192,14 @@ BEGIN
       ON a.attrelid = tbl.oid AND a.attnum = i.indkey[0]
     JOIN pg_catalog.pg_am am ON am.oid = idx.relam
     WHERE ns.nspname = 'app' AND tbl.relname = 'actor_context_keys'
-      AND idx.relname = 'uq_actor_context_keys_single_active'
-      AND am.amname = 'btree';
+      AND idx.relname = 'uq_actor_context_keys_single_active';
 
     IF v_index_exists AND NOT (
         v_index_valid AND v_index_unique AND v_index_ready AND v_index_live
         AND v_index_nkeys = 1 AND v_index_nattrs = 1
         AND v_index_key_name = 'enabled'
         AND v_index_predicate = 'enabledandretired_atisnull'
+        AND v_index_access_method = 'btree'
     ) THEN
         RAISE EXCEPTION 'same-name TAC index has an unexpected or unsafe definition';
     END IF;
@@ -210,6 +210,7 @@ BEGIN
     WHERE target_identity = p_target_identity
       AND operation_id = 'OFQ1_TAC_SINGLE_ACTIVE_KEY'
       AND operation_version = '1';
+    v_prior_found := FOUND;
 
     v_expected_checksum := pg_catalog.encode(
         pg_catalog.sha256(pg_catalog.convert_to(
@@ -220,7 +221,8 @@ BEGIN
     );
 
     IF v_index_exists THEN
-        IF v_prior.checksum_algorithm IS DISTINCT FROM 'sha256'
+        IF NOT v_prior_found
+           OR v_prior.checksum_algorithm IS DISTINCT FROM 'sha256'
            OR v_prior.checksum IS DISTINCT FROM v_expected_checksum
            OR v_prior.outcome IS DISTINCT FROM 'SUCCEEDED' THEN
             RAISE EXCEPTION 'index exists without matching journal evidence; manual reconciliation required';
@@ -235,7 +237,7 @@ BEGIN
         );
     END IF;
 
-    IF v_prior.target_identity IS NOT NULL THEN
+    IF v_prior_found THEN
         RAISE EXCEPTION 'journal/index state disagreement; manual reconciliation required';
     END IF;
 
