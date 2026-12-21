@@ -36,8 +36,8 @@ Implementation stages:
   **Exit:** routine installation and PG16/PG17 adversarial execution tests pass; EXECUTE remains withheld until A3 is independently accepted.
 - **A2 — physical bootstrap:** make the separately versioned bootstrap create/verify the `ops` schema and journal with explicit owner, constraints, ACL and safe default privileges. Missing/drifted objects are a hard stop; no runner self-heal. Runner receives no direct journal mutation privileges. Bootstrap must reject execution by the operational runner and must not silently adopt pre-existing objects.  
   **Exit:** execute the exact checked-in bootstrap after the normal migrations on clean disposable PG16/PG17; verify ownership, schema/table shape, all table/column ACLs, PUBLIC grants, RLS, triggers, rules, inheritance/partitioning and role membership.
-- **A3 — external audit and hold boundary:** wire mandatory interfaces for durable INTENT, STARTED and terminal outcome acknowledgements, idempotent event identity, sequence/chain continuity, and externally controlled execution hold. Missing provider, invalid ACK, lost ACK or uncertain COMMIT must retain hold and return UNKNOWN/STOP. A local file/SQLite ledger is not an independent append-only provider. Until a real provider and trust domain are selected and independently reviewed, production adapters remain deny-by-default and operational F-06 remains blocked.  
-  **Exit:** provider contract and negative tests; a concrete provider is accepted only with authenticated durable ACKs, tamper evidence, retention/recovery evidence and independent review.
+- **A3 — provider-neutral audit and internal execution gate:** retain Var3-Qwen ownership of authorization/policy evaluation and the deny-by-default execution gate; connect the gate to mandatory external audit interfaces for durable INTENT, STARTED and terminal outcome acknowledgements, idempotent event identity, sequence/chain continuity and reconciliation. The gate/hold state must be protected from the DB runner and ordinary application principals. Missing provider, invalid ACK, lost ACK or uncertain COMMIT must retain HOLD and return UNKNOWN/STOP. A local file/SQLite/PostgreSQL journal is not an independent append-only provider. Until a real provider and trust domain are selected and independently reviewed, critical-operation adapters remain deny-by-default and operational F-06 remains blocked.  
+  **Exit:** provider-neutral contracts and negative tests; a concrete external audit provider is accepted only with authenticated durable ACKs, tamper evidence, retention/recovery evidence and independent review. The internal execution gate must have separately tested hold acquisition, retention and authorized release.
 - **A4 — Block A acceptance:** PG16/PG17 role/bootstrap/routine tests, exact SQL execution evidence, independent security review of the SECURITY DEFINER function/role graph, and external audit/hold integration.  
   **Exit:** all code-level A gates PASS; external B-03 gate separately marked ACCEPTED or BLOCKED, never inferred.
 
@@ -143,3 +143,16 @@ The project owner accepted the decision recorded in `docs/architecture/HYBRID_SA
 - The current routine continues to withhold EXECUTE from PUBLIC and `ofq1_runner`. This architecture decision does not authorize operational execution.
 - Implement provider-neutral contracts and negative tests first; provider procurement/configuration and operational enablement are later gates.
 
+
+
+### Hybrid architecture implementation inventory — 2026-12-21
+
+The accepted hybrid architecture reuses and formalizes existing contract-layer work rather than creating duplicate abstractions:
+
+- `infra/txcore/ofq1_trust_contracts.py`: typed contracts for target attestation, one-time approval, external audit ACKs, execution hold, trusted key registry, atomic nonce reservation and journal verification; includes deny-by-default adapters where no production trust service is configured.
+- `infra/txcore/ofq1_audit_provider_recovery.py` and its tests: signed provider lookup receipt and uncertain append recovery contract.
+- `infra/txcore/ofq1_audit_cursor.py`, cursor recovery/orchestration modules and tests: signed cursor, sequence/chain continuity and one-shot CAS/reconciliation contracts.
+- `infra/txcore/ofq1_execution_gate.py` and tests: pure fail-closed lifecycle state machine; it performs no I/O and is not itself a provider or an operational hold service.
+- These modules are contract/state-machine code only. There is no selected external audit vendor, production provider adapter, or end-to-end integration into the PostgreSQL SECURITY DEFINER call path. The current routine still withholds runner EXECUTE.
+
+This inventory is not acceptance evidence. It identifies the code already present so subsequent implementation can focus on the missing composition, adapter boundaries and adversarial integration tests without duplicating existing protocols.
