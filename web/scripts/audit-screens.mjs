@@ -43,6 +43,7 @@ const results = [];
 const check = (name, ok, extra) => { results.push({ name, ok: !!ok }); console.log((ok ? "  ok   " : "  FAIL ") + name + (extra ? " — " + extra : "")); };
 
 let server = null, serverLog = [], serverExit = null, serverSpawnError = null, serverClosed = Promise.resolve();
+let serverShutdown = Promise.resolve();
 /* Тестовый мастер-ключ UI-аудита (hex-64 из «a», НЕ секрет — только тестовому дочернему процессу
    production-сервера аудита; то же значение, что E2E_MASTER_KEY в e2e/lib/harness.mjs). */
 const AUDIT_MASTER_KEY = "a".repeat(64);
@@ -80,6 +81,7 @@ function cleanupAuditTacKeyring() {
 }
 process.once("exit", cleanupAuditTacKeyring);
 async function startServer({ setupCode = false } = {}) {
+  await serverShutdown;
   if (server) await stopServer();
   const tacKeyring = ensureAuditTacKeyring();
   const env = {
@@ -107,17 +109,19 @@ async async function stopServer() {
   const child = server;
   const closed = serverClosed;
   server = null;
-  if (!child) return;
-  // Next CLI запускает next-server как дочерний процесс. Убить только CLI недостаточно:
-  // orphan next-server продолжает держать PORT, а следующий этап может обращаться к старой среде.
-  try {
-    if (process.platform !== "win32" && child.pid) process.kill(-child.pid, "SIGKILL");
-    else child.kill("SIGKILL");
-  } catch {
-    try { child.kill("SIGKILL"); } catch {}
-  }
-  // Не переключаем .data и не запускаем следующий сервер, пока предыдущий процесс не закрыл stdio.
-  await closed;
+  if (!child) return serverShutdown;
+  // Next CLI запускает next-server как дочерний процесс. Завершаем всю отдельную группу,
+  // иначе orphan next-server продолжает держать PORT и обслуживать следующую среду со старой .data.
+  serverShutdown = (async () => {
+    try {
+      if (process.platform !== "win32" && child.pid) process.kill(-child.pid, "SIGKILL");
+      else child.kill("SIGKILL");
+    } catch {
+      try { child.kill("SIGKILL"); } catch {}
+    }
+    await closed;
+  })();
+  return serverShutdown;
 }
 /* Диагностика неудачи waitReady: перед ошибкой печатаем не более 30 строк лога сервера —
    и только прошедших строгий allowlist. Главный принцип: при сомнении строка не выводится,
