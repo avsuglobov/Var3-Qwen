@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import hashlib
+import json
 import os
 import re
 import sys
@@ -49,12 +50,25 @@ def _test_only_issue_proof(connection, logical_target_id: str) -> TargetProof:
     """Issue a deliberately non-production proof for disposable CI fixtures."""
     if os.environ.get("OFQ1_TEST_ALLOW_RESET") != "1":
         raise WaveError("test-only proof issuer is disabled")
+    run_root = os.environ.get("OFQ1_TEST_RUN_ROOT")
+    run_id = os.environ.get("OFQ1_TEST_RUN_ID")
+    if not run_root or not run_id:
+        raise WaveError("test proof requires the current ephemeral run identity")
+    from pathlib import Path
+    root = Path(run_root).resolve()
+    manifest = json.loads((root / "w2prov-run.json").read_text(encoding="utf-8"))
+    if manifest.get("kind") != "w2prov-test-run" or manifest.get("run_id") != run_id or Path(manifest.get("run_root", "")).resolve() != root:
+        raise WaveError("test run manifest ownership mismatch")
     facts = connection.execute(
         "SELECT current_database(), session_user, current_user, "
         "inet_server_addr(), current_setting('data_directory')"
     ).fetchone()
-    if facts[1] != "postgres" or facts[2] != "postgres" or facts[3] is not None:
-        raise WaveError("test proof requires local socket-only postgres")
+    host = connection.info.host or ""
+    if (facts[1] != "postgres" or facts[2] != "postgres" or facts[3] is not None
+            or not Path(host).resolve().is_relative_to((root / "sock").resolve())
+            or not Path(facts[4]).resolve().is_relative_to(root)
+            or not facts[0].startswith("ofq1w2_" + run_id.replace("-", "")[:16])):
+        raise WaveError("test proof requires this run's socket-only disposable database")
     return TargetProof(id(connection), facts[0], logical_target_id,
                        "disposable-ci", True, _SENTINEL)
 
