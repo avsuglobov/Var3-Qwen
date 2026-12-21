@@ -1,0 +1,77 @@
+# W-3.1 Runtime Integration Findings
+
+**Status:** implementation analysis; not an operational migration or acceptance record.  
+**Branch:** `saas/w3-1-tenant-control-plane`  
+**Scope:** W-3.1 tenant lifecycle, tenant/workspace context, memberships and roles, control-plane/runtime boundary, administrative audit, and isolation tests.
+
+## 1. Verified current runtime shape
+
+The current web runtime is not integrated with the Transactional Core `app.*` identity/tenancy schema.
+
+- `web/lib/server/auth.ts` stores users and sessions in the auth block in `.data/secrets.json`. A session carries a legacy text `workspaceId`.
+- `guardApi()` is synchronous. It calls `sessionContextOf()`, reads `membershipRoleCached()`, applies role checks, then calls `enterWorkspaceContext()` before the route's first await.
+- `apiContextOf()` is also synchronous and uses the same synchronous membership cache.
+- `web/lib/server/workspaces/index.ts` owns the legacy `workspaces` and `workspace_members` records. PostgreSQL uses text workspace IDs; file/SQLite installations use the existing storage-driver key/value model.
+- `memberRole()` can read a membership asynchronously, but `guardApi()` does not call it. The process-local `memberCache` is currently a plain map without expiry or a durable revocation check.
+- `web/lib/server/workspaces/context.ts` provides the AsyncLocalStorage workspace context and the legacy `default` compatibility workspace.
+- `web/lib/server/storage/pg-migrations.ts` creates the existing web-runtime `public.workspaces` and `public.workspace_members` schema. It does not create or integrate the target `app.*` identity/tenancy model.
+
+The repository's `infra/txcore/migrations/TC-0102-schema-A-identity-tenancy.sql` is a reference/design artifact, not proof that the target schema is deployed for the web runtime. W-3.1 must not point production runtime code at `app.*` on that assumption.
+
+## 2. Required authorization boundary
+
+The following properties are mandatory for a safe W-3.1 runtime cutover:
+
+1. Authentication identifies a global user; it does not, by itself, authorize access to a Tenant or Workspace.
+2. Every protected request must resolve the active Workspace and its owning Tenant from a durable server-side source.
+3. Tenant status, Workspace status, Tenant membership status, and Workspace membership must be checked server-side. A missing, suspended, ambiguous, or unavailable authorization record must fail closed.
+4. Effective permissions are composed from the active Tenant membership and Workspace membership. A global legacy account role must not silently grant access to an arbitrary Tenant.
+5. Revocation must be observed by the next protected request according to OAD-02's hygiene-sweep contract. Any positive cache must be bounded to at most five seconds and keyed by the membership version/update marker; revoked or negative authorization must not be cached.
+6. Tenant lifecycle and membership mutations must be audited with actor, target Tenant/Workspace, action, timestamp, and outcome.
+7. Operator permissions remain a separate control-plane authority. Tenant Admin is not a platform/operator role.
+
+## 3. Compatibility constraints
+
+- Keep legacy text IDs such as `ws-*` intact during the compatibility phase. Do not replace them with UUIDs in-place.
+- Keep the existing session storage format until an explicit, tested session migration is implemented.
+- Keep the synchronous `guardApi()` contract until every caller has been inventoried and migrated. Adding an asynchronous database lookup inside it would break the contract of existing route handlers.
+- Do not use the current process-local membership cache as the source of truth.
+- Do not wire the web runtime to `app.*` until the operational migration and runtime adapter are actually implemented and verified.
+- Do not infer Tenant ownership from Owner identity, shared payer, email domain, SSO, or workspace names. The approved OAD-01 workspace-to-Tenant mapping is the only migration input.
+
+## 4. Implementation sequence inside the W-3.1 delivery
+
+The eventual W-3.1 implementation must be delivered as one coherent change set, with the following dependencies respected internally:
+
+1. Establish the operational runtime persistence boundary and schema/versioning strategy for Tenant, Workspace ownership, control status, Tenant memberships, Workspace memberships, and administrative audit.
+2. Implement a server-side authorization resolver that returns a complete `{ userId, tenantId, workspaceId, tenantRole, workspaceRole }` context, and rejects incomplete or inactive state.
+3. Migrate protected route entry points to the async authorization boundary as one inventory-driven change. Preserve the existing ALS context before route business logic starts.
+4. Implement Tenant create/activate/suspend/close and Workspace assignment operations with transactional audit records and operator/client authority separation.
+5. Implement membership grant/change/revoke operations and session hygiene/revocation behavior.
+6. Add negative cross-Tenant and cross-Workspace tests for APIs, data reads/writes, context switching, stale sessions, suspended memberships, and control-plane privilege boundaries.
+
+This is an implementation dependency order, not a proposal to split W-3.1 into separate PRs.
+
+## 5. Migration and mapping gates
+
+The W-3.1 code must not invent or automatically approve legacy workspace-to-Tenant ownership.
+
+- OAD-01 OQ-01-2 (the business-data threshold for `default-workspace`) and OQ-01-4 (the actual workspace-to-Tenant mapping) remain owner decisions.
+- The mapping analyzer added in this branch is read-only. Its proposals are not approved mappings and must not drive a database migration.
+- TC-0201 backfill requires the approved OAD-01 mapping and the documented preconditions. No staging/production migration, credentials, target enrollment, or deployment is part of this work.
+- The W-3.1 implementation may prepare schemas, adapters, deterministic fixtures, and migration tooling, but it must keep cutover disabled until the owner-approved mapping and migration gates are satisfied.
+
+## 6. Current blockers versus implementation work
+
+**Can proceed without customer mapping:** runtime call-site inventory, async authorization design, schema/adapters in non-production code, Tenant lifecycle APIs behind disabled/unconfigured state, audit model, isolation test fixtures, and compatibility tests.
+
+**Must remain disabled pending owner-approved inputs:** assigning existing customer Workspaces to real Tenants, production backfill/cutover, and any behavior that assumes unresolved OAD-01 mapping decisions.
+
+## 7. Acceptance evidence required before W-3.1 is called complete
+
+- Complete caller inventory for `guardApi()`, `guardSystemApi()`, `apiContextOf()`, and `sessionContextOf()`; every protected route is on the durable authorization path.
+- Tests demonstrate that absent/inactive Tenant, Workspace, or membership denies access; cross-Tenant IDs cannot read or mutate data; revocation is effective within the documented bound; and operator privileges do not leak to Tenant Admin.
+- Administrative lifecycle and membership changes produce durable audit records in the same transaction as the mutation.
+- Legacy session and `ws-*` compatibility tests pass.
+- Database migration tests run against supported PostgreSQL versions and all applicable project CI checks pass.
+- No production/staging data migration or cutover is implied by code-level test success.
