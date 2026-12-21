@@ -52,3 +52,7 @@ Before this branch can be marked accepted:
 5. F-02 independent implementation review before any claim of closure.
 
 No staging/production operation, secret creation, target enrollment, or VPS provisioning is included.
+
+## 6. Pull request tracking
+
+Implementation candidate is tracked in [PR #121](https://github.com/avsuglobov/Var3-Qwen/pull/121). The earlier stacked PR #113 was closed as superseded after its TAC-09 work was carried forward. PR #121 remains Draft pending exact-head CI and review; no merge is authorized by this status note.
