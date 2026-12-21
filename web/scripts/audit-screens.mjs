@@ -142,22 +142,39 @@ function tailServerLogSafe(max = 30) {
   return safeLogLines(serverLog.join("").split(/\r?\n/).filter(Boolean), max);
 }
 function classifyPrivateLogLine(raw) {
-  // Metadata only: never return or log source text, paths, URLs, values or env.
+  // Emit only fixed labels. Do not return source fragments or variable values.
   if (typeof raw !== "string" || !raw.trim()) return "empty";
   const line = raw
     .replace(/\u001B\[[0-?]*[ -/]*[@-~]/g, "")
     .replace(/\u001B\][^\u0007]*(?:\u0007|\u001B\\)/g, "")
     .trim();
   if (!line) return "empty";
-  if (line.length > 200) return "over-200-chars";
-  const errorMatch = line.match(/(?:^|[\s⨯!\[])(TypeError|ReferenceError|SyntaxError|RangeError|URIError|EvalError|Error)(?:\s*\[[A-Z0-9_]+\])?\s*:/i);
+
+  // Recognize Next.js startup banner/status lines without exposing addresses or env paths.
+  if (/^▲\s*Next\.js\b/i.test(line)) return "next-cli-banner";
+  if (/^-\s*Local:/i.test(line)) return "next-cli-local-address-hidden";
+  if (/^-\s*Network:/i.test(line)) return "next-cli-network-address-hidden";
+  if (/^-\s*Environments:/i.test(line)) return "next-cli-env-file-list-hidden";
+
+  // Detect common fatal categories before applying the broad secret-pattern denylist.
+  const errorMatch = line.match(/\b(TypeError|ReferenceError|SyntaxError|RangeError|URIError|EvalError|Error)\b/i);
   if (errorMatch) return "error-type:" + errorMatch[1];
-  const codeMatch = line.match(/\b(EADDRINUSE|ECONNREFUSED|EACCES|ENOENT|ERR_[A-Z0-9_]+)\b/);
-  if (codeMatch) return "system-error-code:" + codeMatch[1];
+  const codeMatch = line.match(/\b(EADDRINUSE|ECONNREFUSED|EACCES|ENOENT|ERR_[A-Z0-9_]+)\b/i);
+  if (codeMatch) return "system-error-code:" + codeMatch[1].toUpperCase();
+  if (/cannot find module|module not found|failed to load module|module resolution/i.test(line)) return "module-resolution-failure";
+  if (/failed to load.*config|invalid.*config|configuration.*(invalid|failed)|next\.config/i.test(line)) return "configuration-load-failure";
+  if (/permission denied|operation not permitted|access is denied/i.test(line)) return "permission-failure";
+  if (/address already in use|listen.*failed|failed.*listen|bind.*failed/i.test(line)) return "port-bind-failure";
+  if (/no such file|file not found|cannot find.*(file|path)|missing.*(file|artifact)/i.test(line)) return "missing-file-or-artifact";
+  if (/database|postgres|redis|connection refused/i.test(line)) return "dependency-connection-failure";
+  if (/out of memory|heap out of memory|allocation failed/i.test(line)) return "memory-failure";
+  if (/invalid environment|environment variable|missing environment/i.test(line)) return "environment-validation-failure";
+
   if (/^at\s/.test(line) || /\bat\s+[^ ]+\s+\(/.test(line)) return "stack-frame";
-  if (/^[-✓⨯!▲]/.test(line)) return "next-cli-status";
+  if (/^[-✓⨯!▲]/.test(line)) return "next-cli-status-unclassified";
   if (/https?:|localhost|127\.0\.0\.1|\bport\b|\baddress\b/i.test(line)) return "network-or-address-detail-hidden";
-  if (UNSAFE_LOG_MARK.test(line)) return "blocked-by-sensitive-pattern";
+  if (UNSAFE_LOG_MARK.test(line)) return "blocked-sensitive-detail";
+  if (line.length > 200) return "over-200-chars";
   return "unrecognized-format";
 }
 function privateLogSummary(rawLines) {
