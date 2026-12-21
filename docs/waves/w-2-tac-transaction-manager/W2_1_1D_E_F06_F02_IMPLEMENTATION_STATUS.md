@@ -150,3 +150,26 @@ Existing code-level contracts have been reviewed and mapped to the accepted arch
 Architecture alignment: authorization/policy and the execution gate remain Var3-Qwen components; critical-operation audit is a pluggable external dependency. Ordinary SaaS operation must not require this provider. Critical administrative operations remain disabled until external audit, the internal gate, the reviewed database boundary and exact-head acceptance are integrated.
 
 This is a code inventory, not a test-pass or acceptance claim.
+
+
+
+## 10. Consolidated A1–A4 remediation pass — 2026-12-21
+
+Changes submitted in the same PR #121 branch:
+
+- **A1 / DEF-01 — OPEN:** provider-neutral contracts and deny-by-default adapters remain present, but there is still no production external append-only audit provider, independently controlled hold service, or end-to-end permit/authorization/audit/hold verification in the PostgreSQL routine path. The installer continues to withhold EXECUTE from PUBLIC and `ofq1_runner`; the Ubuntu host-proof path remains STOP. Current disablement is a safety control, not proof that the missing trust boundary has been implemented.
+- **A2 / DEF-02/03 — code correction submitted:** `ofq1_corrective_routine_install.sql` now rechecks runner role attributes and role memberships at every invocation, and rejects target-table column-level ACL drift. `ofq1_corrective_journal_bootstrap.sql` checks the target table's column ACLs. The disposable integration suite now tests injected column-level SELECT and post-bootstrap `aiws_migrator` membership; both must be rejected before the corrective operation can run.
+- **A3 / DEF-04 — partial:** those two new privilege-drift regressions were added. The full adversarial matrix from the independent audit is not yet complete; hostile search_path/temp objects, malformed/replayed parameters, dependency drift, lock/concurrency, atomic rollback and uncertain-COMMIT/lost-ACK scenarios still need coverage.
+- **A4 / DEF-05/TAC-09 — code correction submitted:** Python index validation now checks `indnkeyatts`, `indnatts`, the indexed attribute, btree access method and `bool_ops` operator class. TAC-09 scans bounded raw, UTF-16-with-BOM, base64-token and gzip-decoded representations, with unit tests for the three encoded/compressed forms. ZIP/nested archives, other encodings, complete artifact manifests and real generated CI artifact provenance are not yet covered.
+
+Implementation commits:
+- `1c9b1256856eb254152a18f213007ec2b056b9de` — runtime role membership/attribute and target column ACL checks in routine.
+- `6766e1c7185d2047cf904732d36baab661db214e` — bootstrap target column ACL verification.
+- `09f6f28f4d7ad518feeac2723208ab88056f1aca` — runtime ACL/membership regression tests.
+- `c6a529c206ac5856d842ab0c592559d01b0eedff` — Python index validator aligned with SQL catalog checks.
+- `8f3e4624922a746d9334b53dc651a64f9e33a421` — bounded TAC-09 decoding for base64/gzip/UTF-16.
+- `b1ccbed5dd6961934f76aa5b7c455deef9fdfd2e` — TAC-09 regression tests.
+
+The exact code-head GitHub Actions runs were triggered. Their latest observed state before this status update was QUEUED; no PASS is claimed until every required job completes and logs are inspected. The documentation commits do not themselves establish code test success.
+
+**Current decision:** A2/A4 corrections are submitted but unverified; A3 is partial; A1 remains blocked on the accepted hybrid trust-boundary implementation and independent review. F-02, operational F-06, Block A acceptance, PR merge and W-3.1 remain BLOCKED. No runner EXECUTE grant, staging/production access, deployment or Ubuntu rehearsal was performed.
