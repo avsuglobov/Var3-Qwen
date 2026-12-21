@@ -248,3 +248,16 @@ Live GitHub verification was performed against PR #121 HEAD `1606c1a6be579c6e60f
 5. Keep PR #121 open/unmerged and do not start W-3.1 until the controlling global exit criteria and owner acceptance are satisfied.
 
 This exact-HEAD CI result is necessary evidence, not independent security acceptance, Ubuntu rehearsal evidence, external trust-provider integration, or permission to grant EXECUTE or perform critical operations.
+
+
+### TAC-09 bounded-decoder hardening — implementation submitted, tests intentionally deferred
+
+The current scanner previously stopped decoding silently when it reached its maximum view count or decode depth. That could turn an artifact containing a supported but excessively nested/large set of encoded payloads into a false clean result. The scanner now fails closed with explicit `AuditError` reasons when either bound is exhausted.
+
+- Added explicit `MAX_DECODE_DEPTH` and `MAX_DECODE_VIEWS` limits; reaching either limit while additional supported payloads remain is a scan failure, never PASS.
+- Keyring and artifact reads now use `O_NOFOLLOW` where supported and validate the opened file descriptor with `fstat`, removing the prior lstat/read path race for the final path component.
+- Added adversarial unit cases for nested base64 beyond the depth limit, view-count exhaustion, and symlink keyring/artifact paths.
+- Code commits: `aea42e4d408d195db76de1401ffb6feb3cd46716` and `d76ba6cd55310835bbe48b71e63564d74440466a`.
+- Tests have deliberately **not yet been run**, per the requested sequence: finish the entire implementation/documentation block first, then launch verification once against the resulting code head.
+
+Scope limitation: this closes only the bounded-decoder exhaustion and final-component symlink-read gap. It does not implement ZIP/nested archive traversal, a complete required-artifact manifest, real CI artifact provenance, or full D0/D1 acceptance. Parent-directory path trust still depends on the caller's controlled run-root and artifact-path policy. No production credentials, staging/production resources, deployment, or critical-operation execution are involved.
