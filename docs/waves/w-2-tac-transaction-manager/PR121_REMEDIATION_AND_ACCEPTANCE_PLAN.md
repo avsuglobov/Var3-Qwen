@@ -1,0 +1,108 @@
+# PR #121 — consolidated remediation and acceptance plan
+
+**PR:** https://github.com/avsuglobov/Var3-Qwen/pull/121  
+**Branch:** `architecture/w2-1-1d-e-f06-f02-implementation`  
+**Baseline HEAD at plan creation:** `4590fd461632e88711be5a3d3d11dcc473aa81d2`  
+**Base:** `main` at W-2.1.1c merge `21fa8378b85b70593cf24cef5025c9e8a008834c`  
+**Plan status:** ACTIVE — remediation in one PR; no merge until every mandatory gate is accepted.
+
+This file is the controlling execution record for the combined W-2.1.1d/e, F-06 and F-02 remediation. All implementation blocks remain in PR #121. Do not split work into stacked PRs, do not start W-3.1, and do not merge this PR while any blocker or external acceptance gate remains open.
+
+## 1. Guardrails
+
+1. Preserve the accepted W-2.1.1c dependency and W-1 security contract.
+2. Do not modify W-1 `migrate.py`, TC-0101…TC-0108, `migration.schema_migrations`, or the accepted W-2.1.1a adapter unless a separately reviewed compatibility change is unavoidable and explicitly recorded.
+3. `aiws_migrator` remains NOLOGIN and is never granted to the runner as a membership.
+4. No superuser execution is permitted for the corrective operation itself. A DBA/superuser may perform only the separately versioned bootstrap and owner-controlled credential setup.
+5. The runner must have no direct target-table DDL/DML, journal mutation, owner membership, or arbitrary SQL capability.
+6. All target operations remain fail-closed. No staging/production execution, credential provisioning, or deployment is authorized by this plan.
+7. Preserve user changes and existing branch history. Never force-push, rewrite history, or merge without explicit final acceptance.
+8. CI PASS is necessary but not sufficient. Queued, skipped, unavailable, or in-progress checks are not PASS.
+9. Independent review and real-host rehearsal must be reported as external gates; repository code cannot self-certify them.
+
+## 2. Remediation blocks
+
+### Block A — roles, ownership, bootstrap, independent audit and execution hold
+
+**Status:** IN PROGRESS  
+**Audit findings:** Claude H-09, H-10, H-12; Qwen ownership/bootstrap/audit findings; B-02/B-03.
+
+Implementation stages:
+
+- **A0 — live baseline and source reconciliation:** inspect PR #121 head, W-1 role contract, current B-02/B-03/B-08 decisions, CI and review state. Record exact SHAs and conflicts.  
+  **Exit:** exact baseline and protected invariants documented.
+- **A1 — role/ownership decision:** retain `aiws_migrator` as NOLOGIN owner of `app.actor_context_keys`; implement the already selected Model B as a single immutable SECURITY DEFINER routine owned by that role. A dedicated non-member LOGIN principal may receive EXECUTE on that routine only. It must not be able to SET ROLE to or inherit `aiws_migrator`. The routine owner and journal owner must be catalog-verified. No ownership transfer of W-1 objects.  
+  **Exit:** role graph and effective privileges are explicit and adversarially tested on PG16/PG17.
+- **A2 — physical bootstrap:** make the separately versioned bootstrap create/verify the `ops` schema and journal with explicit owner, constraints, ACL and safe default privileges. Missing/drifted objects are a hard stop; no runner self-heal. Runner receives no direct journal mutation privileges. Bootstrap must reject execution by the operational runner and must not silently adopt pre-existing objects.  
+  **Exit:** execute the exact checked-in bootstrap after the normal migrations on clean disposable PG16/PG17; verify ownership, schema/table shape, all table/column ACLs, PUBLIC grants, RLS, triggers, rules, inheritance/partitioning and role membership.
+- **A3 — external audit and hold boundary:** wire mandatory interfaces for durable INTENT, STARTED and terminal outcome acknowledgements, idempotent event identity, sequence/chain continuity, and externally controlled execution hold. Missing provider, invalid ACK, lost ACK or uncertain COMMIT must retain hold and return UNKNOWN/STOP. A local file/SQLite ledger is not an independent append-only provider. Until a real provider and trust domain are selected and independently reviewed, production adapters remain deny-by-default and operational F-06 remains blocked.  
+  **Exit:** provider contract and negative tests; a concrete provider is accepted only with authenticated durable ACKs, tamper evidence, retention/recovery evidence and independent review.
+- **A4 — Block A acceptance:** PG16/PG17 role and bootstrap tests, exact SQL execution evidence, security review of SECURITY DEFINER function/role graph, external audit/hold integration or explicit unresolved gate, and updated status/decision documents.  
+  **Exit:** all code-level A gates PASS; external B-03 gate separately marked ACCEPTED or BLOCKED, never inferred.
+
+### Block B — Transactional Core invariants and crash recovery
+
+**Status:** NOT STARTED  
+**Audit findings:** Claude H-04…H-08, M-04; Qwen rotation/recovery findings.
+
+Implementation stages:
+
+- **B0 — catalog invariants:** exact single-column index validation (`indnkeyatts=1`, `indnatts=1`, expected `indkey`, opclass/access method/predicate/definition); count active keys on every path including idempotent return.
+- **B1 — target and journal preflight:** complete owner/ACL checks including column ACLs, RLS/FORCE RLS, triggers, rules, partitions/inheritance and unexpected dependencies; recheck under the agreed lock.
+- **B2 — rotation recovery:** one lock discipline for rotate/recover/revoke; reconcile at CLI entry; no deletion of a stage on ambiguous outcome; prove transaction outcome after disconnect/COMMIT uncertainty.
+- **B3 — revoke state machine:** idempotent emergency revoke, safe recovery from stage files and post-COMMIT crashes, fail-closed keyring handling; no dependency on a valid active keyring to revoke a compromised key.
+- **B4 — adversarial crash/race matrix:** PG16/PG17 process kill before/after COMMIT, lost ACK, concurrent recover/rotate/revoke, lock timeout, malformed/corrupt stage, and no secret leakage.
+- **B5 — acceptance:** exact-head CI and independent review of recovery protocol.
+
+### Block C — F-02 provider-neutral Ubuntu Server attestor
+
+**Status:** NOT STARTED  
+**Audit findings:** Claude H-01…H-03, M-01…M-03, M-05; Qwen F-02/challenge/replay findings.
+
+Implementation stages:
+
+- **C0 — enrollment contract:** registry binds logical target, host enrollment incarnation, expected PostgreSQL cluster/database/login identity, TLS hostname/CA, endpoint and allowed environment. Machine-id format or caller-supplied identity alone is not proof.
+- **C1 — live connection proof:** fix psycopg TLS inspection using the supported connection API; pin supported dependency versions; attest and mutate on the exact same live connection. Reject reconnect, endpoint redirect, proxy/pooler and mismatched cluster.
+- **C2 — challenge/replay:** challenge authority must be independent of the process consuming it, durable, atomic and one-use across restart/failover. A local self-issued challenge or a SELECT that merely echoes a string is not proof.
+- **C3 — host hardening:** root-owned path components and files, symlink/TOCTOU protections, bounded endpoints, safe systemd one-shot behavior, no automatic DDL agent activation at boot.
+- **C4 — integration matrix:** real TLS PostgreSQL 16/17 tests for connection swap, replay, expiry, TLS mismatch, clone/restore, endpoint redirect, restart and reconnect.
+- **C5 — Ubuntu rehearsal:** reproducible install/rehearsal procedure and sanitized evidence from the owner's actual Ubuntu Server. Until performed, mark NOT RUN / BLOCKED.
+- **C6 — acceptance:** independent PostgreSQL/platform-security review; F-02 remains OPEN until accepted.
+
+### Block D — TAC-09, CI, evidence and final acceptance
+
+**Status:** NOT STARTED  
+**Audit findings:** Claude H-11, M-05, L-01…L-03 and exact-head acceptance gaps.
+
+Implementation stages:
+
+- **D0 — scanner hardening:** manifest of required artifact categories; decode or explicitly reject unsupported encodings/compression/containers; handle symlinks, empty files, nested archives, base64/gzip/UTF-16 and colon/newline formats; align scanner size limits with key policy.
+- **D1 — provenance and coverage:** require run roots, run ID, ownership and artifact manifest; distinguish verified from NOT VERIFIED for argv/env/keyring sources; scan actual generated matrix artifacts, not only synthetic strings.
+- **D2 — documentation consistency:** reconcile PR status, branch state, attestor claims, CLI messages and deployment boundaries.
+- **D3 — exact-head acceptance:** all required workflows complete on the final PR HEAD; inspect job logs and artifacts; no skipped/unavailable tests counted as PASS.
+- **D4 — independent review:** obtain fresh Qwen/Claude or equivalent independent review against the final exact HEAD; all HIGH findings closed and no unresolved critical/high blocker.
+- **D5 — final gate:** Ubuntu rehearsal evidence, B-01/B-02/B-03 evidence, F-02/F-06 acceptance, external reviews and owner acceptance. Only then consider W-3.1 and PR merge.
+
+## 3. Global exit criteria before W-3.1
+
+W-3.1 is BLOCKED until all of the following are true:
+
+- Blocks A, B, C and D have code-level acceptance evidence on the same final PR HEAD.
+- W-1 and W-2.1.1c compatibility is preserved.
+- Exact PG16 and PG17 test matrices are green and their logs/artifacts reviewed.
+- No superuser or broad owner-role workaround is used by the corrective runner.
+- External audit and hold are real, independently controlled services, not local placeholders or boolean assertions.
+- F-02 live-session identity, challenge/replay, TLS and same-connection guarantees pass negative integration tests.
+- TAC-09 scans real artifacts with documented coverage and fail-closed behavior.
+- Actual Ubuntu Server rehearsal has been performed and its evidence reviewed.
+- Independent security review returns ACCEPT with no open HIGH/CRITICAL finding.
+- Repository status documents and PR description agree with actual implementation and evidence.
+- Owner explicitly accepts the final PR. This plan does not authorize merge.
+
+## 4. Baseline snapshot
+
+At plan creation, GitHub reported PR #121 OPEN, not merged, head `4590fd461632e88711be5a3d3d11dcc473aa81d2`, base `main` at `21fa8378b85b70593cf24cef5025c9e8a008834c`, 20 changed files, no submitted reviews, no review threads and no PR comments. The 14 PR workflow runs returned for that exact head were completed with conclusion `success`. These CI results do not override the two independent audit REJECT decisions and do not constitute operational acceptance.
+
+## 5. Change log
+
+- 2026-12-21 — created consolidated A–D remediation and acceptance plan in PR #121. Block A is active. Blocks B–D are pending. PR merge and W-3.1 remain blocked.
