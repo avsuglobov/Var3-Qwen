@@ -93,33 +93,13 @@ function normalizeSafeLogLine(l) {
   l = l.replace(/\u001B\[[0-?]*[ -/]*[@-~]/g, "").replace(/\u001B\][^\u0007]*(?:\u0007|\u001B\\)/g, "").trim();
   if (!l || l.length > 200) return null;
   let m;
-  if (/^\s*[✓⨯!-]*\s*Ready in \d{1,6}ms$/.test(l)) return l.trim();
-  if (/^\s*[✓⨯!-]*\s*Failed to start server$/.test(l)) return l.trim();
-  // Known system error: emit only the stable code, never its raw description.
-  if ((m = l.match(KNOWN_ERR_CODE))) return "Error: " + m[1];
-  if (SAFE_DUMP_LINE.test(l)) return l.trim();
-  if (/^\s*[{}]\s*$/.test(l)) return l.trim();
-
-  // Classify common fatal Node/Next messages without exposing raw text, paths,
-  // package names, environment values, URLs, credentials, or configuration.
-  const s = l.toLowerCase();
-  if (/could not find (a )?production build|production build (was )?not found/.test(s))
-    return "Next.js startup: production build missing";
-  if (/cannot find module|module not found|err_module_not_found/.test(s))
-    return "Node.js startup: required module missing";
-  if (/invalid (next\.config|configuration)|configuration .*invalid/.test(s))
-    return "Next.js startup: invalid configuration";
-  if (/uncaught exception|uncaught error/.test(s))
-    return "Node.js startup: uncaught exception";
-  if (/fatal error/.test(s))
-    return "Node.js startup: fatal error";
-  if (/failed to load.*(module|config)|unable to load.*(module|config)/.test(s))
-    return "Node.js startup: module/config load failed";
-  if (/^\s*(?:error|typeerror|referenceerror|syntaxerror|rangeerror)(?::|\s)/i.test(l)) {
-    const kind = /typeerror/i.test(l) ? "TypeError"
-      : /referenceerror/i.test(l) ? "ReferenceError"
-      : /syntaxerror/i.test(l) ? "SyntaxError"
-      : /rangeerror/i.test(l) ? "RangeError" : "Error";
+  // Next.js CLI prefixes fatal messages with symbols/labels (for example
+  // "⨯ Error:"), so do not require the exception name at column zero.
+  if (/\\b(?:error|typeerror|referenceerror|syntaxerror|rangeerror)(?:\\s+\\[[^\\]]+\\])?\\s*:/i.test(l)) {
+    const kind = /\\btypeerror\\b/i.test(l) ? "TypeError"
+      : /\\breferenceerror\\b/i.test(l) ? "ReferenceError"
+      : /\\bsyntaxerror\\b/i.test(l) ? "SyntaxError"
+      : /\\brangeerror\\b/i.test(l) ? "RangeError" : "Error";
     return "Node.js startup: " + kind;
   }
   if (/next\.js.*(error|failed)|error.*next\.js/.test(s))
