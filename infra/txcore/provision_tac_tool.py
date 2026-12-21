@@ -423,8 +423,8 @@ def deliver(path: Path, key_id: str, secret: bytearray, ttl: int) -> tuple[str, 
                 # If a previous keyring existed and its backup has already
                 # been removed, retain the verified new final; deleting it
                 # would destroy the only usable copy.
-                emit("FAILED", stage="delivery-restore", reason=type(exc).__name__)
-            except Exception:
+            except Exception as restore_exc:
+                emit("FAILED", stage="delivery-restore", reason=type(restore_exc).__name__)
                 raise ToolError("delivery-restore", "restore failed; fail-closed FC-13") from None
         else:
             if backup.exists():
