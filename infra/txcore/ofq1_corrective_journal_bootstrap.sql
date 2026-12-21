@@ -65,8 +65,8 @@ BEGIN
         RAISE EXCEPTION 'ofq1_runner is missing or its role attributes are unsafe';
     END IF;
 
-    IF (SELECT shobj_description(oid, 'pg_authid')
-        FROM pg_catalog.pg_roles WHERE rolname = 'ofq1_runner')
+    IF (SELECT pg_catalog.shobj_description(oid, 'pg_authid')
+        FROM pg_catalog.pg_authid WHERE rolname = 'ofq1_runner')
        IS DISTINCT FROM 'Var3-Qwen OFQ1 runner role bootstrap v1' THEN
         RAISE EXCEPTION 'ofq1_runner bootstrap provenance comment mismatch';
     END IF;
@@ -75,8 +75,12 @@ BEGIN
         SELECT 1 FROM pg_catalog.pg_auth_members am
         JOIN pg_catalog.pg_roles member_role ON member_role.oid = am.member
         WHERE member_role.rolname = 'ofq1_runner'
+    ) OR EXISTS (
+        SELECT 1 FROM pg_catalog.pg_auth_members am
+        JOIN pg_catalog.pg_roles granted_role ON granted_role.oid = am.roleid
+        WHERE granted_role.rolname = 'ofq1_runner'
     ) THEN
-        RAISE EXCEPTION 'ofq1_runner must have no role memberships';
+        RAISE EXCEPTION 'ofq1_runner must have no memberships and no members';
     END IF;
 
     IF EXISTS (
@@ -156,6 +160,10 @@ BEGIN
         SELECT 1 FROM pg_catalog.pg_auth_members am
         JOIN pg_catalog.pg_roles member_role ON member_role.oid = am.member
         WHERE member_role.rolname = 'ofq1_runner'
+    ) OR EXISTS (
+        SELECT 1 FROM pg_catalog.pg_auth_members am
+        JOIN pg_catalog.pg_roles granted_role ON granted_role.oid = am.roleid
+        WHERE granted_role.rolname = 'ofq1_runner'
     ) THEN
         RAISE EXCEPTION 'ofq1_runner unexpectedly has role membership';
     END IF;
