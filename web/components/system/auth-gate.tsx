@@ -55,7 +55,7 @@ function AuthStatusGateScreen({ mode }: { mode: "loading" | "error" }) {
   const qc = useQueryClient();
   const failed = mode === "error";
   return (
-    <div className="flex min-h-dvh items-center justify-center bg-background p-4" data-testid="auth-gate">
+    <div role="main" className="flex min-h-dvh items-center justify-center bg-background p-4" data-testid="auth-gate">
       <Card className="w-full max-w-sm">
         <CardContent className="space-y-3 p-5">
           <h1 className="text-lg font-semibold">
