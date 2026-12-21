@@ -1,10 +1,11 @@
 # Карта разработки Var3-Qwen
 
-**Срез:** 2026-12-21 · **main:** `9032171e14add7e55201af3e56cfc6ab053f068d`  
+**Срез:** 2026-12-21  
+**Текущий main HEAD:** `68b88f5887082d32a934c2efff6aca49f334548c` (последние коммиты — только owner-документация)  
+**Последний code-bearing SHA:** `3f4d61ff3d411c2f163a88211fca5518a972e948`  
 **Ветки:** 31 · **PR:** 122 · **Открытые PR:** 10
 
 ## Сводка потоков
-
 | Поток | Ветки / PR | Текущее состояние |
 |---|---|---|
 | TAC / Transaction Manager / OFQ-1 | `architecture/w2-1-1d-e-f06-f02-implementation`, PR #121 | PR #121 merged. Critical execution остаётся disabled; внешние gates открыты. |
@@ -14,12 +15,12 @@
 | UI-1…UI-3 | `fix/ui-1-3-auth-dialogs-tasks`, PR #114 | Draft. |
 | CRM / KPI / Dialogs / workspace | PR #107–#111 и интеграционные PR #115–#118 | Несколько запросов открыты; часть интеграций закрыта в интеграционную ветку, не обязательно в main. |
 | Исторические security/audit ветки | `audit/*`, `security/*`, `implementation/*` | Наличие ветки не означает актуальность или merge; требуется ancestry/diff review. |
-| SaaS W3.1 tenant control plane | `saas/w3-1-tenant-control-plane` | HEAD совпадает с main на исходном срезе; отдельного PR с этой head-веткой нет. |
+| SaaS W3.1 tenant control plane | `saas/w3-1-tenant-control-plane` | HEAD совпадает с code-bearing main на момент снимка; отдельного PR с этой head-веткой нет. |
 
 ## Ключевая цепочка PR
 ```mermaid
 flowchart TD
- M["main · 9032171e"]
+ M["main · 68b88f58"]
  A["architecture / W-2.1.1d-e"]
  P121["PR #121 · merged"]
  S["saas / product-foundation"]
