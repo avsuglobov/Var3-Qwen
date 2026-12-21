@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 import sys
+import uuid
 
 import psycopg
 from psycopg import sql
@@ -22,6 +23,7 @@ from tac_rotation_tests import validate_owned_cluster
 
 ROLE_BOOTSTRAP = HERE / "ofq1_runner_role_bootstrap.sql"
 DB_BOOTSTRAP = HERE / "ofq1_corrective_journal_bootstrap.sql"
+ROUTINE_INSTALL = HERE / "ofq1_corrective_routine_install.sql"
 ROLE_COMMENT = "Var3-Qwen OFQ1 runner role bootstrap v1"
 
 
@@ -57,7 +59,8 @@ def run_suite(dsn: str, label: str, run_id: str, expected_root: Path) -> int:
 
     role_sql = ROLE_BOOTSTRAP.read_text(encoding="utf-8")
     db_sql = DB_BOOTSTRAP.read_text(encoding="utf-8")
-    if not role_sql.strip() or not db_sql.strip():
+    routine_sql = ROUTINE_INSTALL.read_text(encoding="utf-8")
+    if not role_sql.strip() or not db_sql.strip() or not routine_sql.strip():
         raise RuntimeError("bootstrap SQL artifact is empty")
 
     dbname = f"ofq1boot_{run_id.replace('-', '')[:12]}_{label.lower()}"
@@ -131,6 +134,7 @@ def run_suite(dsn: str, label: str, run_id: str, expected_root: Path) -> int:
             )
             target.execute("RESET ROLE")
             target.execute(db_sql)
+            target.execute(routine_sql)
 
             owners = target.execute(
                 "SELECT pg_catalog.pg_get_userbyid(n.nspowner), "
@@ -213,6 +217,51 @@ def run_suite(dsn: str, label: str, run_id: str, expected_root: Path) -> int:
                              expect_denied(runner_session, "CREATE TABLE in ops",
                                            "CREATE TABLE ops.runner_forbidden(id integer)"))
 
+                # Temporarily grant EXECUTE only inside this disposable test
+                # database to prove the function's definer context. The grant
+                # is revoked before cleanup and is never part of installation.
+                target.execute(
+                    "INSERT INTO app.actor_context_keys(key_id,enabled,retired_at) "
+                    "VALUES ('ofq1-bootstrap-fixture-key',true,NULL)"
+                )
+                target.execute(
+                    "GRANT EXECUTE ON FUNCTION ops.apply_ofq1_corrective_wave(text,uuid,text) "
+                    "TO ofq1_runner"
+                )
+                operation_id = str(uuid.uuid4())
+                applied = runner_session.execute(
+                    "SELECT ops.apply_ofq1_corrective_wave(%s,%s::uuid,%s)",
+                    ("ci-" + run_id.replace("-", "")[:16], operation_id, "ci-evidence:" + run_id),
+                ).fetchone()[0]
+                checks.check("runner can execute only the fixed SECURITY DEFINER operation",
+                             applied.get("status") == "APPLIED"
+                             and applied.get("active_key_count") == 1
+                             and applied.get("correlation_id") == operation_id)
+                identity_row = target.execute(
+                    "SELECT session_user_name,current_user_name FROM ops.corrective_wave_journal "
+                    "WHERE correlation_id=%s", (operation_id,)
+                ).fetchone()
+                checks.check("journal records authenticated runner and definer owner",
+                             identity_row == ("ofq1_runner", "aiws_migrator"))
+                repeated = runner_session.execute(
+                    "SELECT ops.apply_ofq1_corrective_wave(%s,%s::uuid,%s)",
+                    ("ci-" + run_id.replace("-", "")[:16], operation_id, "ci-evidence:" + run_id),
+                ).fetchone()[0]
+                checks.check("routine idempotency requires matching index and journal",
+                             repeated.get("status") == "ALREADY_APPLIED")
+                checks.check("runner still cannot execute arbitrary DDL after routine call",
+                             expect_denied(runner_session, "CREATE TABLE after routine call",
+                                           "CREATE TABLE ops.runner_forbidden_after(id integer)"))
+                target.execute(
+                    "REVOKE EXECUTE ON FUNCTION ops.apply_ofq1_corrective_wave(text,uuid,text) "
+                    "FROM ofq1_runner"
+                )
+                checks.check("routine EXECUTE is revoked again after isolated test",
+                             not target.execute(
+                                 "SELECT has_function_privilege('ofq1_runner',"
+                                 "'ops.apply_ofq1_corrective_wave(text,uuid,text)','EXECUTE')"
+                             ).fetchone()[0])
+
             # The exact checked-in bootstrap must refuse re-execution and
             # preserve the installed object. This tests no silent adoption.
             refused = False
@@ -275,7 +324,7 @@ def main() -> int:
     args = parser.parse_args()
 
     if args.selftest_guard:
-        for path in (ROLE_BOOTSTRAP, DB_BOOTSTRAP):
+        for path in (ROLE_BOOTSTRAP, DB_BOOTSTRAP, ROUTINE_INSTALL):
             text = path.read_text(encoding="utf-8")
             if not text.strip() or "COMMIT;" not in text or "BEGIN;" not in text:
                 raise SystemExit(f"bootstrap artifact missing transaction envelope: {path.name}")
