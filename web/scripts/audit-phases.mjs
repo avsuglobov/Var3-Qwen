@@ -88,7 +88,7 @@ async function shotSectionDefaults(page, env, { sizes = ["d1440"], role = "admin
       await settle(page);
       await shot(page, { section: "agents", name: "agent-card-tab-" + tab.toLowerCase().replace(/[^a-zа-я]+/gi, "-"), env, role, sizes, state: "card-tab" });
     }
-  } else check("agents: ни одного сотрудника — карточка не снята (в среде B это ожидаемо)", false);
+  } else check(`agents: ${env === "B" ? "пустое состояние без сотрудников" : "в среде A нет ожидаемых демо-сотрудников"}`, env === "B", env === "B" ? "ожидаемо" : "демо-данные не создали сотрудника");
   // Диалоги: чипы каналов и подпункты
   await gotoSection(page, "dialogs");
   await shot(page, { section: "dialogs", name: "dialogs-all", env, role, sizes, state: "chip-all" });
@@ -135,7 +135,7 @@ async function phaseP1() {
   await shotSectionDefaults(page, "A");
   await flushRows("p1a");
   // среда B — пустые состояния
-  stopServer();
+  await stopServer();
   await prepareEnvA({ users: false, demo: false });
   saveData(ENV.B);
   page = await newPage(browser);
@@ -143,7 +143,7 @@ async function phaseP1() {
   await shotSectionDefaults(page, "B");
   await flushRows("p1b");
   await browser.close();
-  stopServer();
+  await stopServer();
   reportResults("P1");
 }
 
@@ -271,7 +271,7 @@ async function phaseP2() {
 
   await flushRows("p2-shapes");
   await browser.close();
-  stopServer();
+  await stopServer();
 
   // --- среда C: моки API (500 / 403 / пустой / медленный 5 с)
   swapData(ENV.A);
@@ -307,7 +307,7 @@ async function phaseP2() {
   await shot(page2, { section: "overview", name: "loading-activity-5s", env: "C", state: "loading", themes: ["light"] });
   await flushRows("p2-errors");
   await browser2.close();
-  stopServer();
+  await stopServer();
   reportResults("P2");
 }
 
@@ -326,7 +326,7 @@ async function phaseP3() {
   }
   await flushRows("p3");
   await browser.close();
-  stopServer();
+  await stopServer();
   reportResults("P3");
 }
 
@@ -350,7 +350,7 @@ async function phaseP4() {
     await page.context().close();
   }
   await browser.close();
-  stopServer();
+  await stopServer();
   reportResults("P4");
 }
 
@@ -448,11 +448,11 @@ async function phaseP5() {
     await flushRows("p5-pay");
     await page.context().close();
   }
-  stopServer();
+  await stopServer();
 
   // --- первый запуск: открытый режим без администратора, форма с кодом установки (AIWS_REQUIRE_SETUP_CODE не задан)
   swapData(null);
-  stopServer();
+  await stopServer();
   await startServer({ setupCode: true });
   const setupCode = readSetupCodeFromLog();
   check("код установки получен из консоли/файла", !!setupCode, setupCode ? "ок" : "не найден");
@@ -467,7 +467,7 @@ async function phaseP5() {
     await page.context().close();
   }
   // --- экран входа, 2FA, блокировка, повторно использованный код (PIN-миграция как в system.check)
-  stopServer();
+  await stopServer();
   swapData(null);
   rmSync(SECRETS, { force: true });
   await startServer({ setupCode: false });
@@ -564,7 +564,7 @@ async function phaseP1a() {
   await shotSectionDefaults(page, "A");
   await flushRows("p1a");
   await browser.close();
-  stopServer();
+  await stopServer();
   reportResults("P1a");
 }
 
@@ -580,7 +580,7 @@ async function phaseP1b() {
   await shotSectionDefaults(page, "B");
   await flushRows("p1b");
   await browser.close();
-  stopServer();
+  await stopServer();
   reportResults("P1b");
 }
 
