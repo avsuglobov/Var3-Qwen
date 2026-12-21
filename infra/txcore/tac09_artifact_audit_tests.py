@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Unit tests for the fail-closed W-2.1.1e TAC-09 scanner."""
-import base64, gzip, json, os, tempfile, unittest\nfrom unittest.mock import patch
+import base64, gzip, json, os, tempfile, unittest
+from unittest.mock import patch
 from pathlib import Path
 import tac09_artifact_audit as audit
 
