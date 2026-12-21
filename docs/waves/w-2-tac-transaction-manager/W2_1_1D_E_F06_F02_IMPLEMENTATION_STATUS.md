@@ -66,3 +66,13 @@ This is not solved by the disposable CI fixture, where the test database owner i
 - a revised least-privilege execution/ownership contract that preserves the F-02 same-principal requirement without broad runtime privileges.
 
 The current branch deliberately does neither. This keeps F-06 operational rollout and F-02 fail-closed.
+
+## 8. Provider-neutral Ubuntu Server attestor added
+
+Added:
+- `infra/txcore/ofq1_local_attestor.py` — root-owned one-shot local agent; target-ID-only interface, root-protected registry/DSN/key/incarnation, direct TLS, same-connection observation and mutation, durable one-use challenge ledger, local HMAC evidence; dev/test only.
+- `infra/txcore/ofq1_local_attestor_tests.py` — offline negative guards.
+- `infra/txcore/examples/ofq1-target-registry.example.json` and `infra/txcore/systemd/var3-ofq1-attestor.service`.
+- Workflow compilation and offline test step.
+
+The owner-operated Ubuntu host is now the selected provider-neutral trust anchor. This is not a cloud provider identity assertion and does not defend against root/kernel compromise or whole-host cloning. No deployment has been performed on the user's server. F-02 remains HIGH/OPEN pending real-host PG16/17 negative integration, independent security review and accepted B-01/B-02/B-03 evidence; operational F-06 remains blocked.
