@@ -7,7 +7,9 @@
    Отчёт по правилам съёмки — см. coverage.md и README в aiws-audit-docs.zip. */
 import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import os from "node:os";
 import path from "node:path";
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), ".."); // web/
@@ -40,21 +42,87 @@ const SIZES = { d1440: [1440, 900], d1024: [1024, 768], d390: [390, 844] };
 const results = [];
 const check = (name, ok, extra) => { results.push({ name, ok: !!ok }); console.log((ok ? "  ok   " : "  FAIL ") + name + (extra ? " — " + extra : "")); };
 
-let server = null, serverLog = [];
+let server = null, serverLog = [], serverExit = null, serverSpawnError = null, serverClosed = Promise.resolve();
+let serverShutdown = Promise.resolve();
 /* Тестовый мастер-ключ UI-аудита (hex-64 из «a», НЕ секрет — только тестовому дочернему процессу
    production-сервера аудита; то же значение, что E2E_MASTER_KEY в e2e/lib/harness.mjs). */
 const AUDIT_MASTER_KEY = "a".repeat(64);
-function startServer({ setupCode = false } = {}) {
-  const env = { ...process.env, NEXT_TELEMETRY_DISABLED: "1", PORT: String(PORT), AIWS_DEBUG: "1", AIWS_MASTER_KEY: AUDIT_MASTER_KEY };
+/* TAC requires an owner-only ephemeral keyring for the isolated UI audit server.
+   Reuse one test keyring across server restarts in this parent process. */
+let auditTacKeyring = null;
+function ensureAuditTacKeyring() {
+  if (auditTacKeyring) return auditTacKeyring;
+  const dir = mkdtempSync(path.join(os.tmpdir(), "aiws-ui-audit-tac-"));
+  try {
+    chmodSync(dir, 0o700);
+    const now = new Date();
+    const keyId = `tac-${now.getUTCFullYear()}${String(now.getUTCMonth() + 1).padStart(2, "0")}-test-1`;
+    const keyringPath = path.join(dir, "tac.keyring.json");
+    const payload = [{ key_id: keyId, secret: randomBytes(32).toString("hex"), max_ttl_seconds: 120 }];
+    writeFileSync(keyringPath, JSON.stringify(payload), { flag: "wx", mode: 0o600 });
+    chmodSync(keyringPath, 0o600);
+    auditTacKeyring = { dir, path: keyringPath };
+    return auditTacKeyring;
+  } catch (error) {
+    rmSync(dir, { recursive: true, force: true });
+    throw error;
+  }
+}
+function cleanupAuditTacKeyring() {
+  if (!auditTacKeyring) return;
+  const { dir } = auditTacKeyring;
+  auditTacKeyring = null;
+  try {
+    chmodSync(dir, 0o700);
+    rmSync(dir, { recursive: true, force: true });
+  } catch {
+    // Best-effort cleanup inside the runner's ephemeral temp root.
+  }
+}
+process.once("exit", cleanupAuditTacKeyring);
+async function startServer({ setupCode = false } = {}) {
+  await serverShutdown;
+  if (server) await stopServer();
+  const tacKeyring = ensureAuditTacKeyring();
+  const env = {
+    ...process.env,
+    NEXT_TELEMETRY_DISABLED: "1",
+    PORT: String(PORT),
+    AIWS_DEBUG: "1",
+    AIWS_MASTER_KEY: AUDIT_MASTER_KEY,
+    AIWS_TAC_KEYRING_PATH: tacKeyring.path,
+    AIWS_TAC_ENV: "test"
+  };
   if (!setupCode) env.AIWS_REQUIRE_SETUP_CODE = "0";
-  server = spawn(process.execPath, [createRequire(path.join(ROOT, "package.json")).resolve("next/dist/bin/next"), "start", "-p", String(PORT)], { stdio: ["ignore", "pipe", "pipe"], env, cwd: ROOT });
+  serverExit = null;
+  serverSpawnError = null;
+  serverLog = [];
+  server = spawn(process.execPath, [createRequire(path.join(ROOT, "package.json")).resolve("next/dist/bin/next"), "start", "-p", String(PORT)], { stdio: ["ignore", "pipe", "pipe"], env, cwd: ROOT, detached: process.platform !== "win32" });
+  serverClosed = new Promise((resolve) => server.once("close", resolve));
   server.stdout.on("data", (d) => { serverLog.push(String(d)); });
   server.stderr.on("data", (d) => { serverLog.push(String(d)); });
+  server.once("error", (error) => { serverSpawnError = error?.code || "SPAWN_ERROR"; });
+  server.once("exit", (code, signal) => { serverExit = { code, signal }; });
   return waitReady();
 }
-function stopServer() { if (server) { // SIGKILL: next-server переживает SIGTERM при активных коннектах,
-  // а открытые stdio-pipe тогда держат процесс фазы живым и цепочка npm-фаз не переходит дальше
-  server.kill("SIGKILL"); server = null; } }
+async function stopServer() {
+  const child = server;
+  const closed = serverClosed;
+  server = null;
+  if (!child) return serverShutdown;
+  // Next CLI запускает next-server как дочерний процесс. Завершаем всю отдельную группу,
+  // иначе orphan next-server продолжает держать PORT и обслуживать следующую среду со старой .data.
+  serverShutdown = (async () => {
+    try {
+      if (process.platform !== "win32" && child.pid) process.kill(-child.pid, "SIGKILL");
+      else child.kill("SIGKILL");
+    } catch {
+      try { child.kill("SIGKILL"); } catch {}
+    }
+    await closed;
+  })();
+  return serverShutdown;
+}
 /* Диагностика неудачи waitReady: перед ошибкой печатаем не более 30 строк лога сервера —
    и только прошедших строгий allowlist. Главный принцип: при сомнении строка не выводится,
    безопасность важнее полноты диагностики.
@@ -81,15 +149,44 @@ const UNSAFE_LOG_MARK = /(AIWS_|authorization|set-cookie|cookie|secret|passw|tok
 const SAFE_DUMP_LINE = /^\s*(?:code: '(?:EADDRINUSE|ECONNREFUSED|EACCES|ENOENT)',?|errno: -?\d{1,5},?|syscall: '[a-z]{2,20}',?|address: '(?:::|0\.0\.0\.0|[0-9.]{7,15}|)',?|port: \d{1,5},?)$/;
 const KNOWN_ERR_CODE = /^\s*Error: (?:(?:listen|connect|bind|write|read|open) )?(EADDRINUSE|ECONNREFUSED|EACCES|ENOENT)\b/;
 function normalizeSafeLogLine(l) {
+  if (typeof l !== "string" || !l) return null;
+  // Strip terminal control sequences before applying the allowlist. Raw output is never printed.
+  l = l.replace(/\u001B\[[0-?]*[ -/]*[@-~]/g, "").replace(/\u001B\][^\u0007]*(?:\u0007|\u001B\\)/g, "").trim();
   if (!l || l.length > 200) return null;
   let m;
   if (/^\s*[✓⨯!-]*\s*Ready in \d{1,6}ms$/.test(l)) return l.trim();
   if (/^\s*[✓⨯!-]*\s*Failed to start server$/.test(l)) return l.trim();
-  // известный код системной ошибки → ФИКСИРОВАННАЯ нормализованная строка «Error: <КОД>»;
-  // исходное описание, адреса, порты, пути и произвольный хвост никогда не попадают в вывод
+  // Summarize this exact fail-closed TAC message without exposing variable names or values.
+  if (/^\[TAC\] startup rejected; terminating server \(fail-closed\): TAC keyring rejected: AIWS_TAC_KEYRING_PATH and AIWS_TAC_ENV must be configured \(fail-closed\)$/i.test(l)) {
+    return "TAC startup: keyring rejected (fail-closed)";
+  }
   if ((m = l.match(KNOWN_ERR_CODE))) return "Error: " + m[1];
   if (SAFE_DUMP_LINE.test(l)) return l.trim();
   if (/^\s*[{}]\s*$/.test(l)) return l.trim();
+
+  const s = l.toLowerCase();
+  if (/could not find (a )?production build|production build (was )?not found/.test(s))
+    return "Next.js startup: production build missing";
+  if (/cannot find module|module not found|err_module_not_found/.test(s))
+    return "Node.js startup: required module missing";
+  if (/invalid (next\.config|configuration)|configuration .*invalid/.test(s))
+    return "Next.js startup: invalid configuration";
+  if (/uncaught exception|uncaught error/.test(s))
+    return "Node.js startup: uncaught exception";
+  if (/fatal error/.test(s))
+    return "Node.js startup: fatal error";
+  if (/failed to load.*(module|config)|unable to load.*(module|config)/.test(s))
+    return "Node.js startup: module/config load failed";
+  // Next.js CLI can prefix exceptions with symbols/labels (e.g. "⨯ Error:").
+  if (/\b(?:error|typeerror|referenceerror|syntaxerror|rangeerror)\b(?:\s+\[[^\]]+\])?\s*:/i.test(l)) {
+    const kind = /\btypeerror\b/i.test(l) ? "TypeError"
+      : /\breferenceerror\b/i.test(l) ? "ReferenceError"
+      : /\bsyntaxerror\b/i.test(l) ? "SyntaxError"
+      : /\brangeerror\b/i.test(l) ? "RangeError" : "Error";
+    return "Node.js startup: " + kind;
+  }
+  if (/next\.js.*(error|failed)|error.*next\.js/.test(s))
+    return "Next.js startup: framework error";
   return null;
 }
 /* Чистая функция-фильтр: принимает строки вызывающего, возвращает только безопасные (≤ max).
@@ -110,16 +207,91 @@ export function safeLogLines(rawLines, max = 30) {
 function tailServerLogSafe(max = 30) {
   return safeLogLines(serverLog.join("").split(/\r?\n/).filter(Boolean), max);
 }
+function classifyPrivateLogLine(raw) {
+  // Emit only fixed labels. Do not return source fragments or variable values.
+  if (typeof raw !== "string" || !raw.trim()) return "empty";
+  const line = raw
+    .replace(/\u001B\[[0-?]*[ -/]*[@-~]/g, "")
+    .replace(/\u001B\][^\u0007]*(?:\u0007|\u001B\\)/g, "")
+    .trim();
+  if (!line) return "empty";
+
+  // Recognize Next.js startup banner/status lines without exposing addresses or env paths.
+  if (/^▲\s*Next\.js\b/i.test(line)) return "next-cli-banner";
+  if (/^-\s*Local:/i.test(line)) return "next-cli-local-address-hidden";
+  if (/^-\s*Network:/i.test(line)) return "next-cli-network-address-hidden";
+  if (/^-\s*Environments:/i.test(line)) return "next-cli-env-file-list-hidden";
+
+  // Classify TAC startup rejection without exposing environment variable names or values.
+  if (/^\[TAC\] startup rejected; terminating server \(fail-closed\): TAC keyring rejected:/i.test(line)) {
+    return "tac-keyring-rejected";
+  }
+
+  // Detect common fatal categories before applying the broad secret-pattern denylist.
+  const errorMatch = line.match(/\b(TypeError|ReferenceError|SyntaxError|RangeError|URIError|EvalError|Error)\b/i);
+  if (errorMatch) return "error-type:" + errorMatch[1];
+  const codeMatch = line.match(/\b(EADDRINUSE|ECONNREFUSED|EACCES|ENOENT|ERR_[A-Z0-9_]+)\b/i);
+  if (codeMatch) return "system-error-code:" + codeMatch[1].toUpperCase();
+  if (/cannot find module|module not found|failed to load module|module resolution/i.test(line)) return "module-resolution-failure";
+  if (/failed to load.*config|invalid.*config|configuration.*(invalid|failed)|next\.config/i.test(line)) return "configuration-load-failure";
+  if (/permission denied|operation not permitted|access is denied/i.test(line)) return "permission-failure";
+  if (/address already in use|listen.*failed|failed.*listen|bind.*failed/i.test(line)) return "port-bind-failure";
+  if (/no such file|file not found|cannot find.*(file|path)|missing.*(file|artifact)/i.test(line)) return "missing-file-or-artifact";
+  if (/database|postgres|redis|connection refused/i.test(line)) return "dependency-connection-failure";
+  if (/out of memory|heap out of memory|allocation failed/i.test(line)) return "memory-failure";
+  if (/invalid environment|environment variable|missing environment/i.test(line)) return "environment-validation-failure";
+
+  if (/^at\s/.test(line) || /\bat\s+[^ ]+\s+\(/.test(line)) return "stack-frame";
+  if (/^[-✓⨯!▲]/.test(line)) return "next-cli-status-unclassified";
+  if (/https?:|localhost|127\.0\.0\.1|\bport\b|\baddress\b/i.test(line)) return "network-or-address-detail-hidden";
+  if (UNSAFE_LOG_MARK.test(line)) return "blocked-sensitive-detail";
+  if (line.length > 200) return "over-200-chars";
+  return "unrecognized-format";
+}
+function privateLogSummary(rawLines) {
+  const counts = new Map();
+  for (const raw of rawLines) {
+    const category = classifyPrivateLogLine(raw);
+    counts.set(category, (counts.get(category) || 0) + 1);
+  }
+  return [...counts.entries()].map(([category, count]) => category + "=" + count).join(", ");
+}
+function startupFailure(message) {
+  const raw = serverLog.join("");
+  const rawLines = raw ? raw.split(/\r?\n/).filter(Boolean) : [];
+  const tail = tailServerLogSafe(30);
+  if (tail.length) {
+    console.error("Классифицированные строки лога сервера (исходный текст скрыт):\\n" + tail.join("\\n"));
+  }
+  // Separate private classification from the strict display allowlist.
+  // Only fixed category labels and counts are emitted; raw output stays private.
+  const summary = privateLogSummary(rawLines);
+  console.error("Безопасная классификация исходных строк: " + (summary || "no-output"));
+  console.error("Диагностика запуска: stdout/stderr bytes=" + Buffer.byteLength(raw) +
+    ", lines=" + rawLines.length +
+    ", ansi=" + (/\u001B/.test(raw) ? "yes" : "no") +
+    ", safe-classified-lines=" + tail.length);
+  return new Error(message);
+}
 async function waitReady() {
+  let lastStatus = null;
   for (let i = 0; i < 160; i++) {
-    try { const r = await fetch(BASE + "/overview"); if (r.ok) return; } catch {}
+    if (serverSpawnError) throw startupFailure("не удалось запустить процесс сервера (" + serverSpawnError + ")");
+    if (serverExit) {
+      // Node emits "exit" before stdout/stderr are guaranteed to be fully drained.
+      // Wait for "close" so the final diagnostic bytes reach serverLog before sanitizing.
+      await serverClosed;
+      throw startupFailure("процесс сервера завершился до готовности (code=" + serverExit.code + ", signal=" + (serverExit.signal || "none") + ")");
+    }
+    try {
+      const r = await fetch(BASE + "/overview");
+      lastStatus = r.status;
+      if (r.ok) return;
+    } catch {}
     await new Promise((r) => setTimeout(r, 500));
   }
-  const tail = tailServerLogSafe(30);
-  if (tail.length) console.error("Последние строки лога сервера (чувствительные строки скрыты):\n" + tail.join("\n"));
-  throw new Error("сервер не поднялся");
+  throw startupFailure("сервер не поднялся (последний HTTP status=" + (lastStatus ?? "нет ответа") + ")");
 }
-
 /* ---------- окружения .data ---------- */
 // envStore("A") — каталог снимка состояния; активное .data подменяется до старта сервера.
 function swapData(src) {
@@ -152,7 +324,13 @@ async function newPage(browser, { size = SIZES.d1440, role = "admin", clock = tr
   const consoleProblems = [], failed = [];
   page.on("console", (m) => { if (["error", "warning"].includes(m.type())) consoleProblems.push(m.type() + ": " + m.text().slice(0, 200)); });
   page.on("response", (r) => { if (r.status() >= 400) failed.push(r.status() + " " + new URL(r.url()).pathname); });
-  page.on("requestfailed", (r) => failed.push("failed " + new URL(r.url()).pathname));
+  page.on("requestfailed", (r) => {
+    // Navigation and auth-gate transitions routinely abort requests from the
+    // previous screen. Those cancellations are not failed dependencies.
+    const reason = r.failure()?.errorText ?? "";
+    if (/net::ERR_ABORTED|net::ERR_CANCELED/i.test(reason)) return;
+    failed.push("failed " + new URL(r.url()).pathname);
+  });
   page._audit = { consoleProblems, failed };
   await page.addInitScript(() => { try { localStorage.removeItem("aiws-theme"); } catch {} });
   if (role !== "admin") await loginAs(page, role);
@@ -162,14 +340,13 @@ async function newPage(browser, { size = SIZES.d1440, role = "admin", clock = tr
 async function loginAs(page, role) {
   // сессия роли: вход через UI (cookie сессии в контексте); users созданы в среде A
   await page.goto(BASE + "/overview", { waitUntil: "networkidle" }).catch(() => {});
-  await page.waitForSelector("[data-testid=auth-gate], aside", { timeout: 15000 }).catch(() => {});
-  const gate = page.locator("[data-testid=auth-gate]");
-  if (await gate.count()) {
-    await page.locator("[data-testid=auth-login]").fill(role === "manager" ? "manager1" : "viewer1");
-    await page.locator("[data-testid=auth-password]").fill("Password123");
-    await page.locator("[data-testid=auth-submit]").click();
-    await page.waitForFunction(() => !document.querySelector("[data-testid=auth-gate]"), null, { timeout: 10000 }).catch(() => {});
-  }
+  // Новый BrowserContext не имеет сессии: ждём именно gate, а не ранний aside,
+  // иначе сценарий manager/viewer может пропустить вход и снять публичный/ошибочный экран.
+  await page.locator("[data-testid=auth-gate]").waitFor({ state: "visible", timeout: 30000 });
+  await page.locator("[data-testid=auth-login]").fill(role === "manager" ? "manager1" : "viewer1");
+  await page.locator("[data-testid=auth-password]").fill("Password123");
+  await page.locator("[data-testid=auth-submit]").click();
+  await page.locator("[data-testid=auth-gate]").waitFor({ state: "detached", timeout: 20000 });
 }
 
 const THEME_LABELS = { light: "Светлая", dark: "Тёмная" };
@@ -208,7 +385,13 @@ async function collectChecks(page, url) {
       // Этап 5: штатные механики не дефекты — горизонтальный скролл (overflow-x: auto/scroll)
       // и усечение с многоточием (text-overflow: ellipsis, отдельно учитывается правилом «усечено») не считаем overflow.
       const sOv = getComputedStyle(el);
-      if (el.scrollWidth > el.clientWidth + 2 && !["auto", "scroll"].includes(sOv.overflowX) && sOv.textOverflow !== "ellipsis" && el.clientWidth > 40 && out.overflow.length < 12) out.overflow.push(el.tagName.toLowerCase() + (el.getAttribute("data-testid") ? `[data-testid=${el.getAttribute("data-testid")}]` : "") + " " + el.scrollWidth + ">" + el.clientWidth);
+      if (el.scrollWidth > el.clientWidth + 2 && !["auto", "scroll"].includes(sOv.overflowX) && sOv.textOverflow !== "ellipsis" && el.clientWidth > 40 && out.overflow.length < 12) {
+        const testId = el.getAttribute("data-testid");
+        const classes = typeof el.className === "string" ? el.className.trim().split(/\\s+/).slice(0, 4).join(".") : "";
+        const textSample = (el.innerText || el.textContent || "").replace(/\\s+/g, " ").trim().slice(0, 72);
+        const selector = el.tagName.toLowerCase() + (testId ? `[data-testid="${testId}"]` : "") + (classes ? "." + classes : "");
+        out.overflow.push(`${selector} ${el.scrollWidth}>${el.clientWidth} text="${textSample}"`);
+      }
     }
     // текст мельче 12px
     const seen = new Set();
@@ -251,8 +434,32 @@ async function collectChecks(page, url) {
     }
     // axe-core
     try {
-      window.axe = eval(axeSrc);
-      const r = await window.axe.run(document, { tags: ["wcag2a", "wcag21a", "wcag2aa", "wcag21aa"] });
+      // axe-core — UMD-скрипт: он сам устанавливает window.axe и не возвращает API
+      // как значение eval. Не присваиваем результат eval, иначе затираем рабочий объект undefined.
+      window.eval(axeSrc);
+      if (!window.axe || typeof window.axe.run !== "function") throw new Error("axe-core API не загружен");
+      // Radix menus are rendered in a body-level portal and temporarily hide the
+      // background from assistive technology. Page-level landmark rules are not
+      // meaningful for that transient overlay; the underlying page is audited in
+      // its own non-overlay snapshots. Keep all other axe rules enabled.
+      const hasVisibleMenuPortal = [...document.querySelectorAll('[data-radix-popper-content-wrapper]')].some((el) => {
+        const menu = el.querySelector('[role="menu"], [role="menuitem"]');
+        if (!menu) return false;
+        const rect = el.getBoundingClientRect();
+        const style = getComputedStyle(el);
+        return rect.width > 0 && rect.height > 0 && style.visibility !== "hidden" && style.display !== "none";
+      });
+      const rules = hasVisibleMenuPortal
+        ? {
+            "landmark-one-main": { enabled: false },
+            "page-has-heading-one": { enabled: false },
+            region: { enabled: false },
+          }
+        : {};
+      const r = await window.axe.run(document, {
+        tags: ["wcag2a", "wcag21a", "wcag2aa", "wcag21aa"],
+        rules,
+      });
       out.axe = r.violations.map((v) => ({ id: v.id, impact: v.impact, nodes: v.nodes.length, sample: (v.nodes[0]?.target || []).join(" ") }));
     } catch (e) { out.axe = [{ id: "axe-error", impact: "unknown", nodes: 0, sample: String(e).slice(0, 80) }]; }
     return out;
