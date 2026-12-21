@@ -105,7 +105,7 @@ async function startServer({ setupCode = false } = {}) {
   server.once("exit", (code, signal) => { serverExit = { code, signal }; });
   return waitReady();
 }
-async async function stopServer() {
+async function stopServer() {
   const child = server;
   const closed = serverClosed;
   server = null;
