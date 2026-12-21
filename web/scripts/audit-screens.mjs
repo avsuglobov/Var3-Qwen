@@ -79,7 +79,8 @@ function cleanupAuditTacKeyring() {
   }
 }
 process.once("exit", cleanupAuditTacKeyring);
-function startServer({ setupCode = false } = {}) {
+async function startServer({ setupCode = false } = {}) {
+  if (server) await stopServer();
   const tacKeyring = ensureAuditTacKeyring();
   const env = {
     ...process.env,
@@ -94,7 +95,7 @@ function startServer({ setupCode = false } = {}) {
   serverExit = null;
   serverSpawnError = null;
   serverLog = [];
-  server = spawn(process.execPath, [createRequire(path.join(ROOT, "package.json")).resolve("next/dist/bin/next"), "start", "-p", String(PORT)], { stdio: ["ignore", "pipe", "pipe"], env, cwd: ROOT });
+  server = spawn(process.execPath, [createRequire(path.join(ROOT, "package.json")).resolve("next/dist/bin/next"), "start", "-p", String(PORT)], { stdio: ["ignore", "pipe", "pipe"], env, cwd: ROOT, detached: process.platform !== "win32" });
   serverClosed = new Promise((resolve) => server.once("close", resolve));
   server.stdout.on("data", (d) => { serverLog.push(String(d)); });
   server.stderr.on("data", (d) => { serverLog.push(String(d)); });
@@ -102,9 +103,22 @@ function startServer({ setupCode = false } = {}) {
   server.once("exit", (code, signal) => { serverExit = { code, signal }; });
   return waitReady();
 }
-function stopServer() { if (server) { // SIGKILL: next-server переживает SIGTERM при активных коннектах,
-  // а открытые stdio-pipe тогда держат процесс фазы живым и цепочка npm-фаз не переходит дальше
-  server.kill("SIGKILL"); server = null; } }
+async function stopServer() {
+  const child = server;
+  const closed = serverClosed;
+  server = null;
+  if (!child) return;
+  // Next CLI запускает next-server как дочерний процесс. Убить только CLI недостаточно:
+  // orphan next-server продолжает держать PORT, а следующий этап может обращаться к старой среде.
+  try {
+    if (process.platform !== "win32" && child.pid) process.kill(-child.pid, "SIGKILL");
+    else child.kill("SIGKILL");
+  } catch {
+    try { child.kill("SIGKILL"); } catch {}
+  }
+  // Не переключаем .data и не запускаем следующий сервер, пока предыдущий процесс не закрыл stdio.
+  await closed;
+}
 /* Диагностика неудачи waitReady: перед ошибкой печатаем не более 30 строк лога сервера —
    и только прошедших строгий allowlist. Главный принцип: при сомнении строка не выводится,
    безопасность важнее полноты диагностики.
