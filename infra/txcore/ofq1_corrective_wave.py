@@ -190,6 +190,15 @@ def apply_wave(connection, proof: TargetProof, lock_timeout_ms: int = 5000) -> d
     host_proof = proof._sentinel is _ATTESTOR_SENTINEL and not proof.test_only and os.geteuid() == 0
     if not (test_proof or host_proof):
         raise WaveError("trusted F-02 target attestation is unavailable")
+    # The current local host proof is not an independent external target
+    # attestation, and the production approval/audit/hold providers are not
+    # wired into this transaction path. Do not allow the Ubuntu agent to
+    # bypass the fail-closed CLI by importing apply_wave directly.
+    if host_proof:
+        raise WaveError(
+            "operational OFQ-1 execution is disabled until the reviewed "
+            "SECURITY DEFINER routine and external approval/audit/hold gate are wired"
+        )
     if proof.connection_id != id(connection):
         raise WaveError("target proof is not bound to this exact connection")
     if not 100 <= lock_timeout_ms <= 30000:
