@@ -87,13 +87,37 @@ const KNOWN_ERR_CODE = /^\s*Error: (?:(?:listen|connect|bind|write|read|open) )?
 function normalizeSafeLogLine(l) {
   if (!l || l.length > 200) return null;
   let m;
-  if (/^\s*[✓⨯!-]*\s*Ready in \d{1,6}ms$/.test(l)) return l.trim();
-  if (/^\s*[✓⨯!-]*\s*Failed to start server$/.test(l)) return l.trim();
-  // известный код системной ошибки → ФИКСИРОВАННАЯ нормализованная строка «Error: <КОД>»;
-  // исходное описание, адреса, порты, пути и произвольный хвост никогда не попадают в вывод
+  if (/^\\s*[✓⨯!-]*\\s*Ready in \\d{1,6}ms$/.test(l)) return l.trim();
+  if (/^\\s*[✓⨯!-]*\\s*Failed to start server$/.test(l)) return l.trim();
+  // Known system error: emit only the stable code, never its raw description.
   if ((m = l.match(KNOWN_ERR_CODE))) return "Error: " + m[1];
   if (SAFE_DUMP_LINE.test(l)) return l.trim();
-  if (/^\s*[{}]\s*$/.test(l)) return l.trim();
+  if (/^\\s*[{}]\\s*$/.test(l)) return l.trim();
+
+  // Classify common fatal Node/Next messages without exposing raw text, paths,
+  // package names, environment values, URLs, credentials, or configuration.
+  const s = l.toLowerCase();
+  if (/could not find (a )?production build|production build (was )?not found/.test(s))
+    return "Next.js startup: production build missing";
+  if (/cannot find module|module not found|err_module_not_found/.test(s))
+    return "Node.js startup: required module missing";
+  if (/invalid (next\\.config|configuration)|configuration .*invalid/.test(s))
+    return "Next.js startup: invalid configuration";
+  if (/uncaught exception|uncaught error/.test(s))
+    return "Node.js startup: uncaught exception";
+  if (/fatal error/.test(s))
+    return "Node.js startup: fatal error";
+  if (/failed to load.*(module|config)|unable to load.*(module|config)/.test(s))
+    return "Node.js startup: module/config load failed";
+  if (/^\\s*(?:error|typeerror|referenceerror|syntaxerror|rangeerror)(?::|\\s)/i.test(l)) {
+    const kind = /typeerror/i.test(l) ? "TypeError"
+      : /referenceerror/i.test(l) ? "ReferenceError"
+      : /syntaxerror/i.test(l) ? "SyntaxError"
+      : /rangeerror/i.test(l) ? "RangeError" : "Error";
+    return "Node.js startup: " + kind;
+  }
+  if (/next\\.js.*(error|failed)|error.*next\\.js/.test(s))
+    return "Next.js startup: framework error";
   return null;
 }
 /* Чистая функция-фильтр: принимает строки вызывающего, возвращает только безопасные (≤ max).
@@ -116,7 +140,7 @@ function tailServerLogSafe(max = 30) {
 }
 function startupFailure(message) {
   const tail = tailServerLogSafe(30);
-  if (tail.length) console.error("Последние строки лога сервера (чувствительные строки скрыты):\\n" + tail.join("\\n"));
+  if (tail.length) console.error("Классифицированные строки лога сервера (исходный текст скрыт):\\n" + tail.join("\\n"));
   return new Error(message);
 }
 async function waitReady() {
