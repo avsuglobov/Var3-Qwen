@@ -27,14 +27,24 @@ def demote_expected(r):
 
     # Viewer намеренно проверяет запрет на запуск интеграций: 403 — подтверждение
     # read-only политики, а не ошибка интерфейса. Не скрываем другие 403.
-    if r.get("role") == "viewer":
+    expected_viewer_forbidden_route = (
+        r.get("role") == "viewer"
+        and r.get("state") == "forbidden-attempt"
+        and r.get("name") in {
+            "role-settings-attempt-viewer",
+            "role-integrations-attempt-viewer",
+        }
+    )
+    if expected_viewer_forbidden_route:
+        # Only the two explicit direct-navigation denial scenarios are expected.
+        # Keep 403s in shell, overview, and dialogs visible as possible regressions.
         r["console"] = [
             c for c in (r.get("console") or [])
-            if not ("/api/integrations/runs" in c and re.search(r"\b403\b", c))
+            if not re.search(r"Failed to load resource.*status of 403", c, re.I)
         ]
         r["failed"] = [
             f for f in (r.get("failed") or [])
-            if not ("/api/integrations/runs" in f and re.search(r"^403\s", f))
+            if not re.search(r"^403\\s", f)
         ]
 
     # Сценарий not-found-404 намеренно открывает отсутствующий URL для проверки

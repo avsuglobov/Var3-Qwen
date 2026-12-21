@@ -561,14 +561,14 @@ function IntegrationCard({
             </Badge>
           </div>
         </div>
-        <p className="min-h-[34px] text-[13px] text-muted-foreground">{item.desc}</p>
+        <p className="min-h-[34px] min-w-0 break-words text-[13px] text-muted-foreground">{item.desc}</p>
         {/* П.3.1 этапа 12: кнопки не противоречат статусу. «Не подключено» — только
             «Настроить» и «Ключи» (ввод ключей; сохранение ключей подключает интеграцию),
             без «Отключить», без прогонов и без включённой автосинхронизации;
             «Подключено» — «Отключить», автосинхронизация и прогоны. Одинаково для
             amoCRM, Bitrix24 и REST API/webhook. */}
         {adapter ? (
-          <div className="space-y-1.5">
+          <div className="min-w-0 space-y-1.5">
             <div className="flex min-w-0 flex-wrap gap-1.5">
               {configured ? (
                 <>
