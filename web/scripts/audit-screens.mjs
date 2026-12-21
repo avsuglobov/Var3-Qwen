@@ -139,7 +139,7 @@ function normalizeSafeLogLine(l) {
   if (/^\s*[✓⨯!-]*\s*Ready in \d{1,6}ms$/.test(l)) return l.trim();
   if (/^\s*[✓⨯!-]*\s*Failed to start server$/.test(l)) return l.trim();
   // Summarize this exact fail-closed TAC message without exposing variable names or values.
-  if (/^\\[TAC\\] startup rejected; terminating server \\(fail-closed\\): TAC keyring rejected: AIWS_TAC_KEYRING_PATH and AIWS_TAC_ENV must be configured \\(fail-closed\\)$/i.test(l)) {
+  if (/^\[TAC\] startup rejected; terminating server \(fail-closed\): TAC keyring rejected: AIWS_TAC_KEYRING_PATH and AIWS_TAC_ENV must be configured \(fail-closed\)$/i.test(l)) {
     return "TAC startup: keyring rejected (fail-closed)";
   }
   if ((m = l.match(KNOWN_ERR_CODE))) return "Error: " + m[1];
@@ -205,7 +205,7 @@ function classifyPrivateLogLine(raw) {
   if (/^-\s*Environments:/i.test(line)) return "next-cli-env-file-list-hidden";
 
   // Classify TAC startup rejection without exposing environment variable names or values.
-  if (/^\\[TAC\\] startup rejected; terminating server \\(fail-closed\\): TAC keyring rejected:/i.test(line)) {
+  if (/^\[TAC\] startup rejected; terminating server \(fail-closed\): TAC keyring rejected:/i.test(line)) {
     return "tac-keyring-rejected";
   }
 
