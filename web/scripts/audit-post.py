@@ -7,7 +7,7 @@
   не поднимаются до «критично» (они отражают штатное поведение тестовых сред).
 Запуск: python3 scripts/audit-post.py (последний шаг npm run audit:screens).
 """
-import csv, json, re, zipfile
+import csv, json, os, re, sys, zipfile
 from pathlib import Path
 from PIL import Image, ImageDraw
 
@@ -247,7 +247,7 @@ print("pairs:", made)
 Детерминизм: page.clock.install 2026-12-04 (Asia/Tomsk), locale ru-RU, reduced-motion + анти-анимационный CSS, document.fonts.ready.
 Темы — штатной кнопкой «Переключить тему». Среды: A демо (admin/manager1/viewer1, Password123), B пусто, C моки API (500/403/пустой/медленный 5с), D первый запуск/гейт/2FA/блокировка.
 Тестовые значения: PIN 1555, ключ sk-TEST-0000, карта 4111 1111 1111 1111 (стендовые, поле принимает тестовые данные). secrets.json/master.key/.env/db.sqlite3 в архивы не включаются.
-С этапа 5: overflow не учитывает штатные скролл-контейнеры и ellipsis; 401/403/500 сред C/D не поднимаются до «критично».
+Сканер выводит селектор, классы и текст проблемного узла для overflow. CI завершается ошибкой при критичных/важных находках (AUDIT_FAIL_ON=критично,важно); мелочь остаётся в отчёте.
 """, encoding="utf-8")
 
 # архивы
@@ -270,3 +270,13 @@ if z: z.close()
 for f in sorted(OUT.glob("aiws-audit-*.zip")):
     print(f"{f.name}: {f.stat().st_size / 1e6:.1f} МБ")
 print("post завершён")
+
+# CI gate: находки остаются в отчёте и одновременно делают проверку красной.
+# Список блокирующих уровней можно настроить через AUDIT_FAIL_ON.
+fail_levels = {x.strip() for x in os.environ.get("AUDIT_FAIL_ON", "критично,важно").split(",") if x.strip()}
+blocking = [(level, len(items)) for level, items in groups.items() if level in fail_levels and items]
+if blocking:
+    summary = ", ".join(f"{level}: {count}" for level, count in blocking)
+    print("UI-аудит: найдены блокирующие проблемы — " + summary, file=sys.stderr)
+    sys.exit(1)
+print("UI-аудит: блокирующих находок нет")

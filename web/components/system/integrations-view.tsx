@@ -389,7 +389,7 @@ function Wave5AnchorCard({ anchor, onSetup }: { anchor: IntegrationAnchor; onSet
   const configured = statusQ.data !== undefined ? anchorConfigured(anchor.key, statusQ.data) : false;
   return (
     <Card soft className="h-full" data-testid="integrations-anchor-card" data-int={anchor.key}>
-      <CardContent className="flex h-full flex-col gap-3">
+      <CardContent className="flex h-full min-w-0 flex-col gap-3">
         <div className="flex min-w-0 items-start gap-3">
           <span className="flex size-9 shrink-0 items-center justify-center rounded-sm bg-card" aria-hidden>
             <Icon className="size-4 text-muted-foreground" />
@@ -546,7 +546,7 @@ function IntegrationCard({
   const managed = managedElsewhere(item.id);
   const tone = cardStatusTone(item, status);
   return (
-    <Card soft className="h-full" data-testid="integrations-card" data-int={item.id}>
+    <Card soft className="h-full min-w-0" data-testid="integrations-card" data-int={item.id}>
       <CardContent className="flex h-full flex-col gap-3">
         <div className="flex min-w-0 items-start gap-3">
           <span className="flex size-9 shrink-0 items-center justify-center rounded-sm bg-card" aria-hidden>

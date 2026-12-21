@@ -385,7 +385,13 @@ async function collectChecks(page, url) {
       // Этап 5: штатные механики не дефекты — горизонтальный скролл (overflow-x: auto/scroll)
       // и усечение с многоточием (text-overflow: ellipsis, отдельно учитывается правилом «усечено») не считаем overflow.
       const sOv = getComputedStyle(el);
-      if (el.scrollWidth > el.clientWidth + 2 && !["auto", "scroll"].includes(sOv.overflowX) && sOv.textOverflow !== "ellipsis" && el.clientWidth > 40 && out.overflow.length < 12) out.overflow.push(el.tagName.toLowerCase() + (el.getAttribute("data-testid") ? `[data-testid=${el.getAttribute("data-testid")}]` : "") + " " + el.scrollWidth + ">" + el.clientWidth);
+      if (el.scrollWidth > el.clientWidth + 2 && !["auto", "scroll"].includes(sOv.overflowX) && sOv.textOverflow !== "ellipsis" && el.clientWidth > 40 && out.overflow.length < 12) {
+        const testId = el.getAttribute("data-testid");
+        const classes = typeof el.className === "string" ? el.className.trim().split(/\\s+/).slice(0, 4).join(".") : "";
+        const textSample = (el.innerText || el.textContent || "").replace(/\\s+/g, " ").trim().slice(0, 72);
+        const selector = el.tagName.toLowerCase() + (testId ? `[data-testid="${testId}"]` : "") + (classes ? "." + classes : "");
+        out.overflow.push(`${selector} ${el.scrollWidth}>${el.clientWidth} text="${textSample}"`);
+      }
     }
     // текст мельче 12px
     const seen = new Set();
