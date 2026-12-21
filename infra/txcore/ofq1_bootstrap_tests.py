@@ -262,6 +262,70 @@ def run_suite(dsn: str, label: str, run_id: str, expected_root: Path) -> int:
                     "REVOKE SELECT(enabled) ON TABLE app.actor_context_keys FROM ofq1_runner"
                 )
 
+                # Runtime guard regression: relation-level ACL drift must be
+                # rejected before the routine can create the target index.
+                target.execute(
+                    "GRANT SELECT ON TABLE app.actor_context_keys TO ofq1_runner"
+                )
+                checks.check(
+                    "routine rejects target table-level ACL drift",
+                    expect_sqlstate(
+                        runner_session, "target table ACL drift",
+                        "SELECT ops.apply_ofq1_corrective_wave("
+                        "'ci-table-acl-" + run_id.replace("-", "")[:12] +
+                        "',gen_random_uuid(),'ci-table-acl')",
+                        "42501",
+                    )
+                )
+                target.execute(
+                    "REVOKE SELECT ON TABLE app.actor_context_keys FROM ofq1_runner"
+                )
+
+                target.execute(
+                    "GRANT SELECT ON TABLE ops.corrective_wave_journal TO ofq1_runner"
+                )
+                checks.check(
+                    "routine rejects journal table-level ACL drift",
+                    expect_sqlstate(
+                        runner_session, "journal table ACL drift",
+                        "SELECT ops.apply_ofq1_corrective_wave("
+                        "'ci-journal-acl-" + run_id.replace("-", "")[:12] +
+                        "',gen_random_uuid(),'ci-journal-acl')",
+                        "42501",
+                    )
+                )
+                target.execute(
+                    "REVOKE SELECT ON TABLE ops.corrective_wave_journal FROM ofq1_runner"
+                )
+
+                target.execute("GRANT CREATE ON SCHEMA ops TO ofq1_runner")
+                checks.check(
+                    "routine rejects ops schema CREATE privilege drift",
+                    expect_sqlstate(
+                        runner_session, "ops schema CREATE drift",
+                        "SELECT ops.apply_ofq1_corrective_wave("
+                        "'ci-schema-acl-" + run_id.replace("-", "")[:12] +
+                        "',gen_random_uuid(),'ci-schema-acl')",
+                        "42501",
+                    )
+                )
+                target.execute("REVOKE CREATE ON SCHEMA ops FROM ofq1_runner")
+
+                acl_drift_index = target.execute(
+                    "SELECT 1 FROM pg_catalog.pg_class i "
+                    "JOIN pg_catalog.pg_namespace n ON n.oid=i.relnamespace "
+                    "WHERE n.nspname='app' "
+                    "AND i.relname='uq_actor_context_keys_single_active'"
+                ).fetchone()
+                acl_drift_journal_rows = target.execute(
+                    "SELECT count(*) FROM ops.corrective_wave_journal "
+                    "WHERE target_identity LIKE 'ci-%-acl-%'"
+                ).fetchone()[0]
+                checks.check(
+                    "ACL drift denials leave no index or journal mutation",
+                    acl_drift_index is None and acl_drift_journal_rows == 0,
+                )
+
                 # Runtime guard regression: membership added after bootstrap
                 # must be detected inside the SECURITY DEFINER routine.
                 target.execute("GRANT aiws_migrator TO ofq1_runner")
