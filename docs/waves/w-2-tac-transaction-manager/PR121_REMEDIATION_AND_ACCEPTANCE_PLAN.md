@@ -156,3 +156,20 @@ The accepted hybrid architecture reuses and formalizes existing contract-layer w
 - These modules are contract/state-machine code only. There is no selected external audit vendor, production provider adapter, or end-to-end integration into the PostgreSQL SECURITY DEFINER call path. The current routine still withholds runner EXECUTE.
 
 This inventory is not acceptance evidence. It identifies the code already present so subsequent implementation can focus on the missing composition, adapter boundaries and adversarial integration tests without duplicating existing protocols.
+
+
+
+### Consolidated remediation pass A1–A4 — 2026-12-21
+
+Implementation changes submitted to this PR branch:
+
+- **A1 / DEF-01:** the accepted hybrid architecture remains provider-neutral. Existing trust contracts and deny-by-default adapters are retained; no vendor or independently controlled hold service has been selected. The SECURITY DEFINER installer still withholds EXECUTE from PUBLIC and `ofq1_runner`, and the local host-proof mutation path remains STOP. This prevents current operational use but does **not** close the server-side permit/audit/hold integration finding. A1 remains OPEN and requires a separately controlled provider/hold integration plus independent review before any EXECUTE grant.
+- **A2 / DEF-02 and DEF-03:** the routine now rechecks runner LOGIN/attribute restrictions and both directions of role membership on every invocation. It also checks column-level ACLs on `app.actor_context_keys`; the database bootstrap verifies the same target-table column ACL boundary. Disposable PG16/PG17 tests now inject a column-only grant and a post-bootstrap role-membership drift and require the routine to reject both before mutation.
+- **A3 / DEF-04:** adversarial coverage was extended for the two newly identified runtime privilege-drift cases. This is not yet the complete required adversarial matrix: hostile search_path/temp objects, malformed/replayed inputs, dependency drift, concurrency/lock timeout, rollback atomicity and lost-ACK/uncertain-COMMIT integrated scenarios remain acceptance work.
+- **A4 / DEF-05 and TAC-09:** Python index preflight now checks key/attribute counts, actual key attribute, access method and operator class to match the SQL routine. TAC-09 now scans bounded raw, UTF-16-with-BOM, base64-token and gzip-decoded views; unit cases cover base64, gzip and UTF-16 secret exposure. ZIP/nested archive traversal, broader encoding coverage, real matrix artifact provenance and complete artifact manifest remain open.
+
+Exact implementation commits (same PR branch): `1c9b1256856eb254152a18f213007ec2b056b9de`, `6766e1c7185d2047cf904732d36baab661db214e`, `09f6f28f4d7ad518feeac2723208ab88056f1aca`, `c6a529c206ac5856d842ab0c592559d01b0eedff`, `8f3e4624922a746d9334b53dc651a64f9e33a421`, `b1ccbed5dd6961934f76aa5b7c455deef9fdfd2e`.
+
+The exact-head PG16/PG17 provisioning matrix, TAC-09 static workflow, CI and supporting contract workflows have been triggered for the resulting code head. At the time of this note they are queued; none is counted as PASS. No local PostgreSQL execution, Ubuntu Server rehearsal, staging/production operation, runner credential setup or EXECUTE grant was performed.
+
+**Acceptance state:** A2/A4 code corrections are submitted, not yet CI-verified; A3 adversarial coverage is partial; A1 provider/hold composition remains BLOCKED pending implementation and independent review. Blocks A–D and PR #121 remain OPEN; no merge or W-3.1 transition is authorized.
