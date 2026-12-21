@@ -88,7 +88,7 @@ Transactional Core остаётся целевой транзакционной 
 **Acceptance:** все новые/изменяемые записи имеют проверенный tenant owner; межтенантные ссылки невозможны на уровне БД и приложения; повтор команд идемпотентен; неопределённый COMMIT проходит reconciliation, а не слепой retry.
 
 ### PF-3 — Тарифный каталог и entitlements
-- Использовать `plans/plan_versions/subscriptions/tenant_entitlements` и существующий TC-0105 contract; не вводить вторую модель тарифов.
+- Использовать `plans/plan_versions/subscriptions` и существующий TC-0105 contract. Entitlements хранятся в JSONB `plan_versions.entitlements`; отдельную таблицу `tenant_entitlements` не создавать без отдельного одобренного изменения схемы.
 - Версии опубликованных тарифов неизменяемы; новая редакция — новая версия.
 - Entitlements проверяются централизованно на сервере в каждой операции, а не только на UI.
 - Формализовать права на модули, активных пользователей, Workspace, API scopes, интеграции, storage и AI budget/requests.
