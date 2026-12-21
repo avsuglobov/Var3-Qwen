@@ -73,7 +73,12 @@ class Tac09Tests(unittest.TestCase):
         with patch.dict(os.environ, {"GITHUB_RUN_ID": "123456"}):
             self.assertEqual(audit.run([self.keyring],paths,manifest),0)
         payload["artifacts"].pop(); manifest.write_text(json.dumps(payload))
-        with self.assertRaisesRegex(audit.AuditError,"required-category-missing"): audit._load_manifest(manifest)
+        # GitHub Actions sets GITHUB_RUN_ID to the workflow run, while this
+        # fixture intentionally uses a synthetic run id. Keep the fixture
+        # self-contained so category validation is the first failing guard.
+        with patch.dict(os.environ, {"GITHUB_RUN_ID": "123456"}):
+            with self.assertRaisesRegex(audit.AuditError,"required-category-missing"):
+                audit._load_manifest(manifest)
     def test_manifest_rejects_path_escape(self):
         p=self.artifact("outside",b"clean")
         payload={"schema_version":1,"run_id":os.environ.get("GITHUB_RUN_ID", "123"),"run_attempt":1,"run_root":str(self.root/"sub"),
