@@ -129,3 +129,17 @@ Correction HEAD: `85308abad6805ed3f66d7d7f9f6e62ee7fa74769`. A new provisioning 
 - Static selftest now verifies the critical Model B guards and rejects an installer that grants runner EXECUTE.
 - These are implementation and test additions only. Exact-head CI has not yet run for this update; no local PostgreSQL runtime execution is claimed. Independent review remains required before acceptance.
 - A3 remains blocked: no external append-only audit provider or independently controlled execution-hold authority has been selected or wired. No local SQLite/file substitute will be represented as an independent provider.
+
+
+### Accepted hybrid SaaS / independent-audit architecture — 2026-12-21
+
+The project owner accepted the decision recorded in `docs/architecture/HYBRID_SAAS_INDEPENDENT_AUDIT_DECISION.md`.
+
+- Core SaaS capabilities, authorization/policy evaluation and the deny-by-default execution gate remain under Var3-Qwen control.
+- Critical-operation audit uses a provider-neutral adapter to a separately controlled external append-only audit system; no vendor is selected now.
+- Ordinary SaaS operations must not depend on the external critical-operation provider.
+- Critical administrative operations remain disabled when the provider, authorization decision, hold state or durable acknowledgement is unavailable or uncertain.
+- No local file/SQLite/PostgreSQL journal is represented as independent audit.
+- The current routine continues to withhold EXECUTE from PUBLIC and `ofq1_runner`. This architecture decision does not authorize operational execution.
+- Implement provider-neutral contracts and negative tests first; provider procurement/configuration and operational enablement are later gates.
+
