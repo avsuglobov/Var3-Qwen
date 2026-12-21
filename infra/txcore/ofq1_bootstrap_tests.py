@@ -106,6 +106,22 @@ def run_suite(dsn: str, label: str, run_id: str, expected_root: Path) -> int:
         with psycopg.connect(target_dsn, autocommit=True) as target:
             # Reproduce the accepted W-1 ownership contract without touching
             # any shared database or changing the W-1 migration artifacts.
+            migrator_state = target.execute(
+                "SELECT rolcanlogin, rolinherit, rolsuper, rolcreatedb, "
+                "rolcreaterole, rolreplication, rolbypassrls "
+                "FROM pg_catalog.pg_roles WHERE rolname='aiws_migrator'"
+            ).fetchone()
+            checks.check("W-1 migrator fixture remains NOLOGIN and non-privileged",
+                         migrator_state == (False, True, False, False, False, False, False))
+            migrator_memberships = target.execute(
+                "SELECT count(*) FROM pg_catalog.pg_auth_members "
+                "WHERE roleid=(SELECT oid FROM pg_catalog.pg_roles "
+                "WHERE rolname='aiws_migrator') OR member=(SELECT oid "
+                "FROM pg_catalog.pg_roles WHERE rolname='aiws_migrator')"
+            ).fetchone()[0]
+            checks.check("W-1 migrator fixture has no memberships and no members",
+                         migrator_memberships == 0)
+
             target.execute("CREATE SCHEMA app AUTHORIZATION aiws_migrator")
             target.execute("SET ROLE aiws_migrator")
             target.execute(
