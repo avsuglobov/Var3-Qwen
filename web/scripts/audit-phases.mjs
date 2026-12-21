@@ -479,16 +479,39 @@ async function phaseP5() {
     await shot(page, { section: "auth", name: "login-gate", env: "D", state: "gate", themes: ["light"] });
     await page.locator("[data-testid=auth-pin]").fill("1555");
     await page.locator("[data-testid=auth-submit]").click();
-    await page.waitForFunction(() => !document.querySelector("[data-testid=auth-gate]"), null, { timeout: 10000 }).catch(() => {});
-    await bootstrapAdmin(undefined, "1555"); // PIN-миграция: право создать админа подтверждает PIN
-    // включение 2FA
-    await page.goto(BASE + "/settings?tab=security", { waitUntil: "networkidle" }).catch(() => {});
-    await page.locator("[data-testid=settings-tab-security]").click().catch(() => {});
-    await page.locator("[data-testid=totp-setup-start]").click().catch(() => {});
-    await page.waitForSelector("[data-testid=totp-secret]", { timeout: 10000 }).catch(() => {});
+    await page.waitForFunction(() => !document.querySelector("[data-testid=auth-gate]"), null, { timeout: 10000 });
+
+    // PIN unlock и bootstrap выполняются разными запросами. Bootstrap создаёт новую
+    // администраторскую сессию и возвращает Set-Cookie; перед дальнейшими API-действиями
+    // переносим именно эту cookie в BrowserContext, иначе /api/auth/totp отвечает 401.
+    const bootstrapCookie = await bootstrapAdmin(undefined, "1555");
+    const cookiePair = bootstrapCookie.split(";", 1)[0];
+    const cookieSep = cookiePair.indexOf("=");
+    if (cookieSep <= 0) throw new Error("bootstrap не вернул cookie сессии администратора");
+    await page.context().addCookies([{
+      name: cookiePair.slice(0, cookieSep),
+      value: cookiePair.slice(cookieSep + 1),
+      url: BASE
+    }]);
+    // Перезагрузка синхронизирует состояние AuthGate/React Query с новой сессией.
+    await page.goto(BASE + "/settings?tab=security", { waitUntil: "networkidle" });
+    await page.locator("[data-testid=auth-gate]").waitFor({ state: "detached", timeout: 15000 });
+    await page.locator("[data-testid=settings-tab-security]").click();
+    await page.locator("[data-testid=totp-setup-start]").waitFor({ state: "visible", timeout: 15000 });
+
+    // Проверяем именно ответ setup API и результат рендера; не проглатываем 401/ошибку.
+    const setupResponsePromise = page.waitForResponse((response) => {
+      const request = response.request();
+      return new URL(response.url()).pathname === "/api/auth/totp" && request.method() === "POST";
+    }, { timeout: 15000 });
+    await page.locator("[data-testid=totp-setup-start]").click();
+    const setupResponse = await setupResponsePromise;
+    await page.locator("[data-testid=totp-secret]").waitFor({ state: "visible", timeout: 15000 }).catch(() => {});
     await settle(page);
     await shot(page, { section: "auth", name: "totp-setup", env: "D", state: "2fa-setup", themes: ["light"] });
     const secretText = (await page.locator("[data-testid=totp-secret]").innerText().catch(() => "")).trim();
+    check("2FA setup API вернул секрет", setupResponse.ok() && !!secretText,
+      "HTTP " + setupResponse.status() + (secretText ? ", секрет отображён" : ", секрет не отображён"));
     await page.context().close();
     // вход с шагом «Код из аутентификатора» + повторно использованный код + блокировка
     const page3 = await newPage(browser2);
@@ -534,12 +557,9 @@ async function phaseP5() {
   await browser2.close();
   await stopServer();
   reportResults("P5");
-  /* Этап 5: phaseP5 завершал работу, но процесс не выходил (незакрытые хендлы сервера/браузера
-     держали event loop — вся цепочка npm run audit:screens зависала после p5, до post-шага дело
-     не доходило). Манифесты к этому моменту записаны (flushRows), поэтому выход явный.
-     Известный FAIL «2FA-секрет не получен» — ограничение скрипта (снимки totp-code-reused/
-     login-lockout не снимались и в исходном аудите); не блокируем цепочку. */
-  process.exit(0);
+  // Полный аудит не может считаться успешным при пропущенных сценариях P5.
+  // Cleanup выполнен выше; обычный exit позволяет npm-цепочке продолжить только при PASS.
+  if (results.some((item) => !item.ok)) process.exitCode = 1;
 }
 
 function readSetupCodeFromLog() {
