@@ -280,3 +280,19 @@ Workflow проверял кодовый commit `74ffac63afb59897188262bd27492bf
 Дальнейшая работа ведётся без ожидания внешнего провайдера: (1) завершить оставшиеся локально проверяемые DEF-04/DEF-05/TAC-09 и evidence gaps; (2) подготовить единый пакет exact-head review; (3) передать его независимому аудитору; (4) отдельно запланировать Phase 1 provider/hold integration перед любым снятием запрета критического исполнения.
 
 Не объединять эти статусы: «код и CI готовы к независимой проверке» не означает «Block A принят» и не разрешает merge, выдачу EXECUTE, staging/production DDL или запуск критических операций.
+
+
+## 14. Scope of PR checks narrowed to Block A — 2026-12-21
+
+To reduce unrelated CI load without weakening Block A coverage, unrelated workflow definitions/tests were **not deleted**. Their pull-request triggers were scoped to the files they own:
+
+- `.github/workflows/w01-backup-restore.yml`: now runs for PRs changing `infra/backup/**`.
+- `.github/workflows/w01-migrations.yml`: now runs for PRs changing `web/**` or `infra/migrations/**`.
+- `.github/workflows/w01-pg-matrix.yml`: now runs for PRs changing the W-0.1 L1 harness/reference assets.
+- `.github/workflows/w1-database-foundation.yml`: now runs for PRs changing the W-1 matrix runner, migration implementation/assets or W-1 foundation documentation.
+
+Their push/manual triggers remain intact. These suites still run when their own scope changes; they are simply not part of unrelated Block A PR checks.
+
+**Preserved Block A / relevant security checks:** general product CI; W-2.1.1a and W-2.1.1b provisioning matrices; TAC-09/index-validator acceptance; OFQ-1 trust/execution-gate, audit-provider recovery, audit cursor and FOUND ACK recovery/orchestration contracts; Transactional Core security drift check. UI audit remains path-scoped to UI changes.
+
+No test source files were deleted, disabled globally, or weakened. The change is limited to PR trigger scope for four unrelated baseline workflows. Current PR #121 remains open and unmerged; critical execution restrictions are unchanged.
