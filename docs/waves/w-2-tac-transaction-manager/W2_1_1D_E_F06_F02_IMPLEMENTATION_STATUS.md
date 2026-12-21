@@ -323,3 +323,23 @@ No test source files were deleted, disabled globally, or weakened. The change is
 5. Обычная SaaS-разработка продолжается по принятой двухрежимной политике; критическое исполнение остаётся DENY-BY-DEFAULT / DISABLED.
 
 PR #121 остаётся OPEN и UNMERGED. Не выдавать runner EXECUTE, не выполнять критический DDL, не затрагивать staging/production и не начинать W-3.1 до выполнения глобальных критериев и явной приёмки владельцем.
+
+
+## 16. Runtime relation/schema ACL drift hardening — 2026-12-21
+
+A focused review of the Model B routine found that the per-invocation guard rejected unexpected column-level ACLs and role-membership drift, but did not yet reject relation-level grants added after bootstrap.
+
+Submitted on this branch:
+- Commit `694e8f21335f56090d0ec27af119e26a461ee5ba`: `ops.apply_ofq1_corrective_wave` now revalidates that `app.actor_context_keys` and `ops.corrective_wave_journal` have no non-owner table ACL entries, and that `ops` grants the runner USAGE only (no CREATE, PUBLIC or other non-owner privileges).
+- Commit `532e52b0cbf65723bf8cacdca5241202f1818139`: PG16/PG17 integration suite adds negative cases for target-table SELECT, journal SELECT and `ops` CREATE drift; each must return SQLSTATE `42501`.
+- Commit `866950e835ee4f5edbd42fe283d9b00851719ed2`: static selftest now requires the new runtime guard clauses.
+
+**Verification state at this update:**
+- TAC-09/index-validator static workflow `50796976891`: SUCCESS.
+- Supporting Phase-0, authenticated cursor, FOUND ACK cursor orchestration and cursor-recovery workflows: SUCCESS.
+- W-2.1.1b provisioning matrix push run `50796967391`: QUEUED.
+- W-2.1.1b provisioning matrix PR run `50796976888`: QUEUED.
+- General CI, W-2.1.1a regression and external-audit recovery workflow: QUEUED.
+- Therefore the new PG16/PG17 ACL-drift integration cases are **NOT YET VERIFIED**. No PASS is claimed for them until the matrix jobs complete and their logs are inspected.
+
+No W-1 migration, accepted W-2.1.1a adapter, schema, live database, staging/production target, credential, runner EXECUTE grant or deployment was changed. PR #121 remains open and unmerged.
