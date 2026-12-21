@@ -78,7 +78,7 @@ def _decoded_views(content: bytes) -> list[bytes]:
             continue
 
         # UTF-16 text (with BOM) is decoded to UTF-8 so normal secret matching applies.
-        if current.startswith((b"\\xff\\xfe", b"\\xfe\\xff")):
+        if current.startswith((b"\xff\xfe", b"\xfe\xff")):
             try:
                 decoded = current.decode("utf-16").encode("utf-8")
                 if len(decoded) <= MAX_ARTIFACT_BYTES:
@@ -87,7 +87,7 @@ def _decoded_views(content: bytes) -> list[bytes]:
                 pass
 
         # Gzip is streamed with a hard output bound to avoid decompression bombs.
-        if current.startswith(b"\\x1f\\x8b"):
+        if current.startswith(b"\x1f\x8b"):
             try:
                 decoder = zlib.decompressobj(16 + zlib.MAX_WBITS)
                 decoded = decoder.decompress(current, MAX_ARTIFACT_BYTES + 1)
