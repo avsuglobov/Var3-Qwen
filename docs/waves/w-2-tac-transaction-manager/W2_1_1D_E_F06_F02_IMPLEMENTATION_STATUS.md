@@ -73,7 +73,7 @@ The following files are present as an unaccepted implementation candidate:
 - `infra/txcore/examples/ofq1-target-registry.example.json`
 - `infra/txcore/systemd/var3-ofq1-attestor.service`
 
-The previous claim that these files provide a complete durable one-use challenge and verified target identity is withdrawn. The audits demonstrated that the code does not yet prove the enrolled host/cluster identity and that the challenge is not an independent anti-replay authority. The host implementation has not been installed or rehearsed on the user's Ubuntu Server.
+The previous claim that these files provide a complete durable one-use challenge and verified target identity is withdrawn. The audits demonstrated that the code does not yet prove the enrolled host/cluster identity and that the challenge is not an independent anti-replay authority. The owner reported and supplied an Ubuntu Server startup run. This confirms server startup was attempted/performed, but does not by itself prove the complete F-02 attestor rehearsal. Reconcile the supplied run against the F-02 checklist; mark demonstrated steps PASS and leave only missing attestor-specific evidence OPEN. Do not describe the server startup as NOT RUN or repeat steps already demonstrated.
 
 The mutation path is now explicitly fail-closed: a host proof cannot invoke `apply_wave` while the external approval, audit and hold providers and the reviewed SECURITY DEFINER routine are not connected. F-02 remains HIGH/OPEN; operational F-06 remains blocked.
 
