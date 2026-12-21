@@ -30,11 +30,11 @@ def demote_expected(r):
     if r.get("role") == "viewer":
         r["console"] = [
             c for c in (r.get("console") or [])
-            if not ("/api/integrations/runs" in c and re.search(r"\\b403\\b", c))
+            if not ("/api/integrations/runs" in c and re.search(r"\b403\b", c))
         ]
         r["failed"] = [
             f for f in (r.get("failed") or [])
-            if not ("/api/integrations/runs" in f and re.search(r"^403\\s", f))
+            if not ("/api/integrations/runs" in f and re.search(r"^403\s", f))
         ]
 
     # Сценарий not-found-404 намеренно открывает отсутствующий URL для проверки
