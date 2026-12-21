@@ -103,5 +103,36 @@ class Tac09Tests(unittest.TestCase):
             audit.inspect_artifact(p, [self.secret])
 
 
+    def test_rejects_nested_base64_beyond_decode_depth(self):
+        payload = self.secret
+        for _ in range(audit.MAX_DECODE_DEPTH + 1):
+            payload = base64.b64encode(payload)
+        p = self.root / "deeply-wrapped.log"
+        p.write_bytes(payload)
+        with self.assertRaisesRegex(audit.AuditError, "artifact-decoding-depth"):
+            audit.inspect_artifact(p, [self.secret])
+
+    def test_rejects_decode_view_exhaustion_instead_of_reporting_clean(self):
+        tokens = [base64.b64encode(bytes([i]) * 32) for i in range(audit.MAX_DECODE_VIEWS + 1)]
+        p = self.root / "many-views.log"
+        p.write_bytes(b" ".join(tokens))
+        with self.assertRaisesRegex(audit.AuditError, "artifact-decoding-view-limit"):
+            audit.inspect_artifact(p, [self.secret])
+
+    def test_rejects_symlink_artifact_without_following_it(self):
+        target = self.root / "target.log"
+        target.write_text("clean")
+        link = self.root / "linked.log"
+        link.symlink_to(target)
+        with self.assertRaises(audit.AuditError):
+            audit.inspect_artifact(link, [self.secret])
+
+    def test_rejects_symlink_keyring_without_following_it(self):
+        link = self.root / "linked-keyring.json"
+        link.symlink_to(self.keyring)
+        with self.assertRaises(audit.AuditError):
+            audit.read_private_keyring(link)
+
+
 if __name__ == "__main__":
     unittest.main()
