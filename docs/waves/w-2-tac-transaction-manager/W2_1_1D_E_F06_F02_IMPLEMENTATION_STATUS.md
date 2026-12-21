@@ -100,3 +100,12 @@ Added `infra/txcore/ofq1_corrective_routine_install.sql`. The routine is owned b
 The installer revokes EXECUTE from PUBLIC and `ofq1_runner` and verifies that the runner cannot call it. This is intentional and is not a production-ready authorization grant. The test suite temporarily grants EXECUTE only in a unique disposable CI database, exercises APPLIED and ALREADY_APPLIED, verifies journal identity attribution, and revokes the grant.
 
 **Verification state:** code and test changes are committed; exact-head CI/runtime execution is pending. No claim of passing tests is made yet. The routine has not received independent security review. A3's real external append-only audit provider and independent execution-hold authority remain unselected/unimplemented. Operational F-06 and Block A remain OPEN.
+
+
+### Final Block A code pass before independent review — 2026-12-21
+
+- Final routine hardening commit: `d1ca801bc013d126afba776fc56de3464f92b62d`; the index catalog preflight also checks the btree access method and boolean operator class (`bool_ops`).
+- Current implementation snapshot before this status-only commit: `d1ca801bc013d126afba776fc56de3464f92b62d`.
+- GitHub Actions was triggered for that exact code snapshot. At the time of this update, all 15 workflow runs were queued, including W-2.1.1b and its PG16/PG17 plus static jobs. No result from those runs is counted as PASS.
+- No local PostgreSQL server was available/executed in this work session; no local runtime test claim is made.
+- The next gate is independent review of the SECURITY DEFINER routine, role/privilege model and transactional DDL/journal behavior. Runner EXECUTE remains withheld. The external append-only audit provider and independent execution-hold authority still require an implementation decision and evidence before operational enablement.
