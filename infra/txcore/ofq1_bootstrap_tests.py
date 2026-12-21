@@ -527,6 +527,8 @@ def main() -> int:
             "pg_catalog.pg_auth_members",
             "runner role attributes or membership drift detected",
             "unexpected column-level ACL entries",
+            "unexpected table-level ACL entries",
+            "ops schema ACL drift detected",
         )
         if any(token not in routine for token in required):
             raise SystemExit("OFQ-1 routine missing a required Model B fail-closed guard")
