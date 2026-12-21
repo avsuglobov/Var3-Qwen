@@ -396,7 +396,7 @@ async function phaseP5() {
     const page = await newPage(browser);
     await adminSession(page);
     await page.evaluate(async () => {
-      await fetch("/api/billing/settings", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ n: "4111 1111 1111 1111", nHolder: "TEST HOLDER" }) });
+      await fetch("/api/billing/settings", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ cardNumber: "4111 1111 1111 1111", cardHolder: "TEST HOLDER" }) });
     });
     // три счёта: sent, claimed, paid
     const invoices = await page.evaluate(async () => {
