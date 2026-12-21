@@ -228,6 +228,39 @@ def run_suite(dsn: str, label: str, run_id: str, expected_root: Path) -> int:
                     "GRANT EXECUTE ON FUNCTION ops.apply_ofq1_corrective_wave(text,uuid,text) "
                     "TO ofq1_runner"
                 )
+
+                # Runtime guard regression: a column-only ACL must be rejected
+                # even though table-level ACLs remain unchanged.
+                target.execute(
+                    "GRANT SELECT(enabled) ON TABLE app.actor_context_keys TO ofq1_runner"
+                )
+                checks.check(
+                    "routine rejects target column-level ACL drift",
+                    expect_denied(
+                        runner_session, "routine rejects column-level ACL drift",
+                        "SELECT ops.apply_ofq1_corrective_wave("
+                        "'ci-column-acl-" + run_id.replace("-", "")[:12] +
+                        "',gen_random_uuid(),'ci-column-acl')"
+                    )
+                )
+                target.execute(
+                    "REVOKE SELECT(enabled) ON TABLE app.actor_context_keys FROM ofq1_runner"
+                )
+
+                # Runtime guard regression: membership added after bootstrap
+                # must be detected inside the SECURITY DEFINER routine.
+                target.execute("GRANT aiws_migrator TO ofq1_runner")
+                checks.check(
+                    "routine rejects runner membership drift",
+                    expect_denied(
+                        runner_session, "routine rejects runner membership drift",
+                        "SELECT ops.apply_ofq1_corrective_wave("
+                        "'ci-membership-" + run_id.replace("-", "")[:12] +
+                        "',gen_random_uuid(),'ci-membership')"
+                    )
+                )
+                target.execute("REVOKE aiws_migrator FROM ofq1_runner")
+
                 operation_id = str(uuid.uuid4())
                 applied = runner_session.execute(
                     "SELECT ops.apply_ofq1_corrective_wave(%s,%s::uuid,%s)",
@@ -340,6 +373,9 @@ def main() -> int:
             "coalesce(min(opc.opcname::text), '')",
             "v_index_access_method IS NOT DISTINCT FROM 'btree'",
             "v_index_opclass IS NOT DISTINCT FROM 'bool_ops'",
+            "pg_catalog.pg_auth_members",
+            "runner role attributes or membership drift detected",
+            "unexpected column-level ACL entries",
         )
         if any(token not in routine for token in required):
             raise SystemExit("OFQ-1 routine missing a required Model B fail-closed guard")
