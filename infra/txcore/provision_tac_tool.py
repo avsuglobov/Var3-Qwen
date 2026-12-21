@@ -554,6 +554,9 @@ def main(argv=None) -> int:
     except ToolError as exc:
         emit("FAILED", stage=exc.stage, reason=exc, exit_code=exc.code)
         return exc.code
+    except RotationError as exc:
+        emit("FAILED", stage="rotation-revoke", reason=type(exc).__name__)
+        return 1
     except ProvisionError as exc:
         emit("FAILED", stage=exc.stage, reason=exc)
         return 1
