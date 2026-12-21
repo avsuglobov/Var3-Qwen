@@ -328,7 +328,20 @@ def main() -> int:
             text = path.read_text(encoding="utf-8")
             if not text.strip() or "COMMIT;" not in text or "BEGIN;" not in text:
                 raise SystemExit(f"bootstrap artifact missing transaction envelope: {path.name}")
-        print("OFQ-1 bootstrap static guard: PASS")
+        routine = ROUTINE_INSTALL.read_text(encoding="utf-8")
+        required = (
+            "SECURITY DEFINER",
+            "SET search_path = pg_catalog",
+            "session_user <> 'ofq1_runner'",
+            "current_user <> 'aiws_migrator'",
+            "REVOKE ALL ON FUNCTION",
+            "runner EXECUTE must remain withheld",
+        )
+        if any(token not in routine for token in required):
+            raise SystemExit("OFQ-1 routine missing a required Model B fail-closed guard")
+        if "GRANT EXECUTE ON FUNCTION ops.apply_ofq1_corrective_wave" in routine:
+            raise SystemExit("OFQ-1 installer must not grant runner EXECUTE before external gates")
+        print("OFQ-1 bootstrap and Model B routine static guards: PASS")
         return 0
 
     if not all((args.dsn, args.label, args.run_id, args.expected_data_root)):
