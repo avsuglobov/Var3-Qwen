@@ -431,6 +431,8 @@ async function collectChecks(page, url) {
       // meaningful for that transient overlay; the underlying page is audited in
       // its own non-overlay snapshots. Keep all other axe rules enabled.
       const hasVisibleMenuPortal = [...document.querySelectorAll('[data-radix-popper-content-wrapper]')].some((el) => {
+        const menu = el.querySelector('[role="menu"], [role="menuitem"]');
+        if (!menu) return false;
         const rect = el.getBoundingClientRect();
         const style = getComputedStyle(el);
         return rect.width > 0 && rect.height > 0 && style.visibility !== "hidden" && style.display !== "none";
