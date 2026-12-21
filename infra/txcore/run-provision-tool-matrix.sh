@@ -69,9 +69,11 @@ RC=0
 "${CMD[@]}" 2>&1 | tee "$OUTDIR/provision-tool-suite-$RUN_ID.log" || RC=$?
 if [ -n "$DSN16" ]; then
   OFQ1_TEST_ALLOW_RESET=1 python3 "$HERE/tac_rotation_tests.py" --dsn "$DSN16" --label PG16 --run-id "$RUN_ID" --expected-data-root "$RUN_ROOT" --evidence-dir "$OUTDIR" 2>&1 | tee "$OUTDIR/rotation-pg16-$RUN_ID.log" || RC=1
+  python3 "$HERE/ofq1_bootstrap_tests.py" --dsn "$DSN16" --label PG16 --run-id "$RUN_ID" --expected-data-root "$RUN_ROOT" 2>&1 | tee "$OUTDIR/ofq1-bootstrap-pg16-$RUN_ID.log" || RC=1
 fi
 if [ -n "$DSN17" ]; then
   python3 "$HERE/tac_rotation_tests.py" --dsn "$DSN17" --label PG17 --run-id "$RUN_ID" --expected-data-root "$RUN_ROOT" --evidence-dir "$OUTDIR" 2>&1 | tee "$OUTDIR/rotation-pg17-$RUN_ID.log" || RC=1
+  python3 "$HERE/ofq1_bootstrap_tests.py" --dsn "$DSN17" --label PG17 --run-id "$RUN_ID" --expected-data-root "$RUN_ROOT" 2>&1 | tee "$OUTDIR/ofq1-bootstrap-pg17-$RUN_ID.log" || RC=1
 fi
 if grep -R -Eiq '(^|[^0-9a-fA-F])[0-9a-fA-F]{64}([^0-9a-fA-F]|$)' "$OUTDIR"; then
   echo "FAIL: HYG scan found a 64-hex token in test artifacts" >&2
