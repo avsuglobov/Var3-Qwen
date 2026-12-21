@@ -109,3 +109,16 @@ The installer revokes EXECUTE from PUBLIC and `ofq1_runner` and verifies that th
 - GitHub Actions was triggered for that exact code snapshot. At the time of this update, all 15 workflow runs were queued, including W-2.1.1b and its PG16/PG17 plus static jobs. No result from those runs is counted as PASS.
 - No local PostgreSQL server was available/executed in this work session; no local runtime test claim is made.
 - The next gate is independent review of the SECURITY DEFINER routine, role/privilege model and transactional DDL/journal behavior. Runner EXECUTE remains withheld. The external append-only audit provider and independent execution-hold authority still require an implementation decision and evidence before operational enablement.
+
+
+### Independent Block A audit and corrective follow-up — 2026-12-21
+
+Independent audit of PR #121 at HEAD `fa7919172125cd4ea1368287cd8777534bab5438` returned **REJECT** with three findings:
+
+- **DEF-01 CRITICAL — OPEN:** no concrete independent append-only audit provider or execution-hold authority is implemented. The runner EXECUTE grant remains withheld. This is a genuine Block A acceptance blocker; no local journal or Python guard is represented as an independent trust boundary.
+- **DEF-02 HIGH — code correction submitted:** the auditor correctly found that the routine joined `pg_am` and `pg_opclass` but did not select their names into the variables used by the index validation. Corrected in `infra/txcore/ofq1_corrective_routine_install.sql` by selecting both catalog values and using NULL-safe comparisons. Added static selftest assertions in `infra/txcore/ofq1_bootstrap_tests.py`. Commits: `6422a6918d711347ed301d6ba900aeb87b81b15c` and `592ebb2ea5d0fc3b6fb98b1b6035bafa1c7c07ba`.
+- **DEF-03 HIGH — stale at audit time:** after the report was produced, live GitHub status for the audited HEAD `fa79191` showed the relevant PR workflows completed successfully, including W-2.1.1b provisioning matrix (PG16/PG17), W-1 Database Foundation, CI, TAC-09, W-2.1.1a regression and security drift-check. This updates the status finding only for `fa79191`; it does not establish CI success for the subsequent DEF-02 correction commits.
+
+The DEF-02 correction has been pushed to the same PR #121 branch. Exact-head workflows for the new code commits must complete and their logs must be inspected before treating the correction as verified. No local PostgreSQL runtime execution is claimed.
+
+**Decision remains REJECT / Block A OPEN.** DEF-01 requires a concrete independently controlled provider and hold authority, integration, negative tests and independent review. Do not grant EXECUTE, enable operational corrective DDL, deploy, or merge PR #121 until all acceptance gates are satisfied.
