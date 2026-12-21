@@ -32,12 +32,12 @@ STOP: WaveError: registered DSN host must match TLS server name and enforce sslm
 STOP: WaveError: direct TCP TLS and an explicit owner-controlled sslrootcert are mandatory (exit=2)
 --- S11 unreachable PostgreSQL (wrong port) ---
 STOP: OperationalError: connection failed: connection to server at "127.0.0.1", port 9 failed: Connection refused
-        Is the server running on that host and accepting TCP/IP connections?
+	Is the server running on that host and accepting TCP/IP connections?
 Multiple connection attempts failed. All failures were:
 - host: 'localhost', port: '9', hostaddr: '::1': connection failed: connection to server at "::1", port 9 failed: Connection refused
-        Is the server running on that host and accepting TCP/IP connections?
+	Is the server running on that host and accepting TCP/IP connections?
 - host: 'localhost', port: '9', hostaddr: '127.0.0.1': connection failed: connection to server at "127.0.0.1", port 9 failed: Connection refused
-        Is the server running on that host and accepting TCP/IP connections? (exit=2)
+	Is the server running on that host and accepting TCP/IP connections? (exit=2)
 --- S12 invalid incarnation ---
 STOP: WaveError: host enrollment incarnation is invalid (exit=2)
 --- S13 corrupted challenge state (recovery) ---
