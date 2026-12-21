@@ -116,6 +116,26 @@ BEGIN
             USING ERRCODE = '42501';
     END IF;
 
+    -- Revalidate the runner's complete role boundary on every invocation.
+    -- Bootstrap-time checks alone cannot detect privilege drift after install.
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_catalog.pg_roles
+        WHERE rolname = session_user AND rolcanlogin AND NOT rolinherit
+          AND NOT rolsuper AND NOT rolcreatedb AND NOT rolcreaterole
+          AND NOT rolreplication AND NOT rolbypassrls
+    ) OR EXISTS (
+        SELECT 1 FROM pg_catalog.pg_auth_members am
+        JOIN pg_catalog.pg_roles r ON r.oid = am.member
+        WHERE r.rolname = session_user
+    ) OR EXISTS (
+        SELECT 1 FROM pg_catalog.pg_auth_members am
+        JOIN pg_catalog.pg_roles r ON r.oid = am.roleid
+        WHERE r.rolname = session_user
+    ) THEN
+        RAISE EXCEPTION 'OFQ-1 runner role attributes or membership drift detected'
+            USING ERRCODE = '42501';
+    END IF;
+
     IF p_target_identity IS NULL
        OR p_target_identity !~ '^[A-Za-z0-9][A-Za-z0-9._:-]{2,127}$'
        OR p_correlation_id IS NULL
@@ -140,6 +160,22 @@ BEGIN
 
     IF v_owner IS DISTINCT FROM 'aiws_migrator' THEN
         RAISE EXCEPTION 'app.actor_context_keys owner must remain aiws_migrator';
+    END IF;
+
+    -- Column grants are independent of relacl and can expose a blind spot
+    -- when only table-level ACLs are inspected.
+    IF EXISTS (
+        SELECT 1
+        FROM pg_catalog.pg_attribute a
+        JOIN pg_catalog.pg_class c ON c.oid = a.attrelid
+        JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+        CROSS JOIN LATERAL pg_catalog.aclexplode(a.attacl) acl
+        WHERE n.nspname = 'app' AND c.relname = 'actor_context_keys'
+          AND a.attnum > 0 AND NOT a.attisdropped
+          AND acl.grantee <> c.relowner
+    ) THEN
+        RAISE EXCEPTION 'app.actor_context_keys has unexpected column-level ACL entries'
+            USING ERRCODE = '42501';
     END IF;
 
     SELECT pg_catalog.pg_get_userbyid(n.nspowner)
