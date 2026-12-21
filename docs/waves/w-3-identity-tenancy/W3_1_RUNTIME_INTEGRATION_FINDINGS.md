@@ -92,7 +92,7 @@ The code-search result for `guardApi()` returned 100 matching paths, so that sea
 
 ### 8.1 Async route migration sizing (2026-12-21)
 
-A focused repository search for `guardApi(req` returned 99 matches, of which 96 are distinct files under `web/app/api/`. This is a search-result count, not a proof of exhaustive coverage. A sample of the first 24 route files was fetched and inspected: all exported HTTP handlers in that sample are declared `async`, so an awaited guard is mechanically plausible for those handlers. The remaining route files, all alternate direct session/context callers, and any wrappers/helpers still require full-tree verification before a bulk conversion.
+A focused repository search for `guardApi(req` returned 99 matches, of which 96 are distinct files under `web/app/api/`. This is a search-result count, not a proof of exhaustive coverage. A sample of 72 of those route files was fetched and inspected in successive batches: all exported HTTP handlers observed in that sample are declared `async`, so an awaited guard is mechanically plausible for those handlers. The remaining route files, all alternate direct session/context callers, and any wrappers/helpers still require full-tree verification before a bulk conversion.
 
 The 96-route footprint makes a partial migration unsafe: leaving even one protected route on the synchronous cache path would preserve a second authorization authority. The implementation therefore must not introduce a new async guard and migrate only a handful of routes while presenting the result as a unified authorization boundary. The route migration, system-guard migration, and direct session-context handling must be validated together.
 
