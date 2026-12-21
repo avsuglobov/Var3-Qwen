@@ -4,9 +4,9 @@
 **Branch:** `architecture/w2-1-1d-e-f06-f02-implementation`  
 **Baseline HEAD at plan creation:** `4590fd461632e88711be5a3d3d11dcc473aa81d2`  
 **Base:** `main` at W-2.1.1c merge `21fa8378b85b70593cf24cef5025c9e8a008834c`  
-**Plan status:** ACTIVE — remediation in one PR; no merge until every mandatory gate is accepted.
+**Plan status:** ACTIVE — ordinary SaaS merge gates are separated from critical-operation enablement gates. This policy supersedes earlier blanket merge/W-3.1 blockers below.
 
-This file is the controlling execution record for the combined W-2.1.1d/e, F-06 and F-02 remediation. All implementation blocks remain in PR #121. Do not split work into stacked PRs, do not start W-3.1, and do not merge this PR while any blocker or external acceptance gate remains open.
+This file is the controlling execution record for the combined W-2.1.1d/e, F-06 and F-02 remediation. All implementation blocks remain in PR #121. Ordinary SaaS work may proceed under the owner-approved fast-track policy. Do not merge until the ordinary-SaaS merge gates in the authoritative disposition at the end of this document are satisfied. Critical-operation infrastructure is a separate enablement gate and does not by itself block ordinary SaaS merge.
 
 ## 1. Guardrails
 
@@ -84,21 +84,39 @@ Implementation stages:
 - **D4 — independent review:** obtain fresh Qwen/Claude or equivalent independent review against the final exact HEAD; all HIGH findings closed and no unresolved critical/high blocker.
 - **D5 — final gate:** Ubuntu rehearsal evidence, B-01/B-02/B-03 evidence, F-02/F-06 acceptance, external reviews and owner acceptance. Only then consider W-3.1 and PR merge.
 
-## 3. Global exit criteria before W-3.1
+## 3. Separate acceptance gates — authoritative policy
 
-W-3.1 is BLOCKED until all of the following are true:
+### 3.1 Ordinary SaaS merge gate
 
-- Blocks A, B, C and D have code-level acceptance evidence on the same final PR HEAD.
-- W-1 and W-2.1.1c compatibility is preserved.
-- Exact PG16 and PG17 test matrices are green and their logs/artifacts reviewed.
-- No superuser or broad owner-role workaround is used by the corrective runner.
-- External audit and hold are real, independently controlled services, not local placeholders or boolean assertions.
-- F-02 live-session identity, challenge/replay, TLS and same-connection guarantees pass negative integration tests.
-- TAC-09 scans real artifacts with documented coverage and fail-closed behavior.
-- Actual Ubuntu Server rehearsal has been performed and its evidence reviewed.
-- Independent security review returns ACCEPT with no open HIGH/CRITICAL finding.
-- Repository status documents and PR description agree with actual implementation and evidence.
-- Owner explicitly accepts the final PR. This plan does not authorize merge.
+PR #121 may be merged for ordinary SaaS development only when all of the following are true:
+
+- The final PR HEAD has all applicable required CI checks completed successfully; skipped/unavailable checks are recorded as NOT APPLICABLE or NOT RUN, never PASS.
+- No unresolved Critical/High finding remains in code that is reachable in ordinary SaaS mode.
+- Model B and the OFQ-1 critical path remain fail-closed: `EXECUTE` is withheld from PUBLIC and `ofq1_runner`; no alternate CLI/import/direct-SQL path can perform the corrective operation.
+- W-1 and accepted W-2.1.1c contracts remain unchanged.
+- The PR description and this plan agree with the actual branch state and evidence.
+- The project owner gives final merge acceptance.
+
+A fresh independent audit is not a blanket prerequisite to ordinary SaaS work. Existing independent audit findings must be dispositioned against their actual reviewed SHA; any unresolved finding affecting reachable ordinary SaaS code remains a merge blocker. A report that rejected operational critical execution solely because independent audit/hold infrastructure was absent is not, by itself, a rejection of ordinary SaaS merge while that execution path remains disabled.
+
+### 3.2 Critical-operation enablement gate — NOT a merge gate
+
+The following remain mandatory before any operational OFQ-1 corrective execution, runner EXECUTE grant, staging/production target enrollment, or critical DDL:
+
+- a separately controlled append-only/WORM audit provider;
+- independently controlled execution-hold authority and authenticated release;
+- server-side composition of authorization, one-time permit, audit INTENT/terminal ACK and hold enforcement;
+- independent review of the complete current trust boundary;
+- adversarial tests for replay, provider outage, lost ACK and uncertain COMMIT;
+- explicit operational rehearsal and owner authorization.
+
+Until then, critical execution remains DENY-BY-DEFAULT / DISABLED. No local journal, hash chain, SQLite, CI fixture, synthetic ACK or Python-only gate substitutes for the external trust boundary.
+
+### 3.3 Evidence-only items and deferred acceptance
+
+- Real CI artifact provenance (Block D/D1) must not be claimed complete from synthetic scanner tests. It remains a distinct evidence-coverage item. It blocks a claim of full TAC-09 evidence acceptance; it blocks PR merge only if the final PR continues to claim TAC-09 real-artifact provenance as delivered. The PR must either complete the real workflow-to-manifest binding or explicitly scope that part as deferred and keep the scanner fail-closed.
+- Ubuntu Server startup reported by the owner is evidence that a server was started; it must not be relabeled “NOT RUN”. It is not automatically equivalent to a complete F-02 attestor rehearsal. Map the supplied run output to the rehearsal checklist and mark each demonstrated step PASS; only genuinely missing steps remain OPEN. Do not repeat demonstrated steps.
+- An independent audit is evidence tied to the exact SHA it reviewed. Findings corrected after that SHA are closed only to the extent supported by the correction diff and exact-head regression tests; do not describe an old-SHA report as a fresh review of HEAD.
 
 ## 4. Baseline snapshot
 
@@ -274,3 +292,37 @@ The scanner rejects empty files and recognized unsupported archive/container for
 **D1 disposition:** manifest validation and artifact metadata binding are implemented. Real provenance remains OPEN: the separate PG16/PG17 matrix, E2E and build workflows have not yet been wired to publish a common manifest and the scanner has not yet been run against their actual downloaded artifacts. argv/env/keyring remain NOT VERIFIED. Parent-directory trust policy remains open.
 
 No `docs/owner/` file is changed. No staging/production action, secret provisioning, deployment, operational EXECUTE grant or critical operation is authorized.
+
+## 20. Authoritative disposition at PR HEAD 4930f334 — 2026-12-21
+
+This section supersedes earlier status statements in this file that say “do not start W-3.1”, make all external gates mandatory for merge, describe the latest CI as pending, or state that no Ubuntu Server startup was reported.
+
+**GitHub snapshot**
+- PR #121 is OPEN, unmerged, base `main`, head `4930f33407d0897f52fef4ce5d8314fe7abe8bec`; GitHub reports `mergeable=true`.
+- The live check-runs endpoint for that HEAD returned **27/27 completed SUCCESS**. This includes the latest general CI, PG16/PG17 provisioning acceptance, W-1.1a regression, PB-49 parity, TAC-09 scanner safety, OFQ-1 contract/recovery and security drift checks.
+- No submitted GitHub review and no review comments are currently recorded on PR #121. The owner’s final merge acceptance is therefore still outstanding.
+- `main` was not changed by this documentation reconciliation.
+
+**Independent audit evidence and disposition**
+- An independent report recorded `AUDIT PASSED WITH FINDINGS` against historical code HEAD `1606c1a6be579c6e60f3e91779725f021dd2fdb0`, with findings F-01–F-07. It is not a review of current HEAD.
+- A separate Block A report recorded `REJECT` against `fa7919172125cd4ea1368287cd8777534bab5438` with DEF-01 (external audit/hold trust boundary absent), DEF-02 (catalog-value validation defect) and DEF-03 (CI status stale at report time).
+- DEF-02 was corrected in the routine installer and static assertions; later exact-code PG16/PG17 CI and the current 27/27 check-runs provide regression evidence. DEF-03 is superseded by subsequent successful CI. DEF-01 remains true for critical-operation enablement, but is not a merge blocker for ordinary SaaS while operational EXECUTE remains withheld and the mutation path remains fail-closed.
+- Findings F-02–F-05 were addressed in the subsequent implementation work, including TLS inspection, encoding/secret scanning, runtime ACL checks and Python/SQL parity. The exact-head CI is green. Do not represent this as a new independent audit of current HEAD.
+
+**Ubuntu Server evidence**
+- The owner reported and supplied a server-startup run. This supersedes blanket statements that no server startup was provided or that the server was simply “NOT RUN”.
+- The current repository does not yet contain a sanitized, step-indexed evidence record proving every F-02 attestor rehearsal criterion (installation/configuration of the attestor service, target/session identity binding, TLS/anti-replay behavior, restart/reboot behavior and safe STOP behavior). Therefore record the state as **SERVER STARTUP REPORTED; FULL F-02 REHEARSAL ACCEPTANCE NOT YET ESTABLISHED**.
+- Do not ask the owner to repeat the startup or any step already demonstrated. Reconcile the supplied output against the checklist and request/perform only missing evidence. No staging/production access, credentials or corrective DDL are authorized.
+
+**Remaining repository work**
+1. **DEF-04 / Model B:** no current failing CI is known. Keep only a specifically identified uncovered adversarial case as OPEN; do not carry forward the old generic “matrix incomplete” statement without naming the missing case and test.
+2. **Block D / TAC-09:** manifest parser and scanner tests are implemented and current TAC-09 checks pass. Real artifacts from separate PG16/PG17, E2E and build workflows are not yet bound into one verified run manifest; argv/env/keyring provenance remains NOT_VERIFIED; parent-directory trust policy remains open. Do not claim real-artifact provenance acceptance. Decide and document whether this sub-scope is completed before merge or explicitly deferred with the scanner remaining fail-closed.
+3. **Independent exact-HEAD review:** the historical audit reports must remain attached to their reviewed SHAs. A fresh review of current HEAD is required before critical-operation enablement; for ordinary SaaS merge it is required only if an unresolved finding affects code reachable in ordinary mode or the fail-closed guarantee.
+
+**Safety invariants**
+- Preserve Model B: `aiws_migrator` remains NOLOGIN/memberless and owner; `ofq1_runner` remains a separate LOGIN and non-member.
+- Keep operational `EXECUTE` revoked from PUBLIC and `ofq1_runner`.
+- No staging/production bootstrap, credentials, target enrollment, deployment, corrective DDL or critical execution.
+- Never modify `docs/owner/` as part of this reconciliation.
+- Ordinary SaaS development and W-3.1 may proceed under the accepted fast-track policy.
+
