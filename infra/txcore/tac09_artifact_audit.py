@@ -19,6 +19,8 @@ import sys
 
 MAX_KEYRING_BYTES = 65536
 MAX_ARTIFACT_BYTES = 64 * 1024 * 1024
+MAX_DECODE_DEPTH = 3
+MAX_DECODE_VIEWS = 128
 HEX64 = re.compile(rb"(?<![0-9a-fA-F])[0-9a-fA-F]{64}(?![0-9a-fA-F])")
 
 
@@ -28,14 +30,18 @@ class AuditError(Exception):
 
 def read_private_keyring(path: Path) -> list[bytes]:
     try:
-        st = path.lstat()
-        if not stat.S_ISREG(st.st_mode) or stat.S_ISLNK(st.st_mode):
-            raise AuditError("keyring-not-regular")
-        if st.st_nlink != 1 or st.st_uid != os.getuid() or stat.S_IMODE(st.st_mode) != 0o600:
-            raise AuditError("keyring-owner-mode-link")
-        if st.st_size > MAX_KEYRING_BYTES:
+        fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0))
+        with os.fdopen(fd, "rb") as stream:
+            st = os.fstat(stream.fileno())
+            if not stat.S_ISREG(st.st_mode):
+                raise AuditError("keyring-not-regular")
+            if st.st_nlink != 1 or st.st_uid != os.getuid() or stat.S_IMODE(st.st_mode) != 0o600:
+                raise AuditError("keyring-owner-mode-link")
+            if st.st_size > MAX_KEYRING_BYTES:
+                raise AuditError("keyring-size")
+            raw = stream.read(MAX_KEYRING_BYTES + 1)
+        if len(raw) > MAX_KEYRING_BYTES:
             raise AuditError("keyring-size")
-        raw = path.read_bytes()
         records = json.loads(raw.decode("utf-8"))
     except AuditError:
         raise
@@ -67,14 +73,30 @@ def _decoded_views(content: bytes) -> list[bytes]:
     views: list[bytes] = []
     encoded_token = re.compile(rb"(?<![A-Za-z0-9+/])[A-Za-z0-9+/]{40,}={0,2}(?![A-Za-z0-9+/])")
 
-    while pending and len(views) < 128:
+    while pending and len(views) < MAX_DECODE_VIEWS:
         current, depth = pending.pop()
         digest = hashlib.sha256(current).digest()
         if digest in seen:
             continue
         seen.add(digest)
         views.append(current)
-        if depth >= 3:
+        if depth >= MAX_DECODE_DEPTH:
+            # Never return a clean result merely because a supported wrapper is
+            # nested beyond the scanner's bounded decoding policy.
+            has_more_layers = current.startswith((b"\\xff\\xfe", b"\\xfe\\xff", b"\\x1f\\x8b"))
+            if not has_more_layers:
+                for token in encoded_token.findall(current):
+                    if len(token) % 4:
+                        continue
+                    try:
+                        decoded = base64.b64decode(token, validate=True)
+                    except (ValueError, base64.binascii.Error):
+                        continue
+                    if 32 <= len(decoded) <= MAX_ARTIFACT_BYTES:
+                        has_more_layers = True
+                        break
+            if has_more_layers:
+                raise AuditError("artifact-decoding-depth")
             continue
 
         # UTF-16 text (with BOM) is decoded to UTF-8 so normal secret matching applies.
@@ -114,19 +136,25 @@ def _decoded_views(content: bytes) -> list[bytes]:
             if 32 <= len(decoded) <= MAX_ARTIFACT_BYTES:
                 pending.append((decoded, depth + 1))
 
+    if pending:
+        raise AuditError("artifact-decoding-view-limit")
     return views
 
 
 def inspect_artifact(path: Path, secrets: list[bytes]) -> tuple[bool, int, int]:
     try:
-        st = path.lstat()
-        if not stat.S_ISREG(st.st_mode) or stat.S_ISLNK(st.st_mode):
-            raise AuditError("artifact-not-regular")
-        if st.st_nlink != 1:
-            raise AuditError("artifact-hardlink")
-        if st.st_size > MAX_ARTIFACT_BYTES:
+        fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0))
+        with os.fdopen(fd, "rb") as stream:
+            st = os.fstat(stream.fileno())
+            if not stat.S_ISREG(st.st_mode):
+                raise AuditError("artifact-not-regular")
+            if st.st_nlink != 1:
+                raise AuditError("artifact-hardlink")
+            if st.st_size > MAX_ARTIFACT_BYTES:
+                raise AuditError("artifact-size")
+            content = stream.read(MAX_ARTIFACT_BYTES + 1)
+        if len(content) > MAX_ARTIFACT_BYTES:
             raise AuditError("artifact-size")
-        content = path.read_bytes()
     except AuditError:
         raise
     except Exception as exc:
