@@ -59,7 +59,8 @@ class Tac09Tests(unittest.TestCase):
         payload={"schema_version":1,"run_id":"123456","run_attempt":1,"run_root":str(self.root),"artifacts":entries,
                  "source_status":{"argv":"NOT_VERIFIED","env":"NOT_VERIFIED","keyring":"NOT_VERIFIED"}}
         manifest.write_text(json.dumps(payload)); os.chmod(manifest,0o600)
-        with patch.dict(os.environ, {"GITHUB_RUN_ID": "123456"}):\n            self.assertEqual(audit.run([self.keyring],paths,manifest),0)
+        with patch.dict(os.environ, {"GITHUB_RUN_ID": "123456"}):
+            self.assertEqual(audit.run([self.keyring],paths,manifest),0)
         payload["artifacts"].pop(); manifest.write_text(json.dumps(payload))
         with self.assertRaisesRegex(audit.AuditError,"required-category-missing"): audit._load_manifest(manifest)
     def test_manifest_rejects_path_escape(self):
