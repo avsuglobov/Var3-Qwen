@@ -7,8 +7,11 @@ in memory and are never emitted; this tool does not recurse through host paths.
 from __future__ import annotations
 
 import argparse
+import base64
+import hashlib
 import json
 import os
+import zlib
 from pathlib import Path
 import re
 import stat
@@ -57,6 +60,56 @@ def read_private_keyring(path: Path) -> list[bytes]:
     return secrets
 
 
+def _decoded_views(content: bytes) -> list[bytes]:
+    """Return bounded raw/decoded views for common log encodings and wrappers."""
+    pending = [(content, 0)]
+    seen: set[bytes] = set()
+    views: list[bytes] = []
+    encoded_token = re.compile(rb"(?<![A-Za-z0-9+/])[A-Za-z0-9+/]{40,}={0,2}(?![A-Za-z0-9+/])")
+
+    while pending and len(views) < 128:
+        current, depth = pending.pop()
+        digest = hashlib.sha256(current).digest()
+        if digest in seen:
+            continue
+        seen.add(digest)
+        views.append(current)
+        if depth >= 3:
+            continue
+
+        # UTF-16 text (with BOM) is decoded to UTF-8 so normal secret matching applies.
+        if current.startswith((b"\\xff\\xfe", b"\\xfe\\xff")):
+            try:
+                decoded = current.decode("utf-16").encode("utf-8")
+                if len(decoded) <= MAX_ARTIFACT_BYTES:
+                    pending.append((decoded, depth + 1))
+            except UnicodeError:
+                pass
+
+        # Gzip is streamed with a hard output bound to avoid decompression bombs.
+        if current.startswith(b"\\x1f\\x8b"):
+            try:
+                decoder = zlib.decompressobj(16 + zlib.MAX_WBITS)
+                decoded = decoder.decompress(current, MAX_ARTIFACT_BYTES + 1)
+                if len(decoded) <= MAX_ARTIFACT_BYTES and not decoder.unconsumed_tail:
+                    pending.append((decoded, depth + 1))
+            except zlib.error:
+                pass
+
+        # Decode complete base64 tokens only; malformed and partial tokens are ignored.
+        for token in encoded_token.findall(current):
+            if len(token) % 4:
+                continue
+            try:
+                decoded = base64.b64decode(token, validate=True)
+            except (ValueError, base64.binascii.Error):
+                continue
+            if 32 <= len(decoded) <= MAX_ARTIFACT_BYTES:
+                pending.append((decoded, depth + 1))
+
+    return views
+
+
 def inspect_artifact(path: Path, secrets: list[bytes]) -> tuple[bool, int, int]:
     try:
         st = path.lstat()
@@ -72,10 +125,12 @@ def inspect_artifact(path: Path, secrets: list[bytes]) -> tuple[bool, int, int]:
     except Exception as exc:
         raise AuditError("artifact-unreadable-" + type(exc).__name__) from None
     leaked = 0
-    for secret in secrets:
-        leaked += content.count(secret)
-        # Secret hex can be exposed by JSON keyrings or diagnostics.
-        leaked += content.lower().count(secret.hex().encode("ascii"))
+    views = _decoded_views(content)
+    for view in views:
+        for secret in secrets:
+            leaked += view.count(secret)
+            # Secret hex can be exposed by JSON keyrings or diagnostics.
+            leaked += view.lower().count(secret.hex().encode("ascii"))
     heuristic = len(HEX64.findall(content))
     return leaked == 0, leaked, heuristic
 
