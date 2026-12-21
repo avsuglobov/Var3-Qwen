@@ -1,60 +1,98 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 
-/**
- * Контекст арендатора (Промпт 1.1 — Этап 1, Шаг 1/3): AsyncLocalStorage с workspaceId
- * текущего запроса. Контекст ставится в guardApi (авторизованные маршруты — workspaceId
- * сессии), в маршрутах workspace-переключения и в фоновых планировщиках
- * (runWithWorkspace — обход всех активных workspace). Модуль без зависимостей:
- * его импортируют и storage-драйверы, и store, и secrets — циклов нет.
- *
- * Нет контекста (фоновые задачи вне workspace, открытый режим демо/e2e, юнит-тесты
- * без входа) → хранилище работает с «default»-пространством: данные лежат под теми же
- * ключами, что и раньше — полная обратная совместимость с существующими установками
- * (один инстанс — одна компания, как в README этапов 17–34).
- */
-
-/** Идентификатор workspace по умолчанию (без мультитенантности — как раньше). */
 export const DEFAULT_WORKSPACE_ID = "default";
-
-/** Валидный id workspace: латиница, цифры, дефис, 1–64 знака. */
 export const WORKSPACE_ID_RE = /^[A-Za-z0-9-]{1,64}$/;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export interface WorkspaceRequestContext {
-  /** Активный workspace запроса. */
   workspaceId: string;
-  /** Пользователь сессии (null — открытый режим). */
+  tenantId: string | null;
   userId: string | null;
-  /** Эффективная роль в workspace (null — открытый режим). */
   role: "admin" | "manager" | "viewer" | null;
+}
+
+export interface TenantWorkspaceContextInput {
+  tenantId: string;
+  workspaceId: string;
+  userId: string;
+  role: NonNullable<WorkspaceRequestContext["role"]>;
 }
 
 const als = new AsyncLocalStorage<WorkspaceRequestContext>();
 
-/** Контекст текущего запроса; null — вне запроса (планировщики без runWithWorkspace, тесты). */
+export class TenantContextRequiredError extends Error {
+  constructor() {
+    super("A verified Tenant/Workspace context is required (fail-closed)");
+    this.name = "TenantContextRequiredError";
+  }
+}
+
+function validateTenantWorkspaceContext(input: TenantWorkspaceContextInput): void {
+  if (!UUID_RE.test(input.tenantId) || !UUID_RE.test(input.workspaceId) || !UUID_RE.test(input.userId)) {
+    throw new TenantContextRequiredError();
+  }
+  if (!["admin", "manager", "viewer"].includes(input.role)) {
+    throw new TenantContextRequiredError();
+  }
+}
+
+/** Current request context; null outside a scoped request. */
 export function workspaceContext(): WorkspaceRequestContext | null {
   return als.getStore() ?? null;
 }
 
-/** WorkspaceId текущего контекста; null — контекста нет (→ default-хранилище). */
+/** WorkspaceId; null means no context and legacy storage may select its default namespace. */
 export function currentWorkspaceId(): string | null {
   return als.getStore()?.workspaceId ?? null;
 }
 
-/** Выполнить fn в контексте workspace (синхронно или асинхронно) — вложенность поддержана. */
-export function runWithWorkspace<T>(workspaceId: string, fn: () => T, user?: { userId: string | null; role: WorkspaceRequestContext["role"] }): T {
-  return als.run({ workspaceId, userId: user?.userId ?? null, role: user?.role ?? null }, fn);
+/** Tenant-scoped context is mandatory for new SaaS-owned operations. */
+export function requireTenantContext(): WorkspaceRequestContext & { tenantId: string; userId: string; role: NonNullable<WorkspaceRequestContext["role"]> } {
+  const context = als.getStore();
+  if (!context?.tenantId || !context.userId || !context.role || context.workspaceId === DEFAULT_WORKSPACE_ID) {
+    throw new TenantContextRequiredError();
+  }
+  return context as WorkspaceRequestContext & { tenantId: string; userId: string; role: NonNullable<WorkspaceRequestContext["role"]> };
 }
 
 /**
- * Устанавливает контекст для ОСТАЛЬНОЙ части текущего запроса (als.enterWith): guardApi
- * синхронный, а обернуть им обработчик маршрута он не может — enterWith распространяет
- * контекст на все последующие await'ы того же запроса. Вызывается ДО первого await маршрута.
+ * Run a tenant-scoped operation after the caller has authenticated the principal and
+ * verified BOTH tenant_memberships and workspace_memberships against the database.
+ * This helper only carries that trusted result; it is not an authorization check.
+ * Never pass tenant/workspace/user identifiers taken directly from request payloads.
  */
-export function enterWorkspaceContext(workspaceId: string, user?: { userId: string | null; role: WorkspaceRequestContext["role"] }): void {
-  als.enterWith({ workspaceId, userId: user?.userId ?? null, role: user?.role ?? null });
+export function runWithTenantWorkspace<T>(input: TenantWorkspaceContextInput, fn: () => T): T {
+  validateTenantWorkspaceContext(input);
+  return als.run({ ...input }, fn);
 }
 
-/** Выполнить fn вне workspace-контекста (глобальные операции: реестр workspace, аудит). */
+/**
+ * Install a verified tenant scope for the remainder of the current request.
+ * Call only after server-side authentication and membership verification.
+ */
+export function enterTenantWorkspaceContext(input: TenantWorkspaceContextInput): void {
+  validateTenantWorkspaceContext(input);
+  als.enterWith({ ...input });
+}
+
+/** Legacy workspace scope. It deliberately carries no Tenant proof. */
+export function runWithWorkspace<T>(
+  workspaceId: string,
+  fn: () => T,
+  user?: { userId: string | null; role: WorkspaceRequestContext["role"] }
+): T {
+  return als.run({ workspaceId, tenantId: null, userId: user?.userId ?? null, role: user?.role ?? null }, fn);
+}
+
+/** Legacy request scope. It deliberately carries no Tenant proof. */
+export function enterWorkspaceContext(
+  workspaceId: string,
+  user?: { userId: string | null; role: WorkspaceRequestContext["role"] }
+): void {
+  als.enterWith({ workspaceId, tenantId: null, userId: user?.userId ?? null, role: user?.role ?? null });
+}
+
+/** Run global registry/audit work outside any workspace or Tenant scope. */
 export function runWithoutWorkspace<T>(fn: () => T): T {
   return als.run(undefined as unknown as WorkspaceRequestContext, fn);
 }
