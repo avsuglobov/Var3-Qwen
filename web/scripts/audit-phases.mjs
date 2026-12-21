@@ -599,4 +599,4 @@ function resolvePhase(argv) {
 }
 const phase = PHASES[resolvePhase(process.argv)];
 if (!phase) { console.error("фаза не найдена: " + (resolvePhase(process.argv) ?? "(не указана)")); process.exit(1); }
-phase().catch((e) => { console.error("фаза упала:", e); stopServer(); process.exit(1); });
+phase().catch(async (e) => { console.error("фаза упала:", e); await stopServer(); process.exit(1); });
