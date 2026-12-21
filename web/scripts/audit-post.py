@@ -44,7 +44,7 @@ def demote_expected(r):
         ]
         r["failed"] = [
             f for f in (r.get("failed") or [])
-            if not re.search(r"^403\\s", f)
+            if not re.search(r"^403\s", f)
         ]
 
     # Сценарий not-found-404 намеренно открывает отсутствующий URL для проверки
