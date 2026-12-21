@@ -426,7 +426,26 @@ async function collectChecks(page, url) {
       // как значение eval. Не присваиваем результат eval, иначе затираем рабочий объект undefined.
       window.eval(axeSrc);
       if (!window.axe || typeof window.axe.run !== "function") throw new Error("axe-core API не загружен");
-      const r = await window.axe.run(document, { tags: ["wcag2a", "wcag21a", "wcag2aa", "wcag21aa"] });
+      // Radix menus are rendered in a body-level portal and temporarily hide the
+      // background from assistive technology. Page-level landmark rules are not
+      // meaningful for that transient overlay; the underlying page is audited in
+      // its own non-overlay snapshots. Keep all other axe rules enabled.
+      const hasVisibleMenuPortal = [...document.querySelectorAll('[data-radix-popper-content-wrapper]')].some((el) => {
+        const rect = el.getBoundingClientRect();
+        const style = getComputedStyle(el);
+        return rect.width > 0 && rect.height > 0 && style.visibility !== "hidden" && style.display !== "none";
+      });
+      const rules = hasVisibleMenuPortal
+        ? {
+            "landmark-one-main": { enabled: false },
+            "page-has-heading-one": { enabled: false },
+            region: { enabled: false },
+          }
+        : {};
+      const r = await window.axe.run(document, {
+        tags: ["wcag2a", "wcag21a", "wcag2aa", "wcag21aa"],
+        rules,
+      });
       out.axe = r.violations.map((v) => ({ id: v.id, impact: v.impact, nodes: v.nodes.length, sample: (v.nodes[0]?.target || []).join(" ") }));
     } catch (e) { out.axe = [{ id: "axe-error", impact: "unknown", nodes: 0, sample: String(e).slice(0, 80) }]; }
     return out;

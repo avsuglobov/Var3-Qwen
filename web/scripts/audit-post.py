@@ -62,7 +62,7 @@ def demote_expected(r):
         ]
         r["failed"] = [
             f for f in (r.get("failed") or [])
-            if not ("/no-such-page-000" in f and re.search(r"^404\\s", f))
+            if not ("/no-such-page-000" in f and re.search(r"^404\s", f))
         ]
 
 rows = {}
