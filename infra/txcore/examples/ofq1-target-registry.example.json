@@ -1,0 +1,13 @@
+{
+  "schema": "var3-ofq1-target-registry/v1",
+  "targets": {
+    "local-dev": {
+      "environment": "dev",
+      "database": "var3_dev",
+      "login_role": "var3_ofq1_owner",
+      "server_address": "127.0.0.1",
+      "tls_server_name": "localhost",
+      "dsn_file": "/etc/var3-qwen/dsn-local-dev"
+    }
+  }
+}
