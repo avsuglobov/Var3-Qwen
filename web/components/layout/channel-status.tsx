@@ -52,6 +52,7 @@ export function ChannelStatusDot() {
   }, [open, setHeaderOverlay]);
 
   const canOpenIntegrations = sectionAllowedForRole(auth.data?.user?.role ?? "admin", "integrations");
+  if (auth.isPending || auth.data?.user?.role === "viewer") return null;
   const channels: { key: keyof typeof indicators.status; label: string; item: NavStatusItem | null }[] = [
     { key: "ai", label: ru.status.channelAi, item: indicators.status.ai },
     { key: "telegram", label: ru.status.channelTelegram, item: indicators.status.telegram },

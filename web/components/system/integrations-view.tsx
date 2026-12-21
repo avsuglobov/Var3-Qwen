@@ -30,6 +30,7 @@ import { applyConnectionStates, integrationRunStateText, integrationRunStateTone
 import { cn } from "@/lib/utils";
 import { Switch } from "@/components/ui/switch";
 import type { Integration } from "@/lib/schemas";
+import { isAuthReadOnly } from "@/lib/selectors/auth-ui";
 
 const INTEGRATION_ICON: Record<string, typeof FileText> = {
   refresh: RefreshCw,
@@ -108,7 +109,7 @@ export function IntegrationsView({ initialTab }: { initialTab?: IntegrationsTab 
   const isAdmin = authQ.data?.mode === "open" || authQ.data?.user?.role === "admin";
   // Честность роли (этап 10): наблюдателю — страница «Нет доступа» без карточек и контролов
   // (сервер по-прежнему отвечает 403 на запись — интерфейс не дублирует заведомо отказанные действия).
-  const isViewer = authQ.data?.user?.role === "viewer";
+  const isReadOnly = isAuthReadOnly({ isPending: authQ.isPending, isError: authQ.isError, data: authQ.data });
 
   /** Действие адаптера: реальный вызов на сервере; итог связи ok:false — тоже результат. */
   const runAction = (id: string, action: "check" | "sync"): void => {
@@ -121,11 +122,19 @@ export function IntegrationsView({ initialTab }: { initialTab?: IntegrationsTab 
     );
   };
 
-  if (isViewer) {
+  if (authQ.isError || (!authQ.isPending && !authQ.data)) {
+    return (
+      <div className="min-w-0 space-y-6">
+        <Header />
+        <ErrorState message="Не удалось определить права доступа. Настройки интеграций временно заблокированы." onRetry={() => void authQ.refetch()} />
+      </div>
+    );
+  }
+  if (authQ.data && isReadOnly) {
     return <NoAccessView section="integrations" description="Каналы и интеграции — настройка подключений" />;
   }
 
-  if (integrationsQ.isPending || profileQ.isPending) {
+  if (authQ.isPending || integrationsQ.isPending || profileQ.isPending) {
     return (
       <div className="min-w-0 space-y-6" aria-busy="true" aria-label="Загрузка интеграций">
         <Header />

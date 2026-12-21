@@ -572,7 +572,64 @@ async function main() {
     // а не «контролы отсутствуют, потому что нет данных»
     const seedLead = await page.evaluate(() => fetch("/api/collections/leads", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: "LD-v10", name: "Клиент Этап 10", channel: "site", stageId: "new", funnelId: "fn-sales", agentId: "ag-sales", value: null, lastActivity: null, note: null, events: [] }) }).then((r) => r.status));
     const seedTask = await page.evaluate(() => fetch("/api/collections/tasks", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: "TK-v10", title: "Задача этапа 10", done: false, priority: "high", due: null, assignee: "AI-Продажи", tag: "Документы" }) }).then((r) => r.status));
-    check("этап 10: админ завёл лид и задачу для viewer-проверок режима чтения (201)", seedLead === 201 && seedTask === 201);
+    const seedEmail = await page.evaluate(() => fetch("/api/collections/emails", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: "em-v10", accountId: "acc-v10", folder: "INBOX", uid: 10, messageId: "<v10@test>", from: "Иван Тестов <ivan@test>", to: "sales@test", subject: "Письмо для проверки роли", date: Date.now(), body: "Тестовое письмо для режима чтения.", status: "Новое", leadId: "LD-v10", category: null, categorySource: null, attachments: [] }) }).then((r) => r.status));
+    const seedTg = await page.evaluate(() => fetch("/api/collections/tg-messages", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: "tg-v10", botId: "bot-v10", chatId: "555110", chatType: "private", messageId: "555110:10", from: "Иван Тестов (@ivan_test)", username: "ivan_test", date: Date.now(), text: "Тестовое сообщение для режима чтения.", status: "Обработано", leadId: "LD-v10", category: null, categorySource: null, attachments: [] }) }).then((r) => r.status));
+    check("этап 10: админ завёл лид, задачу, письмо и Telegram для viewer-проверок (201)", seedLead === 201 && seedTask === 201 && seedEmail === 201 && seedTg === 201);
+    // UI-11/UI-12: ошибки загрузки лидов и записи в карточках unified inbox видимы пользователю.
+    await page.route("**/api/collections/leads", async (route) => {
+      if (route.request().method() === "GET") {
+        await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ message: "Тестовая ошибка загрузки лидов" }) });
+      } else {
+        await route.continue();
+      }
+    });
+    await page.goto(BASE + "/dialogs", { waitUntil: "networkidle" });
+    await page.locator('[data-testid=inbox-chip][data-source=mail]').click();
+    await page.locator("[data-testid=mail-item]").first().click();
+    await page.waitForSelector("[data-testid=mail-card] [role=alert]");
+    check("UI-11: ошибка загрузки лидов видна в карточке почты", (await page.locator("[data-testid=mail-card] [role=alert]").innerText()).includes("Тестовая ошибка загрузки лидов"));
+    await page.locator('[data-testid=inbox-chip][data-source=telegram]').click();
+    await page.locator("[data-testid=tg-item]").first().click();
+    await page.waitForSelector("[data-testid=tg-card] [role=alert]");
+    check("UI-11: ошибка загрузки лидов видна в карточке Telegram", (await page.locator("[data-testid=tg-card] [role=alert]").innerText()).includes("Тестовая ошибка загрузки лидов"));
+    await page.unroute("**/api/collections/leads");
+    await page.reload({ waitUntil: "networkidle" });
+    await page.locator('[data-testid=inbox-chip][data-source=mail]').click();
+    await page.locator("[data-testid=mail-item]").first().click();
+    await page.waitForSelector("[data-testid=mail-status]");
+
+    await page.route("**/api/collections/emails/em-v10", async (route) => {
+      if (route.request().method() === "PUT") {
+        await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ message: "Тестовая ошибка записи письма" }) });
+      } else {
+        await route.continue();
+      }
+    });
+    await page.locator("[data-testid=mail-status]").selectOption({ index: 1 });
+    await page.waitForFunction(() => (document.querySelector("[data-testid=mail-feedback]")?.textContent ?? "").includes("Не удалось изменить статус"));
+    check("UI-12: ошибка изменения статуса письма показана в карточке", (await page.locator("[data-testid=mail-feedback]").innerText()).includes("Не удалось изменить статус"));
+    await page.locator("[data-testid=mail-lead]").selectOption("");
+    await page.waitForFunction(() => (document.querySelector("[data-testid=mail-feedback]")?.textContent ?? "").includes("Не удалось изменить привязку"));
+    check("UI-12: ошибка привязки лида в почте показана в карточке", (await page.locator("[data-testid=mail-feedback]").innerText()).includes("Не удалось изменить привязку"));
+    await page.unroute("**/api/collections/emails/em-v10");
+
+    await page.locator('[data-testid=inbox-chip][data-source=telegram]').click();
+    await page.locator("[data-testid=tg-item]").first().click();
+    await page.waitForSelector("[data-testid=tg-status]");
+    await page.route("**/api/collections/tg-messages/tg-v10", async (route) => {
+      if (route.request().method() === "PUT") {
+        await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ message: "Тестовая ошибка записи Telegram" }) });
+      } else {
+        await route.continue();
+      }
+    });
+    await page.locator("[data-testid=tg-status]").selectOption({ index: 1 });
+    await page.waitForFunction(() => (document.querySelector("[data-testid=tg-feedback]")?.textContent ?? "").includes("Не удалось изменить статус"));
+    check("UI-12: ошибка изменения статуса Telegram показана в карточке", (await page.locator("[data-testid=tg-feedback]").innerText()).includes("Не удалось изменить статус"));
+    await page.locator("[data-testid=tg-lead]").selectOption("");
+    await page.waitForFunction(() => (document.querySelector("[data-testid=tg-feedback]")?.textContent ?? "").includes("Не удалось изменить привязку"));
+    check("UI-12: ошибка привязки лида в Telegram показана в карточке", (await page.locator("[data-testid=tg-feedback]").innerText()).includes("Не удалось изменить привязку"));
+    await page.unroute("**/api/collections/tg-messages/tg-v10");
     await open("/settings");
     await page.locator("[data-testid=settings-tab-profile]").click();
     await page.locator("[data-testid=settings-lock-button]").click();
@@ -599,7 +656,7 @@ async function main() {
     await page.waitForFunction(() => document.querySelector("[data-testid=nav-profile]")?.innerText.includes("Наблюдатель"), null, { timeout: 8000 });
     const diag = {
       profile: (await page.locator("[data-testid=nav-profile]").innerText()).replace(/\n/g, " | ").slice(0, 80),
-      topbarStatus: await page.locator("[data-testid=topbar-status]").count(),
+      topbarStatus: await page.locator("[data-testid=channels-dot]").count(),
       pills: await page.locator("[data-testid=nav-pill]").evaluateAll((els) => els.map((e) => e.closest("[data-testid=nav-item]")?.getAttribute("data-nav-id") + "=" + e.textContent))
     };
     // коллекции для счётчиков доезжают после auth-запроса: ждём отрисовки сайдбара по данным,
@@ -690,6 +747,56 @@ async function main() {
     }));
     check("этап 10: viewer — Задачи в режиме чтения: «Новая задача», чек-тогглы и удаление скрыты, есть пояснение",
       tasksViewer.create === 0 && tasksViewer.toggles === 0 && tasksViewer.deletes === 0 && /Наблюдател/.test(tasksViewer.hint), JSON.stringify(tasksViewer));
+
+    // R5 / UI-10…UI-12: фактические карточки единого inbox тоже должны быть read-only для viewer.
+    await page.goto(BASE + "/dialogs", { waitUntil: "networkidle" });
+    await page.waitForSelector("[data-testid=mail-item]");
+    await page.locator("[data-testid=mail-item]").first().click();
+    await page.waitForSelector("[data-testid=mail-card]");
+    const mailViewer = await page.evaluate(() => Object.fromEntries(
+      ["mail-status", "mail-responder", "mail-agent", "mail-lead", "mail-poll-now", "mail-ai-summary", "mail-ai-classify", "mail-ai-draft", "mail-send"]
+        .map((id) => [id, document.querySelectorAll(`[data-testid="${id}"]`).length])
+    ));
+    check("UI-10: viewer — карточка письма не показывает изменяющие, AI и отправляющие действия",
+      Object.values(mailViewer).every((count) => count === 0) && /Наблюдател/.test(await page.locator("[data-testid=mail-card]").innerText()), JSON.stringify(mailViewer));
+
+    await page.locator('[data-testid=inbox-chip][data-source=telegram]').click();
+    await page.waitForSelector("[data-testid=tg-item]");
+    await page.locator("[data-testid=tg-item]").first().click();
+    await page.waitForSelector("[data-testid=tg-card]");
+    const telegramViewer = await page.evaluate(() => Object.fromEntries(
+      ["tg-status", "tg-responder", "tg-agent", "tg-lead", "tg-poll-now", "tg-ai-summary", "tg-ai-classify", "tg-ai-draft", "tg-approve-draft", "tg-reply", "tg-send", "tg-csat-resend"]
+        .map((id) => [id, document.querySelectorAll(`[data-testid="${id}"]`).length])
+    ));
+    check("UI-10: viewer — карточка Telegram не показывает изменяющие, AI, одобряющие и отправляющие действия",
+      Object.values(telegramViewer).every((count) => count === 0) && /Наблюдател/.test(await page.locator("[data-testid=tg-card]").innerText()), JSON.stringify(telegramViewer));
+    // UI-13: до получения auth/status нельзя показывать write-контролы роли admin по умолчанию.
+    let releaseAuthStatus = () => undefined;
+    const authStatusGate = new Promise((resolve) => { releaseAuthStatus = resolve; });
+    await page.route("**/api/auth/status", async (route) => {
+      await authStatusGate;
+      await route.continue().catch(() => {});
+    });
+    await page.goto(BASE + "/dialogs", { waitUntil: "domcontentloaded" });
+    await page.waitForSelector("[data-testid=inbox-pane-list]", { timeout: 10000 });
+    check("UI-13: пока роль загружается, кнопка «Создать» и индикатор каналов скрыты", (await page.locator("[data-testid=nav-create]").count()) === 0 && (await page.locator("[data-testid=channels-dot]").count()) === 0);
+    await page.locator('[data-testid=inbox-chip][data-source=mail]').click();
+    await page.waitForSelector("[data-testid=mail-item]", { timeout: 8000 });
+    await page.locator("[data-testid=mail-item]").first().click();
+    await page.waitForSelector("[data-testid=mail-card]");
+    check("UI-13: пока роль загружается, действия письма не показываются", (await page.locator("[data-testid=mail-status]").count()) === 0 && (await page.locator("[data-testid=mail-send]").count()) === 0);
+
+    await page.goto(BASE + "/tasks", { waitUntil: "domcontentloaded" });
+    await page.waitForSelector("[data-testid=tasks-list]", { timeout: 10000 });
+    check("UI-13: пока роль загружается, действия задач не показываются", (await page.locator("[data-testid=tasks-create-btn]").count()) === 0 && (await page.locator("[data-testid=tasks-toggle]").count()) === 0);
+
+    await page.goto(BASE + "/settings", { waitUntil: "domcontentloaded" });
+    await page.waitForSelector('[aria-label="Загрузка прав доступа"]', { timeout: 5000 });
+    check("UI-13: настройки показывают skeleton до определения роли, а не формы", (await page.locator("main input, main select, main button").count()) === 0);
+    await page.unroute("**/api/auth/status");
+    releaseAuthStatus();
+    await page.waitForSelector("main [data-testid=no-access]", { timeout: 10000 });
+
     // Этап 9 «Тёплой редакции» (расширение dark × viewer): геометрические критерии — зоны нажатия
     // ≥24px и текст ≥12px — и в тёмной теме, и под наблюдателем. Свип scripts/audit-geometry.mjs
     // (10 разделов × 2 темы × viewer, 1440) находок не дал; проверка закрепляет инвариант в e2e.

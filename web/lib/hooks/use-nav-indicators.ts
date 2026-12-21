@@ -22,7 +22,7 @@ import type { UserRole } from "@/lib/constants";
  */
 export function useNavIndicators(): NavIndicators {
   const auth = useAuthStatus();
-  const role: UserRole = auth.data?.user?.role ?? "admin";
+  const role: UserRole = auth.isPending ? "viewer" : auth.data?.user?.role ?? "admin";
 
   // Существующие ключи qk.* — мутации проекта уже инвалидируют их в onSettled.
   const chats = useQuery({ queryKey: qk.conversations, queryFn: () => getApi().conversations.list(), refetchInterval: 30_000, refetchOnWindowFocus: true });
