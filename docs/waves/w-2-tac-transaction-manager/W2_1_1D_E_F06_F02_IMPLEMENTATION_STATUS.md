@@ -296,3 +296,30 @@ Their push/manual triggers remain intact. These suites still run when their own 
 **Preserved Block A / relevant security checks:** general product CI; W-2.1.1a and W-2.1.1b provisioning matrices; TAC-09/index-validator acceptance; OFQ-1 trust/execution-gate, audit-provider recovery, audit cursor and FOUND ACK recovery/orchestration contracts; Transactional Core security drift check. UI audit remains path-scoped to UI changes.
 
 No test source files were deleted, disabled globally, or weakened. The change is limited to PR trigger scope for four unrelated baseline workflows. Current PR #121 remains open and unmerged; critical execution restrictions are unchanged.
+
+
+## 15. Актуализация по exact-HEAD CI — 2026-12-21
+
+Проверка GitHub выполнена для PR #121, HEAD `1606c1a6be579c6e60f3e91779725f021dd2fdb0`, base `main` `21fa8378b85b70593cf24cef5025c9e8a008834c`.
+
+**Результат применимых проверок:** 11/11 workflow runs завершились SUCCESS; 22/22 check runs завершились SUCCESS. Проверены общий CI (качество, тесты, PostgreSQL, eval:ai, production build, E2E Security), W-2.1.1a и W-2.1.1b provisioning, PG16/PG17, regression W-1.1a, PB-49 parity, TAC-09/index-validator, OFQ-1 trust/execution-gate, audit-provider recovery, authenticated audit cursor, FOUND ACK recovery/orchestration и Transactional Core security drift.
+
+Четыре посторонних W-0.1/W-1 workflow, для которых были сужены PR path filters, на этом изменении не запускались. Это ожидаемое NOT APPLICABLE / NOT RUN, а не PASS. Их собственные PR path filters и push/manual triggers сохранены. Исходники тестов не удалялись и не ослаблялись.
+
+### Текущая оценка Block A
+
+- **A0 — COMPLETE.**
+- **A1 — IMPLEMENTED; applicable exact-HEAD CI PASS.** Расширенная проверка Model B, SECURITY DEFINER, ACL/role drift и adversarial cases прошла в текущем PR CI. Операционный EXECUTE по-прежнему запрещён. Независимая проверка остаётся обязательной.
+- **A2 — IMPLEMENTED; applicable exact-HEAD PG16/PG17 CI PASS.** Bootstrap и проверки ролей/прав прошли. Production/staging bootstrap не выполнялся.
+- **A3 — PHASE 0 PASS; PHASE 1 BLOCKED.** Контракты и deny-by-default execution gate проверены CI. Независимый append-only/WORM provider, production execution-hold authority и server-side composition authorization/permit/audit/hold пока не подключены.
+- **A4 — CODE-LEVEL CI PASS; EXTERNAL ACCEPTANCE OPEN.** Независимый аудит и практическая Ubuntu Server rehearsal не заменяются зелёным CI и должны быть подтверждены отдельными доказательствами.
+
+### Обновлённый следующий порядок
+
+1. Независимый аудитор проверяет именно HEAD `1606c1a6be579c6e60f3e91779725f021dd2fdb0`; если ветка изменится, аудит фиксирует фактически проверенный SHA.
+2. Параллельно проводится безопасная Ubuntu Server VM rehearsal с синтетическими ключами, одноразовыми базами и без production/staging доступа.
+3. Исправляются найденные дефекты; для каждого исправления добавляются регрессионные тесты и запускается CI на новом exact HEAD.
+4. Отдельно планируется Phase 1 подключения внешнего audit provider и production hold authority до любого включения критических операций.
+5. Обычная SaaS-разработка продолжается по принятой двухрежимной политике; критическое исполнение остаётся DENY-BY-DEFAULT / DISABLED.
+
+PR #121 остаётся OPEN и UNMERGED. Не выдавать runner EXECUTE, не выполнять критический DDL, не затрагивать staging/production и не начинать W-3.1 до выполнения глобальных критериев и явной приёмки владельцем.
