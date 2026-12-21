@@ -195,3 +195,27 @@ The first expanded PG16/PG17 run `50774608423` passed the hostile search_path/te
 Corrected by moving the forced journal-failure scenario before the first successful operation. The test now creates a NOT VALID check constraint that rejects new SUCCEEDED journal rows, invokes the routine while the target index is still absent, expects SQLSTATE `23514`, and verifies that the attempted index creation was rolled back and no journal row was written. The constraint is then removed before the normal APPLIED/ALREADY_APPLIED tests.
 
 Correction commit: `74ffac63afb59897188262bd27492bf701fe65ce`. New PG16/PG17 workflow run: `50774850958`, QUEUED at this documentation update. The earlier failed run is retained as historical evidence; it is not counted as a pass. Block A1/A2 expanded verification remains pending until the corrected run completes successfully.
+
+
+## Owner-approved fast-track policy — 2026-12-21
+
+The project owner approved a two-mode delivery policy to avoid blocking ordinary SaaS progress on external critical-operation infrastructure.
+
+1. **Ordinary SaaS mode:** continue tenant isolation, RBAC, API, subscriptions, AI usage accounting, queues, ordinary administration and extension foundations under normal security controls. These workflows must not depend on the critical-operation audit provider.
+2. **Critical execution mode:** remain DENY-BY-DEFAULT / DISABLED. No operational EXECUTE, corrective DDL, or host-proof mutation path until external append-only/WORM audit, independently controlled execution hold, server-side authorization/permit/audit composition and independent review are complete.
+
+Test audit/hold adapters may be used only as explicitly NON_PRODUCTION fixtures. They are not independent trust infrastructure.
+
+### Exact expanded PG16/PG17 verification
+
+Workflow [50774850958](https://github.com/avsuglobov/Var3-Qwen/actions/runs/50774850958) completed SUCCESS; all five jobs passed, including PostgreSQL 16, PostgreSQL 17, W-1.1a regression, static guards and PB-49 scenario parity. The workflow tested code commit `74ffac63afb59897188262bd27492bf701fe65ce`. PR branch HEAD after the documentation-only update is `cdd4c6b58a08c34cf9058375266b3e00ccdfe686`.
+
+This is evidence for the corrected A1/A2 expanded matrix only. It does not replace independent security review, Ubuntu Server rehearsal, external trust-provider integration or owner acceptance of the complete PR.
+
+### Fast-track exit sequence
+
+- Finish remaining repository-verifiable adversarial and scanner/evidence gaps.
+- Produce one exact-HEAD evidence bundle and reconcile all workflow results.
+- Obtain independent review of the exact PR HEAD and the complete SECURITY DEFINER/role/execution trust boundary.
+- Keep provider/hold Phase 1 as a separately tracked prerequisite to critical-operation enablement; it is not a prerequisite for ordinary SaaS development.
+- Do not merge PR #121 or start W-3.1 until the controlling global acceptance criteria and owner approval are satisfied.
