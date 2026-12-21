@@ -28,10 +28,22 @@ const activeRecord: TenantMembershipRecord = {
 };
 
 function repository(record: TenantMembershipRecord | null): TenantMembershipRepository {
-  return {
-    withVerifiedMembership: vi.fn(async (_input, use) => use(record))
-  };
+  const withVerifiedMembership = vi.fn(<T>(
+    _input: TenantMembershipLookup,
+    use: (record: TenantMembershipRecord | null) => Promise<T>
+  ): Promise<T> => use(record));
+  return { withVerifiedMembership };
 }
+
+const inactiveCases: Array<[string, Partial<TenantMembershipRecord>]> = [
+  ["disabled user", { userStatus: "disabled" }],
+  ["suspended tenant", { tenantStatus: "suspended" }],
+  ["degraded tenant control", { tenantControlStatus: "degraded" }],
+  ["invited tenant membership", { tenantMembershipStatus: "invited" }],
+  ["archived workspace", { workspaceStatus: "archived" }],
+  ["quarantined workspace control", { workspaceControlStatus: "quarantined" }],
+  ["suspended workspace membership", { workspaceMembershipStatus: "suspended" }]
+];
 
 describe("Tenant membership transaction contract", () => {
   it("rejects malformed or legacy identifiers before opening a provider transaction", async () => {
@@ -57,15 +69,7 @@ describe("Tenant membership transaction contract", () => {
       .rejects.toBeInstanceOf(TenantMembershipDeniedError);
   });
 
-  it.each([
-    ["disabled user", { userStatus: "disabled" }],
-    ["suspended tenant", { tenantStatus: "suspended" }],
-    ["degraded tenant control", { tenantControlStatus: "degraded" }],
-    ["invited tenant membership", { tenantMembershipStatus: "invited" }],
-    ["archived workspace", { workspaceStatus: "archived" }],
-    ["quarantined workspace control", { workspaceControlStatus: "quarantined" }],
-    ["suspended workspace membership", { workspaceMembershipStatus: "suspended" }]
-  ] as const)("denies %s", async (_label, patch) => {
+  it.each(inactiveCases)("denies %s", async (_label, patch) => {
     const repo = repository({ ...activeRecord, ...patch });
     await expect(withTenantWorkspaceAccess(repo, input, async () => "unexpected"))
       .rejects.toBeInstanceOf(TenantMembershipDeniedError);
@@ -97,14 +101,17 @@ describe("Tenant membership transaction contract", () => {
   it("installs the Tenant context only during the provider transaction callback", async () => {
     let transactionActive = false;
     const repo: TenantMembershipRepository = {
-      withVerifiedMembership: vi.fn(async (_input, use) => {
+      withVerifiedMembership: async <T>(
+        _input: TenantMembershipLookup,
+        use: (record: TenantMembershipRecord | null) => Promise<T>
+      ): Promise<T> => {
         transactionActive = true;
         try {
           return await use(activeRecord);
         } finally {
           transactionActive = false;
         }
-      })
+      }
     };
     await withTenantWorkspaceAccess(repo, input, async () => {
       expect(transactionActive).toBe(true);
@@ -120,7 +127,12 @@ describe("Tenant membership transaction contract", () => {
   it("propagates provider failures rather than falling back to legacy access", async () => {
     const failure = new Error("database unavailable");
     const repo: TenantMembershipRepository = {
-      withVerifiedMembership: vi.fn().mockRejectedValue(failure)
+      withVerifiedMembership: async <T>(
+        _input: TenantMembershipLookup,
+        _use: (record: TenantMembershipRecord | null) => Promise<T>
+      ): Promise<T> => {
+        throw failure;
+      }
     };
     await expect(withTenantWorkspaceAccess(repo, input, async () => "unexpected"))
       .rejects.toBe(failure);
