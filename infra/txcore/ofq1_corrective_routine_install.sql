@@ -106,7 +106,7 @@ DECLARE
     v_prior record;
     v_prior_found boolean;
     v_started timestamptz;
-    v_expected_checksum text;
+    v_expected_checksum constant text := '7bc86359f1ec96f3dbafa314bde5ea5c09dd43face8d81f4746cfaf911160f61';
 BEGIN
     -- Model B identity: the authenticated login remains visible as
     -- session_user while current_user is the SECURITY DEFINER owner.
@@ -211,14 +211,6 @@ BEGIN
       AND operation_id = 'OFQ1_TAC_SINGLE_ACTIVE_KEY'
       AND operation_version = '1';
     v_prior_found := FOUND;
-
-    v_expected_checksum := pg_catalog.encode(
-        pg_catalog.sha256(pg_catalog.convert_to(
-            'CREATE UNIQUE INDEX uq_actor_context_keys_single_active ON app.actor_context_keys (enabled) WHERE enabled AND retired_at IS NULL',
-            'UTF8'
-        )),
-        'hex'
-    );
 
     IF v_index_exists THEN
         IF NOT v_prior_found
