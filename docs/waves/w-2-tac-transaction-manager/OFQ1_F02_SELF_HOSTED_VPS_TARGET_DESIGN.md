@@ -88,3 +88,5 @@ Install the repository under `/opt/var3-qwen`. Create `/etc/var3-qwen` as root-o
 This is an owner-controlled local host trust anchor, not provider-issued resource identity. It does not protect against a malicious root administrator, compromised kernel, cloned whole-host image or compromised PostgreSQL superuser. HMAC evidence is locally verifiable only by custody of the root-only key. A host clone/restore must be quarantined and re-enrolled. The local agent has not yet been installed or exercised on the user's Ubuntu Server.
 
 **F-02 remains HIGH/OPEN** pending PG16/PG17 host-level negative integration tests, evidence for registry/key/state ownership and backup/restore handling, and independent PostgreSQL/platform-security review. B-01/B-02/B-03 and operational F-06 acceptance are not implied.
+
+The enrolled DSN must also set `sslrootcert` to an explicit root-owned CA bundle. The agent checks that this file is a regular root-owned file and is not group/world writable; system trust-store fallback is not accepted for this operation. The registry hostname must equal the DSN `host`, so libpq's `verify-full` validates the intended TLS name.
