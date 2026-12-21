@@ -86,19 +86,29 @@ def _index_state(conn):
 
 
 def _verify_journal(conn, session_user: str):
+    schema = conn.execute(
+        "SELECT pg_catalog.pg_get_userbyid(n.nspowner), "
+        "(SELECT count(*) FROM pg_catalog.aclexplode(coalesce(n.nspacl, pg_catalog.acldefault('n', n.nspowner))) a "
+        "WHERE a.grantee=0 AND a.privilege_type='CREATE') "
+        "FROM pg_catalog.pg_namespace n WHERE n.nspname='ops'"
+    ).fetchone()
+    if schema is None or schema[0] != session_user or schema[1] != 0:
+        raise WaveError("corrective journal schema owner/grants mismatch")
     row = conn.execute(
         "SELECT c.relkind, pg_catalog.pg_get_userbyid(c.relowner), "
         "c.relrowsecurity, c.relforcerowsecurity, c.relispartition, "
         "EXISTS (SELECT 1 FROM pg_catalog.pg_inherits h WHERE h.inhrelid=c.oid), "
         "(SELECT count(*) FROM pg_catalog.pg_trigger t WHERE t.tgrelid=c.oid AND NOT t.tgisinternal), "
-        "(SELECT count(*) FROM pg_catalog.pg_rewrite r WHERE r.ev_class=c.oid AND r.rulename <> '_RETURN') "
+        "(SELECT count(*) FROM pg_catalog.pg_rewrite r WHERE r.ev_class=c.oid AND r.rulename <> '_RETURN'), "
+        "(SELECT count(*) FROM pg_catalog.aclexplode(coalesce(c.relacl, pg_catalog.acldefault('r', c.relowner))) a "
+        " WHERE a.grantee=0 AND a.privilege_type IN ('SELECT','INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER')) "
         "FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace "
         "WHERE n.nspname='ops' AND c.relname='corrective_wave_journal'"
     ).fetchone()
     if row is None:
         raise WaveError("pre-bootstrapped corrective journal is missing")
     if not (row[0] == "r" and row[1] == session_user and not row[2] and not row[3]
-            and not row[4] and not row[5] and row[6] == 0 and row[7] == 0):
+            and not row[4] and not row[5] and row[6] == 0 and row[7] == 0 and row[8] == 0):
         raise WaveError("corrective journal owner/object shape mismatch")
     columns = conn.execute(
         "SELECT a.attname, pg_catalog.format_type(a.atttypid,a.atttypmod), a.attnotnull "
@@ -119,6 +129,17 @@ def _verify_journal(conn, session_user: str):
     ]
     if columns != expected:
         raise WaveError("corrective journal columns/type/nullability mismatch")
+    constraints = conn.execute(
+        "SELECT conname, contype, pg_catalog.pg_get_constraintdef(oid) "
+        "FROM pg_catalog.pg_constraint WHERE conrelid='ops.corrective_wave_journal'::regclass "
+        "ORDER BY conname"
+    ).fetchall()
+    expected_constraints = [
+        ("corrective_wave_journal_outcome_ck", "c", "CHECK ((outcome = 'SUCCEEDED'::text))"),
+        ("corrective_wave_journal_pk", "p", "PRIMARY KEY (target_identity, operation_id, operation_version)"),
+    ]
+    if constraints != expected_constraints:
+        raise WaveError("corrective journal constraints mismatch")
     if not conn.execute("SELECT has_table_privilege(%s,'ops.corrective_wave_journal','INSERT,SELECT')", (session_user,)).fetchone()[0]:
         raise WaveError("corrective journal grants are insufficient")
 
