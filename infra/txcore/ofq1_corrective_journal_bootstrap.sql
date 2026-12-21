@@ -158,11 +158,11 @@ BEGIN
 
     IF EXISTS (
         SELECT 1 FROM pg_catalog.pg_auth_members am
-        JOIN pg_catalog.pg_roles member_role ON member_role.oid = am.member
+        JOIN pg_catalog.pg_authid member_role ON member_role.oid = am.member
         WHERE member_role.rolname = 'ofq1_runner'
     ) OR EXISTS (
         SELECT 1 FROM pg_catalog.pg_auth_members am
-        JOIN pg_catalog.pg_roles granted_role ON granted_role.oid = am.roleid
+        JOIN pg_catalog.pg_authid granted_role ON granted_role.oid = am.roleid
         WHERE granted_role.rolname = 'ofq1_runner'
     ) THEN
         RAISE EXCEPTION 'ofq1_runner unexpectedly has role membership';
