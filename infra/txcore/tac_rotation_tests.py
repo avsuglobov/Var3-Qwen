@@ -27,6 +27,7 @@ from psycopg.conninfo import conninfo_to_dict, make_conninfo
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import tac_rotation as rotation
+import ofq1_corrective_wave as ofq1
 from provision_tac_key import provision
 
 
@@ -86,10 +87,28 @@ def create_fixture(dsn: str, dbname: str, run_id: str):
             )
         """)
         conn.execute("""
-            CREATE UNIQUE INDEX uq_actor_context_keys_single_active
-            ON app.actor_context_keys (enabled)
-            WHERE enabled AND retired_at IS NULL
+            CREATE TABLE ops.corrective_wave_journal (
+                target_identity text NOT NULL,
+                operation_id text NOT NULL,
+                operation_version text NOT NULL,
+                checksum_algorithm text NOT NULL,
+                checksum text NOT NULL,
+                outcome text NOT NULL,
+                started_at timestamptz NOT NULL,
+                completed_at timestamptz NOT NULL,
+                session_user_name text NOT NULL,
+                current_user_name text NOT NULL,
+                runner_version text NOT NULL,
+                evidence_ref text,
+                correlation_id text NOT NULL,
+                CONSTRAINT corrective_wave_journal_pk PRIMARY KEY
+                    (target_identity, operation_id, operation_version),
+                CONSTRAINT corrective_wave_journal_outcome_ck
+                    CHECK (outcome = 'SUCCEEDED')
+            )
         """)
+        conn.execute("REVOKE ALL ON TABLE ops.corrective_wave_journal FROM PUBLIC")
+        conn.execute("REVOKE CREATE ON SCHEMA ops FROM PUBLIC")
         conn.execute("""
             CREATE TABLE ops.ofq1_test_ownership (
                 run_id text PRIMARY KEY,
@@ -135,7 +154,37 @@ def run_suite(dsn: str, label: str, run_id: str, root: Path, evidence: Path) -> 
     new_secret = None
     try:
         seed_key(test_dsn, old_id, old_secret)
+        seed_key(test_dsn, "tac-202612-test-20", secrets.token_bytes(32))
         write_keyring(path, old_id, old_secret)
+        os.environ["OFQ1_TEST_ALLOW_RESET"] = "1"
+        with psycopg.connect(test_dsn, autocommit=True) as conn:
+            proof = ofq1._test_only_issue_proof(conn, "DISPOSABLE-" + label)
+            duplicate_rejected = False
+            try:
+                ofq1.apply_wave(conn, proof)
+            except ofq1.WaveError:
+                duplicate_rejected = True
+            no_partial = conn.execute(
+                "SELECT to_regclass('app.uq_actor_context_keys_single_active') IS NULL"
+            ).fetchone()[0] and conn.execute(
+                "SELECT count(*) FROM ops.corrective_wave_journal"
+            ).fetchone()[0] == 0
+        checks.check("OFQ-1 precheck refuses duplicate active keys without partial DDL/journal",
+                     duplicate_rejected and no_partial)
+        with psycopg.connect(test_dsn, autocommit=True) as conn:
+            conn.execute(
+                "UPDATE app.actor_context_keys SET enabled=false, retired_at=now() WHERE key_id=%s",
+                ("tac-202612-test-20",))
+            proof = ofq1._test_only_issue_proof(conn, "DISPOSABLE-" + label)
+            applied = ofq1.apply_wave(conn, proof)
+            repeated = ofq1.apply_wave(conn, proof)
+        with psycopg.connect(test_dsn) as conn:
+            index_state = rotation._index_state(conn)
+            journal_count = conn.execute("SELECT count(*) FROM ops.corrective_wave_journal").fetchone()[0]
+        checks.check("OFQ-1 Variant A commits valid partial unique index and atomic journal row",
+                     applied["status"] == "APPLIED" and index_state is not None and journal_count == 1)
+        checks.check("OFQ-1 repeat is idempotent only with matching index and journal",
+                     repeated["status"] == "ALREADY_APPLIED")
         result = rotation.rotate(
             test_dsn, path, "test", new_id, 120, 5,
             issuance_quiesced=True, drain_complete=True, drain_seconds=150,
