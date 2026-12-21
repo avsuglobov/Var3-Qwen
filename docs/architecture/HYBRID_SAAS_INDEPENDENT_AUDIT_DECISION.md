@@ -124,3 +124,12 @@ This decision is implemented only when:
 - exact-head CI and independent review pass.
 
 This document records the accepted architecture direction. It does not claim that the interfaces or integrations are already implemented or that Block A, F-02 or F-06 is accepted.
+
+
+## 9. Постоянное ограничение текущей реализации
+
+**Внешняя доверенная инфраструктура для критических операций не подключена.**
+
+Это ограничение должно учитываться во всех последующих архитектурных и реализационных этапах. Провайдер независимого append-only/WORM аудита не выбран и не подключён; production execution-hold authority отсутствует; end-to-end authorization/hold/audit/permit verification не интегрирована в серверный путь исполнения.
+
+Обычные SaaS-сценарии могут развиваться без этой инфраструктуры в рамках штатных мер безопасности. Критические административные операции должны оставаться отключёнными и fail-closed до подключения и независимой проверки всей доверенной цепочки. Локальные журналы, hash-chain, SQLite, тестовые адаптеры и успешный CI не являются заменой внешней доверенной инфраструктуры.
