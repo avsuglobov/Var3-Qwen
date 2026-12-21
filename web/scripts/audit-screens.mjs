@@ -141,20 +141,48 @@ export function safeLogLines(rawLines, max = 30) {
 function tailServerLogSafe(max = 30) {
   return safeLogLines(serverLog.join("").split(/\r?\n/).filter(Boolean), max);
 }
+function classifyPrivateLogLine(raw) {
+  // Metadata only: never return or log source text, paths, URLs, values or env.
+  if (typeof raw !== "string" || !raw.trim()) return "empty";
+  const line = raw
+    .replace(/\u001B\[[0-?]*[ -/]*[@-~]/g, "")
+    .replace(/\u001B\][^\u0007]*(?:\u0007|\u001B\\)/g, "")
+    .trim();
+  if (!line) return "empty";
+  if (line.length > 200) return "over-200-chars";
+  const errorMatch = line.match(/(?:^|[\s⨯!\[])(TypeError|ReferenceError|SyntaxError|RangeError|URIError|EvalError|Error)(?:\s*\[[A-Z0-9_]+\])?\s*:/i);
+  if (errorMatch) return "error-type:" + errorMatch[1];
+  const codeMatch = line.match(/\b(EADDRINUSE|ECONNREFUSED|EACCES|ENOENT|ERR_[A-Z0-9_]+)\b/);
+  if (codeMatch) return "system-error-code:" + codeMatch[1];
+  if (/^at\s/.test(line) || /\bat\s+[^ ]+\s+\(/.test(line)) return "stack-frame";
+  if (/^[-✓⨯!▲]/.test(line)) return "next-cli-status";
+  if (/https?:|localhost|127\.0\.0\.1|\bport\b|\baddress\b/i.test(line)) return "network-or-address-detail-hidden";
+  if (UNSAFE_LOG_MARK.test(line)) return "blocked-by-sensitive-pattern";
+  return "unrecognized-format";
+}
+function privateLogSummary(rawLines) {
+  const counts = new Map();
+  for (const raw of rawLines) {
+    const category = classifyPrivateLogLine(raw);
+    counts.set(category, (counts.get(category) || 0) + 1);
+  }
+  return [...counts.entries()].map(([category, count]) => category + "=" + count).join(", ");
+}
 function startupFailure(message) {
+  const raw = serverLog.join("");
+  const rawLines = raw ? raw.split(/\r?\n/).filter(Boolean) : [];
   const tail = tailServerLogSafe(30);
   if (tail.length) {
-    console.error("Классифицированные строки лога сервера (исходный текст скрыт):\n" + tail.join("\n"));
-  } else {
-    // Distinguish a silent process exit from a sanitizer miss without exposing
-    // raw output, paths, URLs, credentials, or configuration.
-    const raw = serverLog.join("");
-    const lineCount = raw ? raw.split(/\r?\n/).filter(Boolean).length : 0;
-    const hasAnsi = /\u001B/.test(raw);
-    console.error("Диагностика запуска: stdout/stderr bytes=" + Buffer.byteLength(raw) +
-      ", lines=" + lineCount + ", ansi=" + (hasAnsi ? "yes" : "no") +
-      ", safe-classified-lines=0");
+    console.error("Классифицированные строки лога сервера (исходный текст скрыт):\\n" + tail.join("\\n"));
   }
+  // Separate private classification from the strict display allowlist.
+  // Only fixed category labels and counts are emitted; raw output stays private.
+  const summary = privateLogSummary(rawLines);
+  console.error("Безопасная классификация исходных строк: " + (summary || "no-output"));
+  console.error("Диагностика запуска: stdout/stderr bytes=" + Buffer.byteLength(raw) +
+    ", lines=" + rawLines.length +
+    ", ansi=" + (/\u001B/.test(raw) ? "yes" : "no") +
+    ", safe-classified-lines=" + tail.length);
   return new Error(message);
 }
 async function waitReady() {
