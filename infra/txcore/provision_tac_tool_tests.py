@@ -28,6 +28,7 @@ import uuid
 from unittest import mock
 
 import psycopg
+from psycopg.conninfo import conninfo_to_dict
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -252,6 +253,56 @@ def check_tool_behaviour(dsn, label, checks, work):
             conn.execute("DELETE FROM app.tenants WHERE id=%s", (pb01_tenant,))
         checks.add(f"{label} PB-01 T-04-01 signed token establishes actor context",
                    (True, 1), (pb01_established, pb01_session_count))
+
+        # W-2.1.1c: repeat establishment using the production Node keyring
+        # loader and signer against this same isolated PostgreSQL cluster.
+        integration_env = os.environ.copy()
+        # Convert libpq connection strings to discrete node-postgres fields.
+        # The ephemeral clusters use Unix-socket URLs with an empty authority;
+        # node-postgres misparses that URL form (resolving "base" as hostname).
+        pg_config = conninfo_to_dict(dsn)
+        integration_env.update({
+            "TAC_INTEGRATION_PGHOST": pg_config.get("host", ""),
+            "TAC_INTEGRATION_PGPORT": pg_config.get("port", ""),
+            "TAC_INTEGRATION_PGUSER": pg_config.get("user", ""),
+            "TAC_INTEGRATION_PGDATABASE": pg_config.get("dbname", ""),
+            "AIWS_TAC_KEYRING_PATH": str(keyring.resolve()),
+            "AIWS_TAC_ENV": "test",
+            "TAC_INTEGRATION_KEY_ID": first,
+        })
+        integration_script = HERE.parents[1] / "web" / "scripts" / "tac-establish.integration.mjs"
+        integration = subprocess.run(
+            ["node", "--experimental-strip-types", str(integration_script)],
+            cwd=HERE.parents[1], env=integration_env,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=60,
+        )
+        integration_pass = (
+            integration.returncode == 0
+            and "PASS: Node keyring signature accepted by app.fn_actor_establish"
+            in integration.stdout
+        )
+        # Surface bounded, redacted diagnostics from the end of stderr/stdout.
+        # Node may print an ExperimentalWarning before the actionable exception.
+        # Never emit connection strings, keyring paths, signatures, or payloads.
+        diagnostic_source = integration.stderr or integration.stdout
+        diagnostic_lines = [
+            line.strip() for line in diagnostic_source.splitlines()
+            if line.strip()
+            and "ExperimentalWarning" not in line
+            and "Type Stripping is an experimental feature" not in line
+        ]
+        # Keep the exception header and its first stack frames; the tail often
+        # contains only generic pg protocol frames and omits the root cause.
+        diagnostic = " | ".join(diagnostic_lines[:8]) or "no diagnostic output"
+        diagnostic = diagnostic[:1800]
+        diagnostic = re.sub(r"(?i)postgres(?:ql)?://\S+", "[redacted-dsn]", diagnostic)
+        diagnostic = diagnostic.replace(str(keyring.resolve()), "[redacted-keyring-path]")
+        diagnostic = re.sub(r"(?i)\b[0-9a-f]{64,}\b", "[redacted-hex]", diagnostic)
+        integration_result = ((integration.returncode, integration_pass)
+                              if integration_pass else
+                              (integration.returncode, integration_pass, diagnostic))
+        checks.add(f"{label} W-2.1.1c Node signer accepted by fn_actor_establish",
+                   (0, True), integration_result)
     finally:
         for index in range(len(pb01_secret)):
             pb01_secret[index] = 0

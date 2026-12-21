@@ -11,6 +11,20 @@
  */
 export async function register(): Promise<void> {
   if (process.env.NEXT_RUNTIME === "nodejs") {
+    // W-2.1.1c: load TAC signing keys before any application services start.
+    // Missing, unsafe or cross-environment keyrings block the server (no fallback).
+    const { loadTacKeyringFromEnvironment } = await import("@/lib/server/tac/keys");
+    try {
+      loadTacKeyringFromEnvironment();
+    } catch (error) {
+      // Next.js may keep its HTTP listener alive after a rejected instrumentation hook.
+      // Exit synchronously so an invalid/missing keyring can never leave a "Ready" server.
+      console.error(
+        "[TAC] startup rejected; terminating server (fail-closed):",
+        error instanceof Error ? error.message : "unknown keyring error",
+      );
+      process.exit(1);
+    }
     // R4A: код установки первой администраторской учётной записи — на свежей установке в
     // production генерируется, печатается в консоль и пишется в .data/setup-token (0600).
     const { ensureSetupCode } = await import("@/lib/server/setup-token");
