@@ -124,12 +124,12 @@ def run_suite(dsn: str, label: str, run_id: str, expected_root: Path) -> int:
 
             memberships = target.execute(
                 "SELECT count(*) FROM pg_catalog.pg_auth_members am "
-                "JOIN pg_catalog.pg_roles r ON r.oid=am.member "
+                "JOIN pg_catalog.pg_authid r ON r.oid=am.member "
                 "WHERE r.rolname='ofq1_runner'"
             ).fetchone()[0]
             memberships_as_parent = target.execute(
                 "SELECT count(*) FROM pg_catalog.pg_auth_members am "
-                "JOIN pg_catalog.pg_roles r ON r.oid=am.roleid "
+                "JOIN pg_catalog.pg_authid r ON r.oid=am.roleid "
                 "WHERE r.rolname='ofq1_runner'"
             ).fetchone()[0]
             checks.check("runner has no memberships and no members",
