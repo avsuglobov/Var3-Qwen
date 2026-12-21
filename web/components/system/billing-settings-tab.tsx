@@ -222,7 +222,7 @@ export function BillingSettingsTab() {
             <img src={`/api/billing/invoices/${encodeURIComponent(qrFor.id)}/qr`} alt={`QR-код счёта ${qrFor.number}`} className="mx-auto h-56 w-56" data-testid="billing-qr-img" />
             <p className="text-xs text-muted-foreground">Клиент сканирует QR — откроется страница оплаты с реквизитами и кнопкой «Я оплатил».</p>
             <div className="flex items-center gap-2">
-              <code className="min-w-0 flex-1 overflow-x-auto rounded-sm bg-card px-2 py-1.5 text-xs" data-testid="billing-qr-link">{payUrl(qrFor)}</code>
+              <code tabIndex={0} className="min-w-0 flex-1 overflow-x-auto rounded-sm bg-card px-2 py-1.5 text-xs" data-testid="billing-qr-link">{payUrl(qrFor)}</code>
               <Button
                 variant="secondary"
                 size="sm"
