@@ -60,9 +60,10 @@ The owner-selected Model B is now resolved as a SECURITY DEFINER routine owned b
 Added bootstrap artifacts:
 - `infra/txcore/ofq1_runner_role_bootstrap.sql` — cluster-level, DBA-only role creation with no embedded password.
 - `infra/txcore/ofq1_corrective_journal_bootstrap.sql` — per-database DBA-only creation of `ops` and the journal as `aiws_migrator`, with explicit runner and ACL checks.
-- `infra/txcore/ofq1_bootstrap_tests.py` — disposable PG16/PG17 bootstrap/privilege integration tests, wired into the provisioning matrix.
+- `infra/txcore/ofq1_bootstrap_tests.py` — disposable PG16/PG17 role/bootstrap/routine integration tests, wired into the provisioning matrix.
+- `infra/txcore/ofq1_corrective_routine_install.sql` — fixed SECURITY DEFINER routine owned by `aiws_migrator`, pinned `search_path`, authenticated Model B identity checks, fixed DDL allowlist and atomic journal write. Installer withholds EXECUTE from PUBLIC and `ofq1_runner`.
 
-These tests and SQL have not yet been executed on the current PR head. The routine installation, its final catalog attestation and independent review remain pending. The bootstrap is not authorization to run DDL on any deployed target.
+The new routine and extended tests are committed but have not yet run on exact-head CI. The test temporarily grants EXECUTE only inside its disposable database, verifies the definer/session identities and then revokes it. No operational runner grant is installed. Independent review remains pending; bootstrap is not authorization to run DDL on any deployed target.
 
 ## 8. Provider-neutral Ubuntu Server attestor — implementation status
 
@@ -79,14 +80,23 @@ The mutation path is now explicitly fail-closed: a host proof cannot invoke `app
 ## 9. Block A remediation progress — 2026-12-21
 
 - A0 live baseline: complete for the original audited HEAD `4590fd461632e88711be5a3d3d11dcc473aa81d2`.
-- A1 Model B role/ownership decision: documented; W-1 ownership contract preserved.
-- A2 bootstrap: SQL artifacts, privilege-negative integration tests and PG16/PG17 matrix wiring added. The first exact-head matrix exposed a fixture defect: the disposable cluster did not contain `aiws_migrator`, but the test attempted to create `app` owned by that role. The test now provisions a minimal NOLOGIN W-1 owner fixture only inside its uniquely owned disposable cluster, refuses to adopt a pre-existing role, and removes the fixture during guarded cleanup. The SQL now checks that `aiws_migrator` has neither memberships nor members.
-- Failure correction committed as `85308abad6805ed3f66d7d7f9f6e62ee7fa74769`. A new PG16/PG17 matrix run was queued; **the correction is NOT YET VERIFIED**.
-- A3 external append-only audit and execution hold: no concrete independent provider selected or implemented. Deny-by-default remains mandatory; this is an OPEN blocker.
-- A4 Block A acceptance: OPEN pending exact-head CI, PG16/PG17 bootstrap execution, routine implementation and independent review.
+- A1 Model B role/ownership decision: documented; W-1 ownership contract preserved. Fixed SECURITY DEFINER routine is now implemented in a separate DBA-only installer; it checks `session_user=ofq1_runner`, `current_user=aiws_migrator`, pins `search_path=pg_catalog`, and contains only the approved index DDL plus journal write.
+- A2 bootstrap/routine tests: extended PG16/PG17 disposable suite now installs the exact routine, verifies owner/security/search_path/ACL, temporarily grants EXECUTE only inside the throwaway test database, verifies the successful and idempotent paths and the journal's session/definer attribution, then revokes EXECUTE. Static guards enforce that the installer itself never grants runner EXECUTE.
+- Latest routine implementation commits: `35758b64b26b3d5fe342fbdca5877db3cc20d104`, `2573baba7871c6f0507c76d7459255e34013f550`, `7ba5304a523c2c1159fe2e446047ac431bfa6077`, `30af631b6854292bc5e1f73dc5e2994c53bcbfd8`, with plan update `5cee26f19df978097ffc155e633fa040d2c81718`. Exact-head CI has not yet run after these commits; **runtime correctness is not yet verified**.
+- A3 external append-only audit and execution hold: no concrete independent provider selected or implemented. No local file/SQLite substitute is treated as independent. Deny-by-default remains mandatory; this is an OPEN blocker.
+- A4 Block A acceptance: OPEN pending exact-head PG16/PG17 SQL execution, code review and independent security audit of the routine/role graph, plus external audit/hold integration.
 
 See `PR121_REMEDIATION_AND_ACCEPTANCE_PLAN.md` for the controlling A–D stage list and global W-3.1 exit gates.
 
 ### Exact-head CI failure record
 
 At HEAD `63c6282e5a3488501a639258bfe220b9680983f0`, 13 of 14 PR workflow runs completed successfully; the only failed run was `W-2.1.1b provisioning tool matrix (PG16/PG17)`. Both PG16 and PG17 reached 106/106 provisioning checks and 15/15 rotation/revoke checks, then failed at `ofq1_bootstrap_tests.py:95` because `aiws_migrator` had not been created in the disposable cluster. This is corrected in the next commits, but acceptance awaits the rerun on the latest HEAD.
+
+
+### Model B SECURITY DEFINER routine implementation — 2026-12-21
+
+Added `infra/txcore/ofq1_corrective_routine_install.sql`. The routine is owned by `aiws_migrator`, uses `SECURITY DEFINER` with `search_path=pg_catalog`, checks the authenticated login and definer identities, validates owner drift and active-key cardinality under a table lock, validates the expected single-key partial index shape, and performs only the fixed index DDL plus journal insert in the same transaction. It accepts no SQL text or caller-selected object names.
+
+The installer revokes EXECUTE from PUBLIC and `ofq1_runner` and verifies that the runner cannot call it. This is intentional and is not a production-ready authorization grant. The test suite temporarily grants EXECUTE only in a unique disposable CI database, exercises APPLIED and ALREADY_APPLIED, verifies journal identity attribution, and revokes the grant.
+
+**Verification state:** code and test changes are committed; exact-head CI/runtime execution is pending. No claim of passing tests is made yet. The routine has not received independent security review. A3's real external append-only audit provider and independent execution-hold authority remain unselected/unimplemented. Operational F-06 and Block A remain OPEN.
