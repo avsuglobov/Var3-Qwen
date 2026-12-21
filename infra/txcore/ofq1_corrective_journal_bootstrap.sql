@@ -168,18 +168,70 @@ BEGIN
         RAISE EXCEPTION 'ofq1_runner unexpectedly has role membership';
     END IF;
 
-    IF pg_catalog.has_table_privilege(
-        'ofq1_runner', 'ops.corrective_wave_journal',
-        'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER'
+    IF EXISTS (
+        SELECT 1 FROM unnest(ARRAY[
+            'SELECT','INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER'
+        ]) AS p(privilege_name)
+        WHERE pg_catalog.has_table_privilege(
+            'ofq1_runner', 'ops.corrective_wave_journal', p.privilege_name
+        )
     ) THEN
         RAISE EXCEPTION 'ofq1_runner has direct/effective journal table privileges';
     END IF;
 
-    IF pg_catalog.has_table_privilege(
-        'ofq1_runner', 'app.actor_context_keys',
-        'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER'
+    IF EXISTS (
+        SELECT 1 FROM unnest(ARRAY[
+            'SELECT','INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER'
+        ]) AS p(privilege_name)
+        WHERE pg_catalog.has_table_privilege(
+            'ofq1_runner', 'app.actor_context_keys', p.privilege_name
+        )
     ) THEN
         RAISE EXCEPTION 'ofq1_runner has direct/effective TAC table privileges';
+    END IF;
+
+    IF EXISTS (
+        SELECT 1
+        FROM pg_catalog.pg_class c
+        JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+        CROSS JOIN LATERAL pg_catalog.aclexplode(
+            coalesce(c.relacl, pg_catalog.acldefault('r', c.relowner))
+        ) acl
+        WHERE n.nspname = 'ops' AND c.relname = 'corrective_wave_journal'
+          AND acl.grantee <> c.relowner
+    ) THEN
+        RAISE EXCEPTION 'corrective journal has unexpected table-level ACL entries';
+    END IF;
+
+    IF EXISTS (
+        SELECT 1
+        FROM pg_catalog.pg_attribute a
+        JOIN pg_catalog.pg_class c ON c.oid = a.attrelid
+        JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+        CROSS JOIN LATERAL pg_catalog.aclexplode(a.attacl) acl
+        WHERE n.nspname = 'ops' AND c.relname = 'corrective_wave_journal'
+          AND a.attnum > 0 AND NOT a.attisdropped
+          AND acl.grantee <> c.relowner
+    ) THEN
+        RAISE EXCEPTION 'corrective journal has unexpected column-level ACL entries';
+    END IF;
+
+    IF EXISTS (
+        SELECT 1
+        FROM pg_catalog.pg_namespace n
+        CROSS JOIN LATERAL pg_catalog.aclexplode(
+            coalesce(n.nspacl, pg_catalog.acldefault('n', n.nspowner))
+        ) acl
+        WHERE n.nspname = 'ops'
+          AND (
+              acl.grantee = 0
+              OR (acl.grantee <> n.nspowner AND (
+                  acl.grantee <> (SELECT oid FROM pg_catalog.pg_roles WHERE rolname='ofq1_runner')
+                  OR acl.privilege_type <> 'USAGE'
+              ))
+          )
+    ) THEN
+        RAISE EXCEPTION 'ops schema has unexpected PUBLIC or role ACL entries';
     END IF;
 
     IF pg_catalog.has_schema_privilege('ofq1_runner', 'ops', 'CREATE') THEN
