@@ -18,6 +18,9 @@ name: W-0.1 Backup / PITR validation
 on:
   pull_request:
     branches: [main]
+    paths:
+      - "infra/backup/**"
+      - ".github/workflows/w01-backup-restore.yml"
   push:
     branches:
       - "infra/**"
