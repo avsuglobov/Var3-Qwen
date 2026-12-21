@@ -103,6 +103,7 @@ DECLARE
     v_index_key_name text;
     v_index_predicate text;
     v_index_access_method text;
+    v_index_opclass text;
     v_prior record;
     v_prior_found boolean;
     v_started timestamptz;
@@ -191,6 +192,7 @@ BEGIN
     LEFT JOIN pg_catalog.pg_attribute a
       ON a.attrelid = tbl.oid AND a.attnum = i.indkey[0]
     JOIN pg_catalog.pg_am am ON am.oid = idx.relam
+    JOIN pg_catalog.pg_opclass opc ON opc.oid = i.indclass[0]
     WHERE ns.nspname = 'app' AND tbl.relname = 'actor_context_keys'
       AND idx.relname = 'uq_actor_context_keys_single_active';
 
@@ -200,6 +202,7 @@ BEGIN
         AND v_index_key_name = 'enabled'
         AND v_index_predicate = 'enabledandretired_atisnull'
         AND v_index_access_method = 'btree'
+        AND v_index_opclass = 'bool_ops'
     ) THEN
         RAISE EXCEPTION 'same-name TAC index has an unexpected or unsafe definition';
     END IF;
