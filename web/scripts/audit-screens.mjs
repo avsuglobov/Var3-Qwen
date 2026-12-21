@@ -324,7 +324,13 @@ async function newPage(browser, { size = SIZES.d1440, role = "admin", clock = tr
   const consoleProblems = [], failed = [];
   page.on("console", (m) => { if (["error", "warning"].includes(m.type())) consoleProblems.push(m.type() + ": " + m.text().slice(0, 200)); });
   page.on("response", (r) => { if (r.status() >= 400) failed.push(r.status() + " " + new URL(r.url()).pathname); });
-  page.on("requestfailed", (r) => failed.push("failed " + new URL(r.url()).pathname));
+  page.on("requestfailed", (r) => {
+    // Navigation and auth-gate transitions routinely abort requests from the
+    // previous screen. Those cancellations are not failed dependencies.
+    const reason = r.failure()?.errorText ?? "";
+    if (/net::ERR_ABORTED|net::ERR_CANCELED/i.test(reason)) return;
+    failed.push("failed " + new URL(r.url()).pathname);
+  });
   page._audit = { consoleProblems, failed };
   await page.addInitScript(() => { try { localStorage.removeItem("aiws-theme"); } catch {} });
   if (role !== "admin") await loginAs(page, role);
