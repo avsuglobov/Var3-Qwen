@@ -133,3 +133,25 @@ This document records the accepted architecture direction. It does not claim tha
 Это ограничение должно учитываться во всех последующих архитектурных и реализационных этапах. Провайдер независимого append-only/WORM аудита не выбран и не подключён; production execution-hold authority отсутствует; end-to-end authorization/hold/audit/permit verification не интегрирована в серверный путь исполнения.
 
 Обычные SaaS-сценарии могут развиваться без этой инфраструктуры в рамках штатных мер безопасности. Критические административные операции должны оставаться отключёнными и fail-closed до подключения и независимой проверки всей доверенной цепочки. Локальные журналы, hash-chain, SQLite, тестовые адаптеры и успешный CI не являются заменой внешней доверенной инфраструктуры.
+
+
+## 10. Owner-approved two-mode delivery policy — 2026-12-21
+
+The project owner accepts the following delivery policy as an implementation of the hybrid architecture:
+
+### Ordinary SaaS mode
+
+Ordinary product development and operation may proceed under the platform's normal security, tenant-isolation and authorization controls without a configured external critical-operation audit provider. This includes tenant isolation, RBAC, API, subscription/billing flows, AI usage accounting, queues, ordinary administrative workflows, and extension foundations. These workflows must not acquire an accidental dependency on the critical-operation provider.
+
+### Critical execution mode
+
+Critical administrative execution remains `DENY-BY-DEFAULT / DISABLED` until all of the following are true:
+- a separately controlled append-only/WORM audit provider is selected, configured and operationally tested;
+- an independently controlled execution-hold authority exists, including authenticated hold release;
+- authorization, hold, durable INTENT ACK, scoped one-time permit and terminal ACK are composed and verified server-side on the execution path;
+- replay, expiry, provider outage, lost ACK and uncertain COMMIT recovery are adversarially tested;
+- independent security review accepts the exact implementation and operational trust boundary.
+
+No local journal, hash chain, SQLite database, CI fixture, synthetic ACK or test adapter may be represented as the external provider or production hold authority. Test adapters must be explicitly marked NON_PRODUCTION and must not enable operational execution.
+
+This policy deliberately separates the pace of SaaS product delivery from the later infrastructure gate for critical administrative operations. It does not waive independent review, authorize runner EXECUTE, or permit staging/production corrective DDL.
