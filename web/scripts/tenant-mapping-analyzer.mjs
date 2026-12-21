@@ -70,13 +70,13 @@ function domainOf(email) {
 function distinct(values) { return [...new Set(values.filter(Boolean))]; }
 function pairKey(a, b) { return [a, b].sort().join("\u0000"); }
 
-function analyze(workspaces, inputDigest) {
-  const byId = new Map(workspaces.map((w) => [w.id, w]));
+function analyze(workspaces, inputDigest, referenceTime) {
   const edges = new Map();
   const review = [];
   const evidenceRows = [];
   const defaultRows = [];
   const workspaceRows = [];
+  const mappingRows = [];
   const ids = workspaces.map((w) => w.id).sort();
   const evidence = (signal, a, b, explanation) => {
     const id = opaque("ev", [signal, ...[a, b].sort()].join("|"));
@@ -154,14 +154,12 @@ function analyze(workspaces, inputDigest) {
   const hardPairs = new Set(review.filter((r) => r.conflict_class === "HARD_CONFLICT").map((r) => r.workspace_ids.split(";").sort().join("\u0000")));
   const proposals = [...edges.entries()].filter(([key, sig]) => sig.length >= 2 && !hardPairs.has(key))
     .sort(([a], [b]) => a.localeCompare(b));
-  const pendingPairs = new Set();
   for (const [key, sig] of edges) {
     if (sig.length === 1 && !hardPairs.has(key)) {
       const [a,b] = key.split("\u0000");
       review.push({ case_id: opaque("case", key + "single-signal"), workspace_ids: [a,b].join(";"),
         conflict_class: "SINGLE_SIGNAL", redacted_evidence_summary: sig[0].signal + " is insufficient alone.",
         required_owner_decision: "Provide independent evidence or keep separate." });
-      pendingPairs.add(key);
     }
   }
   for (const [key] of proposals) {
@@ -177,7 +175,6 @@ function analyze(workspaces, inputDigest) {
       review.push({ case_id: opaque("case", key + "transitive-conflict"), workspace_ids: [a,b].join(";"),
         conflict_class: "TRANSITIVE_CONFLICT", redacted_evidence_summary: "Proposed transitive group crosses contradictory legal-entity evidence.",
         required_owner_decision: "Resolve legal entity boundary before grouping." });
-      pendingPairs.add(key);
     }
   }
 
@@ -190,10 +187,12 @@ function analyze(workspaces, inputDigest) {
     for (const id of group) decisionById.set(id, { groupKey, status: proposed ? "GROUP_PROPOSED" : "SINGLETON_PROPOSED",
       reason: proposed ? "At least two independent signals; owner approval required." : "No qualifying multi-signal relationship." });
   }
-  for (const r of review) for (const id of r.workspace_ids.split(";")) {
+  const affected = new Set(review.flatMap((r) => r.workspace_ids.split(";")));
+  for (const id of affected) {
     if (decisionById.has(id)) {
-      const d=decisionById.get(id);
-      if (d.status !== "GROUP_PROPOSED") decisionById.set(id,{...d,status:"PENDING_REVIEW",reason:r.conflict_class+": "+r.redacted_evidence_summary});
+      const d = decisionById.get(id);
+      decisionById.set(id, { ...d, status: "PENDING_REVIEW",
+        reason: "Review required: " + review.filter((r) => r.workspace_ids.split(";").includes(id)).map((r) => r.conflict_class).join("; ") });
     }
   }
   for (const w of workspaces) {
@@ -202,8 +201,6 @@ function analyze(workspaces, inputDigest) {
       display_name:cleanText(w.name), created_at:iso(w.createdAt), member_count:(w.members??[]).length,
       record_counts:Object.entries(w.activity?.recordCounts??{}).map(([k,v])=>k+":"+v).join(";"),
       source_digest:inputDigest });
-    const legalIds=distinct((w.billing??[]).flatMap(x=>[x.taxId,x.legalEntityKey]).filter(Boolean));
-    const payerIds=distinct((w.billing??[]).map(x=>x.payerKey));
     const proposedTenantKind=d.status==="PENDING_REVIEW"?"ISOLATED_REVIEW":w.isDefault?"DEFAULT_REVIEW":"TENANT";
     // Workspace IDs are source keys; all other sensitive identity values are redacted.
     mappingRows.push({workspace_id:w.id,proposed_group_key:d.groupKey,proposed_tenant_kind:proposedTenantKind,
@@ -213,7 +210,7 @@ function analyze(workspaces, inputDigest) {
     if (w.isDefault || w.id === "default") {
       const a=w.activity??{};
       const last=iso(a.lastUserActivityAt);
-      const ageMonths=last?((Date.now()-new Date(last).getTime())/(30.4375*86400000)):Infinity;
+      const ageMonths=last?((referenceTime-new Date(last).getTime())/(30.4375*86400000)):Infinity;
       const businessCounts=Object.values(a.recordCounts??{}).reduce((n,v)=>n+(Number(v)||0),0);
       const active=Number(a.activeUsers)||0, payments=Number(a.succeededPayments)||0, integrations=Number(a.activeProductionIntegrations)||0;
       const recent=ageMonths<=6;
@@ -223,8 +220,6 @@ function analyze(workspaces, inputDigest) {
         review_reason:"No record-level automatic movement; verify business-data threshold and mixed content. Active integrations: "+integrations+"; payments: "+payments+"; active users: "+active+"; recent activity: "+recent});
     }
   }
-  const mappingRows = [];
-  // declaration is hoisted but initialized above usage only at runtime; rows populated in loop below.
   const pendingRows = review.map((r)=>({case_id:r.case_id,workspace_ids:r.workspace_ids,conflict_class:r.conflict_class,
     redacted_evidence_summary:r.redacted_evidence_summary,required_owner_decision:r.required_owner_decision}));
   const counts = {source:workspaces.length,proposed:[...decisionById.values()].filter(x=>x.status==="GROUP_PROPOSED").length,
@@ -239,7 +234,9 @@ async function main() {
   const inputDigest = hash(raw);
   const input = JSON.parse(raw.toString("utf8"));
   const workspaces = validate(input);
-  const result = analyze(workspaces, inputDigest);
+  const referenceTime = input.analysisAsOf ? new Date(input.analysisAsOf).getTime() : Date.now();
+  if (!Number.isFinite(referenceTime)) fail("analysisAsOf must be a valid ISO date.");
+  const result = analyze(workspaces, inputDigest, referenceTime);
   await mkdir(outputPath,{recursive:true});
   const summary=[{source_workspace_count:result.counts.source,proposed_grouped_workspace_count:result.counts.proposed,
     pending_review_workspace_count:result.counts.pending,pending_review_case_count:result.counts.reviewCases,
