@@ -92,7 +92,8 @@ async function shotSectionDefaults(page, env, { sizes = ["d1440"], role = "admin
       await settle(page);
       await shot(page, { section: "agents", name: "agent-card-tab-" + tab.toLowerCase().replace(/[^a-zа-я]+/gi, "-"), env, role, sizes, state: "card-tab" });
     }
-  } else check("agents: ни одного сотрудника — карточка не снята (в среде B это ожидаемо)", false);
+  } else if (env === "B") check("agents: пустой список — ожидаемо в среде B", true, "ожидаемо");
+  else check("agents: в среде A нет ожидаемых демо-сотрудников", false, "демо-данные не создали сотрудника");
   // Диалоги: чипы каналов и подпункты
   await gotoSection(page, "dialogs");
   await shot(page, { section: "dialogs", name: "dialogs-all", env, role, sizes, state: "chip-all" });
