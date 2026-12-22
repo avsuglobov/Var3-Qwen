@@ -65,6 +65,7 @@ describe("W-3.1 public resource Tenant mapping", () => {
     await expect(resolvePublicRouteTenantWorkspace(db, "ws-suspended")).resolves.toBeNull();
     await expect(resolvePublicRouteTenantWorkspace(db, "default")).resolves.toBeNull();
     await expect(resolvePublicRouteTenantWorkspace(db, "")).resolves.toBeNull();
+    await expect(resolvePublicRouteTenantWorkspace(db, "invalid workspace id")).resolves.toBeNull();
     expect(db.query).toHaveBeenCalledTimes(2);
   });
 
