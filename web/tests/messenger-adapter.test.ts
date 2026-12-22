@@ -51,6 +51,10 @@ beforeEach(async () => {
   await getServerStore().api.data.reset();
   await getServerStore().api.data.importJSON(JSON.stringify({ version: SNAPSHOT_VERSION, ...SEED_DATA }));
   hookWorkspaceId = (await createWorkspace("Messenger webhook fixture")).id;
+  // Routing fixture targets ag-support; create it in the same Workspace as the webhook.
+  const supportSeed = SEED_DATA.AGENTS.find((agent) => agent.id === "ag-sales");
+  if (!supportSeed) throw new Error("Messenger test seed agent ag-sales is missing");
+  await runWithWorkspace(hookWorkspaceId, () => getServerStore().api.agents.create({ ...supportSeed, id: "ag-support", name: "Поддержка" }));
   writeCredentials({ version: 1, credentials: {} });
   vi.restoreAllMocks();
 });
