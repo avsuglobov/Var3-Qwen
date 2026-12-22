@@ -48,7 +48,13 @@ export async function POST(req: Request) {
     const auth = readAuthBlock();
     if (!auth) throw new ApiError("unavailable", "Открытый режим без учётных записей — API-ключи недоступны");
     const session = sessionContextOf(req);
-    const userId = typeof body.userId === "string" && body.userId ? body.userId : session?.user.id ?? auth.users[0]?.id;
+    if (!session) return Response.json({ message: "Требуется вход" }, { status: 401 });
+    // API credentials must not be minted for another identity by submitting an arbitrary userId.
+    // Delegated key issuance needs a separate, explicit grant/consent model; until then keys are self-owned.
+    if (typeof body.userId === "string" && body.userId && body.userId !== session.user.id) {
+      throw new ApiError("forbidden", "Можно создавать API-ключ только для собственной учётной записи");
+    }
+    const userId = session.user.id;
     const owner = auth.users.find((u) => u.id === userId);
     if (!owner) throw new ApiError("not_found", "Пользователь-владелец не найден");
     if (auth.apiKeys.length >= 10) throw new ApiError("validation", "Максимум 10 ключей — удалите ненужный");
