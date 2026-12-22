@@ -641,6 +641,7 @@ function Header({ onRequest }: { onRequest?: () => void }) {
     <PageHeader
       title="Каналы и интеграции"
       description="Подключение внешних сервисов и каналов"
+      actionsBelow
       actions={
         onRequest ? (
           <Button onClick={onRequest} data-testid="integrations-request">
