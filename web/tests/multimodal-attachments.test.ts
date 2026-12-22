@@ -7,6 +7,7 @@ process.env.AIWS_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "aiws-multimod
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { enterWorkspaceContext } from "@/lib/server/workspaces/context";
+import { registerPublicRoute } from "@/lib/server/workspaces";
 import { writeAiGatewayBlock, writeCredentials, writeWidgetBlock } from "@/lib/server/secrets";
 import { getServerStore } from "@/lib/server/store";
 import { resetRateLimits } from "@/lib/rate-limit";
@@ -303,6 +304,7 @@ describe("волна 3, шаг 12: вложения веб-виджета end-to
   it("POST messages с текстовым вложением: сообщение хранит вложение (blob-хранилище), ИИ получает <untrusted_attachment>", async () => {
     const token = newWidgetToken();
     writeWidgetBlock({ token, title: "Чат", greeting: "Привет!", domains: [], createdAt: Date.now() });
+    await registerPublicRoute("widget", token, "ws-multimodal-test");
     let captured: { images?: string[]; attachments?: Array<{ name: string; text: string }> } = {};
     const aiReplyMod = await import("@/lib/server/ai/reply");
     const spy = vi.spyOn(aiReplyMod, "aiReply").mockImplementation(async (input) => {
