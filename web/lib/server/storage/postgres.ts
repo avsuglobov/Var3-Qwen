@@ -1,4 +1,4 @@
-import { Pool } from "pg";
+import { Pool, type PoolClient } from "pg";
 import { extractBlobs, hydrateBlobs } from "./attachments";
 import { queryTokens, type SearchBackend, type SearchDoc, type SearchHit } from "@/lib/server/search";
 import { STORAGE_KEY } from "@/lib/api/local-adapter";
@@ -41,6 +41,8 @@ interface PostgresDriverExtra {
   whenReady(): Promise<void>;
   /** SQL-запрос к базе (реестр workspace, разделение маршрутов — lib/server/workspaces). */
   query(text: string, values?: unknown[]): Promise<{ rows: Record<string, unknown>[]; rowCount: number | null }>;
+  /** Выполняет связанные control-plane изменения и аудит на одном соединении/в одной транзакции. */
+  transaction<T>(work: (client: PoolClient) => Promise<T>): Promise<T>;
   /** Гарантирует строку workspace (guard FK для прямых SQL-записей реестра — routes/members). */
   ensureWorkspace(ws: string): Promise<void>;
   /** Этап 2: телеметрия очереди записи — {pending, failed, retries, lastFailedLabel, lastRetryLabel}. */
@@ -412,6 +414,36 @@ function createPostgresDriver(url: string): StorageDriver & PostgresDriverExtra 
     isReady: () => readyDone,
     whenReady: () => init(),
     query: (text, values) => pool.query(text, values as never[]),
+    async transaction<T>(work: (client: PoolClient) => Promise<T>): Promise<T> {
+      // Не начинать control-plane транзакцию поверх незавершённых write-behind записей:
+      // иначе связанные legacy-изменения могли бы обогнать аудит или наоборот.
+      await init();
+      await drain();
+      if (failures.length > 0) {
+        throw new Error(`PostgreSQL: transaction blocked by ${failures.length} failed persistence operation(s)`);
+      }
+      const client = await pool.connect();
+      let started = false;
+      try {
+        await client.query("BEGIN");
+        started = true;
+        const result = await work(client);
+        await client.query("COMMIT");
+        started = false;
+        return result;
+      } catch (error) {
+        if (started) {
+          try {
+            await client.query("ROLLBACK");
+          } catch {
+            // Preserve the original transaction error.
+          }
+        }
+        throw error;
+      } finally {
+        client.release();
+      }
+    },
     ensureWorkspace: (ws) => ensureWorkspaceRow(pool, ws),
     // Этап 2: телеметрия очереди записи для /api/health (failed > 0 — сигнал «данные могли не сохраниться»).
     writeHealth: () => ({
