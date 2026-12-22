@@ -707,4 +707,21 @@ function resolvePhase(argv) {
 }
 const phase = PHASES[resolvePhase(process.argv)];
 if (!phase) { console.error("фаза не найдена: " + (resolvePhase(process.argv) ?? "(не указана)")); process.exit(1); }
-phase().catch((e) => { console.error("фаза упала:", e); stopServer(); process.exit(1); });
+
+async function runPhase() {
+  try {
+    await phase();
+  } catch (error) {
+    stopServer();
+    console.error("фаза упала:", error);
+    process.exitCode = 1;
+  } finally {
+    stopServer();
+  }
+
+  // Playwright/Next.js occasionally leave handles in the event loop even after browser.close()
+  // and stopServer(). Exit explicitly so a completed audit phase cannot hang for its workflow timeout.
+  process.exit(process.exitCode ?? 0);
+}
+
+runPhase();

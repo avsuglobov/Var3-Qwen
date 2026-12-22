@@ -89,6 +89,9 @@ function stopServer() {
   server = null; // detach before SIGKILL so its late exit event cannot poison the next phase
   if (child) { // SIGKILL: next-server переживает SIGTERM при активных коннектах,
     // а открытые stdio-pipe тогда держат процесс фазы живым и цепочка npm-фаз не переходит дальше
+    child.stdout?.destroy();
+    child.stderr?.destroy();
+    child.unref();
     child.kill("SIGKILL");
   }
   rmSync(AUDIT_TAC_KEYRING, { force: true });
