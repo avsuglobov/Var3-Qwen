@@ -88,9 +88,9 @@ async function provisionAuditTenant(cookie) {
         `INSERT INTO saas_control_plane_audit
            (id, actor_user_id, tenant_id, workspace_id, action, target_type, target_id, outcome, metadata)
          VALUES
-           ($1, $2, $3, $4, 'tenant.created', 'tenant', $3, 'success', $5::jsonb),
+           ($1, $2, $3, $4, 'tenant.created', 'tenant', $7, 'success', $5::jsonb),
            ($6, $2, $3, $4, 'workspace.mapping.approved', 'workspace', $4, 'success', $5::jsonb)`,
-        [randomUUID(), userId, tenantId, workspaceId, JSON.stringify({ fixture: "ui-audit", fixtureOnly: true }), randomUUID()]
+        [randomUUID(), userId, tenantId, workspaceId, JSON.stringify({ fixture: "ui-audit", fixtureOnly: true }), randomUUID(), tenantId]
       );
       await client.query("COMMIT");
     } catch (error) {
