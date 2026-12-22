@@ -11,8 +11,8 @@
 | TAC / Transaction Manager / OFQ-1 | `architecture/w2-1-1d-e-f06-f02-implementation`, PR #121 | PR #121 merged. Critical execution остаётся disabled; внешние gates открыты. |
 | SaaS foundation | `saas/product-foundation`, PR #122 | Draft; base — ветка PR #121, не main; нет реального PG/TAC/TM provider и operational Tenant authorization. |
 | W-3.1 mapping analyzer | `saas/w3-1-tenant-control-plane`, PR #123 | Draft; read-only analyzer; реальные legacy exports не обработаны, карта Tenant не создана и не утверждена. |
-| UI audit harness | `fix/ui-audit-harness-2026-12-21`, PR #120 | Draft; UI audit на последнем снимке in_progress. |
-| UI integration | `integration/ui-fw-2026-12-20`, PR #119 | Draft; UI audit на последнем снимке failure. |
+| UI audit harness | `fix/ui-audit-harness-2026-12-21`, PR #120 | Draft; требуется полный audit и проверка итогового findings.md. |
+| UI integration | `integration/ui-fw-2026-12-20`, PR #119 | Draft; combined CI и screenshot audit ещё ожидаются. |
 | UI-1…UI-3 | `fix/ui-1-3-auth-dialogs-tasks`, PR #114 | Draft. |
 | CRM / KPI / Dialogs / workspace | PR #107–#111 и интеграционные PR #115–#118 | Несколько запросов открыты; часть интеграций закрыта в интеграционную ветку, не обязательно в main. |
 | Исторические security/audit ветки | `audit/*`, `security/*`, `implementation/*` | Наличие ветки не означает актуальность или merge; требуется ancestry/diff review. |
@@ -20,7 +20,7 @@
 ## Ключевая цепочка PR
 ```mermaid
 flowchart TD
- M["main · 8ec19a34"]
+ M["main · 42dfb290"]
  A["architecture / W-2.1.1d-e"]
  P121["PR #121 · merged"]
  S["saas / product-foundation"]
@@ -34,8 +34,8 @@ flowchart TD
  A --> P122
  S --> P122
  UI["UI workstream"]
- P119["PR #119 · Draft · UI audit failed"]
- P120["PR #120 · Draft · UI audit running"]
+ P119["PR #119 · Draft · combined audit pending"]
+ P120["PR #120 · Draft · full audit pending"]
  P114["PR #114 · Draft"]
  M --> P119
  M --> P120
