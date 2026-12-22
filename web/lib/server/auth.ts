@@ -2,8 +2,7 @@ import { randomBytes, randomUUID, scryptSync, timingSafeEqual } from "node:crypt
 import { ApiError } from "@/lib/api/types";
 import type { AuthBlock, AuthFail, AuthSession, BackupCodeEntry, LoginTrace, UserAccount } from "@/lib/integrations/types";
 import { readAuthBlock, writeAuthBlock } from "@/lib/server/secrets";
-import { DEFAULT_WORKSPACE_ID, WORKSPACE_ID_RE, enterWorkspaceContext, updateWorkspaceContext } from "@/lib/server/workspaces/context";
-import { membershipRoleCached } from "@/lib/server/workspaces";
+import { DEFAULT_WORKSPACE_ID, WORKSPACE_ID_RE, enterWorkspaceContext, updateWorkspaceContext, workspaceContext } from "@/lib/server/workspaces/context";
 import type { TenantRequestContext } from "@/lib/server/tenant-context";
 
 /**
@@ -388,16 +387,18 @@ export function authNotConfiguredResponse(): Response {
 }
 
 /**
- * Контекст API-запроса (Промпт 1.1): { userId, role, workspaceId } — рабочая роль ПОЛЬЗОВАТЕЛЯ
- * в активном workspace (membership-роль при наличии, иначе глобальная роль учётной записи).
- * null — открытый режим/нет сессии. Не устанавливает контекст хранилища — только читает.
+ * Контекст API-запроса: идентификатор пользователя из сессии и роль из уже
+ * авторизованного Tenant ALS-контекста. Глобальная роль аккаунта не является
+ * fallback для Workspace и не может использоваться как tenant authorization.
  */
-export function apiContextOf(req: Request): { userId: string; role: Role; workspaceId: string | null } | null {
+export function apiContextOf(req: Request): { userId: string; role: Role | null; workspaceId: string | null } | null {
   const ctx = sessionContextOf(req);
   if (!ctx) return null;
-  const wsId = ctx.workspaceId;
-  const wsRole = wsId ? membershipRoleCached(wsId, ctx.user.id) : null;
-  return { userId: ctx.user.id, role: wsRole ?? ctx.user.role, workspaceId: wsId };
+  const requestContext = workspaceContext();
+  if (!requestContext || requestContext.userId !== ctx.user.id || requestContext.workspaceId !== ctx.workspaceId) {
+    return { userId: ctx.user.id, role: null, workspaceId: ctx.workspaceId };
+  }
+  return { userId: ctx.user.id, role: requestContext.role, workspaceId: requestContext.workspaceId };
 }
 
 /** Session-only guard for personal account security endpoints that do not access Tenant data. */
@@ -506,10 +507,11 @@ export const guardPlatformOperatorApi = guardSystemApi;
  * режиме (демо и e2e) — "admin"; сессии нет — null. Не заменяет guardApi: только чтение роли.
  */
 export function sessionRole(req: Request): Role | null {
-  // Этап 2 (fail-closed): в открытом режиме (демо и e2e) — "admin"; в production без
-  // настроенной авторизации роли НЕТ (null) — отсутствие auth-блока больше не даёт админа.
+  // В открытом режиме (демо/e2e) — admin. Для настроенной системы возвращаем
+  // только роль из ALS, установленную guardApi после durable Tenant authorization.
+  // Глобальная роль аккаунта и холодный membership-кэш не являются источником AuthZ.
   if (readAuthBlock() === null) return openModeAllowed() ? "admin" : null;
-  return sessionContextOf(req)?.user.role ?? null;
+  return apiContextOf(req)?.role ?? null;
 }
 
 /**
