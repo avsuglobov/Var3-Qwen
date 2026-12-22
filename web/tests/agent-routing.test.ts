@@ -5,6 +5,7 @@ import path from "node:path";
 process.env.AIWS_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "aiws-routing-"));
 
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
+import { enterWorkspaceContext } from "@/lib/server/workspaces/context";
 import { SNAPSHOT_VERSION } from "@/lib/api/local-adapter";
 import { SEED_DATA } from "@/lib/mock-data/seed";
 import type { RoutingBlock, RoutingRule, TelegramBlock } from "@/lib/integrations/types";
@@ -19,6 +20,11 @@ import { GET as routingGet, PUT as routingPut } from "@/app/api/routing/rules/ro
 import { POST as createHookRoute } from "@/app/api/hooks/route";
 import { POST as hookPost } from "@/app/api/hook/[id]/route";
 
+vi.mock("@/lib/server/workspaces", async (importOriginal) => {
+  const { withApprovedPublicRouteFixture } = await import("./helpers/public-route-tenant-fixture");
+  return withApprovedPublicRouteFixture(importOriginal);
+});
+
 /**
  * Волна 1, Шаг 2: маршрутизация входящих обращений на AI-сотрудников. resolveRouting —
  * единый маршрутизатор (правила канала/чата/аккаунта/отправителя/вебхука + ключевые слова →
@@ -29,6 +35,7 @@ import { POST as hookPost } from "@/app/api/hook/[id]/route";
 
 beforeEach(async () => {
   getServerStore().setFaults({ fail: false, latencyMs: 0 });
+  enterWorkspaceContext("ws-routing-test");
   await getServerStore().api.data.reset();
   await getServerStore().api.data.importJSON(JSON.stringify({ version: SNAPSHOT_VERSION, ...SEED_DATA }));
   writeRoutingBlock({ rules: [] });
