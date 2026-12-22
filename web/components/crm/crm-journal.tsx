@@ -65,7 +65,7 @@ export function CrmJournal({
                 <li key={`${row.leadId}-${i}`} className="flex min-w-0 flex-wrap items-baseline gap-x-4 gap-y-1 py-2.5 text-sm sm:flex-nowrap" data-testid="crm-journal-row" data-actor={row.actor}>
                   <time className="w-12 shrink-0 text-muted-foreground">{formatLocalHM(row.t)}</time>
                   <span className={cn("w-[4.5rem] shrink-0 font-medium", row.actor === "ai" && "text-primary")}>{ACTOR_META[row.actor]}</span>
-                  <span className="order-last min-w-0 basis-full sm:order-none sm:basis-0 sm:flex-1 sm:truncate">{row.text}</span>
+                  <span className="order-last min-w-0 basis-full sm:order-none sm:basis-0 sm:flex-1 sm:whitespace-normal sm:break-words">{row.text}</span>
                   <button
                     type="button"
                     className="font-data inline-flex min-h-6 shrink-0 items-center text-xs text-primary hover:underline"
@@ -186,7 +186,7 @@ function LeadInspector({
             <li key={i} className="flex min-w-0 flex-wrap items-baseline gap-x-4 gap-y-1 py-2.5 text-sm sm:flex-nowrap">
               <time className="w-12 shrink-0 text-muted-foreground">{formatLocalHM(e.t)}</time>
               <span className={cn("w-[4.5rem] shrink-0 font-medium", e.actor === "ai" && "text-primary")}>{ACTOR_META[e.actor]}</span>
-              <span className="order-last min-w-0 basis-full text-muted-foreground sm:order-none sm:basis-0 sm:flex-1 sm:truncate">{e.text}</span>
+              <span className="order-last min-w-0 basis-full text-muted-foreground sm:order-none sm:basis-0 sm:flex-1 sm:whitespace-normal sm:break-words">{e.text}</span>
             </li>
           ))}
         </ul>

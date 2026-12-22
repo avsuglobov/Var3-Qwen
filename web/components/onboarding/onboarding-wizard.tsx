@@ -129,13 +129,18 @@ export function OnboardingWizard({ open, onClose, agents, agentsReady }: { open:
                 type="button"
                 onClick={() => setStep(n)}
                 aria-label={`Шаг ${n}: ${STEP_TITLES[n - 1]}${n < step ? " (пройден, вернуться)" : ""}`}
-                className={cn(
-                  "h-1.5 flex-1 rounded-full transition-colors",
-                  n < step ? "bg-primary" : n === step ? "bg-primary/60" : "bg-muted"
-                )}
+                className="flex h-6 min-w-6 flex-1 cursor-pointer items-center"
                 data-testid={`wizard-step-dot-${n}`}
                 aria-current={n === step ? "step" : undefined}
-              />
+              >
+                <span
+                  aria-hidden
+                  className={cn(
+                    "block h-1.5 w-full rounded-full transition-colors",
+                    n < step ? "bg-primary" : n === step ? "bg-primary/60" : "bg-muted"
+                  )}
+                />
+              </button>
             ))}
           </div>
           <div className="mt-1.5 flex justify-between text-[11px] text-muted-foreground">

@@ -113,7 +113,7 @@ export function AgentDetailView({ agentId }: { agentId: string }) {
             onClick={() => setTab(id)}
             data-testid={`tab-${id}`}
             className={cn(
-              "transition-ui -mb-px border-b-2 px-3 py-2 text-[13px] font-medium",
+              "transition-ui -mb-px min-h-11 border-b-2 px-3 py-2 text-[13px] font-medium",
               tab === id ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"
             )}
           >
