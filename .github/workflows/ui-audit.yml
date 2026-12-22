@@ -31,6 +31,23 @@ on:
 
 jobs:
   ui-audit:
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: aiws_audit
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d aiws_audit"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      AIWS_DB_DRIVER: postgres
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/aiws_audit
     name: Аудит-съёмка (${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'p1' }})
     runs-on: ubuntu-latest
     timeout-minutes: 90
