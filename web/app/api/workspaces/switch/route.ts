@@ -1,5 +1,5 @@
 import { ApiError } from "@/lib/api/types";
-import { guardTenantApi, sessionContextOf, sessionTokenOf, switchSessionWorkspace } from "@/lib/server/auth";
+import { guardSessionApi, sessionContextOf, sessionTokenOf, switchSessionWorkspace } from "@/lib/server/auth";
 import { readAuthBlock, writeAuthBlock } from "@/lib/server/secrets";
 import { errorResponse, getServerStore, readJsonBody } from "@/lib/server/store";
 import { memberRole } from "@/lib/server/workspaces";
@@ -14,7 +14,7 @@ import { DEFAULT_WORKSPACE_ID, WORKSPACE_ID_RE } from "@/lib/server/workspaces/c
  * устанавливает контекст арендатора из активного workspace сессии.
  */
 export async function POST(req: Request) {
-  const denied = await guardTenantApi(req);
+  const denied = await guardSessionApi(req);
   if (denied) return denied;
   try {
     const ctx = sessionContextOf(req);
@@ -26,6 +26,14 @@ export async function POST(req: Request) {
       if (!WORKSPACE_ID_RE.test(wsId)) throw new ApiError("validation", "Некорректный идентификатор workspace");
       const role = await memberRole(wsId, ctx.user.id);
       if (!role) throw new ApiError("not_found", "Workspace не найден или вы не его участник");
+      // First-time sessions have no active Workspace yet; authorize the requested target directly.
+      try {
+        const { resolveRuntimeTenantRequestContext } = await import("@/lib/server/tenant-context-store");
+        const tenantContext = await resolveRuntimeTenantRequestContext(ctx.user.id, wsId);
+        if (!tenantContext) return Response.json({ message: "Нет активного членства или подтверждённой привязки Workspace к Tenant" }, { status: 403 });
+      } catch {
+        return Response.json({ message: "Проверка Tenant-доступа временно недоступна" }, { status: 503 });
+      }
     }
     const auth = readAuthBlock();
     if (!auth) throw new ApiError("validation", "Сессия недоступна");
