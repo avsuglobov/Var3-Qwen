@@ -300,9 +300,8 @@ describe("волна 5, шаг 20: исходящие и CSAT", () => {
 
   it("закрытие VK-диалога → CSAT-заявка с inline-клавиатурой (callback 1–5); message_event фиксирует оценку", async () => {
     runWithWorkspace(webhookWorkspaceId, () => writeCredentials({ version: 1, credentials: {}, vk: VK } as never));
-    const store = getServerStore().api;
-    const lead = await store.leads.create({ id: "LD-VK-1", name: "Анна Петрова", channel: "vk", stageId: "new", funnelId: "fn-sales", agentId: "ag-sales", value: null, lastActivity: "12:00", note: "", events: [] });
-    const conversation = await store.conversations.create({
+    const lead = await runWithWorkspace(webhookWorkspaceId, () => getServerStore().api.leads.create({ id: "LD-VK-1", name: "Анна Петрова", channel: "vk", stageId: "new", funnelId: "fn-sales", agentId: "ag-sales", value: null, lastActivity: "12:00", note: "", events: [] }));
+    const conversation = await runWithWorkspace(webhookWorkspaceId, () => getServerStore().api.conversations.create({
       id: "conv-vk-1",
       contactName: "Анна Петрова",
       channel: "vk",
@@ -315,7 +314,7 @@ describe("волна 5, шаг 20: исходящие и CSAT", () => {
       context: { who: "Анна Петрова", channel: "ВКонтакте", history: "", nextStep: "", files: 0 },
       externalId: vkExternalId("210345678", "200000001"),
       leadId: lead.id
-    });
+    }));
     const fetchImpl = routerFetch([{ match: /messages\.send/, reply: () => Response.json({ response: 1 }) }]);
     const request = await createDialogCsatRequestInWorkspace(conversation, "https://aiws.example", { fetchImpl: fetchImpl as unknown as typeof fetch });
     expect(request).not.toBeNull();
@@ -338,8 +337,7 @@ describe("волна 5, шаг 20: исходящие и CSAT", () => {
 
   it("повторный запрос оценки VK-диалога: клавиатура отправляется заново, кулдаун и 409 работают", async () => {
     runWithWorkspace(webhookWorkspaceId, () => writeCredentials({ version: 1, credentials: {}, vk: VK } as never));
-    const store = getServerStore().api;
-    const conversation = await store.conversations.create({
+    const conversation = await runWithWorkspace(webhookWorkspaceId, () => getServerStore().api.conversations.create({
       id: "conv-vk-2",
       contactName: "Анна Петрова",
       channel: "vk",
@@ -351,13 +349,13 @@ describe("волна 5, шаг 20: исходящие и CSAT", () => {
       messages: [{ from: "client", text: "вопрос", date: "2026-12-12" }],
       context: { who: "Анна Петрова", channel: "ВКонтакте", history: "", nextStep: "", files: 0 },
       externalId: vkExternalId("210345678", "200000002")
-    });
+    }));
     const fetchImpl = routerFetch([{ match: /messages\.send/, reply: () => Response.json({ response: 1 }) }]);
     await createDialogCsatRequestInWorkspace(conversation, "https://aiws.example", { fetchImpl: fetchImpl as unknown as typeof fetch });
     const sendCountAfterCreate = fetchImpl.calls.filter((u) => u.includes("messages.send")).length;
     expect(sendCountAfterCreate).toBe(1);
     // Кулдаун: повтор сразу после создания — честный rate_limit (не чаще раза в час)
-    await expect(resendConversationCsatRequest(conversation, "https://aiws.example")).rejects.toMatchObject({ code: "rate_limit" });
+    await expect(resendConversationCsatRequestInWorkspace(conversation, "https://aiws.example")).rejects.toMatchObject({ code: "rate_limit" });
     // Час спустя: клавиатура отправляется заново (сообщение «Напоминаем…» + кнопки)
     vi.useFakeTimers();
     vi.setSystemTime(Date.now() + 61 * 60_000);
@@ -373,7 +371,7 @@ describe("волна 5, шаг 20: исходящие и CSAT", () => {
     expect(request).toBeTruthy();
     const rated = await handleVkCallbackInWorkspace({ type: "message_event", group_id: 210345678, event_id: "evt-csat-2", object: { user_id: 100, peer_id: 200000002, event_id: "btn-2", payload: `csat:${request!.token}:5` } }, { fetchImpl });
     expect(rated.csatScore).toBe(5);
-    await expect(resendConversationCsatRequest(conversation, "https://aiws.example")).rejects.toMatchObject({ code: "duplicate" });
+    await expect(resendConversationCsatRequestInWorkspace(conversation, "https://aiws.example")).rejects.toMatchObject({ code: "duplicate" });
   });
 });
 
@@ -407,7 +405,7 @@ describe("волна 5, шаг 20: конфиг, проверка подключ
     const failBody = (await fail.json()) as { ok: boolean; detail: string };
     expect(failBody.ok).toBe(false);
     expect(failBody.detail).toContain("Access denied");
-    expect(readCredentials().vk?.lastError).toContain("Access denied");
+    expect(runWithWorkspace(webhookWorkspaceId, () => readCredentials()).vk?.lastError).toContain("Access denied");
   });
 
   it("изоляция workspaceId: вебхук и конфиг работают в контексте своего воркспейса, default не затронут", async () => {

@@ -57,6 +57,8 @@ const GATEWAY = {
 
 const writeAvitoCredentials = (...args: Parameters<typeof writeCredentials>) =>
   runWithWorkspace(avitoWorkspaceId, () => writeCredentials(...args));
+const handleAvitoMessageInWorkspace = (...args: Parameters<typeof handleAvitoMessage>) =>
+  runWithWorkspace(avitoWorkspaceId, () => handleAvitoMessage(...args));
 
 const json = (body: unknown, method = "PUT"): Request =>
   new Request("http://x/api/avito/config", { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
@@ -168,7 +170,7 @@ describe("волна 5, шаг 21: OAuth2 client_credentials", () => {
 describe("волна 5, шаг 21: вебхук — свои сообщения, дедуп, изоляция", () => {
   it("author_id === userId: своё сообщение продавца игнорируется (бот не зацикливается)", async () => {
     writeAvitoCredentials({ version: 1, credentials: {}, avito: AVITO } as never);
-    const outcome = await handleAvitoMessage(AVITO, parseAvitoPayload(messageEvent({ id: "msg-own", content: { text: "спасибо, что купили" }, author_id: 1234567 }))!);
+    const outcome = await handleAvitoMessageInWorkspace(AVITO, parseAvitoPayload(messageEvent({ id: "msg-own", content: { text: "спасибо, что купили" }, author_id: 1234567 }))!);
     expect(outcome.ingested).toBeNull();
     expect((await getServerStore().api.conversations.list()).length).toBe(0);
     expect(avitoNormalizeMessage(AVITO, parseAvitoPayload(messageEvent())!)).not.toBeNull();
@@ -265,8 +267,7 @@ describe("волна 5, шаг 21: вебхук — свои сообщения,
 describe("волна 5, шаг 21: контекст объявления и медиа", () => {
   it("обогащение контекстом объявления: chats/{chat_id} → item в context диалога и <item_context> в промпте", async () => {
     writeAvitoCredentials({ version: 1, credentials: {}, avito: AVITO, aiGateway: GATEWAY } as never);
-    const store = getServerStore().api;
-    await store.agents.create({
+    await runWithWorkspace(avitoWorkspaceId, () => getServerStore().api.agents.create({
       id: "ag-sales",
       name: "Продавец",
       role: "sales" as const,
@@ -300,7 +301,7 @@ describe("волна 5, шаг 21: контекст объявления и ме
         }
       ])
     );
-    const outcome = await handleAvitoMessage(AVITO, parseAvitoPayload(messageEvent())!);
+    const outcome = await handleAvitoMessageInWorkspace(AVITO, parseAvitoPayload(messageEvent())!);
     expect(outcome.ingested).not.toBeNull();
     const conv = outcome.ingested!;
     // Контекст объявления сохранён в диалоге
@@ -333,7 +334,7 @@ describe("волна 5, шаг 21: контекст объявления и ме
     ]);
     vi.stubGlobal("fetch", fetchImpl);
     expect(avitoLargestImage([{ main: "https://img-small", width: 100, height: 100 }, { main: "https://img-big", width: 1280, height: 960 }])?.main).toBe("https://img-big");
-    const outcome = await handleAvitoMessage(AVITO, parseAvitoPayload(messageEvent({ content: { text: "", image: [{ main: "https://img-small", width: 100, height: 100 }, { main: "https://img-big", width: 1280, height: 960 }] } }))!);
+    const outcome = await handleAvitoMessageInWorkspace(AVITO, parseAvitoPayload(messageEvent({ content: { text: "", image: [{ main: "https://img-small", width: 100, height: 100 }, { main: "https://img-big", width: 1280, height: 960 }] } }))!);
     expect(outcome.ingested).not.toBeNull();
     const conv = (await getServerStore().api.conversations.list())[0]!;
     expect(conv.messages[0]?.text).toBe("📷 [Фото без текста]");
@@ -357,7 +358,7 @@ describe("волна 5, шаг 21: контекст объявления и ме
       { match: /stt\.example/, reply: () => Response.json({ text: "  А доставка бесплатная?  " }) }
     ]);
     vi.stubGlobal("fetch", fetchImpl);
-    const outcome = await handleAvitoMessage(AVITO, parseAvitoPayload(messageEvent({ content: { text: "", voice: { duration: 11 } } }))!);
+    const outcome = await handleAvitoMessageInWorkspace(AVITO, parseAvitoPayload(messageEvent({ content: { text: "", voice: { duration: 11 } } }))!);
     expect(outcome.ingested).not.toBeNull();
     const conv = (await getServerStore().api.conversations.list())[0]!;
     expect(conv.messages[0]?.text).toBe("🎤 [Голосовое]: А доставка бесплатная?");
@@ -370,7 +371,7 @@ describe("волна 5, шаг 21: контекст объявления и ме
     const tokensIssued = { n: 0 };
     const fetchImpl = routerFetch([tokenRoute(tokensIssued), chatRoute(), sendRoute()]);
     vi.stubGlobal("fetch", fetchImpl);
-    const outcome = await handleAvitoMessage(AVITO, parseAvitoPayload(messageEvent({ content: { text: "", voice: { duration: 400, file_size: 6_000_000 } } }))!);
+    const outcome = await handleAvitoMessageInWorkspace(AVITO, parseAvitoPayload(messageEvent({ content: { text: "", voice: { duration: 400, file_size: 6_000_000 } } }))!);
     expect(outcome.ingested).not.toBeNull();
     const conv = (await getServerStore().api.conversations.list())[0]!;
     expect(conv.messages[0]?.text).toContain("🎤 [Голосовое]: не распознано");
@@ -397,9 +398,8 @@ describe("волна 5, шаг 21: исходящие и CSAT", () => {
 
   it("закрытие avito-диалога → CSAT-заявка со ссылкой /rate/<token>; повтор — новая ссылка, 409 после оценки", async () => {
     writeAvitoCredentials({ version: 1, credentials: {}, avito: AVITO } as never);
-    const store = getServerStore().api;
-    const lead = await store.leads.create({ id: "LD-AV-1", name: "Клиент Авито", channel: "avito", stageId: "new", funnelId: "fn-sales", agentId: "ag-sales", value: null, lastActivity: "12:00", note: "", events: [] });
-    const conversation = await store.conversations.create({
+    const lead = await runWithWorkspace(avitoWorkspaceId, () => getServerStore().api.leads.create({ id: "LD-AV-1", name: "Клиент Авито", channel: "avito", stageId: "new", funnelId: "fn-sales", agentId: "ag-sales", value: null, lastActivity: "12:00", note: "", events: [] }));
+    const conversation = await runWithWorkspace(avitoWorkspaceId, () => getServerStore().api.conversations.create({
       id: "conv-avito-1",
       contactName: "Клиент Авито",
       channel: "avito",

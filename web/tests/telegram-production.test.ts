@@ -344,7 +344,7 @@ describe("вложения Telegram → aiReply и правило согласо
     expect(json.aiReply?.mode).toBe("approve");
     expect(json.aiReply?.draft).toBe(true);
     expect(json.aiReply?.sent).toBe(false);
-    const messages = await runWithWorkspace(WEBHOOK_WS, () => store.tgMessages.list());
+    const messages = await runWithWorkspace(WEBHOOK_WS, () => getServerStore().api.tgMessages.list());
     expect(messages[0]?.aiDraft).toBe("Черновик ответа ИИ клиенту.");
     // До одобрения клиенту ничего не уходит.
     const sendBefore = (fetchStub as unknown as ReturnType<typeof vi.fn>).mock.calls.filter((c) => String(c[0]).includes("/sendMessage"));
@@ -355,7 +355,7 @@ describe("вложения Telegram → aiReply и правило согласо
       { params: Promise.resolve({ id: messages[0]!.id }) }
     ));
     expect(approve.status).toBe(200);
-    const after = await runWithWorkspace(WEBHOOK_WS, () => store.tgMessages.get(messages[0]!.id));
+    const after = await runWithWorkspace(WEBHOOK_WS, () => getServerStore().api.tgMessages.get(messages[0]!.id));
     expect(after?.aiDraft ?? null).toBeNull();
     const sendAfter = (fetchStub as unknown as ReturnType<typeof vi.fn>).mock.calls.filter((c) => String(c[0]).includes("/sendMessage"));
     expect(sendAfter).toHaveLength(1);
