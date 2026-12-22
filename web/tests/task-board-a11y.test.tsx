@@ -13,6 +13,8 @@ describe("TaskBoard accessibility", () => {
       onToggle: () => undefined
     }));
     expect(html).toContain(task.title);
+    expect(html).toContain(task.tag);
+    expect(html).toContain(task.assignee);
     expect(html).not.toContain('aria-label="' + task.title + '"');
   });
 });
