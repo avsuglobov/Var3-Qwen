@@ -171,3 +171,23 @@ The Tenant membership service now serializes membership changes by locking the T
 Latest code/test head: `504cb36088f9fac1ab655df37d1f568221374f90`. GitHub Actions did not return workflow runs for that exact SHA at the time of this note. The owner reported that the preceding test set passed; that report is not evidence that the newly added service and invariant tests have passed. Do not mark the latest head green until its applicable checks are observed.
 
 The current implementation still has not migrated the runtime route guards or API-key/public-token authorization paths. The current synchronous `guardApi()` remains in place. This PR is not ready for review/merge and is not an operational Tenant-isolation cutover.
+
+
+
+### 8.7 Latest PR-head workflow verification (2026-12-22)
+
+The current pull-request head is `7e8a0f388a8a55aaa9ba89d13922d1fa427c313a`. GitHub Actions returned ten completed pull-request workflow runs for this exact head SHA; all ten have conclusion `success`. The verified set includes:
+
+- Main CI.
+- W-0.1 migration matrix for PostgreSQL 16/17.
+- W-2.1.1a and W-2.1.1b provisioning matrices.
+- W-2.1.1d/e TAC-09 static acceptance.
+- The returned OFQ-1 contract workflows.
+
+This corrects the earlier statement in section 8.6 that no workflow runs had been returned for the latest code head. The current PR head is a documentation commit after the latest application-code commit `504cb36088f9fac1ab655df37d1f568221374f90`; the successful PR-head workflows therefore validate the complete PR snapshot containing that code, not a separately identified source-only SHA. The owner also reports that the tests passed.
+
+**What this evidence establishes:** applicable workflows returned for the current PR head completed successfully.
+
+**What it does not establish:** runtime Tenant isolation is not yet active because the resolver has not been wired into the full authorization surface; no owner-approved legacy Workspace-to-Tenant mapping has been applied; no production/staging migration or cutover has occurred; and service-level mocked transaction tests are not a substitute for live end-to-end rollback testing of Tenant mutation plus audit.
+
+The PR remains Draft. Do not treat successful CI as completion or permission to merge. The next implementation block must close the remaining runtime authorization paths and their negative isolation tests as one coherent change set, with operator authority kept separate from Tenant Admin authority.
