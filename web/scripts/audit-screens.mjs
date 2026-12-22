@@ -89,24 +89,22 @@ function stopServer() { if (server) { // SIGKILL: next-server переживае
 const SENSITIVE_LOG_MARK = /(AIWS_|authorization|set-cookie|cookie|secret|passw|token|api[_-]?key|access[_-]?key|credential|bearer|nonce|jwt|session|sk-|ghp_|gho_|github_pat_|eyJ)/i;
 function normalizeSafeLogLine(raw) {
   if (typeof raw !== "string") return null;
-  let line = raw.replace(/\\u001b\\[[0-9;]*m/g, "").trim();
+  let line = raw.replace(/\u001b\[[0-9;]*m/g, "").trim();
   if (!line || line.length > 2000 || SENSITIVE_LOG_MARK.test(line)) return null;
 
-  // Удаляем потенциально чувствительные значения до вывода: URL, абсолютные пути,
-  // значения переменных окружения, длинные токены/хеши и строки в кавычках.
+  // Маскируем URL, абсолютные пути, env-значения, длинные токены/хеши и строки в кавычках.
   line = line
-    .replace(/https?:\\/\\/[^\\s)]+/gi, "<url>")
-    .replace(/(?:[A-Za-z]:)?\\/(?:[^\\s/:]+\\/){1,}[^\\s]*/g, "<path>")
-    .replace(/\\b([A-Z][A-Z0-9_]{2,}=)\\S+/g, "$1<redacted>")
-    .replace(/\\b[A-Za-z0-9+/_=-]{24,}\\b/g, "<redacted>")
-    .replace(/\\b[0-9a-f]{16,}\\b/gi, "<redacted>")
-    .replace(/(["'])[^"'\\n]{1,120}\\1/g, "<value>")
-    .replace(/\\b\\d{5,}\\b/g, "<number>")
+    .replace(/https?:\/\/[^\s)]+/gi, "<url>")
+    .replace(/(?:[A-Za-z]:)?\/(?:[^\s/:]+\/){1,}[^\s]*/g, "<path>")
+    .replace(/\b([A-Z][A-Z0-9_]{2,}=)\S+/g, "$1<redacted>")
+    .replace(/\b[A-Za-z0-9+/_=-]{24,}\b/g, "<redacted>")
+    .replace(/\b[0-9a-f]{16,}\b/gi, "<redacted>")
+    .replace(/(["'])[^"'\n]{1,120}\1/g, "<value>")
+    .replace(/\b\d{5,}\b/g, "<number>")
     .slice(0, 300);
 
-  // Печатаем только строки, похожие на диагностические сообщения запуска.
-  if (!/^(?:Error|TypeError|ReferenceError|SyntaxError|RangeError|\\[?Error\\]?|Failed|Cannot|Could not|Invalid|Module not found|\\w+Error)\\b/i.test(line)
-      && !/\\b(?:EADDRINUSE|ECONNREFUSED|EACCES|ENOENT|ERR_[A-Z0-9_]+)\\b/.test(line)
+  if (!/^(?:Error|TypeError|ReferenceError|SyntaxError|RangeError|Failed|Cannot|Could not|Invalid|Module not found|\w+Error)\b/i.test(line)
+      && !/\b(?:EADDRINUSE|ECONNREFUSED|EACCES|ENOENT|ERR_[A-Z0-9_]+)\b/.test(line)
       && !/failed to start|uncaught exception|unhandled rejection/i.test(line)) return null;
   return line;
 }
@@ -126,7 +124,7 @@ function tailServerLogSafe(max = 30) {
 function reportServerStartupFailure(reason) {
   const tail = tailServerLogSafe(30);
   console.error("Не удалось запустить Next.js audit server:", reason);
-  if (tail.length) console.error("Безопасный фрагмент лога (непрошедшие allowlist строки скрыты):\\n" + tail.join("\\n"));
+  if (tail.length) console.error("Безопасный фрагмент лога (чувствительные значения замаскированы):\n" + tail.join("\n"));
   else console.error("Лог сервера не содержит строк, разрешённых диагностическим allowlist.");
 }
 async function waitReady() {
