@@ -35,7 +35,8 @@ export async function POST(req: Request) {
         return Response.json({ message: "Проверка Tenant-доступа временно недоступна" }, { status: 503 });
       }
     }
-    // Session/auth data is global. Never let a stale request ALS context write an empty\n    // secrets-ws/<previous-workspace>.json while switching the active Workspace.\n    const auth = runWithoutWorkspace(() => readAuthBlock());
+    // Session/auth data is global. Never let a stale request ALS context write an empty
+    // secrets-ws/<previous-workspace>.json while switching the active Workspace.\n    const auth = runWithoutWorkspace(() => readAuthBlock());
     if (!auth) throw new ApiError("validation", "Сессия недоступна");
     const token = sessionTokenOf(req);
     if (!token) return Response.json({ message: "Требуется вход" }, { status: 401 });
