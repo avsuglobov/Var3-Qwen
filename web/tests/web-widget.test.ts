@@ -148,9 +148,6 @@ describe("волна 2, шаг 5: публичный API сообщений", ()
     const token = newWidgetToken();
     writeWidgetBlock(widgetBlock({ token }));
     await registerWidgetFixture(token);
-    await registerWidgetFixture(token);
-    await registerWidgetFixture(token);
-    await registerWidgetFixture(token);
     expect((await post(token, { sessionId: "короткий", text: "привет" })).status).toBe(400);
     expect((await post(token, { sessionId: SESS, text: "привет" }, { origin: "https://evil.example" })).status).toBe(403);
     expect((await post(token, { sessionId: SESS, text: "привет" }, { origin: "not-a-valid-origin" })).status).toBe(403);
@@ -194,6 +191,7 @@ describe("волна 2, шаг 5: публичный API сообщений", ()
   it("маршрутизация: правило канала widget по ключевым словам назначает сотрудника (диалог и лид)", async () => {
     const token = newWidgetToken();
     writeWidgetBlock(widgetBlock({ token }));
+    await registerWidgetFixture(token);
     const rule: RoutingRule = { id: "rr-w", channel: "widget", keywords: ["возврат"], agentId: "ag-support" };
     writeRoutingBlock({ rules: [rule] });
     vi.mocked(aiReply).mockResolvedValueOnce({ text: "Заявку принял поддержкник.", source: "llm", provider: null, model: null, note: "" });
@@ -211,6 +209,7 @@ describe("волна 2, шаг 5: публичный API сообщений", ()
   it("сбой провайдера — честная реплика и handoff (mode human), ответ не выдумывается", async () => {
     const token = newWidgetToken();
     writeWidgetBlock(widgetBlock({ token }));
+    await registerWidgetFixture(token);
     vi.mocked(aiReply).mockRejectedValueOnce(new Error("LLM-провайдер не настроен"));
 
     const res = await post(token, { sessionId: SESS, text: "Сложный вопрос" });
@@ -242,6 +241,7 @@ describe("волна 2, шаг 5: публичный API сообщений", ()
   it("лимит частоты: 12 сообщений сессии в минуту — 13-е даёт 429 с Retry-After", async () => {
     const token = newWidgetToken();
     writeWidgetBlock(widgetBlock({ token }));
+    await registerWidgetFixture(token);
     vi.mocked(aiReply).mockResolvedValue({ text: "ок", source: "llm", provider: null, model: null, note: "" });
     for (let i = 0; i < 12; i++) {
       expect((await post(token, { sessionId: SESS, text: `сообщение ${i}` })).status).toBe(200);
