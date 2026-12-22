@@ -44,8 +44,26 @@ let server = null, serverLog = [], serverExit = null;
 /* Тестовый мастер-ключ UI-аудита (hex-64 из «a», НЕ секрет — только тестовому дочернему процессу
    production-сервера аудита; то же значение, что E2E_MASTER_KEY в e2e/lib/harness.mjs). */
 const AUDIT_MASTER_KEY = "a".repeat(64);
+// Неконфиденциальный TAC keyring только для изолированного UI-аудита.
+// instrumentation.register требует корректный keyring даже при работе с тестовыми данными.
+const TAC_KEYRING_PATH = path.join(STATE, "tac-keyring.json");
 function startServer({ setupCode = false } = {}) {
-  const env = { ...process.env, NEXT_TELEMETRY_DISABLED: "1", PORT: String(PORT), AIWS_DEBUG: "1", AIWS_MASTER_KEY: AUDIT_MASTER_KEY };
+  // Пересоздаём файл, чтобы гарантировать owner-only 0600 и исключить устаревшие данные.
+  rmSync(TAC_KEYRING_PATH, { force: true });
+  writeFileSync(TAC_KEYRING_PATH, JSON.stringify([{
+    key_id: "tac-202612-test-1",
+    max_ttl_seconds: 60,
+    secret: "a".repeat(64)
+  }]) + "\\n", { mode: 0o600 });
+  const env = {
+    ...process.env,
+    NEXT_TELEMETRY_DISABLED: "1",
+    PORT: String(PORT),
+    AIWS_DEBUG: "1",
+    AIWS_MASTER_KEY: AUDIT_MASTER_KEY,
+    AIWS_TAC_KEYRING_PATH: TAC_KEYRING_PATH,
+    AIWS_TAC_ENV: "test"
+  };
   if (!setupCode) env.AIWS_REQUIRE_SETUP_CODE = "0";
   serverLog = [];
   serverExit = null;
