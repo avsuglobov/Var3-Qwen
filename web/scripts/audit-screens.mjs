@@ -56,7 +56,9 @@ function startServer({ setupCode = false } = {}) {
     // Не сохраняем message/stack: они могут содержать пути, env и другие чувствительные данные.
     serverExit = { kind: "spawn-error", code: typeof error?.code === "string" ? error.code : "UNKNOWN" };
   });
-  server.once("exit", (code, signal) => {
+  // ChildProcess 'exit' may fire before stdout/stderr have been fully drained.
+  // Use 'close' so reportServerStartupFailure sees every buffered diagnostic chunk.
+  server.once("close", (code, signal) => {
     serverExit = { kind: "exit", code: Number.isInteger(code) ? code : null, signal: typeof signal === "string" ? signal : null };
   });
   return waitReady();
