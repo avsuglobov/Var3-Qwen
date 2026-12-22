@@ -53,12 +53,15 @@ export function runWithWorkspace<T>(
   // Preserve authorization only for a nested operation in the SAME Workspace.
   // Switching Workspace deliberately drops the previous Tenant identity and role.
   const inherited = parent?.workspaceId === workspaceId ? parent : null;
+  // A nested operation that changes the principal must not inherit the previous
+  // principal's Tenant membership, even when it stays in the same Workspace.
+  const inheritedTenant = inherited && (!user || user.userId === inherited.userId) ? inherited : null;
   const context: WorkspaceRequestContext = {
     workspaceId,
     userId: user ? user.userId : inherited?.userId ?? null,
     role: user ? user.role : inherited?.role ?? null,
-    ...((user?.tenantId ?? inherited?.tenantId) ? { tenantId: user?.tenantId ?? inherited?.tenantId } : {}),
-    ...((user?.tenantRole ?? inherited?.tenantRole) ? { tenantRole: user?.tenantRole ?? inherited?.tenantRole } : {})
+    ...((user?.tenantId ?? inheritedTenant?.tenantId) ? { tenantId: user?.tenantId ?? inheritedTenant?.tenantId } : {}),
+    ...((user?.tenantRole ?? inheritedTenant?.tenantRole) ? { tenantRole: user?.tenantRole ?? inheritedTenant?.tenantRole } : {})
   };
   return als.run(context, fn);
 }
