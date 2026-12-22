@@ -97,3 +97,16 @@ A focused repository search for `guardApi(req` returned 99 matches, of which 96 
 The 96-route footprint makes a partial migration unsafe: leaving even one protected route on the synchronous cache path would preserve a second authorization authority. The implementation therefore must not introduce a new async guard and migrate only a handful of routes while presenting the result as a unified authorization boundary. The route migration, system-guard migration, and direct session-context handling must be validated together.
 
 No application runtime code was changed by this inventory update. It records sizing and compatibility evidence only; it is not an implementation-complete claim.
+
+
+### 8.2 Persistence and audit transaction boundary (2026-12-22)
+
+A further source review confirms that the current PostgreSQL adapter does not yet expose a transaction-scoped repository API to runtime callers:
+
+- `PostgresDriverExtra` exposes `query()`, `ensureWorkspace()`, readiness and write-queue helpers. Its `query()` implementation delegates to `pool.query()`; callers cannot pin a sequence of statements to one checked-out connection through the current public adapter contract.
+- The migration runner itself does use a checked-out `PoolClient` and wraps schema DDL in a transaction, but this transaction capability is private to `migratePostgres()`.
+- The current tenant-independent administrative audit module writes JSON files under `.data/audit/<workspace>.json`, with bounded retention and atomic file replacement. It is not a transactional database audit sink and is scoped to the current Workspace, not a durable platform/Tenant control-plane journal.
+- Existing `workspace_members` has no `updated_at`/version marker and no supported revoke API. The cache is a process-local unbounded `Map`; `guardApi()` falls back to the global account role when no cached membership is found.
+- The current `ensureWorkspaceRow()` helper can create missing Workspace rows as a storage convenience. It must not be reused as proof of Tenant ownership or membership; W-3.1 ownership assignment must be explicit and separate from storage bootstrap.
+
+Implementation consequence: Tenant lifecycle/membership mutation plus administrative audit cannot honestly be described as atomic until the runtime adapter provides a transaction-scoped repository boundary and the audit write uses the same transaction. The new authorization resolver must query durable active state and must not inherit the legacy global-role fallback. The existing JSON audit file and current member cache are compatibility facilities only, not the W-3.1 source of truth.
