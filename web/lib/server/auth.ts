@@ -2,7 +2,7 @@ import { randomBytes, randomUUID, scryptSync, timingSafeEqual } from "node:crypt
 import { ApiError } from "@/lib/api/types";
 import type { AuthBlock, AuthFail, AuthSession, BackupCodeEntry, LoginTrace, UserAccount } from "@/lib/integrations/types";
 import { readAuthBlock, writeAuthBlock } from "@/lib/server/secrets";
-import { DEFAULT_WORKSPACE_ID, WORKSPACE_ID_RE, enterWorkspaceContext } from "@/lib/server/workspaces/context";
+import { DEFAULT_WORKSPACE_ID, WORKSPACE_ID_RE, enterWorkspaceContext, updateWorkspaceContext } from "@/lib/server/workspaces/context";
 import { membershipRoleCached } from "@/lib/server/workspaces";
 import type { TenantRequestContext } from "@/lib/server/tenant-context";
 
@@ -433,6 +433,9 @@ export async function guardApi(req: Request, required?: "admin" | "manager"): Pr
   if (!ctx.workspaceId) {
     return Response.json({ message: "Активное Workspace не выбрано; доступ к данным Tenant запрещён" }, { status: 403 });
   }
+  // Establish ALS before the first await: the route handler continuation inherits this store.
+  // The durable authorization result is merged into the same store after the lookup.
+  enterWorkspaceContext(ctx.workspaceId, { userId: ctx.user.id, role: null });
   let tenantContext: TenantRequestContext | null;
   try {
     const { resolveRuntimeTenantRequestContext } = await import("@/lib/server/tenant-context-store");
@@ -453,8 +456,8 @@ export async function guardApi(req: Request, required?: "admin" | "manager"): Pr
   if (!required && role === "viewer" && req.method !== "GET" && req.method !== "HEAD") {
     return Response.json({ message: "Роль «наблюдатель» — доступно только чтение" }, { status: 403 });
   }
-  // Контекст арендатора — на остаток запроса: workspaceId сессии или default-режим совместимости.
-  enterWorkspaceContext(ctx.workspaceId, { userId: ctx.user.id, role, tenantId: tenantContext.tenantId, tenantRole: tenantContext.tenantRole });
+  // Mutate the inherited ALS store; enterWith after an await would not reach the caller continuation.
+  updateWorkspaceContext({ role, tenantId: tenantContext.tenantId, tenantRole: tenantContext.tenantRole });
   return null;
 }
 
@@ -474,6 +477,8 @@ export async function guardSystemApi(req: Request): Promise<Response | null> {
   }
   const ctx = sessionContextOf(req);
   if (!ctx) return unauthorized();
+  // Establish the system workspace before awaiting the independent operator-grant lookup.
+  enterWorkspaceContext(DEFAULT_WORKSPACE_ID, { userId: ctx.user.id, role: "admin" });
   let isSuper = false;
   try {
     const { hasRuntimePlatformOperatorGrant } = await import("@/lib/server/tenant-context-store");
@@ -487,7 +492,6 @@ export async function guardSystemApi(req: Request): Promise<Response | null> {
       { status: 403 }
     );
   }
-  enterWorkspaceContext(DEFAULT_WORKSPACE_ID, { userId: ctx.user.id, role: "admin" });
   return null;
 }
 
