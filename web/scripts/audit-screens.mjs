@@ -112,7 +112,7 @@ function tailServerLogSafe(max = 30) {
 }
 async function waitReady() {
   for (let i = 0; i < 160; i++) {
-    try { const r = await fetch(BASE + "/overview"); if (r.ok) return; } catch {}
+    try { const r = await fetch(BASE + "/api/auth/status"); if (r.ok) return; } catch {}
     await new Promise((r) => setTimeout(r, 500));
   }
   const tail = tailServerLogSafe(30);
