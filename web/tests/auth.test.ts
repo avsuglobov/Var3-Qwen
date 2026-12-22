@@ -6,6 +6,7 @@ import { GET as statusRoute } from "@/app/api/auth/status/route";
 import { POST as loginRoute } from "@/app/api/auth/login/route";
 import { POST as logoutRoute } from "@/app/api/auth/logout/route";
 import { POST as bootstrapRoute } from "@/app/api/auth/bootstrap/route";
+import { POST as apiKeyCreateRoute } from "@/app/api/api-keys/route";
 import { POST as usersCreateRoute } from "@/app/api/auth/users/route";
 import { PATCH as userPatchRoute, DELETE as userDeleteRoute } from "@/app/api/auth/users/[id]/route";
 import { SESSION_COOKIE, SESSION_TTL_MS, createSession, guardApi, hashSecret, newSalt, validateLogin, validatePassword, verifySecret } from "@/lib/server/auth";
@@ -184,6 +185,26 @@ describe("защита API (этап 18)", () => {
     expect(await guardApi(post("/api/data/reset", {}, admin), "admin")).toBeNull();
     const managerWrite = await guardApi(post("/api/collections/leads", {}, admin));
     expect(managerWrite).toBeNull();
+  });
+
+  it("prevents a Tenant Admin from minting an API credential for another user", async () => {
+    const { admin, otherId } = await seedUsers();
+    const denied = await apiKeyCreateRoute(post("/api/api-keys", {
+      name: "delegated-key",
+      userId: otherId
+    }, admin));
+    expect(denied.status).toBe(403);
+    expect(readAuthBlock()?.apiKeys).toHaveLength(0);
+
+    const created = await apiKeyCreateRoute(post("/api/api-keys", {
+      name: "self-key"
+    }, admin));
+    expect(created.status).toBe(201);
+    const payload = await created.json() as { key: { userId: string; workspaceId: string }; secret: string };
+    const adminId = readAuthBlock()!.users.find((user) => user.login === "admin")!.id;
+    expect(payload.key.userId).toBe(adminId);
+    expect(payload.key.workspaceId).toBe("ws-auth-test");
+    expect(payload.secret).toMatch(/^aiws_[0-9a-f]{32}$/);
   });
 
   it("PATCH роли гасит сессии пользователя; последнего админа нельзя удалить или понизить", async () => {
