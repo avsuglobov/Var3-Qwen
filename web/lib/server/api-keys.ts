@@ -110,10 +110,6 @@ export async function guardV1(req: Request, route: string): Promise<V1Context | 
   }
   const user = auth.users.find((u) => u.id === entry.userId);
   if (!user) return fail(401, "unauthorized", "Владелец ключа удалён", entry.prefix);
-  // lastUsedAt: обновляем не чаще раза в минуту, чтобы не перезаписывать secrets на каждый вызов
-  if (!entry.lastUsedAt || now - entry.lastUsedAt > 60_000) {
-    writeAuthBlock({ ...auth, apiKeys: auth.apiKeys.map((k) => (k.id === entry.id ? { ...k, lastUsedAt: now } : k)) });
-  }
   // An API key must be explicitly bound to a Workspace. Never infer scope from the
   // owner's first Workspace, global account role, or the shared compatibility workspace.
   const wsId = entry.workspaceId;
