@@ -1,5 +1,5 @@
 import { ApiError } from "@/lib/api/types";
-import { dropUserSessions, guardTenantApi, hashSecret, newSalt, sessionContextOf, validatePassword, validateRole } from "@/lib/server/auth";
+import { dropUserSessions, guardPlatformOperatorApi, hashSecret, newSalt, sessionContextOf, validatePassword, validateRole } from "@/lib/server/auth";
 import { errorResponse, readJsonBody } from "@/lib/server/store";
 import { readAuthBlock, writeAuthBlock } from "@/lib/server/secrets";
 import { logAudit } from "@/lib/server/audit-log";
@@ -12,7 +12,7 @@ type Ctx = { params: Promise<{ id: string }> };
  * админа). DELETE — удаление учётной записи: нельзя удалить себя и последнего администратора.
  */
 export async function PATCH(req: Request, ctx: Ctx) {
-  const denied = await guardTenantApi(req, "admin");
+  const denied = await guardPlatformOperatorApi(req, "admin");
   if (denied) return denied;
   try {
     const { id } = await ctx.params;
@@ -60,7 +60,7 @@ export async function PATCH(req: Request, ctx: Ctx) {
 }
 
 export async function DELETE(req: Request, ctx: Ctx) {
-  const denied = await guardTenantApi(req, "admin");
+  const denied = await guardPlatformOperatorApi(req, "admin");
   if (denied) return denied;
   try {
     const { id } = await ctx.params;
