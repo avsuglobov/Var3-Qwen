@@ -198,7 +198,7 @@ describe("webhook-транспорт: /api/hook/telegram/<workspaceId>/<botId>",
     expect(ok.status).toBe(200);
     // В ws-2 сообщение на месте, в default — пусто.
     await runWithWorkspace("ws-2", async () => {
-      const messages = await runWithWorkspace(WEBHOOK_WS, () => getServerStore().api.tgMessages.list());
+      const messages = await runWithWorkspace("ws-2", () => getServerStore().api.tgMessages.list());
       expect(messages).toHaveLength(1);
       expect(messages[0]?.text).toBe("Сообщение из ws-2");
     });
@@ -331,7 +331,7 @@ describe("вложения Telegram → aiReply и правило согласо
 
   it("approve (нет правила «Ответ клиенту» — дефолт): черновик сохраняется, sendMessage не вызывается; «Одобрить и отправить» отправляет текст черновика", async () => {
     const store = getServerStore().api;
-    await store.agents.update("ag-sales", { approvals: [] }); // дефолт approve
+    await runWithWorkspace(WEBHOOK_WS, () => store.agents.update("ag-sales", { approvals: [] })); // дефолт approve
     const fetchStub = globalScriptFetch({ llmText: "Черновик ответа ИИ клиенту." });
     vi.stubGlobal("fetch", fetchStub);
     const body = {
@@ -344,18 +344,18 @@ describe("вложения Telegram → aiReply и правило согласо
     expect(json.aiReply?.mode).toBe("approve");
     expect(json.aiReply?.draft).toBe(true);
     expect(json.aiReply?.sent).toBe(false);
-    const messages = await store.tgMessages.list();
+    const messages = await runWithWorkspace(WEBHOOK_WS, () => store.tgMessages.list());
     expect(messages[0]?.aiDraft).toBe("Черновик ответа ИИ клиенту.");
     // До одобрения клиенту ничего не уходит.
     const sendBefore = (fetchStub as unknown as ReturnType<typeof vi.fn>).mock.calls.filter((c) => String(c[0]).includes("/sendMessage"));
     expect(sendBefore).toHaveLength(0);
     // Одобрение из «Диалогов»: POST /api/telegram/<id>/reply { approve: true } — sendMessage и снятие черновика.
-    const approve = await tgReplyRoute(
+    const approve = await runWithWorkspace(WEBHOOK_WS, () => tgReplyRoute(
       new Request("http://x/api/telegram/x/reply", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ approve: true }) }),
       { params: Promise.resolve({ id: messages[0]!.id }) }
-    );
+    ));
     expect(approve.status).toBe(200);
-    const after = await store.tgMessages.get(messages[0]!.id);
+    const after = await runWithWorkspace(WEBHOOK_WS, () => store.tgMessages.get(messages[0]!.id));
     expect(after?.aiDraft ?? null).toBeNull();
     const sendAfter = (fetchStub as unknown as ReturnType<typeof vi.fn>).mock.calls.filter((c) => String(c[0]).includes("/sendMessage"));
     expect(sendAfter).toHaveLength(1);
