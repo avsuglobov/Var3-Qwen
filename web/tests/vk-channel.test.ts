@@ -17,6 +17,14 @@ import { getServerStore } from "@/lib/server/store";
 import { createDialogCsatRequest, listCsatRequests, resendConversationCsatRequest } from "@/lib/server/csat";
 import type { VkBlock } from "@/lib/integrations/types";
 
+// Direct handler/service tests must execute in the same named Workspace as their fixtures.
+const handleVkCallbackInWorkspace = (...args: Parameters<typeof handleVkCallback>) =>
+  runWithWorkspace(webhookWorkspaceId, () => handleVkCallback(...args));
+const createDialogCsatRequestInWorkspace = (...args: Parameters<typeof createDialogCsatRequest>) =>
+  runWithWorkspace(webhookWorkspaceId, () => createDialogCsatRequest(...args));
+const resendConversationCsatRequestInWorkspace = (...args: Parameters<typeof resendConversationCsatRequest>) =>
+  runWithWorkspace(webhookWorkspaceId, () => resendConversationCsatRequest(...args));
+
 vi.mock("@/lib/server/workspaces", async (importOriginal) => {
   const { withApprovedPublicRouteFixture } = await import("./helpers/public-route-tenant-fixture");
   return withApprovedPublicRouteFixture(importOriginal);
@@ -161,7 +169,7 @@ describe("волна 5, шаг 20: message_new — мультимодально�
       { match: /photo-small/, reply: () => new Response(new Uint8Array(Buffer.from("tiny")), { status: 200 }) }
     ]);
     vi.stubGlobal("fetch", fetchImpl);
-    const outcome = await handleVkCallback(
+    const outcome = await handleVkCallbackInWorkspace(
       parseVkCallback(
         messageNew({
           message: {
@@ -208,7 +216,7 @@ describe("волна 5, шаг 20: message_new — мультимодально�
       { match: /stt\.example/, reply: () => Response.json({ text: "  Подскажите график работы  " }) }
     ]);
     vi.stubGlobal("fetch", fetchImpl);
-    const outcome = await handleVkCallback(
+    const outcome = await handleVkCallbackInWorkspace(
       parseVkCallback(
         messageNew({
           message: {
@@ -236,7 +244,7 @@ describe("волна 5, шаг 20: message_new — мультимодально�
       { match: /users\.get/, reply: () => Response.json({ response: [{ id: 100, first_name: "Анна" }] }) }
     ]);
     vi.stubGlobal("fetch", fetchImpl);
-    const outcome = await handleVkCallback(
+    const outcome = await handleVkCallbackInWorkspace(
       parseVkCallback(
         messageNew({
           message: {
@@ -264,13 +272,13 @@ describe("волна 5, шаг 20: message_new — мультимодально�
       { match: /users\.get/, reply: () => Response.json({ response: [{ id: 100, first_name: "Анна", last_name: "Петрова" }] }) }
     ]);
     vi.stubGlobal("fetch", fetchImpl);
-    await handleVkCallback(parseVkCallback(messageNew({ object: { message: { id: 105, conversation_message_id: 59, date: 1765500000, peer_id: 200000001, from_id: 100, text: "первое", attachments: [] } } }))!);
-    await handleVkCallback(parseVkCallback(messageNew({ event_id: "evt-2", object: { message: { id: 106, conversation_message_id: 60, date: 1765500001, peer_id: 200000001, from_id: 100, text: "второе", attachments: [] } } }))!);
+    await handleVkCallbackInWorkspace(parseVkCallback(messageNew({ object: { message: { id: 105, conversation_message_id: 59, date: 1765500000, peer_id: 200000001, from_id: 100, text: "первое", attachments: [] } } }))!);
+    await handleVkCallbackInWorkspace(parseVkCallback(messageNew({ event_id: "evt-2", object: { message: { id: 106, conversation_message_id: 60, date: 1765500001, peer_id: 200000001, from_id: 100, text: "второе", attachments: [] } } }))!);
     await vi.waitFor(async () => {
       expect((await runWithWorkspace(webhookWorkspaceId, () => getServerStore().api.conversations.list()))[0]?.messages.length).toBeGreaterThanOrEqual(2);
     }, { timeout: 3000, interval: 50 });
     expect(fetchImpl.calls.filter((u) => u.includes("users.get"))).toHaveLength(1);
-    expect(readCredentials().vk?.userCache?.["100"]).toBe("Анна Петрова");
+    expect(runWithWorkspace(webhookWorkspaceId, () => readCredentials()).vk?.userCache?.["100"]).toBe("Анна Петрова");
   });
 });
 
@@ -306,12 +314,12 @@ describe("волна 5, шаг 20: исходящие и CSAT", () => {
       leadId: lead.id
     });
     const fetchImpl = routerFetch([{ match: /messages\.send/, reply: () => Response.json({ response: 1 }) }]);
-    const request = await createDialogCsatRequest(conversation, "https://aiws.example", { fetchImpl: fetchImpl as unknown as typeof fetch });
+    const request = await createDialogCsatRequestInWorkspace(conversation, "https://aiws.example", { fetchImpl: fetchImpl as unknown as typeof fetch });
     expect(request).not.toBeNull();
     expect(request?.channel).toBe("vk");
     expect(fetchImpl.calls.some((u) => u.includes("messages.send"))).toBe(true);
     // message_event: нажатие callback-кнопки «4 ★»
-    const outcome = await handleVkCallback({
+    const outcome = await handleVkCallbackInWorkspace({
       type: "message_event",
       group_id: 210345678,
       event_id: "evt-csat-1",
@@ -342,7 +350,7 @@ describe("волна 5, шаг 20: исходящие и CSAT", () => {
       externalId: vkExternalId("210345678", "200000002")
     });
     const fetchImpl = routerFetch([{ match: /messages\.send/, reply: () => Response.json({ response: 1 }) }]);
-    await createDialogCsatRequest(conversation, "https://aiws.example", { fetchImpl: fetchImpl as unknown as typeof fetch });
+    await createDialogCsatRequestInWorkspace(conversation, "https://aiws.example", { fetchImpl: fetchImpl as unknown as typeof fetch });
     const sendCountAfterCreate = fetchImpl.calls.filter((u) => u.includes("messages.send")).length;
     expect(sendCountAfterCreate).toBe(1);
     // Кулдаун: повтор сразу после создания — честный rate_limit (не чаще раза в час)
@@ -351,7 +359,7 @@ describe("волна 5, шаг 20: исходящие и CSAT", () => {
     vi.useFakeTimers();
     vi.setSystemTime(Date.now() + 61 * 60_000);
     try {
-      const resend = await resendConversationCsatRequest(conversation, "https://aiws.example", { fetchImpl: fetchImpl as unknown as typeof fetch });
+      const resend = await resendConversationCsatRequestInWorkspace(conversation, "https://aiws.example", { fetchImpl: fetchImpl as unknown as typeof fetch });
       expect(resend.resent).toBe(true);
       expect(fetchImpl.calls.filter((u) => u.includes("messages.send")).length).toBe(2);
     } finally {
@@ -360,7 +368,7 @@ describe("волна 5, шаг 20: исходящие и CSAT", () => {
     // Оценка ставится через message_event (реальный путь) → повторный запрос — 409
     const request = listCsatRequests().find((r) => r.channel === "vk" && r.conversationId === conversation.id);
     expect(request).toBeTruthy();
-    const rated = await handleVkCallback({ type: "message_event", group_id: 210345678, event_id: "evt-csat-2", object: { user_id: 100, peer_id: 200000002, event_id: "btn-2", payload: `csat:${request!.token}:5` } }, { fetchImpl });
+    const rated = await handleVkCallbackInWorkspace({ type: "message_event", group_id: 210345678, event_id: "evt-csat-2", object: { user_id: 100, peer_id: 200000002, event_id: "btn-2", payload: `csat:${request!.token}:5` } }, { fetchImpl });
     expect(rated.csatScore).toBe(5);
     await expect(resendConversationCsatRequest(conversation, "https://aiws.example")).rejects.toMatchObject({ code: "duplicate" });
   });

@@ -11,15 +11,13 @@
  */
 export async function withApprovedPublicRouteFixture<T extends object>(importOriginal: () => Promise<T>) {
   const actual = await importOriginal();
-  const actualWithTenantResolver = actual as T & { resolveMappedTenantWorkspace: (workspaceId: string) => Promise<string | null> };
   return {
     ...actual,
     resolveMappedTenantWorkspace: async (workspaceId: string): Promise<string | null> => {
       if (!workspaceId || workspaceId === "default" || !/^[A-Za-z0-9-]{1,64}$/.test(workspaceId)) return null;
-      const { getServerStore } = await import("@/lib/server/store");
-      const driver = getServerStore().driver;
-      if (driver.name === "postgres") return actualWithTenantResolver.resolveMappedTenantWorkspace(workspaceId);
-      // File-driver tests explicitly seed a named Workspace and treat it as their Tenant fixture.
+      // This is a route-handler test fixture, not a production authorization adapter.
+      // Each test explicitly creates and seeds a named Workspace; production PostgreSQL
+      // mapping/approval behavior is covered by tenant-context integration tests.
       return workspaceId;
     },
     publicRouteWorkspace: async (kind: string, routeId: string): Promise<string | null> => {

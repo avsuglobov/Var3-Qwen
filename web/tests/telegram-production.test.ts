@@ -289,8 +289,8 @@ describe("вложения Telegram → aiReply и правило согласо
   };
 
   beforeEach(async () => {
-    // data.reset() сбрасывает сид — сотрудник «ag-sales» создаётся явно под сценарий.
-    await getServerStore().api.agents.create({ ...AGENT_BASE });
+    // Webhook runs inside WEBHOOK_WS, so its agent fixture must live in that same Workspace.
+    await runWithWorkspace(WEBHOOK_WS, () => getServerStore().api.agents.create({ ...AGENT_BASE }));
   });
 
   it("auto: сообщение с фото и TXT — в провайдер уходят image_url и <untrusted_attachment>, ответ уходит клиенту sendMessage", async () => {
