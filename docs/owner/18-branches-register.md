@@ -2,7 +2,7 @@
 type: github-branch-register
 project: Var3-Qwen
 snapshot_date: 2026-12-22
-main_sha: 8ec19a341f7fc09401ec140fa4ee5f4c9677a51c
+main_sha: 42dfb29039b3a7aeb00e6b9b3c5d8754bc1d2ce8
 branch_count: 31
 tags: [var3-qwen, github, branches]
 ---
@@ -10,7 +10,7 @@ tags: [var3-qwen, github, branches]
 
 Снимок GitHub на 2026-12-22 UTC. Получено **31 веток**. Для каждой зафиксированы имя и HEAD SHA. PR сопоставлен по совпадению `head.ref`; отсутствие PR не доказывает ненужность ветки.
 
-**main HEAD на момент инвентаризации:** `8ec19a341f7fc09401ec140fa4ee5f4c9677a51c`
+**main HEAD на момент инвентаризации:** `42dfb29039b3a7aeb00e6b9b3c5d8754bc1d2ce8`
 
 | Ветка | HEAD (12 символов) |
 |---|---|
@@ -40,7 +40,7 @@ tags: [var3-qwen, github, branches]
 | `implementation/w2-1-1c-tac-keyring-backend` | `2b9da3375691` |
 | `implementation/w2-1-1d-e-vps-f02-f06` | `2c167675c874` |
 | `integration/ui-fw-2026-12-20` | `4a321bd3609a` |
-| `main` | `8ec19a341f7f` |
+| `main` | `42dfb29039b3` |
 | `release/verified-ui-fixes-2026-12-20` | `94fa97c3319c` |
 | `saas/product-foundation` | `9c2ac6510656` |
 | `saas/w3-1-tenant-control-plane` | `7814dbd6d940` |
