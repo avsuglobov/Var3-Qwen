@@ -73,14 +73,14 @@ async function main() {
     // для /pay/* и /api/billing/claim — GET страницы выше уже потратил несколько слотов,
     // поэтому крутит claim до первого 429 и проверяет честный 429 + Retry-After
     let over = null;
-    let okClaims = 0;
+    let failClosedClaims = 0;
     for (let i = 0; i < 45 && !over; i += 1) {
       const res = await post("/api/billing/claim", { id: token });
-      if (res.status === 200) okClaims += 1;
+      if (res.status === 404) failClosedClaims += 1;
       else if (res.status === 429) over = res;
       else check(`claim: неожиданный статус ${res.status}`, false);
     }
-    check("claim до исчерпания окна: были и 200 (идемпотентно), и 429", okClaims >= 20 && over !== null, JSON.stringify({ okClaims, got429: over !== null }));
+    check("claim без approved Tenant mapping: fail-closed 404 до исчерпания лимита, затем 429", failClosedClaims >= 20 && over !== null, JSON.stringify({ failClosedClaims, got429: over !== null }));
     const overBody = over ? await over.json() : {};
     check("429 «Слишком много запросов» с Retry-After", over && String(overBody.message ?? overBody.error ?? "").includes("Слишком много запросов") && Number(over.headers.get("retry-after")) > 0);
     check("ответ claim не кэшируется: Cache-Control: no-store", over && (over.headers.get("cache-control") ?? "").includes("no-store"));
