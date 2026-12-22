@@ -331,6 +331,7 @@ describe("волна 3, шаг 12: вложения веб-виджета end-to
   it("недопустимый тип файла — честная 400, сообщение не создаётся", async () => {
     const token = newWidgetToken();
     writeWidgetBlock({ token, title: "Чат", greeting: "Привет!", domains: [], createdAt: Date.now() });
+    await registerPublicRoute("widget", token, "ws-multimodal-test");
     const res = await messagesPost(json({ sessionId: SESS, text: "открой", attachments: [{ name: "prog.exe", mime: "application/x-msdownload", data: "aGk=" }] }), { params: Promise.resolve({ token }) });
     expect(res.status).toBe(400);
     const body = (await res.json()) as { code: string; message: string };
