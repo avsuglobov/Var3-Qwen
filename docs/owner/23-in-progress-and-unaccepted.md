@@ -1,8 +1,8 @@
 # 23. Что не принято или находится в работе
 
 **Срез:** 2026-12-22 UTC  
-**main HEAD:** `42dfb29039b3a7aeb00e6b9b3c5d8754bc1d2ce8`  
-**Открытые PR на момент проверки:** 11 из 123.
+**main HEAD:** `16d9470c469659dd448224f1be9c0c83fc6aa685`  
+**Открытые PR на момент проверки:** 13 из 125 (12 Draft, 1 не Draft).
 
 Статус «в работе» означает наличие открытого PR/ветки или выполняемых проверок. Он не равен принятию.
 
@@ -33,7 +33,7 @@
 
 **Статус:** Draft, открыт, не слит в main.  
 **Ветка:** `saas/w3-1-tenant-control-plane`  
-**Head:** `7814dbd6d940e858ab635abfb4df0cdbfac36a69`  
+**Head:** `5ebe59d631fcbc69d073c394e1fdd15a244aafcd`  
 **Base:** `main`.
 
 В PR заявлен read-only анализатор подготовительных предложений Workspace → Tenant:
@@ -52,7 +52,7 @@
 - миграция и переключение runtime не выполняются;
 - PR не является завершённым Tenant Control Plane.
 
-**CI-сигнал требует отдельной сверки:** у SHA PR #123 видны 21 check run, в том числе успешные, выполняющиеся и завершившиеся ошибкой проверки. Названия части runs относятся к W-2.1.1/OFQ-1 и общим миграциям, а не однозначно к W-3.1 analyzer. Поэтому этот набор нельзя объявлять чистой приёмкой PR #123; нужно проверить привязку workflow к PR и итоговый статус именно его обязательных checks.
+**CI на текущем HEAD `5ebe59d631fc`:** 10 success, 1 failure, 1 skipped. Общий CI job завершился failure: 1 286 passed / 9 failed из 1 295; 101 из 103 test files passed. Typecheck и lint прошли; production build, eval:ai и check:colors были пропущены после падения Vitest. Предыдущий HEAD `08c572…` уже устарел и также имел 9 failures; текущий статус брать только с `5ebe59d…`.
 
 ## 3. UI — PR #119 и #120
 
@@ -100,7 +100,25 @@ flowchart TD
  M["OFQ-1 critical execution"] --> N["DISABLED до внешних ворот"]
 ```
 
-## 7. Правило статуса
+## 7. Состояние открытых PR и checks на текущих HEAD (2026-12-22)
+
+| PR | Текущее состояние | Ahead / behind main | CI / evidence |
+|---|---|---:|---|
+| #125 | Open, ready; 69 файлов только в docs/audits; 15/0. | 15 / 0 | 10/10 checks success; audit findings 1 High, 4 Medium, 2 Low; не слито. |
+| #124 | Draft; 12 файлов; 17/0. | 17 / 0 | 12 checks action_required. Manual UI run #51073233102 job success, но P1b fail=1 и P5 fail=1; artifact #17554037567. |
+| #123 | Draft; 169 файлов; head `5ebe59d631fc`. | 219 / 20 | 9 unit failures; typecheck/lint PASS; build пропущен. |
+| #122 | Draft; base — architecture branch, не main; 7 файлов. | 14 / 76 | Runs на HEAD не найдены; требуется rebase/base decision. |
+| #120 | Draft; 46 файлов. | 123 / 0 | 12/12 checks success; branch включает историю #119. |
+| #119 | Draft; 108 файлов по PR files API. | 36 / 0 | 12/12 checks success; compare API показывает 43 файла — расхождение. |
+| #114 | Draft; 10 файлов. | 8 / 211 | 13/13 success, но сильно устаревшая база. |
+| #111 | Draft; 18 файлов. | 39 / 212 | 13/13 success; пересечение с #119/#120. |
+| #110 | Draft; 2 файла. | 2 / 212 | 11 success, 1 failure. |
+| #109 | Draft; 3 файла. | 3 / 212 | 13/13 success. |
+| #108 | Draft; 4 файла. | 4 / 212 | 13/13 success. |
+| #107 | Draft; 4 файла. | 8 / 212 | 13/13 success. |
+| #106 | Draft; 69 файлов. | 95 / 212 | 14/14 success; устаревшая UI-only ветка. |
+
+## 8. Правило статуса
 
 Не объединять в один зелёный статус:
 - код присутствует;
