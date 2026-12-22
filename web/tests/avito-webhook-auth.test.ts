@@ -167,7 +167,7 @@ describe("маршрут вебхука с токеном", () => {
     writeAvitoCredentials({ version: 1, credentials: {}, avito: AVITO } as never);
     const bad = await hookPost({ junk: true });
     expect(bad.status).toBe(400);
-    const big = new Request(`http://x/api/webhooks/avito/default/${TOKEN}`, { method: "POST", body: "x".repeat(513 * 1024) });
+    const big = new Request(`http://x/api/webhooks/avito/${avitoWorkspaceId}/${TOKEN}`, { method: "POST", body: "x".repeat(513 * 1024) });
     const res = await avitoTokenWebhookPost(big, { params: Promise.resolve({ workspaceId: avitoWorkspaceId, token: TOKEN }) });
     expect(res.status).toBe(413);
   });
@@ -187,16 +187,16 @@ describe("конфигурация и токен", () => {
     writeAvitoCredentials({ version: 1, credentials: {}, avito: AVITO } as never);
     const put = await avitoConfigPut(new Request("http://x/api/avito/config", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ avito: { clientId: "client-2", clientSecret: "secret-2", userId: "1234567" } }) }));
     expect(put.status).toBe(200);
-    expect(readCredentials().avito?.webhookToken).toBe(TOKEN); // правка конфигурации не меняет токен
+    expect(runWithWorkspace(avitoWorkspaceId, () => readCredentials()).avito?.webhookToken).toBe(TOKEN); // правка конфигурации не меняет токен
     const view = (await (await avitoConfigGet(new Request("http://x/api/avito/config"))).json()) as { avito: { webhookUrl: string } };
-    expect(view.avito.webhookUrl).toBe(`http://localhost:3000/api/webhooks/avito/default/${TOKEN}`);
+    expect(view.avito.webhookUrl).toBe(`http://localhost:3000/api/webhooks/avito/${avitoWorkspaceId}/${TOKEN}`);
   });
 
   it("первое сохранение конфигурации генерирует токен (один раз), GET не отдаёт его отдельным полем", async () => {
     writeAvitoCredentials({ version: 1, credentials: {} } as never);
     const put = await avitoConfigPut(new Request("http://x/api/avito/config", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ avito: { clientId: "c1", clientSecret: "s1", userId: "1" } }) }));
     expect(put.status).toBe(200);
-    const saved = readCredentials().avito?.webhookToken;
+    const saved = runWithWorkspace(avitoWorkspaceId, () => readCredentials()).avito?.webhookToken;
     expect(saved).toMatch(/^[0-9a-f]{48}$/);
     const view = (await (await avitoConfigGet(new Request("http://x/api/avito/config"))).json()) as { avito: Record<string, unknown> };
     expect(view.avito.webhookUrl).toContain(String(saved));
@@ -229,7 +229,7 @@ describe("маскирование токена (аудит утечек)", () =
     });
     vi.stubGlobal("fetch", fetchMock);
     try {
-      const res = await avitoTestPost(new Request("http://x/api/avito/test", { method: "POST" }));
+      const res = await runWithWorkspace(avitoWorkspaceId, () => avitoTestPost(new Request("http://x/api/avito/test", { method: "POST" })));
       expect(res.status).toBe(200);
       const body = (await res.json()) as { ok: boolean; detail: string; webhookUrl: string };
       expect(body.ok).toBe(true);
@@ -247,7 +247,7 @@ describe("маскирование токена (аудит утечек)", () =
 
   it("POST /api/avito/test сбой подписки: ответ Avito с эхо-URL не попадает в detail и lastError с токеном", async () => {
     writeAvitoCredentials({ version: 1, credentials: {}, avito: AVITO } as never);
-    const echo = `invalid url http://x/api/webhooks/avito/default/${TOKEN} rejected`;
+    const echo = `invalid url http://x/api/webhooks/avito/${avitoWorkspaceId}/${TOKEN} rejected`;
     const fetchMock = vi.fn<(input: string | URL, init?: RequestInit) => Promise<Response>>(async (input) => {
       const url = String(input);
       if (url.endsWith("/token")) return new Response(JSON.stringify({ access_token: "svc-token", expires_in: 3600 }), { status: 200 });
@@ -260,7 +260,7 @@ describe("маскирование токена (аудит утечек)", () =
       expect(body.ok).toBe(false);
       expect(body.detail).not.toContain(TOKEN); // эхо-URL Avito замаскирован
       expect(body.detail).toContain("<token>");
-      const stored = readCredentials().avito?.lastError ?? "";
+      const stored = runWithWorkspace(avitoWorkspaceId, () => readCredentials()).avito?.lastError ?? "";
       expect(stored).not.toContain(TOKEN); // сохранённый lastError тоже без токена
       expect(stored).toContain("<token>");
     } finally {
