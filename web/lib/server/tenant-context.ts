@@ -1,0 +1,85 @@
+import type { Role } from "@/lib/server/auth";
+
+/**
+ * Durable W-3.1 authorization context.
+ *
+ * A Tenant membership is necessary but not sufficient for a regular member:
+ * the member must also belong to the requested Workspace. Tenant Admin is
+ * scoped to the Tenant and may enter any explicitly mapped Workspace in it.
+ * Only approved mappings and active records participate in authorization.
+ */
+export interface TenantRequestContext {
+  userId: string;
+  tenantId: string;
+  workspaceId: string;
+  tenantRole: "tenant_admin" | "member";
+  workspaceRole: Role;
+}
+
+export interface TenantContextQuery {
+  query(
+    sql: string,
+    values?: unknown[]
+  ): Promise<{ rows: Record<string, unknown>[]; rowCount?: number | null }>;
+}
+
+/**
+ * Resolve authorization from PostgreSQL on every request.
+ *
+ * Deliberately no positive or negative process cache is used here: membership
+ * revocation and Tenant suspension therefore take effect on the next request.
+ * Missing, pending, suspended, closed, or inconsistent records return null.
+ */
+export async function resolveTenantRequestContext(
+  db: TenantContextQuery,
+  userId: string,
+  workspaceId: string
+): Promise<TenantRequestContext | null> {
+  if (!userId || !workspaceId || workspaceId === "default") return null;
+
+  const result = await db.query(
+    `SELECT
+       t.id AS tenant_id,
+       tm.role AS tenant_role,
+       wm.role AS workspace_role
+     FROM saas_tenant_workspaces tw
+     JOIN saas_tenants t
+       ON t.id = tw.tenant_id
+      AND t.status = 'active'
+     JOIN saas_tenant_memberships tm
+       ON tm.tenant_id = t.id
+      AND tm.user_id = $1
+      AND tm.status = 'active'
+     LEFT JOIN workspace_members wm
+       ON wm.workspace_id = tw.workspace_id
+      AND wm.user_id = $1
+     WHERE tw.workspace_id = $2
+       AND tw.mapping_state = 'approved'
+       AND (
+         tm.role = 'tenant_admin'
+         OR wm.role IN ('admin', 'manager', 'viewer')
+       )
+     LIMIT 1`,
+    [userId, workspaceId]
+  );
+
+  const row = result.rows[0];
+  if (!row) return null;
+
+  const tenantRole = String(row.tenant_role);
+  const workspaceRole = tenantRole === "tenant_admin" ? "admin" : String(row.workspace_role);
+  if (
+    (tenantRole !== "tenant_admin" && tenantRole !== "member") ||
+    !["admin", "manager", "viewer"].includes(workspaceRole)
+  ) {
+    return null;
+  }
+
+  return {
+    userId,
+    tenantId: String(row.tenant_id),
+    workspaceId,
+    tenantRole: tenantRole as TenantRequestContext["tenantRole"],
+    workspaceRole: workspaceRole as Role
+  };
+}
