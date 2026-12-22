@@ -48,3 +48,10 @@
 - Уточнено, что P0 blob-GC исправление уже в main через PR #60 / commit `744267cc4244efc661af5025a15ccd9c607f6e01`; отдельная hotfix-ветка содержательно устарела.
 - Изменения только в аналитической документации `docs/owner/`; исходный код, тесты, workflow, инфраструктура и ветки/PR не изменялись.
 - Основания: [PR #123](https://github.com/avsuglobov/Var3-Qwen/pull/123), [CI #51090405977](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51090405977), [W-3.1 PG #51090406149](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51090406149), [main CI #51091585014](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51091585014), [PR #60](https://github.com/avsuglobov/Var3-Qwen/pull/60), [Block A audit branch](https://github.com/avsuglobov/Var3-Qwen/tree/audit/block-a-independent-security-audit-publication).
+
+
+## 2026-12-22 15:38 UTC — подтверждение owner-doc commit
+
+- Owner-doc refresh commit [264af713](https://github.com/avsuglobov/Var3-Qwen/commit/264af7138f33b9caa3c914ad4825505cbc55c1fc) содержит только 14 аналитических файлов `docs/owner/`; application code, tests, workflows и infrastructure не менялись.
+- Main CI [#51097749919](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51097749919) — success: 96 test files, 1 242/1 242 tests, typecheck/lint/check:colors/eval:ai dry-run/production build и e2e security R4/R4b/R5 PASS.
+- Предупреждение Vitest о ESM syntax в `vitest.config.ts` осталось non-blocking; job завершился success.

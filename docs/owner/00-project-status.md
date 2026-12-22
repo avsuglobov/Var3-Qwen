@@ -99,3 +99,8 @@ Var3-Qwen имеет работающую историческую продук�
 - Проверка PR #123 не закрывает owner-approved OAD-01 mapping, полный request-surface authorization, Tenant-scoped provisioning, rollback/migration rehearsal и operational acceptance.
 - Ветка `audit/block-a-independent-security-audit-publication` без PR содержит 24 audit-файла и 7 findings; summary severity расходится с фактическим списком. В main обнаружены code-level fixes для F-01…F-05, но повторная независимая приёмка не подтверждена.
 - P0 blob-GC исправление уже находится в main через PR #60 / commit [744267c](https://github.com/avsuglobov/Var3-Qwen/commit/744267cc4244efc661af5025a15ccd9c607f6e01); исходная hotfix-ветка без PR содержательно избыточна, удалять её без решения владельца нельзя.
+
+
+## Проверка owner-doc commit — 2026-12-22
+
+Коммит [264af713](https://github.com/avsuglobov/Var3-Qwen/commit/264af7138f33b9caa3c914ad4825505cbc55c1fc) содержит только 14 файлов `docs/owner/`. Его main CI [#51097749919](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51097749919) завершился success: 96 test files, 1 242/1 242 tests; typecheck, lint, check:colors, eval:ai dry-run, production build и security e2e R4/R4b/R5 PASS. Эти 1 242 теста относятся к main; branch-only W-3.1 tests PR #123 дают 1 296/1 296.

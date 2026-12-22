@@ -75,3 +75,6 @@ tags: [var3-qwen, github, branches]
 - PR #122: compare с текущим target branch `architecture/w2-1-1d-e-f06-f02-implementation` — 14 ahead / 27 behind; относительно main — 14/91. Base divergence требует решения, не автоматического rebase.
 - `hotfix/prefs-gc-p0` содержательно superseded: guard и тест присутствуют в main через PR #60. Не удалять без отдельного согласования.
 - `audit/block-a-independent-security-audit-publication` — отдельная ветка без PR; аудит исторический, severity summary требует сверки.
+
+
+**Граница актуальности compare:** таблица ahead/behind измерена относительно `main@d15d4d1` до публикации owner-doc refresh commit `264af713`. После этого main получил один owner-docs commit; для веток с общим ancestor текущий behind на один больше, ahead не изменился. Само приложение не менялось.

@@ -78,7 +78,7 @@ flowchart TD
 | OVL-03 | UI PR #107–#111 и PR #119 | Отдельные UI PR продолжают быть открытыми, а часть исправлений переносилась в integration branch через #115–#117. #119 заявляет ручную сверку пересекающихся KPI #107/#109. | Возможны дубли, расхождения и двойная приёмка. Нужен единый diff/ancestry review и одна итоговая точка принятия. |
 | OVL-04 | PR #118 | Отдельный integration PR по manager KPI закрыт без merge, тогда как интеграционный #119 заявляет перенос/сверку этой области. | Проверить, что изменение действительно присутствует в #119 и не потеряно; статус #118 сам по себе не доказывает интеграцию. |
 | OVL-05 | PR #119 и #120 | #119 зависит от полного combined UI audit; #120 меняет сам audit harness и правила обнаружения ошибок. | Сначала подтвердить надёжность harness, затем проводить полный аудит интеграционной ветки; нельзя считать зелёный отчёт достоверным, если сканер не запустился или ошибка скрыта. |
-| OVL-06 | CI для PR #123 | Текущий HEAD `4a7511f0415fb107a365f0f9b608e27db26c17a`: 22/23 check-runs success, 1 skipped; 1 295/1 295 tests PASS; UI audit skipped. Старые 9 failures относятся к HEAD `5ebe59d631fc`. | Считать зелёный CI доказательством branch tests только на этом SHA; отдельно закрыть full PG Tenant runtime, owner mapping и migration gates. |
+| OVL-06 | CI для PR #123 | Текущий HEAD `b7a5938dce8c5d2c6a2b1ff18b8d4310148bbac8`: 26/27 check-runs success, 1 skipped; 1 296/1 296 tests PASS; W-3.1 live PG16/17 suite 8/8 на каждой версии; UI audit skipped. | Считать это branch-level evidence ограниченной suite; отдельно закрыть full request surface, owner mapping, provisioning и operational gates. |
 | OVL-07 | CI / AI sandbox / staging | Временные Ubuntu runners и песочница агента не являются постоянным сервером владельца. | Не заявлять эксплуатационную готовность без отдельного staging rehearsal. |
 | OVL-08 | Обычный SaaS и OFQ-1 | PR #121 отделяет обычную SaaS-разработку от разрешения критических операций OFQ-1. | Не блокировать весь SaaS только из-за внешних OFQ-1 gates, но сохранять critical execution disabled. |
 
@@ -116,7 +116,7 @@ flowchart LR
 
 ### SaaS / Tenant
 - #122 и #123 пересекаются по `web/lib/server/workspaces/context.ts` и `web/tests/tenant-context.test.ts`.
-- #122 основан на architecture branch и остаётся Draft: 14/90, 7 файлов, 0 check-runs на HEAD. #123 имеет 222/35, 170 файлов; на `4a7511f` тесты 1 295/1 295 PASS. Ветка содержит runtime resolver/control-plane и route integration, но не owner-approved mapping, live PG end-to-end acceptance или cutover. Выбор единого Tenant context/membership contract остаётся решением владельца.
+- #122 основан на architecture branch и остаётся Draft: 14/91, 7 файлов, 0 check-runs на HEAD. #123 имеет 222/35, 170 файлов; на `b7a5938` тесты 1 296/1 296 PASS и live PG16/17 8/8 на каждой версии. Ветка содержит runtime resolver/control-plane и route integration, но не owner-approved mapping, live PG end-to-end acceptance или cutover. Выбор единого Tenant context/membership contract остаётся решением владельца.
 
 ### Исторические и audit-ветки
 - #103/#104 имеют merged PR, но текущие branch HEAD всё ещё показывают 91/229 и 29/228 соответственно; merged PR не доказывает, что весь HEAD ветки в main.

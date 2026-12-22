@@ -100,19 +100,19 @@ flowchart TD
 
 | PR | Текущее состояние | Ahead / behind main | CI / evidence |
 |---|---|---:|---|
-| #125 | Open, ready; 69 файлов только в docs/audits; 15/0. | 15 / 14 | 34/34 check-runs success; audit findings 1 High, 4 Medium, 2 Low; только docs/audits, не слито. |
-| #124 | Draft; 12 файлов; 17/0. | 17 / 14 | 1 check-run success. Manual UI run #51073233102 job success, но P1b fail=1 и P5 fail=1; это false-green. |
-| #123 | Draft; 169 файлов; head `5ebe59d631fc`. | 219 / 20 | 1 295/1 295 tests PASS; 22/23 check-runs success, 1 skipped; UI audit skipped. |
-| #122 | Draft; base — architecture branch, не main; 7 файлов. | 14 / 90 | 0 check-runs на HEAD; требуется rebase/base decision. |
-| #120 | Draft; 46 файлов. | 123 / 14 | 23/23 check-runs success; branch включает историю #119. |
-| #119 | Draft; 108 файлов по PR files API. | 36 / 14 | 23/23 check-runs success; compare API показывает 43 файла против 108 в PR files API — расхождение. |
-| #114 | Draft; 10 файлов. | 8 / 225 | 13/13 success, но сильно устаревшая база. |
-| #111 | Draft; 18 файлов. | 39 / 226 | 13/13 success; пересечение с #119/#120. |
-| #110 | Draft; 2 файла. | 2 / 226 | 11 success, 1 failure. |
-| #109 | Draft; 3 файла. | 3 / 226 | 13/13 success. |
-| #108 | Draft; 4 файла. | 4 / 226 | 13/13 success. |
-| #107 | Draft; 4 файла. | 8 / 226 | 13/13 success. |
-| #106 | Draft; 69 файлов. | 95 / 226 | 14/14 success; устаревшая UI-only ветка. |
+| #125 | Open, ready; 69 файлов только в docs/audits. | 15 / 15 | 34/34 check-runs success; docs-only, 7 findings; не слито. |
+| #124 | Draft; 12 файлов. | 17 / 15 | 1/1 check-run success; manual UI run #51073233102 содержит P1b fail=1 и P5 fail=1. |
+| #123 | Draft; 170 файлов; head `b7a5938dce8c`. | 222 / 35 | 1 296/1 296 tests PASS; 26/27 check-runs success, 1 skipped; W-3.1 PG16/17 8/8 на каждой версии. |
+| #122 | Draft; base — architecture branch, не main; 7 файлов. | 14 / 91 | 0 check-runs на HEAD; compare с текущим target branch 14/27; требуется owner base decision. |
+| #120 | Draft; 46 файлов. | 123 / 15 | 23/23 check-runs success; branch включает историю #119. |
+| #119 | Draft; 108 файлов по PR files API. | 36 / 15 | 23/23 check-runs success; compare API показывает 43 файла против 108 в PR files API — расхождение. |
+| #114 | Draft; 10 файлов. | 8 / 226 | 37/37 success, но сильно устаревшая база. |
+| #111 | Draft; 18 файлов. | 39 / 227 | 37/37 success; пересечение с #119/#120. |
+| #110 | Draft; 2 файла. | 2 / 227 | 35 success, 1 failure. |
+| #109 | Draft; 3 файла. | 3 / 227 | 37/37 success. |
+| #108 | Draft; 4 файла. | 4 / 227 | 37/37 success. |
+| #107 | Draft; 4 файла. | 8 / 227 | 37/37 success. |
+| #106 | Draft; 69 файлов. | 95 / 227 | 40/40 success; устаревшая UI-only ветка. |
 
 ## 8. Правило статуса
 

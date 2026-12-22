@@ -1,6 +1,6 @@
 # Карта GitHub-разработки Var3-Qwen
 
-**Срез GitHub:** 2026-12-22, последний проверенный API-снимок около 14:55 UTC.  
+**Срез GitHub:** 2026-12-22, последний проверенный API-снимок около 15:18 UTC.  
 **База приложения:** `main @ d15d4d1d60ebcb79684f1700aeab9b624e6aa179`.  
 **Последний code-bearing merge:** PR #121, `3f4d61ff3d411c2f163a88211fca5518a972e948`.  
 **Полнота:** 34 ветки; 125 PR (13 open: 12 Draft, 1 ready; 109 merged, 3 closed-unmerged); 932 коммита main. Branch/PR/commit pagination завершена. Глобальная Actions лента просмотрена частично (100/9 477); checks текущих основных открытых PR проверены отдельно.
@@ -10,7 +10,7 @@
 | Направление | Ветка / PR | Фактический статус |
 |---|---|---|
 | Принятый TAC / OFQ-1 фундамент | architecture / PR #121 | Слито в main; critical execution остаётся disabled. |
-| SaaS Product Foundation | `saas/product-foundation` / #122 | Draft; base — старая architecture-ветка; 14 ahead / 90 behind; 7 файлов; check-runs на HEAD не найдены. |
+| SaaS Product Foundation | `saas/product-foundation` / #122 | Draft; base — architecture-ветка; 14 ahead / 91 behind main, 14/27 относительно текущего base; 7 файлов; check-runs на HEAD не найдены. |
 | W-3.1 Tenant mapping / control plane | `saas/w3-1-tenant-control-plane` / #123 | Draft; HEAD `b7a5938dce8c`; 222 ahead / 35 behind; 170 файлов; 1 296/1 296 PASS; W-3.1 live PG16/17 8/8 на каждой версии; 26/27 checks success, UI audit skipped; owner mapping/full-surface/provisioning pending. |
 | UI integration | `integration/ui-fw-2026-12-20` / #119 | Draft; 36 ahead / 14 behind; PR files API сообщает 108 файлов, compare endpoint — 43; 23/23 check-runs success. |
 | UI audit harness | `fix/ui-audit-harness-2026-12-21` / #120 | Draft; 123 ahead / 14 behind; 46 файлов; 23/23 check-runs success; зависимая ветка #119 (87 ahead / 0 behind, 5 дополнительных файлов). |
@@ -27,8 +27,8 @@ flowchart TD
   A["W-2.1.1d/e + F-06 / PR #121"]
   PF["SaaS Product Foundation · branch"]
   P122["PR #122 · Draft · base=architecture"]
-  W3["W-3.1 Tenant mapping / control plane · 4a7511f"]
-  P123["PR #123 · Draft · 220 ahead / 34 behind"]
+  W3["W-3.1 Tenant mapping / control plane · b7a5938"]
+  P123["PR #123 · Draft · 222 ahead / 35 behind"]
   UI["UI integration · 542e090"]
   P119["PR #119 · Draft"]
   H["UI audit harness · d4fcb03"]
@@ -59,7 +59,7 @@ flowchart TD
 
 - PR #121 merged; его source branch является предком main (0 ahead, 49 behind).
 - PR #122 базируется на ветке PR #121, но эта base уже отстаёт от main; PR #122 нужно отдельно перебазировать/перенацелить и прогнать проверки.
-- PR #123 быстро менял HEAD: текущий SHA `4a7511f0415fb107a365f0f9b608e27db26c17a`; compare показывает 220/34. На этом SHA 1 295/1 295 тестов PASS; branch содержит runtime Tenant code, но full live PG isolation acceptance отсутствует. Старые 9 failures относятся к предыдущему HEAD `5ebe59d631fc`.
+- PR #123 текущий SHA `b7a5938dce8c5d2c6a2b1ff18b8d4310148bbac8`; compare относительно snapshot main d15 показывает 222/35. На этом SHA 1 296/1 296 тестов PASS; ограниченная W-3.1 live PG suite 8/8 на PG16 и 8/8 на PG17. Полная request-surface isolation, owner mapping и provisioning acceptance остаются открытыми.
 - PR #119 и #120 имеют 43 общих файла по PR files API; сравнение веток показывает, что #120 содержит историю #119 и отличается от неё ещё 5 файлами по compare. Это зависимая UI-цепочка.
 - PR #124 пересекается с #119/#120 по `integrations-view.tsx`, `audit-phases.mjs`, `audit-screens.mjs`; отдельная ветка `fix/ui-audit-server-lifecycle` имеет 9 общих файлов с #124.
 - PR #122 и #123 изменяют одни и те же `workspaces/context.ts` и `tenant-context.test.ts`; это параллельные версии Tenant foundation.
@@ -71,7 +71,7 @@ flowchart TD
 
 ## Уточнение W-3.1 branch status
 
-PR #123 уже содержит runtime resolver/control-plane и изменения request authorization; на текущем HEAD `4a7511f0415fb107a365f0f9b608e27db26c17a` CI зелёный. Однако branch не слит, mapping analyzer остаётся read-only, owner-approved OAD-01 mapping отсутствует, а full live PostgreSQL end-to-end Tenant isolation и provisioning acceptance не подтверждены. В branch findings document есть устаревшее утверждение о legacy `GET /api/workspaces`; текущий route source использует `listRuntimeTenantWorkspaces()`, а POST закрыт кодом 409 до атомарного provisioning.
+PR #123 уже содержит runtime resolver/control-plane и изменения request authorization; на текущем HEAD `b7a5938dce8c5d2c6a2b1ff18b8d4310148bbac8` CI зелёный, включая ограниченную live PG16/17 suite. Однако branch не слит, mapping analyzer остаётся read-only, owner-approved OAD-01 mapping отсутствует, а full live PostgreSQL end-to-end Tenant isolation и provisioning acceptance не подтверждены. В branch findings document есть устаревшее утверждение о legacy `GET /api/workspaces`; текущий route source использует `listRuntimeTenantWorkspaces()`, а POST закрыт кодом 409 до атомарного provisioning.
 
 
 ## Обновление карты — 2026-12-22 15:18 UTC

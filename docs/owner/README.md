@@ -67,3 +67,8 @@
 - PR #123 обновлён до [b7a5938](https://github.com/avsuglobov/Var3-Qwen/commit/b7a5938dce8c5d2c6a2b1ff18b8d4310148bbac8): 1 296/1 296 тестов PASS, W-3.1 live PostgreSQL suite 8/8 на PG16 и 8/8 на PG17; PR остаётся Draft.
 - Глобальная лента Actions просмотрена частично (100 из 9 477); текущие 13 открытых PR проверены по HEAD отдельно.
 - Добавлены факты по независимому Block A audit branch и подтверждено, что P0 blob-GC исправление уже находится в main через PR #60.
+
+
+### Проверка документационного коммита
+
+Owner-doc refresh [264af713](https://github.com/avsuglobov/Var3-Qwen/commit/264af7138f33b9caa3c914ad4825505cbc55c1fc) прошёл CI [#51097749919](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51097749919): 96 test files, 1 242/1 242 tests, typecheck/lint/check:colors/eval:ai dry-run/production build и security e2e R4/R4b/R5 — PASS. Это CI main, не branch-only 1 296 tests PR #123.
