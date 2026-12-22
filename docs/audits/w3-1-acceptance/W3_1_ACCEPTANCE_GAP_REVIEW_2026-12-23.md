@@ -1,0 +1,107 @@
+# W-3.1 acceptance gap review — 2026-12-23
+
+## Scope and evidence baseline
+
+- Repository: `avsuglobov/Var3-Qwen`
+- PR: [#123](https://github.com/avsuglobov/Var3-Qwen/pull/123)
+- Branch: `saas/w3-1-tenant-control-plane`
+- Reviewed HEAD: `b7a5938dce8c5d2c6a2b1ff18b8d4310148bbac8`
+- PR state at review: open, Draft, not merged; GitHub reports mergeable.
+- No staging/production database, credentials, tenant enrollment, migration cutover, or deployment was accessed or performed.
+
+This is a source-level and CI-evidence review, not an independent production security certification.
+
+## Executive result
+
+**W-3.1 is not ready for acceptance yet.** The branch contains meaningful Tenant authorization wiring and fail-closed behavior, but the available live PostgreSQL workflow is not an end-to-end Tenant Control Plane integration test. The remaining acceptance evidence must be completed before the PR can leave Draft.
+
+## Block-by-block review
+
+### 1. Cross-Tenant / cross-Workspace authorization
+
+**Implementation evidence found**
+- `guardApi()` in `web/lib/server/auth.ts` rejects missing Workspace context, resolves durable Tenant authorization from PostgreSQL, and denies missing/inactive/unapproved membership/mapping.
+- `guardV1()` in `web/lib/server/api-keys.ts` requires an explicit non-default Workspace on the key and resolves the same durable Tenant context; no first-Workspace or global-role fallback.
+- `publicRouteWorkspace()` is used by public resource handlers; the Tenant resolver requires approved Workspace mapping and active Tenant.
+- `GET /api/workspaces` uses `listRuntimeTenantWorkspaces()`; `POST /api/workspaces` is deliberately denied with HTTP 409.
+- `guardSystemApi()` uses the independent platform-operator grant check; global user administration uses `guardPlatformOperatorApi`.
+- `resolveTenantRequestContext()` reads active Tenant, approved mapping, active Tenant membership, and Workspace membership for ordinary members. Tenant Admin scope is limited to Workspaces mapped to that Tenant.
+
+**Remaining evidence gap**
+- The existing resolver tests are primarily query-result mocks. The existing API-key and route tests do not constitute a complete live PG negative matrix across cookie, API-key, public-token, suspension, revocation, and operator/client boundaries.
+- A route-by-route inventory is described in the PR body (120 API route handlers plus public pages), but the inventory is not itself proof that every path has an executable negative authorization test.
+
+**Acceptance status: PARTIAL — implementation present; comprehensive negative acceptance matrix outstanding.**
+
+### 2. Transactionality and audit
+
+**Implementation evidence found**
+- `web/lib/server/tenant-control-plane.ts` wraps Tenant creation, lifecycle changes, Workspace mapping registration/approval, and membership changes in the PostgreSQL transaction callback.
+- Successful mutation audit rows are inserted through the same transaction client.
+- Operator authority is checked inside the transaction using an active `saas_platform_operator_grants` row with `FOR SHARE`.
+- Membership changes lock the Tenant row and protect the last active Tenant Admin.
+- Unit tests cover denied operator, transaction grouping, audit statements, membership versioning, and last-admin protection.
+
+**Remaining evidence gap**
+- `web/tests/tenant-control-plane.test.ts` uses a mocked transaction function. It proves call grouping, not PostgreSQL rollback behavior.
+- The separate PostgreSQL workflow currently runs `tests/postgres-tenancy.test.ts`; the workflow log reports 8 passing legacy Workspace persistence/isolation tests. It does not invoke `tenant-control-plane.test.ts` against PostgreSQL and does not test a real control-plane mutation followed by an injected audit failure/rollback.
+- Therefore, the claim “Tenant mutation and audit rollback are proven live on PG16/PG17” is not supported by the observed run.
+
+**Acceptance status: PARTIAL — service transaction design and mock tests present; live mutation+audit commit/rollback test missing.**
+
+### 3. Workspace provisioning
+
+- `POST /api/workspaces` returns HTTP 409 after the Tenant Admin guard.
+- The handler documents that the old Workspace-only creation path could leave an unowned Workspace and is intentionally withheld.
+- Owner decision for this acceptance pass: keep creation disabled until atomic provisioning exists.
+
+**Acceptance status: ACCEPTABLE AS AN EXPLICIT PRODUCT LIMITATION for W-3.1**, provided the PR scope and release notes explicitly state that Workspace creation is unavailable. This is not a claim that provisioning is implemented.
+
+### 4. API authorization inventory
+
+**Implementation evidence found**
+- Cookie-session, V1 API-key, public resource-token, Workspace discovery, and platform-operator paths have explicit Tenant-aware boundaries in the inspected source files.
+- User administration returns an explicit public DTO and is protected by independent platform-operator authority.
+- Public resource mappings fail closed for missing/default/pending/inactive/unavailable Tenant conditions.
+
+**Remaining evidence gap**
+- The route inventory needs an auditable, reproducible route-to-guard matrix and executable negative tests for every exceptional/direct-context path. The PR narrative says 120 route handlers were inventoried, but the final acceptance artifact should identify each route group, guard, data boundary, and test evidence.
+- UI audit was skipped in the observed HEAD workflow set and remains outside this architecture/security acceptance scope.
+
+**Acceptance status: PARTIAL — source review positive; final route matrix and negative-test evidence outstanding.**
+
+### 5. OAD-01 owner mapping
+
+- The arbitrary numeric heuristic for `default-workspace` has been removed.
+- Counts and activity are inventory facts only, not ownership proof or automatic Tenant classification.
+- The mapping service creates `pending_review` records; approval requires an explicit reference.
+- No mapping is approved by this review. Owner approval is reserved to the project owner.
+
+**Acceptance status: OWNER GATE OPEN.** Prepare the six analyzer CSV outputs and a review register for the owner. Do not execute `approveWorkspaceMapping()` or alter any mapping until the owner has explicitly approved the exact mapping artifact/version.
+
+### 6. Final CI and release gate
+
+Observed on exact HEAD `b7a5938dce8c5d2c6a2b1ff18b8d4310148bbac8`:
+- Main CI run [51090405977](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51090405977): success. Job log reports 1,296/1,296 tests, typecheck, lint, colors, AI eval dry-run, production build, and security E2E R4/R4b/R5 successful.
+- W-3.1-labelled PostgreSQL run [51090406149](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51090406149): PG16 and PG17 jobs success. However, the job log explicitly runs only `npx vitest run --no-file-parallelism tests/postgres-tenancy.test.ts` and reports 8/8 tests in that legacy suite. This must not be presented as live Tenant Control Plane acceptance.
+- W-0.1 migration, W-2 provisioning, and OFQ-1 contract workflows returned success on this HEAD.
+- UI audit run was skipped and is excluded from this W-3.1 architecture/security scope.
+
+**Acceptance status: CI BASELINE GREEN, BUT FINAL W-3.1 ACCEPTANCE IS BLOCKED by the live Tenant mutation+audit test and negative authorization matrix.**
+
+## Required next actions
+
+1. Add a dedicated live PostgreSQL 16/17 test suite for Tenant control-plane operations using the actual transaction adapter. It must prove: successful Tenant+Admin+audit commit; injected failure after mutation but before audit causes full rollback; mapping registration+audit commit/rollback; membership mutation+audit commit/rollback; resolver behavior for pending/approved mappings, active/suspended/closed Tenant, active/suspended/revoked membership, and cross-Tenant Workspace.
+2. Add executable negative route tests for cookie sessions, V1 API keys, public resource tokens, Workspace switching/discovery, and platform-operator/client boundaries. Include DB unavailable and default Workspace denial.
+3. Produce a route-to-guard inventory artifact for the full API surface and public endpoints, including direct `sessionContextOf()` and `runWithWorkspace()` call sites.
+4. Keep `POST /api/workspaces` returning 409 until atomic Tenant-scoped provisioning is implemented; record this as an accepted limitation rather than an unfinished security bypass.
+5. Generate and commit the OAD-01 mapping review register and six CSV analyzer outputs. Keep every row pending until the owner approves the exact artifact/version. Do not approve or apply any mapping in this work.
+6. Re-run all required workflows on the resulting exact PR HEAD and update this report with run IDs and test counts.
+
+## Release / safety constraints
+
+- Keep PR #123 Draft; do not mark Ready or merge.
+- No production/staging DDL, credentials, enrollment, migration, deployment, or cutover.
+- Do not seed platform-operator grants.
+- Critical OFQ-1 execution remains disabled.
+- No OAD-01 mapping is approved by this report.
