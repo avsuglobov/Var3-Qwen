@@ -17,6 +17,11 @@ import { getServerStore } from "@/lib/server/store";
 import { createDialogCsatRequest, listCsatRequests, resendConversationCsatRequest } from "@/lib/server/csat";
 import type { VkBlock } from "@/lib/integrations/types";
 
+vi.mock("@/lib/server/workspaces", async (importOriginal) => {
+  const { withApprovedPublicRouteFixture } = await import("./helpers/public-route-tenant-fixture");
+  return withApprovedPublicRouteFixture(importOriginal);
+});
+
 /**
  * Волна 5, Шаг 20: канал ВКонтакте — Callback API сообщества.
  *  — confirmation: строка подтверждения сервера plain text 200 OK; неверный секрет — 401;
@@ -30,6 +35,8 @@ import type { VkBlock } from "@/lib/integrations/types";
  *  — изоляция workspaceId: секреты и диалоги строго своего воркспейса.
  */
 
+let webhookWorkspaceId = "ws-vk-test";
+
 const VK: VkBlock = {
   groupId: "210345678",
   accessToken: "vk1.a.token",
@@ -41,11 +48,11 @@ const VK: VkBlock = {
 const json = (body: unknown, method = "PUT"): Request =>
   new Request("http://x/api/vk/config", { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 
-const vkPost = (body: unknown, workspaceId = "default"): Request =>
+const vkPost = (body: unknown, workspaceId = webhookWorkspaceId): Request =>
   new Request(`http://x/api/webhooks/vk/${workspaceId}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 
 /** POST маршрута вебхука с подстановкой params (как вызывает Next.js). */
-const hookPost = (req: Request, workspaceId = "default"): Promise<Response> => vkWebhookPost(req, { params: Promise.resolve({ workspaceId }) });
+const hookPost = (req: Request, workspaceId = webhookWorkspaceId): Promise<Response> => vkWebhookPost(req, { params: Promise.resolve({ workspaceId }) });
 
 /** Сборный fetch: api.vk.com методы + скачивание медиа + STT-провайдер; calls — список URL. */
 function routerFetch(routes: Array<{ match: RegExp; reply: (url: string, req: Request) => Response | Promise<Response> }>): typeof fetch & { calls: string[] } {
@@ -79,12 +86,14 @@ beforeEach(async () => {
   getServerStore().setFaults({ fail: false, latencyMs: 0 });
   await getServerStore().api.data.reset();
   writeCredentials({ version: 1, credentials: {} });
+  webhookWorkspaceId = (await createWorkspace("VK webhook fixture")).id;
+  await runWithWorkspace(webhookWorkspaceId, () => writeCredentials({ version: 1, credentials: {}, vk: VK } as never));
   vi.unstubAllGlobals();
 });
 
 describe("волна 5, шаг 20: протокол вебхука (confirmation / secret / дедуп)", () => {
   it("confirmation: строка подтверждения воркспейса — plain text 200 OK", async () => {
-    writeCredentials({ version: 1, credentials: {}, vk: VK } as never);
+    runWithWorkspace(webhookWorkspaceId, () => writeCredentials({ version: 1, credentials: {}, vk: VK } as never));
     const res = await hookPost(vkPost({ type: "confirmation", group_id: 210345678, secret: VK.secretKey }));
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toContain("text/plain");
@@ -92,7 +101,7 @@ describe("волна 5, шаг 20: протокол вебхука (confirmation
   });
 
   it("secretKey: неверный или отсутствующий секрет — 401 (timing-safe сравнение)", async () => {
-    writeCredentials({ version: 1, credentials: {}, vk: VK } as never);
+    runWithWorkspace(webhookWorkspaceId, () => writeCredentials({ version: 1, credentials: {}, vk: VK } as never));
     expect(vkSecretMatches(VK.secretKey, VK.secretKey)).toBe(true);
     expect(vkSecretMatches("not-the-secret", VK.secretKey)).toBe(false);
     expect(vkSecretMatches(null, VK.secretKey)).toBe(false);
@@ -103,7 +112,7 @@ describe("волна 5, шаг 20: протокол вебхука (confirmation
   });
 
   it("message_new: мгновенный «ok», сообщение уходит в диалоги в фоне; дедуп event_id не создаёт дубль", async () => {
-    writeCredentials({ version: 1, credentials: {}, vk: VK } as never);
+    runWithWorkspace(webhookWorkspaceId, () => writeCredentials({ version: 1, credentials: {}, vk: VK } as never));
     const fetchImpl = routerFetch([
       { match: /users\.get/, reply: () => Response.json({ response: [{ id: 100, first_name: "Анна", last_name: "Петрова" }] }) }
     ]);
@@ -112,10 +121,10 @@ describe("волна 5, шаг 20: протокол вебхука (confirmation
     expect(res.status).toBe(200);
     expect(await res.text()).toBe("ok");
     await vi.waitFor(async () => {
-      const conversations = await getServerStore().api.conversations.list();
+      const conversations = await runWithWorkspace(webhookWorkspaceId, () => getServerStore().api.conversations.list());
       expect(conversations).toHaveLength(1);
     }, { timeout: 3000, interval: 50 });
-    const conv = (await getServerStore().api.conversations.list())[0]!;
+    const conv = (await runWithWorkspace(webhookWorkspaceId, () => getServerStore().api.conversations.list()))[0]!;
     expect(conv.channel).toBe("vk");
     expect(conv.externalId).toBe(vkExternalId("210345678", "200000001"));
     expect(conv.contactName).toBe("Анна Петрова");
@@ -123,18 +132,18 @@ describe("волна 5, шаг 20: протокол вебхука (confirmation
     const retry = await hookPost(vkPost(messageNew()));
     expect(await retry.text()).toBe("ok");
     await new Promise((r) => setTimeout(r, 120));
-    expect((await getServerStore().api.conversations.list()).length).toBe(1);
-    expect((await getServerStore().api.leads.list())).toHaveLength(1);
+    expect((await runWithWorkspace(webhookWorkspaceId, () => getServerStore().api.conversations.list())).length).toBe(1);
+    expect((await runWithWorkspace(webhookWorkspaceId, () => getServerStore().api.leads.list()))).toHaveLength(1);
     // Ключ дедупа зафиксирован в блоке vk (последние 200)
-    const block = readCredentials().vk!;
+    const block = runWithWorkspace(webhookWorkspaceId, () => readCredentials()).vk!;
     expect(vkEventSeen(block, vkEventDedupKey(parseVkCallback(messageNew())!))).toBe(true);
     expect(block.seenEvents).toContain("210345678:evt-1");
     expect(vkRememberEvent(block, "210345678:evt-x").seenEvents).toContain("210345678:evt-x");
   });
 
   it("не-JSON и другие типы событий: не-JSON — 400, wall_post — молча «ok»", async () => {
-    writeCredentials({ version: 1, credentials: {}, vk: VK } as never);
-    const bad = new Request("http://x/api/webhooks/vk/default", { method: "POST", body: "not json" });
+    runWithWorkspace(webhookWorkspaceId, () => writeCredentials({ version: 1, credentials: {}, vk: VK } as never));
+    const bad = new Request("http://x/api/webhooks/vk/" + webhookWorkspaceId, { method: "POST", body: "not json" });
     expect((await hookPost(bad)).status).toBe(400);
     const wall = await hookPost(vkPost({ type: "wall_post", group_id: 210345678, event_id: "evt-9", secret: VK.secretKey, object: {} }));
     expect(await wall.text()).toBe("ok");
@@ -143,7 +152,7 @@ describe("волна 5, шаг 20: протокол вебхука (confirmation
 
 describe("волна 5, шаг 20: message_new — мультимодальность и STT", () => {
   it("фото: выбирается максимальный размер из sizes и передаётся в диалог (вложение с данными)", async () => {
-    writeCredentials({ version: 1, credentials: {}, vk: VK } as never);
+    runWithWorkspace(webhookWorkspaceId, () => writeCredentials({ version: 1, credentials: {}, vk: VK } as never));
     const bytes = Buffer.from("fake-jpeg-bytes");
     const fetchImpl = routerFetch([
       { match: /users\.get/, reply: () => Response.json({ response: [{ id: 100, first_name: "Анна", last_name: "Петрова" }] }) },
@@ -179,7 +188,7 @@ describe("волна 5, шаг 20: message_new — мультимодально�
     );
     expect(outcome.ingested).not.toBeNull();
     expect(vkLargestPhotoSize([{ width: 1, height: 1 }, { width: 2560, height: 1707 }])?.width).toBe(2560);
-    const conv = (await getServerStore().api.conversations.list())[0]!;
+    const conv = (await runWithWorkspace(webhookWorkspaceId, () => getServerStore().api.conversations.list()))[0]!;
     expect(conv.messages[0]?.text).toBe("📷 [Фото без текста]");
     const attachment = conv.messages[0]?.attachments?.[0];
     expect(attachment?.mime).toBe("image/jpeg");
@@ -214,7 +223,7 @@ describe("волна 5, шаг 20: message_new — мультимодально�
       )!
     );
     expect(outcome.ingested).not.toBeNull();
-    const conv = (await getServerStore().api.conversations.list())[0]!;
+    const conv = (await runWithWorkspace(webhookWorkspaceId, () => getServerStore().api.conversations.list()))[0]!;
     expect(conv.messages[0]?.text).toBe("🎤 [Голосовое]: Подскажите график работы");
     expect(fetchImpl.calls.some((u) => u.includes("stt.example/v1/audio/transcriptions"))).toBe(true);
     expect(fetchImpl.calls.some((u) => u.includes("voice-download"))).toBe(true);
@@ -242,14 +251,14 @@ describe("волна 5, шаг 20: message_new — мультимодально�
       )!
     );
     expect(outcome.ingested).not.toBeNull();
-    const conv = (await getServerStore().api.conversations.list())[0]!;
+    const conv = (await runWithWorkspace(webhookWorkspaceId, () => getServerStore().api.conversations.list()))[0]!;
     expect(conv.messages[0]?.text).toContain("🎤 [Голосовое]: не распознано");
     expect(fetchImpl.calls.some((u) => u.includes("voice-download"))).toBe(false);
     expect(fetchImpl.calls.some((u) => u.includes("stt.example"))).toBe(false);
   });
 
   it("users.get кэшируется в метаданных блока vk: два сообщения — один вызов API имён", async () => {
-    writeCredentials({ version: 1, credentials: {}, vk: VK } as never);
+    runWithWorkspace(webhookWorkspaceId, () => writeCredentials({ version: 1, credentials: {}, vk: VK } as never));
     const fetchImpl = routerFetch([
       { match: /users\.get/, reply: () => Response.json({ response: [{ id: 100, first_name: "Анна", last_name: "Петрова" }] }) }
     ]);
@@ -257,7 +266,7 @@ describe("волна 5, шаг 20: message_new — мультимодально�
     await handleVkCallback(parseVkCallback(messageNew({ object: { message: { id: 105, conversation_message_id: 59, date: 1765500000, peer_id: 200000001, from_id: 100, text: "первое", attachments: [] } } }))!);
     await handleVkCallback(parseVkCallback(messageNew({ event_id: "evt-2", object: { message: { id: 106, conversation_message_id: 60, date: 1765500001, peer_id: 200000001, from_id: 100, text: "второе", attachments: [] } } }))!);
     await vi.waitFor(async () => {
-      expect((await getServerStore().api.conversations.list())[0]?.messages.length).toBeGreaterThanOrEqual(2);
+      expect((await runWithWorkspace(webhookWorkspaceId, () => getServerStore().api.conversations.list()))[0]?.messages.length).toBeGreaterThanOrEqual(2);
     }, { timeout: 3000, interval: 50 });
     expect(fetchImpl.calls.filter((u) => u.includes("users.get"))).toHaveLength(1);
     expect(readCredentials().vk?.userCache?.["100"]).toBe("Анна Петрова");
@@ -278,7 +287,7 @@ describe("волна 5, шаг 20: исходящие и CSAT", () => {
   });
 
   it("закрытие VK-диалога → CSAT-заявка с inline-клавиатурой (callback 1–5); message_event фиксирует оценку", async () => {
-    writeCredentials({ version: 1, credentials: {}, vk: VK } as never);
+    runWithWorkspace(webhookWorkspaceId, () => writeCredentials({ version: 1, credentials: {}, vk: VK } as never));
     const store = getServerStore().api;
     const lead = await store.leads.create({ id: "LD-VK-1", name: "Анна Петрова", channel: "vk", stageId: "new", funnelId: "fn-sales", agentId: "ag-sales", value: null, lastActivity: "12:00", note: "", events: [] });
     const conversation = await store.conversations.create({
@@ -316,7 +325,7 @@ describe("волна 5, шаг 20: исходящие и CSAT", () => {
   });
 
   it("повторный запрос оценки VK-диалога: клавиатура отправляется заново, кулдаун и 409 работают", async () => {
-    writeCredentials({ version: 1, credentials: {}, vk: VK } as never);
+    runWithWorkspace(webhookWorkspaceId, () => writeCredentials({ version: 1, credentials: {}, vk: VK } as never));
     const store = getServerStore().api;
     const conversation = await store.conversations.create({
       id: "conv-vk-2",
