@@ -233,3 +233,28 @@ The handlers now enforce the active session Workspace as the resource boundary:
 Route tests cover listing, cross-Workspace mutation denial, and self-owned creation. This is a compatibility-store hardening, not a credential migration: legacy unbound keys remain inaccessible to Tenant-scoped management until explicitly reviewed and bound through an approved process.
 
 No UI/design files were changed. No production or staging credentials were accessed or modified.
+
+
+### 8.10 Independent runtime audit reconciliation — AUDIT-005/AUDIT-006 (2026-12-22)
+
+The independent runtime audit PR #125 tested main at 16d9470c, using the file driver. It did not execute PostgreSQL runtime isolation or the W-3.1 saas/* branch. Its results are evidence about the tested main snapshot, not an acceptance result for this branch.
+
+- **AUDIT-005 (default namespace):** W-3.1's current guardApi() rejects an authenticated session with no explicit valid workspaceId (403) before entering any storage context. It then requires the durable Tenant resolver; missing membership, missing/unapproved mapping, or inactive Tenant is denied. A regression test now covers a logged-in session with no Workspace and asserts denial instead of default access.
+- **AUDIT-006 (cold membership cache):** W-3.1's protected guard already uses the durable PostgreSQL resolver rather than the legacy membership cache. A remaining secondary-role read was found: sessionRole() and apiContextOf() could still fall back to the global account role after a protected route had been authorized. They now read the effective role only from the current request's ALS context, which guardApi() populates after durable authorization. No cache miss can promote a Workspace viewer to the global account role. A test sets the global account role to admin while the durable resolver returns viewer and verifies the effective ALS role remains viewer.
+- **AUDIT-001 (user credential material):** GET/POST /api/auth/users now serialize an explicit public DTO containing only id, login, role, and createdAt. Tests assert that password hashes, salts, and backup-code hashes are absent from both list and create responses.
+
+These are source changes and targeted tests on the W-3.1 branch; their CI status is pending until workflows for the resulting exact branch HEAD complete. The audit's original AUDIT-005/006 results remain historically valid for its tested main SHA and must not be relabelled as defects reproduced on the W-3.1 HEAD.
+
+### 8.11 Public resource-token isolation — fail-closed mapping (2026-12-22)
+
+The public-resource path was part of the W-3.1 authorization surface and previously had an unsafe fallback: missing token-to-Workspace mapping caused webhook, widget, rating, and payment handlers to execute in the shared default context.
+
+The resolver and its callers have now been tightened:
+
+- publicRouteWorkspace() is PostgreSQL-only and returns a Workspace only when the token mapping exists, the Workspace ID is valid and non-default, saas_tenant_workspaces.mapping_state = approved, and the owning saas_tenants.status = active.
+- File/SQLite mode, absent/stale/malformed mapping, pending review, default mapping, or inactive Tenant returns no Workspace. Database errors propagate; they are not converted into a default fallback.
+- Public webhook, widget, widget-rating, CSAT-rating, payment-start, payment-claim, payment-page, and widget-page call sites now reject a missing resolver result before reading or mutating Workspace data. Successful requests execute only inside the resolved Workspace context.
+- Resource-token handlers still perform their own token/secret validation. Tenant membership is not required for an external visitor; the approved mapping and active Tenant establish the data boundary, while the resource token remains the external credential.
+- Existing default public resources are intentionally not grandfathered into customer data access. They remain unavailable until an owner-approved mapping exists; no mapping has been approved or migrated by this change.
+
+This is a fail-closed code change, not proof of PostgreSQL runtime behavior. Required follow-up evidence: unit/integration tests for missing, default, pending, approved-active, suspended, malformed and database-unavailable cases, plus PG16/PG17 runtime execution against a non-production disposable database. No staging/production action is authorized.
