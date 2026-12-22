@@ -6,7 +6,7 @@
 - PR: [#123](https://github.com/avsuglobov/Var3-Qwen/pull/123)
 - Branch: `saas/w3-1-tenant-control-plane`
 - Reviewed HEAD: `b7a5938dce8c5d2c6a2b1ff18b8d4310148bbac8`
-- PR state at review: open, Draft, not merged; GitHub reports mergeable.
+- PR state at source review: open, Draft, not merged; GitHub then reported mergeable. After the audit artifacts were committed, latest PR HEAD is `7eb135eaa6af4c8f66ab5b2f3926ae56ad8234e3`; GitHub currently reports `mergeable: false`. Compare against `main` reports `diverged`, 225 commits ahead and 37 behind. Resolve/review the base-branch divergence before acceptance; no rebase or merge was performed.
 - No staging/production database, credentials, tenant enrollment, migration cutover, or deployment was accessed or performed.
 
 This is a source-level and CI-evidence review, not an independent production security certification.
