@@ -2,7 +2,7 @@ import { limit } from "@/lib/rate-limit";
 import { ipOf } from "@/lib/server/auth";
 import { BOOKING_DAYS_AHEAD, bookingDates, executeBooking, freeSlotsForDate } from "@/lib/server/booking";
 import { getServerStore, errorResponse, readJsonBody } from "@/lib/server/store";
-import { workspaceBySlug } from "@/lib/server/workspaces";
+import { resolveMappedTenantWorkspace, workspaceBySlug } from "@/lib/server/workspaces";
 import { runWithWorkspace } from "@/lib/server/workspaces/context";
 
 type Ctx = { params: Promise<{ slug: string }> };
@@ -28,13 +28,15 @@ export async function GET(req: Request, ctx: Ctx): Promise<Response> {
     return Response.json({ code: "rate_limit", message: "Слишком много запросов — повторите позже" }, { status: 429, headers: { "Retry-After": String(Math.max(1, Math.ceil(quota.retryAfterMs / 1000))) } });
   }
   const workspace = await workspaceBySlug(slug);
-  if (!workspace && slug !== "default") return slugNotFound();
+  if (!workspace || slug === "default") return slugNotFound();
+  const mappedWorkspaceId = await resolveMappedTenantWorkspace(workspace.id);
+  if (!mappedWorkspaceId) return slugNotFound();
   const run = async (): Promise<Response> => {
     const events = await getServerStore().api.calendarEvents.list();
     const dates = bookingDates(new Date(), BOOKING_DAYS_AHEAD).map((date) => ({ date, slots: freeSlotsForDate(date, events) }));
     return Response.json({ workspace: workspace?.name ?? null, days: BOOKING_DAYS_AHEAD, dates }, { headers: { "Cache-Control": "no-store" } });
   };
-  return workspace ? runWithWorkspace(workspace.id, run) : run();
+  return runWithWorkspace(mappedWorkspaceId, run);
 }
 
 export async function POST(req: Request, ctx: Ctx): Promise<Response> {
