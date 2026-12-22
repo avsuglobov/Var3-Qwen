@@ -12,7 +12,7 @@ import { POST as paymentsTestPost } from "@/app/api/billing/payments/test/route"
 import { POST as payStartPost } from "@/app/api/pay/[token]/start/route";
 import { POST as paymentsHookPost } from "@/app/api/hook/payments/[workspaceId]/route";
 import { createSession, SESSION_COOKIE, verifySecret } from "@/lib/server/auth";
-import { readAuthBlock, writeCredentials, readCredentials } from "@/lib/server/secrets";
+import { readAuthBlock, writeAuthBlock, writeCredentials, readCredentials } from "@/lib/server/secrets";
 import { readPaymentsBlock } from "@/lib/server/billing/yookassa";
 import { readAuditEntries, resetAuditLogForTests } from "@/lib/server/audit-log";
 import { getServerStore } from "@/lib/server/store";
@@ -34,6 +34,9 @@ import { read } from "./helpers";
  * 3) support-chat: честный блок в «Справке» (без бейджа «В разработке»).
  * Вся сеть — подставной fetch; база — file-драйвер во временной папке.
  */
+
+const STEP15_TEST_WORKSPACE = "ws-step15-test";
+const STEP15_TEST_TENANT = "tenant-step15-test";
 
 let dir = "";
 let seq = 0;
