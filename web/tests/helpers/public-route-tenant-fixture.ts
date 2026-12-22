@@ -9,7 +9,7 @@
  * or missing route registrations. Approval-state behavior itself is tested against
  * resolvePublicRouteTenantWorkspace() in tenant-context.test.ts.
  */
-export async function withApprovedPublicRouteFixture(importOriginal: () => Promise<any>) {
+export async function withApprovedPublicRouteFixture<T extends object>(importOriginal: () => Promise<T>) {
   const actual = await importOriginal();
   return {
     ...actual,
