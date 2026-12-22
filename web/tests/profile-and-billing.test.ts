@@ -16,7 +16,7 @@ import { readAuthBlock, writeCredentials, readCredentials } from "@/lib/server/s
 import { readPaymentsBlock } from "@/lib/server/billing/yookassa";
 import { readAuditEntries, resetAuditLogForTests } from "@/lib/server/audit-log";
 import { getServerStore } from "@/lib/server/store";
-import { runWithWorkspace } from "@/lib/server/workspaces/context";
+import { enterWorkspaceContext, runWithWorkspace } from "@/lib/server/workspaces/context";
 import { createWorkspace } from "@/lib/server/workspaces";
 import { read } from "./helpers";
 
@@ -45,6 +45,12 @@ beforeEach(async () => {
   process.env.AIWS_DB_DRIVER = "file";
   delete (globalThis as unknown as { __aiwsServerStore?: unknown }).__aiwsServerStore;
   getServerStore().setFaults({ fail: false, latencyMs: 0 });
+  enterWorkspaceContext(STEP15_TEST_WORKSPACE, {
+    userId: "bootstrap-admin",
+    role: "admin",
+    tenantId: STEP15_TEST_TENANT,
+    tenantRole: "tenant_admin"
+  });
   await getServerStore().api.data.reset();
   writeCredentials({ version: 1, credentials: {} });
   resetAuditLogForTests();
@@ -70,7 +76,18 @@ const cookieOf = (res: Response): string => (res.headers.get("set-cookie") ?? ""
 async function seedAdmin(login = "admin", password = "Password123"): Promise<string> {
   const res = await bootstrapRoute(req("/api/auth/bootstrap", "POST", { login, password, password2: password }));
   expect(res.status).toBe(200);
-  return cookieOf(res);
+  const cookie = cookieOf(res);
+  const token = cookie.startsWith("aiws_session=") ? cookie.slice("aiws_session=".length) : "";
+  const auth = readAuthBlock();
+  if (auth && token) {
+    writeAuthBlock({
+      ...auth,
+      sessions: auth.sessions.map((session) =>
+        session.token === token ? { ...session, workspaceId: STEP15_TEST_WORKSPACE } : session
+      )
+    });
+  }
+  return cookie;
 }
 
 /** ЮKassa-стаб: маршрут → JSON-ответ (создание и чтение платежей). */
