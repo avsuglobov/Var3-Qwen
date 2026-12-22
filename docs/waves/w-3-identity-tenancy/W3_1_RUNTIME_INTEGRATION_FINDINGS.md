@@ -213,3 +213,23 @@ The check requires an active row in `saas_platform_operator_grants` and takes a 
 Tests were updated to cover denied ungranted actors and the operator-grant query within each mutation transaction. These tests are present on the latest branch head, but their CI result must be observed before treating the hardening as validated.
 
 This change does not approve any Workspace mapping, seed operator grants, enable customer enrollment, or authorize staging/production migration or cutover.
+
+
+
+### 8.9 API-key control-plane isolation hardening (2026-12-22)
+
+Review of the global compatibility credential store found that Tenant Admin API-key management was guarded by the active Tenant context, but the handlers did not scope the credential records themselves:
+
+- `GET /api/api-keys` returned metadata for every API key in the global `secrets.json` block, including keys bound to other Workspaces/Tenants.
+- `PATCH /api/api-keys/[id]` and `DELETE /api/api-keys/[id]` looked up keys globally by ID, allowing an administrator in one Workspace to disable or delete a credential belonging to another Workspace.
+- `POST /api/api-keys` accepted an arbitrary `userId`, allowing a Tenant Admin to mint a credential that impersonated another user identity.
+
+The handlers now enforce the active session Workspace as the resource boundary:
+
+- Listing returns only keys whose explicit `workspaceId` equals the active Workspace; unbound/legacy keys are not exposed through Tenant-scoped management.
+- Enable/disable and delete require both key ID and active Workspace to match. A cross-Workspace key is returned as not found to avoid resource enumeration.
+- Key creation is self-owned only. Supplying another `userId` is rejected; delegated issuance is deferred until a separate consent/grant model exists.
+
+Route tests cover listing, cross-Workspace mutation denial, and self-owned creation. This is a compatibility-store hardening, not a credential migration: legacy unbound keys remain inaccessible to Tenant-scoped management until explicitly reviewed and bound through an approved process.
+
+No UI/design files were changed. No production or staging credentials were accessed or modified.
