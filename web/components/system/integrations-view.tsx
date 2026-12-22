@@ -127,7 +127,7 @@ export function IntegrationsView({ initialTab }: { initialTab?: IntegrationsTab 
 
   if (integrationsQ.isPending || profileQ.isPending) {
     return (
-      <div className="min-w-0 space-y-6" aria-busy="true" aria-label="Загрузка интеграций">
+      <div className="min-w-0 max-w-full space-y-6" aria-busy="true" aria-label="Загрузка интеграций">
         <Header />
         <div className="grid min-w-0 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <Skeleton className="h-36" />
@@ -141,7 +141,7 @@ export function IntegrationsView({ initialTab }: { initialTab?: IntegrationsTab 
   if (integrationsQ.isError || profileQ.isError) {
     const err = integrationsQ.isError ? integrationsQ.error : profileQ.isError ? profileQ.error : null;
     return (
-      <div className="min-w-0 space-y-6">
+      <div className="min-w-0 max-w-full space-y-6">
         <Header />
         <ErrorState message={err?.message ?? "Ошибка загрузки"} onRetry={() => { void integrationsQ.refetch(); void profileQ.refetch(); }} />
       </div>
@@ -167,16 +167,16 @@ export function IntegrationsView({ initialTab }: { initialTab?: IntegrationsTab 
   };
 
   return (
-    <div className="min-w-0 space-y-6">
+    <div className="min-w-0 max-w-full space-y-6">
       <Header onRequest={() => setFeedback("Запрос интеграции отправлен (демо)")} />
 
       {/* UX-правка: панель вкладок-фильтров под заголовком — тот же стиль подчёркивания, что
           у вкладок «Настроек»; на узкой ширине — горизонтальный скролл. Активная вкладка
           сохраняется в URL (?tab=) — прямые ссылки работают. */}
       <nav data-testid="integrations-tabs" aria-label="Группы интеграций" className="min-w-0 border-b border-border">
-        <ul className="flex items-center gap-1 overflow-x-auto">
+        <ul className="flex w-full min-w-0 max-w-full items-center gap-1 overflow-x-auto">
           {INTEGRATIONS_TABS.map((t) => (
-            <li key={t.id}>
+            <li key={t.id} className="shrink-0">
               <button
                 type="button"
                 aria-pressed={tab === t.id}
@@ -229,7 +229,7 @@ export function IntegrationsView({ initialTab }: { initialTab?: IntegrationsTab 
       <details className="min-w-0 rounded-card bg-muted" data-testid="integrations-soon">
         <summary className="flex cursor-pointer select-none flex-wrap items-center gap-2 px-5 py-3 text-[13px] font-medium">
           Скоро
-          <span className="min-w-0 text-muted-foreground">
+          <span className="min-w-0 break-words text-muted-foreground">
             {effective.filter((it) => !it.available && !managedElsewhere(it.id) && matchesGroup(tab, groupOfReference(it.id))).map((it) => it.name).join(" · ")}
           </span>
         </summary>
@@ -388,21 +388,21 @@ function Wave5AnchorCard({ anchor, onSetup }: { anchor: IntegrationAnchor; onSet
   const Icon = INTEGRATION_ICON[anchor.icon] ?? Plug;
   const configured = statusQ.data !== undefined ? anchorConfigured(anchor.key, statusQ.data) : false;
   return (
-    <Card soft className="h-full" data-testid="integrations-anchor-card" data-int={anchor.key}>
-      <CardContent className="flex h-full flex-col gap-3">
-        <div className="flex min-w-0 items-start gap-3">
+    <Card soft className="h-full min-w-0 max-w-full" data-testid="integrations-anchor-card" data-int={anchor.key}>
+      <CardContent className="flex h-full min-w-0 max-w-full flex-col gap-3">
+        <div className="flex min-w-0 max-w-full items-start gap-3">
           <span className="flex size-9 shrink-0 items-center justify-center rounded-sm bg-card" aria-hidden>
             <Icon className="size-4 text-muted-foreground" />
           </span>
           <div className="min-w-0 flex-1">
             <h2 className="truncate text-[14px] font-semibold">{anchor.name}</h2>
-            <Badge variant="outline" className="mt-1 text-xs" data-testid="integrations-anchor-status">
+            <Badge variant="outline" className="mt-1 max-w-full flex-wrap whitespace-normal break-words text-xs" data-testid="integrations-anchor-status">
               <span className={cn("size-1.5 rounded-full", configured ? "bg-status" : "bg-muted-foreground")} aria-hidden />
               {statusQ.isPending ? "Проверка…" : configured ? "Подключено" : "Не настроено"}
             </Badge>
           </div>
         </div>
-        <p className="min-h-[34px] text-[13px] text-muted-foreground">{anchor.desc}</p>
+        <p className="min-h-[34px] min-w-0 max-w-full break-words text-[13px] text-muted-foreground">{anchor.desc}</p>
         <div className="mt-auto flex min-w-0 items-center justify-end border-t border-border pt-3">
           <Button variant="secondary" size="sm" onClick={onSetup} data-testid="integrations-anchor-open" data-int={anchor.key}>
             Настроить
@@ -546,22 +546,22 @@ function IntegrationCard({
   const managed = managedElsewhere(item.id);
   const tone = cardStatusTone(item, status);
   return (
-    <Card soft className="h-full" data-testid="integrations-card" data-int={item.id}>
-      <CardContent className="flex h-full flex-col gap-3">
-        <div className="flex min-w-0 items-start gap-3">
+    <Card soft className="h-full min-w-0 max-w-full" data-testid="integrations-card" data-int={item.id}>
+      <CardContent className="flex h-full min-w-0 max-w-full flex-col gap-3">
+        <div className="flex min-w-0 max-w-full items-start gap-3">
           <span className="flex size-9 shrink-0 items-center justify-center rounded-sm bg-card" aria-hidden>
             <Icon className="size-4 text-muted-foreground" />
           </span>
           <div className="min-w-0 flex-1">
             <h2 className="truncate text-[14px] font-semibold">{item.name}</h2>
             {/* Единый статус: одно слово + точка (цвет — не единственный носитель). */}
-            <Badge variant="outline" className="mt-1 text-xs" data-testid="integrations-status">
+            <Badge variant="outline" className="mt-1 max-w-full flex-wrap whitespace-normal break-words text-xs" data-testid="integrations-status">
               <span className={cn("size-1.5 rounded-full", tone === "status" ? "bg-status" : tone === "critical" ? "bg-critical" : "bg-muted-foreground")} aria-hidden />
               {cardStatusText(item, status)}
             </Badge>
           </div>
         </div>
-        <p className="min-h-[34px] text-[13px] text-muted-foreground">{item.desc}</p>
+        <p className="min-h-[34px] min-w-0 max-w-full break-words text-[13px] text-muted-foreground">{item.desc}</p>
         {/* П.3.1 этапа 12: кнопки не противоречат статусу. «Не подключено» — только
             «Настроить» и «Ключи» (ввод ключей; сохранение ключей подключает интеграцию),
             без «Отключить», без прогонов и без включённой автосинхронизации;
@@ -641,6 +641,7 @@ function Header({ onRequest }: { onRequest?: () => void }) {
     <PageHeader
       title="Каналы и интеграции"
       description="Подключение внешних сервисов и каналов"
+      actionsBelow
       actions={
         onRequest ? (
           <Button onClick={onRequest} data-testid="integrations-request">
