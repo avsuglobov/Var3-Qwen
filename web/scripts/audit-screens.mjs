@@ -45,6 +45,7 @@ let server = null, serverLog = [], serverExit = null, lastReadyStatus = null;
    production-сервера аудита; то же значение, что E2E_MASTER_KEY в e2e/lib/harness.mjs). */
 const AUDIT_MASTER_KEY = "a".repeat(64);
 function startServer({ setupCode = false } = {}) {
+  serverLog = [];
   serverExit = null;
   lastReadyStatus = null;
   const env = { ...process.env, NEXT_TELEMETRY_DISABLED: "1", PORT: String(PORT), AIWS_DEBUG: "1", AIWS_MASTER_KEY: AUDIT_MASTER_KEY };
