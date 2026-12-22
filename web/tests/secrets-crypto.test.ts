@@ -24,7 +24,6 @@ import { POST as wsBackupsPost } from "@/app/api/backups/workspace/route";
 import { POST as bootstrapRoute } from "@/app/api/auth/bootstrap/route";
 import { POST as loginRoute } from "@/app/api/auth/login/route";
 import { POST as usersCreateRoute } from "@/app/api/auth/users/route";
-import { POST as wsCreateRoute } from "@/app/api/workspaces/route";
 import { POST as wsSwitchRoute } from "@/app/api/workspaces/switch/route";
 
 /* Промпт 1.1, Шаг 2/3 — шифрование файлов секретов и изоляция копий. Проверяются:
@@ -368,8 +367,10 @@ describe("изоляция воркспейсов: экспорт и копии 
     const tenantLogin = await loginRoute(post("/api/auth/login", { login: "tenant1", password: "Password123" }));
     const tenant = cookieOf(tenantLogin);
 
-    // Workspace A создаёт админ (переключение сессии), workspace B — арендатор (админ B, глобально manager).
-    const wsA = ((await (await wsCreateRoute(post("/api/workspaces", { name: "Компания А" }, admin))).json()) as { workspace: { id: string } }).workspace;
+    // Тестовая фикстура создаёт Workspace напрямую: публичный POST /api/workspaces
+    // fail-closed, пока нет атомарного Tenant provisioning (Workspace + mapping + audit).
+    const adminId = readAuthBlock()!.users[0]!.id;
+    const wsA = await createWorkspace("Компания А", { userId: adminId, role: "admin" });
     tenantTestState.approvedWorkspaces.add(wsA.id);
     const switched = await wsSwitchRoute(post("/api/workspaces/switch", { workspaceId: wsA.id }, admin));
     expect(switched.status).toBe(200);
