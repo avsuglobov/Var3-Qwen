@@ -1,8 +1,8 @@
 /* security-r4b.check.mjs — R4B, блок 1 (часть B): токены страниц оплаты, заголовки /pay
    и rate limit публичной отметки оплаты. Поднимает собственный сервер на чистом .data
    в открытом режиме (блока auth нет — guardApi пропускает запросы, как в e2e-наборах).
-   Проверки: счёт выдаётся с payToken (43 символа base64url); /pay/<токен> отдаёт страницу
-   счёта; /pay/<старый-id> и токен неверного формата — «Счёт не найден»; заголовки
+   Проверки: счёт в default выдаётся с payToken (43 символа base64url), но /pay/<токен>
+   не раскрывает его без approved Tenant mapping; старый id и неверный токен не находятся; заголовки
    X-Robots-Tag: noindex и Cache-Control: no-store на /pay; 31-й claim за минуту — 429
    с Retry-After. Запуск: npm run build && npm run e2e:security-r4b */
 import { rmSync, mkdtempSync } from "node:fs";
