@@ -1,0 +1,27 @@
+  ok   GET коллекции: 200, массив демо-лидов
+  ok   неизвестная коллекция: 404 not_found
+  ok   GET записи: 200; отсутствующей — 404
+  ok   POST: 201 и запись в списке
+  FAIL повторный POST того же id: 409 duplicate
+  ok   PUT: 200, имя обновлено
+  FAIL PUT битым патчем: 400 validation
+  ok   DELETE: 204, затем 404
+  ok   batch: 201, оба лида созданы одним запросом
+  ok   batch не для лидов: 400
+  ok   batch без массива items: 400
+  ok   complete: 201, сертификат cert-2 с оценкой
+  ok   курс crs-1 после complete: «Завершён»
+  FAIL complete несуществующего курса: 404
+  ok   company-profile GET: объект с name
+  ok   company-profile PUT: патч применяется
+  ok   справочники: channels массив, quizzes {pass, quizzes}
+  ok   неизвестный справочник: 404
+  ok   export: снимок version:1 с коллекциями
+  ok   import: перечисленные коллекции заменены, отчёт {imported, dropped}
+  FAIL import битого JSON: 422 invalid_import
+  ok   reset: демо-лиды возвращаются
+  FAIL debug GET: сбои выключены
+ошибка прогона: Error: api/debug → 404
+    at setFaults (file:///home/z/my-project/workspace/repo/web/e2e/lib/harness.mjs:69:22)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async main (file:///home/z/my-project/workspace/repo/web/e2e/api.check.mjs:73:5)
