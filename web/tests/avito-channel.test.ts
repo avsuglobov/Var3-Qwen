@@ -18,6 +18,11 @@ import { getServerStore } from "@/lib/server/store";
 import { createDialogCsatRequest, listCsatRequests } from "@/lib/server/csat";
 import type { AvitoBlock } from "@/lib/integrations/types";
 
+vi.mock("@/lib/server/workspaces", async (importOriginal) => {
+  const { withApprovedPublicRouteFixture } = await import("./helpers/public-route-tenant-fixture");
+  return withApprovedPublicRouteFixture(importOriginal);
+});
+
 /**
  * Волна 5, Шаг 21: канал Авито Мессенджер — Avito API.
  *  — OAuth2 client_credentials: кэш токена в блоке avito, обновление за 5 минут до expires_in;

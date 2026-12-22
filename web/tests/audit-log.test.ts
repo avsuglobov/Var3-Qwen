@@ -22,7 +22,7 @@ vi.mock("@/lib/server/tenant-context-store", () => ({
       workspaceRole: "admin"
     };
   }),
-  hasRuntimePlatformOperatorGrant: vi.fn(async () => false)
+  hasRuntimePlatformOperatorGrant: vi.fn(async (userId: string) => userId === "u-admin")
 }));
 import { runWithWorkspace } from "@/lib/server/workspaces/context";
 import { GET as auditGet } from "@/app/api/audit-log/route";
