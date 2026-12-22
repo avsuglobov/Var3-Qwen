@@ -119,6 +119,49 @@ describe("W-3.1 runtime Tenant authorization guards", () => {
     expect(tenantStore.resolveRuntimeTenantRequestContext).toHaveBeenCalledWith(auth.users[0].id, "ws-client-1");
   });
 
+  it("installs the durable Tenant context for a valid explicitly bound API key", async () => {
+    const raw = generateApiKey();
+    const auth = readAuthBlock()!;
+    writeAuthBlock({
+      ...auth,
+      apiKeys: [{
+        id: "key-valid",
+        name: "integration",
+        userId: auth.users[0].id,
+        keyHash: hashApiKey(raw),
+        prefix: raw.slice(0, 9),
+        createdAt: Date.now(),
+        enabled: true,
+        workspaceId: "ws-client-1"
+      }]
+    });
+    tenantStore.resolveRuntimeTenantRequestContext.mockResolvedValue({
+      userId: auth.users[0].id,
+      tenantId: "00000000-0000-4000-8000-000000000001",
+      workspaceId: "ws-client-1",
+      tenantRole: "tenant_admin",
+      workspaceRole: "admin"
+    });
+    const result = await guardV1(new Request("http://localhost/api/v1/leads", {
+      headers: { "x-api-key": raw }
+    }), "/api/v1/leads");
+    expect(result).not.toBeInstanceOf(Response);
+    expect(result).toMatchObject({
+      userId: auth.users[0].id,
+      workspaceId: "ws-client-1",
+      tenantId: "00000000-0000-4000-8000-000000000001",
+      tenantRole: "tenant_admin",
+      role: "admin"
+    });
+    expect(workspaceContext()).toMatchObject({
+      workspaceId: "ws-client-1",
+      tenantId: "00000000-0000-4000-8000-000000000001",
+      tenantRole: "tenant_admin",
+      role: "admin"
+    });
+    expect(tenantStore.resolveRuntimeTenantRequestContext).toHaveBeenCalledWith(auth.users[0].id, "ws-client-1");
+  });
+
   it("never falls back to the owner's first Workspace or shared default for an unbound API key", async () => {
     const raw = generateApiKey();
     const auth = readAuthBlock()!;
