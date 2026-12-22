@@ -1,0 +1,74 @@
+=== VERDICTS (same-user, two workspaces) ===
+PASS  switch A sets context to ws-A
+PASS  task created and visible in A
+PASS  create B does not reset active (was ws-a0db552b-4c8)
+PASS  switch B sets context to ws-B
+PASS  IDOR B->A GET blocked (404 expected, got 404)
+PASS  B task list does not leak A task
+PASS  IDOR B->A PUT blocked (404 expected, got 404)
+PASS  A task not tampered (title=TenantA-Secret-Task)
+=== EVIDENCE ===
+{
+  "bootstrap": {
+    "status": 200,
+    "ok": true
+  },
+  "ws_list1": {
+    "activeWorkspaceId": "default",
+    "wsA": "ws-a0db552b-4c8",
+    "count": 1
+  },
+  "switch_a": {
+    "status": 200,
+    "active": "ws-a0db552b-4c8"
+  },
+  "ws_list_after_switch": {
+    "activeWorkspaceId": "ws-a0db552b-4c8"
+  },
+  "task_created": {
+    "status": 201,
+    "id": "t-1797935444398"
+  },
+  "tasks_in_A": {
+    "count": 1,
+    "has": true
+  },
+  "ws_create_b": {
+    "status": 201,
+    "wsB": "ws-4ac558a1-129"
+  },
+  "ws_list_after_create_b": {
+    "activeWorkspaceId": "ws-a0db552b-4c8",
+    "count": 2
+  },
+  "switch_b": {
+    "status": 200,
+    "active": "ws-4ac558a1-129"
+  },
+  "ws_list_after_switch_b": {
+    "activeWorkspaceId": "ws-4ac558a1-129"
+  },
+  "IDOR_B_get_task": {
+    "status": 404,
+    "body": {
+      "code": "not_found",
+      "message": "Запись t-1797935444398 не найдена"
+    }
+  },
+  "tasks_in_B": {
+    "count": 0,
+    "leaked": false
+  },
+  "IDOR_B_put_task": {
+    "status": 404,
+    "body": {
+      "code": "not_found",
+      "message": "Запись t-1797935444398 не найдена"
+    }
+  },
+  "A_task_integrity": {
+    "status": 200,
+    "title": "TenantA-Secret-Task",
+    "hacked": false
+  }
+}

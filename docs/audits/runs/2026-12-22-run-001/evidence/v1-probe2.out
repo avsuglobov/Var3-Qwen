@@ -1,0 +1,7 @@
+full key prefix: aiws_fcac
+v1 POST task with key: 201 {"id":"TK-1","title":"v1-key-write","done":false,"priority":"low","due":null,"assignee":null,"tag":"api"}
+v1 GET tasks with key: 200 {"items":[{"id":"TK-1","title":"v1-key-write","done":false,"priority":"low","due":null,"assignee":null,"tag":"api"}]}
+v1 bad key: 401
+v1 audit: 200 [{"time":1797933584505,"keyPrefix":"aiws_ffff","route":"/api/v1/tasks","method":"GET","status":401},{"time":1797933584499,"keyPrefix":"aiws_fcac","route":"/api/v1/tasks","method":"GET","status":200}]
+session API POST: 201
+v1 sees UI-written task: 200 {"items":[{"id":"TK-1","title":"v1-key-write","done":false,"priority":"low","due":null,"assignee":null,"tag":"api"},{"id":
