@@ -13,6 +13,7 @@ import { notificationVisibleTo } from "@/lib/server/events/bus";
 import { resetAuditLogForTests, readAuditEntries } from "@/lib/server/audit-log";
 import { writeAuthBlock, readAuthBlock, writeCredentials, writeNotificationsBlock, writeCsatBlock, readNotificationsBlock } from "@/lib/server/secrets";
 import { getServerStore } from "@/lib/server/store";
+import { enterWorkspaceContext } from "@/lib/server/workspaces/context";
 import { csatAverageSince, digestDue, buildDigestLines, collectDigestInput, sendDigest } from "@/lib/server/notify/digest";
 import { POST as digestPost } from "@/app/api/notifications/digest/route";
 import type { SmtpSendConfig } from "@/lib/server/notify/smtp";
@@ -28,13 +29,27 @@ import type { Conversation, Lead } from "@/lib/schemas";
  *    расписание (digestDue) и отправка через SMTP-транспорт (фейковый сокет, без сети).
  */
 
+vi.mock("@/lib/server/tenant-context-store", () => ({
+  resolveRuntimeTenantRequestContext: vi.fn(async (userId: string, workspaceId: string) => {
+    if (workspaceId !== "ws-notes-test") return null;
+    return {
+      userId,
+      tenantId: "00000000-0000-4000-8000-000000000004",
+      workspaceId,
+      tenantRole: "tenant_admin",
+      workspaceRole: "admin"
+    };
+  }),
+  hasRuntimePlatformOperatorGrant: vi.fn(async () => false)
+}));
+
 const json = (body: unknown, method = "POST", headers: Record<string, string> = {}): Request =>
   new Request("http://x/api", { method, headers: { "content-type": "application/json", ...headers }, body: method === "GET" ? undefined : JSON.stringify(body) });
 
 /** Запрос с сессией менеджера (упоминания и заметки — маршруты с guardApi). */
 function authedJson(body: unknown, userId = "u-manager"): Request {
   const auth = readAuthBlock()!;
-  const token = createSession(auth, userId);
+  const token = createSession(auth, userId, "ws-notes-test");
   return json(body, "POST", { cookie: `${SESSION_COOKIE}=${token}` });
 }
 
@@ -72,6 +87,12 @@ const managerUser = {
 
 beforeEach(async () => {
   getServerStore().setFaults({ fail: false, latencyMs: 0 });
+  enterWorkspaceContext("ws-notes-test", {
+    userId: "u-manager",
+    role: "manager",
+    tenantId: "00000000-0000-4000-8000-000000000004",
+    tenantRole: "tenant_admin"
+  });
   await getServerStore().api.data.reset();
   writeCredentials({ version: 1, credentials: {} }); // открытый режим: guardApi пропускает
   resetAuditLogForTests();
