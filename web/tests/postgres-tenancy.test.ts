@@ -368,7 +368,29 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
     await (fresh.driver as unknown as { flush(): Promise<void> }).flush();
   });
 
-  it("5. control-plane transaction commits all statements and rolls back on failure", async () => {
+  it("5. W-3.1 additive Tenant control-plane schema exists without auto-assigning legacy Workspaces", async () => {
+    const pg = store.driver as unknown as {
+      query(sql: string, values?: unknown[]): Promise<{ rows: Record<string, unknown>[] }>;
+    };
+    const tables = await pg.query(
+      "SELECT to_regclass('public.saas_tenants') AS tenants, " +
+      "to_regclass('public.saas_tenant_workspaces') AS tenant_workspaces, " +
+      "to_regclass('public.saas_tenant_memberships') AS memberships, " +
+      "to_regclass('public.saas_platform_operator_grants') AS operators, " +
+      "to_regclass('public.saas_control_plane_audit') AS audit"
+    );
+    expect(tables.rows[0]).toMatchObject({
+      tenants: "saas_tenants",
+      tenant_workspaces: "saas_tenant_workspaces",
+      memberships: "saas_tenant_memberships",
+      operators: "saas_platform_operator_grants",
+      audit: "saas_control_plane_audit"
+    });
+    const assignments = await pg.query("SELECT workspace_id FROM saas_tenant_workspaces");
+    expect(assignments.rows).toEqual([]);
+  });
+
+  it("6. control-plane transaction commits all statements and rolls back on failure", async () => {
     const activeStore = (await import("@/lib/server/store")).getServerStore();
     const pg = activeStore.driver as unknown as {
       transaction<T>(work: (client: { query(sql: string, values?: unknown[]): Promise<unknown> }) => Promise<T>): Promise<T>;
