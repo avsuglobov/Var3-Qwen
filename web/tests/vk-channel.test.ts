@@ -12,7 +12,7 @@ import { vkSplitMessage, vkSendMessage, vkExternalId } from "@/lib/server/vk/api
 import { handleVkCallback, vkSecretMatches, parseVkCallback, vkEventSeen, vkRememberEvent, vkEventDedupKey, vkLargestPhotoSize } from "@/lib/server/vk/handle";
 import { writeCredentials, readCredentials } from "@/lib/server/secrets";
 import { createWorkspace } from "@/lib/server/workspaces";
-import { runWithWorkspace } from "@/lib/server/workspaces/context";
+import { enterWorkspaceContext, runWithWorkspace } from "@/lib/server/workspaces/context";
 import { getServerStore } from "@/lib/server/store";
 import { createDialogCsatRequest, listCsatRequests, resendConversationCsatRequest } from "@/lib/server/csat";
 import type { VkBlock } from "@/lib/integrations/types";
@@ -87,6 +87,7 @@ beforeEach(async () => {
   await getServerStore().api.data.reset();
   writeCredentials({ version: 1, credentials: {} });
   webhookWorkspaceId = (await createWorkspace("VK webhook fixture")).id;
+  enterWorkspaceContext(webhookWorkspaceId, { userId: "vk-test-owner", role: "admin", tenantId: "00000000-0000-4000-8000-000000000020", tenantRole: "tenant_admin" });
   await runWithWorkspace(webhookWorkspaceId, () => writeCredentials({ version: 1, credentials: {}, vk: VK } as never));
   vi.unstubAllGlobals();
 });
@@ -416,8 +417,8 @@ describe("волна 5, шаг 20: конфиг, проверка подключ
       });
     }, { timeout: 3000, interval: 50 });
     // В default-воркспейсе от этого сообщения ничего нет, и блока vk нет вне контекста ws
-    expect(await getServerStore().api.conversations.list()).toHaveLength(0);
-    expect(readCredentials().vk?.accessToken).toBeUndefined();
+    expect(await runWithWorkspace("default", () => getServerStore().api.conversations.list())).toHaveLength(0);
+    expect(runWithWorkspace("default", () => readCredentials()).vk?.accessToken).toBeUndefined();
     // confirmation ws2 возвращает строку подтверждения ws2
     await runWithWorkspace(ws.id, async () => {
       const res = await hookPost(vkPost({ type: "confirmation", group_id: 999000111, secret: "ws2-secret" }, ws.id));
