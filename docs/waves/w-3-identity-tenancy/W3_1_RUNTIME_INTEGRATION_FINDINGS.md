@@ -140,3 +140,25 @@ The route search exposed additional authorization paths that must be migrated to
 - `enterWorkspaceContext()` also appears in `api-keys.ts` in addition to the cookie-session guard. Any direct context setter must only be called after the common authorization resolver has validated the full Tenant/Workspace state.
 
 Therefore, the 96-file `guardApi(req)` handler inventory is not the complete W-3.1 authorization surface. Cookie sessions, system backups, API keys, and resource-scoped public tokens must converge on one durable Tenant/Workspace authorization contract, while preserving their different authentication mechanisms.
+
+
+### 8.5 Resolver, runtime adapter, and transactional service progress (2026-12-22)
+
+This section supersedes earlier statements in sections 8.2–8.4 that no resolver or lifecycle/membership service exists. Those statements describe the earlier inspection point and are now historical.
+
+The branch now contains:
+
+- `web/lib/server/tenant-context.ts`: a durable PostgreSQL query resolver requiring an approved Workspace mapping, active Tenant, active Tenant membership, and Workspace membership for ordinary members. Tenant Admin is scoped to explicitly mapped Workspaces in that Tenant. It does not use a positive cache and rejects database errors.
+- `web/lib/server/tenant-context-store.ts`: a runtime-store adapter that requires the PostgreSQL driver and fails closed if the transaction/query capability is unavailable. It does not fall back to the legacy cache or global account role.
+- `web/lib/server/tenant-control-plane.ts`: transactional service primitives for Tenant creation with an initial Tenant Admin, Tenant lifecycle status changes, pending Workspace mapping, explicit mapping approval, and Tenant membership status/role changes including revocation. Each successful mutation writes its control-plane audit record through the same transaction callback. The shared `default` compatibility Workspace is explicitly rejected as a customer mapping.
+- `web/tests/tenant-control-plane.test.ts`: service-level tests for transaction use, audit statements, pending mapping, explicit approval reference, membership versioning, and default Workspace rejection.
+
+Important limits remain:
+
+1. The resolver and adapter are not yet wired into `guardApi()`, `guardSystemApi()`, `guardV1()`, direct `sessionContextOf()` routes, or public resource-token routes. The legacy authorization paths still exist. The resolver/service additions therefore do not yet establish runtime Tenant isolation.
+2. The lifecycle service functions intentionally do not authenticate or authorize their actor. Every future HTTP entry point must enforce the appropriate Tenant Admin or separately granted platform-operator authority before invoking them. They must not be exposed as unguarded routes.
+3. Mapping approval records a supplied approval reference as audit metadata; it does not independently verify the referenced owner-approved OAD-01 artifact. Approval must remain inaccessible until the owner mapping process and actor-authority checks are implemented.
+4. The service tests use a transaction mock and establish call grouping/audit statements, not real PostgreSQL transactional behavior. The separate PostgreSQL driver test covers transaction commit/rollback mechanics; end-to-end service rollback behavior still needs a live database test.
+5. The current head `c358ef0fa4a54cc9bfa36eb37737262d18f2f7a9` has new CI and PG16/PG17 workflow runs queued at the time of this update. Do not claim those new changes passed until those exact-head runs complete successfully.
+
+This remains non-production implementation work. No existing Workspace mapping is auto-approved; OAD-01 OQ-01-2/OQ-01-4, customer cutover, production deployment, and critical OFQ-1 execution remain outside the authorization granted for this work.
