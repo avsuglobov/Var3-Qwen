@@ -2,7 +2,6 @@ import { ApiError } from "@/lib/api/types";
 import { guardSessionApi, sessionContextOf, sessionTokenOf, switchSessionWorkspace } from "@/lib/server/auth";
 import { readAuthBlock, writeAuthBlock } from "@/lib/server/secrets";
 import { errorResponse, getServerStore, readJsonBody } from "@/lib/server/store";
-import { memberRole } from "@/lib/server/workspaces";
 import { DEFAULT_WORKSPACE_ID, WORKSPACE_ID_RE, runWithoutWorkspace } from "@/lib/server/workspaces/context";
 
 /**
@@ -24,9 +23,10 @@ export async function POST(req: Request) {
     const wsId = raw === null || raw === undefined || raw === DEFAULT_WORKSPACE_ID ? DEFAULT_WORKSPACE_ID : String(raw);
     if (wsId !== DEFAULT_WORKSPACE_ID) {
       if (!WORKSPACE_ID_RE.test(wsId)) throw new ApiError("validation", "Некорректный идентификатор workspace");
-      const role = await memberRole(wsId, ctx.user.id);
-      if (!role) throw new ApiError("not_found", "Workspace не найден или вы не его участник");
-      // First-time sessions have no active Workspace yet; authorize the requested target directly.
+      // The durable resolver is authoritative. It permits Tenant Admin across every
+      // approved Workspace in the Tenant and requires Workspace membership for members.
+      // Do not pre-gate with the legacy workspace_members table: that would incorrectly
+      // deny Tenant Admins who have no per-Workspace membership row.
       try {
         const { resolveRuntimeTenantRequestContext } = await import("@/lib/server/tenant-context-store");
         const tenantContext = await resolveRuntimeTenantRequestContext(ctx.user.id, wsId);
