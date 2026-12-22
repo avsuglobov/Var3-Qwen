@@ -374,6 +374,7 @@ describe("изоляция воркспейсов: экспорт и копии 
     const switched = await wsSwitchRoute(post("/api/workspaces/switch", { workspaceId: wsA.id }, admin));
     expect(switched.status).toBe(200);
     const wsB = await createWorkspace("Компания Б", { userId: tenantId, role: "admin" });
+    tenantTestState.approvedWorkspaces.add(wsB.id);
 
     // Данные: лид в каждом workspace.
     await runWithWorkspace(wsA.id, () =>
