@@ -40,7 +40,8 @@ const SIZES = { d1440: [1440, 900], d1024: [1024, 768], d390: [390, 844] };
 const results = [];
 const check = (name, ok, extra) => { results.push({ name, ok: !!ok }); console.log((ok ? "  ok   " : "  FAIL ") + name + (extra ? " — " + extra : "")); };
 
-let server = null, serverLog = [], serverExit = null;
+// Each child owns its lifecycle state; late close/error events cannot affect a later phase.
+let server = null;
 /* Тестовый мастер-ключ UI-аудита (hex-64 из «a», НЕ секрет — только тестовому дочернему процессу
    production-сервера аудита; то же значение, что E2E_MASTER_KEY в e2e/lib/harness.mjs). */
 const AUDIT_MASTER_KEY = "a".repeat(64);
@@ -48,6 +49,9 @@ const AUDIT_MASTER_KEY = "a".repeat(64);
 // instrumentation.register требует корректный keyring даже при работе с тестовыми данными.
 const TAC_KEYRING_PATH = path.join(STATE, "tac-keyring.json");
 function startServer({ setupCode = false } = {}) {
+  if (server) throw new Error("audit server is already active");
+  const state = { child: null, log: [], exit: null, stopping: false };
+  server = state;
   // Пересоздаём файл, чтобы гарантировать owner-only 0600 и исключить устаревшие данные.
   rmSync(TAC_KEYRING_PATH, { force: true });
   writeFileSync(TAC_KEYRING_PATH, JSON.stringify([{
@@ -65,25 +69,31 @@ function startServer({ setupCode = false } = {}) {
     AIWS_TAC_ENV: "test"
   };
   if (!setupCode) env.AIWS_REQUIRE_SETUP_CODE = "0";
-  serverLog = [];
-  serverExit = null;
-  server = spawn(process.execPath, [createRequire(path.join(ROOT, "package.json")).resolve("next/dist/bin/next"), "start", "-p", String(PORT)], { stdio: ["ignore", "pipe", "pipe"], env, cwd: ROOT });
-  server.stdout.on("data", (d) => { serverLog.push(String(d)); });
-  server.stderr.on("data", (d) => { serverLog.push(String(d)); });
-  server.once("error", (error) => {
+  const child = spawn(process.execPath, [createRequire(path.join(ROOT, "package.json")).resolve("next/dist/bin/next"), "start", "-p", String(PORT)], { stdio: ["ignore", "pipe", "pipe"], env, cwd: ROOT });
+  state.child = child;
+  child.stdout.on("data", (d) => { state.log.push(String(d)); });
+  child.stderr.on("data", (d) => { state.log.push(String(d)); });
+  child.once("error", (error) => {
     // Не сохраняем message/stack: они могут содержать пути, env и другие чувствительные данные.
-    serverExit = { kind: "spawn-error", code: typeof error?.code === "string" ? error.code : "UNKNOWN" };
+    state.exit = { kind: "spawn-error", code: typeof error?.code === "string" ? error.code : "UNKNOWN" };
   });
-  // ChildProcess 'exit' may fire before stdout/stderr have been fully drained.
-  // Use 'close' so reportServerStartupFailure sees every buffered diagnostic chunk.
-  server.once("close", (code, signal) => {
-    serverExit = { kind: "exit", code: Number.isInteger(code) ? code : null, signal: typeof signal === "string" ? signal : null };
+  // State is captured by this generation; close may arrive after a later server starts.
+  child.once("close", (code, signal) => {
+    state.exit = { kind: "exit", code: Number.isInteger(code) ? code : null, signal: typeof signal === "string" ? signal : null };
   });
-  return waitReady();
+  return waitReady(state);
 }
-function stopServer() { if (server) { // SIGKILL: next-server переживает SIGTERM при активных коннектах,
-  // а открытые stdio-pipe тогда держат процесс фазы живым и цепочка npm-фаз не переходит дальше
-  server.kill("SIGKILL"); server = null; } }
+function stopServer() {
+  const state = server;
+  server = null; // detach before kill; the old process keeps only its own state
+  if (state) {
+    state.stopping = true;
+    if (state.child && state.child.exitCode === null && state.child.signalCode === null) {
+      // SIGKILL is retained: next-server may outlive SIGTERM while requests are active.
+      state.child.kill("SIGKILL");
+    }
+  }
+}
 /* Диагностика неудачи waitReady: перед ошибкой печатаем не более 30 строк лога сервера —
    и только прошедших строгий allowlist. Главный принцип: при сомнении строка не выводится,
    безопасность важнее полноты диагностики.
@@ -139,31 +149,32 @@ export function safeLogLines(rawLines, max = 30) {
   }
   return safe;
 }
-function tailServerLogSafe(max = 30) {
-  return safeLogLines(serverLog.join("").split(/\r?\n/).filter(Boolean), max);
+function tailServerLogSafe(state, max = 30) {
+  return safeLogLines(state.log.join("").split(/\r?\n/).filter(Boolean), max);
 }
-function reportServerStartupFailure(reason) {
-  const tail = tailServerLogSafe(30);
+function reportServerStartupFailure(state, reason) {
+  const tail = tailServerLogSafe(state, 30);
   console.error("Не удалось запустить Next.js audit server:", reason);
   if (tail.length) console.error("Безопасный фрагмент лога (чувствительные значения замаскированы):\n" + tail.join("\n"));
   else console.error("Лог сервера не содержит строк, разрешённых диагностическим allowlist.");
 }
-async function waitReady() {
+async function waitReady(state) {
   for (let i = 0; i < 160; i++) {
-    if (serverExit) {
-      const reason = serverExit.kind === "spawn-error"
-        ? `процесс не создан (код: ${serverExit.code})`
-        : `процесс завершился (code: ${serverExit.code ?? "null"}, signal: ${serverExit.signal ?? "none"})`;
-      reportServerStartupFailure(reason);
+    if (state.exit) {
+      const reason = state.exit.kind === "spawn-error"
+        ? `процесс не создан (код: ${state.exit.code})`
+        : `процесс завершился (code: ${state.exit.code ?? "null"}, signal: ${state.exit.signal ?? "none"})`;
+      reportServerStartupFailure(state, reason);
       throw new Error("audit server завершился до готовности");
     }
+    if (state.stopping) throw new Error("audit server startup cancelled");
     try {
       const r = await fetch(BASE + "/overview", { signal: AbortSignal.timeout(1500) });
       if (r.ok) return;
     } catch {}
     await new Promise((r) => setTimeout(r, 500));
   }
-  reportServerStartupFailure("таймаут ожидания готовности (80 секунд)");
+  reportServerStartupFailure(state, "таймаут ожидания готовности (80 секунд)");
   throw new Error("audit server не стал готов за 80 секунд");
 }
 
