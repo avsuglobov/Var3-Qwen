@@ -8,7 +8,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SESSION_COOKIE, createSession, hashSecret, sessionRole } from "@/lib/server/auth";
 import { readAuthBlock, writeAuthBlock } from "@/lib/server/secrets";
 import { base32Decode, base32Encode, generateTotpSecret, totpAt, totpUri, verifyTotp } from "@/lib/server/totp";
@@ -20,6 +20,13 @@ import { POST as restorePost } from "@/app/api/backups/restore/route";
 import { GET as healthGet } from "@/app/api/health/route";
 import { POST as loginPost } from "@/app/api/auth/login/route";
 import { getServerStore } from "@/lib/server/store";
+
+// Backup-route tests use an explicit platform-operator fixture. Negative grant behavior
+// is independently exercised by tenant-authorization-guard.test.ts.
+vi.mock("@/lib/server/tenant-context-store", () => ({
+  resolveRuntimeTenantRequestContext: vi.fn(async () => null),
+  hasRuntimePlatformOperatorGrant: vi.fn(async () => true)
+}));
 
 let dir = "";
 
