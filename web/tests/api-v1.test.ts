@@ -28,10 +28,10 @@ const V1_TEST_TENANT = "00000000-0000-4000-8000-000000000001";
 // Durable PostgreSQL resolution is covered separately by tenant-context and migration tests.
 vi.mock("@/lib/server/tenant-context-store", () => ({
   resolveRuntimeTenantRequestContext: vi.fn(async (userId: string, workspaceId: string) => {
-    if (workspaceId !== V1_TEST_WORKSPACE) return null;
+    if (workspaceId !== "ws-v1-test") return null;
     return {
       userId,
-      tenantId: V1_TEST_TENANT,
+      tenantId: "00000000-0000-4000-8000-000000000001",
       workspaceId,
       tenantRole: "tenant_admin",
       workspaceRole: "admin"
