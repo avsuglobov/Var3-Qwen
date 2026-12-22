@@ -1,4 +1,5 @@
-import { DEFAULT_WORKSPACE_ID, runWithWorkspace } from "@/lib/server/workspaces/context";
+import { runWithWorkspace } from "@/lib/server/workspaces/context";
+import { resolveMappedTenantWorkspace } from "@/lib/server/workspaces";
 import { errorResponse } from "@/lib/server/store";
 import { readPaymentsBlock, yookassaFetchPayment, yookassaSucceeded } from "@/lib/server/billing/yookassa";
 import { invoiceByPayToken, PAY_TOKEN_RE, historyEntry } from "@/lib/server/billing";
@@ -36,8 +37,9 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
   if (!/^(default|[A-Za-z0-9-]{1,64})$/.test(workspaceId)) {
     return Response.json({ code: "not_found", message: "Некорректный workspace в адресе вебхука" }, { status: 404 });
   }
-  const run = (): Promise<Response> => handlePaymentsWebhook(req);
-  return workspaceId === DEFAULT_WORKSPACE_ID ? run() : runWithWorkspace(workspaceId, run);
+  const mappedWorkspaceId = await resolveMappedTenantWorkspace(workspaceId);
+  if (!mappedWorkspaceId) return Response.json({ code: "not_found", message: "Workspace не привязан к активной Tenant" }, { status: 404 });
+  return runWithWorkspace(mappedWorkspaceId, () => handlePaymentsWebhook(req));
 }
 
 async function handlePaymentsWebhook(req: Request): Promise<Response> {
