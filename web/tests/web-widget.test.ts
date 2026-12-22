@@ -20,6 +20,11 @@ import { GET as publicConfigGet } from "@/app/api/widget/[token]/config/route";
 import { GET as messagesGet, POST as messagesPost } from "@/app/api/widget/[token]/messages/route";
 import { aiReply } from "@/lib/server/ai/reply";
 
+vi.mock("@/lib/server/workspaces", async (importOriginal) => {
+  const { withApprovedPublicRouteFixture } = await import("./helpers/public-route-tenant-fixture");
+  return withApprovedPublicRouteFixture(importOriginal);
+});
+
 /**
  * Волна 2, Шаг 5: публичный встраиваемый веб-виджет чата. Конфигурация (блок widget в
  * секретах воркспейса, токен + реестр публичных маршрутов), проверка Origin против
