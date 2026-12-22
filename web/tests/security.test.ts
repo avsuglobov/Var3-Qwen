@@ -61,7 +61,8 @@ beforeEach(async () => {
   getServerStore().setFaults({ fail: false, latencyMs: 0 });
   await getServerStore().api.data.loadDemo();
   adminCookie = seedAdmin();
-  expect(sessionRole(get("/", { cookie: adminCookie }))).toBe("admin");
+  // A global account role is not an authorized Workspace role; this fixture has no Workspace context.
+  expect(sessionRole(get("/", { cookie: adminCookie }))).toBeNull();
 });
 
 afterEach(() => {
