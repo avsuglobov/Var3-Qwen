@@ -331,7 +331,7 @@ describe("вложения Telegram → aiReply и правило согласо
 
   it("approve (нет правила «Ответ клиенту» — дефолт): черновик сохраняется, sendMessage не вызывается; «Одобрить и отправить» отправляет текст черновика", async () => {
     const store = getServerStore().api;
-    await runWithWorkspace(WEBHOOK_WS, () => store.agents.update("ag-sales", { approvals: [] })); // дефолт approve
+    await runWithWorkspace(WEBHOOK_WS, () => getServerStore().api.agents.update("ag-sales", { approvals: [] })); // дефолт approve
     const fetchStub = globalScriptFetch({ llmText: "Черновик ответа ИИ клиенту." });
     vi.stubGlobal("fetch", fetchStub);
     const body = {

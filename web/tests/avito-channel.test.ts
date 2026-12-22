@@ -55,6 +55,9 @@ const GATEWAY = {
   maxTokensPerDay: 500_000
 };
 
+const writeAvitoCredentials = (...args: Parameters<typeof writeCredentials>) =>
+  runWithWorkspace(avitoWorkspaceId, () => writeCredentials(...args));
+
 const json = (body: unknown, method = "PUT"): Request =>
   new Request("http://x/api/avito/config", { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 
@@ -94,7 +97,7 @@ beforeEach(async () => {
   await getServerStore().api.data.reset();
   avitoWorkspaceId = (await createWorkspace("Avito webhook fixture")).id;
   enterWorkspaceContext(avitoWorkspaceId);
-  writeCredentials({ version: 1, credentials: {} });
+  writeAvitoCredentials({ version: 1, credentials: {} });
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
@@ -138,7 +141,7 @@ const sendRoute = () => ({
 
 describe("волна 5, шаг 21: OAuth2 client_credentials", () => {
   it("кэш токена: два вызова — один POST /token; после истечения (запас 5 мин) — новый", async () => {
-    writeCredentials({ version: 1, credentials: {}, avito: AVITO } as never);
+    writeAvitoCredentials({ version: 1, credentials: {}, avito: AVITO } as never);
     const tokensIssued = { n: 0 };
     const fetchImpl = routerFetch([tokenRoute(tokensIssued)]);
     vi.stubGlobal("fetch", fetchImpl);
@@ -164,7 +167,7 @@ describe("волна 5, шаг 21: OAuth2 client_credentials", () => {
 
 describe("волна 5, шаг 21: вебхук — свои сообщения, дедуп, изоляция", () => {
   it("author_id === userId: своё сообщение продавца игнорируется (бот не зацикливается)", async () => {
-    writeCredentials({ version: 1, credentials: {}, avito: AVITO } as never);
+    writeAvitoCredentials({ version: 1, credentials: {}, avito: AVITO } as never);
     const outcome = await handleAvitoMessage(AVITO, parseAvitoPayload(messageEvent({ id: "msg-own", content: { text: "спасибо, что купили" }, author_id: 1234567 }))!);
     expect(outcome.ingested).toBeNull();
     expect((await getServerStore().api.conversations.list()).length).toBe(0);
@@ -173,7 +176,7 @@ describe("волна 5, шаг 21: вебхук — свои сообщения,
   });
 
   it("message: мгновенный {ok:true}, запись в диалоги в фоне; дедуп value.id не создаёт дубль", async () => {
-    writeCredentials({ version: 1, credentials: {}, avito: AVITO } as never);
+    writeAvitoCredentials({ version: 1, credentials: {}, avito: AVITO } as never);
     const tokensIssued = { n: 0 };
     vi.stubGlobal("fetch", routerFetch([tokenRoute(tokensIssued), chatRoute(), sendRoute()]));
     const res = await hookPost(avitoPost(messageEvent()));
@@ -203,7 +206,7 @@ describe("волна 5, шаг 21: вебхук — свои сообщения,
   });
 
   it("не-JSON и другие типы payload: не-JSON — 400, type chat — молча {ok:true}", async () => {
-    writeCredentials({ version: 1, credentials: {}, avito: AVITO } as never);
+    writeAvitoCredentials({ version: 1, credentials: {}, avito: AVITO } as never);
     const bad = new Request(`http://x/api/webhooks/avito/default/${AVITO.webhookToken}`, { method: "POST", body: "not json" });
     expect((await hookPost(bad)).status).toBe(400);
     const chat = await hookPost(avitoPost({ payload: { type: "chat", value: {} } }));
@@ -214,7 +217,7 @@ describe("волна 5, шаг 21: вебхук — свои сообщения,
   });
 
   it("Этап 2: legacy-URL без токена и неверный токен — честная 404, чужой воркспейс не открывается", async () => {
-    writeCredentials({ version: 1, credentials: {}, avito: AVITO } as never);
+    writeAvitoCredentials({ version: 1, credentials: {}, avito: AVITO } as never);
     // Старый URL (без токена) больше не обрабатывает payload — 404 с подсказкой переподписать.
     const legacy = await hookPostLegacy(avitoPost({ payload: { type: "chat", value: {} } }));
     expect(legacy.status).toBe(404);
@@ -231,7 +234,7 @@ describe("волна 5, шаг 21: вебхук — свои сообщения,
     );
     expect(wrong.status).toBe(404);
     // Блок без токена (установка не мигрировала) — 404, а не открытый приём.
-    writeCredentials({ version: 1, credentials: {}, avito: { ...AVITO, webhookToken: undefined } } as never);
+    writeAvitoCredentials({ version: 1, credentials: {}, avito: { ...AVITO, webhookToken: undefined } } as never);
     const noToken = await hookPost(avitoPost({ payload: { type: "chat", value: {} } }));
     expect(noToken.status).toBe(404);
   });
@@ -261,7 +264,7 @@ describe("волна 5, шаг 21: вебхук — свои сообщения,
 
 describe("волна 5, шаг 21: контекст объявления и медиа", () => {
   it("обогащение контекстом объявления: chats/{chat_id} → item в context диалога и <item_context> в промпте", async () => {
-    writeCredentials({ version: 1, credentials: {}, avito: AVITO, aiGateway: GATEWAY } as never);
+    writeAvitoCredentials({ version: 1, credentials: {}, avito: AVITO, aiGateway: GATEWAY } as never);
     const store = getServerStore().api;
     await store.agents.create({
       id: "ag-sales",
@@ -318,7 +321,7 @@ describe("волна 5, шаг 21: контекст объявления и ме
   });
 
   it("image: максимальный размер скачивается (≤1 МБ) и попадает во вложение диалога", async () => {
-    writeCredentials({ version: 1, credentials: {}, avito: AVITO } as never);
+    writeAvitoCredentials({ version: 1, credentials: {}, avito: AVITO } as never);
     const bytes = Buffer.from("fake-avito-jpeg");
     const tokensIssued = { n: 0 };
     const fetchImpl = routerFetch([
@@ -342,7 +345,7 @@ describe("волна 5, шаг 21: контекст объявления и ме
   });
 
   it("voice: getVoiceFiles → ссылка → STT-шлюз; «🎤 [Голосовое]: …» в диалоге", async () => {
-    writeCredentials({ version: 1, credentials: {}, avito: AVITO, stt: { provider: "whisper", apiKey: "sk-test", baseUrl: "https://stt.example" } } as never);
+    writeAvitoCredentials({ version: 1, credentials: {}, avito: AVITO, stt: { provider: "whisper", apiKey: "sk-test", baseUrl: "https://stt.example" } } as never);
     const audioBytes = Buffer.from("fake-ogg");
     const tokensIssued = { n: 0 };
     const fetchImpl = routerFetch([
@@ -363,7 +366,7 @@ describe("волна 5, шаг 21: контекст объявления и ме
   });
 
   it("voice сверх лимитов STT: getVoiceFiles не вызывается, клиенту вежливый отказ", async () => {
-    writeCredentials({ version: 1, credentials: {}, avito: AVITO, stt: { provider: "whisper", apiKey: "sk-test", baseUrl: "https://stt.example" } } as never);
+    writeAvitoCredentials({ version: 1, credentials: {}, avito: AVITO, stt: { provider: "whisper", apiKey: "sk-test", baseUrl: "https://stt.example" } } as never);
     const tokensIssued = { n: 0 };
     const fetchImpl = routerFetch([tokenRoute(tokensIssued), chatRoute(), sendRoute()]);
     vi.stubGlobal("fetch", fetchImpl);
@@ -393,7 +396,7 @@ describe("волна 5, шаг 21: исходящие и CSAT", () => {
   });
 
   it("закрытие avito-диалога → CSAT-заявка со ссылкой /rate/<token>; повтор — новая ссылка, 409 после оценки", async () => {
-    writeCredentials({ version: 1, credentials: {}, avito: AVITO } as never);
+    writeAvitoCredentials({ version: 1, credentials: {}, avito: AVITO } as never);
     const store = getServerStore().api;
     const lead = await store.leads.create({ id: "LD-AV-1", name: "Клиент Авито", channel: "avito", stageId: "new", funnelId: "fn-sales", agentId: "ag-sales", value: null, lastActivity: "12:00", note: "", events: [] });
     const conversation = await store.conversations.create({
@@ -443,7 +446,7 @@ function resendAvito(conversation: Parameters<typeof import("@/lib/server/csat")
 
 describe("волна 5, шаг 21: конфиг и подписка вебхука", () => {
   it("GET/PUT /api/avito/config: маски clientSecret, URL вебхука, аудит", async () => {
-    writeCredentials({ version: 1, credentials: {} });
+    writeAvitoCredentials({ version: 1, credentials: {} });
     const missing = await avitoConfigPut(json({ avito: { clientId: "c1" } }));
     expect(missing.status).toBe(400);
     const put = await avitoConfigPut(json({ avito: { clientId: "client-123", clientSecret: "very-secret-avito", userId: "1234567" } }));
@@ -457,7 +460,7 @@ describe("волна 5, шаг 21: конфиг и подписка вебхук
   });
 
   it("POST /api/avito/test: токен → accounts/self (userId заполняется) → POST /messenger/v3/webhook; ошибки честные", async () => {
-    writeCredentials({ version: 1, credentials: {}, avito: { clientId: "client-123", clientSecret: "top-secret-avito", userId: "", webhookEnabled: false } as unknown as AvitoBlock } as never);
+    writeAvitoCredentials({ version: 1, credentials: {}, avito: { clientId: "client-123", clientSecret: "top-secret-avito", userId: "", webhookEnabled: false } as unknown as AvitoBlock } as never);
     const tokensIssued = { n: 0 };
     const fetchImpl = routerFetch([
       tokenRoute(tokensIssued),

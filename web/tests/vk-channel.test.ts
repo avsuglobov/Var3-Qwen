@@ -18,6 +18,9 @@ import { createDialogCsatRequest, listCsatRequests, resendConversationCsatReques
 import type { VkBlock } from "@/lib/integrations/types";
 
 // Direct handler/service tests must execute in the same named Workspace as their fixtures.
+const writeVkCredentialsInWorkspace = (...args: Parameters<typeof writeCredentials>) =>
+  runWithWorkspace(webhookWorkspaceId, () => writeCredentials(...args));
+const listCsatRequestsInWorkspace = () => runWithWorkspace(webhookWorkspaceId, () => listCsatRequests());
 const handleVkCallbackInWorkspace = (...args: Parameters<typeof handleVkCallback>) =>
   runWithWorkspace(webhookWorkspaceId, () => handleVkCallback(...args));
 const createDialogCsatRequestInWorkspace = (...args: Parameters<typeof createDialogCsatRequest>) =>
@@ -208,7 +211,7 @@ describe("волна 5, шаг 20: message_new — мультимодально�
   });
 
   it("audio_message: ссылка link_ogg → STT-шлюз (лимиты соблюдены), текст «🎤 [Голосовое]: …» в диалоге", async () => {
-    writeCredentials({ version: 1, credentials: {}, vk: VK, stt: { provider: "whisper", apiKey: "sk-test", baseUrl: "https://stt.example" } } as never);
+    writeVkCredentialsInWorkspace({ version: 1, credentials: {}, vk: VK, stt: { provider: "whisper", apiKey: "sk-test", baseUrl: "https://stt.example" } } as never);
     const audioBytes = Buffer.from("fake-ogg");
     const fetchImpl = routerFetch([
       { match: /users\.get/, reply: () => Response.json({ response: [{ id: 100, first_name: "Анна", last_name: "Петрова" }] }) },
@@ -326,7 +329,7 @@ describe("волна 5, шаг 20: исходящие и CSAT", () => {
       object: { user_id: 100, peer_id: 200000001, event_id: "btn-1", payload: `csat:${request!.token}:4` }
     }, { fetchImpl });
     expect(outcome.csatScore).toBe(4);
-    expect(listCsatRequests().find((r) => r.token === request!.token)?.score).toBe(4);
+    expect(listCsatRequestsInWorkspace().find((r) => r.token === request!.token)?.score).toBe(4);
     // sendMessageEventAnswer «Спасибо за оценку!» + подтверждение в чат
     expect(fetchImpl.calls.some((u) => u.includes("sendMessageEventAnswer"))).toBe(true);
     const sendCount = fetchImpl.calls.filter((u) => u.includes("messages.send")).length;
@@ -366,7 +369,7 @@ describe("волна 5, шаг 20: исходящие и CSAT", () => {
       vi.useRealTimers();
     }
     // Оценка ставится через message_event (реальный путь) → повторный запрос — 409
-    const request = listCsatRequests().find((r) => r.channel === "vk" && r.conversationId === conversation.id);
+    const request = listCsatRequestsInWorkspace().find((r) => r.channel === "vk" && r.conversationId === conversation.id);
     expect(request).toBeTruthy();
     const rated = await handleVkCallbackInWorkspace({ type: "message_event", group_id: 210345678, event_id: "evt-csat-2", object: { user_id: 100, peer_id: 200000002, event_id: "btn-2", payload: `csat:${request!.token}:5` } }, { fetchImpl });
     expect(rated.csatScore).toBe(5);
@@ -391,7 +394,7 @@ describe("волна 5, шаг 20: конфиг, проверка подключ
   });
 
   it("POST /api/vk/test: groups.getById — успех и ошибка; lastError/lastOkAt блока честно", async () => {
-    writeCredentials({ version: 1, credentials: {}, vk: VK } as never);
+    writeVkCredentialsInWorkspace({ version: 1, credentials: {}, vk: VK } as never);
     const ok = routerFetch([{ match: /groups\.getById/, reply: () => Response.json({ response: { groups: [{ id: 210345678, name: "Тестовое сообщество", screen_name: "testclub" }] } }) }]);
     vi.stubGlobal("fetch", ok);
     const good = await vkTestPost(new Request("http://x/api/vk/test", { method: "POST" }));
