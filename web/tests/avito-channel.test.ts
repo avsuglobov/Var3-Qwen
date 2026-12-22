@@ -13,7 +13,7 @@ import { avitoSplitMessage, avitoSendMessage, avitoExternalId, avitoConversation
 import { handleAvitoMessage, parseAvitoPayload, avitoNormalizeMessage, avitoMessageSeen, avitoRememberMessage, avitoItemOf, avitoItemPromptBlock, avitoLargestImage } from "@/lib/server/avito/handle";
 import { writeCredentials, readCredentials } from "@/lib/server/secrets";
 import { createWorkspace } from "@/lib/server/workspaces";
-import { runWithWorkspace } from "@/lib/server/workspaces/context";
+import { enterWorkspaceContext, runWithWorkspace } from "@/lib/server/workspaces/context";
 import { getServerStore } from "@/lib/server/store";
 import { createDialogCsatRequest, listCsatRequests } from "@/lib/server/csat";
 import type { AvitoBlock } from "@/lib/integrations/types";
@@ -40,6 +40,8 @@ const AVITO: AvitoBlock = {
   apiVersion: undefined as never
 } as unknown as AvitoBlock;
 
+let avitoWorkspaceId = "ws-avito-test";
+
 const GATEWAY = {
   providers: [{ id: "p1", name: "Тестовый провайдер", protocol: "openai-compatible", baseUrl: "https://llm-stub.test/v1", apiKey: "test-key", model: "stub-model", jurisdiction: "local" as const, visionSupport: true }],
   primaryId: "p1",
@@ -53,16 +55,16 @@ const json = (body: unknown, method = "PUT"): Request =>
 
 /** Этап 2: POST на защищённый маршрут с актуальным токеном блока (блок ws создаётся
  *  PUT-конфигом с собственным сгенерированным токеном — читаем его из контекста). */
-const hookPost = (req: Request, workspaceId = "default"): Promise<Response> => {
-  const token = readCredentials().avito?.webhookToken ?? (AVITO.webhookToken as string);
+const hookPost = (req: Request, workspaceId = avitoWorkspaceId): Promise<Response> => {
+  const token = runWithWorkspace(workspaceId, () => readCredentials()).avito?.webhookToken ?? (AVITO.webhookToken as string);
   return avitoTokenWebhookPost(req, { params: Promise.resolve({ workspaceId, token }) });
 };
 
 /** POST на legacy-маршрут без токена (старый URL) — после этапа 2 честная 404. */
-const hookPostLegacy = (req: Request, workspaceId = "default"): Promise<Response> =>
+const hookPostLegacy = (req: Request, workspaceId = avitoWorkspaceId): Promise<Response> =>
   avitoWebhookPost(req, { params: Promise.resolve({ workspaceId }) });
 
-const avitoPost = (body: unknown, workspaceId = "default"): Request =>
+const avitoPost = (body: unknown, workspaceId = avitoWorkspaceId): Request =>
   new Request(`http://x/api/webhooks/avito/${workspaceId}/${AVITO.webhookToken}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 
 /** message-вебхук: клиент 9001, чат 777, текст; content — опционально. */
@@ -85,6 +87,8 @@ const messageEvent = (valueExtra: Record<string, unknown> = {}): Record<string, 
 beforeEach(async () => {
   getServerStore().setFaults({ fail: false, latencyMs: 0 });
   await getServerStore().api.data.reset();
+  avitoWorkspaceId = (await createWorkspace("Avito webhook fixture")).id;
+  enterWorkspaceContext(avitoWorkspaceId);
   writeCredentials({ version: 1, credentials: {} });
   vi.unstubAllGlobals();
   vi.useRealTimers();

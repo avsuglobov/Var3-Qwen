@@ -20,7 +20,7 @@ import {
 } from "@/lib/server/booking";
 import { getServerStore } from "@/lib/server/store";
 import { createWorkspace, workspaceBySlug } from "@/lib/server/workspaces";
-import { runWithWorkspace } from "@/lib/server/workspaces/context";
+import { enterWorkspaceContext, runWithWorkspace } from "@/lib/server/workspaces/context";
 import { GET as bookGet, POST as bookPost } from "@/app/api/book/[slug]/route";
 import { POST as bookExecutePost } from "@/app/api/book/execute/route";
 
@@ -64,6 +64,7 @@ beforeEach(async () => {
   await getServerStore().api.data.reset(); // пустой снимок: слоты считаются только из созданных событий
   resetRateLimits();
   bookingWorkspace = await createWorkspace("Public booking fixture");
+  enterWorkspaceContext(bookingWorkspace.id);
 });
 
 describe("волна 2, шаг 7: расчёт свободных окон", () => {
@@ -113,7 +114,7 @@ describe("волна 2, шаг 7: расчёт свободных окон", () 
 
 describe("волна 2, шаг 7: бронь executeBooking (событие + лид)", () => {
   it("создаёт событие «Встреча: имя» и лид канала site; занятый слот — честная ошибка 409", async () => {
-    const result = await executeBooking({ date: TOMORROW, time: "11:00", name: "Иван Петров", contact: "+7 999 123-45-67" });
+    const result = await runWithWorkspace(bookingWorkspace.id, () => executeBooking({ date: TOMORROW, time: "11:00", name: "Иван Петров", contact: "+7 999 123-45-67" }));
     expect(result.leadCreated).toBe(true);
     const events = await runWithWorkspace(bookingWorkspace.id, () => getServerStore().api.calendarEvents.list());
     const ev = events.find((e) => e.id === result.event.id);
@@ -121,13 +122,13 @@ describe("волна 2, шаг 7: бронь executeBooking (событие + л
     expect(ev?.type).toBe("meeting");
     expect(ev?.duration).toBe("60 мин");
     expect(ev?.assignee).toBe("+7 999 123-45-67");
-    const lead = await getServerStore().api.leads.get(result.leadId);
+    const lead = await runWithWorkspace(bookingWorkspace.id, () => getServerStore().api.leads.get(result.leadId));
     expect(lead?.channel).toBe("site");
     expect((lead?.note ?? "").includes("11:00")).toBe(true);
 
-    await expect(executeBooking({ date: TOMORROW, time: "11:00", name: "Другой", contact: "mail@x.ru" })).rejects.toMatchObject({ code: "duplicate", message: expect.stringContaining("занят") });
-    await expect(executeBooking({ date: TOMORROW, time: "09:00", name: "Иван", contact: "mail@x.ru" })).rejects.toBeInstanceOf(ApiError);
-    await expect(executeBooking({ date: "2026-02-30", time: "11:00", name: "Иван", contact: "mail@x.ru" })).rejects.toBeInstanceOf(ApiError);
+    await expect(runWithWorkspace(bookingWorkspace.id, () => executeBooking({ date: TOMORROW, time: "11:00", name: "Другой", contact: "mail@x.ru" }))).rejects.toMatchObject({ code: "duplicate", message: expect.stringContaining("занят") });
+    await expect(runWithWorkspace(bookingWorkspace.id, () => executeBooking({ date: TOMORROW, time: "09:00", name: "Иван", contact: "mail@x.ru" }))).rejects.toBeInstanceOf(ApiError);
+    await expect(runWithWorkspace(bookingWorkspace.id, () => executeBooking({ date: "2026-02-30", time: "11:00", name: "Иван", contact: "mail@x.ru" }))).rejects.toBeInstanceOf(ApiError);
     await expect(executeBooking({ date: TOMORROW, time: "11:00", name: "", contact: "mail@x.ru" })).rejects.toBeInstanceOf(ApiError);
   });
 

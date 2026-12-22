@@ -255,7 +255,7 @@ describe("маскирование токена (аудит утечек)", () =
     });
     vi.stubGlobal("fetch", fetchMock);
     try {
-      const res = await avitoTestPost(new Request("http://x/api/avito/test", { method: "POST" }));
+      const res = await runWithWorkspace(avitoWorkspaceId, () => avitoTestPost(new Request("http://x/api/avito/test", { method: "POST" })));
       const body = (await res.json()) as { ok: boolean; detail: string };
       expect(body.ok).toBe(false);
       expect(body.detail).not.toContain(TOKEN); // эхо-URL Avito замаскирован
