@@ -1,5 +1,5 @@
 import { ApiError } from "@/lib/api/types";
-import { guardApi } from "@/lib/server/auth";
+import { guardTenantApi } from "@/lib/server/auth";
 import { errorResponse, readJsonBody } from "@/lib/server/store";
 import { restoreBackup } from "@/lib/server/backups";
 
@@ -12,7 +12,7 @@ import { restoreBackup } from "@/lib/server/backups";
 
 /** POST /api/backups/restore {file} */
 export async function POST(req: Request) {
-  const denied = guardApi(req, "admin");
+  const denied = await guardTenantApi(req, "admin");
   if (denied) return denied;
   try {
     const body = (await readJsonBody(req)) as { file?: unknown };

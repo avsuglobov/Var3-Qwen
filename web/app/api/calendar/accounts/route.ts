@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { ApiError } from "@/lib/api/types";
 import { calDavAccountSchema } from "@/lib/integrations/types";
-import { guardApi } from "@/lib/server/auth";
+import { guardTenantApi } from "@/lib/server/auth";
 import { errorResponse, readJsonBody } from "@/lib/server/store";
 import { maskSecret, readCalendarBlock, writeCalendarBlock } from "@/lib/server/secrets";
 
@@ -31,7 +31,7 @@ function maskedAccount(account: { id: string; name: string; url: string; user: s
 
 /** GET /api/calendar/accounts — список аккаунтов (маски). */
 export async function GET(req: Request) {
-  const denied = guardApi(req);
+  const denied = await guardTenantApi(req);
   if (denied) return denied;
   const block = readCalendarBlock();
   return Response.json({
@@ -43,7 +43,7 @@ export async function GET(req: Request) {
 
 /** POST /api/calendar/accounts — добавление аккаунта (админ): url — http(s), пароль — на сервер. */
 export async function POST(req: Request) {
-  const denied = guardApi(req, "admin");
+  const denied = await guardTenantApi(req, "admin");
   if (denied) return denied;
   try {
     const body = (await readJsonBody(req)) as Record<string, unknown>;

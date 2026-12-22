@@ -1,5 +1,5 @@
 import { errorResponse, readJsonBody } from "@/lib/server/store";
-import { guardApi } from "@/lib/server/auth";
+import { guardTenantApi } from "@/lib/server/auth";
 import { deleteHook, hookById, maskHookSecret, updateHook } from "@/lib/server/hooks";
 import { logAudit } from "@/lib/server/audit-log";
 
@@ -13,7 +13,7 @@ type Ctx = { params: Promise<{ id: string }> };
 
 /** GET /api/hooks/[id] — карточка с маской секрета. */
 export async function GET(req: Request, ctx: Ctx): Promise<Response> {
-  const denied = guardApi(req);
+  const denied = await guardTenantApi(req);
   if (denied) return denied;
   try {
     const { id } = await ctx.params;
@@ -28,7 +28,7 @@ export async function GET(req: Request, ctx: Ctx): Promise<Response> {
 
 /** PATCH /api/hooks/[id] — переименовать или включить/выключить. */
 export async function PATCH(req: Request, ctx: Ctx): Promise<Response> {
-  const denied = guardApi(req, "manager");
+  const denied = await guardTenantApi(req, "manager");
   if (denied) return denied;
   try {
     const { id } = await ctx.params;
@@ -60,7 +60,7 @@ export async function PATCH(req: Request, ctx: Ctx): Promise<Response> {
 
 /** DELETE /api/hooks/[id] — удалить вебхук. */
 export async function DELETE(req: Request, ctx: Ctx): Promise<Response> {
-  const denied = guardApi(req, "manager");
+  const denied = await guardTenantApi(req, "manager");
   if (denied) return denied;
   try {
     const { id } = await ctx.params;

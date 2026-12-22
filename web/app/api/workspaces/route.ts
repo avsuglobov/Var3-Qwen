@@ -1,4 +1,4 @@
-import { guardApi, sessionContextOf } from "@/lib/server/auth";
+import { guardTenantApi, sessionContextOf } from "@/lib/server/auth";
 import { errorResponse, getServerStore, readJsonBody } from "@/lib/server/store";
 import { createWorkspace, listWorkspacesOfUser } from "@/lib/server/workspaces";
 import { DEFAULT_WORKSPACE_ID } from "@/lib/server/workspaces/context";
@@ -14,7 +14,7 @@ import { DEFAULT_WORKSPACE_ID } from "@/lib/server/workspaces/context";
  * движка) и изолированы от других арендаторов.
  */
 export async function GET(req: Request) {
-  const denied = guardApi(req);
+  const denied = await guardTenantApi(req);
   if (denied) return denied;
   try {
     const ctx = sessionContextOf(req);
@@ -30,7 +30,7 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
-  const denied = guardApi(req, "admin");
+  const denied = await guardTenantApi(req, "admin");
   if (denied) return denied;
   try {
     const ctx = sessionContextOf(req);

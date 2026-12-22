@@ -1,4 +1,4 @@
-import { guardApi } from "@/lib/server/auth";
+import { guardTenantApi } from "@/lib/server/auth";
 import { readAiGatewayBlock } from "@/lib/server/secrets";
 import { errorResponse } from "@/lib/server/store";
 import { readDayUsage, readTraces } from "@/lib/server/ai/gateway";
@@ -11,7 +11,7 @@ import { readDayUsage, readTraces } from "@/lib/server/ai/gateway";
  * workspaceId контекста запроса: файлы .data/ai-traces/<workspaceId>.json.
  */
 export async function GET(req: Request) {
-  const denied = guardApi(req, "admin");
+  const denied = await guardTenantApi(req, "admin");
   if (denied) return denied;
   try {
     const gw = readAiGatewayBlock();

@@ -1,4 +1,4 @@
-import { guardApi } from "@/lib/server/auth";
+import { guardTenantApi } from "@/lib/server/auth";
 import { emitEvent } from "@/lib/server/events/bus";
 import { errorResponse, readJsonBody } from "@/lib/server/store";
 import { aiReply, aiReplyRequestSchema } from "@/lib/server/ai/reply";
@@ -12,7 +12,7 @@ import { aiReply, aiReplyRequestSchema } from "@/lib/server/ai/reply";
  * Этап 23: успешный ответ публикует ai.reply.ready в шину (колокольчик; тумблер bell).
  */
 export async function POST(req: Request) {
-  const denied = guardApi(req);
+  const denied = await guardTenantApi(req);
   if (denied) return denied;
   try {
     const parsed = aiReplyRequestSchema.safeParse(await readJsonBody(req));

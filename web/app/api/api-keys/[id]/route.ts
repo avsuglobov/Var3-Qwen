@@ -1,5 +1,5 @@
 import { ApiError } from "@/lib/api/types";
-import { guardApi } from "@/lib/server/auth";
+import { guardTenantApi } from "@/lib/server/auth";
 import { errorResponse, readJsonBody } from "@/lib/server/store";
 import { readAuthBlock, writeAuthBlock } from "@/lib/server/secrets";
 
@@ -10,7 +10,7 @@ import { readAuthBlock, writeAuthBlock } from "@/lib/server/secrets";
 
 /** PATCH /api/api-keys/{id} {enabled} — включение/выключение ключа. */
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
-  const denied = guardApi(req, "admin");
+  const denied = await guardTenantApi(req, "admin");
   if (denied) return denied;
   try {
     const { id } = await params;
@@ -28,7 +28,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 
 /** DELETE /api/api-keys/{id} — удалить ключ (хэш стирается; прежний ключ перестаёт работать сразу). */
 export async function DELETE(req: Request, { params }: { params: Promise<{ id: string }> }) {
-  const denied = guardApi(req, "admin");
+  const denied = await guardTenantApi(req, "admin");
   if (denied) return denied;
   try {
     const { id } = await params;

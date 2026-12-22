@@ -1,4 +1,4 @@
-import { guardApi } from "@/lib/server/auth";
+import { guardTenantApi } from "@/lib/server/auth";
 import { readCrmConfig } from "@/lib/crm";
 import { errorResponse } from "@/lib/server/store";
 import { checkCrmConnection } from "@/lib/crm";
@@ -10,7 +10,7 @@ import { checkCrmConnection } from "@/lib/crm";
  * результат — честный ok/detail, ошибка сохраняется в статусе воркспейса (crm-status).
  */
 export async function POST(req: Request): Promise<Response> {
-  const denied = guardApi(req, "admin");
+  const denied = await guardTenantApi(req, "admin");
   if (denied) return denied;
   try {
     const config = readCrmConfig();

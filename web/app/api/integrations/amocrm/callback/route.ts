@@ -1,5 +1,5 @@
 import { amocrmAuthorizeCallback } from "@/lib/server/oauth-amocrm";
-import { guardApi } from "@/lib/server/auth";
+import { guardTenantApi } from "@/lib/server/auth";
 
 /**
  * GET /api/integrations/amocrm/callback — колбэк входа через amoCRM (этап 11): обмен кода
@@ -11,7 +11,7 @@ function escapeHtml(text: string): string {
 }
 
 export async function GET(req: Request) {
-  const denied = guardApi(req, "manager");
+  const denied = await guardTenantApi(req, "manager");
   if (denied) return denied;
   const url = new URL(req.url);
   const result = await amocrmAuthorizeCallback({ code: url.searchParams.get("code"), state: url.searchParams.get("state"), origin: url.origin });

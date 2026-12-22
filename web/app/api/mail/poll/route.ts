@@ -1,4 +1,4 @@
-import { guardApi } from "@/lib/server/auth";
+import { guardTenantApi } from "@/lib/server/auth";
 import { mailPollTick } from "@/lib/server/mail/ingest";
 import { errorResponse } from "@/lib/server/store";
 
@@ -9,7 +9,7 @@ import { errorResponse } from "@/lib/server/store";
  */
 
 export async function POST(req: Request) {
-  const denied = guardApi(req);
+  const denied = await guardTenantApi(req);
   if (denied) return denied;
   try {
     const result = await mailPollTick();

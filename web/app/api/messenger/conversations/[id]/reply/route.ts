@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { ApiError } from "@/lib/api/types";
-import { guardApi } from "@/lib/server/auth";
+import { guardTenantApi } from "@/lib/server/auth";
 import { sendMessengerMessage, messengerConversationOf, replyApprovalMode } from "@/lib/server/messenger";
 import { vkConversationOf, vkSendMessage, vkErrorText } from "@/lib/server/vk/api";
 import { avitoConversationOf, avitoSendMessage, avitoErrorText } from "@/lib/server/avito/api";
@@ -45,7 +45,7 @@ const NOT_DELIVERED_PREFIX = "Не доставлено";
 const nowTime = (): string => new Date().toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
 
 export async function POST(req: Request, ctx: Ctx): Promise<Response> {
-  const denied = guardApi(req, "manager");
+  const denied = await guardTenantApi(req, "manager");
   if (denied) return denied;
   try {
     const { id } = await ctx.params;

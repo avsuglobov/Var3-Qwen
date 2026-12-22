@@ -1,6 +1,6 @@
 import { errorResponse, readJsonBody } from "@/lib/server/store";
 import { runIntegration } from "@/lib/server/integrations";
-import { guardApi } from "@/lib/server/auth";
+import { guardTenantApi } from "@/lib/server/auth";
 
 /**
  * POST /api/integrations/check — проверка связи с внешним сервисом (этап 8).
@@ -9,7 +9,7 @@ import { guardApi } from "@/lib/server/auth";
  * 4xx означает, что прогон не состоялся (нет адаптера, не заданы ключи, битое тело).
  */
 export async function POST(req: Request) {
-  const denied = guardApi(req);
+  const denied = await guardTenantApi(req);
   if (denied) return denied;
   try {
     const body = (await readJsonBody(req)) as { integrationId?: unknown };

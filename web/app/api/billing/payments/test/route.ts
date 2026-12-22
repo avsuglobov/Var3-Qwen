@@ -1,5 +1,5 @@
 import { ApiError } from "@/lib/api/types";
-import { guardApi } from "@/lib/server/auth";
+import { guardTenantApi } from "@/lib/server/auth";
 import { readPaymentsBlock, recordPaymentsError, yookassaListPayments } from "@/lib/server/billing/yookassa";
 import { errorResponse } from "@/lib/server/store";
 
@@ -13,7 +13,7 @@ import { errorResponse } from "@/lib/server/store";
  * секретов в тексте.
  */
 export async function POST(req: Request) {
-  const denied = guardApi(req, "admin");
+  const denied = await guardTenantApi(req, "admin");
   if (denied) return denied;
   try {
     const block = readPaymentsBlock();

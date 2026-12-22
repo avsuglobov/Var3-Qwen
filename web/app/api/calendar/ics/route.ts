@@ -1,5 +1,5 @@
 import { buildICS, ICS_FILENAME } from "@/lib/selectors/calendar";
-import { guardApi } from "@/lib/server/auth";
+import { guardTenantApi } from "@/lib/server/auth";
 import { errorResponse, getServerStore } from "@/lib/server/store";
 import type { CalendarEvent } from "@/lib/schemas";
 
@@ -9,7 +9,7 @@ import type { CalendarEvent } from "@/lib/schemas";
  * для подписки во внешних календарях (Nextcloud/iCloud/Google «по ссылке»). Сборка — тот же
  * buildICS селектора этапа 3 с folding по 75 октетов и пропуском некорректных событий;
  * валидируется строгим валидатором lib/ics/validate.ts в юнит-тестах.
- * GET требует сессию (guardApi): файл содержит внутренние данные компании.
+ * GET требует сессию (guardTenantApi): файл содержит внутренние данные компании.
  */
 
 /** Дедлайны задач → события «Срок» на весь день (дата не распознана — пропуск). */
@@ -21,7 +21,7 @@ async function taskDeadlineEvents(): Promise<CalendarEvent[]> {
 }
 
 export async function GET(req: Request) {
-  const denied = guardApi(req);
+  const denied = await guardTenantApi(req);
   if (denied) return denied;
   try {
     const events = await getServerStore().api.calendarEvents.list();

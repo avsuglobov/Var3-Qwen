@@ -1,4 +1,4 @@
-import { guardApi } from "@/lib/server/auth";
+import { guardTenantApi } from "@/lib/server/auth";
 import { currentWorkspaceId, DEFAULT_WORKSPACE_ID } from "@/lib/server/workspaces/context";
 import { logAudit } from "@/lib/server/audit-log";
 import { errorResponse, readJsonBody } from "@/lib/server/store";
@@ -39,13 +39,13 @@ function avitoView(req: Request) {
 }
 
 export async function GET(req: Request): Promise<Response> {
-  const denied = guardApi(req, "admin");
+  const denied = await guardTenantApi(req, "admin");
   if (denied) return denied;
   return Response.json({ avito: avitoView(req) });
 }
 
 export async function PUT(req: Request): Promise<Response> {
-  const denied = guardApi(req, "admin");
+  const denied = await guardTenantApi(req, "admin");
   if (denied) return denied;
   try {
     const body = (await readJsonBody(req)) as { avito?: unknown };

@@ -1,5 +1,5 @@
 import { errorResponse, getServerStore, readJsonBody } from "@/lib/server/store";
-import { guardApi } from "@/lib/server/auth";
+import { guardTenantApi } from "@/lib/server/auth";
 
 /**
  * Панель сбоев для e2e и демонстрации настоящих сетевых состояний (этап 4).
@@ -14,14 +14,14 @@ function disabled(): boolean {
 
 export async function GET(req: Request) {
   if (disabled()) return Response.json({ code: "not_found", message: "Не найдено" }, { status: 404 });
-  const denied = guardApi(req, "admin");
+  const denied = await guardTenantApi(req, "admin");
   if (denied) return denied;
   return Response.json(getServerStore().getFaults());
 }
 
 export async function POST(req: Request) {
   if (disabled()) return Response.json({ code: "not_found", message: "Не найдено" }, { status: 404 });
-  const denied = guardApi(req, "admin");
+  const denied = await guardTenantApi(req, "admin");
   if (denied) return denied;
   try {
     const body = (await readJsonBody(req)) as { fail?: unknown; latencyMs?: unknown; corrupt?: unknown };

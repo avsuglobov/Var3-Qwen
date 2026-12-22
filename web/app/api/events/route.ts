@@ -1,6 +1,6 @@
 import { ApiError } from "@/lib/api/types";
 import { EVENT_CODES, EVENT_DEFS, notificationVisibleTo, type EventCode } from "@/lib/server/events/bus";
-import { guardApi, sessionRole, apiContextOf } from "@/lib/server/auth";
+import { guardTenantApi, sessionRole, apiContextOf } from "@/lib/server/auth";
 import { errorResponse, getServerStore, readJsonBody } from "@/lib/server/store";
 import { maskSecret, readEventsBlock, writeEventsBlock } from "@/lib/server/secrets";
 
@@ -14,7 +14,7 @@ import { maskSecret, readEventsBlock, writeEventsBlock } from "@/lib/server/secr
 
 /** GET /api/events — колокольчик + подписки. */
 export async function GET(req: Request) {
-  const denied = guardApi(req);
+  const denied = await guardTenantApi(req);
   if (denied) return denied;
   try {
     const role = sessionRole(req) ?? "viewer";
@@ -59,7 +59,7 @@ function isHttpUrl(value: string): boolean {
 
 /** PUT /api/events — { action: "mark-all-read" } | { code, channels } | { webhooks: { enabled, urls, secret?, clearSecret? } }. */
 export async function PUT(req: Request) {
-  const denied = guardApi(req);
+  const denied = await guardTenantApi(req);
   if (denied) return denied;
   try {
     const body = (await readJsonBody(req)) as {
@@ -70,7 +70,7 @@ export async function PUT(req: Request) {
     };
 
     if (body.action === "mark-all-read") {
-      // Отдельно от guardApi:viewer выше — отметка «прочитано» доступна любой роли (состояние UI).
+      // Отдельно от guardTenantApi:viewer выше — отметка «прочитано» доступна любой роли (состояние UI).
       const role = sessionRole(req);
       if (!role) return Response.json({ message: "Требуется вход — сессия не найдена" }, { status: 401 });
       const userId = apiContextOf(req)?.userId ?? null;
@@ -101,7 +101,7 @@ export async function PUT(req: Request) {
     }
 
     if (body.webhooks !== undefined) {
-      const adminDenied = guardApi(req, "admin");
+      const adminDenied = await guardTenantApi(req, "admin");
       if (adminDenied) return adminDenied;
       const enabled = body.webhooks.enabled;
       const urls = body.webhooks.urls;

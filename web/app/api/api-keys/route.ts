@@ -1,5 +1,5 @@
 import { ApiError } from "@/lib/api/types";
-import { guardApi } from "@/lib/server/auth";
+import { guardTenantApi } from "@/lib/server/auth";
 import { generateApiKey, hashApiKey } from "@/lib/server/api-keys";
 import { errorResponse, readJsonBody } from "@/lib/server/store";
 import { writeAuthBlock, readAuthBlock } from "@/lib/server/secrets";
@@ -9,12 +9,12 @@ import { randomUUID } from "node:crypto";
 /**
  * Управление API-ключами (этап 28): список — префиксы, никогда сами ключи; создание — полный
  * ключ в ответе ровно один раз (хранится только sha256-хэш). Роль — только admin (ключи дают
- * доступ к данным: менеджер и наблюдатель ключи создать не могут). Оба маршрута под guardApi.
+ * доступ к данным: менеджер и наблюдатель ключи создать не могут). Оба маршрута под guardTenantApi.
  */
 
 /** GET /api/api-keys — список ключей: id, имя, префикс, владелец, сроки, включённость. */
 export async function GET(req: Request) {
-  const denied = guardApi(req, "admin");
+  const denied = await guardTenantApi(req, "admin");
   if (denied) return denied;
   try {
     const auth = readAuthBlock();
@@ -39,7 +39,7 @@ export async function GET(req: Request) {
 
 /** POST /api/api-keys {name, userId?} — создать ключ для пользователя (по умолчанию — сам админ). */
 export async function POST(req: Request) {
-  const denied = guardApi(req, "admin");
+  const denied = await guardTenantApi(req, "admin");
   if (denied) return denied;
   try {
     const body = (await readJsonBody(req)) as { name?: unknown; userId?: unknown };

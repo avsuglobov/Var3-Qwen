@@ -1,5 +1,5 @@
 import { ApiError } from "@/lib/api/types";
-import { guardApi } from "@/lib/server/auth";
+import { guardTenantApi } from "@/lib/server/auth";
 import { errorResponse, readJsonBody } from "@/lib/server/store";
 import { readReportsBlock, writeReportsBlock } from "@/lib/server/secrets";
 import { sendReportNow } from "@/lib/server/reports/report";
@@ -14,7 +14,7 @@ import { sendReportNow } from "@/lib/server/reports/report";
 
 /** GET /api/reports/settings — состояние отчётов. */
 export async function GET(req: Request) {
-  const denied = guardApi(req);
+  const denied = await guardTenantApi(req);
   if (denied) return denied;
   const block = readReportsBlock();
   return Response.json({
@@ -26,7 +26,7 @@ export async function GET(req: Request) {
 
 /** PUT /api/reports/settings — интервал периодической отправки (менеджер и выше). */
 export async function PUT(req: Request) {
-  const denied = guardApi(req);
+  const denied = await guardTenantApi(req);
   if (denied) return denied;
   try {
     const body = (await readJsonBody(req)) as { intervalHours?: unknown };
@@ -41,7 +41,7 @@ export async function PUT(req: Request) {
 
 /** POST /api/reports/settings — «отправить сейчас» (админ), честный {ok, message}. */
 export async function POST(req: Request) {
-  const denied = guardApi(req, "admin");
+  const denied = await guardTenantApi(req, "admin");
   if (denied) return denied;
   try {
     const result = await sendReportNow();

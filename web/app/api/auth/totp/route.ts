@@ -1,5 +1,5 @@
 import { ApiError } from "@/lib/api/types";
-import { guardApi, newBackupCodeEntries, generateBackupCodes, sessionContextOf, verifySecret } from "@/lib/server/auth";
+import { guardTenantApi, newBackupCodeEntries, generateBackupCodes, sessionContextOf, verifySecret } from "@/lib/server/auth";
 import { errorResponse, readJsonBody } from "@/lib/server/store";
 import { readAuthBlock, writeAuthBlock } from "@/lib/server/secrets";
 import { generateTotpSecret, totpUri, verifyTotp } from "@/lib/server/totp";
@@ -13,12 +13,12 @@ import { logAudit } from "@/lib/server/audit-log";
  * secrets.json остаются только scrypt-хэши); "disable" {code} — выключает (требуется
  * действующий код) и удаляет резервные коды; "regenerate" {password} — по текущему паролю
  * отзывает прежние коды и выпускает новые (старые хэши удаляются).
- * Все четыре — для своей учётной записи под guardApi (любая роль — 2FA личное дело пользователя).
+ * Все четыре — для своей учётной записи под guardTenantApi (любая роль — 2FA личное дело пользователя).
  */
 
 /** GET /api/auth/totp — статус 2FA своей учётной записи. */
 export async function GET(req: Request) {
-  const denied = guardApi(req);
+  const denied = await guardTenantApi(req);
   if (denied) return denied;
   const ctx = sessionContextOf(req);
   if (!ctx) return Response.json({ enabled: false });
@@ -27,7 +27,7 @@ export async function GET(req: Request) {
 
 /** POST /api/auth/totp {action: "setup"|"enable"|"disable"|"regenerate", code?, password?} */
 export async function POST(req: Request) {
-  const denied = guardApi(req);
+  const denied = await guardTenantApi(req);
   if (denied) return denied;
   try {
     const ctx = sessionContextOf(req);

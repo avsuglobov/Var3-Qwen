@@ -1,4 +1,4 @@
-import { guardApi } from "@/lib/server/auth";
+import { guardTenantApi } from "@/lib/server/auth";
 import { errorResponse } from "@/lib/server/store";
 import { sendDigest } from "@/lib/server/notify/digest";
 
@@ -9,7 +9,7 @@ import { sendDigest } from "@/lib/server/notify/digest";
  * попытке доставки, расписание планировщика ручной прогон не сдвигает.
  */
 export async function POST(req: Request): Promise<Response> {
-  const denied = guardApi(req, "admin");
+  const denied = await guardTenantApi(req, "admin");
   if (denied) return denied;
   try {
     const body = (await req.json().catch(() => ({}))) as { period?: unknown };

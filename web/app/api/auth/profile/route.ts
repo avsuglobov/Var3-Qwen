@@ -1,5 +1,5 @@
 import { ApiError } from "@/lib/api/types";
-import { guardApi, hashSecret, newSalt, sessionContextOf, validatePassword, verifySecret } from "@/lib/server/auth";
+import { guardTenantApi, hashSecret, newSalt, sessionContextOf, validatePassword, verifySecret } from "@/lib/server/auth";
 import { errorResponse, readJsonBody } from "@/lib/server/store";
 import { readAuthBlock, writeAuthBlock } from "@/lib/server/secrets";
 import { logAudit } from "@/lib/server/audit-log";
@@ -20,7 +20,7 @@ import { logAudit } from "@/lib/server/audit-log";
  * Открытый режим (блока auth нет, демо/e2e) — честная ошибка 400: учётной записи нет.
  */
 export async function PATCH(req: Request) {
-  const denied = guardApi(req);
+  const denied = await guardTenantApi(req);
   if (denied) return denied;
   try {
     const ctx = sessionContextOf(req);

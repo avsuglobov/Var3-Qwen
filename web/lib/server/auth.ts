@@ -4,6 +4,7 @@ import type { AuthBlock, AuthFail, AuthSession, BackupCodeEntry, LoginTrace, Use
 import { readAuthBlock, writeAuthBlock } from "@/lib/server/secrets";
 import { DEFAULT_WORKSPACE_ID, WORKSPACE_ID_RE, enterWorkspaceContext } from "@/lib/server/workspaces/context";
 import { membershipRoleCached } from "@/lib/server/workspaces";
+import type { TenantRequestContext } from "@/lib/server/tenant-context";
 
 /**
  * Защита API (этап 18): вход по логину и паролю с ролями admin/manager/viewer вместо общего
@@ -424,7 +425,7 @@ export async function guardApi(req: Request, required?: "admin" | "manager"): Pr
   if (!ctx.workspaceId) {
     return Response.json({ message: "Активное Workspace не выбрано; доступ к данным Tenant запрещён" }, { status: 403 });
   }
-  let tenantContext;
+  let tenantContext: TenantRequestContext | null;
   try {
     const { resolveRuntimeTenantRequestContext } = await import("@/lib/server/tenant-context-store");
     tenantContext = await resolveRuntimeTenantRequestContext(ctx.user.id, ctx.workspaceId);

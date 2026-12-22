@@ -1,6 +1,6 @@
 import { ApiError } from "@/lib/api/types";
 import { mailAccountSchema } from "@/lib/integrations/types";
-import { guardApi } from "@/lib/server/auth";
+import { guardTenantApi } from "@/lib/server/auth";
 import { errorResponse, readJsonBody } from "@/lib/server/store";
 import { maskSecret, readMailBlock, writeMailBlock } from "@/lib/server/secrets";
 
@@ -27,7 +27,7 @@ function findAccount(id: string) {
 
 /** PUT /api/mail/accounts/[id] — правка аккаунта (админ). */
 export async function PUT(req: Request, ctx: Ctx) {
-  const denied = guardApi(req, "admin");
+  const denied = await guardTenantApi(req, "admin");
   if (denied) return denied;
   try {
     const { id } = await ctx.params;
@@ -79,7 +79,7 @@ export async function PUT(req: Request, ctx: Ctx) {
 
 /** DELETE /api/mail/accounts/[id] — удаление аккаунта (админ), курсоры папок уходят вместе с ним. */
 export async function DELETE(req: Request, ctx: Ctx) {
-  const denied = guardApi(req, "admin");
+  const denied = await guardTenantApi(req, "admin");
   if (denied) return denied;
   try {
     const { id } = await ctx.params;

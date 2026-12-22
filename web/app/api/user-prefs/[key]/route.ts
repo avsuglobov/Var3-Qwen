@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { ApiError } from "@/lib/api/types";
-import { guardApi, sessionContextOf } from "@/lib/server/auth";
+import { guardTenantApi, sessionContextOf } from "@/lib/server/auth";
 import { errorResponse } from "@/lib/server/store";
 import { ALLOWED_PREF_KEYS, deletePref, readPref, writePref } from "@/lib/server/prefs";
 import { navLayoutSchema } from "@/lib/nav-layout";
@@ -23,7 +23,7 @@ const MAX_BODY_BYTES = 16 * 1024;
  */
 
 async function prefContext(req: Request, ctx: Ctx): Promise<{ userId: string; key: string } | Response> {
-  const denied = guardApi(req);
+  const denied = await guardTenantApi(req);
   if (denied) return denied;
   const session = sessionContextOf(req);
   // открытый режим (блока auth нет) — сессий тоже нет: настройки только локальные (клиент не запрашивает сервер)

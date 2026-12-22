@@ -1,4 +1,4 @@
-import { guardApi } from "@/lib/server/auth";
+import { guardTenantApi } from "@/lib/server/auth";
 import { readAvitoBlock, writeAvitoBlock } from "@/lib/server/secrets";
 import { currentWorkspaceId, DEFAULT_WORKSPACE_ID } from "@/lib/server/workspaces/context";
 import { errorResponse } from "@/lib/server/store";
@@ -17,7 +17,7 @@ import { avitoWebhookUrlOf, ensureAvitoWebhookToken, maskAvitoWebhookUrl } from 
  * и ставит lastOkAt.
  */
 export async function POST(req: Request): Promise<Response> {
-  const denied = guardApi(req, "admin");
+  const denied = await guardTenantApi(req, "admin");
   if (denied) return denied;
   try {
     const block = readAvitoBlock();

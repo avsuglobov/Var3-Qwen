@@ -1,4 +1,4 @@
-import { guardApi } from "@/lib/server/auth";
+import { guardTenantApi } from "@/lib/server/auth";
 import { readVkBlock } from "@/lib/server/secrets";
 import { errorResponse } from "@/lib/server/store";
 import { vkGroupsGetById, vkErrorText } from "@/lib/server/vk/api";
@@ -11,7 +11,7 @@ import { writeVkBlock } from "@/lib/server/secrets";
  * ошибка — видна в карточке (lastError) и не роняет ответ.
  */
 export async function POST(req: Request): Promise<Response> {
-  const denied = guardApi(req, "admin");
+  const denied = await guardTenantApi(req, "admin");
   if (denied) return denied;
   try {
     const vk = readVkBlock();

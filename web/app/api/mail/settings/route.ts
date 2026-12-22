@@ -1,5 +1,5 @@
 import { ApiError } from "@/lib/api/types";
-import { guardApi } from "@/lib/server/auth";
+import { guardTenantApi } from "@/lib/server/auth";
 import { errorResponse, readJsonBody } from "@/lib/server/store";
 import { readMailBlock, writeMailBlock } from "@/lib/server/secrets";
 
@@ -9,14 +9,14 @@ import { readMailBlock, writeMailBlock } from "@/lib/server/secrets";
  */
 
 export async function GET(req: Request) {
-  const denied = guardApi(req);
+  const denied = await guardTenantApi(req);
   if (denied) return denied;
   const block = readMailBlock();
   return Response.json({ pollIntervalSec: block?.pollIntervalSec ?? 120, accounts: block?.accounts.length ?? 0 });
 }
 
 export async function PUT(req: Request) {
-  const denied = guardApi(req, "admin");
+  const denied = await guardTenantApi(req, "admin");
   if (denied) return denied;
   try {
     const body = (await readJsonBody(req)) as { pollIntervalSec?: unknown };

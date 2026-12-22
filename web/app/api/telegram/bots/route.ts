@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { ApiError } from "@/lib/api/types";
 import { telegramBotSchema } from "@/lib/integrations/types";
-import { guardApi } from "@/lib/server/auth";
+import { guardTenantApi } from "@/lib/server/auth";
 import { errorResponse, readJsonBody } from "@/lib/server/store";
 import { maskSecret, readTelegramBlock, writeTelegramBlock } from "@/lib/server/secrets";
 import { logAudit } from "@/lib/server/audit-log";
@@ -36,7 +36,7 @@ function maskedBot(bot: { id: string; name: string; token: string; botUsername?:
 
 /** GET /api/telegram/bots — список ботов (маски), настройки опроса, флаги AI и последняя ошибка. */
 export async function GET(req: Request) {
-  const denied = guardApi(req);
+  const denied = await guardTenantApi(req);
   if (denied) return denied;
   const block = readTelegramBlock();
   return Response.json({
@@ -50,7 +50,7 @@ export async function GET(req: Request) {
 
 /** POST /api/telegram/bots — добавление бота (админ); токен — на сервер, имя — свободное. */
 export async function POST(req: Request) {
-  const denied = guardApi(req, "admin");
+  const denied = await guardTenantApi(req, "admin");
   if (denied) return denied;
   try {
     const body = (await readJsonBody(req)) as Record<string, unknown>;

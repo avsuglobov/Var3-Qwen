@@ -1,5 +1,5 @@
 import { ApiError } from "@/lib/api/types";
-import { guardApi } from "@/lib/server/auth";
+import { guardTenantApi } from "@/lib/server/auth";
 import { errorResponse, getServerStore, readJsonBody } from "@/lib/server/store";
 import { executeRule, payloadSummary, type WorkflowPayload } from "@/lib/server/workflows";
 import { nowTime } from "@/lib/selectors/crm";
@@ -24,7 +24,7 @@ function demoPayload(trigger: string): WorkflowPayload {
 
 /** POST /api/workflows/test-run — прогон одного правила (действие + журнал). */
 export async function POST(req: Request) {
-  const denied = guardApi(req);
+  const denied = await guardTenantApi(req);
   if (denied) return denied;
   try {
     const body = (await readJsonBody(req)) as { ruleId?: unknown; payload?: Record<string, unknown> };

@@ -1,5 +1,5 @@
 import { ApiError } from "@/lib/api/types";
-import { guardApi, sessionContextOf, sessionTokenOf, switchSessionWorkspace } from "@/lib/server/auth";
+import { guardTenantApi, sessionContextOf, sessionTokenOf, switchSessionWorkspace } from "@/lib/server/auth";
 import { readAuthBlock, writeAuthBlock } from "@/lib/server/secrets";
 import { errorResponse, getServerStore, readJsonBody } from "@/lib/server/store";
 import { memberRole } from "@/lib/server/workspaces";
@@ -10,11 +10,11 @@ import { DEFAULT_WORKSPACE_ID, WORKSPACE_ID_RE } from "@/lib/server/workspaces/c
  * сессии. Проверяется membership: пользователь должен быть участником workspace
  * (workspace_members, роли admin/manager/viewer — членство подтверждает реестр). `{ workspaceId: null }`
  * или "default" — возврат в default-режим совместимости (данные без суффикса workspace).
- * Переключение сразу меняет, какие данные видят все маршруты этой сессии: guardApi
+ * Переключение сразу меняет, какие данные видят все маршруты этой сессии: guardTenantApi
  * устанавливает контекст арендатора из активного workspace сессии.
  */
 export async function POST(req: Request) {
-  const denied = guardApi(req);
+  const denied = await guardTenantApi(req);
   if (denied) return denied;
   try {
     const ctx = sessionContextOf(req);

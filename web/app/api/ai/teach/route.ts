@@ -1,12 +1,12 @@
 import { z } from "zod";
-import { guardApi } from "@/lib/server/auth";
+import { guardTenantApi } from "@/lib/server/auth";
 import { errorResponse, getServerStore, readJsonBody } from "@/lib/server/store";
 import { faqEntryOf, MAX_AGENT_KNOWLEDGE } from "@/lib/server/ai/training";
 
 /**
  * Волна 1, Шаг 3 — обучающий цикл (Correction Loop): менеджер исправляет ответ AI-сотрудника
  * и превращает его в тезис базы знаний (FAQ-карточка). POST /api/ai/teach { agentId, question,
- * answer } — менеджер и выше (запись viewer'ам запрещена guardApi по умолчанию). Запись
+ * answer } — менеджер и выше (запись viewer'ам запрещена guardTenantApi по умолчанию). Запись
  * добавляется в agent.knowledge (формат «Вопрос: … Ответ: …», ≤300 знаков — граница тезиса
  * agentSchema), попадает в подбор знаний collectAgentKnowledge (личные тезисы — всегда в
  * промпте) и в цитирование «(источник: «База знаний сотрудника»)». Перепроверка — в
@@ -24,7 +24,7 @@ const teachRequestSchema = z.object({
 });
 
 export async function POST(req: Request) {
-  const denied = guardApi(req);
+  const denied = await guardTenantApi(req);
   if (denied) return denied;
   try {
     const parsed = teachRequestSchema.safeParse(await readJsonBody(req));

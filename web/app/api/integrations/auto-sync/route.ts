@@ -2,7 +2,7 @@ import { ApiError } from "@/lib/api/types";
 import { adapterOf } from "@/lib/integrations/adapters";
 import { errorResponse, readJsonBody } from "@/lib/server/store";
 import { autoSyncEnabledOf, saveAutoSync } from "@/lib/server/secrets";
-import { guardApi } from "@/lib/server/auth";
+import { guardTenantApi } from "@/lib/server/auth";
 
 /**
  * Тумблер авто-синхронизации (этап 14). Состояние — блок autoSync в .data/secrets.json
@@ -18,7 +18,7 @@ function requireIntegrationId(req: Request): string {
 
 /** GET /api/integrations/auto-sync?integrationId=… — текущее состояние тумблера. */
 export async function GET(req: Request) {
-  const denied = guardApi(req, "manager");
+  const denied = await guardTenantApi(req, "manager");
   if (denied) return denied;
   try {
     const integrationId = requireIntegrationId(req);
@@ -31,7 +31,7 @@ export async function GET(req: Request) {
 
 /** POST /api/integrations/auto-sync — переключает тумблер: { integrationId, enabled }. */
 export async function POST(req: Request) {
-  const denied = guardApi(req);
+  const denied = await guardTenantApi(req);
   if (denied) return denied;
   try {
     const body = (await readJsonBody(req)) as { integrationId?: unknown; enabled?: unknown };

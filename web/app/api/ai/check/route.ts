@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { ApiError } from "@/lib/api/types";
-import { guardApi } from "@/lib/server/auth";
+import { guardTenantApi } from "@/lib/server/auth";
 import { createAiProvider } from "@/lib/server/ai/provider";
 import { readAiBlock } from "@/lib/server/secrets";
 import { errorResponse } from "@/lib/server/store";
@@ -21,7 +21,7 @@ import { CHANNEL_STATUS_IDS } from "@/lib/server/channel-status";
  * единственный честный источник состояния.
  */
 export async function POST(req: Request) {
-  const denied = guardApi(req, "admin");
+  const denied = await guardTenantApi(req, "admin");
   if (denied) return denied;
   const started = Date.now();
   const appendCheckRun = (ok: boolean, detail: string): void => {

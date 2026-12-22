@@ -1,5 +1,5 @@
 import { ApiError } from "@/lib/api/types";
-import { guardApi } from "@/lib/server/auth";
+import { guardTenantApi } from "@/lib/server/auth";
 import { errorResponse, readJsonBody } from "@/lib/server/store";
 import { readCalendarBlock, writeCalendarBlock } from "@/lib/server/secrets";
 import { caldavProbe } from "@/lib/server/calendar/caldav";
@@ -21,7 +21,7 @@ function withoutKey<T>(record: Record<string, T> | undefined, id: string): Recor
 
 /** PUT /api/calendar/sync — интервал фоновой синхронизации, секунд (300–86400, дефолт 1800). */
 export async function PUT(req: Request) {
-  const denied = guardApi(req);
+  const denied = await guardTenantApi(req);
   if (denied) return denied;
   try {
     const body = (await readJsonBody(req)) as { syncIntervalSec?: unknown };
@@ -40,7 +40,7 @@ export async function PUT(req: Request) {
 
 /** POST /api/calendar/sync — проверка связи или прогон синхронизации по аккаунту (админ). */
 export async function POST(req: Request) {
-  const denied = guardApi(req, "admin");
+  const denied = await guardTenantApi(req, "admin");
   if (denied) return denied;
   try {
     const body = (await readJsonBody(req)) as { id?: unknown; probe?: unknown };
