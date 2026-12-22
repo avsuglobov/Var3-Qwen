@@ -5,7 +5,7 @@
 
 ## 1. Purpose and safety boundary
 
-Produce a reproducible, read-only proposal for mapping legacy Workspace records to Tenant groups. The analyzer MUST NOT:
+Produce a reproducible, read-only evidence inventory for owner-led mapping of legacy Workspace records to Tenants. The analyzer never groups Workspaces automatically. The analyzer MUST NOT:
 - connect to or read production;
 - write to PostgreSQL, KV stores, application storage, or Google Sheets;
 - create, merge, rename, or activate Tenant records;
@@ -16,7 +16,7 @@ Inputs are sanitized, immutable exports from an authorized staging snapshot. The
 
 ## 2. Evidence model
 
-The accepted OAD-01 contract remains the baseline: grouping requires at least two independent, reproducible signals; a single signal is only a review candidate; contradictory evidence is a STOP/compat case; no evidence does not authorize merging. Existing signals:
+The accepted OAD-01 signals remain an evidence taxonomy, not an automated grouping algorithm. Any signal count (including two or more independent signals) creates a review case only. A shared Tenant group may be entered only in a separate owner-approved, versioned mapping artifact after confirming legal/business entity, data ownership, and access responsibility. A single signal is a review candidate; contradictory evidence is a STOP/compat case; no evidence does not authorize merging. Existing signals:
 - S-1: shared payer/payment trail;
 - S-2: qualifying membership overlap, excluding shared contractor identities;
 - S-3: qualifying corporate email-domain concentration, excluding public domains;
@@ -36,12 +36,12 @@ The project-owner's W-3.1 refinement adds these safeguards:
 
 Each proposed relationship is assigned one of:
 - `GROUP_CANDIDATE`: at least one positive signal, but fewer than two independent accepted signals;
-- `GROUP_PROPOSED`: at least two independent accepted signals and no contradictory hard evidence; still requires owner approval;
+- `MULTI_SIGNAL_OWNER_REVIEW`: at least two independent signal families; evidence is shown to the owner, but no group is proposed by the analyzer;
 - `PENDING_REVIEW`: conflicting legal-entity/payer evidence, contractor/agency overlap, public-domain-only identity, shared SSO without ownership evidence, holding/franchise ambiguity, malformed or incomplete source data;
 - `COMPAT_REQUIRED`: OAD-01 deterministic compatibility case (e.g. empty membership registry or contradictory company candidates); the target is an isolated compat Tenant per legacy Workspace;
 - `SINGLETON_PROPOSED`: no qualifying relationship evidence; one Workspace remains its own proposed Tenant. This is not a claim that the Workspace owner has been legally verified.
 
-No confidence score can override a decision class or approve a map.
+No confidence score can override a decision class or approve a map. Analyzer version 1.1.0 emits zero automatic grouped proposals; all evidence-backed relationships remain `PENDING_REVIEW` until the owner decides.
 
 ## 4. Special cases
 
@@ -64,7 +64,7 @@ The analyzer must produce a separate inventory for the default context and class
 - demo/bootstrap/test markers;
 - empty/inactive status and last activity.
 
-The OAD-01 D-01/D-02/D-03 decision remains authoritative. Mixed default data is not split record-by-record by heuristic. Until the owner confirms the business-data threshold and disposition, mark the default decision `PENDING_REVIEW`. The preliminary threshold in OAD-01 (>=10 leads OR >=1 succeeded payment OR >=2 active users) is reported as a configurable proposal, not treated as an approved final decision.
+The OAD-01 D-01/D-02/D-03 decision remains authoritative. Mixed default data is not split record-by-record by heuristic. Until the owner confirms the business-data threshold and disposition, mark the default decision `PENDING_REVIEW`. Inventory counts, payment history, active users, and activity windows are descriptive only; none is an ownership threshold or automatic disposition rule.
 
 ## 5. Spreadsheet export
 
@@ -81,7 +81,7 @@ Every Workspace in the source inventory must appear exactly once in the proposal
 ## 6. Required tests
 
 - deterministic output for identical inputs;
-- two independent signals produce a group proposal, never an approval;
+- two or more signals produce an owner-review case and never an automatic group proposal;
 - one signal produces a candidate only;
 - same Owner/contractor alone never groups;
 - public-domain email never groups;

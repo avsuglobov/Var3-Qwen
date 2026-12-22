@@ -25,7 +25,7 @@ import { createHash } from "node:crypto";
 import { readFile, mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 
-const VERSION = "1.0.0";
+const VERSION = "1.1.0";
 const PUBLIC_DOMAINS = new Set([
   "gmail.com", "googlemail.com", "yandex.ru", "yandex.com", "ya.ru", "mail.ru",
   "list.ru", "bk.ru", "inbox.ru", "outlook.com", "hotmail.com", "live.com",
@@ -147,35 +147,25 @@ function analyze(workspaces, inputDigest, referenceTime) {
     }
   }
 
-  // Connected components are accepted only if every pair in the component is compatible
-  // and every merge edge has >=2 independent OAD signals. No transitive bridge across conflict.
-  const parent = new Map(ids.map((id) => [id, id]));
-  const find = (x) => { let p = parent.get(x); while (p !== parent.get(p)) p = parent.get(p); let y=x; while(parent.get(y)!==p){const n=parent.get(y);parent.set(y,p);y=n;} return p; };
-  const hardPairs = new Set(review.filter((r) => r.conflict_class === "HARD_CONFLICT").map((r) => r.workspace_ids.split(";").sort().join("\u0000")));
-  const proposals = [...edges.entries()].filter(([key, sig]) =>
-    new Set(sig.map((item) => item.signal.startsWith("S4_") ? "S4" : item.signal)).size >= 2 && !hardPairs.has(key))
-    .sort(([a], [b]) => a.localeCompare(b));
+  // Signal matches are evidence for owner review only. The analyzer never groups
+  // Workspace records: legal/business ownership and access responsibility require
+  // explicit owner confirmation in a separate versioned mapping artifact.
   for (const [key, sig] of edges) {
-    if (new Set(sig.map((item) => item.signal.startsWith("S4_") ? "S4" : item.signal)).size < 2 && !hardPairs.has(key)) {
-      const [a,b] = key.split("\u0000");
-      review.push({ case_id: opaque("case", key + "single-signal"), workspace_ids: [a,b].join(";"),
-        conflict_class: "SINGLE_SIGNAL", redacted_evidence_summary: sig[0].signal + " is insufficient alone.",
-        required_owner_decision: "Provide independent evidence or keep separate." });
-    }
-  }
-  for (const [key] of proposals) {
-    const [a,b] = key.split("\u0000");
-    if (find(a) === find(b)) continue;
-    const members = [...ids].filter((id) => find(id) === find(a) || find(id) === find(b));
-    let safe = true;
-    for (let x=0;x<members.length;x++) for(let y=x+1;y<members.length;y++) {
-      if (hardPairs.has(pairKey(members[x],members[y]))) safe = false;
-    }
-    if (safe) parent.set(find(b), find(a));
-    else {
-      review.push({ case_id: opaque("case", key + "transitive-conflict"), workspace_ids: [a,b].join(";"),
-        conflict_class: "TRANSITIVE_CONFLICT", redacted_evidence_summary: "Proposed transitive group crosses contradictory legal-entity evidence.",
-        required_owner_decision: "Resolve legal entity boundary before grouping." });
+    const [a, b] = key.split("\u0000");
+    const hasHardConflict = review.some((item) =>
+      item.conflict_class === "HARD_CONFLICT" && item.workspace_ids === [a, b].sort().join(";"));
+    const signalFamilies = new Set(sig.map((item) => item.signal.startsWith("S4_") ? "S4" : item.signal));
+    const conflictClass = hasHardConflict ? "HARD_CONFLICT"
+      : signalFamilies.size >= 2 ? "MULTI_SIGNAL_OWNER_REVIEW" : "SINGLE_SIGNAL";
+    if (!review.some((item) => item.workspace_ids === [a, b].sort().join(";") && item.conflict_class === conflictClass)) {
+      review.push({
+        case_id: opaque("case", key + conflictClass),
+        workspace_ids: [a, b].sort().join(";"),
+        conflict_class: conflictClass,
+        redacted_evidence_summary: sig.map((item) => item.signal).join(";") +
+          " is evidence only and cannot establish shared legal/business ownership automatically.",
+        required_owner_decision: "Confirm the same legal/business entity, data ownership, and access responsibility; otherwise keep separate."
+      });
     }
   }
 
@@ -183,10 +173,9 @@ function analyze(workspaces, inputDigest, referenceTime) {
   for (const id of ids) { const root=find(id); const list=groups.get(root)??[];list.push(id);groups.set(root,list); }
   const decisionById = new Map();
   for (const group of groups.values()) {
-    const proposed = group.length > 1;
     const groupKey = opaque("proposal", group.join("|"));
-    for (const id of group) decisionById.set(id, { groupKey, status: proposed ? "GROUP_PROPOSED" : "SINGLETON_PROPOSED",
-      reason: proposed ? "At least two independent signals; owner approval required." : "No qualifying multi-signal relationship." });
+    for (const id of group) decisionById.set(id, { groupKey, status: "SINGLETON_PROPOSED",
+      reason: "No automatic grouping. Any relationship evidence requires explicit owner review." });
   }
   const affected = new Set(review.flatMap((r) => r.workspace_ids.split(";")));
   for (const id of affected) {
@@ -206,7 +195,7 @@ function analyze(workspaces, inputDigest, referenceTime) {
     // Workspace IDs are source keys; all other sensitive identity values are redacted.
     mappingRows.push({workspace_id:w.id,proposed_group_key:d.groupKey,proposed_tenant_kind:proposedTenantKind,
       decision_status:d.status,evidence_ids:[...edges.entries()].filter(([k])=>k.split("\u0000").includes(w.id)).flatMap(([,v])=>v.map(x=>x.id)).join(";"),
-      confidence:d.status==="GROUP_PROPOSED"?"MULTI_SIGNAL":"NOT_ESTABLISHED",
+      confidence:d.status==="PENDING_REVIEW"?"EVIDENCE_REQUIRES_OWNER_REVIEW":"NOT_ESTABLISHED",
       review_reason:d.reason,owner_approval_status:"NOT_APPROVED"});
     if (w.isDefault || w.id === "default") {
       const a=w.activity??{};
@@ -224,7 +213,7 @@ function analyze(workspaces, inputDigest, referenceTime) {
   }
   const pendingRows = review.map((r)=>({case_id:r.case_id,workspace_ids:r.workspace_ids,conflict_class:r.conflict_class,
     redacted_evidence_summary:r.redacted_evidence_summary,required_owner_decision:r.required_owner_decision}));
-  const counts = {source:workspaces.length,proposed:[...decisionById.values()].filter(x=>x.status==="GROUP_PROPOSED").length,
+  const counts = {source:workspaces.length,proposed:0,
     pending:[...decisionById.values()].filter(x=>x.status==="PENDING_REVIEW").length,reviewCases:review.length};
   return {workspaceRows,mappingRows,evidenceRows,defaultRows,pendingRows,counts};
 }

@@ -22,15 +22,29 @@ afterEach(() => { for (const dir of dirs) rmSync(dir, { recursive: true, force: 
 const ws = (id: string, extra: Record<string, unknown> = {}) => ({ id, name: id, members: [], billing: [], ssoProviderKeys: [], ...extra });
 
 describe("tenant mapping analyzer", () => {
-  it("proposes but never approves a group from two independent signals", () => {
+  it("keeps multi-signal relationships pending owner confirmation and never groups automatically", () => {
     const out = run([
       ws("w1", { billing: [{ taxId: "TAX-SECRET", payerKey: "PAYER-SECRET" }] }),
       ws("w2", { billing: [{ taxId: "TAX-SECRET", payerKey: "PAYER-SECRET" }] })
     ]);
-    expect(out.mapping).toContain("GROUP_PROPOSED");
+    expect(out.mapping).not.toContain("GROUP_PROPOSED");
+    expect(out.mapping).toContain("PENDING_REVIEW");
+    expect(out.review).toContain("MULTI_SIGNAL_OWNER_REVIEW");
     expect(out.mapping).toContain("NOT_APPROVED");
     expect(out.mapping).not.toContain("TAX-SECRET");
     expect(out.mapping).not.toContain("PAYER-SECRET");
+  });
+
+  it("never groups on multiple correlated signals without an owner-confirmed mapping", () => {
+    const owner = (id: string) => ({ identityKey: id, role: "admin", email: id + "@corp.example" });
+    const out = run([
+      ws("w1", { billing: [{ taxId: "TAX-SAME", payerKey: "PAYER-SAME" }], members: [owner("a"), owner("b")] }),
+      ws("w2", { billing: [{ taxId: "TAX-SAME", payerKey: "PAYER-SAME" }], members: [owner("a"), owner("b")] })
+    ]);
+    expect(out.mapping).not.toContain("GROUP_PROPOSED");
+    expect(out.mapping).toContain("PENDING_REVIEW");
+    expect(out.mapping).toContain("NOT_APPROVED");
+    expect(out.stdout.status).toBe("PROPOSAL_ONLY");
   });
 
   it("keeps a shared payer alone in review, not a group", () => {

@@ -1,6 +1,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import * as ts from "typescript";
 
 const apiRoot = path.resolve(process.cwd(), "app/api");
 
@@ -14,6 +15,57 @@ function walk(directory: string): string[] {
 function sourceOf(file: string): string {
   return readFileSync(file, "utf8");
 }
+
+const boundaryCalls = new Set([
+  "guardPlatformOperatorApi", "guardSystemApi", "guardTenantApi", "guardApi",
+  "guardSessionApi", "withV1", "publicRouteWorkspace", "resolveMappedTenantWorkspace",
+  "resolveRuntimeTenantRequestContext", "listRuntimeTenantWorkspaces"
+]);
+
+function exportedHttpHandlers(file: string, source: string): Array<{ method: string; node: ts.Node }> {
+  const ast = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  const methods: Array<{ method: string; node: ts.Node }> = [];
+  for (const statement of ast.statements) {
+    const exported = ts.canHaveModifiers(statement) &&
+      (ts.getModifiers(statement)?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword) ?? false);
+    if (!exported) continue;
+    if (ts.isFunctionDeclaration(statement) && statement.name && /^[A-Z]+$/.test(statement.name.text)) {
+      methods.push({ method: statement.name.text, node: statement });
+    }
+    if (ts.isVariableStatement(statement)) {
+      for (const declaration of statement.declarationList.declarations) {
+        if (ts.isIdentifier(declaration.name) && /^[A-Z]+$/.test(declaration.name.text) && declaration.initializer) {
+          methods.push({ method: declaration.name.text, node: declaration.initializer });
+        }
+      }
+    }
+  }
+  return methods;
+}
+
+function containsBoundaryCall(node: ts.Node): boolean {
+  let found = false;
+  const visit = (current: ts.Node) => {
+    if (ts.isCallExpression(current)) {
+      const expression = current.expression;
+      const name = ts.isIdentifier(expression) ? expression.text
+        : ts.isPropertyAccessExpression(expression) ? expression.name.text : "";
+      if (boundaryCalls.has(name)) found = true;
+    }
+    if (!found) ts.forEachChild(current, visit);
+  };
+  visit(node);
+  return found;
+}
+
+const publicBoundaryExceptions: Record<string, string> = {
+  "auth/bootstrap/route.ts": "One-time setup/bootstrap credential boundary; no existing Tenant session.",
+  "auth/login/route.ts": "Credential verification endpoint; no existing Tenant session.",
+  "auth/status/route.ts": "Read-only public authentication status; does not expose Tenant data.",
+  "auth/logout/route.ts": "Session invalidation endpoint; operates only on the presented session.",
+  "health/route.ts": "Read-only health endpoint; no Tenant data.",
+  "webhooks/avito/[workspaceId]/route.ts": "Legacy endpoint is permanently disabled and returns 404."
+};
 
 describe("W-3.1 API route guard inventory", () => {
   const files = walk(apiRoot).filter((file) => file.endsWith("route.ts"));
@@ -41,6 +93,26 @@ describe("W-3.1 API route guard inventory", () => {
     });
     expect(files).toHaveLength(120);
     expect(unclassified.map((file) => path.relative(apiRoot, file).split(path.sep).join("/"))).toEqual([]);
+  });
+
+  it("checks the authorization boundary inside every exported HTTP method", () => {
+    const missing: string[] = [];
+    for (const file of files) {
+      const relative = path.relative(apiRoot, file).split(path.sep).join("/");
+      const source = sourceOf(file);
+      for (const { method, node } of exportedHttpHandlers(file, source)) {
+        if (publicBoundaryExceptions[relative]) continue;
+        if (!containsBoundaryCall(node)) missing.push(relative + " :: " + method);
+      }
+    }
+    expect(missing).toEqual([]);
+  });
+
+  it("documents every intentionally public or disabled route exception", () => {
+    for (const [relative, rationale] of Object.entries(publicBoundaryExceptions)) {
+      expect(rationale.trim().length).toBeGreaterThan(20);
+      expect(files.some((file) => path.relative(apiRoot, file).split(path.sep).join("/") === relative)).toBe(true);
+    }
   });
 
   it("requires both public booking methods to resolve an approved Tenant mapping", () => {

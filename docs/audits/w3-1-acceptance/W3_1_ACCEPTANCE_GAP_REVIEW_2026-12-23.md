@@ -191,3 +191,38 @@ Source review found that `POST /api/book/[slug]` had a legacy compatibility path
 - Critical OFQ-1 execution remains disabled.
 - PR #123 remains Draft and must not be merged or marked Ready by this change.
 
+
+
+## 2026-12-23 final remediation block — owner-safe mapping and route-boundary checks
+
+### Owner-safe mapping analyzer
+
+- Analyzer version advanced to 1.1.0.
+- Removed connected-component / transitive grouping from the analyzer. Two or more independent signals are now recorded as evidence only and produce `MULTI_SIGNAL_OWNER_REVIEW`; they never produce `GROUP_PROPOSED`.
+- Shared payer, contract, legal-entity identifiers, membership overlap, and corporate domain remain redacted evidence. They do not create a Tenant mapping or merge Workspace records.
+- Any evidence-backed relationship is pending explicit owner review of legal/business entity, data ownership, and access-control responsibility. The separately versioned owner-approved mapping remains the only input to any future migration.
+- Default Workspace remains `PENDING_REVIEW`; inventory counts, payment history, user counts, and activity are descriptive only.
+- Added regression coverage for multi-signal evidence, including same payer + Tax ID + shared admins/domain, proving that no automatic group is proposed.
+
+### Route-boundary verification
+
+- Extended the route inventory test from file-level classification to inspect every exported HTTP method independently.
+- Every exported API method must contain a recognized Tenant/session/operator/public-resource boundary call in its own handler AST, or be listed in a narrow, documented public/disabled exception set.
+- Kept the explicit 120-route inventory and the existing booking, disabled legacy Avito, and Workspace provisioning assertions.
+- This is static source-boundary verification, not a substitute for one live HTTP integration test per route. Existing live PG route tests remain the runtime evidence for representative high-risk boundaries.
+
+### Main-branch divergence review
+
+- Compared feature HEAD `3ddd2bef91b5c4ec9d553f616d64bc72e342c293` with main HEAD `049fe77970e54268988739ac44a5d658874b2b6e`.
+- The 37 commits present on main and absent from the feature branch touch only `docs/owner/**` (14 files); no application source, tests, migrations, workflows, or runtime configuration are changed by those commits.
+- These owner-document updates can be integrated without changing W-3.1 runtime behavior. The final merge commit will preserve both parents and include the latest owner docs.
+- The 233 feature-only commits include W-3.1 implementation and earlier project history. No rebase or force-push is required.
+
+### Remaining owner / operational gates
+
+- No sanitized legacy Workspace export was available; six real analyzer CSVs cannot be generated without the authorized source export.
+- No Tenant mapping has been approved or applied. No staging/production systems, credentials, DDL, migration, deployment, or cutover were touched.
+- `POST /api/workspaces` remains HTTP 409 until atomic Tenant-scoped provisioning is implemented.
+- Critical OFQ-1 execution remains disabled.
+- UI audit remains skipped and is not represented as a successful check.
+- PR #123 remains Draft and unmerged. Full CI is pending for the remediation HEAD; this section must be updated with exact run IDs and results after Actions complete.
