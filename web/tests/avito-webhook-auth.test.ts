@@ -185,20 +185,20 @@ describe("маршрут вебхука с токеном", () => {
 describe("конфигурация и токен", () => {
   it("PUT /api/avito/config сохраняет токен между правками (URL стабилен); GET отдаёт URL с токеном админу", async () => {
     writeAvitoCredentials({ version: 1, credentials: {}, avito: AVITO } as never);
-    const put = await avitoConfigPut(new Request("http://x/api/avito/config", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ avito: { clientId: "client-2", clientSecret: "secret-2", userId: "1234567" } }) }));
+    const put = await runWithWorkspace(avitoWorkspaceId, () => avitoConfigPut(new Request("http://x/api/avito/config", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ avito: { clientId: "client-2", clientSecret: "secret-2", userId: "1234567" } }) })));
     expect(put.status).toBe(200);
     expect(runWithWorkspace(avitoWorkspaceId, () => readCredentials()).avito?.webhookToken).toBe(TOKEN); // правка конфигурации не меняет токен
-    const view = (await (await avitoConfigGet(new Request("http://x/api/avito/config"))).json()) as { avito: { webhookUrl: string } };
+    const view = (await (await runWithWorkspace(avitoWorkspaceId, () => avitoConfigGet(new Request("http://x/api/avito/config")))).json()) as { avito: { webhookUrl: string } };
     expect(view.avito.webhookUrl).toBe(`http://localhost:3000/api/webhooks/avito/${avitoWorkspaceId}/${TOKEN}`);
   });
 
   it("первое сохранение конфигурации генерирует токен (один раз), GET не отдаёт его отдельным полем", async () => {
     writeAvitoCredentials({ version: 1, credentials: {} } as never);
-    const put = await avitoConfigPut(new Request("http://x/api/avito/config", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ avito: { clientId: "c1", clientSecret: "s1", userId: "1" } }) }));
+    const put = await runWithWorkspace(avitoWorkspaceId, () => avitoConfigPut(new Request("http://x/api/avito/config", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ avito: { clientId: "c1", clientSecret: "s1", userId: "1" } }) })));
     expect(put.status).toBe(200);
     const saved = runWithWorkspace(avitoWorkspaceId, () => readCredentials()).avito?.webhookToken;
     expect(saved).toMatch(/^[0-9a-f]{48}$/);
-    const view = (await (await avitoConfigGet(new Request("http://x/api/avito/config"))).json()) as { avito: Record<string, unknown> };
+    const view = (await (await runWithWorkspace(avitoWorkspaceId, () => avitoConfigGet(new Request("http://x/api/avito/config")))).json()) as { avito: Record<string, unknown> };
     expect(view.avito.webhookUrl).toContain(String(saved));
     expect(view.avito).not.toHaveProperty("webhookToken"); // токен — не отдельное поле в браузере
   });
