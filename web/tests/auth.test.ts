@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET as statusRoute } from "@/app/api/auth/status/route";
 import { POST as loginRoute } from "@/app/api/auth/login/route";
 import { POST as logoutRoute } from "@/app/api/auth/logout/route";
+import { POST as workspaceSwitchRoute } from "@/app/api/workspaces/switch/route";
 import { POST as bootstrapRoute } from "@/app/api/auth/bootstrap/route";
 import { POST as apiKeyCreateRoute } from "@/app/api/api-keys/route";
 import { GET as apiKeysListRoute } from "@/app/api/api-keys/route";
