@@ -119,14 +119,29 @@ export function safeLogLines(rawLines, max = 30) {
 function tailServerLogSafe(max = 30) {
   return safeLogLines(serverLog.join("").split(/\r?\n/).filter(Boolean), max);
 }
+function reportServerStartupFailure(reason) {
+  const tail = tailServerLogSafe(30);
+  console.error("Не удалось запустить Next.js audit server:", reason);
+  if (tail.length) console.error("Безопасный фрагмент лога (непрошедшие allowlist строки скрыты):\\n" + tail.join("\\n"));
+  else console.error("Лог сервера не содержит строк, разрешённых диагностическим allowlist.");
+}
 async function waitReady() {
   for (let i = 0; i < 160; i++) {
-    try { const r = await fetch(BASE + "/overview"); if (r.ok) return; } catch {}
+    if (serverExit) {
+      const reason = serverExit.kind === "spawn-error"
+        ? `процесс не создан (код: ${serverExit.code})`
+        : `процесс завершился (code: ${serverExit.code ?? "null"}, signal: ${serverExit.signal ?? "none"})`;
+      reportServerStartupFailure(reason);
+      throw new Error("audit server завершился до готовности");
+    }
+    try {
+      const r = await fetch(BASE + "/overview", { signal: AbortSignal.timeout(1500) });
+      if (r.ok) return;
+    } catch {}
     await new Promise((r) => setTimeout(r, 500));
   }
-  const tail = tailServerLogSafe(30);
-  if (tail.length) console.error("Последние строки лога сервера (чувствительные строки скрыты):\n" + tail.join("\n"));
-  throw new Error("сервер не поднялся");
+  reportServerStartupFailure("таймаут ожидания готовности (80 секунд)");
+  throw new Error("audit server не стал готов за 80 секунд");
 }
 
 /* ---------- окружения .data ---------- */
