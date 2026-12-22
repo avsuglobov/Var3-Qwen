@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { resolveTenantRequestContext, type TenantContextQuery } from "@/lib/server/tenant-context";
+import { resolvePublicRouteTenantWorkspace, resolveTenantRequestContext, type TenantContextQuery } from "@/lib/server/tenant-context";
 
 function dbWith(rows: Record<string, unknown>[]): TenantContextQuery {
   return { query: vi.fn().mockResolvedValue({ rows }) };
@@ -41,5 +41,35 @@ describe("W-3.1 durable Tenant request context", () => {
   it("fails closed on database errors rather than granting legacy roles", async () => {
     const db: TenantContextQuery = { query: vi.fn().mockRejectedValue(new Error("database unavailable")) };
     await expect(resolveTenantRequestContext(db, "user-1", "ws-client-1")).rejects.toThrow("database unavailable");
+  });
+});
+
+
+describe("W-3.1 public resource Tenant mapping", () => {
+  it("allows only an approved mapping whose owning Tenant is active", async () => {
+    const db = dbWith([{ workspace_id: "ws-public-1" }]);
+    await expect(resolvePublicRouteTenantWorkspace(db, "ws-public-1")).resolves.toBe("ws-public-1");
+    expect(db.query).toHaveBeenCalledWith(
+      expect.stringContaining("tw.mapping_state = 'approved'"),
+      ["ws-public-1"]
+    );
+    expect(db.query).toHaveBeenCalledWith(
+      expect.stringContaining("t.status = 'active'"),
+      ["ws-public-1"]
+    );
+  });
+
+  it("denies missing, pending, suspended, malformed and default mappings", async () => {
+    const db = dbWith([]);
+    await expect(resolvePublicRouteTenantWorkspace(db, "ws-pending")).resolves.toBeNull();
+    await expect(resolvePublicRouteTenantWorkspace(db, "ws-suspended")).resolves.toBeNull();
+    await expect(resolvePublicRouteTenantWorkspace(db, "default")).resolves.toBeNull();
+    await expect(resolvePublicRouteTenantWorkspace(db, "")).resolves.toBeNull();
+    expect(db.query).toHaveBeenCalledTimes(2);
+  });
+
+  it("propagates database failures so callers cannot fall back to default", async () => {
+    const db: TenantContextQuery = { query: vi.fn().mockRejectedValue(new Error("database unavailable")) };
+    await expect(resolvePublicRouteTenantWorkspace(db, "ws-public-1")).rejects.toThrow("database unavailable");
   });
 });
