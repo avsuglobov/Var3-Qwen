@@ -378,15 +378,15 @@ describe("волна 5, шаг 20: исходящие и CSAT", () => {
 describe("волна 5, шаг 20: конфиг, проверка подключения и изоляция workspaceId", () => {
   it("GET/PUT /api/vk/config: маски вместо токена/секрета, URL вебхука воркспейса, аудит", async () => {
     writeCredentials({ version: 1, credentials: {} });
-    const missing = await vkConfigPut(json({ vk: { groupId: "210345678" } }));
+    const missing = await runWithWorkspace(webhookWorkspaceId, () => vkConfigPut(json({ vk: { groupId: "210345678" } })));
     expect(missing.status).toBe(400);
-    const put = await vkConfigPut(json({ vk: { groupId: "210345678", accessToken: "vk1.a.very-secret", confirmationCode: "confirm-code", secretKey: "top-secret", apiVersion: "5.199" } }));
+    const put = await runWithWorkspace(webhookWorkspaceId, () => vkConfigPut(json({ vk: { groupId: "210345678", accessToken: "vk1.a.very-secret", confirmationCode: "confirm-code", secretKey: "top-secret", apiVersion: "5.199" } })));
     expect(put.status).toBe(200);
     const body = (await put.json()) as { vk: { accessTokenMask: string; secretKeyMask: string; webhookUrl: string } };
     expect(body.vk.accessTokenMask).not.toContain("very-secret");
     expect(body.vk.secretKeyMask).not.toContain("top-secret");
     expect(body.vk.webhookUrl).toContain("/api/webhooks/vk/");
-    const get = await vkConfigGet(new Request("http://x/api/vk/config"));
+    const get = await runWithWorkspace(webhookWorkspaceId, () => vkConfigGet(new Request("http://x/api/vk/config")));
     const view = (await get.json()) as { vk: { accessTokenMask: string } };
     expect(view.vk.accessTokenMask).not.toContain("vk1.a.very-secret");
   });
@@ -395,13 +395,13 @@ describe("волна 5, шаг 20: конфиг, проверка подключ
     writeVkCredentialsInWorkspace({ version: 1, credentials: {}, vk: VK } as never);
     const ok = routerFetch([{ match: /groups\.getById/, reply: () => Response.json({ response: { groups: [{ id: 210345678, name: "Тестовое сообщество", screen_name: "testclub" }] } }) }]);
     vi.stubGlobal("fetch", ok);
-    const good = await vkTestPost(new Request("http://x/api/vk/test", { method: "POST" }));
+    const good = await runWithWorkspace(webhookWorkspaceId, () => vkTestPost(new Request("http://x/api/vk/test", { method: "POST" })));
     const goodBody = (await good.json()) as { ok: boolean; detail: string };
     expect(goodBody.ok).toBe(true);
     expect(goodBody.detail).toContain("Тестовое сообщество");
     const bad = routerFetch([{ match: /groups\.getById/, reply: () => Response.json({ error: { error_code: 15, error_msg: "Access denied" } }) }]);
     vi.stubGlobal("fetch", bad);
-    const fail = await vkTestPost(new Request("http://x/api/vk/test", { method: "POST" }));
+    const fail = await runWithWorkspace(webhookWorkspaceId, () => vkTestPost(new Request("http://x/api/vk/test", { method: "POST" })));
     const failBody = (await fail.json()) as { ok: boolean; detail: string };
     expect(failBody.ok).toBe(false);
     expect(failBody.detail).toContain("Access denied");

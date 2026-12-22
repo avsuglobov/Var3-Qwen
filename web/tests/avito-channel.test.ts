@@ -282,7 +282,7 @@ describe("волна 5, шаг 21: контекст объявления и ме
       approvals: [{ action: "Ответ клиенту", mode: "auto" as const, note: "" }],
       knowledgeScope: "all" as const,
       knowledgeSourceIds: []
-    } as never);
+    } as never));
     const llmBodies: Array<Record<string, unknown>> = [];
     const tokensIssued = { n: 0 };
     vi.stubGlobal(
@@ -412,21 +412,21 @@ describe("волна 5, шаг 21: исходящие и CSAT", () => {
       context: { who: "Клиент Авито", channel: "Авито", history: "", nextStep: "", files: 0 },
       externalId: avitoExternalId("1234567", "777"),
       leadId: lead.id
-    });
+    }));
     const tokensIssued = { n: 0 };
     const fetchImpl = routerFetch([tokenRoute(tokensIssued), sendRoute()]);
-    const request = await createDialogCsatRequest(conversation, "https://aiws.example", { fetchImpl: fetchImpl as unknown as typeof fetch });
+    const request = await runWithWorkspace(avitoWorkspaceId, () => createDialogCsatRequest(conversation, "https://aiws.example", { fetchImpl: fetchImpl as unknown as typeof fetch }));
     expect(request).not.toBeNull();
     expect(request?.channel).toBe("avito");
     // Ссылка /rate/<token> отправлена текстом (inline-кнопок у Авито нет)
     const sentCalls = fetchImpl.calls.filter((u) => u.includes("/messages"));
     expect(sentCalls.length).toBe(1);
     // Повтор: кулдаун — честный rate_limit; час спустя — новая ссылка
-    await expect(resendAvito(conversation)).rejects.toMatchObject({ code: "rate_limit" });
+    await expect(runWithWorkspace(avitoWorkspaceId, () => resendAvito(conversation))).rejects.toMatchObject({ code: "rate_limit" });
     vi.useFakeTimers();
     vi.setSystemTime(Date.now() + 61 * 60_000);
     try {
-      const resend = await resendAvito(conversation, fetchImpl as unknown as typeof fetch);
+      const resend = await runWithWorkspace(avitoWorkspaceId, () => resendAvito(conversation, fetchImpl as unknown as typeof fetch));
       expect(resend.resent).toBe(true);
       expect(fetchImpl.calls.filter((u) => u.includes("/messages")).length).toBe(2);
     } finally {
@@ -447,14 +447,14 @@ function resendAvito(conversation: Parameters<typeof import("@/lib/server/csat")
 describe("волна 5, шаг 21: конфиг и подписка вебхука", () => {
   it("GET/PUT /api/avito/config: маски clientSecret, URL вебхука, аудит", async () => {
     writeAvitoCredentials({ version: 1, credentials: {} });
-    const missing = await avitoConfigPut(json({ avito: { clientId: "c1" } }));
+    const missing = await runWithWorkspace(avitoWorkspaceId, () => avitoConfigPut(json({ avito: { clientId: "c1" } })));
     expect(missing.status).toBe(400);
-    const put = await avitoConfigPut(json({ avito: { clientId: "client-123", clientSecret: "very-secret-avito", userId: "1234567" } }));
+    const put = await runWithWorkspace(avitoWorkspaceId, () => avitoConfigPut(json({ avito: { clientId: "client-123", clientSecret: "very-secret-avito", userId: "1234567" } })));
     expect(put.status).toBe(200);
     const body = (await put.json()) as { avito: { clientSecretMask: string; webhookUrl: string } };
     expect(body.avito.clientSecretMask).not.toContain("very-secret-avito");
     expect(body.avito.webhookUrl).toContain("/api/webhooks/avito/");
-    const get = await avitoConfigGet(new Request("http://x/api/avito/config"));
+    const get = await runWithWorkspace(avitoWorkspaceId, () => avitoConfigGet(new Request("http://x/api/avito/config")));
     const view = (await get.json()) as { avito: { clientSecretMask: string } };
     expect(view.avito.clientSecretMask).not.toContain("very-secret-avito");
   });
@@ -468,7 +468,7 @@ describe("волна 5, шаг 21: конфиг и подписка вебхук
       { match: /messenger\/v3\/webhook/, reply: () => Response.json({ ok: true }) }
     ]);
     vi.stubGlobal("fetch", fetchImpl);
-    const good = await avitoTestPost(new Request("http://x/api/avito/test", { method: "POST" }));
+    const good = await runWithWorkspace(avitoWorkspaceId, () => avitoTestPost(new Request("http://x/api/avito/test", { method: "POST" })));
     const goodBody = (await good.json()) as { ok: boolean; detail: string; userId: string };
     expect(goodBody.ok).toBe(true);
     expect(goodBody.userId).toBe("7654321");
@@ -481,7 +481,7 @@ describe("волна 5, шаг 21: конфиг и подписка вебхук
       { match: /messenger\/v3\/webhook/, reply: () => Response.json({ error: "forbidden" }, { status: 403 }) }
     ]);
     vi.stubGlobal("fetch", badWebhook);
-    const fail = await avitoTestPost(new Request("http://x/api/avito/test", { method: "POST" }));
+    const fail = await runWithWorkspace(avitoWorkspaceId, () => avitoTestPost(new Request("http://x/api/avito/test", { method: "POST" })));
     const failBody = (await fail.json()) as { ok: boolean; detail: string };
     expect(failBody.ok).toBe(false);
     expect(failBody.detail).toContain("вебхук не подписан");
