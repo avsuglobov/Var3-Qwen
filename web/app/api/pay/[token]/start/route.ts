@@ -5,7 +5,7 @@ import { paymentsEnabled, readPaymentsBlock, recordPaymentsError, yookassaCreate
 import { limit } from "@/lib/rate-limit";
 import { errorResponse } from "@/lib/server/store";
 import { publicRouteWorkspace } from "@/lib/server/workspaces";
-import { DEFAULT_WORKSPACE_ID, runWithWorkspace } from "@/lib/server/workspaces/context";
+import { runWithWorkspace } from "@/lib/server/workspaces/context";
 
 /**
  * POST /api/pay/<токен>/start — ПУБЛИЧНЫЙ маршрут страницы оплаты /pay/<токен> (Волна 4,
@@ -40,6 +40,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ token: string 
     if (invoice.status === "cancelled") return Response.json({ error: "validation", message: "Счёт отменён" }, { status: 409, headers: { "cache-control": "no-store" } });
 
     const wsId = await publicRouteWorkspace("pay", token);
+    if (!wsId) return Response.json({ error: "not_found", message: "Счёт не найден" }, { status: 404, headers: { "cache-control": "no-store" } });
     const start = async (): Promise<Response> => {
       const block = readPaymentsBlock();
       if (!block || !paymentsEnabled()) {
@@ -77,7 +78,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ token: string 
         return Response.json({ error: "provider", message }, { status: 502, headers: { "cache-control": "no-store" } });
       }
     };
-    return wsId && wsId !== DEFAULT_WORKSPACE_ID ? runWithWorkspace(wsId, start) : start();
+    return runWithWorkspace(wsId, start);
   } catch (e) {
     return errorResponse(e);
   }

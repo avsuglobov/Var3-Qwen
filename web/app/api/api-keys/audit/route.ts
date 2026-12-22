@@ -1,4 +1,4 @@
-import { guardApi } from "@/lib/server/auth";
+import { guardTenantApi } from "@/lib/server/auth";
 import { errorResponse } from "@/lib/server/store";
 import { readAuthBlock } from "@/lib/server/secrets";
 
@@ -9,7 +9,7 @@ import { readAuthBlock } from "@/lib/server/secrets";
 
 /** GET /api/api-keys/audit — журнал аудита вызовов /api/v1. */
 export async function GET(req: Request) {
-  const denied = guardApi(req, "admin");
+  const denied = await guardTenantApi(req, "admin");
   if (denied) return denied;
   try {
     const auth = readAuthBlock();

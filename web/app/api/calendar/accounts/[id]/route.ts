@@ -1,6 +1,6 @@
 import { ApiError } from "@/lib/api/types";
 import { calDavAccountSchema } from "@/lib/integrations/types";
-import { guardApi } from "@/lib/server/auth";
+import { guardTenantApi } from "@/lib/server/auth";
 import { errorResponse, readJsonBody } from "@/lib/server/store";
 import { readCalendarBlock, writeCalendarBlock } from "@/lib/server/secrets";
 
@@ -28,7 +28,7 @@ function withoutKey<T>(record: Record<string, T> | undefined, id: string): Recor
 
 /** PUT /api/calendar/accounts/[id] — правка аккаунта (админ). */
 export async function PUT(req: Request, ctx: Ctx) {
-  const denied = guardApi(req, "admin");
+  const denied = await guardTenantApi(req, "admin");
   if (denied) return denied;
   try {
     const { id } = await ctx.params;
@@ -64,7 +64,7 @@ export async function PUT(req: Request, ctx: Ctx) {
 
 /** DELETE /api/calendar/accounts/[id] — удаление (админ), вместе с итогом и ошибкой аккаунта. */
 export async function DELETE(req: Request, ctx: Ctx) {
-  const denied = guardApi(req, "admin");
+  const denied = await guardTenantApi(req, "admin");
   if (denied) return denied;
   try {
     const { id } = await ctx.params;

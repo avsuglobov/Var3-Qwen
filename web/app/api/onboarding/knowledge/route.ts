@@ -1,4 +1,4 @@
-import { guardApi } from "@/lib/server/auth";
+import { guardTenantApi } from "@/lib/server/auth";
 import { errorResponse, getServerStore } from "@/lib/server/store";
 import { attachmentTextOf } from "@/lib/server/ai/doc-text";
 import { MAX_AGENT_KNOWLEDGE } from "@/lib/server/ai/training";
@@ -28,7 +28,7 @@ function isAllowedFile(name: string, mime: string | undefined): boolean {
 }
 
 export async function POST(req: Request): Promise<Response> {
-  const denied = guardApi(req, "admin");
+  const denied = await guardTenantApi(req, "admin");
   if (denied) return denied;
   try {
     const form = await req.formData().catch(() => null);

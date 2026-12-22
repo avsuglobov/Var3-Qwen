@@ -1,5 +1,5 @@
 import { ApiError } from "@/lib/api/types";
-import { guardApi } from "@/lib/server/auth";
+import { guardTenantApi } from "@/lib/server/auth";
 import { errorResponse, readJsonBody, getServerStore } from "@/lib/server/store";
 import { publicOriginOf, resendConversationCsatRequest, resendTelegramCsatRequest } from "@/lib/server/csat";
 import type { Conversation, TgMessage } from "@/lib/schemas";
@@ -12,7 +12,7 @@ import type { Conversation, TgMessage } from "@/lib/schemas";
  * Доступно менеджеру и админу (role viewer — 403/запрет записи по умолчанию).
  */
 export async function POST(req: Request): Promise<Response> {
-  const denied = guardApi(req, "manager");
+  const denied = await guardTenantApi(req, "manager");
   if (denied) return denied;
   try {
     const body = (await readJsonBody(req)) as { source?: unknown; conversationId?: unknown; tgMessageId?: unknown };

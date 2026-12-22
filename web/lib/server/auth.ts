@@ -2,8 +2,8 @@ import { randomBytes, randomUUID, scryptSync, timingSafeEqual } from "node:crypt
 import { ApiError } from "@/lib/api/types";
 import type { AuthBlock, AuthFail, AuthSession, BackupCodeEntry, LoginTrace, UserAccount } from "@/lib/integrations/types";
 import { readAuthBlock, writeAuthBlock } from "@/lib/server/secrets";
-import { DEFAULT_WORKSPACE_ID, WORKSPACE_ID_RE, enterWorkspaceContext } from "@/lib/server/workspaces/context";
-import { membershipRoleCached } from "@/lib/server/workspaces";
+import { DEFAULT_WORKSPACE_ID, WORKSPACE_ID_RE, enterWorkspaceContext, updateWorkspaceContext, workspaceContext } from "@/lib/server/workspaces/context";
+import type { TenantRequestContext } from "@/lib/server/tenant-context";
 
 /**
  * Защита API (этап 18): вход по логину и паролю с ролями admin/manager/viewer вместо общего
@@ -387,16 +387,26 @@ export function authNotConfiguredResponse(): Response {
 }
 
 /**
- * Контекст API-запроса (Промпт 1.1): { userId, role, workspaceId } — рабочая роль ПОЛЬЗОВАТЕЛЯ
- * в активном workspace (membership-роль при наличии, иначе глобальная роль учётной записи).
- * null — открытый режим/нет сессии. Не устанавливает контекст хранилища — только читает.
+ * Контекст API-запроса: идентификатор пользователя из сессии и роль из уже
+ * авторизованного Tenant ALS-контекста. Глобальная роль аккаунта не является
+ * fallback для Workspace и не может использоваться как tenant authorization.
  */
-export function apiContextOf(req: Request): { userId: string; role: Role; workspaceId: string | null } | null {
+export function apiContextOf(req: Request): { userId: string; role: Role | null; workspaceId: string | null } | null {
   const ctx = sessionContextOf(req);
   if (!ctx) return null;
-  const wsId = ctx.workspaceId;
-  const wsRole = wsId ? membershipRoleCached(wsId, ctx.user.id) : null;
-  return { userId: ctx.user.id, role: wsRole ?? ctx.user.role, workspaceId: wsId };
+  const requestContext = workspaceContext();
+  if (!requestContext || requestContext.userId !== ctx.user.id || requestContext.workspaceId !== ctx.workspaceId) {
+    return { userId: ctx.user.id, role: null, workspaceId: ctx.workspaceId };
+  }
+  return { userId: ctx.user.id, role: requestContext.role, workspaceId: requestContext.workspaceId };
+}
+
+/** Session-only guard for personal account security endpoints that do not access Tenant data. */
+export async function guardSessionApi(req: Request): Promise<Response | null> {
+  if (readAuthBlock() === null) {
+    return openModeAllowed() ? null : authNotConfiguredResponse();
+  }
+  return sessionContextOf(req) ? null : unauthorized();
 }
 
 /**
@@ -412,7 +422,7 @@ export function apiContextOf(req: Request): { userId: string; role: Role; worksp
  * к store/secrets в маршруте попадают в данные активного workspace; роль — membership-роль
  * в workspace (workspace_members, admin/manager/viewer), без membership — глобальная роль.
  */
-export function guardApi(req: Request, required?: "admin" | "manager"): Response | null {
+export async function guardApi(req: Request, required?: "admin" | "manager"): Promise<Response | null> {
   if (readAuthBlock() === null) {
     // Этап 2 (fail-closed): открытый режим — только вне production или с явным
     // AIWS_ALLOW_OPEN_MODE=1; в production без настройки — честный 503, а не открытый API.
@@ -421,8 +431,23 @@ export function guardApi(req: Request, required?: "admin" | "manager"): Response
   }
   const ctx = sessionContextOf(req);
   if (!ctx) return unauthorized();
-  const wsRole = ctx.workspaceId ? membershipRoleCached(ctx.workspaceId, ctx.user.id) : null;
-  const role: Role = wsRole ?? ctx.user.role;
+  if (!ctx.workspaceId) {
+    return Response.json({ message: "Активное Workspace не выбрано; доступ к данным Tenant запрещён" }, { status: 403 });
+  }
+  // Establish ALS before the first await: the route handler continuation inherits this store.
+  // The durable authorization result is merged into the same store after the lookup.
+  enterWorkspaceContext(ctx.workspaceId, { userId: ctx.user.id, role: null });
+  let tenantContext: TenantRequestContext | null;
+  try {
+    const { resolveRuntimeTenantRequestContext } = await import("@/lib/server/tenant-context-store");
+    tenantContext = await resolveRuntimeTenantRequestContext(ctx.user.id, ctx.workspaceId);
+  } catch {
+    return Response.json({ message: "Проверка Tenant-доступа временно недоступна" }, { status: 503 });
+  }
+  if (!tenantContext) {
+    return Response.json({ message: "Нет активного членства или подтверждённой привязки Workspace к Tenant" }, { status: 403 });
+  }
+  const role: Role = tenantContext.workspaceRole;
   if (required === "admin" && role !== "admin") {
     return Response.json({ message: "Недостаточно прав — нужно быть администратором" }, { status: 403 });
   }
@@ -432,8 +457,8 @@ export function guardApi(req: Request, required?: "admin" | "manager"): Response
   if (!required && role === "viewer" && req.method !== "GET" && req.method !== "HEAD") {
     return Response.json({ message: "Роль «наблюдатель» — доступно только чтение" }, { status: 403 });
   }
-  // Контекст арендатора — на остаток запроса: workspaceId сессии или default-режим совместимости.
-  enterWorkspaceContext(ctx.workspaceId ?? DEFAULT_WORKSPACE_ID, { userId: ctx.user.id, role });
+  // Mutate the inherited ALS store; enterWith after an await would not reach the caller continuation.
+  updateWorkspaceContext({ role, tenantId: tenantContext.tenantId, tenantRole: tenantContext.tenantRole });
   return null;
 }
 
@@ -445,7 +470,7 @@ export function guardApi(req: Request, required?: "admin" | "manager"): Response
  * Успешный guard ставит контекст default-workspace: системные операции (создание копий,
  * список копий) идут вне данных арендаторов. Открытый режим (демо и e2e) — разрешено.
  */
-export function guardSystemApi(req: Request): Response | null {
+export async function guardSystemApi(req: Request): Promise<Response | null> {
   if (readAuthBlock() === null) {
     // Этап 2 (fail-closed): как guardApi — без настройки авторизации в production 503.
     if (openModeAllowed()) return null;
@@ -453,27 +478,40 @@ export function guardSystemApi(req: Request): Response | null {
   }
   const ctx = sessionContextOf(req);
   if (!ctx) return unauthorized();
-  const wsRole = ctx.user ? membershipRoleCached(DEFAULT_WORKSPACE_ID, ctx.user.id) : null;
-  const isSuper = wsRole === "admin" || (wsRole === null && ctx.user.role === "admin");
+  // Establish the system workspace before awaiting the independent operator-grant lookup.
+  enterWorkspaceContext(DEFAULT_WORKSPACE_ID, { userId: ctx.user.id, role: "admin" });
+  let isSuper = false;
+  try {
+    const { hasRuntimePlatformOperatorGrant } = await import("@/lib/server/tenant-context-store");
+    isSuper = await hasRuntimePlatformOperatorGrant(ctx.user.id);
+  } catch {
+    return Response.json({ message: "Проверка полномочий платформенного оператора временно недоступна" }, { status: 503 });
+  }
   if (!isSuper) {
     return Response.json(
       { message: "Недостаточно прав — полная системная копия доступна только системному администратору" },
       { status: 403 }
     );
   }
-  enterWorkspaceContext(DEFAULT_WORKSPACE_ID, { userId: ctx.user.id, role: "admin" });
   return null;
 }
+
+/** Tenant-facing guard: durable Tenant membership and Workspace role are mandatory. */
+export const guardTenantApi = guardApi;
+
+/** Platform control-plane guard: requires an independent active operator grant. */
+export const guardPlatformOperatorApi = guardSystemApi;
 
 /**
  * Роль сессии запроса (этап 23, для фильтрации событий колокольчика по роли): в открытом
  * режиме (демо и e2e) — "admin"; сессии нет — null. Не заменяет guardApi: только чтение роли.
  */
 export function sessionRole(req: Request): Role | null {
-  // Этап 2 (fail-closed): в открытом режиме (демо и e2e) — "admin"; в production без
-  // настроенной авторизации роли НЕТ (null) — отсутствие auth-блока больше не даёт админа.
+  // В открытом режиме (демо/e2e) — admin. Для настроенной системы возвращаем
+  // только роль из ALS, установленную guardApi после durable Tenant authorization.
+  // Глобальная роль аккаунта и холодный membership-кэш не являются источником AuthZ.
   if (readAuthBlock() === null) return openModeAllowed() ? "admin" : null;
-  return sessionContextOf(req)?.user.role ?? null;
+  return apiContextOf(req)?.role ?? null;
 }
 
 /**

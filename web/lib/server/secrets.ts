@@ -316,7 +316,8 @@ export function saveAutoSync(integrationId: string, enabled: boolean): void {
 
 /** Блок защиты API (этап 15); null — PIN ещё не задан, API открыт для первичной настройки. */
 export function readAuthBlock(): AuthBlock | null {
-  return readCredentials().auth ?? null;
+  // Authentication state is installation-global, never Workspace-scoped.
+  return readCredentialsGlobal().auth ?? null;
 }
 
 /**
@@ -366,9 +367,11 @@ export function writeNotificationsBlock(notifications: NotificationsBlock): void
 
 /** Атомарно сохраняет блок защиты (PIN-хэш и сессии) в secrets.json. */
 export function writeAuthBlock(auth: AuthBlock): void {
-  const file = readCredentials();
+  // Session and account records belong to the installation-global secrets.json.
+  // Do not let a request Workspace ALS context create a synthetic secrets-ws file.
+  const file = readCredentialsGlobal();
   file.auth = auth;
-  writeCredentials(file);
+  writeSecretsFile(secretsPath(), file);
 }
 
 /**

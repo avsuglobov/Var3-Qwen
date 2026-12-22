@@ -1,4 +1,4 @@
-import { guardApi } from "@/lib/server/auth";
+import { guardTenantApi } from "@/lib/server/auth";
 import { currentWorkspaceId, DEFAULT_WORKSPACE_ID } from "@/lib/server/workspaces/context";
 import { logAudit } from "@/lib/server/audit-log";
 import { errorResponse, readJsonBody } from "@/lib/server/store";
@@ -39,23 +39,23 @@ function vkView(req: Request) {
 }
 
 export async function GET(req: Request): Promise<Response> {
-  const denied = guardApi(req, "admin");
+  const denied = await guardTenantApi(req, "admin");
   if (denied) return denied;
   return Response.json({ vk: vkView(req) });
 }
 
 export async function PUT(req: Request): Promise<Response> {
-  const denied = guardApi(req, "admin");
+  const denied = await guardTenantApi(req, "admin");
   if (denied) return denied;
   try {
     const body = (await readJsonBody(req)) as { vk?: unknown };
     const raw = (body.vk ?? {}) as Record<string, unknown>;
     const previous = readVkBlock();
     const str = (v: unknown): string | undefined => (typeof v === "string" && v.trim() ? v.trim().slice(0, 300) : undefined);
-    const groupId = str(raw["groupId"]) ?? previous?.groupId;
-    const accessToken = str(raw["accessToken"]) ?? previous?.accessToken;
-    const confirmationCode = str(raw["confirmationCode"]) ?? previous?.confirmationCode;
-    const secretKey = str(raw["secretKey"]) ?? previous?.secretKey;
+    const groupId = str(raw["groupId"]);
+    const accessToken = str(raw["accessToken"]);
+    const confirmationCode = str(raw["confirmationCode"]);
+    const secretKey = str(raw["secretKey"]);
     const apiVersion = str(raw["apiVersion"]) ?? previous?.apiVersion ?? "5.199";
     if (!groupId || !accessToken || !confirmationCode || !secretKey) {
       const missing = [!groupId && "groupId", !accessToken && "токен сообщества", !confirmationCode && "строка подтверждения", !secretKey && "секретный ключ"].filter(Boolean).join(", ");

@@ -4,12 +4,26 @@ import path from "node:path";
 
 process.env.AIWS_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "aiws-audit-"));
 
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { logAudit, readAuditEntries, readAuditPage, auditCsv, AUDIT_ACTIONS, resetAuditLogForTests } from "@/lib/server/audit-log";
 import { createSession, SESSION_COOKIE } from "@/lib/server/auth";
 import { readAuthBlock, writeAuthBlock, writeCredentials } from "@/lib/server/secrets";
 import { getServerStore } from "@/lib/server/store";
 import { createWorkspace } from "@/lib/server/workspaces";
+
+vi.mock("@/lib/server/tenant-context-store", () => ({
+  resolveRuntimeTenantRequestContext: vi.fn(async (userId: string, workspaceId: string) => {
+    if (workspaceId !== "ws-audit-test") return null;
+    return {
+      userId,
+      tenantId: "00000000-0000-4000-8000-000000000005",
+      workspaceId,
+      tenantRole: "tenant_admin",
+      workspaceRole: "admin"
+    };
+  }),
+  hasRuntimePlatformOperatorGrant: vi.fn(async (userId: string) => userId === "u-admin")
+}));
 import { runWithWorkspace } from "@/lib/server/workspaces/context";
 import { GET as auditGet } from "@/app/api/audit-log/route";
 import { GET as auditExportGet } from "@/app/api/audit-log/export/route";
@@ -210,7 +224,7 @@ describe("волна 3, шаг 10: события аудита из маршру
       audit: []
     });
     const auth = readAuthBlock()!;
-    const token = createSession(auth, "u-admin");
+    const token = createSession(auth, "u-admin", "ws-audit-test");
     const req = json({ role: "viewer" }, "PATCH", { cookie: `${SESSION_COOKIE}=${token}` });
     const res = await userPatch(req, { params: Promise.resolve({ id: "u-2" }) });
     expect(res.status).toBe(200);

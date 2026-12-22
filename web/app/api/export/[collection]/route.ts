@@ -1,5 +1,5 @@
 import { ApiError } from "@/lib/api/types";
-import { guardApi } from "@/lib/server/auth";
+import { guardTenantApi } from "@/lib/server/auth";
 import { errorResponse, getServerStore } from "@/lib/server/store";
 import { buildCsv } from "@/lib/server/export/csv";
 import { buildXlsx } from "@/lib/server/export/xlsx";
@@ -19,7 +19,7 @@ import { crmRows, dialogsRows, EXPORT_COLLECTIONS, leadsRows, tasksRows, type Ex
 type Ctx = { params: Promise<{ collection: string }> };
 
 export async function GET(req: Request, ctx: Ctx) {
-  const denied = guardApi(req, "manager");
+  const denied = await guardTenantApi(req, "manager");
   if (denied) return denied;
   try {
     const { collection } = await ctx.params;

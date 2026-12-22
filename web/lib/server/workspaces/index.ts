@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { ApiError } from "@/lib/api/types";
 import { getServerStore } from "@/lib/server/store";
 import type { Role } from "@/lib/server/auth";
+import { resolvePublicRouteTenantWorkspace } from "@/lib/server/tenant-context";
 import { DEFAULT_WORKSPACE_ID, WORKSPACE_ID_RE, currentWorkspaceId, runWithoutWorkspace, runWithWorkspace } from "./context";
 
 /**
@@ -341,18 +342,37 @@ export async function registerPublicRoute(kind: PublicRouteKind, routeId: string
   driverSetItem(key, workspaceId);
 }
 
-/** Workspace публичного маршрута (webhook / payToken / API-ключ); null — отображения нет (→ default). */
-export async function publicRouteWorkspace(kind: PublicRouteKind, routeId: string): Promise<string | null> {
-  const key = `${ROUTE_KEY}${kind}:${routeId}`;
+/**
+ * Resolve a path-addressed public Workspace only when its explicit Tenant mapping
+ * is approved and the owning Tenant is active. Path IDs are locators, never credentials.
+ * The compatibility/default Workspace and non-PostgreSQL drivers fail closed.
+ */
+export async function resolveMappedTenantWorkspace(workspaceId: string): Promise<string | null> {
+  if (!workspaceId || workspaceId === DEFAULT_WORKSPACE_ID || !WORKSPACE_ID_RE.test(workspaceId)) return null;
   const pg = await pgDriver();
-  if (pg) {
-    const rows = await pg.query("SELECT value FROM workspace_kv WHERE workspace_id = 'default' AND key = $1", [key]);
-    const r = rows.rows[0];
-    if (!r) return null;
-    return typeof r.value === "string" ? r.value : null;
-  }
-  const raw = driverItem(key);
-  return raw && WORKSPACE_ID_RE.test(raw) ? raw : null;
+  if (!pg) return null;
+  return resolvePublicRouteTenantWorkspace(
+    { query: (sql, values) => pg.query(sql, values) },
+    workspaceId
+  );
+}
+
+/**
+ * Разрешает публичный ресурс только через явную привязку к Workspace, одобренную
+ * Control Plane. default/file/sqlite, отсутствующая или повреждённая привязка,
+ * неактивный Tenant и pending_review одинаково закрываются (null).
+ * Проверка membership пользователя не требуется: внешний секрет/токен проверяет handler.
+ */
+export async function publicRouteWorkspace(kind: PublicRouteKind, routeId: string): Promise<string | null> {
+  if (!routeId || routeId.length > 256) return null;
+  const pg = await pgDriver();
+  if (!pg) return null; // file/sqlite do not provide durable Tenant authorization
+  const key = `${ROUTE_KEY}${kind}:${routeId}`;
+  const rows = await pg.query("SELECT value FROM workspace_kv WHERE workspace_id = 'default' AND key = $1", [key]);
+  const raw = rows.rows[0]?.value;
+  if (typeof raw !== "string" || !WORKSPACE_ID_RE.test(raw) || raw === DEFAULT_WORKSPACE_ID) return null;
+
+  return resolvePublicRouteTenantWorkspace({ query: (sql, values) => pg.query(sql, values) }, raw);
 }
 
 /** WorkspaceId текущего контекста или default (для записи отображений маршрутов). */

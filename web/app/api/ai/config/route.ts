@@ -1,4 +1,4 @@
-import { guardApi } from "@/lib/server/auth";
+import { guardTenantApi } from "@/lib/server/auth";
 import { maskSecret, readAiBlock, readAiGatewayBlock, readCredentials, readSttBlock, readWebSearchBlock, writeAiGatewayBlock, writeCredentials, writeSttBlock, writeWebSearchBlock } from "@/lib/server/secrets";
 import { logAudit } from "@/lib/server/audit-log";
 import { errorResponse, readJsonBody } from "@/lib/server/store";
@@ -84,7 +84,7 @@ function sttView() {
 }
 
 export async function PUT(req: Request) {
-  const denied = guardApi(req, "admin");
+  const denied = await guardTenantApi(req, "admin");
   if (denied) return denied;
   try {
     const body = (await readJsonBody(req)) as {

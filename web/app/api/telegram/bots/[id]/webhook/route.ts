@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { ApiError } from "@/lib/api/types";
-import { guardApi } from "@/lib/server/auth";
+import { guardTenantApi } from "@/lib/server/auth";
 import { errorResponse, readJsonBody } from "@/lib/server/store";
 import { maskSecret, readTelegramBlock, writeTelegramBlock } from "@/lib/server/secrets";
 import { currentWorkspaceOrDefault } from "@/lib/server/workspaces";
@@ -37,7 +37,7 @@ function newWebhookSecret(): string {
 }
 
 export async function POST(req: Request, ctx: Ctx) {
-  const denied = guardApi(req, "admin");
+  const denied = await guardTenantApi(req, "admin");
   if (denied) return denied;
   try {
     const { id } = await ctx.params;

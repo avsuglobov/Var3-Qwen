@@ -2,7 +2,7 @@ import { errorResponse } from "@/lib/server/store";
 import { getIntegrationStatuses } from "@/lib/server/integrations";
 import { getChannelStatuses } from "@/lib/server/channel-status";
 import { readRuns } from "@/lib/server/runs";
-import { guardApi } from "@/lib/server/auth";
+import { guardTenantApi } from "@/lib/server/auth";
 
 /**
  * GET /api/integrations/runs — журнал прогонов интеграций (новые сверху, до 100 записей)
@@ -13,7 +13,7 @@ import { guardApi } from "@/lib/server/auth";
  * для CRM и ИИ-провайдера, блоки опроса secrets.json для Telegram и Почты).
  */
 export async function GET(req: Request) {
-  const denied = guardApi(req, "manager");
+  const denied = await guardTenantApi(req, "manager");
   if (denied) return denied;
   try {
     return Response.json({ runs: readRuns(), statuses: getIntegrationStatuses(), channels: getChannelStatuses() });

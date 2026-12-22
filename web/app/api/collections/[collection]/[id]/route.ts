@@ -1,6 +1,6 @@
 import { errorResponse, readJsonBody } from "@/lib/server/store";
 import { repoOf } from "@/lib/server/routes";
-import { guardApi } from "@/lib/server/auth";
+import { guardTenantApi } from "@/lib/server/auth";
 import { emitEvent } from "@/lib/server/events/bus";
 import { createDialogCsatRequest, createTelegramCsatRequest, publicOriginOf } from "@/lib/server/csat";
 import { logAudit } from "@/lib/server/audit-log";
@@ -11,7 +11,7 @@ type Ctx = { params: Promise<{ collection: string; id: string }> };
 
 /** GET /api/collections/[collection]/[id] — запись или 404. */
 export async function GET(req: Request, ctx: Ctx) {
-  const denied = guardApi(req);
+  const denied = await guardTenantApi(req);
   if (denied) return denied;
   try {
     const { collection, id } = await ctx.params;
@@ -26,7 +26,7 @@ export async function GET(req: Request, ctx: Ctx) {
 /** PUT /api/collections/[collection]/[id] — частичное обновление (патч валидируется схемой коллекции).
     Этап 20: перевод диалога в режим «менеджер» — событие уведомления (fire-and-forget, ответ не ждёт). */
 export async function PUT(req: Request, ctx: Ctx) {
-  const denied = guardApi(req);
+  const denied = await guardTenantApi(req);
   if (denied) return denied;
   try {
     const { collection, id } = await ctx.params;
@@ -93,7 +93,7 @@ export async function PUT(req: Request, ctx: Ctx) {
 
 /** DELETE /api/collections/[collection]/[id] — удаление (204). */
 export async function DELETE(req: Request, ctx: Ctx) {
-  const denied = guardApi(req);
+  const denied = await guardTenantApi(req);
   if (denied) return denied;
   try {
     const { collection, id } = await ctx.params;

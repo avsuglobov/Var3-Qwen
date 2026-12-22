@@ -1,7 +1,7 @@
 import { ApiError } from "@/lib/api/types";
 import { errorResponse, readJsonBody } from "@/lib/server/store";
 import { maskSecret, readNotificationsBlock, writeNotificationsBlock } from "@/lib/server/secrets";
-import { guardApi } from "@/lib/server/auth";
+import { guardTenantApi } from "@/lib/server/auth";
 
 /**
  * Уведомления (этап 20). GET — состояние: настроен ли SMTP (секреты маской), серверные
@@ -11,7 +11,7 @@ import { guardApi } from "@/lib/server/auth";
 
 /** GET /api/notifications — состояние уведомлений для вкладки Настроек. */
 export async function GET(req: Request) {
-  const denied = guardApi(req);
+  const denied = await guardTenantApi(req);
   if (denied) return denied;
   const block = readNotificationsBlock();
   return Response.json({
@@ -38,7 +38,7 @@ export async function GET(req: Request) {
 /** PUT /api/notifications — переключение тумблеров: { toggles: { … } } и/или режим дайджеста
  *  { digest: { mode: "off" | "daily" | "weekly" } } (Волна 4, Шаг 17, менеджер и выше). */
 export async function PUT(req: Request) {
-  const denied = guardApi(req);
+  const denied = await guardTenantApi(req);
   if (denied) return denied;
   try {
     const body = (await readJsonBody(req)) as { toggles?: unknown; digest?: unknown };

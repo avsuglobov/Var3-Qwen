@@ -7,7 +7,8 @@
    Отчёт по правилам съёмки — см. coverage.md и README в aiws-audit-docs.zip. */
 import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
 import path from "node:path";
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), ".."); // web/
@@ -40,21 +41,61 @@ const SIZES = { d1440: [1440, 900], d1024: [1024, 768], d390: [390, 844] };
 const results = [];
 const check = (name, ok, extra) => { results.push({ name, ok: !!ok }); console.log((ok ? "  ok   " : "  FAIL ") + name + (extra ? " — " + extra : "")); };
 
-let server = null, serverLog = [];
+let server = null, serverLog = [], serverExit = null, lastReadyStatus = null;
 /* Тестовый мастер-ключ UI-аудита (hex-64 из «a», НЕ секрет — только тестовому дочернему процессу
    production-сервера аудита; то же значение, что E2E_MASTER_KEY в e2e/lib/harness.mjs). */
 const AUDIT_MASTER_KEY = "a".repeat(64);
+const AUDIT_TAC_KEYRING = path.join(STATE, "tac-audit-keyring.json");
+function prepareAuditTacKeyring() {
+  // Isolated, short-lived test keyring required by the same fail-closed startup gate as production.
+  // It is never committed, never reused outside this audit process, and contains no deployment key.
+  rmSync(AUDIT_TAC_KEYRING, { force: true });
+  writeFileSync(AUDIT_TAC_KEYRING, JSON.stringify([{
+    key_id: "tac-202612-test-1",
+    max_ttl_seconds: 300,
+    secret: randomBytes(32).toString("hex")
+  }]), { mode: 0o600 });
+  chmodSync(AUDIT_TAC_KEYRING, 0o600);
+}
 function startServer({ setupCode = false } = {}) {
-  const env = { ...process.env, NEXT_TELEMETRY_DISABLED: "1", PORT: String(PORT), AIWS_DEBUG: "1", AIWS_MASTER_KEY: AUDIT_MASTER_KEY };
+  serverLog = [];
+  serverExit = null;
+  lastReadyStatus = null;
+  prepareAuditTacKeyring();
+  const env = { ...process.env, NEXT_TELEMETRY_DISABLED: "1", PORT: String(PORT), AIWS_DEBUG: "1", AIWS_MASTER_KEY: AUDIT_MASTER_KEY, AIWS_TAC_KEYRING_PATH: AUDIT_TAC_KEYRING, AIWS_TAC_ENV: "test" };
   if (!setupCode) env.AIWS_REQUIRE_SETUP_CODE = "0";
-  server = spawn(process.execPath, [createRequire(path.join(ROOT, "package.json")).resolve("next/dist/bin/next"), "start", "-p", String(PORT)], { stdio: ["ignore", "pipe", "pipe"], env, cwd: ROOT });
-  server.stdout.on("data", (d) => { serverLog.push(String(d)); });
-  server.stderr.on("data", (d) => { serverLog.push(String(d)); });
+  const child = spawn(process.execPath, [createRequire(path.join(ROOT, "package.json")).resolve("next/dist/bin/next"), "start", "-p", String(PORT)], { stdio: ["ignore", "pipe", "pipe"], env, cwd: ROOT });
+  server = child;
+  child.stdout.on("data", (d) => { if (server === child) serverLog.push(String(d)); });
+  child.stderr.on("data", (d) => { if (server === child) serverLog.push(String(d)); });
+  // An older server may emit its exit event after the next phase has already started.
+  // Only the currently active child may update shared readiness state or diagnostics.
+  // Keep child-process diagnostics safe and deterministic; never print raw spawn errors.
+  child.on("error", (error) => {
+    if (server !== child) return;
+    const code = error && typeof error.code === "string" && /^(EACCES|ENOENT|EMFILE|ENOMEM)$/.test(error.code)
+      ? error.code
+      : "UNKNOWN";
+    serverExit = `spawn-error:${code}`;
+  });
+  child.on("exit", (code, signal) => {
+    if (server !== child) return;
+    serverExit = `exit:code=${Number.isInteger(code) ? code : "null"}:signal=${typeof signal === "string" && /^SIG[A-Z0-9]+$/.test(signal) ? signal : "none"}`;
+  });
   return waitReady();
 }
-function stopServer() { if (server) { // SIGKILL: next-server переживает SIGTERM при активных коннектах,
-  // а открытые stdio-pipe тогда держат процесс фазы живым и цепочка npm-фаз не переходит дальше
-  server.kill("SIGKILL"); server = null; } }
+function stopServer() {
+  const child = server;
+  server = null; // detach before SIGKILL so its late exit event cannot poison the next phase
+  if (child) { // SIGKILL: next-server переживает SIGTERM при активных коннектах,
+    // а открытые stdio-pipe тогда держат процесс фазы живым и цепочка npm-фаз не переходит дальше
+    child.stdout?.destroy();
+    child.stderr?.destroy();
+    child.unref();
+    child.kill("SIGKILL");
+  }
+  rmSync(AUDIT_TAC_KEYRING, { force: true });
+}
 /* Диагностика неудачи waitReady: перед ошибкой печатаем не более 30 строк лога сервера —
    и только прошедших строгий allowlist. Главный принцип: при сомнении строка не выводится,
    безопасность важнее полноты диагностики.
@@ -112,11 +153,18 @@ function tailServerLogSafe(max = 30) {
 }
 async function waitReady() {
   for (let i = 0; i < 160; i++) {
-    try { const r = await fetch(BASE + "/overview"); if (r.ok) return; } catch {}
+    if (serverExit) break;
+    try {
+      const r = await fetch(BASE + "/api/auth/status");
+      lastReadyStatus = r.status;
+      if (r.ok) return;
+    } catch {}
     await new Promise((r) => setTimeout(r, 500));
   }
   const tail = tailServerLogSafe(30);
   if (tail.length) console.error("Последние строки лога сервера (чувствительные строки скрыты):\n" + tail.join("\n"));
+  if (serverExit) console.error("Состояние процесса сервера:", serverExit);
+  if (lastReadyStatus !== null) console.error("Последний HTTP-статус readiness probe:", lastReadyStatus);
   throw new Error("сервер не поднялся");
 }
 
@@ -274,6 +322,7 @@ async function shot(page, opts) {
     for (const theme of themes) {
       NN += 1;
       const tag = `${String(NN).padStart(3, "0")}-${slugify(name)}--${sizeKey}--${role}--${env}`;
+      console.log(`  start shot ${tag}`);
       const dir = path.join(SCR, theme, section);
       mkdirSync(dir, { recursive: true });
       const file = path.join(dir, `${tag}.png`);
@@ -306,6 +355,7 @@ async function shot(page, opts) {
         rows.push({ nn: NN, section, name, tag, files: [], theme, size: sizeKey, role, env, state: opts.state || "default", modal, error: String(e).slice(0, 200) });
         console.log(`  SKIP ${tag}: ${String(e).slice(0, 120)}`);
       }
+      writeManifest(PHASE);
     }
   }
 }
@@ -315,8 +365,11 @@ async function gotoSection(page, id) {
 }
 
 /* ---------- POST-обработка вынесена в audit-post.mjs ---------- */
-export async function flushRows(suffix) {
+function writeManifest(suffix) {
   writeFileSync(path.join(STATE, `manifest-${suffix}.json`), JSON.stringify(rows, null, 1));
+}
+export async function flushRows(suffix) {
+  writeManifest(suffix);
   results.push({ name: `manifest-${suffix}: строк ${rows.length}`, ok: rows.length > 0 });
 }
 export function reportResults(title) {

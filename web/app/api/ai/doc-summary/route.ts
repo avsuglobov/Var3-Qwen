@@ -1,5 +1,5 @@
 import { ApiError } from "@/lib/api/types";
-import { guardApi } from "@/lib/server/auth";
+import { guardTenantApi } from "@/lib/server/auth";
 import { emitEvent } from "@/lib/server/events/bus";
 import { errorResponse, getServerStore, readJsonBody } from "@/lib/server/store";
 import { extractAttachmentText } from "@/lib/server/ai/doc-text";
@@ -16,7 +16,7 @@ import { aiReply } from "@/lib/server/ai/reply";
 
 /** POST /api/ai/doc-summary — саммари документа по вложению/реквизитам. */
 export async function POST(req: Request) {
-  const denied = guardApi(req);
+  const denied = await guardTenantApi(req);
   if (denied) return denied;
   try {
     const body = (await readJsonBody(req)) as { docId?: unknown };

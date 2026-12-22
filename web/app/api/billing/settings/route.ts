@@ -1,5 +1,5 @@
 import { ApiError } from "@/lib/api/types";
-import { guardApi } from "@/lib/server/auth";
+import { guardTenantApi } from "@/lib/server/auth";
 import { digitsOnly, luhnOk, maskCard, readBillingBlock, writeBillingBlock } from "@/lib/server/billing";
 import { errorResponse, readJsonBody } from "@/lib/server/store";
 
@@ -9,7 +9,7 @@ import { errorResponse, readJsonBody } from "@/lib/server/store";
  * Номер проверяется алгоритмом Луна; в secrets.json попадают только цифры.
  */
 export async function GET(req: Request) {
-  const denied = guardApi(req);
+  const denied = await guardTenantApi(req);
   if (denied) return denied;
   try {
     const block = readBillingBlock();
@@ -24,7 +24,7 @@ export async function GET(req: Request) {
 }
 
 export async function PUT(req: Request) {
-  const denied = guardApi(req, "admin");
+  const denied = await guardTenantApi(req, "admin");
   if (denied) return denied;
   try {
     const body = (await readJsonBody(req)) as { cardNumber?: unknown; cardHolder?: unknown; publicBaseUrl?: unknown };

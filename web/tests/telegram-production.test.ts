@@ -40,6 +40,12 @@ function fetchOf(script: Record<string, unknown | (() => unknown)>) {
   }) as unknown as typeof fetch;
 }
 
+vi.mock("@/lib/server/workspaces", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/server/workspaces")>();
+  return { ...actual, resolveMappedTenantWorkspace: async (id: string) => id !== "default" && /^[A-Za-z0-9-]{1,64}$/.test(id) ? id : null };
+});
+
+const WEBHOOK_WS = "ws-telegram-test";
 const TOKEN = "123456:TEST-TOKEN";
 const SECRET = "tgwh-testsecret1234567890";
 
@@ -76,6 +82,20 @@ async function freshState(tg?: TelegramBlock, opts: { gateway?: boolean } = {}):
   });
   tgOutboundReset();
   await getServerStore().api.data.reset();
+  await runWithWorkspace(WEBHOOK_WS, async () => {
+    await getServerStore().api.data.reset();
+    if (tg) writeCredentials({
+      version: 1,
+      credentials: {},
+      telegram: tg,
+      ...(opts.gateway === false ? {} : {
+        aiGateway: {
+          providers: [{ id: "p1", name: "Тестовый провайдер", protocol: "openai-compatible", baseUrl: "https://llm-stub.test/v1", apiKey: "test-key", model: "stub-model", jurisdiction: "local" as const, visionSupport: true }],
+          primaryId: "p1", timeoutMs: 30_000, maxRequestsPerDay: 500, maxTokensPerDay: 500_000
+        }
+      })
+    });
+  });
 }
 
 const hookPostAt = (workspaceId: string, botId: string, body: unknown, headers: Record<string, string> = {}): Promise<Response> =>
@@ -85,9 +105,9 @@ const hookPostAt = (workspaceId: string, botId: string, body: unknown, headers: 
   );
 
 const webhookManage = (id: string, body: unknown): Promise<Response> =>
-  webhookManagePost(new Request(`http://x/api/telegram/bots/${id}/webhook`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }), {
+  runWithWorkspace(WEBHOOK_WS, () => webhookManagePost(new Request(`http://x/api/telegram/bots/${id}/webhook`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }), {
     params: Promise.resolve({ id })
-  });
+  }));
 
 /**
  * Глобальный fetch-стаб для сценариев через webhook-маршрут (маршрут не принимает fetchImpl):
@@ -129,7 +149,7 @@ afterEach(() => {
 
 describe("webhook-транспорт: /api/hook/telegram/<workspaceId>/<botId>", () => {
   it("неизвестный бот — 404; некорректный workspace — 404", async () => {
-    const r1 = await hookPostAt("default", "nope", { update_id: 1 });
+    const r1 = await hookPostAt(WEBHOOK_WS, "nope", { update_id: 1 });
     expect(r1.status).toBe(404);
     const r2 = await hookPostAt("default/../evil", "bot1", { update_id: 1 });
     expect(r2.status).toBe(404);
@@ -140,27 +160,27 @@ describe("webhook-транспорт: /api/hook/telegram/<workspaceId>/<botId>",
       update_id: 100,
       message: { message_id: 11, date: 1_766_000_000, chat: { id: 555, type: "private" }, from: { id: 555, first_name: "Иван", username: "ivan" }, text: "Здравствуйте, интересуют тарифы" }
     };
-    const noSecret = await hookPostAt("default", "bot1", body);
+    const noSecret = await hookPostAt(WEBHOOK_WS, "bot1", body);
     expect(noSecret.status).toBe(401);
-    const badSecret = await hookPostAt("default", "bot1", body, { "x-telegram-bot-api-secret-token": "wrong-secret" });
+    const badSecret = await hookPostAt(WEBHOOK_WS, "bot1", body, { "x-telegram-bot-api-secret-token": "wrong-secret" });
     expect(badSecret.status).toBe(401);
-    const ok = await hookPostAt("default", "bot1", body, { "x-telegram-bot-api-secret-token": SECRET });
+    const ok = await hookPostAt(WEBHOOK_WS, "bot1", body, { "x-telegram-bot-api-secret-token": SECRET });
     expect(ok.status).toBe(200);
     const json = (await ok.json()) as { ok: boolean; ingested: boolean };
     expect(json.ok).toBe(true);
     expect(json.ingested).toBe(true);
-    const messages = await getServerStore().api.tgMessages.list();
+    const messages = await runWithWorkspace(WEBHOOK_WS, () => getServerStore().api.tgMessages.list());
     expect(messages).toHaveLength(1);
     expect(messages[0]?.text).toBe("Здравствуйте, интересуют тарифы");
-    const leads = await getServerStore().api.leads.list();
+    const leads = await runWithWorkspace(WEBHOOK_WS, () => getServerStore().api.leads.list());
     expect(leads).toHaveLength(1);
     expect(leads[0]?.channel).toBe("telegram");
   });
 
   it("не-JSON и апдейт без update_id — 400 (Telegram ретраит не-200, честные коды)", async () => {
-    const r1 = await hookPost(new Request("http://x/api/hook/telegram/default/bot1", { method: "POST", headers: { "content-type": "application/json", "x-telegram-bot-api-secret-token": SECRET }, body: "not json" }), { params: Promise.resolve({ workspaceId: "default", botId: "bot1" }) });
+    const r1 = await hookPost(new Request("http://x/api/hook/telegram/" + WEBHOOK_WS + "/bot1", { method: "POST", headers: { "content-type": "application/json", "x-telegram-bot-api-secret-token": SECRET }, body: "not json" }), { params: Promise.resolve({ workspaceId: WEBHOOK_WS, botId: "bot1" }) });
     expect(r1.status).toBe(400);
-    const r2 = await hookPostAt("default", "bot1", { message: {} }, { "x-telegram-bot-api-secret-token": SECRET });
+    const r2 = await hookPostAt(WEBHOOK_WS, "bot1", { message: {} }, { "x-telegram-bot-api-secret-token": SECRET });
     expect(r2.status).toBe(400);
   });
 
@@ -178,7 +198,7 @@ describe("webhook-транспорт: /api/hook/telegram/<workspaceId>/<botId>",
     expect(ok.status).toBe(200);
     // В ws-2 сообщение на месте, в default — пусто.
     await runWithWorkspace("ws-2", async () => {
-      const messages = await getServerStore().api.tgMessages.list();
+      const messages = await runWithWorkspace("ws-2", () => getServerStore().api.tgMessages.list());
       expect(messages).toHaveLength(1);
       expect(messages[0]?.text).toBe("Сообщение из ws-2");
     });
@@ -269,8 +289,8 @@ describe("вложения Telegram → aiReply и правило согласо
   };
 
   beforeEach(async () => {
-    // data.reset() сбрасывает сид — сотрудник «ag-sales» создаётся явно под сценарий.
-    await getServerStore().api.agents.create({ ...AGENT_BASE });
+    // Webhook runs inside WEBHOOK_WS, so its agent fixture must live in that same Workspace.
+    await runWithWorkspace(WEBHOOK_WS, () => getServerStore().api.agents.create({ ...AGENT_BASE }));
   });
 
   it("auto: сообщение с фото и TXT — в провайдер уходят image_url и <untrusted_attachment>, ответ уходит клиенту sendMessage", async () => {
@@ -290,7 +310,7 @@ describe("вложения Telegram → aiReply и правило согласо
         document: { file_id: "f2", file_name: "brief.txt", file_size: txt.length, mime_type: "text/plain" }
       }
     };
-    const ok = await hookPostAt("default", "bot1", body, { "x-telegram-bot-api-secret-token": SECRET });
+    const ok = await hookPostAt(WEBHOOK_WS, "bot1", body, { "x-telegram-bot-api-secret-token": SECRET });
     expect(ok.status).toBe(200);
     const json = (await ok.json()) as { aiReply?: { mode: string; sent: boolean } };
     expect(json.aiReply?.mode).toBe("auto");
@@ -310,32 +330,31 @@ describe("вложения Telegram → aiReply и правило согласо
   });
 
   it("approve (нет правила «Ответ клиенту» — дефолт): черновик сохраняется, sendMessage не вызывается; «Одобрить и отправить» отправляет текст черновика", async () => {
-    const store = getServerStore().api;
-    await store.agents.update("ag-sales", { approvals: [] }); // дефолт approve
+    await runWithWorkspace(WEBHOOK_WS, () => getServerStore().api.agents.update("ag-sales", { approvals: [] })); // дефолт approve
     const fetchStub = globalScriptFetch({ llmText: "Черновик ответа ИИ клиенту." });
     vi.stubGlobal("fetch", fetchStub);
     const body = {
       update_id: 400,
       message: { message_id: 44, date: 1_766_000_000, chat: { id: 555, type: "private" }, from: { id: 555, first_name: "Иван" }, text: "Нужен счёт на оплату" }
     };
-    const ok = await hookPostAt("default", "bot1", body, { "x-telegram-bot-api-secret-token": SECRET });
+    const ok = await hookPostAt(WEBHOOK_WS, "bot1", body, { "x-telegram-bot-api-secret-token": SECRET });
     expect(ok.status).toBe(200);
     const json = (await ok.json()) as { aiReply?: { mode: string; draft: boolean; sent: boolean } };
     expect(json.aiReply?.mode).toBe("approve");
     expect(json.aiReply?.draft).toBe(true);
     expect(json.aiReply?.sent).toBe(false);
-    const messages = await store.tgMessages.list();
+    const messages = await runWithWorkspace(WEBHOOK_WS, () => getServerStore().api.tgMessages.list());
     expect(messages[0]?.aiDraft).toBe("Черновик ответа ИИ клиенту.");
     // До одобрения клиенту ничего не уходит.
     const sendBefore = (fetchStub as unknown as ReturnType<typeof vi.fn>).mock.calls.filter((c) => String(c[0]).includes("/sendMessage"));
     expect(sendBefore).toHaveLength(0);
     // Одобрение из «Диалогов»: POST /api/telegram/<id>/reply { approve: true } — sendMessage и снятие черновика.
-    const approve = await tgReplyRoute(
+    const approve = await runWithWorkspace(WEBHOOK_WS, () => tgReplyRoute(
       new Request("http://x/api/telegram/x/reply", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ approve: true }) }),
       { params: Promise.resolve({ id: messages[0]!.id }) }
-    );
+    ));
     expect(approve.status).toBe(200);
-    const after = await store.tgMessages.get(messages[0]!.id);
+    const after = await runWithWorkspace(WEBHOOK_WS, () => getServerStore().api.tgMessages.get(messages[0]!.id));
     expect(after?.aiDraft ?? null).toBeNull();
     const sendAfter = (fetchStub as unknown as ReturnType<typeof vi.fn>).mock.calls.filter((c) => String(c[0]).includes("/sendMessage"));
     expect(sendAfter).toHaveLength(1);
@@ -349,7 +368,7 @@ describe("вложения Telegram → aiReply и правило согласо
     }) as unknown as typeof fetch;
     vi.stubGlobal("fetch", fetchStub);
     const ok = await hookPostAt(
-      "default",
+      WEBHOOK_WS,
       "bot1",
       { update_id: 450, message: { message_id: 46, date: 1_766_000_000, chat: { id: 555, type: "private" }, from: { id: 555, first_name: "Иван" }, text: "вопрос" } },
       { "x-telegram-bot-api-secret-token": SECRET }
@@ -365,7 +384,7 @@ describe("вложения Telegram → aiReply и правило согласо
   it("шлюз ИИ не настроен — авто-ответа нет (честно: ответ не выдумывается), сообщение всё равно записано", async () => {
     await freshState(tgBlock(), { gateway: false });
     const ok = await hookPostAt(
-      "default",
+      WEBHOOK_WS,
       "bot1",
       { update_id: 500, message: { message_id: 55, date: 1_766_000_000, chat: { id: 555, type: "private" }, from: { id: 555, first_name: "Иван" }, text: "вопрос без ИИ" } },
       { "x-telegram-bot-api-secret-token": SECRET }
@@ -374,7 +393,7 @@ describe("вложения Telegram → aiReply и правило согласо
     const json = (await ok.json()) as { ingested: boolean; aiReply?: unknown };
     expect(json.ingested).toBe(true);
     expect(json.aiReply).toBeUndefined();
-    expect(await getServerStore().api.tgMessages.list()).toHaveLength(1);
+    expect(await runWithWorkspace(WEBHOOK_WS, () => getServerStore().api.tgMessages.list())).toHaveLength(1);
   });
 });
 
@@ -384,33 +403,33 @@ describe("управление webhook бота: setWebhook / deleteWebhook", ()
       "fetch",
       vi.fn(async () => new Response(JSON.stringify({ ok: true, result: true }), { headers: { "content-type": "application/json" } }))
     );
-    const r = await webhookManage("bot1", { action: "set", url: "https://app.example.com/api/hook/telegram/default/bot1" });
+    const r = await webhookManage("bot1", { action: "set", url: "https://app.example.com/api/hook/telegram/ws-telegram-test/bot1" });
     expect(r.status).toBe(200);
     const json = (await r.json()) as { ok: boolean; mode: string; hookPath: string; bot: { webhookUrl?: string; webhookSecretMask?: string; webhookSecret?: string } };
     expect(json.mode).toBe("webhook");
-    expect(json.hookPath).toBe("/api/hook/telegram/default/bot1");
-    expect(json.bot.webhookUrl).toBe("https://app.example.com/api/hook/telegram/default/bot1");
+    expect(json.hookPath).toBe("/api/hook/telegram/ws-telegram-test/bot1");
+    expect(json.bot.webhookUrl).toBe("https://app.example.com/api/hook/telegram/ws-telegram-test/bot1");
     expect(json.bot.webhookSecret).toBeUndefined();
     expect(json.bot.webhookSecretMask).toBeTruthy();
-    const stored = readTelegramBlock()?.bots[0];
-    expect(stored?.webhookUrl).toBe("https://app.example.com/api/hook/telegram/default/bot1");
+    const stored = runWithWorkspace(WEBHOOK_WS, () => readTelegramBlock())?.bots[0];
+    expect(stored?.webhookUrl).toBe("https://app.example.com/api/hook/telegram/ws-telegram-test/bot1");
     expect(stored?.webhookSecret?.startsWith("tgwh-")).toBe(true);
     expect(stored?.webhookSetAt).toBeGreaterThan(0);
     // GET списка ботов тоже не отдаёт секрет.
-    const list = await botsGet(new Request("http://x/api/telegram/bots"));
+    const list = await runWithWorkspace(WEBHOOK_WS, () => botsGet(new Request("http://x/api/telegram/bots")));
     const bots = (await list.json()) as { bots: Array<Record<string, unknown>> };
     expect(bots.bots[0]!["webhookSecret"]).toBeUndefined();
-    expect(bots.bots[0]!["webhookUrl"]).toBe("https://app.example.com/api/hook/telegram/default/bot1");
+    expect(bots.bots[0]!["webhookUrl"]).toBe("https://app.example.com/api/hook/telegram/ws-telegram-test/bot1");
   });
 
   it("set: http-URL и не-маршрутный URL — честная validation-ошибка, поля бота не меняются", async () => {
-    const r1 = await webhookManage("bot1", { action: "set", url: "http://app.example.com/api/hook/telegram/default/bot1" });
+    const r1 = await webhookManage("bot1", { action: "set", url: "http://app.example.com/api/hook/telegram/ws-telegram-test/bot1" });
     expect(r1.status).toBe(400);
     const r2 = await webhookManage("bot1", { action: "set", url: "https://app.example.com/other" });
     expect(r2.status).toBe(400);
     const r3 = await webhookManage("bot1", { action: "set" });
     expect(r3.status).toBe(400);
-    expect(readTelegramBlock()?.bots[0]?.webhookUrl).toBeUndefined();
+    expect(runWithWorkspace(WEBHOOK_WS, () => readTelegramBlock())?.bots[0]?.webhookUrl).toBeUndefined();
   });
 
   it("delete: deleteWebhook у Bot API, webhookUrl сбрасывается — возврат к long polling (секрет сохраняется для переиспользования)", async () => {
@@ -418,12 +437,12 @@ describe("управление webhook бота: setWebhook / deleteWebhook", ()
       "fetch",
       vi.fn(async () => new Response(JSON.stringify({ ok: true, result: true }), { headers: { "content-type": "application/json" } }))
     );
-    await webhookManage("bot1", { action: "set", url: "https://app.example.com/api/hook/telegram/default/bot1" });
+    await webhookManage("bot1", { action: "set", url: "https://app.example.com/api/hook/telegram/ws-telegram-test/bot1" });
     const r = await webhookManage("bot1", { action: "delete" });
     expect(r.status).toBe(200);
     const json = (await r.json()) as { mode: string };
     expect(json.mode).toBe("long-polling");
-    const stored = readTelegramBlock()?.bots[0];
+    const stored = runWithWorkspace(WEBHOOK_WS, () => readTelegramBlock())?.bots[0];
     expect(stored?.webhookUrl).toBeUndefined();
     expect(stored?.webhookSetAt).toBeUndefined();
     expect(stored?.webhookSecret).toBe(SECRET); // секрет стабилен — переиспользуется при повторной установке
@@ -434,9 +453,9 @@ describe("управление webhook бота: setWebhook / deleteWebhook", ()
       "fetch",
       vi.fn(async () => new Response(JSON.stringify({ ok: false, error_code: 400, description: "Bad Request: webhook URL is not https" }), { headers: { "content-type": "application/json" } }))
     );
-    const r = await webhookManage("bot1", { action: "set", url: "https://app.example.com/api/hook/telegram/default/bot1" });
+    const r = await webhookManage("bot1", { action: "set", url: "https://app.example.com/api/hook/telegram/ws-telegram-test/bot1" });
     expect(r.status).toBe(503);
-    expect(readTelegramBlock()?.bots[0]?.webhookUrl).toBeUndefined();
+    expect(runWithWorkspace(WEBHOOK_WS, () => readTelegramBlock())?.bots[0]?.webhookUrl).toBeUndefined();
   });
 
   it("секрет стабилен: повторная установка не меняет webhookSecret", async () => {
@@ -444,10 +463,10 @@ describe("управление webhook бота: setWebhook / deleteWebhook", ()
       "fetch",
       vi.fn(async () => new Response(JSON.stringify({ ok: true, result: true }), { headers: { "content-type": "application/json" } }))
     );
-    await webhookManage("bot1", { action: "set", url: "https://app.example.com/api/hook/telegram/default/bot1" });
-    const secret1 = readTelegramBlock()?.bots[0]?.webhookSecret;
+    await webhookManage("bot1", { action: "set", url: "https://app.example.com/api/hook/telegram/ws-telegram-test/bot1" });
+    const secret1 = runWithWorkspace(WEBHOOK_WS, () => readTelegramBlock())?.bots[0]?.webhookSecret;
     await webhookManage("bot1", { action: "delete" });
-    await webhookManage("bot1", { action: "set", url: "https://app.example.com/api/hook/telegram/default/bot1" });
-    expect(readTelegramBlock()?.bots[0]?.webhookSecret).toBe(secret1);
+    await webhookManage("bot1", { action: "set", url: "https://app.example.com/api/hook/telegram/ws-telegram-test/bot1" });
+    expect(runWithWorkspace(WEBHOOK_WS, () => readTelegramBlock())?.bots[0]?.webhookSecret).toBe(secret1);
   });
 });

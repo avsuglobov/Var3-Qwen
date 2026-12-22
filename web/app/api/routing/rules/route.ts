@@ -1,6 +1,6 @@
 import { ApiError } from "@/lib/api/types";
 import { routingBlockSchema } from "@/lib/integrations/types";
-import { guardApi } from "@/lib/server/auth";
+import { guardTenantApi } from "@/lib/server/auth";
 import { readRoutingBlock, writeRoutingBlock } from "@/lib/server/secrets";
 import { errorResponse, getServerStore, readJsonBody } from "@/lib/server/store";
 
@@ -13,14 +13,14 @@ import { errorResponse, getServerStore, readJsonBody } from "@/lib/server/store"
  * (lib/server/secrets.ts), применение — lib/server/routing.ts (resolveRouting).
  */
 export async function GET(req: Request) {
-  const denied = guardApi(req);
+  const denied = await guardTenantApi(req);
   if (denied) return denied;
   const block = readRoutingBlock();
   return Response.json(block ?? { rules: [] });
 }
 
 export async function PUT(req: Request) {
-  const denied = guardApi(req, "admin");
+  const denied = await guardTenantApi(req, "admin");
   if (denied) return denied;
   try {
     const body = await readJsonBody(req);

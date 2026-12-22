@@ -1,5 +1,5 @@
 import { ApiError } from "@/lib/api/types";
-import { guardApi } from "@/lib/server/auth";
+import { guardTenantApi } from "@/lib/server/auth";
 import { historyEntry } from "@/lib/server/billing";
 import { errorResponse, readJsonBody } from "@/lib/server/store";
 
@@ -11,7 +11,7 @@ type Ctx = { params: Promise<{ id: string }> };
  * Финальные статусы (paid/cancelled) не меняются — история счёта сохраняется.
  */
 export async function PATCH(req: Request, ctx: Ctx) {
-  const denied = guardApi(req, "manager");
+  const denied = await guardTenantApi(req, "manager");
   if (denied) return denied;
   try {
     const { id } = await ctx.params;

@@ -11,9 +11,21 @@ import type { MessengerBlock, MessengerChannel } from "@/lib/integrations/types"
 import { parseMessengerUpdates, sendMessengerMessage, messengerSecretMatches, replyApprovalMode } from "@/lib/server/messenger";
 import { writeCredentials, writeMessengerBlock, readMessengerBlock } from "@/lib/server/secrets";
 import { getServerStore } from "@/lib/server/store";
+import { createWorkspace } from "@/lib/server/workspaces";
+import { runWithWorkspace } from "@/lib/server/workspaces/context";
 import { POST as messengerHookPost } from "@/app/api/hook/messenger/[workspaceId]/[channelId]/route";
 import { GET as messengerConfigGet, PUT as messengerConfigPut } from "@/app/api/messenger/config/route";
 import { POST as messengerReplyPost } from "@/app/api/messenger/conversations/[id]/reply/route";
+
+vi.mock("@/lib/server/workspaces", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/server/workspaces")>();
+  return {
+    ...actual,
+    // Explicit named-workspace fixture for handler tests; production uses the PostgreSQL resolver.
+    resolveMappedTenantWorkspace: async (workspaceId: string) =>
+      workspaceId !== "default" && /^[A-Za-z0-9-]{1,64}$/.test(workspaceId) ? workspaceId : null
+  };
+});
 
 /**
  * Волна 2, Шаг 6: адаптер агрегаторов мессенджеров (Wazzup24 / Green-API / Salebot) для
@@ -24,6 +36,7 @@ import { POST as messengerReplyPost } from "@/app/api/messenger/conversations/[i
  */
 
 const SECRET = "whk-testsecret123456";
+let hookWorkspaceId = "";
 
 function channel(over: Partial<MessengerChannel> = {}): MessengerChannel {
   return { id: "ms1", name: "WhatsApp продажи", provider: "wazzup24", apiKey: "apitoken123", channelId: "12345", webhookSecret: SECRET, createdAt: Date.now(), ...over };
@@ -37,6 +50,11 @@ beforeEach(async () => {
   getServerStore().setFaults({ fail: false, latencyMs: 0 });
   await getServerStore().api.data.reset();
   await getServerStore().api.data.importJSON(JSON.stringify({ version: SNAPSHOT_VERSION, ...SEED_DATA }));
+  hookWorkspaceId = (await createWorkspace("Messenger webhook fixture")).id;
+  // Routing fixture targets ag-support; create it in the same Workspace as the webhook.
+  const supportSeed = SEED_DATA.AGENTS.find((agent) => agent.id === "ag-sales");
+  if (!supportSeed) throw new Error("Messenger test seed agent ag-sales is missing");
+  await runWithWorkspace(hookWorkspaceId, () => getServerStore().api.agents.create({ ...supportSeed, id: "ag-support", name: "Поддержка" }));
   writeCredentials({ version: 1, credentials: {} });
   vi.restoreAllMocks();
 });
@@ -102,67 +120,68 @@ describe("волна 2, шаг 6: нормализация вебхуков пр
 
 describe("волна 2, шаг 6: вебхук /api/hook/messenger/<ws>/<channel>", () => {
   it("некорректный workspace и неизвестный канал — 404; выключенный — 409", async () => {
-    writeMessengerBlock(block([channel()]));
+    runWithWorkspace(hookWorkspaceId, () => writeMessengerBlock(block([channel()])));
     expect((await hookPost("bad_ws!", "ms1", {})).status).toBe(404);
-    expect((await hookPost("default", "ms-none", {}, { "x-messenger-secret": SECRET })).status).toBe(404);
-    writeMessengerBlock(block([channel({ id: "ms2", enabled: false })]));
-    expect((await hookPost("default", "ms2", {}, { "x-messenger-secret": SECRET })).status).toBe(409);
+    expect((await hookPost(hookWorkspaceId, "ms-none", {}, { "x-messenger-secret": SECRET })).status).toBe(404);
+    runWithWorkspace(hookWorkspaceId, () => writeMessengerBlock(block([channel({ id: "ms2", enabled: false })])));
+    expect((await hookPost(hookWorkspaceId, "ms2", {}, { "x-messenger-secret": SECRET })).status).toBe(409);
   });
 
   it("неверный/отсутствующий секрет — 401; секрет в query принимается; не-JSON — 400", async () => {
-    writeMessengerBlock(block([channel()]));
-    expect((await hookPost("default", "ms1", {}, { "x-messenger-secret": "wrong" })).status).toBe(401);
-    expect((await hookPost("default", "ms1", {})).status).toBe(401);
-    expect((await hookPost("default", "ms1", {}, {}, "?secret=wrong")).status).toBe(401);
+    runWithWorkspace(hookWorkspaceId, () => writeMessengerBlock(block([channel()])));
+    expect((await hookPost(hookWorkspaceId, "ms1", {}, { "x-messenger-secret": "wrong" })).status).toBe(401);
+    expect((await hookPost(hookWorkspaceId, "ms1", {})).status).toBe(401);
+    expect((await hookPost(hookWorkspaceId, "ms1", {}, {}, "?secret=wrong")).status).toBe(401);
     const res = await messengerHookPost(
-      new Request("http://x/api/hook/messenger/default/ms1?secret=" + SECRET, { method: "POST", body: "не json", headers: { "content-type": "text/plain" } }),
-      { params: Promise.resolve({ workspaceId: "default", channelId: "ms1" }) }
+      new Request("http://x/api/hook/messenger/" + hookWorkspaceId + "/ms1?secret=" + SECRET, { method: "POST", body: "не json", headers: { "content-type": "text/plain" } }),
+      { params: Promise.resolve({ workspaceId: hookWorkspaceId, channelId: "ms1" }) }
     );
     expect(res.status).toBe(400);
   });
 
   it("Wazzup24-сообщение: диалог (канал whatsapp) + автолид + правило маршрутизации messenger; дедуп повторной доставки", async () => {
-    writeMessengerBlock(block([channel()]));
+    runWithWorkspace(hookWorkspaceId, () => writeMessengerBlock(block([channel()])));
     // Правило: канал messenger + accountId ms1 → поддержка.
     const { writeRoutingBlock } = await import("@/lib/server/secrets");
-    writeRoutingBlock({ rules: [{ id: "rr-m", channel: "messenger", accountId: "ms1", keywords: [], agentId: "ag-support" }] });
+    runWithWorkspace(hookWorkspaceId, () => writeRoutingBlock({ rules: [{ id: "rr-m", channel: "messenger", accountId: "ms1", keywords: [], agentId: "ag-support" }] }));
 
-    const res = await hookPost("default", "ms1", [{ messageId: "m1", chatId: "whatsapp/79991234567", senderName: "Иван Иванов", text: "Здравствуйте, хочу тариф" }], { "x-messenger-secret": SECRET });
+    const res = await hookPost(hookWorkspaceId, "ms1", [{ messageId: "m1", chatId: "whatsapp/79991234567", senderName: "Иван Иванов", text: "Здравствуйте, хочу тариф" }], { "x-messenger-secret": SECRET });
     expect(res.status).toBe(200);
     const body = (await res.json()) as { ok: boolean; accepted: number; skipped: number };
     expect(body).toMatchObject({ ok: true, accepted: 1, skipped: 0 });
 
-    const store = getServerStore().api;
-    const conv = (await store.conversations.list()).find((c) => (c.externalId ?? "").startsWith("wazzup24:ms1:"));
+    // Resolve the API facade inside the Workspace: getServerStore().api is bound to
+    // the current ALS Workspace when read, so capturing it outside would pin default.
+    const conv = (await runWithWorkspace(hookWorkspaceId, () => getServerStore().api.conversations.list())).find((c) => (c.externalId ?? "").startsWith("wazzup24:ms1:"));
     expect(conv?.contactName).toBe("Иван Иванов");
     expect((conv?.externalId ?? "").startsWith("wazzup24:ms1:")).toBe(true);
     expect(conv?.agentId).toBe("ag-support");
     expect(conv?.messages).toHaveLength(1);
-    const lead = (await store.leads.list()).find((l) => l.id === conv?.leadId);
+    const lead = (await runWithWorkspace(hookWorkspaceId, () => getServerStore().api.leads.list())).find((l) => l.id === conv?.leadId);
     expect(lead?.channel).toBe("whatsapp");
     expect(lead?.agentId).toBe("ag-support");
 
     // Повторная доставка того же message-id — дедуп, новых диалогов нет.
-    const res2 = await hookPost("default", "ms1", [{ messageId: "m1", chatId: "whatsapp/79991234567", senderName: "Иван Иванов", text: "Здравствуйте, хочу тариф" }], { "x-messenger-secret": SECRET });
+    const res2 = await hookPost(hookWorkspaceId, "ms1", [{ messageId: "m1", chatId: "whatsapp/79991234567", senderName: "Иван Иванов", text: "Здравствуйте, хочу тариф" }], { "x-messenger-secret": SECRET });
     expect(((await res2.json()) as { accepted: number; skipped: number })).toMatchObject({ accepted: 0, skipped: 1 });
-    expect((await store.conversations.list()).filter((c) => (c.externalId ?? "").startsWith("wazzup24:ms1:"))).toHaveLength(1);
+    expect((await runWithWorkspace(hookWorkspaceId, () => getServerStore().api.conversations.list())).filter((c) => (c.externalId ?? "").startsWith("wazzup24:ms1:"))).toHaveLength(1);
 
     // Новое сообщение того же чата дописывается в тот же диалог; состояние канала фиксируется.
-    await hookPost("default", "ms1", [{ messageId: "m2", chatId: "whatsapp/79991234567", senderName: "Иван Иванов", text: "И ещё вопрос" }], { "x-messenger-secret": SECRET });
-    expect((await store.conversations.get(conv!.id))?.messages).toHaveLength(2);
-    expect(readMessengerBlock()?.channels[0]?.lastOkAt).toBeTruthy();
-    expect(readMessengerBlock()?.dedup?.ms1).toContain("m2");
+    await hookPost(hookWorkspaceId, "ms1", [{ messageId: "m2", chatId: "whatsapp/79991234567", senderName: "Иван Иванов", text: "И ещё вопрос" }], { "x-messenger-secret": SECRET });
+    expect((await runWithWorkspace(hookWorkspaceId, () => getServerStore().api.conversations.get(conv!.id)))?.messages).toHaveLength(2);
+    expect(runWithWorkspace(hookWorkspaceId, () => readMessengerBlock())?.channels[0]?.lastOkAt).toBeTruthy();
+    expect(runWithWorkspace(hookWorkspaceId, () => readMessengerBlock())?.dedup?.ms1).toContain("m2");
   });
 
   it("Green-API → whatsapp, Salebot → max; событие без текста пропускается честно", async () => {
-    writeMessengerBlock(block([channel({ id: "ms-g", provider: "green-api", name: "WhatsApp Green" }), channel({ id: "ms-s", provider: "salebot", name: "Max Salebot" })]));
-    const g = await hookPost("default", "ms-g", { typeWebhook: "incomingMessageReceived", idMessage: "g1", senderData: { chatId: "79990001122@c.us", senderName: "Мария" }, messageData: { textMessageData: { text: "Добрый день" } } }, { "x-messenger-secret": SECRET });
+    runWithWorkspace(hookWorkspaceId, () => writeMessengerBlock(block([channel({ id: "ms-g", provider: "green-api", name: "WhatsApp Green" }), channel({ id: "ms-s", provider: "salebot", name: "Max Salebot" })])));
+    const g = await hookPost(hookWorkspaceId, "ms-g", { typeWebhook: "incomingMessageReceived", idMessage: "g1", senderData: { chatId: "79990001122@c.us", senderName: "Мария" }, messageData: { textMessageData: { text: "Добрый день" } } }, { "x-messenger-secret": SECRET });
     expect(((await g.json()) as { accepted: number }).accepted).toBe(1);
-    const s = await hookPost("default", "ms-s", { message_id: "s1", chat_id: "sb-777", message: { text: "Заявка" }, client: { name: "Ольга" } }, { "x-messenger-secret": SECRET });
+    const s = await hookPost(hookWorkspaceId, "ms-s", { message_id: "s1", chat_id: "sb-777", message: { text: "Заявка" }, client: { name: "Ольга" } }, { "x-messenger-secret": SECRET });
     expect(((await s.json()) as { accepted: number }).accepted).toBe(1);
-    const empty = await hookPost("default", "ms-g", { typeWebhook: "stateInstanceChanged" }, { "x-messenger-secret": SECRET });
+    const empty = await hookPost(hookWorkspaceId, "ms-g", { typeWebhook: "stateInstanceChanged" }, { "x-messenger-secret": SECRET });
     expect(((await empty.json()) as { accepted: number; skipped: number })).toMatchObject({ accepted: 0, skipped: 0 });
-    const convs = await getServerStore().api.conversations.list();
+    const convs = await runWithWorkspace(hookWorkspaceId, () => getServerStore().api.conversations.list());
     expect(convs.find((c) => c.channel === "whatsapp")?.channel).toBe("whatsapp");
     expect(convs.find((c) => c.channel === "max")?.channel).toBe("max");
   });

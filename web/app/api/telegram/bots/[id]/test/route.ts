@@ -1,5 +1,5 @@
 import { ApiError } from "@/lib/api/types";
-import { guardApi } from "@/lib/server/auth";
+import { guardTenantApi } from "@/lib/server/auth";
 import { tgGetMe } from "@/lib/server/telegram/api";
 import { errorResponse } from "@/lib/server/store";
 import { readTelegramBlock, writeTelegramBlock } from "@/lib/server/secrets";
@@ -13,7 +13,7 @@ import { readTelegramBlock, writeTelegramBlock } from "@/lib/server/secrets";
 type Ctx = { params: Promise<{ id: string }> };
 
 export async function POST(req: Request, ctx: Ctx) {
-  const denied = guardApi(req, "admin");
+  const denied = await guardTenantApi(req, "admin");
   if (denied) return denied;
   try {
     const { id } = await ctx.params;

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { ApiError } from "@/lib/api/types";
-import { guardApi, apiContextOf } from "@/lib/server/auth";
+import { guardTenantApi, apiContextOf } from "@/lib/server/auth";
 import { errorResponse, readJsonBody, getServerStore } from "@/lib/server/store";
 import { readAuthBlock } from "@/lib/server/secrets";
 import { emitEvent } from "@/lib/server/events/bus";
@@ -21,7 +21,7 @@ type Ctx = { params: Promise<{ id: string }> };
  */
 
 export async function POST(req: Request, ctx: Ctx): Promise<Response> {
-  const denied = guardApi(req, "manager");
+  const denied = await guardTenantApi(req, "manager");
   if (denied) return denied;
   try {
     const { id } = await ctx.params;

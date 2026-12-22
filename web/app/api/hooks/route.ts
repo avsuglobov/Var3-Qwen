@@ -1,5 +1,5 @@
 import { errorResponse, readJsonBody } from "@/lib/server/store";
-import { guardApi } from "@/lib/server/auth";
+import { guardTenantApi } from "@/lib/server/auth";
 import { createHook, hooksSafeList, MAX_HOOKS } from "@/lib/server/hooks";
 import { currentWorkspaceOrDefault, registerPublicRoute } from "@/lib/server/workspaces";
 import { logAudit } from "@/lib/server/audit-log";
@@ -13,7 +13,7 @@ import { logAudit } from "@/lib/server/audit-log";
 
 /** GET /api/hooks — список вебхуков (секреты масками). */
 export async function GET(req: Request): Promise<Response> {
-  const denied = guardApi(req);
+  const denied = await guardTenantApi(req);
   if (denied) return denied;
   try {
     return Response.json({ hooks: hooksSafeList() });
@@ -24,7 +24,7 @@ export async function GET(req: Request): Promise<Response> {
 
 /** POST /api/hooks — создать вебхук; в ответе — полный секрет (показывается один раз). */
 export async function POST(req: Request): Promise<Response> {
-  const denied = guardApi(req, "manager");
+  const denied = await guardTenantApi(req, "manager");
   if (denied) return denied;
   try {
     const body = await (await readJsonBody(req)) as { name?: unknown };

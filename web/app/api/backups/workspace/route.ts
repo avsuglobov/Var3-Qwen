@@ -1,11 +1,11 @@
-import { guardApi } from "@/lib/server/auth";
+import { guardTenantApi } from "@/lib/server/auth";
 import { createWorkspaceBackup, listWorkspaceBackups } from "@/lib/server/backups";
 import { errorResponse } from "@/lib/server/store";
 import { DEFAULT_WORKSPACE_ID, currentWorkspaceId } from "@/lib/server/workspaces/context";
 
 /**
  * Копии ТЕКУЩЕГО workspace (Промпт 1.1, Шаг 2/3): GET — список копий арендатора; POST —
- * копия сейчас. Доступ — admin этого workspace (guardApi, контекст арендатора). Копия
+ * копия сейчас. Доступ — admin этого workspace (guardTenantApi, контекст арендатора). Копия
  * содержит ТОЛЬКО снимок данных текущего workspaceId: файлы секретов (secrets.json,
  * secrets-ws/*) и данные других компаний не включаются никогда — по построению
  * createWorkspaceBackup (снимок живёт вне секретов, контекст ограничивает арендатором).
@@ -14,7 +14,7 @@ import { DEFAULT_WORKSPACE_ID, currentWorkspaceId } from "@/lib/server/workspace
 
 /** GET /api/backups/workspace — список копий текущего workspace (admin арендатора). */
 export async function GET(req: Request) {
-  const denied = guardApi(req, "admin");
+  const denied = await guardTenantApi(req, "admin");
   if (denied) return denied;
   try {
     const workspaceId = currentWorkspaceIdOrThrow();
@@ -26,7 +26,7 @@ export async function GET(req: Request) {
 
 /** POST /api/backups/workspace — создать копию данных текущего workspace (admin арендатора). */
 export async function POST(req: Request) {
-  const denied = guardApi(req, "admin");
+  const denied = await guardTenantApi(req, "admin");
   if (denied) return denied;
   try {
     const workspaceId = currentWorkspaceIdOrThrow();

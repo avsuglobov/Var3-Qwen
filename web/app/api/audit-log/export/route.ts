@@ -1,4 +1,4 @@
-import { guardApi } from "@/lib/server/auth";
+import { guardTenantApi } from "@/lib/server/auth";
 import { errorResponse } from "@/lib/server/store";
 import { auditCsv, readAuditEntries } from "@/lib/server/audit-log";
 
@@ -10,7 +10,7 @@ import { auditCsv, readAuditEntries } from "@/lib/server/audit-log";
  * (маршрутов модификации нет).
  */
 export async function GET(req: Request): Promise<Response> {
-  const denied = guardApi(req, "admin");
+  const denied = await guardTenantApi(req, "admin");
   if (denied) return denied;
   try {
     const url = new URL(req.url);

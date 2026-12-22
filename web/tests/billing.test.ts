@@ -8,7 +8,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readAuthBlock, writeAuthBlock } from "@/lib/server/secrets";
 import { SESSION_COOKIE, createSession, sessionRole } from "@/lib/server/auth";
 import { digitsOnly, formatCard, luhnOk, maskCard, nextInvoiceNumber, readBillingBlock } from "@/lib/server/billing";
@@ -18,6 +18,30 @@ import { PATCH as invoicePatch } from "@/app/api/billing/invoices/[id]/route";
 import { GET as invoiceQr } from "@/app/api/billing/invoices/[id]/qr/route";
 import { POST as claimPost } from "@/app/api/billing/claim/route";
 import { getServerStore } from "@/lib/server/store";
+import { enterWorkspaceContext } from "@/lib/server/workspaces/context";
+
+vi.mock("@/lib/server/workspaces", async (importOriginal) => {
+  const { withApprovedPublicRouteFixture } = await import("./helpers/public-route-tenant-fixture");
+  return withApprovedPublicRouteFixture(importOriginal);
+});
+
+const BILLING_TEST_WORKSPACE = "ws-billing-test";
+const BILLING_TEST_TENANT = "00000000-0000-4000-8000-000000000002";
+
+// Explicit isolated Tenant fixture for legacy billing route behavior tests.
+vi.mock("@/lib/server/tenant-context-store", () => ({
+  resolveRuntimeTenantRequestContext: vi.fn(async (userId: string, workspaceId: string) => {
+    if (workspaceId !== "ws-billing-test") return null;
+    return {
+      userId,
+      tenantId: "00000000-0000-4000-8000-000000000002",
+      workspaceId,
+      tenantRole: userId === "u-admin" ? "tenant_admin" : "member",
+      workspaceRole: userId === "u-viewer" ? "viewer" : userId === "u-manager" ? "manager" : "admin"
+    };
+  }),
+  hasRuntimePlatformOperatorGrant: vi.fn(async () => false)
+}));
 
 let dir = "";
 
@@ -54,10 +78,16 @@ beforeEach(async () => {
   process.env.AIWS_DB_DRIVER = "file";
   delete (globalThis as unknown as { __aiwsServerStore?: unknown }).__aiwsServerStore;
   getServerStore().setFaults({ fail: false, latencyMs: 0 });
+  enterWorkspaceContext(BILLING_TEST_WORKSPACE, {
+    userId: "u-admin",
+    role: "admin",
+    tenantId: BILLING_TEST_TENANT,
+    tenantRole: "tenant_admin"
+  });
   await getServerStore().api.data.reset();
   seedUsers();
-  adminCookie = `${SESSION_COOKIE}=${createSession(readAuthBlock()!, "u-admin")}`;
-  viewerCookie = `${SESSION_COOKIE}=${createSession(readAuthBlock()!, "u-viewer")}`;
+  adminCookie = `${SESSION_COOKIE}=${createSession(readAuthBlock()!, "u-admin", BILLING_TEST_WORKSPACE)}`;
+  viewerCookie = `${SESSION_COOKIE}=${createSession(readAuthBlock()!, "u-viewer", BILLING_TEST_WORKSPACE)}`;
   expect(sessionRole(get("/", { cookie: adminCookie }))).toBe("admin");
 });
 

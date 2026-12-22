@@ -1,10 +1,10 @@
 import { ApiError } from "@/lib/api/types";
-import { guardApi } from "@/lib/server/auth";
+import { guardPlatformOperatorApi } from "@/lib/server/auth";
 import { errorResponse, readJsonBody } from "@/lib/server/store";
 import { restoreBackup } from "@/lib/server/backups";
 
 /**
- * Восстановление снимка из копии (этап 29): POST {file} — db.json заменяется содержимым копии,
+ * Восстановление системного снимка из копии (этап 29): POST {file} — db.json заменяется содержимым копии,
  * кеш store сбрасывается — следующее обращение к API читает восстановленные данные. Только admin.
  * secrets.json сознательно не трогается: текущая сессия и ключи интеграций остаются живыми;
  * резервная копия секретов лежит в файле копии для ручного восстановления при потере.
@@ -12,7 +12,7 @@ import { restoreBackup } from "@/lib/server/backups";
 
 /** POST /api/backups/restore {file} */
 export async function POST(req: Request) {
-  const denied = guardApi(req, "admin");
+  const denied = await guardPlatformOperatorApi(req);
   if (denied) return denied;
   try {
     const body = (await readJsonBody(req)) as { file?: unknown };

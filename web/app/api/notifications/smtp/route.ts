@@ -1,7 +1,7 @@
 import { ApiError } from "@/lib/api/types";
 import { errorResponse, readJsonBody } from "@/lib/server/store";
 import { readNotificationsBlock, writeNotificationsBlock } from "@/lib/server/secrets";
-import { guardApi } from "@/lib/server/auth";
+import { guardTenantApi } from "@/lib/server/auth";
 
 /**
  * SMTP-ключи уведомлений (этап 20). Секреты хранятся в блоке `notifications` файла
@@ -12,7 +12,7 @@ import { guardApi } from "@/lib/server/auth";
 
 /** PUT /api/notifications/smtp — сохраняет конфигурацию SMTP: { host, port, secure, user, pass, from, to }. */
 export async function PUT(req: Request) {
-  const denied = guardApi(req, "admin");
+  const denied = await guardTenantApi(req, "admin");
   if (denied) return denied;
   try {
     const body = (await readJsonBody(req)) as Record<string, unknown>;

@@ -12,13 +12,18 @@ import { POST as paymentsTestPost } from "@/app/api/billing/payments/test/route"
 import { POST as payStartPost } from "@/app/api/pay/[token]/start/route";
 import { POST as paymentsHookPost } from "@/app/api/hook/payments/[workspaceId]/route";
 import { createSession, SESSION_COOKIE, verifySecret } from "@/lib/server/auth";
-import { readAuthBlock, writeCredentials, readCredentials } from "@/lib/server/secrets";
+import { readAuthBlock, writeAuthBlock, writeCredentials, readCredentials } from "@/lib/server/secrets";
 import { readPaymentsBlock } from "@/lib/server/billing/yookassa";
 import { readAuditEntries, resetAuditLogForTests } from "@/lib/server/audit-log";
 import { getServerStore } from "@/lib/server/store";
-import { runWithWorkspace } from "@/lib/server/workspaces/context";
+import { enterWorkspaceContext, runWithWorkspace } from "@/lib/server/workspaces/context";
 import { createWorkspace } from "@/lib/server/workspaces";
 import { read } from "./helpers";
+
+vi.mock("@/lib/server/workspaces", async (importOriginal) => {
+  const { withApprovedPublicRouteFixture } = await import("./helpers/public-route-tenant-fixture");
+  return withApprovedPublicRouteFixture(importOriginal);
+});
 
 /**
  * Волна 4, Шаг 15 — очистка реестра «В разработке»:
@@ -35,16 +40,35 @@ import { read } from "./helpers";
  * Вся сеть — подставной fetch; база — file-драйвер во временной папке.
  */
 
+const STEP15_TEST_WORKSPACE = "ws-step15-test";
+const STEP15_TEST_TENANT = "00000000-0000-4000-8000-000000000015";
+const step15TenantState = vi.hoisted(() => ({ adminUserIds: new Set<string>() }));
+
+vi.mock("@/lib/server/tenant-context-store", () => ({
+  resolveRuntimeTenantRequestContext: vi.fn(async (userId: string, workspaceId: string) => {
+    if (workspaceId !== "ws-step15-test" || !step15TenantState.adminUserIds.has(userId)) return null;
+    return { userId, tenantId: "00000000-0000-4000-8000-000000000015", workspaceId, tenantRole: "tenant_admin", workspaceRole: "admin" };
+  }),
+  hasRuntimePlatformOperatorGrant: vi.fn(async () => false)
+}));
+
 let dir = "";
 let seq = 0;
 
 beforeEach(async () => {
   seq += 1;
+  step15TenantState.adminUserIds.clear();
   dir = fs.mkdtempSync(path.join(os.tmpdir(), `aiws-step15-${seq}-`)) + "/data";
   process.env.AIWS_DATA_DIR = dir;
   process.env.AIWS_DB_DRIVER = "file";
   delete (globalThis as unknown as { __aiwsServerStore?: unknown }).__aiwsServerStore;
   getServerStore().setFaults({ fail: false, latencyMs: 0 });
+  enterWorkspaceContext(STEP15_TEST_WORKSPACE, {
+    userId: "bootstrap-admin",
+    role: "admin",
+    tenantId: STEP15_TEST_TENANT,
+    tenantRole: "tenant_admin"
+  });
   await getServerStore().api.data.reset();
   writeCredentials({ version: 1, credentials: {} });
   resetAuditLogForTests();
@@ -70,7 +94,20 @@ const cookieOf = (res: Response): string => (res.headers.get("set-cookie") ?? ""
 async function seedAdmin(login = "admin", password = "Password123"): Promise<string> {
   const res = await bootstrapRoute(req("/api/auth/bootstrap", "POST", { login, password, password2: password }));
   expect(res.status).toBe(200);
-  return cookieOf(res);
+  const cookie = cookieOf(res);
+  const token = cookie.startsWith("aiws_session=") ? cookie.slice("aiws_session=".length) : "";
+  const auth = readAuthBlock();
+  if (auth && token) {
+    const userId = auth.sessions.find((session) => session.token === token)?.userId;
+    if (userId) step15TenantState.adminUserIds.add(userId);
+    writeAuthBlock({
+      ...auth,
+      sessions: auth.sessions.map((session) =>
+        session.token === token ? { ...session, workspaceId: STEP15_TEST_WORKSPACE } : session
+      )
+    });
+  }
+  return cookie;
 }
 
 /** ЮKassa-стаб: маршрут → JSON-ответ (создание и чтение платежей). */
@@ -179,7 +216,7 @@ describe("Волна 4, Шаг 15: подключение ЮKassa (GET/PUT /api/
     const body = (await res.json()) as { configured: boolean; secretKeyMask: string; webhookPath: string };
     expect(body.configured).toBe(false);
     expect(body.secretKeyMask).toBe("");
-    expect(body.webhookPath).toBe("/api/hook/payments/default");
+    expect(body.webhookPath).toBe(`/api/hook/payments/${STEP15_TEST_WORKSPACE}`);
     expect(JSON.stringify(body)).not.toContain("test-secret");
   });
 
@@ -304,7 +341,7 @@ describe("Волна 4, Шаг 15: платёжный вебхук /api/hook/pay
   it("успешный вебхук: счёт автоматически в paid, история, аудит billing.payment и колокольчик invoice.paid", async () => {
     const { token, paymentId, cookie } = await setupInvoiceWithPayment();
     stub(yookassaFetch({ payment: { id: paymentId, status: "succeeded", paid: true, amount: { value: "3000.00", currency: "RUB" } } }));
-    const res = await paymentsHookPost(req("/api/hook/payments/default", "POST", notification(paymentId, token)), { params: Promise.resolve({ workspaceId: "default" }) });
+    const res = await paymentsHookPost(req(`/api/hook/payments/${STEP15_TEST_WORKSPACE}`, "POST", notification(paymentId, token)), { params: Promise.resolve({ workspaceId: STEP15_TEST_WORKSPACE }) });
     expect(res.status).toBe(200);
     const body = (await res.json()) as { applied: boolean; number: string };
     expect(body).toMatchObject({ applied: true, number: "INV-0001" });
@@ -322,11 +359,11 @@ describe("Волна 4, Шаг 15: платёжный вебхук /api/hook/pay
   it("проверка повторным запросом: платёж из API не succeeded или сумма не совпадает — счёт не меняется", async () => {
     const { token, paymentId } = await setupInvoiceWithPayment();
     stub(yookassaFetch({ payment: { id: paymentId, status: "pending", paid: false, amount: { value: "3000.00", currency: "RUB" } } }));
-    const res = await paymentsHookPost(req("/api/hook/payments/default", "POST", notification(paymentId, token)), { params: Promise.resolve({ workspaceId: "default" }) });
+    const res = await paymentsHookPost(req(`/api/hook/payments/${STEP15_TEST_WORKSPACE}`, "POST", notification(paymentId, token)), { params: Promise.resolve({ workspaceId: STEP15_TEST_WORKSPACE }) });
     expect(res.status).toBe(200);
     expect(((await res.json()) as { applied: boolean }).applied).toBe(false);
     stub(yookassaFetch({ payment: { id: paymentId, status: "succeeded", paid: true, amount: { value: "1.00", currency: "RUB" } } }));
-    const wrongAmount = await paymentsHookPost(req("/api/hook/payments/default", "POST", notification(paymentId, token)), { params: Promise.resolve({ workspaceId: "default" }) });
+    const wrongAmount = await paymentsHookPost(req(`/api/hook/payments/${STEP15_TEST_WORKSPACE}`, "POST", notification(paymentId, token)), { params: Promise.resolve({ workspaceId: STEP15_TEST_WORKSPACE }) });
     expect(((await wrongAmount.json()) as { applied: boolean }).applied).toBe(false);
     expect(((await getServerStore().api.invoices.list())[0] as { status: string }).status).toBe("sent");
   });
@@ -334,12 +371,12 @@ describe("Волна 4, Шаг 15: платёжный вебхук /api/hook/pay
   it("платёж не связан со счётом (чужой payment.id) — 400; сбой проверки через API — 502", async () => {
     const { token } = await setupInvoiceWithPayment();
     stub(yookassaFetch({ payment: { id: "pay-OTHER", status: "succeeded", paid: true, amount: { value: "3000.00", currency: "RUB" } } }));
-    const res = await paymentsHookPost(req("/api/hook/payments/default", "POST", notification("pay-OTHER", token)), { params: Promise.resolve({ workspaceId: "default" }) });
+    const res = await paymentsHookPost(req(`/api/hook/payments/${STEP15_TEST_WORKSPACE}`, "POST", notification("pay-OTHER", token)), { params: Promise.resolve({ workspaceId: STEP15_TEST_WORKSPACE }) });
     expect(res.status).toBe(400);
     stub(vi.fn(async () => {
       throw new Error("network down");
     }) as unknown as typeof fetch);
-    const fail = await paymentsHookPost(req("/api/hook/payments/default", "POST", notification("pay-webhook1", token)), { params: Promise.resolve({ workspaceId: "default" }) });
+    const fail = await paymentsHookPost(req(`/api/hook/payments/${STEP15_TEST_WORKSPACE}`, "POST", notification("pay-webhook1", token)), { params: Promise.resolve({ workspaceId: STEP15_TEST_WORKSPACE }) });
     expect(fail.status).toBe(502);
     expect(((await getServerStore().api.invoices.list())[0] as { status: string }).status).toBe("sent");
   });
@@ -347,9 +384,9 @@ describe("Волна 4, Шаг 15: платёжный вебхук /api/hook/pay
   it("повторная доставка идемпотентна: уже оплаченный счёт — 200 {applied:false} без дублей в истории", async () => {
     const { token, paymentId } = await setupInvoiceWithPayment();
     stub(yookassaFetch({ payment: { id: paymentId, status: "succeeded", paid: true, amount: { value: "3000.00", currency: "RUB" } } }));
-    await paymentsHookPost(req("/api/hook/payments/default", "POST", notification(paymentId, token)), { params: Promise.resolve({ workspaceId: "default" }) });
+    await paymentsHookPost(req(`/api/hook/payments/${STEP15_TEST_WORKSPACE}`, "POST", notification(paymentId, token)), { params: Promise.resolve({ workspaceId: STEP15_TEST_WORKSPACE }) });
     const notesBefore = (await getServerStore().api.notifications.list()).filter((n) => n.type === "invoice.paid").length;
-    const again = await paymentsHookPost(req("/api/hook/payments/default", "POST", notification(paymentId, token)), { params: Promise.resolve({ workspaceId: "default" }) });
+    const again = await paymentsHookPost(req(`/api/hook/payments/${STEP15_TEST_WORKSPACE}`, "POST", notification(paymentId, token)), { params: Promise.resolve({ workspaceId: STEP15_TEST_WORKSPACE }) });
     expect(again.status).toBe(200);
     expect(((await again.json()) as { applied: boolean }).applied).toBe(false);
     const notesAfter = (await getServerStore().api.notifications.list()).filter((n) => n.type === "invoice.paid").length;
@@ -361,16 +398,16 @@ describe("Волна 4, Шаг 15: платёжный вебхук /api/hook/pay
   it("изоляция арендаторов: реквизиты и счёт workspace A не видны workspace B; кривой workspace — 404", async () => {
     const { token, paymentId } = await setupInvoiceWithPayment();
     const wsA = await createWorkspace("Альфа Оплаты", { userId: "user-a", role: "admin" });
-    // Реквизиты сохранены в default — в контексте A их нет (наследования секретов нет).
+    // Реквизиты сохранены в тестовом workspace — в контексте A их нет (наследования секретов нет).
     await runWithWorkspace(wsA.id, async () => {
       expect(readPaymentsBlock()).toBeNull();
     });
     stub(yookassaFetch({ payment: { id: paymentId, status: "succeeded", paid: true, amount: { value: "3000.00", currency: "RUB" } } }));
-    // Вебхук чужого workspace не находит счёт по токену (токен привязан к default) — 404.
+    // Вебхук чужого workspace не находит счёт по токену (токен привязан к тестовому workspace) — 404.
     const resB = await paymentsHookPost(req(`/api/hook/payments/${wsA.id}`, "POST", notification(paymentId, token)), { params: Promise.resolve({ workspaceId: wsA.id }) });
     expect(resB.status).toBe(404);
-    // В своём workspace вебхук работает (счёт default — в контексте default).
-    const res = await paymentsHookPost(req("/api/hook/payments/default", "POST", notification(paymentId, token)), { params: Promise.resolve({ workspaceId: "default" }) });
+    // В своём workspace вебхук работает (счёт тестового workspace — в его контексте).
+    const res = await paymentsHookPost(req(`/api/hook/payments/${STEP15_TEST_WORKSPACE}`, "POST", notification(paymentId, token)), { params: Promise.resolve({ workspaceId: STEP15_TEST_WORKSPACE }) });
     expect(res.status).toBe(200);
     const bad = await paymentsHookPost(req("/api/hook/payments/Некорректный@ws", "POST", notification(paymentId, token)), { params: Promise.resolve({ workspaceId: "Некорректный@ws" }) });
     expect(bad.status).toBe(404);
@@ -378,11 +415,11 @@ describe("Волна 4, Шаг 15: платёжный вебхук /api/hook/pay
 
   it("без JSON/без id платежа — 400; реквизитов нет — 404", async () => {
     await seedAdmin();
-    const noJson = await paymentsHookPost(new Request("http://localhost/api/hook/payments/default", { method: "POST", body: "не-json", headers: { "content-type": "application/json" } }), { params: Promise.resolve({ workspaceId: "default" }) });
+    const noJson = await paymentsHookPost(new Request(`http://localhost/api/hook/payments/${STEP15_TEST_WORKSPACE}`, { method: "POST", body: "не-json", headers: { "content-type": "application/json" } }), { params: Promise.resolve({ workspaceId: STEP15_TEST_WORKSPACE }) });
     expect(noJson.status).toBe(400);
-    const noId = await paymentsHookPost(req("/api/hook/payments/default", "POST", { event: "payment.succeeded", object: {} }), { params: Promise.resolve({ workspaceId: "default" }) });
+    const noId = await paymentsHookPost(req(`/api/hook/payments/${STEP15_TEST_WORKSPACE}`, "POST", { event: "payment.succeeded", object: {} }), { params: Promise.resolve({ workspaceId: STEP15_TEST_WORKSPACE }) });
     expect(noId.status).toBe(400);
-    const noBlock = await paymentsHookPost(req("/api/hook/payments/default", "POST", { event: "payment.succeeded", object: { id: "pay-x", metadata: { invoiceToken: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" } } }), { params: Promise.resolve({ workspaceId: "default" }) });
+    const noBlock = await paymentsHookPost(req(`/api/hook/payments/${STEP15_TEST_WORKSPACE}`, "POST", { event: "payment.succeeded", object: { id: "pay-x", metadata: { invoiceToken: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" } } }), { params: Promise.resolve({ workspaceId: STEP15_TEST_WORKSPACE }) });
     expect(noBlock.status).toBe(404);
   });
 });
@@ -414,7 +451,7 @@ describe("Волна 4, Шаг 15: честный блок поддержки и
   it("секреты воркспейса: блок payments пишется в secrets-ws/<workspaceId>.json (изоляция по файлу)", async () => {
     const cookie = await seedAdmin();
     await paymentsPut(req("/api/billing/payments", "PUT", { shopId: "123456", secretKey: "test-secret-123456" }, cookie));
-    const wsFile = path.join(dir, "secrets-ws", "default.json");
+    const wsFile = path.join(dir, "secrets-ws", `${STEP15_TEST_WORKSPACE}.json`);
     const flatFile = path.join(dir, "secrets.json");
     // Файл секретов шифруется конвертом AES-256-GCM: открытого ключа на диске нет ни в одном файле.
     for (const file of [wsFile, flatFile]) {
@@ -428,6 +465,6 @@ describe("Волна 4, Шаг 15: честный блок поддержки и
     await runWithWorkspace(ws.id, async () => {
       expect(readPaymentsBlock()).toBeNull();
     });
-    expect(readCredentials().payments?.shopId).toBe("123456");
+    expect(runWithWorkspace(STEP15_TEST_WORKSPACE, () => readCredentials().payments?.shopId)).toBe("123456");
   });
 });

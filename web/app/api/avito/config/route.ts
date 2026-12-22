@@ -1,4 +1,4 @@
-import { guardApi } from "@/lib/server/auth";
+import { guardTenantApi } from "@/lib/server/auth";
 import { currentWorkspaceId, DEFAULT_WORKSPACE_ID } from "@/lib/server/workspaces/context";
 import { logAudit } from "@/lib/server/audit-log";
 import { errorResponse, readJsonBody } from "@/lib/server/store";
@@ -39,21 +39,21 @@ function avitoView(req: Request) {
 }
 
 export async function GET(req: Request): Promise<Response> {
-  const denied = guardApi(req, "admin");
+  const denied = await guardTenantApi(req, "admin");
   if (denied) return denied;
   return Response.json({ avito: avitoView(req) });
 }
 
 export async function PUT(req: Request): Promise<Response> {
-  const denied = guardApi(req, "admin");
+  const denied = await guardTenantApi(req, "admin");
   if (denied) return denied;
   try {
     const body = (await readJsonBody(req)) as { avito?: unknown };
     const raw = (body.avito ?? {}) as Record<string, unknown>;
     const previous = readAvitoBlock();
     const str = (v: unknown): string | undefined => (typeof v === "string" && v.trim() ? v.trim().slice(0, 300) : undefined);
-    const clientId = str(raw["clientId"]) ?? previous?.clientId;
-    const clientSecret = str(raw["clientSecret"]) ?? previous?.clientSecret;
+    const clientId = str(raw["clientId"]);
+    const clientSecret = str(raw["clientSecret"]);
     const userId = str(raw["userId"]) ?? previous?.userId ?? "";
     const webhookEnabled = typeof raw["webhookEnabled"] === "boolean" ? raw["webhookEnabled"] : previous?.webhookEnabled ?? false;
     if (!clientId || !clientSecret) {

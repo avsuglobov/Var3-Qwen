@@ -1,4 +1,4 @@
-import { guardApi } from "@/lib/server/auth";
+import { guardTenantApi } from "@/lib/server/auth";
 import { errorResponse } from "@/lib/server/store";
 import { AUDIT_ACTIONS, readAuditEntries, readAuditPage } from "@/lib/server/audit-log";
 
@@ -9,10 +9,10 @@ import { AUDIT_ACTIONS, readAuditEntries, readAuditPage } from "@/lib/server/aud
  * совместимость со старыми вызовами), from/to («YYYY-MM-DD», дни включительно).
  * Волна 4 (Шаг 17): постраничная выдача page (с 1) / pageSize (1–200, по умолчанию 50) —
  * в ответе честные total и pageSize («Страница N из M» в UI).
- * Доступно только админу воркспейса (guardApi(req, "admin")).
+ * Доступно только админу воркспейса (guardTenantApi(req, "admin")).
  */
 export async function GET(req: Request): Promise<Response> {
-  const denied = guardApi(req, "admin");
+  const denied = await guardTenantApi(req, "admin");
   if (denied) return denied;
   try {
     const url = new URL(req.url);

@@ -1,0 +1,62 @@
+name: W-3.1 Tenant control-plane PostgreSQL integration
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "web/lib/server/tenant-*.ts"
+      - "web/lib/server/storage/**"
+      - "web/tests/postgres-tenancy.test.ts"
+      - "web/tests/tenant-*.test.ts"
+      - ".github/workflows/w3-1-tenant-postgres.yml"
+  push:
+    branches: [saas/w3-1-tenant-control-plane]
+    paths:
+      - "web/lib/server/tenant-*.ts"
+      - "web/lib/server/storage/**"
+      - "web/tests/postgres-tenancy.test.ts"
+      - "web/tests/tenant-*.test.ts"
+      - ".github/workflows/w3-1-tenant-postgres.yml"
+
+jobs:
+  tenant-postgres:
+    name: W-3.1 live Tenant integration (PostgreSQL ${{ matrix.pg-version }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        pg-version: ["16", "17"]
+    services:
+      postgres:
+        image: postgres:${{ matrix.pg-version }}-alpine
+        env:
+          POSTGRES_USER: aiws
+          POSTGRES_PASSWORD: aiws
+          POSTGRES_DB: aiws
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U aiws -d aiws"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      TEST_DATABASE_URL: postgresql://aiws:aiws@127.0.0.1:5432/aiws
+      DATABASE_URL: postgresql://aiws:aiws@127.0.0.1:5432/aiws
+      AIWS_DB_DRIVER: postgres
+      AIWS_PG_LIVE_REQUIRED: "1"
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install dependencies
+        working-directory: web
+        run: npm ci
+      - name: Run W-3.1 live PostgreSQL integration suite (no skip allowed)
+        working-directory: web
+        run: npx vitest run --no-file-parallelism --reporter=verbose tests/postgres-tenancy.test.ts

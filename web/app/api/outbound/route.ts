@@ -1,5 +1,5 @@
 import { errorResponse, readJsonBody } from "@/lib/server/store";
-import { guardApi } from "@/lib/server/auth";
+import { guardTenantApi } from "@/lib/server/auth";
 import { readOutboundBlock, writeOutboundBlock } from "@/lib/server/hooks";
 import { maskSecret } from "@/lib/server/secrets";
 import { sendOutboundExport } from "@/lib/server/outbound";
@@ -13,7 +13,7 @@ import { sendOutboundExport } from "@/lib/server/outbound";
 
 /** GET /api/outbound — состояние выгрузки. */
 export async function GET(req: Request): Promise<Response> {
-  const denied = guardApi(req);
+  const denied = await guardTenantApi(req);
   if (denied) return denied;
   try {
     const block = readOutboundBlock();
@@ -34,7 +34,7 @@ export async function GET(req: Request): Promise<Response> {
 
 /** PUT /api/outbound — сохранить приёмник и расписание. */
 export async function PUT(req: Request): Promise<Response> {
-  const denied = guardApi(req, "manager");
+  const denied = await guardTenantApi(req, "manager");
   if (denied) return denied;
   try {
     const body = await (await readJsonBody(req)) as { url?: unknown; secret?: unknown; intervalHours?: unknown; clearSecret?: unknown };
@@ -70,7 +70,7 @@ export async function PUT(req: Request): Promise<Response> {
 
 /** POST /api/outbound {action:"send"} — выгрузить сейчас (итог — в блоке outbound). */
 export async function POST(req: Request): Promise<Response> {
-  const denied = guardApi(req, "manager");
+  const denied = await guardTenantApi(req, "manager");
   if (denied) return denied;
   try {
     const body = await (await readJsonBody(req)) as { action?: unknown };

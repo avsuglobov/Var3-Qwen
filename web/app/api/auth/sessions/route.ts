@@ -1,4 +1,4 @@
-import { sessionContextOf, guardApi, isSessionAlive } from "@/lib/server/auth";
+import { sessionContextOf, guardSessionApi, isSessionAlive } from "@/lib/server/auth";
 import { errorResponse, readJsonBody } from "@/lib/server/store";
 import { readAuthBlock, writeAuthBlock } from "@/lib/server/secrets";
 
@@ -10,7 +10,7 @@ import { readAuthBlock, writeAuthBlock } from "@/lib/server/secrets";
 
 /** GET /api/auth/sessions — список живых сессий текущего пользователя. */
 export async function GET(req: Request) {
-  const denied = guardApi(req);
+  const denied = await guardSessionApi(req);
   if (denied) return denied;
   try {
     const ctx = sessionContextOf(req);
@@ -29,7 +29,7 @@ export async function GET(req: Request) {
 
 /** DELETE /api/auth/sessions {all?} — выйти со всех устройств (по умолчанию — кроме текущей). */
 export async function DELETE(req: Request) {
-  const denied = guardApi(req);
+  const denied = await guardSessionApi(req);
   if (denied) return denied;
   try {
     const ctx = sessionContextOf(req);

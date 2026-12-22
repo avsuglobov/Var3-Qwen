@@ -52,7 +52,7 @@ async function startFresh() {
   const child = spawn(process.execPath, [require_.resolve("next/dist/bin/next"), "start", "-p", String(PORT)], {
     cwd: process.cwd(),
     stdio: ["ignore", "pipe", "pipe"],
-    env: { ...process.env, AIWS_DATA_DIR: dataDir, AIWS_REQUIRE_SETUP_CODE: "1", AIWS_DEBUG: "1", AIWS_ALLOW_OPEN_MODE: "1", AIWS_MASTER_KEY: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", NEXT_TELEMETRY_DISABLED: "1" }
+    env: { ...process.env, AIWS_DATA_DIR: dataDir, AIWS_DB_DRIVER: "file", AIWS_REQUIRE_SETUP_CODE: "1", AIWS_DEBUG: "1", AIWS_ALLOW_OPEN_MODE: "1", AIWS_MASTER_KEY: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", NEXT_TELEMETRY_DISABLED: "1" }
   });
   const logs = [];
   child.stdout.on("data", (d) => logs.push(String(d)));
@@ -137,12 +137,17 @@ async function main() {
       await post("/api/auth/login", { login: "admin", password: "Wrong999999" }, { "x-forwarded-for": ip });
     }
     const adminCookie = (first.headers.get("set-cookie") ?? "").split(";")[0];
+    // This E2E server intentionally uses the file driver without a Tenant enrollment.
+    // The global account session must not read the Tenant-protected event center.
     const eventsRes = await get("/api/events", { cookie: adminCookie });
-    const eventsBody = await eventsRes.json();
-    // /api/events возвращает { notifications, ... } (этап 23); раньше тест искал items/events —
-    // из-за этого проверка всегда падала (R5: чтение приведено к реальной форме ответа)
-    const items = Array.isArray(eventsBody) ? eventsBody : (eventsBody.notifications ?? eventsBody.items ?? eventsBody.events ?? []);
-    check("алерт «много неудачных попыток входа» в журнале и колокольчике", eventsRes.status === 200 && JSON.stringify(items).includes("неудачных попыток"));
+    check("сессия без Workspace не читает Tenant event center: 403", eventsRes.status === 403);
+    // Verify persistence directly, rather than weakening guardTenantApi or manufacturing
+    // an approved Tenant mapping in the default compatibility namespace.
+    const dbMap = JSON.parse(readFileSync(path.join(server.dataDir, "db.json"), "utf8"));
+    const snapshot = JSON.parse(dbMap["aiws-db-v2"] ?? "{}");
+    const notifications = Array.isArray(snapshot.NOTIFICATIONS) ? snapshot.NOTIFICATIONS : [];
+    const alert = notifications.find((item) => item.type === "auth.bruteforce" && String(item.text ?? "").includes("неудачных попыток"));
+    check("алерт о распределённом переборе сохранён в хранилище", Boolean(alert));
   } finally {
     server.child.kill("SIGKILL");
     rmSync(server.dataDir, { recursive: true, force: true });
