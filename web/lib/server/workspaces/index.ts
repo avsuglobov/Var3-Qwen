@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { ApiError } from "@/lib/api/types";
 import { getServerStore } from "@/lib/server/store";
 import type { Role } from "@/lib/server/auth";
+import { resolvePublicRouteTenantWorkspace } from "@/lib/server/tenant-context";
 import { DEFAULT_WORKSPACE_ID, WORKSPACE_ID_RE, currentWorkspaceId, runWithoutWorkspace, runWithWorkspace } from "./context";
 
 /**
@@ -356,12 +357,7 @@ export async function publicRouteWorkspace(kind: PublicRouteKind, routeId: strin
   const raw = rows.rows[0]?.value;
   if (typeof raw !== "string" || !WORKSPACE_ID_RE.test(raw) || raw === DEFAULT_WORKSPACE_ID) return null;
 
-  const approved = await pg.query(
-    "SELECT 1 FROM saas_tenant_workspaces tw INNER JOIN saas_tenants t ON t.id = tw.tenant_id " +
-      "WHERE tw.workspace_id = $1 AND tw.mapping_state = 'approved' AND t.status = 'active' LIMIT 1",
-    [raw]
-  );
-  return approved.rows.length > 0 ? raw : null;
+  return resolvePublicRouteTenantWorkspace({ query: (sql, values) => pg.query(sql, values) }, raw);
 }
 
 /** WorkspaceId текущего контекста или default (для записи отображений маршрутов). */
