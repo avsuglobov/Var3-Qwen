@@ -165,6 +165,19 @@ Error: connect ECONNREFUSED 127.0.0.1:32951
     at runWithRetries (/home/z/my-project/work/repo/web/lib/server/storage/postgres.ts:170:9)
     at drain (/home/z/my-project/work/repo/web/lib/server/storage/postgres.ts:196:5)
 
+stderr | tests/postgres-reliability.test.ts > ошибки записи и телеметрия (закрытый TCP-порт — реальный отказ) > конкурентные записи одного ключа: зеркало хранит последнюю запись, очередь сохраняет порядок
+[storage:pg] временная ошибка записи (kv default/aiws-db-v2), попытка 1: connect ECONNREFUSED 127.0.0.1:32951 [code=ECONNREFUSED] — повтор запланирован
+
+stderr | tests/postgres-reliability.test.ts > ошибки записи и телеметрия (закрытый TCP-порт — реальный отказ) > конкурентные записи одного ключа: зеркало хранит последнюю запись, очередь сохраняет порядок
+[storage:pg] запись не сохранена (kv default/aiws-db-v2): connect ECONNREFUSED 127.0.0.1:32951 [code=ECONNREFUSED]
+Error: connect ECONNREFUSED 127.0.0.1:32951
+    at /home/z/my-project/work/repo/web/node_modules/pg-pool/index.js:45:11
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at ensureWorkspaceRow (/home/z/my-project/work/repo/web/lib/server/storage/pg-migrations.ts:33:18)
+    at Object.run (/home/z/my-project/work/repo/web/lib/server/storage/postgres.ts:253:7)
+    at runWithRetries (/home/z/my-project/work/repo/web/lib/server/storage/postgres.ts:170:9)
+    at drain (/home/z/my-project/work/repo/web/lib/server/storage/postgres.ts:196:5)
+
  ✓ tests/postgres-reliability.test.ts (6 tests | 1 skipped) 183ms
  ✓ tests/integrations.test.ts (49 tests) 172ms
  ✓ tests/web-widget.test.ts (20 tests) 171ms
