@@ -369,7 +369,8 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
   });
 
   it("5. control-plane transaction commits all statements and rolls back on failure", async () => {
-    const pg = store.driver as unknown as {
+    const activeStore = (await import("@/lib/server/store")).getServerStore();
+    const pg = activeStore.driver as unknown as {
       transaction<T>(work: (client: { query(sql: string, values?: unknown[]): Promise<unknown> }) => Promise<T>): Promise<T>;
       query(sql: string, values?: unknown[]): Promise<{ rows: { value: string }[] }>;
     };
