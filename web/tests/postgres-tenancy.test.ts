@@ -442,4 +442,67 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
     await pg.query("DELETE FROM pg_schema_meta WHERE key IN ($1, $2)", [committedKey, rolledBackKey]);
   });
 
+  it("W-3.1 live PostgreSQL Tenant resolver and Workspace discovery enforce mapping, lifecycle, and membership", async () => {
+    const ws = await makeWs!("W-3.1 Tenant Admin discovery", { userId: "legacy-workspace-owner", role: "admin" });
+    const tenantId = "00000000-0000-4000-8000-000000000031";
+    const adminId = "w3-live-tenant-admin";
+    const memberId = "w3-live-tenant-member";
+    const pg = store.driver as unknown as {
+      query(sql: string, values?: unknown[]): Promise<{ rows: Record<string, unknown>[] }>;
+    };
+
+    await pg.query(
+      "INSERT INTO saas_tenants (id, name, status) VALUES ($1, $2, 'active') ON CONFLICT (id) DO UPDATE SET status = 'active'",
+      [tenantId, "W-3.1 live resolver integration"]
+    );
+    await pg.query(
+      "INSERT INTO saas_tenant_workspaces (workspace_id, tenant_id, mapping_state, approved_at, approved_by) VALUES ($1, $2, 'approved', now(), $3) ON CONFLICT (workspace_id) DO UPDATE SET tenant_id = EXCLUDED.tenant_id, mapping_state = 'approved', approved_at = now(), approved_by = EXCLUDED.approved_by",
+      [ws.id, tenantId, "integration-test"]
+    );
+    await pg.query(
+      "INSERT INTO saas_tenant_memberships (tenant_id, user_id, role, status) VALUES ($1, $2, 'tenant_admin', 'active'), ($1, $3, 'member', 'active') ON CONFLICT (tenant_id, user_id) DO UPDATE SET role = EXCLUDED.role, status = 'active'",
+      [tenantId, adminId, memberId]
+    );
+    const { addMember } = await import("@/lib/server/workspaces");
+    await addMember(ws.id, memberId, "viewer");
+
+    const { listRuntimeTenantWorkspaces, resolveRuntimeTenantRequestContext } =
+      await import("@/lib/server/tenant-context-store");
+
+    // Tenant Admin has no legacy Workspace membership but sees every approved mapped Workspace.
+    await expect(listRuntimeTenantWorkspaces(adminId)).resolves.toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: ws.id })])
+    );
+    await expect(resolveRuntimeTenantRequestContext(adminId, ws.id)).resolves.toMatchObject({
+      userId: adminId,
+      tenantId,
+      workspaceId: ws.id,
+      tenantRole: "tenant_admin",
+      workspaceRole: "admin"
+    });
+
+    // An ordinary Tenant member must also have Workspace membership; role comes from that row.
+    await expect(resolveRuntimeTenantRequestContext(memberId, ws.id)).resolves.toMatchObject({
+      tenantRole: "member",
+      workspaceRole: "viewer"
+    });
+    await expect(listRuntimeTenantWorkspaces(memberId)).resolves.toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: ws.id })])
+    );
+
+    // Revocation and Tenant suspension take effect on the next resolver call.
+    await pg.query(
+      "UPDATE saas_tenant_memberships SET status = 'revoked', revoked_at = now() WHERE tenant_id = $1 AND user_id = $2",
+      [tenantId, memberId]
+    );
+    await expect(resolveRuntimeTenantRequestContext(memberId, ws.id)).resolves.toBeNull();
+    await pg.query("UPDATE saas_tenants SET status = 'suspended' WHERE id = $1", [tenantId]);
+    await expect(resolveRuntimeTenantRequestContext(adminId, ws.id)).resolves.toBeNull();
+    await expect(listRuntimeTenantWorkspaces(adminId)).resolves.toEqual([]);
+
+    await pg.query("DELETE FROM saas_tenant_memberships WHERE tenant_id = $1", [tenantId]);
+    await pg.query("DELETE FROM saas_tenant_workspaces WHERE workspace_id = $1", [ws.id]);
+    await pg.query("DELETE FROM saas_tenants WHERE id = $1", [tenantId]);
+  });
+
 });
