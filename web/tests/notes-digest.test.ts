@@ -95,6 +95,7 @@ beforeEach(async () => {
   });
   await getServerStore().api.data.reset();
   writeCredentials({ version: 1, credentials: {} }); // открытый режим: guardApi пропускает
+  writeAuthBlock({ users: [] } as never);
   resetAuditLogForTests();
 });
 
@@ -256,6 +257,7 @@ describe("волна 4, шаг 17: отправка дайджеста", () => {
     expect(noSmtp.ok).toBe(false);
     expect(noSmtp.message).toContain("SMTP не настроен");
     writeNotificationsBlock({ smtp: SMTP });
+    writeAuthBlock({ users: [{ ...adminUser, email: undefined }, managerUser] } as never);
     const noEmail = await sendDigest("daily");
     expect(noEmail.ok).toBe(false);
     expect(noEmail.message).toContain("email");
@@ -281,10 +283,13 @@ describe("волна 4, шаг 17: отправка дайджеста", () => {
   });
 
   it("маршрут POST /api/notifications/digest: без SMTP — 503, битый period — 400", async () => {
+    writeAuthBlock({ users: [adminUser, managerUser] } as never);
+    const token = createSession(readAuthBlock()!, "u-admin", "ws-notes-test");
+    const cookie = `${SESSION_COOKIE}=${token}`;
     writeNotificationsBlock({ smtp: undefined });
-    const res = await digestPost(json({ period: "daily" }));
+    const res = await digestPost(json({ period: "daily" }, "POST", { cookie }));
     expect(res.status).toBe(503);
-    const bad = await digestPost(json({ period: "monthly" }));
+    const bad = await digestPost(json({ period: "monthly" }, "POST", { cookie }));
     expect(bad.status).toBe(400);
   });
 });
