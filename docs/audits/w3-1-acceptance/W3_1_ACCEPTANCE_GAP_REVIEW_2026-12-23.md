@@ -122,3 +122,25 @@ This commit adds two further live PostgreSQL tests:
 2. Two isolated Tenant fixtures exercise same-Tenant allow and cross-Tenant deny through the real PostgreSQL resolver, the cookie-session guard, and the API-key guard; they also test default Workspace denial, suspended membership, pending mapping, closed Tenant, and the independent platform-operator grant boundary. All fixtures are cleaned up.
 
 The workflow now uses Vitest's verbose reporter so the test names and counts are visible in Actions logs. This workflow uses ephemeral PostgreSQL service containers only; no staging or production system is addressed. Owner OAD-01 mapping approval remains separate and unchanged.
+
+
+## Final execution evidence — code/test HEAD `fd791fc11449e6991c8b5cc73398d50b87a907c4`
+
+All evidence below is for the exact application/test HEAD before this documentation-only evidence commit.
+
+| Workflow | Run | Result |
+|---|---:|---|
+| W-3.1 live Tenant PostgreSQL, PG16 + PG17 | [51184104486](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51184104486) | **Success** — 10/10 tests on each PostgreSQL version |
+| W-3.1 PR integration workflow | [51184113089](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51184113089) | **Success** |
+| Main CI | [51184113438](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51184113438) | **Success** — typecheck, lint, all Vitest suites, colors, AI eval dry-run, production build, security E2E R4/R4b/R5 |
+| W-0.1 migrations, PG16 + PG17 | [51184113031](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51184113031) | **Success** |
+| W-2.1.1a provisioning adapter matrix | [51184112952](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51184112952) | **Success** |
+| W-2.1.1b provisioning tool matrix | [51184112985](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51184112985) | **Success** |
+
+The 10 live PostgreSQL tests include the existing W-3.1 schema, transaction, resolver, and service/audit coverage plus the newly added actual audit-INSERT failure rollback and live cross-Tenant cookie/API-key/public-route denial tests. The injected audit exception appears in PostgreSQL server logs by design; the test asserts that the Tenant row, initial Admin membership, and success-audit row all rolled back.
+
+### Correction trail
+
+An intermediate test commit `cce4a0adefe79194e299256cecb9edf5595b5b36` briefly placed the public-route fixture declaration in the wrong test scope; its PG16/PG17 run failed with `ReferenceError`. This was corrected in `fd791fc11449e6991c8b5cc73398d50b87a907c4`; the final PG16/PG17 run above passed 10/10 on both versions. The failed intermediate run is superseded and is not the final acceptance evidence.
+
+UI audit was skipped by its separate workflow and remains outside this W-3.1 architecture/security acceptance scope. No staging/production systems, credentials, migrations, deployment, or Tenant mappings were touched. PR #123 remains Draft and unmerged; the branch still diverges from main (230 ahead / 37 behind), so merge-base review remains a separate release decision.
