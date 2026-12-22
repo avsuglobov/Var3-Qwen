@@ -90,24 +90,24 @@ function stopServer() { if (server) { // SIGKILL: next-server переживае
    отфильтрованные; доступ к необработанному массиву есть только внутри этого модуля. */
 function normalizeSafeLogLine(raw) {
   if (typeof raw !== "string") return null;
-  let line = raw.replace(/\\u001b\\[[0-9;]*m/g, "").trim();
+  let line = raw.replace(/\u001b\[[0-9;]*m/g, "").trim();
   if (!line || line.length > 2000) return null;
 
   // Keep only the diagnostic portion: Next may prefix errors with timestamps,
   // symbols, or bracketed logger labels. Never emit arbitrary startup output.
-  const marker = line.search(/(?:\\bError\\b|\\b\\w+Error\\b|\\bFailed to start\\b|\\bCannot find module\\b|\\bModule not found\\b|\\bEADDRINUSE\\b|\\bECONNREFUSED\\b|\\bEACCES\\b|\\bENOENT\\b|\\bERR_[A-Z0-9_]+\\b)/i);
+  const marker = line.search(/(?:\bError\b|\b\w+Error\b|\bFailed to start\b|\bCannot find module\b|\bModule not found\b|\bEADDRINUSE\b|\bECONNREFUSED\b|\bEACCES\b|\bENOENT\b|\bERR_[A-Z0-9_]+\b)/i);
   if (marker < 0) return null;
   line = line.slice(marker);
 
   // Redact sensitive assignments, URLs, paths, quoted values, long tokens and numbers.
   line = line
-    .replace(/\\b(authorization|cookie|set-cookie|api[_-]?key|access[_-]?key|secret|password|token|credential|bearer|nonce|session)\\b\\s*[:=]\\s*[^,;\\s]+/gi, "$1=<redacted>")
-    .replace(/https?:\\/\\/[^\\s)]+/gi, "<url>")
-    .replace(/(?:[A-Za-z]:)?\\/(?:[^\\s/:]+\\/){1,}[^\\s]*/g, "<path>")
-    .replace(/(["'])[^"'\\n]{1,160}\\1/g, "<value>")
-    .replace(/\\b[A-Za-z0-9+/_=-]{24,}\\b/g, "<redacted>")
-    .replace(/\\b[0-9a-f]{16,}\\b/gi, "<redacted>")
-    .replace(/\\b\\d{5,}\\b/g, "<number>")
+    .replace(/\b(authorization|cookie|set-cookie|api[_-]?key|access[_-]?key|secret|password|token|credential|bearer|nonce|session)\b\s*[:=]\s*[^,;\s]+/gi, "$1=<redacted>")
+    .replace(/https?:\/\/[^\s)]+/gi, "<url>")
+    .replace(/(?:[A-Za-z]:)?\/(?:[^\s/:]+\/){1,}[^\s]*/g, "<path>")
+    .replace(/(["'])[^"'\n]{1,160}\1/g, "<value>")
+    .replace(/\b[A-Za-z0-9+/_=-]{24,}\b/g, "<redacted>")
+    .replace(/\b[0-9a-f]{16,}\b/gi, "<redacted>")
+    .replace(/\b\d{5,}\b/g, "<number>")
     .slice(0, 300);
   return line;
 }
