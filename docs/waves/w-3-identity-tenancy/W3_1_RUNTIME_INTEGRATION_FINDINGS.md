@@ -117,6 +117,19 @@ Implementation consequence: the transaction-scoped adapter primitive now exists,
 The PostgreSQL transaction adapter and its commit/rollback test are present on the current W-3.1 branch. The project owner reported that tests passed. GitHub Actions for the PR head `46a521b45d3092c047f076bb9409151b5ba16812` reported successful completed runs for the main CI workflow and the W-0.1 PG16/PG17 migration workflow, alongside the other workflows returned for the pull-request event. This supports the current code-level test state; it does not establish a deployed Tenant schema, a production data migration, or a Tenant authorization cutover.
 
 
+### 8.3 Additive Tenant control-plane persistence schema (2026-12-22)
+
+The PostgreSQL runtime migration now creates an additive `saas_*` control-plane schema:
+
+- `saas_tenants` stores Tenant identity and lifecycle status (`pending`, `active`, `suspended`, `closed`).
+- `saas_tenant_workspaces` maps the existing TEXT Workspace ID to a UUID Tenant and requires an explicit `approved` mapping state with approver and timestamp; pending review is representable but is not authorization.
+- `saas_tenant_memberships` stores Tenant role/status, a durable version counter, and revocation timestamp.
+- `saas_platform_operator_grants` is a separate, intentionally unseeded operator authority table.
+- `saas_control_plane_audit` stores actor, Tenant/Workspace target, action, outcome, metadata, and timestamp.
+
+The migration does not assign any existing Workspace to a Tenant and does not seed operator grants. The PostgreSQL integration suite now checks that all five tables exist and that the Workspace mapping table remains empty after migration. This is persistence groundwork only: no repository, resolver, lifecycle/membership API, route cutover, or transactional audit writer is implemented yet. Existing installations remain on the legacy authorization path until the unified server-side resolver and complete route migration are delivered.
+
+
 ### 8.4 Non-cookie request authorization paths (2026-12-22)
 
 The route search exposed additional authorization paths that must be migrated together with the cookie-session guard:
