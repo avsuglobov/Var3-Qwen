@@ -1,6 +1,6 @@
 # Дорожная карта Var3-Qwen
 
-**Срез:** 2026-12-22 · **Последний code-bearing merge:** `3f4d61ff3d411c2f163a88211fca5518a972e948` · **main HEAD на момент GitHub-инвентаризации:** `16d9470c469659dd448224f1be9c0c83fc6aa685`
+**Срез:** 2026-12-22 · **Последний code-bearing merge:** `3f4d61ff3d411c2f163a88211fca5518a972e948` · **main HEAD на момент GitHub-инвентаризации:** `1cb332246507862bf211b7aee2ac3af96dfcc19a`
 
 Дорожная карта отражает зависимости и контрольные ворота, а не обещание сроков.
 
@@ -12,7 +12,7 @@
 - Внешний WORM audit provider, независимый execution hold, independent review и полная F-02 rehearsal — отдельные ворота critical enablement, не обычные SaaS merge gates.
 
 ## 2. W-3.1 — подготовить безопасную карту Workspace → Tenant
-**Статус: PR #123 — Draft, не в main.**
+**Статус: PR #123 — Draft, не в main.** В текущем HEAD ветка содержит read-only mapping analyzer, durable PostgreSQL Tenant resolver, Tenant control-plane primitives, async guard/public-resource/API-key integration и тесты; это branch implementation, а не принятый runtime cutover.
 - Сверить контракт анализатора с фактическими legacy export.
 - Получить полный обезличенный инвентарь, не читая production и не меняя данные.
 - Отдельно разобрать default workspace, конфликты юридических лиц, payer, shared users и SSO.
@@ -96,3 +96,9 @@ flowchart TD
 4. AUDIT-003/007: восстановить e2e как надёжный gate — обновить контракты/локаторы, отделить реальные a11y-дефекты и исправить финализатор внешнего `BASE_URL`.
 5. Для Tenant foundation не переносить результат 18/18 с file-драйвера на PostgreSQL: PG runtime, миграции и изоляция остаются BLOCKED/NOT RUN.
 6. Для UI-аудита изменить критерий успеха workflow: внутренние `P1b/P5 fail` не должны завершаться зелёным job.
+
+## Дополнение по CI и Tenant-воротам — 2026-12-22
+
+PR #123 на HEAD `4a7511f0415fb107a365f0f9b608e27db26c17a` получил 1 295/1 295 успешных тестов, typecheck/lint/check:colors, eval:ai dry-run и production build PASS; security e2e R4/R4b/R5 также PASS. Ветка содержит Tenant resolver/control-plane и route integration, но остаётся Draft (220 ahead / 34 behind). Runtime Tenant isolation на PostgreSQL, owner-approved mapping и migration/cutover не приняты. UI-аудит в новом наборе checks был SKIPPED.
+
+PR #125 опубликовал 7 runtime-находок (AUDIT-001…007) в docs-only ветке; 34/34 check-runs success не являются исправлением этих дефектов. Следующий порядок ворот: owner-approved Workspace → Tenant mapping, затем live PostgreSQL end-to-end authorization/isolation и provisioning, затем entitlements/usage/billing; параллельно — закрытие audit findings и UI false-green.

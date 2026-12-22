@@ -43,3 +43,13 @@ PR #121 признаёт сообщённое владельцем событи�
 
 ## Правило новых записей
 Указывать дату, ветку, полный SHA, метод, сценарии, результаты, ограничения, внешний/операционный статус и решение владельца. Не переносить PASS с одного SHA на другой.
+
+## 2026-12-22 — повторная CI-проверка PR #123 на HEAD `4a7511f0415fb107a365f0f9b608e27db26c17a0`
+
+**Источник:** [PR #123](https://github.com/avsuglobov/Var3-Qwen/pull/123), [CI run #51086315122](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51086315122), [head commit](https://github.com/avsuglobov/Var3-Qwen/commit/4a7511f0415fb107a365f0f9b608e27db26c17a0).
+
+- CI: 103 test files passed; **1 295/1 295 tests PASS**; typecheck, lint, check:colors, eval:ai dry-run (18 кейсов) и production build PASS.
+- Security e2e R4/R4b/R5 — PASS. Отдельные migration/provisioning jobs PG16/PG17 — PASS.
+- На SHA зарегистрировано 23 check-runs: 22 success, 1 skipped; из 12 workflow runs один UI-аудит SKIPPED.
+- PR остаётся Draft, 220 ahead / 34 behind, 169 файлов. Результат относится только к этому HEAD и не означает merge/owner acceptance или runtime Tenant isolation на PostgreSQL.
+- Предыдущий HEAD `5ebe59d631fc` имел 1 286 passed / 9 failed; сохраняется как историческая контрольная точка, но не как текущий результат.

@@ -1,7 +1,7 @@
 # 23. Что не принято или находится в работе
 
 **Срез:** 2026-12-22 UTC  
-**main HEAD:** `16d9470c469659dd448224f1be9c0c83fc6aa685`  
+**main HEAD:** `1cb332246507862bf211b7aee2ac3af96dfcc19a`  
 **Открытые PR на момент проверки:** 13 из 125 (12 Draft, 1 не Draft).
 
 Статус «в работе» означает наличие открытого PR/ветки или выполняемых проверок. Он не равен принятию.
@@ -29,30 +29,26 @@
 
 В описании PR прямо указано, что legacy `auth.ts` продолжает устанавливать `tenantId=null`. Поэтому PR #122 нельзя считать работающей Tenant authorization.
 
-## 2. W-3.1 Tenant mapping analyzer — PR #123
+## 2. W-3.1 Tenant mapping и runtime control plane — PR #123
 
-**Статус:** Draft, открыт, не слит в main.  
-**Ветка:** `saas/w3-1-tenant-control-plane`  
-**Head:** `5ebe59d631fcbc69d073c394e1fdd15a244aafcd`  
-**Base:** `main`.
+**Head:** `4a7511f0415fb107a365f0f9b608e27db26c17a`  
+**Статус:** Draft, не слито; 220 ahead / 34 behind main; 169 файлов.
 
-В PR заявлен read-only анализатор подготовительных предложений Workspace → Tenant:
-- инвентаризация;
-- предложения группировки;
-- evidence-отчёт;
-- отдельный разбор default workspace;
-- список случаев ручной проверки;
-- сводный CSV.
+Ветка включает:
+- read-only Workspace → Tenant mapping analyzer и контракт OAD-01;
+- PostgreSQL Tenant resolver, который требует active Tenant, approved mapping и active membership; Tenant Admin ограничен mapped Workspaces;
+- Tenant context store, async `guardApi()` integration, fail-closed public resource-token paths и Workspace switching;
+- транзакционные control-plane primitives для Tenant lifecycle, Workspace mapping и membership с audit-записями в той же транзакции;
+- platform-operator grant gate для control-plane mutations;
+- Workspace-scoped API-key listing/update/delete и self-owned key creation;
+- explicit public DTO для `/api/auth/users`;
+- тесты resolver/guard/control-plane/API-key/public-token и transaction adapter.
 
-Ограничения:
-- входной контракт ещё нужно сверить с фактическими legacy export;
-- реальные данные staging/production не анализировались;
-- карта миграции не сформирована и не утверждена;
-- БД не читается и не изменяется;
-- миграция и переключение runtime не выполняются;
-- PR не является завершённым Tenant Control Plane.
+**Проверки текущего HEAD:** 23 check-runs — 22 success, 1 skipped; 12 workflow runs — 11 success, 1 skipped. CI run [#51086315122](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51086315122): 103 test files passed, 1 295/1 295 tests PASS; typecheck, lint, check:colors, eval:ai dry-run и production build PASS. Security e2e R4/R4b/R5 PASS. UI audit run #51086315296 — SKIPPED.
 
-**CI на текущем HEAD `5ebe59d631fc`:** 10 success, 1 failure, 1 skipped. Общий CI job завершился failure: 1 286 passed / 9 failed из 1 295; 101 из 103 test files passed. Typecheck и lint прошли; production build, eval:ai и check:colors были пропущены после падения Vitest. Предыдущий HEAD `08c572…` уже устарел и также имел 9 failures; текущий статус брать только с `5ebe59d…`.
+**Остаётся до принятия:** owner-approved OAD-01 mapping; live PostgreSQL end-to-end Tenant isolation и mutation+audit rollback на полном request surface; проверка альтернативных auth/API-key/public paths; Tenant-scoped Workspace provisioning (POST пока возвращает 409); operational migration rehearsal и owner/operations acceptance. Сервисные tests с mock resolver и успешный CI не доказывают production/staging cutover.
+
+Ветка PR #123 содержит candidate fix AUDIT-001/005/006, но на main эти находки остаются подтверждёнными до merge и отдельной проверки. См. [W3_1_RUNTIME_INTEGRATION_FINDINGS.md](https://github.com/avsuglobov/Var3-Qwen/blob/saas/w3-1-tenant-control-plane/docs/waves/w-3-identity-tenancy/W3_1_RUNTIME_INTEGRATION_FINDINGS.md).
 
 ## 3. UI — PR #119 и #120
 
@@ -104,19 +100,19 @@ flowchart TD
 
 | PR | Текущее состояние | Ahead / behind main | CI / evidence |
 |---|---|---:|---|
-| #125 | Open, ready; 69 файлов только в docs/audits; 15/0. | 15 / 0 | 10/10 checks success; audit findings 1 High, 4 Medium, 2 Low; не слито. |
-| #124 | Draft; 12 файлов; 17/0. | 17 / 0 | 12 checks action_required. Manual UI run #51073233102 job success, но P1b fail=1 и P5 fail=1; artifact #17554037567. |
-| #123 | Draft; 169 файлов; head `5ebe59d631fc`. | 219 / 20 | 9 unit failures; typecheck/lint PASS; build пропущен. |
-| #122 | Draft; base — architecture branch, не main; 7 файлов. | 14 / 76 | Runs на HEAD не найдены; требуется rebase/base decision. |
-| #120 | Draft; 46 файлов. | 123 / 0 | 12/12 checks success; branch включает историю #119. |
-| #119 | Draft; 108 файлов по PR files API. | 36 / 0 | 12/12 checks success; compare API показывает 43 файла — расхождение. |
-| #114 | Draft; 10 файлов. | 8 / 211 | 13/13 success, но сильно устаревшая база. |
-| #111 | Draft; 18 файлов. | 39 / 212 | 13/13 success; пересечение с #119/#120. |
-| #110 | Draft; 2 файла. | 2 / 212 | 11 success, 1 failure. |
-| #109 | Draft; 3 файла. | 3 / 212 | 13/13 success. |
-| #108 | Draft; 4 файла. | 4 / 212 | 13/13 success. |
-| #107 | Draft; 4 файла. | 8 / 212 | 13/13 success. |
-| #106 | Draft; 69 файлов. | 95 / 212 | 14/14 success; устаревшая UI-only ветка. |
+| #125 | Open, ready; 69 файлов только в docs/audits; 15/0. | 15 / 14 | 34/34 check-runs success; audit findings 1 High, 4 Medium, 2 Low; только docs/audits, не слито. |
+| #124 | Draft; 12 файлов; 17/0. | 17 / 14 | 1 check-run success. Manual UI run #51073233102 job success, но P1b fail=1 и P5 fail=1; это false-green. |
+| #123 | Draft; 169 файлов; head `5ebe59d631fc`. | 219 / 20 | 1 295/1 295 tests PASS; 22/23 check-runs success, 1 skipped; UI audit skipped. |
+| #122 | Draft; base — architecture branch, не main; 7 файлов. | 14 / 90 | 0 check-runs на HEAD; требуется rebase/base decision. |
+| #120 | Draft; 46 файлов. | 123 / 14 | 23/23 check-runs success; branch включает историю #119. |
+| #119 | Draft; 108 файлов по PR files API. | 36 / 14 | 23/23 check-runs success; compare API показывает 43 файла против 108 в PR files API — расхождение. |
+| #114 | Draft; 10 файлов. | 8 / 225 | 13/13 success, но сильно устаревшая база. |
+| #111 | Draft; 18 файлов. | 39 / 226 | 13/13 success; пересечение с #119/#120. |
+| #110 | Draft; 2 файла. | 2 / 226 | 11 success, 1 failure. |
+| #109 | Draft; 3 файла. | 3 / 226 | 13/13 success. |
+| #108 | Draft; 4 файла. | 4 / 226 | 13/13 success. |
+| #107 | Draft; 4 файла. | 8 / 226 | 13/13 success. |
+| #106 | Draft; 69 файлов. | 95 / 226 | 14/14 success; устаревшая UI-only ветка. |
 
 ## 8. Правило статуса
 

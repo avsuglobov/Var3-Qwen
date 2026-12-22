@@ -1,7 +1,7 @@
 # 24. Планы, сложности и наложения работ
 
 **Срез:** 2026-12-22 UTC  
-**main HEAD:** `16d9470c469659dd448224f1be9c0c83fc6aa685`.
+**main HEAD:** `1cb332246507862bf211b7aee2ac3af96dfcc19a`.
 
 Документ показывает не календарные обещания, а логический порядок, зависимости и места, где несколько веток/направлений затрагивают одну область.
 
@@ -73,12 +73,12 @@ flowchart TD
 
 | ID | Где пересечение | Наблюдение | Риск / что требуется |
 |---|---|---|---|
-| OVL-01 | PR #122 и PR #123 | #122 описывает PF-0/PF-1 Tenant foundation; #123 — read-only анализ предложений Workspace → Tenant. Это связанные, но разные уровни работы. | Не считать analyzer завершённым Tenant Control Plane и не подключать runtime mapping без утверждённой карты. Согласовать интерфейсы и порядок зависимостей. |
+| OVL-01 | PR #122 и PR #123 | #122 — PF-0/PF-1 Tenant foundation; #123 — W-3.1 runtime resolver/control-plane, guard/public-token/API-key integration и read-only Workspace → Tenant analyzer. Два общих файла: `web/lib/server/workspaces/context.ts`, `web/tests/tenant-context.test.ts`. | Согласовать единый membership/context contract; не считать branch code принятым без owner-approved mapping и live PG runtime acceptance. |
 | OVL-02 | PR #122 base branch | PR #122 направлен в `architecture/w2-1-1d-e-f06-f02-implementation`, а не в `main`. PR #121 уже merged в main. | До принятия нужно решить, как синхронизировать основу PR #122 с актуальным main; не оценивать его diff как готовый к main без сверки ancestry. |
 | OVL-03 | UI PR #107–#111 и PR #119 | Отдельные UI PR продолжают быть открытыми, а часть исправлений переносилась в integration branch через #115–#117. #119 заявляет ручную сверку пересекающихся KPI #107/#109. | Возможны дубли, расхождения и двойная приёмка. Нужен единый diff/ancestry review и одна итоговая точка принятия. |
 | OVL-04 | PR #118 | Отдельный integration PR по manager KPI закрыт без merge, тогда как интеграционный #119 заявляет перенос/сверку этой области. | Проверить, что изменение действительно присутствует в #119 и не потеряно; статус #118 сам по себе не доказывает интеграцию. |
 | OVL-05 | PR #119 и #120 | #119 зависит от полного combined UI audit; #120 меняет сам audit harness и правила обнаружения ошибок. | Сначала подтвердить надёжность harness, затем проводить полный аудит интеграционной ветки; нельзя считать зелёный отчёт достоверным, если сканер не запустился или ошибка скрыта. |
-| OVL-06 | CI для PR #123 | У head SHA видны check runs разных потоков, включая W-2.1.1/OFQ-1 и миграционные/quality jobs; часть завершилась failure, часть ещё выполняется. | Сверить, какие checks реально обязательны для #123 и какие workflow должны запускаться на W-3.1. Не переносить чужие или базовые результаты на analyzer. |
+| OVL-06 | CI для PR #123 | Текущий HEAD `4a7511f0415fb107a365f0f9b608e27db26c17a`: 22/23 check-runs success, 1 skipped; 1 295/1 295 tests PASS; UI audit skipped. Старые 9 failures относятся к HEAD `5ebe59d631fc`. | Считать зелёный CI доказательством branch tests только на этом SHA; отдельно закрыть full PG Tenant runtime, owner mapping и migration gates. |
 | OVL-07 | CI / AI sandbox / staging | Временные Ubuntu runners и песочница агента не являются постоянным сервером владельца. | Не заявлять эксплуатационную готовность без отдельного staging rehearsal. |
 | OVL-08 | Обычный SaaS и OFQ-1 | PR #121 отделяет обычную SaaS-разработку от разрешения критических операций OFQ-1. | Не блокировать весь SaaS только из-за внешних OFQ-1 gates, но сохранять critical execution disabled. |
 
@@ -116,10 +116,10 @@ flowchart LR
 
 ### SaaS / Tenant
 - #122 и #123 пересекаются по `web/lib/server/workspaces/context.ts` и `web/tests/tenant-context.test.ts`.
-- #122 основан на architecture branch, уже предке main; #122 имеет 14/76 и не имеет CI на текущем HEAD. #123 имеет 219/20, 169 файлов и 9 failed tests. Выбор целевого Tenant context/membership contract — решение владельца до объединения.
+- #122 основан на architecture branch и остаётся Draft: 14/90, 7 файлов, 0 check-runs на HEAD. #123 имеет 220/34, 169 файлов; на `4a7511f` тесты 1 295/1 295 PASS. Ветка содержит runtime resolver/control-plane и route integration, но не owner-approved mapping, live PG end-to-end acceptance или cutover. Выбор единого Tenant context/membership contract остаётся решением владельца.
 
 ### Исторические и audit-ветки
-- #103/#104 имеют merged PR, но текущие branch HEAD всё ещё показывают 91/215 и 29/214 соответственно; merged PR не доказывает, что весь HEAD ветки в main.
+- #103/#104 имеют merged PR, но текущие branch HEAD всё ещё показывают 91/229 и 29/228 соответственно; merged PR не доказывает, что весь HEAD ветки в main.
 - #113 закрыт без merge и имеет 39/214, 15 файлов; вероятная замена частью #121 не подтверждена полным patch-level review.
 - `release/verified-ui-fixes-2026-12-20` имеет compare 1/212 и 15 файлов, но audit branch matrix сообщает 0 patch-id вне main; это content-equivalence, не ancestry.
 - `audit/transactional-core-v1.5` не имеет общего ancestor с main; ahead/behind нельзя трактовать обычным способом.
@@ -128,7 +128,7 @@ flowchart LR
 
 ```mermaid
 flowchart TD
-  MAIN["main 16d9470"]
+  MAIN["main 1cb332"]
   P121["PR #121 merged"]
   P122["PR #122 Draft · SaaS foundation"]
   P123["PR #123 Draft · W-3.1"]
@@ -158,3 +158,11 @@ flowchart TD
 - отмечать, какие source PR реально представлены в интеграционной ветке;
 - фиксировать точные CI checks и SHA;
 - переносить пункт в «принято» только после merge и предусмотренной приёмки.
+
+## Обновлённые факты наложений — 2026-12-22 около 14:55 UTC
+
+- #119 и #120 имеют 43 общих файла; compare #119 → #120 показывает 87 commits ahead / 0 behind и только 5 файлов дополнительного diff. #120 — зависимая ветка, а не независимый UI-пакет.
+- #119 и #120 пересекаются с #124 по 3 файлам: `integrations-view.tsx`, `audit-phases.mjs`, `audit-screens.mjs`. Ветка `fix/ui-audit-server-lifecycle` и #124 имеют 9 общих файлов; их compare показывает diverged 5 ahead / 1 behind.
+- #123 пересекается с #119 и #120 по 4 файлам; с #124 — по 5 файлам. #122 и #123 пересекаются по 2 Tenant-файлам.
+- PR #125 — отдельная docs/audits-only ветка, 69 файлов, 15/14, 34/34 check-runs success; её findings не исправляют код main.
+- Глобальные Actions просмотрены частично; сравнения веток и PR HEAD выполнены отдельно. Никакая ветка не удалялась/архивировалась.

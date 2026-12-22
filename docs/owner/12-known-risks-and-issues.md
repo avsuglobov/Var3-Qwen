@@ -1,6 +1,6 @@
 # Известные риски и вопросы
 
-**Срез:** 2026-12-22 · **Последний code-bearing merge:** `3f4d61ff3d411c2f163a88211fca5518a972e948` · **main HEAD на момент GitHub-инвентаризации:** `16d9470c469659dd448224f1be9c0c83fc6aa685`
+**Срез:** 2026-12-22 · **Последний code-bearing merge:** `3f4d61ff3d411c2f163a88211fca5518a972e948` · **main HEAD на момент GitHub-инвентаризации:** `1cb332246507862bf211b7aee2ac3af96dfcc19a`
 
 > Реестр включает подтверждённые статусные пробелы и прежние статические находки. Это не утверждение, что каждый пункт — подтверждённая уязвимость. Старые AI-находки не перепроверены целиком на текущем HEAD.
 
@@ -61,3 +61,14 @@ PR #121 разделяет две дорожки:
 ### Дополнительный CI-сигнал, требующий исправления
 
 UI-аудит run [#51073233102](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51073233102), SHA `54e889a00f2d5665875eb531f67e792455d01681`: job завершился success, хотя лог содержит `P1b: fail=1` (agents в среде B) и `P5: fail=1` (не получен 2FA secret). Это не новый ID из DEFECT_REGISTER, но подтверждённый разрыв между внутренними результатами и итоговым exit code. До исправления зелёный статус UI-аудита не доказывает прохождение всех фаз.
+
+## Сверка рисков после обновления PR #123 — 2026-12-22
+
+Между проверенной базой run-001 `main@16d9470c` и текущим `main@1cb332246507862bf211b7aee2ac3af96dfcc19a` влито 14 коммитов только в `docs/owner/`; код приложения не менялся. Поэтому runtime-находки run-001 по коду main не считаются закрытыми.
+
+- **AUDIT-001 — остаётся CONFIRMED на main.** В PR #123 ветка содержит явный маппинг `toPublic` и `guardPlatformOperatorApi`, но PR открыт и не слит. Кандидатное исправление не меняет статус main.
+- **AUDIT-002 — остаётся CONFIRMED.** В PR #123 `web/instrumentation.ts`, `web/e2e/lib/harness.mjs`, `.env.production.example` и `web/.env.example` совпадают с main; TAC-keyring не описан в deployment env/harness. Эфемерный keyring в CI не устраняет пробел документации.
+- **AUDIT-003 / AUDIT-007 — не закрыты.** UI audit run #51073233102 завершил job success, хотя лог содержит P1b fail=1 и P5 fail=1; для внешнего `BASE_URL` нужен отдельный regression-тест финализатора.
+- **AUDIT-004 — не закрыт полностью.** На PR #123 CI тестовый контур с PostgreSQL прошёл, но это не доказывает переносимость теста без DB и не заменяет runtime tenant-isolation.
+- **AUDIT-005 / AUDIT-006 — требуют runtime-проверки.** PR #123 добавляет Tenant context/control-plane и проверки membership, но на текущем HEAD нет доказательства поведения в PostgreSQL runtime и после рестарта процесса.
+- **SAAS-04 — уточнён.** На `4a7511f0415f` 22/23 check-runs success, 1 skipped; UI-аудит skipped. Старые 9 failed tests относятся к предыдущему HEAD `5ebe59d631fc`, а не к текущему.

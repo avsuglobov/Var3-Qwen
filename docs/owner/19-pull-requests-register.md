@@ -2,7 +2,7 @@
 type: github-pull-request-register
 project: Var3-Qwen
 snapshot_date: 2026-12-22
-main_sha: 16d9470c469659dd448224f1be9c0c83fc6aa685
+main_sha: 1cb332246507862bf211b7aee2ac3af96dfcc19a
 pr_count: 125
 tags: [var3-qwen, github, pull-requests]
 ---
@@ -10,17 +10,17 @@ tags: [var3-qwen, github, pull-requests]
 
 Снимок GitHub на 2026-12-22 UTC. Получено **125 PR**: открытых **13** (12 Draft, 1 не Draft), merged **109**, закрытых без merge **3**.
 
-**main HEAD на момент инвентаризации:** `16d9470c469659dd448224f1be9c0c83fc6aa685`
+**main HEAD на момент инвентаризации:** `1cb332246507862bf211b7aee2ac3af96dfcc19a`
 
 | PR | Название | Направление (head → base) | Состояние | Head SHA | Merge SHA |
 |---|---|---|---|---|---|
 | [#125](https://github.com/avsuglobov/Var3-Qwen/pull/125) | [AUDIT] Comprehensive runtime verification run-001 — 34 ветки, 12 PR, 7 дефектов AUDIT-001..007 | `audit/comprehensive-runtime-verification-2026-12-22` → `main` | open / ready | `c1d26c1c7993` | — |
 | [#124](https://github.com/avsuglobov/Var3-Qwen/pull/124) | [Draft] UI mobile touch targets and text wrapping | `ui/mobile-touch-polish` → `main` | open / draft | `54e889a00f2d` | — |
-| [#123](https://github.com/avsuglobov/Var3-Qwen/pull/123) | W-3.1: tenant mapping analyzer and safety contract | `saas/w3-1-tenant-control-plane` → `main` | open / draft | `5ebe59d631fc` | — |
+| [#123](https://github.com/avsuglobov/Var3-Qwen/pull/123) | W-3.1: tenant mapping analyzer and safety contract | `saas/w3-1-tenant-control-plane` → `main` | open / draft | `4a7511f0415f` | — |
 | [#122](https://github.com/avsuglobov/Var3-Qwen/pull/122) | SaaS product foundation: tenant isolation, modules, plans and billing | `saas/product-foundation` → `architecture/w2-1-1d-e-f06-f02-implementation` | open / draft | `9c2ac6510656` | — |
 | [#121](https://github.com/avsuglobov/Var3-Qwen/pull/121) | W-2.1.1d/e + F-06: rotation, OFQ-1 corrective wave, F-02 gates | `architecture/w2-1-1d-e-f06-f02-implementation` → `main` | merged | `2d0ca5427baf` | `3f4d61ff3d41` |
-| [#120](https://github.com/avsuglobov/Var3-Qwen/pull/120) | fix(ui-audit): repair auth and axe-core checks; document audit reliability | `fix/ui-audit-harness-2026-12-21` → `main` | open / draft | `253ed680cfb8` | `0b34321ab228` |
-| [#119](https://github.com/avsuglobov/Var3-Qwen/pull/119) | FW: consolidate UI fixes for CRM, KPIs, workspace switching, Tasks and Dialogs | `integration/ui-fw-2026-12-20` → `main` | open / draft | `4a321bd3609a` | `631efcc35f56` |
+| [#120](https://github.com/avsuglobov/Var3-Qwen/pull/120) | fix(ui-audit): repair auth and axe-core checks; document audit reliability | `fix/ui-audit-harness-2026-12-21` → `main` | open / draft | `d4fcb0387cb4` | `0b34321ab228` |
+| [#119](https://github.com/avsuglobov/Var3-Qwen/pull/119) | FW: consolidate UI fixes for CRM, KPIs, workspace switching, Tasks and Dialogs | `integration/ui-fw-2026-12-20` → `main` | open / draft | `542e0900d22a` | `631efcc35f56` |
 | [#118](https://github.com/avsuglobov/Var3-Qwen/pull/118) | FW integration: manager-owned conversation KPI | `fix/ui-manager-conversation-kpi` → `integration/ui-fw-2026-12-20` | closed / not merged | `395a748488b7` | — |
 | [#117](https://github.com/avsuglobov/Var3-Qwen/pull/117) | FW integration: invoice KPI counts | `fix/ui-invoice-kpi-count` → `integration/ui-fw-2026-12-20` | merged | `bf7a7ecf8701` | `172695f011e8` |
 | [#116](https://github.com/avsuglobov/Var3-Qwen/pull/116) | FW integration: CRM filtered empty states | `fix/ui-crm-filter-empty-state` → `integration/ui-fw-2026-12-20` | merged | `f7980988b3d6` | `5f2af0065111` |
@@ -159,6 +159,17 @@ tags: [var3-qwen, github, pull-requests]
 | #106 | `efc2fedffb55` | 95 / 212 | 69 | 14/14 success; stale/overlapping branch. |
 
 Для open PR merge SHA всегда показывается как `—`: поле GitHub `merge_commit_sha` у открытого PR может содержать тестовый merge ref и не является фактическим merge commit. Для closed-unmerged PR #105/#113 также не указан merge SHA.
+
+## Проверки текущих HEAD и сравнение с main (2026-12-22 около 14:55 UTC)
+
+| PR | HEAD | Ahead / behind | Checks / важная граница |
+|---|---|---:|---|
+| [#125](https://github.com/avsuglobov/Var3-Qwen/pull/125) | `c1d26c1c7993` | 15 / 14 · 69 файлов | 34/34 check-runs success; только `docs/audits/`; не слито. |
+| [#124](https://github.com/avsuglobov/Var3-Qwen/pull/124) | `54e889a00f2d` | 17 / 14 · 12 файлов | 1/1 check-run success; UI-аудит run #51073233102 содержит P1b fail=1 и P5 fail=1. |
+| [#123](https://github.com/avsuglobov/Var3-Qwen/pull/123) | `4a7511f0415f` | 220 / 34 · 169 файлов | 22/23 check-runs success, 1 skipped; CI 1 295/1 295 tests PASS; UI-аудит skipped. |
+| [#122](https://github.com/avsuglobov/Var3-Qwen/pull/122) | `9c2ac6510656` | 14 / 90 · 7 файлов | 0 check-runs на HEAD; Draft, base — architecture branch. |
+| [#120](https://github.com/avsuglobov/Var3-Qwen/pull/120) | `d4fcb0387cb4` | 123 / 14 · 46 файлов | 23/23 check-runs success; дочерняя ветка #119. |
+| [#119](https://github.com/avsuglobov/Var3-Qwen/pull/119) | `542e0900d22a` | 36 / 14 · 43 compare-файла | 23/23 check-runs success; PR files API сообщает 108 файлов — расхождение сохраняется. |
 
 ## Особые зависимости
 - PR #121 merged в main 21.12.2026; старый текст его PR body со статусом open/unmerged устарел.

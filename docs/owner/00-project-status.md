@@ -1,7 +1,7 @@
 # 00. Текущее состояние Var3-Qwen
 
 **Срез GitHub:** 2026-12-22 UTC  
-**main HEAD на момент GitHub-инвентаризации:** `16d9470c469659dd448224f1be9c0c83fc6aa685`  
+**main HEAD на момент GitHub-инвентаризации:** `1cb332246507862bf211b7aee2ac3af96dfcc19a`  
 **Последний подтверждённый code-bearing merge:** PR #121, `3f4d61ff3d411c2f163a88211fca5518a972e948`.  
 **Инвентаризация:** 34 ветки · 125 PR · 13 открытых PR (12 Draft, 1 не Draft) · 109 merged · 3 закрыты без merge.
 
@@ -23,7 +23,7 @@ Var3-Qwen имеет работающую историческую продук�
 
 | Направление | Состояние на 2026-12-22 | Главный пробел |
 |---|---|---|
-| W-3.1 Tenant mapping analyzer | PR #123 Draft, head `7814dbd6d940e858ab635abfb4df0cdbfac36a69`, base main | Read-only analyzer; входные форматы требуют сверки; реальная карта не создана и не утверждена. |
+| W-3.1 Tenant mapping / runtime control plane | PR #123 Draft, head `4a7511f0415fb107a365f0f9b608e27db26c17a`, base main | 220 ahead / 34 behind, 169 файлов; ветка содержит PostgreSQL Tenant resolver, control-plane, guard/API-key/public-token integration и read-only analyzer; 1 295/1 295 tests PASS; owner mapping и full PG runtime acceptance не приняты. |
 | SaaS Product Foundation | PR #122 Draft, не в main; base — ветка PR #121 | Нет реального PG/TAC/TM provider, API/workers/webhooks wiring и operational Tenant authorization. |
 | UI integration | PR #119 Draft | Требуются полный combined CI и screenshot audit; есть пересечения с исходными UI PR. |
 | UI audit harness | PR #120 Draft | Требуются полный аудит и проверка итогового findings.md. |
@@ -32,9 +32,15 @@ Var3-Qwen имеет работающую историческую продук�
 | Эксплуатация | Не подтверждена | CI и AI-agent sandbox не заменяют постоянный staging и rehearsal. |
 | OFQ-1 critical execution | DISABLED | Нужны внешний WORM provider, независимый hold, review и операционная приёмка. |
 
-## Особое замечание по PR #123 и CI
+## Проверки PR #123 на текущем HEAD
 
-Для head SHA PR #123 GitHub показывает 21 check run: часть завершилась успешно, часть ещё выполнялась, три проверки отображались как failure. При этом названия части запусков относятся к W-2.1.1/OFQ-1 и общим миграциям, а не однозначно к W-3.1 analyzer. Поэтому этот набор нельзя считать чистой приёмкой PR #123: требуется сверить привязку workflow и обязательные checks именно этого PR.
+Текущий HEAD: `4a7511f0415fb107a365f0f9b608e27db26c17a` (commit от 2026-12-22 14:45:36 UTC). Сравнение с актуальным main: 220 ahead / 34 behind, 169 файлов. PR остаётся Draft.
+
+- На SHA `4a7511f0415fb107a365f0f9b608e27db26c17a`: 23 check-runs — 22 success, 1 skipped; 12 workflow runs — 11 success, 1 skipped.
+- CI run [#51086315122](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51086315122): 103 test files passed; **1 295/1 295 tests PASS**; typecheck, lint, check:colors, eval:ai dry-run (18 кейсов) и production build PASS.
+- E2E security R4/R4b/R5 — PASS. Специализированные migration/provisioning checks PG16/PG17 — PASS.
+- UI-аудит run [#51086315296](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51086315296) — SKIPPED, не PASS. Поэтому успешный CI не означает прохождение UI-аудита или Tenant runtime acceptance.
+- Исторический HEAD `5ebe59d631fcbc69d073c394e1fdd15a244aafcd` имел 1 286 passed / 9 failed; это уже не текущий HEAD.
 
 ## Следующие контрольные ворота
 
@@ -57,14 +63,14 @@ Var3-Qwen имеет работающую историческую продук�
 
 ## Новые подтверждённые факты текущего среза
 
-- Полная инвентаризация: 34 ветки (страницы API 1–2), 125 PR (страницы 1–2), 918 коммитов `main` (страницы 1–10; 11–12 пусты). Глобальная лента Actions просмотрена только на первой странице из 9 374 запусков; дополнительно проверены runs по HEAD основных открытых PR.
-- Последний code-bearing merge по-прежнему PR #121, SHA `3f4d61ff3d411c2f163a88211fca5518a972e948`. Текущий `main` @ `16d9470c469659dd448224f1be9c0c83fc6aa685` — owner-docs commit; новых изменений приложения в `main` после PR #121 не обнаружено.
-- PR #125 (`audit/comprehensive-runtime-verification-2026-12-22`) — открытый, не Draft, 69 файлов только в `docs/audits/`, 15 ahead / 0 behind, CI 10/10 success. Он содержит 7 подтверждённых runtime-находок (1 High, 4 Medium, 2 Low), но ещё не слит.
+- Полная инвентаризация: 34 ветки (страница 1 = 34, страница 2 пуста), 125 PR (страницы 1–2; страница 3 пуста), 932 коммита `main` (страницы 1–10; страница 11 пуста). Глобальная Actions лента просмотрена частично: первая страница 100 из 9 448 запусков; дополнительно проверены checks текущих основных открытых PR HEAD.
+- Последний code-bearing merge по-прежнему PR #121, SHA `3f4d61ff3d411c2f163a88211fca5518a972e948`. Между `16d9470c469659dd448224f1be9c0c83fc6aa685` и текущим `main` @ `1cb332246507862bf211b7aee2ac3af96dfcc19a` — 14 коммитов только в `docs/owner/`; compare подтверждает отсутствие изменений приложения после PR #121.
+- PR #125 (`audit/comprehensive-runtime-verification-2026-12-22`) — открытый, не Draft, 69 файлов только в `docs/audits/`, 15 ahead / 14 behind относительно текущего main, 34/34 check-runs success. Он содержит 7 runtime-находок (1 High, 4 Medium, 2 Low), но не меняет код и не слит.
 - Runtime-аудит PR #125 на `main@16d9470`: typecheck и production build PASS; Vitest 1 234 passed / 1 failed / 7 skipped; 18/18 Workspace-isolation сценариев PASS на file-драйвере; PostgreSQL runtime BLOCKED; 7 e2e-наборов NOT RUN. Сводка браузерных наборов внутренне противоречива по числу наборов — требуется сверка.
-- PR #123 (Draft) активно меняется; актуальный на момент среза HEAD `5ebe59d631fcbc69d073c394e1fdd15a244aafcd`, compare `main`: 219 ahead / 20 behind / 169 файлов. На этом SHA 1 CI job failed: 1 286 passed / 9 failed из 1 295; typecheck/lint PASS, production build и часть проверок пропущены после падения Vitest.
-- PR #124 (Draft) — 17 ahead / 0 behind / 12 файлов. Его 12 PR-checks имеют conclusion `action_required`, не PASS. Отдельный UI-аудит run [#51073233102](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51073233102) завершил job с `success`, но внутри зафиксированы `P1b fail=1` и `P5 fail=1`; артефакт опубликован.
-- PR #122 остаётся Draft и направлен в ветку PR #121, а не в `main`; 14 ahead / 76 behind / 7 файлов, запусков CI на его HEAD не найдено.
-- PR #119/#120 имеют по 12/12 успешных checks, но остаются Draft. Ветка #120 содержит ветку #119 в истории; это зависимая UI-цепочка, а не два независимых пакета.
+- PR #123 (Draft): текущий HEAD `4a7511f0415fb107a365f0f9b608e27db26c17a`, compare с main 220 ahead / 34 behind / 169 файлов. Ветка содержит runtime Tenant resolver/control-plane, guard/public-resource/API-key changes и read-only analyzer. На текущем SHA 1 295/1 295 tests PASS; typecheck/lint/check:colors/eval:ai dry-run/build PASS; 22/23 check-runs success, один UI-аудит skipped. Предыдущий HEAD `5ebe59d631fc` с 9 ошибками — историческая точка.
+- PR #124 (Draft) — 17 ahead / 14 behind / 12 файлов; на текущем HEAD найден 1 check-run success. UI-аудит run [#51073233102](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51073233102) завершил job с `success`, но внутри зафиксированы `P1b fail=1` и `P5 fail=1`; зелёный job не отражает внутренние FAIL.
+- PR #122 остаётся Draft и направлен в architecture-ветку PR #121, а не в `main`; 14 ahead / 90 behind / 7 файлов, check-runs на его HEAD не найдены.
+- PR #119/#120 имеют по 23/23 успешных check-runs, но остаются Draft. #120 — зависимая ветка #119: compare #119 → #120 показывает 87 ahead / 0 behind и только 5 дополнительных файлов. У #119 сохраняется расхождение: PR files API 108, compare main...branch 43 файла.
 ## Главная оценка
 
 **Продуктовая основа существует; безопасный инфраструктурный фундамент продвинут; SaaS-переход, коммерческий биллинг и эксплуатационная готовность ещё не приняты.**
@@ -76,3 +82,10 @@ Var3-Qwen имеет работающую историческую продук�
 - [24 — Планы, сложности и наложения](24-roadmap-overlaps.md)
 - [Карта разработки](17-development-map.md)
 - [Риски и блокеры](12-known-risks-and-issues.md)
+
+## Дополнение к срезу — 2026-12-22 14:55 UTC
+
+- В PR #123 текущий source branch уже содержит явный DTO для `/api/auth/users`, durable Tenant resolver, fail-closed public resource mapping и Tenant control-plane; это кандидатные исправления AUDIT-001/005/006, но они не попали в main.
+- Ветка PR #123 всё ещё не имеет owner-approved OAD-01 mapping, full live PostgreSQL Tenant isolation acceptance, staging migration или production cutover.
+- В `saas/w3-1-tenant-control-plane` текущий `GET /api/workspaces` использует `listRuntimeTenantWorkspaces()`, а `POST` временно возвращает 409 до атомарного provisioning. Это branch-only поведение.
+- PR #124 пересекается с #119/#120 по трём файлам; с `fix/ui-audit-server-lifecycle` — по 9 файлам. Ни одну ветку не архивировать без решения владельца.
