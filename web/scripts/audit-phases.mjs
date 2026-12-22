@@ -6,6 +6,7 @@ import {
   reportResults, results, rows, saveData, settle, shot, startServer, stopServer, swapData, setTheme
 } from "./audit-screens.mjs";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
 import path from "node:path";
 
 const ENV = { A: path.join(BASE_DIR(), "env", "A"), B: path.join(BASE_DIR(), "env", "B") };
@@ -27,6 +28,81 @@ async function bootstrapAdmin(setupCode, pin) {
   }
   if (!r.ok) throw new Error("bootstrap → " + r.status + " " + (await r.text()).slice(0, 120));
   return r.headers.get("set-cookie")?.split(";")[0] ?? "";
+}
+
+/**
+ * Provision a disposable Tenant fixture for the UI audit.
+ * Bootstrap intentionally creates a session without an active Workspace; the
+ * audit must establish a real, approved Tenant mapping before calling Tenant APIs.
+ */
+async function provisionAuditTenant(cookie) {
+  if (process.env.AIWS_DB_DRIVER !== "postgres" || !process.env.DATABASE_URL) {
+    throw new Error("UI audit requires its isolated PostgreSQL service (AIWS_DB_DRIVER=postgres)");
+  }
+
+  const secrets = JSON.parse(readFileSync(SECRETS, "utf8"));
+  const user = secrets.auth?.users?.find((entry) => entry.login === ADMIN.login);
+  if (!user?.id) throw new Error("UI audit bootstrap did not persist the admin user");
+
+  const { Pool } = require("pg");
+  const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+  const tenantId = randomUUID();
+  let workspaceId;
+  try {
+    const memberships = await pool.query(
+      "SELECT workspace_id FROM workspace_members WHERE user_id = $1 ORDER BY created_at",
+      [user.id]
+    );
+    if (memberships.rows.length !== 1) {
+      throw new Error("UI audit bootstrap must create exactly one admin Workspace");
+    }
+    workspaceId = String(memberships.rows[0].workspace_id);
+
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query(
+        "INSERT INTO saas_tenants (id, name, status) VALUES ($1, $2, 'active')",
+        [tenantId, "Ephemeral UI audit Tenant"]
+      );
+      await client.query(
+        `INSERT INTO saas_tenant_workspaces
+           (workspace_id, tenant_id, mapping_state, approved_at, approved_by)
+         VALUES ($1, $2, 'approved', now(), $3)`,
+        [workspaceId, tenantId, user.id]
+      );
+      await client.query(
+        `INSERT INTO saas_tenant_memberships (tenant_id, user_id, role, status)
+         VALUES ($1, $2, 'tenant_admin', 'active')`,
+        [tenantId, user.id]
+      );
+      await client.query(
+        `INSERT INTO saas_control_plane_audit
+           (id, actor_user_id, tenant_id, workspace_id, action, target_type, target_id, outcome, metadata)
+         VALUES
+           ($1, $2, $3, $4, 'tenant.created', 'tenant', $3, 'success', $5::jsonb),
+           ($6, $2, $3, $4, 'workspace.mapping.approved', 'workspace', $4, 'success', $5::jsonb)`,
+        [randomUUID(), user.id, tenantId, workspaceId, JSON.stringify({ fixture: "ui-audit", fixtureOnly: true }), randomUUID()]
+      );
+      await client.query("COMMIT");
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
+  } finally {
+    await pool.end();
+  }
+
+  const switched = await fetch(BASE + "/api/workspaces/switch", {
+    method: "POST",
+    headers: { "content-type": "application/json", cookie },
+    body: JSON.stringify({ workspaceId })
+  });
+  if (!switched.ok) {
+    throw new Error("workspace switch → " + switched.status + " " + (await switched.text()).slice(0, 160));
+  }
 }
 
 async function adminSession(page) {
@@ -54,7 +130,8 @@ async function prepareEnvA({ users = true, demo = true } = {}) {
   swapData(null);
   await startServer();
   const cookie = await bootstrapAdmin();
-  if (demo) { const r = await fetch(BASE + "/api/data/demo", { method: "POST", headers: { cookie } }); if (!r.ok) throw new Error("demo → " + r.status); }
+  await provisionAuditTenant(cookie);
+  if (demo) { const r = await fetch(BASE + "/api/data/demo", { method: "POST", headers: { cookie } }); if (!r.ok) throw new Error("demo → " + r.status + " " + (await r.text()).slice(0, 160)); }
   if (users) for (const [login, role] of [["manager1", "manager"], ["viewer1", "viewer"]]) {
     const r = await fetch(BASE + "/api/auth/users", { method: "POST", headers: { "content-type": "application/json", cookie }, body: JSON.stringify({ login, password: "Password123", password2: "Password123", role }) });
     if (r.status !== 201 && r.status !== 409) throw new Error("users " + login + " → " + r.status);
