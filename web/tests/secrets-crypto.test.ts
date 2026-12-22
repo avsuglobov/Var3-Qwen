@@ -37,6 +37,25 @@ import { POST as wsSwitchRoute } from "@/app/api/workspaces/switch/route";
 const KEY_A = "aa".repeat(32); // валидный hex-64 мастер-ключ
 const KEY_B = "bb".repeat(32); // другой валидный ключ (чужой для файла, зашифрованного KEY_A)
 
+const tenantTestState = vi.hoisted(() => ({
+  approvedWorkspaces: new Set<string>(["ws-legacy-test"]),
+  tenantAdminUserId: null as string | null,
+  operatorUserId: null as string | null
+}));
+vi.mock("@/lib/server/tenant-context-store", () => ({
+  resolveRuntimeTenantRequestContext: vi.fn(async (userId: string, workspaceId: string) => {
+    if (userId !== tenantTestState.tenantAdminUserId || !tenantTestState.approvedWorkspaces.has(workspaceId)) return null;
+    return {
+      userId,
+      tenantId: "00000000-0000-4000-8000-000000000006",
+      workspaceId,
+      tenantRole: "tenant_admin",
+      workspaceRole: "admin"
+    };
+  }),
+  hasRuntimePlatformOperatorGrant: vi.fn(async (userId: string) => userId === tenantTestState.operatorUserId)
+}));
+
 let dir = "";
 let prevNodeEnv: string | undefined;
 
@@ -50,6 +69,10 @@ beforeEach(() => {
   delete process.env.AIWS_ALLOW_OPEN_MODE;
   delete (globalThis as unknown as { __aiwsServerStore?: unknown }).__aiwsServerStore;
   resetMasterKeyCache();
+  tenantTestState.approvedWorkspaces.clear();
+  tenantTestState.approvedWorkspaces.add("ws-legacy-test");
+  tenantTestState.tenantAdminUserId = null;
+  tenantTestState.operatorUserId = null;
   prevNodeEnv = process.env.NODE_ENV;
 });
 
@@ -77,7 +100,25 @@ const post = (url: string, body: unknown, cookie?: string): Request =>
   });
 const get = (url: string, cookie?: string): Request =>
   new Request("http://localhost" + url, cookie ? { headers: { cookie } } : undefined);
-const cookieOf = (res: Response): string => (res.headers.get("set-cookie") ?? "").split(";")[0];
+const cookieOf = (res: Response): string => {
+  const cookie = (res.headers.get("set-cookie") ?? "").split(";")[0];
+  const token = cookie.startsWith("aiws_session=") ? cookie.slice("aiws_session=".length) : "";
+  const auth = readAuthBlock();
+  if (auth && token) {
+    const userId = auth.sessions.find((session) => session.token === token)?.userId ?? null;
+    if (auth.users[0]?.id && userId === auth.users[0].id) {
+      tenantTestState.tenantAdminUserId = userId;
+      tenantTestState.operatorUserId = userId; // explicit test-only platform-operator grant
+    }
+    writeAuthBlock({
+      ...auth,
+      sessions: auth.sessions.map((session) =>
+        session.token === token ? { ...session, workspaceId: "ws-legacy-test" } : session
+      )
+    });
+  }
+  return cookie;
+};
 
 /** Ручная запись сырного текста файла секретов (имитация установки до Шага 2/3). */
 const writeRawSecrets = (target: string, text: string): void => {
@@ -329,6 +370,7 @@ describe("изоляция воркспейсов: экспорт и копии 
 
     // Workspace A создаёт админ (переключение сессии), workspace B — арендатор (админ B, глобально manager).
     const wsA = ((await (await wsCreateRoute(post("/api/workspaces", { name: "Компания А" }, admin))).json()) as { workspace: { id: string } }).workspace;
+    tenantTestState.approvedWorkspaces.add(wsA.id);
     const switched = await wsSwitchRoute(post("/api/workspaces/switch", { workspaceId: wsA.id }, admin));
     expect(switched.status).toBe(200);
     const wsB = await createWorkspace("Компания Б", { userId: tenantId, role: "admin" });
