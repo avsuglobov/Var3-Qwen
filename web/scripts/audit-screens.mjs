@@ -54,7 +54,7 @@ function startServer({ setupCode = false } = {}) {
     key_id: "tac-202612-test-1",
     max_ttl_seconds: 60,
     secret: "a".repeat(64)
-  }]) + "\\n", { mode: 0o600 });
+  }]), { mode: 0o600 });
   const env = {
     ...process.env,
     NEXT_TELEMETRY_DISABLED: "1",
