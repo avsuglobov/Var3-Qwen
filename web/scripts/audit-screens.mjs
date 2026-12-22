@@ -64,24 +64,35 @@ function startServer({ setupCode = false } = {}) {
   prepareAuditTacKeyring();
   const env = { ...process.env, NEXT_TELEMETRY_DISABLED: "1", PORT: String(PORT), AIWS_DEBUG: "1", AIWS_MASTER_KEY: AUDIT_MASTER_KEY, AIWS_TAC_KEYRING_PATH: AUDIT_TAC_KEYRING, AIWS_TAC_ENV: "test" };
   if (!setupCode) env.AIWS_REQUIRE_SETUP_CODE = "0";
-  server = spawn(process.execPath, [createRequire(path.join(ROOT, "package.json")).resolve("next/dist/bin/next"), "start", "-p", String(PORT)], { stdio: ["ignore", "pipe", "pipe"], env, cwd: ROOT });
-  server.stdout.on("data", (d) => { serverLog.push(String(d)); });
-  server.stderr.on("data", (d) => { serverLog.push(String(d)); });
+  const child = spawn(process.execPath, [createRequire(path.join(ROOT, "package.json")).resolve("next/dist/bin/next"), "start", "-p", String(PORT)], { stdio: ["ignore", "pipe", "pipe"], env, cwd: ROOT });
+  server = child;
+  child.stdout.on("data", (d) => { if (server === child) serverLog.push(String(d)); });
+  child.stderr.on("data", (d) => { if (server === child) serverLog.push(String(d)); });
+  // An older server may emit its exit event after the next phase has already started.
+  // Only the currently active child may update shared readiness state or diagnostics.
   // Keep child-process diagnostics safe and deterministic; never print raw spawn errors.
-  server.on("error", (error) => {
+  child.on("error", (error) => {
+    if (server !== child) return;
     const code = error && typeof error.code === "string" && /^(EACCES|ENOENT|EMFILE|ENOMEM)$/.test(error.code)
       ? error.code
       : "UNKNOWN";
     serverExit = `spawn-error:${code}`;
   });
-  server.on("exit", (code, signal) => {
+  child.on("exit", (code, signal) => {
+    if (server !== child) return;
     serverExit = `exit:code=${Number.isInteger(code) ? code : "null"}:signal=${typeof signal === "string" && /^SIG[A-Z0-9]+$/.test(signal) ? signal : "none"}`;
   });
   return waitReady();
 }
-function stopServer() { if (server) { // SIGKILL: next-server переживает SIGTERM при активных коннектах,
-  // а открытые stdio-pipe тогда держат процесс фазы живым и цепочка npm-фаз не переходит дальше
-  server.kill("SIGKILL"); server = null; } rmSync(AUDIT_TAC_KEYRING, { force: true }); }
+function stopServer() {
+  const child = server;
+  server = null; // detach before SIGKILL so its late exit event cannot poison the next phase
+  if (child) { // SIGKILL: next-server переживает SIGTERM при активных коннектах,
+    // а открытые stdio-pipe тогда держат процесс фазы живым и цепочка npm-фаз не переходит дальше
+    child.kill("SIGKILL");
+  }
+  rmSync(AUDIT_TAC_KEYRING, { force: true });
+}
 /* Диагностика неудачи waitReady: перед ошибкой печатаем не более 30 строк лога сервера —
    и только прошедших строгий allowlist. Главный принцип: при сомнении строка не выводится,
    безопасность важнее полноты диагностики.
