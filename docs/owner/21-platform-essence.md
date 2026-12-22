@@ -2,7 +2,7 @@
 
 **Срез:** 2026-12-22 UTC  
 **Репозиторий:** [avsuglobov/Var3-Qwen](https://github.com/avsuglobov/Var3-Qwen)  
-**Актуальный main HEAD на момент подготовки:** `42dfb29039b3a7aeb00e6b9b3c5d8754bc1d2ce8`  
+**Актуальный main HEAD на момент подготовки:** `16d9470c469659dd448224f1be9c0c83fc6aa685`  
 **Последний подтверждённый code-bearing merge:** PR #121, `3f4d61ff3d411c2f163a88211fca5518a972e948`.
 
 ## 1. Что это за продукт
@@ -94,7 +94,16 @@ flowchart LR
 
 На срез 2026-12-22 вся эта цепочка ещё не подтверждена как единая работающая коммерческая система.
 
-## 8. Источники и связанные документы
+## 8. Проверка фактической границы SaaS на 2026-12-22
+
+- Последний code-bearing merge в main — PR #121. PR #122 и #123 открыты и не являются реализованной Tenant authorization.
+- Run-001 подтвердил 18/18 Workspace-isolation сценариев на file-драйвере. Это проверка Workspace namespace, не доказательство Tenant isolation на PostgreSQL.
+- PostgreSQL runtime, миграции и Tenant isolation на PG — BLOCKED; переносить PASS с file-драйвера на PG нельзя.
+- AUDIT-005/006 выявили риски default namespace и membership-role cache; до их закрытия SaaS tenant boundary не считается принятой.
+- Тарифные права, подписки, AI usage ledger/reserve/settle и коммерческий payment lifecycle остаются целевыми/частично описанными, но не принятыми как единый коммерческий runtime.
+- Визуальный конструктор, тарифные уровни кастомизации и marketplace сторонних разработчиков остаются целевой концепцией; PR #122/#123 не доказывают их реализацию.
+
+## 9. Источники и связанные документы
 
 - [Паспорт проекта](00-project-passport.md)
 - [Бизнес-модель](02-business-model.md)
