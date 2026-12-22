@@ -319,6 +319,7 @@ async function shot(page, opts) {
     for (const theme of themes) {
       NN += 1;
       const tag = `${String(NN).padStart(3, "0")}-${slugify(name)}--${sizeKey}--${role}--${env}`;
+      console.log(`  start shot ${tag}`);
       const dir = path.join(SCR, theme, section);
       mkdirSync(dir, { recursive: true });
       const file = path.join(dir, `${tag}.png`);
@@ -351,6 +352,7 @@ async function shot(page, opts) {
         rows.push({ nn: NN, section, name, tag, files: [], theme, size: sizeKey, role, env, state: opts.state || "default", modal, error: String(e).slice(0, 200) });
         console.log(`  SKIP ${tag}: ${String(e).slice(0, 120)}`);
       }
+      writeManifest(PHASE);
     }
   }
 }
@@ -360,8 +362,11 @@ async function gotoSection(page, id) {
 }
 
 /* ---------- POST-обработка вынесена в audit-post.mjs ---------- */
-export async function flushRows(suffix) {
+function writeManifest(suffix) {
   writeFileSync(path.join(STATE, `manifest-${suffix}.json`), JSON.stringify(rows, null, 1));
+}
+export async function flushRows(suffix) {
+  writeManifest(suffix);
   results.push({ name: `manifest-${suffix}: строк ${rows.length}`, ok: rows.length > 0 });
 }
 export function reportResults(title) {

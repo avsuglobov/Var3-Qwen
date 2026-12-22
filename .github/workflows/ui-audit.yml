@@ -1,8 +1,8 @@
 # UI-аудит (Промпт 3.1, Этап 3 — Шаг 1/2): визуальный аудит-стенд audit:screens.
 #  — pull_request в main при изменении UI-файлов: быстрый прогон только фазы p1 + пост-обработка;
-#  — workflow_dispatch (выбор p1 / full): ручной прогон (быстрый или полный npm run audit:screens);
+#  — workflow_dispatch (выбор p1 / full): ручной прогон (быстрый или полный p1a..p5);
 #  — артефакты: findings.md, coverage.md, manifest.csv, audit-index.pdf; сводка findings.md —
-#    в $GITHUB_STEP_SUMMARY.
+#    в $GITHUB_STEP_SUMMARY. Фазы full — отдельные шаги с таймаутами и checkpoint-манифестами.
 name: UI-аудит
 
 on:
@@ -76,7 +76,7 @@ jobs:
         working-directory: web
         run: npx playwright install --with-deps chromium
 
-      - name: Production-сборка (нужна p1-режиму; full пересобирает сам через npm run audit:screens)
+      - name: Production-сборка (быстрый режим)
         if: env.AUDIT_MODE == 'p1'
         working-directory: web
         run: npm run build
@@ -88,10 +88,107 @@ jobs:
           node scripts/audit-phases.mjs --phase=p1
           python3 scripts/audit-post.py
 
-      - name: Полный прогон — npm run audit:screens (build + p1a..p5 + post)
+      - name: Полный прогон — сборка
         if: env.AUDIT_MODE == 'full'
         working-directory: web
-        run: npm run audit:screens
+        timeout-minutes: 20
+        run: npm run build
+
+      - name: Полный прогон — P1a
+        id: audit_p1a
+        if: env.AUDIT_MODE == 'full'
+        working-directory: web
+        timeout-minutes: 20
+        run: node scripts/audit-phases.mjs p1a
+
+      - name: Checkpoint аудита — P1a
+        if: ${{ always() && env.AUDIT_MODE == 'full' && steps.audit_p1a.outcome != 'skipped' }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: ui-audit-${{ github.run_id }}-${{ github.run_attempt }}-p1a
+          if-no-files-found: ignore
+          path: audit-output/state/manifest-p1a.json
+
+      - name: Полный прогон — P1b
+        id: audit_p1b
+        if: env.AUDIT_MODE == 'full'
+        working-directory: web
+        timeout-minutes: 20
+        run: node scripts/audit-phases.mjs p1b
+
+      - name: Checkpoint аудита — P1b
+        if: ${{ always() && env.AUDIT_MODE == 'full' && steps.audit_p1b.outcome != 'skipped' }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: ui-audit-${{ github.run_id }}-${{ github.run_attempt }}-p1b
+          if-no-files-found: ignore
+          path: audit-output/state/manifest-p1b.json
+
+      - name: Полный прогон — P2
+        id: audit_p2
+        if: env.AUDIT_MODE == 'full'
+        working-directory: web
+        timeout-minutes: 20
+        run: node scripts/audit-phases.mjs p2
+
+      - name: Checkpoint аудита — P2
+        if: ${{ always() && env.AUDIT_MODE == 'full' && steps.audit_p2.outcome != 'skipped' }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: ui-audit-${{ github.run_id }}-${{ github.run_attempt }}-p2
+          if-no-files-found: ignore
+          path: audit-output/state/manifest-p2.json
+
+      - name: Полный прогон — P3
+        id: audit_p3
+        if: env.AUDIT_MODE == 'full'
+        working-directory: web
+        timeout-minutes: 20
+        run: node scripts/audit-phases.mjs p3
+
+      - name: Checkpoint аудита — P3
+        if: ${{ always() && env.AUDIT_MODE == 'full' && steps.audit_p3.outcome != 'skipped' }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: ui-audit-${{ github.run_id }}-${{ github.run_attempt }}-p3
+          if-no-files-found: ignore
+          path: audit-output/state/manifest-p3.json
+
+      - name: Полный прогон — P4
+        id: audit_p4
+        if: env.AUDIT_MODE == 'full'
+        working-directory: web
+        timeout-minutes: 20
+        run: node scripts/audit-phases.mjs p4
+
+      - name: Checkpoint аудита — P4
+        if: ${{ always() && env.AUDIT_MODE == 'full' && steps.audit_p4.outcome != 'skipped' }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: ui-audit-${{ github.run_id }}-${{ github.run_attempt }}-p4
+          if-no-files-found: ignore
+          path: audit-output/state/manifest-p4.json
+
+      - name: Полный прогон — P5
+        id: audit_p5
+        if: env.AUDIT_MODE == 'full'
+        working-directory: web
+        timeout-minutes: 20
+        run: node scripts/audit-phases.mjs p5
+
+      - name: Checkpoint аудита — P5
+        if: ${{ always() && env.AUDIT_MODE == 'full' && steps.audit_p5.outcome != 'skipped' }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: ui-audit-${{ github.run_id }}-${{ github.run_attempt }}-p5
+          if-no-files-found: ignore
+          path: audit-output/state/manifest-p5.json
+
+      - name: Полный прогон — постобработка
+        if: ${{ always() && env.AUDIT_MODE == 'full' && (steps.audit_p1a.outcome != 'skipped' || steps.audit_p1b.outcome != 'skipped' || steps.audit_p2.outcome != 'skipped' || steps.audit_p3.outcome != 'skipped' || steps.audit_p4.outcome != 'skipped' || steps.audit_p5.outcome != 'skipped') }}
+        working-directory: web
+        timeout-minutes: 20
+        run: python3 scripts/audit-post.py
 
       - name: Сводка findings.md в Step Summary
         if: always()
@@ -117,3 +214,4 @@ jobs:
             audit-output/coverage.md
             audit-output/manifest.csv
             audit-output/audit-index.pdf
+            audit-output/state/manifest-*.json
