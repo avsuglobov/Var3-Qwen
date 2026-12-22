@@ -139,11 +139,15 @@ describe("W-3.1 API route guard inventory", () => {
     expect(source).toContain('if (!workspace || slug === "default") return slugNotFound();');
   });
 
-  it("keeps the legacy Avito path disabled and Workspace creation unavailable", () => {
+  it("keeps the legacy Avito path disabled and requires atomic Tenant-scoped Workspace provisioning", () => {
     const avito = sourceOf(path.join(apiRoot, "webhooks/avito/[workspaceId]/route.ts"));
     expect(avito).toContain("status: 404");
+
     const workspaces = sourceOf(path.join(apiRoot, "workspaces/route.ts"));
-    expect(workspaces).toContain("tenant_provisioning_unavailable");
-    expect(workspaces).toContain("}, { status: 409 });");
+    expect(workspaces).toContain('guardTenantApi(req, "admin")');
+    expect(workspaces).toContain("provisionTenantWorkspace({");
+    expect(workspaces).toContain("tenantId");
+    expect(workspaces).toContain("{ status: 201 }");
+    expect(workspaces).not.toContain("tenant_provisioning_unavailable");
   });
 });
