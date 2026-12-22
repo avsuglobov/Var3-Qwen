@@ -369,7 +369,10 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
   });
 
   it("5. W-3.1 additive Tenant control-plane schema exists without auto-assigning legacy Workspaces", async () => {
-    const pg = store.driver as unknown as {
+    // Earlier reliability tests may close and replace the singleton's PostgreSQL pool.
+    // Resolve the active store at assertion time rather than reusing the beforeAll handle.
+    const activeStore = (await import("@/lib/server/store")).getServerStore();
+    const pg = activeStore.driver as unknown as {
       query(sql: string, values?: unknown[]): Promise<{ rows: Record<string, unknown>[] }>;
     };
     const tables = await pg.query(
