@@ -12,7 +12,7 @@ type Ctx = { params: Promise<{ id: string }> };
  * админа). DELETE — удаление учётной записи: нельзя удалить себя и последнего администратора.
  */
 export async function PATCH(req: Request, ctx: Ctx) {
-  const denied = await guardPlatformOperatorApi(req, "admin");
+  const denied = await guardPlatformOperatorApi(req);
   if (denied) return denied;
   try {
     const { id } = await ctx.params;
@@ -60,7 +60,7 @@ export async function PATCH(req: Request, ctx: Ctx) {
 }
 
 export async function DELETE(req: Request, ctx: Ctx) {
-  const denied = await guardPlatformOperatorApi(req, "admin");
+  const denied = await guardPlatformOperatorApi(req);
   if (denied) return denied;
   try {
     const { id } = await ctx.params;
