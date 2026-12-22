@@ -3,7 +3,6 @@ import { ApiError } from "@/lib/api/types";
 import { STATUS_BY_CODE } from "@/lib/server/store";
 import { readAuthBlock, writeAuthBlock } from "@/lib/server/secrets";
 import type { ApiKeyEntry, AuditEntry } from "@/lib/integrations/types";
-import type { TenantRequestContext } from "@/lib/server/tenant-context";
 import { firstWorkspaceOfUser, membershipRoleCached } from "@/lib/server/workspaces";
 import { DEFAULT_WORKSPACE_ID, enterWorkspaceContext } from "@/lib/server/workspaces/context";
 
