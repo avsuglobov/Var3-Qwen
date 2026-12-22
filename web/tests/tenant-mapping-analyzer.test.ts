@@ -79,7 +79,11 @@ describe("tenant mapping analyzer", () => {
 
   it("reports default workspace for review without record-level movement", () => {
     const out = run([ws("default", { isDefault: true, activity: { activeUsers: 2, recordCounts: { leads: 10 } } })]);
-    expect(out.defaults).toContain("PENDING_REVIEW_BUSINESS_CANDIDATE");
+    expect(out.defaults).toContain("PENDING_REVIEW");
+    expect(out.defaults).toContain("NONE — ownership-based owner review");
+    expect(out.defaults).not.toContain(">=10");
+    expect(out.defaults).not.toContain(">=1 succeeded payment");
+    expect(out.defaults).not.toContain(">=2 active users");
     expect(out.mapping).toContain("DEFAULT_REVIEW");
   });
 

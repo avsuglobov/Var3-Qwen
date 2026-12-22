@@ -215,10 +215,11 @@ function analyze(workspaces, inputDigest, referenceTime) {
       const businessCounts=Object.values(a.recordCounts??{}).reduce((n,v)=>n+(Number(v)||0),0);
       const active=Number(a.activeUsers)||0, payments=Number(a.succeededPayments)||0, integrations=Number(a.activeProductionIntegrations)||0;
       const recent=ageMonths<=6;
-      const hasBusiness=payments>0||integrations>0||active>=2||recent||businessCounts>=10;
-      defaultRows.push({category:"default-workspace",counts:businessCounts,threshold:"proposal: >=10 records OR >=1 succeeded payment OR >=2 active users; recent activity window 3-6 months",
-        evidence_status:"OBSERVED_INPUTS_ONLY",proposed_disposition:hasBusiness?"PENDING_REVIEW_BUSINESS_CANDIDATE":a.demoOrBootstrap?"COMPAT_CANDIDATE":a.empty&&ageMonths>12?"ARCHIVE_CANDIDATE":"PENDING_REVIEW",
-        review_reason:"No record-level automatic movement; verify business-data threshold and mixed content. Active integrations: "+integrations+"; payments: "+payments+"; active users: "+active+"; recent activity: "+recent});
+      // Inventory metrics are descriptive only. They never decide ownership, Tenant assignment,
+      // compatibility classification, archival, or grouping. Owner approval is always required.
+      defaultRows.push({category:"default-workspace",counts:businessCounts,threshold:"NONE — ownership-based owner review; metrics are descriptive only",
+        evidence_status:"OBSERVED_INPUTS_ONLY",proposed_disposition:"PENDING_REVIEW",
+        review_reason:"No record-level automatic movement or numeric classification. Establish actual data owner, legal/business entity or contract, payer relationship, and access-control responsibility. Inventory only — integrations: "+integrations+"; payments: "+payments+"; active users: "+active+"; recent activity: "+recent});
     }
   }
   const pendingRows = review.map((r)=>({case_id:r.case_id,workspace_ids:r.workspace_ids,conflict_class:r.conflict_class,
@@ -247,7 +248,7 @@ async function main() {
     workspace_inventory:csv(["workspace_id","source_type","display_name","created_at","member_count","record_counts","source_digest"],result.workspaceRows),
     tenant_mapping_proposal:csv(["workspace_id","proposed_group_key","proposed_tenant_kind","decision_status","evidence_ids","confidence","review_reason","owner_approval_status"],result.mappingRows),
     identity_evidence:csv(["evidence_id","signal_id","workspace_ids","normalized_result","source_digest","redacted_explanation"],result.evidenceRows),
-    default_workspace_analysis:csv(["category","counts","threshold","evidence_status","proposed_disposition","review_reason"],result.defaultRows),
+    default_workspace_analysis:csv(["category","counts","decision_basis","evidence_status","proposed_disposition","review_reason"],result.defaultRows),
     pending_review:csv(["case_id","workspace_ids","conflict_class","redacted_evidence_summary","required_owner_decision"],result.pendingRows),
     migration_summary:csv(["source_workspace_count","proposed_grouped_workspace_count","pending_review_workspace_count","pending_review_case_count","orphan_count","conflict_count","input_sha256","analyzer_version","owner_approval_status"],summary)
   };
