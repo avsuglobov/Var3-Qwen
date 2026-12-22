@@ -14,7 +14,7 @@ import { GET as usersListRoute, POST as usersCreateRoute } from "@/app/api/auth/
 import { PATCH as userPatchRoute, DELETE as userDeleteRoute } from "@/app/api/auth/users/[id]/route";
 import { SESSION_COOKIE, SESSION_TTL_MS, createSession, guardApi, hashSecret, newSalt, validateLogin, validatePassword, verifySecret } from "@/lib/server/auth";
 import { readAuthBlock, writeAuthBlock } from "@/lib/server/secrets";
-import { resolveRuntimeTenantRequestContext } from "@/lib/server/tenant-context-store";
+import { resolveRuntimeTenantRequestContext, hasRuntimePlatformOperatorGrant } from "@/lib/server/tenant-context-store";
 import { workspaceContext } from "@/lib/server/workspaces/context";
 
 /** Legacy auth unit tests use a deterministic Tenant-store fixture; production uses PostgreSQL. */
@@ -44,6 +44,7 @@ let dataDir: string;
 beforeEach(() => {
   dataDir = mkdtempSync(path.join(os.tmpdir(), "aiws-auth-"));
   process.env.AIWS_DATA_DIR = dataDir;
+  vi.mocked(hasRuntimePlatformOperatorGrant).mockResolvedValue(false);
 });
 afterEach(() => {
   rmSync(dataDir, { recursive: true, force: true });
@@ -81,6 +82,8 @@ const del = (url: string, cookie: string): Request =>
 
 /** Создаёт админа + пользователя с заданной ролью; возвращает куки обоих входов. */
 async function seedUsers(): Promise<{ admin: string; other: string; otherId: string }> {
+  // Global account provisioning is platform-operator-only; Tenant Admin is not sufficient.
+  vi.mocked(hasRuntimePlatformOperatorGrant).mockResolvedValue(true);
   const boot = await bootstrapRoute(post("/api/auth/bootstrap", { login: "admin", password: "Password123", password2: "Password123" }));
   expect(boot.status).toBe(200);
   const create = await usersCreateRoute(post("/api/auth/users", { login: "viewer1", password: "Password123", password2: "Password123", role: "viewer" }, cookieOf(boot)));
@@ -129,6 +132,24 @@ describe("W-3.1 tenant isolation and role authority", () => {
     });
     expect(await guardApi(get("/api/leads", cookie))).toBeNull();
     expect(workspaceContext()?.role).toBe("viewer");
+  });
+
+  it("denies global user administration to a Tenant Admin without an independent platform-operator grant", async () => {
+    const boot = await bootstrapRoute(post("/api/auth/bootstrap", {
+      login: "tenant-admin",
+      password: "Password123",
+      password2: "Password123"
+    }));
+    const cookie = cookieOf(boot);
+    vi.mocked(hasRuntimePlatformOperatorGrant).mockResolvedValue(false);
+
+    expect((await usersListRoute(get("/api/auth/users", cookie))).status).toBe(403);
+    expect((await usersCreateRoute(post("/api/auth/users", {
+      login: "cross-tenant-user",
+      password: "Password123",
+      password2: "Password123",
+      role: "viewer"
+    }, cookie))).status).toBe(403);
   });
 
   it("does not expose password hashes, salts, or backup-code hashes from user APIs", async () => {
