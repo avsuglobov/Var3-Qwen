@@ -349,8 +349,21 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
       const invoices = await api2().invoices.list();
       expect(invoices.map((i) => i.id)).toContain("inv-9001");
 
-      // Дефект №2: payTokenOf в ws-контексте (registerPublicRoute пишет в workspace_kv
-      // workspace 'default') больше не отклоняется FK → не 500.
+      // Public resource access is intentionally gated by an approved, active Tenant mapping.
+      // Seed only this isolated integration-test fixture; no runtime or production mapping is created.
+      const pg = fresh.driver as unknown as { query(s: string, v?: unknown[]): Promise<unknown> };
+      const testTenantId = "00000000-0000-4000-8000-000000000031";
+      await pg.query(
+        "INSERT INTO saas_tenants (id, name, status) VALUES ($1, $2, 'active') ON CONFLICT (id) DO NOTHING",
+        [testTenantId, "Public route integration test"]
+      );
+      await pg.query(
+        "INSERT INTO saas_tenant_workspaces (workspace_id, tenant_id, mapping_state, approved_at, approved_by) VALUES ($1, $2, 'approved', now(), $3) ON CONFLICT (workspace_id) DO UPDATE SET tenant_id = EXCLUDED.tenant_id, mapping_state = 'approved', approved_at = now(), approved_by = EXCLUDED.approved_by",
+        [ws.id, testTenantId, "integration-test"]
+      );
+
+      // Defect #2: payTokenOf writes its route mapping to the global default namespace,
+      // but resolution must return only the Workspace with an approved active Tenant mapping.
       const { payTokenOf } = await import("@/lib/server/billing");
       const token = await payTokenOf("inv-9001");
       expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/);
