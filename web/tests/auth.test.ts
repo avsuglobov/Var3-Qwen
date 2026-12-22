@@ -90,6 +90,23 @@ async function seedUsers(): Promise<{ admin: string; other: string; otherId: str
 }
 
 describe("W-3.1 tenant isolation and role authority", () => {
+  it("allows Tenant Admin to switch to an approved Tenant Workspace without a legacy workspace_members row", async () => {
+    const boot = await bootstrapRoute(post("/api/auth/bootstrap", { login: "admin", password: "Password123", password2: "Password123" }));
+    const cookie = cookieOf(boot);
+    const userId = readAuthBlock()!.users[0]!.id;
+    vi.mocked(resolveRuntimeTenantRequestContext).mockResolvedValueOnce({
+      userId,
+      tenantId: "00000000-0000-4000-8000-000000000001",
+      workspaceId: "ws-tenant-admin-only",
+      tenantRole: "tenant_admin",
+      workspaceRole: "admin"
+    });
+    const switched = await workspaceSwitchRoute(post("/api/workspaces/switch", { workspaceId: "ws-tenant-admin-only" }, cookie));
+    expect(switched.status).toBe(200);
+    expect((await switched.json()).activeWorkspaceId).toBe("ws-tenant-admin-only");
+    expect(readAuthBlock()?.sessions.find((session) => session.token === cookie.split("=")[1])?.workspaceId).toBe("ws-tenant-admin-only");
+  });
+
   it("denies a logged-in user with no explicit Workspace instead of entering default", async () => {
     const boot = await bootstrapRoute(post("/api/auth/bootstrap", { login: "admin", password: "Password123", password2: "Password123" }));
     expect(boot.status).toBe(200);
