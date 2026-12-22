@@ -20,6 +20,9 @@ import { POST as claimPost } from "@/app/api/billing/claim/route";
 import { getServerStore } from "@/lib/server/store";
 import { enterWorkspaceContext } from "@/lib/server/workspaces/context";
 
+import { withApprovedPublicRouteFixture } from "./helpers/public-route-tenant-fixture";
+vi.mock("@/lib/server/workspaces", async (importOriginal) => withApprovedPublicRouteFixture(importOriginal));
+
 const BILLING_TEST_WORKSPACE = "ws-billing-test";
 const BILLING_TEST_TENANT = "00000000-0000-4000-8000-000000000002";
 
