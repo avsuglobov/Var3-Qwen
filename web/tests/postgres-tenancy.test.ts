@@ -911,10 +911,13 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
       await expect(resolveRuntimeTenantRequestContext(userB, wsB.id)).resolves.toBeNull();
       await expect(resolveMappedTenantWorkspace(wsB.id)).resolves.toBeNull();
     } finally {
+      // Drain async Workspace snapshot writes before fixture teardown closes the PG pool.
+      await flush();
       if (operatorUserId) {
         await pg.query("DELETE FROM saas_platform_operator_grants WHERE user_id = $1", [operatorUserId]);
       }
       await pg.query("DELETE FROM workspace_kv WHERE workspace_id = 'default' AND key = $1", [`aiws-route:pay:${publicRouteId}`]);
+      await pg.query("DELETE FROM saas_control_plane_audit WHERE tenant_id IN ($1, $2)", [tenantA, tenantB]);
       await pg.query("DELETE FROM saas_tenant_memberships WHERE tenant_id IN ($1, $2)", [tenantA, tenantB]);
       await pg.query("DELETE FROM saas_tenant_workspaces WHERE workspace_id IN ($1, $2)", [wsA.id, wsB.id]);
       await pg.query("DELETE FROM saas_tenants WHERE id IN ($1, $2)", [tenantA, tenantB]);
