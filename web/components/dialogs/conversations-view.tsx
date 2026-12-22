@@ -20,6 +20,7 @@ import {
   filterInboxNeedHuman,
   filterInboxUnanswered,
   filterUnifiedInbox,
+  resolveSelectedInboxItem,
   INBOX_RESPONDER_LABELS,
   INBOX_SOURCE_LABELS,
   INBOX_SOURCES,
@@ -31,6 +32,7 @@ import {
 } from "@/lib/selectors/unified-inbox";
 import type { Channel, Conversation } from "@/lib/schemas";
 import { cn } from "@/lib/utils";
+import { isAuthReadOnly } from "@/lib/selectors/auth-ui";
 
 /**
  * Раздел «Диалоги» (этап 3, группа 2; R5, пункт 5): единый список поверх существующих
@@ -45,7 +47,7 @@ import { cn } from "@/lib/utils";
  */
 export function ConversationsView() {
   const auth = useAuthStatus();
-  const readOnly = auth.data?.user?.role === "viewer";
+  const readOnly = isAuthReadOnly({ isPending: auth.isPending, isError: auth.isError, data: auth.data });
   const conversations = useConversations();
   const channels = useChannels();
   const agents = useAgents();
@@ -89,7 +91,7 @@ export function ConversationsView() {
       : semantic === "unanswered"
         ? filterInboxUnanswered(channelStatus, { chats: conversations.data ?? [], emails: emails.data ?? [], telegram: tgMessages.data ?? [] })
         : channelStatus;
-  const selected: ConversationListItem | null = allItems.find((it) => it.key === selectedKey) ?? visible[0] ?? null;
+  const selected: ConversationListItem | null = resolveSelectedInboxItem(visible, selectedKey);
   const selectedChat: Conversation | null =
     selected?.source === "chat" ? (conversations.data ?? []).find((c) => c.id === selected.id) ?? null : null;
   const selectedEmail = selected?.source === "mail" ? (emails.data ?? []).find((e) => e.id === selected.id) ?? null : null;
@@ -225,9 +227,9 @@ export function ConversationsView() {
                 </div>
               </div>
             ) : selectedEmail ? (
-              <MailDetail key={selectedEmail.id} email={selectedEmail} onBack={() => setPane("list")} />
+              <MailDetail key={selectedEmail.id} email={selectedEmail} onBack={() => setPane("list")} readOnly={readOnly} />
             ) : selectedTg ? (
-              <TelegramDetail key={selectedTg.id} message={selectedTg} onBack={() => setPane("list")} />
+              <TelegramDetail key={selectedTg.id} message={selectedTg} onBack={() => setPane("list")} readOnly={readOnly} />
             ) : selected?.source === "mail" ? (
               <MailDetailEmpty />
             ) : selected?.source === "telegram" ? (

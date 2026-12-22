@@ -5,7 +5,7 @@ import { formatLocalHM } from "@/lib/clock";
 import { ChannelGlyph } from "@/components/agents/channel-icon";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { CRM_SORTS, type TableSort } from "@/lib/selectors/crm";
+import { CRM_SORTS, crmTableEmptyMessage, type TableSort } from "@/lib/selectors/crm";
 import type { Agent, Channel, Lead, Stage } from "@/lib/schemas";
 import { cn } from "@/lib/utils";
 
@@ -15,6 +15,7 @@ import { cn } from "@/lib/utils";
  */
 export function CrmTable({
   leads,
+  totalCount,
   stages,
   channels,
   agents,
@@ -25,6 +26,8 @@ export function CrmTable({
   onSelect
 }: {
   leads: readonly Lead[];
+  /** Количество лидов в текущей воронке до применения фильтра стадии. */
+  totalCount: number;
   stages: readonly Stage[];
   channels: Record<string, Channel>;
   agents: readonly Agent[];
@@ -79,7 +82,7 @@ export function CrmTable({
             {leads.length === 0 ? (
               <tr>
                 <td colSpan={6} className="px-3 py-6 text-center text-muted-foreground" data-testid="crm-table-empty">
-                  Пока пусто. Создайте лид кнопкой «Создать лид» или выберите другую стадию
+                  {crmTableEmptyMessage(totalCount, filter)}
                 </td>
               </tr>
             ) : (
