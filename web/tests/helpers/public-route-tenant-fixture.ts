@@ -19,7 +19,20 @@ export async function withApprovedPublicRouteFixture<T extends object>(importOri
         import("@/lib/server/store"),
         import("@/lib/server/workspaces/context")
       ]);
-      const raw = runWithoutWorkspace(() => getServerStore().driver.getItem(`aiws-route:${kind}:${routeId}`));
+      const driver = getServerStore().driver;
+      let raw: unknown;
+      if (driver.name === "postgres") {
+        const pg = driver as typeof driver & {
+          query(text: string, values?: unknown[]): Promise<{ rows: Record<string, unknown>[] }>;
+        };
+        const result = await pg.query(
+          "SELECT value #>> '{}' AS workspace_id FROM workspace_kv WHERE workspace_id = 'default' AND key = $1 LIMIT 1",
+          [`aiws-route:${kind}:${routeId}`]
+        );
+        raw = result.rows[0]?.workspace_id;
+      } else {
+        raw = runWithoutWorkspace(() => driver.getItem(`aiws-route:${kind}:${routeId}`));
+      }
       if (typeof raw !== "string" || raw === "default" || !/^[A-Za-z0-9-]{1,64}$/.test(raw)) return null;
       return raw;
     }
