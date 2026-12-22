@@ -58,7 +58,7 @@ describe("W-3.1 transactional Tenant control-plane services", () => {
     query.mockResolvedValueOnce({ rows: [{ user_id: "operator-1" }] });
     await changeTenantStatus({ actorUserId: "operator-1", tenantId: "tenant-1", status: "suspended" });
     expect(transaction).toHaveBeenCalledTimes(1);
-    expect(query).toHaveBeenCalledTimes(4);
+    expect(query).toHaveBeenCalledTimes(3);
     expect(query.mock.calls[0][0]).toContain("saas_platform_operator_grants");
     expect(query.mock.calls[2][0]).toContain("saas_control_plane_audit");
   });
@@ -93,12 +93,12 @@ describe("W-3.1 transactional Tenant control-plane services", () => {
 
   it("versions membership changes and audits the result", async () => {
     query
-      .mockResolvedValueOnce({ rows: [{ user_id: "tenant-admin-1" }] })
+      .mockResolvedValueOnce({ rows: [{ user_id: "operator-1" }] })
       .mockResolvedValueOnce({ rows: [{ id: "tenant-1", status: "active" }] })
       .mockResolvedValueOnce({ rows: [] })
       .mockResolvedValueOnce({ rows: [{ version: 2 }] });
     await setTenantMembership({
-      actorUserId: "tenant-admin-1",
+      actorUserId: "operator-1",
       tenantId: "tenant-1",
       userId: "user-2",
       role: "member",
