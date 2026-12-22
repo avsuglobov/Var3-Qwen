@@ -57,6 +57,13 @@ export function enterWorkspaceContext(workspaceId: string, user?: { userId: stri
   als.enterWith({ workspaceId, userId: user?.userId ?? null, role: user?.role ?? null, ...(user?.tenantId ? { tenantId: user.tenantId } : {}), ...(user?.tenantRole ? { tenantRole: user.tenantRole } : {}) });
 }
 
+/** Update the same ALS store after an awaited authorization lookup. */
+export function updateWorkspaceContext(patch: Partial<WorkspaceRequestContext>): void {
+  const current = als.getStore();
+  if (!current) throw new Error("Workspace request context was not initialized");
+  Object.assign(current, patch);
+}
+
 /** Выполнить fn вне workspace-контекста (глобальные операции: реестр workspace, аудит). */
 export function runWithoutWorkspace<T>(fn: () => T): T {
   return als.run(undefined as unknown as WorkspaceRequestContext, fn);
