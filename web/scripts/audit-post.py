@@ -42,7 +42,11 @@ def fmt(v, limit=6):
     return " ;; ".join(str(x) for x in v[:limit]) + (" …" if len(v) > limit else "")
 
 def sev(r):
+    axe_errors = [a for a in (r.get("axe") or []) if a.get("id") == "axe-error"]
     axe = [a for a in (r.get("axe") or []) if a.get("id") != "axe-error"]
+    # Ошибка сканера — не чистый результат: она должна оставаться видимой в отчёте.
+    if axe_errors:
+        return "важно"
     if [a for a in axe if a.get("impact") in ("critical", "serious")] or r.get("h1") != 1 or r.get("console"):
         return "критично"
     if r.get("failed") or r.get("noName") or r.get("overflow") or [a for a in axe if a.get("impact") == "moderate"] or r.get("imgNoAlt"):
