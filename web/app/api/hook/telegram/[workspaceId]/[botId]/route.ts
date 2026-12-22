@@ -1,7 +1,8 @@
 import { handleTelegramUpdate, prepareTelegramIngestCtx, telegramSecretMatches, telegramUpdateErrorText } from "@/lib/server/telegram/handle";
 import type { TgUpdate } from "@/lib/server/telegram/api";
 import { readTelegramBlock } from "@/lib/server/secrets";
-import { DEFAULT_WORKSPACE_ID, runWithWorkspace } from "@/lib/server/workspaces/context";
+import { runWithWorkspace } from "@/lib/server/workspaces/context";
+import { resolveMappedTenantWorkspace } from "@/lib/server/workspaces";
 
 type Ctx = { params: Promise<{ workspaceId: string; botId: string }> };
 
@@ -28,8 +29,9 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
   if (!/^(default|[A-Za-z0-9-]{1,64})$/.test(workspaceId) || !/^[A-Za-z0-9-]{1,60}$/.test(botId)) {
     return Response.json({ code: "not_found", message: "Некорректный workspace или бот в адресе вебхука" }, { status: 404 });
   }
-  const run = (): Promise<Response> => handleTelegramWebhook(req, botId);
-  return workspaceId === DEFAULT_WORKSPACE_ID ? run() : runWithWorkspace(workspaceId, run);
+  const mappedWorkspaceId = await resolveMappedTenantWorkspace(workspaceId);
+  if (!mappedWorkspaceId) return Response.json({ code: "not_found", message: "Workspace не привязан к активной Tenant" }, { status: 404 });
+  return runWithWorkspace(mappedWorkspaceId, () => handleTelegramWebhook(req, botId));
 }
 
 async function handleTelegramWebhook(req: Request, botId: string): Promise<Response> {
