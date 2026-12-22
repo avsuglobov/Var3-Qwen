@@ -1,5 +1,5 @@
 import { ApiError } from "@/lib/api/types";
-import { guardTenantApi, newBackupCodeEntries, generateBackupCodes, sessionContextOf, verifySecret } from "@/lib/server/auth";
+import { guardSessionApi, newBackupCodeEntries, generateBackupCodes, sessionContextOf, verifySecret } from "@/lib/server/auth";
 import { errorResponse, readJsonBody } from "@/lib/server/store";
 import { readAuthBlock, writeAuthBlock } from "@/lib/server/secrets";
 import { generateTotpSecret, totpUri, verifyTotp } from "@/lib/server/totp";
@@ -18,7 +18,7 @@ import { logAudit } from "@/lib/server/audit-log";
 
 /** GET /api/auth/totp — статус 2FA своей учётной записи. */
 export async function GET(req: Request) {
-  const denied = await guardTenantApi(req);
+  const denied = await guardSessionApi(req);
   if (denied) return denied;
   const ctx = sessionContextOf(req);
   if (!ctx) return Response.json({ enabled: false });
