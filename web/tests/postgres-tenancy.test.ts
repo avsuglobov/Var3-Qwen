@@ -476,7 +476,9 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
 
     const { listRuntimeTenantWorkspaces, resolveRuntimeTenantRequestContext } =
       await import("@/lib/server/tenant-context-store");
-    const { resolveMappedTenantWorkspace } = await import("@/lib/server/workspaces");
+    const { resolveMappedTenantWorkspace, publicRouteWorkspace, registerPublicRoute } =
+      await import("@/lib/server/workspaces");
+    const publicRouteId = `w3-negative-public-${suffix}`;
 
     await expect(resolveMappedTenantWorkspace("default")).resolves.toBeNull();
     await expect(resolveMappedTenantWorkspace(ws.id)).resolves.toBe(ws.id);
@@ -753,6 +755,8 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
       await expect(resolveRuntimeTenantRequestContext(userA, wsB.id)).resolves.toBeNull();
       await expect(resolveRuntimeTenantRequestContext(userB, wsA.id)).resolves.toBeNull();
       await expect(resolveRuntimeTenantRequestContext(userA, "default")).resolves.toBeNull();
+      await registerPublicRoute("pay", publicRouteId, wsB.id);
+      await expect(publicRouteWorkspace("pay", publicRouteId)).resolves.toBe(wsB.id);
 
       // Exercise the real cookie guard against PostgreSQL, not a mocked resolver.
       const created = createUser(
@@ -827,6 +831,7 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
       );
       await expect(resolveRuntimeTenantRequestContext(userB, wsB.id)).resolves.toBeNull();
       await expect(resolveMappedTenantWorkspace(wsB.id)).resolves.toBeNull();
+      await expect(publicRouteWorkspace("pay", publicRouteId)).resolves.toBeNull();
       await pg.query(
         "UPDATE saas_tenant_workspaces SET mapping_state = 'approved', approved_at = now(), approved_by = 'integration-test' WHERE workspace_id = $1",
         [wsB.id]
@@ -838,6 +843,7 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
       if (operatorUserId) {
         await pg.query("DELETE FROM saas_platform_operator_grants WHERE user_id = $1", [operatorUserId]);
       }
+      await pg.query("DELETE FROM workspace_kv WHERE workspace_id = 'default' AND key = $1", [`aiws-route:pay:${publicRouteId}`]);
       await pg.query("DELETE FROM saas_tenant_memberships WHERE tenant_id IN ($1, $2)", [tenantA, tenantB]);
       await pg.query("DELETE FROM saas_tenant_workspaces WHERE workspace_id IN ($1, $2)", [wsA.id, wsB.id]);
       await pg.query("DELETE FROM saas_tenants WHERE id IN ($1, $2)", [tenantA, tenantB]);
