@@ -174,9 +174,9 @@ export function IntegrationsView({ initialTab }: { initialTab?: IntegrationsTab 
           у вкладок «Настроек»; на узкой ширине — горизонтальный скролл. Активная вкладка
           сохраняется в URL (?tab=) — прямые ссылки работают. */}
       <nav data-testid="integrations-tabs" aria-label="Группы интеграций" className="min-w-0 border-b border-border">
-        <ul className="flex items-center gap-1 overflow-x-auto">
+        <ul className="flex w-full min-w-0 max-w-full items-center gap-1 overflow-x-auto">
           {INTEGRATIONS_TABS.map((t) => (
-            <li key={t.id}>
+            <li key={t.id} className="shrink-0">
               <button
                 type="button"
                 aria-pressed={tab === t.id}
