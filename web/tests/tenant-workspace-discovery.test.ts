@@ -6,7 +6,7 @@ const { query, whenReady } = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/server/store", () => ({
-  getServerStore: () => ({ driver: { name: "postgres", query, whenReady } })
+  getServerStore: vi.fn(() => ({ driver: { name: "postgres", query, whenReady } }))
 }));
 
 import { listRuntimeTenantWorkspaces } from "@/lib/server/tenant-context-store";
