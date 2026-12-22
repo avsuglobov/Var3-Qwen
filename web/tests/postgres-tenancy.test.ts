@@ -369,6 +369,10 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
       expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/);
       const { publicRouteWorkspace } = await import("@/lib/server/workspaces");
       await expect(publicRouteWorkspace("pay", token!)).resolves.toBe(ws.id);
+
+      // Do not leak the explicit approved test mapping into the following no-auto-assignment test.
+      await pg.query("DELETE FROM saas_tenant_workspaces WHERE workspace_id = $1 AND tenant_id = $2", [ws.id, testTenantId]);
+      await pg.query("DELETE FROM saas_tenants WHERE id = $1", [testTenantId]);
     });
 
     // Дефект №3: поиск «тарифы» находит статью («тарифов») из search_docs PostgreSQL —
