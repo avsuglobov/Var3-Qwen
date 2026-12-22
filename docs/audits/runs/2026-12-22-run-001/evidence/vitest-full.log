@@ -1,0 +1,289 @@
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - ESM syntax in a file loaded as CommonJS (vitest.config.ts:1:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+
+ RUN  v5.1.1 /home/z/my-project/work/repo/web
+
+ ❯ tests/tac-keys.test.ts (14 tests | 1 failed) 48ms
+   ✓ W-2.1.1c TAC keyring loader (13)
+     ✓ loads one key into process memory and exposes metadata without secret material 5ms
+     ✓ rejects a missing keyring and clears previously loaded key material 2ms
+     ✓ rejects malformed JSON without leaking file contents or key material 1ms
+     ✓ rejects unsafe permissions, wrong owner and non-regular files 2ms
+     ✓ rejects symlinks and files with more than one hard link 1ms
+     ✓ rejects key IDs from another environment and invalid month values 1ms
+     ✓ rejects duplicate IDs, more than two records and malformed record shapes 1ms
+     ✓ rejects short, oversized, malformed and non-hex key material 1ms
+     ✓ rejects TTL outside the SQL contract and non-integer TTL values 2ms
+     ✓ supports two independently usable keys during the rotation window 2ms
+     ✓ signs payload with HMAC-SHA256 and does not expose key material in the result 3ms
+     ✓ fails closed when startup configuration is absent or invalid 1ms
+     ✓ rejects oversized files before parsing 1ms
+   ❯ W-2.1.1c PostgreSQL HMAC byte-parity (1)
+     × matches PostgreSQL pgcrypto for the fn_actor_establish canonical UTF-8 payload 23ms
+ ✓ tests/auth.test.ts (11 tests) 5182ms
+   ✓ защита API (этап 18) (11)
+     ✓ миграция: PIN-блок этапов 15–17 — вход по PIN открывает API, bootstrap с PIN создаёт админа и отключает PIN 383ms
+     ✓ неверный пароль — 401 с задержкой; 5 неудач — lockout на 15 минут, верный пароль тоже отклоняется 4231ms
+ ✓ tests/ai-production.test.ts (20 tests) 2956ms
+   ✓ fallback: автоматический переход на резервного провайдера (503) (3)
+     ✓ основной отвечает 503 трижды (ретраи), вызов уходит в резерв и возвращает ответ 1215ms
+     ✓ без настроенного резерва ошибка основного возвращается честно 1206ms
+   ✓ трассировка: изоляция между workspaceId и доступ admin (2)
+     ✓ ротация: хранятся не более 200 последних записей 308ms
+ ✓ tests/security.test.ts (8 tests) 2011ms
+   ✓ 2FA: setup/enable/disable (этап 29) (3)
+     ✓ setup выдаёт секрет и URI, enable подтверждает кодом, disable требует код 359ms
+     ✓ login: без 2FA-кода — 401 totpRequired, с верным кодом — ok, с неверным — 401 694ms
+     ✓ replay-защита: код использованного шага повторно не принимается; код следующего шага — да; disable стирает шаг 697ms
+ ✓ tests/api-routes.test.ts (32 tests) 1612ms
+   ✓ маршруты API против file-драйвера (16)
+     ✓ данные и панель сбоев (6)
+       ✓ debug: latencyMs реально задерживает ответ сервера 705ms
+   ✓ маршруты API против sqlite-драйвера (16)
+     ✓ данные и панель сбоев (6)
+       ✓ debug: latencyMs реально задерживает ответ сервера 706ms
+stdout | tests/security-r4a.test.ts > код установки первого администратора (R4A) > bootstrap в production-режиме требует код: без него и с неверным — 400, с верным — 200 и файл удалён
+[setup] Код установки для создания первого администратора: YYPT-3A5B
+
+ ✓ tests/security-r4a.test.ts (13 tests) 1465ms
+   ✓ резервные коды 2FA (R4A) (4)
+     ✓ вход по резервному коду открывает сессию, код гасится; второй раз — 401 1050ms
+ ✓ tests/backup-codes.test.ts (3 tests) 1247ms
+   ✓ вход по резервному коду через маршрут входа (1)
+     ✓ резервный код открывает сессию с пометкой usedBackupCode и «сгорает»; второй раз — 401 1039ms
+ ✓ tests/profile-and-billing.test.ts (23 tests) 1177ms
+ ✓ tests/telegram.test.ts (29 tests) 726ms
+   ✓ маршруты /api/telegram/* (этап 22) (6)
+     ✓ POST /api/telegram/poll: тот же тик, ошибки бота честно в результате 601ms
+ ✓ tests/user-prefs.test.ts (7 tests) 753ms
+ ✓ tests/search.test.ts (15 tests) 372ms
+   ✓ маршрут /api/search (этап 26) (3)
+     ✓ sync после мутации (debounce 150 мс): новая задача находится поиском 306ms
+stdout | tests/vk-channel.test.ts > волна 5, шаг 20: протокол вебхука (confirmation / secret / дедуп) > message_new: мгновенный «ok», сообщение уходит в диалоги в фоне; дедуп event_id не создаёт дубль
+[vk-webhook] type=message_new ingested=true
+
+stdout | tests/vk-channel.test.ts > волна 5, шаг 20: конфиг, проверка подключения и изоляция workspaceId > изоляция workspaceId: вебхук и конфиг работают в контексте своего воркспейса, default не затронут
+[vk-webhook] type=message_new ingested=true
+
+ ✓ tests/vk-channel.test.ts (14 tests) 328ms
+stdout | tests/avito-channel.test.ts > волна 5, шаг 21: вебхук — свои сообщения, дедуп, изоляция > message: мгновенный {ok:true}, запись в диалоги в фоне; дедуп value.id не создаёт дубль
+[avito-webhook] message ingested=true
+
+stdout | tests/avito-channel.test.ts > волна 5, шаг 21: вебхук — свои сообщения, дедуп, изоляция > изоляция workspaceId: вебхук и конфиг работают в контексте своего воркспейса, default не затронут
+[avito-webhook] message ingested=true
+
+ ✓ tests/avito-channel.test.ts (14 tests) 319ms
+ ✓ tests/events.test.ts (19 tests) 302ms
+ ✓ tests/agent-routing.test.ts (11 tests) 224ms
+ ✓ tests/mail.test.ts (23 tests) 219ms
+stdout | tests/security-fail-closed.test.ts > статус входа и bootstrap в production > bootstrap в production требует одноразовый код установки: без кода — 400, с кодом — первый администратор создан
+[setup] Код установки для создания первого администратора: QFJZ-9X3J
+
+stdout | tests/security-fail-closed.test.ts > bootstrap: повторный и конкурентный (доппроверка §3) > конкурентный bootstrap с ОДНИМ кодом установки: код потреблён один раз, дубля нет
+[setup] Код установки для создания первого администратора: T262-A5SW
+
+ ✓ tests/security-fail-closed.test.ts (15 tests) 223ms
+ ✓ tests/crm-gateway.test.ts (16 tests) 184ms
+ ✓ tests/api-v1.test.ts (6 tests) 194ms
+stderr | tests/postgres-reliability.test.ts
+[postgres-reliability] живой PostgreSQL недоступен (TEST_DATABASE_URL/DATABASE_URL) — live-suite пропущен и виден как skipped; юнит-тесты НЕ заменяют integration на реальной БД
+
+stderr | tests/postgres-reliability.test.ts > ошибки записи и телеметрия (закрытый TCP-порт — реальный отказ) > ошибка записи обнаруживается: flush() бросает честную ошибку, writeHealth показывает failed
+[storage:pg] стартовая загрузка PostgreSQL не выполнена (запросы данных отвечают 503 до готовности): connect ECONNREFUSED 127.0.0.1:33721
+
+stderr | tests/postgres-reliability.test.ts > ошибки записи и телеметрия (закрытый TCP-порт — реальный отказ) > ошибка записи обнаруживается: flush() бросает честную ошибку, writeHealth показывает failed
+[storage:pg] временная ошибка записи (kv default/aiws-db-v2), попытка 1: connect ECONNREFUSED 127.0.0.1:33721 [code=ECONNREFUSED] — повтор запланирован
+
+stderr | tests/postgres-reliability.test.ts > ошибки записи и телеметрия (закрытый TCP-порт — реальный отказ) > ошибка записи обнаруживается: flush() бросает честную ошибку, writeHealth показывает failed
+[storage:pg] запись не сохранена (kv default/aiws-db-v2): connect ECONNREFUSED 127.0.0.1:33721 [code=ECONNREFUSED]
+Error: connect ECONNREFUSED 127.0.0.1:33721
+    at /home/z/my-project/work/repo/web/node_modules/pg-pool/index.js:45:11
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at ensureWorkspaceRow (/home/z/my-project/work/repo/web/lib/server/storage/pg-migrations.ts:33:18)
+    at Object.run (/home/z/my-project/work/repo/web/lib/server/storage/postgres.ts:253:7)
+    at runWithRetries (/home/z/my-project/work/repo/web/lib/server/storage/postgres.ts:170:9)
+    at drain (/home/z/my-project/work/repo/web/lib/server/storage/postgres.ts:196:5)
+
+stderr | tests/postgres-reliability.test.ts > ошибки записи и телеметрия (закрытый TCP-порт — реальный отказ) > при исчерпании ретраев операция честно попадает в failed (AIWS_PG_WRITE_RETRIES=0 — повторов нет)
+[storage:pg] стартовая загрузка PostgreSQL не выполнена (запросы данных отвечают 503 до готовности): connect ECONNREFUSED 127.0.0.1:45383
+
+stderr | tests/postgres-reliability.test.ts > ошибки записи и телеметрия (закрытый TCP-порт — реальный отказ) > при исчерпании ретраев операция честно попадает в failed (AIWS_PG_WRITE_RETRIES=0 — повторов нет)
+[storage:pg] запись не сохранена (kv default/k): connect ECONNREFUSED 127.0.0.1:45383 [code=ECONNREFUSED]
+Error: connect ECONNREFUSED 127.0.0.1:45383
+    at /home/z/my-project/work/repo/web/node_modules/pg-pool/index.js:45:11
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at ensureWorkspaceRow (/home/z/my-project/work/repo/web/lib/server/storage/pg-migrations.ts:33:18)
+    at Object.run (/home/z/my-project/work/repo/web/lib/server/storage/postgres.ts:253:7)
+    at runWithRetries (/home/z/my-project/work/repo/web/lib/server/storage/postgres.ts:170:9)
+    at drain (/home/z/my-project/work/repo/web/lib/server/storage/postgres.ts:196:5)
+
+stderr | tests/postgres-reliability.test.ts > ошибки записи и телеметрия (закрытый TCP-порт — реальный отказ) > close() дожидается очереди и закрывает пул — повторный close безопасен
+[storage:pg] стартовая загрузка PostgreSQL не выполнена (запросы данных отвечают 503 до готовности): connect ECONNREFUSED 127.0.0.1:33067
+
+stderr | tests/postgres-reliability.test.ts > ошибки записи и телеметрия (закрытый TCP-порт — реальный отказ) > close() дожидается очереди и закрывает пул — повторный close безопасен
+[storage:pg] временная ошибка записи (kv default/aiws-db-v2), попытка 1: connect ECONNREFUSED 127.0.0.1:33067 [code=ECONNREFUSED] — повтор запланирован
+
+stderr | tests/postgres-reliability.test.ts > ошибки записи и телеметрия (закрытый TCP-порт — реальный отказ) > close() дожидается очереди и закрывает пул — повторный close безопасен
+[storage:pg] запись не сохранена (kv default/aiws-db-v2): connect ECONNREFUSED 127.0.0.1:33067 [code=ECONNREFUSED]
+Error: connect ECONNREFUSED 127.0.0.1:33067
+    at /home/z/my-project/work/repo/web/node_modules/pg-pool/index.js:45:11
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at ensureWorkspaceRow (/home/z/my-project/work/repo/web/lib/server/storage/pg-migrations.ts:33:18)
+    at Object.run (/home/z/my-project/work/repo/web/lib/server/storage/postgres.ts:253:7)
+    at runWithRetries (/home/z/my-project/work/repo/web/lib/server/storage/postgres.ts:170:9)
+    at drain (/home/z/my-project/work/repo/web/lib/server/storage/postgres.ts:196:5)
+
+stderr | tests/postgres-reliability.test.ts > ошибки записи и телеметрия (закрытый TCP-порт — реальный отказ) > close() дожидается очереди и закрывает пул — повторный close безопасен
+[storage:pg] close: не сохранено записей — 1 (kv default/aiws-db-v2)
+
+stderr | tests/postgres-reliability.test.ts > ошибки записи и телеметрия (закрытый TCP-порт — реальный отказ) > конкурентные записи одного ключа: зеркало хранит последнюю запись, очередь сохраняет порядок
+[storage:pg] стартовая загрузка PostgreSQL не выполнена (запросы данных отвечают 503 до готовности): connect ECONNREFUSED 127.0.0.1:32951
+
+stderr | tests/postgres-reliability.test.ts > ошибки записи и телеметрия (закрытый TCP-порт — реальный отказ) > конкурентные записи одного ключа: зеркало хранит последнюю запись, очередь сохраняет порядок
+[storage:pg] временная ошибка записи (kv default/aiws-db-v2), попытка 1: connect ECONNREFUSED 127.0.0.1:32951 [code=ECONNREFUSED] — повтор запланирован
+
+stderr | tests/postgres-reliability.test.ts > ошибки записи и телеметрия (закрытый TCP-порт — реальный отказ) > конкурентные записи одного ключа: зеркало хранит последнюю запись, очередь сохраняет порядок
+[storage:pg] запись не сохранена (kv default/aiws-db-v2): connect ECONNREFUSED 127.0.0.1:32951 [code=ECONNREFUSED]
+Error: connect ECONNREFUSED 127.0.0.1:32951
+    at /home/z/my-project/work/repo/web/node_modules/pg-pool/index.js:45:11
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at ensureWorkspaceRow (/home/z/my-project/work/repo/web/lib/server/storage/pg-migrations.ts:33:18)
+    at Object.run (/home/z/my-project/work/repo/web/lib/server/storage/postgres.ts:253:7)
+    at runWithRetries (/home/z/my-project/work/repo/web/lib/server/storage/postgres.ts:170:9)
+    at drain (/home/z/my-project/work/repo/web/lib/server/storage/postgres.ts:196:5)
+
+stderr | tests/postgres-reliability.test.ts > ошибки записи и телеметрия (закрытый TCP-порт — реальный отказ) > конкурентные записи одного ключа: зеркало хранит последнюю запись, очередь сохраняет порядок
+[storage:pg] временная ошибка записи (kv default/aiws-db-v2), попытка 1: connect ECONNREFUSED 127.0.0.1:32951 [code=ECONNREFUSED] — повтор запланирован
+
+stderr | tests/postgres-reliability.test.ts > ошибки записи и телеметрия (закрытый TCP-порт — реальный отказ) > конкурентные записи одного ключа: зеркало хранит последнюю запись, очередь сохраняет порядок
+[storage:pg] запись не сохранена (kv default/aiws-db-v2): connect ECONNREFUSED 127.0.0.1:32951 [code=ECONNREFUSED]
+Error: connect ECONNREFUSED 127.0.0.1:32951
+    at /home/z/my-project/work/repo/web/node_modules/pg-pool/index.js:45:11
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at ensureWorkspaceRow (/home/z/my-project/work/repo/web/lib/server/storage/pg-migrations.ts:33:18)
+    at Object.run (/home/z/my-project/work/repo/web/lib/server/storage/postgres.ts:253:7)
+    at runWithRetries (/home/z/my-project/work/repo/web/lib/server/storage/postgres.ts:170:9)
+    at drain (/home/z/my-project/work/repo/web/lib/server/storage/postgres.ts:196:5)
+
+stderr | tests/postgres-reliability.test.ts > ошибки записи и телеметрия (закрытый TCP-порт — реальный отказ) > конкурентные записи одного ключа: зеркало хранит последнюю запись, очередь сохраняет порядок
+[storage:pg] временная ошибка записи (kv default/aiws-db-v2), попытка 1: connect ECONNREFUSED 127.0.0.1:32951 [code=ECONNREFUSED] — повтор запланирован
+
+stderr | tests/postgres-reliability.test.ts > ошибки записи и телеметрия (закрытый TCP-порт — реальный отказ) > конкурентные записи одного ключа: зеркало хранит последнюю запись, очередь сохраняет порядок
+[storage:pg] запись не сохранена (kv default/aiws-db-v2): connect ECONNREFUSED 127.0.0.1:32951 [code=ECONNREFUSED]
+Error: connect ECONNREFUSED 127.0.0.1:32951
+    at /home/z/my-project/work/repo/web/node_modules/pg-pool/index.js:45:11
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at ensureWorkspaceRow (/home/z/my-project/work/repo/web/lib/server/storage/pg-migrations.ts:33:18)
+    at Object.run (/home/z/my-project/work/repo/web/lib/server/storage/postgres.ts:253:7)
+    at runWithRetries (/home/z/my-project/work/repo/web/lib/server/storage/postgres.ts:170:9)
+    at drain (/home/z/my-project/work/repo/web/lib/server/storage/postgres.ts:196:5)
+
+ ✓ tests/postgres-reliability.test.ts (6 tests | 1 skipped) 183ms
+ ✓ tests/integrations.test.ts (49 tests) 172ms
+ ✓ tests/web-widget.test.ts (20 tests) 171ms
+ ✓ tests/secrets-crypto.test.ts (16 tests) 184ms
+ ✓ tests/workflows.test.ts (12 tests) 169ms
+ ✓ tests/csat.test.ts (21 tests) 165ms
+ ✓ tests/rest-adapter.test.ts (16 tests) 137ms
+ ✓ tests/clock-config-store.test.ts (7 tests) 953ms
+   ✓ конфиг названия (2)
+     ✓ название продукта не хардкодится вне lib/config.ts 947ms
+ ✓ tests/production-config.test.ts (12 tests) 127ms
+stderr | unknown test
+[storage:pg] стартовая загрузка PostgreSQL не выполнена (запросы данных отвечают 503 до готовности): getaddrinfo ENOTFOUND db
+
+ ✓ tests/notifications.test.ts (14 tests) 151ms
+ ✓ tests/messenger-adapter.test.ts (16 tests) 127ms
+ ✓ tests/telegram-production.test.ts (17 tests) 126ms
+ ✓ tests/billing.test.ts (9 tests) 104ms
+ ✓ tests/notes-digest.test.ts (11 tests) 104ms
+ ✓ tests/avito-webhook-auth.test.ts (17 tests) 84ms
+ ✓ tests/multimodal-attachments.test.ts (16 tests) 85ms
+ ✓ tests/agent-web-search.test.ts (12 tests) 118ms
+ ✓ tests/stt.test.ts (16 tests) 103ms
+ ✓ tests/webhook-signature.test.ts (8 tests) 90ms
+ ✓ tests/multimodal.test.ts (9 tests) 105ms
+ ✓ tests/hooks.test.ts (6 tests) 99ms
+stderr | tests/caldav.test.ts > маршруты /api/calendar/* и серверный /api/calendar/ics (этап 24) > GET /api/calendar/ics — события + дедлайны задач одним VCALENDAR, строгий валидатор этапа 3 зелёный
+ICS-события: EV-ics1
+
+ ✓ tests/caldav.test.ts (13 tests) 79ms
+ ✓ tests/billing-usage.test.ts (7 tests) 83ms
+ ✓ tests/audit-log.test.ts (15 tests) 83ms
+ ✓ tests/export.test.ts (14 tests) 81ms
+ ✓ tests/onboarding-wizard.test.ts (12 tests) 77ms
+ ✓ tests/ai.test.ts (16 tests) 85ms
+ ✓ tests/api.test.ts (15 tests) 69ms
+ ✓ tests/agent-knowledge.test.ts (11 tests) 64ms
+ ✓ tests/agent-training.test.ts (6 tests) 61ms
+ ✓ tests/booking.test.ts (13 tests) 62ms
+ ✓ tests/r5-block1.test.ts (9 tests) 62ms
+ ✓ tests/auto-sync.test.ts (11 tests) 58ms
+ ✓ tests/outbound.test.ts (4 tests) 53ms
+ ✓ tests/qrcode.test.ts (4 tests) 44ms
+ ✓ tests/importer.test.ts (18 tests) 40ms
+ ✓ tests/analytics-ai.test.ts (16 tests) 61ms
+ ✓ tests/storage-drivers.test.ts (18 tests) 39ms
+ ✓ tests/system.test.ts (21 tests) 34ms
+ ✓ tests/pay-token.test.ts (2 tests) 32ms
+ ✓ tests/schemas.test.ts (37 tests) 30ms
+ ✓ tests/rate-limit-hardening.test.ts (7 tests) 29ms
+ ✓ tests/backup-drill.test.ts (1 test) 31ms
+ ✓ tests/prompt-defense.test.ts (16 tests) 42ms
+ ✓ tests/ops-api.test.ts (8 tests) 29ms
+ ✓ tests/honesty-r4.test.ts (16 tests) 27ms
+ ✓ tests/crypto.test.ts (7 tests) 20ms
+ ✓ tests/clean-start.test.ts (6 tests) 19ms
+ ✓ tests/nav-layout.test.ts (15 tests) 12ms
+ ✓ tests/training.test.ts (18 tests) 12ms
+ ✓ tests/agents.test.ts (19 tests) 12ms
+ ✓ tests/tokens.test.ts (23 tests) 12ms
+ ✓ tests/crm.test.ts (23 tests) 10ms
+ ✓ tests/overview-selectors.test.ts (9 tests) 7ms
+ ✓ tests/calendar.test.ts (21 tests) 12ms
+ ✓ tests/r6-block1.test.ts (29 tests) 11ms
+ ✓ tests/nav.test.ts (6 tests) 7ms
+ ✓ tests/documents.test.ts (20 tests) 8ms
+ ✓ tests/unified-inbox.test.ts (9 tests) 9ms
+ ✓ tests/dialogs.test.ts (15 tests) 7ms
+ ✓ tests/agent-templates.test.ts (9 tests) 7ms
+ ✓ tests/analytics.test.ts (10 tests) 7ms
+ ✓ tests/wip.test.ts (7 tests) 7ms
+ ✓ tests/integrations-view-groups.test.ts (8 tests) 7ms
+ ✓ tests/r6-block2.test.ts (6 tests) 7ms
+ ✓ tests/leads.test.ts (11 tests) 6ms
+ ✓ tests/tasks.test.ts (8 tests) 6ms
+ ✓ tests/r6-block4.test.ts (8 tests) 6ms
+ ✓ tests/r6-block3.test.ts (9 tests) 6ms
+ ✓ tests/local-pref.test.ts (11 tests) 6ms
+ ✓ tests/r5-block4.test.ts (4 tests) 5ms
+ ✓ tests/nav-redirects.test.ts (5 tests) 4ms
+ ✓ tests/mock-dates.test.ts (4 tests) 4ms
+ ✓ tests/rate-limit.test.ts (3 tests) 3ms
+stderr | tests/postgres-blob-gc.test.ts
+[postgres-blob-gc] живой PostgreSQL недоступен (TEST_DATABASE_URL/DATABASE_URL) — suite пропущен и виден как skipped; юнит-мок реальную интеграцию не заменяет
+
+ ↓ tests/postgres-blob-gc.test.ts (1 test | 1 skipped)
+ ↓ tests/postgres-migrations-concurrency.test.ts (1 test | 1 skipped)
+ ↓ tests/postgres-tenancy.test.ts (4 tests | 4 skipped)
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/tac-keys.test.ts > W-2.1.1c PostgreSQL HMAC byte-parity > matches PostgreSQL pgcrypto for the fn_actor_establish canonical UTF-8 payload
+Error: connect ECONNREFUSED ::1:5432
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  tests/tac-keys.test.ts > W-2.1.1c PostgreSQL HMAC byte-parity > matches PostgreSQL pgcrypto for the fn_actor_establish canonical UTF-8 payload
+Error: connect ECONNREFUSED 127.0.0.1:5432
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed | 92 passed | 3 skipped (96)
+      Tests  1 failed | 1234 passed | 7 skipped (1242)
+   Start at  10:15:01
+   Duration  45.66s (tests 68%, import 27%, transform 3%, worker 1%)
+
+     Import  356 modules were evaluated 570 times · 9.93s total, 27% of tracked time
+             ~3.73s faster with isolate: false — shared modules are evaluated once per worker instead of once per file
+             learn more: https://vitest.dev/guide/improving-performance#test-isolation
