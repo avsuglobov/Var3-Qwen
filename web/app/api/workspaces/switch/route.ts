@@ -36,7 +36,8 @@ export async function POST(req: Request) {
       }
     }
     // Session/auth data is global. Never let a stale request ALS context write an empty
-    // secrets-ws/<previous-workspace>.json while switching the active Workspace.\n    const auth = runWithoutWorkspace(() => readAuthBlock());
+    // secrets-ws/<previous-workspace>.json while switching the active Workspace.
+    const auth = runWithoutWorkspace(() => readAuthBlock());
     if (!auth) throw new ApiError("validation", "Сессия недоступна");
     const token = sessionTokenOf(req);
     if (!token) return Response.json({ message: "Требуется вход" }, { status: 401 });
