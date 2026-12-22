@@ -66,7 +66,6 @@ def validate(folder):
             if not login or (login in logins and logins[login] != row["legacy_user_id"].strip()):
                 raise ValueError(f"tc0202_user_map.csv:{line}: empty or colliding login")
             logins[login] = row["legacy_user_id"].strip()
-    unique(memberships, "legacy_workspace_id", "tc0203_memberships.csv") if False else None
     approved_memberships = 0
     seen_memberships = set()
     for line, row in enumerate(memberships, 2):
