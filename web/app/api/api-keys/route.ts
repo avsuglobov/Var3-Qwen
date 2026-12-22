@@ -58,7 +58,7 @@ export async function POST(req: Request) {
     // API credentials must not be minted for another identity by submitting an arbitrary userId.
     // Delegated key issuance needs a separate, explicit grant/consent model; until then keys are self-owned.
     if (typeof body.userId === "string" && body.userId && body.userId !== session.user.id) {
-      throw new ApiError("forbidden", "Можно создавать API-ключ только для собственной учётной записи");
+      return Response.json({ message: "Можно создавать API-ключ только для собственной учётной записи" }, { status: 403 });
     }
     const userId = session.user.id;
     const owner = auth.users.find((u) => u.id === userId);
