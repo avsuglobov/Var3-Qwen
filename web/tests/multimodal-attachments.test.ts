@@ -6,6 +6,7 @@ import zlib from "node:zlib";
 process.env.AIWS_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "aiws-multimodal-"));
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { enterWorkspaceContext } from "@/lib/server/workspaces/context";
 import { writeAiGatewayBlock, writeCredentials, writeWidgetBlock } from "@/lib/server/secrets";
 import { getServerStore } from "@/lib/server/store";
 import { resetRateLimits } from "@/lib/rate-limit";
@@ -20,6 +21,11 @@ import { POST as messagesPost } from "@/app/api/widget/[token]/messages/route";
 import { PUT as configPut } from "@/app/api/ai/config/route";
 import type { AiMessage } from "@/lib/server/ai/provider";
 import type { AiProviderProfile } from "@/lib/integrations/types";
+
+vi.mock("@/lib/server/workspaces", async (importOriginal) => {
+  const { withApprovedPublicRouteFixture } = await import("./helpers/public-route-tenant-fixture");
+  return withApprovedPublicRouteFixture(importOriginal);
+});
 
 /**
  * Волна 3, Шаг 12: вложения и мультимодальность в диалогах. Вложения веб-виджета
@@ -66,6 +72,7 @@ const imageMsg = (url: string): AiMessage => ({
 
 beforeEach(async () => {
   getServerStore().setFaults({ fail: false, latencyMs: 0 });
+  enterWorkspaceContext("ws-multimodal-test");
   await getServerStore().api.data.reset();
   writeCredentials({ version: 1, credentials: {}, ai: { provider: "zai" } }); // legacy-блок для providerFactory-пути шлюза
   await getServerStore().api.agents.create({
