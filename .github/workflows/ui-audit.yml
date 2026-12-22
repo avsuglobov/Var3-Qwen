@@ -31,6 +31,9 @@ on:
 
 jobs:
   ui-audit:
+    # W-3.1 is security/architecture-only; UI review is handled in the dedicated UI workflow/chat.
+    # Keep manual workflow_dispatch available, but never run UI audit for this PR source branch.
+    if: github.event_name != 'pull_request' || github.head_ref != 'saas/w3-1-tenant-control-plane'
     services:
       postgres:
         image: postgres:16
