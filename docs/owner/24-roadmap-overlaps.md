@@ -1,7 +1,7 @@
 # 24. Планы, сложности и наложения работ
 
 **Срез:** 2026-12-22 UTC  
-**main HEAD:** `42dfb29039b3a7aeb00e6b9b3c5d8754bc1d2ce8`.
+**main HEAD:** `16d9470c469659dd448224f1be9c0c83fc6aa685`.
 
 Документ показывает не календарные обещания, а логический порядок, зависимости и места, где несколько веток/направлений затрагивают одну область.
 
@@ -105,7 +105,52 @@ flowchart LR
 - Не считать CI или AI-agent sandbox доказательством постоянной staging-среды.
 - Не включать критические операции OFQ-1 до независимых внешних и операционных ворот.
 
-## 6. Как обновлять этот документ
+## 6. Актуальные наложения и зависимости на 2026-12-22
+
+### UI-ветки
+- #120 содержит историю #119: compare `integration/ui-fw-2026-12-20` → `fix/ui-audit-harness-2026-12-21` показывает 87 ahead / 0 behind. Это зависимая цепочка, а не два независимых PR.
+- PR files API показывает 43 общих файла между #119 и #120. #119 имеет 108 файлов в PR API, но compare main...branch показывает 43; это расхождение API надо сверить до merge.
+- #124 пересекается с #119 и #120 по `web/components/system/integrations-view.tsx`, `web/scripts/audit-phases.mjs`, `web/scripts/audit-screens.mjs`.
+- `fix/ui-audit-server-lifecycle` и #124 — параллельные версии: 9 общих файлов; compare веток показывает 5 ahead / 1 behind, поэтому не считать одну ветку точным предком другой.
+- Старые #106–#114 имеют 211–212 commits behind и пересекаются с #119/#120; не сливать их по одному только зелёному CI.
+
+### SaaS / Tenant
+- #122 и #123 пересекаются по `web/lib/server/workspaces/context.ts` и `web/tests/tenant-context.test.ts`.
+- #122 основан на architecture branch, уже предке main; #122 имеет 14/76 и не имеет CI на текущем HEAD. #123 имеет 219/20, 169 файлов и 9 failed tests. Выбор целевого Tenant context/membership contract — решение владельца до объединения.
+
+### Исторические и audit-ветки
+- #103/#104 имеют merged PR, но текущие branch HEAD всё ещё показывают 91/215 и 29/214 соответственно; merged PR не доказывает, что весь HEAD ветки в main.
+- #113 закрыт без merge и имеет 39/214, 15 файлов; вероятная замена частью #121 не подтверждена полным patch-level review.
+- `release/verified-ui-fixes-2026-12-20` имеет compare 1/212 и 15 файлов, но audit branch matrix сообщает 0 patch-id вне main; это content-equivalence, не ancestry.
+- `audit/transactional-core-v1.5` не имеет общего ancestor с main; ahead/behind нельзя трактовать обычным способом.
+
+### Mermaid — текущая карта наложений
+
+```mermaid
+flowchart TD
+  MAIN["main 16d9470"]
+  P121["PR #121 merged"]
+  P122["PR #122 Draft · SaaS foundation"]
+  P123["PR #123 Draft · W-3.1"]
+  P119["PR #119 Draft · UI integration"]
+  P120["PR #120 Draft · audit harness"]
+  P124["PR #124 Draft · mobile polish"]
+  P125["PR #125 open · audit docs only"]
+  LIFECYCLE["fix/ui-audit-server-lifecycle"]
+  MAIN --> P121
+  P121 --> P122
+  MAIN --> P123
+  MAIN --> P119
+  P119 -->|"87 commits ahead in child branch"| P120
+  MAIN --> P124
+  MAIN --> P125
+  LIFECYCLE -. "9 common files / diverged" .-> P124
+  P119 -. "3 shared files" .-> P124
+  P119 -. "3 shared audit files" .-> P123
+  P122 -. "2 shared Tenant files" .-> P123
+```
+
+## 7. Как обновлять этот документ
 
 При каждой статусной актуализации:
 - проверять base/head/merge SHA всех связанных PR;
