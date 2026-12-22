@@ -470,6 +470,10 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
 
     const { listRuntimeTenantWorkspaces, resolveRuntimeTenantRequestContext } =
       await import("@/lib/server/tenant-context-store");
+    const { resolveMappedTenantWorkspace } = await import("@/lib/server/workspaces");
+
+    await expect(resolveMappedTenantWorkspace("default")).resolves.toBeNull();
+    await expect(resolveMappedTenantWorkspace(ws.id)).resolves.toBe(ws.id);
 
     // Tenant Admin has no legacy Workspace membership but sees every approved mapped Workspace.
     await expect(listRuntimeTenantWorkspaces(adminId)).resolves.toEqual(
@@ -501,6 +505,7 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
     await pg.query("UPDATE saas_tenants SET status = 'suspended' WHERE id = $1", [tenantId]);
     await expect(resolveRuntimeTenantRequestContext(adminId, ws.id)).resolves.toBeNull();
     await expect(listRuntimeTenantWorkspaces(adminId)).resolves.toEqual([]);
+    await expect(resolveMappedTenantWorkspace(ws.id)).resolves.toBeNull();
 
     await pg.query("DELETE FROM saas_tenant_memberships WHERE tenant_id = $1", [tenantId]);
     await pg.query("DELETE FROM saas_tenant_workspaces WHERE workspace_id = $1", [ws.id]);
