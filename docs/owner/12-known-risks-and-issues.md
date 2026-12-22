@@ -1,14 +1,14 @@
 # Известные риски и вопросы
 
-**Срез:** 2026-12-22 · **Последний code-bearing merge:** `3f4d61ff3d411c2f163a88211fca5518a972e948` · **main HEAD на момент GitHub-инвентаризации:** `1cb332246507862bf211b7aee2ac3af96dfcc19a`
+**Срез:** 2026-12-22 · **Последний code-bearing merge:** `3f4d61ff3d411c2f163a88211fca5518a972e948` · **main HEAD на момент GitHub-инвентаризации:** `d15d4d1d60ebcb79684f1700aeab9b624e6aa179`
 
 > Реестр включает подтверждённые статусные пробелы и прежние статические находки. Это не утверждение, что каждый пункт — подтверждённая уязвимость. Старые AI-находки не перепроверены целиком на текущем HEAD.
 
 ## Подтверждённые статусные блокеры
 | ID | Риск / пробел | Приоритет | Текущий статус | Что нужно для закрытия |
 |---|---|---:|---|---|
-| SAAS-01 | Tenant isolation не доказана в реальном runtime | P1 | PR #122 Draft; provider отсутствует | Реальный PG/TAC/TM путь и негативные межtenant-тесты |
-| SAAS-02 | Workspace → Tenant mapping не утверждён/не доказан | P1 | PR #123 Draft: только read-only analyzer, реальные данные не проанализированы | Сверка входных форматов, полный инвентарь, ручной review и owner-approved карта |
+| SAAS-01 | Tenant isolation не принята на полном request surface | P1 | PR #123 Draft; ограниченная W-3.1 live PG suite PASS на PG16/17 (8/8 на каждой версии) | Полные negative tests по routes/workers/webhooks, rollback, provisioning и operational acceptance |
+| SAAS-02 | Workspace → Tenant mapping не утверждён/не доказан | P1 | PR #123 Draft: analyzer остаётся read-only; реальная карта не создана и не утверждена | Сверка входных форматов, полный инвентарь, ручной review и owner-approved карта |
 | SAAS-03 | Entitlements могут быть контрактом без runtime enforcement | P1 | Требует интеграционной проверки | Проверки на каждом защищённом API и write path |
 | BILL-01 | AI usage reserve/settle и ledger не доказаны | P1 | Требует проверки | Атомарные транзакции, конкурентные тесты, идемпотентность |
 | BILL-02 | Полный платёжный путь и подписки не подтверждены | P1 | Не подтверждено | Sandbox payment lifecycle и reconciliation |
@@ -17,7 +17,7 @@
 | OFQ-01 | Критические операции OFQ-1 не разрешены | Critical | DENY-BY-DEFAULT / DISABLED | Внешний WORM provider, независимый hold, review, операционная приёмка |
 | F02-01 | Полная F-02 rehearsal acceptance не установлена | P1 для critical enablement | Ubuntu Server startup reported; full acceptance not established | Identity/TLS/live connection/anti-replay/restart/STOP на реальном host |
 
-| SAAS-04 | Несогласованность CI сигналов PR #123 | P1 | На head SHA смешаны runs W-2.1.1/OFQ-1 и общие migration/quality jobs; есть failure и in-progress | Сверить required checks и фактическую привязку workflow к W-3.1 |
+| SAAS-04 | Не все проверки PR #123 означают полную приёмку | P2 | На HEAD b7a5938: 26/27 check-runs success, 1 UI-аудит skipped; 1 296/1 296 tests и W-3.1 PG16/17 suite PASS | Отдельно закрыть owner mapping, полный request-surface, provisioning и operational acceptance; не считать skipped аудит PASS |
 | UI-02 | Пересечение source UI PR и integration PR | P2 | #107–#111 остаются открытыми; часть изменений переносилась через #115–#117 в #119 | Сверить ancestry и diff; принять один согласованный набор |
 
 ## Риски AI-контура из прежнего статического аудита
@@ -72,3 +72,18 @@ UI-аудит run [#51073233102](https://github.com/avsuglobov/Var3-Qwen/actions
 - **AUDIT-004 — не закрыт полностью.** На PR #123 CI тестовый контур с PostgreSQL прошёл, но это не доказывает переносимость теста без DB и не заменяет runtime tenant-isolation.
 - **AUDIT-005 / AUDIT-006 — требуют runtime-проверки.** PR #123 добавляет Tenant context/control-plane и проверки membership, но на текущем HEAD нет доказательства поведения в PostgreSQL runtime и после рестарта процесса.
 - **SAAS-04 — уточнён.** На `4a7511f0415f` 22/23 check-runs success, 1 skipped; UI-аудит skipped. Старые 9 failed tests относятся к предыдущему HEAD `5ebe59d631fc`, а не к текущему.
+
+
+## Обновление рисков — 2026-12-22 15:18 UTC
+
+### W-3.1: новое доказательство, но не полная приёмка
+
+На PR #123 HEAD `b7a5938dce8c5d2c6a2b1ff18b8d4310148bbac8` подтверждены 1 296/1 296 тестов, 103/103 test files и W-3.1 live PostgreSQL integration 8/8 на PG16 и 8/8 на PG17 ([CI #51090405977](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51090405977), [PG run #51090406149](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51090406149)). Это ограниченное branch-level доказательство. PR остаётся Draft и не слит; OAD-01 mapping, полный request surface, provisioning, migration/cutover и эксплуатационная приёмка не подтверждены.
+
+### Независимый Block A audit package — ветка без PR
+
+Ветка `audit/block-a-independent-security-audit-publication` (HEAD `5574cc9599af463fda2eb1f46435f65cf96c19e5`, 20 ahead / 91 behind main, 24 файла) содержит 7 findings F-01…F-07. Кодовая сверка с текущим main обнаружила последующие реализации, соответствующие F-01/F-02 (table-level ACL guards + regression probes), F-03 (BOM-less UTF-16 decoder + tests), F-04 (TLS через `pg_stat_ssl` + tests) и F-05 (runner version 0.2.0 в Python и SQL). Это code-level evidence, не самостоятельная повторная audit acceptance. F-06/F-07 остаются review items. В отчёте есть арифметическая несогласованность: F-03 и F-05 оба LOW, но summary указывает только один LOW. Отчёт и ветка не слиты в main.
+
+### Исторический P0 blob-GC hotfix
+
+Ветка `hotfix/prefs-gc-p0` не требует отдельного P0 исправления в main: соответствующий guard уже присутствует в `web/lib/server/storage/postgres.ts`, а regression suite — в `web/tests/postgres-blob-gc.test.ts`. Основание: PR [#60](https://github.com/avsuglobov/Var3-Qwen/pull/60), merge-side commit [744267c](https://github.com/avsuglobov/Var3-Qwen/commit/744267cc4244efc661af5025a15ccd9c607f6e01). Исходная ветка без PR стала содержательно избыточной; удаление/архивирование требует отдельного решения владельца.

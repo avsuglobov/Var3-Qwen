@@ -1,7 +1,7 @@
 # 00. Текущее состояние Var3-Qwen
 
-**Срез GitHub:** 2026-12-22 UTC  
-**main HEAD на момент GitHub-инвентаризации:** `1cb332246507862bf211b7aee2ac3af96dfcc19a`  
+**Срез GitHub:** 2026-12-22 15:18 UTC  
+**main HEAD на момент GitHub-инвентаризации:** `d15d4d1d60ebcb79684f1700aeab9b624e6aa179`  
 **Последний подтверждённый code-bearing merge:** PR #121, `3f4d61ff3d411c2f163a88211fca5518a972e948`.  
 **Инвентаризация:** 34 ветки · 125 PR · 13 открытых PR (12 Draft, 1 не Draft) · 109 merged · 3 закрыты без merge.
 
@@ -23,7 +23,7 @@ Var3-Qwen имеет работающую историческую продук�
 
 | Направление | Состояние на 2026-12-22 | Главный пробел |
 |---|---|---|
-| W-3.1 Tenant mapping / runtime control plane | PR #123 Draft, head `4a7511f0415fb107a365f0f9b608e27db26c17a`, base main | 220 ahead / 34 behind, 169 файлов; ветка содержит PostgreSQL Tenant resolver, control-plane, guard/API-key/public-token integration и read-only analyzer; 1 295/1 295 tests PASS; owner mapping и full PG runtime acceptance не приняты. |
+| W-3.1 Tenant mapping / runtime control plane | PR #123 Draft, head `b7a5938dce8c5d2c6a2b1ff18b8d4310148bbac8`, base main | 222 ahead / 35 behind, 170 файлов; 1 296/1 296 tests PASS; W-3.1 live PG suite 8/8 на PG16 и 8/8 на PG17; 26/27 check-runs success, UI audit skipped. Owner mapping, полный request-surface acceptance и provisioning остаются открытыми. |
 | SaaS Product Foundation | PR #122 Draft, не в main; base — ветка PR #121 | Нет реального PG/TAC/TM provider, API/workers/webhooks wiring и operational Tenant authorization. |
 | UI integration | PR #119 Draft | Требуются полный combined CI и screenshot audit; есть пересечения с исходными UI PR. |
 | UI audit harness | PR #120 Draft | Требуются полный аудит и проверка итогового findings.md. |
@@ -34,13 +34,14 @@ Var3-Qwen имеет работающую историческую продук�
 
 ## Проверки PR #123 на текущем HEAD
 
-Текущий HEAD: `4a7511f0415fb107a365f0f9b608e27db26c17a` (commit от 2026-12-22 14:45:36 UTC). Сравнение с актуальным main: 220 ahead / 34 behind, 169 файлов. PR остаётся Draft.
+Текущий HEAD: `b7a5938dce8c5d2c6a2b1ff18b8d4310148bbac8` (2026-12-22 15:03:56 UTC). PR #123 открыт как Draft; 222 ahead / 35 behind относительно `main`, 170 файлов.
 
-- На SHA `4a7511f0415fb107a365f0f9b608e27db26c17a`: 23 check-runs — 22 success, 1 skipped; 12 workflow runs — 11 success, 1 skipped.
-- CI run [#51086315122](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51086315122): 103 test files passed; **1 295/1 295 tests PASS**; typecheck, lint, check:colors, eval:ai dry-run (18 кейсов) и production build PASS.
-- E2E security R4/R4b/R5 — PASS. Специализированные migration/provisioning checks PG16/PG17 — PASS.
-- UI-аудит run [#51086315296](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51086315296) — SKIPPED, не PASS. Поэтому успешный CI не означает прохождение UI-аудита или Tenant runtime acceptance.
-- Исторический HEAD `5ebe59d631fcbc69d073c394e1fdd15a244aafcd` имел 1 286 passed / 9 failed; это уже не текущий HEAD.
+- CI run [#51090405977](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51090405977): 103 test files passed; **1 296/1 296 tests PASS**; typecheck, lint, check:colors, eval:ai dry-run и production build PASS.
+- Security e2e R4/R4b/R5 — PASS.
+- W-3.1 live Tenant integration: [PR run #51090406149](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51090406149) и [push run #51090392857](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51090392857): по 8/8 тестов PASS на PostgreSQL 16 и 8/8 на PostgreSQL 17.
+- На HEAD: 27 check-runs — 26 success, 1 skipped (UI-аудит). Migration/provisioning и OFQ-1 checks в этом наборе завершились success.
+- CI не означает принятие PR: он Draft и не слит; OAD-01 mapping не утверждён владельцем, полный request-surface review, безопасный Workspace provisioning и staging/operational acceptance остаются открытыми.
+- Последний main commit [d15d4d1d60ebcb79684f1700aeab9b624e6aa179](https://github.com/avsuglobov/Var3-Qwen/commit/d15d4d1d60ebcb79684f1700aeab9b624e6aa179) — только owner-документация; последний code-bearing merge — PR #121.
 
 ## Следующие контрольные ворота
 
@@ -63,7 +64,7 @@ Var3-Qwen имеет работающую историческую продук�
 
 ## Новые подтверждённые факты текущего среза
 
-- Полная инвентаризация: 34 ветки (страница 1 = 34, страница 2 пуста), 125 PR (страницы 1–2; страница 3 пуста), 932 коммита `main` (страницы 1–10; страница 11 пуста). Глобальная Actions лента просмотрена частично: первая страница 100 из 9 448 запусков; дополнительно проверены checks текущих основных открытых PR HEAD.
+- Полная инвентаризация: 34 ветки (страница 1 = 34, страница 2 пуста), 125 PR (страницы 1–2; страница 3 пуста), 932 коммита `main` (страницы 1–10; страница 11 пуста). Глобальная Actions лента просмотрена частично: первая страница 100 из 9 477 запусков; дополнительно проверены checks текущих основных открытых PR HEAD.
 - Последний code-bearing merge по-прежнему PR #121, SHA `3f4d61ff3d411c2f163a88211fca5518a972e948`. Между `16d9470c469659dd448224f1be9c0c83fc6aa685` и текущим `main` @ `1cb332246507862bf211b7aee2ac3af96dfcc19a` — 14 коммитов только в `docs/owner/`; compare подтверждает отсутствие изменений приложения после PR #121.
 - PR #125 (`audit/comprehensive-runtime-verification-2026-12-22`) — открытый, не Draft, 69 файлов только в `docs/audits/`, 15 ahead / 14 behind относительно текущего main, 34/34 check-runs success. Он содержит 7 runtime-находок (1 High, 4 Medium, 2 Low), но не меняет код и не слит.
 - Runtime-аудит PR #125 на `main@16d9470`: typecheck и production build PASS; Vitest 1 234 passed / 1 failed / 7 skipped; 18/18 Workspace-isolation сценариев PASS на file-драйвере; PostgreSQL runtime BLOCKED; 7 e2e-наборов NOT RUN. Сводка браузерных наборов внутренне противоречива по числу наборов — требуется сверка.
@@ -89,3 +90,12 @@ Var3-Qwen имеет работающую историческую продук�
 - Ветка PR #123 всё ещё не имеет owner-approved OAD-01 mapping, full live PostgreSQL Tenant isolation acceptance, staging migration или production cutover.
 - В `saas/w3-1-tenant-control-plane` текущий `GET /api/workspaces` использует `listRuntimeTenantWorkspaces()`, а `POST` временно возвращает 409 до атомарного provisioning. Это branch-only поведение.
 - PR #124 пересекается с #119/#120 по трём файлам; с `fix/ui-audit-server-lifecycle` — по 9 файлам. Ни одну ветку не архивировать без решения владельца.
+
+
+## Дополнение к срезу — 2026-12-22 15:18 UTC
+
+- Main HEAD: [d15d4d1d60ebcb79684f1700aeab9b624e6aa179](https://github.com/avsuglobov/Var3-Qwen/commit/d15d4d1d60ebcb79684f1700aeab9b624e6aa179); это owner-docs commit, приложение не менялось. Последний code-bearing merge остаётся PR #121.
+- PR #123 HEAD [b7a5938](https://github.com/avsuglobov/Var3-Qwen/commit/b7a5938dce8c5d2c6a2b1ff18b8d4310148bbac8): 1 296/1 296 tests PASS; W-3.1 live PostgreSQL suite 8/8 на PG16 и 8/8 на PG17; 26/27 check-runs success, UI audit skipped. PR остаётся Draft, 222 ahead / 35 behind, 170 файлов.
+- Проверка PR #123 не закрывает owner-approved OAD-01 mapping, полный request-surface authorization, Tenant-scoped provisioning, rollback/migration rehearsal и operational acceptance.
+- Ветка `audit/block-a-independent-security-audit-publication` без PR содержит 24 audit-файла и 7 findings; summary severity расходится с фактическим списком. В main обнаружены code-level fixes для F-01…F-05, но повторная независимая приёмка не подтверждена.
+- P0 blob-GC исправление уже находится в main через PR #60 / commit [744267c](https://github.com/avsuglobov/Var3-Qwen/commit/744267cc4244efc661af5025a15ccd9c607f6e01); исходная hotfix-ветка без PR содержательно избыточна, удалять её без решения владельца нельзя.

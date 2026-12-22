@@ -2,7 +2,7 @@
 
 **Срез:** 2026-12-22 UTC  
 **Репозиторий:** [avsuglobov/Var3-Qwen](https://github.com/avsuglobov/Var3-Qwen)  
-**Актуальный main HEAD на момент подготовки:** `1cb332246507862bf211b7aee2ac3af96dfcc19a`  
+**Актуальный main HEAD на момент подготовки:** `d15d4d1d60ebcb79684f1700aeab9b624e6aa179`  
 **Последний подтверждённый code-bearing merge:** PR #121, `3f4d61ff3d411c2f163a88211fca5518a972e948`.
 
 ## 1. Что это за продукт
@@ -98,7 +98,7 @@ flowchart LR
 
 - Последний code-bearing merge в main — PR #121. PR #122 и #123 открыты и не являются реализованной Tenant authorization.
 - Run-001 подтвердил 18/18 Workspace-isolation сценариев на file-драйвере. Это проверка Workspace namespace, не доказательство Tenant isolation на PostgreSQL.
-- PostgreSQL runtime, миграции и Tenant isolation на PG — BLOCKED; переносить PASS с file-драйвера на PG нельзя.
+- Ограниченная W-3.1 live PostgreSQL suite на branch PR #123 теперь PASS (8/8 PG16 и 8/8 PG17); это не подтверждает полный request surface, production/staging cutover или эксплуатационную приёмку.
 - AUDIT-005/006 выявили риски default namespace и membership-role cache; до их закрытия SaaS tenant boundary не считается принятой.
 - Тарифные права, подписки, AI usage ledger/reserve/settle и коммерческий payment lifecycle остаются целевыми/частично описанными, но не принятыми как единый коммерческий runtime.
 - Визуальный конструктор, тарифные уровни кастомизации и marketplace сторонних разработчиков остаются целевой концепцией; PR #122/#123 не доказывают их реализацию.
@@ -116,13 +116,18 @@ flowchart LR
 
 ## 10. Проверка W-3.1 на текущем branch HEAD — 2026-12-22
 
-В `main@1cb332246507862bf211b7aee2ac3af96dfcc19a` Tenant control-plane ещё не принят: после code-bearing merge PR #121 main получил только owner-документацию. На ветке [PR #123](https://github.com/avsuglobov/Var3-Qwen/pull/123), HEAD `4a7511f0415fb107a365f0f9b608e27db26c17a`, уже присутствуют:
+В `main@d15d4d1d60ebcb79684f1700aeab9b624e6aa179` Tenant control-plane ещё не принят: после code-bearing merge PR #121 main получил только owner-документацию. На ветке [PR #123](https://github.com/avsuglobov/Var3-Qwen/pull/123), HEAD `b7a5938dce8c5d2c6a2b1ff18b8d4310148bbac8`, уже присутствуют:
 - PostgreSQL resolver, который требует active Tenant, approved Workspace mapping, active Tenant membership и Workspace membership для обычного участника; Tenant Admin ограничен Tenant и approved Workspaces.
 - `tenant-context-store.ts`, интеграция `guardApi()` с durable resolver, fail-closed public resource mapping и Workspace switching.
 - Транзакционные Tenant control-plane primitives и audit-записи в одной транзакции; пока все mutation operations требуют отдельный platform-operator grant.
 - Явный public DTO для `/api/auth/users`, изоляция API-key management по Workspace и запрет создания ключа от имени другого пользователя.
 - Read-only mapping analyzer с редактированными CSV-выгрузками; он не читает production и не утверждает/не применяет mapping.
 
-CI на этом HEAD: 1 295/1 295 тестов PASS, но это не полная эксплуатационная приёмка. Остаются owner approval OAD-01 mapping, live PostgreSQL end-to-end isolation/rollback проверки для полного request surface, проверка всех альтернативных auth paths, и безопасный Tenant-scoped provisioning. `GET /api/workspaces` в текущем branch source использует durable Tenant list; `POST` временно отвечает 409 до атомарного provisioning. Ветка остаётся Draft и не слита.
+CI на HEAD `b7a5938dce8c5d2c6a2b1ff18b8d4310148bbac8`: 1 296/1 296 тестов PASS; W-3.1 live PostgreSQL suite — 8/8 на PG16 и 8/8 на PG17. Это branch-level доказательство ограниченного набора сценариев, не полная эксплуатационная приёмка. Остаются owner approval OAD-01 mapping, полный request-surface authorization/negative tests, проверка альтернативных auth paths и безопасный Tenant-scoped provisioning. `GET /api/workspaces` в текущем branch source использует durable Tenant list; `POST` временно отвечает 409 до атомарного provisioning. Ветка остаётся Draft и не слита.
 
 **Документальный разрыв:** W3_1_RUNTIME_INTEGRATION_FINDINGS.md, раздел 8.12, всё ещё говорит, что `GET /api/workspaces` использует legacy view; текущий `web/app/api/workspaces/route.ts` уже вызывает `listRuntimeTenantWorkspaces()`. Перед review PR следует синхронизировать этот отчёт с исходником.
+
+
+## Обновление фактического состояния — 2026-12-22 15:18 UTC
+
+PR #123 остаётся Draft и не влияет на `main`. Его новая проверка подтверждает ограниченный W-3.1 PostgreSQL path, включая Tenant resolver/control-plane сценарии, но не закрывает owner mapping, полный набор защищённых routes/workers/webhooks, атомарное provisioning и операционную миграцию. Тарифы, server-enforced entitlements, подписки, единый AI usage ledger/reserve/settle, визуальный конструктор, тарифные уровни кастомизации и marketplace по-прежнему не приняты как единая работающая коммерческая цепочка.

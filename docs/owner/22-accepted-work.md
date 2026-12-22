@@ -1,7 +1,7 @@
 # 22. Что уже сделано и принято
 
 **Срез:** 2026-12-22 UTC  
-**main HEAD:** `1cb332246507862bf211b7aee2ac3af96dfcc19a`  
+**main HEAD:** `d15d4d1d60ebcb79684f1700aeab9b624e6aa179`  
 **Последний подтверждённый code-bearing merge:** `3f4d61ff3d411c2f163a88211fca5518a972e948` (PR #121).
 
 Документ фиксирует результаты, которые уже находятся в `main`, либо явно приняты как отдельный документ/контракт. Наличие открытого PR или отдельной ветки сюда не относится.
@@ -73,3 +73,10 @@ flowchart TB
 ## Дополнение к приёмке — 2026-12-22
 
 Текущий main HEAD `1cb332246507862bf211b7aee2ac3af96dfcc19a` не содержит новых code-bearing изменений после PR #121. Все результаты PR #123, включая 1 295 успешных тестов и реализацию Tenant resolver/control-plane, остаются в Draft-ветке. Их нельзя переносить в «принято» до merge, live PostgreSQL isolation tests, owner-approved mapping и operational acceptance.
+
+
+## Дополнение к статусу принятия — 2026-12-22 15:18 UTC
+
+PR #123 HEAD `b7a5938dce8c5d2c6a2b1ff18b8d4310148bbac8` получил 1 296/1 296 тестов PASS и W-3.1 live PostgreSQL suite 8/8 на PG16 и 8/8 на PG17. Это статус «проверено на branch HEAD» для ограниченного набора сценариев, но не «слито», не «принято владельцем» и не «эксплуатационно принято»: PR Draft, OAD-01 mapping не утверждён, полный request surface/provisioning/cutover не принят.
+
+Исправление P0 blob-GC уже является частью main через PR #60, merge-side commit `744267cc4244efc661af5025a15ccd9c607f6e01`; оно не относится к новому PR #123.

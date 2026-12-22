@@ -1,7 +1,7 @@
 # 23. Что не принято или находится в работе
 
 **Срез:** 2026-12-22 UTC  
-**main HEAD:** `1cb332246507862bf211b7aee2ac3af96dfcc19a`  
+**main HEAD:** `d15d4d1d60ebcb79684f1700aeab9b624e6aa179`  
 **Открытые PR на момент проверки:** 13 из 125 (12 Draft, 1 не Draft).
 
 Статус «в работе» означает наличие открытого PR/ветки или выполняемых проверок. Он не равен принятию.
@@ -31,8 +31,8 @@
 
 ## 2. W-3.1 Tenant mapping и runtime control plane — PR #123
 
-**Head:** `4a7511f0415fb107a365f0f9b608e27db26c17a`  
-**Статус:** Draft, не слито; 220 ahead / 34 behind main; 169 файлов.
+**Head:** `b7a5938dce8c5d2c6a2b1ff18b8d4310148bbac8`  
+**Статус:** Draft, не слито; 222 ahead / 35 behind main; 170 файлов.
 
 Ветка включает:
 - read-only Workspace → Tenant mapping analyzer и контракт OAD-01;
@@ -44,7 +44,7 @@
 - explicit public DTO для `/api/auth/users`;
 - тесты resolver/guard/control-plane/API-key/public-token и transaction adapter.
 
-**Проверки текущего HEAD:** 23 check-runs — 22 success, 1 skipped; 12 workflow runs — 11 success, 1 skipped. CI run [#51086315122](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51086315122): 103 test files passed, 1 295/1 295 tests PASS; typecheck, lint, check:colors, eval:ai dry-run и production build PASS. Security e2e R4/R4b/R5 PASS. UI audit run #51086315296 — SKIPPED.
+**Проверки текущего HEAD:** 27 check-runs — 26 success, 1 skipped (UI-аудит). CI run [#51090405977](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51090405977): 103 test files passed, 1 296/1 296 tests PASS; typecheck, lint, check:colors, eval:ai dry-run и production build PASS. Security e2e R4/R4b/R5 PASS. W-3.1 live PostgreSQL suite [#51090406149](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51090406149): 8/8 PASS на PG16 и 8/8 PASS на PG17.
 
 **Остаётся до принятия:** owner-approved OAD-01 mapping; live PostgreSQL end-to-end Tenant isolation и mutation+audit rollback на полном request surface; проверка альтернативных auth/API-key/public paths; Tenant-scoped Workspace provisioning (POST пока возвращает 409); operational migration rehearsal и owner/operations acceptance. Сервисные tests с mock resolver и успешный CI не доказывают production/staging cutover.
 
@@ -125,3 +125,8 @@ flowchart TD
 - владелец принял результат.
 
 Каждый уровень фиксируется отдельно.
+
+
+## Дополнение к W-3.1 — 2026-12-22 15:18 UTC
+
+После обновления до HEAD `b7a5938dce8c5d2c6a2b1ff18b8d4310148bbac8` ранее отмеченный PG runtime BLOCKED снят только для ограниченной W-3.1 suite: 8/8 тестов на PG16 и 8/8 на PG17 прошли. PR #123 остаётся Draft. Не закрыты owner-approved OAD-01 mapping, полный набор request-surface isolation/authorization, проверка альтернативных auth paths, атомарное provisioning, rollback/migration rehearsal и operational acceptance.

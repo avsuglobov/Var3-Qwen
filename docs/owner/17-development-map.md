@@ -1,9 +1,9 @@
 # Карта GitHub-разработки Var3-Qwen
 
 **Срез GitHub:** 2026-12-22, последний проверенный API-снимок около 14:55 UTC.  
-**База приложения:** `main @ 1cb332246507862bf211b7aee2ac3af96dfcc19a`.  
+**База приложения:** `main @ d15d4d1d60ebcb79684f1700aeab9b624e6aa179`.  
 **Последний code-bearing merge:** PR #121, `3f4d61ff3d411c2f163a88211fca5518a972e948`.  
-**Полнота:** 34 ветки; 125 PR (13 open: 12 Draft, 1 ready; 109 merged, 3 closed-unmerged); 932 коммита main. Branch/PR/commit pagination завершена. Глобальная Actions лента просмотрена частично (100/9 448); checks текущих основных открытых PR проверены отдельно.
+**Полнота:** 34 ветки; 125 PR (13 open: 12 Draft, 1 ready; 109 merged, 3 closed-unmerged); 932 коммита main. Branch/PR/commit pagination завершена. Глобальная Actions лента просмотрена частично (100/9 477); checks текущих основных открытых PR проверены отдельно.
 
 ## Сводка направлений
 
@@ -11,7 +11,7 @@
 |---|---|---|
 | Принятый TAC / OFQ-1 фундамент | architecture / PR #121 | Слито в main; critical execution остаётся disabled. |
 | SaaS Product Foundation | `saas/product-foundation` / #122 | Draft; base — старая architecture-ветка; 14 ahead / 90 behind; 7 файлов; check-runs на HEAD не найдены. |
-| W-3.1 Tenant mapping / control plane | `saas/w3-1-tenant-control-plane` / #123 | Draft; HEAD `4a7511f0415f`; 220 ahead / 34 behind; 169 файлов; Tenant resolver/control-plane, guard/public-resource/API-key integration + read-only analyzer; CI 1 295/1 295 PASS; full PG runtime acceptance pending. |
+| W-3.1 Tenant mapping / control plane | `saas/w3-1-tenant-control-plane` / #123 | Draft; HEAD `b7a5938dce8c`; 222 ahead / 35 behind; 170 файлов; 1 296/1 296 PASS; W-3.1 live PG16/17 8/8 на каждой версии; 26/27 checks success, UI audit skipped; owner mapping/full-surface/provisioning pending. |
 | UI integration | `integration/ui-fw-2026-12-20` / #119 | Draft; 36 ahead / 14 behind; PR files API сообщает 108 файлов, compare endpoint — 43; 23/23 check-runs success. |
 | UI audit harness | `fix/ui-audit-harness-2026-12-21` / #120 | Draft; 123 ahead / 14 behind; 46 файлов; 23/23 check-runs success; зависимая ветка #119 (87 ahead / 0 behind, 5 дополнительных файлов). |
 | Mobile touch polish | `ui/mobile-touch-polish` / #124 | Draft; 17 ahead / 14 behind; 12 файлов; 1 check-run success, но UI-аудит #51073233102 имеет внутренние P1b/P5 FAIL. |
@@ -72,3 +72,44 @@ flowchart TD
 ## Уточнение W-3.1 branch status
 
 PR #123 уже содержит runtime resolver/control-plane и изменения request authorization; на текущем HEAD `4a7511f0415fb107a365f0f9b608e27db26c17a` CI зелёный. Однако branch не слит, mapping analyzer остаётся read-only, owner-approved OAD-01 mapping отсутствует, а full live PostgreSQL end-to-end Tenant isolation и provisioning acceptance не подтверждены. В branch findings document есть устаревшее утверждение о legacy `GET /api/workspaces`; текущий route source использует `listRuntimeTenantWorkspaces()`, а POST закрыт кодом 409 до атомарного provisioning.
+
+
+## Обновление карты — 2026-12-22 15:18 UTC
+
+- Текущий main: [d15d4d1d60ebcb79684f1700aeab9b624e6aa179](https://github.com/avsuglobov/Var3-Qwen/commit/d15d4d1d60ebcb79684f1700aeab9b624e6aa179), owner-docs only; code baseline остаётся merge PR #121 `3f4d61ff3d411c2f163a88211fca5518a972e948`.
+- PR #123: [b7a5938](https://github.com/avsuglobov/Var3-Qwen/commit/b7a5938dce8c5d2c6a2b1ff18b8d4310148bbac8) — ограниченная live PG16/17 suite PASS; Draft, не принят.
+- PR #122: 14 ahead / 27 behind относительно текущего base branch `architecture/w2-1-1d-e-f06-f02-implementation`; относительно main — 14/91. Требует решения по base/rebase, но автоматический rebase не выполнять.
+- `audit/block-a-independent-security-audit-publication`: 20/91, 24 файла, без PR; отдельный исторический audit package, требует owner review.
+- `hotfix/prefs-gc-p0`: 1/661, 2 файла, без PR; основная защита уже в main через PR #60, ветка избыточна, но не удалять без разрешения.
+
+### Mermaid — текущая карта задач и контрольных ворот
+
+```mermaid
+graph TD
+  MAIN["main · owner docs d15d4d1"]
+  CODE["Принятый code baseline · PR #121 / 3f4d61f"]
+  W31["W-3.1 Tenant runtime"]
+  P123["PR #123 · Draft · b7a5938"]
+  P122["PR #122 · Draft · SaaS foundation"]
+  MAP["OAD-01 mapping · owner approval pending"]
+  PG["Live PostgreSQL 16/17 · 8/8 + 8/8 PASS"]
+  PROV["Tenant-scoped provisioning · pending"]
+  BILL["Entitlements / usage / billing · planned"]
+  UI["UI integration #119 → harness #120"]
+  UIM["UI polish #124 · internal P1b/P5 FAIL"]
+  AUD["Run-001 findings · PR #125 docs-only"]
+  BA["Block A audit · branch without PR"]
+  HOT["P0 blob-GC branch · superseded by PR #60"]
+  MAIN --> CODE
+  CODE --> W31
+  W31 --> P123
+  P123 --> PG
+  P123 --> MAP
+  MAP --> PROV
+  PROV --> BILL
+  P122 -. "overlaps membership/context" .-> P123
+  UI --> UIM
+  AUD -. "findings, not code fixes" .-> MAIN
+  BA -. "historical findings; review required" .-> CODE
+  HOT -. "same fix already in main" .-> MAIN
+```

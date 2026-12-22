@@ -1,7 +1,7 @@
 # 24. Планы, сложности и наложения работ
 
 **Срез:** 2026-12-22 UTC  
-**main HEAD:** `1cb332246507862bf211b7aee2ac3af96dfcc19a`.
+**main HEAD:** `d15d4d1d60ebcb79684f1700aeab9b624e6aa179`.
 
 Документ показывает не календарные обещания, а логический порядок, зависимости и места, где несколько веток/направлений затрагивают одну область.
 
@@ -116,7 +116,7 @@ flowchart LR
 
 ### SaaS / Tenant
 - #122 и #123 пересекаются по `web/lib/server/workspaces/context.ts` и `web/tests/tenant-context.test.ts`.
-- #122 основан на architecture branch и остаётся Draft: 14/90, 7 файлов, 0 check-runs на HEAD. #123 имеет 220/34, 169 файлов; на `4a7511f` тесты 1 295/1 295 PASS. Ветка содержит runtime resolver/control-plane и route integration, но не owner-approved mapping, live PG end-to-end acceptance или cutover. Выбор единого Tenant context/membership contract остаётся решением владельца.
+- #122 основан на architecture branch и остаётся Draft: 14/90, 7 файлов, 0 check-runs на HEAD. #123 имеет 222/35, 170 файлов; на `4a7511f` тесты 1 295/1 295 PASS. Ветка содержит runtime resolver/control-plane и route integration, но не owner-approved mapping, live PG end-to-end acceptance или cutover. Выбор единого Tenant context/membership contract остаётся решением владельца.
 
 ### Исторические и audit-ветки
 - #103/#104 имеют merged PR, но текущие branch HEAD всё ещё показывают 91/229 и 29/228 соответственно; merged PR не доказывает, что весь HEAD ветки в main.
@@ -128,7 +128,7 @@ flowchart LR
 
 ```mermaid
 flowchart TD
-  MAIN["main 1cb332"]
+  MAIN["main d15d4d1"]
   P121["PR #121 merged"]
   P122["PR #122 Draft · SaaS foundation"]
   P123["PR #123 Draft · W-3.1"]
@@ -164,5 +164,30 @@ flowchart TD
 - #119 и #120 имеют 43 общих файла; compare #119 → #120 показывает 87 commits ahead / 0 behind и только 5 файлов дополнительного diff. #120 — зависимая ветка, а не независимый UI-пакет.
 - #119 и #120 пересекаются с #124 по 3 файлам: `integrations-view.tsx`, `audit-phases.mjs`, `audit-screens.mjs`. Ветка `fix/ui-audit-server-lifecycle` и #124 имеют 9 общих файлов; их compare показывает diverged 5 ahead / 1 behind.
 - #123 пересекается с #119 и #120 по 4 файлам; с #124 — по 5 файлам. #122 и #123 пересекаются по 2 Tenant-файлам.
-- PR #125 — отдельная docs/audits-only ветка, 69 файлов, 15/14, 34/34 check-runs success; её findings не исправляют код main.
+- PR #125 — отдельная docs/audits-only ветка, 69 файлов, 15/15, 34/34 check-runs success; её findings не исправляют код main.
 - Глобальные Actions просмотрены частично; сравнения веток и PR HEAD выполнены отдельно. Никакая ветка не удалялась/архивировалась.
+
+
+## Обновлённая карта наложений — 2026-12-22 15:18 UTC
+
+- #119 → #120 по-прежнему зависимая цепочка: 87 ahead / 0 behind, 5 дополнительных файлов у #120. Сравнение с main теперь #119 36/15, #120 123/15.
+- #123 и #119 имеют общий крупный слой API routes; compare #119 → #123 показывает 222 ahead / 56 behind и 170 файлов в diff #123. Это не независимые ветки; требуется согласовать порядок интеграции и не принимать одинаковые route изменения дважды.
+- #122 относительно текущего base branch `architecture/w2-1-1d-e-f06-f02-implementation` diverged 14 ahead / 27 behind; относительно main — 14/91. Не выполнять автоматический rebase без решения владельца.
+- #124 и `fix/ui-audit-server-lifecycle` остаются параллельными вариантами: compare показывает 5 ahead / 1 behind; ручная проверка UI audit уже выявила P1b/P5 FAIL несмотря на success job.
+- `hotfix/prefs-gc-p0` имеет 1/661 и 2 файла, но соответствующий guard и test уже присутствуют в main через PR #60; ветка содержательно избыточна.
+- `audit/block-a-independent-security-audit-publication` — 20/91, 24 файла, без PR; audit package содержит 7 findings, severity summary требует сверки.
+
+```mermaid
+graph TD
+  M["main d15d4d1"] --> C["Code baseline PR #121 / 3f4d61f"]
+  C --> T["W-3.1 / PR #123 b7a5938 · Draft"]
+  P["PR #122 SaaS foundation · Draft"] -. "membership/context overlap; target diverged 14/27" .-> T
+  T --> G["PG16/17 live suite PASS"]
+  T --> O["OAD-01 owner mapping pending"]
+  O --> V["Provisioning and full request-surface acceptance pending"]
+  I["UI integration #119"] --> H["UI harness #120"]
+  U["UI lifecycle branch"] -. "diverged 5/1" .-> X["UI polish #124 · false-green P1b/P5"]
+  A["Run-001 / PR #125 docs-only"] -. "findings, not fixes" .-> M
+  B["Block A audit branch"] -. "7 historical findings; review" .-> C
+  F["P0 blob-GC branch"] -. "superseded by PR #60" .-> M
+```

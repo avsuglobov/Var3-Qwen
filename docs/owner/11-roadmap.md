@@ -1,6 +1,6 @@
 # Дорожная карта Var3-Qwen
 
-**Срез:** 2026-12-22 · **Последний code-bearing merge:** `3f4d61ff3d411c2f163a88211fca5518a972e948` · **main HEAD на момент GitHub-инвентаризации:** `1cb332246507862bf211b7aee2ac3af96dfcc19a`
+**Срез:** 2026-12-22 · **Последний code-bearing merge:** `3f4d61ff3d411c2f163a88211fca5518a972e948` · **main HEAD на момент GitHub-инвентаризации:** `d15d4d1d60ebcb79684f1700aeab9b624e6aa179`
 
 Дорожная карта отражает зависимости и контрольные ворота, а не обещание сроков.
 
@@ -94,7 +94,7 @@ flowchart TD
 2. AUDIT-001: убрать `passHash/passSalt/backupCodes` из публичного ответа `/api/auth/users` и закрепить тестом.
 3. AUDIT-005/006: определить безопасное поведение пользователя без membership и восстановление membership-role после рестарта процесса.
 4. AUDIT-003/007: восстановить e2e как надёжный gate — обновить контракты/локаторы, отделить реальные a11y-дефекты и исправить финализатор внешнего `BASE_URL`.
-5. Для Tenant foundation не переносить результат 18/18 с file-драйвера на PostgreSQL: PG runtime, миграции и изоляция остаются BLOCKED/NOT RUN.
+5. Ограниченная W-3.1 live PostgreSQL suite теперь PASS на PG16/PG17 (8/8 на каждой версии), но это не полная приёмка всего request surface, provisioning, rollback, migration и production/staging cutover.
 6. Для UI-аудита изменить критерий успеха workflow: внутренние `P1b/P5 fail` не должны завершаться зелёным job.
 
 ## Дополнение по CI и Tenant-воротам — 2026-12-22
@@ -102,3 +102,14 @@ flowchart TD
 PR #123 на HEAD `4a7511f0415fb107a365f0f9b608e27db26c17a` получил 1 295/1 295 успешных тестов, typecheck/lint/check:colors, eval:ai dry-run и production build PASS; security e2e R4/R4b/R5 также PASS. Ветка содержит Tenant resolver/control-plane и route integration, но остаётся Draft (220 ahead / 34 behind). Runtime Tenant isolation на PostgreSQL, owner-approved mapping и migration/cutover не приняты. UI-аудит в новом наборе checks был SKIPPED.
 
 PR #125 опубликовал 7 runtime-находок (AUDIT-001…007) в docs-only ветке; 34/34 check-runs success не являются исправлением этих дефектов. Следующий порядок ворот: owner-approved Workspace → Tenant mapping, затем live PostgreSQL end-to-end authorization/isolation и provisioning, затем entitlements/usage/billing; параллельно — закрытие audit findings и UI false-green.
+
+
+## Дополнение по CI и Tenant-воротам — 2026-12-22 15:18 UTC
+
+PR #123 на HEAD `b7a5938dce8c5d2c6a2b1ff18b8d4310148bbac8` получил 1 296/1 296 тестов PASS (103 test files), typecheck/lint/check:colors, eval:ai dry-run и production build PASS; security e2e R4/R4b/R5 также PASS. Специализированная W-3.1 live Tenant suite прошла 8/8 на PostgreSQL 16 и 8/8 на PostgreSQL 17. Всего на HEAD 26/27 check-runs success, один UI-аудит skipped. PR остаётся Draft (222 ahead / 35 behind, 170 файлов).
+
+Это снимает прежний статус BLOCKED для данной ограниченной live PG suite, но не закрывает owner-approved OAD-01 mapping, полный request-surface review, атомарный Tenant-scoped Workspace provisioning (POST /api/workspaces пока fail-closed 409), rollback/migration rehearsal и staging/operational acceptance.
+
+PR #125 по-прежнему docs/audits-only: 7 runtime findings опубликованы в открытой ветке, 34/34 check-runs success не исправляют код main.
+
+Независимый Block A audit package находится в ветке без PR. При проверке main обнаружены code-level изменения, соответствующие F-01…F-05 (ACL guards/tests, TLS verification через pg_stat_ssl, BOM-less UTF-16 scanner/tests, runner version 0.2.0), но повторная независимая приёмка всей серии не подтверждена. F-06/F-07 требуют отдельного review. В самом отчёте есть несоответствие счётчикам severity: перечислены два LOW findings, в summary указан один.

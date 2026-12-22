@@ -37,3 +37,14 @@
 - PR #125: docs/audits-only, 69 файлов, 15/14, 34/34 check-runs success; 7 audit findings опубликованы в открытой ветке, не слиты.
 - PR #124: job UI audit success не соответствует внутренним результатам P1b/P5 (оба FAIL). #119/#120: 23/23 checks success; #120 зависит от #119.
 - Основания: [main HEAD](https://github.com/avsuglobov/Var3-Qwen/commit/1cb332246507862bf211b7aee2ac3af96dfcc19a), [PR #123](https://github.com/avsuglobov/Var3-Qwen/pull/123), [CI #51086315122](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51086315122), [PR #125](https://github.com/avsuglobov/Var3-Qwen/pull/125).
+
+
+## 2026-12-22 15:18 UTC — ежедневная сверка GitHub и owner-документации
+
+- Main на входе: `d15d4d1d60ebcb79684f1700aeab9b624e6aa179` (owner-docs only); последний code-bearing merge — PR #121, `3f4d61ff3d411c2f163a88211fca5518a972e948`.
+- Обновлены факты PR #123 до HEAD `b7a5938dce8c5d2c6a2b1ff18b8d4310148bbac8`: 1 296/1 296 тестов; W-3.1 live PG16/17 8/8 на каждой версии; 26/27 check-runs success, 1 skipped.
+- Проверены 34 ветки, 125 PR, 933 коммита main; global Actions: 100/9 477 (частичный просмотр). 33 рабочие ветки сравнены с main; у `audit/transactional-core-v1.5` нет общего ancestor.
+- Уточнено, что Block A audit package находится в ветке без PR; в main видны последующие code-level fixes для F-01…F-05, F-06/F-07 требуют review, а severity summary содержит несоответствие.
+- Уточнено, что P0 blob-GC исправление уже в main через PR #60 / commit `744267cc4244efc661af5025a15ccd9c607f6e01`; отдельная hotfix-ветка содержательно устарела.
+- Изменения только в аналитической документации `docs/owner/`; исходный код, тесты, workflow, инфраструктура и ветки/PR не изменялись.
+- Основания: [PR #123](https://github.com/avsuglobov/Var3-Qwen/pull/123), [CI #51090405977](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51090405977), [W-3.1 PG #51090406149](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51090406149), [main CI #51091585014](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51091585014), [PR #60](https://github.com/avsuglobov/Var3-Qwen/pull/60), [Block A audit branch](https://github.com/avsuglobov/Var3-Qwen/tree/audit/block-a-independent-security-audit-publication).

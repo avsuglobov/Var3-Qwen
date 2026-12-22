@@ -3,17 +3,18 @@ type: github-commit-index
 project: Var3-Qwen
 snapshot_date: 2026-12-22
 snapshot_parent_sha: 1cb332246507862bf211b7aee2ac3af96dfcc19a
-commit_count: 932
+commit_count: 933
 tags: [var3-qwen, github, commits]
 ---
 # Индекс коммитов main
 
-Полный снимок истории, достижимой из `main` на SHA `1cb332246507862bf211b7aee2ac3af96dfcc19a` (2026-12-22 UTC). Источник: GitHub REST API, страницы 1–10; получено **932 коммита**, страница 11 пуста. После предыдущего среза `16d9470c469659dd448224f1be9c0c83fc6aa685` добавилось 14 коммитов, все только в `docs/owner/`. Коммит текущего обновления owner-документов не входит в этот baseline.
+Полный снимок истории, достижимой из `main` на SHA `d15d4d1d60ebcb79684f1700aeab9b624e6aa179` (2026-12-22 UTC). Источник: GitHub REST API; страницы 1–9 по 100 коммитов, страница 10 — 33 коммита, страница 11 пуста; всего **933 коммита**. После предыдущего baseline `1cb332246507862bf211b7aee2ac3af96dfcc19a` добавился один owner-docs commit — `d15d4d1d60ebcb79684f1700aeab9b624e6aa179`; код приложения не менялся.
 
 Это история main, а не полный набор уникальных коммитов всех веток. Незлитые ветки могут содержать дополнительные коммиты; для этого нужен отдельный compare/ancestry анализ. Сообщение сокращено до первой строки; полный SHA и ссылка сохранены.
 
 | SHA | Дата коммита | Сообщение | Ссылка |
 |---|---|---|---|
+| `d15d4d1d60ebcb79684f1700aeab9b624e6aa179` | 2026-12-22T15:09:07Z | docs(owner): refresh repository map and W-3.1 status (2026-12-22) | [GitHub](https://github.com/avsuglobov/Var3-Qwen/commit/d15d4d1d60ebcb79684f1700aeab9b624e6aa179) |
 | `1cb332246507862bf211b7aee2ac3af96dfcc19a` | 2026-12-22T14:45:46Z | docs(owner): refresh branch, PR and acceptance registers | [GitHub](https://github.com/avsuglobov/Var3-Qwen/commit/1cb332246507862bf211b7aee2ac3af96dfcc19a) |
 | `d6ae51f0d231b4f456f930e7f175f79b2674dcac` | 2026-12-22T14:45:44Z | docs(owner): refresh branch, PR and acceptance registers | [GitHub](https://github.com/avsuglobov/Var3-Qwen/commit/d6ae51f0d231b4f456f930e7f175f79b2674dcac) |
 | `e40b4b6edcf42b510fa61be5e65c8468476ee0ab` | 2026-12-22T14:45:42Z | docs(owner): refresh branch, PR and acceptance registers | [GitHub](https://github.com/avsuglobov/Var3-Qwen/commit/e40b4b6edcf42b510fa61be5e65c8468476ee0ab) |
@@ -946,3 +947,10 @@ tags: [var3-qwen, github, commits]
 | `a21fcff9f851bdcd51583017d25bbcf5410473bc` | 2026-11-23T11:32:47Z | Этап 3: переименование — сид, теглайн в конфигах, метаданные прототипа и план миграции | [GitHub](https://github.com/avsuglobov/Var3-Qwen/commit/a21fcff9f851bdcd51583017d25bbcf5410473bc) |
 | `08b0bfba9377410bd2c29baf62fe54df74da1bd4` | 2026-11-23T11:28:04Z | Этап 3: переименование сотрудников ИИ- → AI- (ИИ-РОП → AI-РОП, ИИ-Продажи → AI-Продажи, ИИ-Снабжение → AI-Снабжение) | [GitHub](https://github.com/avsuglobov/Var3-Qwen/commit/08b0bfba9377410bd2c29baf62fe54df74da1bd4) |
 | `416866f5104419430208538b94e9d66e1ba6eea9` | 2026-11-23T09:36:11Z | Initial commit | [GitHub](https://github.com/avsuglobov/Var3-Qwen/commit/416866f5104419430208538b94e9d66e1ba6eea9) |
+
+
+## Ключевой branch-only commit текущего среза
+
+| SHA | Дата | Ветка / PR | Сообщение | Ссылка |
+|---|---|---|---|---|
+| `b7a5938dce8c5d2c6a2b1ff18b8d4310148bbac8` | 2026-12-22T15:03:56Z | `saas/w3-1-tenant-control-plane` / PR #123, не слит | test(w3-1): normalize PostgreSQL bigint membership version | [GitHub](https://github.com/avsuglobov/Var3-Qwen/commit/b7a5938dce8c5d2c6a2b1ff18b8d4310148bbac8) |
