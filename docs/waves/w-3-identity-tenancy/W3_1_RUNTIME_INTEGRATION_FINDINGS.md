@@ -162,3 +162,12 @@ Important limits remain:
 5. The current head `c358ef0fa4a54cc9bfa36eb37737262d18f2f7a9` has new CI and PG16/PG17 workflow runs queued at the time of this update. Do not claim those new changes passed until those exact-head runs complete successfully.
 
 This remains non-production implementation work. No existing Workspace mapping is auto-approved; OAD-01 OQ-01-2/OQ-01-4, customer cutover, production deployment, and critical OFQ-1 execution remain outside the authorization granted for this work.
+
+
+### 8.6 Membership invariants and latest code head (2026-12-22)
+
+The Tenant membership service now serializes membership changes by locking the Tenant row before inspecting or mutating a membership. It prevents demotion, suspension, or revocation of the last active Tenant Admin. Workspace mapping registration now rejects any pre-existing mapping instead of silently treating an existing approved mapping as a new pending mapping. These safeguards are covered by added unit cases, but those new tests have not yet been confirmed by a completed workflow on the latest code head.
+
+Latest code/test head: `504cb36088f9fac1ab655df37d1f568221374f90`. GitHub Actions did not return workflow runs for that exact SHA at the time of this note. The owner reported that the preceding test set passed; that report is not evidence that the newly added service and invariant tests have passed. Do not mark the latest head green until its applicable checks are observed.
+
+The current implementation still has not migrated the runtime route guards or API-key/public-token authorization paths. The current synchronous `guardApi()` remains in place. This PR is not ready for review/merge and is not an operational Tenant-isolation cutover.
