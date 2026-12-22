@@ -27,8 +27,8 @@ import {
 import { POST as csatResendPost } from "@/app/api/csat/resend/route";
 import { readTelegramBlock, writeCredentials, writeTelegramBlock, writeWidgetBlock } from "@/lib/server/secrets";
 import { getServerStore } from "@/lib/server/store";
-import { createWorkspace } from "@/lib/server/workspaces";
-import { runWithWorkspace } from "@/lib/server/workspaces/context";
+import { createWorkspace, registerPublicRoute } from "@/lib/server/workspaces";
+import { enterWorkspaceContext, runWithWorkspace, runWithoutWorkspace } from "@/lib/server/workspaces/context";
 import { GET as messagesGet } from "@/app/api/widget/[token]/messages/route";
 import { POST as widgetRatePost } from "@/app/api/widget/[token]/rate/route";
 import { GET as rateGet, POST as ratePost } from "@/app/api/rate/[token]/route";
@@ -82,6 +82,7 @@ async function createConversation(over: Partial<Conversation> = {}): Promise<Con
 
 beforeEach(async () => {
   getServerStore().setFaults({ fail: false, latencyMs: 0 });
+  enterWorkspaceContext("ws-csat-test");
   await getServerStore().api.data.reset();
   writeCredentials({ version: 1, credentials: {} }); // без блока auth — открытый режим, guardApi пропускает
   resetRateLimits();
@@ -176,7 +177,7 @@ describe("волна 3, шаг 9: создание заявки при закр�
     const created = await runWithWorkspace(ws.id, () => createConversation());
     const request = await runWithWorkspace(ws.id, () => createDialogCsatRequest(created, "https://app.example.com"));
     expect(request).not.toBeNull();
-    expect(listCsatRequests()).toHaveLength(0); // в default заявок нет
+    expect(runWithoutWorkspace(() => listCsatRequests())).toHaveLength(0); // в default заявок нет
     const inWs = await runWithWorkspace(ws.id, () => listCsatRequests());
     expect(inWs).toHaveLength(1);
     // Оценка в контексте воркспейса заявки; токен не виден из default.
@@ -237,6 +238,7 @@ describe("волна 3, шаг 9: блок оценки в веб-виджете
 
   it("полный цикл: закрытие диалога → GET messages отдаёт rating.asked → POST rate → благодарность, повтор — 409", async () => {
     writeWidgetBlock(widgetBlock());
+    await registerPublicRoute("widget", widgetToken, "ws-csat-test");
     await getServerStore().api.data.importJSON(
       JSON.stringify({
         version: SNAPSHOT_VERSION,
