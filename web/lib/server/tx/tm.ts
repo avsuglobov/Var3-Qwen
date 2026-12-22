@@ -83,6 +83,14 @@ export async function executeCommand<P, R>(pool: TxPool, spec: CommandSpec<P, R>
   try {
     await register.query("BEGIN");
     await register.query("SET LOCAL statement_timeout = '1s'");
+    // TX-1 is also RLS-protected, so establish a fresh single-use TAC assertion.
+    const registrationAssertion = issueTacAssertion(spec.context, spec.keyId);
+    await register.query(
+      "SELECT app.fn_actor_establish($1, $2, $3, $4, $5, $6, $7, $8)",
+      [registrationAssertion.keyId, registrationAssertion.nonce, registrationAssertion.until,
+       registrationAssertion.actorId, registrationAssertion.tenantId, registrationAssertion.workspaceId,
+       registrationAssertion.scope, registrationAssertion.signature]
+    );
     const inserted = await register.query(
       `INSERT INTO app.operations
          (tenant_id, workspace_id, command_namespace, idempotency_key, request_hash)
