@@ -4,6 +4,7 @@ import { STATUS_BY_CODE } from "@/lib/server/store";
 import { readAuthBlock, writeAuthBlock } from "@/lib/server/secrets";
 import type { ApiKeyEntry, AuditEntry } from "@/lib/integrations/types";
 import { enterWorkspaceContext } from "@/lib/server/workspaces/context";
+import type { TenantRequestContext } from "@/lib/server/tenant-context";
 
 /**
  * Открытый API (этап 28): API-ключи на пользователя, проверка ключа, rate limiting и журнал
@@ -120,7 +121,7 @@ export async function guardV1(req: Request, route: string): Promise<V1Context | 
     return fail(403, "forbidden", "API-ключ не привязан к активному Tenant Workspace", entry.prefix);
   }
 
-  let tenantContext;
+  let tenantContext: TenantRequestContext | null;
   try {
     const { resolveRuntimeTenantRequestContext } = await import("@/lib/server/tenant-context-store");
     tenantContext = await resolveRuntimeTenantRequestContext(user.id, wsId);
@@ -142,8 +143,8 @@ export async function guardV1(req: Request, route: string): Promise<V1Context | 
   // lastUsedAt is updated only after the key's durable Tenant authority is confirmed.
   if (!entry.lastUsedAt || now - entry.lastUsedAt > 60_000) {
     writeAuthBlock({
-      ...readAuthBlock()!,
-      apiKeys: readAuthBlock()!.apiKeys.map((k) => (k.id === entry.id ? { ...k, lastUsedAt: now } : k))
+      ...auth,
+      apiKeys: auth.apiKeys.map((k) => (k.id === entry.id ? { ...k, lastUsedAt: now } : k))
     });
   }
 
