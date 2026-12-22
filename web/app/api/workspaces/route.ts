@@ -1,4 +1,4 @@
-import { guardTenantApi, sessionContextOf } from "@/lib/server/auth";
+import { guardSessionApi, guardTenantApi, sessionContextOf } from "@/lib/server/auth";
 import { errorResponse, getServerStore, readJsonBody } from "@/lib/server/store";
 import { createWorkspace, listWorkspacesOfUser } from "@/lib/server/workspaces";
 import { DEFAULT_WORKSPACE_ID } from "@/lib/server/workspaces/context";
@@ -14,7 +14,10 @@ import { DEFAULT_WORKSPACE_ID } from "@/lib/server/workspaces/context";
  * движка) и изолированы от других арендаторов.
  */
 export async function GET(req: Request) {
-  const denied = await guardTenantApi(req);
+  // Workspace discovery is identity-scoped, not Tenant business-data access.
+  // A freshly authenticated session has no active Workspace yet and must be able
+  // to list its own memberships before POST /api/workspaces/switch establishes context.
+  const denied = await guardSessionApi(req);
   if (denied) return denied;
   try {
     const ctx = sessionContextOf(req);
