@@ -13,6 +13,14 @@ export async function withApprovedPublicRouteFixture<T extends object>(importOri
   const actual = await importOriginal();
   return {
     ...actual,
+    resolveMappedTenantWorkspace: async (workspaceId: string): Promise<string | null> => {
+      if (!workspaceId || workspaceId === "default" || !/^[A-Za-z0-9-]{1,64}$/.test(workspaceId)) return null;
+      const { getServerStore } = await import("@/lib/server/store");
+      const driver = getServerStore().driver;
+      if (driver.name === "postgres") return actual.resolveMappedTenantWorkspace(workspaceId);
+      // File-driver tests explicitly seed a named Workspace and treat it as their Tenant fixture.
+      return workspaceId;
+    },
     publicRouteWorkspace: async (kind: string, routeId: string): Promise<string | null> => {
       if (!routeId || routeId.length > 256) return null;
       const [{ getServerStore }, { runWithoutWorkspace }] = await Promise.all([
