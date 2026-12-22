@@ -1,21 +1,24 @@
 # Известные риски и вопросы
 
-**Срез:** 2026-12-21 · **Проверенная база:** `main @ 3f4d61ff3d411c2f163a88211fca5518a972e948`
+**Срез:** 2026-12-22 · **Последний code-bearing merge:** `3f4d61ff3d411c2f163a88211fca5518a972e948` · **main HEAD на момент GitHub-инвентаризации:** `d15d4d1d60ebcb79684f1700aeab9b624e6aa179`
 
 > Реестр включает подтверждённые статусные пробелы и прежние статические находки. Это не утверждение, что каждый пункт — подтверждённая уязвимость. Старые AI-находки не перепроверены целиком на текущем HEAD.
 
 ## Подтверждённые статусные блокеры
 | ID | Риск / пробел | Приоритет | Текущий статус | Что нужно для закрытия |
 |---|---|---:|---|---|
-| SAAS-01 | Tenant isolation не доказана в реальном runtime | P1 | PR #122 Draft; provider отсутствует | Реальный PG/TAC/TM путь и негативные межtenant-тесты |
-| SAAS-02 | Workspace → Tenant mapping не утверждён/не доказан | P1 | Не выводить автоматически | Утверждённая карта соответствия и миграционная стратегия |
+| SAAS-01 | Tenant isolation не принята на полном request surface | P1 | PR #123 Draft; ограниченная W-3.1 live PG suite PASS на PG16/17 (8/8 на каждой версии) | Полные negative tests по routes/workers/webhooks, rollback, provisioning и operational acceptance |
+| SAAS-02 | Workspace → Tenant mapping не утверждён/не доказан | P1 | PR #123 Draft: analyzer остаётся read-only; реальная карта не создана и не утверждена | Сверка входных форматов, полный инвентарь, ручной review и owner-approved карта |
 | SAAS-03 | Entitlements могут быть контрактом без runtime enforcement | P1 | Требует интеграционной проверки | Проверки на каждом защищённом API и write path |
 | BILL-01 | AI usage reserve/settle и ledger не доказаны | P1 | Требует проверки | Атомарные транзакции, конкурентные тесты, идемпотентность |
 | BILL-02 | Полный платёжный путь и подписки не подтверждены | P1 | Не подтверждено | Sandbox payment lifecycle и reconciliation |
-| UI-01 | Полный UI-аудит не завершён | P1 | PR #120 audit in_progress; PR #119 audit failure на последнем срезе | Повторный полный audit после исправления harness |
+| UI-01 | Полный UI-аудит не завершён | P1 | PR #119/#120 Draft; combined CI и screenshot acceptance не подтверждены | Надёжный harness, полный audit итогового integration SHA и ручная визуальная приёмка |
 | OPS-01 | Собственный staging/production не принят | P1 | Не подтверждено | Реальная среда, rehearsal, rollback/restore и owner acceptance |
 | OFQ-01 | Критические операции OFQ-1 не разрешены | Critical | DENY-BY-DEFAULT / DISABLED | Внешний WORM provider, независимый hold, review, операционная приёмка |
 | F02-01 | Полная F-02 rehearsal acceptance не установлена | P1 для critical enablement | Ubuntu Server startup reported; full acceptance not established | Identity/TLS/live connection/anti-replay/restart/STOP на реальном host |
+
+| SAAS-04 | Не все проверки PR #123 означают полную приёмку | P2 | На HEAD b7a5938: 26/27 check-runs success, 1 UI-аудит skipped; 1 296/1 296 tests и W-3.1 PG16/17 suite PASS | Отдельно закрыть owner mapping, полный request-surface, provisioning и operational acceptance; не считать skipped аудит PASS |
+| UI-02 | Пересечение source UI PR и integration PR | P2 | #107–#111 остаются открытыми; часть изменений переносилась через #115–#117 в #119 | Сверить ancestry и diff; принять один согласованный набор |
 
 ## Риски AI-контура из прежнего статического аудита
 | ID | Риск | Приоритет прежнего аудита | Статус |
@@ -40,3 +43,47 @@ PR #121 разделяет две дорожки:
 
 ## Методика закрытия риска
 Нужны точная версия кода; тесты именно на этом SHA; независимая проверка, если требуется; доказательство на целевой среде для эксплуатационных утверждений; явное решение владельца. «Есть код», «тест прошёл», «внешне принято» — разные статусы.
+
+## Новые runtime-находки 2026-12-22 (PR #125, run-001)
+
+Источник: `audit/comprehensive-runtime-verification-2026-12-22`, HEAD `c1d26c1c7993c800e7397af120ef21c2ad6a592e`; код не менялся, PR открыт и не слит.
+
+| ID | Приоритет | Подтверждённый факт | Статус / критерий закрытия |
+|---|---|---|---|
+| AUDIT-001 | Medium | GET/POST `/api/auth/users` возвращает `passHash/passSalt`; при 2FA возможны `backupCodes`. | CONFIRMED; явный allowlist DTO + тест отсутствия секретных полей. |
+| AUDIT-002 | High | TAC keyring обязателен для старта, но переменные отсутствуют в `.env.example`, а собственный e2e harness запускает сервер без них. | CONFIRMED; документация запуска + TAC env в harness + успешный чистый запуск. |
+| AUDIT-003 | Medium | 5 браузерных наборов имеют FAIL/timeout; часть ожиданий устарела, часть фиксирует реальные a11y-дефекты. | CONFIRMED; сверить счётчики, обновить тесты и отдельно закрыть a11y. |
+| AUDIT-004 | Low | `tac-keys.test.ts` падает без живого PostgreSQL (`ECONNREFUSED`). | CONFIRMED; разделить unit/integration или добавить корректный skip guard. |
+| AUDIT-005 | Medium | Пользователь без membership после login попадает в default namespace и получает доступ к legacy-данным. | CONFIRMED; fail-closed для пустого membership или явно системный read-only default. |
+| AUDIT-006 | Medium | При холодном membership-role cache код может использовать глобальную роль вместо роли membership. Полный restart-сценарий не выполнен. | CONFIRMED по коду, runtime частичный; fail-closed lookup/warm-up + restart-тест. |
+| AUDIT-007 | Low | Внешний `BASE_URL` оставляет `server=null`, но финализатор вызывает `server.kill()`. | CONFIRMED; null-safe финализатор + повторный e2e прогон. |
+
+### Дополнительный CI-сигнал, требующий исправления
+
+UI-аудит run [#51073233102](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51073233102), SHA `54e889a00f2d5665875eb531f67e792455d01681`: job завершился success, хотя лог содержит `P1b: fail=1` (agents в среде B) и `P5: fail=1` (не получен 2FA secret). Это не новый ID из DEFECT_REGISTER, но подтверждённый разрыв между внутренними результатами и итоговым exit code. До исправления зелёный статус UI-аудита не доказывает прохождение всех фаз.
+
+## Сверка рисков после обновления PR #123 — 2026-12-22
+
+Между проверенной базой run-001 `main@16d9470c` и текущим `main@1cb332246507862bf211b7aee2ac3af96dfcc19a` влито 14 коммитов только в `docs/owner/`; код приложения не менялся. Поэтому runtime-находки run-001 по коду main не считаются закрытыми.
+
+- **AUDIT-001 — остаётся CONFIRMED на main.** В PR #123 ветка содержит явный маппинг `toPublic` и `guardPlatformOperatorApi`, но PR открыт и не слит. Кандидатное исправление не меняет статус main.
+- **AUDIT-002 — остаётся CONFIRMED.** В PR #123 `web/instrumentation.ts`, `web/e2e/lib/harness.mjs`, `.env.production.example` и `web/.env.example` совпадают с main; TAC-keyring не описан в deployment env/harness. Эфемерный keyring в CI не устраняет пробел документации.
+- **AUDIT-003 / AUDIT-007 — не закрыты.** UI audit run #51073233102 завершил job success, хотя лог содержит P1b fail=1 и P5 fail=1; для внешнего `BASE_URL` нужен отдельный regression-тест финализатора.
+- **AUDIT-004 — не закрыт полностью.** На PR #123 CI тестовый контур с PostgreSQL прошёл, но это не доказывает переносимость теста без DB и не заменяет runtime tenant-isolation.
+- **AUDIT-005 / AUDIT-006 — требуют runtime-проверки.** PR #123 добавляет Tenant context/control-plane и проверки membership, но на текущем HEAD нет доказательства поведения в PostgreSQL runtime и после рестарта процесса.
+- **SAAS-04 — уточнён.** На `4a7511f0415f` 22/23 check-runs success, 1 skipped; UI-аудит skipped. Старые 9 failed tests относятся к предыдущему HEAD `5ebe59d631fc`, а не к текущему.
+
+
+## Обновление рисков — 2026-12-22 15:18 UTC
+
+### W-3.1: новое доказательство, но не полная приёмка
+
+На PR #123 HEAD `b7a5938dce8c5d2c6a2b1ff18b8d4310148bbac8` подтверждены 1 296/1 296 тестов, 103/103 test files и W-3.1 live PostgreSQL integration 8/8 на PG16 и 8/8 на PG17 ([CI #51090405977](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51090405977), [PG run #51090406149](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51090406149)). Это ограниченное branch-level доказательство. PR остаётся Draft и не слит; OAD-01 mapping, полный request surface, provisioning, migration/cutover и эксплуатационная приёмка не подтверждены.
+
+### Независимый Block A audit package — ветка без PR
+
+Ветка `audit/block-a-independent-security-audit-publication` (HEAD `5574cc9599af463fda2eb1f46435f65cf96c19e5`, 20 ahead / 91 behind main, 24 файла) содержит 7 findings F-01…F-07. Кодовая сверка с текущим main обнаружила последующие реализации, соответствующие F-01/F-02 (table-level ACL guards + regression probes), F-03 (BOM-less UTF-16 decoder + tests), F-04 (TLS через `pg_stat_ssl` + tests) и F-05 (runner version 0.2.0 в Python и SQL). Это code-level evidence, не самостоятельная повторная audit acceptance. F-06/F-07 остаются review items. В отчёте есть арифметическая несогласованность: F-03 и F-05 оба LOW, но summary указывает только один LOW. Отчёт и ветка не слиты в main.
+
+### Исторический P0 blob-GC hotfix
+
+Ветка `hotfix/prefs-gc-p0` не требует отдельного P0 исправления в main: соответствующий guard уже присутствует в `web/lib/server/storage/postgres.ts`, а regression suite — в `web/tests/postgres-blob-gc.test.ts`. Основание: PR [#60](https://github.com/avsuglobov/Var3-Qwen/pull/60), merge-side commit [744267c](https://github.com/avsuglobov/Var3-Qwen/commit/744267cc4244efc661af5025a15ccd9c607f6e01). Исходная ветка без PR стала содержательно избыточной; удаление/архивирование требует отдельного решения владельца.

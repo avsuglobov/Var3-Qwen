@@ -1,0 +1,193 @@
+# 24. Планы, сложности и наложения работ
+
+**Срез:** 2026-12-22 UTC  
+**main HEAD:** `d15d4d1d60ebcb79684f1700aeab9b624e6aa179`.
+
+Документ показывает не календарные обещания, а логический порядок, зависимости и места, где несколько веток/направлений затрагивают одну область.
+
+## 1. Логика дальнейшего развития
+
+### Этап A. Безопасно установить соответствие Workspace → Tenant
+1. Довести W-3.1 read-only analyzer до согласованного входного формата.
+2. Подготовить разрешённые и обезличенные источники legacy данных.
+3. Проверить полноту инвентаризации, конфликты, default workspace и воспроизводимость.
+4. Передать предложения на ручную проверку.
+5. Получить отдельное решение владельца и зафиксировать версионированную карту.
+6. Не запускать миграцию на основании одной только эвристики анализатора.
+
+### Этап B. Завершить runtime Tenant foundation
+1. Согласовать и принять необходимые TAC + Transaction Manager provider contracts.
+2. Подготовить совместимый request context и реальную проверку membership.
+3. Реализовать/подтвердить миграционные шаги TC-0201/0202/0203 только на основании утверждённой карты.
+4. Подключать Tenant context к API, workers и webhooks после появления реального provider.
+5. Провести негативные тесты межtenant и межworkspace изоляции на реальном PostgreSQL 16/17 пути.
+
+### Этап C. Включить коммерческую модель
+1. Версионируемый каталог тарифов.
+2. Серверная проверка entitlements на каждой защищённой операции.
+3. Подписки и идемпотентные переходы их жизненного цикла.
+4. Единый AI usage ledger и атомарные reserve/settle.
+5. Учёт LLM, STT, поиска и других тарифицируемых операций.
+6. Платёжный provider, возвраты, сверка и коммерческие правила — после отдельного решения владельца.
+
+### Этап D. Довести UI и пользовательские сценарии
+1. Завершить UI audit harness.
+2. Провести полный combined audit на интеграционной ветке.
+3. Разобрать findings и повторить аудит после исправлений.
+4. Проверить screenshot/visual acceptance и сценарии ролей.
+5. Сверить интеграционную ветку с исходными UI PR, чтобы не потерять и не продублировать исправления.
+
+### Этап E. Эксплуатационная готовность
+1. Отдельно подготовить постоянную staging-среду.
+2. Провести rehearsal: конфигурация, TLS, секреты, backup/restore, мониторинг, restart, rollback и STOP-сценарии.
+3. Разделить доказательства CI, AI-agent sandbox и staging.
+4. Production рассматривать только после отдельного решения владельца.
+
+### Этап F. Кастомизация и экосистема
+- Развивать визуальный конструктор и уровни кастомизации в соответствии с тарифами.
+- Оформить безопасную модель API, scopes и расширений.
+- Начинать с собственных модулей.
+- Подготовить архитектурные точки расширения для будущего marketplace, не открывая преждевременно произвольное исполнение стороннего кода.
+
+## 2. Карта зависимостей
+
+```mermaid
+flowchart TD
+ A["W-3.1 read-only analyzer · PR #123"] --> B["Сверка форматов и источников данных"]
+ B --> C["Ручная проверка и owner-approved Workspace → Tenant map"]
+ C --> D["TC-0201 / TC-0202 / TC-0203 migration"]
+ E["TAC + Transaction Manager provider"] --> F["Реальный Tenant membership authorization"]
+ D --> F
+ F --> G["Tenant context в API / workers / webhooks"]
+ G --> H["Доказанная изоляция"]
+ H --> I["Тарифы и server-enforced entitlements"]
+ I --> J["AI usage reserve / settle / ledger"]
+ J --> K["Подписки и платёжный lifecycle"]
+ K --> L["Коммерческая SaaS-приёмка"]
+ M["UI audit + визуальная приёмка"] --> L
+ N["Staging rehearsal / operations"] --> L
+ O["OFQ-1 external audit + hold + independent review"] -. "отдельные ворота" .-> P["Critical execution enablement"]
+```
+
+## 3. Обнаруженные наложения и сложности
+
+| ID | Где пересечение | Наблюдение | Риск / что требуется |
+|---|---|---|---|
+| OVL-01 | PR #122 и PR #123 | #122 — PF-0/PF-1 Tenant foundation; #123 — W-3.1 runtime resolver/control-plane, guard/public-token/API-key integration и read-only Workspace → Tenant analyzer. Два общих файла: `web/lib/server/workspaces/context.ts`, `web/tests/tenant-context.test.ts`. | Согласовать единый membership/context contract; не считать branch code принятым без owner-approved mapping и live PG runtime acceptance. |
+| OVL-02 | PR #122 base branch | PR #122 направлен в `architecture/w2-1-1d-e-f06-f02-implementation`, а не в `main`. PR #121 уже merged в main. | До принятия нужно решить, как синхронизировать основу PR #122 с актуальным main; не оценивать его diff как готовый к main без сверки ancestry. |
+| OVL-03 | UI PR #107–#111 и PR #119 | Отдельные UI PR продолжают быть открытыми, а часть исправлений переносилась в integration branch через #115–#117. #119 заявляет ручную сверку пересекающихся KPI #107/#109. | Возможны дубли, расхождения и двойная приёмка. Нужен единый diff/ancestry review и одна итоговая точка принятия. |
+| OVL-04 | PR #118 | Отдельный integration PR по manager KPI закрыт без merge, тогда как интеграционный #119 заявляет перенос/сверку этой области. | Проверить, что изменение действительно присутствует в #119 и не потеряно; статус #118 сам по себе не доказывает интеграцию. |
+| OVL-05 | PR #119 и #120 | #119 зависит от полного combined UI audit; #120 меняет сам audit harness и правила обнаружения ошибок. | Сначала подтвердить надёжность harness, затем проводить полный аудит интеграционной ветки; нельзя считать зелёный отчёт достоверным, если сканер не запустился или ошибка скрыта. |
+| OVL-06 | CI для PR #123 | Текущий HEAD `b7a5938dce8c5d2c6a2b1ff18b8d4310148bbac8`: 26/27 check-runs success, 1 skipped; 1 296/1 296 tests PASS; W-3.1 live PG16/17 suite 8/8 на каждой версии; UI audit skipped. | Считать это branch-level evidence ограниченной suite; отдельно закрыть full request surface, owner mapping, provisioning и operational gates. |
+| OVL-07 | CI / AI sandbox / staging | Временные Ubuntu runners и песочница агента не являются постоянным сервером владельца. | Не заявлять эксплуатационную готовность без отдельного staging rehearsal. |
+| OVL-08 | Обычный SaaS и OFQ-1 | PR #121 отделяет обычную SaaS-разработку от разрешения критических операций OFQ-1. | Не блокировать весь SaaS только из-за внешних OFQ-1 gates, но сохранять critical execution disabled. |
+
+## 4. Очерёдность контрольных ворот
+
+```mermaid
+flowchart LR
+ W3["W-3.1 analyzer"] --> MAP["Утверждённая карта"]
+ MAP --> TEN["Tenant runtime и миграция"]
+ TEN --> BILL["Тарифы и usage"]
+ BILL --> PAY["Подписки и платежи"]
+ PAY --> READY["SaaS acceptance"]
+ UI["UI full audit"] --> READY
+ OPS["Staging rehearsal"] --> READY
+```
+
+## 5. Что пока не следует делать
+
+- Не выводить Tenant grouping из одного общего пользователя, payer, домена или SSO.
+- Не применять миграцию к реальным данным на основании автоматического предложения.
+- Не подключать новые SaaS routes к синтетическому policy contract без реального provider.
+- Не считать отдельные UI source PR принятыми только потому, что их изменения попали в integration branch.
+- Не принимать UI audit, если audit harness не подтвердил успешный запуск всех необходимых сканеров.
+- Не считать CI или AI-agent sandbox доказательством постоянной staging-среды.
+- Не включать критические операции OFQ-1 до независимых внешних и операционных ворот.
+
+## 6. Актуальные наложения и зависимости на 2026-12-22
+
+### UI-ветки
+- #120 содержит историю #119: compare `integration/ui-fw-2026-12-20` → `fix/ui-audit-harness-2026-12-21` показывает 87 ahead / 0 behind. Это зависимая цепочка, а не два независимых PR.
+- PR files API показывает 43 общих файла между #119 и #120. #119 имеет 108 файлов в PR API, но compare main...branch показывает 43; это расхождение API надо сверить до merge.
+- #124 пересекается с #119 и #120 по `web/components/system/integrations-view.tsx`, `web/scripts/audit-phases.mjs`, `web/scripts/audit-screens.mjs`.
+- `fix/ui-audit-server-lifecycle` и #124 — параллельные версии: 9 общих файлов; compare веток показывает 5 ahead / 1 behind, поэтому не считать одну ветку точным предком другой.
+- Старые #106–#114 имеют 211–212 commits behind и пересекаются с #119/#120; не сливать их по одному только зелёному CI.
+
+### SaaS / Tenant
+- #122 и #123 пересекаются по `web/lib/server/workspaces/context.ts` и `web/tests/tenant-context.test.ts`.
+- #122 основан на architecture branch и остаётся Draft: 14/91, 7 файлов, 0 check-runs на HEAD. #123 имеет 222/35, 170 файлов; на `b7a5938` тесты 1 296/1 296 PASS и live PG16/17 8/8 на каждой версии. Ветка содержит runtime resolver/control-plane и route integration, но не owner-approved mapping, live PG end-to-end acceptance или cutover. Выбор единого Tenant context/membership contract остаётся решением владельца.
+
+### Исторические и audit-ветки
+- #103/#104 имеют merged PR, но текущие branch HEAD всё ещё показывают 91/229 и 29/228 соответственно; merged PR не доказывает, что весь HEAD ветки в main.
+- #113 закрыт без merge и имеет 39/214, 15 файлов; вероятная замена частью #121 не подтверждена полным patch-level review.
+- `release/verified-ui-fixes-2026-12-20` имеет compare 1/212 и 15 файлов, но audit branch matrix сообщает 0 patch-id вне main; это content-equivalence, не ancestry.
+- `audit/transactional-core-v1.5` не имеет общего ancestor с main; ahead/behind нельзя трактовать обычным способом.
+
+### Mermaid — текущая карта наложений
+
+```mermaid
+flowchart TD
+  MAIN["main d15d4d1"]
+  P121["PR #121 merged"]
+  P122["PR #122 Draft · SaaS foundation"]
+  P123["PR #123 Draft · W-3.1"]
+  P119["PR #119 Draft · UI integration"]
+  P120["PR #120 Draft · audit harness"]
+  P124["PR #124 Draft · mobile polish"]
+  P125["PR #125 open · audit docs only"]
+  LIFECYCLE["fix/ui-audit-server-lifecycle"]
+  MAIN --> P121
+  P121 --> P122
+  MAIN --> P123
+  MAIN --> P119
+  P119 -->|"87 commits ahead in child branch"| P120
+  MAIN --> P124
+  MAIN --> P125
+  LIFECYCLE -. "9 common files / diverged" .-> P124
+  P119 -. "3 shared files" .-> P124
+  P119 -. "3 shared audit files" .-> P123
+  P122 -. "2 shared Tenant files" .-> P123
+```
+
+## 7. Как обновлять этот документ
+
+При каждой статусной актуализации:
+- проверять base/head/merge SHA всех связанных PR;
+- сверять branch ancestry и файловые diff;
+- отмечать, какие source PR реально представлены в интеграционной ветке;
+- фиксировать точные CI checks и SHA;
+- переносить пункт в «принято» только после merge и предусмотренной приёмки.
+
+## Обновлённые факты наложений — 2026-12-22 около 14:55 UTC
+
+- #119 и #120 имеют 43 общих файла; compare #119 → #120 показывает 87 commits ahead / 0 behind и только 5 файлов дополнительного diff. #120 — зависимая ветка, а не независимый UI-пакет.
+- #119 и #120 пересекаются с #124 по 3 файлам: `integrations-view.tsx`, `audit-phases.mjs`, `audit-screens.mjs`. Ветка `fix/ui-audit-server-lifecycle` и #124 имеют 9 общих файлов; их compare показывает diverged 5 ahead / 1 behind.
+- #123 пересекается с #119 и #120 по 4 файлам; с #124 — по 5 файлам. #122 и #123 пересекаются по 2 Tenant-файлам.
+- PR #125 — отдельная docs/audits-only ветка, 69 файлов, 15/15, 34/34 check-runs success; её findings не исправляют код main.
+- Глобальные Actions просмотрены частично; сравнения веток и PR HEAD выполнены отдельно. Никакая ветка не удалялась/архивировалась.
+
+
+## Обновлённая карта наложений — 2026-12-22 15:18 UTC
+
+- #119 → #120 по-прежнему зависимая цепочка: 87 ahead / 0 behind, 5 дополнительных файлов у #120. Сравнение с main теперь #119 36/15, #120 123/15.
+- #123 и #119 имеют общий крупный слой API routes; compare #119 → #123 показывает 222 ahead / 56 behind и 170 файлов в diff #123. Это не независимые ветки; требуется согласовать порядок интеграции и не принимать одинаковые route изменения дважды.
+- #122 относительно текущего base branch `architecture/w2-1-1d-e-f06-f02-implementation` diverged 14 ahead / 27 behind; относительно main — 14/91. Не выполнять автоматический rebase без решения владельца.
+- #124 и `fix/ui-audit-server-lifecycle` остаются параллельными вариантами: compare показывает 5 ahead / 1 behind; ручная проверка UI audit уже выявила P1b/P5 FAIL несмотря на success job.
+- `hotfix/prefs-gc-p0` имеет 1/661 и 2 файла, но соответствующий guard и test уже присутствуют в main через PR #60; ветка содержательно избыточна.
+- `audit/block-a-independent-security-audit-publication` — 20/91, 24 файла, без PR; audit package содержит 7 findings, severity summary требует сверки.
+
+```mermaid
+graph TD
+  M["main d15d4d1"] --> C["Code baseline PR #121 / 3f4d61f"]
+  C --> T["W-3.1 / PR #123 b7a5938 · Draft"]
+  P["PR #122 SaaS foundation · Draft"] -. "membership/context overlap; target diverged 14/27" .-> T
+  T --> G["PG16/17 live suite PASS"]
+  T --> O["OAD-01 owner mapping pending"]
+  O --> V["Provisioning and full request-surface acceptance pending"]
+  I["UI integration #119"] --> H["UI harness #120"]
+  U["UI lifecycle branch"] -. "diverged 5/1" .-> X["UI polish #124 · false-green P1b/P5"]
+  A["Run-001 / PR #125 docs-only"] -. "findings, not fixes" .-> M
+  B["Block A audit branch"] -. "7 historical findings; review" .-> C
+  F["P0 blob-GC branch"] -. "superseded by PR #60" .-> M
+```

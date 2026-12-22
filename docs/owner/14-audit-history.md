@@ -1,3 +1,17 @@
+## 2026-12-22 — комплексный runtime-аудит main и UI-аудит PR #124
+
+### Run-001 на `main@16d9470c469659dd448224f1be9c0c83fc6aa685`
+**Источник:** PR [#125](https://github.com/avsuglobov/Var3-Qwen/pull/125), ветка `audit/comprehensive-runtime-verification-2026-12-22`, audit HEAD `c1d26c1c7993c800e7397af120ef21c2ad6a592e`. PR содержит 69 файлов только в `docs/audits/`; CI PR #125 — 10/10 success. Артефакты и полный реестр дефектов пока находятся в открытой ветке, не в main.
+
+- Typecheck PASS; production build PASS.
+- Vitest: 1 234 passed / 1 failed / 7 skipped из 1 242; единственный провал `tests/tac-keys.test.ts` — нужен PostgreSQL.
+- Browser e2e: отчёт заявляет 9 PASS / 5 FAIL, но таблица перечисляет 12 строк и 7 наборов NOT RUN; требуется сверка счётчиков до принятия отчёта.
+- Workspace isolation: 18/18 PASS на file-драйвере (два пользователя и один пользователь/две области). Это не Tenant/PG acceptance.
+- PostgreSQL runtime — BLOCKED; семь e2e наборов — NOT RUN.
+- AUDIT-001…007: 1 High, 4 Medium, 2 Low; ни один не считается закрытым в main.
+
+### UI-аудит PR #124
+Run [#51073233102](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51073233102), job `157698947946`, SHA `54e889a00f2d5665875eb531f67e792455d01681`: общий job success, но P1b fail=1 и P5 fail=1. Artifact [17554037567](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51073233102/artifacts/17554037567) содержит `findings.md`, `coverage.md`, `manifest.csv` и `audit-index.pdf` (250 валидных строк manifest); исходных PNG в ZIP нет. Автоматические находки: 13 critical, 2 important, 223 minor на уровне снимков; это не 238 уникальных подтверждённых дефектов — требуется ручная дедупликация и проверка ожидаемых 401/403/404.
 # История аудитов и контрольных проверок
 
 ## 2026-12-21 — актуализация GitHub и PR #121
@@ -29,3 +43,32 @@ PR #121 признаёт сообщённое владельцем событи�
 
 ## Правило новых записей
 Указывать дату, ветку, полный SHA, метод, сценарии, результаты, ограничения, внешний/операционный статус и решение владельца. Не переносить PASS с одного SHA на другой.
+
+## 2026-12-22 — повторная CI-проверка PR #123 на HEAD `4a7511f0415fb107a365f0f9b608e27db26c17a0`
+
+**Источник:** [PR #123](https://github.com/avsuglobov/Var3-Qwen/pull/123), [CI run #51086315122](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51086315122), [head commit](https://github.com/avsuglobov/Var3-Qwen/commit/4a7511f0415fb107a365f0f9b608e27db26c17a0).
+
+- CI: 103 test files passed; **1 295/1 295 tests PASS**; typecheck, lint, check:colors, eval:ai dry-run (18 кейсов) и production build PASS.
+- Security e2e R4/R4b/R5 — PASS. Отдельные migration/provisioning jobs PG16/PG17 — PASS.
+- На SHA зарегистрировано 23 check-runs: 22 success, 1 skipped; из 12 workflow runs один UI-аудит SKIPPED.
+- PR остаётся Draft, 220 ahead / 34 behind, 169 файлов. Результат относится только к этому HEAD и не означает merge/owner acceptance или runtime Tenant isolation на PostgreSQL.
+- Предыдущий HEAD `5ebe59d631fc` имел 1 286 passed / 9 failed; сохраняется как историческая контрольная точка, но не как текущий результат.
+
+
+## 2026-12-22 15:18 UTC — W-3.1 PostgreSQL live suite и сверка Block A
+
+### PR #123 — новый проверенный HEAD
+
+- PR [#123](https://github.com/avsuglobov/Var3-Qwen/pull/123), branch `saas/w3-1-tenant-control-plane`, HEAD [b7a5938dce8c5d2c6a2b1ff18b8d4310148bbac8](https://github.com/avsuglobov/Var3-Qwen/commit/b7a5938dce8c5d2c6a2b1ff18b8d4310148bbac8), commit от 2026-12-22 15:03:56 UTC. Изменён файл `web/tests/postgres-tenancy.test.ts`: нормализация PostgreSQL bigint membership version.
+- CI [#51090405977](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51090405977): 103 test files, **1 296/1 296 PASS**; typecheck, lint, check:colors, eval:ai dry-run, production build и security e2e R4/R4b/R5 PASS.
+- W-3.1 live Tenant integration [#51090406149](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51090406149): 8/8 PASS на PG16 и 8/8 PASS на PG17; push run [#51090392857](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51090392857) повторил 8/8 на обеих версиях.
+- На HEAD 27 check-runs: 26 success, 1 skipped (UI-аудит). Это не означает полного UI acceptance. PR остаётся Draft, не слит.
+- Main owner-doc commit [d15d4d1d60ebcb79684f1700aeab9b624e6aa179](https://github.com/avsuglobov/Var3-Qwen/commit/d15d4d1d60ebcb79684f1700aeab9b624e6aa179) прошёл CI [#51091585014](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51091585014); application code после PR #121 не менялся.
+
+### Block A — исторические findings и сверка с main
+
+Ветка `audit/block-a-independent-security-audit-publication` не имеет PR и содержит отчёт по более раннему SHA PR #121. В current main найдены code-level изменения, соответствующие F-01…F-05: runtime relation ACL checks + regression tests; TLS verification через `pg_stat_ssl` + tests; BOM-less UTF-16 decoding + tests; одинаковый `runner_version=0.2.0` в SQL/Python. F-06/F-07 остаются design-review items. Полная независимая повторная приёмка не проводилась. Summary отчёта требует исправления: в findings два LOW (F-03, F-05), а summary считает один.
+
+### Исторический hotfix P0-1 — исправление уже в main
+
+Исходная ветка `hotfix/prefs-gc-p0` не имеет PR, но её основной guard реализован в main через PR #60 и commit [744267c](https://github.com/avsuglobov/Var3-Qwen/commit/744267cc4244efc661af5025a15ccd9c607f6e01); regression test `web/tests/postgres-blob-gc.test.ts` присутствует в main. Ветка является кандидатом на архивирование только после owner approval.
