@@ -36,7 +36,7 @@ jobs:
         image: postgres:16
         env:
           POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
+          POSTGRES_PASSWORD: ui-audit-${{ github.run_id }}-${{ github.run_attempt }}
           POSTGRES_DB: aiws_audit
         ports:
           - 5432:5432
@@ -50,7 +50,7 @@ jobs:
     timeout-minutes: 90
     env:
       AIWS_DB_DRIVER: postgres
-      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/aiws_audit
+      DATABASE_URL: postgresql://postgres:ui-audit-${{ github.run_id }}-${{ github.run_attempt }}@localhost:5432/aiws_audit
       AUDIT_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'p1' }}
       NEXT_TELEMETRY_DISABLED: "1"
     steps:
