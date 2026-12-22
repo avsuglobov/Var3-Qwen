@@ -191,3 +191,25 @@ This corrects the earlier statement in section 8.6 that no workflow runs had bee
 **What it does not establish:** runtime Tenant isolation is not yet active because the resolver has not been wired into the full authorization surface; no owner-approved legacy Workspace-to-Tenant mapping has been applied; no production/staging migration or cutover has occurred; and service-level mocked transaction tests are not a substitute for live end-to-end rollback testing of Tenant mutation plus audit.
 
 The PR remains Draft. Do not treat successful CI as completion or permission to merge. The next implementation block must close the remaining runtime authorization paths and their negative isolation tests as one coherent change set, with operator authority kept separate from Tenant Admin authority.
+
+
+
+### 8.8 Control-plane service authority hardening (2026-12-22)
+
+A service-boundary review found that the exported Tenant mutation primitives accepted `actorUserId` as caller-supplied audit metadata but did not independently verify that the actor held any control-plane authority. There are no production HTTP routes invoking these primitives yet, but relying only on a future route guard would leave the service layer vulnerable to accidental unguarded reuse.
+
+The five mutation operations now call a shared `requirePlatformOperator()` check inside their existing PostgreSQL transaction:
+
+- Tenant creation with initial admin;
+- Tenant lifecycle status changes;
+- Workspace mapping registration;
+- Workspace mapping approval;
+- Tenant membership grant/change/suspension/revocation.
+
+The check requires an active row in `saas_platform_operator_grants` and takes a `FOR SHARE` row lock in the same transaction. A missing/revoked grant rejects the operation before mutation; the lock serializes the authorization check against a concurrent grant update/revocation until the mutation transaction completes. This is defense in depth: future HTTP entry points must still authenticate the request and apply their route-level policy.
+
+**Deliberately restrictive interim policy:** all five service mutations currently require a platform-operator grant. Tenant Admin delegated membership-management authority is not yet exposed; it must not be inferred from a caller-supplied role or actor ID. A later change may add Tenant Admin authority only with an explicit target-Tenant scope check and independent negative tests.
+
+Tests were updated to cover denied ungranted actors and the operator-grant query within each mutation transaction. These tests are present on the latest branch head, but their CI result must be observed before treating the hardening as validated.
+
+This change does not approve any Workspace mapping, seed operator grants, enable customer enrollment, or authorize staging/production migration or cutover.
