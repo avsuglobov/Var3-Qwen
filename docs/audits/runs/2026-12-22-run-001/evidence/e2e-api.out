@@ -1,0 +1,48 @@
+  ok   GET коллекции: 200, массив демо-лидов
+  ok   неизвестная коллекция: 404 not_found
+  ok   GET записи: 200; отсутствующей — 404
+  ok   POST: 201 и запись в списке
+  ok   повторный POST того же id: 409 duplicate
+  ok   PUT: 200, имя обновлено
+  ok   PUT битым патчем: 400 validation
+  ok   DELETE: 204, затем 404
+  ok   batch: 201, оба лида созданы одним запросом
+  ok   batch не для лидов: 400
+  ok   batch без массива items: 400
+  ok   complete: 201, сертификат cert-2 с оценкой
+  ok   курс crs-1 после complete: «Завершён»
+  ok   complete несуществующего курса: 404
+  ok   company-profile GET: объект с name
+  ok   company-profile PUT: патч применяется
+  ok   справочники: channels массив, quizzes {pass, quizzes}
+  ok   неизвестный справочник: 404
+  ok   export: снимок version:1 с коллекциями
+  ok   import: перечисленные коллекции заменены, отчёт {imported, dropped}
+  ok   import битого JSON: 422 invalid_import
+  ok   reset: демо-лиды возвращаются
+  ok   debug GET: сбои выключены
+  ok   fail: коллекции отвечают 503 unavailable
+  ok   fail: справочники и профиль тоже 503
+  ok   fail выключен, задержка сервера видна в ответе (605 мс, затем быстро)
+  ok   corrupt: следующий запрос отдаёт пустую базу вместо ошибки (чистый старт, этап 31)
+  ok   corrupt: файл вылечен записанным снимком
+  ok   секреты очищены: outbound не настроен
+  ok   POST /api/hooks: 201, id hook-…, секрет whk_… (только в ответе создания)
+  ok   GET /api/hooks: маска вместо секрета
+  ok   POST пустого имени: 400
+  ok   приём: без секрета 401, с неверным 401, с верным 200
+  ok   приём: не-JSON 400, неизвестный id 404
+  ok   событие hook.received в колокольчике с именем вебхука
+  ok   PATCH: включить/выключить; выключенный принимает 409
+  ok   DELETE: 200 и далее 404
+  ok   GET /api/outbound до настройки: configured=false
+  ok   PUT неверный URL: 400; неверный интервал: 400
+  ok   PUT приёмника: 200; GET показывает URL и маску секрета
+  ok   GET: configured=true, url виден, секрет — маска, интервал 24
+  ok   POST {action:send}: ok и честное число лидов
+  ok   приёмник получил X-Export-Secret и payload {sentAt, count, leads}
+  ok   GET после отправки: lastSentAt и lastCount записаны
+  ok   запись перед перезапуском создана
+ошибка прогона: TypeError: Cannot read properties of null (reading 'kill')
+    at main (file:///home/z/my-project/work/repo/web/e2e/api.check.mjs:138:12)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
