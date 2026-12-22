@@ -1,0 +1,207 @@
+import { randomUUID } from "node:crypto";
+import { getServerStore } from "@/lib/server/store";
+
+type TenantStatus = "pending" | "active" | "suspended" | "closed";
+type TenantRole = "tenant_admin" | "member";
+
+interface Queryable {
+  query(
+    sql: string,
+    values?: unknown[]
+  ): Promise<{ rows: Record<string, unknown>[]; rowCount?: number | null }>;
+}
+
+interface TransactionalStore {
+  transaction<T>(work: (client: Queryable) => Promise<T>): Promise<T>;
+}
+
+function controlPlaneStore(): TransactionalStore {
+  const driver = getServerStore().driver;
+  if (driver.name !== "postgres") {
+    throw new Error("Tenant lifecycle requires the PostgreSQL control-plane store");
+  }
+  const candidate = driver as typeof driver & Partial<TransactionalStore>;
+  if (typeof candidate.transaction !== "function") {
+    throw new Error("Tenant lifecycle transaction capability is unavailable");
+  }
+  return candidate as TransactionalStore;
+}
+
+function requiredText(value: string, field: string): string {
+  const normalized = value.trim();
+  if (!normalized || normalized.length > 200) {
+    throw new Error(`Invalid ${field}`);
+  }
+  return normalized;
+}
+
+async function audit(
+  client: Queryable,
+  actorUserId: string,
+  tenantId: string | null,
+  workspaceId: string | null,
+  action: string,
+  targetType: string,
+  targetId: string,
+  metadata: Record<string, unknown> = {}
+): Promise<void> {
+  await client.query(
+    `INSERT INTO saas_control_plane_audit
+       (id, actor_user_id, tenant_id, workspace_id, action, target_type, target_id, outcome, metadata)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, 'success', $8::jsonb)`,
+    [randomUUID(), actorUserId, tenantId, workspaceId, action, targetType, targetId, JSON.stringify(metadata)]
+  );
+}
+
+/**
+ * W-3.1 transactional control-plane primitives.
+ *
+ * These functions deliberately do not infer caller authority. HTTP entry points
+ * must authenticate and authorize the actor before invoking them. Every successful
+ * mutation and its audit record commit or roll back together.
+ */
+export async function createTenantWithAdmin(input: {
+  actorUserId: string;
+  name: string;
+  adminUserId: string;
+}): Promise<{ tenantId: string }> {
+  const actorUserId = requiredText(input.actorUserId, "actorUserId");
+  const name = requiredText(input.name, "name");
+  const adminUserId = requiredText(input.adminUserId, "adminUserId");
+  const tenantId = randomUUID();
+
+  await controlPlaneStore().transaction(async (client) => {
+    await client.query(
+      "INSERT INTO saas_tenants (id, name, status) VALUES ($1, $2, 'pending')",
+      [tenantId, name]
+    );
+    await client.query(
+      `INSERT INTO saas_tenant_memberships
+         (tenant_id, user_id, role, status)
+       VALUES ($1, $2, 'tenant_admin', 'active')`,
+      [tenantId, adminUserId]
+    );
+    await audit(client, actorUserId, tenantId, null, "tenant.created", "tenant", tenantId, {
+      initialAdminUserId: adminUserId
+    });
+  });
+
+  return { tenantId };
+}
+
+export async function changeTenantStatus(input: {
+  actorUserId: string;
+  tenantId: string;
+  status: TenantStatus;
+}): Promise<void> {
+  const actorUserId = requiredText(input.actorUserId, "actorUserId");
+  const tenantId = requiredText(input.tenantId, "tenantId");
+  const status = input.status;
+  if (!["pending", "active", "suspended", "closed"].includes(status)) {
+    throw new Error("Invalid Tenant status");
+  }
+
+  await controlPlaneStore().transaction(async (client) => {
+    const updated = await client.query(
+      `UPDATE saas_tenants
+          SET status = $2,
+              updated_at = now(),
+              closed_at = CASE WHEN $2 = 'closed' THEN COALESCE(closed_at, now()) ELSE NULL END
+        WHERE id = $1 AND status <> 'closed'
+        RETURNING id`,
+      [tenantId, status]
+    );
+    if (!updated.rows.length) throw new Error("Tenant not found or already closed");
+    await audit(client, actorUserId, tenantId, null, `tenant.status.${status}`, "tenant", tenantId);
+  });
+}
+
+export async function registerWorkspaceMapping(input: {
+  actorUserId: string;
+  tenantId: string;
+  workspaceId: string;
+}): Promise<void> {
+  const actorUserId = requiredText(input.actorUserId, "actorUserId");
+  const tenantId = requiredText(input.tenantId, "tenantId");
+  const workspaceId = requiredText(input.workspaceId, "workspaceId");
+  if (workspaceId === "default") throw new Error("The compatibility default Workspace cannot be mapped as a customer Workspace");
+
+  await controlPlaneStore().transaction(async (client) => {
+    const existing = await client.query(
+      "SELECT tenant_id FROM saas_tenant_workspaces WHERE workspace_id = $1 FOR UPDATE",
+      [workspaceId]
+    );
+    if (existing.rows.length && String(existing.rows[0].tenant_id) !== tenantId) {
+      throw new Error("Workspace is already assigned to another Tenant; explicit remapping review is required");
+    }
+    await client.query(
+      `INSERT INTO saas_tenant_workspaces
+         (workspace_id, tenant_id, mapping_state, approved_at, approved_by)
+       VALUES ($1, $2, 'pending_review', NULL, NULL)
+       ON CONFLICT (workspace_id) DO NOTHING`,
+      [workspaceId, tenantId]
+    );
+    await audit(client, actorUserId, tenantId, workspaceId, "workspace.mapping.pending_review", "workspace", workspaceId);
+  });
+}
+
+/** Approval requires a separately approved owner mapping artifact and must never be auto-called. */
+export async function approveWorkspaceMapping(input: {
+  actorUserId: string;
+  tenantId: string;
+  workspaceId: string;
+  approvalReference: string;
+}): Promise<void> {
+  const actorUserId = requiredText(input.actorUserId, "actorUserId");
+  const tenantId = requiredText(input.tenantId, "tenantId");
+  const workspaceId = requiredText(input.workspaceId, "workspaceId");
+  const approvalReference = requiredText(input.approvalReference, "approvalReference");
+
+  await controlPlaneStore().transaction(async (client) => {
+    const updated = await client.query(
+      `UPDATE saas_tenant_workspaces
+          SET mapping_state = 'approved', approved_at = now(), approved_by = $3
+        WHERE workspace_id = $1 AND tenant_id = $2 AND mapping_state = 'pending_review'
+        RETURNING workspace_id`,
+      [workspaceId, tenantId, actorUserId]
+    );
+    if (!updated.rows.length) throw new Error("Pending Workspace mapping not found");
+    await audit(client, actorUserId, tenantId, workspaceId, "workspace.mapping.approved", "workspace", workspaceId, {
+      approvalReference
+    });
+  });
+}
+
+export async function setTenantMembership(input: {
+  actorUserId: string;
+  tenantId: string;
+  userId: string;
+  role: TenantRole;
+  status: "active" | "suspended" | "revoked";
+}): Promise<void> {
+  const actorUserId = requiredText(input.actorUserId, "actorUserId");
+  const tenantId = requiredText(input.tenantId, "tenantId");
+  const userId = requiredText(input.userId, "userId");
+  if (!["tenant_admin", "member"].includes(input.role)) throw new Error("Invalid Tenant role");
+  if (!["active", "suspended", "revoked"].includes(input.status)) throw new Error("Invalid membership status");
+
+  await controlPlaneStore().transaction(async (client) => {
+    const result = await client.query(
+      `INSERT INTO saas_tenant_memberships
+         (tenant_id, user_id, role, status, version, revoked_at)
+       VALUES ($1, $2, $3, $4, 1, CASE WHEN $4 = 'revoked' THEN now() ELSE NULL END)
+       ON CONFLICT (tenant_id, user_id) DO UPDATE
+         SET role = EXCLUDED.role,
+             status = EXCLUDED.status,
+             version = saas_tenant_memberships.version + 1,
+             updated_at = now(),
+             revoked_at = CASE WHEN EXCLUDED.status = 'revoked' THEN now() ELSE NULL END
+       RETURNING version`,
+      [tenantId, userId, input.role, input.status]
+    );
+    await audit(client, actorUserId, tenantId, null, `tenant.membership.${input.status}`, "user", userId, {
+      role: input.role,
+      version: result.rows[0]?.version ?? null
+    });
+  });
+}
