@@ -146,24 +146,25 @@ describe("волна 2, шаг 6: вебхук /api/hook/messenger/<ws>/<channel
     const body = (await res.json()) as { ok: boolean; accepted: number; skipped: number };
     expect(body).toMatchObject({ ok: true, accepted: 1, skipped: 0 });
 
-    const store = getServerStore().api;
-    const conv = (await runWithWorkspace(hookWorkspaceId, () => store.conversations.list())).find((c) => (c.externalId ?? "").startsWith("wazzup24:ms1:"));
+    // Resolve the API facade inside the Workspace: getServerStore().api is bound to
+    // the current ALS Workspace when read, so capturing it outside would pin default.
+    const conv = (await runWithWorkspace(hookWorkspaceId, () => getServerStore().api.conversations.list())).find((c) => (c.externalId ?? "").startsWith("wazzup24:ms1:"));
     expect(conv?.contactName).toBe("Иван Иванов");
     expect((conv?.externalId ?? "").startsWith("wazzup24:ms1:")).toBe(true);
     expect(conv?.agentId).toBe("ag-support");
     expect(conv?.messages).toHaveLength(1);
-    const lead = (await runWithWorkspace(hookWorkspaceId, () => store.leads.list())).find((l) => l.id === conv?.leadId);
+    const lead = (await runWithWorkspace(hookWorkspaceId, () => getServerStore().api.leads.list())).find((l) => l.id === conv?.leadId);
     expect(lead?.channel).toBe("whatsapp");
     expect(lead?.agentId).toBe("ag-support");
 
     // Повторная доставка того же message-id — дедуп, новых диалогов нет.
     const res2 = await hookPost(hookWorkspaceId, "ms1", [{ messageId: "m1", chatId: "whatsapp/79991234567", senderName: "Иван Иванов", text: "Здравствуйте, хочу тариф" }], { "x-messenger-secret": SECRET });
     expect(((await res2.json()) as { accepted: number; skipped: number })).toMatchObject({ accepted: 0, skipped: 1 });
-    expect((await runWithWorkspace(hookWorkspaceId, () => store.conversations.list())).filter((c) => (c.externalId ?? "").startsWith("wazzup24:ms1:"))).toHaveLength(1);
+    expect((await runWithWorkspace(hookWorkspaceId, () => getServerStore().api.conversations.list())).filter((c) => (c.externalId ?? "").startsWith("wazzup24:ms1:"))).toHaveLength(1);
 
     // Новое сообщение того же чата дописывается в тот же диалог; состояние канала фиксируется.
     await hookPost(hookWorkspaceId, "ms1", [{ messageId: "m2", chatId: "whatsapp/79991234567", senderName: "Иван Иванов", text: "И ещё вопрос" }], { "x-messenger-secret": SECRET });
-    expect((await runWithWorkspace(hookWorkspaceId, () => store.conversations.get(conv!.id)))?.messages).toHaveLength(2);
+    expect((await runWithWorkspace(hookWorkspaceId, () => getServerStore().api.conversations.get(conv!.id)))?.messages).toHaveLength(2);
     expect(runWithWorkspace(hookWorkspaceId, () => readMessengerBlock())?.channels[0]?.lastOkAt).toBeTruthy();
     expect(runWithWorkspace(hookWorkspaceId, () => readMessengerBlock())?.dedup?.ms1).toContain("m2");
   });
