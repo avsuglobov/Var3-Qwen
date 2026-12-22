@@ -9,10 +9,12 @@ import { POST as bootstrapRoute } from "@/app/api/auth/bootstrap/route";
 import { POST as apiKeyCreateRoute } from "@/app/api/api-keys/route";
 import { GET as apiKeysListRoute } from "@/app/api/api-keys/route";
 import { PATCH as apiKeyPatchRoute, DELETE as apiKeyDeleteRoute } from "@/app/api/api-keys/[id]/route";
-import { POST as usersCreateRoute } from "@/app/api/auth/users/route";
+import { GET as usersListRoute, POST as usersCreateRoute } from "@/app/api/auth/users/route";
 import { PATCH as userPatchRoute, DELETE as userDeleteRoute } from "@/app/api/auth/users/[id]/route";
 import { SESSION_COOKIE, SESSION_TTL_MS, createSession, guardApi, hashSecret, newSalt, validateLogin, validatePassword, verifySecret } from "@/lib/server/auth";
 import { readAuthBlock, writeAuthBlock } from "@/lib/server/secrets";
+import { resolveRuntimeTenantRequestContext } from "@/lib/server/tenant-context-store";
+import { workspaceContext } from "@/lib/server/workspaces/context";
 
 /** Legacy auth unit tests use a deterministic Tenant-store fixture; production uses PostgreSQL. */
 vi.mock("@/lib/server/tenant-context-store", () => ({
@@ -86,6 +88,54 @@ async function seedUsers(): Promise<{ admin: string; other: string; otherId: str
   const otherLogin = await loginRoute(post("/api/auth/login", { login: "viewer1", password: "Password123" }));
   return { admin: cookieOf(boot), other: cookieOf(otherLogin), otherId: created.id };
 }
+
+describe("W-3.1 tenant isolation and role authority", () => {
+  it("denies a logged-in user with no explicit Workspace instead of entering default", async () => {
+    const boot = await bootstrapRoute(post("/api/auth/bootstrap", { login: "admin", password: "Password123", password2: "Password123" }));
+    expect(boot.status).toBe(200);
+    const auth = readAuthBlock()!;
+    const token = createSession(auth, auth.users[0]!.id);
+    const denied = await guardApi(get("/api/leads", `aiws_session=${token}`));
+    expect(denied?.status).toBe(403);
+  });
+
+  it("uses the durable Tenant role after authorization even when the legacy membership cache is cold", async () => {
+    const boot = await bootstrapRoute(post("/api/auth/bootstrap", { login: "admin", password: "Password123", password2: "Password123" }));
+    const cookie = cookieOf(boot);
+    vi.mocked(resolveRuntimeTenantRequestContext).mockResolvedValueOnce({
+      userId: readAuthBlock()!.users[0]!.id,
+      tenantId: "00000000-0000-4000-8000-000000000001",
+      workspaceId: "ws-auth-test",
+      tenantRole: "member",
+      workspaceRole: "viewer"
+    });
+    expect(await guardApi(get("/api/leads", cookie))).toBeNull();
+    expect(workspaceContext()?.role).toBe("viewer");
+  });
+
+  it("does not expose password hashes, salts, or backup-code hashes from user APIs", async () => {
+    const { admin } = await seedUsers();
+    const listed = await usersListRoute(get("/api/auth/users", admin));
+    expect(listed.status).toBe(200);
+    const listBody = await listed.json();
+    expect(JSON.stringify(listBody)).not.toContain("passHash");
+    expect(JSON.stringify(listBody)).not.toContain("passSalt");
+    expect(JSON.stringify(listBody)).not.toContain("backupCodes");
+
+    const created = await usersCreateRoute(post("/api/auth/users", {
+      login: "safe-user",
+      password: "Password123",
+      password2: "Password123",
+      role: "viewer"
+    }, admin));
+    expect(created.status).toBe(201);
+    const createdBody = await created.json();
+    expect(createdBody).toMatchObject({ login: "safe-user", role: "viewer" });
+    expect(createdBody).not.toHaveProperty("passHash");
+    expect(createdBody).not.toHaveProperty("passSalt");
+    expect(createdBody).not.toHaveProperty("backupCodes");
+  });
+});
 
 describe("защита API (этап 18)", () => {
   it("без блока auth guardApi пропускает запросы — открытый режим (демо и e2e)", async () => {
