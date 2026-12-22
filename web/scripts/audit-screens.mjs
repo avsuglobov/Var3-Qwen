@@ -101,7 +101,7 @@ function normalizeSafeLogLine(raw) {
 
   // Redact sensitive assignments, URLs, paths, quoted values, long tokens and numbers.
   line = line
-    .replace(/\\b(?:authorization|cookie|set-cookie|(?:api[_-]?key)|access[_-]?key|secret|password|token|credential|bearer|nonce|session)\\b\\s*[:=]\\s*[^,;\\s]+/gi, "$1=<redacted>")
+    .replace(/\\b(authorization|cookie|set-cookie|api[_-]?key|access[_-]?key|secret|password|token|credential|bearer|nonce|session)\\b\\s*[:=]\\s*[^,;\\s]+/gi, "$1=<redacted>")
     .replace(/https?:\\/\\/[^\\s)]+/gi, "<url>")
     .replace(/(?:[A-Za-z]:)?\\/(?:[^\\s/:]+\\/){1,}[^\\s]*/g, "<path>")
     .replace(/(["'])[^"'\\n]{1,160}\\1/g, "<value>")
