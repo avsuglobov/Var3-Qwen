@@ -44,8 +44,23 @@ export function currentWorkspaceId(): string | null {
 }
 
 /** Выполнить fn в контексте workspace (синхронно или асинхронно) — вложенность поддержана. */
-export function runWithWorkspace<T>(workspaceId: string, fn: () => T, user?: { userId: string | null; role: WorkspaceRequestContext["role"] }): T {
-  return als.run({ workspaceId, userId: user?.userId ?? null, role: user?.role ?? null }, fn);
+export function runWithWorkspace<T>(
+  workspaceId: string,
+  fn: () => T,
+  user?: { userId: string | null; role: WorkspaceRequestContext["role"]; tenantId?: string; tenantRole?: WorkspaceRequestContext["tenantRole"] }
+): T {
+  const parent = als.getStore();
+  // Preserve authorization only for a nested operation in the SAME Workspace.
+  // Switching Workspace deliberately drops the previous Tenant identity and role.
+  const inherited = parent?.workspaceId === workspaceId ? parent : null;
+  const context: WorkspaceRequestContext = {
+    workspaceId,
+    userId: user ? user.userId : inherited?.userId ?? null,
+    role: user ? user.role : inherited?.role ?? null,
+    ...((user?.tenantId ?? inherited?.tenantId) ? { tenantId: user?.tenantId ?? inherited?.tenantId } : {}),
+    ...((user?.tenantRole ?? inherited?.tenantRole) ? { tenantRole: user?.tenantRole ?? inherited?.tenantRole } : {})
+  };
+  return als.run(context, fn);
 }
 
 /**
