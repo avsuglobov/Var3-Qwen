@@ -258,3 +258,12 @@ The resolver and its callers have now been tightened:
 - Existing default public resources are intentionally not grandfathered into customer data access. They remain unavailable until an owner-approved mapping exists; no mapping has been approved or migrated by this change.
 
 This is a fail-closed code change, not proof of PostgreSQL runtime behavior. Required follow-up evidence: unit/integration tests for missing, default, pending, approved-active, suspended, malformed and database-unavailable cases, plus PG16/PG17 runtime execution against a non-production disposable database. No staging/production action is authorized.
+
+
+### 8.12 Workspace switching and Tenant Admin scope (2026-12-22)
+
+The Workspace switch endpoint previously checked the legacy workspace_members table before invoking the durable Tenant resolver. That ordering contradicted the resolver's explicit rule that a Tenant Admin may enter every approved Workspace mapped to that Tenant without a per-Workspace membership row. The switch endpoint now treats the durable resolver as authoritative: Tenant Admin scope comes from active Tenant membership plus approved mapping; ordinary members still require Workspace membership inside the resolver. The legacy membership lookup is no longer a precondition for switching.
+
+A regression test covers a Tenant Admin switching to an approved Workspace when the legacy workspace_members row is absent. This test uses the deterministic test resolver and is not live PostgreSQL evidence.
+
+Remaining integration detail: GET /api/workspaces still lists the legacy workspace_members view. A Tenant Admin's full mapped-Workspace discovery view, and safe Tenant-scoped creation/registration of new Workspaces, must be aligned with the durable resolver before W-3.1 acceptance. New Workspace creation must not silently create an unowned Workspace or auto-approve a legacy mapping.
