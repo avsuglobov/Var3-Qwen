@@ -194,7 +194,7 @@ describe("волна 2, шаг 7: инструмент bookSlot (директи�
 
 describe("волна 2, шаг 7: публичный API /api/book/<slug>", () => {
   it("GET возвращает дни со слотами; POST создаёт бронь; занятый слот — 409", async () => {
-    expect((await bookGet(new Request("http://x/api/book/" + bookingWorkspace.slug), { params: Promise.resolve({ slug: bookingWorkspace.slug }) })).status).toBe(404);
+    expect((await bookGet(new Request("http://x/api/book/default"), { params: Promise.resolve({ slug: "default" }) })).status).toBe(404);
     const res = await bookGet(new Request("http://x/api/book/" + bookingWorkspace.slug), { params: Promise.resolve({ slug: bookingWorkspace.slug }) });
     expect(res.status).toBe(200);
     const body = (await res.json()) as { workspace: string | null; dates: Array<{ date: string; slots: string[] }> };
@@ -212,7 +212,7 @@ describe("волна 2, шаг 7: публичный API /api/book/<slug>", () =
     const createdBody = (await created.json()) as { ok: boolean; date: string; time: string };
     expect(createdBody).toMatchObject({ ok: true, date: TOMORROW, time: "10:00" });
 
-    const events = await getServerStore().api.calendarEvents.list();
+    const events = await runWithWorkspace(bookingWorkspace.id, () => getServerStore().api.calendarEvents.list());
     expect(events.some((e) => e.title === "Встреча: Мария")).toBe(true);
     expect((await runWithWorkspace(bookingWorkspace.id, () => getServerStore().api.leads.list())).some((l) => l.name === "Мария")).toBe(true);
 
@@ -222,7 +222,7 @@ describe("волна 2, шаг 7: публичный API /api/book/<slug>", () =
     );
     expect(busy.status).toBe(409);
     // После брони слот исчез из списка свободных.
-    const after = (await (await bookGet(new Request("http://x/api/book/default"), { params: Promise.resolve({ slug: bookingWorkspace.slug }) })).json()) as { dates: Array<{ date: string; slots: string[] }> };
+    const after = (await (await bookGet(new Request("http://x/api/book/" + bookingWorkspace.slug), { params: Promise.resolve({ slug: bookingWorkspace.slug }) })).json()) as { dates: Array<{ date: string; slots: string[] }> };
     expect(after.dates.find((d) => d.date === TOMORROW)?.slots).not.toContain("10:00");
   });
 
