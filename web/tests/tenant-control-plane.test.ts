@@ -73,6 +73,10 @@ describe("W-3.1 transactional Tenant control-plane services", () => {
   });
 
   it("versions membership changes and audits the result", async () => {
+    query
+      .mockResolvedValueOnce({ rows: [{ id: "tenant-1", status: "active" }] })
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [{ version: 2 }] });
     await setTenantMembership({
       actorUserId: "tenant-admin-1",
       tenantId: "tenant-1",
@@ -80,8 +84,25 @@ describe("W-3.1 transactional Tenant control-plane services", () => {
       role: "member",
       status: "revoked"
     });
-    expect(query.mock.calls[0][0]).toContain("version = saas_tenant_memberships.version + 1");
-    expect(query.mock.calls[1][0]).toContain("saas_control_plane_audit");
+    expect(query.mock.calls[0][0]).toContain("FROM saas_tenants");
+    expect(query.mock.calls[1][0]).toContain("FOR UPDATE");
+    expect(query.mock.calls[2][0]).toContain("version = saas_tenant_memberships.version + 1");
+    expect(query.mock.calls[3][0]).toContain("saas_control_plane_audit");
+  });
+
+  it("prevents revoking the last active Tenant Admin", async () => {
+    query
+      .mockResolvedValueOnce({ rows: [{ id: "tenant-1", status: "active" }] })
+      .mockResolvedValueOnce({ rows: [{ role: "tenant_admin", status: "active" }] })
+      .mockResolvedValueOnce({ rows: [{ count: 1 }] });
+    await expect(setTenantMembership({
+      actorUserId: "tenant-admin-1",
+      tenantId: "tenant-1",
+      userId: "tenant-admin-1",
+      role: "member",
+      status: "revoked"
+    })).rejects.toThrow("last active Tenant Admin");
+    expect(query).toHaveBeenCalledTimes(3);
   });
 
   it("rejects attempts to map the shared compatibility Workspace", async () => {
