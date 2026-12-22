@@ -1,7 +1,7 @@
 import { limit } from "@/lib/rate-limit";
 import { ApiError } from "@/lib/api/types";
 import { publicRouteWorkspace } from "@/lib/server/workspaces";
-import { DEFAULT_WORKSPACE_ID, runWithWorkspace } from "@/lib/server/workspaces/context";
+import { runWithWorkspace } from "@/lib/server/workspaces/context";
 import { getServerStore, errorResponse, readJsonBody } from "@/lib/server/store";
 import { ipOf } from "@/lib/server/auth";
 import {
@@ -33,15 +33,15 @@ type Ctx = { params: Promise<{ token: string }> };
 export async function GET(req: Request, ctx: Ctx): Promise<Response> {
   const { token } = await ctx.params;
   const workspaceId = await publicRouteWorkspace("widget", token);
-  const run = (): Promise<Response> => handleGet(req, token);
-  return workspaceId && workspaceId !== DEFAULT_WORKSPACE_ID ? runWithWorkspace(workspaceId, run) : run();
+  if (!workspaceId) return Response.json({ code: "not_found", message: "Виджет не найден" }, { status: 404 });
+  return runWithWorkspace(workspaceId, () => handleGet(req, token));
 }
 
 export async function POST(req: Request, ctx: Ctx): Promise<Response> {
   const { token } = await ctx.params;
   const workspaceId = await publicRouteWorkspace("widget", token);
-  const run = (): Promise<Response> => handlePost(req, token);
-  return workspaceId && workspaceId !== DEFAULT_WORKSPACE_ID ? runWithWorkspace(workspaceId, run) : run();
+  if (!workspaceId) return Response.json({ code: "not_found", message: "Виджет не найден" }, { status: 404 });
+  return runWithWorkspace(workspaceId, () => handlePost(req, token));
 }
 
 async function handleGet(req: Request, token: string): Promise<Response> {
