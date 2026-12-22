@@ -55,7 +55,9 @@ describe("W-3.1 transactional Tenant control-plane services", () => {
   });
 
   it("records lifecycle changes in the same transaction", async () => {
-    query.mockResolvedValueOnce({ rows: [{ user_id: "operator-1" }] });
+    query
+      .mockResolvedValueOnce({ rows: [{ user_id: "operator-1" }] })
+      .mockResolvedValueOnce({ rows: [{ id: "tenant-1" }] });
     await changeTenantStatus({ actorUserId: "operator-1", tenantId: "tenant-1", status: "suspended" });
     expect(transaction).toHaveBeenCalledTimes(1);
     expect(query).toHaveBeenCalledTimes(3);
