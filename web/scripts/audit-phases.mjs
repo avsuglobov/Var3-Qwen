@@ -31,18 +31,14 @@ async function bootstrapAdmin(setupCode, pin) {
 
 async function adminSession(page) {
   await page.goto(BASE + "/overview", { waitUntil: "networkidle" }).catch(() => {});
-  // ждём появления либо гейта, либо каркаса (гейт рендерится клиентом, на domcontentloaded его может не быть)
-  // 40с: на холодной VM первый рендер каркаса после старта сервера может превышать 15с
-  // (этап 12: снятые «флаки» P1a «гейта нет» — именно тайминг, не код)
-  await page.waitForSelector("[data-testid=auth-gate], aside", { timeout: 40000 }).catch(() => {});
-  const gate = page.locator("[data-testid=auth-gate]");
-  if (await gate.count()) {
-    await page.locator("[data-testid=auth-login]").fill(ADMIN.login);
-    await page.locator("[data-testid=auth-password]").fill(ADMIN.password);
-    await page.locator("[data-testid=auth-submit]").click();
-    await page.waitForFunction(() => !document.querySelector("[data-testid=auth-gate]"), null, { timeout: 10000 });
-  }
-  await page.locator("aside").first().waitFor({ timeout: 20000 }).catch(() => {});
+  // Не ждём «auth-gate ИЛИ aside»: каркас сайдбара может появиться раньше формы входа,
+  // из-за чего сценарий ошибочно пропускает авторизацию и снимает экраны с 401.
+  await page.locator("[data-testid=auth-gate]").waitFor({ state: "visible", timeout: 40000 });
+  await page.locator("[data-testid=auth-login]").fill(ADMIN.login);
+  await page.locator("[data-testid=auth-password]").fill(ADMIN.password);
+  await page.locator("[data-testid=auth-submit]").click();
+  await page.locator("[data-testid=auth-gate]").waitFor({ state: "detached", timeout: 20000 });
+  await page.locator("aside").first().waitFor({ state: "visible", timeout: 20000 });
   // диагностика этапа 12: стабильный FAIL «гейта нет» — смотрим фактическое состояние
   const dbgGate = await page.locator("[data-testid=auth-gate]").count();
   const dbgAside = await page.locator("aside").count();
@@ -92,8 +88,7 @@ async function shotSectionDefaults(page, env, { sizes = ["d1440"], role = "admin
       await settle(page);
       await shot(page, { section: "agents", name: "agent-card-tab-" + tab.toLowerCase().replace(/[^a-zа-я]+/gi, "-"), env, role, sizes, state: "card-tab" });
     }
-  } else if (env === "B") check("agents: пустой список — ожидаемо в среде B", true, "ожидаемо");
-  else check("agents: в среде A нет ожидаемых демо-сотрудников", false, "демо-данные не создали сотрудника");
+  } else check(`agents: ${env === "B" ? "пустое состояние без сотрудников" : "в среде A нет ожидаемых демо-сотрудников"}`, env === "B", env === "B" ? "ожидаемо" : "демо-данные не создали сотрудника");
   // Диалоги: чипы каналов и подпункты
   await gotoSection(page, "dialogs");
   await shot(page, { section: "dialogs", name: "dialogs-all", env, role, sizes, state: "chip-all" });
@@ -140,7 +135,7 @@ async function phaseP1() {
   await shotSectionDefaults(page, "A");
   await flushRows("p1a");
   // среда B — пустые состояния
-  stopServer();
+  await stopServer();
   await prepareEnvA({ users: false, demo: false });
   saveData(ENV.B);
   page = await newPage(browser);
@@ -148,7 +143,7 @@ async function phaseP1() {
   await shotSectionDefaults(page, "B");
   await flushRows("p1b");
   await browser.close();
-  stopServer();
+  await stopServer();
   reportResults("P1");
 }
 
@@ -276,7 +271,7 @@ async function phaseP2() {
 
   await flushRows("p2-shapes");
   await browser.close();
-  stopServer();
+  await stopServer();
 
   // --- среда C: моки API (500 / 403 / пустой / медленный 5 с)
   swapData(ENV.A);
@@ -312,7 +307,7 @@ async function phaseP2() {
   await shot(page2, { section: "overview", name: "loading-activity-5s", env: "C", state: "loading", themes: ["light"] });
   await flushRows("p2-errors");
   await browser2.close();
-  stopServer();
+  await stopServer();
   reportResults("P2");
 }
 
@@ -331,7 +326,7 @@ async function phaseP3() {
   }
   await flushRows("p3");
   await browser.close();
-  stopServer();
+  await stopServer();
   reportResults("P3");
 }
 
@@ -355,7 +350,7 @@ async function phaseP4() {
     await page.context().close();
   }
   await browser.close();
-  stopServer();
+  await stopServer();
   reportResults("P4");
 }
 
@@ -401,7 +396,7 @@ async function phaseP5() {
     const page = await newPage(browser);
     await adminSession(page);
     await page.evaluate(async () => {
-      await fetch("/api/billing/settings", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ n: "4111 1111 1111 1111", nHolder: "TEST HOLDER" }) });
+      await fetch("/api/billing/settings", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ cardNumber: "4111 1111 1111 1111", cardHolder: "TEST HOLDER" }) });
     });
     // три счёта: sent, claimed, paid
     const invoices = await page.evaluate(async () => {
@@ -453,11 +448,11 @@ async function phaseP5() {
     await flushRows("p5-pay");
     await page.context().close();
   }
-  stopServer();
+  await stopServer();
 
   // --- первый запуск: открытый режим без администратора, форма с кодом установки (AIWS_REQUIRE_SETUP_CODE не задан)
   swapData(null);
-  stopServer();
+  await stopServer();
   await startServer({ setupCode: true });
   const setupCode = readSetupCodeFromLog();
   check("код установки получен из консоли/файла", !!setupCode, setupCode ? "ок" : "не найден");
@@ -472,7 +467,7 @@ async function phaseP5() {
     await page.context().close();
   }
   // --- экран входа, 2FA, блокировка, повторно использованный код (PIN-миграция как в system.check)
-  stopServer();
+  await stopServer();
   swapData(null);
   rmSync(SECRETS, { force: true });
   await startServer({ setupCode: false });
@@ -484,27 +479,61 @@ async function phaseP5() {
     await shot(page, { section: "auth", name: "login-gate", env: "D", state: "gate", themes: ["light"] });
     await page.locator("[data-testid=auth-pin]").fill("1555");
     await page.locator("[data-testid=auth-submit]").click();
-    await page.waitForFunction(() => !document.querySelector("[data-testid=auth-gate]"), null, { timeout: 10000 }).catch(() => {});
-    await bootstrapAdmin(undefined, "1555"); // PIN-миграция: право создать админа подтверждает PIN
-    // включение 2FA
-    await page.goto(BASE + "/settings?tab=security", { waitUntil: "networkidle" }).catch(() => {});
-    await page.locator("[data-testid=settings-tab-security]").click().catch(() => {});
-    await page.locator("[data-testid=totp-setup-start]").click().catch(() => {});
-    await page.waitForSelector("[data-testid=totp-secret]", { timeout: 10000 }).catch(() => {});
+    await page.waitForFunction(() => !document.querySelector("[data-testid=auth-gate]"), null, { timeout: 10000 });
+
+    // PIN unlock и bootstrap выполняются разными запросами. Bootstrap создаёт новую
+    // администраторскую сессию и возвращает Set-Cookie; перед дальнейшими API-действиями
+    // переносим именно эту cookie в BrowserContext, иначе /api/auth/totp отвечает 401.
+    const bootstrapCookie = await bootstrapAdmin(undefined, "1555");
+    const cookiePair = bootstrapCookie.split(";", 1)[0];
+    const cookieSep = cookiePair.indexOf("=");
+    if (cookieSep <= 0) throw new Error("bootstrap не вернул cookie сессии администратора");
+    await page.context().addCookies([{
+      name: cookiePair.slice(0, cookieSep),
+      value: cookiePair.slice(cookieSep + 1),
+      url: BASE
+    }]);
+    // Перезагрузка синхронизирует состояние AuthGate/React Query с новой сессией.
+    await page.goto(BASE + "/settings?tab=security", { waitUntil: "networkidle" });
+    await page.locator("[data-testid=auth-gate]").waitFor({ state: "detached", timeout: 15000 });
+    await page.locator("[data-testid=settings-tab-security]").click();
+    await page.locator("[data-testid=totp-setup-start]").waitFor({ state: "visible", timeout: 15000 });
+
+    // Проверяем именно ответ setup API и результат рендера; не проглатываем 401/ошибку.
+    const setupResponsePromise = page.waitForResponse((response) => {
+      const request = response.request();
+      return new URL(response.url()).pathname === "/api/auth/totp" && request.method() === "POST";
+    }, { timeout: 15000 });
+    await page.locator("[data-testid=totp-setup-start]").click();
+    const setupResponse = await setupResponsePromise;
+    await page.locator("[data-testid=totp-secret]").waitFor({ state: "visible", timeout: 15000 }).catch(() => {});
     await settle(page);
     await shot(page, { section: "auth", name: "totp-setup", env: "D", state: "2fa-setup", themes: ["light"] });
     const secretText = (await page.locator("[data-testid=totp-secret]").innerText().catch(() => "")).trim();
+    check("2FA setup API вернул секрет", setupResponse.ok() && !!secretText,
+      "HTTP " + setupResponse.status() + (secretText ? ", секрет отображён" : ", секрет не отображён"));
+    let totpEnabled = false;
+    if (setupResponse.ok() && secretText) {
+      // setup только создаёт секрет; отдельное подтверждение кодом обязательно включает 2FA.
+      const enableCode = totpNow(secretText);
+      await page.locator("[data-testid=totp-enable-code]").fill(enableCode);
+      await page.locator("[data-testid=totp-enable-submit]").click();
+      await page.locator("[data-testid=totp-enabled-note]").waitFor({ state: "visible", timeout: 15000 }).catch(() => {});
+      totpEnabled = (await page.locator("[data-testid=totp-enabled-note]").count()) > 0;
+      check("2FA включена подтверждением TOTP-кода", totpEnabled);
+      if (totpEnabled) await shot(page, { section: "auth", name: "totp-enabled", env: "D", state: "2fa-enabled", themes: ["light"] });
+    }
     await page.context().close();
     // вход с шагом «Код из аутентификатора» + повторно использованный код + блокировка
     const page3 = await newPage(browser2);
     await gotoSection(page3, "overview");
     await page3.locator("[data-testid=auth-login]").fill(ADMIN.login);
     await page3.locator("[data-testid=auth-password]").fill(ADMIN.password);
-    await page3.locator("[data-testid=auth-submit]").click().catch(() => {});
-    await page3.waitForSelector("[data-testid=auth-totp], input[inputmode=numeric]", { timeout: 10000 }).catch(() => {});
+    await page3.locator("[data-testid=auth-submit]").click();
+    await page3.locator("[data-testid=auth-totp]").waitFor({ state: "visible", timeout: 10000 }).catch(() => {});
     await settle(page3);
     await shot(page3, { section: "auth", name: "login-totp-step", env: "D", state: "2fa-step", themes: ["light"] });
-    if (secretText) {
+    if (totpEnabled) {
       const code = totpNow(secretText);
       const totpInput = page3.locator("[data-testid=auth-totp], input[inputmode=numeric]").first();
       await totpInput.fill(code).catch(() => {});
@@ -531,20 +560,17 @@ async function phaseP5() {
       }
       await settle(page3);
       await shot(page3, { section: "auth", name: "login-lockout-5-fails", env: "D", state: "lockout", themes: ["light"] });
-    } else check("2FA-секрет не получен — шаги входа с 2FA не сняты", false);
+    } else check("2FA не включена — сценарии входа с TOTP не могут быть выполнены", false);
     await flushRows("p5-auth");
     await page3.context().close();
   }
   rmSync(SECRETS, { force: true });
   await browser2.close();
-  stopServer();
+  await stopServer();
   reportResults("P5");
-  /* Этап 5: phaseP5 завершал работу, но процесс не выходил (незакрытые хендлы сервера/браузера
-     держали event loop — вся цепочка npm run audit:screens зависала после p5, до post-шага дело
-     не доходило). Манифесты к этому моменту записаны (flushRows), поэтому выход явный.
-     Известный FAIL «2FA-секрет не получен» — ограничение скрипта (снимки totp-code-reused/
-     login-lockout не снимались и в исходном аудите); не блокируем цепочку. */
-  process.exit(0);
+  // Все контексты и сервер закрыты; завершаем фазу явно, но сохраняем реальный PASS/FAIL.
+  // audit:screens запускает post-processing независимо от статуса фаз и затем возвращает FAIL.
+  process.exit(results.some((item) => !item.ok) ? 1 : 0);
 }
 
 function readSetupCodeFromLog() {
@@ -569,7 +595,7 @@ async function phaseP1a() {
   await shotSectionDefaults(page, "A");
   await flushRows("p1a");
   await browser.close();
-  stopServer();
+  await stopServer();
   reportResults("P1a");
 }
 
@@ -585,7 +611,7 @@ async function phaseP1b() {
   await shotSectionDefaults(page, "B");
   await flushRows("p1b");
   await browser.close();
-  stopServer();
+  await stopServer();
   reportResults("P1b");
 }
 
@@ -604,4 +630,4 @@ function resolvePhase(argv) {
 }
 const phase = PHASES[resolvePhase(process.argv)];
 if (!phase) { console.error("фаза не найдена: " + (resolvePhase(process.argv) ?? "(не указана)")); process.exit(1); }
-phase().catch((e) => { console.error("фаза упала:", e); stopServer(); process.exit(1); });
+phase().catch(async (e) => { console.error("фаза упала:", e); await stopServer(); process.exit(1); });
