@@ -95,7 +95,7 @@ Observed on exact HEAD `b7a5938dce8c5d2c6a2b1ff18b8d4310148bbac8`:
 2. Add executable negative route tests for cookie sessions, V1 API keys, public resource tokens, Workspace switching/discovery, and platform-operator/client boundaries. Include DB unavailable and default Workspace denial.
 3. Produce a route-to-guard inventory artifact for the full API surface and public endpoints, including direct `sessionContextOf()` and `runWithWorkspace()` call sites.
 4. Keep `POST /api/workspaces` returning 409 until atomic Tenant-scoped provisioning is implemented; record this as an accepted limitation rather than an unfinished security bypass.
-5. Generate and commit the OAD-01 mapping review register and six CSV analyzer outputs. Keep every row pending until the owner approves the exact artifact/version. Do not approve or apply any mapping in this work.
+5. Obtain an owner-authorized, sanitized legacy Workspace export matching the analyzer input contract. No such export is present in the reviewed branch, so real six-file CSV outputs cannot be generated without inventing data. Once supplied, run the read-only analyzer, commit its six CSV outputs and the owner review register, and keep every row pending until the owner approves the exact artifact/version. Do not approve or apply any mapping in this work.
 6. Re-run all required workflows on the resulting exact PR HEAD and update this report with run IDs and test counts.
 
 ## Release / safety constraints
