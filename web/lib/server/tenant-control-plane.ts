@@ -131,14 +131,18 @@ export async function registerWorkspaceMapping(input: {
       "SELECT tenant_id FROM saas_tenant_workspaces WHERE workspace_id = $1 FOR UPDATE",
       [workspaceId]
     );
-    if (existing.rows.length && String(existing.rows[0].tenant_id) !== tenantId) {
-      throw new Error("Workspace is already assigned to another Tenant; explicit remapping review is required");
+    if (existing.rows.length) {
+      const currentTenantId = String(existing.rows[0].tenant_id);
+      throw new Error(
+        currentTenantId === tenantId
+          ? "Workspace already has a Tenant mapping; use the explicit mapping review workflow"
+          : "Workspace is already assigned to another Tenant; explicit remapping review is required"
+      );
     }
     await client.query(
       `INSERT INTO saas_tenant_workspaces
          (workspace_id, tenant_id, mapping_state, approved_at, approved_by)
-       VALUES ($1, $2, 'pending_review', NULL, NULL)
-       ON CONFLICT (workspace_id) DO NOTHING`,
+       VALUES ($1, $2, 'pending_review', NULL, NULL)`,
       [workspaceId, tenantId]
     );
     await audit(client, actorUserId, tenantId, workspaceId, "workspace.mapping.pending_review", "workspace", workspaceId);
@@ -186,6 +190,33 @@ export async function setTenantMembership(input: {
   if (!["active", "suspended", "revoked"].includes(input.status)) throw new Error("Invalid membership status");
 
   await controlPlaneStore().transaction(async (client) => {
+    const tenant = await client.query(
+      "SELECT id, status FROM saas_tenants WHERE id = $1 FOR UPDATE",
+      [tenantId]
+    );
+    if (!tenant.rows.length || tenant.rows[0].status === "closed") {
+      throw new Error("Tenant not found or closed");
+    }
+
+    const current = await client.query(
+      "SELECT role, status FROM saas_tenant_memberships WHERE tenant_id = $1 AND user_id = $2 FOR UPDATE",
+      [tenantId, userId]
+    );
+    const currentRow = current.rows[0];
+    const isRemovingLastAdmin =
+      currentRow?.role === "tenant_admin" &&
+      currentRow?.status === "active" &&
+      (input.role !== "tenant_admin" || input.status !== "active");
+    if (isRemovingLastAdmin) {
+      const admins = await client.query(
+        "SELECT count(*)::int AS count FROM saas_tenant_memberships WHERE tenant_id = $1 AND role = 'tenant_admin' AND status = 'active'",
+        [tenantId]
+      );
+      if (Number(admins.rows[0]?.count ?? 0) <= 1) {
+        throw new Error("Cannot remove or demote the last active Tenant Admin");
+      }
+    }
+
     const result = await client.query(
       `INSERT INTO saas_tenant_memberships
          (tenant_id, user_id, role, status, version, revoked_at)
