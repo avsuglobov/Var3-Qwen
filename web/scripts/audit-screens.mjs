@@ -257,16 +257,64 @@ async function collectChecks(page, url) {
   return page.evaluate(async ({ url, axeSrc }) => {
     const vis = (el) => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== "hidden" && s.display !== "none"; };
     const txt = (el) => (el.textContent || "").trim().replace(/\s+/g, " ").slice(0, 90);
-    const out = { url, title: document.title, h1: document.querySelectorAll("h1").length, console: [], overflow: [], smallText: [], truncated: [], imgNoAlt: [], noName: [], tapSmall: [], focusOrder: [] };
-    // переполнение
+    const out = { url, title: document.title, h1: document.querySelectorAll("h1").length, console: [], overflow: [], overflowDetails: [], smallText: [], truncated: [], imgNoAlt: [], noName: [], tapSmall: [], focusOrder: [] };
+    // Диагностика переполнения: сохраняем стабильный DOM-путь, геометрию,
+    // ключевые computed styles и непосредственных детей. Текст/значения полей не экспортируем.
+    const domPath = (el) => {
+      const parts = [];
+      let node = el;
+      while (node && node.nodeType === Node.ELEMENT_NODE && parts.length < 12) {
+        let part = node.tagName.toLowerCase();
+        if (node.id) part += "#" + CSS.escape(node.id).slice(0, 100);
+        else {
+          const testid = node.getAttribute("data-testid");
+          if (testid) part += `[data-testid="${testid.slice(0, 80)}"]`;
+          else if (node.classList?.length) part += "." + [...node.classList].slice(0, 3).map((c) => CSS.escape(c)).join(".");
+          const parent = node.parentElement;
+          if (parent) {
+            const siblings = [...parent.children].filter((x) => x.tagName === node.tagName);
+            if (siblings.length > 1) part += `:nth-of-type(${siblings.indexOf(node) + 1})`;
+          }
+        }
+        parts.unshift(part);
+        node = node.parentElement;
+      }
+      return parts.join(" > ");
+    };
+    const rectData = (el) => {
+      const r = el.getBoundingClientRect();
+      return { x: Math.round(r.x * 10) / 10, y: Math.round(r.y * 10) / 10, width: Math.round(r.width * 10) / 10, height: Math.round(r.height * 10) / 10, clientWidth: el.clientWidth, scrollWidth: el.scrollWidth, clientHeight: el.clientHeight, scrollHeight: el.scrollHeight };
+    };
+    const styleData = (el) => {
+      const s = getComputedStyle(el);
+      return Object.fromEntries(["display","position","boxSizing","width","minWidth","maxWidth","height","minHeight","maxHeight","overflowX","overflowY","flex","flexBasis","flexGrow","flexShrink","flexWrap","gridTemplateColumns","gridColumn","gap","columnGap","paddingLeft","paddingRight","marginLeft","marginRight","whiteSpace","wordBreak","overflowWrap","textOverflow","transform"].map((k) => [k, s[k]]));
+    };
+    const detail = (el) => ({
+      path: domPath(el), tag: el.tagName.toLowerCase(),
+      id: el.id || null, testId: el.getAttribute("data-testid"),
+      className: typeof el.className === "string" ? el.className.slice(0, 300) : "",
+      dimensions: rectData(el), computedStyles: styleData(el),
+      directChildren: [...el.children].slice(0, 30).map((child, index) => ({
+        index, tag: child.tagName.toLowerCase(), id: child.id || null,
+        testId: child.getAttribute("data-testid"),
+        className: typeof child.className === "string" ? child.className.slice(0, 200) : "",
+        dimensions: rectData(child), computedStyles: styleData(child)
+      }))
+    });
+    // Переполнение body фиксируем тем же подробным форматом.
     const body = document.body;
-    if (body.scrollWidth > body.clientWidth + 1) out.overflow.push("body " + body.scrollWidth + ">" + body.clientWidth);
+    if (body.scrollWidth > body.clientWidth + 1) {
+      out.overflow.push("body " + body.scrollWidth + ">" + body.clientWidth);
+      out.overflowDetails.push(detail(body));
+    }
     for (const el of document.querySelectorAll("main *")) {
       if (!vis(el)) continue;
-      // Этап 5: штатные механики не дефекты — горизонтальный скролл (overflow-x: auto/scroll)
-      // и усечение с многоточием (text-overflow: ellipsis, отдельно учитывается правилом «усечено») не считаем overflow.
+      // Штатные горизонтальные скроллы и ellipsis не считаются overflow.
       const sOv = getComputedStyle(el);
-      if (el.scrollWidth > el.clientWidth + 2 && !["auto", "scroll"].includes(sOv.overflowX) && sOv.textOverflow !== "ellipsis" && el.clientWidth > 40 && out.overflow.length < 12) out.overflow.push(el.tagName.toLowerCase() + (el.getAttribute("data-testid") ? `[data-testid=${el.getAttribute("data-testid")}]` : "") + " " + el.scrollWidth + ">" + el.clientWidth);
+      if (el.scrollWidth > el.clientWidth + 2 && !["auto", "scroll"].includes(sOv.overflowX) && sOv.textOverflow !== "ellipsis" && el.clientWidth > 40 && out.overflow.length < 12) {
+        out.overflow.push(el.tagName.toLowerCase() + (el.getAttribute("data-testid") ? `[data-testid=${el.getAttribute("data-testid")}]` : "") + " " + el.scrollWidth + ">" + el.clientWidth);
+        out.overflowDetails.push(detail(el));
+      }
     }
     // текст мельче 12px
     const seen = new Set();
