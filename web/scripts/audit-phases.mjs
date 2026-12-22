@@ -118,6 +118,25 @@ async function adminSession(page) {
     await page.locator("[data-testid=auth-submit]").click();
     await page.waitForFunction(() => !document.querySelector("[data-testid=auth-gate]"), null, { timeout: 10000 });
   }
+  // Login intentionally starts in compatibility mode. Select the seeded, approved
+  // Workspace explicitly so browser screenshots exercise real Tenant-scoped APIs.
+  const workspaceState = await page.evaluate(async () => {
+    const response = await fetch("/api/workspaces", { cache: "no-store" });
+    if (!response.ok) throw new Error("workspace discovery → " + response.status);
+    return response.json();
+  });
+  if (workspaceState.activeWorkspaceId === "default" && workspaceState.workspaces?.length) {
+    const switched = await page.evaluate(async (workspaceId) => {
+      const response = await fetch("/api/workspaces/switch", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ workspaceId })
+      });
+      return { ok: response.ok, status: response.status };
+    }, workspaceState.workspaces[0].id);
+    if (!switched.ok) throw new Error("browser workspace switch → " + switched.status);
+    await page.reload({ waitUntil: "networkidle" });
+  }
   await page.locator("aside").first().waitFor({ timeout: 20000 }).catch(() => {});
   // диагностика этапа 12: стабильный FAIL «гейта нет» — смотрим фактическое состояние
   const dbgGate = await page.locator("[data-testid=auth-gate]").count();
