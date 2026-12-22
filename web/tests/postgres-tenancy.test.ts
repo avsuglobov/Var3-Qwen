@@ -605,7 +605,8 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
         "SELECT status, version, revoked_at FROM saas_tenant_memberships WHERE tenant_id = $1 AND user_id = $2",
         [tenantId, memberId]
       );
-      expect(revoked.rows[0]).toMatchObject({ status: "revoked", version: 2 });
+      expect(revoked.rows[0]).toMatchObject({ status: "revoked" });
+      expect(Number(revoked.rows[0]?.version)).toBe(2);
       expect(revoked.rows[0]?.revoked_at).toBeTruthy();
 
       await services.changeTenantStatus({ actorUserId: operatorId, tenantId, status: "suspended" });
