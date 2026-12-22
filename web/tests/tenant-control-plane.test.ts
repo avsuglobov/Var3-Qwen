@@ -17,7 +17,8 @@ import {
   changeTenantStatus,
   createTenantWithAdmin,
   registerWorkspaceMapping,
-  setTenantMembership
+  setTenantMembership,
+  provisionTenantWorkspace
 } from "@/lib/server/tenant-control-plane";
 
 describe("W-3.1 transactional Tenant control-plane services", () => {
@@ -135,6 +136,55 @@ describe("W-3.1 transactional Tenant control-plane services", () => {
       tenantId: "tenant-1",
       workspaceId: "default"
     })).rejects.toThrow("compatibility default Workspace");
+    expect(transaction).not.toHaveBeenCalled();
+  });
+});
+
+
+describe("W-4.2 atomic Tenant Workspace provisioning", () => {
+  beforeEach(() => {
+    query.mockReset();
+    query.mockResolvedValue({ rows: [] });
+    transaction.mockClear();
+  });
+
+  it("creates Workspace, initial admin, approved Tenant mapping and audit in one transaction", async () => {
+    query.mockResolvedValueOnce({ rows: [{ id: "tenant-1" }] });
+    const result = await provisionTenantWorkspace({
+      actorUserId: "tenant-admin-1",
+      tenantId: "tenant-1",
+      name: "Customer Workspace"
+    });
+
+    expect(result.workspaceId).toMatch(/^[0-9a-f-]{36}$/i);
+    expect(result.slug).toMatch(/^ws-[0-9a-f]{8}$/i);
+    expect(transaction).toHaveBeenCalledTimes(1);
+    expect(query).toHaveBeenCalledTimes(5);
+    expect(query.mock.calls[0][0]).toContain("tm.role = 'tenant_admin'");
+    expect(query.mock.calls[0][0]).toContain("FOR UPDATE OF t, tm");
+    expect(query.mock.calls[1][0]).toContain("INSERT INTO workspaces");
+    expect(query.mock.calls[2][0]).toContain("INSERT INTO workspace_members");
+    expect(query.mock.calls[3][0]).toContain("'approved'");
+    expect(query.mock.calls[4][0]).toContain("saas_control_plane_audit");
+    expect(query.mock.calls[4][1]?.[4]).toBe("workspace.provisioned");
+  });
+
+  it("denies provisioning without active Tenant Admin authority before any writes", async () => {
+    await expect(provisionTenantWorkspace({
+      actorUserId: "workspace-admin-only",
+      tenantId: "tenant-1",
+      name: "Forbidden Workspace"
+    })).rejects.toThrow("Active Tenant Admin membership required");
+    expect(transaction).toHaveBeenCalledTimes(1);
+    expect(query).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects invalid names before opening a transaction", async () => {
+    await expect(provisionTenantWorkspace({
+      actorUserId: "tenant-admin-1",
+      tenantId: "tenant-1",
+      name: "   "
+    })).rejects.toThrow("Invalid name");
     expect(transaction).not.toHaveBeenCalled();
   });
 });
