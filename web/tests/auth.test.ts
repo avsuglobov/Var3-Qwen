@@ -69,7 +69,7 @@ async function seedUsers(): Promise<{ admin: string; other: string; otherId: str
   return { admin: cookieOf(boot), other: cookieOf(otherLogin), otherId: created.id };
 }
 
-describe("защита API (этап 18)", async () => {
+describe("защита API (этап 18)", () => {
   it("без блока auth guardApi пропускает запросы — открытый режим (демо и e2e)", async () => {
     expect(await guardApi(get("/api/leads"))).toBeNull();
   });
@@ -110,7 +110,7 @@ describe("защита API (этап 18)", async () => {
     writeAuthBlock({ pinHash: hashSecret("1525", salt), pinSalt: salt, users: [], sessions: [], fails: [], apiKeys: [], audit: [] });
     let st = (await (await statusRoute(get("/api/auth/status"))).json()) as { mode: string };
     expect(st.mode).toBe("pin");
-    expect(await guardApi(get("/api/leads"))?.status).toBe(401);
+    expect((await guardApi(get("/api/leads")))?.status).toBe(401);
     const pinLogin = await loginRoute(post("/api/auth/login", { pin: "1525" }));
     expect(pinLogin.status).toBe(200);
     const pinCookie = cookieOf(pinLogin);
@@ -123,7 +123,7 @@ describe("защита API (этап 18)", async () => {
     expect(st.mode).toBe("users");
     // PIN отключён: повторный вход по PIN невозможен, миграционная сессия погасла.
     expect((await loginRoute(post("/api/auth/login", { pin: "1525" }))).status).toBe(401);
-    expect(await guardApi(get("/api/leads", pinCookie))?.status).toBe(401);
+    expect((await guardApi(get("/api/leads", pinCookie)))?.status).toBe(401);
     expect(await guardApi(get("/api/leads", cookieOf(boot)))).toBeNull();
   });
 
@@ -154,7 +154,7 @@ describe("защита API (этап 18)", async () => {
     const out = await logoutRoute(post("/api/auth/logout", {}, cookie));
     expect(out.status).toBe(200);
     expect(out.headers.get("set-cookie")).toContain("Max-Age=0");
-    expect(await guardApi(get("/api/leads", cookie))?.status).toBe(401);
+    expect((await guardApi(get("/api/leads", cookie)))?.status).toBe(401);
     expect((await logoutRoute(post("/api/auth/logout", {}))).status).toBe(401);
   });
 
@@ -182,7 +182,7 @@ describe("защита API (этап 18)", async () => {
     const patchRole = await userPatchRoute(patch(`/api/auth/users/${otherId}`, { role: "manager" }, admin), { params: Promise.resolve({ id: otherId }) });
     expect(patchRole.status).toBe(200);
     // Сессии viewer1 погасли при смене роли.
-    expect(await guardApi(get("/api/leads", other))?.status).toBe(401);
+    expect((await guardApi(get("/api/leads", other)))?.status).toBe(401);
     const delOther = await userDeleteRoute(del(`/api/auth/users/${otherId}`, admin), { params: Promise.resolve({ id: otherId }) });
     expect(delOther.status).toBe(200);
     expect(readAuthBlock()!.users.some((u) => u.id === otherId)).toBe(false);
@@ -193,7 +193,7 @@ describe("защита API (этап 18)", async () => {
     const auth = readAuthBlock();
     expect(auth).not.toBeNull();
     writeAuthBlock({ ...auth!, sessions: [{ token: "a".repeat(32), userId: auth!.users[0].id, createdAt: Date.now() - SESSION_TTL_MS - 1 }] });
-    expect(await guardApi(get("/api/leads", `${SESSION_COOKIE}=${"a".repeat(32)}`))?.status).toBe(401);
+    expect((await guardApi(get("/api/leads", `${SESSION_COOKIE}=${"a".repeat(32)}`)))?.status).toBe(401);
     for (let i = 0; i < 25; i += 1) createSession(readAuthBlock()!, auth!.users[0].id);
     expect(readAuthBlock()!.sessions.length).toBe(20);
   });
