@@ -40,16 +40,25 @@ const SIZES = { d1440: [1440, 900], d1024: [1024, 768], d390: [390, 844] };
 const results = [];
 const check = (name, ok, extra) => { results.push({ name, ok: !!ok }); console.log((ok ? "  ok   " : "  FAIL ") + name + (extra ? " — " + extra : "")); };
 
-let server = null, serverLog = [];
+let server = null, serverLog = [], serverExit = null;
 /* Тестовый мастер-ключ UI-аудита (hex-64 из «a», НЕ секрет — только тестовому дочернему процессу
    production-сервера аудита; то же значение, что E2E_MASTER_KEY в e2e/lib/harness.mjs). */
 const AUDIT_MASTER_KEY = "a".repeat(64);
 function startServer({ setupCode = false } = {}) {
   const env = { ...process.env, NEXT_TELEMETRY_DISABLED: "1", PORT: String(PORT), AIWS_DEBUG: "1", AIWS_MASTER_KEY: AUDIT_MASTER_KEY };
   if (!setupCode) env.AIWS_REQUIRE_SETUP_CODE = "0";
+  serverLog = [];
+  serverExit = null;
   server = spawn(process.execPath, [createRequire(path.join(ROOT, "package.json")).resolve("next/dist/bin/next"), "start", "-p", String(PORT)], { stdio: ["ignore", "pipe", "pipe"], env, cwd: ROOT });
   server.stdout.on("data", (d) => { serverLog.push(String(d)); });
   server.stderr.on("data", (d) => { serverLog.push(String(d)); });
+  server.once("error", (error) => {
+    // Не сохраняем message/stack: они могут содержать пути, env и другие чувствительные данные.
+    serverExit = { kind: "spawn-error", code: typeof error?.code === "string" ? error.code : "UNKNOWN" };
+  });
+  server.once("exit", (code, signal) => {
+    serverExit = { kind: "exit", code: Number.isInteger(code) ? code : null, signal: typeof signal === "string" ? signal : null };
+  });
   return waitReady();
 }
 function stopServer() { if (server) { // SIGKILL: next-server переживает SIGTERM при активных коннектах,
