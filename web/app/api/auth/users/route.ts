@@ -19,14 +19,14 @@ const toPublic = (u: UserAccount): PublicUser => ({
  * без входа — так настраивается первый администратор из Настроек и живёт e2e.
  */
 export async function GET(req: Request) {
-  const denied = await guardPlatformOperatorApi(req, "admin");
+  const denied = await guardPlatformOperatorApi(req);
   if (denied) return denied;
   const auth = readAuthBlock();
   return Response.json({ users: (auth?.users ?? []).map(toPublic) });
 }
 
 export async function POST(req: Request) {
-  const denied = await guardPlatformOperatorApi(req, "admin");
+  const denied = await guardPlatformOperatorApi(req);
   if (denied) return denied;
   try {
     const body = (await readJsonBody(req)) as { login?: unknown; password?: unknown; password2?: unknown; role?: unknown };
