@@ -410,7 +410,7 @@ describe("Волна 4, Шаг 15: платёжный вебхук /api/hook/pay
 
   it("без JSON/без id платежа — 400; реквизитов нет — 404", async () => {
     await seedAdmin();
-    const noJson = await paymentsHookPost(new Request("http://localhost/api/hook/payments/${STEP15_TEST_WORKSPACE}", { method: "POST", body: "не-json", headers: { "content-type": "application/json" } }), { params: Promise.resolve({ workspaceId: STEP15_TEST_WORKSPACE }) });
+    const noJson = await paymentsHookPost(new Request(`http://localhost/api/hook/payments/${STEP15_TEST_WORKSPACE}`, { method: "POST", body: "не-json", headers: { "content-type": "application/json" } }), { params: Promise.resolve({ workspaceId: STEP15_TEST_WORKSPACE }) });
     expect(noJson.status).toBe(400);
     const noId = await paymentsHookPost(req(`/api/hook/payments/${STEP15_TEST_WORKSPACE}`, "POST", { event: "payment.succeeded", object: {} }), { params: Promise.resolve({ workspaceId: STEP15_TEST_WORKSPACE }) });
     expect(noId.status).toBe(400);
