@@ -476,9 +476,7 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
 
     const { listRuntimeTenantWorkspaces, resolveRuntimeTenantRequestContext } =
       await import("@/lib/server/tenant-context-store");
-    const { resolveMappedTenantWorkspace, publicRouteWorkspace, registerPublicRoute } =
-      await import("@/lib/server/workspaces");
-    const publicRouteId = `w3-negative-public-${suffix}`;
+    const { resolveMappedTenantWorkspace } = await import("@/lib/server/workspaces");
 
     await expect(resolveMappedTenantWorkspace("default")).resolves.toBeNull();
     await expect(resolveMappedTenantWorkspace(ws.id)).resolves.toBe(ws.id);
@@ -728,7 +726,9 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
       query(sql: string, values?: unknown[]): Promise<{ rows: Record<string, unknown>[] }>;
     };
     const { resolveRuntimeTenantRequestContext } = await import("@/lib/server/tenant-context-store");
-    const { resolveMappedTenantWorkspace } = await import("@/lib/server/workspaces");
+    const { resolveMappedTenantWorkspace, publicRouteWorkspace, registerPublicRoute } =
+      await import("@/lib/server/workspaces");
+    const publicRouteId = `w3-negative-public-${suffix}`;
 
     try {
       await pg.query(
