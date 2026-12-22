@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET as statusRoute } from "@/app/api/auth/status/route";
 import { POST as loginRoute } from "@/app/api/auth/login/route";
 import { POST as logoutRoute } from "@/app/api/auth/logout/route";
@@ -10,6 +10,23 @@ import { POST as usersCreateRoute } from "@/app/api/auth/users/route";
 import { PATCH as userPatchRoute, DELETE as userDeleteRoute } from "@/app/api/auth/users/[id]/route";
 import { SESSION_COOKIE, SESSION_TTL_MS, createSession, guardApi, hashSecret, newSalt, validateLogin, validatePassword, verifySecret } from "@/lib/server/auth";
 import { readAuthBlock, writeAuthBlock } from "@/lib/server/secrets";
+
+/** Legacy auth unit tests use a deterministic Tenant-store fixture; production uses PostgreSQL. */
+vi.mock("@/lib/server/tenant-context-store", () => ({
+  resolveRuntimeTenantRequestContext: vi.fn(async (userId: string, workspaceId: string) => {
+    const { readAuthBlock } = await import("@/lib/server/secrets");
+    const user = readAuthBlock()?.users.find((candidate) => candidate.id === userId);
+    if (!user) return null;
+    return {
+      userId,
+      tenantId: "00000000-0000-4000-8000-000000000001",
+      workspaceId,
+      tenantRole: "tenant_admin",
+      workspaceRole: user.role
+    };
+  }),
+  hasRuntimePlatformOperatorGrant: vi.fn(async () => false)
+}));
 
 /* Этап 18 — аккаунты и роли: вход по логину/паролю вместо общего PIN. Проверяются guard
    (без блока auth — открыт, без сессии — 401, viewer — 403 на запись, админ-группа — 403
