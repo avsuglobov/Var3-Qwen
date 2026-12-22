@@ -35,6 +35,25 @@ function requiredText(value: string, field: string): string {
   return normalized;
 }
 
+/**
+ * Service-boundary authorization: a caller-supplied actorUserId is only an identifier,
+ * never proof of authority. Until Tenant Admin delegation has a complete authorization
+ * contract, all control-plane mutations require an independently granted platform operator.
+ * The row lock serializes this check with concurrent grant revocation in the same transaction.
+ */
+async function requirePlatformOperator(client: Queryable, actorUserId: string): Promise<void> {
+  const grant = await client.query(
+    `SELECT 1
+       FROM saas_platform_operator_grants
+      WHERE user_id = $1 AND status = 'active'
+      FOR SHARE`,
+    [actorUserId]
+  );
+  if (!grant.rows.length) {
+    throw new Error("Active platform operator grant required");
+  }
+}
+
 async function audit(
   client: Queryable,
   actorUserId: string,
@@ -71,6 +90,7 @@ export async function createTenantWithAdmin(input: {
   const tenantId = randomUUID();
 
   await controlPlaneStore().transaction(async (client) => {
+    await requirePlatformOperator(client, actorUserId);
     await client.query(
       "INSERT INTO saas_tenants (id, name, status) VALUES ($1, $2, 'pending')",
       [tenantId, name]
@@ -102,6 +122,7 @@ export async function changeTenantStatus(input: {
   }
 
   await controlPlaneStore().transaction(async (client) => {
+    await requirePlatformOperator(client, actorUserId);
     const updated = await client.query(
       `UPDATE saas_tenants
           SET status = $2,
@@ -127,6 +148,7 @@ export async function registerWorkspaceMapping(input: {
   if (workspaceId === "default") throw new Error("The compatibility default Workspace cannot be mapped as a customer Workspace");
 
   await controlPlaneStore().transaction(async (client) => {
+    await requirePlatformOperator(client, actorUserId);
     const existing = await client.query(
       "SELECT tenant_id FROM saas_tenant_workspaces WHERE workspace_id = $1 FOR UPDATE",
       [workspaceId]
@@ -162,6 +184,7 @@ export async function approveWorkspaceMapping(input: {
   const approvalReference = requiredText(input.approvalReference, "approvalReference");
 
   await controlPlaneStore().transaction(async (client) => {
+    await requirePlatformOperator(client, actorUserId);
     const updated = await client.query(
       `UPDATE saas_tenant_workspaces
           SET mapping_state = 'approved', approved_at = now(), approved_by = $3
@@ -190,6 +213,7 @@ export async function setTenantMembership(input: {
   if (!["active", "suspended", "revoked"].includes(input.status)) throw new Error("Invalid membership status");
 
   await controlPlaneStore().transaction(async (client) => {
+    await requirePlatformOperator(client, actorUserId);
     const tenant = await client.query(
       "SELECT id, status FROM saas_tenants WHERE id = $1 FOR UPDATE",
       [tenantId]
