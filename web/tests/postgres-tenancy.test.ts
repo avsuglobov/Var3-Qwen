@@ -447,7 +447,9 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
     const tenantId = "00000000-0000-4000-8000-000000000031";
     const adminId = "w3-live-tenant-admin";
     const memberId = "w3-live-tenant-member";
-    const pg = store.driver as unknown as {
+    const activeStore = (await import("@/lib/server/store")).getServerStore();
+    await (activeStore.driver as unknown as { whenReady(): Promise<void> }).whenReady();
+    const pg = activeStore.driver as unknown as {
       query(sql: string, values?: unknown[]): Promise<{ rows: Record<string, unknown>[] }>;
     };
 
