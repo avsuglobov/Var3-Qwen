@@ -20,10 +20,26 @@ MAX_PART = 20 * 1024 * 1024
 EXPECTED_HTTP = re.compile(r"Failed to load resource.*status of (?:401|403|500)|^(?:401|403|500)\s")
 
 def demote_expected(r):
-    if r["env"] not in ("C", "D"):
+    # Только два подтверждённых штатных отказа в среде A:
+    # viewer не имеет права читать integration runs; специальный URL 404
+    # снимается отдельным сценарием проверки not-found. Не фильтруем 403/404 глобально.
+    failed = list(r.get("failed") or [])
+    viewer_runs_denied = r.get("role") == "viewer" and any(
+        f.startswith("403 ") and "/api/integrations/runs" in f for f in failed
+    )
+    intentional_not_found = any(
+        f.startswith("404 ") and "/no-such-page-000" in f for f in failed
+    )
+    if r["env"] in ("C", "D"):
+        r["console"] = [c for c in (r.get("console") or []) if not EXPECTED_HTTP.search(c)]
+        r["failed"] = [f for f in failed if not EXPECTED_HTTP.match(f)]
         return
-    r["console"] = [c for c in (r.get("console") or []) if not EXPECTED_HTTP.search(c)]
-    r["failed"] = [f for f in (r.get("failed") or []) if not EXPECTED_HTTP.match(f)]
+    if viewer_runs_denied:
+        r["console"] = [c for c in (r.get("console") or []) if not re.search(r"status of 403", c)]
+        r["failed"] = [f for f in failed if not (f.startswith("403 ") and "/api/integrations/runs" in f)]
+    if intentional_not_found:
+        r["console"] = [c for c in (r.get("console") or []) if not re.search(r"status of 404", c)]
+        r["failed"] = [f for f in (r.get("failed") or []) if not (f.startswith("404 ") and "/no-such-page-000" in f)]
 
 rows = {}
 for f in sorted(STATE.glob("manifest-*.json")):
