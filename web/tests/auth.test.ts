@@ -7,6 +7,8 @@ import { POST as loginRoute } from "@/app/api/auth/login/route";
 import { POST as logoutRoute } from "@/app/api/auth/logout/route";
 import { POST as bootstrapRoute } from "@/app/api/auth/bootstrap/route";
 import { POST as apiKeyCreateRoute } from "@/app/api/api-keys/route";
+import { GET as apiKeysListRoute } from "@/app/api/api-keys/route";
+import { PATCH as apiKeyPatchRoute, DELETE as apiKeyDeleteRoute } from "@/app/api/api-keys/[id]/route";
 import { POST as usersCreateRoute } from "@/app/api/auth/users/route";
 import { PATCH as userPatchRoute, DELETE as userDeleteRoute } from "@/app/api/auth/users/[id]/route";
 import { SESSION_COOKIE, SESSION_TTL_MS, createSession, guardApi, hashSecret, newSalt, validateLogin, validatePassword, verifySecret } from "@/lib/server/auth";
@@ -205,6 +207,55 @@ describe("защита API (этап 18)", () => {
     expect(payload.key.userId).toBe(adminId);
     expect(payload.key.workspaceId).toBe("ws-auth-test");
     expect(payload.secret).toMatch(/^aiws_[0-9a-f]{32}$/);
+  });
+
+  it("isolates API-key listing and mutation to the active Workspace", async () => {
+    const { admin } = await seedUsers();
+    const auth = readAuthBlock()!;
+    const ownerId = auth.users.find((user) => user.login === "admin")!.id;
+    writeAuthBlock({
+      ...auth,
+      apiKeys: [
+        {
+          id: "key-current-workspace",
+          name: "current",
+          userId: ownerId,
+          keyHash: "a".repeat(64),
+          prefix: "aiws_curr",
+          createdAt: Date.now(),
+          enabled: true,
+          workspaceId: "ws-auth-test"
+        },
+        {
+          id: "key-other-workspace",
+          name: "other",
+          userId: ownerId,
+          keyHash: "b".repeat(64),
+          prefix: "aiws_othr",
+          createdAt: Date.now(),
+          enabled: true,
+          workspaceId: "ws-other-tenant"
+        }
+      ]
+    });
+
+    const listed = await apiKeysListRoute(get("/api/api-keys", admin));
+    expect(listed.status).toBe(200);
+    const payload = await listed.json() as { items: Array<{ id: string }> };
+    expect(payload.items.map((item) => item.id)).toEqual(["key-current-workspace"]);
+
+    const patchOther = await apiKeyPatchRoute(
+      patch("/api/api-keys/key-other-workspace", { enabled: false }, admin),
+      { params: Promise.resolve({ id: "key-other-workspace" }) }
+    );
+    expect(patchOther.status).toBe(404);
+
+    const deleteOther = await apiKeyDeleteRoute(
+      del("/api/api-keys/key-other-workspace", admin),
+      { params: Promise.resolve({ id: "key-other-workspace" }) }
+    );
+    expect(deleteOther.status).toBe(404);
+    expect(readAuthBlock()!.apiKeys.find((key) => key.id === "key-other-workspace")?.enabled).toBe(true);
   });
 
   it("PATCH роли гасит сессии пользователя; последнего админа нельзя удалить или понизить", async () => {
