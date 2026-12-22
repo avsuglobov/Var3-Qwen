@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { issueTacAssertion, type VerifiedTacContext } from "../tac/issuer";
+import { releaseTacClient } from "../tac/pool-hygiene";
 import { TransactionManagerError, classifyPostgresError } from "./errors";
 
 export interface TxQueryResult { rows: Record<string, unknown>[]; rowCount: number | null }
@@ -56,14 +57,6 @@ function validateIdentity(namespace: string, key: string): void {
 }
 async function rollback(client: TxClient): Promise<void> {
   try { await client.query("ROLLBACK"); } catch { /* preserve original failure */ }
-}
-async function release(client: TxClient): Promise<void> {
-  try {
-    await client.query("SELECT app.fn_actor_session_clear()");
-    client.release();
-  } catch (error) {
-    client.release(error instanceof Error ? error : new Error("TAC session cleanup failed"));
-  }
 }
 
 /**
@@ -143,7 +136,7 @@ export async function executeCommand<P, R>(pool: TxPool, spec: CommandSpec<P, R>
     const kind = classifyPostgresError(error);
     throw new TransactionManagerError("Transaction registration failed", kind, kind === "security" ? 403 : kind === "conflict" ? 409 : 503, (error as {code?:string})?.code);
   } finally {
-    await release(register);
+    await releaseTacClient(register);
   }
 
   const client = await pool.connect();
@@ -231,6 +224,6 @@ export async function executeCommand<P, R>(pool: TxPool, spec: CommandSpec<P, R>
       (error as {code?:string})?.code
     );
   } finally {
-    await release(client);
+    await releaseTacClient(client);
   }
 }
