@@ -13,7 +13,7 @@ import { resolveRouting } from "@/lib/server/routing";
 import { readWidgetBlock, writeCredentials, writeRoutingBlock, writeWidgetBlock } from "@/lib/server/secrets";
 import { getServerStore } from "@/lib/server/store";
 import { registerPublicRoute } from "@/lib/server/workspaces";
-import { runWithWorkspace } from "@/lib/server/workspaces/context";
+import { enterWorkspaceContext, runWithWorkspace, runWithoutWorkspace } from "@/lib/server/workspaces/context";
 import { newWidgetToken, widgetOriginAllowed } from "@/lib/server/widget";
 import { PUT as configPut } from "@/app/api/widget/config/route";
 import { GET as publicConfigGet } from "@/app/api/widget/[token]/config/route";
@@ -49,6 +49,7 @@ const SESS = "sess-12345678";
 
 beforeEach(async () => {
   getServerStore().setFaults({ fail: false, latencyMs: 0 });
+  enterWorkspaceContext("ws-widget-test");
   await getServerStore().api.data.reset();
   await getServerStore().api.data.importJSON(JSON.stringify({ version: SNAPSHOT_VERSION, ...SEED_DATA }));
   writeCredentials({ version: 1, credentials: {} });
@@ -60,6 +61,10 @@ beforeEach(async () => {
     return mod.aiReply(...args);
   });
 });
+
+async function registerWidgetFixture(token: string, workspaceId = "ws-widget-test"): Promise<void> {
+  await registerPublicRoute("widget", token, workspaceId);
+}
 
 function widgetBlock(over: Partial<WidgetBlock> = {}): WidgetBlock {
   return {
@@ -134,6 +139,7 @@ describe("волна 2, шаг 5: публичный API сообщений", ()
     expect((await messagesGet(new Request("http://x/api/widget/wgt-nope/messages?sessionId=aaaaaaaa"), { params: Promise.resolve({ token: "wgt-nope" }) })).status).toBe(404);
     const token = newWidgetToken();
     writeWidgetBlock(widgetBlock({ token, enabled: false }));
+    await registerWidgetFixture(token);
     expect((await post(token, { sessionId: SESS, text: "привет" })).status).toBe(403);
     expect((await publicConfigGet(new Request("http://x"), { params: Promise.resolve({ token }) })).status).toBe(403);
   });
@@ -141,6 +147,10 @@ describe("волна 2, шаг 5: публичный API сообщений", ()
   it("некорректная сессия — 400; чужой Origin — 403", async () => {
     const token = newWidgetToken();
     writeWidgetBlock(widgetBlock({ token }));
+    await registerWidgetFixture(token);
+    await registerWidgetFixture(token);
+    await registerWidgetFixture(token);
+    await registerWidgetFixture(token);
     expect((await post(token, { sessionId: "короткий", text: "привет" })).status).toBe(400);
     expect((await post(token, { sessionId: SESS, text: "привет" }, { origin: "https://evil.example" })).status).toBe(403);
     expect((await post(token, { sessionId: SESS, text: "привет" }, { origin: "not-a-valid-origin" })).status).toBe(403);
@@ -151,6 +161,7 @@ describe("волна 2, шаг 5: публичный API сообщений", ()
     const siteLeadsBefore = (await getServerStore().api.leads.list()).filter((l) => l.channel === "site").length;
     const token = newWidgetToken();
     writeWidgetBlock(widgetBlock({ token, greeting: "Здравствуйте! Чем помочь?" }));
+    await registerWidgetFixture(token);
     vi.mocked(aiReply).mockResolvedValueOnce({ text: "Ответ по тарифам: 3 тарифа.", source: "llm", provider: "p", model: "m", note: "модель: m" });
 
     const res = await post(token, { sessionId: SESS, text: "Какие тарифы?", visitorName: "Иван" });
@@ -215,6 +226,7 @@ describe("волна 2, шаг 5: публичный API сообщений", ()
   it("GET возвращает реплики сессии; неизвестная сессия — пустой список", async () => {
     const token = newWidgetToken();
     writeWidgetBlock(widgetBlock({ token, greeting: "Привет!" }));
+    await registerWidgetFixture(token);
     vi.mocked(aiReply).mockResolvedValueOnce({ text: "Ок", source: "llm", provider: null, model: null, note: "" });
     await post(token, { sessionId: SESS, text: "привет" });
 
@@ -251,15 +263,15 @@ describe("волна 2, шаг 5: изоляция арендаторов и а�
     vi.mocked(aiReply).mockResolvedValueOnce({ text: "Ответ арендатора", source: "llm", provider: null, model: null, note: "" });
 
     // Демо-сид default-воркспейса тоже содержит лиды — считаем их до запроса.
-    const defaultSiteLeads = (await getServerStore().api.leads.list()).filter((l) => l.channel === "site").length;
+    const defaultSiteLeads = runWithoutWorkspace(() => getServerStore().api.leads.list()).filter((l) => l.channel === "site").length;
     const res = await post(token, { sessionId: SESS, text: "вопрос" });
     expect(res.status).toBe(200);
     const wsConv = await runWithWorkspace(ws, async () => (await getServerStore().api.conversations.list()).find((c) => (c.externalId ?? "") === SESS));
     expect(wsConv?.contactName).toBe("Посетитель сайта");
     expect(wsConv?.messages[0]?.text).toBe("Привет арендатору!");
     // В default-пространстве тот же запрос ничего не оставил.
-    expect((await getServerStore().api.conversations.list()).some((c) => (c.externalId ?? "") === SESS)).toBe(false);
-    expect((await getServerStore().api.leads.list()).filter((l) => l.channel === "site")).toHaveLength(defaultSiteLeads);
+    expect(runWithoutWorkspace(() => getServerStore().api.conversations.list()).some((c) => (c.externalId ?? "") === SESS)).toBe(false);
+    expect(runWithoutWorkspace(() => getServerStore().api.leads.list()).filter((l) => l.channel === "site")).toHaveLength(defaultSiteLeads);
   });
 
   it("публичная страница и embed-скрипт существуют и ссылаются на токен", () => {
