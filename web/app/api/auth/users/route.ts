@@ -1,11 +1,17 @@
 import { ApiError } from "@/lib/api/types";
 import { createUser, guardTenantApi, validateLogin, validatePassword, validateRole } from "@/lib/server/auth";
+import type { UserAccount } from "@/lib/integrations/types";
 import { errorResponse, readJsonBody } from "@/lib/server/store";
 import { readAuthBlock, writeAuthBlock } from "@/lib/server/secrets";
 import { logAudit } from "@/lib/server/audit-log";
 
 type PublicUser = { id: string; login: string; role: string; createdAt: number };
-const toPublic = (u: { id: string; login: string; role: string; createdAt: number }): PublicUser => u;
+const toPublic = (u: UserAccount): PublicUser => ({
+  id: u.id,
+  login: u.login,
+  role: u.role,
+  createdAt: u.createdAt
+});
 
 /**
  * GET /api/auth/users — список учётных записей (без хэшей), POST — создание пользователя
