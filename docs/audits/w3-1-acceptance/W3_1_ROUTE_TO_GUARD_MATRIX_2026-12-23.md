@@ -162,3 +162,10 @@
 - No production/staging database, credentials, migrations, deployment or cutover were accessed.
 - No Tenant mapping was approved or applied; OAD-01 remains an owner decision.
 - Critical OFQ-1 execution remains disabled.
+
+
+## 2026-12-23 remediation — per-method boundary verification
+
+The route inventory test now parses every exported HTTP method with the TypeScript AST and requires a recognized authorization boundary in that method or in a local helper called by that method. This specifically follows the `user-prefs/[key]` handlers through `prefContext()` to `guardSessionApi()`. Intentionally public or disabled routes are a narrow explicit exception set with a written rationale.
+
+This is static source-boundary evidence. It does not claim that every route has a unique live HTTP integration test. Live PostgreSQL handler tests continue to cover the critical representative boundaries documented above.

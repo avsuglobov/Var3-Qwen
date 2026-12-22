@@ -235,3 +235,37 @@ The first remediation CI run on `ff6a67c32f6a813a426c1972a80b82049876a52b` found
 - The route AST check did not follow local helper functions, so the session-guarded `user-prefs` route appeared unguarded because its handlers delegate to `prefContext()`, which calls `guardSessionApi()`.
 
 Both are corrected in the follow-up commit: analyzer now creates independent per-Workspace review rows without any union/find logic; route verification follows local helper calls to their authorization boundary. The failing CI run is superseded; full CI must pass on the corrected exact HEAD.
+
+
+## Final remediation verification — exact HEAD `872f5e88d40fa5c55de349b41c61d1f5dbfb0b70`
+
+All required checks completed successfully on this exact code/test HEAD:
+
+| Check | Run | Result |
+|---|---:|---|
+| Main CI | [51190767876](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51190767876) | **Success** — typecheck, lint, 104 test files / 1,306 tests, color checks, AI eval dry-run, production build |
+| Security E2E R4/R4b/R5 | [51190767876](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51190767876) | **Success** — all three suites; fail-closed TAC keyring startup and ephemeral keyring cleanup passed |
+| W-3.1 live PostgreSQL, PR event | [51190767886](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51190767886) | **Success** — 11/11 PG16 and 11/11 PG17 |
+| W-3.1 live PostgreSQL, push event | [51190755669](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51190755669) | **Success** — 11/11 PG16 and 11/11 PG17 |
+| W-0.1 migrations PG16/PG17 | [51190767991](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51190767991) | **Success** |
+| W-2.1.1a provisioning adapter matrix | [51190767989](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51190767989) | **Success** |
+| W-2.1.1b provisioning tool matrix | [51190768006](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51190768006) | **Success** |
+| W-2.1.1d/e TAC-09 | [51190767790](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51190767790) | **Success** |
+| OFQ-1 Phase 0 / recovery / cursor contracts | [51190768104](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51190768104), [51190767883](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51190767883), [51190767964](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51190767964), [51190767910](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51190767910), [51190767884](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51190767884), [51190767916](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51190767916) | **All success** |
+
+UI audit [51190767877](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51190767877) was **skipped** by workflow conditions and is not counted as passed.
+
+### Correction trail
+
+The initial remediation HEAD `ff6a67c32f6a813a426c1972a80b82049876a52b` failed Vitest because the grouping rewrite retained a stale `find()` reference and the new route AST test did not follow the local `prefContext()` helper. Both issues were corrected in `872f5e88d40fa5c55de349b41c61d1f5dbfb0b70`. The corrected HEAD passed all 104 files / 1,306 tests and every required workflow listed above. The failed intermediate run is superseded.
+
+### Final status and remaining owner gates
+
+- Current branch comparison against main: **235 ahead / 0 behind**; merge base is current main `049fe77970e54268988739ac44a5d658874b2b6e`.
+- PR #123 remains open, Draft, unmerged. This audit does not authorize Ready or merge.
+- The 120-route inventory now has a per-exported-method AST boundary check that follows local helper functions. It is still static source verification, not one bespoke HTTP integration test per route; live PG tests cover representative high-risk boundaries.
+- No sanitized legacy Workspace export was available; six real analyzer CSVs cannot be produced without the authorized export.
+- Analyzer v1.1.0 emits no automatic group proposals; evidence-backed relationships remain pending owner review. No Tenant mapping has been approved or applied.
+- `POST /api/workspaces` remains HTTP 409 until atomic Tenant-scoped provisioning is implemented.
+- No staging/production systems, credentials, DDL, migration, enrollment, deployment, or cutover were touched.
+- Critical OFQ-1 execution remains disabled.
