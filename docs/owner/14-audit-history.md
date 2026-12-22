@@ -1,3 +1,17 @@
+## 2026-12-22 — комплексный runtime-аудит main и UI-аудит PR #124
+
+### Run-001 на `main@16d9470c469659dd448224f1be9c0c83fc6aa685`
+**Источник:** PR [#125](https://github.com/avsuglobov/Var3-Qwen/pull/125), ветка `audit/comprehensive-runtime-verification-2026-12-22`, audit HEAD `c1d26c1c7993c800e7397af120ef21c2ad6a592e`. PR содержит 69 файлов только в `docs/audits/`; CI PR #125 — 10/10 success. Артефакты и полный реестр дефектов пока находятся в открытой ветке, не в main.
+
+- Typecheck PASS; production build PASS.
+- Vitest: 1 234 passed / 1 failed / 7 skipped из 1 242; единственный провал `tests/tac-keys.test.ts` — нужен PostgreSQL.
+- Browser e2e: отчёт заявляет 9 PASS / 5 FAIL, но таблица перечисляет 12 строк и 7 наборов NOT RUN; требуется сверка счётчиков до принятия отчёта.
+- Workspace isolation: 18/18 PASS на file-драйвере (два пользователя и один пользователь/две области). Это не Tenant/PG acceptance.
+- PostgreSQL runtime — BLOCKED; семь e2e наборов — NOT RUN.
+- AUDIT-001…007: 1 High, 4 Medium, 2 Low; ни один не считается закрытым в main.
+
+### UI-аудит PR #124
+Run [#51073233102](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51073233102), job `157698947946`, SHA `54e889a00f2d5665875eb531f67e792455d01681`: общий job success, но P1b fail=1 и P5 fail=1. Artifact [17554037567](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51073233102/artifacts/17554037567) содержит `findings.md`, `coverage.md`, `manifest.csv` и `audit-index.pdf` (250 валидных строк manifest); исходных PNG в ZIP нет. Автоматические находки: 13 critical, 2 important, 223 minor на уровне снимков; это не 238 уникальных подтверждённых дефектов — требуется ручная дедупликация и проверка ожидаемых 401/403/404.
 # История аудитов и контрольных проверок
 
 ## 2026-12-21 — актуализация GitHub и PR #121
