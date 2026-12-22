@@ -206,11 +206,11 @@ export function AvitoCard() {
                 className={FIELD}
               />
             </label>
-            <div className="flex flex-wrap gap-2">
-              <Button size="sm" onClick={() => void save()} disabled={saving || (!clientId.trim() && !masks.secret) || (!clientSecret.trim() && !masks.secret)} data-testid="avito-save">
+            <div className="flex min-w-0 flex-wrap gap-2">
+              <Button size="sm" onClick={() => void save()} disabled={saving || (!clientId.trim() && !masks.secret) || (!clientSecret.trim() && !masks.secret)} data-testid="avito-save" className="min-w-0 max-w-full whitespace-normal text-left">
                 {saving ? "Сохраняю…" : "Сохранить Авито"}
               </Button>
-              <Button size="sm" variant="secondary" onClick={() => void test()} disabled={testing || (!masks.secret && !clientSecret.trim())} data-testid="avito-test">
+              <Button size="sm" variant="secondary" onClick={() => void test()} disabled={testing || (!masks.secret && !clientSecret.trim())} data-testid="avito-test" className="min-w-0 max-w-full whitespace-normal text-left">
                 {testing ? "Проверяю…" : "Проверить подключение и подписать вебхук"}
               </Button>
             </div>
