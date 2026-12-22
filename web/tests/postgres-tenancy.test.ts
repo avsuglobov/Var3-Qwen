@@ -367,4 +367,36 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
     expect(rows.rows[0]?.workspace_id).toBe(ws.id);
     await (fresh.driver as unknown as { flush(): Promise<void> }).flush();
   });
+
+  it("5. control-plane transaction commits all statements and rolls back on failure", async () => {
+    const pg = store.driver as unknown as {
+      transaction<T>(work: (client: { query(sql: string, values?: unknown[]): Promise<unknown> }) => Promise<T>): Promise<T>;
+      query(sql: string, values?: unknown[]): Promise<{ rows: { value: string }[] }>;
+    };
+    const committedKey = `w3-1-transaction-commit-${Date.now()}`;
+    const rolledBackKey = `w3-1-transaction-rollback-${Date.now()}`;
+
+    await pg.transaction(async (client) => {
+      await client.query(
+        "INSERT INTO pg_schema_meta (key, value) VALUES ($1, 'committed')",
+        [committedKey]
+      );
+    });
+    await expect(pg.query("SELECT value FROM pg_schema_meta WHERE key = $1", [committedKey]))
+      .resolves.toMatchObject({ rows: [{ value: "committed" }] });
+
+    await expect(pg.transaction(async (client) => {
+      await client.query(
+        "INSERT INTO pg_schema_meta (key, value) VALUES ($1, 'must-rollback')",
+        [rolledBackKey]
+      );
+      throw new Error("intentional rollback probe");
+    })).rejects.toThrow("intentional rollback probe");
+
+    await expect(pg.query("SELECT value FROM pg_schema_meta WHERE key = $1", [rolledBackKey]))
+      .resolves.toMatchObject({ rows: [] });
+
+    await pg.query("DELETE FROM pg_schema_meta WHERE key IN ($1, $2)", [committedKey, rolledBackKey]);
+  });
+
 });
