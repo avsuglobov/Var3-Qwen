@@ -45,13 +45,12 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 10
-    env:
-      AIWS_DB_DRIVER: postgres
-      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/aiws_audit
     name: Аудит-съёмка (${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'p1' }})
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
+      AIWS_DB_DRIVER: postgres
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/aiws_audit
       AUDIT_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'p1' }}
       NEXT_TELEMETRY_DISABLED: "1"
     steps:
