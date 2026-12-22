@@ -25,7 +25,10 @@ export interface WorkspaceRequestContext {
   /** Пользователь сессии (null — открытый режим). */
   userId: string | null;
   /** Эффективная роль в workspace (null — открытый режим). */
-  role: "admin" | "manager" | "viewer" | null;\n  /** Durable Tenant identity resolved by the W-3.1 request guard. */\n  tenantId?: string;\n  tenantRole?: "tenant_admin" | "member";
+  role: "admin" | "manager" | "viewer" | null;
+  /** Durable Tenant identity resolved by the W-3.1 request guard. */
+  tenantId?: string;
+  tenantRole?: "tenant_admin" | "member";
 }
 
 const als = new AsyncLocalStorage<WorkspaceRequestContext>();
