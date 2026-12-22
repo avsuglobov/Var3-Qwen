@@ -54,7 +54,22 @@ const patch = (url: string, body: unknown, cookie: string): Request =>
   new Request("http://localhost" + url, { method: "PATCH", headers: { "content-type": "application/json", cookie }, body: JSON.stringify(body) });
 const get = (url: string, cookie?: string): Request =>
   new Request("http://localhost" + url, cookie ? { headers: { cookie } } : undefined);
-const cookieOf = (res: Response): string => (res.headers.get("set-cookie") ?? "").split(";")[0];
+const cookieOf = (res: Response): string => {
+  const cookie = (res.headers.get("set-cookie") ?? "").split(";")[0];
+  const token = cookie.startsWith("aiws_session=") ? cookie.slice("aiws_session=".length) : "";
+  const auth = readAuthBlock();
+  // Explicit test-only Tenant fixture: legacy bootstrap/login sessions are assigned to a
+  // synthetic client Workspace so these route tests exercise Tenant authorization, not default.
+  if (auth && token) {
+    writeAuthBlock({
+      ...auth,
+      sessions: auth.sessions.map((session) =>
+        session.token === token ? { ...session, workspaceId: "ws-auth-test" } : session
+      )
+    });
+  }
+  return cookie;
+};
 const del = (url: string, cookie: string): Request =>
   new Request("http://localhost" + url, { method: "DELETE", headers: { cookie } });
 
@@ -105,7 +120,7 @@ describe("защита API (этап 18)", () => {
     expect(JSON.stringify(await denied?.json())).toContain("Требуется вход");
   });
 
-  it("миграция: PIN-блок этапов 15–17 — вход по PIN открывает API, bootstrap с PIN создаёт админа и отключает PIN", async () => {
+  it("миграция: PIN-блок этапов 15–17 — PIN подтверждает сессию, но не выдаёт Tenant-доступ до bootstrap", async () => {
     const salt = newSalt();
     writeAuthBlock({ pinHash: hashSecret("1525", salt), pinSalt: salt, users: [], sessions: [], fails: [], apiKeys: [], audit: [] });
     let st = (await (await statusRoute(get("/api/auth/status"))).json()) as { mode: string };
@@ -114,7 +129,7 @@ describe("защита API (этап 18)", () => {
     const pinLogin = await loginRoute(post("/api/auth/login", { pin: "1525" }));
     expect(pinLogin.status).toBe(200);
     const pinCookie = cookieOf(pinLogin);
-    expect(await guardApi(get("/api/leads", pinCookie))).toBeNull();
+    expect((await guardApi(get("/api/leads", pinCookie)))?.status).toBe(403);
     const withoutPin = await bootstrapRoute(post("/api/auth/bootstrap", { login: "admin", password: "Password123", password2: "Password123" }));
     expect(withoutPin.status).toBe(400);
     const boot = await bootstrapRoute(post("/api/auth/bootstrap", { login: "admin", password: "Password123", password2: "Password123", pin: "1525" }, pinCookie));
