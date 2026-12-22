@@ -1,9 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const query = vi.fn();
-const transaction = vi.fn(async (work: (client: { query: typeof query }) => Promise<unknown>) =>
-  work({ query })
-);
+const { query, transaction } = vi.hoisted(() => {
+  const query = vi.fn();
+  const transaction = vi.fn(async (work: (client: { query: typeof query }) => Promise<unknown>) =>
+    work({ query })
+  );
+  return { query, transaction };
+});
 
 vi.mock("@/lib/server/store", () => ({
   getServerStore: () => ({ driver: { name: "postgres", transaction } })
