@@ -4,7 +4,7 @@ import path from "node:path";
 
 process.env.AIWS_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "aiws-booking-"));
 
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api/types";
 import type { CalendarEvent } from "@/lib/schemas";
 import { resetRateLimits } from "@/lib/rate-limit";
