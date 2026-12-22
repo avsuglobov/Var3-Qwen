@@ -3,7 +3,7 @@ import { readCredentials, writeCredentials } from "@/lib/server/secrets";
 import type { BillingBlock } from "@/lib/integrations/types";
 import type { Invoice } from "@/lib/schemas";
 import { currentWorkspaceOrDefault, publicRouteWorkspace, registerPublicRoute } from "@/lib/server/workspaces";
-import { DEFAULT_WORKSPACE_ID, runWithWorkspace } from "@/lib/server/workspaces/context";
+import { runWithWorkspace } from "@/lib/server/workspaces/context";
 
 /**
  * Серверный слой биллинга-заглушки (этап 31): реквизиты карты владельца в secrets.json
@@ -107,15 +107,17 @@ export async function payTokenOf(invoiceId: string): Promise<string | null> {
  * «Счёт не найден» без различения причин.
  *
  * Промпт 1.1: workspace счёта разрешается по отображению токен → workspaceId (пишется при
- * выдаче ссылки); поиск ведётся в данных этого арендатора. Нет отображения — default-режим.
+ * выдаче ссылки); поиск ведётся только в одобренном Tenant Workspace. Нет отображения —
+ * ресурс недоступен (fail-closed), default-режим не используется.
  */
 export async function invoiceByPayToken(token: string): Promise<Invoice | null> {
   if (!PAY_TOKEN_RE.test(token)) return null;
   const { getServerStore } = await import("@/lib/server/store");
   const wsId = await publicRouteWorkspace("pay", token);
+  if (!wsId) return null;
   const lookup = async (): Promise<Invoice | null> => {
     const invoices = await getServerStore().api.invoices.list();
     return invoices.find((inv) => inv.payToken === token) ?? null;
   };
-  return wsId && wsId !== DEFAULT_WORKSPACE_ID ? runWithWorkspace(wsId, lookup) : lookup();
+  return runWithWorkspace(wsId, lookup);
 }
