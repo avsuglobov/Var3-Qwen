@@ -28,9 +28,9 @@ import { INTEGRATION_ANCHORS, INTEGRATION_BLOCKS, INTEGRATIONS_TABS, matchesGrou
 import type { IntegrationRun, IntegrationStatus } from "@/lib/integrations/types";
 import { applyConnectionStates, integrationRunStateText, integrationRunStateTone, integrationStatusText } from "@/lib/selectors/system";
 import { cn } from "@/lib/utils";
-import { isAuthReadOnly } from "@/lib/selectors/auth-ui";
 import { Switch } from "@/components/ui/switch";
 import type { Integration } from "@/lib/schemas";
+import { isAuthReadOnly } from "@/lib/selectors/auth-ui";
 
 const INTEGRATION_ICON: Record<string, typeof FileText> = {
   refresh: RefreshCw,
@@ -209,7 +209,7 @@ export function IntegrationsView({ initialTab }: { initialTab?: IntegrationsTab 
         </p>
       ) : null}
 
-      <div className="grid min-w-0 gap-4 sm:grid-cols-2 xl:grid-cols-4 [&>*]:min-w-0" data-testid="integrations-grid">
+      <div className="grid min-w-0 gap-4 sm:grid-cols-2 xl:grid-cols-4" data-testid="integrations-grid">
         {effective.filter((it) => (it.available || managedElsewhere(it.id)) && matchesGroup(tab, groupOfReference(it.id))).map((it) => (
           <IntegrationCard
             key={it.id}
@@ -398,7 +398,7 @@ function Wave5AnchorCard({ anchor, onSetup }: { anchor: IntegrationAnchor; onSet
   const configured = statusQ.data !== undefined ? anchorConfigured(anchor.key, statusQ.data) : false;
   return (
     <Card soft className="h-full" data-testid="integrations-anchor-card" data-int={anchor.key}>
-      <CardContent className="flex h-full min-w-0 flex-col gap-3">
+      <CardContent className="flex h-full flex-col gap-3">
         <div className="flex min-w-0 items-start gap-3">
           <span className="flex size-9 shrink-0 items-center justify-center rounded-sm bg-card" aria-hidden>
             <Icon className="size-4 text-muted-foreground" />
@@ -555,7 +555,7 @@ function IntegrationCard({
   const managed = managedElsewhere(item.id);
   const tone = cardStatusTone(item, status);
   return (
-    <Card soft className="h-full min-w-0" data-testid="integrations-card" data-int={item.id}>
+    <Card soft className="h-full" data-testid="integrations-card" data-int={item.id}>
       <CardContent className="flex h-full flex-col gap-3">
         <div className="flex min-w-0 items-start gap-3">
           <span className="flex size-9 shrink-0 items-center justify-center rounded-sm bg-card" aria-hidden>
@@ -570,14 +570,14 @@ function IntegrationCard({
             </Badge>
           </div>
         </div>
-        <p className="min-h-[34px] min-w-0 break-words text-[13px] text-muted-foreground">{item.desc}</p>
+        <p className="min-h-[34px] text-[13px] text-muted-foreground">{item.desc}</p>
         {/* П.3.1 этапа 12: кнопки не противоречат статусу. «Не подключено» — только
             «Настроить» и «Ключи» (ввод ключей; сохранение ключей подключает интеграцию),
             без «Отключить», без прогонов и без включённой автосинхронизации;
             «Подключено» — «Отключить», автосинхронизация и прогоны. Одинаково для
             amoCRM, Bitrix24 и REST API/webhook. */}
         {adapter ? (
-          <div className="min-w-0 space-y-1.5">
+          <div className="space-y-1.5">
             <div className="flex min-w-0 flex-wrap gap-1.5">
               {configured ? (
                 <>

@@ -1,6 +1,6 @@
 # Известные риски и вопросы
 
-**Срез:** 2026-12-21 · **Проверенная база:** `main @ 3f4d61ff3d411c2f163a88211fca5518a972e948`
+**Срез:** 2026-12-22 · **Последний code-bearing merge:** `3f4d61ff3d411c2f163a88211fca5518a972e948` · **main HEAD на момент GitHub-инвентаризации:** `42dfb29039b3a7aeb00e6b9b3c5d8754bc1d2ce8`
 
 > Реестр включает подтверждённые статусные пробелы и прежние статические находки. Это не утверждение, что каждый пункт — подтверждённая уязвимость. Старые AI-находки не перепроверены целиком на текущем HEAD.
 
@@ -8,14 +8,17 @@
 | ID | Риск / пробел | Приоритет | Текущий статус | Что нужно для закрытия |
 |---|---|---:|---|---|
 | SAAS-01 | Tenant isolation не доказана в реальном runtime | P1 | PR #122 Draft; provider отсутствует | Реальный PG/TAC/TM путь и негативные межtenant-тесты |
-| SAAS-02 | Workspace → Tenant mapping не утверждён/не доказан | P1 | Не выводить автоматически | Утверждённая карта соответствия и миграционная стратегия |
+| SAAS-02 | Workspace → Tenant mapping не утверждён/не доказан | P1 | PR #123 Draft: только read-only analyzer, реальные данные не проанализированы | Сверка входных форматов, полный инвентарь, ручной review и owner-approved карта |
 | SAAS-03 | Entitlements могут быть контрактом без runtime enforcement | P1 | Требует интеграционной проверки | Проверки на каждом защищённом API и write path |
 | BILL-01 | AI usage reserve/settle и ledger не доказаны | P1 | Требует проверки | Атомарные транзакции, конкурентные тесты, идемпотентность |
 | BILL-02 | Полный платёжный путь и подписки не подтверждены | P1 | Не подтверждено | Sandbox payment lifecycle и reconciliation |
-| UI-01 | Полный UI-аудит не завершён | P1 | PR #120 audit in_progress; PR #119 audit failure на последнем срезе | Повторный полный audit после исправления harness |
+| UI-01 | Полный UI-аудит не завершён | P1 | PR #119/#120 Draft; combined CI и screenshot acceptance не подтверждены | Надёжный harness, полный audit итогового integration SHA и ручная визуальная приёмка |
 | OPS-01 | Собственный staging/production не принят | P1 | Не подтверждено | Реальная среда, rehearsal, rollback/restore и owner acceptance |
 | OFQ-01 | Критические операции OFQ-1 не разрешены | Critical | DENY-BY-DEFAULT / DISABLED | Внешний WORM provider, независимый hold, review, операционная приёмка |
 | F02-01 | Полная F-02 rehearsal acceptance не установлена | P1 для critical enablement | Ubuntu Server startup reported; full acceptance not established | Identity/TLS/live connection/anti-replay/restart/STOP на реальном host |
+
+| SAAS-04 | Несогласованность CI сигналов PR #123 | P1 | На head SHA смешаны runs W-2.1.1/OFQ-1 и общие migration/quality jobs; есть failure и in-progress | Сверить required checks и фактическую привязку workflow к W-3.1 |
+| UI-02 | Пересечение source UI PR и integration PR | P2 | #107–#111 остаются открытыми; часть изменений переносилась через #115–#117 в #119 | Сверить ancestry и diff; принять один согласованный набор |
 
 ## Риски AI-контура из прежнего статического аудита
 | ID | Риск | Приоритет прежнего аудита | Статус |

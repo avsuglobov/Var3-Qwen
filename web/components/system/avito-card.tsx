@@ -131,8 +131,8 @@ export function AvitoCard() {
   };
 
   return (
-    <Card className="min-w-0" data-testid="avito-card">
-      <CardContent className="min-w-0 space-y-3">
+    <Card data-testid="avito-card">
+      <CardContent className="space-y-3">
         <div className="flex items-center gap-2">
           <Store className="size-4 shrink-0 text-muted-foreground" aria-hidden />
           <h3 className="section-label">Авито (Мессенджер)</h3>
@@ -207,10 +207,10 @@ export function AvitoCard() {
               />
             </label>
             <div className="flex min-w-0 flex-wrap gap-2">
-              <Button size="sm" onClick={() => void save()} disabled={saving || (!clientId.trim() && !masks.secret) || (!clientSecret.trim() && !masks.secret)} data-testid="avito-save">
+              <Button size="sm" onClick={() => void save()} disabled={saving || (!clientId.trim() && !masks.secret) || (!clientSecret.trim() && !masks.secret)} data-testid="avito-save" className="min-w-0 max-w-full whitespace-normal text-left">
                 {saving ? "Сохраняю…" : "Сохранить Авито"}
               </Button>
-              <Button size="sm" variant="secondary" className="h-auto min-h-8 min-w-0 max-w-full shrink whitespace-normal py-2 text-left" onClick={() => void test()} disabled={testing || (!masks.secret && !clientSecret.trim())} data-testid="avito-test">
+              <Button size="sm" variant="secondary" onClick={() => void test()} disabled={testing || (!masks.secret && !clientSecret.trim())} data-testid="avito-test" className="min-w-0 max-w-full whitespace-normal text-left">
                 {testing ? "Проверяю…" : "Проверить подключение и подписать вебхук"}
               </Button>
             </div>

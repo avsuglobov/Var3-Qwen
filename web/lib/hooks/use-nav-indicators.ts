@@ -31,11 +31,7 @@ export function useNavIndicators(): NavIndicators {
   const documents = useQuery({ queryKey: qk.documents, queryFn: () => getApi().documents.list(), refetchInterval: 30_000, refetchOnWindowFocus: true });
   const tasks = useQuery({ queryKey: qk.tasks, queryFn: () => getApi().tasks.list(), refetchInterval: 30_000, refetchOnWindowFocus: true });
   const onboarding = useQuery({ queryKey: qk.onboarding, queryFn: () => getApi().onboarding.list(), refetchInterval: 30_000, refetchOnWindowFocus: true });
-  const runs = useIntegrationRuns({
-    enabled: auth.isSuccess && role !== "viewer",
-    refetchInterval: 30_000,
-    refetchOnWindowFocus: true
-  });
+  const runs = useIntegrationRuns({ refetchInterval: 30_000, refetchOnWindowFocus: true });
 
   return useMemo(
     () =>

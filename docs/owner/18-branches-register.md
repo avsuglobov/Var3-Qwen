@@ -1,16 +1,16 @@
 ---
 type: github-branch-register
 project: Var3-Qwen
-snapshot_date: 2026-12-21
-main_sha: 68b88f5887082d32a934c2efff6aca49f334548c
+snapshot_date: 2026-12-22
+main_sha: 42dfb29039b3a7aeb00e6b9b3c5d8754bc1d2ce8
 branch_count: 31
 tags: [var3-qwen, github, branches]
 ---
 # Реестр веток разработки
 
-Снимок GitHub на 2026-12-21 UTC. Получено **31 веток**. Для каждой зафиксированы имя и HEAD SHA. PR сопоставлен по совпадению `head.ref`; отсутствие PR не доказывает ненужность ветки.
+Снимок GitHub на 2026-12-22 UTC. Получено **31 веток**. Для каждой зафиксированы имя и HEAD SHA. PR сопоставлен по совпадению `head.ref`; отсутствие PR не доказывает ненужность ветки.
 
-**main HEAD:** `68b88f5887082d32a934c2efff6aca49f334548c`
+**main HEAD на момент инвентаризации:** `42dfb29039b3a7aeb00e6b9b3c5d8754bc1d2ce8`
 
 | Ветка | HEAD (12 символов) |
 |---|---|
@@ -27,7 +27,7 @@ tags: [var3-qwen, github, branches]
 | `docs/w2-1-1b-od05-d11-spec` | `7cbca1bf6a58` |
 | `docs/w2-doc01-reconciliation-2026-12-20` | `1f567a12fc2d` |
 | `fix/ui-1-3-auth-dialogs-tasks` | `2135fca9c772` |
-| `fix/ui-audit-harness-2026-12-21` | `f525723565d8` |
+| `fix/ui-audit-harness-2026-12-21` | `253ed680cfb8` |
 | `fix/ui-crm-filter-empty-state` | `f7980988b3d6` |
 | `fix/ui-dialog-filter-selection` | `5ae25b90dce1` |
 | `fix/ui-invoice-kpi-count` | `bf7a7ecf8701` |
@@ -39,11 +39,11 @@ tags: [var3-qwen, github, branches]
 | `implementation/w2-1-1b-tool` | `630ade5ca1dc` |
 | `implementation/w2-1-1c-tac-keyring-backend` | `2b9da3375691` |
 | `implementation/w2-1-1d-e-vps-f02-f06` | `2c167675c874` |
-| `integration/ui-fw-2026-12-20` | `0def98931acc` |
-| `main` | `68b88f588708` |
+| `integration/ui-fw-2026-12-20` | `4a321bd3609a` |
+| `main` | `42dfb29039b3` |
 | `release/verified-ui-fixes-2026-12-20` | `94fa97c3319c` |
 | `saas/product-foundation` | `9c2ac6510656` |
-| `saas/w3-1-tenant-control-plane` | `3f4d61ff3d41` |
+| `saas/w3-1-tenant-control-plane` | `7814dbd6d940` |
 | `security/ofq1-f08-repeatable-read` | `426d2394e539` |
 
 ## Ограничения

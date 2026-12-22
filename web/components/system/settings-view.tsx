@@ -396,7 +396,7 @@ function CompanyForm({ profileQ }: { profileQ: { data?: CompanyProfile; isPendin
   }
   if (profileQ.isError) {
     return (
-      <p role="alert" className="text-[13px] text-destructive">
+      <p role="alert" className="text-[13px] text-critical-text">
         {profileQ.error?.message ?? "Не удалось загрузить профиль"}
       </p>
     );
@@ -481,7 +481,7 @@ function SecurityCard() {
       {mode === "open" || mode === "pin" ? <BootstrapForm onFeedback={(t, k) => setFeedback({ text: t, kind: k })} pinMode={mode === "pin"} setupCodeRequired={!!status.data?.setupCodeRequired} /> : null}
       {isAdmin && mode === "users" ? <UsersAdmin onFeedback={(t, k) => setFeedback({ text: t, kind: k })} /> : null}
       {usersQ.isError && isAdmin ? (
-        <p role="alert" className="text-[13px] text-destructive">{usersQ.error?.message}</p>
+        <p role="alert" className="text-[13px] text-critical-text">{usersQ.error?.message}</p>
       ) : null}
     </div>
   );
@@ -689,7 +689,7 @@ function NotificationsTab() {
   }
   if (notifQ.isError) {
     return (
-      <p role="alert" className="text-[13px] text-destructive">
+      <p role="alert" className="text-[13px] text-critical-text">
         {notifQ.error?.message ?? "Не удалось загрузить уведомления"}
       </p>
     );
@@ -748,7 +748,7 @@ function NotificationsTab() {
       ))}
       <p className="text-xs text-muted-foreground">Тумблеры сохраняются на сервере; письма уходят почтой, когда настроен SMTP.</p>
       {state.lastError && (
-        <p role="alert" className="text-xs text-destructive" data-testid="settings-notify-lasterror">
+        <p role="alert" className="text-xs text-critical-text" data-testid="settings-notify-lasterror">
           Последняя ошибка отправки: {state.lastError.message}
         </p>
       )}
@@ -822,7 +822,7 @@ function NotificationsTab() {
           <Button variant="secondary" size="sm" data-testid="settings-smtp-test" onClick={test}>Отправить тестовое письмо</Button>
         </div>
         {feedback.text && (
-          <p role={feedback.kind === "alert" ? "alert" : "status"} className={cn("text-[12px]", feedback.kind === "alert" ? "text-destructive" : "text-muted-foreground")} data-testid="settings-smtp-feedback">
+          <p role={feedback.kind === "alert" ? "alert" : "status"} className={cn("text-[12px]", feedback.kind === "alert" ? "text-critical-text" : "text-muted-foreground")} data-testid="settings-smtp-feedback">
             {feedback.text}
           </p>
         )}
@@ -861,7 +861,7 @@ function EventsBusSection() {
     return (
       <div className="space-y-2 border-t border-border pt-3">
         <div className="section-label">Шина событий</div>
-        <p role="alert" className="text-xs text-destructive">
+        <p role="alert" className="text-xs text-critical-text">
           {eventsQ.error?.message ?? "Не удалось загрузить подписки шины"}
         </p>
       </div>
@@ -987,12 +987,12 @@ function EventsBusSection() {
           <Button size="sm" data-testid="bus-webhooks-save" onClick={save}>Сохранить webhook</Button>
         </div>
         {state.webhooks.lastError && (
-          <p role="alert" className="text-xs text-destructive" data-testid="bus-webhook-lasterror">
+          <p role="alert" className="text-xs text-critical-text" data-testid="bus-webhook-lasterror">
             Последняя ошибка webhook: {state.webhooks.lastError.message}
           </p>
         )}
         {feedback.text && (
-          <p role={feedback.kind === "alert" ? "alert" : "status"} className={cn("text-[12px]", feedback.kind === "alert" ? "text-destructive" : "text-muted-foreground")} data-testid="bus-feedback">
+          <p role={feedback.kind === "alert" ? "alert" : "status"} className={cn("text-[12px]", feedback.kind === "alert" ? "text-critical-text" : "text-muted-foreground")} data-testid="bus-feedback">
             {feedback.text}
           </p>
         )}
@@ -1028,7 +1028,7 @@ function CalendarSettingsTab() {
   }
   if (calQ.isError) {
     return (
-      <p role="alert" className="text-[13px] text-destructive">
+      <p role="alert" className="text-[13px] text-critical-text">
         {calQ.error?.message ?? "Не удалось загрузить календарь"}
       </p>
     );
@@ -1110,7 +1110,7 @@ function CalendarSettingsTab() {
         </div>
         <Button size="sm" data-testid="caldav-save" onClick={save}>Сохранить аккаунт</Button>
         {feedback.text && (
-          <p role={feedback.kind === "alert" ? "alert" : "status"} className={cn("text-[12px]", feedback.kind === "alert" ? "text-destructive" : "text-muted-foreground")} data-testid="caldav-feedback">
+          <p role={feedback.kind === "alert" ? "alert" : "status"} className={cn("text-[12px]", feedback.kind === "alert" ? "text-critical-text" : "text-muted-foreground")} data-testid="caldav-feedback">
             {feedback.text}
           </p>
         )}
@@ -1139,7 +1139,7 @@ function TariffTab({ profileQ }: { profileQ: { data?: CompanyProfile; isPending:
   }
   if (profileQ.isError) {
     return (
-      <p role="alert" className="text-[13px] text-destructive">
+      <p role="alert" className="text-[13px] text-critical-text">
         {profileQ.error?.message ?? "Не удалось загрузить профиль"}
       </p>
     );

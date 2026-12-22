@@ -3,16 +3,6 @@ name: OFQ-1 authenticated audit cursor contract
 on:
   pull_request:
     branches: [main]
-    paths-ignore:
-      - "web/app/**"
-      - "web/components/**"
-      - "web/styles/**"
-      - "web/lib/i18n/**"
-      - "web/lib/nav*.ts"
-      - "web/lib/config.ts"
-      - "web/scripts/audit-*"
-      - "docs/audits/ui-audit-*.md"
-      - ".github/workflows/ui-audit.yml"
   push:
     branches:
       - "security/**"
