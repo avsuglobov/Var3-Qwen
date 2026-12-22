@@ -139,6 +139,7 @@ export async function executeCommand<P, R>(pool: TxPool, spec: CommandSpec<P, R>
   }
 
   const client = await pool.connect();
+  let commitAttempted = false;
   try {
     await client.query("BEGIN");
     await client.query("SET LOCAL statement_timeout = '5s'");
@@ -197,6 +198,7 @@ export async function executeCommand<P, R>(pool: TxPool, spec: CommandSpec<P, R>
     };
     const result = await spec.execute(tx);
     const json = JSON.stringify(result);
+    if (json === undefined) throw new Error("Command result must be JSON-serializable");
     await client.query(
       `INSERT INTO app.operation_receipts
          (operation_id, tenant_id, workspace_id, command_namespace, idempotency_key,
@@ -208,12 +210,13 @@ export async function executeCommand<P, R>(pool: TxPool, spec: CommandSpec<P, R>
       "UPDATE app.operations SET status = 'committed', committed_at = now() WHERE operation_id = $1",
       [operationId]
     );
+    commitAttempted = true;
     await client.query("COMMIT");
     return { kind: "committed", operationId, result };
   } catch (error) {
     await rollback(client);
     if (error instanceof TransactionManagerError) throw error;
-    const kind = classifyPostgresError(error);
+    const kind = commitAttempted ? "unknown_outcome" : classifyPostgresError(error);
     throw new TransactionManagerError(
       kind === "unknown_outcome" ? "Commit outcome is unknown; retry with the same Idempotency-Key" : "Transaction execution failed",
       kind, kind === "conflict" || kind === "busy" ? 409 : kind === "security" ? 403 : 503,
