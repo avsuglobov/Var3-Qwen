@@ -1,6 +1,7 @@
 import { parseVkCallback, handleVkCallback, vkSecretMatches, vkEventSeen, vkRememberEvent, vkEventDedupKey } from "@/lib/server/vk/handle";
 import { readVkBlock, writeVkBlock } from "@/lib/server/secrets";
-import { DEFAULT_WORKSPACE_ID, runWithWorkspace } from "@/lib/server/workspaces/context";
+import { runWithWorkspace } from "@/lib/server/workspaces/context";
+import { resolveMappedTenantWorkspace } from "@/lib/server/workspaces";
 import { vkErrorText } from "@/lib/server/vk/api";
 
 type Ctx = { params: Promise<{ workspaceId: string }> };
@@ -32,8 +33,9 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
   if (!/^(default|[A-Za-z0-9-]{1,64})$/.test(workspaceId)) {
     return new Response("not found", { status: 404 });
   }
-  const run = (): Promise<Response> => handleVkWebhook(req);
-  return workspaceId === DEFAULT_WORKSPACE_ID ? run() : runWithWorkspace(workspaceId, run);
+  const mappedWorkspaceId = await resolveMappedTenantWorkspace(workspaceId);
+  if (!mappedWorkspaceId) return new Response("not found", { status: 404 });
+  return runWithWorkspace(mappedWorkspaceId, () => handleVkWebhook(req));
 }
 
 async function handleVkWebhook(req: Request): Promise<Response> {
