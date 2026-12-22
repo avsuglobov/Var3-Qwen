@@ -36,13 +36,23 @@ import { read } from "./helpers";
  */
 
 const STEP15_TEST_WORKSPACE = "ws-step15-test";
-const STEP15_TEST_TENANT = "tenant-step15-test";
+const STEP15_TEST_TENANT = "00000000-0000-4000-8000-000000000015";
+const step15TenantState = vi.hoisted(() => ({ adminUserIds: new Set<string>() }));
+
+vi.mock("@/lib/server/tenant-context-store", () => ({
+  resolveRuntimeTenantRequestContext: vi.fn(async (userId: string, workspaceId: string) => {
+    if (workspaceId !== "ws-step15-test" || !step15TenantState.adminUserIds.has(userId)) return null;
+    return { userId, tenantId: "00000000-0000-4000-8000-000000000015", workspaceId, tenantRole: "tenant_admin", workspaceRole: "admin" };
+  }),
+  hasRuntimePlatformOperatorGrant: vi.fn(async () => false)
+}));
 
 let dir = "";
 let seq = 0;
 
 beforeEach(async () => {
   seq += 1;
+  step15TenantState.adminUserIds.clear();
   dir = fs.mkdtempSync(path.join(os.tmpdir(), `aiws-step15-${seq}-`)) + "/data";
   process.env.AIWS_DATA_DIR = dir;
   process.env.AIWS_DB_DRIVER = "file";
@@ -83,6 +93,8 @@ async function seedAdmin(login = "admin", password = "Password123"): Promise<str
   const token = cookie.startsWith("aiws_session=") ? cookie.slice("aiws_session=".length) : "";
   const auth = readAuthBlock();
   if (auth && token) {
+    const userId = auth.sessions.find((session) => session.token === token)?.userId;
+    if (userId) step15TenantState.adminUserIds.add(userId);
     writeAuthBlock({
       ...auth,
       sessions: auth.sessions.map((session) =>
@@ -199,7 +211,7 @@ describe("Волна 4, Шаг 15: подключение ЮKassa (GET/PUT /api/
     const body = (await res.json()) as { configured: boolean; secretKeyMask: string; webhookPath: string };
     expect(body.configured).toBe(false);
     expect(body.secretKeyMask).toBe("");
-    expect(body.webhookPath).toBe("/api/hook/payments/default");
+    expect(body.webhookPath).toBe(`/api/hook/payments/${STEP15_TEST_WORKSPACE}`);
     expect(JSON.stringify(body)).not.toContain("test-secret");
   });
 
@@ -324,7 +336,7 @@ describe("Волна 4, Шаг 15: платёжный вебхук /api/hook/pay
   it("успешный вебхук: счёт автоматически в paid, история, аудит billing.payment и колокольчик invoice.paid", async () => {
     const { token, paymentId, cookie } = await setupInvoiceWithPayment();
     stub(yookassaFetch({ payment: { id: paymentId, status: "succeeded", paid: true, amount: { value: "3000.00", currency: "RUB" } } }));
-    const res = await paymentsHookPost(req("/api/hook/payments/default", "POST", notification(paymentId, token)), { params: Promise.resolve({ workspaceId: "default" }) });
+    const res = await paymentsHookPost(req(`/api/hook/payments/${STEP15_TEST_WORKSPACE}`, "POST", notification(paymentId, token)), { params: Promise.resolve({ workspaceId: STEP15_TEST_WORKSPACE }) });
     expect(res.status).toBe(200);
     const body = (await res.json()) as { applied: boolean; number: string };
     expect(body).toMatchObject({ applied: true, number: "INV-0001" });
@@ -448,6 +460,6 @@ describe("Волна 4, Шаг 15: честный блок поддержки и
     await runWithWorkspace(ws.id, async () => {
       expect(readPaymentsBlock()).toBeNull();
     });
-    expect(readCredentials().payments?.shopId).toBe("123456");
+    expect(runWithWorkspace(STEP15_TEST_WORKSPACE, () => readCredentials().payments?.shopId)).toBe("123456");
   });
 });
