@@ -341,18 +341,27 @@ export async function registerPublicRoute(kind: PublicRouteKind, routeId: string
   driverSetItem(key, workspaceId);
 }
 
-/** Workspace публичного маршрута (webhook / payToken / API-ключ); null — отображения нет (→ default). */
+/**
+ * Разрешает публичный ресурс только через явную привязку к Workspace, одобренную
+ * Control Plane. default/file/sqlite, отсутствующая или повреждённая привязка,
+ * неактивный Tenant и pending_review одинаково закрываются (null).
+ * Проверка membership пользователя не требуется: внешний секрет/токен проверяет handler.
+ */
 export async function publicRouteWorkspace(kind: PublicRouteKind, routeId: string): Promise<string | null> {
-  const key = `${ROUTE_KEY}${kind}:${routeId}`;
+  if (!routeId || routeId.length > 256) return null;
   const pg = await pgDriver();
-  if (pg) {
-    const rows = await pg.query("SELECT value FROM workspace_kv WHERE workspace_id = 'default' AND key = $1", [key]);
-    const r = rows.rows[0];
-    if (!r) return null;
-    return typeof r.value === "string" ? r.value : null;
-  }
-  const raw = driverItem(key);
-  return raw && WORKSPACE_ID_RE.test(raw) ? raw : null;
+  if (!pg) return null; // file/sqlite do not provide durable Tenant authorization
+  const key = `${ROUTE_KEY}${kind}:${routeId}`;
+  const rows = await pg.query("SELECT value FROM workspace_kv WHERE workspace_id = 'default' AND key = $1", [key]);
+  const raw = rows.rows[0]?.value;
+  if (typeof raw !== "string" || !WORKSPACE_ID_RE.test(raw) || raw === DEFAULT_WORKSPACE_ID) return null;
+
+  const approved = await pg.query(
+    "SELECT 1 FROM saas_tenant_workspaces tw INNER JOIN saas_tenants t ON t.id = tw.tenant_id " +
+      "WHERE tw.workspace_id = $1 AND tw.mapping_state = 'approved' AND t.status = 'active' LIMIT 1",
+    [raw]
+  );
+  return approved.rows.length > 0 ? raw : null;
 }
 
 /** WorkspaceId текущего контекста или default (для записи отображений маршрутов). */
