@@ -7,7 +7,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readAuthBlock, writeAuthBlock } from "@/lib/server/secrets";
 import { SESSION_COOKIE, createSession, sessionRole } from "@/lib/server/auth";
 import { V1_RATE_LIMIT } from "@/lib/selectors/system";
@@ -19,6 +19,26 @@ import { GET as leadsGet, POST as leadsPost } from "@/app/api/v1/leads/route";
 import { GET as tasksGet, POST as tasksPost } from "@/app/api/v1/tasks/route";
 import { GET as notificationsGet } from "@/app/api/v1/notifications/route";
 import { getServerStore } from "@/lib/server/store";
+import { enterWorkspaceContext } from "@/lib/server/workspaces/context";
+
+const V1_TEST_WORKSPACE = "ws-v1-test";
+const V1_TEST_TENANT = "00000000-0000-4000-8000-000000000001";
+
+// This suite tests API-key and route behavior against an explicit deterministic Tenant fixture.
+// Durable PostgreSQL resolution is covered separately by tenant-context and migration tests.
+vi.mock("@/lib/server/tenant-context-store", () => ({
+  resolveRuntimeTenantRequestContext: vi.fn(async (userId: string, workspaceId: string) => {
+    if (workspaceId !== V1_TEST_WORKSPACE) return null;
+    return {
+      userId,
+      tenantId: V1_TEST_TENANT,
+      workspaceId,
+      tenantRole: "tenant_admin",
+      workspaceRole: "admin"
+    };
+  }),
+  hasRuntimePlatformOperatorGrant: vi.fn(async () => false)
+}));
 
 let dir = "";
 
@@ -52,9 +72,10 @@ beforeEach(async () => {
   delete (globalThis as unknown as { __aiwsServerStore?: unknown }).__aiwsServerStore;
   delete (globalThis as unknown as { __aiwsV1Rate?: Map<string, number[]> }).__aiwsV1Rate;
   getServerStore().setFaults({ fail: false, latencyMs: 0 });
+  enterWorkspaceContext(V1_TEST_WORKSPACE, { userId: "u-admin", role: "admin", tenantId: V1_TEST_TENANT, tenantRole: "tenant_admin" });
   await getServerStore().api.data.loadDemo();
   seedUsers();
-  const token = createSession(readAuthBlock()!, "u-admin");
+  const token = createSession(readAuthBlock()!, "u-admin", V1_TEST_WORKSPACE);
   adminCookie = `${SESSION_COOKIE}=${token}`;
   expect(sessionRole(get("/", { cookie: adminCookie }))).toBe("admin");
 });
