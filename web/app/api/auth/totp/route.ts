@@ -13,7 +13,7 @@ import { logAudit } from "@/lib/server/audit-log";
  * secrets.json остаются только scrypt-хэши); "disable" {code} — выключает (требуется
  * действующий код) и удаляет резервные коды; "regenerate" {password} — по текущему паролю
  * отзывает прежние коды и выпускает новые (старые хэши удаляются).
- * Все четыре — для своей учётной записи под guardTenantApi (любая роль — 2FA личное дело пользователя).
+ * Все четыре — для своей учётной записи под guardSessionApi (любая роль — 2FA личное дело пользователя).
  */
 
 /** GET /api/auth/totp — статус 2FA своей учётной записи. */
@@ -27,7 +27,7 @@ export async function GET(req: Request) {
 
 /** POST /api/auth/totp {action: "setup"|"enable"|"disable"|"regenerate", code?, password?} */
 export async function POST(req: Request) {
-  const denied = await guardTenantApi(req);
+  const denied = await guardSessionApi(req);
   if (denied) return denied;
   try {
     const ctx = sessionContextOf(req);
