@@ -40,23 +40,31 @@ async function provisionAuditTenant(cookie) {
     throw new Error("UI audit requires its isolated PostgreSQL service (AIWS_DB_DRIVER=postgres)");
   }
 
-  const secrets = JSON.parse(readFileSync(SECRETS, "utf8"));
-  const user = secrets.auth?.users?.find((entry) => entry.login === ADMIN.login);
-  if (!user?.id) throw new Error("UI audit bootstrap did not persist the admin user");
+  // secrets.json is encrypted at rest; discover the bootstrap-created Workspace through
+  // the authenticated session API instead of parsing the encrypted file in this script.
+  const discovery = await fetch(BASE + "/api/workspaces", { headers: { cookie } });
+  if (!discovery.ok) {
+    throw new Error("workspace discovery → " + discovery.status + " " + (await discovery.text()).slice(0, 160));
+  }
+  const workspaceList = await discovery.json();
+  if (!Array.isArray(workspaceList.workspaces) || workspaceList.workspaces.length !== 1) {
+    throw new Error("UI audit bootstrap must create exactly one admin Workspace");
+  }
+  const workspaceId = String(workspaceList.workspaces[0].id);
 
   const { Pool } = require("pg");
   const pool = new Pool({ connectionString: process.env.DATABASE_URL });
   const tenantId = randomUUID();
-  let workspaceId;
+  let userId;
   try {
     const memberships = await pool.query(
-      "SELECT workspace_id FROM workspace_members WHERE user_id = $1 ORDER BY created_at",
-      [user.id]
+      "SELECT user_id, role FROM workspace_members WHERE workspace_id = $1",
+      [workspaceId]
     );
-    if (memberships.rows.length !== 1) {
-      throw new Error("UI audit bootstrap must create exactly one admin Workspace");
+    if (memberships.rows.length !== 1 || memberships.rows[0].role !== "admin") {
+      throw new Error("UI audit bootstrap must create exactly one admin Workspace membership");
     }
-    workspaceId = String(memberships.rows[0].workspace_id);
+    userId = String(memberships.rows[0].user_id);
 
     const client = await pool.connect();
     try {
@@ -69,12 +77,12 @@ async function provisionAuditTenant(cookie) {
         `INSERT INTO saas_tenant_workspaces
            (workspace_id, tenant_id, mapping_state, approved_at, approved_by)
          VALUES ($1, $2, 'approved', now(), $3)`,
-        [workspaceId, tenantId, user.id]
+        [workspaceId, tenantId, userId]
       );
       await client.query(
         `INSERT INTO saas_tenant_memberships (tenant_id, user_id, role, status)
          VALUES ($1, $2, 'tenant_admin', 'active')`,
-        [tenantId, user.id]
+        [tenantId, userId]
       );
       await client.query(
         `INSERT INTO saas_control_plane_audit
@@ -82,7 +90,7 @@ async function provisionAuditTenant(cookie) {
          VALUES
            ($1, $2, $3, $4, 'tenant.created', 'tenant', $3, 'success', $5::jsonb),
            ($6, $2, $3, $4, 'workspace.mapping.approved', 'workspace', $4, 'success', $5::jsonb)`,
-        [randomUUID(), user.id, tenantId, workspaceId, JSON.stringify({ fixture: "ui-audit", fixtureOnly: true }), randomUUID()]
+        [randomUUID(), userId, tenantId, workspaceId, JSON.stringify({ fixture: "ui-audit", fixtureOnly: true }), randomUUID()]
       );
       await client.query("COMMIT");
     } catch (error) {
