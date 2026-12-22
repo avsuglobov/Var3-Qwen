@@ -44,13 +44,20 @@ def validate(folder):
     unique(tenants, "legacy_workspace_id", "tc0201_tenant_map.csv")
     unique(users, "legacy_user_id", "tc0202_user_map.csv")
     unique(users, "target_user_id", "tc0202_user_map.csv")
-    unique(plans, "plan_code", "tc0204_plan_catalog.csv")
+    plan_keys = [(row["plan_code"], row["version"]) for row in plans]
+    if len(plan_keys) != len(set(plan_keys)):
+        raise ValueError("tc0204_plan_catalog.csv: duplicate plan_code/version")
     groups = set()
+    approved_workspace_groups = {}
     for line, row in enumerate(tenants, 2):
         if row["legacy_workspace_id"].strip().lower() == "default" and row["decision"].strip().lower() == "approved":
             raise ValueError(f"tc0201_tenant_map.csv:{line}: default Workspace cannot be approved")
         if is_approved(row, "tc0201_tenant_map.csv", line):
-            groups.add(row["tenant_group_key"].strip())
+            group = row["tenant_group_key"].strip()
+            if not group:
+                raise ValueError(f"tc0201_tenant_map.csv:{line}: empty Tenant group key")
+            groups.add(group)
+            approved_workspace_groups[row["legacy_workspace_id"].strip()] = group
     user_ids, logins = set(), {}
     for line, row in enumerate(users, 2):
         if is_approved(row, "tc0202_user_map.csv", line):
@@ -59,12 +66,19 @@ def validate(folder):
             if not login or (login in logins and logins[login] != row["legacy_user_id"].strip()):
                 raise ValueError(f"tc0202_user_map.csv:{line}: empty or colliding login")
             logins[login] = row["legacy_user_id"].strip()
+    unique(memberships, "legacy_workspace_id", "tc0203_memberships.csv") if False else None
     approved_memberships = 0
+    seen_memberships = set()
     for line, row in enumerate(memberships, 2):
         if not is_approved(row, "tc0203_memberships.csv", line):
             continue
-        if row["tenant_group_key"].strip() not in groups or row["legacy_user_id"].strip() not in user_ids:
-            raise ValueError(f"tc0203_memberships.csv:{line}: unknown or quarantined Tenant/User")
+        workspace = row["legacy_workspace_id"].strip()
+        membership_key = (workspace, row["legacy_user_id"].strip())
+        if membership_key in seen_memberships:
+            raise ValueError(f"tc0203_memberships.csv:{line}: duplicate Workspace/User membership")
+        seen_memberships.add(membership_key)
+        if approved_workspace_groups.get(workspace) != row["tenant_group_key"].strip() or row["legacy_user_id"].strip() not in user_ids:
+            raise ValueError(f"tc0203_memberships.csv:{line}: unknown or cross-Tenant Workspace/User mapping")
         if row["tenant_role"] not in {"tenant_admin", "manager", "viewer"} or row["workspace_role"] not in {"admin", "manager", "viewer"}:
             raise ValueError(f"tc0203_memberships.csv:{line}: invalid role")
         approved_memberships += 1
@@ -85,7 +99,7 @@ def validate(folder):
     seeded = set()
     for line, row in enumerate(subs, 2):
         group = row["tenant_group_key"].strip()
-        if group not in groups or (row["plan_code"], row["plan_version"]) not in versions:
+        if group not in groups or row["plan_code"] != "free" or (row["plan_code"], row["plan_version"]) not in versions:
             raise ValueError(f"tc0205_subscription_seed.csv:{line}: unknown Tenant or plan version")
         if group in seeded or not row["owner_decision_ref"].strip():
             raise ValueError(f"tc0205_subscription_seed.csv:{line}: duplicate seed or missing owner decision")
