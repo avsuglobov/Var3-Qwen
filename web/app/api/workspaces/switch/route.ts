@@ -3,7 +3,7 @@ import { guardSessionApi, sessionContextOf, sessionTokenOf, switchSessionWorkspa
 import { readAuthBlock, writeAuthBlock } from "@/lib/server/secrets";
 import { errorResponse, getServerStore, readJsonBody } from "@/lib/server/store";
 import { memberRole } from "@/lib/server/workspaces";
-import { DEFAULT_WORKSPACE_ID, WORKSPACE_ID_RE } from "@/lib/server/workspaces/context";
+import { DEFAULT_WORKSPACE_ID, WORKSPACE_ID_RE, runWithoutWorkspace } from "@/lib/server/workspaces/context";
 
 /**
  * POST /api/workspaces/switch { workspaceId } (Промпт 1.1): переключение активного workspace
@@ -35,7 +35,7 @@ export async function POST(req: Request) {
         return Response.json({ message: "Проверка Tenant-доступа временно недоступна" }, { status: 503 });
       }
     }
-    const auth = readAuthBlock();
+    // Session/auth data is global. Never let a stale request ALS context write an empty\n    // secrets-ws/<previous-workspace>.json while switching the active Workspace.\n    const auth = runWithoutWorkspace(() => readAuthBlock());
     if (!auth) throw new ApiError("validation", "Сессия недоступна");
     const token = sessionTokenOf(req);
     if (!token) return Response.json({ message: "Требуется вход" }, { status: 401 });
@@ -48,7 +48,7 @@ export async function POST(req: Request) {
         return { token: s.token, userId: s.userId, createdAt: s.createdAt };
       })
     };
-    writeAuthBlock(cleaned);
+    runWithoutWorkspace(() => writeAuthBlock(cleaned));
     // Postgres-драйвер: дождаться очереди персистентности — переключение видно сразу после ответа.
     await (getServerStore().driver as { flush?: () => Promise<void> }).flush?.();
     return Response.json({ ok: true, activeWorkspaceId: wsId === DEFAULT_WORKSPACE_ID ? null : wsId });
