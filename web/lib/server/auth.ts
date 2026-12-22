@@ -400,6 +400,14 @@ export function apiContextOf(req: Request): { userId: string; role: Role; worksp
   return { userId: ctx.user.id, role: wsRole ?? ctx.user.role, workspaceId: wsId };
 }
 
+/** Session-only guard for personal account security endpoints that do not access Tenant data. */
+export async function guardSessionApi(req: Request): Promise<Response | null> {
+  if (readAuthBlock() === null) {
+    return openModeAllowed() ? null : authNotConfiguredResponse();
+  }
+  return sessionContextOf(req) ? null : unauthorized();
+}
+
 /**
  * Guard маршрута: null — запрос разрешён; Response — 401 (нет входа) или 403 (роль не подходит).
  * required === "admin" — только админ (админ-группа: debug, reset, import, пользователи).
