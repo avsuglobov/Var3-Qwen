@@ -55,7 +55,7 @@ async function main() {
     // ---------- (a) страница оплаты по токену
     const pay = await get(`/pay/${token}`);
     const payHtml = await pay.text();
-    check("GET /pay/<токен>: 200 и страница счёта с суммой", pay.status === 200 && /12\s?500/.test(payHtml) && payHtml.includes("₽") && payHtml.includes("INV-0001"));
+    check("GET /pay/<токен> из default: fail-closed, счёт не раскрывается", pay.status === 200 && payHtml.includes("Счёт не найден") && !/12\\s?500/.test(payHtml) && !payHtml.includes("INV-0001"));
 
     // ---------- (b) старый идентификатор и мусор — «Счёт не найден»
     const byOldId = await get(`/pay/${inv.id}`);
