@@ -1,7 +1,7 @@
 # Карта разработки Var3-Qwen
 
 **Срез:** 2026-12-22  
-**Текущий main HEAD:** `8ec19a341f7fc09401ec140fa4ee5f4c9677a51c` (последние коммиты — только owner-документация)  
+**Текущий main HEAD:** `42dfb29039b3a7aeb00e6b9b3c5d8754bc1d2ce8` (срез инвентаризации; последующие изменения — owner-документация)  
 **Последний code-bearing SHA:** `3f4d61ff3d411c2f163a88211fca5518a972e948`  
 **Ветки:** 31 · **PR:** 123 · **Открытые PR:** 11
 
@@ -16,7 +16,6 @@
 | UI-1…UI-3 | `fix/ui-1-3-auth-dialogs-tasks`, PR #114 | Draft. |
 | CRM / KPI / Dialogs / workspace | PR #107–#111 и интеграционные PR #115–#118 | Несколько запросов открыты; часть интеграций закрыта в интеграционную ветку, не обязательно в main. |
 | Исторические security/audit ветки | `audit/*`, `security/*`, `implementation/*` | Наличие ветки не означает актуальность или merge; требуется ancestry/diff review. |
-| SaaS W3.1 tenant control plane | `saas/w3-1-tenant-control-plane` | HEAD совпадает с code-bearing main на момент снимка; отдельного PR с этой head-веткой нет. |
 
 ## Ключевая цепочка PR
 ```mermaid
@@ -28,7 +27,6 @@ flowchart TD
  W3["saas / w3-1-tenant-control-plane"]
  P123["PR #123 · Draft · W-3.1"]
  M --> P123
- W3 --> P123
  P122["PR #122 · Draft"]
  M --- P121
  W3 --> P123
