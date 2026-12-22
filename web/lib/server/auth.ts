@@ -412,7 +412,7 @@ export function apiContextOf(req: Request): { userId: string; role: Role; worksp
  * к store/secrets в маршруте попадают в данные активного workspace; роль — membership-роль
  * в workspace (workspace_members, admin/manager/viewer), без membership — глобальная роль.
  */
-export function guardApi(req: Request, required?: "admin" | "manager"): Response | null {
+export async function guardApi(req: Request, required?: "admin" | "manager"): Promise<Response | null> {
   if (readAuthBlock() === null) {
     // Этап 2 (fail-closed): открытый режим — только вне production или с явным
     // AIWS_ALLOW_OPEN_MODE=1; в production без настройки — честный 503, а не открытый API.
@@ -421,8 +421,20 @@ export function guardApi(req: Request, required?: "admin" | "manager"): Response
   }
   const ctx = sessionContextOf(req);
   if (!ctx) return unauthorized();
-  const wsRole = ctx.workspaceId ? membershipRoleCached(ctx.workspaceId, ctx.user.id) : null;
-  const role: Role = wsRole ?? ctx.user.role;
+  if (!ctx.workspaceId) {
+    return Response.json({ message: "Активное Workspace не выбрано; доступ к данным Tenant запрещён" }, { status: 403 });
+  }
+  let tenantContext;
+  try {
+    const { resolveRuntimeTenantRequestContext } = await import("@/lib/server/tenant-context-store");
+    tenantContext = await resolveRuntimeTenantRequestContext(ctx.user.id, ctx.workspaceId);
+  } catch {
+    return Response.json({ message: "Проверка Tenant-доступа временно недоступна" }, { status: 503 });
+  }
+  if (!tenantContext) {
+    return Response.json({ message: "Нет активного членства или подтверждённой привязки Workspace к Tenant" }, { status: 403 });
+  }
+  const role: Role = tenantContext.workspaceRole;
   if (required === "admin" && role !== "admin") {
     return Response.json({ message: "Недостаточно прав — нужно быть администратором" }, { status: 403 });
   }
@@ -433,7 +445,7 @@ export function guardApi(req: Request, required?: "admin" | "manager"): Response
     return Response.json({ message: "Роль «наблюдатель» — доступно только чтение" }, { status: 403 });
   }
   // Контекст арендатора — на остаток запроса: workspaceId сессии или default-режим совместимости.
-  enterWorkspaceContext(ctx.workspaceId ?? DEFAULT_WORKSPACE_ID, { userId: ctx.user.id, role });
+  enterWorkspaceContext(ctx.workspaceId, { userId: ctx.user.id, role, tenantId: tenantContext.tenantId, tenantRole: tenantContext.tenantRole });
   return null;
 }
 
@@ -445,7 +457,7 @@ export function guardApi(req: Request, required?: "admin" | "manager"): Response
  * Успешный guard ставит контекст default-workspace: системные операции (создание копий,
  * список копий) идут вне данных арендаторов. Открытый режим (демо и e2e) — разрешено.
  */
-export function guardSystemApi(req: Request): Response | null {
+export async function guardSystemApi(req: Request): Promise<Response | null> {
   if (readAuthBlock() === null) {
     // Этап 2 (fail-closed): как guardApi — без настройки авторизации в production 503.
     if (openModeAllowed()) return null;
@@ -453,8 +465,13 @@ export function guardSystemApi(req: Request): Response | null {
   }
   const ctx = sessionContextOf(req);
   if (!ctx) return unauthorized();
-  const wsRole = ctx.user ? membershipRoleCached(DEFAULT_WORKSPACE_ID, ctx.user.id) : null;
-  const isSuper = wsRole === "admin" || (wsRole === null && ctx.user.role === "admin");
+  let isSuper = false;
+  try {
+    const { hasRuntimePlatformOperatorGrant } = await import("@/lib/server/tenant-context-store");
+    isSuper = await hasRuntimePlatformOperatorGrant(ctx.user.id);
+  } catch {
+    return Response.json({ message: "Проверка полномочий платформенного оператора временно недоступна" }, { status: 503 });
+  }
   if (!isSuper) {
     return Response.json(
       { message: "Недостаточно прав — полная системная копия доступна только системному администратору" },

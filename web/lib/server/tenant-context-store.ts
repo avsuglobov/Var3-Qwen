@@ -42,3 +42,25 @@ export async function resolveRuntimeTenantRequestContext(
     workspaceId
   );
 }
+
+
+/** Resolve platform-operator authority independently from every Tenant membership. */
+export async function hasRuntimePlatformOperatorGrant(userId: string): Promise<boolean> {
+  const driver = getServerStore().driver;
+  if (driver.name !== "postgres") {
+    throw new Error("Platform operator authorization requires PostgreSQL control-plane storage");
+  }
+  const postgres = driver as typeof driver & {
+    whenReady?: () => Promise<void>;
+    query?: (sql: string, values?: unknown[]) => Promise<{ rows: Record<string, unknown>[] }>;
+  };
+  if (typeof postgres.whenReady !== "function" || typeof postgres.query !== "function") {
+    throw new Error("Platform operator grant adapter is unavailable");
+  }
+  await postgres.whenReady();
+  const result = await postgres.query(
+    "SELECT 1 FROM saas_platform_operator_grants WHERE user_id = $1 AND status = 'active' LIMIT 1",
+    [userId]
+  );
+  return result.rows.length > 0;
+}

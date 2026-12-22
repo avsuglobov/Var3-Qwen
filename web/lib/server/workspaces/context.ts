@@ -25,7 +25,7 @@ export interface WorkspaceRequestContext {
   /** Пользователь сессии (null — открытый режим). */
   userId: string | null;
   /** Эффективная роль в workspace (null — открытый режим). */
-  role: "admin" | "manager" | "viewer" | null;
+  role: "admin" | "manager" | "viewer" | null;\n  /** Durable Tenant identity resolved by the W-3.1 request guard. */\n  tenantId?: string;\n  tenantRole?: "tenant_admin" | "member";
 }
 
 const als = new AsyncLocalStorage<WorkspaceRequestContext>();
@@ -50,8 +50,8 @@ export function runWithWorkspace<T>(workspaceId: string, fn: () => T, user?: { u
  * синхронный, а обернуть им обработчик маршрута он не может — enterWith распространяет
  * контекст на все последующие await'ы того же запроса. Вызывается ДО первого await маршрута.
  */
-export function enterWorkspaceContext(workspaceId: string, user?: { userId: string | null; role: WorkspaceRequestContext["role"] }): void {
-  als.enterWith({ workspaceId, userId: user?.userId ?? null, role: user?.role ?? null });
+export function enterWorkspaceContext(workspaceId: string, user?: { userId: string | null; role: WorkspaceRequestContext["role"]; tenantId?: string; tenantRole?: WorkspaceRequestContext["tenantRole"] }): void {
+  als.enterWith({ workspaceId, userId: user?.userId ?? null, role: user?.role ?? null, ...(user?.tenantId ? { tenantId: user.tenantId } : {}), ...(user?.tenantRole ? { tenantRole: user.tenantRole } : {}) });
 }
 
 /** Выполнить fn вне workspace-контекста (глобальные операции: реестр workspace, аудит). */
