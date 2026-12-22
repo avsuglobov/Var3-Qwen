@@ -35,6 +35,11 @@ import { GET as rateGet, POST as ratePost } from "@/app/api/rate/[token]/route";
 import { GET as csatAnalyticsGet } from "@/app/api/analytics/csat/route";
 import { PUT as collectionPut } from "@/app/api/collections/[collection]/[id]/route";
 
+vi.mock("@/lib/server/workspaces", async (importOriginal) => {
+  const { withApprovedPublicRouteFixture } = await import("./helpers/public-route-tenant-fixture");
+  return withApprovedPublicRouteFixture(importOriginal);
+});
+
 /**
  * Волна 3, Шаг 9: оценка качества обслуживания (CSAT/NPS) после закрытия диалога.
  * Заявка создаётся один раз при закрытии диалога («Обработано») — PUT
