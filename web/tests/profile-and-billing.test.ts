@@ -20,6 +20,11 @@ import { enterWorkspaceContext, runWithWorkspace } from "@/lib/server/workspaces
 import { createWorkspace } from "@/lib/server/workspaces";
 import { read } from "./helpers";
 
+vi.mock("@/lib/server/workspaces", async (importOriginal) => {
+  const { withApprovedPublicRouteFixture } = await import("./helpers/public-route-tenant-fixture");
+  return withApprovedPublicRouteFixture(importOriginal);
+});
+
 /**
  * Волна 4, Шаг 15 — очистка реестра «В разработке»:
  * 1) account-profile: PATCH /api/auth/profile — email и часовой пояс учётной записи,
