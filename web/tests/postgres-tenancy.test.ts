@@ -7,6 +7,9 @@ import type { Api } from "@/lib/api/types";
 import type { ServerStore } from "@/lib/server/store";
 import type { createWorkspace } from "@/lib/server/workspaces";
 import type { runWithWorkspace } from "@/lib/server/workspaces/context";
+import { createSession, createUser, guardPlatformOperatorApi, guardTenantApi } from "@/lib/server/auth";
+import { readAuthBlock, writeAuthBlock } from "@/lib/server/secrets";
+import { generateApiKey, guardV1, hashApiKey } from "@/lib/server/api-keys";
 
 /**
  * Промпт 1.1 (Этап 1, Шаг 1/3) — PostgreSQL и мультитенантность: тесты требуют живого
@@ -635,6 +638,210 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
         await pg.query("DELETE FROM saas_tenants WHERE id = $1", [tenantId]);
       }
       await pg.query("DELETE FROM saas_platform_operator_grants WHERE user_id = $1", [operatorId]);
+    }
+  });
+
+
+  it("W-3.1 live PostgreSQL rolls back Tenant, initial Admin, and audit when audit insertion fails", async () => {
+    const activeStore = (await import("@/lib/server/store")).getServerStore();
+    await (activeStore.driver as unknown as { whenReady(): Promise<void> }).whenReady();
+    const pg = activeStore.driver as unknown as {
+      query(sql: string, values?: unknown[]): Promise<{ rows: Record<string, unknown>[] }>;
+    };
+    const services = await import("@/lib/server/tenant-control-plane");
+    const suffix = Date.now().toString();
+    const operatorId = `w3-audit-failure-operator-${suffix}`;
+    const adminId = `w3-audit-failure-admin-${suffix}`;
+    const tenantName = `W3 audit rollback ${suffix}`;
+    const triggerName = "w3_1_test_fail_tenant_created_audit";
+    const functionName = "w3_1_test_fail_tenant_created_audit_fn";
+
+    await pg.query(
+      "INSERT INTO saas_platform_operator_grants (user_id, status, granted_by) VALUES ($1, 'active', $1)",
+      [operatorId]
+    );
+
+    try {
+      await pg.query(`DROP TRIGGER IF EXISTS ${triggerName} ON saas_control_plane_audit`);
+      await pg.query(`DROP FUNCTION IF EXISTS ${functionName}()`);
+      await pg.query(`CREATE FUNCTION ${functionName}() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN
+          IF NEW.action = 'tenant.created' THEN
+            RAISE EXCEPTION 'injected audit failure';
+          END IF;
+          RETURN NEW;
+        END;
+      $$`);
+      await pg.query(
+        `CREATE TRIGGER ${triggerName} BEFORE INSERT ON saas_control_plane_audit
+         FOR EACH ROW EXECUTE FUNCTION ${functionName}()`
+      );
+
+      await expect(services.createTenantWithAdmin({
+        actorUserId: operatorId,
+        name: tenantName,
+        adminUserId: adminId
+      })).rejects.toThrow("injected audit failure");
+
+      const tenants = await pg.query(
+        "SELECT id FROM saas_tenants WHERE name = $1",
+        [tenantName]
+      );
+      const memberships = await pg.query(
+        "SELECT tenant_id FROM saas_tenant_memberships WHERE user_id = $1",
+        [adminId]
+      );
+      const audit = await pg.query(
+        "SELECT id FROM saas_control_plane_audit WHERE actor_user_id = $1 AND action = 'tenant.created'",
+        [operatorId]
+      );
+      expect(tenants.rows).toEqual([]);
+      expect(memberships.rows).toEqual([]);
+      expect(audit.rows).toEqual([]);
+    } finally {
+      await pg.query(`DROP TRIGGER IF EXISTS ${triggerName} ON saas_control_plane_audit`);
+      await pg.query(`DROP FUNCTION IF EXISTS ${functionName}()`);
+      await pg.query("DELETE FROM saas_platform_operator_grants WHERE user_id = $1", [operatorId]);
+    }
+  });
+
+  it("W-3.1 live PostgreSQL denies cross-Tenant cookie/API-key access and separates operator authority", async () => {
+    const wsA = await makeWs!("W-3.1 negative authorization Tenant A", {
+      userId: "w3-negative-legacy-a",
+      role: "admin"
+    });
+    const wsB = await makeWs!("W-3.1 negative authorization Tenant B", {
+      userId: "w3-negative-legacy-b",
+      role: "admin"
+    });
+    const tenantA = "00000000-0000-4000-8000-000000000041";
+    const tenantB = "00000000-0000-4000-8000-000000000042";
+    const suffix = Date.now().toString();
+    const userA = `w3-negative-user-a-${suffix}`;
+    const userB = `w3-negative-user-b-${suffix}`;
+    let operatorUserId = "";
+    const activeStore = (await import("@/lib/server/store")).getServerStore();
+    await (activeStore.driver as unknown as { whenReady(): Promise<void> }).whenReady();
+    const pg = activeStore.driver as unknown as {
+      query(sql: string, values?: unknown[]): Promise<{ rows: Record<string, unknown>[] }>;
+    };
+    const { resolveRuntimeTenantRequestContext } = await import("@/lib/server/tenant-context-store");
+    const { resolveMappedTenantWorkspace } = await import("@/lib/server/workspaces");
+
+    try {
+      await pg.query(
+        "INSERT INTO saas_tenants (id, name, status) VALUES ($1, 'W3 negative Tenant A', 'active'), ($2, 'W3 negative Tenant B', 'active')",
+        [tenantA, tenantB]
+      );
+      await pg.query(
+        "INSERT INTO saas_tenant_workspaces (workspace_id, tenant_id, mapping_state, approved_at, approved_by) VALUES ($1, $2, 'approved', now(), 'integration-test'), ($3, $4, 'approved', now(), 'integration-test')",
+        [wsA.id, tenantA, wsB.id, tenantB]
+      );
+      await pg.query(
+        "INSERT INTO saas_tenant_memberships (tenant_id, user_id, role, status) VALUES ($1, $2, 'tenant_admin', 'active'), ($3, $4, 'tenant_admin', 'active')",
+        [tenantA, userA, tenantB, userB]
+      );
+
+      await expect(resolveRuntimeTenantRequestContext(userA, wsA.id)).resolves.toMatchObject({
+        tenantId: tenantA,
+        tenantRole: "tenant_admin"
+      });
+      await expect(resolveRuntimeTenantRequestContext(userB, wsB.id)).resolves.toMatchObject({
+        tenantId: tenantB,
+        tenantRole: "tenant_admin"
+      });
+      await expect(resolveRuntimeTenantRequestContext(userA, wsB.id)).resolves.toBeNull();
+      await expect(resolveRuntimeTenantRequestContext(userB, wsA.id)).resolves.toBeNull();
+      await expect(resolveRuntimeTenantRequestContext(userA, "default")).resolves.toBeNull();
+
+      // Exercise the real cookie guard against PostgreSQL, not a mocked resolver.
+      const created = createUser(
+        { users: [], sessions: [], fails: [], apiKeys: [], audit: [] },
+        `w3negative${suffix.slice(-8)}`,
+        "Password12345",
+        "admin"
+      );
+      writeAuthBlock(created.auth);
+      operatorUserId = created.user.id;
+      await pg.query(
+        "INSERT INTO saas_tenant_memberships (tenant_id, user_id, role, status) VALUES ($1, $2, 'tenant_admin', 'active')",
+        [tenantA, operatorUserId]
+      );
+      const cookieA = createSession(readAuthBlock()!, created.user.id, wsA.id);
+      const cookieB = createSession(readAuthBlock()!, created.user.id, wsB.id);
+      await expect(guardTenantApi(new Request("http://localhost/api/tenant-data", {
+        headers: { cookie: `aiws_session=${cookieA}` }
+      }))).resolves.toBeNull();
+      const cookieDenied = await guardTenantApi(new Request("http://localhost/api/tenant-data", {
+        headers: { cookie: `aiws_session=${cookieB}` }
+      }));
+      expect(cookieDenied?.status).toBe(403);
+
+      // A correctly authenticated API key still cannot be rebound to another Tenant's Workspace.
+      const rawKey = generateApiKey();
+      const currentAuth = readAuthBlock()!;
+      writeAuthBlock({
+        ...currentAuth,
+        apiKeys: [{
+          id: "w3-negative-cross-tenant-key",
+          name: "cross-tenant-negative-test",
+          userId: created.user.id,
+          keyHash: hashApiKey(rawKey),
+          prefix: rawKey.slice(0, 9),
+          createdAt: Date.now(),
+          enabled: true,
+          workspaceId: wsB.id
+        }]
+      });
+      const keyDenied = await guardV1(new Request("http://localhost/api/v1/leads", {
+        headers: { "x-api-key": rawKey }
+      }), "/api/v1/leads");
+      expect(keyDenied).toBeInstanceOf(Response);
+      expect((keyDenied as Response).status).toBe(403);
+
+      // Tenant Admin is not a platform operator; only the separate DB grant changes this.
+      const operatorRequest = new Request("http://localhost/api/system/snapshots", {
+        headers: { cookie: `aiws_session=${cookieA}` }
+      });
+      const operatorDenied = await guardPlatformOperatorApi(operatorRequest);
+      expect(operatorDenied?.status).toBe(403);
+      await pg.query(
+        "INSERT INTO saas_platform_operator_grants (user_id, status, granted_by) VALUES ($1, 'active', $1)",
+        [created.user.id]
+      );
+      await expect(guardPlatformOperatorApi(operatorRequest)).resolves.toBeNull();
+
+      // Suspended membership, pending mapping, and a closed Tenant all deny the next lookup.
+      await pg.query(
+        "UPDATE saas_tenant_memberships SET status = 'suspended' WHERE tenant_id = $1 AND user_id = $2",
+        [tenantB, userB]
+      );
+      await expect(resolveRuntimeTenantRequestContext(userB, wsB.id)).resolves.toBeNull();
+      await pg.query(
+        "UPDATE saas_tenant_memberships SET status = 'active' WHERE tenant_id = $1 AND user_id = $2",
+        [tenantB, userB]
+      );
+      await pg.query(
+        "UPDATE saas_tenant_workspaces SET mapping_state = 'pending_review', approved_at = NULL, approved_by = NULL WHERE workspace_id = $1",
+        [wsB.id]
+      );
+      await expect(resolveRuntimeTenantRequestContext(userB, wsB.id)).resolves.toBeNull();
+      await expect(resolveMappedTenantWorkspace(wsB.id)).resolves.toBeNull();
+      await pg.query(
+        "UPDATE saas_tenant_workspaces SET mapping_state = 'approved', approved_at = now(), approved_by = 'integration-test' WHERE workspace_id = $1",
+        [wsB.id]
+      );
+      await pg.query("UPDATE saas_tenants SET status = 'closed' WHERE id = $1", [tenantB]);
+      await expect(resolveRuntimeTenantRequestContext(userB, wsB.id)).resolves.toBeNull();
+      await expect(resolveMappedTenantWorkspace(wsB.id)).resolves.toBeNull();
+    } finally {
+      if (operatorUserId) {
+        await pg.query("DELETE FROM saas_platform_operator_grants WHERE user_id = $1", [operatorUserId]);
+      }
+      await pg.query("DELETE FROM saas_tenant_memberships WHERE tenant_id IN ($1, $2)", [tenantA, tenantB]);
+      await pg.query("DELETE FROM saas_tenant_workspaces WHERE workspace_id IN ($1, $2)", [wsA.id, wsB.id]);
+      await pg.query("DELETE FROM saas_tenants WHERE id IN ($1, $2)", [tenantA, tenantB]);
+      await pg.query("DELETE FROM workspaces WHERE id IN ($1, $2)", [wsA.id, wsB.id]);
     }
   });
 

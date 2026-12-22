@@ -59,4 +59,4 @@ jobs:
         run: npm ci
       - name: Run W-3.1 live PostgreSQL integration suite (no skip allowed)
         working-directory: web
-        run: npx vitest run --no-file-parallelism tests/postgres-tenancy.test.ts
+        run: npx vitest run --no-file-parallelism --reporter=verbose tests/postgres-tenancy.test.ts

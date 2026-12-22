@@ -105,3 +105,20 @@ Observed on exact HEAD `b7a5938dce8c5d2c6a2b1ff18b8d4310148bbac8`:
 - Do not seed platform-operator grants.
 - Critical OFQ-1 execution remains disabled.
 - No OAD-01 mapping is approved by this report.
+
+
+## 2026-12-23 revalidation and expanded live acceptance
+
+The earlier wording above that described the live Tenant mutation+audit test as missing is superseded by this revalidation.
+
+- Reviewed exact PR HEAD: `8218ab4fb8480dae1073f376b23c34fd99a76835`.
+- Current workflow run [51181744110](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51181744110) completed successfully on both PostgreSQL 16 and PostgreSQL 17.
+- The workflow executes `tests/postgres-tenancy.test.ts`; the exact file at this HEAD contains 8 tests, including live PostgreSQL checks for additive Tenant schema/no auto-assignment, transaction COMMIT/ROLLBACK, Tenant resolver and Workspace discovery lifecycle/membership, and Tenant lifecycle/mapping/membership service operations with same-transaction success audit.
+- This is real PostgreSQL service coverage. The earlier conclusion that no live Tenant Control Plane service test was being executed was incorrect for this HEAD and must not be repeated.
+- The existing rollback test injects an application exception inside a generic transaction; it did not yet prove rollback when the actual control-plane audit INSERT fails. The suite also lacked a combined live database negative matrix exercising the cookie guard, API-key guard, cross-Tenant membership boundaries, pending/closed Tenant state, and independent platform-operator grant.
+
+This commit adds two further live PostgreSQL tests:
+1. An ephemeral test-only PostgreSQL trigger injects failure on `tenant.created` audit insertion; assertions require the Tenant row, initial Tenant Admin membership, and success-audit row all to remain absent after the service transaction rejects. The trigger/function and test operator grant are removed in `finally`.
+2. Two isolated Tenant fixtures exercise same-Tenant allow and cross-Tenant deny through the real PostgreSQL resolver, the cookie-session guard, and the API-key guard; they also test default Workspace denial, suspended membership, pending mapping, closed Tenant, and the independent platform-operator grant boundary. All fixtures are cleaned up.
+
+The workflow now uses Vitest's verbose reporter so the test names and counts are visible in Actions logs. This workflow uses ephemeral PostgreSQL service containers only; no staging or production system is addressed. Owner OAD-01 mapping approval remains separate and unchanged.
