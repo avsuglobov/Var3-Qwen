@@ -343,6 +343,21 @@ export async function registerPublicRoute(kind: PublicRouteKind, routeId: string
 }
 
 /**
+ * Resolve a path-addressed public Workspace only when its explicit Tenant mapping
+ * is approved and the owning Tenant is active. Path IDs are locators, never credentials.
+ * The compatibility/default Workspace and non-PostgreSQL drivers fail closed.
+ */
+export async function resolveMappedTenantWorkspace(workspaceId: string): Promise<string | null> {
+  if (!workspaceId || workspaceId === DEFAULT_WORKSPACE_ID || !WORKSPACE_ID_RE.test(workspaceId)) return null;
+  const pg = await pgDriver();
+  if (!pg) return null;
+  return resolvePublicRouteTenantWorkspace(
+    { query: (sql, values) => pg.query(sql, values) },
+    workspaceId
+  );
+}
+
+/**
  * Разрешает публичный ресурс только через явную привязку к Workspace, одобренную
  * Control Plane. default/file/sqlite, отсутствующая или повреждённая привязка,
  * неактивный Tenant и pending_review одинаково закрываются (null).
