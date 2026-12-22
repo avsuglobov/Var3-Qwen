@@ -217,7 +217,7 @@ function analyze(workspaces, inputDigest, referenceTime) {
       const recent=ageMonths<=6;
       // Inventory metrics are descriptive only. They never decide ownership, Tenant assignment,
       // compatibility classification, archival, or grouping. Owner approval is always required.
-      defaultRows.push({category:"default-workspace",counts:businessCounts,threshold:"NONE — ownership-based owner review; metrics are descriptive only",
+      defaultRows.push({category:"default-workspace",counts:businessCounts,decision_basis:"NONE — ownership-based owner review; metrics are descriptive only",
         evidence_status:"OBSERVED_INPUTS_ONLY",proposed_disposition:"PENDING_REVIEW",
         review_reason:"No record-level automatic movement or numeric classification. Establish actual data owner, legal/business entity or contract, payer relationship, and access-control responsibility. Inventory only — integrations: "+integrations+"; payments: "+payments+"; active users: "+active+"; recent activity: "+recent});
     }
