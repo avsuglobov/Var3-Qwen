@@ -13,7 +13,7 @@ export function Brand({ collapsed = false }: { collapsed?: boolean }) {
       <div className="flex size-[34px] shrink-0 items-center justify-center rounded-[8px] bg-primary text-[13px] font-semibold text-primary-foreground" aria-hidden>
         AI
       </div>
-      <div className={cn("min-w-0 truncate font-heading text-[22px] font-semibold leading-none", collapsed && "sr-only")}>
+      <div className={cn("min-w-0 whitespace-nowrap font-heading text-[20px] font-semibold leading-none tracking-tight", collapsed && "sr-only")}>
         {APP_NAME}
       </div>
     </div>
