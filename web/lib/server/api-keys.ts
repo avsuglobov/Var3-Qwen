@@ -3,8 +3,7 @@ import { ApiError } from "@/lib/api/types";
 import { STATUS_BY_CODE } from "@/lib/server/store";
 import { readAuthBlock, writeAuthBlock } from "@/lib/server/secrets";
 import type { ApiKeyEntry, AuditEntry } from "@/lib/integrations/types";
-import { firstWorkspaceOfUser, membershipRoleCached } from "@/lib/server/workspaces";
-import { DEFAULT_WORKSPACE_ID, enterWorkspaceContext } from "@/lib/server/workspaces/context";
+import { enterWorkspaceContext } from "@/lib/server/workspaces/context";
 
 /**
  * Открытый API (этап 28): API-ключи на пользователя, проверка ключа, rate limiting и журнал
@@ -70,8 +69,10 @@ export interface V1Context {
   key: ApiKeyEntry;
   role: "admin" | "manager" | "viewer";
   userId: string;
-  /** Промпп 1.1: workspace вызова (ключ создан в этом workspace; иначе первый workspace владельца или default). */
+  /** Workspace is explicit on the key and authorized through the durable Tenant resolver. */
   workspaceId: string;
+  tenantId: string;
+  tenantRole: "tenant_admin" | "member";
 }
 
 /**
@@ -112,13 +113,49 @@ export async function guardV1(req: Request, route: string): Promise<V1Context | 
   if (!entry.lastUsedAt || now - entry.lastUsedAt > 60_000) {
     writeAuthBlock({ ...auth, apiKeys: auth.apiKeys.map((k) => (k.id === entry.id ? { ...k, lastUsedAt: now } : k)) });
   }
-  // Промпп 1.1: разрешение workspace публичного маршрута — ключ создан в конкретном workspace
-  // (entry.workspaceId), иначе первый workspace владельца; нет ни одного — default-режим.
-  const wsId = entry.workspaceId ?? (await firstWorkspaceOfUser(user.id))?.id ?? DEFAULT_WORKSPACE_ID;
-  const role = wsId !== DEFAULT_WORKSPACE_ID ? membershipRoleCached(wsId, user.id) ?? user.role : user.role;
-  enterWorkspaceContext(wsId, { userId: user.id, role });
-  // Успешная аутентификация: запись аудита допишет withV1/finishV1 после ответа обработчика
-  return { key: entry, role, userId: user.id, workspaceId: wsId };
+  // An API key must be explicitly bound to a Workspace. Never infer scope from the
+  // owner's first Workspace, global account role, or the shared compatibility workspace.
+  const wsId = entry.workspaceId;
+  if (!wsId || wsId === "default") {
+    return fail(403, "forbidden", "API-ключ не привязан к активному Tenant Workspace", entry.prefix);
+  }
+
+  let tenantContext;
+  try {
+    const { resolveRuntimeTenantRequestContext } = await import("@/lib/server/tenant-context-store");
+    tenantContext = await resolveRuntimeTenantRequestContext(user.id, wsId);
+  } catch {
+    return fail(503, "authorization_unavailable", "Проверка Tenant-доступа временно недоступна", entry.prefix);
+  }
+  if (!tenantContext) {
+    return fail(403, "forbidden", "Нет активного членства или подтверждённой привязки Workspace к Tenant", entry.prefix);
+  }
+
+  const role = tenantContext.workspaceRole;
+  enterWorkspaceContext(wsId, {
+    userId: user.id,
+    role,
+    tenantId: tenantContext.tenantId,
+    tenantRole: tenantContext.tenantRole
+  });
+
+  // lastUsedAt is updated only after the key's durable Tenant authority is confirmed.
+  if (!entry.lastUsedAt || now - entry.lastUsedAt > 60_000) {
+    writeAuthBlock({
+      ...readAuthBlock()!,
+      apiKeys: readAuthBlock()!.apiKeys.map((k) => (k.id === entry.id ? { ...k, lastUsedAt: now } : k))
+    });
+  }
+
+  // Successful authentication: withV1/finishV1 records the handler's final status.
+  return {
+    key: entry,
+    role,
+    userId: user.id,
+    workspaceId: wsId,
+    tenantId: tenantContext.tenantId,
+    tenantRole: tenantContext.tenantRole
+  };
 }
 
 /** Успешное завершение вызова v1: полная запись аудита (статус обработчика). */
