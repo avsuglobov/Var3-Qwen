@@ -86,33 +86,37 @@ function stopServer() { if (server) { // SIGKILL: next-server переживае
    Исходный serverLog наружу не экспортируется: единственный публичный интерфейс — чистая
    функция safeLogLines(lines, max), принимающая строки вызывающего и возвращающая только
    отфильтрованные; доступ к необработанному массиву есть только внутри этого модуля. */
-const UNSAFE_LOG_MARK = /(AIWS_|authorization|set-cookie|cookie|secret|passw|token|api[_-]?key|access[_-]?key|credential|bearer|nonce|env|jwt|session|sk-|ghp_|gho_|github_pat_|\?|&|=|eyJ|https?:\/\/|[A-Za-z0-9+\/=_-]{24,}|[a-f0-9]{16,}|\d{16,})/i;
-const SAFE_DUMP_LINE = /^\s*(?:code: '(?:EADDRINUSE|ECONNREFUSED|EACCES|ENOENT)',?|errno: -?\d{1,5},?|syscall: '[a-z]{2,20}',?|address: '(?:::|0\.0\.0\.0|[0-9.]{7,15}|)',?|port: \d{1,5},?)$/;
-const KNOWN_ERR_CODE = /^\s*Error: (?:(?:listen|connect|bind|write|read|open) )?(EADDRINUSE|ECONNREFUSED|EACCES|ENOENT)\b/;
-function normalizeSafeLogLine(l) {
-  if (!l || l.length > 200) return null;
-  let m;
-  if (/^\s*[✓⨯!-]*\s*Ready in \d{1,6}ms$/.test(l)) return l.trim();
-  if (/^\s*[✓⨯!-]*\s*Failed to start server$/.test(l)) return l.trim();
-  // известный код системной ошибки → ФИКСИРОВАННАЯ нормализованная строка «Error: <КОД>»;
-  // исходное описание, адреса, порты, пути и произвольный хвост никогда не попадают в вывод
-  if ((m = l.match(KNOWN_ERR_CODE))) return "Error: " + m[1];
-  if (SAFE_DUMP_LINE.test(l)) return l.trim();
-  if (/^\s*[{}]\s*$/.test(l)) return l.trim();
-  return null;
+const SENSITIVE_LOG_MARK = /(AIWS_|authorization|set-cookie|cookie|secret|passw|token|api[_-]?key|access[_-]?key|credential|bearer|nonce|jwt|session|sk-|ghp_|gho_|github_pat_|eyJ)/i;
+function normalizeSafeLogLine(raw) {
+  if (typeof raw !== "string") return null;
+  let line = raw.replace(/\\u001b\\[[0-9;]*m/g, "").trim();
+  if (!line || line.length > 2000 || SENSITIVE_LOG_MARK.test(line)) return null;
+
+  // Удаляем потенциально чувствительные значения до вывода: URL, абсолютные пути,
+  // значения переменных окружения, длинные токены/хеши и строки в кавычках.
+  line = line
+    .replace(/https?:\\/\\/[^\\s)]+/gi, "<url>")
+    .replace(/(?:[A-Za-z]:)?\\/(?:[^\\s/:]+\\/){1,}[^\\s]*/g, "<path>")
+    .replace(/\\b([A-Z][A-Z0-9_]{2,}=)\\S+/g, "$1<redacted>")
+    .replace(/\\b[A-Za-z0-9+/_=-]{24,}\\b/g, "<redacted>")
+    .replace(/\\b[0-9a-f]{16,}\\b/gi, "<redacted>")
+    .replace(/(["'])[^"'\\n]{1,120}\\1/g, "<value>")
+    .replace(/\\b\\d{5,}\\b/g, "<number>")
+    .slice(0, 300);
+
+  // Печатаем только строки, похожие на диагностические сообщения запуска.
+  if (!/^(?:Error|TypeError|ReferenceError|SyntaxError|RangeError|\\[?Error\\]?|Failed|Cannot|Could not|Invalid|Module not found|\\w+Error)\\b/i.test(line)
+      && !/\\b(?:EADDRINUSE|ECONNREFUSED|EACCES|ENOENT|ERR_[A-Z0-9_]+)\\b/.test(line)
+      && !/failed to start|uncaught exception|unhandled rejection/i.test(line)) return null;
+  return line;
 }
-/* Чистая функция-фильтр: принимает строки вызывающего, возвращает только безопасные (≤ max).
-   Единственный экспортируемый интерфейс диагностики логов — исходный serverLog наружу
-   не раскрывается. max: принимается только конечное неотрицательное целое число, не более 30;
-   любое некорректное значение (отрицательное, дробное, NaN, Infinity, null, undefined и т.п.)
-   молча заменяется безопасным значением по умолчанию 30 — функция не выбрасывает ошибок. */
 export function safeLogLines(rawLines, max = 30) {
   const limit = Number.isInteger(max) && max >= 0 && max <= 30 ? max : 30;
   const safe = [];
   for (const raw of rawLines) {
     if (safe.length >= limit) break;
-    const norm = normalizeSafeLogLine(typeof raw === "string" ? raw.trimEnd() : "");
-    if (norm !== null && !UNSAFE_LOG_MARK.test(norm)) safe.push(norm);
+    const line = normalizeSafeLogLine(typeof raw === "string" ? raw.trimEnd() : "");
+    if (line) safe.push(line);
   }
   return safe;
 }
