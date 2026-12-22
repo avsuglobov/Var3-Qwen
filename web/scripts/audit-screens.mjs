@@ -7,7 +7,8 @@
    Отчёт по правилам съёмки — см. coverage.md и README в aiws-audit-docs.zip. */
 import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
 import path from "node:path";
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), ".."); // web/
@@ -44,11 +45,24 @@ let server = null, serverLog = [], serverExit = null, lastReadyStatus = null;
 /* Тестовый мастер-ключ UI-аудита (hex-64 из «a», НЕ секрет — только тестовому дочернему процессу
    production-сервера аудита; то же значение, что E2E_MASTER_KEY в e2e/lib/harness.mjs). */
 const AUDIT_MASTER_KEY = "a".repeat(64);
+const AUDIT_TAC_KEYRING = path.join(STATE, "tac-audit-keyring.json");
+function prepareAuditTacKeyring() {
+  // Isolated, short-lived test keyring required by the same fail-closed startup gate as production.
+  // It is never committed, never reused outside this audit process, and contains no deployment key.
+  rmSync(AUDIT_TAC_KEYRING, { force: true });
+  writeFileSync(AUDIT_TAC_KEYRING, JSON.stringify([{
+    key_id: "tac-202612-test-1",
+    max_ttl_seconds: 300,
+    secret: randomBytes(32).toString("hex")
+  }]), { mode: 0o600 });
+  chmodSync(AUDIT_TAC_KEYRING, 0o600);
+}
 function startServer({ setupCode = false } = {}) {
   serverLog = [];
   serverExit = null;
   lastReadyStatus = null;
-  const env = { ...process.env, NEXT_TELEMETRY_DISABLED: "1", PORT: String(PORT), AIWS_DEBUG: "1", AIWS_MASTER_KEY: AUDIT_MASTER_KEY };
+  prepareAuditTacKeyring();
+  const env = { ...process.env, NEXT_TELEMETRY_DISABLED: "1", PORT: String(PORT), AIWS_DEBUG: "1", AIWS_MASTER_KEY: AUDIT_MASTER_KEY, AIWS_TAC_KEYRING_PATH: AUDIT_TAC_KEYRING, AIWS_TAC_ENV: "test" };
   if (!setupCode) env.AIWS_REQUIRE_SETUP_CODE = "0";
   server = spawn(process.execPath, [createRequire(path.join(ROOT, "package.json")).resolve("next/dist/bin/next"), "start", "-p", String(PORT)], { stdio: ["ignore", "pipe", "pipe"], env, cwd: ROOT });
   server.stdout.on("data", (d) => { serverLog.push(String(d)); });
@@ -67,7 +81,7 @@ function startServer({ setupCode = false } = {}) {
 }
 function stopServer() { if (server) { // SIGKILL: next-server переживает SIGTERM при активных коннектах,
   // а открытые stdio-pipe тогда держат процесс фазы живым и цепочка npm-фаз не переходит дальше
-  server.kill("SIGKILL"); server = null; } }
+  server.kill("SIGKILL"); server = null; } rmSync(AUDIT_TAC_KEYRING, { force: true }); }
 /* Диагностика неудачи waitReady: перед ошибкой печатаем не более 30 строк лога сервера —
    и только прошедших строгий allowlist. Главный принцип: при сомнении строка не выводится,
    безопасность важнее полноты диагностики.
