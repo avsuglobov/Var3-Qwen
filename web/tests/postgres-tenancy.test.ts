@@ -58,6 +58,9 @@ function pgAlive(url: string): Promise<boolean> {
 }
 
 const pgReady = await pgAlive(TEST_URL);
+if (process.env.AIWS_PG_LIVE_REQUIRED === "1" && !pgReady) {
+  throw new Error("AIWS_PG_LIVE_REQUIRED=1, but the PostgreSQL test database is unavailable");
+}
 const suite = describe.skipIf(!pgReady);
 
 if (pgReady) {
@@ -510,6 +513,128 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
     await pg.query("DELETE FROM saas_tenant_memberships WHERE tenant_id = $1", [tenantId]);
     await pg.query("DELETE FROM saas_tenant_workspaces WHERE workspace_id = $1", [ws.id]);
     await pg.query("DELETE FROM saas_tenants WHERE id = $1", [tenantId]);
+  });
+
+
+  it("W-3.1 live control-plane services commit lifecycle, mapping, membership, and audit atomically", async () => {
+    const ws = await makeWs!("W-3.1 control-plane service integration", {
+      userId: "legacy-control-plane-owner",
+      role: "admin"
+    });
+    const suffix = Date.now().toString();
+    const operatorId = `w3-live-operator-${suffix}`;
+    const adminId = `w3-live-admin-${suffix}`;
+    const memberId = `w3-live-member-${suffix}`;
+    const activeStore = (await import("@/lib/server/store")).getServerStore();
+    await (activeStore.driver as unknown as { whenReady(): Promise<void> }).whenReady();
+    const pg = activeStore.driver as unknown as {
+      query(sql: string, values?: unknown[]): Promise<{ rows: Record<string, unknown>[] }>;
+    };
+    const services = await import("@/lib/server/tenant-control-plane");
+    const { resolveRuntimeTenantRequestContext } = await import("@/lib/server/tenant-context-store");
+    const { resolveMappedTenantWorkspace } = await import("@/lib/server/workspaces");
+    let tenantId = "";
+
+    try {
+      await pg.query(
+        "INSERT INTO saas_platform_operator_grants (user_id, status, granted_by) VALUES ($1, 'active', $1)",
+        [operatorId]
+      );
+
+      const created = await services.createTenantWithAdmin({
+        actorUserId: operatorId,
+        name: "W-3.1 live service integration",
+        adminUserId: adminId
+      });
+      tenantId = created.tenantId;
+
+      const pending = await pg.query("SELECT status FROM saas_tenants WHERE id = $1", [tenantId]);
+      expect(pending.rows[0]?.status).toBe("pending");
+      await expect(resolveRuntimeTenantRequestContext(adminId, ws.id)).resolves.toBeNull();
+
+      await services.changeTenantStatus({ actorUserId: operatorId, tenantId, status: "active" });
+      await services.registerWorkspaceMapping({
+        actorUserId: operatorId,
+        tenantId,
+        workspaceId: ws.id
+      });
+      const mapping = await pg.query(
+        "SELECT mapping_state FROM saas_tenant_workspaces WHERE workspace_id = $1",
+        [ws.id]
+      );
+      expect(mapping.rows[0]?.mapping_state).toBe("pending_review");
+      await expect(resolveMappedTenantWorkspace(ws.id)).resolves.toBeNull();
+
+      await services.approveWorkspaceMapping({
+        actorUserId: operatorId,
+        tenantId,
+        workspaceId: ws.id,
+        approvalReference: "W3-1-live-integration-owner-fixture"
+      });
+      await services.setTenantMembership({
+        actorUserId: operatorId,
+        tenantId,
+        userId: memberId,
+        role: "member",
+        status: "active"
+      });
+      const { addMember } = await import("@/lib/server/workspaces");
+      await addMember(ws.id, memberId, "viewer");
+
+      await expect(resolveRuntimeTenantRequestContext(adminId, ws.id)).resolves.toMatchObject({
+        tenantId,
+        tenantRole: "tenant_admin",
+        workspaceRole: "admin"
+      });
+      await expect(resolveRuntimeTenantRequestContext(memberId, ws.id)).resolves.toMatchObject({
+        tenantId,
+        tenantRole: "member",
+        workspaceRole: "viewer"
+      });
+      await expect(resolveMappedTenantWorkspace(ws.id)).resolves.toBe(ws.id);
+
+      await services.setTenantMembership({
+        actorUserId: operatorId,
+        tenantId,
+        userId: memberId,
+        role: "member",
+        status: "revoked"
+      });
+      await expect(resolveRuntimeTenantRequestContext(memberId, ws.id)).resolves.toBeNull();
+      const revoked = await pg.query(
+        "SELECT status, version, revoked_at FROM saas_tenant_memberships WHERE tenant_id = $1 AND user_id = $2",
+        [tenantId, memberId]
+      );
+      expect(revoked.rows[0]).toMatchObject({ status: "revoked", version: 2 });
+      expect(revoked.rows[0]?.revoked_at).toBeTruthy();
+
+      await services.changeTenantStatus({ actorUserId: operatorId, tenantId, status: "suspended" });
+      await expect(resolveRuntimeTenantRequestContext(adminId, ws.id)).resolves.toBeNull();
+      await expect(resolveMappedTenantWorkspace(ws.id)).resolves.toBeNull();
+
+      const audit = await pg.query(
+        "SELECT action FROM saas_control_plane_audit WHERE tenant_id = $1 ORDER BY occurred_at, action",
+        [tenantId]
+      );
+      const actions = audit.rows.map((row) => String(row.action));
+      expect(actions).toEqual(expect.arrayContaining([
+        "tenant.created",
+        "tenant.status.active",
+        "workspace.mapping.pending_review",
+        "workspace.mapping.approved",
+        "tenant.membership.active",
+        "tenant.membership.revoked",
+        "tenant.status.suspended"
+      ]));
+    } finally {
+      if (tenantId) {
+        await pg.query("DELETE FROM saas_control_plane_audit WHERE tenant_id = $1", [tenantId]);
+        await pg.query("DELETE FROM saas_tenant_memberships WHERE tenant_id = $1", [tenantId]);
+        await pg.query("DELETE FROM saas_tenant_workspaces WHERE workspace_id = $1", [ws.id]);
+        await pg.query("DELETE FROM saas_tenants WHERE id = $1", [tenantId]);
+      }
+      await pg.query("DELETE FROM saas_platform_operator_grants WHERE user_id = $1", [operatorId]);
+    }
   });
 
 });
