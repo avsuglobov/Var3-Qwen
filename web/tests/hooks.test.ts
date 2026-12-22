@@ -2,12 +2,18 @@ import fs from "node:fs";
 import { mkdirSync, mkdtempSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { enterWorkspaceContext } from "@/lib/server/workspaces/context";
 import { GET as listHooks, POST as createHookRoute } from "@/app/api/hooks/route";
 import { DELETE as deleteHookRoute, GET as getHook, PATCH as patchHook } from "@/app/api/hooks/[id]/route";
 import { POST as receiveHook } from "@/app/api/hook/[id]/route";
 import { getServerStore } from "@/lib/server/store";
 import { hookById, hookSecretMatches, MAX_HOOKS, readHooksBlock } from "@/lib/server/hooks";
+
+vi.mock("@/lib/server/workspaces", async (importOriginal) => {
+  const { withApprovedPublicRouteFixture } = await import("./helpers/public-route-tenant-fixture");
+  return withApprovedPublicRouteFixture(importOriginal);
+});
 
 /**
  * Входящие вебхуки (этап 34): создание с одноразовым секретом, маска в списках, публичный
@@ -39,6 +45,7 @@ describe("входящие вебхуки (этап 34)", () => {
     mkdirSync(dir, { recursive: true });
     delete (globalThis as unknown as { __aiwsServerStore?: unknown }).__aiwsServerStore;
     getServerStore().setFaults({ fail: false, latencyMs: 0 });
+    enterWorkspaceContext("ws-hooks-test");
   });
 
   it("создание: 201, секрет только в ответе; списки — только маска", async () => {
