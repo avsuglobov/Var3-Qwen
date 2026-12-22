@@ -2,23 +2,23 @@
 type: github-pull-request-register
 project: Var3-Qwen
 snapshot_date: 2026-12-22
-main_sha: 8ec19a341f7fc09401ec140fa4ee5f4c9677a51c
-pr_count: 122
+main_sha: 42dfb29039b3a7aeb00e6b9b3c5d8754bc1d2ce8
+pr_count: 123
 tags: [var3-qwen, github, pull-requests]
 ---
 # Реестр Pull Requests
 
 Снимок GitHub на 2026-12-22 UTC. Получено **123 PR**: открытых **11**, merged **109**, закрытых без merge **3**.
 
-**main HEAD на момент инвентаризации:** `8ec19a341f7fc09401ec140fa4ee5f4c9677a51c`
+**main HEAD на момент инвентаризации:** `42dfb29039b3a7aeb00e6b9b3c5d8754bc1d2ce8`
 
 | PR | Название | Направление (head → base) | Состояние | Head SHA | Merge SHA |
 |---|---|---|---|---|---|
 | [#123](https://github.com/avsuglobov/Var3-Qwen/pull/123) | W-3.1: tenant mapping analyzer and safety contract | `saas/w3-1-tenant-control-plane` → `main` | open / draft | `7814dbd6d940` | — |
 | [#122](https://github.com/avsuglobov/Var3-Qwen/pull/122) | SaaS product foundation: tenant isolation, modules, plans and billing | `saas/product-foundation` → `architecture/w2-1-1d-e-f06-f02-implementation` | open / draft | `9c2ac6510656` | `2e929bf536c3` |
 | [#121](https://github.com/avsuglobov/Var3-Qwen/pull/121) | W-2.1.1d/e + F-06: rotation, OFQ-1 corrective wave, F-02 gates | `architecture/w2-1-1d-e-f06-f02-implementation` → `main` | merged | `2d0ca5427baf` | `3f4d61ff3d41` |
-| [#120](https://github.com/avsuglobov/Var3-Qwen/pull/120) | fix(ui-audit): repair auth and axe-core checks; document audit reliability | `fix/ui-audit-harness-2026-12-21` → `main` | open / draft | `f525723565d8` | `0b34321ab228` |
-| [#119](https://github.com/avsuglobov/Var3-Qwen/pull/119) | FW: consolidate UI fixes for CRM, KPIs, workspace switching, Tasks and Dialogs | `integration/ui-fw-2026-12-20` → `main` | open / draft | `0def98931acc` | `631efcc35f56` |
+| [#120](https://github.com/avsuglobov/Var3-Qwen/pull/120) | fix(ui-audit): repair auth and axe-core checks; document audit reliability | `fix/ui-audit-harness-2026-12-21` → `main` | open / draft | `253ed680cfb8` | `0b34321ab228` |
+| [#119](https://github.com/avsuglobov/Var3-Qwen/pull/119) | FW: consolidate UI fixes for CRM, KPIs, workspace switching, Tasks and Dialogs | `integration/ui-fw-2026-12-20` → `main` | open / draft | `4a321bd3609a` | `631efcc35f56` |
 | [#118](https://github.com/avsuglobov/Var3-Qwen/pull/118) | FW integration: manager-owned conversation KPI | `fix/ui-manager-conversation-kpi` → `integration/ui-fw-2026-12-20` | closed / not merged | `395a748488b7` | — |
 | [#117](https://github.com/avsuglobov/Var3-Qwen/pull/117) | FW integration: invoice KPI counts | `fix/ui-invoice-kpi-count` → `integration/ui-fw-2026-12-20` | merged | `bf7a7ecf8701` | `172695f011e8` |
 | [#116](https://github.com/avsuglobov/Var3-Qwen/pull/116) | FW integration: CRM filtered empty states | `fix/ui-crm-filter-empty-state` → `integration/ui-fw-2026-12-20` | merged | `f7980988b3d6` | `5f2af0065111` |
