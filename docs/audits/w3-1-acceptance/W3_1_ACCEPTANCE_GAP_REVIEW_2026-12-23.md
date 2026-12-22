@@ -226,3 +226,12 @@ Source review found that `POST /api/book/[slug]` had a legacy compatibility path
 - Critical OFQ-1 execution remains disabled.
 - UI audit remains skipped and is not represented as a successful check.
 - PR #123 remains Draft and unmerged. Full CI is pending for the remediation HEAD; this section must be updated with exact run IDs and results after Actions complete.
+
+
+### CI correction note — first remediation attempt
+
+The first remediation CI run on `ff6a67c32f6a813a426c1972a80b82049876a52b` found two defects in the new checks:
+- The analyzer's grouping removal left a stale reference to the removed `find()` helper. This was caught by all analyzer regression tests before any analyzer output could be accepted.
+- The route AST check did not follow local helper functions, so the session-guarded `user-prefs` route appeared unguarded because its handlers delegate to `prefContext()`, which calls `guardSessionApi()`.
+
+Both are corrected in the follow-up commit: analyzer now creates independent per-Workspace review rows without any union/find logic; route verification follows local helper calls to their authorization boundary. The failing CI run is superseded; full CI must pass on the corrected exact HEAD.

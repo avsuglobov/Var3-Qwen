@@ -43,14 +43,31 @@ function exportedHttpHandlers(file: string, source: string): Array<{ method: str
   return methods;
 }
 
-function containsBoundaryCall(node: ts.Node): boolean {
+function containsBoundaryCall(node: ts.Node, ast: ts.SourceFile): boolean {
+  const helpers = new Map<string, ts.Node>();
+  for (const statement of ast.statements) {
+    if (ts.isFunctionDeclaration(statement) && statement.name) helpers.set(statement.name.text, statement);
+    if (ts.isVariableStatement(statement)) {
+      for (const declaration of statement.declarationList.declarations) {
+        if (ts.isIdentifier(declaration.name) && declaration.initializer) helpers.set(declaration.name.text, declaration.initializer);
+      }
+    }
+  }
   let found = false;
+  const visited = new Set<ts.Node>();
   const visit = (current: ts.Node) => {
     if (ts.isCallExpression(current)) {
       const expression = current.expression;
       const name = ts.isIdentifier(expression) ? expression.text
         : ts.isPropertyAccessExpression(expression) ? expression.name.text : "";
       if (boundaryCalls.has(name)) found = true;
+      else if (ts.isIdentifier(expression)) {
+        const helper = helpers.get(name);
+        if (helper && !visited.has(helper)) {
+          visited.add(helper);
+          visit(helper);
+        }
+      }
     }
     if (!found) ts.forEachChild(current, visit);
   };
@@ -102,7 +119,8 @@ describe("W-3.1 API route guard inventory", () => {
       const source = sourceOf(file);
       for (const { method, node } of exportedHttpHandlers(file, source)) {
         if (publicBoundaryExceptions[relative]) continue;
-        if (!containsBoundaryCall(node)) missing.push(relative + " :: " + method);
+        const ast = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+        if (!containsBoundaryCall(node, ast)) missing.push(relative + " :: " + method);
       }
     }
     expect(missing).toEqual([]);

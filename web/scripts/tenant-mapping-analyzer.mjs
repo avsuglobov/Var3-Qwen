@@ -169,13 +169,13 @@ function analyze(workspaces, inputDigest, referenceTime) {
     }
   }
 
-  const groups = new Map();
-  for (const id of ids) { const root=find(id); const list=groups.get(root)??[];list.push(id);groups.set(root,list); }
   const decisionById = new Map();
-  for (const group of groups.values()) {
-    const groupKey = opaque("proposal", group.join("|"));
-    for (const id of group) decisionById.set(id, { groupKey, status: "SINGLETON_PROPOSED",
-      reason: "No automatic grouping. Any relationship evidence requires explicit owner review." });
+  for (const id of ids) {
+    decisionById.set(id, {
+      groupKey: opaque("proposal", id),
+      status: "SINGLETON_PROPOSED",
+      reason: "No automatic grouping. Any relationship evidence requires explicit owner review."
+    });
   }
   const affected = new Set(review.flatMap((r) => r.workspace_ids.split(";")));
   for (const id of affected) {
