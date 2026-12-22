@@ -83,3 +83,22 @@ export async function resolveTenantRequestContext(
     workspaceRole: workspaceRole as Role
   };
 }
+
+
+/**
+ * Resolve an external public resource only when its Workspace mapping is approved
+ * and its owning Tenant is active. The external token remains the credential;
+ * this function establishes only the server-side data boundary.
+ */
+export async function resolvePublicRouteTenantWorkspace(
+  db: TenantContextQuery,
+  workspaceId: string
+): Promise<string | null> {
+  if (!workspaceId || workspaceId === "default") return null;
+  const result = await db.query(
+    "SELECT 1 FROM saas_tenant_workspaces tw INNER JOIN saas_tenants t ON t.id = tw.tenant_id " +
+      "WHERE tw.workspace_id = $1 AND tw.mapping_state = 'approved' AND t.status = 'active' LIMIT 1",
+    [workspaceId]
+  );
+  return result.rows.length > 0 ? workspaceId : null;
+}
