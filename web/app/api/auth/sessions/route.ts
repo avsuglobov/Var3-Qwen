@@ -29,7 +29,7 @@ export async function GET(req: Request) {
 
 /** DELETE /api/auth/sessions {all?} — выйти со всех устройств (по умолчанию — кроме текущей). */
 export async function DELETE(req: Request) {
-  const denied = await guardTenantApi(req);
+  const denied = await guardSessionApi(req);
   if (denied) return denied;
   try {
     const ctx = sessionContextOf(req);
