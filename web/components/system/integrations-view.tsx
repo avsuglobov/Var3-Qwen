@@ -177,8 +177,7 @@ export function IntegrationsView({ initialTab }: { initialTab?: IntegrationsTab 
         <ul className="flex w-full min-w-0 max-w-full items-center gap-1 overflow-x-auto">
           {INTEGRATIONS_TABS.map((t) => (
             <li key={t.id} className="shrink-0">
-              <button
-                type="button"
+              <button                type="button"
                 aria-pressed={tab === t.id}
                 onClick={() => switchTab(t.id)}
                 className={cn(
@@ -357,8 +356,7 @@ function BlockSection({
 function anchorConfigured(key: string, data: unknown): boolean {
   const d = data as { vk?: { accessTokenMask?: string } | null; avito?: { clientSecretMask?: string } | null; stt?: { apiKeyMask?: string } | null; token?: string | null } | null;
   if (!d) return false;
-  if (key === "vk") return Boolean(d.vk?.accessTokenMask);
-  if (key === "avito") return Boolean(d.avito?.clientSecretMask);
+  if (key === "vk") return Boolean(d.vk?.accessTokenMask);  if (key === "avito") return Boolean(d.avito?.clientSecretMask);
   if (key === "stt") return Boolean(d.stt?.apiKeyMask);
   if (key === "widget") return Boolean(d.token);
   return false;
@@ -557,8 +555,7 @@ function IntegrationCard({
           <div className="min-w-0 flex-1">
             <h2 className="truncate text-[14px] font-semibold">{item.name}</h2>
             {/* Единый статус: одно слово + точка (цвет — не единственный носитель). */}
-            <Badge variant="outline" className="mt-1 max-w-full flex-wrap whitespace-normal break-words text-xs" data-testid="integrations-status">
-              <span className={cn("size-1.5 rounded-full", tone === "status" ? "bg-status" : tone === "critical" ? "bg-critical" : "bg-muted-foreground")} aria-hidden />
+            <Badge variant="outline" className="mt-1 max-w-full flex-wrap whitespace-normal break-words text-xs" data-testid="integrations-status">              <span className={cn("size-1.5 rounded-full", tone === "status" ? "bg-status" : tone === "critical" ? "bg-critical" : "bg-muted-foreground")} aria-hidden />
               {cardStatusText(item, status)}
             </Badge>
           </div>
@@ -570,7 +567,7 @@ function IntegrationCard({
             «Подключено» — «Отключить», автосинхронизация и прогоны. Одинаково для
             amoCRM, Bitrix24 и REST API/webhook. */}
         {adapter ? (
-          <div className="space-y-1.5">
+          <div className="min-w-0 max-w-full space-y-1.5">
             <div className="flex min-w-0 flex-wrap gap-1.5">
               {configured ? (
                 <>
@@ -609,7 +606,7 @@ function IntegrationCard({
         ) : null}
         {/* Футер: справа — единственное действие карточки («Отключить» у подключённых; у каналов
             из «Настроек» — deep-link); слева — детали по факту без слова статуса. */}
-        <div className="mt-auto flex min-w-0 items-center justify-between gap-2 border-t border-border pt-3">
+        <div className="mt-auto flex min-w-0 max-w-full items-center justify-between gap-2 border-t border-border pt-3">
           <div className="min-w-0 flex-1">
             <RunDetails status={adapter ? status : null} />
           </div>
