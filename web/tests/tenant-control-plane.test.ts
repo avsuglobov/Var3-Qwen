@@ -27,6 +27,17 @@ describe("W-3.1 transactional Tenant control-plane services", () => {
     transaction.mockClear();
   });
 
+  it("denies control-plane mutation when the actor has no active operator grant", async () => {
+    await expect(changeTenantStatus({
+      actorUserId: "ungranted-user",
+      tenantId: "tenant-1",
+      status: "suspended"
+    })).rejects.toThrow("Active platform operator grant required");
+    expect(transaction).toHaveBeenCalledTimes(1);
+    expect(query).toHaveBeenCalledTimes(1);
+    expect(query.mock.calls[0][0]).toContain("saas_platform_operator_grants");
+  });
+
   it("creates a pending Tenant, initial Tenant Admin, and audit in one transaction", async () => {
     query.mockResolvedValueOnce({ rows: [{ user_id: "operator-1" }] });
     const result = await createTenantWithAdmin({
@@ -113,7 +124,7 @@ describe("W-3.1 transactional Tenant control-plane services", () => {
       role: "member",
       status: "revoked"
     })).rejects.toThrow("last active Tenant Admin");
-    expect(query).toHaveBeenCalledTimes(3);
+    expect(query).toHaveBeenCalledTimes(4);
   });
 
   it("rejects attempts to map the shared compatibility Workspace", async () => {
