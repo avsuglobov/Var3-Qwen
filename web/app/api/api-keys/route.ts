@@ -18,7 +18,13 @@ export async function GET(req: Request) {
   if (denied) return denied;
   try {
     const auth = readAuthBlock();
-    const keys = (auth?.apiKeys ?? []).map((k) => {
+    const session = sessionContextOf(req);
+    const workspaceId = session?.session.workspaceId;
+    if (!workspaceId || workspaceId === "default") {
+      return Response.json({ message: "Активный Tenant Workspace не выбран" }, { status: 403 });
+    }
+    // secrets.json is global compatibility storage; expose only credentials owned by this Workspace.
+    const keys = (auth?.apiKeys ?? []).filter((k) => k.workspaceId === workspaceId).map((k) => {
       const owner = auth?.users.find((u) => u.id === k.userId);
       return {
         id: k.id,
