@@ -103,13 +103,13 @@ No application runtime code was changed by this inventory update. It records siz
 
 A further source review confirms that the current PostgreSQL adapter does not yet expose a transaction-scoped repository API to runtime callers:
 
-- `PostgresDriverExtra` exposes `query()`, `ensureWorkspace()`, readiness and write-queue helpers. Its `query()` implementation delegates to `pool.query()`; callers cannot pin a sequence of statements to one checked-out connection through the current public adapter contract.
-- The migration runner itself does use a checked-out `PoolClient` and wraps schema DDL in a transaction, but this transaction capability is private to `migratePostgres()`.
+- `PostgresDriverExtra` originally exposed only `query()`, `ensureWorkspace()`, readiness and write-queue helpers; `query()` delegates to `pool.query()` and cannot pin a sequence of statements to one connection.
+- W-3.1 now adds an explicit `transaction(work)` adapter method in `web/lib/server/storage/postgres.ts`. It waits for initialization and the write-behind queue, checks for failed queued writes, then runs the callback on one checked-out `PoolClient` under `BEGIN`/`COMMIT`, with `ROLLBACK` on failure. A live-PostgreSQL test was added for commit and rollback behavior in `web/tests/postgres-tenancy.test.ts`; this test has not yet been observed passing on the latest branch HEAD.
 - The current tenant-independent administrative audit module writes JSON files under `.data/audit/<workspace>.json`, with bounded retention and atomic file replacement. It is not a transactional database audit sink and is scoped to the current Workspace, not a durable platform/Tenant control-plane journal.
 - Existing `workspace_members` has no `updated_at`/version marker and no supported revoke API. The cache is a process-local unbounded `Map`; `guardApi()` falls back to the global account role when no cached membership is found.
 - The current `ensureWorkspaceRow()` helper can create missing Workspace rows as a storage convenience. It must not be reused as proof of Tenant ownership or membership; W-3.1 ownership assignment must be explicit and separate from storage bootstrap.
 
-Implementation consequence: Tenant lifecycle/membership mutation plus administrative audit cannot honestly be described as atomic until the runtime adapter provides a transaction-scoped repository boundary and the audit write uses the same transaction. The new authorization resolver must query durable active state and must not inherit the legacy global-role fallback. The existing JSON audit file and current member cache are compatibility facilities only, not the W-3.1 source of truth.
+Implementation consequence: the transaction-scoped adapter primitive now exists, but Tenant lifecycle/membership mutation plus administrative audit cannot honestly be described as atomic until the new repository and audit writer actually use that same transaction. The new authorization resolver must query durable active state and must not inherit the legacy global-role fallback. The new authorization resolver must query durable active state and must not inherit the legacy global-role fallback. The existing JSON audit file and current member cache are compatibility facilities only, not the W-3.1 source of truth.
 
 
 ### 8.4 Non-cookie request authorization paths (2026-12-22)
