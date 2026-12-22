@@ -210,7 +210,7 @@ export function AvitoCard() {
               <Button size="sm" onClick={() => void save()} disabled={saving || (!clientId.trim() && !masks.secret) || (!clientSecret.trim() && !masks.secret)} data-testid="avito-save">
                 {saving ? "Сохраняю…" : "Сохранить Авито"}
               </Button>
-              <Button size="sm" variant="secondary" onClick={() => void test()} disabled={testing || (!masks.secret && !clientSecret.trim())} data-testid="avito-test">
+              <Button size="sm" variant="secondary" className="h-auto min-h-8 max-w-full whitespace-normal py-1 text-left leading-tight" onClick={() => void test()} disabled={testing || (!masks.secret && !clientSecret.trim())} data-testid="avito-test">
                 {testing ? "Проверяю…" : "Проверить подключение и подписать вебхук"}
               </Button>
             </div>
