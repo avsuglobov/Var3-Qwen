@@ -483,6 +483,12 @@ export async function guardSystemApi(req: Request): Promise<Response | null> {
   return null;
 }
 
+/** Tenant-facing guard: durable Tenant membership and Workspace role are mandatory. */
+export const guardTenantApi = guardApi;
+
+/** Platform control-plane guard: requires an independent active operator grant. */
+export const guardPlatformOperatorApi = guardSystemApi;
+
 /**
  * Роль сессии запроса (этап 23, для фильтрации событий колокольчика по роли): в открытом
  * режиме (демо и e2e) — "admin"; сессии нет — null. Не заменяет guardApi: только чтение роли.
