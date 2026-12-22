@@ -280,3 +280,17 @@ describe("волна 2, шаг 7: подтверждение брони мене
     expect(bad.status).toBe(400);
   });
 });
+
+describe("W-3.1 public booking Tenant boundary", () => {
+  it("rejects the shared default Workspace for public booking creation", async () => {
+    const response = await bookPost(
+      new Request("http://x/api/book/default", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ date: TOMORROW, time: "11:00", name: "Default tenant", contact: "default@example.com" })
+      }),
+      { params: Promise.resolve({ slug: "default" }) }
+    );
+    expect(response.status).toBe(404);
+  });
+});

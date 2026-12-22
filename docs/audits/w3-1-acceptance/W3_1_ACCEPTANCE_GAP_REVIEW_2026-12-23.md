@@ -144,3 +144,50 @@ The 10 live PostgreSQL tests include the existing W-3.1 schema, transaction, res
 An intermediate test commit `cce4a0adefe79194e299256cecb9edf5595b5b36` briefly placed the public-route fixture declaration in the wrong test scope; its PG16/PG17 run failed with `ReferenceError`. This was corrected in `fd791fc11449e6991c8b5cc73398d50b87a907c4`; the final PG16/PG17 run above passed 10/10 on both versions. The failed intermediate run is superseded and is not the final acceptance evidence.
 
 UI audit was skipped by its separate workflow and remains outside this W-3.1 architecture/security acceptance scope. No staging/production systems, credentials, migrations, deployment, or Tenant mappings were touched. PR #123 remains Draft and unmerged; the branch still diverges from main (230 ahead / 37 behind), so merge-base review remains a separate release decision.
+
+## 2026-12-23 technical acceptance block — route matrix, negative HTTP tests, audit rollback
+
+The earlier acceptance review is extended by the technical changes in this block. CI status is pending until workflows complete on the resulting exact branch HEAD.
+
+### 1. Route-to-guard inventory
+
+- Added `docs/audits/w3-1-acceptance/W3_1_ROUTE_TO_GUARD_MATRIX_2026-12-23.md`.
+- The inventory enumerates all **120** `web/app/api/**/route.ts` handlers found in the branch tree and records methods, guard/resolver, data boundary, and suite-level test evidence.
+- Added `web/tests/tenant-route-guard-inventory.test.ts`: the test scans the API route tree, requires every route to have an explicit recognized boundary or narrow documented exception, and pins the booking POST mapping requirement, legacy Avito shutdown, and Workspace-creation 409 limitation.
+- The matrix explicitly distinguishes shared-guard coverage from bespoke per-handler HTTP tests; it does not overstate that every handler has an individual integration test.
+
+### 2. Live negative authorization tests
+
+The PostgreSQL integration suite is extended to exercise actual route handlers as well as the durable resolver:
+
+- `GET /api/workspaces` returns only the authenticated caller's approved Tenant Workspace.
+- `POST /api/workspaces/switch` denies a cross-Tenant Workspace and proves the session's active Workspace is unchanged.
+- `GET /api/v1/leads` denies a valid API key explicitly bound to another Tenant's Workspace.
+- The Messenger public webhook handler rejects a pending mapping before channel lookup.
+- The public booking POST rejects a pending mapping and the shared `default` path; the test asserts no calendar event or CRM lead is created.
+- A previously issued cookie loses Tenant access immediately after its membership is revoked; its separate platform-operator grant remains a distinct authority.
+
+### 3. Transaction + audit rollback matrix
+
+A live PostgreSQL test now injects failures at the audit INSERT for each existing mutation family and verifies that the preceding mutation is rolled back:
+
+- Tenant lifecycle status change;
+- Workspace mapping registration;
+- Workspace mapping approval;
+- Tenant membership revocation/version change.
+
+The existing `tenant.created` audit-insert failure test remains and verifies rollback of Tenant + initial Admin + audit. Success-path service integration continues to verify lifecycle, mapping, membership and audit rows commit together.
+
+### 4. Corrected public booking boundary
+
+Source review found that `POST /api/book/[slug]` had a legacy compatibility path that could enter the shared `default` context and did not require the durable approved Workspace→Tenant mapping, unlike GET. The handler now rejects missing/default slugs, resolves the Workspace through `resolveMappedTenantWorkspace()`, and only then enters that Workspace context. A unit regression and live PostgreSQL route regression cover the behavior.
+
+### Scope and remaining limits
+
+- Workspace creation remains intentionally unavailable with HTTP 409 until atomic Tenant-scoped provisioning exists.
+- OAD-01 mapping approval remains exclusively an owner decision; no mapping was approved or applied.
+- The route matrix is a complete static inventory of 120 handlers, but not a bespoke HTTP test for every handler. Shared guard tests plus route-specific tests provide the current executable evidence; broader per-handler HTTP coverage remains a follow-up hardening opportunity.
+- No staging/production systems, credentials, DDL, migrations, enrollment, deployment or cutover were touched.
+- Critical OFQ-1 execution remains disabled.
+- PR #123 remains Draft and must not be merged or marked Ready by this change.
+

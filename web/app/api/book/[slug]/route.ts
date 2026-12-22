@@ -13,7 +13,7 @@ type Ctx = { params: Promise<{ slug: string }> };
  *    (занятые события вычтены, прошедшее время сегодня недоступно);
  *  — POST /api/book/<workspaceSlug> — { date, time, name, contact }: бронь = событие календаря
  *    + лид CRM. Лимит частоты по IP (скользящее окно минуты), workspace разрешается по slug
- *    реестра («default» — режим совместимости); обработка в контексте арендатора.
+ *    только при approved Tenant mapping и активном Tenant; shared default отклоняется.
  */
 
 /** Slug не найден в реестре (и не «default») — честный 404. */
@@ -46,7 +46,9 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
     return Response.json({ code: "rate_limit", message: "Слишком много заявок — повторите позже" }, { status: 429, headers: { "Retry-After": String(Math.max(1, Math.ceil(quota.retryAfterMs / 1000))) } });
   }
   const workspace = await workspaceBySlug(slug);
-  if (!workspace && slug !== "default") return slugNotFound();
+  if (!workspace || slug === "default") return slugNotFound();
+  const mappedWorkspaceId = await resolveMappedTenantWorkspace(workspace.id);
+  if (!mappedWorkspaceId) return slugNotFound();
   const run = async (): Promise<Response> => {
     try {
       const body = (await readJsonBody(req)) as { date?: unknown; time?: unknown; name?: unknown; contact?: unknown };
@@ -61,5 +63,5 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
       return errorResponse(e);
     }
   };
-  return workspace ? runWithWorkspace(workspace.id, run) : run();
+  return runWithWorkspace(mappedWorkspaceId, run);
 }
