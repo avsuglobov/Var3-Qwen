@@ -110,3 +110,15 @@ A further source review confirms that the current PostgreSQL adapter does not ye
 - The current `ensureWorkspaceRow()` helper can create missing Workspace rows as a storage convenience. It must not be reused as proof of Tenant ownership or membership; W-3.1 ownership assignment must be explicit and separate from storage bootstrap.
 
 Implementation consequence: Tenant lifecycle/membership mutation plus administrative audit cannot honestly be described as atomic until the runtime adapter provides a transaction-scoped repository boundary and the audit write uses the same transaction. The new authorization resolver must query durable active state and must not inherit the legacy global-role fallback. The existing JSON audit file and current member cache are compatibility facilities only, not the W-3.1 source of truth.
+
+
+### 8.4 Non-cookie request authorization paths (2026-12-22)
+
+The route search exposed additional authorization paths that must be migrated together with the cookie-session guard:
+
+- `guardV1()` in `web/lib/server/api-keys.ts` authenticates API keys from the global auth block, chooses `entry.workspaceId` or the owner's first Workspace, and currently resolves role with `membershipRoleCached(...) ?? user.role`. It then sets Workspace ALS directly. This is a separate protected API authority and currently has the same cache-miss/global-role fallback problem.
+- The three `/api/v1/*` handlers are wrapped by `withV1()`; their async wrapper must resolve Tenant/Workspace membership through the same durable authorization service, with the API-key grant remaining a distinct credential type rather than a bypass.
+- Public webhook/payment/widget/rating routes use `publicRouteWorkspace()` and `runWithWorkspace()` to select a Workspace from a stored route-token mapping. These routes do not use `guardApi()`; they require explicit resource-token validation plus a server-side check that the mapped Workspace and owning Tenant are active. A missing or stale mapping must not fall through to the shared `default` data context for a customer-owned resource.
+- `enterWorkspaceContext()` also appears in `api-keys.ts` in addition to the cookie-session guard. Any direct context setter must only be called after the common authorization resolver has validated the full Tenant/Workspace state.
+
+Therefore, the 96-file `guardApi(req)` handler inventory is not the complete W-3.1 authorization surface. Cookie sessions, system backups, API keys, and resource-scoped public tokens must converge on one durable Tenant/Workspace authorization contract, while preserving their different authentication mechanisms.
