@@ -52,10 +52,10 @@ export async function PUT(req: Request): Promise<Response> {
     const raw = (body.vk ?? {}) as Record<string, unknown>;
     const previous = readVkBlock();
     const str = (v: unknown): string | undefined => (typeof v === "string" && v.trim() ? v.trim().slice(0, 300) : undefined);
-    const groupId = str(raw["groupId"]) ?? previous?.groupId;
-    const accessToken = str(raw["accessToken"]) ?? previous?.accessToken;
-    const confirmationCode = str(raw["confirmationCode"]) ?? previous?.confirmationCode;
-    const secretKey = str(raw["secretKey"]) ?? previous?.secretKey;
+    const groupId = str(raw["groupId"]);
+    const accessToken = str(raw["accessToken"]);
+    const confirmationCode = str(raw["confirmationCode"]);
+    const secretKey = str(raw["secretKey"]);
     const apiVersion = str(raw["apiVersion"]) ?? previous?.apiVersion ?? "5.199";
     if (!groupId || !accessToken || !confirmationCode || !secretKey) {
       const missing = [!groupId && "groupId", !accessToken && "токен сообщества", !confirmationCode && "строка подтверждения", !secretKey && "секретный ключ"].filter(Boolean).join(", ");

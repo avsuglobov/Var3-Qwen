@@ -52,8 +52,8 @@ export async function PUT(req: Request): Promise<Response> {
     const raw = (body.avito ?? {}) as Record<string, unknown>;
     const previous = readAvitoBlock();
     const str = (v: unknown): string | undefined => (typeof v === "string" && v.trim() ? v.trim().slice(0, 300) : undefined);
-    const clientId = str(raw["clientId"]) ?? previous?.clientId;
-    const clientSecret = str(raw["clientSecret"]) ?? previous?.clientSecret;
+    const clientId = str(raw["clientId"]);
+    const clientSecret = str(raw["clientSecret"]);
     const userId = str(raw["userId"]) ?? previous?.userId ?? "";
     const webhookEnabled = typeof raw["webhookEnabled"] === "boolean" ? raw["webhookEnabled"] : previous?.webhookEnabled ?? false;
     if (!clientId || !clientSecret) {

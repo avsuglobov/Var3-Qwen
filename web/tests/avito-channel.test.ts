@@ -59,6 +59,14 @@ const writeAvitoCredentials = (...args: Parameters<typeof writeCredentials>) =>
   runWithWorkspace(avitoWorkspaceId, () => writeCredentials(...args));
 const handleAvitoMessageInWorkspace = (...args: Parameters<typeof handleAvitoMessage>) =>
   runWithWorkspace(avitoWorkspaceId, () => handleAvitoMessage(...args));
+const avitoConversations = () =>
+  runWithWorkspace(avitoWorkspaceId, () => getServerStore().api.conversations.list());
+const avitoLeads = () =>
+  runWithWorkspace(avitoWorkspaceId, () => getServerStore().api.leads.list());
+const avitoCredentials = () =>
+  runWithWorkspace(avitoWorkspaceId, () => readCredentials());
+const avitoCsatRequests = () =>
+  runWithWorkspace(avitoWorkspaceId, () => listCsatRequests());
 
 const json = (body: unknown, method = "PUT"): Request =>
   new Request("http://x/api/avito/config", { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
@@ -147,15 +155,15 @@ describe("волна 5, шаг 21: OAuth2 client_credentials", () => {
     const tokensIssued = { n: 0 };
     const fetchImpl = routerFetch([tokenRoute(tokensIssued)]);
     vi.stubGlobal("fetch", fetchImpl);
-    const first = await avitoAccessToken(AVITO, { fetchImpl });
+    const first = await runWithWorkspace(avitoWorkspaceId, () => avitoAccessToken(AVITO, { fetchImpl }));
     expect(first.fromCache).toBe(false);
     expect(first.token).toBe("tok-1");
-    const second = await avitoAccessToken(first.block, { fetchImpl });
+    const second = await runWithWorkspace(avitoWorkspaceId, () => avitoAccessToken(first.block, { fetchImpl }));
     expect(second.fromCache).toBe(true);
     expect(tokensIssued.n).toBe(1); // кэш жив — новый token endpoint не вызывался
     // Время сместилось за expires_in − 5 мин: кэш недействителен, запрашивается новый токен
     const future = Date.now() + 86_400_000 - 4 * 60_000;
-    const third = await avitoAccessToken(second.block, { fetchImpl, now: () => future });
+    const third = await runWithWorkspace(avitoWorkspaceId, () => avitoAccessToken(second.block, { fetchImpl, now: () => future }));
     expect(third.fromCache).toBe(false);
     expect(third.token).toBe("tok-2");
     expect(tokensIssued.n).toBe(2);
@@ -163,7 +171,7 @@ describe("волна 5, шаг 21: OAuth2 client_credentials", () => {
     expect(avitoTokenValid({ accessToken: "x", expiresAt: Date.now() + 10 * 60_000 })).toBe(true);
     expect(avitoTokenValid({ accessToken: "x", expiresAt: Date.now() + 4 * 60_000 })).toBe(false);
     // Токен кэшируется в блоке avito (переживает перезапуск процесса)
-    expect(readCredentials().avito?.tokenCache?.accessToken).toBe("tok-2");
+    expect(avitoCredentials().avito?.tokenCache?.accessToken).toBe("tok-2");
   });
 });
 
@@ -172,7 +180,7 @@ describe("волна 5, шаг 21: вебхук — свои сообщения,
     writeAvitoCredentials({ version: 1, credentials: {}, avito: AVITO } as never);
     const outcome = await handleAvitoMessageInWorkspace(AVITO, parseAvitoPayload(messageEvent({ id: "msg-own", content: { text: "спасибо, что купили" }, author_id: 1234567 }))!);
     expect(outcome.ingested).toBeNull();
-    expect((await getServerStore().api.conversations.list()).length).toBe(0);
+    expect((await avitoConversations()).length).toBe(0);
     expect(avitoNormalizeMessage(AVITO, parseAvitoPayload(messageEvent())!)).not.toBeNull();
     expect(avitoNormalizeMessage(AVITO, parseAvitoPayload(messageEvent({ id: "x", chat_id: "1", author_id: 1234567, content: { text: "сам" } }))!)).toBeNull();
   });
@@ -186,23 +194,23 @@ describe("волна 5, шаг 21: вебхук — свои сообщения,
     const body = (await res.json()) as { ok: boolean };
     expect(body.ok).toBe(true);
     await vi.waitFor(async () => {
-      expect(await getServerStore().api.conversations.list()).toHaveLength(1);
+      expect(await avitoConversations()).toHaveLength(1);
     }, { timeout: 3000, interval: 50 });
-    const conv = (await getServerStore().api.conversations.list())[0]!;
+    const conv = (await avitoConversations())[0]!;
     expect(conv.channel).toBe("avito");
     expect(conv.externalId).toBe(avitoExternalId("1234567", "777"));
     expect(conv.messages[0]?.text).toBe("Здравствуйте, ещё продаёте?");
-    expect((await getServerStore().api.leads.list())).toHaveLength(1);
+    expect((await avitoLeads())).toHaveLength(1);
     // Ретрай с тем же value.id: {ok:true, duplicate:true}, обработка не повторяется
     const retry = await hookPost(avitoPost(messageEvent()));
     const retryBody = (await retry.json()) as { ok: boolean; duplicate: boolean };
     expect(retryBody.ok).toBe(true);
     expect(retryBody.duplicate).toBe(true);
     await new Promise((r) => setTimeout(r, 100));
-    expect((await getServerStore().api.conversations.list()).length).toBe(1);
+    expect((await avitoConversations()).length).toBe(1);
     // Дедуп-ключи в блоке avito (последние 200)
-    expect(avitoMessageSeen(readCredentials().avito!, "msg-1")).toBe(true);
-    expect(avitoRememberMessage(readCredentials().avito!, "msg-9").seenMessages).toContain("msg-9");
+    expect(avitoMessageSeen(avitoCredentials().avito!, "msg-1")).toBe(true);
+    expect(avitoRememberMessage(avitoCredentials().avito!, "msg-9").seenMessages).toContain("msg-9");
     // Токен запрошен один раз (кэш переиспользован при обработке)
     expect(tokensIssued.n).toBe(1);
   });
@@ -243,24 +251,25 @@ describe("волна 5, шаг 21: вебхук — свои сообщения,
 
   it("изоляция workspaceId: вебхук и конфиг работают в контексте своего воркспейса, default не затронут", async () => {
     const ws = await createWorkspace("Магазин Авито");
-    await runWithWorkspace(ws.id, async () => {
+    const wsId = ws.id;
+    await runWithWorkspace(wsId, async () => {
       const res = await avitoConfigPut(json({ avito: { clientId: "ws2-client", clientSecret: "ws2-secret", userId: "7654321" } }));
       expect(res.status).toBe(200);
       const view = (await (await avitoConfigGet(new Request("http://x/api/avito/config"))).json()) as { avito: { webhookUrl: string; clientSecretMask: string } };
-      expect(view.avito.webhookUrl).toContain(`/api/webhooks/avito/${ws.id}`);
+      expect(view.avito.webhookUrl).toContain(`/api/webhooks/avito/${wsId}`);
       expect(view.avito.clientSecretMask).not.toContain("ws2-secret");
       const tokensIssued = { n: 0 };
       vi.stubGlobal("fetch", routerFetch([tokenRoute(tokensIssued), chatRoute(), sendRoute()]));
-      const hook = await hookPost(avitoPost(messageEvent(), ws.id));
+      const hook = await hookPost(avitoPost(messageEvent(), wsId), wsId);
       expect(((await hook.json()) as { ok: boolean }).ok).toBe(true);
     });
     await vi.waitFor(async () => {
-      await runWithWorkspace(ws.id, async () => {
+      await runWithWorkspace(wsId, async () => {
         expect(await getServerStore().api.conversations.list()).toHaveLength(1);
       });
     }, { timeout: 3000, interval: 50 });
-    expect(await getServerStore().api.conversations.list()).toHaveLength(0);
-    expect(readCredentials().avito?.clientId).toBeUndefined();
+    expect(await runWithWorkspace("default", () => getServerStore().api.conversations.list())).toHaveLength(0);
+    expect(runWithWorkspace("default", () => readCredentials()).avito?.clientId).toBeUndefined();
   });
 });
 
@@ -336,7 +345,7 @@ describe("волна 5, шаг 21: контекст объявления и ме
     expect(avitoLargestImage([{ main: "https://img-small", width: 100, height: 100 }, { main: "https://img-big", width: 1280, height: 960 }])?.main).toBe("https://img-big");
     const outcome = await handleAvitoMessageInWorkspace(AVITO, parseAvitoPayload(messageEvent({ content: { text: "", image: [{ main: "https://img-small", width: 100, height: 100 }, { main: "https://img-big", width: 1280, height: 960 }] } }))!);
     expect(outcome.ingested).not.toBeNull();
-    const conv = (await getServerStore().api.conversations.list())[0]!;
+    const conv = (await avitoConversations())[0]!;
     expect(conv.messages[0]?.text).toBe("📷 [Фото без текста]");
     expect(conv.messages[0]?.attachments?.[0]?.mime).toBe("image/jpeg");
     expect(conv.messages[0]?.attachments?.[0]?.size).toBe(bytes.length);
@@ -360,7 +369,7 @@ describe("волна 5, шаг 21: контекст объявления и ме
     vi.stubGlobal("fetch", fetchImpl);
     const outcome = await handleAvitoMessageInWorkspace(AVITO, parseAvitoPayload(messageEvent({ content: { text: "", voice: { duration: 11 } } }))!);
     expect(outcome.ingested).not.toBeNull();
-    const conv = (await getServerStore().api.conversations.list())[0]!;
+    const conv = (await avitoConversations())[0]!;
     expect(conv.messages[0]?.text).toBe("🎤 [Голосовое]: А доставка бесплатная?");
     expect(fetchImpl.calls.some((u) => u.includes("getVoiceFiles"))).toBe(true);
     expect(fetchImpl.calls.some((u) => u.includes("stt.example/v1/audio/transcriptions"))).toBe(true);
@@ -373,7 +382,7 @@ describe("волна 5, шаг 21: контекст объявления и ме
     vi.stubGlobal("fetch", fetchImpl);
     const outcome = await handleAvitoMessageInWorkspace(AVITO, parseAvitoPayload(messageEvent({ content: { text: "", voice: { duration: 400, file_size: 6_000_000 } } }))!);
     expect(outcome.ingested).not.toBeNull();
-    const conv = (await getServerStore().api.conversations.list())[0]!;
+    const conv = (await avitoConversations())[0]!;
     expect(conv.messages[0]?.text).toContain("🎤 [Голосовое]: не распознано");
     expect(fetchImpl.calls.some((u) => u.includes("getVoiceFiles"))).toBe(false);
     expect(fetchImpl.calls.some((u) => u.includes("stt.example"))).toBe(false);
@@ -433,7 +442,7 @@ describe("волна 5, шаг 21: исходящие и CSAT", () => {
       vi.useRealTimers();
     }
     // Оценка через message_event невозможна в Авито: ставится через страницу /rate — дедуп 409
-    const scored = listCsatRequests().find((r) => r.channel === "avito" && r.conversationId === conversation.id);
+    const scored = avitoCsatRequests().find((r) => r.channel === "avito" && r.conversationId === conversation.id);
     expect(scored).toBeTruthy();
     await expect(resendAvito(conversation)).rejects.toMatchObject({ code: "rate_limit" });
   });
@@ -441,7 +450,7 @@ describe("волна 5, шаг 21: исходящие и CSAT", () => {
 
 /** Повторный запрос CSAT (обёртка для читаемости теста). */
 function resendAvito(conversation: Parameters<typeof import("@/lib/server/csat").resendConversationCsatRequest>[0], fetchImpl?: typeof fetch): ReturnType<typeof import("@/lib/server/csat").resendConversationCsatRequest> {
-  return import("@/lib/server/csat").then((m) => m.resendConversationCsatRequest(conversation, "https://aiws.example", { fetchImpl }));
+  return runWithWorkspace(avitoWorkspaceId, () => import("@/lib/server/csat").then((m) => m.resendConversationCsatRequest(conversation, "https://aiws.example", { fetchImpl })));
 }
 
 describe("волна 5, шаг 21: конфиг и подписка вебхука", () => {
@@ -472,8 +481,8 @@ describe("волна 5, шаг 21: конфиг и подписка вебхук
     const goodBody = (await good.json()) as { ok: boolean; detail: string; userId: string };
     expect(goodBody.ok).toBe(true);
     expect(goodBody.userId).toBe("7654321");
-    expect(readCredentials().avito?.userId).toBe("7654321");
-    expect(readCredentials().avito?.webhookEnabled).toBe(true);
+    expect(avitoCredentials().avito?.userId).toBe("7654321");
+    expect(avitoCredentials().avito?.webhookEnabled).toBe(true);
     // Ошибка подписки: ok:false с причиной, webhookEnabled не включается
     const badWebhook = routerFetch([
       tokenRoute(tokensIssued),
@@ -485,7 +494,7 @@ describe("волна 5, шаг 21: конфиг и подписка вебхук
     const failBody = (await fail.json()) as { ok: boolean; detail: string };
     expect(failBody.ok).toBe(false);
     expect(failBody.detail).toContain("вебхук не подписан");
-    expect(readCredentials().avito?.webhookEnabled).toBe(false);
-    expect(readCredentials().avito?.lastError).toContain("403");
+    expect(avitoCredentials().avito?.webhookEnabled).toBe(false);
+    expect(avitoCredentials().avito?.lastError).toContain("403");
   });
 });

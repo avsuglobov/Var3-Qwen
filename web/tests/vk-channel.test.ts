@@ -410,18 +410,19 @@ describe("волна 5, шаг 20: конфиг, проверка подключ
 
   it("изоляция workspaceId: вебхук и конфиг работают в контексте своего воркспейса, default не затронут", async () => {
     const ws = await createWorkspace("Компания ВК");
-    await runWithWorkspace(ws.id, async () => {
+    const wsId = ws.id;
+    await runWithWorkspace(wsId, async () => {
       const res = await vkConfigPut(json({ vk: { groupId: "999000111", accessToken: "ws2-token", confirmationCode: "ws2-confirm", secretKey: "ws2-secret" } }));
       expect(res.status).toBe(200);
       const view = (await (await vkConfigGet(new Request("http://x/api/vk/config"))).json()) as { vk: { webhookUrl: string } };
-      expect(view.vk.webhookUrl).toContain(`/api/webhooks/vk/${ws.id}`);
+      expect(view.vk.webhookUrl).toContain(`/api/webhooks/vk/${wsId}`);
       // Вебхук воркспейса: сообщение попадает в диалоги этого workspace
       vi.stubGlobal("fetch", routerFetch([{ match: /users\.get/, reply: () => Response.json({ response: [{ id: 100, first_name: "Игорь" }] }) }]));
-      const hook = await hookPost(vkPost(messageNew({}, "ws2-secret"), ws.id));
+      const hook = await hookPost(vkPost(messageNew({}, "ws2-secret"), wsId), wsId);
       expect(await hook.text()).toBe("ok");
     });
     await vi.waitFor(async () => {
-      await runWithWorkspace(ws.id, async () => {
+      await runWithWorkspace(wsId, async () => {
         expect(await getServerStore().api.conversations.list()).toHaveLength(1);
       });
     }, { timeout: 3000, interval: 50 });
@@ -429,8 +430,8 @@ describe("волна 5, шаг 20: конфиг, проверка подключ
     expect(await runWithWorkspace("default", () => getServerStore().api.conversations.list())).toHaveLength(0);
     expect(runWithWorkspace("default", () => readCredentials()).vk?.accessToken).toBeUndefined();
     // confirmation ws2 возвращает строку подтверждения ws2
-    await runWithWorkspace(ws.id, async () => {
-      const res = await hookPost(vkPost({ type: "confirmation", group_id: 999000111, secret: "ws2-secret" }, ws.id));
+    await runWithWorkspace(wsId, async () => {
+      const res = await hookPost(vkPost({ type: "confirmation", group_id: 999000111, secret: "ws2-secret" }, wsId), wsId);
       expect(await res.text()).toBe("ws2-confirm");
     });
   });
