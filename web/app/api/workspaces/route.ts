@@ -14,7 +14,7 @@ export async function GET(req: Request) {
     if (!ctx) {
       return Response.json({
         workspaces: [],
-        activeWorkspaceId: DEFAULT_WORKSPACE_ID,
+        activeWorkspaceId: null,
         defaultWorkspaceId: DEFAULT_WORKSPACE_ID
       });
     }
@@ -22,7 +22,7 @@ export async function GET(req: Request) {
     const list = await listRuntimeTenantWorkspaces(ctx.user.id);
     return Response.json({
       workspaces: list,
-      activeWorkspaceId: ctx.session.workspaceId ?? DEFAULT_WORKSPACE_ID,
+      activeWorkspaceId: ctx.session.workspaceId ?? null,
       defaultWorkspaceId: DEFAULT_WORKSPACE_ID
     });
   } catch (e) {
