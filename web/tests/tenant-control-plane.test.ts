@@ -118,7 +118,7 @@ describe("W-3.1 transactional Tenant control-plane services", () => {
       .mockResolvedValueOnce({ rows: [{ role: "tenant_admin", status: "active" }] })
       .mockResolvedValueOnce({ rows: [{ count: 1 }] });
     await expect(setTenantMembership({
-      actorUserId: "tenant-admin-1",
+      actorUserId: "operator-1",
       tenantId: "tenant-1",
       userId: "tenant-admin-1",
       role: "member",
