@@ -263,15 +263,15 @@ describe("волна 2, шаг 5: изоляция арендаторов и а�
     vi.mocked(aiReply).mockResolvedValueOnce({ text: "Ответ арендатора", source: "llm", provider: null, model: null, note: "" });
 
     // Демо-сид default-воркспейса тоже содержит лиды — считаем их до запроса.
-    const defaultSiteLeads = runWithoutWorkspace(() => getServerStore().api.leads.list()).filter((l) => l.channel === "site").length;
+    const defaultSiteLeads = (await runWithoutWorkspace(() => getServerStore().api.leads.list())).filter((l) => l.channel === "site").length;
     const res = await post(token, { sessionId: SESS, text: "вопрос" });
     expect(res.status).toBe(200);
     const wsConv = await runWithWorkspace(ws, async () => (await getServerStore().api.conversations.list()).find((c) => (c.externalId ?? "") === SESS));
     expect(wsConv?.contactName).toBe("Посетитель сайта");
     expect(wsConv?.messages[0]?.text).toBe("Привет арендатору!");
     // В default-пространстве тот же запрос ничего не оставил.
-    expect(runWithoutWorkspace(() => getServerStore().api.conversations.list()).some((c) => (c.externalId ?? "") === SESS)).toBe(false);
-    expect(runWithoutWorkspace(() => getServerStore().api.leads.list()).filter((l) => l.channel === "site")).toHaveLength(defaultSiteLeads);
+    expect((await runWithoutWorkspace(() => getServerStore().api.conversations.list())).some((c) => (c.externalId ?? "") === SESS)).toBe(false);
+    expect((await runWithoutWorkspace(() => getServerStore().api.leads.list())).filter((l) => l.channel === "site")).toHaveLength(defaultSiteLeads);
   });
 
   it("публичная страница и embed-скрипт существуют и ссылаются на токен", () => {
