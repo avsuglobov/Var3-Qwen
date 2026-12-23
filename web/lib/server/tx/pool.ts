@@ -42,8 +42,10 @@ export async function getTransactionPool(): Promise<TxPool> {
     const row = result.rows[0] ?? {};
     if (Object.values(row).some((value) => value === null || value === undefined)) {
       throw new Error("Transaction Core schema is incomplete; runtime remains unavailable");
+    }
     if (row.safe_login !== true || row.is_app_member !== true || row.session_user === "postgres") {
       throw new Error("Transaction Core pool must use a non-privileged LOGIN member of aiws_app; runtime remains unavailable");
+    }
     }
     }
   } finally {
