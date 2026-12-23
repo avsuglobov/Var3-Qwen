@@ -287,17 +287,13 @@ export async function migratePostgres(pool: Pool): Promise<void> {
 
     -- W-4.9 versioned SaaS commercial catalog. No catalog rows or plan values are seeded.
     CREATE TABLE IF NOT EXISTS saas_commercial_owner_approvals (
-      id UUID PRIMARY KEY,
-      action_type TEXT NOT NULL CHECK (action_type IN ('plan.publish', 'subscription.activate')),
-      target_id TEXT NOT NULL,
-      terms_sha256 CHAR(64) NOT NULL CHECK (terms_sha256 ~ '^[0-9a-f]{64} UNIQUE CHECK (length(btrim(approval_ref)) BETWEEN 1 AND 500),
-      approved_by TEXT NOT NULL,
-      identity_evidence_ref TEXT NOT NULL CHECK (length(btrim(identity_evidence_ref)) BETWEEN 1 AND 1000),
-      approved_at TIMESTAMPTZ NOT NULL,
-      issued_by TEXT NOT NULL,
-      issued_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-      expires_at TIMESTAMPTZ NOT NULL,
-      status TEXT NOT NULL DEFAULT 'issued' CHECK (status IN ('issued', 'consumed', 'revoked')),
+      id UUID PRIMARY KEY, action_type TEXT NOT NULL CHECK (action_type IN ('plan.publish', 'subscription.activate')),
+      target_id TEXT NOT NULL, terms_sha256 CHAR(64) NOT NULL CHECK (terms_sha256 ~ '^[0-9a-f]{64}$'),
+      terms_snapshot JSONB NOT NULL CHECK (jsonb_typeof(terms_snapshot) = 'object'),
+      approval_ref TEXT NOT NULL UNIQUE CHECK (length(btrim(approval_ref)) BETWEEN 1 AND 500),
+      approved_by TEXT NOT NULL, identity_evidence_ref TEXT NOT NULL CHECK (length(btrim(identity_evidence_ref)) BETWEEN 1 AND 1000),
+      approved_at TIMESTAMPTZ NOT NULL, issued_by TEXT NOT NULL, issued_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      expires_at TIMESTAMPTZ NOT NULL, status TEXT NOT NULL DEFAULT 'issued' CHECK (status IN ('issued', 'consumed', 'revoked')),
       consumed_by TEXT, consumed_at TIMESTAMPTZ, revoked_by TEXT, revoked_at TIMESTAMPTZ,
       CHECK (expires_at > approved_at), CHECK (issued_by <> approved_by),
       CHECK (
@@ -307,10 +303,7 @@ export async function migratePostgres(pool: Pool): Promise<void> {
       ),
       UNIQUE (id, action_type, target_id, terms_sha256)
     );
-    ALTER TABLE saas_commercial_owner_approvals ADD COLUMN IF NOT EXISTS terms_snapshot JSONB NOT NULL DEFAULT '{}'::jsonb;
-    ALTER TABLE saas_commercial_owner_approvals ALTER COLUMN terms_snapshot DROP DEFAULT;
-    CREATE INDEX IF NOT EXISTS saas_commercial_owner_approvals_target_idx
-      ON saas_commercial_owner_approvals (action_type, target_id, status, expires_at);
+    CREATE INDEX IF NOT EXISTS saas_commercial_owner_approvals_target_idx ON saas_commercial_owner_approvals (action_type, target_id, status, expires_at);
     CREATE OR REPLACE FUNCTION saas_guard_commercial_owner_approval()
     RETURNS trigger LANGUAGE plpgsql AS $w4_owner_approval_guard$
     BEGIN
@@ -318,9 +311,7 @@ export async function migratePostgres(pool: Pool): Promise<void> {
         IF NEW.status <> 'issued' OR NEW.consumed_by IS NOT NULL OR NEW.consumed_at IS NOT NULL
            OR NEW.revoked_by IS NOT NULL OR NEW.revoked_at IS NOT NULL
            OR NOT EXISTS (SELECT 1 FROM saas_platform_operator_grants g WHERE g.user_id = NEW.issued_by AND g.status = 'active')
-        THEN
-          RAISE EXCEPTION 'commercial owner approval issuance requires an active Platform Operator and a fresh issued record' USING ERRCODE = '42501';
-        END IF;
+        THEN RAISE EXCEPTION 'commercial owner approval issuance requires an active Platform Operator and a fresh issued record' USING ERRCODE = '42501'; END IF;
         RETURN NEW;
       END IF;
       IF TG_OP = 'DELETE' THEN RAISE EXCEPTION 'commercial owner approval evidence is retained' USING ERRCODE = '55000'; END IF;
@@ -418,9 +409,7 @@ export async function migratePostgres(pool: Pool): Promise<void> {
         RETURN OLD;
       END IF;
       IF OLD.status = 'draft' THEN
-        IF NEW.status NOT IN ('draft', 'published') THEN
-          RAISE EXCEPTION 'invalid plan version transition' USING ERRCODE = '55000';
-        END IF;
+        IF NEW.status NOT IN ('draft', 'published') THEN RAISE EXCEPTION 'invalid plan version transition' USING ERRCODE = '55000'; END IF;
         IF NEW.status = 'published' AND NOT EXISTS (
           SELECT 1 FROM saas_commercial_owner_approvals a
            WHERE a.id = NEW.owner_approval_evidence_id AND a.action_type = 'plan.publish'
@@ -530,290 +519,6 @@ export async function migratePostgres(pool: Pool): Promise<void> {
                'periodStart', to_char(NEW.period_start AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
                'periodEnd', to_char(NEW.period_end AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
              )
-        ) THEN RAISE EXCEPTION 'active subscription requires matching consumed owner approval evidence' USING ERRCODE = '55000'; END IF;
-        RETURN NEW;
-      END IF;
-      IF ROW(NEW.activation_approval_ref, NEW.activation_approval_evidence_id, NEW.activation_actor_user_id, NEW.activation_approved_by, NEW.activation_approved_at)
-         IS DISTINCT FROM
-         ROW(OLD.activation_approval_ref, OLD.activation_approval_evidence_id, OLD.activation_actor_user_id, OLD.activation_approved_by, OLD.activation_approved_at)
-      THEN
-        RAISE EXCEPTION 'subscription approval evidence is immutable' USING ERRCODE = '55000';
-      END IF;
-      IF NEW.status = OLD.status THEN
-        RETURN NEW;
-      END IF;
-      IF (OLD.status = 'pending_activation' AND NEW.status = 'cancelled')
-         OR (OLD.status = 'active' AND NEW.status IN ('pending_change', 'cancelled'))
-         OR (OLD.status = 'pending_change' AND NEW.status IN ('active', 'cancelled'))
-      THEN
-        RETURN NEW;
-      END IF;
-      RAISE EXCEPTION 'invalid subscription status transition' USING ERRCODE = '55000';
-    END;
-    $w4_subscription_guard$;
-    DROP TRIGGER IF EXISTS saas_subscription_immutable ON saas_tenant_subscriptions;
-    CREATE TRIGGER saas_subscription_immutable
-      BEFORE INSERT OR UPDATE OR DELETE ON saas_tenant_subscriptions
-      FOR EACH ROW EXECUTE FUNCTION saas_guard_subscription_mutation();
-
-    CREATE TABLE IF NOT EXISTS pg_schema_meta (
-      key    TEXT PRIMARY KEY,
-      value  TEXT NOT NULL
-    );
-    `);
-
-    // Выполняется на том же соединении и в той же транзакции, что и DDL.
-    await ensureWorkspaceRow(client, "default");
-    await client.query(
-      "INSERT INTO pg_schema_meta (key, value) VALUES ('version', $1) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
-      [String(PG_SCHEMA_VERSION)]
-    );
-    await client.query("COMMIT");
-    transactionStarted = false;
-  } catch (error) {
-    if (transactionStarted) {
-      try {
-        await client.query("ROLLBACK");
-      } catch {
-        // Сохраняем исходную ошибку миграции; соединение всё равно будет освобождено.
-      }
-    }
-    throw error;
-  } finally {
-    client.release();
-  }
-}
-),
-      terms_snapshot JSONB NOT NULL CHECK (jsonb_typeof(terms_snapshot) = 'object'),
-      approval_ref TEXT NOT NULL UNIQUE CHECK (length(btrim(approval_ref)) BETWEEN 1 AND 500),
-      approved_by TEXT NOT NULL,
-      identity_evidence_ref TEXT NOT NULL CHECK (length(btrim(identity_evidence_ref)) BETWEEN 1 AND 1000),
-      approved_at TIMESTAMPTZ NOT NULL,
-      issued_by TEXT NOT NULL,
-      issued_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-      expires_at TIMESTAMPTZ NOT NULL,
-      status TEXT NOT NULL DEFAULT 'issued' CHECK (status IN ('issued', 'consumed', 'revoked')),
-      consumed_by TEXT, consumed_at TIMESTAMPTZ, revoked_by TEXT, revoked_at TIMESTAMPTZ,
-      CHECK (expires_at > approved_at), CHECK (issued_by <> approved_by),
-      CHECK (
-        (status = 'issued' AND consumed_by IS NULL AND consumed_at IS NULL AND revoked_by IS NULL AND revoked_at IS NULL)
-        OR (status = 'consumed' AND consumed_by IS NOT NULL AND consumed_at IS NOT NULL AND revoked_by IS NULL AND revoked_at IS NULL AND consumed_by <> approved_by AND consumed_by <> issued_by)
-        OR (status = 'revoked' AND consumed_by IS NULL AND consumed_at IS NULL AND revoked_by IS NOT NULL AND revoked_at IS NOT NULL)
-      ),
-      UNIQUE (id, action_type, target_id, terms_sha256)
-    );
-    CREATE INDEX IF NOT EXISTS saas_commercial_owner_approvals_target_idx
-      ON saas_commercial_owner_approvals (action_type, target_id, status, expires_at);
-    CREATE OR REPLACE FUNCTION saas_guard_commercial_owner_approval()
-    RETURNS trigger LANGUAGE plpgsql AS $w4_owner_approval_guard$
-    BEGIN
-      IF TG_OP = 'INSERT' THEN
-        IF NEW.status <> 'issued' OR NEW.consumed_by IS NOT NULL OR NEW.consumed_at IS NOT NULL
-           OR NEW.revoked_by IS NOT NULL OR NEW.revoked_at IS NOT NULL
-           OR NOT EXISTS (SELECT 1 FROM saas_platform_operator_grants g WHERE g.user_id = NEW.issued_by AND g.status = 'active')
-        THEN
-          RAISE EXCEPTION 'commercial owner approval issuance requires an active Platform Operator and a fresh issued record' USING ERRCODE = '42501';
-        END IF;
-        RETURN NEW;
-      END IF;
-      IF TG_OP = 'DELETE' THEN RAISE EXCEPTION 'commercial owner approval evidence is retained' USING ERRCODE = '55000'; END IF;
-      IF ROW(NEW.id, NEW.action_type, NEW.target_id, NEW.terms_sha256, NEW.approval_ref,
-             NEW.approved_by, NEW.identity_evidence_ref, NEW.approved_at, NEW.issued_by, NEW.issued_at, NEW.expires_at)
-         IS DISTINCT FROM
-         ROW(OLD.id, OLD.action_type, OLD.target_id, OLD.terms_sha256, OLD.approval_ref,
-             OLD.approved_by, OLD.identity_evidence_ref, OLD.approved_at, OLD.issued_by, OLD.issued_at, OLD.expires_at)
-      THEN RAISE EXCEPTION 'commercial owner approval evidence is immutable' USING ERRCODE = '55000'; END IF;
-      IF OLD.status <> 'issued' OR NEW.status NOT IN ('consumed', 'revoked') THEN
-        RAISE EXCEPTION 'commercial owner approval permits only one-way consumption or revocation' USING ERRCODE = '55000';
-      END IF;
-      RETURN NEW;
-    END;
-    $w4_owner_approval_guard$;
-    DROP TRIGGER IF EXISTS saas_commercial_owner_approval_guard ON saas_commercial_owner_approvals;
-    CREATE TRIGGER saas_commercial_owner_approval_guard BEFORE INSERT OR UPDATE OR DELETE ON saas_commercial_owner_approvals
-      FOR EACH ROW EXECUTE FUNCTION saas_guard_commercial_owner_approval();
-
-    CREATE TABLE IF NOT EXISTS saas_plan_catalog (
-      id UUID PRIMARY KEY,
-      code TEXT NOT NULL UNIQUE CHECK (code ~ '^[a-z][a-z0-9_-]{1,63}$'),
-      name TEXT NOT NULL CHECK (length(btrim(name)) BETWEEN 1 AND 120),
-      created_at TIMESTAMPTZ NOT NULL DEFAULT now()
-    );
-
-    CREATE TABLE IF NOT EXISTS saas_plan_versions (
-      id UUID PRIMARY KEY,
-      plan_id UUID NOT NULL REFERENCES saas_plan_catalog(id) ON DELETE RESTRICT,
-      version INTEGER NOT NULL CHECK (version > 0),
-      status TEXT NOT NULL CHECK (status IN ('draft', 'published', 'retired')),
-      currency CHAR(3),
-      amount_minor BIGINT CHECK (amount_minor IS NULL OR amount_minor >= 0),
-      billing_interval TEXT CHECK (billing_interval IS NULL OR billing_interval IN ('month', 'year')),
-      entitlements JSONB NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(entitlements) = 'object'),
-      owner_approval_ref TEXT,
-      owner_approval_evidence_id UUID REFERENCES saas_commercial_owner_approvals(id) ON DELETE RESTRICT,
-      owner_approved_by TEXT,
-      published_by TEXT,
-      owner_approved_at TIMESTAMPTZ,
-      published_at TIMESTAMPTZ,
-      retired_at TIMESTAMPTZ,
-      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-      updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-      UNIQUE (plan_id, version),
-      CHECK (
-        status <> 'published'
-        OR (
-          currency IS NOT NULL
-          AND currency ~ '^[A-Z]{3}$'
-          AND amount_minor IS NOT NULL
-          AND billing_interval IS NOT NULL
-          AND billing_interval IN ('month', 'year')
-          AND owner_approval_ref IS NOT NULL
-          AND owner_approval_evidence_id IS NOT NULL
-          AND length(btrim(owner_approval_ref)) > 0
-          AND owner_approved_by IS NOT NULL
-          AND length(btrim(owner_approved_by)) > 0
-          AND published_by IS NOT NULL
-          AND length(btrim(published_by)) > 0
-          AND owner_approved_by <> published_by
-          AND owner_approved_at IS NOT NULL
-          AND published_at IS NOT NULL
-          AND entitlements ?& ARRAY['ai.period_tokens','workspaces.max','users.active.max','leads.max','integrations.max']
-          AND jsonb_typeof(entitlements->'ai.period_tokens') = 'number'
-          AND (entitlements->>'ai.period_tokens') ~ '^[0-9]+$'
-          AND jsonb_typeof(entitlements->'workspaces.max') = 'number'
-          AND (entitlements->>'workspaces.max') ~ '^[0-9]+$'
-          AND jsonb_typeof(entitlements->'users.active.max') = 'number'
-          AND (entitlements->>'users.active.max') ~ '^[0-9]+$'
-          AND jsonb_typeof(entitlements->'leads.max') = 'number'
-          AND (entitlements->>'leads.max') ~ '^[0-9]+$'
-          AND jsonb_typeof(entitlements->'integrations.max') = 'number'
-          AND (entitlements->>'integrations.max') ~ '^[0-9]+$'
-          AND (entitlements->>'ai.period_tokens')::numeric <= 9007199254740991
-          AND (entitlements->>'workspaces.max')::numeric <= 9007199254740991
-          AND (entitlements->>'users.active.max')::numeric <= 9007199254740991
-          AND (entitlements->>'leads.max')::numeric <= 9007199254740991
-          AND (entitlements->>'integrations.max')::numeric <= 9007199254740991
-        )
-      ),
-      CHECK (status <> 'retired' OR retired_at IS NOT NULL)
-    );
-    ALTER TABLE saas_plan_versions ADD COLUMN IF NOT EXISTS owner_approval_evidence_id UUID REFERENCES saas_commercial_owner_approvals(id) ON DELETE RESTRICT;
-    CREATE INDEX IF NOT EXISTS saas_plan_versions_status_idx
-      ON saas_plan_versions (plan_id, status, version DESC);
-
-    CREATE OR REPLACE FUNCTION saas_guard_plan_version_mutation()
-    RETURNS trigger LANGUAGE plpgsql AS $w4_plan_guard$
-    BEGIN
-      IF TG_OP = 'DELETE' AND OLD.status <> 'draft' THEN
-        RAISE EXCEPTION 'published and retired plan versions cannot be deleted' USING ERRCODE = '55000';
-      END IF;
-      IF TG_OP = 'DELETE' THEN
-        RETURN OLD;
-      END IF;
-      IF OLD.status = 'draft' THEN
-        IF NEW.status NOT IN ('draft', 'published') THEN
-          RAISE EXCEPTION 'invalid plan version transition' USING ERRCODE = '55000';
-        END IF;
-        IF NEW.status = 'published' AND NOT EXISTS (
-          SELECT 1 FROM saas_commercial_owner_approvals a
-           WHERE a.id = NEW.owner_approval_evidence_id AND a.action_type = 'plan.publish'
-             AND a.target_id = NEW.id::text AND a.status = 'consumed'
-             AND a.consumed_by = NEW.published_by AND a.approved_by = NEW.owner_approved_by
-             AND a.approval_ref = NEW.owner_approval_ref AND a.approved_at = NEW.owner_approved_at
-        ) THEN RAISE EXCEPTION 'published plan requires matching consumed owner approval evidence' USING ERRCODE = '55000'; END IF;
-        RETURN NEW;
-      END IF;
-      IF OLD.status = 'published'
-         AND NEW.status = 'retired'
-         AND NEW.retired_at IS NOT NULL
-         AND ROW(NEW.id, NEW.plan_id, NEW.version, NEW.currency, NEW.amount_minor,
-                 NEW.billing_interval, NEW.entitlements, NEW.owner_approval_ref, NEW.owner_approval_evidence_id,
-                 NEW.owner_approved_by, NEW.published_by, NEW.owner_approved_at, NEW.published_at, NEW.created_at)
-             IS NOT DISTINCT FROM
-             ROW(OLD.id, OLD.plan_id, OLD.version, OLD.currency, OLD.amount_minor,
-                 OLD.billing_interval, OLD.entitlements, OLD.owner_approval_ref, OLD.owner_approval_evidence_id,
-                 OLD.owner_approved_by, OLD.published_by, OLD.owner_approved_at, OLD.published_at, OLD.created_at)
-      THEN
-        RETURN NEW;
-      END IF;
-      RAISE EXCEPTION 'published and retired plan versions are immutable' USING ERRCODE = '55000';
-    END;
-    $w4_plan_guard$;
-    DROP TRIGGER IF EXISTS saas_plan_version_immutable ON saas_plan_versions;
-    CREATE TRIGGER saas_plan_version_immutable
-      BEFORE UPDATE OR DELETE ON saas_plan_versions
-      FOR EACH ROW EXECUTE FUNCTION saas_guard_plan_version_mutation();
-
-    CREATE TABLE IF NOT EXISTS saas_tenant_subscriptions (
-      id UUID PRIMARY KEY,
-      tenant_id UUID NOT NULL REFERENCES saas_tenants(id) ON DELETE RESTRICT,
-      plan_version_id UUID NOT NULL REFERENCES saas_plan_versions(id) ON DELETE RESTRICT,
-      status TEXT NOT NULL CHECK (status IN ('pending_activation', 'active', 'pending_change', 'cancelled')),
-      period_start TIMESTAMPTZ NOT NULL,
-      period_end TIMESTAMPTZ NOT NULL CHECK (period_end > period_start),
-      idempotency_key TEXT NOT NULL CHECK (length(idempotency_key) BETWEEN 1 AND 160),
-      created_by TEXT NOT NULL,
-      activation_approval_ref TEXT,
-      activation_approval_evidence_id UUID REFERENCES saas_commercial_owner_approvals(id) ON DELETE RESTRICT,
-      activation_actor_user_id TEXT,
-      activation_approved_by TEXT,
-      activation_approved_at TIMESTAMPTZ,
-      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-      updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-      UNIQUE (tenant_id, idempotency_key),
-      CHECK (status <> 'active' OR (
-        activation_approval_ref IS NOT NULL AND activation_approval_evidence_id IS NOT NULL AND length(btrim(activation_approval_ref)) > 0
-        AND activation_actor_user_id IS NOT NULL AND length(btrim(activation_actor_user_id)) > 0
-        AND activation_approved_by IS NOT NULL AND length(btrim(activation_approved_by)) > 0
-        AND activation_approved_at IS NOT NULL AND activation_approved_by <> activation_actor_user_id
-      ))
-    );
-    ALTER TABLE saas_tenant_subscriptions ADD COLUMN IF NOT EXISTS activation_approval_evidence_id UUID REFERENCES saas_commercial_owner_approvals(id) ON DELETE RESTRICT;
-    CREATE UNIQUE INDEX IF NOT EXISTS saas_tenant_subscriptions_one_current_idx
-      ON saas_tenant_subscriptions (tenant_id)
-      WHERE status IN ('pending_activation', 'active', 'pending_change');
-    CREATE INDEX IF NOT EXISTS saas_tenant_subscriptions_tenant_time_idx
-      ON saas_tenant_subscriptions (tenant_id, created_at DESC);
-
-    CREATE OR REPLACE FUNCTION saas_guard_subscription_mutation()
-    RETURNS trigger LANGUAGE plpgsql AS $w4_subscription_guard$
-    BEGIN
-      IF TG_OP = 'DELETE' THEN
-        RAISE EXCEPTION 'subscription records are retained' USING ERRCODE = '55000';
-      END IF;
-      IF TG_OP = 'INSERT' THEN
-        IF NEW.status <> 'pending_activation'
-           OR NEW.activation_approval_ref IS NOT NULL
-           OR NEW.activation_approval_evidence_id IS NOT NULL
-           OR NEW.activation_actor_user_id IS NOT NULL
-           OR NEW.activation_approved_by IS NOT NULL
-           OR NEW.activation_approved_at IS NOT NULL
-        THEN
-          RAISE EXCEPTION 'subscriptions must be created pending commercial approval' USING ERRCODE = '55000';
-        END IF;
-        RETURN NEW;
-      END IF;
-      IF ROW(NEW.id, NEW.tenant_id, NEW.plan_version_id, NEW.period_start,
-             NEW.period_end, NEW.idempotency_key, NEW.created_by, NEW.created_at)
-         IS DISTINCT FROM
-         ROW(OLD.id, OLD.tenant_id, OLD.plan_version_id, OLD.period_start,
-             OLD.period_end, OLD.idempotency_key, OLD.created_by, OLD.created_at)
-      THEN
-        RAISE EXCEPTION 'subscription identity and commercial terms are immutable' USING ERRCODE = '55000';
-      END IF;
-      IF OLD.status = 'pending_activation' AND NEW.status = 'active' THEN
-        IF NEW.activation_approval_ref IS NULL OR length(btrim(NEW.activation_approval_ref)) = 0
-           OR NEW.activation_approval_evidence_id IS NULL
-           OR NEW.activation_actor_user_id IS NULL OR length(btrim(NEW.activation_actor_user_id)) = 0
-           OR NEW.activation_approved_by IS NULL OR length(btrim(NEW.activation_approved_by)) = 0
-           OR NEW.activation_approved_at IS NULL OR NEW.activation_approved_by = NEW.activation_actor_user_id
-        THEN RAISE EXCEPTION 'active subscription requires separate owner approval evidence' USING ERRCODE = '55000'; END IF;
-        IF NOT EXISTS (
-          SELECT 1 FROM saas_commercial_owner_approvals a
-           WHERE a.id = NEW.activation_approval_evidence_id AND a.action_type = 'subscription.activate'
-             AND a.target_id = NEW.id::text AND a.status = 'consumed'
-             AND a.consumed_by = NEW.activation_actor_user_id AND a.approved_by = NEW.activation_approved_by
-             AND a.approval_ref = NEW.activation_approval_ref AND a.approved_at = NEW.activation_approved_at
         ) THEN RAISE EXCEPTION 'active subscription requires matching consumed owner approval evidence' USING ERRCODE = '55000'; END IF;
         RETURN NEW;
       END IF;
