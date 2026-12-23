@@ -30,8 +30,7 @@ function commercialStore(): TransactionalStore {
 }
 async function readyCommercialStore(): Promise<TransactionalStore> {
   const store = commercialStore();
-  const driver = getServerStore().driver as typeof getServerStore extends never ? never : typeof getServerStore extends () => infer S ? S : never;
-  const readiness = driver as unknown as { whenReady?: () => Promise<void> };
+  const readiness = getServerStore().driver as unknown as { whenReady?: () => Promise<void> };
   if (typeof readiness.whenReady === "function") await readiness.whenReady();
   return store;
 }
