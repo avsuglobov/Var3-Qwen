@@ -185,7 +185,7 @@ tags: [var3-qwen, github, pull-requests]
 
 ## Сверка 15:18 UTC
 
-Новых PR, merge или закрытий после предыдущего среза не обнаружено; изменился HEAD PR #123. Всего: 125 PR — 13 open (12 Draft, 1 ready), 109 merged, 3 closed-unmerged. Полная пагинация PR: page 1 = 100, page 2 = 25, page 3 = 0.
+Исторический срез на 2026-12-22: 125 PR — 13 open, 109 merged, 3 closed-unmerged. Последующая актуализация 2026-12-23: 128 PR, 1 open Draft (#127), 114 merged, 13 closed-unmerged.
 
 
 **Граница актуальности compare:** текущие таблицы сравнения измерены относительно `main@d15d4d1` до owner-doc refresh commit `264af713`; после этого main получил один owner-docs commit, поэтому current behind для общих ancestor на +1 выше, ahead не меняется. Статусы PR и HEAD проверены отдельно.
