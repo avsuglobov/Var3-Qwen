@@ -272,9 +272,9 @@ export async function publishPlanVersion(input: {
     await client.query(
       `UPDATE saas_plan_versions
           SET status = 'published', owner_approval_ref = $2, owner_approved_by = $3,
-              owner_approved_at = $4, published_at = now(), updated_at = now()
+              published_by = $4, owner_approved_at = $5, published_at = now(), updated_at = now()
         WHERE id = $1 AND status = 'draft'`,
-      [planVersionId, reference, approvedBy, approvedAt.toISOString()]
+      [planVersionId, reference, approvedBy, actorUserId, approvedAt.toISOString()]
     );
     await audit(client, actorUserId, null, "saas.plan_version.published", "plan_version", planVersionId, {
       ownerApprovalReference: reference, ownerApprovedBy: approvedBy
