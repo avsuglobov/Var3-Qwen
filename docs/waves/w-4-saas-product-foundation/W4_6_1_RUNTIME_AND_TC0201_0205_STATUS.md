@@ -30,7 +30,7 @@ This is not yet a production-ready or route-enabled cutover:
 
 - `app.fn_actor_establish` canonical construction is byte-order compatible with the TypeScript issuer. The database function additionally validates expiry against the database key row, actor status in `app.users`, nonce uniqueness, and records the backend-bound session. The application issuer uses the in-memory keyring; the corresponding `app.actor_context_keys` row must be provisioned through an approved secure channel before runtime can work.
 - TC-0102/0103 define target identity tables under schema `app`; the current W-3 application authorization and legacy storage are separate application paths. The TC migration package is not run by `createPostgresDriverSingleton`. No automatic bridge from W-3 session identity to target `app.users`/membership rows is assumed.
-- The current `app.audit_events.entity_id` column is UUID. The TM audit helper therefore requires UUID-compatible entity identifiers; callers must not pass arbitrary business strings.
+- The current `app.audit_events.entity_id` column is UUID. The TM audit helper now rejects non-UUID entity identifiers and actions outside the database 1..128 character bound; callers must not pass arbitrary business strings.
 - TC-0201 mapping remains owner-gated; the validator now rejects both `default` and `default-workspace` as approved Workspace identifiers and requires timezone-aware ISO-8601 subscription periods.
 
 ## Explicit non-actions
