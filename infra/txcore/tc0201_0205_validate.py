@@ -102,7 +102,8 @@ def validate(folder):
             raise ValueError(f"tc0205_subscription_seed.csv:{line}: unknown Tenant or plan version")
         if group in seeded or not row["owner_decision_ref"].strip():
             raise ValueError(f"tc0205_subscription_seed.csv:{line}: duplicate seed or missing owner decision")
-        start = datetime.fromisoformat(row["period_start"].replace("Z", "+00:00"))
+        try:
+            start = datetime.fromisoformat(row["period_start"].replace("Z", "+00:00"))
             end = datetime.fromisoformat(row["period_end"].replace("Z", "+00:00"))
         except ValueError as error:
             raise ValueError(f"tc0205_subscription_seed.csv:{line}: invalid ISO-8601 period") from error
