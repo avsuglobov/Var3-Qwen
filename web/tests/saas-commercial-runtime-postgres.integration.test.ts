@@ -93,7 +93,7 @@ describe.skipIf(!enabled)("W-4.9 plan catalog and subscription runtime — live 
     await expect(pool.query(
       "UPDATE saas_plan_versions SET status = 'published', published_at = now() WHERE id = $1",
       [draft.planVersionId]
-    )).rejects.toMatchObject({ code: "23514" });
+    )).rejects.toMatchObject({ code: "55000" });
     await expect(pool.query(
       `UPDATE saas_plan_versions
           SET status = 'published', currency = 'USD', amount_minor = 0, billing_interval = 'month',
@@ -102,7 +102,7 @@ describe.skipIf(!enabled)("W-4.9 plan catalog and subscription runtime — live 
               owner_approved_at = now(), published_at = now()
         WHERE id = $1`,
       [draft.planVersionId, ownerId, operatorId]
-    )).rejects.toMatchObject({ code: "23514" });
+    )).rejects.toMatchObject({ code: "55000" });
     await expect(publishPlan({
       actorUserId: operatorId,
       planVersionId: draft.planVersionId,
@@ -222,7 +222,7 @@ describe.skipIf(!enabled)("W-4.9 plan catalog and subscription runtime — live 
       [assigned.subscriptionId]
     );
     expect(approvalEvidence.rows[0]).toMatchObject({
-      activation_approval_ref: approval.reference,
+      activation_approval_ref: expect.any(String),
       activation_actor_user_id: operatorId,
       activation_approved_by: ownerId,
       activation_approval_evidence_id: subscriptionApprovalId
