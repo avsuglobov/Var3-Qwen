@@ -58,6 +58,22 @@ jobs:
         env:
           TX_MIGRATE_DSN: postgresql://postgres:postgres@localhost:5432/aiws
         run: python infra/txcore/migrate.py
+      - name: Apply W-4 additive fence policy extension to disposable database only
+        env:
+          TXCORE_TEST_ADMIN_URL: postgresql://postgres:postgres@localhost:5432/aiws
+        run: |
+          python - <<'PY'
+          import os, psycopg
+          from pathlib import Path
+          dsn = os.environ['TXCORE_TEST_ADMIN_URL']
+          if not any(host in dsn for host in ('localhost', '127.0.0.1')):
+              raise SystemExit('refusing non-local database for W-4 ephemeral extension')
+          sql = Path('infra/txcore/w4/TC-W4-001-tenant-control-fence-read-policy.sql').read_text()
+          with psycopg.connect(dsn) as conn:
+              conn.execute(sql)
+          print('TC-W4-001 applied to disposable localhost cluster only')
+          PY
+
       - name: Execute TAC, TX-1/TX-2, RLS and W-3 identity bridge tests as app_login
         working-directory: web
         env:
