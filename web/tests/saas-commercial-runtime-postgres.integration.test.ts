@@ -19,6 +19,10 @@ async function issueApproval(input: {
   terms: Record<string, unknown>; approvedBy: string; issuedBy: string; approvalRef: string;
 }): Promise<string> {
   const id = randomUUID();
+  await input.pool.query(
+    "INSERT INTO saas_platform_operator_grants (user_id, status, granted_by) VALUES ($1, 'active', 'w4-test-fixture') ON CONFLICT (user_id) DO NOTHING",
+    [input.issuedBy]
+  );
   const digest = createHash("sha256").update(canonicalJson({
     actionType: input.actionType, targetId: input.targetId, terms: input.terms
   })).digest("hex");
@@ -299,6 +303,16 @@ describe.skipIf(!enabled)("W-4.9 plan catalog and subscription runtime — live 
       "saas.subscription.cancelled",
       "saas.subscription.pending_activation"
     ]);
+  });
+
+  it("denies owner-approval evidence issuance without an active Platform Operator grant", async () => {
+    await expect(pool.query(
+      `INSERT INTO saas_commercial_owner_approvals
+         (id, action_type, target_id, terms_sha256, approval_ref, approved_by, identity_evidence_ref,
+          approved_at, issued_by, expires_at)
+       VALUES ($1, 'plan.publish', $2, repeat('a', 64), $3, $4, 'unverified', now(), $5, now() + interval '1 hour')`,
+      [randomUUID(), randomUUID(), "no-grant-" + randomUUID(), "owner-" + randomUUID(), "ungranted-issuer-" + randomUUID()]
+    )).rejects.toMatchObject({ code: "42501" });
   });
 
   it("denies entitlement lookup without an active Tenant subscription", async () => {

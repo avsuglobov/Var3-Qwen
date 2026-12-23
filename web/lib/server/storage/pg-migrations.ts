@@ -313,6 +313,15 @@ export async function migratePostgres(pool: Pool): Promise<void> {
     CREATE OR REPLACE FUNCTION saas_guard_commercial_owner_approval()
     RETURNS trigger LANGUAGE plpgsql AS $w4_owner_approval_guard$
     BEGIN
+      IF TG_OP = 'INSERT' THEN
+        IF NEW.status <> 'issued' OR NEW.consumed_by IS NOT NULL OR NEW.consumed_at IS NOT NULL
+           OR NEW.revoked_by IS NOT NULL OR NEW.revoked_at IS NOT NULL
+           OR NOT EXISTS (SELECT 1 FROM saas_platform_operator_grants g WHERE g.user_id = NEW.issued_by AND g.status = 'active')
+        THEN
+          RAISE EXCEPTION 'commercial owner approval issuance requires an active Platform Operator and a fresh issued record' USING ERRCODE = '42501';
+        END IF;
+        RETURN NEW;
+      END IF;
       IF TG_OP = 'DELETE' THEN RAISE EXCEPTION 'commercial owner approval evidence is retained' USING ERRCODE = '55000'; END IF;
       IF ROW(NEW.id, NEW.action_type, NEW.target_id, NEW.terms_sha256, NEW.approval_ref,
              NEW.approved_by, NEW.identity_evidence_ref, NEW.approved_at, NEW.issued_by, NEW.issued_at, NEW.expires_at)
@@ -327,7 +336,7 @@ export async function migratePostgres(pool: Pool): Promise<void> {
     END;
     $w4_owner_approval_guard$;
     DROP TRIGGER IF EXISTS saas_commercial_owner_approval_guard ON saas_commercial_owner_approvals;
-    CREATE TRIGGER saas_commercial_owner_approval_guard BEFORE UPDATE OR DELETE ON saas_commercial_owner_approvals
+    CREATE TRIGGER saas_commercial_owner_approval_guard BEFORE INSERT OR UPDATE OR DELETE ON saas_commercial_owner_approvals
       FOR EACH ROW EXECUTE FUNCTION saas_guard_commercial_owner_approval();
 
     CREATE TABLE IF NOT EXISTS saas_plan_catalog (
