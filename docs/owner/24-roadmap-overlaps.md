@@ -180,7 +180,7 @@ flowchart TD
 ```mermaid
 graph TD
   M["main d15d4d1"] --> C["Code baseline PR #121 / 3f4d61f"]
-  C --> T["W-3.1 / PR #123 b7a5938 · Draft"]
+  C --> T["W-3.1 / PR #123 · merged"]
   P["PR #122 SaaS foundation · Draft"] -. "membership/context overlap; target diverged 14/27" .-> T
   T --> G["PG16/17 live suite PASS"]
   T --> O["OAD-01 owner mapping pending"]
