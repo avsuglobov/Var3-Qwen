@@ -288,34 +288,7 @@ export async function migratePostgres(pool: Pool): Promise<void> {
     -- W-4.9 versioned SaaS commercial catalog. No catalog rows or plan values are seeded.
     CREATE TABLE IF NOT EXISTS saas_plan_catalog (
       id UUID PRIMARY KEY,
-      code TEXT NOT NULL UNIQUE CHECK (code ~ '^[a-z][a-z0-9_-]{1,63}
-      key    TEXT PRIMARY KEY,
-      value  TEXT NOT NULL
-    );
-    `);
-
-    // Выполняется на том же соединении и в той же транзакции, что и DDL.
-    await ensureWorkspaceRow(client, "default");
-    await client.query(
-      "INSERT INTO pg_schema_meta (key, value) VALUES ('version', $1) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
-      [String(PG_SCHEMA_VERSION)]
-    );
-    await client.query("COMMIT");
-    transactionStarted = false;
-  } catch (error) {
-    if (transactionStarted) {
-      try {
-        await client.query("ROLLBACK");
-      } catch {
-        // Сохраняем исходную ошибку миграции; соединение всё равно будет освобождено.
-      }
-    }
-    throw error;
-  } finally {
-    client.release();
-  }
-}
-),
+      code TEXT NOT NULL UNIQUE CHECK (code ~ '^[a-z][a-z0-9_-]{1,63}$'),
       name TEXT NOT NULL CHECK (length(btrim(name)) BETWEEN 1 AND 120),
       created_at TIMESTAMPTZ NOT NULL DEFAULT now()
     );
@@ -340,34 +313,8 @@ export async function migratePostgres(pool: Pool): Promise<void> {
       CHECK (
         status <> 'published'
         OR (
-          currency ~ '^[A-Z]{3}
-      key    TEXT PRIMARY KEY,
-      value  TEXT NOT NULL
-    );
-    `);
-
-    // Выполняется на том же соединении и в той же транзакции, что и DDL.
-    await ensureWorkspaceRow(client, "default");
-    await client.query(
-      "INSERT INTO pg_schema_meta (key, value) VALUES ('version', $1) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
-      [String(PG_SCHEMA_VERSION)]
-    );
-    await client.query("COMMIT");
-    transactionStarted = false;
-  } catch (error) {
-    if (transactionStarted) {
-      try {
-        await client.query("ROLLBACK");
-      } catch {
-        // Сохраняем исходную ошибку миграции; соединение всё равно будет освобождено.
-      }
-    }
-    throw error;
-  } finally {
-    client.release();
-  }
-}
-
+          currency IS NOT NULL
+          AND currency ~ '^[A-Z]{3}$'
           AND amount_minor IS NOT NULL
           AND billing_interval IS NOT NULL
           AND billing_interval IN ('month', 'year')
@@ -378,146 +325,11 @@ export async function migratePostgres(pool: Pool): Promise<void> {
           AND owner_approved_at IS NOT NULL
           AND published_at IS NOT NULL
           AND entitlements ?& ARRAY['ai.period_tokens','workspaces.max','users.active.max','leads.max','integrations.max']
-          AND (entitlements->>'ai.period_tokens') ~ '^[0-9]+
-      key    TEXT PRIMARY KEY,
-      value  TEXT NOT NULL
-    );
-    `);
-
-    // Выполняется на том же соединении и в той же транзакции, что и DDL.
-    await ensureWorkspaceRow(client, "default");
-    await client.query(
-      "INSERT INTO pg_schema_meta (key, value) VALUES ('version', $1) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
-      [String(PG_SCHEMA_VERSION)]
-    );
-    await client.query("COMMIT");
-    transactionStarted = false;
-  } catch (error) {
-    if (transactionStarted) {
-      try {
-        await client.query("ROLLBACK");
-      } catch {
-        // Сохраняем исходную ошибку миграции; соединение всё равно будет освобождено.
-      }
-    }
-    throw error;
-  } finally {
-    client.release();
-  }
-}
-
-          AND (entitlements->>'workspaces.max') ~ '^[0-9]+
-      key    TEXT PRIMARY KEY,
-      value  TEXT NOT NULL
-    );
-    `);
-
-    // Выполняется на том же соединении и в той же транзакции, что и DDL.
-    await ensureWorkspaceRow(client, "default");
-    await client.query(
-      "INSERT INTO pg_schema_meta (key, value) VALUES ('version', $1) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
-      [String(PG_SCHEMA_VERSION)]
-    );
-    await client.query("COMMIT");
-    transactionStarted = false;
-  } catch (error) {
-    if (transactionStarted) {
-      try {
-        await client.query("ROLLBACK");
-      } catch {
-        // Сохраняем исходную ошибку миграции; соединение всё равно будет освобождено.
-      }
-    }
-    throw error;
-  } finally {
-    client.release();
-  }
-}
-
-          AND (entitlements->>'users.active.max') ~ '^[0-9]+
-      key    TEXT PRIMARY KEY,
-      value  TEXT NOT NULL
-    );
-    `);
-
-    // Выполняется на том же соединении и в той же транзакции, что и DDL.
-    await ensureWorkspaceRow(client, "default");
-    await client.query(
-      "INSERT INTO pg_schema_meta (key, value) VALUES ('version', $1) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
-      [String(PG_SCHEMA_VERSION)]
-    );
-    await client.query("COMMIT");
-    transactionStarted = false;
-  } catch (error) {
-    if (transactionStarted) {
-      try {
-        await client.query("ROLLBACK");
-      } catch {
-        // Сохраняем исходную ошибку миграции; соединение всё равно будет освобождено.
-      }
-    }
-    throw error;
-  } finally {
-    client.release();
-  }
-}
-
-          AND (entitlements->>'leads.max') ~ '^[0-9]+
-      key    TEXT PRIMARY KEY,
-      value  TEXT NOT NULL
-    );
-    `);
-
-    // Выполняется на том же соединении и в той же транзакции, что и DDL.
-    await ensureWorkspaceRow(client, "default");
-    await client.query(
-      "INSERT INTO pg_schema_meta (key, value) VALUES ('version', $1) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
-      [String(PG_SCHEMA_VERSION)]
-    );
-    await client.query("COMMIT");
-    transactionStarted = false;
-  } catch (error) {
-    if (transactionStarted) {
-      try {
-        await client.query("ROLLBACK");
-      } catch {
-        // Сохраняем исходную ошибку миграции; соединение всё равно будет освобождено.
-      }
-    }
-    throw error;
-  } finally {
-    client.release();
-  }
-}
-
-          AND (entitlements->>'integrations.max') ~ '^[0-9]+
-      key    TEXT PRIMARY KEY,
-      value  TEXT NOT NULL
-    );
-    `);
-
-    // Выполняется на том же соединении и в той же транзакции, что и DDL.
-    await ensureWorkspaceRow(client, "default");
-    await client.query(
-      "INSERT INTO pg_schema_meta (key, value) VALUES ('version', $1) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
-      [String(PG_SCHEMA_VERSION)]
-    );
-    await client.query("COMMIT");
-    transactionStarted = false;
-  } catch (error) {
-    if (transactionStarted) {
-      try {
-        await client.query("ROLLBACK");
-      } catch {
-        // Сохраняем исходную ошибку миграции; соединение всё равно будет освобождено.
-      }
-    }
-    throw error;
-  } finally {
-    client.release();
-  }
-}
-
+          AND (entitlements->>'ai.period_tokens') ~ '^[0-9]+$'
+          AND (entitlements->>'workspaces.max') ~ '^[0-9]+$'
+          AND (entitlements->>'users.active.max') ~ '^[0-9]+$'
+          AND (entitlements->>'leads.max') ~ '^[0-9]+$'
+          AND (entitlements->>'integrations.max') ~ '^[0-9]+$'
           AND (entitlements->>'ai.period_tokens')::numeric <= 9007199254740991
           AND (entitlements->>'workspaces.max')::numeric <= 9007199254740991
           AND (entitlements->>'users.active.max')::numeric <= 9007199254740991
@@ -533,6 +345,12 @@ export async function migratePostgres(pool: Pool): Promise<void> {
     CREATE OR REPLACE FUNCTION saas_guard_plan_version_mutation()
     RETURNS trigger LANGUAGE plpgsql AS $w4_plan_guard$
     BEGIN
+      IF TG_OP = 'DELETE' AND OLD.status <> 'draft' THEN
+        RAISE EXCEPTION 'published and retired plan versions cannot be deleted' USING ERRCODE = '55000';
+      END IF;
+      IF TG_OP = 'DELETE' THEN
+        RETURN OLD;
+      END IF;
       IF OLD.status = 'draft' THEN
         IF NEW.status NOT IN ('draft', 'published') THEN
           RAISE EXCEPTION 'invalid plan version transition' USING ERRCODE = '55000';
