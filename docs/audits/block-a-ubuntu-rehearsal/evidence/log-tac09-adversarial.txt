@@ -1,0 +1,14 @@
+[PASS] TAC-GZ1 :: bomb (300MB zeros, 305779 compressed) rejected fast: artifact-gzip-size
+[PASS] TAC-SZ1 :: 64MB+1 artifact rejected: artifact-size
+[PASS] TAC-GZ2 :: corrupted gzip rejected: artifact-gzip-invalid
+[PASS] TAC-U1 :: malformed UTF-16 rejected: artifact-utf16-invalid
+[PASS] TAC-N1 :: base64(gzip(base64(secret))) detected via nested views (depth<=3)
+[OBS] TAC-B1 :: UTF-16LE WITHOUT BOM hex secret -> clean=True matches=0 :: scanner does not decode BOM-less UTF-16; documented bypass (finding F-03, LOW)
+[OBS] TAC-B2 :: UTF-16LE WITHOUT BOM raw secret -> clean=True matches=0 :: same bypass family
+[PASS] TAC-D1 :: gzip(secret) detected: matches=1
+[PASS] TAC-K1 :: mode 0644 keyring rejected: keyring-owner-mode-link
+[PASS] TAC-K2 :: symlink keyring rejected: keyring-not-regular
+[PASS] TAC-K3 :: TTL bounds enforced (5 is the documented minimum)
+[OBS] TAC-B3 :: truncated base64 token (AAECAwQFBgcICQoLDA0O...) -> clean=True :: malformed tokens ignored by design (documented: 'Decode complete base64 tokens only')
+
+TAC-09 adversarial probes: 12 confirmed / 0 unexpected

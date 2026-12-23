@@ -1,0 +1,32 @@
+=== OFQ-1 read-only preflight on PG16 (127.0.0.1:43063, disposable) ===
+test_baseline_is_read_only_and_never_authenticates_target (__main__.Ofq1PreflightTests.test_baseline_is_read_only_and_never_authenticates_target) ... ok
+test_catalog_shadowing_search_path_cannot_forge_relation_facts (__main__.Ofq1PreflightTests.test_catalog_shadowing_search_path_cannot_forge_relation_facts) ... ok
+test_catalog_text_decodes_sql_ascii_bytes_without_repr (__main__.Ofq1PreflightTests.test_catalog_text_decodes_sql_ascii_bytes_without_repr) ... ok
+test_duplicate_active_keys_are_a_hard_stop (__main__.Ofq1PreflightTests.test_duplicate_active_keys_are_a_hard_stop) ... ok
+test_expected_index_catalog_state_is_reported (__main__.Ofq1PreflightTests.test_expected_index_catalog_state_is_reported) ... ok
+test_missing_expected_index_is_a_hard_stop (__main__.Ofq1PreflightTests.test_missing_expected_index_is_a_hard_stop) ... ok
+test_missing_journal_is_a_hard_stop (__main__.Ofq1PreflightTests.test_missing_journal_is_a_hard_stop) ... ok
+test_report_contains_no_secret_column_values (__main__.Ofq1PreflightTests.test_report_contains_no_secret_column_values) ... ok
+test_user_trigger_on_journal_is_detected (__main__.Ofq1PreflightTests.test_user_trigger_on_journal_is_detected) ... ok
+test_wrong_index_definition_is_a_hard_stop (__main__.Ofq1PreflightTests.test_wrong_index_definition_is_a_hard_stop) ... ok
+
+----------------------------------------------------------------------
+Ran 10 tests in 0.088s
+
+OK
+=== OFQ-1 read-only preflight on PG17 (127.0.0.1:47871, disposable) ===
+test_baseline_is_read_only_and_never_authenticates_target (__main__.Ofq1PreflightTests.test_baseline_is_read_only_and_never_authenticates_target) ... ok
+test_catalog_shadowing_search_path_cannot_forge_relation_facts (__main__.Ofq1PreflightTests.test_catalog_shadowing_search_path_cannot_forge_relation_facts) ... ok
+test_catalog_text_decodes_sql_ascii_bytes_without_repr (__main__.Ofq1PreflightTests.test_catalog_text_decodes_sql_ascii_bytes_without_repr) ... ok
+test_duplicate_active_keys_are_a_hard_stop (__main__.Ofq1PreflightTests.test_duplicate_active_keys_are_a_hard_stop) ... ok
+test_expected_index_catalog_state_is_reported (__main__.Ofq1PreflightTests.test_expected_index_catalog_state_is_reported) ... ok
+test_missing_expected_index_is_a_hard_stop (__main__.Ofq1PreflightTests.test_missing_expected_index_is_a_hard_stop) ... ok
+test_missing_journal_is_a_hard_stop (__main__.Ofq1PreflightTests.test_missing_journal_is_a_hard_stop) ... ok
+test_report_contains_no_secret_column_values (__main__.Ofq1PreflightTests.test_report_contains_no_secret_column_values) ... ok
+test_user_trigger_on_journal_is_detected (__main__.Ofq1PreflightTests.test_user_trigger_on_journal_is_detected) ... ok
+test_wrong_index_definition_is_a_hard_stop (__main__.Ofq1PreflightTests.test_wrong_index_definition_is_a_hard_stop) ... ok
+
+----------------------------------------------------------------------
+Ran 10 tests in 0.089s
+
+OK

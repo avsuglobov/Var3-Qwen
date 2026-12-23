@@ -1,0 +1,10 @@
+=== CLI ofq1_corrective_wave.py (must be fail-closed) ===
+STOP: F-02 live-target attestor and B-03 external audit/hold are not implemented; no database was opened.
+exit=2
+
+=== DDL checksum parity (Python constant vs SQL routine constant) ===
+Traceback (most recent call last):
+  File "<string>", line 4, in <module>
+  File "<string>", line 2
+    "CREATE UNIQUE INDEX uq_actor_context_keys_single_active "
+IndentationError: unexpected indent

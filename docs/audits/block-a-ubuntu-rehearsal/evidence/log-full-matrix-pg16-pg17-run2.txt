@@ -1,0 +1,388 @@
+PG16 up: /home/z/pgroot/usr/lib/postgresql/16/bin (socket /tmp/w2prov.IzLB544ZtN/sock, port 37889, datadir /tmp/w2prov.IzLB544ZtN/pgdata-16)
+PG17 up: /home/z/pgroot/usr/lib/postgresql/17/bin (socket /tmp/w2prov.IzLB544ZtN/sock, port 55817, datadir /tmp/w2prov.IzLB544ZtN/pgdata-17)
+RUN_LABEL=prov-20261221101517
+RUN_ID=9de9b8ef-e9f7-4a45-a2c8-ee1178a24c88
+RUN_ROOT=/tmp/w2prov.IzLB544ZtN
+REQ=16,17
+DSN16=postgresql://postgres@/postgres?host=/tmp/w2prov.IzLB544ZtN/sock&port=37889&connect_timeout=10
+DSN17=postgresql://postgres@/postgres?host=/tmp/w2prov.IzLB544ZtN/sock&port=55817&connect_timeout=10
+READY
+===== W-2.1.1a adapter suite on PG16 =====
+cluster: PostgreSQL 16.16 (Debian 16.16-1.pgdg13+1) on x86_64-pc-linux-gnu
+run claim recorded: db=w2prov_9de9b8efe9f7_t run_id=9de9b8ef-e9f7-4a45-a2c8-ee1178a24c88 pre-existing databases=3 roles=1
+journal: 0 applied, 8 pending (of 8)
+applying TC-0101 «migration-ledger-env» (sha256 f36449f7088e643c…)
+applied  TC-0101 in 3 ms
+applying TC-0102 «schema-A-identity-tenancy» (sha256 04a99f49f931ff33…)
+applied  TC-0102 in 15 ms
+applying TC-0103 «schema-BJ-core-tac» (sha256 4ff3f07df8698109…)
+applied  TC-0103 in 14 ms
+applying TC-0104 «schema-C-business» (sha256 bd23056447d25b95…)
+applied  TC-0104 in 29 ms
+applying TC-0105 «schema-D-billing-ai» (sha256 59d079ffb42bbfe4…)
+applied  TC-0105 in 13 ms
+applying TC-0106 «schema-E-integrations» (sha256 ddf609a0e8f06c4b…)
+applied  TC-0106 in 8 ms
+applying TC-0107 «schema-FG-blobs-projections» (sha256 c388b2fa60222a5d…)
+applied  TC-0107 in 8 ms
+applying TC-0108 «security-layer» (sha256 de0bb23d80fe72ba…)
+  SPEC §3.3: aiws_app timeouts applied at TC-0108 (deferred from TC-0101 — role did not exist at TC-0101)
+applied  TC-0108 in 86 ms
+done: 8/8 migrations applied and journal-verified
+advisory lock released
+[PG16] secondary owned database recorded
+[PASS] PG16 PB-01 tool provision exit: expected=0 actual=0
+[PASS] PG16 PB-01 safe success protocol: expected=True actual=True
+[PASS] PG16 PB-02 keyring created with 0600: expected=(True, 384, 1001) actual=(True, 384, 1001)
+[PASS] PG16 PB-03 keyring parent is private 0700: expected=(448, 1001) actual=(448, 1001)
+[PASS] PG16 PB-17 no secret/fingerprint in protocol: expected=True actual=True
+[PASS] PG16 PB-02 canonical keyring shape: expected=True actual=True
+[PASS] PG16 PB-01/02 DB row metadata: expected=('tac-202612-test-1', 120, True, 32) actual=('tac-202612-test-1', 120, True, 32)
+[PASS] PG16 PB-01 T-04-01 signed token establishes actor context: expected=(True, 1) actual=(True, 1)
+[PASS] PG16 W-2.1.1c Node signer accepted by fn_actor_establish: expected=(0, True) actual=(0, True)
+[PASS] PG16 PB-03 enabled-key count: expected=1 actual=1
+[PASS] PG16 PB-19 runtime roles denied TAC SELECT/INSERT: expected={'app_login:select': '42501', 'app_login:insert': '42501', 'aiws_app:select': '42501', 'aiws_app:insert': '42501'} actual={'app_login:select': '42501', 'app_login:insert': '42501', 'aiws_app:select': '42501', 'aiws_app:insert': '42501'}
+[PASS] PG16 PB-07 malformed JSON rejected safely: expected=(1, True) actual=(1, True)
+[PASS] PG16 PB-07 unsafe mode rejected: expected=1 actual=1
+[PASS] PG16 PB-07 cross-environment key rejected: expected=1 actual=1
+[PASS] PG16 PB-07 key absent from DB rejected: expected=1 actual=1
+[PASS] PG16 PB-07 retired key rejected: expected=1 actual=1
+[PASS] PG16 PB-08 next free monthly key_id: expected='tac-202612-test-2' actual='tac-202612-test-2'
+[PASS] PG16 PB-25 advisory lock released after success: expected=0 actual=0
+[PASS] PG16 PB-18 migration journal unchanged: expected=True actual=True
+[PASS] PG16 validate existing keyring: expected=0 actual=0
+[PASS] PG16 validate does not print secret: expected=True actual=True
+[PASS] PG16 dry-run exit: expected=0 actual=0
+[PASS] PG16 dry-run leaves keyring byte-identical: expected=True actual=True
+[PASS] PG16 PB-06 dry-run is DB read-only: expected=(1, [('TC-0101', 'migration-ledger-env', '[sha256-redacted]', '2026-12-21 10:15:19.448088+00', 'postgres', 3), ('TC-0102', 'schema-A-identity-tenancy', '[sha256-redacted]', '2026-12-21 10:15:19.452292+00', 'postgres', 15), ('TC-0103', 'schema-BJ-core-tac', '[sha256-redacted]', '2026-12-21 10:15:19.468588+00', 'postgres', 14), ('TC-0104', 'schema-C-business', '[sha256-redacted]', '2026-12-21 10:15:19.483041+00', 'postgres', 29), ('TC-0105', 'schema-D-billing-ai', '[sha256-redacted]', '2026-12-21 10:15:19.513854+00', 'postgres', 13), ('TC-0106', 'schema-E-integrations', '[sha256-redacted]', '2026-12-21 10:15:19.528034+00', 'postgres', 8), ('TC-0107', 'schema-FG-blobs-projections', '[sha256-redacted]', '2026-12-21 10:15:19.536948+00', 'postgres', 8), ('TC-0108', 'security-layer', '[sha256-redacted]', '2026-12-21 10:15:19.545942+00', 'postgres', 86)], 0) actual=(1, [('TC-0101', 'migration-ledger-env', '[sha256-redacted]', '2026-12-21 10:15:19.448088+00', 'postgres', 3), ('TC-0102', 'schema-A-identity-tenancy', '[sha256-redacted]', '2026-12-21 10:15:19.452292+00', 'postgres', 15), ('TC-0103', 'schema-BJ-core-tac', '[sha256-redacted]', '2026-12-21 10:15:19.468588+00', 'postgres', 14), ('TC-0104', 'schema-C-business', '[sha256-redacted]', '2026-12-21 10:15:19.483041+00', 'postgres', 29), ('TC-0105', 'schema-D-billing-ai', '[sha256-redacted]', '2026-12-21 10:15:19.513854+00', 'postgres', 13), ('TC-0106', 'schema-E-integrations', '[sha256-redacted]', '2026-12-21 10:15:19.528034+00', 'postgres', 8), ('TC-0107', 'schema-FG-blobs-projections', '[sha256-redacted]', '2026-12-21 10:15:19.536948+00', 'postgres', 8), ('TC-0108', 'security-layer', '[sha256-redacted]', '2026-12-21 10:15:19.545942+00', 'postgres', 86)], 0)
+[PASS] PG16 PB-06 dry-run rejects unavailable DB: expected=(1, True, True) actual=(1, True, True)
+[PASS] PG16 PB-06 dry-run rejects unavailable delivery path: expected=(1, True) actual=(1, True)
+[PASS] PG16 PB-09 unavailable DB leaves keyring and DB unchanged: expected=(1, True, 0, [('TC-0101', 'migration-ledger-env', '[sha256-redacted]', '2026-12-21 10:15:19.448088+00', 'postgres', 3), ('TC-0102', 'schema-A-identity-tenancy', '[sha256-redacted]', '2026-12-21 10:15:19.452292+00', 'postgres', 15), ('TC-0103', 'schema-BJ-core-tac', '[sha256-redacted]', '2026-12-21 10:15:19.468588+00', 'postgres', 14), ('TC-0104', 'schema-C-business', '[sha256-redacted]', '2026-12-21 10:15:19.483041+00', 'postgres', 29), ('TC-0105', 'schema-D-billing-ai', '[sha256-redacted]', '2026-12-21 10:15:19.513854+00', 'postgres', 13), ('TC-0106', 'schema-E-integrations', '[sha256-redacted]', '2026-12-21 10:15:19.528034+00', 'postgres', 8), ('TC-0107', 'schema-FG-blobs-projections', '[sha256-redacted]', '2026-12-21 10:15:19.536948+00', 'postgres', 8), ('TC-0108', 'security-layer', '[sha256-redacted]', '2026-12-21 10:15:19.545942+00', 'postgres', 86)]) actual=(1, True, 0, [('TC-0101', 'migration-ledger-env', '[sha256-redacted]', '2026-12-21 10:15:19.448088+00', 'postgres', 3), ('TC-0102', 'schema-A-identity-tenancy', '[sha256-redacted]', '2026-12-21 10:15:19.452292+00', 'postgres', 15), ('TC-0103', 'schema-BJ-core-tac', '[sha256-redacted]', '2026-12-21 10:15:19.468588+00', 'postgres', 14), ('TC-0104', 'schema-C-business', '[sha256-redacted]', '2026-12-21 10:15:19.483041+00', 'postgres', 29), ('TC-0105', 'schema-D-billing-ai', '[sha256-redacted]', '2026-12-21 10:15:19.513854+00', 'postgres', 13), ('TC-0106', 'schema-E-integrations', '[sha256-redacted]', '2026-12-21 10:15:19.528034+00', 'postgres', 8), ('TC-0107', 'schema-FG-blobs-projections', '[sha256-redacted]', '2026-12-21 10:15:19.536948+00', 'postgres', 8), ('TC-0108', 'security-layer', '[sha256-redacted]', '2026-12-21 10:15:19.545942+00', 'postgres', 86)])
+[PASS] PG16 PB-09 unavailable DB leaves no advisory lock: expected=0 actual=0
+[PASS] PG16 PB-09 safe unavailable-DB protocol: expected=True actual=True
+[PASS] PG16 PB-09 FC-07 active key blocks second provision: expected=(1, 0) actual=(1, 0)
+[PASS] PG16 PB-09 DB state remains one active key: expected=1 actual=1
+[PASS] PG16 PB-26 advisory lock released after FC-07 refusal: expected=0 actual=0
+[PASS] PG16 PB-10 duplicate key_id INSERT rolls back: expected=(1, 1, 0, 0, True) actual=(1, 1, 0, 0, True)
+[PASS] PG16 PB-10 duplicate failure protocol is secret-safe: expected=True actual=True
+[PASS] PG16 PB-10 CHECK violation rolls back and releases lock: expected=(1, 0, 0, 0) actual=(1, 0, 0, 0)
+[PASS] PG16 PB-10 CHECK failure protocol is secret-safe: expected=True actual=True
+[PASS] PG16 PB-12 post-commit delivery failure leaves one documented orphan: expected=(1, 1, 1, 0, True, True) actual=(1, 1, 1, 0, True, True)
+[PASS] PG16 PB-12 orphan protocol is secret-safe: expected=True actual=True
+[PASS] PG16 PB-19/20 production denied: expected=1 actual=1
+[PASS] PG16 production denial is explicit: expected=True actual=True
+[PASS] PG16 PB-33 F-07 restore previous keyring: expected=True actual=True
+[PASS] PG16 PB-36 no tmp/bak residue: expected=[] actual=[]
+[PASS] PG16 PB-28 ENOSPC before publish preserves previous keyring: expected=(True, True) actual=(True, True)
+[PASS] PG16 PB-29 invalid temporary mode fails before publish: expected=(True, True) actual=(True, True)
+[PASS] PG16 PB-30 temporary owner mismatch fails before publish: expected=(True, True) actual=(True, True)
+[PASS] PG16 PB-31 invalid temporary keyring fails before publish: expected=(True, True) actual=(True, True)
+[PASS] PG16 PB-32a rename failure preserves previous keyring: expected=(True, True) actual=(True, True)
+[provision-tac-tool] result=FAILED stage=delivery-restore reason=OSError
+[PASS] PG16 PB-32b post-rename failure restores previous keyring: expected=(True, True) actual=(True, True)
+[PASS] PG16 PB-34 previous keyring preserved across PB-28..PB-33: expected=True actual=True
+[PASS] PG16 PB-35 separate-process reader sees only complete keyrings: expected=True actual=True
+[PASS] PG16 PB-21..27 ten concurrent tool pairs: expected=True actual=True
+[PASS] PG16 PB-38 ten two-tool races preserve one keyring and journal: expected=True actual=True
+[PASS] PG16 PB-21..27 concurrent protocol hygiene: expected=True actual=True
+[PASS] PG16 PB-22 N=4 cooperative starts: expected=([0, 1, 1, 1], 1, 0, 1) actual=([0, 1, 1, 1], 1, 0, 1)
+[PASS] PG16 PB-22 N=4 protocol hygiene: expected=True actual=True
+[PASS] PG16 PB-23 N=4 starts with existing active key: expected=(0, [1, 1, 1, 1], 1, 1, 0) actual=(0, [1, 1, 1, 1], 1, 1, 0)
+[PASS] PG16 PB-23 protocol hygiene: expected=True actual=True
+[PASS] PG16 PB-24 killed backend releases lock and retry succeeds: expected=(True, 1, 0, 0, 1, 0) actual=(True, 1, 0, 0, 1, 0)
+[PASS] PG16 PB-27 waiter proceeds after lock backend termination: expected=(True, True, 0, 1, 0) actual=(True, True, 0, 1, 0)
+[PASS] PG16 PB-45 killed committed lock-holder releases waiter to FC-07: expected=(True, True, 1, 1, 1, 0, 0, False) actual=(True, True, 1, 1, 1, 0, 0, False)
+[PASS] PG16 PB-45 waiter protocol hygiene: expected=True actual=True
+[PASS] PG16 PB-37 SIGKILL recovery at four delivery boundaries: expected=[True, True, True, True] actual=[True, True, True, True]
+[provision-tac-tool] result=FAILED stage=delivery-restore reason=OSError
+[PASS] PG16 PB-37 D8 fsync failure restores previous: expected=True actual=True
+[PASS] PG16 PB-42 pre-INSERT adapter failure is fail-closed: expected=(1, 0, 0, 0, False) actual=(1, 0, 0, 0, False)
+[PASS] PG16 PB-42 failure protocol is secret-safe: expected=True actual=True
+[PASS] PG16 PB-42 clean retry succeeds after rollback: expected=(0, (1, 1, 0)) actual=(0, (1, 1, 0))
+[PASS] PG16 PB-43 backend termination before adapter COMMIT rolls INSERT back: expected=(1, 0, 0, True, False) actual=(1, 0, 0, True, False)
+[PASS] PG16 PB-43 terminated-adapter row absent: expected=0 actual=0
+[PASS] PG16 PB-43 failure protocol is secret-safe: expected=True actual=True
+[PASS] PG16 PB-46(a) retry after PB-43 succeeds exactly once: expected=(0, (1, 1, 0), True) actual=(0, (1, 1, 0), True)
+[PASS] PG16 PB-44 lock backend termination after adapter COMMIT records orphan: expected=(1, 1, 0, False) actual=(1, 1, 0, False)
+[PASS] PG16 PB-44 committed adapter row remains: expected=1 actual=1
+[PASS] PG16 PB-44 failure protocol is secret-safe: expected=True actual=True
+[PASS] PG16 PB-46(b) retry after PB-44 orphan fails closed: expected=(1, (1, 1, 0), False) actual=(1, (1, 1, 0), False)
+[PASS] PG16 PB-46(c) retry after PB-39 residual refuses third key: expected=(1, (2, 0, 0), False) actual=(1, (2, 0, 0), False)
+[PASS] PG16 PB-39 F-06 bypass triggers INCIDENT: expected=(True, True, True, 2, 0) actual=(True, True, True, 2, 0)
+[PASS] PG16 PB-39 bypass protocol hygiene: expected=True actual=True
+[PASS] PG16 PB-40 direct adapter bypass residual: expected=(0, 0, 2, 0) actual=(0, 0, 2, 0)
+[PASS] PG16 PB-40 direct adapter protocol hygiene: expected=True actual=True
+[PASS] PG16 F-06 bypass precondition: one active tool key: expected=0 actual=0
+[PASS] PG16 PB-41 F-06 documented adapter bypass: expected=(0, 2) actual=(0, 2)
+[PASS] PG16 PB-41 adapter protocol contains no secret: expected=True actual=True
+[PASS] PG16 PB-47 per-scenario active-key ledger: expected=(True, True) actual=(True, True)
+[PASS] PG16 PB-48 per-scenario advisory-lock release: expected=True actual=True
+[PASS] PG16 PB-47/48 ledger completeness: expected=17 actual=17
+[PG16 PB-47/48] scenario ledger=[('PB-38-iteration-1', 1, 1, 0, False), ('PB-38-iteration-2', 1, 1, 0, False), ('PB-38-iteration-3', 1, 1, 0, False), ('PB-38-iteration-4', 1, 1, 0, False), ('PB-38-iteration-5', 1, 1, 0, False), ('PB-38-iteration-6', 1, 1, 0, False), ('PB-38-iteration-7', 1, 1, 0, False), ('PB-38-iteration-8', 1, 1, 0, False), ('PB-38-iteration-9', 1, 1, 0, False), ('PB-38-iteration-10', 1, 1, 0, False), ('PB-45', 1, 1, 0, False), ('PB-42', 1, 1, 0, False), ('PB-43/PB-46(a)', 1, 1, 0, False), ('PB-44/PB-46(b)', 1, 1, 0, False), ('PB-39/PB-46(c) documented residual, OFQ-1', 2, 2, 0, True), ('PB-40 documented residual, OFQ-1', 2, 2, 0, True), ('PB-41 documented residual, OFQ-1', 2, 2, 0, True)]
+[PASS] PG16 cleanup returns active count to zero: expected=0 actual=0
+[PASS] PG16 PB-08 automatic key_id format and DB row: expected=(0, True, 1) actual=(0, True, 1)
+[PASS] PG16 PB-15 rotate/revoke reject incomplete safety controls: expected=(2, 2) actual=(2, 2)
+[PASS] PG16 PB-16 environment mismatch rejected pre-insert: expected=(1, 0, 0) actual=(1, 0, 0)
+[PASS] PG16 PB-16 invalid month rejected before DB access: expected=True actual=True
+[PASS] PG16 PB-16 overlong key_id rejected before DB access: expected=True actual=True
+[PASS] PG16 test environment defaults to memory-only: expected=0 actual=0
+[PASS] PG16 memory-only protocol: expected=True actual=True
+[PASS] PG16 memory-only row committed: expected=1 actual=1
+[PASS] PG16 PB-18 schema migration runner untouched: expected=True actual=True
+[PASS] PG16 no test keyring leaked into repo: expected=False actual=False
+[PASS] PG16 PB-20 dev/test provisioning succeeds: expected=(0, 0) actual=(0, 0)
+[PASS] PG16 PB-20 secret values differ byte-for-byte: expected=True actual=True
+[PASS] PG16 PB-20 per-environment keyring paths and permissions: expected=(True, 448, 448, 384, 384) actual=(True, 448, 448, 384, 384)
+[PASS] PG16 PB-20 keys exist only in their own database: expected=(1, 1, 0) actual=(1, 1, 0)
+[PASS] PG16 PB-20 copied dev keyring rejected in test environment: expected=True actual=True
+[PASS] PG16 PB-20 dev key rejected by test DB with 42501: expected='42501' actual='42501'
+[PASS] PG16 PB-20 dev key never established in test DB: expected=False actual=False
+[PASS] PG16 PB-17 subprocess argv/env hygiene: expected=[] actual=[]
+[PASS] PG16 PB-17 run-root/work/evidence/__pycache__ HYG scan: expected=[] actual=[]
+[PASS] PG16 PB-17 subprocess launches audited: expected=True actual=True
+[PG16] PB-49 summary published to evidence directory
+===== W-2.1.1a adapter suite on PG17 =====
+cluster: PostgreSQL 17.12 (Debian 17.12-1.pgdg13+1) on x86_64-pc-linux-gnu
+run claim recorded: db=w2prov_9de9b8efe9f7_t run_id=9de9b8ef-e9f7-4a45-a2c8-ee1178a24c88 pre-existing databases=3 roles=1
+journal: 0 applied, 8 pending (of 8)
+applying TC-0101 «migration-ledger-env» (sha256 f36449f7088e643c…)
+applied  TC-0101 in 3 ms
+applying TC-0102 «schema-A-identity-tenancy» (sha256 04a99f49f931ff33…)
+applied  TC-0102 in 17 ms
+applying TC-0103 «schema-BJ-core-tac» (sha256 4ff3f07df8698109…)
+applied  TC-0103 in 19 ms
+applying TC-0104 «schema-C-business» (sha256 bd23056447d25b95…)
+applied  TC-0104 in 42 ms
+applying TC-0105 «schema-D-billing-ai» (sha256 59d079ffb42bbfe4…)
+applied  TC-0105 in 19 ms
+applying TC-0106 «schema-E-integrations» (sha256 ddf609a0e8f06c4b…)
+applied  TC-0106 in 11 ms
+applying TC-0107 «schema-FG-blobs-projections» (sha256 c388b2fa60222a5d…)
+applied  TC-0107 in 13 ms
+applying TC-0108 «security-layer» (sha256 de0bb23d80fe72ba…)
+  SPEC §3.3: aiws_app timeouts applied at TC-0108 (deferred from TC-0101 — role did not exist at TC-0101)
+applied  TC-0108 in 102 ms
+done: 8/8 migrations applied and journal-verified
+advisory lock released
+[PG17] secondary owned database recorded
+[PASS] PG17 PB-01 tool provision exit: expected=0 actual=0
+[PASS] PG17 PB-01 safe success protocol: expected=True actual=True
+[PASS] PG17 PB-02 keyring created with 0600: expected=(True, 384, 1001) actual=(True, 384, 1001)
+[PASS] PG17 PB-03 keyring parent is private 0700: expected=(448, 1001) actual=(448, 1001)
+[PASS] PG17 PB-17 no secret/fingerprint in protocol: expected=True actual=True
+[PASS] PG17 PB-02 canonical keyring shape: expected=True actual=True
+[PASS] PG17 PB-01/02 DB row metadata: expected=('tac-202612-test-1', 120, True, 32) actual=('tac-202612-test-1', 120, True, 32)
+[PASS] PG17 PB-01 T-04-01 signed token establishes actor context: expected=(True, 1) actual=(True, 1)
+[PASS] PG17 W-2.1.1c Node signer accepted by fn_actor_establish: expected=(0, True) actual=(0, True)
+[PASS] PG17 PB-03 enabled-key count: expected=1 actual=1
+[PASS] PG17 PB-19 runtime roles denied TAC SELECT/INSERT: expected={'app_login:select': '42501', 'app_login:insert': '42501', 'aiws_app:select': '42501', 'aiws_app:insert': '42501'} actual={'app_login:select': '42501', 'app_login:insert': '42501', 'aiws_app:select': '42501', 'aiws_app:insert': '42501'}
+[PASS] PG17 PB-07 malformed JSON rejected safely: expected=(1, True) actual=(1, True)
+[PASS] PG17 PB-07 unsafe mode rejected: expected=1 actual=1
+[PASS] PG17 PB-07 cross-environment key rejected: expected=1 actual=1
+[PASS] PG17 PB-07 key absent from DB rejected: expected=1 actual=1
+[PASS] PG17 PB-07 retired key rejected: expected=1 actual=1
+[PASS] PG17 PB-08 next free monthly key_id: expected='tac-202612-test-2' actual='tac-202612-test-2'
+[PASS] PG17 PB-25 advisory lock released after success: expected=0 actual=0
+[PASS] PG17 PB-18 migration journal unchanged: expected=True actual=True
+[PASS] PG17 validate existing keyring: expected=0 actual=0
+[PASS] PG17 validate does not print secret: expected=True actual=True
+[PASS] PG17 dry-run exit: expected=0 actual=0
+[PASS] PG17 dry-run leaves keyring byte-identical: expected=True actual=True
+[PASS] PG17 PB-06 dry-run is DB read-only: expected=(1, [('TC-0101', 'migration-ledger-env', '[sha256-redacted]', '2026-12-21 10:15:36.786138+00', 'postgres', 3), ('TC-0102', 'schema-A-identity-tenancy', '[sha256-redacted]', '2026-12-21 10:15:36.790391+00', 'postgres', 17), ('TC-0103', 'schema-BJ-core-tac', '[sha256-redacted]', '2026-12-21 10:15:36.808859+00', 'postgres', 19), ('TC-0104', 'schema-C-business', '[sha256-redacted]', '2026-12-21 10:15:36.829079+00', 'postgres', 42), ('TC-0105', 'schema-D-billing-ai', '[sha256-redacted]', '2026-12-21 10:15:36.872697+00', 'postgres', 19), ('TC-0106', 'schema-E-integrations', '[sha256-redacted]', '2026-12-21 10:15:36.892629+00', 'postgres', 11), ('TC-0107', 'schema-FG-blobs-projections', '[sha256-redacted]', '2026-12-21 10:15:36.904963+00', 'postgres', 13), ('TC-0108', 'security-layer', '[sha256-redacted]', '2026-12-21 10:15:36.918519+00', 'postgres', 102)], 0) actual=(1, [('TC-0101', 'migration-ledger-env', '[sha256-redacted]', '2026-12-21 10:15:36.786138+00', 'postgres', 3), ('TC-0102', 'schema-A-identity-tenancy', '[sha256-redacted]', '2026-12-21 10:15:36.790391+00', 'postgres', 17), ('TC-0103', 'schema-BJ-core-tac', '[sha256-redacted]', '2026-12-21 10:15:36.808859+00', 'postgres', 19), ('TC-0104', 'schema-C-business', '[sha256-redacted]', '2026-12-21 10:15:36.829079+00', 'postgres', 42), ('TC-0105', 'schema-D-billing-ai', '[sha256-redacted]', '2026-12-21 10:15:36.872697+00', 'postgres', 19), ('TC-0106', 'schema-E-integrations', '[sha256-redacted]', '2026-12-21 10:15:36.892629+00', 'postgres', 11), ('TC-0107', 'schema-FG-blobs-projections', '[sha256-redacted]', '2026-12-21 10:15:36.904963+00', 'postgres', 13), ('TC-0108', 'security-layer', '[sha256-redacted]', '2026-12-21 10:15:36.918519+00', 'postgres', 102)], 0)
+[PASS] PG17 PB-06 dry-run rejects unavailable DB: expected=(1, True, True) actual=(1, True, True)
+[PASS] PG17 PB-06 dry-run rejects unavailable delivery path: expected=(1, True) actual=(1, True)
+[PASS] PG17 PB-09 unavailable DB leaves keyring and DB unchanged: expected=(1, True, 0, [('TC-0101', 'migration-ledger-env', '[sha256-redacted]', '2026-12-21 10:15:36.786138+00', 'postgres', 3), ('TC-0102', 'schema-A-identity-tenancy', '[sha256-redacted]', '2026-12-21 10:15:36.790391+00', 'postgres', 17), ('TC-0103', 'schema-BJ-core-tac', '[sha256-redacted]', '2026-12-21 10:15:36.808859+00', 'postgres', 19), ('TC-0104', 'schema-C-business', '[sha256-redacted]', '2026-12-21 10:15:36.829079+00', 'postgres', 42), ('TC-0105', 'schema-D-billing-ai', '[sha256-redacted]', '2026-12-21 10:15:36.872697+00', 'postgres', 19), ('TC-0106', 'schema-E-integrations', '[sha256-redacted]', '2026-12-21 10:15:36.892629+00', 'postgres', 11), ('TC-0107', 'schema-FG-blobs-projections', '[sha256-redacted]', '2026-12-21 10:15:36.904963+00', 'postgres', 13), ('TC-0108', 'security-layer', '[sha256-redacted]', '2026-12-21 10:15:36.918519+00', 'postgres', 102)]) actual=(1, True, 0, [('TC-0101', 'migration-ledger-env', '[sha256-redacted]', '2026-12-21 10:15:36.786138+00', 'postgres', 3), ('TC-0102', 'schema-A-identity-tenancy', '[sha256-redacted]', '2026-12-21 10:15:36.790391+00', 'postgres', 17), ('TC-0103', 'schema-BJ-core-tac', '[sha256-redacted]', '2026-12-21 10:15:36.808859+00', 'postgres', 19), ('TC-0104', 'schema-C-business', '[sha256-redacted]', '2026-12-21 10:15:36.829079+00', 'postgres', 42), ('TC-0105', 'schema-D-billing-ai', '[sha256-redacted]', '2026-12-21 10:15:36.872697+00', 'postgres', 19), ('TC-0106', 'schema-E-integrations', '[sha256-redacted]', '2026-12-21 10:15:36.892629+00', 'postgres', 11), ('TC-0107', 'schema-FG-blobs-projections', '[sha256-redacted]', '2026-12-21 10:15:36.904963+00', 'postgres', 13), ('TC-0108', 'security-layer', '[sha256-redacted]', '2026-12-21 10:15:36.918519+00', 'postgres', 102)])
+[PASS] PG17 PB-09 unavailable DB leaves no advisory lock: expected=0 actual=0
+[PASS] PG17 PB-09 safe unavailable-DB protocol: expected=True actual=True
+[PASS] PG17 PB-09 FC-07 active key blocks second provision: expected=(1, 0) actual=(1, 0)
+[PASS] PG17 PB-09 DB state remains one active key: expected=1 actual=1
+[PASS] PG17 PB-26 advisory lock released after FC-07 refusal: expected=0 actual=0
+[PASS] PG17 PB-10 duplicate key_id INSERT rolls back: expected=(1, 1, 0, 0, True) actual=(1, 1, 0, 0, True)
+[PASS] PG17 PB-10 duplicate failure protocol is secret-safe: expected=True actual=True
+[PASS] PG17 PB-10 CHECK violation rolls back and releases lock: expected=(1, 0, 0, 0) actual=(1, 0, 0, 0)
+[PASS] PG17 PB-10 CHECK failure protocol is secret-safe: expected=True actual=True
+[PASS] PG17 PB-12 post-commit delivery failure leaves one documented orphan: expected=(1, 1, 1, 0, True, True) actual=(1, 1, 1, 0, True, True)
+[PASS] PG17 PB-12 orphan protocol is secret-safe: expected=True actual=True
+[PASS] PG17 PB-19/20 production denied: expected=1 actual=1
+[PASS] PG17 production denial is explicit: expected=True actual=True
+[PASS] PG17 PB-33 F-07 restore previous keyring: expected=True actual=True
+[PASS] PG17 PB-36 no tmp/bak residue: expected=[] actual=[]
+[PASS] PG17 PB-28 ENOSPC before publish preserves previous keyring: expected=(True, True) actual=(True, True)
+[PASS] PG17 PB-29 invalid temporary mode fails before publish: expected=(True, True) actual=(True, True)
+[PASS] PG17 PB-30 temporary owner mismatch fails before publish: expected=(True, True) actual=(True, True)
+[PASS] PG17 PB-31 invalid temporary keyring fails before publish: expected=(True, True) actual=(True, True)
+[PASS] PG17 PB-32a rename failure preserves previous keyring: expected=(True, True) actual=(True, True)
+[provision-tac-tool] result=FAILED stage=delivery-restore reason=OSError
+[PASS] PG17 PB-32b post-rename failure restores previous keyring: expected=(True, True) actual=(True, True)
+[PASS] PG17 PB-34 previous keyring preserved across PB-28..PB-33: expected=True actual=True
+[PASS] PG17 PB-35 separate-process reader sees only complete keyrings: expected=True actual=True
+[PASS] PG17 PB-21..27 ten concurrent tool pairs: expected=True actual=True
+[PASS] PG17 PB-38 ten two-tool races preserve one keyring and journal: expected=True actual=True
+[PASS] PG17 PB-21..27 concurrent protocol hygiene: expected=True actual=True
+[PASS] PG17 PB-22 N=4 cooperative starts: expected=([0, 1, 1, 1], 1, 0, 1) actual=([0, 1, 1, 1], 1, 0, 1)
+[PASS] PG17 PB-22 N=4 protocol hygiene: expected=True actual=True
+[PASS] PG17 PB-23 N=4 starts with existing active key: expected=(0, [1, 1, 1, 1], 1, 1, 0) actual=(0, [1, 1, 1, 1], 1, 1, 0)
+[PASS] PG17 PB-23 protocol hygiene: expected=True actual=True
+[PASS] PG17 PB-24 killed backend releases lock and retry succeeds: expected=(True, 1, 0, 0, 1, 0) actual=(True, 1, 0, 0, 1, 0)
+[PASS] PG17 PB-27 waiter proceeds after lock backend termination: expected=(True, True, 0, 1, 0) actual=(True, True, 0, 1, 0)
+[PASS] PG17 PB-45 killed committed lock-holder releases waiter to FC-07: expected=(True, True, 1, 1, 1, 0, 0, False) actual=(True, True, 1, 1, 1, 0, 0, False)
+[PASS] PG17 PB-45 waiter protocol hygiene: expected=True actual=True
+[PASS] PG17 PB-37 SIGKILL recovery at four delivery boundaries: expected=[True, True, True, True] actual=[True, True, True, True]
+[provision-tac-tool] result=FAILED stage=delivery-restore reason=OSError
+[PASS] PG17 PB-37 D8 fsync failure restores previous: expected=True actual=True
+[PASS] PG17 PB-42 pre-INSERT adapter failure is fail-closed: expected=(1, 0, 0, 0, False) actual=(1, 0, 0, 0, False)
+[PASS] PG17 PB-42 failure protocol is secret-safe: expected=True actual=True
+[PASS] PG17 PB-42 clean retry succeeds after rollback: expected=(0, (1, 1, 0)) actual=(0, (1, 1, 0))
+[PASS] PG17 PB-43 backend termination before adapter COMMIT rolls INSERT back: expected=(1, 0, 0, True, False) actual=(1, 0, 0, True, False)
+[PASS] PG17 PB-43 terminated-adapter row absent: expected=0 actual=0
+[PASS] PG17 PB-43 failure protocol is secret-safe: expected=True actual=True
+[PASS] PG17 PB-46(a) retry after PB-43 succeeds exactly once: expected=(0, (1, 1, 0), True) actual=(0, (1, 1, 0), True)
+[PASS] PG17 PB-44 lock backend termination after adapter COMMIT records orphan: expected=(1, 1, 0, False) actual=(1, 1, 0, False)
+[PASS] PG17 PB-44 committed adapter row remains: expected=1 actual=1
+[PASS] PG17 PB-44 failure protocol is secret-safe: expected=True actual=True
+[PASS] PG17 PB-46(b) retry after PB-44 orphan fails closed: expected=(1, (1, 1, 0), False) actual=(1, (1, 1, 0), False)
+[PASS] PG17 PB-46(c) retry after PB-39 residual refuses third key: expected=(1, (2, 0, 0), False) actual=(1, (2, 0, 0), False)
+[PASS] PG17 PB-39 F-06 bypass triggers INCIDENT: expected=(True, True, True, 2, 0) actual=(True, True, True, 2, 0)
+[PASS] PG17 PB-39 bypass protocol hygiene: expected=True actual=True
+[PASS] PG17 PB-40 direct adapter bypass residual: expected=(0, 0, 2, 0) actual=(0, 0, 2, 0)
+[PASS] PG17 PB-40 direct adapter protocol hygiene: expected=True actual=True
+[PASS] PG17 F-06 bypass precondition: one active tool key: expected=0 actual=0
+[PASS] PG17 PB-41 F-06 documented adapter bypass: expected=(0, 2) actual=(0, 2)
+[PASS] PG17 PB-41 adapter protocol contains no secret: expected=True actual=True
+[PASS] PG17 PB-47 per-scenario active-key ledger: expected=(True, True) actual=(True, True)
+[PASS] PG17 PB-48 per-scenario advisory-lock release: expected=True actual=True
+[PASS] PG17 PB-47/48 ledger completeness: expected=17 actual=17
+[PG17 PB-47/48] scenario ledger=[('PB-38-iteration-1', 1, 1, 0, False), ('PB-38-iteration-2', 1, 1, 0, False), ('PB-38-iteration-3', 1, 1, 0, False), ('PB-38-iteration-4', 1, 1, 0, False), ('PB-38-iteration-5', 1, 1, 0, False), ('PB-38-iteration-6', 1, 1, 0, False), ('PB-38-iteration-7', 1, 1, 0, False), ('PB-38-iteration-8', 1, 1, 0, False), ('PB-38-iteration-9', 1, 1, 0, False), ('PB-38-iteration-10', 1, 1, 0, False), ('PB-45', 1, 1, 0, False), ('PB-42', 1, 1, 0, False), ('PB-43/PB-46(a)', 1, 1, 0, False), ('PB-44/PB-46(b)', 1, 1, 0, False), ('PB-39/PB-46(c) documented residual, OFQ-1', 2, 2, 0, True), ('PB-40 documented residual, OFQ-1', 2, 2, 0, True), ('PB-41 documented residual, OFQ-1', 2, 2, 0, True)]
+[PASS] PG17 cleanup returns active count to zero: expected=0 actual=0
+[PASS] PG17 PB-08 automatic key_id format and DB row: expected=(0, True, 1) actual=(0, True, 1)
+[PASS] PG17 PB-15 rotate/revoke reject incomplete safety controls: expected=(2, 2) actual=(2, 2)
+[PASS] PG17 PB-16 environment mismatch rejected pre-insert: expected=(1, 0, 0) actual=(1, 0, 0)
+[PASS] PG17 PB-16 invalid month rejected before DB access: expected=True actual=True
+[PASS] PG17 PB-16 overlong key_id rejected before DB access: expected=True actual=True
+[PASS] PG17 test environment defaults to memory-only: expected=0 actual=0
+[PASS] PG17 memory-only protocol: expected=True actual=True
+[PASS] PG17 memory-only row committed: expected=1 actual=1
+[PASS] PG17 PB-18 schema migration runner untouched: expected=True actual=True
+[PASS] PG17 no test keyring leaked into repo: expected=False actual=False
+[PASS] PG17 PB-20 dev/test provisioning succeeds: expected=(0, 0) actual=(0, 0)
+[PASS] PG17 PB-20 secret values differ byte-for-byte: expected=True actual=True
+[PASS] PG17 PB-20 per-environment keyring paths and permissions: expected=(True, 448, 448, 384, 384) actual=(True, 448, 448, 384, 384)
+[PASS] PG17 PB-20 keys exist only in their own database: expected=(1, 1, 0) actual=(1, 1, 0)
+[PASS] PG17 PB-20 copied dev keyring rejected in test environment: expected=True actual=True
+[PASS] PG17 PB-20 dev key rejected by test DB with 42501: expected='42501' actual='42501'
+[PASS] PG17 PB-20 dev key never established in test DB: expected=False actual=False
+[PASS] PG17 PB-17 subprocess argv/env hygiene: expected=[] actual=[]
+[PASS] PG17 PB-17 run-root/work/evidence/__pycache__ HYG scan: expected=[] actual=[]
+[PASS] PG17 PB-17 subprocess launches audited: expected=True actual=True
+[PG17] PB-49 summary published to evidence directory
+W-2.1.1b provisioning tool suite: 212 PASS / 0 FAIL
+ALL W-2.1.1b PROVISIONING TOOL TESTS PASSED
+[PASS] OFQ-1 precheck refuses duplicate active keys without partial DDL/journal
+[PASS] OFQ-1 Variant A commits valid partial unique index and atomic journal row
+[PASS] OFQ-1 repeat is idempotent only with matching index and journal
+[PASS] rotation CLI commits retire-first switch with exactly one active key
+[PASS] published keyring contains only the new key and matches DB secret
+[PASS] rotation CLI output contains safe identifiers and no secret material
+[PASS] successful rotation removes recovery stage
+[PASS] unchanged provisioning adapter receives SQLSTATE 23505 for second active key
+[PASS] revoke of retired key fails closed without changing active key
+[PASS] emergency revoke retires key and removes keyring to fail closed
+[PASS] crash recovery publishes committed new key from protected stage
+[PASS] pre-commit crash recovery preserves old active key
+[PASS] raw SQL second active INSERT is rejected with 23505
+[PASS] disabled-to-active UPDATE is rejected with 23505
+[PASS] concurrent insert race yields one success, one 23505, and one active row
+PG16 W-2.1.1d rotation/revoke: 15 PASS / 0 FAIL
+[PASS] W-1 migrator fixture remains NOLOGIN and non-privileged
+[PASS] W-1 migrator fixture has no memberships and no members
+[PASS] schema and journal are owned by aiws_migrator
+[PASS] runner role has exact non-privileged LOGIN attributes and provenance
+[PASS] runner has no memberships and no members
+[PASS] runner has only ops USAGE and no table or CREATE privilege
+[PASS] session authorization accurately represents runner
+[PASS] runner denied: SET ROLE aiws_migrator
+[PASS] runner cannot SET ROLE aiws_migrator
+[PASS] runner denied: CREATE INDEX on app.actor_context_keys
+[PASS] runner cannot create index on TAC table
+[PASS] runner denied: SELECT journal
+[PASS] runner cannot read corrective journal
+[PASS] runner denied: INSERT journal
+[PASS] runner cannot insert corrective journal
+[PASS] runner denied: CREATE TABLE in ops
+[PASS] runner cannot create objects in ops
+[PASS] runner denied: routine rejects column-level ACL drift
+[PASS] routine rejects target column-level ACL drift
+[PASS] runner denied: routine rejects runner membership drift
+[PASS] routine rejects runner membership drift
+[PASS] expected SQLSTATE 22023: malformed target identity
+[PASS] routine rejects malformed target identity
+[PASS] expected SQLSTATE 23514: forced journal constraint failure
+[PASS] journal failure aborts the routine transaction
+[PASS] failed journal insert rolls back DDL and leaves no journal row
+[PASS] routine ignores hostile search_path and temporary shadow tables
+[PASS] runner can execute only the fixed SECURITY DEFINER operation
+[PASS] journal records authenticated runner and definer owner
+[PASS] expected SQLSTATE 55P03: lock timeout
+[PASS] routine fails closed on lock timeout
+[PASS] routine idempotency requires matching index and journal
+[PASS] runner denied: CREATE TABLE after routine call
+[PASS] runner still cannot execute arbitrary DDL after routine call
+[PASS] routine EXECUTE is revoked again after isolated test
+[PASS] database bootstrap refuses to adopt existing ops schema
+PG16 OFQ-1 bootstrap contract: 25 PASS / 0 FAIL
+[PASS] OFQ-1 precheck refuses duplicate active keys without partial DDL/journal
+[PASS] OFQ-1 Variant A commits valid partial unique index and atomic journal row
+[PASS] OFQ-1 repeat is idempotent only with matching index and journal
+[PASS] rotation CLI commits retire-first switch with exactly one active key
+[PASS] published keyring contains only the new key and matches DB secret
+[PASS] rotation CLI output contains safe identifiers and no secret material
+[PASS] successful rotation removes recovery stage
+[PASS] unchanged provisioning adapter receives SQLSTATE 23505 for second active key
+[PASS] revoke of retired key fails closed without changing active key
+[PASS] emergency revoke retires key and removes keyring to fail closed
+[PASS] crash recovery publishes committed new key from protected stage
+[PASS] pre-commit crash recovery preserves old active key
+[PASS] raw SQL second active INSERT is rejected with 23505
+[PASS] disabled-to-active UPDATE is rejected with 23505
+[PASS] concurrent insert race yields one success, one 23505, and one active row
+PG17 W-2.1.1d rotation/revoke: 15 PASS / 0 FAIL
+[PASS] W-1 migrator fixture remains NOLOGIN and non-privileged
+[PASS] W-1 migrator fixture has no memberships and no members
+[PASS] schema and journal are owned by aiws_migrator
+[PASS] runner role has exact non-privileged LOGIN attributes and provenance
+[PASS] runner has no memberships and no members
+[PASS] runner has only ops USAGE and no table or CREATE privilege
+[PASS] session authorization accurately represents runner
+[PASS] runner denied: SET ROLE aiws_migrator
+[PASS] runner cannot SET ROLE aiws_migrator
+[PASS] runner denied: CREATE INDEX on app.actor_context_keys
+[PASS] runner cannot create index on TAC table
+[PASS] runner denied: SELECT journal
+[PASS] runner cannot read corrective journal
+[PASS] runner denied: INSERT journal
+[PASS] runner cannot insert corrective journal
+[PASS] runner denied: CREATE TABLE in ops
+[PASS] runner cannot create objects in ops
+[PASS] runner denied: routine rejects column-level ACL drift
+[PASS] routine rejects target column-level ACL drift
+[PASS] runner denied: routine rejects runner membership drift
+[PASS] routine rejects runner membership drift
+[PASS] expected SQLSTATE 22023: malformed target identity
+[PASS] routine rejects malformed target identity
+[PASS] expected SQLSTATE 23514: forced journal constraint failure
+[PASS] journal failure aborts the routine transaction
+[PASS] failed journal insert rolls back DDL and leaves no journal row
+[PASS] routine ignores hostile search_path and temporary shadow tables
+[PASS] runner can execute only the fixed SECURITY DEFINER operation
+[PASS] journal records authenticated runner and definer owner
+[PASS] expected SQLSTATE 55P03: lock timeout
+[PASS] routine fails closed on lock timeout
+[PASS] routine idempotency requires matching index and journal
+[PASS] runner denied: CREATE TABLE after routine call
+[PASS] runner still cannot execute arbitrary DDL after routine call
+[PASS] routine EXECUTE is revoked again after isolated test
+[PASS] database bootstrap refuses to adopt existing ops schema
+PG17 OFQ-1 bootstrap contract: 25 PASS / 0 FAIL
+GUARD: removed owned resource pgdata-16 (/tmp/w2prov.IzLB544ZtN/pgdata-16)
+GUARD: removed owned resource pgdata-17 (/tmp/w2prov.IzLB544ZtN/pgdata-17)
+ALL W-2.1.1b PROVISIONING TOOL MATRIX TESTS PASSED

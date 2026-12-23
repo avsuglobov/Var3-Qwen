@@ -1,0 +1,13 @@
+=== systemd-analyze verify (unit syntax offline check) ===
+verify-exit=0
+
+=== systemctl availability in sandbox ===
+offline
+
+=== drift_check_negative_tests (standalone negative control) ===
+#!/usr/bin/env python3
+  NEG-DRIFT-01  target и reference DSN указывают на один кластер → FAIL
+  NEG-DRIFT-02  target DSN указывает на production-like окружение (нелокальный
+                json/report) во всех сценариях, включая DSN с секретом.
+  TX_NEG_TARGET_ADMIN  (обязательно) admin-DSN целевого кластера
+  TX_NEG_REF_ADMIN     (обязательно) admin-DSN ИЗОЛИРОВАННОГО
