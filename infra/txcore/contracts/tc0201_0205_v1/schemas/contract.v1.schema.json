@@ -16,10 +16,11 @@
       "TC-0204":{"const":"tc0204_memberships.v1.csv"},
       "TC-0205":{"const":"tc0205_relationship_reviews.v1.json"}
     }},
-    "export_metadata":{"type":"object","additionalProperties":false,"required":["export_id","created_at","source_system","sanitized","contains_credentials"],"properties":{
+    "export_metadata":{"type":"object","additionalProperties":false,"required":["export_id","created_at","source_system","platform_generation_epoch","sanitized","contains_credentials"],"properties":{
       "export_id":{"type":"string","minLength":1},
       "created_at":{"type":"string","format":"date-time"},
       "source_system":{"type":"string","minLength":1},
+      "platform_generation_epoch":{"type":"integer","minimum":0},
       "sanitized":{"const":true},
       "contains_credentials":{"const":false}
     }}
