@@ -180,8 +180,13 @@ def validate(folder: Path) -> dict[str, int]:
         "TC-0204": "tc0204_memberships.v1.csv",
         "TC-0205": "tc0205_relationship_reviews.v1.json",
     }
-    if not isinstance(manifest, dict) or set(manifest) != {"contract_id", "contract_version", "hierarchy", "files", "export_metadata"}:
-        _fail("package.v1.json: manifest must contain only the canonical fields")
+    required_manifest_fields = {"contract_id", "contract_version", "hierarchy", "files", "export_metadata"}
+    allowed_manifest_fields = required_manifest_fields | {"supplemental_files"}
+    if not isinstance(manifest, dict) or not required_manifest_fields.issubset(manifest) or set(manifest) - allowed_manifest_fields:
+        _fail("package.v1.json: manifest must contain the canonical required fields and optional supplemental_files only")
+    expected_supplemental = {"plan_catalog": "saas_plan_catalog.v1.csv", "subscription_seed": "saas_subscription_seed.v1.csv"}
+    if "supplemental_files" in manifest and manifest["supplemental_files"] != expected_supplemental:
+        _fail("package.v1.json: invalid supplemental_files declaration")
     if manifest.get("contract_id") != "aiws.tc-data-package" or manifest.get("contract_version") != "1.0.0":
         _fail("package.v1.json: unsupported contract id/version")
     if manifest.get("hierarchy") != ["PLATFORM", "TENANT", "WORKSPACE"] or manifest.get("files") != expected_files:
@@ -344,8 +349,10 @@ def validate(folder: Path) -> dict[str, int]:
     subscription_header = header_properties["saas_subscription_seed.v1.csv"]["const"]
     plan_rows = _optional_csv(folder, "saas_plan_catalog.v1.csv", plan_header)
     subscription_rows = _optional_csv(folder, "saas_subscription_seed.v1.csv", subscription_header)
-    if (plan_rows is None) != (subscription_rows is None):
-        _fail("commercial extension requires both plan catalog and subscription seed files")
+    commercial_declared = "supplemental_files" in manifest
+    commercial_present = plan_rows is not None and subscription_rows is not None
+    if (plan_rows is None) != (subscription_rows is None) or commercial_declared != commercial_present:
+        _fail("commercial extension must declare and supply both plan catalog and subscription seed files")
     if plan_rows is not None and subscription_rows is not None:
         plan_versions: set[tuple[str, str]] = set()
         for line, row in enumerate(plan_rows, 2):
