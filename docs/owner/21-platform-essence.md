@@ -2,7 +2,7 @@
 
 **Срез:** 2026-12-22 UTC  
 **Репозиторий:** [avsuglobov/Var3-Qwen](https://github.com/avsuglobov/Var3-Qwen)  
-**Актуальный main HEAD на момент подготовки:** `d15d4d1d60ebcb79684f1700aeab9b624e6aa179`  
+**Кодовый срез перед owner-doc refresh:** `d2580c7e8571705529320790cddd51af0bb97d23`  
 **Последний подтверждённый code-bearing merge:** PR #121, `3f4d61ff3d411c2f163a88211fca5518a972e948`.
 
 ## 1. Что это за продукт
