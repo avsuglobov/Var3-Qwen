@@ -31,6 +31,7 @@ describe.skipIf(!adminUrl)("W-4.11..W-4.13 PostgreSQL foundation", () => {
   it("rejects AI ledger mutation and retains immutable credit lots", async () => {
     const tenantId = "d1f6b2b7-3e6c-4c8f-8b2e-6a6d6c6d6c6d";
     await pool.query("INSERT INTO saas_tenants (id, name, status) VALUES ($1, 'AI foundation fixture', 'active') ON CONFLICT DO NOTHING", [tenantId]);
+    await pool.query("INSERT INTO saas_tenant_memberships (tenant_id, user_id, role, status) VALUES ($1, 'w4-ai-fixture-user', 'tenant_admin', 'active') ON CONFLICT DO NOTHING", [tenantId]);
     const lotId = "d1f6b2b7-3e6c-4c8f-8b2e-6a6d6c6d6c6e";
     await pool.query("INSERT INTO saas_ai_credit_lots (id, tenant_id, lot_kind, issued_credits, expires_at, source_ref, created_by) VALUES ($1,$2,'plan_period',10,now()+interval '1 day','synthetic-lot','test')", [lotId, tenantId]);
     await expect(pool.query("UPDATE saas_ai_credit_lots SET issued_credits=20 WHERE id=$1", [lotId])).rejects.toMatchObject({ code: "55000" });
