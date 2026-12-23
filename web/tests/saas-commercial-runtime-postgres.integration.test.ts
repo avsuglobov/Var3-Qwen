@@ -1,0 +1,178 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { Pool } from "pg";
+import { randomUUID } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { migratePostgres } from "@/lib/server/storage/pg-migrations";
+
+const adminUrl = process.env.TXCORE_TEST_ADMIN_URL;
+const enabled = Boolean(adminUrl);
+
+describe.skipIf(!enabled)("W-4.9 plan catalog and subscription runtime — live PostgreSQL", () => {
+  let pool: Pool;
+  let dataDir = "";
+  let createDraft: typeof import("@/lib/server/saas/commercial-runtime").createPlanDraft;
+  let updateDraft: typeof import("@/lib/server/saas/commercial-runtime").updatePlanDraft;
+  let publishPlan: typeof import("@/lib/server/saas/commercial-runtime").publishPlanVersion;
+  let createVersionDraft: typeof import("@/lib/server/saas/commercial-runtime").createPlanVersionDraft;
+  let assignSubscription: typeof import("@/lib/server/saas/commercial-runtime").assignTenantSubscription;
+  let activateSubscription: typeof import("@/lib/server/saas/commercial-runtime").activateTenantSubscription;
+  let cancelSubscription: typeof import("@/lib/server/saas/commercial-runtime").cancelTenantSubscription;
+  let evaluateEntitlement: typeof import("@/lib/server/saas/commercial-runtime").evaluateTenantEntitlement;
+
+  beforeAll(async () => {
+    pool = new Pool({ connectionString: adminUrl, max: 8 });
+    await migratePostgres(pool);
+    process.env.AIWS_DB_DRIVER = "postgres";
+    process.env.DATABASE_URL = adminUrl!;
+    dataDir = mkdtempSync(join(tmpdir(), "aiws-w4-commercial-"));
+    process.env.AIWS_DATA_DIR = dataDir;
+    const runtime = await import("@/lib/server/saas/commercial-runtime");
+    createDraft = runtime.createPlanDraft;
+    updateDraft = runtime.updatePlanDraft;
+    publishPlan = runtime.publishPlanVersion;
+    createVersionDraft = runtime.createPlanVersionDraft;
+    assignSubscription = runtime.assignTenantSubscription;
+    activateSubscription = runtime.activateTenantSubscription;
+    cancelSubscription = runtime.cancelTenantSubscription;
+    evaluateEntitlement = runtime.evaluateTenantEntitlement;
+  });
+
+  afterAll(async () => {
+    if (pool) await pool.end();
+    if (dataDir) rmSync(dataDir, { recursive: true, force: true });
+  });
+
+  it("keeps plans unpublished until explicit values and separate owner approval; enforces immutable versions", async () => {
+    const operatorId = "w4-commercial-operator-" + randomUUID();
+    const ownerId = "w4-commercial-owner-" + randomUUID();
+    const tenantId = randomUUID();
+    await pool.query(
+      "INSERT INTO saas_platform_operator_grants (user_id, status, granted_by) VALUES ($1, 'active', $2)",
+      [operatorId, "w4-ci-owner-approval"]
+    );
+    await pool.query(
+      "INSERT INTO saas_tenants (id, name, status, generation_epoch) VALUES ($1, 'Synthetic Commercial Tenant', 'active', 1)",
+      [tenantId]
+    );
+
+    const draft = await createDraft({ actorUserId: operatorId, code: "w49-test-" + randomUUID().slice(0, 8), name: "Synthetic Test Plan" });
+    await expect(publishPlan({
+      actorUserId: operatorId,
+      planVersionId: draft.planVersionId,
+      approval: { reference: "not-yet-approved", approvedBy: ownerId, approvedAt: new Date(Date.now() - 1000).toISOString() }
+    })).rejects.toThrow("Explicit ISO currency");
+
+    const entitlements = {
+      "ai.period_tokens": 10000,
+      "workspaces.max": 3,
+      "users.active.max": 5,
+      "leads.max": 100,
+      "integrations.max": 2
+    };
+    await updateDraft({
+      actorUserId: operatorId,
+      planVersionId: draft.planVersionId,
+      currency: "USD",
+      amountMinor: 0,
+      billingInterval: "month",
+      entitlements
+    });
+    await expect(publishPlan({
+      actorUserId: operatorId,
+      planVersionId: draft.planVersionId,
+      approval: { reference: "owner-approval-1", approvedBy: operatorId, approvedAt: new Date(Date.now() - 1000).toISOString() }
+    })).rejects.toThrow("must be distinct");
+
+    await publishPlan({
+      actorUserId: operatorId,
+      planVersionId: draft.planVersionId,
+      approval: { reference: "owner-approval-1", approvedBy: ownerId, approvedAt: new Date(Date.now() - 1000).toISOString() }
+    });
+    const published = await pool.query(
+      "SELECT status, currency, amount_minor, owner_approval_ref FROM saas_plan_versions WHERE id = $1",
+      [draft.planVersionId]
+    );
+    expect(published.rows).toEqual([{ status: "published", currency: "USD", amount_minor: "0", owner_approval_ref: "owner-approval-1" }]);
+
+    await expect(pool.query(
+      "UPDATE saas_plan_versions SET entitlements = '{}'::jsonb WHERE id = $1",
+      [draft.planVersionId]
+    )).rejects.toMatchObject({ code: "55000" });
+
+    const nextVersion = await createVersionDraft({ actorUserId: operatorId, planId: draft.planId });
+    expect(nextVersion.version).toBe(2);
+    const second = await pool.query(
+      "SELECT status FROM saas_plan_versions WHERE id = $1",
+      [nextVersion.planVersionId]
+    );
+    expect(second.rows).toEqual([{ status: "draft" }]);
+
+    const periodStart = new Date(Date.now() - 60_000).toISOString();
+    const periodEnd = new Date(Date.now() + 60 * 60_000).toISOString();
+    const assigned = await assignSubscription({
+      actorUserId: operatorId,
+      tenantId,
+      planVersionId: draft.planVersionId,
+      periodStart,
+      periodEnd,
+      idempotencyKey: "w49-subscription-" + randomUUID()
+    });
+    expect(assigned.status).toBe("pending_activation");
+    expect(assigned.replayed).toBe(false);
+
+    const deniedPending = await evaluateEntitlement({ tenantId, key: "ai.period_tokens", used: 0, now: new Date() });
+    expect(deniedPending).toMatchObject({ allowed: false, code: "subscription_inactive" });
+
+    const approval = {
+      reference: "subscription-owner-approval-1",
+      approvedBy: ownerId,
+      approvedAt: new Date(Date.now() - 1000).toISOString()
+    };
+    await activateSubscription({ actorUserId: operatorId, subscriptionId: assigned.subscriptionId, approval });
+    const replay = await assignSubscription({
+      actorUserId: operatorId,
+      tenantId,
+      planVersionId: draft.planVersionId,
+      periodStart,
+      periodEnd,
+      idempotencyKey: (await pool.query(
+        "SELECT idempotency_key FROM saas_tenant_subscriptions WHERE id = $1",
+        [assigned.subscriptionId]
+      )).rows[0].idempotency_key as string
+    });
+    expect(replay).toMatchObject({ subscriptionId: assigned.subscriptionId, status: "active", replayed: true });
+
+    const allowed = await evaluateEntitlement({ tenantId, key: "ai.period_tokens", used: 100, requested: 5, now: new Date() });
+    expect(allowed).toEqual({ allowed: true, limit: 10000, used: 100, remaining: 9895 });
+
+    await cancelSubscription({
+      actorUserId: operatorId,
+      subscriptionId: assigned.subscriptionId,
+      reasonReference: "test-cancellation"
+    });
+    const deniedCancelled = await evaluateEntitlement({ tenantId, key: "ai.period_tokens", used: 0, now: new Date() });
+    expect(deniedCancelled).toMatchObject({ allowed: false, code: "subscription_inactive" });
+
+    const actions = await pool.query(
+      "SELECT action FROM saas_control_plane_audit WHERE tenant_id = $1 ORDER BY action",
+      [tenantId]
+    );
+    expect(actions.rows.map((row) => row.action)).toEqual([
+      "saas.subscription.activated",
+      "saas.subscription.cancelled",
+      "saas.subscription.pending_activation"
+    ]);
+  });
+
+  it("denies entitlement lookup without an active Tenant subscription", async () => {
+    const tenantId = randomUUID();
+    await pool.query(
+      "INSERT INTO saas_tenants (id, name, status, generation_epoch) VALUES ($1, 'No Subscription Tenant', 'active', 1)",
+      [tenantId]
+    );
+    const decision = await evaluateEntitlement({ tenantId, key: "workspaces.max", used: 0 });
+    expect(decision).toMatchObject({ allowed: false, code: "subscription_inactive" });
+  });
+});
