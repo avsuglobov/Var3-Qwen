@@ -227,12 +227,12 @@ describe.skipIf(!enabled)("TC-0101..0108 PG integration (least-privilege app_log
       executeCommand(app, command),
       executeCommand(app, command)
     ]);
-    const fulfilled = results.filter((r): r is PromiseFulfilledResult<Awaited<ReturnType<typeof executeCommand>>> => r.status === "fulfilled");
+    const values = results.flatMap((r) => r.status === "fulfilled" ? [r.value] : []);
     expect(calls).toBe(1);
-    expect(fulfilled.some((r) => r.value.kind === "committed")).toBe(true);
+    expect(values.some((value) => value.kind === "committed")).toBe(true);
     expect(results.length).toBe(2);
-    const rejected = results.filter((r) => r.status === "rejected");
-    expect(rejected.length + fulfilled.filter((r) => r.value.kind === "replay" || r.value.kind === "busy").length).toBeGreaterThanOrEqual(1);
+    expect(values.some((value) => value.kind === "replay" || value.kind === "busy") ||
+      results.some((r) => r.status === "rejected")).toBe(true);
   });
 
   it("enforces Tenant and Workspace fencing generations", async () => {
