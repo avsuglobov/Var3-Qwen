@@ -7,10 +7,16 @@ export interface AiProviderUsageInput {
   category: string;
   provider: string;
   model: string | null;
+  usageUnit: "tokens" | "characters" | "requests";
+  usageAmount: number;
+  outcome: "confirmed" | "unknown";
   promptTokens: number;
   completionTokens: number;
   totalTokens: number;
   fallbackUsed: boolean;
+  usageUnit?: "tokens" | "characters" | "requests";
+  usageAmount?: number;
+  outcome?: "confirmed" | "unknown";
 }
 
 export interface NormalizedAiProviderUsage extends AiProviderUsageInput {
@@ -39,12 +45,19 @@ export function normalizeAiProviderUsage(input: AiProviderUsageInput): Normalize
   if (input.promptTokens + input.completionTokens !== input.totalTokens) {
     throw new Error("AI provider usage total does not match prompt and completion tokens");
   }
+  const usageUnit = input.usageUnit ?? "tokens";
+  const usageAmount = input.usageAmount ?? input.totalTokens;
+  if (!Number.isSafeInteger(usageAmount) || usageAmount < 0) throw new Error("Invalid AI usage amount");
+  const outcome = input.outcome ?? "confirmed";
   return {
     ...input,
     operationId: requiredText(input.operationId, "operationId", 160),
     category: requiredText(input.category, "category", 80),
     provider: requiredText(input.provider, "provider", 120),
-    model: input.model?.trim().slice(0, 160) || null
+    model: input.model?.trim().slice(0, 160) || null,
+    usageUnit,
+    usageAmount,
+    outcome
   };
 }
 
@@ -69,13 +82,14 @@ export async function recordAiProviderUsage(input: AiProviderUsageInput): Promis
   const result = await driver.query(
     `INSERT INTO saas_ai_provider_usage
      (id, tenant_id, user_id, operation_id, category, provider, model,
-      prompt_tokens, completion_tokens, total_tokens, idempotency_key, metadata)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb)
+      prompt_tokens, completion_tokens, total_tokens, usage_unit, usage_amount, outcome, idempotency_key, metadata)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14::jsonb)
      ON CONFLICT (tenant_id, idempotency_key) DO NOTHING`,
     [
       randomUUID(), context.tenantId, context.userId, normalized.operationId, normalized.category,
       normalized.provider, normalized.model, normalized.promptTokens, normalized.completionTokens,
-      normalized.totalTokens, normalized.operationId,
+      normalized.totalTokens, normalized.usageUnit, normalized.usageAmount, normalized.outcome,
+      `${normalized.operationId}:${normalized.category}:${normalized.provider}`,
       JSON.stringify({ fallbackUsed: normalized.fallbackUsed, creditConversion: "not_configured" })
     ]
   );
