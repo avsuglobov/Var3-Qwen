@@ -147,7 +147,7 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
 
   it("uses a non-superuser LOGIN in aiws_app and denies TAC secret table access", async () => {
     const role = await app.query(
-      "SELECT session_user, r.rolsuper, r.rolbypassrls, pg_has_role(session_user, 'aiws_app', 'member') AS app_member, has_table_privilege(session_user, 'app.actor_context_keys', 'SELECT') AS can_read_key"
+      "SELECT session_user, r.rolsuper, r.rolbypassrls, pg_has_role(session_user, 'aiws_app', 'member') AS app_member, has_table_privilege(session_user, 'app.actor_context_keys', 'SELECT') AS can_read_key FROM pg_roles r WHERE r.rolname = session_user"
     );
     expect(role.rows[0]).toMatchObject({
       session_user: "app_login",
@@ -160,6 +160,39 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
       "SELECT relrowsecurity, relforcerowsecurity FROM pg_class WHERE oid = 'app.operations'::regclass"
     );
     expect(rls.rows[0]).toEqual({ relrowsecurity: true, relforcerowsecurity: true });
+  });
+
+  it("establishes trusted actor visibility for Tenant and Workspace fence RLS", async () => {
+    const client = await app.connect();
+    try {
+      await client.query("BEGIN");
+      const assertion = issueTacAssertion(context, KEY_ID);
+      await client.query(
+        "SELECT app.fn_actor_establish($1,$2,$3,$4,$5,$6,$7,$8)",
+        [assertion.keyId, assertion.nonce, assertion.until, assertion.actorId,
+         assertion.tenantId, assertion.workspaceId, assertion.scope, assertion.signature]
+      );
+      const visible = await client.query(
+        "SELECT app.fn_session_actor_id() AS actor_id, app.fn_session_tenant_id() AS session_tenant_id, " +
+        "app.fn_actor_is_tenant_member(app.fn_session_actor_id(), $1) AS durable_member, " +
+        "(SELECT count(*)::int FROM app.tenant_control WHERE tenant_id=$1) AS tenant_fence_rows, " +
+        "(SELECT count(*)::int FROM app.workspace_control WHERE workspace_id=$2 AND tenant_id=$1) AS workspace_fence_rows",
+        [tenantId, workspaceId]
+      );
+      expect(visible.rows[0]).toEqual({
+        actor_id: actorId,
+        session_tenant_id: tenantId,
+        durable_member: true,
+        tenant_fence_rows: 1,
+        workspace_fence_rows: 1
+      });
+      await client.query("COMMIT");
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => undefined);
+      throw error;
+    } finally {
+      await releaseTacClient(client);
+    }
   });
 
   it("carries W-3.1's durable membership into TC only when all IDs are UUID-compatible", async () => {
