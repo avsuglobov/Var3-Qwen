@@ -1,0 +1,21 @@
+{
+  "contract_id": "aiws.tc-data-package",
+  "contract_version": "1.0.0",
+  "package_mode": "GREENFIELD_BOOTSTRAP",
+  "hierarchy": ["PLATFORM", "TENANT", "WORKSPACE"],
+  "files": {
+    "TC-0201": "tc0201_tenants.v1.csv",
+    "TC-0202": "tc0202_workspaces.v1.csv",
+    "TC-0203": "tc0203_users.v1.csv",
+    "TC-0204": "tc0204_memberships.v1.csv",
+    "TC-0205": "tc0205_relationship_reviews.v1.json"
+  },
+  "export_metadata": {
+    "export_id": "var3-qwen-greenfield-bootstrap-v1",
+    "created_at": "2026-12-23T00:00:00Z",
+    "source_system": "Var3-Qwen greenfield bootstrap baseline",
+    "platform_generation_epoch": 0,
+    "sanitized": true,
+    "contains_credentials": false
+  }
+}
