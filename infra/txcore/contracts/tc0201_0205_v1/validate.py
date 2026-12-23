@@ -194,8 +194,12 @@ def validate(folder: Path) -> dict[str, int]:
     if manifest.get("hierarchy") != ["PLATFORM", "TENANT", "WORKSPACE"] or manifest.get("files") != expected_files:
         _fail("package.v1.json: hierarchy or file map mismatch")
     meta = manifest.get("export_metadata", {})
-    if not isinstance(meta, dict) or set(meta) != {"export_id", "created_at", "source_system", "platform_generation_epoch", "sanitized", "contains_credentials"} or not all(isinstance(meta.get(k), str) and meta[k].strip() for k in ("export_id", "created_at", "source_system")):
-        _fail("package.v1.json: export_metadata fields are required")
+    if not isinstance(meta, dict):
+        _fail("package.v1.json: export_metadata must be an object")
+    if set(meta) != {"export_id", "created_at", "source_system", "platform_generation_epoch", "sanitized", "contains_credentials"}:
+        _fail("package.v1.json: export_metadata fields do not match v1 contract")
+    if not all(isinstance(meta.get(k), str) and meta[k].strip() for k in ("export_id", "created_at", "source_system")):
+        _fail("package.v1.json: export_metadata string fields are required")
     try:
         created = datetime.fromisoformat(meta["created_at"].replace("Z", "+00:00"))
     except ValueError:
