@@ -42,3 +42,22 @@
 
 ## Next implementation dependency
 Complete and accept the application-facing TC/TAC/Transaction Manager adapter and schema provisioning plan, then wire the entitlement evaluator and billing/AI usage contracts to that single transactional boundary. Owner approval is required for OAD-03 catalog values and OAD-08/OAD-10 commercial rules before publishing paid plans or activating payments.
+
+## W-4 documentation completion update (2026-12-23)
+
+Added owner-review artifacts on this branch:
+- `W4_TC0201_0205_SPEC_RECONCILIATION.md` records a blocking numbering/schema conflict between the uploaded specification and the existing validator/preflight contract. No contract was silently replaced.
+- `infra/txcore/owner-approval-manifest.template.yaml` is an empty template. All approvals remain pending or not authorized; it contains no fabricated mappings.
+- `W3_TC_ROLE_IDENTITY_CROSSWALK.md` documents the current W-3 role vocabulary, UUID compatibility limits, no-email-merge rule, and owner-review requirements.
+- `TC-W4-001_SHARED_ENVIRONMENT_RUNBOOK.md` defines read-only preflight, backup evidence, controlled apply, verification and recovery gates. Shared-environment execution remains disabled.
+- `TM_SAAS_ROUTE_INTEGRATION_GATE.md` documents route-level prerequisites and fail-closed acceptance. No pilot endpoint is selected and no SaaS route is wired.
+
+### Remaining owner decisions / external inputs
+1. Select the canonical TC-0201..TC-0205 package contract (Option A/B/C in the reconciliation document).
+2. Supply an authorized sanitized legacy export and approve actual Tenant, Workspace, User and Membership mappings.
+3. Approve W-3 → TC identity and role crosswalk with evidence references.
+4. Approve the TC-W4-001 change plan for each named shared environment and separately authorize execution.
+5. Provision TC schema, least-privilege runtime connection and TAC deployment key through approved channels before route integration.
+6. Approve an exact SaaS route allowlist and test Tenant before any shadow/canary stage.
+
+The documentation commits do not change application code, tests, SQL migrations, API contracts, runtime configuration, or UI. No test result is claimed from these documentation-only commits. PR #127 remains Draft and unmerged.
