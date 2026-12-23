@@ -1,0 +1,344 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { Pool } from "pg";
+import { randomBytes, randomUUID } from "node:crypto";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { migratePostgres } from "@/lib/server/storage/pg-migrations";
+import { resolveTenantRequestContext } from "@/lib/server/tenant-context";
+import { transactionContextFromTenantAuthorization } from "@/lib/server/tx/context";
+import { executeCommand, type CommandSpec, type TxPool } from "@/lib/server/tx/tm";
+import { issueTacAssertion } from "@/lib/server/tac/issuer";
+import { loadTacKeyring } from "@/lib/server/tac/keys";
+import { releaseTacClient } from "@/lib/server/tac/pool-hygiene";
+
+const adminUrl = process.env.TXCORE_TEST_ADMIN_URL;
+const enabled = Boolean(adminUrl);
+const KEY_ID = "tac-202612-test-1";
+
+describe.skipIf(!enabled)("TC-0101..0108 PG integration (least-privilege app_login)", () => {
+  let admin: Pool;
+  let app: Pool;
+  let hygiene: Pool;
+  let keyFileDir = "";
+  let secret = Buffer.alloc(0);
+  let actorId = "";
+  let tenantId = "";
+  let workspaceId = "";
+  let foreignActorId = "";
+  let foreignTenantId = "";
+  let foreignWorkspaceId = "";
+  let context: ReturnType<typeof transactionContextFromTenantAuthorization>;
+
+  beforeAll(async () => {
+    admin = new Pool({ connectionString: adminUrl, max: 5 });
+    await migratePostgres(admin);
+
+    actorId = randomUUID();
+    tenantId = randomUUID();
+    workspaceId = randomUUID();
+    foreignActorId = randomUUID();
+    foreignTenantId = randomUUID();
+    foreignWorkspaceId = randomUUID();
+
+    await admin.query("ALTER ROLE app_login WITH PASSWORD 'txcore-test-app-login-only'");
+    const appUrl = new URL(adminUrl!);
+    appUrl.username = "app_login";
+    appUrl.password = "txcore-test-app-login-only";
+    app = new Pool({ connectionString: appUrl.toString(), max: 8 });
+    hygiene = new Pool({ connectionString: appUrl.toString(), max: 1 });
+
+    secret = randomBytes(32);
+    keyFileDir = mkdtempSync(join(tmpdir(), "aiws-tac-test-"));
+    const keyFile = join(keyFileDir, "keyring.json");
+    writeFileSync(keyFile, JSON.stringify([{
+      key_id: KEY_ID,
+      max_ttl_seconds: 120,
+      secret: secret.toString("hex")
+    }]), { mode: 0o600 });
+    loadTacKeyring(keyFile, "test");
+
+    // The test key exists only in this ephemeral cluster and this process-local
+    // 0600 keyring file. It is never a GitHub secret or a production credential.
+    await admin.query(
+      "INSERT INTO app.actor_context_keys (key_id, secret, max_ttl_seconds, enabled) VALUES ($1, $2, 120, true)",
+      [KEY_ID, secret]
+    );
+
+    await admin.query(
+      "INSERT INTO app.users (id, login, pass_hash, pass_salt, status) VALUES ($1, 'w4-test-actor', 'not-a-real-password-hash', 'synthetic-salt', 'active'), ($2, 'w4-test-foreign', 'not-a-real-password-hash', 'synthetic-salt', 'active')",
+      [actorId, foreignActorId]
+    );
+    await admin.query(
+      "INSERT INTO app.tenants (id, slug, name, status) VALUES ($1, $2, 'Synthetic Tenant A', 'active'), ($3, $4, 'Synthetic Tenant B', 'active')",
+      [tenantId, "w4-test-a-"+tenantId.slice(0,8), foreignTenantId, "w4-test-b-"+foreignTenantId.slice(0,8)]
+    );
+    await admin.query("INSERT INTO app.tenant_control (tenant_id, status, generation) VALUES ($1, 'active', 1), ($2, 'active', 1)", [tenantId, foreignTenantId]);
+    await admin.query(
+      "INSERT INTO app.tenant_memberships (tenant_id, user_id, role, status) VALUES ($1, $2, 'tenant_admin', 'active'), ($3, $4, 'tenant_admin', 'active')",
+      [tenantId, actorId, foreignTenantId, foreignActorId]
+    );
+    await admin.query(
+      "INSERT INTO app.workspaces (id, tenant_id, name, slug, status) VALUES ($1, $2, 'Synthetic Workspace A', 'w4-a', 'active'), ($3, $4, 'Synthetic Workspace B', 'w4-b', 'active')",
+      [workspaceId, tenantId, foreignWorkspaceId, foreignTenantId]
+    );
+    await admin.query(
+      "INSERT INTO app.workspace_control (workspace_id, tenant_id, status, generation) VALUES ($1, $2, 'active', 1), ($3, $4, 'active', 1)",
+      [workspaceId, tenantId, foreignWorkspaceId, foreignTenantId]
+    );
+    await admin.query(
+      "INSERT INTO app.workspace_memberships (workspace_id, tenant_id, user_id, role, status) VALUES ($1, $2, $3, 'admin', 'active'), ($4, $5, $6, 'admin', 'active')",
+      [workspaceId, tenantId, actorId, foreignWorkspaceId, foreignTenantId, foreignActorId]
+    );
+
+    // W-3 legacy/control-plane schema uses TEXT IDs. This fixture uses UUID
+    // strings so the exact same IDs can be represented in TC's UUID columns.
+    await admin.query(
+      "INSERT INTO workspaces (id, name, slug, plan) VALUES ($1, 'Synthetic Workspace A', 'w4-legacy-a', 'free')",
+      [workspaceId]
+    );
+    await admin.query("INSERT INTO saas_tenants (id, name, status) VALUES ($1, 'Synthetic Tenant A', 'active')", [tenantId]);
+    await admin.query(
+      "INSERT INTO saas_tenant_workspaces (workspace_id, tenant_id, mapping_state, approved_at, approved_by) VALUES ($1, $2, 'approved', now(), $3)",
+      [workspaceId, tenantId, actorId]
+    );
+    await admin.query(
+      "INSERT INTO saas_tenant_memberships (tenant_id, user_id, role, status) VALUES ($1, $2, 'tenant_admin', 'active')",
+      [tenantId, actorId]
+    );
+    await admin.query(
+      "INSERT INTO workspace_members (workspace_id, user_id, role) VALUES ($1, $2, 'admin')",
+      [workspaceId, actorId]
+    );
+    const w3 = await resolveTenantRequestContext(
+      { query: (sql, values) => admin.query(sql, values) },
+      actorId,
+      workspaceId
+    );
+    expect(w3).not.toBeNull();
+    context = transactionContextFromTenantAuthorization(w3!);
+  }, 30000);
+
+  afterAll(async () => {
+    await hygiene?.end();
+    await app?.end();
+    await admin?.end();
+    secret.fill(0);
+    if (keyFileDir) rmSync(keyFileDir, { recursive: true, force: true });
+  });
+
+  const spec = <R = { ok: true }>(
+    key: string,
+    payload: Record<string, unknown>,
+    execute: CommandSpec<Record<string, unknown>, R>["execute"],
+    expectedTenantGeneration?: number,
+    expectedWorkspaceGeneration?: number
+  ): CommandSpec<Record<string, unknown>, R> => ({
+    namespace: "w4.integration.command",
+    context,
+    keyId: KEY_ID,
+    payload,
+    idempotencyKey: key,
+    expectedTenantGeneration,
+    expectedWorkspaceGeneration,
+    execute
+  });
+
+  it("uses a non-superuser LOGIN in aiws_app and denies TAC secret table access", async () => {
+    const role = await app.query(
+      "SELECT session_user, r.rolsuper, r.rolbypassrls, pg_has_role(session_user, 'aiws_app', 'member') AS app_member, has_table_privilege(session_user, 'app.actor_context_keys', 'SELECT') AS can_read_key"
+    );
+    expect(role.rows[0]).toMatchObject({
+      session_user: "app_login",
+      rolsuper: false,
+      rolbypassrls: false,
+      app_member: true,
+      can_read_key: false
+    });
+    const rls = await admin.query(
+      "SELECT relrowsecurity, relforcerowsecurity FROM pg_class WHERE oid = 'app.operations'::regclass"
+    );
+    expect(rls.rows[0]).toEqual({ relrowsecurity: true, relforcerowsecurity: true });
+  });
+
+  it("carries W-3.1's durable membership into TC only when all IDs are UUID-compatible", async () => {
+    expect(context).toMatchObject({ actorId, tenantId, workspaceId, scope: "workspace", principal: "user" });
+    const legacy = await admin.query(
+      "SELECT pg_typeof(user_id)::text AS user_type FROM saas_tenant_memberships LIMIT 1"
+    );
+    expect(legacy.rows[0].user_type).toBe("text");
+    expect(() => transactionContextFromTenantAuthorization({
+      userId: "legacy-user-42", tenantId, workspaceId,
+      tenantRole: "tenant_admin", workspaceRole: "admin"
+    })).toThrow(/owner-approved identity mapping/);
+  });
+
+  it("executes TX-1/TX-2, writes audit and outbox atomically, and replays the receipt", async () => {
+    let calls = 0;
+    const command = spec("success-1", { amount: 7 }, async (tx) => {
+      calls += 1;
+      await tx.audit({ action: "w4.test.committed", entityType: "test", entityId: actorId });
+      await tx.outbox({ eventType: "w4.test.created", payload: { amount: 7 } });
+      return { ok: true };
+    });
+    const first = await executeCommand(app, command);
+    expect(first.kind).toBe("committed");
+    const replay = await executeCommand(app, command);
+    expect(replay.kind).toBe("replay");
+    expect(calls).toBe(1);
+    const counts = await admin.query(
+      "SELECT (SELECT count(*)::int FROM app.audit_events WHERE action='w4.test.committed') AS audits, (SELECT count(*)::int FROM app.transactional_outbox WHERE event_type='w4.test.created') AS outbox"
+    );
+    expect(counts.rows[0]).toEqual({ audits: 1, outbox: 1 });
+  });
+
+  it("rejects the same Idempotency-Key with a different payload", async () => {
+    const key = "conflict-1";
+    const first = await executeCommand(app, spec(key, { value: 1 }, async () => ({ ok: true })));
+    expect(first.kind).toBe("committed");
+    const second = await executeCommand(app, spec(key, { value: 2 }, async () => ({ ok: true })));
+    expect(second.kind).toBe("conflict");
+  });
+
+  it("rolls back business mutation, audit and outbox while retaining TX-1 registration", async () => {
+    const key = "rollback-1";
+    await expect(executeCommand(app, spec(key, { value: "rollback" }, async (tx) => {
+      await tx.audit({ action: "w4.test.must_rollback", entityType: "test", entityId: actorId });
+      await tx.outbox({ eventType: "w4.test.must_rollback", payload: { x: 1 } });
+      throw new Error("synthetic business failure");
+    }))).rejects.toThrow("Transaction execution failed");
+    const state = await admin.query(
+      "SELECT o.status, o.attempt_count, (SELECT count(*)::int FROM app.audit_events WHERE action='w4.test.must_rollback') AS audits, (SELECT count(*)::int FROM app.transactional_outbox WHERE event_type='w4.test.must_rollback') AS outbox FROM app.operations o WHERE o.idempotency_key=$1",
+      [key]
+    );
+    expect(state.rows[0]).toEqual({ status: "registered", attempt_count: 0, audits: 0, outbox: 0 });
+    const retry = await executeCommand(app, spec(key, { value: "rollback" }, async () => ({ recovered: true })));
+    expect(retry.kind).toBe("committed");
+  });
+
+  it("serializes concurrent executions of the same idempotency key", async () => {
+    let calls = 0;
+    const command = spec("parallel-1", { value: "once" }, async () => {
+      calls += 1;
+      await new Promise((resolve) => setTimeout(resolve, 120));
+      return { ok: true };
+    });
+    const results = await Promise.allSettled([
+      executeCommand(app, command),
+      executeCommand(app, command)
+    ]);
+    const fulfilled = results.filter((r): r is PromiseFulfilledResult<Awaited<ReturnType<typeof executeCommand>>> => r.status === "fulfilled");
+    expect(calls).toBe(1);
+    expect(fulfilled.some((r) => r.value.kind === "committed")).toBe(true);
+    expect(results.length).toBe(2);
+    const rejected = results.filter((r) => r.status === "rejected");
+    expect(rejected.length + fulfilled.filter((r) => r.value.kind === "replay" || r.value.kind === "busy").length).toBeGreaterThanOrEqual(1);
+  });
+
+  it("enforces Tenant and Workspace fencing generations", async () => {
+    await expect(executeCommand(app, spec("fence-tenant-1", { v: 1 }, async () => ({ ok: true }), 99)))
+      .rejects.toMatchObject({ classification: "conflict" });
+    await expect(executeCommand(app, spec("fence-workspace-1", { v: 1 }, async () => ({ ok: true }), 1, 99)))
+      .rejects.toMatchObject({ classification: "conflict" });
+    const ok = await executeCommand(app, spec("fence-ok-1", { v: 1 }, async () => ({ ok: true }), 1, 1));
+    expect(ok.kind).toBe("committed");
+  });
+
+  it("returns unknown_outcome when COMMIT succeeds on the server but the acknowledgement is lost", async () => {
+    let connectionNumber = 0;
+    const uncertainPool: TxPool = {
+      async connect() {
+        connectionNumber += 1;
+        const client = await app.connect();
+        if (connectionNumber !== 2) return client;
+        let injected = false;
+        return {
+          query: async (sql: string, values?: unknown[]) => {
+            const result = await client.query(sql, values);
+            if (!injected && sql.trim().toUpperCase() === "COMMIT") {
+              injected = true;
+              const error = new Error("synthetic lost COMMIT acknowledgement") as Error & { code: string };
+              error.code = "08006";
+              throw error;
+            }
+            return result;
+          },
+          release: (error?: Error) => client.release(error)
+        };
+      }
+    };
+    await expect(executeCommand(uncertainPool, spec("unknown-commit-1", { value: "uncertain" }, async () => ({ ok: true }))))
+      .rejects.toMatchObject({ classification: "unknown_outcome" });
+    const recovered = await executeCommand(app, spec("unknown-commit-1", { value: "uncertain" }, async () => ({ shouldNotRun: true })));
+    expect(recovered.kind).toBe("replay");
+  });
+
+  it("rejects replay of a previously accepted TAC nonce", async () => {
+    const assertion = issueTacAssertion(context, KEY_ID);
+    const args = [
+      assertion.keyId, assertion.nonce, assertion.until, assertion.actorId,
+      assertion.tenantId, assertion.workspaceId, assertion.scope, assertion.signature
+    ];
+    const first = await app.connect();
+    await first.query("BEGIN");
+    await first.query("SELECT app.fn_actor_establish($1,$2,$3,$4,$5,$6,$7,$8)", args);
+    await first.query("COMMIT");
+    await releaseTacClient(first);
+    const second = await app.connect();
+    try {
+      await second.query("BEGIN");
+      await expect(second.query("SELECT app.fn_actor_establish($1,$2,$3,$4,$5,$6,$7,$8)", args))
+        .rejects.toMatchObject({ code: "42501" });
+      await second.query("ROLLBACK");
+    } finally {
+      await releaseTacClient(second);
+    }
+  });
+
+  it("clears TAC context before the same pooled backend is reused", async () => {
+    const client = await hygiene.connect();
+    const assertion = issueTacAssertion(context, KEY_ID);
+    await client.query("BEGIN");
+    await client.query(
+      "SELECT app.fn_actor_establish($1,$2,$3,$4,$5,$6,$7,$8)",
+      [assertion.keyId, assertion.nonce, assertion.until, assertion.actorId, assertion.tenantId, assertion.workspaceId, assertion.scope, assertion.signature]
+    );
+    await client.query("COMMIT");
+    await releaseTacClient(client);
+    const reused = await hygiene.connect();
+    try {
+      const row = await reused.query("SELECT app.fn_session_actor_id() AS actor_id");
+      expect(row.rows[0].actor_id).toBeNull();
+    } finally {
+      reused.release();
+    }
+  });
+
+  it("applies real RLS to deny cross-Tenant rows under aiws_app", async () => {
+    await admin.query(
+      "INSERT INTO app.transactional_outbox (tenant_id, workspace_id, event_type, payload) VALUES ($1, $2, 'foreign.seed', '{}'::jsonb)",
+      [foreignTenantId, foreignWorkspaceId]
+    );
+    const client = await app.connect();
+    try {
+      await client.query("BEGIN");
+      const assertion = issueTacAssertion(context, KEY_ID);
+      await client.query(
+        "SELECT app.fn_actor_establish($1,$2,$3,$4,$5,$6,$7,$8)",
+        [assertion.keyId, assertion.nonce, assertion.until, assertion.actorId, assertion.tenantId, assertion.workspaceId, assertion.scope, assertion.signature]
+      );
+      const foreign = await client.query(
+        "SELECT count(*)::int AS count FROM app.transactional_outbox WHERE tenant_id=$1",
+        [foreignTenantId]
+      );
+      expect(foreign.rows[0].count).toBe(0);
+      await expect(client.query(
+        "INSERT INTO app.transactional_outbox (tenant_id, workspace_id, event_type, payload) VALUES ($1,$2,'foreign.write','{}'::jsonb)",
+        [foreignTenantId, foreignWorkspaceId]
+      )).rejects.toMatchObject({ code: "42501" });
+      await client.query("ROLLBACK");
+    } finally {
+      await releaseTacClient(client);
+    }
+  });
+});
