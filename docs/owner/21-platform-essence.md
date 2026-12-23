@@ -131,3 +131,11 @@ CI на HEAD `b7a5938dce8c5d2c6a2b1ff18b8d4310148bbac8`: 1 296/1 296 тесто�
 ## Обновление фактического состояния — 2026-12-22 15:18 UTC
 
 PR #123 остаётся Draft и не влияет на `main`. Его новая проверка подтверждает ограниченный W-3.1 PostgreSQL path, включая Tenant resolver/control-plane сценарии, но не закрывает owner mapping, полный набор защищённых routes/workers/webhooks, атомарное provisioning и операционную миграцию. Тарифы, server-enforced entitlements, подписки, единый AI usage ledger/reserve/settle, визуальный конструктор, тарифные уровни кастомизации и marketplace по-прежнему не приняты как единая работающая коммерческая цепочка.
+
+## Актуализация архитектурного состояния — 2026-12-23
+
+W-3.1 Tenant Control Plane теперь находится в main после merge PR #123 (`f3fb58b`). Реализованный в main контур включает durable PostgreSQL Tenant resolver/context, Tenant memberships/roles, control-plane primitives, guard integration для API routes, route-to-guard inventory и additive Tenant schema. На финальном PR HEAD подтверждены 1,306 tests и 11/11 PostgreSQL checks на каждой из PG16/PG17.
+
+Это означает принятие кода в main и успешность перечисленных CI gates, но не утверждение миграции реальных Workspace→Tenant отношений. Owner mapping не утверждён; PR #123 оставляет создание Workspace закрытым (409) до атомарного provisioning. W-4 PR #127 — следующий незавершённый слой.
+
+Отдельная защита повторного Free Trial описана в [OAD-TCP-01](../architecture/tenant-control-plane/OAD-TCP-01-TRIAL-ELIGIBILITY-AND-ABUSE-PROTECTION.md). Наличие W-3.1 Control Plane не означает, что Identity Registry / Trial Eligibility Engine уже реализованы.
