@@ -66,6 +66,15 @@ describe.skipIf(!enabled)("W-4.9 plan catalog and subscription runtime — live 
       "UPDATE saas_plan_versions SET status = 'published', published_at = now() WHERE id = $1",
       [draft.planVersionId]
     )).rejects.toMatchObject({ code: "23514" });
+    await expect(pool.query(
+      `UPDATE saas_plan_versions
+          SET status = 'published', currency = 'USD', amount_minor = 0, billing_interval = 'month',
+              entitlements = '{"ai.period_tokens":"10000","workspaces.max":"3","users.active.max":"5","leads.max":"100","integrations.max":"2"}'::jsonb,
+              owner_approval_ref = 'synthetic-invalid', owner_approved_by = $2,
+              owner_approved_at = now(), published_at = now()
+        WHERE id = $1`,
+      [draft.planVersionId, ownerId]
+    )).rejects.toMatchObject({ code: "23514" });
     await expect(publishPlan({
       actorUserId: operatorId,
       planVersionId: draft.planVersionId,
