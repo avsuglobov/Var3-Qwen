@@ -79,3 +79,11 @@
 1. **`saas/product-foundation`** — проверен по фактической базовой архитектурной ветке (PR base = architecture/w2-1-1d-e-f06-f02-implementation; она полностью в main, поэтому совместимость оценена и к main).
 2. **`saas/w3-1-tenant-control-plane`** — вопрос «Tenant Resolver в runtime-пути авторизации»: в ветке присутствуют `tenant-context.ts`, `tenant-control-plane.ts`, `tenant-context-store.ts`, правки `auth.ts`/`api-keys.ts`/`secrets.ts` и тесты `tenant-authorization-guard.test.ts` — интеграция заявлена; runtime-верификация НЕ выполнена (NOT ASSESSED).
 3. **`integration/ui-fw-2026-12-20`** — сравнение с одиночными fix-ветками: консолидатор актуален main и содержит 34 фиксации, отсутствующие в main; одиночные ветки неактуальны (211–212 позади).
+
+## Current branch-ref reconciliation — 2026-12-23
+
+Эта матрица остаётся историческим patch-id сравнением относительно `main@16d9470c` на 2026-12-22; её численные ahead/behind нельзя использовать как текущие.
+
+Текущая проверка GitHub branch refs вернула две активные ветки: `main` и `saas/w4-product-foundation`. PR #123 (`saas/w3-1-tenant-control-plane`) merged; PR #124 (`ui/mobile-touch-polish`) merged; PR #125 и #128 — docs-only merged; PR #126 — dependency merged. PR #119/#120/#122 закрыты без merge. Единственная открытая feature-ветка — PR #127 / `saas/w4-product-foundation`, HEAD `51502aac2ab541d8d9f42b04ea1a25584f87d319`, compare с main `d2580c7`: 267 ahead / 85 behind, diverged; checks queued на момент сверки.
+
+Не переписывать исходные таблицы run-001: они документируют снимок 22 декабря. Текущий список активных refs см. `docs/owner/18-branches-register.md`; актуальные PR — `docs/owner/19-pull-requests-register.md`.
