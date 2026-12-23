@@ -170,6 +170,9 @@ def validate(folder: Path) -> dict[str, int]:
         _fail("package.v1.json: created_at must be ISO-8601")
     if created.tzinfo is None or meta.get("sanitized") is not True or meta.get("contains_credentials") is not False:
         _fail("package.v1.json: export must be timezone-aware, sanitized and credential-free")
+    platform_epoch = meta.get("platform_generation_epoch")
+    if type(platform_epoch) is not int or platform_epoch < 0:
+        _fail("package.v1.json: platform_generation_epoch must be a non-negative integer")
 
     # Cross-check executable CSV header expectations against the published schema.
     header_schema = json.loads((SCHEMA_DIR / "csv_headers.v1.json").read_text(encoding="utf-8"))
@@ -184,6 +187,12 @@ def validate(folder: Path) -> dict[str, int]:
     users = _csv(folder, "tc0203_users.v1.csv")
     memberships = _csv(folder, "tc0204_memberships.v1.csv")
     reviews = _json_reviews(folder)
+    blocked_source_refs = {
+        source_ref
+        for review in reviews
+        if review["review_status"] in {"PENDING_REVIEW", "REJECTED"}
+        for source_ref in review["source_refs"]
+    }
     for filename, rows in (("TC-0201", tenants), ("TC-0202", workspaces), ("TC-0203", users), ("TC-0204", memberships)):
         if not rows:
             _fail(f"{filename}: dataset must contain at least one source row (use PENDING_REVIEW for unresolved records)")
@@ -208,6 +217,8 @@ def validate(folder: Path) -> dict[str, int]:
         if not row["tenant_slug"].strip() or not row["tenant_name"].strip():
             _fail(f"tc0201_tenants.v1.csv:{line}: tenant_slug and tenant_name are required")
         approved = _review(row, "tc0201_tenants.v1.csv", line)
+        if approved and row["source_tenant_ref"] in blocked_source_refs:
+            _fail(f"tc0201_tenants.v1.csv:{line}: relationship review blocks approval")
         if approved and row["tenant_status"] != "active":
             _fail(f"tc0201_tenants.v1.csv:{line}: only active Tenant can be APPROVED")
         if approved:
@@ -228,6 +239,8 @@ def validate(folder: Path) -> dict[str, int]:
             _fail(f"tc0202_workspaces.v1.csv:{line}: workspace_slug and workspace_name are required")
         is_default = row["workspace_id"].casefold() in DEFAULT_IDS or row["workspace_slug"].casefold() in DEFAULT_IDS or row["workspace_name"].strip().casefold() in DEFAULT_IDS or row["source_workspace_ref"].casefold() in DEFAULT_IDS
         approved = _review(row, "tc0202_workspaces.v1.csv", line)
+        if approved and row["source_workspace_ref"] in blocked_source_refs:
+            _fail(f"tc0202_workspaces.v1.csv:{line}: relationship review blocks approval")
         if is_default and approved:
             _fail(f"tc0202_workspaces.v1.csv:{line}: default-workspace cannot be approved")
         if approved:
@@ -249,6 +262,8 @@ def validate(folder: Path) -> dict[str, int]:
         if not row["login"].strip():
             _fail(f"tc0203_users.v1.csv:{line}: login is required")
         approved = _review(row, "tc0203_users.v1.csv", line)
+        if approved and row["source_user_ref"] in blocked_source_refs:
+            _fail(f"tc0203_users.v1.csv:{line}: relationship review blocks approval")
         if approved:
             if row["user_status"] != "active":
                 _fail(f"tc0203_users.v1.csv:{line}: only active User can be APPROVED")
@@ -273,6 +288,8 @@ def validate(folder: Path) -> dict[str, int]:
             _fail(f"tc0204_memberships.v1.csv:{line}: invalid membership_status")
         epoch = _epoch(row["scope_generation_epoch"], "scope_generation_epoch", "tc0204_memberships.v1.csv", line)
         approved = _review(row, "tc0204_memberships.v1.csv", line)
+        if approved and row["source_membership_ref"] in blocked_source_refs:
+            _fail(f"tc0204_memberships.v1.csv:{line}: relationship review blocks approval")
         if not approved:
             continue
         if row["membership_status"] != "active":
@@ -281,8 +298,8 @@ def validate(folder: Path) -> dict[str, int]:
             _fail(f"tc0204_memberships.v1.csv:{line}: missing/unapproved User")
         scope_id = row["scope_id"].strip()
         if scope_type == "PLATFORM":
-            if scope_id != "platform" or epoch != 0:
-                _fail(f"tc0204_memberships.v1.csv:{line}: PLATFORM scope_id must be 'platform' and epoch 0")
+            if scope_id != "platform" or epoch != platform_epoch:
+                _fail(f"tc0204_memberships.v1.csv:{line}: PLATFORM scope_id or generation epoch mismatch")
         elif scope_type == "TENANT":
             if scope_id not in tenant_ids or tenant_epochs[scope_id] != epoch:
                 _fail(f"tc0204_memberships.v1.csv:{line}: missing/unapproved Tenant or stale generation epoch")
