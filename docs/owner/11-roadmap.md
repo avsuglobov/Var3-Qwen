@@ -1,6 +1,6 @@
 # Дорожная карта Var3-Qwen
 
-**Срез:** 2026-12-22 · **Последний code-bearing merge:** `3f4d61ff3d411c2f163a88211fca5518a972e948` · **main HEAD на момент GitHub-инвентаризации:** `d15d4d1d60ebcb79684f1700aeab9b624e6aa179`
+**Срез:** 2026-12-22 · **Последний code-bearing merge:** PR #124, `a16b573fa54942d387df4723622cce32c74b9a39` · **main HEAD на момент GitHub-инвентаризации:** `d15d4d1d60ebcb79684f1700aeab9b624e6aa179`
 
 Дорожная карта отражает зависимости и контрольные ворота, а не обещание сроков.
 
@@ -12,7 +12,7 @@
 - Внешний WORM audit provider, независимый execution hold, independent review и полная F-02 rehearsal — отдельные ворота critical enablement, не обычные SaaS merge gates.
 
 ## 2. W-3.1 — подготовить безопасную карту Workspace → Tenant
-**Статус: PR #123 — Draft, не в main.** В текущем HEAD ветка содержит read-only mapping analyzer, durable PostgreSQL Tenant resolver, Tenant control-plane primitives, async guard/public-resource/API-key integration и тесты; это branch implementation, а не принятый runtime cutover.
+**Статус: PR #123 merged в main (`f3fb58b`).** В текущем HEAD ветка содержит read-only mapping analyzer, durable PostgreSQL Tenant resolver, Tenant control-plane primitives, async guard/public-resource/API-key integration и тесты; это branch implementation, а не принятый runtime cutover.
 - Сверить контракт анализатора с фактическими legacy export.
 - Получить полный обезличенный инвентарь, не читая production и не меняя данные.
 - Отдельно разобрать default workspace, конфликты юридических лиц, payer, shared users и SSO.
