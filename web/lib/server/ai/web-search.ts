@@ -25,6 +25,7 @@ export interface WebSearchResult {
 
 export interface WebSearchDeps {
   fetchImpl?: typeof fetch;
+  operationId?: string;
 }
 
 const SEARCH_TIMEOUT_MS = 10_000;
@@ -111,7 +112,7 @@ export async function performWebSearch(
 ): Promise<WebSearchResult[]> {
   const scrubbed = scrubPii(query).text;
   const num = config.num ?? 5;
-  const operationId = randomUUID();
+  const operationId = deps.operationId ?? randomUUID();
   const persistOutcome = async (outcome: "confirmed" | "unknown", count = 0): Promise<void> => {
     try {
       await recordAiProviderUsage({
