@@ -6,7 +6,7 @@ export function ErrorState({ message, onRetry }: { message: string; onRetry: () 
   return (
     <div role="alert" className="flex flex-col items-start gap-3 p-5">
       <div className="flex items-center gap-2">
-        <AlertTriangle className="size-5 text-critical" aria-hidden />
+        <AlertTriangle className="size-5 text-critical-text" aria-hidden />
         <span className="text-sm font-medium">Не удалось загрузить данные</span>
       </div>
       <p className="text-sm text-muted-foreground">{message}</p>
