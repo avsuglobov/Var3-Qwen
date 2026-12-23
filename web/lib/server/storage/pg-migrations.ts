@@ -793,6 +793,23 @@ export async function migratePostgres(pool: Pool): Promise<void> {
     ALTER TABLE saas_ai_provider_usage ADD COLUMN IF NOT EXISTS usage_unit TEXT NOT NULL DEFAULT 'tokens';
     ALTER TABLE saas_ai_provider_usage ADD COLUMN IF NOT EXISTS usage_amount BIGINT NOT NULL DEFAULT 0;
     ALTER TABLE saas_ai_provider_usage ADD COLUMN IF NOT EXISTS outcome TEXT NOT NULL DEFAULT 'confirmed';
+    UPDATE saas_ai_provider_usage SET usage_amount = total_tokens
+      WHERE usage_unit = 'tokens' AND usage_amount = 0 AND total_tokens > 0;
+    DO $w4_ai_usage_constraints$
+    BEGIN
+      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'saas_ai_provider_usage_unit_check') THEN
+        ALTER TABLE saas_ai_provider_usage ADD CONSTRAINT saas_ai_provider_usage_unit_check
+          CHECK (usage_unit IN ('tokens', 'characters', 'requests'));
+      END IF;
+      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'saas_ai_provider_usage_amount_check') THEN
+        ALTER TABLE saas_ai_provider_usage ADD CONSTRAINT saas_ai_provider_usage_amount_check CHECK (usage_amount >= 0);
+      END IF;
+      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'saas_ai_provider_usage_outcome_check') THEN
+        ALTER TABLE saas_ai_provider_usage ADD CONSTRAINT saas_ai_provider_usage_outcome_check
+          CHECK (outcome IN ('confirmed', 'unknown'));
+      END IF;
+    END;
+    $w4_ai_usage_constraints$;
     CREATE INDEX IF NOT EXISTS saas_ai_provider_usage_tenant_time_idx
       ON saas_ai_provider_usage (tenant_id, occurred_at DESC);
     CREATE INDEX IF NOT EXISTS saas_ai_provider_usage_user_time_idx
