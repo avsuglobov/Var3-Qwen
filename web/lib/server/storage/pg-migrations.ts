@@ -393,6 +393,7 @@ export async function migratePostgres(pool: Pool): Promise<void> {
       idempotency_key TEXT NOT NULL CHECK (length(idempotency_key) BETWEEN 1 AND 160),
       created_by TEXT NOT NULL,
       activation_approval_ref TEXT,
+      activation_actor_user_id TEXT,
       activation_approved_by TEXT,
       activation_approved_at TIMESTAMPTZ,
       created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -400,8 +401,9 @@ export async function migratePostgres(pool: Pool): Promise<void> {
       UNIQUE (tenant_id, idempotency_key),
       CHECK (status <> 'active' OR (
         activation_approval_ref IS NOT NULL AND length(btrim(activation_approval_ref)) > 0
+        AND activation_actor_user_id IS NOT NULL AND length(btrim(activation_actor_user_id)) > 0
         AND activation_approved_by IS NOT NULL AND length(btrim(activation_approved_by)) > 0
-        AND activation_approved_at IS NOT NULL AND activation_approved_by <> created_by
+        AND activation_approved_at IS NOT NULL AND activation_approved_by <> activation_actor_user_id
       ))
     );
     CREATE UNIQUE INDEX IF NOT EXISTS saas_tenant_subscriptions_one_current_idx
@@ -419,6 +421,7 @@ export async function migratePostgres(pool: Pool): Promise<void> {
       IF TG_OP = 'INSERT' THEN
         IF NEW.status <> 'pending_activation'
            OR NEW.activation_approval_ref IS NOT NULL
+           OR NEW.activation_actor_user_id IS NOT NULL
            OR NEW.activation_approved_by IS NOT NULL
            OR NEW.activation_approved_at IS NOT NULL
         THEN
@@ -436,17 +439,18 @@ export async function migratePostgres(pool: Pool): Promise<void> {
       END IF;
       IF OLD.status = 'pending_activation' AND NEW.status = 'active' THEN
         IF NEW.activation_approval_ref IS NULL OR length(btrim(NEW.activation_approval_ref)) = 0
+           OR NEW.activation_actor_user_id IS NULL OR length(btrim(NEW.activation_actor_user_id)) = 0
            OR NEW.activation_approved_by IS NULL OR length(btrim(NEW.activation_approved_by)) = 0
            OR NEW.activation_approved_at IS NULL
-           OR NEW.activation_approved_by = NEW.created_by
+           OR NEW.activation_approved_by = NEW.activation_actor_user_id
         THEN
           RAISE EXCEPTION 'active subscription requires separate owner approval evidence' USING ERRCODE = '55000';
         END IF;
         RETURN NEW;
       END IF;
-      IF ROW(NEW.activation_approval_ref, NEW.activation_approved_by, NEW.activation_approved_at)
+      IF ROW(NEW.activation_approval_ref, NEW.activation_actor_user_id, NEW.activation_approved_by, NEW.activation_approved_at)
          IS DISTINCT FROM
-         ROW(OLD.activation_approval_ref, OLD.activation_approved_by, OLD.activation_approved_at)
+         ROW(OLD.activation_approval_ref, OLD.activation_actor_user_id, OLD.activation_approved_by, OLD.activation_approved_at)
       THEN
         RAISE EXCEPTION 'subscription approval evidence is immutable' USING ERRCODE = '55000';
       END IF;
