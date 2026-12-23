@@ -1,7 +1,7 @@
 import { getServerStore } from "@/lib/server/store";
 import type { TxClient, TxPool, CommandSpec } from "./tm";
 import { executeCommand } from "./tm";
-import { assertTransactionContext, type TransactionContext } from "./context";
+import { assertTransactionContext, resolveTransactionContextFromRequest } from "./context";
 
 interface PostgresTxDriver {
   name: string;
@@ -55,8 +55,10 @@ export async function getTransactionPool(): Promise<TxPool> {
 
 /** Identity is supplied only by the already-authorized server context. */
 export async function executeServerCommand<P, R>(
-  spec: Omit<CommandSpec<P, R>, "context"> & { context: TransactionContext }
+  req: Request,
+  spec: Omit<CommandSpec<P, R>, "context">
 ) {
-  assertTransactionContext(spec.context);
-  return executeCommand(await getTransactionPool(), spec);
+  const context = await resolveTransactionContextFromRequest(req);
+  assertTransactionContext(context);
+  return executeCommand(await getTransactionPool(), { ...spec, context });
 }
