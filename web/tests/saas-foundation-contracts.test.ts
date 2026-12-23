@@ -13,7 +13,8 @@ describe("Tenant quota capacity contract", () => {
   });
   it("does not invent a limit or accept malformed counters", () => {
     expect(() => assertQuotaCapacity({ limit: -1, used: 0 })).toThrow(/invalid/i);
-    expect(() => assertQuotaCapacity({ limit: 3, used: -1 })).toThrow(/invalid/i);\n    expect(() => assertQuotaCapacity({ limit: Number.MAX_SAFE_INTEGER, used: Number.MAX_SAFE_INTEGER, requested: 1 })).toThrow(/precision/i);
+    expect(() => assertQuotaCapacity({ limit: 3, used: -1 })).toThrow(/invalid/i);
+    expect(() => assertQuotaCapacity({ limit: Number.MAX_SAFE_INTEGER, used: Number.MAX_SAFE_INTEGER, requested: 1 })).toThrow(/precision/i);
   });
   it("fails closed when no active published subscription exists", async () => {
     const calls: string[] = [];
@@ -37,7 +38,9 @@ describe("Tenant quota capacity contract", () => {
         entitlements: { "workspaces.max": 3 }
       }] };
     }};
-    await expect(assertTenantResourceQuota(client, "tenant-1", "workspaces.max")).resolves.toMatchObject({ allowed: true, limit: 3, used: 2 });\n    expect(statements.some((sql) => sql.includes("activation_approval_evidence_id"))).toBe(true);\n    expect(statements.some((sql) => sql.includes("FOR SHARE OF s, p"))).toBe(true);
+    await expect(assertTenantResourceQuota(client, "tenant-1", "workspaces.max")).resolves.toMatchObject({ allowed: true, limit: 3, used: 2 });
+    expect(statements.some((sql) => sql.includes("activation_approval_evidence_id"))).toBe(true);
+    expect(statements.some((sql) => sql.includes("FOR SHARE OF s, p"))).toBe(true);
   });
 });
 
@@ -61,7 +64,11 @@ describe("AI credit contract", () => {
     expect(evaluateAiSettlement({ organizationBalanceBefore: 2, userLimit: 3, userUsedBefore: 2, categoryLimit: null, categoryUsedBefore: 0, actualCredits: 5 })).toMatchObject({ allowed: true, organizationBalanceAfter: -3, userLimitExceeded: true });
     expect(evaluateAiSettlement({ organizationBalanceBefore: 2, userLimit: null, userUsedBefore: 0, categoryLimit: 3, categoryUsedBefore: 2, actualCredits: 2 })).toMatchObject({ allowed: false, stopReason: "category_limit_exceeded", organizationBalanceAfter: 0 });
   });
-  it("rejects malformed usage snapshots instead of granting capacity", () => {\n    expect(evaluateAiOperationAdmission({ organizationBalance: 10, userLimit: null, userUsed: -1, categoryLimit: null, categoryUsed: 0, estimatedCredits: null })).toMatchObject({ allowed: false, reason: "usage_unavailable" });\n    expect(() => evaluateAiSettlement({ organizationBalanceBefore: 0, userLimit: -1, userUsedBefore: 0, categoryLimit: null, categoryUsedBefore: 0, actualCredits: 1 })).toThrow(/limit/i);\n  });\n  it("uses only the owner-approved warning thresholds", () => {
+  it("rejects malformed usage snapshots instead of granting capacity", () => {
+    expect(evaluateAiOperationAdmission({ organizationBalance: 10, userLimit: null, userUsed: -1, categoryLimit: null, categoryUsed: 0, estimatedCredits: null })).toMatchObject({ allowed: false, reason: "usage_unavailable" });
+    expect(() => evaluateAiSettlement({ organizationBalanceBefore: 0, userLimit: -1, userUsedBefore: 0, categoryLimit: null, categoryUsedBefore: 0, actualCredits: 1 })).toThrow(/limit/i);
+  });
+  it("uses only the owner-approved warning thresholds", () => {
     expect(aiUsageWarningThresholds(85, 100)).toEqual([70, 85]);
     expect(aiUsageWarningThresholds(0, 0)).toEqual([100]);
   });
