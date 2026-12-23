@@ -18,6 +18,15 @@ describe("TAC canonical payload", () => {
     );
   });
 
+  it("normalizes UUID text to PostgreSQL uuid::text lowercase bytes", () => {
+    expect(canonicalTacPayload({
+      ...base,
+      actorId: base.actorId.toUpperCase(),
+      tenantId: base.tenantId.toUpperCase(),
+      workspaceId: base.workspaceId.toUpperCase()
+    })).toBe(canonicalTacPayload(base));
+  });
+
   it("uses a fresh 128-bit hexadecimal nonce", () => {
     const first = createTacNonce();
     const second = createTacNonce();
