@@ -1,3 +1,6 @@
+import { sessionContextOf } from "../auth";
+import { workspaceContext } from "../workspaces/context";
+import { resolveRuntimeTenantRequestContext } from "../tenant-context-store";
 import type { TenantRequestContext } from "../tenant-context";
 import type { VerifiedTacContext } from "../tac/issuer";
 
@@ -50,4 +53,25 @@ export function assertTransactionContext(context: TransactionContext): void {
   if (![context.actorId, context.tenantId, context.workspaceId].every((value) => UUID_RE.test(value))) {
     throw new Error("Transaction identity must use canonical UUID-compatible identifiers");
   }
+}
+
+/**
+ * Resolve TC identity only after the existing W-3 guard has established the
+ * AsyncLocalStorage context. Re-resolve durable membership to close the gap
+ * between route authorization and command execution; request body is ignored.
+ */
+export async function resolveTransactionContextFromRequest(req: Request): Promise<TransactionContext> {
+  const session = sessionContextOf(req);
+  const active = workspaceContext();
+  if (!session || !active || !active.workspaceId ||
+      active.userId !== session.user.id ||
+      active.workspaceId !== session.workspaceId ||
+      !active.tenantId) {
+    throw new Error("W-3.1 authenticated Tenant request context is required before Transaction Manager execution");
+  }
+  const resolved = await resolveRuntimeTenantRequestContext(session.user.id, active.workspaceId);
+  if (!resolved || resolved.tenantId !== active.tenantId || resolved.userId !== session.user.id) {
+    throw new Error("W-3.1 Tenant authorization changed or is no longer valid");
+  }
+  return transactionContextFromTenantAuthorization(resolved);
 }
