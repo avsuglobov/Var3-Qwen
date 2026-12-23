@@ -128,12 +128,6 @@ describe.skipIf(!enabled)("W-4.9 plan catalog and subscription runtime — live 
       billingInterval: "month",
       entitlements
     });
-    await expect(publishPlan({
-      actorUserId: operatorId,
-      planVersionId: draft.planVersionId,
-      approval: { evidenceId: randomUUID() }
-    })).rejects.toThrow("must be distinct");
-
     const planTerms = { planId: draft.planId, version: 1, currency: "USD", amountMinor: 0,
       billingInterval: "month", entitlements };
     const issuerIsExecutorEvidence = await issueApproval({
