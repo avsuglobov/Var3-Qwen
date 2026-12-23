@@ -71,6 +71,9 @@ jobs:
         run: npm ci
       - name: Validate Post-Deploy Platform Operator CLI syntax
         run: node --check web/scripts/grant-platform-operator.mjs
+      - name: Run Platform Operator grant fixtures and TAC expiry unit tests
+        working-directory: web
+        run: npx vitest run tests/tac-expiry-clock-skew.test.ts tests/platform-operator-grants.test.ts tests/tenant-activation.test.ts --reporter=verbose
       - name: Apply TC-0101..TC-0108 to the ephemeral cluster
         env:
           TX_MIGRATE_DSN: postgresql://postgres:postgres@localhost:5432/aiws
