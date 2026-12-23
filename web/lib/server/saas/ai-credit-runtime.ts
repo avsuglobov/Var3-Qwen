@@ -144,23 +144,59 @@ export async function reserveAiUsage(input: ReserveAiUsageInput): Promise<{ rese
     );
     const totalLimit = limits.rows.find((r) => r.category === "*");
     const categoryLimit = limits.rows.find((r) => r.category === category);
+    const periodStart = new Date(input.periodKey);
+    if (!Number.isFinite(periodStart.getTime())) throw new Error("Invalid AI usage period start");
+    const periodStartIso = periodStart.toISOString();
     const usage = await client.query(
-      `SELECT COALESCE(sum(-delta_credits), 0)::text AS used
+      `SELECT
+         COALESCE(sum(-delta_credits), 0)::text AS total_used,
+         COALESCE(sum(-delta_credits) FILTER (WHERE category = $4), 0)::text AS category_used
        FROM saas_ai_credit_ledger
        WHERE tenant_id = $1 AND user_id = $2 AND occurred_at >= $3::timestamptz
-         AND entry_type IN ('consume', 'in_flight_overage') AND (category = $4 OR category IS NULL)`,
-      [tenantId, userId, new Date(input.periodKey).toISOString(), category]
+         AND entry_type IN ('consume', 'in_flight_overage')`,
+      [tenantId, userId, periodStartIso, category]
     );
-    const categoryUsed = Number(usage.rows[0]?.used ?? 0);
-    if (!Number.isSafeInteger(categoryUsed) || categoryUsed < 0) throw new Error("AI usage snapshot unavailable");
-    if (totalLimit && categoryUsed >= dbInteger(totalLimit.max_credits, "personal limit")) throw new Error("Personal AI limit exceeded");
-    if (categoryLimit && categoryUsed >= dbInteger(categoryLimit.max_credits, "category limit")) throw new Error("Category AI limit exceeded");
-    if (estimate !== null) {
-      if (estimate > balance) throw new Error("Insufficient organization AI balance for reservation");
-      if (totalLimit && categoryUsed + estimate > dbInteger(totalLimit.max_credits, "personal limit")) throw new Error("Personal AI limit exceeded");
-      if (categoryLimit && categoryUsed + estimate > dbInteger(categoryLimit.max_credits, "category limit")) throw new Error("Category AI limit exceeded");
+    const totalUsed = Number(usage.rows[0]?.total_used ?? 0);
+    const categoryUsed = Number(usage.rows[0]?.category_used ?? 0);
+    if (!Number.isSafeInteger(totalUsed) || totalUsed < 0 || !Number.isSafeInteger(categoryUsed) || categoryUsed < 0) {
+      throw new Error("AI usage snapshot unavailable");
     }
-    if (estimate === null) return { reservationId: null, reservedCredits: null };
+    const pending = await client.query(
+      `SELECT
+         COALESCE(sum(estimated_credits), 0)::text AS total_reserved,
+         COALESCE(sum(estimated_credits) FILTER (WHERE category = $4), 0)::text AS category_reserved
+       FROM saas_ai_usage_reservations
+       WHERE tenant_id = $1 AND user_id = $2 AND status = 'reserved'
+         AND created_at >= $3::timestamptz`,
+      [tenantId, userId, periodStartIso, category]
+    );
+    const totalReserved = Number(pending.rows[0]?.total_reserved ?? 0);
+    const categoryReserved = Number(pending.rows[0]?.category_reserved ?? 0);
+    if (!Number.isSafeInteger(totalReserved) || totalReserved < 0 || !Number.isSafeInteger(categoryReserved) || categoryReserved < 0) {
+      throw new Error("AI reservation snapshot unavailable");
+    }
+    const orgReservations = await client.query(
+      `SELECT COALESCE(sum(estimated_credits), 0)::text AS reserved
+       FROM saas_ai_usage_reservations
+       WHERE tenant_id = $1 AND status = 'reserved'`,
+      [tenantId]
+    );
+    const organizationReserved = Number(orgReservations.rows[0]?.reserved ?? 0);
+    if (!Number.isSafeInteger(organizationReserved) || organizationReserved < 0) throw new Error("Organization AI reservation snapshot unavailable");
+    const availableBalance = balance - organizationReserved;
+    if (!Number.isSafeInteger(availableBalance) || availableBalance < 0) throw new Error("Insufficient unreserved organization AI balance");
+    const personalUsedIncludingReservations = totalUsed + totalReserved;
+    const categoryUsedIncludingReservations = categoryUsed + categoryReserved;
+    if (!Number.isSafeInteger(personalUsedIncludingReservations) || !Number.isSafeInteger(categoryUsedIncludingReservations)) {
+      throw new Error("AI usage arithmetic exceeds safe integer precision");
+    }
+    if (totalLimit && personalUsedIncludingReservations >= dbInteger(totalLimit.max_credits, "personal limit")) throw new Error("Personal AI limit exceeded");
+    if (categoryLimit && categoryUsedIncludingReservations >= dbInteger(categoryLimit.max_credits, "category limit")) throw new Error("Category AI limit exceeded");
+    if (estimate !== null) {
+      if (estimate > availableBalance) throw new Error("Insufficient organization AI balance for reservation");
+      if (totalLimit && personalUsedIncludingReservations + estimate > dbInteger(totalLimit.max_credits, "personal limit")) throw new Error("Personal AI limit exceeded");
+      if (categoryLimit && categoryUsedIncludingReservations + estimate > dbInteger(categoryLimit.max_credits, "category limit")) throw new Error("Category AI limit exceeded");
+    }
     const reservationId = randomUUID();
     await client.query(
       `INSERT INTO saas_ai_usage_reservations
@@ -189,22 +225,38 @@ export async function settleAiUsage(input: SettleAiUsageInput): Promise<{ consum
     await client.query("SELECT id FROM saas_tenants WHERE id = $1 FOR UPDATE", [tenantId]).then((r) => {
       if (!r.rows.length) throw new Error("Tenant not found");
     });
-    const existing = await client.query(
-      "SELECT delta_credits FROM saas_ai_credit_ledger WHERE tenant_id = $1 AND idempotency_key = $2",
-      [tenantId, idempotencyKey]
-    );
-    if (existing.rows.length) {
-      const balance = await client.query("SELECT COALESCE(sum(delta_credits), 0)::text AS balance FROM saas_ai_credit_ledger WHERE tenant_id = $1", [tenantId]);
-      return { consumedCredits: -dbInteger(existing.rows[0].delta_credits, "settled delta"), organizationBalance: Number(balance.rows[0]?.balance ?? 0) };
-    }
     const reservation = await client.query(
       "SELECT * FROM saas_ai_usage_reservations WHERE tenant_id = $1 AND operation_id = $2 FOR UPDATE",
       [tenantId, operationId]
     );
     const row = reservation.rows[0];
-    if (row && row.status !== "reserved") throw new Error("AI reservation already finalized");
-    const userId = row ? String(row.user_id) : null;
-    const category = row ? String(row.category) : null;
+    if (!row) throw new Error("AI usage reservation record is required before settlement");
+    if (row.status === "settled") {
+      if (dbInteger(row.actual_credits, "settled actual credits") !== actual) {
+        throw new Error("AI settlement idempotency conflict: actual usage changed");
+      }
+      const [consumed, balance] = await Promise.all([
+        client.query(
+          "SELECT COALESCE(sum(-delta_credits), 0)::text AS consumed FROM saas_ai_credit_ledger WHERE tenant_id = $1 AND operation_id = $2 AND entry_type IN ('consume', 'in_flight_overage')",
+          [tenantId, operationId]
+        ),
+        client.query("SELECT COALESCE(sum(delta_credits), 0)::text AS balance FROM saas_ai_credit_ledger WHERE tenant_id = $1", [tenantId])
+      ]);
+      return {
+        consumedCredits: dbInteger(consumed.rows[0]?.consumed ?? 0, "settled consumption"),
+        organizationBalance: Number(balance.rows[0]?.balance ?? 0)
+      };
+    }
+    if (row.status !== "reserved") throw new Error("AI reservation already finalized");
+    const userId = String(row.user_id);
+    const category = String(row.category);
+    const priorSettlement = await client.query(
+      "SELECT COALESCE(sum(-delta_credits), 0)::text AS consumed FROM saas_ai_credit_ledger WHERE tenant_id = $1 AND operation_id = $2 AND entry_type IN ('consume', 'in_flight_overage')",
+      [tenantId, operationId]
+    );
+    if (Number(priorSettlement.rows[0]?.consumed ?? 0) !== 0) {
+      throw new Error("AI settlement ledger exists while reservation is not finalized");
+    }
     let remaining = actual;
     const lotsResult = await client.query(
       `SELECT l.id, l.lot_kind, l.issued_credits, l.expires_at, l.created_at,
