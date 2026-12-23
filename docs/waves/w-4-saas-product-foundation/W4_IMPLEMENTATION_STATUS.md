@@ -123,8 +123,8 @@ Implemented on `saas/w4-product-foundation`:
 - Existing activation service tests continue to use an injected/mocked transactional store; they do not seed the production grant table.
 
 ### Production Post-Deploy grant mechanism
-- Added `web/scripts/grant-platform-operator.mjs`, which requires a separate approver and executor, an approval reference, an explicit database identity, and dual production confirmation.
-- The CLI verifies active account identities, refuses an existing grant (including revoked records), and inserts the grant plus `platform_operator.grant` audit event in one transaction. Audit failure rolls back the grant. It does not run DDL or migrations.
+- Added `web/scripts/grant-platform-operator.mjs`, which requires a separate approver and executor, approval and identity-verification evidence references, an explicit database identity, and dual production confirmation. Account identity is checked out-of-band against the encrypted global auth block because application accounts are file-backed, not SQL rows.
+- The CLI requires recorded out-of-band active-account verification, refuses an existing grant (including revoked records), and inserts the grant plus `platform_operator.grant` audit event in one transaction. Audit failure rolls back the grant. It does not run DDL or migrations.
 - Added [PLATFORM_OPERATOR_POST_DEPLOY_RUNBOOK.md](PLATFORM_OPERATOR_POST_DEPLOY_RUNBOOK.md) and a mandatory checklist section in root `DEPLOY.md`.
 - Post-Deploy issuance remains NOT EXECUTED and blocked until the production DB is deployed, schema migrations are applied by the approved deployment process, and owner approval/evidence is available.
 
