@@ -18,6 +18,7 @@ export function assertPlanVersionMutable(status: PlanVersionStatus): void {
 
 export function assertSubscriptionTransition(from: SubscriptionStatus, to: SubscriptionStatus): void {
   const allowed: Record<SubscriptionStatus, readonly SubscriptionStatus[]> = {
+    pending_activation: ["active", "cancelled"],
     active: ["pending_change", "cancelled"],
     pending_change: ["active", "cancelled"],
     cancelled: []
