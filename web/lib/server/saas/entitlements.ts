@@ -7,7 +7,7 @@
  */
 
 export type PlanVersionStatus = "draft" | "published" | "retired";
-export type SubscriptionStatus = "active" | "pending_change" | "cancelled";
+export type SubscriptionStatus = "pending_activation" | "active" | "pending_change" | "cancelled";
 
 export interface PlanVersionSnapshot {
   id: string;
