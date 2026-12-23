@@ -58,6 +58,8 @@ describe.skipIf(!enabled)("W-4.9 plan catalog and subscription runtime — live 
       "INSERT INTO saas_tenants (id, name, status, generation_epoch) VALUES ($1, 'Synthetic Commercial Tenant', 'active', 1)",
       [tenantId]
     );
+    const emptyCatalog = await pool.query("SELECT count(*)::int AS count FROM saas_plan_catalog");
+    expect(emptyCatalog.rows[0].count).toBe(0);
 
     const draft = await createDraft({ actorUserId: operatorId, code: "w49-test-" + randomUUID().slice(0, 8), name: "Synthetic Test Plan" });
     await expect(pool.query(
