@@ -206,7 +206,7 @@ export async function migratePostgres(pool: Pool): Promise<void> {
         (mapping_state = 'approved' AND approved_at IS NOT NULL AND approved_by IS NOT NULL)
       )
     );
-    CREATE INDEX IF NOT EXISTS saas_tenant_workspaces_tenant_idx
+    CREATE UNIQUE INDEX IF NOT EXISTS saas_tenant_workspaces_tenant_workspace_uidx\n      ON saas_tenant_workspaces (tenant_id, workspace_id);\n    CREATE INDEX IF NOT EXISTS saas_tenant_workspaces_tenant_idx
       ON saas_tenant_workspaces (tenant_id, mapping_state);
 
     CREATE TABLE IF NOT EXISTS saas_tenant_memberships (
