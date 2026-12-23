@@ -230,3 +230,6 @@ GitHub Actions evidence for this exact HEAD:
 - PG16/PG17 tests added for wrong-terms rejection and atomic one-time consumption. CI pending for the new HEAD.
 
 **Not enabled:** no API routes expose publication/activation; no plan catalog entries seeded; no prices/quotas inferred; no payment provider or live payment flow; no staging/production migrations, credentials, deployment or issuance of real owner approvals.
+
+
+<!-- CI rerun trigger for W-4.10 final code HEAD: 2026-12-23; no operational action authorized. -->
