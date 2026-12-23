@@ -33,7 +33,7 @@ const SEARCH_TIMEOUT_MS = 10_000;
 function isAmbiguousSearchFailure(error: unknown): boolean {
   if (error instanceof TypeError) return true;
   if (error instanceof Error && /timeout|timed out|aborted|network/i.test(error.message)) return true;
-  return error instanceof Error && /HTTP (408|429|5\\d\\d)\\b/.test(error.message);
+  return error instanceof Error && /HTTP (408|429|5\d\d)\b/.test(error.message);
 }
 
 async function fetchJson(url: string, init: RequestInit, deps: WebSearchDeps): Promise<unknown> {
