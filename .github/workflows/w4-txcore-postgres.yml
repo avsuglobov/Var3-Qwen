@@ -12,6 +12,7 @@ on:
       - "web/lib/server/tenant-context.ts"
       - "web/lib/server/storage/pg-migrations.ts"
       - "web/tests/txcore-postgres.integration.test.ts"
+      - ".github/workflows/w4-txcore-postgres.yml"
   workflow_dispatch: {}
 
 permissions:
