@@ -284,6 +284,329 @@ export async function migratePostgres(pool: Pool): Promise<void> {
     CREATE INDEX IF NOT EXISTS saas_control_plane_audit_actor_time_idx
       ON saas_control_plane_audit (actor_user_id, occurred_at DESC);
 
+
+    -- W-4.9 versioned SaaS commercial catalog. No catalog rows or plan values are seeded.
+    CREATE TABLE IF NOT EXISTS saas_plan_catalog (
+      id UUID PRIMARY KEY,
+      code TEXT NOT NULL UNIQUE CHECK (code ~ '^[a-z][a-z0-9_-]{1,63}
+      key    TEXT PRIMARY KEY,
+      value  TEXT NOT NULL
+    );
+    `);
+
+    // Выполняется на том же соединении и в той же транзакции, что и DDL.
+    await ensureWorkspaceRow(client, "default");
+    await client.query(
+      "INSERT INTO pg_schema_meta (key, value) VALUES ('version', $1) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+      [String(PG_SCHEMA_VERSION)]
+    );
+    await client.query("COMMIT");
+    transactionStarted = false;
+  } catch (error) {
+    if (transactionStarted) {
+      try {
+        await client.query("ROLLBACK");
+      } catch {
+        // Сохраняем исходную ошибку миграции; соединение всё равно будет освобождено.
+      }
+    }
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+),
+      name TEXT NOT NULL CHECK (length(btrim(name)) BETWEEN 1 AND 120),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+
+    CREATE TABLE IF NOT EXISTS saas_plan_versions (
+      id UUID PRIMARY KEY,
+      plan_id UUID NOT NULL REFERENCES saas_plan_catalog(id) ON DELETE RESTRICT,
+      version INTEGER NOT NULL CHECK (version > 0),
+      status TEXT NOT NULL CHECK (status IN ('draft', 'published', 'retired')),
+      currency CHAR(3),
+      amount_minor BIGINT CHECK (amount_minor IS NULL OR amount_minor >= 0),
+      billing_interval TEXT CHECK (billing_interval IS NULL OR billing_interval IN ('month', 'year')),
+      entitlements JSONB NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(entitlements) = 'object'),
+      owner_approval_ref TEXT,
+      owner_approved_by TEXT,
+      owner_approved_at TIMESTAMPTZ,
+      published_at TIMESTAMPTZ,
+      retired_at TIMESTAMPTZ,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      UNIQUE (plan_id, version),
+      CHECK (
+        status <> 'published'
+        OR (
+          currency ~ '^[A-Z]{3}
+      key    TEXT PRIMARY KEY,
+      value  TEXT NOT NULL
+    );
+    `);
+
+    // Выполняется на том же соединении и в той же транзакции, что и DDL.
+    await ensureWorkspaceRow(client, "default");
+    await client.query(
+      "INSERT INTO pg_schema_meta (key, value) VALUES ('version', $1) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+      [String(PG_SCHEMA_VERSION)]
+    );
+    await client.query("COMMIT");
+    transactionStarted = false;
+  } catch (error) {
+    if (transactionStarted) {
+      try {
+        await client.query("ROLLBACK");
+      } catch {
+        // Сохраняем исходную ошибку миграции; соединение всё равно будет освобождено.
+      }
+    }
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+          AND amount_minor IS NOT NULL
+          AND billing_interval IN ('month', 'year')
+          AND length(btrim(owner_approval_ref)) > 0
+          AND length(btrim(owner_approved_by)) > 0
+          AND owner_approved_at IS NOT NULL
+          AND published_at IS NOT NULL
+          AND entitlements ?& ARRAY['ai.period_tokens','workspaces.max','users.active.max','leads.max','integrations.max']
+          AND (entitlements->>'ai.period_tokens') ~ '^[0-9]+
+      key    TEXT PRIMARY KEY,
+      value  TEXT NOT NULL
+    );
+    `);
+
+    // Выполняется на том же соединении и в той же транзакции, что и DDL.
+    await ensureWorkspaceRow(client, "default");
+    await client.query(
+      "INSERT INTO pg_schema_meta (key, value) VALUES ('version', $1) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+      [String(PG_SCHEMA_VERSION)]
+    );
+    await client.query("COMMIT");
+    transactionStarted = false;
+  } catch (error) {
+    if (transactionStarted) {
+      try {
+        await client.query("ROLLBACK");
+      } catch {
+        // Сохраняем исходную ошибку миграции; соединение всё равно будет освобождено.
+      }
+    }
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+          AND (entitlements->>'workspaces.max') ~ '^[0-9]+
+      key    TEXT PRIMARY KEY,
+      value  TEXT NOT NULL
+    );
+    `);
+
+    // Выполняется на том же соединении и в той же транзакции, что и DDL.
+    await ensureWorkspaceRow(client, "default");
+    await client.query(
+      "INSERT INTO pg_schema_meta (key, value) VALUES ('version', $1) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+      [String(PG_SCHEMA_VERSION)]
+    );
+    await client.query("COMMIT");
+    transactionStarted = false;
+  } catch (error) {
+    if (transactionStarted) {
+      try {
+        await client.query("ROLLBACK");
+      } catch {
+        // Сохраняем исходную ошибку миграции; соединение всё равно будет освобождено.
+      }
+    }
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+          AND (entitlements->>'users.active.max') ~ '^[0-9]+
+      key    TEXT PRIMARY KEY,
+      value  TEXT NOT NULL
+    );
+    `);
+
+    // Выполняется на том же соединении и в той же транзакции, что и DDL.
+    await ensureWorkspaceRow(client, "default");
+    await client.query(
+      "INSERT INTO pg_schema_meta (key, value) VALUES ('version', $1) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+      [String(PG_SCHEMA_VERSION)]
+    );
+    await client.query("COMMIT");
+    transactionStarted = false;
+  } catch (error) {
+    if (transactionStarted) {
+      try {
+        await client.query("ROLLBACK");
+      } catch {
+        // Сохраняем исходную ошибку миграции; соединение всё равно будет освобождено.
+      }
+    }
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+          AND (entitlements->>'leads.max') ~ '^[0-9]+
+      key    TEXT PRIMARY KEY,
+      value  TEXT NOT NULL
+    );
+    `);
+
+    // Выполняется на том же соединении и в той же транзакции, что и DDL.
+    await ensureWorkspaceRow(client, "default");
+    await client.query(
+      "INSERT INTO pg_schema_meta (key, value) VALUES ('version', $1) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+      [String(PG_SCHEMA_VERSION)]
+    );
+    await client.query("COMMIT");
+    transactionStarted = false;
+  } catch (error) {
+    if (transactionStarted) {
+      try {
+        await client.query("ROLLBACK");
+      } catch {
+        // Сохраняем исходную ошибку миграции; соединение всё равно будет освобождено.
+      }
+    }
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+          AND (entitlements->>'integrations.max') ~ '^[0-9]+
+      key    TEXT PRIMARY KEY,
+      value  TEXT NOT NULL
+    );
+    `);
+
+    // Выполняется на том же соединении и в той же транзакции, что и DDL.
+    await ensureWorkspaceRow(client, "default");
+    await client.query(
+      "INSERT INTO pg_schema_meta (key, value) VALUES ('version', $1) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+      [String(PG_SCHEMA_VERSION)]
+    );
+    await client.query("COMMIT");
+    transactionStarted = false;
+  } catch (error) {
+    if (transactionStarted) {
+      try {
+        await client.query("ROLLBACK");
+      } catch {
+        // Сохраняем исходную ошибку миграции; соединение всё равно будет освобождено.
+      }
+    }
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+          AND (entitlements->>'ai.period_tokens')::numeric <= 9007199254740991
+          AND (entitlements->>'workspaces.max')::numeric <= 9007199254740991
+          AND (entitlements->>'users.active.max')::numeric <= 9007199254740991
+          AND (entitlements->>'leads.max')::numeric <= 9007199254740991
+          AND (entitlements->>'integrations.max')::numeric <= 9007199254740991
+        )
+      ),
+      CHECK (status <> 'retired' OR retired_at IS NOT NULL)
+    );
+    CREATE INDEX IF NOT EXISTS saas_plan_versions_status_idx
+      ON saas_plan_versions (plan_id, status, version DESC);
+
+    CREATE OR REPLACE FUNCTION saas_guard_plan_version_mutation()
+    RETURNS trigger LANGUAGE plpgsql AS $w4_plan_guard$
+    BEGIN
+      IF OLD.status = 'draft' THEN
+        IF NEW.status NOT IN ('draft', 'published') THEN
+          RAISE EXCEPTION 'invalid plan version transition' USING ERRCODE = '55000';
+        END IF;
+        RETURN NEW;
+      END IF;
+      IF OLD.status = 'published'
+         AND NEW.status = 'retired'
+         AND NEW.retired_at IS NOT NULL
+         AND ROW(NEW.id, NEW.plan_id, NEW.version, NEW.currency, NEW.amount_minor,
+                 NEW.billing_interval, NEW.entitlements, NEW.owner_approval_ref,
+                 NEW.owner_approved_by, NEW.owner_approved_at, NEW.published_at, NEW.created_at)
+             IS NOT DISTINCT FROM
+             ROW(OLD.id, OLD.plan_id, OLD.version, OLD.currency, OLD.amount_minor,
+                 OLD.billing_interval, OLD.entitlements, OLD.owner_approval_ref,
+                 OLD.owner_approved_by, OLD.owner_approved_at, OLD.published_at, OLD.created_at)
+      THEN
+        RETURN NEW;
+      END IF;
+      RAISE EXCEPTION 'published and retired plan versions are immutable' USING ERRCODE = '55000';
+    END;
+    $w4_plan_guard$;
+    DROP TRIGGER IF EXISTS saas_plan_version_immutable ON saas_plan_versions;
+    CREATE TRIGGER saas_plan_version_immutable
+      BEFORE UPDATE OR DELETE ON saas_plan_versions
+      FOR EACH ROW EXECUTE FUNCTION saas_guard_plan_version_mutation();
+
+    CREATE TABLE IF NOT EXISTS saas_tenant_subscriptions (
+      id UUID PRIMARY KEY,
+      tenant_id UUID NOT NULL REFERENCES saas_tenants(id) ON DELETE RESTRICT,
+      plan_version_id UUID NOT NULL REFERENCES saas_plan_versions(id) ON DELETE RESTRICT,
+      status TEXT NOT NULL CHECK (status IN ('pending_activation', 'active', 'pending_change', 'cancelled')),
+      period_start TIMESTAMPTZ NOT NULL,
+      period_end TIMESTAMPTZ NOT NULL CHECK (period_end > period_start),
+      idempotency_key TEXT NOT NULL CHECK (length(idempotency_key) BETWEEN 1 AND 160),
+      created_by TEXT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      UNIQUE (tenant_id, idempotency_key)
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS saas_tenant_subscriptions_one_current_idx
+      ON saas_tenant_subscriptions (tenant_id)
+      WHERE status IN ('pending_activation', 'active', 'pending_change');
+    CREATE INDEX IF NOT EXISTS saas_tenant_subscriptions_tenant_time_idx
+      ON saas_tenant_subscriptions (tenant_id, created_at DESC);
+
+    CREATE OR REPLACE FUNCTION saas_guard_subscription_mutation()
+    RETURNS trigger LANGUAGE plpgsql AS $w4_subscription_guard$
+    BEGIN
+      IF TG_OP = 'DELETE' THEN
+        RAISE EXCEPTION 'subscription records are retained' USING ERRCODE = '55000';
+      END IF;
+      IF ROW(NEW.id, NEW.tenant_id, NEW.plan_version_id, NEW.period_start,
+             NEW.period_end, NEW.idempotency_key, NEW.created_by, NEW.created_at)
+         IS DISTINCT FROM
+         ROW(OLD.id, OLD.tenant_id, OLD.plan_version_id, OLD.period_start,
+             OLD.period_end, OLD.idempotency_key, OLD.created_by, OLD.created_at)
+      THEN
+        RAISE EXCEPTION 'subscription identity and commercial terms are immutable' USING ERRCODE = '55000';
+      END IF;
+      IF NEW.status = OLD.status THEN
+        RETURN NEW;
+      END IF;
+      IF (OLD.status = 'pending_activation' AND NEW.status IN ('active', 'cancelled'))
+         OR (OLD.status = 'active' AND NEW.status IN ('pending_change', 'cancelled'))
+         OR (OLD.status = 'pending_change' AND NEW.status IN ('active', 'cancelled'))
+      THEN
+        RETURN NEW;
+      END IF;
+      RAISE EXCEPTION 'invalid subscription status transition' USING ERRCODE = '55000';
+    END;
+    $w4_subscription_guard$;
+    DROP TRIGGER IF EXISTS saas_subscription_immutable ON saas_tenant_subscriptions;
+    CREATE TRIGGER saas_subscription_immutable
+      BEFORE UPDATE OR DELETE ON saas_tenant_subscriptions
+      FOR EACH ROW EXECUTE FUNCTION saas_guard_subscription_mutation();
+
     CREATE TABLE IF NOT EXISTS pg_schema_meta (
       key    TEXT PRIMARY KEY,
       value  TEXT NOT NULL
