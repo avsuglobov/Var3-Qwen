@@ -191,3 +191,28 @@ graph TD
   B["Block A audit branch"] -. "7 historical findings; review" .-> C
   F["P0 blob-GC branch"] -. "superseded by PR #60" .-> M
 ```
+
+## Актуализация зависимостей и веток — 2026-12-23
+
+- PR #123 W-3.1 теперь merged; он больше не конфликтующая ветка.
+- PR #124 UI mobile polish merged; его изменения находятся в main.
+- PR #125/#128 — merged docs-only audit publications; findings не равны исправлениям.
+- PR #126 dependency update merged.
+- PR #119/#120/#122 закрыты без merge; не считать их параллельными активными работами.
+- PR #127 — единственный открытый Draft; 267 ahead / 85 behind main, поэтому перед будущим merge необходима отдельная синхронизация и повторная приёмка.
+
+```mermaid
+flowchart TD
+ M["main · d2580c7"]
+ W3["W-3.1 · PR #123 merged"]
+ U["UI touch polish · PR #124 merged"]
+ A["Audit publications · PR #125/#128 merged"]
+ D["Dependencies · PR #126 merged"]
+ W4["W-4 · PR #127 Draft"]
+ M --> W3 --> U
+ M --> A
+ M --> D
+ M --> W4
+```
+
+W-4 зависит от уже merged W-3.1, но merge W-3.1 не означает готовность legacy mapping, production provisioning или commercial billing. Закрытые без merge PR #119/#120/#122 не должны включаться в текущий план как активные ветки.
