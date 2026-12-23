@@ -10,9 +10,8 @@ interface PostgresTxDriver {
 }
 
 /**
- * Return the application's existing PostgreSQL pool, never a second pool or a
- * request-selected connection string. The gate remains off until TC-0101..0108
- * and the matching TAC key records have been installed and independently accepted.
+ * Use the application's existing PostgreSQL pool. Runtime is fail-closed until
+ * TC-0101..0108 and its TAC key mapping have been independently accepted.
  */
 export async function getTransactionPool(): Promise<TxPool> {
   if (process.env.AIWS_TXCORE_RUNTIME_ENABLED !== "true") {
@@ -46,8 +45,6 @@ export async function getTransactionPool(): Promise<TxPool> {
     if (row.safe_login !== true || row.is_app_member !== true || row.session_user === "postgres") {
       throw new Error("Transaction Core pool must use a non-privileged LOGIN member of aiws_app; runtime remains unavailable");
     }
-    }
-    }
   } finally {
     // No TAC context was established on this probe connection.
     client.release();
@@ -56,7 +53,7 @@ export async function getTransactionPool(): Promise<TxPool> {
   return { connect: () => driver.connect!() };
 }
 
-/** Execute a command only with the server-carried context type; request-body identity is never accepted here. */
+/** Identity is supplied only by the already-authorized server context. */
 export async function executeServerCommand<P, R>(
   spec: Omit<CommandSpec<P, R>, "context"> & { context: TransactionContext }
 ) {
