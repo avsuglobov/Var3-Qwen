@@ -133,3 +133,5 @@ Implemented on `saas/w4-product-foundation`:
 - No production/staging database, credentials, migrations, deployment, or grant operation was touched.
 - No UI code, UI flags, or dev-mode UI mocks were added.
 - PR #127 remains Draft and unmerged; `main` remains untouched.
+
+- W-4 acceptance workflow now runs the Platform Operator in-memory fixture tests, activation service tests, TAC expiry unit tests, and CLI syntax validation before the PG16/PG17 database matrix.
