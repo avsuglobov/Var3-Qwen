@@ -39,6 +39,8 @@ interface PostgresDriverExtra {
   /** Готовность драйвера: миграция выполнена, состояние загружено. */
   isReady(): boolean;
   whenReady(): Promise<void>;
+  /** Borrow a client from the same server pool for the Transaction Manager. */
+  connect(): Promise<PoolClient>;
   /** SQL-запрос к базе (реестр workspace, разделение маршрутов — lib/server/workspaces). */
   query(text: string, values?: unknown[]): Promise<{ rows: Record<string, unknown>[]; rowCount: number | null }>;
   /** Выполняет связанные control-plane изменения и аудит на одном соединении/в одной транзакции. */
@@ -413,6 +415,7 @@ function createPostgresDriver(url: string): StorageDriver & PostgresDriverExtra 
     },
     isReady: () => readyDone,
     whenReady: () => init(),
+    connect: () => pool.connect(),
     query: (text, values) => pool.query(text, values as never[]),
     async transaction<T>(work: (client: PoolClient) => Promise<T>): Promise<T> {
       // Не начинать control-plane транзакцию поверх незавершённых write-behind записей:
