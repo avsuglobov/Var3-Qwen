@@ -1,13 +1,13 @@
 # Известные риски и вопросы
 
-**Срез:** 2026-12-22 · **Последний code-bearing merge:** `3f4d61ff3d411c2f163a88211fca5518a972e948` · **main HEAD на момент GitHub-инвентаризации:** `d15d4d1d60ebcb79684f1700aeab9b624e6aa179`
+**Срез:** 2026-12-22 · **Последний code-bearing merge на момент актуализации:** PR #124 `a16b573fa54942d387df4723622cce32c74b9a39` · **main HEAD на момент GitHub-инвентаризации:** `d15d4d1d60ebcb79684f1700aeab9b624e6aa179`
 
 > Реестр включает подтверждённые статусные пробелы и прежние статические находки. Это не утверждение, что каждый пункт — подтверждённая уязвимость. Старые AI-находки не перепроверены целиком на текущем HEAD.
 
 ## Подтверждённые статусные блокеры
 | ID | Риск / пробел | Приоритет | Текущий статус | Что нужно для закрытия |
 |---|---|---:|---|---|
-| SAAS-01 | Tenant isolation не принята на полном request surface | P1 | PR #123 Draft; ограниченная W-3.1 live PG suite PASS на PG16/17 (8/8 на каждой версии) | Полные negative tests по routes/workers/webhooks, rollback, provisioning и operational acceptance |
+| SAAS-01 | Tenant isolation не принята на полном request surface / operational migration | P1 | W-3.1 PR #123 merged; route guard inventory и ограниченные PG16/17 checks PASS; owner mapping и migration/cutover открыты | Owner-approved mapping, end-to-end live isolation по полному surface и operational acceptance |
 | SAAS-02 | Workspace → Tenant mapping не утверждён/не доказан | P1 | PR #123 Draft: analyzer остаётся read-only; реальная карта не создана и не утверждена | Сверка входных форматов, полный инвентарь, ручной review и owner-approved карта |
 | SAAS-03 | Entitlements могут быть контрактом без runtime enforcement | P1 | Требует интеграционной проверки | Проверки на каждом защищённом API и write path |
 | BILL-01 | AI usage reserve/settle и ledger не доказаны | P1 | Требует проверки | Атомарные транзакции, конкурентные тесты, идемпотентность |
