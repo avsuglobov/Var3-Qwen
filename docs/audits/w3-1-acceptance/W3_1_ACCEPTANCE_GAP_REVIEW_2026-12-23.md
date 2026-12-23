@@ -13,7 +13,7 @@ This is a source-level and CI-evidence review, not an independent production sec
 
 ## Executive result
 
-**W-3.1 is not ready for acceptance yet.** The branch contains meaningful Tenant authorization wiring and fail-closed behavior, but the available live PostgreSQL workflow is not an end-to-end Tenant Control Plane integration test. The remaining acceptance evidence must be completed before the PR can leave Draft.
+**Historical review conclusion (before merge):** W-3.1 was not ready for acceptance at the time of this review. Subsequent owner-approved PR merge and final CI evidence are recorded in the post-merge addendum below; this historical gap review remains a record of the source-review findings, not a current PR state.
 
 ## Block-by-block review
 
@@ -100,7 +100,7 @@ Observed on exact HEAD `b7a5938dce8c5d2c6a2b1ff18b8d4310148bbac8`:
 
 ## Release / safety constraints
 
-- Keep PR #123 Draft; do not mark Ready or merge.
+- PR #123 has since been merged by the repository owner; this historical review does not authorize or describe any production/staging rollout.
 - No production/staging DDL, credentials, enrollment, migration, deployment, or cutover.
 - Do not seed platform-operator grants.
 - Critical OFQ-1 execution remains disabled.
@@ -269,3 +269,20 @@ The initial remediation HEAD `ff6a67c32f6a813a426c1972a80b82049876a52b` failed V
 - `POST /api/workspaces` remains HTTP 409 until atomic Tenant-scoped provisioning is implemented.
 - No staging/production systems, credentials, DDL, migration, enrollment, deployment, or cutover were touched.
 - Critical OFQ-1 execution remains disabled.
+
+## Post-merge reconciliation — 2026-12-23
+
+PR #123 was subsequently merged into main:
+- Merge commit: `f3fb58b90bc5a513e9cfc896a6511fcfeb835f51`.
+- Final PR HEAD: `7c539d87ad69a2cc865088ad16c9697868563e87`.
+- Main CI: 104 test files / 1,306 tests passed; typecheck, lint, colors, AI eval dry-run and production build passed.
+- W-3.1 PostgreSQL suite: 11/11 on PG16 and 11/11 on PG17.
+- Required workflows passed; UI audit was skipped and is not counted as passed.
+
+Merge acceptance applies to the W-3.1 implementation and the recorded CI scope. It does not close the gaps below:
+- no owner-approved legacy Workspace→Tenant mapping was supplied or applied;
+- no production/staging DDL, migration, enrollment, deployment or cutover occurred;
+- Workspace creation remains fail-closed with HTTP 409 until atomic Tenant-scoped provisioning is accepted in W-4;
+- no production-readiness or full operational acceptance is claimed.
+
+The branch name in the historical metadata is the source branch, not an active branch. Current W-4 work is tracked in PR #127 and remains Draft.
