@@ -67,8 +67,8 @@ export async function registerGreenfieldTenant(input: {
     await client.query(
       `INSERT INTO saas_control_plane_audit
          (id, actor_user_id, tenant_id, workspace_id, action, target_type, target_id, outcome, metadata)
-       VALUES ($1, $2, $3, NULL, 'tenant.registration.pending', 'tenant', $3, 'success', $4::jsonb)`,
-      [randomUUID(), actorUserId, tenantId, JSON.stringify({ generationEpoch, approvalRequired: true, source: "greenfield_self_service" })]
+       VALUES ($1, $2, $3, NULL, 'tenant.registration.pending', 'tenant', $5::text, 'success', $4::jsonb)`,
+      [randomUUID(), actorUserId, tenantId, JSON.stringify({ generationEpoch, approvalRequired: true, source: "greenfield_self_service" }), tenantId]
     );
   });
 
