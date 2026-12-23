@@ -499,12 +499,15 @@ export async function guardSystemApi(req: Request): Promise<Response | null> {
 /** Tenant-facing guard: durable Tenant membership and Workspace role are mandatory. */
 export const guardTenantApi = guardApi;
 
+/** Platform control-plane guard retained for existing system routes. */
+export const guardPlatformOperatorApi = guardSystemApi;
+
 /**
- * Strict Platform control-plane guard. Unlike the legacy system-workspace guard,
- * this never accepts open/demo mode and never relies on a Workspace/global role.
- * The active operator grant is independently resolved from the durable control plane.
+ * Strict approval guard for Tenant lifecycle mutations. Unlike the legacy system
+ * guard, this never accepts open/demo mode. The independent durable grant is checked
+ * before setting the system workspace context used by platform control-plane handlers.
  */
-export async function guardPlatformOperatorApi(req: Request): Promise<Response | null> {
+export async function guardStrictPlatformOperatorApi(req: Request): Promise<Response | null> {
   if (readAuthBlock() === null) {
     return Response.json({ code: "platform_authorization_unconfigured" }, { status: 503 });
   }
@@ -518,6 +521,7 @@ export async function guardPlatformOperatorApi(req: Request): Promise<Response |
   } catch {
     return Response.json({ code: "platform_authorization_unavailable" }, { status: 503 });
   }
+  enterWorkspaceContext(DEFAULT_WORKSPACE_ID, { userId: ctx.user.id, role: "admin" });
   return null;
 }
 
