@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Offline structural validator for owner-reviewed TC-0201..TC-0205 CSV files."""
+"""LEGACY A-format validator. New exports must use contracts/tc0201_0205_v1/validate.py.
+
+This file is retained only for historical A-format compatibility and must not
+be used to validate canonical aiws.tc-data-package@1.0.0 exports.
+"""
 import csv, json, re, sys
 from datetime import datetime
 from pathlib import Path
