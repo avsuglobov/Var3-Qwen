@@ -11,7 +11,7 @@
 - STT records confirmed output character counts; a timeout/provider error is retained as an unknown outcome rather than treated as zero consumption.
 - Web search records one confirmed request per provider call; ambiguous provider failures are retained with unknown outcome and zero asserted units.
 - Exhausted retryable LLM failures are retained as unknown provider outcomes; failed retry attempts that are retried internally do not create duplicate usage rows.
-- PostgreSQL table `saas_ai_provider_usage` is Tenant-scoped, append-only and idempotent on a bounded SHA-256 key derived from `(tenant_id, operation_id, category, provider)`.
+- PostgreSQL table `saas_ai_provider_usage` is Tenant-scoped, append-only and idempotent on a bounded SHA-256 key derived from Tenant, operation, category, provider, model and fallback role.
 - Schema extension is additive: existing usage rows are backfilled to `usage_unit='tokens'` and `usage_amount=total_tokens`; schema version is now 3.
 - Legacy workspace/day/month usage and traces remain intact.
 - Provider retries do not create usage rows for failed attempts; only the successful completion is recorded.
