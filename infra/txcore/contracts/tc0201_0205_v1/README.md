@@ -78,7 +78,7 @@ The old TC-0204 plan catalog and TC-0205 subscription seed are not discarded. Th
 - `saas_plan_catalog.v1.csv`
 - `saas_subscription_seed.v1.csv`
 
-They remain governed by OAD-03 and existing published-plan/owner-approval rules. They are not part of the TC-0201..0205 identity/mapping numbering and are not auto-approved by this package.
+They remain governed by OAD-03 and existing published-plan/owner-approval rules. They are not part of the TC-0201..0205 identity/mapping numbering and are not auto-approved by this package. When included, both filenames must be declared together in the manifest under `supplemental_files`; the validator rejects partial or undeclared commercial extensions.
 
 ## 9. Validator behavior
 
