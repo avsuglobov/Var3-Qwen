@@ -140,7 +140,7 @@ async function consumeOwnerApproval(
         SET status = 'consumed', consumed_by = $2, consumed_at = now()
       WHERE id = $1 AND action_type = $3 AND target_id = $4
         AND terms_sha256 = $5 AND status = 'issued'
-        AND expires_at > now() AND approved_by <> $2 AND issued_by <> approved_by
+        AND expires_at > now() AND approved_by <> $2 AND issued_by <> approved_by AND issued_by <> $2
       RETURNING approval_ref, approved_by, approved_at`,
     [evidenceId, actorUserId, actionType, targetId, digest]
   );

@@ -303,7 +303,7 @@ export async function migratePostgres(pool: Pool): Promise<void> {
       CHECK (expires_at > approved_at), CHECK (issued_by <> approved_by),
       CHECK (
         (status = 'issued' AND consumed_by IS NULL AND consumed_at IS NULL AND revoked_by IS NULL AND revoked_at IS NULL)
-        OR (status = 'consumed' AND consumed_by IS NOT NULL AND consumed_at IS NOT NULL AND revoked_by IS NULL AND revoked_at IS NULL AND consumed_by <> approved_by)
+        OR (status = 'consumed' AND consumed_by IS NOT NULL AND consumed_at IS NOT NULL AND revoked_by IS NULL AND revoked_at IS NULL AND consumed_by <> approved_by AND consumed_by <> issued_by)
         OR (status = 'revoked' AND consumed_by IS NULL AND consumed_at IS NULL AND revoked_by IS NOT NULL AND revoked_at IS NOT NULL)
       ),
       UNIQUE (id, action_type, target_id, terms_sha256)

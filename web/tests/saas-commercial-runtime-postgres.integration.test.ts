@@ -136,6 +136,12 @@ describe.skipIf(!enabled)("W-4.9 plan catalog and subscription runtime — live 
 
     const planTerms = { planId: draft.planId, version: 1, currency: "USD", amountMinor: 0,
       billingInterval: "month", entitlements };
+    const issuerIsExecutorEvidence = await issueApproval({
+      pool, actionType: "plan.publish", targetId: draft.planVersionId, terms: planTerms,
+      approvedBy: ownerId, issuedBy: operatorId, approvalRef: "issuer-is-executor-" + randomUUID()
+    });
+    await expect(publishPlan({ actorUserId: operatorId, planVersionId: draft.planVersionId,
+      approval: { evidenceId: issuerIsExecutorEvidence } })).rejects.toThrow("Valid unused owner approval evidence");
     const wrongTermsApproval = await issueApproval({
       pool, actionType: "plan.publish", targetId: draft.planVersionId,
       terms: { ...planTerms, amountMinor: 1 }, approvedBy: ownerId,
