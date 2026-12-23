@@ -108,7 +108,7 @@ describe("W-3.1 API route guard inventory", () => {
       ].some((pattern) => pattern.test(source));
       return !recognized;
     });
-    expect(files).toHaveLength(120);
+    expect(files).toHaveLength(121);
     expect(unclassified.map((file) => path.relative(apiRoot, file).split(path.sep).join("/"))).toEqual([]);
   });
 
@@ -137,6 +137,17 @@ describe("W-3.1 API route guard inventory", () => {
     const source = sourceOf(path.join(apiRoot, "book/[slug]/route.ts"));
     expect(source.match(/resolveMappedTenantWorkspace\(workspace\.id\)/g)).toHaveLength(2);
     expect(source).toContain('if (!workspace || slug === "default") return slugNotFound();');
+  });
+
+  it("requires session-only identity for Greenfield Tenant registration and documents the API contract", () => {
+    const registration = sourceOf(path.join(apiRoot, "tenants/register/route.ts"));
+    expect(registration).toContain("guardSessionApi(req)");
+    expect(registration).toContain("sessionContextOf(req)");
+    expect(registration).toContain("registerGreenfieldTenant({");
+    expect(registration).toContain("actorUserId: actor.user.id");
+    expect(registration).not.toContain("body.actorUserId");
+    expect(registration).not.toContain("createTenantWithAdmin(");
+    expect(registration).toContain("status: 202");
   });
 
   it("keeps the legacy Avito path disabled and requires atomic Tenant-scoped Workspace provisioning", () => {
