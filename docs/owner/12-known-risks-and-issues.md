@@ -96,3 +96,30 @@ UI-аудит run [#51073233102](https://github.com/avsuglobov/Var3-Qwen/actions
 - **AUDIT findings:** PR #125 и #128 merged как документы аудитов. Публикация finding не является исправлением. Сверять каждую находку с текущим main и последующими merge отдельно; не сохранять старое утверждение «PR #123 не слит» как актуальное.
 - **OFQ-01:** critical execution остаётся DENY-BY-DEFAULT / DISABLED.
 - **TRIAL-01:** повторный Trial abuse protection описан в OAD-TCP-01 как будущая архитектура; реализация не подтверждена.
+
+## Актуализация рисков и аудита — 2026-12-23 14:43 UTC
+| Риск / пробел | Статус | Бизнес-последствие / доказательство |
+|---|---|---|
+| W-4 PR #127 diverged от main | Подтверждено | 314 ahead / 287 behind, 118 файлов; возможны конфликты и двойная приёмка. |
+| CI W-4 на текущем HEAD | Не проверено | 14 runs action_required, 0 check-runs, job records отсутствуют. |
+| Legacy Workspace → Tenant mapping | Открыто | W-3.1 resolver есть в main, но owner-approved mapping, sanitized export и migration/cutover не подтверждены. |
+| Workspace provisioning | Открыто в main | POST /api/workspaces остаётся fail-closed (409) до атомарного Tenant provisioning; W-4 реализация в Draft branch. |
+| TC/TAC/TM route adoption | Открыто | Нужны target rows, approved mappings, deployment TAC, migration и отдельный pool; business routes не переведены на TM. |
+| AI credits / billing | Частично реализовано в W-4 branch | Raw LLM token usage Tenant-scoped, но токены не конвертируются в credits; STT/search, settlement, expiry и correction workflow не завершены. |
+| Payment provider / charges / refunds | Не включено | Нет подтверждённого live provider, checkout, webhook, charge, refund или published plan values. |
+| Product blocks 11–14 | Приняты как требования, не реализованы | Нет подтверждения полного assistant builder/KB, support SLA/incident operations, onboarding/migration package или legal/payment lifecycle. |
+| SLA / retry / refunds / legal | Решение владельца требуется | Не заданы availability/SLA percentages, retry schedule/grace duration, universal refund rule и legal wording. |
+| AUDIT-002 TAC keyring documentation | Открыто | DEPLOY.md не описывает AIWS_TAC_KEYRING_PATH / AIWS_TAC_ENV; .env.production.example содержит только AIWS_MASTER_KEY; web/.env.example не содержит TAC keyring variables. |
+| AUDIT-003 / AUDIT-007 harness and e2e drift | Требует повторной проверки | PR #124 изменил UI/audit tooling, но полный повторный audit run на текущем main HEAD не найден. |
+| F-06 / F-07 Block A | Открытые design-review items | Server-side target registry/identity authority и независимый challenge authority не подтверждены. |
+| OFQ-1 critical execution / Phase 1 | DISABLED / BLOCKED | Нет внешнего WORM provider, independently controlled hold и server-side composition. |
+| Ubuntu production rehearsal | Частично выполнено | PG16/PG17 disposable tests есть, но VM/systemd boot/restart и полный happy-path attestor не приняты. |
+| Deployment documentation drift | Подтверждено | DEPLOY.md всё ещё описывает single-company / no-multitenancy deployment, что расходится с W-3.1 SaaS control-plane code. В этом обновлении файл не менялся. |
+
+### Уточнение статусов старых audit findings
+- **AUDIT-001:** code-level fix подтверждён в main — /api/auth/users использует explicit public DTO; чувствительные hash/salt/backup-code поля исключены.
+- **AUDIT-004:** test now has skipIf(!databaseUrl); main CI запускает PostgreSQL service.
+- **AUDIT-005/006:** PR #123 добавил durable Tenant resolver, fail-closed membership checks и запрет global-role fallback для Tenant data; это не заменяет owner mapping и operational cutover.
+- **AUDIT-002:** остаётся открытым по deployment documentation; проверены DEPLOY.md, .env.production.example, web/.env.example.
+- **AUDIT-003/007:** не объявлять закрытыми без свежего полного UI/e2e run на точном main SHA.
+- **Block A F-01…F-05:** code-level follow-up находится в main; независимая повторная приёмка не подтверждена.

@@ -216,3 +216,54 @@ flowchart TD
 ```
 
 W-4 зависит от уже merged W-3.1, но merge W-3.1 не означает готовность legacy mapping, production provisioning или commercial billing. Закрытые без merge PR #119/#120/#122 не должны включаться в текущий план как активные ветки.
+
+## Актуальная карта зависимостей и наложений — 2026-12-23 14:43 UTC
+
+### Подтверждённые зависимости
+- W-4 / PR #127 ответвился от merge base PR #123 (f3fb58b), поэтому зависит от W-3.1 Tenant Control Plane.
+- Текущий main уже включает PR #124, #125, #126 и #128; W-4 branch отстаёт на 287 commits. Перед merge нужно сверить все затронутые области.
+- PR #122 закрыт без merge и относится к тому же широкому SaaS product foundation domain; считать predecessor/overlap, но не утверждать идентичность или полное замещение без отдельного compare.
+- PR #119/#120 и связанные UI branches закрыты без merge; PR #124 уже merged.
+- PR #125/#128 — docs-only audit publication. Их merge не закрывает findings автоматически.
+
+### Mermaid — зависимости, контрольные ворота и наложения
+```mermaid
+flowchart TD
+  MAIN["main · c1e347"]
+  W3["W-3.1 · PR #123 merged · f3fb58b"]
+  UI["UI mobile polish · PR #124 merged · a16b573"]
+  AUD1["Run-001 docs · PR #125 merged"]
+  DEP["Dependencies · PR #126 merged"]
+  AUD2["Block A audit docs · PR #128 merged"]
+  W4["W-4 · PR #127 Draft"]
+  BR["saas/w4-product-foundation · ed567d1"]
+  SYNC["Sync/review: 287 behind"]
+  PG["Final-head CI + PG16/PG17"]
+  MAP["Owner-approved Tenant mapping + target rows"]
+  ROUTE["Route-specific TC/TAC/TM gate"]
+  PROD["Product blocks 11–14"]
+  OPS["Operational / commercial acceptance"]
+  OLD["PR #122 · closed unmerged · predecessor/overlap"]
+  MAIN --> W3 --> W4 --> BR --> SYNC --> PG
+  MAIN --> UI
+  MAIN --> AUD1
+  MAIN --> DEP
+  MAIN --> AUD2
+  OLD -. "same broad domain; not proven duplicate" .-> W4
+  MAP --> ROUTE
+  PG --> ROUTE
+  ROUTE --> OPS
+  PROD --> OPS
+```
+
+### Ворота перед merge / принятием
+1. Сверить 314 unique commits и 118 файлов W-4 с текущим main; определить уже попавшие в main изменения и повторные реализации.
+2. Обработать 287 behind, конфликты и расхождения base; не считать merge-base f3fb58b актуальным base без sync.
+3. Получить CI на конечном SHA: CI, W-4 PG16/PG17, W-3.1 PG16/PG17, migration/security drift и применимые UI/e2e проверки.
+4. Закрыть owner mapping, TC target rows, deployment TAC и route-by-route API contracts до включения TM.
+5. Отделить технические W-4.11–W-4.14 foundations от продуктовых owner decisions blocks 11–14.
+6. Получить отдельные owner decisions по SLA, retry/grace, refund policy, legal wording, prices/quotas и payment provider.
+
+### Решения владельца
+- Ветки не удалялись, не архивировались, не переименовывались; PR #127 не изменялся и не сливался.
+- Obsidian graph/file structure и YAML frontmatter не создавались; Mermaid-графы обновлены в существующих owner-документах. Расширение структуры Obsidian остаётся предложением до одобрения.

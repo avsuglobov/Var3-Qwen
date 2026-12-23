@@ -99,3 +99,14 @@ flowchart TB
 - PR #127 W-4 — Draft, не слит; его CI на HEAD `51502aac` был queued на момент сверки.
 - Полная owner-approved Tenant mapping, миграция и production/staging acceptance не установлены.
 - Коммерческий платёжный путь не включён; тарифы не публикуются с неподтверждёнными значениями.
+
+## Актуализация принятого состояния — 2026-12-23 14:43 UTC
+- Main HEAD c1e347913a17b48c5da1f6cdd247adc2bacd6e01 — owner-docs only; последний code-bearing merge — PR #124 / a16b573.
+- PR #123 W-3.1 merged: f3fb58b. Приёмка — только merged implementation и её CI scope; owner-approved legacy mapping, production migration/cutover и полная commercial SaaS readiness не заявляются.
+- PR #124 merged UI mobile touch targets/text wrapping; PR #126 merged dependency update.
+- PR #121 merged W-2.1.1d/e + OFQ-1 gates; 7/7 checks success на merge SHA.
+- PR #125/#128 merged как docs-only audit publications; сами публикации не закрывают audit findings.
+- [Run #51323424037](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51323424037) на c1e347913a17b48c5da1f6cdd247adc2bacd6e01: 104 test files, 1 306/1 306 tests PASS; typecheck, lint, color checks, AI eval dry-run, production build и security E2E R4/R4b/R5 — PASS.
+- Это не доказывает production readiness, коммерческую готовность, payment provider integration или эксплуатационную приёмку.
+- PR #127 W-4 остаётся Draft; current head ed567d1 не имеет успешного CI/check-runs. Старые W-4.8/W-4.9/W-4.10 PG16/PG17 runs не подтверждают W-4.11–W-4.14/W-4.16 на текущем HEAD.
+- Решения владельца блоков 11–14 приняты как требования, но кодовая реализация не подтверждена.

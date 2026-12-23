@@ -139,3 +139,57 @@ W-3.1 Tenant Control Plane теперь находится в main после me
 Это означает принятие кода в main и успешность перечисленных CI gates, но не утверждение миграции реальных Workspace→Tenant отношений. Owner mapping не утверждён; PR #123 оставляет создание Workspace закрытым (409) до атомарного provisioning. W-4 PR #127 — следующий незавершённый слой.
 
 Отдельная защита повторного Free Trial описана в [OAD-TCP-01](../architecture/tenant-control-plane/OAD-TCP-01-TRIAL-ELIGIBILITY-AND-ABUSE-PROTECTION.md). Наличие W-3.1 Control Plane не означает, что Identity Registry / Trial Eligibility Engine уже реализованы.
+
+## Актуальная граница продукта — 2026-12-23 14:43 UTC
+
+### Фактическое состояние main
+- W-3.1 Tenant Control Plane merged в main через PR #123. В main есть durable PostgreSQL Tenant resolver/context, Tenant memberships/roles, control-plane operations, API guards и audit primitives.
+- Это не означает, что все legacy Workspace имеют owner-approved Tenant mapping. Mapping, sanitized export, migration и operational cutover остаются отдельными воротами.
+- GET /api/workspaces использует durable Tenant boundary; POST /api/workspaces остаётся fail-closed (409) до атомарного provisioning.
+- W-4 registration/activation, plan catalog/subscription runtime, quota/AI-credit/RBAC foundations и raw AI provider usage находятся в открытой ветке PR #127, не в main.
+- Нет подтверждённого live payment provider, checkout, charge, webhook, refund, опубликованных plan values или production/staging migration.
+- Raw LLM tokens — audit usage, не AI credits; conversion, rounding, STT/search units и settlement не утверждены.
+
+### Принятые владельцем продуктовые требования — блоки 11–14
+- **Блок 11:** автоматический/ручной выбор модели по задаче, стоимости и качеству; полноценный assistant builder; CRM-доступ ассистента = текущие права пользователя плюс ограничения ассистента; база знаний с файлами/документами/ссылками, sync, access и versioning; тарифное разделение AI/modules; Enterprise custom models, integrations и settings.
+- **Блок 12:** support, SLA, service status, notifications и incident handling. Числовые availability/SLA commitments не утверждены.
+- **Блок 13:** onboarding, templates, migration, demo и training.
+- **Блок 14:** legal/payment documents; failed-payment retries/wait/notifications/limited mode; context-dependent refunds; cancellation/export; versioned commercial terms.
+- Технические параметры должны быть конфигурируемыми. Не утверждены exact SLA/availability, retry schedule/grace duration, universal refund rule и legal wording.
+
+### Целевая и фактическая схема
+```mermaid
+flowchart TD
+  subgraph MAIN["main · реализовано в пределах принятого кода"]
+    APP["Legacy CRM / AI / integrations"]
+    W3["W-3.1 Tenant Control Plane"]
+    GUARD["Durable Tenant resolver + membership guards"]
+    BLOCK["Workspace POST = 409 до atomic provisioning"]
+    APP --> W3 --> GUARD --> BLOCK
+  end
+  subgraph W4["saas/w4-product-foundation · Draft / не принято"]
+    REG["Tenant registration / activation"]
+    PLAN["Versioned plan / subscription runtime"]
+    QUOTA["Quota + AI-credit foundations"]
+    RBAC["RBAC / ABAC foundations"]
+    USAGE["Raw LLM provider usage"]
+    TM["Fail-closed TM route gate"]
+    REG --> PLAN --> QUOTA
+    QUOTA --> RBAC --> TM
+    USAGE --> QUOTA
+  end
+  subgraph TARGET["Целевой продукт · требования владельца"]
+    AI["Model routing + assistant builder + KB"]
+    OPS["Support / SLA / status / incidents"]
+    ONB["Onboarding / migration / demo / training"]
+    PAY["Legal / payment / refunds / cancellation / export"]
+    ENT["Enterprise models / integrations / settings"]
+  end
+  BLOCK -. "после owner mapping + provisioning" .-> REG
+  TM -. "после approved mapping + environment gates" .-> AI
+  PLAN -. "после коммерческих параметров" .-> PAY
+  AI --> ENT
+  OPS --> ONB
+```
+
+Требования блоков 11–14 приняты владельцем, но не включаются в раздел «реализовано» без merged code, точных SHA, проверок и соответствующей приёмки.

@@ -384,3 +384,15 @@
 Главное архитектурное уточнение: W-4 закладывает фундамент — контракты, tenant-привязки, схему данных и точки расширения. Полноценные пользовательские инструменты и сложные runtime-механизмы переносятся на последующие волны после стабилизации CRM-ядра и биллинга. В частности, не требуется преждевременно реализовывать сложный визуальный редактор, пользовательский JS runtime, перенос конфигураций между средами, исполняемую песочницу плагинов и публичный портал Marketplace.
 
 Монетизация расширений (вопрос 10.4) не выбрана. Запись отражает продуктовые требования и архитектурное направление, а не доказательство реализации.
+
+## 2026-12-23 14:43 UTC — полная GitHub-сверка и синхронизация owner-документации
+- Проверенный main HEAD: `c1e347913a17b48c5da1f6cdd247adc2bacd6e01`; последний code-bearing merge — PR #124, merge `a16b573fa54942d387df4723622cce32c74b9a39`.
+- Branch refs: 2; PR history: 128 (114 merged / 13 closed-unmerged / 1 open Draft); main commit history: 1 460.
+- PR pagination: 100 + 28 + пустая page 3; branches: 2 + пустая page 2; main commits: 14×100 + 60 + пустая page 16.
+- Обновлены owner status, roadmap, risk register, decisions, audit history, development map, branch/PR registers, full commit index и platform essence / acceptance / in-progress / overlap documents.
+- В индекс main добавляются 525 commit rows; 314 branch-only commits PR #127 сгруппированы отдельно по W-4 series и ключевым SHA.
+- PR #127: HEAD `ed567d1`, 314 ahead / 287 behind, 118 files; latest Actions runs `action_required`, checks не выполнены на этом SHA.
+- Зафиксированы принятые владельцем требования блоков 11–14 отдельно от фактической реализации; числовые SLA, retry/grace, универсальный refund rule и legal wording оставлены открытыми.
+- GitHub Actions global feed просмотрен частично: 100/13 577; релизы/tags не удалось перечислить через доступный API. Root README отсутствует; не создавался.
+- Изменялись только аналитические материалы docs/owner; исходный код, тесты, workflow, application config, infrastructure, branches и PR не изменялись.
+- Основания: main [`c1e347913a17b48c5da1f6cdd247adc2bacd6e01`](https://github.com/avsuglobov/Var3-Qwen/commit/c1e347913a17b48c5da1f6cdd247adc2bacd6e01); PR #121/#123/#124/#125/#126/#128; CI [#51323424037](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51323424037); W-4 branch HEAD [ed567d1](https://github.com/avsuglobov/Var3-Qwen/commit/ed567d1ae9e0f9bdc4b13363643ecee22ec21599); owner decision summary blocks 11–14 (2026-12-23).

@@ -1,10 +1,10 @@
 # Var3-Qwen — База знаний владельца
 
-**Актуализация:** 2026-12-23  
-**Кодовый срез GitHub перед обновлением owner-документов:** `main @ d2580c7e8571705529320790cddd51af0bb97d23` (последний коммит main — owner-документация)  
+**Актуализация:** 2026-12-23 14:43 UTC  
+**Кодовый срез GitHub:** `main @ c1e347913a17b48c5da1f6cdd247adc2bacd6e01` (последний commit — owner-документация)  
 **Последний code-bearing merge на момент актуализации:** PR #124 (`a16b573`); W-3.1 PR #123 (`f3fb58b`) также merged.  
-**Текущая структура:** 2 активных branch refs · 128 PR в истории · 1 открытый Draft (#127) · 114 merged · 13 закрытых без merge. Branch matrix 34 веток — исторический snapshot 2026-12-22. Проверки Actions: глобальная лента просмотрена частично (100 из 9 477 запусков); HEAD основных открытых PR проверены отдельно.  
-**Индекс коммитов:** документ [20](20-commit-history-index.md) сохраняет исторический подсчёт; полная пагинация коммитов после новых merge в этом срезе не выполнялась.
+**Текущая структура:** 2 текущих branch refs · 128 PR · 1 open Draft (#127) · 114 merged · 13 closed-unmerged · 1 460 коммитов main. Branch matrix 34 веток — исторический snapshot 2026-12-22; текущие refs: main и W-4. Global Actions: 100/13 577.  
+**Индекс коммитов:** [20](20-commit-history-index.md) обновляется до 1 460 коммитов main; pages 1–15 проверены, page 16 пуста; для W-4 отдельно учтены 314 unique commits.
 
 Корневой `README.md` в репозитории на момент проверки отсутствует (GitHub 404); существующий `docs/owner/README.md` обновлён. Новый корневой README не создавался.
 
@@ -39,9 +39,9 @@
 ## Карта GitHub-разработки
 
 - [17 — Карта разработки](17-development-map.md)
-- [18 — Реестр веток (31)](18-branches-register.md)
-- [19 — Реестр PR (123)](19-pull-requests-register.md)
-- [20 — Индекс коммитов main (снимок 897)](20-commit-history-index.md)
+- [18 — Реестр веток (2 текущих refs)](18-branches-register.md)
+- [19 — Реестр PR (128)](19-pull-requests-register.md)
+- [20 — Индекс коммитов main (1 460)](20-commit-history-index.md)
 
 ## Правило достоверности
 
@@ -83,3 +83,13 @@ Owner-doc refresh [264af713](https://github.com/avsuglobov/Var3-Qwen/commit/264a
 - GitHub branch refs: `main`, `saas/w4-product-foundation`. Старый реестр 34 веток — исторический snapshot 2026-12-22.
 - Политика Free и архитектура trial abuse: [06 — Тарифы и биллинг](06-tariffs-and-billing.md), [OAD-TCP-01](../architecture/tenant-control-plane/OAD-TCP-01-TRIAL-ELIGIBILITY-AND-ABUSE-PROTECTION.md).
 - Подробности и границы доказательств — [00 — Текущее состояние](00-project-status.md), [17 — Карта разработки](17-development-map.md), [18 — Реестр веток](18-branches-register.md), [19 — Реестр PR](19-pull-requests-register.md).
+
+## Актуальный GitHub-срез — 2026-12-23 14:43 UTC
+- main HEAD: [c1e347913a17b48c5da1f6cdd247adc2bacd6e01](https://github.com/avsuglobov/Var3-Qwen/commit/c1e347913a17b48c5da1f6cdd247adc2bacd6e01); последний code-bearing merge — [PR #124](https://github.com/avsuglobov/Var3-Qwen/pull/124), merge [a16b573fa54942d387df4723622cce32c74b9a39](https://github.com/avsuglobov/Var3-Qwen/commit/a16b573fa54942d387df4723622cce32c74b9a39).
+- Ветки: 2 refs (main, saas/w4-product-foundation). Единственный open PR — [#127](https://github.com/avsuglobov/Var3-Qwen/pull/127), Draft; HEAD [ed567d1](https://github.com/avsuglobov/Var3-Qwen/commit/ed567d1ae9e0f9bdc4b13363643ecee22ec21599), 314 ahead / 287 behind, 118 файлов.
+- PR: 128 всего — 114 merged, 13 closed-unmerged, 1 open. Полный snapshot находится в [19](19-pull-requests-register.md).
+- Коммиты main: 1 460; полная пагинация завершена. В [20](20-commit-history-index.md) добавляются 525 SHA, отсутствовавших в предыдущем индексе.
+- Main CI: 104 test files, 1 306/1 306 tests PASS; typecheck, lint, color checks, AI eval dry-run, production build и security E2E PASS.
+- Последний HEAD PR #127 не проверен: 14 Actions runs action_required, 0 check-runs, job records не возвращены. Ранее успешный W-4 run относится к более старому SHA 6212a1f.
+- Глобальная Actions лента просмотрена частично (100/13 577). Tags/releases не удалось перечислить через доступный endpoint; отсутствие релизов не утверждается.
+- Корневой README.md по-прежнему отсутствует (404); новый корневой файл не создавался.

@@ -1,10 +1,9 @@
 # 00. Текущее состояние Var3-Qwen
 
-**Срез GitHub:** 2026-12-23  
-**Кодовый срез перед owner-doc refresh:** `d2580c7e8571705529320790cddd51af0bb97d23`  
-**Последний code-bearing merge на момент среза:** PR #124, `a16b573fa54942d387df4723622cce32c74b9a39`. W-3.1 ранее вошёл через PR #123 (`f3fb58b`).  
-**Текущая структура:** 2 активных refs · 128 PR в истории · 1 открытый Draft (#127) · 114 merged · 13 closed-unmerged; 34 ветки — исторический срез 2026-12-22.
-
+**Срез GitHub:** 2026-12-23 14:43 UTC  
+**Текущий main HEAD:** `c1e347913a17b48c5da1f6cdd247adc2bacd6e01` (последний commit — owner-документация).  
+**Последний code-bearing merge:** PR #124, `a16b573fa54942d387df4723622cce32c74b9a39`; W-3.1 PR #123 — `f3fb58b90bc5a513e9cfc896a6511fcfeb835f51`.  
+**Текущая структура:** 2 branch refs · 128 PR (114 merged / 13 closed-unmerged / 1 open Draft) · 1 460 коммитов main.
 ## Краткий вывод
 
 Var3-Qwen имеет работающую историческую продуктовую основу и значительный принятый инфраструктурно-безопасностный фундамент, но **коммерческая SaaS-готовность пока не подтверждена**. Главный незакрытый переход — от legacy Workspace к реальной Tenant-модели с утверждённой картой, работающей серверной авторизацией, тарифными правами и единым биллингом.
@@ -131,3 +130,26 @@ Var3-Qwen имеет работающую историческую продук�
 W-3.1 Tenant Control Plane принят в main на уровне merge и CI/PG16/PG17 suite. Следующая незакрытая реализационная линия — W-4 / SaaS Product Foundation в PR #127. Она содержит atomic Tenant-scoped Workspace provisioning, fail-closed entitlements, subscription/AI usage contracts и TX-1/TX-2, но пока Draft, проверки queued и production readiness не подтверждена.
 
 W-3.1 merge не закрывает owner-approved mapping, operational migration/cutover и полную коммерческую приёмку. Обычное SaaS-развитие и критическое OFQ-1 execution остаются разными воротами; critical execution по-прежнему disabled.
+
+## Текущий срез GitHub и фактическое состояние — 2026-12-23 14:43 UTC
+- Main HEAD [c1e347913a17b48c5da1f6cdd247adc2bacd6e01](https://github.com/avsuglobov/Var3-Qwen/commit/c1e347913a17b48c5da1f6cdd247adc2bacd6e01); последний commit owner-docs, меняет только docs/owner/06-tariffs-and-billing.md.
+- С последнего code-bearing merge PR #124 до текущего HEAD GitHub compare показывает 203 коммита и 28 файлов; все перечисленные файлы — документация.
+- Последний code-bearing merge — [PR #124](https://github.com/avsuglobov/Var3-Qwen/pull/124), 21 файл, 44 коммита, merge [a16b573](https://github.com/avsuglobov/Var3-Qwen/commit/a16b573fa54942d387df4723622cce32c74b9a39).
+- W-3.1 merged через [PR #123](https://github.com/avsuglobov/Var3-Qwen/pull/123), merge [f3fb58b](https://github.com/avsuglobov/Var3-Qwen/commit/f3fb58b90bc5a513e9cfc896a6511fcfeb835f51). Это не утверждённая карта legacy Workspace → Tenant и не production cutover.
+- PR #126 — dependency update; #125 и #128 — docs-only audit publications.
+- W-4 / [PR #127](https://github.com/avsuglobov/Var3-Qwen/pull/127): Draft; branch saas/w4-product-foundation; HEAD [ed567d1](https://github.com/avsuglobov/Var3-Qwen/commit/ed567d1ae9e0f9bdc4b13363643ecee22ec21599); 314 ahead / 287 behind; 118 файлов (+9 286 / −42); merge base f3fb58b.
+- На текущем W-4 HEAD: 14 Actions runs action_required, 0 check-runs, jobs не возвращены. Ранее успешный PG16/PG17 run #51327800275 относится к SHA 6212a1f и не покрывает позднейшие W-4.11–W-4.14 / W-4.16 изменения.
+- Main CI [#51323424037](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51323424037): 104 test files, 1 306/1 306 tests PASS; typecheck, lint, color checks, eval:ai dry-run, production build и security E2E R4/R4b/R5 PASS.
+- В test log есть "Cannot use a pool after calling end on the pool" и deprecation warnings; job прошёл, строку стоит отслеживать.
+- Реализовано в main: W-2 security/Transactional Core и W-3.1 Tenant Control Plane. Не завершены owner-approved mapping, atomic Workspace provisioning, full TC/TAC/TM route adoption, payment lifecycle.
+- W-4 branch содержит Tenant registration/activation, plan/subscription runtime, quota, AI-credit, RBAC/ABAC, route gates и raw LLM usage. Это branch-only до merge и проверки точного HEAD.
+- Raw provider tokens не равны AI credits; token-to-credit conversion, rounding, STT/search units и settlement rules не утверждены.
+- Решения владельца по блокам 11–14 приняты как требования, не как доказательство реализации.
+
+### Полнота GitHub-охвата
+- Branches: page 1 = 2 refs; page 2 = 0.
+- PR: pages 1–2 = 128; page 3 = 0.
+- Main commits: pages 1–14 = 100 каждая, page 15 = 60, page 16 = 0; всего 1 460.
+- Actions: глобально просмотрена только page 1 (100 из 13 577); точные SHA main и PR #127 проверены отдельно.
+- Tags/releases: endpoint недоступен через GitHub connector, web-страницы tags/releases также не открылись; их отсутствие не утверждается.
+- Корневой README.md отсутствует (GitHub 404); DEPLOY.md и env examples требуют отдельной синхронизации, но в этой операции не менялись.

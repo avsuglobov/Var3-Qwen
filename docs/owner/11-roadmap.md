@@ -126,3 +126,40 @@ PR #125 по-прежнему docs/audits-only: 7 runtime findings опубли�
 - OAD-03 задаёт выбранную модель subscription + metered AI, но цены и лимиты требуют отдельного решения.
 - Принятая владельцем рабочая политика Free: 10 рабочих дней, один Trial на организацию, затем ограниченный режим и 60 календарных дней хранения.
 - Архитектурное решение OAD-TCP-01 описывает идентификацию и защиту повторного Trial; оно не доказывает наличие этой функции в коде.
+
+## Актуализация последовательности — 2026-12-23 14:43 UTC
+1. **Синхронизация W-4 с актуальным main и review diff.** Сохранить 314 unique commits, разобрать 287 behind, конфликты и изменения, уже попавшие в main; после sync зафиксировать новый HEAD и полный CI.
+2. **Tenant mapping и provisioning.** Получить разрешённый sanitized export, завершить owner-approved Workspace → Tenant / User / Membership mapping и проверить default/спорные записи.
+3. **TC/TAC/TM environment gate.** Подготовить deployment TAC, TC schema/roles, отдельный pool, owner-approved target rows и route-specific API contracts. До этого бизнес-маршруты не переводить на TM.
+4. **Quota и AI accounting.** Проверить W-4.11/12 foundation; отдельно утвердить числовые квоты, credit conversion, rounding, provider-without-usage policy, STT/search units и settlement/correction workflow.
+5. **Продуктовые блоки 11–14.** Реализовать AI/assistant/knowledge-base требования, поддержку и инциденты, onboarding/migration/demo/training, legal/payment lifecycle. Принятые решения — требования, не уже реализованные функции.
+6. **Коммерческие и операционные параметры.** Отдельно решить SLA/availability, retry/grace schedule, universal refund rule, legal wording, prices/quotas и payment provider. Технические параметры должны быть конфигурируемыми.
+7. **Эксплуатационная приёмка.** Staging/production-like rehearsal, backup/restore, monitoring, support process и independent security review.
+8. **OFQ-1 critical execution — отдельный контур.** Не включать EXECUTE до внешнего WORM provider, независимо контролируемого hold, server-side composition и повторной независимой приёмки.
+
+```mermaid
+flowchart TD
+  W3["W-3.1 Tenant Control Plane · merged"]
+  MAP["Owner-approved legacy mapping"]
+  TC["TC/TAC/TM environment + target rows"]
+  W4["W-4 PR #127 · Draft / unaccepted"]
+  CI["Final-head CI + PG16/PG17"]
+  QUOTA["Quota / AI-credit / RBAC gates"]
+  ROUTES["Route-by-route TM adoption"]
+  B11["Product block 11 · AI/assistants/KB"]
+  B12["Product block 12 · support/SLA/incidents"]
+  B13["Product block 13 · onboarding/migration"]
+  B14["Product block 14 · legal/payment lifecycle"]
+  OPS["Staging / operational acceptance"]
+  W3 --> MAP --> TC --> W4 --> CI
+  W4 --> QUOTA --> ROUTES
+  CI --> B11
+  CI --> B12
+  CI --> B13
+  CI --> B14
+  ROUTES --> OPS
+  B11 --> OPS
+  B12 --> OPS
+  B13 --> OPS
+  B14 --> OPS
+```

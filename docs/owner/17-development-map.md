@@ -152,3 +152,55 @@ flowchart TD
 ```
 
 PR #127 — единственная активная рабочая ветка по результату branch-ref search. Она diverged относительно main: 267 commits ahead / 85 behind; это требует отдельного review, а не предположения о готовности merge. Состав PR включает runtime provisioning, entitlements, subscription/AI usage contracts, TX-1/TX-2 и отдельный PG16/PG17 workflow. Проверки на зафиксированном HEAD при сверке находились в queued.
+
+## Полная актуализация GitHub-карты — 2026-12-23 14:43 UTC
+
+| Ref | HEAD | Последний commit | Назначение / статус |
+|---|---|---|---|
+| main | [`c1e347913a17b48c5da1f6cdd247adc2bacd6e01`](https://github.com/avsuglobov/Var3-Qwen/commit/c1e347913a17b48c5da1f6cdd247adc2bacd6e01) | 2026-12-23 11:41:25Z · Alexey Suglobov · docs(owner): record approved decisions for blocks 6-10 | Интегрированная ветка; последний commit docs-only. |
+| saas/w4-product-foundation | [`ed567d1ae9e0f9bdc4b13363643ecee22ec21599`](https://github.com/avsuglobov/Var3-Qwen/commit/ed567d1ae9e0f9bdc4b13363643ecee22ec21599) | 2026-12-23 14:01:57Z · avsuglobov · ci: reduce duplicate and unrelated checks | Единственная активная feature-ветка; PR #127 Draft; 314 ahead / 287 behind. |
+
+- Всего 128 PR: 114 merged, 13 closed-unmerged, 1 open Draft.
+- Последние merges: #123 W-3.1 (f3fb58b), #124 UI touch polish (a16b573), #125 run-001 audit docs (4bc84e9), #126 dependency update (60ac907), #128 Block A audit docs (6ed3394).
+- #127 — единственный open PR; source saas/w4-product-foundation → main; 0 reviews / 0 inline threads; 14 current-head Actions runs action_required, 0 check-runs.
+- #122 (SaaS product foundation) закрыт без merge; тот же широкий домен, но точное дублирование с #127 не утверждается без отдельного tree/patch comparison.
+- 13 closed-unmerged PRs: #105–#111 (кроме #112 merged), #113, #114, #118, #119, #120, #122. Source refs не присутствуют в текущем branch list; deletion status отдельно не доказан.
+
+### PR #127 — состав ветки и unique commits
+- 314 unique commits от merge base [f3fb58b](https://github.com/avsuglobov/Var3-Qwen/commit/f3fb58b90bc5a513e9cfc896a6511fcfeb835f51) до HEAD ed567d1; compare: 314 ahead / 287 behind; 118 файлов, +9 286 / −42.
+- Изменения: 13 workflows, 32 infra/txcore, 25 web/lib, 3 web/app, 21 tests, 17 wave docs, 4 owner docs, 2 scripts, DEPLOY.md.
+- Серии: W-4.2 Tenant provisioning; W-4.3 entitlements; W-4.4 billing/AI usage; W-4.6.1 TC/TM runtime; W-4.7 activation; W-4.8 greenfield lifecycle; W-4.9 plan/subscription; W-4.10 owner approval; W-4.11 quota; W-4.12 AI-credit; W-4.13 RBAC/ABAC; W-4.14 route gate; W-4.16 raw LLM usage.
+
+### Ключевые branch-only SHA
+| SHA | Серия |
+|---|---|
+| [1109d441](https://github.com/avsuglobov/Var3-Qwen/commit/1109d44158d777c004ffe87322851e23f641250e) | W-4.11–W-4.14 foundations |
+| [37ecbd9](https://github.com/avsuglobov/Var3-Qwen/commit/37ecbd9c65d7e5b0a7e7351d6c78b36fd88af16e) | AI-credit runtime |
+| [ff08cdb](https://github.com/avsuglobov/Var3-Qwen/commit/ff08cdbf304e7794254ae18187d3432d165c6e71) | append-only AI provider usage |
+| [4d427d3](https://github.com/avsuglobov/Var3-Qwen/commit/4d427d3f6ef93993c8b5dfc1ee3039e6873b28e8) | Tenant-scoped usage runtime |
+| [2964b9f](https://github.com/avsuglobov/Var3-Qwen/commit/2964b9f7deef694418eb6500a200336b5ef06f8c) | LLM gateway raw usage persistence |
+| [1259ce1](https://github.com/avsuglobov/Var3-Qwen/commit/1259ce136b640005a6a4392de201cea3e87e8a3f) | W-4.16 contract tests |
+| [ed567d1](https://github.com/avsuglobov/Var3-Qwen/commit/ed567d1ae9e0f9bdc4b13363643ecee22ec21599) | current branch HEAD |
+
+```mermaid
+flowchart TD
+  MAIN["main · c1e347"]
+  P121["PR #121 · W-2.1.1d/e · merged"]
+  P123["PR #123 · W-3.1 Tenant Control Plane · merged"]
+  C123["merge f3fb58b"]
+  P124["PR #124 · UI mobile touch polish · merged"]
+  P125["PR #125 · run-001 audit docs · merged"]
+  P126["PR #126 · parse5/jsdom · merged"]
+  P128["PR #128 · Block A audit docs · merged"]
+  W4["W-4 SaaS Product Foundation"]
+  BR["saas/w4-product-foundation · ed567d1"]
+  P127["PR #127 · open Draft · unaccepted"]
+  MAIN --> P121 --> P123 --> C123
+  C123 --> W4 --> BR --> P127
+  MAIN --> P124
+  MAIN --> P125
+  MAIN --> P126
+  MAIN --> P128
+```
+
+Полнота: branches/PR/main commits pagination завершена; global Actions 100/13 577 (partial); tags/releases недоступны; historical branch matrix 34 refs остаётся исторической.

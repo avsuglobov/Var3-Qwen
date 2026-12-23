@@ -80,3 +80,27 @@ PR #121 признаёт сообщённое владельцем событи�
 - PR #128 merged docs-only: Block A independent security audit package; отчёт указывает F-01…F-05 с code-level follow-up, F-06/F-07 требуют review.
 - PR #124 merged UI touch polish; PR #126 merged dependency update.
 - PR #127 W-4 проверки на HEAD `51502aac` были queued; не считать их пройденными.
+
+## Актуализация опубликованных аудитов — 2026-12-23 14:43 UTC
+
+### Run-001 — PR #125 merged docs-only
+- [PR #125](https://github.com/avsuglobov/Var3-Qwen/pull/125) merged в main, merge [4bc84e92f4c72a056a9b78c0041b4544a31e956a](https://github.com/avsuglobov/Var3-Qwen/commit/4bc84e92f4c72a056a9b78c0041b4544a31e956a); 69 файлов в docs/audits/.
+- Отчёт run-001 фиксирует AUDIT-001…007 на более раннем code snapshot. Merge отчёта не означает исправление findings.
+- AUDIT-001 имеет code-level remediation в main: explicit public DTO в web/app/api/auth/users/route.ts.
+- AUDIT-004 получил skip guard при отсутствии DB URL; текущий main CI запускает PostgreSQL service.
+- AUDIT-005/006 получили code-level remediation в PR #123: durable Tenant resolver, membership fail-closed и отсутствие global-role fallback для Tenant data.
+- AUDIT-002 остаётся открытым по документации обязательного TAC keyring; проверены DEPLOY.md, .env.production.example, web/.env.example.
+- AUDIT-003/AUDIT-007 требуют повторного полного UI/e2e run после PR #124; текущий main HEAD не имеет отдельного подтверждения полного UI audit.
+
+### Block A independent security audit — PR #128 merged docs-only
+- [PR #128](https://github.com/avsuglobov/Var3-Qwen/pull/128) merged в main, merge [6ed339438deeb512b1c935c3a16f3c8db1fabc52](https://github.com/avsuglobov/Var3-Qwen/commit/6ed339438deeb512b1c935c3a16f3c8db1fabc52); 24 audit files, 20 commits, только публикация материалов.
+- F-01/F-02 runtime ACL drift: [694e8f2](https://github.com/avsuglobov/Var3-Qwen/commit/694e8f21335f56090d0ec27af119e26a461ee5ba), regression tests [532e52b](https://github.com/avsuglobov/Var3-Qwen/commit/532e52b0cbf65723bf8cacdca5241202f1818139), PG16/PG17 result record [67751aa](https://github.com/avsuglobov/Var3-Qwen/commit/67751aacc45cdeeefee11a6370775d16e9e9d805).
+- F-03 BOM-less UTF-16: [80a8917](https://github.com/avsuglobov/Var3-Qwen/commit/80a89177c9c3a5c940e65cab3f0f2d9640841f7e). F-04/F-05 TLS + runner_version parity: [9449520](https://github.com/avsuglobov/Var3-Qwen/commit/9449520fa594594c36ec3569b98238b0b377384f).
+- На merge SHA PR #121 [3f4d61f](https://github.com/avsuglobov/Var3-Qwen/commit/3f4d61ff3d411c2f163a88211fca5518a972e948) GitHub показывает 7/7 checks success.
+- F-06 (нет server-side target registry/identity authority) и F-07 (challenge authority самовыдаётся и сразу потребляется) остаются design-review items. Полная независимая повторная приёмка после code-level fixes не найдена.
+- Phase 1 — внешний WORM provider, независимо контролируемый hold и серверная композиция — не подключена; критический OFQ-1 EXECUTE остаётся disabled. Ubuntu VM/systemd rehearsal не завершена.
+- В audit package есть несогласованность summary/severity count относительно списка F-01…F-07; исходные отчёты не переписывать задним числом.
+
+### Текущие доказательства main
+- [CI #51323424037](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51323424037) на c1e347913a17b48c5da1f6cdd247adc2bacd6e01: 104 test files, 1 306/1 306 tests, typecheck/lint/color checks/eval:ai dry-run/production build — PASS; security E2E R4/R4b/R5 — PASS.
+- Это подтверждает текущий main CI scope, но не коммерческую готовность и не external OFQ-1 Phase 1.

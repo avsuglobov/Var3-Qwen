@@ -153,3 +153,27 @@ PR #122 (saas/product-foundation), #119 (UI integration), #120 (UI audit harness
 - Разрыв между merged W-3.1 schema и runtime activation/provisioning до W-4 acceptance.
 - Staging/production operational readiness.
 - Отдельная тарифная матрица и коммерческие решения.
+
+## Актуальный статус незавершённых работ — 2026-12-23 14:43 UTC
+
+### W-4 / PR #127 — единственная активная feature-ветка
+- PR [#127](https://github.com/avsuglobov/Var3-Qwen/pull/127), Draft, source saas/w4-product-foundation → main.
+- Current HEAD [ed567d1ae9e0f9bdc4b13363643ecee22ec21599](https://github.com/avsuglobov/Var3-Qwen/commit/ed567d1ae9e0f9bdc4b13363643ecee22ec21599), 2026-12-23 14:01:57Z; latest message ci: reduce duplicate and unrelated checks.
+- Compare: 314 ahead / 287 behind, merge base f3fb58b, 118 files (+9 286 / −42).
+- Review submissions: 0; inline review threads: 0.
+- Latest head Actions: 14 runs action_required; check-runs 0; jobs не возвращены. Выполнение проверок не подтверждено.
+- Старый W-4 PG16/PG17 success run #51327800275 относится к SHA 6212a1f; после него добавлены W-4.11–W-4.14 и W-4.16 commits.
+
+### Что реализовано только в ветке, но не принято
+- W-4.8: greenfield Tenant lifecycle registration/activation/first Workspace provisioning — ранее принят на PG16/PG17 disposable acceptance, не production.
+- W-4.9: versioned plan catalog/subscription runtime; explicit owner approval, immutable versions, pending activation, fail-closed entitlements.
+- W-4.10: one-time commercial owner approval evidence, immutable terms snapshot and separate issuer/approver.
+- W-4.11: quota arithmetic/transaction helper and Tenant-scoped integration registry; not wired into every legacy resource creation route.
+- W-4.12: AI credit lots/ledger/reservations and per-user/category limits; no conversion rates or purchase pricing; settlement/expiry/correction incomplete.
+- W-4.13: Tenant-scoped RBAC/ABAC tables and evaluator; no seeded roles/grants, existing W-3 authorization remains authoritative until approved crosswalk and route adoption.
+- W-4.14: fail-closed TM route-integration gate; no SaaS business route is wired to Transaction Manager.
+- W-4.16: Tenant-scoped append-only raw LLM usage persistence; token-to-credit conversion, STT/search metering, streaming interruption and correction workflow remain incomplete.
+- No payment provider, checkout, charge, webhook, refund, plan publication, staging/production DDL, credential or deployment was activated.
+
+### Принятые владельцем требования, ещё не реализованные
+Блоки 11–14: AI model routing/assistant builder/knowledge base; support/SLA/status/incidents; onboarding/templates/migration/demo/training; legal/payment documents and failed-payment/refund/cancellation/export lifecycle. Точные коммерческие параметры остаются открытыми; см. [13 — Реестр решений](13-decisions-register.md).

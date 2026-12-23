@@ -98,3 +98,21 @@ tags: [var3-qwen, github, branches]
 - в активных refs остались только main и ветка W-4, видимые GitHub branch search.
 
 Не считать закрытые PR source branches активными. Не удалять и не архивировать ветки самостоятельно: текущий реестр описывает только обнаруженные refs; история их PR остаётся в документе 19.
+
+## Текущий полный refs snapshot — 2026-12-23 14:43 UTC
+
+Branch API pagination: page 1 = 2 refs, page 2 = 0. Текущих веток ровно две.
+
+| Branch | HEAD SHA | Последний commit | PR / base | Ahead / behind main | Изменения |
+|---|---|---|---|---:|---|
+| main | [`c1e347913a17b48c5da1f6cdd247adc2bacd6e01`](https://github.com/avsuglobov/Var3-Qwen/commit/c1e347913a17b48c5da1f6cdd247adc2bacd6e01) | 2026-12-23 11:41:25Z · Alexey Suglobov · docs(owner): record approved decisions for blocks 6-10 | — | 0 / 0 | Интегрированная ветка; последний commit owner docs. |
+| saas/w4-product-foundation | [`ed567d1ae9e0f9bdc4b13363643ecee22ec21599`](https://github.com/avsuglobov/Var3-Qwen/commit/ed567d1ae9e0f9bdc4b13363643ecee22ec21599) | 2026-12-23 14:01:57Z · avsuglobov · ci: reduce duplicate and unrelated checks | [PR #127](https://github.com/avsuglobov/Var3-Qwen/pull/127), base main | **314 / 287** | 314 unique commits; 118 файлов (+9 286 / −42); W-4 SaaS foundation. |
+
+- Compare status: diverged; merge base f3fb58b90bc5a513e9cfc896a6511fcfeb835f51 (merge PR #123).
+- Файловые области: 13 workflows; 32 infra/txcore; 25 web/lib; 3 web/app; 21 tests; 17 docs/waves; 4 docs/owner; 2 scripts; DEPLOY.md.
+- PR #127: 0 submitted reviews, 0 inline threads; на HEAD ed567d1 — 14 Actions runs action_required, 0 check-runs, jobs отсутствуют.
+- Ранее успешный W-4 PG16/PG17 run [51327800275](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51327800275) относится к SHA 6212a1f, не к текущему HEAD.
+- Предыдущий snapshot 2026-12-22 содержал 34 ветки. Сейчас GitHub branch API показывает только main и saas/w4-product-foundation.
+- Остальные исторические source refs не присутствуют в текущем branch list. API branch list не предоставляет историю удаления; не маркировать refs удалёнными/архивированными без отдельного доказательства.
+- Закрытые без merge PR source branches также отсутствуют в текущих refs. Их PR-история сохранена в документе 19.
+- Не удалять, не архивировать и не переименовывать ветки; branch mutations не выполнялись.
