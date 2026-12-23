@@ -34,7 +34,7 @@ APPROVAL_FIELDS = ("evidence_ref", "approved_by", "approval_ref")
 
 
 def _is_default_reference(value: str) -> bool:
-    normalized = re.sub(r"[\\s_]+", "-", value.strip().casefold())
+    normalized = re.sub(r"[\s_]+", "-", value.strip().casefold())
     return normalized in DEFAULT_IDS
 
 
