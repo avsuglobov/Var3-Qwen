@@ -47,8 +47,13 @@ export function normalizeAiProviderUsage(input: AiProviderUsageInput): Normalize
   }
   const usageUnit = input.usageUnit ?? "tokens";
   const usageAmount = input.usageAmount ?? input.totalTokens;
-  if (!Number.isSafeInteger(usageAmount) || usageAmount < 0) throw new Error("Invalid AI usage amount");
   const outcome = input.outcome ?? "confirmed";
+  if (!["tokens", "characters", "requests"].includes(usageUnit)) throw new Error("Invalid AI usage unit");
+  if (!["confirmed", "unknown"].includes(outcome)) throw new Error("Invalid AI usage outcome");
+  if (!Number.isSafeInteger(usageAmount) || usageAmount < 0) throw new Error("Invalid AI usage amount");
+  if (usageUnit === "tokens" && usageAmount !== input.totalTokens) throw new Error("Token usage amount must equal totalTokens");
+  if (usageUnit !== "tokens" && input.totalTokens !== 0) throw new Error("Non-token usage cannot include token counters");
+  if (outcome === "unknown" && usageAmount !== 0) throw new Error("Unknown provider outcome cannot assert a usage amount");
   return {
     ...input,
     operationId: requiredText(input.operationId, "operationId", 160),
