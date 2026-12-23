@@ -17,7 +17,7 @@ function sourceOf(file: string): string {
 }
 
 const boundaryCalls = new Set([
-  "guardPlatformOperatorApi", "guardSystemApi", "guardTenantApi", "guardApi",
+  "guardPlatformOperatorApi", "guardStrictPlatformOperatorApi", "guardSystemApi", "guardTenantApi", "guardApi",
   "guardSessionApi", "withV1", "publicRouteWorkspace", "resolveMappedTenantWorkspace",
   "resolveRuntimeTenantRequestContext", "listRuntimeTenantWorkspaces"
 ]);
@@ -152,14 +152,14 @@ describe("W-3.1 API route guard inventory", () => {
 
   it("requires strict Platform Operator authorization for Tenant activation", () => {
     const activation = sourceOf(path.join(apiRoot, "platform/tenants/[tenantId]/activate/route.ts"));
-    expect(activation).toContain("guardPlatformOperatorApi(req)");
+    expect(activation).toContain("guardStrictPlatformOperatorApi(req)");
     expect(activation).toContain("sessionContextOf(req)");
     expect(activation).toContain("activatePendingTenant({");
     expect(activation).toContain("actorUserId: actor.user.id");
     expect(activation).not.toContain("body.actorUserId");
 
     const auth = sourceOf(path.resolve(process.cwd(), "lib/server/auth.ts"));
-    const guard = auth.slice(auth.indexOf("export async function guardPlatformOperatorApi"), auth.indexOf("/**", auth.indexOf("export async function guardPlatformOperatorApi") + 20));
+    const guard = auth.slice(auth.indexOf("export async function guardStrictPlatformOperatorApi"), auth.indexOf("/**", auth.indexOf("export async function guardStrictPlatformOperatorApi") + 20));
     expect(guard).toContain('readAuthBlock() === null');
     expect(guard).toContain('status: 503');
     expect(guard).toContain("hasRuntimePlatformOperatorGrant");
