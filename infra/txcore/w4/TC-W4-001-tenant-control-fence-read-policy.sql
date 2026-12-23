@@ -18,6 +18,17 @@ CREATE POLICY tenant_control_read ON app.tenant_control
     app.fn_actor_is_tenant_member(app.fn_session_actor_id(), tenant_id)
   );
 
+-- SELECT ... FOR SHARE also requires an UPDATE policy to identify lockable
+-- rows. USING permits row locking for an authorized member; WITH CHECK(false)
+-- makes every actual UPDATE impossible. No control-plane mutation is granted.
+DROP POLICY IF EXISTS tenant_control_lock ON app.tenant_control;
+CREATE POLICY tenant_control_lock ON app.tenant_control
+  FOR UPDATE TO aiws_app
+  USING (
+    app.fn_actor_is_tenant_member(app.fn_session_actor_id(), tenant_id)
+  )
+  WITH CHECK (false);
+
 DROP POLICY IF EXISTS tenant_workspace_app ON app.workspace_control;
 CREATE POLICY workspace_control_read ON app.workspace_control
   FOR SELECT TO aiws_app
