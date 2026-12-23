@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { getServerStore } from "@/lib/server/store";
 import { workspaceContext } from "@/lib/server/workspaces/context";
 
@@ -89,7 +89,7 @@ export async function recordAiProviderUsage(input: AiProviderUsageInput): Promis
       randomUUID(), context.tenantId, context.userId, normalized.operationId, normalized.category,
       normalized.provider, normalized.model, normalized.promptTokens, normalized.completionTokens,
       normalized.totalTokens, normalized.usageUnit, normalized.usageAmount, normalized.outcome,
-      `${normalized.operationId}:${normalized.category}:${normalized.provider}`,
+      `usage:${createHash("sha256").update([normalized.operationId, normalized.category, normalized.provider].join("|")).digest("hex")}`,
       JSON.stringify({ fallbackUsed: normalized.fallbackUsed, creditConversion: "not_configured" })
     ]
   );
