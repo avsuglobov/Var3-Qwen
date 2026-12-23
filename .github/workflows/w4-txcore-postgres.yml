@@ -57,7 +57,9 @@ jobs:
       - name: Validate canonical TC-0201..TC-0205 v1 package contract
         run: |
           python -m py_compile infra/txcore/contracts/tc0201_0205_v1/validate.py
+          python -m py_compile infra/txcore/contracts/tc0201_0205_v1/validate_greenfield.py
           python -m unittest discover -s infra/txcore/contracts/tc0201_0205_v1/tests -p 'test_*.py' -v
+          python infra/txcore/contracts/tc0201_0205_v1/validate_greenfield.py infra/txcore/contracts/tc0201_0205_v1/greenfield
       - name: Install PostgreSQL migration driver
         run: python -m pip install "psycopg[binary]"
       - name: Install web dependencies
