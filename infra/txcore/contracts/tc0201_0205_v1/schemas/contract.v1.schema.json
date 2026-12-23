@@ -4,25 +4,106 @@
   "title": "TC-0201..TC-0205 v1 package manifest",
   "type": "object",
   "additionalProperties": false,
-  "required": ["contract_id","contract_version","hierarchy","files","export_metadata"],
+  "required": [
+    "contract_id",
+    "contract_version",
+    "hierarchy",
+    "files",
+    "export_metadata"
+  ],
   "properties": {
-    "contract_id": {"const":"aiws.tc-data-package"},
-    "contract_version": {"const":"1.0.0"},
-    "hierarchy": {"const":["PLATFORM","TENANT","WORKSPACE"]},
-    "files": {"type":"object","additionalProperties":false,"required":["TC-0201","TC-0202","TC-0203","TC-0204","TC-0205"],"properties":{
-      "TC-0201":{"const":"tc0201_tenants.v1.csv"},
-      "TC-0202":{"const":"tc0202_workspaces.v1.csv"},
-      "TC-0203":{"const":"tc0203_users.v1.csv"},
-      "TC-0204":{"const":"tc0204_memberships.v1.csv"},
-      "TC-0205":{"const":"tc0205_relationship_reviews.v1.json"}
-    }},
-    "export_metadata":{"type":"object","additionalProperties":false,"required":["export_id","created_at","source_system","platform_generation_epoch","sanitized","contains_credentials"],"properties":{
-      "export_id":{"type":"string","minLength":1},
-      "created_at":{"type":"string","format":"date-time"},
-      "source_system":{"type":"string","minLength":1},
-      "platform_generation_epoch":{"type":"integer","minimum":0},
-      "sanitized":{"const":true},
-      "contains_credentials":{"const":false}
-    }}
+    "contract_id": {
+      "const": "aiws.tc-data-package"
+    },
+    "contract_version": {
+      "const": "1.0.0"
+    },
+    "hierarchy": {
+      "const": [
+        "PLATFORM",
+        "TENANT",
+        "WORKSPACE"
+      ]
+    },
+    "files": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "TC-0201",
+        "TC-0202",
+        "TC-0203",
+        "TC-0204",
+        "TC-0205"
+      ],
+      "properties": {
+        "TC-0201": {
+          "const": "tc0201_tenants.v1.csv"
+        },
+        "TC-0202": {
+          "const": "tc0202_workspaces.v1.csv"
+        },
+        "TC-0203": {
+          "const": "tc0203_users.v1.csv"
+        },
+        "TC-0204": {
+          "const": "tc0204_memberships.v1.csv"
+        },
+        "TC-0205": {
+          "const": "tc0205_relationship_reviews.v1.json"
+        }
+      }
+    },
+    "export_metadata": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "export_id",
+        "created_at",
+        "source_system",
+        "platform_generation_epoch",
+        "sanitized",
+        "contains_credentials"
+      ],
+      "properties": {
+        "export_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "source_system": {
+          "type": "string",
+          "minLength": 1
+        },
+        "platform_generation_epoch": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sanitized": {
+          "const": true
+        },
+        "contains_credentials": {
+          "const": false
+        }
+      }
+    },
+    "supplemental_files": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "plan_catalog",
+        "subscription_seed"
+      ],
+      "properties": {
+        "plan_catalog": {
+          "const": "saas_plan_catalog.v1.csv"
+        },
+        "subscription_seed": {
+          "const": "saas_subscription_seed.v1.csv"
+        }
+      }
+    }
   }
 }
