@@ -64,7 +64,7 @@
 ## Обновление GitHub-среза — 2026-12-22 15:18 UTC
 
 - `main` теперь на owner-docs commit [d15d4d1d60ebcb79684f1700aeab9b624e6aa179](https://github.com/avsuglobov/Var3-Qwen/commit/d15d4d1d60ebcb79684f1700aeab9b624e6aa179); кодовая база приложения не менялась, последний code-bearing merge остаётся PR #121.
-- PR #123 (исторический pre-merge snapshot) был обновлён до [b7a5938](https://github.com/avsuglobov/Var3-Qwen/commit/b7a5938dce8c5d2c6a2b1ff18b8d4310148bbac8): 1 296/1 296 тестов PASS, W-3.1 live PostgreSQL suite 8/8 на PG16 и 8/8 на PG17; PR остаётся Draft.
+- PR #123 на pre-merge snapshot [b7a5938](https://github.com/avsuglobov/Var3-Qwen/commit/b7a5938dce8c5d2c6a2b1ff18b8d4310148bbac8) имел 1 296/1 296 тестов PASS и PG16/17 8/8; позднее PR merged с финальным CI 1,306 tests и PG16/17 11/11.
 - Глобальная лента Actions просмотрена частично (100 из 9 477); текущие 13 открытых PR проверены по HEAD отдельно.
 - Добавлены факты по независимому Block A audit branch и подтверждено, что P0 blob-GC исправление уже находится в main через PR #60.
 
