@@ -82,7 +82,7 @@ describe.skipIf(!enabled)("W-4.9 plan catalog and subscription runtime — live 
       actorUserId: operatorId,
       planVersionId: draft.planVersionId,
       approval: { reference: "not-yet-approved", approvedBy: ownerId, approvedAt: new Date(Date.now() - 1000).toISOString() }
-    })).rejects.toThrow("Explicit ISO currency");
+    })).rejects.toThrow("Explicit three-letter currency code");
 
     const entitlements = {
       "ai.period_tokens": 10000,
