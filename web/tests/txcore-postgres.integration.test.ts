@@ -206,6 +206,12 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
         [tenantId]
       )).rejects.toMatchObject({ code: "42501" });
       await client.query("ROLLBACK TO SAVEPOINT control_write_denied");
+      await client.query("SAVEPOINT workspace_control_write_denied");
+      await expect(client.query(
+        "UPDATE app.workspace_control SET generation=generation+1 WHERE workspace_id=$1 AND tenant_id=$2",
+        [workspaceId, tenantId]
+      )).rejects.toMatchObject({ code: "42501" });
+      await client.query("ROLLBACK TO SAVEPOINT workspace_control_write_denied");
       await client.query("COMMIT");
     } catch (error) {
       await client.query("ROLLBACK").catch(() => undefined);
