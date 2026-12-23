@@ -1,8 +1,10 @@
+import { randomUUID } from "node:crypto";
 import { ApiError } from "@/lib/api/types";
 import { guardTenantApi } from "@/lib/server/auth";
 import { readAiBlock } from "@/lib/server/secrets";
 import { errorResponse, readJsonBody } from "@/lib/server/store";
 import { createAiProvider } from "@/lib/server/ai/provider";
+import { recordAiProviderUsage } from "@/lib/server/saas/ai-provider-usage-runtime";
 
 /**
  * STT голосовых сообщений (этап 30): POST {audioBase64, mime?} → {text}. Провайдер — z.ai
@@ -35,8 +37,31 @@ export async function POST(req: Request) {
     if (!provider.transcribe) {
       throw new ApiError("unavailable", `Провайдер ${provider.name} не поддерживает распознавание речи — настройте провайдер z.ai`);
     }
-    const text = await provider.transcribe(audio);
-    return Response.json({ ok: true, text });
+    const operationId = randomUUID();
+    try {
+      const text = await provider.transcribe(audio);
+      try {
+        await recordAiProviderUsage({
+          operationId, category: "stt", provider: provider.name, model: provider.model ?? null,
+          promptTokens: 0, completionTokens: 0, totalTokens: 0, fallbackUsed: false,
+          usageUnit: "characters", usageAmount: text.length, outcome: "confirmed"
+        });
+      } catch (usageError) {
+        console.error("[ai/transcribe] tenant usage persistence failed", usageError);
+      }
+      return Response.json({ ok: true, text });
+    } catch (providerError) {
+      try {
+        await recordAiProviderUsage({
+          operationId, category: "stt", provider: provider.name, model: provider.model ?? null,
+          promptTokens: 0, completionTokens: 0, totalTokens: 0, fallbackUsed: false,
+          usageUnit: "characters", usageAmount: 0, outcome: "unknown"
+        });
+      } catch (usageError) {
+        console.error("[ai/transcribe] ambiguous provider outcome could not be persisted", usageError);
+      }
+      throw providerError;
+    }
   } catch (e) {
     return errorResponse(e);
   }
