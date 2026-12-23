@@ -127,6 +127,25 @@ class CanonicalPackageV1Tests(unittest.TestCase):
         result = validator.validate(self.root)
         self.assertEqual(result["approved_memberships"], 1)
 
+    def test_default_workspace_alias_with_spaces_is_not_approved(self):
+        rows = self.csv_rows("tc0202_workspaces.v1.csv")
+        rows[0]["workspace_name"] = "Default Workspace"
+        self.write_rows("tc0202_workspaces.v1.csv", rows)
+        with self.assertRaisesRegex(ValueError, "default-workspace cannot be approved"):
+            validator.validate(self.root)
+
+    def test_pending_row_may_retain_evidence_without_approval(self):
+        rows = self.csv_rows("tc0202_workspaces.v1.csv")
+        rows[0].update({"review_status":"PENDING_REVIEW","evidence_ref":"source-evidence-7",
+                        "approved_by":"","approval_ref":""})
+        self.write_rows("tc0202_workspaces.v1.csv", rows)
+        memberships = self.csv_rows("tc0204_memberships.v1.csv")
+        memberships[0].update({"review_status":"PENDING_REVIEW","evidence_ref":"membership-evidence-7",
+                               "approved_by":"","approval_ref":""})
+        self.write_rows("tc0204_memberships.v1.csv", memberships)
+        result = validator.validate(self.root)
+        self.assertEqual(result["approved_workspaces"], 0)
+
     def test_generation_epoch_mismatch_rejected(self):
         rows = self.csv_rows("tc0204_memberships.v1.csv")
         rows[0]["scope_generation_epoch"] = "4"
