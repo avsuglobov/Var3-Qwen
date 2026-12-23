@@ -103,7 +103,7 @@ export async function listPublishedPlanVersions(): Promise<PublishedPlanVersion[
       amountMinor,
       billingInterval: row.billing_interval as "month" | "year",
       entitlements: parseEntitlements(row.entitlements),
-      publishedAt: new Date(row.published_at as Date | string).toISOString()
+      publishedAt: row.published_at instanceof Date ? row.published_at.toISOString() : new Date(String(row.published_at)).toISOString()
     };
   });
 }
