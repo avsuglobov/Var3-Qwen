@@ -117,7 +117,7 @@ export function BillingSettingsTab() {
       <YookassaSection paymentsQ={paymentsQ.data ?? { configured: false, enabled: false, provider: null, shopId: "", secretKeyMask: "", webhookPath: "", lastError: null }} />
 
       {feedback ? <p role="status" aria-live="polite" className="text-[12.5px]" data-testid="billing-feedback">{feedback}</p> : null}
-      {error ? <p role="alert" aria-live="polite" className="text-[12.5px] text-critical" data-testid="billing-error">{error}</p> : null}
+      {error ? <p role="alert" aria-live="polite" className="text-[12.5px] font-medium text-critical-text" data-testid="billing-error">{error}</p> : null}
 
       <div className="space-y-2 rounded-sm border border-border p-3" data-testid="billing-requisites">
         <p className="text-[13px] font-medium">Реквизиты для оплаты</p>
