@@ -154,21 +154,6 @@ export async function reserveAiUsage(input: ReserveAiUsageInput): Promise<{ rese
     );
     const balance = Number(balanceResult.rows[0]?.balance ?? 0);
     if (!Number.isSafeInteger(balance) || balance < 0) throw new Error("Organization AI balance is negative or unavailable");
-    const spendableResult = await client.query(
-      `SELECT COALESCE(sum(lot_balance), 0)::text AS spendable
-       FROM (
-         SELECT l.id, COALESCE(sum(g.delta_credits), 0)::bigint AS lot_balance
-         FROM saas_ai_credit_lots l
-         LEFT JOIN saas_ai_credit_ledger g ON g.tenant_id = l.tenant_id AND g.lot_id = l.id
-         WHERE l.tenant_id = $1 AND (l.expires_at IS NULL OR l.expires_at > now())
-         GROUP BY l.id
-       ) active_lots`,
-      [tenantId]
-    );
-    const spendableBalance = Number(spendableResult.rows[0]?.spendable ?? 0);
-    if (!Number.isSafeInteger(spendableBalance) || spendableBalance < 0) {
-      throw new Error("Spendable organization AI balance is unavailable");
-    }
     const limits = await client.query(
       `SELECT category, max_credits FROM saas_ai_user_limits
        WHERE tenant_id = $1 AND user_id = $2 AND period_key = $3 AND category IN ('*', $4)
@@ -332,7 +317,7 @@ export async function settleAiUsage(input: SettleAiUsageInput): Promise<{ consum
         [row.id, actual]
       );
     }
-    const balance = await client.query("SELECT COALESCE(sum(delta_credits), 0)::text AS balance FROM saas_ai_credit_ledger WHERE tenant_id = $1", [tenantId]);
+    const balance = await client.query(ORGANIZATION_AI_BALANCE_SQL, [tenantId]);
     return { consumedCredits: actual, organizationBalance: Number(balance.rows[0]?.balance ?? 0) };
   });
 }
