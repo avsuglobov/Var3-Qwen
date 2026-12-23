@@ -171,11 +171,22 @@ def validate(folder: Path) -> dict[str, int]:
     if created.tzinfo is None or meta.get("sanitized") is not True or meta.get("contains_credentials") is not False:
         _fail("package.v1.json: export must be timezone-aware, sanitized and credential-free")
 
-    tenants = _csv(folder, FILES.keys().__iter__().__next__())
+    # Cross-check executable CSV header expectations against the published schema.
+    header_schema = json.loads((SCHEMA_DIR / "csv_headers.v1.json").read_text(encoding="utf-8"))
+    schema_headers = header_schema.get("properties", {})
+    for filename, expected_header in FILES.items():
+        declared = schema_headers.get(filename, {}).get("const")
+        if declared != expected_header:
+            _fail(f"csv_headers.v1.json: schema/header drift for {filename}")
+
+    tenants = _csv(folder, "tc0201_tenants.v1.csv")
     workspaces = _csv(folder, "tc0202_workspaces.v1.csv")
     users = _csv(folder, "tc0203_users.v1.csv")
     memberships = _csv(folder, "tc0204_memberships.v1.csv")
     reviews = _json_reviews(folder)
+    for filename, rows in (("TC-0201", tenants), ("TC-0202", workspaces), ("TC-0203", users), ("TC-0204", memberships)):
+        if not rows:
+            _fail(f"{filename}: dataset must contain at least one source row (use PENDING_REVIEW for unresolved records)")
 
     _unique(tenants, "source_tenant_ref", "tc0201_tenants.v1.csv")
     _unique(tenants, "tenant_id", "tc0201_tenants.v1.csv")
