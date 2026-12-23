@@ -31,7 +31,10 @@ describe("Greenfield Tenant registration", () => {
     expect(query.mock.calls[2][0]).toContain("generation_epoch");
     expect(query.mock.calls[3][0]).toContain("saas_tenant_memberships");
     expect(query.mock.calls[4][0]).toContain("tenant.registration.pending");
+    expect(query.mock.calls[4][0]).toContain("$5::text");
     expect(query.mock.calls[4][1][1]).toBe("user-1");
+    expect(query.mock.calls[4][1][2]).toMatch(/^[0-9a-f-]{36}$/i);
+    expect(query.mock.calls[4][1][4]).toBe(result.tenantId);
   });
 
   it("rejects a second initial Tenant Admin registration", async () => {
