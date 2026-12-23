@@ -275,7 +275,8 @@ async function persistTenantProviderUsage(
   provider: string,
   model: string | null,
   usage: AiUsage,
-  fallbackUsed: boolean
+  fallbackUsed: boolean,
+  outcome: "confirmed" | "unknown" = "confirmed"
 ): Promise<void> {
   try {
     await recordAiProviderUsage({
@@ -286,7 +287,8 @@ async function persistTenantProviderUsage(
       promptTokens: usage.promptTokens,
       completionTokens: usage.completionTokens,
       totalTokens: usage.totalTokens,
-      fallbackUsed
+      fallbackUsed,
+      outcome
     });
   } catch (error) {
     // The provider has already completed. Do not turn a successful response into a retryable
@@ -442,6 +444,14 @@ export async function runGateway(messages: AiMessage[], ctx: GatewayCallContext 
           // Экспоненциальная пауза перед повтором: 300 мс, затем 900 мс (сетевые сбои короткие).
           await new Promise((r) => setTimeout(r, 300 * Math.pow(3, attempt - 1)));
           continue;
+        }
+        if (isRetryable(e)) {
+          // A timeout/network failure may have been accepted by the provider. Keep an
+          // explicit unknown outcome; a later fallback success is a separate provider record.
+          await persistTenantProviderUsage(
+            ctx, step.profile.name, step.profile.model ?? null,
+            { promptTokens: 0, completionTokens: 0, totalTokens: 0 }, step.isFallback, "unknown"
+          );
         }
         break; // не временная или попытки исчерпаны — следующий провайдер плана
       }
