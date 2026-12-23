@@ -304,6 +304,7 @@ export async function migratePostgres(pool: Pool): Promise<void> {
       entitlements JSONB NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(entitlements) = 'object'),
       owner_approval_ref TEXT,
       owner_approved_by TEXT,
+      published_by TEXT,
       owner_approved_at TIMESTAMPTZ,
       published_at TIMESTAMPTZ,
       retired_at TIMESTAMPTZ,
@@ -322,6 +323,9 @@ export async function migratePostgres(pool: Pool): Promise<void> {
           AND length(btrim(owner_approval_ref)) > 0
           AND owner_approved_by IS NOT NULL
           AND length(btrim(owner_approved_by)) > 0
+          AND published_by IS NOT NULL
+          AND length(btrim(published_by)) > 0
+          AND owner_approved_by <> published_by
           AND owner_approved_at IS NOT NULL
           AND published_at IS NOT NULL
           AND entitlements ?& ARRAY['ai.period_tokens','workspaces.max','users.active.max','leads.max','integrations.max']
@@ -367,11 +371,11 @@ export async function migratePostgres(pool: Pool): Promise<void> {
          AND NEW.retired_at IS NOT NULL
          AND ROW(NEW.id, NEW.plan_id, NEW.version, NEW.currency, NEW.amount_minor,
                  NEW.billing_interval, NEW.entitlements, NEW.owner_approval_ref,
-                 NEW.owner_approved_by, NEW.owner_approved_at, NEW.published_at, NEW.created_at)
+                 NEW.owner_approved_by, NEW.published_by, NEW.owner_approved_at, NEW.published_at, NEW.created_at)
              IS NOT DISTINCT FROM
              ROW(OLD.id, OLD.plan_id, OLD.version, OLD.currency, OLD.amount_minor,
                  OLD.billing_interval, OLD.entitlements, OLD.owner_approval_ref,
-                 OLD.owner_approved_by, OLD.owner_approved_at, OLD.published_at, OLD.created_at)
+                 OLD.owner_approved_by, OLD.published_by, OLD.owner_approved_at, OLD.published_at, OLD.created_at)
       THEN
         RETURN NEW;
       END IF;
