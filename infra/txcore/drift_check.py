@@ -98,6 +98,7 @@ SECTION_CATEGORY = {
 }
 
 REF_BRANCH = os.environ.get("TX_REF_BRANCH", "audit/transactional-core-v1.5.1")
+REF_COMMIT = "7c1d93207b11e5e12555ec23d61a007701f9e8df"
 REF_DIR = os.environ.get("TX_REF_DIR", "docs/audits/transactional-core-v1.5.1")
 
 REF_TOKEN_GUC = "app.w1_drift_ref_token"
@@ -254,7 +255,7 @@ def build_reference(reference_admin_dsn: str, ref_name: str | None = None,
 
 
 def fetch_reference_sql():
-    """v1.5.1 reference artifacts from the audit branch (SHA256SUMS-verified)."""
+    """v1.5.1 reference artifacts from the immutable, pinned commit (SHA256-verified)."""
     local = os.environ.get("TXCORE_REF_LOCAL")
     if local:
         return (open(os.path.join(local, "txcore_schema.sql")).read(),
@@ -263,10 +264,11 @@ def fetch_reference_sql():
                           capture_output=True, text=True, check=True,
                           cwd=os.path.dirname(os.path.abspath(__file__))
                           ).stdout.strip()
-    subprocess.run(["git", "fetch", "--quiet", "origin", REF_BRANCH],
+    # Do not depend on a mutable/archivable audit branch name.
+    subprocess.run(["git", "fetch", "--quiet", "origin", REF_COMMIT],
                    check=True, cwd=root)
     with tempfile.TemporaryDirectory() as tmp:
-        subprocess.run(["git", "archive", f"origin/{REF_BRANCH}", "--", REF_DIR],
+        subprocess.run(["git", "archive", "FETCH_HEAD", "--", REF_DIR],
                        check=True, cwd=root,
                        stdout=open(os.path.join(tmp, "ref.tar"), "wb"))
         subprocess.run(["tar", "-x", "-f", os.path.join(tmp, "ref.tar"),
