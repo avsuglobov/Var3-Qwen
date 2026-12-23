@@ -227,7 +227,7 @@ export async function migratePostgres(pool: Pool): Promise<void> {
       ADD COLUMN IF NOT EXISTS generation_epoch BIGINT NOT NULL DEFAULT 1;
     ALTER TABLE saas_tenant_memberships
       ADD COLUMN IF NOT EXISTS scope_generation_epoch BIGINT NOT NULL DEFAULT 1;
-    DO $
+    DO $w4_epoch_constraints$
     BEGIN
       IF NOT EXISTS (
         SELECT 1 FROM pg_constraint WHERE conname = 'saas_tenants_generation_epoch_positive'
@@ -245,7 +245,7 @@ export async function migratePostgres(pool: Pool): Promise<void> {
           ADD CONSTRAINT saas_tenant_memberships_scope_generation_epoch_positive
           CHECK (scope_generation_epoch > 0) NOT VALID;
       END IF;
-    END $;
+    END $w4_epoch_constraints$;
     ALTER TABLE saas_tenants VALIDATE CONSTRAINT saas_tenants_generation_epoch_positive;
     ALTER TABLE saas_tenant_memberships VALIDATE CONSTRAINT saas_tenant_memberships_scope_generation_epoch_positive;
 
