@@ -27,6 +27,7 @@ on:
       - "web/tests/saas-foundation-contracts.test.ts"
       - "web/tests/saas-foundation-postgres.integration.test.ts"
       - "web/tests/saas-ai-credit-runtime.test.ts"
+      - "web/tests/saas-ai-provider-usage-runtime.test.ts"
       - "web/tests/saas-commercial-runtime-postgres.integration.test.ts"
       - ".github/workflows/w4-txcore-postgres.yml"
   workflow_dispatch: {}
@@ -122,7 +123,7 @@ jobs:
         run: npx vitest run tests/saas-commercial-runtime-postgres.integration.test.ts --reporter=verbose
       - name: Execute W-4.11..W-4.16 quota, AI credit, RBAC, route-gate and provider-usage contracts
         working-directory: web
-        run: npx vitest run tests/saas-foundation-contracts.test.ts tests/saas-ai-credit-runtime.test.ts --reporter=verbose
+        run: npx vitest run tests/saas-foundation-contracts.test.ts tests/saas-ai-credit-runtime.test.ts tests/saas-ai-provider-usage-runtime.test.ts --reporter=verbose
       - name: Execute TAC, TX-1/TX-2, RLS and W-3 identity bridge tests as app_login
         working-directory: web
         env:
