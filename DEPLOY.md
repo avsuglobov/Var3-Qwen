@@ -248,7 +248,7 @@ docker compose -f docker-compose.prod.yml up -d nginx   # пересоздани
 1. [ ] Production PostgreSQL развернут; утверждённые schema migrations применены штатным deployment-процессом.
 2. [ ] Backup и audit retention подтверждены владельцем БД.
 3. [ ] Получено независимое owner approval с immutable approval reference.
-4. [ ] Проверены recipient, approver и executor; все три аккаунта активны, роли approver/executor разделены.
+4. [ ] Проверены recipient, approver и executor по зашифрованному глобальному auth block (`.data/secrets.json`); все три аккаунта активны, роли approver/executor разделены, ссылка на защищённое evidence передана CLI через `--identity-evidence-ref`.
 5. [ ] CLI выполнен с точным `--expected-database` и явным production confirmation.
 6. [ ] Read-only проверка подтвердила ровно одну active grant запись и соответствующее успешное событие `platform_operator.grant` в `saas_control_plane_audit`.
 7. [ ] Проверены отказ 403 для аккаунта без grant и fail-closed 503 при недоступности control-plane store.
