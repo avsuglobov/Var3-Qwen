@@ -254,7 +254,7 @@ async function settle(page) {
 /* ---------- технические проверки (раздел 5 ТЗ) ---------- */
 async function collectChecks(page, url) {
   const axeSrc = readFileSync(AXE_PATH, "utf-8");
-  return page.evaluate(async ({ url, axeSrc }) => {
+  const checks = await page.evaluate(async ({ url, axeSrc }) => {
     const vis = (el) => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== "hidden" && s.display !== "none"; };
     const txt = (el) => (el.textContent || "").trim().replace(/\s+/g, " ").slice(0, 90);
     const out = { url, title: document.title, h1: document.querySelectorAll("h1").length, console: [], overflow: [], overflowDetails: [], smallText: [], truncated: [], imgNoAlt: [], noName: [], tapSmall: [], focusOrder: [] };
@@ -365,6 +365,73 @@ async function collectChecks(page, url) {
     } catch (e) { out.axe = [{ id: "axe-error", impact: "unknown", nodes: 0, sample: String(e).slice(0, 80) }]; }
     return out;
   }, { url, axeSrc });
+  // Снимок accessibility tree нужен только в состояниях с открытым Radix menu.
+  // Не меняет DOM/ARIA и не влияет на состояние страницы.
+  const menus = page.locator('[role="menu"]');
+  const menuCount = await menus.count();
+  if (menuCount > 0) {
+    const bodySnapshot = await page.locator("body").ariaSnapshot();
+    const menuSnapshots = [];
+    for (let i = 0; i < menuCount; i++) {
+      const menu = menus.nth(i);
+      menuSnapshots.push({
+        index: i,
+        snapshot: await menu.ariaSnapshot(),
+        attributes: await menu.evaluate((el) => ({
+          role: el.getAttribute("role"),
+          label: el.getAttribute("aria-label"),
+          labelledby: el.getAttribute("aria-labelledby"),
+          hidden: el.getAttribute("aria-hidden"),
+          inert: el.closest("[inert]") !== null,
+          activeElementInside: el.contains(document.activeElement)
+        }))
+      });
+    }
+    const isolation = await page.evaluate(() => {
+      const describe = (el) => {
+        if (!el) return null;
+        const chain = [];
+        let node = el;
+        while (node && node.nodeType === Node.ELEMENT_NODE && chain.length < 10) {
+          chain.push({
+            tag: node.tagName.toLowerCase(),
+            id: node.id || null,
+            role: node.getAttribute("role"),
+            ariaHidden: node.getAttribute("aria-hidden"),
+            inert: node.hasAttribute("inert")
+          });
+          node = node.parentElement;
+        }
+        return chain;
+      };
+      return {
+        activeElement: describe(document.activeElement),
+        main: [...document.querySelectorAll("main")].map((el) => ({
+          accessibleVisibilityHints: {
+            ariaHidden: el.getAttribute("aria-hidden"),
+            inert: el.closest("[inert]") !== null,
+            hiddenAncestor: !!el.closest('[aria-hidden="true"], [hidden]')
+          },
+          ancestors: describe(el)
+        })),
+        h1: [...document.querySelectorAll("h1")].map((el) => ({
+          text: (el.textContent || "").trim().slice(0, 120),
+          accessibleVisibilityHints: {
+            ariaHidden: el.getAttribute("aria-hidden"),
+            inert: el.closest("[inert]") !== null,
+            hiddenAncestor: !!el.closest('[aria-hidden="true"], [hidden]')
+          },
+          ancestors: describe(el)
+        }))
+      };
+    });
+    checks.accessibilitySnapshot = {
+      body: bodySnapshot.slice(0, 24000),
+      menus: menuSnapshots,
+      isolation
+    };
+  }
+  return checks;
 }
 
 /* ---------- съёмка ---------- */
