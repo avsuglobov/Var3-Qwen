@@ -40,7 +40,8 @@ async function main() {
     process.stdout.write(
       "Post-Deploy Platform Operator grant\n" +
       "Required: DATABASE_URL, AIWS_PLATFORM_OPERATOR_GRANT_CONFIRM='GRANT PLATFORM OPERATOR',\n" +
-      "--target-user ID --approved-by ID --executed-by ID --approval-ref REF --reason TEXT\n" +
+      "--target-user ID --approved-by ID --executed-by ID --approval-ref REF\n" +
+      "--identity-evidence-ref REF --reason TEXT\n" +
       "--expected-database NAME --confirm-production\n"
     );
     return;
@@ -55,6 +56,7 @@ async function main() {
   const approvedBy = required(args, "approved-by");
   const executedBy = required(args, "executed-by");
   const approvalRef = required(args, "approval-ref");
+  const identityEvidenceRef = required(args, "identity-evidence-ref");
   const reason = required(args, "reason");
   const expectedDatabase = required(args, "expected-database");
   if (approvedBy === targetUserId) throw new Error("The recipient cannot approve their own Platform Operator grant");
@@ -78,14 +80,9 @@ async function main() {
     inTransaction = true;
     await client.query("SELECT pg_advisory_xact_lock(hashtext('aiws.platform_operator.grant.v1'))");
 
-    const people = await client.query(
-      "SELECT id, status FROM users WHERE id = ANY($1::text[])",
-      [[targetUserId, approvedBy, executedBy]]
-    );
-    const activeIds = new Set(people.rows.filter((row) => row.status === "active").map((row) => String(row.id)));
-    for (const [label, id] of [["target user", targetUserId], ["approver", approvedBy], ["executor", executedBy]]) {
-      if (!activeIds.has(id)) throw new Error(`The ${label} must be an existing active account: ${id}`);
-    }
+    // Application accounts are held in the encrypted global auth block, not in a
+    // relational users table. Their active status is verified out-of-band by the
+    // deployment owner and referenced in identityEvidenceRef; never invent a DB users table.
 
     const inserted = await client.query(
       `INSERT INTO saas_platform_operator_grants (user_id, status, granted_by)
@@ -106,6 +103,7 @@ async function main() {
         approvedBy,
         executedBy,
         approvalRef,
+        identityEvidenceRef,
         reason,
         databaseName: db.database_name,
         grantedAt: inserted.rows[0].granted_at
