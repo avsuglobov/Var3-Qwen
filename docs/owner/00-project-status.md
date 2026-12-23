@@ -9,7 +9,7 @@
 
 Var3-Qwen имеет работающую историческую продуктовую основу и значительный принятый инфраструктурно-безопасностный фундамент, но **коммерческая SaaS-готовность пока не подтверждена**. Главный незакрытый переход — от legacy Workspace к реальной Tenant-модели с утверждённой картой, работающей серверной авторизацией, тарифными правами и единым биллингом.
 
-После PR #121 последующие изменения в `main` были owner-документацией. Они не меняли исходный код приложения. Последний подтверждённый code-bearing merge остаётся PR #121.
+Исторический вывод на 2026-12-22: после PR #121 в main были только owner-документы. Этот вывод заменён последующими merge PR #123 и #124 (см. актуализацию 2026-12-23).
 
 ## Принятый фундамент
 
@@ -34,7 +34,7 @@ Var3-Qwen имеет работающую историческую продук�
 
 ## Проверки PR #123 на текущем HEAD
 
-Текущий HEAD: `b7a5938dce8c5d2c6a2b1ff18b8d4310148bbac8` (2026-12-22 15:03:56 UTC). PR #123 открыт как Draft; 222 ahead / 35 behind относительно `main`, 170 файлов.
+Исторический срез PR #123 до merge: HEAD `b7a5938dce8c5d2c6a2b1ff18b8d4310148bbac8` (2026-12-22); на тот момент PR был Draft. Текущее состояние — merged, см. актуализацию ниже.
 
 - CI run [#51090405977](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51090405977): 103 test files passed; **1 296/1 296 tests PASS**; typecheck, lint, check:colors, eval:ai dry-run и production build PASS.
 - Security e2e R4/R4b/R5 — PASS.
@@ -95,7 +95,7 @@ Var3-Qwen имеет работающую историческую продук�
 ## Дополнение к срезу — 2026-12-22 15:18 UTC
 
 - Main HEAD: [d15d4d1d60ebcb79684f1700aeab9b624e6aa179](https://github.com/avsuglobov/Var3-Qwen/commit/d15d4d1d60ebcb79684f1700aeab9b624e6aa179); это owner-docs commit, приложение не менялось. Последний code-bearing merge остаётся PR #121.
-- PR #123 HEAD [b7a5938](https://github.com/avsuglobov/Var3-Qwen/commit/b7a5938dce8c5d2c6a2b1ff18b8d4310148bbac8): 1 296/1 296 tests PASS; W-3.1 live PostgreSQL suite 8/8 на PG16 и 8/8 на PG17; 26/27 check-runs success, UI audit skipped. PR остаётся Draft, 222 ahead / 35 behind, 170 файлов.
+- PR #123 HEAD [b7a5938](https://github.com/avsuglobov/Var3-Qwen/commit/b7a5938dce8c5d2c6a2b1ff18b8d4310148bbac8): 1 296/1 296 tests PASS; W-3.1 live PostgreSQL suite 8/8 на PG16 и 8/8 на PG17; 26/27 check-runs success, UI audit skipped. На тот момент PR был Draft, 222 ahead / 35 behind, 170 файлов; позднее PR merged.
 - Проверка PR #123 не закрывает owner-approved OAD-01 mapping, полный request-surface authorization, Tenant-scoped provisioning, rollback/migration rehearsal и operational acceptance.
 - Ветка `audit/block-a-independent-security-audit-publication` без PR содержит 24 audit-файла и 7 findings; summary severity расходится с фактическим списком. В main обнаружены code-level fixes для F-01…F-05, но повторная независимая приёмка не подтверждена.
 - P0 blob-GC исправление уже находится в main через PR #60 / commit [744267c](https://github.com/avsuglobov/Var3-Qwen/commit/744267cc4244efc661af5025a15ccd9c607f6e01); исходная hotfix-ветка без PR содержательно избыточна, удалять её без решения владельца нельзя.
