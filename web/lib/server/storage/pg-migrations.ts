@@ -207,7 +207,8 @@ export async function migratePostgres(pool: Pool): Promise<void> {
       )
     );
     CREATE UNIQUE INDEX IF NOT EXISTS saas_tenant_workspaces_tenant_workspace_uidx
-      ON saas_tenant_workspaces (tenant_id, workspace_id);\n    CREATE INDEX IF NOT EXISTS saas_tenant_workspaces_tenant_idx
+      ON saas_tenant_workspaces (tenant_id, workspace_id);
+    CREATE INDEX IF NOT EXISTS saas_tenant_workspaces_tenant_idx
       ON saas_tenant_workspaces (tenant_id, mapping_state);
 
     CREATE TABLE IF NOT EXISTS saas_tenant_memberships (
@@ -587,34 +588,7 @@ export async function migratePostgres(pool: Pool): Promise<void> {
       id UUID PRIMARY KEY,
       tenant_id UUID NOT NULL REFERENCES saas_tenants(id) ON DELETE RESTRICT,
       user_id TEXT NOT NULL,
-      category TEXT NOT NULL CHECK (category ~ '^[a-z][a-z0-9_.-]{1,79}
-      key    TEXT PRIMARY KEY,
-      value  TEXT NOT NULL
-    );
-    `);
-
-    // Выполняется на том же соединении и в той же транзакции, что и DDL.
-    await ensureWorkspaceRow(client, "default");
-    await client.query(
-      "INSERT INTO pg_schema_meta (key, value) VALUES ('version', $1) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
-      [String(PG_SCHEMA_VERSION)]
-    );
-    await client.query("COMMIT");
-    transactionStarted = false;
-  } catch (error) {
-    if (transactionStarted) {
-      try {
-        await client.query("ROLLBACK");
-      } catch {
-        // Сохраняем исходную ошибку миграции; соединение всё равно будет освобождено.
-      }
-    }
-    throw error;
-  } finally {
-    client.release();
-  }
-}
-),
+      category TEXT NOT NULL CHECK (length(btrim(category)) BETWEEN 2 AND 80),
       operation_id TEXT NOT NULL CHECK (length(btrim(operation_id)) BETWEEN 1 AND 160),
       estimated_credits BIGINT CHECK (estimated_credits IS NULL OR estimated_credits >= 0),
       actual_credits BIGINT CHECK (actual_credits IS NULL OR actual_credits >= 0),
@@ -658,34 +632,7 @@ export async function migratePostgres(pool: Pool): Promise<void> {
     CREATE TABLE IF NOT EXISTS saas_ai_user_limits (
       tenant_id UUID NOT NULL REFERENCES saas_tenants(id) ON DELETE RESTRICT,
       user_id TEXT NOT NULL,
-      category TEXT NOT NULL DEFAULT '*' CHECK (category = '*' OR category ~ '^[a-z][a-z0-9_.-]{1,79}
-      key    TEXT PRIMARY KEY,
-      value  TEXT NOT NULL
-    );
-    `);
-
-    // Выполняется на том же соединении и в той же транзакции, что и DDL.
-    await ensureWorkspaceRow(client, "default");
-    await client.query(
-      "INSERT INTO pg_schema_meta (key, value) VALUES ('version', $1) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
-      [String(PG_SCHEMA_VERSION)]
-    );
-    await client.query("COMMIT");
-    transactionStarted = false;
-  } catch (error) {
-    if (transactionStarted) {
-      try {
-        await client.query("ROLLBACK");
-      } catch {
-        // Сохраняем исходную ошибку миграции; соединение всё равно будет освобождено.
-      }
-    }
-    throw error;
-  } finally {
-    client.release();
-  }
-}
-),
+      category TEXT NOT NULL DEFAULT '*' CHECK (category = '*' OR length(btrim(category)) BETWEEN 2 AND 80),
       period_key TEXT NOT NULL CHECK (length(btrim(period_key)) BETWEEN 1 AND 80),
       max_credits BIGINT NOT NULL CHECK (max_credits >= 0),
       delegated_by TEXT NOT NULL,
@@ -740,34 +687,7 @@ export async function migratePostgres(pool: Pool): Promise<void> {
 
     -- W-4.13: RBAC/ABAC foundation. No role grants or user assignments are seeded.
     CREATE TABLE IF NOT EXISTS saas_permissions (
-      code TEXT PRIMARY KEY CHECK (code ~ '^[a-z][a-z0-9_.-]{1,119}
-      key    TEXT PRIMARY KEY,
-      value  TEXT NOT NULL
-    );
-    `);
-
-    // Выполняется на том же соединении и в той же транзакции, что и DDL.
-    await ensureWorkspaceRow(client, "default");
-    await client.query(
-      "INSERT INTO pg_schema_meta (key, value) VALUES ('version', $1) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
-      [String(PG_SCHEMA_VERSION)]
-    );
-    await client.query("COMMIT");
-    transactionStarted = false;
-  } catch (error) {
-    if (transactionStarted) {
-      try {
-        await client.query("ROLLBACK");
-      } catch {
-        // Сохраняем исходную ошибку миграции; соединение всё равно будет освобождено.
-      }
-    }
-    throw error;
-  } finally {
-    client.release();
-  }
-}
-),
+      code TEXT PRIMARY KEY CHECK (code ~ '^[a-z][a-z0-9_.-]{1,119}$'),
       description TEXT NOT NULL,
       created_at TIMESTAMPTZ NOT NULL DEFAULT now()
     );
@@ -789,34 +709,7 @@ export async function migratePostgres(pool: Pool): Promise<void> {
     CREATE TABLE IF NOT EXISTS saas_tenant_roles (
       id UUID PRIMARY KEY,
       tenant_id UUID NOT NULL REFERENCES saas_tenants(id) ON DELETE RESTRICT,
-      role_code TEXT NOT NULL CHECK (role_code ~ '^[a-z][a-z0-9_-]{1,63}
-      key    TEXT PRIMARY KEY,
-      value  TEXT NOT NULL
-    );
-    `);
-
-    // Выполняется на том же соединении и в той же транзакции, что и DDL.
-    await ensureWorkspaceRow(client, "default");
-    await client.query(
-      "INSERT INTO pg_schema_meta (key, value) VALUES ('version', $1) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
-      [String(PG_SCHEMA_VERSION)]
-    );
-    await client.query("COMMIT");
-    transactionStarted = false;
-  } catch (error) {
-    if (transactionStarted) {
-      try {
-        await client.query("ROLLBACK");
-      } catch {
-        // Сохраняем исходную ошибку миграции; соединение всё равно будет освобождено.
-      }
-    }
-    throw error;
-  } finally {
-    client.release();
-  }
-}
-),
+      role_code TEXT NOT NULL CHECK (role_code ~ '^[a-z][a-z0-9_-]{1,63}$'),
       display_name TEXT NOT NULL CHECK (length(btrim(display_name)) BETWEEN 1 AND 120),
       system_role BOOLEAN NOT NULL DEFAULT FALSE,
       created_by TEXT NOT NULL,
@@ -831,6 +724,7 @@ export async function migratePostgres(pool: Pool): Promise<void> {
       PRIMARY KEY (tenant_id, role_id, permission_code),
       FOREIGN KEY (tenant_id, role_id) REFERENCES saas_tenant_roles(tenant_id, id) ON DELETE RESTRICT
     );
+
     CREATE TABLE IF NOT EXISTS saas_tenant_teams (
       tenant_id UUID NOT NULL REFERENCES saas_tenants(id) ON DELETE RESTRICT,
       team_id TEXT NOT NULL CHECK (length(btrim(team_id)) BETWEEN 1 AND 120),
