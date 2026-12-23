@@ -3,6 +3,15 @@ name: OFQ-1 FOUND ACK cursor orchestration contract
 on:
   pull_request:
     branches: [main]
+    paths:
+      - "infra/txcore/ofq1_trust_contracts.py"
+      - "infra/txcore/ofq1_audit_provider_recovery.py"
+      - "infra/txcore/ofq1_audit_cursor.py"
+      - "infra/txcore/ofq1_found_ack_recovery.py"
+      - "infra/txcore/ofq1_found_ack_cursor_recovery.py"
+      - "infra/txcore/ofq1_found_ack_cursor_orchestration.py"
+      - "infra/txcore/ofq1_found_ack_cursor_orchestration_tests.py"
+      - ".github/workflows/ofq1-found-ack-cursor-orchestration.yml"
   push:
     branches:
       - "security/**"

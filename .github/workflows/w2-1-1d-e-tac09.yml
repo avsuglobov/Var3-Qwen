@@ -5,6 +5,12 @@ on:
     branches:
       - main
       - implementation/w2-1-1c-tac-keyring-backend
+    paths:
+      - "infra/txcore/tac09_artifact_audit.py"
+      - "infra/txcore/tac09_artifact_audit_tests.py"
+      - "infra/txcore/ofq1_corrective_wave.py"
+      - "infra/txcore/ofq1_index_validator_tests.py"
+      - ".github/workflows/w2-1-1d-e-tac09.yml"
   push:
     branches:
       - "implementation/**"

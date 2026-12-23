@@ -8,6 +8,12 @@ name: W-2.1.1a provisioning adapter matrix (PG16/PG17, R-01/R-02)
 on:
   pull_request:
     branches: [main]
+    paths:
+      - "infra/txcore/provision_tac_key.py"
+      - "infra/txcore/provision_tac_key_tests.py"
+      - "infra/txcore/provision_guard_tests.py"
+      - "infra/txcore/run-provision-matrix.sh"
+      - ".github/workflows/w2-1-1a-provision-matrix.yml"
   push:
     branches:
       - "implementation/**"

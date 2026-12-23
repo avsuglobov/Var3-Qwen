@@ -76,7 +76,7 @@ describe.skipIf(!liveReady && !liveRequired)("PostgreSQL schema migration concur
         has_workspace_kv: true,
         has_schema_meta: true,
         default_workspace_count: 1,
-        schema_version: "1"
+        schema_version: "2"
       });
     } finally {
       // Close every pool before dropping the isolated schema.

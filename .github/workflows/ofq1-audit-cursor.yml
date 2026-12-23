@@ -3,6 +3,11 @@ name: OFQ-1 authenticated audit cursor contract
 on:
   pull_request:
     branches: [main]
+    paths:
+      - "infra/txcore/ofq1_trust_contracts.py"
+      - "infra/txcore/ofq1_audit_cursor.py"
+      - "infra/txcore/ofq1_audit_cursor_tests.py"
+      - ".github/workflows/ofq1-audit-cursor.yml"
   push:
     branches:
       - "security/**"
