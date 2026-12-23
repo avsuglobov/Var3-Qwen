@@ -27,7 +27,7 @@ HTTP `200`:
 }
 ```
 
-Activation is allowed only from `pending`. The transaction locks the Tenant row, increments `generation_epoch`, synchronizes every Tenant membership's `scope_generation_epoch` to the new epoch, and inserts `tenant.activated` into `saas_control_plane_audit`. All changes commit or roll back together.
+Activation is allowed only from `pending` and only while at least one active `tenant_admin` membership exists. The transaction locks the Tenant and its membership rows, increments `generation_epoch`, synchronizes every Tenant membership's `scope_generation_epoch` to the new epoch (and increments membership versions), and inserts `tenant.activated` into `saas_control_plane_audit`. All changes commit or roll back together.
 
 ## Errors
 
@@ -44,7 +44,7 @@ Activation is allowed only from `pending`. The transaction locks the Tenant row,
 - Actor identity is read only from the verified server session; request data cannot select the actor.
 - HTTP guard and service both independently require an active operator grant. The service rechecks it under row lock inside the mutation transaction.
 - No global account role, Workspace admin role, Tenant Admin membership, or open/demo mode grants Platform Operator authority.
-- The Tenant row is locked before checking its state. Concurrent activation attempts serialize; exactly one can transition `pending` to `active`.
+- The Tenant row and membership rows are locked before transition. At least one active Tenant Admin must remain. Concurrent activation attempts serialize; exactly one can transition `pending` to `active`.
 - Membership epochs are advanced with the Tenant epoch in the same transaction. No stale membership remains active against the new Tenant generation.
 - Audit insertion is mandatory and transactional. Audit failure aborts activation.
 - No Workspace, plan, subscription, payment, quota, TAC/TM runtime enablement, or customer data is created by activation.
