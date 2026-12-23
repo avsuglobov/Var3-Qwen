@@ -72,3 +72,11 @@ PR #121 признаёт сообщённое владельцем событи�
 ### Исторический hotfix P0-1 — исправление уже в main
 
 Исходная ветка `hotfix/prefs-gc-p0` не имеет PR, но её основной guard реализован в main через PR #60 и commit [744267c](https://github.com/avsuglobov/Var3-Qwen/commit/744267cc4244efc661af5025a15ccd9c607f6e01); regression test `web/tests/postgres-blob-gc.test.ts` присутствует в main. Ветка является кандидатом на архивирование только после owner approval.
+
+## 2026-12-23 — актуализация статуса публикаций и W-3.1
+
+- PR #123 W-3.1 merged в main: `f3fb58b90bc5a513e9cfc896a6511fcfeb835f51`; финальный HEAD `7c539d87ad69a2cc865088ad16c9697868563e87`; Main CI 1,306 tests, PG16 11/11, PG17 11/11. UI audit skipped.
+- PR #125 merged docs-only: run-001 отчётность; findings остаются findings, а не автоматически закрытые дефекты.
+- PR #128 merged docs-only: Block A independent security audit package; отчёт указывает F-01…F-05 с code-level follow-up, F-06/F-07 требуют review.
+- PR #124 merged UI touch polish; PR #126 merged dependency update.
+- PR #127 W-4 проверки на HEAD `51502aac` были queued; не считать их пройденными.
