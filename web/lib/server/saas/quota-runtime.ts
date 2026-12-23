@@ -88,8 +88,18 @@ export async function assertTenantResourceQuota(
           'planId', p.plan_id::text, 'version', p.version, 'currency', btrim(p.currency),
           'amountMinor', p.amount_minor, 'billingInterval', p.billing_interval, 'entitlements', p.entitlements
         )
-      WHERE s.tenant_id = $1 AND s.status = 'active'
-      ORDER BY s.created_at DESC LIMIT 1`,
+       JOIN saas_commercial_owner_approvals sa
+         ON sa.id = s.activation_approval_evidence_id AND sa.action_type = 'subscription.activate'
+        AND sa.target_id = s.id::text AND sa.status = 'consumed'
+        AND sa.consumed_by = s.activation_actor_user_id AND sa.approved_by = s.activation_approved_by
+        AND sa.approval_ref = s.activation_approval_ref AND sa.approved_at = s.activation_approved_at
+        AND sa.terms_snapshot = jsonb_build_object(
+          'tenantId', s.tenant_id::text, 'planVersionId', s.plan_version_id::text,
+          'periodStart', to_char(s.period_start AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+          'periodEnd', to_char(s.period_end AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
+        )
+      WHERE s.tenant_id = $1 AND s.status = 'active' AND p.status = 'published'
+      ORDER BY s.created_at DESC LIMIT 1 FOR SHARE OF s, p`,
     [tenantId]
   );
   if (!commercial.rows.length) {
