@@ -145,6 +145,12 @@ function validatePublishablePlan(input: {
     }
   }
 }
+function timestampMilliseconds(value: Date | string): number {
+  const parsed = value instanceof Date ? value.getTime() : new Date(value).getTime();
+  if (!Number.isFinite(parsed)) throw new Error("Invalid persisted subscription timestamp");
+  return parsed;
+}
+
 function parseEntitlements(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Plan entitlements must be an object");
   return value as Record<string, unknown>;
@@ -339,8 +345,8 @@ export async function assignTenantSubscription(input: {
     if (existing.rows.length) {
       const row = existing.rows[0];
       if (String(row.plan_version_id) !== planVersionId ||
-          new Date(String(row.period_start)).getTime() !== start.getTime() ||
-          new Date(String(row.period_end)).getTime() !== end.getTime()) {
+          timestampMilliseconds(row.period_start as Date | string) !== start.getTime() ||
+          timestampMilliseconds(row.period_end as Date | string) !== end.getTime()) {
         throw new Error("Subscription idempotency key conflict");
       }
       return { subscriptionId: String(row.id), status: String(row.status) as "pending_activation" | "active" | "pending_change" | "cancelled", replayed: true };
