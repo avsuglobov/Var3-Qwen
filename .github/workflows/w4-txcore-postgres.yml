@@ -19,6 +19,7 @@ on:
       - "web/lib/server/tenant-context.ts"
       - "web/lib/server/storage/pg-migrations.ts"
       - "web/tests/txcore-postgres.integration.test.ts"
+      - "web/tests/tenant-lifecycle-postgres.integration.test.ts"
       - ".github/workflows/w4-txcore-postgres.yml"
   workflow_dispatch: {}
 
@@ -94,6 +95,11 @@ jobs:
           print('TC-W4-001 applied to disposable localhost cluster only')
           PY
 
+      - name: Execute Greenfield Tenant lifecycle integration against disposable PostgreSQL
+        working-directory: web
+        env:
+          TXCORE_TEST_ADMIN_URL: postgresql://postgres:postgres@localhost:5432/aiws
+        run: npx vitest run tests/tenant-lifecycle-postgres.integration.test.ts --reporter=verbose
       - name: Execute TAC, TX-1/TX-2, RLS and W-3 identity bridge tests as app_login
         working-directory: web
         env:
