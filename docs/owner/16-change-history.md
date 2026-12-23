@@ -33,7 +33,7 @@
 
 - Текущий main HEAD: `1cb332246507862bf211b7aee2ac3af96dfcc19a`. Между прежним срезом `16d9470c469659dd448224f1be9c0c83fc6aa685` и текущим HEAD — 14 коммитов только в `docs/owner/`; code-bearing merge остаётся PR #121 (`3f4d61ff3d411c2f163a88211fca5518a972e948`).
 - Полная инвентаризация: 34 ветки, 125 PR (13 открытых: 12 Draft и 1 ready; 109 merged; 3 closed-unmerged), 932 коммита main. Пагинация branches/PR/commits завершена; глобальные Actions просмотрены частично.
-- PR #123: HEAD `4a7511f0415fb107a365f0f9b608e27db26c17a0`, 220/34, 169 файлов; CI 1 295/1 295 PASS, 22/23 check-runs success, 1 skipped. PR остаётся Draft; runtime Tenant/PG acceptance отсутствует.
+- Исторический pre-merge snapshot PR #123: HEAD `4a7511f0415fb107a365f0f9b608e27db26c17a0`, 220/34, 169 файлов; CI 1 295/1 295 PASS, 22/23 checks success, 1 skipped. Позднее PR merged; актуальная приёмка записана ниже.
 - PR #125: docs/audits-only, 69 файлов, 15/14, 34/34 check-runs success; 7 audit findings опубликованы в открытой ветке, не слиты.
 - PR #124: job UI audit success не соответствует внутренним результатам P1b/P5 (оба FAIL). #119/#120: 23/23 checks success; #120 зависит от #119.
 - Основания: [main HEAD](https://github.com/avsuglobov/Var3-Qwen/commit/1cb332246507862bf211b7aee2ac3af96dfcc19a), [PR #123](https://github.com/avsuglobov/Var3-Qwen/pull/123), [CI #51086315122](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51086315122), [PR #125](https://github.com/avsuglobov/Var3-Qwen/pull/125).
