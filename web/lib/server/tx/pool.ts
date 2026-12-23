@@ -1,31 +1,48 @@
-import { getServerStore } from "@/lib/server/store";
-import type { TxClient, TxPool, CommandSpec } from "./tm";
+import { Pool } from "pg";
+import type { CommandSpec, TxClient, TxPool } from "./tm";
 import { executeCommand } from "./tm";
 import { assertTransactionContext, resolveTransactionContextFromRequest } from "./context";
 
-interface PostgresTxDriver {
-  name: string;
-  whenReady(): Promise<void>;
-  connect(): Promise<TxClient>;
+let txPool: Pool | null = null;
+
+/**
+ * The legacy W-3 store and TC runtime intentionally use separate PostgreSQL
+ * pools/roles. W-3 resolves the authenticated session and membership first;
+ * TC commands run through a dedicated least-privilege aiws_app LOGIN pool.
+ * No migration or credential provisioning is performed by this module.
+ */
+function getDedicatedTransactionPool(): Pool {
+  const connectionString = process.env.AIWS_TXCORE_DATABASE_URL;
+  if (!connectionString) {
+    throw new Error("AIWS_TXCORE_DATABASE_URL is required for the dedicated Transaction Core pool");
+  }
+  if (!txPool) {
+    txPool = new Pool({
+      connectionString,
+      max: 8,
+      connectionTimeoutMillis: 5000,
+      idleTimeoutMillis: 30000,
+      application_name: "aiws-txcore-runtime"
+    });
+    txPool.on("error", (error) => {
+      // Do not log DSNs, query parameters, or database payloads.
+      console.error("[txcore:pool] idle client error", (error as { code?: string }).code ?? "unknown");
+    });
+  }
+  return txPool;
 }
 
 /**
- * Use the application's existing PostgreSQL pool. Runtime is fail-closed until
- * TC-0101..0108 and its TAC key mapping have been independently accepted.
+ * Use the dedicated app_login pool. Runtime remains disabled until the owner
+ * configures the app role DSN and enables the explicit runtime gate.
  */
 export async function getTransactionPool(): Promise<TxPool> {
   if (process.env.AIWS_TXCORE_RUNTIME_ENABLED !== "true") {
     throw new Error("Transaction Core runtime is disabled (fail-closed)");
   }
 
-  const driver = getServerStore().driver as unknown as Partial<PostgresTxDriver>;
-  if (driver.name !== "postgres" || typeof driver.connect !== "function" ||
-      typeof driver.whenReady !== "function") {
-    throw new Error("Transaction Core requires the application's PostgreSQL storage pool");
-  }
-
-  await driver.whenReady();
-  const client = await driver.connect();
+  const pool = getDedicatedTransactionPool();
+  const client = await pool.connect();
   try {
     const result = await client.query(
       "SELECT to_regprocedure('app.fn_actor_establish(text,text,timestamptz,uuid,uuid,uuid,text,text)') AS establish_fn, " +
@@ -46,14 +63,13 @@ export async function getTransactionPool(): Promise<TxPool> {
       throw new Error("Transaction Core pool must use a non-privileged LOGIN member of aiws_app; runtime remains unavailable");
     }
   } finally {
-    // No TAC context was established on this probe connection.
     client.release();
   }
 
-  return { connect: () => driver.connect!() };
+  return { connect: () => pool.connect() as Promise<TxClient> };
 }
 
-/** Identity is supplied only by the already-authorized server context. */
+/** Resolve identity from W-3.1 first, then execute via the dedicated TC app pool. */
 export async function executeServerCommand<P, R>(
   req: Request,
   spec: Omit<CommandSpec<P, R>, "context">
@@ -61,4 +77,11 @@ export async function executeServerCommand<P, R>(
   const context = await resolveTransactionContextFromRequest(req);
   assertTransactionContext(context);
   return executeCommand(await getTransactionPool(), { ...spec, context });
+}
+
+/** Process shutdown hook; does not execute any database operation. */
+export async function closeTransactionPool(): Promise<void> {
+  const current = txPool;
+  txPool = null;
+  if (current) await current.end();
 }
