@@ -955,3 +955,15 @@ tags: [var3-qwen, github, commits]
 | SHA | Дата | Ветка / PR | Сообщение | Ссылка |
 |---|---|---|---|---|
 | `b7a5938dce8c5d2c6a2b1ff18b8d4310148bbac8` | 2026-12-22T15:03:56Z | `saas/w3-1-tenant-control-plane` / PR #123, не слит | test(w3-1): normalize PostgreSQL bigint membership version | [GitHub](https://github.com/avsuglobov/Var3-Qwen/commit/b7a5938dce8c5d2c6a2b1ff18b8d4310148bbac8) |
+
+## Дополнение к индексу — 2026-12-23
+
+После исторического snapshot индекса были добавлены merge-коммиты:
+- PR #123 W-3.1: `f3fb58b90bc5a513e9cfc896a6511fcfeb835f51`.
+- PR #126 dependencies: `60ac90792c9ff71dc6c9d874ff1d1b2a7b57dbc4`.
+- PR #128 Block A audit docs: `6ed339438deeb512b1c935c3a16f3c8db1fabc52`.
+- PR #125 runtime audit docs: `4bc84e92f4c72a056a9b78c0041b4544a31e956a`.
+- PR #124 UI mobile polish: `a16b573fa54942d387df4723622cce32c74b9a39`.
+- OAD-TCP-01 architecture document: `d2580c7e8571705529320790cddd51af0bb97d23`.
+
+Текущий main HEAD — `d2580c7e8571705529320790cddd51af0bb97d23`. Количество всех коммитов main не пересчитывалось полной commit pagination в этом срезе; прежний числовой индекс остаётся историческим, не выдавать его за актуальное количество.
