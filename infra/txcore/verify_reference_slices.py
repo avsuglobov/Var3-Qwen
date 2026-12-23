@@ -100,15 +100,17 @@ def _repo_root() -> str:
 
 
 def fetch_reference(workdir: str) -> str:
-    """Extract the v1.5.1 reference artifacts from the audit branch."""
+    """Extract the immutable v1.5.1 reference artifacts by pinned commit SHA."""
     ref = os.environ.get("TXCORE_REF_LOCAL")
     if ref:
         return ref
     root = _repo_root()  # git pathspecs are cwd-relative: run from the top
-    subprocess.run(["git", "fetch", "--quiet", "origin", REF_BRANCH],
+    # The historical audit branch is intentionally not a runtime dependency:
+    # it may be archived/deleted. Fetch the reviewed immutable commit directly.
+    subprocess.run(["git", "fetch", "--quiet", "origin", REF_COMMIT],
                    check=True, cwd=root)
     with tempfile.TemporaryDirectory() as tmp:
-        subprocess.run(["git", "archive", f"origin/{REF_BRANCH}", "--", REF_DIR],
+        subprocess.run(["git", "archive", "FETCH_HEAD", "--", REF_DIR],
                        check=True, cwd=root, stdout=open(
                            os.path.join(tmp, "tar.out"), "wb"))
         os.makedirs(os.path.join(workdir, "x"), exist_ok=True)
