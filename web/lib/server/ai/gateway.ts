@@ -323,7 +323,11 @@ function recordTrace(status: GatewayStatus, ctx: GatewayCallContext, patch: Part
  * человека» (handoff): колокольчик менеджеру + статус quota_exceeded в трейсе.
  */
 export async function runGateway(messages: AiMessage[], ctx: GatewayCallContext = {}): Promise<GatewayCallResult> {
-  ctx = { ...ctx, operationId: ctx.operationId ?? randomUUID() };
+  const requestedOperationId = ctx.operationId?.trim();
+  if (requestedOperationId && requestedOperationId.length > 160) {
+    throw new ApiError("validation", "AI operation id exceeds the supported length");
+  }
+  ctx = { ...ctx, operationId: requestedOperationId || randomUUID() };
   const started = Date.now();
   const gw = readAiGatewayBlock();
 
