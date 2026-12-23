@@ -122,14 +122,14 @@ def _json_reviews(folder: Path) -> list[dict]:
         if not isinstance(rid, str) or not rid.strip() or rid in seen:
             _fail(f"{label}: empty or duplicate review_id")
         seen.add(rid)
-        if row["relationship_type"] not in relationships:
+        if not isinstance(row["relationship_type"], str) or row["relationship_type"] not in relationships:
             _fail(f"{label}: invalid relationship_type")
         for field in ("source_refs", "candidate_target_refs", "reason_codes", "evidence_refs"):
             if not isinstance(row[field], list) or any(not isinstance(x, str) or not x.strip() for x in row[field]):
                 _fail(f"{label}: {field} must be an array of non-empty strings")
-        if not row["source_refs"] or not row["reason_codes"] or any(x not in reasons for x in row["reason_codes"]):
+        if not row["source_refs"] or not row["reason_codes"] or any(not isinstance(x, str) or x not in reasons for x in row["reason_codes"]):
             _fail(f"{label}: source_refs and valid reason_codes are required")
-        if row["review_status"] not in REVIEW:
+        if not isinstance(row["review_status"], str) or row["review_status"] not in REVIEW:
             _fail(f"{label}: invalid review_status")
         is_default = "DEFAULT_WORKSPACE" in row["reason_codes"] or any(_is_default_reference(x) for x in row["candidate_target_refs"])
         if is_default and row["review_status"] == "APPROVED":
@@ -163,12 +163,14 @@ def validate(folder: Path) -> dict[str, int]:
         "TC-0204": "tc0204_memberships.v1.csv",
         "TC-0205": "tc0205_relationship_reviews.v1.json",
     }
+    if not isinstance(manifest, dict) or set(manifest) != {"contract_id", "contract_version", "hierarchy", "files", "export_metadata"}:
+        _fail("package.v1.json: manifest must contain only the canonical fields")
     if manifest.get("contract_id") != "aiws.tc-data-package" or manifest.get("contract_version") != "1.0.0":
         _fail("package.v1.json: unsupported contract id/version")
     if manifest.get("hierarchy") != ["PLATFORM", "TENANT", "WORKSPACE"] or manifest.get("files") != expected_files:
         _fail("package.v1.json: hierarchy or file map mismatch")
     meta = manifest.get("export_metadata", {})
-    if not isinstance(meta, dict) or not all(isinstance(meta.get(k), str) and meta[k].strip() for k in ("export_id", "created_at", "source_system")):
+    if not isinstance(meta, dict) or set(meta) != {"export_id", "created_at", "source_system", "platform_generation_epoch", "sanitized", "contains_credentials"} or not all(isinstance(meta.get(k), str) and meta[k].strip() for k in ("export_id", "created_at", "source_system")):
         _fail("package.v1.json: export_metadata fields are required")
     try:
         created = datetime.fromisoformat(meta["created_at"].replace("Z", "+00:00"))
