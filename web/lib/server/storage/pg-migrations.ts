@@ -325,10 +325,15 @@ export async function migratePostgres(pool: Pool): Promise<void> {
           AND owner_approved_at IS NOT NULL
           AND published_at IS NOT NULL
           AND entitlements ?& ARRAY['ai.period_tokens','workspaces.max','users.active.max','leads.max','integrations.max']
+          AND jsonb_typeof(entitlements->'ai.period_tokens') = 'number'
           AND (entitlements->>'ai.period_tokens') ~ '^[0-9]+$'
+          AND jsonb_typeof(entitlements->'workspaces.max') = 'number'
           AND (entitlements->>'workspaces.max') ~ '^[0-9]+$'
+          AND jsonb_typeof(entitlements->'users.active.max') = 'number'
           AND (entitlements->>'users.active.max') ~ '^[0-9]+$'
+          AND jsonb_typeof(entitlements->'leads.max') = 'number'
           AND (entitlements->>'leads.max') ~ '^[0-9]+$'
+          AND jsonb_typeof(entitlements->'integrations.max') = 'number'
           AND (entitlements->>'integrations.max') ~ '^[0-9]+$'
           AND (entitlements->>'ai.period_tokens')::numeric <= 9007199254740991
           AND (entitlements->>'workspaces.max')::numeric <= 9007199254740991
@@ -387,9 +392,17 @@ export async function migratePostgres(pool: Pool): Promise<void> {
       period_end TIMESTAMPTZ NOT NULL CHECK (period_end > period_start),
       idempotency_key TEXT NOT NULL CHECK (length(idempotency_key) BETWEEN 1 AND 160),
       created_by TEXT NOT NULL,
+      activation_approval_ref TEXT,
+      activation_approved_by TEXT,
+      activation_approved_at TIMESTAMPTZ,
       created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-      UNIQUE (tenant_id, idempotency_key)
+      UNIQUE (tenant_id, idempotency_key),
+      CHECK (status <> 'active' OR (
+        activation_approval_ref IS NOT NULL AND length(btrim(activation_approval_ref)) > 0
+        AND activation_approved_by IS NOT NULL AND length(btrim(activation_approved_by)) > 0
+        AND activation_approved_at IS NOT NULL AND activation_approved_by <> created_by
+      ))
     );
     CREATE UNIQUE INDEX IF NOT EXISTS saas_tenant_subscriptions_one_current_idx
       ON saas_tenant_subscriptions (tenant_id)
@@ -403,6 +416,16 @@ export async function migratePostgres(pool: Pool): Promise<void> {
       IF TG_OP = 'DELETE' THEN
         RAISE EXCEPTION 'subscription records are retained' USING ERRCODE = '55000';
       END IF;
+      IF TG_OP = 'INSERT' THEN
+        IF NEW.status <> 'pending_activation'
+           OR NEW.activation_approval_ref IS NOT NULL
+           OR NEW.activation_approved_by IS NOT NULL
+           OR NEW.activation_approved_at IS NOT NULL
+        THEN
+          RAISE EXCEPTION 'subscriptions must be created pending commercial approval' USING ERRCODE = '55000';
+        END IF;
+        RETURN NEW;
+      END IF;
       IF ROW(NEW.id, NEW.tenant_id, NEW.plan_version_id, NEW.period_start,
              NEW.period_end, NEW.idempotency_key, NEW.created_by, NEW.created_at)
          IS DISTINCT FROM
@@ -411,10 +434,26 @@ export async function migratePostgres(pool: Pool): Promise<void> {
       THEN
         RAISE EXCEPTION 'subscription identity and commercial terms are immutable' USING ERRCODE = '55000';
       END IF;
+      IF OLD.status = 'pending_activation' AND NEW.status = 'active' THEN
+        IF NEW.activation_approval_ref IS NULL OR length(btrim(NEW.activation_approval_ref)) = 0
+           OR NEW.activation_approved_by IS NULL OR length(btrim(NEW.activation_approved_by)) = 0
+           OR NEW.activation_approved_at IS NULL
+           OR NEW.activation_approved_by = NEW.created_by
+        THEN
+          RAISE EXCEPTION 'active subscription requires separate owner approval evidence' USING ERRCODE = '55000';
+        END IF;
+        RETURN NEW;
+      END IF;
+      IF ROW(NEW.activation_approval_ref, NEW.activation_approved_by, NEW.activation_approved_at)
+         IS DISTINCT FROM
+         ROW(OLD.activation_approval_ref, OLD.activation_approved_by, OLD.activation_approved_at)
+      THEN
+        RAISE EXCEPTION 'subscription approval evidence is immutable' USING ERRCODE = '55000';
+      END IF;
       IF NEW.status = OLD.status THEN
         RETURN NEW;
       END IF;
-      IF (OLD.status = 'pending_activation' AND NEW.status IN ('active', 'cancelled'))
+      IF (OLD.status = 'pending_activation' AND NEW.status = 'cancelled')
          OR (OLD.status = 'active' AND NEW.status IN ('pending_change', 'cancelled'))
          OR (OLD.status = 'pending_change' AND NEW.status IN ('active', 'cancelled'))
       THEN
@@ -425,7 +464,7 @@ export async function migratePostgres(pool: Pool): Promise<void> {
     $w4_subscription_guard$;
     DROP TRIGGER IF EXISTS saas_subscription_immutable ON saas_tenant_subscriptions;
     CREATE TRIGGER saas_subscription_immutable
-      BEFORE UPDATE OR DELETE ON saas_tenant_subscriptions
+      BEFORE INSERT OR UPDATE OR DELETE ON saas_tenant_subscriptions
       FOR EACH ROW EXECUTE FUNCTION saas_guard_subscription_mutation();
 
     CREATE TABLE IF NOT EXISTS pg_schema_meta (
