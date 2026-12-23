@@ -18,9 +18,11 @@ describe.skipIf(!adminUrl)("W-4.11..W-4.13 PostgreSQL foundation", () => {
         to_regclass('saas_permissions') IS NOT NULL AS permissions,
         to_regclass('saas_tenant_roles') IS NOT NULL AS roles,
         to_regclass('saas_tenant_role_permissions') IS NOT NULL AS role_permissions,
-        to_regclass('saas_tenant_role_assignments') IS NOT NULL AS assignments
+        to_regclass('saas_tenant_role_assignments') IS NOT NULL AS assignments,
+        to_regclass('saas_tenant_teams') IS NOT NULL AS teams,
+        to_regclass('saas_tenant_team_memberships') IS NOT NULL AS team_memberships
     `);
-    expect(Object.values(result.rows[0])).toEqual(Array(9).fill(true));
+    expect(Object.values(result.rows[0])).toEqual(Array(11).fill(true));
     const seeds = await pool.query("SELECT count(*)::int AS n FROM saas_tenant_roles");
     expect(seeds.rows[0].n).toBe(0);
     const planSeeds = await pool.query("SELECT count(*)::int AS n FROM saas_plan_catalog");

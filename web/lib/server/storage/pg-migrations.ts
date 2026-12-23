@@ -552,13 +552,14 @@ export async function migratePostgres(pool: Pool): Promise<void> {
     CREATE TABLE IF NOT EXISTS saas_tenant_integrations (
       id UUID PRIMARY KEY,
       tenant_id UUID NOT NULL REFERENCES saas_tenants(id) ON DELETE RESTRICT,
-      workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE RESTRICT,
+      workspace_id TEXT NOT NULL,
       integration_key TEXT NOT NULL CHECK (length(btrim(integration_key)) BETWEEN 1 AND 120),
       status TEXT NOT NULL CHECK (status IN ('pending', 'active', 'suspended', 'revoked')),
       created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
       UNIQUE (tenant_id, integration_key),
-      UNIQUE (workspace_id, integration_key)
+      UNIQUE (workspace_id, integration_key),
+      FOREIGN KEY (tenant_id, workspace_id) REFERENCES saas_tenant_workspaces(tenant_id, workspace_id) ON DELETE RESTRICT
     );
     CREATE INDEX IF NOT EXISTS saas_tenant_integrations_usage_idx
       ON saas_tenant_integrations (tenant_id, status);
@@ -644,8 +645,9 @@ export async function migratePostgres(pool: Pool): Promise<void> {
       UNIQUE (tenant_id, idempotency_key),
       FOREIGN KEY (tenant_id, lot_id) REFERENCES saas_ai_credit_lots(tenant_id, id) ON DELETE RESTRICT,
       FOREIGN KEY (tenant_id, reservation_id) REFERENCES saas_ai_usage_reservations(tenant_id, id) ON DELETE RESTRICT,
-      CHECK ((entry_type IN ('grant', 'release', 'correction') AND delta_credits > 0) OR
-             (entry_type IN ('consume', 'expiry', 'in_flight_overage') AND delta_credits < 0))
+      CHECK (((entry_type IN ('grant', 'release')) AND delta_credits > 0) OR
+             ((entry_type IN ('consume', 'expiry', 'in_flight_overage') AND delta_credits < 0)) OR entry_type = 'correction'),
+      CHECK (entry_type <> 'grant' OR lot_id IS NOT NULL)
     );
     CREATE INDEX IF NOT EXISTS saas_ai_credit_ledger_tenant_time_idx
       ON saas_ai_credit_ledger (tenant_id, occurred_at DESC);
@@ -828,6 +830,24 @@ export async function migratePostgres(pool: Pool): Promise<void> {
       PRIMARY KEY (tenant_id, role_id, permission_code),
       FOREIGN KEY (tenant_id, role_id) REFERENCES saas_tenant_roles(tenant_id, id) ON DELETE RESTRICT
     );
+    CREATE TABLE IF NOT EXISTS saas_tenant_teams (
+      tenant_id UUID NOT NULL REFERENCES saas_tenants(id) ON DELETE RESTRICT,
+      team_id TEXT NOT NULL CHECK (length(btrim(team_id)) BETWEEN 1 AND 120),
+      name TEXT NOT NULL CHECK (length(btrim(name)) BETWEEN 1 AND 120),
+      created_by TEXT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      PRIMARY KEY (tenant_id, team_id)
+    );
+    CREATE TABLE IF NOT EXISTS saas_tenant_team_memberships (
+      tenant_id UUID NOT NULL,
+      team_id TEXT NOT NULL,
+      user_id TEXT NOT NULL,
+      assigned_by TEXT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      revoked_at TIMESTAMPTZ,
+      PRIMARY KEY (tenant_id, team_id, user_id),
+      FOREIGN KEY (tenant_id, team_id) REFERENCES saas_tenant_teams(tenant_id, team_id) ON DELETE RESTRICT
+    );
     CREATE TABLE IF NOT EXISTS saas_tenant_role_assignments (
       id UUID PRIMARY KEY,
       tenant_id UUID NOT NULL,
@@ -839,6 +859,7 @@ export async function migratePostgres(pool: Pool): Promise<void> {
       created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
       revoked_at TIMESTAMPTZ,
       FOREIGN KEY (tenant_id, role_id) REFERENCES saas_tenant_roles(tenant_id, id) ON DELETE RESTRICT,
+      FOREIGN KEY (tenant_id, team_id) REFERENCES saas_tenant_teams(tenant_id, team_id) ON DELETE RESTRICT,
       CHECK ((scope_type = 'team' AND team_id IS NOT NULL) OR (scope_type <> 'team' AND team_id IS NULL))
     );
     CREATE INDEX IF NOT EXISTS saas_tenant_role_assignments_user_idx
