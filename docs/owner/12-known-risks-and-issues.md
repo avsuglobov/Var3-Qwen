@@ -87,3 +87,12 @@ UI-аудит run [#51073233102](https://github.com/avsuglobov/Var3-Qwen/actions
 ### Исторический P0 blob-GC hotfix
 
 Ветка `hotfix/prefs-gc-p0` не требует отдельного P0 исправления в main: соответствующий guard уже присутствует в `web/lib/server/storage/postgres.ts`, а regression suite — в `web/tests/postgres-blob-gc.test.ts`. Основание: PR [#60](https://github.com/avsuglobov/Var3-Qwen/pull/60), merge-side commit [744267c](https://github.com/avsuglobov/Var3-Qwen/commit/744267cc4244efc661af5025a15ccd9c607f6e01). Исходная ветка без PR стала содержательно избыточной; удаление/архивирование требует отдельного решения владельца.
+
+## Пересмотр статусов после merge PR #123 — 2026-12-23
+
+- **SAAS-01 уточнён:** W-3.1 Tenant Control Plane merged в main через PR #123. Снята формулировка «PR #123 Draft». Полная owner-approved Workspace→Tenant mapping, миграция и production/staging acceptance остаются открытыми.
+- **SAAS-02 уточнён:** базовые Tenant resolver/control-plane и route guards находятся в main. Это не доказывает завершение всех operational paths, legacy mapping и Tenant-scoped Workspace provisioning; W-3.1 оставляет POST /api/workspaces fail-closed 409 до W-4.
+- **SAAS-03 / BILL-01 / BILL-02:** PR #127 заявляет entitlements, subscription lifecycle, AI usage contracts и TX-1/TX-2, но остаётся Draft; его проверки queued. Эти возможности не считаются принятыми в main.
+- **AUDIT findings:** PR #125 и #128 merged как документы аудитов. Публикация finding не является исправлением. Сверять каждую находку с текущим main и последующими merge отдельно; не сохранять старое утверждение «PR #123 не слит» как актуальное.
+- **OFQ-01:** critical execution остаётся DENY-BY-DEFAULT / DISABLED.
+- **TRIAL-01:** повторный Trial abuse protection описан в OAD-TCP-01 как будущая архитектура; реализация не подтверждена.
