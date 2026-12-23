@@ -793,6 +793,9 @@ export async function migratePostgres(pool: Pool): Promise<void> {
     ALTER TABLE saas_ai_provider_usage ADD COLUMN IF NOT EXISTS usage_unit TEXT NOT NULL DEFAULT 'tokens';
     ALTER TABLE saas_ai_provider_usage ADD COLUMN IF NOT EXISTS usage_amount BIGINT NOT NULL DEFAULT 0;
     ALTER TABLE saas_ai_provider_usage ADD COLUMN IF NOT EXISTS outcome TEXT NOT NULL DEFAULT 'confirmed';
+    -- Re-running this idempotent migration against an existing v2 table must allow the
+    -- one-time additive backfill before the append-only trigger is reinstalled below.
+    DROP TRIGGER IF EXISTS saas_ai_provider_usage_append_only ON saas_ai_provider_usage;
     UPDATE saas_ai_provider_usage SET usage_amount = total_tokens
       WHERE usage_unit = 'tokens' AND usage_amount = 0 AND total_tokens > 0;
     DO $w4_ai_usage_constraints$
