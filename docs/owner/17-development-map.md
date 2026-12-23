@@ -71,13 +71,13 @@ flowchart TD
 
 ## Уточнение W-3.1 branch status
 
-PR #123 уже содержит runtime resolver/control-plane и изменения request authorization; на текущем HEAD `b7a5938dce8c5d2c6a2b1ff18b8d4310148bbac8` CI зелёный, включая ограниченную live PG16/17 suite. Однако branch не слит, mapping analyzer остаётся read-only, owner-approved OAD-01 mapping отсутствует, а full live PostgreSQL end-to-end Tenant isolation и provisioning acceptance не подтверждены. В branch findings document есть устаревшее утверждение о legacy `GET /api/workspaces`; текущий route source использует `listRuntimeTenantWorkspaces()`, а POST закрыт кодом 409 до атомарного provisioning.
+PR #123 merged в main. Mapping analyzer остаётся read-only; owner-approved OAD-01 mapping отсутствует, а full live PostgreSQL end-to-end Tenant isolation, atomic provisioning и operational acceptance остаются отдельными воротами. В branch findings document есть устаревшее утверждение о legacy `GET /api/workspaces`; текущий route source использует `listRuntimeTenantWorkspaces()`, а POST закрыт кодом 409 до атомарного provisioning.
 
 
 ## Обновление карты — 2026-12-22 15:18 UTC
 
 - Текущий main: [d15d4d1d60ebcb79684f1700aeab9b624e6aa179](https://github.com/avsuglobov/Var3-Qwen/commit/d15d4d1d60ebcb79684f1700aeab9b624e6aa179), owner-docs only; code baseline остаётся merge PR #121 `3f4d61ff3d411c2f163a88211fca5518a972e948`.
-- PR #123: [b7a5938](https://github.com/avsuglobov/Var3-Qwen/commit/b7a5938dce8c5d2c6a2b1ff18b8d4310148bbac8) — ограниченная live PG16/17 suite PASS; Draft, не принят.
+- PR #123: merged (`f3fb58b`); финальная suite 1,306 tests, PG16 11/11, PG17 11/11; owner mapping/cutover не приняты.
 - PR #122: 14 ahead / 27 behind относительно текущего base branch `architecture/w2-1-1d-e-f06-f02-implementation`; относительно main — 14/91. Требует решения по base/rebase, но автоматический rebase не выполнять.
 - `audit/block-a-independent-security-audit-publication`: 20/91, 24 файла, без PR; отдельный исторический audit package, требует owner review.
 - `hotfix/prefs-gc-p0`: 1/661, 2 файла, без PR; основная защита уже в main через PR #60, ветка избыточна, но не удалять без разрешения.
