@@ -51,7 +51,7 @@ function stable(value: unknown): string {
 function hashPayload(payload: unknown): Buffer {
   return createHash("sha256").update(stable(payload), "utf8").digest();
 }
-function validateIdentity(namespace: string, key: string): void {
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;\n\nfunction validateIdentity(namespace: string, key: string): void {
   if (!/^[a-z][a-z0-9._-]{1,127}$/.test(namespace)) throw new Error("Invalid command namespace");
   if (!/^[A-Za-z0-9._:-]{1,160}$/.test(key)) throw new Error("Invalid Idempotency-Key");
 }
