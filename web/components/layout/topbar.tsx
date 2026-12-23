@@ -42,9 +42,9 @@ export function Topbar() {
         // имя содержит видимый текст + шорткат подряд и без скобок (axe label-content-name-mismatch:
         // токены «лидам Ctrl K» должны идти в имени неразрывно, скобки axe вырезает)
         aria-label={`${ru.search.placeholder} ${shortcut} — открыть палитру команд`}
-        className="transition-ui flex h-9 min-w-0 max-w-[440px] flex-1 items-center gap-2 rounded-sm border border-border bg-card px-3 text-left text-[13px] text-muted-foreground hover:border-border-strong"
+        className="transition-ui flex h-[var(--control-touch-target)] min-w-0 max-w-[440px] sm:h-9 flex-1 items-center gap-2 rounded-sm border border-border bg-card px-3 text-left text-[length:var(--text-sm)] text-muted-foreground hover:border-border-strong"
       >
-        <Search className="size-4 shrink-0" aria-hidden />
+        <Search className="size-[var(--control-icon-size)] shrink-0" aria-hidden />
         <span className="min-w-0 flex-1 truncate">{ru.search.placeholder}</span>
         <kbd aria-hidden data-key className="hidden shrink-0 rounded-sm border border-border px-1.5 text-xs sm:inline">{shortcut}</kbd>
       </button>
@@ -55,7 +55,7 @@ export function Topbar() {
         {/* П.1.2: видимая нейтральная точка состояния каналов с поповером (каналы, «Агенты N из M») */}
         <ChannelStatusDot />
         {/* П.1.1: тот же профиль, что в подвале сайдбара (один компонент ProfileMenu) */}
-        <ProfileMenu align="end" testId="topbar-avatar" ownerId="topbar">
+        <ProfileMenu align="end" testId="topbar-avatar" ownerId="topbar" triggerClassName="inline-flex min-h-[var(--control-touch-target)] min-w-[var(--control-touch-target)] items-center justify-center">
           <span className="flex size-8 shrink-0 items-center justify-center rounded-sm border border-border bg-muted text-xs font-semibold" role="img" aria-label={ru.topbar.demoUser}>
             {ru.topbar.demoMonogram}
           </span>

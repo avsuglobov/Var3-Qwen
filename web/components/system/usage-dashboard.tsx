@@ -130,7 +130,7 @@ export function UsageDashboard() {
         {data ? <span className="text-xs text-muted-foreground">план: {data.plan}</span> : null}
       </div>
       {loadError ? (
-        <p className="text-xs text-critical" role="alert" data-testid="usage-error">
+        <p className="text-xs font-medium text-critical-text" role="alert" data-testid="usage-error">
           {loadError}
         </p>
       ) : !data ? (

@@ -218,7 +218,7 @@ export function AgentWizard({ open, onOpenChange, agents, channels }: {
 
           {error && (
             <p id="wiz-error" role="alert" className="flex items-center gap-1.5 text-[13px]">
-              <AlertTriangle className="size-4 shrink-0 text-critical" aria-hidden />
+              <AlertTriangle className="size-4 shrink-0 text-critical-text" aria-hidden />
               {error}
             </p>
           )}
@@ -232,7 +232,7 @@ export function AgentWizard({ open, onOpenChange, agents, channels }: {
 
         <DialogFooter>
           <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={create.isPending}>Отмена</Button>
-          <Button variant="default" onClick={submit} aria-busy={create.isPending}>Создать</Button>
+          <Button variant="default" className="bg-primary text-primary-foreground hover:opacity-100 hover:brightness-95" onClick={submit} aria-busy={create.isPending}>Создать</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

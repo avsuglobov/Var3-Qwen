@@ -42,7 +42,11 @@ def fmt(v, limit=6):
     return " ;; ".join(str(x) for x in v[:limit]) + (" …" if len(v) > limit else "")
 
 def sev(r):
+    axe_errors = [a for a in (r.get("axe") or []) if a.get("id") == "axe-error"]
     axe = [a for a in (r.get("axe") or []) if a.get("id") != "axe-error"]
+    # Ошибка сканера — не чистый результат: она должна оставаться видимой в отчёте.
+    if axe_errors:
+        return "важно"
     if [a for a in axe if a.get("impact") in ("critical", "serious")] or r.get("h1") != 1 or r.get("console"):
         return "критично"
     if r.get("failed") or r.get("noName") or r.get("overflow") or [a for a in axe if a.get("impact") == "moderate"] or r.get("imgNoAlt"):
@@ -53,7 +57,7 @@ def sev(r):
 
 cols = ["file", "section", "name", "nn", "state", "theme", "size", "role", "env", "url", "title", "h1",
         "console", "failed_requests", "overflow", "small_text_count", "small_text", "truncated_count",
-        "truncated", "img_no_alt", "no_accessible_name", "tap_small_count", "tap_small", "axe", "focus_order", "error"]
+        "truncated", "img_no_alt", "no_accessible_name", "tap_small_count", "tap_small", "overflow_diagnostics", "axe", "focus_order", "error"]
 with open(OUT / "manifest.csv", "w", newline="", encoding="utf-8-sig") as f:
     w = csv.writer(f, delimiter=";")
     w.writerow(cols)
@@ -61,9 +65,10 @@ with open(OUT / "manifest.csv", "w", newline="", encoding="utf-8-sig") as f:
         w.writerow(["; ".join(r["files"]), r["section"], r["name"], r["nn"], r.get("state", ""), r["theme"], r["size"], r["role"], r["env"],
                     r.get("url", ""), r.get("title", ""), r.get("h1", ""), fmt(r.get("console")), fmt(r.get("failed")), fmt(r.get("overflow")),
                     len(r.get("smallText") or []), fmt(r.get("smallText"), 3), len(r.get("truncated") or []), fmt(r.get("truncated"), 5),
-                    fmt(r.get("imgNoAlt"), 3), fmt(r.get("noName"), 3), len(r.get("tapSmall") or []), fmt(r.get("tapSmall"), 5),
+                    fmt(r.get("imgNoAlt"), 3), fmt(r.get("noName"), 3), len(r.get("tapSmall") or []), fmt(r.get("tapSmall"), 5), json.dumps(r.get("overflowDetails") or [], ensure_ascii=False),
                     json.dumps(r.get("axe") or [], ensure_ascii=False), fmt(r.get("focusOrder"), 10), r.get("error", "")])
 (OUT / "manifest.json").write_text(json.dumps(rows, ensure_ascii=False, indent=1), encoding="utf-8")
+(OUT / "overflow-diagnostics.json").write_text(json.dumps([{"file": r.get("files", []), "section": r.get("section"), "theme": r.get("theme"), "size": r.get("size"), "role": r.get("role"), "env": r.get("env"), "url": r.get("url"), "overflow": r.get("overflow", []), "elements": r.get("overflowDetails", [])} for r in rows if r.get("overflowDetails")], ensure_ascii=False, indent=2), encoding="utf-8")
 
 groups = {"критично": [], "важно": [], "мелочь": []}
 for r in rows:

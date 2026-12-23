@@ -12,12 +12,14 @@ export const DropdownMenuRadioGroup = DropdownMenuPrimitive.RadioGroup;
 export const DropdownMenuContent = React.forwardRef<HTMLDivElement, React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.Content>>(function DropdownMenuContent({ className, sideOffset = 6, ...props }, ref) {
   return (
     <DropdownMenuPrimitive.Portal>
-      <DropdownMenuPrimitive.Content
-        ref={ref}
-        sideOffset={sideOffset}
-        className={cn("z-[var(--z-popover)] min-w-44 rounded-card border border-border bg-popover p-1 text-foreground", className)}
-        {...props}
-      />
+      <div role="region" aria-label="Выпадающее меню">
+        <DropdownMenuPrimitive.Content
+          ref={ref}
+          sideOffset={sideOffset}
+          className={cn("z-[var(--z-popover)] min-w-44 rounded-card border border-border bg-popover p-1 text-foreground", className)}
+          {...props}
+        />
+      </div>
     </DropdownMenuPrimitive.Portal>
   );
 });

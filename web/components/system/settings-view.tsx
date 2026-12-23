@@ -173,7 +173,7 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }) {
 function SettingsSection({ title, danger = false, children }: { title: string; danger?: boolean; children: ReactNode }) {
   return (
     <section className={cn("min-w-0 space-y-3.5 border-t border-border pt-6 first:border-t-0 first:pt-0", danger && "border-destructive/40")}>
-      <h2 className={cn("text-sm font-semibold", danger && "text-destructive")}>{title}</h2>
+      <h2 className={cn("text-sm font-semibold", danger && "text-critical-text")}>{title}</h2>
       {children}
     </section>
   );

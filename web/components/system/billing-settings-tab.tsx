@@ -117,7 +117,7 @@ export function BillingSettingsTab() {
       <YookassaSection paymentsQ={paymentsQ.data ?? { configured: false, enabled: false, provider: null, shopId: "", secretKeyMask: "", webhookPath: "", lastError: null }} />
 
       {feedback ? <p role="status" aria-live="polite" className="text-[12.5px]" data-testid="billing-feedback">{feedback}</p> : null}
-      {error ? <p role="alert" aria-live="polite" className="text-[12.5px] text-critical" data-testid="billing-error">{error}</p> : null}
+      {error ? <p role="alert" aria-live="polite" className="text-[12.5px] font-medium text-critical-text" data-testid="billing-error">{error}</p> : null}
 
       <div className="space-y-2 rounded-sm border border-border p-3" data-testid="billing-requisites">
         <p className="text-[13px] font-medium">Реквизиты для оплаты</p>
@@ -180,7 +180,7 @@ export function BillingSettingsTab() {
         <p className="text-[13px] font-medium">Счета ({invoices.length})</p>
         {/* R5, пункт 1.3: ссылки оплаты теперь по токену счёта (256 бит); прежние ссылки вида
             /pay/INV-… клиенту больше не открываются — продавцу нужно отправить новую ссылку. */}
-        <p className="text-[12.5px] text-critical" role="note" data-testid="billing-old-links-warning">
+        <p className="text-[12.5px] font-medium text-critical-text" role="note" data-testid="billing-old-links-warning">
           Ссылки оплаты, отправленные клиентам до обновления (вида /pay/INV-…), больше не работают: страница оплаты
           теперь открывается только по защищённому токену счёта. Откройте QR нужного счёта и отправьте клиенту новую ссылку.
         </p>
@@ -222,7 +222,7 @@ export function BillingSettingsTab() {
             <img src={`/api/billing/invoices/${encodeURIComponent(qrFor.id)}/qr`} alt={`QR-код счёта ${qrFor.number}`} className="mx-auto h-56 w-56" data-testid="billing-qr-img" />
             <p className="text-xs text-muted-foreground">Клиент сканирует QR — откроется страница оплаты с реквизитами и кнопкой «Я оплатил».</p>
             <div className="flex items-center gap-2">
-              <code className="min-w-0 flex-1 overflow-x-auto rounded-sm bg-card px-2 py-1.5 text-xs" data-testid="billing-qr-link">{payUrl(qrFor)}</code>
+              <code tabIndex={0} aria-label="Ссылка на оплату счёта" className="min-w-0 flex-1 overflow-x-auto rounded-sm bg-card px-2 py-1.5 text-xs" data-testid="billing-qr-link">{payUrl(qrFor)}</code>
               <Button
                 variant="secondary"
                 size="sm"

@@ -124,7 +124,7 @@ export function CreateTaskDialog({
             </div>
           </div>
           {error ? (
-            <p role="alert" aria-live="polite" className="text-[13px] text-destructive" data-testid="tasks-new-error">
+            <p role="alert" aria-live="polite" className="text-[13px] font-medium text-critical-text" data-testid="tasks-new-error">
               {error}
             </p>
           ) : null}

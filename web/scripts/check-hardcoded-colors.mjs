@@ -61,8 +61,11 @@ for (const d of DIRS) {
     lines.forEach((line, i) => {
       const code = line.replace(/\/\/.*$/, "").replace(/\/\*.*?\*\//g, "");
       for (const [re, what] of RULES) if (re.test(code)) bad.push(`${path.relative(ROOT, file)}:${i + 1}  ${what}: ${line.trim().slice(0, 100)}`);
+      // Ссылки на CSS custom properties внутри arbitrary values не являются Tailwind-классами.
+      // Иначе имя переменной, например --text-card-title, ошибочно распознаётся как text-card-title.
+      const classScan = code.replace(/var\(\s*--[^)]*\)/g, "");
       // классы без токена в @theme inline (палитра обнулена — цвет не сгенерируется)
-      for (const m of code.matchAll(CLASS_RE)) {
+      for (const m of classScan.matchAll(CLASS_RE)) {
         if (unknownColorClass(m[0])) bad.push(`${path.relative(ROOT, file)}:${i + 1}  нет токена --color-*: ${line.trim().slice(0, 100)}`);
       }
     });

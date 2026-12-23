@@ -81,7 +81,7 @@ export function AuthGateScreen({ mode }: { mode: Exclude<AuthGateMode, "open" | 
   };
 
   return (
-    <div className="flex min-h-dvh items-center justify-center bg-background p-4" data-testid="auth-gate">
+    <main className="flex min-h-dvh items-center justify-center bg-background p-4" data-testid="auth-gate">
       <Card className="w-full max-w-sm">
         <CardContent className="space-y-3 p-5">
           <h1 className="text-lg font-semibold">{mode === "pin" ? "Вход по PIN" : "Приложение закрыто"}</h1>
@@ -141,7 +141,7 @@ export function AuthGateScreen({ mode }: { mode: Exclude<AuthGateMode, "open" | 
             </>
           )}
           {error ? (
-            <p role="alert" className="text-[13px] text-critical" data-testid="auth-error">
+            <p role="alert" className="text-[13px] font-medium text-critical-text" data-testid="auth-error">
               {error.message}
             </p>
           ) : null}
@@ -155,7 +155,7 @@ export function AuthGateScreen({ mode }: { mode: Exclude<AuthGateMode, "open" | 
           </Button>
         </CardContent>
       </Card>
-    </div>
+    </main>
   );
 }
 
@@ -202,7 +202,7 @@ function SetupGateScreen() {
     );
 
   return (
-    <div className="flex min-h-dvh items-center justify-center bg-background p-4" data-testid="auth-gate">
+    <main className="flex min-h-dvh items-center justify-center bg-background p-4" data-testid="auth-gate">
       <Card className="w-full max-w-sm">
         <CardContent className="space-y-3 p-5">
           <h1 className="text-lg font-semibold">Первоначальная настройка</h1>
@@ -254,7 +254,7 @@ function SetupGateScreen() {
             />
           ) : null}
           {error ? (
-            <p role="alert" className="text-[13px] text-critical" data-testid="setup-error">
+            <p role="alert" className="text-[13px] font-medium text-critical-text" data-testid="setup-error">
               {error.message}
             </p>
           ) : null}
@@ -268,6 +268,6 @@ function SetupGateScreen() {
           </Button>
         </CardContent>
       </Card>
-    </div>
+    </main>
   );
 }

@@ -74,7 +74,7 @@ export function SidebarBottom({ collapsed = false, onNavigate }: { collapsed?: b
           triggerClassName={cn("flex w-full items-center gap-2.5", collapsed && "justify-center")}
         >
           <span
-            className="flex size-8 shrink-0 items-center justify-center rounded-[8px] bg-accent-soft text-xs font-semibold text-primary"
+            className="flex size-8 shrink-0 items-center justify-center rounded-[8px] bg-accent-soft text-xs font-semibold text-foreground"
             aria-hidden
             data-testid="nav-avatar"
           >

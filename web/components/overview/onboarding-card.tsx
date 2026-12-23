@@ -52,9 +52,9 @@ export function OnboardingCard() {
     <div className="rounded-card bg-muted px-5 py-4" data-testid="onboarding">
       <div className="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-3 sm:flex-nowrap">
         <div className="min-w-0 flex-1">
-          {/* Заголовок одной строкой (правка приёмки): длинное название шага усекается,
-              а не переносится на вторую строку. */}
-          <p className="truncate font-heading text-xl font-medium" data-testid="onboarding-next">
+          {/* На узких экранах переносим заголовок, чтобы название следующего шага
+              оставалось полностью читаемым; широкая компоновка остаётся компактной. */}
+          <p className="whitespace-normal break-words font-heading text-lg font-medium sm:text-xl" data-testid="onboarding-next">
             Следующий шаг настройки: {next.name}
           </p>
           <p className="mt-0.5 text-[13px] text-muted-foreground" data-testid="onboarding-progress">
