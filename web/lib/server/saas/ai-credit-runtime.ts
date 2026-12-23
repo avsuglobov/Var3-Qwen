@@ -122,7 +122,7 @@ export interface ReserveAiUsageInput {
   reservationTtlSeconds: number;
 }
 /** Persist the operation before provider work; a null estimate records no reserved credits. */
-export async function reserveAiUsage(input: ReserveAiUsageInput): Promise<{ reservationId: string | null; reservedCredits: number | null }> {
+export async function reserveAiUsage(input: ReserveAiUsageInput): Promise<{ reservationId: string; reservedCredits: number | null }> {
   const tenantId = text(input.tenantId, "tenantId");
   const userId = text(input.userId, "userId");
   const category = text(input.category, "category", 80);
@@ -299,7 +299,7 @@ export async function settleAiUsage(input: SettleAiUsageInput): Promise<{ consum
         `INSERT INTO saas_ai_credit_ledger
          (id, tenant_id, lot_id, reservation_id, user_id, category, operation_id, entry_type, delta_credits, idempotency_key, metadata)
          VALUES ($1, $2, $3, $4, $5, $6, $7, 'consume', $8, $9, '{}'::jsonb)`,
-        [randomUUID(), tenantId, lot.id, row?.id ?? null, userId, category, operationId, -take, `${idempotencyKey}:${lot.id}`]
+        [randomUUID(), tenantId, lot.id, row.id, userId, category, operationId, -take, `${idempotencyKey}:${lot.id}`]
       );
       remaining -= take;
     }
