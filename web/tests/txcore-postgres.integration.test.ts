@@ -347,6 +347,16 @@ const KEY_ID = "tac-202612-test-1";
       expect(foreignTenantFence.rows[0].count).toBe(0);
       expect(workspaceFence.rows[0].count).toBe(1);
       expect(foreignWorkspaceFence.rows[0].count).toBe(0);
+      const tenantFenceWrite = await client.query(
+        "UPDATE app.tenant_control SET generation=generation+1 WHERE tenant_id=$1",
+        [tenantId]
+      );
+      const workspaceFenceWrite = await client.query(
+        "UPDATE app.workspace_control SET generation=generation+1 WHERE workspace_id=$1",
+        [workspaceId]
+      );
+      expect(tenantFenceWrite.rowCount).toBe(0);
+      expect(workspaceFenceWrite.rowCount).toBe(0);
       const foreign = await client.query(
         "SELECT count(*)::int AS count FROM app.transactional_outbox WHERE tenant_id=$1",
         [foreignTenantId]
