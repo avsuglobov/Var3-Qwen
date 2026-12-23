@@ -800,14 +800,14 @@ export async function migratePostgres(pool: Pool): Promise<void> {
       WHERE usage_unit = 'tokens' AND usage_amount = 0 AND total_tokens > 0;
     DO $w4_ai_usage_constraints$
     BEGIN
-      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'saas_ai_provider_usage_unit_check') THEN
+      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'saas_ai_provider_usage_unit_check' AND conrelid = 'saas_ai_provider_usage'::regclass) THEN
         ALTER TABLE saas_ai_provider_usage ADD CONSTRAINT saas_ai_provider_usage_unit_check
           CHECK (usage_unit IN ('tokens', 'characters', 'requests'));
       END IF;
-      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'saas_ai_provider_usage_amount_check') THEN
+      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'saas_ai_provider_usage_amount_check' AND conrelid = 'saas_ai_provider_usage'::regclass) THEN
         ALTER TABLE saas_ai_provider_usage ADD CONSTRAINT saas_ai_provider_usage_amount_check CHECK (usage_amount >= 0);
       END IF;
-      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'saas_ai_provider_usage_outcome_check') THEN
+      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'saas_ai_provider_usage_outcome_check' AND conrelid = 'saas_ai_provider_usage'::regclass) THEN
         ALTER TABLE saas_ai_provider_usage ADD CONSTRAINT saas_ai_provider_usage_outcome_check
           CHECK (outcome IN ('confirmed', 'unknown'));
       END IF;
