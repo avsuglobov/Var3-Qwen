@@ -130,3 +130,26 @@ flowchart TD
 ## Дополнение к W-3.1 — 2026-12-22 15:18 UTC
 
 После обновления до HEAD `b7a5938dce8c5d2c6a2b1ff18b8d4310148bbac8` ранее отмеченный PG runtime BLOCKED снят только для ограниченной W-3.1 suite: 8/8 тестов на PG16 и 8/8 на PG17 прошли. PR #123 остаётся Draft. Не закрыты owner-approved OAD-01 mapping, полный набор request-surface isolation/authorization, проверка альтернативных auth paths, атомарное provisioning, rollback/migration rehearsal и operational acceptance.
+
+## Исправление статуса — 2026-12-23
+
+PR #123 W-3.1 **merged** и больше не относится к текущим незавершённым PR. Его реализация и CI evidence описаны в документе 22.
+
+### Единственная открытая ветка разработки: W-4 / PR #127
+- Ветка: `saas/w4-product-foundation`.
+- HEAD: `51502aac2ab541d8d9f42b04ea1a25584f87d319`.
+- PR: open / Draft; base main.
+- Compare: 267 ahead / 85 behind; diverged.
+- Проверки на момент текущей сверки: queued; UI audit skipped.
+- Объём по PR description: atomic Tenant-scoped Workspace provisioning; fail-closed plan entitlements; subscription lifecycle and billing/AI usage contracts; TAC/TX-1/TX-2; PostgreSQL PG16/PG17 acceptance; read-only owner data preflight.
+- Не включены staging/production DDL, credentials, migration/cutover, live payments или critical OFQ-1 execution.
+
+### Закрытые без merge
+PR #122 (saas/product-foundation), #119 (UI integration), #120 (UI audit harness) закрыты без merge. Они не являются действующими потоками и не должны отображаться как Draft/open.
+
+### Остающиеся контрольные вопросы
+- Owner-approved Workspace→Tenant mapping и legacy data review.
+- W-4 CI и PostgreSQL acceptance на окончательном HEAD.
+- Разрыв между merged W-3.1 schema и runtime activation/provisioning до W-4 acceptance.
+- Staging/production operational readiness.
+- Отдельная тарифная матрица и коммерческие решения.
