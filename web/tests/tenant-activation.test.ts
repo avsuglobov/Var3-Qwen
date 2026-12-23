@@ -48,7 +48,10 @@ describe("Platform Operator Tenant activation", () => {
     expect(query.mock.calls[4][0]).toContain("version = version + 1");
     expect(query.mock.calls[4][1]).toEqual(["tenant-1", "2"]);
     expect(query.mock.calls[5][0]).toContain("tenant.activated");
+    expect(query.mock.calls[5][0]).toContain("$5::text");
     expect(query.mock.calls[5][1][1]).toBe("operator-1");
+    expect(query.mock.calls[5][1][2]).toBe("tenant-1");
+    expect(query.mock.calls[5][1][4]).toBe("tenant-1");
   });
 
   it("denies an actor without an active independent Platform Operator grant", async () => {
