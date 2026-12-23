@@ -55,3 +55,13 @@
 - Owner-doc refresh commit [264af713](https://github.com/avsuglobov/Var3-Qwen/commit/264af7138f33b9caa3c914ad4825505cbc55c1fc) содержит только 14 аналитических файлов `docs/owner/`; application code, tests, workflows и infrastructure не менялись.
 - Main CI [#51097749919](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51097749919) — success: 96 test files, 1 242/1 242 tests, typecheck/lint/check:colors/eval:ai dry-run/production build и e2e security R4/R4b/R5 PASS.
 - Предупреждение Vitest о ESM syntax в `vitest.config.ts` осталось non-blocking; job завершился success.
+
+## 2026-12-23 — исправление GitHub-статуса после merge PR #123…#128
+
+- Исправлено прежнее утверждение, что PR #123 остаётся Draft: GitHub подтверждает merge PR #123 в main, SHA `f3fb58b90bc5a513e9cfc896a6511fcfeb835f51`.
+- W-3.1 принят в main в пределах merged implementation и проверок финального HEAD: 1,306 tests; PG16 11/11 и PG17 11/11; UI audit skipped.
+- PR #124 merged UI mobile touch polish (`a16b573fa54942d387df4723622cce32c74b9a39`), PR #125 merged docs-only audit publication, PR #126 merged dependency update, PR #128 merged docs-only Block A audit publication.
+- PR #127 W-4 — единственный открытый Draft; HEAD `51502aac2ab541d8d9f42b04ea1a25584f87d319`, checks queued, compare main: 267 ahead / 85 behind.
+- Текущий main HEAD на момент документального обновления: `d2580c7e8571705529320790cddd51af0bb97d23`.
+- GitHub branch search вернул активные refs `main` и `saas/w4-product-foundation`; старый список 34 веток сохранён как исторический снимок.
+- Добавлено архитектурное решение OAD-TCP-01 о Trial eligibility / abuse protection; это спецификация, не реализация.
