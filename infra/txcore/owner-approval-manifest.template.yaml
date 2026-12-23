@@ -1,0 +1,50 @@
+# TEMPLATE ONLY. Contains no approved mapping and authorizes no execution.
+manifest_version: "1.0.0-template"
+package_contract: "UNDECIDED — see W4_TC0201_0205_SPEC_RECONCILIATION.md"
+target_branch: "saas/w4-product-foundation"
+environment_scope: "TEMPLATE_ONLY_NO_ENV_EXECUTION"
+
+governance_rules:
+  require_explicit_owner_signoff: true
+  allow_email_based_auto_merge: false
+  allow_uuid_match_as_identity_proof: false
+  allow_default_workspace_auto_approval: false
+  enforce_rls_and_generation_fencing: true
+  shared_environment_execution_authorized: false
+
+owner_decisions:
+  canonical_tc0201_0205_contract:
+    status: "PENDING_OWNER_DECISION"
+    selected_option: null
+    approved_by: null
+    approved_at: null
+    decision_ref: null
+  w3_to_tc_identity_bridge:
+    status: "PENDING_OWNER_APPROVAL"
+    approved_by: null
+    approved_at: null
+    decision_ref: null
+  role_crosswalk:
+    status: "PENDING_OWNER_APPROVAL"
+    approved_by: null
+    approved_at: null
+    decision_ref: null
+  tc_w4_001_shared_environment_migration:
+    status: "NOT_AUTHORIZED"
+    approved_by: null
+    approved_at: null
+    change_ticket: null
+    backup_evidence_ref: null
+    rollback_approval_ref: null
+  tm_saas_route_canary:
+    status: "NOT_AUTHORIZED"
+    approved_by: null
+    approved_at: null
+    route_allowlist_ref: null
+    test_tenant_ref: null
+    runtime_secret_provisioning_ref: null
+
+mapping_approval_registry: []
+# Add real mappings only after sanitized source evidence and explicit approval.
+# Required: mapping_id, source_ref, target_ref, decision, approved_by,
+# approved_at, evidence_ref, approval_ref, contract_version.
