@@ -28,6 +28,13 @@ function commercialStore(): TransactionalStore {
   }
   return candidate as TransactionalStore;
 }
+async function readyCommercialStore(): Promise<TransactionalStore> {
+  const store = commercialStore();
+  const driver = getServerStore().driver as typeof getServerStore extends never ? never : typeof getServerStore extends () => infer S ? S : never;
+  const readiness = driver as unknown as { whenReady?: () => Promise<void> };
+  if (typeof readiness.whenReady === "function") await readiness.whenReady();
+  return store;
+}
 function requiredText(value: string, field: string, max = 200): string {
   const normalized = value.trim();
   if (!normalized || normalized.length > max) throw new Error(`Invalid ${field}`);
@@ -112,7 +119,7 @@ export async function createPlanDraft(input: PlanDraftInput): Promise<{ planId: 
   parseEntitlements(entitlements);
   const planId = randomUUID();
   const planVersionId = randomUUID();
-  await commercialStore().transaction(async (client) => {
+  await (await readyCommercialStore()).transaction(async (client) => {
     await requirePlatformOperator(client, actorUserId);
     await client.query("INSERT INTO saas_plan_catalog (id, code, name) VALUES ($1, $2, $3)", [planId, code, name]);
     await client.query(
@@ -167,7 +174,7 @@ export async function updatePlanDraft(input: {
   if (input.amountMinor != null && (!Number.isSafeInteger(input.amountMinor) || input.amountMinor < 0)) throw new Error("Invalid amountMinor");
   if (input.billingInterval != null && !["month", "year"].includes(input.billingInterval)) throw new Error("Invalid billing interval");
   const entitlements = input.entitlements === undefined ? undefined : parseEntitlements(input.entitlements);
-  await commercialStore().transaction(async (client) => {
+  await (await readyCommercialStore()).transaction(async (client) => {
     await requirePlatformOperator(client, actorUserId);
     const locked = await client.query("SELECT status FROM saas_plan_versions WHERE id = $1 FOR UPDATE", [planVersionId]);
     if (!locked.rows.length) throw new Error("Plan version not found");
@@ -200,7 +207,7 @@ export async function publishPlanVersion(input: {
   const approvedAt = new Date(input.approval.approvedAt);
   if (approvedBy === actorUserId) throw new Error("Plan publisher and commercial owner approver must be distinct");
   if (!Number.isFinite(approvedAt.getTime()) || approvedAt.getTime() > Date.now()) throw new Error("Invalid owner approval timestamp");
-  await commercialStore().transaction(async (client) => {
+  await (await readyCommercialStore()).transaction(async (client) => {
     await requirePlatformOperator(client, actorUserId);
     const selected = await client.query(
       `SELECT currency, amount_minor, billing_interval, entitlements, status
@@ -239,7 +246,7 @@ export async function retirePlanVersion(input: {
   const actorUserId = requiredText(input.actorUserId, "actorUserId");
   const planVersionId = requiredText(input.planVersionId, "planVersionId");
   const reasonReference = requiredText(input.reasonReference, "reasonReference");
-  await commercialStore().transaction(async (client) => {
+  await (await readyCommercialStore()).transaction(async (client) => {
     await requirePlatformOperator(client, actorUserId);
     const retired = await client.query(
       `UPDATE saas_plan_versions SET status = 'retired', retired_at = now(), updated_at = now()
@@ -312,7 +319,7 @@ export async function activateTenantSubscription(input: {
   const approvedAt = new Date(input.approval.approvedAt);
   if (approvedBy === actorUserId) throw new Error("Subscription publisher and commercial owner approver must be distinct");
   if (!Number.isFinite(approvedAt.getTime()) || approvedAt.getTime() > Date.now()) throw new Error("Invalid owner approval timestamp");
-  await commercialStore().transaction(async (client) => {
+  await (await readyCommercialStore()).transaction(async (client) => {
     await requirePlatformOperator(client, actorUserId);
     const result = await client.query(
       `UPDATE saas_tenant_subscriptions s
@@ -342,7 +349,7 @@ export async function cancelTenantSubscription(input: {
   const actorUserId = requiredText(input.actorUserId, "actorUserId");
   const subscriptionId = requiredText(input.subscriptionId, "subscriptionId");
   const reasonReference = requiredText(input.reasonReference, "reasonReference");
-  await commercialStore().transaction(async (client) => {
+  await (await readyCommercialStore()).transaction(async (client) => {
     await requirePlatformOperator(client, actorUserId);
     const result = await client.query(
       `UPDATE saas_tenant_subscriptions SET status = 'cancelled', updated_at = now()
@@ -364,7 +371,7 @@ export async function evaluateTenantEntitlement(input: {
   now?: Date;
 }): Promise<EntitlementDecision> {
   const tenantId = requiredText(input.tenantId, "tenantId");
-  const store = commercialStore();
+  const store = await readyCommercialStore();
   const result = await store.query(
     `SELECT s.tenant_id, s.plan_version_id, s.status AS subscription_status,
             s.period_start, s.period_end, p.id AS version_id, p.plan_id,
