@@ -54,11 +54,11 @@ The W-4 workflow runs `saas-commercial-runtime-postgres.integration.test.ts` aga
 
 ## W-4.10 — Independent one-time commercial owner approval evidence
 
-Publication and manual subscription activation no longer accept caller-supplied approver names, timestamps or references as proof. They require a persisted record in `saas_commercial_owner_approvals`, bound to an exact action, target and SHA-256 digest of canonical JSON commercial terms.
+Publication and manual subscription activation no longer accept caller-supplied approver names, timestamps or references as proof. They require a persisted record in `saas_commercial_owner_approvals`, bound to an exact action, target, immutable JSONB terms snapshot and SHA-256 digest of canonical JSON commercial terms.
 
 The issuance CLI requires an active Platform Operator grant for the issuer, distinct owner and issuer identities, an identity-evidence reference, terms file, expiry, exact database name and explicit confirmation. The owner identity and approval remain an out-of-band human control: the deployment owner must verify the human approval and preserve its evidence before issuing a record. The CLI records this evidence; it does not authenticate a human owner itself.
 
-The runtime recomputes the digest from locked database rows and consumes the matching evidence in the same transaction as publication or activation. Evidence is retained, immutable and one-time; only `issued -> consumed` or `issued -> revoked` transitions are permitted. Wrong target, changed terms, expired, revoked, consumed or self-approved records fail closed. Database triggers independently require matching consumed evidence for the published/active state.
+The runtime recomputes the digest from locked database rows and consumes the matching evidence in the same transaction as publication or activation. Evidence is retained, immutable and one-time; only `issued -> consumed` or `issued -> revoked` transitions are permitted. Wrong target, changed terms, expired, revoked, consumed or self-approved records fail closed. Database triggers independently require matching consumed evidence and compare the immutable terms snapshot with the actual plan/subscription row before permitting the published/active state.
 
 Canonical terms file:
 ```json

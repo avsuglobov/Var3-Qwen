@@ -48,9 +48,9 @@ async function main(){
     const grant=await client.query("SELECT user_id FROM saas_platform_operator_grants WHERE user_id=$1 AND status='active' FOR SHARE",[issuedBy]);
     if(!grant.rows.length)throw new Error("Active Platform Operator grant required for evidence issuer");
     const inserted=await client.query(`INSERT INTO saas_commercial_owner_approvals
-      (id,action_type,target_id,terms_sha256,approval_ref,approved_by,identity_evidence_ref,approved_at,issued_by,expires_at)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id,issued_at,expires_at`,
-      [id,terms.actionType,terms.targetId,digest,approvalRef,approvedBy,identityEvidenceRef,approvedAt.toISOString(),issuedBy,expiresAt.toISOString()]);
+      (id,action_type,target_id,terms_sha256,terms_snapshot,approval_ref,approved_by,identity_evidence_ref,approved_at,issued_by,expires_at)
+      VALUES ($1,$2,$3,$4,$5::jsonb,$6,$7,$8,$9,$10,$11) RETURNING id,issued_at,expires_at`,
+      [id,terms.actionType,terms.targetId,digest,JSON.stringify(terms.terms),approvalRef,approvedBy,identityEvidenceRef,approvedAt.toISOString(),issuedBy,expiresAt.toISOString()]);
     await client.query(`INSERT INTO saas_control_plane_audit
       (id,actor_user_id,tenant_id,workspace_id,action,target_type,target_id,outcome,metadata)
       VALUES ($1,$2,NULL,NULL,'saas.commercial_owner_approval.issued','commercial_owner_approval',$3,'success',$4::jsonb)`,

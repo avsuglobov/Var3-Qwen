@@ -28,10 +28,10 @@ async function issueApproval(input: {
   })).digest("hex");
   await input.pool.query(
     `INSERT INTO saas_commercial_owner_approvals
-       (id, action_type, target_id, terms_sha256, approval_ref, approved_by, identity_evidence_ref,
+       (id, action_type, target_id, terms_sha256, terms_snapshot, approval_ref, approved_by, identity_evidence_ref,
         approved_at, issued_by, expires_at)
-     VALUES ($1, $2, $3, $4, $5, $6, 'synthetic-owner-identity-evidence', now(), $7, now() + interval '1 day')`,
-    [id, input.actionType, input.targetId, digest, input.approvalRef, input.approvedBy, input.issuedBy]
+     VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, 'synthetic-owner-identity-evidence', now(), $8, now() + interval '1 day')`,
+    [id, input.actionType, input.targetId, digest, JSON.stringify(input.terms), input.approvalRef, input.approvedBy, input.issuedBy]
   );
   return id;
 }
@@ -314,9 +314,9 @@ describe.skipIf(!enabled)("W-4.9 plan catalog and subscription runtime — live 
   it("denies owner-approval evidence issuance without an active Platform Operator grant", async () => {
     await expect(pool.query(
       `INSERT INTO saas_commercial_owner_approvals
-         (id, action_type, target_id, terms_sha256, approval_ref, approved_by, identity_evidence_ref,
+         (id, action_type, target_id, terms_sha256, terms_snapshot, approval_ref, approved_by, identity_evidence_ref,
           approved_at, issued_by, expires_at)
-       VALUES ($1, 'plan.publish', $2, repeat('a', 64), $3, $4, 'unverified', now(), $5, now() + interval '1 hour')`,
+       VALUES ($1, 'plan.publish', $2, repeat('a', 64), '{}'::jsonb, $3, $4, 'unverified', now(), $5, now() + interval '1 hour')`,
       [randomUUID(), randomUUID(), "no-grant-" + randomUUID(), "owner-" + randomUUID(), "ungranted-issuer-" + randomUUID()]
     )).rejects.toMatchObject({ code: "42501" });
   });
