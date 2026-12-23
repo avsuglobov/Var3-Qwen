@@ -26,7 +26,10 @@ export function issueTacAssertion(context: VerifiedTacContext, keyId: string, tt
   const claims: TacClaims = {
     keyId,
     nonce: createTacNonce(),
-    until: new Date(Math.floor(now.getTime() / 1000 + ttlSeconds) * 1000),
+    // Leave a small clock-skew margin between the Node issuer and PostgreSQL now().
+    // The database enforces max_ttl_seconds against its own clock; flooring alone
+    // can exceed that bound when the DB clock is fractionally behind the app clock.
+    until: new Date(Math.floor((now.getTime() + ttlSeconds * 1000 - 5000) / 1000) * 1000),
     actorId: context.actorId,
     tenantId: context.tenantId,
     workspaceId: context.workspaceId,
