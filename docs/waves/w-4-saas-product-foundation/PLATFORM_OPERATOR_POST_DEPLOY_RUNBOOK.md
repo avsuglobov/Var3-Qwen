@@ -36,6 +36,7 @@ node scripts/grant-platform-operator.mjs \
   --approved-by '[approver user id]' \
   --executed-by '[executor user id]' \
   --approval-ref '[immutable approval ticket or decision reference]' \
+  --identity-evidence-ref '[protected reference proving all three account identities/statuses]' \
   --reason '[short business justification]' \
   --expected-database '[exact current_database() name]' \
   --confirm-production
