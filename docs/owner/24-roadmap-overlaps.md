@@ -131,7 +131,7 @@ flowchart TD
   MAIN["main d15d4d1"]
   P121["PR #121 merged"]
   P122["PR #122 Draft · SaaS foundation"]
-  P123["PR #123 Draft · W-3.1"]
+  P123["PR #123 merged · W-3.1"]
   P119["PR #119 Draft · UI integration"]
   P120["PR #120 Draft · audit harness"]
   P124["PR #124 Draft · mobile polish"]
