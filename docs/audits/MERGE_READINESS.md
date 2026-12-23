@@ -12,7 +12,7 @@
 | `ui/mobile-touch-polish` (PR #124, draft) | **READY WITH CONDITIONS** | актуален main; 9 файлов; условие — мобильные e2e/вьюпорт-проверки (в run-001 NOT RUN) |
 | `security/ofq1-f08-repeatable-read` | **READY WITH CONDITIONS** | 2 файла (infra/txcore + тест); условие — прогон txcore-тестов с живой PostgreSQL (в run-001 BLOCKED) |
 | `saas/product-foundation` (PR #122) | **READY WITH CONDITIONS** | tenant-контракт корректен и закрывает статическую часть AUDIT-006; конфликтов файлов нет; тесты включены. Условия: (1) runtime-цикл изоляции (скрипт run-001) на ветке; (2) решение владельца о базе (PR base=architecture-ветка, но она уже в main — перебазировать PR на main); (3) миграционный план для существующих сессий (tenantId в ALS) |
-| `saas/w3-1-tenant-control-plane` (PR #123) | **NOT READY** | 128 файлов / 95 фиксаций, main ушёл на 20 коммитов; runtime-верификация не выполнялась; конфликт с эволюцией auth/api-keys/secrets в main не оценён. Условия перехода в READY: rebase на текущий main + полный runtime-аудит изоляции + авторизация tenant-resolver во всех 98 маршрутах |
+| `saas/w3-1-tenant-control-plane` (PR #123, historical) | **MERGED** (see current reconciliation below) | 128 файлов / 95 фиксаций, main ушёл на 20 коммитов; runtime-верификация не выполнялась; конфликт с эволюцией auth/api-keys/secrets в main не оценён. Условия перехода в READY: rebase на текущий main + полный runtime-аудит изоляции + авторизация tenant-resolver во всех 98 маршрутах |
 | `audit/transactional-core-v1.3` | **READY WITH CONDITIONS** | только документация/артефакты аудита; условие — решение владельца о публикации (v1.5.1 новее) |
 | `audit/transactional-core-v1.4` | **READY WITH CONDITIONS** | как выше; предпочтительна консолидация в v1.5.1 |
 | `audit/transactional-core-v1.5` | **BLOCKED** | несвязанная git-история (orphan root) — слияние обычным merge невозможно; требуется решение: rebase-перенос или импорт файлов |
@@ -50,3 +50,16 @@
 6. PR #122: перебазировать на main, runtime-изоляция, merge; затем PR #123 после его rebase.
 7. txcore/security/ofq1 — прогнать на живой PostgreSQL, merge.
 8. Docs-публикации (audit/transactional-core-*, audit/block-a, docs/*) — консолидированная публикация одним решением владельца.
+
+## Current merge-state reconciliation — 2026-12-23
+
+Run-001 merge-readiness является историческим вердиктом для snapshot 2026-12-22. Фактические последующие GitHub outcomes:
+- PR #123 W-3.1 — **MERGED** в main (`f3fb58b`); прежний NOT READY больше не является текущим статусом PR. Это не отменяет открытые эксплуатационные/owner-mapping gaps.
+- PR #124 mobile touch polish — **MERGED** (`a16b573`).
+- PR #125 runtime audit publication — **MERGED docs-only** (`4bc84e9`); findings не исправлены самим фактом публикации.
+- PR #126 parse5/jsdom — **MERGED** (`60ac907`).
+- PR #128 Block A audit publication — **MERGED docs-only** (`6ed3394`).
+- PR #119/#120/#122 — закрыты без merge.
+- PR #127 W-4 — единственный открытый Draft; 267 ahead / 85 behind main, checks queued; текущая merge readiness не подтверждена.
+
+Эти исходы заменяют текущую трактовку статусов соответствующих PR, но не переписывают исторические результаты run-001.
