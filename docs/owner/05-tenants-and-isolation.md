@@ -15,3 +15,11 @@
 Проверять доступ между двумя тестовыми клиентами через интерфейс, API, поиск, файлы, фоновые задачи, логи и AI-контекст. Отдельно проверять попытки подмены идентификаторов.
 
 **Статус:** наличие workspace-контекста было обнаружено в ранее просмотренном коде; полноценная изоляция должна подтверждаться актуальными тестами.
+
+## Актуализация Tenant Control Plane — 2026-12-23
+
+PR #123 W-3.1 merged в main (`f3fb58b`). Tenant resolver/context, memberships, role checks, control-plane operations и route guard integration теперь входят в основную ветку. Финальная CI evidence: 1,306 tests; PostgreSQL suite 11/11 на PG16 и 11/11 на PG17.
+
+Ограничения сохраняются: analyzer read-only; реальная карта Workspace→Tenant требует owner approval; PR #123 оставляет создание Workspace fail-closed 409 до atomic provisioning из W-4. PR #127 с таким provisioning остаётся Draft и не принят.
+
+Защита повторного Trial описана отдельно в [OAD-TCP-01](../architecture/tenant-control-plane/OAD-TCP-01-TRIAL-ELIGIBILITY-AND-ABUSE-PROTECTION.md); не смешивать Tenant identity/control-plane базу с уже реализованным anti-abuse runtime.
