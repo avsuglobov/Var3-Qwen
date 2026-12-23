@@ -56,7 +56,7 @@ flowchart TB
 
 - После PR #121 новых code-bearing merges в main не обнаружено; 14 коммитов от `16d9470` до `1cb3322` меняют только `docs/owner/`.
 - PR #125 содержит audit reports и evidence в отдельной ветке, но открыт и не слит; его findings не являются исправлениями.
-- PR #123 и #122 не слиты. PR #123 на HEAD `4a7511f0415f` имеет 1 295/1 295 тестов PASS и содержит Tenant resolver/control-plane code, но без owner-approved mapping, полного live-PG Tenant runtime acceptance и cutover это не принято. 18/18 Workspace тестов run-001 также не доказывают Tenant isolation на PostgreSQL.
+- Историческое состояние до 2026-12-23: PR #123 ещё не был слит. Впоследствии PR #123 merged; PR #122 закрыт без merge. Owner-approved mapping и cutover остаются отдельными ограничениями.
 - PR #124 и UI-аудит run #51073233102 не приняты: check-run success не отменяет внутренние P1b/P5 FAIL.
 
 ## 6. Правило признания результата принятым
@@ -72,12 +72,12 @@ flowchart TB
 
 ## Дополнение к приёмке — 2026-12-22
 
-Текущий main HEAD `1cb332246507862bf211b7aee2ac3af96dfcc19a` не содержит новых code-bearing изменений после PR #121. Все результаты PR #123, включая 1 295 успешных тестов и реализацию Tenant resolver/control-plane, остаются в Draft-ветке. Их нельзя переносить в «принято» до merge, live PostgreSQL isolation tests, owner-approved mapping и operational acceptance.
+Исторический срез до merge PR #123: main не содержал W-3.1, а ветка была Draft. Это утверждение superseded merge PR #123; owner mapping и operational acceptance по-прежнему отдельные ворота.
 
 
 ## Дополнение к статусу принятия — 2026-12-22 15:18 UTC
 
-PR #123 HEAD `b7a5938dce8c5d2c6a2b1ff18b8d4310148bbac8` получил 1 296/1 296 тестов PASS и W-3.1 live PostgreSQL suite 8/8 на PG16 и 8/8 на PG17. Это статус «проверено на branch HEAD» для ограниченного набора сценариев, но не «слито», не «принято владельцем» и не «эксплуатационно принято»: PR Draft, OAD-01 mapping не утверждён, полный request surface/provisioning/cutover не принят.
+Историческая branch-level проверка PR #123 на HEAD `b7a5938dce8c5d2c6a2b1ff18b8d4310148bbac8`: 1 296/1 296 tests, PG16/17 8/8. Позднее PR merged с расширенным финальным набором 1,306 tests и PG16/17 11/11; это не закрывает owner mapping, provisioning и cutover.
 
 Исправление P0 blob-GC уже является частью main через PR #60, merge-side commit `744267cc4244efc661af5025a15ccd9c607f6e01`; оно не относится к новому PR #123.
 
