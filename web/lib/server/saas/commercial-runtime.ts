@@ -330,6 +330,16 @@ export async function activateTenantSubscription(input: {
   if (!Number.isFinite(approvedAt.getTime()) || approvedAt.getTime() > Date.now()) throw new Error("Invalid owner approval timestamp");
   await (await readyCommercialStore()).transaction(async (client) => {
     await requirePlatformOperator(client, actorUserId);
+    const locked = await client.query(
+      `SELECT s.tenant_id
+         FROM saas_tenant_subscriptions s
+         JOIN saas_tenants t ON t.id = s.tenant_id AND t.status = 'active'
+         JOIN saas_plan_versions p ON p.id = s.plan_version_id AND p.status = 'published'
+        WHERE s.id = $1 AND s.status = 'pending_activation'
+        FOR UPDATE OF s, t`,
+      [subscriptionId]
+    );
+    if (!locked.rows.length) throw new Error("Pending subscription, active Tenant and published plan version required");
     const result = await client.query(
       `UPDATE saas_tenant_subscriptions s
           SET status = 'active',
