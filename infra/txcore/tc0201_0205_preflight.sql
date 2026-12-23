@@ -1,3 +1,5 @@
+-- LEGACY A-FORMAT READ-ONLY inventory; not the canonical TC package v1 export validator.
+-- Canonical sanitized export validation: infra/txcore/contracts/tc0201_0205_v1/validate.py
 -- TC-0201..TC-0205 READ-ONLY preflight.
 -- No INSERT/UPDATE/DELETE/DDL/CALL statements are present.
 BEGIN TRANSACTION READ ONLY;
