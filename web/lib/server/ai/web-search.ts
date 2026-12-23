@@ -30,6 +30,12 @@ export interface WebSearchDeps {
 
 const SEARCH_TIMEOUT_MS = 10_000;
 
+function isAmbiguousSearchFailure(error: unknown): boolean {
+  if (error instanceof TypeError) return true;
+  if (error instanceof Error && /timeout|timed out|aborted|network/i.test(error.message)) return true;
+  return error instanceof Error && /HTTP (408|429|5\\d\\d)\\b/.test(error.message);
+}
+
 async function fetchJson(url: string, init: RequestInit, deps: WebSearchDeps): Promise<unknown> {
   const impl = deps.fetchImpl ?? fetch;
   const res = await impl(url, { ...init, signal: AbortSignal.timeout(SEARCH_TIMEOUT_MS) });
@@ -150,7 +156,7 @@ export async function performWebSearch(
     await persistOutcome("confirmed", 1);
     return results;
   } catch (error) {
-    if (providerStarted) await persistOutcome("unknown", 0);
+    if (providerStarted && isAmbiguousSearchFailure(error)) await persistOutcome("unknown", 0);
     throw error;
   }
 }
