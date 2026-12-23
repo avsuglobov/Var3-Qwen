@@ -10,10 +10,10 @@ Updated: 2026-12-23
 - Added Transaction Manager TX-1 registration / TX-2 execution path: durable idempotency registration, replay/conflict handling, bounded re-arm, fresh TAC assertion for each transaction, Tenant/Workspace fencing, operation claim, transactional audit/outbox hooks, immutable receipt, and conservative unknown-COMMIT response.
 - Added explicit trusted context type and fail-closed TAC connection cleanup. A backend is discarded if session clear cannot be confirmed; dedicated unit tests cover both paths.
 - Exposed a client checkout from the existing application PostgreSQL pool and added a server-context-only Transaction Manager adapter. It does not create a second pool, accept request-body identity, or activate by default. `AIWS_TXCORE_RUNTIME_ENABLED` must be explicitly true, and the adapter verifies the required TC schema objects before returning the pool.
-- Added canonical payload tests.
+- Added canonical payload tests plus a static TypeScript/PostgreSQL SQL-contract test for field order, UTF-8 HMAC, expiry, nonce replay and backend session cleanup.
 
 ### TC-0201..TC-0205 preparation kit
-- Added a READ ONLY SQL preflight; it performs no DDL or DML.
+- Added a READ ONLY SQL preflight; it performs no DDL or DML. Synthetic CSV validator tests are now wired into the main CI job.
 - Added the owner-review CSV contract and an offline validator for mappings, cross-Tenant membership consistency, unique identities, published plan versions, and one free subscription seed per Tenant.
 
 ## Acceptance still required
