@@ -203,3 +203,17 @@ Implemented on `saas/w4-product-foundation`:
 
 Implementation and acceptance are committed to this branch. GitHub Actions for the W-4.9 integration and full CI must pass on the final code HEAD before this slice is marked accepted. No staging/production migration or deployment was run. No payment provider, checkout, charge, webhook, refund or payment credentials were enabled. The W-4.9 contract is documented in `W4_9_PLAN_CATALOG_SUBSCRIPTION_RUNTIME_CONTRACT.md`.
 
+## W-4.9 acceptance closure — verified on 2026-12-23
+
+**Final code HEAD:** `bdbc34abee087c91732e775cf0c1ceef3967cff3` on `saas/w4-product-foundation`.
+
+GitHub Actions evidence for this exact HEAD:
+- W-4 TC/TX PostgreSQL acceptance: [51317396834](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51317396834) — PostgreSQL 16 PASS and PostgreSQL 17 PASS. This includes the W-4.9 plan catalog/subscription runtime integration test.
+- General CI: [51317396795](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51317396795) — quality/tests/production build PASS and security E2E PASS.
+- W-0.1 migrations: [51317396917](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51317396917) — PostgreSQL 16 PASS and PostgreSQL 17 PASS.
+- W-3.1 Tenant control-plane PostgreSQL integration: [51317396822](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51317396822) — PostgreSQL 16 PASS and PostgreSQL 17 PASS.
+- Transactional Core security drift-check: [51317396860](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51317396860) — PostgreSQL 16 PASS and PostgreSQL 17 PASS.
+
+**Disposition:** W-4.9 implementation and its defined disposable-PostgreSQL acceptance suite are verified on the stated code HEAD. This does not mean commercial rules are fully implemented or accepted, does not certify production readiness, and does not authorize publication of real plans or activation of payments. The catalog remains empty until owner-approved values and approval evidence are supplied. No staging/production migration, credentials, deployment, payment provider, checkout, charge, webhook, refund, or payment activation was performed.
+
+**Next security/design gate before commercial API routes:** the current `OwnerApproval` service input carries approver identity, timestamp and reference as caller-supplied values. The database enforces completeness and distinct approver/publisher identities, but does not independently prove that the approval reference was issued through a controlled owner-approval process. This must be replaced with a durable, one-time, action- and terms-bound approval evidence record before exposing publication or subscription activation through HTTP routes.
