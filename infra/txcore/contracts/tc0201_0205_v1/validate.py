@@ -74,6 +74,23 @@ def _csv(folder: Path, name: str) -> list[dict[str, str]]:
             _fail(f"{name}:{line}: malformed CSV row")
     return rows
 
+def _optional_csv(folder: Path, name: str, expected_header: list[str]) -> list[dict[str, str]] | None:
+    path = folder / name
+    if not path.exists():
+        return None
+    with path.open(encoding="utf-8-sig", newline="") as stream:
+        reader = csv.DictReader(stream)
+        if reader.fieldnames != expected_header:
+            _fail(f"{name}: header mismatch; expected {','.join(expected_header)}")
+        rows = list(reader)
+    for line, row in enumerate(rows, 2):
+        if None in row or any(value is None for value in row.values()):
+            _fail(f"{name}:{line}: malformed CSV row")
+    if not rows:
+        _fail(f"{name}: supplemental dataset must not be empty when supplied")
+    return rows
+
+
 
 def _review(row: dict[str, str], file: str, line: int) -> bool:
     status = row["review_status"].strip()
@@ -319,6 +336,51 @@ def validate(folder: Path) -> dict[str, int]:
             _fail(f"tc0204_memberships.v1.csv:{line}: duplicate user/scope membership")
         membership_keys.add(key)
         membership_effective += 1
+
+    # Optional commercial extension preserves the former A-format plan/subscription
+    # datasets without overloading TC-0201..TC-0205 or bypassing OAD-03.
+    header_properties = schema_headers
+    plan_header = header_properties["saas_plan_catalog.v1.csv"]["const"]
+    subscription_header = header_properties["saas_subscription_seed.v1.csv"]["const"]
+    plan_rows = _optional_csv(folder, "saas_plan_catalog.v1.csv", plan_header)
+    subscription_rows = _optional_csv(folder, "saas_subscription_seed.v1.csv", subscription_header)
+    if (plan_rows is None) != (subscription_rows is None):
+        _fail("commercial extension requires both plan catalog and subscription seed files")
+    if plan_rows is not None and subscription_rows is not None:
+        plan_versions: set[tuple[str, str]] = set()
+        for line, row in enumerate(plan_rows, 2):
+            key = (row["plan_code"].strip(), row["version"].strip())
+            if not all(key) or key in plan_versions:
+                _fail(f"saas_plan_catalog.v1.csv:{line}: empty or duplicate plan_code/version")
+            if row["status"] != "published" or not row["owner_decision_ref"].strip():
+                _fail(f"saas_plan_catalog.v1.csv:{line}: plan version must be published with owner decision")
+            try:
+                entitlements = json.loads(row["entitlements_json"])
+            except json.JSONDecodeError as error:
+                _fail(f"saas_plan_catalog.v1.csv:{line}: invalid entitlements JSON: {error}")
+            if not isinstance(entitlements, dict) or not entitlements:
+                _fail(f"saas_plan_catalog.v1.csv:{line}: entitlements must be a non-empty object")
+            for entitlement, value in entitlements.items():
+                if not isinstance(entitlement, str) or not re.fullmatch(r"[a-z][a-z0-9_.-]{1,63}", entitlement) or type(value) is not int or value < 0:
+                    _fail(f"saas_plan_catalog.v1.csv:{line}: invalid entitlement {entitlement}")
+            plan_versions.add(key)
+        seeded_tenants: set[str] = set()
+        for line, row in enumerate(subscription_rows, 2):
+            tenant_id = row["tenant_id"].strip()
+            if tenant_id not in tenant_ids or row["plan_code"] != "free" or (row["plan_code"], row["plan_version"]) not in plan_versions:
+                _fail(f"saas_subscription_seed.v1.csv:{line}: unknown approved Tenant or published free plan version")
+            if tenant_id in seeded_tenants or not row["owner_decision_ref"].strip():
+                _fail(f"saas_subscription_seed.v1.csv:{line}: duplicate Tenant seed or missing owner decision")
+            try:
+                start = datetime.fromisoformat(row["period_start"].replace("Z", "+00:00"))
+                end = datetime.fromisoformat(row["period_end"].replace("Z", "+00:00"))
+            except ValueError as error:
+                _fail(f"saas_subscription_seed.v1.csv:{line}: invalid ISO-8601 period: {error}")
+            if start.tzinfo is None or end.tzinfo is None or end <= start:
+                _fail(f"saas_subscription_seed.v1.csv:{line}: invalid timezone-aware subscription period")
+            seeded_tenants.add(tenant_id)
+        if seeded_tenants != tenant_ids:
+            _fail(f"commercial extension coverage mismatch; missing={sorted(tenant_ids-seeded_tenants)}, extra={sorted(seeded_tenants-tenant_ids)}")
 
     return {
         "tenant_rows": len(tenants), "approved_tenants": tenant_effective,
