@@ -43,6 +43,24 @@ function dbInteger(value: unknown, name: string): number {
   return credits(parsed, name, true);
 }
 
+const ORGANIZATION_AI_BALANCE_SQL = `
+  SELECT (
+    COALESCE((
+      SELECT sum(lot_balance) FROM (
+        SELECT l.id, COALESCE(sum(g.delta_credits), 0)::bigint AS lot_balance
+        FROM saas_ai_credit_lots l
+        LEFT JOIN saas_ai_credit_ledger g ON g.tenant_id = l.tenant_id AND g.lot_id = l.id
+        WHERE l.tenant_id = $1 AND (l.expires_at IS NULL OR l.expires_at > now())
+        GROUP BY l.id
+      ) active_lots
+    ), 0)
+    + COALESCE((
+      SELECT sum(delta_credits) FROM saas_ai_credit_ledger
+      WHERE tenant_id = $1 AND entry_type = 'in_flight_overage'
+    ), 0)
+  )::text AS balance
+`;
+
 export interface IssueAiCreditLotInput {
   tenantId: string;
   kind: "plan_period" | "purchased" | "correction";
@@ -131,7 +149,7 @@ export async function reserveAiUsage(input: ReserveAiUsageInput): Promise<{ rese
       return { reservationId: String(row.id), reservedCredits: estimate };
     }
     const balanceResult = await client.query(
-      "SELECT COALESCE(sum(delta_credits), 0)::text AS balance FROM saas_ai_credit_ledger WHERE tenant_id = $1",
+      ORGANIZATION_AI_BALANCE_SQL,
       [tenantId]
     );
     const balance = Number(balanceResult.rows[0]?.balance ?? 0);
@@ -198,7 +216,7 @@ export async function reserveAiUsage(input: ReserveAiUsageInput): Promise<{ rese
     );
     const organizationReserved = Number(orgReservations.rows[0]?.reserved ?? 0);
     if (!Number.isSafeInteger(organizationReserved) || organizationReserved < 0) throw new Error("Organization AI reservation snapshot unavailable");
-    const availableBalance = spendableBalance - organizationReserved;
+    const availableBalance = balance - organizationReserved;
     if (!Number.isSafeInteger(availableBalance) || availableBalance < 0) throw new Error("Insufficient unreserved organization AI balance");
     const personalUsedIncludingReservations = totalUsed + totalReserved;
     const categoryUsedIncludingReservations = categoryUsed + categoryReserved;
@@ -255,7 +273,7 @@ export async function settleAiUsage(input: SettleAiUsageInput): Promise<{ consum
           "SELECT COALESCE(sum(-delta_credits), 0)::text AS consumed FROM saas_ai_credit_ledger WHERE tenant_id = $1 AND operation_id = $2 AND entry_type IN ('consume', 'in_flight_overage')",
           [tenantId, operationId]
         ),
-        client.query("SELECT COALESCE(sum(delta_credits), 0)::text AS balance FROM saas_ai_credit_ledger WHERE tenant_id = $1", [tenantId])
+        client.query(ORGANIZATION_AI_BALANCE_SQL, [tenantId])
       ]);
       return {
         consumedCredits: dbInteger(consumed.rows[0]?.consumed ?? 0, "settled consumption"),
