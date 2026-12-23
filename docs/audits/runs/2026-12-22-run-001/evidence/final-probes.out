@@ -1,0 +1,71 @@
+{
+  "api_key_create": {
+    "status": 201,
+    "hasFullKey": false,
+    "fields": [
+      "ok",
+      "key",
+      "secret"
+    ]
+  },
+  "api_key_list": {
+    "status": 200,
+    "keyExposed": false,
+    "hashesOnly": true
+  },
+  "v1_get_with_key": {
+    "status": 404,
+    "isArray": false
+  },
+  "v1_bad_key": {
+    "status": 404
+  },
+  "v1_write": {
+    "status": 404,
+    "body": null
+  },
+  "v1_audit": {
+    "status": 200,
+    "count": 0
+  },
+  "workspace_export": {
+    "status": 200,
+    "bytes": 360,
+    "leaks_passHash": false,
+    "leaks_session_tokens": false,
+    "leaks_api_key_hash": false,
+    "leaks_master": false,
+    "top_keys": [
+      "version",
+      "COMPANY_PROFILE",
+      "LEADS",
+      "CONVERSATIONS",
+      "DOCUMENTS",
+      "ONBOARDING",
+      "TASKS",
+      "CALENDAR_EVENTS",
+      "NOTIFICATIONS",
+      "AGENTS"
+    ]
+  },
+  "traversal_authed": {
+    "status": 404,
+    "body": {
+      "code": "not_found",
+      "message": "Неизвестная коллекция: ../../secrets"
+    }
+  },
+  "nullbyte_authed": {
+    "status": 404
+  },
+  "viewer_created": {
+    "status": 201
+  },
+  "viewer_role": {
+    "get_status": 200,
+    "post_status": 403,
+    "post_body": {
+      "message": "Роль «наблюдатель» — доступно только чтение"
+    }
+  }
+}

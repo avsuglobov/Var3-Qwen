@@ -1,0 +1,183 @@
+=== VERDICTS ===
+PASS  B cannot see A workspace in list
+PASS  IDOR B->A GET task blocked (404 expected)
+PASS  IDOR B->A PUT task blocked (404 expected)
+PASS  IDOR B->A GET lead blocked (404 expected)
+PASS  B task list does not leak A task
+PASS  B lead list does not leak A lead
+PASS  B switch into A workspace blocked (403/404 expected)
+PASS  CSRF foreign origin blocked (403)
+PASS  bad login rejected (401)
+PASS  unauthenticated API blocked (401/503)
+=== EVIDENCE ===
+{
+  "A_bootstrap": {
+    "status": 200,
+    "body": {
+      "ok": true,
+      "user": {
+        "id": "c6e7f7a6-b69b-4b24-94ca-602e9f43465d",
+        "login": "audit-a-1797933197238",
+        "role": "admin"
+      }
+    }
+  },
+  "A_workspaces_list": {
+    "status": 200,
+    "body": {
+      "workspaces": [
+        {
+          "id": "ws-9420d86c-2c6",
+          "name": "Основное",
+          "slug": "ws",
+          "plan": "free",
+          "createdAt": "2026-12-22T09:53:17.320Z"
+        }
+      ],
+      "activeWorkspaceId": "default",
+      "defaultWorkspaceId": "default"
+    }
+  },
+  "A_switch": {
+    "status": 200,
+    "body": {
+      "ok": true,
+      "activeWorkspaceId": "ws-9420d86c-2c6"
+    }
+  },
+  "A_create_task": {
+    "status": 201,
+    "body": {
+      "id": "audit-a-1797933197238",
+      "title": "TenantA-Secret-Task",
+      "done": false,
+      "priority": "high"
+    }
+  },
+  "A_tasks_list": {
+    "status": 200,
+    "count": 1,
+    "sample": [
+      {
+        "id": "audit-a-1797933197238",
+        "title": "TenantA-Secret-Task",
+        "done": false,
+        "priority": "high"
+      }
+    ]
+  },
+  "A_create_lead": {
+    "status": 400,
+    "body": {
+      "code": "validation",
+      "message": "Некорректные данные: channel"
+    }
+  },
+  "auth_status_after_A": {
+    "status": 200,
+    "body": {
+      "mode": "users",
+      "unlocked": false,
+      "user": null,
+      "setupCodeRequired": false
+    }
+  },
+  "A_login": {
+    "status": 200,
+    "ok": true
+  },
+  "create_user_B": {
+    "status": 201,
+    "body": {
+      "id": "87aaa388-11a7-4c5a-b34f-e8c40a4f7da5",
+      "login": "audit-b-1797933197238",
+      "passHash": "29848fa37f6045ba3dccb943e3a9822432c4795c0de05fcd6cfa3d61530af154",
+      "passSalt": "dd777cb01705e138a934f5a0ae81f7b5",
+      "role": "admin",
+      "createdAt": 1797933197496
+    }
+  },
+  "B_login": {
+    "status": 200,
+    "ok": true
+  },
+  "B_workspaces_list": {
+    "status": 200,
+    "body": {
+      "workspaces": [],
+      "activeWorkspaceId": "default",
+      "defaultWorkspaceId": "default"
+    }
+  },
+  "B_ws_id": {},
+  "CHECK_B_does_not_see_A_ws": {
+    "pass": true
+  },
+  "B_switch": {
+    "status": 200,
+    "body": {
+      "ok": true,
+      "activeWorkspaceId": null
+    }
+  },
+  "IDOR_B_get_task_of_A": {
+    "status": 404,
+    "body": {
+      "code": "not_found",
+      "message": "Запись audit-a-1797933197238 не найдена"
+    }
+  },
+  "IDOR_B_put_task_of_A": {
+    "status": 404,
+    "body": {
+      "code": "not_found",
+      "message": "Запись audit-a-1797933197238 не найдена"
+    }
+  },
+  "IDOR_B_get_lead_of_A": {
+    "status": 404,
+    "body": {
+      "code": "not_found",
+      "message": "Запись LD-A-1797933197238 не найдена"
+    }
+  },
+  "B_tasks_list": {
+    "status": 200,
+    "count": 0,
+    "leaked": false
+  },
+  "B_leads_list": {
+    "status": 200,
+    "count": 0,
+    "leaked": false
+  },
+  "A_task_after_B_put": {
+    "status": 404,
+    "body": {
+      "code": "not_found",
+      "message": "Запись audit-a-1797933197238 не найдена"
+    }
+  },
+  "B_switch_into_A_workspace": {
+    "status": 404,
+    "body": {
+      "code": "not_found",
+      "message": "Workspace не найден или вы не его участник"
+    }
+  },
+  "CSRF_foreign_origin": {
+    "status": 403,
+    "body": {
+      "message": "Запрос отклонён: Origin не совпадает с адресом приложения (CSRF-защита)"
+    }
+  },
+  "bad_login": {
+    "status": 401
+  },
+  "unauthenticated_tasks": {
+    "status": 401,
+    "body": {
+      "message": "Требуется вход — сессия не найдена или истекла"
+    }
+  }
+}

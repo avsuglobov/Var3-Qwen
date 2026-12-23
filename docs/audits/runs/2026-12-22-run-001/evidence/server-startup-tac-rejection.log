@@ -1,0 +1,7 @@
+   ▲ Next.js 15.5.29
+   - Local:        http://localhost:3199
+   - Network:      http://21.0.3.65:3199
+
+ ✓ Starting...
+ ⚠ "next start" does not work with "output: standalone" configuration. Use "node .next/standalone/server.js" instead.
+[TAC] startup rejected; terminating server (fail-closed): TAC keyring rejected: AIWS_TAC_KEYRING_PATH and AIWS_TAC_ENV must be configured (fail-closed)

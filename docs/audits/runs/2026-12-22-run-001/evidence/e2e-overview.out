@@ -1,0 +1,11 @@
+  ok   loading: показаны скелетоны (aria-busy), KPI ещё нет
+  ok   этап 10 A3: в шапке нет счётчика агентов и часов (переехали в поповер состояния и личное меню)
+  ok   loading → success: скелетоны исчезли, KPI показаны
+e2e: сбой locator.innerText: Timeout 30000ms exceeded.
+Call log:
+  - waiting for locator('[data-kpi="Лиды за период"]')
+
+    at main (/home/z/my-project/work/repo/web/e2e/overview.check.mjs:44:96) {
+  log: [ `  - waiting for locator('[data-kpi="Лиды за период"]')` ],
+  name: 'TimeoutError'
+}
