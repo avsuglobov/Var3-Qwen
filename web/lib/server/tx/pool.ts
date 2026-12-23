@@ -54,12 +54,22 @@ export async function getTransactionPool(): Promise<TxPool> {
       "session_user AS session_user, " +
       "EXISTS (SELECT 1 FROM pg_roles r WHERE r.rolname = session_user AND NOT r.rolsuper AND NOT r.rolbypassrls) AS safe_login, " +
       "pg_has_role(session_user, 'aiws_app', 'member') AS is_app_member"
+      "NOT pg_has_role(session_user, 'aiws_migrator', 'member') AS not_migrator, " +
+      "NOT has_table_privilege(session_user, 'app.actor_context_keys', 'SELECT') AS no_key_read, " +
+      "EXISTS (SELECT 1 FROM pg_policies WHERE schemaname='app' AND tablename='tenant_control' AND policyname='tenant_control_read' AND 'aiws_app'=ANY(roles) AND cmd='SELECT') AS tenant_fence_policy, " +
+      "EXISTS (SELECT 1 FROM pg_policies WHERE schemaname='app' AND tablename='workspace_control' AND policyname='tenant_workspace_app' AND 'aiws_app'=ANY(roles)) AS workspace_fence_policy, " +
+      "EXISTS (SELECT 1 FROM pg_class c WHERE c.oid=to_regclass('app.operations') AND c.relrowsecurity AND c.relforcerowsecurity) AS operations_rls, " +
+      "EXISTS (SELECT 1 FROM pg_class c WHERE c.oid=to_regclass('app.operation_receipts') AND c.relrowsecurity AND c.relforcerowsecurity) AS receipts_rls, " +
+      "EXISTS (SELECT 1 FROM pg_class c WHERE c.oid=to_regclass('app.audit_events') AND c.relrowsecurity AND c.relforcerowsecurity) AS audit_rls, " +
+      "EXISTS (SELECT 1 FROM pg_class c WHERE c.oid=to_regclass('app.transactional_outbox') AND c.relrowsecurity AND c.relforcerowsecurity) AS outbox_rls, " +
+      "EXISTS (SELECT 1 FROM pg_class c WHERE c.oid=to_regclass('app.tenant_control') AND c.relrowsecurity AND c.relforcerowsecurity) AS tenant_control_rls, " +
+      "EXISTS (SELECT 1 FROM pg_class c WHERE c.oid=to_regclass('app.workspace_control') AND c.relrowsecurity AND c.relforcerowsecurity) AS workspace_control_rls"
     );
     const row = result.rows[0] ?? {};
     if (Object.values(row).some((value) => value === null || value === undefined)) {
       throw new Error("Transaction Core schema is incomplete; runtime remains unavailable");
     }
-    if (row.safe_login !== true || row.is_app_member !== true || row.session_user === "postgres") {
+    if (row.safe_login !== true || row.is_app_member !== true || row.not_migrator !== true || row.no_key_read !== true || row.tenant_fence_policy !== true || row.workspace_fence_policy !== true || row.operations_rls !== true || row.receipts_rls !== true || row.audit_rls !== true || row.outbox_rls !== true || row.tenant_control_rls !== true || row.workspace_control_rls !== true || row.session_user === "postgres") {
       throw new Error("Transaction Core pool must use a non-privileged LOGIN member of aiws_app; runtime remains unavailable");
     }
   } finally {
