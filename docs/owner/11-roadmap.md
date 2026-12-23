@@ -99,7 +99,7 @@ flowchart TD
 
 ## Дополнение по CI и Tenant-воротам — 2026-12-22
 
-PR #123 на HEAD `4a7511f0415fb107a365f0f9b608e27db26c17a` получил 1 295/1 295 успешных тестов, typecheck/lint/check:colors, eval:ai dry-run и production build PASS; security e2e R4/R4b/R5 также PASS. Ветка содержит Tenant resolver/control-plane и route integration, но остаётся Draft (220 ahead / 34 behind). Runtime Tenant isolation на PostgreSQL, owner-approved mapping и migration/cutover не приняты. UI-аудит в новом наборе checks был SKIPPED.
+PR #123 на HEAD `4a7511f0415fb107a365f0f9b608e27db26c17a` получил 1 295/1 295 успешных тестов, typecheck/lint/check:colors, eval:ai dry-run и production build PASS; security e2e R4/R4b/R5 также PASS. Ветка содержит Tenant resolver/control-plane и route integration, на дату проверки PR был Draft (220 ahead / 34 behind); впоследствии PR merged. Runtime Tenant isolation на PostgreSQL, owner-approved mapping и migration/cutover не приняты. UI-аудит в новом наборе checks был SKIPPED.
 
 PR #125 опубликовал 7 runtime-находок (AUDIT-001…007) в docs-only ветке; 34/34 check-runs success не являются исправлением этих дефектов. Следующий порядок ворот: owner-approved Workspace → Tenant mapping, затем live PostgreSQL end-to-end authorization/isolation и provisioning, затем entitlements/usage/billing; параллельно — закрытие audit findings и UI false-green.
 
