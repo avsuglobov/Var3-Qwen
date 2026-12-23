@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { assertQuotaCapacity, assertTenantResourceQuota, TenantQuotaError } from "@/lib/server/saas/quota-runtime";
 import { aiUsageWarningThresholds, evaluateAiOperationAdmission, evaluateAiSettlement, orderCreditLotsForSpend } from "@/lib/server/saas/ai-credit-contract";
+import { normalizeAiProviderUsage } from "@/lib/server/saas/ai-provider-usage-runtime";
 import { evaluatePermission, permissionsForRole } from "@/lib/server/saas/permissions";
 import { assertRouteIntegrationReady, type RouteIntegrationGates } from "@/lib/server/saas/route-integration-gate";
 
@@ -43,6 +44,26 @@ describe("Tenant quota capacity contract", () => {
     await expect(assertTenantResourceQuota(client, "tenant-1", "workspaces.max")).resolves.toMatchObject({ allowed: true, limit: 3, used: 2 });
     expect(statements.some((sql) => sql.includes("activation_approval_evidence_id"))).toBe(true);
     expect(statements.some((sql) => sql.includes("FOR SHARE OF s, p"))).toBe(true);
+  });
+});
+
+describe("W-4.16 tenant AI provider usage contract", () => {
+  it("accepts exact provider token usage without inventing a credit conversion", () => {
+    expect(normalizeAiProviderUsage({
+      operationId: "op-1", category: "llm", provider: "provider-a", model: "model-a",
+      promptTokens: 12, completionTokens: 8, totalTokens: 20, fallbackUsed: false
+    })).toMatchObject({ totalTokens: 20, category: "llm" });
+  });
+  it("rejects inconsistent or unsafe provider usage", () => {
+    expect(() => normalizeAiProviderUsage({
+      operationId: "op-1", category: "llm", provider: "provider-a", model: null,
+      promptTokens: 12, completionTokens: 8, totalTokens: 19, fallbackUsed: false
+    })).toThrow(/does not match/i);
+    expect(() => normalizeAiProviderUsage({
+      operationId: "op-1", category: "llm", provider: "provider-a", model: null,
+      promptTokens: Number.MAX_SAFE_INTEGER + 1, completionTokens: 0,
+      totalTokens: Number.MAX_SAFE_INTEGER + 1, fallbackUsed: false
+    })).toThrow(/invalid/i);
   });
 });
 
