@@ -1,3 +1,5 @@
+> **LEGACY CONTRACT (A-format / superseded for new exports).** The canonical v1 package selected by the Product Owner is documented at [contracts/tc0201_0205_v1/README.md](contracts/tc0201_0205_v1/README.md). Do not use this historical CSV layout for new sanitized exports; no implicit conversion is supported.
+
 # TC-0201–TC-0205 — проверяемый пакет подготовки данных
 
 **Статус:** подготовка и preflight-контракт. Не является миграцией и не содержит команд записи. Staging/production не подключались и не изменялись.
