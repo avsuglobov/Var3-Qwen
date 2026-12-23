@@ -113,3 +113,42 @@ graph TD
   BA -. "historical findings; review required" .-> CODE
   HOT -. "same fix already in main" .-> MAIN
 ```
+
+## Срез после merge W-3.1 — 2026-12-23
+
+## Актуализация GitHub — 2026-12-23
+
+Проверенный текущий `main`: `d2580c7e8571705529320790cddd51af0bb97d23`. Последний code-bearing merge — PR [#124](https://github.com/avsuglobov/Var3-Qwen/pull/124), merge SHA `a16b573fa54942d387df4723622cce32c74b9a39`. До него в main вошёл W-3.1 через PR [#123](https://github.com/avsuglobov/Var3-Qwen/pull/123), merge SHA `f3fb58b90bc5a513e9cfc896a6511fcfeb835f51`.
+
+**PR #123 больше не Draft и не branch-only:** GitHub подтверждает `merged=true`, base `main`, merged_at `2026-12-22T23:00:29Z`. В main вошли 174 файла, включая Tenant Control Plane, server-side Tenant resolver/context, route guard integration, additive PostgreSQL schema, mapping analyzer и 120-route inventory. На финальном PR HEAD `7c539d87ad69a2cc865088ad16c9697868563e87` PR body фиксирует Main CI: 104 test files / 1,306 tests passed; W-3.1 PostgreSQL: 11/11 на PG16 и 11/11 на PG17; обязательные workflows прошли. UI audit был skipped и не считается PASS.
+
+**Ограничение:** merge W-3.1 не равен полной миграции существующих Workspace в Tenant и не означает production/staging acceptance. Owner-approved Workspace→Tenant mapping отсутствует; PR #123 прямо оставляет Workspace creation fail-closed с HTTP 409 до atomic Tenant-scoped provisioning. Не объявлять весь SaaS runtime или коммерческий цикл готовым.
+
+Текущие PR:
+- [#127](https://github.com/avsuglobov/Var3-Qwen/pull/127) — единственный открытый PR, Draft, ветка `saas/w4-product-foundation`, HEAD `51502aac2ab541d8d9f42b04ea1a25584f87d319`; checks на момент среза queued, UI audit skipped. Ветка относительно main: 267 ahead / 85 behind, compare status diverged. Не слито и не принято.
+- [#122](https://github.com/avsuglobov/Var3-Qwen/pull/122), [#119](https://github.com/avsuglobov/Var3-Qwen/pull/119), [#120](https://github.com/avsuglobov/Var3-Qwen/pull/120) и другие прежние открытые UI/saas PR закрыты без merge; их нельзя считать принятыми.
+- [#124](https://github.com/avsuglobov/Var3-Qwen/pull/124) merged: мобильные touch targets, wrapping, UI audit tooling fixes.
+- [#125](https://github.com/avsuglobov/Var3-Qwen/pull/125) merged docs-only: runtime audit run-001; findings остаются аудитными находками, merge публикации не означает их исправления.
+- [#126](https://github.com/avsuglobov/Var3-Qwen/pull/126) merged: dependency update parse5/jsdom.
+- [#128](https://github.com/avsuglobov/Var3-Qwen/pull/128) merged docs-only: Block A independent security audit publication; F-01…F-05 имеют последующие code-level follow-up, F-06/F-07 остаются review items по содержанию аудита.
+
+**Ветки:** текущий поиск GitHub branch refs вернул две активные ветки: `main` и `saas/w4-product-foundation`. Предыдущая матрица 34 веток от 2026-12-22 остаётся историческим срезом; закрытые/слитые/удалённые refs не следует показывать как активные. PR-ветки, у которых PR закрыт без merge, также не являются текущей работой.
+
+**Счётчик PR:** на 2026-12-23 GitHub search вернул 100 последних PR; с учётом последовательной нумерации до #128 и ранее проверенного полного среза это 128 PR в истории. Изменения после среза: #123/#124/#125/#126/#128 merged; #127 единственный open; #122/#119/#120 и прежние незавершённые UI PR закрыты без merge. Суммарная арифметика: 114 merged, 1 open, 13 closed-unmerged. Исторический run-001 и его 34-branch matrix не переписывают задним числом.
+
+### Обновлённая цепочка
+```mermaid
+flowchart TD
+ M["main · d2580c7"]
+ W3["W-3.1 Tenant Control Plane · PR #123 merged"]
+ UI["Mobile touch polish · PR #124 merged"]
+ AUD["Audit publications · PR #125/#128 merged (docs only)"]
+ DEP["Dependency update · PR #126 merged"]
+ W4["W-4 SaaS Product Foundation · PR #127 Draft"]
+ M --> W3 --> UI
+ M --> AUD
+ M --> DEP
+ M --> W4
+```
+
+PR #127 — единственная активная рабочая ветка по результату branch-ref search. Она diverged относительно main: 267 commits ahead / 85 behind; это требует отдельного review, а не предположения о готовности merge. Состав PR включает runtime provisioning, entitlements, subscription/AI usage contracts, TX-1/TX-2 и отдельный PG16/PG17 workflow. Проверки на зафиксированном HEAD при сверке находились в queued.
