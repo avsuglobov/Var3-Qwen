@@ -6,6 +6,7 @@ on:
     paths:
       - "infra/txcore/migrations/**"
       - "infra/txcore/migrate.py"
+      - "infra/txcore/w4/**"
       - "web/lib/server/tac/**"
       - "web/lib/server/tx/**"
       - "web/lib/server/tenant-context.ts"
