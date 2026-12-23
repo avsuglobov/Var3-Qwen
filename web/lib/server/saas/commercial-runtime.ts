@@ -332,12 +332,16 @@ export async function activateTenantSubscription(input: {
     await requirePlatformOperator(client, actorUserId);
     const result = await client.query(
       `UPDATE saas_tenant_subscriptions s
-          SET status = 'active', updated_at = now()
+          SET status = 'active',
+              activation_approval_ref = $2,
+              activation_approved_by = $3,
+              activation_approved_at = $4,
+              updated_at = now()
          FROM saas_plan_versions p
         WHERE s.id = $1 AND s.status = 'pending_activation'
           AND p.id = s.plan_version_id AND p.status = 'published'
         RETURNING s.tenant_id, s.plan_version_id`,
-      [subscriptionId]
+      [subscriptionId, reference, approvedBy, approvedAt.toISOString()]
     );
     if (!result.rows.length) throw new Error("Pending subscription or published plan version not found");
     const tenantId = String(result.rows[0].tenant_id);
