@@ -94,7 +94,7 @@ export async function recordAiProviderUsage(input: AiProviderUsageInput): Promis
       randomUUID(), context.tenantId, context.userId, normalized.operationId, normalized.category,
       normalized.provider, normalized.model, normalized.promptTokens, normalized.completionTokens,
       normalized.totalTokens, normalized.usageUnit, normalized.usageAmount, normalized.outcome,
-      `usage:${createHash("sha256").update([normalized.operationId, normalized.category, normalized.provider].join("|")).digest("hex")}`,
+      `usage:${createHash("sha256").update([normalized.operationId, normalized.category, normalized.provider, normalized.model ?? "", normalized.fallbackUsed ? "fallback" : "primary"].join("|")).digest("hex")}`,
       JSON.stringify({ fallbackUsed: normalized.fallbackUsed, creditConversion: "not_configured" })
     ]
   );
