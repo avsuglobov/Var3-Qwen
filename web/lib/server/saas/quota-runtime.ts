@@ -26,7 +26,7 @@ export function assertQuotaCapacity(input: { limit: number; used: number; reques
   if (![limit, used, requested].every(Number.isSafeInteger) || limit < 0 || used < 0 || requested <= 0) {
     throw new TenantQuotaError("quota_unavailable", "Quota values are invalid");
   }
-  if (used + requested > limit) {
+  if (!Number.isSafeInteger(used + requested)) {\n    throw new TenantQuotaError("quota_unavailable", "Quota arithmetic exceeds safe integer precision");\n  }\n  if (used + requested > limit) {
     throw new TenantQuotaError("quota_exceeded", "Tenant resource quota exceeded");
   }
 }

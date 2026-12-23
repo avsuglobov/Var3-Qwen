@@ -37,7 +37,7 @@ export interface AiAdmission {
 /** New operations fail closed at negative org balance; unknown estimates stay unknown, never fabricated. */
 export function evaluateAiOperationAdmission(input: AiAdmission): { allowed: boolean; reason?: string; reservationCredits: number | null } {
   const numeric = [input.organizationBalance, input.userUsed, input.categoryUsed];
-  if (numeric.some((v) => !Number.isSafeInteger(v))) return { allowed: false, reason: "usage_unavailable", reservationCredits: null };
+  if (!Number.isSafeInteger(input.organizationBalance) || !Number.isSafeInteger(input.userUsed) || input.userUsed < 0 || !Number.isSafeInteger(input.categoryUsed) || input.categoryUsed < 0) return { allowed: false, reason: "usage_unavailable", reservationCredits: null };
   if (input.userLimit !== null && (!Number.isSafeInteger(input.userLimit) || input.userLimit < 0)) return { allowed: false, reason: "user_limit_invalid", reservationCredits: null };
   if (input.categoryLimit !== null && (!Number.isSafeInteger(input.categoryLimit) || input.categoryLimit < 0)) return { allowed: false, reason: "category_limit_invalid", reservationCredits: null };
   if (input.organizationBalance < 0) return { allowed: false, reason: "organization_balance_negative", reservationCredits: null };
@@ -63,7 +63,7 @@ export function evaluateAiSettlement(input: {
   if (!Number.isSafeInteger(input.actualCredits) || input.actualCredits < 0) {
     throw new Error("Actual AI credits must be a non-negative integer");
   }
-  const organizationBalanceAfter = input.organizationBalanceBefore - input.actualCredits;
+  if (!Number.isSafeInteger(input.organizationBalanceBefore) || !Number.isSafeInteger(input.userUsedBefore) || input.userUsedBefore < 0 || !Number.isSafeInteger(input.categoryUsedBefore) || input.categoryUsedBefore < 0) {\n    throw new Error("Persisted AI usage values are invalid");\n  }\n  if (input.userLimit !== null && (!Number.isSafeInteger(input.userLimit) || input.userLimit < 0)) throw new Error("Personal AI limit is invalid");\n  if (input.categoryLimit !== null && (!Number.isSafeInteger(input.categoryLimit) || input.categoryLimit < 0)) throw new Error("Category AI limit is invalid");\n  const organizationBalanceAfter = input.organizationBalanceBefore - input.actualCredits;
   const userLimitExceeded = input.userLimit !== null && input.userUsedBefore + input.actualCredits > input.userLimit;
   if (input.categoryLimit !== null && input.categoryUsedBefore + input.actualCredits > input.categoryLimit) {
     return { allowed: false, organizationBalanceAfter, stopReason: "category_limit_exceeded", userLimitExceeded };
