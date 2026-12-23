@@ -2,7 +2,7 @@
 
 **Срез GitHub:** 2026-12-22, последний проверенный API-снимок около 15:18 UTC.  
 **База приложения:** `main @ d15d4d1d60ebcb79684f1700aeab9b624e6aa179`.  
-**Последний code-bearing merge:** PR #121, `3f4d61ff3d411c2f163a88211fca5518a972e948`.  
+**Последний code-bearing merge на момент актуализации:** PR #124, `a16b573fa54942d387df4723622cce32c74b9a39`; W-3.1 вошёл через PR #123.  
 **Полнота:** 34 ветки; 125 PR (13 open: 12 Draft, 1 ready; 109 merged, 3 closed-unmerged); 932 коммита main. Branch/PR/commit pagination завершена. Глобальная Actions лента просмотрена частично (100/9 477); checks текущих основных открытых PR проверены отдельно.
 
 ## Сводка направлений
@@ -11,7 +11,7 @@
 |---|---|---|
 | Принятый TAC / OFQ-1 фундамент | architecture / PR #121 | Слито в main; critical execution остаётся disabled. |
 | SaaS Product Foundation | `saas/product-foundation` / #122 | Draft; base — architecture-ветка; 14 ahead / 91 behind main, 14/27 относительно текущего base; 7 файлов; check-runs на HEAD не найдены. |
-| W-3.1 Tenant mapping / control plane | `saas/w3-1-tenant-control-plane` / #123 | Draft; HEAD `b7a5938dce8c`; 222 ahead / 35 behind; 170 файлов; 1 296/1 296 PASS; W-3.1 live PG16/17 8/8 на каждой версии; 26/27 checks success, UI audit skipped; owner mapping/full-surface/provisioning pending. |
+| W-3.1 Tenant mapping / control plane | PR #123 merged | Tenant Control Plane в main; mapping/migration/cutover требуют отдельного owner approval. |
 | UI integration | `integration/ui-fw-2026-12-20` / #119 | Draft; 36 ahead / 14 behind; PR files API сообщает 108 файлов, compare endpoint — 43; 23/23 check-runs success. |
 | UI audit harness | `fix/ui-audit-harness-2026-12-21` / #120 | Draft; 123 ahead / 14 behind; 46 файлов; 23/23 check-runs success; зависимая ветка #119 (87 ahead / 0 behind, 5 дополнительных файлов). |
 | Mobile touch polish | `ui/mobile-touch-polish` / #124 | Draft; 17 ahead / 14 behind; 12 файлов; 1 check-run success, но UI-аудит #51073233102 имеет внутренние P1b/P5 FAIL. |
@@ -28,7 +28,7 @@ flowchart TD
   PF["SaaS Product Foundation · branch"]
   P122["PR #122 · Draft · base=architecture"]
   W3["W-3.1 Tenant mapping / control plane · b7a5938"]
-  P123["PR #123 · Draft · 222 ahead / 35 behind"]
+  P123["PR #123 · merged · f3fb58b"]
   UI["UI integration · 542e090"]
   P119["PR #119 · Draft"]
   H["UI audit harness · d4fcb03"]
@@ -89,7 +89,7 @@ graph TD
   MAIN["main · owner docs d15d4d1"]
   CODE["Принятый code baseline · PR #121 / 3f4d61f"]
   W31["W-3.1 Tenant runtime"]
-  P123["PR #123 · Draft · b7a5938"]
+  P123["PR #123 · merged · f3fb58b"]
   P122["PR #122 · Draft · SaaS foundation"]
   MAP["OAD-01 mapping · owner approval pending"]
   PG["Live PostgreSQL 16/17 · 8/8 + 8/8 PASS"]
