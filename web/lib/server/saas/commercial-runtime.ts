@@ -271,8 +271,6 @@ export async function assignTenantSubscription(input: {
     await requirePlatformOperator(client, actorUserId);
     const tenant = await client.query("SELECT status FROM saas_tenants WHERE id = $1 FOR UPDATE", [tenantId]);
     if (!tenant.rows.length || tenant.rows[0].status !== "active") throw new Error("Active Tenant required for subscription assignment");
-    const plan = await client.query("SELECT status FROM saas_plan_versions WHERE id = $1 FOR SHARE", [planVersionId]);
-    if (!plan.rows.length || plan.rows[0].status !== "published") throw new Error("Published plan version required");
     const existing = await client.query(
       "SELECT id, plan_version_id, period_start, period_end, status FROM saas_tenant_subscriptions WHERE tenant_id = $1 AND idempotency_key = $2 FOR UPDATE",
       [tenantId, idempotencyKey]
@@ -286,6 +284,8 @@ export async function assignTenantSubscription(input: {
       }
       return { subscriptionId: String(row.id), status: String(row.status) as "pending_activation" | "active" | "pending_change" | "cancelled", replayed: true };
     }
+    const plan = await client.query("SELECT status FROM saas_plan_versions WHERE id = $1 FOR SHARE", [planVersionId]);
+    if (!plan.rows.length || plan.rows[0].status !== "published") throw new Error("Published plan version required");
     await client.query(
       `INSERT INTO saas_tenant_subscriptions
          (id, tenant_id, plan_version_id, status, period_start, period_end, idempotency_key, created_by)
