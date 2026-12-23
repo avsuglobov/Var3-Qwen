@@ -72,3 +72,14 @@
 ### Проверка документационного коммита
 
 Owner-doc refresh [264af713](https://github.com/avsuglobov/Var3-Qwen/commit/264af7138f33b9caa3c914ad4825505cbc55c1fc) прошёл CI [#51097749919](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51097749919): 96 test files, 1 242/1 242 tests, typecheck/lint/check:colors/eval:ai dry-run/production build и security e2e R4/R4b/R5 — PASS. Это CI main, не branch-only 1 296 tests PR #123.
+
+## Актуальный GitHub-срез — 2026-12-23
+
+- Проверенный main HEAD: `d2580c7e8571705529320790cddd51af0bb97d23`.
+- Последний code-bearing merge: [PR #124](https://github.com/avsuglobov/Var3-Qwen/pull/124), `a16b573fa54942d387df4723622cce32c74b9a39`.
+- W-3.1 PR [#123](https://github.com/avsuglobov/Var3-Qwen/pull/123) merged; не обозначать как Draft.
+- Единственный открытый PR: [#127](https://github.com/avsuglobov/Var3-Qwen/pull/127), Draft; W-4, проверки на момент сверки queued.
+- Последние merged PR: #123 W-3.1, #124 UI touch polish, #125 audit publication (docs-only), #126 dependency update, #128 Block A audit publication (docs-only).
+- GitHub branch refs: `main`, `saas/w4-product-foundation`. Старый реестр 34 веток — исторический snapshot 2026-12-22.
+- Политика Free и архитектура trial abuse: [06 — Тарифы и биллинг](06-tariffs-and-billing.md), [OAD-TCP-01](../architecture/tenant-control-plane/OAD-TCP-01-TRIAL-ELIGIBILITY-AND-ABUSE-PROTECTION.md).
+- Подробности и границы доказательств — [00 — Текущее состояние](00-project-status.md), [17 — Карта разработки](17-development-map.md), [18 — Реестр веток](18-branches-register.md), [19 — Реестр PR](19-pull-requests-register.md).
