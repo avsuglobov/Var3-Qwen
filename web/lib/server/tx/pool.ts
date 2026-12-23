@@ -57,7 +57,7 @@ export async function getTransactionPool(): Promise<TxPool> {
       "NOT pg_has_role(session_user, 'aiws_migrator', 'member') AS not_migrator, " +
       "NOT has_table_privilege(session_user, 'app.actor_context_keys', 'SELECT') AS no_key_read, " +
       "EXISTS (SELECT 1 FROM pg_policies WHERE schemaname='app' AND tablename='tenant_control' AND policyname='tenant_control_read' AND 'aiws_app'=ANY(roles) AND cmd='SELECT') AS tenant_fence_policy, " +
-      "EXISTS (SELECT 1 FROM pg_policies WHERE schemaname='app' AND tablename='workspace_control' AND policyname='tenant_workspace_app' AND 'aiws_app'=ANY(roles)) AS workspace_fence_policy, " +
+      "EXISTS (SELECT 1 FROM pg_policies WHERE schemaname='app' AND tablename='workspace_control' AND policyname='workspace_control_read' AND 'aiws_app'=ANY(roles) AND cmd='SELECT') AS workspace_fence_policy, " +
       "EXISTS (SELECT 1 FROM pg_class c WHERE c.oid=to_regclass('app.operations') AND c.relrowsecurity AND c.relforcerowsecurity) AS operations_rls, " +
       "EXISTS (SELECT 1 FROM pg_class c WHERE c.oid=to_regclass('app.operation_receipts') AND c.relrowsecurity AND c.relforcerowsecurity) AS receipts_rls, " +
       "EXISTS (SELECT 1 FROM pg_class c WHERE c.oid=to_regclass('app.audit_events') AND c.relrowsecurity AND c.relforcerowsecurity) AS audit_rls, " +
