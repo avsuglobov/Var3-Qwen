@@ -36,7 +36,8 @@ Activation is allowed only from `pending` and only while at least one active `te
 - `400 validation_error`: request body is not an empty object.
 - `404 tenant_not_found`: Tenant does not exist.
 - `409 tenant_not_pending`: Tenant is not in `pending`; repeated activation is not idempotent success.
-- `503 platform_authorization_unavailable`: operator-grant authority cannot be checked.
+- `409 tenant_admin_required`: no active Tenant Admin membership remains.
+- `503 platform_authorization_unconfigured` / `platform_authorization_unavailable`: authentication or operator-grant authority is not configured or cannot be checked.
 - `500 internal_error`: activation or mandatory audit failed; transaction must roll back.
 
 ## Security and lifecycle invariants
