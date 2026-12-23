@@ -17,7 +17,7 @@
 
 1. Production PostgreSQL is deployed and reachable through the approved operator connection.
 2. The approved deployment process has applied the application schema migrations, including `saas_platform_operator_grants` and `saas_control_plane_audit`. This CLI does not run migrations or DDL.
-3. The target user, approver, and executor are existing active accounts in `users`.
+3. The target user, approver, and executor are existing active accounts in the encrypted global auth block (`.data/secrets.json`); the application does not maintain a relational `users` table for this account registry. The deployment owner verifies this out-of-band and records a protected identity-evidence reference.
 4. The approver and executor are different people; neither is the recipient.
 5. The approval is recorded in the organization's controlled change/approval system. The immutable ticket/decision reference is supplied as `--approval-ref`.
 6. The operator has reviewed the target database identity and has authorization to perform the manual grant.
@@ -47,10 +47,10 @@ The connection string must be supplied through the approved secret manager/sessi
 
 1. Refuses to run unless `DATABASE_URL`, the exact confirmation environment value, and `--confirm-production` are present.
 2. Requires `--expected-database` to equal PostgreSQL `current_database()`.
-3. Requires distinct recipient, approver, and executor identities; verifies all three are active accounts.
+3. Requires distinct recipient, approver, and executor identities. Because application accounts are file-backed in the encrypted global auth block rather than a SQL users table, active-account verification is performed by the deployment owner and its protected evidence reference is written to the audit metadata.
 4. Acquires a transaction-scoped advisory lock.
 5. Inserts a single active grant with `granted_by = approved-by`; if any row already exists for the recipient (active or revoked), the operation stops without changing it.
-6. Inserts a `saas_control_plane_audit` event with action `platform_operator.grant`, executor as actor, recipient as target, and approval reference/reason in metadata.
+6. Inserts a `saas_control_plane_audit` event with action `platform_operator.grant`, executor as actor, recipient as target, and approval reference, identity-verification evidence reference and reason in metadata.
 7. Commits both records together. Any failure rolls back both.
 
 The tool intentionally has no `--force`, `--upsert`, or reactivation option. Revocation/regrant is a separate owner-approved process and must preserve the prior audit history.
