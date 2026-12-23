@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import pg from "pg";
+import { randomUUID } from "node:crypto";
 
 const { Pool } = pg;
 const REQUIRED_CONFIRMATION = "GRANT PLATFORM OPERATOR";
@@ -10,6 +11,10 @@ function readArgs(argv) {
     const item = argv[i];
     if (!item.startsWith("--")) throw new Error(`Unexpected argument: ${item}`);
     const key = item.slice(2);
+    if (key === "help") {
+      values.help = true;
+      continue;
+    }
     if (key === "confirm-production") {
       values[key] = true;
       continue;
@@ -96,7 +101,7 @@ async function main() {
     await client.query(
       `INSERT INTO saas_control_plane_audit
          (id, actor_user_id, tenant_id, workspace_id, action, target_type, target_id, outcome, metadata)
-       VALUES (gen_random_uuid(), $1, NULL, NULL, 'platform_operator.grant', 'platform_operator_grant', $2, 'success', $3::jsonb)`,
+       VALUES ($4, $1, NULL, NULL, 'platform_operator.grant', 'platform_operator_grant', $2, 'success', $3::jsonb)`,
       [executedBy, targetUserId, JSON.stringify({
         approvedBy,
         executedBy,
@@ -104,7 +109,7 @@ async function main() {
         reason,
         databaseName: db.database_name,
         grantedAt: inserted.rows[0].granted_at
-      })]
+      }), randomUUID()]
     );
 
     await client.query("COMMIT");
