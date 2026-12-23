@@ -9,7 +9,7 @@
 -- app.workspace_control DOES have workspace_id, so the generic FOR ALL policy
 -- would otherwise let a Tenant member update its own fencing generation/status.
 -- Both control tables are fence inputs, never runtime mutation surfaces.
--- aiws_app receives SELECT only, scoped to the current durable membership.
+-- aiws_app can read and row-lock only its own fence rows; UPDATE is denied by WITH CHECK(false).
 
 DROP POLICY IF EXISTS tenant_control_read ON app.tenant_control;
 CREATE POLICY tenant_control_read ON app.tenant_control
