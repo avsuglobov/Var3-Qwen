@@ -1,7 +1,7 @@
 # W-4.16 — Tenant-scoped AI provider usage integration
 
 **Branch:** `saas/w4-product-foundation`  
-**Status:** implementation in progress; raw LLM usage persistence added, credit settlement remains gated by owner-approved conversion rules.
+**Status:** implementation in progress; raw LLM usage persistence and hardened credit reservation/settlement primitives are present, but provider reserve/settle orchestration remains unwired and conversion rules are not approved.
 
 ## Implemented in this wave
 
@@ -13,6 +13,8 @@
 - Provider retries do not create usage rows for failed attempts; only the successful completion is recorded.
 - Unit validation rejects unsafe token counters and inconsistent totals.
 - PostgreSQL acceptance verifies table creation, idempotent insert and append-only protection on PG16/PG17.
+- The internal credit runtime now persists an operation reservation even when the estimate is unknown (zero credits reserved), counts active reservations against organization and user/category capacity, calculates personal limits across all AI categories, excludes expired credit lots from spendable balance, and serializes reserve/settle operations under the Tenant row lock.
+- Settlement replay is guarded by the unique Tenant/operation reservation state: an identical replay returns the prior result without another debit; a changed actual amount is rejected. This also covers zero-credit settlements, which have no ledger debit row.
 
 ## Explicit accounting boundary
 
@@ -22,10 +24,11 @@ Raw provider tokens are not AI credits. Owner documentation does not yet approve
 - conversion for providers that return no authoritative usage;
 - how STT duration and search operations map to AI credits.
 
-Therefore this wave does **not** invent a conversion ratio, create AI-credit ledger debits, activate reservations from token estimates, or publish a price. The raw usage table is an auditable source for a later owner-approved conversion/settlement adapter. Existing AI execution remains compatible while this commercial conversion is unconfigured.
+Therefore this wave does **not** invent a conversion ratio, create AI-credit ledger debits from raw provider tokens, or publish a price. The reserve/settle primitives accept already-converted credit units but are not yet connected to the LLM gateway, STT or search providers. The raw usage table is an auditable source for a later owner-approved conversion/settlement adapter. Existing AI execution remains compatible while this commercial conversion is unconfigured.
 
 ## Not claimed as implemented
 
+- Wiring reserve/settle around LLM, STT and web-search provider execution (the credit primitives are not yet called by these providers).
 - STT and web-search provider metering.
 - Streaming generation and mid-flight category-cap interruption.
 - Durable retry/reconciliation of a failed usage persistence write.
