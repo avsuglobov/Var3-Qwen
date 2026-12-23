@@ -39,3 +39,16 @@ CREATE POLICY workspace_control_read ON app.workspace_control
       app.fn_session_actor_id(), workspace_id, tenant_id
     )
   );
+
+-- Permit row-level FOR SHARE locks without opening the mutation surface.
+DROP POLICY IF EXISTS workspace_control_lock ON app.workspace_control;
+CREATE POLICY workspace_control_lock ON app.workspace_control
+  FOR UPDATE TO aiws_app
+  USING (
+    app.fn_actor_is_tenant_member(app.fn_session_actor_id(), tenant_id)
+    AND workspace_id = app.fn_session_workspace_id()
+    AND app.fn_actor_is_workspace_member(
+      app.fn_session_actor_id(), workspace_id, tenant_id
+    )
+  )
+  WITH CHECK (false);
