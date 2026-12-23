@@ -135,3 +135,20 @@ Implemented on `saas/w4-product-foundation`:
 - PR #127 remains Draft and unmerged; `main` remains untouched.
 
 - W-4 acceptance workflow now runs the Platform Operator in-memory fixture tests, activation service tests, TAC expiry unit tests, and CLI syntax validation before the PG16/PG17 database matrix.
+
+
+## W-4.8 — Greenfield Tenant lifecycle PostgreSQL acceptance (2026-12-23)
+
+Added `web/tests/tenant-lifecycle-postgres.integration.test.ts` and wired it into the W-4 PG16/PG17 workflow. The test uses only the workflow's disposable PostgreSQL cluster and unique synthetic identifiers.
+
+Coverage:
+- Greenfield self-registration creates a pending Tenant, active initial Tenant Admin membership, and registration audit.
+- A Platform Operator grant is inserted only as a synthetic row in the disposable CI database; no migration/seed or production authority is created.
+- Two concurrent activation attempts against the same pending Tenant result in exactly one successful activation; the losing attempt observes the non-pending state.
+- Activation advances Tenant `generation_epoch` and synchronizes membership `scope_generation_epoch` and `version`.
+- Tenant Admin can then provision the first Workspace; approved Tenant mapping, Workspace Admin membership, and audit are verified.
+- A Tenant without an independent Platform Operator grant remains pending and activation is denied.
+
+The test is executed after the schema is applied to the ephemeral PostgreSQL service and before the existing TAC/TX acceptance suite. It is not a staging/production test. CI result for the new test is pending on the resulting HEAD.
+
+No API contract changed in W-4.8. No UI code, test flags, or UI mocks were added. No staging/production credentials, DDL, migrations, deployment, grant issuance, or cutover occurred.
