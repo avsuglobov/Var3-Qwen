@@ -247,12 +247,22 @@ export async function retirePlanVersion(input: {
   const reasonReference = requiredText(input.reasonReference, "reasonReference");
   await (await readyCommercialStore()).transaction(async (client) => {
     await requirePlatformOperator(client, actorUserId);
-    const retired = await client.query(
-      `UPDATE saas_plan_versions SET status = 'retired', retired_at = now(), updated_at = now()
-        WHERE id = $1 AND status = 'published' RETURNING id`,
+    const selected = await client.query(
+      "SELECT status FROM saas_plan_versions WHERE id = $1 FOR UPDATE",
       [planVersionId]
     );
-    if (!retired.rows.length) throw new Error("Published plan version not found");
+    if (!selected.rows.length || selected.rows[0].status !== "published") throw new Error("Published plan version not found");
+    const inUse = await client.query(
+      "SELECT count(*)::int AS count FROM saas_tenant_subscriptions WHERE plan_version_id = $1 AND status IN ('pending_activation', 'active', 'pending_change')",
+      [planVersionId]
+    );
+    if (Number(inUse.rows[0]?.count ?? 0) > 0) {
+      throw new Error("Cannot retire a plan version assigned to a current subscription");
+    }
+    await client.query(
+      "UPDATE saas_plan_versions SET status = 'retired', retired_at = now(), updated_at = now() WHERE id = $1 AND status = 'published'",
+      [planVersionId]
+    );
     await audit(client, actorUserId, null, "saas.plan_version.retired", "plan_version", planVersionId, { reasonReference });
   });
 }
