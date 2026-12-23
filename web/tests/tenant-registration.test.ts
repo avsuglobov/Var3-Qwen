@@ -22,12 +22,16 @@ describe("Greenfield Tenant registration", () => {
     expect(result.tenantId).toMatch(/^[0-9a-f-]{36}$/i);
     expect(result).toMatchObject({ generationEpoch: 1, status: "pending" });
     expect(transaction).toHaveBeenCalledTimes(1);
-    expect(query).toHaveBeenCalledTimes(4);
+    // Five statements: advisory lock, duplicate-membership guard, Tenant,
+    // initial Tenant Admin membership, and audit record.
+    expect(query).toHaveBeenCalledTimes(5);
     expect(query.mock.calls[0][0]).toContain("pg_advisory_xact_lock");
     expect(query.mock.calls[1][0]).toContain("saas_tenant_memberships");
+    expect(query.mock.calls[2][0]).toContain("saas_tenants");
     expect(query.mock.calls[2][0]).toContain("generation_epoch");
-    expect(query.mock.calls[3][0]).toContain("tenant.registration.pending");
-    expect(query.mock.calls[3][1][1]).toBe("user-1");
+    expect(query.mock.calls[3][0]).toContain("saas_tenant_memberships");
+    expect(query.mock.calls[4][0]).toContain("tenant.registration.pending");
+    expect(query.mock.calls[4][1][1]).toBe("user-1");
   });
 
   it("rejects a second initial Tenant Admin registration", async () => {
