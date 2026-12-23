@@ -63,6 +63,51 @@ async function audit(
   );
 }
 
+export interface PublishedPlanVersion {
+  planId: string;
+  planCode: string;
+  planName: string;
+  planVersionId: string;
+  version: number;
+  currency: string;
+  amountMinor: number;
+  billingInterval: "month" | "year";
+  entitlements: Readonly<Record<string, unknown>>;
+  publishedAt: string;
+}
+
+/** Public-facing catalog read model intentionally excludes drafts and retired versions. */
+export async function listPublishedPlanVersions(): Promise<PublishedPlanVersion[]> {
+  const store = await readyCommercialStore();
+  const result = await store.query(
+    `SELECT c.id AS plan_id, c.code AS plan_code, c.name AS plan_name,
+            p.id AS plan_version_id, p.version, p.currency, p.amount_minor,
+            p.billing_interval, p.entitlements, p.published_at
+       FROM saas_plan_catalog c
+       JOIN saas_plan_versions p ON p.plan_id = c.id
+      WHERE p.status = 'published'
+      ORDER BY c.code, p.version DESC`
+  );
+  return result.rows.map((row) => {
+    const amountMinor = Number(row.amount_minor);
+    if (!Number.isSafeInteger(amountMinor) || amountMinor < 0) {
+      throw new Error("Published plan amount is outside the supported safe integer range");
+    }
+    return {
+      planId: String(row.plan_id),
+      planCode: String(row.plan_code),
+      planName: String(row.plan_name),
+      planVersionId: String(row.plan_version_id),
+      version: Number(row.version),
+      currency: String(row.currency).trim(),
+      amountMinor,
+      billingInterval: row.billing_interval as "month" | "year",
+      entitlements: parseEntitlements(row.entitlements),
+      publishedAt: new Date(row.published_at as Date | string).toISOString()
+    };
+  });
+}
+
 export interface PlanDraftInput {
   actorUserId: string;
   code: string;
