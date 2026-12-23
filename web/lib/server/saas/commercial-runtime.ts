@@ -140,7 +140,7 @@ export async function createPlanVersionDraft(input: {
   const actorUserId = requiredText(input.actorUserId, "actorUserId");
   const planId = requiredText(input.planId, "planId");
   const planVersionId = randomUUID();
-  return commercialStore().transaction(async (client) => {
+  return (await readyCommercialStore()).transaction(async (client) => {
     await requirePlatformOperator(client, actorUserId);
     const catalog = await client.query("SELECT id FROM saas_plan_catalog WHERE id = $1 FOR UPDATE", [planId]);
     if (!catalog.rows.length) throw new Error("Plan catalog entry not found");
@@ -273,7 +273,7 @@ export async function assignTenantSubscription(input: {
   const start = new Date(input.periodStart), end = new Date(input.periodEnd);
   if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime()) || end <= start) throw new Error("Invalid subscription period");
   const subscriptionId = randomUUID();
-  return commercialStore().transaction(async (client) => {
+  return (await readyCommercialStore()).transaction(async (client) => {
     await requirePlatformOperator(client, actorUserId);
     const tenant = await client.query("SELECT status FROM saas_tenants WHERE id = $1 FOR UPDATE", [tenantId]);
     if (!tenant.rows.length || tenant.rows[0].status !== "active") throw new Error("Active Tenant required for subscription assignment");
