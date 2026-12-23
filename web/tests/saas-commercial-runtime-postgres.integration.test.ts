@@ -193,6 +193,17 @@ describe.skipIf(!enabled)("W-4.9 plan catalog and subscription runtime — live 
       )).rows[0].idempotency_key as string
     });
     expect(replay).toMatchObject({ subscriptionId: assigned.subscriptionId, status: "active", replayed: true });
+    await expect(assignSubscription({
+      actorUserId: operatorId,
+      tenantId,
+      planVersionId: draft.planVersionId,
+      periodStart: new Date(new Date(periodStart).getTime() + 1000).toISOString(),
+      periodEnd,
+      idempotencyKey: (await pool.query(
+        "SELECT idempotency_key FROM saas_tenant_subscriptions WHERE id = $1",
+        [assigned.subscriptionId]
+      )).rows[0].idempotency_key as string
+    })).rejects.toThrow("Subscription idempotency key conflict");
     await expect(pool.query(
       "UPDATE saas_tenant_subscriptions SET period_end = period_end + interval '1 day' WHERE id = $1",
       [assigned.subscriptionId]
