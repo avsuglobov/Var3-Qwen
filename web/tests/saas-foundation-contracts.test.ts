@@ -54,6 +54,23 @@ describe("W-4.16 tenant AI provider usage contract", () => {
       promptTokens: 12, completionTokens: 8, totalTokens: 20, fallbackUsed: false
     })).toMatchObject({ totalTokens: 20, category: "llm" });
   });
+  it("normalizes STT/search dimensions and preserves ambiguous provider outcomes", () => {
+    expect(normalizeAiProviderUsage({
+      operationId: "op-stt", category: "stt", provider: "speechkit", model: null,
+      promptTokens: 0, completionTokens: 0, totalTokens: 0, fallbackUsed: false,
+      usageUnit: "characters", usageAmount: 145, outcome: "confirmed"
+    })).toMatchObject({ usageUnit: "characters", usageAmount: 145, outcome: "confirmed" });
+    expect(normalizeAiProviderUsage({
+      operationId: "op-search", category: "search", provider: "tavily", model: null,
+      promptTokens: 0, completionTokens: 0, totalTokens: 0, fallbackUsed: false,
+      usageUnit: "requests", usageAmount: 1, outcome: "unknown"
+    })).toMatchObject({ usageUnit: "requests", usageAmount: 1, outcome: "unknown" });
+    expect(() => normalizeAiProviderUsage({
+      operationId: "op-search", category: "search", provider: "tavily", model: null,
+      promptTokens: 0, completionTokens: 0, totalTokens: 0, fallbackUsed: false,
+      usageUnit: "requests", usageAmount: -1
+    })).toThrow(/usage amount/i);
+  });
   it("rejects inconsistent or unsafe provider usage", () => {
     expect(() => normalizeAiProviderUsage({
       operationId: "op-1", category: "llm", provider: "provider-a", model: null,
