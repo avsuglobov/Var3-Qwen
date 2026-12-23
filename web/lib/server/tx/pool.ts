@@ -53,7 +53,7 @@ export async function getTransactionPool(): Promise<TxPool> {
       "to_regclass('app.transactional_outbox') AS outbox_table, " +
       "session_user AS session_user, " +
       "EXISTS (SELECT 1 FROM pg_roles r WHERE r.rolname = session_user AND NOT r.rolsuper AND NOT r.rolbypassrls) AS safe_login, " +
-      "pg_has_role(session_user, 'aiws_app', 'member') AS is_app_member"
+      "pg_has_role(session_user, 'aiws_app', 'member') AS is_app_member, " +
       "NOT pg_has_role(session_user, 'aiws_migrator', 'member') AS not_migrator, " +
       "NOT has_table_privilege(session_user, 'app.actor_context_keys', 'SELECT') AS no_key_read, " +
       "EXISTS (SELECT 1 FROM pg_policies WHERE schemaname='app' AND tablename='tenant_control' AND policyname='tenant_control_read' AND 'aiws_app'=ANY(roles) AND cmd='SELECT') AS tenant_fence_policy, " +
