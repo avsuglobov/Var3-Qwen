@@ -155,7 +155,7 @@ export function AuthGateScreen({ mode }: { mode: Exclude<AuthGateMode, "open" | 
           </Button>
         </CardContent>
       </Card>
-    </div>
+    </main>
   );
 }
 
@@ -268,6 +268,6 @@ function SetupGateScreen() {
           </Button>
         </CardContent>
       </Card>
-    </div>
+    </main>
   );
 }
