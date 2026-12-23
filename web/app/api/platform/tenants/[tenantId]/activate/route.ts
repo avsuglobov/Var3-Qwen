@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { guardPlatformOperatorApi, sessionContextOf } from "@/lib/server/auth";
+import { guardStrictPlatformOperatorApi, sessionContextOf } from "@/lib/server/auth";
 import { activatePendingTenant } from "@/lib/server/tenant-activation";
 import { readJsonBody } from "@/lib/server/store";
 
@@ -8,7 +8,7 @@ const requestSchema = z.object({}).strict();
 
 /** POST /api/platform/tenants/[tenantId]/activate — explicit Platform Operator approval. */
 export async function POST(req: Request, ctx: Ctx): Promise<Response> {
-  const denied = await guardPlatformOperatorApi(req);
+  const denied = await guardStrictPlatformOperatorApi(req);
   if (denied) return denied;
 
   const actor = sessionContextOf(req);
