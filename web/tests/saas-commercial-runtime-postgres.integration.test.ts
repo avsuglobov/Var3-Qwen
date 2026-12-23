@@ -58,6 +58,10 @@ describe.skipIf(!enabled)("W-4.9 plan catalog and subscription runtime — live 
     );
 
     const draft = await createDraft({ actorUserId: operatorId, code: "w49-test-" + randomUUID().slice(0, 8), name: "Synthetic Test Plan" });
+    await expect(pool.query(
+      "UPDATE saas_plan_versions SET status = 'published', published_at = now() WHERE id = $1",
+      [draft.planVersionId]
+    )).rejects.toMatchObject({ code: "23514" });
     await expect(publishPlan({
       actorUserId: operatorId,
       planVersionId: draft.planVersionId,
@@ -98,6 +102,10 @@ describe.skipIf(!enabled)("W-4.9 plan catalog and subscription runtime — live 
 
     await expect(pool.query(
       "UPDATE saas_plan_versions SET entitlements = '{}'::jsonb WHERE id = $1",
+      [draft.planVersionId]
+    )).rejects.toMatchObject({ code: "55000" });
+    await expect(pool.query(
+      "DELETE FROM saas_plan_versions WHERE id = $1",
       [draft.planVersionId]
     )).rejects.toMatchObject({ code: "55000" });
 
@@ -143,6 +151,21 @@ describe.skipIf(!enabled)("W-4.9 plan catalog and subscription runtime — live 
       )).rows[0].idempotency_key as string
     });
     expect(replay).toMatchObject({ subscriptionId: assigned.subscriptionId, status: "active", replayed: true });
+    await expect(pool.query(
+      "UPDATE saas_tenant_subscriptions SET period_end = period_end + interval '1 day' WHERE id = $1",
+      [assigned.subscriptionId]
+    )).rejects.toMatchObject({ code: "55000" });
+    await expect(assignSubscription({
+      actorUserId: operatorId,
+      tenantId,
+      planVersionId: draft.planVersionId,
+      periodStart,
+      periodEnd: new Date(new Date(periodEnd).getTime() + 1000).toISOString(),
+      idempotencyKey: (await pool.query(
+        "SELECT idempotency_key FROM saas_tenant_subscriptions WHERE id = $1",
+        [assigned.subscriptionId]
+      )).rows[0].idempotency_key as string
+    })).rejects.toThrow("Subscription idempotency key conflict");
 
     const allowed = await evaluateEntitlement({ tenantId, key: "ai.period_tokens", used: 100, requested: 5, now: new Date() });
     expect(allowed).toEqual({ allowed: true, limit: 10000, used: 100, remaining: 9895 });
