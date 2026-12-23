@@ -768,6 +768,41 @@ export async function migratePostgres(pool: Pool): Promise<void> {
       ON saas_tenant_role_assignments (tenant_id, user_id, role_id, scope_type, COALESCE(team_id, ''))
       WHERE revoked_at IS NULL;
 
+    -- W-4.16: durable tenant-scoped raw provider usage. No token-to-credit conversion is assumed.
+    CREATE TABLE IF NOT EXISTS saas_ai_provider_usage (
+      id UUID PRIMARY KEY,
+      tenant_id UUID NOT NULL REFERENCES saas_tenants(id) ON DELETE RESTRICT,
+      user_id TEXT NOT NULL,
+      operation_id TEXT NOT NULL CHECK (length(btrim(operation_id)) BETWEEN 1 AND 160),
+      category TEXT NOT NULL CHECK (length(btrim(category)) BETWEEN 2 AND 80),
+      provider TEXT NOT NULL CHECK (length(btrim(provider)) BETWEEN 1 AND 120),
+      model TEXT,
+      prompt_tokens BIGINT NOT NULL CHECK (prompt_tokens >= 0),
+      completion_tokens BIGINT NOT NULL CHECK (completion_tokens >= 0),
+      total_tokens BIGINT NOT NULL CHECK (total_tokens >= 0),
+      idempotency_key TEXT NOT NULL CHECK (length(btrim(idempotency_key)) BETWEEN 1 AND 200),
+      occurred_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      metadata JSONB NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(metadata) = 'object'),
+      UNIQUE (tenant_id, idempotency_key),
+      FOREIGN KEY (tenant_id, user_id) REFERENCES saas_tenant_memberships(tenant_id, user_id) ON DELETE RESTRICT,
+      CHECK (total_tokens = prompt_tokens + completion_tokens)
+    );
+    CREATE INDEX IF NOT EXISTS saas_ai_provider_usage_tenant_time_idx
+      ON saas_ai_provider_usage (tenant_id, occurred_at DESC);
+    CREATE INDEX IF NOT EXISTS saas_ai_provider_usage_user_time_idx
+      ON saas_ai_provider_usage (tenant_id, user_id, category, occurred_at DESC);
+
+    CREATE OR REPLACE FUNCTION saas_guard_ai_provider_usage_append_only()
+    RETURNS trigger LANGUAGE plpgsql AS $w4_ai_provider_usage_guard$
+    BEGIN
+      RAISE EXCEPTION 'AI provider usage is append-only' USING ERRCODE = '55000';
+    END;
+    $w4_ai_provider_usage_guard$;
+    DROP TRIGGER IF EXISTS saas_ai_provider_usage_append_only ON saas_ai_provider_usage;
+    CREATE TRIGGER saas_ai_provider_usage_append_only
+      BEFORE UPDATE OR DELETE ON saas_ai_provider_usage
+      FOR EACH ROW EXECUTE FUNCTION saas_guard_ai_provider_usage_append_only();
+
     CREATE TABLE IF NOT EXISTS pg_schema_meta (
       key    TEXT PRIMARY KEY,
       value  TEXT NOT NULL
