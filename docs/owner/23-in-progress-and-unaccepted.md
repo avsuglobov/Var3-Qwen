@@ -29,10 +29,10 @@
 
 В описании PR прямо указано, что legacy `auth.ts` продолжает устанавливать `tenantId=null`. Поэтому PR #122 нельзя считать работающей Tenant authorization.
 
-## 2. W-3.1 Tenant mapping и runtime control plane — PR #123
+## 2. W-3.1 Tenant mapping и runtime control plane — PR #123 (merged; исторический раздел)
 
 **Head:** `b7a5938dce8c5d2c6a2b1ff18b8d4310148bbac8`  
-**Статус:** Draft, не слито; 222 ahead / 35 behind main; 170 файлов.
+**Статус на дату исторического среза:** Draft. **Текущий статус:** merged в main 2026-12-22 (`f3fb58b`).
 
 Ветка включает:
 - read-only Workspace → Tenant mapping analyzer и контракт OAD-01;
