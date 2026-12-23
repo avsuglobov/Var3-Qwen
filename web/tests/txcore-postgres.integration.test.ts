@@ -14,7 +14,7 @@ import { releaseTacClient } from "@/lib/server/tac/pool-hygiene";
 
 const adminUrl = process.env.TXCORE_TEST_ADMIN_URL;
 const enabled = Boolean(adminUrl);
-const KEY_ID = "tac-202612-test-1";
+// TC-W4-001 is applied by the workflow only to its disposable PG16/PG17 cluster.\nconst KEY_ID = "tac-202612-test-1";
 
 describe.skipIf(!enabled)("TC-0101..0108 PG integration (least-privilege app_login)", () => {
   let admin: Pool;
