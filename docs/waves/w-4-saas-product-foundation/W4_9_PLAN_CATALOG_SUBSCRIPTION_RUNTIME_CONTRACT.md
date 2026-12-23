@@ -13,7 +13,7 @@
 ## Publication gate
 
 A version remains `draft` unless all of the following are present:
-1. Explicit ISO-4217 currency.
+1. Explicit three-letter uppercase currency code; the commercial owner must approve the actual currency and its minor-unit convention.
 2. Explicit non-negative integer `amount_minor` (zero is valid only when explicitly supplied).
 3. Explicit `month` or `year` billing interval.
 4. Explicit non-negative integer values for all five v1 numeric entitlements: `ai.period_tokens`, `workspaces.max`, `users.active.max`, `leads.max`, `integrations.max`.
@@ -32,7 +32,7 @@ The application validates these fields and PostgreSQL CHECK constraints independ
 
 ## Fail-closed entitlement lookup
 
-The persisted evaluator joins the current Tenant, subscription and plan version. It allows a quota only when the Tenant is active, the subscription is `active`, the plan version is `published`, the period contains the evaluation instant, and the requested entitlement exists and is a valid non-negative integer. Missing rows, pending/cancelled subscriptions, suspended/non-active Tenants, malformed values, missing entitlements and exhausted quotas deny access. It never falls back to legacy `workspaces.plan` or an implicit Free plan.
+The persisted evaluator joins the current Tenant, subscription and plan version. Its `tenantId` must be derived by the calling server layer from trusted Tenant context, never accepted from an untrusted request body. It allows a quota only when the Tenant is active, the subscription is `active`, the plan version is `published`, the period contains the evaluation instant, and the requested entitlement exists and is a valid non-negative integer. Missing rows, pending/cancelled subscriptions, suspended/non-active Tenants, malformed values, missing entitlements and exhausted quotas deny access. It never falls back to legacy `workspaces.plan` or an implicit Free plan.
 
 ## Authorization and audit
 
