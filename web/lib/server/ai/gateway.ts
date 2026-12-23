@@ -362,8 +362,11 @@ export async function runGateway(messages: AiMessage[], ctx: GatewayCallContext 
     const legacy: AiBlock | null = readAiBlock();
     if (ctx.providerFactory && legacy) {
       const provider = ctx.providerFactory(legacy);
-      const text = await provider.complete(effectiveMessages).catch((e) => {
+      const text = await provider.complete(effectiveMessages).catch(async (e) => {
         recordTrace("error", ctx, { latencyMs: Date.now() - started, provider: provider.name, model: provider.model, error: e instanceof Error ? e.message : "ошибка провайдера" });
+        if (isRetryable(e)) {
+          await persistTenantProviderUsage(ctx, provider.name, provider.model, { promptTokens: 0, completionTokens: 0, totalTokens: 0 }, false, "unknown");
+        }
         // Честность этапа 16: не-ApiError провайдера оборачивается в понятную unavailable.
         if (e instanceof ApiError) throw e;
         throw new ApiError("unavailable", "Провайдер LLM недоступен — попробуйте позже или проверьте блок ai в secrets.json");
@@ -382,8 +385,11 @@ export async function runGateway(messages: AiMessage[], ctx: GatewayCallContext 
       throw new ApiError("unavailable", "Ответы ИИ в разработке — подключите LLM-провайдера (Настройки → API, блок ai в secrets.json)");
     }
     const provider = createAiProvider(legacy, { fetchImpl: ctx.fetchImpl, sdkFactory: ctx.sdkFactory });
-    const text = await provider.complete(effectiveMessages).catch((e) => {
+    const text = await provider.complete(effectiveMessages).catch(async (e) => {
       recordTrace("error", ctx, { latencyMs: Date.now() - started, provider: provider.name, model: provider.model, error: e instanceof Error ? e.message : "ошибка провайдера" });
+      if (isRetryable(e)) {
+        await persistTenantProviderUsage(ctx, provider.name, provider.model, { promptTokens: 0, completionTokens: 0, totalTokens: 0 }, false, "unknown");
+      }
       if (e instanceof ApiError) throw e;
       throw new ApiError("unavailable", "Провайдер LLM недоступен — попробуйте позже или проверьте блок ai в secrets.json");
     });
