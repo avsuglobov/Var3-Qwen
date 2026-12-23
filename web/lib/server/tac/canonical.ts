@@ -30,8 +30,8 @@ export function canonicalTacPayload(claims: TacClaims): string {
   const epoch = Math.floor(claims.until.getTime() / 1000);
   if (!Number.isSafeInteger(epoch) || epoch <= 0) throw new Error("Invalid TAC expiry");
   return [
-    claims.keyId, claims.nonce, String(epoch), claims.actorId,
-    claims.tenantId, claims.workspaceId ?? "-", claims.scope
+    claims.keyId, claims.nonce, String(epoch), claims.actorId.toLowerCase(),
+    claims.tenantId.toLowerCase(), claims.workspaceId?.toLowerCase() ?? "-", claims.scope
   ].join("|");
 }
 
