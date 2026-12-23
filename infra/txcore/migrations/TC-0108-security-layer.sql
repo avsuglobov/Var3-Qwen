@@ -1217,7 +1217,6 @@ END $$;
 -- ---------------------------------------------------------------------------
 -- 7c. Tenant-scoped tables WITHOUT workspace_id: individual policies.
 -- ---------------------------------------------------------------------------
-
 -- tenants: read for members; no runtime writes (control plane).
 DROP POLICY IF EXISTS tenant_workspace_app ON app.tenants;
 DROP POLICY IF EXISTS operator_grant_read  ON app.tenants;
