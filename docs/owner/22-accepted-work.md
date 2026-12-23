@@ -80,3 +80,22 @@ flowchart TB
 PR #123 HEAD `b7a5938dce8c5d2c6a2b1ff18b8d4310148bbac8` получил 1 296/1 296 тестов PASS и W-3.1 live PostgreSQL suite 8/8 на PG16 и 8/8 на PG17. Это статус «проверено на branch HEAD» для ограниченного набора сценариев, но не «слито», не «принято владельцем» и не «эксплуатационно принято»: PR Draft, OAD-01 mapping не утверждён, полный request surface/provisioning/cutover не принят.
 
 Исправление P0 blob-GC уже является частью main через PR #60, merge-side commit `744267cc4244efc661af5025a15ccd9c607f6e01`; оно не относится к новому PR #123.
+
+## Дополнение к принятым результатам — 2026-12-23
+
+### W-3.1 Tenant Control Plane — PR #123 merged
+- Merge: `f3fb58b90bc5a513e9cfc896a6511fcfeb835f51`.
+- В main вошли 174 файла: additive Tenant schema, PostgreSQL Tenant resolver/context, control-plane operations, API route guards, mapping analyzer, route-to-guard matrix и tests.
+- На финальном PR HEAD: Main CI 104 test files / 1,306 tests PASS; W-3.1 PG16 11/11 и PG17 11/11; обязательные workflows success. UI audit skipped — не PASS.
+- Приёмка относится к merged W-3.1 implementation и CI scope, но не к owner-approved legacy mapping, production migration, staging cutover или полной SaaS readiness.
+- Workspace creation остаётся fail-closed 409 до atomic Tenant-scoped provisioning; это одна из задач W-4.
+
+### Дополнительные merges
+- PR #124 merged: mobile touch targets, responsive text wrapping и UI audit tooling corrections.
+- PR #126 merged: parse5/jsdom dependency update.
+- PR #125 и #128 merged как публикации документации аудитов; их merge не означает, что все findings исправлены.
+
+### Что остаётся непринятым
+- PR #127 W-4 — Draft, не слит; его CI на HEAD `51502aac` был queued на момент сверки.
+- Полная owner-approved Tenant mapping, миграция и production/staging acceptance не установлены.
+- Коммерческий платёжный путь не включён; тарифы не публикуются с неподтверждёнными значениями.
