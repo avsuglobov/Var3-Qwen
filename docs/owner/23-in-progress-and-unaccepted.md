@@ -87,7 +87,7 @@
 flowchart TD
  A["SaaS foundation"] --> B["PR #122 · Draft"]
  A --> C["W-3.1 mapping analyzer"]
- C --> D["PR #123 · Draft"]
+ C --> D["PR #123 · merged"]
  E["UI"] --> F["PR #119 · Draft"]
  E --> G["PR #120 · Draft"]
  E --> H["PR #106–#118 · пересекающиеся задачи"]
@@ -129,7 +129,7 @@ flowchart TD
 
 ## Дополнение к W-3.1 — 2026-12-22 15:18 UTC
 
-После обновления до HEAD `b7a5938dce8c5d2c6a2b1ff18b8d4310148bbac8` ранее отмеченный PG runtime BLOCKED снят только для ограниченной W-3.1 suite: 8/8 тестов на PG16 и 8/8 на PG17 прошли. PR #123 остаётся Draft. Не закрыты owner-approved OAD-01 mapping, полный набор request-surface isolation/authorization, проверка альтернативных auth paths, атомарное provisioning, rollback/migration rehearsal и operational acceptance.
+После обновления до HEAD `b7a5938dce8c5d2c6a2b1ff18b8d4310148bbac8` ранее отмеченный PG runtime BLOCKED снят только для ограниченной W-3.1 suite: 8/8 тестов на PG16 и 8/8 на PG17 прошли. На дату этого исторического среза PR #123 оставался Draft; впоследствии он merged. Не закрыты owner-approved OAD-01 mapping, полный набор request-surface isolation/authorization, проверка альтернативных auth paths, атомарное provisioning, rollback/migration rehearsal и operational acceptance.
 
 ## Исправление статуса — 2026-12-23
 
