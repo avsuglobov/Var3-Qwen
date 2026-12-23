@@ -37,6 +37,7 @@ class CanonicalPackageV1Tests(unittest.TestCase):
                 "export_id": "fixture-001",
                 "created_at": "2026-01-01T00:00:00Z",
                 "source_system": "synthetic-fixture",
+                "platform_generation_epoch": 7,
                 "sanitized": True,
                 "contains_credentials": False
             }
