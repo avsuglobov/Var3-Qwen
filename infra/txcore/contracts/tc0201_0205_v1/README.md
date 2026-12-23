@@ -110,3 +110,25 @@ python infra/txcore/contracts/tc0201_0205_v1/validate.py /path/to/sanitized-expo
 ```
 
 A `PASS` is structural validation only. Preserve the source export outside Git, share it only through the approved secure channel, and submit the validator report plus TC-0205 review register to the authorized Data/Product Owner. Do not place real sanitized customer data in this repository.
+
+## 12. Greenfield bootstrap (no legacy customer database)
+
+A new installation with no legacy customer database must not fabricate a sanitized
+export or synthetic customer records. Use the separate empty package at
+`greenfield/` and validate it with:
+
+```bash
+python infra/txcore/contracts/tc0201_0205_v1/validate_greenfield.py infra/txcore/contracts/tc0201_0205_v1/greenfield
+```
+
+This package carries `package_mode=GREENFIELD_BOOTSTRAP`, exact canonical CSV
+headers with zero data rows, and an empty TC-0205 array. The dedicated validator
+accepts only that explicit mode and rejects any data rows. The legacy-import
+validator retains its requirement for source rows and is not weakened.
+
+The accompanying `bootstrap-policy.v1.json` is a proposed policy, not an active
+commercial configuration. Free plan publication and subscription activation remain
+blocked pending OAD-03 owner approval. No Tenant, User, membership, Workspace,
+credentials, or subscription is seeded by this package. The first real Tenant and
+Tenant Admin must be created only through an approved authenticated registration
+flow; the first Workspace must use atomic Tenant Admin provisioning.
