@@ -1,16 +1,16 @@
 ---
 type: github-pull-request-register
 project: Var3-Qwen
-snapshot_date: 2026-12-22
-main_sha: d15d4d1d60ebcb79684f1700aeab9b624e6aa179
-pr_count: 125
+snapshot_date: 2026-12-23
+main_sha: d2580c7e8571705529320790cddd51af0bb97d23
+pr_count: 128
 tags: [var3-qwen, github, pull-requests]
 ---
 # Реестр Pull Requests
 
-Снимок GitHub на 2026-12-22 UTC. Получено **125 PR**: открытых **13** (12 Draft, 1 не Draft), merged **109**, закрытых без merge **3**.
+Срез GitHub на 2026-12-23. Получено **128 PR**: открытых **1** (Draft #127), merged **114**, закрытых без merge **13**.
 
-**main HEAD на момент инвентаризации:** `d15d4d1d60ebcb79684f1700aeab9b624e6aa179`
+**Кодовый срез перед обновлением owner-документов:** `d2580c7e8571705529320790cddd51af0bb97d23`
 
 | PR | Название | Направление (head → base) | Состояние | Head SHA | Merge SHA |
 |---|---|---|---|---|---|
