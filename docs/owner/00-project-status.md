@@ -2,7 +2,7 @@
 
 **Срез GitHub:** 2026-12-22 15:18 UTC  
 **main HEAD на момент GitHub-инвентаризации:** `d15d4d1d60ebcb79684f1700aeab9b624e6aa179`  
-**Последний подтверждённый code-bearing merge:** PR #121, `3f4d61ff3d411c2f163a88211fca5518a972e948`.  
+**Последний code-bearing merge на момент среза:** PR #124, `a16b573fa54942d387df4723622cce32c74b9a39`. W-3.1 ранее вошёл через PR #123 (`f3fb58b`).  
 **Инвентаризация:** 34 ветки · 125 PR · 13 открытых PR (12 Draft, 1 не Draft) · 109 merged · 3 закрыты без merge.
 
 ## Краткий вывод
@@ -23,7 +23,7 @@ Var3-Qwen имеет работающую историческую продук�
 
 | Направление | Состояние на 2026-12-22 | Главный пробел |
 |---|---|---|
-| W-3.1 Tenant mapping / runtime control plane | PR #123 Draft, head `b7a5938dce8c5d2c6a2b1ff18b8d4310148bbac8`, base main | 222 ahead / 35 behind, 170 файлов; 1 296/1 296 tests PASS; W-3.1 live PG suite 8/8 на PG16 и 8/8 на PG17; 26/27 check-runs success, UI audit skipped. Owner mapping, полный request-surface acceptance и provisioning остаются открытыми. |
+| W-3.1 Tenant mapping / runtime control plane | PR #123 merged в main | 1,306 tests PASS; PG16 11/11, PG17 11/11; owner mapping и migration/cutover остаются открытыми. |
 | SaaS Product Foundation | PR #122 Draft, не в main; base — ветка PR #121 | Нет реального PG/TAC/TM provider, API/workers/webhooks wiring и operational Tenant authorization. |
 | UI integration | PR #119 Draft | Требуются полный combined CI и screenshot audit; есть пересечения с исходными UI PR. |
 | UI audit harness | PR #120 Draft | Требуются полный аудит и проверка итогового findings.md. |
