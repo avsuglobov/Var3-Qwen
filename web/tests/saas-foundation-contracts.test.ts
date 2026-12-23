@@ -28,7 +28,9 @@ describe("Tenant quota capacity contract", () => {
     expect(calls.some((sql) => sql.includes("FOR UPDATE"))).toBe(true);
   });
   it("evaluates quota only from the published owner-approved subscription snapshot", async () => {
+    const statements: string[] = [];
     const client = { query: async (sql: string) => {
+      statements.push(sql);
       if (sql.includes("SELECT id FROM saas_tenants")) return { rows: [{ id: "tenant-1" }] };
       if (sql.includes("count(*)")) return { rows: [{ used: "2" }] };
       return { rows: [{
