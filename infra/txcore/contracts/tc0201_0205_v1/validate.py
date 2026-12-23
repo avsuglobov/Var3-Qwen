@@ -32,6 +32,11 @@ ROLES = {
 }
 DEFAULT_IDS = {"default", "default-workspace"}
 APPROVAL_FIELDS = ("evidence_ref", "approved_by", "approval_ref")
+
+
+def _is_default_reference(value: str) -> bool:
+    normalized = re.sub(r"[\\s_]+", "-", value.strip().casefold())
+    return normalized in DEFAULT_IDS
 UUID_RE = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$")
 
 
@@ -78,8 +83,8 @@ def _review(row: dict[str, str], file: str, line: int) -> bool:
         if missing:
             _fail(f"{file}:{line}: APPROVED row missing {','.join(missing)}")
         return True
-    if any(row[field].strip() for field in APPROVAL_FIELDS):
-        _fail(f"{file}:{line}: non-approved row must not carry approval fields")
+    if row["approved_by"].strip() or row["approval_ref"].strip():
+        _fail(f"{file}:{line}: non-approved row must not carry approver/approval reference")
     return False
 
 
@@ -125,7 +130,7 @@ def _json_reviews(folder: Path) -> list[dict]:
             _fail(f"{label}: source_refs and valid reason_codes are required")
         if row["review_status"] not in REVIEW:
             _fail(f"{label}: invalid review_status")
-        is_default = "DEFAULT_WORKSPACE" in row["reason_codes"] or any(x.strip().casefold() in DEFAULT_IDS for x in row["candidate_target_refs"])
+        is_default = "DEFAULT_WORKSPACE" in row["reason_codes"] or any(_is_default_reference(x) for x in row["candidate_target_refs"])
         if is_default and row["review_status"] == "APPROVED":
             _fail(f"{label}: default-workspace relationship cannot be approved")
         if row["review_status"] == "APPROVED":
@@ -237,7 +242,7 @@ def validate(folder: Path) -> dict[str, int]:
             _fail(f"tc0202_workspaces.v1.csv:{line}: invalid workspace_status")
         if not row["workspace_slug"].strip() or not row["workspace_name"].strip():
             _fail(f"tc0202_workspaces.v1.csv:{line}: workspace_slug and workspace_name are required")
-        is_default = row["workspace_id"].casefold() in DEFAULT_IDS or row["workspace_slug"].casefold() in DEFAULT_IDS or row["workspace_name"].strip().casefold() in DEFAULT_IDS or row["source_workspace_ref"].casefold() in DEFAULT_IDS
+        is_default = any(_is_default_reference(value) for value in (row["workspace_id"], row["workspace_slug"], row["workspace_name"], row["source_workspace_ref"]))
         approved = _review(row, "tc0202_workspaces.v1.csv", line)
         if approved and row["source_workspace_ref"] in blocked_source_refs:
             _fail(f"tc0202_workspaces.v1.csv:{line}: relationship review blocks approval")
