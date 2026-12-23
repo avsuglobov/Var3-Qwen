@@ -46,3 +46,46 @@ This is not yet a production-ready or route-enabled cutover:
 - No OFQ-1 critical operational execution; critical execution remains disabled.
 - No UI or design changes. UI audit is excluded from SaaS/architecture PRs.
 - main and PR #122 were not changed; PR #127 remains Draft and unmerged.
+
+## Greenfield bootstrap decision and implementation (2026-12-23)
+
+The owner confirmed that no legacy customer database exists and selected a
+structure-only starting point. The work therefore uses **Greenfield Bootstrap**,
+not a fabricated legacy sanitized export.
+
+Implemented in this branch:
+- `infra/txcore/contracts/tc0201_0205_v1/greenfield/`: explicit package manifest,
+  exact-header empty TC-0201..TC-0204 CSV files, empty TC-0205 JSON array, README,
+  and proposed bootstrap policy.
+- `validate_greenfield.py`: dedicated standard-library validator. It requires
+  `package_mode=GREENFIELD_BOOTSTRAP`, verifies metadata and exact headers, and
+  rejects any data rows. The legacy-import validator remains unchanged and still
+  requires source rows.
+- `tests/test_validate_greenfield.py`: regression tests for empty package,
+  mode separation, rejection of synthetic rows, and the OAD-03 publication gate.
+- The canonical manifest JSON Schema now declares the optional package_mode
+  discriminator. CI compiles and runs both validators' test suites and validates
+  the checked-in bootstrap package.
+
+Commercial policy remains PROPOSED and not activated: Free plan publication and
+subscription seeding require OAD-03 owner approval. No Tenant, Workspace, User,
+membership, Platform Admin, credentials, or customer data are fabricated or seeded.
+
+### Gate disposition
+
+- Legacy source export, legacy identity crosswalk, and legacy relationship approvals:
+  **N/A for initial greenfield launch**; retain them if a legacy import is later
+  introduced.
+- Bootstrap package structural validation: **implemented; CI result pending**.
+- First Tenant registration / first Tenant Admin: must be implemented and tested
+  as a real authenticated bootstrap flow; this empty package does not create one.
+- First Workspace: existing atomic Tenant Admin provisioning remains the intended
+  path and requires its runtime/API acceptance tests.
+- Free plan and subscription activation: **blocked on OAD-03**.
+- TAC/TM runtime enablement, production credentials, staging/production migrations,
+  deployment, tenant enrollment/cutover, live payments, and critical OFQ-1:
+  **not authorized / remain disabled**.
+
+The bootstrap package is a structural baseline only; it is not evidence that the
+SaaS registration or billing runtime is operational. PR #127 remains Draft and
+unmerged; main is untouched.
