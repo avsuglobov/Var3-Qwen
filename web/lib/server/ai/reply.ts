@@ -300,7 +300,7 @@ export async function aiReply(
     const raw = input.message;
     if (raw.toLowerCase().startsWith("search:")) {
       const config = readWebSearchBlock();
-      if (config) webResults = await performWebSearch(raw.slice(7).trim(), config, { fetchImpl: deps.fetchImpl });
+      if (config) webResults = await performWebSearch(raw.slice(7).trim(), config, { fetchImpl: deps.fetchImpl, operationId });
     }
   }
   const systemBase = buildSystemPrompt(agent ?? { name: "AI-РОП", instruction: "", knowledge: [] }, input.scope, entries);
