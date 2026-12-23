@@ -97,7 +97,6 @@ SECTION_CATEGORY = {
     "public_privs": "PUBLIC privileges inside app",
 }
 
-REF_BRANCH = os.environ.get("TX_REF_BRANCH", "audit/transactional-core-v1.5.1")
 REF_COMMIT = "7c1d93207b11e5e12555ec23d61a007701f9e8df"
 REF_DIR = os.environ.get("TX_REF_DIR", "docs/audits/transactional-core-v1.5.1")
 
