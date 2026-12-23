@@ -106,10 +106,13 @@ export async function assertTenantResourceQuota(
     [tenantId]
   );
   if (!commercial.rows.length) {
+    // No active subscription/plan is a fail-closed state; narrow the
+    // discriminated union before accessing its failure-only code.
     const decision = evaluateNumericEntitlement({
       subscription: null, planVersion: null, key, used, requested, now
     });
-    throw new TenantQuotaError("quota_unavailable", decision.code);
+    const reason = decision.allowed ? "subscription_state_unavailable" : decision.code;
+    throw new TenantQuotaError("quota_unavailable", reason);
   }
   const row = commercial.rows[0];
   const decision = evaluateNumericEntitlement({
