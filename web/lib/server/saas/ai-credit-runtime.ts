@@ -184,7 +184,7 @@ export async function reserveAiUsage(input: ReserveAiUsageInput): Promise<{ rese
          COALESCE(sum(estimated_credits), 0)::text AS total_reserved,
          COALESCE(sum(estimated_credits) FILTER (WHERE category = $4), 0)::text AS category_reserved
        FROM saas_ai_usage_reservations
-       WHERE tenant_id = $1 AND user_id = $2 AND status = 'reserved'
+       WHERE tenant_id = $1 AND user_id = $2 AND status = 'reserved' AND expires_at > now()
          AND created_at >= $3::timestamptz`,
       [tenantId, userId, periodStartIso, category]
     );
@@ -196,7 +196,7 @@ export async function reserveAiUsage(input: ReserveAiUsageInput): Promise<{ rese
     const orgReservations = await client.query(
       `SELECT COALESCE(sum(estimated_credits), 0)::text AS reserved
        FROM saas_ai_usage_reservations
-       WHERE tenant_id = $1 AND status = 'reserved'`,
+       WHERE tenant_id = $1 AND status = 'reserved' AND expires_at > now()`,
       [tenantId]
     );
     const organizationReserved = Number(orgReservations.rows[0]?.reserved ?? 0);
