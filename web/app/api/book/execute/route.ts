@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { ApiError } from "@/lib/api/types";
-import { guardApi } from "@/lib/server/auth";
+import { guardTenantApi } from "@/lib/server/auth";
 import { executeBooking } from "@/lib/server/booking";
 import { errorResponse, readJsonBody } from "@/lib/server/store";
 
@@ -23,7 +23,7 @@ const bodySchema = z.object({
 });
 
 export async function POST(req: Request): Promise<Response> {
-  const denied = guardApi(req, "manager");
+  const denied = await guardTenantApi(req, "manager");
   if (denied) return denied;
   try {
     const body = bodySchema.safeParse(await readJsonBody(req));

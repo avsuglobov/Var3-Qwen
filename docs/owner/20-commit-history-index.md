@@ -1,19 +1,56 @@
 ---
 type: github-commit-index
 project: Var3-Qwen
-snapshot_date: 2026-12-21
-snapshot_parent_sha: 68b88f5887082d32a934c2efff6aca49f334548c
-commit_count: 897
+snapshot_date: 2026-12-22
+snapshot_parent_sha: 1cb332246507862bf211b7aee2ac3af96dfcc19a
+commit_count: 934
 tags: [var3-qwen, github, commits]
 ---
 # Индекс коммитов main
 
-Полный снимок истории, достижимой из `main` на SHA `68b88f5887082d32a934c2efff6aca49f334548c` (2026-12-21 UTC). Источник: GitHub REST API, страницы 1–9 по 100 коммитов. Получено **897 коммитов**. Этот документ входит в следующий owner-docs commit, поэтому его собственный коммит не включён в таблицу.
+Полный снимок истории, достижимой из `main` на SHA `264af7138f33b9caa3c914ad4825505cbc55c1fc` (2026-12-22 UTC). Источник: GitHub REST API; страницы 1–9 по 100 коммитов, страница 10 — 34 коммита, страница 11 пуста; всего **934 коммита**. После предыдущего baseline `d15d4d1d60ebcb79684f1700aeab9b624e6aa179` добавился один owner-docs commit — `264af7138f33b9caa3c914ad4825505cbc55c1fc`; код приложения не менялся.
 
 Это история main, а не полный набор уникальных коммитов всех веток. Незлитые ветки могут содержать дополнительные коммиты; для этого нужен отдельный compare/ancestry анализ. Сообщение сокращено до первой строки; полный SHA и ссылка сохранены.
 
 | SHA | Дата коммита | Сообщение | Ссылка |
 |---|---|---|---|
+| `264af7138f33b9caa3c914ad4825505cbc55c1fc` | 2026-12-22T15:35:52Z | docs(owner): refresh daily GitHub map and W-3.1 acceptance evidence (2026-12-22) | [GitHub](https://github.com/avsuglobov/Var3-Qwen/commit/264af7138f33b9caa3c914ad4825505cbc55c1fc) |
+| `d15d4d1d60ebcb79684f1700aeab9b624e6aa179` | 2026-12-22T15:09:07Z | docs(owner): refresh repository map and W-3.1 status (2026-12-22) | [GitHub](https://github.com/avsuglobov/Var3-Qwen/commit/d15d4d1d60ebcb79684f1700aeab9b624e6aa179) |
+| `1cb332246507862bf211b7aee2ac3af96dfcc19a` | 2026-12-22T14:45:46Z | docs(owner): refresh branch, PR and acceptance registers | [GitHub](https://github.com/avsuglobov/Var3-Qwen/commit/1cb332246507862bf211b7aee2ac3af96dfcc19a) |
+| `d6ae51f0d231b4f456f930e7f175f79b2674dcac` | 2026-12-22T14:45:44Z | docs(owner): refresh branch, PR and acceptance registers | [GitHub](https://github.com/avsuglobov/Var3-Qwen/commit/d6ae51f0d231b4f456f930e7f175f79b2674dcac) |
+| `e40b4b6edcf42b510fa61be5e65c8468476ee0ab` | 2026-12-22T14:45:42Z | docs(owner): refresh branch, PR and acceptance registers | [GitHub](https://github.com/avsuglobov/Var3-Qwen/commit/e40b4b6edcf42b510fa61be5e65c8468476ee0ab) |
+| `ee2c82e8923602c0f4272233ae039055763a43d9` | 2026-12-22T14:45:40Z | docs(owner): refresh branch, PR and acceptance registers | [GitHub](https://github.com/avsuglobov/Var3-Qwen/commit/ee2c82e8923602c0f4272233ae039055763a43d9) |
+| `428050a81d09a06ff9e832154a0022486e7e806a` | 2026-12-22T14:45:37Z | docs(owner): refresh branch, PR and acceptance registers | [GitHub](https://github.com/avsuglobov/Var3-Qwen/commit/428050a81d09a06ff9e832154a0022486e7e806a) |
+| `a8675c102055d5dcd3fd54c1e0b34b6708255355` | 2026-12-22T14:45:34Z | docs(owner): refresh branch, PR and acceptance registers | [GitHub](https://github.com/avsuglobov/Var3-Qwen/commit/a8675c102055d5dcd3fd54c1e0b34b6708255355) |
+| `dbc9c190be49418fcc19b7308dde52d9df5ecd2b` | 2026-12-22T14:45:32Z | docs(owner): refresh branch, PR and acceptance registers | [GitHub](https://github.com/avsuglobov/Var3-Qwen/commit/dbc9c190be49418fcc19b7308dde52d9df5ecd2b) |
+| `1aed6e40f300f8680bb82db928eaadb1c5cfa195` | 2026-12-22T14:40:04Z | docs(owner): refresh status, audit history and development map | [GitHub](https://github.com/avsuglobov/Var3-Qwen/commit/1aed6e40f300f8680bb82db928eaadb1c5cfa195) |
+| `a1be37d723a43fc16a96d331b40924914a7a8b41` | 2026-12-22T14:40:02Z | docs(owner): refresh status, audit history and development map | [GitHub](https://github.com/avsuglobov/Var3-Qwen/commit/a1be37d723a43fc16a96d331b40924914a7a8b41) |
+| `fcac72637bd1daab8e76611ad805b671dbe430fd` | 2026-12-22T14:40:00Z | docs(owner): refresh status, audit history and development map | [GitHub](https://github.com/avsuglobov/Var3-Qwen/commit/fcac72637bd1daab8e76611ad805b671dbe430fd) |
+| `ce1c670be953a5e9c2a025bf41426e7be919d81f` | 2026-12-22T14:39:58Z | docs(owner): refresh status, audit history and development map | [GitHub](https://github.com/avsuglobov/Var3-Qwen/commit/ce1c670be953a5e9c2a025bf41426e7be919d81f) |
+| `1dd9452d0f1563838fef47fa184cefa95371c7b2` | 2026-12-22T14:39:55Z | docs(owner): refresh status, audit history and development map | [GitHub](https://github.com/avsuglobov/Var3-Qwen/commit/1dd9452d0f1563838fef47fa184cefa95371c7b2) |
+| `8148eabc903f3b0ae79b787c676522ac4508ecc6` | 2026-12-22T14:39:53Z | docs(owner): refresh status, audit history and development map | [GitHub](https://github.com/avsuglobov/Var3-Qwen/commit/8148eabc903f3b0ae79b787c676522ac4508ecc6) |
+| `e71427e7699f027dee5a31fc64698ab38e3ed86c` | 2026-12-22T14:39:50Z | docs(owner): refresh status, audit history and development map | [GitHub](https://github.com/avsuglobov/Var3-Qwen/commit/e71427e7699f027dee5a31fc64698ab38e3ed86c) |
+| `16d9470c469659dd448224f1be9c0c83fc6aa685` | 2026-12-22T04:24:14Z | docs(owner): align development map with latest PR states | [GitHub](https://github.com/avsuglobov/Var3-Qwen/commit/16d9470c469659dd448224f1be9c0c83fc6aa685) |
+| `7c636787bb74070107ecc370ba35526532e528a9` | 2026-12-22T04:24:02Z | docs(owner): correct README inventory reference | [GitHub](https://github.com/avsuglobov/Var3-Qwen/commit/7c636787bb74070107ecc370ba35526532e528a9) |
+| `b48d0289e65c626712836695929a71141c273931` | 2026-12-22T04:23:59Z | docs(owner): correct status inventory reference | [GitHub](https://github.com/avsuglobov/Var3-Qwen/commit/b48d0289e65c626712836695929a71141c273931) |
+| `81bdac8314a9e6cacdc02569bb431d9512078d29` | 2026-12-22T04:23:57Z | docs(owner): correct risk register inventory reference | [GitHub](https://github.com/avsuglobov/Var3-Qwen/commit/81bdac8314a9e6cacdc02569bb431d9512078d29) |
+| `ecee1bc0a8a690936824f9318cb0bac96eaaac16` | 2026-12-22T04:23:55Z | docs(owner): correct roadmap inventory reference | [GitHub](https://github.com/avsuglobov/Var3-Qwen/commit/ecee1bc0a8a690936824f9318cb0bac96eaaac16) |
+| `3c49b617801f9a0219d5e351aaefd9bb6afcc365` | 2026-12-22T04:23:52Z | docs(owner): correct PR register counts and latest branch heads | [GitHub](https://github.com/avsuglobov/Var3-Qwen/commit/3c49b617801f9a0219d5e351aaefd9bb6afcc365) |
+| `5f8e595784e0dc1a41b1adf5b6b907fc76aeb40f` | 2026-12-22T04:23:49Z | docs(owner): align branch register to inventory HEAD | [GitHub](https://github.com/avsuglobov/Var3-Qwen/commit/5f8e595784e0dc1a41b1adf5b6b907fc76aeb40f) |
+| `a720a9c41d1a3095a8c3dee86c20f96bf87dabe9` | 2026-12-22T04:23:46Z | docs(owner): correct development map snapshot and W-3.1 branch | [GitHub](https://github.com/avsuglobov/Var3-Qwen/commit/a720a9c41d1a3095a8c3dee86c20f96bf87dabe9) |
+| `01e5b7e0a31ecf2e3a5ac0fd56fbb0bf9fd23ab9` | 2026-12-22T04:23:24Z | docs(owner): index platform overview and status sections | [GitHub](https://github.com/avsuglobov/Var3-Qwen/commit/01e5b7e0a31ecf2e3a5ac0fd56fbb0bf9fd23ab9) |
+| `3b3af5118574b48eb7951cde4a9122bc6309842e` | 2026-12-22T04:23:14Z | docs(owner): refresh pull request register with PR #123 | [GitHub](https://github.com/avsuglobov/Var3-Qwen/commit/3b3af5118574b48eb7951cde4a9122bc6309842e) |
+| `e0ba17a770b018be4100c3899cfdb85830bd9838` | 2026-12-22T04:23:11Z | docs(owner): refresh branch register for 2026-12-22 | [GitHub](https://github.com/avsuglobov/Var3-Qwen/commit/e0ba17a770b018be4100c3899cfdb85830bd9838) |
+| `2ef1f4587344497831788f069a6a1b7993318d91` | 2026-12-22T04:23:09Z | docs(owner): refresh development map with W-3.1 PR #123 | [GitHub](https://github.com/avsuglobov/Var3-Qwen/commit/2ef1f4587344497831788f069a6a1b7993318d91) |
+| `8ec19a341f7fc09401ec140fa4ee5f4c9677a51c` | 2026-12-22T04:22:58Z | docs(owner): record owner documentation expansion | [GitHub](https://github.com/avsuglobov/Var3-Qwen/commit/8ec19a341f7fc09401ec140fa4ee5f4c9677a51c) |
+| `a14fc9159a68452a12193728ab9d467421f0572f` | 2026-12-22T04:22:56Z | docs(owner): refresh risk register for W-3.1 and UI overlaps | [GitHub](https://github.com/avsuglobov/Var3-Qwen/commit/a14fc9159a68452a12193728ab9d467421f0572f) |
+| `6c1ee82fe797d83097b6ab1eff6178178881090d` | 2026-12-22T04:22:53Z | docs(owner): update roadmap with W-3.1 and current snapshot | [GitHub](https://github.com/avsuglobov/Var3-Qwen/commit/6c1ee82fe797d83097b6ab1eff6178178881090d) |
+| `3c501774ebba8532647ee9dc6354a492f0e15499` | 2026-12-22T04:22:51Z | docs(owner): refresh project status for 2026-12-22 | [GitHub](https://github.com/avsuglobov/Var3-Qwen/commit/3c501774ebba8532647ee9dc6354a492f0e15499) |
+| `8e29db2b68970f83e62b279464165eda4d99c014` | 2026-12-22T04:22:21Z | docs(owner): add 24-roadmap-overlaps owner overview | [GitHub](https://github.com/avsuglobov/Var3-Qwen/commit/8e29db2b68970f83e62b279464165eda4d99c014) |
+| `f6be7b58501a5e8acf73ce3d7f4245b6177ff45a` | 2026-12-22T04:22:19Z | docs(owner): add 23-in-progress-and-unaccepted owner overview | [GitHub](https://github.com/avsuglobov/Var3-Qwen/commit/f6be7b58501a5e8acf73ce3d7f4245b6177ff45a) |
+| `e2fc4ca9a1d03e417d68c550a266f52efed1bc51` | 2026-12-22T04:22:17Z | docs(owner): add 22-accepted-work owner overview | [GitHub](https://github.com/avsuglobov/Var3-Qwen/commit/e2fc4ca9a1d03e417d68c550a266f52efed1bc51) |
+| `7df62b2c4e67374429d012c37e59dc7089a5db03` | 2026-12-22T04:22:15Z | docs(owner): add 21-platform-essence owner overview | [GitHub](https://github.com/avsuglobov/Var3-Qwen/commit/7df62b2c4e67374429d012c37e59dc7089a5db03) |
+| `42dfb29039b3a7aeb00e6b9b3c5d8754bc1d2ce8` | 2026-12-21T14:57:41Z | docs(owner): align status and history with current main head | [GitHub](https://github.com/avsuglobov/Var3-Qwen/commit/42dfb29039b3a7aeb00e6b9b3c5d8754bc1d2ce8) |
 | `68b88f5887082d32a934c2efff6aca49f334548c` | 2026-12-21T14:56:32Z | docs(owner): refresh main commit history index and owner README | [GitHub](https://github.com/avsuglobov/Var3-Qwen/commit/68b88f5887082d32a934c2efff6aca49f334548c) |
 | `cd83f1b52ce38a7bbeed46cbe2cec877989c3618` | 2026-12-21T14:56:07Z | docs(owner): refresh development map and GitHub registers | [GitHub](https://github.com/avsuglobov/Var3-Qwen/commit/cd83f1b52ce38a7bbeed46cbe2cec877989c3618) |
 | `9032171e14add7e55201af3e56cfc6ab053f068d` | 2026-12-21T14:55:37Z | docs(owner): refresh project status and audit snapshot | [GitHub](https://github.com/avsuglobov/Var3-Qwen/commit/9032171e14add7e55201af3e56cfc6ab053f068d) |
@@ -911,3 +948,10 @@ tags: [var3-qwen, github, commits]
 | `a21fcff9f851bdcd51583017d25bbcf5410473bc` | 2026-11-23T11:32:47Z | Этап 3: переименование — сид, теглайн в конфигах, метаданные прототипа и план миграции | [GitHub](https://github.com/avsuglobov/Var3-Qwen/commit/a21fcff9f851bdcd51583017d25bbcf5410473bc) |
 | `08b0bfba9377410bd2c29baf62fe54df74da1bd4` | 2026-11-23T11:28:04Z | Этап 3: переименование сотрудников ИИ- → AI- (ИИ-РОП → AI-РОП, ИИ-Продажи → AI-Продажи, ИИ-Снабжение → AI-Снабжение) | [GitHub](https://github.com/avsuglobov/Var3-Qwen/commit/08b0bfba9377410bd2c29baf62fe54df74da1bd4) |
 | `416866f5104419430208538b94e9d66e1ba6eea9` | 2026-11-23T09:36:11Z | Initial commit | [GitHub](https://github.com/avsuglobov/Var3-Qwen/commit/416866f5104419430208538b94e9d66e1ba6eea9) |
+
+
+## Ключевой branch-only commit текущего среза
+
+| SHA | Дата | Ветка / PR | Сообщение | Ссылка |
+|---|---|---|---|---|
+| `b7a5938dce8c5d2c6a2b1ff18b8d4310148bbac8` | 2026-12-22T15:03:56Z | `saas/w3-1-tenant-control-plane` / PR #123, не слит | test(w3-1): normalize PostgreSQL bigint membership version | [GitHub](https://github.com/avsuglobov/Var3-Qwen/commit/b7a5938dce8c5d2c6a2b1ff18b8d4310148bbac8) |

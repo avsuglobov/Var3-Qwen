@@ -1,5 +1,6 @@
 import { parseMessengerUpdates, handleMessengerUpdates, messengerChannelById, messengerSecretMatches } from "@/lib/server/messenger";
-import { DEFAULT_WORKSPACE_ID, runWithWorkspace } from "@/lib/server/workspaces/context";
+import { runWithWorkspace } from "@/lib/server/workspaces/context";
+import { resolveMappedTenantWorkspace } from "@/lib/server/workspaces";
 import { errorResponse } from "@/lib/server/store";
 
 type Ctx = { params: Promise<{ workspaceId: string; channelId: string }> };
@@ -23,8 +24,9 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
   if (!/^(default|[A-Za-z0-9-]{1,64})$/.test(workspaceId)) {
     return Response.json({ code: "not_found", message: "Некорректный workspace в адресе вебхука" }, { status: 404 });
   }
-  const run = (): Promise<Response> => handleMessengerWebhook(req, channelId);
-  return workspaceId === DEFAULT_WORKSPACE_ID ? run() : runWithWorkspace(workspaceId, run);
+  const mappedWorkspaceId = await resolveMappedTenantWorkspace(workspaceId);
+  if (!mappedWorkspaceId) return Response.json({ code: "not_found", message: "Workspace не привязан к активной Tenant" }, { status: 404 });
+  return runWithWorkspace(mappedWorkspaceId, () => handleMessengerWebhook(req, channelId));
 }
 
 async function handleMessengerWebhook(req: Request, channelId: string): Promise<Response> {

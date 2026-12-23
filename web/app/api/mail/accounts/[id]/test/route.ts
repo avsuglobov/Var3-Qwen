@@ -1,6 +1,6 @@
 import { APP_NAME } from "@/lib/config";
 import { ApiError } from "@/lib/api/types";
-import { guardApi } from "@/lib/server/auth";
+import { guardTenantApi } from "@/lib/server/auth";
 import { imapVerify } from "@/lib/server/mail/imap";
 import { emailSendReply } from "@/lib/server/mail/channel";
 import { errorResponse } from "@/lib/server/store";
@@ -16,7 +16,7 @@ import { readMailBlock } from "@/lib/server/secrets";
 type Ctx = { params: Promise<{ id: string }> };
 
 export async function POST(req: Request, ctx: Ctx) {
-  const denied = guardApi(req, "admin");
+  const denied = await guardTenantApi(req, "admin");
   if (denied) return denied;
   try {
     const { id } = await ctx.params;

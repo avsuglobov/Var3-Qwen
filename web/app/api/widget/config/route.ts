@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { ApiError } from "@/lib/api/types";
 import { widgetBlockSchema, widgetPositionSchema } from "@/lib/integrations/types";
-import { guardApi } from "@/lib/server/auth";
+import { guardTenantApi } from "@/lib/server/auth";
 import { readWidgetBlock, writeWidgetBlock } from "@/lib/server/secrets";
 import { registerPublicRoute } from "@/lib/server/workspaces";
 import { DEFAULT_WORKSPACE_ID, currentWorkspaceId } from "@/lib/server/workspaces/context";
@@ -34,7 +34,7 @@ const DEFAULT_TITLE = "Чат поддержки";
 const DEFAULT_GREETING = "Здравствуйте! Задайте вопрос — ответим и при необходимости передадим менеджеру.";
 
 export async function GET(req: Request): Promise<Response> {
-  const denied = guardApi(req);
+  const denied = await guardTenantApi(req);
   if (denied) return denied;
   const block = readWidgetBlock();
   if (!block) return Response.json({ token: null });
@@ -50,7 +50,7 @@ export async function GET(req: Request): Promise<Response> {
 }
 
 export async function PUT(req: Request): Promise<Response> {
-  const denied = guardApi(req, "admin");
+  const denied = await guardTenantApi(req, "admin");
   if (denied) return denied;
   try {
     const body = putSchema.safeParse(await readJsonBody(req));

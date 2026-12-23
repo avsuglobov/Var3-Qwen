@@ -6,9 +6,10 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { DELETE as deletePrefRoute, GET as getPrefRoute, PUT as putPrefRoute } from "@/app/api/user-prefs/[key]/route";
 import { POST as loginRoute } from "@/app/api/auth/login/route";
 import { POST as bootstrapRoute } from "@/app/api/auth/bootstrap/route";
-import { POST as usersCreateRoute } from "@/app/api/auth/users/route";
 import { getServerStore } from "@/lib/server/store";
 import { defaultNavLayout } from "@/lib/nav-layout";
+import { createUser } from "@/lib/server/auth";
+import { readAuthBlock, writeAuthBlock } from "@/lib/server/secrets";
 
 /**
  * API пользовательских настроек (раунд 3): /api/user-prefs/nav-layout. Идентификатор
@@ -47,8 +48,9 @@ const layoutB = (): unknown => ({
 async function seedUsers(): Promise<{ admin: string; other: string }> {
   const boot = await bootstrapRoute(req("POST", { login: "admin", password: "Password123", password2: "Password123" }));
   expect(boot.status).toBe(200);
-  const create = await usersCreateRoute(req("POST", { login: "manager1", password: "Password123", password2: "Password123", role: "manager" }, cookieOf(boot)));
-  expect(create.status).toBe(201);
+  const auth = readAuthBlock()!;
+  const created = createUser(auth, "manager1", "Password123", "manager");
+  writeAuthBlock(created.auth);
   const login = await loginRoute(req("POST", { login: "manager1", password: "Password123" }));
   expect(login.status).toBe(200);
   return { admin: cookieOf(boot), other: cookieOf(login) };

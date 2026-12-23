@@ -1,10 +1,10 @@
 import { ApiError } from "@/lib/api/types";
 import { errorResponse, getServerStore, readJsonBody } from "@/lib/server/store";
-import { guardApi } from "@/lib/server/auth";
+import { guardTenantApi } from "@/lib/server/auth";
 
 /** POST /api/collections/courses/[id]/complete — завершение курса выдачей сертификата (db.js completeCourse). */
 export async function POST(req: Request, ctx: { params: Promise<{ collection: string; id: string }> }) {
-  const denied = guardApi(req);
+  const denied = await guardTenantApi(req);
   if (denied) return denied;
   try {
     const { collection, id } = await ctx.params;

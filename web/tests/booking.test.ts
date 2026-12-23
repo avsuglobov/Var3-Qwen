@@ -4,7 +4,7 @@ import path from "node:path";
 
 process.env.AIWS_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "aiws-booking-"));
 
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api/types";
 import type { CalendarEvent } from "@/lib/schemas";
 import { resetRateLimits } from "@/lib/rate-limit";
@@ -20,7 +20,7 @@ import {
 } from "@/lib/server/booking";
 import { getServerStore } from "@/lib/server/store";
 import { createWorkspace, workspaceBySlug } from "@/lib/server/workspaces";
-import { runWithWorkspace } from "@/lib/server/workspaces/context";
+import { enterWorkspaceContext, runWithWorkspace } from "@/lib/server/workspaces/context";
 import { GET as bookGet, POST as bookPost } from "@/app/api/book/[slug]/route";
 import { POST as bookExecutePost } from "@/app/api/book/execute/route";
 
@@ -32,8 +32,18 @@ import { POST as bookExecutePost } from "@/app/api/book/execute/route";
  * «Онлайн-запись») и подтверждение брони менеджером (POST /api/book/execute).
  */
 
+vi.mock("@/lib/server/workspaces", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/server/workspaces")>();
+  return {
+    ...actual,
+    resolveMappedTenantWorkspace: async (workspaceId: string) =>
+      workspaceId !== "default" && /^[A-Za-z0-9-]{1,64}$/.test(workspaceId) ? workspaceId : null
+  };
+});
+
 const TODAY = futureDate(0, new Date());
 const TOMORROW = futureDate(1, new Date());
+let bookingWorkspace: Awaited<ReturnType<typeof createWorkspace>>;
 
 function futureDate(offset: number, base: Date): string {
   const d = new Date(base.getFullYear(), base.getMonth(), base.getDate() + offset);
@@ -53,6 +63,8 @@ beforeEach(async () => {
   getServerStore().setFaults({ fail: false, latencyMs: 0 });
   await getServerStore().api.data.reset(); // пустой снимок: слоты считаются только из созданных событий
   resetRateLimits();
+  bookingWorkspace = await createWorkspace("Public booking fixture");
+  enterWorkspaceContext(bookingWorkspace.id);
 });
 
 describe("волна 2, шаг 7: расчёт свободных окон", () => {
@@ -102,21 +114,21 @@ describe("волна 2, шаг 7: расчёт свободных окон", () 
 
 describe("волна 2, шаг 7: бронь executeBooking (событие + лид)", () => {
   it("создаёт событие «Встреча: имя» и лид канала site; занятый слот — честная ошибка 409", async () => {
-    const result = await executeBooking({ date: TOMORROW, time: "11:00", name: "Иван Петров", contact: "+7 999 123-45-67" });
+    const result = await runWithWorkspace(bookingWorkspace.id, () => executeBooking({ date: TOMORROW, time: "11:00", name: "Иван Петров", contact: "+7 999 123-45-67" }));
     expect(result.leadCreated).toBe(true);
-    const events = await getServerStore().api.calendarEvents.list();
+    const events = await runWithWorkspace(bookingWorkspace.id, () => getServerStore().api.calendarEvents.list());
     const ev = events.find((e) => e.id === result.event.id);
     expect(ev?.title).toBe("Встреча: Иван Петров");
     expect(ev?.type).toBe("meeting");
     expect(ev?.duration).toBe("60 мин");
     expect(ev?.assignee).toBe("+7 999 123-45-67");
-    const lead = await getServerStore().api.leads.get(result.leadId);
+    const lead = await runWithWorkspace(bookingWorkspace.id, () => getServerStore().api.leads.get(result.leadId));
     expect(lead?.channel).toBe("site");
     expect((lead?.note ?? "").includes("11:00")).toBe(true);
 
-    await expect(executeBooking({ date: TOMORROW, time: "11:00", name: "Другой", contact: "mail@x.ru" })).rejects.toMatchObject({ code: "duplicate", message: expect.stringContaining("занят") });
-    await expect(executeBooking({ date: TOMORROW, time: "09:00", name: "Иван", contact: "mail@x.ru" })).rejects.toBeInstanceOf(ApiError);
-    await expect(executeBooking({ date: "2026-02-30", time: "11:00", name: "Иван", contact: "mail@x.ru" })).rejects.toBeInstanceOf(ApiError);
+    await expect(runWithWorkspace(bookingWorkspace.id, () => executeBooking({ date: TOMORROW, time: "11:00", name: "Другой", contact: "mail@x.ru" }))).rejects.toMatchObject({ code: "duplicate", message: expect.stringContaining("занят") });
+    await expect(runWithWorkspace(bookingWorkspace.id, () => executeBooking({ date: TOMORROW, time: "09:00", name: "Иван", contact: "mail@x.ru" }))).rejects.toBeInstanceOf(ApiError);
+    await expect(runWithWorkspace(bookingWorkspace.id, () => executeBooking({ date: "2026-02-30", time: "11:00", name: "Иван", contact: "mail@x.ru" }))).rejects.toBeInstanceOf(ApiError);
     await expect(executeBooking({ date: TOMORROW, time: "11:00", name: "", contact: "mail@x.ru" })).rejects.toBeInstanceOf(ApiError);
   });
 
@@ -183,34 +195,35 @@ describe("волна 2, шаг 7: инструмент bookSlot (директи�
 
 describe("волна 2, шаг 7: публичный API /api/book/<slug>", () => {
   it("GET возвращает дни со слотами; POST создаёт бронь; занятый слот — 409", async () => {
-    const res = await bookGet(new Request("http://x/api/book/default"), { params: Promise.resolve({ slug: "default" }) });
+    expect((await bookGet(new Request("http://x/api/book/default"), { params: Promise.resolve({ slug: "default" }) })).status).toBe(404);
+    const res = await bookGet(new Request("http://x/api/book/" + bookingWorkspace.slug), { params: Promise.resolve({ slug: bookingWorkspace.slug }) });
     expect(res.status).toBe(200);
     const body = (await res.json()) as { workspace: string | null; dates: Array<{ date: string; slots: string[] }> };
-    expect(body.workspace).toBeNull();
+    expect(body.workspace).toBe(bookingWorkspace.name);
     expect(body.dates).toHaveLength(14);
     expect(body.dates[0]?.date).toBe(TODAY);
     // Слоты проверяем на завтра — «сегодня» зависит от текущего времени (прошедшие окна недоступны).
     expect(body.dates.find((d) => d.date === TOMORROW)?.slots).toContain("10:00");
 
     const created = await bookPost(
-      new Request("http://x/api/book/default", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ date: TOMORROW, time: "10:00", name: "Мария", contact: "maria@mail.ru" }) }),
-      { params: Promise.resolve({ slug: "default" }) }
+      new Request("http://x/api/book/" + bookingWorkspace.slug, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ date: TOMORROW, time: "10:00", name: "Мария", contact: "maria@mail.ru" }) }),
+      { params: Promise.resolve({ slug: bookingWorkspace.slug }) }
     );
     expect(created.status).toBe(200);
     const createdBody = (await created.json()) as { ok: boolean; date: string; time: string };
     expect(createdBody).toMatchObject({ ok: true, date: TOMORROW, time: "10:00" });
 
-    const events = await getServerStore().api.calendarEvents.list();
+    const events = await runWithWorkspace(bookingWorkspace.id, () => getServerStore().api.calendarEvents.list());
     expect(events.some((e) => e.title === "Встреча: Мария")).toBe(true);
-    expect((await getServerStore().api.leads.list()).some((l) => l.name === "Мария")).toBe(true);
+    expect((await runWithWorkspace(bookingWorkspace.id, () => getServerStore().api.leads.list())).some((l) => l.name === "Мария")).toBe(true);
 
     const busy = await bookPost(
-      new Request("http://x/api/book/default", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ date: TOMORROW, time: "10:00", name: "Пётр", contact: "petr@mail.ru" }) }),
-      { params: Promise.resolve({ slug: "default" }) }
+      new Request("http://x/api/book/" + bookingWorkspace.slug, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ date: TOMORROW, time: "10:00", name: "Пётр", contact: "petr@mail.ru" }) }),
+      { params: Promise.resolve({ slug: bookingWorkspace.slug }) }
     );
     expect(busy.status).toBe(409);
     // После брони слот исчез из списка свободных.
-    const after = (await (await bookGet(new Request("http://x/api/book/default"), { params: Promise.resolve({ slug: "default" }) })).json()) as { dates: Array<{ date: string; slots: string[] }> };
+    const after = (await (await bookGet(new Request("http://x/api/book/" + bookingWorkspace.slug), { params: Promise.resolve({ slug: bookingWorkspace.slug }) })).json()) as { dates: Array<{ date: string; slots: string[] }> };
     expect(after.dates.find((d) => d.date === TOMORROW)?.slots).not.toContain("10:00");
   });
 
@@ -238,11 +251,11 @@ describe("волна 2, шаг 7: публичный API /api/book/<slug>", () =
   it("лимит частоты: 21-я заявка с одного IP за минуту — 429", async () => {
     let last = 0;
     for (let i = 0; i < 21; i++) {
-      last = (await bookPost(new Request("http://x/api/book/default", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }), { params: Promise.resolve({ slug: "default" }) })).status;
+      last = (await bookPost(new Request("http://x/api/book/" + bookingWorkspace.slug, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }), { params: Promise.resolve({ slug: bookingWorkspace.slug }) })).status;
     }
     expect(last).toBe(429);
     resetRateLimits();
-    expect((await bookGet(new Request("http://x/api/book/default"), { params: Promise.resolve({ slug: "default" }) })).status).toBe(200);
+    expect((await bookGet(new Request("http://x/api/book/default"), { params: Promise.resolve({ slug: bookingWorkspace.slug }) })).status).toBe(200);
   });
 });
 
@@ -265,5 +278,19 @@ describe("волна 2, шаг 7: подтверждение брони мене
       new Request("http://x/api/book/execute", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ date: "завтра", time: "16:00", name: "Иван", contact: "ivan@mail.ru" }) })
     );
     expect(bad.status).toBe(400);
+  });
+});
+
+describe("W-3.1 public booking Tenant boundary", () => {
+  it("rejects the shared default Workspace for public booking creation", async () => {
+    const response = await bookPost(
+      new Request("http://x/api/book/default", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ date: TOMORROW, time: "11:00", name: "Default tenant", contact: "default@example.com" })
+      }),
+      { params: Promise.resolve({ slug: "default" }) }
+    );
+    expect(response.status).toBe(404);
   });
 });

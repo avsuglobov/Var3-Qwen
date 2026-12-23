@@ -7,7 +7,8 @@
    Отчёт по правилам съёмки — см. coverage.md и README в aiws-audit-docs.zip. */
 import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
 import path from "node:path";
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), ".."); // web/
@@ -40,59 +41,60 @@ const SIZES = { d1440: [1440, 900], d1024: [1024, 768], d390: [390, 844] };
 const results = [];
 const check = (name, ok, extra) => { results.push({ name, ok: !!ok }); console.log((ok ? "  ok   " : "  FAIL ") + name + (extra ? " — " + extra : "")); };
 
-// Each child owns its lifecycle state; late close/error events cannot affect a later phase.
-let server = null;
+let server = null, serverLog = [], serverExit = null, lastReadyStatus = null;
 /* Тестовый мастер-ключ UI-аудита (hex-64 из «a», НЕ секрет — только тестовому дочернему процессу
    production-сервера аудита; то же значение, что E2E_MASTER_KEY в e2e/lib/harness.mjs). */
 const AUDIT_MASTER_KEY = "a".repeat(64);
-// Неконфиденциальный TAC keyring только для изолированного UI-аудита.
-// instrumentation.register требует корректный keyring даже при работе с тестовыми данными.
-const TAC_KEYRING_PATH = path.join(STATE, "tac-keyring.json");
-function startServer({ setupCode = false } = {}) {
-  if (server) throw new Error("audit server is already active");
-  const state = { child: null, log: [], exit: null, stopping: false };
-  server = state;
-  // Пересоздаём файл, чтобы гарантировать owner-only 0600 и исключить устаревшие данные.
-  rmSync(TAC_KEYRING_PATH, { force: true });
-  writeFileSync(TAC_KEYRING_PATH, JSON.stringify([{
+const AUDIT_TAC_KEYRING = path.join(STATE, "tac-audit-keyring.json");
+function prepareAuditTacKeyring() {
+  // Isolated, short-lived test keyring required by the same fail-closed startup gate as production.
+  // It is never committed, never reused outside this audit process, and contains no deployment key.
+  rmSync(AUDIT_TAC_KEYRING, { force: true });
+  writeFileSync(AUDIT_TAC_KEYRING, JSON.stringify([{
     key_id: "tac-202612-test-1",
-    max_ttl_seconds: 60,
-    secret: "a".repeat(64)
+    max_ttl_seconds: 300,
+    secret: randomBytes(32).toString("hex")
   }]), { mode: 0o600 });
-  const env = {
-    ...process.env,
-    NEXT_TELEMETRY_DISABLED: "1",
-    PORT: String(PORT),
-    AIWS_DEBUG: "1",
-    AIWS_MASTER_KEY: AUDIT_MASTER_KEY,
-    AIWS_TAC_KEYRING_PATH: TAC_KEYRING_PATH,
-    AIWS_TAC_ENV: "test"
-  };
+  chmodSync(AUDIT_TAC_KEYRING, 0o600);
+}
+function startServer({ setupCode = false } = {}) {
+  serverLog = [];
+  serverExit = null;
+  lastReadyStatus = null;
+  prepareAuditTacKeyring();
+  const env = { ...process.env, NEXT_TELEMETRY_DISABLED: "1", PORT: String(PORT), AIWS_DEBUG: "1", AIWS_MASTER_KEY: AUDIT_MASTER_KEY, AIWS_TAC_KEYRING_PATH: AUDIT_TAC_KEYRING, AIWS_TAC_ENV: "test" };
   if (!setupCode) env.AIWS_REQUIRE_SETUP_CODE = "0";
   const child = spawn(process.execPath, [createRequire(path.join(ROOT, "package.json")).resolve("next/dist/bin/next"), "start", "-p", String(PORT)], { stdio: ["ignore", "pipe", "pipe"], env, cwd: ROOT });
-  state.child = child;
-  child.stdout.on("data", (d) => { state.log.push(String(d)); });
-  child.stderr.on("data", (d) => { state.log.push(String(d)); });
-  child.once("error", (error) => {
-    // Не сохраняем message/stack: они могут содержать пути, env и другие чувствительные данные.
-    state.exit = { kind: "spawn-error", code: typeof error?.code === "string" ? error.code : "UNKNOWN" };
+  server = child;
+  child.stdout.on("data", (d) => { if (server === child) serverLog.push(String(d)); });
+  child.stderr.on("data", (d) => { if (server === child) serverLog.push(String(d)); });
+  // An older server may emit its exit event after the next phase has already started.
+  // Only the currently active child may update shared readiness state or diagnostics.
+  // Keep child-process diagnostics safe and deterministic; never print raw spawn errors.
+  child.on("error", (error) => {
+    if (server !== child) return;
+    const code = error && typeof error.code === "string" && /^(EACCES|ENOENT|EMFILE|ENOMEM)$/.test(error.code)
+      ? error.code
+      : "UNKNOWN";
+    serverExit = `spawn-error:${code}`;
   });
-  // State is captured by this generation; close may arrive after a later server starts.
-  child.once("close", (code, signal) => {
-    state.exit = { kind: "exit", code: Number.isInteger(code) ? code : null, signal: typeof signal === "string" ? signal : null };
+  child.on("exit", (code, signal) => {
+    if (server !== child) return;
+    serverExit = `exit:code=${Number.isInteger(code) ? code : "null"}:signal=${typeof signal === "string" && /^SIG[A-Z0-9]+$/.test(signal) ? signal : "none"}`;
   });
-  return waitReady(state);
+  return waitReady();
 }
 function stopServer() {
-  const state = server;
-  server = null; // detach before kill; the old process keeps only its own state
-  if (state) {
-    state.stopping = true;
-    if (state.child && state.child.exitCode === null && state.child.signalCode === null) {
-      // SIGKILL is retained: next-server may outlive SIGTERM while requests are active.
-      state.child.kill("SIGKILL");
-    }
+  const child = server;
+  server = null; // detach before SIGKILL so its late exit event cannot poison the next phase
+  if (child) { // SIGKILL: next-server переживает SIGTERM при активных коннектах,
+    // а открытые stdio-pipe тогда держат процесс фазы живым и цепочка npm-фаз не переходит дальше
+    child.stdout?.destroy();
+    child.stderr?.destroy();
+    child.unref();
+    child.kill("SIGKILL");
   }
+  rmSync(AUDIT_TAC_KEYRING, { force: true });
 }
 /* Диагностика неудачи waitReady: перед ошибкой печатаем не более 30 строк лога сервера —
    и только прошедших строгий allowlist. Главный принцип: при сомнении строка не выводится,
@@ -116,66 +118,54 @@ function stopServer() {
    Исходный serverLog наружу не экспортируется: единственный публичный интерфейс — чистая
    функция safeLogLines(lines, max), принимающая строки вызывающего и возвращающая только
    отфильтрованные; доступ к необработанному массиву есть только внутри этого модуля. */
-function normalizeSafeLogLine(raw) {
-  if (typeof raw !== "string") return null;
-  let line = raw.replace(/\u001b\[[0-9;]*m/g, "").trim();
-  if (!line || line.length > 2000) return null;
-
-  // Keep only the diagnostic portion: Next may prefix errors with timestamps,
-  // symbols, or bracketed logger labels. Never emit arbitrary startup output.
-  const marker = line.search(/(?:\bError\b|\b\w+Error\b|\bFailed to start\b|\bCannot find module\b|\bModule not found\b|\bEADDRINUSE\b|\bECONNREFUSED\b|\bEACCES\b|\bENOENT\b|\bERR_[A-Z0-9_]+\b)/i);
-  if (marker < 0) return null;
-  line = line.slice(marker);
-
-  // Redact sensitive assignments, URLs, paths, quoted values, long tokens and numbers.
-  line = line
-    .replace(/\b(authorization|cookie|set-cookie|api[_-]?key|access[_-]?key|secret|password|token|credential|bearer|nonce|session)\b\s*[:=]\s*[^,;\s]+/gi, "$1=<redacted>")
-    .replace(/https?:\/\/[^\s)]+/gi, "<url>")
-    .replace(/(?:[A-Za-z]:)?\/(?:[^\s/:]+\/){1,}[^\s]*/g, "<path>")
-    .replace(/(["'])[^"'\n]{1,160}\1/g, "<value>")
-    .replace(/\b[A-Za-z0-9+/_=-]{24,}\b/g, "<redacted>")
-    .replace(/\b[0-9a-f]{16,}\b/gi, "<redacted>")
-    .replace(/\b\d{5,}\b/g, "<number>")
-    .slice(0, 300);
-  return line;
+const UNSAFE_LOG_MARK = /(AIWS_|authorization|set-cookie|cookie|secret|passw|token|api[_-]?key|access[_-]?key|credential|bearer|nonce|env|jwt|session|sk-|ghp_|gho_|github_pat_|\?|&|=|eyJ|https?:\/\/|[A-Za-z0-9+\/=_-]{24,}|[a-f0-9]{16,}|\d{16,})/i;
+const SAFE_DUMP_LINE = /^\s*(?:code: '(?:EADDRINUSE|ECONNREFUSED|EACCES|ENOENT)',?|errno: -?\d{1,5},?|syscall: '[a-z]{2,20}',?|address: '(?:::|0\.0\.0\.0|[0-9.]{7,15}|)',?|port: \d{1,5},?)$/;
+const KNOWN_ERR_CODE = /^\s*Error: (?:(?:listen|connect|bind|write|read|open) )?(EADDRINUSE|ECONNREFUSED|EACCES|ENOENT)\b/;
+function normalizeSafeLogLine(l) {
+  if (!l || l.length > 200) return null;
+  let m;
+  if (/^\s*[✓⨯!-]*\s*Ready in \d{1,6}ms$/.test(l)) return l.trim();
+  if (/^\s*[✓⨯!-]*\s*Failed to start server$/.test(l)) return l.trim();
+  // известный код системной ошибки → ФИКСИРОВАННАЯ нормализованная строка «Error: <КОД>»;
+  // исходное описание, адреса, порты, пути и произвольный хвост никогда не попадают в вывод
+  if ((m = l.match(KNOWN_ERR_CODE))) return "Error: " + m[1];
+  if (SAFE_DUMP_LINE.test(l)) return l.trim();
+  if (/^\s*[{}]\s*$/.test(l)) return l.trim();
+  return null;
 }
+/* Чистая функция-фильтр: принимает строки вызывающего, возвращает только безопасные (≤ max).
+   Единственный экспортируемый интерфейс диагностики логов — исходный serverLog наружу
+   не раскрывается. max: принимается только конечное неотрицательное целое число, не более 30;
+   любое некорректное значение (отрицательное, дробное, NaN, Infinity, null, undefined и т.п.)
+   молча заменяется безопасным значением по умолчанию 30 — функция не выбрасывает ошибок. */
 export function safeLogLines(rawLines, max = 30) {
   const limit = Number.isInteger(max) && max >= 0 && max <= 30 ? max : 30;
   const safe = [];
   for (const raw of rawLines) {
     if (safe.length >= limit) break;
-    const line = normalizeSafeLogLine(typeof raw === "string" ? raw.trimEnd() : "");
-    if (line) safe.push(line);
+    const norm = normalizeSafeLogLine(typeof raw === "string" ? raw.trimEnd() : "");
+    if (norm !== null && !UNSAFE_LOG_MARK.test(norm)) safe.push(norm);
   }
   return safe;
 }
-function tailServerLogSafe(state, max = 30) {
-  return safeLogLines(state.log.join("").split(/\r?\n/).filter(Boolean), max);
+function tailServerLogSafe(max = 30) {
+  return safeLogLines(serverLog.join("").split(/\r?\n/).filter(Boolean), max);
 }
-function reportServerStartupFailure(state, reason) {
-  const tail = tailServerLogSafe(state, 30);
-  console.error("Не удалось запустить Next.js audit server:", reason);
-  if (tail.length) console.error("Безопасный фрагмент лога (чувствительные значения замаскированы):\n" + tail.join("\n"));
-  else console.error("Лог сервера не содержит строк, разрешённых диагностическим allowlist.");
-}
-async function waitReady(state) {
+async function waitReady() {
   for (let i = 0; i < 160; i++) {
-    if (state.exit) {
-      const reason = state.exit.kind === "spawn-error"
-        ? `процесс не создан (код: ${state.exit.code})`
-        : `процесс завершился (code: ${state.exit.code ?? "null"}, signal: ${state.exit.signal ?? "none"})`;
-      reportServerStartupFailure(state, reason);
-      throw new Error("audit server завершился до готовности");
-    }
-    if (state.stopping) throw new Error("audit server startup cancelled");
+    if (serverExit) break;
     try {
-      const r = await fetch(BASE + "/overview", { signal: AbortSignal.timeout(1500) });
+      const r = await fetch(BASE + "/api/auth/status");
+      lastReadyStatus = r.status;
       if (r.ok) return;
     } catch {}
     await new Promise((r) => setTimeout(r, 500));
   }
-  reportServerStartupFailure(state, "таймаут ожидания готовности (80 секунд)");
-  throw new Error("audit server не стал готов за 80 секунд");
+  const tail = tailServerLogSafe(30);
+  if (tail.length) console.error("Последние строки лога сервера (чувствительные строки скрыты):\n" + tail.join("\n"));
+  if (serverExit) console.error("Состояние процесса сервера:", serverExit);
+  if (lastReadyStatus !== null) console.error("Последний HTTP-статус readiness probe:", lastReadyStatus);
+  throw new Error("сервер не поднялся");
 }
 
 /* ---------- окружения .data ---------- */
@@ -254,67 +244,19 @@ async function settle(page) {
 /* ---------- технические проверки (раздел 5 ТЗ) ---------- */
 async function collectChecks(page, url) {
   const axeSrc = readFileSync(AXE_PATH, "utf-8");
-  const checks = await page.evaluate(async ({ url, axeSrc }) => {
+  return page.evaluate(async ({ url, axeSrc }) => {
     const vis = (el) => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== "hidden" && s.display !== "none"; };
     const txt = (el) => (el.textContent || "").trim().replace(/\s+/g, " ").slice(0, 90);
-    const out = { url, title: document.title, h1: document.querySelectorAll("h1").length, console: [], overflow: [], overflowDetails: [], smallText: [], truncated: [], imgNoAlt: [], noName: [], tapSmall: [], focusOrder: [] };
-    // Диагностика переполнения: сохраняем стабильный DOM-путь, геометрию,
-    // ключевые computed styles и непосредственных детей. Текст/значения полей не экспортируем.
-    const domPath = (el) => {
-      const parts = [];
-      let node = el;
-      while (node && node.nodeType === Node.ELEMENT_NODE && parts.length < 12) {
-        let part = node.tagName.toLowerCase();
-        if (node.id) part += "#" + CSS.escape(node.id).slice(0, 100);
-        else {
-          const testid = node.getAttribute("data-testid");
-          if (testid) part += `[data-testid="${testid.slice(0, 80)}"]`;
-          else if (node.classList?.length) part += "." + [...node.classList].slice(0, 3).map((c) => CSS.escape(c)).join(".");
-          const parent = node.parentElement;
-          if (parent) {
-            const siblings = [...parent.children].filter((x) => x.tagName === node.tagName);
-            if (siblings.length > 1) part += `:nth-of-type(${siblings.indexOf(node) + 1})`;
-          }
-        }
-        parts.unshift(part);
-        node = node.parentElement;
-      }
-      return parts.join(" > ");
-    };
-    const rectData = (el) => {
-      const r = el.getBoundingClientRect();
-      return { x: Math.round(r.x * 10) / 10, y: Math.round(r.y * 10) / 10, width: Math.round(r.width * 10) / 10, height: Math.round(r.height * 10) / 10, clientWidth: el.clientWidth, scrollWidth: el.scrollWidth, clientHeight: el.clientHeight, scrollHeight: el.scrollHeight };
-    };
-    const styleData = (el) => {
-      const s = getComputedStyle(el);
-      return Object.fromEntries(["display","position","boxSizing","width","minWidth","maxWidth","height","minHeight","maxHeight","overflowX","overflowY","flex","flexBasis","flexGrow","flexShrink","flexWrap","gridTemplateColumns","gridColumn","gap","columnGap","paddingLeft","paddingRight","marginLeft","marginRight","whiteSpace","wordBreak","overflowWrap","textOverflow","transform"].map((k) => [k, s[k]]));
-    };
-    const detail = (el) => ({
-      path: domPath(el), tag: el.tagName.toLowerCase(),
-      id: el.id || null, testId: el.getAttribute("data-testid"),
-      className: typeof el.className === "string" ? el.className.slice(0, 300) : "",
-      dimensions: rectData(el), computedStyles: styleData(el),
-      directChildren: [...el.children].slice(0, 30).map((child, index) => ({
-        index, tag: child.tagName.toLowerCase(), id: child.id || null,
-        testId: child.getAttribute("data-testid"),
-        className: typeof child.className === "string" ? child.className.slice(0, 200) : "",
-        dimensions: rectData(child), computedStyles: styleData(child)
-      }))
-    });
-    // Переполнение body фиксируем тем же подробным форматом.
+    const out = { url, title: document.title, h1: document.querySelectorAll("h1").length, console: [], overflow: [], smallText: [], truncated: [], imgNoAlt: [], noName: [], tapSmall: [], focusOrder: [] };
+    // переполнение
     const body = document.body;
-    if (body.scrollWidth > body.clientWidth + 1) {
-      out.overflow.push("body " + body.scrollWidth + ">" + body.clientWidth);
-      out.overflowDetails.push(detail(body));
-    }
+    if (body.scrollWidth > body.clientWidth + 1) out.overflow.push("body " + body.scrollWidth + ">" + body.clientWidth);
     for (const el of document.querySelectorAll("main *")) {
       if (!vis(el)) continue;
-      // Штатные горизонтальные скроллы и ellipsis не считаются overflow.
+      // Этап 5: штатные механики не дефекты — горизонтальный скролл (overflow-x: auto/scroll)
+      // и усечение с многоточием (text-overflow: ellipsis, отдельно учитывается правилом «усечено») не считаем overflow.
       const sOv = getComputedStyle(el);
-      if (el.scrollWidth > el.clientWidth + 2 && !["auto", "scroll"].includes(sOv.overflowX) && sOv.textOverflow !== "ellipsis" && el.clientWidth > 40 && out.overflow.length < 12) {
-        out.overflow.push(el.tagName.toLowerCase() + (el.getAttribute("data-testid") ? `[data-testid=${el.getAttribute("data-testid")}]` : "") + " " + el.scrollWidth + ">" + el.clientWidth);
-        out.overflowDetails.push(detail(el));
-      }
+      if (el.scrollWidth > el.clientWidth + 2 && !["auto", "scroll"].includes(sOv.overflowX) && sOv.textOverflow !== "ellipsis" && el.clientWidth > 40 && out.overflow.length < 12) out.overflow.push(el.tagName.toLowerCase() + (el.getAttribute("data-testid") ? `[data-testid=${el.getAttribute("data-testid")}]` : "") + " " + el.scrollWidth + ">" + el.clientWidth);
     }
     // текст мельче 12px
     const seen = new Set();
@@ -355,83 +297,14 @@ async function collectChecks(page, url) {
       if (!next.length) break;
       next[0].focus();
     }
-    // axe-core — UMD-скрипт сам устанавливает window.axe и не возвращает API
-    // как значение eval. Не присваиваем результат eval, иначе затираем рабочий объект.
+    // axe-core
     try {
-      window.eval(axeSrc);
-      if (!window.axe || typeof window.axe.run !== "function") throw new Error("axe-core API не загружен");
+      window.axe = eval(axeSrc);
       const r = await window.axe.run(document, { tags: ["wcag2a", "wcag21a", "wcag2aa", "wcag21aa"] });
       out.axe = r.violations.map((v) => ({ id: v.id, impact: v.impact, nodes: v.nodes.length, sample: (v.nodes[0]?.target || []).join(" ") }));
     } catch (e) { out.axe = [{ id: "axe-error", impact: "unknown", nodes: 0, sample: String(e).slice(0, 80) }]; }
     return out;
   }, { url, axeSrc });
-  // Снимок accessibility tree нужен только в состояниях с открытым Radix menu.
-  // Не меняет DOM/ARIA и не влияет на состояние страницы.
-  const menus = page.locator('[role="menu"]');
-  const menuCount = await menus.count();
-  if (menuCount > 0) {
-    const bodySnapshot = await page.locator("body").ariaSnapshot();
-    const menuSnapshots = [];
-    for (let i = 0; i < menuCount; i++) {
-      const menu = menus.nth(i);
-      menuSnapshots.push({
-        index: i,
-        snapshot: await menu.ariaSnapshot(),
-        attributes: await menu.evaluate((el) => ({
-          role: el.getAttribute("role"),
-          label: el.getAttribute("aria-label"),
-          labelledby: el.getAttribute("aria-labelledby"),
-          hidden: el.getAttribute("aria-hidden"),
-          inert: el.closest("[inert]") !== null,
-          activeElementInside: el.contains(document.activeElement)
-        }))
-      });
-    }
-    const isolation = await page.evaluate(() => {
-      const describe = (el) => {
-        if (!el) return null;
-        const chain = [];
-        let node = el;
-        while (node && node.nodeType === Node.ELEMENT_NODE && chain.length < 10) {
-          chain.push({
-            tag: node.tagName.toLowerCase(),
-            id: node.id || null,
-            role: node.getAttribute("role"),
-            ariaHidden: node.getAttribute("aria-hidden"),
-            inert: node.hasAttribute("inert")
-          });
-          node = node.parentElement;
-        }
-        return chain;
-      };
-      return {
-        activeElement: describe(document.activeElement),
-        main: [...document.querySelectorAll("main")].map((el) => ({
-          accessibleVisibilityHints: {
-            ariaHidden: el.getAttribute("aria-hidden"),
-            inert: el.closest("[inert]") !== null,
-            hiddenAncestor: !!el.closest('[aria-hidden="true"], [hidden]')
-          },
-          ancestors: describe(el)
-        })),
-        h1: [...document.querySelectorAll("h1")].map((el) => ({
-          text: (el.textContent || "").trim().slice(0, 120),
-          accessibleVisibilityHints: {
-            ariaHidden: el.getAttribute("aria-hidden"),
-            inert: el.closest("[inert]") !== null,
-            hiddenAncestor: !!el.closest('[aria-hidden="true"], [hidden]')
-          },
-          ancestors: describe(el)
-        }))
-      };
-    });
-    checks.accessibilitySnapshot = {
-      body: bodySnapshot.slice(0, 24000),
-      menus: menuSnapshots,
-      isolation
-    };
-  }
-  return checks;
 }
 
 /* ---------- съёмка ---------- */
@@ -449,6 +322,7 @@ async function shot(page, opts) {
     for (const theme of themes) {
       NN += 1;
       const tag = `${String(NN).padStart(3, "0")}-${slugify(name)}--${sizeKey}--${role}--${env}`;
+      console.log(`  start shot ${tag}`);
       const dir = path.join(SCR, theme, section);
       mkdirSync(dir, { recursive: true });
       const file = path.join(dir, `${tag}.png`);
@@ -481,6 +355,7 @@ async function shot(page, opts) {
         rows.push({ nn: NN, section, name, tag, files: [], theme, size: sizeKey, role, env, state: opts.state || "default", modal, error: String(e).slice(0, 200) });
         console.log(`  SKIP ${tag}: ${String(e).slice(0, 120)}`);
       }
+      writeManifest(PHASE);
     }
   }
 }
@@ -490,8 +365,11 @@ async function gotoSection(page, id) {
 }
 
 /* ---------- POST-обработка вынесена в audit-post.mjs ---------- */
-export async function flushRows(suffix) {
+function writeManifest(suffix) {
   writeFileSync(path.join(STATE, `manifest-${suffix}.json`), JSON.stringify(rows, null, 1));
+}
+export async function flushRows(suffix) {
+  writeManifest(suffix);
   results.push({ name: `manifest-${suffix}: строк ${rows.length}`, ok: rows.length > 0 });
 }
 export function reportResults(title) {

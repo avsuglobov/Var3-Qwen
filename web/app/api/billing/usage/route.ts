@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { ApiError } from "@/lib/api/types";
 import { usagePolicySchema } from "@/lib/integrations/types";
-import { guardApi } from "@/lib/server/auth";
+import { guardTenantApi } from "@/lib/server/auth";
 import { saveUsageSettings } from "@/lib/server/billing/settings";
 import { usageSummary } from "@/lib/server/billing/usage";
 import { errorResponse, readJsonBody } from "@/lib/server/store";
@@ -20,7 +20,7 @@ const putSchema = z.object({
 });
 
 export async function GET(req: Request): Promise<Response> {
-  const denied = guardApi(req);
+  const denied = await guardTenantApi(req);
   if (denied) return denied;
   try {
     return Response.json(await usageSummary());
@@ -30,7 +30,7 @@ export async function GET(req: Request): Promise<Response> {
 }
 
 export async function PUT(req: Request): Promise<Response> {
-  const denied = guardApi(req, "admin");
+  const denied = await guardTenantApi(req, "admin");
   if (denied) return denied;
   try {
     const body = putSchema.safeParse(await readJsonBody(req));

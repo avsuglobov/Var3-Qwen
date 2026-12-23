@@ -7,10 +7,16 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { enterWorkspaceContext } from "@/lib/server/workspaces/context";
 import { POST as invoicesPost } from "@/app/api/billing/invoices/route";
 import { PAY_TOKEN_RE, invoiceByPayToken, payTokenOf } from "@/lib/server/billing";
 import { getServerStore } from "@/lib/server/store";
+
+vi.mock("@/lib/server/workspaces", async (importOriginal) => {
+  const { withApprovedPublicRouteFixture } = await import("./helpers/public-route-tenant-fixture");
+  return withApprovedPublicRouteFixture(importOriginal);
+});
 
 let dir = "";
 
@@ -23,6 +29,7 @@ beforeEach(async () => {
   process.env.AIWS_DB_DRIVER = "file";
   delete (globalThis as unknown as { __aiwsServerStore?: unknown }).__aiwsServerStore;
   getServerStore().setFaults({ fail: false, latencyMs: 0 });
+  enterWorkspaceContext("ws-pay-token-test");
   await getServerStore().api.data.reset();
 });
 

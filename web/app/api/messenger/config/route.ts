@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { ApiError } from "@/lib/api/types";
 import { messengerBlockSchema, messengerChannelSchema, messengerProviderSchema } from "@/lib/integrations/types";
-import { guardApi } from "@/lib/server/auth";
+import { guardTenantApi } from "@/lib/server/auth";
 import { readMessengerBlock, writeMessengerBlock } from "@/lib/server/secrets";
 import { channelView, newMessengerChannelId, newMessengerWebhookSecret } from "@/lib/server/messenger";
 import { logAudit } from "@/lib/server/audit-log";
@@ -34,7 +34,7 @@ const putSchema = z.object({
 });
 
 export async function GET(req: Request): Promise<Response> {
-  const denied = guardApi(req);
+  const denied = await guardTenantApi(req);
   if (denied) return denied;
   const block = readMessengerBlock();
   return Response.json({
@@ -44,7 +44,7 @@ export async function GET(req: Request): Promise<Response> {
 }
 
 export async function PUT(req: Request): Promise<Response> {
-  const denied = guardApi(req, "admin");
+  const denied = await guardTenantApi(req, "admin");
   if (denied) return denied;
   try {
     const body = putSchema.safeParse(await readJsonBody(req));

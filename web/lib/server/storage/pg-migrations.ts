@@ -181,6 +181,80 @@ export async function migratePostgres(pool: Pool): Promise<void> {
     CREATE INDEX IF NOT EXISTS search_docs_tsv_idx ON search_docs USING GIN (tsv);
     CREATE INDEX IF NOT EXISTS search_docs_type_idx ON search_docs (workspace_id, type);
 
+    -- W-3.1 additive Tenant control-plane schema. Legacy workspace IDs remain TEXT;
+    -- no existing Workspace is assigned to a Tenant by this migration.
+    CREATE TABLE IF NOT EXISTS saas_tenants (
+      id            UUID PRIMARY KEY,
+      name          TEXT NOT NULL,
+      status        TEXT NOT NULL CHECK (status IN ('pending', 'active', 'suspended', 'closed')),
+      created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+      updated_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+      closed_at     TIMESTAMPTZ
+    );
+
+    CREATE TABLE IF NOT EXISTS saas_tenant_workspaces (
+      workspace_id  TEXT PRIMARY KEY REFERENCES workspaces(id) ON DELETE RESTRICT,
+      tenant_id     UUID NOT NULL REFERENCES saas_tenants(id) ON DELETE RESTRICT,
+      mapping_state TEXT NOT NULL CHECK (mapping_state IN ('pending_review', 'approved')),
+      approved_at   TIMESTAMPTZ,
+      approved_by   TEXT,
+      created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+      CHECK (
+        (mapping_state = 'pending_review' AND approved_at IS NULL AND approved_by IS NULL)
+        OR
+        (mapping_state = 'approved' AND approved_at IS NOT NULL AND approved_by IS NOT NULL)
+      )
+    );
+    CREATE INDEX IF NOT EXISTS saas_tenant_workspaces_tenant_idx
+      ON saas_tenant_workspaces (tenant_id, mapping_state);
+
+    CREATE TABLE IF NOT EXISTS saas_tenant_memberships (
+      tenant_id     UUID NOT NULL REFERENCES saas_tenants(id) ON DELETE RESTRICT,
+      user_id       TEXT NOT NULL,
+      role          TEXT NOT NULL CHECK (role IN ('tenant_admin', 'member')),
+      status        TEXT NOT NULL CHECK (status IN ('active', 'suspended', 'revoked')),
+      version       BIGINT NOT NULL DEFAULT 1 CHECK (version > 0),
+      created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+      updated_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+      revoked_at    TIMESTAMPTZ,
+      PRIMARY KEY (tenant_id, user_id),
+      CHECK ((status = 'revoked' AND revoked_at IS NOT NULL) OR (status <> 'revoked' AND revoked_at IS NULL))
+    );
+    CREATE INDEX IF NOT EXISTS saas_tenant_memberships_user_idx
+      ON saas_tenant_memberships (user_id, status);
+
+    -- Platform operators are a separate authority; this table is intentionally unseeded.
+    CREATE TABLE IF NOT EXISTS saas_platform_operator_grants (
+      user_id       TEXT PRIMARY KEY,
+      status        TEXT NOT NULL CHECK (status IN ('active', 'revoked')),
+      granted_by    TEXT NOT NULL,
+      granted_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+      revoked_by    TEXT,
+      revoked_at    TIMESTAMPTZ,
+      CHECK (
+        (status = 'active' AND revoked_by IS NULL AND revoked_at IS NULL)
+        OR
+        (status = 'revoked' AND revoked_by IS NOT NULL AND revoked_at IS NOT NULL)
+      )
+    );
+
+    CREATE TABLE IF NOT EXISTS saas_control_plane_audit (
+      id            UUID PRIMARY KEY,
+      actor_user_id TEXT NOT NULL,
+      tenant_id     UUID REFERENCES saas_tenants(id) ON DELETE RESTRICT,
+      workspace_id  TEXT REFERENCES workspaces(id) ON DELETE RESTRICT,
+      action        TEXT NOT NULL,
+      target_type   TEXT NOT NULL,
+      target_id     TEXT NOT NULL,
+      outcome       TEXT NOT NULL CHECK (outcome IN ('success', 'denied', 'failure')),
+      metadata      JSONB NOT NULL DEFAULT '{}'::jsonb,
+      occurred_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+    CREATE INDEX IF NOT EXISTS saas_control_plane_audit_tenant_time_idx
+      ON saas_control_plane_audit (tenant_id, occurred_at DESC);
+    CREATE INDEX IF NOT EXISTS saas_control_plane_audit_actor_time_idx
+      ON saas_control_plane_audit (actor_user_id, occurred_at DESC);
+
     CREATE TABLE IF NOT EXISTS pg_schema_meta (
       key    TEXT PRIMARY KEY,
       value  TEXT NOT NULL

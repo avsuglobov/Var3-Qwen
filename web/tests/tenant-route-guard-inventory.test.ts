@@ -1,0 +1,149 @@
+import { readFileSync, readdirSync } from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import * as ts from "typescript";
+
+const apiRoot = path.resolve(process.cwd(), "app/api");
+
+function walk(directory: string): string[] {
+  return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+    const full = path.join(directory, entry.name);
+    return entry.isDirectory() ? walk(full) : [full];
+  });
+}
+
+function sourceOf(file: string): string {
+  return readFileSync(file, "utf8");
+}
+
+const boundaryCalls = new Set([
+  "guardPlatformOperatorApi", "guardSystemApi", "guardTenantApi", "guardApi",
+  "guardSessionApi", "withV1", "publicRouteWorkspace", "resolveMappedTenantWorkspace",
+  "resolveRuntimeTenantRequestContext", "listRuntimeTenantWorkspaces"
+]);
+
+function exportedHttpHandlers(file: string, source: string): Array<{ method: string; node: ts.Node }> {
+  const ast = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  const methods: Array<{ method: string; node: ts.Node }> = [];
+  for (const statement of ast.statements) {
+    const exported = ts.canHaveModifiers(statement) &&
+      (ts.getModifiers(statement)?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword) ?? false);
+    if (!exported) continue;
+    if (ts.isFunctionDeclaration(statement) && statement.name && /^[A-Z]+$/.test(statement.name.text)) {
+      methods.push({ method: statement.name.text, node: statement });
+    }
+    if (ts.isVariableStatement(statement)) {
+      for (const declaration of statement.declarationList.declarations) {
+        if (ts.isIdentifier(declaration.name) && /^[A-Z]+$/.test(declaration.name.text) && declaration.initializer) {
+          methods.push({ method: declaration.name.text, node: declaration.initializer });
+        }
+      }
+    }
+  }
+  return methods;
+}
+
+function containsBoundaryCall(node: ts.Node, ast: ts.SourceFile): boolean {
+  const helpers = new Map<string, ts.Node>();
+  for (const statement of ast.statements) {
+    if (ts.isFunctionDeclaration(statement) && statement.name) helpers.set(statement.name.text, statement);
+    if (ts.isVariableStatement(statement)) {
+      for (const declaration of statement.declarationList.declarations) {
+        if (ts.isIdentifier(declaration.name) && declaration.initializer) helpers.set(declaration.name.text, declaration.initializer);
+      }
+    }
+  }
+  let found = false;
+  const visited = new Set<ts.Node>();
+  const visit = (current: ts.Node) => {
+    if (ts.isCallExpression(current)) {
+      const expression = current.expression;
+      const name = ts.isIdentifier(expression) ? expression.text
+        : ts.isPropertyAccessExpression(expression) ? expression.name.text : "";
+      if (boundaryCalls.has(name)) found = true;
+      else if (ts.isIdentifier(expression)) {
+        const helper = helpers.get(name);
+        if (helper && !visited.has(helper)) {
+          visited.add(helper);
+          visit(helper);
+        }
+      }
+    }
+    if (!found) ts.forEachChild(current, visit);
+  };
+  visit(node);
+  return found;
+}
+
+const publicBoundaryExceptions: Record<string, string> = {
+  "auth/bootstrap/route.ts": "One-time setup/bootstrap credential boundary; no existing Tenant session.",
+  "auth/login/route.ts": "Credential verification endpoint; no existing Tenant session.",
+  "auth/status/route.ts": "Read-only public authentication status; does not expose Tenant data.",
+  "auth/logout/route.ts": "Session invalidation endpoint; operates only on the presented session.",
+  "health/route.ts": "Read-only health endpoint; no Tenant data.",
+  "webhooks/avito/[workspaceId]/route.ts": "Legacy endpoint is permanently disabled and returns 404."
+};
+
+describe("W-3.1 API route guard inventory", () => {
+  const files = walk(apiRoot).filter((file) => file.endsWith("route.ts"));
+
+  it("classifies every API route into an explicit authorization boundary", () => {
+    const unclassified = files.filter((file) => {
+      const relative = path.relative(apiRoot, file).split(path.sep).join("/");
+      const source = sourceOf(file);
+      if (/^auth\/(bootstrap|login)\/route\.ts$/.test(relative) || relative === "health/route.ts") return false;
+      if (relative === "auth/status/route.ts" || relative === "auth/logout/route.ts") return !/sessionContextOf\s*\(/.test(source);
+      if (relative === "webhooks/avito/[workspaceId]/route.ts") return !/status:\s*404/.test(source);
+      const recognized = [
+        /guardPlatformOperatorApi\s*\(/,
+        /guardSystemApi\s*\(/,
+        /guardTenantApi\s*\(/,
+        /guardApi\s*\(/,
+        /guardSessionApi\s*\(/,
+        /withV1\s*\(/,
+        /publicRouteWorkspace\s*\(/,
+        /resolveMappedTenantWorkspace\s*\(/,
+        /resolveRuntimeTenantRequestContext\s*\(/,
+        /listRuntimeTenantWorkspaces\s*\(/
+      ].some((pattern) => pattern.test(source));
+      return !recognized;
+    });
+    expect(files).toHaveLength(120);
+    expect(unclassified.map((file) => path.relative(apiRoot, file).split(path.sep).join("/"))).toEqual([]);
+  });
+
+  it("checks the authorization boundary inside every exported HTTP method", () => {
+    const missing: string[] = [];
+    for (const file of files) {
+      const relative = path.relative(apiRoot, file).split(path.sep).join("/");
+      const source = sourceOf(file);
+      for (const { method, node } of exportedHttpHandlers(file, source)) {
+        if (publicBoundaryExceptions[relative]) continue;
+        const ast = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+        if (!containsBoundaryCall(node, ast)) missing.push(relative + " :: " + method);
+      }
+    }
+    expect(missing).toEqual([]);
+  });
+
+  it("documents every intentionally public or disabled route exception", () => {
+    for (const [relative, rationale] of Object.entries(publicBoundaryExceptions)) {
+      expect(rationale.trim().length).toBeGreaterThan(20);
+      expect(files.some((file) => path.relative(apiRoot, file).split(path.sep).join("/") === relative)).toBe(true);
+    }
+  });
+
+  it("requires both public booking methods to resolve an approved Tenant mapping", () => {
+    const source = sourceOf(path.join(apiRoot, "book/[slug]/route.ts"));
+    expect(source.match(/resolveMappedTenantWorkspace\(workspace\.id\)/g)).toHaveLength(2);
+    expect(source).toContain('if (!workspace || slug === "default") return slugNotFound();');
+  });
+
+  it("keeps the legacy Avito path disabled and Workspace creation unavailable", () => {
+    const avito = sourceOf(path.join(apiRoot, "webhooks/avito/[workspaceId]/route.ts"));
+    expect(avito).toContain("status: 404");
+    const workspaces = sourceOf(path.join(apiRoot, "workspaces/route.ts"));
+    expect(workspaces).toContain("tenant_provisioning_unavailable");
+    expect(workspaces).toContain("}, { status: 409 });");
+  });
+});

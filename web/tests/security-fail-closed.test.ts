@@ -68,26 +68,26 @@ describe("открытый режим: только явный opt-in", () => {
   it("guardApi в production без блока auth отвечает 503 (fail-closed), а не пропускает запрос", async () => {
     setProduction(); // auth-блока нет: свежий каталог данных
     const req = get("/api/leads");
-    const res = guardApi(req);
+    const res = await guardApi(req);
     expect(res).not.toBeNull();
     expect(res!.status).toBe(503);
     const body = (await (res! as Response).json()) as { message: string };
     expect(body.message).toContain("Авторизация не настроена");
   });
 
-  it("guardSystemApi в production без блока auth также 503; sessionRole не выдаёт админа", () => {
+  it("guardSystemApi в production без блока auth также 503; sessionRole не выдаёт админа", async () => {
     setProduction();
-    const res = guardSystemApi(get("/api/backups"));
+    const res = await guardSystemApi(get("/api/backups"));
     expect(res).not.toBeNull();
     expect(res!.status).toBe(503);
     expect(sessionRole(get("/overview"))).toBeNull(); // отсутствие auth-блока больше не даёт роль admin
   });
 
-  it("с явным AIWS_ALLOW_OPEN_MODE=1 и без блока auth guard пропускает (контролируемый демо/e2e-режим)", () => {
+  it("с явным AIWS_ALLOW_OPEN_MODE=1 и без блока auth guard пропускает (контролируемый демо/e2e-режим)", async () => {
     setProduction();
     process.env.AIWS_ALLOW_OPEN_MODE = "1";
-    expect(guardApi(get("/api/leads"))).toBeNull();
-    expect(guardSystemApi(get("/api/backups"))).toBeNull();
+    expect(await guardApi(get("/api/leads"))).toBeNull();
+    expect(await guardSystemApi(get("/api/backups"))).toBeNull();
     expect(sessionRole(get("/overview"))).toBe("admin");
   });
 });

@@ -1,0 +1,10 @@
+  ok   axe WCAG 2.1 A/AA: нарушений нет — 18 маршрутов × 2 темы
+  ok   inert-фон: при открытом меню корень приложения inert (дублируем aria-hidden Radix)
+  ok   inert-фон: после закрытия меню корень снова интерактивен
+  ok   axe WCAG 2.1 A/AA: оверлеи без нарушений (⌘K, меню темы, мобильный drawer)
+  ok   reduced-motion: зерно удалено (элемента нет в DOM)
+  ok   reduced-motion: переходы сайдбара погашены
+  ok   reduced-motion: ни одного живого animation/transition > 1ms на /overview
+  ok   контроль: без reduce у сайдбара есть живой переход (есть что глушить)
+
+a11y.check: все проверки пройдены (8)

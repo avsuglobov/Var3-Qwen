@@ -1,7 +1,7 @@
 import { invoiceByPayToken, PAY_TOKEN_RE, readBillingBlock, formatCard } from "@/lib/server/billing";
 import { paymentsEnabled } from "@/lib/server/billing/yookassa";
 import { publicRouteWorkspace } from "@/lib/server/workspaces";
-import { DEFAULT_WORKSPACE_ID, runWithWorkspace } from "@/lib/server/workspaces/context";
+import { runWithWorkspace } from "@/lib/server/workspaces/context";
 import { APP_NAME } from "@/lib/config";
 import { ClaimButton } from "./claim-button";
 import { CopyCardButton } from "./copy-card";
@@ -50,7 +50,7 @@ export default async function PayPage({ params }: { params: Promise<{ id: string
     holder: readBillingBlock()?.cardHolder ?? "",
     onlineReady: paymentsEnabled()
   });
-  const ws = wsId && wsId !== DEFAULT_WORKSPACE_ID ? await runWithWorkspace(wsId, readWs) : await readWs();
+  const ws = wsId ? await runWithWorkspace(wsId, readWs) : { digits: "", holder: "", onlineReady: false };
   const digits = ws.digits;
   const onlineReady = ws.onlineReady;
   const payable = invoice !== null && (invoice.status === "sent" || invoice.status === "claimed") && (digits.length > 0 || onlineReady);

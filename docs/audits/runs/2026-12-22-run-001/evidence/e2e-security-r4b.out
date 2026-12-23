@@ -1,0 +1,11 @@
+  ok   выставление счёта: 201, в ответе payToken — 43 символа base64url
+  ok   GET /pay/<токен>: 200 и страница счёта с суммой
+  ok   GET /pay/<старый-id инвойса>: «Счёт не найден»
+  ok   GET /pay/<неверный-формат>: «Счёт не найден»
+  ok   X-Robots-Tag: noindex на /pay
+  ok   Cache-Control: no-store на /pay
+  ok   claim до исчерпания окна: были и 200 (идемпотентно), и 429
+  ok   429 «Слишком много запросов» с Retry-After
+  ok   ответ claim не кэшируется: Cache-Control: no-store
+
+R4B: токены оплаты, заголовки /pay, rate limit: все проверки пройдены (9)

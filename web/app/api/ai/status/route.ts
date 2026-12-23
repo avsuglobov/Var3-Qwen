@@ -1,4 +1,4 @@
-import { guardApi } from "@/lib/server/auth";
+import { guardTenantApi } from "@/lib/server/auth";
 import { maskSecret, readAiBlock, readAiGatewayBlock, readSttBlock, readWebSearchBlock } from "@/lib/server/secrets";
 import { piiScrubbingEnabled, readDayUsage } from "@/lib/server/ai/gateway";
 
@@ -14,7 +14,7 @@ import { piiScrubbingEnabled, readDayUsage } from "@/lib/server/ai/gateway";
  * Волна 5 (Шаг 18): блок stt (провайдер, маска ключа, baseUrl/model/folderId) — null, если не настроен.
  */
 export async function GET(req: Request) {
-  const denied = guardApi(req);
+  const denied = await guardTenantApi(req);
   if (denied) return denied;
   const ai = readAiBlock();
   const gw = readAiGatewayBlock();

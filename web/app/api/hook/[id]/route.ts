@@ -3,7 +3,7 @@ import { hookById, hookPayloadFields, hookSecretMatches, MAX_HOOK_BODY_BYTES, to
 import { resolveRouting } from "@/lib/server/routing";
 import { getServerStore } from "@/lib/server/store";
 import { publicRouteWorkspace } from "@/lib/server/workspaces";
-import { DEFAULT_WORKSPACE_ID, runWithWorkspace } from "@/lib/server/workspaces/context";
+import { runWithWorkspace } from "@/lib/server/workspaces/context";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -24,8 +24,8 @@ type Ctx = { params: Promise<{ id: string }> };
 export async function POST(req: Request, ctx: Ctx): Promise<Response> {
   const { id } = await ctx.params;
   const workspaceId = await publicRouteWorkspace("hook", id);
-  const run = (): Promise<Response> => handleHook(req, id);
-  return workspaceId && workspaceId !== DEFAULT_WORKSPACE_ID ? runWithWorkspace(workspaceId, run) : run();
+  if (!workspaceId) return Response.json({ code: "not_found", message: "Вебхук не найден" }, { status: 404 });
+  return runWithWorkspace(workspaceId, () => handleHook(req, id));
 }
 
 async function handleHook(req: Request, id: string): Promise<Response> {

@@ -1,4 +1,4 @@
-import { guardApi } from "@/lib/server/auth";
+import { guardTenantApi } from "@/lib/server/auth";
 import { payTokenOf, readBillingBlock } from "@/lib/server/billing";
 import { qrSvg } from "@/lib/server/billing/qrcode";
 import { errorResponse } from "@/lib/server/store";
@@ -12,7 +12,7 @@ type Ctx = { params: Promise<{ id: string }> };
  * (host + proto). Доступ: просмотр приложения (QR содержит только публичную ссылку на счёт).
  */
 export async function GET(req: Request, ctx: Ctx) {
-  const denied = guardApi(req);
+  const denied = await guardTenantApi(req);
   if (denied) return denied;
   try {
     const { id } = await ctx.params;

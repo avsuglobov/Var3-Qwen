@@ -3,7 +3,7 @@ import { invoiceByPayToken, PAY_TOKEN_RE } from "@/lib/server/billing";
 import { limit } from "@/lib/rate-limit";
 import { errorResponse, readJsonBody } from "@/lib/server/store";
 import { publicRouteWorkspace } from "@/lib/server/workspaces";
-import { DEFAULT_WORKSPACE_ID, runWithWorkspace } from "@/lib/server/workspaces/context";
+import { runWithWorkspace } from "@/lib/server/workspaces/context";
 
 /**
  * POST /api/billing/claim {id} — ПУБЛИЧНЫЙ маршрут страницы оплаты /pay/<токен>: клиент
@@ -44,14 +44,14 @@ export async function POST(req: Request) {
     const { getServerStore } = await import("@/lib/server/store");
     // Промпт 1.1: отметка оплаты пишется в данные workspace счёта (токен → workspaceId).
     const wsId = await publicRouteWorkspace("pay", token);
+    if (!wsId) return Response.json({ error: "not_found", message: "Счёт не найден" }, { status: 404, headers: { "cache-control": "no-store" } });
     const claim = async (): Promise<void> => {
       await getServerStore().api.invoices.update(invoice.id, {
         status: "claimed",
         history: [...invoice.history, { t: now, actor: "client", text: "Клиент отметил оплату по QR — ожидает подтверждения" }]
       });
     };
-    if (wsId && wsId !== DEFAULT_WORKSPACE_ID) await runWithWorkspace(wsId, claim);
-    else await claim();
+    await runWithWorkspace(wsId, claim);
     return Response.json({ ok: true, status: "claimed" }, { headers: { "cache-control": "no-store" } });
   } catch (e) {
     return errorResponse(e);

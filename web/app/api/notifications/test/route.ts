@@ -1,7 +1,7 @@
 import { errorResponse, readJsonBody } from "@/lib/server/store";
 import { APP_NAME } from "@/lib/config";
 import { readNotificationsBlock } from "@/lib/server/secrets";
-import { guardApi } from "@/lib/server/auth";
+import { guardTenantApi } from "@/lib/server/auth";
 import { smtpSend } from "@/lib/server/notify/smtp";
 import { clearNotifyError, saveNotifyError } from "@/lib/server/notify";
 
@@ -14,7 +14,7 @@ import { clearNotifyError, saveNotifyError } from "@/lib/server/notify";
 
 /** POST /api/notifications/test — тестовое письмо на адрес из конфигурации. */
 export async function POST(req: Request) {
-  const denied = guardApi(req, "admin");
+  const denied = await guardTenantApi(req, "admin");
   if (denied) return denied;
   try {
     await readJsonBody(req).catch(() => ({}));

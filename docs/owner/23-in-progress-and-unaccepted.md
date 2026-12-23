@@ -1,8 +1,8 @@
 # 23. Что не принято или находится в работе
 
 **Срез:** 2026-12-22 UTC  
-**main HEAD:** `42dfb29039b3a7aeb00e6b9b3c5d8754bc1d2ce8`  
-**Открытые PR на момент проверки:** 11 из 123.
+**main HEAD:** `d15d4d1d60ebcb79684f1700aeab9b624e6aa179`  
+**Открытые PR на момент проверки:** 13 из 125 (12 Draft, 1 не Draft).
 
 Статус «в работе» означает наличие открытого PR/ветки или выполняемых проверок. Он не равен принятию.
 
@@ -29,30 +29,26 @@
 
 В описании PR прямо указано, что legacy `auth.ts` продолжает устанавливать `tenantId=null`. Поэтому PR #122 нельзя считать работающей Tenant authorization.
 
-## 2. W-3.1 Tenant mapping analyzer — PR #123
+## 2. W-3.1 Tenant mapping и runtime control plane — PR #123
 
-**Статус:** Draft, открыт, не слит в main.  
-**Ветка:** `saas/w3-1-tenant-control-plane`  
-**Head:** `7814dbd6d940e858ab635abfb4df0cdbfac36a69`  
-**Base:** `main`.
+**Head:** `b7a5938dce8c5d2c6a2b1ff18b8d4310148bbac8`  
+**Статус:** Draft, не слито; 222 ahead / 35 behind main; 170 файлов.
 
-В PR заявлен read-only анализатор подготовительных предложений Workspace → Tenant:
-- инвентаризация;
-- предложения группировки;
-- evidence-отчёт;
-- отдельный разбор default workspace;
-- список случаев ручной проверки;
-- сводный CSV.
+Ветка включает:
+- read-only Workspace → Tenant mapping analyzer и контракт OAD-01;
+- PostgreSQL Tenant resolver, который требует active Tenant, approved mapping и active membership; Tenant Admin ограничен mapped Workspaces;
+- Tenant context store, async `guardApi()` integration, fail-closed public resource-token paths и Workspace switching;
+- транзакционные control-plane primitives для Tenant lifecycle, Workspace mapping и membership с audit-записями в той же транзакции;
+- platform-operator grant gate для control-plane mutations;
+- Workspace-scoped API-key listing/update/delete и self-owned key creation;
+- explicit public DTO для `/api/auth/users`;
+- тесты resolver/guard/control-plane/API-key/public-token и transaction adapter.
 
-Ограничения:
-- входной контракт ещё нужно сверить с фактическими legacy export;
-- реальные данные staging/production не анализировались;
-- карта миграции не сформирована и не утверждена;
-- БД не читается и не изменяется;
-- миграция и переключение runtime не выполняются;
-- PR не является завершённым Tenant Control Plane.
+**Проверки текущего HEAD:** 27 check-runs — 26 success, 1 skipped (UI-аудит). CI run [#51090405977](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51090405977): 103 test files passed, 1 296/1 296 tests PASS; typecheck, lint, check:colors, eval:ai dry-run и production build PASS. Security e2e R4/R4b/R5 PASS. W-3.1 live PostgreSQL suite [#51090406149](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51090406149): 8/8 PASS на PG16 и 8/8 PASS на PG17.
 
-**CI-сигнал требует отдельной сверки:** у SHA PR #123 видны 21 check run, в том числе успешные, выполняющиеся и завершившиеся ошибкой проверки. Названия части runs относятся к W-2.1.1/OFQ-1 и общим миграциям, а не однозначно к W-3.1 analyzer. Поэтому этот набор нельзя объявлять чистой приёмкой PR #123; нужно проверить привязку workflow к PR и итоговый статус именно его обязательных checks.
+**Остаётся до принятия:** owner-approved OAD-01 mapping; live PostgreSQL end-to-end Tenant isolation и mutation+audit rollback на полном request surface; проверка альтернативных auth/API-key/public paths; Tenant-scoped Workspace provisioning (POST пока возвращает 409); operational migration rehearsal и owner/operations acceptance. Сервисные tests с mock resolver и успешный CI не доказывают production/staging cutover.
+
+Ветка PR #123 содержит candidate fix AUDIT-001/005/006, но на main эти находки остаются подтверждёнными до merge и отдельной проверки. См. [W3_1_RUNTIME_INTEGRATION_FINDINGS.md](https://github.com/avsuglobov/Var3-Qwen/blob/saas/w3-1-tenant-control-plane/docs/waves/w-3-identity-tenancy/W3_1_RUNTIME_INTEGRATION_FINDINGS.md).
 
 ## 3. UI — PR #119 и #120
 
@@ -100,7 +96,25 @@ flowchart TD
  M["OFQ-1 critical execution"] --> N["DISABLED до внешних ворот"]
 ```
 
-## 7. Правило статуса
+## 7. Состояние открытых PR и checks на текущих HEAD (2026-12-22)
+
+| PR | Текущее состояние | Ahead / behind main | CI / evidence |
+|---|---|---:|---|
+| #125 | Open, ready; 69 файлов только в docs/audits. | 15 / 15 | 34/34 check-runs success; docs-only, 7 findings; не слито. |
+| #124 | Draft; 12 файлов. | 17 / 15 | 1/1 check-run success; manual UI run #51073233102 содержит P1b fail=1 и P5 fail=1. |
+| #123 | Draft; 170 файлов; head `b7a5938dce8c`. | 222 / 35 | 1 296/1 296 tests PASS; 26/27 check-runs success, 1 skipped; W-3.1 PG16/17 8/8 на каждой версии. |
+| #122 | Draft; base — architecture branch, не main; 7 файлов. | 14 / 91 | 0 check-runs на HEAD; compare с текущим target branch 14/27; требуется owner base decision. |
+| #120 | Draft; 46 файлов. | 123 / 15 | 23/23 check-runs success; branch включает историю #119. |
+| #119 | Draft; 108 файлов по PR files API. | 36 / 15 | 23/23 check-runs success; compare API показывает 43 файла против 108 в PR files API — расхождение. |
+| #114 | Draft; 10 файлов. | 8 / 226 | 37/37 success, но сильно устаревшая база. |
+| #111 | Draft; 18 файлов. | 39 / 227 | 37/37 success; пересечение с #119/#120. |
+| #110 | Draft; 2 файла. | 2 / 227 | 35 success, 1 failure. |
+| #109 | Draft; 3 файла. | 3 / 227 | 37/37 success. |
+| #108 | Draft; 4 файла. | 4 / 227 | 37/37 success. |
+| #107 | Draft; 4 файла. | 8 / 227 | 37/37 success. |
+| #106 | Draft; 69 файлов. | 95 / 227 | 40/40 success; устаревшая UI-only ветка. |
+
+## 8. Правило статуса
 
 Не объединять в один зелёный статус:
 - код присутствует;
@@ -111,3 +125,8 @@ flowchart TD
 - владелец принял результат.
 
 Каждый уровень фиксируется отдельно.
+
+
+## Дополнение к W-3.1 — 2026-12-22 15:18 UTC
+
+После обновления до HEAD `b7a5938dce8c5d2c6a2b1ff18b8d4310148bbac8` ранее отмеченный PG runtime BLOCKED снят только для ограниченной W-3.1 suite: 8/8 тестов на PG16 и 8/8 на PG17 прошли. PR #123 остаётся Draft. Не закрыты owner-approved OAD-01 mapping, полный набор request-surface isolation/authorization, проверка альтернативных auth paths, атомарное provisioning, rollback/migration rehearsal и operational acceptance.

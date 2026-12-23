@@ -2,7 +2,7 @@ import type { CollectionName, Lead, ItemOf } from "@/lib/schemas";
 import { emitEvent } from "@/lib/server/events/bus";
 import { errorResponse, readJsonBody } from "@/lib/server/store";
 import { repoOf } from "@/lib/server/routes";
-import { guardApi } from "@/lib/server/auth";
+import { guardTenantApi } from "@/lib/server/auth";
 import { logAudit } from "@/lib/server/audit-log";
 import type { Agent } from "@/lib/schemas";
 
@@ -10,7 +10,7 @@ type Ctx = { params: Promise<{ collection: string }> };
 
 /** GET /api/collections/[collection] — список записей коллекции. */
 export async function GET(req: Request, ctx: Ctx) {
-  const denied = guardApi(req);
+  const denied = await guardTenantApi(req);
   if (denied) return denied;
   try {
     const { collection } = await ctx.params;
@@ -27,7 +27,7 @@ export async function GET(req: Request, ctx: Ctx) {
  * данных события не создают — туда колокольчик не спамит.
  */
 export async function POST(req: Request, ctx: Ctx) {
-  const denied = guardApi(req);
+  const denied = await guardTenantApi(req);
   if (denied) return denied;
   try {
     const { collection } = await ctx.params;

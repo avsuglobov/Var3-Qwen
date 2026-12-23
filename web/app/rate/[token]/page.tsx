@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { RateForm } from "@/components/widget/rate-form";
+import { publicRouteWorkspace } from "@/lib/server/workspaces";
+import { notFound } from "next/navigation";
 
 /**
  * Публичная страница оценки качества /rate/<token> (Волна 3, Шаг 9) — короткая ссылка,
@@ -18,6 +20,8 @@ export const metadata: Metadata = {
 
 export default async function RatePage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
+  const workspaceId = await publicRouteWorkspace("rate", token);
+  if (!workspaceId) notFound();
   return (
     <main className="flex min-h-dvh items-center justify-center bg-background p-6">
       <RateForm token={token} />

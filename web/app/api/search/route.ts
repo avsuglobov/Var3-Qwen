@@ -1,5 +1,5 @@
 import { ApiError } from "@/lib/api/types";
-import { guardApi } from "@/lib/server/auth";
+import { guardTenantApi } from "@/lib/server/auth";
 import { errorResponse, getServerStore } from "@/lib/server/store";
 import type { SearchType } from "@/lib/server/search";
 
@@ -13,7 +13,7 @@ import type { SearchType } from "@/lib/server/search";
 
 /** GET /api/search — текстовый поиск по диалогам, лидам, задачам, письмам, документам и вложениям. */
 export async function GET(req: Request) {
-  const denied = guardApi(req);
+  const denied = await guardTenantApi(req);
   if (denied) return denied;
   try {
     const url = new URL(req.url);

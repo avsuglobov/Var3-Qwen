@@ -1,7 +1,7 @@
 import { ApiError } from "@/lib/api/types";
 import { mailCategory, type Email } from "@/lib/schemas";
 import { mailAi, type MailAiAction, type MailAiTone } from "@/lib/server/mail/ai";
-import { guardApi } from "@/lib/server/auth";
+import { guardTenantApi } from "@/lib/server/auth";
 import { errorResponse, getServerStore, readJsonBody } from "@/lib/server/store";
 
 /**
@@ -18,7 +18,7 @@ const ACTIONS: MailAiAction[] = ["summary", "classify", "draft"];
 const TONES: MailAiTone[] = ["деловой", "дружелюбный", "короткий"];
 
 export async function POST(req: Request, ctx: Ctx) {
-  const denied = guardApi(req);
+  const denied = await guardTenantApi(req);
   if (denied) return denied;
   try {
     const { id } = await ctx.params;

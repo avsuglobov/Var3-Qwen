@@ -26,6 +26,9 @@ export interface WorkspaceRequestContext {
   userId: string | null;
   /** Эффективная роль в workspace (null — открытый режим). */
   role: "admin" | "manager" | "viewer" | null;
+  /** Durable Tenant identity resolved by the W-3.1 request guard. */
+  tenantId?: string;
+  tenantRole?: "tenant_admin" | "member";
 }
 
 const als = new AsyncLocalStorage<WorkspaceRequestContext>();
@@ -41,8 +44,26 @@ export function currentWorkspaceId(): string | null {
 }
 
 /** Выполнить fn в контексте workspace (синхронно или асинхронно) — вложенность поддержана. */
-export function runWithWorkspace<T>(workspaceId: string, fn: () => T, user?: { userId: string | null; role: WorkspaceRequestContext["role"] }): T {
-  return als.run({ workspaceId, userId: user?.userId ?? null, role: user?.role ?? null }, fn);
+export function runWithWorkspace<T>(
+  workspaceId: string,
+  fn: () => T,
+  user?: { userId: string | null; role: WorkspaceRequestContext["role"]; tenantId?: string; tenantRole?: WorkspaceRequestContext["tenantRole"] }
+): T {
+  const parent = als.getStore();
+  // Preserve authorization only for a nested operation in the SAME Workspace.
+  // Switching Workspace deliberately drops the previous Tenant identity and role.
+  const inherited = parent?.workspaceId === workspaceId ? parent : null;
+  // A nested operation that changes the principal must not inherit the previous
+  // principal's Tenant membership, even when it stays in the same Workspace.
+  const inheritedTenant = inherited && (!user || user.userId === inherited.userId) ? inherited : null;
+  const context: WorkspaceRequestContext = {
+    workspaceId,
+    userId: user ? user.userId : inherited?.userId ?? null,
+    role: user ? user.role : inherited?.role ?? null,
+    ...((user?.tenantId ?? inheritedTenant?.tenantId) ? { tenantId: user?.tenantId ?? inheritedTenant?.tenantId } : {}),
+    ...((user?.tenantRole ?? inheritedTenant?.tenantRole) ? { tenantRole: user?.tenantRole ?? inheritedTenant?.tenantRole } : {})
+  };
+  return als.run(context, fn);
 }
 
 /**
@@ -50,8 +71,15 @@ export function runWithWorkspace<T>(workspaceId: string, fn: () => T, user?: { u
  * синхронный, а обернуть им обработчик маршрута он не может — enterWith распространяет
  * контекст на все последующие await'ы того же запроса. Вызывается ДО первого await маршрута.
  */
-export function enterWorkspaceContext(workspaceId: string, user?: { userId: string | null; role: WorkspaceRequestContext["role"] }): void {
-  als.enterWith({ workspaceId, userId: user?.userId ?? null, role: user?.role ?? null });
+export function enterWorkspaceContext(workspaceId: string, user?: { userId: string | null; role: WorkspaceRequestContext["role"]; tenantId?: string; tenantRole?: WorkspaceRequestContext["tenantRole"] }): void {
+  als.enterWith({ workspaceId, userId: user?.userId ?? null, role: user?.role ?? null, ...(user?.tenantId ? { tenantId: user.tenantId } : {}), ...(user?.tenantRole ? { tenantRole: user.tenantRole } : {}) });
+}
+
+/** Update the same ALS store after an awaited authorization lookup. */
+export function updateWorkspaceContext(patch: Partial<WorkspaceRequestContext>): void {
+  const current = als.getStore();
+  if (!current) throw new Error("Workspace request context was not initialized");
+  Object.assign(current, patch);
 }
 
 /** Выполнить fn вне workspace-контекста (глобальные операции: реестр workspace, аудит). */

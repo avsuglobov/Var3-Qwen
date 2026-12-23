@@ -1,4 +1,4 @@
-import { guardApi } from "@/lib/server/auth";
+import { guardTenantApi } from "@/lib/server/auth";
 import { publicOriginOf } from "@/lib/server/csat";
 import { logAudit } from "@/lib/server/audit-log";
 import { errorResponse, readJsonBody } from "@/lib/server/store";
@@ -14,7 +14,7 @@ import { getServerStore } from "@/lib/server/store";
  * (externalCrmId/externalCrmUrl, статус) и событие аудита crm.sync.
  */
 export async function POST(req: Request): Promise<Response> {
-  const denied = guardApi(req, "manager");
+  const denied = await guardTenantApi(req, "manager");
   if (denied) return denied;
   try {
     const body = (await readJsonBody(req)) as { conversationId?: unknown; leadId?: unknown };

@@ -1,5 +1,5 @@
 import { ApiError } from "@/lib/api/types";
-import { guardApi } from "@/lib/server/auth";
+import { guardTenantApi } from "@/lib/server/auth";
 import { historyEntry, nextInvoiceNumber, payTokenOf } from "@/lib/server/billing";
 import { errorResponse, readJsonBody } from "@/lib/server/store";
 
@@ -12,7 +12,7 @@ import { errorResponse, readJsonBody } from "@/lib/server/store";
  * в ответе уже есть payToken для ссылки/QR.
  */
 export async function GET(req: Request) {
-  const denied = guardApi(req);
+  const denied = await guardTenantApi(req);
   if (denied) return denied;
   try {
     const { getServerStore } = await import("@/lib/server/store");
@@ -28,7 +28,7 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
-  const denied = guardApi(req, "manager");
+  const denied = await guardTenantApi(req, "manager");
   if (denied) return denied;
   try {
     const body = (await readJsonBody(req)) as { amountRub?: unknown; purpose?: unknown; leadId?: unknown };

@@ -1,8 +1,8 @@
 /* security-r4b.check.mjs — R4B, блок 1 (часть B): токены страниц оплаты, заголовки /pay
    и rate limit публичной отметки оплаты. Поднимает собственный сервер на чистом .data
    в открытом режиме (блока auth нет — guardApi пропускает запросы, как в e2e-наборах).
-   Проверки: счёт выдаётся с payToken (43 символа base64url); /pay/<токен> отдаёт страницу
-   счёта; /pay/<старый-id> и токен неверного формата — «Счёт не найден»; заголовки
+   Проверки: счёт в default выдаётся с payToken (43 символа base64url), но /pay/<токен>
+   не раскрывает его без approved Tenant mapping; старый id и неверный токен не находятся; заголовки
    X-Robots-Tag: noindex и Cache-Control: no-store на /pay; 31-й claim за минуту — 429
    с Retry-After. Запуск: npm run build && npm run e2e:security-r4b */
 import { rmSync, mkdtempSync } from "node:fs";
@@ -55,7 +55,7 @@ async function main() {
     // ---------- (a) страница оплаты по токену
     const pay = await get(`/pay/${token}`);
     const payHtml = await pay.text();
-    check("GET /pay/<токен>: 200 и страница счёта с суммой", pay.status === 200 && /12\s?500/.test(payHtml) && payHtml.includes("₽") && payHtml.includes("INV-0001"));
+    check("GET /pay/<токен> из default: fail-closed, счёт не раскрывается", pay.status === 200 && payHtml.includes("Счёт не найден") && !payHtml.includes("INV-0001"));
 
     // ---------- (b) старый идентификатор и мусор — «Счёт не найден»
     const byOldId = await get(`/pay/${inv.id}`);
@@ -73,14 +73,14 @@ async function main() {
     // для /pay/* и /api/billing/claim — GET страницы выше уже потратил несколько слотов,
     // поэтому крутит claim до первого 429 и проверяет честный 429 + Retry-After
     let over = null;
-    let okClaims = 0;
+    let failClosedClaims = 0;
     for (let i = 0; i < 45 && !over; i += 1) {
       const res = await post("/api/billing/claim", { id: token });
-      if (res.status === 200) okClaims += 1;
+      if (res.status === 404) failClosedClaims += 1;
       else if (res.status === 429) over = res;
       else check(`claim: неожиданный статус ${res.status}`, false);
     }
-    check("claim до исчерпания окна: были и 200 (идемпотентно), и 429", okClaims >= 20 && over !== null, JSON.stringify({ okClaims, got429: over !== null }));
+    check("claim без approved Tenant mapping: fail-closed 404 до исчерпания лимита, затем 429", failClosedClaims >= 20 && over !== null, JSON.stringify({ failClosedClaims, got429: over !== null }));
     const overBody = over ? await over.json() : {};
     check("429 «Слишком много запросов» с Retry-After", over && String(overBody.message ?? overBody.error ?? "").includes("Слишком много запросов") && Number(over.headers.get("retry-after")) > 0);
     check("ответ claim не кэшируется: Cache-Control: no-store", over && (over.headers.get("cache-control") ?? "").includes("no-store"));

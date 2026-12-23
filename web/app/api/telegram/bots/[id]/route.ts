@@ -1,6 +1,6 @@
 import { ApiError } from "@/lib/api/types";
 import { telegramBotSchema } from "@/lib/integrations/types";
-import { guardApi } from "@/lib/server/auth";
+import { guardTenantApi } from "@/lib/server/auth";
 import { errorResponse, readJsonBody } from "@/lib/server/store";
 import { maskSecret, readTelegramBlock, writeTelegramBlock } from "@/lib/server/secrets";
 import { logAudit } from "@/lib/server/audit-log";
@@ -32,7 +32,7 @@ function findBot(id: string) {
 
 /** PUT /api/telegram/bots/[id] — правка бота (админ). */
 export async function PUT(req: Request, ctx: Ctx) {
-  const denied = guardApi(req, "admin");
+  const denied = await guardTenantApi(req, "admin");
   if (denied) return denied;
   try {
     const { id } = await ctx.params;
@@ -74,7 +74,7 @@ export async function PUT(req: Request, ctx: Ctx) {
 
 /** DELETE /api/telegram/bots/[id] — удаление бота (админ), курсор и lastError уходят вместе с ним. */
 export async function DELETE(req: Request, ctx: Ctx) {
-  const denied = guardApi(req, "admin");
+  const denied = await guardTenantApi(req, "admin");
   if (denied) return denied;
   try {
     const { id } = await ctx.params;

@@ -6,6 +6,7 @@ import {
   reportResults, results, rows, saveData, settle, shot, startServer, stopServer, swapData, setTheme
 } from "./audit-screens.mjs";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
 import path from "node:path";
 
 const ENV = { A: path.join(BASE_DIR(), "env", "A"), B: path.join(BASE_DIR(), "env", "B") };
@@ -29,6 +30,89 @@ async function bootstrapAdmin(setupCode, pin) {
   return r.headers.get("set-cookie")?.split(";")[0] ?? "";
 }
 
+/**
+ * Provision a disposable Tenant fixture for the UI audit.
+ * Bootstrap intentionally creates a session without an active Workspace; the
+ * audit must establish a real, approved Tenant mapping before calling Tenant APIs.
+ */
+async function provisionAuditTenant(cookie) {
+  if (process.env.AIWS_DB_DRIVER !== "postgres" || !process.env.DATABASE_URL) {
+    throw new Error("UI audit requires its isolated PostgreSQL service (AIWS_DB_DRIVER=postgres)");
+  }
+
+  // secrets.json is encrypted at rest; discover the bootstrap-created Workspace through
+  // the authenticated session API instead of parsing the encrypted file in this script.
+  const discovery = await fetch(BASE + "/api/workspaces", { headers: { cookie } });
+  if (!discovery.ok) {
+    throw new Error("workspace discovery → " + discovery.status + " " + (await discovery.text()).slice(0, 160));
+  }
+  const workspaceList = await discovery.json();
+  if (!Array.isArray(workspaceList.workspaces) || workspaceList.workspaces.length !== 1) {
+    throw new Error("UI audit bootstrap must create exactly one admin Workspace");
+  }
+  const workspaceId = String(workspaceList.workspaces[0].id);
+
+  const { Pool } = require("pg");
+  const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+  const tenantId = randomUUID();
+  let userId;
+  try {
+    const memberships = await pool.query(
+      "SELECT user_id, role FROM workspace_members WHERE workspace_id = $1",
+      [workspaceId]
+    );
+    if (memberships.rows.length !== 1 || memberships.rows[0].role !== "admin") {
+      throw new Error("UI audit bootstrap must create exactly one admin Workspace membership");
+    }
+    userId = String(memberships.rows[0].user_id);
+
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query(
+        "INSERT INTO saas_tenants (id, name, status) VALUES ($1, $2, 'active')",
+        [tenantId, "Ephemeral UI audit Tenant"]
+      );
+      await client.query(
+        `INSERT INTO saas_tenant_workspaces
+           (workspace_id, tenant_id, mapping_state, approved_at, approved_by)
+         VALUES ($1, $2, 'approved', now(), $3)`,
+        [workspaceId, tenantId, userId]
+      );
+      await client.query(
+        `INSERT INTO saas_tenant_memberships (tenant_id, user_id, role, status)
+         VALUES ($1, $2, 'tenant_admin', 'active')`,
+        [tenantId, userId]
+      );
+      await client.query(
+        `INSERT INTO saas_control_plane_audit
+           (id, actor_user_id, tenant_id, workspace_id, action, target_type, target_id, outcome, metadata)
+         VALUES
+           ($1, $2, $3, $4, 'tenant.created', 'tenant', $7, 'success', $5::jsonb),
+           ($6, $2, $3, $4, 'workspace.mapping.approved', 'workspace', $4, 'success', $5::jsonb)`,
+        [randomUUID(), userId, tenantId, workspaceId, JSON.stringify({ fixture: "ui-audit", fixtureOnly: true }), randomUUID(), tenantId]
+      );
+      await client.query("COMMIT");
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
+  } finally {
+    await pool.end();
+  }
+
+  const switched = await fetch(BASE + "/api/workspaces/switch", {
+    method: "POST",
+    headers: { "content-type": "application/json", cookie },
+    body: JSON.stringify({ workspaceId })
+  });
+  if (!switched.ok) {
+    throw new Error("workspace switch → " + switched.status + " " + (await switched.text()).slice(0, 160));
+  }
+}
+
 async function adminSession(page) {
   await page.goto(BASE + "/overview", { waitUntil: "networkidle" }).catch(() => {});
   // ждём появления либо гейта, либо каркаса (гейт рендерится клиентом, на domcontentloaded его может не быть)
@@ -42,6 +126,25 @@ async function adminSession(page) {
     await page.locator("[data-testid=auth-submit]").click();
     await page.waitForFunction(() => !document.querySelector("[data-testid=auth-gate]"), null, { timeout: 10000 });
   }
+  // Login intentionally starts in compatibility mode. Select the seeded, approved
+  // Workspace explicitly so browser screenshots exercise real Tenant-scoped APIs.
+  const workspaceState = await page.evaluate(async () => {
+    const response = await fetch("/api/workspaces", { cache: "no-store" });
+    if (!response.ok) throw new Error("workspace discovery → " + response.status);
+    return response.json();
+  });
+  if (workspaceState.activeWorkspaceId === "default" && workspaceState.workspaces?.length) {
+    const switched = await page.evaluate(async (workspaceId) => {
+      const response = await fetch("/api/workspaces/switch", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ workspaceId })
+      });
+      return { ok: response.ok, status: response.status };
+    }, workspaceState.workspaces[0].id);
+    if (!switched.ok) throw new Error("browser workspace switch → " + switched.status);
+    await page.reload({ waitUntil: "networkidle" });
+  }
   await page.locator("aside").first().waitFor({ timeout: 20000 }).catch(() => {});
   // диагностика этапа 12: стабильный FAIL «гейта нет» — смотрим фактическое состояние
   const dbgGate = await page.locator("[data-testid=auth-gate]").count();
@@ -54,7 +157,8 @@ async function prepareEnvA({ users = true, demo = true } = {}) {
   swapData(null);
   await startServer();
   const cookie = await bootstrapAdmin();
-  if (demo) { const r = await fetch(BASE + "/api/data/demo", { method: "POST", headers: { cookie } }); if (!r.ok) throw new Error("demo → " + r.status); }
+  await provisionAuditTenant(cookie);
+  if (demo) { const r = await fetch(BASE + "/api/data/demo", { method: "POST", headers: { cookie } }); if (!r.ok) throw new Error("demo → " + r.status + " " + (await r.text()).slice(0, 160)); }
   if (users) for (const [login, role] of [["manager1", "manager"], ["viewer1", "viewer"]]) {
     const r = await fetch(BASE + "/api/auth/users", { method: "POST", headers: { "content-type": "application/json", cookie }, body: JSON.stringify({ login, password: "Password123", password2: "Password123", role }) });
     if (r.status !== 201 && r.status !== 409) throw new Error("users " + login + " → " + r.status);
@@ -604,4 +708,21 @@ function resolvePhase(argv) {
 }
 const phase = PHASES[resolvePhase(process.argv)];
 if (!phase) { console.error("фаза не найдена: " + (resolvePhase(process.argv) ?? "(не указана)")); process.exit(1); }
-phase().catch((e) => { console.error("фаза упала:", e); stopServer(); process.exit(1); });
+
+async function runPhase() {
+  try {
+    await phase();
+  } catch (error) {
+    stopServer();
+    console.error("фаза упала:", error);
+    process.exitCode = 1;
+  } finally {
+    stopServer();
+  }
+
+  // Playwright/Next.js occasionally leave handles in the event loop even after browser.close()
+  // and stopServer(). Exit explicitly so a completed audit phase cannot hang for its workflow timeout.
+  process.exit(process.exitCode ?? 0);
+}
+
+runPhase();

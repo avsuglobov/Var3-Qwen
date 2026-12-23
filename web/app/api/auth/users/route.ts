@@ -1,11 +1,17 @@
 import { ApiError } from "@/lib/api/types";
-import { createUser, guardApi, validateLogin, validatePassword, validateRole } from "@/lib/server/auth";
+import { createUser, guardPlatformOperatorApi, validateLogin, validatePassword, validateRole } from "@/lib/server/auth";
+import type { UserAccount } from "@/lib/integrations/types";
 import { errorResponse, readJsonBody } from "@/lib/server/store";
 import { readAuthBlock, writeAuthBlock } from "@/lib/server/secrets";
 import { logAudit } from "@/lib/server/audit-log";
 
 type PublicUser = { id: string; login: string; role: string; createdAt: number };
-const toPublic = (u: { id: string; login: string; role: string; createdAt: number }): PublicUser => u;
+const toPublic = (u: UserAccount): PublicUser => ({
+  id: u.id,
+  login: u.login,
+  role: u.role,
+  createdAt: u.createdAt
+});
 
 /**
  * GET /api/auth/users — список учётных записей (без хэшей), POST — создание пользователя
@@ -13,14 +19,14 @@ const toPublic = (u: { id: string; login: string; role: string; createdAt: numbe
  * без входа — так настраивается первый администратор из Настроек и живёт e2e.
  */
 export async function GET(req: Request) {
-  const denied = guardApi(req, "admin");
+  const denied = await guardPlatformOperatorApi(req);
   if (denied) return denied;
   const auth = readAuthBlock();
   return Response.json({ users: (auth?.users ?? []).map(toPublic) });
 }
 
 export async function POST(req: Request) {
-  const denied = guardApi(req, "admin");
+  const denied = await guardPlatformOperatorApi(req);
   if (denied) return denied;
   try {
     const body = (await readJsonBody(req)) as { login?: unknown; password?: unknown; password2?: unknown; role?: unknown };

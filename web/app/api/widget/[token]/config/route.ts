@@ -1,5 +1,5 @@
 import { publicRouteWorkspace } from "@/lib/server/workspaces";
-import { DEFAULT_WORKSPACE_ID, runWithWorkspace } from "@/lib/server/workspaces/context";
+import { runWithWorkspace } from "@/lib/server/workspaces/context";
 import { widgetBlockByToken } from "@/lib/server/widget";
 
 type Ctx = { params: Promise<{ token: string }> };
@@ -23,5 +23,6 @@ export async function GET(req: Request, ctx: Ctx): Promise<Response> {
       return Response.json({ code: code === 403 ? "disabled" : "not_found", message }, { status: code });
     }
   };
-  return workspaceId && workspaceId !== DEFAULT_WORKSPACE_ID ? runWithWorkspace(workspaceId, run) : run();
+  if (!workspaceId) return Response.json({ code: "not_found", message: "Виджет не найден" }, { status: 404 });
+  return runWithWorkspace(workspaceId, run);
 }

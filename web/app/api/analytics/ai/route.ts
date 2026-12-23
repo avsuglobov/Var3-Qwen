@@ -1,4 +1,4 @@
-import { guardApi } from "@/lib/server/auth";
+import { guardTenantApi } from "@/lib/server/auth";
 import { errorResponse } from "@/lib/server/store";
 import { getServerStore } from "@/lib/server/store";
 import { listCsatRequests } from "@/lib/server/csat";
@@ -10,10 +10,10 @@ import { aiEffectiveness, type AiPeriodDays } from "@/lib/selectors/ai-analytics
  * в онлайн-запись (bookSlot) и динамика CSAT — по реальным данным воркспейса
  * (диалоги, лиды, заявки оценки, справочник сотрудников), фильтр периода.
  * Подсчёт — чистая функция aiEffectiveness (lib/selectors/ai-analytics.ts);
- * изоляция арендаторов — контекстом workspace (guardApi + хранилище).
+ * изоляция арендаторов — контекстом workspace (guardTenantApi + хранилище).
  */
 export async function GET(req: Request): Promise<Response> {
-  const denied = guardApi(req);
+  const denied = await guardTenantApi(req);
   if (denied) return denied;
   try {
     const raw = new URL(req.url).searchParams.get("days") ?? "7";

@@ -1,5 +1,5 @@
 import { ApiError } from "@/lib/api/types";
-import { guardApi } from "@/lib/server/auth";
+import { guardTenantApi } from "@/lib/server/auth";
 import { readAiBlock } from "@/lib/server/secrets";
 import { errorResponse, readJsonBody } from "@/lib/server/store";
 import { createAiProvider } from "@/lib/server/ai/provider";
@@ -16,7 +16,7 @@ const MAX_AUDIO_BASE64 = 8_000_000;
 
 /** POST /api/ai/transcribe {audioBase64, mime?} */
 export async function POST(req: Request) {
-  const denied = guardApi(req);
+  const denied = await guardTenantApi(req);
   if (denied) return denied;
   try {
     const body = (await readJsonBody(req)) as { audioBase64?: unknown; mime?: unknown };

@@ -1,5 +1,5 @@
 import { ApiError } from "@/lib/api/types";
-import { guardApi } from "@/lib/server/auth";
+import { guardTenantApi } from "@/lib/server/auth";
 import { generateApiKey, hashApiKey } from "@/lib/server/api-keys";
 import { errorResponse, readJsonBody } from "@/lib/server/store";
 import { writeAuthBlock, readAuthBlock } from "@/lib/server/secrets";
@@ -9,16 +9,22 @@ import { randomUUID } from "node:crypto";
 /**
  * Управление API-ключами (этап 28): список — префиксы, никогда сами ключи; создание — полный
  * ключ в ответе ровно один раз (хранится только sha256-хэш). Роль — только admin (ключи дают
- * доступ к данным: менеджер и наблюдатель ключи создать не могут). Оба маршрута под guardApi.
+ * доступ к данным: менеджер и наблюдатель ключи создать не могут). Оба маршрута под guardTenantApi.
  */
 
 /** GET /api/api-keys — список ключей: id, имя, префикс, владелец, сроки, включённость. */
 export async function GET(req: Request) {
-  const denied = guardApi(req, "admin");
+  const denied = await guardTenantApi(req, "admin");
   if (denied) return denied;
   try {
     const auth = readAuthBlock();
-    const keys = (auth?.apiKeys ?? []).map((k) => {
+    const session = sessionContextOf(req);
+    const workspaceId = session?.session.workspaceId;
+    if (!workspaceId || workspaceId === "default") {
+      return Response.json({ message: "Активный Tenant Workspace не выбран" }, { status: 403 });
+    }
+    // secrets.json is global compatibility storage; expose only credentials owned by this Workspace.
+    const keys = (auth?.apiKeys ?? []).filter((k) => k.workspaceId === workspaceId).map((k) => {
       const owner = auth?.users.find((u) => u.id === k.userId);
       return {
         id: k.id,
@@ -39,7 +45,7 @@ export async function GET(req: Request) {
 
 /** POST /api/api-keys {name, userId?} — создать ключ для пользователя (по умолчанию — сам админ). */
 export async function POST(req: Request) {
-  const denied = guardApi(req, "admin");
+  const denied = await guardTenantApi(req, "admin");
   if (denied) return denied;
   try {
     const body = (await readJsonBody(req)) as { name?: unknown; userId?: unknown };
@@ -48,7 +54,13 @@ export async function POST(req: Request) {
     const auth = readAuthBlock();
     if (!auth) throw new ApiError("unavailable", "Открытый режим без учётных записей — API-ключи недоступны");
     const session = sessionContextOf(req);
-    const userId = typeof body.userId === "string" && body.userId ? body.userId : session?.user.id ?? auth.users[0]?.id;
+    if (!session) return Response.json({ message: "Требуется вход" }, { status: 401 });
+    // API credentials must not be minted for another identity by submitting an arbitrary userId.
+    // Delegated key issuance needs a separate, explicit grant/consent model; until then keys are self-owned.
+    if (typeof body.userId === "string" && body.userId && body.userId !== session.user.id) {
+      return Response.json({ message: "Можно создавать API-ключ только для собственной учётной записи" }, { status: 403 });
+    }
+    const userId = session.user.id;
     const owner = auth.users.find((u) => u.id === userId);
     if (!owner) throw new ApiError("not_found", "Пользователь-владелец не найден");
     if (auth.apiKeys.length >= 10) throw new ApiError("validation", "Максимум 10 ключей — удалите ненужный");

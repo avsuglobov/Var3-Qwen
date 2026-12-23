@@ -6,6 +6,8 @@ import zlib from "node:zlib";
 process.env.AIWS_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "aiws-multimodal-"));
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { enterWorkspaceContext } from "@/lib/server/workspaces/context";
+import { registerPublicRoute } from "@/lib/server/workspaces";
 import { writeAiGatewayBlock, writeCredentials, writeWidgetBlock } from "@/lib/server/secrets";
 import { getServerStore } from "@/lib/server/store";
 import { resetRateLimits } from "@/lib/rate-limit";
@@ -20,6 +22,11 @@ import { POST as messagesPost } from "@/app/api/widget/[token]/messages/route";
 import { PUT as configPut } from "@/app/api/ai/config/route";
 import type { AiMessage } from "@/lib/server/ai/provider";
 import type { AiProviderProfile } from "@/lib/integrations/types";
+
+vi.mock("@/lib/server/workspaces", async (importOriginal) => {
+  const { withApprovedPublicRouteFixture } = await import("./helpers/public-route-tenant-fixture");
+  return withApprovedPublicRouteFixture(importOriginal);
+});
 
 /**
  * Волна 3, Шаг 12: вложения и мультимодальность в диалогах. Вложения веб-виджета
@@ -66,6 +73,7 @@ const imageMsg = (url: string): AiMessage => ({
 
 beforeEach(async () => {
   getServerStore().setFaults({ fail: false, latencyMs: 0 });
+  enterWorkspaceContext("ws-multimodal-test");
   await getServerStore().api.data.reset();
   writeCredentials({ version: 1, credentials: {}, ai: { provider: "zai" } }); // legacy-блок для providerFactory-пути шлюза
   await getServerStore().api.agents.create({
@@ -296,6 +304,7 @@ describe("волна 3, шаг 12: вложения веб-виджета end-to
   it("POST messages с текстовым вложением: сообщение хранит вложение (blob-хранилище), ИИ получает <untrusted_attachment>", async () => {
     const token = newWidgetToken();
     writeWidgetBlock({ token, title: "Чат", greeting: "Привет!", domains: [], createdAt: Date.now() });
+    await registerPublicRoute("widget", token, "ws-multimodal-test");
     let captured: { images?: string[]; attachments?: Array<{ name: string; text: string }> } = {};
     const aiReplyMod = await import("@/lib/server/ai/reply");
     const spy = vi.spyOn(aiReplyMod, "aiReply").mockImplementation(async (input) => {
@@ -322,6 +331,7 @@ describe("волна 3, шаг 12: вложения веб-виджета end-to
   it("недопустимый тип файла — честная 400, сообщение не создаётся", async () => {
     const token = newWidgetToken();
     writeWidgetBlock({ token, title: "Чат", greeting: "Привет!", domains: [], createdAt: Date.now() });
+    await registerPublicRoute("widget", token, "ws-multimodal-test");
     const res = await messagesPost(json({ sessionId: SESS, text: "открой", attachments: [{ name: "prog.exe", mime: "application/x-msdownload", data: "aGk=" }] }), { params: Promise.resolve({ token }) });
     expect(res.status).toBe(400);
     const body = (await res.json()) as { code: string; message: string };

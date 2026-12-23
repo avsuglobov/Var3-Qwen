@@ -7,6 +7,9 @@ import type { Api } from "@/lib/api/types";
 import type { ServerStore } from "@/lib/server/store";
 import type { createWorkspace } from "@/lib/server/workspaces";
 import type { runWithWorkspace } from "@/lib/server/workspaces/context";
+import { createSession, createUser, guardPlatformOperatorApi, guardTenantApi } from "@/lib/server/auth";
+import { readAuthBlock, writeAuthBlock } from "@/lib/server/secrets";
+import { generateApiKey, guardV1, hashApiKey } from "@/lib/server/api-keys";
 
 /**
  * Промпт 1.1 (Этап 1, Шаг 1/3) — PostgreSQL и мультитенантность: тесты требуют живого
@@ -58,6 +61,9 @@ function pgAlive(url: string): Promise<boolean> {
 }
 
 const pgReady = await pgAlive(TEST_URL);
+if (process.env.AIWS_PG_LIVE_REQUIRED === "1" && !pgReady) {
+  throw new Error("AIWS_PG_LIVE_REQUIRED=1, but the PostgreSQL test database is unavailable");
+}
 const suite = describe.skipIf(!pgReady);
 
 if (pgReady) {
@@ -349,13 +355,30 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
       const invoices = await api2().invoices.list();
       expect(invoices.map((i) => i.id)).toContain("inv-9001");
 
-      // Дефект №2: payTokenOf в ws-контексте (registerPublicRoute пишет в workspace_kv
-      // workspace 'default') больше не отклоняется FK → не 500.
+      // Public resource access is intentionally gated by an approved, active Tenant mapping.
+      // Seed only this isolated integration-test fixture; no runtime or production mapping is created.
+      const pg = fresh.driver as unknown as { query(s: string, v?: unknown[]): Promise<unknown> };
+      const testTenantId = "00000000-0000-4000-8000-000000000031";
+      await pg.query(
+        "INSERT INTO saas_tenants (id, name, status) VALUES ($1, $2, 'active') ON CONFLICT (id) DO NOTHING",
+        [testTenantId, "Public route integration test"]
+      );
+      await pg.query(
+        "INSERT INTO saas_tenant_workspaces (workspace_id, tenant_id, mapping_state, approved_at, approved_by) VALUES ($1, $2, 'approved', now(), $3) ON CONFLICT (workspace_id) DO UPDATE SET tenant_id = EXCLUDED.tenant_id, mapping_state = 'approved', approved_at = now(), approved_by = EXCLUDED.approved_by",
+        [ws.id, testTenantId, "integration-test"]
+      );
+
+      // Defect #2: payTokenOf writes its route mapping to the global default namespace,
+      // but resolution must return only the Workspace with an approved active Tenant mapping.
       const { payTokenOf } = await import("@/lib/server/billing");
       const token = await payTokenOf("inv-9001");
       expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/);
       const { publicRouteWorkspace } = await import("@/lib/server/workspaces");
       await expect(publicRouteWorkspace("pay", token!)).resolves.toBe(ws.id);
+
+      // Do not leak the explicit approved test mapping into the following no-auto-assignment test.
+      await pg.query("DELETE FROM saas_tenant_workspaces WHERE workspace_id = $1 AND tenant_id = $2", [ws.id, testTenantId]);
+      await pg.query("DELETE FROM saas_tenants WHERE id = $1", [testTenantId]);
     });
 
     // Дефект №3: поиск «тарифы» находит статью («тарифов») из search_docs PostgreSQL —
@@ -367,4 +390,635 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
     expect(rows.rows[0]?.workspace_id).toBe(ws.id);
     await (fresh.driver as unknown as { flush(): Promise<void> }).flush();
   });
+
+  it("5. W-3.1 additive Tenant control-plane schema exists without auto-assigning legacy Workspaces", async () => {
+    // Earlier reliability tests may close and replace the singleton's PostgreSQL pool.
+    // Resolve the active store at assertion time rather than reusing the beforeAll handle.
+    const activeStore = (await import("@/lib/server/store")).getServerStore();
+    const pg = activeStore.driver as unknown as {
+      query(sql: string, values?: unknown[]): Promise<{ rows: Record<string, unknown>[] }>;
+    };
+    const tables = await pg.query(
+      "SELECT to_regclass('public.saas_tenants') AS tenants, " +
+      "to_regclass('public.saas_tenant_workspaces') AS tenant_workspaces, " +
+      "to_regclass('public.saas_tenant_memberships') AS memberships, " +
+      "to_regclass('public.saas_platform_operator_grants') AS operators, " +
+      "to_regclass('public.saas_control_plane_audit') AS audit"
+    );
+    expect(tables.rows[0]).toMatchObject({
+      tenants: "saas_tenants",
+      tenant_workspaces: "saas_tenant_workspaces",
+      memberships: "saas_tenant_memberships",
+      operators: "saas_platform_operator_grants",
+      audit: "saas_control_plane_audit"
+    });
+    const assignments = await pg.query("SELECT workspace_id FROM saas_tenant_workspaces");
+    expect(assignments.rows).toEqual([]);
+  });
+
+  it("6. control-plane transaction commits all statements and rolls back on failure", async () => {
+    const activeStore = (await import("@/lib/server/store")).getServerStore();
+    const pg = activeStore.driver as unknown as {
+      transaction<T>(work: (client: { query(sql: string, values?: unknown[]): Promise<unknown> }) => Promise<T>): Promise<T>;
+      query(sql: string, values?: unknown[]): Promise<{ rows: { value: string }[] }>;
+    };
+    const committedKey = `w3-1-transaction-commit-${Date.now()}`;
+    const rolledBackKey = `w3-1-transaction-rollback-${Date.now()}`;
+
+    await pg.transaction(async (client) => {
+      await client.query(
+        "INSERT INTO pg_schema_meta (key, value) VALUES ($1, 'committed')",
+        [committedKey]
+      );
+    });
+    await expect(pg.query("SELECT value FROM pg_schema_meta WHERE key = $1", [committedKey]))
+      .resolves.toMatchObject({ rows: [{ value: "committed" }] });
+
+    await expect(pg.transaction(async (client) => {
+      await client.query(
+        "INSERT INTO pg_schema_meta (key, value) VALUES ($1, 'must-rollback')",
+        [rolledBackKey]
+      );
+      throw new Error("intentional rollback probe");
+    })).rejects.toThrow("intentional rollback probe");
+
+    await expect(pg.query("SELECT value FROM pg_schema_meta WHERE key = $1", [rolledBackKey]))
+      .resolves.toMatchObject({ rows: [] });
+
+    await pg.query("DELETE FROM pg_schema_meta WHERE key IN ($1, $2)", [committedKey, rolledBackKey]);
+  });
+
+  it("W-3.1 live PostgreSQL Tenant resolver and Workspace discovery enforce mapping, lifecycle, and membership", async () => {
+    const ws = await makeWs!("W-3.1 Tenant Admin discovery", { userId: "legacy-workspace-owner", role: "admin" });
+    const tenantId = "00000000-0000-4000-8000-000000000031";
+    const adminId = "w3-live-tenant-admin";
+    const memberId = "w3-live-tenant-member";
+    const activeStore = (await import("@/lib/server/store")).getServerStore();
+    await (activeStore.driver as unknown as { whenReady(): Promise<void> }).whenReady();
+    const pg = activeStore.driver as unknown as {
+      query(sql: string, values?: unknown[]): Promise<{ rows: Record<string, unknown>[] }>;
+    };
+
+    await pg.query(
+      "INSERT INTO saas_tenants (id, name, status) VALUES ($1, $2, 'active') ON CONFLICT (id) DO UPDATE SET status = 'active'",
+      [tenantId, "W-3.1 live resolver integration"]
+    );
+    await pg.query(
+      "INSERT INTO saas_tenant_workspaces (workspace_id, tenant_id, mapping_state, approved_at, approved_by) VALUES ($1, $2, 'approved', now(), $3) ON CONFLICT (workspace_id) DO UPDATE SET tenant_id = EXCLUDED.tenant_id, mapping_state = 'approved', approved_at = now(), approved_by = EXCLUDED.approved_by",
+      [ws.id, tenantId, "integration-test"]
+    );
+    await pg.query(
+      "INSERT INTO saas_tenant_memberships (tenant_id, user_id, role, status) VALUES ($1, $2, 'tenant_admin', 'active'), ($1, $3, 'member', 'active') ON CONFLICT (tenant_id, user_id) DO UPDATE SET role = EXCLUDED.role, status = 'active'",
+      [tenantId, adminId, memberId]
+    );
+    const { addMember } = await import("@/lib/server/workspaces");
+    await addMember(ws.id, memberId, "viewer");
+
+    const { listRuntimeTenantWorkspaces, resolveRuntimeTenantRequestContext } =
+      await import("@/lib/server/tenant-context-store");
+    const { resolveMappedTenantWorkspace } = await import("@/lib/server/workspaces");
+
+    await expect(resolveMappedTenantWorkspace("default")).resolves.toBeNull();
+    await expect(resolveMappedTenantWorkspace(ws.id)).resolves.toBe(ws.id);
+
+    // Tenant Admin has no legacy Workspace membership but sees every approved mapped Workspace.
+    await expect(listRuntimeTenantWorkspaces(adminId)).resolves.toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: ws.id })])
+    );
+    await expect(resolveRuntimeTenantRequestContext(adminId, ws.id)).resolves.toMatchObject({
+      userId: adminId,
+      tenantId,
+      workspaceId: ws.id,
+      tenantRole: "tenant_admin",
+      workspaceRole: "admin"
+    });
+
+    // An ordinary Tenant member must also have Workspace membership; role comes from that row.
+    await expect(resolveRuntimeTenantRequestContext(memberId, ws.id)).resolves.toMatchObject({
+      tenantRole: "member",
+      workspaceRole: "viewer"
+    });
+    await expect(listRuntimeTenantWorkspaces(memberId)).resolves.toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: ws.id })])
+    );
+
+    // Revocation and Tenant suspension take effect on the next resolver call.
+    await pg.query(
+      "UPDATE saas_tenant_memberships SET status = 'revoked', revoked_at = now() WHERE tenant_id = $1 AND user_id = $2",
+      [tenantId, memberId]
+    );
+    await expect(resolveRuntimeTenantRequestContext(memberId, ws.id)).resolves.toBeNull();
+    await pg.query("UPDATE saas_tenants SET status = 'suspended' WHERE id = $1", [tenantId]);
+    await expect(resolveRuntimeTenantRequestContext(adminId, ws.id)).resolves.toBeNull();
+    await expect(listRuntimeTenantWorkspaces(adminId)).resolves.toEqual([]);
+    await expect(resolveMappedTenantWorkspace(ws.id)).resolves.toBeNull();
+
+    await pg.query("DELETE FROM saas_tenant_memberships WHERE tenant_id = $1", [tenantId]);
+    await pg.query("DELETE FROM saas_tenant_workspaces WHERE workspace_id = $1", [ws.id]);
+    await pg.query("DELETE FROM saas_tenants WHERE id = $1", [tenantId]);
+  });
+
+
+  it("W-3.1 live control-plane services commit lifecycle, mapping, membership, and audit atomically", async () => {
+    const ws = await makeWs!("W-3.1 control-plane service integration", {
+      userId: "legacy-control-plane-owner",
+      role: "admin"
+    });
+    const suffix = Date.now().toString();
+    const operatorId = `w3-live-operator-${suffix}`;
+    const adminId = `w3-live-admin-${suffix}`;
+    const memberId = `w3-live-member-${suffix}`;
+    const activeStore = (await import("@/lib/server/store")).getServerStore();
+    await (activeStore.driver as unknown as { whenReady(): Promise<void> }).whenReady();
+    const pg = activeStore.driver as unknown as {
+      query(sql: string, values?: unknown[]): Promise<{ rows: Record<string, unknown>[] }>;
+    };
+    const services = await import("@/lib/server/tenant-control-plane");
+    const { resolveRuntimeTenantRequestContext } = await import("@/lib/server/tenant-context-store");
+    const { resolveMappedTenantWorkspace } = await import("@/lib/server/workspaces");
+    let tenantId = "";
+
+    try {
+      await pg.query(
+        "INSERT INTO saas_platform_operator_grants (user_id, status, granted_by) VALUES ($1, 'active', $1)",
+        [operatorId]
+      );
+
+      const created = await services.createTenantWithAdmin({
+        actorUserId: operatorId,
+        name: "W-3.1 live service integration",
+        adminUserId: adminId
+      });
+      tenantId = created.tenantId;
+
+      const pending = await pg.query("SELECT status FROM saas_tenants WHERE id = $1", [tenantId]);
+      expect(pending.rows[0]?.status).toBe("pending");
+      await expect(resolveRuntimeTenantRequestContext(adminId, ws.id)).resolves.toBeNull();
+
+      await services.changeTenantStatus({ actorUserId: operatorId, tenantId, status: "active" });
+      await services.registerWorkspaceMapping({
+        actorUserId: operatorId,
+        tenantId,
+        workspaceId: ws.id
+      });
+      const mapping = await pg.query(
+        "SELECT mapping_state FROM saas_tenant_workspaces WHERE workspace_id = $1",
+        [ws.id]
+      );
+      expect(mapping.rows[0]?.mapping_state).toBe("pending_review");
+      await expect(resolveMappedTenantWorkspace(ws.id)).resolves.toBeNull();
+
+      await services.approveWorkspaceMapping({
+        actorUserId: operatorId,
+        tenantId,
+        workspaceId: ws.id,
+        approvalReference: "W3-1-live-integration-owner-fixture"
+      });
+      await services.setTenantMembership({
+        actorUserId: operatorId,
+        tenantId,
+        userId: memberId,
+        role: "member",
+        status: "active"
+      });
+      const { addMember } = await import("@/lib/server/workspaces");
+      await addMember(ws.id, memberId, "viewer");
+
+      await expect(resolveRuntimeTenantRequestContext(adminId, ws.id)).resolves.toMatchObject({
+        tenantId,
+        tenantRole: "tenant_admin",
+        workspaceRole: "admin"
+      });
+      await expect(resolveRuntimeTenantRequestContext(memberId, ws.id)).resolves.toMatchObject({
+        tenantId,
+        tenantRole: "member",
+        workspaceRole: "viewer"
+      });
+      await expect(resolveMappedTenantWorkspace(ws.id)).resolves.toBe(ws.id);
+
+      await services.setTenantMembership({
+        actorUserId: operatorId,
+        tenantId,
+        userId: memberId,
+        role: "member",
+        status: "revoked"
+      });
+      await expect(resolveRuntimeTenantRequestContext(memberId, ws.id)).resolves.toBeNull();
+      const revoked = await pg.query(
+        "SELECT status, version, revoked_at FROM saas_tenant_memberships WHERE tenant_id = $1 AND user_id = $2",
+        [tenantId, memberId]
+      );
+      expect(revoked.rows[0]).toMatchObject({ status: "revoked" });
+      expect(Number(revoked.rows[0]?.version)).toBe(2);
+      expect(revoked.rows[0]?.revoked_at).toBeTruthy();
+
+      await services.changeTenantStatus({ actorUserId: operatorId, tenantId, status: "suspended" });
+      await expect(resolveRuntimeTenantRequestContext(adminId, ws.id)).resolves.toBeNull();
+      await expect(resolveMappedTenantWorkspace(ws.id)).resolves.toBeNull();
+
+      const audit = await pg.query(
+        "SELECT action FROM saas_control_plane_audit WHERE tenant_id = $1 ORDER BY occurred_at, action",
+        [tenantId]
+      );
+      const actions = audit.rows.map((row) => String(row.action));
+      expect(actions).toEqual(expect.arrayContaining([
+        "tenant.created",
+        "tenant.status.active",
+        "workspace.mapping.pending_review",
+        "workspace.mapping.approved",
+        "tenant.membership.active",
+        "tenant.membership.revoked",
+        "tenant.status.suspended"
+      ]));
+    } finally {
+      if (tenantId) {
+        await pg.query("DELETE FROM saas_control_plane_audit WHERE tenant_id = $1", [tenantId]);
+        await pg.query("DELETE FROM saas_tenant_memberships WHERE tenant_id = $1", [tenantId]);
+        await pg.query("DELETE FROM saas_tenant_workspaces WHERE workspace_id = $1", [ws.id]);
+        await pg.query("DELETE FROM saas_tenants WHERE id = $1", [tenantId]);
+      }
+      await pg.query("DELETE FROM saas_platform_operator_grants WHERE user_id = $1", [operatorId]);
+    }
+  });
+
+
+  it("W-3.1 live PostgreSQL rolls back Tenant, initial Admin, and audit when audit insertion fails", async () => {
+    const activeStore = (await import("@/lib/server/store")).getServerStore();
+    await (activeStore.driver as unknown as { whenReady(): Promise<void> }).whenReady();
+    const pg = activeStore.driver as unknown as {
+      query(sql: string, values?: unknown[]): Promise<{ rows: Record<string, unknown>[] }>;
+    };
+    const services = await import("@/lib/server/tenant-control-plane");
+    const suffix = Date.now().toString();
+    const operatorId = `w3-audit-failure-operator-${suffix}`;
+    const adminId = `w3-audit-failure-admin-${suffix}`;
+    const tenantName = `W3 audit rollback ${suffix}`;
+    const triggerName = "w3_1_test_fail_tenant_created_audit";
+    const functionName = "w3_1_test_fail_tenant_created_audit_fn";
+
+    await pg.query(
+      "INSERT INTO saas_platform_operator_grants (user_id, status, granted_by) VALUES ($1, 'active', $1)",
+      [operatorId]
+    );
+
+    try {
+      await pg.query(`DROP TRIGGER IF EXISTS ${triggerName} ON saas_control_plane_audit`);
+      await pg.query(`DROP FUNCTION IF EXISTS ${functionName}()`);
+      await pg.query(`CREATE FUNCTION ${functionName}() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN
+          IF NEW.action = 'tenant.created' THEN
+            RAISE EXCEPTION 'injected audit failure';
+          END IF;
+          RETURN NEW;
+        END;
+      $$`);
+      await pg.query(
+        `CREATE TRIGGER ${triggerName} BEFORE INSERT ON saas_control_plane_audit
+         FOR EACH ROW EXECUTE FUNCTION ${functionName}()`
+      );
+
+      await expect(services.createTenantWithAdmin({
+        actorUserId: operatorId,
+        name: tenantName,
+        adminUserId: adminId
+      })).rejects.toThrow("injected audit failure");
+
+      const tenants = await pg.query(
+        "SELECT id FROM saas_tenants WHERE name = $1",
+        [tenantName]
+      );
+      const memberships = await pg.query(
+        "SELECT tenant_id FROM saas_tenant_memberships WHERE user_id = $1",
+        [adminId]
+      );
+      const audit = await pg.query(
+        "SELECT id FROM saas_control_plane_audit WHERE actor_user_id = $1 AND action = 'tenant.created'",
+        [operatorId]
+      );
+      expect(tenants.rows).toEqual([]);
+      expect(memberships.rows).toEqual([]);
+      expect(audit.rows).toEqual([]);
+    } finally {
+      await pg.query(`DROP TRIGGER IF EXISTS ${triggerName} ON saas_control_plane_audit`);
+      await pg.query(`DROP FUNCTION IF EXISTS ${functionName}()`);
+      await pg.query("DELETE FROM saas_platform_operator_grants WHERE user_id = $1", [operatorId]);
+    }
+  });
+
+  it("W-3.1 live PostgreSQL denies cross-Tenant cookie/API-key access and separates operator authority", async () => {
+    const wsA = await makeWs!("W-3.1 negative authorization Tenant A", {
+      userId: "w3-negative-legacy-a",
+      role: "admin"
+    });
+    const wsB = await makeWs!("W-3.1 negative authorization Tenant B", {
+      userId: "w3-negative-legacy-b",
+      role: "admin"
+    });
+    const tenantA = "00000000-0000-4000-8000-000000000041";
+    const tenantB = "00000000-0000-4000-8000-000000000042";
+    const suffix = Date.now().toString();
+    const userA = `w3-negative-user-a-${suffix}`;
+    const userB = `w3-negative-user-b-${suffix}`;
+    let operatorUserId = "";
+    const activeStore = (await import("@/lib/server/store")).getServerStore();
+    await (activeStore.driver as unknown as { whenReady(): Promise<void> }).whenReady();
+    const pg = activeStore.driver as unknown as {
+      query(sql: string, values?: unknown[]): Promise<{ rows: Record<string, unknown>[] }>;
+    };
+    const { resolveRuntimeTenantRequestContext } = await import("@/lib/server/tenant-context-store");
+    const { resolveMappedTenantWorkspace, publicRouteWorkspace, registerPublicRoute } =
+      await import("@/lib/server/workspaces");
+    const publicRouteId = `w3-negative-public-${suffix}`;
+
+    try {
+      await pg.query(
+        "INSERT INTO saas_tenants (id, name, status) VALUES ($1, 'W3 negative Tenant A', 'active'), ($2, 'W3 negative Tenant B', 'active')",
+        [tenantA, tenantB]
+      );
+      await pg.query(
+        "INSERT INTO saas_tenant_workspaces (workspace_id, tenant_id, mapping_state, approved_at, approved_by) VALUES ($1, $2, 'approved', now(), 'integration-test'), ($3, $4, 'approved', now(), 'integration-test')",
+        [wsA.id, tenantA, wsB.id, tenantB]
+      );
+      await pg.query(
+        "INSERT INTO saas_tenant_memberships (tenant_id, user_id, role, status) VALUES ($1, $2, 'tenant_admin', 'active'), ($3, $4, 'tenant_admin', 'active')",
+        [tenantA, userA, tenantB, userB]
+      );
+
+      await expect(resolveRuntimeTenantRequestContext(userA, wsA.id)).resolves.toMatchObject({
+        tenantId: tenantA,
+        tenantRole: "tenant_admin"
+      });
+      await expect(resolveRuntimeTenantRequestContext(userB, wsB.id)).resolves.toMatchObject({
+        tenantId: tenantB,
+        tenantRole: "tenant_admin"
+      });
+      await expect(resolveRuntimeTenantRequestContext(userA, wsB.id)).resolves.toBeNull();
+      await expect(resolveRuntimeTenantRequestContext(userB, wsA.id)).resolves.toBeNull();
+      await expect(resolveRuntimeTenantRequestContext(userA, "default")).resolves.toBeNull();
+      await registerPublicRoute("pay", publicRouteId, wsB.id);
+      await expect(publicRouteWorkspace("pay", publicRouteId)).resolves.toBe(wsB.id);
+
+      // Exercise the real cookie guard against PostgreSQL, not a mocked resolver.
+      const created = createUser(
+        { users: [], sessions: [], fails: [], apiKeys: [], audit: [] },
+        `w3negative${suffix.slice(-8)}`,
+        "Password12345",
+        "admin"
+      );
+      writeAuthBlock(created.auth);
+      operatorUserId = created.user.id;
+      await pg.query(
+        "INSERT INTO saas_tenant_memberships (tenant_id, user_id, role, status) VALUES ($1, $2, 'tenant_admin', 'active')",
+        [tenantA, operatorUserId]
+      );
+      const cookieA = createSession(readAuthBlock()!, created.user.id, wsA.id);
+      const cookieB = createSession(readAuthBlock()!, created.user.id, wsB.id);
+      await expect(guardTenantApi(new Request("http://localhost/api/tenant-data", {
+        headers: { cookie: `aiws_session=${cookieA}` }
+      }))).resolves.toBeNull();
+      const cookieDenied = await guardTenantApi(new Request("http://localhost/api/tenant-data", {
+        headers: { cookie: `aiws_session=${cookieB}` }
+      }));
+      expect(cookieDenied?.status).toBe(403);
+
+      // Exercise the real Workspace discovery and switch HTTP handlers against PostgreSQL.
+      const { GET: workspaceDiscoveryGet } = await import("@/app/api/workspaces/route");
+      const { POST: workspaceSwitchPost } = await import("@/app/api/workspaces/switch/route");
+      const discovery = await workspaceDiscoveryGet(new Request("http://localhost/api/workspaces", {
+        headers: { cookie: `aiws_session=${cookieA}` }
+      }));
+      expect(discovery.status).toBe(200);
+      const discovered = await discovery.json() as { workspaces: Array<{ id: string }> };
+      expect(discovered.workspaces.map((item) => item.id)).toEqual([wsA.id]);
+      const switchDenied = await workspaceSwitchPost(new Request("http://localhost/api/workspaces/switch", {
+        method: "POST",
+        headers: { cookie: `aiws_session=${cookieA}`, "content-type": "application/json" },
+        body: JSON.stringify({ workspaceId: wsB.id })
+      }));
+      expect(switchDenied.status).toBe(403);
+      expect(readAuthBlock()?.sessions.find((session) => session.token === cookieA)?.workspaceId).toBe(wsA.id);
+
+      // A correctly authenticated API key still cannot be rebound to another Tenant's Workspace.
+      const rawKey = generateApiKey();
+      const currentAuth = readAuthBlock()!;
+      writeAuthBlock({
+        ...currentAuth,
+        apiKeys: [{
+          id: "w3-negative-cross-tenant-key",
+          name: "cross-tenant-negative-test",
+          userId: created.user.id,
+          keyHash: hashApiKey(rawKey),
+          prefix: rawKey.slice(0, 9),
+          createdAt: Date.now(),
+          enabled: true,
+          workspaceId: wsB.id
+        }]
+      });
+      const keyDenied = await guardV1(new Request("http://localhost/api/v1/leads", {
+        headers: { "x-api-key": rawKey }
+      }), "/api/v1/leads");
+      expect(keyDenied).toBeInstanceOf(Response);
+      expect((keyDenied as Response).status).toBe(403);
+      // The public V1 route wrapper must enforce the same durable Tenant boundary.
+      const { GET: v1LeadsGet } = await import("@/app/api/v1/leads/route");
+      const v1Denied = await v1LeadsGet(new Request("http://localhost/api/v1/leads", {
+        headers: { "x-api-key": rawKey }
+      }));
+      expect(v1Denied.status).toBe(403);
+
+      // Tenant Admin is not a platform operator; only the separate DB grant changes this.
+      const operatorRequest = new Request("http://localhost/api/system/snapshots", {
+        headers: { cookie: `aiws_session=${cookieA}` }
+      });
+      const operatorDenied = await guardPlatformOperatorApi(operatorRequest);
+      expect(operatorDenied?.status).toBe(403);
+      await pg.query(
+        "INSERT INTO saas_platform_operator_grants (user_id, status, granted_by) VALUES ($1, 'active', $1)",
+        [created.user.id]
+      );
+      await expect(guardPlatformOperatorApi(operatorRequest)).resolves.toBeNull();
+      // Revoking this user's Tenant membership must deny the already-issued cookie
+      // on its next protected request, without revoking the separate operator grant.
+      const controlPlaneServices = await import("@/lib/server/tenant-control-plane");
+      await controlPlaneServices.setTenantMembership({
+        actorUserId: operatorUserId,
+        tenantId: tenantA,
+        userId: operatorUserId,
+        role: "tenant_admin",
+        status: "revoked"
+      });
+      const revokedCookieDenied = await guardTenantApi(new Request("http://localhost/api/tenant-data", {
+        headers: { cookie: `aiws_session=${cookieA}` }
+      }));
+      expect(revokedCookieDenied?.status).toBe(403);
+      await expect(guardPlatformOperatorApi(operatorRequest)).resolves.toBeNull();
+
+      // Suspended membership, pending mapping, and a closed Tenant all deny the next lookup.
+      await pg.query(
+        "UPDATE saas_tenant_memberships SET status = 'suspended' WHERE tenant_id = $1 AND user_id = $2",
+        [tenantB, userB]
+      );
+      await expect(resolveRuntimeTenantRequestContext(userB, wsB.id)).resolves.toBeNull();
+      await pg.query(
+        "UPDATE saas_tenant_memberships SET status = 'active' WHERE tenant_id = $1 AND user_id = $2",
+        [tenantB, userB]
+      );
+      await pg.query(
+        "UPDATE saas_tenant_workspaces SET mapping_state = 'pending_review', approved_at = NULL, approved_by = NULL WHERE workspace_id = $1",
+        [wsB.id]
+      );
+      await expect(resolveRuntimeTenantRequestContext(userB, wsB.id)).resolves.toBeNull();
+      await expect(resolveMappedTenantWorkspace(wsB.id)).resolves.toBeNull();
+      await expect(publicRouteWorkspace("pay", publicRouteId)).resolves.toBeNull();
+
+      // Public webhook handler: a pending mapping is rejected before channel lookup.
+      const { POST: messengerWebhookPost } = await import("@/app/api/hook/messenger/[workspaceId]/[channelId]/route");
+      const webhookDenied = await messengerWebhookPost(new Request(`http://localhost/api/hook/messenger/${wsB.id}/missing-channel`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ event: "message" })
+      }), { params: Promise.resolve({ workspaceId: wsB.id, channelId: "missing-channel" }) });
+      expect(webhookDenied.status).toBe(404);
+      const webhookBody = await webhookDenied.json() as { message?: string };
+      expect(webhookBody.message).toContain("Workspace не привязан");
+
+      // Public booking handler: pending and shared-default mappings cannot create data.
+      const { POST: bookingPost } = await import("@/app/api/book/[slug]/route");
+      const future = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000);
+      const bookingDate = `${future.getFullYear()}-${String(future.getMonth() + 1).padStart(2, "0")}-${String(future.getDate()).padStart(2, "0")}`;
+      const eventsBefore = await runWs!(wsB.id, () => api().calendarEvents.list());
+      const leadsBefore = await runWs!(wsB.id, () => api().leads.list());
+      const bookingDenied = await bookingPost(new Request(`http://localhost/api/book/${wsB.slug}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ date: bookingDate, time: "11:00", name: "Unapproved Tenant booking", contact: "tenant-test@example.com" })
+      }), { params: Promise.resolve({ slug: wsB.slug }) });
+      expect(bookingDenied.status).toBe(404);
+      expect(await runWs!(wsB.id, () => api().calendarEvents.list())).toHaveLength(eventsBefore.length);
+      expect(await runWs!(wsB.id, () => api().leads.list())).toHaveLength(leadsBefore.length);
+      const defaultBookingDenied = await bookingPost(new Request("http://localhost/api/book/default", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ date: bookingDate, time: "12:00", name: "Default booking", contact: "tenant-test@example.com" })
+      }), { params: Promise.resolve({ slug: "default" }) });
+      expect(defaultBookingDenied.status).toBe(404);
+
+      await pg.query(
+        "UPDATE saas_tenant_workspaces SET mapping_state = 'approved', approved_at = now(), approved_by = 'integration-test' WHERE workspace_id = $1",
+        [wsB.id]
+      );
+      await pg.query("UPDATE saas_tenants SET status = 'closed' WHERE id = $1", [tenantB]);
+      await expect(resolveRuntimeTenantRequestContext(userB, wsB.id)).resolves.toBeNull();
+      await expect(resolveMappedTenantWorkspace(wsB.id)).resolves.toBeNull();
+    } finally {
+      // Drain async Workspace snapshot writes before fixture teardown closes the PG pool.
+      await flush();
+      if (operatorUserId) {
+        await pg.query("DELETE FROM saas_platform_operator_grants WHERE user_id = $1", [operatorUserId]);
+      }
+      await pg.query("DELETE FROM workspace_kv WHERE workspace_id = 'default' AND key = $1", [`aiws-route:pay:${publicRouteId}`]);
+      await pg.query("DELETE FROM saas_control_plane_audit WHERE tenant_id IN ($1, $2)", [tenantA, tenantB]);
+      await pg.query("DELETE FROM saas_tenant_memberships WHERE tenant_id IN ($1, $2)", [tenantA, tenantB]);
+      await pg.query("DELETE FROM saas_tenant_workspaces WHERE workspace_id IN ($1, $2)", [wsA.id, wsB.id]);
+      await pg.query("DELETE FROM saas_tenants WHERE id IN ($1, $2)", [tenantA, tenantB]);
+      await pg.query("DELETE FROM workspaces WHERE id IN ($1, $2)", [wsA.id, wsB.id]);
+    }
+  });
+
+
+  it("W-3.1 live PostgreSQL rolls back lifecycle, mapping, approval, and membership mutations when their audit INSERT fails", async () => {
+    const ws = await makeWs!("W3-1 audit rollback matrix", { userId: "w3-audit-matrix-legacy", role: "admin" });
+    const wsToRegister = await makeWs!("W3-1 audit rollback mapping registration", { userId: "w3-audit-matrix-registration-legacy", role: "admin" });
+    const suffix = Date.now().toString();
+    const operatorId = `w3-audit-matrix-operator-${suffix}`;
+    const tenantId = `00000000-0000-4000-8000-${suffix.slice(-12)}`;
+    const adminId = `w3-audit-matrix-admin-${suffix}`;
+    const memberId = `w3-audit-matrix-member-${suffix}`;
+    const triggerName = "w3_1_test_fail_mutation_audit";
+    const functionName = "w3_1_test_fail_mutation_audit_fn";
+    const activeStore = (await import("@/lib/server/store")).getServerStore();
+    await (activeStore.driver as unknown as { whenReady(): Promise<void> }).whenReady();
+    const pg = activeStore.driver as unknown as {
+      query(sql: string, values?: unknown[]): Promise<{ rows: Record<string, unknown>[] }>;
+    };
+    const services = await import("@/lib/server/tenant-control-plane");
+
+    try {
+      await pg.query(
+        "INSERT INTO saas_platform_operator_grants (user_id, status, granted_by) VALUES ($1, 'active', $1)",
+        [operatorId]
+      );
+      await pg.query("INSERT INTO saas_tenants (id, name, status) VALUES ($1, $2, 'active')", [tenantId, `W3 audit matrix ${suffix}`]);
+      await pg.query(
+        "INSERT INTO saas_tenant_memberships (tenant_id, user_id, role, status) VALUES ($1, $2, 'tenant_admin', 'active'), ($1, $3, 'member', 'active')",
+        [tenantId, adminId, memberId]
+      );
+      await pg.query(
+        "INSERT INTO saas_tenant_workspaces (workspace_id, tenant_id, mapping_state) VALUES ($1, $2, 'pending_review')",
+        [ws.id, tenantId]
+      );
+      await pg.query(`DROP TRIGGER IF EXISTS ${triggerName} ON saas_control_plane_audit`);
+      await pg.query(`DROP FUNCTION IF EXISTS ${functionName}()`);
+      await pg.query(`CREATE FUNCTION ${functionName}() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN
+          IF NEW.action IN (
+            'tenant.status.suspended',
+            'workspace.mapping.pending_review',
+            'workspace.mapping.approved',
+            'tenant.membership.revoked'
+          ) THEN
+            RAISE EXCEPTION 'injected mutation audit failure: %', NEW.action;
+          END IF;
+          RETURN NEW;
+        END;
+      $$`);
+      await pg.query(
+        `CREATE TRIGGER ${triggerName} BEFORE INSERT ON saas_control_plane_audit
+         FOR EACH ROW EXECUTE FUNCTION ${functionName}()`
+      );
+
+      await expect(services.changeTenantStatus({ actorUserId: operatorId, tenantId, status: "suspended" }))
+        .rejects.toThrow("injected mutation audit failure");
+      const tenantAfter = await pg.query("SELECT status FROM saas_tenants WHERE id = $1", [tenantId]);
+      expect(tenantAfter.rows[0]?.status).toBe("active");
+
+      await expect(services.registerWorkspaceMapping({
+        actorUserId: operatorId, tenantId, workspaceId: wsToRegister.id
+      })).rejects.toThrow("injected mutation audit failure");
+      const insertedMapping = await pg.query(
+        "SELECT workspace_id FROM saas_tenant_workspaces WHERE workspace_id = $1", [wsToRegister.id]
+      );
+      expect(insertedMapping.rows).toEqual([]);
+
+      await expect(services.approveWorkspaceMapping({
+        actorUserId: operatorId, tenantId, workspaceId: ws.id, approvalReference: "W3-audit-matrix-test"
+      })).rejects.toThrow("injected mutation audit failure");
+      const mappingAfter = await pg.query(
+        "SELECT mapping_state, approved_at, approved_by FROM saas_tenant_workspaces WHERE workspace_id = $1", [ws.id]
+      );
+      expect(mappingAfter.rows[0]).toMatchObject({ mapping_state: "pending_review", approved_at: null, approved_by: null });
+
+      await expect(services.setTenantMembership({
+        actorUserId: operatorId, tenantId, userId: memberId, role: "member", status: "revoked"
+      })).rejects.toThrow("injected mutation audit failure");
+      const membershipAfter = await pg.query(
+        "SELECT status, version, revoked_at FROM saas_tenant_memberships WHERE tenant_id = $1 AND user_id = $2",
+        [tenantId, memberId]
+      );
+      expect(membershipAfter.rows[0]?.status).toBe("active");
+      expect(Number(membershipAfter.rows[0]?.version)).toBe(1);
+      expect(membershipAfter.rows[0]?.revoked_at).toBeNull();
+    } finally {
+      await pg.query(`DROP TRIGGER IF EXISTS ${triggerName} ON saas_control_plane_audit`);
+      await pg.query(`DROP FUNCTION IF EXISTS ${functionName}()`);
+      await pg.query("DELETE FROM saas_control_plane_audit WHERE tenant_id = $1", [tenantId]);
+      await pg.query("DELETE FROM saas_tenant_memberships WHERE tenant_id = $1", [tenantId]);
+      await pg.query("DELETE FROM saas_tenant_workspaces WHERE workspace_id = $1", [ws.id]);
+      await pg.query("DELETE FROM saas_tenants WHERE id = $1", [tenantId]);
+      await pg.query("DELETE FROM saas_platform_operator_grants WHERE user_id = $1", [operatorId]);
+      await pg.query("DELETE FROM workspaces WHERE id IN ($1, $2)", [ws.id, wsToRegister.id]);
+    }
+  });
+
+
 });

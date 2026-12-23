@@ -1,0 +1,149 @@
+{
+  "bootstrap": {
+    "status": 200,
+    "ok": true,
+    "hasCookie": true,
+    "cookieHead": "aiws_session=2208fb2f0e6f4939863e54c5b5b",
+    "rawKeys": [
+      "ok",
+      "user"
+    ]
+  },
+  "users_get_exposure": {
+    "status": 200,
+    "count": 1,
+    "fields_of_first_user": [
+      "id",
+      "login",
+      "passHash",
+      "passSalt",
+      "role",
+      "createdAt"
+    ],
+    "leaks_passHash": true,
+    "leaks_passSalt": true,
+    "leaks_backupCodes": false
+  },
+  "login_rate_limit": {
+    "statuses": [
+      401,
+      401,
+      401,
+      401,
+      401,
+      401,
+      401,
+      401,
+      401,
+      401,
+      429
+    ],
+    "got429": true
+  },
+  "api_key_create": {
+    "status": 400,
+    "fields": [
+      "code",
+      "message"
+    ],
+    "hasFullKey": false
+  },
+  "xss_stored_payload": {
+    "status": 201,
+    "echo_title": true
+  },
+  "path_traversal": {
+    "status": 401,
+    "body": {
+      "message": "Требуется вход — сессия не найдена или истекла"
+    }
+  },
+  "null_byte_slug": {
+    "status": 401
+  },
+  "billing_invoices": {
+    "status": 200,
+    "body": {
+      "items": []
+    }
+  },
+  "billing_plans": {
+    "status": 404,
+    "body": null
+  },
+  "analytics_ai": {
+    "status": 200,
+    "body": {
+      "period": 7,
+      "dialogs": 0,
+      "aiDialogs": 0,
+      "frt": {
+        "ai": {
+          "medianMin": null,
+          "avgMin": null,
+          "sample": 0
+        },
+        "human": {
+          "medianMin": null,
+          "avgMin": null,
+          "sample": 0
+        }
+      },
+      "handoffPercent": null,
+      "handoffSample": 0,
+      "bookingPercent": null,
+      "bookingSample": 0,
+      "bookings": 0,
+      "csatByDay": [],
+      "byAgent": []
+    }
+  },
+  "ai_reply_no_provider": {
+    "status": 400,
+    "body": {
+      "code": "validation",
+      "message": "Ожидается { scope: «dialog»|«test»|«boss», message, agentId?, history? }"
+    }
+  },
+  "ai_status": {
+    "status": 200,
+    "body": {
+      "configured": false,
+      "provider": null,
+      "model": null,
+      "baseUrl": null,
+      "apiKeyMask": null,
+      "gateway": null,
+      "webSearch": null,
+      "stt": null,
+      "usageToday": {
+        "date": "2026-12-22",
+        "requests": 0,
+        "promptTokens": 0,
+        "completionTokens": 0,
+        "totalTokens": 0
+      }
+    }
+  },
+  "workspace_create": {
+    "status": 201,
+    "body": {
+      "workspace": {
+        "id": "ws-b50aa010-0d9",
+        "name": "AuditWs-1797933473902",
+        "slug": "auditws-1797933473902",
+        "plan": "free",
+        "createdAt": "2026-12-22T09:57:57.948Z"
+      }
+    }
+  },
+  "audit_log": {
+    "status": 200,
+    "count": 0,
+    "sample": []
+  },
+  "export_snapshot": {
+    "status": 404,
+    "probe": null
+  }
+}

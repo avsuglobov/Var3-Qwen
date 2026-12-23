@@ -1,0 +1,26 @@
+[PASS] AP-1 :: valid signed approval consumed once (reservation returned)
+[PASS] AP-2 :: denied: approval nonce reservation failed or approval was replayed
+[PASS] AP-2b :: one-time permit: second consume of the SAME approval denied via nonce
+[PASS] AP-3 :: denied: approval is expired or exceeds the permitted validity window
+[PASS] AP-4 :: denied: approval does not authorize this exact operation
+[PASS] AP-5 :: denied: approval does not authorize this exact operation
+[PASS] AP-6 :: denied: approval does not authorize this exact operation
+[PASS] AP-7 :: denied: Ed25519 signature verification failed
+[PASS] AP-8 :: denied: approval violates requester/approver/executor separation of duties
+[PASS] AP-9 :: denied: approval is expired or exceeds the permitted validity window
+[PASS] GATE-1 :: full ordered lifecycle reaches SUCCEEDED_ACKED; hold_required=False
+[PASS] GATE-2 :: uncertain COMMIT -> UNKNOWN with hold_required=True
+[PASS] GATE-3 :: terminal ACK does NOT release hold: phase=HOLD hold=True
+[PASS] GATE-4 :: reconnect cannot inherit the authenticated binding; hold persists
+[PASS] GATE-5 :: no mutation transition from HOLD: expected phase LOCKED, got HOLD
+[PASS] GATE-6 :: gate exposes NO hold-release API (release is a future owner-controlled dual-control action outside the runner)
+[PASS] GATE-7 :: phase order enforced: expected phase INTENT_ACKED, got APPROVAL_VERIFIED
+[PASS] GATE-8 :: event ID replay across INTENT/STARTED denied: audit event ID replayed across EXECUTION_INTENT and EXECUTION_STARTED
+[PASS] ACK-1 :: valid signed sequenced ACK verified
+[PASS] ACK-2 :: denied: audit acknowledgement sequence is not contiguous
+[PASS] ACK-3 :: denied: audit acknowledgement is not confirmed durable
+[PASS] ACK-4 :: denied: audit acknowledgement is not authenticated
+[PASS] ACK-5 :: denied: audit acknowledgement predecessor digest mismatch
+[PASS] ACK-6 :: denied: audit acknowledgement event digest mismatch
+
+Contract adversarial probes: 24 PASS / 0 FAIL

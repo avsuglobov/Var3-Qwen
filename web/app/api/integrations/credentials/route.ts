@@ -2,7 +2,7 @@ import { ApiError } from "@/lib/api/types";
 import { adapterOf } from "@/lib/integrations/adapters";
 import { errorResponse, readJsonBody } from "@/lib/server/store";
 import { credentialsOf, maskSecret, saveCredentials } from "@/lib/server/secrets";
-import { guardApi } from "@/lib/server/auth";
+import { guardTenantApi } from "@/lib/server/auth";
 import { logAudit } from "@/lib/server/audit-log";
 
 /**
@@ -19,7 +19,7 @@ function requireIntegrationId(req: Request): string {
 
 /** GET /api/integrations/credentials?integrationId=… — поля адаптера с масками секретов. */
 export async function GET(req: Request) {
-  const denied = guardApi(req, "manager");
+  const denied = await guardTenantApi(req, "manager");
   if (denied) return denied;
   try {
     const integrationId = requireIntegrationId(req);
@@ -49,7 +49,7 @@ export async function GET(req: Request) {
 
 /** PUT /api/integrations/credentials — сохраняет набор полей: { integrationId, fields }. */
 export async function PUT(req: Request) {
-  const denied = guardApi(req);
+  const denied = await guardTenantApi(req);
   if (denied) return denied;
   try {
     const body = (await readJsonBody(req)) as { integrationId?: unknown; fields?: unknown };
