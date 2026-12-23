@@ -124,18 +124,22 @@ export async function performWebSearch(
       console.error("[web-search] tenant usage persistence failed", error);
     }
   };
+  let providerStarted = false;
   try {
     let results: WebSearchResult[];
     switch (config.provider) {
       case "serper":
         if (!config.apiKey) throw new Error("Serper выбран, но API-ключ не задан (Настройки → API → Веб-поиск)");
+        providerStarted = true;
         results = await searchSerper(scrubbed, config.apiKey, num, deps);
         break;
       case "tavily":
         if (!config.apiKey) throw new Error("Tavily выбран, но API-ключ не задан (Настройки → API → Веб-поиск)");
+        providerStarted = true;
         results = await searchTavily(scrubbed, config.apiKey, num, deps);
         break;
       case "duckduckgo":
+        providerStarted = true;
         results = await searchDuckDuckGo(scrubbed, num, deps);
         break;
       default: {
@@ -146,7 +150,7 @@ export async function performWebSearch(
     await persistOutcome("confirmed", 1);
     return results;
   } catch (error) {
-    await persistOutcome("unknown", 1);
+    if (providerStarted) await persistOutcome("unknown", 0);
     throw error;
   }
 }
