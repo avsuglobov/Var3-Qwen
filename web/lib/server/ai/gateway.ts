@@ -17,6 +17,7 @@ import {
   type SdkFactory
 } from "@/lib/server/ai/provider";
 import { checkUsageThresholds, recordUsage, tariffEnforced } from "@/lib/server/billing/usage";
+import { recordAiProviderUsage } from "@/lib/server/saas/ai-provider-usage-runtime";
 
 /**
  * Универсальный LLM-шлюз воркспейса (Промпт 2.1, Этап 2 — Шаг 1/2): единая точка вызова
@@ -225,6 +226,8 @@ export function stripImageParts(messages: AiMessage[]): AiMessage[] {
 /* -------------------------------------------------- оркестрация вызова */
 
 export interface GatewayCallContext {
+  /** Stable id for tenant-scoped usage idempotency across provider fallback handling. */
+  operationId?: string;
   /** Для трейса: сотрудник, диалог, использованные тезисы базы знаний. */
   agentId?: string | null;
   conversationId?: string | null;
@@ -264,6 +267,31 @@ function isRetryable(e: unknown): boolean {
 
 function traceId(): string {
   return `tr-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+async function persistTenantProviderUsage(
+  ctx: GatewayCallContext,
+  provider: string,
+  model: string | null,
+  usage: AiUsage,
+  fallbackUsed: boolean
+): Promise<void> {
+  try {
+    await recordAiProviderUsage({
+      operationId: ctx.operationId ?? traceId(),
+      category: "llm",
+      provider,
+      model,
+      promptTokens: usage.promptTokens,
+      completionTokens: usage.completionTokens,
+      totalTokens: usage.totalTokens,
+      fallbackUsed
+    });
+  } catch (error) {
+    // The provider has already completed. Do not turn a successful response into a retryable
+    // provider failure; emit a server-side signal so persistence failures are observable.
+    console.error("[gateway] tenant AI usage persistence failed", error);
+  }
 }
 
 function recordTrace(status: GatewayStatus, ctx: GatewayCallContext, patch: Partial<AiTraceEntry> & { latencyMs: number }): void {
@@ -334,6 +362,7 @@ export async function runGateway(messages: AiMessage[], ctx: GatewayCallContext 
       });
       const usage = estimateUsage(messages.map((m) => (typeof m.content === "string" ? m.content : "")).join(" ").length, text.length);
       addUsage(usage);
+      await persistTenantProviderUsage(ctx, provider.name, provider.model, usage, false);
       recordTrace("success", ctx, { latencyMs: Date.now() - started, provider: provider.name, model: provider.model, ...usage });
       return { text, provider: provider.name, model: provider.model, fallbackUsed: false, usage, latencyMs: Date.now() - started, ...(legacyImages ? { imagesDropped: true } : {}), note: `${provider.model ? `модель: ${provider.model}` : "ответ LLM"}${legacyImages ? " · изображения пропущены (модель без Vision)" : ""}` };
     }
@@ -352,6 +381,7 @@ export async function runGateway(messages: AiMessage[], ctx: GatewayCallContext 
     });
     const usage = estimateUsage(messages.map((m) => (typeof m.content === "string" ? m.content : "")).join(" ").length, text.length);
     addUsage(usage);
+    await persistTenantProviderUsage(ctx, provider.name, provider.model, usage, false);
     recordTrace("success", ctx, { latencyMs: Date.now() - started, provider: provider.name, model: provider.model, ...usage });
     return { text, provider: provider.name, model: provider.model, fallbackUsed: false, usage, latencyMs: Date.now() - started, ...(legacyImages ? { imagesDropped: true } : {}), note: `${provider.model ? `модель: ${provider.model}` : "ответ LLM"}${legacyImages ? " · изображения пропущены (модель без Vision)" : ""}` };
   }
@@ -390,6 +420,7 @@ export async function runGateway(messages: AiMessage[], ctx: GatewayCallContext 
         const text = scrub.map.size ? restorePii(r.text, scrub.map) : r.text;
         const usage = r.usage ?? estimateUsage(messages.map((m) => (typeof m.content === "string" ? m.content : "")).join(" ").length, r.text.length);
         addUsage(usage);
+        await persistTenantProviderUsage(ctx, step.profile.name, step.profile.model ?? null, usage, step.isFallback);
         recordTrace("success", ctx, { latencyMs: Date.now() - attemptStarted, provider: step.profile.name, model: step.profile.model ?? null, fallback: step.isFallback, ...usage });
         const visionNote = images && step.profile.visionSupport !== true ? " · изображения пропущены (модель без Vision)" : "";
         return {
