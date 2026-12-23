@@ -104,3 +104,12 @@ PR #121 признаёт сообщённое владельцем событи�
 ### Текущие доказательства main
 - [CI #51323424037](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51323424037) на c1e347913a17b48c5da1f6cdd247adc2bacd6e01: 104 test files, 1 306/1 306 tests, typecheck/lint/color checks/eval:ai dry-run/production build — PASS; security E2E R4/R4b/R5 — PASS.
 - Это подтверждает текущий main CI scope, но не коммерческую готовность и не external OFQ-1 Phase 1.
+
+## Актуализация аудиторских доказательств — 2026-12-23 15:11 UTC
+
+- PR [#125](https://github.com/avsuglobov/Var3-Qwen/pull/125) и [#128](https://github.com/avsuglobov/Var3-Qwen/pull/128) остаются docs-only публикациями; их merge не закрывает findings автоматически.
+- Run-001: в текущем main найдены code-level remediation для AUDIT-001 (явный public DTO, `5b08d1e`), AUDIT-004 (skip guard для отсутствующего DB URL, `21fa837`) и AUDIT-005/006 (W-3.1 fail-closed Tenant authorization, `5b08d1e`, `38887b7`, `5febef5`). AUDIT-002 остаётся открытым из-за противоречивого DEPLOY.md и отсутствующих TAC keyring переменных в env examples. AUDIT-003/AUDIT-007 требуют полного повторного UI/e2e run.
+- Block A: F-01/F-02 имеют runtime ACL checks и regression tests (`694e8f2`, `72b33f3`, `532e52b`); F-03 — BOM-less UTF-16 decoder (`80a8917`); F-04/F-05 — TLS check через `pg_stat_ssl` и runner version parity (`9449520`). F-06/F-07 остаются design items; независимая повторная приёмка после fixes не найдена.
+- Реальная Ubuntu VM/systemd rehearsal и happy-path attestor acceptance остаются незавершёнными; Phase 1 external WORM/independent hold/server-side composition не подключена. Critical OFQ-1 EXECUTE disabled.
+- Main CI [#51363837382](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51363837382) на `76c1aa8` завершился success: 1 306 тестов, typecheck/lint/color checks, AI eval dry-run, production build и security E2E R4/R4b/R5. В test log остаётся pool-after-end diagnostic; он не изменил итог CI.
+- W-4 current HEAD `ed567d1` не проверен: 14 Actions runs `action_required`, 0 check-runs. Более ранний run [#51345864715](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51345864715) успешен на `8ab9888`, но шесть следующих commits не покрыты.

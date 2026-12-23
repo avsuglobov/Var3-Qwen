@@ -1,9 +1,9 @@
 # 00. Текущее состояние Var3-Qwen
 
-**Срез GitHub:** 2026-12-23 14:43 UTC  
-**Текущий main HEAD:** `c1e347913a17b48c5da1f6cdd247adc2bacd6e01` (последний commit — owner-документация).  
-**Последний code-bearing merge:** PR #124, `a16b573fa54942d387df4723622cce32c74b9a39`; W-3.1 PR #123 — `f3fb58b90bc5a513e9cfc896a6511fcfeb835f51`.  
-**Текущая структура:** 2 branch refs · 128 PR (114 merged / 13 closed-unmerged / 1 open Draft) · 1 460 коммитов main.
+**Срез GitHub:** 2026-12-23 15:11 UTC
+**Текущий main HEAD:** `76c1aa8fb32c2fddf9bd27727b106bdbe5bd4265` (owner-документация; application code не менялся).
+**Последний merge с application code:** PR #124, `a16b573fa54942d387df4723622cce32c74b9a39`; W-3.1 PR #123 — `f3fb58b90bc5a513e9cfc896a6511fcfeb835f51`.
+**Текущая структура:** 2 branch refs · 128 PR (114 merged / 13 closed-unmerged / 1 open Draft) · 1 461 коммит main · W-4: 314 ahead / 288 behind.
 ## Краткий вывод
 
 Var3-Qwen имеет работающую историческую продуктовую основу и значительный принятый инфраструктурно-безопасностный фундамент, но **коммерческая SaaS-готовность пока не подтверждена**. Главный незакрытый переход — от legacy Workspace к реальной Tenant-модели с утверждённой картой, работающей серверной авторизацией, тарифными правами и единым биллингом.
@@ -153,3 +153,23 @@ W-3.1 merge не закрывает owner-approved mapping, operational migratio
 - Actions: глобально просмотрена только page 1 (100 из 13 577); точные SHA main и PR #127 проверены отдельно.
 - Tags/releases: endpoint недоступен через GitHub connector, web-страницы tags/releases также не открылись; их отсутствие не утверждается.
 - Корневой README.md отсутствует (GitHub 404); DEPLOY.md и env examples требуют отдельной синхронизации, но в этой операции не менялись.
+
+## Срез GitHub — 2026-12-23 15:11 UTC
+
+- Текущий `main`: [`76c1aa8fb32c2fddf9bd27727b106bdbe5bd4265`](https://github.com/avsuglobov/Var3-Qwen/commit/76c1aa8fb32c2fddf9bd27727b106bdbe5bd4265), commit `docs(owner): refresh full GitHub map and W-4 status (2026-12-23)`, автор Alexey Suglobov, `2026-12-23T15:04:36Z`. Это owner-документация; application code не менялся. Последний merge с application code остаётся PR #124 (`a16b573`); PR #126 — dependency-only update.
+- Branch refs: 2 (`main`, `saas/w4-product-foundation`), page 1 = 2, page 2 = 0. Историческая матрица 34 веток от 2026-12-22 не является текущим списком refs.
+- PR: 128; страницы 1–3 = 100 + 28 + 0. Статусы: 114 merged, 13 closed-unmerged, 1 open Draft (#127). Состояния PR с предыдущего среза 14:43 UTC не изменились.
+- Коммиты `main`: 1 461; страницы 1–14 = 100 каждая, page 15 = 61, page 16 = 0. W-4 branch-only history: 314 unique commits; merge base `f3fb58b` найден на позиции 314 в последовательной истории ветки.
+- Единственная рабочая ветка: [`saas/w4-product-foundation`](https://github.com/avsuglobov/Var3-Qwen/tree/saas/w4-product-foundation), HEAD [`ed567d1`](https://github.com/avsuglobov/Var3-Qwen/commit/ed567d1ae9e0f9bdc4b13363643ecee22ec21599), PR [#127](https://github.com/avsuglobov/Var3-Qwen/pull/127), Draft. Compare с main: 314 ahead / 288 behind, merge base `f3fb58b`, 118 файлов (+9 286 / −42). Сравнение изменений обеих веток от merge base выявило 4 общих пути (`docs/owner/25–28`); blob SHA у всех четырёх одинаковы. Остальные 114 путей W-4 не затронуты изменениями main после merge base.
+- На HEAD `ed567d1`: 14 Actions runs `action_required`, 0 check-runs; job records не возвращены. На предыдущем SHA [`8ab9888`](https://github.com/avsuglobov/Var3-Qwen/commit/8ab98887aef398bbae308de8d9199d00cd644c8a) завершились 15 workflow runs: 14 success, 1 skipped; W-4 PG16/PG17 run [#51345864715](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51345864715) — success. После `8ab9888` в HEAD вошли шесть commits, включая schema version 2, исправление SQL assertion и workflow path filters; они не покрыты тем успешным прогоном.
+- Main CI [#51363837382](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51363837382) на HEAD `76c1aa8` — success: 104 test files, 1 306/1 306 tests, typecheck, lint, color checks, AI eval dry-run (18 cases), production build и security E2E R4/R4b/R5 — PASS. В логе `postgres-tenancy.test.ts` есть сообщение `Cannot use a pool after calling end on the pool`; тест и job завершились успешно, причину сообщения следует отдельно проверить.
+- Global Actions feed: просмотрена только первая страница, 100 из 13 578 runs; exact-SHA runs для main и W-4 проверены отдельно. Releases API: 0 записей на страницах 1–2. Tags endpoint вернул 400, поэтому tag inventory неполон. Корневой `README.md` отсутствует (404); `docs/owner/README.md` существует.
+- Изменялись только аналитические материалы `docs/owner`; код, тесты, workflow, application config, infrastructure, branches и PR не изменялись.
+
+
+## Фактическое состояние продукта на текущем main
+
+- W-3.1 Tenant Control Plane находится в main; merge и CI подтверждены. Owner-approved legacy Workspace→Tenant mapping, миграция данных и production/staging cutover не подтверждены.
+- W-4 / PR #127 остаётся Draft и не входит в main. Ветка содержит Tenant provisioning, versioned plan/subscription, quotas, AI-credit, RBAC/ABAC, route gate и append-only raw LLM usage. Это branch-only implementation, не принятая функциональность продукта.
+- Коммерческий платёжный путь, payment provider, checkout/charge/refund, полная тарификация AI usage и production activation не подтверждены.
+- Решения владельца по блокам 11–14 являются требованиями; SLA, retry/grace, универсальная refund policy, legal wording и коммерческие цены остаются открытыми.

@@ -193,3 +193,19 @@ flowchart TD
 ```
 
 Требования блоков 11–14 приняты владельцем, но не включаются в раздел «реализовано» без merged code, точных SHA, проверок и соответствующей приёмки.
+
+## Актуализация фактической границы продукта — 2026-12-23 15:11 UTC
+
+### Main
+- Текущий main HEAD [`76c1aa8`](https://github.com/avsuglobov/Var3-Qwen/commit/76c1aa8fb32c2fddf9bd27727b106bdbe5bd4265) — owner-docs only. Последний merge с application code — PR #124; W-3.1 Tenant Control Plane вошёл через PR #123.
+- В main есть Tenant registry/membership, server-side Tenant resolver и fail-closed guards. Это не означает, что legacy Workspace уже сопоставлены с Tenant, что выполнен migration/cutover или что весь SaaS runtime активирован.
+- Main CI [#51363837382](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51363837382) прошёл на текущем HEAD: 104 test files / 1 306 tests, typecheck/lint/color checks, AI eval dry-run, production build и security E2E R4/R4b/R5.
+
+### W-4 — только branch-only foundation
+- PR [#127](https://github.com/avsuglobov/Var3-Qwen/pull/127) остаётся Draft; HEAD `ed567d1`, 314 ahead / 288 behind main, 118 files. Ветка не merged и не принята.
+- В ветке есть Tenant registration/activation и atomic Workspace provisioning; versioned plan/subscription; fail-closed entitlement/quota checks; AI-credit lots/reservations; Tenant-scoped RBAC/ABAC; fail-closed Transaction Manager route gate; append-only raw LLM provider usage.
+- W-4.16 сохраняет фактический raw provider usage в Tenant scope; это ещё не token-to-credit conversion, не полная metering всех AI категорий и не завершённый billing settlement/refund workflow.
+- На HEAD `ed567d1` 14 Actions runs `action_required`, 0 check-runs. Предыдущий PG16/PG17 run [#51345864715](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51345864715) успешен на более раннем SHA `8ab9888`; шесть commits после него не покрыты.
+
+### Целевой продукт и фактическая готовность
+Требования блоков 11–14 остаются целевой продуктовой моделью. AI model routing/assistant builder/knowledge base, support/SLA/status/incidents, onboarding/migration/demo/training и полный legal/payment/refund/cancellation/export lifecycle не следует отмечать как реализованные без merged code и отдельной приёмки. Коммерческие цены, SLA, retry/grace и universal refund rule остаются открытыми.

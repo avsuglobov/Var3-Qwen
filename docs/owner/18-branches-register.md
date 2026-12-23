@@ -116,3 +116,17 @@ Branch API pagination: page 1 = 2 refs, page 2 = 0. Текущих веток р
 - Остальные исторические source refs не присутствуют в текущем branch list. API branch list не предоставляет историю удаления; не маркировать refs удалёнными/архивированными без отдельного доказательства.
 - Закрытые без merge PR source branches также отсутствуют в текущих refs. Их PR-история сохранена в документе 19.
 - Не удалять, не архивировать и не переименовывать ветки; branch mutations не выполнялись.
+
+## Текущий полный refs snapshot — 2026-12-23 15:11 UTC
+
+Branch API pagination: page 1 = 2 refs, page 2 = 0. Активны ровно две ветки.
+
+| Branch | HEAD SHA | Последний commit | PR / base | Ahead / behind main | Изменения / статус |
+|---|---|---|---|---:|---|
+| `main` | [`76c1aa8fb32c2fddf9bd27727b106bdbe5bd4265`](https://github.com/avsuglobov/Var3-Qwen/commit/76c1aa8fb32c2fddf9bd27727b106bdbe5) | 2026-12-23 15:04:36Z · Alexey Suglobov · `docs(owner): refresh full GitHub map and W-4 status (2026-12-23)` | — | 0 / 0 | 15 owner-doc files, +1 093 / −12; application code не менялся. |
+| `saas/w4-product-foundation` | [`ed567d1ae9e0f9bdc4b13363643ecee22ec21599`](https://github.com/avsuglobov/Var3-Qwen/commit/ed567d1ae9e0f9bdc4b13363643ecee22ec21599) | 2026-12-23 14:01:57Z · avsuglobov · `ci: reduce duplicate and unrelated checks` | [PR #127](https://github.com/avsuglobov/Var3-Qwen/pull/127), base `main` | **314 / 288** | 314 unique commits; 118 files, +9 286 / −42; Draft, не принято. |
+
+- Merge base W-4: `f3fb58b90bc5a513e9cfc896a6511fcfeb835f51` (PR #123 merge). Сравнение main-side diff (288 commits / 141 paths) и W-4-side diff (314 commits / 118 paths) выявило 4 общих owner-doc пути `docs/owner/25–28`; blob SHA у всех четырёх одинаковы. Остальные 114 путей W-4 не затронуты main-side diff после base.
+- На W-4 HEAD: 14 Actions runs `action_required`, 0 check-runs. Более ранний run [#51345864715](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51345864715) успешен на SHA `8ab9888`, но шесть commits после него не покрыты.
+- PR #127: 0 submitted reviews, 0 inline review comments; branch refs не менялись. Удаление/архивация refs не выполнялись и не предлагаются без отдельного согласования владельца.
+- Историческая матрица 34 веток от 2026-12-22 сохранена без переписывания; текущий API не предоставляет достаточных доказательств, чтобы маркировать отсутствующие refs как удалённые или архивированные.

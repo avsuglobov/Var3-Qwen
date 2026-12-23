@@ -267,3 +267,47 @@ flowchart TD
 ### Решения владельца
 - Ветки не удалялись, не архивировались, не переименовывались; PR #127 не изменялся и не сливался.
 - Obsidian graph/file structure и YAML frontmatter не создавались; Mermaid-графы обновлены в существующих owner-документах. Расширение структуры Obsidian остаётся предложением до одобрения.
+
+## Актуальная карта зависимостей и наложений — 2026-12-23 15:11 UTC
+
+### Подтверждённое сравнение веток
+- `main` HEAD `76c1aa8`; W-4 HEAD `ed567d1`; merge base `f3fb58b`.
+- Main-side diff от merge base: 288 commits / 141 paths. W-4-side diff: 314 unique commits / 118 paths. Совпадают только четыре пути `docs/owner/25–28`; их blob SHA идентичны в обеих ветках. Остальные 114 путей W-4 не затронуты main-side diff после base.
+- Это означает, что прямое пересечение файлов ограничено одинаковыми owner-документами, но не отменяет необходимости sync/review: ветка остаётся 288 commits behind, а миграции, schema version и workflow trigger semantics требуют проверки.
+- PR #127 Draft; current HEAD CI: 14 `action_required`, 0 check-runs. Старый PG16/PG17 success [#51345864715](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51345864715) относится к `8ab9888`, до шести последующих commits.
+
+### Mermaid — текущая карта наложений и контрольных ворот
+
+```mermaid
+flowchart TD
+  MAIN["main · 76c1aa8"]
+  MAINCI["Main CI · #51363837382 · success"]
+  BASE["merge base · f3fb58b"]
+  W4["W-4 branch · 314 ahead / 288 behind"]
+  P127["PR #127 · Draft / unaccepted"]
+  SHARED["docs/owner/25–28 · identical blobs"]
+  UNIQUE["114 W-4-specific paths"]
+  OLD["PG16/PG17 success · #51345864715 · SHA 8ab9888"]
+  HEADCI["Current W-4 HEAD · 14 action_required / 0 checks"]
+  MAP["Owner-approved Tenant mapping"]
+  ROUTES["Route-by-route TC/TAC/TM adoption"]
+  OPS["Staging / operational acceptance"]
+  MAIN --> MAINCI
+  BASE --> W4 --> P127
+  W4 --> SHARED
+  W4 --> UNIQUE
+  OLD -. "старый SHA; не final-head proof" .-> W4
+  W4 --> HEADCI
+  MAP --> ROUTES --> OPS
+  HEADCI --> ROUTES
+```
+
+### Обязательные ворота до merge и принятия
+1. Sync W-4 с main; повторный compare, tree/patch check и review schema migrations.
+2. Final-head CI и PG16/PG17 на `ed567d1` или новом синхронизированном SHA; отдельно проверить W-4.16 raw usage и schema version 2.
+3. Подтвердить tenant isolation, entitlement/quota enforcement, AI usage persistence, idempotency и failure recovery на реальной PostgreSQL.
+4. Закрыть owner-approved legacy mapping и route-by-route TC/TAC/TM authorization.
+5. Провести staging/Ubuntu operational rehearsal; только после этого обсуждать production activation.
+6. Коммерческие параметры (цены, SLA, retry/grace, refund policy, payment provider) требуют отдельного решения владельца.
+
+Ветки не синхронизировались, PR не менялся, merge/close/cleanup не выполнялись. Удаление или архивирование веток остаётся только по отдельному согласованию владельца.

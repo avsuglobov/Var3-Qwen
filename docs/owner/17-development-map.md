@@ -204,3 +204,44 @@ flowchart TD
 ```
 
 Полнота: branches/PR/main commits pagination завершена; global Actions 100/13 577 (partial); tags/releases недоступны; historical branch matrix 34 refs остаётся исторической.
+
+## Полная актуализация GitHub-карты — 2026-12-23 15:11 UTC
+
+- `main` HEAD [`76c1aa8`](https://github.com/avsuglobov/Var3-Qwen/commit/76c1aa8fb32c2fddf9bd27727b106bdbe5bd4265), последний commit — owner-docs only. Последний merge с application code — PR #124 (`a16b573`); PR #126 — dependency-only.
+- Текущие refs: `main` и `saas/w4-product-foundation`; branch API pages 1–2: 2 + 0. Историческая матрица 34 веток остаётся исторической.
+- PR history: 128 (114 merged / 13 closed-unmerged / 1 open Draft). Единственный open PR — [#127](https://github.com/avsuglobov/Var3-Qwen/pull/127).
+- W-4 HEAD [`ed567d1`](https://github.com/avsuglobov/Var3-Qwen/commit/ed567d1ae9e0f9bdc4b13363643ecee22ec21599), 314 unique commits, 314 ahead / 288 behind, merge base `f3fb58b`, 118 files (+9 286 / −42). В сравнении изменений от общего base пересекаются 4 owner-doc пути `25–28`; их blob SHA идентичны. Другие 114 путей не входят в main-side diff после base.
+- W-4 HEAD CI: 14 runs `action_required`, 0 check-runs. Предыдущий SHA `8ab9888` имел 15 runs (14 success, 1 skipped), включая PG16/PG17 [#51345864715](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51345864715); шесть последующих commits не проверены этим прогоном.
+- Main CI [#51363837382](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51363837382) на `76c1aa8`: 104 test files / 1 306 tests PASS, typecheck/lint/color checks, AI eval dry-run, production build, security E2E R4/R4b/R5 PASS.
+- PR #123 W-3.1 merged; #124 UI touch polish merged; #125 and #128 audit publications docs-only; #126 dependency update merged. PR #127 remains unaccepted.
+
+### Mermaid — актуальная карта задач, веток, PR и проверок
+
+```mermaid
+flowchart TD
+  MAIN["main · 76c1aa8"]
+  MAINCI["Main CI #51363837382 · success"]
+  P123["PR #123 · W-3.1 · merged"]
+  W3["Tenant Control Plane · f3fb58b"]
+  P124["PR #124 · UI touch polish · merged"]
+  P125["PR #125 · run-001 audit docs · merged"]
+  P126["PR #126 · dependencies · merged"]
+  P128["PR #128 · Block A audit docs · merged"]
+  BASE["W-4 merge base · f3fb58b"]
+  W4["W-4 SaaS Product Foundation"]
+  BR["saas/w4-product-foundation · ed567d1"]
+  P127["PR #127 · Draft / open"]
+  OLD["W-4 PG16/17 success · 8ab9888"]
+  BLOCKED["Current HEAD · 14 action_required / 0 checks"]
+  MAIN --> MAINCI
+  MAIN --> P123 --> W3
+  MAIN --> P124
+  MAIN --> P125
+  MAIN --> P126
+  MAIN --> P128
+  BASE --> W4 --> BR --> P127
+  OLD -. "older tested SHA; 6 commits behind" .-> BR
+  BR --> BLOCKED
+```
+
+Полнота: branch/PR/main-commit pagination завершена; W-4 unique commits подтверждены branch-history scan до merge base. PR commits endpoint вернул 250 записей, поэтому его собственная выдача неполна. Global Actions feed просмотрен частично (100/13 578); releases API вернул 0 записей, tags endpoint заблокирован 400. Корневой README.md отсутствует.

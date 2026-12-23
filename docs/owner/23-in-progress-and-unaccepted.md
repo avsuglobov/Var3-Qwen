@@ -177,3 +177,25 @@ PR #122 (saas/product-foundation), #119 (UI integration), #120 (UI audit harness
 
 ### Принятые владельцем требования, ещё не реализованные
 Блоки 11–14: AI model routing/assistant builder/knowledge base; support/SLA/status/incidents; onboarding/templates/migration/demo/training; legal/payment documents and failed-payment/refund/cancellation/export lifecycle. Точные коммерческие параметры остаются открытыми; см. [13 — Реестр решений](13-decisions-register.md).
+
+## Актуальный статус незавершённых работ — 2026-12-23 15:11 UTC
+
+### W-4 / PR #127 — единственная активная feature-ветка
+- PR [#127](https://github.com/avsuglobov/Var3-Qwen/pull/127), Draft, source `saas/w4-product-foundation` → `main`; current HEAD [`ed567d1`](https://github.com/avsuglobov/Var3-Qwen/commit/ed567d1ae9e0f9bdc4b13363643ecee22ec21599), последний commit 2026-12-23 14:01:57Z.
+- Compare: 314 ahead / 288 behind, merge base `f3fb58b`, 118 files (+9 286 / −42). Четыре общих owner-doc paths `25–28` имеют одинаковый blob SHA; другие 114 W-4 paths не затронуты main-side diff после merge base.
+- Reviews = 0, inline review comments = 0. На current HEAD: 14 Actions runs `action_required`, 0 check-runs; jobs не вернулись. Это не PASS и не completed test result.
+- Более ранний SHA `8ab9888` прошёл 15 workflow runs (14 success / 1 skipped), включая W-4 PostgreSQL 16/17 acceptance [#51345864715](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51345864715). После него добавлены шесть commits: schema version 2 (`6abe24c`), W-4.16 boundary docs (`b6e0e96`), workflow label (`e27d830`), verification matrix (`26aaf79`), PostgreSQL assertion SQL fix (`c1ff622`), workflow path filters (`ed567d1`). Эти изменения не проверены тем успешным run.
+
+### Что реализовано только в ветке, но не принято
+- W-4.8: Greenfield Tenant lifecycle registration/activation/first Workspace provisioning; ранее проходил disposable PG16/PG17 acceptance, но не production acceptance.
+- W-4.9/W-4.10: versioned plan/subscription runtime и one-time owner approval evidence; commercial publication и реальные платежи не активированы.
+- W-4.11/W-4.12: quota arithmetic, AI-credit lots/ledger/reservations и per-user/category limits; conversion rates, prices, settlement/expiry/correction workflow не завершены.
+- W-4.13/W-4.14: Tenant-scoped RBAC/ABAC foundations и fail-closed Transaction Manager route gate; crosswalk/route adoption для всех legacy routes не подтверждены.
+- W-4.16: Tenant-scoped append-only raw LLM usage persistence; token-to-credit conversion, STT/search metering, streaming interruption и correction workflow остаются неполными.
+- Нет payment provider, checkout, charge, webhook, refund, plan publication, staging/production DDL, credentials или deployment activation.
+
+### Следующие критерии принятия
+1. Синхронизировать W-4 с актуальным main и повторно проверить patch/diff, migration order и все общие файлы.
+2. Получить CI и PG16/PG17 acceptance на окончательном HEAD после schema version 2 и SQL assertion fix.
+3. Проверить route-by-route Tenant authorization, TC/TAC/TM boundary, idempotency и AI usage accounting.
+4. Закрыть owner mapping, operational rehearsal и отдельные commercial/legal decisions.

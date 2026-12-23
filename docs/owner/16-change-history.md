@@ -396,3 +396,12 @@
 - GitHub Actions global feed просмотрен частично: 100/13 577; релизы/tags не удалось перечислить через доступный API. Root README отсутствует; не создавался.
 - Изменялись только аналитические материалы docs/owner; исходный код, тесты, workflow, application config, infrastructure, branches и PR не изменялись.
 - Основания: main [`c1e347913a17b48c5da1f6cdd247adc2bacd6e01`](https://github.com/avsuglobov/Var3-Qwen/commit/c1e347913a17b48c5da1f6cdd247adc2bacd6e01); PR #121/#123/#124/#125/#126/#128; CI [#51323424037](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51323424037); W-4 branch HEAD [ed567d1](https://github.com/avsuglobov/Var3-Qwen/commit/ed567d1ae9e0f9bdc4b13363643ecee22ec21599); owner decision summary blocks 11–14 (2026-12-23).
+
+## 2026-12-23 15:11 UTC — ежедневная GitHub-сверка и корректировка аудиторских статусов
+
+- Проверены все текущие branch refs (2), все PR (128), история `main` (1 461 commit) и 314 unique commits W-4 до merge base `f3fb58b`.
+- Обновлены: `docs/owner/README.md`, `00-project-status.md`, `11-roadmap.md`, `12-known-risks-and-issues.md`, `14-audit-history.md`, `16-change-history.md`, `17-development-map.md`, `18-branches-register.md`, `19-pull-requests-register.md`, `20-commit-history-index.md`, `21-platform-essence.md`, `22-accepted-work.md`, `23-in-progress-and-unaccepted.md`, `24-roadmap-overlaps.md`.
+- Основания: main HEAD `76c1aa8` (docs-only); W-4 HEAD `ed567d1`; PR #123–#128; main CI [#51363837382](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51363837382); W-4 PG16/PG17 run [#51345864715](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51345864715) на более раннем SHA `8ab9888`; кодовые remediation SHAs `5b08d1e`, `21fa837`, `694e8f2`, `72b33f3`, `80a8917`, `9449520`.
+- Уточнено: PR #127 314 ahead / 288 behind; 4 общих owner-doc paths `25–28` имеют одинаковые blob SHA; остальные 114 W-4 paths не пересекаются с изменениями main после merge base.
+- Исправлено представление о Block A: F-01…F-05 имеют code-level remediation в main, но независимая повторная приёмка не найдена; F-06/F-07 остаются design items. Уточнён противоречивый DEPLOY.md и отсутствие TAC keyring variables в env examples.
+- Все изменения — только аналитические owner-документы. Код приложения, тесты, workflow, application config, инфраструктура, ветки и PR не менялись.

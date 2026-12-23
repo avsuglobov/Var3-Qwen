@@ -1,10 +1,10 @@
 # Var3-Qwen — База знаний владельца
 
-**Актуализация:** 2026-12-23 14:43 UTC  
-**Кодовый срез GitHub:** `main @ c1e347913a17b48c5da1f6cdd247adc2bacd6e01` (последний commit — owner-документация)  
-**Последний code-bearing merge на момент актуализации:** PR #124 (`a16b573`); W-3.1 PR #123 (`f3fb58b`) также merged.  
-**Текущая структура:** 2 текущих branch refs · 128 PR · 1 open Draft (#127) · 114 merged · 13 closed-unmerged · 1 460 коммитов main. Branch matrix 34 веток — исторический snapshot 2026-12-22; текущие refs: main и W-4. Global Actions: 100/13 577.  
-**Индекс коммитов:** [20](20-commit-history-index.md) обновляется до 1 460 коммитов main; pages 1–15 проверены, page 16 пуста; для W-4 отдельно учтены 314 unique commits.
+**Актуализация:** 2026-12-23 15:11 UTC
+**Кодовый срез GitHub:** `main @ 76c1aa8fb32c2fddf9bd27727b106bdbe5bd4265` (последний commit — owner-документация).
+**Последний merge с application code:** PR #124 (`a16b573`); PR #126 — dependency-only update; W-3.1 PR #123 (`f3fb58b`) merged.
+**Текущая структура:** 2 branch refs · 128 PR (114 merged / 13 closed-unmerged / 1 open Draft) · 1 461 коммит main. PR #127: 314 ahead / 288 behind, 118 файлов; только 2 текущих refs, 34-branch matrix — историческая.
+**Индекс коммитов:** 1 461 commit main (14×100 + 61; page 16 пустая); 314 unique W-4 commits проверены отдельно по merge-base.
 
 Корневой `README.md` в репозитории на момент проверки отсутствует (GitHub 404); существующий `docs/owner/README.md` обновлён. Новый корневой README не создавался.
 
@@ -93,3 +93,15 @@ Owner-doc refresh [264af713](https://github.com/avsuglobov/Var3-Qwen/commit/264a
 - Последний HEAD PR #127 не проверен: 14 Actions runs action_required, 0 check-runs, job records не возвращены. Ранее успешный W-4 run относится к более старому SHA 6212a1f.
 - Глобальная Actions лента просмотрена частично (100/13 577). Tags/releases не удалось перечислить через доступный endpoint; отсутствие релизов не утверждается.
 - Корневой README.md по-прежнему отсутствует (404); новый корневой файл не создавался.
+
+## Срез GitHub — 2026-12-23 15:11 UTC
+
+- Текущий `main`: [`76c1aa8fb32c2fddf9bd27727b106bdbe5bd4265`](https://github.com/avsuglobov/Var3-Qwen/commit/76c1aa8fb32c2fddf9bd27727b106bdbe5bd4265), commit `docs(owner): refresh full GitHub map and W-4 status (2026-12-23)`, автор Alexey Suglobov, `2026-12-23T15:04:36Z`. Это owner-документация; application code не менялся. Последний merge с application code остаётся PR #124 (`a16b573`); PR #126 — dependency-only update.
+- Branch refs: 2 (`main`, `saas/w4-product-foundation`), page 1 = 2, page 2 = 0. Историческая матрица 34 веток от 2026-12-22 не является текущим списком refs.
+- PR: 128; страницы 1–3 = 100 + 28 + 0. Статусы: 114 merged, 13 closed-unmerged, 1 open Draft (#127). Состояния PR с предыдущего среза 14:43 UTC не изменились.
+- Коммиты `main`: 1 461; страницы 1–14 = 100 каждая, page 15 = 61, page 16 = 0. W-4 branch-only history: 314 unique commits; merge base `f3fb58b` найден на позиции 314 в последовательной истории ветки.
+- Единственная рабочая ветка: [`saas/w4-product-foundation`](https://github.com/avsuglobov/Var3-Qwen/tree/saas/w4-product-foundation), HEAD [`ed567d1`](https://github.com/avsuglobov/Var3-Qwen/commit/ed567d1ae9e0f9bdc4b13363643ecee22ec21599), PR [#127](https://github.com/avsuglobov/Var3-Qwen/pull/127), Draft. Compare с main: 314 ahead / 288 behind, merge base `f3fb58b`, 118 файлов (+9 286 / −42). Сравнение изменений обеих веток от merge base выявило 4 общих пути (`docs/owner/25–28`); blob SHA у всех четырёх одинаковы. Остальные 114 путей W-4 не затронуты изменениями main после merge base.
+- На HEAD `ed567d1`: 14 Actions runs `action_required`, 0 check-runs; job records не возвращены. На предыдущем SHA [`8ab9888`](https://github.com/avsuglobov/Var3-Qwen/commit/8ab98887aef398bbae308de8d9199d00cd644c8a) завершились 15 workflow runs: 14 success, 1 skipped; W-4 PG16/PG17 run [#51345864715](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51345864715) — success. После `8ab9888` в HEAD вошли шесть commits, включая schema version 2, исправление SQL assertion и workflow path filters; они не покрыты тем успешным прогоном.
+- Main CI [#51363837382](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51363837382) на HEAD `76c1aa8` — success: 104 test files, 1 306/1 306 tests, typecheck, lint, color checks, AI eval dry-run (18 cases), production build и security E2E R4/R4b/R5 — PASS. В логе `postgres-tenancy.test.ts` есть сообщение `Cannot use a pool after calling end on the pool`; тест и job завершились успешно, причину сообщения следует отдельно проверить.
+- Global Actions feed: просмотрена только первая страница, 100 из 13 578 runs; exact-SHA runs для main и W-4 проверены отдельно. Releases API: 0 записей на страницах 1–2. Tags endpoint вернул 400, поэтому tag inventory неполон. Корневой `README.md` отсутствует (404); `docs/owner/README.md` существует.
+- Изменялись только аналитические материалы `docs/owner`; код, тесты, workflow, application config, infrastructure, branches и PR не изменялись.

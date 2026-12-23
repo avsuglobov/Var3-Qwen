@@ -110,3 +110,12 @@ flowchart TB
 - Это не доказывает production readiness, коммерческую готовность, payment provider integration или эксплуатационную приёмку.
 - PR #127 W-4 остаётся Draft; current head ed567d1 не имеет успешного CI/check-runs. Старые W-4.8/W-4.9/W-4.10 PG16/PG17 runs не подтверждают W-4.11–W-4.14/W-4.16 на текущем HEAD.
 - Решения владельца блоков 11–14 приняты как требования, но кодовая реализация не подтверждена.
+
+## Актуализация принятого состояния — 2026-12-23 15:11 UTC
+
+- Текущий `main` HEAD [`76c1aa8`](https://github.com/avsuglobov/Var3-Qwen/commit/76c1aa8fb32c2fddf9bd27727b106bdbe5bd4265) — commit только owner-документации. После последнего merge с application code PR #124 нового app-code merge не было; PR #126 — dependency-only update.
+- Main CI [#51363837382](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51363837382) на HEAD `76c1aa8` завершился success: 104 test files, 1 306/1 306 tests, typecheck, lint, color checks, AI eval dry-run (18 cases), production build и security E2E R4/R4b/R5 — PASS.
+- В логе `postgres-tenancy.test.ts` присутствует `Cannot use a pool after calling end on the pool`; test/job завершились успешно. Это не failed check и не основание объявлять дефект подтверждённым, но сообщение требует отдельного анализа.
+- PR #123 W-3.1 остаётся принятым на уровне merged implementation и заявленного CI/PG16/PG17 scope. Owner-approved legacy mapping, migration/cutover и production operational acceptance по-прежнему не подтверждены.
+- PR #127 W-4 не является принятым результатом: Draft, не merged. Успешный W-4 run [#51345864715](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51345864715) относится к SHA `8ab9888`, а не к current HEAD `ed567d1`; шесть последующих commits не покрыты им. На current HEAD 14 runs `action_required`, 0 check-runs.
+- Зелёный CI подтверждает только свой технический scope и не означает коммерческую готовность, payment integration, production deployment или эксплуатационную приёмку.

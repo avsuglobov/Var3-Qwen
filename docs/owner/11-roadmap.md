@@ -163,3 +163,17 @@ flowchart TD
   B13 --> OPS
   B14 --> OPS
 ```
+
+## Актуализация ворот W-4 — 2026-12-23 15:11 UTC
+
+- PR [#127](https://github.com/avsuglobov/Var3-Qwen/pull/127) остаётся Draft; HEAD [`ed567d1`](https://github.com/avsuglobov/Var3-Qwen/commit/ed567d1ae9e0f9bdc4b13363643ecee22ec21599), compare 314 ahead / 288 behind main, merge base `f3fb58b`.
+- Синхронизация ветки обязательна до review/merge. В сравнении изменений от общего base обнаружены четыре общих пути `docs/owner/25–28`; их blob SHA идентичны. Другие 114 путей W-4 не входят в список изменений main после merge base. Это снижает риск прямого file overlap, но не заменяет sync, migration review и final-head CI.
+- На W-4 HEAD 14 Actions runs `action_required`, 0 check-runs. Успешный набор на `8ab9888` (14 success + 1 skipped, включая PG16/PG17 run #51345864715) не покрывает шесть последующих commits до `ed567d1`.
+- В числе непроверенных на конечном HEAD изменений: schema version 2 (`6abe24c`), W-4.16 verification matrix (`26aaf79`), PostgreSQL assertion fix (`c1ff622`) и path-filter changes (`ed567d1`).
+
+### Последовательность следующих ворот
+1. Получить синхронизированную ветку W-4 и повторно снять compare/diff; не менять main и не выполнять merge без отдельного разрешения.
+2. Провести review миграции schema version 2, append-only usage persistence, tenant binding, idempotency и корректного поведения при ошибке/повторе.
+3. Запустить обязательные CI и PostgreSQL 16/17 acceptance на окончательном HEAD; подтвердить workflow не только по старому SHA.
+4. Закрыть owner-approved Tenant mapping, target rows и route-by-route TC/TAC/TM authorization.
+5. Только затем переходить к operational staging rehearsal и отдельным коммерческим решениям по ценам, лимитам, платежам и SLA.

@@ -123,3 +123,31 @@ UI-аудит run [#51073233102](https://github.com/avsuglobov/Var3-Qwen/actions
 - **AUDIT-002:** остаётся открытым по deployment documentation; проверены DEPLOY.md, .env.production.example, web/.env.example.
 - **AUDIT-003/007:** не объявлять закрытыми без свежего полного UI/e2e run на точном main SHA.
 - **Block A F-01…F-05:** code-level follow-up находится в main; независимая повторная приёмка не подтверждена.
+
+## Сверка аудиторских рисков с текущим main — 2026-12-23 15:11 UTC
+
+### Code-level remediation, найденные в main
+
+| Finding | Подтверждение в коде / SHA | Текущий вывод |
+|---|---|---|
+| AUDIT-001 — утечка passHash/passSalt | `web/app/api/auth/users/route.ts`: явный `PublicUser` DTO с полями id/login/role/createdAt; fix [5b08d1e](https://github.com/avsuglobov/Var3-Qwen/commit/5b08d1ea489ae9abf47ce77b1f01c67e4aca849b). | Code-level fix присутствует; исходный finding сохраняется как исторический, повторный независимый security review после fix не найден. |
+| AUDIT-004 — tac-keys требует PostgreSQL | `web/tests/tac-keys.test.ts` использует `it.skipIf(!databaseUrl)`; файл добавлен в [21fa837](https://github.com/avsuglobov/Var3-Qwen/commit/21fa8378b85b70593cf24cef5025c9e8a008834c). | Skip guard присутствует; текущий main CI с PostgreSQL завершился успешно. Исторический сбой не переносить на текущий HEAD без повторного воспроизведения. |
+| AUDIT-005/006 — default namespace и cold membership role | W-3.1 fixes [5b08d1e](https://github.com/avsuglobov/Var3-Qwen/commit/5b08d1ea489ae9abf47ce77b1f01c67e4aca849b), [38887b7](https://github.com/avsuglobov/Var3-Qwen/commit/38887b7a8d7efa74e44d916eacc2c25558efef5b), [5febef5](https://github.com/avsuglobov/Var3-Qwen/commit/5febef5b5cd81cac451269bf4f5156ce2b181487). | Code-level fail-closed / Tenant authorization fixes находятся в main; это не подтверждает production cutover и полную PostgreSQL эксплуатацию. |
+
+### Block A — findings F-01…F-07
+
+| Finding | Текущее подтверждение | Статус |
+|---|---|---|
+| F-01/F-02 — runtime ACL drift | `ofq1_corrective_routine_install.sql` проверяет собственный function ACL и table-level ACL защищённых таблиц; commits [694e8f2](https://github.com/avsuglobov/Var3-Qwen/commit/694e8f21335f56090d0ec27af119e26a461ee5ba), [72b33f3](https://github.com/avsuglobov/Var3-Qwen/commit/72b33f335da1dda5a16953ef786ba764752f3af5), regression tests [532e52b](https://github.com/avsuglobov/Var3-Qwen/commit/532e52b0cbf65723bf8cacdca5241202f1818139). | Code-level remediation в main; независимая повторная приёмка после fix не найдена. |
+| F-03 — BOM-less UTF-16 | Decoder `_bomless_utf16_view` в `tac09_artifact_audit.py`; [80a8917](https://github.com/avsuglobov/Var3-Qwen/commit/80a89177c9c3a5c940e65cab3f0f2d9640841f7e). | Code-level remediation в main. |
+| F-04/F-05 — TLS attestor / runner_version | `_require_postgresql_tls` использует `pg_stat_ssl`; SQL/Python version parity `0.2.0`; [9449520](https://github.com/avsuglobov/Var3-Qwen/commit/9449520fa594594c36ec3569b98238b0b377384f). | Code-level remediation в main; реальная Ubuntu VM/systemd happy-path rehearsal не подтверждена. |
+| F-06 — server-side target identity registry | Routine валидирует формат `target_identity`, но не использует серверный registry как независимый источник authority. | Открытый design/architecture item. |
+| F-07 — self-issued challenge | Attestor генерирует challenge локально и немедленно потребляет его в том же процессе. | Открытый design/architecture item; независимая challenge authority отсутствует. |
+
+### Операционные и документационные риски
+
+- AUDIT-002 остаётся открытым. `DEPLOY.md` внутренне противоречив: строка 9 говорит, что PostgreSQL/multi-instance вне объёма и один инстанс обслуживает одну компанию, тогда как строки 87 и 224 описывают PostgreSQL multi-tenant контур. При этом `DEPLOY.md`, `.env.production.example` и `web/.env.example` не документируют обязательные `AIWS_TAC_KEYRING_PATH` и `AIWS_TAC_ENV`.
+- AUDIT-003/AUDIT-007 не закрывать по одному зелёному CI: текущий main run включает security E2E R4/R4b/R5, но не доказывает полный UI audit/harness regression suite после PR #124.
+- Phase 1 OFQ-1 (внешний WORM provider, независимо контролируемый hold, серверная композиция permit/audit/hold) не подключена; critical EXECUTE остаётся disabled. Ubuntu VM/systemd rehearsal не подтверждена.
+- В main CI [#51363837382](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51363837382) job прошёл, но лог `postgres-tenancy.test.ts` содержит `Cannot use a pool after calling end on the pool` в сценарии W-3.1 live PostgreSQL. Это warning/diagnostic, не failed check; требуется выяснить, не происходит ли фоновая запись после закрытия пула.
+- В Block A `FINDINGS.md` и summary audit report расходятся по числу LOW findings; исторические audit-файлы не переписывать задним числом.
