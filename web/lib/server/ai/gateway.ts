@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { ApiError } from "@/lib/api/types";
@@ -278,7 +279,7 @@ async function persistTenantProviderUsage(
 ): Promise<void> {
   try {
     await recordAiProviderUsage({
-      operationId: ctx.operationId ?? traceId(),
+      operationId: ctx.operationId!,
       category: "llm",
       provider,
       model,
@@ -320,6 +321,7 @@ function recordTrace(status: GatewayStatus, ctx: GatewayCallContext, patch: Part
  * человека» (handoff): колокольчик менеджеру + статус quota_exceeded в трейсе.
  */
 export async function runGateway(messages: AiMessage[], ctx: GatewayCallContext = {}): Promise<GatewayCallResult> {
+  ctx = { ...ctx, operationId: ctx.operationId ?? randomUUID() };
   const started = Date.now();
   const gw = readAiGatewayBlock();
 
