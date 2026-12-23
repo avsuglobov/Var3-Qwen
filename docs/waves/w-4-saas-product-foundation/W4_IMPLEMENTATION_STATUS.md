@@ -152,3 +152,33 @@ Coverage:
 The test is executed after the schema is applied to the ephemeral PostgreSQL service and before the existing TAC/TX acceptance suite. It is not a staging/production test. CI result for the new test is pending on the resulting HEAD.
 
 No API contract changed in W-4.8. No UI code, test flags, or UI mocks were added. No staging/production credentials, DDL, migrations, deployment, grant issuance, or cutover occurred.
+
+
+## W-4.8 acceptance closure — verified on 2026-12-23
+
+**Accepted code HEAD:** `f81840ed8c68f3f21ce89467d6518c60fcbcba61`  
+**PR:** [#127](https://github.com/avsuglobov/Var3-Qwen/pull/127) (Draft, unmerged)  
+**W-4 PG16/PG17 workflow:** [51300643267](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51300643267) — both jobs completed successfully.  
+**General CI:** [51300643513](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51300643513) — quality/tests/build and security E2E jobs completed successfully.
+
+The W-4.8 Tenant lifecycle PostgreSQL acceptance is now PASS on both PostgreSQL major versions. The test exercises the actual registration, activation and first Workspace provisioning services against disposable CI databases, including concurrent activation, generation fencing, membership synchronization, audit persistence and denial without an independent Platform Operator grant.
+
+The same HEAD also passed W-3.1 PostgreSQL 16/17, W-0.1 migrations, Transactional Core security drift-check and the listed W-2/OFQ-1 contract workflows. UI audit was skipped by the configured `saas/**` exclusion; no UI source was changed.
+
+### W-4.8 disposition
+- Greenfield Tenant registration → activation → first Workspace provisioning: **accepted in disposable PG16/PG17 CI**.
+- Tenant generation epoch and membership scope-generation synchronization: **accepted**.
+- Concurrent duplicate activation: **accepted; exactly one activation succeeds**.
+- Missing Platform Operator grant: **denied; Tenant remains pending**.
+- No real Platform Operator grant was issued; CI grant rows are synthetic and disposable.
+- No staging/production DDL, migrations, credentials, deployment, payments, enrollment or cutover occurred.
+
+### Remaining W-4 product gates (not part of W-4.8 acceptance)
+1. Owner-approved TC-0201..TC-0205 source mappings / sanitized export where applicable; Greenfield bootstrap remains an empty structural package, not a customer registry.
+2. Production Post-Deploy issuance of Platform Operator grant, only after approved deployment and identity/evidence checks.
+3. Approved TC schema deployment plan, dedicated least-privilege runtime connection and TAC deployment key; TC/TAC/TM must not be enabled by assumption.
+4. Operational plan catalog values and commercial rules (OAD-03/OAD-08/OAD-10) require owner approval; no speculative Free/paid plan or subscription is published.
+5. SaaS entitlement enforcement, AI reserve/settle ledger and payment/webhook integration remain non-operational contracts until their approved transactional boundary and required external controls are available.
+6. No staging/production route canary or deployment has been authorized.
+
+This acceptance closes the **W-4.8 implementation/test slice only**. It does not certify the complete W-4 Product Foundation as production-ready. PR #127 remains Draft and unmerged; `main` is unchanged.
