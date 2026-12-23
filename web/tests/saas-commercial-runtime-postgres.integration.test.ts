@@ -73,10 +73,10 @@ describe.skipIf(!enabled)("W-4.9 plan catalog and subscription runtime — live 
       `UPDATE saas_plan_versions
           SET status = 'published', currency = 'USD', amount_minor = 0, billing_interval = 'month',
               entitlements = '{"ai.period_tokens":"10000","workspaces.max":"3","users.active.max":"5","leads.max":"100","integrations.max":"2"}'::jsonb,
-              owner_approval_ref = 'synthetic-invalid', owner_approved_by = $2,
+              owner_approval_ref = 'synthetic-invalid', owner_approved_by = $2, published_by = $3,
               owner_approved_at = now(), published_at = now()
         WHERE id = $1`,
-      [draft.planVersionId, ownerId]
+      [draft.planVersionId, ownerId, operatorId]
     )).rejects.toMatchObject({ code: "23514" });
     await expect(publishPlan({
       actorUserId: operatorId,
@@ -111,10 +111,10 @@ describe.skipIf(!enabled)("W-4.9 plan catalog and subscription runtime — live 
       approval: { reference: "owner-approval-1", approvedBy: ownerId, approvedAt: new Date(Date.now() - 1000).toISOString() }
     });
     const published = await pool.query(
-      "SELECT status, currency, amount_minor, owner_approval_ref FROM saas_plan_versions WHERE id = $1",
+      "SELECT status, currency, amount_minor, owner_approval_ref, published_by FROM saas_plan_versions WHERE id = $1",
       [draft.planVersionId]
     );
-    expect(published.rows).toEqual([{ status: "published", currency: "USD", amount_minor: "0", owner_approval_ref: "owner-approval-1" }]);
+    expect(published.rows).toEqual([{ status: "published", currency: "USD", amount_minor: "0", owner_approval_ref: "owner-approval-1", published_by: operatorId }]);
     const publishedCatalog = await listPublishedPlans();
     expect(publishedCatalog).toHaveLength(1);
     expect(publishedCatalog[0]).toMatchObject({
