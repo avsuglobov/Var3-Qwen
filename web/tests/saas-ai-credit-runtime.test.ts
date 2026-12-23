@@ -52,16 +52,16 @@ vi.mock("@/lib/server/store", () => {
     }
     if (sql.includes("AS total_reserved") && sql.includes("AS category_reserved")) {
       const start = new Date(String(values[2])).getTime();
-      const rows = state.reservations.filter((r) => r.tenant_id === tenantId && r.user_id === values[1] && r.status === "reserved" && new Date(String(r.created_at)).getTime() >= start);
+      const rows = state.reservations.filter((r) => r.tenant_id === tenantId && r.user_id === values[1] && r.status === "reserved" && new Date(String(r.expires_at)).getTime() > Date.now() && new Date(String(r.created_at)).getTime() >= start);
       return { rows: [{ total_reserved: String(rows.reduce((n, r) => n + Number(r.estimated_credits ?? 0), 0)), category_reserved: String(rows.filter((r) => r.category === values[3]).reduce((n, r) => n + Number(r.estimated_credits ?? 0), 0)) }] };
     }
     if (sql.includes("AS reserved") && sql.includes("saas_ai_usage_reservations")) {
-      return { rows: [{ reserved: String(state.reservations.filter((r) => r.tenant_id === tenantId && r.status === "reserved").reduce((n, r) => n + Number(r.estimated_credits ?? 0), 0)) }] };
+      return { rows: [{ reserved: String(state.reservations.filter((r) => r.tenant_id === tenantId && r.status === "reserved" && new Date(String(r.expires_at)).getTime() > Date.now()).reduce((n, r) => n + Number(r.estimated_credits ?? 0), 0)) }] };
     }
     if (sql.includes("INSERT INTO saas_ai_usage_reservations")) {
       state.reservations.push({
         id: values[0], tenant_id: values[1], user_id: values[2], category: values[3], operation_id: values[4],
-        estimated_credits: values[5], status: "reserved", actual_credits: null, created_at: new Date()
+        estimated_credits: values[5], status: "reserved", actual_credits: null, created_at: new Date(), expires_at: new Date(Date.now() + Number(values[6]) * 1000)
       });
       return { rows: [], rowCount: 1 };
     }
