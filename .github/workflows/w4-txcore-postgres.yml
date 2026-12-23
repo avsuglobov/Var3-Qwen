@@ -21,7 +21,9 @@ on:
       - "web/lib/server/storage/pg-migrations.ts"
       - "web/tests/txcore-postgres.integration.test.ts"
       - "web/tests/tenant-lifecycle-postgres.integration.test.ts"
-      - "web/lib/server/saas/**"\n      - "web/tests/saas-foundation-contracts.test.ts"\n      - "web/tests/saas-foundation-postgres.integration.test.ts"
+      - "web/lib/server/saas/**"
+      - "web/tests/saas-foundation-contracts.test.ts"
+      - "web/tests/saas-foundation-postgres.integration.test.ts"
       - "web/tests/saas-commercial-runtime-postgres.integration.test.ts"
       - ".github/workflows/w4-txcore-postgres.yml"
   workflow_dispatch: {}
@@ -110,7 +112,15 @@ jobs:
         env:
           TXCORE_TEST_ADMIN_URL: postgresql://postgres:postgres@localhost:5432/aiws
         run: npx vitest run tests/saas-commercial-runtime-postgres.integration.test.ts --reporter=verbose
-      - name: Execute W-4.11..W-4.14 quota, AI credit, RBAC and route-gate contracts\n        working-directory: web\n        run: npx vitest run tests/saas-foundation-contracts.test.ts --reporter=verbose\n      - name: Execute W-4.11..W-4.13 schema acceptance on disposable PostgreSQL\n        working-directory: web\n        env:\n          TXCORE_TEST_ADMIN_URL: postgresql://postgres:postgres@localhost:5432/aiws\n        run: npx vitest run tests/saas-foundation-postgres.integration.test.ts --reporter=verbose\n      - name: Execute TAC, TX-1/TX-2, RLS and W-3 identity bridge tests as app_login
+      - name: Execute W-4.11..W-4.14 quota, AI credit, RBAC and route-gate contracts
+        working-directory: web
+        run: npx vitest run tests/saas-foundation-contracts.test.ts --reporter=verbose
+      - name: Execute W-4.11..W-4.13 schema acceptance on disposable PostgreSQL
+        working-directory: web
+        env:
+          TXCORE_TEST_ADMIN_URL: postgresql://postgres:postgres@localhost:5432/aiws
+        run: npx vitest run tests/saas-foundation-postgres.integration.test.ts --reporter=verbose
+      - name: Execute TAC, TX-1/TX-2, RLS and W-3 identity bridge tests as app_login
         working-directory: web
         env:
           TXCORE_TEST_ADMIN_URL: postgresql://postgres:postgres@localhost:5432/aiws
