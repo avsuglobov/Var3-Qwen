@@ -233,3 +233,17 @@ GitHub Actions evidence for this exact HEAD:
 
 
 <!-- CI rerun trigger for W-4.10 final code HEAD: 2026-12-23; no operational action authorized. -->
+
+### W-4.10 acceptance result — 2026-12-23
+
+**Code-bearing test HEAD:** `6212a1f2d307728464923f9d414a4e2101200afc`.
+
+- Dedicated W-4 TC/TX PostgreSQL acceptance: [run 51327800275](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51327800275) — completed SUCCESS on the exact code-bearing HEAD; PG16 and PG17 both passed.
+- The run completed the canonical TC package validation, CLI syntax check, Platform Operator/TAC unit tests, TC migrations on disposable PostgreSQL, Greenfield Tenant lifecycle integration, W-4.9 commercial runtime integration, and TAC/TX/RLS/W-3 identity bridge integration.
+- The commercial runtime integration now exercises owner evidence issuance guard, issuer/executor separation, self-approval denial, terms-digest/snapshot mismatch denial, one-time consumption, and successful publication/subscription activation.
+- The broader PR CI, W-0.1, W-3.1 PG17 and security drift-check runs were triggered on the same PR head and remained queued/in progress at this status update; do not treat them as accepted until their own conclusions are successful. W-3.1 PG16 completed success.
+- The earlier run on parent SHA `519b4a9` exposed one stale test assertion from the former caller-supplied approval interface. That assertion was removed; the final code-bearing HEAD `6212a1f` passed W-4 PG16/PG17.
+
+Runbook: [COMMERCIAL_OWNER_APPROVAL_POST_DEPLOY_RUNBOOK.md](./COMMERCIAL_OWNER_APPROVAL_POST_DEPLOY_RUNBOOK.md).
+
+**Scope remains restricted:** no owner approval record was issued against a real database; no plan values seeded/published; no payment provider, checkout, webhook, charge or refund enabled; no staging/production migration, credential, deployment or cutover. PR #127 remains Draft and unmerged.
