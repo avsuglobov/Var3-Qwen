@@ -103,7 +103,7 @@ export interface ReserveAiUsageInput {
   estimatedCredits: number | null;
   reservationTtlSeconds: number;
 }
-/** Call before starting provider work. A null estimate deliberately creates no reservation. */
+/** Persist the operation before provider work; a null estimate records no reserved credits. */
 export async function reserveAiUsage(input: ReserveAiUsageInput): Promise<{ reservationId: string | null; reservedCredits: number | null }> {
   const tenantId = text(input.tenantId, "tenantId");
   const userId = text(input.userId, "userId");
@@ -136,6 +136,21 @@ export async function reserveAiUsage(input: ReserveAiUsageInput): Promise<{ rese
     );
     const balance = Number(balanceResult.rows[0]?.balance ?? 0);
     if (!Number.isSafeInteger(balance) || balance < 0) throw new Error("Organization AI balance is negative or unavailable");
+    const spendableResult = await client.query(
+      `SELECT COALESCE(sum(lot_balance), 0)::text AS spendable
+       FROM (
+         SELECT l.id, COALESCE(sum(g.delta_credits), 0)::bigint AS lot_balance
+         FROM saas_ai_credit_lots l
+         LEFT JOIN saas_ai_credit_ledger g ON g.tenant_id = l.tenant_id AND g.lot_id = l.id
+         WHERE l.tenant_id = $1 AND (l.expires_at IS NULL OR l.expires_at > now())
+         GROUP BY l.id
+       ) active_lots`,
+      [tenantId]
+    );
+    const spendableBalance = Number(spendableResult.rows[0]?.spendable ?? 0);
+    if (!Number.isSafeInteger(spendableBalance) || spendableBalance < 0) {
+      throw new Error("Spendable organization AI balance is unavailable");
+    }
     const limits = await client.query(
       `SELECT category, max_credits FROM saas_ai_user_limits
        WHERE tenant_id = $1 AND user_id = $2 AND period_key = $3 AND category IN ('*', $4)
@@ -183,7 +198,7 @@ export async function reserveAiUsage(input: ReserveAiUsageInput): Promise<{ rese
     );
     const organizationReserved = Number(orgReservations.rows[0]?.reserved ?? 0);
     if (!Number.isSafeInteger(organizationReserved) || organizationReserved < 0) throw new Error("Organization AI reservation snapshot unavailable");
-    const availableBalance = balance - organizationReserved;
+    const availableBalance = spendableBalance - organizationReserved;
     if (!Number.isSafeInteger(availableBalance) || availableBalance < 0) throw new Error("Insufficient unreserved organization AI balance");
     const personalUsedIncludingReservations = totalUsed + totalReserved;
     const categoryUsedIncludingReservations = categoryUsed + categoryReserved;
