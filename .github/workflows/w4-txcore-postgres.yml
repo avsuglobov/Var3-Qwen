@@ -20,6 +20,8 @@ on:
       - "web/lib/server/storage/pg-migrations.ts"
       - "web/tests/txcore-postgres.integration.test.ts"
       - "web/tests/tenant-lifecycle-postgres.integration.test.ts"
+      - "web/lib/server/saas/**"
+      - "web/tests/saas-commercial-runtime-postgres.integration.test.ts"
       - ".github/workflows/w4-txcore-postgres.yml"
   workflow_dispatch: {}
 
@@ -100,6 +102,11 @@ jobs:
         env:
           TXCORE_TEST_ADMIN_URL: postgresql://postgres:postgres@localhost:5432/aiws
         run: npx vitest run tests/tenant-lifecycle-postgres.integration.test.ts --reporter=verbose
+      - name: Execute W-4.9 plan catalog and subscription runtime acceptance
+        working-directory: web
+        env:
+          TXCORE_TEST_ADMIN_URL: postgresql://postgres:postgres@localhost:5432/aiws
+        run: npx vitest run tests/saas-commercial-runtime-postgres.integration.test.ts --reporter=verbose
       - name: Execute TAC, TX-1/TX-2, RLS and W-3 identity bridge tests as app_login
         working-directory: web
         env:
