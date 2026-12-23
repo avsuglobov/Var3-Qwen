@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { assertQuotaCapacity, TenantQuotaError } from "@/lib/server/saas/quota-runtime";
+import { assertQuotaCapacity, assertTenantResourceQuota, TenantQuotaError } from "@/lib/server/saas/quota-runtime";
+import { aiUsageWarningThresholds, evaluateAiOperationAdmission, evaluateAiSettlement, orderCreditLotsForSpend } from "@/lib/server/saas/ai-credit-contract";
+import { evaluatePermission, permissionsForRole } from "@/lib/server/saas/permissions";
+import { assertRouteIntegrationReady, type RouteIntegrationGates } from "@/lib/server/saas/route-integration-gate";
 
 describe("Tenant quota capacity contract", () => {
   it("allows exactly the configured capacity", () => {
@@ -12,9 +15,31 @@ describe("Tenant quota capacity contract", () => {
     expect(() => assertQuotaCapacity({ limit: -1, used: 0 })).toThrow(/invalid/i);
     expect(() => assertQuotaCapacity({ limit: 3, used: -1 })).toThrow(/invalid/i);
   });
+  it("fails closed when no active published subscription exists", async () => {
+    const calls: string[] = [];
+    const client = { query: async (sql: string) => {
+      calls.push(sql);
+      if (sql.includes("SELECT id FROM saas_tenants")) return { rows: [{ id: "tenant-1" }] };
+      if (sql.includes("count(*)")) return { rows: [{ used: "0" }] };
+      return { rows: [] };
+    }};
+    await expect(assertTenantResourceQuota(client, "tenant-1", "workspaces.max")).rejects.toMatchObject({ code: "quota_unavailable" });
+    expect(calls.some((sql) => sql.includes("FOR UPDATE"))).toBe(true);
+  });
+  it("evaluates quota only from the published owner-approved subscription snapshot", async () => {
+    const client = { query: async (sql: string) => {
+      if (sql.includes("SELECT id FROM saas_tenants")) return { rows: [{ id: "tenant-1" }] };
+      if (sql.includes("count(*)")) return { rows: [{ used: "2" }] };
+      return { rows: [{
+        tenant_id: "tenant-1", plan_version_id: "plan-version-1", subscription_status: "active",
+        period_start: new Date(Date.now() - 60000), period_end: new Date(Date.now() + 60000),
+        version_id: "plan-version-1", plan_id: "plan-1", version: 1, plan_status: "published",
+        entitlements: { "workspaces.max": 3 }
+      }] };
+    }};
+    await expect(assertTenantResourceQuota(client, "tenant-1", "workspaces.max")).resolves.toMatchObject({ allowed: true, limit: 3, used: 2 });
+  });
 });
-import { describe, expect, it } from "vitest";
-import { aiUsageWarningThresholds, evaluateAiOperationAdmission, evaluateAiSettlement, orderCreditLotsForSpend } from "@/lib/server/saas/ai-credit-contract";
 
 describe("AI credit contract", () => {
   it("spends expiring lots before perpetual purchased credits", () => {
@@ -34,14 +59,13 @@ describe("AI credit contract", () => {
   });
   it("allows started operation org/user overrun but never category overrun", () => {
     expect(evaluateAiSettlement({ organizationBalanceBefore: 2, userLimit: 3, userUsedBefore: 2, categoryLimit: null, categoryUsedBefore: 0, actualCredits: 5 })).toMatchObject({ allowed: true, organizationBalanceAfter: -3, userLimitExceeded: true });
-    expect(evaluateAiSettlement({ organizationBalanceBefore: 2, userLimit: null, userUsedBefore: 0, categoryLimit: 3, categoryUsedBefore: 2, actualCredits: 2 })).toMatchObject({ allowed: false, stopReason: "category_limit_exceeded" });
+    expect(evaluateAiSettlement({ organizationBalanceBefore: 2, userLimit: null, userUsedBefore: 0, categoryLimit: 3, categoryUsedBefore: 2, actualCredits: 2 })).toMatchObject({ allowed: false, stopReason: "category_limit_exceeded", organizationBalanceAfter: 0 });
   });
   it("uses only the owner-approved warning thresholds", () => {
     expect(aiUsageWarningThresholds(85, 100)).toEqual([70, 85]);
+    expect(aiUsageWarningThresholds(0, 0)).toEqual([100]);
   });
 });
-import { describe, expect, it } from "vitest";
-import { evaluatePermission, permissionsForRole } from "@/lib/server/saas/permissions";
 
 describe("Tenant RBAC/ABAC contract", () => {
   const subject = { userId: "u1", recordOwnerId: "u1", subjectTeamIds: ["team-a"], recordTeamId: "team-a" };
@@ -56,16 +80,13 @@ describe("Tenant RBAC/ABAC contract", () => {
     expect(permissionsForRole("owner", {})).toEqual([]);
   });
 });
-import { describe, expect, it } from "vitest";
-import { assertRouteIntegrationReady, type RouteIntegrationGates } from "@/lib/server/saas/route-integration-gate";
-
-const allReady: RouteIntegrationGates = {
-  approvedTenantWorkspaceMapping: true, approvedIdentityRoleCrosswalk: true, tcTargetRowsProvisioned: true,
-  deploymentTacProvisioned: true, migrationChangeApproved: true, dedicatedRuntimePoolVerified: true,
-  runtimeExplicitlyEnabled: true, routeContractReviewed: true, routeNegativeTestsPassed: true
-};
 
 describe("W-4.14 Transaction Manager route gate", () => {
+  const allReady: RouteIntegrationGates = {
+    approvedTenantWorkspaceMapping: true, approvedIdentityRoleCrosswalk: true, tcTargetRowsProvisioned: true,
+    deploymentTacProvisioned: true, migrationChangeApproved: true, dedicatedRuntimePoolVerified: true,
+    runtimeExplicitlyEnabled: true, routeContractReviewed: true, routeNegativeTestsPassed: true
+  };
   it("accepts only a complete route-specific approval set", () => {
     expect(() => assertRouteIntegrationReady(allReady)).not.toThrow();
   });

@@ -75,7 +75,7 @@ export function aiUsageWarningThresholds(used: number, limit: number): number[] 
   if (!Number.isSafeInteger(used) || used < 0 || !Number.isSafeInteger(limit) || limit < 0) {
     throw new Error("AI usage warning values must be non-negative integers");
   }
-  if (limit === 0) return used > 0 ? [100] : [];
+  if (limit === 0) return [100];
   const percent = used / limit * 100;
   return [70, 85, 95, 100].filter((threshold) => percent >= threshold);
 }

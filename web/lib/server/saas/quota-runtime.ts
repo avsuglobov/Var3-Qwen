@@ -63,6 +63,8 @@ export async function assertTenantResourceQuota(
     case "integrations.max":
       usageSql = "SELECT count(*)::bigint AS used FROM saas_tenant_integrations WHERE tenant_id = $1 AND status = 'active'";
       break;
+    default:
+      throw new TenantQuotaError("quota_unavailable", "Unsupported Tenant quota key");
   }
   const usage = await client.query(usageSql, [tenantId]);
   const used = Number(usage.rows[0]?.used);

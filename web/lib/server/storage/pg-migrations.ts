@@ -575,6 +575,7 @@ export async function migratePostgres(pool: Pool): Promise<void> {
       created_by TEXT NOT NULL,
       created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
       UNIQUE (tenant_id, source_ref),
+      UNIQUE (tenant_id, id),
       CHECK ((lot_kind = 'purchased' AND expires_at IS NULL) OR (lot_kind <> 'purchased' AND expires_at IS NOT NULL))
     );
     CREATE INDEX IF NOT EXISTS saas_ai_credit_lots_spend_order_idx
@@ -620,6 +621,7 @@ export async function migratePostgres(pool: Pool): Promise<void> {
       created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
       settled_at TIMESTAMPTZ,
       UNIQUE (tenant_id, operation_id),
+      UNIQUE (tenant_id, id),
       CHECK ((status = 'settled' AND actual_credits IS NOT NULL AND settled_at IS NOT NULL)
           OR (status <> 'settled' AND actual_credits IS NULL AND settled_at IS NULL))
     );
@@ -629,8 +631,8 @@ export async function migratePostgres(pool: Pool): Promise<void> {
     CREATE TABLE IF NOT EXISTS saas_ai_credit_ledger (
       id UUID PRIMARY KEY,
       tenant_id UUID NOT NULL REFERENCES saas_tenants(id) ON DELETE RESTRICT,
-      lot_id UUID REFERENCES saas_ai_credit_lots(id) ON DELETE RESTRICT,
-      reservation_id UUID REFERENCES saas_ai_usage_reservations(id) ON DELETE RESTRICT,
+      lot_id UUID,
+      reservation_id UUID,
       user_id TEXT,
       category TEXT,
       operation_id TEXT NOT NULL CHECK (length(btrim(operation_id)) BETWEEN 1 AND 160),
@@ -639,7 +641,11 @@ export async function migratePostgres(pool: Pool): Promise<void> {
       idempotency_key TEXT NOT NULL CHECK (length(btrim(idempotency_key)) BETWEEN 1 AND 160),
       metadata JSONB NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(metadata) = 'object'),
       occurred_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-      UNIQUE (tenant_id, idempotency_key)
+      UNIQUE (tenant_id, idempotency_key),
+      FOREIGN KEY (tenant_id, lot_id) REFERENCES saas_ai_credit_lots(tenant_id, id) ON DELETE RESTRICT,
+      FOREIGN KEY (tenant_id, reservation_id) REFERENCES saas_ai_usage_reservations(tenant_id, id) ON DELETE RESTRICT,
+      CHECK ((entry_type IN ('grant', 'release', 'correction') AND delta_credits > 0) OR
+             (entry_type IN ('consume', 'expiry', 'in_flight_overage') AND delta_credits < 0))
     );
     CREATE INDEX IF NOT EXISTS saas_ai_credit_ledger_tenant_time_idx
       ON saas_ai_credit_ledger (tenant_id, occurred_at DESC);
