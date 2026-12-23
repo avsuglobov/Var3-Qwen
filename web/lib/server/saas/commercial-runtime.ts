@@ -338,9 +338,10 @@ export async function activateTenantSubscription(input: {
               activation_approved_by = $4,
               activation_approved_at = $5,
               updated_at = now()
-         FROM saas_plan_versions p
+         FROM saas_plan_versions p, saas_tenants t
         WHERE s.id = $1 AND s.status = 'pending_activation'
           AND p.id = s.plan_version_id AND p.status = 'published'
+          AND t.id = s.tenant_id AND t.status = 'active'
         RETURNING s.tenant_id, s.plan_version_id`,
       [subscriptionId, reference, actorUserId, approvedBy, approvedAt.toISOString()]
     );
