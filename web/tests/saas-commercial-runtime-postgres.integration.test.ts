@@ -19,6 +19,7 @@ describe.skipIf(!enabled)("W-4.9 plan catalog and subscription runtime — live 
   let assignSubscription: typeof import("@/lib/server/saas/commercial-runtime").assignTenantSubscription;
   let activateSubscription: typeof import("@/lib/server/saas/commercial-runtime").activateTenantSubscription;
   let cancelSubscription: typeof import("@/lib/server/saas/commercial-runtime").cancelTenantSubscription;
+  let retirePlan: typeof import("@/lib/server/saas/commercial-runtime").retirePlanVersion;
   let evaluateEntitlement: typeof import("@/lib/server/saas/commercial-runtime").evaluateTenantEntitlement;
 
   beforeAll(async () => {
@@ -36,6 +37,7 @@ describe.skipIf(!enabled)("W-4.9 plan catalog and subscription runtime — live 
     assignSubscription = runtime.assignTenantSubscription;
     activateSubscription = runtime.activateTenantSubscription;
     cancelSubscription = runtime.cancelTenantSubscription;
+    retirePlan = runtime.retirePlanVersion;
     evaluateEntitlement = runtime.evaluateTenantEntitlement;
   });
 
@@ -170,10 +172,21 @@ describe.skipIf(!enabled)("W-4.9 plan catalog and subscription runtime — live 
     const allowed = await evaluateEntitlement({ tenantId, key: "ai.period_tokens", used: 100, requested: 5, now: new Date() });
     expect(allowed).toEqual({ allowed: true, limit: 10000, used: 100, remaining: 9895 });
 
+    await expect(retirePlan({
+      actorUserId: operatorId,
+      planVersionId: draft.planVersionId,
+      reasonReference: "test-retirement"
+    })).rejects.toThrow("assigned to a current subscription");
+
     await cancelSubscription({
       actorUserId: operatorId,
       subscriptionId: assigned.subscriptionId,
       reasonReference: "test-cancellation"
+    });
+    await retirePlan({
+      actorUserId: operatorId,
+      planVersionId: draft.planVersionId,
+      reasonReference: "test-retirement-after-cancellation"
     });
     const deniedCancelled = await evaluateEntitlement({ tenantId, key: "ai.period_tokens", used: 0, now: new Date() });
     expect(deniedCancelled).toMatchObject({ allowed: false, code: "subscription_inactive" });
