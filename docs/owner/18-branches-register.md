@@ -71,7 +71,7 @@ tags: [var3-qwen, github, branches]
 ## Срез 2026-12-22 15:18 UTC — уточнения
 
 - Все 33 рабочие ветки сравнены с `main@d15d4d1d60ebcb79684f1700aeab9b624e6aa179`; `audit/transactional-core-v1.5` не имеет общего ancestor, поэтому ahead/behind неприменимы.
-- PR #123 branch HEAD обновился до `b7a5938dce8c`; compare теперь 222/35, 170 файлов. Live W-3.1 PG16/17 suite PASS (8/8 на каждой версии), но PR Draft.
+Исторический snapshot PR #123 до merge: HEAD `b7a5938dce8c`, 222/35, 170 файлов, PG16/17 8/8; позднее ветка merged в main через `f3fb58b` и больше не является активным ref.
 - PR #122: compare с текущим target branch `architecture/w2-1-1d-e-f06-f02-implementation` — 14 ahead / 27 behind; относительно main — 14/91. Base divergence требует решения, не автоматического rebase.
 - `hotfix/prefs-gc-p0` содержательно superseded: guard и тест присутствуют в main через PR #60. Не удалять без отдельного согласования.
 - `audit/block-a-independent-security-audit-publication` — отдельная ветка без PR; аудит исторический, severity summary требует сверки.
