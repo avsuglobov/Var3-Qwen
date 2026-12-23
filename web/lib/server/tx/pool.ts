@@ -66,7 +66,18 @@ export async function getTransactionPool(): Promise<TxPool> {
     client.release();
   }
 
-  return { connect: () => pool.connect() as Promise<TxClient> };
+  return {
+    connect: async (): Promise<TxClient> => {
+      const client = await pool.connect();
+      return {
+        query: async (sql, values) => {
+          const result = await client.query(sql, values as never[]);
+          return { rows: result.rows as Record<string, unknown>[], rowCount: result.rowCount };
+        },
+        release: (error?: Error) => client.release(error)
+      };
+    }
+  };
 }
 
 /** Resolve identity from W-3.1 first, then execute via the dedicated TC app pool. */
