@@ -131,7 +131,7 @@ function validatePublishablePlan(input: {
   billingInterval: string | null;
   entitlements: Record<string, unknown>;
 }): void {
-  if (!input.currency || !/^[A-Z]{3}$/.test(input.currency)) throw new Error("Explicit ISO currency is required before publication");
+  if (!input.currency || !/^[A-Z]{3}$/.test(input.currency)) throw new Error("Explicit three-letter currency code is required before publication");
   if (input.amountMinor === null || !Number.isSafeInteger(input.amountMinor) || input.amountMinor < 0) {
     throw new Error("Explicit non-negative amountMinor is required before publication");
   }
@@ -156,7 +156,7 @@ export async function createPlanDraft(input: PlanDraftInput): Promise<{ planId: 
   const code = requiredText(input.code, "code", 64).toLowerCase();
   const name = requiredText(input.name, "name", 120);
   if (!/^[a-z][a-z0-9_-]{1,63}$/.test(code)) throw new Error("Invalid plan code");
-  if (input.currency != null && !/^[A-Z]{3}$/.test(input.currency)) throw new Error("Invalid ISO currency");
+  if (input.currency != null && !/^[A-Z]{3}$/.test(input.currency)) throw new Error("Invalid three-letter currency code");
   if (input.amountMinor != null && (!Number.isSafeInteger(input.amountMinor) || input.amountMinor < 0)) throw new Error("Invalid amountMinor");
   if (input.billingInterval != null && !["month", "year"].includes(input.billingInterval)) throw new Error("Invalid billing interval");
   const entitlements = input.entitlements ?? {};
@@ -214,7 +214,7 @@ export async function updatePlanDraft(input: {
 }): Promise<void> {
   const actorUserId = requiredText(input.actorUserId, "actorUserId");
   const planVersionId = requiredText(input.planVersionId, "planVersionId");
-  if (input.currency != null && !/^[A-Z]{3}$/.test(input.currency)) throw new Error("Invalid ISO currency");
+  if (input.currency != null && !/^[A-Z]{3}$/.test(input.currency)) throw new Error("Invalid three-letter currency code");
   if (input.amountMinor != null && (!Number.isSafeInteger(input.amountMinor) || input.amountMinor < 0)) throw new Error("Invalid amountMinor");
   if (input.billingInterval != null && !["month", "year"].includes(input.billingInterval)) throw new Error("Invalid billing interval");
   const entitlements = input.entitlements === undefined ? undefined : parseEntitlements(input.entitlements);
