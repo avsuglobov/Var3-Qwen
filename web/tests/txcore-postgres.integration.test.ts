@@ -16,7 +16,8 @@ const adminUrl = process.env.TXCORE_TEST_ADMIN_URL;
 const enabled = Boolean(adminUrl);
 
 // TC-W4-001 is applied by the workflow only to its disposable PG16/PG17 cluster.
-const KEY_ID = "tac-202612-test-1";
+describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
+  const KEY_ID = "tac-202612-test-1";
   let admin: Pool;
   let app: Pool;
   let hygiene: Pool;
