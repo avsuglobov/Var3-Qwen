@@ -189,6 +189,26 @@ class CanonicalPackageV1Tests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "default-workspace relationship cannot be approved"):
             validator.validate(self.root)
 
+    def test_optional_commercial_extension_validates_owner_approved_free_seed(self):
+        with (self.root / "saas_plan_catalog.v1.csv").open("w", encoding="utf-8", newline="") as stream:
+            writer = csv.writer(stream)
+            writer.writerow(["plan_code","plan_name","version","status","entitlements_json","owner_decision_ref"])
+            writer.writerow(["free","Free","1","published",'{"workspaces.max":1}',"oad03-approved-ref"])
+        with (self.root / "saas_subscription_seed.v1.csv").open("w", encoding="utf-8", newline="") as stream:
+            writer = csv.writer(stream)
+            writer.writerow(["tenant_id","plan_code","plan_version","period_start","period_end","owner_decision_ref"])
+            writer.writerow([TENANT,"free","1","2026-01-01T00:00:00Z","2027-01-01T00:00:00Z","seed-owner-ref"])
+        result = validator.validate(self.root)
+        self.assertEqual(result["approved_tenants"], 1)
+
+    def test_partial_commercial_extension_is_rejected(self):
+        (self.root / "saas_plan_catalog.v1.csv").write_text(
+            "plan_code,plan_name,version,status,entitlements_json,owner_decision_ref\nfree,Free,1,published,{},ref\n",
+            encoding="utf-8"
+        )
+        with self.assertRaisesRegex(ValueError, "requires both plan catalog and subscription seed"):
+            validator.validate(self.root)
+
     def test_case_insensitive_login_collision_rejected(self):
         rows = self.csv_rows("tc0203_users.v1.csv")
         second = dict(rows[0])
