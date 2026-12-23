@@ -20,7 +20,7 @@ import type { Pool, PoolClient } from "pg";
  */
 
 /** Версия схемы (для будущих пошаговых миграций). */
-export const PG_SCHEMA_VERSION = 2;
+export const PG_SCHEMA_VERSION = 3;
 
 /**
  * Гарантирует строку workspace в реестре (дефект smoke-теста №1): все «тяжёлые» таблицы
@@ -780,6 +780,9 @@ export async function migratePostgres(pool: Pool): Promise<void> {
       prompt_tokens BIGINT NOT NULL CHECK (prompt_tokens >= 0),
       completion_tokens BIGINT NOT NULL CHECK (completion_tokens >= 0),
       total_tokens BIGINT NOT NULL CHECK (total_tokens >= 0),
+      usage_unit TEXT NOT NULL DEFAULT 'tokens' CHECK (usage_unit IN ('tokens', 'characters', 'requests')),
+      usage_amount BIGINT NOT NULL DEFAULT 0 CHECK (usage_amount >= 0),
+      outcome TEXT NOT NULL DEFAULT 'confirmed' CHECK (outcome IN ('confirmed', 'unknown')),
       idempotency_key TEXT NOT NULL CHECK (length(btrim(idempotency_key)) BETWEEN 1 AND 200),
       occurred_at TIMESTAMPTZ NOT NULL DEFAULT now(),
       metadata JSONB NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(metadata) = 'object'),
@@ -787,6 +790,9 @@ export async function migratePostgres(pool: Pool): Promise<void> {
       FOREIGN KEY (tenant_id, user_id) REFERENCES saas_tenant_memberships(tenant_id, user_id) ON DELETE RESTRICT,
       CHECK (total_tokens = prompt_tokens + completion_tokens)
     );
+    ALTER TABLE saas_ai_provider_usage ADD COLUMN IF NOT EXISTS usage_unit TEXT NOT NULL DEFAULT 'tokens';
+    ALTER TABLE saas_ai_provider_usage ADD COLUMN IF NOT EXISTS usage_amount BIGINT NOT NULL DEFAULT 0;
+    ALTER TABLE saas_ai_provider_usage ADD COLUMN IF NOT EXISTS outcome TEXT NOT NULL DEFAULT 'confirmed';
     CREATE INDEX IF NOT EXISTS saas_ai_provider_usage_tenant_time_idx
       ON saas_ai_provider_usage (tenant_id, occurred_at DESC);
     CREATE INDEX IF NOT EXISTS saas_ai_provider_usage_user_time_idx
