@@ -89,3 +89,36 @@ membership, Platform Admin, credentials, or customer data are fabricated or seed
 The bootstrap package is a structural baseline only; it is not evidence that the
 SaaS registration or billing runtime is operational. PR #127 remains Draft and
 unmerged; main is untouched.
+
+## First Tenant registration implementation (2026-12-23)
+
+Added contract-first greenfield onboarding:
+- Contract: `TENANT_REGISTRATION_API_CONTRACT_V1.md`.
+- Endpoint: `POST /api/tenants/register`, session-only; actor identity is derived
+  from the verified server session and strict body accepts only Tenant name.
+- Service: `web/lib/server/tenant-registration.ts` creates Tenant, first
+  Tenant Admin membership and audit record in one PostgreSQL transaction.
+- New Tenant is always `pending`; the endpoint cannot self-activate it and does
+  not create a Workspace, default mapping, plan, subscription, payment, or quota.
+- Transaction advisory lock serializes first Tenant registration for one account;
+  an existing active Tenant Admin registration returns 409.
+- Additive PostgreSQL schema fields: `saas_tenants.generation_epoch` and
+  `saas_tenant_memberships.scope_generation_epoch`, positive and defaulted to 1.
+  Existing rows are upgraded additively. Migration code is committed but has not
+  been applied to staging/production.
+- Unit tests cover atomic write sequence, duplicate registration, invalid input,
+  and audit failure; PostgreSQL tenancy test asserts the generation columns;
+  route inventory includes the new session boundary.
+
+### Runtime gate clarification
+
+The existing account bootstrap creates an account but is not a public self-service
+signup flow. This endpoint registers a Tenant for an already authenticated account;
+it does not create login credentials. Tenant activation still requires a separately
+authorized platform operator. Only after activation can the Tenant Admin use the
+existing atomic Workspace provisioning endpoint. This deliberately preserves the
+owner-approval gate in the Greenfield policy.
+
+CI for this code change is pending; no passing result is claimed yet. PR #127 remains
+Draft and unmerged. No deployment, staging/production migration, credentials,
+payment activation, or critical OFQ-1 operation was performed.
