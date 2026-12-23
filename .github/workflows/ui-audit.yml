@@ -100,6 +100,7 @@ jobs:
             audit-output/findings.md
             audit-output/coverage.md
             audit-output/manifest.csv
+            audit-output/manifest.json
             audit-output/audit-index.pdf
             audit-output/overflow-diagnostics.json
             audit-output/aiws-audit-part-*.zip
