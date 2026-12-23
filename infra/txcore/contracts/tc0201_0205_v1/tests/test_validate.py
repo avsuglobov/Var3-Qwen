@@ -153,6 +153,13 @@ class CanonicalPackageV1Tests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "stale generation epoch"):
             validator.validate(self.root)
 
+    def test_platform_membership_rejects_stale_platform_epoch(self):
+        rows = self.csv_rows("tc0204_memberships.v1.csv")
+        rows[0].update({"scope_type":"PLATFORM","scope_id":"platform","role_code":"platform_auditor","scope_generation_epoch":"6"})
+        self.write_rows("tc0204_memberships.v1.csv", rows)
+        with self.assertRaisesRegex(ValueError, "PLATFORM scope_id or generation epoch mismatch"):
+            validator.validate(self.root)
+
     def test_workspace_role_cannot_be_used_at_tenant_scope(self):
         rows = self.csv_rows("tc0204_memberships.v1.csv")
         rows[0].update({"scope_type":"TENANT","scope_id":TENANT,"role_code":"workspace_admin","scope_generation_epoch":"3"})
