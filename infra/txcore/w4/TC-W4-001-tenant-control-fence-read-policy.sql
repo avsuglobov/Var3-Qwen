@@ -1,17 +1,30 @@
--- TC-W4-001 «Tenant control fence visibility» — W-4 additive schema extension.
+-- TC-W4-001 «Tenant/workspace control fence visibility» — W-4 additive schema extension.
 -- NOT part of immutable TC-0101..TC-0108 / v1.5.1 reference migrations.
 -- This file is currently applied ONLY by the disposable W-4 PG16/PG17 acceptance
 -- workflow. It must not be run on staging/production without separate approval
 -- and inclusion in an owner-approved migration plan.
 --
 -- app.tenant_control is tenant-scoped but has no workspace_id, so the generic
--- workspace RLS policy generator in TC-0108 intentionally does not cover it.
--- TX-1/TX-2 need read-only access to the caller's own fence generation/status.
--- No INSERT/UPDATE/DELETE policy is granted to aiws_app.
+-- workspace RLS policy generator in TC-0108 does not cover it.
+-- app.workspace_control DOES have workspace_id, so the generic FOR ALL policy
+-- would otherwise let a Tenant member update its own fencing generation/status.
+-- Both control tables are fence inputs, never runtime mutation surfaces.
+-- aiws_app receives SELECT only, scoped to the current durable membership.
 
 DROP POLICY IF EXISTS tenant_control_read ON app.tenant_control;
 CREATE POLICY tenant_control_read ON app.tenant_control
   FOR SELECT TO aiws_app
   USING (
     app.fn_actor_is_tenant_member(app.fn_session_actor_id(), tenant_id)
+  );
+
+DROP POLICY IF EXISTS tenant_workspace_app ON app.workspace_control;
+CREATE POLICY workspace_control_read ON app.workspace_control
+  FOR SELECT TO aiws_app
+  USING (
+    app.fn_actor_is_tenant_member(app.fn_session_actor_id(), tenant_id)
+    AND workspace_id = app.fn_session_workspace_id()
+    AND app.fn_actor_is_workspace_member(
+      app.fn_session_actor_id(), workspace_id, tenant_id
+    )
   );
