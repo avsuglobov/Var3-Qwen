@@ -1,4 +1,6 @@
+import { randomUUID } from "node:crypto";
 import { scrubPii } from "@/lib/server/ai/gateway";
+import { recordAiProviderUsage } from "@/lib/server/saas/ai-provider-usage-runtime";
 import type { WebSearchBlock } from "@/lib/integrations/types";
 
 /**
@@ -109,18 +111,41 @@ export async function performWebSearch(
 ): Promise<WebSearchResult[]> {
   const scrubbed = scrubPii(query).text;
   const num = config.num ?? 5;
-  switch (config.provider) {
-    case "serper":
-      if (!config.apiKey) throw new Error("Serper выбран, но API-ключ не задан (Настройки → API → Веб-поиск)");
-      return searchSerper(scrubbed, config.apiKey, num, deps);
-    case "tavily":
-      if (!config.apiKey) throw new Error("Tavily выбран, но API-ключ не задан (Настройки → API → Веб-поиск)");
-      return searchTavily(scrubbed, config.apiKey, num, deps);
-    case "duckduckgo":
-      return searchDuckDuckGo(scrubbed, num, deps);
-    default: {
-      const never: never = config.provider;
-      throw new Error(`Неизвестный поисковый провайдер: ${String(never)}`);
+  const operationId = randomUUID();
+  const persistOutcome = async (outcome: "confirmed" | "unknown", count = 0): Promise<void> => {
+    try {
+      await recordAiProviderUsage({
+        operationId, category: "search", provider: config.provider, model: null,
+        promptTokens: 0, completionTokens: 0, totalTokens: 0, fallbackUsed: false,
+        usageUnit: "requests", usageAmount: count, outcome
+      });
+    } catch (error) {
+      console.error("[web-search] tenant usage persistence failed", error);
     }
+  };
+  try {
+    let results: WebSearchResult[];
+    switch (config.provider) {
+      case "serper":
+        if (!config.apiKey) throw new Error("Serper выбран, но API-ключ не задан (Настройки → API → Веб-поиск)");
+        results = await searchSerper(scrubbed, config.apiKey, num, deps);
+        break;
+      case "tavily":
+        if (!config.apiKey) throw new Error("Tavily выбран, но API-ключ не задан (Настройки → API → Веб-поиск)");
+        results = await searchTavily(scrubbed, config.apiKey, num, deps);
+        break;
+      case "duckduckgo":
+        results = await searchDuckDuckGo(scrubbed, num, deps);
+        break;
+      default: {
+        const never: never = config.provider;
+        throw new Error(`Неизвестный поисковый провайдер: ${String(never)}`);
+      }
+    }
+    await persistOutcome("confirmed", 1);
+    return results;
+  } catch (error) {
+    await persistOutcome("unknown", 1);
+    throw error;
   }
 }
