@@ -60,7 +60,8 @@ describe("AI credit contract", () => {
     expect(evaluateAiOperationAdmission({ organizationBalance: 10, userLimit: 5, userUsed: 4, categoryLimit: null, categoryUsed: 0, estimatedCredits: 2 })).toMatchObject({ allowed: false, reason: "user_limit_exceeded" });
   });
   it("allows an unestimated operation without fabricating a reservation", () => {
-    expect(evaluateAiOperationAdmission({ organizationBalance: 0, userLimit: null, userUsed: 0, categoryLimit: null, categoryUsed: 0, estimatedCredits: null })).toEqual({ allowed: true, reservationCredits: null });
+    expect(evaluateAiOperationAdmission({ organizationBalance: 0, userLimit: 5, userUsed: 1, categoryLimit: 3, categoryUsed: 1, estimatedCredits: null })).toEqual({ allowed: true, reservationCredits: null });
+    expect(evaluateAiOperationAdmission({ organizationBalance: 0, userLimit: 5, userUsed: 5, categoryLimit: null, categoryUsed: 0, estimatedCredits: null })).toMatchObject({ allowed: false, reason: "user_limit_exceeded" });
   });
   it("allows started operation org/user overrun but never category overrun", () => {
     expect(evaluateAiSettlement({ organizationBalanceBefore: 2, userLimit: 3, userUsedBefore: 2, categoryLimit: null, categoryUsedBefore: 0, actualCredits: 5 })).toMatchObject({ allowed: true, organizationBalanceAfter: -3, userLimitExceeded: true });

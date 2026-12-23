@@ -39,7 +39,9 @@ export function evaluateAiOperationAdmission(input: AiAdmission): { allowed: boo
   if (!Number.isSafeInteger(input.organizationBalance) || !Number.isSafeInteger(input.userUsed) || input.userUsed < 0 || !Number.isSafeInteger(input.categoryUsed) || input.categoryUsed < 0) return { allowed: false, reason: "usage_unavailable", reservationCredits: null };
   if (input.userLimit !== null && (!Number.isSafeInteger(input.userLimit) || input.userLimit < 0)) return { allowed: false, reason: "user_limit_invalid", reservationCredits: null };
   if (input.categoryLimit !== null && (!Number.isSafeInteger(input.categoryLimit) || input.categoryLimit < 0)) return { allowed: false, reason: "category_limit_invalid", reservationCredits: null };
-  if (input.organizationBalance < 0) return { allowed: false, reason: "organization_balance_negative", reservationCredits: null };\n  if (input.userLimit !== null && input.userUsed >= input.userLimit) return { allowed: false, reason: "user_limit_exceeded", reservationCredits: null };\n  if (input.categoryLimit !== null && input.categoryUsed >= input.categoryLimit) return { allowed: false, reason: "category_limit_exceeded", reservationCredits: null };
+  if (input.organizationBalance < 0) return { allowed: false, reason: "organization_balance_negative", reservationCredits: null };
+  if (input.userLimit !== null && input.userUsed >= input.userLimit) return { allowed: false, reason: "user_limit_exceeded", reservationCredits: null };
+  if (input.categoryLimit !== null && input.categoryUsed >= input.categoryLimit) return { allowed: false, reason: "category_limit_exceeded", reservationCredits: null };
   if (input.estimatedCredits !== null && (!Number.isSafeInteger(input.estimatedCredits) || input.estimatedCredits < 0 || !Number.isSafeInteger(input.organizationBalance + input.estimatedCredits))) return { allowed: false, reason: "estimate_invalid", reservationCredits: null };
   if (input.estimatedCredits !== null && input.userLimit !== null && input.userUsed + input.estimatedCredits > input.userLimit) {
     return { allowed: false, reason: "user_limit_exceeded", reservationCredits: null };
@@ -67,7 +69,8 @@ export function evaluateAiSettlement(input: {
   }
   if (input.userLimit !== null && (!Number.isSafeInteger(input.userLimit) || input.userLimit < 0)) throw new Error("Personal AI limit is invalid");
   if (input.categoryLimit !== null && (!Number.isSafeInteger(input.categoryLimit) || input.categoryLimit < 0)) throw new Error("Category AI limit is invalid");
-  const organizationBalanceAfter = input.organizationBalanceBefore - input.actualCredits;\n  if (!Number.isSafeInteger(organizationBalanceAfter)) throw new Error("AI balance arithmetic exceeds safe integer precision");
+  const organizationBalanceAfter = input.organizationBalanceBefore - input.actualCredits;
+  if (!Number.isSafeInteger(organizationBalanceAfter)) throw new Error("AI balance arithmetic exceeds safe integer precision");
   const userLimitExceeded = input.userLimit !== null && input.userUsedBefore + input.actualCredits > input.userLimit;
   if (input.categoryLimit !== null && input.categoryUsedBefore + input.actualCredits > input.categoryLimit) {
     return { allowed: false, organizationBalanceAfter, stopReason: "category_limit_exceeded", userLimitExceeded };
