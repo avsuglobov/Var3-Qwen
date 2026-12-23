@@ -116,7 +116,7 @@ flowchart LR
 
 ## 10. Проверка W-3.1 на текущем branch HEAD — 2026-12-22
 
-В `main@d15d4d1d60ebcb79684f1700aeab9b624e6aa179` Tenant control-plane ещё не принят: после code-bearing merge PR #121 main получил только owner-документацию. На ветке [PR #123](https://github.com/avsuglobov/Var3-Qwen/pull/123), HEAD `b7a5938dce8c5d2c6a2b1ff18b8d4310148bbac8`, уже присутствуют:
+В main Tenant Control Plane принят через PR #123. Исторически на ветке [PR #123](https://github.com/avsuglobov/Var3-Qwen/pull/123), HEAD `b7a5938dce8c5d2c6a2b1ff18b8d4310148bbac8`, уже присутствуют:
 - PostgreSQL resolver, который требует active Tenant, approved Workspace mapping, active Tenant membership и Workspace membership для обычного участника; Tenant Admin ограничен Tenant и approved Workspaces.
 - `tenant-context-store.ts`, интеграция `guardApi()` с durable resolver, fail-closed public resource mapping и Workspace switching.
 - Транзакционные Tenant control-plane primitives и audit-записи в одной транзакции; пока все mutation operations требуют отдельный platform-operator grant.
@@ -130,7 +130,7 @@ CI на HEAD `b7a5938dce8c5d2c6a2b1ff18b8d4310148bbac8`: 1 296/1 296 тесто�
 
 ## Обновление фактического состояния — 2026-12-22 15:18 UTC
 
-PR #123 остаётся Draft и не влияет на `main`. Его новая проверка подтверждает ограниченный W-3.1 PostgreSQL path, включая Tenant resolver/control-plane сценарии, но не закрывает owner mapping, полный набор защищённых routes/workers/webhooks, атомарное provisioning и операционную миграцию. Тарифы, server-enforced entitlements, подписки, единый AI usage ledger/reserve/settle, визуальный конструктор, тарифные уровни кастомизации и marketplace по-прежнему не приняты как единая работающая коммерческая цепочка.
+PR #123 уже merged в `main`; актуальный статус и остаточные ограничения приведены в post-merge разделе ниже. Его новая проверка подтверждает ограниченный W-3.1 PostgreSQL path, включая Tenant resolver/control-plane сценарии, но не закрывает owner mapping, полный набор защищённых routes/workers/webhooks, атомарное provisioning и операционную миграцию. Тарифы, server-enforced entitlements, подписки, единый AI usage ledger/reserve/settle, визуальный конструктор, тарифные уровни кастомизации и marketplace по-прежнему не приняты как единая работающая коммерческая цепочка.
 
 ## Актуализация архитектурного состояния — 2026-12-23
 
