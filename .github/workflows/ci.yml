@@ -49,6 +49,11 @@ jobs:
         working-directory: web
         run: npm ci
 
+      - name: TC-0201..TC-0205 synthetic validator acceptance
+        run: |
+          python3 -m py_compile infra/txcore/tc0201_0205_validate.py
+          python3 -m unittest discover -s infra/txcore -p 'test_tc0201_0205_validate.py' -v
+
       # npm run check = typecheck && lint && test && check:colors. Шаги разнесены,
       # чтобы vitest шёл с --no-file-parallelism: параллельные воркеры, впервые
       # подключаясь к одной БД сервиса, конкурентно применяют миграции и изредка
