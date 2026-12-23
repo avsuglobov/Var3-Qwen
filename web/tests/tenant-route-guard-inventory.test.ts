@@ -108,7 +108,7 @@ describe("W-3.1 API route guard inventory", () => {
       ].some((pattern) => pattern.test(source));
       return !recognized;
     });
-    expect(files).toHaveLength(121);
+    expect(files).toHaveLength(122);
     expect(unclassified.map((file) => path.relative(apiRoot, file).split(path.sep).join("/"))).toEqual([]);
   });
 
@@ -148,6 +148,31 @@ describe("W-3.1 API route guard inventory", () => {
     expect(registration).not.toContain("body.actorUserId");
     expect(registration).not.toContain("createTenantWithAdmin(");
     expect(registration).toContain("status: 202");
+  });
+
+  it("requires strict Platform Operator authorization for Tenant activation", () => {
+    const activation = sourceOf(path.join(apiRoot, "platform/tenants/[tenantId]/activate/route.ts"));
+    expect(activation).toContain("guardPlatformOperatorApi(req)");
+    expect(activation).toContain("sessionContextOf(req)");
+    expect(activation).toContain("activatePendingTenant({");
+    expect(activation).toContain("actorUserId: actor.user.id");
+    expect(activation).not.toContain("body.actorUserId");
+
+    const auth = sourceOf(path.resolve(process.cwd(), "lib/server/auth.ts"));
+    const guard = auth.slice(auth.indexOf("export async function guardPlatformOperatorApi"), auth.indexOf("/**", auth.indexOf("export async function guardPlatformOperatorApi") + 20));
+    expect(guard).toContain('readAuthBlock() === null');
+    expect(guard).toContain('status: 503');
+    expect(guard).toContain("hasRuntimePlatformOperatorGrant");
+    expect(guard).not.toContain("openModeAllowed()");
+    expect(guard).not.toContain("guardSystemApi");
+  });
+
+  it("documents Tenant activation as a separate additive API contract", () => {
+    const contract = readFileSync(path.resolve(process.cwd(), "../docs/waves/w-4-saas-product-foundation/TENANT_APPROVAL_ACTIVATION_API_CONTRACT_V1.md"), "utf8");
+    expect(contract).toContain("POST /api/platform/tenants/{tenantId}/activate");
+    expect(contract).toContain("generation_epoch");
+    expect(contract).toContain("saas_control_plane_audit");
+    expect(contract).toContain("Open/demo mode is not accepted");
   });
 
   it("keeps the legacy Avito path disabled and requires atomic Tenant-scoped Workspace provisioning", () => {
