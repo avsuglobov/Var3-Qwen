@@ -113,3 +113,16 @@ PR #123 на HEAD `b7a5938dce8c5d2c6a2b1ff18b8d4310148bbac8` получил 1 29
 PR #125 по-прежнему docs/audits-only: 7 runtime findings опубликованы в открытой ветке, 34/34 check-runs success не исправляют код main.
 
 Независимый Block A audit package находится в ветке без PR. При проверке main обнаружены code-level изменения, соответствующие F-01…F-05 (ACL guards/tests, TLS verification через pg_stat_ssl, BOM-less UTF-16 scanner/tests, runner version 0.2.0), но повторная независимая приёмка всей серии не подтверждена. F-06/F-07 требуют отдельного review. В самом отчёте есть несоответствие счётчикам severity: перечислены два LOW findings, в summary указан один.
+
+## Актуализация дорожной карты — 2026-12-23
+
+### W-3.1 Tenant Control Plane
+**Статус: PR #123 merged в main.** Не повторять старую формулировку «Draft / не в main». Кодовая приёмка подтверждена CI на финальном PR HEAD: 1,306 tests, PG16 11/11 и PG17 11/11. Остаточные ворота: owner-approved mapping, legacy migration/cutover, provisioning activation и operational acceptance.
+
+### W-4 SaaS Product Foundation
+**Статус: PR #127 Draft, единственный открытый PR.** HEAD `51502aac`; 267 ahead / 85 behind main; checks queued. Заявлены atomic Tenant-scoped Workspace provisioning, entitlements, subscriptions, AI usage contracts и TX-1/TX-2. До успешных проверок на окончательном HEAD и отдельной приёмки не считать реализованным в main.
+
+### Тарифы и защита Free
+- OAD-03 задаёт выбранную модель subscription + metered AI, но цены и лимиты требуют отдельного решения.
+- Принятая владельцем рабочая политика Free: 10 рабочих дней, один Trial на организацию, затем ограниченный режим и 60 календарных дней хранения.
+- Архитектурное решение OAD-TCP-01 описывает идентификацию и защиту повторного Trial; оно не доказывает наличие этой функции в коде.
