@@ -2,7 +2,7 @@
 
 **Актуализация:** 2026-12-22 15:18 UTC  
 **Проверенная база GitHub для текущего среза:** `main @ d15d4d1d60ebcb79684f1700aeab9b624e6aa179` (последний коммит main — owner-документация)  
-**Последний подтверждённый code-bearing merge:** `3f4d61ff3d411c2f163a88211fca5518a972e948` (PR #121).  
+**Последний code-bearing merge на момент актуализации:** PR #124 (`a16b573`); W-3.1 PR #123 (`f3fb58b`) также merged.  
 **Состав GitHub-инвентаризации:** 34 ветки · 125 PR · 13 открытых (12 Draft, 1 не Draft) · 109 merged · 3 закрытых без merge. Проверки Actions: глобальная лента просмотрена частично (100 из 9 477 запусков); HEAD основных открытых PR проверены отдельно.  
 **Индекс коммитов:** документ [20](20-commit-history-index.md) обновлён до 933 коммита `main` на SHA `1cb332246507862bf211b7aee2ac3af96dfcc19a`; API-пагинация завершена (страницы 1–10, страница 11 пуста). 14 коммитов после прежнего среза `16d9470c469659dd448224f1be9c0c83fc6aa685` — только owner-документация, не код приложения.
 
@@ -64,7 +64,7 @@
 ## Обновление GitHub-среза — 2026-12-22 15:18 UTC
 
 - `main` теперь на owner-docs commit [d15d4d1d60ebcb79684f1700aeab9b624e6aa179](https://github.com/avsuglobov/Var3-Qwen/commit/d15d4d1d60ebcb79684f1700aeab9b624e6aa179); кодовая база приложения не менялась, последний code-bearing merge остаётся PR #121.
-- PR #123 обновлён до [b7a5938](https://github.com/avsuglobov/Var3-Qwen/commit/b7a5938dce8c5d2c6a2b1ff18b8d4310148bbac8): 1 296/1 296 тестов PASS, W-3.1 live PostgreSQL suite 8/8 на PG16 и 8/8 на PG17; PR остаётся Draft.
+- PR #123 (исторический pre-merge snapshot) был обновлён до [b7a5938](https://github.com/avsuglobov/Var3-Qwen/commit/b7a5938dce8c5d2c6a2b1ff18b8d4310148bbac8): 1 296/1 296 тестов PASS, W-3.1 live PostgreSQL suite 8/8 на PG16 и 8/8 на PG17; PR остаётся Draft.
 - Глобальная лента Actions просмотрена частично (100 из 9 477); текущие 13 открытых PR проверены по HEAD отдельно.
 - Добавлены факты по независимому Block A audit branch и подтверждено, что P0 blob-GC исправление уже находится в main через PR #60.
 
