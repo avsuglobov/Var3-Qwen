@@ -78,3 +78,23 @@ tags: [var3-qwen, github, branches]
 
 
 **Граница актуальности compare:** таблица ahead/behind измерена относительно `main@d15d4d1` до публикации owner-doc refresh commit `264af713`. После этого main получил один owner-docs commit; для веток с общим ancestor текущий behind на один больше, ahead не изменился. Само приложение не менялось.
+
+## Текущие активные refs — проверка 2026-12-23
+
+**Текущая проверка branch refs:** GitHub branch search вернул 2 refs, следующая страница пуста.
+
+| Активная ветка | HEAD / статус | Назначение |
+|---|---|---|
+| `main` | `d2580c7e8571705529320790cddd51af0bb97d23` | Основная интегрированная ветка |
+| `saas/w4-product-foundation` | `51502aac2ab541d8d9f42b04ea1a25584f87d319` | Единственная активная feature-ветка, PR #127 Draft |
+
+### Как читать историческую матрицу выше
+Таблица 34 веток выше относится к snapshot 2026-12-22 и не является текущим списком активных refs. После этого:
+- `saas/w3-1-tenant-control-plane` вошла в main через PR #123;
+- `ui/mobile-touch-polish` вошла в main через PR #124;
+- audit branches #125 и #128 опубликованы в main как docs-only;
+- PR #126 dependency update вошёл в main;
+- PR #119/#120/#122 и ряд UI PR закрыты без merge;
+- в активных refs остались только main и ветка W-4, видимые GitHub branch search.
+
+Не считать закрытые PR source branches активными. Не удалять и не архивировать ветки самостоятельно: текущий реестр описывает только обнаруженные refs; история их PR остаётся в документе 19.
