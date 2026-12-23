@@ -57,6 +57,19 @@ export async function activatePendingTenant(input: {
     const tenant = locked.rows[0];
     if (tenant.status !== "pending") throw new Error("Tenant is not pending");
 
+    const currentMemberships = await client.query(
+      `SELECT user_id, role, status
+         FROM saas_tenant_memberships
+        WHERE tenant_id = $1
+        FOR UPDATE`,
+      [tenantId]
+    );
+    if (!currentMemberships.rows.some((membership) =>
+      membership.role === "tenant_admin" && membership.status === "active"
+    )) {
+      throw new Error("Tenant must retain at least one active Tenant Admin before activation");
+    }
+
     const currentEpoch = BigInt(String(tenant.generation_epoch));
     const nextEpoch = currentEpoch + 1n;
     if (nextEpoch > BigInt(Number.MAX_SAFE_INTEGER)) {
