@@ -11,6 +11,10 @@ on:
       - "infra/txcore/w4/**"
       - "infra/txcore/contracts/tc0201_0205_v1/**"
       - "web/lib/server/tac/**"
+      - "web/scripts/grant-platform-operator.mjs"
+      - "web/tests/tac-expiry-clock-skew.test.ts"
+      - "web/tests/platform-operator-grants.test.ts"
+      - "web/tests/helpers/platform-operator-grants.ts"
       - "web/lib/server/tx/**"
       - "web/lib/server/tenant-context.ts"
       - "web/lib/server/storage/pg-migrations.ts"
@@ -65,6 +69,8 @@ jobs:
       - name: Install web dependencies
         working-directory: web
         run: npm ci
+      - name: Validate Post-Deploy Platform Operator CLI syntax
+        run: node --check web/scripts/grant-platform-operator.mjs
       - name: Apply TC-0101..TC-0108 to the ephemeral cluster
         env:
           TX_MIGRATE_DSN: postgresql://postgres:postgres@localhost:5432/aiws
