@@ -14,9 +14,9 @@ tags: [var3-qwen, github, pull-requests]
 
 | PR | Название | Направление (head → base) | Состояние | Head SHA | Merge SHA |
 |---|---|---|---|---|---|
-| [#125](https://github.com/avsuglobov/Var3-Qwen/pull/125) | [AUDIT] Comprehensive runtime verification run-001 — 34 ветки, 12 PR, 7 дефектов AUDIT-001..007 | `audit/comprehensive-runtime-verification-2026-12-22` → `main` | open / ready | `c1d26c1c7993` | — |
-| [#124](https://github.com/avsuglobov/Var3-Qwen/pull/124) | [Draft] UI mobile touch targets and text wrapping | `ui/mobile-touch-polish` → `main` | open / draft | `54e889a00f2d` | — |
-| [#123](https://github.com/avsuglobov/Var3-Qwen/pull/123) | W-3.1: tenant mapping analyzer and safety contract | `saas/w3-1-tenant-control-plane` → `main` | open / draft | `b7a5938dce8c` | — |
+| [#125](https://github.com/avsuglobov/Var3-Qwen/pull/125) | Runtime audit run-001 | `audit/comprehensive-runtime-verification-2026-12-22` → `main` | merged (docs-only) | `c1d26c1c7993` | `4bc84e92f4c7` |
+| [#124](https://github.com/avsuglobov/Var3-Qwen/pull/124) | UI mobile touch targets and text wrapping | `ui/mobile-touch-polish` → `main` | merged | `258d86697cc9` | `a16b573fa549` |
+| [#123](https://github.com/avsuglobov/Var3-Qwen/pull/123) | W-3.1 Tenant Control Plane | `saas/w3-1-tenant-control-plane` → `main` | **merged** | `7c539d87ad69` | `f3fb58b90bc5` |
 | [#122](https://github.com/avsuglobov/Var3-Qwen/pull/122) | SaaS product foundation: tenant isolation, modules, plans and billing | `saas/product-foundation` → `architecture/w2-1-1d-e-f06-f02-implementation` | open / draft | `9c2ac6510656` | — |
 | [#121](https://github.com/avsuglobov/Var3-Qwen/pull/121) | W-2.1.1d/e + F-06: rotation, OFQ-1 corrective wave, F-02 gates | `architecture/w2-1-1d-e-f06-f02-implementation` → `main` | merged | `2d0ca5427baf` | `3f4d61ff3d41` |
 | [#120](https://github.com/avsuglobov/Var3-Qwen/pull/120) | fix(ui-audit): repair auth and axe-core checks; document audit reliability | `fix/ui-audit-harness-2026-12-21` → `main` | open / draft | `d4fcb0387cb4` | `0b34321ab228` |
