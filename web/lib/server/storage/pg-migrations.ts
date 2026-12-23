@@ -303,6 +303,8 @@ export async function migratePostgres(pool: Pool): Promise<void> {
       ),
       UNIQUE (id, action_type, target_id, terms_sha256)
     );
+    ALTER TABLE saas_commercial_owner_approvals ADD COLUMN IF NOT EXISTS terms_snapshot JSONB NOT NULL DEFAULT '{}'::jsonb;
+    ALTER TABLE saas_commercial_owner_approvals ALTER COLUMN terms_snapshot DROP DEFAULT;
     CREATE INDEX IF NOT EXISTS saas_commercial_owner_approvals_target_idx ON saas_commercial_owner_approvals (action_type, target_id, status, expires_at);
     CREATE OR REPLACE FUNCTION saas_guard_commercial_owner_approval()
     RETURNS trigger LANGUAGE plpgsql AS $w4_owner_approval_guard$

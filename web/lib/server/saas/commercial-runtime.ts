@@ -85,6 +85,15 @@ export async function listPublishedPlanVersions(): Promise<PublishedPlanVersion[
             p.billing_interval, p.entitlements, p.published_at
        FROM saas_plan_catalog c
        JOIN saas_plan_versions p ON p.plan_id = c.id
+       JOIN saas_commercial_owner_approvals pa
+         ON pa.id = p.owner_approval_evidence_id AND pa.action_type = 'plan.publish'
+        AND pa.target_id = p.id::text AND pa.status = 'consumed'
+        AND pa.consumed_by = p.published_by AND pa.approved_by = p.owner_approved_by
+        AND pa.approval_ref = p.owner_approval_ref AND pa.approved_at = p.owner_approved_at
+        AND pa.terms_snapshot = jsonb_build_object(
+          'planId', p.plan_id::text, 'version', p.version, 'currency', btrim(p.currency),
+          'amountMinor', p.amount_minor, 'billingInterval', p.billing_interval, 'entitlements', p.entitlements
+        )
       WHERE p.status = 'published'
       ORDER BY c.code, p.version DESC`
   );
@@ -380,8 +389,21 @@ export async function assignTenantSubscription(input: {
       }
       return { subscriptionId: String(row.id), status: String(row.status) as "pending_activation" | "active" | "pending_change" | "cancelled", replayed: true };
     }
-    const plan = await client.query("SELECT status FROM saas_plan_versions WHERE id = $1 FOR SHARE", [planVersionId]);
-    if (!plan.rows.length || plan.rows[0].status !== "published") throw new Error("Published plan version required");
+    const plan = await client.query(
+      `SELECT p.status FROM saas_plan_versions p
+        JOIN saas_commercial_owner_approvals pa
+          ON pa.id = p.owner_approval_evidence_id AND pa.action_type = 'plan.publish'
+         AND pa.target_id = p.id::text AND pa.status = 'consumed'
+         AND pa.consumed_by = p.published_by AND pa.approved_by = p.owner_approved_by
+         AND pa.approval_ref = p.owner_approval_ref AND pa.approved_at = p.owner_approved_at
+         AND pa.terms_snapshot = jsonb_build_object(
+           'planId', p.plan_id::text, 'version', p.version, 'currency', btrim(p.currency),
+           'amountMinor', p.amount_minor, 'billingInterval', p.billing_interval, 'entitlements', p.entitlements
+         )
+       WHERE p.id = $1 AND p.status = 'published' FOR SHARE OF p`,
+      [planVersionId]
+    );
+    if (!plan.rows.length) throw new Error("Published plan version with valid owner approval evidence required");
     await client.query(
       `INSERT INTO saas_tenant_subscriptions
          (id, tenant_id, plan_version_id, status, period_start, period_end, idempotency_key, created_by)
@@ -411,6 +433,15 @@ export async function activateTenantSubscription(input: {
          FROM saas_tenant_subscriptions s
          JOIN saas_tenants t ON t.id = s.tenant_id AND t.status = 'active'
          JOIN saas_plan_versions p ON p.id = s.plan_version_id AND p.status = 'published'
+         JOIN saas_commercial_owner_approvals pa
+           ON pa.id = p.owner_approval_evidence_id AND pa.action_type = 'plan.publish'
+          AND pa.target_id = p.id::text AND pa.status = 'consumed'
+          AND pa.consumed_by = p.published_by AND pa.approved_by = p.owner_approved_by
+          AND pa.approval_ref = p.owner_approval_ref AND pa.approved_at = p.owner_approved_at
+          AND pa.terms_snapshot = jsonb_build_object(
+            'planId', p.plan_id::text, 'version', p.version, 'currency', btrim(p.currency),
+            'amountMinor', p.amount_minor, 'billingInterval', p.billing_interval, 'entitlements', p.entitlements
+          )
         WHERE s.id = $1 AND s.status = 'pending_activation'
         FOR UPDATE OF s, t`,
       [subscriptionId]
@@ -484,6 +515,25 @@ export async function evaluateTenantEntitlement(input: {
        FROM saas_tenant_subscriptions s
        JOIN saas_tenants t ON t.id = s.tenant_id AND t.status = 'active'
        JOIN saas_plan_versions p ON p.id = s.plan_version_id
+       JOIN saas_commercial_owner_approvals pa
+         ON pa.id = p.owner_approval_evidence_id AND pa.action_type = 'plan.publish'
+        AND pa.target_id = p.id::text AND pa.status = 'consumed'
+        AND pa.consumed_by = p.published_by AND pa.approved_by = p.owner_approved_by
+        AND pa.approval_ref = p.owner_approval_ref AND pa.approved_at = p.owner_approved_at
+        AND pa.terms_snapshot = jsonb_build_object(
+          'planId', p.plan_id::text, 'version', p.version, 'currency', btrim(p.currency),
+          'amountMinor', p.amount_minor, 'billingInterval', p.billing_interval, 'entitlements', p.entitlements
+        )
+       JOIN saas_commercial_owner_approvals sa
+         ON sa.id = s.activation_approval_evidence_id AND sa.action_type = 'subscription.activate'
+        AND sa.target_id = s.id::text AND sa.status = 'consumed'
+        AND sa.consumed_by = s.activation_actor_user_id AND sa.approved_by = s.activation_approved_by
+        AND sa.approval_ref = s.activation_approval_ref AND sa.approved_at = s.activation_approved_at
+        AND sa.terms_snapshot = jsonb_build_object(
+          'tenantId', s.tenant_id::text, 'planVersionId', s.plan_version_id::text,
+          'periodStart', to_char(s.period_start AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+          'periodEnd', to_char(s.period_end AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
+        )
       WHERE s.tenant_id = $1
         AND s.status IN ('pending_activation', 'active', 'pending_change')
       ORDER BY s.created_at DESC
