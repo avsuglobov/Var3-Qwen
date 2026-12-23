@@ -61,3 +61,13 @@ Added owner-review artifacts on this branch:
 6. Approve an exact SaaS route allowlist and test Tenant before any shadow/canary stage.
 
 The documentation commits do not change application code, tests, SQL migrations, API contracts, runtime configuration, or UI. No test result is claimed from these documentation-only commits. PR #127 remains Draft and unmerged.
+
+## Canonical TC data package v1 — Option C selected (2026-12-23)
+
+The Product Owner selected Option C. The canonical versioned contract and templates are in `infra/txcore/contracts/tc0201_0205_v1/`.
+
+- TC-0201 Tenant registry; TC-0202 Workspace registry; TC-0203 users; TC-0204 independent Platform/Tenant/Workspace memberships; TC-0205 relationship review JSON.
+- Three-level hierarchy, Tenant/Workspace `generation_epoch`, membership `scope_generation_epoch`, explicit `PENDING_REVIEW`, and no default-workspace auto-approval are normative.
+- Old A-format plan catalog and subscription seed are preserved as supplemental templates under `saas_plan_catalog.v1.csv` and `saas_subscription_seed.v1.csv`, subject to OAD-03.
+- Offline validator and synthetic unit tests added. Workflow includes Python compile/unit-test step.
+- No real sanitized export has been accepted or validated. Real owner-approved mapping rows, W-3 identity/role approvals, shared-environment migration approval, runtime credentials and route canary remain outstanding.
