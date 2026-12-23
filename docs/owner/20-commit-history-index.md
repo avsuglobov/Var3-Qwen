@@ -954,7 +954,7 @@ tags: [var3-qwen, github, commits]
 
 | SHA | Дата | Ветка / PR | Сообщение | Ссылка |
 |---|---|---|---|---|
-| `b7a5938dce8c5d2c6a2b1ff18b8d4310148bbac8` | 2026-12-22T15:03:56Z | `saas/w3-1-tenant-control-plane` / PR #123, не слит | test(w3-1): normalize PostgreSQL bigint membership version | [GitHub](https://github.com/avsuglobov/Var3-Qwen/commit/b7a5938dce8c5d2c6a2b1ff18b8d4310148bbac8) |
+| `b7a5938dce8c5d2c6a2b1ff18b8d4310148bbac8` | 2026-12-22T15:03:56Z | `saas/w3-1-tenant-control-plane` / PR #123, исторический pre-merge commit | test(w3-1): normalize PostgreSQL bigint membership version | [GitHub](https://github.com/avsuglobov/Var3-Qwen/commit/b7a5938dce8c5d2c6a2b1ff18b8d4310148bbac8) |
 
 ## Дополнение к индексу — 2026-12-23
 
