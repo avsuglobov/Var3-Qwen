@@ -15,6 +15,7 @@
 - PostgreSQL acceptance verifies table creation, idempotent insert and append-only protection on PG16/PG17.
 - The internal credit runtime now persists an operation reservation even when the estimate is unknown (zero credits reserved), counts active reservations against organization and user/category capacity, calculates personal limits across all AI categories, excludes expired credit lots from spendable balance, and serializes reserve/settle operations under the Tenant row lock.
 - Settlement replay is guarded by the unique Tenant/operation reservation state: an identical replay returns the prior result without another debit; a changed actual amount is rejected. This also covers zero-credit settlements, which have no ledger debit row.
+- Added focused runtime tests for concurrent-capacity accounting, cross-category personal limits, unknown-estimate operation identity, settlement replay/conflict and expired-lot exclusion. They are included in the W-4 PostgreSQL workflow; execution remains pending because GitHub Actions approval is required.
 
 ## Explicit accounting boundary
 
