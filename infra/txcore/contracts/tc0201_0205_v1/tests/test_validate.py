@@ -105,8 +105,12 @@ class CanonicalPackageV1Tests(unittest.TestCase):
         rows[0].update({"workspace_slug":"default-workspace","review_status":"PENDING_REVIEW",
                         "evidence_ref":"","approved_by":"","approval_ref":""})
         self.write_rows("tc0202_workspaces.v1.csv", rows)
+        memberships = self.csv_rows("tc0204_memberships.v1.csv")
+        memberships[0].update({"review_status":"PENDING_REVIEW","evidence_ref":"","approved_by":"","approval_ref":""})
+        self.write_rows("tc0204_memberships.v1.csv", memberships)
         result = validator.validate(self.root)
         self.assertEqual(result["approved_workspaces"], 0)
+        self.assertEqual(result["approved_memberships"], 0)
 
     def test_generation_epoch_mismatch_rejected(self):
         rows = self.csv_rows("tc0204_memberships.v1.csv")
