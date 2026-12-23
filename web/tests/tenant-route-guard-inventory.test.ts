@@ -96,6 +96,7 @@ describe("W-3.1 API route guard inventory", () => {
       if (relative === "webhooks/avito/[workspaceId]/route.ts") return !/status:\s*404/.test(source);
       const recognized = [
         /guardPlatformOperatorApi\s*\(/,
+        /guardStrictPlatformOperatorApi\s*\(/,
         /guardSystemApi\s*\(/,
         /guardTenantApi\s*\(/,
         /guardApi\s*\(/,
