@@ -127,6 +127,32 @@ export async function createPlanDraft(input: PlanDraftInput): Promise<{ planId: 
 }
 
 /** Drafts alone are editable. A published version must be superseded, never rewritten. */
+export async function createPlanVersionDraft(input: {
+  actorUserId: string;
+  planId: string;
+}): Promise<{ planVersionId: string; version: number }> {
+  const actorUserId = requiredText(input.actorUserId, "actorUserId");
+  const planId = requiredText(input.planId, "planId");
+  const planVersionId = randomUUID();
+  return commercialStore().transaction(async (client) => {
+    await requirePlatformOperator(client, actorUserId);
+    const catalog = await client.query("SELECT id FROM saas_plan_catalog WHERE id = $1 FOR UPDATE", [planId]);
+    if (!catalog.rows.length) throw new Error("Plan catalog entry not found");
+    const latest = await client.query(
+      "SELECT COALESCE(MAX(version), 0)::int AS latest_version FROM saas_plan_versions WHERE plan_id = $1",
+      [planId]
+    );
+    const version = Number(latest.rows[0]?.latest_version ?? 0) + 1;
+    if (!Number.isSafeInteger(version) || version < 1) throw new Error("Invalid next plan version");
+    await client.query(
+      "INSERT INTO saas_plan_versions (id, plan_id, version, status, entitlements) VALUES ($1, $2, $3, 'draft', '{}'::jsonb)",
+      [planVersionId, planId, version]
+    );
+    await audit(client, actorUserId, null, "saas.plan_version.draft_created", "plan_version", planVersionId, { planId, version });
+    return { planVersionId, version };
+  });
+}
+
 export async function updatePlanDraft(input: {
   actorUserId: string;
   planVersionId: string;
@@ -233,7 +259,7 @@ export async function assignTenantSubscription(input: {
   periodStart: string;
   periodEnd: string;
   idempotencyKey: string;
-}): Promise<{ subscriptionId: string; status: "pending_activation"; replayed: boolean }> {
+}): Promise<{ subscriptionId: string; status: "pending_activation" | "active" | "pending_change" | "cancelled"; replayed: boolean }> {
   const actorUserId = requiredText(input.actorUserId, "actorUserId");
   const tenantId = requiredText(input.tenantId, "tenantId");
   const planVersionId = requiredText(input.planVersionId, "planVersionId");
@@ -248,7 +274,7 @@ export async function assignTenantSubscription(input: {
     const plan = await client.query("SELECT status FROM saas_plan_versions WHERE id = $1 FOR SHARE", [planVersionId]);
     if (!plan.rows.length || plan.rows[0].status !== "published") throw new Error("Published plan version required");
     const existing = await client.query(
-      "SELECT id, plan_version_id, period_start, period_end FROM saas_tenant_subscriptions WHERE tenant_id = $1 AND idempotency_key = $2 FOR UPDATE",
+      "SELECT id, plan_version_id, period_start, period_end, status FROM saas_tenant_subscriptions WHERE tenant_id = $1 AND idempotency_key = $2 FOR UPDATE",
       [tenantId, idempotencyKey]
     );
     if (existing.rows.length) {
@@ -258,7 +284,7 @@ export async function assignTenantSubscription(input: {
           new Date(String(row.period_end)).getTime() !== end.getTime()) {
         throw new Error("Subscription idempotency key conflict");
       }
-      return { subscriptionId: String(row.id), status: "pending_activation" as const, replayed: true };
+      return { subscriptionId: String(row.id), status: String(row.status) as "pending_activation" | "active" | "pending_change" | "cancelled", replayed: true };
     }
     await client.query(
       `INSERT INTO saas_tenant_subscriptions
@@ -344,6 +370,7 @@ export async function evaluateTenantEntitlement(input: {
             s.period_start, s.period_end, p.id AS version_id, p.plan_id,
             p.version, p.status AS plan_status, p.entitlements
        FROM saas_tenant_subscriptions s
+       JOIN saas_tenants t ON t.id = s.tenant_id AND t.status = 'active'
        JOIN saas_plan_versions p ON p.id = s.plan_version_id
       WHERE s.tenant_id = $1
         AND s.status IN ('pending_activation', 'active', 'pending_change')
