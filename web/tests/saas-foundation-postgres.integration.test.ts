@@ -3,7 +3,7 @@ import { Pool } from "pg";
 import { migratePostgres } from "@/lib/server/storage/pg-migrations";
 
 const adminUrl = process.env.TXCORE_TEST_ADMIN_URL;
-describe.skipIf(!adminUrl)("W-4.11..W-4.13 PostgreSQL foundation", () => {
+describe.skipIf(!adminUrl)("W-4.11..W-4.16 PostgreSQL foundation", () => {
   let pool: Pool;
   beforeAll(async () => { pool = new Pool({ connectionString: adminUrl, max: 4 }); await migratePostgres(pool); });
   afterAll(async () => { if (pool) await pool.end(); });
@@ -14,7 +14,7 @@ describe.skipIf(!adminUrl)("W-4.11..W-4.13 PostgreSQL foundation", () => {
         to_regclass('saas_ai_credit_lots') IS NOT NULL AS lots,
         to_regclass('saas_ai_credit_ledger') IS NOT NULL AS ledger,
         to_regclass('saas_ai_usage_reservations') IS NOT NULL AS reservations,
-        to_regclass('saas_ai_user_limits') IS NOT NULL AS user_limits,
+        to_regclass('saas_ai_user_limits') IS NOT NULL AS user_limits,\n        to_regclass('saas_ai_provider_usage') IS NOT NULL AS provider_usage,
         to_regclass('saas_permissions') IS NOT NULL AS permissions,
         to_regclass('saas_tenant_roles') IS NOT NULL AS roles,
         to_regclass('saas_tenant_role_permissions') IS NOT NULL AS role_permissions,
@@ -22,7 +22,7 @@ describe.skipIf(!adminUrl)("W-4.11..W-4.13 PostgreSQL foundation", () => {
         to_regclass('saas_tenant_teams') IS NOT NULL AS teams,
         to_regclass('saas_tenant_team_memberships') IS NOT NULL AS team_memberships
     `);
-    expect(Object.values(result.rows[0])).toEqual(Array(11).fill(true));
+    expect(Object.values(result.rows[0])).toEqual(Array(12).fill(true));
     const seeds = await pool.query("SELECT count(*)::int AS n FROM saas_tenant_roles");
     expect(seeds.rows[0].n).toBe(0);
     const planSeeds = await pool.query("SELECT count(*)::int AS n FROM saas_plan_catalog");
@@ -37,5 +37,20 @@ describe.skipIf(!adminUrl)("W-4.11..W-4.13 PostgreSQL foundation", () => {
     await expect(pool.query("UPDATE saas_ai_credit_lots SET issued_credits=20 WHERE id=$1", [lotId])).rejects.toMatchObject({ code: "55000" });
     await pool.query("INSERT INTO saas_ai_credit_ledger (id,tenant_id,lot_id,operation_id,entry_type,delta_credits,idempotency_key) VALUES ($1,$2,$3,'grant-fixture','grant',10,'grant-fixture')", ["d1f6b2b7-3e6c-4c8f-8b2e-6a6d6c6d6c6f",tenantId,lotId]);
     await expect(pool.query("UPDATE saas_ai_credit_ledger SET delta_credits=5 WHERE id=$1", ["d1f6b2b7-3e6c-4c8f-8b2e-6a6d6c6d6c6f"])).rejects.toMatchObject({ code: "55000" });
+  });
+  it("persists tenant provider usage once and rejects mutation", async () => {
+    const tenantId = "d1f6b2b7-3e6c-4c8f-8b2e-6a6d6c6d6c70";
+    await pool.query("INSERT INTO saas_tenants (id, name, status) VALUES ($1, 'AI usage fixture', 'active') ON CONFLICT DO NOTHING", [tenantId]);
+    await pool.query("INSERT INTO saas_tenant_memberships (tenant_id, user_id, role, status) VALUES ($1, 'w4-ai-usage-user', 'tenant_admin', 'active') ON CONFLICT DO NOTHING", [tenantId]);
+    const id = "d1f6b2b7-3e6c-4c8f-8b2e-6a6d6c6d6c71";
+    const insert = `INSERT INTO saas_ai_provider_usage
+      (id,tenant_id,user_id,operation_id,category,provider,model,prompt_tokens,completion_tokens,total_tokens,idempotency_key)
+      VALUES ($1,$2,'w4-ai-usage-user','op-w4-16','llm','fixture-provider','fixture-model',12,8,20,'op-w4-16')
+      ON CONFLICT (tenant_id,idempotency_key) DO NOTHING`;
+    await pool.query(insert, [id, tenantId]);
+    await pool.query(insert, [id, tenantId]);
+    const count = await pool.query("SELECT count(*)::int AS n FROM saas_ai_provider_usage WHERE tenant_id=$1 AND idempotency_key='op-w4-16'", [tenantId]);
+    expect(count.rows[0].n).toBe(1);
+    await expect(pool.query("UPDATE saas_ai_provider_usage SET total_tokens=21 WHERE id=$1", [id])).rejects.toMatchObject({ code: "55000" });
   });
 });
