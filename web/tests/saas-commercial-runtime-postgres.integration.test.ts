@@ -131,6 +131,12 @@ describe.skipIf(!enabled)("W-4.9 plan catalog and subscription runtime — live 
     });
     expect(assigned.status).toBe("pending_activation");
     expect(assigned.replayed).toBe(false);
+    await expect(pool.query(
+      `INSERT INTO saas_tenant_subscriptions
+         (id, tenant_id, plan_version_id, status, period_start, period_end, idempotency_key, created_by)
+       VALUES ($1, $2, $3, 'active', $4, $5, $6, $7)`,
+      [randomUUID(), tenantId, draft.planVersionId, periodStart, periodEnd, "direct-active-" + randomUUID(), operatorId]
+    )).rejects.toMatchObject({ code: "55000" });
 
     const deniedPending = await evaluateEntitlement({ tenantId, key: "ai.period_tokens", used: 0, now: new Date() });
     expect(deniedPending).toMatchObject({ allowed: false, code: "subscription_inactive" });
@@ -141,6 +147,15 @@ describe.skipIf(!enabled)("W-4.9 plan catalog and subscription runtime — live 
       approvedAt: new Date(Date.now() - 1000).toISOString()
     };
     await activateSubscription({ actorUserId: operatorId, subscriptionId: assigned.subscriptionId, approval });
+    const approvalEvidence = await pool.query(
+      "SELECT activation_approval_ref, activation_approved_by, activation_approved_at FROM saas_tenant_subscriptions WHERE id = $1",
+      [assigned.subscriptionId]
+    );
+    expect(approvalEvidence.rows[0]).toMatchObject({
+      activation_approval_ref: approval.reference,
+      activation_approved_by: ownerId
+    });
+    expect(approvalEvidence.rows[0].activation_approved_at).toBeInstanceOf(Date);
     const replay = await assignSubscription({
       actorUserId: operatorId,
       tenantId,
