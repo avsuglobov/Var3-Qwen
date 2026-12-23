@@ -107,6 +107,11 @@ jobs:
         env:
           TXCORE_TEST_ADMIN_URL: postgresql://postgres:postgres@localhost:5432/aiws
         run: npx vitest run tests/tenant-lifecycle-postgres.integration.test.ts --reporter=verbose
+      - name: Execute W-4.11..W-4.13 schema acceptance on disposable PostgreSQL (before commercial fixtures)
+        working-directory: web
+        env:
+          TXCORE_TEST_ADMIN_URL: postgresql://postgres:postgres@localhost:5432/aiws
+        run: npx vitest run tests/saas-foundation-postgres.integration.test.ts --reporter=verbose
       - name: Execute W-4.9 plan catalog and subscription runtime acceptance
         working-directory: web
         env:
@@ -115,11 +120,6 @@ jobs:
       - name: Execute W-4.11..W-4.14 quota, AI credit, RBAC and route-gate contracts
         working-directory: web
         run: npx vitest run tests/saas-foundation-contracts.test.ts --reporter=verbose
-      - name: Execute W-4.11..W-4.13 schema acceptance on disposable PostgreSQL
-        working-directory: web
-        env:
-          TXCORE_TEST_ADMIN_URL: postgresql://postgres:postgres@localhost:5432/aiws
-        run: npx vitest run tests/saas-foundation-postgres.integration.test.ts --reporter=verbose
       - name: Execute TAC, TX-1/TX-2, RLS and W-3 identity bridge tests as app_login
         working-directory: web
         env:
