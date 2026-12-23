@@ -30,6 +30,28 @@ async function bootstrapAdmin(setupCode, pin) {
   return r.headers.get("set-cookie")?.split(";")[0] ?? "";
 }
 
+async function resetAuditPostgres() {
+  if (process.env.AIWS_DB_DRIVER !== "postgres" || !process.env.DATABASE_URL) return;
+  const { Pool } = require("pg");
+  const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+  try {
+    const tables = await pool.query(
+      "SELECT to_regclass('public.workspaces') AS workspaces, to_regclass('public.saas_tenants') AS tenants"
+    );
+    if (!tables.rows[0]?.workspaces || !tables.rows[0]?.tenants) return;
+    await pool.query(
+      `TRUNCATE TABLE
+         workspaces,
+         saas_tenants,
+         saas_platform_operator_grants,
+         saas_control_plane_audit
+       CASCADE`
+    );
+  } finally {
+    await pool.end();
+  }
+}
+
 /**
  * Provision a disposable Tenant fixture for the UI audit.
  * Bootstrap intentionally creates a session without an active Workspace; the
@@ -40,23 +62,26 @@ async function provisionAuditTenant(cookie) {
     throw new Error("UI audit requires its isolated PostgreSQL service (AIWS_DB_DRIVER=postgres)");
   }
 
-  // secrets.json is encrypted at rest; discover the bootstrap-created Workspace through
-  // the authenticated session API instead of parsing the encrypted file in this script.
-  const discovery = await fetch(BASE + "/api/workspaces", { headers: { cookie } });
-  if (!discovery.ok) {
-    throw new Error("workspace discovery → " + discovery.status + " " + (await discovery.text()).slice(0, 160));
-  }
-  const workspaceList = await discovery.json();
-  if (!Array.isArray(workspaceList.workspaces) || workspaceList.workspaces.length !== 1) {
-    throw new Error("UI audit bootstrap must create exactly one admin Workspace");
-  }
-  const workspaceId = String(workspaceList.workspaces[0].id);
-
+  // The workspace discovery API is tenant-bounded and intentionally returns no Workspace
+  // until this bootstrap fixture has approved a Tenant mapping. Discover the bootstrap
+  // Workspace from the isolated audit database, before that mapping is created.
   const { Pool } = require("pg");
   const pool = new Pool({ connectionString: process.env.DATABASE_URL });
   const tenantId = randomUUID();
   let userId;
+  let workspaceId;
   try {
+    const adminMemberships = await pool.query(
+      `SELECT wm.workspace_id, wm.user_id
+         FROM workspace_members wm
+         JOIN workspaces w ON w.id = wm.workspace_id
+        WHERE wm.role = 'admin'`
+    );
+    if (adminMemberships.rows.length !== 1) {
+      throw new Error("UI audit bootstrap must create exactly one admin Workspace");
+    }
+    workspaceId = String(adminMemberships.rows[0].workspace_id);
+
     const memberships = await pool.query(
       "SELECT user_id, role FROM workspace_members WHERE workspace_id = $1",
       [workspaceId]
@@ -83,6 +108,17 @@ async function provisionAuditTenant(cookie) {
         `INSERT INTO saas_tenant_memberships (tenant_id, user_id, role, status)
          VALUES ($1, $2, 'tenant_admin', 'active')`,
         [tenantId, userId]
+      );
+      // Global account management is a platform-operator operation. The audit fixture
+      // needs an independent operator grant to seed manager/viewer accounts after its
+      // disposable Tenant mapping is established.
+      await client.query(
+        `INSERT INTO saas_platform_operator_grants (user_id, status, granted_by)
+         VALUES ($1, 'active', $1)
+         ON CONFLICT (user_id) DO UPDATE
+           SET status = 'active', granted_by = EXCLUDED.granted_by,
+               revoked_by = NULL, revoked_at = NULL`,
+        [userId]
       );
       await client.query(
         `INSERT INTO saas_control_plane_audit
@@ -154,6 +190,7 @@ async function adminSession(page) {
 }
 
 async function prepareEnvA({ users = true, demo = true } = {}) {
+  await resetAuditPostgres();
   swapData(null);
   await startServer();
   const cookie = await bootstrapAdmin();
