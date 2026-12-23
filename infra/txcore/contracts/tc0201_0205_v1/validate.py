@@ -152,6 +152,8 @@ def _json_reviews(folder: Path) -> list[dict]:
         if is_default and row["review_status"] == "APPROVED":
             _fail(f"{label}: default-workspace relationship cannot be approved")
         if row["review_status"] == "APPROVED":
+            if not row["evidence_refs"]:
+                _fail(f"{label}: APPROVED item requires at least one evidence reference")
             if not all(isinstance(row.get(k), str) and row[k].strip() for k in ("reviewer", "approval_ref", "reviewed_at")):
                 _fail(f"{label}: APPROVED item requires reviewer, approval_ref and reviewed_at")
             try:
