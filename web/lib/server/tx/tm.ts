@@ -182,6 +182,12 @@ export async function executeCommand<P, R>(pool: TxPool, spec: CommandSpec<P, R>
       client,
       operationId,
       audit: async (event) => {
+        if (event.entityId !== undefined && !UUID_RE.test(event.entityId)) {
+          throw new Error("Audit entityId must be a UUID for app.audit_events.entity_id");
+        }
+        if (!event.action || event.action.length > 128) {
+          throw new Error("Audit action must contain 1..128 characters");
+        }
         await client.query(
           `INSERT INTO app.audit_events
              (tenant_id, workspace_id, actor_type, actor_id, action, entity_type, entity_id, payload)
