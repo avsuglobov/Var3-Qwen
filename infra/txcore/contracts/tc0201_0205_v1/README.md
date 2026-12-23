@@ -42,11 +42,11 @@ Missing status is invalid. No automatic transition to APPROVED is permitted.
 
 ## 4. Generation fencing
 
-- Every Tenant row carries a non-negative integer `generation_epoch`.
+- The package manifest carries a non-negative integer `platform_generation_epoch`. Every Tenant row carries a non-negative integer `generation_epoch`.
 - Every Workspace row carries a non-negative integer `generation_epoch`.
 - Membership rows carry the `scope_generation_epoch` observed when the grant is approved.
 - A membership is valid only when its scope epoch exactly matches the current Tenant or Workspace epoch.
-- Platform memberships use `scope_generation_epoch=0`; platform generation is controlled by the platform control plane and is not inferred from Tenant/Workspace epochs.
+- Platform memberships use the `platform_generation_epoch` in the package manifest; it is controlled by the platform control plane and is never inferred from Tenant/Workspace epochs.
 - Epochs are monotonic fencing values, not timestamps. Never derive them from source modification dates or reset them to make stale grants valid.
 
 ## 5. Membership role namespaces
