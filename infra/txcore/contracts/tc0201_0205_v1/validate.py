@@ -13,7 +13,6 @@ import re
 import sys
 from datetime import datetime
 from pathlib import Path
-from uuid import UUID
 
 ROOT = Path(__file__).resolve().parent
 SCHEMA_DIR = ROOT / "schemas"
@@ -37,6 +36,8 @@ APPROVAL_FIELDS = ("evidence_ref", "approved_by", "approval_ref")
 def _is_default_reference(value: str) -> bool:
     normalized = re.sub(r"[\\s_]+", "-", value.strip().casefold())
     return normalized in DEFAULT_IDS
+
+
 UUID_RE = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$")
 
 
