@@ -247,3 +247,14 @@ GitHub Actions evidence for this exact HEAD:
 Runbook: [COMMERCIAL_OWNER_APPROVAL_POST_DEPLOY_RUNBOOK.md](./COMMERCIAL_OWNER_APPROVAL_POST_DEPLOY_RUNBOOK.md).
 
 **Scope remains restricted:** no owner approval record was issued against a real database; no plan values seeded/published; no payment provider, checkout, webhook, charge or refund enabled; no staging/production migration, credential, deployment or cutover. PR #127 remains Draft and unmerged.
+
+ 
+## W-4.11–W-4.14 — implementation block (2026-12-23)
+
+- Synced owner decisions 25–28 from `main` into this working branch before implementation; the approved source documents are now present alongside 06, 13 and 16.
+- W-4.11: added Tenant quota transaction helper, strict fail-closed evaluation and integration registry schema. It counts from Tenant-scoped sources and requires a current active subscription plus published-plan owner evidence. No quota numbers were invented. Route-wide enforcement is not complete.
+- W-4.12: added AI credit lot/ledger/reservation/user-limit schema and pure policy contract for expiry order, admission, settlement and warnings. Provider-specific credit conversion and runtime stopping/settlement are not enabled because cost conversion, rounding and detailed stop semantics remain unresolved.
+- W-4.13: added RBAC/ABAC schema and explicit permission/scope evaluator. No role assignments or permission grants are seeded; W-3 guards remain authoritative.
+- W-4.14: added fail-closed route-integration gate. No SaaS business route was wired to TM because approved mappings, target rows, deployment TAC and environment migration authorization are still absent.
+- Tests added for quota arithmetic, AI credit rules, permission/scope evaluation, route gate, and PostgreSQL schema/immutability on disposable CI.
+- This block does not publish tariffs, seed commercial values, activate payments, issue AI credits, or authorize staging/production operations.

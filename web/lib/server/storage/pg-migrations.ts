@@ -547,6 +547,300 @@ export async function migratePostgres(pool: Pool): Promise<void> {
       BEFORE INSERT OR UPDATE OR DELETE ON saas_tenant_subscriptions
       FOR EACH ROW EXECUTE FUNCTION saas_guard_subscription_mutation();
 
+
+    -- W-4.11: quota and integration inventory foundation. No numeric overrides are seeded.
+    CREATE TABLE IF NOT EXISTS saas_tenant_integrations (
+      id UUID PRIMARY KEY,
+      tenant_id UUID NOT NULL REFERENCES saas_tenants(id) ON DELETE RESTRICT,
+      workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE RESTRICT,
+      integration_key TEXT NOT NULL CHECK (length(btrim(integration_key)) BETWEEN 1 AND 120),
+      status TEXT NOT NULL CHECK (status IN ('pending', 'active', 'suspended', 'revoked')),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      UNIQUE (tenant_id, integration_key),
+      UNIQUE (workspace_id, integration_key)
+    );
+    CREATE INDEX IF NOT EXISTS saas_tenant_integrations_usage_idx
+      ON saas_tenant_integrations (tenant_id, status);
+
+    -- W-4.12: AI credit lots, append-only ledger, reservations and per-user limits.
+    -- Credits are accounting units. No cost-to-credit conversion or paid package is defined here.
+    CREATE TABLE IF NOT EXISTS saas_ai_credit_lots (
+      id UUID PRIMARY KEY,
+      tenant_id UUID NOT NULL REFERENCES saas_tenants(id) ON DELETE RESTRICT,
+      lot_kind TEXT NOT NULL CHECK (lot_kind IN ('plan_period', 'purchased', 'correction')),
+      issued_credits BIGINT NOT NULL CHECK (issued_credits > 0),
+      expires_at TIMESTAMPTZ,
+      source_ref TEXT NOT NULL CHECK (length(btrim(source_ref)) BETWEEN 1 AND 240),
+      created_by TEXT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      UNIQUE (tenant_id, source_ref),
+      CHECK ((lot_kind = 'purchased' AND expires_at IS NULL) OR (lot_kind <> 'purchased' AND expires_at IS NOT NULL))
+    );
+    CREATE INDEX IF NOT EXISTS saas_ai_credit_lots_spend_order_idx
+      ON saas_ai_credit_lots (tenant_id, expires_at ASC NULLS LAST, created_at ASC);
+
+    CREATE TABLE IF NOT EXISTS saas_ai_usage_reservations (
+      id UUID PRIMARY KEY,
+      tenant_id UUID NOT NULL REFERENCES saas_tenants(id) ON DELETE RESTRICT,
+      user_id TEXT NOT NULL,
+      category TEXT NOT NULL CHECK (category ~ '^[a-z][a-z0-9_.-]{1,79}
+      key    TEXT PRIMARY KEY,
+      value  TEXT NOT NULL
+    );
+    `);
+
+    // Выполняется на том же соединении и в той же транзакции, что и DDL.
+    await ensureWorkspaceRow(client, "default");
+    await client.query(
+      "INSERT INTO pg_schema_meta (key, value) VALUES ('version', $1) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+      [String(PG_SCHEMA_VERSION)]
+    );
+    await client.query("COMMIT");
+    transactionStarted = false;
+  } catch (error) {
+    if (transactionStarted) {
+      try {
+        await client.query("ROLLBACK");
+      } catch {
+        // Сохраняем исходную ошибку миграции; соединение всё равно будет освобождено.
+      }
+    }
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+),
+      operation_id TEXT NOT NULL CHECK (length(btrim(operation_id)) BETWEEN 1 AND 160),
+      estimated_credits BIGINT CHECK (estimated_credits IS NULL OR estimated_credits >= 0),
+      actual_credits BIGINT CHECK (actual_credits IS NULL OR actual_credits >= 0),
+      status TEXT NOT NULL CHECK (status IN ('reserved', 'settled', 'released', 'expired')),
+      expires_at TIMESTAMPTZ NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      settled_at TIMESTAMPTZ,
+      UNIQUE (tenant_id, operation_id),
+      CHECK ((status = 'settled' AND actual_credits IS NOT NULL AND settled_at IS NOT NULL)
+          OR (status <> 'settled' AND actual_credits IS NULL AND settled_at IS NULL))
+    );
+    CREATE INDEX IF NOT EXISTS saas_ai_usage_reservations_active_idx
+      ON saas_ai_usage_reservations (tenant_id, user_id, category, status, expires_at);
+
+    CREATE TABLE IF NOT EXISTS saas_ai_credit_ledger (
+      id UUID PRIMARY KEY,
+      tenant_id UUID NOT NULL REFERENCES saas_tenants(id) ON DELETE RESTRICT,
+      lot_id UUID REFERENCES saas_ai_credit_lots(id) ON DELETE RESTRICT,
+      reservation_id UUID REFERENCES saas_ai_usage_reservations(id) ON DELETE RESTRICT,
+      user_id TEXT,
+      category TEXT,
+      operation_id TEXT NOT NULL CHECK (length(btrim(operation_id)) BETWEEN 1 AND 160),
+      entry_type TEXT NOT NULL CHECK (entry_type IN ('grant', 'consume', 'release', 'expiry', 'correction', 'in_flight_overage')),
+      delta_credits BIGINT NOT NULL CHECK (delta_credits <> 0),
+      idempotency_key TEXT NOT NULL CHECK (length(btrim(idempotency_key)) BETWEEN 1 AND 160),
+      metadata JSONB NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(metadata) = 'object'),
+      occurred_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      UNIQUE (tenant_id, idempotency_key)
+    );
+    CREATE INDEX IF NOT EXISTS saas_ai_credit_ledger_tenant_time_idx
+      ON saas_ai_credit_ledger (tenant_id, occurred_at DESC);
+    CREATE INDEX IF NOT EXISTS saas_ai_credit_ledger_user_period_idx
+      ON saas_ai_credit_ledger (tenant_id, user_id, category, occurred_at DESC);
+
+    CREATE TABLE IF NOT EXISTS saas_ai_user_limits (
+      tenant_id UUID NOT NULL REFERENCES saas_tenants(id) ON DELETE RESTRICT,
+      user_id TEXT NOT NULL,
+      category TEXT NOT NULL DEFAULT '*' CHECK (category = '*' OR category ~ '^[a-z][a-z0-9_.-]{1,79}
+      key    TEXT PRIMARY KEY,
+      value  TEXT NOT NULL
+    );
+    `);
+
+    // Выполняется на том же соединении и в той же транзакции, что и DDL.
+    await ensureWorkspaceRow(client, "default");
+    await client.query(
+      "INSERT INTO pg_schema_meta (key, value) VALUES ('version', $1) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+      [String(PG_SCHEMA_VERSION)]
+    );
+    await client.query("COMMIT");
+    transactionStarted = false;
+  } catch (error) {
+    if (transactionStarted) {
+      try {
+        await client.query("ROLLBACK");
+      } catch {
+        // Сохраняем исходную ошибку миграции; соединение всё равно будет освобождено.
+      }
+    }
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+),
+      period_key TEXT NOT NULL CHECK (length(btrim(period_key)) BETWEEN 1 AND 80),
+      max_credits BIGINT NOT NULL CHECK (max_credits >= 0),
+      delegated_by TEXT NOT NULL,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      PRIMARY KEY (tenant_id, user_id, category, period_key)
+    );
+
+    CREATE OR REPLACE FUNCTION saas_guard_ai_credit_ledger_append_only()
+    RETURNS trigger LANGUAGE plpgsql AS $w4_ai_ledger_guard$
+    BEGIN
+      RAISE EXCEPTION 'AI credit ledger is append-only' USING ERRCODE = '55000';
+    END;
+    $w4_ai_ledger_guard$;
+    DROP TRIGGER IF EXISTS saas_ai_credit_ledger_append_only ON saas_ai_credit_ledger;
+    CREATE TRIGGER saas_ai_credit_ledger_append_only
+      BEFORE UPDATE OR DELETE ON saas_ai_credit_ledger
+      FOR EACH ROW EXECUTE FUNCTION saas_guard_ai_credit_ledger_append_only();
+
+    CREATE OR REPLACE FUNCTION saas_guard_ai_credit_lot_immutable()
+    RETURNS trigger LANGUAGE plpgsql AS $w4_ai_lot_guard$
+    BEGIN
+      RAISE EXCEPTION 'AI credit lot issuance is immutable' USING ERRCODE = '55000';
+    END;
+    $w4_ai_lot_guard$;
+    DROP TRIGGER IF EXISTS saas_ai_credit_lot_immutable ON saas_ai_credit_lots;
+    CREATE TRIGGER saas_ai_credit_lot_immutable
+      BEFORE UPDATE OR DELETE ON saas_ai_credit_lots
+      FOR EACH ROW EXECUTE FUNCTION saas_guard_ai_credit_lot_immutable();
+
+    CREATE OR REPLACE FUNCTION saas_guard_ai_reservation_transition()
+    RETURNS trigger LANGUAGE plpgsql AS $w4_ai_reservation_guard$
+    BEGIN
+      IF TG_OP = 'DELETE' THEN
+        RAISE EXCEPTION 'AI usage reservations are retained' USING ERRCODE = '55000';
+      END IF;
+      IF ROW(NEW.id, NEW.tenant_id, NEW.user_id, NEW.category, NEW.operation_id, NEW.estimated_credits, NEW.expires_at, NEW.created_at)
+         IS DISTINCT FROM
+         ROW(OLD.id, OLD.tenant_id, OLD.user_id, OLD.category, OLD.operation_id, OLD.estimated_credits, OLD.expires_at, OLD.created_at)
+      THEN
+        RAISE EXCEPTION 'AI usage reservation identity is immutable' USING ERRCODE = '55000';
+      END IF;
+      IF OLD.status <> 'reserved' OR NEW.status NOT IN ('settled', 'released', 'expired') THEN
+        RAISE EXCEPTION 'invalid AI usage reservation transition' USING ERRCODE = '55000';
+      END IF;
+      RETURN NEW;
+    END;
+    $w4_ai_reservation_guard$;
+    DROP TRIGGER IF EXISTS saas_ai_usage_reservation_guard ON saas_ai_usage_reservations;
+    CREATE TRIGGER saas_ai_usage_reservation_guard
+      BEFORE UPDATE OR DELETE ON saas_ai_usage_reservations
+      FOR EACH ROW EXECUTE FUNCTION saas_guard_ai_reservation_transition();
+
+    -- W-4.13: RBAC/ABAC foundation. No role grants or user assignments are seeded.
+    CREATE TABLE IF NOT EXISTS saas_permissions (
+      code TEXT PRIMARY KEY CHECK (code ~ '^[a-z][a-z0-9_.-]{1,119}
+      key    TEXT PRIMARY KEY,
+      value  TEXT NOT NULL
+    );
+    `);
+
+    // Выполняется на том же соединении и в той же транзакции, что и DDL.
+    await ensureWorkspaceRow(client, "default");
+    await client.query(
+      "INSERT INTO pg_schema_meta (key, value) VALUES ('version', $1) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+      [String(PG_SCHEMA_VERSION)]
+    );
+    await client.query("COMMIT");
+    transactionStarted = false;
+  } catch (error) {
+    if (transactionStarted) {
+      try {
+        await client.query("ROLLBACK");
+      } catch {
+        // Сохраняем исходную ошибку миграции; соединение всё равно будет освобождено.
+      }
+    }
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+),
+      description TEXT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+    INSERT INTO saas_permissions (code, description) VALUES
+      ('view', 'View permitted organization records'),
+      ('create', 'Create organization records'),
+      ('update', 'Update permitted organization records'),
+      ('delete', 'Delete permitted organization records'),
+      ('export', 'Export organization data'),
+      ('import', 'Import organization data'),
+      ('reassign', 'Reassign organization records'),
+      ('manage_crm', 'Manage CRM configuration and processes'),
+      ('manage_members', 'Manage organization members and roles'),
+      ('manage_billing', 'Manage commercial settings and subscription'),
+      ('manage_quotas', 'Manage organization resource quotas'),
+      ('manage_ai_limits', 'Manage delegated personal AI limits')
+    ON CONFLICT (code) DO NOTHING;
+
+    CREATE TABLE IF NOT EXISTS saas_tenant_roles (
+      id UUID PRIMARY KEY,
+      tenant_id UUID NOT NULL REFERENCES saas_tenants(id) ON DELETE RESTRICT,
+      role_code TEXT NOT NULL CHECK (role_code ~ '^[a-z][a-z0-9_-]{1,63}
+      key    TEXT PRIMARY KEY,
+      value  TEXT NOT NULL
+    );
+    `);
+
+    // Выполняется на том же соединении и в той же транзакции, что и DDL.
+    await ensureWorkspaceRow(client, "default");
+    await client.query(
+      "INSERT INTO pg_schema_meta (key, value) VALUES ('version', $1) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+      [String(PG_SCHEMA_VERSION)]
+    );
+    await client.query("COMMIT");
+    transactionStarted = false;
+  } catch (error) {
+    if (transactionStarted) {
+      try {
+        await client.query("ROLLBACK");
+      } catch {
+        // Сохраняем исходную ошибку миграции; соединение всё равно будет освобождено.
+      }
+    }
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+),
+      display_name TEXT NOT NULL CHECK (length(btrim(display_name)) BETWEEN 1 AND 120),
+      system_role BOOLEAN NOT NULL DEFAULT FALSE,
+      created_by TEXT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      UNIQUE (tenant_id, role_code),
+      UNIQUE (tenant_id, id)
+    );
+    CREATE TABLE IF NOT EXISTS saas_tenant_role_permissions (
+      tenant_id UUID NOT NULL,
+      role_id UUID NOT NULL,
+      permission_code TEXT NOT NULL REFERENCES saas_permissions(code) ON DELETE RESTRICT,
+      PRIMARY KEY (tenant_id, role_id, permission_code),
+      FOREIGN KEY (tenant_id, role_id) REFERENCES saas_tenant_roles(tenant_id, id) ON DELETE RESTRICT
+    );
+    CREATE TABLE IF NOT EXISTS saas_tenant_role_assignments (
+      id UUID PRIMARY KEY,
+      tenant_id UUID NOT NULL,
+      user_id TEXT NOT NULL,
+      role_id UUID NOT NULL,
+      scope_type TEXT NOT NULL CHECK (scope_type IN ('own', 'team', 'org')),
+      team_id TEXT,
+      assigned_by TEXT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      revoked_at TIMESTAMPTZ,
+      FOREIGN KEY (tenant_id, role_id) REFERENCES saas_tenant_roles(tenant_id, id) ON DELETE RESTRICT,
+      CHECK ((scope_type = 'team' AND team_id IS NOT NULL) OR (scope_type <> 'team' AND team_id IS NULL))
+    );
+    CREATE INDEX IF NOT EXISTS saas_tenant_role_assignments_user_idx
+      ON saas_tenant_role_assignments (tenant_id, user_id) WHERE revoked_at IS NULL;
+    CREATE UNIQUE INDEX IF NOT EXISTS saas_tenant_role_assignments_active_unique_idx
+      ON saas_tenant_role_assignments (tenant_id, user_id, role_id, scope_type, COALESCE(team_id, ''))
+      WHERE revoked_at IS NULL;
+
     CREATE TABLE IF NOT EXISTS pg_schema_meta (
       key    TEXT PRIMARY KEY,
       value  TEXT NOT NULL
