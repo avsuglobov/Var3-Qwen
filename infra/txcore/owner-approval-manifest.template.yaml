@@ -1,6 +1,13 @@
-# TEMPLATE ONLY. Contains no approved mapping and authorizes no execution.
-manifest_version: "1.0.0-template"
-package_contract: "UNDECIDED — see W4_TC0201_0205_SPEC_RECONCILIATION.md"
+# TEMPLATE. Product Owner selected canonical contract Option C; this does not approve any source mapping or authorize execution.
+manifest_version: "1.1.0-template"
+package_contract: "aiws.tc-data-package@1.0.0"
+package_contract_decision:
+  status: "OWNER_DECIDED"
+  selected_option: "C"
+  approved_by: "Product Owner instruction"
+  approved_at: "2026-12-23"
+  decision_ref: "conversation decision; canonical specification at infra/txcore/contracts/tc0201_0205_v1/README.md"
+
 target_branch: "saas/w4-product-foundation"
 environment_scope: "TEMPLATE_ONLY_NO_ENV_EXECUTION"
 
@@ -13,12 +20,6 @@ governance_rules:
   shared_environment_execution_authorized: false
 
 owner_decisions:
-  canonical_tc0201_0205_contract:
-    status: "PENDING_OWNER_DECISION"
-    selected_option: null
-    approved_by: null
-    approved_at: null
-    decision_ref: null
   w3_to_tc_identity_bridge:
     status: "PENDING_OWNER_APPROVAL"
     approved_by: null
