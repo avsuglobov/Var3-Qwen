@@ -13,6 +13,7 @@ describe.skipIf(!enabled)("W-4.9 plan catalog and subscription runtime — live 
   let pool: Pool;
   let dataDir = "";
   let createDraft: typeof import("@/lib/server/saas/commercial-runtime").createPlanDraft;
+  let listPublishedPlans: typeof import("@/lib/server/saas/commercial-runtime").listPublishedPlanVersions;
   let updateDraft: typeof import("@/lib/server/saas/commercial-runtime").updatePlanDraft;
   let publishPlan: typeof import("@/lib/server/saas/commercial-runtime").publishPlanVersion;
   let createVersionDraft: typeof import("@/lib/server/saas/commercial-runtime").createPlanVersionDraft;
@@ -31,6 +32,7 @@ describe.skipIf(!enabled)("W-4.9 plan catalog and subscription runtime — live 
     process.env.AIWS_DATA_DIR = dataDir;
     const runtime = await import("@/lib/server/saas/commercial-runtime");
     createDraft = runtime.createPlanDraft;
+    listPublishedPlans = runtime.listPublishedPlanVersions;
     updateDraft = runtime.updatePlanDraft;
     publishPlan = runtime.publishPlanVersion;
     createVersionDraft = runtime.createPlanVersionDraft;
@@ -60,6 +62,7 @@ describe.skipIf(!enabled)("W-4.9 plan catalog and subscription runtime — live 
     );
     const emptyCatalog = await pool.query("SELECT count(*)::int AS count FROM saas_plan_catalog");
     expect(emptyCatalog.rows[0].count).toBe(0);
+    await expect(listPublishedPlans()).resolves.toEqual([]);
 
     const draft = await createDraft({ actorUserId: operatorId, code: "w49-test-" + randomUUID().slice(0, 8), name: "Synthetic Test Plan" });
     await expect(pool.query(
@@ -112,6 +115,16 @@ describe.skipIf(!enabled)("W-4.9 plan catalog and subscription runtime — live 
       [draft.planVersionId]
     );
     expect(published.rows).toEqual([{ status: "published", currency: "USD", amount_minor: "0", owner_approval_ref: "owner-approval-1" }]);
+    const publishedCatalog = await listPublishedPlans();
+    expect(publishedCatalog).toHaveLength(1);
+    expect(publishedCatalog[0]).toMatchObject({
+      planId: draft.planId,
+      planVersionId: draft.planVersionId,
+      version: 1,
+      currency: "USD",
+      amountMinor: 0,
+      billingInterval: "month"
+    });
 
     await expect(pool.query(
       "UPDATE saas_plan_versions SET entitlements = '{}'::jsonb WHERE id = $1",
@@ -215,6 +228,7 @@ describe.skipIf(!enabled)("W-4.9 plan catalog and subscription runtime — live 
       planVersionId: draft.planVersionId,
       reasonReference: "test-retirement-after-cancellation"
     });
+    await expect(listPublishedPlans()).resolves.toEqual([]);
     const deniedCancelled = await evaluateEntitlement({ tenantId, key: "ai.period_tokens", used: 0, now: new Date() });
     expect(deniedCancelled).toMatchObject({ allowed: false, code: "subscription_inactive" });
 
