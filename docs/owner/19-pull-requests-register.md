@@ -189,3 +189,21 @@ tags: [var3-qwen, github, pull-requests]
 
 
 **Граница актуальности compare:** текущие таблицы сравнения измерены относительно `main@d15d4d1` до owner-doc refresh commit `264af713`; после этого main получил один owner-docs commit, поэтому current behind для общих ancestor на +1 выше, ahead не меняется. Статусы PR и HEAD проверены отдельно.
+
+## Актуализация реестра — 2026-12-23
+
+**Текущий main:** `d2580c7e8571705529320790cddd51af0bb97d23`. **История PR:** до #128 включительно; 114 merged, 1 open, 13 closed-unmerged.
+
+| PR | Ветка | Текущее состояние | Результат |
+|---|---|---|---|
+| [#128](https://github.com/avsuglobov/Var3-Qwen/pull/128) | `audit/block-a-independent-security-audit-publication` | Merged | Docs-only Block A audit package, merge `6ed339438deeb512b1c935c3a16f3c8db1fabc52` |
+| [#127](https://github.com/avsuglobov/Var3-Qwen/pull/127) | `saas/w4-product-foundation` | **Open / Draft** | Единственный открытый PR; HEAD `51502aac2ab541d8d9f42b04ea1a25584f87d319`; 267 ahead / 85 behind; checks queued |
+| [#126](https://github.com/avsuglobov/Var3-Qwen/pull/126) | `dependabot/npm_and_yarn/multi-a003bfd5f7` | Merged | parse5/jsdom dependency update; merge `60ac90792c9ff71dc6c9d874ff1d1b2a7b57dbc4` |
+| [#125](https://github.com/avsuglobov/Var3-Qwen/pull/125) | `audit/comprehensive-runtime-verification-2026-12-22` | Merged | Docs-only run-001 publication; merge `4bc84e92f4c72a056a9b78c0041b4544a31e956a` |
+| [#124](https://github.com/avsuglobov/Var3-Qwen/pull/124) | `ui/mobile-touch-polish` | Merged | UI mobile touch/text wrapping + audit tooling; merge `a16b573fa54942d387df4723622cce32c74b9a39` |
+| [#123](https://github.com/avsuglobov/Var3-Qwen/pull/123) | `saas/w3-1-tenant-control-plane` | **Merged** | W-3.1 Tenant Control Plane; merge `f3fb58b90bc5a513e9cfc896a6511fcfeb835f51` |
+| [#122](https://github.com/avsuglobov/Var3-Qwen/pull/122) | `saas/product-foundation` | Closed / unmerged | Не считать принятым |
+| [#120](https://github.com/avsuglobov/Var3-Qwen/pull/120) | `fix/ui-audit-harness-2026-12-21` | Closed / unmerged | Не считать принятым |
+| [#119](https://github.com/avsuglobov/Var3-Qwen/pull/119) | `integration/ui-fw-2026-12-20` | Closed / unmerged | Не считать принятым |
+
+Историческая таблица выше сохраняет ранние PR. Состояния #123–#128 в этой актуализации имеют приоритет над snapshot 2026-12-22.
