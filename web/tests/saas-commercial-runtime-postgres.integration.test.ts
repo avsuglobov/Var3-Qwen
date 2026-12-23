@@ -148,11 +148,12 @@ describe.skipIf(!enabled)("W-4.9 plan catalog and subscription runtime — live 
     };
     await activateSubscription({ actorUserId: operatorId, subscriptionId: assigned.subscriptionId, approval });
     const approvalEvidence = await pool.query(
-      "SELECT activation_approval_ref, activation_approved_by, activation_approved_at FROM saas_tenant_subscriptions WHERE id = $1",
+      "SELECT activation_approval_ref, activation_actor_user_id, activation_approved_by, activation_approved_at FROM saas_tenant_subscriptions WHERE id = $1",
       [assigned.subscriptionId]
     );
     expect(approvalEvidence.rows[0]).toMatchObject({
       activation_approval_ref: approval.reference,
+      activation_actor_user_id: operatorId,
       activation_approved_by: ownerId
     });
     expect(approvalEvidence.rows[0].activation_approved_at).toBeInstanceOf(Date);
