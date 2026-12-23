@@ -186,6 +186,26 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
         tenant_fence_rows: 1,
         workspace_fence_rows: 1
       });
+
+      // The command path uses FOR SHARE, not a plain SELECT. Both must remain
+      // visible under RLS while direct control-plane mutation stays denied.
+      const tenantLock = await client.query(
+        "SELECT tenant_id FROM app.tenant_control WHERE tenant_id=$1 FOR SHARE",
+        [tenantId]
+      );
+      const workspaceLock = await client.query(
+        "SELECT workspace_id FROM app.workspace_control WHERE workspace_id=$1 AND tenant_id=$2 FOR SHARE",
+        [workspaceId, tenantId]
+      );
+      expect(tenantLock.rowCount).toBe(1);
+      expect(workspaceLock.rowCount).toBe(1);
+
+      await client.query("SAVEPOINT control_write_denied");
+      await expect(client.query(
+        "UPDATE app.tenant_control SET generation=generation+1 WHERE tenant_id=$1",
+        [tenantId]
+      )).rejects.toMatchObject({ code: "42501" });
+      await client.query("ROLLBACK TO SAVEPOINT control_write_denied");
       await client.query("COMMIT");
     } catch (error) {
       await client.query("ROLLBACK").catch(() => undefined);
