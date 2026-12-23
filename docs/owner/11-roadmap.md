@@ -106,7 +106,7 @@ PR #125 опубликовал 7 runtime-находок (AUDIT-001…007) в doc
 
 ## Дополнение по CI и Tenant-воротам — 2026-12-22 15:18 UTC
 
-PR #123 на HEAD `b7a5938dce8c5d2c6a2b1ff18b8d4310148bbac8` получил 1 296/1 296 тестов PASS (103 test files), typecheck/lint/check:colors, eval:ai dry-run и production build PASS; security e2e R4/R4b/R5 также PASS. Специализированная W-3.1 live Tenant suite прошла 8/8 на PostgreSQL 16 и 8/8 на PostgreSQL 17. Всего на HEAD 26/27 check-runs success, один UI-аудит skipped. PR остаётся Draft (222 ahead / 35 behind, 170 файлов).
+Исторический branch snapshot PR #123 на HEAD `b7a5938dce8c5d2c6a2b1ff18b8d4310148bbac8`: 1 296/1 296 тестов PASS; ограниченная W-3.1 PG suite 8/8 на PG16/17; на дату проверки PR был Draft. Позднее PR merged; финальный merge HEAD имел 1,306 tests и 11/11 PG16/PG17.
 
 Это снимает прежний статус BLOCKED для данной ограниченной live PG suite, но не закрывает owner-approved OAD-01 mapping, полный request-surface review, атомарный Tenant-scoped Workspace provisioning (POST /api/workspaces пока fail-closed 409), rollback/migration rehearsal и staging/operational acceptance.
 
