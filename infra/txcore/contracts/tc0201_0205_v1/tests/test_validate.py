@@ -190,6 +190,12 @@ class CanonicalPackageV1Tests(unittest.TestCase):
             validator.validate(self.root)
 
     def test_optional_commercial_extension_validates_owner_approved_free_seed(self):
+        manifest = json.loads((self.root / "package.v1.json").read_text())
+        manifest["supplemental_files"] = {
+            "plan_catalog":"saas_plan_catalog.v1.csv",
+            "subscription_seed":"saas_subscription_seed.v1.csv"
+        }
+        (self.root / "package.v1.json").write_text(json.dumps(manifest), encoding="utf-8")
         with (self.root / "saas_plan_catalog.v1.csv").open("w", encoding="utf-8", newline="") as stream:
             writer = csv.writer(stream)
             writer.writerow(["plan_code","plan_name","version","status","entitlements_json","owner_decision_ref"])
