@@ -1217,11 +1217,6 @@ END $$;
 -- ---------------------------------------------------------------------------
 -- 7c. Tenant-scoped tables WITHOUT workspace_id: individual policies.
 -- ---------------------------------------------------------------------------
--- tenant_control: runtime may read the fence for its own active Tenant only.
--- No app-role write policy: lifecycle/fencing state changes remain privileged.
-DROP POLICY IF EXISTS tenant_control_read ON app.tenant_control;
-CREATE POLICY tenant_control_read ON app.tenant_control FOR SELECT TO aiws_app
-  USING (app.fn_actor_is_tenant_member(app.fn_session_actor_id(), tenant_id));
 
 -- tenants: read for members; no runtime writes (control plane).
 DROP POLICY IF EXISTS tenant_workspace_app ON app.tenants;
