@@ -499,8 +499,27 @@ export async function guardSystemApi(req: Request): Promise<Response | null> {
 /** Tenant-facing guard: durable Tenant membership and Workspace role are mandatory. */
 export const guardTenantApi = guardApi;
 
-/** Platform control-plane guard: requires an independent active operator grant. */
-export const guardPlatformOperatorApi = guardSystemApi;
+/**
+ * Strict Platform control-plane guard. Unlike the legacy system-workspace guard,
+ * this never accepts open/demo mode and never relies on a Workspace/global role.
+ * The active operator grant is independently resolved from the durable control plane.
+ */
+export async function guardPlatformOperatorApi(req: Request): Promise<Response | null> {
+  if (readAuthBlock() === null) {
+    return Response.json({ code: "platform_authorization_unconfigured" }, { status: 503 });
+  }
+  const ctx = sessionContextOf(req);
+  if (!ctx || ctx.user.id === "pending-pin") return unauthorized();
+  try {
+    const { hasRuntimePlatformOperatorGrant } = await import("@/lib/server/tenant-context-store");
+    if (!(await hasRuntimePlatformOperatorGrant(ctx.user.id))) {
+      return Response.json({ code: "platform_operator_required" }, { status: 403 });
+    }
+  } catch {
+    return Response.json({ code: "platform_authorization_unavailable" }, { status: 503 });
+  }
+  return null;
+}
 
 /**
  * Роль сессии запроса (этап 23, для фильтрации событий колокольчика по роли): в открытом
