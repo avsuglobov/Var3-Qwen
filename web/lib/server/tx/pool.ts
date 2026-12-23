@@ -1,5 +1,7 @@
 import { getServerStore } from "@/lib/server/store";
-import type { TxClient, TxPool } from "./tm";
+import type { TxClient, TxPool, CommandSpec } from "./tm";
+import { executeCommand } from "./tm";
+import { assertTransactionContext, type TransactionContext } from "./context";
 
 interface PostgresTxDriver {
   name: string;
@@ -44,4 +46,12 @@ export async function getTransactionPool(): Promise<TxPool> {
   }
 
   return { connect: () => driver.connect!() };
+}
+
+/** Execute a command only with the server-carried context type; request-body identity is never accepted here. */
+export async function executeServerCommand<P, R>(
+  spec: Omit<CommandSpec<P, R>, "context"> & { context: TransactionContext }
+) {
+  assertTransactionContext(spec.context);
+  return executeCommand(await getTransactionPool(), spec);
 }
