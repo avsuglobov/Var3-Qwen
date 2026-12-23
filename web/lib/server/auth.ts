@@ -512,7 +512,7 @@ export async function guardStrictPlatformOperatorApi(req: Request): Promise<Resp
     return Response.json({ code: "platform_authorization_unconfigured" }, { status: 503 });
   }
   const ctx = sessionContextOf(req);
-  if (!ctx || ctx.user.id === "pending-pin") return unauthorized();
+  if (!ctx || ctx.user.id === "pending-pin") return Response.json({ code: "authentication_required" }, { status: 401 });
   try {
     const { hasRuntimePlatformOperatorGrant } = await import("@/lib/server/tenant-context-store");
     if (!(await hasRuntimePlatformOperatorGrant(ctx.user.id))) {
