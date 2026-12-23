@@ -219,7 +219,7 @@ class CanonicalPackageV1Tests(unittest.TestCase):
             "plan_code,plan_name,version,status,entitlements_json,owner_decision_ref\nfree,Free,1,published,{},ref\n",
             encoding="utf-8"
         )
-        with self.assertRaisesRegex(ValueError, "requires both plan catalog and subscription seed"):
+        with self.assertRaisesRegex(ValueError, "must declare and supply both plan catalog and subscription seed files"):
             validator.validate(self.root)
 
     def test_case_insensitive_login_collision_rejected(self):
