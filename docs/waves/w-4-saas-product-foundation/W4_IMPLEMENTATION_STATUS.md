@@ -108,3 +108,28 @@ Implemented on `saas/w4-product-foundation`:
 - The endpoint is not deployed; no staging/production migration or DDL was run.
 - Activation does not create a Workspace, publish a Free plan, create a subscription, enable billing/AI usage, or enable TAC/TM runtime.
 - PR #127 remains Draft and unmerged; `main` is unchanged.
+
+
+## W-4.7 follow-up — Platform Operator test isolation and Post-Deploy grant (2026-12-23)
+
+### PostgreSQL 17 acceptance correction
+- PR acceptance exposed a single PG17-only failure in the lost-COMMIT-acknowledgement recovery scenario: PostgreSQL rejected the TX-2 TAC context as exceeding the DB-side max TTL by a sub-second clock-boundary difference, so execution stopped with SQLSTATE `42501` before reaching COMMIT.
+- TAC expiry calculation now reserves a 5-second clock-skew margin before flooring the epoch expiry. The configured key max TTL is not increased; signature, nonce, RLS, fencing and database-side TTL enforcement remain unchanged.
+- Added a unit test for the expiry helper and the key max-TTL upper bound. Re-run of PG16/PG17 and full CI is pending for the correction HEAD.
+
+### Safe local/test Platform Operator authority
+- The application runtime still checks only the active PostgreSQL row in `saas_platform_operator_grants`; there is no open/demo fallback and no environment flag that grants platform authority.
+- Added explicit in-memory fixtures under `web/tests/helpers` for unit tests. They are test-only, not imported by runtime code, and default to deny when the fixture is empty or a record is revoked.
+- Existing activation service tests continue to use an injected/mocked transactional store; they do not seed the production grant table.
+
+### Production Post-Deploy grant mechanism
+- Added `web/scripts/grant-platform-operator.mjs`, which requires a separate approver and executor, an approval reference, an explicit database identity, and dual production confirmation.
+- The CLI verifies active account identities, refuses an existing grant (including revoked records), and inserts the grant plus `platform_operator.grant` audit event in one transaction. Audit failure rolls back the grant. It does not run DDL or migrations.
+- Added [PLATFORM_OPERATOR_POST_DEPLOY_RUNBOOK.md](PLATFORM_OPERATOR_POST_DEPLOY_RUNBOOK.md) and a mandatory checklist section in root `DEPLOY.md`.
+- Post-Deploy issuance remains NOT EXECUTED and blocked until the production DB is deployed, schema migrations are applied by the approved deployment process, and owner approval/evidence is available.
+
+### Scope and gates
+- No active grant or seed was added to any migration.
+- No production/staging database, credentials, migrations, deployment, or grant operation was touched.
+- No UI code, UI flags, or dev-mode UI mocks were added.
+- PR #127 remains Draft and unmerged; `main` remains untouched.
