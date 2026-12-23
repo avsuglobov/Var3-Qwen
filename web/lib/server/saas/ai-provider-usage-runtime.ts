@@ -7,9 +7,6 @@ export interface AiProviderUsageInput {
   category: string;
   provider: string;
   model: string | null;
-  usageUnit: "tokens" | "characters" | "requests";
-  usageAmount: number;
-  outcome: "confirmed" | "unknown";
   promptTokens: number;
   completionTokens: number;
   totalTokens: number;
@@ -23,6 +20,9 @@ export interface NormalizedAiProviderUsage extends AiProviderUsageInput {
   operationId: string;
   category: string;
   provider: string;
+  usageUnit: "tokens" | "characters" | "requests";
+  usageAmount: number;
+  outcome: "confirmed" | "unknown";
   promptTokens: number;
   completionTokens: number;
   totalTokens: number;
