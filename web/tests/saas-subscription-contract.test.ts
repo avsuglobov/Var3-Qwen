@@ -21,6 +21,9 @@ describe("W-4 plan and subscription lifecycle contracts", () => {
   });
 
   it("allows only documented subscription transitions", () => {
+    expect(() => assertSubscriptionTransition("pending_activation", "active")).not.toThrow();
+    expect(() => assertSubscriptionTransition("pending_activation", "cancelled")).not.toThrow();
+    expect(() => assertSubscriptionTransition("pending_activation", "pending_change")).toThrow();
     expect(() => assertSubscriptionTransition("active", "pending_change")).not.toThrow();
     expect(() => assertSubscriptionTransition("active", "cancelled")).not.toThrow();
     expect(() => assertSubscriptionTransition("pending_change", "active")).not.toThrow();
