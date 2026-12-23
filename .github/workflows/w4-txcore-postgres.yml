@@ -1,0 +1,66 @@
+name: W-4 TC/TX PostgreSQL acceptance (PG16/PG17)
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "infra/txcore/migrations/**"
+      - "infra/txcore/migrate.py"
+      - "web/lib/server/tac/**"
+      - "web/lib/server/tx/**"
+      - "web/lib/server/tenant-context.ts"
+      - "web/lib/server/storage/pg-migrations.ts"
+      - "web/tests/txcore-postgres.integration.test.ts"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  txcore-postgres:
+    name: "TC/TX acceptance — PostgreSQL ${{ matrix.pg }}"
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        pg: [16, 17]
+    services:
+      postgres:
+        image: postgres:${{ matrix.pg }}
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: aiws
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d aiws"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install PostgreSQL migration driver
+        run: python -m pip install "psycopg[binary]"
+      - name: Install web dependencies
+        working-directory: web
+        run: npm ci
+      - name: Apply TC-0101..TC-0108 to the ephemeral cluster
+        env:
+          TX_MIGRATE_DSN: postgresql://postgres:postgres@localhost:5432/aiws
+        run: python infra/txcore/migrate.py
+      - name: Execute TAC, TX-1/TX-2, RLS and W-3 identity bridge tests as app_login
+        working-directory: web
+        env:
+          TXCORE_TEST_ADMIN_URL: postgresql://postgres:postgres@localhost:5432/aiws
+          AIWS_TAC_ENV: test
+        run: npx vitest run tests/txcore-postgres.integration.test.ts --reporter=verbose
