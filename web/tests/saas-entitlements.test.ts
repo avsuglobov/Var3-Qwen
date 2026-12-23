@@ -35,6 +35,10 @@ describe("W-4 fail-closed SaaS entitlement contract", () => {
     })).toMatchObject({ allowed: false, code: "subscription_inactive", limit: 0 });
   });
 
+  it("denies a pending subscription before manual commercial activation", () => {
+    expect(subscriptionIsUsable({ ...subscription, status: "pending_activation" }, plan, now)).toBe(false);
+  });
+
   it("denies draft and expired plan versions", () => {
     expect(subscriptionIsUsable(subscription, { ...plan, status: "draft" }, now)).toBe(false);
     expect(subscriptionIsUsable({ ...subscription, periodEnd: "2026-12-20T00:00:00.000Z" }, plan, now)).toBe(false);
