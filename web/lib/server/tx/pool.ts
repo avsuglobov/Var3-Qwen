@@ -34,11 +34,17 @@ export async function getTransactionPool(): Promise<TxPool> {
       "to_regclass('app.operations') AS operations_table, " +
       "to_regclass('app.operation_receipts') AS receipts_table, " +
       "to_regclass('app.audit_events') AS audit_table, " +
-      "to_regclass('app.transactional_outbox') AS outbox_table"
+      "to_regclass('app.transactional_outbox') AS outbox_table, " +
+      "session_user AS session_user, " +
+      "EXISTS (SELECT 1 FROM pg_roles r WHERE r.rolname = session_user AND NOT r.rolsuper AND NOT r.rolbypassrls) AS safe_login, " +
+      "pg_has_role(session_user, 'aiws_app', 'member') AS is_app_member"
     );
     const row = result.rows[0] ?? {};
     if (Object.values(row).some((value) => value === null || value === undefined)) {
       throw new Error("Transaction Core schema is incomplete; runtime remains unavailable");
+    if (row.safe_login !== true || row.is_app_member !== true || row.session_user === "postgres") {
+      throw new Error("Transaction Core pool must use a non-privileged LOGIN member of aiws_app; runtime remains unavailable");
+    }
     }
   } finally {
     // No TAC context was established on this probe connection.
