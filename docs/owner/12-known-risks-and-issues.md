@@ -8,7 +8,7 @@
 | ID | Риск / пробел | Приоритет | Текущий статус | Что нужно для закрытия |
 |---|---|---:|---|---|
 | SAAS-01 | Tenant isolation не принята на полном request surface / operational migration | P1 | W-3.1 PR #123 merged; route guard inventory и ограниченные PG16/17 checks PASS; owner mapping и migration/cutover открыты | Owner-approved mapping, end-to-end live isolation по полному surface и operational acceptance |
-| SAAS-02 | Workspace → Tenant mapping не утверждён/не доказан | P1 | PR #123 Draft: analyzer остаётся read-only; реальная карта не создана и не утверждена | Сверка входных форматов, полный инвентарь, ручной review и owner-approved карта |
+| SAAS-02 | Workspace → Tenant mapping не утверждён/не доказан | P1 | PR #123 merged; analyzer остаётся read-only, реальная карта не создана и не утверждена | Сверка входных форматов, полный инвентарь, ручной review и owner-approved карта |
 | SAAS-03 | Entitlements могут быть контрактом без runtime enforcement | P1 | Требует интеграционной проверки | Проверки на каждом защищённом API и write path |
 | BILL-01 | AI usage reserve/settle и ledger не доказаны | P1 | Требует проверки | Атомарные транзакции, конкурентные тесты, идемпотентность |
 | BILL-02 | Полный платёжный путь и подписки не подтверждены | P1 | Не подтверждено | Sandbox payment lifecycle и reconciliation |
@@ -66,7 +66,7 @@ UI-аудит run [#51073233102](https://github.com/avsuglobov/Var3-Qwen/actions
 
 Между проверенной базой run-001 `main@16d9470c` и текущим `main@1cb332246507862bf211b7aee2ac3af96dfcc19a` влито 14 коммитов только в `docs/owner/`; код приложения не менялся. Поэтому runtime-находки run-001 по коду main не считаются закрытыми.
 
-- **AUDIT-001 — остаётся CONFIRMED на main.** В PR #123 ветка содержит явный маппинг `toPublic` и `guardPlatformOperatorApi`, но PR открыт и не слит. Кандидатное исправление не меняет статус main.
+- **AUDIT-001 — исторический статус до merge PR #123.** В main после merge находится W-3.1 implementation; текущую исправленность AUDIT-001 нужно оценивать по фактическому DTO и регрессионным тестам на main, не по прежнему branch snapshot.
 - **AUDIT-002 — остаётся CONFIRMED.** В PR #123 `web/instrumentation.ts`, `web/e2e/lib/harness.mjs`, `.env.production.example` и `web/.env.example` совпадают с main; TAC-keyring не описан в deployment env/harness. Эфемерный keyring в CI не устраняет пробел документации.
 - **AUDIT-003 / AUDIT-007 — не закрыты.** UI audit run #51073233102 завершил job success, хотя лог содержит P1b fail=1 и P5 fail=1; для внешнего `BASE_URL` нужен отдельный regression-тест финализатора.
 - **AUDIT-004 — не закрыт полностью.** На PR #123 CI тестовый контур с PostgreSQL прошёл, но это не доказывает переносимость теста без DB и не заменяет runtime tenant-isolation.
@@ -78,7 +78,7 @@ UI-аудит run [#51073233102](https://github.com/avsuglobov/Var3-Qwen/actions
 
 ### W-3.1: новое доказательство, но не полная приёмка
 
-На PR #123 HEAD `b7a5938dce8c5d2c6a2b1ff18b8d4310148bbac8` подтверждены 1 296/1 296 тестов, 103/103 test files и W-3.1 live PostgreSQL integration 8/8 на PG16 и 8/8 на PG17 ([CI #51090405977](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51090405977), [PG run #51090406149](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51090406149)). Это ограниченное branch-level доказательство. PR остаётся Draft и не слит; OAD-01 mapping, полный request surface, provisioning, migration/cutover и эксплуатационная приёмка не подтверждены.
+На PR #123 HEAD `b7a5938dce8c5d2c6a2b1ff18b8d4310148bbac8` подтверждены 1 296/1 296 тестов, 103/103 test files и W-3.1 live PostgreSQL integration 8/8 на PG16 и 8/8 на PG17 ([CI #51090405977](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51090405977), [PG run #51090406149](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51090406149)). Это было ограниченное branch-level доказательство до merge. PR #123 позднее merged; OAD-01 mapping, полный request surface, provisioning, migration/cutover и эксплуатационная приёмка остаются отдельными проверками.
 
 ### Независимый Block A audit package — ветка без PR
 
