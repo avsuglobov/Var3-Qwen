@@ -232,7 +232,7 @@ export function AgentWizard({ open, onOpenChange, agents, channels }: {
 
         <DialogFooter>
           <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={create.isPending}>Отмена</Button>
-          <Button variant="default" className="bg-primary text-primary-foreground" onClick={submit} aria-busy={create.isPending}>Создать</Button>
+          <Button variant="default" className="bg-primary text-primary-foreground hover:opacity-100 hover:brightness-95" onClick={submit} aria-busy={create.isPending}>Создать</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
