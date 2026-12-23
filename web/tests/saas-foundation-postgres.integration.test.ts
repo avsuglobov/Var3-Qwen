@@ -1,6 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Pool } from "pg";
 import { migratePostgres } from "@/lib/server/storage/pg-migrations";
+import { recordAiProviderUsage } from "@/lib/server/saas/ai-provider-usage-runtime";
+import { runWithWorkspace } from "@/lib/server/workspaces/context";
 
 const adminUrl = process.env.TXCORE_TEST_ADMIN_URL;
 describe.skipIf(!adminUrl)("W-4.11..W-4.16 PostgreSQL foundation", () => {
@@ -44,15 +46,18 @@ describe.skipIf(!adminUrl)("W-4.11..W-4.16 PostgreSQL foundation", () => {
     const tenantId = "d1f6b2b7-3e6c-4c8f-8b2e-6a6d6c6d6c70";
     await pool.query("INSERT INTO saas_tenants (id, name, status) VALUES ($1, 'AI usage fixture', 'active') ON CONFLICT DO NOTHING", [tenantId]);
     await pool.query("INSERT INTO saas_tenant_memberships (tenant_id, user_id, role, status) VALUES ($1, 'w4-ai-usage-user', 'tenant_admin', 'active') ON CONFLICT DO NOTHING", [tenantId]);
-    const id = "d1f6b2b7-3e6c-4c8f-8b2e-6a6d6c6d6c71";
-    const insert = `INSERT INTO saas_ai_provider_usage
-      (id,tenant_id,user_id,operation_id,category,provider,model,prompt_tokens,completion_tokens,total_tokens,usage_unit,usage_amount,outcome,idempotency_key)
-      VALUES ($1,$2,'w4-ai-usage-user','op-w4-16','llm','fixture-provider','fixture-model',12,8,20,'tokens',20,'confirmed','op-w4-16')
-      ON CONFLICT (tenant_id,idempotency_key) DO NOTHING`;
-    await pool.query(insert, [id, tenantId]);
-    await pool.query(insert, [id, tenantId]);
-    const count = await pool.query("SELECT count(*)::int AS n FROM saas_ai_provider_usage WHERE tenant_id=$1 AND idempotency_key='op-w4-16'", [tenantId]);
-    expect(count.rows[0].n).toBe(1);
-    await expect(pool.query("UPDATE saas_ai_provider_usage SET total_tokens=21 WHERE id=$1", [id])).rejects.toMatchObject({ code: "55000" });
+    const record = () => recordAiProviderUsage({
+      operationId: "op-w4-16", category: "stt", provider: "fixture-provider", model: null,
+      promptTokens: 0, completionTokens: 0, totalTokens: 0, fallbackUsed: false,
+      usageUnit: "characters", usageAmount: 37, outcome: "confirmed"
+    });
+    const first = await runWithWorkspace("default", record, { userId: "w4-ai-usage-user", role: "admin", tenantId });
+    const replay = await runWithWorkspace("default", record, { userId: "w4-ai-usage-user", role: "admin", tenantId });
+    expect(first).toBe(true);
+    expect(replay).toBe(false);
+    const saved = await pool.query("SELECT id, usage_unit, usage_amount, outcome FROM saas_ai_provider_usage WHERE tenant_id=$1", [tenantId]);
+    expect(saved.rows).toHaveLength(1);
+    expect(saved.rows[0]).toMatchObject({ usage_unit: "characters", usage_amount: "37", outcome: "confirmed" });
+    await expect(pool.query("UPDATE saas_ai_provider_usage SET usage_amount=38 WHERE id=$1", [saved.rows[0].id])).rejects.toMatchObject({ code: "55000" });
   });
 });
