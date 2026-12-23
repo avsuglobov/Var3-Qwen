@@ -1,6 +1,6 @@
 # W-3.1 Runtime Integration Findings
 
-**Status:** implementation analysis; not an operational migration or acceptance record.  
+**Status:** merged implementation analysis; not an operational migration or acceptance record.  
 **Branch:** `saas/w3-1-tenant-control-plane`  
 **Scope:** W-3.1 tenant lifecycle, tenant/workspace context, memberships and roles, control-plane/runtime boundary, administrative audit, and isolation tests.
 
@@ -267,3 +267,9 @@ The Workspace switch endpoint previously checked the legacy workspace_members ta
 A regression test covers a Tenant Admin switching to an approved Workspace when the legacy workspace_members row is absent. This test uses the deterministic test resolver and is not live PostgreSQL evidence.
 
 Remaining integration detail: GET /api/workspaces still lists the legacy workspace_members view. A Tenant Admin's full mapped-Workspace discovery view, and safe Tenant-scoped creation/registration of new Workspaces, must be aligned with the durable resolver before W-3.1 acceptance. New Workspace creation must not silently create an unowned Workspace or auto-approve a legacy mapping.
+
+## Post-merge status — 2026-12-23
+
+The implementation analyzed in this document was merged to `main` by PR #123, merge commit `f3fb58b90bc5a513e9cfc896a6511fcfeb835f51`. The branch name above identifies the historical source branch, not an active development branch.
+
+This document remains an implementation-analysis and evidence-gap record, not an operational migration or production acceptance record. W-3.1 CI evidence on final PR HEAD includes 1,306 tests and 11/11 PostgreSQL checks on each of PG16 and PG17. Owner-approved legacy Workspace→Tenant mapping, real-data migration/cutover and production/staging acceptance remain separate gates. Workspace creation was left fail-closed (HTTP 409) pending atomic Tenant-scoped provisioning in W-4.
