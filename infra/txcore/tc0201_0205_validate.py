@@ -50,7 +50,7 @@ def validate(folder):
     groups = set()
     approved_workspace_groups = {}
     for line, row in enumerate(tenants, 2):
-        if row["legacy_workspace_id"].strip().lower() == "default" and row["decision"].strip().lower() == "approved":
+        if row["legacy_workspace_id"].strip().casefold() in {"default", "default-workspace"} and row["decision"].strip().lower() == "approved":
             raise ValueError(f"tc0201_tenant_map.csv:{line}: default Workspace cannot be approved")
         if is_approved(row, "tc0201_tenant_map.csv", line):
             group = row["tenant_group_key"].strip()
@@ -103,7 +103,11 @@ def validate(folder):
         if group in seeded or not row["owner_decision_ref"].strip():
             raise ValueError(f"tc0205_subscription_seed.csv:{line}: duplicate seed or missing owner decision")
         start = datetime.fromisoformat(row["period_start"].replace("Z", "+00:00"))
-        end = datetime.fromisoformat(row["period_end"].replace("Z", "+00:00"))
+            end = datetime.fromisoformat(row["period_end"].replace("Z", "+00:00"))
+        except ValueError as error:
+            raise ValueError(f"tc0205_subscription_seed.csv:{line}: invalid ISO-8601 period") from error
+        if start.tzinfo is None or end.tzinfo is None:
+            raise ValueError(f"tc0205_subscription_seed.csv:{line}: subscription timestamps must include timezone")
         if end <= start:
             raise ValueError(f"tc0205_subscription_seed.csv:{line}: invalid subscription period")
         seeded.add(group)
