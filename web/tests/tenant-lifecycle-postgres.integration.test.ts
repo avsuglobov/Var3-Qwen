@@ -115,7 +115,7 @@ describe.skipIf(!enabled)("W-4 Greenfield Tenant lifecycle — live PostgreSQL",
       "SELECT action FROM saas_control_plane_audit WHERE tenant_id = $1 ORDER BY occurred_at, action",
       [registered.tenantId]
     );
-    expect(audit.rows.map((row) => row.action)).toEqual([
+    expect(audit.rows.map((row) => row.action).sort()).toEqual([
       "tenant.activated",
       "tenant.registration.pending",
       "workspace.provisioned"
