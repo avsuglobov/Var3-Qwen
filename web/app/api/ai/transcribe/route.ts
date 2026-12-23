@@ -51,14 +51,16 @@ export async function POST(req: Request) {
       }
       return Response.json({ ok: true, text });
     } catch (providerError) {
-      try {
-        await recordAiProviderUsage({
+      if (!(providerError instanceof ApiError) || providerError.code !== "validation") {
+        try {
+          await recordAiProviderUsage({
           operationId, category: "stt", provider: provider.name, model: provider.model ?? null,
           promptTokens: 0, completionTokens: 0, totalTokens: 0, fallbackUsed: false,
           usageUnit: "characters", usageAmount: 0, outcome: "unknown"
-        });
-      } catch (usageError) {
-        console.error("[ai/transcribe] ambiguous provider outcome could not be persisted", usageError);
+          });
+        } catch (usageError) {
+          console.error("[ai/transcribe] ambiguous provider outcome could not be persisted", usageError);
+        }
       }
       throw providerError;
     }
