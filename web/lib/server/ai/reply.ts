@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { ApiError } from "@/lib/api/types";
 import type { AiBlock } from "@/lib/integrations/types";
@@ -264,6 +265,7 @@ export async function aiReply(
   input: z.infer<typeof aiReplyRequestSchema>,
   deps: { providerFactory?: (config: AiBlock) => AiProvider; fetchImpl?: typeof fetch } = {}
 ): Promise<AiReplyResult> {
+  const operationId = randomUUID();
   let agent: { name: string; instruction: string; knowledge: readonly string[]; webSearch?: boolean; booking?: boolean } | null = null;
   /** Полная запись сотрудника — нужна для approvalRule инструмента bookSlot (Волна 2, Шаг 7). */
   let agentFull: { approvals: ReadonlyArray<{ action: string; mode: "auto" | "approve" }> } | null = null;
@@ -288,7 +290,7 @@ export async function aiReply(
           "Веб-поиск включён у сотрудника, но поисковый провайдер воркспейса не настроен — задайте его в Настройках → API (Веб-поиск) или выключите тумблер на вкладке «Знания»"
         );
       }
-      webResults = await performWebSearch(input.message, config, { fetchImpl: deps.fetchImpl });
+      webResults = await performWebSearch(input.message, config, { fetchImpl: deps.fetchImpl, operationId });
     }
     if (agent.booking) {
       bookingSummary = freeSlotsSummary(await getServerStore().api.calendarEvents.list());
@@ -339,6 +341,7 @@ export async function aiReply(
     { role: "user", content: userContent }
   ];
   const r = await runGateway(messages, {
+    operationId,
     agentId: input.agentId ?? null,
     conversationId: input.conversationId ?? null,
     // Волна 1 (Шаг 1): в трассировку — реальные id включённых тезисов (ks:<id> / agent:<n>);
