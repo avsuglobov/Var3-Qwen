@@ -1,57 +1,53 @@
 # W-4 TC-0201..TC-0205 — specification reconciliation
 
-**Status:** BLOCKING CONTRACT DECISION — documentation only.
-**Branch:** saas/w4-product-foundation
-**No migration, schema change, route cutover, or owner approval is implied.**
+**Decision:** Option C selected by explicit Product Owner instruction on 2026-12-23.
+**Canonical contract:** `infra/txcore/contracts/tc0201_0205_v1/` — `aiws.tc-data-package@1.0.0`.
+**Status:** canonical schema and offline validator implemented; real source mappings remain unapproved.
 
-## Sources compared
-- Uploaded owner specification, sections 1–6.
-- Existing branch contract: infra/txcore/tc0201_0205_mapping_contract.md.
-- Existing validator: infra/txcore/tc0201_0205_validate.py.
-- Existing read-only preflight: infra/txcore/tc0201_0205_preflight.sql.
-- Existing W-3 → TC identity contract: docs/waves/w-4-saas-product-foundation/W3_TC_IDENTITY_BRIDGE_CONTRACT.md.
+## Decision record
 
-## Material incompatibility
+The Product Owner selected a new coordinated v1 package rather than preserving either incompatible numbering scheme. The v1 package is additive and versioned; the historical A-format contract remains preserved as legacy documentation and is not accepted by the v1 validator.
 
-| ID | Uploaded specification | Existing branch contract / preflight |
+## Canonical TC package
+
+| ID | v1 canonical dataset | Purpose |
 |---|---|---|
-| TC-0201 | Tenant registry | Legacy Workspace → Tenant mapping |
-| TC-0202 | Workspace registry | Global user identity map |
-| TC-0203 | Sanitized users | Tenant + Workspace memberships |
-| TC-0204 | Memberships and roles | Plan catalog and published versions |
-| TC-0205 | Ambiguous context JSON | Initial free subscription seed |
+| TC-0201 | `tc0201_tenants.v1.csv` | Tenant registry and Tenant generation fence |
+| TC-0202 | `tc0202_workspaces.v1.csv` | Workspace registry, parent Tenant and Workspace generation fence |
+| TC-0203 | `tc0203_users.v1.csv` | Global sanitized user identity inventory |
+| TC-0204 | `tc0204_memberships.v1.csv` | Independent Platform/Tenant/Workspace memberships |
+| TC-0205 | `tc0205_relationship_reviews.v1.json` | Ambiguous/conflicting relationship review register |
 
-These are different data contracts, not alternate labels. Replacing one with the other without a decision would invalidate validator assumptions, SQL preflight labels, test fixtures, and references to OAD-03 / commercial plan approval.
+Package manifest: `package.v1.json`. Schemas: `schemas/*.json`. Header-only templates: `templates/`. Validator: `validate.py`.
 
-## Additional semantic differences
-1. The uploaded document defines separate Tenant and Workspace records. The existing CSV contract maps legacy Workspaces to a reviewed Tenant group and does not define the uploaded TC-0201 Tenant registry schema.
-2. The uploaded role matrix proposes org_owner, org_admin, org_member and sys_superadmin. The existing W-3 bridge contract says current W-3 Tenant roles are tenant_admin and member, and Workspace roles are admin, manager and viewer. It prohibits automatic role translation.
-3. The uploaded user example includes identity_provider_ref and sanitized email. Existing bridge acceptance requires UUID-compatible identifiers and does not treat email or UUID equality as proof of identity.
-4. Existing TC-0204/0205 are tied to OAD-03, published plan versions and one free subscription seed per Tenant. The uploaded document moves those subjects outside its five-file package.
-5. The uploaded TC-0205 JSON is a conflict register; the existing TC-0205 is subscription seed.
+## Required model
 
-## Safe interim decision
-- Keep the existing validator, tests, mapping contract and SQL preflight unchanged.
-- Treat uploaded CSV/JSON examples as proposed templates, not approved migration input.
-- Do not renumber files, alter SQL object semantics, or generate conversion scripts.
-- Do not infer role mappings from example rows.
-- Keep real mappings, identity, role, plan and subscription decisions owner-gated.
-- Keep shared-environment execution disabled.
+- Three-level hierarchy: `Platform → Tenant → Workspace`.
+- Membership role is scoped and independent; no implicit inheritance or cross-scope role translation.
+- Tenant and Workspace rows carry non-negative `generation_epoch`.
+- Membership carries `scope_generation_epoch`, which must match the referenced scope's current epoch.
+- Unresolved/ambiguous relationships remain `PENDING_REVIEW` and are excluded from effective counts.
+- `default`, `default-workspace`, and aliases identified as system defaults cannot be approved.
+- User identity is not inferred from email/login equality or UUID syntax alone.
+- Credentials and secrets are excluded from sanitized exports.
 
-## Decision required
-- **Option A — Preserve current branch contract:** retain TC-0201..0205 as workspace map, user map, memberships, plan catalog and subscription seed; add separately named ambiguity register and separately versioned Tenant/Workspace inventory files.
-- **Option B — Adopt uploaded numbering:** redesign package, validator, tests, SQL preflight and references as one coordinated contract version; move plan catalog and subscription seed into separately named, versioned artifacts.
-- **Option C — Publish a new canonical version:** define new identifiers and filenames, retain compatibility aliases for the existing package, and specify transition/deprecation policy.
+## Preserving A-format commercial data
 
-No option is selected here.
+The previous A-format plan catalog and subscription seed are retained as separately versioned supplemental templates:
+- `saas_plan_catalog.v1.csv`
+- `saas_subscription_seed.v1.csv`
 
-## Acceptance conditions
-- Named Data/Product Owner selects A, B or C in a recorded decision.
-- Decision identifies canonical schema version and exact CSV/JSON headers.
-- Owner confirms role vocabulary and W-3 source-of-truth fields.
-- OAD-03 plan/subscription decisions remain independently approved.
-- Validator fixtures and tests change in the same contract update.
-- Synthetic tests pass before real sanitized export is accepted.
+They remain subject to OAD-03 and explicit commercial approval. They are not silently dropped or auto-approved by the new TC package.
 
-## Non-actions
-No production/staging data was accessed. No migration or DDL/DML was run. No owner approval, identity mapping, credential, or commercial value was fabricated.
+## Validation behavior
+
+The v1 standard-library Python validator checks exact CSV headers, package manifest, UUIDs, status values, duplicate keys, parent Tenant references, role/scope compatibility, generation fencing, approval evidence, case-insensitive login collisions, and default-workspace prohibition. It validates TC-0205 JSON semantics and ensures pending records do not enter effective counts. It performs no network or database access and makes no approval decisions.
+
+A structural PASS means only that the sanitized package is well-formed for owner review. It does not approve any real mapping or authorize migration.
+
+## Compatibility and non-actions
+
+- Existing `infra/txcore/tc0201_0205_mapping_contract.md` and root legacy validator are retained as historical A-format references; do not use them to validate v1 exports.
+- No legacy-to-v1 conversion is automatic. Conversion requires a separately reviewed process.
+- No real sanitized export, owner mapping, identity/role approval, migration, staging/production access, or route cutover was performed.
+- TC-W4-001 and TM runtime activation remain separately gated.
