@@ -63,8 +63,8 @@ describe("W-4.16 tenant AI provider usage contract", () => {
     expect(normalizeAiProviderUsage({
       operationId: "op-search", category: "search", provider: "tavily", model: null,
       promptTokens: 0, completionTokens: 0, totalTokens: 0, fallbackUsed: false,
-      usageUnit: "requests", usageAmount: 1, outcome: "unknown"
-    })).toMatchObject({ usageUnit: "requests", usageAmount: 1, outcome: "unknown" });
+      usageUnit: "requests", usageAmount: 0, outcome: "unknown"
+    })).toMatchObject({ usageUnit: "requests", usageAmount: 0, outcome: "unknown" });
     expect(() => normalizeAiProviderUsage({
       operationId: "op-search", category: "search", provider: "tavily", model: null,
       promptTokens: 0, completionTokens: 0, totalTokens: 0, fallbackUsed: false,
