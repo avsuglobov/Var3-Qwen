@@ -86,3 +86,25 @@ Current state:
 - The A-format mapping document and root validator are marked legacy. New exports must use the v1 validator.
 - Synthetic tests have been authored and wired into the W-4 workflow. Execution result is not yet available from GitHub Actions for the latest branch HEAD; therefore no PASS claim is made.
 - No real sanitized export has been supplied or processed. No migration, staging/production access, runtime credential provisioning, route wiring, or cutover was performed.
+
+
+## W-4.7 — Tenant Approval & Activation (2026-12-23)
+
+Implemented on `saas/w4-product-foundation`:
+
+- Contract-first API specification: `TENANT_APPROVAL_ACTIVATION_API_CONTRACT_V1.md`.
+- New endpoint: `POST /api/platform/tenants/{tenantId}/activate`.
+- New strict `guardStrictPlatformOperatorApi`: requires a configured authenticated session and an independently resolved active Platform Operator grant. It explicitly rejects open/demo mode and returns 503 when authorization is unconfigured or unavailable. Existing `guardPlatformOperatorApi` behavior for legacy system routes is preserved.
+- New service: `web/lib/server/tenant-activation.ts`. It rechecks the operator grant under row lock inside the transaction, locks the pending Tenant and all its membership rows, requires at least one active Tenant Admin, increments Tenant `generation_epoch`, synchronizes all membership `scope_generation_epoch` values and versions, and writes mandatory `tenant.activated` audit in the same transaction.
+- Repeated activation and non-pending states return conflict; missing Tenant returns 404. Request identity is never accepted from the body.
+- Tests added for success, missing operator grant, missing Tenant, wrong Tenant state, missing active Tenant Admin, audit failure rollback, unsafe epoch, route inventory and strict guard static checks.
+- API route inventory baseline updated from 121 to 122.
+- No UI code, CSS, styling, or visual tests changed.
+
+### W-4.7 gates still open
+
+- New tests and full CI on the resulting HEAD are pending GitHub Actions.
+- No Platform Operator grant is seeded or issued. A grant must be established through a separately authorized owner-controlled process.
+- The endpoint is not deployed; no staging/production migration or DDL was run.
+- Activation does not create a Workspace, publish a Free plan, create a subscription, enable billing/AI usage, or enable TAC/TM runtime.
+- PR #127 remains Draft and unmerged; `main` is unchanged.
