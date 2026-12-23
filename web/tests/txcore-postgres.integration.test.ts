@@ -327,6 +327,26 @@ describe.skipIf(!enabled)("TC-0101..0108 PG integration (least-privilege app_log
         "SELECT app.fn_actor_establish($1,$2,$3,$4,$5,$6,$7,$8)",
         [assertion.keyId, assertion.nonce, assertion.until, assertion.actorId, assertion.tenantId, assertion.workspaceId, assertion.scope, assertion.signature]
       );
+      const tenantFence = await client.query(
+        "SELECT count(*)::int AS count FROM app.tenant_control WHERE tenant_id=$1",
+        [tenantId]
+      );
+      const foreignTenantFence = await client.query(
+        "SELECT count(*)::int AS count FROM app.tenant_control WHERE tenant_id=$1",
+        [foreignTenantId]
+      );
+      const workspaceFence = await client.query(
+        "SELECT count(*)::int AS count FROM app.workspace_control WHERE workspace_id=$1",
+        [workspaceId]
+      );
+      const foreignWorkspaceFence = await client.query(
+        "SELECT count(*)::int AS count FROM app.workspace_control WHERE workspace_id=$1",
+        [foreignWorkspaceId]
+      );
+      expect(tenantFence.rows[0].count).toBe(1);
+      expect(foreignTenantFence.rows[0].count).toBe(0);
+      expect(workspaceFence.rows[0].count).toBe(1);
+      expect(foreignWorkspaceFence.rows[0].count).toBe(0);
       const foreign = await client.query(
         "SELECT count(*)::int AS count FROM app.transactional_outbox WHERE tenant_id=$1",
         [foreignTenantId]
