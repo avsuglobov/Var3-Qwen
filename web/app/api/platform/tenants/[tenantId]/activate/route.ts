@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { guardStrictPlatformOperatorApi, sessionContextOf } from "@/lib/server/auth";
 import { activatePendingTenant } from "@/lib/server/tenant-activation";
-import { readJsonBody } from "@/lib/server/store";
+import { errorResponse, readJsonBody } from "@/lib/server/store";
 
 type Ctx = { params: Promise<{ tenantId: string }> };
 const requestSchema = z.object({}).strict();
@@ -47,6 +47,10 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
     if (message === "Tenant is not pending" || message === "Tenant activation state changed; retry after review") {
       return Response.json({ code: "tenant_not_pending" }, { status: 409 });
     }
+    if (message === "Tenant must retain at least one active Tenant Admin before activation") {
+      return Response.json({ code: "tenant_admin_required" }, { status: 409 });
+    }
+    if (message === "Тело запроса не является корректным JSON") return errorResponse(error);
     return Response.json({ code: "internal_error" }, { status: 500 });
   }
 }
