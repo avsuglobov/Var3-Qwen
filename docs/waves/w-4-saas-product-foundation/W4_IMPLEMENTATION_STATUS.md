@@ -182,3 +182,24 @@ The same HEAD also passed W-3.1 PostgreSQL 16/17, W-0.1 migrations, Transactiona
 6. No staging/production route canary or deployment has been authorized.
 
 This acceptance closes the **W-4.8 implementation/test slice only**. It does not certify the complete W-4 Product Foundation as production-ready. PR #127 remains Draft and unmerged; `main` is unchanged.
+
+
+## W-4.9 — Plan Catalog & Subscription Runtime (2026-12-23)
+
+Implemented on `saas/w4-product-foundation`:
+
+- Added additive PostgreSQL tables `saas_plan_catalog`, `saas_plan_versions`, and `saas_tenant_subscriptions`. Migrations create schema only; they seed no plan, price, entitlement, Free tier, subscription, payment or provider values.
+- Plan versions use numbered `draft → published → retired` lifecycle. Publication requires explicit currency, amount in minor units, billing interval, all five numeric v1 entitlements, owner approval evidence and a distinct owner approver. No proposed numeric OAD-03 values are embedded.
+- PostgreSQL CHECK constraints independently reject incomplete published versions. A database trigger prevents editing/deleting published and retired versions; a published version can only be retired, and a new numbered draft is used for commercial changes.
+- Added transactional server services for creating/updating draft versions, publishing/retiring versions, assigning subscriptions, manually activating/cancelling subscriptions, and reading persisted entitlement decisions.
+- All commercial mutations require an active independent Platform Operator grant under row lock and append a mandatory `saas_control_plane_audit` event in the same transaction.
+- Subscription assignment requires an active Tenant and published plan version, records a unique Tenant-scoped idempotency key and creates only `pending_activation`. It does not charge or call a payment provider. Activation requires separate commercial owner approval evidence; it is not a webhook/payment callback.
+- Subscription identity, selected plan version, period and idempotency identity are immutable in PostgreSQL. Status transitions and one-current-subscription-per-Tenant are enforced by database trigger/index.
+- Persisted entitlement lookup fails closed unless Tenant is active, subscription is active, plan version is published, period is current and the requested explicit entitlement is valid. There is no legacy Workspace.plan or implicit Free fallback.
+- Added PG16/PG17 disposable-database integration acceptance for publication gates, distinct approver, DB immutability, numbered version succession, pending activation denial, idempotent replay, manual approval activation, entitlement evaluation, cancellation denial and audit persistence.
+- No public SaaS route or API contract changed; no UI source changed.
+
+### W-4.9 acceptance status
+
+Implementation and acceptance are committed to this branch. GitHub Actions for the W-4.9 integration and full CI must pass on the final code HEAD before this slice is marked accepted. No staging/production migration or deployment was run. No payment provider, checkout, charge, webhook, refund or payment credentials were enabled. The W-4.9 contract is documented in `W4_9_PLAN_CATALOG_SUBSCRIPTION_RUNTIME_CONTRACT.md`.
+
