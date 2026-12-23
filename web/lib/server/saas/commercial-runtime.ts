@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { getServerStore } from "@/lib/server/store";
 import {
   evaluateNumericEntitlement,
@@ -118,9 +118,36 @@ export interface PlanDraftInput {
   entitlements?: Readonly<Record<string, unknown>>;
 }
 export interface OwnerApproval {
-  reference: string;
-  approvedBy: string;
-  approvedAt: string;
+  evidenceId: string;
+}
+
+function canonicalJson(value: unknown): string {
+  if (value === null || typeof value !== "object") return JSON.stringify(value);
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
+  const record = value as Record<string, unknown>;
+  return `{${Object.keys(record).sort().map((key) => `${JSON.stringify(key)}:${canonicalJson(record[key])}`).join(",")}}`;
+}
+function termsDigest(actionType: string, targetId: string, terms: Record<string, unknown>): string {
+  return createHash("sha256").update(canonicalJson({ actionType, targetId, terms })).digest("hex");
+}
+async function consumeOwnerApproval(
+  client: Queryable, actorUserId: string, evidenceId: string,
+  actionType: "plan.publish" | "subscription.activate", targetId: string, terms: Record<string, unknown>
+): Promise<{ reference: string; approvedBy: string; approvedAt: string }> {
+  const digest = termsDigest(actionType, targetId, terms);
+  const consumed = await client.query(
+    `UPDATE saas_commercial_owner_approvals
+        SET status = 'consumed', consumed_by = $2, consumed_at = now()
+      WHERE id = $1 AND action_type = $3 AND target_id = $4
+        AND terms_sha256 = $5 AND status = 'issued'
+        AND expires_at > now() AND approved_by <> $2 AND issued_by <> approved_by
+      RETURNING approval_ref, approved_by, approved_at`,
+    [evidenceId, actorUserId, actionType, targetId, digest]
+  );
+  if (!consumed.rows.length) throw new Error("Valid unused owner approval evidence for these exact commercial terms is required");
+  const row = consumed.rows[0];
+  return { reference: String(row.approval_ref), approvedBy: String(row.approved_by),
+    approvedAt: row.approved_at instanceof Date ? row.approved_at.toISOString() : new Date(String(row.approved_at)).toISOString() };
 }
 const ENTITLEMENT_KEYS: readonly NumericEntitlementKey[] = [
   "ai.period_tokens", "workspaces.max", "users.active.max", "leads.max", "integrations.max"
@@ -252,15 +279,11 @@ export async function publishPlanVersion(input: {
 }): Promise<void> {
   const actorUserId = requiredText(input.actorUserId, "actorUserId");
   const planVersionId = requiredText(input.planVersionId, "planVersionId");
-  const reference = requiredText(input.approval.reference, "owner approval reference");
-  const approvedBy = requiredText(input.approval.approvedBy, "owner approver");
-  const approvedAt = new Date(input.approval.approvedAt);
-  if (approvedBy === actorUserId) throw new Error("Plan publisher and commercial owner approver must be distinct");
-  if (!Number.isFinite(approvedAt.getTime()) || approvedAt.getTime() > Date.now()) throw new Error("Invalid owner approval timestamp");
+  const evidenceId = requiredText(input.approval.evidenceId, "owner approval evidence id");
   await (await readyCommercialStore()).transaction(async (client) => {
     await requirePlatformOperator(client, actorUserId);
     const selected = await client.query(
-      `SELECT currency, amount_minor, billing_interval, entitlements, status
+      `SELECT plan_id, version, currency, amount_minor, billing_interval, entitlements, status
          FROM saas_plan_versions WHERE id = $1 FOR UPDATE`,
       [planVersionId]
     );
@@ -275,15 +298,21 @@ export async function publishPlanVersion(input: {
       billingInterval: row.billing_interval == null ? null : String(row.billing_interval),
       entitlements
     });
+    const approval = await consumeOwnerApproval(client, actorUserId, evidenceId, "plan.publish", planVersionId, {
+      planId: String(row.plan_id), version: Number(row.version),
+      currency: row.currency == null ? null : String(row.currency).trim(),
+      amountMinor: amount, billingInterval: row.billing_interval == null ? null : String(row.billing_interval), entitlements
+    });
     await client.query(
       `UPDATE saas_plan_versions
           SET status = 'published', owner_approval_ref = $2, owner_approved_by = $3,
-              published_by = $4, owner_approved_at = $5, published_at = now(), updated_at = now()
+              published_by = $4, owner_approved_at = $5, owner_approval_evidence_id = $6,
+              published_at = now(), updated_at = now()
         WHERE id = $1 AND status = 'draft'`,
-      [planVersionId, reference, approvedBy, actorUserId, approvedAt.toISOString()]
+      [planVersionId, approval.reference, approval.approvedBy, actorUserId, approval.approvedAt, evidenceId]
     );
     await audit(client, actorUserId, null, "saas.plan_version.published", "plan_version", planVersionId, {
-      ownerApprovalReference: reference, ownerApprovedBy: approvedBy
+      ownerApprovalReference: approval.reference, ownerApprovedBy: approval.approvedBy, ownerApprovalEvidenceId: evidenceId
     });
   });
 }
@@ -374,15 +403,11 @@ export async function activateTenantSubscription(input: {
 }): Promise<void> {
   const actorUserId = requiredText(input.actorUserId, "actorUserId");
   const subscriptionId = requiredText(input.subscriptionId, "subscriptionId");
-  const reference = requiredText(input.approval.reference, "owner approval reference");
-  const approvedBy = requiredText(input.approval.approvedBy, "owner approver");
-  const approvedAt = new Date(input.approval.approvedAt);
-  if (approvedBy === actorUserId) throw new Error("Subscription publisher and commercial owner approver must be distinct");
-  if (!Number.isFinite(approvedAt.getTime()) || approvedAt.getTime() > Date.now()) throw new Error("Invalid owner approval timestamp");
+  const evidenceId = requiredText(input.approval.evidenceId, "owner approval evidence id");
   await (await readyCommercialStore()).transaction(async (client) => {
     await requirePlatformOperator(client, actorUserId);
     const locked = await client.query(
-      `SELECT s.tenant_id
+      `SELECT s.tenant_id, s.plan_version_id, s.period_start, s.period_end
          FROM saas_tenant_subscriptions s
          JOIN saas_tenants t ON t.id = s.tenant_id AND t.status = 'active'
          JOIN saas_plan_versions p ON p.id = s.plan_version_id AND p.status = 'published'
@@ -391,27 +416,31 @@ export async function activateTenantSubscription(input: {
       [subscriptionId]
     );
     if (!locked.rows.length) throw new Error("Pending subscription, active Tenant and published plan version required");
+    const lockedRow = locked.rows[0];
+    const periodStart = lockedRow.period_start instanceof Date ? lockedRow.period_start.toISOString() : new Date(String(lockedRow.period_start)).toISOString();
+    const periodEnd = lockedRow.period_end instanceof Date ? lockedRow.period_end.toISOString() : new Date(String(lockedRow.period_end)).toISOString();
+    const approval = await consumeOwnerApproval(client, actorUserId, evidenceId, "subscription.activate", subscriptionId, {
+      tenantId: String(lockedRow.tenant_id), planVersionId: String(lockedRow.plan_version_id), periodStart, periodEnd
+    });
     const result = await client.query(
       `UPDATE saas_tenant_subscriptions s
-          SET status = 'active',
-              activation_approval_ref = $2,
-              activation_actor_user_id = $3,
-              activation_approved_by = $4,
-              activation_approved_at = $5,
-              updated_at = now()
+          SET status = 'active', activation_approval_ref = $2, activation_actor_user_id = $3,
+              activation_approved_by = $4, activation_approved_at = $5,
+              activation_approval_evidence_id = $6, updated_at = now()
          FROM saas_plan_versions p, saas_tenants t
         WHERE s.id = $1 AND s.status = 'pending_activation'
           AND p.id = s.plan_version_id AND p.status = 'published'
           AND t.id = s.tenant_id AND t.status = 'active'
         RETURNING s.tenant_id, s.plan_version_id`,
-      [subscriptionId, reference, actorUserId, approvedBy, approvedAt.toISOString()]
+      [subscriptionId, approval.reference, actorUserId, approval.approvedBy, approval.approvedAt, evidenceId]
     );
     if (!result.rows.length) throw new Error("Pending subscription or published plan version not found");
     const tenantId = String(result.rows[0].tenant_id);
     await audit(client, actorUserId, tenantId, "saas.subscription.activated", "subscription", subscriptionId, {
       planVersionId: String(result.rows[0].plan_version_id),
-      ownerApprovalReference: reference,
-      ownerApprovedBy: approvedBy,
+      ownerApprovalReference: approval.reference,
+      ownerApprovedBy: approval.approvedBy,
+      ownerApprovalEvidenceId: evidenceId,
       activationMode: "manual_owner_approval_no_payment"
     });
   });

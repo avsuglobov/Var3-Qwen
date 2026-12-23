@@ -12,6 +12,7 @@ on:
       - "infra/txcore/contracts/tc0201_0205_v1/**"
       - "web/lib/server/tac/**"
       - "web/scripts/grant-platform-operator.mjs"
+      - "web/scripts/issue-commercial-owner-approval.mjs"
       - "web/tests/tac-expiry-clock-skew.test.ts"
       - "web/tests/platform-operator-grants.test.ts"
       - "web/tests/helpers/platform-operator-grants.ts"
@@ -72,8 +73,10 @@ jobs:
       - name: Install web dependencies
         working-directory: web
         run: npm ci
-      - name: Validate Post-Deploy Platform Operator CLI syntax
-        run: node --check web/scripts/grant-platform-operator.mjs
+      - name: Validate Post-Deploy administrative CLI syntax
+        run: |
+          node --check web/scripts/grant-platform-operator.mjs
+          node --check web/scripts/issue-commercial-owner-approval.mjs
       - name: Run Platform Operator grant fixtures and TAC expiry unit tests
         working-directory: web
         run: npx vitest run tests/tac-expiry-clock-skew.test.ts tests/platform-operator-grants.test.ts tests/tenant-activation.test.ts --reporter=verbose

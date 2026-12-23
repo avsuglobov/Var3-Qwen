@@ -50,3 +50,37 @@ All commercial mutations require an active row in `saas_platform_operator_grants
 ## Acceptance
 
 The W-4 workflow runs `saas-commercial-runtime-postgres.integration.test.ts` against disposable PostgreSQL 16 and 17. It covers empty catalog behavior, missing owner approval rejection, distinct approver, successful explicit publication, database-enforced immutability, next-version draft creation, pending subscription denial, manual approved activation, idempotent replay, active entitlement evaluation, cancellation denial and mandatory audit persistence.
+
+
+## W-4.10 — Independent one-time commercial owner approval evidence
+
+Publication and manual subscription activation no longer accept caller-supplied approver names, timestamps or references as proof. They require a persisted record in `saas_commercial_owner_approvals`, bound to an exact action, target and SHA-256 digest of canonical JSON commercial terms.
+
+The issuance CLI requires an active Platform Operator grant for the issuer, distinct owner and issuer identities, an identity-evidence reference, terms file, expiry, exact database name and explicit confirmation. The owner identity and approval remain an out-of-band human control: the deployment owner must verify the human approval and preserve its evidence before issuing a record. The CLI records this evidence; it does not authenticate a human owner itself.
+
+The runtime recomputes the digest from locked database rows and consumes the matching evidence in the same transaction as publication or activation. Evidence is retained, immutable and one-time; only `issued -> consumed` or `issued -> revoked` transitions are permitted. Wrong target, changed terms, expired, revoked, consumed or self-approved records fail closed. Database triggers independently require matching consumed evidence for the published/active state.
+
+Canonical terms file:
+```json
+{
+  "actionType": "plan.publish",
+  "targetId": "UUID",
+  "terms": {
+    "planId": "UUID",
+    "version": 1,
+    "currency": "RUB",
+    "amountMinor": 10000,
+    "billingInterval": "month",
+    "entitlements": {
+      "ai.period_tokens": 0,
+      "workspaces.max": 0,
+      "users.active.max": 0,
+      "leads.max": 0,
+      "integrations.max": 0
+    }
+  }
+}
+```
+For subscription activation, `terms` contains exactly `tenantId`, `planVersionId`, `periodStart` and `periodEnd` as ISO-8601 UTC strings. Canonical JSON recursively sorts object keys and preserves array order. The CLI prints the evidence UUID for the guarded action.
+
+No tariff values are seeded or published by this mechanism. It does not configure payment provider, checkout, payment webhooks, charges, refunds or automated collection.

@@ -217,3 +217,16 @@ GitHub Actions evidence for this exact HEAD:
 **Disposition:** W-4.9 implementation and its defined disposable-PostgreSQL acceptance suite are verified on the stated code HEAD. This does not mean commercial rules are fully implemented or accepted, does not certify production readiness, and does not authorize publication of real plans or activation of payments. The catalog remains empty until owner-approved values and approval evidence are supplied. No staging/production migration, credentials, deployment, payment provider, checkout, charge, webhook, refund, or payment activation was performed.
 
 **Next security/design gate before commercial API routes:** the current `OwnerApproval` service input carries approver identity, timestamp and reference as caller-supplied values. The database enforces completeness and distinct approver/publisher identities, but does not independently prove that the approval reference was issued through a controlled owner-approval process. This must be replaced with a durable, one-time, action- and terms-bound approval evidence record before exposing publication or subscription activation through HTTP routes.
+
+
+## W-4.10 — Independent one-time commercial owner approval evidence
+
+- Added `saas_commercial_owner_approvals`, binding action, target and canonical commercial terms digest to owner/issuer identity evidence and expiry.
+- Evidence is immutable and retained; it permits only one-way `issued -> consumed` or `issued -> revoked` transitions.
+- `publishPlanVersion` and `activateTenantSubscription` now require a persisted evidence UUID, recompute terms digest from locked database rows and consume evidence in the same transaction as the commercial mutation.
+- Database triggers independently require matching consumed evidence for plan publication and subscription activation.
+- Added Post-Deploy issuance CLI `web/scripts/issue-commercial-owner-approval.mjs`; requires an active Platform Operator issuer, separate owner/issuer identities, identity-evidence reference, exact terms file, expiry, expected DB and explicit confirmation.
+- Human owner approval and identity remain independently verified out of band. The CLI records, but does not authenticate, the human approval.
+- PG16/PG17 tests added for wrong-terms rejection and atomic one-time consumption. CI pending for the new HEAD.
+
+**Not enabled:** no API routes expose publication/activation; no plan catalog entries seeded; no prices/quotas inferred; no payment provider or live payment flow; no staging/production migrations, credentials, deployment or issuance of real owner approvals.

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Pool } from "pg";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -8,6 +8,31 @@ import { migratePostgres } from "@/lib/server/storage/pg-migrations";
 
 const adminUrl = process.env.TXCORE_TEST_ADMIN_URL;
 const enabled = Boolean(adminUrl);
+function canonicalJson(value: unknown): string {
+  if (value === null || typeof value !== "object") return JSON.stringify(value);
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
+  const record = value as Record<string, unknown>;
+  return `{${Object.keys(record).sort().map((key) => `${JSON.stringify(key)}:${canonicalJson(record[key])}`).join(",")}}`;
+}
+async function issueApproval(input: {
+  pool: Pool; actionType: "plan.publish" | "subscription.activate"; targetId: string;
+  terms: Record<string, unknown>; approvedBy: string; issuedBy: string; approvalRef: string;
+}): Promise<string> {
+  const id = randomUUID();
+  const digest = createHash("sha256").update(canonicalJson({
+    actionType: input.actionType, targetId: input.targetId, terms: input.terms
+  })).digest("hex");
+  await input.pool.query(
+    `INSERT INTO saas_commercial_owner_approvals
+       (id, action_type, target_id, terms_sha256, approval_ref, approved_by, identity_evidence_ref,
+        approved_at, issued_by, expires_at)
+     VALUES ($1, $2, $3, $4, $5, $6, 'synthetic-owner-identity-evidence', now(), $7, now() + interval '1 day')`,
+    [id, input.actionType, input.targetId, digest, input.approvalRef, input.approvedBy, input.issuedBy]
+  );
+  return id;
+}
+
+
 
 describe.skipIf(!enabled)("W-4.9 plan catalog and subscription runtime — live PostgreSQL", () => {
   let pool: Pool;
@@ -81,7 +106,7 @@ describe.skipIf(!enabled)("W-4.9 plan catalog and subscription runtime — live 
     await expect(publishPlan({
       actorUserId: operatorId,
       planVersionId: draft.planVersionId,
-      approval: { reference: "not-yet-approved", approvedBy: ownerId, approvedAt: new Date(Date.now() - 1000).toISOString() }
+      approval: { evidenceId: randomUUID() }
     })).rejects.toThrow("Explicit three-letter currency code");
 
     const entitlements = {
@@ -102,19 +127,31 @@ describe.skipIf(!enabled)("W-4.9 plan catalog and subscription runtime — live 
     await expect(publishPlan({
       actorUserId: operatorId,
       planVersionId: draft.planVersionId,
-      approval: { reference: "owner-approval-1", approvedBy: operatorId, approvedAt: new Date(Date.now() - 1000).toISOString() }
+      approval: { evidenceId: randomUUID() }
     })).rejects.toThrow("must be distinct");
 
-    await publishPlan({
-      actorUserId: operatorId,
-      planVersionId: draft.planVersionId,
-      approval: { reference: "owner-approval-1", approvedBy: ownerId, approvedAt: new Date(Date.now() - 1000).toISOString() }
+    const planTerms = { planId: draft.planId, version: 1, currency: "USD", amountMinor: 0,
+      billingInterval: "month", entitlements };
+    const wrongTermsApproval = await issueApproval({
+      pool, actionType: "plan.publish", targetId: draft.planVersionId,
+      terms: { ...planTerms, amountMinor: 1 }, approvedBy: ownerId,
+      issuedBy: "w4-ci-issuer-" + randomUUID(), approvalRef: "wrong-terms-" + randomUUID()
     });
+    await expect(publishPlan({ actorUserId: operatorId, planVersionId: draft.planVersionId,
+      approval: { evidenceId: wrongTermsApproval } })).rejects.toThrow("Valid unused owner approval evidence");
+    const planApprovalId = await issueApproval({
+      pool, actionType: "plan.publish", targetId: draft.planVersionId, terms: planTerms,
+      approvedBy: ownerId, issuedBy: "w4-ci-issuer-" + randomUUID(), approvalRef: "owner-approval-" + randomUUID()
+    });
+    await publishPlan({ actorUserId: operatorId, planVersionId: draft.planVersionId,
+      approval: { evidenceId: planApprovalId } });
+    const consumedPlanApproval = await pool.query("SELECT status, consumed_by FROM saas_commercial_owner_approvals WHERE id = $1", [planApprovalId]);
+    expect(consumedPlanApproval.rows).toEqual([{ status: "consumed", consumed_by: operatorId }]);
     const published = await pool.query(
-      "SELECT status, currency, amount_minor, owner_approval_ref, published_by FROM saas_plan_versions WHERE id = $1",
+      "SELECT status, currency, amount_minor, owner_approval_ref, published_by, owner_approval_evidence_id FROM saas_plan_versions WHERE id = $1",
       [draft.planVersionId]
     );
-    expect(published.rows).toEqual([{ status: "published", currency: "USD", amount_minor: "0", owner_approval_ref: "owner-approval-1", published_by: operatorId }]);
+    expect(published.rows).toEqual([{ status: "published", currency: "USD", amount_minor: "0", owner_approval_ref: expect.any(String), published_by: operatorId, owner_approval_evidence_id: planApprovalId }]);
     const publishedCatalog = await listPublishedPlans();
     expect(publishedCatalog).toHaveLength(1);
     expect(publishedCatalog[0]).toMatchObject({
@@ -165,20 +202,30 @@ describe.skipIf(!enabled)("W-4.9 plan catalog and subscription runtime — live 
     const deniedPending = await evaluateEntitlement({ tenantId, key: "ai.period_tokens", used: 0, now: new Date() });
     expect(deniedPending).toMatchObject({ allowed: false, code: "subscription_inactive" });
 
-    const approval = {
-      reference: "subscription-owner-approval-1",
-      approvedBy: ownerId,
-      approvedAt: new Date(Date.now() - 1000).toISOString()
+    const subscriptionRow = (await pool.query(
+      "SELECT tenant_id, plan_version_id, period_start, period_end FROM saas_tenant_subscriptions WHERE id = $1", [assigned.subscriptionId]
+    )).rows[0];
+    const subscriptionTerms = {
+      tenantId: String(subscriptionRow.tenant_id), planVersionId: String(subscriptionRow.plan_version_id),
+      periodStart: (subscriptionRow.period_start as Date).toISOString(), periodEnd: (subscriptionRow.period_end as Date).toISOString()
     };
-    await activateSubscription({ actorUserId: operatorId, subscriptionId: assigned.subscriptionId, approval });
+    const subscriptionApprovalId = await issueApproval({
+      pool, actionType: "subscription.activate", targetId: assigned.subscriptionId, terms: subscriptionTerms,
+      approvedBy: ownerId, issuedBy: "w4-ci-issuer-" + randomUUID(), approvalRef: "subscription-owner-approval-" + randomUUID()
+    });
+    await activateSubscription({ actorUserId: operatorId, subscriptionId: assigned.subscriptionId,
+      approval: { evidenceId: subscriptionApprovalId } });
+    const consumedSubscriptionApproval = await pool.query("SELECT status, consumed_by FROM saas_commercial_owner_approvals WHERE id = $1", [subscriptionApprovalId]);
+    expect(consumedSubscriptionApproval.rows).toEqual([{ status: "consumed", consumed_by: operatorId }]);
     const approvalEvidence = await pool.query(
-      "SELECT activation_approval_ref, activation_actor_user_id, activation_approved_by, activation_approved_at FROM saas_tenant_subscriptions WHERE id = $1",
+      "SELECT activation_approval_ref, activation_actor_user_id, activation_approved_by, activation_approved_at, activation_approval_evidence_id FROM saas_tenant_subscriptions WHERE id = $1",
       [assigned.subscriptionId]
     );
     expect(approvalEvidence.rows[0]).toMatchObject({
       activation_approval_ref: approval.reference,
       activation_actor_user_id: operatorId,
-      activation_approved_by: ownerId
+      activation_approved_by: ownerId,
+      activation_approval_evidence_id: subscriptionApprovalId
     });
     expect(approvalEvidence.rows[0].activation_approved_at).toBeInstanceOf(Date);
     const replay = await assignSubscription({
