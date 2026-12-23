@@ -407,16 +407,22 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
       expect(foreignTenantFence.rows[0].count).toBe(0);
       expect(workspaceFence.rows[0].count).toBe(1);
       expect(foreignWorkspaceFence.rows[0].count).toBe(0);
-      const tenantFenceWrite = await client.query(
+      // A matching row is visible to USING, but WITH CHECK(false) must
+      // reject the UPDATE itself (SQLSTATE 42501). This verifies that the
+      // fence remains readable/lockable without becoming a mutation surface.
+      await client.query("SAVEPOINT tenant_fence_write_denied");
+      await expect(client.query(
         "UPDATE app.tenant_control SET generation=generation+1 WHERE tenant_id=$1",
         [tenantId]
-      );
-      const workspaceFenceWrite = await client.query(
+      )).rejects.toMatchObject({ code: "42501" });
+      await client.query("ROLLBACK TO SAVEPOINT tenant_fence_write_denied");
+
+      await client.query("SAVEPOINT workspace_fence_write_denied");
+      await expect(client.query(
         "UPDATE app.workspace_control SET generation=generation+1 WHERE workspace_id=$1",
         [workspaceId]
-      );
-      expect(tenantFenceWrite.rowCount).toBe(0);
-      expect(workspaceFenceWrite.rowCount).toBe(0);
+      )).rejects.toMatchObject({ code: "42501" });
+      await client.query("ROLLBACK TO SAVEPOINT workspace_fence_write_denied");
       const foreign = await client.query(
         "SELECT count(*)::int AS count FROM app.transactional_outbox WHERE tenant_id=$1",
         [foreignTenantId]
