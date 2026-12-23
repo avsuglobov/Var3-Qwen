@@ -1,0 +1,19 @@
+{
+  "contract_id": "aiws.tc-data-package",
+  "contract_version": "1.0.0",
+  "hierarchy": ["PLATFORM", "TENANT", "WORKSPACE"],
+  "files": {
+    "TC-0201": "tc0201_tenants.v1.csv",
+    "TC-0202": "tc0202_workspaces.v1.csv",
+    "TC-0203": "tc0203_users.v1.csv",
+    "TC-0204": "tc0204_memberships.v1.csv",
+    "TC-0205": "tc0205_relationship_reviews.v1.json"
+  },
+  "export_metadata": {
+    "export_id": "REPLACE_WITH_EXPORT_ID",
+    "created_at": "2026-01-01T00:00:00Z",
+    "source_system": "REPLACE_WITH_SOURCE_SYSTEM",
+    "sanitized": true,
+    "contains_credentials": false
+  }
+}
