@@ -97,3 +97,16 @@ A successful structural validation means the export is structurally admissible f
 ## 10. Compatibility and migration
 
 The previous package remains archived at `infra/txcore/tc0201_0205_mapping_contract.md` and is superseded for new exports by this v1 contract. Do not feed old A-format files to the v1 validator. Use a separately reviewed conversion process if old files must be transformed. TC schema migrations and shared-environment execution are outside this data contract and require separate authorization.
+
+
+## 11. Preparing a sanitized export for review
+
+Place the five core files and `package.v1.json` in one export directory. If the OAD-03 commercial extension is included, also include both supplemental CSV files and declare both names under `supplemental_files` in the manifest.
+
+Run the offline validator from the repository root:
+
+```bash
+python infra/txcore/contracts/tc0201_0205_v1/validate.py /path/to/sanitized-export
+```
+
+A `PASS` is structural validation only. Preserve the source export outside Git, share it only through the approved secure channel, and submit the validator report plus TC-0205 review register to the authorized Data/Product Owner. Do not place real sanitized customer data in this repository.
