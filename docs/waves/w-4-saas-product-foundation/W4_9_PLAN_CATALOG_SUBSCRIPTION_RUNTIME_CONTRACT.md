@@ -25,7 +25,7 @@ The application validates these fields and PostgreSQL CHECK constraints independ
 
 - Assignment requires an active Tenant, a published plan version, an active independent Platform Operator grant, and a validated idempotency key.
 - Assignment creates `pending_activation`; this state is deliberately denied by entitlement evaluation.
-- Activation requires separate commercial owner approval evidence and a Platform Operator grant. It is a manual control-plane action, not a payment callback.
+- Activation requires separate commercial owner approval evidence and a Platform Operator grant. The approver must differ from the activation actor; PostgreSQL requires and preserves the approval reference, approver, activation actor and timestamp. It is a manual control-plane action, not a payment callback. Direct insertion of an active subscription is rejected by a database trigger.
 - Subscription identity, selected plan version, period and idempotency identity are immutable. PostgreSQL enforces permitted status transitions and at most one current subscription per Tenant.
 - Cancelled subscriptions remain in history and do not grant entitlements.
 - Repeating the same Tenant/idempotency key with identical commercial terms returns the existing subscription; conflicting terms are rejected.
