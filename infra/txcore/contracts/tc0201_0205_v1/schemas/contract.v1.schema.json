@@ -104,6 +104,14 @@
           "const": "saas_subscription_seed.v1.csv"
         }
       }
+    },
+    "package_mode": {
+      "type": "string",
+      "enum": [
+        "LEGACY_IMPORT",
+        "GREENFIELD_BOOTSTRAP"
+      ],
+      "description": "Optional discriminator. Omission preserves v1 legacy-import semantics; GREENFIELD_BOOTSTRAP is an explicitly empty package validated by validate_greenfield.py."
     }
   }
 }
