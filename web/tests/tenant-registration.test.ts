@@ -1,0 +1,53 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const { query, transaction } = vi.hoisted(() => {
+  const query = vi.fn();
+  const transaction = vi.fn(async (work: (client: { query: typeof query }) => Promise<unknown>) => work({ query }));
+  return { query, transaction };
+});
+vi.mock("@/lib/server/store", () => ({
+  getServerStore: () => ({ driver: { name: "postgres", transaction } })
+}));
+import { registerGreenfieldTenant } from "@/lib/server/tenant-registration";
+
+describe("Greenfield Tenant registration", () => {
+  beforeEach(() => {
+    query.mockReset();
+    query.mockResolvedValue({ rows: [] });
+    transaction.mockClear();
+  });
+
+  it("atomically creates a pending Tenant, initial Tenant Admin and audit", async () => {
+    const result = await registerGreenfieldTenant({ actorUserId: "user-1", name: "Example Company" });
+    expect(result.tenantId).toMatch(/^[0-9a-f-]{36}$/i);
+    expect(result).toMatchObject({ generationEpoch: 1, status: "pending" });
+    expect(transaction).toHaveBeenCalledTimes(1);
+    expect(query).toHaveBeenCalledTimes(4);
+    expect(query.mock.calls[0][0]).toContain("pg_advisory_xact_lock");
+    expect(query.mock.calls[1][0]).toContain("saas_tenant_memberships");
+    expect(query.mock.calls[2][0]).toContain("generation_epoch");
+    expect(query.mock.calls[3][0]).toContain("tenant.registration.pending");
+    expect(query.mock.calls[3][1][1]).toBe("user-1");
+  });
+
+  it("rejects a second initial Tenant Admin registration", async () => {
+    query.mockResolvedValueOnce({ rows: [] }).mockResolvedValueOnce({ rows: [{ tenant_id: "existing-tenant" }] });
+    await expect(registerGreenfieldTenant({ actorUserId: "user-1", name: "Another Company" }))
+      .rejects.toThrow("Tenant Admin registration already exists");
+    expect(query).toHaveBeenCalledTimes(2);
+  });
+
+  it("rejects invalid names before opening a transaction", async () => {
+    await expect(registerGreenfieldTenant({ actorUserId: "user-1", name: " " })).rejects.toThrow("Invalid name");
+    expect(transaction).not.toHaveBeenCalled();
+  });
+
+  it("does not commit when the audit insert fails", async () => {
+    query.mockImplementation(async (sql: string) => {
+      if (sql.includes("saas_control_plane_audit")) throw new Error("audit unavailable");
+      return { rows: [] };
+    });
+    await expect(registerGreenfieldTenant({ actorUserId: "user-1", name: "Example Company" })).rejects.toThrow("audit unavailable");
+    expect(transaction).toHaveBeenCalledTimes(1);
+  });
+});
