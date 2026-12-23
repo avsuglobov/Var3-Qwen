@@ -71,3 +71,18 @@ The Product Owner selected Option C. The canonical versioned contract and templa
 - Old A-format plan catalog and subscription seed are preserved as supplemental templates under `saas_plan_catalog.v1.csv` and `saas_subscription_seed.v1.csv`, subject to OAD-03.
 - Offline validator and synthetic unit tests added. Workflow includes Python compile/unit-test step.
 - No real sanitized export has been accepted or validated. Real owner-approved mapping rows, W-3 identity/role approvals, shared-environment migration approval, runtime credentials and route canary remain outstanding.
+
+
+## Current correction — canonical TC package v1 (2026-12-23)
+
+The earlier documentation above that described Option C as still undecided is superseded by the Product Owner's explicit selection of Option C. The earlier statement that the branch had no TC package validator tests is also superseded: a dedicated synthetic Python unittest suite and CI step have now been added.
+
+Current state:
+- Canonical contract: `aiws.tc-data-package@1.0.0`.
+- Core files: TC-0201 Tenant registry; TC-0202 Workspace registry; TC-0203 Users; TC-0204 scoped memberships; TC-0205 relationship review JSON.
+- Manifest carries `platform_generation_epoch`; Tenant/Workspace rows carry `generation_epoch`; memberships carry matching `scope_generation_epoch`.
+- PENDING_REVIEW/REJECTED relationship records block approval of matching source rows. Default workspace aliases cannot be approved.
+- Optional commercial extension retains plan catalog and subscription seed under separate filenames and validates them only when both are declared in the manifest; OAD-03 owner approval remains required.
+- The A-format mapping document and root validator are marked legacy. New exports must use the v1 validator.
+- Synthetic tests have been authored and wired into the W-4 workflow. Execution result is not yet available from GitHub Actions for the latest branch HEAD; therefore no PASS claim is made.
+- No real sanitized export has been supplied or processed. No migration, staging/production access, runtime credential provisioning, route wiring, or cutover was performed.
