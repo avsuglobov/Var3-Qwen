@@ -369,8 +369,11 @@ export async function migratePostgres(pool: Pool): Promise<void> {
 }
 
           AND amount_minor IS NOT NULL
+          AND billing_interval IS NOT NULL
           AND billing_interval IN ('month', 'year')
+          AND owner_approval_ref IS NOT NULL
           AND length(btrim(owner_approval_ref)) > 0
+          AND owner_approved_by IS NOT NULL
           AND length(btrim(owner_approved_by)) > 0
           AND owner_approved_at IS NOT NULL
           AND published_at IS NOT NULL
