@@ -187,6 +187,7 @@ export async function migratePostgres(pool: Pool): Promise<void> {
       id            UUID PRIMARY KEY,
       name          TEXT NOT NULL,
       status        TEXT NOT NULL CHECK (status IN ('pending', 'active', 'suspended', 'closed')),
+      generation_epoch BIGINT NOT NULL DEFAULT 1 CHECK (generation_epoch > 0),
       created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
       updated_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
       closed_at     TIMESTAMPTZ
@@ -214,12 +215,27 @@ export async function migratePostgres(pool: Pool): Promise<void> {
       role          TEXT NOT NULL CHECK (role IN ('tenant_admin', 'member')),
       status        TEXT NOT NULL CHECK (status IN ('active', 'suspended', 'revoked')),
       version       BIGINT NOT NULL DEFAULT 1 CHECK (version > 0),
+      scope_generation_epoch BIGINT NOT NULL DEFAULT 1 CHECK (scope_generation_epoch > 0),
       created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
       updated_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
       revoked_at    TIMESTAMPTZ,
       PRIMARY KEY (tenant_id, user_id),
       CHECK ((status = 'revoked' AND revoked_at IS NOT NULL) OR (status <> 'revoked' AND revoked_at IS NULL))
     );
+    -- Additive upgrade for databases that already have the W-3.1 tables.
+    ALTER TABLE saas_tenants
+      ADD COLUMN IF NOT EXISTS generation_epoch BIGINT NOT NULL DEFAULT 1;
+    ALTER TABLE saas_tenant_memberships
+      ADD COLUMN IF NOT EXISTS scope_generation_epoch BIGINT NOT NULL DEFAULT 1;
+    ALTER TABLE saas_tenants
+      ADD CONSTRAINT saas_tenants_generation_epoch_positive
+      CHECK (generation_epoch > 0) NOT VALID;
+    ALTER TABLE saas_tenants VALIDATE CONSTRAINT saas_tenants_generation_epoch_positive;
+    ALTER TABLE saas_tenant_memberships
+      ADD CONSTRAINT saas_tenant_memberships_scope_generation_epoch_positive
+      CHECK (scope_generation_epoch > 0) NOT VALID;
+    ALTER TABLE saas_tenant_memberships VALIDATE CONSTRAINT saas_tenant_memberships_scope_generation_epoch_positive;
+
     CREATE INDEX IF NOT EXISTS saas_tenant_memberships_user_idx
       ON saas_tenant_memberships (user_id, status);
 
