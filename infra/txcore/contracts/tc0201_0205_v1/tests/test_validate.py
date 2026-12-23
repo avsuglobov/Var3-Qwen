@@ -67,7 +67,7 @@ class CanonicalPackageV1Tests(unittest.TestCase):
                 writer.writeheader()
                 writer.writerows(records)
         (self.root / "tc0205_relationship_reviews.v1.json").write_text(json.dumps([{
-            "review_id":"review-1","relationship_type":"WORKSPACE_TO_TENANT","source_refs":["src-workspace-1"],
+            "review_id":"review-1","relationship_type":"WORKSPACE_TO_TENANT","source_refs":["src-workspace-ambiguous-2"],
             "candidate_target_refs":["tenant-candidate-a","tenant-candidate-b"],
             "reason_codes":["MULTIPLE_CANDIDATES"],"review_status":"PENDING_REVIEW","evidence_refs":["ev-review-1"],
             "reviewer":None,"approval_ref":None,"reviewed_at":None,"notes":"ambiguous fixture"
@@ -112,6 +112,20 @@ class CanonicalPackageV1Tests(unittest.TestCase):
         result = validator.validate(self.root)
         self.assertEqual(result["approved_workspaces"], 0)
         self.assertEqual(result["approved_memberships"], 0)
+
+    def test_pending_relationship_review_blocks_approved_source_mapping(self):
+        reviews = json.loads((self.root / "tc0205_relationship_reviews.v1.json").read_text())
+        reviews[0]["source_refs"] = ["src-workspace-1"]
+        (self.root / "tc0205_relationship_reviews.v1.json").write_text(json.dumps(reviews))
+        with self.assertRaisesRegex(ValueError, "relationship review blocks approval"):
+            validator.validate(self.root)
+
+    def test_platform_membership_uses_manifest_generation_epoch(self):
+        rows = self.csv_rows("tc0204_memberships.v1.csv")
+        rows[0].update({"scope_type":"PLATFORM","scope_id":"platform","role_code":"platform_auditor","scope_generation_epoch":"7"})
+        self.write_rows("tc0204_memberships.v1.csv", rows)
+        result = validator.validate(self.root)
+        self.assertEqual(result["approved_memberships"], 1)
 
     def test_generation_epoch_mismatch_rejected(self):
         rows = self.csv_rows("tc0204_memberships.v1.csv")
