@@ -14,22 +14,28 @@ export interface TacAssertion extends TacClaims {
 }
 
 /**
+ * Calculates a signed TAC expiry with a 5-second clock-skew margin. PostgreSQL
+ * validates the expiry against its own now(); flooring without a margin can exceed
+ * max_ttl_seconds when the database clock is fractionally behind the app clock.
+ */
+export function tacExpiryAt(ttlSeconds: number, maxTtlSeconds: number, now = new Date()): Date {
+  if (!Number.isSafeInteger(ttlSeconds) || ttlSeconds < 5 || ttlSeconds > 120 || ttlSeconds > maxTtlSeconds) {
+    throw new Error("TAC TTL is outside the permitted range");
+  }
+  return new Date(Math.floor((now.getTime() + ttlSeconds * 1000 - 5000) / 1000) * 1000);
+}
+
+/**
  * Issues a single-use, short-lived assertion for one database transaction.
  * This module does not authenticate users or resolve tenant mappings; callers must
  * pass a context obtained from the server-side authorization boundary.
  */
 export function issueTacAssertion(context: VerifiedTacContext, keyId: string, ttlSeconds = 120, now = new Date()): TacAssertion {
   const key = getTacKeyMetadata(keyId);
-  if (!Number.isSafeInteger(ttlSeconds) || ttlSeconds < 5 || ttlSeconds > 120 || ttlSeconds > key.maxTtlSeconds) {
-    throw new Error("TAC TTL is outside the permitted range");
-  }
   const claims: TacClaims = {
     keyId,
     nonce: createTacNonce(),
-    // Leave a small clock-skew margin between the Node issuer and PostgreSQL now().
-    // The database enforces max_ttl_seconds against its own clock; flooring alone
-    // can exceed that bound when the DB clock is fractionally behind the app clock.
-    until: new Date(Math.floor((now.getTime() + ttlSeconds * 1000 - 5000) / 1000) * 1000),
+    until: tacExpiryAt(ttlSeconds, key.maxTtlSeconds, now),
     actorId: context.actorId,
     tenantId: context.tenantId,
     workspaceId: context.workspaceId,
