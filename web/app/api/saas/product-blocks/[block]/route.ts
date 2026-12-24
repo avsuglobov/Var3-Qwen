@@ -9,7 +9,7 @@ import { runWithWorkspace, workspaceContext } from "@/lib/server/workspaces/cont
 import { provisionTenantWorkspace } from "@/lib/server/tenant-control-plane";
 import { leadSchema, type Lead } from "@/lib/schemas";
 import { attachmentTextOf } from "@/lib/server/ai/doc-text";
-import { canReadKnowledgeSource, canTransitionImport, canTransitionOnboarding, canTransitionPayment, canTransitionRefund, canTransitionTicket, escalationRecipients, validateAssistantDefinition, validateImportPlan, validateRefundRequest, validateSlaPolicy } from "@/lib/server/saas/product-blocks-contract";
+import { canReadKnowledgeSource, canTransitionImport, canTransitionOnboarding, canTransitionPayment, canTransitionRefund, canTransitionTicket, escalationRecipients, validateAssistantDefinition, validateImportPlan, validateRefundRequest, validateSlaPolicy, resolveImportRowRecovery } from "@/lib/server/saas/product-blocks-contract";
 
 export const runtime = "nodejs";
 type Q = { rows: Record<string, unknown>[]; rowCount: number | null };
@@ -336,16 +336,25 @@ async function executeImport(input: Record<string, unknown>, c: ReturnType<typeo
           const prior=await tx.query("SELECT source_row_digest,status,lead_id FROM saas_import_job_rows WHERE tenant_id=$1 AND import_job_id=$2 AND row_number=$3 FOR UPDATE",[c.tenantId,jobId,rowNumber]);
           const saved=prior.rows[0];
           if(saved&&String(saved.source_row_digest)!==rowDigest) throw new ApiError("conflict",\`Import row \${rowNumber} source digest changed\`);
-          if(saved&&["created","replayed","rejected"].includes(String(saved.status))) return {action:String(saved.status),leadId:saved.lead_id==null?null:String(saved.lead_id)};
-          if(!saved&&existingIds.has(leadId)) throw new ApiError("conflict",\`Import row \${rowNumber} lead exists without durable reservation\`);
-          if(saved&&saved.lead_id!=null&&String(saved.lead_id)!==leadId) throw new ApiError("conflict",\`Import row \${rowNumber} reservation does not match deterministic lead ID\`);
-          if(saved&&saved.status==="processing") throw new ApiError("conflict",\`Import row \${rowNumber} is already processing\`);
-          if(saved&&saved.status==="failed"&&existingIds.has(leadId)){
-            await tx.query("UPDATE saas_import_job_rows SET status='created',error_code=NULL,completed_at=now(),last_attempt_at=now(),updated_at=now() WHERE tenant_id=$1 AND import_job_id=$2 AND row_number=$3",[c.tenantId,jobId,rowNumber]);
-            return {action:"created",leadId};
+          if(saved){
+            const recovery=resolveImportRowRecovery({
+              storedStatus:String(saved.status) as "processing"|"created"|"replayed"|"rejected"|"failed",
+              storedSourceRowDigest:String(saved.source_row_digest),
+              incomingSourceRowDigest:rowDigest,
+              leadExists:existingIds.has(leadId),
+              reservedLeadIdMatches:String(saved.lead_id??"")===leadId
+            });
+            if(recovery==="conflict") throw new ApiError("conflict",\`Import row \${rowNumber} cannot be safely recovered\`);
+            if(recovery==="already_created"||recovery==="already_replayed"||recovery==="already_rejected") return {action:recovery==="already_created"?"created":recovery==="already_replayed"?"replayed":"rejected",leadId:saved.lead_id==null?null:String(saved.lead_id)};
+            if(recovery==="reconcile_created"){
+              await tx.query("UPDATE saas_import_job_rows SET status='created',error_code=NULL,completed_at=now(),last_attempt_at=now(),updated_at=now() WHERE tenant_id=$1 AND import_job_id=$2 AND row_number=$3",[c.tenantId,jobId,rowNumber]);
+              return {action:"created",leadId};
+            }
+            if(saved.status==="failed"||saved.status==="processing") await tx.query("UPDATE saas_import_job_rows SET status='processing',attempt_count=attempt_count+1,last_attempt_at=now(),error_code=NULL,completed_at=NULL,lead_id=$4,updated_at=now() WHERE tenant_id=$1 AND import_job_id=$2 AND row_number=$3",[c.tenantId,jobId,rowNumber,leadId]);
+          } else {
+            if(existingIds.has(leadId)) throw new ApiError("conflict",\`Import row \${rowNumber} lead exists without durable reservation\`);
+            await tx.query("INSERT INTO saas_import_job_rows(tenant_id,import_job_id,row_number,source_row_digest,status,lead_id) VALUES($1,$2,$3,$4,'processing',$5)",[c.tenantId,jobId,rowNumber,rowDigest,leadId]);
           }
-          if(saved&&saved.status==="failed") await tx.query("UPDATE saas_import_job_rows SET status='processing',attempt_count=attempt_count+1,last_attempt_at=now(),error_code=NULL,completed_at=NULL,lead_id=$4,updated_at=now() WHERE tenant_id=$1 AND import_job_id=$2 AND row_number=$3",[c.tenantId,jobId,rowNumber,leadId]);
-          else if(!saved) await tx.query("INSERT INTO saas_import_job_rows(tenant_id,import_job_id,row_number,source_row_digest,status,lead_id) VALUES($1,$2,$3,$4,'processing',$5)",[c.tenantId,jobId,rowNumber,rowDigest,leadId]);
           return {action:"write",leadId};
         });
         if(reservation.action==="created"||reservation.action==="replayed"){replayedCount++;continue;}
