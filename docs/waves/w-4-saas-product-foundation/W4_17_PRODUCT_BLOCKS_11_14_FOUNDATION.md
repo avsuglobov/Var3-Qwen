@@ -42,12 +42,25 @@
 - PostgreSQL acceptance checks new schema objects, unset SLA targets, invalid SLA/document constraints and ticket persistence on PostgreSQL 16/17.
 - Passing CI establishes code/schema test acceptance only; it does not establish production readiness or live commercial activation.
 
+## Runtime implementation in the working branch
+
+The following tenant-scoped runtime operations have been added after the initial contract/schema foundation:
+
+- **Block 11 — AI:** assistant version snapshots now include an owner instruction; version creation, publish/disable operations, source registration and access-list management are exposed through the product-block API. Published SaaS assistants resolve their current version at the AI reply boundary, apply configured instruction and model/task routing, enforce supported input limits and re-check source/user/assistant access. Execution deliberately fails closed when configured SaaS knowledge sources are present because the tenant-scoped document ingestion/content reader is not yet connected. CRM tool-level permission enforcement and cost-based limits remain incomplete.
+- **Block 12 — Support:** ticket creation, status transitions, comments, assignment, priority changes and first-response recording are tenant-scoped and transactional. SLA policies are versioned/configurable; elapsed-time deadlines and escalation roles are returned when no business calendar is configured. Ticket events, public incident history/components and in-app notification subscriptions are exposed. Incident authoring, dispatch workers and uptime measurement remain disabled.
+- **Block 13 — Onboarding:** onboarding state transitions and Tenant Admin Workspace provisioning are implemented; Workspace creation, approved mapping, initial Workspace Admin membership, onboarding completion and control-plane audit commit atomically. Import jobs can execute mapped JSON records into CRM leads after SHA-256 verification, with deterministic row IDs and retry-safe replay. CSV/XLSX parsing, provider-specific CRM adapters, demo tenant expiry workers and training/hints delivery remain incomplete.
+- **Block 14 — Commercial:** legal and commercial-terms acceptances bind to published version digests; payment attempts and retry/grace/restricted state are recorded idempotently; invoice drafts, customer-aware refund requests/decisions and subscription cancellation requests are persisted. Provider execution, invoice issuance, fiscalization, refund execution and automatic retry workers remain disabled.
+- PostgreSQL schema version advances additively to 5 to persist immutable assistant system instructions. No existing product tables or public contracts are removed.
+
 ## Remaining integration work
-- Connect assistant definitions and knowledge sources to the existing agent runtime and enforce CRM permission checks at every execution boundary.
-- Add tenant-facing and operator APIs for support tickets, incident notifications, onboarding/import, legal acceptance, payments/refunds/cancellation with audit and idempotency.
-- Implement SLA clocks, escalation and notification workers, import adapters and transactional rollback/reconciliation.
+- Finish SaaS knowledge file ingestion, safe URL/sync adapters, durable tenant-scoped content retrieval and runtime citations; complete fine-grained CRM authorization at every tool/data boundary.
+- Implement incident authoring under the separately authorized platform-operator boundary, notification outbox/dispatch, SLA/escalation workers and independent uptime measurements.
+- Add server-side CSV/XLSX parsing, CRM-specific import adapters, field normalization, row-level reconciliation, rollback/recovery and demo-tenant lifecycle automation.
+- Complete commercial invoice issuance/document delivery, provider webhook verification, retry scheduling and reconciliation, refund execution and cancellation/export automation only after approved provider/legal/commercial settings.
 - Complete block-specific security review, authorization matrix, operational runbooks and full acceptance scenarios.
-- Preserve the approved owner gate for prices, legal wording, SLA values, payment terms and any live provider activation.
+- Preserve the approved owner gate for prices, legal wording, SLA values, payment terms, AI cost conversion and any live provider activation.
+
+Passing CI establishes code/schema test acceptance only; it does not establish production readiness or live commercial activation.
 
 ## UI handoff
 
