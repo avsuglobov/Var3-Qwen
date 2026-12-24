@@ -34,7 +34,7 @@ async function getBlock(block: string): Promise<Response> {
   if (block === "ai") {
     const [a,k,v] = await Promise.all([
       d.query("SELECT id,code,display_name,status,current_version,created_at,updated_at FROM saas_assistants WHERE tenant_id=$1 ORDER BY created_at DESC LIMIT 200",[c.tenantId]),
-      d.query("SELECT id,source_kind,display_name,status,version,last_synced_at,created_at FROM saas_knowledge_sources WHERE tenant_id=$1 ORDER BY created_at DESC LIMIT 200",[c.tenantId]),
+      d.query("SELECT s.id,s.source_kind,s.display_name,s.status,s.version,s.last_synced_at,s.created_at FROM saas_knowledge_sources s WHERE s.tenant_id=$1 AND ($2::boolean OR (s.allowed_user_ids IS NULL OR s.allowed_user_ids @> jsonb_build_array($3::text))) ORDER BY s.created_at DESC LIMIT 200",[c.tenantId,c.tenantRole==="tenant_admin",c.userId]),
       d.query("SELECT assistant_id,version,model_mode,manual_provider,manual_model,task_rules,knowledge_source_ids,crm_permissions,assistant_limits,created_by,created_at FROM saas_assistant_versions WHERE tenant_id=$1 ORDER BY assistant_id,version DESC LIMIT 1000",[c.tenantId])
     ]);
     return Response.json({assistants:a.rows,knowledgeSources:k.rows,assistantVersions:v.rows});
@@ -137,6 +137,36 @@ async function patchAiBlock(input: Record<string, unknown>): Promise<Response> {
 async function postBlock(block: string, input: Record<string, unknown>): Promise<Response> {
   const c=ctx(), d=db();
   if (block === "ai") {
+    if(input.action==="create_knowledge_source") {
+      if(c.tenantRole!=="tenant_admin") throw new ApiError("forbidden","Only Tenant administrators may register knowledge sources");
+      const sourceKind=str(input.sourceKind,"sourceKind",16);
+      if(!["file","document","url","sync"].includes(sourceKind)) throw new ApiError("validation","Unsupported knowledge source kind");
+      const sourceRef=str(input.sourceRef,"sourceRef",2048);
+      if(sourceKind==="url") {
+        let parsed:URL;
+        try { parsed=new URL(sourceRef); } catch { throw new ApiError("validation","Knowledge URL is invalid"); }
+        if(parsed.protocol!=="https:" || parsed.username || parsed.password) throw new ApiError("validation","Knowledge URLs must use HTTPS and must not contain credentials");
+      }
+      const displayName=str(input.displayName,"displayName",240);
+      const allowedUserIds=input.allowedUserIds==null?null:Array.isArray(input.allowedUserIds)?input.allowedUserIds.map(x=>str(x,"allowedUserId",160)):undefined;
+      const allowedAssistantIds=input.allowedAssistantIds==null?null:Array.isArray(input.allowedAssistantIds)?input.allowedAssistantIds.map(x=>str(x,"allowedAssistantId",64)):undefined;
+      if(allowedUserIds===undefined||allowedAssistantIds===undefined) throw new ApiError("validation","Access allowlists must be arrays or null");
+      if(allowedUserIds && new Set(allowedUserIds).size!==allowedUserIds.length) throw new ApiError("validation","Duplicate user in knowledge source allowlist");
+      if(allowedAssistantIds && new Set(allowedAssistantIds).size!==allowedAssistantIds.length) throw new ApiError("validation","Duplicate assistant in knowledge source allowlist");
+      const id=randomUUID();
+      await d.transaction(async tx=>{
+        if(allowedUserIds?.length) {
+          const members=await tx.query("SELECT user_id FROM saas_tenant_memberships WHERE tenant_id=$1 AND status='active' AND user_id=ANY($2::text[])",[c.tenantId,allowedUserIds]);
+          if(members.rows.length!==allowedUserIds.length) throw new ApiError("validation","Knowledge source user allowlist contains a non-member");
+        }
+        if(allowedAssistantIds?.length) {
+          const assistants=await tx.query("SELECT id FROM saas_assistants WHERE tenant_id=$1 AND id=ANY($2::uuid[])",[c.tenantId,allowedAssistantIds]);
+          if(assistants.rows.length!==allowedAssistantIds.length) throw new ApiError("validation","Knowledge source assistant allowlist contains an assistant outside this Tenant");
+        }
+        await tx.query("INSERT INTO saas_knowledge_sources(id,tenant_id,source_kind,source_ref,display_name,status,allowed_user_ids,allowed_assistant_ids,created_by) VALUES($1,$2,$3,$4,$5,'pending',$6::jsonb,$7::jsonb,$8)",[id,c.tenantId,sourceKind,sourceRef,displayName,allowedUserIds===null?null:j(allowedUserIds),allowedAssistantIds===null?null:j(allowedAssistantIds),c.userId]);
+      });
+      return Response.json({id,status:"pending",version:1,ingestionEnabled:false},{status:201});
+    }
     const code=str(input.code,"code",64), name=str(input.name,"name",120);
     const mode=input.modelMode === "manual" ? "manual" : input.modelMode === "auto" ? "auto" : null;
     if (!mode) throw new ApiError("validation","modelMode must be auto or manual");
