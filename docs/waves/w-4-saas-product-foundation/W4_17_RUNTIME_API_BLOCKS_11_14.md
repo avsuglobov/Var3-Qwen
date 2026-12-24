@@ -34,6 +34,12 @@ Import execution now holds a PostgreSQL session-level advisory lock keyed by Ten
 
 The lock is held on a dedicated borrowed connection from the existing PostgreSQL storage pool and explicitly released in `finally`; connection loss is the crash-recovery release mechanism. PostgreSQL integration coverage verifies exclusive ownership and successful reacquisition after unlock. This is a process-liveness fence, not a transaction spanning the CRM snapshot store.
 
+### Read-only CRM snapshot reconciliation
+
+The Tenant Admin import inspection response now includes `snapshotReconciliation`. It compares every durable row outcome for the import job with the Lead IDs visible in the target Workspace CRM snapshot. Terminal `created`/`replayed` rows without their reserved Lead and `rejected` rows whose reserved Lead is present are reported as mismatches. A `processing`/`failed` row with its exact reserved Lead present is counted as recoverable. The report is observational only: GET does not create, delete, adopt or rewrite CRM Leads or row outcomes. It is not a cross-store transaction or an independent database audit; the runtime's write-before-terminal ordering and durable reservation remain the authority for recovery.
+
+The response adds `snapshotReconciliation` with `checkedRows`, `consistentRows`, `recoverableRows`, `mismatchCount` and up to 200 mismatch details. This is additive to the existing paginated `rows` and `summary` fields.
+
 ### CRM snapshot durability ordering
 
 The PostgreSQL write-behind queue for the legacy CRM snapshot is explicitly drained and checked after each accepted Lead write and before its durable import row outcome is transitioned to `created`. A failed or incomplete snapshot flush therefore leaves the row recoverable as `failed`/`processing` with its exact reservation, rather than recording a terminal success before the CRM snapshot is durable. This does not create a cross-store transaction; it establishes the ordering invariant `CRM snapshot durable -> row outcome created`. The import route fails closed if the configured PostgreSQL driver cannot provide an explicit flush operation.
