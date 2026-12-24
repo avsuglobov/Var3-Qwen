@@ -1,9 +1,20 @@
 ---
+
+## Текущие refs — 2026-12-24 14:22 UTC
+
+| Ветка | HEAD / последний commit | PR / base | Ahead / behind main | Compare diff | Состояние |
+|---|---|---|---:|---:|---|
+| `main` | [`5adcc7090e6a`](https://github.com/avsuglobov/Var3-Qwen/commit/5adcc7090e6a0f963cb397783fe535b463f42b52) · 2026-12-23 15:24:03Z · Alexey Suglobov · `docs(owner): refresh daily GitHub map and W-4 acceptance status` | default branch | 0 / 0 | — | Текущая базовая ветка; последний commit только owner-документация. |
+| `UI-frontend` | [`eac08a8a04a2`](https://github.com/avsuglobov/Var3-Qwen/commit/eac08a8a04a2209248495518a96da3bfdb32df5e) · 2026-12-24 14:16:42Z · Alexey Suglobov · `Document command palette E2E timeout isolation` | нет открытого PR; PR #129 merged в эту ветку | 93 / 0 | 45 файлов (+1 015 / −145) | Активная отдельная UI-линия; full audit run #51603468604 в работе. Не слита в main. |
+| `saas/w4-product-foundation` | [`2bc2eb69dc62`](https://github.com/avsuglobov/Var3-Qwen/commit/2bc2eb69dc62d69cb8d3b2b5f196f6e1d4e30d53) · 2026-12-24 14:14:47Z · Alexey Suglobov · `docs(storage): document sticky failed write state` | PR #127 Draft → main | 513 / 289 | 140 файлов (+12 408 / −79) | Активная W-4 линия; сильно разошлась с main, CI не полностью зелёный. Не слита и не принята. |
+
+Branch API pagination: page 1 = 3 refs, page 2 = 0. GitHub API returned `protected=false` for all three refs; branch-protection read returned 403, so ruleset enforcement remains unverified. Historical 34-branch inventory below is retained as a historical snapshot, not as the current ref list.
+
 type: github-branch-register
 project: Var3-Qwen
-snapshot_date: 2026-12-22
-main_sha: d15d4d1d60ebcb79684f1700aeab9b624e6aa179
-branch_count: 34
+snapshot_date: 2026-12-24
+main_sha: 5adcc7090e6a0f963cb397783fe535b463f42b52
+branch_count: 3
 tags: [var3-qwen, github, branches]
 ---
 # Реестр веток разработки

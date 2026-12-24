@@ -1,4 +1,23 @@
 ---
+
+## Актуальный реестр PR — 2026-12-24 14:22 UTC
+
+**Всего:** 129 PR · **merged:** 115 · **closed без merge:** 13 · **open:** 1 (Draft #127). Pagination: page 1 = 100, page 2 = 29, page 3 = 0.
+
+| PR | Заголовок / назначение | Source → target | Статус / итог |
+|---|---|---|---|
+| [#129](https://github.com/avsuglobov/Var3-Qwen/pull/129) | Fix TAC key ID for UI accessibility audit | `fix/ui-a11y-tac-key-id` → `UI-frontend` | Merged 2026-12-24 12:11:12Z; merge SHA [`cbeb33bc96c1`](https://github.com/avsuglobov/Var3-Qwen/commit/cbeb33bc96c1ede6a37af32a799c5cf326b8f9c6). Не попал в main. |
+| [#127](https://github.com/avsuglobov/Var3-Qwen/pull/127) | W-4: SaaS Product Foundation implementation | `saas/w4-product-foundation` → `main` | Open, Draft; HEAD `2bc2eb69dc62`; base SHA `f3fb58b`; 513 ahead / 289 behind; 140 files; 0 reviews / 0 inline comments. Не merged. |
+| [#128](https://github.com/avsuglobov/Var3-Qwen/pull/128) | Audit publication | source branch → `main` | Merged; docs-only. |
+| [#126](https://github.com/avsuglobov/Var3-Qwen/pull/126) | Dependency update | source branch → `main` | Merged; dependency-only. |
+| [#125](https://github.com/avsuglobov/Var3-Qwen/pull/125) | Runtime audit publication | source branch → `main` | Merged; docs-only, не закрывает findings автоматически. |
+| [#124](https://github.com/avsuglobov/Var3-Qwen/pull/124) | UI mobile touch polish | source branch → `main` | Merged; последний feature merge в main. |
+| [#123](https://github.com/avsuglobov/Var3-Qwen/pull/123) | W-3.1 Tenant mapping / runtime control plane | source branch → `main` | Merged; mapping/cutover и operational acceptance остаются отдельными воротами. |
+
+13 PR закрыты без merge: #122, #120, #119, #118, #114, #113, #111, #110, #109, #108, #107, #106, #105. Наличие `merge_commit_sha` у закрытого PR без `merged_at` не трактуется как merge.
+
+UI-frontend не имеет открытого PR; PR #129 направлялся в `UI-frontend`, а не в `main`. Поэтому его исправление TAC key ID пока не является частью main.
+
 type: github-pull-request-register
 project: Var3-Qwen
 snapshot_date: 2026-12-23

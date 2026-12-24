@@ -1,9 +1,9 @@
 # 21. Общая сущность платформы Var3-Qwen
 
-**Срез:** 2026-12-22 UTC  
+**Срез:** 2026-12-24 UTC
 **Репозиторий:** [avsuglobov/Var3-Qwen](https://github.com/avsuglobov/Var3-Qwen)  
-**Кодовый срез перед owner-doc refresh:** `d2580c7e8571705529320790cddd51af0bb97d23`  
-**Последний code-bearing merge на момент актуализации:** PR #124, `a16b573fa54942d387df4723622cce32c74b9a39`; W-3.1 PR #123 (`f3fb58b`) также merged.
+**Кодовый срез:** `main @ 5adcc7090e6a0f963cb397783fe535b463f42b52` (owner-docs only).
+**Последний feature merge:** PR #124; PR #126 — dependency-only; W-3.1 PR #123 merged ранее.
 
 ## 1. Что это за продукт
 
@@ -209,3 +209,13 @@ flowchart TD
 
 ### Целевой продукт и фактическая готовность
 Требования блоков 11–14 остаются целевой продуктовой моделью. AI model routing/assistant builder/knowledge base, support/SLA/status/incidents, onboarding/migration/demo/training и полный legal/payment/refund/cancellation/export lifecycle не следует отмечать как реализованные без merged code и отдельной приёмки. Коммерческие цены, SLA, retry/grace и universal refund rule остаются открытыми.
+
+---
+
+## Фактическая граница продукта — 2026-12-24 14:22 UTC
+
+- Целевая сущность SaaS не изменилась: multi-tenant платформа, тарифы, usage, кастомизация и собственные модули с архитектурной подготовкой к marketplace остаются целевой моделью.
+- Текущий main HEAD `5adcc709` — owner-docs only; новых product-code merges после PR #124 не было. PR #126 был dependency-only.
+- W-4 PR #127 содержит значительный branch-only foundation (Tenant-scoped provisioning, subscription/entitlements, AI credits/usage, TAC/TX contracts, product-block API и PostgreSQL integration tests), но он Draft, 513 ahead / 289 behind и имеет failed CI/migration checks. Не описывать эти функции как доступные клиентам или принятые.
+- UI-frontend — отдельная ветка frontend remediation, не часть принятой SaaS backend реализации; 93 commits ahead, PR #129 merged только в неё, текущий audit выполняется.
+- Нет доказательства production Tenant cutover, live payment activation, полного AI usage settlement, staging/production deployment или operational acceptance.

@@ -1,7 +1,7 @@
 # 24. Планы, сложности и наложения работ
 
-**Срез:** 2026-12-23 UTC  
-**Кодовый срез перед owner-doc refresh:** `d2580c7e8571705529320790cddd51af0bb97d23`.
+**Срез:** 2026-12-24 UTC
+**Кодовый срез:** `main @ 5adcc7090e6a0f963cb397783fe535b463f42b52` (owner-docs only).
 
 Документ показывает не календарные обещания, а логический порядок, зависимости и места, где несколько веток/направлений затрагивают одну область.
 
@@ -311,3 +311,38 @@ flowchart TD
 6. Коммерческие параметры (цены, SLA, retry/grace, refund policy, payment provider) требуют отдельного решения владельца.
 
 Ветки не синхронизировались, PR не менялся, merge/close/cleanup не выполнялись. Удаление или архивирование веток остаётся только по отдельному согласованию владельца.
+
+---
+
+## Актуальные наложения и контрольные ворота — 2026-12-24 14:22 UTC
+
+### Сравнение активных веток
+- W-4 vs main: 513 ahead / 289 behind; merge base `f3fb58b`; 140 files (+12 408 / −79). С предыдущего W-4 HEAD `ed567d1` добавлено 199 commits и 35 paths (+3 185 / −100).
+- UI-frontend vs main: 93 ahead / 0 behind; merge base `5adcc709`; 45 files (+1 015 / −145).
+- UI-frontend vs W-4: один общий изменённый path — `.github/workflows/ui-audit.yml`. UI branch добавляет ephemeral TAC keyring и keyboard/a11y E2E; W-4 branch меняет PR condition так, чтобы UI audit пропускался на `saas/*` и `architecture/*` PR. Изменения в разных участках файла, но объединённый workflow требует отдельной проверки.
+- Дубликатов целых веток не обнаружено по текущему compare; UI и W-4 — разные направления. Открытый PR есть только у W-4 (#127). UI branch пока без PR.
+- Branch refs API показывает `protected=false`; branch protection endpoint вернул 403. Нельзя заключить, что rulesets отсутствуют, но защита main требует ручной проверки.
+
+### Mermaid — текущая карта зависимостей
+```mermaid
+flowchart TD
+  MAIN["main · 5adcc709"]
+  W4["W-4 branch · 2bc2eb69"]
+  P127["PR #127 · Draft"]
+  W4CI["Vitest + W-0.1 PG16/17 failures"]
+  UI["UI-frontend · eac08a8"]
+  P129["PR #129 · merged into UI branch"]
+  UIAUDIT["Full UI audit #51603468604 · in progress"]
+  SHARED["Shared workflow: .github/workflows/ui-audit.yml"]
+  MAIN --> W4 --> P127 --> W4CI
+  P129 --> UI --> UIAUDIT
+  W4 -. "workflow overlap" .-> SHARED
+  UI -. "workflow overlap" .-> SHARED
+```
+
+### Обязательные ворота
+1. Получить точные логи failed Vitest и PG16/PG17 migrations; API log endpoint вернул 404, поэтому первопричина пока неизвестна.
+2. Синхронизировать W-4 с актуальным main; повторить compare, schema/migration review и весь final-head CI.
+3. Совместно проверить `.github/workflows/ui-audit.yml` перед объединением UI/W-4 изменений.
+4. Дождаться полного UI audit run #51603468604 и проверить artifacts/findings; ручные screen-reader/keyboard проверки остаются отдельными.
+5. Не сливать и не принимать ветки без отдельного owner approval; не выполнять production/staging DDL, cutover или live payments.

@@ -1,6 +1,6 @@
 # Дорожная карта Var3-Qwen
 
-**Срез:** 2026-12-23 · **Последний code-bearing merge:** PR #124, `a16b573fa54942d387df4723622cce32c74b9a39` · **Кодовый срез перед owner-doc refresh:** `d2580c7e8571705529320790cddd51af0bb97d23`
+**Срез:** 2026-12-24 · **main HEAD:** `5adcc7090e6a0f963cb397783fe535b463f42b52` · **последний feature merge:** PR #124
 
 Дорожная карта отражает зависимости и контрольные ворота, а не обещание сроков.
 
@@ -177,3 +177,13 @@ flowchart TD
 3. Запустить обязательные CI и PostgreSQL 16/17 acceptance на окончательном HEAD; подтвердить workflow не только по старому SHA.
 4. Закрыть owner-approved Tenant mapping, target rows и route-by-route TC/TAC/TM authorization.
 5. Только затем переходить к operational staging rehearsal и отдельным коммерческим решениям по ценам, лимитам, платежам и SLA.
+
+---
+
+## Актуализация последовательности работ — 2026-12-24 14:22 UTC
+
+1. **W-4 не принимать и не сливать сейчас.** PR #127 Draft; 513 ahead / 289 behind; 140 files. Сначала получить точные логи Vitest и PG16/PG17 migration failures, затем синхронизировать ветку с main и повторить весь обязательный CI на final HEAD.
+2. **UI вести отдельно от CORE/W-4.** UI-frontend на 93 ahead / 0 behind; PR #129 merged в эту ветку. Текущий full audit #51603468604 выполняется. После результата — разобрать findings и только затем решать, открывать ли PR в main.
+3. **Согласовать общий workflow-файл.** UI и W-4 оба меняют `.github/workflows/ui-audit.yml`: до любого объединения проверить совместное поведение ручного запуска и PR skip-фильтров.
+4. **Сохранить прежние ворота:** owner-approved Workspace→Tenant mapping; route-by-route Tenant authorization; real PG isolation; unified AI usage/settlement; payment provider и reconciliation; staging rehearsal; отдельные legal/commercial decisions.
+5. Никакого production/staging DDL, cutover, live payment activation или OFQ-1 critical execution без отдельного разрешения и acceptance.

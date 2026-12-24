@@ -1,9 +1,9 @@
 # 00. Текущее состояние Var3-Qwen
 
-**Срез GitHub:** 2026-12-23 15:11 UTC
-**Текущий main HEAD:** `76c1aa8fb32c2fddf9bd27727b106bdbe5bd4265` (owner-документация; application code не менялся).
-**Последний merge с application code:** PR #124, `a16b573fa54942d387df4723622cce32c74b9a39`; W-3.1 PR #123 — `f3fb58b90bc5a513e9cfc896a6511fcfeb835f51`.
-**Текущая структура:** 2 branch refs · 128 PR (114 merged / 13 closed-unmerged / 1 open Draft) · 1 461 коммит main · W-4: 314 ahead / 288 behind.
+**Срез GitHub:** 2026-12-24 14:22 UTC
+**Текущий main HEAD:** `5adcc7090e6a0f963cb397783fe535b463f42b52` (последний commit — owner-документация; application code не менялся).
+**Последний merge с application code:** PR #124 (feature UI); PR #126 — dependency-only; #125/#128 — docs-only; PR #129 merged только в UI-frontend.
+**Текущая структура:** 3 refs · 129 PR (115 merged / 13 closed-unmerged / 1 open Draft) · 1 462 commits main · W-4 513 ahead / 289 behind · UI 93 ahead / 0 behind.
 ## Краткий вывод
 
 Var3-Qwen имеет работающую историческую продуктовую основу и значительный принятый инфраструктурно-безопасностный фундамент, но **коммерческая SaaS-готовность пока не подтверждена**. Главный незакрытый переход — от legacy Workspace к реальной Tenant-модели с утверждённой картой, работающей серверной авторизацией, тарифными правами и единым биллингом.
@@ -173,3 +173,24 @@ W-3.1 merge не закрывает owner-approved mapping, operational migratio
 - W-4 / PR #127 остаётся Draft и не входит в main. Ветка содержит Tenant provisioning, versioned plan/subscription, quotas, AI-credit, RBAC/ABAC, route gate и append-only raw LLM usage. Это branch-only implementation, не принятая функциональность продукта.
 - Коммерческий платёжный путь, payment provider, checkout/charge/refund, полная тарификация AI usage и production activation не подтверждены.
 - Решения владельца по блокам 11–14 являются требованиями; SLA, retry/grace, универсальная refund policy, legal wording и коммерческие цены остаются открытыми.
+
+---
+
+## Актуальное состояние — 2026-12-24 14:22 UTC
+
+### Main и принятый продукт
+- main HEAD [`5adcc709`](https://github.com/avsuglobov/Var3-Qwen/commit/5adcc7090e6a0f963cb397783fe535b463f42b52) — owner-docs only; application code не менялся с предыдущего среза. Последний feature merge — PR #124; W-3.1 PR #123 остаётся в main в пределах ранее принятого scope.
+- Main CI [#51368084112](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51368084112) — success, оба jobs завершились успешно. Это не доказывает коммерческую готовность или эксплуатационную приёмку.
+- Tenant mapping/cutover, полная тарификация AI, платёжный lifecycle, staging/production rehearsal и critical OFQ-1 enablement не подтверждены.
+
+### Текущие рабочие ветки
+- W-4 PR #127 — Draft, 513 ahead / 289 behind, 140 файлов. На HEAD 2bc2eb: 24/27 check-runs success, 2 failure, 1 skipped; CI Vitest и W-0.1 migrations PG16/PG17 не прошли. Точные ошибки не установлены: job logs API вернул 404.
+- UI-frontend — 93 ahead / 0 behind, 45 файлов, открытого PR нет. PR #129 merged только в эту ветку. Полный audit run #51603468604 выполняется; до его завершения UI Stage D не принимать.
+- Между UI и W-4 один общий путь `.github/workflows/ui-audit.yml`; изменение условий workflow и добавление a11y/keyring steps требуют совместного review перед объединением.
+
+### Полнота инвентаризации
+- Branches: 3 refs, pages 1–2 завершены.
+- PRs: 129, pages 1–3 завершены.
+- Main commits: 1 462, pages 1–16 завершены.
+- W-4: 513 unique commits; 199 добавлены после предыдущего HEAD ed567d1. UI: 93 unique commits от main.
+- Actions global feed: только 100 из 16 050; точные HEAD/branch runs проверены отдельно. Branch protection endpoint вернул 403; правила защиты не подтверждены.

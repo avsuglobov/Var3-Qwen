@@ -1,8 +1,8 @@
 # 22. Что уже сделано и принято
 
-**Срез:** 2026-12-23 UTC  
-**Кодовый срез перед owner-doc refresh:** `d2580c7e8571705529320790cddd51af0bb97d23`  
-**Последний code-bearing merge на момент актуализации:** `a16b573fa54942d387df4723622cce32c74b9a39` (PR #124); W-3.1 вошёл ранее через PR #123.
+**Срез:** 2026-12-24 UTC
+**Кодовый срез:** `main @ 5adcc7090e6a0f963cb397783fe535b463f42b52` (owner-docs only).
+**Последний feature merge:** PR #124; PR #126 — dependency-only; W-3.1 PR #123 merged ранее.
 
 Документ фиксирует результаты, которые уже находятся в `main`, либо явно приняты как отдельный документ/контракт. Наличие открытого PR или отдельной ветки сюда не относится.
 
@@ -119,3 +119,14 @@ flowchart TB
 - PR #123 W-3.1 остаётся принятым на уровне merged implementation и заявленного CI/PG16/PG17 scope. Owner-approved legacy mapping, migration/cutover и production operational acceptance по-прежнему не подтверждены.
 - PR #127 W-4 не является принятым результатом: Draft, не merged. Успешный W-4 run [#51345864715](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51345864715) относится к SHA `8ab9888`, а не к current HEAD `ed567d1`; шесть последующих commits не покрыты им. На current HEAD 14 runs `action_required`, 0 check-runs.
 - Зелёный CI подтверждает только свой технический scope и не означает коммерческую готовность, payment integration, production deployment или эксплуатационную приёмку.
+
+---
+
+## Сверка принятого состояния — 2026-12-24 14:22 UTC
+
+- main HEAD [`5adcc709`](https://github.com/avsuglobov/Var3-Qwen/commit/5adcc7090e6a0f963cb397783fe535b463f42b52) содержит только owner-documentation update относительно предыдущего HEAD; application code не менялся.
+- Main CI [#51368084112](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51368084112) завершился success: оба job (quality/tests/PostgreSQL/eval/prod build и security E2E R4/R4b/R5) success. Точный тестовый счётчик в доступном run summary не раскрыт; поэтому он здесь не заявляется.
+- Последний feature merge в main — PR #124; PR #126 был dependency-only, #125/#128 — docs-only.
+- PR #129 merged только в `UI-frontend`; его TAC key-ID correction не входит в main и не записывается как принятая функциональность.
+- W-4 PR #127 остаётся Draft и не относится к принятым результатам; успешные отдельные PG16/17 checks не отменяют failed Vitest CI и failed W-0.1 migration matrix.
+- Ни один из новых branch-only UI/W-4 commits не считается слитым или принятым в main.

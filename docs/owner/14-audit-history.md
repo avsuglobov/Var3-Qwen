@@ -113,3 +113,14 @@ PR #121 признаёт сообщённое владельцем событи�
 - Реальная Ubuntu VM/systemd rehearsal и happy-path attestor acceptance остаются незавершёнными; Phase 1 external WORM/independent hold/server-side composition не подключена. Critical OFQ-1 EXECUTE disabled.
 - Main CI [#51363837382](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51363837382) на `76c1aa8` завершился success: 1 306 тестов, typecheck/lint/color checks, AI eval dry-run, production build и security E2E R4/R4b/R5. В test log остаётся pool-after-end diagnostic; он не изменил итог CI.
 - W-4 current HEAD `ed567d1` не проверен: 14 Actions runs `action_required`, 0 check-runs. Более ранний run [#51345864715](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51345864715) успешен на `8ab9888`, но шесть следующих commits не покрыты.
+
+---
+
+## 2026-12-24 — UI / W-4 audit status (2026-12-24 14:22 UTC)
+
+- UI branch HEAD `eac08a8a04a2`; full UI audit [#51603468604](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51603468604) запущен на этом SHA и на момент среза остаётся `in_progress`; build выполняется, P1a и следующие фазы pending.
+- Предыдущий UI audit [#51596033374](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51596033374) failed: timeout ожидания `[role="dialog"]` после `Ctrl+K`. Коммит `7c591948` разделил открытие dialog через видимый trigger и проверку keyboard shortcut. Это изменение harness, а не доказательство успешного UI audit.
+- PR [#129](https://github.com/avsuglobov/Var3-Qwen/pull/129) merged в `UI-frontend` 2026-12-24 12:11:12Z; TAC key ID изменён с `-a11y-1` на `-test-1`, чтобы совпадать с `AIWS_TAC_ENV=test`. В main не попало.
+- W-4 PR #127 current HEAD `2bc2eb69`: 27 check-runs (24 success / 2 failure / 1 skipped). CI #51602458853 failed на Vitest all-suites; W-0.1 migrations #51602458826 failed на PG16 и PG17. TC/TX PG16/PG17 acceptance #51602458856 и provisioning/security checks имеют success. Logs endpoint вернул 404, поэтому root cause двух failed workflows не установлен.
+- Main CI [#51368084112](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51368084112) на docs-only HEAD `5adcc709` — success, 2/2 jobs.
+- W-4 current compare: 513 ahead / 289 behind, 140 files; UI/W-4 overlap — один путь `.github/workflows/ui-audit.yml`.

@@ -1,8 +1,8 @@
 # 23. Что не принято или находится в работе
 
-**Срез:** 2026-12-23 UTC  
-**Кодовый срез перед owner-doc refresh:** `d2580c7e8571705529320790cddd51af0bb97d23`  
-**Открытые PR на текущем срезе:** 1 из 128 (только Draft #127).
+**Срез:** 2026-12-24 UTC
+**Кодовый срез:** `main @ 5adcc7090e6a0f963cb397783fe535b463f42b52` (owner-docs only).
+**Открытые PR на текущем срезе:** 1 из 129 — Draft #127.
 
 Статус «в работе» означает наличие открытого PR/ветки или выполняемых проверок. Он не равен принятию.
 
@@ -199,3 +199,31 @@ PR #122 (saas/product-foundation), #119 (UI integration), #120 (UI audit harness
 2. Получить CI и PG16/PG17 acceptance на окончательном HEAD после schema version 2 и SQL assertion fix.
 3. Проверить route-by-route Tenant authorization, TC/TAC/TM boundary, idempotency и AI usage accounting.
 4. Закрыть owner mapping, operational rehearsal и отдельные commercial/legal decisions.
+
+---
+
+## W-4 / PR #127 — актуальный статус 2026-12-24 14:22 UTC
+
+- Branch HEAD [`2bc2eb69dc62`](https://github.com/avsuglobov/Var3-Qwen/commit/2bc2eb69dc62d69cb8d3b2b5f196f6e1d4e30d53); PR [#127](https://github.com/avsuglobov/Var3-Qwen/pull/127) open Draft, 0 reviews, 0 inline comments.
+- Compare with main: 513 ahead / 289 behind, merge base `f3fb58b90bc5a513e9cfc896a6511fcfeb835f51`, 140 files (+12 408 / −79). С предыдущего HEAD `ed567d1` ветка добавила 199 commits и изменила 35 файлов (+3 185 / −100).
+- 27 check-runs: 24 success, 2 failure, 1 skipped. Отдельно workflow CI [#51602458853](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51602458853) завершился failure на Vitest all-suites step. W-0.1 migrations [#51602458826](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51602458826) failed на PG16 и PG17. Job logs API вернул 404; точный assertion/error неизвестен.
+- На том же HEAD успешны W-4 TC/TX PostgreSQL acceptance PG16/PG17 [#51602458856](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51602458856), provisioning matrix [#51602458779](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51602458779), TAC-09 [#51602458847](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51602458847) и ряд OFQ-1/security contract checks. UI-аудит workflow пропущен на SaaS PR branch.
+- Код и контракты W-4 остаются branch-only. PR description указывает: TC migrations не входят в стандартный app startup; TC-W4-001 требует отдельного migration approval; legacy TEXT IDs не преобразуются автоматически в UUID; SaaS routes не переключены на Transaction Manager; production/staging DDL, credentials, deployment, live payments и OFQ-1 critical execution не выполнялись.
+
+### Последние изменения W-4
+- Storage: сохранение failed-write health после drain + regression test; commit chain `2c6c10a` → `5aecfdb` → `2bc2eb6`.
+- CRM import: read-only snapshot reconciliation, deterministic Lead IDs и сверка unreserved/rejected rows; commits `7885615`, `ec24087`, `90859eb`, `cfc6f7f`, `9c90b83`, `b4100b4`.
+- Это изменения ветки, не принятые в main.
+
+## UI-frontend — актуальный статус 2026-12-24 14:22 UTC
+
+- HEAD [`eac08a8a04a2`](https://github.com/avsuglobov/Var3-Qwen/commit/eac08a8a04a2209248495518a96da3bfdb32df5e), 93 commits ahead / 0 behind main, 45 files (+1 015 / −145). Последний commit документирует изоляцию timeout для command-palette E2E.
+- PR [#129](https://github.com/avsuglobov/Var3-Qwen/pull/129) merged в `UI-frontend` 2026-12-24 12:11:12Z; TAC key ID изменён с `-a11y-1` на `-test-1`, чтобы совпадать с `AIWS_TAC_ENV=test`. В main изменения не вошли.
+- Последний UI audit [#51603468604](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51603468604) на текущем HEAD — in progress; сейчас выполняется full build, P1a и последующие фазы ещё pending.
+- Предыдущий run [#51596033374](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51596033374) failed на timeout ожидания `[role="dialog"]` после `Ctrl+K`. Коммит `7c591948` разделил проверку открытия палитры через видимый trigger и отдельную проверку shortcut. Новый run ещё не дал результата.
+- UI branch не имеет открытого PR и не слита в main. Не считать audit завершённым до результата текущего run и проверки артефактов/ручных keyboard-screen-reader сценариев.
+
+## Исторические и закрытые направления
+- PR #122 закрыт без merge и не является текущим активным SaaS foundation PR; актуальная линия — PR #127.
+- PR #129 merged в UI-frontend, но это не означает попадание изменений в main.
+- Из 13 закрытых без merge PR текущие refs не содержат большинство их source branches; их нельзя считать активными или автоматически удалять без отдельного анализа истории.

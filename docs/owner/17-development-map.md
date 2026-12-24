@@ -1,9 +1,9 @@
 # Карта GitHub-разработки Var3-Qwen
 
-**Срез GitHub:** 2026-12-23.  
-**Кодовый срез перед owner-doc refresh:** `main @ d2580c7e8571705529320790cddd51af0bb97d23`.  
-**Последний code-bearing merge на момент актуализации:** PR #124, `a16b573fa54942d387df4723622cce32c74b9a39`; W-3.1 вошёл через PR #123.  
-**Текущая структура:** 2 активных refs; 128 PR в истории (1 open Draft, 114 merged, 13 closed-unmerged). Исторический аудит инвентаризировал 34 ветки на 2026-12-22; полная свежая commit pagination не выполнялась. Глобальная Actions лента просмотрена частично (100/9 477); checks текущих основных открытых PR проверены отдельно.
+**Срез GitHub:** 2026-12-24 14:22 UTC.
+**Кодовый срез:** `main @ 5adcc7090e6a0f963cb397783fe535b463f42b52` (owner-docs only).
+**Последний feature merge:** PR #124; PR #126 — dependency-only; PR #125/#128 — docs-only.
+**Текущая структура:** 3 refs; 129 PR (1 open Draft, 115 merged, 13 closed-unmerged); 1 462 main commits; W-4 513/289; UI 93/0.
 
 ## Сводка направлений
 
@@ -245,3 +245,33 @@ flowchart TD
 ```
 
 Полнота: branch/PR/main-commit pagination завершена; W-4 unique commits подтверждены branch-history scan до merge base. PR commits endpoint вернул 250 записей, поэтому его собственная выдача неполна. Global Actions feed просмотрен частично (100/13 578); releases API вернул 0 записей, tags endpoint заблокирован 400. Корневой README.md отсутствует.
+
+---
+
+## Карта текущих направлений — 2026-12-24 14:22 UTC
+
+| Направление | Ветка / PR | Фактическое положение |
+|---|---|---|
+| Принятый W-3.1 Tenant Control Plane | PR #123 → main | Merged; owner mapping, migration/cutover и production acceptance не подтверждены. |
+| W-4 SaaS Product Foundation | `saas/w4-product-foundation` / #127 | Draft; 513 ahead / 289 behind; 140 файлов; два блокирующих результата: Vitest CI и W-0.1 PG16/17 migrations. |
+| UI / accessibility remediation | `UI-frontend` | 93 ahead / 0 behind; нет открытого PR; run #51603468604 выполняется. |
+| UI TAC key-ID correction | PR #129 | Merged только в `UI-frontend`; не в main. |
+| Коммерческая эксплуатация | main + W-4 branch | Нет доказательства live payment activation, production cutover или эксплуатационной приёмки. |
+
+```mermaid
+flowchart TD
+  MAIN["main · 5adcc709 · 1 462 commits"]
+  W4["saas/w4-product-foundation · 2bc2eb69 · 513 ahead / 289 behind"]
+  P127["PR #127 · Draft"]
+  W4FAIL["Vitest CI + W-0.1 PG16/PG17 migrations failed"]
+  UI["UI-frontend · eac08a8 · 93 ahead / 0 behind"]
+  P129["PR #129 · merged into UI-frontend"]
+  UIRUN["UI audit #51603468604 · in progress"]
+  OVERLAP["Shared path: .github/workflows/ui-audit.yml"]
+  MAIN --> W4 --> P127 --> W4FAIL
+  P129 --> UI --> UIRUN
+  UI -. "one shared workflow file" .-> OVERLAP
+  W4 -. "one shared workflow file" .-> OVERLAP
+```
+
+Полнота: branch refs 3/3, PRs 129/129, main commits 1 462/1 462. Global Actions feed 100/16 050 (partial); exact SHA runs checked for all three current refs.

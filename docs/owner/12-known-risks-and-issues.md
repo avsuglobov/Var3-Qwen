@@ -1,6 +1,6 @@
 # Известные риски и вопросы
 
-**Срез:** 2026-12-23 · **Последний code-bearing merge на момент актуализации:** PR #124 `a16b573fa54942d387df4723622cce32c74b9a39` · **Кодовый срез перед owner-doc refresh:** `d2580c7e8571705529320790cddd51af0bb97d23`
+**Срез:** 2026-12-24 · **main HEAD:** `5adcc7090e6a0f963cb397783fe535b463f42b52` · **последний feature merge:** PR #124
 
 > Реестр включает подтверждённые статусные пробелы и прежние статические находки. Это не утверждение, что каждый пункт — подтверждённая уязвимость. Старые AI-находки не перепроверены целиком на текущем HEAD.
 
@@ -151,3 +151,17 @@ UI-аудит run [#51073233102](https://github.com/avsuglobov/Var3-Qwen/actions
 - Phase 1 OFQ-1 (внешний WORM provider, независимо контролируемый hold, серверная композиция permit/audit/hold) не подключена; critical EXECUTE остаётся disabled. Ubuntu VM/systemd rehearsal не подтверждена.
 - В main CI [#51363837382](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51363837382) job прошёл, но лог `postgres-tenancy.test.ts` содержит `Cannot use a pool after calling end on the pool` в сценарии W-3.1 live PostgreSQL. Это warning/diagnostic, не failed check; требуется выяснить, не происходит ли фоновая запись после закрытия пула.
 - В Block A `FINDINGS.md` и summary audit report расходятся по числу LOW findings; исторические audit-файлы не переписывать задним числом.
+
+---
+
+## Новые/обновлённые статусные риски — 2026-12-24 14:22 UTC
+
+| ID | Риск / пробел | Приоритет | Подтверждённое состояние | Критерий закрытия |
+|---|---|---:|---|---|
+| W4-CI-01 | W-4 final HEAD не проходит обязательный CI | P1 | На `2bc2eb69`: CI run #51602458853 failed на Vitest all-suites; W-0.1 migration integration failed на PG16 и PG17 (#51602458826). Job logs API вернул 404; точный assertion неизвестен. | Получить полные логи, исправить первопричину, повторить CI и migration matrix на синхронизированном final HEAD. |
+| W4-SYNC-01 | W-4 сильно разошлась с main | P1 | 513 ahead / 289 behind, 140 файлов; merge base `f3fb58b`. PR #127 остаётся Draft, 0 reviews/comments. | Sync/rebase, повторный compare, migration/schema review и полный final-head CI; затем отдельное owner review. |
+| UI-01 | UI audit ещё не принят | P1 | UI-frontend 93 ahead / 0 behind, нет PR. Run #51603468604 выполняется; предыдущий #51596033374 failed на command-palette dialog timeout. | Успешный свежий full audit, просмотр artifacts/findings, ручные keyboard/screen-reader checks и owner acceptance. |
+| UI-WF-01 | Пересечение UI и W-4 в workflow | P2 | Единственный общий path: `.github/workflows/ui-audit.yml`; UI добавляет TAC keyring/a11y E2E, W-4 меняет PR skip condition. | Проверить combined workflow diff и ручной dispatch/PR behavior до любого merge. |
+| GOV-01 | Эффективная защита веток не подтверждена | P2 | Branch API возвращает `protected=false` для всех 3 refs; branch-protection endpoint недоступен (403), ruleset enforcement не проверено. | Проверить в GitHub Settings → Rules/Branches, что main защищена требуемыми review/status checks. |
+
+Не трактовать 24 успешных W-4 check-runs как полный PASS: на текущем HEAD остаются два failed migration checks и отдельный failed CI workflow. Успешные TC/TX PG16/PG17 и provisioning checks подтверждают только их собственный scope.
