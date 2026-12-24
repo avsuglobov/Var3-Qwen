@@ -180,6 +180,18 @@ async function main() {
   check("CRM Kanban: именованный region, доступен фокусу и имеет горизонтальную прокрутку",
     kanbanSemantics.named && kanbanSemantics.focusable && kanbanSemantics.scrollable, JSON.stringify(kanbanSemantics));
 
+  // ---------- message author distinction in the conversation stream
+  await go("dialogs");
+  await page.waitForSelector('[data-testid="chat-msg"]', { timeout: 10000 });
+  const authorLabels = await page.locator('[data-testid="chat-msg"]').evaluateAll((els) => els.map((el) => {
+    const kind = el.getAttribute("data-from");
+    const expected = ({ client: "Клиент", ai: "ИИ", human: "Менеджер" })[kind] || "";
+    const label = el.querySelector("span")?.textContent?.trim() || "";
+    return { kind, label, ok: label === expected };
+  }));
+  check("сообщения диалога: автор явно подписан («Клиент», «ИИ», «Менеджер»)",
+    authorLabels.length > 0 && authorLabels.every((x) => x.ok), JSON.stringify(authorLabels.slice(0, 6)));
+
   // ---------- prefers-reduced-motion: поведение, а не только CSS
   await setTheme("dark"); await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" }); await go("overview");
   const motion = await page.evaluate(() => {
