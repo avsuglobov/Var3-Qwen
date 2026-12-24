@@ -66,7 +66,7 @@ describe.skipIf(!liveReady && !liveRequired)("PostgreSQL schema migration concur
           to_regclass('workspaces') IS NOT NULL AS has_workspaces,
           to_regclass('workspace_members') IS NOT NULL AS has_workspace_members,
           to_regclass('workspace_kv') IS NOT NULL AS has_workspace_kv,
-          to_regclass('pg_schema_meta') IS NOT NULL AS has_schema_meta,
+          to_regclass('pg_schema_meta') IS NOT NULL AS has_schema_meta,\n          to_regclass('saas_import_job_rows') IS NOT NULL AS has_import_job_rows,
           (SELECT count(*)::int FROM workspaces WHERE id = 'default') AS default_workspace_count,
           (SELECT value FROM pg_schema_meta WHERE key = 'version') AS schema_version
       `);
@@ -74,7 +74,7 @@ describe.skipIf(!liveReady && !liveRequired)("PostgreSQL schema migration concur
         has_workspaces: true,
         has_workspace_members: true,
         has_workspace_kv: true,
-        has_schema_meta: true,
+        has_schema_meta: true,\n        has_import_job_rows: true,
         default_workspace_count: 1,
         schema_version: String(PG_SCHEMA_VERSION)
       });
