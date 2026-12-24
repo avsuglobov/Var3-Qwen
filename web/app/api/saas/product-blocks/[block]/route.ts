@@ -437,7 +437,7 @@ async function postBlock(block: string, input: Record<string, unknown>): Promise
   if (block === "onboarding") {
     if(input.action==="provision_workspace") {
       if(c.tenantRole!=="tenant_admin") throw new ApiError("forbidden","Only Tenant administrators may provision a Workspace");
-      const onboardingRunId=str(input.onboardingRunId,"onboardingRunId",64);
+      const onboardingRunId=uuid(input.onboardingRunId,"onboardingRunId");
       const name=str(input.name,"name",100);
       try {
         const provisioned=await provisionTenantWorkspace({actorUserId:c.userId,tenantId:c.tenantId,name,onboardingRunId});
@@ -462,7 +462,7 @@ async function postBlock(block: string, input: Record<string, unknown>): Promise
       if(errors.length) throw new ApiError("validation", "Invalid import plan: " + errors.join(", "));
       const digest=str(input.sourceDigest,"sourceDigest",64);
       if(!/^[a-f0-9]{64}$/.test(digest)) throw new ApiError("validation","sourceDigest must be SHA-256");
-      const runId=typeof input.onboardingRunId==="string"?input.onboardingRunId:null, id=randomUUID();
+      const runId=input.onboardingRunId==null?null:uuid(input.onboardingRunId,"onboardingRunId"), id=randomUUID();
       await d.query("INSERT INTO saas_import_jobs(id,tenant_id,onboarding_run_id,source_format,target_workspace_id,status,row_count,mapping,source_digest,created_by) VALUES($1,$2,$3,$4,$5,'pending',$6,$7::jsonb,$8,$9)",[id,c.tenantId,runId,format,target,rows,j(mappings),digest,c.userId]);
       return Response.json({id,status:"pending",executionEnabled:false},{status:201});
     }
@@ -477,7 +477,7 @@ async function postBlock(block: string, input: Record<string, unknown>): Promise
     const amountMinor=Number(input.amountMinor), currency=str(input.currency,"currency",3).toUpperCase(), purpose=str(input.purpose,"purpose",500);
     const idempotencyKey=str(input.idempotencyKey,"idempotencyKey",200);
     if(!Number.isSafeInteger(amountMinor)||amountMinor<0||!/^[A-Z]{3}$/.test(currency)) throw new ApiError("validation","Invalid invoice amount or currency");
-    const legalVersionId=input.legalDocumentVersionId==null?null:str(input.legalDocumentVersionId,"legalDocumentVersionId",64);
+    const legalVersionId=input.legalDocumentVersionId==null?null:uuid(input.legalDocumentVersionId,"legalDocumentVersionId");
     const saved=await d.transaction(async tx=>{
       if(legalVersionId) {
         const legal=await tx.query("SELECT id FROM saas_legal_document_versions WHERE id=$1 AND published_at IS NOT NULL AND effective_at<=now()",[legalVersionId]);
@@ -494,7 +494,7 @@ async function postBlock(block: string, input: Record<string, unknown>): Promise
   }
   if(block==="commercial" && input.action==="create_cancellation_request") {
     if(c.tenantRole!=="tenant_admin") throw new ApiError("forbidden","Only Tenant administrators may request subscription cancellation");
-    const subscriptionId=str(input.subscriptionId,"subscriptionId",64);
+    const subscriptionId=uuid(input.subscriptionId,"subscriptionId");
     const exportWindow=input.exportWindowEndsAt==null?null:new Date(str(input.exportWindowEndsAt,"exportWindowEndsAt",64));
     if(exportWindow&&!Number.isFinite(exportWindow.getTime())) throw new ApiError("validation","Invalid export window timestamp");
     const saved=await d.transaction(async tx=>{
@@ -514,7 +514,7 @@ async function postBlock(block: string, input: Record<string, unknown>): Promise
     return Response.json(saved,{status:201});
   }
   if(block==="commercial" && input.action==="accept_commercial_terms") {
-    const termsVersionId=str(input.termsVersionId,"termsVersionId",64), digest=str(input.acceptedSha256,"acceptedSha256",64).toLowerCase();
+    const termsVersionId=uuid(input.termsVersionId,"termsVersionId"), digest=str(input.acceptedSha256,"acceptedSha256",64).toLowerCase();
     if(!/^[a-f0-9]{64}$/.test(digest)) throw new ApiError("validation","Invalid SHA-256 digest");
     const terms=await d.query("SELECT id,terms_sha256,effective_at,published_at FROM saas_commercial_terms_versions WHERE id=$1",[termsVersionId]);
     const row=terms.rows[0];
@@ -548,7 +548,7 @@ async function postBlock(block: string, input: Record<string, unknown>): Promise
   }
   if(block==="commercial" && input.action==="create_refund_request") {
     if(c.tenantRole!=="tenant_admin") throw new ApiError("forbidden","Only Tenant administrators may request refunds");
-    const paymentAttemptId=str(input.paymentAttemptId,"paymentAttemptId",64);
+    const paymentAttemptId=uuid(input.paymentAttemptId,"paymentAttemptId");
     const customerType=str(input.customerType,"customerType",32);
     if(!["individual","sole_proprietor","company"].includes(customerType)) throw new ApiError("validation","Invalid customer type");
     const contractRef=input.contractRef==null?null:str(input.contractRef,"contractRef",240);
@@ -623,7 +623,7 @@ export async function PATCH(req: Request,{params}:{params:Promise<{block:string}
         return Response.json({...saved,automationEnabled:false});
       }
       if(action==="decide_refund") {
-        const refundId=str(input.refundId,"refundId",64), next=str(input.status,"status",20);
+        const refundId=uuid(input.refundId,"refundId"), next=str(input.status,"status",20);
         if(next!=="approved"&&next!=="rejected") throw new ApiError("validation","Refund decision must be approved or rejected; provider execution is disabled");
         const saved=await d.transaction(async tx=>{
           const current=await tx.query("SELECT status FROM saas_refund_requests WHERE tenant_id=$1 AND id=$2 FOR UPDATE",[c.tenantId,refundId]);
@@ -635,7 +635,7 @@ export async function PATCH(req: Request,{params}:{params:Promise<{block:string}
         return Response.json({...saved,executionEnabled:false});
       }
       if(action==="cancel_cancellation") {
-        const cancellationId=str(input.cancellationId,"cancellationId",64);
+        const cancellationId=uuid(input.cancellationId,"cancellationId");
         const saved=await d.query("UPDATE saas_subscription_cancellations SET status='cancelled' WHERE tenant_id=$1 AND id=$2 AND status='scheduled' RETURNING id,status",[c.tenantId,cancellationId]);
         if(!saved.rows[0]) throw new ApiError("conflict","Scheduled cancellation not found or no longer cancellable");
         return Response.json(saved.rows[0]);
@@ -664,7 +664,7 @@ export async function PATCH(req: Request,{params}:{params:Promise<{block:string}
     if(block!=="support") throw new ApiError("not_found","Unknown product block");
     const c=ctx(), d=db();
     const action=str(input.action,"action",40);
-    const ticketId=str(input.ticketId,"ticketId",64);
+    const ticketId=uuid(input.ticketId,"ticketId");
     if(action==="transition_ticket") {
       if(c.tenantRole!=="tenant_admin") throw new ApiError("forbidden","Only Tenant administrators may change ticket status");
       const next=str(input.status,"status",40);
