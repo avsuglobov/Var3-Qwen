@@ -353,7 +353,7 @@ export async function aiReply(
   let bookingSummary = "";
   let saasAssistant: SaasAssistantExecution | null = null;
   if (input.scope !== "boss" && input.scope !== "doc") {
-    const task:AssistantTask=input.task??(input.scope==="doc"?"document_processing":"dialogue");
+    const task:AssistantTask=input.task??"dialogue";
     saasAssistant=await resolveSaasAssistantExecution(input.agentId??"",task,input.message);
     if(saasAssistant) {
       const limits=saasAssistant.assistantLimits;
