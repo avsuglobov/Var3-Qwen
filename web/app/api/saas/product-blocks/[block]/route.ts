@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { MAX_BYTES, MAX_COLS, MAX_ROWS, decodeCsv, normalize, parseCsv } from "@/lib/importer";
 import { ApiError } from "@/lib/api/types";
 import { guardTenantApi } from "@/lib/server/auth";
 import { errorResponse, getServerStore, readJsonBody } from "@/lib/server/store";
@@ -228,16 +229,16 @@ async function patchAiBlock(input: Record<string, unknown>): Promise<Response> {
   throw new ApiError("validation","Unknown AI assistant action");
 }
 
-async function executeImport(input: Record<string, unknown>, c: ReturnType<typeof ctx>, d: Db): Promise<Response> {
+async function executeImport(input: Record<string, unknown>, c: ReturnType<typeof ctx>, d: Db, csvSource?: { records: Record<string, unknown>[]; digest: string }): Promise<Response> {
   if(c.tenantRole!=="tenant_admin") throw new ApiError("forbidden","Only Tenant administrators may execute CRM imports");
   const jobId=uuid(input.importJobId,"importJobId");
-  if(!Array.isArray(input.records)||input.records.length>2000) throw new ApiError("validation","Import records must be an array of at most 2000 rows");
-  const records=input.records.map((value,index)=>{
+  if(!csvSource && (!Array.isArray(input.records)||input.records.length>2000)) throw new ApiError("validation","Import records must be an array of at most 2000 rows");
+  const records=csvSource ? csvSource.records : (input.records as unknown[]).map((value,index)=>{
     const row=obj(value);
     if(Object.values(row).some(v=>v!==null&&typeof v==="object")) throw new ApiError("validation",`Import row ${index+1} contains a non-scalar value`);
     return row;
   });
-  const digest=createHash("sha256").update(JSON.stringify(records)).digest("hex");
+  const digest=csvSource?.digest ?? createHash("sha256").update(JSON.stringify(records)).digest("hex");
   const job=await d.transaction(async tx=>{
     const found=await tx.query("SELECT id,status,target_workspace_id,row_count,mapping,source_digest FROM saas_import_jobs WHERE tenant_id=$1 AND id=$2 FOR UPDATE",[c.tenantId,jobId]);
     const row=found.rows[0];
@@ -450,6 +451,30 @@ async function postBlock(block: string, input: Record<string, unknown>): Promise
       await tx.query("INSERT INTO saas_support_ticket_events(id,tenant_id,ticket_id,actor_user_id,event_type,payload) VALUES($1,$2,$3,$4,'ticket.created',$5::jsonb)",[randomUUID(),c.tenantId,id,c.userId,j({priority,category})]);
     });
     return Response.json({id,status:"open"},{status:201});
+  }
+  if(block==="onboarding" && input.action==="execute_import_csv") {
+    if(c.tenantRole!=="tenant_admin") throw new ApiError("forbidden","Only Tenant administrators may execute CRM imports");
+    const fileName=str(input.fileName,"fileName",160);
+    if(!/\\.csv$/i.test(fileName)) throw new ApiError("validation","Only .csv files are supported by this import action");
+    const encoded=str(input.csvBase64,"csvBase64",Math.ceil(MAX_BYTES/3)*4+8);
+    if(!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(encoded)) throw new ApiError("validation","csvBase64 must be valid canonical base64");
+    const bytes=Buffer.from(encoded,"base64");
+    if(bytes.length===0||bytes.length>MAX_BYTES||bytes.toString("base64")!==encoded) throw new ApiError("validation","CSV file must be non-empty and no larger than 5 MB");
+    const matrix=parseCsv(decodeCsv(bytes));
+    if(matrix.some(row=>row.length>MAX_COLS)) throw new ApiError("validation",`CSV files may contain at most ${MAX_COLS} columns`);
+    const parsed=normalize(matrix);
+    if(parsed.truncated||parsed.total>MAX_ROWS) throw new ApiError("validation",`CSV files may contain at most ${MAX_ROWS} data rows`);
+    const headers=parsed.headers.map(header=>header.trim());
+    const normalizedHeaders=headers.map(header=>header.toLocaleLowerCase("ru-RU"));
+    if(headers.some(header=>!header)||new Set(normalizedHeaders).size!==headers.length) throw new ApiError("validation","CSV headers must be non-empty and unique");
+    const records=parsed.rows.map((values,index)=>{
+      const row:Record<string,unknown>={};
+      for(let column=0;column<headers.length;column++) row[headers[column]!]=values[column]??"";
+      if(Object.keys(row).length!==headers.length) throw new ApiError("validation",`CSV row ${index+1} contains duplicate headers`);
+      return row;
+    });
+    const csvDigest=createHash("sha256").update(bytes).digest("hex");
+    return await executeImport({...input,records},c,d,{records,digest:csvDigest});
   }
   if(block==="onboarding" && input.action==="execute_import") return await executeImport(input,c,d);
   if (block === "onboarding") {

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { createHash } from "node:crypto";
 import { decodeText, guessMapping, parseCsv, parseFile, excelSerialToIso, MAX_ROWS } from "@/lib/importer";
 import { buildXlsx } from "./lib/xlsx-build.mjs";
 
@@ -121,5 +122,26 @@ describe("автоподбор колонок", () => {
   it("серийные даты Excel → ГГГГ-ММ-ДД", () => {
     expect(excelSerialToIso(45901)).toBe("2025-09-01");
     expect(excelSerialToIso(45920)).toBe("2025-09-20");
+  });
+});
+
+
+describe("server CSV import boundary", () => {
+  it("maps CSV headers to scalar source records and hashes the original bytes", async () => {
+    const { parseServerCsv } = await import("@/lib/importer/server-csv");
+    const bytes = Buffer.from("\uFEFFИмя;Телефон\\r\\nИван;+7 900\\r\\nАнна;+7 901\\r\\n", "utf8");
+    const result = parseServerCsv(bytes);
+    expect(result.records).toEqual([
+      { "Имя": "Иван", "Телефон": "+7 900" },
+      { "Имя": "Анна", "Телефон": "+7 901" }
+    ]);
+    expect(result.digest).toBe(createHash("sha256").update(bytes).digest("hex"));
+  });
+  it("rejects oversized, duplicate-header, and too-wide CSV inputs", async () => {
+    const { parseServerCsv } = await import("@/lib/importer/server-csv");
+    expect(() => parseServerCsv(Buffer.alloc(5 * 1024 * 1024 + 1))).toThrow(/5 МБ/);
+    expect(() => parseServerCsv(Buffer.from("Имя;имя\\nA;B"))).toThrow(/уникальными/);
+    const wide = Array.from({ length: 31 }, (_, i) => `h${i}`).join(";") + "\\n" + Array(31).fill("x").join(";");
+    expect(() => parseServerCsv(Buffer.from(wide))).toThrow(/колонок/);
   });
 });
