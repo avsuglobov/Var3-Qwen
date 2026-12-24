@@ -4,7 +4,7 @@
    и автоправилом маршрутизации, живой тест (честная ошибка без LLM), «Завершить настройку»
    гасит шаги онбординга, автопоказ не повторяется, кнопки на «Обзоре» и в «Справке».
    Запуск: npm run build && node e2e/onboarding-wizard.check.mjs */
-import { apiReset, BASE, launch, reporter, startServer, waitReady, waitFor } from "./lib/harness.mjs";
+import { apiReset, BASE, launch, reporter, startServer, waitReady, waitFor , stopServer } from "./lib/harness.mjs";
 
 const { check, done } = reporter();
 
@@ -130,7 +130,7 @@ async function main() {
     console.error("FAIL", e);
     code = 1;
   } finally {
-    server?.kill();
+    stopServer(server);
   }
   process.exit(code);
 }
