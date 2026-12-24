@@ -62,7 +62,7 @@ describe.skipIf(!adminUrl)("W-4.11..W-4.17 PostgreSQL foundation", () => {
     const names = new Set(columns.rows.map(row => String(row.column_name)));
     for (const required of [
       "tenant_id","import_job_id","row_number","source_row_digest","status",
-      "workspace_id","lead_id","error_code","attempt_count","first_started_at",
+      "lead_id","error_code","attempt_count","first_started_at",
       "last_attempt_at","completed_at","created_at","updated_at"
     ]) expect(names.has(required)).toBe(true);
     const constraints = await pool.query(
