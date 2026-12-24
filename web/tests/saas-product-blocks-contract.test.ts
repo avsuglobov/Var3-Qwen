@@ -4,7 +4,7 @@ import {
   canTransitionImport, canTransitionOnboarding, canTransitionPayment, canTransitionRefund,
   canTransitionTicket, canActivateDemoTenant, escalationRecipients, validateAssistantDefinition,
   validateImportPlan, validateLegalDocument, validateRefundRequest, validateSlaPolicy,
-  canTransitionImportRow, resolveImportRowRecovery, summarizeImportRowOutcomes
+  canTransitionImportRow, resolveImportRowRecovery, summarizeImportRowOutcomes, reconcileImportSnapshot
 } from "@/lib/server/saas/product-blocks-contract";
 
 describe("product blocks 11–14 contracts", () => {
@@ -74,6 +74,32 @@ describe("product blocks 11–14 contracts", () => {
     expect(canTransitionImportRow("processing","created")).toBe(true);
     expect(canTransitionImportRow("created","failed")).toBe(false);
     expect(canTransitionImportRow("rejected","processing")).toBe(false);
+  });
+
+  it("reconciles durable import row outcomes against the CRM snapshot without mutating either store", () => {
+    const result = reconcileImportSnapshot({
+      rows: [
+        {rowNumber:1,status:"created",leadId:"lead-1"},
+        {rowNumber:2,status:"replayed",leadId:"lead-2"},
+        {rowNumber:3,status:"rejected",leadId:null},
+        {rowNumber:4,status:"created",leadId:"lead-missing"},
+        {rowNumber:5,status:"rejected",leadId:null},
+        {rowNumber:6,status:"processing",leadId:"lead-6"},
+        {rowNumber:7,status:"failed",leadId:"lead-7"},
+        {rowNumber:8,status:"failed",leadId:null}
+      ],
+      snapshotLeadIds:new Set(["lead-1","lead-2","lead-5","lead-6"])
+    });
+    expect(result).toMatchObject({
+      checkedRows:8,
+      consistentRows:5,
+      recoverableRows:1,
+      mismatchCount:2,
+      mismatches:[
+        {rowNumber:4,reason:"terminal_lead_missing"},
+        {rowNumber:5,reason:"rejected_lead_present"}
+      ]
+    });
   });
 
   it("requires every expected import row to have one terminal persisted outcome before job completion", () => {
