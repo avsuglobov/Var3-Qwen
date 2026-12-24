@@ -4,16 +4,16 @@
 
 | Ветка | HEAD / последний commit | PR / base | Ahead / behind main | Compare diff | Состояние |
 |---|---|---|---:|---:|---|
-| `main` | [`5adcc7090e6a`](https://github.com/avsuglobov/Var3-Qwen/commit/5adcc7090e6a0f963cb397783fe535b463f42b52) · 2026-12-23 15:24:03Z · Alexey Suglobov · `docs(owner): refresh daily GitHub map and W-4 acceptance status` | default branch | 0 / 0 | — | Текущая базовая ветка; последний commit только owner-документация. |
-| `UI-frontend` | [`eac08a8a04a2`](https://github.com/avsuglobov/Var3-Qwen/commit/eac08a8a04a2209248495518a96da3bfdb32df5e) · 2026-12-24 14:16:42Z · Alexey Suglobov · `Document command palette E2E timeout isolation` | нет открытого PR; PR #129 merged в эту ветку | 93 / 5 | 45 файлов (+1 015 / −145) | Активная отдельная UI-линия; full audit run #51603468604 в работе. Не слита в main. |
-| `saas/w4-product-foundation` | [`2bc2eb69dc62`](https://github.com/avsuglobov/Var3-Qwen/commit/2bc2eb69dc62d69cb8d3b2b5f196f6e1d4e30d53) · 2026-12-24 14:14:47Z · Alexey Suglobov · `docs(storage): document sticky failed write state` | PR #127 Draft → main | 513 / 294 | 140 файлов (+12 408 / −79) | Активная W-4 линия; сильно разошлась с main, CI не полностью зелёный. Не слита и не принята. |
+| `main` | [`64b4c9a1bace`](https://github.com/avsuglobov/Var3-Qwen/commit/64b4c9a1bace31e784838973793bd8bfae08e39d) · 2026-12-24 14:36:16Z · Alexey Suglobov · docs(owner): reconcile branch map with current main and audit progress | default branch | 0 / 0 | — | Current pre-correction main HEAD; next docs-only commit follows. | default branch | 0 / 0 | — | Текущая базовая ветка; последний commit только owner-документация. |
+| `UI-frontend` | [`eac08a8a04a2`](https://github.com/avsuglobov/Var3-Qwen/commit/eac08a8a04a2209248495518a96da3bfdb32df5e) · 2026-12-24 14:16:42Z · Alexey Suglobov · `Document command palette E2E timeout isolation` | нет открытого PR; PR #129 merged в эту ветку | 93 / 6 | 45 файлов (+1 015 / −145) | Активная отдельная UI-линия; full audit run #51603468604 в работе. Не слита в main. |
+| `saas/w4-product-foundation` | [`2bc2eb69dc62`](https://github.com/avsuglobov/Var3-Qwen/commit/2bc2eb69dc62d69cb8d3b2b5f196f6e1d4e30d53) · 2026-12-24 14:14:47Z · Alexey Suglobov · `docs(storage): document sticky failed write state` | PR #127 Draft → main | 513 / 295 | 140 файлов (+12 408 / −79) | Активная W-4 линия; сильно разошлась с main, CI не полностью зелёный. Не слита и не принята. |
 
 Branch API pagination: page 1 = 3 refs, page 2 = 0. GitHub API returned `protected=false` for all three refs; branch-protection read returned 403, so ruleset enforcement remains unverified. Historical 34-branch inventory below is retained as a historical snapshot, not as the current ref list.
 
 type: github-branch-register
 project: Var3-Qwen
 snapshot_date: 2026-12-24
-main_sha: f1b78d514e4dfeca0d773323e132ec3fac57f129
+main_sha: 64b4c9a1bace31e784838973793bd8bfae08e39d
 branch_count: 3
 tags: [var3-qwen, github, branches]
 ---
@@ -147,6 +147,16 @@ Branch API pagination: page 1 = 2 refs, page 2 = 0. Активны ровно д
 ## Current compare correction — 2026-12-24 14:33 UTC
 
 Compare recalculated against main@f1b78d5 after five owner-doc-only commits since code snapshot 5adcc70:
-- UI-frontend: 93 ahead / 5 behind; 45 files (+1 015 / −145).
-- saas/w4-product-foundation: 513 ahead / 294 behind; 140 files (+12 408 / −79).
+- UI-frontend: 93 ahead / 6 behind; 45 files (+1 015 / −145).
+- saas/w4-product-foundation: 513 ahead / 295 behind; 140 files (+12 408 / −79).
 - This refresh adds one further docs-only commit to main, so resulting behind counts are UI 6 and W-4 295. No application-code diff changes.
+
+---
+
+## Финальная сверка — 2026-12-24 14:36 UTC
+
+- Main HEAD до этой owner-doc коррекции: 64b4c9a1bace31e784838973793bd8bfae08e39d; application-code snapshot: 5adcc7090e6a0f963cb397783fe535b463f42b52. Текущая корректировка создаёт ещё один docs-only commit; ожидаемый main history после неё — 1 469 commits.
+- Branch compare относительно main@64b4: UI-frontend 93 ahead / 6 behind (45 files); W-4 513 ahead / 295 behind (140 files). После текущего docs-only commit expected: UI 93/7, W-4 513/296.
+- UI audit #51603468604: full build и P1a success; сейчас выполняется P2; последующие фазы и keyboard/a11y E2E ещё pending.
+- W-4: PR #127 Draft; CI Vitest failure #51602458853 и W-0.1 PG16/PG17 migrations failure #51602458826 остаются. 24/27 check-runs success, 2 failure, 1 skipped; logs API 404.
+- Только owner-docs; код, тесты, workflow, инфраструктура, branches и PR не меняются.

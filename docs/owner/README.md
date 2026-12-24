@@ -1,10 +1,10 @@
 # Var3-Qwen — База знаний владельца
 
-**Актуализация:** 2026-12-24 14:33 UTC
-**Кодовый срез GitHub:** main @ 5adcc7090e6a0f963cb397783fe535b463f42b52 (последний application-code snapshot; последующие main commits — owner-docs only). Текущий main перед этим refresh: f1b78d514e4dfeca0d773323e132ec3fac57f129.
+**Актуализация:** 2026-12-24 14:36 UTC
+**Кодовый срез GitHub:** main @ 5adcc7090e6a0f963cb397783fe535b463f42b52 (последний application-code snapshot). Main HEAD перед этой коррекцией: 64b4c9a1bace31e784838973793bd8bfae08e39d.
 **Последний merge с application code:** PR #124 (feature UI); PR #126 — dependency-only; PR #125/#128 — docs-only; PR #129 merged только в UI-frontend.
-**Текущая структура:** 3 refs · 129 PR (115 merged / 13 closed-unmerged / 1 open Draft) · 1 467 main commits до этого refresh (1 468 после docs commit). W-4 #127: 513 ahead / 295 behind после refresh; UI-frontend: 93 ahead / 6 behind.
-**Индекс коммитов:** 1 462 commits main; 513 unique W-4 commits (314 ранее индексированы + 199 новых) и 93 unique UI-frontend commits.
+**Текущая структура:** 3 refs · 129 PR (115 merged / 13 closed-unmerged / 1 open Draft) · 1 469 main commits. W-4 #127: 513 ahead / 296 behind после этой коррекции; UI-frontend: 93 ahead / 7 behind.
+**Индекс коммитов:** 1 469 main commits после текущей docs-only коррекции; 513 unique W-4 commits и 93 unique UI-frontend commits.
 
 Корневой `README.md` в репозитории на момент проверки отсутствует (GitHub 404); существующий `docs/owner/README.md` обновлён. Новый корневой README не создавался.
 
@@ -134,3 +134,13 @@ Owner-doc refresh [264af713](https://github.com/avsuglobov/Var3-Qwen/commit/264a
 - UI audit #51603468604: full build и P1a + checkpoint success; P1b in progress; P2–P5 и keyboard/a11y E2E pending.
 - W-4 current checks не изменились: CI Vitest failure #51602458853; W-0.1 PG16/PG17 migration failure #51602458826; 24/27 check-runs success, 2 failure, 1 skipped. Job logs API 404, root cause неизвестен.
 - Полнота: branches 3/3, PRs 129/129, main commits 1 467/1 467 до этой записи; global Actions feed 100/16 050 (partial); exact current branch/head runs проверены.
+
+---
+
+## Финальная сверка — 2026-12-24 14:36 UTC
+
+- Main HEAD до этой owner-doc коррекции: 64b4c9a1bace31e784838973793bd8bfae08e39d; application-code snapshot: 5adcc7090e6a0f963cb397783fe535b463f42b52. Текущая корректировка создаёт ещё один docs-only commit; ожидаемый main history после неё — 1 469 commits.
+- Branch compare относительно main@64b4: UI-frontend 93 ahead / 6 behind (45 files); W-4 513 ahead / 295 behind (140 files). После текущего docs-only commit expected: UI 93/7, W-4 513/296.
+- UI audit #51603468604: full build и P1a success; сейчас выполняется P2; последующие фазы и keyboard/a11y E2E ещё pending.
+- W-4: PR #127 Draft; CI Vitest failure #51602458853 и W-0.1 PG16/PG17 migrations failure #51602458826 остаются. 24/27 check-runs success, 2 failure, 1 skipped; logs API 404.
+- Только owner-docs; код, тесты, workflow, инфраструктура, branches и PR не меняются.

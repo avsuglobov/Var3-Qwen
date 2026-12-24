@@ -439,3 +439,13 @@
 - Compare относительно main@f1b78: UI 93 ahead / 5 behind; W-4 513 ahead / 294 behind. После этого docs-only commit ожидается +1 behind для каждой ветки.
 - UI audit #51603468604: build/P1a success, P1b in progress. W-4 CI/migration failures сохраняются; точные job logs не доступны (404).
 - Только owner-документация; код, тесты, workflow, инфраструктура, branches и PR не менялись.
+
+---
+
+## 2026-12-24 14:36 UTC — финальная branch-distance и UI audit сверка
+
+- Main HEAD до этой записи: 64b4c9a1bace31e784838973793bd8bfae08e39d; application-code snapshot: 5adcc7090e6a0f963cb397783fe535b463f42b52. Этот owner-doc refresh добавляет один docs-only commit; итоговая main history — 1 469 commits.
+- Branch compare перед refresh: UI-frontend 93 ahead / 6 behind; W-4 513 ahead / 295 behind. После этого commit expected 93/7 и 513/296.
+- UI audit #51603468604: build и P1a success, P2 in progress; P2–P5 completion and keyboard/a11y E2E ещё pending.
+- W-4 PR #127 остаётся Draft; Vitest CI и W-0.1 PG16/PG17 migration failures не разобраны; job logs API 404.
+- Только аналитические owner-документы; code/tests/workflows/infra/branches/PRs unchanged.

@@ -118,7 +118,7 @@ PR #121 признаёт сообщённое владельцем событи�
 
 ## 2026-12-24 — UI / W-4 audit status (2026-12-24 14:22 UTC)
 
-- UI branch HEAD `eac08a8a04a2`; full UI audit [#51603468604](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51603468604) запущен на этом SHA и на момент повторной проверки остаётся `in_progress`; full build и P1a + checkpoint завершились success, P1b выполняется, P2–P5 и keyboard/a11y E2E ещё pending.
+- UI branch HEAD `eac08a8a04a2`; full UI audit [#51603468604](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51603468604) запущен на этом SHA и на момент повторной проверки остаётся `in_progress`; full build и P1a + checkpoint завершились success, P2 выполняется, P2–P5 и keyboard/a11y E2E ещё pending.
 - Предыдущий UI audit [#51596033374](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51596033374) failed: timeout ожидания `[role="dialog"]` после `Ctrl+K`. Коммит `7c591948` разделил открытие dialog через видимый trigger и проверку keyboard shortcut. Это изменение harness, а не доказательство успешного UI audit.
 - PR [#129](https://github.com/avsuglobov/Var3-Qwen/pull/129) merged в `UI-frontend` 2026-12-24 12:11:12Z; TAC key ID изменён с `-a11y-1` на `-test-1`, чтобы совпадать с `AIWS_TAC_ENV=test`. В main не попало.
 - W-4 PR #127 current HEAD `2bc2eb69`: 27 check-runs (24 success / 2 failure / 1 skipped). CI #51602458853 failed на Vitest all-suites; W-0.1 migrations #51602458826 failed на PG16 и PG17. TC/TX PG16/PG17 acceptance #51602458856 и provisioning/security checks имеют success. Logs endpoint вернул 404, поэтому root cause двух failed workflows не установлен.
@@ -129,6 +129,16 @@ PR #121 признаёт сообщённое владельцем событи�
 
 ## Повторная сверка — 2026-12-24 14:33 UTC
 
-- UI audit #51603468604: full build и P1a + checkpoint завершились success; P1b выполняется; P2–P5 и keyboard/a11y E2E pending.
+- UI audit #51603468604: full build и P1a + checkpoint завершились success; P2 выполняется; P2–P5 и keyboard/a11y E2E pending.
 - Main HEAD до этого refresh: f1b78d514e4d; после code snapshot 5adcc709 добавлено 5 owner-doc commits, application code не менялся.
 - W-4 #127 compare 513/294, UI-frontend 93/5 относительно main@f1b78. Job log 404 и причины W-4 failed workflows остаются неустановленными.
+
+---
+
+## Финальная сверка — 2026-12-24 14:36 UTC
+
+- Main HEAD до этой owner-doc коррекции: 64b4c9a1bace31e784838973793bd8bfae08e39d; application-code snapshot: 5adcc7090e6a0f963cb397783fe535b463f42b52. Текущая корректировка создаёт ещё один docs-only commit; ожидаемый main history после неё — 1 469 commits.
+- Branch compare относительно main@64b4: UI-frontend 93 ahead / 6 behind (45 files); W-4 513 ahead / 295 behind (140 files). После текущего docs-only commit expected: UI 93/7, W-4 513/296.
+- UI audit #51603468604: full build и P1a success; сейчас выполняется P2; последующие фазы и keyboard/a11y E2E ещё pending.
+- W-4: PR #127 Draft; CI Vitest failure #51602458853 и W-0.1 PG16/PG17 migrations failure #51602458826 остаются. 24/27 check-runs success, 2 failure, 1 skipped; logs API 404.
+- Только owner-docs; код, тесты, workflow, инфраструктура, branches и PR не меняются.

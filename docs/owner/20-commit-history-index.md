@@ -2173,3 +2173,11 @@ The latest application-code snapshot remains 5adcc709. Five subsequent main comm
 | main | [fb524065d3b6](https://github.com/avsuglobov/Var3-Qwen/commit/fb524065d3b6218faa946650e594a1a356d771c6) | 2026-12-24T14:30:22Z | Alexey Suglobov | docs(owner): refresh full GitHub map and current W-4/UI status (2026-12-24) |
 
 Branch compare base main@f1b78d5: UI-frontend 93/5, W-4 513/294. This commit adds one main-only documentation commit, so post-refresh behind counts are 6 and 295. Existing 513 W-4 unique commits and 93 UI unique commits remain indexed above.
+
+---
+
+## Main HEAD before final owner-doc correction — 2026-12-24 14:36 UTC
+
+- Main HEAD before this update: [64b4c9a1bace](https://github.com/avsuglobov/Var3-Qwen/commit/64b4c9a1bace31e784838973793bd8bfae08e39d). This commit is the parent of the next docs-only refresh.
+- Main history before the next refresh: 1 468 commits; after it: 1 469. Existing main, W-4 and UI unique commit rows remain unchanged.
+- Branch distance before the next refresh: UI 93/6, W-4 513/295; after it: UI 93/7, W-4 513/296.

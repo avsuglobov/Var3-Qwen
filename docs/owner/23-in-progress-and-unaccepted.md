@@ -219,7 +219,7 @@ PR #122 (saas/product-foundation), #119 (UI integration), #120 (UI audit harness
 
 - HEAD [`eac08a8a04a2`](https://github.com/avsuglobov/Var3-Qwen/commit/eac08a8a04a2209248495518a96da3bfdb32df5e), 93 commits ahead / 0 behind main, 45 files (+1 015 / −145). Последний commit документирует изоляцию timeout для command-palette E2E.
 - PR [#129](https://github.com/avsuglobov/Var3-Qwen/pull/129) merged в `UI-frontend` 2026-12-24 12:11:12Z; TAC key ID изменён с `-a11y-1` на `-test-1`, чтобы совпадать с `AIWS_TAC_ENV=test`. В main изменения не вошли.
-- Последний UI audit [#51603468604](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51603468604) на текущем HEAD — in progress; full build и P1a + checkpoint завершились success; P1b выполняется, P2–P5 и keyboard/a11y E2E ещё pending.
+- Последний UI audit [#51603468604](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51603468604) на текущем HEAD — in progress; full build и P1a + checkpoint завершились success; P2 выполняется, P2–P5 и keyboard/a11y E2E ещё pending.
 - Предыдущий run [#51596033374](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51596033374) failed на timeout ожидания `[role="dialog"]` после `Ctrl+K`. Коммит `7c591948` разделил проверку открытия палитры через видимый trigger и отдельную проверку shortcut. Новый run ещё не дал результата.
 - UI branch не имеет открытого PR и не слита в main. Не считать audit завершённым до результата текущего run и проверки артефактов/ручных keyboard-screen-reader сценариев.
 
@@ -234,3 +234,13 @@ PR #122 (saas/product-foundation), #119 (UI integration), #120 (UI audit harness
 
 - W-4: 513 ahead / 294 behind относительно main@f1b78; после docs-only refresh — 513/295. PR #127 Draft, CI Vitest и PG16/17 migration failures не разобраны.
 - UI: 93 ahead / 5 behind относительно main@f1b78; после refresh — 93/6. PR отсутствует. UI audit #51603468604: build и P1a success, P1b in progress, остальные фазы pending.
+
+---
+
+## Финальная сверка — 2026-12-24 14:36 UTC
+
+- Main HEAD до этой owner-doc коррекции: 64b4c9a1bace31e784838973793bd8bfae08e39d; application-code snapshot: 5adcc7090e6a0f963cb397783fe535b463f42b52. Текущая корректировка создаёт ещё один docs-only commit; ожидаемый main history после неё — 1 469 commits.
+- Branch compare относительно main@64b4: UI-frontend 93 ahead / 6 behind (45 files); W-4 513 ahead / 295 behind (140 files). После текущего docs-only commit expected: UI 93/7, W-4 513/296.
+- UI audit #51603468604: full build и P1a success; сейчас выполняется P2; последующие фазы и keyboard/a11y E2E ещё pending.
+- W-4: PR #127 Draft; CI Vitest failure #51602458853 и W-0.1 PG16/PG17 migrations failure #51602458826 остаются. 24/27 check-runs success, 2 failure, 1 skipped; logs API 404.
+- Только owner-docs; код, тесты, workflow, инфраструктура, branches и PR не меняются.

@@ -1,9 +1,9 @@
 # 00. Текущее состояние Var3-Qwen
 
-**Срез GitHub:** 2026-12-24 14:33 UTC
-**main HEAD до текущего owner-doc refresh:** f1b78d514e4dfeca0d773323e132ec3fac57f129; последний application-code snapshot — 5adcc7090e6a0f963cb397783fe535b463f42b52.
+**Срез GitHub:** 2026-12-24 14:36 UTC
+**main HEAD до текущей owner-doc коррекции:** 64b4c9a1bace31e784838973793bd8bfae08e39d; application-code snapshot — 5adcc7090e6a0f963cb397783fe535b463f42b52.
 **Последний merge с application code:** PR #124 (feature UI); PR #126 — dependency-only; #125/#128 — docs-only; PR #129 merged только в UI-frontend.
-**Текущая структура:** 3 refs · 129 PR (115 merged / 13 closed-unmerged / 1 open Draft) · 1 467 main commits до refresh (1 468 после) · W-4 513/295 · UI 93/6.
+**Текущая структура:** 3 refs · 129 PR (115 merged / 13 closed-unmerged / 1 open Draft) · 1 469 main commits · W-4 513/296 · UI 93/7.
 ## Краткий вывод
 
 Var3-Qwen имеет работающую историческую продуктовую основу и значительный принятый инфраструктурно-безопасностный фундамент, но **коммерческая SaaS-готовность пока не подтверждена**. Главный незакрытый переход — от legacy Workspace к реальной Tenant-модели с утверждённой картой, работающей серверной авторизацией, тарифными правами и единым биллингом.
@@ -206,3 +206,13 @@ W-3.1 merge не закрывает owner-approved mapping, operational migratio
 - UI audit #51603468604: full build и P1a + checkpoint success; P1b in progress; P2–P5 и keyboard/a11y E2E pending.
 - W-4 current checks не изменились: CI Vitest failure #51602458853; W-0.1 PG16/PG17 migration failure #51602458826; 24/27 check-runs success, 2 failure, 1 skipped. Job logs API 404, root cause неизвестен.
 - Полнота: branches 3/3, PRs 129/129, main commits 1 467/1 467 до этой записи; global Actions feed 100/16 050 (partial); exact current branch/head runs проверены.
+
+---
+
+## Финальная сверка — 2026-12-24 14:36 UTC
+
+- Main HEAD до этой owner-doc коррекции: 64b4c9a1bace31e784838973793bd8bfae08e39d; application-code snapshot: 5adcc7090e6a0f963cb397783fe535b463f42b52. Текущая корректировка создаёт ещё один docs-only commit; ожидаемый main history после неё — 1 469 commits.
+- Branch compare относительно main@64b4: UI-frontend 93 ahead / 6 behind (45 files); W-4 513 ahead / 295 behind (140 files). После текущего docs-only commit expected: UI 93/7, W-4 513/296.
+- UI audit #51603468604: full build и P1a success; сейчас выполняется P2; последующие фазы и keyboard/a11y E2E ещё pending.
+- W-4: PR #127 Draft; CI Vitest failure #51602458853 и W-0.1 PG16/PG17 migrations failure #51602458826 остаются. 24/27 check-runs success, 2 failure, 1 skipped; logs API 404.
+- Только owner-docs; код, тесты, workflow, инфраструктура, branches и PR не меняются.

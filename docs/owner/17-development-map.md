@@ -1,9 +1,9 @@
 # Карта GitHub-разработки Var3-Qwen
 
-**Срез GitHub:** 2026-12-24 14:33 UTC.
-**Кодовый срез:** main @ 5adcc7090e6a0f963cb397783fe535b463f42b52; main HEAD перед этим docs refresh — f1b78d514e4dfeca0d773323e132ec3fac57f129.
+**Срез GitHub:** 2026-12-24 14:36 UTC.
+**Кодовый срез:** main @ 5adcc7090e6a0f963cb397783fe535b463f42b52; main HEAD до этой коррекции — 64b4c9a1bace31e784838973793bd8bfae08e39d.
 **Последний feature merge:** PR #124; PR #126 — dependency-only; PR #125/#128 — docs-only.
-**Текущая структура:** 3 refs; 129 PR (1 open Draft, 115 merged, 13 closed-unmerged); 1 467 main commits до refresh / 1 468 после; W-4 513/295; UI 93/6.
+**Текущая структура:** 3 refs; 129 PR (1 open Draft, 115 merged, 13 closed-unmerged); 1 469 main commits; W-4 513/296; UI 93/7.
 
 ## Сводка направлений
 
@@ -285,3 +285,13 @@ flowchart TD
 - UI-frontend: eac08a8, 93 ahead / 5 behind pre-refresh, 6 behind after; no open PR; PR #129 merged only to this branch.
 - UI audit #51603468604: P1b in progress; build/P1a success.
 - W-4 check-run result: 24 success / 2 failure / 1 skipped; CI Vitest and W-0.1 PG16/17 migration workflows failed.
+
+---
+
+## Финальная сверка — 2026-12-24 14:36 UTC
+
+- Main HEAD до этой owner-doc коррекции: 64b4c9a1bace31e784838973793bd8bfae08e39d; application-code snapshot: 5adcc7090e6a0f963cb397783fe535b463f42b52. Текущая корректировка создаёт ещё один docs-only commit; ожидаемый main history после неё — 1 469 commits.
+- Branch compare относительно main@64b4: UI-frontend 93 ahead / 6 behind (45 files); W-4 513 ahead / 295 behind (140 files). После текущего docs-only commit expected: UI 93/7, W-4 513/296.
+- UI audit #51603468604: full build и P1a success; сейчас выполняется P2; последующие фазы и keyboard/a11y E2E ещё pending.
+- W-4: PR #127 Draft; CI Vitest failure #51602458853 и W-0.1 PG16/PG17 migrations failure #51602458826 остаются. 24/27 check-runs success, 2 failure, 1 skipped; logs API 404.
+- Только owner-docs; код, тесты, workflow, инфраструктура, branches и PR не меняются.

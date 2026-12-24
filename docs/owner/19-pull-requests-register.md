@@ -400,3 +400,13 @@ Pagination: page 1 = 100 PR, page 2 = 28 PR, page 3 = 0. Всего 128 PR: 114 
 ## PR #127 compare correction — 2026-12-24 14:33 UTC
 
 PR #127 remains Draft/open, head 2bc2eb69, base main at recorded base SHA f3fb58b, no reviews or inline comments. Current compare against main@f1b78d5 is 513 ahead / 294 behind with 140 files; after this docs-only main commit, branch distance is expected to be 513/295. UI-frontend has no open PR; PR #129 is merged into UI-frontend, not main.
+
+---
+
+## Финальная сверка — 2026-12-24 14:36 UTC
+
+- Main HEAD до этой owner-doc коррекции: 64b4c9a1bace31e784838973793bd8bfae08e39d; application-code snapshot: 5adcc7090e6a0f963cb397783fe535b463f42b52. Текущая корректировка создаёт ещё один docs-only commit; ожидаемый main history после неё — 1 469 commits.
+- Branch compare относительно main@64b4: UI-frontend 93 ahead / 6 behind (45 files); W-4 513 ahead / 295 behind (140 files). После текущего docs-only commit expected: UI 93/7, W-4 513/296.
+- UI audit #51603468604: full build и P1a success; сейчас выполняется P2; последующие фазы и keyboard/a11y E2E ещё pending.
+- W-4: PR #127 Draft; CI Vitest failure #51602458853 и W-0.1 PG16/PG17 migrations failure #51602458826 остаются. 24/27 check-runs success, 2 failure, 1 skipped; logs API 404.
+- Только owner-docs; код, тесты, workflow, инфраструктура, branches и PR не меняются.
