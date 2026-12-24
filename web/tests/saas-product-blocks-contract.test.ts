@@ -8,12 +8,13 @@ import {
 
 describe("product blocks 11–14 contracts", () => {
   it("validates assistant model mode, task routing, limits and references", () => {
-    const base = { id:"a1", name:"Sales", modelMode:"manual" as const, manualModel:{provider:"p",model:"m"},
+    const base = { id:"a1", name:"Sales", instruction:"Помогай команде продаж.", modelMode:"manual" as const, manualModel:{provider:"p",model:"m"},
       taskRules:[{task:"writing" as const, quality:"balanced" as const, maxCostMinor:0}],
       knowledgeSourceIds:["k1"], crmPermissions:["leads.view"], assistantLimits:{runs:0}, version:1 };
     expect(validateAssistantDefinition(base)).toEqual([]);
     expect(validateAssistantDefinition({...base, modelMode:"auto", manualModel:{provider:"p",model:"m"}})).toContain("manual_model_not_allowed_in_auto_mode");
     expect(validateAssistantDefinition({...base, assistantLimits:{runs:-1}})).toContain("assistant_limit_invalid");
+    expect(validateAssistantDefinition({...base, instruction:"x".repeat(12001)})).toContain("assistant_instruction_invalid");
   });
 
   it("enforces tenant, user, assistant and source-state knowledge boundaries", () => {
