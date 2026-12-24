@@ -75,7 +75,7 @@ async function waitPortFree() {
       throw new Error("Не удалось проверить освобождение audit-порта: " + (error?.cause?.code || error?.name || "UNKNOWN"));
     }
   }
-  throw new Error("Audit-порт " + PORT + " остаётся занятым после 15 секунд; предыдущая группа Next.js не завершена.");
+  throw new Error("Audit-порт " + PORT + " остаётся занятым после 24 секунд; предыдущая группа Next.js не завершена.");
 }
 async function startServer({ setupCode = false } = {}) {
   await waitPortFree();
