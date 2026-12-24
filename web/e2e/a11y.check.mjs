@@ -3,7 +3,8 @@
    (переходы и анимации реально погашены, зерно скрыто).
    Запуск: npm run e2e:a11y  (после npm run build; BASE_URL — чтобы использовать свой сервер). */
 import { createRequire } from "node:module";
-import { apiReset, BASE, launch, reporter, startServer, stopServer, waitReady } from "./lib/harness.mjs";
+import { BASE, launch, reporter, startServer, stopServer, waitReady } from "./lib/harness.mjs";
+import { prepareA11yTenant } from "./lib/audit-fixture.mjs";
 
 const require = createRequire(import.meta.url);
 const AXE = require.resolve("axe-core/axe.min.js");
@@ -18,7 +19,9 @@ async function main() {
   if (!process.env.BASE_URL) server = await startServer();
   try {
     await waitReady();
-    await apiReset();
+    // Recreate the same approved Tenant/Workspace fixture used by the full audit phases.
+    // The protected demo endpoint must never be called without an admin session cookie.
+    await prepareA11yTenant(BASE);
     const browser = await launch();
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const page = await ctx.newPage();
