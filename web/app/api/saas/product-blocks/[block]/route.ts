@@ -48,14 +48,15 @@ async function getBlock(block: string): Promise<Response> {
     return Response.json({assistants:a.rows,knowledgeSources:k.rows,assistantVersions:v.rows});
   }
   if (block === "support") {
-    const [q,policies,incidents,components,subscriptions] = await Promise.all([
+    const [q,policies,incidents,components,subscriptions,inAppNotifications] = await Promise.all([
       c.tenantRole === "tenant_admin"
         ? d.query("SELECT t.id,t.workspace_id,w.plan AS workspace_plan,t.requester_user_id,t.assignee_user_id,t.subject,t.status,t.priority,t.category,t.first_response_at,t.resolved_at,t.closed_at,t.created_at,t.updated_at FROM saas_support_tickets t LEFT JOIN workspaces w ON w.id=t.workspace_id WHERE t.tenant_id=$1 ORDER BY t.updated_at DESC LIMIT 200",[c.tenantId])
         : d.query("SELECT t.id,t.workspace_id,w.plan AS workspace_plan,t.requester_user_id,t.subject,t.status,t.priority,t.category,t.first_response_at,t.resolved_at,t.closed_at,t.created_at,t.updated_at FROM saas_support_tickets t LEFT JOIN workspaces w ON w.id=t.workspace_id WHERE t.tenant_id=$1 AND t.requester_user_id=$2 ORDER BY t.updated_at DESC LIMIT 200",[c.tenantId,c.userId]),
       d.query("SELECT id,plan_code,first_response_minutes,resolution_minutes,business_calendar_id,escalation_rules,version,created_at FROM saas_support_sla_policies WHERE tenant_id=$1 OR tenant_id IS NULL ORDER BY plan_code,version DESC LIMIT 200",[c.tenantId]),
       d.query("SELECT id,incident_key,title,severity,status,summary,started_at,resolved_at FROM saas_support_incidents WHERE public_visible=TRUE ORDER BY started_at DESC LIMIT 100",[]),
       d.query("SELECT id,component_key,display_name,status,updated_at FROM saas_support_status_components ORDER BY display_name LIMIT 100",[]),
-      d.query("SELECT id,channel,event_types,enabled,created_at FROM saas_support_notification_subscriptions WHERE tenant_id=$1 AND recipient_ref=$2 ORDER BY created_at DESC",[c.tenantId,c.userId])
+      d.query("SELECT id,channel,event_types,enabled,created_at FROM saas_support_notification_subscriptions WHERE tenant_id=$1 AND recipient_ref=$2 ORDER BY created_at DESC",[c.tenantId,c.userId]),
+      d.query("SELECT id,incident_id,event_type,status,created_at FROM saas_support_notifications WHERE tenant_id=$1 AND recipient_ref=$2 AND channel='in_app' ORDER BY created_at DESC LIMIT 100",[c.tenantId,c.userId])
     ]);
     const now=Date.now();
     const tickets=q.rows.map(ticket=>{
@@ -84,7 +85,7 @@ async function getBlock(block: string): Promise<Response> {
     const ticketEvents=ticketIds.length
       ? await d.query("SELECT ticket_id,actor_user_id,event_type,payload,created_at FROM saas_support_ticket_events WHERE tenant_id=$1 AND ticket_id=ANY($2::uuid[]) ORDER BY created_at DESC LIMIT 1000",[c.tenantId,ticketIds])
       : {rows:[]};
-    return Response.json({tickets,ticketEvents:ticketEvents.rows,slaPolicies:policies.rows,incidents:incidents.rows,components:components.rows,incidentUpdates:updates.rows,notificationSubscriptions:subscriptions.rows,notificationDispatchEnabled:false});
+    return Response.json({tickets,ticketEvents:ticketEvents.rows,slaPolicies:policies.rows,incidents:incidents.rows,components:components.rows,incidentUpdates:updates.rows,notificationSubscriptions:subscriptions.rows,inAppNotifications:inAppNotifications.rows,notificationDispatchEnabled:false});
   }
   if (block === "onboarding") {
     const [r,i] = await Promise.all([
