@@ -321,7 +321,7 @@ function Header({
               aria-pressed={view === v}
               onClick={() => onViewChange(v)}
               className={cn(
-                "inline-flex h-7 items-center gap-1.5 rounded-chip px-2.5 text-xs font-medium",
+                "inline-flex h-7 max-lg:h-11 items-center gap-1.5 rounded-chip px-2.5 text-xs font-medium",
                 view === v ? "bg-foreground text-background" : "text-muted-foreground hover:text-foreground"
               )}
               data-testid="crm-view-switch"
