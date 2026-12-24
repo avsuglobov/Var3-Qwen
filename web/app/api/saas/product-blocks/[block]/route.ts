@@ -106,7 +106,7 @@ async function getBlock(block: string, searchParams?: URLSearchParams): Promise<
         d.query("SELECT status,count(*)::int AS count FROM saas_import_job_rows WHERE tenant_id=$1 AND import_job_id=$2 GROUP BY status",[c.tenantId,jobId]),
         d.query("SELECT row_number,source_row_digest,status,lead_id,error_code,attempt_count,first_started_at,last_attempt_at,completed_at,updated_at FROM saas_import_job_rows WHERE tenant_id=$1 AND import_job_id=$2 AND row_number>$3 ORDER BY row_number LIMIT $4",[c.tenantId,jobId,afterRow,requestedLimit])
       ]);
-      const countByStatus=new Map(counts.rows.map(row=>[String(row.status),Number(row.count)]));
+      const countByStatus=new Map<string,number>(counts.rows.map(row=>[String(row.status),Number(row.count)] as const));
       const summary=summarizeImportRowOutcomes({
         expectedRows:Number(job.row_count),
         processing:countByStatus.get("processing")??0,
@@ -406,7 +406,7 @@ async function executeImport(input: Record<string, unknown>, c: ReturnType<typeo
       const locked=await tx.query("SELECT row_count,status FROM saas_import_jobs WHERE tenant_id=$1 AND id=$2 FOR UPDATE",[c.tenantId,jobId]);
       if(!locked.rows[0]||locked.rows[0].status!=="running") throw new ApiError("conflict","Import job state changed before completion");
       const grouped=await tx.query("SELECT status,count(*)::int AS count FROM saas_import_job_rows WHERE tenant_id=$1 AND import_job_id=$2 GROUP BY status",[c.tenantId,jobId]);
-      const byStatus=new Map(grouped.rows.map(row=>[String(row.status),Number(row.count)]));
+      const byStatus=new Map<string,number>(grouped.rows.map(row=>[String(row.status),Number(row.count)] as const));
       const summary=summarizeImportRowOutcomes({
         expectedRows:Number(locked.rows[0].row_count),
         processing:byStatus.get("processing")??0,
