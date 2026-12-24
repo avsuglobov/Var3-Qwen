@@ -225,3 +225,14 @@ The 12 snapshots are exactly six modal validation/menu states in both light and 
 - Narrow diagnostic patch on 2026-12-24: `web/e2e/lib/harness.mjs` now captures bounded stdout/stderr from the spawned Next.js process and includes the tail in the early-exit error. No server/API/DB behavior changed.
 - Next action: rerun the full UI audit on the updated `UI-frontend` HEAD; inspect the captured Next.js startup output before making any further runtime change.
 - Run artifact: `ui-audit-51563664761` (376 valid snapshots; 183 theme pairs). Artifact link: https://github.com/avsuglobov/Var3-Qwen/actions/runs/51563664761/artifacts/17761220199
+
+
+### Run #51578505838 — исправление fixture для a11y E2E (2026-12-24)
+
+- Ошибка: шаг `npm run e2e:a11y` завершился на `api/data/demo → 503` до запуска браузерных assertions.
+- Причина по коду подтверждена: `a11y.check.mjs` вызывал защищённый `POST /api/data/demo` через `apiReset()` без admin session cookie и без подготовки активного Tenant/Workspace. Endpoint штатно проходит через `guardTenantApi(req, "admin")`; обходить или ослаблять эту проверку нельзя.
+- Исправление в тестовом слое: добавлен `web/e2e/lib/audit-fixture.mjs`. Он очищает только изолированное audit PostgreSQL и локальное `.data` состояние перед стартом тестового Next.js, создаёт admin bootstrap session, создаёт disposable Tenant mapping и membership, выдаёт отдельный fixture-only platform-operator grant с append-only control-plane audit entries, переключает Workspace с admin cookie и вызывает demo seed с тем же cookie.
+- `web/e2e/a11y.check.mjs` теперь подготавливает fixture до старта локального сервера и не вызывает общий unauthenticated `apiReset()`. Ветка внешнего `BASE_URL` не очищает локальную `.data`; в штатном GitHub Actions full workflow используется локальный тестовый сервер и изолированный PostgreSQL service.
+- Изменены только E2E fixture и a11y test harness. Backend/API/security guard, DB schema/migrations, production data, CORE/W-4 и UI runtime behavior не менялись.
+- Ограничение проверки: GitHub connector не предоставляет локальный checkout/dependency runtime и workflow_dispatch. Требуется новый полный запуск **Actions → UI-аудит → branch UI-frontend → mode full**. До него исправление является внесённым, но runtime не подтверждён; keyboard/axe assertions ещё не имеют нового результата.
+- Сохранён актуальный HEAD пользователя на момент работы: исходный HEAD `cbeb33bc96c1ede6a37af32a799c5cf326b8f9c6` (включая его TAC key ID commit). PR не создан, merge не выполнялся, `main` не изменялась.
