@@ -20,7 +20,7 @@ import type { Pool, PoolClient } from "pg";
  */
 
 /** Версия схемы (для будущих пошаговых миграций). */
-export const PG_SCHEMA_VERSION = 4;
+export const PG_SCHEMA_VERSION = 5;
 
 /**
  * Гарантирует строку workspace в реестре (дефект smoke-теста №1): все «тяжёлые» таблицы
@@ -885,6 +885,10 @@ export async function migratePostgres(pool: Pool): Promise<void> {
       CHECK ((model_mode='manual' AND manual_provider IS NOT NULL AND manual_model IS NOT NULL AND length(btrim(manual_provider))>0 AND length(btrim(manual_model))>0)
           OR (model_mode='auto' AND manual_provider IS NULL AND manual_model IS NULL))
     );
+    ALTER TABLE saas_assistant_versions
+      ADD COLUMN IF NOT EXISTS system_instruction TEXT NOT NULL DEFAULT '';
+    ALTER TABLE saas_assistant_versions ALTER COLUMN system_instruction DROP DEFAULT;
+
     CREATE TABLE IF NOT EXISTS saas_knowledge_sources (
       id UUID PRIMARY KEY,
       tenant_id UUID NOT NULL REFERENCES saas_tenants(id) ON DELETE RESTRICT,
