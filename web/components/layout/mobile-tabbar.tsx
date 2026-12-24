@@ -32,7 +32,7 @@ export function MobileTabbar() {
       aria-label={ru.nav.tabbar}
       data-testid="mobile-tabbar"
       className="fixed inset-x-0 bottom-0 z-30 flex border-t border-border bg-card lg:hidden"
-      style={{ height: "56px" }}
+      style={{ height: "calc(56px + env(safe-area-inset-bottom, 0px))", paddingBottom: "env(safe-area-inset-bottom, 0px)", boxSizing: "border-box" }}
     >
       {tabs.map((t) => {
         const active = pathname === t.href || pathname.startsWith(`${t.href}/`);
