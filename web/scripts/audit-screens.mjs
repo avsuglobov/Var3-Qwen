@@ -57,7 +57,28 @@ function prepareAuditTacKeyring() {
   }]), { mode: 0o600 });
   chmodSync(AUDIT_TAC_KEYRING, 0o600);
 }
-function startServer({ setupCode = false } = {}) {
+async function waitPortFree() {
+  const url = `http://127.0.0.1:${PORT}`;
+  for (let i = 0; i < 30; i++) {
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 300);
+      try { await fetch(url, { signal: controller.signal }); }
+      finally { clearTimeout(timer); }
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    } catch (error) {
+      if (error?.name === "AbortError") {
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        continue;
+      }
+      if (error?.cause?.code === "ECONNREFUSED") return;
+      throw new Error("Не удалось проверить освобождение audit-порта: " + (error?.cause?.code || error?.name || "UNKNOWN"));
+    }
+  }
+  throw new Error("Audit-порт " + PORT + " остаётся занятым после 15 секунд; предыдущая группа Next.js не завершена.");
+}
+async function startServer({ setupCode = false } = {}) {
+  await waitPortFree();
   serverLog = [];
   serverExit = null;
   lastReadyStatus = null;
