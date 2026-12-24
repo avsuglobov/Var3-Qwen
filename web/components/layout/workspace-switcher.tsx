@@ -158,7 +158,7 @@ export function WorkspaceSwitcher({ collapsed = false }: { collapsed?: boolean }
                 onChange={(e) => { setCreateName(e.target.value); setCreateError(null); }}
                 maxLength={120}
                 className="h-10 w-full rounded-sm border border-input bg-card px-3 text-sm focus-visible:outline-2 focus-visible:outline-ring"
-                aria-invalid={Boolean(createError)}
+                aria-invalid={Boolean(createError && !createName.trim())}
                 aria-describedby={createError ? "workspace-create-error" : undefined}
                 data-testid="workspace-create-name"
               />
