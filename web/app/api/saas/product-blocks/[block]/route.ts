@@ -237,7 +237,7 @@ async function executeImport(input: Record<string, unknown>, c: ReturnType<typeo
   if(!csvSource && (!Array.isArray(input.records)||input.records.length>2000)) throw new ApiError("validation","Import records must be an array of at most 2000 rows");
   const records=csvSource ? csvSource.records : (input.records as unknown[]).map((value,index)=>{
     const row=obj(value);
-    if(Object.values(row).some(v=>v!==null&&typeof v==="object")) throw new ApiError("validation",\`Import row \${index+1} contains a non-scalar value\`);
+    if(Object.values(row).some(v=>v!==null&&typeof v==="object")) throw new ApiError("validation",`Import row ${index+1} contains a non-scalar value`);
     return row;
   });
   const digest=csvSource?.digest ?? createHash("sha256").update(JSON.stringify(records)).digest("hex");
@@ -253,7 +253,7 @@ async function executeImport(input: Record<string, unknown>, c: ReturnType<typeo
     const supported=new Set(["name","channel","stageId","funnelId","agentId","value","lastActivity","note","email","phone","telegramChatId","telegramUsername"]);
     if(mappings.some(mapping=>!supported.has(String(mapping.targetField).replace(/^leads\./,"")))) throw new ApiError("validation","Import mapping contains an unsupported CRM field");
     for(const required of ["name","channel","stageId","funnelId","agentId"]) {
-      if(!mappings.some(mapping=>String(mapping.targetField).replace(/^leads\./,"")===required&&mapping.required)) throw new ApiError("validation",\`Import mapping must include required field \${required}\`);
+      if(!mappings.some(mapping=>String(mapping.targetField).replace(/^leads\./,"")===required&&mapping.required)) throw new ApiError("validation",`Import mapping must include required field ${required}`);
     }
     const from=String(row.status) as Parameters<typeof canTransitionImport>[0];
     if(from==="pending"||from==="failed") {
@@ -291,7 +291,7 @@ async function executeImport(input: Record<string, unknown>, c: ReturnType<typeo
         const source=records[index]!;
         const rowNumber=index+1;
         const rowDigest=createHash("sha256").update(JSON.stringify(source)).digest("hex");
-        const leadId="imp-"+createHash("sha256").update(\`\${jobId}:\${index}\`).digest("hex").slice(0,32);
+        const leadId="imp-"+createHash("sha256").update(`${jobId}:${index}`).digest("hex").slice(0,32);
         const mapped:Record<string,unknown>={};
         let rowError:string|null=null;
         for(const mapping of mappings){
@@ -320,9 +320,9 @@ async function executeImport(input: Record<string, unknown>, c: ReturnType<typeo
           const outcome=await d.transaction(async tx=>{
             const prior=await tx.query("SELECT source_row_digest,status,lead_id FROM saas_import_job_rows WHERE tenant_id=$1 AND import_job_id=$2 AND row_number=$3 FOR UPDATE",[c.tenantId,jobId,rowNumber]);
             const saved=prior.rows[0];
-            if(saved&&String(saved.source_row_digest)!==rowDigest) throw new ApiError("conflict",\`Import row \${rowNumber} source digest changed\`);
+            if(saved&&String(saved.source_row_digest)!==rowDigest) throw new ApiError("conflict",`Import row ${rowNumber} source digest changed`);
             if(saved&&["created","replayed","rejected"].includes(String(saved.status))) return String(saved.status);
-            if(saved&&saved.lead_id!=null) throw new ApiError("conflict",\`Import row \${rowNumber} has a reserved lead and cannot be rejected\`);
+            if(saved&&saved.lead_id!=null) throw new ApiError("conflict",`Import row ${rowNumber} has a reserved lead and cannot be rejected`);
             if(saved&&saved.status==="failed") await tx.query("UPDATE saas_import_job_rows SET status='processing',attempt_count=attempt_count+1,last_attempt_at=now(),error_code=NULL,completed_at=NULL,updated_at=now() WHERE tenant_id=$1 AND import_job_id=$2 AND row_number=$3",[c.tenantId,jobId,rowNumber]);
             else if(!saved) await tx.query("INSERT INTO saas_import_job_rows(tenant_id,import_job_id,row_number,source_row_digest,status,error_code,completed_at) VALUES($1,$2,$3,$4,'processing',$5,NULL)",[c.tenantId,jobId,rowNumber,rowDigest,rowError]);
             await tx.query("UPDATE saas_import_job_rows SET status='rejected',error_code=$4,completed_at=now(),updated_at=now() WHERE tenant_id=$1 AND import_job_id=$2 AND row_number=$3",[c.tenantId,jobId,rowNumber,rowError]);
@@ -335,7 +335,7 @@ async function executeImport(input: Record<string, unknown>, c: ReturnType<typeo
         const reservation=await d.transaction(async tx=>{
           const prior=await tx.query("SELECT source_row_digest,status,lead_id FROM saas_import_job_rows WHERE tenant_id=$1 AND import_job_id=$2 AND row_number=$3 FOR UPDATE",[c.tenantId,jobId,rowNumber]);
           const saved=prior.rows[0];
-          if(saved&&String(saved.source_row_digest)!==rowDigest) throw new ApiError("conflict",\`Import row \${rowNumber} source digest changed\`);
+          if(saved&&String(saved.source_row_digest)!==rowDigest) throw new ApiError("conflict",`Import row ${rowNumber} source digest changed`);
           if(saved){
             const recovery=resolveImportRowRecovery({
               storedStatus:String(saved.status) as "processing"|"created"|"replayed"|"rejected"|"failed",
@@ -344,7 +344,7 @@ async function executeImport(input: Record<string, unknown>, c: ReturnType<typeo
               leadExists:existingIds.has(leadId),
               reservedLeadIdMatches:String(saved.lead_id??"")===leadId
             });
-            if(recovery==="conflict") throw new ApiError("conflict",\`Import row \${rowNumber} cannot be safely recovered\`);
+            if(recovery==="conflict") throw new ApiError("conflict",`Import row ${rowNumber} cannot be safely recovered`);
             if(recovery==="already_created"||recovery==="already_replayed"||recovery==="already_rejected") return {action:recovery==="already_created"?"created":recovery==="already_replayed"?"replayed":"rejected",leadId:saved.lead_id==null?null:String(saved.lead_id)};
             if(recovery==="reconcile_created"){
               await tx.query("UPDATE saas_import_job_rows SET status='created',error_code=NULL,completed_at=now(),last_attempt_at=now(),updated_at=now() WHERE tenant_id=$1 AND import_job_id=$2 AND row_number=$3",[c.tenantId,jobId,rowNumber]);
@@ -352,7 +352,7 @@ async function executeImport(input: Record<string, unknown>, c: ReturnType<typeo
             }
             if(saved.status==="failed"||saved.status==="processing") await tx.query("UPDATE saas_import_job_rows SET status='processing',attempt_count=attempt_count+1,last_attempt_at=now(),error_code=NULL,completed_at=NULL,lead_id=$4,updated_at=now() WHERE tenant_id=$1 AND import_job_id=$2 AND row_number=$3",[c.tenantId,jobId,rowNumber,leadId]);
           } else {
-            if(existingIds.has(leadId)) throw new ApiError("conflict",\`Import row \${rowNumber} lead exists without durable reservation\`);
+            if(existingIds.has(leadId)) throw new ApiError("conflict",`Import row ${rowNumber} lead exists without durable reservation`);
             await tx.query("INSERT INTO saas_import_job_rows(tenant_id,import_job_id,row_number,source_row_digest,status,lead_id) VALUES($1,$2,$3,$4,'processing',$5)",[c.tenantId,jobId,rowNumber,rowDigest,leadId]);
           }
           return {action:"write",leadId};
@@ -369,7 +369,7 @@ async function executeImport(input: Record<string, unknown>, c: ReturnType<typeo
         existingIds.add(leadId);
         await d.transaction(async tx=>{
           const updated=await tx.query("UPDATE saas_import_job_rows SET status='created',error_code=NULL,completed_at=now(),updated_at=now() WHERE tenant_id=$1 AND import_job_id=$2 AND row_number=$3 AND status='processing' AND lead_id=$4 RETURNING row_number",[c.tenantId,jobId,rowNumber,leadId]);
-          if(!updated.rows[0]) throw new ApiError("conflict",\`Import row \${rowNumber} reservation changed before completion\`);
+          if(!updated.rows[0]) throw new ApiError("conflict",`Import row ${rowNumber} reservation changed before completion`);
         });
         createdCount++;
       }
