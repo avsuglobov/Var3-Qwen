@@ -116,7 +116,8 @@ async function getBlock(block: string, searchParams?: URLSearchParams): Promise<
         rows:allOutcomeRows.rows.map(row=>({
           rowNumber:Number(row.row_number),
           status:String(row.status) as "processing"|"created"|"replayed"|"rejected"|"failed",
-          leadId:row.lead_id==null?null:String(row.lead_id)
+          leadId:row.lead_id==null?null:String(row.lead_id),
+          expectedLeadId:"imp-"+createHash("sha256").update(`${jobId}:${Number(row.row_number)-1}`).digest("hex").slice(0,32)
         })),
         snapshotLeadIds:new Set(snapshotLeads.map(lead=>lead.id))
       });
