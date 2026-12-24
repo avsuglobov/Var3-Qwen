@@ -118,7 +118,7 @@ PR #121 признаёт сообщённое владельцем событи�
 
 ## 2026-12-24 — UI / W-4 audit status (2026-12-24 14:22 UTC)
 
-- UI branch HEAD `eac08a8a04a2`; full UI audit [#51603468604](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51603468604) запущен на этом SHA и на момент среза остаётся `in_progress`; build выполняется, P1a и следующие фазы pending.
+- UI branch HEAD `eac08a8a04a2`; full UI audit [#51603468604](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51603468604) запущен на этом SHA и на момент повторной проверки остаётся `in_progress`; full build и P1a + checkpoint завершились success, P1b выполняется, P2–P5 и keyboard/a11y E2E ещё pending.
 - Предыдущий UI audit [#51596033374](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51596033374) failed: timeout ожидания `[role="dialog"]` после `Ctrl+K`. Коммит `7c591948` разделил открытие dialog через видимый trigger и проверку keyboard shortcut. Это изменение harness, а не доказательство успешного UI audit.
 - PR [#129](https://github.com/avsuglobov/Var3-Qwen/pull/129) merged в `UI-frontend` 2026-12-24 12:11:12Z; TAC key ID изменён с `-a11y-1` на `-test-1`, чтобы совпадать с `AIWS_TAC_ENV=test`. В main не попало.
 - W-4 PR #127 current HEAD `2bc2eb69`: 27 check-runs (24 success / 2 failure / 1 skipped). CI #51602458853 failed на Vitest all-suites; W-0.1 migrations #51602458826 failed на PG16 и PG17. TC/TX PG16/PG17 acceptance #51602458856 и provisioning/security checks имеют success. Logs endpoint вернул 404, поэтому root cause двух failed workflows не установлен.
