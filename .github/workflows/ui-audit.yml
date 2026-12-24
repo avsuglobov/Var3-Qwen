@@ -187,6 +187,50 @@ jobs:
           if-no-files-found: ignore
           path: audit-output/state/manifest-p5.json
 
+      - name: Подготовить эфемерный TAC keyring для keyboard/a11y e2e
+        if: env.AUDIT_MODE == 'full'
+        shell: bash
+        run: |
+          set -euo pipefail
+          keyring_dir="$RUNNER_TEMP/aiws-tac-a11y"
+          install -d -m 0700 "$keyring_dir"
+          python3 - "$keyring_dir/tac.keyring.json" <<'PY'
+          import datetime
+          import json
+          import os
+          import secrets
+          import sys
+          path = sys.argv[1]
+          key_id = "tac-a11y-" + datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m")
+          payload = [{"key_id": key_id, "secret": secrets.token_bytes(32).hex(), "max_ttl_seconds": 120}]
+          fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+          with os.fdopen(fd, "w", encoding="utf-8") as stream:
+              json.dump(payload, stream, separators=(",", ":"))
+              stream.flush()
+              os.fsync(stream.fileno())
+          PY
+          {
+            echo "AIWS_TAC_KEYRING_PATH=$keyring_dir/tac.keyring.json"
+            echo "AIWS_TAC_ENV=test"
+          } >> "$GITHUB_ENV"
+
+      - name: Keyboard, dialog, menu and mobile accessibility regressions
+        if: env.AUDIT_MODE == 'full'
+        working-directory: web
+        run: npm run e2e:a11y
+
+      - name: Удалить эфемерный TAC keyring после a11y e2e
+        if: ${{ always() && env.AUDIT_MODE == 'full' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          keyring_dir="$RUNNER_TEMP/aiws-tac-a11y"
+          if [[ -d "$keyring_dir" && ! -L "$keyring_dir" ]]; then
+            chmod 0700 "$keyring_dir"
+            rm -f -- "$keyring_dir/tac.keyring.json"
+            rmdir -- "$keyring_dir"
+          fi
+
       - name: Полный прогон — постобработка
         if: ${{ always() && env.AUDIT_MODE == 'full' && (steps.audit_p1a.outcome != 'skipped' || steps.audit_p1b.outcome != 'skipped' || steps.audit_p2.outcome != 'skipped' || steps.audit_p3.outcome != 'skipped' || steps.audit_p4.outcome != 'skipped' || steps.audit_p5.outcome != 'skipped') }}
         working-directory: web
