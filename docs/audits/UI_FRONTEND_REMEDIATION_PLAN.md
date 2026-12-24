@@ -151,3 +151,12 @@ The following external-audit findings are tracked for visibility only. They are 
 - Added viewport keys `d360` and `d430` to the shared audit screen runner. This increases the full run's screenshot count and runtime; the 90-minute workflow timeout remains unchanged and must be monitored.
 - Latest audit code changes: `e6991950d10fab3057bccf5117a0512d928c3e6d` (viewport definitions) and `d843406b8ad35df9f7aef28662c0fcacf2ea843e` (P1/P3 coverage).
 - The current GitHub Actions integration available in this session can read runs and artifacts but does not expose `workflow_dispatch`. Therefore the full run has not been started from this session. Start **Actions → UI-аудит → Run workflow → branch UI-frontend → mode full** on the latest branch HEAD. Review d360/d390/d430 counts, axe findings, overflow, tap targets, and P5 diagnostic results before accepting the stage.
+
+
+## Run #51527916934 review and follow-up — 2026-12-24
+
+- Full workflow completed on the then-current `UI-frontend` HEAD `81fa82fecbbc77dd03d55d93fe7dcb8d1f3f10bd`. The run recorded 376 screenshots: 198 at 1440×900, 16 at 1024×768, 130 at 390×844, 16 at 360×800, and 16 at 430×932. No overflow, small-target, or small-text findings were recorded by the current scanner. The 360/430 samples remain a targeted key-screen matrix, not every route/state.
+- axe reported `color-contrast` in four snapshots (11 affected nodes), plus `landmark-one-main` and `page-has-heading-one` in 12 snapshots each. The 12 landmark/heading cases coincide with modal/menu/validation states; they are not to be “fixed” by inserting dummy landmarks or headings. Manual accessibility-tree and focus review is still required before closure.
+- P5 remains blocked by the backend/test fixture: invoice creation/listing receives 403 because no active Workspace is selected; TOTP secret is unavailable. No frontend suppression of 403 or fake payment result is permitted.
+- Follow-up contrast correction: changed only error/status text color utilities from `text-destructive` to `text-critical-text` in STT, CRM, Avito, VK, Mail, and Telegram settings cards/tabs. Destructive buttons, borders, and backgrounds were not changed. This targets the remaining error text contrast issue; a fresh axe run is required to verify the four previous snapshots are clean.
+- No backend/API/DB/CORE/W-4 files changed. No PR created or merged.
