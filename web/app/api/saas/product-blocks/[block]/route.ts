@@ -9,7 +9,7 @@ import { runWithWorkspace, workspaceContext } from "@/lib/server/workspaces/cont
 import { provisionTenantWorkspace } from "@/lib/server/tenant-control-plane";
 import { leadSchema } from "@/lib/schemas";
 import { attachmentTextOf } from "@/lib/server/ai/doc-text";
-import { canReadKnowledgeSource, canTransitionImport, canTransitionOnboarding, canTransitionPayment, canTransitionRefund, canTransitionTicket, escalationRecipients, validateAssistantDefinition, validateImportPlan, validateRefundRequest, validateSlaPolicy, resolveImportRowRecovery } from "@/lib/server/saas/product-blocks-contract";
+import { canReadKnowledgeSource, canTransitionImport, canTransitionOnboarding, canTransitionPayment, canTransitionRefund, canTransitionTicket, escalationRecipients, validateAssistantDefinition, validateImportPlan, validateRefundRequest, validateSlaPolicy, resolveImportRowRecovery, summarizeImportRowOutcomes } from "@/lib/server/saas/product-blocks-contract";
 
 export const runtime = "nodejs";
 type Q = { rows: Record<string, unknown>[]; rowCount: number | null };
@@ -40,7 +40,7 @@ function uuid(v: unknown, field: string): string {
 }
 const j = (v: unknown) => JSON.stringify(v);
 
-async function getBlock(block: string): Promise<Response> {
+async function getBlock(block: string, searchParams?: URLSearchParams): Promise<Response> {
   const c = ctx(), d = db();
   if (block === "ai") {
     const [a,k,v] = await Promise.all([
@@ -91,6 +91,32 @@ async function getBlock(block: string): Promise<Response> {
     return Response.json({tickets,ticketEvents:ticketEvents.rows,slaPolicies:policies.rows,incidents:incidents.rows,components:components.rows,incidentUpdates:updates.rows,notificationSubscriptions:subscriptions.rows,inAppNotifications:inAppNotifications.rows,notificationDispatchEnabled:false});
   }
   if (block === "onboarding") {
+    const importJobId=searchParams?.get("importJobId");
+    if(importJobId) {
+      if(c.tenantRole!=="tenant_admin") throw new ApiError("forbidden","Only Tenant administrators may inspect import row outcomes");
+      const jobId=uuid(importJobId,"importJobId");
+      const afterRowRaw=searchParams?.get("afterRow")??"0";
+      const limitRaw=searchParams?.get("limit")??"100";
+      const afterRow=Number(afterRowRaw), requestedLimit=Number(limitRaw);
+      if(!Number.isSafeInteger(afterRow)||afterRow<0||!Number.isSafeInteger(requestedLimit)||requestedLimit<1||requestedLimit>200) throw new ApiError("validation","afterRow must be non-negative and limit must be between 1 and 200");
+      const found=await d.query("SELECT id,status,row_count,accepted_count,rejected_count,source_digest,target_workspace_id,created_at FROM saas_import_jobs WHERE tenant_id=$1 AND id=$2",[c.tenantId,jobId]);
+      const job=found.rows[0];
+      if(!job) throw new ApiError("not_found","Import job not found");
+      const [counts,rows]=await Promise.all([
+        d.query("SELECT status,count(*)::int AS count FROM saas_import_job_rows WHERE tenant_id=$1 AND import_job_id=$2 GROUP BY status",[c.tenantId,jobId]),
+        d.query("SELECT row_number,source_row_digest,status,lead_id,error_code,attempt_count,first_started_at,last_attempt_at,completed_at,updated_at FROM saas_import_job_rows WHERE tenant_id=$1 AND import_job_id=$2 AND row_number>$3 ORDER BY row_number LIMIT $4",[c.tenantId,jobId,afterRow,requestedLimit])
+      ]);
+      const countByStatus=new Map(counts.rows.map(row=>[String(row.status),Number(row.count)]));
+      const summary=summarizeImportRowOutcomes({
+        expectedRows:Number(job.row_count),
+        processing:countByStatus.get("processing")??0,
+        created:countByStatus.get("created")??0,
+        replayed:countByStatus.get("replayed")??0,
+        rejected:countByStatus.get("rejected")??0,
+        failed:countByStatus.get("failed")??0
+      });
+      return Response.json({job,summary,rows:rows.rows,nextAfterRow:rows.rows.length===requestedLimit?Number(rows.rows[rows.rows.length-1]?.row_number):null});
+    }
     const [r,i] = await Promise.all([
       d.query("SELECT id,status,template_id,template_version,configuration,failure_code,started_at,completed_at,created_at FROM saas_onboarding_runs WHERE tenant_id=$1 ORDER BY created_at DESC LIMIT 100",[c.tenantId]),
       d.query("SELECT id,onboarding_run_id,source_format,target_workspace_id,status,row_count,accepted_count,rejected_count,mapping,validation_report,source_digest,created_at FROM saas_import_jobs WHERE tenant_id=$1 ORDER BY created_at DESC LIMIT 100",[c.tenantId])
@@ -376,9 +402,26 @@ async function executeImport(input: Record<string, unknown>, c: ReturnType<typeo
       return {acceptedCount:records.length-rejectedCount,rejectedCount,errors,createdCount,replayedCount};
     },{userId:c.userId,role:"admin",tenantId:c.tenantId,tenantRole:c.tenantRole});
     const report={recordsDigest:digest,errors:result.errors.slice(0,200),createdCount:result.createdCount,replayedRows:result.replayedCount};
-    const saved=await d.query("UPDATE saas_import_jobs SET status='completed',accepted_count=$3,rejected_count=$4,validation_report=$5::jsonb WHERE tenant_id=$1 AND id=$2 AND status='running' RETURNING id,status,accepted_count,rejected_count,validation_report",[c.tenantId,jobId,result.acceptedCount,result.rejectedCount,j(report)]);
-    if(!saved.rows[0]) throw new ApiError("conflict","Import job state changed before completion");
-    return Response.json({...saved.rows[0],executionEnabled:true,sourceDigest:digest,rowOutcomesPersisted:true});
+    const saved=await d.transaction(async tx=>{
+      const locked=await tx.query("SELECT row_count,status FROM saas_import_jobs WHERE tenant_id=$1 AND id=$2 FOR UPDATE",[c.tenantId,jobId]);
+      if(!locked.rows[0]||locked.rows[0].status!=="running") throw new ApiError("conflict","Import job state changed before completion");
+      const grouped=await tx.query("SELECT status,count(*)::int AS count FROM saas_import_job_rows WHERE tenant_id=$1 AND import_job_id=$2 GROUP BY status",[c.tenantId,jobId]);
+      const byStatus=new Map(grouped.rows.map(row=>[String(row.status),Number(row.count)]));
+      const summary=summarizeImportRowOutcomes({
+        expectedRows:Number(locked.rows[0].row_count),
+        processing:byStatus.get("processing")??0,
+        created:byStatus.get("created")??0,
+        replayed:byStatus.get("replayed")??0,
+        rejected:byStatus.get("rejected")??0,
+        failed:byStatus.get("failed")??0
+      });
+      if(!summary.terminal||!summary.consistent) throw new ApiError("conflict","Import cannot complete: durable row outcomes are incomplete or non-terminal");
+      const finalReport={...report,rowOutcomeSummary:summary};
+      const updated=await tx.query("UPDATE saas_import_jobs SET status='completed',accepted_count=$3,rejected_count=$4,validation_report=$5::jsonb WHERE tenant_id=$1 AND id=$2 AND status='running' RETURNING id,status,accepted_count,rejected_count,validation_report",[c.tenantId,jobId,summary.accepted,summary.rejected,j(finalReport)]);
+      if(!updated.rows[0]) throw new ApiError("conflict","Import job state changed before completion");
+      return {job:updated.rows[0],summary};
+    });
+    return Response.json({...saved.job,executionEnabled:true,sourceDigest:digest,rowOutcomesPersisted:true,rowOutcomeSummary:saved.summary});
   } catch(error) {
     await d.transaction(async tx=>{
       await tx.query("UPDATE saas_import_job_rows SET status='failed',error_code=COALESCE(error_code,'import_execution_failed'),completed_at=NULL,updated_at=now() WHERE tenant_id=$1 AND import_job_id=$2 AND status='processing'",[c.tenantId,jobId]);
@@ -686,7 +729,7 @@ async function postBlock(block: string, input: Record<string, unknown>): Promise
 
 export async function GET(req: Request,{params}:{params:Promise<{block:string}>}) {
   const denied=await guardTenantApi(req); if(denied) return denied;
-  try { return await getBlock((await params).block); } catch(e) { return errorResponse(e); }
+  try { return await getBlock((await params).block,new URL(req.url).searchParams); } catch(e) { return errorResponse(e); }
 }
 export async function POST(req: Request,{params}:{params:Promise<{block:string}>}) {
   const denied=await guardTenantApi(req); if(denied) return denied;
