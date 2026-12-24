@@ -57,9 +57,32 @@ async function main() {
   // ---------- axe: оверлеи (палитра ⌘K в тёмной, меню темы и мобильный drawer в светлой)
   const ovBad = {};
   await setTheme("dark"); await go("overview");
-  await page.keyboard.press("Control+k"); await page.waitForSelector("[role=dialog]");
+  // Сначала проверяем само содержимое палитры через видимый триггер:
+  // это отделяет доступность overlay от работы глобального keyboard listener.
+  const paletteTrigger = page.locator('header button[aria-label*="открыть палитру команд"]');
+  await paletteTrigger.waitFor({ state: "visible" });
+  await paletteTrigger.click();
+  const paletteDialog = page.getByRole("dialog");
+  await paletteDialog.waitFor({ state: "visible" });
   for (const x of await axeScan()) ovBad[`палитра ${x.id}×${x.n}`] = `${x.impact || "-"}: ${x.sample.join(" | ")}`;
   await page.keyboard.press("Escape");
+  await paletteDialog.waitFor({ state: "hidden" });
+  // Отдельно проверяем горячую клавишу с фокусом страницы, чтобы сбой
+  // shortcut не маскировался проверкой самого Dialog/axe.
+  await page.locator("body").click({ position: { x: 8, y: 8 } });
+  await page.keyboard.press("Control+k");
+  let shortcutOpened = false;
+  try {
+    await paletteDialog.waitFor({ state: "visible", timeout: 5000 });
+    shortcutOpened = true;
+  } catch {
+    shortcutOpened = false;
+  }
+  check("командная палитра: Ctrl+K открывает диалог", shortcutOpened);
+  if (shortcutOpened) {
+    await page.keyboard.press("Escape");
+    await paletteDialog.waitFor({ state: "hidden" });
+  }
   await setTheme("light"); await go("overview");
   // тема — в личном меню аватара (этап 3); сканируем само меню темы
   await page.locator("[data-testid=nav-avatar-menu]").click();
