@@ -67,3 +67,4 @@ Passing CI establishes code/schema test acceptance only; it does not establish p
 [ДЛЯ РОЛИ UI]: изменён контракт `ApiErrorCode` в ветке `saas/w4-product-foundation`, после её слияния в main потребуется адаптация.
 
 [ДЛЯ РОЛИ UI]: добавлено необязательное поле `task` в контракт `aiReplyRequestSchema` в ветке `saas/w4-product-foundation`, после её слияния в main потребуется адаптация.
+[ДЛЯ РОЛИ UI]: изменён контракт ответа SaaS Support block — добавлено поле `inAppNotifications` для уведомлений о публичных инцидентах в ветке `saas/w4-product-foundation`, после её слияния в main потребуется адаптация.
