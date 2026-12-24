@@ -4,7 +4,7 @@ import {
   canTransitionImport, canTransitionOnboarding, canTransitionPayment, canTransitionRefund,
   canTransitionTicket, canActivateDemoTenant, escalationRecipients, validateAssistantDefinition,
   validateImportPlan, validateLegalDocument, validateRefundRequest, validateSlaPolicy,
-  canTransitionImportRow, resolveImportRowRecovery
+  canTransitionImportRow, resolveImportRowRecovery, summarizeImportRowOutcomes
 } from "@/lib/server/saas/product-blocks-contract";
 
 describe("product blocks 11–14 contracts", () => {
@@ -70,6 +70,14 @@ describe("product blocks 11–14 contracts", () => {
     expect(canTransitionImportRow("processing","created")).toBe(true);
     expect(canTransitionImportRow("created","failed")).toBe(false);
     expect(canTransitionImportRow("rejected","processing")).toBe(false);
+  });
+
+  it("requires every expected import row to have one terminal persisted outcome before job completion", () => {
+    const complete = summarizeImportRowOutcomes({expectedRows:4,processing:0,created:2,replayed:1,rejected:1,failed:0});
+    expect(complete).toMatchObject({persistedRows:4,accepted:3,terminal:true,consistent:true});
+    expect(summarizeImportRowOutcomes({expectedRows:4,processing:1,created:2,replayed:0,rejected:1,failed:0})).toMatchObject({terminal:false,consistent:true});
+    expect(summarizeImportRowOutcomes({expectedRows:4,processing:0,created:2,replayed:0,rejected:1,failed:0})).toMatchObject({terminal:true,consistent:false});
+    expect(summarizeImportRowOutcomes({expectedRows:4,processing:0,created:-1,replayed:0,rejected:5,failed:0})).toMatchObject({terminal:false,consistent:false});
   });
 
   it("requires demo data namespace isolation and explicit onboarding transitions", () => {
