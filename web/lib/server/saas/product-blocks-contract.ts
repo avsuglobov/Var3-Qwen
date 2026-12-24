@@ -245,9 +245,11 @@ export function reconcileImportSnapshot(input: {
     } else if (row.status === "rejected") {
       if (expectedLeadExists) reason = "rejected_lead_present";
     } else if (row.status === "processing" || row.status === "failed") {
-      if (reservedLeadExists && row.leadId) recoverableRows++;
-      else consistentRows++;
-      continue;
+      if (reservedLeadExists && row.leadId) {
+        recoverableRows++;
+        continue;
+      }
+      if (expectedLeadExists) reason = "reserved_lead_unexpectedly_present";
     }
     if (reason) {
       if (mismatches.length < 200) mismatches.push({ ...row, leadId: row.leadId ?? row.expectedLeadId ?? null, reason });
@@ -264,7 +266,8 @@ export function reconcileImportSnapshot(input: {
       const expectedId = row.leadId ?? row.expectedLeadId ?? null;
       const expectedExists = expectedId !== null && input.snapshotLeadIds.has(expectedId);
       return ((row.status === "created" || row.status === "replayed") && (!row.leadId || !exists)) ||
-        (row.status === "rejected" && expectedExists);
+        (row.status === "rejected" && expectedExists) ||
+        ((row.status === "processing" || row.status === "failed") && !exists && expectedExists);
     }).length,
     mismatches
   };
