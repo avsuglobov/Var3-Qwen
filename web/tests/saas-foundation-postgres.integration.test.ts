@@ -84,5 +84,16 @@ describe.skipIf(!adminUrl)("W-4.11..W-4.17 PostgreSQL foundation", () => {
     await expect(pool.query("INSERT INTO saas_support_sla_policies (id,tenant_id,plan_code,first_response_minutes) VALUES ($1,$2,'starter',0)",["e1f6b2b7-3e6c-4c8f-8b2e-6a6d6c6d6c6f",tenantId])).rejects.toMatchObject({code:"23514"});
     await expect(pool.query("INSERT INTO saas_legal_document_versions (id,kind,version,content_sha256,storage_ref,effective_at) VALUES ($1,'offer',1,'bad','legal/ref',now())",["e1f6b2b7-3e6c-4c8f-8b2e-6a6d6c6d6c70"])).rejects.toMatchObject({code:"23514"});
     await pool.query("INSERT INTO saas_support_tickets (id,tenant_id,subject,description,status,priority) VALUES ($1,$2,'Help','Request','open','normal')",["e1f6b2b7-3e6c-4c8f-8b2e-6a6d6c6d6c71",tenantId]);
+    const userId = "w4-product-block-owner";
+    await pool.query("INSERT INTO saas_tenant_memberships (tenant_id,user_id,role,status) VALUES ($1,$2,'tenant_admin','active') ON CONFLICT DO NOTHING",[tenantId,userId]);
+    const assistantId = "e1f6b2b7-3e6c-4c8f-8b2e-6a6d6c6d6c72";
+    await pool.query("INSERT INTO saas_assistants (id,tenant_id,owner_user_id,code,display_name,status,current_version) VALUES ($1,$2,$3,'sales','Sales','draft',1)",[assistantId,tenantId,userId]);
+    await pool.query("INSERT INTO saas_assistant_versions (tenant_id,assistant_id,version,model_mode,created_by) VALUES ($1,$2,1,'auto',$3)",[tenantId,assistantId,userId]);
+    await expect(pool.query("UPDATE saas_assistant_versions SET task_rules='[]'::jsonb WHERE tenant_id=$1 AND assistant_id=$2",[tenantId,assistantId])).rejects.toMatchObject({code:"55000"});
+    const legalId = "e1f6b2b7-3e6c-4c8f-8b2e-6a6d6c6d6c73";
+    await pool.query("INSERT INTO saas_legal_document_versions (id,kind,version,content_sha256,storage_ref,effective_at) VALUES ($1,'offer',1,$2,'legal/offer-v1',now())",[legalId,"a".repeat(64)]);
+    await pool.query("UPDATE saas_legal_document_versions SET published_at=now(),published_by='owner' WHERE id=$1",[legalId]);
+    await expect(pool.query("UPDATE saas_legal_document_versions SET content_sha256=$2 WHERE id=$1",[legalId,"b".repeat(64)])).rejects.toMatchObject({code:"55000"});
+
   });
 });
