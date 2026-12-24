@@ -68,6 +68,118 @@ async function main() {
   await page.setViewportSize({ width: 1440, height: 900 });
   check("axe WCAG 2.1 A/AA: оверлеи без нарушений (⌘K, меню темы, мобильный drawer)" + (Object.keys(ovBad).length ? "\n     " + Object.entries(ovBad).slice(0, 6).map(([k, v]) => `${k} → ${v}`).join("\n     ") : ""), Object.keys(ovBad).length === 0);
 
+  // ---------- keyboard and accessible-name regression checks for create dialogs
+  const verifyCreateDialog = async (route, triggerId, title) => {
+    await go(route);
+    const trigger = page.locator(`[data-testid="${triggerId}"]`);
+    await trigger.waitFor({ state: "visible" });
+    await trigger.click();
+    const dialog = page.getByRole("dialog", { name: title });
+    await dialog.waitFor({ state: "visible" });
+    const semantics = await dialog.evaluate((el) => {
+      const labelledBy = el.getAttribute("aria-labelledby");
+      const describedBy = el.getAttribute("aria-describedby");
+      return {
+        modal: el.getAttribute("aria-modal") === "true",
+        named: !!labelledBy && !!document.getElementById(labelledBy)?.textContent?.trim(),
+        described: !!describedBy && !!document.getElementById(describedBy)?.textContent?.trim(),
+        focusInside: el.contains(document.activeElement)
+      };
+    });
+    check(`dialog «${title}»: modal semantics, accessible title/description and initial focus`,
+      semantics.modal && semantics.named && semantics.described && semantics.focusInside, JSON.stringify(semantics));
+    let tabContained = true;
+    for (let i = 0; i < 8; i++) {
+      await page.keyboard.press("Tab");
+      tabContained = tabContained && await dialog.evaluate((el) => el.contains(document.activeElement));
+    }
+    for (let i = 0; i < 8; i++) {
+      await page.keyboard.press("Shift+Tab");
+      tabContained = tabContained && await dialog.evaluate((el) => el.contains(document.activeElement));
+    }
+    check(`dialog «${title}»: Tab и Shift+Tab удерживают фокус внутри`, tabContained);
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+    const restored = await trigger.evaluate((el) => document.activeElement === el);
+    check(`dialog «${title}»: Escape закрывает окно и возвращает фокус на триггер`, restored);
+    const overlayViolations = await axeScan();
+    const unexpected = overlayViolations.filter((v) => !["landmark-one-main", "page-has-heading-one"].includes(v.id));
+    check(`dialog «${title}»: нет дополнительных axe-нарушений в overlay-контексте`, unexpected.length === 0,
+      unexpected.map((v) => v.id + "×" + v.n).join(", "));
+  };
+
+  await verifyCreateDialog("crm", "crm-new-lead-btn", "Создать лид");
+  await verifyCreateDialog("docs", "docs-create-btn", "Создать документ");
+  await verifyCreateDialog("training", "training-new-btn", "Создать курс");
+  await verifyCreateDialog("tasks", "tasks-create-btn", "Новая задача");
+
+  // ---------- dropdown keyboard behavior: Escape, roving focus and trigger restoration
+  await go("overview");
+  const createTrigger = page.locator('[data-testid="nav-create"]');
+  await createTrigger.click();
+  const createMenu = page.getByRole("menu").first();
+  await createMenu.waitFor({ state: "visible" });
+  const createMenuFocus = await createMenu.evaluate((el) => el.contains(document.activeElement));
+  check("меню «Создать»: фокус переходит внутрь меню", createMenuFocus);
+  const createMenuAxe = await axeScan();
+  const createMenuUnexpected = createMenuAxe.filter((v) => !["landmark-one-main", "page-has-heading-one"].includes(v.id));
+  check("меню «Создать»: нет дополнительных axe-нарушений в overlay-контексте", createMenuUnexpected.length === 0,
+    createMenuUnexpected.map((v) => v.id + "×" + v.n).join(", "));
+  await page.keyboard.press("Escape");
+  const createMenuRestored = await createTrigger.evaluate((el) => document.activeElement === el);
+  check("меню «Создать»: Escape возвращает фокус на триггер", createMenuRestored);
+
+  const profileTrigger = page.locator('[data-testid="nav-avatar-menu"]');
+  await profileTrigger.click();
+  const profileMenu = page.getByRole("menu").first();
+  await profileMenu.waitFor({ state: "visible" });
+  const profileMenuFocus = await profileMenu.evaluate((el) => el.contains(document.activeElement));
+  check("личное меню: фокус переходит внутрь меню", profileMenuFocus);
+  const profileMenuAxe = await axeScan();
+  const profileMenuUnexpected = profileMenuAxe.filter((v) => !["landmark-one-main", "page-has-heading-one"].includes(v.id));
+  check("личное меню: нет дополнительных axe-нарушений в overlay-контексте", profileMenuUnexpected.length === 0,
+    profileMenuUnexpected.map((v) => v.id + "×" + v.n).join(", "));
+  await page.keyboard.press("Escape");
+  const profileMenuRestored = await profileTrigger.evaluate((el) => document.activeElement === el);
+  check("личное меню: Escape возвращает фокус на триггер", profileMenuRestored);
+
+  // ---------- mobile safe-area and core interaction sizing
+  await page.setViewportSize({ width: 390, height: 844 });
+  await go("overview");
+  const mobileChrome = await page.evaluate(() => {
+    const nav = document.querySelector('[data-testid="mobile-tabbar"]');
+    const main = document.querySelector("main");
+    const content = main?.firstElementChild;
+    const items = [...(nav?.querySelectorAll("a, button") ?? [])];
+    const rects = items.map((el) => el.getBoundingClientRect());
+    const navRect = nav?.getBoundingClientRect();
+    const viewport = document.querySelector('meta[name="viewport"]')?.getAttribute("content") || "";
+    return {
+      visible: !!nav && getComputedStyle(nav).display !== "none",
+      navHeight: navRect?.height ?? 0,
+      minItemHeight: rects.length ? Math.min(...rects.map((r) => r.height)) : 0,
+      contentBottomPadding: parseFloat(content ? getComputedStyle(content).paddingBottom : "0") || 0,
+      viewportFit: /viewport-fit=cover/.test(viewport)
+    };
+  });
+  check("mobile tabbar: видима, высота не меньше 56px, все 5 целей не меньше 44px",
+    mobileChrome.visible && mobileChrome.navHeight >= 56 && mobileChrome.minItemHeight >= 44, JSON.stringify(mobileChrome));
+  check("mobile safe-area: viewport-fit=cover и нижний отступ контента сохранены",
+    mobileChrome.viewportFit && mobileChrome.contentBottomPadding >= 72, JSON.stringify(mobileChrome));
+
+  // ---------- CRM Kanban horizontal scrolling remains keyboard reachable
+  await go("crm");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("button", { name: "Канбан", exact: true }).first().click().catch(() => {});
+  const kanban = page.locator('[data-testid="crm-kanban"]');
+  const kanbanSemantics = await kanban.evaluate((el) => ({
+    named: el.getAttribute("role") === "region" && !!el.getAttribute("aria-label"),
+    focusable: el.tabIndex === 0,
+    scrollable: el.scrollWidth > el.clientWidth
+  }));
+  check("CRM Kanban: именованный region, доступен фокусу и имеет горизонтальную прокрутку",
+    kanbanSemantics.named && kanbanSemantics.focusable && kanbanSemantics.scrollable, JSON.stringify(kanbanSemantics));
+
   // ---------- prefers-reduced-motion: поведение, а не только CSS
   await setTheme("dark"); await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" }); await go("overview");
   const motion = await page.evaluate(() => {
