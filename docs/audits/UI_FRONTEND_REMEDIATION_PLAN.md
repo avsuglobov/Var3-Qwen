@@ -215,3 +215,13 @@ The 12 snapshots are exactly six modal validation/menu states in both light and 
 - **Проверка GitHub Actions ещё требуется:** запустить полный UI-аудит на актуальном HEAD `UI-frontend`. До успешного выполнения браузерного шага исправление считается внесённым, но не подтверждённым runtime.
 
 - Follow-up по run #756 (`51562249172`, HEAD `51f39b5c8aafe533bd2f33a73410ac93d602269a`): P1a остановился на проверке освобождения порта с `ECONNRESET`; сборка прошла, P1a assertions и последующие фазы не запускались. Это показало, что во время завершения старого listener возможен временный TCP reset. Обе проверки порта теперь повторяют probe при `ECONNRESET` и продолжают считать порт занятым; при `ECONNREFUSED` считают его свободным, а при истечении таймаута завершаются с явной ошибкой. Runtime-подтверждение этой корректировки требуется отдельным полным запуском.
+
+### 2026-12-24 — run #51563664761: a11y server startup failure
+
+- Tested branch: `UI-frontend`; tested HEAD: `e6b7b56279b77c93fb81717b8fed53cff81e919a` (matched branch HEAD at inspection).
+- Full build and audit phases P1a–P5 completed as workflow steps; post-processing and artifact upload also completed.
+- The dedicated `npm run e2e:a11y` step failed before any accessibility assertions: `Next.js завершился до readiness probe (exit:code=1:signal=none)`.
+- The shared E2E harness previously used `stdio: "ignore"`, so the actual Next.js startup error was hidden. This run does not establish an accessibility regression or a pass.
+- Narrow diagnostic patch on 2026-12-24: `web/e2e/lib/harness.mjs` now captures bounded stdout/stderr from the spawned Next.js process and includes the tail in the early-exit error. No server/API/DB behavior changed.
+- Next action: rerun the full UI audit on the updated `UI-frontend` HEAD; inspect the captured Next.js startup output before making any further runtime change.
+- Run artifact: `ui-audit-51563664761` (376 valid snapshots; 183 theme pairs). Artifact link: https://github.com/avsuglobov/Var3-Qwen/actions/runs/51563664761/artifacts/17761220199
