@@ -290,6 +290,9 @@ export function ChatThread({ conv, channels, agentName, onBack, className, readO
               data-from={m.from}
               className={cn("max-w-[85%] self-start rounded-sm px-3 py-2 text-sm", MSG_CLASSES[m.from], m.from === "human" && "self-end text-right")}
             >
+              <span className={cn("mb-1 block text-xs font-medium", m.from === "human" ? "text-primary-bg-fg" : "text-muted-foreground")}>
+                {ACTOR_META[m.from]}
+              </span>
               {m.text ? <div className="whitespace-pre-wrap break-words">{m.text}</div> : null}
               {m.attachments?.length ? (
                 <div className={cn("mt-1.5 flex flex-col items-start gap-1", m.from === "human" && "items-end")}>
