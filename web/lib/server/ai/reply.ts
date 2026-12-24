@@ -29,6 +29,7 @@ export const aiReplyRequestSchema = z
   .object({
     /** Точка вызова: диалог, тест-чат сотрудника, «Вопрос руководителю», саммари документа (этап 26). */
     scope: z.enum(["dialog", "test", "boss", "doc"]),
+    task: z.enum(["dialogue","writing","crm_analysis","document_processing","crm_enrichment","company_analytics","workflow_automation"]).optional(),
     /** Реплика пользователя; ответ строится по ней и контексту. */
     message: z.string().min(1).max(4000),
     /** Изображения (этап 30): data-URL вложений сообщения — передаются vision-модели как части. */
@@ -353,7 +354,7 @@ export async function aiReply(
   let bookingSummary = "";
   let saasAssistant: SaasAssistantExecution | null = null;
   if (input.scope !== "boss" && input.scope !== "doc") {
-    const task:AssistantTask=input.scope==="doc"?"document_processing":"dialogue";
+    const task:AssistantTask=input.task??(input.scope==="doc"?"document_processing":"dialogue");
     saasAssistant=await resolveSaasAssistantExecution(input.agentId??"",task,input.message);
     if(saasAssistant) {
       const limits=saasAssistant.assistantLimits;
