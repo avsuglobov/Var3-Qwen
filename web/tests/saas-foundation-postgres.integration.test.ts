@@ -40,9 +40,16 @@ describe.skipIf(!adminUrl)("W-4.11..W-4.17 PostgreSQL foundation", () => {
         to_regclass('saas_payment_retry_state') IS NOT NULL AS payment_retry_state,
         to_regclass('saas_refund_requests') IS NOT NULL AS refunds,
         to_regclass('saas_subscription_cancellations') IS NOT NULL AS cancellations,
-        to_regclass('saas_commercial_terms_versions') IS NOT NULL AS commercial_terms
+        to_regclass('saas_commercial_terms_versions') IS NOT NULL AS commercial_terms,
+        to_regclass('saas_support_status_components') IS NOT NULL AS status_components,
+        to_regclass('saas_support_incident_updates') IS NOT NULL AS incident_updates,
+        to_regclass('saas_support_notification_subscriptions') IS NOT NULL AS notification_subscriptions,
+        to_regclass('saas_tenant_commercial_terms_acceptances') IS NOT NULL AS terms_acceptances,
+        to_regclass('saas_commercial_invoices') IS NOT NULL AS commercial_invoices,
+        to_regclass('saas_commercial_receipts') IS NOT NULL AS commercial_receipts,
+        to_regclass('saas_commercial_document_deliveries') IS NOT NULL AS document_deliveries
     `);
-    expect(Object.values(result.rows[0])).toEqual(Array(31).fill(true));
+    expect(Object.values(result.rows[0])).toEqual(Array(38).fill(true));
     const seeds = await pool.query("SELECT count(*)::int AS n FROM saas_tenant_roles");
     expect(seeds.rows[0].n).toBe(0);
     const planSeeds = await pool.query("SELECT count(*)::int AS n FROM saas_plan_catalog");
@@ -78,8 +85,8 @@ describe.skipIf(!adminUrl)("W-4.11..W-4.17 PostgreSQL foundation", () => {
   it("accepts configurable SLA and legal metadata but rejects invalid commercial states", async () => {
     const tenantId = "e1f6b2b7-3e6c-4c8f-8b2e-6a6d6c6d6c6d";
     await pool.query("INSERT INTO saas_tenants (id,name,status) VALUES ($1,'Product blocks fixture','active') ON CONFLICT DO NOTHING",[tenantId]);
-    const tenantDefaults = await pool.query("SELECT data_region,lifecycle_state FROM saas_tenants WHERE id=$1",[tenantId]);
-    expect(tenantDefaults.rows[0]).toEqual({data_region:'ru-central',lifecycle_state:'active'});
+    const tenantDefaults = await pool.query("SELECT data_region,lifecycle_state,tenant_kind FROM saas_tenants WHERE id=$1",[tenantId]);
+    expect(tenantDefaults.rows[0]).toEqual({data_region:'ru-central',lifecycle_state:'active',tenant_kind:'production'});
     await pool.query("INSERT INTO saas_support_sla_policies (id,tenant_id,plan_code,first_response_minutes,resolution_minutes) VALUES ($1,$2,'starter',NULL,NULL)",["e1f6b2b7-3e6c-4c8f-8b2e-6a6d6c6d6c6e",tenantId]);
     await expect(pool.query("INSERT INTO saas_support_sla_policies (id,tenant_id,plan_code,first_response_minutes) VALUES ($1,$2,'starter',0)",["e1f6b2b7-3e6c-4c8f-8b2e-6a6d6c6d6c6f",tenantId])).rejects.toMatchObject({code:"23514"});
     await expect(pool.query("INSERT INTO saas_legal_document_versions (id,kind,version,content_sha256,storage_ref,effective_at) VALUES ($1,'offer',1,'bad','legal/ref',now())",["e1f6b2b7-3e6c-4c8f-8b2e-6a6d6c6d6c70"])).rejects.toMatchObject({code:"23514"});
@@ -94,6 +101,12 @@ describe.skipIf(!adminUrl)("W-4.11..W-4.17 PostgreSQL foundation", () => {
     await pool.query("INSERT INTO saas_legal_document_versions (id,kind,version,content_sha256,storage_ref,effective_at) VALUES ($1,'offer',1,$2,'legal/offer-v1',now())",[legalId,"a".repeat(64)]);
     await pool.query("UPDATE saas_legal_document_versions SET published_at=now(),published_by='owner' WHERE id=$1",[legalId]);
     await expect(pool.query("UPDATE saas_legal_document_versions SET content_sha256=$2 WHERE id=$1",[legalId,"b".repeat(64)])).rejects.toMatchObject({code:"55000"});
+    const invoiceId = "e1f6b2b7-3e6c-4c8f-8b2e-6a6d6c6d6c74";
+    await expect(pool.query("INSERT INTO saas_commercial_invoices (id,tenant_id,invoice_number,customer_type,amount_minor,currency,purpose,status,idempotency_key) VALUES ($1,$2,'INV-INVALID','company',100,'RUB','Service','issued','inv-invalid')",[invoiceId,tenantId])).rejects.toMatchObject({code:"23514"});
+    await pool.query("INSERT INTO saas_commercial_invoices (id,tenant_id,invoice_number,customer_type,customer_reference,amount_minor,currency,purpose,status,idempotency_key) VALUES ($1,$2,'INV-1','company','company-ref',100,'RUB','SaaS service','issued','inv-1')",[invoiceId,tenantId]);
+    await pool.query("INSERT INTO saas_commercial_receipts (id,tenant_id,invoice_id,fiscalization_provider,status) VALUES ($1,$2,$3,'unconfigured','pending')",["e1f6b2b7-3e6c-4c8f-8b2e-6a6d6c6d6c75",tenantId,invoiceId]);
+    await expect(pool.query("INSERT INTO saas_tenants (id,name,status,tenant_kind) VALUES ($1,'Invalid demo','active','demo')",["e1f6b2b7-3e6c-4c8f-8b2e-6a6d6c6d6c76"])).rejects.toMatchObject({code:"23514"});
+
 
   });
 });
