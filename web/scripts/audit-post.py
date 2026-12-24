@@ -51,13 +51,15 @@ def sev(r):
         return "критично"
     if r.get("failed") or r.get("noName") or r.get("overflow") or [a for a in axe if a.get("impact") == "moderate"] or r.get("imgNoAlt"):
         return "важно"
-    if r.get("smallText") or r.get("truncated") or r.get("tapSmall") or [a for a in axe if a.get("impact") in ("minor", None)]:
+    if r.get("smallText") or r.get("truncated") or r.get("tapSmall") or r.get("tapUnder44Count") or [a for a in axe if a.get("impact") in ("minor", None)]:
         return "мелочь"
     return None
 
 cols = ["file", "section", "name", "nn", "state", "theme", "size", "role", "env", "url", "title", "h1",
         "console", "failed_requests", "overflow", "small_text_count", "small_text", "truncated_count",
-        "truncated", "img_no_alt", "no_accessible_name", "tap_small_count", "tap_small", "overflow_diagnostics", "axe", "focus_order", "error"]
+        "truncated", "img_no_alt", "no_accessible_name", "tap_small_count", "tap_small",
+        "tap_target_count", "tap_under44_count", "tap_under44", "overlay_context",
+        "axe_overlay_structural_only", "overflow_diagnostics", "axe", "focus_order", "error"]
 with open(OUT / "manifest.csv", "w", newline="", encoding="utf-8-sig") as f:
     w = csv.writer(f, delimiter=";")
     w.writerow(cols)
@@ -65,7 +67,9 @@ with open(OUT / "manifest.csv", "w", newline="", encoding="utf-8-sig") as f:
         w.writerow(["; ".join(r["files"]), r["section"], r["name"], r["nn"], r.get("state", ""), r["theme"], r["size"], r["role"], r["env"],
                     r.get("url", ""), r.get("title", ""), r.get("h1", ""), fmt(r.get("console")), fmt(r.get("failed")), fmt(r.get("overflow")),
                     len(r.get("smallText") or []), fmt(r.get("smallText"), 3), len(r.get("truncated") or []), fmt(r.get("truncated"), 5),
-                    fmt(r.get("imgNoAlt"), 3), fmt(r.get("noName"), 3), len(r.get("tapSmall") or []), fmt(r.get("tapSmall"), 5), json.dumps(r.get("overflowDetails") or [], ensure_ascii=False),
+                    fmt(r.get("imgNoAlt"), 3), fmt(r.get("noName"), 3), len(r.get("tapSmall") or []), fmt(r.get("tapSmall"), 5),
+                    r.get("tapTargetCount", 0), r.get("tapUnder44Count", 0), fmt(r.get("tapUnder44"), 10), r.get("overlayContext", "page"),
+                    r.get("axeOverlayStructuralOnly", False), json.dumps(r.get("overflowDetails") or [], ensure_ascii=False),
                     json.dumps(r.get("axe") or [], ensure_ascii=False), fmt(r.get("focusOrder"), 10), r.get("error", "")])
 (OUT / "manifest.json").write_text(json.dumps(rows, ensure_ascii=False, indent=1), encoding="utf-8")
 (OUT / "overflow-diagnostics.json").write_text(json.dumps([{"file": r.get("files", []), "section": r.get("section"), "theme": r.get("theme"), "size": r.get("size"), "role": r.get("role"), "env": r.get("env"), "url": r.get("url"), "overflow": r.get("overflow", []), "elements": r.get("overflowDetails", [])} for r in rows if r.get("overflowDetails")], ensure_ascii=False, indent=2), encoding="utf-8")
@@ -74,7 +78,7 @@ groups = {"критично": [], "важно": [], "мелочь": []}
 for r in rows:
     s = sev(r)
     if s: groups[s].append(r)
-L = ["# Автоматические находки аудита AI Workspace", "", "Источник: техпроверки каждого снимка (axe-core WCAG 2.1 A/AA, консоль, сеть, геометрия). Дизайн не интерпретируется.", "",
+L = ["# Автоматические находки аудита AI Workspace", "", "Источник: техпроверки каждого снимка (axe-core WCAG 2.1/2.2 A/AA, консоль, сеть, геометрия). Дизайн не интерпретируется.", "",
      "С этапа 5: штатные горизонтальные скроллы и ellipsis-усечения не считаются overflow; ожидаемые 401/403/500 мок-среды C и неавторизованной среды D не поднимаются до «критично».", ""]
 for s_ in ("критично", "важно", "мелочь"):
     items = groups[s_]
@@ -97,6 +101,9 @@ for s_ in ("критично", "важно", "мелочь"):
             if r.get("smallText"): why.append(f"мелкий текст ×{len(r['smallText'])}: {r['smallText'][0][:60]}")
             if r.get("truncated"): why.append(f"усечено ×{len(r['truncated'])}: {r['truncated'][0][:60]}")
             if r.get("tapSmall"): why.append(f"малая зона нажатия ×{len(r['tapSmall'])}: {r['tapSmall'][0][:50]}")
+            if r.get("tapUnder44Count"): why.append(f"целей меньше 44px ×{r['tapUnder44Count']}: {fmt(r.get('tapUnder44'), 2)}")
+            if r.get("axe") and r.get("overlayContext") != "page":
+                why.append("контекст overlay=" + str(r.get("overlayContext")) + (" (только page-structure правила)" if r.get("axeOverlayStructuralOnly") else ""))
             L.append(f"- `{r['files'][0]}` ({r['theme']}, {r['size']}, {r['role']}, среда {r['env']}): " + "; ".join(why[:6]))
     L.append("")
 (OUT / "findings.md").write_text("\n".join(L), encoding="utf-8")
@@ -106,8 +113,15 @@ C = ["# Охват съёмки (coverage)", "", f"Успешных снимко
 C.append("## Снято, по разделам и состояниям")
 for (sec, st), n in sorted(Counter((r["section"], r.get("state", "default")) for r in rows).items()):
     C.append(f"- {sec} · «{st}» — {n} снимков")
-C += ["", "## Примечания",
-      "- среда D (первый запуск/гейт/2FA): часть снимков снята, manifest-строки для них не успели записаться — файлы лежат в screens/…/auth и public",
+under44_rows = [r for r in rows if r.get("tapUnder44Count", 0) > 0]
+overlay_rows = [r for r in rows if r.get("overlayContext") != "page"]
+C += ["", "## Проверка touch-target",
+      f"- снимков с интерактивными целями меньше 44px по одной из сторон: {len(under44_rows)} из {len(rows)}; полный список и размеры — в manifest.csv (tap_under44).",
+      "- 44px — целевой ориентир для удобного касания, а не универсальный критерий WCAG 2.2 AA; компактные inline-ссылки и элементы с допустимыми исключениями требуют ручной оценки.",
+      "", "## Контексты overlay",
+      f"- снимков с открытым диалогом/меню: {len(overlay_rows)}; axe-нарушения сохранены без фильтрации, а поле axe_overlay_structural_only отмечает случаи, где найдены только page-level правила landmark-one-main/page-has-heading-one.",
+      "", "## Примечания",
+      "- среда D (первый запуск/гейт/2FA): часть снимков снята, manifest-строки для них не успели записаться — файлы лежат в screens/…/auth",
       "- форма «Выставить счёт» инлайн, пустая отправка честно заблокирована (submit disabled) — модального окна нет",
       "- тултипы пилюль «Состояние» — native title, в кадр не попадает; значения атрибута фиксируются в DOM",
       "- viewer: «Интеграции»/«Настройки» скрыты из меню; прямые заходы — state=forbidden-attempt; API интеграций для viewer — 403"]
