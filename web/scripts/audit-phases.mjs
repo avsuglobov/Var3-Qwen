@@ -210,7 +210,7 @@ async function prepareEnvA({ users = true, demo = true } = {}) {
 const SECTION_IDS = ["overview", "agents", "dialogs", "crm", "tasks", "storage", "analytics", "supply", "training", "integrations", "settings", "help"];
 const SETTINGS_TABS = ["profile", "roles", "channels", "automation", "security", "data"];
 
-async function shotSectionDefaults(page, env, { sizes = ["d1440"], role = "admin" } = {}) {
+async function shotSectionDefaults(page, env, { sizes = ["d1440", "d390"], role = "admin" } = {}) {
   for (const id of SECTION_IDS) {
     await gotoSection(page, id);
     await shot(page, { section: id, name: id, env, role, sizes });
@@ -467,7 +467,9 @@ async function phaseP3() {
   for (const [id, name] of screens) {
     await gotoSection(page, id);
     await shot(page, { section: id, name: name + "-d1024", env: "A", sizes: ["d1024"] });
-    await shot(page, { section: id, name: name + "-d390", env: "A", sizes: ["d390"] });
+    for (const size of ["d360", "d390", "d430"]) {
+      await shot(page, { section: id, name: name + "-" + size, env: "A", sizes: [size] });
+    }
   }
   await flushRows("p3");
   await browser.close();
