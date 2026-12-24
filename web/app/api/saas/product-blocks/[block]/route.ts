@@ -9,7 +9,7 @@ import { runWithWorkspace, workspaceContext } from "@/lib/server/workspaces/cont
 import { provisionTenantWorkspace } from "@/lib/server/tenant-control-plane";
 import { leadSchema } from "@/lib/schemas";
 import { attachmentTextOf } from "@/lib/server/ai/doc-text";
-import { canReadKnowledgeSource, canTransitionImport, canTransitionOnboarding, canTransitionPayment, canTransitionRefund, canTransitionTicket, escalationRecipients, validateAssistantDefinition, validateImportPlan, validateRefundRequest, validateSlaPolicy, resolveImportRowRecovery, summarizeImportRowOutcomes } from "@/lib/server/saas/product-blocks-contract";
+import { canReadKnowledgeSource, canTransitionImport, canTransitionOnboarding, canTransitionPayment, canTransitionRefund, canTransitionTicket, escalationRecipients, validateAssistantDefinition, validateImportPlan, validateRefundRequest, validateSlaPolicy, resolveImportRowRecovery, summarizeImportRowOutcomes, reconcileImportSnapshot } from "@/lib/server/saas/product-blocks-contract";
 
 export const runtime = "nodejs";
 type Q = { rows: Record<string, unknown>[]; rowCount: number | null };
@@ -108,6 +108,18 @@ async function getBlock(block: string, searchParams?: URLSearchParams): Promise<
         d.query("SELECT row_number,source_row_digest,status,lead_id,error_code,attempt_count,first_started_at,last_attempt_at,completed_at,updated_at FROM saas_import_job_rows WHERE tenant_id=$1 AND import_job_id=$2 AND row_number>$3 ORDER BY row_number LIMIT $4",[c.tenantId,jobId,afterRow,requestedLimit])
       ]);
       const countByStatus=new Map<string,number>(counts.rows.map(row=>[String(row.status),Number(row.count)] as const));
+      const [allOutcomeRows, snapshotLeads] = await Promise.all([
+        d.query("SELECT row_number,status,lead_id FROM saas_import_job_rows WHERE tenant_id=$1 AND import_job_id=$2 ORDER BY row_number",[c.tenantId,jobId]),
+        runWithWorkspace(String(job.target_workspace_id),()=>getServerStore().api.leads.list(),{userId:c.userId,role:"admin",tenantId:c.tenantId,tenantRole:c.tenantRole})
+      ]);
+      const snapshotReconciliation=reconcileImportSnapshot({
+        rows:allOutcomeRows.rows.map(row=>({
+          rowNumber:Number(row.row_number),
+          status:String(row.status) as "processing"|"created"|"replayed"|"rejected"|"failed",
+          leadId:row.lead_id==null?null:String(row.lead_id)
+        })),
+        snapshotLeadIds:new Set(snapshotLeads.map(lead=>lead.id))
+      });
       const summary=summarizeImportRowOutcomes({
         expectedRows:Number(job.row_count),
         processing:countByStatus.get("processing")??0,
@@ -116,7 +128,7 @@ async function getBlock(block: string, searchParams?: URLSearchParams): Promise<
         rejected:countByStatus.get("rejected")??0,
         failed:countByStatus.get("failed")??0
       });
-      return Response.json({job,summary,rows:rows.rows,nextAfterRow:rows.rows.length===requestedLimit?Number(rows.rows[rows.rows.length-1]?.row_number):null});
+      return Response.json({job,summary,snapshotReconciliation,rows:rows.rows,nextAfterRow:rows.rows.length===requestedLimit?Number(rows.rows[rows.rows.length-1]?.row_number):null});
     }
     const [r,i] = await Promise.all([
       d.query("SELECT id,status,template_id,template_version,configuration,failure_code,started_at,completed_at,created_at FROM saas_onboarding_runs WHERE tenant_id=$1 ORDER BY created_at DESC LIMIT 100",[c.tenantId]),
