@@ -416,3 +416,9 @@
 - UI-frontend: 93 ahead / 0 behind, PR #129 merged только в эту ветку; full UI audit #51603468604 на момент среза выполнялся.
 - Зафиксировано пересечение UI/W-4 в `.github/workflows/ui-audit.yml` и неполнота глобальной Actions ленты (100 из 16 050 runs). Branch protection read вернул 403; ruleset enforcement остаётся непроверенным.
 - Изменялись только аналитические материалы `docs/owner/`; код, тесты, workflow, application config, инфраструктура, branches и PR не изменялись.
+
+### Дополнение к срезу 2026-12-24 — уточнение прогресса UI audit
+
+- После первоначальной записи проверен workflow [#51603468604](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51603468604): full build и P1a + checkpoint завершились success; P1b выполняется; P2–P5 и keyboard/a11y E2E ещё pending.
+- Уточнены документы `14-audit-history.md` и `23-in-progress-and-unaccepted.md`.
+- Commits: [`571a37ebc8df596612c895aea31b2e1f57e21063`](https://github.com/avsuglobov/Var3-Qwen/commit/571a37ebc8df596612c895aea31b2e1f57e21063) и [`00afa4fe7ac4aecd54422ef867378597b16b3365`](https://github.com/avsuglobov/Var3-Qwen/commit/00afa4fe7ac4aecd54422ef867378597b16b3365). Это только аналитическая документация; код и workflow не менялись.
