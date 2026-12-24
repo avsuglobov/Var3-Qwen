@@ -289,7 +289,7 @@ async function collectChecks(page, url) {
     // Размеры всех видимых интерактивных целей. 24×24 — минимальный порог сканера;
     // 44×44 — отдельный ориентир для комфортного касания, не универсальный WCAG AA-критерий.
     for (const el of document.querySelectorAll("button, a[href], [role=button], [role=tab], [role=menuitem], [role=checkbox], input, select, textarea")) {
-      if (!vis(el) || el.disabled || el.getAttribute("aria-hidden") === "true") continue;
+      if (!vis(el) || el.disabled || el.closest('[aria-hidden="true"], [inert]')) continue;
       const r = el.getBoundingClientRect();
       const w = Math.round(r.width), h = Math.round(r.height);
       out.tapTargetCount += 1;
