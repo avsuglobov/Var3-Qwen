@@ -325,6 +325,61 @@ async function postBlock(block: string, input: Record<string, unknown>): Promise
     }
     throw new ApiError("validation","Unknown onboarding action");
   }
+  if(block==="commercial" && input.action==="create_invoice_draft") {
+    if(c.tenantRole!=="tenant_admin") throw new ApiError("forbidden","Only Tenant administrators may create commercial invoices");
+    const customerType=str(input.customerType,"customerType",32);
+    if(!["individual","sole_proprietor","company"].includes(customerType)) throw new ApiError("validation","Invalid customer type");
+    const customerReference=input.customerReference==null?null:str(input.customerReference,"customerReference",240);
+    if(customerType!=="individual"&&!customerReference) throw new ApiError("validation","Customer reference is required for business customers");
+    const amountMinor=Number(input.amountMinor), currency=str(input.currency,"currency",3).toUpperCase(), purpose=str(input.purpose,"purpose",500);
+    const idempotencyKey=str(input.idempotencyKey,"idempotencyKey",200);
+    if(!Number.isSafeInteger(amountMinor)||amountMinor<0||!/^[A-Z]{3}$/.test(currency)) throw new ApiError("validation","Invalid invoice amount or currency");
+    const legalVersionId=input.legalDocumentVersionId==null?null:str(input.legalDocumentVersionId,"legalDocumentVersionId",64);
+    const saved=await d.transaction(async tx=>{
+      if(legalVersionId) {
+        const legal=await tx.query("SELECT id FROM saas_legal_document_versions WHERE id=$1 AND published_at IS NOT NULL AND effective_at<=now()",[legalVersionId]);
+        if(!legal.rows[0]) throw new ApiError("validation","Legal document version is not published/effective");
+      }
+      const id=randomUUID(), invoiceNumber="DRAFT-"+id;
+      await tx.query("INSERT INTO saas_commercial_invoices(id,tenant_id,invoice_number,customer_type,customer_reference,amount_minor,currency,purpose,status,idempotency_key,legal_document_version_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,'draft',$9,$10) ON CONFLICT(tenant_id,idempotency_key) DO NOTHING",[id,c.tenantId,invoiceNumber,customerType,customerReference,amountMinor,currency,purpose,idempotencyKey,legalVersionId]);
+      const existing=await tx.query("SELECT id,invoice_number,customer_type,customer_reference,amount_minor,currency,purpose,status FROM saas_commercial_invoices WHERE tenant_id=$1 AND idempotency_key=$2",[c.tenantId,idempotencyKey]);
+      const row=existing.rows[0];
+      if(!row||String(row.customer_type)!==customerType||String(row.customer_reference??"")!==String(customerReference??"")||Number(row.amount_minor)!==amountMinor||String(row.currency)!==currency||String(row.purpose)!==purpose) throw new ApiError("conflict","Idempotency key was already used with different invoice parameters");
+      return row;
+    });
+    return Response.json({...saved,issuanceEnabled:false,fiscalizationEnabled:false},{status:201});
+  }
+  if(block==="commercial" && input.action==="create_cancellation_request") {
+    if(c.tenantRole!=="tenant_admin") throw new ApiError("forbidden","Only Tenant administrators may request subscription cancellation");
+    const subscriptionId=str(input.subscriptionId,"subscriptionId",64);
+    const exportWindow=input.exportWindowEndsAt==null?null:new Date(str(input.exportWindowEndsAt,"exportWindowEndsAt",64));
+    if(exportWindow&&!Number.isFinite(exportWindow.getTime())) throw new ApiError("validation","Invalid export window timestamp");
+    const saved=await d.transaction(async tx=>{
+      const subscription=await tx.query("SELECT id,status,period_end FROM saas_tenant_subscriptions WHERE tenant_id=$1 AND id=$2 FOR UPDATE",[c.tenantId,subscriptionId]);
+      const row=subscription.rows[0];
+      if(!row) throw new ApiError("not_found","Subscription not found");
+      if(row.status!=="active"&&row.status!=="pending_change") throw new ApiError("conflict","Only active subscriptions can be scheduled for cancellation");
+      const accessUntil=new Date(String(row.period_end));
+      if(exportWindow&&exportWindow.getTime()<accessUntil.getTime()) throw new ApiError("validation","Export window must end at or after the paid access period");
+      const existing=await tx.query("SELECT id,status FROM saas_subscription_cancellations WHERE tenant_id=$1 AND subscription_id=$2 AND status='scheduled' FOR UPDATE",[c.tenantId,subscriptionId]);
+      if(existing.rows[0]) throw new ApiError("conflict","A scheduled cancellation already exists");
+      const id=randomUUID();
+      await tx.query("INSERT INTO saas_subscription_cancellations(id,tenant_id,subscription_id,requested_by,effective_at,access_until,export_window_ends_at,status) VALUES($1,$2,$3,$4,$5,$5,$6,'scheduled')",[id,c.tenantId,subscriptionId,c.userId,accessUntil,exportWindow]);
+      return {id,subscriptionId,status:"scheduled",effectiveAt:accessUntil.toISOString(),accessUntil:accessUntil.toISOString(),exportWindowEndsAt:exportWindow?.toISOString()??null};
+    });
+    return Response.json(saved,{status:201});
+  }
+  if(block==="commercial" && input.action==="accept_commercial_terms") {
+    const termsVersionId=str(input.termsVersionId,"termsVersionId",64), digest=str(input.acceptedSha256,"acceptedSha256",64).toLowerCase();
+    if(!/^[a-f0-9]{64}$/.test(digest)) throw new ApiError("validation","Invalid SHA-256 digest");
+    const terms=await d.query("SELECT id,terms_sha256,effective_at,published_at FROM saas_commercial_terms_versions WHERE id=$1",[termsVersionId]);
+    const row=terms.rows[0];
+    if(!row||!row.published_at||new Date(String(row.effective_at)).getTime()>Date.now()||String(row.terms_sha256)!==digest) throw new ApiError("validation","Commercial terms are not current/published or digest does not match");
+    const id=randomUUID();
+    await d.query("INSERT INTO saas_tenant_commercial_terms_acceptances(id,tenant_id,terms_version_id,accepted_by,accepted_sha256,accepted_at) VALUES($1,$2,$3,$4,$5,now()) ON CONFLICT(tenant_id,terms_version_id) DO NOTHING",[id,c.tenantId,termsVersionId,c.userId,digest]);
+    const saved=await d.query("SELECT id,accepted_at,accepted_sha256 FROM saas_tenant_commercial_terms_acceptances WHERE tenant_id=$1 AND terms_version_id=$2",[c.tenantId,termsVersionId]);
+    return Response.json(saved.rows[0],{status:201});
+  }
   if(block==="commercial" && input.action==="create_payment_attempt") {
     if(c.tenantRole!=="tenant_admin") throw new ApiError("forbidden","Only Tenant administrators may register payment attempts");
     const provider=str(input.provider,"provider",120), idempotencyKey=str(input.idempotencyKey,"idempotencyKey",200);
