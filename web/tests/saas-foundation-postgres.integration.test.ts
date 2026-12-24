@@ -32,7 +32,7 @@ describe.skipIf(!adminUrl)("W-4.11..W-4.17 PostgreSQL foundation", () => {
         to_regclass('saas_support_sla_policies') IS NOT NULL AS sla_policies,
         to_regclass('saas_support_incidents') IS NOT NULL AS incidents,
         to_regclass('saas_onboarding_runs') IS NOT NULL AS onboarding_runs,
-        to_regclass('saas_import_jobs') IS NOT NULL AS import_jobs,
+        to_regclass('saas_import_jobs') IS NOT NULL AS import_jobs,\n        to_regclass('saas_import_job_rows') IS NOT NULL AS import_job_rows,
         to_regclass('saas_onboarding_templates') IS NOT NULL AS onboarding_templates,
         to_regclass('saas_legal_document_versions') IS NOT NULL AS legal_documents,
         to_regclass('saas_tenant_legal_acceptances') IS NOT NULL AS legal_acceptances,
@@ -49,12 +49,28 @@ describe.skipIf(!adminUrl)("W-4.11..W-4.17 PostgreSQL foundation", () => {
         to_regclass('saas_commercial_receipts') IS NOT NULL AS commercial_receipts,
         to_regclass('saas_commercial_document_deliveries') IS NOT NULL AS document_deliveries
     `);
-    expect(Object.values(result.rows[0])).toEqual(Array(38).fill(true));
+    expect(Object.values(result.rows[0])).toEqual(Array(39).fill(true));
     const seeds = await pool.query("SELECT count(*)::int AS n FROM saas_tenant_roles");
     expect(seeds.rows[0].n).toBe(0);
     const planSeeds = await pool.query("SELECT count(*)::int AS n FROM saas_plan_catalog");
     expect(planSeeds.rows[0].n).toBe(0);
   });
+  it("stores row-level import outcomes with tenant/job/row identity and recovery metadata", async () => {
+    const columns = await pool.query(
+      "SELECT column_name FROM information_schema.columns WHERE table_name='saas_import_job_rows'"
+    );
+    const names = new Set(columns.rows.map(row => String(row.column_name)));
+    for (const required of [
+      "tenant_id","import_job_id","row_number","source_row_digest","status",
+      "workspace_id","lead_id","error_code","attempt_count","first_started_at",
+      "last_attempt_at","completed_at","created_at","updated_at"
+    ]) expect(names.has(required)).toBe(true);
+    const constraints = await pool.query(
+      "SELECT count(*)::int AS n FROM pg_constraint WHERE conrelid='saas_import_job_rows'::regclass AND contype='c'"
+    );
+    expect(constraints.rows[0].n).toBeGreaterThanOrEqual(5);
+  });
+
   it("rejects AI ledger mutation and retains immutable credit lots", async () => {
     const tenantId = "d1f6b2b7-3e6c-4c8f-8b2e-6a6d6c6d6c6d";
     await pool.query("INSERT INTO saas_tenants (id, name, status) VALUES ($1, 'AI foundation fixture', 'active') ON CONFLICT DO NOTHING", [tenantId]);
