@@ -1040,4 +1040,38 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
   });
 
 
+  it("discards a pooled backend when session advisory-lock release fails", async () => {
+    const activeStore = (await import("@/lib/server/store")).getServerStore();
+    const pg = activeStore.driver as unknown as {
+      connect(): Promise<{
+        query(sql: string, values?: unknown[]): Promise<{ rows: Record<string, unknown>[] }>;
+        release(error?: Error | boolean): void;
+      }>;
+    };
+    const key = `saas-import-release-test:${Date.now()}:${Math.random()}`;
+    const owner = await pg.connect();
+    const acquired = await owner.query("SELECT pg_try_advisory_lock(hashtextextended($1, 0)) AS acquired", [key]);
+    expect(acquired.rows[0]?.acquired).toBe(true);
+
+    // A failed unlock must not return a still lock-owning session to the pool.
+    owner.release(new Error("synthetic unlock failure"));
+
+    let released = false;
+    for (let attempt = 0; attempt < 40; attempt++) {
+      const probe = await pg.connect();
+      try {
+        const result = await probe.query("SELECT pg_try_advisory_lock(hashtextextended($1, 0)) AS acquired", [key]);
+        if (result.rows[0]?.acquired === true) {
+          released = true;
+          await probe.query("SELECT pg_advisory_unlock(hashtextextended($1, 0))", [key]);
+          break;
+        }
+      } finally {
+        probe.release();
+      }
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    expect(released).toBe(true);
+  });
+
 });
