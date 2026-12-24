@@ -362,7 +362,7 @@ async function postBlock(block: string, input: Record<string, unknown>): Promise
         }
         await tx.query("INSERT INTO saas_knowledge_sources(id,tenant_id,source_kind,source_ref,display_name,status,allowed_user_ids,allowed_assistant_ids,created_by) VALUES($1,$2,$3,$4,$5,'pending',$6::jsonb,$7::jsonb,$8)",[id,c.tenantId,sourceKind,sourceRef,displayName,allowedUserIds===null?null:j(allowedUserIds),allowedAssistantIds===null?null:j(allowedAssistantIds),c.userId]);
       });
-      return Response.json({id,status:"pending",version:1,ingestionEnabled:false},{status:201});
+      return Response.json({id,status:"pending",version:1,ingestionEnabled:sourceKind==="file"||sourceKind==="document",remoteSyncEnabled:false},{status:201});
     }
     const code=str(input.code,"code",64), name=str(input.name,"name",120);
     const mode=input.modelMode === "manual" ? "manual" : input.modelMode === "auto" ? "auto" : null;
@@ -485,9 +485,9 @@ async function postBlock(block: string, input: Record<string, unknown>): Promise
       }
       const id=randomUUID(), invoiceNumber="DRAFT-"+id;
       await tx.query("INSERT INTO saas_commercial_invoices(id,tenant_id,invoice_number,customer_type,customer_reference,amount_minor,currency,purpose,status,idempotency_key,legal_document_version_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,'draft',$9,$10) ON CONFLICT(tenant_id,idempotency_key) DO NOTHING",[id,c.tenantId,invoiceNumber,customerType,customerReference,amountMinor,currency,purpose,idempotencyKey,legalVersionId]);
-      const existing=await tx.query("SELECT id,invoice_number,customer_type,customer_reference,amount_minor,currency,purpose,status FROM saas_commercial_invoices WHERE tenant_id=$1 AND idempotency_key=$2",[c.tenantId,idempotencyKey]);
+      const existing=await tx.query("SELECT id,invoice_number,customer_type,customer_reference,amount_minor,currency,purpose,status,legal_document_version_id FROM saas_commercial_invoices WHERE tenant_id=$1 AND idempotency_key=$2",[c.tenantId,idempotencyKey]);
       const row=existing.rows[0];
-      if(!row||String(row.customer_type)!==customerType||String(row.customer_reference??"")!==String(customerReference??"")||Number(row.amount_minor)!==amountMinor||String(row.currency)!==currency||String(row.purpose)!==purpose) throw new ApiError("conflict","Idempotency key was already used with different invoice parameters");
+      if(!row||String(row.customer_type)!==customerType||String(row.customer_reference??"")!==String(customerReference??"")||Number(row.amount_minor)!==amountMinor||String(row.currency)!==currency||String(row.purpose)!==purpose||String(row.legal_document_version_id??"")!==String(legalVersionId??"")) throw new ApiError("conflict","Idempotency key was already used with different invoice parameters");
       return row;
     });
     return Response.json({...saved,issuanceEnabled:false,fiscalizationEnabled:false},{status:201});
@@ -561,6 +561,8 @@ async function postBlock(block: string, input: Record<string, unknown>): Promise
       if(row.status!=="succeeded"||row.amount_minor==null||typeof row.currency!=="string"||! /^[A-Z]{3}$/.test(row.currency)) throw new ApiError("conflict","Refund requires a confirmed successful payment with a recorded amount and currency");
       const errors=validateRefundRequest({amountMinor,paidAmountMinor:Number(row.amount_minor),customerType:customerType as "individual"|"sole_proprietor"|"company",contractRef,reason});
       if(errors.length) throw new ApiError("validation","Invalid refund request: "+errors.join(", "));
+      const reserved=await tx.query("SELECT COALESCE(SUM(amount_minor),0)::bigint AS amount_minor FROM saas_refund_requests WHERE tenant_id=$1 AND payment_attempt_id=$2 AND status<>'rejected'",[c.tenantId,paymentAttemptId]);
+      if(Number(reserved.rows[0]?.amount_minor??0)+amountMinor>Number(row.amount_minor)) throw new ApiError("conflict","Total non-rejected refund requests cannot exceed the successful payment amount");
       const id=randomUUID();
       await tx.query("INSERT INTO saas_refund_requests(id,tenant_id,payment_attempt_id,customer_type,contract_ref,amount_minor,currency,reason,status) VALUES($1,$2,$3,$4,$5,$6,$7,$8,'requested')",[id,c.tenantId,paymentAttemptId,customerType,contractRef,amountMinor,String(row.currency),reason]);
       return {id,status:"requested",paymentAttemptId,amountMinor,currency:String(row.currency)};
