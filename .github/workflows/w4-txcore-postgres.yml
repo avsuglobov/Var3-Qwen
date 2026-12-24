@@ -27,7 +27,8 @@ on:
       - "web/tests/saas-foundation-contracts.test.ts"
       - "web/tests/saas-foundation-postgres.integration.test.ts"
       - "web/tests/saas-ai-credit-runtime.test.ts"
-      - "web/tests/saas-ai-provider-usage-runtime.test.ts"\n      - "web/tests/saas-product-blocks-contract.test.ts"
+      - "web/tests/saas-ai-provider-usage-runtime.test.ts"
+      - "web/tests/saas-product-blocks-contract.test.ts"
       - "web/tests/saas-commercial-runtime-postgres.integration.test.ts"
       - ".github/workflows/w4-txcore-postgres.yml"
   workflow_dispatch: {}

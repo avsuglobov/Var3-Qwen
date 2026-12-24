@@ -74,7 +74,6 @@ describe.skipIf(!adminUrl)("W-4.11..W-4.17 PostgreSQL foundation", () => {
     expect(saved.rows[0]).toMatchObject({ usage_unit: "characters", usage_amount: "37", outcome: "confirmed" });
     await expect(pool.query("UPDATE saas_ai_provider_usage SET usage_amount=38 WHERE id=$1", [id])).rejects.toMatchObject({ code: "55000" });
   });
-});
 
   it("accepts configurable SLA and legal metadata but rejects invalid commercial states", async () => {
     const tenantId = "e1f6b2b7-3e6c-4c8f-8b2e-6a6d6c6d6c6d";
@@ -86,3 +85,4 @@ describe.skipIf(!adminUrl)("W-4.11..W-4.17 PostgreSQL foundation", () => {
     await expect(pool.query("INSERT INTO saas_legal_document_versions (id,kind,version,content_sha256,storage_ref,effective_at) VALUES ($1,'offer',1,'bad','legal/ref',now())",["e1f6b2b7-3e6c-4c8f-8b2e-6a6d6c6d6c70"])).rejects.toMatchObject({code:"23514"});
     await pool.query("INSERT INTO saas_support_tickets (id,tenant_id,subject,description,status,priority) VALUES ($1,$2,'Help','Request','open','normal')",["e1f6b2b7-3e6c-4c8f-8b2e-6a6d6c6d6c71",tenantId]);
   });
+});
