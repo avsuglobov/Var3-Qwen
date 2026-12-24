@@ -3,7 +3,8 @@ import { ApiError } from "@/lib/api/types";
 import { guardTenantApi } from "@/lib/server/auth";
 import { errorResponse, getServerStore, readJsonBody } from "@/lib/server/store";
 import { workspaceContext } from "@/lib/server/workspaces/context";
-import { canReadKnowledgeSource, canTransitionTicket, escalationRecipients, validateAssistantDefinition, validateImportPlan, validateSlaPolicy } from "@/lib/server/saas/product-blocks-contract";
+import { provisionTenantWorkspace } from "@/lib/server/tenant-control-plane";
+import { canReadKnowledgeSource, canTransitionOnboarding, canTransitionTicket, escalationRecipients, validateAssistantDefinition, validateImportPlan, validateSlaPolicy } from "@/lib/server/saas/product-blocks-contract";
 
 export const runtime = "nodejs";
 type Q = { rows: Record<string, unknown>[]; rowCount: number | null };
@@ -263,6 +264,18 @@ async function postBlock(block: string, input: Record<string, unknown>): Promise
     return Response.json({id,status:"open"},{status:201});
   }
   if (block === "onboarding") {
+    if(input.action==="provision_workspace") {
+      if(c.tenantRole!=="tenant_admin") throw new ApiError("forbidden","Only Tenant administrators may provision a Workspace");
+      const onboardingRunId=str(input.onboardingRunId,"onboardingRunId",64);
+      const name=str(input.name,"name",100);
+      try {
+        const provisioned=await provisionTenantWorkspace({actorUserId:c.userId,tenantId:c.tenantId,name,onboardingRunId});
+        return Response.json({onboardingRunId,status:"active",...provisioned},{status:201});
+      } catch(error) {
+        if(error instanceof ApiError) throw error;
+        throw new ApiError("conflict",error instanceof Error?error.message:"Workspace provisioning failed");
+      }
+    }
     if(input.action==="create_run"){
       const id=randomUUID(), templateId=typeof input.templateId==="string"?input.templateId:null, config=obj(input.configuration??{});
       const version=templateId?Number(input.templateVersion):null;
@@ -312,6 +325,25 @@ export async function PATCH(req: Request,{params}:{params:Promise<{block:string}
     const block=(await params).block;
     const input=obj(await readJsonBody(req));
     if(block==="ai") return await patchAiBlock(input);
+    if(block==="onboarding") {
+      const c=ctx(), d=db(), action=str(input.action,"action",40);
+      if(action!=="transition_run") throw new ApiError("validation","Unknown onboarding action");
+      if(c.tenantRole!=="tenant_admin") throw new ApiError("forbidden","Only Tenant administrators may change onboarding state");
+      const runId=str(input.onboardingRunId,"onboardingRunId",64);
+      const next=str(input.status,"status",20);
+      if(!["draft","provisioning","active","failed","cancelled"].includes(next)) throw new ApiError("validation","Invalid onboarding status");
+      if(next==="active") throw new ApiError("conflict","Use provision_workspace to complete onboarding atomically");
+      const failureCode=next==="failed"?str(input.failureCode,"failureCode",120):null;
+      const saved=await d.transaction(async tx=>{
+        const current=await tx.query("SELECT id,status FROM saas_onboarding_runs WHERE tenant_id=$1 AND id=$2 FOR UPDATE",[c.tenantId,runId]);
+        if(!current.rows[0]) throw new ApiError("not_found","Onboarding run not found");
+        const from=String(current.rows[0].status) as Parameters<typeof canTransitionOnboarding>[0];
+        if(!canTransitionOnboarding(from,next as Parameters<typeof canTransitionOnboarding>[1])) throw new ApiError("conflict","Onboarding state transition is not allowed");
+        const updated=await tx.query("UPDATE saas_onboarding_runs SET status=$3,started_at=CASE WHEN $3='provisioning' THEN COALESCE(started_at,now()) ELSE started_at END,completed_at=CASE WHEN $3 IN ('failed','cancelled') THEN now() ELSE completed_at END,failure_code=$4 WHERE tenant_id=$1 AND id=$2 RETURNING id,status,started_at,completed_at,failure_code",[c.tenantId,runId,next,failureCode]);
+        return updated.rows[0];
+      });
+      return Response.json(saved);
+    }
     if(block!=="support") throw new ApiError("not_found","Unknown product block");
     const c=ctx(), d=db();
     const action=str(input.action,"action",40);
