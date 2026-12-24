@@ -56,7 +56,7 @@ async function getBlock(block: string): Promise<Response> {
       d.query("SELECT id,incident_key,title,severity,status,summary,started_at,resolved_at FROM saas_support_incidents WHERE public_visible=TRUE ORDER BY started_at DESC LIMIT 100",[]),
       d.query("SELECT id,component_key,display_name,status,updated_at FROM saas_support_status_components ORDER BY display_name LIMIT 100",[]),
       d.query("SELECT id,channel,event_types,enabled,created_at FROM saas_support_notification_subscriptions WHERE tenant_id=$1 AND recipient_ref=$2 ORDER BY created_at DESC",[c.tenantId,c.userId]),
-      d.query("SELECT id,incident_id,event_type,status,created_at FROM saas_support_notifications WHERE tenant_id=$1 AND recipient_ref=$2 AND channel='in_app' ORDER BY created_at DESC LIMIT 100",[c.tenantId,c.userId])
+      d.query("SELECT n.id,n.incident_id,n.event_type,n.status,n.created_at FROM saas_support_notifications n INNER JOIN saas_support_incidents i ON i.id=n.incident_id AND i.public_visible=TRUE WHERE n.tenant_id=$1 AND n.recipient_ref=$2 AND n.channel='in_app' ORDER BY n.created_at DESC LIMIT 100",[c.tenantId,c.userId])
     ]);
     const now=Date.now();
     const tickets=q.rows.map(ticket=>{
