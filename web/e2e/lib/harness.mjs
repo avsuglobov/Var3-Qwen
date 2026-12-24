@@ -38,6 +38,12 @@ async function waitPortFree() {
 }
 
 let serverExit = null;
+let serverOutput = "";
+
+function appendServerOutput(chunk) {
+  const text = String(chunk).replace(/\x1b\[[0-9;]*m/g, "");
+  serverOutput = (serverOutput + text).slice(-12000);
+}
 
 /** Завершает всю отдельную группу Next.js, включая дочерний next-server. */
 export function stopServer(child) {
@@ -57,14 +63,18 @@ export async function startServer() {
   if (process.env.BASE_URL) return null;
   await waitPortFree();
   serverExit = null;
+  serverOutput = "";
   // Тестовые переменные действуют только на локальный e2e-процесс.
   const child = spawn(process.execPath, [createRequire(import.meta.url).resolve("next/dist/bin/next"), "start", "-p", PORT], {
     detached: process.platform !== "win32",
-    stdio: "ignore",
+    stdio: ["ignore", "pipe", "pipe"],
     env: { ...process.env, AIWS_DEBUG: "1", AIWS_REQUIRE_SETUP_CODE: "0", AIWS_ALLOW_OPEN_MODE: "1", AIWS_MASTER_KEY: E2E_MASTER_KEY, NEXT_TELEMETRY_DISABLED: "1" }
   });
+  child.stdout?.on("data", appendServerOutput);
+  child.stderr?.on("data", appendServerOutput);
   child.once("error", (error) => {
     serverExit = "spawn-error:" + (["EACCES", "ENOENT", "EMFILE", "ENOMEM", "EADDRINUSE"].includes(error?.code) ? error.code : "UNKNOWN");
+    appendServerOutput("spawn error: " + (error?.code || error?.name || "UNKNOWN") + "\\n");
   });
   child.once("exit", (code, signal) => {
     serverExit = "exit:code=" + (Number.isInteger(code) ? code : "null") + ":signal=" + (/^SIG[A-Z0-9]+$/.test(signal || "") ? signal : "none");
@@ -77,7 +87,7 @@ export const E2E_MASTER_KEY = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 
 export async function waitReady(path = "/overview") {
   for (let i = 0; i < 120; i++) {
-    if (serverExit) throw new Error("Next.js завершился до readiness probe (" + serverExit + ").");
+    if (serverExit) throw new Error("Next.js завершился до readiness probe (" + serverExit + ").\\nПоследний вывод Next.js:\\n" + (serverOutput.trim() || "(пусто)"));
     try { if ((await fetch(BASE + path)).ok) return; } catch { /* ждём */ }
     await new Promise((resolve) => setTimeout(resolve, 500));
   }
