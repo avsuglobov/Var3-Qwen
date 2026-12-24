@@ -271,6 +271,7 @@ interface SaasAssistantExecution {
   assistantLimits:Record<string,number>; crmPermissions:string[]; knowledgeEntries:KnowledgeEntry[];
 }
 async function resolveSaasAssistantExecution(assistantId:string,task:AssistantTask,message:string):Promise<SaasAssistantExecution|null> {
+  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(assistantId)) return null;
   const context=workspaceContext();
   if(!context?.tenantId||!context.userId) return null;
   const driver=getServerStore().driver as unknown as {
