@@ -59,6 +59,8 @@ describe("product blocks 11–14 contracts", () => {
     };
     expect(resolveImportRowRecovery({...base, storedStatus:"processing"})).toBe("retry");
     expect(resolveImportRowRecovery({...base, storedStatus:"failed", leadExists:true})).toBe("reconcile_created");
+    expect(resolveImportRowRecovery({...base, storedStatus:"processing", leadExists:true, reservedLeadIdMatches:true})).toBe("reconcile_created");
+    expect(resolveImportRowRecovery({...base, storedStatus:"processing", leadExists:true, reservedLeadIdMatches:false})).toBe("conflict");
     expect(resolveImportRowRecovery({...base, storedStatus:"created", leadExists:true})).toBe("already_created");
     expect(resolveImportRowRecovery({...base, storedStatus:"replayed", leadExists:true})).toBe("already_replayed");
     expect(resolveImportRowRecovery({...base, storedStatus:"rejected"})).toBe("already_rejected");
