@@ -25,7 +25,7 @@ async function waitPortFree() {
         continue;
       }
       // На localhost отказ соединения означает, что listener отсутствует.
-      if (error?.cause?.code === "ECONNREFUSED" || /fetch failed/i.test(error?.message || "")) return;
+      if (error?.cause?.code === "ECONNREFUSED") return;
       throw new Error("Не удалось проверить освобождение порта " + PORT + ": " + (error?.cause?.code || error?.name || "UNKNOWN"));
     }
   }
