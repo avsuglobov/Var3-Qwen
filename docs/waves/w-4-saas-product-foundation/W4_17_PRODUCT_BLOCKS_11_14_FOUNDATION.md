@@ -13,7 +13,7 @@
 ## Block 12 — Support, SLA and incident foundation
 - Tenant-scoped support tickets and append-only event records.
 - Versioned SLA policies permit unset response/resolution targets; no numeric SLA is invented.
-- Escalation rules are data-driven; incidents and notification delivery attempts have explicit states.
+- Escalation rules are data-driven; incidents, incident updates, service-status components, notification subscriptions and delivery attempts have explicit states.
 - Public status page rendering, mail/webhook dispatch workers and operational uptime measurement are not enabled by this schema.
 
 ## Block 13 — Onboarding and migration foundation
@@ -25,7 +25,7 @@
 ## Block 14 — Commercial and legal foundation
 - Immutable-reference legal document versions and tenant acceptance records bind acceptance to a content digest.
 - Payment attempts are idempotent by tenant/key; retry/grace/restricted lifecycle is explicit and configurable.
-- Refund requests preserve customer type, contract reference, reason, amount and approval/processing state.
+- Tenant-scoped invoices and fiscal receipt records support individual, sole-proprietor and company customer metadata without inventing tax treatment.\n- Commercial terms acceptance and document-delivery records bind notices to exact document versions.\n- Refund requests preserve customer type, contract reference, reason, amount and approval/processing state.
 - Cancellation records preserve access-until and export-window boundaries.
 - No legal text, tax configuration, prices, grace periods, retry schedule, refund entitlement or payment provider activation is seeded.
 
