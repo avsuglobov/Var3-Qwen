@@ -1078,6 +1078,7 @@ export async function migratePostgres(pool: Pool): Promise<void> {
 ),
       failure_code TEXT,
       attempted_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      UNIQUE (tenant_id,id),
       UNIQUE (tenant_id,idempotency_key)
     );
     CREATE TABLE IF NOT EXISTS saas_payment_retry_state (
@@ -1094,7 +1095,7 @@ export async function migratePostgres(pool: Pool): Promise<void> {
     CREATE TABLE IF NOT EXISTS saas_refund_requests (
       id UUID PRIMARY KEY,
       tenant_id UUID NOT NULL REFERENCES saas_tenants(id) ON DELETE RESTRICT,
-      payment_attempt_id UUID NOT NULL REFERENCES saas_payment_attempts(id) ON DELETE RESTRICT,
+      payment_attempt_id UUID NOT NULL,
       customer_type TEXT NOT NULL CHECK (customer_type IN ('individual','sole_proprietor','company')),
       contract_ref TEXT,
       amount_minor BIGINT NOT NULL CHECK (amount_minor > 0),
@@ -1107,7 +1108,8 @@ export async function migratePostgres(pool: Pool): Promise<void> {
       provider_refund_id TEXT,
       created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
       CHECK (customer_type='individual' OR contract_ref IS NOT NULL),
-      UNIQUE (tenant_id,id)
+      UNIQUE (tenant_id,id),
+      FOREIGN KEY (tenant_id,payment_attempt_id) REFERENCES saas_payment_attempts(tenant_id,id) ON DELETE RESTRICT
     );
     CREATE TABLE IF NOT EXISTS saas_subscription_cancellations (
       id UUID PRIMARY KEY,
@@ -1234,6 +1236,7 @@ export async function migratePostgres(pool: Pool): Promise<void> {
       paid_at TIMESTAMPTZ,
       created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
       UNIQUE (tenant_id,invoice_number),
+      UNIQUE (tenant_id,id),
       UNIQUE (tenant_id,idempotency_key),
       CHECK ((status <> 'paid') OR paid_at IS NOT NULL),
       CHECK (customer_type='individual' OR customer_reference IS NOT NULL)
@@ -1241,7 +1244,7 @@ export async function migratePostgres(pool: Pool): Promise<void> {
     CREATE TABLE IF NOT EXISTS saas_commercial_receipts (
       id UUID PRIMARY KEY,
       tenant_id UUID NOT NULL REFERENCES saas_tenants(id) ON DELETE RESTRICT,
-      invoice_id UUID NOT NULL REFERENCES saas_commercial_invoices(id) ON DELETE RESTRICT,
+      invoice_id UUID NOT NULL,
       fiscalization_provider TEXT NOT NULL,
       provider_receipt_id TEXT,
       status TEXT NOT NULL CHECK (status IN ('pending','issued','failed','cancelled')),
@@ -1249,6 +1252,7 @@ export async function migratePostgres(pool: Pool): Promise<void> {
       issued_at TIMESTAMPTZ,
       created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
       UNIQUE (tenant_id,invoice_id),
+      FOREIGN KEY (tenant_id,invoice_id) REFERENCES saas_commercial_invoices(tenant_id,id) ON DELETE RESTRICT,
       CHECK (status <> 'issued' OR (provider_receipt_id IS NOT NULL AND issued_at IS NOT NULL))
     );
     CREATE TABLE IF NOT EXISTS saas_commercial_document_deliveries (
