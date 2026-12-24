@@ -405,3 +405,14 @@
 - Уточнено: PR #127 314 ahead / 288 behind; 4 общих owner-doc paths `25–28` имеют одинаковые blob SHA; остальные 114 W-4 paths не пересекаются с изменениями main после merge base.
 - Исправлено представление о Block A: F-01…F-05 имеют code-level remediation в main, но независимая повторная приёмка не найдена; F-06/F-07 остаются design items. Уточнён противоречивый DEPLOY.md и отсутствие TAC keyring variables в env examples.
 - Все изменения — только аналитические owner-документы. Код приложения, тесты, workflow, application config, инфраструктура, ветки и PR не менялись.
+
+## 2026-12-24 14:22 UTC — полный GitHub-срез веток, PR и коммитов
+
+- Проверенный исходный main HEAD: `5adcc7090e6a0f963cb397783fe535b463f42b52`. Документационный пакет обновлён отдельным commit [`fb524065d3b6218faa946650e594a1a356d771c6`](https://github.com/avsuglobov/Var3-Qwen/commit/fb524065d3b6218faa946650e594a1a356d771c6); затронуто 13 owner-файлов, исходный код и тесты не менялись.
+- Обновлены: `README.md`, `00-project-status.md`, `11-roadmap.md`, `12-known-risks-and-issues.md`, `14-audit-history.md`, `17-development-map.md`, `18-branches-register.md`, `19-pull-requests-register.md`, `20-commit-history-index.md`, `21-platform-essence.md`, `22-accepted-work.md`, `23-in-progress-and-unaccepted.md`, `24-roadmap-overlaps.md`.
+- Полная инвентаризация: 3 refs; 129 PR (115 merged / 13 closed-unmerged / 1 open Draft); 1 462 commits main. Pagination branches, PRs и main commits завершена.
+- Индекс коммитов дополнен 199 новыми W-4 commits после старого HEAD `ed567d1` и 93 unique UI-frontend commits; старые 314 W-4 commits и исторические SHA сохранены.
+- W-4 #127: 513 ahead / 289 behind, 140 files; на текущем HEAD зафиксированы failed Vitest CI и failed W-0.1 migrations PG16/PG17. Успешные TC/TX и provisioning checks отделены от этих отказов. Job logs API вернул 404; root cause не выдумывается.
+- UI-frontend: 93 ahead / 0 behind, PR #129 merged только в эту ветку; full UI audit #51603468604 на момент среза выполнялся.
+- Зафиксировано пересечение UI/W-4 в `.github/workflows/ui-audit.yml` и неполнота глобальной Actions ленты (100 из 16 050 runs). Branch protection read вернул 403; ruleset enforcement остаётся непроверенным.
+- Изменялись только аналитические материалы `docs/owner/`; код, тесты, workflow, application config, инфраструктура, branches и PR не изменялись.
