@@ -20,7 +20,7 @@ import type { Pool, PoolClient } from "pg";
  */
 
 /** Версия схемы (для будущих пошаговых миграций). */
-export const PG_SCHEMA_VERSION = 5;
+export const PG_SCHEMA_VERSION = 6;
 
 /**
  * Гарантирует строку workspace в реестре (дефект smoke-теста №1): все «тяжёлые» таблицы
@@ -918,6 +918,9 @@ export async function migratePostgres(pool: Pool): Promise<void> {
       PRIMARY KEY (tenant_id,source_id,document_key,version),
       FOREIGN KEY (tenant_id,source_id) REFERENCES saas_knowledge_sources(tenant_id,id) ON DELETE RESTRICT
     );
+
+    ALTER TABLE saas_knowledge_documents
+      ADD COLUMN IF NOT EXISTS workspace_id TEXT REFERENCES workspaces(id) ON DELETE RESTRICT;
 
     CREATE TABLE IF NOT EXISTS saas_support_sla_policies (
       id UUID PRIMARY KEY,
