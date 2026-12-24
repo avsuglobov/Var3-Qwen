@@ -111,7 +111,7 @@ async function postBlock(block: string, input: Record<string, unknown>): Promise
     if(input.action==="create_import"){
       const format=String(input.sourceFormat), target=str(input.targetWorkspaceId,"targetWorkspaceId",64), rows=Number(input.rows??0);
       if(!["csv","json","xlsx","crm_export"].includes(format)) throw new ApiError("validation","Unsupported import format");
-      const mappings=Array.isArray(input.mappings)?input.mappings as {sourceField:string;targetField:string;required:boolean}:[];
+      const mappings=Array.isArray(input.mappings)?input.mappings.map((value)=>{ const mapping=obj(value); if(typeof mapping.required!=="boolean") throw new ApiError("validation","Mapping required flag must be boolean"); return {sourceField:str(mapping.sourceField,"sourceField",160),targetField:str(mapping.targetField,"targetField",120),required:mapping.required}; }):[];
       const errors=validateImportPlan({tenantId:c.tenantId,sourceFormat:format as "csv"|"json"|"xlsx"|"crm_export",mappings,rows,targetWorkspaceId:target,validationErrors:[]});
       if(errors.length) throw new ApiError("validation", "Invalid import plan: " + errors.join(", "));
       const digest=str(input.sourceDigest,"sourceDigest",64);
