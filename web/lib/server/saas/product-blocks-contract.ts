@@ -39,22 +39,42 @@ export interface AssistantDefinition {
 }
 export function validateAssistantDefinition(value: AssistantDefinition): string[] {
   const errors: string[] = [];
-  if (!ID.test(value.id) || !value.name.trim() || value.name.length > 120) errors.push("assistant_identity_invalid");
+  if (!value || typeof value !== "object" || Array.isArray(value)) return ["assistant_definition_invalid"];
+  if (typeof value.id !== "string" || !ID.test(value.id) || typeof value.name !== "string" || !value.name.trim() || value.name.length > 120) errors.push("assistant_identity_invalid");
   if (value.instruction !== undefined && (typeof value.instruction !== "string" || value.instruction.length > 12000)) errors.push("assistant_instruction_invalid");
   if (value.modelMode !== "auto" && value.modelMode !== "manual") errors.push("assistant_model_mode_invalid");
-  if (value.modelMode === "manual" && (!value.manualModel?.provider.trim() || !value.manualModel.model.trim())) errors.push("manual_model_required");
+  if (value.modelMode === "manual" && (!value.manualModel || typeof value.manualModel.provider !== "string" || !value.manualModel.provider.trim() || typeof value.manualModel.model !== "string" || !value.manualModel.model.trim())) errors.push("manual_model_required");
   if (value.modelMode === "auto" && value.manualModel != null) errors.push("manual_model_not_allowed_in_auto_mode");
   if (!Number.isSafeInteger(value.version) || value.version < 1) errors.push("assistant_version_invalid");
-  const seen = new Set<AssistantTask>();
-  for (const rule of value.taskRules) {
-    if (!TASKS.includes(rule.task) || seen.has(rule.task)) errors.push("assistant_task_rule_invalid_or_duplicate");
-    seen.add(rule.task);
-    if (rule.maxCostMinor !== undefined && (!Number.isSafeInteger(rule.maxCostMinor) || rule.maxCostMinor < 0)) errors.push("assistant_cost_limit_invalid");
+  if (!Array.isArray(value.taskRules)) {
+    errors.push("assistant_task_rules_invalid");
+  } else {
+    const seen = new Set<AssistantTask>();
+    for (const rawRule of value.taskRules as readonly unknown[]) {
+      if (!rawRule || typeof rawRule !== "object" || Array.isArray(rawRule)) {
+        errors.push("assistant_task_rule_invalid_or_duplicate");
+        continue;
+      }
+      const rule = rawRule as Partial<AssistantTaskRule>;
+      if (typeof rule.task !== "string" || !TASKS.includes(rule.task as AssistantTask) || seen.has(rule.task as AssistantTask)) {
+        errors.push("assistant_task_rule_invalid_or_duplicate");
+      } else {
+        seen.add(rule.task as AssistantTask);
+      }
+      if (rule.provider !== undefined && (typeof rule.provider !== "string" || !rule.provider.trim() || rule.provider.length > 80)) errors.push("assistant_task_provider_invalid");
+      if (rule.model !== undefined && (typeof rule.model !== "string" || !rule.model.trim() || rule.model.length > 160)) errors.push("assistant_task_model_invalid");
+      if (rule.quality !== undefined && !["economy", "balanced", "quality"].includes(String(rule.quality))) errors.push("assistant_task_quality_invalid");
+      if (rule.maxCostMinor !== undefined && (!Number.isSafeInteger(rule.maxCostMinor) || Number(rule.maxCostMinor) < 0)) errors.push("assistant_cost_limit_invalid");
+    }
   }
-  if (new Set(value.knowledgeSourceIds).size !== value.knowledgeSourceIds.length || value.knowledgeSourceIds.some((id) => !ID.test(id))) errors.push("knowledge_source_reference_invalid");
-  if (value.crmPermissions.some((permission) => !CODE.test(permission))) errors.push("assistant_crm_permission_invalid");
-  for (const [key, limit] of Object.entries(value.assistantLimits)) {
-    if (!CODE.test(key) || !Number.isSafeInteger(limit) || limit < 0) errors.push("assistant_limit_invalid");
+  if (!Array.isArray(value.knowledgeSourceIds) || new Set(value.knowledgeSourceIds).size !== value.knowledgeSourceIds.length || value.knowledgeSourceIds.some((id) => typeof id !== "string" || !ID.test(id))) errors.push("knowledge_source_reference_invalid");
+  if (!Array.isArray(value.crmPermissions) || value.crmPermissions.some((permission) => typeof permission !== "string" || !CODE.test(permission))) errors.push("assistant_crm_permission_invalid");
+  if (!value.assistantLimits || typeof value.assistantLimits !== "object" || Array.isArray(value.assistantLimits)) {
+    errors.push("assistant_limit_invalid");
+  } else {
+    for (const [key, limit] of Object.entries(value.assistantLimits)) {
+      if (!CODE.test(key) || !Number.isSafeInteger(limit) || limit < 0) errors.push("assistant_limit_invalid");
+    }
   }
   return errors;
 }
