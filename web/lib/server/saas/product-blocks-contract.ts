@@ -207,6 +207,32 @@ export function resolveImportRowRecovery(input: {
   return "retry";
 }
 
+export interface ImportRowOutcomeCounts {
+  expectedRows: number;
+  processing: number;
+  created: number;
+  replayed: number;
+  rejected: number;
+  failed: number;
+}
+export interface ImportRowOutcomeSummary extends ImportRowOutcomeCounts {
+  persistedRows: number;
+  accepted: number;
+  terminal: boolean;
+  consistent: boolean;
+}
+/** A job is complete only when every expected row has exactly one terminal persisted outcome. */
+export function summarizeImportRowOutcomes(counts: ImportRowOutcomeCounts): ImportRowOutcomeSummary {
+  const values = [counts.expectedRows, counts.processing, counts.created, counts.replayed, counts.rejected, counts.failed];
+  if (values.some(value => !Number.isSafeInteger(value) || value < 0)) {
+    return { ...counts, persistedRows: 0, accepted: 0, terminal: false, consistent: false };
+  }
+  const persistedRows = counts.processing + counts.created + counts.replayed + counts.rejected + counts.failed;
+  const terminal = counts.processing === 0 && counts.failed === 0;
+  const consistent = persistedRows === counts.expectedRows;
+  return { ...counts, persistedRows, accepted: counts.created + counts.replayed, terminal, consistent };
+}
+
 /** Terminal row outcomes are immutable; only failed/processing rows can resume processing. */
 export function canTransitionImportRow(from: ImportRowOutcomeStatus, to: ImportRowOutcomeStatus): boolean {
   const transitions: Record<ImportRowOutcomeStatus, readonly ImportRowOutcomeStatus[]> = {
