@@ -207,6 +207,64 @@ export function resolveImportRowRecovery(input: {
   return "retry";
 }
 
+export interface ImportSnapshotRow {
+  rowNumber: number;
+  status: ImportRowOutcomeStatus;
+  leadId: string | null;
+}
+export interface ImportSnapshotMismatch {
+  rowNumber: number;
+  status: ImportRowOutcomeStatus;
+  leadId: string | null;
+  reason: "terminal_lead_missing" | "rejected_lead_present" | "reserved_lead_unexpectedly_present";
+}
+export interface ImportSnapshotReconciliation {
+  checkedRows: number;
+  consistentRows: number;
+  recoverableRows: number;
+  mismatchCount: number;
+  mismatches: ImportSnapshotMismatch[];
+}
+/** Read-only comparison of durable row outcomes against the CRM snapshot for the job Workspace. */
+export function reconcileImportSnapshot(input: {
+  rows: readonly ImportSnapshotRow[];
+  snapshotLeadIds: ReadonlySet<string>;
+}): ImportSnapshotReconciliation {
+  let consistentRows = 0;
+  let recoverableRows = 0;
+  const mismatches: ImportSnapshotMismatch[] = [];
+  for (const row of input.rows) {
+    const leadExists = row.leadId !== null && input.snapshotLeadIds.has(row.leadId);
+    let reason: ImportSnapshotMismatch["reason"] | null = null;
+    if (row.status === "created" || row.status === "replayed") {
+      if (!row.leadId || !leadExists) reason = "terminal_lead_missing";
+    } else if (row.status === "rejected") {
+      if (leadExists) reason = "rejected_lead_present";
+    } else if (row.status === "processing" || row.status === "failed") {
+      if (leadExists && row.leadId) recoverableRows++;
+      else if (row.leadId && !leadExists) consistentRows++;
+      else consistentRows++;
+      continue;
+    }
+    if (reason) {
+      if (mismatches.length < 200) mismatches.push({ ...row, reason });
+    } else {
+      consistentRows++;
+    }
+  }
+  return {
+    checkedRows: input.rows.length,
+    consistentRows,
+    recoverableRows,
+    mismatchCount: input.rows.filter(row => {
+      const exists = row.leadId !== null && input.snapshotLeadIds.has(row.leadId);
+      return ((row.status === "created" || row.status === "replayed") && (!row.leadId || !exists)) ||
+        (row.status === "rejected" && exists);
+    }).length,
+    mismatches
+  };
+}
+
 export interface ImportRowOutcomeCounts {
   expectedRows: number;
   processing: number;
