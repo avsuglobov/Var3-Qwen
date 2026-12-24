@@ -19,7 +19,7 @@
 ## Block 13 — Onboarding and migration foundation
 - Versioned industry/plan onboarding templates, tenant onboarding runs and import jobs.
 - Import plans require explicit unique source-to-target mappings, target workspace, source digest and validation report.
-- Demo tenant contract requires a separate tenant and data namespace; no demo tenant is provisioned automatically.
+- Demo tenants have an explicit tenant kind and expiry, and require a separate tenant/data namespace; no demo tenant is provisioned automatically.
 - Data import execution, CRM-specific adapters, rollback orchestration and customer-facing onboarding flows are not claimed complete.
 
 ## Block 14 — Commercial and legal foundation
