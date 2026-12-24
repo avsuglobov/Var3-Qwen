@@ -25,7 +25,9 @@
 ## Block 14 — Commercial and legal foundation
 - Immutable-reference legal document versions and tenant acceptance records bind acceptance to a content digest.
 - Payment attempts are idempotent by tenant/key; retry/grace/restricted lifecycle is explicit and configurable.
-- Tenant-scoped invoices and fiscal receipt records support individual, sole-proprietor and company customer metadata without inventing tax treatment.\n- Commercial terms acceptance and document-delivery records bind notices to exact document versions.\n- Refund requests preserve customer type, contract reference, reason, amount and approval/processing state.
+- Tenant-scoped invoices and fiscal receipt records support individual, sole-proprietor and company customer metadata without inventing tax treatment.
+- Commercial terms acceptance and document-delivery records bind notices to exact document versions.
+- Refund requests preserve customer type, contract reference, reason, amount and approval/processing state.
 - Cancellation records preserve access-until and export-window boundaries.
 - No legal text, tax configuration, prices, grace periods, retry schedule, refund entitlement or payment provider activation is seeded.
 
