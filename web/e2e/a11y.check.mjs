@@ -173,6 +173,7 @@ async function main() {
     await reviewRegion.focus();
     const before = await reviewRegion.evaluate((el) => el.scrollLeft);
     await page.keyboard.press("ArrowRight");
+    await page.waitForTimeout(100);
     const regionState = await reviewRegion.evaluate((el, start) => ({
       focused: document.activeElement === el,
       named: !!el.getAttribute("aria-label"),
@@ -186,6 +187,7 @@ async function main() {
     check("Analytics: область горизонтальной таблицы присутствует", false);
   }
 
+  await page.setViewportSize({ width: 1440, height: 900 });
   await go("agents");
   const tracesRegion = page.locator('[data-testid="ai-traces-list"]');
   if (await tracesRegion.count()) {
