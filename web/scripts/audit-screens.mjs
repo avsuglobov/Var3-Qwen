@@ -36,7 +36,7 @@ mkdirSync(STATE, { recursive: true });
 
 const FIXED_DATE = "2026-12-04T10:30:00";
 const DETIRM_CSS = "*{animation:none!important;transition:none!important;caret-color:transparent!important;scroll-behavior:auto!important}";
-const SIZES = { d1440: [1440, 900], d1024: [1024, 768], d390: [390, 844] };
+const SIZES = { d1440: [1440, 900], d1024: [1024, 768], d360: [360, 800], d390: [390, 844], d430: [430, 932] };
 
 const results = [];
 const check = (name, ok, extra) => { results.push({ name, ok: !!ok }); console.log((ok ? "  ok   " : "  FAIL ") + name + (extra ? " — " + extra : "")); };
