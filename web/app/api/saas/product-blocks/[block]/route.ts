@@ -118,7 +118,24 @@ async function patchAiBlock(input: Record<string, unknown>): Promise<Response> {
     const mode=definitionInput.modelMode==="manual"?"manual":definitionInput.modelMode==="auto"?"auto":null;
     if(!mode) throw new ApiError("validation","modelMode must be auto or manual");
     const manual=definitionInput.manualModel==null?null:obj(definitionInput.manualModel);
-    const rules=Array.isArray(definitionInput.taskRules)?definitionInput.taskRules:[];
+    if(!Array.isArray(definitionInput.taskRules)) throw new ApiError("validation","taskRules must be an array");
+    const rules=definitionInput.taskRules.map((value,index)=>{
+      const rule=obj(value);
+      const task=str(rule.task,`taskRules[${index}].task`,40);
+      const parsed:Record<string,unknown>={task};
+      if(rule.provider!==undefined) parsed.provider=str(rule.provider,`taskRules[${index}].provider`,80);
+      if(rule.model!==undefined) parsed.model=str(rule.model,`taskRules[${index}].model`,160);
+      if(rule.quality!==undefined) {
+        const quality=str(rule.quality,`taskRules[${index}].quality`,20);
+        if(!["economy","balanced","quality"].includes(quality)) throw new ApiError("validation",`Invalid task quality at taskRules[${index}]`);
+        parsed.quality=quality;
+      }
+      if(rule.maxCostMinor!==undefined) {
+        if(typeof rule.maxCostMinor!=="number"||!Number.isSafeInteger(rule.maxCostMinor)||rule.maxCostMinor<0) throw new ApiError("validation",`Invalid maxCostMinor at taskRules[${index}]`);
+        parsed.maxCostMinor=rule.maxCostMinor;
+      }
+      return parsed;
+    });
     const sources=Array.isArray(definitionInput.knowledgeSourceIds)?definitionInput.knowledgeSourceIds.map(x=>uuid(x,"knowledgeSourceId")):[];
     const permissions=Array.isArray(definitionInput.crmPermissions)?definitionInput.crmPermissions.map(x=>str(x,"crmPermission",120)):[];
     const limits=obj(definitionInput.assistantLimits??{});
