@@ -3,7 +3,7 @@ import { ApiError } from "@/lib/api/types";
 import { guardTenantApi } from "@/lib/server/auth";
 import { errorResponse, getServerStore, readJsonBody } from "@/lib/server/store";
 import { workspaceContext } from "@/lib/server/workspaces/context";
-import { canReadKnowledgeSource, validateAssistantDefinition, validateImportPlan } from "@/lib/server/saas/product-blocks-contract";
+import { canReadKnowledgeSource, canTransitionTicket, validateAssistantDefinition, validateImportPlan } from "@/lib/server/saas/product-blocks-contract";
 
 export const runtime = "nodejs";
 type Q = { rows: Record<string, unknown>[]; rowCount: number | null };
@@ -142,4 +142,43 @@ export async function GET(req: Request,{params}:{params:Promise<{block:string}>}
 export async function POST(req: Request,{params}:{params:Promise<{block:string}>}) {
   const denied=await guardTenantApi(req); if(denied) return denied;
   try { return await postBlock((await params).block,obj(await readJsonBody(req))); } catch(e) { return errorResponse(e); }
+}
+
+export async function PATCH(req: Request,{params}:{params:Promise<{block:string}>}) {
+  const denied=await guardTenantApi(req); if(denied) return denied;
+  try {
+    const block=(await params).block;
+    if(block!=="support") throw new ApiError("not_found","Unknown product block");
+    const c=ctx(), d=db(), input=obj(await readJsonBody(req));
+    const action=str(input.action,"action",40);
+    const ticketId=str(input.ticketId,"ticketId",64);
+    if(action==="transition_ticket") {
+      if(c.tenantRole!=="tenant_admin") throw new ApiError("forbidden","Only Tenant administrators may change ticket status");
+      const next=str(input.status,"status",40);
+      if(!["open","in_progress","waiting_customer","waiting_internal","resolved","closed"].includes(next)) throw new ApiError("validation","Invalid ticket status");
+      const saved=await d.transaction(async tx=>{
+        const current=await tx.query("SELECT id,status FROM saas_support_tickets WHERE tenant_id=$1 AND id=$2 FOR UPDATE",[c.tenantId,ticketId]);
+        const ticket=current.rows[0];
+        if(!ticket) throw new ApiError("not_found","Ticket not found");
+        const from=String(ticket.status) as Parameters<typeof canTransitionTicket>[0];
+        if(!canTransitionTicket(from,next as Parameters<typeof canTransitionTicket>[1])) throw new ApiError("conflict","Ticket status transition is not allowed");
+        const updated=await tx.query("UPDATE saas_support_tickets SET status=$3, resolved_at=CASE WHEN $3='resolved' THEN COALESCE(resolved_at,now()) WHEN $3='open' THEN NULL ELSE resolved_at END, closed_at=CASE WHEN $3='closed' THEN COALESCE(closed_at,now()) WHEN $3<>'closed' THEN NULL ELSE closed_at END, updated_at=now() WHERE tenant_id=$1 AND id=$2 RETURNING id,status,updated_at",[c.tenantId,ticketId,next]);
+        await tx.query("INSERT INTO saas_support_ticket_events(id,tenant_id,ticket_id,actor_user_id,event_type,payload) VALUES($1,$2,$3,$4,'ticket.status_changed',$5::jsonb)",[randomUUID(),c.tenantId,ticketId,c.userId,j({from,to:next})]);
+        return updated.rows[0];
+      });
+      return Response.json(saved);
+    }
+    if(action==="add_comment") {
+      const comment=str(input.comment,"comment",10000);
+      const saved=await d.transaction(async tx=>{
+        const ticket=await tx.query("SELECT id FROM saas_support_tickets WHERE tenant_id=$1 AND id=$2 AND ($3::boolean OR requester_user_id=$4) FOR UPDATE",[c.tenantId,ticketId,c.tenantRole==="tenant_admin",c.userId]);
+        if(!ticket.rows[0]) throw new ApiError("not_found","Ticket not found");
+        await tx.query("INSERT INTO saas_support_ticket_events(id,tenant_id,ticket_id,actor_user_id,event_type,payload) VALUES($1,$2,$3,$4,'ticket.comment_added',$5::jsonb)",[randomUUID(),c.tenantId,ticketId,c.userId,j({comment})]);
+        await tx.query("UPDATE saas_support_tickets SET updated_at=now() WHERE tenant_id=$1 AND id=$2",[c.tenantId,ticketId]);
+        return {ticketId,created:true};
+      });
+      return Response.json(saved,{status:201});
+    }
+    throw new ApiError("validation","Unknown support action");
+  } catch(e) { return errorResponse(e); }
 }
