@@ -72,6 +72,11 @@ async function waitPortFree() {
         continue;
       }
       if (error?.cause?.code === "ECONNREFUSED") return;
+      if (error?.cause?.code === "ECONNRESET") {
+        // Старый listener может принимать TCP и сбрасывать HTTP-запрос во время остановки.
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        continue;
+      }
       throw new Error("Не удалось проверить освобождение audit-порта: " + (error?.cause?.code || error?.name || "UNKNOWN"));
     }
   }
