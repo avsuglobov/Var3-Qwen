@@ -5,6 +5,7 @@ import { errorResponse, getServerStore, readJsonBody } from "@/lib/server/store"
 import { runWithWorkspace, workspaceContext } from "@/lib/server/workspaces/context";
 import { provisionTenantWorkspace } from "@/lib/server/tenant-control-plane";
 import { leadSchema, type Lead } from "@/lib/schemas";
+import { attachmentTextOf } from "@/lib/server/ai/doc-text";
 import { canReadKnowledgeSource, canTransitionImport, canTransitionOnboarding, canTransitionPayment, canTransitionRefund, canTransitionTicket, escalationRecipients, validateAssistantDefinition, validateImportPlan, validateRefundRequest, validateSlaPolicy } from "@/lib/server/saas/product-blocks-contract";
 
 export const runtime = "nodejs";
@@ -305,6 +306,29 @@ async function executeImport(input: Record<string, unknown>, c: ReturnType<typeo
 async function postBlock(block: string, input: Record<string, unknown>): Promise<Response> {
   const c=ctx(), d=db();
   if (block === "ai") {
+    if(input.action==="index_knowledge_document") {
+      if(c.tenantRole!=="tenant_admin") throw new ApiError("forbidden","Only Tenant administrators may index knowledge documents");
+      const sourceId=str(input.sourceId,"sourceId",64), documentKey=str(input.documentKey,"documentKey",240);
+      const storageRef=str(input.storageRef,"storageRef",200), digest=str(input.contentSha256,"contentSha256",64).toLowerCase();
+      if(!/^[a-f0-9]{64}$/.test(digest)) throw new ApiError("validation","contentSha256 must be SHA-256");
+      const bytes=getServerStore().driver.getBlob(storageRef);
+      if(!bytes) throw new ApiError("not_found","Knowledge blob was not found in the current Workspace");
+      const actual=createHash("sha256").update(bytes).digest("hex");
+      if(actual!==digest) throw new ApiError("conflict","Knowledge blob digest does not match");
+      if(!attachmentTextOf(documentKey,undefined,bytes)) throw new ApiError("validation","Knowledge document has no extractable text");
+      const saved=await d.transaction(async tx=>{
+        const source=await tx.query("SELECT id,source_kind,status FROM saas_knowledge_sources WHERE tenant_id=$1 AND id=$2 FOR UPDATE",[c.tenantId,sourceId]);
+        if(!source.rows[0]) throw new ApiError("not_found","Knowledge source not found");
+        if(!["file","document"].includes(String(source.rows[0].source_kind))||source.rows[0].status==="disabled") throw new ApiError("conflict","Only enabled file/document sources can receive indexed documents");
+        const latest=await tx.query("SELECT version,content_sha256 FROM saas_knowledge_documents WHERE tenant_id=$1 AND source_id=$2 AND document_key=$3 ORDER BY version DESC LIMIT 1",[c.tenantId,sourceId,documentKey]);
+        if(latest.rows[0]&&String(latest.rows[0].content_sha256)===digest) return {sourceId,documentKey,version:Number(latest.rows[0].version),status:"indexed",idempotent:true};
+        const version=Number(latest.rows[0]?.version??0)+1;
+        await tx.query("INSERT INTO saas_knowledge_documents(tenant_id,source_id,document_key,content_sha256,storage_ref,workspace_id,version,status,indexed_at) VALUES($1,$2,$3,$4,$5,$6,$7,'indexed',now())",[c.tenantId,sourceId,documentKey,digest,storageRef,c.workspaceId,version]);
+        await tx.query("UPDATE saas_knowledge_sources SET status='active',version=version+1,last_synced_at=now() WHERE tenant_id=$1 AND id=$2",[c.tenantId,sourceId]);
+        return {sourceId,documentKey,version,status:"indexed",idempotent:false};
+      });
+      return Response.json(saved,{status:201});
+    }
     if(input.action==="create_knowledge_source") {
       if(c.tenantRole!=="tenant_admin") throw new ApiError("forbidden","Only Tenant administrators may register knowledge sources");
       const sourceKind=str(input.sourceKind,"sourceKind",16);
