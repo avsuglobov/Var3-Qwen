@@ -45,6 +45,12 @@ export async function POST(req: Request): Promise<Response> {
           "INSERT INTO saas_support_incident_updates(id,incident_id,status,message,created_by) VALUES($1,$2,'investigating',$3,$4)",
           [randomUUID(), inserted.rows[0].id, input.summary || "Incident created", actor.user.id]
         );
+        if (input.publicVisible) {
+          await tx.query(
+            "INSERT INTO saas_support_notifications(id,tenant_id,incident_id,channel,recipient_ref,event_type,status,attempts) SELECT gen_random_uuid(),s.tenant_id,$1,'in_app',s.recipient_ref,'incident.updated','sent',1 FROM saas_support_notification_subscriptions s WHERE s.enabled=TRUE AND s.channel='in_app' AND s.event_types @> '[\"incident.updated\"]'::jsonb",
+            [inserted.rows[0].id]
+          );
+        }
         return { incident: inserted.rows[0], idempotent: false };
       }
       const existing = await tx.query(
