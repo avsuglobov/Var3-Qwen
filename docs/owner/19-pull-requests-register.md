@@ -394,3 +394,9 @@ Pagination: page 1 = 100 PR, page 2 = 28 PR, page 3 = 0. Всего 128 PR: 114 
 - Последние merged PR остаются: #123 W-3.1; #124 UI touch polish; #125 run-001 audit docs (docs-only); #126 parse5/jsdom dependency update; #128 Block A audit docs (docs-only). Последний merge с application code — #124; #126 меняет зависимости, но не SaaS runtime.
 - Закрытые без merge PR: #105–#111, #113, #114, #118, #119, #120, #122. Их source refs не присутствуют в текущем branch-ref list; deletion/archival status отдельно не доказан.
 - Не выполнять merge, close, rebase или branch cleanup без отдельного решения владельца.
+
+---
+
+## PR #127 compare correction — 2026-12-24 14:33 UTC
+
+PR #127 remains Draft/open, head 2bc2eb69, base main at recorded base SHA f3fb58b, no reviews or inline comments. Current compare against main@f1b78d5 is 513 ahead / 294 behind with 140 files; after this docs-only main commit, branch distance is expected to be 513/295. UI-frontend has no open PR; PR #129 is merged into UI-frontend, not main.

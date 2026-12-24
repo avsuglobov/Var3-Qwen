@@ -1,6 +1,6 @@
 # Известные риски и вопросы
 
-**Срез:** 2026-12-24 · **main HEAD:** `5adcc7090e6a0f963cb397783fe535b463f42b52` · **последний feature merge:** PR #124
+**Срез:** 2026-12-24 · main before owner-doc refresh: f1b78d514e4dfeca0d773323e132ec3fac57f129 · application-code snapshot: 5adcc7090e6a0f963cb397783fe535b463f42b52
 
 > Реестр включает подтверждённые статусные пробелы и прежние статические находки. Это не утверждение, что каждый пункт — подтверждённая уязвимость. Старые AI-находки не перепроверены целиком на текущем HEAD.
 
@@ -165,3 +165,11 @@ UI-аудит run [#51073233102](https://github.com/avsuglobov/Var3-Qwen/actions
 | GOV-01 | Эффективная защита веток не подтверждена | P2 | Branch API возвращает `protected=false` для всех 3 refs; branch-protection endpoint недоступен (403), ruleset enforcement не проверено. | Проверить в GitHub Settings → Rules/Branches, что main защищена требуемыми review/status checks. |
 
 Не трактовать 24 успешных W-4 check-runs как полный PASS: на текущем HEAD остаются два failed migration checks и отдельный failed CI workflow. Успешные TC/TX PG16/PG17 и provisioning checks подтверждают только их собственный scope.
+
+---
+
+## Корректировка branch distance — 2026-12-24 14:33 UTC
+
+- W4-SYNC-01: current compare main@f1b78 — 513 ahead / 294 behind; после этой docs-only записи ожидаемо 513/295.
+- UI-01: UI-frontend — 93 ahead / 5 behind; после этой docs-only записи ожидаемо 93/6. Run #51603468604: P1b in progress, Stage D не принят.
+- Дополнительные behind commits — owner-documentation only; application code snapshot остаётся 5adcc709.

@@ -422,3 +422,20 @@
 - После первоначальной записи проверен workflow [#51603468604](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51603468604): full build и P1a + checkpoint завершились success; P1b выполняется; P2–P5 и keyboard/a11y E2E ещё pending.
 - Уточнены документы `14-audit-history.md` и `23-in-progress-and-unaccepted.md`.
 - Commits: [`571a37ebc8df596612c895aea31b2e1f57e21063`](https://github.com/avsuglobov/Var3-Qwen/commit/571a37ebc8df596612c895aea31b2e1f57e21063) и [`00afa4fe7ac4aecd54422ef867378597b16b3365`](https://github.com/avsuglobov/Var3-Qwen/commit/00afa4fe7ac4aecd54422ef867378597b16b3365). Это только аналитическая документация; код и workflow не менялись.
+
+---
+
+## 2026-12-24 14:33 UTC — уточнение текущего main и branch compare
+
+- Main HEAD до этой записи: f1b78d514e4dfeca0d773323e132ec3fac57f129; application-code snapshot: 5adcc7090e6a0f963cb397783fe535b463f42b52. После code snapshot в main появились пять docs-only commits.
+- До этой записи main history: 1 467 commits; этот owner-doc refresh добавляет один commit. Новые main commits после 5adcc709:
+| Ветка | SHA | Дата UTC | Автор | Сообщение |
+|---|---|---|---|---|
+| main | [f1b78d514e4d](https://github.com/avsuglobov/Var3-Qwen/commit/f1b78d514e4dfeca0d773323e132ec3fac57f129) | 2026-12-24T14:31:38Z | Alexey Suglobov | docs(owner): record UI audit progress follow-up |
+| main | [00afa4fe7ac4](https://github.com/avsuglobov/Var3-Qwen/commit/00afa4fe7ac4aecd54422ef867378597b16b3365) | 2026-12-24T14:31:30Z | Alexey Suglobov | docs(owner): refresh current UI audit phase status |
+| main | [571a37ebc8df](https://github.com/avsuglobov/Var3-Qwen/commit/571a37ebc8df596612c895aea31b2e1f57e21063) | 2026-12-24T14:31:27Z | Alexey Suglobov | docs(owner): refresh current UI audit phase status |
+| main | [f86f13058175](https://github.com/avsuglobov/Var3-Qwen/commit/f86f130581756e30dba5780773ac622eed2c4e3c) | 2026-12-24T14:30:43Z | Alexey Suglobov | docs(owner): record 2026-12-24 full GitHub map update |
+| main | [fb524065d3b6](https://github.com/avsuglobov/Var3-Qwen/commit/fb524065d3b6218faa946650e594a1a356d771c6) | 2026-12-24T14:30:22Z | Alexey Suglobov | docs(owner): refresh full GitHub map and current W-4/UI status (2026-12-24) |
+- Compare относительно main@f1b78: UI 93 ahead / 5 behind; W-4 513 ahead / 294 behind. После этого docs-only commit ожидается +1 behind для каждой ветки.
+- UI audit #51603468604: build/P1a success, P1b in progress. W-4 CI/migration failures сохраняются; точные job logs не доступны (404).
+- Только owner-документация; код, тесты, workflow, инфраструктура, branches и PR не менялись.

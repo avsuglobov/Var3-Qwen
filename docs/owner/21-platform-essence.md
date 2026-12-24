@@ -1,6 +1,6 @@
 # 21. Общая сущность платформы Var3-Qwen
 
-**Срез:** 2026-12-24 UTC
+**Срез:** 2026-12-24 UTC · application-code snapshot: 5adcc7090e6a0f963cb397783fe535b463f42b52 · main before owner-doc refresh: f1b78d514e4dfeca0d773323e132ec3fac57f129
 **Репозиторий:** [avsuglobov/Var3-Qwen](https://github.com/avsuglobov/Var3-Qwen)  
 **Кодовый срез:** `main @ 5adcc7090e6a0f963cb397783fe535b463f42b52` (owner-docs only).
 **Последний feature merge:** PR #124; PR #126 — dependency-only; W-3.1 PR #123 merged ранее.
@@ -219,3 +219,9 @@ flowchart TD
 - W-4 PR #127 содержит значительный branch-only foundation (Tenant-scoped provisioning, subscription/entitlements, AI credits/usage, TAC/TX contracts, product-block API и PostgreSQL integration tests), но он Draft, 513 ahead / 289 behind и имеет failed CI/migration checks. Не описывать эти функции как доступные клиентам или принятые.
 - UI-frontend — отдельная ветка frontend remediation, не часть принятой SaaS backend реализации; 93 commits ahead, PR #129 merged только в неё, текущий audit выполняется.
 - Нет доказательства production Tenant cutover, live payment activation, полного AI usage settlement, staging/production deployment или operational acceptance.
+
+---
+
+## Актуальная фактическая граница — 2026-12-24 14:33 UTC
+
+Пять commits после 5adcc709 и текущий refresh затрагивают только owner documentation. SaaS application code не менялся. W-4 remains branch-only (513 ahead / 294 behind before refresh, 295 after); UI remediation remains separate (93 ahead / 5 behind before refresh, 6 after). Neither is accepted in main.

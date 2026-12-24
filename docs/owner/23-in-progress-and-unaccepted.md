@@ -1,6 +1,6 @@
 # 23. Что не принято или находится в работе
 
-**Срез:** 2026-12-24 UTC
+**Срез:** 2026-12-24 UTC · application-code snapshot: 5adcc7090e6a0f963cb397783fe535b463f42b52 · main before owner-doc refresh: f1b78d514e4dfeca0d773323e132ec3fac57f129
 **Кодовый срез:** `main @ 5adcc7090e6a0f963cb397783fe535b463f42b52` (owner-docs only).
 **Открытые PR на текущем срезе:** 1 из 129 — Draft #127.
 
@@ -227,3 +227,10 @@ PR #122 (saas/product-foundation), #119 (UI integration), #120 (UI audit harness
 - PR #122 закрыт без merge и не является текущим активным SaaS foundation PR; актуальная линия — PR #127.
 - PR #129 merged в UI-frontend, но это не означает попадание изменений в main.
 - Из 13 закрытых без merge PR текущие refs не содержат большинство их source branches; их нельзя считать активными или автоматически удалять без отдельного анализа истории.
+
+---
+
+## Текущая дистанция от main — 2026-12-24 14:33 UTC
+
+- W-4: 513 ahead / 294 behind относительно main@f1b78; после docs-only refresh — 513/295. PR #127 Draft, CI Vitest и PG16/17 migration failures не разобраны.
+- UI: 93 ahead / 5 behind относительно main@f1b78; после refresh — 93/6. PR отсутствует. UI audit #51603468604: build и P1a success, P1b in progress, остальные фазы pending.

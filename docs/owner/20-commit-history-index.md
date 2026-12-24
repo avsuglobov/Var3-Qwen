@@ -1841,7 +1841,7 @@ Branch-history pagination: pages 1–4 = 100 each; merge base found at zero-base
 
 ## Branch-only commit delta — 2026-12-24 14:22 UTC
 
-История main: 1 462 commits (полная pagination завершена; предыдущий индекс 1 461 SHA сохранён). Ниже добавлены только новые уникальные commits после ранее индексированного main/W-4 head; старые записи не переписываются.
+История main: 1 467 commits before this refresh; 1 468 after this docs-only commit (полная pagination завершена; предыдущий индекс 1 461 SHA сохранён). Ниже добавлены только новые уникальные commits после ранее индексированного main/W-4 head; старые записи не переписываются.
 
 ### Новые commits в main
 | Ветка | SHA | Дата UTC | Автор | Сообщение |
@@ -2157,3 +2157,19 @@ Merge base: `5adcc709`; 93 commits идут перед main base в branch histo
 - main: [`5adcc709`](https://github.com/avsuglobov/Var3-Qwen/commit/5adcc7090e6a0f963cb397783fe535b463f42b52)
 - W-4: [`2bc2eb69`](https://github.com/avsuglobov/Var3-Qwen/commit/2bc2eb69dc62d69cb8d3b2b5f196f6e1d4e30d53)
 - UI-frontend: [`eac08a8a`](https://github.com/avsuglobov/Var3-Qwen/commit/eac08a8a04a2209248495518a96da3bfdb32df5e)
+
+---
+
+## Main documentation commits after code snapshot — 2026-12-24 14:33 UTC
+
+The latest application-code snapshot remains 5adcc709. Five subsequent main commits are owner-documentation-only; they are indexed separately and do not represent product-code changes.
+
+| Ветка | SHA | Дата UTC | Автор | Сообщение |
+|---|---|---|---|---|
+| main | [f1b78d514e4d](https://github.com/avsuglobov/Var3-Qwen/commit/f1b78d514e4dfeca0d773323e132ec3fac57f129) | 2026-12-24T14:31:38Z | Alexey Suglobov | docs(owner): record UI audit progress follow-up |
+| main | [00afa4fe7ac4](https://github.com/avsuglobov/Var3-Qwen/commit/00afa4fe7ac4aecd54422ef867378597b16b3365) | 2026-12-24T14:31:30Z | Alexey Suglobov | docs(owner): refresh current UI audit phase status |
+| main | [571a37ebc8df](https://github.com/avsuglobov/Var3-Qwen/commit/571a37ebc8df596612c895aea31b2e1f57e21063) | 2026-12-24T14:31:27Z | Alexey Suglobov | docs(owner): refresh current UI audit phase status |
+| main | [f86f13058175](https://github.com/avsuglobov/Var3-Qwen/commit/f86f130581756e30dba5780773ac622eed2c4e3c) | 2026-12-24T14:30:43Z | Alexey Suglobov | docs(owner): record 2026-12-24 full GitHub map update |
+| main | [fb524065d3b6](https://github.com/avsuglobov/Var3-Qwen/commit/fb524065d3b6218faa946650e594a1a356d771c6) | 2026-12-24T14:30:22Z | Alexey Suglobov | docs(owner): refresh full GitHub map and current W-4/UI status (2026-12-24) |
+
+Branch compare base main@f1b78d5: UI-frontend 93/5, W-4 513/294. This commit adds one main-only documentation commit, so post-refresh behind counts are 6 and 295. Existing 513 W-4 unique commits and 93 UI unique commits remain indexed above.

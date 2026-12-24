@@ -1,6 +1,6 @@
 # 22. Что уже сделано и принято
 
-**Срез:** 2026-12-24 UTC
+**Срез:** 2026-12-24 UTC · application-code snapshot: 5adcc7090e6a0f963cb397783fe535b463f42b52 · main before owner-doc refresh: f1b78d514e4dfeca0d773323e132ec3fac57f129
 **Кодовый срез:** `main @ 5adcc7090e6a0f963cb397783fe535b463f42b52` (owner-docs only).
 **Последний feature merge:** PR #124; PR #126 — dependency-only; W-3.1 PR #123 merged ранее.
 
@@ -130,3 +130,11 @@ flowchart TB
 - PR #129 merged только в `UI-frontend`; его TAC key-ID correction не входит в main и не записывается как принятая функциональность.
 - W-4 PR #127 остаётся Draft и не относится к принятым результатам; успешные отдельные PG16/17 checks не отменяют failed Vitest CI и failed W-0.1 migration matrix.
 - Ни один из новых branch-only UI/W-4 commits не считается слитым или принятым в main.
+
+---
+
+## Итоговая граница принятия — 2026-12-24 14:33 UTC
+
+- Последний application-code snapshot main: 5adcc709; последующие пять commits и этот refresh — owner-doc only.
+- Main CI #51368084112 остаётся evidence для code snapshot 5adcc709 (2/2 jobs success), не для W-4/UI branch-only code.
+- W-4 #127 не принят; UI-frontend не имеет PR в main; PR #129 merged только в UI-frontend.

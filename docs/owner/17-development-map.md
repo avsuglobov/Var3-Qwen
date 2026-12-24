@@ -1,9 +1,9 @@
 # Карта GitHub-разработки Var3-Qwen
 
-**Срез GitHub:** 2026-12-24 14:22 UTC.
-**Кодовый срез:** `main @ 5adcc7090e6a0f963cb397783fe535b463f42b52` (owner-docs only).
+**Срез GitHub:** 2026-12-24 14:33 UTC.
+**Кодовый срез:** main @ 5adcc7090e6a0f963cb397783fe535b463f42b52; main HEAD перед этим docs refresh — f1b78d514e4dfeca0d773323e132ec3fac57f129.
 **Последний feature merge:** PR #124; PR #126 — dependency-only; PR #125/#128 — docs-only.
-**Текущая структура:** 3 refs; 129 PR (1 open Draft, 115 merged, 13 closed-unmerged); 1 462 main commits; W-4 513/289; UI 93/0.
+**Текущая структура:** 3 refs; 129 PR (1 open Draft, 115 merged, 13 closed-unmerged); 1 467 main commits до refresh / 1 468 после; W-4 513/295; UI 93/6.
 
 ## Сводка направлений
 
@@ -275,3 +275,13 @@ flowchart TD
 ```
 
 Полнота: branch refs 3/3, PRs 129/129, main commits 1 462/1 462. Global Actions feed 100/16 050 (partial); exact SHA runs checked for all three current refs.
+
+---
+
+## Post-refresh branch map — 2026-12-24 14:33 UTC
+
+- main before refresh: f1b78d5; code snapshot: 5adcc70; final docs-only commit adds one main commit.
+- W-4: 2bc2eb6, 513 ahead / 294 behind pre-refresh, 295 behind after; PR #127 Draft; 140 files.
+- UI-frontend: eac08a8, 93 ahead / 5 behind pre-refresh, 6 behind after; no open PR; PR #129 merged only to this branch.
+- UI audit #51603468604: P1b in progress; build/P1a success.
+- W-4 check-run result: 24 success / 2 failure / 1 skipped; CI Vitest and W-0.1 PG16/17 migration workflows failed.

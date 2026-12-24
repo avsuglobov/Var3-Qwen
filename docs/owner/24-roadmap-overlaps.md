@@ -1,6 +1,6 @@
 # 24. Планы, сложности и наложения работ
 
-**Срез:** 2026-12-24 UTC
+**Срез:** 2026-12-24 UTC · application-code snapshot: 5adcc7090e6a0f963cb397783fe535b463f42b52 · main before owner-doc refresh: f1b78d514e4dfeca0d773323e132ec3fac57f129
 **Кодовый срез:** `main @ 5adcc7090e6a0f963cb397783fe535b463f42b52` (owner-docs only).
 
 Документ показывает не календарные обещания, а логический порядок, зависимости и места, где несколько веток/направлений затрагивают одну область.
@@ -346,3 +346,13 @@ flowchart TD
 3. Совместно проверить `.github/workflows/ui-audit.yml` перед объединением UI/W-4 изменений.
 4. Дождаться полного UI audit run #51603468604 и проверить artifacts/findings; ручные screen-reader/keyboard проверки остаются отдельными.
 5. Не сливать и не принимать ветки без отдельного owner approval; не выполнять production/staging DDL, cutover или live payments.
+
+---
+
+## Compare после owner-doc commits — 2026-12-24 14:33 UTC
+
+- main@f1b78d5 содержит пять docs-only commits после code snapshot 5adcc70.
+- W-4: 513 ahead / 294 behind (pre-refresh), 140 files; after this docs-only commit 513/295.
+- UI: 93 ahead / 5 behind (pre-refresh), 45 files; after this docs-only commit 93/6.
+- Shared path UI/W-4 remains .github/workflows/ui-audit.yml; no additional shared code path found.
+- This refresh changes owner documentation only; branch compare distance increases by one because main receives one additional docs-only commit.

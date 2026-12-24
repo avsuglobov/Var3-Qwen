@@ -1,9 +1,9 @@
 # 00. Текущее состояние Var3-Qwen
 
-**Срез GitHub:** 2026-12-24 14:22 UTC
-**Текущий main HEAD:** `5adcc7090e6a0f963cb397783fe535b463f42b52` (последний commit — owner-документация; application code не менялся).
+**Срез GitHub:** 2026-12-24 14:33 UTC
+**main HEAD до текущего owner-doc refresh:** f1b78d514e4dfeca0d773323e132ec3fac57f129; последний application-code snapshot — 5adcc7090e6a0f963cb397783fe535b463f42b52.
 **Последний merge с application code:** PR #124 (feature UI); PR #126 — dependency-only; #125/#128 — docs-only; PR #129 merged только в UI-frontend.
-**Текущая структура:** 3 refs · 129 PR (115 merged / 13 closed-unmerged / 1 open Draft) · 1 462 commits main · W-4 513 ahead / 289 behind · UI 93 ahead / 0 behind.
+**Текущая структура:** 3 refs · 129 PR (115 merged / 13 closed-unmerged / 1 open Draft) · 1 467 main commits до refresh (1 468 после) · W-4 513/295 · UI 93/6.
 ## Краткий вывод
 
 Var3-Qwen имеет работающую историческую продуктовую основу и значительный принятый инфраструктурно-безопасностный фундамент, но **коммерческая SaaS-готовность пока не подтверждена**. Главный незакрытый переход — от legacy Workspace к реальной Tenant-модели с утверждённой картой, работающей серверной авторизацией, тарифными правами и единым биллингом.
@@ -194,3 +194,15 @@ W-3.1 merge не закрывает owner-approved mapping, operational migratio
 - Main commits: 1 462, pages 1–16 завершены.
 - W-4: 513 unique commits; 199 добавлены после предыдущего HEAD ed567d1. UI: 93 unique commits от main.
 - Actions global feed: только 100 из 16 050; точные HEAD/branch runs проверены отдельно. Branch protection endpoint вернул 403; правила защиты не подтверждены.
+
+---
+
+## Уточнение HEAD и branch compare — 2026-12-24 14:33 UTC
+
+- Последний main HEAD перед этой документационной актуализацией: [f1b78d514e4d](https://github.com/avsuglobov/Var3-Qwen/commit/f1b78d514e4dfeca0d773323e132ec3fac57f129), commit docs(owner): record UI audit progress follow-up от 2026-12-24 14:31:38Z. После code snapshot [5adcc7090e6a](https://github.com/avsuglobov/Var3-Qwen/commit/5adcc7090e6a0f963cb397783fe535b463f42b52) в main добавлено 5 commits только в docs/owner; application code не менялся.
+- Main history: 1 467 commits до этой записи; эта актуализация добавляет ещё один docs-only commit, итого 1 468. Pagination: pages 1–14 = 100 каждая, page 15 = 67 до этой записи (68 после), page 16 = 0.
+- Сравнение веток относительно main@f1b78: UI-frontend 93 ahead / 5 behind, 45 files (+1 015 / −145); W-4 513 ahead / 294 behind, 140 files (+12 408 / −79). После текущего docs-only commit ожидаемое отставание станет 6 и 295 соответственно; кодовые diff не меняются.
+- PR: 129 (115 merged / 13 closed-unmerged / 1 open Draft #127). Branch refs: 3.
+- UI audit #51603468604: full build и P1a + checkpoint success; P1b in progress; P2–P5 и keyboard/a11y E2E pending.
+- W-4 current checks не изменились: CI Vitest failure #51602458853; W-0.1 PG16/PG17 migration failure #51602458826; 24/27 check-runs success, 2 failure, 1 skipped. Job logs API 404, root cause неизвестен.
+- Полнота: branches 3/3, PRs 129/129, main commits 1 467/1 467 до этой записи; global Actions feed 100/16 050 (partial); exact current branch/head runs проверены.

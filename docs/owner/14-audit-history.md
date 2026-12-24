@@ -124,3 +124,11 @@ PR #121 признаёт сообщённое владельцем событи�
 - W-4 PR #127 current HEAD `2bc2eb69`: 27 check-runs (24 success / 2 failure / 1 skipped). CI #51602458853 failed на Vitest all-suites; W-0.1 migrations #51602458826 failed на PG16 и PG17. TC/TX PG16/PG17 acceptance #51602458856 и provisioning/security checks имеют success. Logs endpoint вернул 404, поэтому root cause двух failed workflows не установлен.
 - Main CI [#51368084112](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51368084112) на docs-only HEAD `5adcc709` — success, 2/2 jobs.
 - W-4 current compare: 513 ahead / 289 behind, 140 files; UI/W-4 overlap — один путь `.github/workflows/ui-audit.yml`.
+
+---
+
+## Повторная сверка — 2026-12-24 14:33 UTC
+
+- UI audit #51603468604: full build и P1a + checkpoint завершились success; P1b выполняется; P2–P5 и keyboard/a11y E2E pending.
+- Main HEAD до этого refresh: f1b78d514e4d; после code snapshot 5adcc709 добавлено 5 owner-doc commits, application code не менялся.
+- W-4 #127 compare 513/294, UI-frontend 93/5 относительно main@f1b78. Job log 404 и причины W-4 failed workflows остаются неустановленными.

@@ -1,6 +1,6 @@
 # Дорожная карта Var3-Qwen
 
-**Срез:** 2026-12-24 · **main HEAD:** `5adcc7090e6a0f963cb397783fe535b463f42b52` · **последний feature merge:** PR #124
+**Срез:** 2026-12-24 · main before owner-doc refresh: f1b78d514e4dfeca0d773323e132ec3fac57f129 · application-code snapshot: 5adcc7090e6a0f963cb397783fe535b463f42b52 · последний feature merge: PR #124
 
 Дорожная карта отражает зависимости и контрольные ворота, а не обещание сроков.
 
@@ -187,3 +187,11 @@ flowchart TD
 3. **Согласовать общий workflow-файл.** UI и W-4 оба меняют `.github/workflows/ui-audit.yml`: до любого объединения проверить совместное поведение ручного запуска и PR skip-фильтров.
 4. **Сохранить прежние ворота:** owner-approved Workspace→Tenant mapping; route-by-route Tenant authorization; real PG isolation; unified AI usage/settlement; payment provider и reconciliation; staging rehearsal; отдельные legal/commercial decisions.
 5. Никакого production/staging DDL, cutover, live payment activation или OFQ-1 critical execution без отдельного разрешения и acceptance.
+
+---
+
+## Уточнение текущих ворот — 2026-12-24 14:33 UTC
+
+1. W-4 PR #127: 513 ahead / 294 behind относительно main@f1b78; после этого docs-only refresh — 513/295. Не принимать до разбора Vitest и PG16/PG17 migration failures и полного CI на синхронизированном HEAD.
+2. UI-frontend: 93 ahead / 5 behind относительно main@f1b78; после refresh — 93/6. Run #51603468604: build и P1a success, P1b in progress; затем P2–P5 и keyboard/a11y E2E.
+3. UI/W-4 общий файл — .github/workflows/ui-audit.yml; combined diff review остаётся обязательным.
