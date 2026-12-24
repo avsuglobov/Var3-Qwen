@@ -1398,6 +1398,104 @@ export async function migratePostgres(pool: Pool): Promise<void> {
       BEFORE UPDATE OR DELETE ON saas_commercial_terms_versions
       FOR EACH ROW EXECUTE FUNCTION saas_guard_published_commercial_document();
 
+
+    ALTER TABLE saas_tenants
+      ADD COLUMN IF NOT EXISTS tenant_kind TEXT NOT NULL DEFAULT 'production',
+      ADD COLUMN IF NOT EXISTS demo_expires_at TIMESTAMPTZ;
+    DO $product_tenant_kind_constraints$
+    BEGIN
+      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='saas_tenants_tenant_kind_check' AND conrelid='saas_tenants'::regclass) THEN
+        ALTER TABLE saas_tenants ADD CONSTRAINT saas_tenants_tenant_kind_check
+          CHECK (tenant_kind IN ('production','demo','internal')) NOT VALID;
+      END IF;
+      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='saas_tenants_demo_expiry_check' AND conrelid='saas_tenants'::regclass) THEN
+        ALTER TABLE saas_tenants ADD CONSTRAINT saas_tenants_demo_expiry_check
+          CHECK (tenant_kind <> 'demo' OR demo_expires_at IS NOT NULL) NOT VALID;
+      END IF;
+    END $product_tenant_kind_constraints$;
+    ALTER TABLE saas_tenants VALIDATE CONSTRAINT saas_tenants_tenant_kind_check;
+    ALTER TABLE saas_tenants VALIDATE CONSTRAINT saas_tenants_demo_expiry_check;
+
+    CREATE TABLE IF NOT EXISTS saas_support_status_components (
+      id UUID PRIMARY KEY,
+      component_key TEXT NOT NULL UNIQUE,
+      display_name TEXT NOT NULL,
+      status TEXT NOT NULL CHECK (status IN ('operational','degraded','partial_outage','major_outage','maintenance')),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+    CREATE TABLE IF NOT EXISTS saas_support_incident_updates (
+      id UUID PRIMARY KEY,
+      incident_id UUID NOT NULL REFERENCES saas_support_incidents(id) ON DELETE RESTRICT,
+      status TEXT NOT NULL CHECK (status IN ('investigating','identified','monitoring','resolved')),
+      message TEXT NOT NULL,
+      created_by TEXT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+    CREATE TABLE IF NOT EXISTS saas_support_notification_subscriptions (
+      id UUID PRIMARY KEY,
+      tenant_id UUID NOT NULL REFERENCES saas_tenants(id) ON DELETE RESTRICT,
+      recipient_ref TEXT NOT NULL,
+      channel TEXT NOT NULL CHECK (channel IN ('email','in_app','webhook')),
+      event_types JSONB NOT NULL CHECK (jsonb_typeof(event_types)='array'),
+      enabled BOOLEAN NOT NULL DEFAULT TRUE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      UNIQUE (tenant_id,recipient_ref,channel)
+    );
+
+    CREATE TABLE IF NOT EXISTS saas_tenant_commercial_terms_acceptances (
+      id UUID PRIMARY KEY,
+      tenant_id UUID NOT NULL REFERENCES saas_tenants(id) ON DELETE RESTRICT,
+      terms_version_id UUID NOT NULL REFERENCES saas_commercial_terms_versions(id) ON DELETE RESTRICT,
+      accepted_by TEXT NOT NULL,
+      accepted_sha256 TEXT NOT NULL CHECK (accepted_sha256 ~ '^[a-f0-9]{64}$'),
+      accepted_at TIMESTAMPTZ NOT NULL,
+      UNIQUE (tenant_id,terms_version_id)
+    );
+    CREATE TABLE IF NOT EXISTS saas_commercial_invoices (
+      id UUID PRIMARY KEY,
+      tenant_id UUID NOT NULL REFERENCES saas_tenants(id) ON DELETE RESTRICT,
+      invoice_number TEXT NOT NULL,
+      customer_type TEXT NOT NULL CHECK (customer_type IN ('individual','sole_proprietor','company')),
+      customer_reference TEXT,
+      amount_minor BIGINT NOT NULL CHECK (amount_minor >= 0),
+      currency TEXT NOT NULL CHECK (currency ~ '^[A-Z]{3}$'),
+      purpose TEXT NOT NULL CHECK (length(btrim(purpose)) BETWEEN 1 AND 500),
+      status TEXT NOT NULL CHECK (status IN ('draft','issued','paid','cancelled','refunded')),
+      idempotency_key TEXT NOT NULL CHECK (length(btrim(idempotency_key)) BETWEEN 1 AND 200),
+      legal_document_version_id UUID REFERENCES saas_legal_document_versions(id) ON DELETE RESTRICT,
+      issued_at TIMESTAMPTZ,
+      paid_at TIMESTAMPTZ,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      UNIQUE (tenant_id,invoice_number),
+      UNIQUE (tenant_id,idempotency_key),
+      CHECK ((status <> 'paid') OR paid_at IS NOT NULL),
+      CHECK (customer_type='individual' OR customer_reference IS NOT NULL)
+    );
+    CREATE TABLE IF NOT EXISTS saas_commercial_receipts (
+      id UUID PRIMARY KEY,
+      tenant_id UUID NOT NULL REFERENCES saas_tenants(id) ON DELETE RESTRICT,
+      invoice_id UUID NOT NULL REFERENCES saas_commercial_invoices(id) ON DELETE RESTRICT,
+      fiscalization_provider TEXT NOT NULL,
+      provider_receipt_id TEXT,
+      status TEXT NOT NULL CHECK (status IN ('pending','issued','failed','cancelled')),
+      receipt_storage_ref TEXT,
+      issued_at TIMESTAMPTZ,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      UNIQUE (tenant_id,invoice_id),
+      CHECK (status <> 'issued' OR (provider_receipt_id IS NOT NULL AND issued_at IS NOT NULL))
+    );
+    CREATE TABLE IF NOT EXISTS saas_commercial_document_deliveries (
+      id UUID PRIMARY KEY,
+      tenant_id UUID NOT NULL REFERENCES saas_tenants(id) ON DELETE RESTRICT,
+      document_version_id UUID NOT NULL REFERENCES saas_legal_document_versions(id) ON DELETE RESTRICT,
+      recipient_ref TEXT NOT NULL,
+      channel TEXT NOT NULL CHECK (channel IN ('email','in_app')),
+      status TEXT NOT NULL CHECK (status IN ('pending','sent','failed')),
+      attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+      next_attempt_at TIMESTAMPTZ,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+
     CREATE TABLE IF NOT EXISTS pg_schema_meta (
       key    TEXT PRIMARY KEY,
       value  TEXT NOT NULL
