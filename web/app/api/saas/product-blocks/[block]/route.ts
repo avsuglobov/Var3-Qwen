@@ -400,6 +400,9 @@ async function executeImportUnlocked(input: Record<string, unknown>, c: ReturnTy
         }
         if(!parsedLead) throw new ApiError("validation",`Import row ${rowNumber} did not produce a valid CRM Lead`);
         await store.leads.createMany([parsedLead]);
+        const snapshotDriver=getServerStore().driver as typeof getServerStore.driver & { flush?: () => Promise<void> };
+        if(typeof snapshotDriver.flush!=="function") throw new ApiError("unavailable","CRM snapshot durability confirmation is unavailable");
+        await snapshotDriver.flush();
         existingIds.add(leadId);
         await d.transaction(async tx=>{
           const updated=await tx.query("UPDATE saas_import_job_rows SET status='created',error_code=NULL,completed_at=now(),updated_at=now() WHERE tenant_id=$1 AND import_job_id=$2 AND row_number=$3 AND status='processing' AND lead_id=$4 RETURNING row_number",[c.tenantId,jobId,rowNumber,leadId]);
