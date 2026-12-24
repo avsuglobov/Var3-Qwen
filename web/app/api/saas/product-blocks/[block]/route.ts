@@ -315,6 +315,7 @@ async function executeImport(input: Record<string, unknown>, c: ReturnType<typeo
         }
         const parsed=!rowError?leadSchema.safeParse({id:leadId,name:String(mapped.name??"").trim(),channel:String(mapped.channel??"").trim(),stageId:String(mapped.stageId??"").trim(),funnelId:String(mapped.funnelId??"").trim(),agentId:String(mapped.agentId??"").trim(),events:[],...mapped}):null;
         if(!rowError&&parsed&&!parsed.success) rowError="lead_schema_invalid";
+        const parsedLead=parsed&&parsed.success?parsed.data:null;
         if(rowError){
           const outcome=await d.transaction(async tx=>{
             const prior=await tx.query("SELECT source_row_digest,status,lead_id FROM saas_import_job_rows WHERE tenant_id=$1 AND import_job_id=$2 AND row_number=$3 FOR UPDATE",[c.tenantId,jobId,rowNumber]);
@@ -354,7 +355,8 @@ async function executeImport(input: Record<string, unknown>, c: ReturnType<typeo
           replayedCount++;
           continue;
         }
-        await store.leads.createMany([parsed!.data]);
+        if(!parsedLead) throw new ApiError("validation",`Import row ${rowNumber} did not produce a valid CRM Lead`);
+        await store.leads.createMany([parsedLead]);
         existingIds.add(leadId);
         await d.transaction(async tx=>{
           const updated=await tx.query("UPDATE saas_import_job_rows SET status='created',error_code=NULL,completed_at=now(),updated_at=now() WHERE tenant_id=$1 AND import_job_id=$2 AND row_number=$3 AND status='processing' AND lead_id=$4 RETURNING row_number",[c.tenantId,jobId,rowNumber,leadId]);
