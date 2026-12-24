@@ -10,8 +10,6 @@ const ADMIN = { login: "admin", password: "Password123" };
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 
 export async function resetA11yFixture() {
-  // Match audit-phases.mjs: clear the file-backed auth/bootstrap state before starting Next.js.
-  rmSync(path.join(ROOT, ".data"), { force: true, recursive: true });
   if (process.env.AIWS_DB_DRIVER !== "postgres" || !process.env.DATABASE_URL) {
     throw new Error("UI a11y audit requires its isolated PostgreSQL service (AIWS_DB_DRIVER=postgres)");
   }
@@ -33,6 +31,8 @@ export async function resetA11yFixture() {
   } finally {
     await pool.end();
   }
+  // Match audit-phases.mjs: clear file-backed auth/bootstrap state before starting Next.js.
+  rmSync(path.join(ROOT, ".data"), { force: true, recursive: true });
 }
 
 async function bootstrapAdmin(base) {
