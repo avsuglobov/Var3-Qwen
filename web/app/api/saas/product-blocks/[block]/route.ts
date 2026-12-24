@@ -30,6 +30,11 @@ function str(v: unknown, field: string, max = 240): string {
   if (typeof v !== "string" || !v.trim() || v.trim().length > max) throw new ApiError("validation", `Invalid ${field}`);
   return v.trim();
 }
+function uuid(v: unknown, field: string): string {
+  const value=str(v,field,36);
+  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)) throw new ApiError("validation", `Invalid ${field}`);
+  return value;
+}
 const j = (v: unknown) => JSON.stringify(v);
 
 async function getBlock(block: string): Promise<Response> {
@@ -106,7 +111,7 @@ async function getBlock(block: string): Promise<Response> {
 
 async function patchAiBlock(input: Record<string, unknown>): Promise<Response> {
   const c=ctx(), d=db();
-  const assistantId=str(input.assistantId,"assistantId",64);
+  const assistantId=uuid(input.assistantId,"assistantId");
   const action=str(input.action,"action",40);
   if(action==="create_version") {
     const definitionInput=obj(input.definition);
@@ -114,7 +119,7 @@ async function patchAiBlock(input: Record<string, unknown>): Promise<Response> {
     if(!mode) throw new ApiError("validation","modelMode must be auto or manual");
     const manual=definitionInput.manualModel==null?null:obj(definitionInput.manualModel);
     const rules=Array.isArray(definitionInput.taskRules)?definitionInput.taskRules:[];
-    const sources=Array.isArray(definitionInput.knowledgeSourceIds)?definitionInput.knowledgeSourceIds.map(x=>str(x,"knowledgeSourceId",64)):[];
+    const sources=Array.isArray(definitionInput.knowledgeSourceIds)?definitionInput.knowledgeSourceIds.map(x=>uuid(x,"knowledgeSourceId")):[];
     const permissions=Array.isArray(definitionInput.crmPermissions)?definitionInput.crmPermissions.map(x=>str(x,"crmPermission",120)):[];
     const limits=obj(definitionInput.assistantLimits??{});
     const owner=await d.query("SELECT owner_user_id,status FROM saas_assistants WHERE tenant_id=$1 AND id=$2",[c.tenantId,assistantId]);
@@ -170,7 +175,7 @@ async function patchAiBlock(input: Record<string, unknown>): Promise<Response> {
   }
   if(action==="disable_knowledge_source" || action==="update_knowledge_source_access") {
     if(c.tenantRole!=="tenant_admin") throw new ApiError("forbidden","Only Tenant administrators may manage knowledge source access");
-    const sourceId=str(input.sourceId,"sourceId",64);
+    const sourceId=uuid(input.sourceId,"sourceId");
     const saved=await d.transaction(async tx=>{
       const current=await tx.query("SELECT id,status FROM saas_knowledge_sources WHERE tenant_id=$1 AND id=$2 FOR UPDATE",[c.tenantId,sourceId]);
       if(!current.rows[0]) throw new ApiError("not_found","Knowledge source not found");
@@ -179,7 +184,7 @@ async function patchAiBlock(input: Record<string, unknown>): Promise<Response> {
         return {id:sourceId,status:"disabled"};
       }
       const users=input.allowedUserIds==null?null:Array.isArray(input.allowedUserIds)?input.allowedUserIds.map(x=>str(x,"allowedUserId",160)):undefined;
-      const assistants=input.allowedAssistantIds==null?null:Array.isArray(input.allowedAssistantIds)?input.allowedAssistantIds.map(x=>str(x,"allowedAssistantId",64)):undefined;
+      const assistants=input.allowedAssistantIds==null?null:Array.isArray(input.allowedAssistantIds)?input.allowedAssistantIds.map(x=>uuid(x,"allowedAssistantId")):undefined;
       if(users===undefined||assistants===undefined) throw new ApiError("validation","Access allowlists must be arrays or null");
       if(users && new Set(users).size!==users.length) throw new ApiError("validation","Duplicate user in knowledge source allowlist");
       if(assistants && new Set(assistants).size!==assistants.length) throw new ApiError("validation","Duplicate assistant in knowledge source allowlist");
@@ -308,7 +313,7 @@ async function postBlock(block: string, input: Record<string, unknown>): Promise
   if (block === "ai") {
     if(input.action==="index_knowledge_document") {
       if(c.tenantRole!=="tenant_admin") throw new ApiError("forbidden","Only Tenant administrators may index knowledge documents");
-      const sourceId=str(input.sourceId,"sourceId",64), documentKey=str(input.documentKey,"documentKey",240);
+      const sourceId=uuid(input.sourceId,"sourceId"), documentKey=str(input.documentKey,"documentKey",240);
       const storageRef=str(input.storageRef,"storageRef",200), digest=str(input.contentSha256,"contentSha256",64).toLowerCase();
       if(!/^[a-f0-9]{64}$/.test(digest)) throw new ApiError("validation","contentSha256 must be SHA-256");
       const bytes=getServerStore().driver.getBlob(storageRef);
@@ -341,7 +346,7 @@ async function postBlock(block: string, input: Record<string, unknown>): Promise
       }
       const displayName=str(input.displayName,"displayName",240);
       const allowedUserIds=input.allowedUserIds==null?null:Array.isArray(input.allowedUserIds)?input.allowedUserIds.map(x=>str(x,"allowedUserId",160)):undefined;
-      const allowedAssistantIds=input.allowedAssistantIds==null?null:Array.isArray(input.allowedAssistantIds)?input.allowedAssistantIds.map(x=>str(x,"allowedAssistantId",64)):undefined;
+      const allowedAssistantIds=input.allowedAssistantIds==null?null:Array.isArray(input.allowedAssistantIds)?input.allowedAssistantIds.map(x=>uuid(x,"allowedAssistantId")):undefined;
       if(allowedUserIds===undefined||allowedAssistantIds===undefined) throw new ApiError("validation","Access allowlists must be arrays or null");
       if(allowedUserIds && new Set(allowedUserIds).size!==allowedUserIds.length) throw new ApiError("validation","Duplicate user in knowledge source allowlist");
       if(allowedAssistantIds && new Set(allowedAssistantIds).size!==allowedAssistantIds.length) throw new ApiError("validation","Duplicate assistant in knowledge source allowlist");
@@ -364,7 +369,7 @@ async function postBlock(block: string, input: Record<string, unknown>): Promise
     if (!mode) throw new ApiError("validation","modelMode must be auto or manual");
     const manual=input.manualModel == null ? null : obj(input.manualModel);
     const rules=Array.isArray(input.taskRules)?input.taskRules:[];
-    const sources=Array.isArray(input.knowledgeSourceIds)?input.knowledgeSourceIds.map(x=>str(x,"knowledgeSourceId",64)):[];
+    const sources=Array.isArray(input.knowledgeSourceIds)?input.knowledgeSourceIds.map(x=>uuid(x,"knowledgeSourceId")):[];
     const permissions=Array.isArray(input.crmPermissions)?input.crmPermissions.map(x=>str(x,"crmPermission",120)):[];
     const limits=obj(input.assistantLimits??{}), id=randomUUID();
     const instruction=typeof input.instruction==="string"?input.instruction:"";
