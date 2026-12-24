@@ -247,7 +247,10 @@ async function collectChecks(page, url) {
   return page.evaluate(async ({ url, axeSrc }) => {
     const vis = (el) => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== "hidden" && s.display !== "none"; };
     const txt = (el) => (el.textContent || "").trim().replace(/\s+/g, " ").slice(0, 90);
-    const out = { url, title: document.title, h1: document.querySelectorAll("h1").length, console: [], overflow: [], smallText: [], truncated: [], imgNoAlt: [], noName: [], tapSmall: [], focusOrder: [] };
+    const dialog = [...document.querySelectorAll('[role="dialog"][aria-modal="true"]')].find(vis);
+    const menu = [...document.querySelectorAll('[role="menu"]')].find(vis);
+    const overlayContext = dialog ? "modal-dialog" : menu ? "dropdown-menu" : "page";
+    const out = { url, title: document.title, h1: document.querySelectorAll("h1").length, overlayContext, console: [], overflow: [], smallText: [], truncated: [], imgNoAlt: [], noName: [], tapSmall: [], tapUnder44: [], tapUnder44Count: 0, tapTargetCount: 0, focusOrder: [] };
     // переполнение
     const body = document.body;
     if (body.scrollWidth > body.clientWidth + 1) out.overflow.push("body " + body.scrollWidth + ">" + body.clientWidth);
@@ -283,11 +286,18 @@ async function collectChecks(page, url) {
       if (!n || hiddenChild) out.noName.push((el.tagName.toLowerCase()) + " " + (el.getAttribute("data-testid") || el.className.toString().slice(0, 30)));
       if (out.noName.length >= 15) break;
     }
-    // элементы нажатия меньше 24×24
-    for (const el of document.querySelectorAll("button, a, [role=button], [role=tab], [role=menuitem], [role=checkbox]")) {
-      if (!vis(el)) continue;
+    // Размеры всех видимых интерактивных целей. 24×24 — минимальный порог сканера;
+    // 44×44 — отдельный ориентир для комфортного касания, не универсальный WCAG AA-критерий.
+    for (const el of document.querySelectorAll("button, a[href], [role=button], [role=tab], [role=menuitem], [role=checkbox], input, select, textarea")) {
+      if (!vis(el) || el.disabled || el.getAttribute("aria-hidden") === "true") continue;
       const r = el.getBoundingClientRect();
-      if (r.width < 24 || r.height < 24) { out.tapSmall.push(`${el.tagName.toLowerCase()} ${Math.round(r.width)}x${Math.round(r.height)} ${txt(el).slice(0, 30)}`); if (out.tapSmall.length >= 15) break; }
+      const w = Math.round(r.width), h = Math.round(r.height);
+      out.tapTargetCount += 1;
+      if (w < 24 || h < 24) out.tapSmall.push(el.tagName.toLowerCase() + " " + w + "x" + h + " " + txt(el).slice(0, 30));
+      if (w < 44 || h < 44) {
+        out.tapUnder44Count += 1;
+        if (out.tapUnder44.length < 25) out.tapUnder44.push(el.tagName.toLowerCase() + " " + w + "x" + h + " " + (el.getAttribute("data-testid") || txt(el).slice(0, 30)));
+      }
     }
     // порядок фокуса — первые 10 Tab
     for (let i = 0; i < 10; i++) {
@@ -303,8 +313,12 @@ async function collectChecks(page, url) {
       if (!window.axe || typeof window.axe.run !== "function") {
         throw new Error("axe-core UMD API did not initialize window.axe.run");
       }
-      const r = await window.axe.run(document, { tags: ["wcag2a", "wcag21a", "wcag2aa", "wcag21aa"] });
+      const r = await window.axe.run(document, { tags: ["wcag2a", "wcag21a", "wcag2aa", "wcag21aa", "wcag22aa"] });
       out.axe = r.violations.map((v) => ({ id: v.id, impact: v.impact, nodes: v.nodes.length, sample: (v.nodes[0]?.target || []).join(" ") }));
+      // Не маскируем нарушения: сохраняем весь список. Дополнительно помечаем два page-level
+      // правила, которые в overlay-only accessibility tree не описывают качество самого диалога.
+      out.axeOverlayStructuralOnly = overlayContext !== "page" && r.violations.length > 0 &&
+        r.violations.every((v) => ["landmark-one-main", "page-has-heading-one"].includes(v.id));
     } catch (e) { out.axe = [{ id: "axe-error", impact: "unknown", nodes: 0, sample: String(e).slice(0, 80) }]; }
     return out;
   }, { url, axeSrc });
