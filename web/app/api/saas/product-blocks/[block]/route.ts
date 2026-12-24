@@ -237,7 +237,7 @@ async function executeImport(input: Record<string, unknown>, c: ReturnType<typeo
   if(!csvSource && (!Array.isArray(input.records)||input.records.length>2000)) throw new ApiError("validation","Import records must be an array of at most 2000 rows");
   const records=csvSource ? csvSource.records : (input.records as unknown[]).map((value,index)=>{
     const row=obj(value);
-    if(Object.values(row).some(v=>v!==null&&typeof v==="object")) throw new ApiError("validation",`Import row ${index+1} contains a non-scalar value`);
+    if(Object.values(row).some(v=>v!==null&&typeof v==="object")) throw new ApiError("validation",\`Import row \${index+1} contains a non-scalar value\`);
     return row;
   });
   const digest=csvSource?.digest ?? createHash("sha256").update(JSON.stringify(records)).digest("hex");
@@ -253,7 +253,7 @@ async function executeImport(input: Record<string, unknown>, c: ReturnType<typeo
     const supported=new Set(["name","channel","stageId","funnelId","agentId","value","lastActivity","note","email","phone","telegramChatId","telegramUsername"]);
     if(mappings.some(mapping=>!supported.has(String(mapping.targetField).replace(/^leads\./,"")))) throw new ApiError("validation","Import mapping contains an unsupported CRM field");
     for(const required of ["name","channel","stageId","funnelId","agentId"]) {
-      if(!mappings.some(mapping=>String(mapping.targetField).replace(/^leads\./,"")===required&&mapping.required)) throw new ApiError("validation",`Import mapping must include required field ${required}`);
+      if(!mappings.some(mapping=>String(mapping.targetField).replace(/^leads\./,"")===required&&mapping.required)) throw new ApiError("validation",\`Import mapping must include required field \${required}\`);
     }
     const from=String(row.status) as Parameters<typeof canTransitionImport>[0];
     if(from==="pending"||from==="failed") {
@@ -269,7 +269,7 @@ async function executeImport(input: Record<string, unknown>, c: ReturnType<typeo
     await tx.query("UPDATE saas_import_jobs SET status='running' WHERE tenant_id=$1 AND id=$2",[c.tenantId,jobId]);
     return {target_workspace_id:row.target_workspace_id,mapping:mappings,replayed:false as const};
   });
-  if(job.replayed === true) return Response.json({importJobId:jobId,status:"completed",idempotentReplay:true});
+  if(job.replayed===true) return Response.json({importJobId:jobId,status:"completed",idempotentReplay:true});
   const targetWorkspaceId=String(job.target_workspace_id);
   const approved=await d.query("SELECT 1 FROM saas_tenant_workspaces tw INNER JOIN saas_tenants t ON t.id=tw.tenant_id WHERE tw.tenant_id=$1 AND tw.workspace_id=$2 AND tw.mapping_state='approved' AND t.status='active'",[c.tenantId,targetWorkspaceId]);
   if(!approved.rows[0]) {
@@ -285,46 +285,94 @@ async function executeImport(input: Record<string, unknown>, c: ReturnType<typeo
       const stageIds=new Set(stages.map(item=>item.id));
       const funnelIds=new Set(funnels.map(item=>item.id));
       const agentIds=new Set(agents.map(item=>item.id));
-      const accepted:Lead[]=[];
       const errors:Array<{row:number;code:string}>=[];
+      let createdCount=0,replayedCount=0,rejectedCount=0;
       for(let index=0;index<records.length;index++){
         const source=records[index]!;
+        const rowNumber=index+1;
+        const rowDigest=createHash("sha256").update(JSON.stringify(source)).digest("hex");
+        const leadId="imp-"+createHash("sha256").update(\`\${jobId}:\${index}\`).digest("hex").slice(0,32);
         const mapped:Record<string,unknown>={};
-        let missing=false;
+        let rowError:string|null=null;
         for(const mapping of mappings){
           const field=String(mapping.targetField).replace(/^leads\./,"");
           const value=source[mapping.sourceField];
-          if(value==null||value===""){if(mapping.required){missing=true;break;}continue;}
+          if(value==null||value===""){if(mapping.required){rowError="required_field_missing";break;}continue;}
           mapped[field]=value;
         }
-        if(missing){errors.push({row:index+1,code:"required_field_missing"});continue;}
-        const name=typeof mapped.name==="string"?mapped.name.trim():"";
-        const channel=typeof mapped.channel==="string"?mapped.channel.trim():"";
-        const stageId=typeof mapped.stageId==="string"?mapped.stageId.trim():"";
-        const funnelId=typeof mapped.funnelId==="string"?mapped.funnelId.trim():"";
-        const agentId=typeof mapped.agentId==="string"?mapped.agentId.trim():"";
-        if(!name||!channel||!stageIds.has(stageId)||!funnelIds.has(funnelId)||!agentIds.has(agentId)){
-          errors.push({row:index+1,code:"crm_reference_or_name_invalid"});continue;
+        if(!rowError){
+          const name=typeof mapped.name==="string"?mapped.name.trim():"";
+          const channel=typeof mapped.channel==="string"?mapped.channel.trim():"";
+          const stageId=typeof mapped.stageId==="string"?mapped.stageId.trim():"";
+          const funnelId=typeof mapped.funnelId==="string"?mapped.funnelId.trim():"";
+          const agentId=typeof mapped.agentId==="string"?mapped.agentId.trim():"";
+          if(!name||!channel||!stageIds.has(stageId)||!funnelIds.has(funnelId)||!agentIds.has(agentId)) rowError="crm_reference_or_name_invalid";
+          if(!rowError&&mapped.value!==undefined){
+            const numeric=typeof mapped.value==="number"?mapped.value:Number(mapped.value);
+            if(!Number.isFinite(numeric)) rowError="lead_value_invalid";
+            else mapped.value=numeric;
+          }
         }
-        if(mapped.value!==undefined){
-          const numeric=typeof mapped.value==="number"?mapped.value:Number(mapped.value);
-          if(!Number.isFinite(numeric)){errors.push({row:index+1,code:"lead_value_invalid"});continue;}
-          mapped.value=numeric;
+        const parsed=!rowError?leadSchema.safeParse({id:leadId,name:String(mapped.name??"").trim(),channel:String(mapped.channel??"").trim(),stageId:String(mapped.stageId??"").trim(),funnelId:String(mapped.funnelId??"").trim(),agentId:String(mapped.agentId??"").trim(),events:[],...mapped}):null;
+        if(!rowError&&parsed&&!parsed.success) rowError="lead_schema_invalid";
+        if(rowError){
+          const outcome=await d.transaction(async tx=>{
+            const prior=await tx.query("SELECT source_row_digest,status,lead_id FROM saas_import_job_rows WHERE tenant_id=$1 AND import_job_id=$2 AND row_number=$3 FOR UPDATE",[c.tenantId,jobId,rowNumber]);
+            const saved=prior.rows[0];
+            if(saved&&String(saved.source_row_digest)!==rowDigest) throw new ApiError("conflict",\`Import row \${rowNumber} source digest changed\`);
+            if(saved&&["created","replayed","rejected"].includes(String(saved.status))) return String(saved.status);
+            if(saved&&saved.lead_id!=null) throw new ApiError("conflict",\`Import row \${rowNumber} has a reserved lead and cannot be rejected\`);
+            if(saved&&saved.status==="failed") await tx.query("UPDATE saas_import_job_rows SET status='processing',attempt_count=attempt_count+1,last_attempt_at=now(),error_code=NULL,completed_at=NULL,updated_at=now() WHERE tenant_id=$1 AND import_job_id=$2 AND row_number=$3",[c.tenantId,jobId,rowNumber]);
+            else if(!saved) await tx.query("INSERT INTO saas_import_job_rows(tenant_id,import_job_id,row_number,source_row_digest,status,error_code,completed_at) VALUES($1,$2,$3,$4,'processing',$5,NULL)",[c.tenantId,jobId,rowNumber,rowDigest,rowError]);
+            await tx.query("UPDATE saas_import_job_rows SET status='rejected',error_code=$4,completed_at=now(),updated_at=now() WHERE tenant_id=$1 AND import_job_id=$2 AND row_number=$3",[c.tenantId,jobId,rowNumber,rowError]);
+            return "rejected";
+          });
+          if(outcome==="rejected"){rejectedCount++;errors.push({row:rowNumber,code:rowError});}
+          else if(outcome==="created"||outcome==="replayed") replayedCount++;
+          continue;
         }
-        const id="imp-"+createHash("sha256").update(`${jobId}:${index}`).digest("hex").slice(0,32);
-        if(existingIds.has(id)) continue;
-        const parsed=leadSchema.safeParse({id,name,channel,stageId,funnelId,agentId,events:[],...mapped});
-        if(!parsed.success){errors.push({row:index+1,code:"lead_schema_invalid"});continue;}
-        accepted.push(parsed.data);
+        const reservation=await d.transaction(async tx=>{
+          const prior=await tx.query("SELECT source_row_digest,status,lead_id FROM saas_import_job_rows WHERE tenant_id=$1 AND import_job_id=$2 AND row_number=$3 FOR UPDATE",[c.tenantId,jobId,rowNumber]);
+          const saved=prior.rows[0];
+          if(saved&&String(saved.source_row_digest)!==rowDigest) throw new ApiError("conflict",\`Import row \${rowNumber} source digest changed\`);
+          if(saved&&["created","replayed","rejected"].includes(String(saved.status))) return {action:String(saved.status),leadId:saved.lead_id==null?null:String(saved.lead_id)};
+          if(!saved&&existingIds.has(leadId)) throw new ApiError("conflict",\`Import row \${rowNumber} lead exists without durable reservation\`);
+          if(saved&&saved.lead_id!=null&&String(saved.lead_id)!==leadId) throw new ApiError("conflict",\`Import row \${rowNumber} reservation does not match deterministic lead ID\`);
+          if(saved&&saved.status==="processing") throw new ApiError("conflict",\`Import row \${rowNumber} is already processing\`);
+          if(saved&&saved.status==="failed"&&existingIds.has(leadId)){
+            await tx.query("UPDATE saas_import_job_rows SET status='created',error_code=NULL,completed_at=now(),last_attempt_at=now(),updated_at=now() WHERE tenant_id=$1 AND import_job_id=$2 AND row_number=$3",[c.tenantId,jobId,rowNumber]);
+            return {action:"created",leadId};
+          }
+          if(saved&&saved.status==="failed") await tx.query("UPDATE saas_import_job_rows SET status='processing',attempt_count=attempt_count+1,last_attempt_at=now(),error_code=NULL,completed_at=NULL,lead_id=$4,updated_at=now() WHERE tenant_id=$1 AND import_job_id=$2 AND row_number=$3",[c.tenantId,jobId,rowNumber,leadId]);
+          else if(!saved) await tx.query("INSERT INTO saas_import_job_rows(tenant_id,import_job_id,row_number,source_row_digest,status,lead_id) VALUES($1,$2,$3,$4,'processing',$5)",[c.tenantId,jobId,rowNumber,rowDigest,leadId]);
+          return {action:"write",leadId};
+        });
+        if(reservation.action==="created"||reservation.action==="replayed"){replayedCount++;continue;}
+        if(reservation.action==="rejected"){rejectedCount++;continue;}
+        if(existingIds.has(leadId)){
+          await d.transaction(async tx=>{await tx.query("UPDATE saas_import_job_rows SET status='created',error_code=NULL,completed_at=now(),updated_at=now() WHERE tenant_id=$1 AND import_job_id=$2 AND row_number=$3 AND status='processing' AND lead_id=$4",[c.tenantId,jobId,rowNumber,leadId]);});
+          replayedCount++;
+          continue;
+        }
+        await store.leads.createMany([parsed!.data]);
+        existingIds.add(leadId);
+        await d.transaction(async tx=>{
+          const updated=await tx.query("UPDATE saas_import_job_rows SET status='created',error_code=NULL,completed_at=now(),updated_at=now() WHERE tenant_id=$1 AND import_job_id=$2 AND row_number=$3 AND status='processing' AND lead_id=$4 RETURNING row_number",[c.tenantId,jobId,rowNumber,leadId]);
+          if(!updated.rows[0]) throw new ApiError("conflict",\`Import row \${rowNumber} reservation changed before completion\`);
+        });
+        createdCount++;
       }
-      if(accepted.length) await store.leads.createMany(accepted);
-      return {acceptedCount:records.length-errors.length,rejectedCount:errors.length,errors,createdCount:accepted.length};
+      return {acceptedCount:records.length-rejectedCount,rejectedCount,errors,createdCount,replayedCount};
     },{userId:c.userId,role:"admin",tenantId:c.tenantId,tenantRole:c.tenantRole});
-    const report={recordsDigest:digest,errors:result.errors.slice(0,200),createdCount:result.createdCount,replayedRows:result.acceptedCount-result.createdCount};
-    const saved=await d.query("UPDATE saas_import_jobs SET status='completed',accepted_count=$3,rejected_count=$4,validation_report=$5::jsonb WHERE tenant_id=$1 AND id=$2 RETURNING id,status,accepted_count,rejected_count,validation_report",[c.tenantId,jobId,result.acceptedCount,result.rejectedCount,j(report)]);
-    return Response.json({...saved.rows[0],executionEnabled:true,sourceDigest:digest});
+    const report={recordsDigest:digest,errors:result.errors.slice(0,200),createdCount:result.createdCount,replayedRows:result.replayedCount};
+    const saved=await d.query("UPDATE saas_import_jobs SET status='completed',accepted_count=$3,rejected_count=$4,validation_report=$5::jsonb WHERE tenant_id=$1 AND id=$2 AND status='running' RETURNING id,status,accepted_count,rejected_count,validation_report",[c.tenantId,jobId,result.acceptedCount,result.rejectedCount,j(report)]);
+    if(!saved.rows[0]) throw new ApiError("conflict","Import job state changed before completion");
+    return Response.json({...saved.rows[0],executionEnabled:true,sourceDigest:digest,rowOutcomesPersisted:true});
   } catch(error) {
-    await d.query("UPDATE saas_import_jobs SET status='failed',validation_report=$3::jsonb WHERE tenant_id=$1 AND id=$2 AND status='running'",[c.tenantId,jobId,j({error:error instanceof Error?error.message.slice(0,300):"import_failed",recordsDigest:digest})]);
+    await d.transaction(async tx=>{
+      await tx.query("UPDATE saas_import_job_rows SET status='failed',error_code=COALESCE(error_code,'import_execution_failed'),completed_at=NULL,updated_at=now() WHERE tenant_id=$1 AND import_job_id=$2 AND status='processing'",[c.tenantId,jobId]);
+      await tx.query("UPDATE saas_import_jobs SET status='failed',validation_report=$3::jsonb WHERE tenant_id=$1 AND id=$2 AND status='running'",[c.tenantId,jobId,j({error:error instanceof Error?error.message.slice(0,300):"import_failed",recordsDigest:digest})]);
+    });
     throw error;
   }
 }
