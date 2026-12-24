@@ -298,14 +298,12 @@ async function resolveSaasAssistantExecution(assistantId:string,task:AssistantTa
       [context.tenantId,sourceIds]
     );
     if(sources.rows.length!==new Set(sourceIds).size) throw new ApiError("forbidden","Assistant references a knowledge source outside this Tenant");
-    const sourceById=new Map<string,Record<string,unknown>>();
     for(const source of sources.rows) {
       const list=(value:unknown):string[]|null=>value==null?null:Array.isArray(value)?value.map(String):null;
       const status=String(source.status)==="active"?"active":String(source.status)==="disabled"?"disabled":"pending";
       if(!canReadKnowledgeSource({tenantId:context.tenantId,userId:context.userId,assistantId,source:{tenantId:String(source.tenant_id),sourceTenantId:String(source.tenant_id),status,allowedUserIds:list(source.allowed_user_ids),allowedAssistantIds:list(source.allowed_assistant_ids)}})) {
         throw new ApiError("forbidden","Current user is not allowed to use an assistant knowledge source");
       }
-      sourceById.set(String(source.id),source);
     }
     const documents=await driver.query(
       "SELECT DISTINCT ON (d.source_id,d.document_key) d.source_id,d.document_key,d.content_sha256,d.storage_ref,d.workspace_id,d.version,s.display_name FROM saas_knowledge_documents d INNER JOIN saas_knowledge_sources s ON s.tenant_id=d.tenant_id AND s.id=d.source_id INNER JOIN saas_tenant_workspaces tw ON tw.tenant_id=d.tenant_id AND tw.workspace_id=d.workspace_id AND tw.mapping_state='approved' WHERE d.tenant_id=$1 AND d.source_id=ANY($2::uuid[]) AND d.status='indexed' AND d.workspace_id IS NOT NULL ORDER BY d.source_id,d.document_key,d.version DESC",
