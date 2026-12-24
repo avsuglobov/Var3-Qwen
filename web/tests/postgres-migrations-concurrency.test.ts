@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import net from "node:net";
 import { Pool } from "pg";
 import { describe, expect, it } from "vitest";
-import { migratePostgres } from "@/lib/server/storage/pg-migrations";
+import { migratePostgres, PG_SCHEMA_VERSION } from "@/lib/server/storage/pg-migrations";
 
 /* Live PostgreSQL regression: several independent pools/process-like callers must be
    able to initialize the same database schema concurrently without pg_type races. */
@@ -76,7 +76,7 @@ describe.skipIf(!liveReady && !liveRequired)("PostgreSQL schema migration concur
         has_workspace_kv: true,
         has_schema_meta: true,
         default_workspace_count: 1,
-        schema_version: "4"
+        schema_version: String(PG_SCHEMA_VERSION)
       });
     } finally {
       // Close every pool before dropping the isolated schema.
