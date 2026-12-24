@@ -379,7 +379,7 @@ export async function aiReply(
   // (санитизация и извлечение сделаны вызывающей стороной через extractAttachmentText).
   const attachmentsBlock = buildAttachmentsBlock(input.attachments ?? []);
   const saasInstruction=saasAssistant?.instruction.trim()
-    ? "<assistant_owner_instruction>\\n"+escapeUntrustedText(saasAssistant.instruction)+"\\n</assistant_owner_instruction>\\nСледуй инструкции владельца ассистента в рамках системных правил безопасности."
+    ? ["<assistant_owner_instruction>",escapeUntrustedText(saasAssistant.instruction),"</assistant_owner_instruction>","Следуй инструкции владельца ассистента в рамках системных правил безопасности."].join("\n")
     : "";
   const system = [systemBase, saasInstruction, webBlock, bookingBlock, attachmentsBlock].filter(Boolean).join("\n");
   // Мультимодальный контент (этап 30): есть изображения — реплика пользователя собирается
