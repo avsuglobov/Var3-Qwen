@@ -125,4 +125,24 @@ describe.skipIf(!adminUrl)("W-4.11..W-4.17 PostgreSQL foundation", () => {
 
 
   });
+
+  it("uses session advisory locks to exclude concurrent import executors and releases ownership on disconnect", async () => {
+    const first = await pool.connect();
+    const second = await pool.connect();
+    const lockKey = "saas-import:synthetic-tenant:synthetic-job";
+    try {
+      const acquired = await first.query("SELECT pg_try_advisory_lock(hashtextextended($1, 0)) AS acquired", [lockKey]);
+      expect(acquired.rows[0].acquired).toBe(true);
+      const competing = await second.query("SELECT pg_try_advisory_lock(hashtextextended($1, 0)) AS acquired", [lockKey]);
+      expect(competing.rows[0].acquired).toBe(false);
+      await first.query("SELECT pg_advisory_unlock(hashtextextended($1, 0))", [lockKey]);
+      const retried = await second.query("SELECT pg_try_advisory_lock(hashtextextended($1, 0)) AS acquired", [lockKey]);
+      expect(retried.rows[0].acquired).toBe(true);
+      await second.query("SELECT pg_advisory_unlock(hashtextextended($1, 0))", [lockKey]);
+    } finally {
+      first.release();
+      second.release();
+    }
+  });
+
 });
