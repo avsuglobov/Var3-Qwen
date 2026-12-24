@@ -227,7 +227,7 @@ export function WidgetChat({ token }: { token: string }) {
           <p className="text-[11px] opacity-80">отвечает AI-сотрудник · при необходимости подключит менеджера</p>
         </div>
       </header>
-      <div ref={listRef} className="flex-1 space-y-2.5 overflow-y-auto px-3 py-3" data-testid="widget-messages">
+      <div ref={listRef} role="log" aria-label="Сообщения чата" aria-live="polite" aria-relevant="additions text" aria-atomic="false" className="flex-1 space-y-2.5 overflow-y-auto px-3 py-3" data-testid="widget-messages">
         {messages.length === 0 && !error ? (
           <div className="rounded-card bg-card px-3 py-2.5 text-[13px] text-muted-foreground">{config?.greeting ?? ""}</div>
         ) : null}
@@ -263,13 +263,15 @@ export function WidgetChat({ token }: { token: string }) {
                   aria-label={`${value} ${value === 1 ? "звезда" : value < 5 ? "звезды" : "звёзд"}`}
                   role="radio"
                   onClick={() => setRateScore(value)}
-                  className={`rounded-chip px-2 py-1 text-sm transition-ui ${rateScore !== null && value <= rateScore ? "bg-primary-bg text-primary-bg-fg" : "border border-border bg-background text-muted-foreground"}`}
+                  className={`grid size-11 shrink-0 place-items-center rounded-chip text-base transition-ui ${rateScore !== null && value <= rateScore ? "bg-primary-bg text-primary-bg-fg" : "border border-border bg-background text-muted-foreground"}`}
                 >
                   ★
                 </button>
               ))}
             </div>
+            <label className="sr-only" htmlFor="widget-rate-comment">Комментарий к оценке (необязательно)</label>
             <textarea
+              id="widget-rate-comment"
               value={rateComment}
               onChange={(e) => setRateComment(e.target.value)}
               rows={2}
