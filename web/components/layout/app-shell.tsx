@@ -61,7 +61,7 @@ function Shell({ children }: { children: ReactNode }) {
             Этап 8: на мобильных снизу живёт панель навигации — контент получает отступ,
             чтобы панель не накрывала последний блок. */}
         <main id="main" tabIndex={-1} className="app-main min-w-0 flex-1 overflow-y-auto outline-none">
-          <div className="mx-auto w-full min-w-0 max-w-[var(--content-max)] px-6 py-7 pb-[calc(72px+env(safe-area-inset-bottom,0px))] lg:px-8 lg:pb-0">{children}</div>
+          <div className="mx-auto w-full min-w-0 max-w-[var(--content-max)] px-6 pt-7 pb-[calc(72px+env(safe-area-inset-bottom,0px))] lg:px-8 lg:pb-0">{children}</div>
         </main>
         {/* Этап 8 «Тёплой редакции»: нижняя панель — 5 пунктов (Обзор, Диалоги, CRM, Задачи, Меню), <lg */}
         <MobileTabbar />
