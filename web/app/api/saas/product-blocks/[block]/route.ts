@@ -273,6 +273,7 @@ async function executeImportUnlocked(input: Record<string, unknown>, c: ReturnTy
     const row=found.rows[0];
     if(!row) throw new ApiError("not_found","Import job not found");
     if(row.status==="completed") return {replayed:true as const};
+    if(Number(row.row_count)!==records.length||String(row.source_digest)!==digest) throw new ApiError("conflict","Import row count or SHA-256 digest does not match the registered source");
     let currentStatus=String(row.status);
     if(currentStatus==="running") {
       // The caller holds the job-scoped PostgreSQL session advisory lock.
@@ -282,7 +283,6 @@ async function executeImportUnlocked(input: Record<string, unknown>, c: ReturnTy
       currentStatus="failed";
     }
     if(!["pending","validating","ready","failed"].includes(currentStatus)) throw new ApiError("conflict","Import job cannot be executed from its current state");
-    if(Number(row.row_count)!==records.length||String(row.source_digest)!==digest) throw new ApiError("conflict","Import row count or SHA-256 digest does not match the registered source");
     const mappings=Array.isArray(row.mapping)?row.mapping as Array<{sourceField:string;targetField:string;required:boolean}>:[];
     const supported=new Set(["name","channel","stageId","funnelId","agentId","value","lastActivity","note","email","phone","telegramChatId","telegramUsername"]);
     if(mappings.some(mapping=>!supported.has(String(mapping.targetField).replace(/^leads\./,"")))) throw new ApiError("validation","Import mapping contains an unsupported CRM field");
