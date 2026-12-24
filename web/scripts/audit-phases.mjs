@@ -544,22 +544,43 @@ async function phaseP5() {
       await fetch("/api/billing/settings", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ n: "4111 1111 1111 1111", nHolder: "TEST HOLDER" }) });
     });
     // три счёта: sent, claimed, paid
-    const invoices = await page.evaluate(async () => {
+    const invoiceSetup = await page.evaluate(async () => {
       const created = [];
       for (const [amount, purpose] of [[45000, "Настройка AI Workspace"], [12000, "Подписка на квартал"], [8000, "Обучение команды"]]) {
-        const r = await fetch("/api/billing/invoices", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ amountRub: amount, purpose }) });
-        created.push(await r.json());
+        const response = await fetch("/api/billing/invoices", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ amountRub: amount, purpose }) });
+        const body = await response.json().catch(() => null);
+        created.push({ status: response.status, ok: response.ok, body });
       }
-      const list = (await (await fetch("/api/billing/invoices")).json()).items ?? [];
-      return list.map((i) => ({ id: i.id, payToken: i.payToken, status: i.status }));
+      const listResponse = await fetch("/api/billing/invoices");
+      const listBody = await listResponse.json().catch(() => null);
+      const items = Array.isArray(listBody?.items) ? listBody.items : [];
+      return {
+        created,
+        listStatus: listResponse.status,
+        listOk: listResponse.ok,
+        listError: listBody?.error ?? listBody?.message ?? null,
+        items: items.map((i) => ({ id: i.id, payToken: i.payToken, status: i.status }))
+      };
     });
-    // статусы: первый sent, второй claimed, третий paid
-    for (const [idx, status] of [[1, "claimed"], [2, "paid"]]) {
-      const inv = invoices[invoices.length - 1 - idx];
-      await page.evaluate(async ({ id, status }) => {
-        const full = await (await fetch(`/api/collections/invoices/${id}`)).json();
-        await fetch(`/api/collections/invoices/${id}`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...full, status }) });
-      }, { id: inv.id, status });
+    const invoices = invoiceSetup.items;
+    // Не падаем на чтении id у undefined: сохраняем HTTP-диагностику и продолжаем остальные P5-сценарии.
+    if (invoices.length < 3) {
+      check("P5 billing: созданы три тестовых счёта", false, JSON.stringify({
+        createResponses: invoiceSetup.created.map((r) => ({ status: r.status, ok: r.ok, error: r.body?.error ?? r.body?.message ?? null })),
+        listStatus: invoiceSetup.listStatus,
+        listOk: invoiceSetup.listOk,
+        listError: invoiceSetup.listError,
+        itemCount: invoices.length
+      }));
+    } else {
+      // статусы: первый sent, второй claimed, третий paid
+      for (const [idx, status] of [[1, "claimed"], [2, "paid"]]) {
+        const inv = invoices[invoices.length - 1 - idx];
+        await page.evaluate(async ({ id, status }) => {
+          const full = await (await fetch(`/api/collections/invoices/${id}`)).json();
+          await fetch(`/api/collections/invoices/${id}`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...full, status }) });
+        }, { id: inv.id, status });
+      }
     }
     await page.evaluate(() => fetch("/api/billing/invoices").then((r) => r.json())); // ленивая выдача токенов
     const list = await page.evaluate(async () => (await (await fetch("/api/billing/invoices")).json()).items ?? []);
