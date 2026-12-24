@@ -72,7 +72,7 @@ async function getBlock(block: string): Promise<Response> {
         resolutionDueAt:!calendarConfigured&&policy.resolution_minutes!=null?new Date(createdAt+Number(policy.resolution_minutes)*60000).toISOString():null,
         firstResponseBreached:!calendarConfigured&&policy.first_response_minutes!=null&&!ticket.first_response_at&&elapsedMinutes>=Number(policy.first_response_minutes),
         resolutionBreached:!calendarConfigured&&policy.resolution_minutes!=null&&!ticket.resolved_at&&!ticket.closed_at&&elapsedMinutes>=Number(policy.resolution_minutes),
-        escalationRoles:escalationRecipients({priority:String(ticket.priority) as "low"|"normal"|"high"|"critical",elapsedMinutes,rules}),
+        escalationRoles:["resolved","closed"].includes(String(ticket.status))?[]:escalationRecipients({priority:String(ticket.priority) as "low"|"normal"|"high"|"critical",elapsedMinutes,rules}),
         businessCalendarCalculation:calendarConfigured?"deferred":"elapsed_time"
       }};
     });
