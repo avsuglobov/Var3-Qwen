@@ -4,7 +4,7 @@
    Запуск: npm run e2e:a11y  (после npm run build; BASE_URL — чтобы использовать свой сервер). */
 import { createRequire } from "node:module";
 import { BASE, launch, reporter, startServer, stopServer, waitReady } from "./lib/harness.mjs";
-import { prepareA11yTenant } from "./lib/audit-fixture.mjs";
+import { provisionA11yTenant, resetA11yFixture } from "./lib/audit-fixture.mjs";
 
 const require = createRequire(import.meta.url);
 const AXE = require.resolve("axe-core/axe.min.js");
@@ -16,12 +16,15 @@ const { check, done } = reporter();
 let server = null;
 
 async function main() {
-  if (!process.env.BASE_URL) server = await startServer();
+  if (!process.env.BASE_URL) {
+    await resetA11yFixture();
+    server = await startServer();
+  }
   try {
     await waitReady();
     // Recreate the same approved Tenant/Workspace fixture used by the full audit phases.
     // The protected demo endpoint must never be called without an admin session cookie.
-    await prepareA11yTenant(BASE);
+    await provisionA11yTenant(BASE);
     const browser = await launch();
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const page = await ctx.newPage();
