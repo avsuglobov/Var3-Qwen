@@ -48,3 +48,7 @@
 - Implement SLA clocks, escalation and notification workers, import adapters and transactional rollback/reconciliation.
 - Complete block-specific security review, authorization matrix, operational runbooks and full acceptance scenarios.
 - Preserve the approved owner gate for prices, legal wording, SLA values, payment terms and any live provider activation.
+
+## UI handoff
+
+[ДЛЯ РОЛИ UI]: изменён контракт `ApiErrorCode` в ветке `saas/w4-product-foundation`, после её слияния в main потребуется адаптация.
