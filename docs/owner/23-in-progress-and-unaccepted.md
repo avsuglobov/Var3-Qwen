@@ -219,7 +219,7 @@ PR #122 (saas/product-foundation), #119 (UI integration), #120 (UI audit harness
 
 - HEAD [`eac08a8a04a2`](https://github.com/avsuglobov/Var3-Qwen/commit/eac08a8a04a2209248495518a96da3bfdb32df5e), 93 commits ahead / 0 behind main, 45 files (+1 015 / −145). Последний commit документирует изоляцию timeout для command-palette E2E.
 - PR [#129](https://github.com/avsuglobov/Var3-Qwen/pull/129) merged в `UI-frontend` 2026-12-24 12:11:12Z; TAC key ID изменён с `-a11y-1` на `-test-1`, чтобы совпадать с `AIWS_TAC_ENV=test`. В main изменения не вошли.
-- Последний UI audit [#51603468604](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51603468604) на текущем HEAD — in progress; сейчас выполняется full build, P1a и последующие фазы ещё pending.
+- Последний UI audit [#51603468604](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51603468604) на текущем HEAD — in progress; full build и P1a + checkpoint завершились success; P1b выполняется, P2–P5 и keyboard/a11y E2E ещё pending.
 - Предыдущий run [#51596033374](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51596033374) failed на timeout ожидания `[role="dialog"]` после `Ctrl+K`. Коммит `7c591948` разделил проверку открытия палитры через видимый trigger и отдельную проверку shortcut. Новый run ещё не дал результата.
 - UI branch не имеет открытого PR и не слита в main. Не считать audit завершённым до результата текущего run и проверки артефактов/ручных keyboard-screen-reader сценариев.
 
