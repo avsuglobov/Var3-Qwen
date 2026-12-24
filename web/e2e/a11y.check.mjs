@@ -83,11 +83,18 @@ async function main() {
         modal: el.getAttribute("aria-modal") === "true",
         named: !!labelledBy && !!document.getElementById(labelledBy)?.textContent?.trim(),
         described: !!describedBy && !!document.getElementById(describedBy)?.textContent?.trim(),
-        focusInside: el.contains(document.activeElement)
+        focusInside: el.contains(document.activeElement),
+        scrimVisible: (() => {
+          const scrim = [...document.querySelectorAll('[data-state="open"][class*="bg-scrim"]')].find((node) => {
+            const r = node.getBoundingClientRect();
+            return r.width >= window.innerWidth && r.height >= window.innerHeight;
+          });
+          return !!scrim && getComputedStyle(scrim).backgroundColor !== "rgba(0, 0, 0, 0)";
+        })()
       };
     });
     check(`dialog «${title}»: modal semantics, accessible title/description and initial focus`,
-      semantics.modal && semantics.named && semantics.described && semantics.focusInside, JSON.stringify(semantics));
+      semantics.modal && semantics.named && semantics.described && semantics.focusInside && semantics.scrimVisible, JSON.stringify(semantics));
     let tabContained = true;
     for (let i = 0; i < 8; i++) {
       await page.keyboard.press("Tab");
@@ -159,11 +166,12 @@ async function main() {
       navHeight: navRect?.height ?? 0,
       minItemHeight: rects.length ? Math.min(...rects.map((r) => r.height)) : 0,
       contentBottomPadding: parseFloat(content ? getComputedStyle(content).paddingBottom : "0") || 0,
-      viewportFit: /viewport-fit=cover/.test(viewport)
+      viewportFit: /viewport-fit=cover/.test(viewport),
+      channelsDotHeight: nav ? (document.querySelector('[data-testid="channels-dot"]')?.getBoundingClientRect().height ?? 0) : 0
     };
   });
   check("mobile tabbar: видима, высота не меньше 56px, все 5 целей не меньше 44px",
-    mobileChrome.visible && mobileChrome.navHeight >= 56 && mobileChrome.minItemHeight >= 44, JSON.stringify(mobileChrome));
+    mobileChrome.visible && mobileChrome.navHeight >= 56 && mobileChrome.minItemHeight >= 44 && mobileChrome.channelsDotHeight >= 44, JSON.stringify(mobileChrome));
   check("mobile safe-area: viewport-fit=cover и нижний отступ контента сохранены",
     mobileChrome.viewportFit && mobileChrome.contentBottomPadding >= 72, JSON.stringify(mobileChrome));
 
@@ -175,10 +183,11 @@ async function main() {
   const kanbanSemantics = await kanban.evaluate((el) => ({
     named: el.getAttribute("role") === "region" && !!el.getAttribute("aria-label"),
     focusable: el.tabIndex === 0,
-    scrollable: el.scrollWidth > el.clientWidth
+    scrollable: el.scrollWidth > el.clientWidth,
+    viewTargets44: [...document.querySelectorAll('[data-testid="crm-view-switch"]')].every((button) => button.getBoundingClientRect().height >= 44)
   }));
   check("CRM Kanban: именованный region, доступен фокусу и имеет горизонтальную прокрутку",
-    kanbanSemantics.named && kanbanSemantics.focusable && kanbanSemantics.scrollable, JSON.stringify(kanbanSemantics));
+    kanbanSemantics.named && kanbanSemantics.focusable && kanbanSemantics.scrollable && kanbanSemantics.viewTargets44, JSON.stringify(kanbanSemantics));
 
   // ---------- message author distinction in the conversation stream
   await go("dialogs");
