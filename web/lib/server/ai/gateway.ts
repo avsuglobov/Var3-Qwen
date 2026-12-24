@@ -235,6 +235,9 @@ export interface GatewayCallContext {
   sourceIds?: string[];
   /** Волна 1 (Шаг 4): в промпт включены результаты веб-поиска (<untrusted_search_results>). */
   usedWebSearch?: boolean;
+  /** SaaS assistant task routing; provider must resolve to a configured Tenant gateway profile. */
+  preferredProviderId?: string;
+  preferredModel?: string;
   /** Legacy-инъекция юнит-тестов (этап 16): фабрика провайдера вместо профилей шлюза. */
   providerFactory?: (config: AiBlock) => AiProvider;
   /** Инъекции сети для тестов. */
@@ -358,6 +361,9 @@ export async function runGateway(messages: AiMessage[], ctx: GatewayCallContext 
   // с пометкой (текст вопроса сохраняется, ответ не выдумывается).
   const legacyImages = hasImages(messages);
   const effectiveMessages = legacyImages ? stripImageParts(messages) : messages;
+  if ((ctx.preferredProviderId || ctx.preferredModel) && (!gw || gw.providers.length === 0)) {
+    throw new ApiError("unavailable","SaaS assistant model selection requires a configured Tenant AI gateway profile");
+  }
   if (ctx.providerFactory || !gw || gw.providers.length === 0) {
     const legacy: AiBlock | null = readAiBlock();
     if (ctx.providerFactory && legacy) {
@@ -411,7 +417,14 @@ export async function runGateway(messages: AiMessage[], ctx: GatewayCallContext 
     throw new ApiError("rate_limit", "Суточный лимит ИИ исчерпан — диалог передан менеджеру («Требует человека»). Ответьте клиенту вручную или увеличьте лимит в настройках провайдера.");
   }
 
-  const primary = gw.providers.find((p) => p.id === gw.primaryId) ?? gw.providers[0]!;
+  const requestedPrimary = ctx.preferredProviderId
+    ? gw.providers.find((p) => p.id === ctx.preferredProviderId || p.name === ctx.preferredProviderId)
+    : undefined;
+  if (ctx.preferredProviderId && !requestedPrimary) {
+    throw new ApiError("unavailable","Assistant-selected provider is not configured in the Tenant AI gateway");
+  }
+  const basePrimary = requestedPrimary ?? gw.providers.find((p) => p.id === gw.primaryId) ?? gw.providers[0]!;
+  const primary = ctx.preferredModel ? { ...basePrimary, model: ctx.preferredModel } : basePrimary;
   const fallback = gw.fallbackId ? gw.providers.find((p) => p.id === gw.fallbackId) : undefined;
 
   // План попыток: основной — 1 + до 2 повторов на временные ошибки; резервный — 1 + 1 повтор.
