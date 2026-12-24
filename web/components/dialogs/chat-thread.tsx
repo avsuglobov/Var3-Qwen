@@ -281,7 +281,7 @@ export function ChatThread({ conv, channels, agentName, onBack, className, readO
       </div>
 
       {/* Лента сообщений: тянется на всю высоту колонки (flex-1), минимум 360 px */}
-      <div ref={listRef} className="min-h-[360px] min-w-0 flex-1 overflow-y-auto px-4 py-3" data-testid="chat-messages">
+      <div ref={listRef} role="log" aria-label="Сообщения диалога" aria-live="polite" aria-relevant="additions text" aria-atomic="false" className="min-h-[360px] min-w-0 flex-1 overflow-y-auto px-4 py-3" data-testid="chat-messages">
         <div className="flex flex-col gap-2.5">
           {conv.messages.map((m, i) => (
             <div
