@@ -63,7 +63,7 @@ async function getBlock(block: string): Promise<Response> {
         firstResponseDueAt:!calendarConfigured&&policy.first_response_minutes!=null?new Date(createdAt+Number(policy.first_response_minutes)*60000).toISOString():null,
         resolutionDueAt:!calendarConfigured&&policy.resolution_minutes!=null?new Date(createdAt+Number(policy.resolution_minutes)*60000).toISOString():null,
         firstResponseBreached:!calendarConfigured&&policy.first_response_minutes!=null&&!ticket.first_response_at&&elapsedMinutes>=Number(policy.first_response_minutes),
-        resolutionBreached:!calendarConfigured&&policy.resolution_minutes!=null&&!ticket.resolved_at&&elapsedMinutes>=Number(policy.resolution_minutes),
+        resolutionBreached:!calendarConfigured&&policy.resolution_minutes!=null&&!ticket.resolved_at&&!ticket.closed_at&&elapsedMinutes>=Number(policy.resolution_minutes),
         escalationRoles:escalationRecipients({priority:String(ticket.priority) as "low"|"normal"|"high"|"critical",elapsedMinutes,rules}),
         businessCalendarCalculation:calendarConfigured?"deferred":"elapsed_time"
       }};
@@ -360,6 +360,7 @@ async function postBlock(block: string, input: Record<string, unknown>): Promise
       if(!row) throw new ApiError("not_found","Subscription not found");
       if(row.status!=="active"&&row.status!=="pending_change") throw new ApiError("conflict","Only active subscriptions can be scheduled for cancellation");
       const accessUntil=new Date(String(row.period_end));
+      if(!Number.isFinite(accessUntil.getTime())||accessUntil.getTime()<=Date.now()) throw new ApiError("conflict","Subscription has no remaining paid access period");
       if(exportWindow&&exportWindow.getTime()<accessUntil.getTime()) throw new ApiError("validation","Export window must end at or after the paid access period");
       const existing=await tx.query("SELECT id,status FROM saas_subscription_cancellations WHERE tenant_id=$1 AND subscription_id=$2 AND status='scheduled' FOR UPDATE",[c.tenantId,subscriptionId]);
       if(existing.rows[0]) throw new ApiError("conflict","A scheduled cancellation already exists");
@@ -414,7 +415,7 @@ async function postBlock(block: string, input: Record<string, unknown>): Promise
       const payment=await tx.query("SELECT amount_minor,currency,status FROM saas_payment_attempts WHERE tenant_id=$1 AND id=$2 FOR UPDATE",[c.tenantId,paymentAttemptId]);
       const row=payment.rows[0];
       if(!row) throw new ApiError("not_found","Payment attempt not found");
-      if(row.status!=="succeeded"||row.amount_minor==null) throw new ApiError("conflict","Refund requires a confirmed successful payment with a recorded amount");
+      if(row.status!=="succeeded"||row.amount_minor==null||typeof row.currency!=="string"||! /^[A-Z]{3}$/.test(row.currency)) throw new ApiError("conflict","Refund requires a confirmed successful payment with a recorded amount and currency");
       const errors=validateRefundRequest({amountMinor,paidAmountMinor:Number(row.amount_minor),customerType:customerType as "individual"|"sole_proprietor"|"company",contractRef,reason});
       if(errors.length) throw new ApiError("validation","Invalid refund request: "+errors.join(", "));
       const id=randomUUID();
@@ -458,8 +459,7 @@ export async function PATCH(req: Request,{params}:{params:Promise<{block:string}
         const subscriptionId=str(input.subscriptionId,"subscriptionId",64);
         const next=str(input.status,"status",32);
         if(!["pending","retry_scheduled","grace_period","restricted","paid","cancelled"].includes(next)) throw new ApiError("validation","Invalid payment lifecycle status");
-        const retryCount=input.retryCount==null?undefined:Number(input.retryCount);
-        if(retryCount!==undefined&&(!Number.isSafeInteger(retryCount)||retryCount<0)) throw new ApiError("validation","retryCount must be a non-negative integer");
+        
         const nextRetryAt=input.nextRetryAt==null?null:new Date(str(input.nextRetryAt,"nextRetryAt",64));
         const graceEnds=input.gracePeriodEndsAt==null?null:new Date(str(input.gracePeriodEndsAt,"gracePeriodEndsAt",64));
         if(nextRetryAt&&!Number.isFinite(nextRetryAt.getTime())||graceEnds&&!Number.isFinite(graceEnds.getTime())) throw new ApiError("validation","Invalid retry/grace timestamp");
@@ -470,8 +470,10 @@ export async function PATCH(req: Request,{params}:{params:Promise<{block:string}
           const from=String(current.rows[0]?.status??"pending") as Parameters<typeof canTransitionPayment>[0];
           if(!canTransitionPayment(from,next as Parameters<typeof canTransitionPayment>[1])) throw new ApiError("conflict","Payment lifecycle transition is not allowed");
           if(next==="retry_scheduled"&&!nextRetryAt) throw new ApiError("validation","retry_scheduled requires an explicit nextRetryAt");
+          if(next!=="retry_scheduled"&&nextRetryAt) throw new ApiError("validation","nextRetryAt is only valid for retry_scheduled");
           if(next==="grace_period"&&!graceEnds) throw new ApiError("validation","grace_period requires an explicit gracePeriodEndsAt");
-          const count=retryCount??Number(current.rows[0]?.retry_count??0)+(next==="retry_scheduled"?1:0);
+          if(next!=="grace_period"&&graceEnds) throw new ApiError("validation","gracePeriodEndsAt is only valid for grace_period");
+          const count=Number(current.rows[0]?.retry_count??0)+(next==="retry_scheduled"?1:0);
           const result=await tx.query("INSERT INTO saas_payment_retry_state(tenant_id,subscription_id,status,retry_count,next_retry_at,grace_period_ends_at,restricted_at,updated_at) VALUES($1,$2,$3,$4,$5,$6,CASE WHEN $3='restricted' THEN now() ELSE NULL END,now()) ON CONFLICT(tenant_id,subscription_id) DO UPDATE SET status=EXCLUDED.status,retry_count=EXCLUDED.retry_count,next_retry_at=EXCLUDED.next_retry_at,grace_period_ends_at=EXCLUDED.grace_period_ends_at,restricted_at=CASE WHEN EXCLUDED.status='restricted' THEN COALESCE(saas_payment_retry_state.restricted_at,now()) ELSE NULL END,updated_at=now() RETURNING subscription_id,status,retry_count,next_retry_at,grace_period_ends_at,restricted_at,updated_at",[c.tenantId,subscriptionId,next,count,nextRetryAt,graceEnds]);
           return result.rows[0];
         });
