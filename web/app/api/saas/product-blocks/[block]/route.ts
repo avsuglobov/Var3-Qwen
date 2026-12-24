@@ -34,7 +34,7 @@ async function getBlock(block: string): Promise<Response> {
   if (block === "ai") {
     const [a,k,v] = await Promise.all([
       d.query("SELECT id,code,display_name,status,current_version,created_at,updated_at FROM saas_assistants WHERE tenant_id=$1 ORDER BY created_at DESC LIMIT 200",[c.tenantId]),
-      d.query("SELECT s.id,s.source_kind,s.display_name,s.status,s.version,s.last_synced_at,s.created_at FROM saas_knowledge_sources s WHERE s.tenant_id=$1 AND ($2::boolean OR (s.allowed_user_ids IS NULL OR s.allowed_user_ids @> jsonb_build_array($3::text))) ORDER BY s.created_at DESC LIMIT 200",[c.tenantId,c.tenantRole==="tenant_admin",c.userId]),
+      d.query("SELECT s.id,s.source_kind,s.display_name,s.status,s.version,s.last_synced_at,s.created_at FROM saas_knowledge_sources s WHERE s.tenant_id=$1 AND ($2::boolean OR ((s.allowed_user_ids IS NULL OR s.allowed_user_ids @> jsonb_build_array($3::text)) AND (s.allowed_assistant_ids IS NULL OR EXISTS (SELECT 1 FROM saas_assistants a WHERE a.tenant_id=s.tenant_id AND a.id::text IN (SELECT jsonb_array_elements_text(s.allowed_assistant_ids)) AND a.status='active' AND a.owner_user_id=$3)))) ORDER BY s.created_at DESC LIMIT 200",[c.tenantId,c.tenantRole==="tenant_admin",c.userId]),
       d.query("SELECT assistant_id,version,model_mode,manual_provider,manual_model,task_rules,knowledge_source_ids,crm_permissions,assistant_limits,created_by,created_at FROM saas_assistant_versions WHERE tenant_id=$1 ORDER BY assistant_id,version DESC LIMIT 1000",[c.tenantId])
     ]);
     return Response.json({assistants:a.rows,knowledgeSources:k.rows,assistantVersions:v.rows});
