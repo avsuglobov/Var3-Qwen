@@ -142,3 +142,12 @@ The following external-audit findings are tracked for visibility only. They are 
 - **Stage C:** remains blocked. The billing audit returned 403 with a human-readable “no active Workspace” message, but this run did not establish a stable structured response contract distinct from ordinary authorization failures. No generic 403 is converted to an empty state.
 - **Stage D:** Run [#51504422734](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51504422734) completed successfully as a workflow, with 232 snapshots and axe active. It reported seven snapshots with color-contrast findings (11 nodes), 12 snapshots each for `landmark-one-main` and `page-has-heading-one`, and zero recorded overflow. Only 18 snapshots were mobile d390, so mobile/touch acceptance remains open. P5 billing setup was blocked by the no-active-Workspace 403; TOTP setup did not complete because the environment did not provide the required secret. Workflow success is not equivalent to full audit acceptance or WCAG conformance.
 - **Remaining:** obtain a full responsive run with materially greater d390 coverage; review the exact contrast nodes and remaining landmark/heading findings in context; complete keyboard and screen-reader checks; verify the 49 audited touch targets and remaining Stage B visual items. CORE/backend issues remain out of scope.
+
+
+## Expanded responsive audit configuration — 2026-12-24
+
+- P1 section/state screenshots now default to both desktop 1440×900 and mobile 390×844, so the complete P1 route/state matrix is represented at a mobile width in both test environments where those states exist.
+- P3 keeps the 1024×768 tablet pass and now checks key screens at 360×800, 390×844, and 430×932 to cover narrow, common, and wide phones.
+- Added viewport keys `d360` and `d430` to the shared audit screen runner. This increases the full run's screenshot count and runtime; the 90-minute workflow timeout remains unchanged and must be monitored.
+- Latest audit code changes: `e6991950d10fab3057bccf5117a0512d928c3e6d` (viewport definitions) and `d843406b8ad35df9f7aef28662c0fcacf2ea843e` (P1/P3 coverage).
+- The current GitHub Actions integration available in this session can read runs and artifacts but does not expose `workflow_dispatch`. Therefore the full run has not been started from this session. Start **Actions → UI-аудит → Run workflow → branch UI-frontend → mode full** on the latest branch HEAD. Review d360/d390/d430 counts, axe findings, overflow, tap targets, and P5 diagnostic results before accepting the stage.
