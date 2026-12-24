@@ -1040,7 +1040,28 @@ export async function migratePostgres(pool: Pool): Promise<void> {
       tenant_id UUID NOT NULL,
       import_job_id UUID NOT NULL,
       row_number INTEGER NOT NULL CHECK (row_number > 0),
-      source_row_digest TEXT NOT NULL CHECK (source_row_digest ~ '^[a-f0-9]{64}
+      source_row_digest TEXT NOT NULL CHECK (source_row_digest ~ '^[a-f0-9]{64}$'),
+      status TEXT NOT NULL CHECK (status IN ('processing','created','replayed','rejected','failed')),
+      workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE RESTRICT,
+      lead_id TEXT,
+      error_code TEXT,
+      attempt_count INTEGER NOT NULL DEFAULT 1 CHECK (attempt_count > 0),
+      first_started_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      last_attempt_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      completed_at TIMESTAMPTZ,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      PRIMARY KEY (tenant_id,import_job_id,row_number),
+      UNIQUE (tenant_id,import_job_id,lead_id),
+      FOREIGN KEY (tenant_id,import_job_id) REFERENCES saas_import_jobs(tenant_id,id) ON DELETE RESTRICT,
+      CHECK (status NOT IN ('created','replayed') OR lead_id IS NOT NULL),
+      CHECK (status NOT IN ('rejected','failed') OR error_code IS NOT NULL),
+      CHECK ((status IN ('created','replayed','rejected')) = (completed_at IS NOT NULL))
+    );
+    CREATE INDEX IF NOT EXISTS saas_import_job_rows_status_idx
+      ON saas_import_job_rows(tenant_id,import_job_id,status,row_number);
+    CREATE INDEX IF NOT EXISTS saas_import_job_rows_lead_idx
+      ON saas_import_job_rows(workspace_id,lead_id) WHERE lead_id IS NOT NULL;
 
     CREATE TABLE IF NOT EXISTS saas_legal_document_versions (
       id UUID PRIMARY KEY,
