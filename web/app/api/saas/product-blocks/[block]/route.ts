@@ -4,7 +4,7 @@ import { guardTenantApi } from "@/lib/server/auth";
 import { errorResponse, getServerStore, readJsonBody } from "@/lib/server/store";
 import { workspaceContext } from "@/lib/server/workspaces/context";
 import { provisionTenantWorkspace } from "@/lib/server/tenant-control-plane";
-import { canReadKnowledgeSource, canTransitionOnboarding, canTransitionTicket, escalationRecipients, validateAssistantDefinition, validateImportPlan, validateSlaPolicy } from "@/lib/server/saas/product-blocks-contract";
+import { canReadKnowledgeSource, canTransitionOnboarding, canTransitionPayment, canTransitionRefund, canTransitionTicket, escalationRecipients, validateAssistantDefinition, validateImportPlan, validateRefundRequest, validateSlaPolicy } from "@/lib/server/saas/product-blocks-contract";
 
 export const runtime = "nodejs";
 type Q = { rows: Record<string, unknown>[]; rowCount: number | null };
@@ -86,12 +86,17 @@ async function getBlock(block: string): Promise<Response> {
     return Response.json({runs:r.rows,importJobs:i.rows});
   }
   if (block === "commercial") {
-    const [docs,accepts,terms] = await Promise.all([
+    const [docs,accepts,terms,payments,retries,refunds,cancellations,invoices] = await Promise.all([
       d.query("SELECT id,kind,version,content_sha256,effective_at,published_at FROM saas_legal_document_versions WHERE published_at IS NOT NULL AND effective_at<=now() ORDER BY kind,version DESC"),
       d.query("SELECT id,document_version_id,accepted_sha256,accepted_at FROM saas_tenant_legal_acceptances WHERE tenant_id=$1 ORDER BY accepted_at DESC",[c.tenantId]),
-      d.query("SELECT id,version,terms_sha256,effective_at,published_at FROM saas_commercial_terms_versions WHERE published_at IS NOT NULL AND effective_at<=now() ORDER BY version DESC")
+      d.query("SELECT id,version,terms_sha256,effective_at,published_at FROM saas_commercial_terms_versions WHERE published_at IS NOT NULL AND effective_at<=now() ORDER BY version DESC"),
+      d.query("SELECT id,subscription_id,provider,idempotency_key,status,amount_minor,currency,failure_code,attempted_at FROM saas_payment_attempts WHERE tenant_id=$1 ORDER BY attempted_at DESC LIMIT 200",[c.tenantId]),
+      d.query("SELECT subscription_id,status,retry_count,next_retry_at,grace_period_ends_at,restricted_at,updated_at FROM saas_payment_retry_state WHERE tenant_id=$1 ORDER BY updated_at DESC LIMIT 200",[c.tenantId]),
+      d.query("SELECT id,payment_attempt_id,customer_type,contract_ref,amount_minor,currency,reason,status,decided_by,decided_at,created_at FROM saas_refund_requests WHERE tenant_id=$1 ORDER BY created_at DESC LIMIT 200",[c.tenantId]),
+      d.query("SELECT id,subscription_id,requested_at,effective_at,access_until,export_window_ends_at,status FROM saas_subscription_cancellations WHERE tenant_id=$1 ORDER BY requested_at DESC LIMIT 200",[c.tenantId]),
+      d.query("SELECT id,invoice_number,customer_type,customer_reference,amount_minor,currency,purpose,status,issued_at,paid_at,created_at FROM saas_commercial_invoices WHERE tenant_id=$1 ORDER BY created_at DESC LIMIT 200",[c.tenantId])
     ]);
-    return Response.json({legalDocuments:docs.rows,acceptances:accepts.rows,commercialTerms:terms.rows});
+    return Response.json({legalDocuments:docs.rows,acceptances:accepts.rows,commercialTerms:terms.rows,paymentAttempts:payments.rows,paymentRetryStates:retries.rows,refundRequests:refunds.rows,cancellations:cancellations.rows,invoices:invoices.rows});
   }
   throw new ApiError("not_found","Unknown product block");
 }
@@ -320,6 +325,49 @@ async function postBlock(block: string, input: Record<string, unknown>): Promise
     }
     throw new ApiError("validation","Unknown onboarding action");
   }
+  if(block==="commercial" && input.action==="create_payment_attempt") {
+    if(c.tenantRole!=="tenant_admin") throw new ApiError("forbidden","Only Tenant administrators may register payment attempts");
+    const provider=str(input.provider,"provider",120), idempotencyKey=str(input.idempotencyKey,"idempotencyKey",200);
+    const subscriptionId=input.subscriptionId==null?null:str(input.subscriptionId,"subscriptionId",64);
+    const amount=input.amountMinor==null?null:Number(input.amountMinor);
+    const currency=input.currency==null?null:str(input.currency,"currency",3).toUpperCase();
+    if(amount!==null&&(!Number.isSafeInteger(amount)||amount<0)) throw new ApiError("validation","amountMinor must be a non-negative integer");
+    if(currency!==null&&!/^[A-Z]{3}$/.test(currency)) throw new ApiError("validation","currency must be an ISO 4217 code");
+    const saved=await d.transaction(async tx=>{
+      if(subscriptionId) {
+        const subscription=await tx.query("SELECT id FROM saas_tenant_subscriptions WHERE tenant_id=$1 AND id=$2",[c.tenantId,subscriptionId]);
+        if(!subscription.rows[0]) throw new ApiError("not_found","Subscription not found");
+      }
+      const id=randomUUID();
+      await tx.query("INSERT INTO saas_payment_attempts(id,tenant_id,subscription_id,provider,idempotency_key,status,amount_minor,currency) VALUES($1,$2,$3,$4,$5,'pending',$6,$7) ON CONFLICT(tenant_id,idempotency_key) DO NOTHING",[id,c.tenantId,subscriptionId,provider,idempotencyKey,amount,currency]);
+      const existing=await tx.query("SELECT id,subscription_id,provider,idempotency_key,status,amount_minor,currency FROM saas_payment_attempts WHERE tenant_id=$1 AND idempotency_key=$2",[c.tenantId,idempotencyKey]);
+      const row=existing.rows[0];
+      if(!row||String(row.provider)!==provider||String(row.subscription_id??"")!==String(subscriptionId??"")||Number(row.amount_minor??-1)!==Number(amount??-1)||String(row.currency??"")!==String(currency??"")) throw new ApiError("conflict","Idempotency key was already used with different payment parameters");
+      return row;
+    });
+    return Response.json({...saved,executionEnabled:false},{status:201});
+  }
+  if(block==="commercial" && input.action==="create_refund_request") {
+    if(c.tenantRole!=="tenant_admin") throw new ApiError("forbidden","Only Tenant administrators may request refunds");
+    const paymentAttemptId=str(input.paymentAttemptId,"paymentAttemptId",64);
+    const customerType=str(input.customerType,"customerType",32);
+    if(!["individual","sole_proprietor","company"].includes(customerType)) throw new ApiError("validation","Invalid customer type");
+    const contractRef=input.contractRef==null?null:str(input.contractRef,"contractRef",240);
+    const amountMinor=Number(input.amountMinor), reason=str(input.reason,"reason",1000);
+    if(!Number.isSafeInteger(amountMinor)||amountMinor<=0) throw new ApiError("validation","Refund amount must be a positive integer");
+    const saved=await d.transaction(async tx=>{
+      const payment=await tx.query("SELECT amount_minor,currency,status FROM saas_payment_attempts WHERE tenant_id=$1 AND id=$2 FOR UPDATE",[c.tenantId,paymentAttemptId]);
+      const row=payment.rows[0];
+      if(!row) throw new ApiError("not_found","Payment attempt not found");
+      if(row.status!=="succeeded"||row.amount_minor==null) throw new ApiError("conflict","Refund requires a confirmed successful payment with a recorded amount");
+      const errors=validateRefundRequest({amountMinor,paidAmountMinor:Number(row.amount_minor),customerType:customerType as "individual"|"sole_proprietor"|"company",contractRef,reason});
+      if(errors.length) throw new ApiError("validation","Invalid refund request: "+errors.join(", "));
+      const id=randomUUID();
+      await tx.query("INSERT INTO saas_refund_requests(id,tenant_id,payment_attempt_id,customer_type,contract_ref,amount_minor,currency,reason,status) VALUES($1,$2,$3,$4,$5,$6,$7,$8,'requested')",[id,c.tenantId,paymentAttemptId,customerType,contractRef,amountMinor,String(row.currency),reason]);
+      return {id,status:"requested",paymentAttemptId,amountMinor,currency:String(row.currency)};
+    });
+    return Response.json(saved,{status:201});
+  }
   if (block === "commercial" && input.action === "accept_legal_document") {
     const documentId=str(input.documentVersionId,"documentVersionId",64), digest=str(input.acceptedSha256,"acceptedSha256",64).toLowerCase();
     if(!/^[a-f0-9]{64}$/.test(digest)) throw new ApiError("validation","Invalid SHA-256 digest");
@@ -348,6 +396,52 @@ export async function PATCH(req: Request,{params}:{params:Promise<{block:string}
     const block=(await params).block;
     const input=obj(await readJsonBody(req));
     if(block==="ai") return await patchAiBlock(input);
+    if(block==="commercial") {
+      const c=ctx(), d=db(), action=str(input.action,"action",40);
+      if(c.tenantRole!=="tenant_admin") throw new ApiError("forbidden","Only Tenant administrators may manage commercial lifecycle state");
+      if(action==="update_retry_state") {
+        const subscriptionId=str(input.subscriptionId,"subscriptionId",64);
+        const next=str(input.status,"status",32);
+        if(!["pending","retry_scheduled","grace_period","restricted","paid","cancelled"].includes(next)) throw new ApiError("validation","Invalid payment lifecycle status");
+        const retryCount=input.retryCount==null?undefined:Number(input.retryCount);
+        if(retryCount!==undefined&&(!Number.isSafeInteger(retryCount)||retryCount<0)) throw new ApiError("validation","retryCount must be a non-negative integer");
+        const nextRetryAt=input.nextRetryAt==null?null:new Date(str(input.nextRetryAt,"nextRetryAt",64));
+        const graceEnds=input.gracePeriodEndsAt==null?null:new Date(str(input.gracePeriodEndsAt,"gracePeriodEndsAt",64));
+        if(nextRetryAt&&!Number.isFinite(nextRetryAt.getTime())||graceEnds&&!Number.isFinite(graceEnds.getTime())) throw new ApiError("validation","Invalid retry/grace timestamp");
+        const saved=await d.transaction(async tx=>{
+          const subscription=await tx.query("SELECT id FROM saas_tenant_subscriptions WHERE tenant_id=$1 AND id=$2 FOR UPDATE",[c.tenantId,subscriptionId]);
+          if(!subscription.rows[0]) throw new ApiError("not_found","Subscription not found");
+          const current=await tx.query("SELECT status,retry_count FROM saas_payment_retry_state WHERE tenant_id=$1 AND subscription_id=$2 FOR UPDATE",[c.tenantId,subscriptionId]);
+          const from=String(current.rows[0]?.status??"pending") as Parameters<typeof canTransitionPayment>[0];
+          if(!canTransitionPayment(from,next as Parameters<typeof canTransitionPayment>[1])) throw new ApiError("conflict","Payment lifecycle transition is not allowed");
+          if(next==="retry_scheduled"&&!nextRetryAt) throw new ApiError("validation","retry_scheduled requires an explicit nextRetryAt");
+          if(next==="grace_period"&&!graceEnds) throw new ApiError("validation","grace_period requires an explicit gracePeriodEndsAt");
+          const count=retryCount??Number(current.rows[0]?.retry_count??0)+(next==="retry_scheduled"?1:0);
+          const result=await tx.query("INSERT INTO saas_payment_retry_state(tenant_id,subscription_id,status,retry_count,next_retry_at,grace_period_ends_at,restricted_at,updated_at) VALUES($1,$2,$3,$4,$5,$6,CASE WHEN $3='restricted' THEN now() ELSE NULL END,now()) ON CONFLICT(tenant_id,subscription_id) DO UPDATE SET status=EXCLUDED.status,retry_count=EXCLUDED.retry_count,next_retry_at=EXCLUDED.next_retry_at,grace_period_ends_at=EXCLUDED.grace_period_ends_at,restricted_at=CASE WHEN EXCLUDED.status='restricted' THEN COALESCE(saas_payment_retry_state.restricted_at,now()) ELSE NULL END,updated_at=now() RETURNING subscription_id,status,retry_count,next_retry_at,grace_period_ends_at,restricted_at,updated_at",[c.tenantId,subscriptionId,next,count,nextRetryAt,graceEnds]);
+          return result.rows[0];
+        });
+        return Response.json({...saved,automationEnabled:false});
+      }
+      if(action==="decide_refund") {
+        const refundId=str(input.refundId,"refundId",64), next=str(input.status,"status",20);
+        if(next!=="approved"&&next!=="rejected") throw new ApiError("validation","Refund decision must be approved or rejected; provider execution is disabled");
+        const saved=await d.transaction(async tx=>{
+          const current=await tx.query("SELECT status FROM saas_refund_requests WHERE tenant_id=$1 AND id=$2 FOR UPDATE",[c.tenantId,refundId]);
+          if(!current.rows[0]) throw new ApiError("not_found","Refund request not found");
+          if(!canTransitionRefund(String(current.rows[0].status) as Parameters<typeof canTransitionRefund>[0],next as Parameters<typeof canTransitionRefund>[1])) throw new ApiError("conflict","Refund state transition is not allowed");
+          const result=await tx.query("UPDATE saas_refund_requests SET status=$3,decided_by=$4,decided_at=now() WHERE tenant_id=$1 AND id=$2 RETURNING id,status,decided_by,decided_at",[c.tenantId,refundId,next,c.userId]);
+          return result.rows[0];
+        });
+        return Response.json({...saved,executionEnabled:false});
+      }
+      if(action==="cancel_cancellation") {
+        const cancellationId=str(input.cancellationId,"cancellationId",64);
+        const saved=await d.query("UPDATE saas_subscription_cancellations SET status='cancelled' WHERE tenant_id=$1 AND id=$2 AND status='scheduled' RETURNING id,status",[c.tenantId,cancellationId]);
+        if(!saved.rows[0]) throw new ApiError("conflict","Scheduled cancellation not found or no longer cancellable");
+        return Response.json(saved.rows[0]);
+      }
+      throw new ApiError("validation","Unknown commercial action");
+    }
     if(block==="onboarding") {
       const c=ctx(), d=db(), action=str(input.action,"action",40);
       if(action!=="transition_run") throw new ApiError("validation","Unknown onboarding action");
