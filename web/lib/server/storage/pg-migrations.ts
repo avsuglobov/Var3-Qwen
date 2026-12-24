@@ -829,7 +829,6 @@ export async function migratePostgres(pool: Pool): Promise<void> {
       BEFORE UPDATE OR DELETE ON saas_ai_provider_usage
       FOR EACH ROW EXECUTE FUNCTION saas_guard_ai_provider_usage_append_only();
 
-
     -- Product blocks 11-14: additive tenant-scoped foundations. No plans, prices,
     -- model costs, SLA targets, legal wording or payment provider settings are seeded.
     ALTER TABLE saas_tenants
@@ -853,33 +852,7 @@ export async function migratePostgres(pool: Pool): Promise<void> {
       id UUID PRIMARY KEY,
       tenant_id UUID NOT NULL REFERENCES saas_tenants(id) ON DELETE RESTRICT,
       owner_user_id TEXT NOT NULL,
-      code TEXT NOT NULL CHECK (code ~ '^[a-z][a-z0-9_-]{1,63}
-      key    TEXT PRIMARY KEY,
-      value  TEXT NOT NULL
-    );
-    `);
-
-    // Выполняется на том же соединении и в той же транзакции, что и DDL.
-    await ensureWorkspaceRow(client, "default");
-    await client.query(
-      "INSERT INTO pg_schema_meta (key, value) VALUES ('version', $1) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
-      [String(PG_SCHEMA_VERSION)]
-    );
-    await client.query("COMMIT");
-    transactionStarted = false;
-  } catch (error) {
-    if (transactionStarted) {
-      try {
-        await client.query("ROLLBACK");
-      } catch {
-        // Сохраняем исходную ошибку миграции; соединение всё равно будет освобождено.
-      }
-    }
-    throw error;
-  } finally {
-    client.release();
-  }
-}
+      code TEXT NOT NULL CHECK (code ~ '^[a-z][a-z0-9_-]{1,63}$'
 ),
       display_name TEXT NOT NULL CHECK (length(btrim(display_name)) BETWEEN 1 AND 120),
       status TEXT NOT NULL CHECK (status IN ('draft','active','disabled','archived')),
