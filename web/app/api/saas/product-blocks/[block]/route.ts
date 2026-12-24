@@ -5,7 +5,7 @@ import { errorResponse, getServerStore, readJsonBody } from "@/lib/server/store"
 import { runWithWorkspace, workspaceContext } from "@/lib/server/workspaces/context";
 import { provisionTenantWorkspace } from "@/lib/server/tenant-control-plane";
 import { leadSchema, type Lead } from "@/lib/schemas";
-import { canReadKnowledgeSource, canTransitionOnboarding, canTransitionPayment, canTransitionRefund, canTransitionTicket, escalationRecipients, validateAssistantDefinition, validateImportPlan, validateRefundRequest, validateSlaPolicy } from "@/lib/server/saas/product-blocks-contract";
+import { canReadKnowledgeSource, canTransitionImport, canTransitionOnboarding, canTransitionPayment, canTransitionRefund, canTransitionTicket, escalationRecipients, validateAssistantDefinition, validateImportPlan, validateRefundRequest, validateSlaPolicy } from "@/lib/server/saas/product-blocks-contract";
 
 export const runtime = "nodejs";
 type Q = { rows: Record<string, unknown>[]; rowCount: number | null };
