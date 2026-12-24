@@ -64,7 +64,7 @@ function startServer({ setupCode = false } = {}) {
   prepareAuditTacKeyring();
   const env = { ...process.env, NEXT_TELEMETRY_DISABLED: "1", PORT: String(PORT), AIWS_DEBUG: "1", AIWS_MASTER_KEY: AUDIT_MASTER_KEY, AIWS_TAC_KEYRING_PATH: AUDIT_TAC_KEYRING, AIWS_TAC_ENV: "test" };
   if (!setupCode) env.AIWS_REQUIRE_SETUP_CODE = "0";
-  const child = spawn(process.execPath, [createRequire(path.join(ROOT, "package.json")).resolve("next/dist/bin/next"), "start", "-p", String(PORT)], { stdio: ["ignore", "pipe", "pipe"], env, cwd: ROOT });
+  const child = spawn(process.execPath, [createRequire(path.join(ROOT, "package.json")).resolve("next/dist/bin/next"), "start", "-p", String(PORT)], { detached: process.platform !== "win32", stdio: ["ignore", "pipe", "pipe"], env, cwd: ROOT });
   server = child;
   child.stdout.on("data", (d) => { if (server === child) serverLog.push(String(d)); });
   child.stderr.on("data", (d) => { if (server === child) serverLog.push(String(d)); });
@@ -87,12 +87,19 @@ function startServer({ setupCode = false } = {}) {
 function stopServer() {
   const child = server;
   server = null; // detach before SIGKILL so its late exit event cannot poison the next phase
-  if (child) { // SIGKILL: next-server переживает SIGTERM при активных коннектах,
-    // а открытые stdio-pipe тогда держат процесс фазы живым и цепочка npm-фаз не переходит дальше
+  if (child) {
+    // detached process group позволяет завершить и CLI, и порождённый next-server.
+    try {
+      if (process.platform !== "win32" && child.pid) process.kill(-child.pid, "SIGKILL");
+      else child.kill("SIGKILL");
+    } catch (error) {
+      if (error?.code !== "ESRCH") {
+        try { child.kill("SIGKILL"); } catch { /* процесс уже завершён */ }
+      }
+    }
     child.stdout?.destroy();
     child.stderr?.destroy();
     child.unref();
-    child.kill("SIGKILL");
   }
   rmSync(AUDIT_TAC_KEYRING, { force: true });
 }
