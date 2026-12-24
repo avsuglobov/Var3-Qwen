@@ -126,7 +126,7 @@ describe.skipIf(!adminUrl)("W-4.11..W-4.17 PostgreSQL foundation", () => {
 
   });
 
-  it("uses session advisory locks to exclude concurrent import executors and releases ownership on connection close", async () => {
+  it("uses session advisory locks to exclude concurrent import executors and releases ownership after backend termination", async () => {
     const first = await pool.connect();
     const second = await pool.connect();
     const lockKey = "saas-import:synthetic-tenant:synthetic-job";
@@ -136,7 +136,10 @@ describe.skipIf(!adminUrl)("W-4.11..W-4.17 PostgreSQL foundation", () => {
       expect(acquired.rows[0].acquired).toBe(true);
       const competing = await second.query("SELECT pg_try_advisory_lock(hashtextextended($1, 0)) AS acquired", [lockKey]);
       expect(competing.rows[0].acquired).toBe(false);
-      first.release();
+      const backend = await first.query("SELECT pg_backend_pid() AS pid");
+      const terminated = await second.query("SELECT pg_terminate_backend($1) AS terminated", [backend.rows[0].pid]);
+      expect(terminated.rows[0].terminated).toBe(true);
+      first.release(new Error("test terminated advisory-lock backend"));
       firstReleased = true;
       const retried = await second.query("SELECT pg_try_advisory_lock(hashtextextended($1, 0)) AS acquired", [lockKey]);
       expect(retried.rows[0].acquired).toBe(true);
