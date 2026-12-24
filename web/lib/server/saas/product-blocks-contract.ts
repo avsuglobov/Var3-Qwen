@@ -28,6 +28,7 @@ export interface AssistantTaskRule {
 export interface AssistantDefinition {
   id: string;
   name: string;
+  instruction?: string;
   modelMode: AssistantModelMode;
   manualModel?: { provider: string; model: string } | null;
   taskRules: readonly AssistantTaskRule[];
@@ -39,6 +40,7 @@ export interface AssistantDefinition {
 export function validateAssistantDefinition(value: AssistantDefinition): string[] {
   const errors: string[] = [];
   if (!ID.test(value.id) || !value.name.trim() || value.name.length > 120) errors.push("assistant_identity_invalid");
+  if (value.instruction !== undefined && (typeof value.instruction !== "string" || value.instruction.length > 12000)) errors.push("assistant_instruction_invalid");
   if (value.modelMode !== "auto" && value.modelMode !== "manual") errors.push("assistant_model_mode_invalid");
   if (value.modelMode === "manual" && (!value.manualModel?.provider.trim() || !value.manualModel.model.trim())) errors.push("manual_model_required");
   if (value.modelMode === "auto" && value.manualModel != null) errors.push("manual_model_not_allowed_in_auto_mode");
