@@ -863,6 +863,10 @@ export async function migratePostgres(pool: Pool): Promise<void> {
       UNIQUE (tenant_id, code),
       FOREIGN KEY (tenant_id, owner_user_id) REFERENCES saas_tenant_memberships(tenant_id,user_id) ON DELETE RESTRICT
     );
+    -- Assistant IDs are globally unique, but version rows use a tenant-scoped
+    -- composite FK so PostgreSQL can enforce that the assistant belongs to the same tenant.
+    CREATE UNIQUE INDEX IF NOT EXISTS saas_assistants_tenant_id_uidx
+      ON saas_assistants (tenant_id, id);
     CREATE TABLE IF NOT EXISTS saas_assistant_versions (
       tenant_id UUID NOT NULL,
       assistant_id UUID NOT NULL,
