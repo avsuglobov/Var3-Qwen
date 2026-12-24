@@ -1,10 +1,11 @@
 import { createHash } from "node:crypto";
-import { MAX_BYTES, MAX_COLS, MAX_ROWS, fail } from "@/lib/importer/base";
+import { MAX_BYTES, MAX_COLS, MAX_ROWS } from "@/lib/importer/base";
+import { ApiError } from "@/lib/api/types";
 import { decodeCsv, parseCsv } from "@/lib/importer/csv";
 import { normalize } from "@/lib/importer";
 
 export function parseServerCsv(bytes: Uint8Array): { records: Record<string, string>[]; digest: string } {
-  if (bytes.length === 0) throw fail("В файле нет данных");
+  if (bytes.length === 0) throw new ApiError("validation","В файле нет данных");
   if (bytes.length > MAX_BYTES) throw fail("Файл больше 5 МБ");
   const matrix = parseCsv(decodeCsv(bytes));
   if (matrix.some((row) => row.length > MAX_COLS)) throw fail(`В CSV допускается не более ${MAX_COLS} колонок`);
