@@ -14,7 +14,7 @@ import { canReadKnowledgeSource, canTransitionImport, canTransitionOnboarding, c
 export const runtime = "nodejs";
 type Q = { rows: Record<string, unknown>[]; rowCount: number | null };
 type Client = { query(sql: string, values?: unknown[]): Promise<Q> };
-type LockClient = Client & { release(): void };
+type LockClient = Client & { release(error?: Error | boolean): void };
 type Db = Client & { transaction<T>(fn: (client: Client) => Promise<T>): Promise<T>; connect(): Promise<LockClient> };
 function db(): Db {
   const d = getServerStore().driver as unknown as Partial<Db>;
@@ -468,9 +468,20 @@ async function executeImport(input: Record<string, unknown>, c: ReturnType<typeo
     if(acquired.rows[0]?.acquired!==true) throw new ApiError("conflict","Import job is currently owned by another executor");
     return await executeImportUnlocked(input,c,d,csvSource);
   } finally {
-    try { await lock.query("SELECT pg_advisory_unlock(hashtextextended($1, 0))",[lockKey]); }
-    catch(error) { console.warn("[saas-import] advisory lock connection ended before explicit unlock",error instanceof Error?error.message:"unknown"); }
-    lock.release();
+    let releaseError: Error | undefined;
+    try {
+      const unlocked=await lock.query("SELECT pg_advisory_unlock(hashtextextended($1, 0)) AS unlocked",[lockKey]);
+      if(unlocked.rows[0]?.unlocked!==true) {
+        console.warn("[saas-import] advisory lock was not held at release time");
+      }
+    } catch(error) {
+      // Never return a possibly lock-owning backend to the pool. Releasing with
+      // an error makes pg-pool discard that session; PostgreSQL then drops its
+      // session advisory locks instead of leaking ownership into a reused client.
+      releaseError=error instanceof Error?error:new Error("advisory lock release failed");
+      console.warn("[saas-import] advisory lock connection ended before explicit unlock",releaseError.message);
+    }
+    lock.release(releaseError);
   }
 }
 
