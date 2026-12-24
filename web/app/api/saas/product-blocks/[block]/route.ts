@@ -568,7 +568,7 @@ async function postBlock(block: string, input: Record<string, unknown>): Promise
     return Response.json(saved,{status:201});
   }
   if (block === "commercial" && input.action === "accept_legal_document") {
-    const documentId=str(input.documentVersionId,"documentVersionId",64), digest=str(input.acceptedSha256,"acceptedSha256",64).toLowerCase();
+    const documentId=uuid(input.documentVersionId,"documentVersionId"), digest=str(input.acceptedSha256,"acceptedSha256",64).toLowerCase();
     if(!/^[a-f0-9]{64}$/.test(digest)) throw new ApiError("validation","Invalid SHA-256 digest");
     const found=await d.query("SELECT id,content_sha256,effective_at,published_at FROM saas_legal_document_versions WHERE id=$1",[documentId]), doc=found.rows[0];
     if(!doc||!doc.published_at||new Date(String(doc.effective_at)).getTime()>Date.now()||String(doc.content_sha256)!==digest) throw new ApiError("validation","Document is not current/published or digest does not match");
@@ -646,7 +646,7 @@ export async function PATCH(req: Request,{params}:{params:Promise<{block:string}
       const c=ctx(), d=db(), action=str(input.action,"action",40);
       if(action!=="transition_run") throw new ApiError("validation","Unknown onboarding action");
       if(c.tenantRole!=="tenant_admin") throw new ApiError("forbidden","Only Tenant administrators may change onboarding state");
-      const runId=str(input.onboardingRunId,"onboardingRunId",64);
+      const runId=uuid(input.onboardingRunId,"onboardingRunId");
       const next=str(input.status,"status",20);
       if(!["draft","provisioning","active","failed","cancelled"].includes(next)) throw new ApiError("validation","Invalid onboarding status");
       if(next==="active") throw new ApiError("conflict","Use provision_workspace to complete onboarding atomically");
