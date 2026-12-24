@@ -62,8 +62,12 @@ describe("product blocks 11–14 contracts", () => {
     expect(resolveImportRowRecovery({...base, storedStatus:"processing", leadExists:true, reservedLeadIdMatches:true})).toBe("reconcile_created");
     expect(resolveImportRowRecovery({...base, storedStatus:"processing", leadExists:true, reservedLeadIdMatches:false})).toBe("conflict");
     expect(resolveImportRowRecovery({...base, storedStatus:"created", leadExists:true})).toBe("already_created");
+    expect(resolveImportRowRecovery({...base, storedStatus:"created", leadExists:false})).toBe("conflict");
+    expect(resolveImportRowRecovery({...base, storedStatus:"created", leadExists:true, reservedLeadIdMatches:false})).toBe("conflict");
     expect(resolveImportRowRecovery({...base, storedStatus:"replayed", leadExists:true})).toBe("already_replayed");
+    expect(resolveImportRowRecovery({...base, storedStatus:"replayed", leadExists:false})).toBe("conflict");
     expect(resolveImportRowRecovery({...base, storedStatus:"rejected"})).toBe("already_rejected");
+    expect(resolveImportRowRecovery({...base, storedStatus:"rejected", leadExists:true})).toBe("conflict");
     expect(resolveImportRowRecovery({...base, storedStatus:"failed", incomingSourceRowDigest:"b".repeat(64)})).toBe("conflict");
     expect(resolveImportRowRecovery({...base, storedStatus:"processing", leadExists:true, reservedLeadIdMatches:false})).toBe("conflict");
     expect(canTransitionImportRow("failed","processing")).toBe(true);
