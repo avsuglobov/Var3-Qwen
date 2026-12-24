@@ -7,7 +7,7 @@ import { guardTenantApi } from "@/lib/server/auth";
 import { errorResponse, getServerStore, readJsonBody } from "@/lib/server/store";
 import { runWithWorkspace, workspaceContext } from "@/lib/server/workspaces/context";
 import { provisionTenantWorkspace } from "@/lib/server/tenant-control-plane";
-import { leadSchema, type Lead } from "@/lib/schemas";
+import { leadSchema } from "@/lib/schemas";
 import { attachmentTextOf } from "@/lib/server/ai/doc-text";
 import { canReadKnowledgeSource, canTransitionImport, canTransitionOnboarding, canTransitionPayment, canTransitionRefund, canTransitionTicket, escalationRecipients, validateAssistantDefinition, validateImportPlan, validateRefundRequest, validateSlaPolicy, resolveImportRowRecovery } from "@/lib/server/saas/product-blocks-contract";
 
