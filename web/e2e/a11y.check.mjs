@@ -197,7 +197,7 @@ async function main() {
     }));
     check("Agents: журнал трассировки доступен фокусу и имеет имя", tracesState.focused && tracesState.named && tracesState.tabIndex === 0, JSON.stringify(tracesState));
   } else {
-    check("Agents: журнал трассировки отсутствует в демо-данных (пропуск проверки скролла)", true);
+    console.log("  SKIP Agents: в демо-данных нет строк трассировки — клавиатурный скролл не проверен");
   }
 
   // ---------- mobile safe-area and core interaction sizing
