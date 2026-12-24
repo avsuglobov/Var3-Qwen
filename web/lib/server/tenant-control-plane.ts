@@ -274,6 +274,7 @@ export async function provisionTenantWorkspace(input: {
   actorUserId: string;
   tenantId: string;
   name: string;
+  onboardingRunId?: string;
 }): Promise<{ workspaceId: string; slug: string }> {
   const actorUserId = requiredText(input.actorUserId, "actorUserId");
   const tenantId = requiredText(input.tenantId, "tenantId");
@@ -300,6 +301,15 @@ export async function provisionTenantWorkspace(input: {
     if (!authority.rows.length) {
       throw new Error("Active Tenant Admin membership required for Workspace provisioning");
     }
+    if (input.onboardingRunId) {
+      const run = await client.query(
+        "SELECT status FROM saas_onboarding_runs WHERE tenant_id=$1 AND id=$2 FOR UPDATE",
+        [tenantId, input.onboardingRunId]
+      );
+      if (!run.rows.length || run.rows[0].status !== "provisioning") {
+        throw new Error("Onboarding run must be in provisioning state");
+      }
+    }
 
     await client.query(
       "INSERT INTO workspaces (id, name, slug, plan) VALUES ($1, $2, $3, 'free')",
@@ -315,6 +325,12 @@ export async function provisionTenantWorkspace(input: {
        VALUES ($1, $2, 'approved', now(), $3)`,
       [workspaceId, tenantId, actorUserId]
     );
+    if (input.onboardingRunId) {
+      await client.query(
+        "UPDATE saas_onboarding_runs SET status='active',configuration=configuration || jsonb_build_object('workspaceId',$3::text),started_at=COALESCE(started_at,now()),completed_at=now(),failure_code=NULL WHERE tenant_id=$1 AND id=$2",
+        [tenantId, input.onboardingRunId, workspaceId]
+      );
+    }
     await audit(
       client,
       actorUserId,
@@ -323,7 +339,7 @@ export async function provisionTenantWorkspace(input: {
       "workspace.provisioned",
       "workspace",
       workspaceId,
-      { name, slug, provisioning: "tenant_admin_self_service" }
+      { name, slug, provisioning: "tenant_admin_self_service", onboardingRunId: input.onboardingRunId ?? null }
     );
   });
 
