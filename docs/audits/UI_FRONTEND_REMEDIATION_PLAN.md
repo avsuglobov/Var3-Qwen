@@ -1,0 +1,115 @@
+# UI Frontend Remediation Plan — External Audit 2026-12-24
+
+**Target branch:** `UI-frontend`  
+**Base:** `main`  
+**Source:** `Var3-Qwen-MASTER-AUDIT-REPORT.md`, dated 2026-12-24  
+**Scope:** UI, UX, accessibility, and frontend integration only.  
+**Status:** Planning only. No implementation has been started.
+
+## Working rules
+
+- Keep all frontend work on `UI-frontend`; do not mix it with SaaS backend/architecture work.
+- Preserve existing API contracts and server-side authorization/security boundaries.
+- Do not modify the W-4 branch.
+- Do not merge this branch or change any PR state without explicit owner approval.
+- Backend-dependent UI must wait for the required API behavior/contracts to be available and merged into `main`.
+- Treat audit findings as items to reproduce and verify against the current branch before changing code.
+
+## Stage A — Immediate UI defects
+
+1. **UI-001 — WCAG 2.2 scrollable-region keyboard access**
+   - Reproduce the reported `scrollable-region-focusable` findings on `/agents` and `/analytics`.
+   - Add keyboard focusability and accessible naming only to the affected scroll containers.
+   - Verify keyboard scrolling and focus behavior; enable `wcag22aa` in the relevant a11y scan.
+2. **UI-002 — AI agent test-chat duplicate submission**
+   - Prevent duplicate sends while a request is pending.
+   - Expose pending state with `aria-busy` and a clear visual state.
+   - Verify a rapid double activation results in one request.
+3. **UI-003 — Workspace creation dialogs**
+   - Replace `window.prompt/alert` with an accessible Radix dialog and inline validation.
+   - Handle server `409` duplicate-name responses when the backend contract supports them.
+   - Do not implement server-side uniqueness in the frontend.
+4. **UI-004 — Message streams and form semantics**
+   - Add suitable log/live-region semantics to chat message streams without repeatedly announcing the entire history.
+   - Add `aria-invalid` / `aria-describedby` to AuthGate fields where validation errors are shown.
+   - Give the widget feedback textarea a persistent accessible label.
+5. Remove the misleading Trial badge and its UI-only 14-day claim. Do not display a Trial status or duration until a real server-backed lifecycle exists.
+
+**Stage A acceptance:** targeted regressions pass; keyboard and screen-reader behavior is checked; no duplicate AI request; no unsupported Trial claim remains.
+
+## Stage B — Mobile accessibility and visual UX
+
+1. Improve touch targets toward 44×44 px for coarse-pointer devices without unnecessarily enlarging desktop controls.
+2. Improve contrast of placeholders and secondary text in both themes; make primary actions visually clear.
+3. Improve mobile navigation and modal scrims.
+4. Add bottom safe spacing so content is not obscured by the fixed tab bar.
+5. Add a clear horizontal-scroll affordance to the CRM Kanban.
+6. Improve distinction between customer and AI messages and consistency of status badges.
+7. Recheck the dialogs and right-hand conversation panel at mobile/tablet sizes.
+
+**Stage B acceptance:** responsive screenshots at 390/768/1440, light/dark; contrast and touch-target checks; no horizontal overflow or content hidden behind fixed navigation.
+
+## Stage C — Workspace selection and after-login UX
+
+1. Replace the post-login wall of repeated errors with an explicit “Select a Workspace” empty state when the server confirms there is no active Workspace.
+2. Provide a clear next action based only on available server capabilities.
+3. Deduplicate repeated notifications for the same underlying failure.
+4. Distinguish missing active Workspace from genuine authorization, network, and server errors; never suppress all 403 responses or convert arbitrary failures into empty states.
+5. Integrate duplicate-name `409` handling only after the backend guarantees the corresponding contract.
+
+**Stage C acceptance:** clean-login flow has a clear Workspace-selection state; genuine errors remain visible and actionable; no false success or hidden authorization failures.
+
+## Stage D — Re-audit and acceptance
+
+1. Run the full responsive UI suite for desktop, tablet, and mobile, in light and dark themes.
+2. Run axe with WCAG 2.1 A/AA and WCAG 2.2 AA tags.
+3. Verify keyboard navigation, skip-link, visible focus, dialogs, focus traps, Escape behavior, and scrollable-region keyboard access.
+4. Check screen-reader semantics for forms, chat streams, and dynamic status updates.
+5. Re-run contrast, touch-target, and overflow diagnostics.
+6. Reconcile e2e selectors/assertions with the current UI and ensure scanner failures cannot be reported as a clean pass.
+7. Preserve screenshots, machine-readable reports, and a concise defect/acceptance register in the audit artifacts.
+
+**Stage D acceptance:** all critical UI findings are either fixed and verified or explicitly documented with a reproducible blocker; audit artifacts are retained; no WCAG certification claim is made unless formally supported.
+
+## CORE findings — recorded, explicitly OUT OF SCOPE for UI implementation
+
+The following external-audit findings are tracked for visibility only. They are not assigned to the UI role and must not be “fixed” through frontend work:
+
+- **CORE-001 (P0):** production-bundle AsyncLocalStorage module duplication causes cross-tenant data isolation failure.
+- **CORE-002:** Node.js 24 runtime compatibility / tenant-context propagation and missing upper version pin.
+- **CORE-003:** AI credit reserve/settle/release runtime is not connected to the AI gateway.
+- **CORE-004:** SMTP digest recipient selection can expose one tenant’s metrics to admins of another tenant.
+- **CORE-005:** RBAC/ABAC and own/team data isolation are not integrated into routes.
+- **CORE-006:** SSRF through user-configurable provider baseURL.
+- **CORE-007 (backend lifecycle):** Trial eligibility, expiry, read-only behavior, retention, and anti-retrial lifecycle do not exist; UI scope is limited to removing the misleading badge.
+- **CORE-008:** Telegram/Mail AI paths bypass the central AI gateway and related safeguards.
+- **CORE-009 (shared dependency):** backend does not provide a reliable active-Workspace selection/registration flow; UI handles only the truthful empty/error states described in Stage C.
+- **CORE-010:** RLS is not enabled on active main-schema tables.
+- **CORE-011:** spoofable X-Forwarded-For affects lockout/rate limiting.
+- **CORE-012:** login enumeration through mentions.
+- **CORE-013:** master-key rotation is absent.
+- **CORE-014:** audit logging coverage is incomplete.
+- **CORE-015:** payment webhook concurrency/idempotency race.
+- **CORE-016:** daily quota TOCTOU and missing circuit breaker.
+- **CORE-017:** expired AI reservations are not swept/released by production runtime.
+- **CORE-018:** incomplete escaping of untrusted prompt data.
+- **CORE-019:** production open-mode can be enabled by an environment flag.
+- **CORE-020:** background schedulers do not honor tenant suspension state.
+- **CORE-021:** Workspace provisioning is not atomic; duplicate-name behavior is incomplete.
+- **CORE-022:** W-4 SaaS layer is not integrated into application routes.
+- **CORE-023:** test infrastructure is not fully self-reproducible.
+- **CORE-024:** authentication/API-key/input-hardening issues (password hashing parameters, key expiry, error disclosure, body limits, setup token handling, mutable legacy audit).
+- **CORE-025:** AI metering categories, thresholds, STT/web-search and related commercial rules are incomplete.
+- **CORE-026:** widget conversation rate limiting/Origin checks and payment webhook workspace consistency need backend review.
+
+**Boundary:** CORE items remain unassigned to UI and are not implementation tasks in this branch. Any frontend integration depending on them is blocked until the responsible backend/security owners provide an approved, working contract.
+
+## Initial status
+
+- [ ] Stage A started
+- [ ] Stage B started
+- [ ] Stage C started
+- [ ] Stage D started
+- [x] External-audit findings transcribed into this frontend plan
+- [x] CORE findings explicitly listed as out of UI scope
+- [x] No application code changed
