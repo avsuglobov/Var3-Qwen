@@ -212,7 +212,7 @@ async function patchAiBlock(input: Record<string, unknown>): Promise<Response> {
 
 async function executeImport(input: Record<string, unknown>, c: ReturnType<typeof ctx>, d: Db): Promise<Response> {
   if(c.tenantRole!=="tenant_admin") throw new ApiError("forbidden","Only Tenant administrators may execute CRM imports");
-  const jobId=str(input.importJobId,"importJobId",64);
+  const jobId=uuid(input.importJobId,"importJobId");
   if(!Array.isArray(input.records)||input.records.length>2000) throw new ApiError("validation","Import records must be an array of at most 2000 rows");
   const records=input.records.map((value,index)=>{
     const row=obj(value);
@@ -527,7 +527,7 @@ async function postBlock(block: string, input: Record<string, unknown>): Promise
   if(block==="commercial" && input.action==="create_payment_attempt") {
     if(c.tenantRole!=="tenant_admin") throw new ApiError("forbidden","Only Tenant administrators may register payment attempts");
     const provider=str(input.provider,"provider",120), idempotencyKey=str(input.idempotencyKey,"idempotencyKey",200);
-    const subscriptionId=input.subscriptionId==null?null:str(input.subscriptionId,"subscriptionId",64);
+    const subscriptionId=input.subscriptionId==null?null:uuid(input.subscriptionId,"subscriptionId");
     const amount=input.amountMinor==null?null:Number(input.amountMinor);
     const currency=input.currency==null?null:str(input.currency,"currency",3).toUpperCase();
     if(amount!==null&&(!Number.isSafeInteger(amount)||amount<0)) throw new ApiError("validation","amountMinor must be a non-negative integer");
@@ -599,7 +599,7 @@ export async function PATCH(req: Request,{params}:{params:Promise<{block:string}
       const c=ctx(), d=db(), action=str(input.action,"action",40);
       if(c.tenantRole!=="tenant_admin") throw new ApiError("forbidden","Only Tenant administrators may manage commercial lifecycle state");
       if(action==="update_retry_state") {
-        const subscriptionId=str(input.subscriptionId,"subscriptionId",64);
+        const subscriptionId=uuid(input.subscriptionId,"subscriptionId");
         const next=str(input.status,"status",32);
         if(!["pending","retry_scheduled","grace_period","restricted","paid","cancelled"].includes(next)) throw new ApiError("validation","Invalid payment lifecycle status");
         
@@ -682,7 +682,7 @@ export async function PATCH(req: Request,{params}:{params:Promise<{block:string}
       return Response.json(saved);
     }
     if(action==="toggle_notification_subscription") {
-      const subscriptionId=str(input.subscriptionId,"subscriptionId",64);
+      const subscriptionId=uuid(input.subscriptionId,"subscriptionId");
       if(typeof input.enabled!=="boolean") throw new ApiError("validation","enabled must be boolean");
       const saved=await d.query("UPDATE saas_support_notification_subscriptions SET enabled=$4 WHERE tenant_id=$1 AND id=$2 AND ($3::boolean OR recipient_ref=$5) RETURNING id,channel,event_types,enabled,created_at",[c.tenantId,subscriptionId,c.tenantRole==="tenant_admin",input.enabled,c.userId]);
       if(!saved.rows[0]) throw new ApiError("not_found","Notification subscription not found");
