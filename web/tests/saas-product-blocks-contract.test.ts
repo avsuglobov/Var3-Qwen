@@ -15,6 +15,9 @@ describe("product blocks 11–14 contracts", () => {
     expect(validateAssistantDefinition({...base, modelMode:"auto", manualModel:{provider:"p",model:"m"}})).toContain("manual_model_not_allowed_in_auto_mode");
     expect(validateAssistantDefinition({...base, assistantLimits:{runs:-1}})).toContain("assistant_limit_invalid");
     expect(validateAssistantDefinition({...base, instruction:"x".repeat(12001)})).toContain("assistant_instruction_invalid");
+    expect(validateAssistantDefinition({...base, taskRules:[null] as never})).toContain("assistant_task_rule_invalid_or_duplicate");
+    expect(validateAssistantDefinition({...base, taskRules:[{task:"writing",quality:"ultra"}] as never})).toContain("assistant_task_quality_invalid");
+    expect(validateAssistantDefinition({...base, taskRules:"not-an-array" as never})).toContain("assistant_task_rules_invalid");
   });
 
   it("enforces tenant, user, assistant and source-state knowledge boundaries", () => {
