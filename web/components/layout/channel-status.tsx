@@ -81,7 +81,7 @@ export function ChannelStatusDot() {
       <button
         ref={triggerRef}
         type="button"
-        className="transition-ui flex size-9 items-center justify-center rounded-sm outline-offset-2 hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+        className="transition-ui flex size-9 max-lg:size-11 items-center justify-center rounded-sm outline-offset-2 hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
         // П.2.2 этапа 13: подсказка «Состояние каналов» при наведении (title) + aria-label
         title={ru.status.title}
         aria-label={ru.status.title}
