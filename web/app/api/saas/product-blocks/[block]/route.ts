@@ -1,9 +1,10 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { ApiError } from "@/lib/api/types";
 import { guardTenantApi } from "@/lib/server/auth";
 import { errorResponse, getServerStore, readJsonBody } from "@/lib/server/store";
-import { workspaceContext } from "@/lib/server/workspaces/context";
+import { runWithWorkspace, workspaceContext } from "@/lib/server/workspaces/context";
 import { provisionTenantWorkspace } from "@/lib/server/tenant-control-plane";
+import { leadSchema, type Lead } from "@/lib/schemas";
 import { canReadKnowledgeSource, canTransitionOnboarding, canTransitionPayment, canTransitionRefund, canTransitionTicket, escalationRecipients, validateAssistantDefinition, validateImportPlan, validateRefundRequest, validateSlaPolicy } from "@/lib/server/saas/product-blocks-contract";
 
 export const runtime = "nodejs";
@@ -201,6 +202,104 @@ async function patchAiBlock(input: Record<string, unknown>): Promise<Response> {
   throw new ApiError("validation","Unknown AI assistant action");
 }
 
+async function executeImport(input: Record<string, unknown>, c: ReturnType<typeof ctx>, d: Db): Promise<Response> {
+  if(c.tenantRole!=="tenant_admin") throw new ApiError("forbidden","Only Tenant administrators may execute CRM imports");
+  const jobId=str(input.importJobId,"importJobId",64);
+  if(!Array.isArray(input.records)||input.records.length>2000) throw new ApiError("validation","Import records must be an array of at most 2000 rows");
+  const records=input.records.map((value,index)=>{
+    const row=obj(value);
+    if(Object.values(row).some(v=>v!==null&&typeof v==="object")) throw new ApiError("validation",`Import row ${index+1} contains a non-scalar value`);
+    return row;
+  });
+  const digest=createHash("sha256").update(JSON.stringify(records)).digest("hex");
+  const job=await d.transaction(async tx=>{
+    const found=await tx.query("SELECT id,status,target_workspace_id,row_count,mapping,source_digest FROM saas_import_jobs WHERE tenant_id=$1 AND id=$2 FOR UPDATE",[c.tenantId,jobId]);
+    const row=found.rows[0];
+    if(!row) throw new ApiError("not_found","Import job not found");
+    if(row.status==="completed") return {...row,replayed:true};
+    if(row.status==="running") throw new ApiError("conflict","Import job is already running");
+    if(!["pending","validating","ready","failed"].includes(String(row.status))) throw new ApiError("conflict","Import job cannot be executed from its current state");
+    if(Number(row.row_count)!==records.length||String(row.source_digest)!==digest) throw new ApiError("conflict","Import row count or SHA-256 digest does not match the registered source");
+    const mappings=Array.isArray(row.mapping)?row.mapping as Array<{sourceField:string;targetField:string;required:boolean}>:[];
+    const supported=new Set(["name","channel","stageId","funnelId","agentId","value","lastActivity","note","email","phone","telegramChatId","telegramUsername"]);
+    if(mappings.some(mapping=>!supported.has(String(mapping.targetField).replace(/^leads\./,"")))) throw new ApiError("validation","Import mapping contains an unsupported CRM field");
+    for(const required of ["name","channel","stageId","funnelId","agentId"]) {
+      if(!mappings.some(mapping=>String(mapping.targetField).replace(/^leads\./,"")===required&&mapping.required)) throw new ApiError("validation",`Import mapping must include required field ${required}`);
+    }
+    const from=String(row.status) as Parameters<typeof canTransitionImport>[0];
+    if(from==="pending"||from==="failed") {
+      if(!canTransitionImport(from,"validating")) throw new ApiError("conflict","Import cannot enter validation");
+      await tx.query("UPDATE saas_import_jobs SET status='validating' WHERE tenant_id=$1 AND id=$2",[c.tenantId,jobId]);
+    }
+    const validationFrom=(from==="pending"||from==="failed")?"validating":from;
+    if(validationFrom==="validating") {
+      if(!canTransitionImport("validating","ready")) throw new ApiError("conflict","Import cannot become ready");
+      await tx.query("UPDATE saas_import_jobs SET status='ready' WHERE tenant_id=$1 AND id=$2",[c.tenantId,jobId]);
+    }
+    if(!canTransitionImport("ready","running")) throw new ApiError("conflict","Import cannot start");
+    await tx.query("UPDATE saas_import_jobs SET status='running' WHERE tenant_id=$1 AND id=$2",[c.tenantId,jobId]);
+    return {...row,mapping:mappings,status:"running",replayed:false};
+  });
+  if(job.replayed) return Response.json({importJobId:jobId,status:"completed",idempotentReplay:true});
+  const targetWorkspaceId=String(job.target_workspace_id);
+  const approved=await d.query("SELECT 1 FROM saas_tenant_workspaces tw INNER JOIN saas_tenants t ON t.id=tw.tenant_id WHERE tw.tenant_id=$1 AND tw.workspace_id=$2 AND tw.mapping_state='approved' AND t.status='active'",[c.tenantId,targetWorkspaceId]);
+  if(!approved.rows[0]) {
+    await d.query("UPDATE saas_import_jobs SET status='failed',validation_report=$3::jsonb WHERE tenant_id=$1 AND id=$2",[c.tenantId,jobId,j({errors:["target_workspace_not_approved"]})]);
+    throw new ApiError("conflict","Import target Workspace is not approved and active");
+  }
+  const mappings=job.mapping as Array<{sourceField:string;targetField:string;required:boolean}>;
+  try {
+    const result=await runWithWorkspace(targetWorkspaceId,async()=>{
+      const store=getServerStore().api;
+      const [existing,stages,funnels,agents]=await Promise.all([store.leads.list(),store.reference.stages(),store.reference.funnels(),store.agents.list()]);
+      const existingIds=new Set(existing.map(item=>item.id));
+      const stageIds=new Set(stages.map(item=>item.id));
+      const funnelIds=new Set(funnels.map(item=>item.id));
+      const agentIds=new Set(agents.map(item=>item.id));
+      const accepted:Lead[]=[];
+      const errors:Array<{row:number;code:string}>=[];
+      for(let index=0;index<records.length;index++){
+        const source=records[index]!;
+        const mapped:Record<string,unknown>={};
+        let missing=false;
+        for(const mapping of mappings){
+          const field=String(mapping.targetField).replace(/^leads\./,"");
+          const value=source[mapping.sourceField];
+          if(value==null||value===""){if(mapping.required){missing=true;break;}continue;}
+          mapped[field]=value;
+        }
+        if(missing){errors.push({row:index+1,code:"required_field_missing"});continue;}
+        const name=typeof mapped.name==="string"?mapped.name.trim():"";
+        const channel=typeof mapped.channel==="string"?mapped.channel.trim():"";
+        const stageId=typeof mapped.stageId==="string"?mapped.stageId.trim():"";
+        const funnelId=typeof mapped.funnelId==="string"?mapped.funnelId.trim():"";
+        const agentId=typeof mapped.agentId==="string"?mapped.agentId.trim():"";
+        if(!name||!channel||!stageIds.has(stageId)||!funnelIds.has(funnelId)||!agentIds.has(agentId)){
+          errors.push({row:index+1,code:"crm_reference_or_name_invalid"});continue;
+        }
+        if(mapped.value!==undefined){
+          const numeric=typeof mapped.value==="number"?mapped.value:Number(mapped.value);
+          if(!Number.isFinite(numeric)){errors.push({row:index+1,code:"lead_value_invalid"});continue;}
+          mapped.value=numeric;
+        }
+        const id="imp-"+createHash("sha256").update(`${jobId}:${index}`).digest("hex").slice(0,32);
+        if(existingIds.has(id)) continue;
+        const parsed=leadSchema.safeParse({id,name,channel,stageId,funnelId,agentId,events:[],...mapped});
+        if(!parsed.success){errors.push({row:index+1,code:"lead_schema_invalid"});continue;}
+        accepted.push(parsed.data);
+      }
+      if(accepted.length) await store.leads.createMany(accepted);
+      return {acceptedCount:records.length-errors.length,rejectedCount:errors.length,errors,createdCount:accepted.length};
+    },{userId:c.userId,role:"admin",tenantId:c.tenantId,tenantRole:c.tenantRole});
+    const report={recordsDigest:digest,errors:result.errors.slice(0,200),createdCount:result.createdCount,replayedRows:result.acceptedCount-result.createdCount};
+    const saved=await d.query("UPDATE saas_import_jobs SET status='completed',accepted_count=$3,rejected_count=$4,validation_report=$5::jsonb WHERE tenant_id=$1 AND id=$2 RETURNING id,status,accepted_count,rejected_count,validation_report",[c.tenantId,jobId,result.acceptedCount,result.rejectedCount,j(report)]);
+    return Response.json({...saved.rows[0],executionEnabled:true,sourceDigest:digest});
+  } catch(error) {
+    await d.query("UPDATE saas_import_jobs SET status='failed',validation_report=$3::jsonb WHERE tenant_id=$1 AND id=$2 AND status='running'",[c.tenantId,jobId,j({error:error instanceof Error?error.message.slice(0,300):"import_failed",recordsDigest:digest})]);
+    throw error;
+  }
+}
+
 async function postBlock(block: string, input: Record<string, unknown>): Promise<Response> {
   const c=ctx(), d=db();
   if (block === "ai") {
@@ -301,6 +400,7 @@ async function postBlock(block: string, input: Record<string, unknown>): Promise
     });
     return Response.json({id,status:"open"},{status:201});
   }
+  if(block==="onboarding" && input.action==="execute_import") return await executeImport(input,c,d);
   if (block === "onboarding") {
     if(input.action==="provision_workspace") {
       if(c.tenantRole!=="tenant_admin") throw new ApiError("forbidden","Only Tenant administrators may provision a Workspace");
