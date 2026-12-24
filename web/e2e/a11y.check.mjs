@@ -277,6 +277,7 @@ async function main() {
   check("статусы каналов: панель имеет имя, каждый статус сопровождается текстом",
     channelState.namedDialog && channelState.rows.length === 4 && channelState.rows.every(Boolean), JSON.stringify(channelState));
   await page.keyboard.press("Escape");
+  await page.waitForTimeout(50);
   const channelsRestored = await channelsTrigger.evaluate((el) => document.activeElement === el);
   check("статусы каналов: Escape закрывает панель и возвращает фокус", channelsRestored);
 
