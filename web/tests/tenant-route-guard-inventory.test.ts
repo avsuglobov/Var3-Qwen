@@ -109,7 +109,7 @@ describe("W-3.1 API route guard inventory", () => {
       ].some((pattern) => pattern.test(source));
       return !recognized;
     });
-    expect(files).toHaveLength(122);
+    expect(files).toHaveLength(123);
     expect(unclassified.map((file) => path.relative(apiRoot, file).split(path.sep).join("/"))).toEqual([]);
   });
 
