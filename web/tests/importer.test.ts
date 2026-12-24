@@ -129,7 +129,7 @@ describe("автоподбор колонок", () => {
 describe("server CSV import boundary", () => {
   it("maps CSV headers to scalar source records and hashes the original bytes", async () => {
     const { parseServerCsv } = await import("@/lib/importer/server-csv");
-    const bytes = Buffer.from("\uFEFFИмя;Телефон\\r\\nИван;+7 900\\r\\nАнна;+7 901\\r\\n", "utf8");
+    const bytes = Buffer.from("\uFEFFИмя;Телефон\r\nИван;+7 900\r\nАнна;+7 901\r\n", "utf8");
     const result = parseServerCsv(bytes);
     expect(result.records).toEqual([
       { "Имя": "Иван", "Телефон": "+7 900" },
@@ -140,8 +140,8 @@ describe("server CSV import boundary", () => {
   it("rejects oversized, duplicate-header, and too-wide CSV inputs", async () => {
     const { parseServerCsv } = await import("@/lib/importer/server-csv");
     expect(() => parseServerCsv(Buffer.alloc(5 * 1024 * 1024 + 1))).toThrow(/5 МБ/);
-    expect(() => parseServerCsv(Buffer.from("Имя;имя\\nA;B"))).toThrow(/уникальными/);
-    const wide = Array.from({ length: 31 }, (_, i) => `h${i}`).join(";") + "\\n" + Array(31).fill("x").join(";");
+    expect(() => parseServerCsv(Buffer.from("Имя;имя\nA;B"))).toThrow(/уникальными/);
+    const wide = Array.from({ length: 31 }, (_, i) => `h${i}`).join(";") + "\n" + Array(31).fill("x").join(";");
     expect(() => parseServerCsv(Buffer.from(wide))).toThrow(/колонок/);
   });
 });
