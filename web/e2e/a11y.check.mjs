@@ -9,7 +9,7 @@ const require = createRequire(import.meta.url);
 const AXE = require.resolve("axe-core/axe.min.js");
 
 const ROUTES = ["overview", "agents", "agents/ag-rop", "dialogs", "crm?lead=LD-1042", "crm", "leads", "docs", "calendar", "tasks", "storage", "team", "supply", "training", "analytics", "integrations", "settings", "help"];
-const AXE_TAGS = { runOnly: { type: "tag", values: ["wcag2a", "wcag21a", "wcag2aa", "wcag21aa"] } };
+const AXE_TAGS = { runOnly: { type: "tag", values: ["wcag2a", "wcag21a", "wcag2aa", "wcag21aa", "wcag22aa"] } };
 
 const { check, done } = reporter();
 let server = null;
@@ -98,14 +98,14 @@ async function main() {
       tabContained = tabContained && await dialog.evaluate((el) => el.contains(document.activeElement));
     }
     check(`dialog «${title}»: Tab и Shift+Tab удерживают фокус внутри`, tabContained);
-    await page.keyboard.press("Escape");
-    await dialog.waitFor({ state: "hidden" });
-    const restored = await trigger.evaluate((el) => document.activeElement === el);
-    check(`dialog «${title}»: Escape закрывает окно и возвращает фокус на триггер`, restored);
     const overlayViolations = await axeScan();
     const unexpected = overlayViolations.filter((v) => !["landmark-one-main", "page-has-heading-one"].includes(v.id));
     check(`dialog «${title}»: нет дополнительных axe-нарушений в overlay-контексте`, unexpected.length === 0,
       unexpected.map((v) => v.id + "×" + v.n).join(", "));
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+    const restored = await trigger.evaluate((el) => document.activeElement === el);
+    check(`dialog «${title}»: Escape закрывает окно и возвращает фокус на триггер`, restored);
   };
 
   await verifyCreateDialog("crm", "crm-new-lead-btn", "Создать лид");
