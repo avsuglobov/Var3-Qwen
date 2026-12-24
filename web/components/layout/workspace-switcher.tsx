@@ -2,6 +2,15 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogBody,
+  DialogCancel,
+  DialogContent,
+  DialogFooter,
+  DialogHeader
+} from "@/components/ui/dialog";
 
 /**
  * Переключатель workspace (Промпт 1.1 — Этап 1, Шаг 1/3): селектор в нижнем блоке сайдбара.
@@ -21,6 +30,9 @@ export function WorkspaceSwitcher({ collapsed = false }: { collapsed?: boolean }
   const [active, setActive] = useState<string>("");
   const [busy, setBusy] = useState(false);
   const [canCreate, setCanCreate] = useState(false);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [createName, setCreateName] = useState("");
+  const [createError, setCreateError] = useState<string | null>(null);
 
   const load = useCallback(async (): Promise<void> => {
     try {
@@ -58,21 +70,29 @@ export function WorkspaceSwitcher({ collapsed = false }: { collapsed?: boolean }
   };
 
   const create = async (): Promise<void> => {
-    const name = window.prompt("Название новой компании (workspace)");
-    if (!name || !name.trim()) return;
+    const name = createName.trim();
+    if (!name) {
+      setCreateError("Введите название компании.");
+      return;
+    }
     setBusy(true);
+    setCreateError(null);
     try {
       const res = await fetch("/api/workspaces", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ name: name.trim() })
+        body: JSON.stringify({ name })
       });
-      if (res.ok) {
-        await load();
-      } else {
+      if (!res.ok) {
         const data = (await res.json().catch(() => null)) as { message?: string } | null;
-        window.alert(data?.message ?? "Не удалось создать workspace");
+        setCreateError(data?.message ?? "Не удалось создать workspace.");
+        return;
       }
+      setCreateOpen(false);
+      setCreateName("");
+      await load();
+    } catch {
+      setCreateError("Не удалось связаться с сервером. Проверьте подключение и повторите попытку.");
     } finally {
       setBusy(false);
     }
@@ -115,13 +135,48 @@ export function WorkspaceSwitcher({ collapsed = false }: { collapsed?: boolean }
         <button
           type="button"
           className="mt-1.5 inline-flex h-7 items-center text-[12px] text-primary hover:underline disabled:opacity-50"
-          onClick={() => void create()}
+          onClick={() => { setCreateError(null); setCreateName(""); setCreateOpen(true); }}
           disabled={busy}
           data-testid="nav-workspaces-create"
         >
           + Создать компанию
         </button>
       ) : null}
+      <Dialog open={createOpen} onOpenChange={(open) => { if (!busy) setCreateOpen(open); }}>
+        <DialogContent>
+          <DialogHeader
+            title="Создать компанию"
+            description="Новая компания будет создана для вашей учётной записи."
+          />
+          <DialogBody>
+            <label htmlFor="workspace-create-name" className="grid gap-1.5 text-sm font-medium">
+              Название компании
+              <input
+                id="workspace-create-name"
+                autoFocus
+                value={createName}
+                onChange={(e) => { setCreateName(e.target.value); setCreateError(null); }}
+                maxLength={120}
+                className="h-10 w-full rounded-sm border border-input bg-card px-3 text-sm focus-visible:outline-2 focus-visible:outline-ring"
+                aria-invalid={Boolean(createError)}
+                aria-describedby={createError ? "workspace-create-error" : undefined}
+                data-testid="workspace-create-name"
+              />
+            </label>
+            {createError ? (
+              <p id="workspace-create-error" className="mt-2 text-sm text-critical-text" role="alert">
+                {createError}
+              </p>
+            ) : null}
+          </DialogBody>
+          <DialogFooter>
+            <DialogCancel>Отмена</DialogCancel>
+            <Button type="button" onClick={() => void create()} disabled={busy}>
+              {busy ? "Создаём…" : "Создать"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

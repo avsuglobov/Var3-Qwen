@@ -4,7 +4,7 @@
 **Base:** `main`  
 **Source:** `Var3-Qwen-MASTER-AUDIT-REPORT.md`, dated 2026-12-24  
 **Scope:** UI, UX, accessibility, and frontend integration only.  
-**Status:** Planning only. No implementation has been started.
+**Status:** Implementation in progress; see execution log below.
 
 ## Working rules
 
@@ -106,10 +106,19 @@ The following external-audit findings are tracked for visibility only. They are 
 
 ## Initial status
 
-- [ ] Stage A started
-- [ ] Stage B started
-- [ ] Stage C started
-- [ ] Stage D started
+- [x] Stage A started
+- [x] Stage B started
+- [x] Stage C started
+- [x] Stage D started
 - [x] External-audit findings transcribed into this frontend plan
 - [x] CORE findings explicitly listed as out of UI scope
 - [x] No application code changed
+
+
+## Execution log — 2026-12-24
+
+- **Stage A (partial):** added keyboard focus and accessible region names to the three audited horizontal-scroll areas (four conditional DOM instances) on AI traces and Analytics; added a synchronous in-flight guard, disabled submit state, and `aria-busy` to the AI employee test chat; replaced the Workspace creation prompt/alert with an accessible Radix dialog and inline validation/server error feedback; removed the unbacked Trial duration/status badge from the sidebar.
+- **Stage B (partial):** the scroll-region keyboard affordance is included in the changes above. Existing shell already provides bottom content padding and mobile navigation; remaining touch-target, contrast, scrim, Kanban affordance, and visual differentiation checks still require implementation and responsive verification.
+- **Stage C (blocked pending backend contract):** no explicit server response was verified that distinguishes “no active Workspace” from authorization or other failures. No empty-state substitution or 403 suppression was introduced. Workspace create dialog now displays server-provided errors without assuming a 409 contract.
+- **Stage D (not yet executed):** repository workflow supports manual `workflow_dispatch` for full audit and PR-triggered p1. The available GitHub connection in this session exposes read operations and repository writes, but no workflow-dispatch action; no audit run is claimed. Full UI tests and screenshots remain pending.
+- **Scope:** no backend/API/DB/CORE files changed; no W-4 changes; no PR created or merged.

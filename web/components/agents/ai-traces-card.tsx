@@ -52,7 +52,7 @@ export function AiTracesCard() {
         {traces.length === 0 ? (
           <p className="text-[12.5px] text-muted-foreground" data-testid="ai-traces-empty">Вызовов пока не было — записи появятся после первых ответов ИИ.</p>
         ) : (
-          <div className="overflow-x-auto" data-testid="ai-traces-list">
+          <div tabIndex={0} role="region" aria-label="Журнал трассировки: таблица вызовов ИИ" className="overflow-x-auto" data-testid="ai-traces-list">
             <table className="w-full min-w-[640px] text-left text-[12.5px]">
               <thead>
                 <tr className="border-b border-border text-left">

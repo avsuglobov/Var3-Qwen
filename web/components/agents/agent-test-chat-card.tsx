@@ -28,6 +28,8 @@ const GREETING = "Готов к проверке. Напишите реплик�
 export function AgentTestChatCard({ agentId }: { agentId: string }) {
   const [messages, setMessages] = useState<ChatMessage[]>([{ from: "agent", text: GREETING }]);
   const [input, setInput] = useState("");
+  const [isSending, setIsSending] = useState(false);
+  const sendingRef = useRef(false);
   const [aiStatus, setAiStatus] = useState<AiStatus | null>(null);
   const listRef = useRef<HTMLUListElement>(null);
   /** Индекс сообщения сотрудника, на котором открыт обучающий цикл (null — закрыт). */
@@ -50,7 +52,9 @@ export function AgentTestChatCard({ agentId }: { agentId: string }) {
 
   const send = () => {
     const text = input.trim();
-    if (!text) return;
+    if (!text || sendingRef.current) return;
+    sendingRef.current = true;
+    setIsSending(true);
     setInput("");
     setTeachFor(null);
     setTeachFeedback(null);
@@ -72,6 +76,10 @@ export function AgentTestChatCard({ agentId }: { agentId: string }) {
           if (copy[last]?.from === "agent") copy[last] = { ...copy[last], text: e.message };
           return copy;
         });
+      })
+      .finally(() => {
+        sendingRef.current = false;
+        setIsSending(false);
       });
   };
 
@@ -121,7 +129,7 @@ export function AgentTestChatCard({ agentId }: { agentId: string }) {
           Ответы ИИ — в разработке: подключите LLM-провайдера (Настройки → API).
         </p>
       )}
-      <ul ref={listRef} className="flex max-h-72 min-w-0 flex-col gap-2 overflow-y-auto rounded-card border border-border p-3" data-testid="agent-test-chat" aria-label="Тест-чат с сотрудником">
+      <ul ref={listRef} className="flex max-h-72 min-w-0 flex-col gap-2 overflow-y-auto rounded-card border border-border p-3" data-testid="agent-test-chat" aria-label="Тест-чат с сотрудником" aria-busy={isSending}>
         {messages.map((m, i) => (
           <li
             key={i}
@@ -203,9 +211,9 @@ export function AgentTestChatCard({ agentId }: { agentId: string }) {
           data-testid="test-input"
           className="h-9 min-w-0 flex-1 rounded-sm border border-input bg-card px-3 text-sm focus-visible:outline-2 focus-visible:outline-ring"
         />
-        <Button type="submit" variant="default" size="sm">
+        <Button type="submit" variant="default" size="sm" disabled={isSending || !input.trim()} aria-busy={isSending}>
           <Send aria-hidden />
-          Отправить
+          {isSending ? "Отправляем…" : "Отправить"}
         </Button>
       </form>
     </div>

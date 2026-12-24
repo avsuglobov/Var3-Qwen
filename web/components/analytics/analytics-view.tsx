@@ -148,11 +148,11 @@ export function AnalyticsView() {
               <span className="text-xs text-muted-foreground" data-testid="analytics-review-count">{review.length}</span>
             </div>
             {review.length === 0 ? (
-              <div className="min-w-0 overflow-x-auto">
+              <div tabIndex={0} role="region" aria-label="Разбор диалогов: горизонтальная таблица" className="min-w-0 overflow-x-auto">
                 <p className="py-6 text-center text-sm text-muted-foreground">Пока пусто. Разбор появится после первых обращений клиентов по каналам.</p>
               </div>
             ) : (
-            <div className="min-w-0 overflow-x-auto">
+            <div tabIndex={0} role="region" aria-label="Разбор диалогов: горизонтальная таблица" className="min-w-0 overflow-x-auto">
               <table className="w-full min-w-[460px] text-left text-sm" data-testid="analytics-review">
                 <thead>
                   <tr className="border-b border-border text-[13px] text-muted-foreground">
@@ -203,7 +203,7 @@ export function AnalyticsView() {
           <CardContent>
             <h2 className="section-label mb-3">Вопрос руководителю</h2>
             <div className="flex flex-col overflow-hidden rounded-sm border border-border">
-              <div ref={listRef} className="flex h-64 flex-col gap-2.5 overflow-y-auto p-3" data-testid="rop-chat" aria-live="polite">
+              <div ref={listRef} role="log" aria-live="polite" aria-relevant="additions text" aria-atomic="false" className="flex h-64 flex-col gap-2.5 overflow-y-auto p-3" data-testid="rop-chat">
                 {messages.map((m, i) => (
                   <div
                     key={i}
@@ -321,7 +321,7 @@ function SalesSection({ leads, convs, agents }: { leads: ReturnType<typeof useLe
       <Card soft>
         <CardContent>
           <h2 className="section-label mb-3">Активность менеджеров</h2>
-          <div className="min-w-0 overflow-x-auto">
+          <div tabIndex={0} role="region" aria-label="Активность менеджеров: горизонтальная таблица" className="min-w-0 overflow-x-auto">
             <table className="w-full min-w-[420px] text-left text-sm" data-testid="sales-activity">
               <thead>
                 <tr className="border-b border-border text-[13px] text-muted-foreground">
@@ -403,7 +403,7 @@ function CsatSection({ stats, isLoading, error, onRetry }: {
               </div>
             </div>
             {stats && stats.groups.length > 0 ? (
-              <div className="mt-4 min-w-0 overflow-x-auto border-t border-border pt-3">
+              <div tabIndex={0} role="region" aria-label="Оценки CSAT по сотрудникам: горизонтальная таблица" className="mt-4 min-w-0 overflow-x-auto border-t border-border pt-3">
                 <table className="w-full min-w-[420px] text-left text-sm" data-testid="csat-groups">
                   <thead>
                     <tr className="border-b border-border text-[13px] text-muted-foreground">
