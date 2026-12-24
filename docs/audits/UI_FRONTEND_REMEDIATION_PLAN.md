@@ -112,12 +112,12 @@ The following external-audit findings are tracked for visibility only. They are 
 - [x] Stage D started
 - [x] External-audit findings transcribed into this frontend plan
 - [x] CORE findings explicitly listed as out of UI scope
-- [x] No application code changed
+- [x] UI application changes committed on `UI-frontend`
 
 
 ## Execution log — 2026-12-24
 
-- **Stage A (partial):** added keyboard focus and accessible region names to the three audited horizontal-scroll areas (four conditional DOM instances) on AI traces and Analytics; added a synchronous in-flight guard, disabled submit state, and `aria-busy` to the AI employee test chat; replaced the Workspace creation prompt/alert with an accessible Radix dialog and inline validation/server error feedback; removed the unbacked Trial duration/status badge from the sidebar.
+- **Stage A (partial):** added keyboard focus and accessible region names to the four audited horizontal-scroll regions across AI Traces and Analytics (the Analytics review table has two mutually exclusive markup branches); added a synchronous in-flight guard, disabled submit state, and `aria-busy` to the AI employee test chat; replaced the Workspace creation prompt/alert with an accessible Radix dialog and inline validation/server error feedback; removed the unbacked Trial duration/status badge from the sidebar.
 - **Stage B (partial):** the scroll-region keyboard affordance is included in the changes above. Existing shell already provides bottom content padding and mobile navigation; remaining touch-target, contrast, scrim, Kanban affordance, and visual differentiation checks still require implementation and responsive verification.
 - **Stage C (blocked pending backend contract):** no explicit server response was verified that distinguishes “no active Workspace” from authorization or other failures. No empty-state substitution or 403 suppression was introduced. Workspace create dialog now displays server-provided errors without assuming a 409 contract.
 - **Stage D (not yet executed):** repository workflow supports manual `workflow_dispatch` for full audit and PR-triggered p1. The available GitHub connection in this session exposes read operations and repository writes, but no workflow-dispatch action; no audit run is claimed. Full UI tests and screenshots remain pending.
