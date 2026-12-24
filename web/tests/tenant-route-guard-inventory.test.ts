@@ -109,8 +109,17 @@ describe("W-3.1 API route guard inventory", () => {
       ].some((pattern) => pattern.test(source));
       return !recognized;
     });
-    expect(files).toHaveLength(123);
+    expect(files).toHaveLength(125);
     expect(unclassified.map((file) => path.relative(apiRoot, file).split(path.sep).join("/"))).toEqual([]);
+  });
+
+  it("requires strict Platform Operator grants for incident authoring and updates", () => {
+    const create = sourceOf(path.join(apiRoot, "platform/support/incidents/route.ts"));
+    const update = sourceOf(path.join(apiRoot, "platform/support/incidents/[incidentId]/route.ts"));
+    expect(create).toContain("guardStrictPlatformOperatorApi(req)");
+    expect(update).toContain("guardStrictPlatformOperatorApi(req)");
+    expect(create).toContain("sessionContextOf(req)");
+    expect(update).toContain("sessionContextOf(req)");
   });
 
   it("checks the authorization boundary inside every exported HTTP method", () => {
