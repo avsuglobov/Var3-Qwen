@@ -181,6 +181,42 @@ export function canTransitionImport(from: ImportStatus, to: ImportStatus): boole
   return transitions[from].includes(to);
 }
 
+export type ImportRowOutcomeStatus = "processing" | "created" | "replayed" | "rejected" | "failed";
+export type ImportRowRecoveryAction =
+  | "retry"
+  | "already_created"
+  | "already_replayed"
+  | "already_rejected"
+  | "reconcile_created"
+  | "conflict";
+
+/** Decide recovery from durable row provenance; a matching lead ID alone is never ownership proof. */
+export function resolveImportRowRecovery(input: {
+  storedStatus: ImportRowOutcomeStatus;
+  storedSourceRowDigest: string;
+  incomingSourceRowDigest: string;
+  leadExists: boolean;
+  reservedLeadIdMatches: boolean;
+}): ImportRowRecoveryAction {
+  if (!/^[a-f0-9]{64}$/.test(input.incomingSourceRowDigest) ||
+      input.storedSourceRowDigest !== input.incomingSourceRowDigest) return "conflict";
+  if (input.storedStatus === "created") return "already_created";
+  if (input.storedStatus === "replayed") return "already_replayed";
+  if (input.storedStatus === "rejected") return "already_rejected";
+  if (input.leadExists) return input.reservedLeadIdMatches ? "reconcile_created" : "conflict";
+  return "retry";
+}
+
+/** Terminal row outcomes are immutable; only failed/processing rows can resume processing. */
+export function canTransitionImportRow(from: ImportRowOutcomeStatus, to: ImportRowOutcomeStatus): boolean {
+  const transitions: Record<ImportRowOutcomeStatus, readonly ImportRowOutcomeStatus[]> = {
+    processing: ["created", "replayed", "rejected", "failed"],
+    created: [], replayed: [], rejected: [],
+    failed: ["processing"]
+  };
+  return transitions[from].includes(to);
+}
+
 export interface LegalDocumentVersion {
   id: string; kind: CommercialDocumentKind; version: number; contentSha256: string;
   effectiveAt: string; published: boolean;
