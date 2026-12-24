@@ -80,7 +80,7 @@ async function getBlock(block: string): Promise<Response> {
     const updates=visibleIncidentIds.length
       ? await d.query("SELECT incident_id,status,message,created_by,created_at FROM saas_support_incident_updates WHERE incident_id=ANY($1::uuid[]) ORDER BY created_at DESC LIMIT 500",[visibleIncidentIds])
       : {rows:[]};
-    const ticketIds=tickets.map(ticket=>String(ticket.id));
+    const ticketIds=q.rows.map(ticket=>String(ticket.id));
     const ticketEvents=ticketIds.length
       ? await d.query("SELECT ticket_id,actor_user_id,event_type,payload,created_at FROM saas_support_ticket_events WHERE tenant_id=$1 AND ticket_id=ANY($2::uuid[]) ORDER BY created_at DESC LIMIT 1000",[c.tenantId,ticketIds])
       : {rows:[]};
@@ -220,11 +220,14 @@ async function executeImport(input: Record<string, unknown>, c: ReturnType<typeo
     return row;
   });
   const digest=createHash("sha256").update(JSON.stringify(records)).digest("hex");
-  const job=await d.transaction(async tx=>{
+  const job=await d.transaction(async tx:{
+    // Keep the replay branch discriminated so completed jobs do not expose fields
+    // that are only available for an import that is about to execute.
+    }):
     const found=await tx.query("SELECT id,status,target_workspace_id,row_count,mapping,source_digest FROM saas_import_jobs WHERE tenant_id=$1 AND id=$2 FOR UPDATE",[c.tenantId,jobId]);
     const row=found.rows[0];
     if(!row) throw new ApiError("not_found","Import job not found");
-    if(row.status==="completed") return {...row,replayed:true};
+    if(row.status==="completed") return {replayed:true as const};
     if(row.status==="running") throw new ApiError("conflict","Import job is already running");
     if(!["pending","validating","ready","failed"].includes(String(row.status))) throw new ApiError("conflict","Import job cannot be executed from its current state");
     if(Number(row.row_count)!==records.length||String(row.source_digest)!==digest) throw new ApiError("conflict","Import row count or SHA-256 digest does not match the registered source");
@@ -246,9 +249,9 @@ async function executeImport(input: Record<string, unknown>, c: ReturnType<typeo
     }
     if(!canTransitionImport("ready","running")) throw new ApiError("conflict","Import cannot start");
     await tx.query("UPDATE saas_import_jobs SET status='running' WHERE tenant_id=$1 AND id=$2",[c.tenantId,jobId]);
-    return {...row,mapping:mappings,status:"running",replayed:false};
+    return {target_workspace_id:row.target_workspace_id,mapping:mappings,replayed:false as const};
   });
-  if(job.replayed) return Response.json({importJobId:jobId,status:"completed",idempotentReplay:true});
+  if(job.replayed === true) return Response.json({importJobId:jobId,status:"completed",idempotentReplay:true});
   const targetWorkspaceId=String(job.target_workspace_id);
   const approved=await d.query("SELECT 1 FROM saas_tenant_workspaces tw INNER JOIN saas_tenants t ON t.id=tw.tenant_id WHERE tw.tenant_id=$1 AND tw.workspace_id=$2 AND tw.mapping_state='approved' AND t.status='active'",[c.tenantId,targetWorkspaceId]);
   if(!approved.rows[0]) {
