@@ -160,3 +160,15 @@ The following external-audit findings are tracked for visibility only. They are 
 - P5 remains blocked by the backend/test fixture: invoice creation/listing receives 403 because no active Workspace is selected; TOTP secret is unavailable. No frontend suppression of 403 or fake payment result is permitted.
 - Follow-up contrast correction: changed only error/status text color utilities from `text-destructive` to `text-critical-text` in STT, CRM, Avito, VK, Mail, and Telegram settings cards/tabs. Destructive buttons, borders, and backgrounds were not changed. This targets the remaining error text contrast issue; a fresh axe run is required to verify the four previous snapshots are clean.
 - No backend/API/DB/CORE/W-4 files changed. No PR created or merged.
+
+
+### Context review of the 12 landmark/heading snapshots
+
+The 12 snapshots are exactly six modal validation/menu states in both light and dark themes: CRM lead creation, document creation, training creation, task creation, the shell “Create” dropdown, and the profile menu. The state manifest marks each as `modal: true`; axe reports `html` as the failing sample while the snapshot metadata still records `h1: 1`. The active focus order is inside the open dialog/menu. This is consistent with the background document being isolated from the accessibility tree while a modal surface is open, not with a missing page-level `main` or `h1` in the underlying route. Do not add dummy landmarks/headings or weaken dialog semantics. Keep these 12 findings documented as modal-context scanner false positives pending a dedicated axe scan that excludes background page-level rules while preserving dialog/menu checks and a manual screen-reader/focus check.
+
+### Pre-rerun readiness
+
+- Error-text contrast utilities have been updated in the six integration/settings components listed above; no destructive control, border, or background styling was changed.
+- The 12 landmark/heading results have been reconciled against the machine-readable state manifests and classified as modal-context false positives; no unsafe ARIA workaround was applied.
+- Responsive coverage from Run #51527916934 is 130 snapshots at 390 px, plus 16 each at 360 px and 430 px. The scanner recorded zero small-target and zero overflow findings across the run. The two extra viewport sizes remain targeted key-screen coverage.
+- Stage D is ready for a fresh full workflow run on the new HEAD. This session does not expose a GitHub workflow-dispatch action, so the owner must start Actions → UI-аудит → branch `UI-frontend` → mode `full`. The fresh run must confirm that `color-contrast` is cleared and retain the same responsive matrix. P5 remains an explicitly tracked backend/test-fixture blocker, not a UI acceptance failure that can be hidden in the frontend.
