@@ -887,7 +887,6 @@ export async function migratePostgres(pool: Pool): Promise<void> {
     );
     ALTER TABLE saas_assistant_versions
       ADD COLUMN IF NOT EXISTS system_instruction TEXT NOT NULL DEFAULT '';
-    ALTER TABLE saas_assistant_versions ALTER COLUMN system_instruction DROP DEFAULT;
 
     CREATE TABLE IF NOT EXISTS saas_knowledge_sources (
       id UUID PRIMARY KEY,
