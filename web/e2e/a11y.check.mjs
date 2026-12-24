@@ -150,6 +150,56 @@ async function main() {
   const profileMenuRestored = await profileTrigger.evaluate((el) => document.activeElement === el);
   check("личное меню: Escape возвращает фокус на триггер", profileMenuRestored);
 
+  // ---------- skip-link and keyboard access to horizontal regions
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await go("overview");
+  await page.keyboard.press("Tab");
+  const skipLink = page.locator("a.skip-link");
+  const skipState = await skipLink.evaluate((el) => ({
+    focused: document.activeElement === el,
+    visible: el.getBoundingClientRect().top >= 0
+  }));
+  check("skip-link: первый Tab фокусирует видимую ссылку перехода к содержимому",
+    skipState.focused && skipState.visible, JSON.stringify(skipState));
+  await page.keyboard.press("Enter");
+  const mainFocused = await page.locator("main#main").evaluate((el) => document.activeElement === el);
+  check("skip-link: Enter переводит фокус на main", mainFocused);
+
+  await go("analytics");
+  await page.setViewportSize({ width: 390, height: 844 });
+  const reviewRegion = page.getByRole("region", { name: "Разбор диалогов: горизонтальная таблица" });
+  const reviewRegionCount = await reviewRegion.count();
+  if (reviewRegionCount) {
+    await reviewRegion.focus();
+    const before = await reviewRegion.evaluate((el) => el.scrollLeft);
+    await page.keyboard.press("ArrowRight");
+    const regionState = await reviewRegion.evaluate((el) => ({
+      focused: document.activeElement === el,
+      named: !!el.getAttribute("aria-label"),
+      scrollable: el.scrollWidth > el.clientWidth,
+      moved: el.scrollLeft > before
+    }));
+    check("Analytics: горизонтальная область именована и доступна клавиатурному фокусу",
+      regionState.focused && regionState.named, JSON.stringify(regionState));
+    if (regionState.scrollable) check("Analytics: ArrowRight прокручивает горизонтальную область", regionState.moved, JSON.stringify(regionState));
+  } else {
+    check("Analytics: область горизонтальной таблицы присутствует", false);
+  }
+
+  await go("agents");
+  const tracesRegion = page.locator('[data-testid="ai-traces-list"]');
+  if (await tracesRegion.count()) {
+    await tracesRegion.focus();
+    const tracesState = await tracesRegion.evaluate((el) => ({
+      focused: document.activeElement === el,
+      named: !!el.getAttribute("aria-label"),
+      tabIndex: el.tabIndex
+    }));
+    check("Agents: журнал трассировки доступен фокусу и имеет имя", tracesState.focused && tracesState.named && tracesState.tabIndex === 0, JSON.stringify(tracesState));
+  } else {
+    check("Agents: журнал трассировки отсутствует в демо-данных (пропуск проверки скролла)", true);
+  }
+
   // ---------- mobile safe-area and core interaction sizing
   await page.setViewportSize({ width: 390, height: 844 });
   await go("overview");
