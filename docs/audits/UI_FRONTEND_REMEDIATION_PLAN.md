@@ -236,3 +236,14 @@ The 12 snapshots are exactly six modal validation/menu states in both light and 
 - Изменены только E2E fixture и a11y test harness. Backend/API/security guard, DB schema/migrations, production data, CORE/W-4 и UI runtime behavior не менялись.
 - Ограничение проверки: GitHub connector не предоставляет локальный checkout/dependency runtime и workflow_dispatch. Требуется новый полный запуск **Actions → UI-аудит → branch UI-frontend → mode full**. До него исправление является внесённым, но runtime не подтверждён; keyboard/axe assertions ещё не имеют нового результата.
 - Сохранён актуальный HEAD пользователя на момент работы: исходный HEAD `cbeb33bc96c1ede6a37af32a799c5cf326b8f9c6` (включая его TAC key ID commit). PR не создан, merge не выполнялся, `main` не изменялась.
+
+
+### Run #51596033374 — разделение проверки командной палитры (2026-12-24)
+
+- Tested HEAD: `6afa7085bd86bc673cf0aebcf6a215e6cf0ca5c3`.
+- Ошибка `npm run e2e:a11y`: ожидание видимого `[role="dialog"]` завершилось таймаутом 30 секунд.
+- Точная точка: overlay-проверка командной палитры на `/overview`, сразу после `page.keyboard.press("Control+k")`; тест ещё не дошёл до проверок меню темы, drawer и create-dialog.
+- Исходный сценарий смешивал две независимые проверки: открытие самого Dialog и работу глобального keyboard shortcut. По одному таймауту нельзя было определить, какая из них не сработала.
+- Исправление в `web/e2e/a11y.check.mjs`: сначала палитра открывается видимым триггером в Topbar и проверяется axe; после закрытия отдельным assertion проверяется `Ctrl+K` с фокусом страницы. Для shortcut используется короткое целевое ожидание 5 секунд и явный результат проверки, вместо общего 30-секундного падения.
+- Это уточнение диагностики, а не заявление о подтверждённой работоспособности shortcut. Новый полный Actions run обязателен; если shortcut assertion не пройдёт, следующий лог локализует уже конкретную клавиатурную регрессию.
+- Commit: `7c59194864d364b97da8e12c2d12218218036ae9`. Изменён только UI E2E test; продуктовый компонент, backend/API/DB/CORE/W-4 не затронуты. PR не создан, merge не выполнялся.
