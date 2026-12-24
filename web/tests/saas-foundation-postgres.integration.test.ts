@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { Pool } from "pg";
+import { Client, Pool } from "pg";
 import { migratePostgres } from "@/lib/server/storage/pg-migrations";
 
 const adminUrl = process.env.TXCORE_TEST_ADMIN_URL;
@@ -127,11 +127,18 @@ describe.skipIf(!adminUrl)("W-4.11..W-4.17 PostgreSQL foundation", () => {
   });
 
   it("uses session advisory locks to exclude concurrent import executors and releases ownership after backend termination", async () => {
-    const first = await pool.connect();
+    // Use a dedicated Client rather than a pooled client: pg_terminate_backend
+    // intentionally causes SQLSTATE 57P01 on the client socket. A Pool client
+    // would surface that asynchronous socket error through the shared pool.
+    const first = new Client({ connectionString: adminUrl });
     const second = await pool.connect();
     const lockKey = "saas-import:synthetic-tenant:synthetic-job";
-    let firstReleased = false;
+    let firstEnded = false;
     try {
+      await first.connect();
+      const backendError = new Promise<Error>((resolve) => {
+        first.once("error", resolve);
+      });
       const acquired = await first.query("SELECT pg_try_advisory_lock(hashtextextended($1, 0)) AS acquired", [lockKey]);
       expect(acquired.rows[0].acquired).toBe(true);
       const competing = await second.query("SELECT pg_try_advisory_lock(hashtextextended($1, 0)) AS acquired", [lockKey]);
@@ -139,13 +146,17 @@ describe.skipIf(!adminUrl)("W-4.11..W-4.17 PostgreSQL foundation", () => {
       const backend = await first.query("SELECT pg_backend_pid() AS pid");
       const terminated = await second.query("SELECT pg_terminate_backend($1) AS terminated", [backend.rows[0].pid]);
       expect(terminated.rows[0].terminated).toBe(true);
-      first.release(new Error("test terminated advisory-lock backend"));
-      firstReleased = true;
+
+      const socketError = await backendError;
+      expect(socketError).toMatchObject({ code: "57P01" });
+      await first.end().catch(() => undefined);
+      firstEnded = true;
+
       const retried = await second.query("SELECT pg_try_advisory_lock(hashtextextended($1, 0)) AS acquired", [lockKey]);
       expect(retried.rows[0].acquired).toBe(true);
       await second.query("SELECT pg_advisory_unlock(hashtextextended($1, 0))", [lockKey]);
     } finally {
-      if (!firstReleased) first.release();
+      if (!firstEnded) await first.end().catch(() => undefined);
       second.release();
     }
   });
