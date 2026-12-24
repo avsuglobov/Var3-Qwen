@@ -186,7 +186,9 @@ function createPostgresDriver(url: string): StorageDriver & PostgresDriverExtra 
 
   const drain = async (): Promise<void> => {
     started = false;
-    failures.length = 0;
+    // Keep failed writes sticky until process restart. A background drain may fail
+    // before an explicit flush(); clearing this list on the next empty drain would
+    // falsely certify a CRM snapshot as durable after its write was already lost.
     while (queue.length > 0) {
       const op = queue.shift()!;
       chain = chain
