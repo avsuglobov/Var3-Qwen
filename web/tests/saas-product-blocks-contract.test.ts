@@ -86,18 +86,20 @@ describe("product blocks 11–14 contracts", () => {
         {rowNumber:5,status:"rejected",leadId:null,expectedLeadId:"lead-5"},
         {rowNumber:6,status:"processing",leadId:"lead-6"},
         {rowNumber:7,status:"failed",leadId:"lead-7"},
-        {rowNumber:8,status:"failed",leadId:null}
+        {rowNumber:8,status:"failed",leadId:null},
+        {rowNumber:9,status:"processing",leadId:null,expectedLeadId:"lead-9"}
       ],
-      snapshotLeadIds:new Set(["lead-1","lead-2","lead-5","lead-6"])
+      snapshotLeadIds:new Set(["lead-1","lead-2","lead-5","lead-6","lead-9"])
     });
     expect(result).toMatchObject({
-      checkedRows:8,
+      checkedRows:9,
       consistentRows:5,
       recoverableRows:1,
-      mismatchCount:2,
+      mismatchCount:3,
       mismatches:[
         {rowNumber:4,reason:"terminal_lead_missing"},
-        {rowNumber:5,reason:"rejected_lead_present"}
+        {rowNumber:5,reason:"rejected_lead_present"},
+        {rowNumber:9,reason:"reserved_lead_unexpectedly_present"}
       ]
     });
   });
