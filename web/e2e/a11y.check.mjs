@@ -3,7 +3,7 @@
    (переходы и анимации реально погашены, зерно скрыто).
    Запуск: npm run e2e:a11y  (после npm run build; BASE_URL — чтобы использовать свой сервер). */
 import { createRequire } from "node:module";
-import { apiReset, BASE, launch, reporter, startServer, waitReady } from "./lib/harness.mjs";
+import { apiReset, BASE, launch, reporter, startServer, stopServer, waitReady } from "./lib/harness.mjs";
 
 const require = createRequire(import.meta.url);
 const AXE = require.resolve("axe-core/axe.min.js");
@@ -308,12 +308,12 @@ async function main() {
   check("контроль: без reduce у сайдбара есть живой переход (есть что глушить)", normalAside.split(",").some((d) => toMs(d) > 1), normalAside);
 
     await browser.close();
-    server?.kill(); // process.exit ниже не даст выполниться finally — гасим сервер явно
+    stopServer(server); // process.exit ниже не даст выполниться finally — гасим сервер явно
     process.exit(done("a11y.check"));
   } finally {
     // сервер гасим всегда: осиротевший next start с пережитой пересборкой отдаёт битые чанки
-    server?.kill();
+    stopServer(server);
   }
 }
 
-main().catch((e) => { console.error("a11y.check: ошибка запуска —", e.message); try { server?.kill(); } catch { /* выход */ } process.exit(1); });
+main().catch((e) => { console.error("a11y.check: ошибка запуска —", e.message); try { stopServer(server); } catch { /* выход */ } process.exit(1); });
