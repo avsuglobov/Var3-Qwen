@@ -253,6 +253,33 @@ async function main() {
   check("сообщения диалога: автор явно подписан («Клиент», «ИИ», «Менеджер»)",
     authorLabels.length > 0 && authorLabels.every((x) => x.ok), JSON.stringify(authorLabels.slice(0, 6)));
 
+  const contextPanel = page.locator('[data-testid="chat-context"]');
+  if (await contextPanel.count()) {
+    const contextState = await contextPanel.evaluate((el) => ({
+      headings: [...el.querySelectorAll("h2")].map((h) => h.textContent?.trim()).filter(Boolean),
+      statusLabelled: !!el.querySelector('[data-testid="chat-status"][aria-label="Статус обработки диалога"]')
+    }));
+    check("правая панель диалога: разделы имеют заголовки, статус обработки подписан",
+      contextState.headings.includes("Кто обратился") && contextState.headings.includes("Канал") &&
+      contextState.headings.includes("Данные клиента") && contextState.statusLabelled, JSON.stringify(contextState));
+  } else {
+    console.log("  SKIP правая панель диалога: не отображается в текущем демо-состоянии");
+  }
+
+  const channelsTrigger = page.locator('[data-testid="channels-dot"]');
+  await channelsTrigger.click();
+  const channelsPanel = page.locator('[data-testid="channels-panel"]');
+  await channelsPanel.waitFor({ state: "visible" });
+  const channelState = await channelsPanel.evaluate((el) => ({
+    namedDialog: el.getAttribute("role") === "dialog" && !!el.getAttribute("aria-label"),
+    rows: [...el.querySelectorAll('[data-testid="channels-row"]')].map((row) => row.textContent?.trim()).filter(Boolean)
+  }));
+  check("статусы каналов: панель имеет имя, каждый статус сопровождается текстом",
+    channelState.namedDialog && channelState.rows.length === 4 && channelState.rows.every(Boolean), JSON.stringify(channelState));
+  await page.keyboard.press("Escape");
+  const channelsRestored = await channelsTrigger.evaluate((el) => document.activeElement === el);
+  check("статусы каналов: Escape закрывает панель и возвращает фокус", channelsRestored);
+
   // ---------- prefers-reduced-motion: поведение, а не только CSS
   await setTheme("dark"); await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" }); await go("overview");
   const motion = await page.evaluate(() => {
