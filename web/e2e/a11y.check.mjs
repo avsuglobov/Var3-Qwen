@@ -16,10 +16,11 @@ const { check, done } = reporter();
 let server = null;
 
 async function main() {
-  if (!process.env.BASE_URL) {
-    await resetA11yFixture();
-    server = await startServer();
+  if (process.env.BASE_URL) {
+    throw new Error("a11y E2E fixture requires the isolated local audit server; unset BASE_URL");
   }
+  await resetA11yFixture();
+  server = await startServer();
   try {
     await waitReady();
     // Recreate the same approved Tenant/Workspace fixture used by the full audit phases.
