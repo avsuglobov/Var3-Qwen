@@ -113,7 +113,7 @@ export function ChatContextCard({ conv, channels, leadHref, className, onStatusC
             id="chat-status"
             data-testid="chat-status"
             aria-label="Статус обработки диалога"
-            className="mt-1.5 h-7 rounded-sm border border-input bg-card px-1.5 text-xs focus-visible:outline-2 focus-visible:outline-ring"
+            className="mt-1.5 h-7 max-lg:h-11 rounded-sm border border-input bg-card px-1.5 text-xs focus-visible:outline-2 focus-visible:outline-ring"
             value={conv.status ?? "Новое"}
             disabled={statusReadOnly}
             title={statusReadOnly ? "Смена статуса недоступна: роль «Наблюдатель» — только чтение" : undefined}
