@@ -345,7 +345,7 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
     await flush(); // flush бросает ошибку, если какие-то записи не сохранились (ошибки не глотаются)
 
     // --- имитация перезапуска Node.js: пул закрывается, синглтоны процесса сбрасываются.
-    (store.driver as unknown as { close(): void }).close();
+    await (store.driver as unknown as { close(): Promise<void> }).close();
     const g = globalThis as unknown as { __aiwsServerStore?: unknown; __aiwsPgDriver?: unknown; __aiwsSearchTimer?: Map<string, NodeJS.Timeout>; __aiwsSearchPending?: Map<string, string> };
     for (const t of g.__aiwsSearchTimer?.values() ?? []) clearTimeout(t);
     delete g.__aiwsServerStore;
@@ -356,7 +356,10 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
     // Новый «процесс»: свежие стор и драйвер, состояние целиком загружается из PostgreSQL.
     const fresh = (await import("@/lib/server/store")).getServerStore();
     await (fresh.driver as unknown as { whenReady(): Promise<void> }).whenReady();
-    const api2 = (): Api => fresh.api;
+    // Переключаем общую фикстуру на новый store: последующие тесты и flush()
+    // не должны обращаться к уже закрытому пулу предыдущего «процесса».
+    store = fresh;
+    const api2 = (): Api => store.api;
 
     // Default-контекст: профиль компании пережил перезапуск.
     await expect(api2().companyProfile.get()).resolves.toMatchObject({ name: "Дефолт Персист" });
