@@ -457,7 +457,7 @@ async function postBlock(block: string, input: Record<string, unknown>): Promise
   if(block==="onboarding" && input.action==="execute_import_xlsx") {
     if(c.tenantRole!=="tenant_admin") throw new ApiError("forbidden","Only Tenant administrators may execute CRM imports");
     const fileName=str(input.fileName,"fileName",160);
-    if(!/\\.xlsx$/i.test(fileName)) throw new ApiError("validation","Only .xlsx files are supported by this import action");
+    if(!/\.xlsx$/i.test(fileName)) throw new ApiError("validation","Only .xlsx files are supported by this import action");
     const encoded=str(input.xlsxBase64,"xlsxBase64",Math.ceil(MAX_BYTES/3)*4+8);
     if(!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(encoded)) throw new ApiError("validation","xlsxBase64 must be valid canonical base64");
     const bytes=Buffer.from(encoded,"base64");
