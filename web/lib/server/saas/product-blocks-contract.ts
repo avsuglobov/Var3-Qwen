@@ -200,9 +200,9 @@ export function resolveImportRowRecovery(input: {
 }): ImportRowRecoveryAction {
   if (!/^[a-f0-9]{64}$/.test(input.incomingSourceRowDigest) ||
       input.storedSourceRowDigest !== input.incomingSourceRowDigest) return "conflict";
-  if (input.storedStatus === "created") return "already_created";
-  if (input.storedStatus === "replayed") return "already_replayed";
-  if (input.storedStatus === "rejected") return "already_rejected";
+  if (input.storedStatus === "created") return input.leadExists && input.reservedLeadIdMatches ? "already_created" : "conflict";
+  if (input.storedStatus === "replayed") return input.leadExists && input.reservedLeadIdMatches ? "already_replayed" : "conflict";
+  if (input.storedStatus === "rejected") return input.leadExists ? "conflict" : "already_rejected";
   if (input.leadExists) return input.reservedLeadIdMatches ? "reconcile_created" : "conflict";
   return "retry";
 }
