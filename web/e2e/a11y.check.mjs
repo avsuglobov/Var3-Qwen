@@ -173,12 +173,12 @@ async function main() {
     await reviewRegion.focus();
     const before = await reviewRegion.evaluate((el) => el.scrollLeft);
     await page.keyboard.press("ArrowRight");
-    const regionState = await reviewRegion.evaluate((el) => ({
+    const regionState = await reviewRegion.evaluate((el, start) => ({
       focused: document.activeElement === el,
       named: !!el.getAttribute("aria-label"),
       scrollable: el.scrollWidth > el.clientWidth,
-      moved: el.scrollLeft > before
-    }));
+      moved: el.scrollLeft > start
+    }), before);
     check("Analytics: горизонтальная область именована и доступна клавиатурному фокусу",
       regionState.focused && regionState.named, JSON.stringify(regionState));
     if (regionState.scrollable) check("Analytics: ArrowRight прокручивает горизонтальную область", regionState.moved, JSON.stringify(regionState));
