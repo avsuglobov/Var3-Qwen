@@ -19,3 +19,8 @@ The additive tenant endpoint `/api/saas/product-blocks/[block]` is protected by 
 - **Commercial:** provider webhooks/signature verification, retry/reconciliation workers, invoice issuance/delivery, fiscalization, refund execution and subscription cancellation/export automation remain disabled pending approved provider/legal/commercial settings.
 
 No prices, legal wording, SLA targets, retry cadence, tax treatment or AI-credit conversion rules are introduced. No production DDL/deployment, live payments or OFQ-1 operation is part of this increment. Passing CI establishes code/schema test acceptance only, not production readiness.
+
+
+### XLSX server execution
+
+Добавлено действие `execute_import_xlsx` для Tenant Admin. Запрос передаёт `fileName`, `xlsxBase64` и существующий `importJobId`. Сервер проверяет расширение и canonical base64, ограничивает исходный файл 5 MB, использует общий XLSX parser с жёсткими лимитами 2,000 строк и 30 колонок, отклоняет пустые/дублирующиеся заголовки и передаёт scalar records в существующий CRM lead import pipeline. SHA-256 рассчитывается по точным исходным XLSX bytes; он должен совпадать с `sourceDigest` зарегистрированного import job.

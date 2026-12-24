@@ -135,7 +135,7 @@ function firstSheetPath(entries: Record<string, ZipEntry>, wb?: XmlElement, rels
 }
 
 /** Матрица строк первого листа (значения ячеек — строки; пустые строки пропущены). */
-export async function parseXlsx(buf: ArrayBuffer): Promise<string[][]> {
+export async function parseXlsx(buf: ArrayBuffer, options: { strictLimits?: boolean } = {}): Promise<string[][]> {
   const u8 = new Uint8Array(buf);
   const entries = readZip(u8);
   const wbXml = await entryBytes(u8, entries, "xl/workbook.xml");
@@ -159,7 +159,7 @@ export async function parseXlsx(buf: ArrayBuffer): Promise<string[][]> {
       if (c.name !== "c") continue;
       let idx = colIndex(c.attrs["r"] ?? "");
       if (idx < 0) idx = row.length;
-      if (idx >= MAX_COLS) continue;
+      if (idx >= MAX_COLS) { if (options.strictLimits) throw fail(`В XLSX допускается не более ${MAX_COLS} колонок`); continue; }
       const t = c.attrs["t"] ?? "";
       let val = "";
       if (t === "s") {
@@ -177,7 +177,7 @@ export async function parseXlsx(buf: ArrayBuffer): Promise<string[][]> {
       row[idx] = val;
       if (val.trim() !== "") any = true;
     }
-    if (any) rows.push(row);
+    if (any) { if (options.strictLimits && rows.length >= MAX_ROWS + 1) throw fail(`В XLSX допускается не более ${MAX_ROWS} строк данных`); rows.push(row); }
   }
   return rows;
 }

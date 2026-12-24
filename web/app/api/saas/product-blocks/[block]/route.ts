@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { MAX_BYTES } from "@/lib/importer";
 import { parseServerCsv } from "@/lib/importer/server-csv";
+import { parseServerXlsx } from "@/lib/importer/server-xlsx";
 import { ApiError } from "@/lib/api/types";
 import { guardTenantApi } from "@/lib/server/auth";
 import { errorResponse, getServerStore, readJsonBody } from "@/lib/server/store";
@@ -452,6 +453,17 @@ async function postBlock(block: string, input: Record<string, unknown>): Promise
       await tx.query("INSERT INTO saas_support_ticket_events(id,tenant_id,ticket_id,actor_user_id,event_type,payload) VALUES($1,$2,$3,$4,'ticket.created',$5::jsonb)",[randomUUID(),c.tenantId,id,c.userId,j({priority,category})]);
     });
     return Response.json({id,status:"open"},{status:201});
+  }
+  if(block==="onboarding" && input.action==="execute_import_xlsx") {
+    if(c.tenantRole!=="tenant_admin") throw new ApiError("forbidden","Only Tenant administrators may execute CRM imports");
+    const fileName=str(input.fileName,"fileName",160);
+    if(!/\\.xlsx$/i.test(fileName)) throw new ApiError("validation","Only .xlsx files are supported by this import action");
+    const encoded=str(input.xlsxBase64,"xlsxBase64",Math.ceil(MAX_BYTES/3)*4+8);
+    if(!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(encoded)) throw new ApiError("validation","xlsxBase64 must be valid canonical base64");
+    const bytes=Buffer.from(encoded,"base64");
+    if(bytes.length===0||bytes.length>MAX_BYTES||bytes.toString("base64")!==encoded) throw new ApiError("validation","XLSX file must be non-empty and no larger than 5 MB");
+    const parsedXlsx=await parseServerXlsx(bytes);
+    return await executeImport({...input,records:parsedXlsx.records},c,d,parsedXlsx);
   }
   if(block==="onboarding" && input.action==="execute_import_csv") {
     if(c.tenantRole!=="tenant_admin") throw new ApiError("forbidden","Only Tenant administrators may execute CRM imports");

@@ -70,3 +70,6 @@ Passing CI establishes code/schema test acceptance only; it does not establish p
 [ДЛЯ РОЛИ UI]: изменён контракт ответа SaaS Support block — добавлено поле `inAppNotifications` для уведомлений о публичных инцидентах в ветке `saas/w4-product-foundation`, после её слияния в main потребуется адаптация.
 
 [ДЛЯ РОЛИ UI]: добавлено действие `execute_import_csv` для SaaS Onboarding — передаются `fileName`, `csvBase64` и существующий `importJobId`; digest зарегистрированного задания должен быть SHA-256 исходных CSV-байтов. Изменение в ветке `saas/w4-product-foundation`, после её слияния в main потребуется адаптация.
+
+
+[ДЛЯ РОЛИ UI]: добавлено действие execute_import_xlsx для SaaS Onboarding — передаются fileName, xlsxBase64 и существующий importJobId; digest зарегистрированного задания должен быть SHA-256 исходных XLSX-байтов. Изменение в ветке saas/w4-product-foundation, после её слияния в main потребуется адаптация.

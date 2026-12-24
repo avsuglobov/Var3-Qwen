@@ -126,6 +126,24 @@ describe("автоподбор колонок", () => {
 });
 
 
+describe("server XLSX import boundary", () => {
+  it("maps worksheet headers to scalar records and hashes original bytes", async () => {
+    const { parseServerXlsx } = await import("@/lib/importer/server-xlsx");
+    const bytes = Buffer.from(buildXlsx([["Имя", "Телефон"], ["Иван", "+7 900"], ["Анна", "+7 901"]]));
+    const result = await parseServerXlsx(bytes);
+    expect(result.records).toEqual([
+      { "Имя": "Иван", "Телефон": "+7 900" },
+      { "Имя": "Анна", "Телефон": "+7 901" }
+    ]);
+    expect(result.digest).toBe(createHash("sha256").update(bytes).digest("hex"));
+  });
+  it("rejects oversized and malformed XLSX files", async () => {
+    const { parseServerXlsx } = await import("@/lib/importer/server-xlsx");
+    await expect(parseServerXlsx(Buffer.alloc(5 * 1024 * 1024 + 1))).rejects.toThrow(/5 МБ/);
+    await expect(parseServerXlsx(Buffer.from("not an xlsx"))).rejects.toThrow(/не похож на Excel/);
+  });
+});
+
 describe("server CSV import boundary", () => {
   it("maps CSV headers to scalar source records and hashes the original bytes", async () => {
     const { parseServerCsv } = await import("@/lib/importer/server-csv");
