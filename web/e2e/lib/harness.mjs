@@ -29,7 +29,7 @@ async function waitPortFree() {
       throw new Error("Не удалось проверить освобождение порта " + PORT + ": " + (error?.cause?.code || error?.name || "UNKNOWN"));
     }
   }
-  throw new Error("Порт " + PORT + " остаётся занятым после 15 секунд ожидания; предыдущий Next.js-процесс не завершён.");
+  throw new Error("Порт " + PORT + " остаётся занятым после 24 секунд ожидания; предыдущий Next.js-процесс не завершён.");
 }
 
 let serverExit = null;
