@@ -83,7 +83,7 @@ describe("product blocks 11–14 contracts", () => {
         {rowNumber:2,status:"replayed",leadId:"lead-2"},
         {rowNumber:3,status:"rejected",leadId:null},
         {rowNumber:4,status:"created",leadId:"lead-missing"},
-        {rowNumber:5,status:"rejected",leadId:null},
+        {rowNumber:5,status:"rejected",leadId:null,expectedLeadId:"lead-5"},
         {rowNumber:6,status:"processing",leadId:"lead-6"},
         {rowNumber:7,status:"failed",leadId:"lead-7"},
         {rowNumber:8,status:"failed",leadId:null}
