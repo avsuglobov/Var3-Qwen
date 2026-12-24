@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
-import { MAX_BYTES, MAX_COLS, MAX_ROWS, decodeCsv, normalize, parseCsv } from "@/lib/importer";
+import { MAX_BYTES } from "@/lib/importer";
+import { parseServerCsv } from "@/lib/importer/server-csv";
 import { ApiError } from "@/lib/api/types";
 import { guardTenantApi } from "@/lib/server/auth";
 import { errorResponse, getServerStore, readJsonBody } from "@/lib/server/store";
@@ -460,21 +461,8 @@ async function postBlock(block: string, input: Record<string, unknown>): Promise
     if(!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(encoded)) throw new ApiError("validation","csvBase64 must be valid canonical base64");
     const bytes=Buffer.from(encoded,"base64");
     if(bytes.length===0||bytes.length>MAX_BYTES||bytes.toString("base64")!==encoded) throw new ApiError("validation","CSV file must be non-empty and no larger than 5 MB");
-    const matrix=parseCsv(decodeCsv(bytes));
-    if(matrix.some(row=>row.length>MAX_COLS)) throw new ApiError("validation",`CSV files may contain at most ${MAX_COLS} columns`);
-    const parsed=normalize(matrix);
-    if(parsed.truncated||parsed.total>MAX_ROWS) throw new ApiError("validation",`CSV files may contain at most ${MAX_ROWS} data rows`);
-    const headers=parsed.headers.map(header=>header.trim());
-    const normalizedHeaders=headers.map(header=>header.toLocaleLowerCase("ru-RU"));
-    if(headers.some(header=>!header)||new Set(normalizedHeaders).size!==headers.length) throw new ApiError("validation","CSV headers must be non-empty and unique");
-    const records=parsed.rows.map((values,index)=>{
-      const row:Record<string,unknown>={};
-      for(let column=0;column<headers.length;column++) row[headers[column]!]=values[column]??"";
-      if(Object.keys(row).length!==headers.length) throw new ApiError("validation",`CSV row ${index+1} contains duplicate headers`);
-      return row;
-    });
-    const csvDigest=createHash("sha256").update(bytes).digest("hex");
-    return await executeImport({...input,records},c,d,{records,digest:csvDigest});
+    const parsedCsv=parseServerCsv(bytes);
+    return await executeImport({...input,records:parsedCsv.records},c,d,parsedCsv);
   }
   if(block==="onboarding" && input.action==="execute_import") return await executeImport(input,c,d);
   if (block === "onboarding") {
