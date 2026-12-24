@@ -34,7 +34,7 @@ async function getBlock(block: string): Promise<Response> {
   if (block === "ai") {
     const [a,k,v] = await Promise.all([
       d.query("SELECT id,code,display_name,status,current_version,created_at,updated_at FROM saas_assistants WHERE tenant_id=$1 ORDER BY created_at DESC LIMIT 200",[c.tenantId]),
-      d.query("SELECT s.id,s.source_kind,s.display_name,s.status,s.version,s.last_synced_at,s.created_at FROM saas_knowledge_sources s WHERE s.tenant_id=$1 AND ($2::boolean OR ((s.allowed_user_ids IS NULL OR s.allowed_user_ids @> jsonb_build_array($3::text)) AND (s.allowed_assistant_ids IS NULL OR EXISTS (SELECT 1 FROM saas_assistants a WHERE a.tenant_id=s.tenant_id AND a.id::text IN (SELECT jsonb_array_elements_text(s.allowed_assistant_ids)) AND a.status='active' AND a.owner_user_id=$3)))) ORDER BY s.created_at DESC LIMIT 200",[c.tenantId,c.tenantRole==="tenant_admin",c.userId]),
+      d.query("SELECT s.id,s.source_kind,s.display_name,s.status,s.version,s.last_synced_at,s.created_at FROM saas_knowledge_sources s WHERE s.tenant_id=$1 AND ($2::boolean OR ((s.allowed_user_ids IS NULL OR s.allowed_user_ids @> jsonb_build_array($3::text)) AND (s.allowed_assistant_ids IS NULL OR EXISTS (SELECT 1 FROM saas_assistants a WHERE a.tenant_id=s.tenant_id AND a.id::text IN (SELECT jsonb_array_elements_text(s.allowed_assistant_ids)) AND a.status='active')))) ORDER BY s.created_at DESC LIMIT 200",[c.tenantId,c.tenantRole==="tenant_admin",c.userId]),
       d.query("SELECT assistant_id,version,model_mode,manual_provider,manual_model,task_rules,knowledge_source_ids,crm_permissions,assistant_limits,created_by,created_at FROM saas_assistant_versions WHERE tenant_id=$1 ORDER BY assistant_id,version DESC LIMIT 1000",[c.tenantId])
     ]);
     return Response.json({assistants:a.rows,knowledgeSources:k.rows,assistantVersions:v.rows});
@@ -122,6 +122,34 @@ async function patchAiBlock(input: Record<string, unknown>): Promise<Response> {
       }
       const updated=await tx.query("UPDATE saas_assistants SET status='active',current_version=$3,updated_at=now() WHERE tenant_id=$1 AND id=$2 RETURNING id,status,current_version,updated_at",[c.tenantId,assistantId,version]);
       return updated.rows[0];
+    });
+    return Response.json(saved);
+  }
+  if(action==="disable_knowledge_source" || action==="update_knowledge_source_access") {
+    if(c.tenantRole!=="tenant_admin") throw new ApiError("forbidden","Only Tenant administrators may manage knowledge source access");
+    const sourceId=str(input.sourceId,"sourceId",64);
+    const saved=await d.transaction(async tx=>{
+      const current=await tx.query("SELECT id,status FROM saas_knowledge_sources WHERE tenant_id=$1 AND id=$2 FOR UPDATE",[c.tenantId,sourceId]);
+      if(!current.rows[0]) throw new ApiError("not_found","Knowledge source not found");
+      if(action==="disable_knowledge_source") {
+        await tx.query("UPDATE saas_knowledge_sources SET status='disabled',version=version+1 WHERE tenant_id=$1 AND id=$2",[c.tenantId,sourceId]);
+        return {id:sourceId,status:"disabled"};
+      }
+      const users=input.allowedUserIds==null?null:Array.isArray(input.allowedUserIds)?input.allowedUserIds.map(x=>str(x,"allowedUserId",160)):undefined;
+      const assistants=input.allowedAssistantIds==null?null:Array.isArray(input.allowedAssistantIds)?input.allowedAssistantIds.map(x=>str(x,"allowedAssistantId",64)):undefined;
+      if(users===undefined||assistants===undefined) throw new ApiError("validation","Access allowlists must be arrays or null");
+      if(users && new Set(users).size!==users.length) throw new ApiError("validation","Duplicate user in knowledge source allowlist");
+      if(assistants && new Set(assistants).size!==assistants.length) throw new ApiError("validation","Duplicate assistant in knowledge source allowlist");
+      if(users?.length) {
+        const members=await tx.query("SELECT user_id FROM saas_tenant_memberships WHERE tenant_id=$1 AND status='active' AND user_id=ANY($2::text[])",[c.tenantId,users]);
+        if(members.rows.length!==users.length) throw new ApiError("validation","Knowledge source user allowlist contains a non-member");
+      }
+      if(assistants?.length) {
+        const found=await tx.query("SELECT id FROM saas_assistants WHERE tenant_id=$1 AND id=ANY($2::uuid[])",[c.tenantId,assistants]);
+        if(found.rows.length!==assistants.length) throw new ApiError("validation","Knowledge source assistant allowlist contains an assistant outside this Tenant");
+      }
+      await tx.query("UPDATE saas_knowledge_sources SET allowed_user_ids=$3::jsonb,allowed_assistant_ids=$4::jsonb,version=version+1 WHERE tenant_id=$1 AND id=$2",[c.tenantId,sourceId,users===null?null:j(users),assistants===null?null:j(assistants)]);
+      return {id:sourceId,status:String(current.rows[0].status),accessUpdated:true};
     });
     return Response.json(saved);
   }
