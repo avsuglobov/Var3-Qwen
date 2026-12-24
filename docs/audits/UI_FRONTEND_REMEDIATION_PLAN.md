@@ -205,3 +205,11 @@ The 12 snapshots are exactly six modal validation/menu states in both light and 
 - **Still required:** manually start **Actions → UI-аудит → Run workflow → branch `UI-frontend` → mode `full`**. Confirm the new keyboard/a11y E2E step, build, responsive snapshots, 44px target inventory, overlay-context axe output, contrast and overflow. A real screen-reader pass (NVDA/VoiceOver) remains manual and is not simulated by Playwright. Do not mark Stage D accepted until these results are reviewed.
 - **Scope:** only frontend components, frontend audit scripts, frontend E2E tests, and the dedicated UI audit workflow changed. No backend/API/DB/CORE/W-4 files changed. No PR was created and no merge was performed.
 
+
+### Дополнение: устранение сбоя старта a11y E2E (2026-12-24)
+- Причина, установленная по коду: процессы `next start` могли оставлять дочерний `next-server` после завершения CLI; ожидание освобождения порта не завершалось ошибкой при занятом порте, а E2E harness скрывал диагностику запуска.
+- В `web/scripts/audit-screens.mjs` и `web/e2e/lib/harness.mjs` запуск выполняется в отдельной process group (на POSIX), остановка завершает всю группу; добавлена проверка преждевременного выхода и строгая проверка освобождения порта.
+- Все E2E-наборы, использующие общий harness, а также самостоятельные `shell.check.mjs` и `clean-start.check.mjs` переведены на общую остановку process group.
+- `a11y.check.mjs` использует общий helper; startup errors теперь сообщают нормализованный код причины, не раскрывая сырые логи.
+- Изменения только в E2E/audit harness; продуктовый UI, backend, API, DB, CORE и W-4 не менялись.
+- **Проверка GitHub Actions ещё требуется:** запустить полный UI-аудит на актуальном HEAD `UI-frontend`. До успешного выполнения браузерного шага исправление считается внесённым, но не подтверждённым runtime.
