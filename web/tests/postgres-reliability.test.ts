@@ -96,6 +96,8 @@ describe("ошибки записи и телеметрия (закрытый TC
     expect(health.pending).toBe(0); // очередь разряжена (пусть и с ошибками)
     expect(health.lastFailedLabel).toContain("kv default/aiws-db-v2");
     expect(health.retries).toBeGreaterThan(0); // разрыв соединения — временная ошибка, был повтор
+    await expect(driver.flush()).rejects.toThrow(); // последующий пустой drain не должен забывать потерянную запись
+    expect(driver.writeHealth().failed).toBeGreaterThan(0);
     expect(JSON.stringify(health)).not.toContain("secret"); // телеметрия без секретов
   }, 15000);
 
