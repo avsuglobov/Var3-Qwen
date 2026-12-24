@@ -43,17 +43,40 @@ async function getBlock(block: string): Promise<Response> {
   if (block === "support") {
     const [q,policies,incidents,components] = await Promise.all([
       c.tenantRole === "tenant_admin"
-        ? d.query("SELECT id,requester_user_id,assignee_user_id,subject,status,priority,category,first_response_at,resolved_at,closed_at,created_at,updated_at FROM saas_support_tickets WHERE tenant_id=$1 ORDER BY updated_at DESC LIMIT 200",[c.tenantId])
-        : d.query("SELECT id,requester_user_id,subject,status,priority,category,first_response_at,resolved_at,closed_at,created_at,updated_at FROM saas_support_tickets WHERE tenant_id=$1 AND requester_user_id=$2 ORDER BY updated_at DESC LIMIT 200",[c.tenantId,c.userId]),
+        ? d.query("SELECT t.id,t.workspace_id,w.plan AS workspace_plan,t.requester_user_id,t.assignee_user_id,t.subject,t.status,t.priority,t.category,t.first_response_at,t.resolved_at,t.closed_at,t.created_at,t.updated_at FROM saas_support_tickets t LEFT JOIN workspaces w ON w.id=t.workspace_id WHERE t.tenant_id=$1 ORDER BY t.updated_at DESC LIMIT 200",[c.tenantId])
+        : d.query("SELECT t.id,t.workspace_id,w.plan AS workspace_plan,t.requester_user_id,t.subject,t.status,t.priority,t.category,t.first_response_at,t.resolved_at,t.closed_at,t.created_at,t.updated_at FROM saas_support_tickets t LEFT JOIN workspaces w ON w.id=t.workspace_id WHERE t.tenant_id=$1 AND t.requester_user_id=$2 ORDER BY t.updated_at DESC LIMIT 200",[c.tenantId,c.userId]),
       d.query("SELECT id,plan_code,first_response_minutes,resolution_minutes,business_calendar_id,escalation_rules,version,created_at FROM saas_support_sla_policies WHERE tenant_id=$1 OR tenant_id IS NULL ORDER BY plan_code,version DESC LIMIT 200",[c.tenantId]),
       d.query("SELECT id,incident_key,title,severity,status,summary,started_at,resolved_at FROM saas_support_incidents WHERE public_visible=TRUE ORDER BY started_at DESC LIMIT 100",[]),
       d.query("SELECT id,component_key,display_name,status,updated_at FROM saas_support_status_components ORDER BY display_name LIMIT 100",[])
     ]);
+    const now=Date.now();
+    const tickets=q.rows.map(ticket=>{
+      const policy=policies.rows.find(row=>String(row.plan_code)===String(ticket.workspace_plan) && row.tenant_id!=null)
+        ?? policies.rows.find(row=>String(row.plan_code)===String(ticket.workspace_plan) && row.tenant_id==null);
+      if(!policy) return {...ticket,sla:null};
+      const createdAt=new Date(String(ticket.created_at)).getTime();
+      const elapsedMinutes=Number.isFinite(createdAt)?Math.max(0,Math.floor((now-createdAt)/60000)):0;
+      const rules=Array.isArray(policy.escalation_rules)?policy.escalation_rules as Array<{afterMinutes:number;priorityAtLeast:"low"|"normal"|"high"|"critical";notifyRole:string}>:[];
+      const calendarConfigured=policy.business_calendar_id!=null;
+      return {...ticket,sla:{
+        policyVersion:policy.version,
+        firstResponseDueAt:!calendarConfigured&&policy.first_response_minutes!=null?new Date(createdAt+Number(policy.first_response_minutes)*60000).toISOString():null,
+        resolutionDueAt:!calendarConfigured&&policy.resolution_minutes!=null?new Date(createdAt+Number(policy.resolution_minutes)*60000).toISOString():null,
+        firstResponseBreached:!calendarConfigured&&policy.first_response_minutes!=null&&!ticket.first_response_at&&elapsedMinutes>=Number(policy.first_response_minutes),
+        resolutionBreached:!calendarConfigured&&policy.resolution_minutes!=null&&!ticket.resolved_at&&elapsedMinutes>=Number(policy.resolution_minutes),
+        escalationRoles:escalationRecipients({priority:String(ticket.priority) as "low"|"normal"|"high"|"critical",elapsedMinutes,rules}),
+        businessCalendarCalculation:calendarConfigured?"deferred":"elapsed_time"
+      }};
+    });
     const visibleIncidentIds=incidents.rows.map(row=>String(row.id));
     const updates=visibleIncidentIds.length
       ? await d.query("SELECT incident_id,status,message,created_by,created_at FROM saas_support_incident_updates WHERE incident_id=ANY($1::uuid[]) ORDER BY created_at DESC LIMIT 500",[visibleIncidentIds])
       : {rows:[]};
-    return Response.json({tickets:q.rows,slaPolicies:policies.rows,incidents:incidents.rows,components:components.rows,incidentUpdates:updates.rows});
+    const ticketIds=tickets.map(ticket=>String(ticket.id));
+    const ticketEvents=ticketIds.length
+      ? await d.query("SELECT ticket_id,actor_user_id,event_type,payload,created_at FROM saas_support_ticket_events WHERE tenant_id=$1 AND ticket_id=ANY($2::uuid[]) ORDER BY created_at DESC LIMIT 1000",[c.tenantId,ticketIds])
+      : {rows:[]};
+    return Response.json({tickets,ticketEvents:ticketEvents.rows,slaPolicies:policies.rows,incidents:incidents.rows,components:components.rows,incidentUpdates:updates.rows});
   }
   if (block === "onboarding") {
     const [r,i] = await Promise.all([
