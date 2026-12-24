@@ -239,7 +239,7 @@ export function VkCard() {
               </p>
             ) : null}
             {error ? (
-              <p role="alert" className="text-xs text-destructive" data-testid="vk-error">
+              <p role="alert" className="text-xs text-critical-text" data-testid="vk-error">
                 {error}
               </p>
             ) : null}
