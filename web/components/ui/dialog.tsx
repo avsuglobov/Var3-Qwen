@@ -41,7 +41,7 @@ export const DialogContent = React.forwardRef<HTMLDivElement, React.ComponentPro
           {children}
           {showClose ? (
             <DialogPrimitive.Close
-              className="transition-ui absolute right-2 top-2 z-10 inline-flex size-10 items-center justify-center rounded-sm text-muted-foreground hover:bg-muted hover:text-foreground"
+              className="transition-ui absolute right-2 top-2 z-10 inline-flex size-11 items-center justify-center rounded-sm text-muted-foreground hover:bg-muted hover:text-foreground"
               aria-label="Закрыть"
             >
               <X className="size-4" />
