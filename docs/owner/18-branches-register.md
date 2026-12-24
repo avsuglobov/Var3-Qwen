@@ -4,7 +4,7 @@
 
 | Ветка | HEAD / последний commit | PR / base | Ahead / behind main | Compare diff | Состояние |
 |---|---|---|---:|---:|---|
-| `main` | [`64b4c9a1bace`](https://github.com/avsuglobov/Var3-Qwen/commit/64b4c9a1bace31e784838973793bd8bfae08e39d) · 2026-12-24 14:36:16Z · Alexey Suglobov · docs(owner): reconcile branch map with current main and audit progress | default branch | 0 / 0 | — | Current pre-correction main HEAD; next docs-only commit follows. | default branch | 0 / 0 | — | Текущая базовая ветка; последний commit только owner-документация. |
+| `main` | [`64b4c9a1bace`](https://github.com/avsuglobov/Var3-Qwen/commit/64b4c9a1bace31e784838973793bd8bfae08e39d) · 2026-12-24 14:36:16Z · Alexey Suglobov · docs(owner): reconcile branch map with current main and audit progress | default branch | 0 / 0 | — | Main HEAD at the pre-row-fix snapshot; this follow-up is documentation-only. |
 | `UI-frontend` | [`eac08a8a04a2`](https://github.com/avsuglobov/Var3-Qwen/commit/eac08a8a04a2209248495518a96da3bfdb32df5e) · 2026-12-24 14:16:42Z · Alexey Suglobov · `Document command palette E2E timeout isolation` | нет открытого PR; PR #129 merged в эту ветку | 93 / 6 | 45 файлов (+1 015 / −145) | Активная отдельная UI-линия; full audit run #51603468604 в работе. Не слита в main. |
 | `saas/w4-product-foundation` | [`2bc2eb69dc62`](https://github.com/avsuglobov/Var3-Qwen/commit/2bc2eb69dc62d69cb8d3b2b5f196f6e1d4e30d53) · 2026-12-24 14:14:47Z · Alexey Suglobov · `docs(storage): document sticky failed write state` | PR #127 Draft → main | 513 / 295 | 140 файлов (+12 408 / −79) | Активная W-4 линия; сильно разошлась с main, CI не полностью зелёный. Не слита и не принята. |
 
@@ -160,3 +160,7 @@ Compare recalculated against main@f1b78d5 after five owner-doc-only commits sinc
 - UI audit #51603468604: full build и P1a success; сейчас выполняется P2; последующие фазы и keyboard/a11y E2E ещё pending.
 - W-4: PR #127 Draft; CI Vitest failure #51602458853 и W-0.1 PG16/PG17 migrations failure #51602458826 остаются. 24/27 check-runs success, 2 failure, 1 skipped; logs API 404.
 - Только owner-docs; код, тесты, workflow, инфраструктура, branches и PR не меняются.
+
+## Branch-register row correction
+
+The main row above records the parent snapshot 64b4c9a1. This row cleanup is an additional docs-only commit. At the parent snapshot, branch compare was UI 93 ahead / 7 behind and W-4 513 ahead / 296 behind; after this row-fix commit, expected behind counts are UI 8 and W-4 297. Application code and branch content are unchanged.
