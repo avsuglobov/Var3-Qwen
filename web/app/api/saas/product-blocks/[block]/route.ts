@@ -32,11 +32,12 @@ const j = (v: unknown) => JSON.stringify(v);
 async function getBlock(block: string): Promise<Response> {
   const c = ctx(), d = db();
   if (block === "ai") {
-    const [a,k] = await Promise.all([
+    const [a,k,v] = await Promise.all([
       d.query("SELECT id,code,display_name,status,current_version,created_at,updated_at FROM saas_assistants WHERE tenant_id=$1 ORDER BY created_at DESC LIMIT 200",[c.tenantId]),
-      d.query("SELECT id,source_kind,display_name,status,version,last_synced_at,created_at FROM saas_knowledge_sources WHERE tenant_id=$1 ORDER BY created_at DESC LIMIT 200",[c.tenantId])
+      d.query("SELECT id,source_kind,display_name,status,version,last_synced_at,created_at FROM saas_knowledge_sources WHERE tenant_id=$1 ORDER BY created_at DESC LIMIT 200",[c.tenantId]),
+      d.query("SELECT assistant_id,version,model_mode,manual_provider,manual_model,task_rules,knowledge_source_ids,crm_permissions,assistant_limits,created_by,created_at FROM saas_assistant_versions WHERE tenant_id=$1 ORDER BY assistant_id,version DESC LIMIT 1000",[c.tenantId])
     ]);
-    return Response.json({assistants:a.rows,knowledgeSources:k.rows});
+    return Response.json({assistants:a.rows,knowledgeSources:k.rows,assistantVersions:v.rows});
   }
   if (block === "support") {
     const q = c.tenantRole === "tenant_admin"
@@ -60,6 +61,77 @@ async function getBlock(block: string): Promise<Response> {
     return Response.json({legalDocuments:docs.rows,acceptances:accepts.rows,commercialTerms:terms.rows});
   }
   throw new ApiError("not_found","Unknown product block");
+}
+
+async function patchAiBlock(input: Record<string, unknown>): Promise<Response> {
+  const c=ctx(), d=db();
+  const assistantId=str(input.assistantId,"assistantId",64);
+  const action=str(input.action,"action",40);
+  if(action==="create_version") {
+    const definitionInput=obj(input.definition);
+    const mode=definitionInput.modelMode==="manual"?"manual":definitionInput.modelMode==="auto"?"auto":null;
+    if(!mode) throw new ApiError("validation","modelMode must be auto or manual");
+    const manual=definitionInput.manualModel==null?null:obj(definitionInput.manualModel);
+    const rules=Array.isArray(definitionInput.taskRules)?definitionInput.taskRules:[];
+    const sources=Array.isArray(definitionInput.knowledgeSourceIds)?definitionInput.knowledgeSourceIds.map(x=>str(x,"knowledgeSourceId",64)):[];
+    const permissions=Array.isArray(definitionInput.crmPermissions)?definitionInput.crmPermissions.map(x=>str(x,"crmPermission",120)):[];
+    const limits=obj(definitionInput.assistantLimits??{});
+    const owner=await d.query("SELECT owner_user_id,status FROM saas_assistants WHERE tenant_id=$1 AND id=$2",[c.tenantId,assistantId]);
+    if(!owner.rows[0]) throw new ApiError("not_found","Assistant not found");
+    if(c.tenantRole!=="tenant_admin" && String(owner.rows[0].owner_user_id)!==c.userId) throw new ApiError("forbidden","Only the assistant owner or Tenant administrator may create a version");
+    const version=Number(definitionInput.version);
+    if(!Number.isSafeInteger(version)||version<1) throw new ApiError("validation","A positive version is required");
+    const definition={id:assistantId,name:str(definitionInput.name,"name",120),modelMode:mode,manualModel:manual?{provider:str(manual.provider,"provider",80),model:str(manual.model,"model",160)}:null,taskRules:rules,knowledgeSourceIds:sources,crmPermissions:permissions,assistantLimits:limits,version};
+    const errors=validateAssistantDefinition(definition as Parameters<typeof validateAssistantDefinition>[0]);
+    if(errors.length) throw new ApiError("validation","Invalid assistant definition: "+errors.join(", "));
+    const saved=await d.transaction(async tx=>{
+      const locked=await tx.query("SELECT current_version FROM saas_assistants WHERE tenant_id=$1 AND id=$2 FOR UPDATE",[c.tenantId,assistantId]);
+      if(!locked.rows[0]) throw new ApiError("not_found","Assistant not found");
+      const latest=await tx.query("SELECT COALESCE(MAX(version),0)::int AS version FROM saas_assistant_versions WHERE tenant_id=$1 AND assistant_id=$2",[c.tenantId,assistantId]);
+      if(version!==Number(latest.rows[0]?.version??0)+1) throw new ApiError("conflict","Assistant version must be the next sequential version");
+      if(sources.length) {
+        const found=await tx.query("SELECT id,tenant_id,status,allowed_user_ids,allowed_assistant_ids FROM saas_knowledge_sources WHERE tenant_id=$1 AND id=ANY($2::uuid[])",[c.tenantId,sources]);
+        if(found.rows.length!==new Set(sources).size) throw new ApiError("validation","A knowledge source is outside this Tenant");
+        for(const row of found.rows) {
+          const arr=(value:unknown):string[]|null=>value==null?null:Array.isArray(value)?value.map(String):null;
+          if(!canReadKnowledgeSource({tenantId:c.tenantId,userId:c.userId,assistantId,source:{tenantId:String(row.tenant_id),sourceTenantId:String(row.tenant_id),status:String(row.status)==="active"?"active":String(row.status)==="disabled"?"disabled":"pending",allowedUserIds:arr(row.allowed_user_ids),allowedAssistantIds:arr(row.allowed_assistant_ids)}})) throw new ApiError("forbidden","Knowledge source access denied");
+        }
+      }
+      await tx.query("INSERT INTO saas_assistant_versions(tenant_id,assistant_id,version,model_mode,manual_provider,manual_model,task_rules,knowledge_source_ids,crm_permissions,assistant_limits,created_by) VALUES($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb,$9::jsonb,$10::jsonb,$11)",[c.tenantId,assistantId,version,mode,definition.manualModel?.provider??null,definition.manualModel?.model??null,j(rules),j(sources),j(permissions),j(limits),c.userId]);
+      return {assistantId,version,status:"draft"};
+    });
+    return Response.json(saved,{status:201});
+  }
+  if(action==="publish_version") {
+    if(c.tenantRole!=="tenant_admin") throw new ApiError("forbidden","Only Tenant administrators may publish assistants");
+    const version=Number(input.version);
+    if(!Number.isSafeInteger(version)||version<1) throw new ApiError("validation","A positive version is required");
+    const saved=await d.transaction(async tx=>{
+      const assistant=await tx.query("SELECT id FROM saas_assistants WHERE tenant_id=$1 AND id=$2 FOR UPDATE",[c.tenantId,assistantId]);
+      if(!assistant.rows[0]) throw new ApiError("not_found","Assistant not found");
+      const selected=await tx.query("SELECT knowledge_source_ids FROM saas_assistant_versions WHERE tenant_id=$1 AND assistant_id=$2 AND version=$3",[c.tenantId,assistantId,version]);
+      if(!selected.rows[0]) throw new ApiError("not_found","Assistant version not found");
+      const sourceIds=Array.isArray(selected.rows[0].knowledge_source_ids)?(selected.rows[0].knowledge_source_ids as unknown[]).map(String):[];
+      if(sourceIds.length) {
+        const found=await tx.query("SELECT id,tenant_id,status,allowed_user_ids,allowed_assistant_ids FROM saas_knowledge_sources WHERE tenant_id=$1 AND id=ANY($2::uuid[])",[c.tenantId,sourceIds]);
+        if(found.rows.length!==new Set(sourceIds).size) throw new ApiError("conflict","A referenced knowledge source is no longer available");
+        for(const row of found.rows) {
+          const arr=(value:unknown):string[]|null=>value==null?null:Array.isArray(value)?value.map(String):null;
+          if(!canReadKnowledgeSource({tenantId:c.tenantId,userId:c.userId,assistantId,source:{tenantId:String(row.tenant_id),sourceTenantId:String(row.tenant_id),status:String(row.status)==="active"?"active":String(row.status)==="disabled"?"disabled":"pending",allowedUserIds:arr(row.allowed_user_ids),allowedAssistantIds:arr(row.allowed_assistant_ids)}})) throw new ApiError("conflict","A referenced knowledge source is inactive or inaccessible");
+        }
+      }
+      const updated=await tx.query("UPDATE saas_assistants SET status='active',current_version=$3,updated_at=now() WHERE tenant_id=$1 AND id=$2 RETURNING id,status,current_version,updated_at",[c.tenantId,assistantId,version]);
+      return updated.rows[0];
+    });
+    return Response.json(saved);
+  }
+  if(action==="disable") {
+    if(c.tenantRole!=="tenant_admin") throw new ApiError("forbidden","Only Tenant administrators may disable assistants");
+    const saved=await d.query("UPDATE saas_assistants SET status='disabled',updated_at=now() WHERE tenant_id=$1 AND id=$2 AND status IN ('draft','active') RETURNING id,status,current_version,updated_at",[c.tenantId,assistantId]);
+    if(!saved.rows[0]) throw new ApiError("not_found","Assistant not found or cannot be disabled");
+    return Response.json(saved.rows[0]);
+  }
+  throw new ApiError("validation","Unknown AI assistant action");
 }
 
 async function postBlock(block: string, input: Record<string, unknown>): Promise<Response> {
@@ -148,8 +220,10 @@ export async function PATCH(req: Request,{params}:{params:Promise<{block:string}
   const denied=await guardTenantApi(req); if(denied) return denied;
   try {
     const block=(await params).block;
+    const input=obj(await readJsonBody(req));
+    if(block==="ai") return await patchAiBlock(input);
     if(block!=="support") throw new ApiError("not_found","Unknown product block");
-    const c=ctx(), d=db(), input=obj(await readJsonBody(req));
+    const c=ctx(), d=db();
     const action=str(input.action,"action",40);
     const ticketId=str(input.ticketId,"ticketId",64);
     if(action==="transition_ticket") {
