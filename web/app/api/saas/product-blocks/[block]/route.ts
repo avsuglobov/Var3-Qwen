@@ -37,7 +37,7 @@ async function getBlock(block: string): Promise<Response> {
     const [a,k,v] = await Promise.all([
       d.query("SELECT id,code,display_name,status,current_version,created_at,updated_at FROM saas_assistants WHERE tenant_id=$1 ORDER BY created_at DESC LIMIT 200",[c.tenantId]),
       d.query("SELECT s.id,s.source_kind,s.display_name,s.status,s.version,s.last_synced_at,s.created_at FROM saas_knowledge_sources s WHERE s.tenant_id=$1 AND ($2::boolean OR ((s.allowed_user_ids IS NULL OR s.allowed_user_ids @> jsonb_build_array($3::text)) AND (s.allowed_assistant_ids IS NULL OR EXISTS (SELECT 1 FROM saas_assistants a WHERE a.tenant_id=s.tenant_id AND a.id::text IN (SELECT jsonb_array_elements_text(s.allowed_assistant_ids)) AND a.status='active')))) ORDER BY s.created_at DESC LIMIT 200",[c.tenantId,c.tenantRole==="tenant_admin",c.userId]),
-      d.query("SELECT assistant_id,version,model_mode,manual_provider,manual_model,task_rules,knowledge_source_ids,crm_permissions,assistant_limits,created_by,created_at FROM saas_assistant_versions WHERE tenant_id=$1 ORDER BY assistant_id,version DESC LIMIT 1000",[c.tenantId])
+      d.query("SELECT assistant_id,version,model_mode,manual_provider,manual_model,system_instruction,task_rules,knowledge_source_ids,crm_permissions,assistant_limits,created_by,created_at FROM saas_assistant_versions WHERE tenant_id=$1 ORDER BY assistant_id,version DESC LIMIT 1000",[c.tenantId])
     ]);
     return Response.json({assistants:a.rows,knowledgeSources:k.rows,assistantVersions:v.rows});
   }
@@ -121,7 +121,9 @@ async function patchAiBlock(input: Record<string, unknown>): Promise<Response> {
     if(c.tenantRole!=="tenant_admin" && String(owner.rows[0].owner_user_id)!==c.userId) throw new ApiError("forbidden","Only the assistant owner or Tenant administrator may create a version");
     const version=Number(definitionInput.version);
     if(!Number.isSafeInteger(version)||version<1) throw new ApiError("validation","A positive version is required");
-    const definition={id:assistantId,name:str(definitionInput.name,"name",120),modelMode:mode,manualModel:manual?{provider:str(manual.provider,"provider",80),model:str(manual.model,"model",160)}:null,taskRules:rules,knowledgeSourceIds:sources,crmPermissions:permissions,assistantLimits:limits,version};
+    const instruction=typeof definitionInput.instruction==="string"?definitionInput.instruction:"";
+    if(instruction.length>12000) throw new ApiError("validation","Assistant instruction exceeds 12000 characters");
+    const definition={id:assistantId,name:str(definitionInput.name,"name",120),instruction,modelMode:mode,manualModel:manual?{provider:str(manual.provider,"provider",80),model:str(manual.model,"model",160)}:null,taskRules:rules,knowledgeSourceIds:sources,crmPermissions:permissions,assistantLimits:limits,version};
     const errors=validateAssistantDefinition(definition as Parameters<typeof validateAssistantDefinition>[0]);
     if(errors.length) throw new ApiError("validation","Invalid assistant definition: "+errors.join(", "));
     const saved=await d.transaction(async tx=>{
@@ -137,7 +139,7 @@ async function patchAiBlock(input: Record<string, unknown>): Promise<Response> {
           if(!canReadKnowledgeSource({tenantId:c.tenantId,userId:c.userId,assistantId,source:{tenantId:String(row.tenant_id),sourceTenantId:String(row.tenant_id),status:String(row.status)==="active"?"active":String(row.status)==="disabled"?"disabled":"pending",allowedUserIds:arr(row.allowed_user_ids),allowedAssistantIds:arr(row.allowed_assistant_ids)}})) throw new ApiError("forbidden","Knowledge source access denied");
         }
       }
-      await tx.query("INSERT INTO saas_assistant_versions(tenant_id,assistant_id,version,model_mode,manual_provider,manual_model,task_rules,knowledge_source_ids,crm_permissions,assistant_limits,created_by) VALUES($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb,$9::jsonb,$10::jsonb,$11)",[c.tenantId,assistantId,version,mode,definition.manualModel?.provider??null,definition.manualModel?.model??null,j(rules),j(sources),j(permissions),j(limits),c.userId]);
+      await tx.query("INSERT INTO saas_assistant_versions(tenant_id,assistant_id,version,model_mode,manual_provider,manual_model,system_instruction,task_rules,knowledge_source_ids,crm_permissions,assistant_limits,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9::jsonb,$10::jsonb,$11::jsonb,$12)",[c.tenantId,assistantId,version,mode,definition.manualModel?.provider??null,definition.manualModel?.model??null,instruction,j(rules),j(sources),j(permissions),j(limits),c.userId]);
       return {assistantId,version,status:"draft"};
     });
     return Response.json(saved,{status:201});
@@ -341,7 +343,9 @@ async function postBlock(block: string, input: Record<string, unknown>): Promise
     const sources=Array.isArray(input.knowledgeSourceIds)?input.knowledgeSourceIds.map(x=>str(x,"knowledgeSourceId",64)):[];
     const permissions=Array.isArray(input.crmPermissions)?input.crmPermissions.map(x=>str(x,"crmPermission",120)):[];
     const limits=obj(input.assistantLimits??{}), id=randomUUID();
-    const definition={id,name,modelMode:mode,manualModel:manual?{provider:str(manual.provider,"provider",80),model:str(manual.model,"model",160)}:null,taskRules:rules,knowledgeSourceIds:sources,crmPermissions:permissions,assistantLimits:limits,version:1};
+    const instruction=typeof input.instruction==="string"?input.instruction:"";
+    if(instruction.length>12000) throw new ApiError("validation","Assistant instruction exceeds 12000 characters");
+    const definition={id,name,instruction,modelMode:mode,manualModel:manual?{provider:str(manual.provider,"provider",80),model:str(manual.model,"model",160)}:null,taskRules:rules,knowledgeSourceIds:sources,crmPermissions:permissions,assistantLimits:limits,version:1};
     const errors=validateAssistantDefinition(definition as Parameters<typeof validateAssistantDefinition>[0]);
     if(errors.length) throw new ApiError("validation", "Invalid assistant definition: " + errors.join(", "));
     await d.transaction(async tx=>{
@@ -354,7 +358,7 @@ async function postBlock(block: string, input: Record<string, unknown>): Promise
         }
       }
       await tx.query("INSERT INTO saas_assistants(id,tenant_id,owner_user_id,code,display_name,status,current_version) VALUES($1,$2,$3,$4,$5,'draft',1)",[id,c.tenantId,c.userId,code,name]);
-      await tx.query("INSERT INTO saas_assistant_versions(tenant_id,assistant_id,version,model_mode,manual_provider,manual_model,task_rules,knowledge_source_ids,crm_permissions,assistant_limits,created_by) VALUES($1,$2,1,$3,$4,$5,$6::jsonb,$7::jsonb,$8::jsonb,$9::jsonb,$10)",[c.tenantId,id,mode,manual?definition.manualModel?.provider:null,manual?definition.manualModel?.model:null,j(rules),j(sources),j(permissions),j(limits),c.userId]);
+      await tx.query("INSERT INTO saas_assistant_versions(tenant_id,assistant_id,version,model_mode,manual_provider,manual_model,system_instruction,task_rules,knowledge_source_ids,crm_permissions,assistant_limits,created_by) VALUES($1,$2,1,$3,$4,$5,$6,$7::jsonb,$8::jsonb,$9::jsonb,$10::jsonb,$11)",[c.tenantId,id,mode,manual?definition.manualModel?.provider:null,manual?definition.manualModel?.model:null,instruction,j(rules),j(sources),j(permissions),j(limits),c.userId]);
     });
     return Response.json({id,status:"draft",version:1},{status:201});
   }
