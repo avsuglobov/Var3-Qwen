@@ -41,13 +41,14 @@ async function getBlock(block: string): Promise<Response> {
     return Response.json({assistants:a.rows,knowledgeSources:k.rows,assistantVersions:v.rows});
   }
   if (block === "support") {
-    const [q,policies,incidents,components] = await Promise.all([
+    const [q,policies,incidents,components,subscriptions] = await Promise.all([
       c.tenantRole === "tenant_admin"
         ? d.query("SELECT t.id,t.workspace_id,w.plan AS workspace_plan,t.requester_user_id,t.assignee_user_id,t.subject,t.status,t.priority,t.category,t.first_response_at,t.resolved_at,t.closed_at,t.created_at,t.updated_at FROM saas_support_tickets t LEFT JOIN workspaces w ON w.id=t.workspace_id WHERE t.tenant_id=$1 ORDER BY t.updated_at DESC LIMIT 200",[c.tenantId])
         : d.query("SELECT t.id,t.workspace_id,w.plan AS workspace_plan,t.requester_user_id,t.subject,t.status,t.priority,t.category,t.first_response_at,t.resolved_at,t.closed_at,t.created_at,t.updated_at FROM saas_support_tickets t LEFT JOIN workspaces w ON w.id=t.workspace_id WHERE t.tenant_id=$1 AND t.requester_user_id=$2 ORDER BY t.updated_at DESC LIMIT 200",[c.tenantId,c.userId]),
       d.query("SELECT id,plan_code,first_response_minutes,resolution_minutes,business_calendar_id,escalation_rules,version,created_at FROM saas_support_sla_policies WHERE tenant_id=$1 OR tenant_id IS NULL ORDER BY plan_code,version DESC LIMIT 200",[c.tenantId]),
       d.query("SELECT id,incident_key,title,severity,status,summary,started_at,resolved_at FROM saas_support_incidents WHERE public_visible=TRUE ORDER BY started_at DESC LIMIT 100",[]),
-      d.query("SELECT id,component_key,display_name,status,updated_at FROM saas_support_status_components ORDER BY display_name LIMIT 100",[])
+      d.query("SELECT id,component_key,display_name,status,updated_at FROM saas_support_status_components ORDER BY display_name LIMIT 100",[]),
+      d.query("SELECT id,channel,event_types,enabled,created_at FROM saas_support_notification_subscriptions WHERE tenant_id=$1 AND recipient_ref=$2 ORDER BY created_at DESC",[c.tenantId,c.userId])
     ]);
     const now=Date.now();
     const tickets=q.rows.map(ticket=>{
@@ -76,7 +77,7 @@ async function getBlock(block: string): Promise<Response> {
     const ticketEvents=ticketIds.length
       ? await d.query("SELECT ticket_id,actor_user_id,event_type,payload,created_at FROM saas_support_ticket_events WHERE tenant_id=$1 AND ticket_id=ANY($2::uuid[]) ORDER BY created_at DESC LIMIT 1000",[c.tenantId,ticketIds])
       : {rows:[]};
-    return Response.json({tickets,ticketEvents:ticketEvents.rows,slaPolicies:policies.rows,incidents:incidents.rows,components:components.rows,incidentUpdates:updates.rows});
+    return Response.json({tickets,ticketEvents:ticketEvents.rows,slaPolicies:policies.rows,incidents:incidents.rows,components:components.rows,incidentUpdates:updates.rows,notificationSubscriptions:subscriptions.rows,notificationDispatchEnabled:false});
   }
   if (block === "onboarding") {
     const [r,i] = await Promise.all([
@@ -280,6 +281,15 @@ async function postBlock(block: string, input: Record<string, unknown>): Promise
       return {id,planCode,version};
     });
     return Response.json(saved,{status:201});
+  }
+  if (block === "support" && input.action==="subscribe_notifications") {
+    const channel=str(input.channel??"in_app","channel",20);
+    if(channel!=="in_app") throw new ApiError("validation","Only in-app notification subscriptions are currently supported");
+    const allowed=new Set(["ticket.created","ticket.status_changed","ticket.comment_added","ticket.assigned","ticket.priority_changed","ticket.first_response_recorded","incident.updated","sla.escalated"]);
+    const eventTypes=Array.isArray(input.eventTypes)?input.eventTypes.map(value=>str(value,"eventType",80)):[];
+    if(!eventTypes.length||eventTypes.some(value=>!allowed.has(value))) throw new ApiError("validation","Unsupported or empty notification event list");
+    const saved=await d.query("INSERT INTO saas_support_notification_subscriptions(id,tenant_id,recipient_ref,channel,event_types,enabled) VALUES($1,$2,$3,'in_app',$4::jsonb,TRUE) ON CONFLICT(tenant_id,recipient_ref,channel) DO UPDATE SET event_types=EXCLUDED.event_types,enabled=TRUE RETURNING id,channel,event_types,enabled,created_at",[randomUUID(),c.tenantId,c.userId,j([...new Set(eventTypes)])]);
+    return Response.json({...saved.rows[0],dispatchEnabled:false},{status:201});
   }
   if (block === "support") {
     const id=randomUUID(), subject=str(input.subject,"subject",240), description=str(input.description,"description",10000);
@@ -537,6 +547,13 @@ export async function PATCH(req: Request,{params}:{params:Promise<{block:string}
         return updated.rows[0];
       });
       return Response.json(saved);
+    }
+    if(action==="toggle_notification_subscription") {
+      const subscriptionId=str(input.subscriptionId,"subscriptionId",64);
+      if(typeof input.enabled!=="boolean") throw new ApiError("validation","enabled must be boolean");
+      const saved=await d.query("UPDATE saas_support_notification_subscriptions SET enabled=$4 WHERE tenant_id=$1 AND id=$2 AND ($3::boolean OR recipient_ref=$5) RETURNING id,channel,event_types,enabled,created_at",[c.tenantId,subscriptionId,c.tenantRole==="tenant_admin",input.enabled,c.userId]);
+      if(!saved.rows[0]) throw new ApiError("not_found","Notification subscription not found");
+      return Response.json({...saved.rows[0],dispatchEnabled:false});
     }
     if(action==="assign_ticket" || action==="set_priority" || action==="record_first_response") {
       if(c.tenantRole!=="tenant_admin") throw new ApiError("forbidden","Only Tenant administrators may manage ticket assignment and SLA response");
