@@ -1,11 +1,17 @@
 /* Isolated SaaS fixture for the standalone accessibility E2E suite. */
 import { createRequire } from "node:module";
 import { randomUUID } from "node:crypto";
+import { rmSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 const require = createRequire(import.meta.url);
 const ADMIN = { login: "admin", password: "Password123" };
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 
-async function resetAuditPostgres() {
+export async function resetA11yFixture() {
+  // Match audit-phases.mjs: clear the file-backed auth/bootstrap state before starting Next.js.
+  rmSync(path.join(ROOT, ".data"), { force: true, recursive: true });
   if (process.env.AIWS_DB_DRIVER !== "postgres" || !process.env.DATABASE_URL) {
     throw new Error("UI a11y audit requires its isolated PostgreSQL service (AIWS_DB_DRIVER=postgres)");
   }
@@ -110,8 +116,7 @@ async function provisionAuditTenant(base, cookie) {
   }
 }
 
-export async function prepareA11yTenant(base) {
-  await resetAuditPostgres();
+export async function provisionA11yTenant(base) {
   const cookie = await bootstrapAdmin(base);
   await provisionAuditTenant(base, cookie);
   const demo = await fetch(base + "/api/data/demo", { method: "POST", headers: { cookie } });
