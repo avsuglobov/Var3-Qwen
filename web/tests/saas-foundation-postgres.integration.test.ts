@@ -3,11 +3,11 @@ import { Pool } from "pg";
 import { migratePostgres } from "@/lib/server/storage/pg-migrations";
 
 const adminUrl = process.env.TXCORE_TEST_ADMIN_URL;
-describe.skipIf(!adminUrl)("W-4.11..W-4.16 PostgreSQL foundation", () => {
+describe.skipIf(!adminUrl)("W-4.11..W-4.17 PostgreSQL foundation", () => {
   let pool: Pool;
   beforeAll(async () => { pool = new Pool({ connectionString: adminUrl, max: 4 }); await migratePostgres(pool); });
   afterAll(async () => { if (pool) await pool.end(); });
-  it("creates quota, integration, AI ledger/reservation and RBAC tables without commercial seed values", async () => {
+  it("creates SaaS foundations for blocks 11–14 without publishing commercial values", async () => {
     const result = await pool.query(`
       SELECT
         to_regclass('saas_tenant_integrations') IS NOT NULL AS integrations,
@@ -22,9 +22,27 @@ describe.skipIf(!adminUrl)("W-4.11..W-4.16 PostgreSQL foundation", () => {
         to_regclass('saas_tenant_role_permissions') IS NOT NULL AS role_permissions,
         to_regclass('saas_tenant_role_assignments') IS NOT NULL AS assignments,
         to_regclass('saas_tenant_teams') IS NOT NULL AS teams,
-        to_regclass('saas_tenant_team_memberships') IS NOT NULL AS team_memberships
+        to_regclass('saas_tenant_team_memberships') IS NOT NULL AS team_memberships,
+        to_regclass('saas_assistants') IS NOT NULL AS assistants,
+        to_regclass('saas_assistant_versions') IS NOT NULL AS assistant_versions,
+        to_regclass('saas_knowledge_sources') IS NOT NULL AS knowledge_sources,
+        to_regclass('saas_knowledge_documents') IS NOT NULL AS knowledge_documents,
+        to_regclass('saas_support_tickets') IS NOT NULL AS tickets,
+        to_regclass('saas_support_ticket_events') IS NOT NULL AS ticket_events,
+        to_regclass('saas_support_sla_policies') IS NOT NULL AS sla_policies,
+        to_regclass('saas_support_incidents') IS NOT NULL AS incidents,
+        to_regclass('saas_onboarding_runs') IS NOT NULL AS onboarding_runs,
+        to_regclass('saas_import_jobs') IS NOT NULL AS import_jobs,
+        to_regclass('saas_onboarding_templates') IS NOT NULL AS onboarding_templates,
+        to_regclass('saas_legal_document_versions') IS NOT NULL AS legal_documents,
+        to_regclass('saas_tenant_legal_acceptances') IS NOT NULL AS legal_acceptances,
+        to_regclass('saas_payment_attempts') IS NOT NULL AS payment_attempts,
+        to_regclass('saas_payment_retry_state') IS NOT NULL AS payment_retry_state,
+        to_regclass('saas_refund_requests') IS NOT NULL AS refunds,
+        to_regclass('saas_subscription_cancellations') IS NOT NULL AS cancellations,
+        to_regclass('saas_commercial_terms_versions') IS NOT NULL AS commercial_terms
     `);
-    expect(Object.values(result.rows[0])).toEqual(Array(13).fill(true));
+    expect(Object.values(result.rows[0])).toEqual(Array(31).fill(true));
     const seeds = await pool.query("SELECT count(*)::int AS n FROM saas_tenant_roles");
     expect(seeds.rows[0].n).toBe(0);
     const planSeeds = await pool.query("SELECT count(*)::int AS n FROM saas_plan_catalog");
@@ -57,3 +75,14 @@ describe.skipIf(!adminUrl)("W-4.11..W-4.16 PostgreSQL foundation", () => {
     await expect(pool.query("UPDATE saas_ai_provider_usage SET usage_amount=38 WHERE id=$1", [id])).rejects.toMatchObject({ code: "55000" });
   });
 });
+
+  it("accepts configurable SLA and legal metadata but rejects invalid commercial states", async () => {
+    const tenantId = "e1f6b2b7-3e6c-4c8f-8b2e-6a6d6c6d6c6d";
+    await pool.query("INSERT INTO saas_tenants (id,name,status) VALUES ($1,'Product blocks fixture','active') ON CONFLICT DO NOTHING",[tenantId]);
+    const tenantDefaults = await pool.query("SELECT data_region,lifecycle_state FROM saas_tenants WHERE id=$1",[tenantId]);
+    expect(tenantDefaults.rows[0]).toEqual({data_region:'ru-central',lifecycle_state:'active'});
+    await pool.query("INSERT INTO saas_support_sla_policies (id,tenant_id,plan_code,first_response_minutes,resolution_minutes) VALUES ($1,$2,'starter',NULL,NULL)",["e1f6b2b7-3e6c-4c8f-8b2e-6a6d6c6d6c6e",tenantId]);
+    await expect(pool.query("INSERT INTO saas_support_sla_policies (id,tenant_id,plan_code,first_response_minutes) VALUES ($1,$2,'starter',0)",["e1f6b2b7-3e6c-4c8f-8b2e-6a6d6c6d6c6f",tenantId])).rejects.toMatchObject({code:"23514"});
+    await expect(pool.query("INSERT INTO saas_legal_document_versions (id,kind,version,content_sha256,storage_ref,effective_at) VALUES ($1,'offer',1,'bad','legal/ref',now())",["e1f6b2b7-3e6c-4c8f-8b2e-6a6d6c6d6c70"])).rejects.toMatchObject({code:"23514"});
+    await pool.query("INSERT INTO saas_support_tickets (id,tenant_id,subject,description,status,priority) VALUES ($1,$2,'Help','Request','open','normal')",["e1f6b2b7-3e6c-4c8f-8b2e-6a6d6c6d6c71",tenantId]);
+  });

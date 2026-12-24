@@ -20,7 +20,7 @@ import type { Pool, PoolClient } from "pg";
  */
 
 /** Версия схемы (для будущих пошаговых миграций). */
-export const PG_SCHEMA_VERSION = 3;
+export const PG_SCHEMA_VERSION = 4;
 
 /**
  * Гарантирует строку workspace в реестре (дефект smoke-теста №1): все «тяжёлые» таблицы
@@ -828,6 +828,602 @@ export async function migratePostgres(pool: Pool): Promise<void> {
     CREATE TRIGGER saas_ai_provider_usage_append_only
       BEFORE UPDATE OR DELETE ON saas_ai_provider_usage
       FOR EACH ROW EXECUTE FUNCTION saas_guard_ai_provider_usage_append_only();
+
+
+    -- Product blocks 11-14: additive tenant-scoped foundations. No plans, prices,
+    -- model costs, SLA targets, legal wording or payment provider settings are seeded.
+    ALTER TABLE saas_tenants
+      ADD COLUMN IF NOT EXISTS data_region TEXT NOT NULL DEFAULT 'ru-central',
+      ADD COLUMN IF NOT EXISTS lifecycle_state TEXT NOT NULL DEFAULT 'active';
+    DO $product_tenant_constraints$
+    BEGIN
+      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='saas_tenants_lifecycle_state_check' AND conrelid='saas_tenants'::regclass) THEN
+        ALTER TABLE saas_tenants ADD CONSTRAINT saas_tenants_lifecycle_state_check
+          CHECK (lifecycle_state IN ('active','grace_read_only','export_window','purged')) NOT VALID;
+      END IF;
+      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='saas_tenants_data_region_check' AND conrelid='saas_tenants'::regclass) THEN
+        ALTER TABLE saas_tenants ADD CONSTRAINT saas_tenants_data_region_check
+          CHECK (length(btrim(data_region)) BETWEEN 1 AND 64) NOT VALID;
+      END IF;
+    END $product_tenant_constraints$;
+    ALTER TABLE saas_tenants VALIDATE CONSTRAINT saas_tenants_lifecycle_state_check;
+    ALTER TABLE saas_tenants VALIDATE CONSTRAINT saas_tenants_data_region_check;
+
+    CREATE TABLE IF NOT EXISTS saas_assistants (
+      id UUID PRIMARY KEY,
+      tenant_id UUID NOT NULL REFERENCES saas_tenants(id) ON DELETE RESTRICT,
+      owner_user_id TEXT NOT NULL,
+      code TEXT NOT NULL CHECK (code ~ '^[a-z][a-z0-9_-]{1,63}
+      key    TEXT PRIMARY KEY,
+      value  TEXT NOT NULL
+    );
+    `);
+
+    // Выполняется на том же соединении и в той же транзакции, что и DDL.
+    await ensureWorkspaceRow(client, "default");
+    await client.query(
+      "INSERT INTO pg_schema_meta (key, value) VALUES ('version', $1) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+      [String(PG_SCHEMA_VERSION)]
+    );
+    await client.query("COMMIT");
+    transactionStarted = false;
+  } catch (error) {
+    if (transactionStarted) {
+      try {
+        await client.query("ROLLBACK");
+      } catch {
+        // Сохраняем исходную ошибку миграции; соединение всё равно будет освобождено.
+      }
+    }
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+),
+      display_name TEXT NOT NULL CHECK (length(btrim(display_name)) BETWEEN 1 AND 120),
+      status TEXT NOT NULL CHECK (status IN ('draft','active','disabled','archived')),
+      current_version INTEGER NOT NULL CHECK (current_version > 0),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      UNIQUE (tenant_id, code),
+      FOREIGN KEY (tenant_id, owner_user_id) REFERENCES saas_tenant_memberships(tenant_id,user_id) ON DELETE RESTRICT
+    );
+    CREATE TABLE IF NOT EXISTS saas_assistant_versions (
+      tenant_id UUID NOT NULL,
+      assistant_id UUID NOT NULL,
+      version INTEGER NOT NULL CHECK (version > 0),
+      model_mode TEXT NOT NULL CHECK (model_mode IN ('auto','manual')),
+      manual_provider TEXT,
+      manual_model TEXT,
+      task_rules JSONB NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(task_rules)='array'),
+      knowledge_source_ids JSONB NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(knowledge_source_ids)='array'),
+      crm_permissions JSONB NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(crm_permissions)='array'),
+      assistant_limits JSONB NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(assistant_limits)='object'),
+      created_by TEXT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      PRIMARY KEY (tenant_id, assistant_id, version),
+      FOREIGN KEY (tenant_id, assistant_id) REFERENCES saas_assistants(tenant_id,id) ON DELETE RESTRICT,
+      CHECK ((model_mode='manual' AND manual_provider IS NOT NULL AND manual_model IS NOT NULL AND length(btrim(manual_provider))>0 AND length(btrim(manual_model))>0)
+          OR (model_mode='auto' AND manual_provider IS NULL AND manual_model IS NULL))
+    );
+    CREATE TABLE IF NOT EXISTS saas_knowledge_sources (
+      id UUID PRIMARY KEY,
+      tenant_id UUID NOT NULL REFERENCES saas_tenants(id) ON DELETE RESTRICT,
+      source_kind TEXT NOT NULL CHECK (source_kind IN ('file','document','url','sync')),
+      source_ref TEXT NOT NULL CHECK (length(btrim(source_ref)) BETWEEN 1 AND 2048),
+      display_name TEXT NOT NULL CHECK (length(btrim(display_name)) BETWEEN 1 AND 240),
+      status TEXT NOT NULL CHECK (status IN ('pending','active','disabled','failed')),
+      allowed_user_ids JSONB CHECK (allowed_user_ids IS NULL OR jsonb_typeof(allowed_user_ids)='array'),
+      allowed_assistant_ids JSONB CHECK (allowed_assistant_ids IS NULL OR jsonb_typeof(allowed_assistant_ids)='array'),
+      version INTEGER NOT NULL DEFAULT 1 CHECK (version > 0),
+      last_synced_at TIMESTAMPTZ,
+      created_by TEXT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      UNIQUE (tenant_id,id)
+    );
+    CREATE TABLE IF NOT EXISTS saas_knowledge_documents (
+      tenant_id UUID NOT NULL,
+      source_id UUID NOT NULL,
+      document_key TEXT NOT NULL,
+      content_sha256 TEXT NOT NULL CHECK (content_sha256 ~ '^[a-f0-9]{64}
+      key    TEXT PRIMARY KEY,
+      value  TEXT NOT NULL
+    );
+    `);
+
+    // Выполняется на том же соединении и в той же транзакции, что и DDL.
+    await ensureWorkspaceRow(client, "default");
+    await client.query(
+      "INSERT INTO pg_schema_meta (key, value) VALUES ('version', $1) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+      [String(PG_SCHEMA_VERSION)]
+    );
+    await client.query("COMMIT");
+    transactionStarted = false;
+  } catch (error) {
+    if (transactionStarted) {
+      try {
+        await client.query("ROLLBACK");
+      } catch {
+        // Сохраняем исходную ошибку миграции; соединение всё равно будет освобождено.
+      }
+    }
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+),
+      storage_ref TEXT NOT NULL,
+      version INTEGER NOT NULL CHECK (version > 0),
+      status TEXT NOT NULL CHECK (status IN ('indexed','pending','failed','deleted')),
+      indexed_at TIMESTAMPTZ,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      PRIMARY KEY (tenant_id,source_id,document_key,version),
+      FOREIGN KEY (tenant_id,source_id) REFERENCES saas_knowledge_sources(tenant_id,id) ON DELETE RESTRICT
+    );
+
+    CREATE TABLE IF NOT EXISTS saas_support_sla_policies (
+      id UUID PRIMARY KEY,
+      tenant_id UUID REFERENCES saas_tenants(id) ON DELETE RESTRICT,
+      plan_code TEXT NOT NULL CHECK (plan_code ~ '^[a-z][a-z0-9_-]{1,63}
+      key    TEXT PRIMARY KEY,
+      value  TEXT NOT NULL
+    );
+    `);
+
+    // Выполняется на том же соединении и в той же транзакции, что и DDL.
+    await ensureWorkspaceRow(client, "default");
+    await client.query(
+      "INSERT INTO pg_schema_meta (key, value) VALUES ('version', $1) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+      [String(PG_SCHEMA_VERSION)]
+    );
+    await client.query("COMMIT");
+    transactionStarted = false;
+  } catch (error) {
+    if (transactionStarted) {
+      try {
+        await client.query("ROLLBACK");
+      } catch {
+        // Сохраняем исходную ошибку миграции; соединение всё равно будет освобождено.
+      }
+    }
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+),
+      first_response_minutes INTEGER CHECK (first_response_minutes IS NULL OR first_response_minutes > 0),
+      resolution_minutes INTEGER CHECK (resolution_minutes IS NULL OR resolution_minutes > 0),
+      business_calendar_id TEXT,
+      escalation_rules JSONB NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(escalation_rules)='array'),
+      version INTEGER NOT NULL DEFAULT 1 CHECK (version > 0),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      UNIQUE (tenant_id,plan_code,version)
+    );
+    CREATE TABLE IF NOT EXISTS saas_support_tickets (
+      id UUID PRIMARY KEY,
+      tenant_id UUID NOT NULL REFERENCES saas_tenants(id) ON DELETE RESTRICT,
+      workspace_id TEXT REFERENCES workspaces(id) ON DELETE RESTRICT,
+      requester_user_id TEXT,
+      assignee_user_id TEXT,
+      subject TEXT NOT NULL CHECK (length(btrim(subject)) BETWEEN 1 AND 240),
+      description TEXT NOT NULL,
+      status TEXT NOT NULL CHECK (status IN ('open','in_progress','waiting_customer','waiting_internal','resolved','closed')),
+      priority TEXT NOT NULL CHECK (priority IN ('low','normal','high','critical')),
+      category TEXT,
+      first_response_at TIMESTAMPTZ,
+      resolved_at TIMESTAMPTZ,
+      closed_at TIMESTAMPTZ,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      UNIQUE (tenant_id,id),
+      FOREIGN KEY (tenant_id,workspace_id) REFERENCES saas_tenant_workspaces(tenant_id,workspace_id) ON DELETE RESTRICT
+    );
+    CREATE INDEX IF NOT EXISTS saas_support_tickets_queue_idx
+      ON saas_support_tickets(tenant_id,status,priority,created_at);
+    CREATE TABLE IF NOT EXISTS saas_support_ticket_events (
+      id UUID PRIMARY KEY,
+      tenant_id UUID NOT NULL,
+      ticket_id UUID NOT NULL,
+      actor_user_id TEXT,
+      event_type TEXT NOT NULL CHECK (length(btrim(event_type)) BETWEEN 1 AND 80),
+      payload JSONB NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(payload)='object'),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      FOREIGN KEY (tenant_id,ticket_id) REFERENCES saas_support_tickets(tenant_id,id) ON DELETE RESTRICT
+    );
+    CREATE TABLE IF NOT EXISTS saas_support_incidents (
+      id UUID PRIMARY KEY,
+      incident_key TEXT NOT NULL UNIQUE,
+      title TEXT NOT NULL,
+      severity TEXT NOT NULL CHECK (severity IN ('minor','major','critical')),
+      status TEXT NOT NULL CHECK (status IN ('investigating','identified','monitoring','resolved')),
+      summary TEXT NOT NULL DEFAULT '',
+      started_at TIMESTAMPTZ NOT NULL,
+      resolved_at TIMESTAMPTZ,
+      public_visible BOOLEAN NOT NULL DEFAULT FALSE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      CHECK (resolved_at IS NULL OR resolved_at >= started_at)
+    );
+    CREATE TABLE IF NOT EXISTS saas_support_notifications (
+      id UUID PRIMARY KEY,
+      tenant_id UUID REFERENCES saas_tenants(id) ON DELETE RESTRICT,
+      incident_id UUID REFERENCES saas_support_incidents(id) ON DELETE RESTRICT,
+      channel TEXT NOT NULL CHECK (channel IN ('email','in_app','webhook')),
+      recipient_ref TEXT NOT NULL,
+      event_type TEXT NOT NULL,
+      status TEXT NOT NULL CHECK (status IN ('pending','sent','failed')),
+      attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+      next_attempt_at TIMESTAMPTZ,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+
+    CREATE TABLE IF NOT EXISTS saas_onboarding_templates (
+      id UUID PRIMARY KEY,
+      code TEXT NOT NULL,
+      version INTEGER NOT NULL CHECK (version > 0),
+      industry_code TEXT,
+      plan_code TEXT,
+      definition JSONB NOT NULL CHECK (jsonb_typeof(definition)='object'),
+      status TEXT NOT NULL CHECK (status IN ('draft','published','retired')),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      UNIQUE (code,version)
+    );
+    CREATE TABLE IF NOT EXISTS saas_onboarding_runs (
+      id UUID PRIMARY KEY,
+      tenant_id UUID NOT NULL REFERENCES saas_tenants(id) ON DELETE RESTRICT,
+      status TEXT NOT NULL CHECK (status IN ('draft','provisioning','active','failed','cancelled')),
+      template_id UUID REFERENCES saas_onboarding_templates(id) ON DELETE RESTRICT,
+      template_version INTEGER,
+      configuration JSONB NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(configuration)='object'),
+      failure_code TEXT,
+      started_at TIMESTAMPTZ,
+      completed_at TIMESTAMPTZ,
+      created_by TEXT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      UNIQUE (tenant_id,id)
+    );
+    CREATE TABLE IF NOT EXISTS saas_import_jobs (
+      id UUID PRIMARY KEY,
+      tenant_id UUID NOT NULL REFERENCES saas_tenants(id) ON DELETE RESTRICT,
+      onboarding_run_id UUID,
+      source_format TEXT NOT NULL CHECK (source_format IN ('csv','json','xlsx','crm_export')),
+      target_workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE RESTRICT,
+      status TEXT NOT NULL CHECK (status IN ('pending','validating','ready','running','completed','failed','cancelled')),
+      row_count BIGINT NOT NULL DEFAULT 0 CHECK (row_count >= 0),
+      accepted_count BIGINT NOT NULL DEFAULT 0 CHECK (accepted_count >= 0),
+      rejected_count BIGINT NOT NULL DEFAULT 0 CHECK (rejected_count >= 0),
+      mapping JSONB NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(mapping)='array'),
+      validation_report JSONB NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(validation_report)='object'),
+      source_digest TEXT NOT NULL CHECK (source_digest ~ '^[a-f0-9]{64}
+      key    TEXT PRIMARY KEY,
+      value  TEXT NOT NULL
+    );
+    `);
+
+    // Выполняется на том же соединении и в той же транзакции, что и DDL.
+    await ensureWorkspaceRow(client, "default");
+    await client.query(
+      "INSERT INTO pg_schema_meta (key, value) VALUES ('version', $1) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+      [String(PG_SCHEMA_VERSION)]
+    );
+    await client.query("COMMIT");
+    transactionStarted = false;
+  } catch (error) {
+    if (transactionStarted) {
+      try {
+        await client.query("ROLLBACK");
+      } catch {
+        // Сохраняем исходную ошибку миграции; соединение всё равно будет освобождено.
+      }
+    }
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+),
+      created_by TEXT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      FOREIGN KEY (tenant_id,onboarding_run_id) REFERENCES saas_onboarding_runs(tenant_id,id) ON DELETE RESTRICT,
+      FOREIGN KEY (tenant_id,target_workspace_id) REFERENCES saas_tenant_workspaces(tenant_id,workspace_id) ON DELETE RESTRICT
+    );
+    CREATE INDEX IF NOT EXISTS saas_import_jobs_tenant_idx ON saas_import_jobs(tenant_id,status,created_at DESC);
+
+    CREATE TABLE IF NOT EXISTS saas_legal_document_versions (
+      id UUID PRIMARY KEY,
+      kind TEXT NOT NULL CHECK (kind IN ('offer','contract','data_processing','enterprise_addendum','commercial_terms')),
+      version INTEGER NOT NULL CHECK (version > 0),
+      content_sha256 TEXT NOT NULL CHECK (content_sha256 ~ '^[a-f0-9]{64}
+      key    TEXT PRIMARY KEY,
+      value  TEXT NOT NULL
+    );
+    `);
+
+    // Выполняется на том же соединении и в той же транзакции, что и DDL.
+    await ensureWorkspaceRow(client, "default");
+    await client.query(
+      "INSERT INTO pg_schema_meta (key, value) VALUES ('version', $1) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+      [String(PG_SCHEMA_VERSION)]
+    );
+    await client.query("COMMIT");
+    transactionStarted = false;
+  } catch (error) {
+    if (transactionStarted) {
+      try {
+        await client.query("ROLLBACK");
+      } catch {
+        // Сохраняем исходную ошибку миграции; соединение всё равно будет освобождено.
+      }
+    }
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+),
+      storage_ref TEXT NOT NULL,
+      effective_at TIMESTAMPTZ NOT NULL,
+      published_at TIMESTAMPTZ,
+      published_by TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      UNIQUE (kind,version),
+      CHECK ((published_at IS NULL AND published_by IS NULL) OR (published_at IS NOT NULL AND published_by IS NOT NULL))
+    );
+    CREATE TABLE IF NOT EXISTS saas_tenant_legal_acceptances (
+      id UUID PRIMARY KEY,
+      tenant_id UUID NOT NULL REFERENCES saas_tenants(id) ON DELETE RESTRICT,
+      document_version_id UUID NOT NULL REFERENCES saas_legal_document_versions(id) ON DELETE RESTRICT,
+      accepted_by TEXT NOT NULL,
+      accepted_sha256 TEXT NOT NULL CHECK (accepted_sha256 ~ '^[a-f0-9]{64}
+      key    TEXT PRIMARY KEY,
+      value  TEXT NOT NULL
+    );
+    `);
+
+    // Выполняется на том же соединении и в той же транзакции, что и DDL.
+    await ensureWorkspaceRow(client, "default");
+    await client.query(
+      "INSERT INTO pg_schema_meta (key, value) VALUES ('version', $1) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+      [String(PG_SCHEMA_VERSION)]
+    );
+    await client.query("COMMIT");
+    transactionStarted = false;
+  } catch (error) {
+    if (transactionStarted) {
+      try {
+        await client.query("ROLLBACK");
+      } catch {
+        // Сохраняем исходную ошибку миграции; соединение всё равно будет освобождено.
+      }
+    }
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+),
+      accepted_at TIMESTAMPTZ NOT NULL,
+      UNIQUE (tenant_id,document_version_id),
+      CHECK (accepted_sha256 ~ '^[a-f0-9]{64}
+      key    TEXT PRIMARY KEY,
+      value  TEXT NOT NULL
+    );
+    `);
+
+    // Выполняется на том же соединении и в той же транзакции, что и DDL.
+    await ensureWorkspaceRow(client, "default");
+    await client.query(
+      "INSERT INTO pg_schema_meta (key, value) VALUES ('version', $1) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+      [String(PG_SCHEMA_VERSION)]
+    );
+    await client.query("COMMIT");
+    transactionStarted = false;
+  } catch (error) {
+    if (transactionStarted) {
+      try {
+        await client.query("ROLLBACK");
+      } catch {
+        // Сохраняем исходную ошибку миграции; соединение всё равно будет освобождено.
+      }
+    }
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+)
+    );
+    CREATE TABLE IF NOT EXISTS saas_commercial_terms_versions (
+      id UUID PRIMARY KEY,
+      version INTEGER NOT NULL UNIQUE CHECK (version > 0),
+      terms_sha256 TEXT NOT NULL CHECK (terms_sha256 ~ '^[a-f0-9]{64}
+      key    TEXT PRIMARY KEY,
+      value  TEXT NOT NULL
+    );
+    `);
+
+    // Выполняется на том же соединении и в той же транзакции, что и DDL.
+    await ensureWorkspaceRow(client, "default");
+    await client.query(
+      "INSERT INTO pg_schema_meta (key, value) VALUES ('version', $1) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+      [String(PG_SCHEMA_VERSION)]
+    );
+    await client.query("COMMIT");
+    transactionStarted = false;
+  } catch (error) {
+    if (transactionStarted) {
+      try {
+        await client.query("ROLLBACK");
+      } catch {
+        // Сохраняем исходную ошибку миграции; соединение всё равно будет освобождено.
+      }
+    }
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+),
+      storage_ref TEXT NOT NULL,
+      effective_at TIMESTAMPTZ NOT NULL,
+      published_at TIMESTAMPTZ,
+      published_by TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      CHECK ((published_at IS NULL AND published_by IS NULL) OR (published_at IS NOT NULL AND published_by IS NOT NULL))
+    );
+    CREATE TABLE IF NOT EXISTS saas_payment_attempts (
+      id UUID PRIMARY KEY,
+      tenant_id UUID NOT NULL REFERENCES saas_tenants(id) ON DELETE RESTRICT,
+      subscription_id UUID,
+      provider TEXT NOT NULL,
+      provider_operation_id TEXT,
+      idempotency_key TEXT NOT NULL CHECK (length(btrim(idempotency_key)) BETWEEN 1 AND 200),
+      status TEXT NOT NULL CHECK (status IN ('pending','succeeded','failed','cancelled')),
+      amount_minor BIGINT CHECK (amount_minor IS NULL OR amount_minor >= 0),
+      currency TEXT CHECK (currency IS NULL OR currency ~ '^[A-Z]{3}
+      key    TEXT PRIMARY KEY,
+      value  TEXT NOT NULL
+    );
+    `);
+
+    // Выполняется на том же соединении и в той же транзакции, что и DDL.
+    await ensureWorkspaceRow(client, "default");
+    await client.query(
+      "INSERT INTO pg_schema_meta (key, value) VALUES ('version', $1) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+      [String(PG_SCHEMA_VERSION)]
+    );
+    await client.query("COMMIT");
+    transactionStarted = false;
+  } catch (error) {
+    if (transactionStarted) {
+      try {
+        await client.query("ROLLBACK");
+      } catch {
+        // Сохраняем исходную ошибку миграции; соединение всё равно будет освобождено.
+      }
+    }
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+),
+      failure_code TEXT,
+      attempted_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      UNIQUE (tenant_id,idempotency_key)
+    );
+    CREATE TABLE IF NOT EXISTS saas_payment_retry_state (
+      tenant_id UUID NOT NULL REFERENCES saas_tenants(id) ON DELETE RESTRICT,
+      subscription_id UUID NOT NULL,
+      status TEXT NOT NULL CHECK (status IN ('pending','retry_scheduled','grace_period','restricted','paid','cancelled')),
+      retry_count INTEGER NOT NULL DEFAULT 0 CHECK (retry_count >= 0),
+      next_retry_at TIMESTAMPTZ,
+      grace_period_ends_at TIMESTAMPTZ,
+      restricted_at TIMESTAMPTZ,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      PRIMARY KEY (tenant_id,subscription_id)
+    );
+    CREATE TABLE IF NOT EXISTS saas_refund_requests (
+      id UUID PRIMARY KEY,
+      tenant_id UUID NOT NULL REFERENCES saas_tenants(id) ON DELETE RESTRICT,
+      payment_attempt_id UUID NOT NULL REFERENCES saas_payment_attempts(id) ON DELETE RESTRICT,
+      customer_type TEXT NOT NULL CHECK (customer_type IN ('individual','sole_proprietor','company')),
+      contract_ref TEXT,
+      amount_minor BIGINT NOT NULL CHECK (amount_minor > 0),
+      currency TEXT NOT NULL CHECK (currency ~ '^[A-Z]{3}
+      key    TEXT PRIMARY KEY,
+      value  TEXT NOT NULL
+    );
+    `);
+
+    // Выполняется на том же соединении и в той же транзакции, что и DDL.
+    await ensureWorkspaceRow(client, "default");
+    await client.query(
+      "INSERT INTO pg_schema_meta (key, value) VALUES ('version', $1) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+      [String(PG_SCHEMA_VERSION)]
+    );
+    await client.query("COMMIT");
+    transactionStarted = false;
+  } catch (error) {
+    if (transactionStarted) {
+      try {
+        await client.query("ROLLBACK");
+      } catch {
+        // Сохраняем исходную ошибку миграции; соединение всё равно будет освобождено.
+      }
+    }
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+),
+      reason TEXT NOT NULL CHECK (length(btrim(reason)) BETWEEN 1 AND 1000),
+      status TEXT NOT NULL CHECK (status IN ('requested','approved','rejected','processing','completed','failed')),
+      decided_by TEXT,
+      decided_at TIMESTAMPTZ,
+      provider_refund_id TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      CHECK (customer_type='individual' OR contract_ref IS NOT NULL),
+      UNIQUE (tenant_id,id)
+    );
+    CREATE TABLE IF NOT EXISTS saas_subscription_cancellations (
+      id UUID PRIMARY KEY,
+      tenant_id UUID NOT NULL REFERENCES saas_tenants(id) ON DELETE RESTRICT,
+      subscription_id UUID NOT NULL,
+      requested_by TEXT NOT NULL,
+      requested_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      effective_at TIMESTAMPTZ NOT NULL,
+      access_until TIMESTAMPTZ NOT NULL,
+      export_window_ends_at TIMESTAMPTZ,
+      status TEXT NOT NULL CHECK (status IN ('scheduled','effective','cancelled')),
+      CHECK (access_until >= requested_at),
+      CHECK (export_window_ends_at IS NULL OR export_window_ends_at >= access_until)
+    );
+
+
+    -- Immutable version snapshots and append-only event records.
+    CREATE OR REPLACE FUNCTION saas_guard_product_version_immutable()
+    RETURNS trigger LANGUAGE plpgsql AS $product_version_guard$
+    BEGIN
+      RAISE EXCEPTION 'Product version/event records are immutable' USING ERRCODE = '55000';
+    END;
+    $product_version_guard$;
+    DROP TRIGGER IF EXISTS saas_assistant_versions_immutable ON saas_assistant_versions;
+    CREATE TRIGGER saas_assistant_versions_immutable
+      BEFORE UPDATE OR DELETE ON saas_assistant_versions
+      FOR EACH ROW EXECUTE FUNCTION saas_guard_product_version_immutable();
+    DROP TRIGGER IF EXISTS saas_knowledge_documents_immutable ON saas_knowledge_documents;
+    CREATE TRIGGER saas_knowledge_documents_immutable
+      BEFORE UPDATE OR DELETE ON saas_knowledge_documents
+      FOR EACH ROW EXECUTE FUNCTION saas_guard_product_version_immutable();
+    DROP TRIGGER IF EXISTS saas_support_ticket_events_append_only ON saas_support_ticket_events;
+    CREATE TRIGGER saas_support_ticket_events_append_only
+      BEFORE UPDATE OR DELETE ON saas_support_ticket_events
+      FOR EACH ROW EXECUTE FUNCTION saas_guard_product_version_immutable();
+
+    CREATE OR REPLACE FUNCTION saas_guard_published_commercial_document()
+    RETURNS trigger LANGUAGE plpgsql AS $published_commercial_guard$
+    BEGIN
+      IF OLD.published_at IS NOT NULL THEN
+        RAISE EXCEPTION 'Published commercial document versions are immutable' USING ERRCODE = '55000';
+      END IF;
+      IF TG_OP = 'DELETE' THEN
+        RETURN OLD;
+      END IF;
+      RETURN NEW;
+    END;
+    $published_commercial_guard$;
+    DROP TRIGGER IF EXISTS saas_legal_document_versions_immutable ON saas_legal_document_versions;
+    CREATE TRIGGER saas_legal_document_versions_immutable
+      BEFORE UPDATE OR DELETE ON saas_legal_document_versions
+      FOR EACH ROW EXECUTE FUNCTION saas_guard_published_commercial_document();
+    DROP TRIGGER IF EXISTS saas_commercial_terms_versions_immutable ON saas_commercial_terms_versions;
+    CREATE TRIGGER saas_commercial_terms_versions_immutable
+      BEFORE UPDATE OR DELETE ON saas_commercial_terms_versions
+      FOR EACH ROW EXECUTE FUNCTION saas_guard_published_commercial_document();
 
     CREATE TABLE IF NOT EXISTS pg_schema_meta (
       key    TEXT PRIMARY KEY,

@@ -1,0 +1,211 @@
+/**
+ * Contract-first backend foundation for approved product blocks 11–14.
+ * This module is deliberately pure: it validates domain decisions without inventing
+ * tariffs, model prices, SLA targets, legal wording, payment terms or conversion rates.
+ */
+export type AssistantModelMode = "auto" | "manual";
+export type AssistantTask = "dialogue" | "writing" | "crm_analysis" | "document_processing" | "crm_enrichment" | "company_analytics" | "workflow_automation";
+export type KnowledgeSourceKind = "file" | "document" | "url" | "sync";
+export type TicketStatus = "open" | "in_progress" | "waiting_customer" | "waiting_internal" | "resolved" | "closed";
+export type TicketPriority = "low" | "normal" | "high" | "critical";
+export type OnboardingStatus = "draft" | "provisioning" | "active" | "failed" | "cancelled";
+export type ImportStatus = "pending" | "validating" | "ready" | "running" | "completed" | "failed" | "cancelled";
+export type CommercialDocumentKind = "offer" | "contract" | "data_processing" | "enterprise_addendum" | "commercial_terms";
+export type PaymentLifecycleStatus = "pending" | "retry_scheduled" | "grace_period" | "restricted" | "paid" | "cancelled";
+export type RefundStatus = "requested" | "approved" | "rejected" | "processing" | "completed" | "failed";
+
+const ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,159}$/;
+const CODE = /^[a-z][a-z0-9_.-]{1,119}$/;
+const TASKS: readonly AssistantTask[] = ["dialogue", "writing", "crm_analysis", "document_processing", "crm_enrichment", "company_analytics", "workflow_automation"];
+
+export interface AssistantTaskRule {
+  task: AssistantTask;
+  provider?: string;
+  model?: string;
+  maxCostMinor?: number;
+  quality?: "economy" | "balanced" | "quality";
+}
+export interface AssistantDefinition {
+  id: string;
+  name: string;
+  modelMode: AssistantModelMode;
+  manualModel?: { provider: string; model: string } | null;
+  taskRules: readonly AssistantTaskRule[];
+  knowledgeSourceIds: readonly string[];
+  crmPermissions: readonly string[];
+  assistantLimits: Readonly<Record<string, number>>;
+  version: number;
+}
+export function validateAssistantDefinition(value: AssistantDefinition): string[] {
+  const errors: string[] = [];
+  if (!ID.test(value.id) || !value.name.trim() || value.name.length > 120) errors.push("assistant_identity_invalid");
+  if (value.modelMode !== "auto" && value.modelMode !== "manual") errors.push("assistant_model_mode_invalid");
+  if (value.modelMode === "manual" && (!value.manualModel?.provider.trim() || !value.manualModel.model.trim())) errors.push("manual_model_required");
+  if (value.modelMode === "auto" && value.manualModel != null) errors.push("manual_model_not_allowed_in_auto_mode");
+  if (!Number.isSafeInteger(value.version) || value.version < 1) errors.push("assistant_version_invalid");
+  const seen = new Set<AssistantTask>();
+  for (const rule of value.taskRules) {
+    if (!TASKS.includes(rule.task) || seen.has(rule.task)) errors.push("assistant_task_rule_invalid_or_duplicate");
+    seen.add(rule.task);
+    if (rule.maxCostMinor !== undefined && (!Number.isSafeInteger(rule.maxCostMinor) || rule.maxCostMinor < 0)) errors.push("assistant_cost_limit_invalid");
+  }
+  if (new Set(value.knowledgeSourceIds).size !== value.knowledgeSourceIds.length || value.knowledgeSourceIds.some((id) => !ID.test(id))) errors.push("knowledge_source_reference_invalid");
+  if (value.crmPermissions.some((permission) => !CODE.test(permission))) errors.push("assistant_crm_permission_invalid");
+  for (const [key, limit] of Object.entries(value.assistantLimits)) {
+    if (!CODE.test(key) || !Number.isSafeInteger(limit) || limit < 0) errors.push("assistant_limit_invalid");
+  }
+  return errors;
+}
+
+export interface KnowledgeSourceAccess {
+  tenantId: string;
+  sourceTenantId: string;
+  status: "active" | "disabled" | "pending";
+  allowedUserIds: readonly string[] | null;
+  allowedAssistantIds: readonly string[] | null;
+}
+export function canReadKnowledgeSource(input: {
+  tenantId: string; userId: string; assistantId: string; source: KnowledgeSourceAccess;
+}): boolean {
+  const source = input.source;
+  return input.tenantId === source.tenantId && input.tenantId === source.sourceTenantId &&
+    source.status === "active" &&
+    (source.allowedUserIds === null || source.allowedUserIds.includes(input.userId)) &&
+    (source.allowedAssistantIds === null || source.allowedAssistantIds.includes(input.assistantId));
+}
+
+export interface SlaPolicy {
+  planCode: string;
+  firstResponseMinutes: number | null;
+  resolutionMinutes: number | null;
+  businessCalendarId: string | null;
+  escalationRules: readonly { afterMinutes: number; priorityAtLeast: TicketPriority; notifyRole: string }[];
+}
+export function validateSlaPolicy(policy: SlaPolicy): string[] {
+  const errors: string[] = [];
+  if (!/^[a-z][a-z0-9_-]{1,63}$/.test(policy.planCode)) errors.push("sla_plan_code_invalid");
+  for (const value of [policy.firstResponseMinutes, policy.resolutionMinutes]) {
+    if (value !== null && (!Number.isSafeInteger(value) || value <= 0)) errors.push("sla_target_invalid");
+  }
+  for (const rule of policy.escalationRules) {
+    if (!Number.isSafeInteger(rule.afterMinutes) || rule.afterMinutes <= 0 || !CODE.test(rule.notifyRole)) errors.push("sla_escalation_invalid");
+  }
+  return errors;
+}
+const TICKET_TRANSITIONS: Readonly<Record<TicketStatus, readonly TicketStatus[]>> = {
+  open: ["in_progress", "waiting_customer", "waiting_internal", "resolved", "closed"],
+  in_progress: ["waiting_customer", "waiting_internal", "resolved", "closed"],
+  waiting_customer: ["in_progress", "resolved", "closed"],
+  waiting_internal: ["in_progress", "waiting_customer", "resolved", "closed"],
+  resolved: ["open", "closed"],
+  closed: []
+};
+export function canTransitionTicket(from: TicketStatus, to: TicketStatus): boolean {
+  return TICKET_TRANSITIONS[from]?.includes(to) ?? false;
+}
+export function escalationRecipients(input: {
+  priority: TicketPriority; elapsedMinutes: number; rules: SlaPolicy["escalationRules"];
+}): string[] {
+  if (!Number.isSafeInteger(input.elapsedMinutes) || input.elapsedMinutes < 0) return [];
+  const rank: Record<TicketPriority, number> = { low: 0, normal: 1, high: 2, critical: 3 };
+  return [...new Set(input.rules.filter((rule) => input.elapsedMinutes >= rule.afterMinutes &&
+    rank[input.priority] >= rank[rule.priorityAtLeast]).map((rule) => rule.notifyRole))];
+}
+
+export interface ImportFieldMapping { sourceField: string; targetField: string; required: boolean }
+export interface ImportPlan {
+  tenantId: string;
+  sourceFormat: "csv" | "json" | "xlsx" | "crm_export";
+  mappings: readonly ImportFieldMapping[];
+  rows: number;
+  targetWorkspaceId: string;
+  validationErrors: readonly string[];
+}
+export function validateImportPlan(plan: ImportPlan): string[] {
+  const errors = [...plan.validationErrors];
+  if (!ID.test(plan.tenantId) || !ID.test(plan.targetWorkspaceId)) errors.push("import_scope_invalid");
+  if (!Number.isSafeInteger(plan.rows) || plan.rows < 0) errors.push("import_row_count_invalid");
+  const source = new Set<string>();
+  const targets = new Set<string>();
+  for (const mapping of plan.mappings) {
+    if (!mapping.sourceField.trim() || !CODE.test(mapping.targetField)) errors.push("import_mapping_invalid");
+    if (source.has(mapping.sourceField) || targets.has(mapping.targetField)) errors.push("import_mapping_duplicate");
+    source.add(mapping.sourceField);
+    targets.add(mapping.targetField);
+  }
+  if (!plan.mappings.some((mapping) => mapping.required)) errors.push("import_required_mapping_missing");
+  return errors;
+}
+export function canActivateDemoTenant(input: {
+  tenantId: string; productionTenantId: string; dataNamespace: string; productionNamespace: string;
+}): boolean {
+  return ID.test(input.tenantId) && input.tenantId !== input.productionTenantId &&
+    Boolean(input.dataNamespace.trim()) && input.dataNamespace !== input.productionNamespace;
+}
+export function canTransitionOnboarding(from: OnboardingStatus, to: OnboardingStatus): boolean {
+  const transitions: Record<OnboardingStatus, readonly OnboardingStatus[]> = {
+    draft: ["provisioning", "cancelled"], provisioning: ["active", "failed", "cancelled"],
+    active: [], failed: ["provisioning", "cancelled"], cancelled: []
+  };
+  return transitions[from].includes(to);
+}
+export function canTransitionImport(from: ImportStatus, to: ImportStatus): boolean {
+  const transitions: Record<ImportStatus, readonly ImportStatus[]> = {
+    pending: ["validating", "cancelled"], validating: ["ready", "failed", "cancelled"],
+    ready: ["running", "cancelled"], running: ["completed", "failed"], completed: [],
+    failed: ["validating", "cancelled"], cancelled: []
+  };
+  return transitions[from].includes(to);
+}
+
+export interface LegalDocumentVersion {
+  id: string; kind: CommercialDocumentKind; version: number; contentSha256: string;
+  effectiveAt: string; published: boolean;
+}
+export function validateLegalDocument(document: LegalDocumentVersion): string[] {
+  const errors: string[] = [];
+  if (!ID.test(document.id) || !Number.isSafeInteger(document.version) || document.version < 1) errors.push("legal_document_identity_invalid");
+  if (!/^[a-f0-9]{64}$/i.test(document.contentSha256)) errors.push("legal_document_digest_invalid");
+  if (!Number.isFinite(Date.parse(document.effectiveAt))) errors.push("legal_document_effective_date_invalid");
+  return errors;
+}
+export function canAcceptCommercialDocument(input: {
+  document: LegalDocumentVersion; acceptedSha256: string; acceptedAt: string;
+}): boolean {
+  return input.document.published && input.acceptedSha256 === input.document.contentSha256 &&
+    Number.isFinite(Date.parse(input.acceptedAt)) && Date.parse(input.acceptedAt) >= Date.parse(input.document.effectiveAt);
+}
+const PAYMENT_TRANSITIONS: Readonly<Record<PaymentLifecycleStatus, readonly PaymentLifecycleStatus[]>> = {
+  pending: ["retry_scheduled", "grace_period", "paid", "cancelled"],
+  retry_scheduled: ["retry_scheduled", "grace_period", "paid", "restricted", "cancelled"],
+  grace_period: ["retry_scheduled", "paid", "restricted", "cancelled"],
+  restricted: ["paid", "cancelled"],
+  paid: ["cancelled"],
+  cancelled: []
+};
+export function canTransitionPayment(from: PaymentLifecycleStatus, to: PaymentLifecycleStatus): boolean {
+  return PAYMENT_TRANSITIONS[from]?.includes(to) ?? false;
+}
+const REFUND_TRANSITIONS: Readonly<Record<RefundStatus, readonly RefundStatus[]>> = {
+  requested: ["approved", "rejected"], approved: ["processing", "rejected"],
+  rejected: [], processing: ["completed", "failed"], completed: [], failed: ["processing"]
+};
+export function canTransitionRefund(from: RefundStatus, to: RefundStatus): boolean {
+  return REFUND_TRANSITIONS[from]?.includes(to) ?? false;
+}
+export function accessUntilPeriodEnd(input: { cancelledAt: string; periodEnd: string }): boolean {
+  const cancelled = Date.parse(input.cancelledAt);
+  const end = Date.parse(input.periodEnd);
+  return Number.isFinite(cancelled) && Number.isFinite(end) && cancelled < end;
+}
+export function validateRefundRequest(input: {
+  amountMinor: number; paidAmountMinor: number; customerType: "individual" | "sole_proprietor" | "company";
+  contractRef: string | null; reason: string;
+}): string[] {
+  const errors: string[] = [];
+  if (!Number.isSafeInteger(input.amountMinor) || input.amountMinor <= 0 ||
+      !Number.isSafeInteger(input.paidAmountMinor) || input.paidAmountMinor < input.amountMinor) errors.push("refund_amount_invalid");
+  if (!input.reason.trim() || input.reason.length > 1000) errors.push("refund_reason_invalid");
+  if (input.customerType !== "individual" && !input.contractRef?.trim()) errors.push("refund_contract_reference_required");
+  return errors;
+}

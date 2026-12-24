@@ -1,0 +1,76 @@
+import { describe, expect, it } from "vitest";
+import {
+  accessUntilPeriodEnd, canAcceptCommercialDocument, canReadKnowledgeSource,
+  canTransitionImport, canTransitionOnboarding, canTransitionPayment, canTransitionRefund,
+  canTransitionTicket, canActivateDemoTenant, escalationRecipients, validateAssistantDefinition,
+  validateImportPlan, validateLegalDocument, validateRefundRequest, validateSlaPolicy
+} from "@/lib/server/saas/product-blocks-contract";
+
+describe("product blocks 11–14 contracts", () => {
+  it("validates assistant model mode, task routing, limits and references", () => {
+    const base = { id:"a1", name:"Sales", modelMode:"manual" as const, manualModel:{provider:"p",model:"m"},
+      taskRules:[{task:"writing" as const, quality:"balanced" as const, maxCostMinor:0}],
+      knowledgeSourceIds:["k1"], crmPermissions:["leads.view"], assistantLimits:{runs:0}, version:1 };
+    expect(validateAssistantDefinition(base)).toEqual([]);
+    expect(validateAssistantDefinition({...base, modelMode:"auto", manualModel:{provider:"p",model:"m"}})).toContain("manual_model_not_allowed_in_auto_mode");
+    expect(validateAssistantDefinition({...base, assistantLimits:{runs:-1}})).toContain("assistant_limit_invalid");
+  });
+
+  it("enforces tenant, user, assistant and source-state knowledge boundaries", () => {
+    const source = {tenantId:"t1",sourceTenantId:"t1",status:"active" as const,allowedUserIds:["u1"],allowedAssistantIds:["a1"]};
+    expect(canReadKnowledgeSource({tenantId:"t1",userId:"u1",assistantId:"a1",source})).toBe(true);
+    expect(canReadKnowledgeSource({tenantId:"t2",userId:"u1",assistantId:"a1",source})).toBe(false);
+    expect(canReadKnowledgeSource({tenantId:"t1",userId:"u2",assistantId:"a1",source})).toBe(false);
+  });
+
+  it("keeps SLA values explicit and resolves escalation roles by priority and elapsed time", () => {
+    const policy = {planCode:"starter",firstResponseMinutes:null,resolutionMinutes:null,businessCalendarId:null,
+      escalationRules:[{afterMinutes:30,priorityAtLeast:"high" as const,notifyRole:"support_admin"}]};
+    expect(validateSlaPolicy(policy)).toEqual([]);
+    expect(escalationRecipients({priority:"normal",elapsedMinutes:60,rules:policy.escalationRules})).toEqual([]);
+    expect(escalationRecipients({priority:"critical",elapsedMinutes:60,rules:policy.escalationRules})).toEqual(["support_admin"]);
+    expect(validateSlaPolicy({...policy,firstResponseMinutes:0})).toContain("sla_target_invalid");
+  });
+
+  it("guards ticket lifecycle transitions", () => {
+    expect(canTransitionTicket("open","in_progress")).toBe(true);
+    expect(canTransitionTicket("closed","open")).toBe(false);
+  });
+
+  it("validates mapped imports and rejects duplicate source or target mappings", () => {
+    const plan = {tenantId:"t1",sourceFormat:"csv" as const,rows:12,targetWorkspaceId:"w1",validationErrors:[],
+      mappings:[{sourceField:"Name",targetField:"leads.name",required:true}]};
+    expect(validateImportPlan(plan)).toEqual([]);
+    expect(validateImportPlan({...plan,mappings:[...plan.mappings,{sourceField:"Name2",targetField:"leads.name",required:false}]})).toContain("import_mapping_duplicate");
+  });
+
+  it("requires demo data namespace isolation and explicit onboarding transitions", () => {
+    expect(canActivateDemoTenant({tenantId:"demo",productionTenantId:"prod",dataNamespace:"demo_ns",productionNamespace:"prod_ns"})).toBe(true);
+    expect(canActivateDemoTenant({tenantId:"prod",productionTenantId:"prod",dataNamespace:"demo_ns",productionNamespace:"prod_ns"})).toBe(false);
+    expect(canTransitionOnboarding("draft","provisioning")).toBe(true);
+    expect(canTransitionOnboarding("active","failed")).toBe(false);
+    expect(canTransitionImport("ready","running")).toBe(true);
+  });
+
+  it("binds legal acceptance to published immutable document digest and effective date", () => {
+    const doc = {id:"offer-v1",kind:"offer" as const,version:1,contentSha256:"a".repeat(64),effectiveAt:"2026-01-01T00:00:00Z",published:true};
+    expect(validateLegalDocument(doc)).toEqual([]);
+    expect(canAcceptCommercialDocument({document:doc,acceptedSha256:doc.contentSha256,acceptedAt:"2026-01-02T00:00:00Z"})).toBe(true);
+    expect(canAcceptCommercialDocument({document:{...doc,published:false},acceptedSha256:doc.contentSha256,acceptedAt:"2026-01-02T00:00:00Z"})).toBe(false);
+  });
+
+  it("models payment retry, grace, restricted mode and cancellation as explicit transitions", () => {
+    expect(canTransitionPayment("pending","retry_scheduled")).toBe(true);
+    expect(canTransitionPayment("restricted","paid")).toBe(true);
+    expect(canTransitionPayment("cancelled","paid")).toBe(false);
+    expect(accessUntilPeriodEnd({cancelledAt:"2026-01-01T00:00:00Z",periodEnd:"2026-02-01T00:00:00Z"})).toBe(true);
+  });
+
+  it("requires customer-aware refund evidence without inventing legal policy", () => {
+    const valid = {amountMinor:100,paidAmountMinor:500,customerType:"company" as const,contractRef:"contract-1",reason:"Duplicate payment"};
+    expect(validateRefundRequest(valid)).toEqual([]);
+    expect(validateRefundRequest({...valid,contractRef:null})).toContain("refund_contract_reference_required");
+    expect(canTransitionRefund("requested","approved")).toBe(true);
+    expect(canTransitionRefund("completed","processing")).toBe(false);
+  });
+});
