@@ -39,7 +39,7 @@ export async function PATCH(req: Request, context: Context): Promise<Response> {
     await db.whenReady?.();
     const result = await db.transaction(async tx => {
       const current = await tx.query(
-        "SELECT id,status FROM saas_support_incidents WHERE id=$1 FOR UPDATE",
+        "SELECT id,status,public_visible FROM saas_support_incidents WHERE id=$1 FOR UPDATE",
         [incidentId]
       );
       if (!current.rows[0]) return null;
@@ -54,7 +54,8 @@ export async function PATCH(req: Request, context: Context): Promise<Response> {
         );
         const event = previous.rows[0];
         if (!event || String(event.incident_id) !== incidentId || String(event.status) !== input.status ||
-            String(event.message) !== input.message || String(event.created_by) !== actor.user.id) {
+            String(event.message) !== input.message || String(event.created_by) !== actor.user.id ||
+            (input.publicVisible !== undefined && Boolean(current.rows[0].public_visible) !== input.publicVisible)) {
           throw new Error("Incident event idempotency conflict");
         }
         return { incidentId, status: input.status, idempotent: true };
