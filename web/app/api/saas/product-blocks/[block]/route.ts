@@ -75,7 +75,7 @@ async function postBlock(block: string, input: Record<string, unknown>): Promise
     const limits=obj(input.assistantLimits??{}), id=randomUUID();
     const definition={id,name,modelMode:mode,manualModel:manual?{provider:str(manual.provider,"provider",80),model:str(manual.model,"model",160)}:null,taskRules:rules,knowledgeSourceIds:sources,crmPermissions:permissions,assistantLimits:limits,version:1};
     const errors=validateAssistantDefinition(definition as Parameters<typeof validateAssistantDefinition>[0]);
-    if(errors.length) throw new ApiError("validation","Invalid assistant definition",errors);
+    if(errors.length) throw new ApiError("validation", "Invalid assistant definition: " + errors.join(", "));
     await d.transaction(async tx=>{
       if(sources.length){
         const found=await tx.query("SELECT id,tenant_id,status,allowed_user_ids,allowed_assistant_ids FROM saas_knowledge_sources WHERE tenant_id=$1 AND id=ANY($2::uuid[])",[c.tenantId,sources]);
