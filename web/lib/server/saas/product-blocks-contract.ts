@@ -211,6 +211,8 @@ export interface ImportSnapshotRow {
   rowNumber: number;
   status: ImportRowOutcomeStatus;
   leadId: string | null;
+  /** Deterministic import Lead ID, available even when a rejected row has no reservation. */
+  expectedLeadId?: string;
 }
 export interface ImportSnapshotMismatch {
   rowNumber: number;
@@ -234,20 +236,22 @@ export function reconcileImportSnapshot(input: {
   let recoverableRows = 0;
   const mismatches: ImportSnapshotMismatch[] = [];
   for (const row of input.rows) {
-    const leadExists = row.leadId !== null && input.snapshotLeadIds.has(row.leadId);
+    const reservedLeadExists = row.leadId !== null && input.snapshotLeadIds.has(row.leadId);
+    const expectedLeadId = row.leadId ?? row.expectedLeadId ?? null;
+    const expectedLeadExists = expectedLeadId !== null && input.snapshotLeadIds.has(expectedLeadId);
     let reason: ImportSnapshotMismatch["reason"] | null = null;
     if (row.status === "created" || row.status === "replayed") {
-      if (!row.leadId || !leadExists) reason = "terminal_lead_missing";
+      if (!row.leadId || !reservedLeadExists) reason = "terminal_lead_missing";
     } else if (row.status === "rejected") {
-      if (leadExists) reason = "rejected_lead_present";
+      if (expectedLeadExists) reason = "rejected_lead_present";
     } else if (row.status === "processing" || row.status === "failed") {
-      if (leadExists && row.leadId) recoverableRows++;
+      if (reservedLeadExists && row.leadId) recoverableRows++;
       else if (row.leadId && !leadExists) consistentRows++;
       else consistentRows++;
       continue;
     }
     if (reason) {
-      if (mismatches.length < 200) mismatches.push({ ...row, reason });
+      if (mismatches.length < 200) mismatches.push({ ...row, leadId: row.leadId ?? row.expectedLeadId ?? null, reason });
     } else {
       consistentRows++;
     }
@@ -258,8 +262,10 @@ export function reconcileImportSnapshot(input: {
     recoverableRows,
     mismatchCount: input.rows.filter(row => {
       const exists = row.leadId !== null && input.snapshotLeadIds.has(row.leadId);
+      const expectedId = row.leadId ?? row.expectedLeadId ?? null;
+      const expectedExists = expectedId !== null && input.snapshotLeadIds.has(expectedId);
       return ((row.status === "created" || row.status === "replayed") && (!row.leadId || !exists)) ||
-        (row.status === "rejected" && exists);
+        (row.status === "rejected" && expectedExists);
     }).length,
     mismatches
   };
