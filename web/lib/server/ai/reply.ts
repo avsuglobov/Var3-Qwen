@@ -1,13 +1,14 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { ApiError } from "@/lib/api/types";
 import type { AiBlock } from "@/lib/integrations/types";
 import { getServerStore } from "@/lib/server/store";
-import { workspaceContext } from "@/lib/server/workspaces/context";
+import { runWithWorkspace, workspaceContext } from "@/lib/server/workspaces/context";
 import { canReadKnowledgeSource, type AssistantTask } from "@/lib/server/saas/product-blocks-contract";
 import { runGateway } from "@/lib/server/ai/gateway";
 import { maskPiiForLlm } from "@/lib/stt";
-import { collectAgentKnowledge, type KnowledgeEntry } from "@/lib/server/ai/knowledge";
+import { collectAgentKnowledge, rankSourceEntries, SOURCE_ENTRIES_LIMIT, type KnowledgeEntry } from "@/lib/server/ai/knowledge";
+import { attachmentTextOf } from "@/lib/server/ai/doc-text";
 import { performWebSearch, type WebSearchResult } from "@/lib/server/ai/web-search";
 import { readWebSearchBlock } from "@/lib/server/secrets";
 import type { AiContentPart, AiMessage, AiProvider } from "@/lib/server/ai/provider";
@@ -266,9 +267,9 @@ export function buildSystemPrompt(
 interface SaasAssistantExecution {
   id:string; name:string; instruction:string; task:AssistantTask;
   preferredProviderId?:string; preferredModel?:string;
-  assistantLimits:Record<string,number>; crmPermissions:string[];
+  assistantLimits:Record<string,number>; crmPermissions:string[]; knowledgeEntries:KnowledgeEntry[];
 }
-async function resolveSaasAssistantExecution(assistantId:string,task:AssistantTask):Promise<SaasAssistantExecution|null> {
+async function resolveSaasAssistantExecution(assistantId:string,task:AssistantTask,message:string):Promise<SaasAssistantExecution|null> {
   const context=workspaceContext();
   if(!context?.tenantId||!context.userId) return null;
   const driver=getServerStore().driver as unknown as {
@@ -289,20 +290,40 @@ async function resolveSaasAssistantExecution(assistantId:string,task:AssistantTa
   const crmPermissions=Array.isArray(row.crm_permissions)?row.crm_permissions.map(String):[];
   const assistantLimits=row.assistant_limits&&typeof row.assistant_limits==="object"&&!Array.isArray(row.assistant_limits)
     ? row.assistant_limits as Record<string,number> : {};
+  const knowledgeEntries:KnowledgeEntry[]=[];
   if(sourceIds.length) {
     const sources=await driver.query(
-      "SELECT id,tenant_id,status,allowed_user_ids,allowed_assistant_ids FROM saas_knowledge_sources WHERE tenant_id=$1 AND id=ANY($2::uuid[])",
+      "SELECT id,tenant_id,status,display_name,allowed_user_ids,allowed_assistant_ids FROM saas_knowledge_sources WHERE tenant_id=$1 AND id=ANY($2::uuid[])",
       [context.tenantId,sourceIds]
     );
     if(sources.rows.length!==new Set(sourceIds).size) throw new ApiError("forbidden","Assistant references a knowledge source outside this Tenant");
+    const sourceById=new Map<string,Record<string,unknown>>();
     for(const source of sources.rows) {
       const list=(value:unknown):string[]|null=>value==null?null:Array.isArray(value)?value.map(String):null;
       const status=String(source.status)==="active"?"active":String(source.status)==="disabled"?"disabled":"pending";
       if(!canReadKnowledgeSource({tenantId:context.tenantId,userId:context.userId,assistantId,source:{tenantId:String(source.tenant_id),sourceTenantId:String(source.tenant_id),status,allowedUserIds:list(source.allowed_user_ids),allowedAssistantIds:list(source.allowed_assistant_ids)}})) {
         throw new ApiError("forbidden","Current user is not allowed to use an assistant knowledge source");
       }
+      sourceById.set(String(source.id),source);
     }
-    throw new ApiError("unavailable","Assistant knowledge ingestion/runtime reader is not yet available");
+    const documents=await driver.query(
+      "SELECT DISTINCT ON (d.source_id,d.document_key) d.source_id,d.document_key,d.content_sha256,d.storage_ref,d.workspace_id,d.version,s.display_name FROM saas_knowledge_documents d INNER JOIN saas_knowledge_sources s ON s.tenant_id=d.tenant_id AND s.id=d.source_id INNER JOIN saas_tenant_workspaces tw ON tw.tenant_id=d.tenant_id AND tw.workspace_id=d.workspace_id AND tw.mapping_state='approved' WHERE d.tenant_id=$1 AND d.source_id=ANY($2::uuid[]) AND d.status='indexed' AND d.workspace_id IS NOT NULL ORDER BY d.source_id,d.document_key,d.version DESC",
+      [context.tenantId,sourceIds]
+    );
+    const indexedSources=new Set(documents.rows.map(doc=>String(doc.source_id)));
+    if(sourceIds.some(id=>!indexedSources.has(id))) throw new ApiError("unavailable","One or more assistant knowledge sources have no indexed documents");
+    const storeDriver=getServerStore().driver;
+    for(const document of documents.rows) {
+      const workspaceId=String(document.workspace_id);
+      if(context.tenantRole!=="tenant_admin"&&workspaceId!==context.workspaceId) throw new ApiError("forbidden","Knowledge document belongs to a Workspace outside the current user's access scope");
+      const bytes=await runWithWorkspace(workspaceId,()=>storeDriver.getBlob(String(document.storage_ref)),{
+        userId:context.userId,role:context.tenantRole==="tenant_admin"?"admin":context.role,tenantId:context.tenantId,tenantRole:context.tenantRole
+      });
+      if(!bytes||createHash("sha256").update(bytes).digest("hex")!==String(document.content_sha256)) throw new ApiError("unavailable","Indexed knowledge blob is missing or its digest has changed");
+      const extracted=attachmentTextOf(String(document.document_key),undefined,bytes);
+      if(!extracted) throw new ApiError("unavailable","Indexed knowledge document has no extractable text");
+      knowledgeEntries.push({sourceId:`saas:${document.source_id}:${document.document_key}:v${document.version}`,title:String(document.display_name),text:extracted});
+    }
   }
   const crmTask=task==="crm_analysis"||task==="crm_enrichment"||task==="company_analytics"||task==="workflow_automation";
   if(crmTask&&crmPermissions.length&&(!context.role||context.role==="viewer")) {
@@ -312,7 +333,7 @@ async function resolveSaasAssistantExecution(assistantId:string,task:AssistantTa
   const rule=rules.find(item=>item.task===task);
   const preferredProviderId=row.model_mode==="manual"?String(row.manual_provider??""):rule?.provider;
   const preferredModel=row.model_mode==="manual"?String(row.manual_model??""):rule?.model;
-  return {id:assistantId,name:String(row.display_name),instruction:String(row.system_instruction??""),task,preferredProviderId:preferredProviderId||undefined,preferredModel:preferredModel||undefined,assistantLimits,crmPermissions};
+  return {id:assistantId,name:String(row.display_name),instruction:String(row.system_instruction??""),task,preferredProviderId:preferredProviderId||undefined,preferredModel:preferredModel||undefined,assistantLimits,crmPermissions,knowledgeEntries:rankSourceEntries([],knowledgeEntries,message,SOURCE_ENTRIES_LIMIT)};
 }
 
 export async function aiReply(
@@ -333,13 +354,14 @@ export async function aiReply(
   let saasAssistant: SaasAssistantExecution | null = null;
   if (input.scope !== "boss" && input.scope !== "doc") {
     const task:AssistantTask=input.scope==="doc"?"document_processing":"dialogue";
-    saasAssistant=await resolveSaasAssistantExecution(input.agentId??"",task);
+    saasAssistant=await resolveSaasAssistantExecution(input.agentId??"",task,input.message);
     if(saasAssistant) {
       const limits=saasAssistant.assistantLimits;
       if(limits.maxInputChars!==undefined&&input.message.length>limits.maxInputChars) throw new ApiError("rate_limit","Assistant input character limit exceeded");
       if(limits.maxImages!==undefined&&(input.images?.length??0)>limits.maxImages) throw new ApiError("rate_limit","Assistant image limit exceeded");
       if(limits.maxAttachments!==undefined&&(input.attachments?.length??0)>limits.maxAttachments) throw new ApiError("rate_limit","Assistant attachment limit exceeded");
-      agent={name:saasAssistant.name,instruction:saasAssistant.instruction,knowledge:[],webSearch:false,booking:false};
+      entries=saasAssistant.knowledgeEntries;
+      agent={name:saasAssistant.name,instruction:"",knowledge:[],webSearch:false,booking:false};
       agentFull={approvals:[]};
     } else {
       const loaded = await getServerStore().api.agents.get(input.agentId ?? "");
