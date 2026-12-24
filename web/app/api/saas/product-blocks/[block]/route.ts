@@ -3,7 +3,7 @@ import { ApiError } from "@/lib/api/types";
 import { guardTenantApi } from "@/lib/server/auth";
 import { errorResponse, getServerStore, readJsonBody } from "@/lib/server/store";
 import { workspaceContext } from "@/lib/server/workspaces/context";
-import { canReadKnowledgeSource, canTransitionTicket, validateAssistantDefinition, validateImportPlan } from "@/lib/server/saas/product-blocks-contract";
+import { canReadKnowledgeSource, canTransitionTicket, escalationRecipients, validateAssistantDefinition, validateImportPlan, validateSlaPolicy } from "@/lib/server/saas/product-blocks-contract";
 
 export const runtime = "nodejs";
 type Q = { rows: Record<string, unknown>[]; rowCount: number | null };
@@ -40,10 +40,19 @@ async function getBlock(block: string): Promise<Response> {
     return Response.json({assistants:a.rows,knowledgeSources:k.rows,assistantVersions:v.rows});
   }
   if (block === "support") {
-    const q = c.tenantRole === "tenant_admin"
-      ? await d.query("SELECT id,requester_user_id,assignee_user_id,subject,status,priority,category,created_at,updated_at FROM saas_support_tickets WHERE tenant_id=$1 ORDER BY updated_at DESC LIMIT 200",[c.tenantId])
-      : await d.query("SELECT id,requester_user_id,subject,status,priority,category,created_at,updated_at FROM saas_support_tickets WHERE tenant_id=$1 AND requester_user_id=$2 ORDER BY updated_at DESC LIMIT 200",[c.tenantId,c.userId]);
-    return Response.json({tickets:q.rows});
+    const [q,policies,incidents,components] = await Promise.all([
+      c.tenantRole === "tenant_admin"
+        ? d.query("SELECT id,requester_user_id,assignee_user_id,subject,status,priority,category,first_response_at,resolved_at,closed_at,created_at,updated_at FROM saas_support_tickets WHERE tenant_id=$1 ORDER BY updated_at DESC LIMIT 200",[c.tenantId])
+        : d.query("SELECT id,requester_user_id,subject,status,priority,category,first_response_at,resolved_at,closed_at,created_at,updated_at FROM saas_support_tickets WHERE tenant_id=$1 AND requester_user_id=$2 ORDER BY updated_at DESC LIMIT 200",[c.tenantId,c.userId]),
+      d.query("SELECT id,plan_code,first_response_minutes,resolution_minutes,business_calendar_id,escalation_rules,version,created_at FROM saas_support_sla_policies WHERE tenant_id=$1 OR tenant_id IS NULL ORDER BY plan_code,version DESC LIMIT 200",[c.tenantId]),
+      d.query("SELECT id,incident_key,title,severity,status,summary,started_at,resolved_at FROM saas_support_incidents WHERE public_visible=TRUE ORDER BY started_at DESC LIMIT 100",[]),
+      d.query("SELECT id,component_key,display_name,status,updated_at FROM saas_support_status_components ORDER BY display_name LIMIT 100",[])
+    ]);
+    const visibleIncidentIds=incidents.rows.map(row=>String(row.id));
+    const updates=visibleIncidentIds.length
+      ? await d.query("SELECT incident_id,status,message,created_by,created_at FROM saas_support_incident_updates WHERE incident_id=ANY($1::uuid[]) ORDER BY created_at DESC LIMIT 500",[visibleIncidentIds])
+      : {rows:[]};
+    return Response.json({tickets:q.rows,slaPolicies:policies.rows,incidents:incidents.rows,components:components.rows,incidentUpdates:updates.rows});
   }
   if (block === "onboarding") {
     const [r,i] = await Promise.all([
@@ -220,6 +229,29 @@ async function postBlock(block: string, input: Record<string, unknown>): Promise
     });
     return Response.json({id,status:"draft",version:1},{status:201});
   }
+  if (block === "support" && input.action==="create_sla_policy") {
+    if(c.tenantRole!=="tenant_admin") throw new ApiError("forbidden","Only Tenant administrators may configure SLA policies");
+    const planCode=str(input.planCode,"planCode",64);
+    const first=input.firstResponseMinutes==null?null:Number(input.firstResponseMinutes);
+    const resolution=input.resolutionMinutes==null?null:Number(input.resolutionMinutes);
+    const calendar=input.businessCalendarId==null?null:str(input.businessCalendarId,"businessCalendarId",120);
+    const rules=Array.isArray(input.escalationRules)?input.escalationRules.map(value=>{
+      const rule=obj(value);
+      const priorityAtLeast=str(rule.priorityAtLeast,"priorityAtLeast",20);
+      if(!["low","normal","high","critical"].includes(priorityAtLeast)) throw new ApiError("validation","Invalid escalation priority");
+      return {afterMinutes:Number(rule.afterMinutes),priorityAtLeast:priorityAtLeast as "low"|"normal"|"high"|"critical",notifyRole:str(rule.notifyRole,"notifyRole",120)};
+    }):[];
+    const errors=validateSlaPolicy({planCode,firstResponseMinutes:first,resolutionMinutes:resolution,businessCalendarId:calendar,escalationRules:rules});
+    if(errors.length) throw new ApiError("validation","Invalid SLA policy: "+errors.join(", "));
+    const saved=await d.transaction(async tx=>{
+      await tx.query("SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))",[c.tenantId,planCode]);
+      const next=await tx.query("SELECT COALESCE(MAX(version),0)::int+1 AS version FROM saas_support_sla_policies WHERE tenant_id=$1 AND plan_code=$2",[c.tenantId,planCode]);
+      const id=randomUUID(), version=Number(next.rows[0]?.version??1);
+      await tx.query("INSERT INTO saas_support_sla_policies(id,tenant_id,plan_code,first_response_minutes,resolution_minutes,business_calendar_id,escalation_rules,version) VALUES($1,$2,$3,$4,$5,$6,$7::jsonb,$8)",[id,c.tenantId,planCode,first,resolution,calendar,j(rules),version]);
+      return {id,planCode,version};
+    });
+    return Response.json(saved,{status:201});
+  }
   if (block === "support") {
     const id=randomUUID(), subject=str(input.subject,"subject",240), description=str(input.description,"description",10000);
     const priority=["low","normal","high","critical"].includes(String(input.priority))?String(input.priority):"normal";
@@ -297,6 +329,34 @@ export async function PATCH(req: Request,{params}:{params:Promise<{block:string}
         const updated=await tx.query("UPDATE saas_support_tickets SET status=$3, resolved_at=CASE WHEN $3='resolved' THEN COALESCE(resolved_at,now()) WHEN $3='open' THEN NULL ELSE resolved_at END, closed_at=CASE WHEN $3='closed' THEN COALESCE(closed_at,now()) WHEN $3<>'closed' THEN NULL ELSE closed_at END, updated_at=now() WHERE tenant_id=$1 AND id=$2 RETURNING id,status,updated_at",[c.tenantId,ticketId,next]);
         await tx.query("INSERT INTO saas_support_ticket_events(id,tenant_id,ticket_id,actor_user_id,event_type,payload) VALUES($1,$2,$3,$4,'ticket.status_changed',$5::jsonb)",[randomUUID(),c.tenantId,ticketId,c.userId,j({from,to:next})]);
         return updated.rows[0];
+      });
+      return Response.json(saved);
+    }
+    if(action==="assign_ticket" || action==="set_priority" || action==="record_first_response") {
+      if(c.tenantRole!=="tenant_admin") throw new ApiError("forbidden","Only Tenant administrators may manage ticket assignment and SLA response");
+      const saved=await d.transaction(async tx=>{
+        const current=await tx.query("SELECT id,status,priority,assignee_user_id,first_response_at FROM saas_support_tickets WHERE tenant_id=$1 AND id=$2 FOR UPDATE",[c.tenantId,ticketId]);
+        const ticket=current.rows[0];
+        if(!ticket) throw new ApiError("not_found","Ticket not found");
+        if(action==="assign_ticket") {
+          const assignee=str(input.assigneeUserId,"assigneeUserId",160);
+          const member=await tx.query("SELECT user_id FROM saas_tenant_memberships WHERE tenant_id=$1 AND user_id=$2 AND status='active'",[c.tenantId,assignee]);
+          if(!member.rows[0]) throw new ApiError("validation","Assignee must be an active Tenant member");
+          await tx.query("UPDATE saas_support_tickets SET assignee_user_id=$3,updated_at=now() WHERE tenant_id=$1 AND id=$2",[c.tenantId,ticketId,assignee]);
+          await tx.query("INSERT INTO saas_support_ticket_events(id,tenant_id,ticket_id,actor_user_id,event_type,payload) VALUES($1,$2,$3,$4,'ticket.assigned',$5::jsonb)",[randomUUID(),c.tenantId,ticketId,c.userId,j({from:ticket.assignee_user_id??null,to:assignee})]);
+          return {ticketId,assigneeUserId:assignee};
+        }
+        if(action==="set_priority") {
+          const priority=str(input.priority,"priority",20);
+          if(!["low","normal","high","critical"].includes(priority)) throw new ApiError("validation","Invalid ticket priority");
+          await tx.query("UPDATE saas_support_tickets SET priority=$3,updated_at=now() WHERE tenant_id=$1 AND id=$2",[c.tenantId,ticketId,priority]);
+          await tx.query("INSERT INTO saas_support_ticket_events(id,tenant_id,ticket_id,actor_user_id,event_type,payload) VALUES($1,$2,$3,$4,'ticket.priority_changed',$5::jsonb)",[randomUUID(),c.tenantId,ticketId,c.userId,j({from:ticket.priority,to:priority})]);
+          return {ticketId,priority};
+        }
+        if(ticket.first_response_at) return {ticketId,firstResponseAt:ticket.first_response_at,alreadyRecorded:true};
+        const response=await tx.query("UPDATE saas_support_tickets SET first_response_at=now(),updated_at=now() WHERE tenant_id=$1 AND id=$2 AND first_response_at IS NULL RETURNING first_response_at",[c.tenantId,ticketId]);
+        await tx.query("INSERT INTO saas_support_ticket_events(id,tenant_id,ticket_id,actor_user_id,event_type,payload) VALUES($1,$2,$3,$4,'ticket.first_response_recorded','{}'::jsonb)",[randomUUID(),c.tenantId,ticketId,c.userId]);
+        return {ticketId,firstResponseAt:response.rows[0]?.first_response_at};
       });
       return Response.json(saved);
     }
