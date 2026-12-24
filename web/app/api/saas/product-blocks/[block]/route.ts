@@ -456,7 +456,7 @@ async function postBlock(block: string, input: Record<string, unknown>): Promise
   if(block==="onboarding" && input.action==="execute_import_csv") {
     if(c.tenantRole!=="tenant_admin") throw new ApiError("forbidden","Only Tenant administrators may execute CRM imports");
     const fileName=str(input.fileName,"fileName",160);
-    if(!/\\.csv$/i.test(fileName)) throw new ApiError("validation","Only .csv files are supported by this import action");
+    if(!/\.csv$/i.test(fileName)) throw new ApiError("validation","Only .csv files are supported by this import action");
     const encoded=str(input.csvBase64,"csvBase64",Math.ceil(MAX_BYTES/3)*4+8);
     if(!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(encoded)) throw new ApiError("validation","csvBase64 must be valid canonical base64");
     const bytes=Buffer.from(encoded,"base64");
