@@ -246,7 +246,6 @@ export function reconcileImportSnapshot(input: {
       if (expectedLeadExists) reason = "rejected_lead_present";
     } else if (row.status === "processing" || row.status === "failed") {
       if (reservedLeadExists && row.leadId) recoverableRows++;
-      else if (row.leadId && !leadExists) consistentRows++;
       else consistentRows++;
       continue;
     }
