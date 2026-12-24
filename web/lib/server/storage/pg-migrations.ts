@@ -1035,6 +1035,7 @@ export async function migratePostgres(pool: Pool): Promise<void> {
       FOREIGN KEY (tenant_id,onboarding_run_id) REFERENCES saas_onboarding_runs(tenant_id,id) ON DELETE RESTRICT,
       FOREIGN KEY (tenant_id,target_workspace_id) REFERENCES saas_tenant_workspaces(tenant_id,workspace_id) ON DELETE RESTRICT
     );
+    CREATE UNIQUE INDEX IF NOT EXISTS saas_import_jobs_tenant_id_uidx ON saas_import_jobs(tenant_id,id);
     CREATE INDEX IF NOT EXISTS saas_import_jobs_tenant_idx ON saas_import_jobs(tenant_id,status,created_at DESC);
     CREATE TABLE IF NOT EXISTS saas_import_job_rows (
       tenant_id UUID NOT NULL,
