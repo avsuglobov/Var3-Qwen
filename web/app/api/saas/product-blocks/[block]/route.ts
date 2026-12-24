@@ -400,7 +400,7 @@ async function executeImportUnlocked(input: Record<string, unknown>, c: ReturnTy
         }
         if(!parsedLead) throw new ApiError("validation",`Import row ${rowNumber} did not produce a valid CRM Lead`);
         await store.leads.createMany([parsedLead]);
-        const snapshotDriver=getServerStore().driver as typeof getServerStore.driver & { flush?: () => Promise<void> };
+        const snapshotDriver=getServerStore().driver as ReturnType<typeof getServerStore>["driver"] & { flush?: () => Promise<void> };
         if(typeof snapshotDriver.flush!=="function") throw new ApiError("unavailable","CRM snapshot durability confirmation is unavailable");
         await snapshotDriver.flush();
         existingIds.add(leadId);
