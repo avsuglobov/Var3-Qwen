@@ -7,7 +7,8 @@ import { parseXlsx } from "@/lib/importer/xlsx";
 export async function parseServerXlsx(bytes: Uint8Array): Promise<{ records: Record<string, string>[]; digest: string }> {
   if (bytes.length === 0) throw new ApiError("validation","В файле нет данных");
   if (bytes.length > MAX_BYTES) throw new ApiError("validation","Файл больше 5 МБ");
-  const parsed = normalize(await parseXlsx(bytes.slice().buffer, { strictLimits: true }));
+  const exactBytes = Uint8Array.from(bytes);
+  const parsed = normalize(await parseXlsx(exactBytes.buffer, { strictLimits: true }));
   if (parsed.truncated || parsed.total > 2000) throw new ApiError("validation","В XLSX допускается не более 2000 строк данных");
   const headers = parsed.headers.map(header => header.trim());
   const normalized = headers.map(header => header.toLocaleLowerCase("ru-RU"));
