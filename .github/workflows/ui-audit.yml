@@ -201,7 +201,7 @@ jobs:
           import secrets
           import sys
           path = sys.argv[1]
-          key_id = "tac-" + datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m") + "-a11y-1"
+          key_id = "tac-" + datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m") + "-test-1"
           payload = [{"key_id": key_id, "secret": secrets.token_bytes(32).hex(), "max_ttl_seconds": 120}]
           fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
           with os.fdopen(fd, "w", encoding="utf-8") as stream:
