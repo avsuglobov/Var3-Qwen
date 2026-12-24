@@ -355,6 +355,8 @@ async function executeImportUnlocked(input: Record<string, unknown>, c: ReturnTy
             const prior=await tx.query("SELECT source_row_digest,status,lead_id FROM saas_import_job_rows WHERE tenant_id=$1 AND import_job_id=$2 AND row_number=$3 FOR UPDATE",[c.tenantId,jobId,rowNumber]);
             const saved=prior.rows[0];
             if(saved&&String(saved.source_row_digest)!==rowDigest) throw new ApiError("conflict",`Import row ${rowNumber} source digest changed`);
+            if(saved&&["created","replayed"].includes(String(saved.status))&&(!existingIds.has(leadId)||String(saved.lead_id??"")!==leadId)) throw new ApiError("conflict",`Import row ${rowNumber} terminal success does not match the CRM snapshot`);
+            if(saved&&saved.status==="rejected"&&existingIds.has(leadId)) throw new ApiError("conflict",`Import row ${rowNumber} is rejected but its reserved CRM lead exists`);
             if(saved&&["created","replayed","rejected"].includes(String(saved.status))) return String(saved.status);
             if(saved&&saved.lead_id!=null) throw new ApiError("conflict",`Import row ${rowNumber} has a reserved lead and cannot be rejected`);
             if(saved&&saved.status==="failed") await tx.query("UPDATE saas_import_job_rows SET status='processing',attempt_count=attempt_count+1,last_attempt_at=now(),error_code=NULL,completed_at=NULL,updated_at=now() WHERE tenant_id=$1 AND import_job_id=$2 AND row_number=$3",[c.tenantId,jobId,rowNumber]);
