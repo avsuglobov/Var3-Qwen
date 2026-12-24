@@ -59,8 +59,12 @@ async function main() {
   await setTheme("dark"); await go("overview");
   // Сначала проверяем само содержимое палитры через видимый триггер:
   // это отделяет доступность overlay от работы глобального keyboard listener.
-  const paletteTrigger = page.locator('header button[aria-label*="открыть палитру команд"]');
+  // Topbar's command-search button is the only header button containing
+  // the visible keyboard hint; avoid coupling this test to localized aria-label text.
+  const paletteTrigger = page.locator('header button:has(kbd[data-key])');
   await paletteTrigger.waitFor({ state: "visible" });
+  const paletteTriggerName = await paletteTrigger.getAttribute("aria-label");
+  check("командная палитра: триггер имеет доступное имя", Boolean(paletteTriggerName && /палитру команд/i.test(paletteTriggerName)), paletteTriggerName || "aria-label отсутствует");
   await paletteTrigger.click();
   const paletteDialog = page.getByRole("dialog");
   await paletteDialog.waitFor({ state: "visible" });
