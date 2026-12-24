@@ -14,10 +14,11 @@ import { canReadKnowledgeSource, canTransitionImport, canTransitionOnboarding, c
 export const runtime = "nodejs";
 type Q = { rows: Record<string, unknown>[]; rowCount: number | null };
 type Client = { query(sql: string, values?: unknown[]): Promise<Q> };
-type Db = Client & { transaction<T>(fn: (client: Client) => Promise<T>): Promise<T> };
+type LockClient = Client & { release(): void };
+type Db = Client & { transaction<T>(fn: (client: Client) => Promise<T>): Promise<T>; connect(): Promise<LockClient> };
 function db(): Db {
   const d = getServerStore().driver as unknown as Partial<Db>;
-  if (getServerStore().driver.name !== "postgres" || !d.query || !d.transaction) throw new ApiError("unavailable", "PostgreSQL SaaS runtime is unavailable");
+  if (getServerStore().driver.name !== "postgres" || !d.query || !d.transaction || !d.connect) throw new ApiError("unavailable", "PostgreSQL SaaS runtime with session locks is unavailable");
   return d as Db;
 }
 function ctx() {
@@ -257,7 +258,7 @@ async function patchAiBlock(input: Record<string, unknown>): Promise<Response> {
   throw new ApiError("validation","Unknown AI assistant action");
 }
 
-async function executeImport(input: Record<string, unknown>, c: ReturnType<typeof ctx>, d: Db, csvSource?: { records: Record<string, unknown>[]; digest: string }): Promise<Response> {
+async function executeImportUnlocked(input: Record<string, unknown>, c: ReturnType<typeof ctx>, d: Db, csvSource?: { records: Record<string, unknown>[]; digest: string }): Promise<Response> {
   if(c.tenantRole!=="tenant_admin") throw new ApiError("forbidden","Only Tenant administrators may execute CRM imports");
   const jobId=uuid(input.importJobId,"importJobId");
   if(!csvSource && (!Array.isArray(input.records)||input.records.length>2000)) throw new ApiError("validation","Import records must be an array of at most 2000 rows");
@@ -272,8 +273,15 @@ async function executeImport(input: Record<string, unknown>, c: ReturnType<typeo
     const row=found.rows[0];
     if(!row) throw new ApiError("not_found","Import job not found");
     if(row.status==="completed") return {replayed:true as const};
-    if(row.status==="running") throw new ApiError("conflict","Import job is already running");
-    if(!["pending","validating","ready","failed"].includes(String(row.status))) throw new ApiError("conflict","Import job cannot be executed from its current state");
+    let currentStatus=String(row.status);
+    if(currentStatus==="running") {
+      // The caller holds the job-scoped PostgreSQL session advisory lock.
+      // Acquiring it proves no previous executor still owns the job.
+      await tx.query("UPDATE saas_import_job_rows SET status='failed',error_code=COALESCE(error_code,'execution_interrupted'),completed_at=NULL,updated_at=now() WHERE tenant_id=$1 AND import_job_id=$2 AND status='processing'",[c.tenantId,jobId]);
+      await tx.query("UPDATE saas_import_jobs SET status='failed' WHERE tenant_id=$1 AND id=$2 AND status='running'",[c.tenantId,jobId]);
+      currentStatus="failed";
+    }
+    if(!["pending","validating","ready","failed"].includes(currentStatus)) throw new ApiError("conflict","Import job cannot be executed from its current state");
     if(Number(row.row_count)!==records.length||String(row.source_digest)!==digest) throw new ApiError("conflict","Import row count or SHA-256 digest does not match the registered source");
     const mappings=Array.isArray(row.mapping)?row.mapping as Array<{sourceField:string;targetField:string;required:boolean}>:[];
     const supported=new Set(["name","channel","stageId","funnelId","agentId","value","lastActivity","note","email","phone","telegramChatId","telegramUsername"]);
@@ -281,7 +289,7 @@ async function executeImport(input: Record<string, unknown>, c: ReturnType<typeo
     for(const required of ["name","channel","stageId","funnelId","agentId"]) {
       if(!mappings.some(mapping=>String(mapping.targetField).replace(/^leads\./,"")===required&&mapping.required)) throw new ApiError("validation",`Import mapping must include required field ${required}`);
     }
-    const from=String(row.status) as Parameters<typeof canTransitionImport>[0];
+    const from=currentStatus as Parameters<typeof canTransitionImport>[0];
     if(from==="pending"||from==="failed") {
       if(!canTransitionImport(from,"validating")) throw new ApiError("conflict","Import cannot enter validation");
       await tx.query("UPDATE saas_import_jobs SET status='validating' WHERE tenant_id=$1 AND id=$2",[c.tenantId,jobId]);
@@ -428,6 +436,23 @@ async function executeImport(input: Record<string, unknown>, c: ReturnType<typeo
       await tx.query("UPDATE saas_import_jobs SET status='failed',validation_report=$3::jsonb WHERE tenant_id=$1 AND id=$2 AND status='running'",[c.tenantId,jobId,j({error:error instanceof Error?error.message.slice(0,300):"import_failed",recordsDigest:digest})]);
     });
     throw error;
+  }
+}
+
+
+/** Session advisory lock spans the CRM snapshot write; PostgreSQL releases it on connection loss. */
+async function executeImport(input: Record<string, unknown>, c: ReturnType<typeof ctx>, d: Db, csvSource?: { records: Record<string, unknown>[]; digest: string }): Promise<Response> {
+  const jobId=uuid(input.importJobId,"importJobId");
+  const lock=await d.connect();
+  const lockKey="saas-import:"+c.tenantId+":"+jobId;
+  try {
+    const acquired=await lock.query("SELECT pg_try_advisory_lock(hashtextextended($1, 0)) AS acquired",[lockKey]);
+    if(acquired.rows[0]?.acquired!==true) throw new ApiError("conflict","Import job is currently owned by another executor");
+    return await executeImportUnlocked(input,c,d,csvSource);
+  } finally {
+    try { await lock.query("SELECT pg_advisory_unlock(hashtextextended($1, 0))",[lockKey]); }
+    catch(error) { console.warn("[saas-import] advisory lock connection ended before explicit unlock",error instanceof Error?error.message:"unknown"); }
+    lock.release();
   }
 }
 
