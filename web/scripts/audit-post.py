@@ -51,7 +51,7 @@ def sev(r):
         return "критично"
     if r.get("failed") or r.get("noName") or r.get("overflow") or [a for a in axe if a.get("impact") == "moderate"] or r.get("imgNoAlt"):
         return "важно"
-    if r.get("smallText") or r.get("truncated") or r.get("tapSmall") or r.get("tapUnder44Count") or [a for a in axe if a.get("impact") in ("minor", None)]:
+    if r.get("smallText") or r.get("truncated") or r.get("tapSmall") or [a for a in axe if a.get("impact") in ("minor", None)]:
         return "мелочь"
     return None
 
