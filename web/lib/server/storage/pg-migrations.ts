@@ -1042,7 +1042,6 @@ export async function migratePostgres(pool: Pool): Promise<void> {
       row_number INTEGER NOT NULL CHECK (row_number > 0),
       source_row_digest TEXT NOT NULL CHECK (source_row_digest ~ '^[a-f0-9]{64}$'),
       status TEXT NOT NULL CHECK (status IN ('processing','created','replayed','rejected','failed')),
-      workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE RESTRICT,
       lead_id TEXT,
       error_code TEXT,
       attempt_count INTEGER NOT NULL DEFAULT 1 CHECK (attempt_count > 0),
@@ -1061,7 +1060,7 @@ export async function migratePostgres(pool: Pool): Promise<void> {
     CREATE INDEX IF NOT EXISTS saas_import_job_rows_status_idx
       ON saas_import_job_rows(tenant_id,import_job_id,status,row_number);
     CREATE INDEX IF NOT EXISTS saas_import_job_rows_lead_idx
-      ON saas_import_job_rows(workspace_id,lead_id) WHERE lead_id IS NOT NULL;
+      ON saas_import_job_rows(tenant_id,import_job_id,lead_id) WHERE lead_id IS NOT NULL;
 
     CREATE TABLE IF NOT EXISTS saas_legal_document_versions (
       id UUID PRIMARY KEY,
