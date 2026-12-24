@@ -41,6 +41,7 @@ describe("platform support incident authoring API", () => {
   it("creates an incident and its first append-only update in one transaction", async () => {
     mocks.query
       .mockResolvedValueOnce({ rows: [{ id: "11111111-1111-4111-8111-111111111111", incident_key: "outage-1", title: "Outage", severity: "major", status: "investigating", summary: "API unavailable", public_visible: true }] })
+      .mockResolvedValueOnce({ rows: [] })
       .mockResolvedValueOnce({ rows: [] });
     const { POST } = await import("@/app/api/platform/support/incidents/route");
     const response = await POST(new Request("http://localhost/api/platform/support/incidents", {
@@ -49,8 +50,10 @@ describe("platform support incident authoring API", () => {
     }));
     expect(response.status).toBe(201);
     expect(mocks.transaction).toHaveBeenCalledTimes(1);
-    expect(mocks.query).toHaveBeenCalledTimes(2);
+    expect(mocks.query).toHaveBeenCalledTimes(3);
     expect(mocks.query.mock.calls[1][0]).toContain("saas_support_incident_updates");
+    expect(mocks.query.mock.calls[2][0]).toContain("saas_support_notifications");
+    expect(mocks.query.mock.calls[2][0]).toContain("incident.updated");
   });
 
   it("replays an existing incident update idempotently without writing a duplicate", async () => {
@@ -67,4 +70,22 @@ describe("platform support incident authoring API", () => {
     expect(await response.json()).toMatchObject({ idempotent: true, status: "identified" });
     expect(mocks.query).toHaveBeenCalledTimes(3);
   });
+  it("fans out public incident updates to opted-in in-app recipients in the same transaction", async () => {
+    mocks.query
+      .mockResolvedValueOnce({ rows: [{ id: "11111111-1111-4111-8111-111111111111", status: "monitoring", public_visible: true }] })
+      .mockResolvedValueOnce({ rows: [{ id: "22222222-2222-4222-8222-222222222222" }] })
+      .mockResolvedValueOnce({ rows: [{ public_visible: true }] })
+      .mockResolvedValueOnce({ rows: [] });
+    const { PATCH } = await import("@/app/api/platform/support/incidents/[incidentId]/route");
+    const response = await PATCH(new Request("http://localhost/api/platform/support/incidents/11111111-1111-4111-8111-111111111111", {
+      method: "PATCH", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ eventId: "22222222-2222-4222-8222-222222222222", status: "monitoring", message: "Mitigation is holding", publicVisible: true })
+    }), { params: Promise.resolve({ incidentId: "11111111-1111-4111-8111-111111111111" }) });
+    expect(response.status).toBe(200);
+    expect(mocks.transaction).toHaveBeenCalledTimes(1);
+    expect(mocks.query).toHaveBeenCalledTimes(4);
+    expect(mocks.query.mock.calls[3][0]).toContain("saas_support_notifications");
+    expect(mocks.query.mock.calls[3][0]).toContain("incident.updated");
+  });
+
 });
