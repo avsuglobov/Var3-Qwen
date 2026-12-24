@@ -20,7 +20,7 @@ import type { Pool, PoolClient } from "pg";
  */
 
 /** Версия схемы (для будущих пошаговых миграций). */
-export const PG_SCHEMA_VERSION = 6;
+export const PG_SCHEMA_VERSION = 7;
 
 /**
  * Гарантирует строку workspace в реестре (дефект smoke-теста №1): все «тяжёлые» таблицы
@@ -1036,6 +1036,301 @@ export async function migratePostgres(pool: Pool): Promise<void> {
       FOREIGN KEY (tenant_id,target_workspace_id) REFERENCES saas_tenant_workspaces(tenant_id,workspace_id) ON DELETE RESTRICT
     );
     CREATE INDEX IF NOT EXISTS saas_import_jobs_tenant_idx ON saas_import_jobs(tenant_id,status,created_at DESC);
+    CREATE TABLE IF NOT EXISTS saas_import_job_rows (
+      tenant_id UUID NOT NULL,
+      import_job_id UUID NOT NULL,
+      row_number INTEGER NOT NULL CHECK (row_number > 0),
+      source_row_digest TEXT NOT NULL CHECK (source_row_digest ~ '^[a-f0-9]{64}
+
+    CREATE TABLE IF NOT EXISTS saas_legal_document_versions (
+      id UUID PRIMARY KEY,
+      kind TEXT NOT NULL CHECK (kind IN ('offer','contract','data_processing','enterprise_addendum','commercial_terms')),
+      version INTEGER NOT NULL CHECK (version > 0),
+      content_sha256 TEXT NOT NULL CHECK (content_sha256 ~ '^[a-f0-9]{64}$'
+),
+      storage_ref TEXT NOT NULL,
+      effective_at TIMESTAMPTZ NOT NULL,
+      published_at TIMESTAMPTZ,
+      published_by TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      UNIQUE (kind,version),
+      CHECK ((published_at IS NULL AND published_by IS NULL) OR (published_at IS NOT NULL AND published_by IS NOT NULL))
+    );
+    CREATE TABLE IF NOT EXISTS saas_tenant_legal_acceptances (
+      id UUID PRIMARY KEY,
+      tenant_id UUID NOT NULL REFERENCES saas_tenants(id) ON DELETE RESTRICT,
+      document_version_id UUID NOT NULL REFERENCES saas_legal_document_versions(id) ON DELETE RESTRICT,
+      accepted_by TEXT NOT NULL,
+      accepted_sha256 TEXT NOT NULL CHECK (accepted_sha256 ~ '^[a-f0-9]{64}$'
+),
+      accepted_at TIMESTAMPTZ NOT NULL,
+      UNIQUE (tenant_id,document_version_id),
+      CHECK (accepted_sha256 ~ '^[a-f0-9]{64}$'
+)
+    );
+    CREATE TABLE IF NOT EXISTS saas_commercial_terms_versions (
+      id UUID PRIMARY KEY,
+      version INTEGER NOT NULL UNIQUE CHECK (version > 0),
+      terms_sha256 TEXT NOT NULL CHECK (terms_sha256 ~ '^[a-f0-9]{64}$'
+),
+      storage_ref TEXT NOT NULL,
+      effective_at TIMESTAMPTZ NOT NULL,
+      published_at TIMESTAMPTZ,
+      published_by TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      CHECK ((published_at IS NULL AND published_by IS NULL) OR (published_at IS NOT NULL AND published_by IS NOT NULL))
+    );
+    CREATE TABLE IF NOT EXISTS saas_payment_attempts (
+      id UUID PRIMARY KEY,
+      tenant_id UUID NOT NULL REFERENCES saas_tenants(id) ON DELETE RESTRICT,
+      subscription_id UUID,
+      provider TEXT NOT NULL,
+      provider_operation_id TEXT,
+      idempotency_key TEXT NOT NULL CHECK (length(btrim(idempotency_key)) BETWEEN 1 AND 200),
+      status TEXT NOT NULL CHECK (status IN ('pending','succeeded','failed','cancelled')),
+      amount_minor BIGINT CHECK (amount_minor IS NULL OR amount_minor >= 0),
+      currency TEXT CHECK (currency IS NULL OR currency ~ '^[A-Z]{3}$'
+),
+      failure_code TEXT,
+      attempted_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      UNIQUE (tenant_id,id),
+      UNIQUE (tenant_id,idempotency_key)
+    );
+    CREATE TABLE IF NOT EXISTS saas_payment_retry_state (
+      tenant_id UUID NOT NULL REFERENCES saas_tenants(id) ON DELETE RESTRICT,
+      subscription_id UUID NOT NULL,
+      status TEXT NOT NULL CHECK (status IN ('pending','retry_scheduled','grace_period','restricted','paid','cancelled')),
+      retry_count INTEGER NOT NULL DEFAULT 0 CHECK (retry_count >= 0),
+      next_retry_at TIMESTAMPTZ,
+      grace_period_ends_at TIMESTAMPTZ,
+      restricted_at TIMESTAMPTZ,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      PRIMARY KEY (tenant_id,subscription_id)
+    );
+    CREATE TABLE IF NOT EXISTS saas_refund_requests (
+      id UUID PRIMARY KEY,
+      tenant_id UUID NOT NULL REFERENCES saas_tenants(id) ON DELETE RESTRICT,
+      payment_attempt_id UUID NOT NULL,
+      customer_type TEXT NOT NULL CHECK (customer_type IN ('individual','sole_proprietor','company')),
+      contract_ref TEXT,
+      amount_minor BIGINT NOT NULL CHECK (amount_minor > 0),
+      currency TEXT NOT NULL CHECK (currency ~ '^[A-Z]{3}$'
+),
+      reason TEXT NOT NULL CHECK (length(btrim(reason)) BETWEEN 1 AND 1000),
+      status TEXT NOT NULL CHECK (status IN ('requested','approved','rejected','processing','completed','failed')),
+      decided_by TEXT,
+      decided_at TIMESTAMPTZ,
+      provider_refund_id TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      CHECK (customer_type='individual' OR contract_ref IS NOT NULL),
+      UNIQUE (tenant_id,id),
+      FOREIGN KEY (tenant_id,payment_attempt_id) REFERENCES saas_payment_attempts(tenant_id,id) ON DELETE RESTRICT
+    );
+    CREATE TABLE IF NOT EXISTS saas_subscription_cancellations (
+      id UUID PRIMARY KEY,
+      tenant_id UUID NOT NULL REFERENCES saas_tenants(id) ON DELETE RESTRICT,
+      subscription_id UUID NOT NULL,
+      requested_by TEXT NOT NULL,
+      requested_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      effective_at TIMESTAMPTZ NOT NULL,
+      access_until TIMESTAMPTZ NOT NULL,
+      export_window_ends_at TIMESTAMPTZ,
+      status TEXT NOT NULL CHECK (status IN ('scheduled','effective','cancelled')),
+      CHECK (access_until >= requested_at),
+      CHECK (export_window_ends_at IS NULL OR export_window_ends_at >= access_until)
+    );
+
+
+    -- Immutable version snapshots and append-only event records.
+    CREATE OR REPLACE FUNCTION saas_guard_product_version_immutable()
+    RETURNS trigger LANGUAGE plpgsql AS $product_version_guard$
+    BEGIN
+      RAISE EXCEPTION 'Product version/event records are immutable' USING ERRCODE = '55000';
+    END;
+    $product_version_guard$;
+    DROP TRIGGER IF EXISTS saas_assistant_versions_immutable ON saas_assistant_versions;
+    CREATE TRIGGER saas_assistant_versions_immutable
+      BEFORE UPDATE OR DELETE ON saas_assistant_versions
+      FOR EACH ROW EXECUTE FUNCTION saas_guard_product_version_immutable();
+    DROP TRIGGER IF EXISTS saas_knowledge_documents_immutable ON saas_knowledge_documents;
+    CREATE TRIGGER saas_knowledge_documents_immutable
+      BEFORE UPDATE OR DELETE ON saas_knowledge_documents
+      FOR EACH ROW EXECUTE FUNCTION saas_guard_product_version_immutable();
+    DROP TRIGGER IF EXISTS saas_support_ticket_events_append_only ON saas_support_ticket_events;
+    CREATE TRIGGER saas_support_ticket_events_append_only
+      BEFORE UPDATE OR DELETE ON saas_support_ticket_events
+      FOR EACH ROW EXECUTE FUNCTION saas_guard_product_version_immutable();
+
+    CREATE OR REPLACE FUNCTION saas_guard_published_commercial_document()
+    RETURNS trigger LANGUAGE plpgsql AS $published_commercial_guard$
+    BEGIN
+      IF OLD.published_at IS NOT NULL THEN
+        RAISE EXCEPTION 'Published commercial document versions are immutable' USING ERRCODE = '55000';
+      END IF;
+      IF TG_OP = 'DELETE' THEN
+        RETURN OLD;
+      END IF;
+      RETURN NEW;
+    END;
+    $published_commercial_guard$;
+    DROP TRIGGER IF EXISTS saas_legal_document_versions_immutable ON saas_legal_document_versions;
+    CREATE TRIGGER saas_legal_document_versions_immutable
+      BEFORE UPDATE OR DELETE ON saas_legal_document_versions
+      FOR EACH ROW EXECUTE FUNCTION saas_guard_published_commercial_document();
+    DROP TRIGGER IF EXISTS saas_commercial_terms_versions_immutable ON saas_commercial_terms_versions;
+    CREATE TRIGGER saas_commercial_terms_versions_immutable
+      BEFORE UPDATE OR DELETE ON saas_commercial_terms_versions
+      FOR EACH ROW EXECUTE FUNCTION saas_guard_published_commercial_document();
+
+
+    ALTER TABLE saas_tenants
+      ADD COLUMN IF NOT EXISTS tenant_kind TEXT NOT NULL DEFAULT 'production',
+      ADD COLUMN IF NOT EXISTS demo_expires_at TIMESTAMPTZ;
+    DO $product_tenant_kind_constraints$
+    BEGIN
+      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='saas_tenants_tenant_kind_check' AND conrelid='saas_tenants'::regclass) THEN
+        ALTER TABLE saas_tenants ADD CONSTRAINT saas_tenants_tenant_kind_check
+          CHECK (tenant_kind IN ('production','demo','internal')) NOT VALID;
+      END IF;
+      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='saas_tenants_demo_expiry_check' AND conrelid='saas_tenants'::regclass) THEN
+        ALTER TABLE saas_tenants ADD CONSTRAINT saas_tenants_demo_expiry_check
+          CHECK (tenant_kind <> 'demo' OR demo_expires_at IS NOT NULL) NOT VALID;
+      END IF;
+    END $product_tenant_kind_constraints$;
+    ALTER TABLE saas_tenants VALIDATE CONSTRAINT saas_tenants_tenant_kind_check;
+    ALTER TABLE saas_tenants VALIDATE CONSTRAINT saas_tenants_demo_expiry_check;
+
+    CREATE TABLE IF NOT EXISTS saas_support_status_components (
+      id UUID PRIMARY KEY,
+      component_key TEXT NOT NULL UNIQUE,
+      display_name TEXT NOT NULL,
+      status TEXT NOT NULL CHECK (status IN ('operational','degraded','partial_outage','major_outage','maintenance')),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+    CREATE TABLE IF NOT EXISTS saas_support_incident_updates (
+      id UUID PRIMARY KEY,
+      incident_id UUID NOT NULL REFERENCES saas_support_incidents(id) ON DELETE RESTRICT,
+      status TEXT NOT NULL CHECK (status IN ('investigating','identified','monitoring','resolved')),
+      message TEXT NOT NULL,
+      created_by TEXT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+    CREATE TABLE IF NOT EXISTS saas_support_notification_subscriptions (
+      id UUID PRIMARY KEY,
+      tenant_id UUID NOT NULL REFERENCES saas_tenants(id) ON DELETE RESTRICT,
+      recipient_ref TEXT NOT NULL,
+      channel TEXT NOT NULL CHECK (channel IN ('email','in_app','webhook')),
+      event_types JSONB NOT NULL CHECK (jsonb_typeof(event_types)='array'),
+      enabled BOOLEAN NOT NULL DEFAULT TRUE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      UNIQUE (tenant_id,recipient_ref,channel)
+    );
+
+    CREATE TABLE IF NOT EXISTS saas_tenant_commercial_terms_acceptances (
+      id UUID PRIMARY KEY,
+      tenant_id UUID NOT NULL REFERENCES saas_tenants(id) ON DELETE RESTRICT,
+      terms_version_id UUID NOT NULL REFERENCES saas_commercial_terms_versions(id) ON DELETE RESTRICT,
+      accepted_by TEXT NOT NULL,
+      accepted_sha256 TEXT NOT NULL CHECK (accepted_sha256 ~ '^[a-f0-9]{64}$'),
+      accepted_at TIMESTAMPTZ NOT NULL,
+      UNIQUE (tenant_id,terms_version_id)
+    );
+    CREATE TABLE IF NOT EXISTS saas_commercial_invoices (
+      id UUID PRIMARY KEY,
+      tenant_id UUID NOT NULL REFERENCES saas_tenants(id) ON DELETE RESTRICT,
+      invoice_number TEXT NOT NULL,
+      customer_type TEXT NOT NULL CHECK (customer_type IN ('individual','sole_proprietor','company')),
+      customer_reference TEXT,
+      amount_minor BIGINT NOT NULL CHECK (amount_minor >= 0),
+      currency TEXT NOT NULL CHECK (currency ~ '^[A-Z]{3}$'),
+      purpose TEXT NOT NULL CHECK (length(btrim(purpose)) BETWEEN 1 AND 500),
+      status TEXT NOT NULL CHECK (status IN ('draft','issued','paid','cancelled','refunded')),
+      idempotency_key TEXT NOT NULL CHECK (length(btrim(idempotency_key)) BETWEEN 1 AND 200),
+      legal_document_version_id UUID REFERENCES saas_legal_document_versions(id) ON DELETE RESTRICT,
+      issued_at TIMESTAMPTZ,
+      paid_at TIMESTAMPTZ,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      UNIQUE (tenant_id,invoice_number),
+      UNIQUE (tenant_id,id),
+      UNIQUE (tenant_id,idempotency_key),
+      CHECK ((status <> 'paid') OR paid_at IS NOT NULL),
+      CHECK (customer_type='individual' OR customer_reference IS NOT NULL)
+    );
+    CREATE TABLE IF NOT EXISTS saas_commercial_receipts (
+      id UUID PRIMARY KEY,
+      tenant_id UUID NOT NULL REFERENCES saas_tenants(id) ON DELETE RESTRICT,
+      invoice_id UUID NOT NULL,
+      fiscalization_provider TEXT NOT NULL,
+      provider_receipt_id TEXT,
+      status TEXT NOT NULL CHECK (status IN ('pending','issued','failed','cancelled')),
+      receipt_storage_ref TEXT,
+      issued_at TIMESTAMPTZ,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      UNIQUE (tenant_id,invoice_id),
+      FOREIGN KEY (tenant_id,invoice_id) REFERENCES saas_commercial_invoices(tenant_id,id) ON DELETE RESTRICT,
+      CHECK (status <> 'issued' OR (provider_receipt_id IS NOT NULL AND issued_at IS NOT NULL))
+    );
+    CREATE TABLE IF NOT EXISTS saas_commercial_document_deliveries (
+      id UUID PRIMARY KEY,
+      tenant_id UUID NOT NULL REFERENCES saas_tenants(id) ON DELETE RESTRICT,
+      document_version_id UUID NOT NULL REFERENCES saas_legal_document_versions(id) ON DELETE RESTRICT,
+      recipient_ref TEXT NOT NULL,
+      channel TEXT NOT NULL CHECK (channel IN ('email','in_app')),
+      status TEXT NOT NULL CHECK (status IN ('pending','sent','failed')),
+      attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+      next_attempt_at TIMESTAMPTZ,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+
+    CREATE TABLE IF NOT EXISTS pg_schema_meta (
+      key    TEXT PRIMARY KEY,
+      value  TEXT NOT NULL
+    );
+    `);
+
+    // Выполняется на том же соединении и в той же транзакции, что и DDL.
+    await ensureWorkspaceRow(client, "default");
+    await client.query(
+      "INSERT INTO pg_schema_meta (key, value) VALUES ('version', $1) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+      [String(PG_SCHEMA_VERSION)]
+    );
+    await client.query("COMMIT");
+    transactionStarted = false;
+  } catch (error) {
+    if (transactionStarted) {
+      try {
+        await client.query("ROLLBACK");
+      } catch {
+        // Сохраняем исходную ошибку миграции; соединение всё равно будет освобождено.
+      }
+    }
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+),
+      status TEXT NOT NULL CHECK (status IN ('processing','created','replayed','rejected','failed')),
+      workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE RESTRICT,
+      lead_id TEXT,
+      error_code TEXT,
+      attempt_count INTEGER NOT NULL DEFAULT 1 CHECK (attempt_count > 0),
+      first_started_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      last_attempt_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      completed_at TIMESTAMPTZ,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      PRIMARY KEY (tenant_id,import_job_id,row_number),
+      UNIQUE (tenant_id,import_job_id,lead_id),
+      FOREIGN KEY (tenant_id,import_job_id) REFERENCES saas_import_jobs(tenant_id,id) ON DELETE RESTRICT,
+      CHECK (status NOT IN ('created','replayed') OR lead_id IS NOT NULL),
+      CHECK (status NOT IN ('rejected','failed') OR error_code IS NOT NULL),
+      CHECK ((status IN ('created','replayed','rejected')) = (completed_at IS NOT NULL))
+    );
+    CREATE INDEX IF NOT EXISTS saas_import_job_rows_status_idx
+      ON saas_import_job_rows(tenant_id,import_job_id,status,row_number);
+    CREATE INDEX IF NOT EXISTS saas_import_job_rows_lead_idx
+      ON saas_import_job_rows(workspace_id,lead_id) WHERE lead_id IS NOT NULL;
 
     CREATE TABLE IF NOT EXISTS saas_legal_document_versions (
       id UUID PRIMARY KEY,
