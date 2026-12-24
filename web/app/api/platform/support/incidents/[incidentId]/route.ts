@@ -60,10 +60,16 @@ export async function PATCH(req: Request, context: Context): Promise<Response> {
         }
         return { incidentId, status: input.status, idempotent: true };
       }
-      await tx.query(
-        "UPDATE saas_support_incidents SET status=$2, resolved_at=CASE WHEN $2='resolved' THEN COALESCE(resolved_at,now()) ELSE NULL END, public_visible=COALESCE($3,public_visible) WHERE id=$1",
+      const updated = await tx.query(
+        "UPDATE saas_support_incidents SET status=$2, resolved_at=CASE WHEN $2='resolved' THEN COALESCE(resolved_at,now()) ELSE NULL END, public_visible=COALESCE($3,public_visible) WHERE id=$1 RETURNING public_visible",
         [incidentId, input.status, input.publicVisible ?? null]
       );
+      if (updated.rows[0]?.public_visible === true) {
+        await tx.query(
+          "INSERT INTO saas_support_notifications(id,tenant_id,incident_id,channel,recipient_ref,event_type,status,attempts) SELECT gen_random_uuid(),s.tenant_id,$1,'in_app',s.recipient_ref,'incident.updated','sent',1 FROM saas_support_notification_subscriptions s WHERE s.enabled=TRUE AND s.channel='in_app' AND s.event_types @> '[\"incident.updated\"]'::jsonb",
+          [incidentId]
+        );
+      }
       return { incidentId, status: input.status, idempotent: false };
     });
     if (!result) return Response.json({ code: "incident_not_found" }, { status: 404 });
