@@ -83,7 +83,7 @@ export function MailSettingsTab() {
     return <p className="text-[13px] text-muted-foreground" aria-busy="true">Загрузка почтовых аккаунтов…</p>;
   }
   if (accountsQ.isError) {
-    return <p role="alert" className="text-[13px] text-destructive">{accountsQ.error?.message ?? "Не удалось загрузить почтовые аккаунты"}</p>;
+    return <p role="alert" className="text-[13px] text-critical-text">{accountsQ.error?.message ?? "Не удалось загрузить почтовые аккаунты"}</p>;
   }
   const state = accountsQ.data;
   const intervalValue = intervalSec === "120" && !form.name ? String(state.pollIntervalSec) : intervalSec;
@@ -174,10 +174,10 @@ export function MailSettingsTab() {
                 </div>
               </div>
               {state.lastError[a.id] ? (
-                <p role="alert" className="mt-1.5 text-xs text-destructive">Ошибка опроса: {state.lastError[a.id].message}</p>
+                <p role="alert" className="mt-1.5 text-xs text-critical-text">Ошибка опроса: {state.lastError[a.id].message}</p>
               ) : null}
               {testResult[a.id] ? (
-                <p className={testResult[a.id].ok ? "mt-1.5 text-xs text-muted-foreground" : "mt-1.5 text-xs text-destructive"} data-testid={`settings-mail-test-result-${a.id}`}>
+                <p className={testResult[a.id].ok ? "mt-1.5 text-xs text-muted-foreground" : "mt-1.5 text-xs text-critical-text"} data-testid={`settings-mail-test-result-${a.id}`}>
                   IMAP: {testResult[a.id].imap.message}. SMTP: {testResult[a.id].smtp.message}
                 </p>
               ) : null}
@@ -240,7 +240,7 @@ export function MailSettingsTab() {
       </div>
 
       {feedback.text && (
-        <p role={feedback.kind === "alert" ? "alert" : "status"} className={feedback.kind === "alert" ? "text-xs text-destructive" : "text-xs text-muted-foreground"} data-testid="settings-mail-feedback">
+        <p role={feedback.kind === "alert" ? "alert" : "status"} className={feedback.kind === "alert" ? "text-xs text-critical-text" : "text-xs text-muted-foreground"} data-testid="settings-mail-feedback">
           {feedback.text}
         </p>
       )}
