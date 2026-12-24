@@ -220,10 +220,7 @@ async function executeImport(input: Record<string, unknown>, c: ReturnType<typeo
     return row;
   });
   const digest=createHash("sha256").update(JSON.stringify(records)).digest("hex");
-  const job=await d.transaction(async tx:{
-    // Keep the replay branch discriminated so completed jobs do not expose fields
-    // that are only available for an import that is about to execute.
-    }):
+  const job=await d.transaction(async tx=>{
     const found=await tx.query("SELECT id,status,target_workspace_id,row_count,mapping,source_digest FROM saas_import_jobs WHERE tenant_id=$1 AND id=$2 FOR UPDATE",[c.tenantId,jobId]);
     const row=found.rows[0];
     if(!row) throw new ApiError("not_found","Import job not found");
