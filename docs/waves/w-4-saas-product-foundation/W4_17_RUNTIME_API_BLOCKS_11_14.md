@@ -95,3 +95,16 @@ The onboarding POST actions `create_run` and `create_import` create Tenant-wide 
 - No request/response shape or database schema changes. No `tenant_billing` inference.
 
 A route-level regression test must verify both actions reject a regular member without database writes and remain available to Tenant Admin.
+
+
+### Support SLA policy GET authorization boundary (2026-12-25)
+
+The Support GET response previously returned every Tenant/global SLA policy, including targets, business-calendar references and escalation-role rules, to every Tenant member. Ticket visibility was already actor-scoped for members, and SLA policy configuration is Tenant Admin-only.
+
+- Tenant Admin continues to receive the full applicable SLA policy list.
+- A regular Tenant member receives the same `slaPolicies` response key with an empty array.
+- SLA calculation for the member's own visible tickets remains enabled. The server loads only policies matching those tickets' Workspace plan codes; it does not query the full Tenant policy catalogue for a member.
+- Ticket and ticket-event visibility, public incidents, notification subscriptions and other Support response fields are unchanged.
+- No database schema or response-key change is included.
+
+A route-level regression test verifies the member projection, scoped policy query, preserved ticket SLA calculation and Tenant Admin full projection.
