@@ -50,6 +50,7 @@ export async function POST(req: Request): Promise<Response> {
     if (message.includes("Ambiguous") || message.includes("Multiple approved Workspaces")) {
       return Response.json({ code: "first_workspace_conflict" }, { status: 409 });
     }
-    return errorResponse(error);
+    console.error("[tenant/first-workspace] provisioning failed", error);
+    return Response.json({ code: "unavailable", message: "Первоначальное создание Workspace временно недоступно" }, { status: 503 });
   }
 }
