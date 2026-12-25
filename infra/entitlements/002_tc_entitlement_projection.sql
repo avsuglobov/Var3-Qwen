@@ -127,10 +127,10 @@ CREATE TABLE IF NOT EXISTS app.ai_entitlement_emergency_denials (
 );
 
 CREATE OR REPLACE FUNCTION app.fn_reject_entitlement_history_mutation()
-RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $
+RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
 BEGIN
   RAISE EXCEPTION 'TC entitlement evidence is append-only' USING ERRCODE='55000';
-END $;
+END $$;
 -- All projection-owned rows are FORCE-RLS protected. Only the NOLOGIN function
 -- owner receives table DML; the LOGIN relay receives EXECUTE on narrow functions.
 DO $rls$
