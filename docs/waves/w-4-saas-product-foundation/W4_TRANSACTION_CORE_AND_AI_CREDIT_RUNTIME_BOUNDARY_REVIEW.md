@@ -155,3 +155,21 @@ GitHub Actions has now created runs for the reservation-fix code commit `081b509
 - Related migration, drift and W-2 security workflows were also created and were queued at the last poll.
 
 No PASS/FAIL conclusion is available yet. These runs target code commit `081b509`; the current PR head may advance with subsequent documentation-only commits. Do not treat the new reservation fix as accepted until the relevant test jobs and general CI finish successfully on that code commit.
+
+
+## 11. Final reservation-fix verification — 2026-12-25
+
+The expired-reservation replay correction and its test mock alignment are now verified by GitHub Actions.
+
+- Runtime correction: existing idempotent reservation lookup locks and reads `expires_at`; an expired reservation is denied for new execution pending reconciliation. The implementation does not re-arm an expired reservation or infer provider outcome.
+- Regression coverage: active same-operation replay returns the original reservation; replay after expiry is rejected.
+- Test mock correction: `web/tests/saas-ai-credit-runtime.test.ts` now matches the locked prior-reservation query including the expiry-aware selector. The previous failure was a stale SQL matcher in the mocked driver, which returned no prior row and caused the test to observe a newly generated reservation ID.
+- Final code/test commit: `2142f4854c11029880a5e4e4fa1e00cc07f41698`.
+- W-4 TC/TX PostgreSQL acceptance, PG16/PG17: workflow run `51735831954` — success.
+- General CI: workflow run `51735831999` — success.
+- W-4 PG push-triggered run `51735827031` — success.
+- Related W-0.1 migrations, Transaction Core security drift-check, W-2 provisioning/TAC acceptance and OFQ-1 contract workflows for the same PR head also completed successfully. UI audit was skipped by design and is not UI acceptance evidence.
+
+The earlier sections 9–10 record the state at their respective update times; this section is the authoritative final verification for the reservation fix. The test mock adjustment changes tests only and does not change runtime accounting semantics.
+
+**Remaining disposition is unchanged:** monetized SaaS AI provider execution remains BLOCKED pending OAD-03, selection of one canonical accounting authority, approved TC/runtime prerequisites, reconciliation design and provider-path integration. Passing CI does not authorize tariff policy, customer billing, route activation or shared-environment changes.
