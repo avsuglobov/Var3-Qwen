@@ -126,6 +126,28 @@ describe.skipIf(!enabled)("W-4.12 AI credit runtime — live PostgreSQL", () => 
       periodKey, estimatedCredits: 5, reservationTtlSeconds: 300
     })).rejects.toThrow("AI operation reservation expired; reconciliation is required");
 
+    const periodOperation = "period-bound-" + randomUUID();
+    await reserve({
+      tenantId, userId, category: "chat", operationId: periodOperation,
+      periodKey, estimatedCredits: 5, reservationTtlSeconds: 300
+    });
+    await expect(reserve({
+      tenantId, userId, category: "chat", operationId: periodOperation,
+      periodKey: new Date(Date.now() + 86400_000).toISOString(), estimatedCredits: 5, reservationTtlSeconds: 300
+    })).rejects.toThrow("AI reservation idempotency conflict: period changed");
+
+    const legacyOperation = "legacy-period-" + randomUUID();
+    await pool.query(
+      `INSERT INTO saas_ai_usage_reservations
+       (id, tenant_id, user_id, category, operation_id, estimated_credits, status, expires_at)
+       VALUES ($1, $2, $3, 'chat', $4, 1, 'reserved', now() + interval '5 minutes')`,
+      [randomUUID(), tenantId, userId, legacyOperation]
+    );
+    await expect(reserve({
+      tenantId, userId, category: "chat", operationId: legacyOperation,
+      periodKey, estimatedCredits: 1, reservationTtlSeconds: 300
+    })).rejects.toThrow("AI reservation period is missing; reconciliation is required");
+
     const grant = (await pool.query(
       "SELECT id FROM saas_ai_credit_ledger WHERE tenant_id = $1 AND lot_id = $2 AND entry_type = 'grant'",
       [tenantId, issued.lotId]
