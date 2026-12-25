@@ -374,6 +374,97 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
     }
   });
 
+  it("keeps AI usage ledger immutable against app DML and parent FK delete actions", async () => {
+    const operationId = `ledger-immutability-${randomUUID()}`;
+    const reservation = randomUUID();
+    await admin.query(
+      `INSERT INTO app.usage_reservations
+         (id, tenant_id, workspace_id, user_id, ai_operation_id, tokens_reserved, expires_at)
+       VALUES ($1, $2, $3, $4, $5, 100, now() + interval '1 hour')`,
+      [reservation, tenantId, workspaceId, actorId, operationId]
+    );
+    await admin.query(
+      `INSERT INTO app.ai_usage_ledger
+         (tenant_id, workspace_id, user_id, reservation_id, ai_operation_id,
+          model, operation_type, direction, tokens_in, tokens_out, requests,
+          source_operation_id, period_key)
+       VALUES ($1, $2, $3, $4, $5, 'test-model', 'chat', 'charge', 40, 60, 1, $6, '2026-12')`,
+      [tenantId, workspaceId, actorId, reservation, operationId, `settle-${operationId}`]
+    );
+
+    const appClient = await app.connect();
+    try {
+      await appClient.query("BEGIN");
+      const assertion = issueTacAssertion(context, KEY_ID);
+      await appClient.query(
+        "SELECT app.fn_actor_establish($1,$2,$3,$4,$5,$6,$7,$8)",
+        [assertion.keyId, assertion.nonce, assertion.until, assertion.actorId, assertion.tenantId, assertion.workspaceId, assertion.scope, assertion.signature]
+      );
+      await expect(appClient.query(
+        "UPDATE app.ai_usage_ledger SET tokens_in = tokens_in + 1 WHERE ai_operation_id = $1",
+        [operationId]
+      )).rejects.toMatchObject({ code: "42501" });
+      await expect(appClient.query(
+        "DELETE FROM app.ai_usage_ledger WHERE ai_operation_id = $1",
+        [operationId]
+      )).rejects.toMatchObject({ code: "42501" });
+      await appClient.query("ROLLBACK");
+    } finally {
+      await releaseTacClient(appClient);
+    }
+
+    // Exercise the database trigger itself with the privileged disposable-test
+    // connection, so the assertion is not satisfied only by app-role grants.
+    await admin.query("BEGIN");
+    await admin.query("SAVEPOINT ledger_update_denied");
+    await expect(admin.query(
+      "UPDATE app.ai_usage_ledger SET tokens_in = tokens_in + 1 WHERE ai_operation_id = $1",
+      [operationId]
+    )).rejects.toMatchObject({ code: "P0001" });
+    await admin.query("ROLLBACK TO SAVEPOINT ledger_update_denied");
+    await admin.query("SAVEPOINT ledger_delete_denied");
+    await expect(admin.query(
+      "DELETE FROM app.ai_usage_ledger WHERE ai_operation_id = $1",
+      [operationId]
+    )).rejects.toMatchObject({ code: "P0001" });
+    await admin.query("ROLLBACK TO SAVEPOINT ledger_delete_denied");
+
+    // Parent FK actions must not mutate/delete the append-only ledger. The
+    // ledger trigger must abort SET NULL and CASCADE actions as well.
+    await admin.query("SAVEPOINT user_delete_denied");
+    await expect(admin.query("DELETE FROM app.users WHERE id = $1", [actorId]))
+      .rejects.toMatchObject({ code: "P0001" });
+    await admin.query("ROLLBACK TO SAVEPOINT user_delete_denied");
+    await admin.query("SAVEPOINT workspace_delete_denied");
+    await expect(admin.query("DELETE FROM app.workspaces WHERE id = $1", [workspaceId]))
+      .rejects.toMatchObject({ code: "P0001" });
+    await admin.query("ROLLBACK TO SAVEPOINT workspace_delete_denied");
+    await admin.query("SAVEPOINT tenant_delete_denied");
+    await expect(admin.query("DELETE FROM app.tenants WHERE id = $1", [tenantId]))
+      .rejects.toMatchObject({ code: "P0001" });
+    await admin.query("ROLLBACK TO SAVEPOINT tenant_delete_denied");
+    await admin.query("COMMIT");
+
+    const persisted = await admin.query(
+      `SELECT l.tokens_in, l.tokens_out, l.user_id, l.workspace_id, l.tenant_id,
+              r.status AS reservation_status
+         FROM app.ai_usage_ledger l
+         JOIN app.usage_reservations r
+           ON r.tenant_id = l.tenant_id AND r.id = l.reservation_id
+        WHERE l.ai_operation_id = $1`,
+      [operationId]
+    );
+    expect(persisted.rows).toHaveLength(1);
+    expect(persisted.rows[0]).toMatchObject({
+      tokens_in: 40,
+      tokens_out: 60,
+      user_id: actorId,
+      workspace_id: workspaceId,
+      tenant_id: tenantId,
+      reservation_status: "reserved"
+    });
+  });
+
   it("applies real RLS to deny cross-Tenant rows under aiws_app", async () => {
     await admin.query(
       "INSERT INTO app.transactional_outbox (tenant_id, workspace_id, event_type, payload) VALUES ($1, $2, 'foreign.seed', '{}'::jsonb)",
