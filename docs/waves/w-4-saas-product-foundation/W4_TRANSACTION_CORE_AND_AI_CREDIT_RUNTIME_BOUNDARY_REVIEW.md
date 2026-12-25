@@ -131,3 +131,16 @@ CORE recommendation: do not build a third ledger. Prefer one canonical authority
 **Monetized SaaS AI provider execution: BLOCKED.**
 
 No route, schema, tariff, conversion, runtime gate, staging/production setting or customer provider behavior was changed in this review.
+
+
+## 9. Remediation follow-up — expired reservation replay
+
+A source-level fail-closed correction was committed after this review:
+
+- `9aa0ac8dba25eba07863bcee4f42660dcbdcff74` — reject replay of a reservation whose `expires_at` is at or before the current time; require reconciliation rather than returning an expired reservation as reusable.
+- `9c2a25aefec1d1c5adc28b8e3262f5f2ba4103e4` — include `expires_at` in the locked prior-reservation SELECT.
+- `f52a4455276bac66eac0824dc8552c5166bf923a` and `081b509be215b915a4a0102550207e775c79763b` — add mocked unit coverage for active idempotent replay followed by expired replay denial.
+
+The fix deliberately does not re-arm an expired operation or infer whether a provider call happened. Late confirmed provider results can still be settled through the existing reservation; a new provider execution under the same expired operation identity is denied pending reconciliation.
+
+**Verification:** no GitHub Actions workflow run or commit status was returned for final code commit `081b509be215b915a4a0102550207e775c79763b` at the time of this update. The new source/test changes are therefore **CI PENDING / NOT VERIFIED**. The previously green onboarding and general CI results apply to their earlier code commit, not this reservation fix.
