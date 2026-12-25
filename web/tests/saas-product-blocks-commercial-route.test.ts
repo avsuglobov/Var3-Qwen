@@ -166,3 +166,90 @@ describe("SaaS Commercial legal acceptance authorization", () => {
     expect(body).not.toHaveProperty("accepted_by");
   });
 });
+
+
+describe("SaaS Commercial terms acceptance authorization", () => {
+  const digest="b".repeat(64);
+  const termsId="00000000-0000-4000-8000-000000000002";
+  beforeEach(() => {
+    query.mockReset();
+    query.mockImplementation(async (sql: string) => {
+      if(sql.includes("FROM saas_commercial_terms_versions")) return {rows:[{
+        id:termsId,terms_sha256:digest,effective_at:"2026-01-01T00:00:00.000Z",published_at:"2026-01-02T00:00:00.000Z"
+      }],rowCount:1};
+      if(sql.includes("INSERT INTO saas_tenant_commercial_terms_acceptances")) return {rows:[{
+        id:"terms-acceptance-1",accepted_by:"admin-1",accepted_at:"2026-12-25T00:00:00.000Z",accepted_sha256:digest
+      }],rowCount:1};
+      if(sql.includes("SELECT id,accepted_by,accepted_at,accepted_sha256 FROM saas_tenant_commercial_terms_acceptances")) return {rows:[{
+        id:"terms-acceptance-1",accepted_by:"admin-1",accepted_at:"2026-12-25T00:00:00.000Z",accepted_sha256:digest
+      }],rowCount:1};
+      return {rows:[],rowCount:0};
+    });
+    guardTenantApi.mockReset();
+    guardTenantApi.mockResolvedValue(null);
+    workspaceContext.mockReset();
+    readJsonBody.mockReset();
+    readJsonBody.mockResolvedValue({action:"accept_commercial_terms",termsVersionId:termsId,acceptedSha256:digest});
+  });
+
+  async function acceptTermsAs(role:"tenant_admin"|"member",userId="admin-1") {
+    workspaceContext.mockReturnValue({tenantId:"tenant-1",userId,workspaceId:"workspace-1",tenantRole:role});
+    return POST(
+      new Request("https://example.test/api/saas/product-blocks/commercial",{method:"POST"}),
+      {params:Promise.resolve({block:"commercial"})}
+    );
+  }
+
+  it("rejects a regular member before reading or writing commercial acceptance data",async()=>{
+    const response=await acceptTermsAs("member","member-1");
+    expect(response.status).toBe(403);
+    expect(query).not.toHaveBeenCalled();
+  });
+
+  it("returns only the newly inserted Tenant Admin commercial terms acceptance",async()=>{
+    const response=await acceptTermsAs("tenant_admin","admin-1");
+    expect(response.status).toBe(201);
+    expect(query.mock.calls.some(([sql])=>String(sql).includes("RETURNING id,accepted_by,accepted_at,accepted_sha256"))).toBe(true);
+    expect(query.mock.calls.some(([sql])=>String(sql).startsWith("SELECT id,accepted_by,accepted_at,accepted_sha256 FROM saas_tenant_commercial_terms_acceptances"))).toBe(false);
+    const body=await response.json() as Record<string,unknown>;
+    expect(body).toEqual({id:"terms-acceptance-1",accepted_at:"2026-12-25T00:00:00.000Z",accepted_sha256:digest});
+    expect(body).not.toHaveProperty("accepted_by");
+  });
+
+  it("does not disclose an acceptance created by a different Tenant Admin",async()=>{
+    query.mockImplementation(async (sql:string)=>{
+      if(sql.includes("FROM saas_commercial_terms_versions")) return {rows:[{
+        id:termsId,terms_sha256:digest,effective_at:"2026-01-01T00:00:00.000Z",published_at:"2026-01-02T00:00:00.000Z"
+      }],rowCount:1};
+      if(sql.includes("INSERT INTO saas_tenant_commercial_terms_acceptances")) return {rows:[],rowCount:0};
+      if(sql.includes("SELECT id,accepted_by,accepted_at,accepted_sha256 FROM saas_tenant_commercial_terms_acceptances")) return {rows:[{
+        id:"terms-acceptance-other",accepted_by:"other-admin",accepted_at:"2026-12-24T00:00:00.000Z",accepted_sha256:digest
+      }],rowCount:1};
+      return {rows:[],rowCount:0};
+    });
+    const response=await acceptTermsAs("tenant_admin","admin-1");
+    expect(response.status).toBe(409);
+    const body=await response.json() as Record<string,unknown>;
+    expect(body.code).toBe("conflict");
+    expect(body).not.toHaveProperty("accepted_by");
+    expect(body).not.toHaveProperty("id");
+  });
+
+  it("replays the existing acceptance only for the same Tenant Admin",async()=>{
+    query.mockImplementation(async (sql:string)=>{
+      if(sql.includes("FROM saas_commercial_terms_versions")) return {rows:[{
+        id:termsId,terms_sha256:digest,effective_at:"2026-01-01T00:00:00.000Z",published_at:"2026-01-02T00:00:00.000Z"
+      }],rowCount:1};
+      if(sql.includes("INSERT INTO saas_tenant_commercial_terms_acceptances")) return {rows:[],rowCount:0};
+      if(sql.includes("SELECT id,accepted_by,accepted_at,accepted_sha256 FROM saas_tenant_commercial_terms_acceptances")) return {rows:[{
+        id:"terms-acceptance-1",accepted_by:"admin-1",accepted_at:"2026-12-25T00:00:00.000Z",accepted_sha256:digest
+      }],rowCount:1};
+      return {rows:[],rowCount:0};
+    });
+    const response=await acceptTermsAs("tenant_admin","admin-1");
+    expect(response.status).toBe(200);
+    const body=await response.json() as Record<string,unknown>;
+    expect(body.id).toBe("terms-acceptance-1");
+    expect(body).not.toHaveProperty("accepted_by");
+  });
+});
