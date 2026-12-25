@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  accessUntilPeriodEnd, canAcceptCommercialDocument, canReadKnowledgeSource, commercialReadProjection,
+  accessUntilPeriodEnd, assistantVersionReadProjection, canAcceptCommercialDocument, canReadKnowledgeSource, commercialReadProjection,
   canTransitionImport, canTransitionOnboarding, canTransitionPayment, canTransitionRefund,
   canTransitionTicket, canActivateDemoTenant, escalationRecipients, validateAssistantDefinition,
   validateImportPlan, validateLegalDocument, validateRefundRequest, validateSlaPolicy,
@@ -11,6 +11,11 @@ describe("product blocks 11–14 contracts", () => {
   it("limits commercial financial records to Tenant Admin and scopes member acceptances to the actor", () => {
     expect(commercialReadProjection("tenant_admin")).toEqual({includeFinancialRecords:true,acceptanceActorOnly:false});
     expect(commercialReadProjection("member")).toEqual({includeFinancialRecords:false,acceptanceActorOnly:true});
+  });
+
+  it("limits internal assistant-version configuration to the owner for Tenant members", () => {
+    expect(assistantVersionReadProjection("tenant_admin")).toEqual({ownerOnly:false});
+    expect(assistantVersionReadProjection("member")).toEqual({ownerOnly:true});
   });
 
   it("validates assistant model mode, task routing, limits and references", () => {
