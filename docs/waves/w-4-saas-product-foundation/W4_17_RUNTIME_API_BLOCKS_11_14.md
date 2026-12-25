@@ -472,3 +472,14 @@ Reviewed the common LLM gateway, its retry/fallback and raw-usage persistence pa
 ### Change impact
 
 This checkpoint is an architecture/runtime audit only. No endpoint, response, database schema, UI, provider execution path, tariff, conversion, live debit, migration registry or shared-environment DDL was changed. No UI handoff is required. No staging/production migration or monetized execution was enabled.
+
+
+## CORE checkpoint — AI assistant execution identity boundary (2026-12-25)
+
+- `POST /api/ai/reply` resolves SaaS assistant IDs inside the authenticated Tenant. Previously, a UUID-shaped ID with no row in that Tenant returned `null` from SaaS resolution and then fell through to the legacy Workspace-agent lookup using the same identifier.
+- UUID-shaped assistant references are now reserved for the SaaS assistant namespace: if the authenticated Tenant cannot resolve the reference, execution fails closed with `forbidden` and does not query the legacy Workspace agent store. Non-UUID legacy agent identifiers retain the existing fallback path.
+- Inactive SaaS assistants continue to fail closed. Existing execution-time checks for source Tenant, source status, user/assistant allowlists, approved Tenant↔Workspace mapping, member Workspace scope, blob digest and extractable text remain in place.
+- `assistantLimits` runtime enforcement remains limited to `maxInputChars`, `maxImages` and `maxAttachments`. Other stored keys are not represented as enforced limits; no rate, concurrency, period-usage or cost ceiling is implied. Task-rule `maxCostMinor` and `quality` are likewise not treated as enforced billing controls.
+- Added regression coverage for SaaS UUID versus legacy identifier classification. Full POST route/integration coverage for Tenant membership, cross-Tenant identifiers, source ACLs and provider selection remains a required follow-up; this checkpoint does not claim that broader matrix is complete.
+- Access behavior of `POST /api/ai/reply` is tightened for UUID-shaped IDs that cannot be resolved in the current Tenant. No response shape, database schema, provider path, tariff, conversion, live debit or UI was changed. No shared-environment DDL or production migration.
+- UI handoff: callers must treat a SaaS UUID that is not available in the active Tenant as an authorization failure and must not retry it as a legacy Workspace agent ID.
