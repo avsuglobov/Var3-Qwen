@@ -288,8 +288,7 @@ export async function settleAiUsage(input: SettleAiUsageInput): Promise<{ consum
        FROM saas_ai_credit_lots l
        LEFT JOIN saas_ai_credit_ledger g ON g.tenant_id = l.tenant_id AND g.lot_id = l.id
        WHERE l.tenant_id = $1 AND (l.expires_at IS NULL OR l.expires_at > now())
-       GROUP BY l.id ORDER BY l.expires_at ASC NULLS LAST, l.created_at ASC, l.id ASC
-       FOR UPDATE OF l`,
+       GROUP BY l.id ORDER BY l.expires_at ASC NULLS LAST, l.created_at ASC, l.id ASC`,
       [tenantId]
     );
     const lots = orderCreditLotsForSpend(lotsResult.rows.map((r) => ({
