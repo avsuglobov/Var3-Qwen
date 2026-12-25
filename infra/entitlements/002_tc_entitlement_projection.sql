@@ -63,6 +63,13 @@ CREATE TABLE IF NOT EXISTS app.ai_entitlement_consumer_state (
   last_event_digest text NOT NULL CHECK (last_event_digest ~ '^[0-9a-f]{64}$'),
   updated_at timestamptz NOT NULL DEFAULT clock_timestamp()
 );
+CREATE TABLE IF NOT EXISTS app.ai_entitlement_freshness_watermarks (
+  tenant_id uuid PRIMARY KEY REFERENCES app.tenants(id) ON DELETE RESTRICT,
+  last_watermark_sequence bigint NOT NULL CHECK (last_watermark_sequence > 0),
+  last_confirmation_id uuid NOT NULL UNIQUE,
+  last_confirmed_at timestamptz NOT NULL,
+  updated_at timestamptz NOT NULL DEFAULT clock_timestamp()
+);
 CREATE TABLE IF NOT EXISTS app.ai_entitlement_projection (
   tenant_id uuid PRIMARY KEY REFERENCES app.tenants(id) ON DELETE RESTRICT,
   source_tenant_id uuid NOT NULL,
@@ -121,7 +128,7 @@ DECLARE t text;
 BEGIN
   FOREACH t IN ARRAY ARRAY[
     'ai_entitlement_event_receipts','ai_entitlement_consumer_state',
-    'ai_entitlement_projection','ai_entitlement_quarantine',
+    'ai_entitlement_projection','ai_entitlement_quarantine','ai_entitlement_freshness_watermarks',
     'ai_entitlement_emergency_denials'
   ] LOOP
     EXECUTE format('ALTER TABLE app.%I ENABLE ROW LEVEL SECURITY',t);
@@ -296,17 +303,18 @@ BEGIN
 END $$;
 
 CREATE OR REPLACE FUNCTION app.fn_confirm_entitlement_freshness(
-  p_source_tenant uuid,p_subscription uuid,p_sequence bigint,p_confirmation_id uuid,
-  p_confirmed_at_text text,p_key_id text,p_signature_hex text
+  p_source_tenant uuid,p_subscription uuid,p_sequence bigint,p_watermark_sequence bigint,
+  p_confirmation_id uuid,p_confirmed_at_text text,p_key_id text,p_signature_hex text
 ) RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER
 SET search_path=pg_catalog,app,public AS $$
-DECLARE v_tenant uuid; v_secret bytea; v_material text; v_confirmed timestamptz;
+DECLARE v_tenant uuid; v_secret bytea; v_material text; v_confirmed timestamptz; v_last_watermark bigint; v_last_confirmed timestamptz;
 BEGIN
   SELECT tc_tenant_id INTO STRICT v_tenant FROM app.entitlement_tenant_mappings
     WHERE source_tenant_id=p_source_tenant AND status='active';
   SELECT secret INTO STRICT v_secret FROM app.entitlement_source_keys WHERE key_id=p_key_id AND active;
+  IF p_watermark_sequence <= 0 THEN RAISE EXCEPTION 'invalid freshness watermark'; END IF;
   v_material := concat_ws('|','freshness',p_source_tenant::text,p_subscription::text,
-    p_sequence::text,p_confirmation_id::text,p_confirmed_at_text);
+    p_sequence::text,p_watermark_sequence::text,p_confirmation_id::text,p_confirmed_at_text);
   IF encode(hmac(convert_to(v_material,'UTF8'),v_secret,'sha256'),'hex') <> lower(p_signature_hex) THEN
     RAISE EXCEPTION 'invalid freshness signature' USING ERRCODE='28000';
   END IF;
@@ -316,12 +324,25 @@ BEGIN
     RETURN false;
   END IF;
   PERFORM set_config('app.entitlement_tenant',v_tenant::text,true);
+  SELECT last_watermark_sequence,last_confirmed_at
+    INTO v_last_watermark,v_last_confirmed
+    FROM app.ai_entitlement_freshness_watermarks WHERE tenant_id=v_tenant FOR UPDATE;
+  IF FOUND AND (p_watermark_sequence <= v_last_watermark OR v_confirmed <= v_last_confirmed) THEN
+    RETURN false;
+  END IF;
   UPDATE app.ai_entitlement_projection p SET freshness_confirmed_at=v_confirmed,
     freshness_deadline=LEAST(v_confirmed+interval '60 seconds',clock_timestamp()+interval '60 seconds')
    WHERE p.tenant_id=v_tenant AND p.source_tenant_id=p_source_tenant
      AND p.source_subscription_id=p_subscription AND p.source_aggregate_sequence=p_sequence
      AND p.subscription_status='active' AND p.revoked_at IS NULL;
-  RETURN FOUND;
+  IF NOT FOUND THEN RETURN false; END IF;
+  INSERT INTO app.ai_entitlement_freshness_watermarks(tenant_id,last_watermark_sequence,
+    last_confirmation_id,last_confirmed_at)
+  VALUES(v_tenant,p_watermark_sequence,p_confirmation_id,v_confirmed)
+  ON CONFLICT(tenant_id) DO UPDATE SET last_watermark_sequence=EXCLUDED.last_watermark_sequence,
+    last_confirmation_id=EXCLUDED.last_confirmation_id,last_confirmed_at=EXCLUDED.last_confirmed_at,
+    updated_at=clock_timestamp();
+  RETURN true;
 END $$;
 
 CREATE OR REPLACE FUNCTION app.fn_apply_emergency_deny(
@@ -364,20 +385,21 @@ GRANT SELECT ON app.entitlement_tenant_mappings TO aiws_entitlement_owner;
 ALTER TABLE app.ai_entitlement_event_receipts OWNER TO aiws_entitlement_owner;
 ALTER TABLE app.ai_entitlement_consumer_state OWNER TO aiws_entitlement_owner;
 ALTER TABLE app.ai_entitlement_projection OWNER TO aiws_entitlement_owner;
+ALTER TABLE app.ai_entitlement_freshness_watermarks OWNER TO aiws_entitlement_owner;
 ALTER TABLE app.ai_entitlement_quarantine OWNER TO aiws_entitlement_owner;
 ALTER TABLE app.ai_entitlement_emergency_denials OWNER TO aiws_entitlement_owner;
 ALTER TABLE app.entitlement_source_keys OWNER TO aiws_entitlement_owner;
 ALTER TABLE app.entitlement_emergency_keys OWNER TO aiws_entitlement_owner;
 ALTER FUNCTION app.fn_entitlement_quarantine(uuid,uuid,uuid,bigint,text,text) OWNER TO aiws_entitlement_owner;
 ALTER FUNCTION app.fn_apply_entitlement_event(uuid,uuid,text,smallint,uuid,bigint,bigint,uuid,text,text,text,text,text) OWNER TO aiws_entitlement_owner;
-ALTER FUNCTION app.fn_confirm_entitlement_freshness(uuid,uuid,bigint,uuid,text,text,text) OWNER TO aiws_entitlement_owner;
+ALTER FUNCTION app.fn_confirm_entitlement_freshness(uuid,uuid,bigint,bigint,uuid,text,text,text) OWNER TO aiws_entitlement_owner;
 ALTER FUNCTION app.fn_apply_emergency_deny(uuid,uuid,bigint,uuid,bigint,text,text,text,text) OWNER TO aiws_entitlement_owner;
 
 REVOKE ALL ON ALL TABLES IN SCHEMA app FROM PUBLIC, aiws_entitlement_relay;
 REVOKE ALL ON ALL SEQUENCES IN SCHEMA app FROM PUBLIC, aiws_entitlement_relay;
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA app FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION app.fn_apply_entitlement_event(uuid,uuid,text,smallint,uuid,bigint,bigint,uuid,text,text,text,text,text) TO aiws_entitlement_relay;
-GRANT EXECUTE ON FUNCTION app.fn_confirm_entitlement_freshness(uuid,uuid,bigint,uuid,text,text,text) TO aiws_entitlement_relay;
+GRANT EXECUTE ON FUNCTION app.fn_confirm_entitlement_freshness(uuid,uuid,bigint,bigint,uuid,text,text,text) TO aiws_entitlement_relay;
 GRANT EXECUTE ON FUNCTION app.fn_apply_emergency_deny(uuid,uuid,bigint,uuid,bigint,text,text,text,text) TO aiws_entitlement_relay;
 ),
   approval_evidence_digest text NOT NULL CHECK (approval_evidence_digest ~ '^[0-9a-f]{64}
