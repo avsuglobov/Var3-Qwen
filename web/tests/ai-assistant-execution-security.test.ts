@@ -1,21 +1,27 @@
 import { createHash } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { query, getBlob, agentsGet, runGateway, workspaceContext, runWithWorkspace } = vi.hoisted(() => ({
+const { query, getBlob, agentsGet, runGateway, workspaceContext, runWithWorkspace, guardTenantApi, readJsonBody } = vi.hoisted(() => ({
   query: vi.fn(),
   getBlob: vi.fn(),
   agentsGet: vi.fn(),
   runGateway: vi.fn(),
   workspaceContext: vi.fn(),
-  runWithWorkspace: vi.fn()
+  runWithWorkspace: vi.fn(),
+  guardTenantApi: vi.fn(),
+  readJsonBody: vi.fn()
 }));
 
 vi.mock("@/lib/server/store", () => ({
   getServerStore: () => ({
     driver: { name: "postgres", query, whenReady: vi.fn(async () => undefined), getBlob },
-    api: { agents: { get: agentsGet } }
+    api: { agents: { get: agentsGet } },
+    readJsonBody,
+    errorResponse: (error: unknown) => new Response(String(error), { status: 500 })
   })
 }));
+vi.mock("@/lib/server/auth", () => ({ guardTenantApi }));
+vi.mock("@/lib/server/events/bus", () => ({ emitEvent: vi.fn() }));
 vi.mock("@/lib/server/workspaces/context", () => ({ workspaceContext, runWithWorkspace }));
 vi.mock("@/lib/server/ai/gateway", () => ({ runGateway }));
 vi.mock("@/lib/server/ai/doc-text", () => ({ attachmentTextOf: vi.fn(() => "verified indexed text") }));
@@ -28,6 +34,7 @@ vi.mock("@/lib/server/secrets", () => ({ readWebSearchBlock: vi.fn(() => null) }
 vi.mock("@/lib/stt", () => ({ maskPiiForLlm: (value: string) => value }));
 
 import { aiReply } from "@/lib/server/ai/reply";
+import { POST as postAiReply } from "@/app/api/ai/reply/route";
 
 const assistantId = "123e4567-e89b-42d3-a456-426614174000";
 const sourceId = "223e4567-e89b-42d3-a456-426614174000";
@@ -118,12 +125,30 @@ beforeEach(() => {
   runGateway.mockReset();
   workspaceContext.mockReset();
   runWithWorkspace.mockReset();
+  guardTenantApi.mockReset();
+  guardTenantApi.mockResolvedValue(null);
+  readJsonBody.mockReset();
+  readJsonBody.mockImplementation(async (req: Request) => req.json());
   workspaceContext.mockReturnValue(context());
   agentsGet.mockResolvedValue(null);
   setup();
 });
 
 describe("SaaS assistant execution authorization and limits", () => {
+  it("authenticates the POST route before parsing the body or resolving an assistant", async () => {
+    const denied = Response.json({ code: "unauthorized" }, { status: 401 });
+    guardTenantApi.mockResolvedValue(denied);
+    const response = await postAiReply(new Request("https://example.test/api/ai/reply", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(request())
+    }));
+    expect(response.status).toBe(401);
+    expect(readJsonBody).not.toHaveBeenCalled();
+    expect(query).not.toHaveBeenCalled();
+    expect(runGateway).not.toHaveBeenCalled();
+  });
+
   it("fails closed for an assistant UUID absent from the authenticated Tenant and never tries legacy lookup", async () => {
     setup([]);
     await expect(aiReply(request())).rejects.toMatchObject({ code: "forbidden" });
