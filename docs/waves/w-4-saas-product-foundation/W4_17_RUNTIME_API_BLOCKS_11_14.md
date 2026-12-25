@@ -537,3 +537,11 @@ This checkpoint is an architecture/runtime audit only. No endpoint, response, da
 - No endpoint/response shape, DB schema, migration, UI code, provider billing, tariffs or live debit changed. No shared-environment DDL.
 - UI handoff: no additional UI change is required for this concurrency-hardening block. The previously documented editor contract remains in force: only `maxInputChars`, `maxImages`, `maxAttachments` and provider/model task routing are active; `quality` and `maxCostMinor` are not active controls.
 - This checkpoint is not accepted until overall CI and both disposable PostgreSQL PG16/PG17 jobs pass on the final commit.
+
+ 
+## CORE checkpoint — CRM permission references remain non-executable (2026-12-25)
+
+- Corrected the SaaS assistant execution guard for CRM-class tasks (`crm_analysis`, `crm_enrichment`, `company_analytics`, `workflow_automation`). A non-empty `crmPermissions` reference list no longer passes merely because the Workspace role is not `viewer`; all actors fail closed with `forbidden` until a durable Tenant-scoped grant registry and operation-level authorization adapter exist.
+- Added runtime regression coverage for both Tenant Admin-like and viewer contexts. No CRM data/tool was connected and no CRM mutation capability was introduced.
+- UI handoff: the assistant editor must not represent `crmPermissions` references as active grants. CRM-class tasks configured with such references are currently unavailable at execution and return `forbidden`; present the capability as disabled/unavailable until a separate authorized CRM grant contract is delivered. Do not infer access from Workspace role labels.
+- This is an execution-authorization behavior change, not a response-shape change. No database schema, API response shape, UI code, migration, tariff, conversion or live debit changed.
