@@ -12,6 +12,10 @@ This is the single coordination record for clearing the remaining W-4 external b
 - `W3_TC_IDENTITY_BRIDGE_CONTRACT.md`
 - `W3_TC_ROLE_IDENTITY_CROSSWALK.md`
 
+## Owner distribution pack
+
+The owner-facing request checklist and decision-record format are maintained in [W4_EXTERNAL_APPROVAL_REQUEST_PACK.md](./W4_EXTERNAL_APPROVAL_REQUEST_PACK.md). It is a request template only; A-01..A-12 remain blocked until signed, digest-bound evidence is received.
+
 ## 1. Current verified position
 
 | Work item | Repository evidence | External status |
