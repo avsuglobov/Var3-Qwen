@@ -467,3 +467,28 @@ The Support product block is implemented inside `web/app/api/saas/product-blocks
 
 **Disposition:** partial usage observability exists for STT; complete provider-to-reservation-to-settlement wiring is not established. Monetized AI execution remains deferred until the canonical accounting authority and owner rules are approved. No provider route behavior, API contract, schema, or production/staging configuration was changed.
 
+
+
+## CORE audit checkpoint — AI knowledge ingestion / URL and sync safety (2026-12-25)
+
+### Implemented boundary
+
+The AI Product Block currently supports Tenant Admin-only source registration and document indexing.
+
+- `create_knowledge_source` accepts `file`, `document`, `url`, and `sync`. New records start in `pending`; the response explicitly sets `remoteSyncEnabled:false`. `ingestionEnabled` is true only for `file` and `document`.
+- URL registration validates parseability, HTTPS scheme, and absence of embedded username/password. It does not fetch the URL. No DNS/IP destination validation (loopback, private, link-local, metadata ranges), redirect policy, egress proxy, response-size cap, or content-type policy is implemented here. Because this route does not perform remote fetch and remote sync is disabled, this is a pre-enablement security requirement, not a currently demonstrated SSRF exploit.
+- `sync` sources can be registered but there is no active synchronization worker/operation in this Product Block. They remain pending; do not present them as synchronized sources.
+- `index_knowledge_document` is Tenant Admin-only. It accepts only enabled `file`/`document` sources, obtains the blob through the current Workspace store context, checks SHA-256 and extractable text, then writes a Tenant-scoped document version with the current Workspace ID. The source row is locked during version insertion; repeated identical digest is idempotent.
+- Source lookup and document writes are scoped by `tenant_id`; assistant execution later rechecks source access, approved Tenant↔Workspace mapping, current member Workspace scope, blob digest, and extractable text before using indexed content.
+- The inspected AI route test file covers GET assistant/source/version read authorization. It does not exercise the POST ingestion branches, including source registration, URL validation, source-kind restrictions, digest mismatch, missing blob, or cross-Tenant source IDs. Add dedicated POST tests before expanding ingestion capabilities.
+
+### Security disposition / required gates before remote ingestion
+
+1. Keep remote URL fetch and sync disabled until a dedicated ingestion service exists.
+2. Before any outbound fetch: resolve and validate every A/AAAA result; reject loopback, private, link-local, multicast, reserved and cloud metadata destinations; revalidate after every redirect; pin the validated destination to prevent DNS rebinding; enforce HTTPS, strict redirect count, connection/read timeouts, response byte limits, MIME allowlist, and egress network policy.
+3. Do not let arbitrary `sourceRef` or `storageRef` select a cross-Tenant or cross-Workspace object. Keep blob access under server-derived Workspace context and add explicit authorization tests for this invariant.
+4. Add POST route tests for Tenant Admin/member boundaries, URL parsing and credential rejection, unsupported URL/sync indexing, Tenant-scoped source lookup, current-Workspace blob access, digest mismatch, extraction failure, idempotent reindex, and disabled-source rejection.
+5. Keep remote sync state and last-sync timestamps truthful; do not mark a URL/sync source active until a verified ingestion job has completed and its indexed content is durably stored.
+
+**Disposition:** local file/document indexing is implemented with Tenant/Workspace checks and digest verification. URL ingestion and remote sync are registration-only placeholders. No SSRF-capable fetch path was found in the inspected Product Block. This audit changed documentation only; no runtime, API contract, schema, or configuration was modified.
+
