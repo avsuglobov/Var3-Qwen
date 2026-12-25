@@ -230,4 +230,55 @@ describe.skipIf(!adminUrl)("W-4.11..W-4.17 PostgreSQL foundation", () => {
     )).rejects.toMatchObject({ code:"23503" });
   });
 
+
+  it("serializes AI knowledge-source revocation against an in-flight authorized read", async () => {
+    const tenantId = "b51f6b2b-3e6c-4c8f-8b2e-6a6d6c6d6c11";
+    const sourceId = "b51f6b2b-3e6c-4c8f-8b2e-6a6d6c6d6c12";
+    const assistantId = "b51f6b2b-3e6c-4c8f-8b2e-6a6d6c6d6c13";
+    const workspaceId = "w4-ai-lock-workspace";
+    await pool.query("INSERT INTO saas_tenants (id,name,status) VALUES ($1,'AI lock Tenant','active')",[tenantId]);
+    await pool.query("INSERT INTO workspaces (id,name,slug,plan) VALUES ($1,'AI lock workspace',$1,'free')",[workspaceId]);
+    await pool.query("INSERT INTO saas_tenant_workspaces (workspace_id,tenant_id,mapping_state,approved_at,approved_by) VALUES ($1,$2,'approved',now(),'fixture')",[workspaceId,tenantId]);
+    await pool.query("INSERT INTO saas_assistants (id,tenant_id,owner_user_id,code,display_name,status,current_version) VALUES ($1,$2,'lock-owner','lock_assistant','Lock assistant','active',1)",[assistantId,tenantId]);
+    await pool.query("INSERT INTO saas_assistant_versions (tenant_id,assistant_id,version,model_mode,created_by) VALUES ($1,$2,1,'auto','lock-owner')",[tenantId,assistantId]);
+    await pool.query("INSERT INTO saas_knowledge_sources (id,tenant_id,source_kind,source_ref,display_name,status,created_by) VALUES ($1,$2,'document','lock-fixture','Lock source','active','lock-owner')",[sourceId,tenantId]);
+    await pool.query("INSERT INTO saas_knowledge_documents (tenant_id,source_id,document_key,content_sha256,storage_ref,version,status,workspace_id) VALUES ($1,$2,'lock.txt',$3,'blob://lock-fixture',1,'indexed',$4)",[tenantId,sourceId,"b".repeat(64),workspaceId]);
+
+    const reader = await pool.connect();
+    const writer = await pool.connect();
+    let readerOpen = false;
+    let updatePromise: Promise<unknown> | null = null;
+    try {
+      await reader.query("BEGIN");
+      readerOpen = true;
+      await reader.query("SELECT id FROM saas_assistants WHERE tenant_id=$1 AND id=$2 FOR SHARE",[tenantId,assistantId]);
+      await reader.query("SELECT id FROM saas_knowledge_sources WHERE tenant_id=$1 AND id=$2 FOR SHARE",[tenantId,sourceId]);
+      await reader.query(
+        "SELECT tw.workspace_id FROM saas_tenant_workspaces tw INNER JOIN saas_knowledge_documents d ON d.tenant_id=tw.tenant_id AND d.workspace_id=tw.workspace_id WHERE d.tenant_id=$1 AND d.source_id=ANY($2::uuid[]) AND tw.mapping_state='approved' FOR SHARE OF tw",
+        [tenantId,[sourceId]]
+      );
+      const pidResult = await writer.query("SELECT pg_backend_pid() AS pid");
+      updatePromise = writer.query("UPDATE saas_knowledge_sources SET status='disabled',version=version+1 WHERE tenant_id=$1 AND id=$2",[tenantId,sourceId]);
+
+      let blocked = false;
+      for (let attempt=0; attempt<40; attempt++) {
+        const activity = await reader.query("SELECT wait_event_type FROM pg_stat_activity WHERE pid=$1",[pidResult.rows[0].pid]);
+        if (activity.rows[0]?.wait_event_type === "Lock") { blocked = true; break; }
+        await new Promise(resolve => setTimeout(resolve,25));
+      }
+      expect(blocked).toBe(true);
+      await reader.query("COMMIT");
+      readerOpen = false;
+      await updatePromise;
+      updatePromise = null;
+      const changed = await pool.query("SELECT status FROM saas_knowledge_sources WHERE tenant_id=$1 AND id=$2",[tenantId,sourceId]);
+      expect(changed.rows[0].status).toBe("disabled");
+    } finally {
+      if (readerOpen) await reader.query("ROLLBACK").catch(() => undefined);
+      if (updatePromise) await updatePromise.catch(() => undefined);
+      reader.release();
+      writer.release();
+    }
+  });
+
 });
