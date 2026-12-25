@@ -1,0 +1,150 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { Pool } from "pg";
+import { randomUUID } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { migratePostgres } from "@/lib/server/storage/pg-migrations";
+
+const adminUrl = process.env.TXCORE_TEST_ADMIN_URL;
+const enabled = Boolean(adminUrl);
+
+describe.skipIf(!enabled)("W-4.12 AI credit runtime — live PostgreSQL", () => {
+  let pool: Pool;
+  let dataDir = "";
+  let tenantId = "";
+  let userId = "";
+  let issueLot: typeof import("@/lib/server/saas/ai-credit-runtime").issueAiCreditLot;
+  let reserve: typeof import("@/lib/server/saas/ai-credit-runtime").reserveAiUsage;
+  let settle: typeof import("@/lib/server/saas/ai-credit-runtime").settleAiUsage;
+  let release: typeof import("@/lib/server/saas/ai-credit-runtime").releaseAiUsageReservation;
+
+  beforeAll(async () => {
+    pool = new Pool({ connectionString: adminUrl, max: 10 });
+    await migratePostgres(pool);
+
+    process.env.AIWS_DB_DRIVER = "postgres";
+    process.env.DATABASE_URL = adminUrl!;
+    dataDir = mkdtempSync(join(tmpdir(), "aiws-w4-ai-credit-"));
+    process.env.AIWS_DATA_DIR = dataDir;
+
+    tenantId = randomUUID();
+    userId = "w412-credit-user-" + randomUUID();
+    await pool.query(
+      "INSERT INTO saas_tenants (id, name, status, generation_epoch) VALUES ($1, 'Synthetic AI Credit Tenant', 'active', 1)",
+      [tenantId]
+    );
+    await pool.query(
+      "INSERT INTO saas_tenant_memberships (tenant_id, user_id, role, status, scope_generation_epoch) VALUES ($1, $2, 'tenant_admin', 'active', 1)",
+      [tenantId, userId]
+    );
+
+    const runtime = await import("@/lib/server/saas/ai-credit-runtime");
+    issueLot = runtime.issueAiCreditLot;
+    reserve = runtime.reserveAiUsage;
+    settle = runtime.settleAiUsage;
+    release = runtime.releaseAiUsageReservation;
+
+    const { getServerStore } = await import("@/lib/server/store");
+    const driver = getServerStore().driver as typeof getServerStore extends never ? never : {
+      whenReady?: () => Promise<void>;
+    };
+    if (typeof driver.whenReady === "function") await driver.whenReady();
+  });
+
+  afterAll(async () => {
+    if (pool) await pool.end();
+    if (dataDir) rmSync(dataDir, { recursive: true, force: true });
+  });
+
+  it("serializes concurrent reservations, replays idempotently, settles once and preserves ledger constraints", async () => {
+    const sourceRef = "w412-live-pg-" + randomUUID();
+    const issued = await issueLot({
+      tenantId, kind: "purchased", amount: 100, expiresAt: null,
+      sourceRef, actorUserId: userId
+    });
+    const replayedLot = await issueLot({
+      tenantId, kind: "purchased", amount: 100, expiresAt: null,
+      sourceRef, actorUserId: userId
+    });
+    expect(replayedLot).toEqual(issued);
+
+    const periodKey = new Date(Date.now() - 60_000).toISOString();
+    const attempts = await Promise.allSettled([
+      reserve({ tenantId, userId, category: "chat", operationId: "concurrent-a-" + randomUUID(),
+        periodKey, estimatedCredits: 60, reservationTtlSeconds: 300 }),
+      reserve({ tenantId, userId, category: "chat", operationId: "concurrent-b-" + randomUUID(),
+        periodKey, estimatedCredits: 30, reservationTtlSeconds: 300 }),
+      reserve({ tenantId, userId, category: "chat", operationId: "concurrent-c-" + randomUUID(),
+        periodKey, estimatedCredits: 30, reservationTtlSeconds: 300 })
+    ]);
+    const fulfilled = attempts.filter((r): r is PromiseFulfilledResult<Awaited<ReturnType<typeof reserve>>> => r.status === "fulfilled");
+    const rejected = attempts.filter((r) => r.status === "rejected");
+    expect(fulfilled).toHaveLength(2);
+    expect(rejected).toHaveLength(1);
+    expect(fulfilled.reduce((sum, r) => sum + (r.value.reservedCredits ?? 0), 0)).toBe(90);
+    expect(String((rejected[0] as PromiseRejectedResult).reason)).toContain("Insufficient organization AI balance");
+
+    const winning = fulfilled[0].value;
+    const winnerRow = (await pool.query(
+      "SELECT operation_id FROM saas_ai_usage_reservations WHERE id = $1", [winning.reservationId]
+    )).rows[0];
+    const replay = await reserve({
+      tenantId, userId, category: "chat", operationId: String(winnerRow.operation_id),
+      periodKey, estimatedCredits: winning.reservedCredits, reservationTtlSeconds: 300
+    });
+    expect(replay).toEqual(winning);
+
+    const operationId = String(winnerRow.operation_id);
+    const settled = await settle({
+      tenantId, operationId, actualCredits: 45, idempotencyKey: "w412-settle-" + randomUUID()
+    });
+    expect(settled.consumedCredits).toBe(45);
+    expect(settled.organizationBalance).toBe(55);
+    await expect(settle({
+      tenantId, operationId, actualCredits: 45, idempotencyKey: "w412-settle-replay-" + randomUUID()
+    })).resolves.toMatchObject({ consumedCredits: 45, organizationBalance: 55 });
+    await expect(settle({
+      tenantId, operationId, actualCredits: 46, idempotencyKey: "w412-settle-conflict-" + randomUUID()
+    })).rejects.toThrow("AI settlement idempotency conflict");
+
+    const otherReservation = fulfilled[1].value;
+    const otherOperation = String((await pool.query(
+      "SELECT operation_id FROM saas_ai_usage_reservations WHERE id = $1", [otherReservation.reservationId]
+    )).rows[0].operation_id);
+    await expect(release(tenantId, otherOperation)).resolves.toBe(true);
+    await expect(release(tenantId, otherOperation)).resolves.toBe(false);
+
+    const expiredOperation = "expired-" + randomUUID();
+    await reserve({
+      tenantId, userId, category: "chat", operationId: expiredOperation,
+      periodKey, estimatedCredits: 5, reservationTtlSeconds: 1
+    });
+    await new Promise((resolve) => setTimeout(resolve, 1100));
+    await expect(reserve({
+      tenantId, userId, category: "chat", operationId: expiredOperation,
+      periodKey, estimatedCredits: 5, reservationTtlSeconds: 300
+    })).rejects.toThrow("AI operation reservation expired; reconciliation is required");
+
+    const grant = (await pool.query(
+      "SELECT id FROM saas_ai_credit_ledger WHERE tenant_id = $1 AND lot_id = $2 AND entry_type = 'grant'",
+      [tenantId, issued.lotId]
+    )).rows[0];
+    await expect(pool.query(
+      "UPDATE saas_ai_credit_ledger SET delta_credits = delta_credits + 1 WHERE id = $1",
+      [grant.id]
+    )).rejects.toMatchObject({ code: "55000" });
+    await expect(pool.query(
+      "UPDATE saas_ai_credit_lots SET issued_credits = issued_credits + 1 WHERE id = $1",
+      [issued.lotId]
+    )).rejects.toMatchObject({ code: "55000" });
+
+    const totals = await pool.query(
+      `SELECT
+         (SELECT count(*)::int FROM saas_ai_credit_ledger WHERE tenant_id = $1 AND operation_id = $2 AND entry_type = 'consume') AS consume_rows,
+         (SELECT status FROM saas_ai_usage_reservations WHERE tenant_id = $1 AND operation_id = $2) AS reservation_status`,
+      [tenantId, operationId]
+    );
+    expect(totals.rows[0]).toEqual({ consume_rows: 1, reservation_status: "settled" });
+  });
+});
