@@ -120,3 +120,17 @@ The current external approval request pack records A-01..A-12 as BLOCKED / NOT R
 **Design complete; implementation blocked.** No tariff values, free allowance, AI credit conversion, or diagnostic budget have been invented. No AI route behavior was changed. Do not enable monetized SaaS AI until OAD-03 and the owner-approved durable runtime adapter are in place.
 
 PR #127 must remain Draft and unmerged. No changes to `main`.
+
+
+## 10. Implementation inventory clarification — 2026-12-25
+
+A follow-up review found additional W-4 runtime components that must be distinguished from the target TC-native adapter:
+
+- `commercial-runtime.ts` provides durable owner-approved plan publication, subscription activation and `evaluateTenantEntitlement()`. It is not wired into every AI provider path.
+- `ai-credit-runtime.ts` provides transactional reserve/settle over W-4's separate `saas_ai_credit_*` credit-lot tables through the legacy W-3 PostgreSQL store. It is not the TC `app.usage_reservations` / `app.ai_usage_ledger` implementation and does not use `executeCommand()` / TAC.
+- The inspected AI reply, Mail, Telegram and STT provider paths do not call the credit reserve/settle functions. They remain outside the durable reserve-before-provider boundary.
+- The credit runtime does not itself enforce the published subscription entitlement; credit balance and subscription eligibility remain separate authorities. Its unknown-estimate and expired-reservation replay behavior also require hardening and explicit policy.
+
+The detailed source-level findings, test evidence, risks and canonical-ledger decision are recorded in `W4_TRANSACTION_CORE_AND_AI_CREDIT_RUNTIME_BOUNDARY_REVIEW.md`.
+
+**Correction to interpretation:** a W-4 AI credit reserve/settle implementation exists; the blocker is not absence of all reservation code. The blocker is the lack of one canonical, owner-approved, TC-integrated and provider-wired metering authority. No provider route behavior or commercial policy was changed.
