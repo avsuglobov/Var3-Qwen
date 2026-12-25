@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { guardSessionApi, sessionContextOf, sessionTokenOf, switchSessionWorkspace } from "@/lib/server/auth";
 import { readAuthBlock, writeAuthBlock } from "@/lib/server/secrets";
-import { errorResponse, readJsonBody } from "@/lib/server/store";
+import { errorResponse, getServerStore, readJsonBody } from "@/lib/server/store";
 import { runWithoutWorkspace } from "@/lib/server/workspaces/context";
 import { provisionFirstTenantWorkspace } from "@/lib/server/tenant-first-workspace";
 
@@ -34,7 +34,7 @@ export async function POST(req: Request): Promise<Response> {
     if (!sessionExists) return Response.json({ code: "session_expired" }, { status: 401 });
     const next = switchSessionWorkspace(auth, token, result.workspaceId);
     runWithoutWorkspace(() => writeAuthBlock(next));
-    await (await import("@/lib/server/store")).getServerStore().driver.flush?.();
+    await (getServerStore().driver as { flush?: () => Promise<void> }).flush?.();
 
     const body = {
       ok: true,
