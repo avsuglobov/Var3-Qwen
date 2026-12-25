@@ -121,3 +121,16 @@ The current W-4.13 implementation is a pure RBAC/ABAC evaluator in `web/lib/serv
 - No CRM tool execution route is enabled through this evaluator. The current absence of a durable per-user grant registry and per-operation adapter remains an explicit fail-closed deferral, not an accepted authorization implementation.
 
 **Disposition:** do not wire CRM tools to this evaluator until the approved identity/role crosswalk, durable grant lifecycle, Tenant binding, permission catalogue, scope semantics, revocation behavior, audit events and negative route tests are specified and accepted. This checkpoint makes no runtime, schema or API change.
+
+
+### Commercial legal acceptance write authorization boundary (2026-12-25)
+
+The database enforces one legal acceptance per `(tenant_id, document_version_id)`, not one per member. The acceptance is therefore a Tenant-level act by its authorized administrator, not an individual member preference.
+
+- Only Tenant Admin may call `POST /api/saas/product-blocks/commercial` with `accept_legal_document`; members are rejected before document lookup or writes.
+- A successful insert returns only the new acceptance projection and never returns `accepted_by`.
+- On uniqueness conflict, the route reads the existing signer only to compare it with the authenticated Tenant Admin. If it is the same actor, the call is an idempotent replay (200); if another administrator signed, the route returns 409 without returning the existing acceptance details.
+- GET remains backward-compatible: Tenant Admin sees Tenant-wide acceptance records; members see only any acceptance record attributed to themselves. The member response does not disclose another signer's record.
+- No database schema, response key, or payment behavior changed.
+
+Route regression coverage verifies member denial before DB access, successful insert, same-signer replay and cross-signer conflict without disclosure.
