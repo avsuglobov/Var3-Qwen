@@ -375,21 +375,29 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
   });
 
   it("keeps AI usage ledger immutable against app DML and parent FK delete actions", async () => {
-    const operationId = `ledger-immutability-${randomUUID()}`;
+    const aiOperationId = `ledger-immutability-${randomUUID()}`;
+    const tcOperationId = randomUUID();
     const reservation = randomUUID();
     await admin.query(
+      `INSERT INTO app.operations
+         (operation_id, tenant_id, workspace_id, command_namespace, idempotency_key, request_hash)
+       VALUES ($1, $2, $3, 'w4.integration.ai_usage', $4, $5)`,
+      [tcOperationId, tenantId, workspaceId, `ledger-op-${randomUUID()}`, Buffer.alloc(32)]
+    );
+    await admin.query(
       `INSERT INTO app.usage_reservations
-         (id, tenant_id, workspace_id, user_id, ai_operation_id, tokens_reserved, expires_at)
-       VALUES ($1, $2, $3, $4, $5, 100, now() + interval '1 hour')`,
-      [reservation, tenantId, workspaceId, actorId, operationId]
+         (id, tenant_id, workspace_id, user_id, ai_operation_id, tc_operation_id,
+          tokens_reserved, expires_at)
+       VALUES ($1, $2, $3, $4, $5, $6, 100, now() + interval '1 hour')`,
+      [reservation, tenantId, workspaceId, actorId, aiOperationId, tcOperationId]
     );
     await admin.query(
       `INSERT INTO app.ai_usage_ledger
-         (tenant_id, workspace_id, user_id, reservation_id, ai_operation_id,
+         (tenant_id, workspace_id, user_id, reservation_id, ai_operation_id, tc_operation_id,
           model, operation_type, direction, tokens_in, tokens_out, requests,
           source_operation_id, period_key)
-       VALUES ($1, $2, $3, $4, $5, 'test-model', 'chat', 'charge', 40, 60, 1, $6, '2026-12')`,
-      [tenantId, workspaceId, actorId, reservation, operationId, `settle-${operationId}`]
+       VALUES ($1, $2, $3, $4, $5, $6, 'test-model', 'chat', 'charge', 40, 60, 1, $7, '2026-12')`,
+      [tenantId, workspaceId, actorId, reservation, aiOperationId, tcOperationId, `settle-${aiOperationId}`]
     );
 
     const appClient = await app.connect();
@@ -403,13 +411,13 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
       await appClient.query("SAVEPOINT app_ledger_update_denied");
       await expect(appClient.query(
         "UPDATE app.ai_usage_ledger SET tokens_in = tokens_in + 1 WHERE ai_operation_id = $1",
-        [operationId]
+        [aiOperationId]
       )).rejects.toMatchObject({ code: "42501" });
       await appClient.query("ROLLBACK TO SAVEPOINT app_ledger_update_denied");
       await appClient.query("SAVEPOINT app_ledger_delete_denied");
       await expect(appClient.query(
         "DELETE FROM app.ai_usage_ledger WHERE ai_operation_id = $1",
-        [operationId]
+        [aiOperationId]
       )).rejects.toMatchObject({ code: "42501" });
       await appClient.query("ROLLBACK TO SAVEPOINT app_ledger_delete_denied");
       await appClient.query("ROLLBACK");
@@ -425,13 +433,13 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
       await adminClient.query("SAVEPOINT ledger_update_denied");
       await expect(adminClient.query(
         "UPDATE app.ai_usage_ledger SET tokens_in = tokens_in + 1 WHERE ai_operation_id = $1",
-        [operationId]
+        [aiOperationId]
       )).rejects.toMatchObject({ code: "P0001" });
       await adminClient.query("ROLLBACK TO SAVEPOINT ledger_update_denied");
       await adminClient.query("SAVEPOINT ledger_delete_denied");
       await expect(adminClient.query(
         "DELETE FROM app.ai_usage_ledger WHERE ai_operation_id = $1",
-        [operationId]
+        [aiOperationId]
       )).rejects.toMatchObject({ code: "P0001" });
       await adminClient.query("ROLLBACK TO SAVEPOINT ledger_delete_denied");
       await adminClient.query("SAVEPOINT reservation_delete_restricted");
@@ -470,12 +478,12 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
 
     const persisted = await admin.query(
       `SELECT l.tokens_in, l.tokens_out, l.user_id, l.workspace_id, l.tenant_id,
-              r.status AS reservation_status
+              l.tc_operation_id, r.status AS reservation_status
          FROM app.ai_usage_ledger l
          JOIN app.usage_reservations r
            ON r.tenant_id = l.tenant_id AND r.id = l.reservation_id
         WHERE l.ai_operation_id = $1`,
-      [operationId]
+      [aiOperationId]
     );
     expect(persisted.rows).toHaveLength(1);
     expect(persisted.rows[0]).toMatchObject({
@@ -484,14 +492,103 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
       user_id: actorId,
       workspace_id: workspaceId,
       tenant_id: tenantId,
+      tc_operation_id: tcOperationId,
       reservation_status: "reserved"
     });
+  });
+
+  it("binds every new AI charge to one matching TC operation and reservation", async () => {
+    const aiOperationId = `ai-charge-${randomUUID()}`;
+    const tcOperationId = randomUUID();
+    const reservationId = randomUUID();
+    const sourceOperationId = `charge-source-${randomUUID()}`;
+    await admin.query(
+      `INSERT INTO app.operations
+         (operation_id, tenant_id, workspace_id, command_namespace, idempotency_key, request_hash)
+       VALUES ($1, $2, $3, 'w4.integration.ai_usage', $4, $5)`,
+      [tcOperationId, tenantId, workspaceId, `charge-op-${randomUUID()}`, Buffer.alloc(32)]
+    );
+    await admin.query(
+      `INSERT INTO app.usage_reservations
+         (id, tenant_id, workspace_id, user_id, ai_operation_id, tc_operation_id,
+          tokens_reserved, expires_at)
+       VALUES ($1, $2, $3, $4, $5, $6, 100, now() + interval '1 hour')`,
+      [reservationId, tenantId, workspaceId, actorId, aiOperationId, tcOperationId]
+    );
+
+    const insertCharge = (reservation: string | null, aiId: string, tcId: string | null, source: string) =>
+      admin.query(
+        `INSERT INTO app.ai_usage_ledger
+           (tenant_id, workspace_id, user_id, reservation_id, ai_operation_id, tc_operation_id,
+            model, operation_type, direction, tokens_in, tokens_out, requests,
+            source_operation_id, period_key)
+         VALUES ($1, $2, $3, $4, $5, $6, 'test-model', 'chat', 'charge', 10, 20, 1, $7, '2026-12')`,
+        [tenantId, workspaceId, actorId, reservation, aiId, tcId, source]
+      );
+
+    await expect(insertCharge(null, aiOperationId, tcOperationId, `missing-reservation-${randomUUID()}`))
+      .rejects.toMatchObject({ code: "23514" });
+    await expect(insertCharge(reservationId, `wrong-${randomUUID()}`, tcOperationId, `mismatch-${randomUUID()}`))
+      .rejects.toMatchObject({ code: "23503" });
+
+    const foreignTcOperationId = randomUUID();
+    const foreignAiOperationId = `foreign-ai-${randomUUID()}`;
+    const foreignReservationId = randomUUID();
+    await admin.query(
+      `INSERT INTO app.operations
+         (operation_id, tenant_id, workspace_id, command_namespace, idempotency_key, request_hash)
+       VALUES ($1, $2, $3, 'w4.integration.ai_usage', $4, $5)`,
+      [foreignTcOperationId, foreignTenantId, foreignWorkspaceId, `foreign-op-${randomUUID()}`, Buffer.alloc(32)]
+    );
+    await admin.query(
+      `INSERT INTO app.usage_reservations
+         (id, tenant_id, workspace_id, user_id, ai_operation_id, tc_operation_id,
+          tokens_reserved, expires_at)
+       VALUES ($1, $2, $3, $4, $5, $6, 100, now() + interval '1 hour')`,
+      [foreignReservationId, foreignTenantId, foreignWorkspaceId, foreignActorId, foreignAiOperationId, foreignTcOperationId]
+    );
+    await expect(insertCharge(foreignReservationId, foreignAiOperationId, foreignTcOperationId, `cross-tenant-${randomUUID()}`))
+      .rejects.toMatchObject({ code: "23503" });
+
+    await expect(admin.query(
+      `INSERT INTO app.usage_reservations
+         (tenant_id, workspace_id, user_id, ai_operation_id, tc_operation_id, tokens_reserved, expires_at)
+       VALUES ($1, $2, $3, $4, $5, 100, now() + interval '1 hour')`,
+      [tenantId, workspaceId, actorId, `duplicate-ai-${randomUUID()}`, tcOperationId]
+    )).rejects.toMatchObject({ code: "23505" });
+
+    await expect(admin.query(
+      `INSERT INTO app.usage_reservations
+         (tenant_id, workspace_id, user_id, ai_operation_id, tc_operation_id, tokens_reserved, expires_at)
+       VALUES ($1, $2, $3, $4, $5, 100, now() + interval '1 hour')`,
+      [foreignTenantId, foreignWorkspaceId, foreignActorId, aiOperationId, randomUUID()]
+    )).rejects.toMatchObject({ code: "23505" });
+
+    await insertCharge(reservationId, aiOperationId, tcOperationId, sourceOperationId);
+    await expect(insertCharge(reservationId, aiOperationId, tcOperationId, `charge-replay-${randomUUID()}`))
+      .rejects.toMatchObject({ code: "23505" });
+
+    await admin.query(
+      `INSERT INTO app.ai_usage_ledger
+         (tenant_id, workspace_id, user_id, ai_operation_id, model, operation_type,
+          direction, tokens_in, tokens_out, requests, source_operation_id, period_key)
+       VALUES ($1, $2, $3, $4, 'test-model', 'diagnostic-correction',
+               'correction', 0, 0, 1, $5, '2026-12')`,
+      [tenantId, workspaceId, actorId, `diagnostic-correction-${randomUUID()}`, `correction-source-${randomUUID()}`]
+    );
   });
 
   it("applies real RLS to deny cross-Tenant rows under aiws_app", async () => {
     await admin.query(
       "INSERT INTO app.transactional_outbox (tenant_id, workspace_id, event_type, payload) VALUES ($1, $2, 'foreign.seed', '{}'::jsonb)",
       [foreignTenantId, foreignWorkspaceId]
+    );
+    await admin.query(
+      `INSERT INTO app.ai_usage_ledger
+         (tenant_id, workspace_id, user_id, ai_operation_id, model, operation_type,
+          direction, tokens_in, tokens_out, requests, source_operation_id, period_key)
+       VALUES ($1, $2, $3, $4, 'test-model', 'foreign.seed', 'correction', 0, 0, 1, $5, '2026-12')`,
+      [foreignTenantId, foreignWorkspaceId, foreignActorId, `foreign-ledger-${randomUUID()}`, `foreign-ledger-source-${randomUUID()}`]
     );
     const client = await app.connect();
     try {
@@ -542,6 +639,18 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
         [foreignTenantId]
       );
       expect(foreign.rows[0].count).toBe(0);
+      const foreignLedger = await client.query(
+        "SELECT count(*)::int AS count FROM app.ai_usage_ledger WHERE tenant_id=$1",
+        [foreignTenantId]
+      );
+      expect(foreignLedger.rows[0].count).toBe(0);
+      await expect(client.query(
+        `INSERT INTO app.ai_usage_ledger
+           (tenant_id, workspace_id, user_id, ai_operation_id, model, operation_type,
+            direction, tokens_in, tokens_out, requests, source_operation_id, period_key)
+         VALUES ($1, $2, $3, $4, 'test-model', 'foreign.write', 'correction', 0, 0, 1, $5, '2026-12')`,
+        [foreignTenantId, foreignWorkspaceId, foreignActorId, `foreign-write-${randomUUID()}`, `foreign-write-source-${randomUUID()}`]
+      )).rejects.toMatchObject({ code: "42501" });
       await expect(client.query(
         "INSERT INTO app.transactional_outbox (tenant_id, workspace_id, event_type, payload) VALUES ($1,$2,'foreign.write','{}'::jsonb)",
         [foreignTenantId, foreignWorkspaceId]
