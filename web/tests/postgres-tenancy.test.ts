@@ -1060,6 +1060,7 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
       "imp-" + createHash("sha256").update(`${jobId}:${index}`).digest("hex").slice(0, 32)
     );
 
+    try {
     await pg.query("INSERT INTO saas_tenants(id,name,status) VALUES($1,$2,'active')", [tenantId, `Import recovery ${suffix}`]);
     await pg.query(
       "INSERT INTO saas_tenant_workspaces(workspace_id,tenant_id,mapping_state,approved_at,approved_by) VALUES($1,$2,'approved',now(),'integration-test')",
@@ -1126,6 +1127,16 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
     ]);
     const leadsAfterRecovery = await runWs!(ws.id, () => api().leads.list());
     expect(leadsAfterRecovery.filter(lead => lead.id === leadIds[0])).toHaveLength(1);
+    } finally {
+      // Flush the Workspace snapshot before removing the isolated recovery fixture.
+      await flush();
+      await pg.query("DELETE FROM saas_import_job_rows WHERE tenant_id=$1 AND import_job_id=$2", [tenantId, jobId]);
+      await pg.query("DELETE FROM saas_import_jobs WHERE tenant_id=$1 AND id=$2", [tenantId, jobId]);
+      await pg.query("DELETE FROM saas_tenant_workspaces WHERE tenant_id=$1 AND workspace_id=$2", [tenantId, ws.id]);
+      await pg.query("DELETE FROM saas_tenants WHERE id=$1", [tenantId]);
+      await pg.query("DELETE FROM workspace_kv WHERE workspace_id=$1", [ws.id]);
+      await pg.query("DELETE FROM workspaces WHERE id=$1", [ws.id]);
+    }
   });
 
 
