@@ -358,3 +358,19 @@ Reviewed the current W-4.13 permission evaluator and W-4.17 AI product-block int
 - No inferred role permissions or default grants are allowed. No CRM tool execution is enabled through this path.
 
 **Decision:** retain the existing explicit deferral. Do not invent grant rows, role mappings, team membership semantics or permission names. Before implementation, require an approved identity/role crosswalk, durable per-user grant lifecycle (issue/approve/revoke/expiry), Tenant-bound resolver, operation catalogue, audit trail and negative authorization tests. No API/UI contract or runtime code changed in this checkpoint.
+
+
+## CORE security correction — Commercial legal acceptance (2026-12-25)
+
+The schema has a unique constraint on `(tenant_id, document_version_id)`, so legal acceptance is Tenant-level rather than per-member. The previous POST path allowed any member to attempt acceptance and returned the pre-existing row after a uniqueness conflict, regardless of signer.
+
+Correction on this branch:
+- `accept_legal_document` is Tenant Admin-only; members receive 403 before document lookup or database writes.
+- New insert returns the inserted row's public projection only (no signer identity).
+- Same-admin retries return 200 with the same acceptance projection.
+- If a different Tenant Admin already accepted that document version, the route returns 409 and does not disclose the existing acceptance ID, timestamp or signer.
+- The GET projection remains unchanged: Tenant Admin sees Tenant-wide acceptances; a member sees only any row attributed to that member.
+
+[ДЛЯ РОЛИ UI]: изменён контракт POST /api/saas/product-blocks/commercial action accept_legal_document: подтверждать юридические документы может только Tenant Admin; обычный участник получает 403; повторное подтверждение тем же администратором идемпотентно, а запись другого администратора не раскрывается; после слияния в main потребуется адаптация.
+
+No schema change was needed. Regression coverage is in `web/tests/saas-product-blocks-commercial-route.test.ts`; CI acceptance is pending for the resulting code/test HEAD.
