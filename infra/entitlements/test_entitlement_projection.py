@@ -126,13 +126,14 @@ class EntitlementProjectionAcceptance(unittest.TestCase):
         }
 
     def activate(self) -> tuple:
+        payload = Jsonb(self.payload())
         with self.source.transaction():
             self.source.execute("SET LOCAL ROLE saas_commercial_runtime")
             row = self.source.execute(
                 """SELECT * FROM commercial.transition_subscription(
                   %s,'commercial.subscription.activated.v1',%s,%s
                 )""",
-                (self.subscription, Jsonb(self.payload()), SOURCE_KEY_ID),
+                (self.subscription, payload, SOURCE_KEY_ID),
             ).fetchone()
         return row
 
@@ -202,12 +203,13 @@ class EntitlementProjectionAcceptance(unittest.TestCase):
              confirmed, SOURCE_KEY_ID, signature(SOURCE_KEY, material)),
         ).fetchone()[0]
         self.assertTrue(ok)
-        projection = self.tc.execute(
-            """SELECT subscription_status,source_aggregate_sequence,
-               freshness_deadline <= freshness_confirmed_at+interval '60 seconds'
-               FROM app.ai_entitlement_projection WHERE tenant_id=%s""",
-            (self.tc_tenant,),
-        ).fetchone()
+        with psycopg.connect(self.tc_url) as admin:
+            projection = admin.execute(
+                """SELECT subscription_status,source_aggregate_sequence,
+                   freshness_deadline <= freshness_confirmed_at+interval '60 seconds'
+                   FROM app.ai_entitlement_projection WHERE tenant_id=%s""",
+                (self.tc_tenant,),
+            ).fetchone()
         self.assertEqual(projection, ("active", 1, True))
 
     def test_gap_and_invalid_signature_fail_closed(self):
