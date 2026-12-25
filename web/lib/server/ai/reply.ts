@@ -273,9 +273,9 @@ interface SaasAssistantExecution {
 async function resolveSaasAssistantExecution(assistantId:string,task:AssistantTask,message:string):Promise<SaasAssistantExecution|null> {
   if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(assistantId)) return null;
   const context=workspaceContext();
-  if(!context?.tenantId||!context.userId) return null;
-  const tenantId=context.tenantId;
-  const userId=context.userId;
+  if(typeof context?.tenantId!=="string"||typeof context.userId!=="string") return null;
+  const tenantId:string=context.tenantId;
+  const userId:string=context.userId;
   const driver=getServerStore().driver as unknown as {
     name:string;
     query?:(sql:string,values?:unknown[])=>Promise<{rows:Record<string,unknown>[];rowCount?:number|null}>;
