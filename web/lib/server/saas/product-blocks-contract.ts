@@ -15,7 +15,7 @@ export type PaymentLifecycleStatus = "pending" | "retry_scheduled" | "grace_peri
 export type RefundStatus = "requested" | "approved" | "rejected" | "processing" | "completed" | "failed";
 
 const ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,159}$/;
-const CODE = /^[a-z][a-z0-9_.-]{1,119}$/;
+const CODE = /^[a-z][A-Za-z0-9_.-]{1,119}$/;
 const TASKS: readonly AssistantTask[] = ["dialogue", "writing", "crm_analysis", "document_processing", "crm_enrichment", "company_analytics", "workflow_automation"];
 
 export interface AssistantTaskRule {
