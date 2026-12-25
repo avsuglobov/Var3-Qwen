@@ -15,7 +15,8 @@ export type PaymentLifecycleStatus = "pending" | "retry_scheduled" | "grace_peri
 export type RefundStatus = "requested" | "approved" | "rejected" | "processing" | "completed" | "failed";
 
 const ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,159}$/;
-const CODE = /^[a-z][A-Za-z0-9_.-]{1,119}$/;
+const CODE = /^[a-z][a-z0-9_.-]{1,119}$/;
+const IMPORT_TARGET = /^[a-z][A-Za-z0-9_.-]{1,119}$/;
 const TASKS: readonly AssistantTask[] = ["dialogue", "writing", "crm_analysis", "document_processing", "crm_enrichment", "company_analytics", "workflow_automation"];
 
 export interface AssistantTaskRule {
@@ -151,7 +152,7 @@ export function validateImportPlan(plan: ImportPlan): string[] {
   const source = new Set<string>();
   const targets = new Set<string>();
   for (const mapping of plan.mappings) {
-    if (!mapping.sourceField.trim() || !CODE.test(mapping.targetField)) errors.push("import_mapping_invalid");
+    if (!mapping.sourceField.trim() || !IMPORT_TARGET.test(mapping.targetField)) errors.push("import_mapping_invalid");
     if (source.has(mapping.sourceField) || targets.has(mapping.targetField)) errors.push("import_mapping_duplicate");
     source.add(mapping.sourceField);
     targets.add(mapping.targetField);
