@@ -79,6 +79,17 @@ describe("POST /api/tenants/first-workspace", () => {
     expect(mocks.flush).toHaveBeenCalledTimes(1);
   });
 
+  it("rejects client-supplied Tenant or Workspace scope fields", async () => {
+    const invalid = new Request("http://local/api/tenants/first-workspace", {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: "aiws_session=session-token" },
+      body: JSON.stringify({ name: "First Workspace", tenantId: "attacker-tenant", workspaceId: "default" })
+    });
+    const response = await POST(invalid);
+    expect(response.status).toBe(400);
+    expect(mocks.provisionFirstTenantWorkspace).not.toHaveBeenCalled();
+  });
+
   it("recovers a prior successful provisioning with HTTP 200", async () => {
     mocks.provisionFirstTenantWorkspace.mockResolvedValue({
       tenantId: "tenant-1", workspaceId: "workspace-1", name: "First Workspace",
