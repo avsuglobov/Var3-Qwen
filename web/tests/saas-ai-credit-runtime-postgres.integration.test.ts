@@ -148,6 +148,19 @@ describe.skipIf(!enabled)("W-4.12 AI credit runtime — live PostgreSQL", () => 
     )).rows[0];
     expect(zeroRow.settlement_idempotency_key).toBe("zero-key");
 
+    const missingSettlementKeyOperation = "missing-settlement-key-" + randomUUID();
+    const missingSettlementKeyId = randomUUID();
+    await pool.query(
+      `INSERT INTO saas_ai_usage_reservations
+       (id, tenant_id, user_id, category, operation_id, estimated_credits, status, expires_at)
+       VALUES ($1, $2, $3, 'chat', $4, NULL, 'reserved', now() + interval '5 minutes')`,
+      [missingSettlementKeyId, tenantId, userId, missingSettlementKeyOperation]
+    );
+    await expect(pool.query(
+      "UPDATE saas_ai_usage_reservations SET status = 'settled', actual_credits = 0, settled_at = now() WHERE id = $1",
+      [missingSettlementKeyId]
+    )).rejects.toMatchObject({ code: "23514" });
+
     const legacySettledOperation = "legacy-settled-" + randomUUID();
     await pool.query(
       `INSERT INTO saas_ai_usage_reservations
