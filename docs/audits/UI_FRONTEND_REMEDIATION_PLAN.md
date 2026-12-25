@@ -302,7 +302,7 @@ Do not treat a Draft/unmerged W-4 branch as an available contract for `UI-fronte
 ## Combined Stage B + Stage C implementation — 2026-12-25
 
 **Implementation branch:** `UI-frontend`  
-**W-4 source checked before this work:** `5e508720bd8c40ff50dcd99637d56a2c327df472` (PR #127 remains Draft/unmerged).
+**W-4 source checked before this work:** `5e508720bd8c40ff50dcd99637d56a2c327df472`; rechecked during the active task at `069971fa10d5e88c1a91da507392b8e124b48069` (PR #127 remains Draft/unmerged).
 
 ### Stage B — mobile accessibility and responsive UX
 
@@ -328,6 +328,7 @@ The current `GET /api/workspaces` response provides `workspaces` and nullable `a
 ### Validation status
 
 - Added `web/tests/workspace-selection.test.ts`; test execution is pending.
-- No build, typecheck, unit test, Playwright, or responsive screenshot run is claimed from this commit. A fresh GitHub Actions run on the resulting branch SHA is required.
+- Implementation commit: `fbb740cc05b23cd749b9d1c5f3583851038a50a9`.
+- No build, typecheck, unit test, Playwright, or responsive screenshot run is claimed from this commit. No GitHub Actions run was associated with this pushed SHA at the time of review; a fresh UI audit/CI run is required.
 - No backend/API/DB/CORE/security guard/W-4 files changed. No W-4 branch, PR #127 state, or `main` was changed. No PR was opened or merged.
 
