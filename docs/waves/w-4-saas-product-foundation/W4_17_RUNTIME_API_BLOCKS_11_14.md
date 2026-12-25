@@ -43,3 +43,16 @@ The response adds `snapshotReconciliation` with `checkedRows`, `consistentRows`,
 ### CRM snapshot durability ordering
 
 The PostgreSQL write-behind queue for the legacy CRM snapshot is explicitly drained and checked after each accepted Lead write and before its durable import row outcome is transitioned to `created`. Failed write state is sticky for the lifetime of the driver: a background drain failure cannot be erased by a later empty `flush()` and falsely certify the snapshot as durable. A process restart reloads the durable database state before a new recovery attempt. A failed or incomplete snapshot flush therefore leaves the row recoverable as `failed`/`processing` with its exact reservation, rather than recording a terminal success before the CRM snapshot is durable. This does not create a cross-store transaction; it establishes the ordering invariant `CRM snapshot durable -> row outcome created`. The import route fails closed if the configured PostgreSQL driver cannot provide an explicit flush operation.
+
+
+### Commercial GET authorization boundary (2026-12-25)
+
+The shared product-block GET route requires a valid Tenant context, but Tenant membership alone is not sufficient to disclose financial lifecycle records. The current request-context role vocabulary exposed to this route is `tenant_admin | member`; the separate `tenant_billing` role from the target role matrix is not yet resolved by this runtime adapter and must not be inferred.
+
+- Tenant Admin may read the full Tenant-scoped Commercial projection, including payment attempts, retry/grace/restricted state, refund requests/decisions, cancellation requests and invoices.
+- A regular Tenant member may read published legal documents and effective commercial terms, plus only that actor's own legal-document acceptance records.
+- A regular Tenant member must not receive payment, retry, refund, cancellation or invoice records, nor other members' legal acceptance records. Those response arrays remain present and empty for this role to preserve the existing response shape.
+- Mutations retain their existing action-specific authorization rules. This read projection does not grant billing mutation authority.
+- A future `tenant_billing` projection requires an explicit identity/role crosswalk and a separate field/action allowlist; it is not enabled by this change.
+
+This is an additive authorization restriction and response-data minimization. No database schema, public response keys, UI source or provider/payment behavior changes.
