@@ -158,3 +158,15 @@ The member projection is now narrowed without changing response keys or row shap
 - Assistant-version visibility remains owner-only for members and Tenant-wide for Tenant Admin.
 
 Regression coverage in `web/tests/saas-product-blocks-ai-route.test.ts` asserts the member and admin SQL predicates and Tenant/user bindings. No schema change or response-key change.
+
+
+### CORE audit checkpoint — Commercial lifecycle and refund decisions (2026-12-25)
+
+Reviewed the Commercial invoice, cancellation, payment-attempt, refund-request and lifecycle operations in the Product Blocks route.
+
+- Invoice draft creation, cancellation requests, payment-attempt creation and refund-request creation are Tenant Admin-only. Invoice issuance/fiscalization and payment-provider execution remain disabled.
+- The Commercial PATCH handler applies a Tenant Admin gate before lifecycle actions. This includes retry/grace/payment-state updates, refund decisions and cancellation of scheduled cancellations.
+- Refund decisions lock the Tenant-scoped request row, validate the state transition and record the authenticated administrator as decider. Provider refund execution remains disabled.
+- Payment lifecycle updates lock the Tenant-scoped subscription and retry-state rows and enforce the existing transition validator. Retry automation remains disabled.
+- The reviewed operations use Tenant-scoped identifiers/queries; no cross-Tenant lookup was identified in these paths. No new role mapping, Finance role or tenant_billing capability is inferred.
+- This checkpoint is documentation-only: no runtime, database schema, endpoint or response-shape change was made.
