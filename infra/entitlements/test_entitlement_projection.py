@@ -53,16 +53,6 @@ class EntitlementProjectionAcceptance(unittest.TestCase):
             )
         with psycopg.connect(cls.tc_url) as conn:
             conn.execute((ROOT / "002_tc_entitlement_projection.sql").read_text())
-            cls.source_tenant = uuid.uuid4()
-            cls.tc_tenant = uuid.uuid4()
-            cls.subscription = uuid.uuid4()
-            conn.execute("INSERT INTO app.tenants(id) VALUES (%s)", (cls.tc_tenant,))
-            conn.execute(
-                """INSERT INTO app.entitlement_tenant_mappings
-                   (source_tenant_id,tc_tenant_id,mapping_version,status,evidence_digest)
-                   VALUES (%s,%s,1,'active',%s)""",
-                (cls.source_tenant, cls.tc_tenant, DIGEST),
-            )
             conn.execute(
                 "INSERT INTO app.entitlement_source_keys(key_id,secret) VALUES (%s,%s)",
                 (SOURCE_KEY_ID, SOURCE_KEY),
@@ -70,15 +60,6 @@ class EntitlementProjectionAcceptance(unittest.TestCase):
             conn.execute(
                 "INSERT INTO app.entitlement_emergency_keys(key_id,secret) VALUES (%s,%s)",
                 (EMERGENCY_KEY_ID, EMERGENCY_KEY),
-            )
-        with psycopg.connect(cls.source_url) as conn:
-            conn.execute(
-                """INSERT INTO commercial.subscriptions
-                   (subscription_id,source_tenant_id,plan_version_id,plan_version_number,
-                    period_start,period_end,status,approval_evidence_digest)
-                   VALUES (%s,%s,%s,1,now()-interval '1 minute',now()+interval '30 days',
-                    'pending',%s)""",
-                (cls.subscription, cls.source_tenant, uuid.uuid4(), DIGEST),
             )
 
     @classmethod
@@ -97,6 +78,26 @@ class EntitlementProjectionAcceptance(unittest.TestCase):
     def setUp(self) -> None:
         self.source = psycopg.connect(self.source_url)
         self.tc = psycopg.connect(self.tc_url)
+        self.source_tenant = uuid.uuid4()
+        self.tc_tenant = uuid.uuid4()
+        self.subscription = uuid.uuid4()
+        self.tc.execute("INSERT INTO app.tenants(id) VALUES (%s)", (self.tc_tenant,))
+        self.tc.execute(
+            """INSERT INTO app.entitlement_tenant_mappings
+               (source_tenant_id,tc_tenant_id,mapping_version,status,evidence_digest)
+               VALUES (%s,%s,1,'active',%s)""",
+            (self.source_tenant,self.tc_tenant,DIGEST),
+        )
+        self.source.execute(
+            """INSERT INTO commercial.subscriptions
+               (subscription_id,source_tenant_id,plan_version_id,plan_version_number,
+                period_start,period_end,status,approval_evidence_digest)
+               VALUES (%s,%s,%s,1,now()-interval '1 minute',now()+interval '30 days',
+                'pending',%s)""",
+            (self.subscription,self.source_tenant,uuid.uuid4(),DIGEST),
+        )
+        self.source.commit()
+        self.tc.commit()
 
     def tearDown(self) -> None:
         self.source.close()
@@ -158,7 +159,8 @@ class EntitlementProjectionAcceptance(unittest.TestCase):
             ).fetchone()
             self.assertEqual(state, ("active", 1, 1, 1, 1, 1))
             with self.assertRaises(psycopg.Error):
-                conn.execute("UPDATE commercial.outbox_events SET event_type='tampered' WHERE event_id=%s", (event_id,))
+                with conn.transaction():
+                    conn.execute("UPDATE commercial.outbox_events SET event_type='tampered' WHERE event_id=%s", (event_id,))
         row = self.event_row(event_id)
         self.assertEqual(row[5:7], (sequence, generation))
         self.assertEqual(len(row[12]), 64)
@@ -167,17 +169,18 @@ class EntitlementProjectionAcceptance(unittest.TestCase):
         event_id, sequence, generation = self.activate()
         row = self.event_row(event_id)
         self.tc.execute("SET ROLE aiws_entitlement_relay")
+        self.tc.commit()
         first = self.apply_event(row)
         self.assertEqual(first[0], "applied")
         replay = self.apply_event(row)
         self.assertEqual(replay, ("replay", first[1]))
 
         with self.assertRaises(psycopg.Error):
-            self.tc.execute("SELECT * FROM app.ai_entitlement_projection")
+            with self.tc.transaction():
+                self.tc.execute("SELECT * FROM app.ai_entitlement_projection")
         with self.assertRaises(psycopg.Error):
-            self.tc.execute(
-                "UPDATE app.ai_entitlement_projection SET subscription_status='active'"
-            )
+            with self.tc.transaction():
+                self.tc.execute("UPDATE app.ai_entitlement_projection SET subscription_status='active'")
 
         confirmed = utc_text(datetime.now(timezone.utc))
         confirmation_id = uuid.uuid4()
@@ -203,7 +206,8 @@ class EntitlementProjectionAcceptance(unittest.TestCase):
         bad = row.copy()
         bad[12] = "00" * 32
         with self.assertRaises(psycopg.Error):
-            self.apply_event(tuple(bad))
+            with self.tc.transaction():
+                self.apply_event(tuple(bad))
         # A correctly signed event with a non-contiguous sequence is quarantined.
         gap = row.copy()
         gap[5] = 2
@@ -224,7 +228,9 @@ class EntitlementProjectionAcceptance(unittest.TestCase):
     def test_relay_at_least_once_ack_after_tc_commit(self):
         event_id, _, _ = self.activate()
         self.source.execute("SET ROLE saas_outbox_relay")
+        self.source.commit()
         self.tc.execute("SET ROLE aiws_entitlement_relay")
+        self.tc.commit()
         # Simulate crash after durable TC apply but before source acknowledgement.
         with self.source.transaction():
             claimed = self.source.execute(
@@ -268,8 +274,11 @@ class EntitlementProjectionAcceptance(unittest.TestCase):
              "stale",EMERGENCY_KEY_ID,signature(EMERGENCY_KEY,stale_material)),
         ).fetchone()[0]
         self.assertFalse(stale)
+        self.tc.execute("SET ROLE aiws_entitlement_relay")
+        self.tc.commit()
         with self.assertRaises(psycopg.Error):
-            self.tc.execute("SELECT app.fn_clear_emergency_deny(%s)", (self.tc_tenant,))
+            with self.tc.transaction():
+                self.tc.execute("SELECT app.fn_clear_emergency_deny(%s)", (self.tc_tenant,))
 
 
 if __name__ == "__main__":
