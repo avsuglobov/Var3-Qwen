@@ -430,3 +430,45 @@ No API response or UI contract changed in this checkpoint.
 - PG16/PG17 workflow applies W4-004 only to its disposable localhost database, after W4-003 and before the AI-credit integration test. The extension is not registered in `pg-migrations.ts`; no shared/staging/production DDL is performed.
 - `estimatedCredits: null` remains an explicit unknown-estimate reservation and contributes zero to estimated reserved totals. This is not a hard pre-call budget. No policy was invented to reject unknown estimates; monetized provider execution must remain gated until an owner-approved estimate/unknown-outcome policy and canonical accounting integration exist.
 - No API response, UI contract, provider path, tariff, token-to-credit conversion, live debit or production activation changed. Monetized AI remains blocked.
+
+
+## CORE audit checkpoint — AI provider execution and monetization boundary (2026-12-25)
+
+### Scope reviewed
+
+Reviewed the common LLM gateway, its retry/fallback and raw-usage persistence paths, the SaaS AI credit reservation/settlement runtime, and the direct Mail AI, Telegram AI, STT and administrative provider-check routes.
+
+### Current execution paths
+
+- Assistant reply and document-summary execution use `aiReply()` and `runGateway()`. Telegram webhook/polling auto-replies also enter through `aiReply()` and the common gateway.
+- The common gateway enforces legacy Workspace tariff/quota behavior and records raw Tenant provider usage where request context is present. It does **not** create a `saas_ai_usage_reservations` row, settle `saas_ai_credit_ledger`, or connect the execution to the Transactional Core usage reservation/ledger.
+- `POST /api/mail/[id]/ai` → `mailAi()` → direct `provider.complete()`. It does not pass through the common gateway or the Tenant raw provider-usage recorder.
+- `POST /api/telegram/[id]/ai` → `tgAi()` → direct `provider.complete()`. It does not pass through the common gateway or the Tenant raw provider-usage recorder.
+- `POST /api/ai/transcribe` → direct `provider.transcribe()`. It records raw Tenant usage for confirmed character counts and an unknown outcome after an ambiguous provider failure, but it does not reserve/settle SaaS credits or use the common LLM gateway. Audio is sent to the configured STT provider; this route does not establish a pre-provider audio PII-scrubbing boundary.
+- `POST /api/ai/check` is a Tenant-admin-only connectivity diagnostic that sends a minimal provider ping and records an operational check result. Keep it distinct from billable end-user AI execution; any future accounting of diagnostics requires an explicit category/policy.
+
+### Retry and unknown-outcome boundary
+
+- The common gateway retries retryable primary-provider failures and may then use a fallback provider. A timeout/network error does not prove that the provider did not execute the request.
+- The gateway persists an `unknown` raw-usage record when a provider's retry sequence is exhausted, before moving to the next provider. A later fallback success is recorded separately.
+- Raw usage idempotency is currently scoped to operation/category/provider/model/fallback role, not to an individual provider attempt. Consequently, an ambiguous intermediate attempt followed by success on a later retry of the same provider is not represented as a separate durable unknown attempt. The raw usage table is observability, not an attempt ledger or reconciliation queue.
+- Mail and Telegram direct provider paths do not currently create durable provider-attempt/raw-usage records. Their ambiguous outcomes therefore have no equivalent Tenant usage evidence in these routes.
+
+### Credit reservation semantics and monetization gate
+
+- `reserveAiUsage({ estimatedCredits: null })` persists an operation reservation but reserves zero credits and contributes zero to the balance-backed reserved totals. It is not a hard pre-call budget and must not be interpreted as one.
+- W4-003 persists and compares reservation period identity. W4-004 persists settlement idempotency identity (including zero-credit settlement), rejects changed-key replay and legacy settled rows without identity, and serializes release against settlement using the Tenant row lock.
+- These W-4 credit primitives are not yet wired end-to-end to the common gateway, Mail AI, Telegram AI or STT. Raw provider usage has `creditConversion: not_configured`; there is no approved token/character-to-credit conversion and no selected canonical production accounting ledger/cutover.
+- **Monetized provider execution remains blocked.** Do not enable customer-billable provider calls, debit credits, infer a conversion rate, treat null estimates as a budget, or release/retry an ambiguous operation under a new identity until the owner-approved canonical accounting, estimate/unknown-outcome, provider idempotency and reconciliation policies exist.
+
+### Required follow-up gates
+
+1. Owner decision for canonical accounting ledger and cutover (including OQ-03-1, OAD-08 and OAD-10); the TC token ledger and W-4 integer-credit ledger must not be silently combined.
+2. Owner-approved token/character/request-to-credit conversion and explicit treatment of missing estimates and ambiguous provider outcomes.
+3. Durable provider-attempt identity and reconciliation state, distinct from operation-level raw-usage idempotency; provider idempotency may be relied on only where the provider contract explicitly supports it.
+4. Bring Mail AI and Telegram AI through an approved shared execution boundary before monetized use; define the separate STT/audio privacy and usage policy. Keep administrative connectivity checks separately classified.
+5. Integration tests for pre-call reservation, attempt persistence, confirmed settlement, timeout/unknown outcome, retry/fallback, replay and reconciliation before any monetized activation.
+
+### Change impact
+
+This checkpoint is an architecture/runtime audit only. No endpoint, response, database schema, UI, provider execution path, tariff, conversion, live debit, migration registry or shared-environment DDL was changed. No UI handoff is required. No staging/production migration or monetized execution was enabled.
