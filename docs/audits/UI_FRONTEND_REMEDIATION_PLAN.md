@@ -291,3 +291,10 @@ The 12 snapshots are exactly six modal validation/menu states in both light and 
 - TOTP secret acquisition is a separate P5 issue. The TOTP endpoint is session-scoped rather than Workspace-scoped; the current evidence does not establish why the setup secret was absent. Keep it open and capture the UI/API error in a new run rather than assuming it shares the Workspace cause.
 
 - Added P5 TOTP diagnostics without recording the generated secret: the audit captures only POST response status and non-secret error message, plus up to three visible alert messages when the secret is not rendered. This distinguishes a missing click/request, an API rejection, and a UI rendering failure on the next run; it does not weaken the TOTP checks.
+
+
+## Mandatory W-4 freshness check — standing UI rule
+
+Before every UI planning, implementation, review, audit, or release task that can depend on SaaS functionality, fetch the current `saas/w4-product-foundation` HEAD and inspect changes since the last recorded source SHA. Review changed/added/removed files, explicit `[ДЛЯ РОЛИ UI]` handoffs, API/schema/permission/response changes, relevant PR #127 comments and CI for the exact HEAD. Compare findings with [the W-4 → UI handoff register](UI_W4_HANDOFF_REGISTER.md), update its source SHA/date and UI work states, and record even a “no UI impact” result.
+
+Do not treat a Draft/unmerged W-4 branch as an available contract for `UI-frontend`: before backend-dependent integration, verify the required contract is present in `main` or another explicitly authorized integration target. Keep UI code on `UI-frontend`; do not modify the W-4 branch or change PR #127 state without explicit owner approval. Re-check affected contracts if W-4 changes during an active UI task. This is mandatory for every future UI task, not a one-time check.
