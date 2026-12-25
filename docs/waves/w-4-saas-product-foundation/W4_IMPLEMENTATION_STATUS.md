@@ -509,3 +509,12 @@ The AI Product Block currently supports Tenant Admin-only source registration an
 - Mail AI (`/api/mail/[id]/ai`) and Telegram AI (`/api/telegram/[id]/ai`) are authenticated with `guardTenantApi` and load records in the current Workspace, but call `createAiProvider(...).complete()` directly instead of `runGateway`.
 - These calls bypass common gateway quotas, profile routing/fallback, PII scrubbing, trace/usage persistence and SaaS credit reservation/settlement. This is a provider-cost/accounting and PII-policy consistency gap; it is not evidence of anonymous access.
 - Do not claim all LLM paths are covered by W-4 metering. Before enabling monetized AI, route these channel paths through an approved common execution wrapper and add integration tests. No runtime change was made.
+
+
+### AI provider call-site inventory update
+
+- Common gateway paths confirmed: assistant/chat replies, document summary, and Telegram webhook/polling auto-reply use `aiReply` → `runGateway`.
+- Direct provider paths confirmed: Mail AI, Telegram interactive AI, STT transcription, and the admin-only AI connectivity ping. STT persists raw usage outcomes but has no common gateway quota/PII/credit settlement; connectivity ping is real provider traffic outside common usage accounting.
+- Configuration/status routes do not execute providers. No additional production direct LLM completion site was identified in the reviewed call-site inventory beyond the already documented Mail/Telegram routes and explicit admin ping.
+- Existing TC AI usage reference v1.0.1 already schedules Mail, Telegram and STT centralization for W-8; this audit confirms that follow-up is still pending on W-4. Keep AI ping as an explicit diagnostic exception or separately account for it.
+- No new anonymous or cross-Tenant finding was established. No runtime/API/schema/UI changes made.
