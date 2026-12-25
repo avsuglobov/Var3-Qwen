@@ -304,6 +304,9 @@ class EntitlementProjectionAcceptance(unittest.TestCase):
         self.source.commit()
         self.tc.execute("SET ROLE aiws_entitlement_relay")
         self.tc.commit()
+        with self.assertRaises(psycopg.Error):
+            with self.source.transaction():
+                self.source.execute("SELECT secret FROM commercial.signing_keys")
         # Simulate crash after durable TC apply but before source acknowledgement.
         with self.source.transaction():
             claimed = self.source.execute(
