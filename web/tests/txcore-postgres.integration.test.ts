@@ -528,7 +528,11 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
 
     await expect(insertCharge(null, aiOperationId, tcOperationId, `missing-reservation-${randomUUID()}`))
       .rejects.toMatchObject({ code: "23514" });
-    await expect(insertCharge(reservationId, `wrong-${randomUUID()}`, tcOperationId, `mismatch-${randomUUID()}`))
+    await expect(insertCharge(reservationId, aiOperationId, null, `missing-tc-operation-${randomUUID()}`))
+      .rejects.toMatchObject({ code: "23514" });
+    await expect(insertCharge(reservationId, `wrong-${randomUUID()}`, tcOperationId, `mismatch-ai-operation-${randomUUID()}`))
+      .rejects.toMatchObject({ code: "23503" });
+    await expect(insertCharge(reservationId, aiOperationId, randomUUID(), `mismatch-tc-operation-${randomUUID()}`))
       .rejects.toMatchObject({ code: "23503" });
 
     const foreignTcOperationId = randomUUID();
