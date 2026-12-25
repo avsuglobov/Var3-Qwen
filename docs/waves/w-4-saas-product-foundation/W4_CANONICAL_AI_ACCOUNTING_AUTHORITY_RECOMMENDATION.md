@@ -50,16 +50,13 @@ W-4 credits are integer wallet units; TC schema stores tokens in/out. No approve
 
 **Required:** keep token metering and any future credit wallet as distinct concepts unless an owner-approved, versioned conversion and rounding policy explicitly links them.
 
-### P1 — TC-0105 append-only claim needs database-level proof/fix
+### P1 — TC-0105 referential actions require an explicit integration proof
 
-TC-0105 comments describe `app.ai_usage_ledger` as append-only, but the inspected DDL includes:
-- `ledger_ws_fk` with `ON DELETE CASCADE` to workspaces;
-- the Tenant FK with `ON DELETE CASCADE`;
-- `user_id` FK with `ON DELETE SET NULL`.
+TC-0105 defines `ledger_ws_fk` with `ON DELETE CASCADE`, a Tenant FK with `ON DELETE CASCADE`, and a `user_id` FK with `ON DELETE SET NULL`. Considered alone, these referential actions could delete or mutate ledger rows.
 
-These referential actions can delete or mutate ledger rows when parent records are deleted. The inspected TC-0105 slice defines user-attribution and reservation-scope triggers, but does not itself show a ledger UPDATE/DELETE rejection trigger. This conflicts with a strict immutable financial/audit-history interpretation.
+The complete branch migration set also includes TC-0108: it revokes UPDATE/DELETE from `aiws_app` and installs a database trigger that rejects UPDATE/DELETE on `app.ai_usage_ledger`. That trigger should also abort parent-row cascades or SET NULL actions that would mutate/delete ledger rows. Therefore the source-level review does **not** establish an actual immutability bypass; the trigger and grants are positive controls.
 
-**Required before TC is accepted as canonical:** inspect the complete installed privilege/RLS model and all dependent migrations; then define a backward-compatible retention strategy that prevents parent deletion or FK actions from mutating/deleting ledger history. Do not edit the verbatim reference slice in place. Any correction must follow the TC migration/reference governance process and be additive or otherwise explicitly approved.
+**Required before TC is accepted as canonical:** add/verify disposable-PG acceptance proving (a) app role cannot UPDATE/DELETE ledger rows, and (b) attempted deletion of referenced Tenant, Workspace, User or Reservation cannot mutate/delete existing ledger history through FK actions. Verify the trigger exists after the full TC-0101..0108 migration sequence and under the runtime role. Do not edit the verbatim TC-0105 reference slice in place; any change must follow TC migration/reference governance.
 
 ### P1 — W-4 has no approved commercial unit mapping
 
