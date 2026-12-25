@@ -558,3 +558,11 @@ The AI Product Block currently supports Tenant Admin-only source registration an
 - Legacy rows with `period_key IS NULL` fail closed on replay with a reconciliation-required error. The runtime does not guess a period from `created_at`, nor create a replacement operation/reservation.
 - Regression coverage added for matching replay, changed-period replay rejection, and legacy NULL-period rejection in unit and live-PostgreSQL integration tests.
 - No API response shape, provider execution, token-to-credit conversion, tariff, live debit, staging/production DDL, or standard migration activation change. The additive SQL lives in `infra/saas/w4/W4-003-ai-reservation-period-identity.sql` and is applied only by the PG16/PG17 disposable acceptance workflow; `pg-migrations.ts` remains unchanged. The schema addition is deliberately excluded from the application startup schema initializer and is applied only to the workflow's disposable localhost PostgreSQL cluster; no production migration was executed.
+
+## CORE checkpoint — AI settlement replay identity (2026-12-25)
+
+- `settleAiUsage()` accepts an already-settled replay when `actual_credits` matches, even if the caller supplies a different `idempotencyKey`. Existing unit and PostgreSQL integration tests currently assert that behavior.
+- Per-lot/overage ledger idempotency keys retain a prefixed form, but zero-credit settlements produce no ledger row; therefore a durable settlement identity must be stored independently and validated on replay. Legacy settled rows without that identity need explicit fail-closed/reconciliation treatment.
+- Follow-up implementation is gated on an additive schema design and regression tests; no runtime behavior was changed in this checkpoint.
+- W4-003 `period_key` is applied only by disposable PG16/PG17 CI. The application runtime must not be activated against a shared database until a separately approved migration plan applies the additive extension. No shared/staging/production DDL was performed.
+- No API/UI contract, provider path, tariff, token-to-credit conversion or live debit changed. Monetized AI remains blocked.
