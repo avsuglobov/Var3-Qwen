@@ -337,8 +337,8 @@ async function resolveSaasAssistantExecution(assistantId:string,task:AssistantTa
     }
   }
   const crmTask=task==="crm_analysis"||task==="crm_enrichment"||task==="company_analytics"||task==="workflow_automation";
-  if(crmTask&&crmPermissions.length&&(!context.role||context.role==="viewer")) {
-    throw new ApiError("forbidden","Current Workspace role does not grant CRM access required by this assistant");
+  if(crmTask&&crmPermissions.length) {
+    throw new ApiError("forbidden","Assistant CRM permission references are not executable grants; Tenant-scoped CRM authorization is unavailable");
   }
   if(!Array.isArray(row.task_rules)) throw new ApiError("unavailable","Assistant task rules are invalid");
   const rules=row.task_rules as Array<{task:string;provider?:string;model?:string;maxCostMinor?:number;quality?:string}>;
