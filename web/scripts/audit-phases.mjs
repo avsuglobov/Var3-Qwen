@@ -656,7 +656,21 @@ async function phaseP5() {
     // включение 2FA
     await page.goto(BASE + "/settings?tab=security", { waitUntil: "networkidle" }).catch(() => {});
     await page.locator("[data-testid=settings-tab-security]").click().catch(() => {});
+    const totpSetupResponsePromise = page.waitForResponse(
+      (response) => response.url().endsWith("/api/auth/totp") && response.request().method() === "POST",
+      { timeout: 10000 }
+    ).catch(() => null);
     await page.locator("[data-testid=totp-setup-start]").click().catch(() => {});
+    const totpSetupResponse = await totpSetupResponsePromise;
+    const totpSetupResult = totpSetupResponse
+      ? {
+          status: totpSetupResponse.status(),
+          ok: totpSetupResponse.ok(),
+          error: totpSetupResponse.ok()
+            ? null
+            : ((await totpSetupResponse.json().catch(() => null))?.message ?? "TOTP API returned an error without a message")
+        }
+      : { status: null, ok: false, error: "POST /api/auth/totp was not observed" };
     await page.waitForSelector("[data-testid=totp-secret]", { timeout: 10000 }).catch(() => {});
     await settle(page);
     await shot(page, { section: "auth", name: "totp-setup", env: "D", state: "2fa-setup", themes: ["light"] });
@@ -698,7 +712,13 @@ async function phaseP5() {
       }
       await settle(page3);
       await shot(page3, { section: "auth", name: "login-lockout-5-fails", env: "D", state: "lockout", themes: ["light"] });
-    } else check("2FA-секрет не получен — шаги входа с 2FA не сняты", false);
+    } else {
+      const visibleTotpErrors = await page.locator('[role="alert"]').allTextContents().catch(() => []);
+      check("2FA-секрет не получен — шаги входа с 2FA не сняты", false, JSON.stringify({
+        api: totpSetupResult,
+        visibleErrors: visibleTotpErrors.map((value) => value.trim()).filter(Boolean).slice(0, 3)
+      }));
+    }
     await flushRows("p5-auth");
     await page3.context().close();
   }
