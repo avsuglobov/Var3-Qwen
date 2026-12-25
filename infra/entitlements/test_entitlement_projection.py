@@ -1,0 +1,276 @@
+"""Disposable PostgreSQL 16/17 acceptance for commercial outbox -> TC projection."""
+from __future__ import annotations
+
+import hashlib
+import hmac
+import os
+import time
+import unittest
+import uuid
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+import psycopg
+from psycopg.conninfo import make_conninfo
+from psycopg.types.json import Jsonb
+
+from relay import process_batch
+
+ROOT = Path(__file__).resolve().parent
+ADMIN_URL = os.environ.get("ENTITLEMENT_TEST_ADMIN_URL")
+SOURCE_KEY_ID = "synthetic-commercial-key-v1"
+EMERGENCY_KEY_ID = "synthetic-emergency-key-v1"
+SOURCE_KEY = bytes.fromhex("11" * 32)
+EMERGENCY_KEY = bytes.fromhex("22" * 32)
+DIGEST = hashlib.sha256(b"synthetic-plan-snapshot-v1").hexdigest()
+
+
+def utc_text(value: datetime) -> str:
+    return value.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S.%f+00")
+
+
+def signature(key: bytes, material: str) -> str:
+    return hmac.new(key, material.encode("utf-8"), hashlib.sha256).hexdigest()
+
+
+class EntitlementProjectionAcceptance(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        if not ADMIN_URL:
+            raise RuntimeError("ENTITLEMENT_TEST_ADMIN_URL is required; disposable PG is mandatory")
+        cls.admin = psycopg.connect(ADMIN_URL, autocommit=True)
+        cls.source_db = f"w4_source_{uuid.uuid4().hex[:12]}"
+        cls.tc_db = f"w4_tc_{uuid.uuid4().hex[:12]}"
+        cls.admin.execute(f'CREATE DATABASE "{cls.source_db}"')
+        cls.admin.execute(f'CREATE DATABASE "{cls.tc_db}"')
+        cls.source_url = make_conninfo(ADMIN_URL, dbname=cls.source_db)
+        cls.tc_url = make_conninfo(ADMIN_URL, dbname=cls.tc_db)
+        with psycopg.connect(cls.source_url) as conn:
+            conn.execute((ROOT / "001_commercial_outbox.sql").read_text())
+            conn.execute(
+                "INSERT INTO commercial.signing_keys(key_id,secret) VALUES (%s,%s)",
+                (SOURCE_KEY_ID, SOURCE_KEY),
+            )
+        with psycopg.connect(cls.tc_url) as conn:
+            conn.execute((ROOT / "002_tc_entitlement_projection.sql").read_text())
+            cls.source_tenant = uuid.uuid4()
+            cls.tc_tenant = uuid.uuid4()
+            cls.subscription = uuid.uuid4()
+            conn.execute("INSERT INTO app.tenants(id) VALUES (%s)", (cls.tc_tenant,))
+            conn.execute(
+                """INSERT INTO app.entitlement_tenant_mappings
+                   (source_tenant_id,tc_tenant_id,mapping_version,status,evidence_digest)
+                   VALUES (%s,%s,1,'active',%s)""",
+                (cls.source_tenant, cls.tc_tenant, DIGEST),
+            )
+            conn.execute(
+                "INSERT INTO app.entitlement_source_keys(key_id,secret) VALUES (%s,%s)",
+                (SOURCE_KEY_ID, SOURCE_KEY),
+            )
+            conn.execute(
+                "INSERT INTO app.entitlement_emergency_keys(key_id,secret) VALUES (%s,%s)",
+                (EMERGENCY_KEY_ID, EMERGENCY_KEY),
+            )
+        with psycopg.connect(cls.source_url) as conn:
+            conn.execute(
+                """INSERT INTO commercial.subscriptions
+                   (subscription_id,source_tenant_id,plan_version_id,plan_version_number,
+                    period_start,period_end,status,approval_evidence_digest)
+                   VALUES (%s,%s,%s,1,now()-interval '1 minute',now()+interval '30 days',
+                    'pending',%s)""",
+                (cls.subscription, cls.source_tenant, uuid.uuid4(), DIGEST),
+            )
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        if not ADMIN_URL:
+            return
+        cls.admin.execute(f'DROP DATABASE IF EXISTS "{cls.tc_db}" WITH (FORCE)')
+        cls.admin.execute(f'DROP DATABASE IF EXISTS "{cls.source_db}" WITH (FORCE)')
+        for role in (
+            "aiws_entitlement_relay", "aiws_entitlement_owner",
+            "saas_outbox_relay", "saas_commercial_runtime", "saas_commercial_owner",
+        ):
+            cls.admin.execute(f'DROP ROLE IF EXISTS "{role}"')
+        cls.admin.close()
+
+    def setUp(self) -> None:
+        self.source = psycopg.connect(self.source_url)
+        self.tc = psycopg.connect(self.tc_url)
+
+    def tearDown(self) -> None:
+        self.source.close()
+        self.tc.close()
+
+    def payload(self) -> dict:
+        return {
+            "planVersionId": str(uuid.uuid4()),
+            "planVersionNumber": 1,
+            "periodStart": utc_text(datetime.now(timezone.utc) - timedelta(minutes=1)),
+            "periodEnd": utc_text(datetime.now(timezone.utc) + timedelta(days=30)),
+            "operationAllowlist": ["ai.chat.complete.v1"],
+            "modelAllowlist": ["synthetic-model-v1"],
+            "limits": {"ai.period_tokens": 50000, "ai.operation_tokens": 10000},
+            "planSnapshotDigest": DIGEST,
+        }
+
+    def activate(self) -> tuple:
+        with self.source.transaction():
+            self.source.execute("SET LOCAL ROLE saas_commercial_runtime")
+            row = self.source.execute(
+                """SELECT * FROM commercial.transition_subscription(
+                  %s,'commercial.subscription.activated.v1',%s,%s
+                )""",
+                (self.subscription, Jsonb(self.payload()), SOURCE_KEY_ID),
+            ).fetchone()
+        return row
+
+    def event_row(self, event_id):
+        with psycopg.connect(self.source_url) as conn:
+            return conn.execute(
+                """SELECT event_id,event_type,schema_version,source_tenant_id,aggregate_id,
+                   aggregate_sequence,active_generation,source_transaction_id,occurred_at::text,
+                   payload::text,payload_sha256,signing_key_id,encode(signature,'hex')
+                   FROM commercial.outbox_events WHERE event_id=%s""",
+                (event_id,),
+            ).fetchone()
+
+    def apply_event(self, row):
+        with self.tc.transaction():
+            return self.tc.execute(
+                """SELECT * FROM app.fn_apply_entitlement_event(
+                  %s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s
+                )""",
+                row,
+            ).fetchone()
+
+    def test_source_transition_is_atomic_signed_and_immutable(self):
+        event_id, sequence, generation = self.activate()
+        with psycopg.connect(self.source_url) as conn:
+            state = conn.execute(
+                """SELECT s.status,s.aggregate_sequence,h.active_generation,
+                   (SELECT count(*) FROM commercial.audit_events),
+                   (SELECT count(*) FROM commercial.outbox_events),
+                   (SELECT count(*) FROM commercial.outbox_delivery)
+                   FROM commercial.subscriptions s JOIN commercial.subscription_heads h
+                   USING(source_tenant_id) WHERE s.subscription_id=%s""",
+                (self.subscription,),
+            ).fetchone()
+            self.assertEqual(state, ("active", 1, 1, 1, 1, 1))
+            with self.assertRaises(psycopg.Error):
+                conn.execute("UPDATE commercial.outbox_events SET event_type='tampered' WHERE event_id=%s", (event_id,))
+        row = self.event_row(event_id)
+        self.assertEqual(row[5:7], (sequence, generation))
+        self.assertEqual(len(row[12]), 64)
+
+    def test_tc_apply_replay_freshness_and_execute_only_role(self):
+        event_id, sequence, generation = self.activate()
+        row = self.event_row(event_id)
+        self.tc.execute("SET ROLE aiws_entitlement_relay")
+        first = self.apply_event(row)
+        self.assertEqual(first[0], "applied")
+        replay = self.apply_event(row)
+        self.assertEqual(replay, ("replay", first[1]))
+
+        with self.assertRaises(psycopg.Error):
+            self.tc.execute("SELECT * FROM app.ai_entitlement_projection")
+        with self.assertRaises(psycopg.Error):
+            self.tc.execute(
+                "UPDATE app.ai_entitlement_projection SET subscription_status='active'"
+            )
+
+        confirmed = utc_text(datetime.now(timezone.utc))
+        confirmation_id = uuid.uuid4()
+        material = "|".join(("freshness", str(self.source_tenant), str(self.subscription),
+                             str(sequence), str(confirmation_id), confirmed))
+        ok = self.tc.execute(
+            """SELECT app.fn_confirm_entitlement_freshness(%s,%s,%s,%s,%s,%s,%s)""",
+            (self.source_tenant, self.subscription, sequence, confirmation_id,
+             confirmed, SOURCE_KEY_ID, signature(SOURCE_KEY, material)),
+        ).fetchone()[0]
+        self.assertTrue(ok)
+        projection = self.tc.execute(
+            """SELECT subscription_status,source_aggregate_sequence,
+               freshness_deadline <= freshness_confirmed_at+interval '60 seconds'
+               FROM app.ai_entitlement_projection WHERE tenant_id=%s""",
+            (self.tc_tenant,),
+        ).fetchone()
+        self.assertEqual(projection, ("active", 1, True))
+
+    def test_gap_and_invalid_signature_fail_closed(self):
+        event_id, sequence, generation = self.activate()
+        row = list(self.event_row(event_id))
+        bad = row.copy()
+        bad[12] = "00" * 32
+        with self.assertRaises(psycopg.Error):
+            self.apply_event(tuple(bad))
+        # A correctly signed event with a non-contiguous sequence is quarantined.
+        gap = row.copy()
+        gap[5] = 2
+        # Signature covers sequence, so recompute with the original signed payload.
+        material = "|".join((str(gap[0]),gap[1],str(gap[2]),str(gap[3]),
+            "tenant_subscription",str(gap[4]),str(gap[5]),str(gap[6]),
+            str(gap[7]),gap[8],gap[10],gap[9]))
+        gap[12] = signature(SOURCE_KEY, material)
+        # Recompute digest is unchanged because payload text is unchanged.
+        result = self.apply_event(tuple(gap))
+        self.assertEqual(result[0], "quarantined")
+        count = self.tc.execute(
+            "SELECT count(*) FROM app.ai_entitlement_quarantine WHERE tenant_id=%s",
+            (self.tc_tenant,),
+        ).fetchone()[0]
+        self.assertEqual(count, 1)
+
+    def test_relay_at_least_once_ack_after_tc_commit(self):
+        event_id, _, _ = self.activate()
+        self.source.execute("SET ROLE saas_outbox_relay")
+        self.tc.execute("SET ROLE aiws_entitlement_relay")
+        # Simulate crash after durable TC apply but before source acknowledgement.
+        with self.source.transaction():
+            claimed = self.source.execute(
+                "SELECT * FROM commercial.claim_entitlement_events('synthetic-worker',1,5)"
+            ).fetchone()
+        self.assertEqual(claimed[0], event_id)
+        event_row = (
+            claimed[0], claimed[1], claimed[2], claimed[3], claimed[4], claimed[5],
+            claimed[6], claimed[7], claimed[8], claimed[9], claimed[10], claimed[11], claimed[12],
+        )
+        applied = self.apply_event(event_row)
+        self.assertEqual(applied[0], "applied")
+        time.sleep(5.2)
+        results = process_batch(self.source, self.tc, "synthetic-worker-retry", 1)
+        self.assertEqual(results[0].status, "replay")
+        with psycopg.connect(self.source_url) as conn:
+            status = conn.execute(
+                "SELECT status,tc_receipt_id IS NOT NULL FROM commercial.outbox_delivery WHERE event_id=%s",
+                (event_id,),
+            ).fetchone()
+        self.assertEqual(status, ("delivered", True))
+
+    def test_emergency_channel_is_signed_monotonic_and_deny_only(self):
+        event_id, _, generation = self.activate()
+        now_text = utc_text(datetime.now(timezone.utc))
+        deny_id = uuid.uuid4()
+        material = "|".join(("emergency-deny",str(self.source_tenant),str(self.subscription),
+            str(generation),str(deny_id),"7",now_text,"owner_revoked"))
+        applied = self.tc.execute(
+            """SELECT app.fn_apply_emergency_deny(%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+            (self.source_tenant,self.subscription,generation,deny_id,7,now_text,
+             "owner_revoked",EMERGENCY_KEY_ID,signature(EMERGENCY_KEY,material)),
+        ).fetchone()[0]
+        self.assertTrue(applied)
+        stale_id = uuid.uuid4()
+        stale_material = "|".join(("emergency-deny",str(self.source_tenant),str(self.subscription),
+            str(generation),str(stale_id),"6",now_text,"stale"))
+        stale = self.tc.execute(
+            """SELECT app.fn_apply_emergency_deny(%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+            (self.source_tenant,self.subscription,generation,stale_id,6,now_text,
+             "stale",EMERGENCY_KEY_ID,signature(EMERGENCY_KEY,stale_material)),
+        ).fetchone()[0]
+        self.assertFalse(stale)
+        with self.assertRaises(psycopg.Error):
+            self.tc.execute("SELECT app.fn_clear_emergency_deny(%s)", (self.tc_tenant,))
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
