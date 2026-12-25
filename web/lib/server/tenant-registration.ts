@@ -42,18 +42,20 @@ export async function registerGreenfieldTenant(input: {
     // pending Tenant/Admin pairs from concurrent requests.
     await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [actorUserId]);
     const existing = await client.query(
-`SELECT tm.tenant_id, t.status, t.generation_epoch
+      `SELECT tm.tenant_id, t.status, t.generation_epoch
          FROM saas_tenant_memberships tm
          JOIN saas_tenants t ON t.id = tm.tenant_id
         WHERE tm.user_id = $1
           AND tm.role = 'tenant_admin'
           AND tm.status = 'active'
           AND t.status IN ('pending', 'active', 'suspended')
-        LIMIT 1
+        ORDER BY t.id
+        LIMIT 2
         FOR SHARE OF tm, t`,
       [actorUserId]
     );
-    if (existing.rows.length) {
+    if (existing.rows.length > 1) throw new Error("Multiple Tenant registrations exist; owner review required");
+    if (existing.rows.length === 1) {
       const row = existing.rows[0];
       const status = String(row.status);
       if (status !== "pending" && status !== "active" && status !== "suspended") {
