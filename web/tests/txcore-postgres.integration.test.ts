@@ -441,19 +441,24 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
       )).rejects.toMatchObject({ code: "23503" });
       await adminClient.query("ROLLBACK TO SAVEPOINT reservation_delete_restricted");
 
-      // Parent FK actions must not mutate/delete the append-only ledger. The
-      // ledger trigger must abort SET NULL and CASCADE actions as well.
+      // User deletion would SET NULL on the ledger's user_id, so the
+      // append-only trigger must reject that attempted row mutation.
       await adminClient.query("SAVEPOINT user_delete_denied");
       await expect(adminClient.query("DELETE FROM app.users WHERE id = $1", [actorId]))
         .rejects.toMatchObject({ code: "P0001" });
       await adminClient.query("ROLLBACK TO SAVEPOINT user_delete_denied");
+
+      // Workspace/Tenant deletion is intentionally RESTRICTed by other durable
+      // references (including operations_ws_fk and the operations tenant FK).
+      // Those FK guards must prevent the parent delete before any CASCADE can
+      // remove the ledger; the final persistence assertion below verifies it.
       await adminClient.query("SAVEPOINT workspace_delete_denied");
       await expect(adminClient.query("DELETE FROM app.workspaces WHERE id = $1", [workspaceId]))
-        .rejects.toMatchObject({ code: "P0001" });
+        .rejects.toMatchObject({ code: "23503" });
       await adminClient.query("ROLLBACK TO SAVEPOINT workspace_delete_denied");
       await adminClient.query("SAVEPOINT tenant_delete_denied");
       await expect(adminClient.query("DELETE FROM app.tenants WHERE id = $1", [tenantId]))
-        .rejects.toMatchObject({ code: "P0001" });
+        .rejects.toMatchObject({ code: "23503" });
       await adminClient.query("ROLLBACK TO SAVEPOINT tenant_delete_denied");
       await adminClient.query("COMMIT");
     } catch (error) {
