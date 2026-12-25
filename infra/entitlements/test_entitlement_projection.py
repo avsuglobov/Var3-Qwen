@@ -195,12 +195,13 @@ class EntitlementProjectionAcceptance(unittest.TestCase):
 
         confirmed = utc_text(datetime.now(timezone.utc))
         confirmation_id = uuid.uuid4()
+        watermark_sequence = 1
         material = "|".join(("freshness", str(self.source_tenant), str(self.subscription),
-                             str(sequence), str(confirmation_id), confirmed))
+                             str(sequence), str(watermark_sequence), str(confirmation_id), confirmed))
         ok = self.tc.execute(
-            """SELECT app.fn_confirm_entitlement_freshness(%s,%s,%s,%s,%s,%s,%s)""",
-            (self.source_tenant, self.subscription, sequence, confirmation_id,
-             confirmed, SOURCE_KEY_ID, signature(SOURCE_KEY, material)),
+            """SELECT app.fn_confirm_entitlement_freshness(%s,%s,%s,%s,%s,%s,%s,%s)""",
+            (self.source_tenant, self.subscription, sequence, watermark_sequence,
+             confirmation_id, confirmed, SOURCE_KEY_ID, signature(SOURCE_KEY, material)),
         ).fetchone()[0]
         self.assertTrue(ok)
         with psycopg.connect(self.tc_url) as admin:
