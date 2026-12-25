@@ -200,7 +200,7 @@ BEGIN
 END $$;
 
 -- Source heartbeat is issued by commercial runtime, never by relay-generated time.
-CREATE FUNCTION commercial.issue_freshness_confirmation(p_source_tenant uuid,p_subscription uuid)
+CREATE OR REPLACE FUNCTION commercial.issue_freshness_confirmation(p_source_tenant uuid,p_subscription uuid)
 RETURNS TABLE(source_tenant_id uuid,subscription_id uuid,aggregate_sequence bigint,
   watermark_sequence bigint,confirmation_id uuid,confirmed_at_text text,signing_key_id text,signature_hex text)
 LANGUAGE plpgsql SECURITY DEFINER
@@ -225,7 +225,7 @@ BEGIN
     v_confirmed::text,v_key_id,encode(hmac(convert_to(v_material,'UTF8'),v_secret,'sha256'),'hex');
 END $$;
 
-CREATE FUNCTION commercial.claim_entitlement_events(p_worker text,p_limit integer DEFAULT 25,
+CREATE OR REPLACE FUNCTION commercial.claim_entitlement_events(p_worker text,p_limit integer DEFAULT 25,
   p_lease_seconds integer DEFAULT 30)
 RETURNS TABLE(event_id uuid,event_type text,schema_version smallint,source_tenant_id uuid,
   aggregate_id uuid,aggregate_sequence bigint,active_generation bigint,source_transaction_id uuid,
@@ -257,21 +257,21 @@ BEGIN
   ORDER BY e.occurred_at,e.event_id;
 END $$;
 
-CREATE FUNCTION commercial.ack_entitlement_event(p_event_id uuid,p_claim_token uuid,p_receipt uuid)
+CREATE OR REPLACE FUNCTION commercial.ack_entitlement_event(p_event_id uuid,p_claim_token uuid,p_receipt uuid)
 RETURNS boolean LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,commercial AS $$
   UPDATE commercial.outbox_delivery SET status='delivered',tc_receipt_id=p_receipt,
     delivered_at=clock_timestamp(),locked_by=NULL,claim_token=NULL,lease_until=NULL,
     updated_at=clock_timestamp(),last_error_code=NULL
   WHERE event_id=p_event_id AND status='delivering' AND claim_token=p_claim_token RETURNING true
 $$;
-CREATE FUNCTION commercial.fail_entitlement_event(p_event_id uuid,p_claim_token uuid,p_code text)
+CREATE OR REPLACE FUNCTION commercial.fail_entitlement_event(p_event_id uuid,p_claim_token uuid,p_code text)
 RETURNS boolean LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,commercial AS $$
   UPDATE commercial.outbox_delivery SET status='failed',
     next_attempt_at=clock_timestamp()+interval '2 seconds',locked_by=NULL,claim_token=NULL,
     lease_until=NULL,updated_at=clock_timestamp(),last_error_code=left(coalesce(p_code,'relay_error'),64)
   WHERE event_id=p_event_id AND status='delivering' AND claim_token=p_claim_token RETURNING true
 $$;
-CREATE FUNCTION commercial.quarantine_entitlement_event(p_event_id uuid,p_claim_token uuid,p_code text)
+CREATE OR REPLACE FUNCTION commercial.quarantine_entitlement_event(p_event_id uuid,p_claim_token uuid,p_code text)
 RETURNS boolean LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,commercial AS $$
   UPDATE commercial.outbox_delivery SET status='quarantined',locked_by=NULL,claim_token=NULL,
     lease_until=NULL,updated_at=clock_timestamp(),last_error_code=left(coalesce(p_code,'tc_quarantined'),64)
@@ -349,7 +349,7 @@ GRANT EXECUTE ON FUNCTION commercial.quarantine_entitlement_event(uuid,uuid,text
 END $$;
 
 -- Source heartbeat is issued by commercial runtime, never by relay-generated time.
-CREATE FUNCTION commercial.issue_freshness_confirmation(p_source_tenant uuid,p_subscription uuid)
+CREATE OR REPLACE FUNCTION commercial.issue_freshness_confirmation(p_source_tenant uuid,p_subscription uuid)
 RETURNS TABLE(source_tenant_id uuid,subscription_id uuid,aggregate_sequence bigint,
   watermark_sequence bigint,confirmation_id uuid,confirmed_at_text text,signing_key_id text,signature_hex text)
 LANGUAGE plpgsql SECURITY DEFINER
@@ -374,7 +374,7 @@ BEGIN
     v_confirmed::text,v_key_id,encode(hmac(convert_to(v_material,'UTF8'),v_secret,'sha256'),'hex');
 END $$;
 
-CREATE FUNCTION commercial.claim_entitlement_events(p_worker text,p_limit integer DEFAULT 25,
+CREATE OR REPLACE FUNCTION commercial.claim_entitlement_events(p_worker text,p_limit integer DEFAULT 25,
   p_lease_seconds integer DEFAULT 30)
 RETURNS TABLE(event_id uuid,event_type text,schema_version smallint,source_tenant_id uuid,
   aggregate_id uuid,aggregate_sequence bigint,active_generation bigint,source_transaction_id uuid,
@@ -406,21 +406,21 @@ BEGIN
   ORDER BY e.occurred_at,e.event_id;
 END $$;
 
-CREATE FUNCTION commercial.ack_entitlement_event(p_event_id uuid,p_claim_token uuid,p_receipt uuid)
+CREATE OR REPLACE FUNCTION commercial.ack_entitlement_event(p_event_id uuid,p_claim_token uuid,p_receipt uuid)
 RETURNS boolean LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,commercial AS $$
   UPDATE commercial.outbox_delivery SET status='delivered',tc_receipt_id=p_receipt,
     delivered_at=clock_timestamp(),locked_by=NULL,claim_token=NULL,lease_until=NULL,
     updated_at=clock_timestamp(),last_error_code=NULL
   WHERE event_id=p_event_id AND status='delivering' AND claim_token=p_claim_token RETURNING true
 $$;
-CREATE FUNCTION commercial.fail_entitlement_event(p_event_id uuid,p_claim_token uuid,p_code text)
+CREATE OR REPLACE FUNCTION commercial.fail_entitlement_event(p_event_id uuid,p_claim_token uuid,p_code text)
 RETURNS boolean LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,commercial AS $$
   UPDATE commercial.outbox_delivery SET status='failed',
     next_attempt_at=clock_timestamp()+interval '2 seconds',locked_by=NULL,claim_token=NULL,
     lease_until=NULL,updated_at=clock_timestamp(),last_error_code=left(coalesce(p_code,'relay_error'),64)
   WHERE event_id=p_event_id AND status='delivering' AND claim_token=p_claim_token RETURNING true
 $$;
-CREATE FUNCTION commercial.quarantine_entitlement_event(p_event_id uuid,p_claim_token uuid,p_code text)
+CREATE OR REPLACE FUNCTION commercial.quarantine_entitlement_event(p_event_id uuid,p_claim_token uuid,p_code text)
 RETURNS boolean LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,commercial AS $$
   UPDATE commercial.outbox_delivery SET status='quarantined',locked_by=NULL,claim_token=NULL,
     lease_until=NULL,updated_at=clock_timestamp(),last_error_code=left(coalesce(p_code,'tc_quarantined'),64)
