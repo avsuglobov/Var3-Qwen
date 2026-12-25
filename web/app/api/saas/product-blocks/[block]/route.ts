@@ -675,6 +675,7 @@ async function postBlock(block: string, input: Record<string, unknown>): Promise
       }
     }
     if(input.action==="create_run"){
+      if(c.tenantRole!=="tenant_admin") throw new ApiError("forbidden","Only Tenant administrators may create onboarding runs");
       const id=randomUUID(), templateId=typeof input.templateId==="string"?input.templateId:null, config=obj(input.configuration??{});
       const version=templateId?Number(input.templateVersion):null;
       if(templateId && (!Number.isSafeInteger(version)||version!<1)) throw new ApiError("validation","A valid templateVersion is required");
@@ -682,6 +683,7 @@ async function postBlock(block: string, input: Record<string, unknown>): Promise
       return Response.json({id,status:"draft"},{status:201});
     }
     if(input.action==="create_import"){
+      if(c.tenantRole!=="tenant_admin") throw new ApiError("forbidden","Only Tenant administrators may create import jobs");
       const format=String(input.sourceFormat), target=str(input.targetWorkspaceId,"targetWorkspaceId",64), rows=Number(input.rows??0);
       if(!["csv","json","xlsx","crm_export"].includes(format)) throw new ApiError("validation","Unsupported import format");
       const mappings=Array.isArray(input.mappings)?input.mappings.map((value)=>{ const mapping=obj(value); if(typeof mapping.required!=="boolean") throw new ApiError("validation","Mapping required flag must be boolean"); return {sourceField:str(mapping.sourceField,"sourceField",160),targetField:str(mapping.targetField,"targetField",120),required:mapping.required}; }):[];
