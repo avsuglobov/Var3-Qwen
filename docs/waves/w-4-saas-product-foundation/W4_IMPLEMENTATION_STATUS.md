@@ -340,7 +340,7 @@ This is recorded as a data-minimization / authorization-boundary finding, not a 
 
 - Tenant Admin continues to receive the full applicable `slaPolicies` projection.
 - A Tenant member receives the same `slaPolicies` key with an empty array.
-- The member's own ticket records still include computed SLA dates/breach state; policy loading is scoped to the plan codes of that member's visible tickets.
+- The member's own ticket records still include computed SLA dates/breach state; policy loading is scoped to the plan codes of that member's visible tickets. Internal escalation-role targets are suppressed from member ticket projections.
 - Ticket visibility and ticket-event scoping remain unchanged. No schema or response-key change was made.
 
 [ДЛЯ РОЛИ UI]: изменён контракт доступа GET /api/saas/product-blocks/support: поле slaPolicies доступно только Tenant Admin; участник получает пустой массив, при этом SLA по собственным тикетам продолжает рассчитываться; после слияния в main потребуется адаптация.
