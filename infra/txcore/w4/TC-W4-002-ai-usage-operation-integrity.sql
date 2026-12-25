@@ -44,7 +44,7 @@ CREATE OR REPLACE FUNCTION app.fn_guard_reservation_tc_operation()
 RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = app, pg_temp
-AS $
+AS $guard$
 DECLARE
   v_status text;
 BEGIN
@@ -70,7 +70,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END;
-$;
+$guard$;
 ALTER FUNCTION app.fn_guard_reservation_tc_operation() OWNER TO aiws_migrator;
 REVOKE ALL ON FUNCTION app.fn_guard_reservation_tc_operation() FROM PUBLIC;
 
