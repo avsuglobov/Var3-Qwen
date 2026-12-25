@@ -39,13 +39,14 @@ export async function POST(req: Request): Promise<Response> {
         status: created.status,
         generationEpoch: created.generationEpoch
       },
+      replayed: created.replayed,
       membership: { role: "tenant_admin", status: "active", scopeGenerationEpoch: created.generationEpoch },
       nextAction: "platform_approval_required"
-    }, { status: 202 });
+    }, { status: created.replayed ? 200 : 202 });
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
-    if (message.includes("Tenant Admin registration already exists")) {
-      return Response.json({ code: "tenant_already_registered" }, { status: 409 });
+    if (message.includes("Multiple Tenant registrations exist")) {
+      return Response.json({ code: "tenant_registration_conflict" }, { status: 409 });
     }
     return errorResponse(error);
   }
