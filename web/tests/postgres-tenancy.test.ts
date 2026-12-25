@@ -1140,6 +1140,8 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
     const key = `saas-import-contention-test:${Date.now()}:${Math.random()}`;
     const owner = await pg.connect();
     const contender = await pg.connect();
+    let ownerUnlocked = false;
+    let contenderReleased = false;
     try {
       const acquired = await owner.query("SELECT pg_try_advisory_lock(hashtextextended($1, 0)) AS acquired", [key]);
       expect(acquired.rows[0]?.acquired).toBe(true);
@@ -1148,6 +1150,7 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
       expect(rejected.rows[0]?.acquired).toBe(false);
       // A rejected contender owns no lock and can safely return its session to the pool.
       contender.release();
+      contenderReleased = true;
       const probe = await pg.connect();
       try {
         const stillOwned = await probe.query("SELECT pg_try_advisory_lock(hashtextextended($1, 0)) AS acquired", [key]);
@@ -1158,9 +1161,11 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
 
       const unlocked = await owner.query("SELECT pg_advisory_unlock(hashtextextended($1, 0)) AS unlocked", [key]);
       expect(unlocked.rows[0]?.unlocked).toBe(true);
+      ownerUnlocked = unlocked.rows[0]?.unlocked === true;
     } finally {
-      owner.release();
-      // contender may already have been returned above; release() is idempotent in pg-pool.
+      if (!contenderReleased) contender.release();
+      // If an assertion or query fails before explicit unlock, discard the lock-owning session.
+      owner.release(ownerUnlocked ? undefined : new Error("test cleanup: advisory lock ownership uncertain"));
     }
   });
 
