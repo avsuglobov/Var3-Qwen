@@ -566,3 +566,11 @@ The AI Product Block currently supports Tenant Admin-only source registration an
 - Follow-up implementation is gated on an additive schema design and regression tests; no runtime behavior was changed in this checkpoint.
 - W4-003 `period_key` is applied only by disposable PG16/PG17 CI. The application runtime must not be activated against a shared database until a separately approved migration plan applies the additive extension. No shared/staging/production DDL was performed.
 - No API/UI contract, provider path, tariff, token-to-credit conversion or live debit changed. Monetized AI remains blocked.
+
+## CORE checkpoint — AI settlement identity and release serialization (W4-004, 2026-12-25)
+
+- Settlement replay now requires the original `idempotencyKey` and matching `actual_credits`; legacy settled rows without a key fail closed for reconciliation. The reservation stores the key so zero-credit settlements retain identity.
+- Added additive nullable `settlement_idempotency_key` extension in `infra/saas/w4/W4-004-ai-settlement-idempotency.sql`; disposable PG16/PG17 workflow only, not the application startup migration registry.
+- Settlement transition checks one-row finalization. Release takes the Tenant row lock shared with settlement; PG integration tests cover the concurrent release/settle race and the one-terminal-state invariant.
+- Unknown estimates remain permitted as non-budgeted reservations; they are not hard pre-call spend protection. A policy decision and canonical accounting are still required before monetized provider execution.
+- No API/UI/provider/tariff/conversion/live debit or shared-environment schema activation changed.
