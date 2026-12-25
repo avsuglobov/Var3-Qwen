@@ -552,7 +552,7 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
       [foreignReservationId, foreignTenantId, foreignWorkspaceId, foreignActorId, foreignAiOperationId, foreignTcOperationId]
     );
     await expect(insertCharge(foreignReservationId, foreignAiOperationId, foreignTcOperationId, `cross-tenant-${randomUUID()}`))
-      .rejects.toMatchObject({ code: "23503" });
+      .rejects.toMatchObject({ code: "23514" });
 
     await expect(admin.query(
       `INSERT INTO app.usage_reservations
