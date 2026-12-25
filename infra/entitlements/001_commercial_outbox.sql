@@ -276,6 +276,18 @@ SET search_path=pg_catalog,commercial AS $
   RETURNING true
 $;
 
+
+CREATE OR REPLACE FUNCTION commercial.quarantine_entitlement_event(
+  p_event_id uuid,p_claim_token uuid,p_error_code text
+) RETURNS boolean LANGUAGE sql SECURITY DEFINER
+SET search_path=pg_catalog,commercial AS $
+  UPDATE commercial.outbox_delivery SET status='quarantined',
+    locked_by=NULL,claim_token=NULL,lease_until=NULL,updated_at=clock_timestamp(),
+    last_error_code=left(coalesce(p_error_code,'tc_quarantined'),64)
+   WHERE event_id=p_event_id AND status='delivering' AND claim_token=p_claim_token
+  RETURNING true
+$;
+
 ALTER TABLE commercial.outbox_events OWNER TO saas_commercial_owner;
 ALTER TABLE commercial.outbox_delivery OWNER TO saas_commercial_owner;
 ALTER TABLE commercial.subscriptions OWNER TO saas_commercial_owner;
@@ -288,12 +300,14 @@ ALTER FUNCTION commercial.reject_outbox_mutation() OWNER TO saas_commercial_owne
 ALTER FUNCTION commercial.claim_entitlement_events(text,integer,integer) OWNER TO saas_commercial_owner;
 ALTER FUNCTION commercial.ack_entitlement_event(uuid,uuid,uuid) OWNER TO saas_commercial_owner;
 ALTER FUNCTION commercial.fail_entitlement_event(uuid,uuid,text) OWNER TO saas_commercial_owner;
+ALTER FUNCTION commercial.quarantine_entitlement_event(uuid,uuid,text) OWNER TO saas_commercial_owner;
 
 REVOKE ALL ON commercial.outbox_events, commercial.outbox_delivery FROM saas_outbox_relay;
 GRANT EXECUTE ON FUNCTION commercial.transition_subscription(uuid,text,jsonb,text) TO saas_commercial_runtime;
 GRANT EXECUTE ON FUNCTION commercial.claim_entitlement_events(text,integer,integer) TO saas_outbox_relay;
 GRANT EXECUTE ON FUNCTION commercial.ack_entitlement_event(uuid,uuid,uuid) TO saas_outbox_relay;
 GRANT EXECUTE ON FUNCTION commercial.fail_entitlement_event(uuid,uuid,text) TO saas_outbox_relay;
+GRANT EXECUTE ON FUNCTION commercial.quarantine_entitlement_event(uuid,uuid,text) TO saas_outbox_relay;
 REVOKE ALL ON ALL TABLES IN SCHEMA commercial FROM PUBLIC, saas_commercial_runtime, saas_outbox_relay;
 
 GRANT USAGE ON SCHEMA commercial TO saas_commercial_runtime;
