@@ -17,6 +17,7 @@ $roles$;
 
 REVOKE ALL ON SCHEMA app FROM PUBLIC;
 GRANT USAGE ON SCHEMA app TO aiws_entitlement_owner, aiws_entitlement_relay;
+GRANT CREATE ON SCHEMA app TO aiws_entitlement_owner;
 
 CREATE TABLE IF NOT EXISTS app.tenants (
   id uuid PRIMARY KEY,
