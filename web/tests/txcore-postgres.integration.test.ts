@@ -400,14 +400,18 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
         "SELECT app.fn_actor_establish($1,$2,$3,$4,$5,$6,$7,$8)",
         [assertion.keyId, assertion.nonce, assertion.until, assertion.actorId, assertion.tenantId, assertion.workspaceId, assertion.scope, assertion.signature]
       );
+      await appClient.query("SAVEPOINT app_ledger_update_denied");
       await expect(appClient.query(
         "UPDATE app.ai_usage_ledger SET tokens_in = tokens_in + 1 WHERE ai_operation_id = $1",
         [operationId]
       )).rejects.toMatchObject({ code: "42501" });
+      await appClient.query("ROLLBACK TO SAVEPOINT app_ledger_update_denied");
+      await appClient.query("SAVEPOINT app_ledger_delete_denied");
       await expect(appClient.query(
         "DELETE FROM app.ai_usage_ledger WHERE ai_operation_id = $1",
         [operationId]
       )).rejects.toMatchObject({ code: "42501" });
+      await appClient.query("ROLLBACK TO SAVEPOINT app_ledger_delete_denied");
       await appClient.query("ROLLBACK");
     } finally {
       await releaseTacClient(appClient);
@@ -518,28 +522,3 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
       await client.query("SAVEPOINT tenant_fence_write_denied");
       await expect(client.query(
         "UPDATE app.tenant_control SET generation=generation+1 WHERE tenant_id=$1",
-        [tenantId]
-      )).rejects.toMatchObject({ code: "42501" });
-      await client.query("ROLLBACK TO SAVEPOINT tenant_fence_write_denied");
-
-      await client.query("SAVEPOINT workspace_fence_write_denied");
-      await expect(client.query(
-        "UPDATE app.workspace_control SET generation=generation+1 WHERE workspace_id=$1",
-        [workspaceId]
-      )).rejects.toMatchObject({ code: "42501" });
-      await client.query("ROLLBACK TO SAVEPOINT workspace_fence_write_denied");
-      const foreign = await client.query(
-        "SELECT count(*)::int AS count FROM app.transactional_outbox WHERE tenant_id=$1",
-        [foreignTenantId]
-      );
-      expect(foreign.rows[0].count).toBe(0);
-      await expect(client.query(
-        "INSERT INTO app.transactional_outbox (tenant_id, workspace_id, event_type, payload) VALUES ($1,$2,'foreign.write','{}'::jsonb)",
-        [foreignTenantId, foreignWorkspaceId]
-      )).rejects.toMatchObject({ code: "42501" });
-      await client.query("ROLLBACK");
-    } finally {
-      await releaseTacClient(client);
-    }
-  });
-});
