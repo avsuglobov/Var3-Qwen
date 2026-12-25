@@ -380,8 +380,8 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
     const reservation = randomUUID();
     await admin.query(
       `INSERT INTO app.operations
-         (operation_id, tenant_id, workspace_id, command_namespace, idempotency_key, request_hash)
-       VALUES ($1, $2, $3, 'w4.integration.ai_usage', $4, $5)`,
+         (operation_id, tenant_id, workspace_id, command_namespace, idempotency_key, request_hash, status, committed_at)
+       VALUES ($1, $2, $3, 'w4.integration.ai_usage', $4, $5, 'committed', now())`,
       [tcOperationId, tenantId, workspaceId, `ledger-op-${randomUUID()}`, Buffer.alloc(32)]
     );
     await admin.query(
@@ -502,10 +502,23 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
     const tcOperationId = randomUUID();
     const reservationId = randomUUID();
     const sourceOperationId = `charge-source-${randomUUID()}`;
+    const registeredOperationId = randomUUID();
     await admin.query(
       `INSERT INTO app.operations
          (operation_id, tenant_id, workspace_id, command_namespace, idempotency_key, request_hash)
        VALUES ($1, $2, $3, 'w4.integration.ai_usage', $4, $5)`,
+      [registeredOperationId, tenantId, workspaceId, `registered-op-${randomUUID()}`, Buffer.alloc(32)]
+    );
+    await expect(admin.query(
+      `INSERT INTO app.usage_reservations
+         (tenant_id, workspace_id, user_id, ai_operation_id, tc_operation_id, tokens_reserved, expires_at)
+       VALUES ($1, $2, $3, $4, $5, 100, now() + interval '1 hour')`,
+      [tenantId, workspaceId, actorId, `premature-ai-${randomUUID()}`, registeredOperationId]
+    )).rejects.toMatchObject({ code: "23514" });
+    await admin.query(
+      `INSERT INTO app.operations
+         (operation_id, tenant_id, workspace_id, command_namespace, idempotency_key, request_hash, status, committed_at)
+       VALUES ($1, $2, $3, 'w4.integration.ai_usage', $4, $5, 'committed', now())`,
       [tcOperationId, tenantId, workspaceId, `charge-op-${randomUUID()}`, Buffer.alloc(32)]
     );
     await admin.query(
@@ -540,8 +553,8 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
     const foreignReservationId = randomUUID();
     await admin.query(
       `INSERT INTO app.operations
-         (operation_id, tenant_id, workspace_id, command_namespace, idempotency_key, request_hash)
-       VALUES ($1, $2, $3, 'w4.integration.ai_usage', $4, $5)`,
+         (operation_id, tenant_id, workspace_id, command_namespace, idempotency_key, request_hash, status, committed_at)
+       VALUES ($1, $2, $3, 'w4.integration.ai_usage', $4, $5, 'committed', now())`,
       [foreignTcOperationId, foreignTenantId, foreignWorkspaceId, `foreign-op-${randomUUID()}`, Buffer.alloc(32)]
     );
     await admin.query(
@@ -564,8 +577,8 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
     const duplicateGlobalTcOperationId = randomUUID();
     await admin.query(
       `INSERT INTO app.operations
-         (operation_id, tenant_id, workspace_id, command_namespace, idempotency_key, request_hash)
-       VALUES ($1, $2, $3, 'w4.integration.ai_usage', $4, $5)`,
+         (operation_id, tenant_id, workspace_id, command_namespace, idempotency_key, request_hash, status, committed_at)
+       VALUES ($1, $2, $3, 'w4.integration.ai_usage', $4, $5, 'committed', now())`,
       [duplicateGlobalTcOperationId, foreignTenantId, foreignWorkspaceId, `duplicate-global-op-${randomUUID()}`, Buffer.alloc(32)]
     );
     await expect(admin.query(
