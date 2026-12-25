@@ -574,3 +574,18 @@ The AI Product Block currently supports Tenant Admin-only source registration an
 - Settlement transition checks one-row finalization. Release takes the Tenant row lock shared with settlement; The disposable DB trigger also requires a key on every new reserved-to-settled transition; PG integration tests cover the concurrent release/settle race and the one-terminal-state invariant.
 - Unknown estimates remain permitted as non-budgeted reservations; they are not hard pre-call spend protection. A policy decision and canonical accounting are still required before monetized provider execution.
 - No API/UI/provider/tariff/conversion/live debit or shared-environment schema activation changed.
+
+
+## CORE audit checkpoint — AI provider execution and monetization boundary (2026-12-25)
+
+- Reviewed common LLM gateway and direct provider routes for Mail AI, Telegram AI, STT and administrative connectivity diagnostics.
+- Assistant reply/document summary and Telegram automatic replies use `aiReply()` → `runGateway()`; the common gateway records raw Tenant usage where context exists but does not reserve/settle SaaS AI credits or connect to the TC canonical usage ledger.
+- Mail AI and Telegram AI still call `provider.complete()` directly. They bypass common gateway policy and raw Tenant usage persistence.
+- STT calls `provider.transcribe()` directly. It records confirmed character usage or an unknown outcome, but has no SaaS credit reservation/settlement, common gateway quota, or established pre-provider audio PII boundary.
+- The admin-only AI connectivity check is diagnostic traffic, not ordinary billable end-user execution; keep its accounting classification separate.
+- Gateway retryable timeout/network failures are ambiguous. The current gateway records an unknown raw-usage event after a provider retry sequence is exhausted; an ambiguous intermediate attempt followed by a successful retry on the same provider is not represented as its own durable attempt. Raw-usage idempotency is operation/provider/model/fallback-role scoped, not attempt scoped. It is observability, not a reconciliation ledger.
+- `estimatedCredits: null` creates a reservation identity but reserves zero credits; it is not a hard pre-call budget.
+- W4-003/W4-004 improve period and settlement identity in the W-4 credit primitives, but those primitives are not wired end-to-end to LLM, Mail, Telegram or STT execution. Raw usage conversion remains `not_configured`.
+- **Monetized AI remains blocked** pending owner decisions on canonical ledger/cutover (OQ-03-1, OAD-08, OAD-10), token/character-to-credit conversion, estimate/unknown-outcome policy, provider idempotency guarantees and durable attempt reconciliation.
+- Required gates: durable per-attempt identity; confirmed/unknown/reconciled states; Mail/Telegram shared execution boundary; explicit STT/audio privacy policy; separate diagnostic category; and integration coverage for reserve → attempts → settlement/reconciliation.
+- Documentation-only audit checkpoint. No endpoint/API response, schema, runtime provider path, tariff, conversion, live debit, migration registry or UI was changed. No shared-environment DDL or production migration. No UI handoff required.
