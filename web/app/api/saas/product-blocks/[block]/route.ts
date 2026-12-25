@@ -45,8 +45,8 @@ async function getBlock(block: string, searchParams?: URLSearchParams): Promise<
   const c = ctx(), d = db();
   if (block === "ai") {
     const [a,k,v] = await Promise.all([
-      d.query("SELECT id,code,display_name,status,current_version,created_at,updated_at FROM saas_assistants WHERE tenant_id=$1 ORDER BY created_at DESC LIMIT 200",[c.tenantId]),
-      d.query("SELECT s.id,s.source_kind,s.display_name,s.status,s.version,s.last_synced_at,s.created_at FROM saas_knowledge_sources s WHERE s.tenant_id=$1 AND ($2::boolean OR ((s.allowed_user_ids IS NULL OR s.allowed_user_ids @> jsonb_build_array($3::text)) AND (s.allowed_assistant_ids IS NULL OR EXISTS (SELECT 1 FROM saas_assistants a WHERE a.tenant_id=s.tenant_id AND a.id::text IN (SELECT jsonb_array_elements_text(s.allowed_assistant_ids)) AND a.status='active')))) ORDER BY s.created_at DESC LIMIT 200",[c.tenantId,c.tenantRole==="tenant_admin",c.userId]),
+      d.query("SELECT id,code,display_name,status,current_version,created_at,updated_at FROM saas_assistants WHERE tenant_id=$1 AND ($2::boolean OR status='active' OR owner_user_id=$3) ORDER BY created_at DESC LIMIT 200",[c.tenantId,c.tenantRole==="tenant_admin",c.userId]),
+      d.query("SELECT s.id,s.source_kind,s.display_name,s.status,s.version,s.last_synced_at,s.created_at FROM saas_knowledge_sources s WHERE s.tenant_id=$1 AND ($2::boolean OR (s.status='active' AND (s.allowed_user_ids IS NULL OR s.allowed_user_ids @> jsonb_build_array($3::text)) AND (s.allowed_assistant_ids IS NULL OR EXISTS (SELECT 1 FROM saas_assistants a WHERE a.tenant_id=s.tenant_id AND a.id::text IN (SELECT jsonb_array_elements_text(s.allowed_assistant_ids)) AND a.status='active')))) ORDER BY s.created_at DESC LIMIT 200",[c.tenantId,c.tenantRole==="tenant_admin",c.userId]),
       (() => {
         const projection = assistantVersionReadProjection(c.tenantRole);
         return projection.ownerOnly
