@@ -590,7 +590,6 @@ export async function migratePostgres(pool: Pool): Promise<void> {
       user_id TEXT NOT NULL,
       category TEXT NOT NULL CHECK (length(btrim(category)) BETWEEN 2 AND 80),
       operation_id TEXT NOT NULL CHECK (length(btrim(operation_id)) BETWEEN 1 AND 160),
-      period_key TEXT,
       estimated_credits BIGINT CHECK (estimated_credits IS NULL OR estimated_credits >= 0),
       actual_credits BIGINT CHECK (actual_credits IS NULL OR actual_credits >= 0),
       status TEXT NOT NULL CHECK (status IN ('reserved', 'settled', 'released', 'expired')),
@@ -603,8 +602,6 @@ export async function migratePostgres(pool: Pool): Promise<void> {
       CHECK ((status = 'settled' AND actual_credits IS NOT NULL AND settled_at IS NOT NULL)
           OR (status <> 'settled' AND actual_credits IS NULL AND settled_at IS NULL))
     );
-    -- Legacy rows keep NULL and are non-replayable without period identity.
-    ALTER TABLE saas_ai_usage_reservations ADD COLUMN IF NOT EXISTS period_key TEXT;
     CREATE INDEX IF NOT EXISTS saas_ai_usage_reservations_active_idx
       ON saas_ai_usage_reservations (tenant_id, user_id, category, status, expires_at);
 
