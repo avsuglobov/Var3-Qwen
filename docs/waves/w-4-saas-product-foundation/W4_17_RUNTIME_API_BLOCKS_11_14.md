@@ -267,3 +267,27 @@ Both routes call `guardTenantApi` and load the message through the current Works
 **Risk:** authenticated channel AI can consume provider resources outside the common SaaS usage/limit path, and email/Telegram personal data does not receive the gateway's provider-profile PII scrubbing in these inspected calls. This is a real policy/accounting consistency gap, not an unauthenticated access finding.
 
 **Required gate:** route all Mail/Telegram LLM calls through an approved common execution wrapper (or a separately approved equivalent) that preserves channel prompts while applying Tenant-scoped operation identity, provider policy, PII handling, usage recording and eventual reservation/settlement. Add route tests for Workspace ownership, provider failure, PII handling, and usage persistence. Do not silently change behavior until the canonical metering and provider policy are approved.
+
+
+### Extended inventory — AI provider entry points and background execution
+
+The repository-wide call-site review distinguishes the following:
+
+| Entry point | Provider path | Control assessment |
+| --- | --- | --- |
+| `POST /api/ai/reply`, assistant/chat and channel auto-reply via `aiReply` | `runGateway` | Common LLM gateway path; provider usage is recorded best-effort, but no end-to-end SaaS credit reservation/settlement. |
+| `POST /api/ai/doc-summary` | `aiReply` → `runGateway` | Uses common gateway; document lookup/update remains through current Workspace store. |
+| Telegram webhook / polling auto-reply | `handle.ts` → `aiReply` → `runGateway` | Background transport does not itself bypass the gateway for LLM completion. |
+| `POST /api/mail/[id]/ai` | `mailAi` → direct `provider.complete` | Direct LLM bypass; see above. |
+| `POST /api/telegram/[id]/ai` | `tgAi` → direct `provider.complete` | Direct LLM bypass; see above. |
+| `POST /api/ai/transcribe` | direct `provider.transcribe` | STT bypasses LLM gateway; raw Tenant usage is persisted as confirmed/unknown, but no common quota, PII handling for audio, or credit reserve/settle. Audio is necessarily sent to the configured STT provider for recognition. |
+| `POST /api/ai/check` | direct `provider.complete("ping")` | Admin-only diagnostic call; intentionally a minimal provider connectivity probe, but it is real provider consumption and is not included in common gateway quota/usage accounting. Keep distinct from billable end-user execution or explicitly account for diagnostic operations. |
+| `GET /api/ai/status`, `PUT /api/ai/config` | no provider completion | Configuration/status only; not execution bypasses. |
+
+The background Mail/Telegram pollers primarily ingest and route messages; the Telegram auto-reply path inspected here delegates to `aiReply`. The separate interactive Mail/Telegram AI endpoints remain direct-provider paths. The review did not identify another production `createAiProvider(...).complete` call site beyond the gateway, Mail AI, Telegram AI and the explicit AI connectivity check; test factories and test stubs are excluded.
+
+### Existing architecture follow-up
+
+The Transaction Core AI usage implementation reference (v1.0.1) already lists Mail AI, Telegram AI and STT as planned W-8 work to move behind a common `runGateway` wrapper with reservation/settlement and a lint prohibition on direct provider calls outside the gateway. This audit confirms that this work is not yet delivered on the current W-4 branch. The AI connectivity check is an additional diagnostic exception to decide explicitly: either retain it as non-billable admin health traffic with a separate bounded diagnostic policy, or route/record it as a distinct operation category.
+
+**Disposition:** no new anonymous endpoint or cross-Tenant access finding was established by this call-site inventory. The remaining risk is inconsistent provider policy, privacy controls, quota and financial usage accounting. Do not treat raw STT usage persistence as credit settlement, or the AI check as zero-cost. No runtime, API, schema, UI or deployment changes were made.
