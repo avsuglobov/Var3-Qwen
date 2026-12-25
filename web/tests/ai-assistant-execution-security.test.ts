@@ -67,9 +67,9 @@ function context(overrides: Record<string, unknown> = {}) {
     ...overrides
   };
 }
-function request(overrides: Record<string, unknown> = {}) {
+function request(overrides: Partial<Parameters<typeof aiReply>[0]> = {}): Parameters<typeof aiReply>[0] {
   return {
-    scope: "dialog" as const,
+    scope: "dialog",
     agentId: assistantId,
     message: "hello",
     ...overrides
