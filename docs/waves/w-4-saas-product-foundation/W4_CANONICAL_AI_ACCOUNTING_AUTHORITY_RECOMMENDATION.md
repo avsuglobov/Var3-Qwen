@@ -125,13 +125,38 @@ Because provider execution is outside the database transaction, exactly-once pro
 
 ## 5. Migration posture
 
-No immediate data migration is recommended.
+No immediate data migration is recommended. The safe transition is a gated sequence, not a live dual-write migration.
 
-- Freeze new customer/provider integrations against both ledgers until the canonical decision and required gates are accepted.
-- Preserve all existing W-4 rows and TC rows; do not delete, rewrite, backfill, or dual-write.
-- Before any future cutover, inventory whether either ledger contains non-test/customer data, define immutable export/hash evidence, reconcile operation identities and totals, and produce a signed owner-approved cutover/rollback plan.
-- If the W-4 ledger is retired, retain it as historical evidence under a defined retention/read-only policy. Do not silently drop its tables or reinterpret credits as tokens.
-- No staging/production DDL, credentials, runtime enablement, payments, provider route changes or customer behavior changes are part of this recommendation.
+**Phase 0 — Containment (now):**
+- Do not connect new provider routes to either ledger.
+- Do not create a dual-write adapter, token-to-credit conversion, or customer-facing wallet balance from unapproved policy.
+- Keep existing runtime paths unchanged and preserve all current rows.
+
+**Phase 1 — Evidence inventory (read-only):**
+- Establish whether either ledger contains production/customer rows, test-only rows, unresolved reservations, expired reservations, overage entries, corrections or duplicate operation identities.
+- Export immutable snapshots with row counts, tenant/period totals, canonical ordering and SHA-256 manifests; preserve source schema/version and extraction time.
+- Reconcile W-4 credits and TC tokens independently. Never compare or net their numeric totals as if they were the same unit.
+- Classify each operation as settled, definitely not started, provider outcome unknown, released, expired or requiring manual review.
+
+**Phase 2 — Build and accept the target before cutover:**
+- Implement TC reserve/settle/release/correction commands and the entitlement projection/outbox bridge behind tests and a disabled runtime gate.
+- Prove idempotency, append-only behavior, RLS, fencing, reservation expiry, unknown-outcome recovery and provider idempotency on disposable PG16/PG17.
+- Exercise every provider adapter in a non-billable/synthetic mode; diagnostics and background jobs receive explicit operation classes and budgets.
+- Complete a dry-run reconciliation report against Phase 1 snapshots. No customer writes.
+
+**Phase 3 — Controlled cutover (separate owner authorization):**
+- Choose an explicit cutover timestamp and operation-ID namespace. Stop new billable operations briefly or drain in-flight work to a known boundary.
+- Verify there are no unresolved operations at the boundary, or transfer them with an owner-approved case-by-case reconciliation record.
+- Switch each provider adapter to TC as its sole write authority. Verify a canary cohort, then expand only after balance/usage and error-rate acceptance.
+- A feature flag may disable new billable calls, but must never fall back to writing W-4 after TC has accepted an operation. That would create two authorities.
+
+**Phase 4 — Historical preservation:**
+- Keep W-4 rows immutable and read-only for audit/retention; retain exports, hashes, mapping manifests and cutover evidence.
+- Do not backfill W-4 credits into TC tokens. If historical reporting requires a crosswalk, store it as a separate, explicitly non-accounting reconciliation artifact with source IDs and units.
+
+**Rollback rule:** rollback means stop new billable execution and reconcile unresolved operations. It does not mean automatically switch writes back to W-4. Any reverse cutover requires a new owner-approved plan and a complete operation-level reconciliation.
+
+No staging/production DDL, credentials, runtime enablement, payments, provider route changes or customer behavior changes are part of this recommendation.
 
 ## 6. Required acceptance gates before implementation
 
