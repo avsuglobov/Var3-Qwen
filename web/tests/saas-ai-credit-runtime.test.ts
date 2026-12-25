@@ -151,6 +151,8 @@ describe("W-4.16 AI credit runtime transactional guarantees", () => {
     await grantCredits(10);
     const first = await reserveAiUsage({ tenantId, userId, category: "llm", operationId: "op-expired", periodKey, estimatedCredits: 4, reservationTtlSeconds: 300 });
     expect(first.reservedCredits).toBe(4);
+    const activeReplay = await reserveAiUsage({ tenantId, userId, category: "llm", operationId: "op-expired", periodKey, estimatedCredits: 4, reservationTtlSeconds: 300 });
+    expect(activeReplay).toEqual(first);
     const stored = state.reservations.find((row) => row.operation_id === "op-expired");
     expect(stored).toBeDefined();
     if (stored) stored.expires_at = new Date(Date.now() - 1000);
