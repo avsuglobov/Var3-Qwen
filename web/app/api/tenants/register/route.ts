@@ -35,7 +35,7 @@ export async function POST(req: Request): Promise<Response> {
       ok: true,
       tenant: {
         id: created.tenantId,
-        name: parsed.data.name,
+        name: created.name,
         status: created.status,
         generationEpoch: created.generationEpoch
       },
