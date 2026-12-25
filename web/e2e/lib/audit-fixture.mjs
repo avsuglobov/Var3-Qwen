@@ -118,7 +118,13 @@ async function provisionAuditTenant(base, cookie) {
   const issued = typeof switched.headers.getSetCookie === "function"
     ? switched.headers.getSetCookie()
     : [switched.headers.get("set-cookie")].filter(Boolean);
-  return [cookie, ...issued].map((value) => value.split(";")[0]).filter(Boolean);
+  const browserCookies = new Map();
+  for (const value of [cookie, ...issued]) {
+    const pair = value.split(";")[0];
+    const separator = pair.indexOf("=");
+    if (separator > 0) browserCookies.set(pair.slice(0, separator), pair);
+  }
+  return [...browserCookies.values()];
 }
 
 export async function provisionA11yTenant(base) {
