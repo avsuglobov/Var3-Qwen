@@ -33,6 +33,15 @@ export const DialogContent = React.forwardRef<HTMLDivElement, React.ComponentPro
         <DialogOverlay />
         <DialogPrimitive.Content
           ref={ref}
+          // Radix 1.3.1 выставляет role="dialog", но не объявляет окно модальным для
+          // accessibility API: проп Root modal управляет только фокус-ловушкой и блокировкой
+          // фона (FocusScope trapped + DismissableLayer pointer-events + RemoveScroll),
+          // а aria-modal на содержимом не ставит. Все модалки приложения — модальные
+          // (modal={false} в проекте не используется; фон недоступен: ловушка Tab,
+          // клик-блокировка подложки, aria-hidden+inert корня), поэтому обёртка честно
+          // объявляет aria-modal="true". Немодальное окно сможет переопределить атрибут
+          // через собственный проп — он попадает в {...props} ниже и перекрывает дефолт.
+          aria-modal="true"
           className={cn(
             "fixed left-1/2 top-1/2 z-[var(--z-dialog)] flex max-h-[calc(100dvh-32px)] w-[calc(100vw-32px)] max-w-lg -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-card border border-border bg-popover text-foreground shadow-pop sm:max-h-[calc(100dvh-48px)]",
             className
