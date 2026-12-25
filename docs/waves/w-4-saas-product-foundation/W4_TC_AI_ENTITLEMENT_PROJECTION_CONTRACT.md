@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-25  
 **Branch:** `saas/w4-product-foundation`  
-**Status:** CORE design proposal only; NOT owner-approved, NOT implemented, NOT production-enabled.
+**Status:** CORE design proposal with owner-accepted operational requirements; NOT implemented, NOT production-enabled.
 
 ## 1. Purpose and boundary
 
@@ -10,7 +10,7 @@ This document specifies the source-to-TC contract required before a TC-native AI
 
 The commercial control plane remains the sole authority for subscriptions, published plan versions, commercial approvals and lifecycle transitions. TC receives a derived, versioned authorization projection. The projection is not a second editable subscription system and must never accept browser/client writes.
 
-This proposal does not add tables, migrations, runtime routes, relay workers, provider calls, billing activation or shared-environment changes. Physical schema, retention, freshness limits and event ownership require separate owner approval.
+This proposal does not add tables, migrations, runtime routes, relay workers, provider calls, billing activation or shared-environment changes. Physical schema, retention and event ownership still require separate technical design and approval.
 
 ## 2. Current verified gap
 
@@ -120,14 +120,18 @@ Missing, duplicate, stale, expired, revoked, malformed or scope-mismatched proje
 
 The source transaction is the point at which cancellation/revocation becomes authoritative. Because the source and TC are separate databases, instantaneous cross-database revocation cannot be claimed.
 
-Before implementation, the owner must approve:
-- maximum event delivery lag;
-- maximum age of an authorization-positive projection;
-- whether a relay-health heartbeat is required in addition to projection age;
-- behavior during source outage, relay outage, sequence gap and poison event;
-- whether a cancellation has an emergency deny channel in addition to the ordered event stream.
+The owner has accepted these operational requirements for the design baseline:
+- maximum source-commit-to-TC-committed-revocation-apply latency: **60 seconds**;
+- maximum age of a positive authorization projection, measured from the last authenticated source freshness confirmation: **60 seconds**;
+- event delivery: **at-least-once**, with durable retry until TC commit acknowledgment;
+- gaps, conflicts, poison events, source/relay outage beyond the freshness bound and uncertain state: **fail-closed** for new reservations;
+- a separate **deny-only emergency revocation channel** is required and must not depend on ordered outbox delivery.
 
-Until those values and mechanisms are approved, the safe admission rule is disabled: no projection means no TC-native billable reservation. Do not invent a TTL or claim bounded revocation from periodic polling alone.
+The 60-second revocation objective is an upper bound, not a promise of instantaneous cross-database revocation. A source cancellation/revocation must be durably enqueued in the source transaction, and TC must commit the revocation within 60 seconds of that source commit. If delivery or apply cannot meet the bound, the positive projection lease expires no later than 60 seconds after the last authenticated freshness confirmation, and TC denies new reservations.
+
+A positive projection must be backed by an authenticated freshness confirmation no older than 60 seconds. Merely having no newer lifecycle event is not proof of freshness. The source/relay protocol therefore needs a heartbeat or equivalent signed watermark that can refresh the lease without changing subscription entitlements. Its cadence and transport are implementation details, but no refresh may extend the lease beyond 60 seconds from the source confirmation timestamp. Missing, invalid, delayed or replayed freshness confirmations cannot extend the lease.
+
+The emergency channel carries only a Tenant/subscription deny or revocation with a monotonic revocation generation and authenticated source evidence. It may immediately invalidate a positive projection, but it can never activate a subscription, extend a lease, change a plan or grant an entitlement. Emergency revocation is idempotent; once a generation is applied, older activation/plan events cannot restore access. A subsequent reactivation requires a new authorized source lifecycle event with a strictly newer generation and complete approval evidence.
 
 A newer cancellation/revocation must dominate all older activation/plan-change events. Once applied, replay of an older event cannot reactivate the projection.
 
@@ -159,7 +163,11 @@ Use only disposable PostgreSQL instances. Test both PG16 and PG17 where the TC t
 - old subscription event cannot supersede newer Tenant active-subscription generation;
 - cancellation/revocation blocks the next reservation after projection apply;
 - expired/stale projection fails closed;
-- source outage and relay outage follow the approved freshness bound;
+- source outage and relay outage cause positive projection lease expiry at 60 seconds after the last authenticated freshness confirmation;
+- freshness heartbeat/watermark refresh is authenticated, monotonic, replay-resistant and cannot extend the lease beyond 60 seconds;
+- source cancellation/revocation is applied in TC within 60 seconds of source commit, or the positive lease expires and blocks new reservations;
+- emergency deny-only revocation bypasses the ordered event stream, is idempotent and cannot grant/restore access;
+- emergency revocation generation dominates delayed or replayed older activation/plan events;
 - unsupported operation/model, missing limits and malformed snapshots fail closed;
 - TC projection update, checkpoint, audit and outbox are atomic;
 - reservation reads/locks projection in the same TX-2 transaction as reservation;
@@ -173,7 +181,7 @@ No provider is called in these tests. No real usage, money, credits or payment b
 
 This design does not resolve:
 - owner approval of canonical accounting authority and OAD-03/OAD-08/OAD-10 decisions;
-- freshness/revocation numerical policy;
+- detailed heartbeat cadence, transport authentication and operational alert thresholds within the accepted 60-second freshness/revocation bounds;
 - exact commercial event ownership and sequence-generation schema;
 - physical TC projection schema and separately governed migration;
 - provider attempt persistence and ambiguous-outcome reconciliation;
@@ -183,6 +191,10 @@ This design does not resolve:
 
 No provider route may be connected to TC until these blockers are resolved, the projection and relay are implemented and accepted, and a separate explicit owner authorization is given.
 
-## 11. Disposition
+## 11. Owner-accepted operational baseline
+
+The owner accepted the following requirements on 2026-12-25: (1) source commit to applied revocation ≤60 seconds; (2) positive projection freshness ≤60 seconds from authenticated source confirmation; (3) fail-closed on gaps, conflicts, expiry or uncertainty; (4) separate deny-only emergency revocation; (5) at-least-once event delivery with durable retry and commit acknowledgment. These are design requirements only; they do not authorize a schema migration, provider execution, billing activation or production rollout.
+
+## 12. Disposition
 
 This is a design-only contract. No database schema, API response, UI contract, provider route or runtime behavior is changed by this document. PR #127 remains Draft/open/unmerged; `main` is unchanged.
