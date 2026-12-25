@@ -147,6 +147,17 @@ describe("W-4.16 AI credit runtime transactional guarantees", () => {
     await expect(settleAiUsage({ tenantId, operationId: "op-d", actualCredits: 5, idempotencyKey: "settle-op-d-conflict" })).rejects.toThrow(/idempotency conflict/i);
   });
 
+  it("fails closed when the same operation retries an expired reservation", async () => {
+    await grantCredits(10);
+    const first = await reserveAiUsage({ tenantId, userId, category: "llm", operationId: "op-expired", periodKey, estimatedCredits: 4, reservationTtlSeconds: 300 });
+    expect(first.reservedCredits).toBe(4);
+    const stored = state.reservations.find((row) => row.operation_id === "op-expired");
+    expect(stored).toBeDefined();
+    if (stored) stored.expires_at = new Date(Date.now() - 1000);
+    await expect(reserveAiUsage({ tenantId, userId, category: "llm", operationId: "op-expired", periodKey, estimatedCredits: 4, reservationTtlSeconds: 300 }))
+      .rejects.toThrow(/reservation expired; reconciliation is required/i);
+  });
+
   it("does not reserve expired plan-period lots", async () => {
     await grantCredits(10, new Date(Date.now() - 1000));
     await expect(reserveAiUsage({ tenantId, userId, category: "llm", operationId: "op-e", periodKey, estimatedCredits: 1, reservationTtlSeconds: 300 })).rejects.toThrow(/balance/i);
