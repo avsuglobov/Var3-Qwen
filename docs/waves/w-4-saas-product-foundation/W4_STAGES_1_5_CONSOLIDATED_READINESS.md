@@ -79,3 +79,17 @@ A skipped workflow is not a pass. A PostgreSQL matrix is accepted only when both
 ## Exit criteria for the next operational stage
 
 The repository work can advance to route-design review only after the external data/approval package is complete, TC schema and runtime role are provisioned under an approved change plan, the TAC key is provisioned out-of-band, and an exact low-impact pilot route is explicitly approved. This document itself grants none of those permissions.
+
+
+## Follow-up — external blocker clearance and controlled route admission
+
+The next-stage coordination package is maintained in
+[`W4_EXTERNAL_BLOCKER_CLEARANCE_AND_ROUTE_ADMISSION.md`](./W4_EXTERNAL_BLOCKER_CLEARANCE_AND_ROUTE_ADMISSION.md).
+It contains the owner approval register, restricted data intake checklist,
+environment-specific TC-W4-001 change-plan template, runtime provisioning gate,
+route admission worksheet, ordered admission sequence and explicit stop conditions.
+
+**Current decision remains HOLD:** no real sanitized package or signed owner
+approvals have been received; TC-W4-001 is not authorized for a shared
+environment; no SaaS route is selected or wired; no runtime enablement or
+staging/production action is authorized.
