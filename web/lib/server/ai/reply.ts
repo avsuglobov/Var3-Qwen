@@ -336,6 +336,10 @@ async function resolveSaasAssistantExecution(assistantId:string,task:AssistantTa
   return {id:assistantId,name:String(row.display_name),instruction:String(row.system_instruction??""),task,preferredProviderId:preferredProviderId||undefined,preferredModel:preferredModel||undefined,assistantLimits,crmPermissions,knowledgeEntries:rankSourceEntries([],knowledgeEntries,message,SOURCE_ENTRIES_LIMIT)};
 }
 
+export function isSaasAssistantReference(assistantId: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(assistantId);
+}
+
 export async function aiReply(
   input: z.infer<typeof aiReplyRequestSchema>,
   deps: { providerFactory?: (config: AiBlock) => AiProvider; fetchImpl?: typeof fetch } = {}
@@ -364,6 +368,11 @@ export async function aiReply(
       agent={name:saasAssistant.name,instruction:"",knowledge:[],webSearch:false,booking:false};
       agentFull={approvals:[]};
     } else {
+      // UUID-shaped identifiers belong to the SaaS assistant namespace. A miss in the
+      // current Tenant must never fall through to a legacy Workspace agent lookup.
+      if (isSaasAssistantReference(input.agentId ?? "")) {
+        throw new ApiError("forbidden", "SaaS assistant is not available in the current Tenant");
+      }
       const loaded = await getServerStore().api.agents.get(input.agentId ?? "");
       if (!loaded) throw new ApiError("not_found", "Сотрудник не найден");
       agent = { name: loaded.name, instruction: loaded.instruction, knowledge: loaded.knowledge, webSearch: loaded.webSearch, booking: loaded.booking };
