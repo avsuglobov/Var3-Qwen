@@ -415,35 +415,43 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
 
     // Exercise the database trigger itself with the privileged disposable-test
     // connection, so the assertion is not satisfied only by app-role grants.
-    await admin.query("BEGIN");
-    await admin.query("SAVEPOINT ledger_update_denied");
-    await expect(admin.query(
-      "UPDATE app.ai_usage_ledger SET tokens_in = tokens_in + 1 WHERE ai_operation_id = $1",
-      [operationId]
-    )).rejects.toMatchObject({ code: "P0001" });
-    await admin.query("ROLLBACK TO SAVEPOINT ledger_update_denied");
-    await admin.query("SAVEPOINT ledger_delete_denied");
-    await expect(admin.query(
-      "DELETE FROM app.ai_usage_ledger WHERE ai_operation_id = $1",
-      [operationId]
-    )).rejects.toMatchObject({ code: "P0001" });
-    await admin.query("ROLLBACK TO SAVEPOINT ledger_delete_denied");
+    const adminClient = await admin.connect();
+    try {
+      await adminClient.query("BEGIN");
+      await adminClient.query("SAVEPOINT ledger_update_denied");
+      await expect(adminClient.query(
+        "UPDATE app.ai_usage_ledger SET tokens_in = tokens_in + 1 WHERE ai_operation_id = $1",
+        [operationId]
+      )).rejects.toMatchObject({ code: "P0001" });
+      await adminClient.query("ROLLBACK TO SAVEPOINT ledger_update_denied");
+      await adminClient.query("SAVEPOINT ledger_delete_denied");
+      await expect(adminClient.query(
+        "DELETE FROM app.ai_usage_ledger WHERE ai_operation_id = $1",
+        [operationId]
+      )).rejects.toMatchObject({ code: "P0001" });
+      await adminClient.query("ROLLBACK TO SAVEPOINT ledger_delete_denied");
 
-    // Parent FK actions must not mutate/delete the append-only ledger. The
-    // ledger trigger must abort SET NULL and CASCADE actions as well.
-    await admin.query("SAVEPOINT user_delete_denied");
-    await expect(admin.query("DELETE FROM app.users WHERE id = $1", [actorId]))
-      .rejects.toMatchObject({ code: "P0001" });
-    await admin.query("ROLLBACK TO SAVEPOINT user_delete_denied");
-    await admin.query("SAVEPOINT workspace_delete_denied");
-    await expect(admin.query("DELETE FROM app.workspaces WHERE id = $1", [workspaceId]))
-      .rejects.toMatchObject({ code: "P0001" });
-    await admin.query("ROLLBACK TO SAVEPOINT workspace_delete_denied");
-    await admin.query("SAVEPOINT tenant_delete_denied");
-    await expect(admin.query("DELETE FROM app.tenants WHERE id = $1", [tenantId]))
-      .rejects.toMatchObject({ code: "P0001" });
-    await admin.query("ROLLBACK TO SAVEPOINT tenant_delete_denied");
-    await admin.query("COMMIT");
+      // Parent FK actions must not mutate/delete the append-only ledger. The
+      // ledger trigger must abort SET NULL and CASCADE actions as well.
+      await adminClient.query("SAVEPOINT user_delete_denied");
+      await expect(adminClient.query("DELETE FROM app.users WHERE id = $1", [actorId]))
+        .rejects.toMatchObject({ code: "P0001" });
+      await adminClient.query("ROLLBACK TO SAVEPOINT user_delete_denied");
+      await adminClient.query("SAVEPOINT workspace_delete_denied");
+      await expect(adminClient.query("DELETE FROM app.workspaces WHERE id = $1", [workspaceId]))
+        .rejects.toMatchObject({ code: "P0001" });
+      await adminClient.query("ROLLBACK TO SAVEPOINT workspace_delete_denied");
+      await adminClient.query("SAVEPOINT tenant_delete_denied");
+      await expect(adminClient.query("DELETE FROM app.tenants WHERE id = $1", [tenantId]))
+        .rejects.toMatchObject({ code: "P0001" });
+      await adminClient.query("ROLLBACK TO SAVEPOINT tenant_delete_denied");
+      await adminClient.query("COMMIT");
+    } catch (error) {
+      await adminClient.query("ROLLBACK").catch(() => undefined);
+      throw error;
+    } finally {
+      adminClient.release();
+    }
 
     const persisted = await admin.query(
       `SELECT l.tokens_in, l.tokens_out, l.user_id, l.workspace_id, l.tenant_id,
