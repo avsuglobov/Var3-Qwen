@@ -2,7 +2,7 @@
 
 **UI branch:** `UI-frontend`  
 **W-4 source branch:** `saas/w4-product-foundation`  
-**Source reviewed:** PR [#127](https://github.com/avsuglobov/Var3-Qwen/pull/127), source HEAD `58a3a80c15f3a906d01704d5430e0f683fa3a00a`  
+**Source reviewed:** PR [#127](https://github.com/avsuglobov/Var3-Qwen/pull/127), current source HEAD `8d92737ec16917ce63bf383969fcabdc19bd4e6a`  
 **Review date:** 2026-12-25  
 **Status:** requirements captured; implementation is not implied. W-4 is a Draft PR and is not merged into `main`.
 
@@ -42,6 +42,8 @@ Primary source: `W4_17_PRODUCT_BLOCKS_11_14_FOUNDATION.md` and `W4_17_RUNTIME_AP
 | Import response adds `rowOutcomesPersisted` | Show whether per-row outcomes were durably persisted; never present a completed import as fully reconciled when the flag is false/missing. | UI integration required |
 | Tenant-scoped import inspection GET | Build paginated import-result view with summary, row status, error code, attempts, timestamps and reconciliation information. | UI integration required |
 | `GET /api/saas/product-blocks/ai` read contract changes | Build/adapt a dedicated SaaS AI consumer for assistants, knowledge sources and permitted version metadata. Existing legacy agent screens use separate endpoints; do not assume they consume this route. | Dedicated SaaS UI not found in reviewed tree |
+| Tenant registration and Platform activation handoffs in PR #127 comments | After the backend contract is available in an authorized integration target, adapt registration to the current `POST /api/tenants/register` request/response and Platform Operator activation to `POST /api/platform/tenants/{tenantId}/activate`; preserve pending/active/error states and independent Platform Operator authorization. | Blocked: PR #127 Draft/unmerged; contract and auth review required before implementation |
+| Tenant-level legal/commercial acceptance write boundary | Provide Tenant Admin-only acceptance UI for the exact published document/terms version and SHA-256 digest; show persisted acceptance result. Regular members must not be offered the action. | Blocked: PR #127 Draft/unmerged; inspect exact request/response contract and role projection after integration |
 
 ### Import UI contract details to preserve
 
@@ -155,6 +157,8 @@ The exact UI copy, detailed screens, action permissions, numeric limits and bill
 | W4-UI-10 | AI credits, usage and personal/category limits | Durable accounting adapter, role policy, approved commercial rules | High |
 | W4-UI-11 | Customization/automation builder | Approved feature entitlement catalogue and executable backend capability | Medium |
 | W4-UI-12 | Integration/module catalogue and future Marketplace | Published catalogue, module lifecycle and developer security model | Medium |
+| W4-UI-13 | Tenant registration and Platform activation UX | Registration/activation API available in an authorized integration target; strict Platform Operator grant and lifecycle states | High |
+| W4-UI-14 | Tenant Admin legal/commercial terms acceptance | Published document/terms read contract, exact digest-bound acceptance endpoint and role-safe response | High |
 
 ## 7. Recommended UI sequencing
 
@@ -201,4 +205,5 @@ This sequence is a planning recommendation, not authorization to begin all works
 |---|---|---|---|
 | 2026-12-25 | `58a3a80c15f3a906d01704d5430e0f683fa3a00a` | Open, Draft, unmerged | Initial UI handoff captured; W-4 CI and full onboarding acceptance must be rechecked at next review |
 | 2026-12-25 | `8d772b00ebaf76b9878a984fb05d26c94a697d41` | Open, Draft, unmerged | Freshness check before the UI-audit defect fixes (P1b agents, P5 2FA, modal semantics, skip-link, chat a11y): tree diff vs `58a3a80` touches only the SaaS product-blocks route, its tests, W-4 CI and docs — no UI contracts, handoffs or components affected; fixes rely solely on contracts already in `UI-frontend`. No UI impact. |
+| 2026-12-25 | `8d92737ec16917ce63bf383969fcabdc19bd4e6a` | Open, Draft, unmerged | Freshness check before recording UI audit run #51753323799. Diff vs `8d772b0`: 5 files (W-4 runtime/status docs, SaaS product-block route and its AI/commercial tests); no frontend/UI source changes. New PR discussion handoffs: tenant registration and Platform activation; new documented Tenant Admin legal/commercial acceptance boundary. PG16/PG17 W-4 acceptance workflow passed; general CI and W-0.1 migrations were in progress at review; W-4 UI audit skipped by design. Added W4-UI-13/14; no implementation until contracts are in an authorized integration target. |
 
