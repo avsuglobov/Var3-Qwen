@@ -266,6 +266,12 @@ class EntitlementProjectionAcceptance(unittest.TestCase):
                 (self.tc_tenant,),
             ).fetchone()
         self.assertEqual(projection, ("active", 1, True))
+        with psycopg.connect(self.tc_url) as admin:
+            evidence = admin.execute(
+                """SELECT (SELECT count(*) FROM app.ai_entitlement_audit_events),
+                   (SELECT count(*) FROM app.ai_entitlement_outbox_events)"""
+            ).fetchone()
+        self.assertEqual(evidence,(1,1))
 
     def test_gap_and_invalid_signature_fail_closed(self):
         event_id, sequence, generation = self.activate()
@@ -332,6 +338,11 @@ class EntitlementProjectionAcceptance(unittest.TestCase):
              "owner_revoked",EMERGENCY_KEY_ID,signature(EMERGENCY_KEY,material)),
         ).fetchone()[0]
         self.assertTrue(applied)
+        evidence = self.tc.execute(
+            """SELECT count(*) FROM app.ai_entitlement_audit_events
+               WHERE action='emergency_deny'"""
+        ).fetchone()[0]
+        self.assertEqual(evidence,1)
         stale_id = uuid.uuid4()
         stale_material = "|".join(("emergency-deny",str(self.source_tenant),str(self.subscription),
             str(generation),str(stale_id),"6",now_text,"stale"))
