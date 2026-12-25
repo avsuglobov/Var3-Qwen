@@ -20,6 +20,7 @@ $roles$;
 
 REVOKE ALL ON SCHEMA commercial FROM PUBLIC;
 GRANT USAGE ON SCHEMA commercial TO saas_commercial_owner, saas_commercial_runtime, saas_outbox_relay;
+GRANT CREATE ON SCHEMA commercial TO saas_commercial_owner;
 
 CREATE TABLE IF NOT EXISTS commercial.signing_keys (
   key_id text PRIMARY KEY,
