@@ -14,7 +14,7 @@ const { query, getBlob, agentsGet, runGateway, workspaceContext, runWithWorkspac
 
 vi.mock("@/lib/server/store", () => ({
   getServerStore: () => ({
-    driver: { name: "postgres", query, whenReady: vi.fn(async () => undefined), getBlob },
+    driver: { name: "postgres", query, transaction: async (work: (client: { query: typeof query }) => Promise<unknown>) => work({ query }), whenReady: vi.fn(async () => undefined), getBlob },
     api: { agents: { get: agentsGet } },
     readJsonBody,
     errorResponse: (error: unknown) => new Response(String(error), { status: 500 })
@@ -290,6 +290,24 @@ describe("SaaS assistant execution authorization and limits", () => {
       preferredProviderId: "tenant-provider-id",
       preferredModel: "tenant-model"
     });
+  });
+
+  it("uses a PostgreSQL transaction to hold assistant/source authorization locks through knowledge loading", async () => {
+    setup([assistant({ knowledge_source_ids: [sourceId] })]);
+    const sqlCalls: string[] = [];
+    query.mockImplementation(async (sql: string) => {
+      sqlCalls.push(sql);
+      if (sql.includes("FROM saas_assistants a INNER JOIN saas_assistant_versions")) return { rows: [assistant({ knowledge_source_ids: [sourceId] })] };
+      if (sql.includes("FROM saas_knowledge_sources")) return { rows: [source()] };
+      if (sql.includes("FROM saas_tenant_workspaces")) return { rows: [] };
+      if (sql.includes("FROM saas_knowledge_documents")) return { rows: [document()] };
+      throw new Error("Unexpected SQL: " + sql);
+    });
+    await aiReply(request());
+    expect(sqlCalls[0]).toContain("FOR SHARE OF a");
+    expect(sqlCalls.some(sql => sql.includes("FROM saas_knowledge_sources") && sql.endsWith("FOR SHARE"))).toBe(true);
+    expect(sqlCalls.some(sql => sql.includes("FROM saas_tenant_workspaces") && sql.includes("FOR SHARE OF tw"))).toBe(true);
+    expect(runGateway).toHaveBeenCalledTimes(1);
   });
 
   it("fails closed on legacy task rules with unenforced cost or quality controls", async () => {
