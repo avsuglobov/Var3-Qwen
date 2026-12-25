@@ -71,15 +71,16 @@ describe("SaaS Support block SLA policy read authorization", () => {
       new Request("https://example.test/api/saas/product-blocks/support"),
       { params: Promise.resolve({ block: "support" }) }
     );
-    return { response, body: await response.json() as Record<string, any> };
+    return { response, body: await response.json() as Record<string, unknown> };
   }
 
   it("returns no SLA policy configuration to a member while preserving SLA calculations for owned tickets", async () => {
     const { response, body } = await getAs("member");
     expect(response.status).toBe(200);
     expect(body.slaPolicies).toEqual([]);
-    expect(body.tickets).toHaveLength(1);
-    expect(body.tickets[0].sla).toMatchObject({
+    const tickets=body.tickets as Array<{sla:Record<string,unknown>}>;
+    expect(tickets).toHaveLength(1);
+    expect(tickets[0].sla).toMatchObject({
       policyVersion: 2,
       firstResponseDueAt: expect.any(String),
       resolutionDueAt: expect.any(String)
