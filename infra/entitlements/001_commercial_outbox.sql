@@ -302,6 +302,7 @@ ALTER FUNCTION commercial.ack_entitlement_event(uuid,uuid,uuid) OWNER TO saas_co
 ALTER FUNCTION commercial.fail_entitlement_event(uuid,uuid,text) OWNER TO saas_commercial_owner;
 ALTER FUNCTION commercial.quarantine_entitlement_event(uuid,uuid,text) OWNER TO saas_commercial_owner;
 
+REVOKE ALL ON ALL FUNCTIONS IN SCHEMA commercial FROM PUBLIC;
 REVOKE ALL ON commercial.outbox_events, commercial.outbox_delivery FROM saas_outbox_relay;
 GRANT EXECUTE ON FUNCTION commercial.transition_subscription(uuid,text,jsonb,text) TO saas_commercial_runtime;
 GRANT EXECUTE ON FUNCTION commercial.claim_entitlement_events(text,integer,integer) TO saas_outbox_relay;
