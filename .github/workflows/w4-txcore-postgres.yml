@@ -114,6 +114,22 @@ jobs:
           print('TC-W4-001 applied to disposable localhost cluster only')
           PY
 
+      - name: Apply TC-W4-002 AI operation identity bridge to disposable database only
+        env:
+          TXCORE_TEST_ADMIN_URL: postgresql://postgres:postgres@localhost:5432/aiws
+        run: |
+          python - <<'PY'
+          import os, psycopg
+          from pathlib import Path
+          dsn = os.environ['TXCORE_TEST_ADMIN_URL']
+          if not any(host in dsn for host in ('localhost', '127.0.0.1')):
+              raise SystemExit('refusing non-local database for TC-W4-002 extension')
+          sql = Path('infra/txcore/w4/TC-W4-002-ai-usage-operation-integrity.sql').read_text()
+          with psycopg.connect(dsn) as conn:
+              conn.execute(sql)
+          print('TC-W4-002 applied to disposable localhost cluster only')
+          PY
+
       - name: Execute Greenfield Tenant lifecycle integration against disposable PostgreSQL
         working-directory: web
         env:
