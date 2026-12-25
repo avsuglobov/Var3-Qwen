@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  accessUntilPeriodEnd, canAcceptCommercialDocument, canReadKnowledgeSource,
+  accessUntilPeriodEnd, canAcceptCommercialDocument, canReadKnowledgeSource, commercialReadProjection,
   canTransitionImport, canTransitionOnboarding, canTransitionPayment, canTransitionRefund,
   canTransitionTicket, canActivateDemoTenant, escalationRecipients, validateAssistantDefinition,
   validateImportPlan, validateLegalDocument, validateRefundRequest, validateSlaPolicy,
@@ -8,6 +8,11 @@ import {
 } from "@/lib/server/saas/product-blocks-contract";
 
 describe("product blocks 11–14 contracts", () => {
+  it("limits commercial financial records to Tenant Admin and scopes member acceptances to the actor", () => {
+    expect(commercialReadProjection("tenant_admin")).toEqual({includeFinancialRecords:true,acceptanceActorOnly:false});
+    expect(commercialReadProjection("member")).toEqual({includeFinancialRecords:false,acceptanceActorOnly:true});
+  });
+
   it("validates assistant model mode, task routing, limits and references", () => {
     const base = { id:"a1", name:"Sales", instruction:"Помогай команде продаж.", modelMode:"manual" as const, manualModel:{provider:"p",model:"m"},
       taskRules:[{task:"writing" as const, quality:"balanced" as const, maxCostMinor:0}],
