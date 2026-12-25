@@ -29,19 +29,20 @@ function requiredText(value: string, field: string): string {
 export async function registerGreenfieldTenant(input: {
   actorUserId: string;
   name: string;
-}): Promise<{ tenantId: string; generationEpoch: number; status: "pending" }> {
+}): Promise<{ tenantId: string; generationEpoch: number; status: "pending" | "active" | "suspended"; replayed: boolean }> {
   const actorUserId = requiredText(input.actorUserId, "actorUserId");
   const name = requiredText(input.name, "name");
   if (name.length > 100) throw new Error("Invalid Tenant name");
   const tenantId = randomUUID();
   const generationEpoch = 1;
+  let resolved: { tenantId: string; generationEpoch: number; status: "pending" | "active" | "suspended"; replayed: boolean } | null = null;
 
   await registrationStore().transaction(async (client) => {
     // Serialize first-Tenant registration for this account to prevent duplicate
     // pending Tenant/Admin pairs from concurrent requests.
     await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [actorUserId]);
     const existing = await client.query(
-      `SELECT tm.tenant_id
+`SELECT tm.tenant_id, t.status, t.generation_epoch
          FROM saas_tenant_memberships tm
          JOIN saas_tenants t ON t.id = tm.tenant_id
         WHERE tm.user_id = $1
@@ -52,7 +53,20 @@ export async function registerGreenfieldTenant(input: {
         FOR SHARE OF tm, t`,
       [actorUserId]
     );
-    if (existing.rows.length) throw new Error("Tenant Admin registration already exists for this account");
+    if (existing.rows.length) {
+      const row = existing.rows[0];
+      const status = String(row.status);
+      if (status !== "pending" && status !== "active" && status !== "suspended") {
+        throw new Error("Existing Tenant registration is not recoverable");
+      }
+      resolved = {
+        tenantId: String(row.tenant_id),
+        generationEpoch: Number(row.generation_epoch),
+        status,
+        replayed: true
+      };
+      return;
+    }
 
     await client.query(
       "INSERT INTO saas_tenants (id, name, status, generation_epoch) VALUES ($1, $2, 'pending', $3)",
@@ -72,5 +86,5 @@ export async function registerGreenfieldTenant(input: {
     );
   });
 
-  return { tenantId, generationEpoch, status: "pending" };
+  return resolved ?? { tenantId, generationEpoch, status: "pending", replayed: false };
 }
