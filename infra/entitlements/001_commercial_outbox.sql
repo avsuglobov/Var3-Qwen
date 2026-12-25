@@ -252,7 +252,7 @@ CREATE OR REPLACE FUNCTION commercial.issue_freshness_confirmation(
   watermark_sequence bigint,confirmation_id uuid,confirmed_at_text text,
   signing_key_id text,signature_hex text
 ) LANGUAGE plpgsql SECURITY DEFINER
-SET search_path=pg_catalog,commercial,public AS $
+SET search_path=pg_catalog,commercial,public AS $$
 DECLARE v_active uuid; v_seq bigint; v_watermark bigint; v_confirmation uuid;
   v_confirmed timestamptz := clock_timestamp(); v_key_id text; v_secret bytea; v_material text;
 BEGIN
