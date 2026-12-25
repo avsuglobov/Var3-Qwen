@@ -169,7 +169,11 @@ async function adminSession(page) {
     if (!response.ok) throw new Error("workspace discovery → " + response.status);
     return response.json();
   });
-  if (workspaceState.activeWorkspaceId === "default" && workspaceState.workspaces?.length) {
+  if (!workspaceState.activeWorkspaceId || workspaceState.activeWorkspaceId === "default") {
+    const candidateWorkspace = workspaceState.workspaces?.[0];
+    if (!candidateWorkspace?.id) {
+      throw new Error("browser workspace selection: no approved Tenant Workspace is available for this audit session");
+    }
     const switched = await page.evaluate(async (workspaceId) => {
       const response = await fetch("/api/workspaces/switch", {
         method: "POST",
@@ -177,7 +181,7 @@ async function adminSession(page) {
         body: JSON.stringify({ workspaceId })
       });
       return { ok: response.ok, status: response.status };
-    }, workspaceState.workspaces[0].id);
+    }, candidateWorkspace.id);
     if (!switched.ok) throw new Error("browser workspace switch → " + switched.status);
     await page.reload({ waitUntil: "networkidle" });
   }
