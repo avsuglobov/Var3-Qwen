@@ -44,6 +44,7 @@ const digest = createHash("sha256").update(digestBytes).digest("hex");
 function assistant(overrides: Record<string, unknown> = {}) {
   return {
     id: assistantId,
+    owner_user_id: "assistant-owner",
     display_name: "Tenant assistant",
     status: "active",
     system_instruction: "Answer safely",
@@ -273,6 +274,9 @@ describe("SaaS assistant execution authorization and limits", () => {
       tenantId: "tenant-1",
       tenantRole: "member"
     }));
+    const sourceDocumentQuery = query.mock.calls.find(([sql]) => String(sql).includes("FROM saas_knowledge_documents"));
+    expect(sourceDocumentQuery?.[0]).toContain("tw.mapping_state='approved'");
+    expect(sourceDocumentQuery?.[0]).toContain("d.status='indexed'");
     const messages = runGateway.mock.calls[0]?.[0] as Array<{ role: string; content: string }>;
     expect(messages[0]?.content).toContain("verified indexed text");
     expect(runGateway).toHaveBeenCalledTimes(1);
@@ -288,7 +292,7 @@ describe("SaaS assistant execution authorization and limits", () => {
     });
   });
 
-  it("preserves active Tenant-wide assistant use while configuration reads remain owner-scoped", async () => {
+  it("allows another Tenant member to execute a published Tenant-shared assistant without exposing owner configuration", async () => {
     await expect(aiReply(request())).resolves.toMatchObject({ text: "safe answer" });
     expect(runGateway).toHaveBeenCalledTimes(1);
     expect(query.mock.calls[0]?.[0]).toContain("WHERE a.tenant_id=$1 AND a.id=$2");
