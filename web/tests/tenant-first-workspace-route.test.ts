@@ -89,6 +89,13 @@ describe("POST /api/tenants/first-workspace", () => {
     expect(mocks.writeAuthBlock).toHaveBeenCalledTimes(1);
   });
 
+  it("returns the session guard denial without invoking provisioning", async () => {
+    mocks.guardSessionApi.mockResolvedValue(Response.json({ code: "unauthorized" }, { status: 401 }));
+    const response = await POST(request());
+    expect(response.status).toBe(401);
+    expect(mocks.provisionFirstTenantWorkspace).not.toHaveBeenCalled();
+  });
+
   it("does not provision without a verified session", async () => {
     mocks.sessionContextOf.mockReturnValue(null);
     const response = await POST(request());
