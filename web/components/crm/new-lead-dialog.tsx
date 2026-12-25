@@ -62,7 +62,7 @@ export function NewLeadDialog({
 
   const field = "h-9 w-full rounded-sm border border-input bg-card px-2.5 text-sm focus-visible:outline-2 focus-visible:outline-ring";
   return (
-    <Dialog open={open} onOpenChange={(next) => { if (!create.isPending) onOpenChange(next); }}>
+    <Dialog modal={true} open={open} onOpenChange={(next) => { if (!create.isPending) onOpenChange(next); }}>
       <DialogContent className="max-w-md">
         <DialogHeader title="Создать лид" description="Имя клиента, канал, воронка, агент и заметка нового лида" />
         <DialogBody>
