@@ -751,15 +751,29 @@ async function postBlock(block: string, input: Record<string, unknown>): Promise
     return Response.json(saved,{status:201});
   }
   if(block==="commercial" && input.action==="accept_commercial_terms") {
+    if(c.tenantRole!=="tenant_admin") throw new ApiError("forbidden","Only Tenant administrators may accept Tenant commercial terms");
     const termsVersionId=uuid(input.termsVersionId,"termsVersionId"), digest=str(input.acceptedSha256,"acceptedSha256",64).toLowerCase();
     if(!/^[a-f0-9]{64}$/.test(digest)) throw new ApiError("validation","Invalid SHA-256 digest");
     const terms=await d.query("SELECT id,terms_sha256,effective_at,published_at FROM saas_commercial_terms_versions WHERE id=$1",[termsVersionId]);
     const row=terms.rows[0];
     if(!row||!row.published_at||new Date(String(row.effective_at)).getTime()>Date.now()||String(row.terms_sha256)!==digest) throw new ApiError("validation","Commercial terms are not current/published or digest does not match");
     const id=randomUUID();
-    await d.query("INSERT INTO saas_tenant_commercial_terms_acceptances(id,tenant_id,terms_version_id,accepted_by,accepted_sha256,accepted_at) VALUES($1,$2,$3,$4,$5,now()) ON CONFLICT(tenant_id,terms_version_id) DO NOTHING",[id,c.tenantId,termsVersionId,c.userId,digest]);
-    const saved=await d.query("SELECT id,accepted_at,accepted_sha256 FROM saas_tenant_commercial_terms_acceptances WHERE tenant_id=$1 AND terms_version_id=$2",[c.tenantId,termsVersionId]);
-    return Response.json(saved.rows[0],{status:201});
+    const inserted=await d.query("INSERT INTO saas_tenant_commercial_terms_acceptances(id,tenant_id,terms_version_id,accepted_by,accepted_sha256,accepted_at) VALUES($1,$2,$3,$4,$5,now()) ON CONFLICT(tenant_id,terms_version_id) DO NOTHING RETURNING id,accepted_by,accepted_at,accepted_sha256",[id,c.tenantId,termsVersionId,c.userId,digest]);
+    if(inserted.rows[0]) {
+      return Response.json({
+        id:inserted.rows[0].id,
+        accepted_at:inserted.rows[0].accepted_at,
+        accepted_sha256:inserted.rows[0].accepted_sha256
+      },{status:201});
+    }
+    const existing=await d.query("SELECT id,accepted_by,accepted_at,accepted_sha256 FROM saas_tenant_commercial_terms_acceptances WHERE tenant_id=$1 AND terms_version_id=$2",[c.tenantId,termsVersionId]);
+    if(!existing.rows[0]) throw new ApiError("conflict","Commercial terms acceptance could not be confirmed; retry the request");
+    if(String(existing.rows[0].accepted_by)!==c.userId) throw new ApiError("conflict","These Tenant commercial terms have already been accepted by another administrator");
+    return Response.json({
+      id:existing.rows[0].id,
+      accepted_at:existing.rows[0].accepted_at,
+      accepted_sha256:existing.rows[0].accepted_sha256
+    },{status:200});
   }
   if(block==="commercial" && input.action==="create_payment_attempt") {
     if(c.tenantRole!=="tenant_admin") throw new ApiError("forbidden","Only Tenant administrators may register payment attempts");
