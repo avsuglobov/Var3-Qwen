@@ -157,7 +157,15 @@ async function main() {
       unexpected.map((v) => v.id + "×" + v.n).join(", "));
     await page.keyboard.press("Escape");
     await dialog.waitFor({ state: "hidden" });
-    const restored = await trigger.evaluate((el) => document.activeElement === el);
+    // Возврат фокуса на триггер — штатное поведение Radix, но асинхронное: FocusScope
+    // восстанавливает фокус в setTimeout после размонтирования содержимого. Мгновенный
+    // замер здесь гонится с этим таймером (run 51738078242 — «Создать документ»).
+    // Опрашиваем до попадания фокуса на триггер с ограниченным бюджетом; не вернулся — FAIL.
+    let restored = false;
+    for (let i = 0; i < 20 && !restored; i++) {
+      restored = await trigger.evaluate((el) => document.activeElement === el);
+      if (!restored) await page.waitForTimeout(50);
+    }
     check(`dialog «${title}»: Escape закрывает окно и возвращает фокус на триггер`, restored);
   };
 
@@ -179,7 +187,14 @@ async function main() {
   check("меню «Создать»: нет дополнительных axe-нарушений в overlay-контексте", createMenuUnexpected.length === 0,
     createMenuUnexpected.map((v) => v.id + "×" + v.n).join(", "));
   await page.keyboard.press("Escape");
-  const createMenuRestored = await createTrigger.evaluate((el) => document.activeElement === el);
+  // Фокус возвращается на триггер асинхронно (Radix FocusScope, setTimeout после
+  // размонтирования) — ждём закрытия меню и опрашиваем фокус с ограниченным бюджетом,
+  // а не снимаем мгновенное состояние (мгновенный замер проигрывал гонку, run 51738078242).
+  let createMenuRestored = false;
+  for (let i = 0; i < 20 && !createMenuRestored; i++) {
+    createMenuRestored = await createTrigger.evaluate((el) => document.activeElement === el);
+    if (!createMenuRestored) await page.waitForTimeout(50);
+  }
   check("меню «Создать»: Escape возвращает фокус на триггер", createMenuRestored);
 
   const profileTrigger = page.locator('[data-testid="nav-avatar-menu"]');
@@ -193,7 +208,12 @@ async function main() {
   check("личное меню: нет дополнительных axe-нарушений в overlay-контексте", profileMenuUnexpected.length === 0,
     profileMenuUnexpected.map((v) => v.id + "×" + v.n).join(", "));
   await page.keyboard.press("Escape");
-  const profileMenuRestored = await profileTrigger.evaluate((el) => document.activeElement === el);
+  // Аналогично меню «Создать»: асинхронный возврат фокуса — ждём детерминированно.
+  let profileMenuRestored = false;
+  for (let i = 0; i < 20 && !profileMenuRestored; i++) {
+    profileMenuRestored = await profileTrigger.evaluate((el) => document.activeElement === el);
+    if (!profileMenuRestored) await page.waitForTimeout(50);
+  }
   check("личное меню: Escape возвращает фокус на триггер", profileMenuRestored);
 
   // ---------- skip-link and keyboard access to horizontal regions
@@ -288,6 +308,12 @@ async function main() {
     kanbanSemantics.named && kanbanSemantics.focusable && kanbanSemantics.scrollable && kanbanSemantics.viewTargets44, JSON.stringify(kanbanSemantics));
 
   // ---------- message author distinction in the conversation stream
+  // Раздел «Диалоги» — десктопный лэйаут: на мобильном 390px тред скрыт за списком
+  // (pane=list — детали открываются тапом по строке), а панель контекста видна только с xl.
+  // Предыдущие шаги оставили viewport 390×844 — возвращаем десктопный, как везде
+  // в этом сценарии: авто-выбор первого диалога (как в dialogs.check: по умолчанию открыт
+  // первый чат cv-1) показывает тред с реальными сообщениями без изменения селекторов.
+  await page.setViewportSize({ width: 1440, height: 900 });
   await go("dialogs");
   const visibleChatMessages = page.locator('[data-testid="chat-thread"]:visible [data-testid="chat-msg"]:visible');
   await visibleChatMessages.first().waitFor({ state: "visible", timeout: 10000 });
