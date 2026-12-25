@@ -403,3 +403,11 @@ No UI contract changed in this checkpoint. No production/staging DDL, credential
 The extension has been wired into `.github/workflows/w4-txcore-postgres.yml` after TC-W4-001. The PG16/PG17 acceptance run for the current branch revision is pending; do not treat the implementation as accepted until both matrix jobs pass. The CHECK constraints are intentionally NOT VALID pending a separately approved historical-data review. FK bridges are validated. No production migration, runtime enablement, AI provider cutover, tariff conversion or live debit was performed.
 
 No API response or UI contract changed in this checkpoint.
+
+## CORE checkpoint — AI reservation period identity (2026-12-25)
+
+- Closed an idempotency gap in `reserveAiUsage()`: an existing `(tenant_id, operation_id)` reservation is now replayable only when its stored `period_key` exactly matches the incoming period, in addition to the existing user/category/estimate checks.
+- Added nullable `period_key` to `saas_ai_usage_reservations` using additive `ADD COLUMN IF NOT EXISTS`; new reservations persist it. Existing rows are not backfilled or rewritten.
+- Legacy rows with `period_key IS NULL` fail closed on replay with a reconciliation-required error. The runtime does not guess a period from `created_at`, nor create a replacement operation/reservation.
+- Regression coverage added for matching replay, changed-period replay rejection, and legacy NULL-period rejection in unit and live-PostgreSQL integration tests.
+- No API response shape, provider execution, token-to-credit conversion, tariff, live debit, staging/production DDL, or standard migration activation change. The schema addition runs only through the existing application PostgreSQL schema initializer in test/dev contexts; no production migration was executed.
