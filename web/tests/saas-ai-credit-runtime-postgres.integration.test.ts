@@ -102,8 +102,14 @@ describe.skipIf(!enabled)("W-4.12 AI credit runtime — live PostgreSQL", () => 
     expect(settled.consumedCredits).toBe(45);
     expect(settled.organizationBalance).toBe(55);
     await expect(settle({
-      tenantId, operationId, actualCredits: 45, idempotencyKey: "w412-settle-replay-" + randomUUID()
+      tenantId, operationId, actualCredits: 45, idempotencyKey: String((await pool.query(
+        "SELECT settlement_idempotency_key FROM saas_ai_usage_reservations WHERE tenant_id = $1 AND operation_id = $2",
+        [tenantId, operationId]
+      )).rows[0].settlement_idempotency_key)
     })).resolves.toMatchObject({ consumedCredits: 45, organizationBalance: 55 });
+    await expect(settle({
+      tenantId, operationId, actualCredits: 45, idempotencyKey: "w412-settle-replay-" + randomUUID()
+    })).rejects.toThrow("AI settlement idempotency conflict: key changed");
     await expect(settle({
       tenantId, operationId, actualCredits: 46, idempotencyKey: "w412-settle-conflict-" + randomUUID()
     })).rejects.toThrow("AI settlement idempotency conflict");
@@ -112,8 +118,35 @@ describe.skipIf(!enabled)("W-4.12 AI credit runtime — live PostgreSQL", () => 
     const otherOperation = String((await pool.query(
       "SELECT operation_id FROM saas_ai_usage_reservations WHERE id = $1", [otherReservation.reservationId]
     )).rows[0].operation_id);
-    await expect(release(tenantId, otherOperation)).resolves.toBe(true);
-    await expect(release(tenantId, otherOperation)).resolves.toBe(false);
+    const releaseRace = await Promise.allSettled([
+      release(tenantId, otherOperation),
+      settle({ tenantId, operationId: otherOperation, actualCredits: 2, idempotencyKey: "race-settle-" + randomUUID() })
+    ]);
+    const raceState = (await pool.query(
+      "SELECT status FROM saas_ai_usage_reservations WHERE tenant_id = $1 AND operation_id = $2",
+      [tenantId, otherOperation]
+    )).rows[0].status;
+    expect(["released", "settled"]).toContain(raceState);
+    if (raceState === "released") {
+      expect(releaseRace[0].status).toBe("fulfilled");
+      expect(releaseRace[0].status === "fulfilled" && releaseRace[0].value).toBe(true);
+      expect(releaseRace[1].status).toBe("rejected");
+    } else {
+      expect(releaseRace[1].status).toBe("fulfilled");
+      expect(releaseRace[0].status).toBe("fulfilled");
+      expect(releaseRace[0].status === "fulfilled" && releaseRace[0].value).toBe(false);
+    }
+
+    const zeroOperation = "zero-settlement-" + randomUUID();
+    await reserve({ tenantId, userId, category: "chat", operationId: zeroOperation, periodKey, estimatedCredits: null, reservationTtlSeconds: 300 });
+    await settle({ tenantId, operationId: zeroOperation, actualCredits: 0, idempotencyKey: "zero-key" });
+    await expect(settle({ tenantId, operationId: zeroOperation, actualCredits: 0, idempotencyKey: "zero-key-replay" }))
+      .rejects.toThrow("AI settlement idempotency conflict: key changed");
+    const zeroRow = (await pool.query(
+      "SELECT settlement_idempotency_key FROM saas_ai_usage_reservations WHERE tenant_id = $1 AND operation_id = $2",
+      [tenantId, zeroOperation]
+    )).rows[0];
+    expect(zeroRow.settlement_idempotency_key).toBe("zero-key");
 
     const expiredOperation = "expired-" + randomUUID();
     await reserve({
