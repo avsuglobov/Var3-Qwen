@@ -126,6 +126,11 @@ CREATE TABLE IF NOT EXISTS app.ai_entitlement_emergency_denials (
   event_digest text NOT NULL CHECK (event_digest ~ '^[0-9a-f]{64}$')
 );
 
+CREATE OR REPLACE FUNCTION app.fn_reject_entitlement_history_mutation()
+RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $
+BEGIN
+  RAISE EXCEPTION 'TC entitlement evidence is append-only' USING ERRCODE='55000';
+END $;
 -- All projection-owned rows are FORCE-RLS protected. Only the NOLOGIN function
 -- owner receives table DML; the LOGIN relay receives EXECUTE on narrow functions.
 DO $rls$
@@ -146,6 +151,20 @@ BEGIN
   END LOOP;
 END
 $rls$;
+
+DO $history$
+DECLARE t text;
+BEGIN
+  FOREACH t IN ARRAY ARRAY[
+    'ai_entitlement_event_receipts','ai_entitlement_quarantine',
+    'ai_entitlement_audit_events','ai_entitlement_outbox_events'
+  ] LOOP
+    EXECUTE format('DROP TRIGGER IF EXISTS entitlement_evidence_immutable ON app.%I',t);
+    EXECUTE format('CREATE TRIGGER entitlement_evidence_immutable BEFORE UPDATE OR DELETE ON app.%I FOR EACH ROW EXECUTE FUNCTION app.fn_reject_entitlement_history_mutation()',t);
+  END LOOP;
+END
+$history$;
+
 ALTER TABLE app.entitlement_source_keys ENABLE ROW LEVEL SECURITY;
 ALTER TABLE app.entitlement_source_keys FORCE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS entitlement_source_keys_owner ON app.entitlement_source_keys;
