@@ -15,6 +15,8 @@ describe.skipIf(!enabled)("W-4 Greenfield Tenant lifecycle — live PostgreSQL",
   let registerTenant: typeof import("@/lib/server/tenant-registration").registerGreenfieldTenant;
   let activateTenant: typeof import("@/lib/server/tenant-activation").activatePendingTenant;
   let provisionFirstWorkspace: typeof import("@/lib/server/tenant-first-workspace").provisionFirstTenantWorkspace;
+  let resolveTenantContext: typeof import("@/lib/server/tenant-context-store").resolveRuntimeTenantRequestContext;
+  let listTenantWorkspaces: typeof import("@/lib/server/tenant-context-store").listRuntimeTenantWorkspaces;
 
   beforeAll(async () => {
     pool = new Pool({ connectionString: adminUrl, max: 8 });
@@ -29,6 +31,8 @@ describe.skipIf(!enabled)("W-4 Greenfield Tenant lifecycle — live PostgreSQL",
     ({ registerGreenfieldTenant: registerTenant } = await import("@/lib/server/tenant-registration"));
     ({ activatePendingTenant: activateTenant } = await import("@/lib/server/tenant-activation"));
     ({ provisionFirstTenantWorkspace: provisionFirstWorkspace } = await import("@/lib/server/tenant-first-workspace"));
+    ({ resolveRuntimeTenantRequestContext: resolveTenantContext, listRuntimeTenantWorkspaces: listTenantWorkspaces } =
+      await import("@/lib/server/tenant-context-store"));
   });
 
   afterAll(async () => {
@@ -100,6 +104,16 @@ describe.skipIf(!enabled)("W-4 Greenfield Tenant lifecycle — live PostgreSQL",
     expect(created.workspaceId).toBeTruthy();
     expect(firstWorkspaceAttempts[1].workspaceId).toBe(created.workspaceId);
     expect(firstWorkspaceAttempts.map((item) => item.replayed).sort()).toEqual([false, true]);
+
+    const resolvedContext = await resolveTenantContext(tenantAdminId, created.workspaceId);
+    expect(resolvedContext).toMatchObject({
+      tenantId: registered.tenantId,
+      userId: tenantAdminId,
+      workspaceId: created.workspaceId,
+      tenantRole: "tenant_admin"
+    });
+    const discovered = await listTenantWorkspaces(tenantAdminId);
+    expect(discovered.map((workspace) => workspace.id)).toContain(created.workspaceId);
 
     const mapping = await pool.query(
       "SELECT mapping_state, approved_by FROM saas_tenant_workspaces WHERE workspace_id = $1 AND tenant_id = $2",
