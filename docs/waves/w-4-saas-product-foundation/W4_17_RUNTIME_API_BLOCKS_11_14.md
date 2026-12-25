@@ -134,3 +134,14 @@ The database enforces one legal acceptance per `(tenant_id, document_version_id)
 - No database schema, response key, or payment behavior changed.
 
 Route regression coverage verifies member denial before DB access, successful insert, same-signer replay and cross-signer conflict without disclosure.
+
+
+### Commercial terms acceptance write authorization boundary (2026-12-25)
+
+The database enforces one commercial-terms acceptance per `(tenant_id, terms_version_id)`, so this is a Tenant-level act rather than a per-member preference.
+
+- Only Tenant Admin may call `accept_commercial_terms`; a regular member receives 403 before terms lookup or database writes.
+- A successful insert returns only the public acceptance projection and never returns `accepted_by`.
+- On uniqueness conflict, the route compares the existing signer with the authenticated Tenant Admin. Same-actor retry is idempotent (200); a different administrator's acceptance produces 409 without disclosing its ID, timestamp or signer.
+- No schema or response-key change is made. The action remains within the existing POST Commercial endpoint.
+- Regression coverage is in `web/tests/saas-product-blocks-commercial-route.test.ts`.
