@@ -285,8 +285,8 @@ async function executeImportUnlocked(input: Record<string, unknown>, c: ReturnTy
     const found=await tx.query("SELECT id,status,target_workspace_id,row_count,mapping,source_digest FROM saas_import_jobs WHERE tenant_id=$1 AND id=$2 FOR UPDATE",[c.tenantId,jobId]);
     const row=found.rows[0];
     if(!row) throw new ApiError("not_found","Import job not found");
-    if(row.status==="completed") return {replayed:true as const};
     if(Number(row.row_count)!==records.length||String(row.source_digest)!==digest) throw new ApiError("conflict","Import row count or SHA-256 digest does not match the registered source");
+    if(row.status==="completed") return {replayed:true as const};
     let currentStatus=String(row.status);
     if(currentStatus==="running") {
       // The caller holds the job-scoped PostgreSQL session advisory lock.
