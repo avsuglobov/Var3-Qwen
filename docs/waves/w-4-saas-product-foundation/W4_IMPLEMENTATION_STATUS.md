@@ -72,7 +72,6 @@ The Product Owner selected Option C. The canonical versioned contract and templa
 - Offline validator and synthetic unit tests added. Workflow includes Python compile/unit-test step.
 - No real sanitized export has been accepted or validated. Real owner-approved mapping rows, W-3 identity/role approvals, shared-environment migration approval, runtime credentials and route canary remain outstanding.
 
-
 ## Current correction — canonical TC package v1 (2026-12-23)
 
 The earlier documentation above that described Option C as still undecided is superseded by the Product Owner's explicit selection of Option C. The earlier statement that the branch had no TC package validator tests is also superseded: a dedicated synthetic Python unittest suite and CI step have now been added.
@@ -86,7 +85,6 @@ Current state:
 - The A-format mapping document and root validator are marked legacy. New exports must use the v1 validator.
 - Synthetic tests have been authored and wired into the W-4 workflow. Execution result is not yet available from GitHub Actions for the latest branch HEAD; therefore no PASS claim is made.
 - No real sanitized export has been supplied or processed. No migration, staging/production access, runtime credential provisioning, route wiring, or cutover was performed.
-
 
 ## W-4.7 — Tenant Approval & Activation (2026-12-23)
 
@@ -108,7 +106,6 @@ Implemented on `saas/w4-product-foundation`:
 - The endpoint is not deployed; no staging/production migration or DDL was run.
 - Activation does not create a Workspace, publish a Free plan, create a subscription, enable billing/AI usage, or enable TAC/TM runtime.
 - PR #127 remains Draft and unmerged; `main` is unchanged.
-
 
 ## W-4.7 follow-up — Platform Operator test isolation and Post-Deploy grant (2026-12-23)
 
@@ -136,7 +133,6 @@ Implemented on `saas/w4-product-foundation`:
 
 - W-4 acceptance workflow now runs the Platform Operator in-memory fixture tests, activation service tests, TAC expiry unit tests, and CLI syntax validation before the PG16/PG17 database matrix.
 
-
 ## W-4.8 — Greenfield Tenant lifecycle PostgreSQL acceptance (2026-12-23)
 
 Added `web/tests/tenant-lifecycle-postgres.integration.test.ts` and wired it into the W-4 PG16/PG17 workflow. The test uses only the workflow's disposable PostgreSQL cluster and unique synthetic identifiers.
@@ -152,7 +148,6 @@ Coverage:
 The test is executed after the schema is applied to the ephemeral PostgreSQL service and before the existing TAC/TX acceptance suite. It is not a staging/production test. CI result for the new test is pending on the resulting HEAD.
 
 No API contract changed in W-4.8. No UI code, test flags, or UI mocks were added. No staging/production credentials, DDL, migrations, deployment, grant issuance, or cutover occurred.
-
 
 ## W-4.8 acceptance closure — verified on 2026-12-23
 
@@ -182,7 +177,6 @@ The same HEAD also passed W-3.1 PostgreSQL 16/17, W-0.1 migrations, Transactiona
 6. No staging/production route canary or deployment has been authorized.
 
 This acceptance closes the **W-4.8 implementation/test slice only**. It does not certify the complete W-4 Product Foundation as production-ready. PR #127 remains Draft and unmerged; `main` is unchanged.
-
 
 ## W-4.9 — Plan Catalog & Subscription Runtime (2026-12-23)
 
@@ -218,7 +212,6 @@ GitHub Actions evidence for this exact HEAD:
 
 **Next security/design gate before commercial API routes:** the current `OwnerApproval` service input carries approver identity, timestamp and reference as caller-supplied values. The database enforces completeness and distinct approver/publisher identities, but does not independently prove that the approval reference was issued through a controlled owner-approval process. This must be replaced with a durable, one-time, action- and terms-bound approval evidence record before exposing publication or subscription activation through HTTP routes.
 
-
 ## W-4.10 — Independent one-time commercial owner approval evidence
 
 - Added `saas_commercial_owner_approvals`, binding action, target and canonical commercial terms digest to owner/issuer identity evidence and expiry.
@@ -230,7 +223,6 @@ GitHub Actions evidence for this exact HEAD:
 - PG16/PG17 tests added for wrong-terms rejection and atomic one-time consumption. CI pending for the new HEAD.
 
 **Not enabled:** no API routes expose publication/activation; no plan catalog entries seeded; no prices/quotas inferred; no payment provider or live payment flow; no staging/production migrations, credentials, deployment or issuance of real owner approvals.
-
 
 <!-- CI rerun trigger for W-4.10 final code HEAD: 2026-12-23; no operational action authorized. -->
 
@@ -248,7 +240,6 @@ Runbook: [COMMERCIAL_OWNER_APPROVAL_POST_DEPLOY_RUNBOOK.md](./COMMERCIAL_OWNER_A
 
 **Scope remains restricted:** no owner approval record was issued against a real database; no plan values seeded/published; no payment provider, checkout, webhook, charge or refund enabled; no staging/production migration, credential, deployment or cutover. PR #127 remains Draft and unmerged.
 
- 
 ## W-4.11–W-4.14 — implementation block (2026-12-23)
 
 - Synced owner decisions 25–28 from `main` into this working branch before implementation; the approved source documents are now present alongside 06, 13 and 16.
@@ -258,7 +249,6 @@ Runbook: [COMMERCIAL_OWNER_APPROVAL_POST_DEPLOY_RUNBOOK.md](./COMMERCIAL_OWNER_A
 - W-4.14: added fail-closed route-integration gate. No SaaS business route was wired to TM because approved mappings, target rows, deployment TAC and environment migration authorization are still absent.
 - Tests added for quota arithmetic, AI credit rules, permission/scope evaluation, route gate, and PostgreSQL schema/immutability on disposable CI.
 - This block does not publish tariffs, seed commercial values, activate payments, issue AI credits, or authorize staging/production operations.
-
 
 ## Current verification refresh — 2026-12-25 (authoritative for HEAD)
 
@@ -295,3 +285,20 @@ The test retains its post-attempt persistence assertion. It no longer incorrectl
 - No staging/production DDL, credentials, deployment, enrollment/cutover, live payment, or critical OFQ-1 operation was performed.
 
 **Disposition:** the code and tests on this HEAD pass the applicable non-UI CI workflows listed above. This does not certify complete W-4 production readiness or authorize rollout. PR #127 remains Draft/open/unmerged; `main` is unchanged.
+
+## UI handoff — Commercial product-block GET authorization contract (2026-12-25)
+
+**Contract changed:** `GET /api/saas/product-blocks/commercial`.
+
+- Tenant Admin receives the full Tenant-scoped Commercial projection, including financial lifecycle records and Tenant-wide legal acceptance records.
+- A Tenant member receives published legal documents, effective commercial terms, and only that member's own legal acceptance records.
+- For Tenant members, financial response arrays remain present for backward-compatible response shape but are empty; financial records are not queried for that role.
+- The runtime role `tenant_billing` is not granted access by this change because its identity/role crosswalk is not yet established.
+- Mutation authorization is unchanged. No database schema, response key, payment-provider behavior, or UI source was changed.
+- Contract specification: `docs/waves/w-4-saas-product-foundation/W4_17_RUNTIME_API_BLOCKS_11_14.md`.
+
+**Required UI handoff notice:**
+
+> [ДЛЯ РОЛИ UI]: изменён контракт доступа GET /api/saas/product-blocks/commercial: финансовые поля доступны только Tenant Admin, участник получает опубликованные документы и собственные подтверждения; после слияния в main потребуется адаптация.
+
+This is a documentation handoff only. UI implementation remains outside CORE scope and should be handled after the branch is merged into `main`. PR #127 remains Draft and unmerged; no merge or readiness transition is authorized.
