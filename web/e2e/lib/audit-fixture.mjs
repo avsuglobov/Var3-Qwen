@@ -114,11 +114,17 @@ async function provisionAuditTenant(base, cookie) {
   if (!switched.ok) {
     throw new Error("a11y Workspace switch → " + switched.status + " " + (await switched.text()).slice(0, 160));
   }
+  // Workspace switching may rotate the session or issue a workspace-selection cookie.
+  const issued = typeof switched.headers.getSetCookie === "function"
+    ? switched.headers.getSetCookie()
+    : [switched.headers.get("set-cookie")].filter(Boolean);
+  return [cookie, ...issued].map((value) => value.split(";")[0]).filter(Boolean);
 }
 
 export async function provisionA11yTenant(base) {
   const cookie = await bootstrapAdmin(base);
-  await provisionAuditTenant(base, cookie);
+  const browserCookies = await provisionAuditTenant(base, cookie);
   const demo = await fetch(base + "/api/data/demo", { method: "POST", headers: { cookie } });
   if (!demo.ok) throw new Error("a11y demo seed → " + demo.status + " " + (await demo.text()).slice(0, 160));
+  return browserCookies;
 }
