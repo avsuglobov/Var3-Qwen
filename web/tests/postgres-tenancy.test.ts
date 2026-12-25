@@ -1143,6 +1143,150 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
   });
 
 
+  it("executes CRM import through the HTTP route: contention, snapshot crash recovery, and completed replay", async () => {
+    const suffix = randomUUID();
+    const tenantId = randomUUID();
+    const ws = await makeWs!("Runtime import route " + suffix, { userId: "runtime-import-" + suffix, role: "admin" });
+    const activeStore = (await import("@/lib/server/store")).getServerStore();
+    await (activeStore.driver as unknown as { whenReady(): Promise<void> }).whenReady();
+    const pg = activeStore.driver as unknown as {
+      query(sql: string, values?: unknown[]): Promise<{ rows: Record<string, unknown>[] }>;
+      connect(): Promise<{ query(sql: string, values?: unknown[]): Promise<{ rows: Record<string, unknown>[] }>; release(error?: Error | boolean): void }>;
+    };
+    const previousAuth = readAuthBlock();
+    const created = createUser(
+      { users: [], sessions: [], fails: [], apiKeys: [], audit: [] },
+      "runtimeimport" + suffix.slice(-8),
+      "Password12345",
+      "admin"
+    );
+    writeAuthBlock(created.auth);
+    const cookie = createSession(readAuthBlock()!, created.user.id, ws.id);
+    const { POST: productBlockPost } = await import("@/app/api/saas/product-blocks/[block]/route");
+    const request = (body: Record<string, unknown>) => productBlockPost(new Request("http://localhost/api/saas/product-blocks/onboarding", {
+      method: "POST",
+      headers: { cookie: "aiws_session=" + cookie, "content-type": "application/json" },
+      body: JSON.stringify(body)
+    }), { params: Promise.resolve({ block: "onboarding" }) });
+    const records = [{
+      name: "Runtime crash-window lead " + suffix,
+      channel: "site",
+      stageId: "new",
+      funnelId: "fn-sales",
+      agentId: "ag-sales"
+    }];
+    const digest = createHash("sha256").update(JSON.stringify(records)).digest("hex");
+    const triggerName = "runtime_import_fail_created_" + suffix.replace(/-/g, "").slice(0, 12);
+    const functionName = triggerName + "_fn";
+    let jobId: string | null = null;
+    let owner: Awaited<ReturnType<typeof pg.connect>> | null = null;
+    let ownerUnlocked = false;
+
+    try {
+      await pg.query("INSERT INTO saas_tenants(id,name,status) VALUES($1,$2,'active')", [tenantId, "Runtime import " + suffix]);
+      await pg.query(
+        "INSERT INTO saas_tenant_workspaces(workspace_id,tenant_id,mapping_state,approved_at,approved_by) VALUES($1,$2,'approved',now(),'integration-test')",
+        [ws.id, tenantId]
+      );
+      await pg.query(
+        "INSERT INTO saas_tenant_memberships(tenant_id,user_id,role,status) VALUES($1,$2,'tenant_admin','active')",
+        [tenantId, created.user.id]
+      );
+
+      const createdJob = await request({
+        action: "create_import",
+        sourceFormat: "json",
+        targetWorkspaceId: ws.id,
+        rows: records.length,
+        sourceDigest: digest,
+        mappings: [
+          { sourceField: "name", targetField: "name", required: true },
+          { sourceField: "channel", targetField: "channel", required: true },
+          { sourceField: "stageId", targetField: "stageId", required: true },
+          { sourceField: "funnelId", targetField: "funnelId", required: true },
+          { sourceField: "agentId", targetField: "agentId", required: true }
+        ]
+      });
+      expect(createdJob.status).toBe(201);
+      jobId = String((await createdJob.json() as { id: string }).id);
+
+      // Real HTTP handler must reject while another PostgreSQL session owns this job lock.
+      owner = await pg.connect();
+      const lockKey = "saas-import:" + tenantId + ":" + jobId;
+      const lockResult = await owner.query("SELECT pg_try_advisory_lock(hashtextextended($1, 0)) AS acquired", [lockKey]);
+      expect(lockResult.rows[0]?.acquired).toBe(true);
+      const contested = await request({ action: "execute_import", importJobId: jobId, records });
+      expect(contested.status).toBe(409);
+      const unlocked = await owner.query("SELECT pg_advisory_unlock(hashtextextended($1, 0)) AS unlocked", [lockKey]);
+      expect(unlocked.rows[0]?.unlocked).toBe(true);
+      ownerUnlocked = true;
+      owner.release();
+      owner = null;
+
+      // Inject a PostgreSQL failure only for the first processing -> created outcome.
+      // The CRM Lead and its snapshot are written before that outcome update.
+      await pg.query(`CREATE FUNCTION ${functionName}() RETURNS trigger LANGUAGE plpgsql AS $
+        BEGIN
+          IF OLD.status='processing' AND NEW.status='created' THEN
+            RAISE EXCEPTION 'injected import outcome failure';
+          END IF;
+          RETURN NEW;
+        END;
+      $`);
+      await pg.query(`CREATE TRIGGER ${triggerName} BEFORE UPDATE ON saas_import_job_rows
+        FOR EACH ROW EXECUTE FUNCTION ${functionName}()`);
+
+      const interrupted = await request({ action: "execute_import", importJobId: jobId, records });
+      expect(interrupted.status).not.toBe(200);
+      const failedRows = await pg.query(
+        "SELECT status FROM saas_import_job_rows WHERE tenant_id=$1 AND import_job_id=$2 ORDER BY row_number",
+        [tenantId, jobId]
+      );
+      expect(failedRows.rows).toMatchObject([{ status: "failed" }]);
+      const leadId = "imp-" + createHash("sha256").update(jobId + ":0").digest("hex").slice(0, 32);
+      const persistedLead = await runWs!(ws.id, () => api().leads.get(leadId));
+      expect(persistedLead).toMatchObject({ id: leadId, name: records[0].name });
+
+      await pg.query(`DROP TRIGGER IF EXISTS ${triggerName} ON saas_import_job_rows`);
+      await pg.query(`DROP FUNCTION IF EXISTS ${functionName}()`);
+
+      // A second real HTTP execution must reconcile the already-flushed Lead, not duplicate it.
+      const recovered = await request({ action: "execute_import", importJobId: jobId, records });
+      expect(recovered.status).toBe(200);
+      const recoveredBody = await recovered.json() as { status: string; rowOutcomeSummary?: { created: number } };
+      expect(recoveredBody.status).toBe("completed");
+      expect(recoveredBody.rowOutcomeSummary?.created).toBe(1);
+      const leadsAfterRecovery = await runWs!(ws.id, () => api().leads.list());
+      expect(leadsAfterRecovery.filter(lead => lead.id === leadId)).toHaveLength(1);
+
+      const replay = await request({ action: "execute_import", importJobId: jobId, records });
+      expect(replay.status).toBe(200);
+      expect(await replay.json()).toMatchObject({ replayed: true });
+
+      const changedRecords = [{ ...records[0], name: "Changed replay payload" }];
+      const changedReplay = await request({ action: "execute_import", importJobId: jobId, records: changedRecords });
+      expect(changedReplay.status).toBe(409);
+    } finally {
+      if (owner) {
+        if (!ownerUnlocked) owner.release(new Error("runtime import test aborted while owning advisory lock"));
+        else owner.release();
+      }
+      await pg.query(`DROP TRIGGER IF EXISTS ${triggerName} ON saas_import_job_rows`);
+      await pg.query(`DROP FUNCTION IF EXISTS ${functionName}()`);
+      if (jobId) {
+        await pg.query("DELETE FROM saas_import_job_rows WHERE tenant_id=$1 AND import_job_id=$2", [tenantId, jobId]);
+        await pg.query("DELETE FROM saas_import_jobs WHERE tenant_id=$1 AND id=$2", [tenantId, jobId]);
+      }
+      await pg.query("DELETE FROM saas_tenant_memberships WHERE tenant_id=$1 AND user_id=$2", [tenantId, created.user.id]);
+      await pg.query("DELETE FROM saas_tenant_workspaces WHERE tenant_id=$1 AND workspace_id=$2", [tenantId, ws.id]);
+      await pg.query("DELETE FROM saas_tenants WHERE id=$1", [tenantId]);
+      await flush();
+      await pg.query("DELETE FROM workspace_kv WHERE workspace_id=$1", [ws.id]);
+      await pg.query("DELETE FROM workspaces WHERE id=$1", [ws.id]);
+      if (previousAuth) writeAuthBlock(previousAuth);
+    }
+  });
+
   it("keeps the active import advisory lock owned when a concurrent executor is rejected", async () => {
     const activeStore = (await import("@/lib/server/store")).getServerStore();
     const pg = activeStore.driver as unknown as {
