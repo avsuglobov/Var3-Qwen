@@ -193,17 +193,22 @@ class EntitlementProjectionAcceptance(unittest.TestCase):
             with self.tc.transaction():
                 self.tc.execute("UPDATE app.ai_entitlement_projection SET subscription_status='active'")
 
-        confirmed = utc_text(datetime.now(timezone.utc))
-        confirmation_id = uuid.uuid4()
-        watermark_sequence = 1
-        material = "|".join(("freshness", str(self.source_tenant), str(self.subscription),
-                             str(sequence), str(watermark_sequence), str(confirmation_id), confirmed))
+        with self.source.transaction():
+            self.source.execute("SET LOCAL ROLE saas_commercial_runtime")
+            heartbeat = self.source.execute(
+                "SELECT * FROM commercial.issue_freshness_confirmation(%s,%s)",
+                (self.source_tenant,self.subscription),
+            ).fetchone()
         ok = self.tc.execute(
             """SELECT app.fn_confirm_entitlement_freshness(%s,%s,%s,%s,%s,%s,%s,%s)""",
-            (self.source_tenant, self.subscription, sequence, watermark_sequence,
-             confirmation_id, confirmed, SOURCE_KEY_ID, signature(SOURCE_KEY, material)),
+            heartbeat,
         ).fetchone()[0]
         self.assertTrue(ok)
+        replayed_heartbeat = self.tc.execute(
+            """SELECT app.fn_confirm_entitlement_freshness(%s,%s,%s,%s,%s,%s,%s,%s)""",
+            heartbeat,
+        ).fetchone()[0]
+        self.assertFalse(replayed_heartbeat)
         with psycopg.connect(self.tc_url) as admin:
             projection = admin.execute(
                 """SELECT subscription_status,source_aggregate_sequence,
