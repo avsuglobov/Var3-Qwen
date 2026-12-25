@@ -144,3 +144,16 @@ The detailed source-level findings, test evidence, risks and canonical-ledger de
 - `estimatedCredits: null` remains admitted by current code and reserves zero credits. Do not change this behavior until OAD-03 defines the approved policy (deny, conservative maximum, or a bounded unreserved operation class).
 
 **Current gate:** monetized AI provider integration remains blocked. No provider route, conversion policy, tariff, credit issuance workflow or shared-environment runtime was changed by this verification.
+
+
+## 12. W-4 credit runtime PostgreSQL acceptance — 2026-12-25
+
+The W-4 credit-lot runtime now has a dedicated real-PostgreSQL acceptance suite, executed in the disposable PG16/PG17 workflow.
+
+- Integration test: `web/tests/saas-ai-credit-runtime-postgres.integration.test.ts`, wired into `.github/workflows/w4-txcore-postgres.yml`.
+- It exercises idempotent lot issuance, concurrent reservations, active replay, settlement/replay, conflicting settlement, release/replay, expiry denial, immutable ledger constraints and exactly-once consume evidence.
+- The first execution found an invalid PostgreSQL row-lock clause on an aggregate query in `settleAiUsage()`. Commit `df26971c0e776ce77bb9104ecd3801a9a10992fb` removed `FOR UPDATE OF l`; Tenant-row locking in the transaction remains the per-Tenant serialization boundary for the credit writer paths.
+- Workflow `51739692142`: both PostgreSQL 16 and PostgreSQL 17 jobs passed, including the dedicated W-4.12 AI credit runtime acceptance step.
+- General CI `51739692189` and related migration, Transaction Core drift, W-2 provisioning/TAC and OFQ-1 contract workflows passed on the same head. UI audit was skipped by design.
+
+This closes the narrow real-PostgreSQL test gap for the covered W-4 credit-runtime invariants. It does not establish TC-native accounting, provider-path integration, subscription entitlement enforcement at each provider boundary, unknown-outcome reconciliation, or production readiness. The `estimatedCredits: null` behavior remains unchanged pending OAD-03. Monetized AI provider integration remains blocked until the owner-approved canonical accounting authority and remaining gates are satisfied. No tariff, conversion policy, provider route or shared-environment configuration was changed.
