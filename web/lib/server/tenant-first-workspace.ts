@@ -45,6 +45,7 @@ export async function provisionFirstTenantWorkspace(input: {
           AND tm.user_id = $1
           AND tm.role = 'tenant_admin'
           AND tm.status = 'active'
+          AND tm.scope_generation_epoch = t.generation_epoch
         WHERE t.status = 'active'
         ORDER BY t.id
         FOR UPDATE OF t, tm`,
