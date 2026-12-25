@@ -119,6 +119,11 @@ jobs:
         env:
           TXCORE_TEST_ADMIN_URL: postgresql://postgres:postgres@localhost:5432/aiws
         run: npx vitest run tests/saas-foundation-postgres.integration.test.ts --reporter=verbose
+      - name: Execute W-4.12 AI credit runtime acceptance against disposable PostgreSQL
+        working-directory: web
+        env:
+          TXCORE_TEST_ADMIN_URL: postgresql://postgres:postgres@localhost:5432/aiws
+        run: npx vitest run tests/saas-ai-credit-runtime-postgres.integration.test.ts --reporter=verbose
       - name: Execute W-4.9 plan catalog and subscription runtime acceptance
         working-directory: web
         env:
