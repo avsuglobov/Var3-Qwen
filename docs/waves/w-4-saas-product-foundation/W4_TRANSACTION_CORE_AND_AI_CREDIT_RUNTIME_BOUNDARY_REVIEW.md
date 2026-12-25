@@ -144,3 +144,14 @@ A source-level fail-closed correction was committed after this review:
 The fix deliberately does not re-arm an expired operation or infer whether a provider call happened. Late confirmed provider results can still be settled through the existing reservation; a new provider execution under the same expired operation identity is denied pending reconciliation.
 
 **Verification:** no GitHub Actions workflow run or commit status was returned for final code commit `081b509be215b915a4a0102550207e775c79763b` at the time of this update. The new source/test changes are therefore **CI PENDING / NOT VERIFIED**. The previously green onboarding and general CI results apply to their earlier code commit, not this reservation fix.
+
+
+## 10. CI status refresh
+
+GitHub Actions has now created runs for the reservation-fix code commit `081b509be215b915a4a0102550207e775c79763b`:
+
+- W-4 TC/TX PostgreSQL acceptance: run `51734762887` — PG16 and PG17 jobs queued.
+- General CI: run `51734762779` — both jobs queued.
+- Related migration, drift and W-2 security workflows were also created and were queued at the last poll.
+
+No PASS/FAIL conclusion is available yet. These runs target code commit `081b509`; the current PR head may advance with subsequent documentation-only commits. Do not treat the new reservation fix as accepted until the relevant test jobs and general CI finish successfully on that code commit.
