@@ -465,3 +465,16 @@
 - Обновлены: `README.md`, `00-project-status.md`, `04-ai-system.md`, `05-tenants-and-isolation.md`, `06-tariffs-and-billing.md`, `07-security.md`, `09-testing-and-quality.md`, `11-roadmap.md`, `12-known-risks-and-issues.md`, `13-decisions-register.md`, `14-audit-history.md`, `16-change-history.md`, `17-development-map.md`, `18-branches-register.md`, `19-pull-requests-register.md`, `20-commit-history-index.md`, `23-in-progress-and-unaccepted.md`, `24-roadmap-overlaps.md`.
 - Основания: branch/PR/commit API; PR #127; W-4 CI #51802685673; prior W-4 CI #51797582920/#51801747354; UI audit #51763294988; owner decision comment 2026-12-25T13:31:11Z.
 - Изменялись только аналитические материалы `docs/owner/`; код, тесты, workflows, app config, infra, branches и PR не менялись.
+
+## 2026-12-25 — полный GitHub inventory, W-4/UI recheck и исправление commit index
+
+**Срез доказательств:** main@[`201388c8d53b`](https://github.com/avsuglobov/Var3-Qwen/commit/201388c8d53bd9ba0e5a4826bf51112e8d43d46d), application-code snapshot [`5adcc7090e6a`](https://github.com/avsuglobov/Var3-Qwen/commit/5adcc7090e6a0f963cb397783fe535b463f42b52).
+
+- Проверены все 3 текущих branch refs, все 129 PR и полная main commit history: 1 474 SHA (pages 1–14 по 100, page 15 — 74, page 16 — 0).
+- Выявлена неполнота прежнего `20-commit-history-index.md`: в нём было 941 уникальное main SHA при metadata count 1 471. Добавлены 533 недостающие commit rows; полный индекс теперь содержит 1 474 main SHA. W-4 unique commits — 824; UI-frontend — 129.
+- Актуализированы `README.md`, `00-project-status.md`, `09-testing-and-quality.md`, `11-roadmap.md`, `12-known-risks-and-issues.md`, `14-audit-history.md`, `17-development-map.md`, `18-branches-register.md`, `19-pull-requests-register.md`, `20-commit-history-index.md`, `21-platform-essence.md`, `22-accepted-work.md`, `23-in-progress-and-unaccepted.md`, `24-roadmap-overlaps.md`.
+- Основные документационные коммиты: [`9cf0ebbe5f25`](https://github.com/avsuglobov/Var3-Qwen/commit/9cf0ebbe5f250aae53bca61eadc8d36382ae2cb1) — backfill main commit index; [`eb216fcb03b2`](https://github.com/avsuglobov/Var3-Qwen/commit/eb216fcb03b2d91c2900753bb4ece6f7260eca5c) — project status, testing, roadmap, risks, audit history и development map; [`f00d7965403d`](https://github.com/avsuglobov/Var3-Qwen/commit/f00d7965403d952b7f8374e6145130b6b87dc871) — branch/PR registers и тематические документы 21–24.
+- W-4 exact HEAD `a4c9abb`: outbox/projection PG16 и PG17 failed из-за `AmbiguousColumn aggregate_sequence`; W-4 TC/TX, W-0.1 migrations, provisioning и security checks прошли. UI audit #51763294988 PASS на `5050e45`, но Stage B/C acceptance остаётся неполной.
+- Установлено расхождение PR #127 additions/deletions: PR API +20 547/−81 против compare API +12 767/−66 при совпадающих 824 commits и 179 files; отмечено как требующее отдельной сверки.
+- Отмечена несогласованность документов внутри W-4 branch: implementation status и acceptance plan отстают от фактического кода и workflow evidence.
+- Никакие application code, tests, workflows, runtime configuration, infrastructure, branch refs или PR states не изменялись. Обновлялась только аналитическая документация `docs/owner/`.
