@@ -64,7 +64,7 @@ The `GET /api/saas/product-blocks/ai` response currently includes every Tenant-s
 
 Read projection:
 - Tenant Admin may read all assistant versions belonging to the Tenant.
-- A regular Tenant member may read versions only for assistants where `saas_assistants.owner_user_id` equals the authenticated actor. Assistant metadata and the existing knowledge-source visibility projection remain unchanged.
+- A regular Tenant member may read versions only for assistants where `saas_assistants.owner_user_id` equals the authenticated actor. Assistant metadata and knowledge-source metadata are governed by the follow-up member projection recorded in `AI assistant and knowledge-source metadata GET boundary` below.
 - The response key `assistantVersions` and row shape remain unchanged; non-owned version rows are omitted rather than returned with redacted configuration.
 - Existing mutation authorization remains unchanged (owner or Tenant Admin). This read rule does not grant version mutation or publication authority.
 - No `tenant_billing` inference, schema change, provider behavior or UI source change is included.
