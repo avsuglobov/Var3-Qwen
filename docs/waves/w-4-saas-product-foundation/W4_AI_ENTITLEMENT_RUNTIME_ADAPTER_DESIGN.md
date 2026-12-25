@@ -129,8 +129,18 @@ A follow-up review found additional W-4 runtime components that must be distingu
 - `commercial-runtime.ts` provides durable owner-approved plan publication, subscription activation and `evaluateTenantEntitlement()`. It is not wired into every AI provider path.
 - `ai-credit-runtime.ts` provides transactional reserve/settle over W-4's separate `saas_ai_credit_*` credit-lot tables through the legacy W-3 PostgreSQL store. It is not the TC `app.usage_reservations` / `app.ai_usage_ledger` implementation and does not use `executeCommand()` / TAC.
 - The inspected AI reply, Mail, Telegram and STT provider paths do not call the credit reserve/settle functions. They remain outside the durable reserve-before-provider boundary.
-- The credit runtime does not itself enforce the published subscription entitlement; credit balance and subscription eligibility remain separate authorities. Its unknown-estimate and expired-reservation replay behavior also require hardening and explicit policy.
+- The credit runtime does not itself enforce the published subscription entitlement; credit balance and subscription eligibility remain separate authorities. The expired-reservation replay defect has since been corrected and verified (see the Transaction Core / AI credit boundary review, section 11). The `estimatedCredits: null` behavior remains intentionally unchanged pending the signed OAD-03 policy decision.
 
 The detailed source-level findings, test evidence, risks and canonical-ledger decision are recorded in `W4_TRANSACTION_CORE_AND_AI_CREDIT_RUNTIME_BOUNDARY_REVIEW.md`.
 
 **Correction to interpretation:** a W-4 AI credit reserve/settle implementation exists; the blocker is not absence of all reservation code. The blocker is the lack of one canonical, owner-approved, TC-integrated and provider-wired metering authority. No provider route behavior or commercial policy was changed.
+
+
+## 11. Verification update — 2026-12-25
+
+- The expired-reservation replay fix and active-replay regression coverage passed W-4 PostgreSQL acceptance on PG16/PG17 (run `51735831954`) and general CI (run `51735831999`) for code/test commit `2142f4854c11029880a5e4e4fa1e00cc07f41698`.
+- The mock selector in `web/tests/saas-ai-credit-runtime.test.ts` was corrected to match the expiry-aware locked reservation lookup. This was a test-fixture mismatch, not a reason to weaken the runtime guard.
+- This verification does **not** close the separate real-PostgreSQL coverage gap for the W-4 credit-lot runtime. The current `saas-ai-credit-runtime.test.ts` remains a mocked-driver unit suite; TC PostgreSQL acceptance tests a different ledger/runtime.
+- `estimatedCredits: null` remains admitted by current code and reserves zero credits. Do not change this behavior until OAD-03 defines the approved policy (deny, conservative maximum, or a bounded unreserved operation class).
+
+**Current gate:** monetized AI provider integration remains blocked. No provider route, conversion policy, tariff, credit issuance workflow or shared-environment runtime was changed by this verification.
