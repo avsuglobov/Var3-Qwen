@@ -184,3 +184,20 @@ The route-level test uses a verified-session fixture; the PostgreSQL integration
 ### Legacy AI / SaaS entitlement boundary
 
 See `W4_LEGACY_AI_ENTITLEMENT_BOUNDARY_REVIEW.md`. The P2 review found that Tenant guards are not SaaS subscription entitlement checks. AI employee replies/document summaries use the legacy Workspace quota path; Mail and Telegram AI actions call providers directly and bypass that gateway; STT calls the provider directly and records raw usage only after execution. None of these facts imply automatic subscription creation or SaaS credit debit. The SaaS entitlement evaluator has no durable runtime adapter wired before all provider calls. OAD-03 and the owner-approved entitlement/transaction adapter remain blockers before monetized SaaS AI is enabled. No provider route behavior was changed in this remediation block.
+
+## Follow-up — authenticated HTTP lifecycle coverage (2026-12-25)
+
+Added `web/tests/tenant-lifecycle-postgres.integration.test.ts` coverage that invokes the actual HTTP handlers against the disposable PostgreSQL test database:
+
+1. Creates a synthetic existing account and authenticates through `POST /api/auth/login`.
+2. Registers the Tenant through `POST /api/tenants/register` using the issued session cookie.
+3. Before activation, asserts the Tenant API guard denies access and `POST /api/tenants/first-workspace` returns 403.
+4. Creates a synthetic independent Platform Operator grant in the disposable database, authenticates the operator, and invokes the real activation route.
+5. Invokes the real first-Workspace route, verifies it creates and selects the Workspace in the authenticated session.
+6. Invokes the real Workspace switch route and then the Tenant API guard; verifies the resulting server-side context contains the expected Tenant, user, Workspace and `tenant_admin` role.
+
+The test uses synthetic accounts and a disposable CI PostgreSQL database only. It does not invoke bootstrap because this scenario begins with an existing account, matching the account-to-Tenant onboarding path. Bootstrap remains separately covered by its existing auth/bootstrap tests and is not claimed as part of this single HTTP scenario.
+
+### CI status for this follow-up
+
+The new commit is `4b796703121c2c6b6ceba14cda2b22f05fb20d8c`. The W-4 PostgreSQL acceptance workflow has been created and its PG16/PG17 jobs are queued. This new HTTP test is **not yet accepted** until those jobs execute and pass. General CI status for this exact HEAD must also be checked before declaring the change green.
