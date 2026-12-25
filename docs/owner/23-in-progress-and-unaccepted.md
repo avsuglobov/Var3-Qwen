@@ -244,3 +244,38 @@ PR #122 (saas/product-foundation), #119 (UI integration), #120 (UI audit harness
 - UI audit #51603468604: full build и P1a success; сейчас выполняется P2; последующие фазы и keyboard/a11y E2E ещё pending.
 - W-4: PR #127 Draft; CI Vitest failure #51602458853 и W-0.1 PG16/PG17 migrations failure #51602458826 остаются. 24/27 check-runs success, 2 failure, 1 skipped; logs API 404.
 - Только owner-docs; код, тесты, workflow, инфраструктура, branches и PR не меняются.
+
+
+---
+
+## W-4 entitlement outbox/projection — актуальный статус 2026-12-25 14:55 UTC
+
+**Ветка:** `saas/w4-product-foundation`; **PR:** [#127](https://github.com/avsuglobov/Var3-Qwen/pull/127), Open · Draft · base `main`; **HEAD:** [`a4c9abbcbac3`](https://github.com/avsuglobov/Var3-Qwen/commit/a4c9abbcbac3b25bcd198031878b73340dbca3c7); **Compare:** 824 ahead / 298 behind main@fd9146fe; 179 files (+20 547 / −81). С прежнего HEAD `2bc2eb69dc62` добавлен 311 commits.
+
+### Что реализовано только в ветке
+- Source: `infra/entitlements/001_commercial_outbox.sql` — subscription transition, audit и immutable signed outbox в одной транзакции, delivery lease, monotonic freshness watermark, relay claim/ack/fail/quarantine.
+- TC: `infra/entitlements/002_tc_entitlement_projection.sql` — inbox/receipt, per-subscription checkpoint, entitlement projection, FORCE RLS, quarantine, audit/outbox и emergency deny-only.
+- Relay: `infra/entitlements/relay.py` — TC apply commit до source acknowledgement; at-least-once replay возвращает durable receipt.
+- Tests: `infra/entitlements/test_entitlement_projection.py` — synthetic UUID/key fixtures, две отдельные disposable DB, source rollback/atomicity, immutable journal, signature/replay/sequence/freshness/emergency deny/relay crash/privilege cases.
+
+Это disposable reference/acceptance slice, не production worker, не включённый runtime entitlement control и не AI provider/billing integration.
+
+### Текущие проверки
+- Исторический run [#51797582920](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51797582920) на SHA `19a1ff0`: PG16 и PG17 failed на syntax error near `OR` в `001_commercial_outbox.sql:307`; suite не стартовала, 0 tests. Это исправлено последующими commits.
+- На промежуточном SHA `1a5572f` run [#51801747354](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51801747354) повторно упал в PG16/PG17: семь тестов завершились ERROR из-за неоднозначного `aggregate_sequence` в `transition_subscription`.
+- На текущем HEAD [`a4c9abbcbac3`](https://github.com/avsuglobov/Var3-Qwen/commit/a4c9abbcbac3b25bcd198031878b73340dbca3c7) run [#51802685673](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51802685673) снова завершился failure: PG16 и PG17 — 7/7 тестов ERROR, `psycopg.errors.AmbiguousColumn: column reference "aggregate_sequence" is ambiguous`. SQL query `SELECT status,aggregate_sequence,... FROM commercial.subscriptions`; конфликт между PL/pgSQL variable и column. Commit `a4c9abb` квалифицировал generation column, но не снял неоднозначность aggregate_sequence.
+- В том же CI run quality tests/production build и security E2E завершились success; общий workflow failure вызван двумя outbox/projection jobs.
+- На current HEAD W-0.1 migrations [#51802685756](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51802685756), TC/TX acceptance [#51802685670](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51802685670), provisioning tool matrix [#51802685838](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51802685838), provisioning adapter matrix [#51802685685](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51802685685), security drift-check [#51802685808](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51802685808) — success. OFQ-1/TAC contract checks — success.
+
+### Блокеры и критерии принятия
+1. Исправить неоднозначность `aggregate_sequence` в source transition function.
+2. Успешная disposable acceptance на PG16 и PG17 на одном exact HEAD.
+3. Полный CI на exact HEAD без failures.
+4. Подтверждённые synthetic negative cases, replay/recovery и privilege/RLS assertions.
+5. Owner-approved commercial Tenant → TC Tenant mapping; до этого никакого реального Tenant context.
+6. OAD-05 service identity, emergency signer/transport и freshness operational procedure.
+7. Отдельный approved migration plan и explicit authorization до shared environment.
+8. Только после этих ворот — отдельный route integration design; никакого production cutover по факту наличия disposable SQL.
+
+### Несоответствие документов внутри W-4 branch
+На текущем W-4 tree `W4_IMPLEMENTATION_STATUS.md` всё ещё говорит, что тесты после последних commits не запускались, а `W4_TC_ENTITLEMENT_OUTBOX_ACCEPTANCE_PLAN.md` помечает работу как design-only. Эти записи устарели относительно добавленного кода и текущих workflow runs. Они не исправлялись в этом owner-doc update, поскольку область автоматического изменения ограничена `docs/owner/`; требуется отдельная синхронизация документации самой W-4 ветки.

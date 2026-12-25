@@ -366,3 +366,60 @@ flowchart TD
 - UI audit #51603468604: full build и P1a success; сейчас выполняется P2; последующие фазы и keyboard/a11y E2E ещё pending.
 - W-4: PR #127 Draft; CI Vitest failure #51602458853 и W-0.1 PG16/PG17 migrations failure #51602458826 остаются. 24/27 check-runs success, 2 failure, 1 skipped; logs API 404.
 - Только owner-docs; код, тесты, workflow, инфраструктура, branches и PR не меняются.
+
+
+---
+
+## Актуальные зависимости и наложения — 2026-12-25 14:55 UTC
+
+### Branch compare
+- W-4: `a4c9abb`, 824 ahead / 298 behind main@fd9146fe, 179 files (+20 547 / −81), PR #127 Draft.
+- UI: `c0e5abf`, 129 ahead / 9 behind main@fd9146fe, 58 files (+1 885 / −239), открытого PR нет.
+- Единственный общий changed path: `.github/workflows/ui-audit.yml`. Нужен совместный workflow review перед любым merge.
+- Текущих duplicate refs нет. Старые закрытые PR без source refs не являются кандидатами на автоматическое удаление.
+
+### Порядок ворот W-4
+1. Исправить PL/pgSQL ambiguity `aggregate_sequence` в `transition_subscription`.
+2. Повторить outbox/projection acceptance на PG16 и PG17 и полный CI на одном exact HEAD.
+3. Зафиксировать результаты synthetic source rollback, signed event, TC inbox/checkpoint/projection, replay, gap/conflict, freshness и emergency deny-only.
+4. Получить owner-approved commercial Tenant → TC Tenant mapping; OAD-05 service identity; signer/transport; operational monitoring.
+5. После этого — route-specific technical design и отдельное owner approval на применение migration в конкретной среде.
+6. Только затем можно обсуждать shadow/canary и runtime enablement. Draft PR не является production contract.
+
+### Порядок ворот UI
+1. Full UI audit #51763294988 — PASS на `5050e45`.
+2. Отдельный Workspace selection unit-test run — не подтверждён.
+3. Физическое mobile device review и VoiceOver/NVDA — не выполнены.
+4. Backend lifecycle contract для различения Tenant без Workspace и legacy/default session остаётся блокером Stage C.
+5. UI branch не имеет открытого PR; не считать audit PASS равным merge/owner/operational acceptance.
+
+### Mermaid — актуальные зависимости и overlap
+
+```mermaid
+flowchart TD
+  MAIN["main · fd9146fe<br/>code snapshot 5adcc709"]
+  W4["W-4 · a4c9abb<br/>824 ahead / 298 behind"]
+  P127["PR #127 · Draft"]
+  PG["Disposable outbox/projection PG16 + PG17<br/>CI #51802685673 · failed"]
+  FIX["Qualify aggregate_sequence<br/>then rerun both PG versions"]
+  MAP["Owner-approved commercial → TC Tenant map<br/>not available"]
+  OAD05["OAD-05 service identity<br/>open independently"]
+  ROUTE["Route integration / cutover<br/>blocked"]
+  UI["UI-frontend · c0e5abf"]
+  UIRUN["UI audit #51763294988 · PASS"]
+  UIUNIT["Workspace unit test + device + screen reader<br/>pending"]
+  CONTRACT["Backend Tenant-without-Workspace lifecycle contract<br/>open"]
+  SHARED["Shared workflow<br/>ui-audit.yml"]
+  MAIN --> W4 --> P127 --> PG --> FIX
+  FIX --> MAP --> ROUTE
+  OAD05 --> ROUTE
+  UI --> UIRUN --> UIUNIT --> CONTRACT
+  W4 -.-> SHARED
+  UI -.-> SHARED
+```
+
+### Решения владельца
+- Не принимать PR #127 и не выполнять merge до exact-HEAD PG16/PG17 acceptance, full CI, review и отдельного разрешения.
+- Не включать реальные Tenant mappings без утверждённой карты.
+- Не разрешать shared/staging/production DDL, route cutover, provider/payment activation по результатам disposable harness.
+- Архивирование/удаление веток — только после отдельного отчёта и explicit approval.

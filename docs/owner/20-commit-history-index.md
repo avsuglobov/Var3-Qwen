@@ -1,9 +1,9 @@
 ---
 type: github-commit-index
 project: Var3-Qwen
-snapshot_date: 2026-12-22
-snapshot_parent_sha: 1cb332246507862bf211b7aee2ac3af96dfcc19a
-commit_count: 934
+snapshot_date: 2026-12-25
+snapshot_parent_sha: fd91469733b6a53cb24716116ab9f4dcb056ff6a
+commit_count: 1471
 tags: [var3-qwen, github, commits]
 ---
 # Индекс коммитов main
@@ -2181,3 +2181,408 @@ Branch compare base main@f1b78d5: UI-frontend 93/5, W-4 513/294. This commit add
 - Main HEAD before this update: [64b4c9a1bace](https://github.com/avsuglobov/Var3-Qwen/commit/64b4c9a1bace31e784838973793bd8bfae08e39d). This commit is the parent of the next docs-only refresh.
 - Main history before the next refresh: 1 468 commits; after it: 1 469. Existing main, W-4 and UI unique commit rows remain unchanged.
 - Branch distance before the next refresh: UI 93/6, W-4 513/295; after it: UI 93/7, W-4 513/296.
+
+
+---
+
+## Новые branch-only commits после предыдущего среза — 2026-12-25 14:55 UTC
+
+### W-4: 311 commits после прежнего HEAD `2bc2eb69dc62d69cb8d3b2b5f196f6e1d4e30d53`
+
+Compare [`2bc2eb69dc62` → `a4c9abbcbac3`](https://github.com/avsuglobov/Var3-Qwen/compare/2bc2eb69dc62d69cb8d3b2b5f196f6e1d4e30d53...a4c9abbcbac3b25bcd198031878b73340dbca3c7) подтверждает 311 ahead / 0 behind. Все 311 commit records получены через GitHub commit pagination: pages 1–3 по 100 и первые 11 записей page 4 до прежнего HEAD. Автор всех записей в этом delta — Alexey Suglobov.
+
+Распределение commit message prefixes:
+- `docs(w4):` — 56
+- `test(saas):` — 26
+- `test(w4):` — 22
+- `fix(w4):` — 20
+- `docs(saas):` — 20
+- `fix(saas):` — 19
+- `test:` — 19
+- `docs(core):` — 18
+- `docs:` — 14
+- `feat(w4):` — 12
+- `test(txcore):` — 12
+- `security(w4):` — 8
+- `ci(w4):` — 8
+- `test(ai):` — 8
+- `test(core):` — 7
+- `fix(entitlements):` — 5
+- `fix(ai):` — 5
+- `refactor(w4):` — 4
+- `fix(core):` — 4
+- `ci(saas):` — 4
+- `fix(txcore):` — 4
+- `fix:` — 3
+- `fix(test):` — 2
+- `db(saas):` — 2
+- `feat(saas):` — 2
+- `feat(txcore):` — 2
+- `fix(ci):` — 1
+- `revert(saas):` — 1
+- `ci(txcore):` — 1
+- `test(tx):` — 1
+- `chore(w4):` — 1
+
+| Ветка | SHA | Дата UTC | Автор | Сообщение |
+|---|---|---|---|---|
+| W-4 | [a4c9abbcbac3](https://github.com/avsuglobov/Var3-Qwen/commit/a4c9abbcbac3b25bcd198031878b73340dbca3c7) | 2026-12-25T14:52:27Z | Alexey Suglobov | fix(entitlements): qualify subscription head generation column |
+| W-4 | [1a5572f74666](https://github.com/avsuglobov/Var3-Qwen/commit/1a5572f74666cae3d30a5e4643820c30c3c22e42) | 2026-12-25T14:44:45Z | Alexey Suglobov | fix(entitlements): repair source outbox validation and remove duplicate tail |
+| W-4 | [65358b0cb193](https://github.com/avsuglobov/Var3-Qwen/commit/65358b0cb193ce8a6ec4c41337482af220fa66e2) | 2026-12-25T14:44:15Z | Alexey Suglobov | fix(entitlements): restore complete immutable snapshot predicate |
+| W-4 | [6608c5ec5355](https://github.com/avsuglobov/Var3-Qwen/commit/6608c5ec5355b2bfc364bc9816547b22b76b4e52) | 2026-12-25T14:44:04Z | Alexey Suglobov | fix(entitlements): complete subscription snapshot validation |
+| W-4 | [9bfa2f0ea83b](https://github.com/avsuglobov/Var3-Qwen/commit/9bfa2f0ea83b0bd8292f48ecac8ebce343606eb8) | 2026-12-25T14:43:36Z | Alexey Suglobov | fix(entitlements): repair commercial outbox SQL validation block |
+| W-4 | [19a1ff0c772e](https://github.com/avsuglobov/Var3-Qwen/commit/19a1ff0c772e3f7faf2354c815cfc28b880bcb2f) | 2026-12-25T14:10:53Z | Alexey Suglobov | fix(w4): make repeated source function definitions idempotent |
+| W-4 | [22bd4848ddbb](https://github.com/avsuglobov/Var3-Qwen/commit/22bd4848ddbb912649b3e250c78e384a0d0fca86) | 2026-12-25T14:10:05Z | Alexey Suglobov | docs(w4): record disposable entitlement implementation gates |
+| W-4 | [9f3046939949](https://github.com/avsuglobov/Var3-Qwen/commit/9f30469399497928f58b1b54bfdf6d6f7825d389) | 2026-12-25T14:09:19Z | Alexey Suglobov | test(w4): assert source relay cannot read signing keys |
+| W-4 | [84411a02662c](https://github.com/avsuglobov/Var3-Qwen/commit/84411a02662c88ab7774313a02b98f019c9b2e81) | 2026-12-25T14:08:59Z | Alexey Suglobov | security(w4): fail closed on missing source entitlement payload fields |
+| W-4 | [ec1af25d5150](https://github.com/avsuglobov/Var3-Qwen/commit/ec1af25d5150a8e9e644c3c4405d57bb49c3c598) | 2026-12-25T14:08:57Z | Alexey Suglobov | refactor(w4): rebuild source outbox with strict payload validation |
+| W-4 | [55ace018c779](https://github.com/avsuglobov/Var3-Qwen/commit/55ace018c7792376318c793220228fcc1c31356f) | 2026-12-25T14:08:11Z | Alexey Suglobov | docs(w4): document disposable entitlement projection harness |
+| W-4 | [aedeedb672f5](https://github.com/avsuglobov/Var3-Qwen/commit/aedeedb672f5b32909e869ddc8ac0560babbe36f) | 2026-12-25T14:07:52Z | Alexey Suglobov | security(w4): bind TC replay to full source event identity |
+| W-4 | [0675e7b5f58a](https://github.com/avsuglobov/Var3-Qwen/commit/0675e7b5f58ab55dc4d3bd80bed7eba6effcb4ac) | 2026-12-25T14:07:49Z | Alexey Suglobov | refactor(w4): rebuild TC projection with strict replay identity check |
+| W-4 | [ffa56cd263ea](https://github.com/avsuglobov/Var3-Qwen/commit/ffa56cd263ea4e69136c55efc7520e9650c67109) | 2026-12-25T14:06:27Z | Alexey Suglobov | feat(w4): rebuild clean disposable TC entitlement projection SQL |
+| W-4 | [81b66fd665d1](https://github.com/avsuglobov/Var3-Qwen/commit/81b66fd665d1530e234ed1c64232dc7589d045c8) | 2026-12-25T14:06:25Z | Alexey Suglobov | refactor(w4): replace duplicated disposable TC SQL with clean canonical version |
+| W-4 | [622e780c0bfe](https://github.com/avsuglobov/Var3-Qwen/commit/622e780c0bfeb404a1ffd889d2bb5fd1663272d0) | 2026-12-25T14:05:31Z | Alexey Suglobov | feat(w4): rebuild clean disposable commercial outbox SQL |
+| W-4 | [067d382f9e41](https://github.com/avsuglobov/Var3-Qwen/commit/067d382f9e4117f7b52cab9be23270d5984dea3c) | 2026-12-25T14:05:29Z | Alexey Suglobov | refactor(w4): replace disposable source outbox SQL with clean canonical version |
+| W-4 | [784e19669883](https://github.com/avsuglobov/Var3-Qwen/commit/784e196698832712a9b7960b9f311eccdde5cdf5) | 2026-12-25T14:04:26Z | Alexey Suglobov | fix(w4): repair TC append-only trigger function delimiter |
+| W-4 | [426ac348544a](https://github.com/avsuglobov/Var3-Qwen/commit/426ac348544a6b2e71cc3c66b5577d62e4180cd2) | 2026-12-25T14:02:41Z | Alexey Suglobov | test(w4): assert atomic TC audit and outbox evidence |
+| W-4 | [4962c4646142](https://github.com/avsuglobov/Var3-Qwen/commit/4962c46461420c0a5c62865c8328f677ae7155b6) | 2026-12-25T14:02:33Z | Alexey Suglobov | security(w4): enforce append-only TC entitlement evidence |
+| W-4 | [460a9f97b317](https://github.com/avsuglobov/Var3-Qwen/commit/460a9f97b3172e4eb64c724fffe6df5f2ec8af2b) | 2026-12-25T14:02:23Z | Alexey Suglobov | feat(w4): atomically audit and publish TC entitlement projection changes |
+| W-4 | [de6e2355264f](https://github.com/avsuglobov/Var3-Qwen/commit/de6e2355264f3d75183c77841fe4fbe700521cab) | 2026-12-25T14:01:31Z | Alexey Suglobov | test(w4): cover source rollback and TC replay conflicts |
+| W-4 | [879ddd136e40](https://github.com/avsuglobov/Var3-Qwen/commit/879ddd136e40e0792c4cf3acdf97ba6b685008ec) | 2026-12-25T14:00:58Z | Alexey Suglobov | fix(w4): close source heartbeat function SQL delimiter |
+| W-4 | [a318cbddc548](https://github.com/avsuglobov/Var3-Qwen/commit/a318cbddc548e0bf16d75be0799accc35079b459) | 2026-12-25T14:00:45Z | Alexey Suglobov | test(w4): verify source-issued freshness and replay rejection |
+| W-4 | [a636050c28bd](https://github.com/avsuglobov/Var3-Qwen/commit/a636050c28bda07d966d4f9191af44227f44483f) | 2026-12-25T14:00:36Z | Alexey Suglobov | feat(w4): issue source-authenticated monotonic freshness watermarks |
+| W-4 | [ee23db9a75d5](https://github.com/avsuglobov/Var3-Qwen/commit/ee23db9a75d54b15d28718049845d61ac0f06c96) | 2026-12-25T14:00:21Z | Alexey Suglobov | test(w4): verify monotonic freshness watermark signatures |
+| W-4 | [4565ef2229fb](https://github.com/avsuglobov/Var3-Qwen/commit/4565ef2229fb7611c20851d6f6731abad7f6c06d) | 2026-12-25T14:00:15Z | Alexey Suglobov | feat(w4): pass monotonic freshness watermark through relay |
+| W-4 | [3d8c8bc6a5bb](https://github.com/avsuglobov/Var3-Qwen/commit/3d8c8bc6a5bb456c7ba975e5c2e053fe670967d1) | 2026-12-25T14:00:09Z | Alexey Suglobov | security(w4): enforce monotonic source freshness watermarks |
+| W-4 | [313cc11530e4](https://github.com/avsuglobov/Var3-Qwen/commit/313cc11530e4b81fb7624e1e1432dc701f333c95) | 2026-12-25T13:59:35Z | Alexey Suglobov | fix(w4): grant no-login function owner schema ownership prerequisite |
+| W-4 | [ffa9c3fd952e](https://github.com/avsuglobov/Var3-Qwen/commit/ffa9c3fd952e331b63067715d5e78db93c1362f9) | 2026-12-25T13:59:32Z | Alexey Suglobov | fix(w4): grant no-login function owner schema ownership prerequisite |
+| W-4 | [dfdd7f0f3fc4](https://github.com/avsuglobov/Var3-Qwen/commit/dfdd7f0f3fc4f68d1b6b49eb686cdd8ca942e754) | 2026-12-25T13:59:04Z | Alexey Suglobov | test(w4): exercise runtime grants without privileged test reads |
+| W-4 | [3f6bee666782](https://github.com/avsuglobov/Var3-Qwen/commit/3f6bee666782785367ad3e49a6ec749dff5f1b88) | 2026-12-25T13:58:34Z | Alexey Suglobov | ci(w4): keep entitlement matrix in shared PR workflow |
+| W-4 | [0798bf677a20](https://github.com/avsuglobov/Var3-Qwen/commit/0798bf677a20aa727e00b221d10462b81655a0b2) | 2026-12-25T13:58:27Z | Alexey Suglobov | ci(w4): run entitlement projection acceptance on PG16 and PG17 |
+| W-4 | [eb4f3b4c3a96](https://github.com/avsuglobov/Var3-Qwen/commit/eb4f3b4c3a965486b54786638cb67c328cc407fb) | 2026-12-25T13:58:14Z | Alexey Suglobov | security(w4): fence projection by subscription generation and lifecycle |
+| W-4 | [0ef7001658c5](https://github.com/avsuglobov/Var3-Qwen/commit/0ef7001658c5f4054e894b8e49b81cbc68fd632d) | 2026-12-25T13:58:07Z | Alexey Suglobov | security(w4): retain source approval evidence in TC projection |
+| W-4 | [69f8ca3fcf07](https://github.com/avsuglobov/Var3-Qwen/commit/69f8ca3fcf07acad1f07a848e20042f0e6d1c897) | 2026-12-25T13:57:53Z | Alexey Suglobov | fix(w4): repair SQL function dollar delimiters |
+| W-4 | [e159791a2511](https://github.com/avsuglobov/Var3-Qwen/commit/e159791a251181ce1b051b126e57f05311470fff) | 2026-12-25T13:57:40Z | Alexey Suglobov | fix(w4): repair SQL function dollar delimiters |
+| W-4 | [3fd2fd19934c](https://github.com/avsuglobov/Var3-Qwen/commit/3fd2fd19934cd7f333545aa37d3837ab703d77af) | 2026-12-25T13:57:38Z | Alexey Suglobov | fix(w4): repair SQL function dollar delimiters |
+| W-4 | [8b050dd2e535](https://github.com/avsuglobov/Var3-Qwen/commit/8b050dd2e5354e5b16cf1895c3d758eb45358706) | 2026-12-25T13:57:26Z | Alexey Suglobov | fix(w4): enforce source tenant foreign keys |
+| W-4 | [283ef7f69b54](https://github.com/avsuglobov/Var3-Qwen/commit/283ef7f69b541171ed5892ed1bbd0ffa32b8e3b9) | 2026-12-25T13:57:15Z | Alexey Suglobov | test(w4): bind synthetic payload to source subscription snapshot |
+| W-4 | [3a29377deea7](https://github.com/avsuglobov/Var3-Qwen/commit/3a29377deea78e54282c85cf86854398d0dddca9) | 2026-12-25T13:57:05Z | Alexey Suglobov | security(w4): bind source events to immutable approved subscription terms |
+| W-4 | [365f92b36305](https://github.com/avsuglobov/Var3-Qwen/commit/365f92b363053016947663f497127f49bffa7187) | 2026-12-25T13:56:12Z | Alexey Suglobov | fix(ci): correct GitHub Actions matrix expressions |
+| W-4 | [d4e3bc0a4edc](https://github.com/avsuglobov/Var3-Qwen/commit/d4e3bc0a4edcad48ad9ba2dc9af409aa268f5eaf) | 2026-12-25T13:56:05Z | Alexey Suglobov | ci(w4): add disposable entitlement acceptance on PG16 and PG17 |
+| W-4 | [9c949149a857](https://github.com/avsuglobov/Var3-Qwen/commit/9c949149a85742afe0b6a74133dcaa7aaf58c344) | 2026-12-25T13:55:50Z | Alexey Suglobov | security(w4): revoke public execute on commercial outbox functions |
+| W-4 | [ce4b3061da9e](https://github.com/avsuglobov/Var3-Qwen/commit/ce4b3061da9e09d09b07d0c9066e011c006c1076) | 2026-12-25T13:55:30Z | Alexey Suglobov | test(w4): isolate synthetic tenants per acceptance case |
+| W-4 | [453d161f55b7](https://github.com/avsuglobov/Var3-Qwen/commit/453d161f55b7ecb739e363f413e77f454548dff8) | 2026-12-25T13:55:02Z | Alexey Suglobov | test(w4): add disposable entitlement projection acceptance |
+| W-4 | [02676e0b2ee5](https://github.com/avsuglobov/Var3-Qwen/commit/02676e0b2ee5ba0ecf16714cd629a245f0696567) | 2026-12-25T13:54:15Z | Alexey Suglobov | feat(w4): add execute-only entitlement relay |
+| W-4 | [acb240f5ebd9](https://github.com/avsuglobov/Var3-Qwen/commit/acb240f5ebd92fad0f144ffc88ff10d82333efa9) | 2026-12-25T13:54:01Z | Alexey Suglobov | feat(w4): add durable outbox quarantine transition |
+| W-4 | [a7f4c6b5add5](https://github.com/avsuglobov/Var3-Qwen/commit/a7f4c6b5add5935279a8fbebe00f83c52d43c505) | 2026-12-25T13:53:50Z | Alexey Suglobov | fix(w4): grant entitlement function owner mapping lookup only |
+| W-4 | [d649a2042b8b](https://github.com/avsuglobov/Var3-Qwen/commit/d649a2042b8b4a5ef213ad088b17d5e6270ff5d1) | 2026-12-25T13:53:34Z | Alexey Suglobov | feat(w4): restrict relay to leased outbox functions |
+| W-4 | [8f54865e8121](https://github.com/avsuglobov/Var3-Qwen/commit/8f54865e8121847c810460ca0f8659f9cbcc9f97) | 2026-12-25T13:53:09Z | Alexey Suglobov | feat(w4): add disposable TC entitlement projection and security functions |
+| W-4 | [e29fb8a544b3](https://github.com/avsuglobov/Var3-Qwen/commit/e29fb8a544b30c01d1f3913a5ce250ce6e2766e6) | 2026-12-25T13:52:11Z | Alexey Suglobov | feat(w4): add disposable commercial entitlement outbox schema |
+| W-4 | [12c789ea4639](https://github.com/avsuglobov/Var3-Qwen/commit/12c789ea4639d3ad7e764150991908e4c81da853) | 2026-12-25T13:47:02Z | Alexey Suglobov | docs(w4): resolve entitlement projection security blockers |
+| W-4 | [b29a0725dd2c](https://github.com/avsuglobov/Var3-Qwen/commit/b29a0725dd2c3e0801c01b51788d56e39a7ea08a) | 2026-12-25T13:39:00Z | Alexey Suglobov | docs(w4): design physical schema for commercial outbox and TC projection |
+| W-4 | [0e2a69ed8e13](https://github.com/avsuglobov/Var3-Qwen/commit/0e2a69ed8e1351af44a8ae67d7d3780b9eea3c10) | 2026-12-25T13:31:52Z | Alexey Suglobov | docs(w4): define disposable PG acceptance for entitlement outbox |
+| W-4 | [2aa6a3f30c40](https://github.com/avsuglobov/Var3-Qwen/commit/2aa6a3f30c4035dd3f61d32f72eb86db48e9ec3e) | 2026-12-25T13:30:55Z | Alexey Suglobov | docs(w4): record accepted entitlement freshness and revocation bounds |
+| W-4 | [d73564dda364](https://github.com/avsuglobov/Var3-Qwen/commit/d73564dda364a9208ad812c4832fa975ab7e3090) | 2026-12-25T13:28:44Z | Alexey Suglobov | docs(w4): define TC AI entitlement projection contract |
+| W-4 | [19f9a6f885cc](https://github.com/avsuglobov/Var3-Qwen/commit/19f9a6f885ccd497da5da919155a7f492e1544c5) | 2026-12-25T13:24:32Z | Alexey Suglobov | test(core): accept TC-native AI reserve and settlement on disposable PostgreSQL |
+| W-4 | [1cf2226745bd](https://github.com/avsuglobov/Var3-Qwen/commit/1cf2226745bdc7934a9fee43399bebea48f13d9f) | 2026-12-25T13:23:54Z | Alexey Suglobov | docs(core): define TC-native AI accounting contract |
+| W-4 | [00416b697d86](https://github.com/avsuglobov/Var3-Qwen/commit/00416b697d86e1e2144b6087efbe1ba67451b15f) | 2026-12-25T13:15:44Z | Alexey Suglobov | test(ai): cover workspace mapping lock query in execution mocks |
+| W-4 | [1fdb9464edb9](https://github.com/avsuglobov/Var3-Qwen/commit/1fdb9464edb9576b409aded3544c1896dc794ec8) | 2026-12-25T13:12:08Z | Alexey Suglobov | fix(ai): narrow tenant execution context for strict typecheck |
+| W-4 | [caee92cc612d](https://github.com/avsuglobov/Var3-Qwen/commit/caee92cc612df9e7b2b44c4e3dc88bf08b13a238) | 2026-12-25T13:08:23Z | Alexey Suglobov | fix(ai): retain actor context guard before narrowing |
+| W-4 | [7afd2842fc41](https://github.com/avsuglobov/Var3-Qwen/commit/7afd2842fc4118d06c1a0982fe76e10f7f2671e0) | 2026-12-25T13:08:13Z | Alexey Suglobov | fix(ai): capture narrowed tenant actor context for transaction |
+| W-4 | [bd9f9bf79b58](https://github.com/avsuglobov/Var3-Qwen/commit/bd9f9bf79b58dd24456b9c913fa0105987df0c08) | 2026-12-25T13:05:24Z | Alexey Suglobov | fix(ai): preserve transaction result types in assistant execution |
+| W-4 | [9db9c720e676](https://github.com/avsuglobov/Var3-Qwen/commit/9db9c720e67627e49a3db904856c55ef70204af6) | 2026-12-25T12:30:35Z | Alexey Suglobov | fix(test): seed Tenant membership for AI lock fixture |
+| W-4 | [fe044575de10](https://github.com/avsuglobov/Var3-Qwen/commit/fe044575de10b74ab0ac938c8cbf445cebaa37b7) | 2026-12-25T12:30:13Z | Alexey Suglobov | docs(core): record fail-closed CRM assistant authorization |
+| W-4 | [57fdeca76bb9](https://github.com/avsuglobov/Var3-Qwen/commit/57fdeca76bb9c70b054e61e11300bf69c1f7618e) | 2026-12-25T12:30:10Z | Alexey Suglobov | docs(core): record fail-closed CRM assistant authorization |
+| W-4 | [1dc14d86675a](https://github.com/avsuglobov/Var3-Qwen/commit/1dc14d86675a4561a34971af37f3c63e8536fd97) | 2026-12-25T12:29:59Z | Alexey Suglobov | test(core): prevent CRM permission refs from authorizing execution |
+| W-4 | [134fbeedf72a](https://github.com/avsuglobov/Var3-Qwen/commit/134fbeedf72ac04ffa45a9e464a303d7a611364b) | 2026-12-25T12:29:56Z | Alexey Suglobov | fix(core): fail closed on non-executable assistant CRM permission refs |
+| W-4 | [560c47263ec9](https://github.com/avsuglobov/Var3-Qwen/commit/560c47263ec98f5bc09452e97b334b58e86875ad) | 2026-12-25T12:29:04Z | Alexey Suglobov | docs(core): record AI assistant authorization race protection |
+| W-4 | [f59c0fc4e4c3](https://github.com/avsuglobov/Var3-Qwen/commit/f59c0fc4e4c394beb29331272f2efc013bb325fa) | 2026-12-25T12:29:02Z | Alexey Suglobov | docs(core): record AI assistant authorization race protection |
+| W-4 | [c17eaf546d97](https://github.com/avsuglobov/Var3-Qwen/commit/c17eaf546d977cae561ae12d7a2c3a5faecc89d2) | 2026-12-25T12:28:44Z | Alexey Suglobov | test(core): cover concurrent AI knowledge source revocation |
+| W-4 | [5515428b00bf](https://github.com/avsuglobov/Var3-Qwen/commit/5515428b00bfac1ffacbd5750a16550cab7cbd28) | 2026-12-25T12:28:20Z | Alexey Suglobov | test(core): verify transactional assistant authorization locks |
+| W-4 | [6c903ad6f771](https://github.com/avsuglobov/Var3-Qwen/commit/6c903ad6f771e2f0b07ee9bc67dc51f6349ec262) | 2026-12-25T12:28:06Z | Alexey Suglobov | fix(core): serialize assistant source authorization with PostgreSQL locks |
+| W-4 | [38754dfd87c7](https://github.com/avsuglobov/Var3-Qwen/commit/38754dfd87c71d4ff5f6c80f0253c8da896c95b1) | 2026-12-25T12:19:33Z | Alexey Suglobov | fix(test): correct PostgreSQL AI fixture line endings |
+| W-4 | [03b06ea43cc2](https://github.com/avsuglobov/Var3-Qwen/commit/03b06ea43cc221c7e6bc1259d0436e97247544af) | 2026-12-25T12:18:49Z | Alexey Suglobov | docs(core): record AI assistant isolation and control enforcement |
+| W-4 | [d24ed77297ad](https://github.com/avsuglobov/Var3-Qwen/commit/d24ed77297ad94ec035a14134c6fd36688473f2e) | 2026-12-25T12:18:47Z | Alexey Suglobov | docs(core): record AI assistant isolation and control enforcement |
+| W-4 | [6c5930d5fe29](https://github.com/avsuglobov/Var3-Qwen/commit/6c5930d5fe291544eec414e69691a7c4287c0d8c) | 2026-12-25T12:18:30Z | Alexey Suglobov | test(core): cover fail-closed assistant task controls |
+| W-4 | [d66c08037711](https://github.com/avsuglobov/Var3-Qwen/commit/d66c08037711a7136e32d93853acf1cc63aabda9) | 2026-12-25T12:18:27Z | Alexey Suglobov | fix(core): fail closed on unenforced assistant execution controls |
+| W-4 | [3a1c80b589b0](https://github.com/avsuglobov/Var3-Qwen/commit/3a1c80b589b074a3827b04e4a25dc25b6c834877) | 2026-12-25T12:18:12Z | Alexey Suglobov | test(core): define enforced assistant configuration contract |
+| W-4 | [2db10ee5e1c2](https://github.com/avsuglobov/Var3-Qwen/commit/2db10ee5e1c2493859fb022e59f10cf49841f4c7) | 2026-12-25T12:18:09Z | Alexey Suglobov | fix(core): whitelist enforced assistant limits and task rules |
+| W-4 | [7eef1cda1024](https://github.com/avsuglobov/Var3-Qwen/commit/7eef1cda1024cc010bf31cd4f638965a366f2376) | 2026-12-25T12:17:37Z | Alexey Suglobov | test(core): add PostgreSQL AI assistant tenant isolation coverage |
+| W-4 | [e450dea577e9](https://github.com/avsuglobov/Var3-Qwen/commit/e450dea577e918227ce0db4deb0ac5ddcd4cdfa9) | 2026-12-25T11:50:16Z | Alexey Suglobov | docs(core): summarize AI assistant execution security tests |
+| W-4 | [51748b722125](https://github.com/avsuglobov/Var3-Qwen/commit/51748b7221255866dbf48c9648ad521db97eddd1) | 2026-12-25T11:50:13Z | Alexey Suglobov | docs(core): record AI assistant execution security coverage |
+| W-4 | [89d42a2d64d2](https://github.com/avsuglobov/Var3-Qwen/commit/89d42a2d64d2a8f0c8311809d1db6df4ffa5efe6) | 2026-12-25T11:49:43Z | Alexey Suglobov | test(ai): clarify Tenant-shared assistant execution assertion |
+| W-4 | [863833a73b28](https://github.com/avsuglobov/Var3-Qwen/commit/863833a73b28160ece590a60d07513bb1e39ebf4) | 2026-12-25T11:49:38Z | Alexey Suglobov | test(ai): assert approved mapping and shared assistant execution policy |
+| W-4 | [9b54bd706d8a](https://github.com/avsuglobov/Var3-Qwen/commit/9b54bd706d8a69fbf829d92dde39d43f9d6b8128) | 2026-12-25T11:49:08Z | Alexey Suglobov | test(ai): type assistant execution fixtures against request contract |
+| W-4 | [1f5a01d99683](https://github.com/avsuglobov/Var3-Qwen/commit/1f5a01d9968300417dce9907bd4c5952afbbffdc) | 2026-12-25T11:48:44Z | Alexey Suglobov | test(ai): cover source tenant isolation and verified knowledge execution |
+| W-4 | [a473b921e91f](https://github.com/avsuglobov/Var3-Qwen/commit/a473b921e91f6c14a0efcf54a4ef67c5b4a96506) | 2026-12-25T11:48:24Z | Alexey Suglobov | test(ai): assert POST authentication precedes parsing and execution |
+| W-4 | [3b4d4abd52da](https://github.com/avsuglobov/Var3-Qwen/commit/3b4d4abd52dafd1e92d993881876191806d7ab75) | 2026-12-25T11:48:09Z | Alexey Suglobov | test(ai): cover SaaS assistant execution security boundaries |
+| W-4 | [7d9e364dcb23](https://github.com/avsuglobov/Var3-Qwen/commit/7d9e364dcb23369f58146febc93d06f5914f0732) | 2026-12-25T11:39:57Z | Alexey Suglobov | docs(core): summarize AI assistant identity hardening |
+| W-4 | [0c21f6772e5c](https://github.com/avsuglobov/Var3-Qwen/commit/0c21f6772e5cc17052119ba8b9d7a69a4878019c) | 2026-12-25T11:39:55Z | Alexey Suglobov | docs(core): record AI assistant execution identity boundary |
+| W-4 | [67ef3d3a8fb6](https://github.com/avsuglobov/Var3-Qwen/commit/67ef3d3a8fb6bdc4ec8121fd02f6a17fa012536d) | 2026-12-25T11:39:40Z | Alexey Suglobov | test(ai): cover SaaS assistant identity namespace |
+| W-4 | [3cfe1d7b4b38](https://github.com/avsuglobov/Var3-Qwen/commit/3cfe1d7b4b386f103c52e5f72e147d8023a8ba4a) | 2026-12-25T11:39:29Z | Alexey Suglobov | fix(ai): prevent cross-tenant SaaS assistant legacy fallback |
+| W-4 | [4938a142a7de](https://github.com/avsuglobov/Var3-Qwen/commit/4938a142a7de99a2df5f3413dcc8142beea9085c) | 2026-12-25T11:26:55Z | Alexey Suglobov | docs(saas): summarize AI provider monetization gate |
+| W-4 | [ec1d45392f49](https://github.com/avsuglobov/Var3-Qwen/commit/ec1d45392f49ed38959af05ac09474d508a1223e) | 2026-12-25T11:26:53Z | Alexey Suglobov | docs(saas): record AI provider monetization boundary audit |
+| W-4 | [879c83f71d1a](https://github.com/avsuglobov/Var3-Qwen/commit/879c83f71d1a2ef53007fc0491bfb79537c2e7b1) | 2026-12-25T11:22:01Z | Alexey Suglobov | test(saas): apply W4-004 after PostgreSQL bootstrap |
+| W-4 | [aff26380e7a5](https://github.com/avsuglobov/Var3-Qwen/commit/aff26380e7a5a61cd4fb32d42cecfef9a15216e2) | 2026-12-25T11:21:59Z | Alexey Suglobov | test(saas): fix AI credit unit reservation helper |
+| W-4 | [0c4029b12c89](https://github.com/avsuglobov/Var3-Qwen/commit/0c4029b12c89d3805c3b0c79aa50c40ef7e60a0c) | 2026-12-25T11:01:26Z | Alexey Suglobov | docs(saas): note settlement database guard |
+| W-4 | [ee8127e16a27](https://github.com/avsuglobov/Var3-Qwen/commit/ee8127e16a27a079a39f10d91badfeaa1ca79557) | 2026-12-25T11:01:24Z | Alexey Suglobov | docs(saas): record database settlement identity guard |
+| W-4 | [f87e259a2638](https://github.com/avsuglobov/Var3-Qwen/commit/f87e259a2638d76c8e75120a2bcb924a99269d3f) | 2026-12-25T11:01:16Z | Alexey Suglobov | test(saas): enforce database settlement identity guard |
+| W-4 | [405e51c162f7](https://github.com/avsuglobov/Var3-Qwen/commit/405e51c162f71684608784ef27ec0c60abb6a1db) | 2026-12-25T11:01:13Z | Alexey Suglobov | db(saas): enforce identity on new AI settlements |
+| W-4 | [76b0e15735ca](https://github.com/avsuglobov/Var3-Qwen/commit/76b0e15735caa4d60f4cb4407a06da342ce85dad) | 2026-12-25T11:00:43Z | Alexey Suglobov | docs(saas): track W4-004 settlement identity gate |
+| W-4 | [c56927e2683b](https://github.com/avsuglobov/Var3-Qwen/commit/c56927e2683b59ec841cd423ac948f661c37ffcd) | 2026-12-25T11:00:41Z | Alexey Suglobov | docs(saas): record AI settlement and release safeguards |
+| W-4 | [3d7d17733bc6](https://github.com/avsuglobov/Var3-Qwen/commit/3d7d17733bc6c779974621f7c440aef66e8258ad) | 2026-12-25T11:00:38Z | Alexey Suglobov | ci(saas): trigger W4 acceptance for settlement extension |
+| W-4 | [bcb86dce82d7](https://github.com/avsuglobov/Var3-Qwen/commit/bcb86dce82d729912acec90c3b7e0fd1f0a12a7f) | 2026-12-25T11:00:24Z | Alexey Suglobov | test(saas): cover release state transition |
+| W-4 | [81b851f69e2e](https://github.com/avsuglobov/Var3-Qwen/commit/81b851f69e2e43cdb9da026861711c393a108583) | 2026-12-25T11:00:22Z | Alexey Suglobov | test(saas): fail closed on legacy settlement identity |
+| W-4 | [2cffc77a80ae](https://github.com/avsuglobov/Var3-Qwen/commit/2cffc77a80ae6a710effcd7a7e4ccb1d6e4513b3) | 2026-12-25T11:00:03Z | Alexey Suglobov | ci(saas): apply W4-004 in disposable postgres acceptance |
+| W-4 | [a670c1d5244e](https://github.com/avsuglobov/Var3-Qwen/commit/a670c1d5244edff96d45672208f599de45af76fe) | 2026-12-25T10:59:54Z | Alexey Suglobov | test(saas): cover settlement and release concurrency |
+| W-4 | [afcaf25b3caa](https://github.com/avsuglobov/Var3-Qwen/commit/afcaf25b3caa4caa9d557f3c129f0c62b6c37d1f) | 2026-12-25T10:59:52Z | Alexey Suglobov | test(saas): cover settlement identity and zero replay |
+| W-4 | [4bd3850ffef3](https://github.com/avsuglobov/Var3-Qwen/commit/4bd3850ffef36131a178784ef4974114164bac31) | 2026-12-25T10:59:50Z | Alexey Suglobov | fix(saas): bind AI settlement replay identity |
+| W-4 | [3e66bc064459](https://github.com/avsuglobov/Var3-Qwen/commit/3e66bc0644596e9131206c98b2f33f4c39572c57) | 2026-12-25T10:59:48Z | Alexey Suglobov | db(saas): add AI settlement identity extension |
+| W-4 | [8f2885e19af6](https://github.com/avsuglobov/Var3-Qwen/commit/8f2885e19af6dbda92f636d11463bd0825e66f52) | 2026-12-25T10:53:54Z | Alexey Suglobov | docs(saas): track AI settlement replay identity gate |
+| W-4 | [3aae4156c9a3](https://github.com/avsuglobov/Var3-Qwen/commit/3aae4156c9a3dbf27cb63d9201eba1351a9f54ba) | 2026-12-25T10:53:47Z | Alexey Suglobov | docs(saas): record AI settlement replay identity gap |
+| W-4 | [4c8ad088e5a1](https://github.com/avsuglobov/Var3-Qwen/commit/4c8ad088e5a11ed33c576c2e9063ad08344ff48b) | 2026-12-25T10:43:28Z | Alexey Suglobov | docs(saas): clarify isolated AI period schema extension |
+| W-4 | [0d88e32b3caf](https://github.com/avsuglobov/Var3-Qwen/commit/0d88e32b3caf4f0af5eecac9b9114449610e2f9e) | 2026-12-25T10:43:26Z | Alexey Suglobov | docs(saas): clarify isolated AI period schema extension |
+| W-4 | [a480375b13e0](https://github.com/avsuglobov/Var3-Qwen/commit/a480375b13e064f24a94e19738c646ad333c75a1) | 2026-12-25T10:43:19Z | Alexey Suglobov | ci(saas): apply W-4-003 only to ephemeral PostgreSQL |
+| W-4 | [8a7ba3cab91d](https://github.com/avsuglobov/Var3-Qwen/commit/8a7ba3cab91d78f382e023e8652c844a1a3fbe40) | 2026-12-25T10:43:12Z | Alexey Suglobov | feat(saas): add isolated AI reservation period extension |
+| W-4 | [e70ad2ae2c0e](https://github.com/avsuglobov/Var3-Qwen/commit/e70ad2ae2c0e5462085130428da9b44a4a15c6bc) | 2026-12-25T10:43:08Z | Alexey Suglobov | revert(saas): keep AI period extension out of startup migrations |
+| W-4 | [6a38ae60cd19](https://github.com/avsuglobov/Var3-Qwen/commit/6a38ae60cd19eb227b56c5ce31b914e37f231ad0) | 2026-12-25T10:42:44Z | Alexey Suglobov | docs(saas): record AI reservation period integrity checkpoint |
+| W-4 | [24b57d18ce0a](https://github.com/avsuglobov/Var3-Qwen/commit/24b57d18ce0acd83b67890731e4b71be09547e0f) | 2026-12-25T10:42:41Z | Alexey Suglobov | docs(saas): record AI reservation period integrity checkpoint |
+| W-4 | [d0fc7850dc41](https://github.com/avsuglobov/Var3-Qwen/commit/d0fc7850dc41d67290fad362abb8db8c6573132a) | 2026-12-25T10:42:32Z | Alexey Suglobov | test(saas): verify AI reservation period identity in PostgreSQL |
+| W-4 | [29a51c451a66](https://github.com/avsuglobov/Var3-Qwen/commit/29a51c451a66bd5f06f32762d829e3510b563e67) | 2026-12-25T10:42:19Z | Alexey Suglobov | test(saas): cover AI reservation period idempotency |
+| W-4 | [125d3ec5a8dc](https://github.com/avsuglobov/Var3-Qwen/commit/125d3ec5a8dccd1d9765adefdccc0f645c0c8f8e) | 2026-12-25T10:42:12Z | Alexey Suglobov | fix(saas): persist AI reservation period key |
+| W-4 | [b1183ef2674a](https://github.com/avsuglobov/Var3-Qwen/commit/b1183ef2674ab2d4dc8e10dd915d51915044cca6) | 2026-12-25T10:42:06Z | Alexey Suglobov | fix(saas): bind AI reservation replay to period identity |
+| W-4 | [ba52d1299130](https://github.com/avsuglobov/Var3-Qwen/commit/ba52d129913061d9e43e71ec50696ff1d46667c4) | 2026-12-25T10:06:49Z | Alexey Suglobov | test(txcore): isolate expected RLS denials with savepoints |
+| W-4 | [1f73b01f6aa5](https://github.com/avsuglobov/Var3-Qwen/commit/1f73b01f6aa5ae3dd2eadac0e84378f6aceca38d) | 2026-12-25T09:42:01Z | Alexey Suglobov | docs(core): summarize TC-W4-002 integrity implementation |
+| W-4 | [48f1a9400b79](https://github.com/avsuglobov/Var3-Qwen/commit/48f1a9400b7968a24f2a81ad62aee59b34df52ed) | 2026-12-25T09:41:58Z | Alexey Suglobov | docs(core): record TC-W4-002 AI operation identity extension |
+| W-4 | [37a32c2ba99d](https://github.com/avsuglobov/Var3-Qwen/commit/37a32c2ba99d17ee9e5ecc244f1ae48a679e39d4) | 2026-12-25T09:40:07Z | Alexey Suglobov | fix(txcore): use explicit dollar tag in reservation guard SQL |
+| W-4 | [8e8e989d3f57](https://github.com/avsuglobov/Var3-Qwen/commit/8e8e989d3f5717b50ba8d4069a36a508ccabd63f) | 2026-12-25T09:39:59Z | Alexey Suglobov | fix(txcore): correct dollar quoting in reservation guard SQL |
+| W-4 | [f733e9af7af7](https://github.com/avsuglobov/Var3-Qwen/commit/f733e9af7af77e2db4c15c333e85b9a4cb1ce0b6) | 2026-12-25T09:39:34Z | Alexey Suglobov | test(txcore): verify linked reservation operation identity is immutable |
+| W-4 | [ae152af66b47](https://github.com/avsuglobov/Var3-Qwen/commit/ae152af66b479f59690561b29859321550e602fc) | 2026-12-25T09:39:26Z | Alexey Suglobov | test(txcore): isolate ledger RLS insert denial from user membership guard |
+| W-4 | [21b466fee6e9](https://github.com/avsuglobov/Var3-Qwen/commit/21b466fee6e9bf6dfa981bcaaed4df89a295d897) | 2026-12-25T09:39:08Z | Alexey Suglobov | test(txcore): reject reservation against unclaimed TC operation |
+| W-4 | [9ace201af693](https://github.com/avsuglobov/Var3-Qwen/commit/9ace201af6938a00f2fb9936bc3ad448bfccc080) | 2026-12-25T09:38:59Z | Alexey Suglobov | feat(txcore): guard linked reservation operation lifecycle |
+| W-4 | [b6d1e81f7986](https://github.com/avsuglobov/Var3-Qwen/commit/b6d1e81f7986f939619db8305c0e77a76bfe5eaa) | 2026-12-25T09:37:46Z | Alexey Suglobov | test(txcore): fix cross-tenant scope assertion |
+| W-4 | [9a2e74ff5bc5](https://github.com/avsuglobov/Var3-Qwen/commit/9a2e74ff5bc5f1ab7e087632abc2ec3fcb0e72d5) | 2026-12-25T09:37:14Z | Alexey Suglobov | test(txcore): cover missing and mismatched TC operation identities |
+| W-4 | [02043457eab8](https://github.com/avsuglobov/Var3-Qwen/commit/02043457eab830a8db2e9279fa3b38b988721f2a) | 2026-12-25T09:37:11Z | Alexey Suglobov | fix(txcore): require reservation for any linked ledger operation |
+| W-4 | [75e6cfebf31d](https://github.com/avsuglobov/Var3-Qwen/commit/75e6cfebf31df11f6634375e79634899e152c1e0) | 2026-12-25T09:36:51Z | Alexey Suglobov | test(txcore): isolate global reservation ID uniqueness assertion |
+| W-4 | [80c3cecac50d](https://github.com/avsuglobov/Var3-Qwen/commit/80c3cecac50dac1e6f95a79f477467322899c1cf) | 2026-12-25T09:36:27Z | Alexey Suglobov | test(txcore): cover AI charge operation identity and ledger RLS |
+| W-4 | [5dff43133384](https://github.com/avsuglobov/Var3-Qwen/commit/5dff43133384604b273cf992d63df8b675d280d1) | 2026-12-25T09:35:55Z | Alexey Suglobov | ci(txcore): apply additive AI operation integrity extension in disposable PG |
+| W-4 | [38beaf1557d6](https://github.com/avsuglobov/Var3-Qwen/commit/38beaf1557d62a4693c2438bcbf6b84a655b76f8) | 2026-12-25T09:35:49Z | Alexey Suglobov | feat(txcore): add AI usage operation identity bridge |
+| W-4 | [b7eb714a16b0](https://github.com/avsuglobov/Var3-Qwen/commit/b7eb714a16b08d2dc54a87f025881e02ef62eeb6) | 2026-12-25T09:33:03Z | Alexey Suglobov | docs(core): summarize TC ledger integrity checkpoint |
+| W-4 | [189e4245e151](https://github.com/avsuglobov/Var3-Qwen/commit/189e4245e1514e3d443e5d770144d539982142ca) | 2026-12-25T09:33:00Z | Alexey Suglobov | docs(core): audit TC ledger identity and RLS integrity |
+| W-4 | [81c3fdcfb853](https://github.com/avsuglobov/Var3-Qwen/commit/81c3fdcfb853011a1980b7e1d74bfcd7e63c1c12) | 2026-12-25T09:29:36Z | Alexey Suglobov | docs(core): clarify CI commit scope for accounting audit |
+| W-4 | [9b6ab2959545](https://github.com/avsuglobov/Var3-Qwen/commit/9b6ab2959545a78d46bfdcedc9352be8c63a88f0) | 2026-12-25T09:29:25Z | Alexey Suglobov | docs(core): summarize AI accounting readiness checkpoint |
+| W-4 | [f853266c963a](https://github.com/avsuglobov/Var3-Qwen/commit/f853266c963af22c0689aa459a2e95e355823217) | 2026-12-25T09:29:22Z | Alexey Suglobov | docs(core): record AI accounting authority and retry audit |
+| W-4 | [069971fa10d5](https://github.com/avsuglobov/Var3-Qwen/commit/069971fa10d5e88c1a91da507392b8e124b48069) | 2026-12-25T08:42:03Z | Alexey Suglobov | docs(w4): summarize AI provider call-site inventory |
+| W-4 | [48d9052ef5bf](https://github.com/avsuglobov/Var3-Qwen/commit/48d9052ef5bf8d10dd8001e38050a38c75927b66) | 2026-12-25T08:42:00Z | Alexey Suglobov | docs(w4): complete AI provider call-site inventory |
+| W-4 | [5e508720bd8c](https://github.com/avsuglobov/Var3-Qwen/commit/5e508720bd8c40ff50dcd99637d56a2c327df472) | 2026-12-25T08:40:06Z | Alexey Suglobov | docs(w4): summarize legacy channel AI bypass |
+| W-4 | [66ec46d0fdeb](https://github.com/avsuglobov/Var3-Qwen/commit/66ec46d0fdebef40c15d5f2e8605eff72c875af7) | 2026-12-25T08:40:03Z | Alexey Suglobov | docs(w4): record legacy channel AI gateway bypass |
+| W-4 | [a943da3e3425](https://github.com/avsuglobov/Var3-Qwen/commit/a943da3e34258fdeb16a01298e6492556ed696ee) | 2026-12-25T08:39:38Z | Alexey Suglobov | docs(w4): summarize AI execution security audit |
+| W-4 | [0a1be7a96170](https://github.com/avsuglobov/Var3-Qwen/commit/0a1be7a961703a213bb6873ab2779e46c61901ce) | 2026-12-25T08:39:36Z | Alexey Suglobov | docs(w4): record AI execution security audit |
+| W-4 | [8d92737ec169](https://github.com/avsuglobov/Var3-Qwen/commit/8d92737ec16917ce63bf383969fcabdc19bd4e6a) | 2026-12-25T08:37:31Z | Alexey Suglobov | docs(w4): record AI ingestion security boundary |
+| W-4 | [c0e60930ee52](https://github.com/avsuglobov/Var3-Qwen/commit/c0e60930ee52173f47fd68c1a80b780727ec8a75) | 2026-12-25T08:37:29Z | Alexey Suglobov | docs(w4): audit AI ingestion and SSRF prerequisites |
+| W-4 | [bb057715237f](https://github.com/avsuglobov/Var3-Qwen/commit/bb057715237ff90575527ed6ba479e9776858f03) | 2026-12-25T08:36:20Z | Alexey Suglobov | docs(w4): summarize support and AI accounting audit |
+| W-4 | [4c8c43ccc03b](https://github.com/avsuglobov/Var3-Qwen/commit/4c8c43ccc03b5fac12dd19a7e19643e77bee9b3f) | 2026-12-25T08:36:18Z | Alexey Suglobov | docs(w4): record support and AI accounting wiring audit |
+| W-4 | [10cc90a9d824](https://github.com/avsuglobov/Var3-Qwen/commit/10cc90a9d824364d1be169d140c589cdfaef3bb7) | 2026-12-25T08:30:53Z | Alexey Suglobov | test(w4): assert AI assistant admin visibility predicate |
+| W-4 | [9f81c6a695be](https://github.com/avsuglobov/Var3-Qwen/commit/9f81c6a695bed7fe106b92a7c8dc3a074760814b) | 2026-12-25T08:22:50Z | Alexey Suglobov | docs(w4): consolidate CORE to UI contract handoff |
+| W-4 | [2f89876d31a7](https://github.com/avsuglobov/Var3-Qwen/commit/2f89876d31a720802d72c8d0774d85eb2eb19458) | 2026-12-25T08:22:41Z | Alexey Suglobov | docs(w4): record commercial lifecycle security audit |
+| W-4 | [aa7f52c46d16](https://github.com/avsuglobov/Var3-Qwen/commit/aa7f52c46d1651bf5c842cba08c9b608a45c9ed6) | 2026-12-25T08:20:43Z | Alexey Suglobov | docs(w4): reconcile AI security checkpoint |
+| W-4 | [0ee220bf2217](https://github.com/avsuglobov/Var3-Qwen/commit/0ee220bf22173a252e1304266487504e5ec97c2c) | 2026-12-25T08:20:41Z | Alexey Suglobov | docs(w4): reconcile AI read boundary history |
+| W-4 | [2ef6ecf92a47](https://github.com/avsuglobov/Var3-Qwen/commit/2ef6ecf92a47ffb326b8bc4bf069eddabb7f068a) | 2026-12-25T08:20:21Z | Alexey Suglobov | docs(w4): record AI metadata security correction |
+| W-4 | [0fdd2a3e016d](https://github.com/avsuglobov/Var3-Qwen/commit/0fdd2a3e016d21e59895dda4decb38b38c2079b9) | 2026-12-25T08:20:18Z | Alexey Suglobov | docs(w4): record AI metadata read boundary |
+| W-4 | [1046018be5e7](https://github.com/avsuglobov/Var3-Qwen/commit/1046018be5e75a0ca7ff7b28707725c5dad41bfa) | 2026-12-25T08:20:09Z | Alexey Suglobov | test(saas): cover AI metadata visibility boundary |
+| W-4 | [6829055c5c02](https://github.com/avsuglobov/Var3-Qwen/commit/6829055c5c0263d0a4ba306762364a634077a84e) | 2026-12-25T08:20:02Z | Alexey Suglobov | fix(saas): restrict AI metadata visibility |
+| W-4 | [1aca4441c120](https://github.com/avsuglobov/Var3-Qwen/commit/1aca4441c120d95b77e8bae394444670e365d76a) | 2026-12-25T08:11:25Z | Alexey Suglobov | docs(w4): record commercial terms acceptance correction |
+| W-4 | [dcd58ca8f30c](https://github.com/avsuglobov/Var3-Qwen/commit/dcd58ca8f30c341252a9a4b28f9593667381afce) | 2026-12-25T08:11:22Z | Alexey Suglobov | docs(w4): define commercial terms acceptance boundary |
+| W-4 | [f74bcffaf899](https://github.com/avsuglobov/Var3-Qwen/commit/f74bcffaf899f27e01a627d87451afc37edb5905) | 2026-12-25T08:11:13Z | Alexey Suglobov | test(saas): cover commercial terms acceptance boundary |
+| W-4 | [30460c7fc6dc](https://github.com/avsuglobov/Var3-Qwen/commit/30460c7fc6dc0d4f6d199182fde549510d3d43a9) | 2026-12-25T08:11:00Z | Alexey Suglobov | fix(saas): secure commercial terms acceptance |
+| W-4 | [776aabbe5022](https://github.com/avsuglobov/Var3-Qwen/commit/776aabbe50226611a1a8115fde7ab8ca710e1b6a) | 2026-12-25T08:10:30Z | Alexey Suglobov | docs(w4): close AI read-boundary test checkpoint |
+| W-4 | [290dd362b20d](https://github.com/avsuglobov/Var3-Qwen/commit/290dd362b20d5303b092cf147e432faf6c61450d) | 2026-12-25T08:10:27Z | Alexey Suglobov | docs(w4): refresh security correction CI acceptance status |
+| W-4 | [afd87f53a707](https://github.com/avsuglobov/Var3-Qwen/commit/afd87f53a707ce317b193a0104180d9d37a75639) | 2026-12-25T08:03:21Z | Alexey Suglobov | docs(w4): record commercial acceptance UI handoff |
+| W-4 | [4e9ab48c31b9](https://github.com/avsuglobov/Var3-Qwen/commit/4e9ab48c31b9bc607b6e10ab6f514389674cec48) | 2026-12-25T08:03:19Z | Alexey Suglobov | docs(w4): define tenant legal acceptance write boundary |
+| W-4 | [e21204bd21ea](https://github.com/avsuglobov/Var3-Qwen/commit/e21204bd21eaac6b922396e273d14997b0d22fcc) | 2026-12-25T08:03:06Z | Alexey Suglobov | fix(saas): avoid leaking legal signer identity |
+| W-4 | [8cb928714806](https://github.com/avsuglobov/Var3-Qwen/commit/8cb928714806ae6a9c91bce1d95c9c812b8b8de1) | 2026-12-25T08:02:58Z | Alexey Suglobov | test(saas): cover tenant legal acceptance authorization |
+| W-4 | [214decff6c3d](https://github.com/avsuglobov/Var3-Qwen/commit/214decff6c3dd6551d04263853bf8f727f81570d) | 2026-12-25T08:02:33Z | Alexey Suglobov | fix(saas): restrict tenant legal acceptance to admins |
+| W-4 | [f2ad215e42e7](https://github.com/avsuglobov/Var3-Qwen/commit/f2ad215e42e7794d9bbd0aef1ef8f4ccc52f154f) | 2026-12-25T08:01:53Z | Alexey Suglobov | docs(w4): record CRM grants audit checkpoint |
+| W-4 | [75516afd43a8](https://github.com/avsuglobov/Var3-Qwen/commit/75516afd43a89135e805d2486896521c53f897de) | 2026-12-25T08:01:50Z | Alexey Suglobov | docs(w4): clarify CRM grant evaluator security boundary |
+| W-4 | [8d772b00ebaf](https://github.com/avsuglobov/Var3-Qwen/commit/8d772b00ebaf76b9878a984fb05d26c94a697d41) | 2026-12-25T07:47:18Z | Alexey Suglobov | docs(w4): record support escalation metadata boundary |
+| W-4 | [53c0930c0637](https://github.com/avsuglobov/Var3-Qwen/commit/53c0930c0637251a1f547b3da23cd9e271124eb1) | 2026-12-25T07:47:15Z | Alexey Suglobov | docs(w4): clarify support escalation metadata boundary |
+| W-4 | [d361f36ffc61](https://github.com/avsuglobov/Var3-Qwen/commit/d361f36ffc612d6c232b3cd802015d34cb994e96) | 2026-12-25T07:47:13Z | Alexey Suglobov | test(saas): verify support escalation role visibility |
+| W-4 | [a5df34ab6db8](https://github.com/avsuglobov/Var3-Qwen/commit/a5df34ab6db8d97e4af9dd190a3acb6060e52398) | 2026-12-25T07:47:10Z | Alexey Suglobov | fix(saas): hide support escalation routing from members |
+| W-4 | [5cc37f0f79ec](https://github.com/avsuglobov/Var3-Qwen/commit/5cc37f0f79ec07dbe7becec7c78cf95069e5d524) | 2026-12-25T07:46:26Z | Alexey Suglobov | test(saas): tighten support route test typing |
+| W-4 | [c729d9918398](https://github.com/avsuglobov/Var3-Qwen/commit/c729d9918398d967216064a404ec4f39f45b65cd) | 2026-12-25T07:46:04Z | Alexey Suglobov | docs(w4): record support SLA UI authorization handoff |
+| W-4 | [005d75082aa0](https://github.com/avsuglobov/Var3-Qwen/commit/005d75082aa06d8b464a0407bb4db403c7b735d6) | 2026-12-25T07:46:01Z | Alexey Suglobov | docs(w4): specify support SLA policy read boundary |
+| W-4 | [3b97ee8c1d5e](https://github.com/avsuglobov/Var3-Qwen/commit/3b97ee8c1d5e644a281a2dd4045edb8c38226269) | 2026-12-25T07:45:58Z | Alexey Suglobov | ci(w4): include support SLA authorization route test |
+| W-4 | [3479c4455190](https://github.com/avsuglobov/Var3-Qwen/commit/3479c4455190bd5a2ca950fe79f4411b13bbb78e) | 2026-12-25T07:45:55Z | Alexey Suglobov | test(saas): cover support SLA policy read boundary |
+| W-4 | [508b2601488c](https://github.com/avsuglobov/Var3-Qwen/commit/508b2601488ced1e74ce53fa371fce357519644a) | 2026-12-25T07:45:53Z | Alexey Suglobov | fix(saas): restrict support SLA policy disclosure |
+| W-4 | [3d21af19294c](https://github.com/avsuglobov/Var3-Qwen/commit/3d21af19294c0f3380f5ab9db10e3eecf255da37) | 2026-12-25T07:35:21Z | Alexey Suglobov | docs(w4): record onboarding UI authorization handoff |
+| W-4 | [093b1681107f](https://github.com/avsuglobov/Var3-Qwen/commit/093b1681107f31770edcf63a3f9b38c3025ab529) | 2026-12-25T07:33:38Z | Alexey Suglobov | test(w4): cover onboarding mutation authorization |
+| W-4 | [5b3c3ea10097](https://github.com/avsuglobov/Var3-Qwen/commit/5b3c3ea10097ad6b9256f600fb5dc49a3960e98a) | 2026-12-25T07:33:25Z | Alexey Suglobov | fix(w4): restrict onboarding creation to tenant admins |
+| W-4 | [2f5c83c6ac3d](https://github.com/avsuglobov/Var3-Qwen/commit/2f5c83c6ac3dea123a23bfe4f22cd4349da898b7) | 2026-12-25T07:33:14Z | Alexey Suglobov | docs(w4): define onboarding creation authorization |
+| W-4 | [8d9fcb00826b](https://github.com/avsuglobov/Var3-Qwen/commit/8d9fcb00826ba9c3a766a8fd1d10e0e79445ee94) | 2026-12-25T07:32:18Z | Alexey Suglobov | ci(w4): include onboarding authorization regression |
+| W-4 | [3cb77b53a34a](https://github.com/avsuglobov/Var3-Qwen/commit/3cb77b53a34ad20c2edcdb517c87c424872b9e63) | 2026-12-25T07:32:13Z | Alexey Suglobov | test(w4): cover onboarding GET authorization |
+| W-4 | [6083c42a7b93](https://github.com/avsuglobov/Var3-Qwen/commit/6083c42a7b9345d1bc970a1f7e7e9764c23174b9) | 2026-12-25T07:32:04Z | Alexey Suglobov | fix(w4): restrict onboarding GET to tenant admins |
+| W-4 | [45bf3dd72102](https://github.com/avsuglobov/Var3-Qwen/commit/45bf3dd721027b13c38103026ac48633e4187ca8) | 2026-12-25T07:31:57Z | Alexey Suglobov | docs(w4): define onboarding GET authorization boundary |
+| W-4 | [58a3a80c15f3](https://github.com/avsuglobov/Var3-Qwen/commit/58a3a80c15f3a906d01704d5430e0f683fa3a00a) | 2026-12-25T07:18:48Z | Alexey Suglobov | ci(w4): run AI product-block read authorization tests |
+| W-4 | [57dc5831f3ba](https://github.com/avsuglobov/Var3-Qwen/commit/57dc5831f3ba87ea95cbddff6509a0d71d60a17e) | 2026-12-25T07:18:45Z | Alexey Suglobov | test(saas): cover AI assistant version read authorization |
+| W-4 | [2ac66fcda0e7](https://github.com/avsuglobov/Var3-Qwen/commit/2ac66fcda0e7d1761826d0d862298eb015e0cb54) | 2026-12-25T07:18:30Z | Alexey Suglobov | fix(saas): scope assistant versions to owner |
+| W-4 | [15aca7af804d](https://github.com/avsuglobov/Var3-Qwen/commit/15aca7af804d92ce8bc4a8b6fec21740d8ff26d7) | 2026-12-25T07:18:28Z | Alexey Suglobov | test(saas): cover assistant version read projection |
+| W-4 | [fb133996858a](https://github.com/avsuglobov/Var3-Qwen/commit/fb133996858a912287e5154fff761d4eb915bf2d) | 2026-12-25T07:18:26Z | Alexey Suglobov | fix(saas): define assistant version read projection |
+| W-4 | [a30ace1a347e](https://github.com/avsuglobov/Var3-Qwen/commit/a30ace1a347ea15b0e0f3d3ce00ab5920d2ef896) | 2026-12-25T07:18:12Z | Alexey Suglobov | docs(w4): define AI assistant version read boundary |
+| W-4 | [efda99c43f91](https://github.com/avsuglobov/Var3-Qwen/commit/efda99c43f916fd8841c288661032659a095e047) | 2026-12-25T07:17:38Z | Alexey Suglobov | docs(w4): record commercial GET verification |
+| W-4 | [d2e297b18921](https://github.com/avsuglobov/Var3-Qwen/commit/d2e297b1892124c6d23482333f217fac4dc3d401) | 2026-12-25T07:12:28Z | Alexey Suglobov | docs(w4): record commercial GET UI contract handoff |
+| W-4 | [d0cede2b742e](https://github.com/avsuglobov/Var3-Qwen/commit/d0cede2b742ec50d6fa3280aca1cb8854168131d) | 2026-12-25T07:06:34Z | Alexey Suglobov | ci(w4): fix commercial route test command |
+| W-4 | [751cab48da64](https://github.com/avsuglobov/Var3-Qwen/commit/751cab48da642595f41e8ae35d3a8b03ce0fc9bd) | 2026-12-25T07:06:27Z | Alexey Suglobov | ci(w4): run commercial block authorization regression |
+| W-4 | [1a8a51c85a42](https://github.com/avsuglobov/Var3-Qwen/commit/1a8a51c85a426ea17968f6c4b8ebf892f3a750bb) | 2026-12-25T07:06:10Z | Alexey Suglobov | test(saas): provide complete PostgreSQL route mock |
+| W-4 | [585195076900](https://github.com/avsuglobov/Var3-Qwen/commit/5851950769007d24e0b38982aa60eabc236c95bd) | 2026-12-25T07:06:00Z | Alexey Suglobov | test(saas): cover commercial block read authorization |
+| W-4 | [edbedec5a5ab](https://github.com/avsuglobov/Var3-Qwen/commit/edbedec5a5ab171b5ed47d92c69e70517afc0809) | 2026-12-25T07:05:24Z | Alexey Suglobov | fix(saas): restrict commercial financial reads to tenant admins |
+| W-4 | [febe0fbe8c21](https://github.com/avsuglobov/Var3-Qwen/commit/febe0fbe8c21078a450a42f9eef7815c9abc5bba) | 2026-12-25T07:05:12Z | Alexey Suglobov | test(saas): cover commercial read role projection |
+| W-4 | [ff7c44529831](https://github.com/avsuglobov/Var3-Qwen/commit/ff7c44529831f06dc764874e32ebcd72783f6d74) | 2026-12-25T07:05:10Z | Alexey Suglobov | feat(saas): define commercial read projection by tenant role |
+| W-4 | [20b0b526c495](https://github.com/avsuglobov/Var3-Qwen/commit/20b0b526c495880d28de87326ed38f8cb5e107bc) | 2026-12-25T07:04:54Z | Alexey Suglobov | docs(w4): define commercial read authorization boundary |
+| W-4 | [6b47149821ba](https://github.com/avsuglobov/Var3-Qwen/commit/6b47149821ba110ad4ae72b110b3612b5d182aba) | 2026-12-25T07:03:50Z | Alexey Suglobov | docs(w4): record verified CI and current implementation gates |
+| W-4 | [afb41055a7de](https://github.com/avsuglobov/Var3-Qwen/commit/afb41055a7deddccf39488ba9a7103ddb39fe67b) | 2026-12-25T06:58:20Z | Alexey Suglobov | test(txcore): assert parent FK restrictions before ledger cascades |
+| W-4 | [021d4625cefb](https://github.com/avsuglobov/Var3-Qwen/commit/021d4625cefb8ec0e7b402fb48ae3d4eab8bae29) | 2026-12-25T06:54:32Z | Alexey Suglobov | fix(txcore): restore complete integration suite and isolate app DML checks |
+| W-4 | [32dcdaec5878](https://github.com/avsuglobov/Var3-Qwen/commit/32dcdaec587897f783dc546221c8bcc772950b29) | 2026-12-25T06:49:44Z | Alexey Suglobov | test(tx): isolate denied ledger DML with savepoints |
+| W-4 | [e8c8734691a0](https://github.com/avsuglobov/Var3-Qwen/commit/e8c8734691a07db3a2274c8166e7197d640f325c) | 2026-12-25T06:40:51Z | Alexey Suglobov | docs(saas): define phased AI ledger cutover and rollback |
+| W-4 | [5643fbf3fa3d](https://github.com/avsuglobov/Var3-Qwen/commit/5643fbf3fa3dc4b9b95713aa69a66cea2d6ca427) | 2026-12-25T06:40:18Z | Alexey Suglobov | test(txcore): assert reservation retention while ledger exists |
+| W-4 | [cf375b40518e](https://github.com/avsuglobov/Var3-Qwen/commit/cf375b40518eb5d5b0e914439372a065170e0a52) | 2026-12-25T06:39:51Z | Alexey Suglobov | docs(saas): define entitlement bridge and provider accounting lifecycle |
+| W-4 | [a6e321614218](https://github.com/avsuglobov/Var3-Qwen/commit/a6e321614218f697a955a5c4e9da96b16ac18395) | 2026-12-25T06:39:21Z | Alexey Suglobov | test(txcore): pin ledger FK assertions to one PG connection |
+| W-4 | [8c81bf2394e3](https://github.com/avsuglobov/Var3-Qwen/commit/8c81bf2394e351633f4721b693e5b051f14efb3b) | 2026-12-25T06:39:11Z | Alexey Suglobov | test(txcore): verify AI usage ledger immutability and FK retention |
+| W-4 | [add1e2e64140](https://github.com/avsuglobov/Var3-Qwen/commit/add1e2e64140e7eee222ceb51b63974e8a916e5e) | 2026-12-25T06:37:46Z | Alexey Suglobov | docs(saas): clarify TC ledger immutability enforcement |
+| W-4 | [02a87126794b](https://github.com/avsuglobov/Var3-Qwen/commit/02a87126794baa06db93c400bb222c693d14c582) | 2026-12-25T06:37:27Z | Alexey Suglobov | docs(saas): record canonical AI accounting authority recommendation |
+| W-4 | [4d1171f63d4c](https://github.com/avsuglobov/Var3-Qwen/commit/4d1171f63d4c84f62c883c0781e90089aab31d04) | 2026-12-25T06:33:17Z | Alexey Suglobov | docs(saas): clarify OAD-03 acceptance and open monetization gates |
+| W-4 | [7c3f34cab138](https://github.com/avsuglobov/Var3-Qwen/commit/7c3f34cab138212621a0be9f52655467c54ded50) | 2026-12-25T06:33:14Z | Alexey Suglobov | docs(saas): clarify accepted OAD-03 and remaining billing gates |
+| W-4 | [1989b40364ac](https://github.com/avsuglobov/Var3-Qwen/commit/1989b40364ac17252af9b898af2c7d7e92659e63) | 2026-12-25T06:32:46Z | Alexey Suglobov | docs(saas): record AI credit PostgreSQL acceptance boundary |
+| W-4 | [5b18f0fcd656](https://github.com/avsuglobov/Var3-Qwen/commit/5b18f0fcd65639da6f42e58d7f4c34ac9657cbc8) | 2026-12-25T06:32:44Z | Alexey Suglobov | docs(saas): record W-4 AI credit PostgreSQL acceptance |
+| W-4 | [df26971c0e77](https://github.com/avsuglobov/Var3-Qwen/commit/df26971c0e776ce77bb9104ecd3801a9a10992fb) | 2026-12-25T06:28:21Z | Alexey Suglobov | fix(saas): remove invalid row lock from aggregated credit lot query |
+| W-4 | [a436e353b732](https://github.com/avsuglobov/Var3-Qwen/commit/a436e353b7320a2a410d4d15a5bf74f659186319) | 2026-12-25T06:17:33Z | Alexey Suglobov | test(saas): make concurrent credit assertion order-independent |
+| W-4 | [836cb347be19](https://github.com/avsuglobov/Var3-Qwen/commit/836cb347be1954af2fa737d80067aba2ed2a5606) | 2026-12-25T06:17:24Z | Alexey Suglobov | ci(saas): run AI credit runtime PostgreSQL acceptance |
+| W-4 | [5f7a279607c2](https://github.com/avsuglobov/Var3-Qwen/commit/5f7a279607c28e3c44b17f74f262dc83ee5094d0) | 2026-12-25T06:17:22Z | Alexey Suglobov | test(saas): add live PostgreSQL AI credit runtime acceptance |
+| W-4 | [f244c8eeecf3](https://github.com/avsuglobov/Var3-Qwen/commit/f244c8eeecf31fb81d8d0dcf48650b4519e970c2) | 2026-12-25T06:03:34Z | Alexey Suglobov | docs: refresh AI entitlement adapter verification status |
+| W-4 | [24fdd419aa7c](https://github.com/avsuglobov/Var3-Qwen/commit/24fdd419aa7c191f9e787f7424eeec2f4093b3e9) | 2026-12-25T06:03:00Z | Alexey Suglobov | docs: record verified AI reservation replay fix CI |
+| W-4 | [2142f4854c11](https://github.com/avsuglobov/Var3-Qwen/commit/2142f4854c11029880a5e4e4fa1e00cc07f41698) | 2026-12-25T05:58:44Z | Alexey Suglobov | test: match AI reservation replay query with expiry field |
+| W-4 | [624114667522](https://github.com/avsuglobov/Var3-Qwen/commit/624114667522f7a29c689bb71eead36e32fa5732) | 2026-12-25T05:50:32Z | Alexey Suglobov | docs(w4): record reservation fix CI run status |
+| W-4 | [f72ff4f9d8d5](https://github.com/avsuglobov/Var3-Qwen/commit/f72ff4f9d8d5d651a3d156f41177baf5002cb864) | 2026-12-25T05:50:08Z | Alexey Suglobov | docs(w4): record expired AI reservation replay fix |
+| W-4 | [081b509be215](https://github.com/avsuglobov/Var3-Qwen/commit/081b509be215b915a4a0102550207e775c79763b) | 2026-12-25T05:50:00Z | Alexey Suglobov | test(saas): preserve active reservation replay |
+| W-4 | [9c2a25aefec1](https://github.com/avsuglobov/Var3-Qwen/commit/9c2a25aefec1d1c5adc28b8e3262f5f2ba4103e4) | 2026-12-25T05:49:55Z | Alexey Suglobov | fix(saas): load reservation expiry for idempotent retry |
+| W-4 | [f52a4455276b](https://github.com/avsuglobov/Var3-Qwen/commit/f52a4455276bac66eac0824dc8552c5166bf923a) | 2026-12-25T05:49:41Z | Alexey Suglobov | test(saas): cover expired AI reservation replay |
+| W-4 | [9aa0ac8dba25](https://github.com/avsuglobov/Var3-Qwen/commit/9aa0ac8dba25eba07863bcee4f42660dcbdcff74) | 2026-12-25T05:49:39Z | Alexey Suglobov | fix(saas): reject replay of expired AI reservations |
+| W-4 | [1d25c57578cb](https://github.com/avsuglobov/Var3-Qwen/commit/1d25c57578cb8308f49642b435a6af960eebb5f7) | 2026-12-25T05:49:25Z | Alexey Suglobov | docs(w4): clarify existing AI credit runtime boundary |
+| W-4 | [d0d2acc0c9df](https://github.com/avsuglobov/Var3-Qwen/commit/d0d2acc0c9df98db61e7cc373b1a3837cdba76b0) | 2026-12-25T05:49:20Z | Alexey Suglobov | docs(w4): review TC and AI credit runtime boundaries |
+| W-4 | [faff66fc65ce](https://github.com/avsuglobov/Var3-Qwen/commit/faff66fc65ce639da6db460e3515a5d62bc20153) | 2026-12-25T05:37:25Z | Alexey Suglobov | docs(w4): define SaaS AI entitlement runtime adapter design |
+| W-4 | [a56b2d6571a4](https://github.com/avsuglobov/Var3-Qwen/commit/a56b2d6571a4e9d948c9db3430a7e5fee050adc8) | 2026-12-25T05:31:08Z | Alexey Suglobov | docs: record authenticated HTTP onboarding acceptance coverage |
+| W-4 | [4b796703121c](https://github.com/avsuglobov/Var3-Qwen/commit/4b796703121c2c6b6ceba14cda2b22f05fb20d8c) | 2026-12-25T05:30:46Z | Alexey Suglobov | test: exercise authenticated HTTP tenant onboarding lifecycle |
+| W-4 | [438c2dbb5ce2](https://github.com/avsuglobov/Var3-Qwen/commit/438c2dbb5ce2035cf6deaa0f7cb8037788aa3d3c) | 2026-12-25T05:20:33Z | Alexey Suglobov | test: update route inventory and registration replay assertion |
+| W-4 | [9f2d797e11ea](https://github.com/avsuglobov/Var3-Qwen/commit/9f2d797e11eadc56717685fffdfd9f44563c69a0) | 2026-12-25T05:20:32Z | Alexey Suglobov | test: align first workspace default exclusion assertion |
+| W-4 | [cb3bb4b7b502](https://github.com/avsuglobov/Var3-Qwen/commit/cb3bb4b7b502b0633df9ca24efddc781e954699b) | 2026-12-25T04:56:13Z | Alexey Suglobov | test(w4): reject client-controlled Tenant and Workspace scope |
+| W-4 | [f6266431365a](https://github.com/avsuglobov/Var3-Qwen/commit/f6266431365a2dd88e825441c78fceb5c024dd35) | 2026-12-25T04:56:07Z | Alexey Suglobov | docs(w4): specify Tenant generation fence for first Workspace |
+| W-4 | [4cc476518323](https://github.com/avsuglobov/Var3-Qwen/commit/4cc4765183232736fe018f3abcfcc180f62355b9) | 2026-12-25T04:56:02Z | Alexey Suglobov | test(w4): assert current Tenant generation before provisioning |
+| W-4 | [59a75a7c7e4b](https://github.com/avsuglobov/Var3-Qwen/commit/59a75a7c7e4be743d690d40eb839f3cbc0b82160) | 2026-12-25T04:55:58Z | Alexey Suglobov | fix(w4): require current Tenant membership generation for provisioning |
+| W-4 | [1b683ac6813d](https://github.com/avsuglobov/Var3-Qwen/commit/1b683ac6813d8732baa324b9ed5d9295acfc9762) | 2026-12-25T04:55:52Z | Alexey Suglobov | chore(w4): remove unused first Workspace error helper |
+| W-4 | [690eddc91c32](https://github.com/avsuglobov/Var3-Qwen/commit/690eddc91c32b9ea42e90b4bacaef192e5a5d80a) | 2026-12-25T04:55:48Z | Alexey Suglobov | fix(w4): fail closed with 503 on provisioning store failures |
+| W-4 | [cb66c9ccdfe8](https://github.com/avsuglobov/Var3-Qwen/commit/cb66c9ccdfe85b5488d69fa56c5ec703d10cbff6) | 2026-12-25T04:55:29Z | Alexey Suglobov | test(w4): assert idempotent Tenant registration recovery |
+| W-4 | [a526ae1f64a1](https://github.com/avsuglobov/Var3-Qwen/commit/a526ae1f64a13421e3b005f05d24a0b118715690) | 2026-12-25T04:55:15Z | Alexey Suglobov | test(w4): assert canonical Tenant details on retry |
+| W-4 | [7327b1ac5b84](https://github.com/avsuglobov/Var3-Qwen/commit/7327b1ac5b845a2cec05d95cdd5ca8610865d664) | 2026-12-25T04:55:11Z | Alexey Suglobov | fix(w4): expose authoritative Tenant name on retry |
+| W-4 | [b4ab42d9bb84](https://github.com/avsuglobov/Var3-Qwen/commit/b4ab42d9bb84e4fc59ef5c9391ad785dd9f72f2e) | 2026-12-25T04:55:07Z | Alexey Suglobov | fix(w4): return canonical Tenant name on registration replay |
+| W-4 | [f5511e2ba15f](https://github.com/avsuglobov/Var3-Qwen/commit/f5511e2ba15f26aad98441182bd4adeab34445ca) | 2026-12-25T04:54:43Z | Alexey Suglobov | test(w4): assert first Workspace route honors session guard |
+| W-4 | [6ea8693baf7a](https://github.com/avsuglobov/Var3-Qwen/commit/6ea8693baf7acb1360771f0b852d974a8d7c6ac2) | 2026-12-25T04:54:23Z | Alexey Suglobov | docs(w4): append onboarding remediation and verification status |
+| W-4 | [1a90d725de62](https://github.com/avsuglobov/Var3-Qwen/commit/1a90d725de6215cbcfe53b6ad969ade012ced567) | 2026-12-25T04:54:13Z | Alexey Suglobov | docs(w4): mark first Workspace contract implemented |
+| W-4 | [c912bb2ae86e](https://github.com/avsuglobov/Var3-Qwen/commit/c912bb2ae86e131f4a823dc1847dbb155af07b3a) | 2026-12-25T04:54:00Z | Alexey Suglobov | docs(w4): update Tenant registration retry contract |
+| W-4 | [c843be91a739](https://github.com/avsuglobov/Var3-Qwen/commit/c843be91a739247a6e060d378810692da227a859) | 2026-12-25T04:53:47Z | Alexey Suglobov | docs(w4): record legacy AI and SaaS entitlement boundary |
+| W-4 | [4dba7b793eec](https://github.com/avsuglobov/Var3-Qwen/commit/4dba7b793eecac3e229e34ec9f84cd9fb10fd0ca) | 2026-12-25T04:53:31Z | Alexey Suglobov | test(w4): verify resolved Tenant context after first Workspace creation |
+| W-4 | [d6ab5e3dfbe9](https://github.com/avsuglobov/Var3-Qwen/commit/d6ab5e3dfbe9cb7cd88b66549e476339d7c16881) | 2026-12-25T04:53:12Z | Alexey Suglobov | test(w4): cover first Workspace onboarding route and session switch |
+| W-4 | [b41cacd9e6e0](https://github.com/avsuglobov/Var3-Qwen/commit/b41cacd9e6e038f0d0d278a8dd53ce6e88e28c62) | 2026-12-25T04:53:02Z | Alexey Suglobov | test(w4): verify Tenant registration retry recovery |
+| W-4 | [70a96856824b](https://github.com/avsuglobov/Var3-Qwen/commit/70a96856824b4e3b696649b43f947635e1efa19c) | 2026-12-25T04:52:56Z | Alexey Suglobov | test(w4): exercise first Workspace onboarding in PostgreSQL |
+| W-4 | [ad7b5c551acf](https://github.com/avsuglobov/Var3-Qwen/commit/ad7b5c551acfa90511340c3a1ae5be363e2f6f54) | 2026-12-25T04:52:50Z | Alexey Suglobov | test(w4): cover first Workspace provisioning and recovery |
+| W-4 | [b07be88ea420](https://github.com/avsuglobov/Var3-Qwen/commit/b07be88ea420e01f9c25c2224f2c4f82fa78dd40) | 2026-12-25T04:52:30Z | Alexey Suglobov | fix(w4): flush first Workspace session selection safely |
+| W-4 | [85808af1d9f7](https://github.com/avsuglobov/Var3-Qwen/commit/85808af1d9f7850c0b96cd0b2ca991c16775501b) | 2026-12-25T04:52:15Z | Alexey Suglobov | fix(w4): return existing Tenant on registration retry |
+| W-4 | [eeb4fab5d447](https://github.com/avsuglobov/Var3-Qwen/commit/eeb4fab5d4477783ea59c0698f240be9dd46982b) | 2026-12-25T04:52:10Z | Alexey Suglobov | fix(w4): fail closed on ambiguous Tenant registration replay |
+| W-4 | [8100b32d367f](https://github.com/avsuglobov/Var3-Qwen/commit/8100b32d367f142a321bfd28b05821ed1e2fafb3) | 2026-12-25T04:52:03Z | Alexey Suglobov | fix(w4): make Tenant registration retries recoverable |
+| W-4 | [013c145a22ff](https://github.com/avsuglobov/Var3-Qwen/commit/013c145a22ff25154a8db61fd88ba67e6de61c37) | 2026-12-25T04:51:55Z | Alexey Suglobov | feat(w4): expose first Workspace onboarding route |
+| W-4 | [eff9fecb8452](https://github.com/avsuglobov/Var3-Qwen/commit/eff9fecb84521f1e7f694377b56fc0e8a5270ada) | 2026-12-25T04:51:53Z | Alexey Suglobov | feat(w4): add session-scoped first Workspace provisioning service |
+| W-4 | [f46897844f34](https://github.com/avsuglobov/Var3-Qwen/commit/f46897844f3479ebe7e12e29c9e031c89b020234) | 2026-12-25T04:51:39Z | Alexey Suglobov | docs(w4): define first Workspace onboarding contract v1 |
+| W-4 | [75de0c7234b4](https://github.com/avsuglobov/Var3-Qwen/commit/75de0c7234b4d370ed89b10bbfdcc383332f5b9d) | 2026-12-25T04:50:03Z | Alexey Suglobov | docs(w4): record end-to-end onboarding security review |
+| W-4 | [d6f510ae7d3f](https://github.com/avsuglobov/Var3-Qwen/commit/d6f510ae7d3f0ccc161b34fcc4fb3d6e0e4a4669) | 2026-12-25T04:47:27Z | Alexey Suglobov | docs(w4): record Greenfield baseline receipt and lifecycle revalidation |
+| W-4 | [dd6f1ca6dcda](https://github.com/avsuglobov/Var3-Qwen/commit/dd6f1ca6dcdafc0b17201ec6e0e2b444cc001f0b) | 2026-12-25T02:52:01Z | Alexey Suglobov | docs: link consumer audit and TC identity validation matrix |
+| W-4 | [ed93d8411f06](https://github.com/avsuglobov/Var3-Qwen/commit/ed93d8411f0626eb521639bbace40892beb39236) | 2026-12-25T02:51:56Z | Alexey Suglobov | docs: record AI route consumer audit and TC intake matrix |
+| W-4 | [227bbac77703](https://github.com/avsuglobov/Var3-Qwen/commit/227bbac7770365c8946f9132b369fa453116ea03) | 2026-12-25T02:44:20Z | Alexey Suglobov | docs: link W-4 owner approval request pack |
+| W-4 | [8944edaaf0ec](https://github.com/avsuglobov/Var3-Qwen/commit/8944edaaf0eca4ea2c3db4317815640978dc8f01) | 2026-12-25T02:44:15Z | Alexey Suglobov | docs: prepare W-4 external approval request pack |
+| W-4 | [83c9107279e6](https://github.com/avsuglobov/Var3-Qwen/commit/83c9107279e62e07ecfbe0fb641dfbd8f7708c96) | 2026-12-25T02:44:01Z | Alexey Suglobov | docs: link route-specific read boundary design |
+| W-4 | [d2244dc81b31](https://github.com/avsuglobov/Var3-Qwen/commit/d2244dc81b315b61a14cdcb48b2c8c7612e478ed) | 2026-12-25T02:43:51Z | Alexey Suglobov | docs: define bounded AI product-block read route design |
+| W-4 | [573480f885f9](https://github.com/avsuglobov/Var3-Qwen/commit/573480f885f9b0182d29a81713b3e5a04c625a9a) | 2026-12-25T02:39:54Z | Alexey Suglobov | docs: link SaaS route candidate inventory |
+| W-4 | [5ba505f13769](https://github.com/avsuglobov/Var3-Qwen/commit/5ba505f1376979f5a7b6ba102f5a9299ceaa9e19) | 2026-12-25T02:39:49Z | Alexey Suglobov | docs: inventory SaaS route candidates for W-4 admission |
+| W-4 | [163fb016f56f](https://github.com/avsuglobov/Var3-Qwen/commit/163fb016f56f56719180528301b0de54e792a392) | 2026-12-25T02:37:56Z | Alexey Suglobov | docs: link W-4 external blocker admission plan |
+| W-4 | [e0c3c821b3c5](https://github.com/avsuglobov/Var3-Qwen/commit/e0c3c821b3c516aeef8c0ff79a03d2a2dfadcb1d) | 2026-12-25T02:37:50Z | Alexey Suglobov | docs: prepare W-4 external blocker clearance and route admission |
+| W-4 | [619f9f2a3135](https://github.com/avsuglobov/Var3-Qwen/commit/619f9f2a3135767b9896d7a8b1ebc38d65e35c41) | 2026-12-25T02:28:33Z | Alexey Suglobov | docs: consolidate W-4 stages 1-5 readiness |
+| W-4 | [aef174914256](https://github.com/avsuglobov/Var3-Qwen/commit/aef1749142560812d28385050f084f5138ec37bd) | 2026-12-25T02:28:31Z | Alexey Suglobov | test: cover fail-closed W-3 to TC identity bridge |
+| W-4 | [7fa521014f48](https://github.com/avsuglobov/Var3-Qwen/commit/7fa521014f48a0f0e752fbc4aa2960f504f109a1) | 2026-12-25T02:22:18Z | Alexey Suglobov | test: assert CRM import idempotent replay contract |
+| W-4 | [29d55daaedeb](https://github.com/avsuglobov/Var3-Qwen/commit/29d55daaedeb0604c92b0f166305c93306c306d5) | 2026-12-25T02:18:17Z | Alexey Suglobov | test: seed CRM references for HTTP import integration |
+| W-4 | [418d95e15be6](https://github.com/avsuglobov/Var3-Qwen/commit/418d95e15be6311081522fee9f7b6b8bcad48c76) | 2026-12-25T02:12:25Z | Alexey Suglobov | fix: scope camelCase validation to CRM import targets |
+| W-4 | [33c4b80e186e](https://github.com/avsuglobov/Var3-Qwen/commit/33c4b80e186e9d6279b23b24704e881547edd269) | 2026-12-25T02:12:14Z | Alexey Suglobov | test: cover camelCase CRM import mappings |
+| W-4 | [809e5b174f85](https://github.com/avsuglobov/Var3-Qwen/commit/809e5b174f85f55d8afebaaa49078ba9d316f0a2) | 2026-12-25T02:12:11Z | Alexey Suglobov | fix: accept camelCase CRM import targets |
+| W-4 | [164f621ed8fe](https://github.com/avsuglobov/Var3-Qwen/commit/164f621ed8feb158fefdbc3bdc12a3ce7d4b9205) | 2026-12-25T01:48:41Z | Alexey Suglobov | test: restore postgres tenancy suite from clean parent |
+| W-4 | [279373d9c527](https://github.com/avsuglobov/Var3-Qwen/commit/279373d9c527b5c545fecaa796af0b2f68b2c7f0) | 2026-12-25T01:23:23Z | Alexey Suglobov | test: avoid malformed template parsing in tenancy suite |
+| W-4 | [00dee3b372ef](https://github.com/avsuglobov/Var3-Qwen/commit/00dee3b372efe400678a58efb91f6cabd7263e4f) | 2026-12-25T01:08:19Z | Alexey Suglobov | test: repair runtime import fault-injection trigger |
+| W-4 | [4957284c826b](https://github.com/avsuglobov/Var3-Qwen/commit/4957284c826b1b3b4b3e0cbc467b9e90af16d742) | 2026-12-25T00:56:10Z | Alexey Suglobov | test: correct PostgreSQL fault trigger quoting |
+| W-4 | [fd64a76894df](https://github.com/avsuglobov/Var3-Qwen/commit/fd64a76894df485dea9ec83eb2806a4206ffff13) | 2026-12-25T00:56:02Z | Alexey Suglobov | test: harden runtime import fixture and fault trigger |
+| W-4 | [6dfb646170b4](https://github.com/avsuglobov/Var3-Qwen/commit/6dfb646170b4daf3ea95b2de07ea66897cdb3244) | 2026-12-25T00:55:48Z | Alexey Suglobov | test: exercise CRM import runtime recovery through HTTP route |
+| W-4 | [911742331931](https://github.com/avsuglobov/Var3-Qwen/commit/9117423319319c70fd3b849331bb06d0504f69d9) | 2026-12-25T00:48:48Z | Alexey Suglobov | test: make import recovery fixture cleanup failure-safe |
+| W-4 | [1a5a1926e35c](https://github.com/avsuglobov/Var3-Qwen/commit/1a5a1926e35cc7c0992a75408c2c1fe5bf80ba07) | 2026-12-25T00:48:35Z | Alexey Suglobov | test: clean up import recovery PostgreSQL fixture |
+| W-4 | [8205fe8e4ab9](https://github.com/avsuglobov/Var3-Qwen/commit/8205fe8e4ab9bc1ca7764a302c1fe31febf58927) | 2026-12-25T00:44:09Z | Alexey Suglobov | fix(saas): preserve primary import execution failure |
+| W-4 | [4c00fd7d25f9](https://github.com/avsuglobov/Var3-Qwen/commit/4c00fd7d25f9f98f61d5fad63270a30571fd33bf) | 2026-12-25T00:40:05Z | Alexey Suglobov | fix(saas): validate completed import replay digest |
+| W-4 | [d794b04eccd8](https://github.com/avsuglobov/Var3-Qwen/commit/d794b04eccd8fc11d6077087eecb596049f36d61) | 2026-12-25T00:19:08Z | Alexey Suglobov | test(saas): ensure advisory lock contention fixture always cleans up |
+| W-4 | [cf75e11c4405](https://github.com/avsuglobov/Var3-Qwen/commit/cf75e11c4405046c8e3bca2bcc0969fa386c0f07) | 2026-12-25T00:19:01Z | Alexey Suglobov | test(saas): cover concurrent import advisory lock contention |
+| W-4 | [43f2c2afed82](https://github.com/avsuglobov/Var3-Qwen/commit/43f2c2afed82d4098bf7b8d59876da0053581886) | 2026-12-25T00:18:53Z | Alexey Suglobov | fix(saas): release import locks only after confirmed acquisition |
+| W-4 | [baec1a864456](https://github.com/avsuglobov/Var3-Qwen/commit/baec1a8644565a1d6495f9f495b0ba03e00613ea) | 2026-12-25T00:10:27Z | Alexey Suglobov | fix(saas): discard pooled session when advisory unlock is unconfirmed |
+| W-4 | [90d1d26fcfaf](https://github.com/avsuglobov/Var3-Qwen/commit/90d1d26fcfafa17acbb07497315467726e92c27a) | 2026-12-25T00:05:58Z | Alexey Suglobov | test: cover import recovery crash window against PostgreSQL |
+| W-4 | [8022f9141bdd](https://github.com/avsuglobov/Var3-Qwen/commit/8022f9141bdd95c4ab207248a07a2ec2de7c2ce9) | 2026-12-24T14:52:00Z | Alexey Suglobov | test: verify failed advisory unlock discards backend |
+| W-4 | [6d2ce29a12c7](https://github.com/avsuglobov/Var3-Qwen/commit/6d2ce29a12c78f60a40e3b1e2593b2c0d9dbfdb3) | 2026-12-24T14:51:46Z | Alexey Suglobov | fix: discard import lock session when unlock fails |
+| W-4 | [31d3236a215a](https://github.com/avsuglobov/Var3-Qwen/commit/31d3236a215acf7812fb76052fcd323f02b188d8) | 2026-12-24T14:46:49Z | Alexey Suglobov | test: await postgres pool restart and refresh shared store |
+
+### UI-frontend: 36 commits после прежнего HEAD `eac08a8a04a2209248495518a96da3bfdb32df5e`
+
+Compare [`eac08a8a04a2` → `c0e5abf29968`](https://github.com/avsuglobov/Var3-Qwen/compare/eac08a8a04a2209248495518a96da3bfdb32df5e...c0e5abf2996894235d1e145e2b958d709ec8fc66) подтверждает 36 ahead / 0 behind. Page 1 branch commit API просмотрена до прежнего HEAD; автор записей — Alexey Suglobov.
+
+| Ветка | SHA | Дата UTC | Автор | Сообщение |
+|---|---|---|---|---|
+| UI-frontend | [c0e5abf29968](https://github.com/avsuglobov/Var3-Qwen/commit/c0e5abf2996894235d1e145e2b958d709ec8fc66) | 2026-12-25T10:10:56Z | Alexey Suglobov | docs(ui): record latest W-4 review for Stage B/C closure |
+| UI-frontend | [f444039b12b1](https://github.com/avsuglobov/Var3-Qwen/commit/f444039b12b197dbc0ac59b24ff38d1407ae4e37) | 2026-12-25T10:10:53Z | Alexey Suglobov | docs(ui): finalize Stage B/C verification record |
+| UI-frontend | [e6f97ee37739](https://github.com/avsuglobov/Var3-Qwen/commit/e6f97ee37739cdd09e766a9f3f70ab514635eb39) | 2026-12-25T10:10:51Z | Alexey Suglobov | docs(ui): record final Stage B/C verification status |
+| UI-frontend | [f6fd191a9a77](https://github.com/avsuglobov/Var3-Qwen/commit/f6fd191a9a7703a7db6cd8a2926050cc52930b5d) | 2026-12-25T10:06:52Z | Alexey Suglobov | docs(ui): record Stage B/C full audit acceptance |
+| UI-frontend | [560bc0558ce6](https://github.com/avsuglobov/Var3-Qwen/commit/560bc0558ce6984f777ba53a930da87752bf75e2) | 2026-12-25T10:06:50Z | Alexey Suglobov | docs(ui): record W-4 recheck after full UI audit |
+| UI-frontend | [f52d812e5997](https://github.com/avsuglobov/Var3-Qwen/commit/f52d812e599755a3ce66e34efc65ff9ede256865) | 2026-12-25T10:06:47Z | Alexey Suglobov | docs(ui): record full audit run 51763294988 |
+| UI-frontend | [5050e45eab03](https://github.com/avsuglobov/Var3-Qwen/commit/5050e45eab039ec781b88089bb0388fc4f1c903b) | 2026-12-25T08:44:42Z | Alexey Suglobov | docs(ui): record Stage B/C implementation and W-4 recheck |
+| UI-frontend | [fbb740cc05b2](https://github.com/avsuglobov/Var3-Qwen/commit/fbb740cc05b23cd749b9d1c5f3583851038a50a9) | 2026-12-25T08:43:46Z | Alexey Suglobov | feat(ui): improve mobile UX and Workspace selection states |
+| UI-frontend | [5285fbe17f79](https://github.com/avsuglobov/Var3-Qwen/commit/5285fbe17f797ed2cc62a61bfde7c18f326fbd13) | 2026-12-25T08:39:27Z | Alexey Suglobov | docs(ui): record full audit run 51753323799 and refresh W-4 handoffs |
+| UI-frontend | [caf891bfe293](https://github.com/avsuglobov/Var3-Qwen/commit/caf891bfe293585e12327eed4473b9d8fab96351) | 2026-12-25T08:04:50Z | Alexey Suglobov | docs(ui): restore original register wording and trailing line |
+| UI-frontend | [7b33f24eb44d](https://github.com/avsuglobov/Var3-Qwen/commit/7b33f24eb44d369398c452abfaec2dd4c69d6863) | 2026-12-25T07:59:29Z | Alexey Suglobov | Complete UI audit defect fixes: skip-link CSS and W-4 register entry |
+| UI-frontend | [381350e3f838](https://github.com/avsuglobov/Var3-Qwen/commit/381350e3f8387b2dba0422d75cab681bc5a35f4d) | 2026-12-25T07:56:55Z | Alexey Suglobov | Complete UI audit defect fixes: audit phases P1b/P5 and a11y checks |
+| UI-frontend | [72911a60df17](https://github.com/avsuglobov/Var3-Qwen/commit/72911a60df1716bd5a81acd00499f241adb3941a) | 2026-12-25T07:52:56Z | Alexey Suglobov | Fix UI audit defects: P1b agents check, P5 2FA flow, a11y regressions |
+| UI-frontend | [c965025be396](https://github.com/avsuglobov/Var3-Qwen/commit/c965025be396c78b5de2e5375f0069bfd41a3c6d) | 2026-12-25T07:31:58Z | Alexey Suglobov | docs(ui): record W-4 handoff and freshness rule |
+| UI-frontend | [f5f40f3bbbf9](https://github.com/avsuglobov/Var3-Qwen/commit/f5f40f3bbbf9a316fe41e41b78d2bbd0d62c8617) | 2026-12-25T06:15:49Z | Alexey Suglobov | Change PostgreSQL client installation to version 16 |
+| UI-frontend | [300b25236f92](https://github.com/avsuglobov/Var3-Qwen/commit/300b25236f92cce7e3abe56514fa30c6b64f86f0) | 2026-12-25T04:48:05Z | Alexey Suglobov | Fix PostgreSQL state restoration between UI audit phases |
+| UI-frontend | [9e657b0cb9f7](https://github.com/avsuglobov/Var3-Qwen/commit/9e657b0cb9f7efb270977f2e66d44593a4c37da5) | 2026-12-25T01:34:01Z | Alexey Suglobov | Document TOTP setup diagnostics |
+| UI-frontend | [c363ad1622e1](https://github.com/avsuglobov/Var3-Qwen/commit/c363ad1622e17a86032612a58fa258c84a72aff4) | 2026-12-25T01:33:56Z | Alexey Suglobov | Capture TOTP setup failure diagnostics in P5 |
+| UI-frontend | [56c227bdc7a5](https://github.com/avsuglobov/Var3-Qwen/commit/56c227bdc7a545ee8a5833d2b880f66b1962c1e0) | 2026-12-25T01:33:35Z | Alexey Suglobov | Document P5 workspace fixture diagnosis |
+| UI-frontend | [513b9c2af606](https://github.com/avsuglobov/Var3-Qwen/commit/513b9c2af606444f6db3400c23684027dd88257a) | 2026-12-25T01:33:33Z | Alexey Suglobov | Select a valid workspace in audit browser fixture |
+| UI-frontend | [4b50d99d2e59](https://github.com/avsuglobov/Var3-Qwen/commit/4b50d99d2e59c34548fafc8d2bc989378180abae) | 2026-12-25T01:32:48Z | Alexey Suglobov | Record run 51696770197 UI E2E findings and corrections |
+| UI-frontend | [5a5e4e23c54a](https://github.com/avsuglobov/Var3-Qwen/commit/5a5e4e23c54aff853144056a801d1da6cb7d9e85) | 2026-12-25T01:32:46Z | Alexey Suglobov | Explicitly mark task create dialog as modal |
+| UI-frontend | [2f9d68b278df](https://github.com/avsuglobov/Var3-Qwen/commit/2f9d68b278df9329579b55ca1ec672e44ed97fd0) | 2026-12-25T01:32:44Z | Alexey Suglobov | Explicitly mark training create dialog as modal |
+| UI-frontend | [fc5b467a49f5](https://github.com/avsuglobov/Var3-Qwen/commit/fc5b467a49f500c2b4bcc5495109e4bf902ddc88) | 2026-12-25T01:32:42Z | Alexey Suglobov | Explicitly mark document create dialog as modal |
+| UI-frontend | [f06473e909ea](https://github.com/avsuglobov/Var3-Qwen/commit/f06473e909eabce703c45fb1ec801e5e49482733) | 2026-12-25T01:32:40Z | Alexey Suglobov | Explicitly mark CRM create dialog as modal |
+| UI-frontend | [c52c92a7d83f](https://github.com/avsuglobov/Var3-Qwen/commit/c52c92a7d83f36027d54be0a68ef60b366e83298) | 2026-12-25T01:32:39Z | Alexey Suglobov | Restore focus after controlled Radix dialogs close |
+| UI-frontend | [5e5821e95401](https://github.com/avsuglobov/Var3-Qwen/commit/5e5821e95401bdf8d073c709dac4c651ef693c5b) | 2026-12-25T01:32:37Z | Alexey Suglobov | Scope visible chat messages in a11y E2E |
+| UI-frontend | [e459140070ef](https://github.com/avsuglobov/Var3-Qwen/commit/e459140070efbd85b1a00a0aed2cd9f38f58c5d8) | 2026-12-25T00:46:04Z | Alexey Suglobov | Record authenticated a11y browser fixture fix |
+| UI-frontend | [48c6db70bba2](https://github.com/avsuglobov/Var3-Qwen/commit/48c6db70bba2fef47686c8c39325a2a06cb1f6ee) | 2026-12-25T00:45:54Z | Alexey Suglobov | Fail a11y suite before axe scan when fixture session is missing |
+| UI-frontend | [fc47de06329b](https://github.com/avsuglobov/Var3-Qwen/commit/fc47de06329bba6bbd4c56ce725acc2bdb93689f) | 2026-12-25T00:45:43Z | Alexey Suglobov | Deduplicate rotated a11y browser session cookies |
+| UI-frontend | [56717c595e1c](https://github.com/avsuglobov/Var3-Qwen/commit/56717c595e1ccc1c07c22940e644bc4a4c8c0c1d) | 2026-12-25T00:45:31Z | Alexey Suglobov | Document a11y fixture session failure and fix |
+| UI-frontend | [7fe797eea2a2](https://github.com/avsuglobov/Var3-Qwen/commit/7fe797eea2a25118792748b9eb3ef0fc58c065b7) | 2026-12-25T00:45:28Z | Alexey Suglobov | Authenticate a11y browser and reject login-screen scans |
+| UI-frontend | [7c952ee0fc8e](https://github.com/avsuglobov/Var3-Qwen/commit/7c952ee0fc8e6a365a5e5b0f38c19bb1084efecc) | 2026-12-25T00:45:26Z | Alexey Suglobov | Add stable test id to command palette trigger |
+| UI-frontend | [d144bf8f9120](https://github.com/avsuglobov/Var3-Qwen/commit/d144bf8f9120f68131f69b03194ade01e55e6bd0) | 2026-12-25T00:45:25Z | Alexey Suglobov | Pass authenticated workspace fixture into a11y browser |
+| UI-frontend | [416e7cf35363](https://github.com/avsuglobov/Var3-Qwen/commit/416e7cf35363addaead390f37a038d31784cf977) | 2026-12-24T14:52:48Z | Alexey Suglobov | Document command palette trigger locator fix |
+| UI-frontend | [4ea436205179](https://github.com/avsuglobov/Var3-Qwen/commit/4ea436205179bb3864047111aabdc134ef741ffe) | 2026-12-24T14:52:38Z | Alexey Suglobov | Use stable command palette trigger locator in a11y test |
+
+### Текущий итог branch commit index
+- W-4: 513 ранее индексированных unique commits + 311 новых = **824**; совпадает с текущим PR #127 commits count и compare main→W-4.
+- UI-frontend: 93 ранее индексированных unique commits + 36 новых = **129**.
+- Main: 1 471 commits на baseline `fd91469733b6a53cb24716116ab9f4dcb056ff6a`; page 15 содержит 71, page 16 — 0. Pages 1–14 сохранены из предыдущей полной инвентаризации.
+- Owner-doc commits после baseline не включаются в этот self-referential index и будут добавлены в следующем срезе.
