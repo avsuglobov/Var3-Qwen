@@ -697,4 +697,183 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
       await releaseTacClient(client);
     }
   });
+
+  it("executes a TC-native AI reserve and confirmed settlement through TX-1/TX-2 without calling a provider", async () => {
+    const aiOperationId = `ai-contract-${randomUUID()}`;
+    const reservationId = randomUUID();
+    const periodKey = new Date().toISOString().slice(0, 7);
+    const reservePayload = {
+      aiOperationId, reservationId, tokensReserved: 120, periodKey,
+      operationType: "chat", model: "synthetic-model"
+    };
+    let reserveCalls = 0;
+    const reserveCommand = spec(
+      `ai-reserve-${randomUUID()}`,
+      reservePayload,
+      async (tx) => {
+        reserveCalls += 1;
+        const inserted = await tx.client.query(
+          `INSERT INTO app.usage_reservations
+             (id, tenant_id, workspace_id, user_id, ai_operation_id, tc_operation_id,
+              tokens_reserved, expires_at)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, now() + interval '1 hour')
+           RETURNING id`,
+          [reservationId, tenantId, workspaceId, actorId, aiOperationId, tx.operationId, 120]
+        );
+        expect(inserted.rowCount).toBe(1);
+        await tx.audit({
+          action: "ai.usage.reserved",
+          entityType: "ai_usage_reservation",
+          entityId: reservationId,
+          payload: { aiOperationId, tokensReserved: 120, periodKey }
+        });
+        await tx.outbox({
+          eventType: "ai.usage.reserved",
+          payload: { reservationId, aiOperationId, reserveOperationId: tx.operationId, periodKey }
+        });
+        return {
+          reservationId,
+          aiOperationId,
+          reserveOperationId: tx.operationId,
+          tokensReserved: 120,
+          periodKey
+        };
+      }
+    );
+
+    const reserved = await executeCommand(app, reserveCommand);
+    expect(reserved.kind).toBe("committed");
+    if (reserved.kind !== "committed") throw new Error("Expected reserve command to commit");
+    expect(reserved.result).toMatchObject({ reservationId, aiOperationId, tokensReserved: 120, periodKey });
+
+    const reserveReplay = await executeCommand(app, reserveCommand);
+    expect(reserveReplay.kind).toBe("replay");
+    if (reserveReplay.kind !== "replay") throw new Error("Expected reserve replay");
+    expect(reserveReplay.result).toEqual(reserved.result);
+    expect(reserveCalls).toBe(1);
+
+    const reserveConflict = await executeCommand(app, spec(
+      reserveCommand.idempotencyKey,
+      { ...reservePayload, tokensReserved: 121 },
+      async () => ({ shouldNotRun: true })
+    ));
+    expect(reserveConflict.kind).toBe("conflict");
+
+    const reserveOperationId = reserved.result.reserveOperationId;
+    const settlementPayload = {
+      reservationId, aiOperationId, reserveOperationId, tokensIn: 40, tokensOut: 60, periodKey
+    };
+    let settlementCalls = 0;
+    const settlementCommand = spec(
+      `ai-settle-${randomUUID()}`,
+      settlementPayload,
+      async (tx) => {
+        settlementCalls += 1;
+        const locked = await tx.client.query(
+          `SELECT id, tenant_id, workspace_id, user_id, ai_operation_id, tc_operation_id,
+                  tokens_reserved, status
+             FROM app.usage_reservations
+            WHERE id = $1 AND tenant_id = $2
+            FOR UPDATE`,
+          [reservationId, tenantId]
+        );
+        expect(locked.rows).toHaveLength(1);
+        expect(locked.rows[0]).toMatchObject({
+          ai_operation_id: aiOperationId,
+          tc_operation_id: reserveOperationId,
+          status: "reserved"
+        });
+        const actualTokens = 40 + 60;
+        expect(actualTokens).toBeLessThanOrEqual(Number(locked.rows[0].tokens_reserved));
+
+        const transitioned = await tx.client.query(
+          `UPDATE app.usage_reservations
+              SET status = 'settled', tokens_settled = $1, settled_at = now()
+            WHERE id = $2 AND tenant_id = $3 AND status = 'reserved'
+            RETURNING id`,
+          [actualTokens, reservationId, tenantId]
+        );
+        expect(transitioned.rowCount).toBe(1);
+
+        const charge = await tx.client.query(
+          `INSERT INTO app.ai_usage_ledger
+             (tenant_id, workspace_id, user_id, reservation_id, ai_operation_id, tc_operation_id,
+              model, operation_type, direction, tokens_in, tokens_out, requests,
+              source_operation_id, period_key)
+           VALUES ($1, $2, $3, $4, $5, $6, 'synthetic-model', 'chat', 'charge',
+                   $7, $8, 1, $9, $10)
+           RETURNING id`,
+          [tenantId, workspaceId, actorId, reservationId, aiOperationId, reserveOperationId,
+           40, 60, tx.operationId, periodKey]
+        );
+        expect(charge.rowCount).toBe(1);
+        await tx.audit({
+          action: "ai.usage.settled",
+          entityType: "ai_usage_reservation",
+          entityId: reservationId,
+          payload: { aiOperationId, tokensIn: 40, tokensOut: 60, periodKey }
+        });
+        await tx.outbox({
+          eventType: "ai.usage.settled",
+          payload: {
+            reservationId, aiOperationId, reserveOperationId,
+            settlementOperationId: tx.operationId, tokensIn: 40, tokensOut: 60, periodKey
+          }
+        });
+        return {
+          reservationId, aiOperationId, reserveOperationId,
+          settlementOperationId: tx.operationId, tokensIn: 40, tokensOut: 60, periodKey
+        };
+      }
+    );
+
+    const settled = await executeCommand(app, settlementCommand);
+    expect(settled.kind).toBe("committed");
+    if (settled.kind !== "committed") throw new Error("Expected settlement command to commit");
+    expect(settled.result).toMatchObject({
+      reservationId, aiOperationId, reserveOperationId, tokensIn: 40, tokensOut: 60, periodKey
+    });
+
+    const settlementReplay = await executeCommand(app, settlementCommand);
+    expect(settlementReplay.kind).toBe("replay");
+    if (settlementReplay.kind !== "replay") throw new Error("Expected settlement replay");
+    expect(settlementReplay.result).toEqual(settled.result);
+    expect(settlementCalls).toBe(1);
+
+    const finalState = await admin.query(
+      `SELECT r.status AS reservation_status, r.tokens_reserved, r.tokens_settled,
+              count(l.id)::int AS charge_count,
+              max(l.tokens_in)::int AS tokens_in, max(l.tokens_out)::int AS tokens_out,
+              max(l.period_key) AS period_key,
+              max(l.tc_operation_id::text) AS reserve_operation_id,
+              max(l.source_operation_id) AS settlement_operation_id
+         FROM app.usage_reservations r
+         LEFT JOIN app.ai_usage_ledger l
+           ON l.tenant_id = r.tenant_id AND l.reservation_id = r.id AND l.direction = 'charge'
+        WHERE r.id = $1 AND r.tenant_id = $2
+        GROUP BY r.id`,
+      [reservationId, tenantId]
+    );
+    expect(finalState.rows).toHaveLength(1);
+    expect(finalState.rows[0]).toMatchObject({
+      reservation_status: "settled",
+      tokens_reserved: 120,
+      tokens_settled: 100,
+      charge_count: 1,
+      tokens_in: 40,
+      tokens_out: 60,
+      period_key: periodKey,
+      reserve_operation_id: reserveOperationId,
+      settlement_operation_id: settled.result.settlementOperationId
+    });
+
+    const evidence = await admin.query(
+      `SELECT
+         (SELECT count(*)::int FROM app.audit_events WHERE entity_id = $1::uuid AND action IN ('ai.usage.reserved','ai.usage.settled')) AS audit_count,
+         (SELECT count(*)::int FROM app.transactional_outbox WHERE event_type IN ('ai.usage.reserved','ai.usage.settled') AND payload->>'reservationId' = $2) AS outbox_count`,
+      [reservationId, reservationId]
+    );
+    expect(evidence.rows[0]).toEqual({ audit_count: 2, outbox_count: 2 });
+  });
+
 });
