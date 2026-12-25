@@ -148,6 +148,17 @@ describe.skipIf(!enabled)("W-4.12 AI credit runtime — live PostgreSQL", () => 
     )).rows[0];
     expect(zeroRow.settlement_idempotency_key).toBe("zero-key");
 
+    const legacySettledOperation = "legacy-settled-" + randomUUID();
+    await pool.query(
+      `INSERT INTO saas_ai_usage_reservations
+       (id, tenant_id, user_id, category, operation_id, estimated_credits, actual_credits, status, expires_at, settled_at)
+       VALUES ($1, $2, $3, 'chat', $4, NULL, 0, 'settled', now() + interval '5 minutes', now())`,
+      [randomUUID(), tenantId, userId, legacySettledOperation]
+    );
+    await expect(settle({
+      tenantId, operationId: legacySettledOperation, actualCredits: 0, idempotencyKey: "legacy-settlement-replay"
+    })).rejects.toThrow("AI settlement identity is missing; reconciliation is required");
+
     const expiredOperation = "expired-" + randomUUID();
     await reserve({
       tenantId, userId, category: "chat", operationId: expiredOperation,
