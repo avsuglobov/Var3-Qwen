@@ -26,7 +26,8 @@ export const DialogOverlay = React.forwardRef<HTMLDivElement, React.ComponentPro
  *  — размер «по контенту» задаётся классом вызывающего (max-w-sm/md/lg/2xl/3xl).
  */
 export const DialogContent = React.forwardRef<HTMLDivElement, React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & { showClose?: boolean }>(
-  function DialogContent({ className, children, showClose = true, ...props }, ref) {
+  function DialogContent({ className, children, showClose = true, onOpenAutoFocus, onCloseAutoFocus, ...props }, ref) {
+    const restoreFocusRef = React.useRef<HTMLElement | null>(null);
     return (
       <DialogPrimitive.Portal>
         <DialogOverlay />
@@ -36,6 +37,17 @@ export const DialogContent = React.forwardRef<HTMLDivElement, React.ComponentPro
             "fixed left-1/2 top-1/2 z-[var(--z-dialog)] flex max-h-[calc(100dvh-32px)] w-[calc(100vw-32px)] max-w-lg -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-card border border-border bg-popover text-foreground shadow-pop sm:max-h-[calc(100dvh-48px)]",
             className
           )}
+          onOpenAutoFocus={(event) => {
+            restoreFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+            onOpenAutoFocus?.(event);
+          }}
+          onCloseAutoFocus={(event) => {
+            onCloseAutoFocus?.(event);
+            if (!event.defaultPrevented && restoreFocusRef.current?.isConnected) {
+              event.preventDefault();
+              restoreFocusRef.current.focus();
+            }
+          }}
           {...props}
         >
           {children}
