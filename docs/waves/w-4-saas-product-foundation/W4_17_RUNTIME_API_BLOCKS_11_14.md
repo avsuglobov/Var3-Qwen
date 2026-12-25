@@ -104,6 +104,7 @@ The Support GET response previously returned every Tenant/global SLA policy, inc
 - Tenant Admin continues to receive the full applicable SLA policy list.
 - A regular Tenant member receives the same `slaPolicies` response key with an empty array.
 - SLA calculation for the member's own visible tickets remains enabled. The server loads only policies matching those tickets' Workspace plan codes; it does not query the full Tenant policy catalogue for a member.
+- Internal escalation-role targets are not returned in member ticket projections; the member's `escalationRoles` array remains present and empty. Tenant Admin retains the computed escalation-role projection.
 - Ticket and ticket-event visibility, public incidents, notification subscriptions and other Support response fields are unchanged.
 - No database schema or response-key change is included.
 
