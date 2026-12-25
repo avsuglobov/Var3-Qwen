@@ -38,6 +38,7 @@ on:
       - "web/tests/saas-product-blocks-contract.test.ts"
       - "web/tests/saas-commercial-runtime-postgres.integration.test.ts"
       - ".github/workflows/w4-txcore-postgres.yml"
+      - "infra/saas/w4/W4-004-ai-settlement-idempotency.sql"
   workflow_dispatch: {}
 
 permissions:
