@@ -37,11 +37,16 @@ describe("Greenfield Tenant registration", () => {
     expect(query.mock.calls[4][1][4]).toBe(result.tenantId);
   });
 
-  it("rejects a second initial Tenant Admin registration", async () => {
-    query.mockResolvedValueOnce({ rows: [] }).mockResolvedValueOnce({ rows: [{ tenant_id: "existing-tenant" }] });
-    await expect(registerGreenfieldTenant({ actorUserId: "user-1", name: "Another Company" }))
-      .rejects.toThrow("Tenant Admin registration already exists");
+  it("returns the existing Tenant on retry without creating another Tenant", async () => {
+    query.mockResolvedValueOnce({ rows: [] }).mockResolvedValueOnce({
+      rows: [{ tenant_id: "existing-tenant", name: "Original Company", status: "pending", generation_epoch: 1 }]
+    });
+    const result = await registerGreenfieldTenant({ actorUserId: "user-1", name: "Retry name is ignored" });
+    expect(result).toEqual({
+      tenantId: "existing-tenant", name: "Original Company", status: "pending", generationEpoch: 1, replayed: true
+    });
     expect(query).toHaveBeenCalledTimes(2);
+    expect(transaction).toHaveBeenCalledTimes(1);
   });
 
   it("rejects invalid names before opening a transaction", async () => {
