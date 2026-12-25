@@ -557,11 +557,18 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
       [tenantId, workspaceId, actorId, `duplicate-ai-${randomUUID()}`, tcOperationId]
     )).rejects.toMatchObject({ code: "23505" });
 
+    const duplicateGlobalTcOperationId = randomUUID();
+    await admin.query(
+      `INSERT INTO app.operations
+         (operation_id, tenant_id, workspace_id, command_namespace, idempotency_key, request_hash)
+       VALUES ($1, $2, $3, 'w4.integration.ai_usage', $4, $5)`,
+      [duplicateGlobalTcOperationId, foreignTenantId, foreignWorkspaceId, `duplicate-global-op-${randomUUID()}`, Buffer.alloc(32)]
+    );
     await expect(admin.query(
       `INSERT INTO app.usage_reservations
          (tenant_id, workspace_id, user_id, ai_operation_id, tc_operation_id, tokens_reserved, expires_at)
        VALUES ($1, $2, $3, $4, $5, 100, now() + interval '1 hour')`,
-      [foreignTenantId, foreignWorkspaceId, foreignActorId, aiOperationId, randomUUID()]
+      [foreignTenantId, foreignWorkspaceId, foreignActorId, aiOperationId, duplicateGlobalTcOperationId]
     )).rejects.toMatchObject({ code: "23505" });
 
     await insertCharge(reservationId, aiOperationId, tcOperationId, sourceOperationId);
