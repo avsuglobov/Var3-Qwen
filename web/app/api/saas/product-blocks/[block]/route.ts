@@ -449,10 +449,21 @@ async function executeImportUnlocked(input: Record<string, unknown>, c: ReturnTy
     });
     return Response.json({...saved.job,executionEnabled:true,sourceDigest:digest,rowOutcomesPersisted:true,rowOutcomeSummary:saved.summary});
   } catch(error) {
-    await d.transaction(async tx=>{
-      await tx.query("UPDATE saas_import_job_rows SET status='failed',error_code=COALESCE(error_code,'import_execution_failed'),completed_at=NULL,updated_at=now() WHERE tenant_id=$1 AND import_job_id=$2 AND status='processing'",[c.tenantId,jobId]);
-      await tx.query("UPDATE saas_import_jobs SET status='failed',validation_report=$3::jsonb WHERE tenant_id=$1 AND id=$2 AND status='running'",[c.tenantId,jobId,j({error:error instanceof Error?error.message.slice(0,300):"import_failed",recordsDigest:digest})]);
-    });
+    try {
+      await d.transaction(async tx=>{
+        await tx.query("UPDATE saas_import_job_rows SET status='failed',error_code=COALESCE(error_code,'import_execution_failed'),completed_at=NULL,updated_at=now() WHERE tenant_id=$1 AND import_job_id=$2 AND status='processing'",[c.tenantId,jobId]);
+        await tx.query("UPDATE saas_import_jobs SET status='failed',validation_report=$3::jsonb WHERE tenant_id=$1 AND id=$2 AND status='running'",[c.tenantId,jobId,j({error:error instanceof Error?error.message.slice(0,300):"import_failed",recordsDigest:digest})]);
+      });
+    } catch(persistError) {
+      // Preserve the execution failure as the primary error. A later executor can
+      // reconcile a still-running job after acquiring the job-scoped advisory lock.
+      console.error("[saas-import] failed to persist interrupted execution state",{
+        tenantId:c.tenantId,
+        importJobId:jobId,
+        executionError:error instanceof Error?error.message:"import_failed",
+        persistenceError:persistError instanceof Error?persistError.message:"failure_state_persistence_failed"
+      });
+    }
     throw error;
   }
 }
