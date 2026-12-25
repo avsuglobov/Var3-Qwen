@@ -230,8 +230,17 @@ BEGIN
   END IF;
 
   IF EXISTS (SELECT 1 FROM app.ai_entitlement_projection
-      WHERE tenant_id=v_tc_tenant AND active_generation > p_generation) THEN
-    PERFORM app.fn_entitlement_quarantine(v_tc_tenant,p_event_id,p_subscription,p_sequence,'stale_subscription_generation',v_digest);
+      WHERE tenant_id=v_tc_tenant AND
+        (active_generation > p_generation OR
+         (active_generation = p_generation AND source_subscription_id <> p_subscription))) THEN
+    PERFORM app.fn_entitlement_quarantine(v_tc_tenant,p_event_id,p_subscription,p_sequence,'stale_or_conflicting_subscription_generation',v_digest);
+    RETURN QUERY SELECT 'quarantined'::text,NULL::uuid; RETURN;
+  END IF;
+  IF p_event_type IN ('commercial.subscription.cancelled.v1','commercial.subscription.revoked.v1')
+     AND NOT EXISTS (SELECT 1 FROM app.ai_entitlement_projection
+       WHERE tenant_id=v_tc_tenant AND source_subscription_id=p_subscription
+         AND active_generation=p_generation AND subscription_status='active') THEN
+    PERFORM app.fn_entitlement_quarantine(v_tc_tenant,p_event_id,p_subscription,p_sequence,'terminal_event_without_active_projection',v_digest);
     RETURN QUERY SELECT 'quarantined'::text,NULL::uuid; RETURN;
   END IF;
   IF p_event_type='commercial.subscription.activated.v1' THEN
