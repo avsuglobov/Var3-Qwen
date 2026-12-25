@@ -190,7 +190,11 @@ All nine fields in `RouteIntegrationGates` must be true based on current, review
 
 Missing, stale, unverifiable or environment-mismatched evidence means false. No fallback to legacy writes is allowed. A runtime flag is not an approval and must not be enabled as a test.
 
-### Repository-backed route inventory (2026-12-25)\n\nStatic review of the API handlers is recorded in [W4_SAAS_ROUTE_CANDIDATE_INVENTORY.md](./W4_SAAS_ROUTE_CANDIDATE_INVENTORY.md). No candidate is admitted. The least-risk design-review candidate is only a possible read-only AI product-block path; it is deferred because it currently uses direct PostgreSQL reads and has no demonstrated TM transaction boundary. Control-plane provisioning/activation routes and broad mixed-mutation routes remain excluded. This inventory does not satisfy or waive any external gate.\n\n## 7. Admission sequence — ordered, no skipping
+### Repository-backed route inventory (2026-12-25)
+
+Static review of the API handlers is recorded in [W4_SAAS_ROUTE_CANDIDATE_INVENTORY.md](./W4_SAAS_ROUTE_CANDIDATE_INVENTORY.md). No candidate is admitted. The narrow design candidate is `GET /api/saas/product-blocks/ai`; its route-specific, read-only technical project is recorded in [W4_AI_PRODUCT_BLOCKS_READ_ROUTE_TECHNICAL_DESIGN.md](./W4_AI_PRODUCT_BLOCKS_READ_ROUTE_TECHNICAL_DESIGN.md). The design explicitly keeps this read path outside TM and requires a field allowlist, consumer inventory and authorization review before any implementation. Control-plane provisioning/activation routes and broad mixed-mutation routes remain excluded. This inventory and design do not satisfy or waive any external gate.
+
+## 7. Admission sequence — ordered, no skipping
 
 1. Receive sanitized package in restricted quarantine.
 2. Validate structure offline and record exact commit + digest.
