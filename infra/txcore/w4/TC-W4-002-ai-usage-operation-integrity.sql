@@ -36,6 +36,50 @@ ALTER TABLE app.usage_reservations
   ADD CONSTRAINT reservations_tc_operation_scope_ck
   CHECK (tc_operation_id IS NULL OR workspace_id IS NOT NULL) NOT VALID;
 
+-- A reservation may be linked only to a TC operation that has entered TX-2
+-- (executing) or has already committed. Once linked, both operation IDs are
+-- immutable on the reservation. The trigger runs as invoker, so aiws_app sees
+-- only the operation row admitted by its existing Tenant/Workspace RLS policy.
+CREATE OR REPLACE FUNCTION app.fn_guard_reservation_tc_operation()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = app, pg_temp
+AS $
+DECLARE
+  v_status text;
+BEGIN
+  IF TG_OP = 'UPDATE' AND OLD.tc_operation_id IS NOT NULL
+     AND (
+       NEW.tc_operation_id IS DISTINCT FROM OLD.tc_operation_id
+       OR NEW.ai_operation_id IS DISTINCT FROM OLD.ai_operation_id
+     ) THEN
+    RAISE EXCEPTION 'linked AI reservation operation identity is immutable'
+      USING ERRCODE = '23514';
+  END IF;
+
+  IF NEW.tc_operation_id IS NOT NULL THEN
+    SELECT o.status INTO v_status
+      FROM app.operations o
+     WHERE o.operation_id = NEW.tc_operation_id
+       AND o.tenant_id = NEW.tenant_id
+       AND o.workspace_id = NEW.workspace_id;
+    IF NOT FOUND OR v_status NOT IN ('executing', 'committed') THEN
+      RAISE EXCEPTION 'AI reservation must reference an executing or committed TC operation'
+        USING ERRCODE = '23514';
+    END IF;
+  END IF;
+  RETURN NEW;
+END;
+$;
+ALTER FUNCTION app.fn_guard_reservation_tc_operation() OWNER TO aiws_migrator;
+REVOKE ALL ON FUNCTION app.fn_guard_reservation_tc_operation() FROM PUBLIC;
+
+DROP TRIGGER IF EXISTS reservation_tc_operation_guard ON app.usage_reservations;
+CREATE TRIGGER reservation_tc_operation_guard
+  BEFORE INSERT OR UPDATE OF tc_operation_id, ai_operation_id
+  ON app.usage_reservations
+  FOR EACH ROW EXECUTE FUNCTION app.fn_guard_reservation_tc_operation();
+
 ALTER TABLE app.usage_reservations
   ADD CONSTRAINT reservations_tc_operation_fk
   FOREIGN KEY (tenant_id, workspace_id, tc_operation_id)
