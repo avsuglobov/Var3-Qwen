@@ -73,8 +73,25 @@ jobs:
         working-directory: web
         run: |
           npm ci
+          # Сервер аудита — postgres:16 (service-контейнер), а postgresql-client из базового
+          # репозитория ubuntu-latest уже 17-й. pg_dump 17 кладёт в дамп SET transaction_timeout
+          # (параметр PG17, которого нет в PG16), и pg_restore --exit-on-error падает на P2:
+          # «unrecognized configuration parameter "transaction_timeout"» (run 51727177321).
+          # Точечный фикс: клиентские утилиты 16-й мажорной версии из официального репозитория PGDG.
+          sudo install -d -m 0755 /etc/apt/keyrings
+          curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc \
+            | sudo gpg --dearmor -o /etc/apt/keyrings/pgdg.gpg
+          echo "deb [signed-by=/etc/apt/keyrings/pgdg.gpg] https://apt.postgresql.org/pub/repos/apt $(. /etc/os-release && echo "$VERSION_CODENAME")-pgdg main" \
+            | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
           sudo apt-get update
-          sudo apt-get install -y postgresql-client
+          sudo apt-get install -y postgresql-client-16
+          # Утилиты PGDG живут в /usr/lib/postgresql/16/bin — выводим их в начало PATH,
+          # чтобы audit-phases.mjs (pg_dump/pg_restore в P1a/P2) брал именно 16-ю пару.
+          echo "/usr/lib/postgresql/16/bin" >> "$GITHUB_PATH"
+          # Версии клиента — видимые в логе шага, для проверки соответствия серверу postgres:16.
+          /usr/lib/postgresql/16/bin/psql --version
+          /usr/lib/postgresql/16/bin/pg_dump --version
+          /usr/lib/postgresql/16/bin/pg_restore --version
           python3 -m pip install --quiet pillow
 
       - name: Playwright Chromium (с системными зависимостями)
