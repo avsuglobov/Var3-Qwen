@@ -483,3 +483,34 @@ This checkpoint is an architecture/runtime audit only. No endpoint, response, da
 - Added regression coverage for SaaS UUID versus legacy identifier classification. Full POST route/integration coverage for Tenant membership, cross-Tenant identifiers, source ACLs and provider selection remains a required follow-up; this checkpoint does not claim that broader matrix is complete.
 - Access behavior of `POST /api/ai/reply` is tightened for UUID-shaped IDs that cannot be resolved in the current Tenant. No response shape, database schema, provider path, tariff, conversion, live debit or UI was changed. No shared-environment DDL or production migration.
 - UI handoff: callers must treat a SaaS UUID that is not available in the active Tenant as an authorization failure and must not retry it as a legacy Workspace agent ID.
+
+
+## CORE checkpoint — AI assistant execution security coverage (2026-12-25)
+
+### Execution authorization contract
+
+- `POST /api/ai/reply` runs `guardTenantApi` before body parsing and AI execution. The route-level regression test asserts an unauthenticated request does not parse the body, query assistant data or invoke the provider gateway.
+- SaaS assistant resolution is bound to the authenticated `tenant_id + assistant_id`. A UUID-shaped SaaS reference absent from the current Tenant fails closed with `forbidden`; it is never retried as a legacy Workspace agent. Non-UUID legacy agent identifiers preserve the legacy fallback path.
+- A published/active assistant is Tenant-shared for execution: an active assistant may be used by another member of the same Tenant. Owner scoping applies to member configuration/version reads and version-management authorization; it is not an execution-time ownership lock. Cross-Tenant isolation is provided by the Tenant-bound assistant lookup and source lookup.
+- Draft/inactive assistants fail closed before provider execution.
+
+### Knowledge source execution checks
+
+- Each referenced source must resolve in the current Tenant; a missing row or cross-Tenant source reference fails closed.
+- At execution time, source status must be active and both user and assistant allowlists are checked. Denied sources do not proceed to document lookup or blob access.
+- Indexed documents are restricted to approved Tenant↔Workspace mappings and `status='indexed'. A member may use only documents in the current Workspace; Tenant Admin retains Tenant-level Workspace scope.
+- Blob bytes are loaded under the target Workspace context, SHA-256 is rechecked against the indexed digest, and text must be extractable before the provider gateway is invoked.
+
+### Assistant limits and task routing
+
+- Runtime hard checks are verified for `maxInputChars`, `maxImages` and `maxAttachments`; each rejects before provider execution.
+- The current `assistantLimits` contract still accepts additional numeric keys at definition validation, but those keys have no runtime semantics. No rate, concurrency, period-usage or cost ceiling is implied. Do not expose unsupported keys as effective controls until semantics and enforcement are approved.
+- Task-rule provider/model selection is forwarded to the shared gateway. The gateway must resolve the provider against configured Tenant gateway profiles; an unconfigured preferred provider fails closed. `maxCostMinor` and `quality` remain non-enforced metadata, not trusted spend/quality controls.
+- CRM permission refs remain non-executable references. The inspected AI reply path does not provide CRM mutation tools; do not connect CRM data or tools until durable Tenant-scoped grants and operation-level authorization exist.
+
+### Regression coverage and remaining gates
+
+- Added `web/tests/ai-assistant-execution-security.test.ts` covering: route authentication ordering; cross-Tenant/missing assistant identity; missing Tenant context; inactive assistant; all three enforced hard limits; source Tenant absence; source user/assistant allowlists; disabled source; missing indexed content; member Workspace scope; blob digest mismatch; approved mapping/indexed document path; verified knowledge text reaching the gateway; task-rule provider/model routing; and Tenant-shared active assistant execution.
+- This is mocked runtime/service coverage, not a live PostgreSQL integration test of the SaaS assistant schema. A dedicated disposable-PostgreSQL fixture covering cross-Tenant row ownership and concurrent source-state changes remains a follow-up before expanding execution capabilities.
+- No response schema, endpoint shape, database schema, provider path, tariff, conversion, live debit or UI was changed. No shared-environment DDL or production migration. Monetized AI remains blocked by the separately recorded canonical accounting/attempt reconciliation gates.
+- UI handoff remains the previously recorded behavior change: a SaaS UUID unavailable in the active Tenant is an authorization failure and must not be retried as a legacy Workspace agent ID.
