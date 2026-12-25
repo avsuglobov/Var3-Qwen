@@ -346,3 +346,15 @@ This is recorded as a data-minimization / authorization-boundary finding, not a 
 [ДЛЯ РОЛИ UI]: изменён контракт доступа GET /api/saas/product-blocks/support: поле slaPolicies доступно только Tenant Admin; участник получает пустой массив, при этом SLA по собственным тикетам продолжает рассчитываться; после слияния в main потребуется адаптация.
 
 The UI handoff is documentation-only. CORE does not change UI source. Route regression coverage is included in the W-4 PostgreSQL workflow; acceptance remains pending until CI completes on the resulting code/test commit.
+
+
+## CORE audit checkpoint — CRM grants / RBAC-ABAC (2026-12-25)
+
+Reviewed the current W-4.13 permission evaluator and W-4.17 AI product-block integration boundary.
+
+- `web/lib/server/saas/permissions.ts` is a pure evaluator only; it is not a persistent grant registry and is not currently an operation-level CRM authorization adapter.
+- Assistant `crmPermissions` are stored references, not executable grants.
+- The evaluator's input does not carry a Tenant ID. Future consumers must load grants through a Tenant-scoped, fail-closed resolver before evaluating `own` / `team` / `org` scope. The evaluator alone must not be treated as Tenant isolation.
+- No inferred role permissions or default grants are allowed. No CRM tool execution is enabled through this path.
+
+**Decision:** retain the existing explicit deferral. Do not invent grant rows, role mappings, team membership semantics or permission names. Before implementation, require an approved identity/role crosswalk, durable per-user grant lifecycle (issue/approve/revoke/expiry), Tenant-bound resolver, operation catalogue, audit trail and negative authorization tests. No API/UI contract or runtime code changed in this checkpoint.
