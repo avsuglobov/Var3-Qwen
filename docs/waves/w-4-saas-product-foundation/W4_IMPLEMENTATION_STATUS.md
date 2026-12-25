@@ -598,3 +598,12 @@ The AI Product Block currently supports Tenant Admin-only source registration an
 - `assistantLimits` currently enforces only `maxInputChars`, `maxImages` and `maxAttachments`. Other keys and task-rule `maxCostMinor`/`quality` must not be presented as effective runtime ceilings.
 - Added UUID/legacy namespace regression coverage. Full POST route/integration security matrix remains outstanding; no claim of complete Tenant isolation acceptance is made.
 - No schema, provider, tariff, conversion, live debit or UI change; no shared-environment DDL. UI callers must not retry an unresolved SaaS UUID as a legacy ID.
+
+
+## CORE checkpoint — AI assistant execution security tests (2026-12-25)
+
+- Added a dedicated AI assistant execution security suite for POST authentication ordering, Tenant-bound assistant identity, missing Tenant context, inactive assistants, execution hard limits, knowledge-source Tenant/user/assistant ACLs, source active/indexed state, approved Workspace mapping, member Workspace boundary, blob digest and extractable text checks, task-rule provider/model forwarding, and Tenant-shared active assistant execution.
+- UUID-shaped SaaS IDs that cannot be resolved in the authenticated Tenant fail closed; legacy non-UUID IDs retain compatibility. Active assistants are Tenant-shared for execution, while member configuration/version reads remain owner-scoped.
+- `assistantLimits` runtime-enforced keys are exactly `maxInputChars`, `maxImages` and `maxAttachments`. Other numeric keys and task-rule `maxCostMinor`/`quality` are not effective limits.
+- The new suite uses mocked runtime dependencies; a disposable PostgreSQL SaaS assistant execution fixture remains outstanding. Do not mark the entire security matrix production-accepted until that DB-level layer is added and CI passes on the current head.
+- No API response/schema, UI, database schema, provider execution, tariff, conversion, live debit or shared-environment DDL changed. Monetized AI remains blocked.
