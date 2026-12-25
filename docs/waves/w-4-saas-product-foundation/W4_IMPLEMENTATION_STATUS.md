@@ -258,3 +258,40 @@ Runbook: [COMMERCIAL_OWNER_APPROVAL_POST_DEPLOY_RUNBOOK.md](./COMMERCIAL_OWNER_A
 - W-4.14: added fail-closed route-integration gate. No SaaS business route was wired to TM because approved mappings, target rows, deployment TAC and environment migration authorization are still absent.
 - Tests added for quota arithmetic, AI credit rules, permission/scope evaluation, route gate, and PostgreSQL schema/immutability on disposable CI.
 - This block does not publish tariffs, seed commercial values, activate payments, issue AI credits, or authorize staging/production operations.
+
+
+## Current verification refresh — 2026-12-25 (authoritative for HEAD)
+
+**Verified branch HEAD:** `afb41055a7deddccf39488ba9a7103ddb39fe67b`  
+**PR:** [#127](https://github.com/avsuglobov/Var3-Qwen/pull/127) — open, Draft, unmerged.  
+**Working branch:** `saas/w4-product-foundation`.
+
+The PostgreSQL append-only integration-test correction is accepted on the exact HEAD above:
+
+- W-4 TC/TX PostgreSQL acceptance, push run [51743562047](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51743562047): PostgreSQL 16 PASS and PostgreSQL 17 PASS.
+- W-4 TC/TX PostgreSQL acceptance, PR run [51743566307](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51743566307): PostgreSQL 16 PASS and PostgreSQL 17 PASS.
+- General CI [51743566221](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51743566221): SUCCESS.
+- W-0.1 migrations [51743566382](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51743566382): SUCCESS.
+- Transactional Core security drift-check [51743566282](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51743566282): SUCCESS.
+- W-2.1.1a provisioning adapter matrix [51743566271](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51743566271) and W-2.1.1b provisioning tool matrix [51743566275](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51743566275): SUCCESS.
+- W-2.1.1d/e TAC-09 static acceptance [51743566337](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51743566337): SUCCESS.
+- OFQ-1 external audit provider recovery, Phase 0 trust/execution gate, FOUND ACK recovery, cursor orchestration/recovery and authenticated audit cursor contract workflows [51743566325](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51743566325), [51743566239](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51743566239), [51743566290](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51743566290), [51743566230](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51743566230), [51743566288](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51743566288), [51743566440](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51743566440): all SUCCESS.
+- UI audit [51743566394](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51743566394): SKIPPED by the configured `saas/**` path exclusion; this is not UI acceptance evidence.
+
+### Test correction detail
+
+The integration test now expects:
+- `P0001` for direct privileged UPDATE/DELETE attempts against the append-only AI ledger and for User deletion that would invoke `ON DELETE SET NULL` on the ledger.
+- `23503` for Workspace/Tenant parent deletion where independent restrictive foreign keys (including existing operation references) prevent deletion before a ledger cascade can occur.
+
+The test retains its post-attempt persistence assertion. It no longer incorrectly attributes Workspace/Tenant deletion rejection to the ledger trigger. No production schema or runtime behavior was changed by this correction.
+
+### Current implementation boundary
+
+- W-4.16 raw provider usage observation and W-4 credit-lot reserve/settle mechanics have dedicated tests, including disposable PostgreSQL acceptance. They are **not** the canonical TC provider accounting path and are not wired across all provider execution routes.
+- W-4.17 product-block foundations and runtime APIs exist, but the documented deferred items remain open: durable per-user CRM tool grants, safe URL/sync ingestion, Support notification/SLA/uptime workers, any remaining import recovery edge cases, and Commercial provider/webhook/invoice/refund automation.
+- The canonical accounting recommendation remains conditional. No provider route may be switched to TC, no dual-write may be introduced, and no token-to-credit conversion or unknown-estimate policy may be invented.
+- External gates remain outstanding: real sanitized identity package and signed mappings/role crosswalk, environment-specific TC-W4-001 approval, runtime role/DSN/TAC provisioning, route allowlist, and owner-approved OQ-03-1/OAD-08/OAD-10 commercial rules.
+- No staging/production DDL, credentials, deployment, enrollment/cutover, live payment, or critical OFQ-1 operation was performed.
+
+**Disposition:** the code and tests on this HEAD pass the applicable non-UI CI workflows listed above. This does not certify complete W-4 production readiness or authorize rollout. PR #127 remains Draft/open/unmerged; `main` is unchanged.
