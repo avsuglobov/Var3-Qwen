@@ -70,3 +70,16 @@ Read projection:
 - No `tenant_billing` inference, schema change, provider behavior or UI source change is included.
 
 This narrows only the disclosure of internal assistant configuration. The repository tree at the audited branch contains no SaaS-specific UI client for this GET endpoint; legacy agent screens use separate endpoints. A dedicated route regression test must verify Tenant Admin full projection and member owner-only projection before this contract is treated as implemented.
+
+
+### Onboarding/import GET authorization boundary (2026-12-25)
+
+The base `GET /api/saas/product-blocks/onboarding` projection contains operational onboarding configuration and import metadata, including run configuration/failure details and import mappings, validation reports, source digests and target Workspace references. Tenant membership alone is not sufficient to disclose this operational projection to every member.
+
+- Tenant Admin may read the Tenant-scoped onboarding runs and import-job metadata.
+- A regular Tenant member receives the same response keys (`runs` and `importJobs`) with empty arrays. The runtime must not execute either Tenant-wide query for this role.
+- The detailed `?importJobId=` inspection path remains Tenant Admin-only, including row outcomes and snapshot reconciliation.
+- Existing onboarding mutations remain Tenant Admin-only; this read projection grants no mutation authority.
+- No database schema or response-key change is included. No `tenant_billing` role is inferred.
+
+A route-level regression test must verify both the empty member projection/no-query boundary and the Tenant Admin projection before this contract is treated as implemented.
