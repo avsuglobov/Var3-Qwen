@@ -173,3 +173,17 @@ The expired-reservation replay correction and its test mock alignment are now ve
 The earlier sections 9–10 record the state at their respective update times; this section is the authoritative final verification for the reservation fix. The test mock adjustment changes tests only and does not change runtime accounting semantics.
 
 **Remaining disposition is unchanged:** monetized SaaS AI provider execution remains BLOCKED pending OAD-03, selection of one canonical accounting authority, approved TC/runtime prerequisites, reconciliation design and provider-path integration. Passing CI does not authorize tariff policy, customer billing, route activation or shared-environment changes.
+
+
+## 12. W-4 AI credit runtime PostgreSQL acceptance — 2026-12-25
+
+The dedicated disposable-PostgreSQL acceptance suite for the W-4 credit-lot runtime is now implemented and passed on the current code head.
+
+- Test: `web/tests/saas-ai-credit-runtime-postgres.integration.test.ts`; invoked by `.github/workflows/w4-txcore-postgres.yml` against disposable PostgreSQL only.
+- Coverage includes idempotent credit-lot issue, concurrent reservations without tenant-balance overdraw, active reservation replay, settlement and settlement replay, conflicting settlement rejection, release/replay, expired reservation replay denial, immutable ledger constraints and exactly-once consume evidence.
+- The first run exposed PostgreSQL SQLSTATE `0A000`: PostgreSQL does not permit `FOR UPDATE` on the grouped/aggregated credit-lot query in `settleAiUsage()`.
+- Fix: commit `df26971c0e776ce77bb9104ecd3801a9a10992fb` removed the invalid `FOR UPDATE OF l` clause. The transaction already locks the Tenant row, which serializes the credit writer paths that take that same Tenant lock; this is the intended concurrency boundary and must remain true for every writer.
+- Verification: workflow `51739692142` — PG16 and PG17 jobs both SUCCESS; the dedicated step “Execute W-4.12 AI credit runtime acceptance against disposable PostgreSQL” completed successfully in both jobs.
+- On the same commit, general CI `51739692189`, W-0.1 migrations `51739692299`, Transaction Core security drift-check `51739692230`, W-2 provisioning/TAC workflows and related OFQ-1 contract workflows completed successfully. UI audit `51739692129` was skipped by design and is not UI acceptance evidence.
+
+**Updated disposition:** the W-4 credit-lot runtime now has dedicated real-PostgreSQL 16/17 acceptance for the covered invariants. This narrows the prior mocked-unit-only test gap; it does not prove end-to-end provider reserve → external call → settle, TC-native execution, unknown provider outcome reconciliation, subscription-entitlement coupling, or production readiness. Monetized AI provider execution remains BLOCKED pending OAD-03 and selection of one canonical accounting authority plus the remaining runtime/reconciliation/provider-path gates. No tariff, conversion, provider route, staging/production configuration or customer behavior was changed.
