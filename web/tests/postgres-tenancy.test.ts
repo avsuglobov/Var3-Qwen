@@ -12,6 +12,7 @@ import { createSession, createUser, guardPlatformOperatorApi, guardTenantApi } f
 import { readAuthBlock, writeAuthBlock } from "@/lib/server/secrets";
 import { generateApiKey, guardV1, hashApiKey } from "@/lib/server/api-keys";
 import { resolveImportRowRecovery } from "@/lib/server/saas/product-blocks-contract";
+import { SEED_DATA } from "@/lib/mock-data/seed";
 
 /**
  * Промпт 1.1 (Этап 1, Шаг 1/3) — PostgreSQL и мультитенантность: тесты требуют живого
@@ -1147,6 +1148,8 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
     const suffix = randomUUID();
     const tenantId = randomUUID();
     const ws = await makeWs!("Runtime import route " + suffix, { userId: "runtime-import-" + suffix, role: "admin" });
+    // This is a fresh Workspace: seed its CRM reference dictionaries before exercising the real route.
+    await runWs!(ws.id, () => api().data.importJSON(JSON.stringify({ version: 1, ...SEED_DATA })));
     const activeStore = (await import("@/lib/server/store")).getServerStore();
     await (activeStore.driver as unknown as { whenReady(): Promise<void> }).whenReady();
     const pg = activeStore.driver as unknown as {
