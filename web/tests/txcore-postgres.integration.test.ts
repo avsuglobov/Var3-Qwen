@@ -676,6 +676,7 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
         [foreignTenantId]
       );
       expect(foreignLedger.rows[0].count).toBe(0);
+      await client.query("SAVEPOINT foreign_ledger_insert_denied");
       await expect(client.query(
         `INSERT INTO app.ai_usage_ledger
            (tenant_id, workspace_id, user_id, ai_operation_id, model, operation_type,
@@ -683,10 +684,14 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
          VALUES ($1, $2, $3, $4, 'test-model', 'foreign.write', 'correction', 0, 0, 1, $5, '2026-12')`,
         [foreignTenantId, foreignWorkspaceId, null, `foreign-write-${randomUUID()}`, `foreign-write-source-${randomUUID()}`]
       )).rejects.toMatchObject({ code: "42501" });
+      await client.query("ROLLBACK TO SAVEPOINT foreign_ledger_insert_denied");
+
+      await client.query("SAVEPOINT foreign_outbox_insert_denied");
       await expect(client.query(
         "INSERT INTO app.transactional_outbox (tenant_id, workspace_id, event_type, payload) VALUES ($1,$2,'foreign.write','{}'::jsonb)",
         [foreignTenantId, foreignWorkspaceId]
       )).rejects.toMatchObject({ code: "42501" });
+      await client.query("ROLLBACK TO SAVEPOINT foreign_outbox_insert_denied");
       await client.query("ROLLBACK");
     } finally {
       await releaseTacClient(client);
