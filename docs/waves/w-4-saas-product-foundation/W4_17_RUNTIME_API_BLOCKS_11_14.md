@@ -83,3 +83,15 @@ The base `GET /api/saas/product-blocks/onboarding` projection contains operation
 - No database schema or response-key change is included. No `tenant_billing` role is inferred.
 
 A route-level regression test must verify both the empty member projection/no-query boundary and the Tenant Admin projection before this contract is treated as implemented.
+
+
+### Onboarding creation authorization boundary (2026-12-25)
+
+The onboarding POST actions `create_run` and `create_import` create Tenant-wide operational records: onboarding configuration and pending import jobs containing target Workspace, field mappings and source digest. They are administrative setup actions, not ordinary Tenant-member actions.
+
+- Only Tenant Admin may call `create_run` or `create_import`.
+- Tenant Admin-only checks already apply to Workspace provisioning, CSV/XLSX/JSON import execution and onboarding state transitions; these remain unchanged.
+- The action checks must occur before validation that can trigger database work and before any INSERT. Tenant members receive a forbidden response and no onboarding/import row is written.
+- No request/response shape or database schema changes. No `tenant_billing` inference.
+
+A route-level regression test must verify both actions reject a regular member without database writes and remain available to Tenant Admin.
