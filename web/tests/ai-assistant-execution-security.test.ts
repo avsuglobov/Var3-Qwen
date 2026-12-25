@@ -103,6 +103,7 @@ function setup(rows: Record<string, unknown>[] = [assistant()]) {
   query.mockImplementation(async (sql: string) => {
     if (sql.includes("FROM saas_assistants a INNER JOIN saas_assistant_versions")) return { rows };
     if (sql.includes("FROM saas_knowledge_sources")) return { rows: [source()] };
+    if (sql.includes("FROM saas_tenant_workspaces tw")) return { rows: [{ workspace_id: "workspace-1" }] };
     if (sql.includes("FROM saas_knowledge_documents")) return { rows: [document()] };
     throw new Error("Unexpected SQL in AI assistant execution test: " + sql);
   });
@@ -226,6 +227,7 @@ describe("SaaS assistant execution authorization and limits", () => {
     query.mockImplementation(async (sql: string) => {
       if (sql.includes("FROM saas_assistants a INNER JOIN saas_assistant_versions")) return { rows: [assistant({ knowledge_source_ids: [sourceId] })] };
       if (sql.includes("FROM saas_knowledge_sources")) return { rows: [source()] };
+      if (sql.includes("FROM saas_tenant_workspaces tw")) return { rows: [{ workspace_id: "workspace-1" }] };
       if (sql.includes("FROM saas_knowledge_documents")) return { rows: [] };
       throw new Error("Unexpected SQL");
     });
@@ -238,6 +240,7 @@ describe("SaaS assistant execution authorization and limits", () => {
     query.mockImplementation(async (sql: string) => {
       if (sql.includes("FROM saas_assistants a INNER JOIN saas_assistant_versions")) return { rows: [assistant({ knowledge_source_ids: [sourceId] })] };
       if (sql.includes("FROM saas_knowledge_sources")) return { rows: [source()] };
+      if (sql.includes("FROM saas_tenant_workspaces tw")) return { rows: [{ workspace_id: "workspace-1" }] };
       if (sql.includes("FROM saas_knowledge_documents")) return { rows: [document({ workspace_id: "workspace-2" })] };
       throw new Error("Unexpected SQL");
     });
