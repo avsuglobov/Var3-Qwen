@@ -332,3 +332,15 @@ The current `GET /api/workspaces` response provides `workspaces` and nullable `a
 - No build, typecheck, unit test, Playwright, or responsive screenshot run is claimed from this commit. No GitHub Actions run was associated with this pushed SHA at the time of review; a fresh UI audit/CI run is required.
 - No backend/API/DB/CORE/security guard/W-4 files changed. No W-4 branch, PR #127 state, or `main` was changed. No PR was opened or merged.
 
+
+
+## Full UI audit acceptance — Run #51763294988 — 2026-12-25
+
+- Full mode workflow [#51763294988](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51763294988) completed **SUCCESS** on `UI-frontend` HEAD `5050e45eab039ec781b88089bb0388fc4f1c903b`.
+- Production build and audit phases P1a–P5 all passed: 4/4, 4/4, 2/2, 1/1, 2/2 and 4/4 respectively; zero phase failures.
+- axe WCAG 2.1 A/AA reported zero violations across 18 routes × 2 themes. Overlay checks, dialog semantics/focus/Escape restoration, keyboard/menu regressions and mobile safe-area checks passed.
+- Responsive screenshot runner exercised desktop, tablet and mobile viewport variants, including d360/d390/d430, d768/d1024 and d1440. The exact run evidence and all seven artifact links are in [UI_AUDIT_RUN_51763294988.md](UI_AUDIT_RUN_51763294988.md).
+- This closes the automated full UI audit for the tested commit; it is not formal WCAG certification and does not replace manual VoiceOver/physical-device review.
+- Important distinction: this was the full **UI audit workflow**, not a separate repository-wide CI workflow. The workflow did not establish that the standalone `web/tests/workspace-selection.test.ts` unit test was run.
+- Stage B/C implementation remains as described above. No backend-dependent onboarding contract was invented; the empty-list/null-active Workspace ambiguity remains open. Manual device/screen-reader checks and independent execution of the new workspace-selection unit test remain outstanding.
+- W-4 was rechecked at `069971fa10d5e88c1a91da507392b8e124b48069`; PR #127 remained Draft/unmerged and no new UI contract became available.
