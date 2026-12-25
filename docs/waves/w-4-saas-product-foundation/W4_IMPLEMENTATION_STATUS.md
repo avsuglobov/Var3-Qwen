@@ -518,3 +518,15 @@ The AI Product Block currently supports Tenant Admin-only source registration an
 - Configuration/status routes do not execute providers. No additional production direct LLM completion site was identified in the reviewed call-site inventory beyond the already documented Mail/Telegram routes and explicit admin ping.
 - Existing TC AI usage reference v1.0.1 already schedules Mail, Telegram and STT centralization for W-8; this audit confirms that follow-up is still pending on W-4. Keep AI ping as an explicit diagnostic exception or separately account for it.
 - No new anonymous or cross-Tenant finding was established. No runtime/API/schema/UI changes made.
+
+
+### CORE checkpoint — AI accounting authority and provider retry semantics (2026-12-25)
+
+- Confirmed the distinction between TC `app.usage_reservations/app.ai_usage_ledger` (token accounting) and W-4 `saas_ai_credit_*` (credit-lot accounting). The latter now has disposable PG16/PG17 acceptance, but remains a separate W-3-store implementation and is not connected to provider execution or TC. Do not dual-write or infer token-to-credit conversion.
+- OAD-03 is accepted at architecture level; canonical runtime selection, numeric plan seed (OQ-03-1), overage (OAD-08) and payment/refund lifecycle (OAD-10) remain separate gates. The canonical-TC recommendation is not an owner-approved cutover.
+- Additional pre-integration issue: W-4 reservation idempotent replay does not bind/compare `periodKey`, although that key determines the period usage snapshot at first admission. Bind period identity into the reservation contract before any provider adapter uses this runtime.
+- `runGateway` can retry primary (up to 3 attempts) and fallback (up to 2). An ambiguous attempt followed by a successful retry is not recorded as a separate unknown provider attempt; raw-usage idempotency is per operation/provider/model/fallback, not per attempt. Telemetry cannot settle or reconcile this ambiguity.
+- Workspace usage JSON counters, Tenant raw provider usage rows, W-4 credit ledger and TC token ledger remain separate accounting/observability surfaces.
+- **Disposition: monetized SaaS AI BLOCKED.** No runtime/API/schema/tariff/provider/payment changes. Detailed findings and required gates are in `W4_17_RUNTIME_API_BLOCKS_11_14.md`.
+
+**CI on this exact branch head:** general CI run [51757110454](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51757110454) — success; W-4 TC/TX PostgreSQL PG16/PG17 acceptance run [51757110473](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51757110473) — success; W-0.1 migrations [51757110503](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51757110503) and Transaction Core security drift-check [51757110458](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51757110458) — success. UI audit [51757110479](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51757110479) was skipped by design and is not UI acceptance evidence.
