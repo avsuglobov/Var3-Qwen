@@ -12,6 +12,10 @@ This is the single coordination record for clearing the remaining W-4 external b
 - `W3_TC_IDENTITY_BRIDGE_CONTRACT.md`
 - `W3_TC_ROLE_IDENTITY_CROSSWALK.md`
 
+## Route consumer audit and identity package matrix
+
+The repository consumer review for `GET /api/saas/product-blocks/ai` and the file-by-file TC-0201..TC-0205 intake validation matrix are recorded in [W4_AI_PRODUCT_BLOCKS_CONSUMER_AUDIT_AND_TC0201_0205_VALIDATION_MATRIX.md](./W4_AI_PRODUCT_BLOCKS_CONSUMER_AUDIT_AND_TC0201_0205_VALIDATION_MATRIX.md). No caller was identified in the reviewed UI/API layer; the similarly named legacy knowledge-source flow uses `/api/reference/knowledge-sources` and is a separate contract. Real package status remains NOT_RECEIVED.
+
 ## Owner distribution pack
 
 The owner-facing request checklist and decision-record format are maintained in [W4_EXTERNAL_APPROVAL_REQUEST_PACK.md](./W4_EXTERNAL_APPROVAL_REQUEST_PACK.md). It is a request template only; A-01..A-12 remain blocked until signed, digest-bound evidence is received.
