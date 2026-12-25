@@ -39,7 +39,7 @@ CREATE TABLE IF NOT EXISTS commercial.subscription_heads (
 );
 CREATE TABLE IF NOT EXISTS commercial.subscriptions (
   subscription_id uuid PRIMARY KEY,
-  source_tenant_id uuid NOT NULL,
+  source_tenant_id uuid NOT NULL REFERENCES commercial.tenants(tenant_id) ON DELETE RESTRICT,
   plan_version_id uuid NOT NULL,
   plan_version_number integer NOT NULL CHECK (plan_version_number > 0),
   period_start timestamptz NOT NULL,
@@ -54,7 +54,7 @@ CREATE INDEX IF NOT EXISTS subscriptions_tenant_idx
 
 CREATE TABLE IF NOT EXISTS commercial.audit_events (
   audit_id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  source_tenant_id uuid NOT NULL,
+  source_tenant_id uuid NOT NULL REFERENCES commercial.tenants(tenant_id) ON DELETE RESTRICT,
   subscription_id uuid NOT NULL,
   event_type text NOT NULL,
   aggregate_sequence bigint NOT NULL,
@@ -70,7 +70,7 @@ CREATE TABLE IF NOT EXISTS commercial.outbox_events (
     'commercial.subscription.revoked.v1'
   )),
   schema_version smallint NOT NULL CHECK (schema_version = 1),
-  source_tenant_id uuid NOT NULL,
+  source_tenant_id uuid NOT NULL REFERENCES commercial.tenants(tenant_id) ON DELETE RESTRICT,
   aggregate_type text NOT NULL CHECK (aggregate_type = 'tenant_subscription'),
   aggregate_id uuid NOT NULL REFERENCES commercial.subscriptions(subscription_id) ON DELETE RESTRICT,
   aggregate_sequence bigint NOT NULL CHECK (aggregate_sequence > 0),
