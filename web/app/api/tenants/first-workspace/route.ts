@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { guardSessionApi, sessionContextOf, sessionTokenOf, switchSessionWorkspace } from "@/lib/server/auth";
 import { readAuthBlock, writeAuthBlock } from "@/lib/server/secrets";
-import { errorResponse, getServerStore, readJsonBody } from "@/lib/server/store";
+import { getServerStore, readJsonBody } from "@/lib/server/store";
 import { runWithoutWorkspace } from "@/lib/server/workspaces/context";
 import { provisionFirstTenantWorkspace } from "@/lib/server/tenant-first-workspace";
 
