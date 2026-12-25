@@ -1264,7 +1264,7 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
 
       const replay = await request({ action: "execute_import", importJobId: jobId, records });
       expect(replay.status).toBe(200);
-      expect(await replay.json()).toMatchObject({ replayed: true });
+      expect(await replay.json()).toMatchObject({ status: "completed", idempotentReplay: true });
 
       const changedRecords = [{ ...records[0], name: "Changed replay payload" }];
       const changedReplay = await request({ action: "execute_import", importJobId: jobId, records: changedRecords });
