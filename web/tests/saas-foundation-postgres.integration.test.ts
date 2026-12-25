@@ -239,6 +239,7 @@ describe.skipIf(!adminUrl)("W-4.11..W-4.17 PostgreSQL foundation", () => {
     await pool.query("INSERT INTO saas_tenants (id,name,status) VALUES ($1,'AI lock Tenant','active')",[tenantId]);
     await pool.query("INSERT INTO workspaces (id,name,slug,plan) VALUES ($1,'AI lock workspace',$1,'free')",[workspaceId]);
     await pool.query("INSERT INTO saas_tenant_workspaces (workspace_id,tenant_id,mapping_state,approved_at,approved_by) VALUES ($1,$2,'approved',now(),'fixture')",[workspaceId,tenantId]);
+    await pool.query("INSERT INTO saas_tenant_memberships (tenant_id,user_id,role,status) VALUES ($1,'lock-owner','tenant_admin','active')",[tenantId]);
     await pool.query("INSERT INTO saas_assistants (id,tenant_id,owner_user_id,code,display_name,status,current_version) VALUES ($1,$2,'lock-owner','lock_assistant','Lock assistant','active',1)",[assistantId,tenantId]);
     await pool.query("INSERT INTO saas_assistant_versions (tenant_id,assistant_id,version,model_mode,created_by) VALUES ($1,$2,1,'auto','lock-owner')",[tenantId,assistantId]);
     await pool.query("INSERT INTO saas_knowledge_sources (id,tenant_id,source_kind,source_ref,display_name,status,created_by) VALUES ($1,$2,'document','lock-fixture','Lock source','active','lock-owner')",[sourceId,tenantId]);
