@@ -83,6 +83,7 @@ def confirm_freshness(
     source_tenant_id: str,
     subscription_id: str,
     sequence: int,
+    watermark_sequence: int,
     confirmation_id: str,
     confirmed_at_text: str,
     key_id: str,
@@ -91,10 +92,10 @@ def confirm_freshness(
     with tc_conn.transaction():
         return bool(tc_conn.execute(
             """SELECT app.fn_confirm_entitlement_freshness(
-              %s,%s,%s,%s,%s,%s,%s
+              %s,%s,%s,%s,%s,%s,%s,%s
             )""",
-            (source_tenant_id, subscription_id, sequence, confirmation_id,
-             confirmed_at_text, key_id, signature_hex),
+            (source_tenant_id, subscription_id, sequence, watermark_sequence,
+             confirmation_id, confirmed_at_text, key_id, signature_hex),
         ).fetchone()[0])
 
 
