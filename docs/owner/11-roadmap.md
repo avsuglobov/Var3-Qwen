@@ -205,3 +205,20 @@ flowchart TD
 - UI audit #51603468604: full build и P1a success; сейчас выполняется P2; последующие фазы и keyboard/a11y E2E ещё pending.
 - W-4: PR #127 Draft; CI Vitest failure #51602458853 и W-0.1 PG16/PG17 migrations failure #51602458826 остаются. 24/27 check-runs success, 2 failure, 1 skipped; logs API 404.
 - Только owner-docs; код, тесты, workflow, инфраструктура, branches и PR не меняются.
+
+
+---
+
+## Актуальные контрольные ворота — 2026-12-25 14:55 UTC
+
+### W-4 entitlement outbox → TC projection
+1. Исправить неоднозначность `aggregate_sequence` в PL/pgSQL `transition_subscription`: query должна однозначно ссылаться на `commercial.subscriptions.aggregate_sequence` либо переименовать выходную переменную.
+2. Повторить disposable acceptance на PG16 и PG17 на одном exact HEAD; оба matrix jobs должны завершиться success.
+3. Подтвердить rollback atomicity, signature validation, idempotent replay, sequence gap/conflict quarantine, freshness watermark, emergency deny-only и relay least-privilege assertions.
+4. Повторить полный CI на exact HEAD без failures.
+5. Получить owner-approved commercial Tenant → TC Tenant mapping, OAD-05 service identity, signer/transport operations и разрешённый migration plan до shared-environment execution.
+
+### UI Stage B/C
+- Full UI audit [#51763294988](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51763294988) прошёл, но Stage B/C не закрывать до отдельного Workspace selection unit-test run, физического mobile device review, VoiceOver/NVDA review и backend lifecycle contract для Tenant без Workspace.
+
+Эти ворота разделяют «код написан», «тесты прошли», «слито в main», «принято владельцем» и «эксплуатационно принято».

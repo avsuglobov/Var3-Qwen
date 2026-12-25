@@ -183,3 +183,16 @@ UI-аудит run [#51073233102](https://github.com/avsuglobov/Var3-Qwen/actions
 - UI audit #51603468604: full build и P1a success; сейчас выполняется P2; последующие фазы и keyboard/a11y E2E ещё pending.
 - W-4: PR #127 Draft; CI Vitest failure #51602458853 и W-0.1 PG16/PG17 migrations failure #51602458826 остаются. 24/27 check-runs success, 2 failure, 1 skipped; logs API 404.
 - Только owner-docs; код, тесты, workflow, инфраструктура, branches и PR не меняются.
+
+
+---
+
+## W-4 entitlement outbox — актуальный риск на 2026-12-25 14:55 UTC
+
+| ID | Приоритет | Статус | Подтверждённый факт | Критерий закрытия |
+|---|---|---|---|---|
+| W4-ENT-01 | P1 | Open — exact-HEAD PG16/PG17 acceptance failed | На W-4 HEAD `a4c9abb` run [#51802685673](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51802685673) завершился failure в обеих matrix jobs: PG16 и PG17, 7/7 tests ERROR. Причина — `psycopg.errors.AmbiguousColumn: aggregate_sequence` в `transition_subscription`, запрос `SELECT status,aggregate_sequence,... FROM commercial.subscriptions`; имя совпадает с PL/pgSQL variable и column. Предыдущий SQL syntax defect на `19a1ff0` был исправлен, но текущая ошибка остаётся. | Устранить ambiguity; повторно выполнить оба outbox/projection PG16/PG17 jobs и полный CI на одном exact HEAD; все tests PASS. |
+
+Другие проверки на том же HEAD завершились success: W-0.1 migrations #51802685756, TC/TX acceptance #51802685670, provisioning #51802685838/#51802685685 и Transactional Core security drift #51802685808. Это не закрывает W4-ENT-01.
+
+Дополнительный UI gate: Stage B/C automated full audit прошёл, но отдельный Workspace unit-test run, физическое устройство, screen-reader review и backend lifecycle contract ещё не закрыты.

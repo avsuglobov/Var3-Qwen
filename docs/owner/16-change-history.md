@@ -449,3 +449,19 @@
 - UI audit #51603468604: build и P1a success, P2 in progress; P2–P5 completion and keyboard/a11y E2E ещё pending.
 - W-4 PR #127 остаётся Draft; Vitest CI и W-0.1 PG16/PG17 migration failures не разобраны; job logs API 404.
 - Только аналитические owner-документы; code/tests/workflows/infra/branches/PRs unchanged.
+
+
+---
+
+## 2026-12-25 14:55 UTC — полная карта GitHub и entitlement implementation update
+
+- Сверены все текущие refs (3), все PR (129) и current HEADs. Main before docs series `ec7b16fe`; current main before this update `bab7dc26f4f088517893a30285444c0d626ebb53`; application-code snapshot `5adcc709`.
+- W-4: current HEAD `a4c9abbcbac3b25bcd198031878b73340dbca3c7`, PR #127 Draft, 824 ahead / 301 behind current main, 179 files. Добавлен индекс 311 commits после прежнего W-4 HEAD `2bc2eb69`.
+- UI: current HEAD `c0e5abf`, 129 ahead / 12 behind current main, 58 files. Добавлен индекс 36 commits после прежнего UI HEAD `eac08a8`.
+- Зафиксирован owner-accepted operational baseline entitlement projection (≤60s revocation propagation, ≤60s positive freshness, fail-closed, deny-only emergency revocation, at-least-once durable retry).
+- Отражён historical SQL syntax failure на старом W-4 SHA `19a1ff0`, последующее исправление и новый P1 blocker на `a4c9abb`: `aggregate_sequence` ambiguity, 7/7 PG16 и 7/7 PG17 tests ERROR.
+- UI full audit #51763294988 записан как PASS на code SHA `5050e45`; незакрытые Stage B/C acceptance criteria сохранены.
+- Owner-doc refresh commits: [`fd914697`](https://github.com/avsuglobov/Var3-Qwen/commit/fd91469733b6a53cb24716116ab9f4dcb056ff6a), [`c98fa9e7`](https://github.com/avsuglobov/Var3-Qwen/commit/c98fa9e7626926783512ac71a683434cf32bd794), [`bab7dc26`](https://github.com/avsuglobov/Var3-Qwen/commit/bab7dc26f4f088517893a30285444c0d626ebb53); текущая запись history будет включена в следующий owner-doc commit.
+- Обновлены: `README.md`, `00-project-status.md`, `04-ai-system.md`, `05-tenants-and-isolation.md`, `06-tariffs-and-billing.md`, `07-security.md`, `09-testing-and-quality.md`, `11-roadmap.md`, `12-known-risks-and-issues.md`, `13-decisions-register.md`, `14-audit-history.md`, `16-change-history.md`, `17-development-map.md`, `18-branches-register.md`, `19-pull-requests-register.md`, `20-commit-history-index.md`, `23-in-progress-and-unaccepted.md`, `24-roadmap-overlaps.md`.
+- Основания: branch/PR/commit API; PR #127; W-4 CI #51802685673; prior W-4 CI #51797582920/#51801747354; UI audit #51763294988; owner decision comment 2026-12-25T13:31:11Z.
+- Изменялись только аналитические материалы `docs/owner/`; код, тесты, workflows, app config, infra, branches и PR не менялись.

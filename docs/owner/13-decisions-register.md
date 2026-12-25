@@ -291,3 +291,17 @@
 Не заданы availability/SLA commitments, retry schedule/grace duration, universal refund rule и legal wording. Технические параметры должны быть конфигурируемыми; нельзя подставлять вымышленные числа, цены, SLA или юридические условия.
 
 **Основание:** принятая владельцем рабочая сводка блоков 11–14 от 2026-12-23. Реализация должна подтверждаться отдельно по коду, PR, точному SHA и тестам.
+
+
+---
+
+## 2026-12-25 — принят operational baseline entitlement projection
+
+| Дата | Решение/принцип | Статус | Основание |
+|---|---|---|---|
+| 2026-12-25 | Revocation должна применяться в TC не позднее 60 секунд после source commit; положительная projection freshness — не более 60 секунд от authenticated source confirmation | Принято владельцем как operational baseline | PR #127 owner comment от 2026-12-25T13:31:11Z; contract commit [2aa6a3f](https://github.com/avsuglobov/Var3-Qwen/commit/2aa6a3f30c4035dd3f61d32f72eb86db48e9ec3e) |
+| 2026-12-25 | При gap, conflict, expiry или uncertainty новая reservation должна fail-closed | Принято владельцем как operational baseline | Тот же owner comment и W-4 entitlement projection contract |
+| 2026-12-25 | Emergency revocation — отдельный authenticated deny-only path; он не может grant, clear, reactivate или extend lease | Принято владельцем как operational baseline | Тот же owner comment; отдельный emergency signer/key path |
+| 2026-12-25 | Delivery — at-least-once с durable retry до подтверждённого TC commit acknowledgement | Принято владельцем как operational baseline | Тот же owner comment; W-4 relay acceptance contract |
+
+**Граница решения:** принят operational baseline и критерии проверки, но не принята реализация в production. Реальная commercial Tenant → TC Tenant mapping, OAD-05 service identity, emergency signer/transport и shared-environment migration остаются отдельными воротами. Не считать эту запись разрешением на production DDL, route cutover, live billing или provider activation.

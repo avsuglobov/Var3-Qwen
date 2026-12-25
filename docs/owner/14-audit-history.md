@@ -142,3 +142,18 @@ PR #121 признаёт сообщённое владельцем событи�
 - UI audit #51603468604: full build и P1a success; сейчас выполняется P2; последующие фазы и keyboard/a11y E2E ещё pending.
 - W-4: PR #127 Draft; CI Vitest failure #51602458853 и W-0.1 PG16/PG17 migrations failure #51602458826 остаются. 24/27 check-runs success, 2 failure, 1 skipped; logs API 404.
 - Только owner-docs; код, тесты, workflow, инфраструктура, branches и PR не меняются.
+
+
+---
+
+## 2026-12-25 14:55 UTC — полный GitHub и W-4/UI verification snapshot
+
+- Main baseline before current doc series: `ec7b16fe`; current main HEAD before this update: `bab7dc26f4f088517893a30285444c0d626ebb53`; application-code snapshot: `5adcc709`.
+- refs: 3; PRs: 129 (115 merged / 13 closed-unmerged / 1 open Draft #127). Branch pagination 3 + 0; PR pagination 100 + 29 + 0.
+- W-4 HEAD [`a4c9abb`](https://github.com/avsuglobov/Var3-Qwen/commit/a4c9abbcbac3b25bcd198031878b73340dbca3c7), 824 ahead / 301 behind current main after three owner-doc commits; 179 files (+20 547 / −81). 311 new commits after previous HEAD `2bc2eb69`.
+- W-4 current CI [#51802685673](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51802685673): FAILURE because PG16 and PG17 outbox/projection suites each had 7/7 errors (ambiguous `aggregate_sequence`). Quality tests/production build and security E2E succeeded. W-0.1 migrations, TC/TX, provisioning and security drift checks on same SHA succeeded.
+- UI HEAD [`c0e5abf`](https://github.com/avsuglobov/Var3-Qwen/commit/c0e5abf2996894235d1e145e2b958d709ec8fc66), 129 ahead / 12 behind after three owner-doc commits; 58 files (+1 885 / −239), no open PR. Full UI audit [#51763294988](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51763294988) success on `5050e45`; Stage B/C still have separate acceptance gaps.
+- One shared W-4/UI path: `.github/workflows/ui-audit.yml`. No duplicate current refs found.
+- Global Actions feed 100/19 840 (partial); exact current-head runs checked. Main CI #51606619849 success on earlier docs-only main HEAD.
+- Branch protection/rulesets remain unconfirmed; branch API reports `protected=false`.
+- No application code, tests, workflows, runtime configuration, infrastructure, branch refs or PR states were changed by this audit.
