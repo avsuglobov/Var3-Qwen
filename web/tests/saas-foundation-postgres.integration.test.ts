@@ -160,5 +160,72 @@ describe.skipIf(!adminUrl)("W-4.11..W-4.17 PostgreSQL foundation", () => {
       second.release();
     }
   });
+\n
+  it("isolates assistant versions and knowledge sources by Tenant in real PostgreSQL", async () => {
+    const tenantA = "a41f6b2b-3e6c-4c8f-8b2e-6a6d6c6d6c01";
+    const tenantB = "a41f6b2b-3e6c-4c8f-8b2e-6a6d6c6d6c02";
+    const assistantId = "a41f6b2b-3e6c-4c8f-8b2e-6a6d6c6d6c03";
+    const sourceId = "a41f6b2b-3e6c-4c8f-8b2e-6a6d6c6d6c04";
+    const ownerA = "w4-ai-security-owner-a";
+    const ownerB = "w4-ai-security-owner-b";
 
-});
+    await pool.query(
+      "INSERT INTO saas_tenants (id,name,status) VALUES ($1,'AI security Tenant A','active'),($2,'AI security Tenant B','active') ON CONFLICT DO NOTHING",
+      [tenantA,tenantB]
+    );
+    await pool.query(
+      "INSERT INTO saas_tenant_memberships (tenant_id,user_id,role,status) VALUES ($1,$2,'tenant_admin','active'),($3,$4,'tenant_admin','active') ON CONFLICT DO NOTHING",
+      [tenantA,ownerA,tenantB,ownerB]
+    );
+    await pool.query(
+      "INSERT INTO saas_assistants (id,tenant_id,owner_user_id,code,display_name,status,current_version) VALUES ($1,$2,$3,'security_a','Tenant A assistant','active',1)",
+      [assistantId,tenantA,ownerA]
+    );
+    await pool.query(
+      "INSERT INTO saas_assistant_versions (tenant_id,assistant_id,version,model_mode,task_rules,knowledge_source_ids,created_by) VALUES ($1,$2,1,'auto','[]'::jsonb,$3::jsonb,$4)",
+      [tenantA,assistantId,JSON.stringify([sourceId]),ownerA]
+    );
+    await pool.query(
+      "INSERT INTO saas_knowledge_sources (id,tenant_id,source_kind,source_ref,display_name,status,allowed_user_ids,allowed_assistant_ids,created_by) VALUES ($1,$2,'document','security-fixture','Tenant A source','active',$3::jsonb,$4::jsonb,$5)",
+      [sourceId,tenantA,JSON.stringify([ownerA]),JSON.stringify([assistantId]),ownerA]
+    );
+
+    const tenantARead = await pool.query(
+      "SELECT a.id,a.status,v.system_instruction,v.task_rules,v.knowledge_source_ids FROM saas_assistants a INNER JOIN saas_assistant_versions v ON v.tenant_id=a.tenant_id AND v.assistant_id=a.id AND v.version=a.current_version WHERE a.tenant_id=$1 AND a.id=$2",
+      [tenantA,assistantId]
+    );
+    const tenantBRead = await pool.query(
+      "SELECT a.id,a.status,v.system_instruction FROM saas_assistants a INNER JOIN saas_assistant_versions v ON v.tenant_id=a.tenant_id AND v.assistant_id=a.id AND v.version=a.current_version WHERE a.tenant_id=$1 AND a.id=$2",
+      [tenantB,assistantId]
+    );
+    expect(tenantARead.rows).toHaveLength(1);
+    expect(tenantARead.rows[0]).toMatchObject({ id:assistantId,status:"active",knowledge_source_ids:[sourceId] });
+    expect(tenantBRead.rows).toHaveLength(0);
+
+    await expect(pool.query(
+      "INSERT INTO saas_assistant_versions (tenant_id,assistant_id,version,model_mode,created_by) VALUES ($1,$2,1,'auto',$3)",
+      [tenantB,assistantId,ownerB]
+    )).rejects.toMatchObject({ code:"23503" });
+
+    const sourceARead = await pool.query(
+      "SELECT id,tenant_id,status,allowed_user_ids,allowed_assistant_ids FROM saas_knowledge_sources WHERE tenant_id=$1 AND id=ANY($2::uuid[])",
+      [tenantA,[sourceId]]
+    );
+    const sourceBRead = await pool.query(
+      "SELECT id,tenant_id,status FROM saas_knowledge_sources WHERE tenant_id=$1 AND id=ANY($2::uuid[])",
+      [tenantB,[sourceId]]
+    );
+    expect(sourceARead.rows).toHaveLength(1);
+    expect(sourceARead.rows[0]).toMatchObject({
+      tenant_id:tenantA,status:"active",
+      allowed_user_ids:[ownerA],allowed_assistant_ids:[assistantId]
+    });
+    expect(sourceBRead.rows).toHaveLength(0);
+
+    await expect(pool.query(
+      "INSERT INTO saas_knowledge_documents (tenant_id,source_id,document_key,content_sha256,storage_ref,version,status) VALUES ($1,$2,'cross-tenant.txt',$3,'blob://synthetic',1,'indexed')",
+      [tenantB,sourceId,"a".repeat(64)]
+    )).rejects.toMatchObject({ code:"23503" });
+  });
+
+});\n
