@@ -325,3 +325,10 @@ This refresh verifies the Commercial GET contract fix and the documentation hand
 The current `GET /api/saas/product-blocks/ai` implementation returns every Tenant-scoped assistant version to any Tenant member, including `system_instruction`, provider/model routing, task rules, CRM permission references, assistant limits, and `created_by`. The query is Tenant-filtered but not actor/owner-filtered. The route's mutation path separately checks that a non-admin actor owns the assistant before creating a version.
 
 This is recorded as a data-minimization / authorization-boundary finding, not a confirmed cross-Tenant disclosure: the returned rows are constrained by `tenant_id`. The correct member visibility rule for shared assistants is not established by the current contract, and the bounded consumer inventory must be completed before removing or narrowing response fields. No AI response contract or runtime behavior is changed by this audit note.
+
+
+## UI handoff — onboarding authorization boundary (2026-12-25)
+
+[ДЛЯ РОЛИ UI]: изменён контракт доступа GET /api/saas/product-blocks/onboarding и POST create_run/create_import в ветке saas/w4-product-foundation, после её слияния в main потребуется адаптация.
+
+Изменение относится к `GET /api/saas/product-blocks/onboarding`: Tenant Admin получает Tenant-scoped `runs` и `importJobs`, обычный Tenant member получает те же ключи с пустыми массивами без выполнения Tenant-wide запросов. В `POST` действия `create_run` и `create_import` теперь доступны только Tenant Admin; member получает `403 Forbidden` до любых записей в БД. Контракт и регрессионные тесты находятся в ветке `saas/w4-product-foundation`. Проверки CI для текущего HEAD на момент фиксации ещё выполняются; успешное прохождение не заявляется.
