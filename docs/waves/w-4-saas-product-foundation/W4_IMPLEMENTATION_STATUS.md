@@ -322,9 +322,9 @@ This refresh verifies the Commercial GET contract fix and the documentation hand
 
 ## Next CORE audit finding — AI product-block read projection (2026-12-25)
 
-The current `GET /api/saas/product-blocks/ai` implementation returns every Tenant-scoped assistant version to any Tenant member, including `system_instruction`, provider/model routing, task rules, CRM permission references, assistant limits, and `created_by`. The query is Tenant-filtered but not actor/owner-filtered. The route's mutation path separately checks that a non-admin actor owns the assistant before creating a version.
+At the time of this checkpoint, the AI assistant-version GET projection was Tenant-wide for all members. This finding was subsequently resolved on this branch: Tenant Admin retains the full Tenant-scoped projection, while a regular member receives versions only for assistants whose `owner_user_id` matches the authenticated actor. The response key and row shape remain unchanged; non-owned version rows are omitted. The route also checks assistant ownership before a non-admin can create a new version.
 
-This is recorded as a data-minimization / authorization-boundary finding, not a confirmed cross-Tenant disclosure: the returned rows are constrained by `tenant_id`. The correct member visibility rule for shared assistants is not established by the current contract, and the bounded consumer inventory must be completed before removing or narrowing response fields. No AI response contract or runtime behavior is changed by this audit note.
+Regression coverage is present in `web/tests/saas-product-blocks-ai-route.test.ts` for the member owner-only SQL predicate and Tenant Admin full projection. The original finding is closed for the assistant-version rows; the separate assistant metadata and knowledge-source visibility projections were intentionally left unchanged under the recorded contract. No claim is made that this closes the CRM grant / per-operation authorization deferral.
 
 
 ## UI handoff — onboarding authorization boundary (2026-12-25)
@@ -374,3 +374,18 @@ Correction on this branch:
 [ДЛЯ РОЛИ UI]: изменён контракт POST /api/saas/product-blocks/commercial action accept_legal_document: подтверждать юридические документы может только Tenant Admin; обычный участник получает 403; повторное подтверждение тем же администратором идемпотентно, а запись другого администратора не раскрывается; после слияния в main потребуется адаптация.
 
 No schema change was needed. Regression coverage is in `web/tests/saas-product-blocks-commercial-route.test.ts`; CI acceptance is pending for the resulting code/test HEAD.
+
+
+## Verification refresh — latest security corrections (2026-12-25)
+
+**Verified PR head:** `afd87f53a707ce317b193a0104180d9d37a75639` on `saas/w4-product-foundation`.
+
+The following GitHub Actions workflows completed successfully for this exact PR head:
+- W-4 TC/TX PostgreSQL acceptance (PG16/PG17): run [51752058885](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51752058885) — SUCCESS.
+- General CI: run [51752058852](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51752058852) — SUCCESS.
+- W-0.1 migrations (PG16/PG17): run [51752058931](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51752058931) — SUCCESS.
+- Transactional Core security drift-check: run [51752059016](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51752059016) — SUCCESS.
+- Related OFQ-1 and W-2.1.1 contract/acceptance workflows — SUCCESS.
+- UI audit [51752059053](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51752059053) — SKIPPED by the configured `saas/**` path filter; this is not UI acceptance evidence.
+
+This CI refresh includes the Commercial legal-acceptance authorization correction and its regression tests, as well as the earlier Commercial, AI assistant-version, Onboarding and Support read-boundary changes. It supersedes earlier statements in this document that CI was still pending for those commits. It does not certify full W-4 production readiness, authorize shared-environment DDL, or approve merge/deployment. PR #127 remains Draft/open/unmerged; `main` is unchanged.
