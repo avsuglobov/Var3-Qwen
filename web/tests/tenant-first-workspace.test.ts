@@ -69,6 +69,7 @@ describe("Greenfield first Workspace provisioning", () => {
       .mockResolvedValueOnce({ rows: [{ id: "tenant-1", status: "active" }] })
       .mockResolvedValueOnce({ rows: [] });
     await provisionFirstTenantWorkspace({ actorUserId: "tenant-admin-1", name: "Customer" });
-    expect(query.mock.calls.some(([sql]) => String(sql).includes("'default'"))).toBe(false);
+    expect(query.mock.calls[1][0]).toContain("workspace_id <> 'default'");
+    expect(query.mock.calls[2][1][0]).not.toBe("default");
   });
 });
