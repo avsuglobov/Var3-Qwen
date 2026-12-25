@@ -136,7 +136,7 @@ export async function reserveAiUsage(input: ReserveAiUsageInput): Promise<{ rese
       if (!r.rows.length) throw new Error("Active Tenant required");
     });
     const prior = await client.query(
-      "SELECT id, user_id, category, estimated_credits, status FROM saas_ai_usage_reservations WHERE tenant_id = $1 AND operation_id = $2 FOR UPDATE",
+      "SELECT id, user_id, category, estimated_credits, status, expires_at FROM saas_ai_usage_reservations WHERE tenant_id = $1 AND operation_id = $2 FOR UPDATE",
       [tenantId, operationId]
     );
     if (prior.rows.length) {
