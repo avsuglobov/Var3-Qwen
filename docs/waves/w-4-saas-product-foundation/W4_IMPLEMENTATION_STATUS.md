@@ -492,3 +492,13 @@ The AI Product Block currently supports Tenant Admin-only source registration an
 
 **Disposition:** local file/document indexing is implemented with Tenant/Workspace checks and digest verification. URL ingestion and remote sync are registration-only placeholders. No SSRF-capable fetch path was found in the inspected Product Block. This audit changed documentation only; no runtime, API contract, schema, or configuration was modified.
 
+
+
+## CORE audit checkpoint — AI execution authorization (2026-12-25)
+
+- `POST /api/ai/reply` is protected by `guardTenantApi`; SaaS assistant resolution is bound to the server-derived Tenant/user context and current assistant version. Knowledge-source authorization and Workspace/blob integrity are rechecked before prompt assembly.
+- SaaS assistant execution does not activate the legacy booking tool. Preferred provider/model selection is constrained to configured Tenant gateway profiles.
+- Gaps: only `maxInputChars`, `maxImages`, and `maxAttachments` are enforced from `assistantLimits`; `taskRules.maxCostMinor` and `quality` are not enforced; matching task rules are optional. `crmPermissions` remain references, not executable grants; no CRM tool operation was found in this AI reply path. These must not be represented as active CRM authorization/automation.
+- The AI route test currently covers GET assistant/source/version projections, not POST execution authorization or task/limit enforcement. Add POST/integration coverage before expanding capabilities.
+- End-to-end SaaS AI credit reservation/settlement remains absent; monetized provider execution and hard cost enforcement remain deferred.
+- No runtime/API/schema/UI changes were made. See the detailed gates in `W4_17_RUNTIME_API_BLOCKS_11_14.md`.
