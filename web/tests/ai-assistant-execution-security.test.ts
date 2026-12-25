@@ -1,0 +1,244 @@
+import { createHash } from "node:crypto";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const { query, getBlob, agentsGet, runGateway, workspaceContext, runWithWorkspace } = vi.hoisted(() => ({
+  query: vi.fn(),
+  getBlob: vi.fn(),
+  agentsGet: vi.fn(),
+  runGateway: vi.fn(),
+  workspaceContext: vi.fn(),
+  runWithWorkspace: vi.fn()
+}));
+
+vi.mock("@/lib/server/store", () => ({
+  getServerStore: () => ({
+    driver: { name: "postgres", query, whenReady: vi.fn(async () => undefined), getBlob },
+    api: { agents: { get: agentsGet } }
+  })
+}));
+vi.mock("@/lib/server/workspaces/context", () => ({ workspaceContext, runWithWorkspace }));
+vi.mock("@/lib/server/ai/gateway", () => ({ runGateway }));
+vi.mock("@/lib/server/ai/doc-text", () => ({ attachmentTextOf: vi.fn(() => "verified indexed text") }));
+vi.mock("@/lib/server/ai/knowledge", () => ({
+  collectAgentKnowledge: vi.fn(async () => []),
+  rankSourceEntries: vi.fn((_current, entries) => entries),
+  SOURCE_ENTRIES_LIMIT: 20
+}));
+vi.mock("@/lib/server/secrets", () => ({ readWebSearchBlock: vi.fn(() => null) }));
+vi.mock("@/lib/stt", () => ({ maskPiiForLlm: (value: string) => value }));
+
+import { aiReply } from "@/lib/server/ai/reply";
+
+const assistantId = "123e4567-e89b-42d3-a456-426614174000";
+const sourceId = "223e4567-e89b-42d3-a456-426614174000";
+const digestBytes = Buffer.from("indexed knowledge payload");
+const digest = createHash("sha256").update(digestBytes).digest("hex");
+
+function assistant(overrides: Record<string, unknown> = {}) {
+  return {
+    id: assistantId,
+    display_name: "Tenant assistant",
+    status: "active",
+    system_instruction: "Answer safely",
+    model_mode: "auto",
+    manual_provider: null,
+    manual_model: null,
+    task_rules: [],
+    knowledge_source_ids: [],
+    crm_permissions: [],
+    assistant_limits: {},
+    ...overrides
+  };
+}
+function context(overrides: Record<string, unknown> = {}) {
+  return {
+    tenantId: "tenant-1",
+    userId: "user-1",
+    workspaceId: "workspace-1",
+    tenantRole: "member",
+    role: "admin",
+    ...overrides
+  };
+}
+function request(overrides: Record<string, unknown> = {}) {
+  return {
+    scope: "dialog" as const,
+    agentId: assistantId,
+    message: "hello",
+    ...overrides
+  };
+}
+function source(overrides: Record<string, unknown> = {}) {
+  return {
+    id: sourceId,
+    tenant_id: "tenant-1",
+    status: "active",
+    display_name: "Approved source",
+    allowed_user_ids: null,
+    allowed_assistant_ids: null,
+    ...overrides
+  };
+}
+function document(overrides: Record<string, unknown> = {}) {
+  return {
+    source_id: sourceId,
+    document_key: "policy.txt",
+    content_sha256: digest,
+    storage_ref: "blob-1",
+    workspace_id: "workspace-1",
+    version: 1,
+    display_name: "Approved source",
+    ...overrides
+  };
+}
+function setup(rows: Record<string, unknown>[] = [assistant()]) {
+  query.mockImplementation(async (sql: string) => {
+    if (sql.includes("FROM saas_assistants a INNER JOIN saas_assistant_versions")) return { rows };
+    if (sql.includes("FROM saas_knowledge_sources")) return { rows: [source()] };
+    if (sql.includes("FROM saas_knowledge_documents")) return { rows: [document()] };
+    throw new Error("Unexpected SQL in AI assistant execution test: " + sql);
+  });
+  getBlob.mockResolvedValue(digestBytes);
+  runWithWorkspace.mockImplementation(async (workspaceId: string, callback: () => unknown) => callback());
+  runGateway.mockResolvedValue({
+    text: "safe answer",
+    provider: "tenant-provider",
+    model: "model-1",
+    note: "model: model-1",
+    usage: { promptTokens: 1, completionTokens: 1, totalTokens: 2 },
+    fallbackUsed: false,
+    latencyMs: 1
+  });
+}
+
+beforeEach(() => {
+  query.mockReset();
+  getBlob.mockReset();
+  agentsGet.mockReset();
+  runGateway.mockReset();
+  workspaceContext.mockReset();
+  runWithWorkspace.mockReset();
+  workspaceContext.mockReturnValue(context());
+  agentsGet.mockResolvedValue(null);
+  setup();
+});
+
+describe("SaaS assistant execution authorization and limits", () => {
+  it("fails closed for an assistant UUID absent from the authenticated Tenant and never tries legacy lookup", async () => {
+    setup([]);
+    await expect(aiReply(request())).rejects.toMatchObject({ code: "forbidden" });
+    expect(agentsGet).not.toHaveBeenCalled();
+    expect(runGateway).not.toHaveBeenCalled();
+    expect(query.mock.calls[0]?.[1]).toEqual(["tenant-1", assistantId]);
+  });
+
+  it("requires an authenticated Tenant context before any legacy fallback for a SaaS UUID", async () => {
+    workspaceContext.mockReturnValue(null);
+    await expect(aiReply(request())).rejects.toMatchObject({ code: "forbidden" });
+    expect(agentsGet).not.toHaveBeenCalled();
+    expect(runGateway).not.toHaveBeenCalled();
+  });
+
+  it("rejects inactive assistants before provider execution", async () => {
+    setup([assistant({ status: "draft" })]);
+    await expect(aiReply(request())).rejects.toMatchObject({ code: "conflict" });
+    expect(runGateway).not.toHaveBeenCalled();
+  });
+
+  it("enforces maxInputChars before the provider is called", async () => {
+    setup([assistant({ assistant_limits: { maxInputChars: 4 } })]);
+    await expect(aiReply(request({ message: "12345" }))).rejects.toMatchObject({ code: "rate_limit" });
+    expect(runGateway).not.toHaveBeenCalled();
+  });
+
+  it("enforces maxImages and maxAttachments before the provider is called", async () => {
+    setup([assistant({ assistant_limits: { maxImages: 0 } })]);
+    await expect(aiReply(request({ images: ["data:image/png;base64,AA=="] }))).rejects.toMatchObject({ code: "rate_limit" });
+    expect(runGateway).not.toHaveBeenCalled();
+
+    setup([assistant({ assistant_limits: { maxAttachments: 0 } })]);
+    await expect(aiReply(request({ attachments: [{ name: "a.txt", text: "text" }] }))).rejects.toMatchObject({ code: "rate_limit" });
+    expect(runGateway).not.toHaveBeenCalled();
+  });
+
+  it("rejects a knowledge source whose execution-time user allowlist excludes the caller", async () => {
+    setup([assistant({ knowledge_source_ids: [sourceId] })]);
+    query.mockImplementation(async (sql: string) => {
+      if (sql.includes("FROM saas_assistants a INNER JOIN saas_assistant_versions")) return { rows: [assistant({ knowledge_source_ids: [sourceId] })] };
+      if (sql.includes("FROM saas_knowledge_sources")) return { rows: [source({ allowed_user_ids: ["another-user"] })] };
+      throw new Error("Knowledge documents must not be read after ACL denial");
+    });
+    await expect(aiReply(request())).rejects.toMatchObject({ code: "forbidden" });
+    expect(query.mock.calls.some(([sql]) => String(sql).includes("FROM saas_knowledge_documents"))).toBe(false);
+    expect(getBlob).not.toHaveBeenCalled();
+    expect(runGateway).not.toHaveBeenCalled();
+  });
+
+  it("rejects a knowledge source whose execution-time assistant allowlist excludes this assistant", async () => {
+    setup([assistant({ knowledge_source_ids: [sourceId] })]);
+    query.mockImplementation(async (sql: string) => {
+      if (sql.includes("FROM saas_assistants a INNER JOIN saas_assistant_versions")) return { rows: [assistant({ knowledge_source_ids: [sourceId] })] };
+      if (sql.includes("FROM saas_knowledge_sources")) return { rows: [source({ allowed_assistant_ids: ["another-assistant"] })] };
+      throw new Error("Knowledge documents must not be read after ACL denial");
+    });
+    await expect(aiReply(request())).rejects.toMatchObject({ code: "forbidden" });
+    expect(getBlob).not.toHaveBeenCalled();
+    expect(runGateway).not.toHaveBeenCalled();
+  });
+
+  it("requires active source state and approved indexed content before provider execution", async () => {
+    setup([assistant({ knowledge_source_ids: [sourceId] })]);
+    query.mockImplementation(async (sql: string) => {
+      if (sql.includes("FROM saas_assistants a INNER JOIN saas_assistant_versions")) return { rows: [assistant({ knowledge_source_ids: [sourceId] })] };
+      if (sql.includes("FROM saas_knowledge_sources")) return { rows: [source({ status: "disabled" })] };
+      throw new Error("Knowledge documents must not be read for a disabled source");
+    });
+    await expect(aiReply(request())).rejects.toMatchObject({ code: "forbidden" });
+    expect(runGateway).not.toHaveBeenCalled();
+
+    setup([assistant({ knowledge_source_ids: [sourceId] })]);
+    query.mockImplementation(async (sql: string) => {
+      if (sql.includes("FROM saas_assistants a INNER JOIN saas_assistant_versions")) return { rows: [assistant({ knowledge_source_ids: [sourceId] })] };
+      if (sql.includes("FROM saas_knowledge_sources")) return { rows: [source()] };
+      if (sql.includes("FROM saas_knowledge_documents")) return { rows: [] };
+      throw new Error("Unexpected SQL");
+    });
+    await expect(aiReply(request())).rejects.toMatchObject({ code: "unavailable" });
+    expect(runGateway).not.toHaveBeenCalled();
+  });
+
+  it("enforces current Workspace scope for members and verifies the indexed blob digest", async () => {
+    setup([assistant({ knowledge_source_ids: [sourceId] })]);
+    query.mockImplementation(async (sql: string) => {
+      if (sql.includes("FROM saas_assistants a INNER JOIN saas_assistant_versions")) return { rows: [assistant({ knowledge_source_ids: [sourceId] })] };
+      if (sql.includes("FROM saas_knowledge_sources")) return { rows: [source()] };
+      if (sql.includes("FROM saas_knowledge_documents")) return { rows: [document({ workspace_id: "workspace-2" })] };
+      throw new Error("Unexpected SQL");
+    });
+    await expect(aiReply(request())).rejects.toMatchObject({ code: "forbidden" });
+    expect(getBlob).not.toHaveBeenCalled();
+    expect(runGateway).not.toHaveBeenCalled();
+
+    setup([assistant({ knowledge_source_ids: [sourceId] })]);
+    getBlob.mockResolvedValue(Buffer.from("tampered payload"));
+    await expect(aiReply(request())).rejects.toMatchObject({ code: "unavailable" });
+    expect(runGateway).not.toHaveBeenCalled();
+  });
+
+  it("passes only the selected Tenant task-rule provider/model into the shared gateway", async () => {
+    setup([assistant({ task_rules: [{ task: "writing", provider: "tenant-provider-id", model: "tenant-model" }] })]);
+    await expect(aiReply(request({ task: "writing" }))).resolves.toMatchObject({ text: "safe answer" });
+    expect(runGateway).toHaveBeenCalledTimes(1);
+    expect(runGateway.mock.calls[0]?.[1]).toMatchObject({
+      preferredProviderId: "tenant-provider-id",
+      preferredModel: "tenant-model"
+    });
+  });
+
+  it("preserves active Tenant-wide assistant use while configuration reads remain owner-scoped", async () => {
+    await expect(aiReply(request())).resolves.toMatchObject({ text: "safe answer" });
+    expect(runGateway).toHaveBeenCalledTimes(1);
+    expect(query.mock.calls[0]?.[0]).toContain("WHERE a.tenant_id=$1 AND a.id=$2");
+    expect(query.mock.calls[0]?.[1]).toEqual(["tenant-1", assistantId]);
+  });
+});
