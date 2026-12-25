@@ -1,6 +1,6 @@
 # Tenant first Workspace provisioning API contract v1
 
-**Status:** proposed implementation contract  
+**Status:** implemented additive API contract; CI validation pending  
 **Branch:** `saas/w4-product-foundation`  
 **Compatibility:** additive; existing `POST /api/workspaces` remains unchanged.
 
