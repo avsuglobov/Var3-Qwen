@@ -292,6 +292,22 @@ describe("SaaS assistant execution authorization and limits", () => {
     });
   });
 
+  it("fails closed on legacy task rules with unenforced cost or quality controls", async () => {
+    setup([assistant({ task_rules: [{ task: "writing", provider: "tenant-provider-id", model: "tenant-model", maxCostMinor: 500 }] })]);
+    await expect(aiReply(request({ task: "writing" }))).rejects.toMatchObject({ code: "unavailable" });
+    expect(runGateway).not.toHaveBeenCalled();
+
+    setup([assistant({ task_rules: [{ task: "writing", quality: "quality" }] })]);
+    await expect(aiReply(request({ task: "writing" }))).rejects.toMatchObject({ code: "unavailable" });
+    expect(runGateway).not.toHaveBeenCalled();
+  });
+
+  it("fails closed on stored assistant limits outside the three enforced keys", async () => {
+    setup([assistant({ assistant_limits: { maxRequestsPerDay: 10 } })]);
+    await expect(aiReply(request())).rejects.toMatchObject({ code: "unavailable" });
+    expect(runGateway).not.toHaveBeenCalled();
+  });
+
   it("allows another Tenant member to execute a published Tenant-shared assistant", async () => {
     await expect(aiReply(request())).resolves.toMatchObject({ text: "safe answer" });
     expect(runGateway).toHaveBeenCalledTimes(1);
