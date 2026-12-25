@@ -2,7 +2,7 @@
 
 **UI branch:** `UI-frontend`  
 **W-4 source branch:** `saas/w4-product-foundation`  
-**Source reviewed:** PR [#127](https://github.com/avsuglobov/Var3-Qwen/pull/127), current source HEAD `8d92737ec16917ce63bf383969fcabdc19bd4e6a`  
+**Source reviewed:** PR [#127](https://github.com/avsuglobov/Var3-Qwen/pull/127), current source HEAD `5e508720bd8c40ff50dcd99637d56a2c327df472`  
 **Review date:** 2026-12-25  
 **Status:** requirements captured; implementation is not implied. W-4 is a Draft PR and is not merged into `main`.
 
@@ -206,4 +206,5 @@ This sequence is a planning recommendation, not authorization to begin all works
 | 2026-12-25 | `58a3a80c15f3a906d01704d5430e0f683fa3a00a` | Open, Draft, unmerged | Initial UI handoff captured; W-4 CI and full onboarding acceptance must be rechecked at next review |
 | 2026-12-25 | `8d772b00ebaf76b9878a984fb05d26c94a697d41` | Open, Draft, unmerged | Freshness check before the UI-audit defect fixes (P1b agents, P5 2FA, modal semantics, skip-link, chat a11y): tree diff vs `58a3a80` touches only the SaaS product-blocks route, its tests, W-4 CI and docs — no UI contracts, handoffs or components affected; fixes rely solely on contracts already in `UI-frontend`. No UI impact. |
 | 2026-12-25 | `8d92737ec16917ce63bf383969fcabdc19bd4e6a` | Open, Draft, unmerged | Freshness check before recording UI audit run #51753323799. Diff vs `8d772b0`: 5 files (W-4 runtime/status docs, SaaS product-block route and its AI/commercial tests); no frontend/UI source changes. New PR discussion handoffs: tenant registration and Platform activation; new documented Tenant Admin legal/commercial acceptance boundary. PG16/PG17 W-4 acceptance workflow passed; general CI and W-0.1 migrations were in progress at review; W-4 UI audit skipped by design. Added W4-UI-13/14; no implementation until contracts are in an authorized integration target. |
+| 2026-12-25 | `5e508720bd8c40ff50dcd99637d56a2c327df472` | Open, Draft, unmerged | Freshness check before combined Stage B/C work. Diff vs `8d92737` adds four documentation-only commits (AI execution security audit and legacy Mail/Telegram AI gateway bypass findings); no API/UI handoff or frontend source change. Remote URL/sync ingestion remains disabled; monetized AI accounting is not end-to-end across provider paths. W-4 PG16/PG17 acceptance and W-0.1 migrations PASS; general CI and W-2.1.1b were still in progress; W-4 UI audit skipped. No W-4 UI contract became available to UI-frontend. |
 

@@ -298,3 +298,36 @@ The 12 snapshots are exactly six modal validation/menu states in both light and 
 Before every UI planning, implementation, review, audit, or release task that can depend on SaaS functionality, fetch the current `saas/w4-product-foundation` HEAD and inspect changes since the last recorded source SHA. Review changed/added/removed files, explicit `[ДЛЯ РОЛИ UI]` handoffs, API/schema/permission/response changes, relevant PR #127 comments and CI for the exact HEAD. Compare findings with [the W-4 → UI handoff register](UI_W4_HANDOFF_REGISTER.md), update its source SHA/date and UI work states, and record even a “no UI impact” result.
 
 Do not treat a Draft/unmerged W-4 branch as an available contract for `UI-frontend`: before backend-dependent integration, verify the required contract is present in `main` or another explicitly authorized integration target. Keep UI code on `UI-frontend`; do not modify the W-4 branch or change PR #127 state without explicit owner approval. Re-check affected contracts if W-4 changes during an active UI task. This is mandatory for every future UI task, not a one-time check.
+
+## Combined Stage B + Stage C implementation — 2026-12-25
+
+**Implementation branch:** `UI-frontend`  
+**W-4 source checked before this work:** `5e508720bd8c40ff50dcd99637d56a2c327df472` (PR #127 remains Draft/unmerged).
+
+### Stage B — mobile accessibility and responsive UX
+
+- Raised the mobile topbar menu trigger and notification-bell trigger to explicit 44×44 CSS px minimum hit areas on mobile; desktop sizing remains compact.
+- Set an explicit 44 px minimum height for each mobile tabbar link/action. The bar retains its safe-area-aware 56 px layout and the app shell retains bottom content padding.
+- Enabled horizontal touch panning on the CRM Kanban scroll region and added an explicit horizontal-scroll instruction alongside the existing keyboard alternative.
+- Existing dialog scrim/focus handling, responsive conversation detail sheet and safe-area layout were reviewed and retained; no blanket redesign or theme-token changes were made.
+- **Not yet accepted:** complete 390/768/1440 light/dark responsive screenshot matrix, full 49-target inventory, contrast re-scan and manual device/screen-reader checks. These require a fresh responsive audit and manual verification.
+
+### Stage C — Workspace selection and after-login behavior
+
+- Reworked `WorkspaceSwitcher` to represent loading, discovery failure, explicit selection-required, selected and stale-selection states using the server response.
+- When the server returns one or more Tenant Workspaces but `activeWorkspaceId` is null, the UI now shows “Выберите Workspace” and does not silently select the first Workspace or the legacy `default`.
+- Switching now displays the server's error message (including authorization/service failures) or a network error; the page reload occurs only after the server confirms success.
+- A stale active Workspace is surfaced instead of silently falling back. Collapsed navigation now opens an accessible selection dialog instead of silently switching to the first row.
+- Removed the unsupported “Создать компанию” action from this selector: the current `POST /api/workspaces` deliberately returns `409 tenant_provisioning_unavailable`; the UI must not offer an action known to fail.
+- Added pure state-resolution tests for no-active-with-available-rows, valid active selection, stale active ID and empty discovery/legacy compatibility.
+
+### Contract limitation — no unsafe global Workspace gate
+
+The current `GET /api/workspaces` response provides `workspaces` and nullable `activeWorkspaceId`, but an empty list plus null active ID does not distinguish a legacy/default session from a Tenant that has no approved Workspace yet. Therefore this UI change only asks for an explicit selection when the server actually returns available Tenant Workspaces. It does **not** globally block the authenticated application, reinterpret a generic 401/403, or claim that a missing Tenant Workspace is confirmed when the API does not provide that distinction. A dedicated structured lifecycle state is still required for a full post-login onboarding gate.
+
+### Validation status
+
+- Added `web/tests/workspace-selection.test.ts`; test execution is pending.
+- No build, typecheck, unit test, Playwright, or responsive screenshot run is claimed from this commit. A fresh GitHub Actions run on the resulting branch SHA is required.
+- No backend/API/DB/CORE/security guard/W-4 files changed. No W-4 branch, PR #127 state, or `main` was changed. No PR was opened or merged.
+

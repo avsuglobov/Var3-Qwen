@@ -29,10 +29,10 @@ export function Topbar() {
 
   return (
     <header className="sticky top-0 z-[var(--z-chrome)] flex h-[var(--topbar-h)] shrink-0 items-center gap-3 border-b border-border bg-background px-4 lg:px-6">
-      <Button variant="ghost" size="icon" className="lg:hidden" aria-label={ru.topbar.openMenu} onClick={() => setMobileNav(true)}>
+      <Button variant="ghost" size="icon" className="min-h-11 min-w-11 lg:hidden" aria-label={ru.topbar.openMenu} onClick={() => setMobileNav(true)}>
         <Menu aria-hidden />
       </Button>
-      <Button variant="ghost" size="icon" className="hidden lg:inline-flex" aria-label={collapsed ? ru.topbar.expand : ru.topbar.collapse} aria-pressed={collapsed} onClick={toggleSidebar}>
+      <Button variant="ghost" size="icon" className="min-h-11 min-w-11 hidden lg:inline-flex" aria-label={collapsed ? ru.topbar.expand : ru.topbar.collapse} aria-pressed={collapsed} onClick={toggleSidebar}>
         <PanelLeft aria-hidden />
       </Button>
 
