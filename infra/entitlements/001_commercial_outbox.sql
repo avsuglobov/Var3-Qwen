@@ -148,8 +148,8 @@ BEGIN
   SELECT source_tenant_id INTO STRICT v_tenant FROM commercial.subscriptions
     WHERE subscription_id=p_subscription;
   INSERT INTO commercial.subscription_heads(source_tenant_id) VALUES(v_tenant) ON CONFLICT DO NOTHING;
-  SELECT active_subscription_id,active_generation INTO v_active_subscription,v_generation
-    FROM commercial.subscription_heads WHERE source_tenant_id=v_tenant FOR UPDATE;
+  SELECT h.active_subscription_id,h.active_generation INTO v_active_subscription,v_generation
+    FROM commercial.subscription_heads AS h WHERE h.source_tenant_id=v_tenant FOR UPDATE;
   SELECT status,aggregate_sequence,plan_version_id,plan_version_number,period_start,period_end,
     approval_evidence_digest
     INTO STRICT v_status,v_seq,v_plan_id,v_plan_version,v_period_start,v_period_end,v_approval
