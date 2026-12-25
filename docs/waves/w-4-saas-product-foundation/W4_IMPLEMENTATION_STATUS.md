@@ -440,3 +440,30 @@ This section consolidates the API behavior changes that the UI role must account
 - Commercial invoice, payment-attempt, cancellation and refund-request creation, as well as Commercial PATCH lifecycle/refund-decision actions, are Tenant Admin-only. Provider execution, invoice issuance/fiscalization and retry automation remain disabled; no Finance-role UI is implied.
 
 [ДЛЯ РОЛИ UI]: актуализированы контракты GET/POST/PATCH блоков commercial, ai, onboarding и support в ветке saas/w4-product-foundation; после её слияния в main потребуется адаптация интерфейса и состояний доступа согласно пунктам выше. Не предполагать наличие Finance-роли, автоматического проведения платежей/возвратов или включённой выдачи счетов.
+
+
+## CORE audit checkpoint — Support operations and AI usage accounting wiring (2026-12-25)
+
+### Support API boundary
+
+The Support product block is implemented inside `web/app/api/saas/product-blocks/[block]/route.ts`; a separate `web/app/api/support` route directory is not present on this branch. The current block exposes Tenant-scoped ticket reads and ticket events, public incident/status reads, per-user notification subscription/in-app notification reads, and SLA projections for visible tickets.
+
+- Ticket visibility is Tenant Admin-wide; a regular member sees only tickets where `requester_user_id` is the current actor. Ticket events are fetched only for the already-visible ticket IDs.
+- SLA policy rows are returned only to Tenant Admin. Members receive an empty `slaPolicies` array while their own ticket SLA projection remains computed; internal escalation-role targets are suppressed for members.
+- Support mutation actions currently include `transition_ticket`, `toggle_notification_subscription`, `assign_ticket`, `set_priority`, `record_first_response`, and `add_comment`.
+- Ticket transition, assignment, priority and first-response recording are Tenant Admin-only. Assignment validates that the assignee is an active member of the same Tenant. These changes append ticket events transactionally.
+- A member may add a comment only to a ticket they requested; Tenant Admin may comment on any Tenant ticket. Notification-subscription updates are limited to the actor's own `recipient_ref` unless Tenant Admin.
+- Notification subscription state is persisted, but the response explicitly reports `dispatchEnabled:false`; no notification dispatch worker is thereby established. Business-calendar SLA calculation is deferred when a business calendar is configured.
+
+**Disposition:** the Support ticket API is not merely a GET-only placeholder; core administrative lifecycle and requester comment operations exist. It is still not a complete operational support service: automated notification dispatch and business-calendar SLA evaluation remain disabled/deferred. No new Support endpoint or response contract was changed in this audit.
+
+### AI provider usage and credit accounting boundary
+
+- `ai-credit-runtime.ts` contains transactional credit-lot issuance, reservation, settlement and release primitives. These functions are accounting building blocks; their presence alone does not establish integration with provider execution.
+- `ai-provider-usage-runtime.ts` validates and persists tenant-scoped raw provider usage. It deliberately records `creditConversion: "not_configured"` and does not debit credits because no owner-approved token-to-credit conversion exists.
+- The inspected STT route `web/app/api/ai/transcribe/route.ts` calls `recordAiProviderUsage` for confirmed character usage and records an unknown outcome when the provider result is ambiguous. Persistence failures are logged and do not replace the STT response/error.
+- The inspected common LLM path `web/lib/server/ai/reply.ts` calls `runGateway`, but does not reserve or settle SaaS AI credits and does not call the raw usage recorder in this path. Its callers include `/api/ai/reply` and document summary; these inspected route handlers do not add SaaS credit reservation/settlement.
+- Therefore W-4.12 credit primitives and W-4.16 raw usage observability must not be represented as end-to-end metering or billing for every LLM/STT operation. No token-to-credit rate, unknown-estimate policy, dual-write, or canonical TC accounting route is authorized by this audit.
+
+**Disposition:** partial usage observability exists for STT; complete provider-to-reservation-to-settlement wiring is not established. Monetized AI execution remains deferred until the canonical accounting authority and owner rules are approved. No provider route behavior, API contract, schema, or production/staging configuration was changed.
+
