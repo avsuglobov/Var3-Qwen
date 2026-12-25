@@ -571,6 +571,6 @@ The AI Product Block currently supports Tenant Admin-only source registration an
 
 - Settlement replay now requires the original `idempotencyKey` and matching `actual_credits`; legacy settled rows without a key fail closed for reconciliation. The reservation stores the key so zero-credit settlements retain identity.
 - Added additive nullable `settlement_idempotency_key` extension in `infra/saas/w4/W4-004-ai-settlement-idempotency.sql`; disposable PG16/PG17 workflow only, not the application startup migration registry.
-- Settlement transition checks one-row finalization. Release takes the Tenant row lock shared with settlement; PG integration tests cover the concurrent release/settle race and the one-terminal-state invariant.
+- Settlement transition checks one-row finalization. Release takes the Tenant row lock shared with settlement; The disposable DB trigger also requires a key on every new reserved-to-settled transition; PG integration tests cover the concurrent release/settle race and the one-terminal-state invariant.
 - Unknown estimates remain permitted as non-budgeted reservations; they are not hard pre-call spend protection. A policy decision and canonical accounting are still required before monetized provider execution.
 - No API/UI/provider/tariff/conversion/live debit or shared-environment schema activation changed.
