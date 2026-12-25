@@ -291,3 +291,41 @@ The background Mail/Telegram pollers primarily ingest and route messages; the Te
 The Transaction Core AI usage implementation reference (v1.0.1) already lists Mail AI, Telegram AI and STT as planned W-8 work to move behind a common `runGateway` wrapper with reservation/settlement and a lint prohibition on direct provider calls outside the gateway. This audit confirms that this work is not yet delivered on the current W-4 branch. The AI connectivity check is an additional diagnostic exception to decide explicitly: either retain it as non-billable admin health traffic with a separate bounded diagnostic policy, or route/record it as a distinct operation category.
 
 **Disposition:** no new anonymous endpoint or cross-Tenant access finding was established by this call-site inventory. The remaining risk is inconsistent provider policy, privacy controls, quota and financial usage accounting. Do not treat raw STT usage persistence as credit settlement, or the AI check as zero-cost. No runtime, API, schema, UI or deployment changes were made.
+
+
+## CORE accounting audit checkpoint — Transaction Core, AI credits and provider retries (2026-12-25)
+
+**Reviewed branch head:** `069971fa10d5e88c1a91da507392b8e124b48069`. **Disposition:** source-level audit and documentation only; no runtime, API, schema, tariff, provider, payment or shared-environment changes.
+
+### 1. Canonical authority boundary
+
+- Transaction Core is a separate, explicitly gated runtime (`AIWS_TXCORE_DATABASE_URL` + `AIWS_TXCORE_RUNTIME_ENABLED=true`) using the `app.*` schema, TAC, RLS, fencing and `executeCommand()`. The current app startup does not apply TC-0101..0108, and no SaaS AI provider route is switched to TC.
+- W-4 `ai-credit-runtime.ts` is a real transactional credit-lot implementation over the W-3 `getServerStore()` PostgreSQL driver and `saas_ai_credit_lots`, `saas_ai_usage_reservations`, `saas_ai_credit_ledger`, `saas_ai_user_limits`. Its PG16/PG17 disposable acceptance is useful evidence for the covered W-4 mechanics, but does not make it TC-native.
+- TC's accepted reference model is `app.usage_reservations` + `app.ai_usage_ledger`, denominated in tokens. W-4 credit lots are denominated in integer credits. No approved token-to-credit conversion exists. Do not dual-write, net, or compare the numeric balances.
+- OAD-03 is accepted as the commercial architecture, but it does not select a runtime ledger or approve a conversion. OQ-03-1, OAD-08 and OAD-10 remain separate owner gates. The canonical-authority recommendation remains a CORE recommendation, not an owner-approved cutover decision.
+
+### 2. New source-level findings in the W-4 credit runtime
+
+- **Reservation replay omits period identity.** `reserveAiUsage()` uses `periodKey` to calculate personal/category usage on first admission, but the reservation row and idempotent replay comparison do not persist/compare that period key. A repeated `(tenantId, operationId)` with the same user/category/estimate but a different period can return the prior reservation without validating the original quota period. Before any route integration, the operation identity must bind to an immutable period key (or the contract must explicitly make period selection immutable and independently verified).
+- **Unknown estimates remain unreserved.** `estimatedCredits: null` creates a reservation but contributes zero to balance and personal/category reserved totals. This is not a hard pre-call budget. It must not be used for billable customer operations without an approved bounded policy.
+- **Settlement replay is amount-idempotent, not full-request-idempotent.** A settled replay checks the prior actual amount, but does not compare the supplied settlement idempotency key with the key that produced the ledger entries. No duplicate debit was demonstrated; the command contract should nevertheless bind and verify the full settlement identity before it becomes an external API.
+- **Release is a separate writer path.** `releaseAiUsageReservation()` updates the reservation without taking the Tenant row lock used by issue/reserve/settle. The current row-state conditional update prevents a release from overwriting a settled row, but concurrency/unknown-outcome semantics still require explicit command-level proof in the eventual canonical runtime.
+
+### 3. Provider retries and unknown outcomes
+
+- `runGateway()` attempts the primary provider up to three times and the fallback up to two times for retryable failures. A timeout/network failure does not prove that the provider did not execute.
+- Raw Tenant usage is persisted after a successful provider result, or once after a provider's retry sequence is exhausted. An ambiguous attempt followed by a successful retry on the same provider is not separately persisted as an unknown attempt; the confirmed usage record therefore cannot represent both possible executions.
+- Raw usage idempotency is keyed by operation/category/provider/model/fallback role, not by an individual attempt ID. This is suitable only as a coarse observation dedupe key; it cannot represent per-attempt ambiguity, provider idempotency keys, or later reconciliation/correction. Raw usage rows remain telemetry, not canonical accounting.
+- The required target is one durable TC operation/reservation before provider work, explicit attempt identities, provider idempotency where supported, confirmed settlement once, and unresolved state plus reconciliation for ambiguous attempts. Do not release or retry under a new operation identity merely because the caller timed out.
+
+### 4. Workspace usage versus Tenant usage
+
+- Workspace limits and dashboards are currently based on local `.data/ai-usage/<workspace>.json` and monthly JSON files, plus legacy Workspace plan lookup (`PLAN_LIMITS`). These are operational Workspace counters, not a Tenant-wide canonical ledger; file writes are not the TC transaction boundary.
+- Tenant raw provider usage is separately inserted into `saas_ai_provider_usage` from the current Workspace context. It records provider-reported units and a `creditConversion: not_configured` marker, but does not reserve or debit credits and does not create TC `ai_usage_ledger` entries.
+- Consequently Workspace counters, Tenant raw provider telemetry, W-4 credit ledger and TC token ledger are four distinct data surfaces. They must not be presented as one reconciled balance or used interchangeably for customer billing.
+
+### 5. Readiness decision
+
+**Monetized SaaS AI remains BLOCKED.** Before implementation: owner-select one canonical accounting authority; resolve TC ledger immutability/FK acceptance and globally unique operation identity; provide a durable versioned entitlement projection; bind reservation to period and actor/workspace identity; define positive pre-call token reservation, unknown estimate and diagnostic policies; define per-attempt provider outcome/reconciliation; integrate every production provider path (gateway, Mail, Telegram, STT and admin diagnostic classification); and prove the lifecycle with disposable PG16/PG17 tests. No third ledger and no cross-database dual-write.
+
+No UI contract changed in this checkpoint. No production/staging DDL, credentials, runtime enablement, customer billing or provider cutover was performed.
