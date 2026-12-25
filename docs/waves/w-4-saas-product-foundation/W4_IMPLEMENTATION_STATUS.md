@@ -550,3 +550,11 @@ The AI Product Block currently supports Tenant Admin-only source registration an
 - Unreserved corrections/releases remain compatible; provider diagnostic probes are telemetry, not customer charge rows.
 - **Validation pending:** W-4 PG16/PG17 workflow must pass both jobs. CHECK constraints remain NOT VALID for legacy preservation; FKs are validated. Extension is applied only in disposable CI, not shared/staging/production.
 - No runtime/API/UI contract, provider path, tariff or live debit was changed.
+
+## CORE checkpoint — AI reservation period identity (2026-12-25)
+
+- Closed an idempotency gap in `reserveAiUsage()`: an existing `(tenant_id, operation_id)` reservation is now replayable only when its stored `period_key` exactly matches the incoming period, in addition to the existing user/category/estimate checks.
+- Added nullable `period_key` to `saas_ai_usage_reservations` using additive `ADD COLUMN IF NOT EXISTS`; new reservations persist it. Existing rows are not backfilled or rewritten.
+- Legacy rows with `period_key IS NULL` fail closed on replay with a reconciliation-required error. The runtime does not guess a period from `created_at`, nor create a replacement operation/reservation.
+- Regression coverage added for matching replay, changed-period replay rejection, and legacy NULL-period rejection in unit and live-PostgreSQL integration tests.
+- No API response shape, provider execution, token-to-credit conversion, tariff, live debit, staging/production DDL, or standard migration activation change. The schema addition runs only through the existing application PostgreSQL schema initializer in test/dev contexts; no production migration was executed.
