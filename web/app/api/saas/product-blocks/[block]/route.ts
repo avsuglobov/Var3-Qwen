@@ -815,14 +815,20 @@ async function postBlock(block: string, input: Record<string, unknown>): Promise
     const id=randomUUID();
     const inserted=await d.query("INSERT INTO saas_tenant_legal_acceptances(id,tenant_id,document_version_id,accepted_by,accepted_sha256,accepted_at) VALUES($1,$2,$3,$4,$5,now()) ON CONFLICT(tenant_id,document_version_id) DO NOTHING RETURNING id,accepted_by,accepted_at,accepted_sha256",[id,c.tenantId,documentId,c.userId,digest]);
     if(inserted.rows[0]) {
-      const {accepted_by: _acceptedBy,...accepted}=inserted.rows[0];
-      return Response.json(accepted,{status:201});
+      return Response.json({
+        id:inserted.rows[0].id,
+        accepted_at:inserted.rows[0].accepted_at,
+        accepted_sha256:inserted.rows[0].accepted_sha256
+      },{status:201});
     }
     const existing=await d.query("SELECT id,accepted_by,accepted_at,accepted_sha256 FROM saas_tenant_legal_acceptances WHERE tenant_id=$1 AND document_version_id=$2",[c.tenantId,documentId]);
     if(!existing.rows[0]) throw new ApiError("conflict","Legal acceptance could not be confirmed; retry the request");
     if(String(existing.rows[0].accepted_by)!==c.userId) throw new ApiError("conflict","This Tenant document has already been accepted by another administrator");
-    const {accepted_by: _acceptedBy,...accepted}=existing.rows[0];
-    return Response.json(accepted,{status:200});
+    return Response.json({
+      id:existing.rows[0].id,
+      accepted_at:existing.rows[0].accepted_at,
+      accepted_sha256:existing.rows[0].accepted_sha256
+    },{status:200});
   }
   throw new ApiError("not_found","Unknown product block action");
 }
