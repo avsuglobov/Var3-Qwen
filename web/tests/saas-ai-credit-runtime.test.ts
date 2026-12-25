@@ -32,7 +32,7 @@ vi.mock("@/lib/server/store", () => {
       }
       return { rows: [], rowCount: 1 };
     }
-    if (sql.includes("SELECT id, user_id, category, estimated_credits, status FROM saas_ai_usage_reservations")) {
+    if (sql.includes("FROM saas_ai_usage_reservations WHERE tenant_id = $1 AND operation_id = $2 FOR UPDATE")) {
       const row = state.reservations.find((r) => r.tenant_id === tenantId && r.operation_id === values[1]);
       return { rows: row ? [row] : [] };
     }
