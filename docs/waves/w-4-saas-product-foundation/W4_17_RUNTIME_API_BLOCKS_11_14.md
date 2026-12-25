@@ -145,3 +145,16 @@ The database enforces one commercial-terms acceptance per `(tenant_id, terms_ver
 - On uniqueness conflict, the route compares the existing signer with the authenticated Tenant Admin. Same-actor retry is idempotent (200); a different administrator's acceptance produces 409 without disclosing its ID, timestamp or signer.
 - No schema or response-key change is made. The action remains within the existing POST Commercial endpoint.
 - Regression coverage is in `web/tests/saas-product-blocks-commercial-route.test.ts`.
+
+
+### AI assistant and knowledge-source metadata GET boundary (2026-12-25)
+
+A follow-up review found that the AI GET response still exposed all assistant metadata (including draft/disabled assistant identifiers and status) and non-active knowledge-source metadata to regular Tenant members, even though assistant-version rows were already owner-filtered.
+
+The member projection is now narrowed without changing response keys or row shapes:
+- Tenant Admin retains all Tenant-scoped assistant and knowledge-source metadata.
+- A regular member sees only active assistants plus any draft/disabled assistants they own.
+- A regular member sees only active knowledge sources that pass the existing user and active-assistant allowlist predicates.
+- Assistant-version visibility remains owner-only for members and Tenant-wide for Tenant Admin.
+
+Regression coverage in `web/tests/saas-product-blocks-ai-route.test.ts` asserts the member and admin SQL predicates and Tenant/user bindings. No schema change or response-key change.
