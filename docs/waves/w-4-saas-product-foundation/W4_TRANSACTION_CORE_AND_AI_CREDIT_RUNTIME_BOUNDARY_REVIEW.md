@@ -114,7 +114,7 @@ CORE recommendation: do not build a third ledger. Prefer one canonical authority
 
 ## 7. Acceptance gates before AI provider wiring
 
-- A signed OAD-03 decision defines plan entitlement, credits, conversion, unknown-estimate policy, overage, refund/correction and diagnostic treatment.
+- OAD-03 is accepted as the architecture decision for subscription + metered AI, Tenant-level entitlement and token-period accounting. Remaining owner gates include OQ-03-1 (numeric tariff seed, blocks TC-0204), OAD-08 (final overage policy), OAD-10 (payment/invoice/refund lifecycle), and an explicit policy for unknown estimates and diagnostics.
 - One canonical ledger and transaction authority is selected; no ambiguous dual-write.
 - Entitlement and reservation are one fail-closed admission decision.
 - Expired reservations and unknown provider/COMMIT outcomes have explicit recoverable states and a reconciliation worker.
@@ -186,4 +186,13 @@ The dedicated disposable-PostgreSQL acceptance suite for the W-4 credit-lot runt
 - Verification: workflow `51739692142` — PG16 and PG17 jobs both SUCCESS; the dedicated step “Execute W-4.12 AI credit runtime acceptance against disposable PostgreSQL” completed successfully in both jobs.
 - On the same commit, general CI `51739692189`, W-0.1 migrations `51739692299`, Transaction Core security drift-check `51739692230`, W-2 provisioning/TAC workflows and related OFQ-1 contract workflows completed successfully. UI audit `51739692129` was skipped by design and is not UI acceptance evidence.
 
-**Updated disposition:** the W-4 credit-lot runtime now has dedicated real-PostgreSQL 16/17 acceptance for the covered invariants. This narrows the prior mocked-unit-only test gap; it does not prove end-to-end provider reserve → external call → settle, TC-native execution, unknown provider outcome reconciliation, subscription-entitlement coupling, or production readiness. Monetized AI provider execution remains BLOCKED pending OAD-03 and selection of one canonical accounting authority plus the remaining runtime/reconciliation/provider-path gates. No tariff, conversion, provider route, staging/production configuration or customer behavior was changed.
+**Updated disposition:** the W-4 credit-lot runtime now has dedicated real-PostgreSQL 16/17 acceptance for the covered invariants. This narrows the prior mocked-unit-only test gap; it does not prove end-to-end provider reserve → external call → settle, TC-native execution, unknown provider outcome reconciliation, subscription-entitlement coupling, or production readiness. Monetized AI provider execution remains BLOCKED pending the unresolved owner gates OQ-03-1/OAD-08/OAD-10, explicit unknown-estimate/diagnostic policy, and selection of one canonical accounting authority plus the remaining runtime/reconciliation/provider-path gates. No tariff, conversion, provider route, staging/production configuration or customer behavior was changed.
+
+
+## 13. OAD-03 status clarification — 2026-12-25
+
+OAD-03 itself is already accepted by the owner (merge PR #63, 2026-12-16). It establishes the architecture: Tenant-level subscription, versioned plan catalog, entitlement checks, period-token accounting, append-only usage ledger/reservations, and subscription + metered AI. Do not describe OAD-03 as wholly pending.
+
+The remaining blockers are narrower and explicitly listed in OAD-03 §16–17: OQ-03-1 numeric tariff/entitlement seed is the blocking prerequisite for TC-0204; OAD-08 owns final overage policy; OAD-10 owns payment activation, invoice schedule and canceled/refund rules. Legal/payment jurisdiction details and several product questions remain open for their stated later gates. The separate decision of which existing runtime ledger is canonical for provider execution is also not made merely by accepting OAD-03; it requires an explicit architecture decision reconciled with the TC contract.
+
+Accordingly, the PG16/PG17 result validates the covered W-4 credit-lot mechanics, but it does not authorize choosing financial values, enabling overage/payment, or switching provider routes.
