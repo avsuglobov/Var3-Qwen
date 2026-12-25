@@ -1,9 +1,27 @@
 # 00. Текущее состояние Var3-Qwen
 
-**Срез GitHub:** 2026-12-25 14:47 UTC
-**main HEAD до owner-doc refresh:** ec7b16fe427918af5132f6d383c6225189e7034f; application-code snapshot — 5adcc7090e6a0f963cb397783fe535b463f42b52.
+**Срез GitHub:** 2026-12-25 15:03 UTC
+**main HEAD до owner-doc refresh:** 201388c8d53bd9ba0e5a4826bf51112e8d43d46d; application-code snapshot — 5adcc7090e6a0f963cb397783fe535b463f42b52.
 **Последний merge с application code:** PR #124; #126 dependency-only; #125/#128 docs-only; #129 merged только в UI-frontend.
-**Текущая структура на baseline:** 3 refs · 129 PR (115 merged / 13 closed-unmerged / 1 open Draft) · 1 470 main commits · W-4 823/297 · UI 129/8.
+**Текущая структура на baseline main@201388c8:** 3 refs · 129 PR (115 merged / 13 closed-unmerged / 1 open Draft) · 1 474 main commits · W-4 824/301 · UI 129/12.
+
+## Текущий срез — 2026-12-25 15:03 UTC
+
+**Главный вывод:** в main нет нового application-code merge после `5adcc709`; 12 последующих main commits до `201388c8` затрагивают только owner-документацию. Коммерческая SaaS-готовность не подтверждена.
+
+| Направление | Фактическое состояние |
+|---|---|
+| main | `201388c8`; кодовый срез `5adcc709`; CI #51803675949 success, 2/2 jobs |
+| W-4 / PR #127 | `a4c9abb`; Draft, 824 ahead / 301 behind, 179 files; outbox/projection PG16 и PG17 failed |
+| UI-frontend | `c0e5abf`; 129 ahead / 12 behind, 58 files; PR отсутствует; полный UI audit #51763294988 success на `5050e45` |
+| PR inventory | 129 всего: 115 merged, 13 closed без merge, 1 open Draft |
+| Main history | 1 474 коммита; полная пагинация 1–15, page 16 пустая |
+
+**W-4 blocker:** в обеих disposable PostgreSQL версиях тесты получают `psycopg.errors.AmbiguousColumn`: `aggregate_sequence` конфликтует между выходной переменной PL/pgSQL и колонкой `commercial.subscriptions` в `transition_subscription`. По 7 test errors на PG16 и PG17. Остальные quality/security, TC/TX, W-0.1 migration и provisioning checks на этом HEAD прошли.
+
+**UI acceptance:** полный автоматический аудит прошёл, но Stage B/C не закрывать: отдельный Workspace selection unit-test не запускался; физическое устройство и VoiceOver/NVDA не проверены; backend lifecycle contract для Tenant без Workspace остаётся открытым.
+
+**Полномочия и среда:** никакие изменения кода, production/staging DDL, миграции, route cutover или live payment activation не выполнялись. W-4 outbox/projection — только disposable reference/acceptance slice в незлитой ветке.
 
 ## Краткий вывод
 
@@ -19,7 +37,7 @@ Var3-Qwen имеет работающую историческую продук�
 - Критическое исполнение OFQ-1 остаётся DENY-BY-DEFAULT / DISABLED; внешние ворота critical enablement не закрыты.
 - Ранее в main также объединены W-0.1, Transactional Core, security-контракты, TAC provisioning/keyring tooling и базовые UI/accessibility изменения. Подробно: [что сделано и принято](22-accepted-work.md).
 
-## Текущие рабочие потоки
+## Исторический срез рабочих потоков — 2026-12-22
 
 | Направление | Состояние на 2026-12-22 | Главный пробел |
 |---|---|---|

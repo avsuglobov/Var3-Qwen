@@ -157,3 +157,19 @@ PR #121 признаёт сообщённое владельцем событи�
 - Global Actions feed 100/19 840 (partial); exact current-head runs checked. Main CI #51606619849 success on earlier docs-only main HEAD.
 - Branch protection/rulesets remain unconfirmed; branch API reports `protected=false`.
 - No application code, tests, workflows, runtime configuration, infrastructure, branch refs or PR states were changed by this audit.
+
+## 2026-12-25 15:03 UTC — полный GitHub inventory и W-4 outbox/TC projection recheck
+
+**Срез main:** [`201388c8d53b`](https://github.com/avsuglobov/Var3-Qwen/commit/201388c8d53bd9ba0e5a4826bf51112e8d43d46d) · application-code snapshot [`5adcc7090e6a`](https://github.com/avsuglobov/Var3-Qwen/commit/5adcc7090e6a0f963cb397783fe535b463f42b52). Между ними 12 docs-only commits; нового application-code merge не найдено.
+
+- Branch refs: 3/3 (page 1 = 3, page 2 = 0).
+- PRs: 129/129 (pages 1–2 = 100 + 29, page 3 = 0): 115 merged, 13 closed-unmerged, 1 open Draft #127.
+- Main commits: 1 474/1 474 (pages 1–14 = 100 each, page 15 = 74, page 16 = 0). Сверка выявила 533 отсутствовавшие строки в прежнем commit index; они добавлены в `20-commit-history-index.md`.
+- W-4: 824 unique commits / 179 files; PR #127 Draft, HEAD `a4c9abb`, compare 824/301. UI: 129 unique commits / 58 files; HEAD `c0e5abf`, compare 129/12, no open PR.
+- W-4 disposable source outbox/relay/TC inbox/projection code and synthetic UUID/HMAC fixtures exist only in the W-4 branch. On exact HEAD, PG16 and PG17 acceptance fail with the same PL/pgSQL ambiguous-column error. Logs were available and inspected; this is not an inferred cause.
+- W-4 W-0.1 migrations, TC/TX, provisioning, security drift and OFQ-1/TAC contract checks succeeded; the general CI workflow still fails because the two outbox/projection jobs fail.
+- UI full audit #51763294988 succeeded on `5050e45`; Stage B/C remain partially unaccepted.
+- Global Actions feed: 100/19 859 only; exact branch HEAD runs were checked separately. Branch-protection endpoint remains 403; rulesets endpoint returned an empty list.
+- The previous commit index contained 941 main rows, not all 1 471 claimed in its metadata. This update backfills the remaining 533 main commits, yielding 1 474 rows matching the current API inventory.
+
+No application code, tests, workflows, infrastructure, branch refs or PR states were changed.

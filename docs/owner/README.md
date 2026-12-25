@@ -1,10 +1,23 @@
 # Var3-Qwen — База знаний владельца
 
-**Актуализация:** 2026-12-25 14:47 UTC
-**Кодовый срез GitHub:** main @ 5adcc7090e6a0f963cb397783fe535b463f42b52 (последний application-code snapshot). Main HEAD до owner-doc refresh: ec7b16fe427918af5132f6d383c6225189e7034f.
+## Актуальный GitHub-срез — 2026-12-25 15:03 UTC
+
+- **main:** HEAD до документационного refresh [`201388c8d53b`](https://github.com/avsuglobov/Var3-Qwen/commit/201388c8d53bd9ba0e5a4826bf51112e8d43d46d); последний application-code snapshot — [`5adcc7090e6a`](https://github.com/avsuglobov/Var3-Qwen/commit/5adcc7090e6a0f963cb397783fe535b463f42b52). Все 12 коммитов между ними — изменения только в `docs/owner/`; нового application-code merge после PR #124 не обнаружено.
+- **Ветки:** 3 refs — `main`, `UI-frontend`, `saas/w4-product-foundation`.
+- **PR:** 129 всего — 115 merged, 13 closed без merge, 1 open Draft (#127). Единственный открытый PR — [#127](https://github.com/avsuglobov/Var3-Qwen/pull/127), source `saas/w4-product-foundation` → `main`, HEAD [`a4c9abbcbac3`](https://github.com/avsuglobov/Var3-Qwen/commit/a4c9abbcbac3b25bcd198031878b73340dbca3c7), 824 commits, 179 files, 0 reviews и 0 review comments; не merged.
+- **W-4:** compare с main@201388c8 — 824 ahead / 301 behind, 179 файлов. Source outbox, relay и TC inbox/projection реализованы только в этой ветке. На точном HEAD PG16 и PG17 outbox/projection acceptance завершились failure: `aggregate_sequence` неоднозначен в `transition_subscription`. Другие основные W-4 проверки в этом прогоне прошли.
+- **UI:** HEAD [`c0e5abf29968`](https://github.com/avsuglobov/Var3-Qwen/commit/c0e5abf2996894235d1e145e2b958d709ec8fc66), 129 ahead / 12 behind, 58 файлов; открытого PR нет. Полный UI-аудит [#51763294988](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51763294988) — success на code SHA `5050e45`; Stage B/C всё ещё не закрыты из-за отдельного Workspace unit-test run, ручной проверки устройства/screen reader и backend lifecycle contract.
+- **Пересечения:** UI и W-4 меняют один общий путь — `.github/workflows/ui-audit.yml`; других совпадающих файлов в compare diff не найдено. Дублирующих текущих branch refs не обнаружено.
+- **История:** main — 1 474 коммита на snapshot `201388c8`; полный API inventory: pages 1–14 по 100, page 15 — 74, page 16 — 0. Прежний индекс содержал 941 строку main history; 533 отсутствовавшие строки добавлены в `20-commit-history-index.md`. W-4 unique commits — 824; UI unique commits — 129.
+- **Actions:** глобальный feed — 100 из 19 859 runs (частичный охват); exact HEAD runs для main, W-4 и UI проверены отдельно. На main@201388c8 CI [#51803675949](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51803675949) — success, 2/2 jobs.
+- **Branch protection:** refs API показывает `protected=false`; repository rulesets endpoint вернул пустой список, а branch-protection endpoint — 403. Эффективные обязательные правила защиты main остаются неподтверждёнными.
+- **Срез compare зафиксирован до документационного refresh.** Этот refresh создаёт четыре docs-only commits (включая commit-index backfill и change-history record); ожидаемый итоговый behind count — UI 16, W-4 305. Application-code diff не изменится.
+
+**Актуализация:** 2026-12-25 15:03 UTC
+**Кодовый срез GitHub:** main @ 5adcc7090e6a0f963cb397783fe535b463f42b52 (последний application-code snapshot). Main HEAD до owner-doc refresh: 201388c8d53bd9ba0e5a4826bf51112e8d43d46d.
 **Последний merge с application code:** PR #124. PR #126 — dependency-only; #125/#128 — docs-only; #129 merged только в UI-frontend.
-**Текущая структура на baseline main@ec7b16fe:** 3 refs · 129 PR (115 merged / 13 closed-unmerged / 1 open Draft) · 1 470 main commits. W-4 #127: 823 ahead / 297 behind; UI-frontend: 129 ahead / 8 behind.
-**Индекс коммитов:** 1 470 main commits на baseline; 823 unique W-4 commits и 129 unique UI-frontend commits. Текущий owner-doc refresh добавляет только docs-only commits.
+**Текущая структура на baseline main@201388c8:** 3 refs · 129 PR (115 merged / 13 closed-unmerged / 1 open Draft) · 1 474 main commits. W-4 #127: 824 ahead / 301 behind; UI-frontend: 129 ahead / 12 behind.
+**Индекс коммитов:** 1 474 main commits на baseline; 824 unique W-4 commits и 129 unique UI-frontend commits. Полная история main перепроверена и дополнена 533 ранее отсутствовавшими строками.
 
 Корневой `README.md` в репозитории на момент проверки отсутствует (GitHub 404); существующий `docs/owner/README.md` обновлён. Новый корневой README не создавался.
 
@@ -148,7 +161,7 @@ Owner-doc refresh [264af713](https://github.com/avsuglobov/Var3-Qwen/commit/264a
 
 ---
 
-## Актуальный GitHub-срез — 2026-12-25 14:47 UTC
+## Исторический GitHub-срез — 2026-12-25 14:47 UTC
 
 - **main:** HEAD до этой документационной записи — [`ec7b16fe4279`](https://github.com/avsuglobov/Var3-Qwen/commit/ec7b16fe427918af5132f6d383c6225189e7034f); application-code snapshot — [`5adcc7090e6a`](https://github.com/avsuglobov/Var3-Qwen/commit/5adcc7090e6a0f963cb397783fe535b463f42b52). Нового application-code merge в main после этого snapshot не обнаружено.
 - **Ветки:** 3 refs — `main`, `UI-frontend`, `saas/w4-product-foundation`.

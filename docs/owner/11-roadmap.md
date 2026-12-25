@@ -222,3 +222,24 @@ flowchart TD
 - Full UI audit [#51763294988](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51763294988) прошёл, но Stage B/C не закрывать до отдельного Workspace selection unit-test run, физического mobile device review, VoiceOver/NVDA review и backend lifecycle contract для Tenant без Workspace.
 
 Эти ворота разделяют «код написан», «тесты прошли», «слито в main», «принято владельцем» и «эксплуатационно принято».
+
+## Актуальные контрольные ворота — 2026-12-25 15:03 UTC
+
+### W-4: source outbox → relay → TC inbox/projection
+1. Исправить неоднозначность `aggregate_sequence` в `commercial.transition_subscription`: квалифицировать колонки через alias таблицы либо устранить конфликт с output-переменной.
+2. Повторить disposable acceptance на PG16 и PG17 на одном exact HEAD; оба matrix jobs должны завершиться success.
+3. Подтвердить rollback atomicity, signature validation, idempotent replay, sequence gap/conflict quarantine, freshness watermark, emergency deny-only и relay least-privilege assertions.
+4. Повторить полный CI на exact HEAD без failures.
+5. Синхронизировать W-4 с актуальным main и перепроверить diff/schema; текущий compare — 824 ahead / 301 behind.
+6. Получить owner-approved commercial Tenant → TC Tenant mapping, OAD-05 service identity, signer/transport operations и approved migration plan до shared-environment execution.
+7. Только после этих ворот — route-specific technical design и отдельное разрешение на применение миграции в конкретной среде.
+
+### UI Stage B/C
+- Full UI audit #51763294988 — PASS на `5050e45`.
+- Отдельный Workspace selection unit-test run не подтверждён.
+- Физическое mobile device review и VoiceOver/NVDA review не выполнены.
+- Backend lifecycle contract для различения Tenant без Workspace и legacy/default session остаётся блокером Stage C.
+- UI branch не имеет открытого PR; audit PASS не равен merge, owner acceptance или operational acceptance.
+
+### Пересечение
+UI и W-4 изменяют `.github/workflows/ui-audit.yml`. До объединения требуется совместный diff review и проверка ручного dispatch/PR skip conditions.

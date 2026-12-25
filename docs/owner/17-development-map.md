@@ -1,10 +1,38 @@
 # Карта GitHub-разработки Var3-Qwen
 
-**Срез GitHub:** 2026-12-25 14:47 UTC.
-**Кодовый срез:** main @ 5adcc7090e6a0f963cb397783fe535b463f42b52; main HEAD до owner-doc refresh — ec7b16fe427918af5132f6d383c6225189e7034f.
-**Структура:** 3 refs; 129 PR (115 merged / 13 closed-unmerged / 1 open Draft); 1 470 main commits; W-4 823/297; UI 129/8.
+**Срез GitHub:** 2026-12-25 15:03 UTC.
+**Кодовый срез:** main @ 5adcc7090e6a0f963cb397783fe535b463f42b52; main HEAD до owner-doc refresh — 201388c8d53bd9ba0e5a4826bf51112e8d43d46d.
+**Структура:** 3 refs; 129 PR (115 merged / 13 closed-unmerged / 1 open Draft); 1 474 main commits; W-4 824/301; UI 129/12.
 
-## Актуальная карта — 2026-12-25 14:47 UTC
+## Актуальная карта — 2026-12-25 15:03 UTC
+
+| Направление | Ветка / PR | HEAD / compare | Статус |
+|---|---|---|---|
+| Принятый фундамент | `main`; последний feature merge PR #124 | `201388c8`; code snapshot `5adcc709` | В main нет нового application-code merge после `5adcc709`; current CI #51803675949 success, 2/2 jobs. |
+| SaaS Product Foundation | `saas/w4-product-foundation` / [PR #127](https://github.com/avsuglobov/Var3-Qwen/pull/127) | `a4c9abb`; 824 ahead / 301 behind; 179 files | Draft, не merged. Source outbox/relay/TC projection присутствуют в ветке; PG16/17 acceptance failed из-за ambiguous `aggregate_sequence`. |
+| UI | `UI-frontend`; открытого PR нет; PR #129 merged только в эту ветку | `c0e5abf`; 129 ahead / 12 behind; 58 files | Full audit #51763294988 PASS на `5050e45`; Stage B/C не закрыты до unit-test, device/screen-reader и backend lifecycle contract. |
+
+### Ключевые связи и ворота
+```mermaid
+flowchart TD
+  MAIN["main @ 201388c8<br/>code snapshot 5adcc709"]
+  W4["W-4 @ a4c9abb<br/>824 ahead / 301 behind"]
+  P127["PR #127 · Draft"]
+  PG["Disposable outbox / TC projection<br/>PG16 + PG17 failed"]
+  FIX["Fix aggregate_sequence ambiguity"]
+  UI["UI-frontend @ c0e5abf<br/>129 ahead / 12 behind"]
+  UIRUN["UI audit #51763294988 · PASS<br/>code SHA 5050e45"]
+  UIGATE["Stage B/C gates remain open"]
+  SHARED["Shared workflow<br/>ui-audit.yml"]
+  MAIN --> W4 --> P127 --> PG --> FIX
+  UI --> UIRUN --> UIGATE
+  W4 -.-> SHARED
+  UI -.-> SHARED
+```
+
+Дублирующих текущих refs не обнаружено. 13 closed-unmerged PR source refs отсутствуют в текущем списке веток; они не считаются активными ветками.
+
+## Историческая карта — 2026-12-25 14:47 UTC
 
 | Направление | Ветка / PR | Текущий статус |
 |---|---|---|

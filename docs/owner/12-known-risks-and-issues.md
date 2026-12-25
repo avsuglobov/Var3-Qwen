@@ -196,3 +196,16 @@ UI-аудит run [#51073233102](https://github.com/avsuglobov/Var3-Qwen/actions
 Другие проверки на том же HEAD завершились success: W-0.1 migrations #51802685756, TC/TX acceptance #51802685670, provisioning #51802685838/#51802685685 и Transactional Core security drift #51802685808. Это не закрывает W4-ENT-01.
 
 Дополнительный UI gate: Stage B/C automated full audit прошёл, но отдельный Workspace unit-test run, физическое устройство, screen-reader review и backend lifecycle contract ещё не закрыты.
+
+## Актуализация рисков — 2026-12-25 15:03 UTC
+
+| ID | Приоритет | Статус | Подтверждённый факт | Критерий закрытия |
+|---|---:|---|---|---|
+| W4-ENT-01 | P1 | Open | На W-4 HEAD `a4c9abb` оба disposable outbox/projection jobs PG16/PG17 завершились failure: по 7 errors, `psycopg.errors.AmbiguousColumn: aggregate_sequence` в `transition_subscription`. [Run #51802685673](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51802685673). | Устранить SQL ambiguity; повторить оба PG matrix jobs и полный CI на одном exact HEAD. |
+| W4-SYNC-01 | P1 | Open | W-4: 824 ahead / 301 behind main@201388, 179 файлов; PR #127 Draft, 0 reviews и 0 review comments. | Синхронизация, schema/diff review, полный exact-HEAD CI и отдельное owner approval. |
+| UI-01 | P1 | Open | Full UI audit #51763294988 PASS на `5050e45`, но Workspace unit-test отдельно не запускался; device, VoiceOver/NVDA и backend lifecycle contract остаются открытыми. | Закрыть все четыре пункта и получить отдельную owner acceptance. |
+| UI-WF-01 | P2 | Open | Единственный общий изменённый path UI/W-4 — `.github/workflows/ui-audit.yml`. | Совместный review и подтверждённое поведение dispatch/PR filters до merge. |
+| DOC-W4-01 | P2 | Open | В W-4 tree `W4_IMPLEMENTATION_STATUS.md` говорит, что тесты после последних commits не запускались, а `W4_TC_ENTITLEMENT_OUTBOX_ACCEPTANCE_PLAN.md` остаётся design-only; фактический код и run #51802685673 уже существуют. | Отдельно синхронизировать документы самой W-4 ветки; этот owner-doc refresh не меняет W-4 branch. |
+| GOV-01 | P2 | Requires verification | Branch refs показывают `protected=false`; rulesets endpoint пуст; branch-protection API вернул 403. | Проверить эффективные rules в GitHub Settings → Rules/Branches; пока не утверждать, что main защищена или не защищена. |
+
+Не трактовать успешные W-4 TC/TX, migration, provisioning и security checks как закрытие W4-ENT-01: они проверяют другие части системы.
