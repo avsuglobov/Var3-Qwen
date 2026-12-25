@@ -273,7 +273,9 @@ interface SaasAssistantExecution {
 async function resolveSaasAssistantExecution(assistantId:string,task:AssistantTask,message:string):Promise<SaasAssistantExecution|null> {
   if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(assistantId)) return null;
   const context=workspaceContext();
-  if(!context?.tenantId||!context.userId) return null;
+  if(!context?.tenantId||!userId) return null;
+  const tenantId=context.tenantId;
+  const userId=context.userId;
   const driver=getServerStore().driver as unknown as {
     name:string;
     query?:(sql:string,values?:unknown[])=>Promise<{rows:Record<string,unknown>[];rowCount?:number|null}>;
@@ -286,7 +288,7 @@ async function resolveSaasAssistantExecution(assistantId:string,task:AssistantTa
   const query=(sql:string,values?:unknown[])=>client.query(sql,values);
   const result=await query(
     "SELECT a.id,a.display_name,a.status,v.system_instruction,v.model_mode,v.manual_provider,v.manual_model,v.task_rules,v.knowledge_source_ids,v.crm_permissions,v.assistant_limits FROM saas_assistants a INNER JOIN saas_assistant_versions v ON v.tenant_id=a.tenant_id AND v.assistant_id=a.id AND v.version=a.current_version WHERE a.tenant_id=$1 AND a.id=$2 FOR SHARE OF a",
-    [context.tenantId,assistantId]
+    [tenantId,assistantId]
   );
   const row=result.rows[0];
   if(!row) return null;
@@ -303,23 +305,23 @@ async function resolveSaasAssistantExecution(assistantId:string,task:AssistantTa
   if(sourceIds.length) {
     const sources=await query(
       "SELECT id,tenant_id,status,display_name,allowed_user_ids,allowed_assistant_ids FROM saas_knowledge_sources WHERE tenant_id=$1 AND id=ANY($2::uuid[]) FOR SHARE",
-      [context.tenantId,sourceIds]
+      [tenantId,sourceIds]
     );
     if(sources.rows.length!==new Set(sourceIds).size) throw new ApiError("forbidden","Assistant references a knowledge source outside this Tenant");
     for(const source of sources.rows) {
       const list=(value:unknown):string[]|null=>value==null?null:Array.isArray(value)?value.map(String):null;
       const status=String(source.status)==="active"?"active":String(source.status)==="disabled"?"disabled":"pending";
-      if(!canReadKnowledgeSource({tenantId:context.tenantId,userId:context.userId,assistantId,source:{tenantId:String(source.tenant_id),sourceTenantId:String(source.tenant_id),status,allowedUserIds:list(source.allowed_user_ids),allowedAssistantIds:list(source.allowed_assistant_ids)}})) {
+      if(!canReadKnowledgeSource({tenantId:tenantId,userId:userId,assistantId,source:{tenantId:String(source.tenant_id),sourceTenantId:String(source.tenant_id),status,allowedUserIds:list(source.allowed_user_ids),allowedAssistantIds:list(source.allowed_assistant_ids)}})) {
         throw new ApiError("forbidden","Current user is not allowed to use an assistant knowledge source");
       }
     }
     await query(
       "SELECT tw.workspace_id FROM saas_tenant_workspaces tw INNER JOIN saas_knowledge_documents d ON d.tenant_id=tw.tenant_id AND d.workspace_id=tw.workspace_id WHERE d.tenant_id=$1 AND d.source_id=ANY($2::uuid[]) AND tw.mapping_state='approved' FOR SHARE OF tw",
-      [context.tenantId,sourceIds]
+      [tenantId,sourceIds]
     );
     const documents=await query(
       "SELECT DISTINCT ON (d.source_id,d.document_key) d.source_id,d.document_key,d.content_sha256,d.storage_ref,d.workspace_id,d.version,s.display_name FROM saas_knowledge_documents d INNER JOIN saas_knowledge_sources s ON s.tenant_id=d.tenant_id AND s.id=d.source_id INNER JOIN saas_tenant_workspaces tw ON tw.tenant_id=d.tenant_id AND tw.workspace_id=d.workspace_id AND tw.mapping_state='approved' WHERE d.tenant_id=$1 AND d.source_id=ANY($2::uuid[]) AND d.status='indexed' AND d.workspace_id IS NOT NULL ORDER BY d.source_id,d.document_key,d.version DESC",
-      [context.tenantId,sourceIds]
+      [tenantId,sourceIds]
     );
     const indexedSources=new Set(documents.rows.map(doc=>String(doc.source_id)));
     if(sourceIds.some(id=>!indexedSources.has(id))) throw new ApiError("unavailable","One or more assistant knowledge sources have no indexed documents");
@@ -328,7 +330,7 @@ async function resolveSaasAssistantExecution(assistantId:string,task:AssistantTa
       const workspaceId=String(document.workspace_id);
       if(context.tenantRole!=="tenant_admin"&&workspaceId!==context.workspaceId) throw new ApiError("forbidden","Knowledge document belongs to a Workspace outside the current user's access scope");
       const bytes=await runWithWorkspace(workspaceId,()=>storeDriver.getBlob(String(document.storage_ref)),{
-        userId:context.userId,role:context.tenantRole==="tenant_admin"?"admin":context.role,tenantId:context.tenantId,tenantRole:context.tenantRole
+        userId:userId,role:context.tenantRole==="tenant_admin"?"admin":context.role,tenantId:tenantId,tenantRole:context.tenantRole
       });
       if(!bytes||createHash("sha256").update(bytes).digest("hex")!==String(document.content_sha256)) throw new ApiError("unavailable","Indexed knowledge blob is missing or its digest has changed");
       const extracted=attachmentTextOf(String(document.document_key),undefined,bytes);
