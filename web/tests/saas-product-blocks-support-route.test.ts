@@ -34,7 +34,7 @@ describe("SaaS Support block SLA policy read authorization", () => {
           subject: "Help",
           status: "open",
           priority: "high",
-          created_at: "2026-12-25T10:00:00.000Z",
+          created_at: "2026-12-25T06:00:00.000Z",
           first_response_at: null,
           resolved_at: null,
           closed_at: null
@@ -83,7 +83,8 @@ describe("SaaS Support block SLA policy read authorization", () => {
     expect(tickets[0].sla).toMatchObject({
       policyVersion: 2,
       firstResponseDueAt: expect.any(String),
-      resolutionDueAt: expect.any(String)
+      resolutionDueAt: expect.any(String),
+      escalationRoles: []
     });
     const policyQuery = query.mock.calls.find(([sql]) => String(sql).includes("FROM saas_support_sla_policies"));
     expect(policyQuery?.[0]).toContain("plan_code=ANY($2::text[])");
@@ -94,6 +95,8 @@ describe("SaaS Support block SLA policy read authorization", () => {
     const { response, body } = await getAs("tenant_admin");
     expect(response.status).toBe(200);
     expect(body.slaPolicies).toHaveLength(1);
+    const tickets=body.tickets as Array<{sla:Record<string,unknown>}>;
+    expect(tickets[0].sla.escalationRoles).toEqual(["support_admin"]);
     const policyQuery = query.mock.calls.find(([sql]) => String(sql).includes("FROM saas_support_sla_policies"));
     expect(policyQuery?.[0]).not.toContain("plan_code=ANY");
     expect(policyQuery?.[1]).toEqual(["tenant-1"]);
