@@ -103,11 +103,11 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
   it("adds positive Tenant and membership generation epochs to the control-plane schema", async () => {
     const pg = store.driver as unknown as { query(s: string): Promise<{ rows: { table_name: string; column_name: string; column_default: string | null }[] }> };
     const result = await pg.query(
-      `SELECT table_name, column_name, column_default
-         FROM information_schema.columns
-        WHERE table_schema = current_schema()
-          AND ((table_name = 'saas_tenants' AND column_name = 'generation_epoch')
-            OR (table_name = 'saas_tenant_memberships' AND column_name = 'scope_generation_epoch'))`
+      "SELECT table_name, column_name, column_default " +
+      "FROM information_schema.columns " +
+      "WHERE table_schema = current_schema() " +
+      "AND ((table_name = 'saas_tenants' AND column_name = 'generation_epoch') " +
+      "OR (table_name = 'saas_tenant_memberships' AND column_name = 'scope_generation_epoch'))"
     );
     expect(result.rows.map((row) => row.table_name + "." + row.column_name).sort()).toEqual([
       "saas_tenant_memberships.scope_generation_epoch",
