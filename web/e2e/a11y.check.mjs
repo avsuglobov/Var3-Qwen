@@ -25,10 +25,15 @@ async function main() {
     await waitReady();
     // Recreate the same approved Tenant/Workspace fixture used by the full audit phases.
     // The protected demo endpoint must never be called without an admin session cookie.
-    await provisionA11yTenant(BASE);
+    const browserCookies = await provisionA11yTenant(BASE);
     const browser = await launch();
-  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-  const page = await ctx.newPage();
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    await ctx.addCookies(browserCookies.map((cookie) => {
+      const separator = cookie.indexOf("=");
+      if (separator <= 0) throw new Error("a11y fixture returned an invalid browser cookie");
+      return { name: cookie.slice(0, separator), value: cookie.slice(separator + 1), url: BASE };
+    }));
+    const page = await ctx.newPage();
 
   const go = async (route) => { await page.goto(`${BASE}/${route}`, { waitUntil: "networkidle" }); await page.waitForTimeout(250); };
   const setTheme = async (t) => { await page.emulateMedia({ colorScheme: t }); };
@@ -57,12 +62,15 @@ async function main() {
   // ---------- axe: оверлеи (палитра ⌘K в тёмной, меню темы и мобильный drawer в светлой)
   const ovBad = {};
   await setTheme("dark"); await go("overview");
+  if (await page.locator('[data-testid="auth-gate"]').count()) {
+    throw new Error("a11y fixture session was not applied: AuthGate is still visible; refusing to scan the login screen as the application");
+  }
   // Сначала проверяем само содержимое палитры через видимый триггер:
   // это отделяет доступность overlay от работы глобального keyboard listener.
   // Topbar's command-search button is the only header button containing
   // the visible keyboard hint; avoid coupling this test to localized aria-label text.
-  const paletteTrigger = page.locator('header button:has(kbd[data-key])');
-  await paletteTrigger.waitFor({ state: "visible" });
+  const paletteTrigger = page.getByTestId("command-palette-trigger");
+  await paletteTrigger.waitFor({ state: "visible", timeout: 10000 });
   const paletteTriggerName = await paletteTrigger.getAttribute("aria-label");
   check("командная палитра: триггер имеет доступное имя", Boolean(paletteTriggerName && /палитру команд/i.test(paletteTriggerName)), paletteTriggerName || "aria-label отсутствует");
   await paletteTrigger.click();
