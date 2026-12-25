@@ -1129,6 +1129,41 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
   });
 
 
+  it("keeps the active import advisory lock owned when a concurrent executor is rejected", async () => {
+    const activeStore = (await import("@/lib/server/store")).getServerStore();
+    const pg = activeStore.driver as unknown as {
+      connect(): Promise<{
+        query(sql: string, values?: unknown[]): Promise<{ rows: Record<string, unknown>[] }>;
+        release(error?: Error | boolean): void;
+      }>;
+    };
+    const key = `saas-import-contention-test:${Date.now()}:${Math.random()}`;
+    const owner = await pg.connect();
+    const contender = await pg.connect();
+    try {
+      const acquired = await owner.query("SELECT pg_try_advisory_lock(hashtextextended($1, 0)) AS acquired", [key]);
+      expect(acquired.rows[0]?.acquired).toBe(true);
+
+      const rejected = await contender.query("SELECT pg_try_advisory_lock(hashtextextended($1, 0)) AS acquired", [key]);
+      expect(rejected.rows[0]?.acquired).toBe(false);
+      // A rejected contender owns no lock and can safely return its session to the pool.
+      contender.release();
+      const probe = await pg.connect();
+      try {
+        const stillOwned = await probe.query("SELECT pg_try_advisory_lock(hashtextextended($1, 0)) AS acquired", [key]);
+        expect(stillOwned.rows[0]?.acquired).toBe(false);
+      } finally {
+        probe.release();
+      }
+
+      const unlocked = await owner.query("SELECT pg_advisory_unlock(hashtextextended($1, 0)) AS unlocked", [key]);
+      expect(unlocked.rows[0]?.unlocked).toBe(true);
+    } finally {
+      owner.release();
+      // contender may already have been returned above; release() is idempotent in pg-pool.
+    }
+  });
+
   it("discards a pooled backend when session advisory-lock release fails", async () => {
     const activeStore = (await import("@/lib/server/store")).getServerStore();
     const pg = activeStore.driver as unknown as {
