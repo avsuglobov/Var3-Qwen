@@ -57,16 +57,24 @@ async function getBlock(block: string, searchParams?: URLSearchParams): Promise<
     return Response.json({assistants:a.rows,knowledgeSources:k.rows,assistantVersions:v.rows});
   }
   if (block === "support") {
-    const [q,policies,incidents,components,subscriptions,inAppNotifications] = await Promise.all([
+    const [q,incidents,components,subscriptions,inAppNotifications] = await Promise.all([
       c.tenantRole === "tenant_admin"
         ? d.query("SELECT t.id,t.workspace_id,w.plan AS workspace_plan,t.requester_user_id,t.assignee_user_id,t.subject,t.status,t.priority,t.category,t.first_response_at,t.resolved_at,t.closed_at,t.created_at,t.updated_at FROM saas_support_tickets t LEFT JOIN workspaces w ON w.id=t.workspace_id WHERE t.tenant_id=$1 ORDER BY t.updated_at DESC LIMIT 200",[c.tenantId])
         : d.query("SELECT t.id,t.workspace_id,w.plan AS workspace_plan,t.requester_user_id,t.subject,t.status,t.priority,t.category,t.first_response_at,t.resolved_at,t.closed_at,t.created_at,t.updated_at FROM saas_support_tickets t LEFT JOIN workspaces w ON w.id=t.workspace_id WHERE t.tenant_id=$1 AND t.requester_user_id=$2 ORDER BY t.updated_at DESC LIMIT 200",[c.tenantId,c.userId]),
-      d.query("SELECT id,plan_code,first_response_minutes,resolution_minutes,business_calendar_id,escalation_rules,version,created_at FROM saas_support_sla_policies WHERE tenant_id=$1 OR tenant_id IS NULL ORDER BY plan_code,version DESC LIMIT 200",[c.tenantId]),
       d.query("SELECT id,incident_key,title,severity,status,summary,started_at,resolved_at FROM saas_support_incidents WHERE public_visible=TRUE ORDER BY started_at DESC LIMIT 100",[]),
       d.query("SELECT id,component_key,display_name,status,updated_at FROM saas_support_status_components ORDER BY display_name LIMIT 100",[]),
       d.query("SELECT id,channel,event_types,enabled,created_at FROM saas_support_notification_subscriptions WHERE tenant_id=$1 AND recipient_ref=$2 ORDER BY created_at DESC",[c.tenantId,c.userId]),
       d.query("SELECT n.id,n.incident_id,n.event_type,n.status,n.created_at FROM saas_support_notifications n INNER JOIN saas_support_incidents i ON i.id=n.incident_id AND i.public_visible=TRUE WHERE n.tenant_id=$1 AND n.recipient_ref=$2 AND n.channel='in_app' ORDER BY n.created_at DESC LIMIT 100",[c.tenantId,c.userId])
     ]);
+    const ticketPlans=[...new Set(q.rows.map(ticket=>String(ticket.workspace_plan??"")).filter(Boolean))];
+    const policies=ticketPlans.length
+      ? await d.query(
+          c.tenantRole === "tenant_admin"
+            ? "SELECT id,tenant_id,plan_code,first_response_minutes,resolution_minutes,business_calendar_id,escalation_rules,version,created_at FROM saas_support_sla_policies WHERE tenant_id=$1 OR tenant_id IS NULL ORDER BY plan_code,version DESC LIMIT 200"
+            : "SELECT id,tenant_id,plan_code,first_response_minutes,resolution_minutes,business_calendar_id,escalation_rules,version,created_at FROM saas_support_sla_policies WHERE (tenant_id=$1 OR tenant_id IS NULL) AND plan_code=ANY($2::text[]) ORDER BY plan_code,version DESC LIMIT 200",
+          c.tenantRole === "tenant_admin" ? [c.tenantId] : [c.tenantId,ticketPlans]
+        )
+      : {rows:[]};
     const now=Date.now();
     const tickets=q.rows.map(ticket=>{
       const policy=policies.rows.find(row=>String(row.plan_code)===String(ticket.workspace_plan) && row.tenant_id!=null)
@@ -94,7 +102,7 @@ async function getBlock(block: string, searchParams?: URLSearchParams): Promise<
     const ticketEvents=ticketIds.length
       ? await d.query("SELECT ticket_id,actor_user_id,event_type,payload,created_at FROM saas_support_ticket_events WHERE tenant_id=$1 AND ticket_id=ANY($2::uuid[]) ORDER BY created_at DESC LIMIT 1000",[c.tenantId,ticketIds])
       : {rows:[]};
-    return Response.json({tickets,ticketEvents:ticketEvents.rows,slaPolicies:policies.rows,incidents:incidents.rows,components:components.rows,incidentUpdates:updates.rows,notificationSubscriptions:subscriptions.rows,inAppNotifications:inAppNotifications.rows,notificationDispatchEnabled:false});
+    return Response.json({tickets,ticketEvents:ticketEvents.rows,slaPolicies:c.tenantRole==="tenant_admin"?policies.rows:[],incidents:incidents.rows,components:components.rows,incidentUpdates:updates.rows,notificationSubscriptions:subscriptions.rows,inAppNotifications:inAppNotifications.rows,notificationDispatchEnabled:false});
   }
   if (block === "onboarding") {
     const importJobId=searchParams?.get("importJobId");
