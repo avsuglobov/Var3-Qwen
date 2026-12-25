@@ -81,6 +81,8 @@ class EntitlementProjectionAcceptance(unittest.TestCase):
         self.source_tenant = uuid.uuid4()
         self.tc_tenant = uuid.uuid4()
         self.subscription = uuid.uuid4()
+        self.plan_version_id = uuid.uuid4()
+        self.source.execute("INSERT INTO commercial.tenants(tenant_id) VALUES (%s)", (self.source_tenant,))
         self.tc.execute("INSERT INTO app.tenants(id) VALUES (%s)", (self.tc_tenant,))
         self.tc.execute(
             """INSERT INTO app.entitlement_tenant_mappings
@@ -94,7 +96,7 @@ class EntitlementProjectionAcceptance(unittest.TestCase):
                 period_start,period_end,status,approval_evidence_digest)
                VALUES (%s,%s,%s,1,now()-interval '1 minute',now()+interval '30 days',
                 'pending',%s)""",
-            (self.subscription,self.source_tenant,uuid.uuid4(),DIGEST),
+            (self.subscription,self.source_tenant,self.plan_version_id,DIGEST),
         )
         self.source.commit()
         self.tc.commit()
@@ -104,11 +106,19 @@ class EntitlementProjectionAcceptance(unittest.TestCase):
         self.tc.close()
 
     def payload(self) -> dict:
+        with self.source.cursor() as cur:
+            row = cur.execute(
+                """SELECT plan_version_id::text,plan_version_number,period_start::text,
+                   period_end::text,approval_evidence_digest
+                   FROM commercial.subscriptions WHERE subscription_id=%s""",
+                (self.subscription,),
+            ).fetchone()
         return {
-            "planVersionId": str(uuid.uuid4()),
-            "planVersionNumber": 1,
-            "periodStart": utc_text(datetime.now(timezone.utc) - timedelta(minutes=1)),
-            "periodEnd": utc_text(datetime.now(timezone.utc) + timedelta(days=30)),
+            "planVersionId": row[0],
+            "planVersionNumber": row[1],
+            "periodStart": row[2],
+            "periodEnd": row[3],
+            "approvalEvidenceDigest": row[4],
             "operationAllowlist": ["ai.chat.complete.v1"],
             "modelAllowlist": ["synthetic-model-v1"],
             "limits": {"ai.period_tokens": 50000, "ai.operation_tokens": 10000},
