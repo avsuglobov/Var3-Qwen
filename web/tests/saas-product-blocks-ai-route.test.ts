@@ -1,0 +1,65 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const { query, transaction, connect, guardTenantApi, workspaceContext } = vi.hoisted(() => ({
+  query: vi.fn(),
+  transaction: vi.fn(),
+  connect: vi.fn(),
+  guardTenantApi: vi.fn(async () => null),
+  workspaceContext: vi.fn()
+}));
+
+vi.mock("@/lib/server/auth", () => ({ guardTenantApi }));
+vi.mock("@/lib/server/workspaces/context", () => ({
+  workspaceContext,
+  runWithWorkspace: vi.fn()
+}));
+vi.mock("@/lib/server/store", () => ({
+  getServerStore: () => ({ driver: { name: "postgres", query, transaction, connect } }),
+  errorResponse: vi.fn((error: unknown) => new Response(String(error), { status: 500 })),
+  readJsonBody: vi.fn()
+}));
+
+import { GET } from "@/app/api/saas/product-blocks/[block]/route";
+
+describe("SaaS AI block assistant-version read authorization", () => {
+  beforeEach(() => {
+    query.mockReset();
+    query.mockResolvedValue({ rows: [], rowCount: 0 });
+    guardTenantApi.mockReset();
+    guardTenantApi.mockResolvedValue(null);
+    workspaceContext.mockReset();
+  });
+
+  async function getAs(role: "tenant_admin" | "member") {
+    workspaceContext.mockReturnValue({
+      tenantId: "tenant-1",
+      userId: "user-1",
+      workspaceId: "workspace-1",
+      tenantRole: role
+    });
+    const response = await GET(
+      new Request("https://example.test/api/saas/product-blocks/ai"),
+      { params: Promise.resolve({ block: "ai" }) }
+    );
+    return { response, body: await response.json() as Record<string, unknown> };
+  }
+
+  it("limits member assistant-version rows to assistants owned by the authenticated actor", async () => {
+    const { response, body } = await getAs("member");
+    expect(response.status).toBe(200);
+    expect(body).toEqual({ assistants: [], knowledgeSources: [], assistantVersions: [] });
+    const versionQuery = query.mock.calls.find(([sql]) => String(sql).includes("FROM saas_assistant_versions"));
+    expect(versionQuery?.[0]).toContain("INNER JOIN saas_assistants");
+    expect(versionQuery?.[0]).toContain("a.owner_user_id=$2");
+    expect(versionQuery?.[1]).toEqual(["tenant-1", "user-1"]);
+  });
+
+  it("preserves the full Tenant-scoped assistant-version projection for Tenant Admin", async () => {
+    const { response } = await getAs("tenant_admin");
+    expect(response.status).toBe(200);
+    const versionQuery = query.mock.calls.find(([sql]) => String(sql).includes("FROM saas_assistant_versions"));
+    expect(versionQuery?.[0]).toContain("WHERE tenant_id=$1");
+    expect(versionQuery?.[0]).not.toContain("owner_user_id");
+    expect(versionQuery?.[1]).toEqual(["tenant-1"]);
+  });
+});
