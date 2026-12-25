@@ -58,6 +58,10 @@ ALTER TABLE app.ai_usage_ledger
   ) NOT VALID;
 
 ALTER TABLE app.ai_usage_ledger
+  ADD CONSTRAINT ledger_tc_operation_requires_reservation_ck
+  CHECK (tc_operation_id IS NULL OR reservation_id IS NOT NULL) NOT VALID;
+
+ALTER TABLE app.ai_usage_ledger
   ADD CONSTRAINT ledger_reservation_operation_identity_fk
   FOREIGN KEY (tenant_id, reservation_id, ai_operation_id, tc_operation_id)
   REFERENCES app.usage_reservations
