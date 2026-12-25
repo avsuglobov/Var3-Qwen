@@ -526,3 +526,14 @@ This checkpoint is an architecture/runtime audit only. No endpoint, response, da
 - Updated contract and runtime regression tests cover the supported whitelist and fail-closed behavior. PG16/PG17 and overall CI must pass on the final commit before this checkpoint is considered accepted.
 - UI handoff: the AI assistant definition editor must expose only the three enforced limit keys and provider/model task routing; it must not present `quality` or `maxCostMinor` as active controls. Existing values for these unsupported fields must be removed or clearly marked unavailable before saving a new version. No UI code was changed.
 - No database schema, migration, API response shape, provider path, tariff, conversion, live debit or shared-environment DDL changed. Monetized AI remains blocked by canonical accounting and provider-attempt reconciliation gates.
+
+ 
+## CORE checkpoint — AI assistant authorization race protection (2026-12-25)
+
+- SaaS assistant execution now requires the PostgreSQL driver's transaction capability. It does not silently fall back to independent autocommit reads when transactional access is unavailable.
+- The assistant row is locked with `FOR SHARE` while its active state and current version are resolved. Referenced knowledge-source rows are locked with `FOR SHARE` while status and user/assistant allowlists are checked. Approved Tenant↔Workspace mapping rows used by the referenced indexed documents are also locked with `FOR SHARE OF tw`.
+- Locks remain held through indexed-document selection, Workspace-scope checks, Workspace-context blob reads, digest verification and text extraction. Concurrent changes that disable/revoke a source, change the assistant's current version, or revoke the approved Workspace mapping must wait until the in-flight authorized read finishes; later requests observe the new state. This intentionally serializes revocation against an already-started execution rather than claiming instantaneous cancellation of a provider call already authorized.
+- Added a mocked runtime regression asserting the transaction and row-lock queries are used, plus a disposable PostgreSQL concurrency test: a source status update blocks behind an in-flight `FOR SHARE` authorization transaction and proceeds after commit.
+- No endpoint/response shape, DB schema, migration, UI code, provider billing, tariffs or live debit changed. No shared-environment DDL.
+- UI handoff: no additional UI change is required for this concurrency-hardening block. The previously documented editor contract remains in force: only `maxInputChars`, `maxImages`, `maxAttachments` and provider/model task routing are active; `quality` and `maxCostMinor` are not active controls.
+- This checkpoint is not accepted until overall CI and both disposable PostgreSQL PG16/PG17 jobs pass on the final commit.
