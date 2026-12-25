@@ -109,7 +109,7 @@ describe("W-3.1 API route guard inventory", () => {
       ].some((pattern) => pattern.test(source));
       return !recognized;
     });
-    expect(files).toHaveLength(125);
+    expect(files).toHaveLength(126);
     expect(unclassified.map((file) => path.relative(apiRoot, file).split(path.sep).join("/"))).toEqual([]);
   });
 
@@ -157,7 +157,7 @@ describe("W-3.1 API route guard inventory", () => {
     expect(registration).toContain("actorUserId: actor.user.id");
     expect(registration).not.toContain("body.actorUserId");
     expect(registration).not.toContain("createTenantWithAdmin(");
-    expect(registration).toContain("status: 202");
+    expect(registration).toContain("created.replayed ? 200 : 202");
   });
 
   it("requires strict Platform Operator authorization for Tenant activation", () => {
