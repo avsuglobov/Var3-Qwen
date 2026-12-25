@@ -253,3 +253,17 @@ The AI Product Block currently supports Tenant Admin-only source registration an
 5. Keep SaaS provider calls outside monetized production activation until reservation → provider outcome → settlement/reconciliation is connected to the approved canonical accounting authority.
 
 **Disposition:** the route is authenticated and SaaS assistant/source resolution is Tenant/Workspace scoped. The main gaps are unenforced assistant/task limits, non-executable CRM permission references, incomplete POST execution coverage, and the already documented absence of end-to-end credit accounting. No runtime, API contract, schema, UI, or production/staging configuration was changed in this audit; this checkpoint is documentation-only.
+
+
+### Additional legacy-channel gateway bypass — Mail / Telegram
+
+A wider route inventory found two additional authenticated LLM execution paths that do not use the common gateway:
+
+- `POST /api/mail/[id]/ai` → `mailAi()` → `createAiProvider(config).complete()`.
+- `POST /api/telegram/[id]/ai` → `tgAi()` → `createAiProvider(config).complete()`.
+
+Both routes call `guardTenantApi` and load the message through the current Workspace store, so the inspected handlers are not anonymous and remain Workspace-contextual. However, the provider calls bypass `runGateway`: they do not pass through its gateway-profile routing/fallback, daily request/token quotas, PII scrubbing, common trace path, or Tenant raw provider-usage persistence. They also do not reserve/settle SaaS credits. The route-level message body cap is 4,000 characters, but this is not a substitute for Tenant usage or cost controls.
+
+**Risk:** authenticated channel AI can consume provider resources outside the common SaaS usage/limit path, and email/Telegram personal data does not receive the gateway's provider-profile PII scrubbing in these inspected calls. This is a real policy/accounting consistency gap, not an unauthenticated access finding.
+
+**Required gate:** route all Mail/Telegram LLM calls through an approved common execution wrapper (or a separately approved equivalent) that preserves channel prompts while applying Tenant-scoped operation identity, provider policy, PII handling, usage recording and eventual reservation/settlement. Add route tests for Workspace ownership, provider failure, PII handling, and usage persistence. Do not silently change behavior until the canonical metering and provider policy are approved.
