@@ -1,9 +1,10 @@
 # 00. Текущее состояние Var3-Qwen
 
-**Срез GitHub:** 2026-12-24 14:36 UTC
-**main HEAD до текущей owner-doc коррекции:** 64b4c9a1bace31e784838973793bd8bfae08e39d; application-code snapshot — 5adcc7090e6a0f963cb397783fe535b463f42b52.
-**Последний merge с application code:** PR #124 (feature UI); PR #126 — dependency-only; #125/#128 — docs-only; PR #129 merged только в UI-frontend.
-**Текущая структура:** 3 refs · 129 PR (115 merged / 13 closed-unmerged / 1 open Draft) · 1 469 main commits · W-4 513/296 · UI 93/7.
+**Срез GitHub:** 2026-12-25 14:47 UTC
+**main HEAD до owner-doc refresh:** ec7b16fe427918af5132f6d383c6225189e7034f; application-code snapshot — 5adcc7090e6a0f963cb397783fe535b463f42b52.
+**Последний merge с application code:** PR #124; #126 dependency-only; #125/#128 docs-only; #129 merged только в UI-frontend.
+**Текущая структура на baseline:** 3 refs · 129 PR (115 merged / 13 closed-unmerged / 1 open Draft) · 1 470 main commits · W-4 823/297 · UI 129/8.
+
 ## Краткий вывод
 
 Var3-Qwen имеет работающую историческую продуктовую основу и значительный принятый инфраструктурно-безопасностный фундамент, но **коммерческая SaaS-готовность пока не подтверждена**. Главный незакрытый переход — от legacy Workspace к реальной Tenant-модели с утверждённой картой, работающей серверной авторизацией, тарифными правами и единым биллингом.
@@ -216,3 +217,36 @@ W-3.1 merge не закрывает owner-approved mapping, operational migratio
 - UI audit #51603468604: full build и P1a success; сейчас выполняется P2; последующие фазы и keyboard/a11y E2E ещё pending.
 - W-4: PR #127 Draft; CI Vitest failure #51602458853 и W-0.1 PG16/PG17 migrations failure #51602458826 остаются. 24/27 check-runs success, 2 failure, 1 skipped; logs API 404.
 - Только owner-docs; код, тесты, workflow, инфраструктура, branches и PR не меняются.
+
+
+---
+
+## Актуальный срез — 2026-12-25 14:47 UTC
+
+### Главный вывод
+В main не появилось новых продуктовых функций после application-code snapshot `5adcc7090e6a0f963cb397783fe535b463f42b52`. W-4 продвинулась и теперь содержит disposable vertical slice для commercial source outbox → relay → TC entitlement projection, но текущая PG16/PG17 acceptance на новом HEAD ещё выполняется. Коммерческая SaaS-готовность, реальные Tenant mappings и production activation не подтверждены.
+
+### Текущие ветки и PR
+| Направление | HEAD | Сравнение с main@ec7b16fe | Статус |
+|---|---|---:|---|
+| `main` | `ec7b16fe4279` | 0/0 | Последний application-code snapshot `5adcc7090e6a`; дальнейшая история — owner docs |
+| W-4 | [`1a5572f74666`](https://github.com/avsuglobov/Var3-Qwen/commit/1a5572f74666cae3d30a5e4643820c30c3c22e42) | 823 ahead / 297 behind | PR #127 Draft, не слит |
+| UI | [`c0e5abf29968`](https://github.com/avsuglobov/Var3-Qwen/commit/c0e5abf2996894235d1e145e2b958d709ec8fc66) | 129 ahead / 8 behind | PR отсутствует, не слита |
+
+### W-4: source outbox → TC projection
+В `saas/w4-product-foundation` добавлены source subscription transition/audit/immutable signed outbox, delivery lease и freshness watermark; TC inbox/receipt/checkpoint/projection, FORCE RLS, quarantine и emergency deny-only; relay library с TC commit до source acknowledgement; synthetic integration suite на двух disposable DB.
+Это reference/acceptance vertical slice, не production worker и не включённый billing control.
+
+Предыдущий run [#51797582920](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51797582920) на SHA `19a1ff0` завершился failure: PG16 и PG17 получили syntax error near `OR` в `001_commercial_outbox.sql:307`, тесты не стартовали (0 tests). Затем внесены fixes в commits `9bfa2f0`, `6608c5e`, `65358b0`, `1a5572f`. На текущем HEAD `1a5572f74666` run [#51801747354](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51801747354) выполняется; outbox/projection PG16/PG17 jobs запущены, PASS пока не подтверждён.
+
+На текущем HEAD также выполняются W-4 TC/TX acceptance [#51801747370](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51801747370) и W-0.1 migrations [#51801747384](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51801747384). Provisioning matrix [#51801747338](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51801747338) и [#51801747409](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51801747409) ещё queued. Ряд OFQ-1/TAC/security contract checks завершился success.
+
+### UI-frontend
+Full UI audit [#51763294988](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51763294988) завершился success на SHA `5050e45`: production build, P1a–P5, axe WCAG 2.1 A/AA — 0 зарегистрированных нарушений на 18 маршрутах × 2 темы, keyboard/dialog/menu/mobile accessibility E2E — PASS. Текущий UI HEAD отличается от audit SHA шестью документационными коммитами, без новых UI code files. Stage B/C всё ещё не закрыты полностью: отдельный Workspace selection unit-test run не подтверждён, физическое устройство и VoiceOver/NVDA не проверялись, backend lifecycle contract для Tenant без Workspace остаётся блокером.
+
+### Владелец и коммерческие ворота
+Владелец принял operational baseline entitlement projection: source commit → TC revocation apply ≤60s; положительная projection freshness ≤60s от authenticated source confirmation; fail-closed на gap/conflict/expiry/uncertainty; отдельный deny-only emergency revocation; at-least-once delivery с durable retry до TC commit acknowledgement. Это принятое требование, не подтверждение реализации.
+Реальная карта commercial Tenant → TC Tenant не утверждена; в acceptance используются только синтетические UUID и ключи. OAD-05 остаётся отдельным открытым вопросом. Нет разрешения на shared/staging/production DDL, route cutover, live payments или provider activation.
+
+### Полнота и ограничения
+Branches 3/3; PRs 129/129; main history 1 470 на baseline; W-4 delta 310 commits; UI delta 36 commits. Global Actions feed 100/19 840 — partial; точные runs текущих HEAD проверены отдельно. Branch protection endpoint/rulesets не подтверждены.

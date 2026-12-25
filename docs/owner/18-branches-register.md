@@ -1,6 +1,24 @@
 ---
 
-## Текущие refs — 2026-12-24 14:22 UTC
+## Текущие refs — 2026-12-25 14:47 UTC
+
+Сравнение выполнено относительно `main@ec7b16fe427918af5132f6d383c6225189e7034f`; последующий owner-doc refresh добавит docs-only commits и увеличит behind count, не меняя application-code diff.
+
+| Ветка | HEAD / последний commit | PR / base | Ahead / behind main | Compare diff | Состояние |
+|---|---|---|---:|---:|---|
+| `main` | [`ec7b16fe4279`](https://github.com/avsuglobov/Var3-Qwen/commit/ec7b16fe427918af5132f6d383c6225189e7034f) · 2026-12-24T14:39:27Z · Alexey Suglobov · `docs(owner): fix current main row in branch register` | default branch | 0 / 0 | — | Main; последний application-code snapshot — `5adcc7090e6a`. |
+| `UI-frontend` | [`c0e5abf29968`](https://github.com/avsuglobov/Var3-Qwen/commit/c0e5abf2996894235d1e145e2b958d709ec8fc66) · 2026-12-25T10:10:56Z · Alexey Suglobov · `docs(ui): record latest W-4 review for Stage B/C closure` | нет открытого PR; PR #129 merged в эту ветку | 129 / 8 | 58 файлов (+1 885 / −239) | Активная UI-линия, не слита в main. Full audit #51763294988 PASS на 5050e45; Stage B/C acceptance ещё не завершена. |
+| `saas/w4-product-foundation` | [`1a5572f74666`](https://github.com/avsuglobov/Var3-Qwen/commit/1a5572f74666cae3d30a5e4643820c30c3c22e42) · 2026-12-25T14:44:45Z · Alexey Suglobov · `fix(entitlements): repair source outbox validation and remove duplicate tail` | PR #127 Draft → main; base SHA `f3fb58b` | 823 / 297 | 179 файлов (+20 547 / −81) | Активная W-4 линия. Current CI #51801747354 выполняется; outbox/projection PG16/17 jobs запущены. |
+
+### Сопоставление и выводы
+- Текущих refs ровно 3; новых/удалённых refs относительно предыдущего среза не обнаружено.
+- W-4 добавила 310 commits после прежнего HEAD `2bc2eb69`; compare old HEAD → current HEAD: 310 ahead / 0 behind. Ветка существенно diverged от main (823/297).
+- UI добавила 36 commits после прежнего HEAD `eac08a8a`; compare old HEAD → current HEAD: 36 ahead / 0 behind.
+- Текущие refs не дублируют друг друга по назначению. Общий изменённый путь W-4/UI — только `.github/workflows/ui-audit.yml`.
+- Закрытые PR source branches в текущих refs отсутствуют; автоматических рекомендаций на удаление нет. Архивирование/удаление требует отдельного owner approval.
+- Branch API показывает `protected=false`; rulesets/branch protection полностью не подтверждены.
+
+## Исторический срез refs — 2026-12-24 14:22 UTC
 
 | Ветка | HEAD / последний commit | PR / base | Ahead / behind main | Compare diff | Состояние |
 |---|---|---|---:|---:|---|

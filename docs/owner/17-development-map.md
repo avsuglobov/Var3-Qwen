@@ -1,11 +1,44 @@
 # Карта GitHub-разработки Var3-Qwen
 
-**Срез GitHub:** 2026-12-24 14:36 UTC.
-**Кодовый срез:** main @ 5adcc7090e6a0f963cb397783fe535b463f42b52; main HEAD до этой коррекции — 64b4c9a1bace31e784838973793bd8bfae08e39d.
-**Последний feature merge:** PR #124; PR #126 — dependency-only; PR #125/#128 — docs-only.
-**Текущая структура:** 3 refs; 129 PR (1 open Draft, 115 merged, 13 closed-unmerged); 1 469 main commits; W-4 513/296; UI 93/7.
+**Срез GitHub:** 2026-12-25 14:47 UTC.
+**Кодовый срез:** main @ 5adcc7090e6a0f963cb397783fe535b463f42b52; main HEAD до owner-doc refresh — ec7b16fe427918af5132f6d383c6225189e7034f.
+**Структура:** 3 refs; 129 PR (115 merged / 13 closed-unmerged / 1 open Draft); 1 470 main commits; W-4 823/297; UI 129/8.
 
-## Сводка направлений
+## Актуальная карта — 2026-12-25 14:47 UTC
+
+| Направление | Ветка / PR | Текущий статус |
+|---|---|---|
+| Принятый фундамент | main; PR #121/#123/#124 merged | Кодовая основа в main; последняя code-bearing точка 5adcc7090e6a0f963cb397783fe535b463f42b52. Critical OFQ-1 execution остаётся disabled. |
+| SaaS Product Foundation | `saas/w4-product-foundation` / [PR #127](https://github.com/avsuglobov/Var3-Qwen/pull/127) | Draft, 823 commits, 823 ahead / 297 behind; 179 files (+20 547 / −81). Disposable outbox/projection slice реализован в ветке; PG16/17 acceptance текущего HEAD выполняется. |
+| UI | `UI-frontend` | 129 ahead / 8 behind, 58 files (+1 885 / −239), PR отсутствует. Full audit #51763294988 PASS на 5050e45; Stage B/C ещё имеют отдельные критерии закрытия. |
+| PR #129 | merged into UI-frontend | TAC test key correction вошла только в UI branch, не в main. |
+| Общий workflow | `.github/workflows/ui-audit.yml` | Единственный подтверждённый общий изменённый путь W-4/UI; нужен совместный review перед merge. |
+
+### Mermaid — текущая карта задач, веток, PR и контрольных ворот
+
+```mermaid
+flowchart TD
+  MAIN["main · ec7b16fe<br/>code snapshot 5adcc709"]
+  W4["W-4 · 1a5572f<br/>823 ahead / 297 behind"]
+  P127["PR #127 · Draft"]
+  OUTBOX["Source outbox + relay + TC projection<br/>PG16/PG17 retest in progress"]
+  PREVFAIL["Previous SHA 19a1ff0<br/>SQL syntax failure; fix commits applied"]
+  UI["UI-frontend · c0e5abf<br/>129 ahead / 8 behind"]
+  UIRUN["UI full audit #51763294988<br/>SUCCESS on 5050e45"]
+  UIBLOCK["Stage B/C still open<br/>unit test + device/screen reader + backend lifecycle contract"]
+  SHARED["Shared path<br/>.github/workflows/ui-audit.yml"]
+  MAIN --> W4 --> P127 --> OUTBOX
+  OUTBOX -. "historical failure fixed; retest" .-> PREVFAIL
+  UI --> UIRUN --> UIBLOCK
+  W4 -.-> SHARED
+  UI -.-> SHARED
+```
+
+**Текущие ворота:** W-4 — дождаться PG16/PG17 outbox/projection acceptance и полного CI на exact HEAD; затем отдельный review. UI — отдельно выполнить Workspace selection unit test, физическую mobile проверку, screen-reader review и закрыть backend lifecycle contract. Реальная Tenant mapping и OAD-05 не снимаются этой disposable реализацией.
+
+**Полнота:** refs 3/3 (pages 1–2); PR 129/129 (pages 1–3); main commits 1 470 (pages 1–15, page16 empty; pages 1–14 retained from previous full index); W-4 delta 310 (pages 1–4 to previous HEAD); UI delta 36 (page 1). Global Actions 100/19 840 — partial; exact SHA workflows checked.
+
+## Историческая сводка направлений — 2026-12-24
 
 | Направление | Ветка / PR | Фактический статус |
 |---|---|---|

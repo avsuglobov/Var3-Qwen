@@ -410,3 +410,43 @@ PR #127 remains Draft/open, head 2bc2eb69, base main at recorded base SHA f3fb58
 - UI audit #51603468604: full build и P1a success; сейчас выполняется P2; последующие фазы и keyboard/a11y E2E ещё pending.
 - W-4: PR #127 Draft; CI Vitest failure #51602458853 и W-0.1 PG16/PG17 migrations failure #51602458826 остаются. 24/27 check-runs success, 2 failure, 1 skipped; logs API 404.
 - Только owner-docs; код, тесты, workflow, инфраструктура, branches и PR не меняются.
+
+
+---
+
+## Актуальный PR-срез — 2026-12-25 14:47 UTC
+
+### Сводка
+- Всего PR: **129**.
+- Merged: **115**.
+- Closed без merge: **13**.
+- Open: **1**, это Draft PR #127.
+- Pagination: page 1 — 100; page 2 — 29; page 3 — 0. Полный PR inventory получен.
+
+### Единственный открытый PR
+
+| Поле | Значение |
+|---|---|
+| PR | [#127 — W-4: SaaS Product Foundation implementation](https://github.com/avsuglobov/Var3-Qwen/pull/127) |
+| Source → target | `saas/w4-product-foundation` → `main` |
+| Автор | `avsuglobov` |
+| Создан | 2026-12-22T23:22:24Z |
+| Обновлён | 2026-12-25T14:44:55Z |
+| Статус | Open · Draft |
+| HEAD | [`1a5572f74666`](https://github.com/avsuglobov/Var3-Qwen/commit/1a5572f74666cae3d30a5e4643820c30c3c22e42) |
+| Base | `main`; recorded base SHA `f3fb58b90bc5a513e9cfc896a6511fcfeb835f51` |
+| Commits / files | 823 commits; 179 files (+20 547 / −81) |
+| Reviews | 0 formal reviews; 0 review threads |
+| Conversation comments | 11 |
+| Merge | `merged_at=null`; в main не слит |
+
+PR #127 содержит W-4 SaaS foundation и новый disposable source outbox → relay → TC entitlement projection slice. Текущая PG16/PG17 acceptance для outbox/projection выполняется в CI #51801747354. Предыдущий run #51797582920 на старом SHA `19a1ff0` выявил SQL syntax failure; четыре последующих fix commits вошли в текущий HEAD. Не считать текущий run успешным до завершения обеих matrix jobs.
+
+### Значимые закрытые/слитые PR
+- [#124](https://github.com/avsuglobov/Var3-Qwen/pull/124) — последний feature merge в main.
+- [#126](https://github.com/avsuglobov/Var3-Qwen/pull/126) — dependency-only.
+- [#125](https://github.com/avsuglobov/Var3-Qwen/pull/125) и [#128](https://github.com/avsuglobov/Var3-Qwen/pull/128) — docs-only.
+- [#129](https://github.com/avsuglobov/Var3-Qwen/pull/129) — merged в `UI-frontend`, не в `main`.
+- 13 закрытых без merge остаются историческими; отсутствие их source branch в текущих refs не является основанием для автоматического удаления.
+
+Новых PR и новых merge transitions с предыдущего среза не обнаружено; изменился HEAD открытого PR #127.
