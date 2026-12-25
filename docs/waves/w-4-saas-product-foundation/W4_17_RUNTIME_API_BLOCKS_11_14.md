@@ -222,3 +222,34 @@ The AI Product Block currently supports Tenant Admin-only source registration an
 
 **Disposition:** local file/document indexing is implemented with Tenant/Workspace checks and digest verification. URL ingestion and remote sync are registration-only placeholders. No SSRF-capable fetch path was found in the inspected Product Block. This audit changed documentation only; no runtime, API contract, schema, or configuration was modified.
 
+
+
+## CORE audit checkpoint — AI assistant execution authorization and legacy gateway (2026-12-25)
+
+### Verified request and execution boundary
+
+- `POST /api/ai/reply` calls `guardTenantApi` before parsing or executing the request. This resolves the durable Tenant membership and Workspace role; it is not an unauthenticated public LLM endpoint.
+- SaaS assistant resolution is derived from the server's current `workspaceContext()`, requires Tenant and user identity, and queries the assistant by `tenant_id + assistant_id`. The current assistant version is selected through `current_version`; inactive assistants fail closed.
+- Knowledge-source use is revalidated at execution time: source Tenant, active status, user/assistant allowlists, approved Tenant↔Workspace mapping, member Workspace scope, blob digest, and extractable text. These checks are stronger than merely trusting assistant-version references.
+- The same route retains a legacy Workspace-agent path when no SaaS assistant row resolves. That path reads the agent through the current Workspace store context. Preserve this compatibility deliberately; add tests proving that a Tenant assistant ID cannot resolve into another Tenant's data and that legacy IDs remain Workspace-scoped.
+- SaaS assistant execution does not enable the legacy booking tool: the SaaS execution object sets booking false and an empty approval list. Booking execution remains tied to the legacy agent configuration.
+- The inspected SaaS execution path passes the resolved provider/model preference into `runGateway`; provider selection must match a configured Tenant gateway profile. A missing preferred provider fails closed.
+
+### Gaps / non-enforced configuration
+
+- `assistantLimits` accepts arbitrary numeric keys, but runtime currently enforces only `maxInputChars`, `maxImages`, and `maxAttachments`. Other stored keys are inert; no assistant-level request rate, concurrency, period usage, or cost ceiling is enforced here.
+- `taskRules` currently select an optional provider/model for a matching task. The runtime does not require a matching rule and does not enforce stored `maxCostMinor` or `quality` values. A task without a rule can still use the Tenant gateway's default profile.
+- `crmPermissions` are stored references, not executable grants. The inspected check is only a coarse Workspace-role check for certain CRM task labels, and only when the permissions array is non-empty. The runtime does not resolve those references through a durable Tenant-scoped grant registry or the RBAC/ABAC evaluator. No CRM tool execution was found in this AI reply path, so this is not evidence that a CRM mutation is currently exposed; it is a fail-closed prerequisite before any CRM data/tool operation is connected.
+- The AI reply schema accepts task labels including CRM analysis/enrichment, company analytics and workflow automation. At present those labels affect coarse gating/config selection, not an independently authorized tool capability. Do not describe them as operational CRM automation.
+- SaaS LLM calls still do not reserve or settle SaaS AI credits. Raw provider usage is persisted only where the existing gateway usage recorder is wired; no canonical per-operation credit accounting is established. Do not enable monetized execution or claim hard cost enforcement from assistant limits.
+- The existing `saas-product-blocks-ai-route.test.ts` covers GET projection authorization only. It does not exercise POST assistant execution, task rules, assistant limits, cross-Tenant assistant IDs, source authorization at invocation, legacy fallback boundaries, or gateway provider selection.
+
+### Required gates before expanding AI execution
+
+1. Add POST/integration tests for Tenant Admin/member, cross-Tenant and inactive assistant IDs, current Workspace scope, legacy fallback, source allowlists, and provider/model selection.
+2. Define a closed schema and semantics for supported `assistantLimits`; reject unknown keys or explicitly document them as non-operative. Implement hard limits before exposing them as enforceable product settings.
+3. Require explicit task-rule policy where product behavior depends on it; enforce `maxCostMinor` only after a trusted cost model and canonical accounting path are approved. Do not infer price from token counts.
+4. Keep CRM permissions fail-closed and non-executable until a durable Tenant-scoped grant source, actor/target scope evaluation, and operation-level adapter are implemented and tested. Empty permission arrays must never be treated as blanket authorization for future tools.
+5. Keep SaaS provider calls outside monetized production activation until reservation → provider outcome → settlement/reconciliation is connected to the approved canonical accounting authority.
+
+**Disposition:** the route is authenticated and SaaS assistant/source resolution is Tenant/Workspace scoped. The main gaps are unenforced assistant/task limits, non-executable CRM permission references, incomplete POST execution coverage, and the already documented absence of end-to-end credit accounting. No runtime, API contract, schema, UI, or production/staging configuration was changed in this audit; this checkpoint is documentation-only.
