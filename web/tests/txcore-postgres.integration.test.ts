@@ -528,6 +528,14 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
        VALUES ($1, $2, $3, $4, $5, $6, 100, now() + interval '1 hour')`,
       [reservationId, tenantId, workspaceId, actorId, aiOperationId, tcOperationId]
     );
+    await expect(admin.query(
+      "UPDATE app.usage_reservations SET ai_operation_id = $1 WHERE id = $2",
+      [`mutated-ai-${randomUUID()}`, reservationId]
+    )).rejects.toMatchObject({ code: "23514" });
+    await expect(admin.query(
+      "UPDATE app.usage_reservations SET tc_operation_id = $1 WHERE id = $2",
+      [randomUUID(), reservationId]
+    )).rejects.toMatchObject({ code: "23514" });
 
     const insertCharge = (reservation: string | null, aiId: string, tcId: string | null, source: string) =>
       admin.query(
