@@ -324,7 +324,7 @@ This refresh verifies the Commercial GET contract fix and the documentation hand
 
 At the time of this checkpoint, the AI assistant-version GET projection was Tenant-wide for all members. This finding was subsequently resolved on this branch: Tenant Admin retains the full Tenant-scoped projection, while a regular member receives versions only for assistants whose `owner_user_id` matches the authenticated actor. The response key and row shape remain unchanged; non-owned version rows are omitted. The route also checks assistant ownership before a non-admin can create a new version.
 
-Regression coverage is present in `web/tests/saas-product-blocks-ai-route.test.ts` for the member owner-only SQL predicate and Tenant Admin full projection. The original finding is closed for the assistant-version rows; the separate assistant metadata and knowledge-source visibility projections were intentionally left unchanged under the recorded contract. No claim is made that this closes the CRM grant / per-operation authorization deferral.
+Regression coverage is present in `web/tests/saas-product-blocks-ai-route.test.ts` for the member owner-only SQL predicate and Tenant Admin full projection. The original finding is closed for assistant-version rows. A subsequent follow-up narrowed assistant metadata to active assistants plus the actor's own non-active assistants, and knowledge-source metadata to active sources allowed for that actor. This does not close the separate CRM grant / per-operation authorization deferral.
 
 
 ## UI handoff — onboarding authorization boundary (2026-12-25)
