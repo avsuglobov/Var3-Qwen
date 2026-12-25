@@ -156,6 +156,55 @@ class EntitlementProjectionAcceptance(unittest.TestCase):
                 row,
             ).fetchone()
 
+    def test_source_transition_rollback_leaves_no_state_audit_or_event(self):
+        payload = Jsonb(self.payload())
+        with self.assertRaises(RuntimeError):
+            with self.source.transaction():
+                self.source.execute("SET LOCAL ROLE saas_commercial_runtime")
+                self.source.execute(
+                    """SELECT * FROM commercial.transition_subscription(
+                      %s,'commercial.subscription.activated.v1',%s,%s
+                    )""",
+                    (self.subscription,payload,SOURCE_KEY_ID),
+                )
+                raise RuntimeError("synthetic rollback")
+        with psycopg.connect(self.source_url) as admin:
+            state = admin.execute(
+                """SELECT s.status,s.aggregate_sequence,
+                   (SELECT count(*) FROM commercial.audit_events),
+                   (SELECT count(*) FROM commercial.outbox_events),
+                   (SELECT count(*) FROM commercial.outbox_delivery)
+                   FROM commercial.subscriptions s WHERE subscription_id=%s""",
+                (self.subscription,),
+            ).fetchone()
+        self.assertEqual(state, ("pending",0,0,0,0))
+
+    def test_tc_rejects_same_sequence_and_event_id_digest_conflicts(self):
+        event_id, _, _ = self.activate()
+        row = list(self.event_row(event_id))
+        first = self.apply_event(tuple(row))
+        self.assertEqual(first[0], "applied")
+
+        conflict = row.copy()
+        conflict[0] = uuid.uuid4()
+        material = "|".join((str(conflict[0]),conflict[1],str(conflict[2]),str(conflict[3]),
+            "tenant_subscription",str(conflict[4]),str(conflict[5]),str(conflict[6]),
+            str(conflict[7]),conflict[8],conflict[10],conflict[9]))
+        conflict[12] = signature(SOURCE_KEY,material)
+        result = self.apply_event(tuple(conflict))
+        self.assertEqual(result[0], "quarantined")
+
+        changed = row.copy()
+        changed_payload = changed[9].replace("synthetic-model-v1","synthetic-model-tampered")
+        changed[9] = changed_payload
+        changed[10] = hashlib.sha256(changed_payload.encode("utf-8")).hexdigest()
+        material = "|".join((str(changed[0]),changed[1],str(changed[2]),str(changed[3]),
+            "tenant_subscription",str(changed[4]),str(changed[5]),str(changed[6]),
+            str(changed[7]),changed[8],changed[10],changed[9]))
+        changed[12] = signature(SOURCE_KEY,material)
+        result = self.apply_event(tuple(changed))
+        self.assertEqual(result[0], "quarantined")
+
     def test_source_transition_is_atomic_signed_and_immutable(self):
         event_id, sequence, generation = self.activate()
         with psycopg.connect(self.source_url) as conn:
