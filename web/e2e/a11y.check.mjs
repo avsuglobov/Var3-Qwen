@@ -47,6 +47,13 @@ async function main() {
     }, AXE_TAGS);
   };
 
+  // Fail before collecting any axe coverage if the browser did not receive the fixture session.
+  await go("overview");
+  if (await page.locator('[data-testid="auth-gate"]').count()) {
+    throw new Error("a11y fixture session was not applied: AuthGate is still visible; refusing to scan the login screen as the application");
+  }
+  await page.getByTestId("command-palette-trigger").waitFor({ state: "visible", timeout: 10000 });
+
   // ---------- axe: все разделы × обе темы
   const bad = {};
   for (const theme of ["light", "dark"]) {
@@ -62,9 +69,6 @@ async function main() {
   // ---------- axe: оверлеи (палитра ⌘K в тёмной, меню темы и мобильный drawer в светлой)
   const ovBad = {};
   await setTheme("dark"); await go("overview");
-  if (await page.locator('[data-testid="auth-gate"]').count()) {
-    throw new Error("a11y fixture session was not applied: AuthGate is still visible; refusing to scan the login screen as the application");
-  }
   // Сначала проверяем само содержимое палитры через видимый триггер:
   // это отделяет доступность overlay от работы глобального keyboard listener.
   // Topbar's command-search button is the only header button containing
