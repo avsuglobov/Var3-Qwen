@@ -246,7 +246,7 @@ CREATE OR REPLACE FUNCTION commercial.claim_entitlement_events(
   source_transaction_id uuid,occurred_at_text text,payload_text text,
   payload_sha256 text,signing_key_id text,signature_hex text,claim_token uuid
 ) LANGUAGE plpgsql SECURITY DEFINER
-SET search_path=pg_catalog,commercial AS $
+SET search_path=pg_catalog,commercial AS $$
 BEGIN
   IF p_worker IS NULL OR length(p_worker) NOT BETWEEN 1 AND 100 OR
      p_limit NOT BETWEEN 1 AND 100 OR p_lease_seconds NOT BETWEEN 5 AND 300 THEN
@@ -277,36 +277,36 @@ END $;
 CREATE OR REPLACE FUNCTION commercial.ack_entitlement_event(
   p_event_id uuid,p_claim_token uuid,p_tc_receipt_id uuid
 ) RETURNS boolean LANGUAGE sql SECURITY DEFINER
-SET search_path=pg_catalog,commercial AS $
+SET search_path=pg_catalog,commercial AS $$
   UPDATE commercial.outbox_delivery SET status='delivered',tc_receipt_id=p_tc_receipt_id,
     delivered_at=clock_timestamp(),locked_by=NULL,claim_token=NULL,lease_until=NULL,
     updated_at=clock_timestamp(),last_error_code=NULL
    WHERE event_id=p_event_id AND status='delivering' AND claim_token=p_claim_token
   RETURNING true
-$;
+$$;
 
 CREATE OR REPLACE FUNCTION commercial.fail_entitlement_event(
   p_event_id uuid,p_claim_token uuid,p_error_code text
 ) RETURNS boolean LANGUAGE sql SECURITY DEFINER
-SET search_path=pg_catalog,commercial AS $
+SET search_path=pg_catalog,commercial AS $$
   UPDATE commercial.outbox_delivery SET status='failed',next_attempt_at=clock_timestamp()+interval '2 seconds',
     locked_by=NULL,claim_token=NULL,lease_until=NULL,updated_at=clock_timestamp(),
     last_error_code=left(coalesce(p_error_code,'relay_error'),64)
    WHERE event_id=p_event_id AND status='delivering' AND claim_token=p_claim_token
   RETURNING true
-$;
+$$;
 
 
 CREATE OR REPLACE FUNCTION commercial.quarantine_entitlement_event(
   p_event_id uuid,p_claim_token uuid,p_error_code text
 ) RETURNS boolean LANGUAGE sql SECURITY DEFINER
-SET search_path=pg_catalog,commercial AS $
+SET search_path=pg_catalog,commercial AS $$
   UPDATE commercial.outbox_delivery SET status='quarantined',
     locked_by=NULL,claim_token=NULL,lease_until=NULL,updated_at=clock_timestamp(),
     last_error_code=left(coalesce(p_error_code,'tc_quarantined'),64)
    WHERE event_id=p_event_id AND status='delivering' AND claim_token=p_claim_token
   RETURNING true
-$;
+$$;
 
 ALTER TABLE commercial.outbox_events OWNER TO saas_commercial_owner;
 ALTER TABLE commercial.outbox_delivery OWNER TO saas_commercial_owner;
@@ -375,7 +375,7 @@ CREATE OR REPLACE FUNCTION commercial.claim_entitlement_events(
   source_transaction_id uuid,occurred_at_text text,payload_text text,
   payload_sha256 text,signing_key_id text,signature_hex text,claim_token uuid
 ) LANGUAGE plpgsql SECURITY DEFINER
-SET search_path=pg_catalog,commercial AS $
+SET search_path=pg_catalog,commercial AS $$
 BEGIN
   IF p_worker IS NULL OR length(p_worker) NOT BETWEEN 1 AND 100 OR
      p_limit NOT BETWEEN 1 AND 100 OR p_lease_seconds NOT BETWEEN 5 AND 300 THEN
@@ -406,36 +406,36 @@ END $;
 CREATE OR REPLACE FUNCTION commercial.ack_entitlement_event(
   p_event_id uuid,p_claim_token uuid,p_tc_receipt_id uuid
 ) RETURNS boolean LANGUAGE sql SECURITY DEFINER
-SET search_path=pg_catalog,commercial AS $
+SET search_path=pg_catalog,commercial AS $$
   UPDATE commercial.outbox_delivery SET status='delivered',tc_receipt_id=p_tc_receipt_id,
     delivered_at=clock_timestamp(),locked_by=NULL,claim_token=NULL,lease_until=NULL,
     updated_at=clock_timestamp(),last_error_code=NULL
    WHERE event_id=p_event_id AND status='delivering' AND claim_token=p_claim_token
   RETURNING true
-$;
+$$;
 
 CREATE OR REPLACE FUNCTION commercial.fail_entitlement_event(
   p_event_id uuid,p_claim_token uuid,p_error_code text
 ) RETURNS boolean LANGUAGE sql SECURITY DEFINER
-SET search_path=pg_catalog,commercial AS $
+SET search_path=pg_catalog,commercial AS $$
   UPDATE commercial.outbox_delivery SET status='failed',next_attempt_at=clock_timestamp()+interval '2 seconds',
     locked_by=NULL,claim_token=NULL,lease_until=NULL,updated_at=clock_timestamp(),
     last_error_code=left(coalesce(p_error_code,'relay_error'),64)
    WHERE event_id=p_event_id AND status='delivering' AND claim_token=p_claim_token
   RETURNING true
-$;
+$$;
 
 
 CREATE OR REPLACE FUNCTION commercial.quarantine_entitlement_event(
   p_event_id uuid,p_claim_token uuid,p_error_code text
 ) RETURNS boolean LANGUAGE sql SECURITY DEFINER
-SET search_path=pg_catalog,commercial AS $
+SET search_path=pg_catalog,commercial AS $$
   UPDATE commercial.outbox_delivery SET status='quarantined',
     locked_by=NULL,claim_token=NULL,lease_until=NULL,updated_at=clock_timestamp(),
     last_error_code=left(coalesce(p_error_code,'tc_quarantined'),64)
    WHERE event_id=p_event_id AND status='delivering' AND claim_token=p_claim_token
   RETURNING true
-$;
+$$;
 
 ALTER TABLE commercial.outbox_events OWNER TO saas_commercial_owner;
 ALTER TABLE commercial.outbox_delivery OWNER TO saas_commercial_owner;
