@@ -292,7 +292,7 @@ describe("SaaS assistant execution authorization and limits", () => {
     });
   });
 
-  it("allows another Tenant member to execute a published Tenant-shared assistant without exposing owner configuration", async () => {
+  it("allows another Tenant member to execute a published Tenant-shared assistant", async () => {
     await expect(aiReply(request())).resolves.toMatchObject({ text: "safe answer" });
     expect(runGateway).toHaveBeenCalledTimes(1);
     expect(query.mock.calls[0]?.[0]).toContain("WHERE a.tenant_id=$1 AND a.id=$2");
