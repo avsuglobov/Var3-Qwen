@@ -347,6 +347,8 @@ BEGIN
   RETURN FOUND;
 END $$;
 
+GRANT SELECT ON app.entitlement_tenant_mappings TO aiws_entitlement_owner;
+
 -- Owner role owns the protected data/functions but has NOBYPASSRLS.
 ALTER TABLE app.ai_entitlement_event_receipts OWNER TO aiws_entitlement_owner;
 ALTER TABLE app.ai_entitlement_consumer_state OWNER TO aiws_entitlement_owner;
