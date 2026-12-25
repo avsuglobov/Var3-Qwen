@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   disposable-entitlement-acceptance:
-    name: "Entitlement outbox/projection — PostgreSQL \${{ matrix.pg }}"
+    name: "Entitlement outbox/projection — PostgreSQL ${{ matrix.pg }}"
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -23,7 +23,7 @@ jobs:
         pg: [16, 17]
     services:
       postgres:
-        image: postgres:\${{ matrix.pg }}-alpine
+        image: postgres:${{ matrix.pg }}-alpine
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
@@ -56,7 +56,7 @@ jobs:
               print(f"PostgreSQL {major}: ready")
           PY
         env:
-          EXPECTED_PG: \${{ matrix.pg }}
+          EXPECTED_PG: ${{ matrix.pg }}
       - name: Run isolated source/TC acceptance
         working-directory: infra/entitlements
         run: python -m unittest -v test_entitlement_projection
