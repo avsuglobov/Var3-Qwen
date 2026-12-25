@@ -407,3 +407,21 @@ Regression coverage adds four cases to `web/tests/saas-product-blocks-commercial
 [ДЛЯ РОЛИ UI]: изменён контракт POST /api/saas/product-blocks/commercial action accept_commercial_terms: подтверждать коммерческие условия может только Tenant Admin; обычный участник получает 403; повторное подтверждение тем же администратором идемпотентно, а запись другого администратора не раскрывается; после слияния в main потребуется адаптация.
 
 CI для code/test commits ожидает завершения на новом HEAD; успешное прохождение пока не заявляется.
+
+
+## CORE security correction — AI metadata GET boundary (2026-12-25)
+
+Follow-up audit found that regular Tenant members could still receive metadata for every assistant, including drafts/disabled assistants they did not own, and metadata for non-active knowledge sources. This was broader than the intended member projection.
+
+Correction:
+- Tenant Admin retains the full Tenant-scoped assistant and knowledge-source metadata.
+- Regular members see active assistants plus any assistants they own (including their own non-active drafts).
+- Regular members see only active knowledge sources that satisfy the existing user and active-assistant allowlists.
+- Assistant-version rows remain owner-only for members.
+- Response keys and row shapes are unchanged; no schema change.
+
+Regression tests extend `web/tests/saas-product-blocks-ai-route.test.ts` to assert the member/admin SQL predicates and bindings.
+
+[ДЛЯ РОЛИ UI]: изменён контракт доступа GET /api/saas/product-blocks/ai: участник видит только активных ассистентов и собственные неактивные ассистенты, а также только активные доступные ему источники знаний; Tenant Admin сохраняет полный Tenant-scoped список; после слияния в main потребуется адаптация.
+
+CI для новых code/test commits ожидает завершения; успешное прохождение пока не заявляется.
