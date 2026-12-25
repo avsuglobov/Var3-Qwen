@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { query, guardTenantApi, workspaceContext } = vi.hoisted(() => ({
+const { query, transaction, connect, guardTenantApi, workspaceContext } = vi.hoisted(() => ({
   query: vi.fn(),
+  transaction: vi.fn(),
+  connect: vi.fn(),
   guardTenantApi: vi.fn(async () => null),
   workspaceContext: vi.fn()
 }));
@@ -12,7 +14,7 @@ vi.mock("@/lib/server/workspaces/context", () => ({
   runWithWorkspace: vi.fn()
 }));
 vi.mock("@/lib/server/store", () => ({
-  getServerStore: () => ({ driver: { name: "postgres", query } }),
+  getServerStore: () => ({ driver: { name: "postgres", query, transaction, connect } }),
   errorResponse: vi.fn((error: unknown) => new Response(String(error), { status: 500 })),
   readJsonBody: vi.fn()
 }));
