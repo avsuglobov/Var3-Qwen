@@ -32,7 +32,8 @@ describe.skipIf(!adminUrl)("W-4.11..W-4.17 PostgreSQL foundation", () => {
         to_regclass('saas_support_sla_policies') IS NOT NULL AS sla_policies,
         to_regclass('saas_support_incidents') IS NOT NULL AS incidents,
         to_regclass('saas_onboarding_runs') IS NOT NULL AS onboarding_runs,
-        to_regclass('saas_import_jobs') IS NOT NULL AS import_jobs,\n        to_regclass('saas_import_job_rows') IS NOT NULL AS import_job_rows,
+        to_regclass('saas_import_jobs') IS NOT NULL AS import_jobs,
+        to_regclass('saas_import_job_rows') IS NOT NULL AS import_job_rows,
         to_regclass('saas_onboarding_templates') IS NOT NULL AS onboarding_templates,
         to_regclass('saas_legal_document_versions') IS NOT NULL AS legal_documents,
         to_regclass('saas_tenant_legal_acceptances') IS NOT NULL AS legal_acceptances,
@@ -160,7 +161,8 @@ describe.skipIf(!adminUrl)("W-4.11..W-4.17 PostgreSQL foundation", () => {
       second.release();
     }
   });
-\n
+
+
   it("isolates assistant versions and knowledge sources by Tenant in real PostgreSQL", async () => {
     const tenantA = "a41f6b2b-3e6c-4c8f-8b2e-6a6d6c6d6c01";
     const tenantB = "a41f6b2b-3e6c-4c8f-8b2e-6a6d6c6d6c02";
@@ -228,4 +230,4 @@ describe.skipIf(!adminUrl)("W-4.11..W-4.17 PostgreSQL foundation", () => {
     )).rejects.toMatchObject({ code:"23503" });
   });
 
-});\n
+});
