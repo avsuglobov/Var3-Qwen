@@ -9,7 +9,7 @@ import { runWithWorkspace, workspaceContext } from "@/lib/server/workspaces/cont
 import { provisionTenantWorkspace } from "@/lib/server/tenant-control-plane";
 import { leadSchema } from "@/lib/schemas";
 import { attachmentTextOf } from "@/lib/server/ai/doc-text";
-import { canReadKnowledgeSource, commercialReadProjection, canTransitionImport, canTransitionOnboarding, canTransitionPayment, canTransitionRefund, canTransitionTicket, escalationRecipients, validateAssistantDefinition, validateImportPlan, validateRefundRequest, validateSlaPolicy, resolveImportRowRecovery, summarizeImportRowOutcomes, reconcileImportSnapshot } from "@/lib/server/saas/product-blocks-contract";
+import { assistantVersionReadProjection, canReadKnowledgeSource, commercialReadProjection, canTransitionImport, canTransitionOnboarding, canTransitionPayment, canTransitionRefund, canTransitionTicket, escalationRecipients, validateAssistantDefinition, validateImportPlan, validateRefundRequest, validateSlaPolicy, resolveImportRowRecovery, summarizeImportRowOutcomes, reconcileImportSnapshot } from "@/lib/server/saas/product-blocks-contract";
 
 export const runtime = "nodejs";
 type Q = { rows: Record<string, unknown>[]; rowCount: number | null };
@@ -47,7 +47,12 @@ async function getBlock(block: string, searchParams?: URLSearchParams): Promise<
     const [a,k,v] = await Promise.all([
       d.query("SELECT id,code,display_name,status,current_version,created_at,updated_at FROM saas_assistants WHERE tenant_id=$1 ORDER BY created_at DESC LIMIT 200",[c.tenantId]),
       d.query("SELECT s.id,s.source_kind,s.display_name,s.status,s.version,s.last_synced_at,s.created_at FROM saas_knowledge_sources s WHERE s.tenant_id=$1 AND ($2::boolean OR ((s.allowed_user_ids IS NULL OR s.allowed_user_ids @> jsonb_build_array($3::text)) AND (s.allowed_assistant_ids IS NULL OR EXISTS (SELECT 1 FROM saas_assistants a WHERE a.tenant_id=s.tenant_id AND a.id::text IN (SELECT jsonb_array_elements_text(s.allowed_assistant_ids)) AND a.status='active')))) ORDER BY s.created_at DESC LIMIT 200",[c.tenantId,c.tenantRole==="tenant_admin",c.userId]),
-      d.query("SELECT assistant_id,version,model_mode,manual_provider,manual_model,system_instruction,task_rules,knowledge_source_ids,crm_permissions,assistant_limits,created_by,created_at FROM saas_assistant_versions WHERE tenant_id=$1 ORDER BY assistant_id,version DESC LIMIT 1000",[c.tenantId])
+      (() => {
+        const projection = assistantVersionReadProjection(c.tenantRole);
+        return projection.ownerOnly
+          ? d.query("SELECT v.assistant_id,v.version,v.model_mode,v.manual_provider,v.manual_model,v.system_instruction,v.task_rules,v.knowledge_source_ids,v.crm_permissions,v.assistant_limits,v.created_by,v.created_at FROM saas_assistant_versions v INNER JOIN saas_assistants a ON a.tenant_id=v.tenant_id AND a.id=v.assistant_id WHERE v.tenant_id=$1 AND a.owner_user_id=$2 ORDER BY v.assistant_id,v.version DESC LIMIT 1000",[c.tenantId,c.userId])
+          : d.query("SELECT assistant_id,version,model_mode,manual_provider,manual_model,system_instruction,task_rules,knowledge_source_ids,crm_permissions,assistant_limits,created_by,created_at FROM saas_assistant_versions WHERE tenant_id=$1 ORDER BY assistant_id,version DESC LIMIT 1000",[c.tenantId]);
+      })()
     ]);
     return Response.json({assistants:a.rows,knowledgeSources:k.rows,assistantVersions:v.rows});
   }
