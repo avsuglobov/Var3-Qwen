@@ -522,3 +522,28 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
       await client.query("SAVEPOINT tenant_fence_write_denied");
       await expect(client.query(
         "UPDATE app.tenant_control SET generation=generation+1 WHERE tenant_id=$1",
+        [tenantId]
+      )).rejects.toMatchObject({ code: "42501" });
+      await client.query("ROLLBACK TO SAVEPOINT tenant_fence_write_denied");
+
+      await client.query("SAVEPOINT workspace_fence_write_denied");
+      await expect(client.query(
+        "UPDATE app.workspace_control SET generation=generation+1 WHERE workspace_id=$1",
+        [workspaceId]
+      )).rejects.toMatchObject({ code: "42501" });
+      await client.query("ROLLBACK TO SAVEPOINT workspace_fence_write_denied");
+      const foreign = await client.query(
+        "SELECT count(*)::int AS count FROM app.transactional_outbox WHERE tenant_id=$1",
+        [foreignTenantId]
+      );
+      expect(foreign.rows[0].count).toBe(0);
+      await expect(client.query(
+        "INSERT INTO app.transactional_outbox (tenant_id, workspace_id, event_type, payload) VALUES ($1,$2,'foreign.write','{}'::jsonb)",
+        [foreignTenantId, foreignWorkspaceId]
+      )).rejects.toMatchObject({ code: "42501" });
+      await client.query("ROLLBACK");
+    } finally {
+      await releaseTacClient(client);
+    }
+  });
+});
