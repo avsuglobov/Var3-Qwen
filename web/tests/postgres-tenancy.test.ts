@@ -1283,7 +1283,7 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
       await flush();
       await pg.query("DELETE FROM workspace_kv WHERE workspace_id=$1", [ws.id]);
       await pg.query("DELETE FROM workspaces WHERE id=$1", [ws.id]);
-      if (previousAuth) writeAuthBlock(previousAuth);
+      writeAuthBlock(previousAuth ?? { users: [], sessions: [], fails: [], apiKeys: [], audit: [] });
     }
   });
 
