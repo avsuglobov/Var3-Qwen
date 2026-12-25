@@ -89,7 +89,7 @@ Accepted product line: **Free → Starter → Pro → Business → Enterprise**.
 Four customization levels:
 1. Basic settings: UI, fields, views and personal preferences.
 2. Visual constructor: processes, rules and no-code automation.
-3. API and extensions: external integrations and custom modules.
+3. API and extensions: external integrations, custom modules.
 4. Deep customization: scripts, individual modules and complex enterprise scenarios.
 
 Preliminary capability matrix:
@@ -200,4 +200,4 @@ This sequence is a planning recommendation, not authorization to begin all works
 | Date | W-4 source SHA | PR state | Result |
 |---|---|---|---|
 | 2026-12-25 | `58a3a80c15f3a906d01704d5430e0f683fa3a00a` | Open, Draft, unmerged | Initial UI handoff captured; W-4 CI and full onboarding acceptance must be rechecked at next review |
-
+| 2026-12-25 | `8d772b00ebaf76b9878a984fb05d26c94a697d41` | Open, Draft, unmerged | Freshness check before the UI-audit defect fixes (P1b agents, P5 2FA, modal semantics, skip-link, chat a11y): tree diff vs `58a3a80` touches only the SaaS product-blocks route, its tests, W-4 CI and docs — no UI contracts, handoffs or components affected; fixes rely solely on contracts already in `UI-frontend`. No UI impact. |
