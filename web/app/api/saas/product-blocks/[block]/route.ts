@@ -463,26 +463,30 @@ async function executeImport(input: Record<string, unknown>, c: ReturnType<typeo
   const jobId=uuid(input.importJobId,"importJobId");
   const lock=await d.connect();
   const lockKey="saas-import:"+c.tenantId+":"+jobId;
+  let lockAcquired=false;
   try {
     const acquired=await lock.query("SELECT pg_try_advisory_lock(hashtextextended($1, 0)) AS acquired",[lockKey]);
     if(acquired.rows[0]?.acquired!==true) throw new ApiError("conflict","Import job is currently owned by another executor");
+    lockAcquired=true;
     return await executeImportUnlocked(input,c,d,csvSource);
   } finally {
     let releaseError: Error | undefined;
-    try {
-      const unlocked=await lock.query("SELECT pg_advisory_unlock(hashtextextended($1, 0)) AS unlocked",[lockKey]);
-      if(unlocked.rows[0]?.unlocked!==true) {
-        // A false unlock result is not proof that the pooled session is safe to reuse.
-        // Discard it so PostgreSQL releases any session-level lock on disconnect.
-        releaseError=new Error("advisory lock ownership could not be confirmed during release");
-        console.warn("[saas-import] advisory lock was not held at release time");
+    if(lockAcquired) {
+      try {
+        const unlocked=await lock.query("SELECT pg_advisory_unlock(hashtextextended($1, 0)) AS unlocked",[lockKey]);
+        if(unlocked.rows[0]?.unlocked!==true) {
+          // A false unlock result is not proof that the pooled session is safe to reuse.
+          // Discard it so PostgreSQL releases any session-level lock on disconnect.
+          releaseError=new Error("advisory lock ownership could not be confirmed during release");
+          console.warn("[saas-import] advisory lock was not held at release time");
+        }
+      } catch(error) {
+        // Never return a possibly lock-owning backend to the pool. Releasing with
+        // an error makes pg-pool discard that session; PostgreSQL then drops its
+        // session advisory locks instead of leaking ownership into a reused client.
+        releaseError=error instanceof Error?error:new Error("advisory lock release failed");
+        console.warn("[saas-import] advisory lock connection ended before explicit unlock",releaseError.message);
       }
-    } catch(error) {
-      // Never return a possibly lock-owning backend to the pool. Releasing with
-      // an error makes pg-pool discard that session; PostgreSQL then drops its
-      // session advisory locks instead of leaking ownership into a reused client.
-      releaseError=error instanceof Error?error:new Error("advisory lock release failed");
-      console.warn("[saas-import] advisory lock connection ended before explicit unlock",releaseError.message);
     }
     lock.release(releaseError);
   }
