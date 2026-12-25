@@ -589,3 +589,12 @@ The AI Product Block currently supports Tenant Admin-only source registration an
 - **Monetized AI remains blocked** pending owner decisions on canonical ledger/cutover (OQ-03-1, OAD-08, OAD-10), token/character-to-credit conversion, estimate/unknown-outcome policy, provider idempotency guarantees and durable attempt reconciliation.
 - Required gates: durable per-attempt identity; confirmed/unknown/reconciled states; Mail/Telegram shared execution boundary; explicit STT/audio privacy policy; separate diagnostic category; and integration coverage for reserve → attempts → settlement/reconciliation.
 - Documentation-only audit checkpoint. No endpoint/API response, schema, runtime provider path, tariff, conversion, live debit, migration registry or UI was changed. No shared-environment DDL or production migration. No UI handoff required.
+
+
+## CORE checkpoint — AI assistant execution identity boundary (2026-12-25)
+
+- Closed a SaaS/legacy namespace fallback: UUID-shaped assistant references unresolved in the authenticated Tenant now fail closed with `forbidden` instead of being retried against the legacy Workspace agent store. Non-UUID legacy agent IDs keep their compatibility path.
+- Existing runtime checks continue to enforce active assistant status and execution-time knowledge-source access (Tenant, status, allowlists, approved mapping, member Workspace, digest and extractable text).
+- `assistantLimits` currently enforces only `maxInputChars`, `maxImages` and `maxAttachments`. Other keys and task-rule `maxCostMinor`/`quality` must not be presented as effective runtime ceilings.
+- Added UUID/legacy namespace regression coverage. Full POST route/integration security matrix remains outstanding; no claim of complete Tenant isolation acceptance is made.
+- No schema, provider, tariff, conversion, live debit or UI change; no shared-environment DDL. UI callers must not retry an unresolved SaaS UUID as a legacy ID.
