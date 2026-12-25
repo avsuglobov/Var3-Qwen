@@ -158,3 +158,29 @@ The missing test would have exposed the first-Workspace guard cycle.
 **Decision:** do not mark the onboarding journey end-to-end accepted. Fix the first-Workspace authorization cycle and add the end-to-end route integration test before claiming the full onboarding flow works.
 
 No UI, CSS, staging/production DDL, credentials, deployment, live payments, customer enrollment, or OFQ-1 operation was performed.
+
+
+---
+
+## 6. Remediation update — 2026-12-25
+
+The following additive changes have now been committed on the same working branch:
+
+- Added `POST /api/tenants/first-workspace`, protected by the existing verified account session but deliberately independent of a selected Workspace context.
+- Added `provisionFirstTenantWorkspace`: it resolves the actor's single active Tenant Admin membership directly from PostgreSQL, locks Tenant/membership rows, requires Tenant status active, and creates Workspace + initial Workspace Admin membership + approved mapping + audit in one transaction.
+- The endpoint accepts only a Workspace name. It accepts no Tenant ID, Workspace ID, role, plan, or approval input from the client.
+- It never uses or maps `default`. After successful creation or recovery, it writes the resolved Workspace ID into the same authenticated session outside Workspace ALS context. Normal Tenant API guards continue to re-resolve durable authorization from PostgreSQL.
+- Repeated first-Workspace requests recover the existing approved Workspace (HTTP 200) rather than creating another. Ambiguous multiple active Tenant scopes or multiple approved Workspace mappings fail closed.
+- Tenant registration now returns the existing Tenant ID/status/generation epoch on retry (HTTP 200, `replayed: true`) rather than returning an unrecoverable duplicate-registration conflict. Ambiguous multiple existing Tenant registrations fail closed with 409.
+- Added unit tests for the first-Workspace service and route, retry recovery, no-session denial, pending Tenant denial, ambiguous scope, and no default Workspace use.
+- Expanded the PostgreSQL lifecycle integration test to attempt first-Workspace provisioning concurrently, assert exactly one new Workspace plus one replay, resolve the resulting Tenant request context, and discover the new Workspace. It also asserts provisioning denial before activation.
+
+### Verification status
+
+These code and test changes have been committed, but this report does not claim that the new tests have passed until GitHub Actions executes them against the resulting branch HEAD. The existing PostgreSQL 16/17 PASS predates these changes and is not evidence for the new route/service implementation.
+
+The route-level test uses a verified-session fixture; the PostgreSQL integration test exercises the database lifecycle services and context resolver. A single fully live HTTP test invoking the actual bootstrap/login handlers, Platform Operator activation route, first-Workspace route, Workspace switch route, and a final Tenant API request remains a desired stronger acceptance test. Do not mark the entire auth-to-first-Workspace journey accepted until that test and the new CI suite pass.
+
+### Legacy AI / SaaS entitlement boundary
+
+See `W4_LEGACY_AI_ENTITLEMENT_BOUNDARY_REVIEW.md`. The P2 review found that Tenant guards are not SaaS subscription entitlement checks. AI employee replies/document summaries use the legacy Workspace quota path; Mail and Telegram AI actions call providers directly and bypass that gateway; STT calls the provider directly and records raw usage only after execution. None of these facts imply automatic subscription creation or SaaS credit debit. The SaaS entitlement evaluator has no durable runtime adapter wired before all provider calls. OAD-03 and the owner-approved entitlement/transaction adapter remain blockers before monetized SaaS AI is enabled. No provider route behavior was changed in this remediation block.
