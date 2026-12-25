@@ -104,7 +104,7 @@ vi.mock("@/lib/server/store", () => {
   };
 });
 
-import { issueAiCreditLot, reserveAiUsage, settleAiUsage } from "@/lib/server/saas/ai-credit-runtime";
+import { issueAiCreditLot, releaseAiUsageReservation, reserveAiUsage, settleAiUsage } from "@/lib/server/saas/ai-credit-runtime";
 
 const tenantId = "tenant-runtime-test";
 const userId = "user-runtime-test";
@@ -193,6 +193,15 @@ describe("W-4.16 AI credit runtime transactional guarantees", () => {
     if (legacy) legacy.period_key = null;
     await expect(reserveAiUsage({ tenantId, userId, category: "llm", operationId: "op-period", periodKey, estimatedCredits: 4, reservationTtlSeconds: 300 }))
       .rejects.toThrow(/period is missing; reconciliation is required/i);
+  });
+
+  it("serializes release with settlement state transitions", async () => {
+    await grantCredits(10);
+    await reserveAiUsage({ tenantId, userId, category: "llm", operationId: "op-release", periodKey, estimatedCredits: 3, reservationTtlSeconds: 300 });
+    expect(await releaseAiUsageReservation(tenantId, "op-release")).toBe(true);
+    expect(await releaseAiUsageReservation(tenantId, "op-release")).toBe(false);
+    await expect(settleAiUsage({ tenantId, operationId: "op-release", actualCredits: 1, idempotencyKey: "release-race" }))
+      .rejects.toThrow(/already finalized/i);
   });
 
   it("does not reserve expired plan-period lots", async () => {
