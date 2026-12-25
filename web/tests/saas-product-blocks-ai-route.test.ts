@@ -65,7 +65,7 @@ describe("SaaS AI block assistant-version read authorization", () => {
     expect(response.status).toBe(200);
     const assistantQuery = query.mock.calls.find(([sql]) => String(sql).startsWith("SELECT id,code,display_name"));
     expect(assistantQuery?.[0]).toContain("WHERE tenant_id=$1");
-    expect(assistantQuery?.[0]).not.toContain("status='active'");
+    expect(assistantQuery?.[0]).toContain("$2::boolean OR status='active' OR owner_user_id=$3");
     expect(assistantQuery?.[1]).toEqual(["tenant-1", true, "user-1"]);
     const sourceQuery = query.mock.calls.find(([sql]) => String(sql).includes("FROM saas_knowledge_sources s"));
     expect(sourceQuery?.[0]).toContain("$2::boolean OR");
