@@ -289,8 +289,9 @@ async function main() {
 
   // ---------- message author distinction in the conversation stream
   await go("dialogs");
-  await page.waitForSelector('[data-testid="chat-msg"]', { timeout: 10000 });
-  const authorLabels = await page.locator('[data-testid="chat-msg"]').evaluateAll((els) => els.map((el) => {
+  const visibleChatMessages = page.locator('[data-testid="chat-thread"]:visible [data-testid="chat-msg"]:visible');
+  await visibleChatMessages.first().waitFor({ state: "visible", timeout: 10000 });
+  const authorLabels = await visibleChatMessages.evaluateAll((els) => els.map((el) => {
     const kind = el.getAttribute("data-from");
     const expected = ({ client: "Клиент", ai: "ИИ", human: "Менеджер" })[kind] || "";
     const label = el.querySelector("span")?.textContent?.trim() || "";
