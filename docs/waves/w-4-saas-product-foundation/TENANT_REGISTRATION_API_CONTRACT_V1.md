@@ -17,7 +17,7 @@ status, or generation values are rejected by the strict request schema.
 - `name`: required string, trimmed, 1–100 characters.
 - Unknown properties are rejected.
 
-### Success — 202 Accepted
+### Success — 202 Accepted (new registration)
 
 ```json
 {
@@ -33,7 +33,8 @@ status, or generation values are rejected by the strict request schema.
     "status": "active",
     "scopeGenerationEpoch": 1
   },
-  "nextAction": "platform_approval_required"
+  "nextAction": "platform_approval_required",
+  "replayed": false
 }
 ```
 
@@ -46,7 +47,8 @@ initial Tenant registrations.
 
 - `401 authentication_required`: no verified account session or PIN-migration session.
 - `400 validation_error`: invalid body.
-- `409 tenant_already_registered`: account already owns a pending/active/suspended Tenant.
+- `200 OK`: retry found the account's existing active Tenant Admin membership; returns the authoritative existing Tenant ID/status/epoch and `replayed: true`. The request body name is ignored for replay and never renames the Tenant.
+- `409 tenant_registration_conflict`: multiple existing Tenant registrations make safe recovery ambiguous.
 - `503`: PostgreSQL/control-plane transaction unavailable.
 
 ### Security and lifecycle
@@ -56,11 +58,17 @@ initial Tenant registrations.
   role is created or inherited.
 - No Workspace or `default` mapping is created by this endpoint.
 - Workspace provisioning remains unavailable until a separately authorized
-  platform operator activates the Tenant; then the Tenant Admin uses the existing
-  atomic `POST /api/workspaces` flow.
+  platform operator activates the Tenant; then the Tenant Admin uses the additive
+  session-only `POST /api/tenants/first-workspace` flow to create/select the first Workspace.
+  Subsequent Workspace creation continues to use `POST /api/workspaces`.
 - The endpoint does not create an account or credentials. Existing account bootstrap
   remains a separate authentication operation.
 - No plan, subscription, payment method, AI quota or live billing is activated.
 
 This is an additive API contract. It does not authorize applying migrations to
 staging/production or deploying the endpoint.
+
+
+## Retry response
+
+A first registration returns `202` and `replayed: false`. A retry after a lost response returns `200` with the original Tenant ID, current lifecycle status, current generation epoch, and `replayed: true`. No second Tenant, membership, or audit event is created by a replay. Ambiguous multiple Tenant matches fail closed with `409 tenant_registration_conflict`.
