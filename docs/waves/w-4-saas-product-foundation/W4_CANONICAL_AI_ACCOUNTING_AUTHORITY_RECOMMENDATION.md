@@ -13,7 +13,7 @@ Do not dual-write the W-4 credit ledger and the Transaction Core (TC) usage ledg
 
 This is a recommendation, not authorization to cut over. In particular, TC-0105 currently has schema-level immutability questions that must be resolved before its ledger can be accepted as the canonical append-only accounting record.
 
-Do not convert tokens to W-4 credits, issue plan-period credits, enable overage, or infer money from either ledger. OQ-03-1, OAD-08 and OAD-10 remain separate commercial gates.
+Do not convert tokens to W-4 credits, issue plan-period credits, enable overage, or infer money from either ledger. OAD-03 is approved and establishes the commercial decision framework; it does not itself choose the runtime ledger or authorize token-to-credit conversion. OQ-03-1 (numeric plan/entitlement values), OAD-08 (overage policy) and OAD-10 (payment lifecycle) remain separate gates.
 
 ## 2. Verified implementation boundaries
 
@@ -90,6 +90,39 @@ For each billable provider operation:
 
 The exact command DTO, receipt payload, error contract, provider attempt model and reconciliation transitions require contract-first design before implementation.
 
+### 4.1 Entitlement and accounting are currently separate authorities
+
+The W-4 commercial runtime reads `saas_tenant_subscriptions`, `saas_plan_versions` and consumed owner-approval evidence through `evaluateTenantEntitlement()`. TC-0105 separately defines `app.plans`, `app.plan_versions` and `app.subscriptions`. These are distinct schema surfaces. The inspected AI provider paths do not call the W-4 entitlement evaluator and do not reserve/settle through either ledger.
+
+The W-4 commercial store and TC runtime are accessed through different runtime boundaries (`getServerStore()` versus the dedicated TC pool). No source evidence establishes that a single ACID transaction can atomically read the W-4 subscription snapshot and write a TC reservation. Do not describe the current design as an atomic entitlement-plus-reservation transaction.
+
+### 4.2 Recommended entitlement bridge
+
+Keep W-4 commercial approval evidence as the commercial source until an owner-approved commercial migration says otherwise. Before a provider call, TC must consume a **durable, versioned entitlement projection** that identifies Tenant, subscription, immutable plan-version ID, period start/end, entitlement values, approval-evidence reference/digest, source sequence/version and projection timestamp.
+
+- Publish subscription activation/change/cancellation and plan-version publication/retirement as durable events from the commercial transaction. The event must be committed with the commercial state transition (transactional outbox; an audit-only row is not a delivery guarantee).
+- A relay applies events idempotently into a TC-owned entitlement projection, preserving source sequence and immutable plan-version identity. Replays are harmless; out-of-order or conflicting versions are rejected/quarantined.
+- The TC reservation command checks the projection and its validity window in the same TC transaction that creates the reservation. Missing, revoked, expired, stale or sequence-gapped projection fails closed before provider execution.
+- Projection freshness and revocation latency must have explicit, owner-approved bounds. If the bound cannot be guaranteed, the command must synchronously revalidate the commercial authority before reserving; it must not silently use stale entitlement.
+- Do not maintain independently editable subscription truth in both schemas. The TC projection is an authorization read model, not a second commercial authority.
+
+This bridge is a target design, not implemented behavior. It needs a contract-first event schema, source sequence, revocation semantics, replay/dead-letter handling, and PG acceptance tests before route integration.
+
+### 4.3 One controlled provider-operation lifecycle
+
+The intended sequence is:
+
+1. Resolve Tenant, Workspace and User only from verified session/membership context; reject client-supplied scope IDs.
+2. Generate a globally unique `ai_operation_id` and stable idempotency key before any provider attempt. Persist a TC operation registration/receipt identity.
+3. In one TC command transaction, validate active Tenant/Workspace fences, the current entitlement projection and period, model/operation allowlist, and a positive server-calculated token reservation. Insert `app.usage_reservations`; record the entitlement snapshot/version and reserve decision in the immutable operation receipt/audit evidence.
+4. Only after the reserve command commits, invoke the provider. Provider credentials and route selection remain outside the transaction.
+5. On a confirmed response, settle exactly once by appending `app.ai_usage_ledger` charge evidence linked to the reservation and operation ID. The command must validate actual token fields, prevent over-settlement/duplicate charge, and preserve the original receipt.
+6. On a definite pre-provider failure, release through an idempotent TC command. A timeout, process crash, network reset or ambiguous provider response is **not** proof that the provider did not execute; keep the operation unresolved and reconcile before release/retry.
+7. Reconciliation queries provider evidence where supported, then appends a correction/release event with its own source operation identity. Never edit/delete the ledger and never retry a possibly executed billable request under a new operation ID.
+8. Raw telemetry and provider logs are supporting evidence only; they cannot independently debit or credit the canonical ledger.
+
+Because provider execution is outside the database transaction, exactly-once provider execution cannot be guaranteed by PostgreSQL alone. The achievable contract is one durable reservation per operation, idempotent settlement, explicit unknown-outcome state, and bounded reconciliation. Provider idempotency keys should be used where supported.
+
 ## 5. Migration posture
 
 No immediate data migration is recommended.
@@ -102,12 +135,12 @@ No immediate data migration is recommended.
 
 ## 6. Required acceptance gates before implementation
 
-1. Owner accepts the canonical authority and the explicit distinction between token usage and credit wallet units.
+1. Owner accepts the canonical authority and the explicit distinction between token usage and credit wallet units; OAD-03 approval is not treated as an implicit ledger-selection or conversion approval.
 2. TC ledger immutability is demonstrated at the installed database privilege, trigger, FK and RLS layers; referential-action conflicts are resolved through governed migrations.
 3. TC reservation operation identity is globally unique by construction or schema contract is explicitly amended through approved migration governance.
-4. Subscription/plan snapshot and entitlement evaluation are included in the same fail-closed pre-provider decision.
-5. A single TC command boundary covers reserve, settlement, audit, receipt and idempotent replay.
-6. Unknown provider outcomes and reservation expiry have an owned reconciliation process, tested on PG16/PG17.
+4. A durable, versioned commercial entitlement projection exists in TC; stale/missing/revoked projections fail closed, and activation/change/cancellation events are delivered idempotently from a transactional outbox.
+5. TC reserve validates entitlement projection, fences and positive token budget in the same transaction; settlement/release/correction use idempotent TC commands with audit, receipt and append-only ledger evidence.
+6. Unknown provider outcomes and reservation expiry have an owned reconciliation process; provider idempotency, unknown-outcome recovery and expiry boundaries are tested on PG16/PG17.
 7. All provider paths (gateway, Mail, Telegram, STT) are covered before monetized execution is enabled; diagnostic calls have a separate bounded policy.
 8. OQ-03-1, OAD-08, OAD-10 and required environment/runtime approvals are satisfied before any commercial activation or rollout.
 
