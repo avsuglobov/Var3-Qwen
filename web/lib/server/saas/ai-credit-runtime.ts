@@ -262,6 +262,12 @@ export async function settleAiUsage(input: SettleAiUsageInput): Promise<{ consum
     const row = reservation.rows[0];
     if (!row) throw new Error("AI usage reservation record is required before settlement");
     if (row.status === "settled") {
+      if (row.settlement_idempotency_key == null) {
+        throw new Error("AI settlement identity is missing; reconciliation is required");
+      }
+      if (row.settlement_idempotency_key !== idempotencyKey) {
+        throw new Error("AI settlement idempotency conflict: key changed");
+      }
       if (dbInteger(row.actual_credits, "settled actual credits") !== actual) {
         throw new Error("AI settlement idempotency conflict: actual usage changed");
       }
@@ -323,10 +329,13 @@ export async function settleAiUsage(input: SettleAiUsageInput): Promise<{ consum
       );
     }
     if (row) {
-      await client.query(
-        "UPDATE saas_ai_usage_reservations SET status = 'settled', actual_credits = $2, settled_at = now() WHERE id = $1",
-        [row.id, actual]
+      const finalized = await client.query(
+        "UPDATE saas_ai_usage_reservations SET status = 'settled', actual_credits = $2, settlement_idempotency_key = $3, settled_at = now() WHERE id = $1 AND status = 'reserved' RETURNING id",
+        [row.id, actual, idempotencyKey]
       );
+      if ((finalized.rowCount ?? finalized.rows.length) !== 1) {
+        throw new Error("AI reservation changed during settlement; reconciliation is required");
+      }
     }
     const balance = await client.query(ORGANIZATION_AI_BALANCE_SQL, [tenantId]);
     return { consumedCredits: actual, organizationBalance: Number(balance.rows[0]?.balance ?? 0) };
@@ -338,6 +347,9 @@ export async function releaseAiUsageReservation(tenantIdInput: string, operation
   const operationId = text(operationIdInput, "operationId");
   const store = await readyStore();
   return store.transaction(async (client) => {
+    await client.query("SELECT id FROM saas_tenants WHERE id = $1 FOR UPDATE", [tenantId]).then((r) => {
+      if (!r.rows.length) throw new Error("Tenant not found");
+    });
     const result = await client.query(
       `UPDATE saas_ai_usage_reservations SET status = 'released'
        WHERE tenant_id = $1 AND operation_id = $2 AND status = 'reserved' RETURNING id`,
