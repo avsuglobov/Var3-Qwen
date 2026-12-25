@@ -539,3 +539,14 @@ The AI Product Block currently supports Tenant Admin-only source registration an
 - **P1 integrity gap:** ledger `reservation_id` is nullable; when present, FK/trigger check Tenant and Workspace, but `fn_ledger_reservation_scope()` does not compare the ledger AI operation ID to the reservation AI operation ID. Thus DB does not guarantee every customer charge row is backed by the matching reservation. Existing integration test covers only matching positive path; negative cases are missing.
 - **RLS/FK:** FORCE RLS is generated for all app tables; ledger and reservations inherit Tenant+Workspace membership policy. Runtime role is non-superuser/NOBYPASSRLS; helper BYPASSRLS is NOLOGIN and SELECT-only for ledger analytics. Cross-Tenant RLS test covers controls/outbox, not ledger directly. Composite Tenant/Workspace FKs and active-member user trigger provide real scope checks for non-NULL references.
 - **Disposition:** append-only runtime DML PASS; global reservation ID uniqueness PASS; end-to-end TC operation → reservation → ledger binding NOT ENFORCED; strict reservation-backed customer charge NOT ENFORCED; ledger-specific cross-Tenant negative test missing. Monetized AI remains BLOCKED. No runtime/API/schema changes. Detailed closure plan is in `W4_17_RUNTIME_API_BLOCKS_11_14.md`.
+
+
+### CORE implementation — TC-W4-002 AI operation identity bridge (2026-12-25)
+
+- Added disposable-only additive extension `infra/txcore/w4/TC-W4-002-ai-usage-operation-integrity.sql`; immutable TC-0101..0108 and v1.5.1 reference DDL remain unchanged.
+- Reservation and ledger now carry nullable TC operation IDs for backward-compatible historical rows. New charge rows must be reservation-backed and match Tenant, Workspace, AI operation ID and TC operation ID through composite FKs/checks.
+- Linked reservation identity is immutable and requires the TC operation to be executing/committed. One reservation and one charge per TC operation are enforced by unique indexes.
+- Added PG16/PG17 integration cases for missing/mismatched IDs, duplicate reservation/charge, cross-Tenant reservation scope, reservation identity mutation, registered-operation rejection and direct ledger RLS.
+- Unreserved corrections/releases remain compatible; provider diagnostic probes are telemetry, not customer charge rows.
+- **Validation pending:** W-4 PG16/PG17 workflow must pass both jobs. CHECK constraints remain NOT VALID for legacy preservation; FKs are validated. Extension is applied only in disposable CI, not shared/staging/production.
+- No runtime/API/UI contract, provider path, tariff or live debit was changed.
