@@ -389,3 +389,21 @@ The following GitHub Actions workflows completed successfully for this exact PR 
 - UI audit [51752059053](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51752059053) — SKIPPED by the configured `saas/**` path filter; this is not UI acceptance evidence.
 
 This CI refresh includes the Commercial legal-acceptance authorization correction and its regression tests, as well as the earlier Commercial, AI assistant-version, Onboarding and Support read-boundary changes. It supersedes earlier statements in this document that CI was still pending for those commits. It does not certify full W-4 production readiness, authorize shared-environment DDL, or approve merge/deployment. PR #127 remains Draft/open/unmerged; `main` is unchanged.
+
+
+## CORE security correction — Commercial terms acceptance (2026-12-25)
+
+The schema has a unique constraint on `(tenant_id, terms_version_id)`, but the previous `accept_commercial_terms` action allowed any Tenant member to attempt acceptance and returned the existing acceptance row after a uniqueness conflict without checking the signer.
+
+Correction on this branch:
+- Only Tenant Admin may accept Tenant commercial terms; members receive 403 before terms lookup or database access.
+- New insert returns only `id`, `accepted_at` and `accepted_sha256`; signer identity is never returned.
+- Same-admin retries are idempotent (200).
+- If another Tenant Admin already accepted the same version, the route returns 409 without disclosing the existing acceptance ID, timestamp or signer.
+- No schema or response-key change.
+
+Regression coverage adds four cases to `web/tests/saas-product-blocks-commercial-route.test.ts`: member denial before DB access, safe insert projection, cross-admin conflict without disclosure, and same-admin replay.
+
+[ДЛЯ РОЛИ UI]: изменён контракт POST /api/saas/product-blocks/commercial action accept_commercial_terms: подтверждать коммерческие условия может только Tenant Admin; обычный участник получает 403; повторное подтверждение тем же администратором идемпотентно, а запись другого администратора не раскрывается; после слияния в main потребуется адаптация.
+
+CI для code/test commits ожидает завершения на новом HEAD; успешное прохождение пока не заявляется.
