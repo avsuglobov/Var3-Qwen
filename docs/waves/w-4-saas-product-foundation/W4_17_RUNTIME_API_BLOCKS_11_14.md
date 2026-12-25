@@ -69,7 +69,7 @@ Read projection:
 - Existing mutation authorization remains unchanged (owner or Tenant Admin). This read rule does not grant version mutation or publication authority.
 - No `tenant_billing` inference, schema change, provider behavior or UI source change is included.
 
-This narrows only the disclosure of internal assistant configuration. The repository tree at the audited branch contains no SaaS-specific UI client for this GET endpoint; legacy agent screens use separate endpoints. A dedicated route regression test must verify Tenant Admin full projection and member owner-only projection before this contract is treated as implemented.
+This narrows only the disclosure of internal assistant configuration. The repository tree at the audited branch contains no SaaS-specific UI client for this GET endpoint; legacy agent screens use separate endpoints. Regression coverage is implemented in `web/tests/saas-product-blocks-ai-route.test.ts`, verifying the member owner-only query predicate and the Tenant Admin full projection. The route/test implementation is included in the CI-verified branch head recorded in `W4_IMPLEMENTATION_STATUS.md`.
 
 
 ### Onboarding/import GET authorization boundary (2026-12-25)
