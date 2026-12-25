@@ -39,6 +39,7 @@ const ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,159}$/;
 const CODE = /^[a-z][a-z0-9_.-]{1,119}$/;
 const IMPORT_TARGET = /^[a-z][A-Za-z0-9_.-]{1,119}$/;
 const TASKS: readonly AssistantTask[] = ["dialogue", "writing", "crm_analysis", "document_processing", "crm_enrichment", "company_analytics", "workflow_automation"];
+const ENFORCED_ASSISTANT_LIMITS = new Set(["maxInputChars", "maxImages", "maxAttachments"]);
 
 export interface AssistantTaskRule {
   task: AssistantTask;
@@ -86,8 +87,7 @@ export function validateAssistantDefinition(value: unknown): string[] {
       }
       if (rule.provider !== undefined && (typeof rule.provider !== "string" || !rule.provider.trim() || rule.provider.length > 80)) errors.push("assistant_task_provider_invalid");
       if (rule.model !== undefined && (typeof rule.model !== "string" || !rule.model.trim() || rule.model.length > 160)) errors.push("assistant_task_model_invalid");
-      if (rule.quality !== undefined && !["economy", "balanced", "quality"].includes(String(rule.quality))) errors.push("assistant_task_quality_invalid");
-      if (rule.maxCostMinor !== undefined && (!Number.isSafeInteger(rule.maxCostMinor) || Number(rule.maxCostMinor) < 0)) errors.push("assistant_cost_limit_invalid");
+      if (rule.quality !== undefined || rule.maxCostMinor !== undefined) errors.push("assistant_task_rule_field_not_enforced");
     }
   }
   if (!Array.isArray(definition.knowledgeSourceIds) || new Set(definition.knowledgeSourceIds).size !== definition.knowledgeSourceIds.length || definition.knowledgeSourceIds.some((id) => typeof id !== "string" || !ID.test(id))) errors.push("knowledge_source_reference_invalid");
@@ -96,7 +96,7 @@ export function validateAssistantDefinition(value: unknown): string[] {
     errors.push("assistant_limit_invalid");
   } else {
     for (const [key, limit] of Object.entries(definition.assistantLimits)) {
-      if (!CODE.test(key) || !Number.isSafeInteger(limit) || limit < 0) errors.push("assistant_limit_invalid");
+      if (!ENFORCED_ASSISTANT_LIMITS.has(key) || !Number.isSafeInteger(limit) || limit < 0) errors.push("assistant_limit_invalid");
     }
   }
   return errors;
