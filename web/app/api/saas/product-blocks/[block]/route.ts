@@ -807,14 +807,22 @@ async function postBlock(block: string, input: Record<string, unknown>): Promise
     return Response.json(saved,{status:201});
   }
   if (block === "commercial" && input.action === "accept_legal_document") {
+    if(c.tenantRole!=="tenant_admin") throw new ApiError("forbidden","Only Tenant administrators may accept Tenant legal documents");
     const documentId=uuid(input.documentVersionId,"documentVersionId"), digest=str(input.acceptedSha256,"acceptedSha256",64).toLowerCase();
     if(!/^[a-f0-9]{64}$/.test(digest)) throw new ApiError("validation","Invalid SHA-256 digest");
     const found=await d.query("SELECT id,content_sha256,effective_at,published_at FROM saas_legal_document_versions WHERE id=$1",[documentId]), doc=found.rows[0];
     if(!doc||!doc.published_at||new Date(String(doc.effective_at)).getTime()>Date.now()||String(doc.content_sha256)!==digest) throw new ApiError("validation","Document is not current/published or digest does not match");
     const id=randomUUID();
-    await d.query("INSERT INTO saas_tenant_legal_acceptances(id,tenant_id,document_version_id,accepted_by,accepted_sha256,accepted_at) VALUES($1,$2,$3,$4,$5,now()) ON CONFLICT(tenant_id,document_version_id) DO NOTHING",[id,c.tenantId,documentId,c.userId,digest]);
-    const saved=await d.query("SELECT id,accepted_at,accepted_sha256 FROM saas_tenant_legal_acceptances WHERE tenant_id=$1 AND document_version_id=$2",[c.tenantId,documentId]);
-    return Response.json(saved.rows[0],{status:201});
+    const inserted=await d.query("INSERT INTO saas_tenant_legal_acceptances(id,tenant_id,document_version_id,accepted_by,accepted_sha256,accepted_at) VALUES($1,$2,$3,$4,$5,now()) ON CONFLICT(tenant_id,document_version_id) DO NOTHING RETURNING id,accepted_by,accepted_at,accepted_sha256",[id,c.tenantId,documentId,c.userId,digest]);
+    if(inserted.rows[0]) {
+      const {accepted_by: _acceptedBy,...accepted}=inserted.rows[0];
+      return Response.json(accepted,{status:201});
+    }
+    const existing=await d.query("SELECT id,accepted_by,accepted_at,accepted_sha256 FROM saas_tenant_legal_acceptances WHERE tenant_id=$1 AND document_version_id=$2",[c.tenantId,documentId]);
+    if(!existing.rows[0]) throw new ApiError("conflict","Legal acceptance could not be confirmed; retry the request");
+    if(String(existing.rows[0].accepted_by)!==c.userId) throw new ApiError("conflict","This Tenant document has already been accepted by another administrator");
+    const {accepted_by: _acceptedBy,...accepted}=existing.rows[0];
+    return Response.json(accepted,{status:200});
   }
   throw new ApiError("not_found","Unknown product block action");
 }
