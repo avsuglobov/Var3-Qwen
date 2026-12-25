@@ -329,3 +329,46 @@ The Transaction Core AI usage implementation reference (v1.0.1) already lists Ma
 **Monetized SaaS AI remains BLOCKED.** Before implementation: owner-select one canonical accounting authority; resolve TC ledger immutability/FK acceptance and globally unique operation identity; provide a durable versioned entitlement projection; bind reservation to period and actor/workspace identity; define positive pre-call token reservation, unknown estimate and diagnostic policies; define per-attempt provider outcome/reconciliation; integrate every production provider path (gateway, Mail, Telegram, STT and admin diagnostic classification); and prove the lifecycle with disposable PG16/PG17 tests. No third ledger and no cross-database dual-write.
 
 No UI contract changed in this checkpoint. No production/staging DDL, credentials, runtime enablement, customer billing or provider cutover was performed.
+
+
+## CORE integrity audit checkpoint — TC AI ledger immutability, operation identity, RLS and FK (2026-12-25)
+
+**Reviewed branch head before this documentation update:** `81c3fdcfb853011a1980b7e1d74bfcd7e63c1c12`. Sources: immutable TC-0105/TC-0108 migration slices, TC-0103 operations schema, Transaction Manager, TC-W4-001 additive disposable-only policy, W-4 PG16/PG17 workflow and `txcore-postgres.integration.test.ts`. Static source/schema/test review; no runtime, API, schema or deployment changes.
+
+### 1. Ledger immutability — strong for normal DML, not absolute against DB administration
+
+- TC-0108 revokes `UPDATE, DELETE` on `app.ai_usage_ledger` from `aiws_app`; INSERT/SELECT remain granted subject to RLS. The append-only trigger `ai_usage_ledger_append_only` invokes `app.fn_reject_mutation()` BEFORE UPDATE OR DELETE and raises SQLSTATE P0001. The trigger is not merely a grant-level restriction.
+- The integration test proves both layers: `app_login` (non-superuser, NOBYPASSRLS, member of `aiws_app`) receives 42501 for UPDATE/DELETE; the privileged disposable test connection receives P0001 from the trigger. It also proves reservation DELETE is blocked by FK RESTRICT and user deletion's SET NULL action is blocked by the ledger trigger.
+- The test also checks Workspace/Tenant parent deletes are rejected (23503) in the seeded dependency graph. This is not solely proof of ledger FK behavior: the test comments identify the durable `operations_ws_fk` and operations Tenant FK as restrictive parent references. The reservation FK itself is explicitly tested with RESTRICT.
+- **Boundary:** this is application-level append-only integrity under normal SQL DML, including ordinary table-owner DML while the trigger is enabled. It is not tamper-proof against a PostgreSQL superuser/DB administrator or controlled migration principal that can alter/drop triggers, alter schema or change replication settings. The trust boundary must remain explicit; privileged DDL is an audited operational capability, not a runtime guarantee.
+
+### 2. Global AI operation identity — partial, not end-to-end
+
+- `app.operations.operation_id` is a globally unique UUID primary key. TX-1 idempotency is separately unique by `(tenant_id, command_namespace, idempotency_key)` for Tenant operations and by `(command_namespace, idempotency_key)` for system operations. `executeCommand()` returns the TC operation UUID to the command body.
+- `app.usage_reservations.ai_operation_id` is `text NOT NULL UNIQUE`, so reservation AI operation IDs are globally unique across Tenants. This is a genuine DB guarantee.
+- However, reservation `ai_operation_id` has no FK to `app.operations.operation_id`; it is a separate identifier namespace. The TX Manager does not itself create or enforce a reservation row. No schema constraint proves that a reservation's AI operation ID is the TC command's `operation_id`.
+- `app.ai_usage_ledger.ai_operation_id` is not globally unique and has no FK to `app.operations` or to `usage_reservations.ai_operation_id`. Its unique key is only `(ai_operation_id, direction, source_operation_id)`, allowing multiple entries for one AI operation when source_operation_id differs (for example correction/history use cases). This is not the same as a global one-charge-per-operation invariant.
+
+### 3. P1 — Ledger entry is not required to match its reservation
+
+- `ai_usage_ledger.reservation_id` is nullable. The composite FK `(tenant_id, reservation_id) → usage_reservations(tenant_id,id) ON DELETE RESTRICT` enforces same-Tenant ownership only when a reservation ID is supplied; SQL MATCH SIMPLE permits NULL reservation_id.
+- Trigger `fn_ledger_reservation_scope()` checks that the referenced reservation exists for the same Tenant and that Workspace IDs match. It does **not** compare `NEW.ai_operation_id` with the reservation's `ai_operation_id`. Therefore a ledger row can reference Reservation A but carry AI operation ID B; the schema also permits a ledger row with no reservation at all.
+- The existing integration test seeds only the valid matching case. It does not test NULL reservation insertion, mismatched operation IDs, duplicate reservation AI operation IDs across Tenants, or direct cross-Tenant visibility specifically on `ai_usage_ledger`.
+- This is a **P1 design/integrity blocker before customer AI accounting is wired**, not evidence that a currently exposed customer endpoint can exploit it. OAD-03 requires usage to be calculated from ledger plus reservations; the implementation must define whether legacy backfill/system observations may be unreserved, and enforce a distinct strict path for customer charge rows. The immutable TC-0105 reference slice must not be edited ad hoc; any fix requires an approved additive extension or a separately versioned reference decision, plus negative PG16/PG17 tests.
+
+### 4. RLS and FK guarantees
+
+- TC-0108 enables and FORCEs RLS on every base table in schema `app`. The generated `aiws_app` policy covers tables with both `tenant_id` and `workspace_id`, including reservations and ledger: it checks durable Tenant membership and either authorized Tenant-scope manager access or matching Workspace plus durable Workspace membership. Missing/expired TAC context resolves to no rows. The additive TC-W4-001 policy separately narrows Tenant/Workspace control fence rows and denies actual UPDATE via `WITH CHECK(false)`.
+- The W-4 integration suite confirms the runtime session is `app_login`, not superuser, with `rolbypassrls=false`; it verifies forced RLS on `app.operations`, TAC-derived context, and cross-Tenant denial for control rows and transactional outbox. The dynamic policy generation includes ledger, but a direct cross-Tenant ledger SELECT/INSERT negative test is not present in the inspected suite.
+- `aiws_rls_helper` is the only BYPASSRLS helper role; it is NOLOGIN, has no ordinary members under the security allowlist, and receives SELECT on the ledger for the aggregate analytics function. Runtime `aiws_app` has no direct access to TAC secrets and no BYPASSRLS. `aiws_migrator` is NOLOGIN/NOBYPASSRLS but has an explicit full migration policy under FORCE RLS; it is a privileged controlled migration boundary, not a runtime principal.
+- Composite FKs provide real ownership checks: reservation `(workspace_id,tenant_id)` to Workspace; ledger `(workspace_id,tenant_id)` to Workspace; ledger `(tenant_id,reservation_id)` to reservation; user attribution is separately checked by a trigger requiring active membership in the same Tenant. These prevent cross-Tenant parent references when non-NULL. Nullable `reservation_id` and the missing operation-ID equality check remain the gaps above.
+
+### 5. Required closure before canonical AI accounting
+
+1. Decide and encode the identity bridge: TC `operations.operation_id` ↔ reservation AI operation ID ↔ ledger AI operation ID. Prefer one canonical operation UUID or an explicit immutable FK/reference; do not rely on application convention.
+2. For customer charge rows, require a reservation and enforce same Tenant, Workspace, and AI operation identity. If legacy backfill or system diagnostics must be unreserved, define an explicit separate operation category/policy rather than weakening the customer-charge invariant.
+3. Define ledger uniqueness/idempotency for charge rows separately from corrections and releases; retain append-only correction entries and source-operation replay semantics.
+4. Add PG16/PG17 negative integration cases: NULL reservation on customer charge; mismatched AI operation ID despite matching Tenant/Workspace; cross-Tenant reservation FK; duplicate global reservation ID; duplicate ledger charge replay; direct cross-Tenant ledger read/insert; parent delete/cascade and user SET NULL attempts.
+5. Keep RLS/append-only/role catalog drift checks in the security workflow; explicitly document DBA/migrator trust boundary and audited break-glass DDL.
+
+**Disposition:** normal runtime ledger immutability — PASS for tested UPDATE/DELETE paths; Tenant/Workspace RLS foundation — PASS for tested surfaces, ledger-specific negative coverage incomplete; global unique reservation AI ID — PASS locally; end-to-end TC operation ↔ reservation ↔ ledger identity — FAIL / NOT ENFORCED; strict reservation-backed charge integrity — FAIL / NOT ENFORCED. Monetized AI remains BLOCKED. No UI contract changed; no schema, runtime, tariff, provider, staging or production changes made.
