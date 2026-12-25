@@ -136,11 +136,17 @@ export async function reserveAiUsage(input: ReserveAiUsageInput): Promise<{ rese
       if (!r.rows.length) throw new Error("Active Tenant required");
     });
     const prior = await client.query(
-      "SELECT id, user_id, category, estimated_credits, status, expires_at FROM saas_ai_usage_reservations WHERE tenant_id = $1 AND operation_id = $2 FOR UPDATE",
+      "SELECT id, user_id, category, period_key, estimated_credits, status, expires_at FROM saas_ai_usage_reservations WHERE tenant_id = $1 AND operation_id = $2 FOR UPDATE",
       [tenantId, operationId]
     );
     if (prior.rows.length) {
       const row = prior.rows[0];
+      if (row.period_key == null) {
+        throw new Error("AI reservation period is missing; reconciliation is required");
+      }
+      if (row.period_key !== periodKey) {
+        throw new Error("AI reservation idempotency conflict: period changed");
+      }
       if (row.user_id !== userId || row.category !== category ||
           (row.estimated_credits == null ? null : dbInteger(row.estimated_credits, "estimate")) !== estimate) {
         throw new Error("AI reservation idempotency conflict");
@@ -224,9 +230,9 @@ export async function reserveAiUsage(input: ReserveAiUsageInput): Promise<{ rese
     const reservationId = randomUUID();
     await client.query(
       `INSERT INTO saas_ai_usage_reservations
-       (id, tenant_id, user_id, category, operation_id, estimated_credits, status, expires_at)
-       VALUES ($1, $2, $3, $4, $5, $6, 'reserved', now() + ($7 * interval '1 second'))`,
-      [reservationId, tenantId, userId, category, operationId, estimate, input.reservationTtlSeconds]
+       (id, tenant_id, user_id, category, operation_id, period_key, estimated_credits, status, expires_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, 'reserved', now() + ($8 * interval '1 second'))`,
+      [reservationId, tenantId, userId, category, operationId, periodKey, estimate, input.reservationTtlSeconds]
     );
     return { reservationId, reservedCredits: estimate };
   });
