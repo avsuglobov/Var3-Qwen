@@ -21,10 +21,11 @@ No Tenant ID, Workspace ID, actor ID, role, plan, subscription, or approval flag
 
 The PostgreSQL service must, in one transaction:
 1. Lock and resolve the actor's active Tenant Admin membership and active Tenant row.
-2. Reject a pending, suspended, closed, missing, or ambiguous Tenant.
-3. If the Tenant already has its first approved Workspace, return that existing Workspace for safe retry recovery; do not create a second Workspace.
-4. Otherwise create a server-generated Workspace, its initial Workspace Admin membership, approved Tenant mapping, and audit event atomically.
-5. Never read or map the compatibility `default` Workspace.
+2. Require the membership scope generation epoch to equal the current Tenant generation epoch.
+3. Reject a pending, suspended, closed, missing, or ambiguous Tenant.
+4. If the Tenant already has its first approved Workspace, return that existing Workspace for safe retry recovery; do not create a second Workspace.
+5. Otherwise create a server-generated Workspace, its initial Workspace Admin membership, approved Tenant mapping, and audit event atomically.
+6. Never read or map the compatibility `default` Workspace.
 
 The route then persists the newly created/recovered Workspace ID into the caller's existing session using the global auth store outside Workspace ALS context. The switch is not trusted as authorization: subsequent Tenant API guards independently re-resolve active Tenant, membership, mapping, and role from PostgreSQL.
 
