@@ -136,6 +136,7 @@ async function getBlock(block: string, searchParams?: URLSearchParams): Promise<
       });
       return Response.json({job,summary,snapshotReconciliation,rows:rows.rows,nextAfterRow:rows.rows.length===requestedLimit?Number(rows.rows[rows.rows.length-1]?.row_number):null});
     }
+    if (c.tenantRole !== "tenant_admin") return Response.json({runs:[],importJobs:[]});
     const [r,i] = await Promise.all([
       d.query("SELECT id,status,template_id,template_version,configuration,failure_code,started_at,completed_at,created_at FROM saas_onboarding_runs WHERE tenant_id=$1 ORDER BY created_at DESC LIMIT 100",[c.tenantId]),
       d.query("SELECT id,onboarding_run_id,source_format,target_workspace_id,status,row_count,accepted_count,rejected_count,mapping,validation_report,source_digest,created_at FROM saas_import_jobs WHERE tenant_id=$1 ORDER BY created_at DESC LIMIT 100",[c.tenantId])
