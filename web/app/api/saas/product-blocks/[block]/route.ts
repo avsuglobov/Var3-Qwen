@@ -472,6 +472,9 @@ async function executeImport(input: Record<string, unknown>, c: ReturnType<typeo
     try {
       const unlocked=await lock.query("SELECT pg_advisory_unlock(hashtextextended($1, 0)) AS unlocked",[lockKey]);
       if(unlocked.rows[0]?.unlocked!==true) {
+        // A false unlock result is not proof that the pooled session is safe to reuse.
+        // Discard it so PostgreSQL releases any session-level lock on disconnect.
+        releaseError=new Error("advisory lock ownership could not be confirmed during release");
         console.warn("[saas-import] advisory lock was not held at release time");
       }
     } catch(error) {
