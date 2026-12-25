@@ -9,7 +9,7 @@ import { runWithWorkspace, workspaceContext } from "@/lib/server/workspaces/cont
 import { provisionTenantWorkspace } from "@/lib/server/tenant-control-plane";
 import { leadSchema } from "@/lib/schemas";
 import { attachmentTextOf } from "@/lib/server/ai/doc-text";
-import { canReadKnowledgeSource, canTransitionImport, canTransitionOnboarding, canTransitionPayment, canTransitionRefund, canTransitionTicket, escalationRecipients, validateAssistantDefinition, validateImportPlan, validateRefundRequest, validateSlaPolicy, resolveImportRowRecovery, summarizeImportRowOutcomes, reconcileImportSnapshot } from "@/lib/server/saas/product-blocks-contract";
+import { canReadKnowledgeSource, commercialReadProjection, canTransitionImport, canTransitionOnboarding, canTransitionPayment, canTransitionRefund, canTransitionTicket, escalationRecipients, validateAssistantDefinition, validateImportPlan, validateRefundRequest, validateSlaPolicy, resolveImportRowRecovery, summarizeImportRowOutcomes, reconcileImportSnapshot } from "@/lib/server/saas/product-blocks-contract";
 
 export const runtime = "nodejs";
 type Q = { rows: Record<string, unknown>[]; rowCount: number | null };
@@ -138,15 +138,19 @@ async function getBlock(block: string, searchParams?: URLSearchParams): Promise<
     return Response.json({runs:r.rows,importJobs:i.rows});
   }
   if (block === "commercial") {
+    const projection = commercialReadProjection(c.tenantRole);
+    const empty: Q = { rows: [], rowCount: 0 };
     const [docs,accepts,terms,payments,retries,refunds,cancellations,invoices] = await Promise.all([
       d.query("SELECT id,kind,version,content_sha256,effective_at,published_at FROM saas_legal_document_versions WHERE published_at IS NOT NULL AND effective_at<=now() ORDER BY kind,version DESC"),
-      d.query("SELECT id,document_version_id,accepted_sha256,accepted_at FROM saas_tenant_legal_acceptances WHERE tenant_id=$1 ORDER BY accepted_at DESC",[c.tenantId]),
+      projection.acceptanceActorOnly
+        ? d.query("SELECT id,document_version_id,accepted_sha256,accepted_at FROM saas_tenant_legal_acceptances WHERE tenant_id=$1 AND accepted_by=$2 ORDER BY accepted_at DESC",[c.tenantId,c.userId])
+        : d.query("SELECT id,document_version_id,accepted_sha256,accepted_at FROM saas_tenant_legal_acceptances WHERE tenant_id=$1 ORDER BY accepted_at DESC",[c.tenantId]),
       d.query("SELECT id,version,terms_sha256,effective_at,published_at FROM saas_commercial_terms_versions WHERE published_at IS NOT NULL AND effective_at<=now() ORDER BY version DESC"),
-      d.query("SELECT id,subscription_id,provider,idempotency_key,status,amount_minor,currency,failure_code,attempted_at FROM saas_payment_attempts WHERE tenant_id=$1 ORDER BY attempted_at DESC LIMIT 200",[c.tenantId]),
-      d.query("SELECT subscription_id,status,retry_count,next_retry_at,grace_period_ends_at,restricted_at,updated_at FROM saas_payment_retry_state WHERE tenant_id=$1 ORDER BY updated_at DESC LIMIT 200",[c.tenantId]),
-      d.query("SELECT id,payment_attempt_id,customer_type,contract_ref,amount_minor,currency,reason,status,decided_by,decided_at,created_at FROM saas_refund_requests WHERE tenant_id=$1 ORDER BY created_at DESC LIMIT 200",[c.tenantId]),
-      d.query("SELECT id,subscription_id,requested_at,effective_at,access_until,export_window_ends_at,status FROM saas_subscription_cancellations WHERE tenant_id=$1 ORDER BY requested_at DESC LIMIT 200",[c.tenantId]),
-      d.query("SELECT id,invoice_number,customer_type,customer_reference,amount_minor,currency,purpose,status,issued_at,paid_at,created_at FROM saas_commercial_invoices WHERE tenant_id=$1 ORDER BY created_at DESC LIMIT 200",[c.tenantId])
+      projection.includeFinancialRecords ? d.query("SELECT id,subscription_id,provider,idempotency_key,status,amount_minor,currency,failure_code,attempted_at FROM saas_payment_attempts WHERE tenant_id=$1 ORDER BY attempted_at DESC LIMIT 200",[c.tenantId]) : Promise.resolve(empty),
+      projection.includeFinancialRecords ? d.query("SELECT subscription_id,status,retry_count,next_retry_at,grace_period_ends_at,restricted_at,updated_at FROM saas_payment_retry_state WHERE tenant_id=$1 ORDER BY updated_at DESC LIMIT 200",[c.tenantId]) : Promise.resolve(empty),
+      projection.includeFinancialRecords ? d.query("SELECT id,payment_attempt_id,customer_type,contract_ref,amount_minor,currency,reason,status,decided_by,decided_at,created_at FROM saas_refund_requests WHERE tenant_id=$1 ORDER BY created_at DESC LIMIT 200",[c.tenantId]) : Promise.resolve(empty),
+      projection.includeFinancialRecords ? d.query("SELECT id,subscription_id,requested_at,effective_at,access_until,export_window_ends_at,status FROM saas_subscription_cancellations WHERE tenant_id=$1 ORDER BY requested_at DESC LIMIT 200",[c.tenantId]) : Promise.resolve(empty),
+      projection.includeFinancialRecords ? d.query("SELECT id,invoice_number,customer_type,customer_reference,amount_minor,currency,purpose,status,issued_at,paid_at,created_at FROM saas_commercial_invoices WHERE tenant_id=$1 ORDER BY created_at DESC LIMIT 200",[c.tenantId]) : Promise.resolve(empty)
     ]);
     return Response.json({legalDocuments:docs.rows,acceptances:accepts.rows,commercialTerms:terms.rows,paymentAttempts:payments.rows,paymentRetryStates:retries.rows,refundRequests:refunds.rows,cancellations:cancellations.rows,invoices:invoices.rows});
   }
