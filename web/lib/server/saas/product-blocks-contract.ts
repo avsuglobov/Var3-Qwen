@@ -14,6 +14,19 @@ export type CommercialDocumentKind = "offer" | "contract" | "data_processing" | 
 export type PaymentLifecycleStatus = "pending" | "retry_scheduled" | "grace_period" | "restricted" | "paid" | "cancelled";
 export type RefundStatus = "requested" | "approved" | "rejected" | "processing" | "completed" | "failed";
 
+export interface CommercialReadProjection {
+  includeFinancialRecords: boolean;
+  acceptanceActorOnly: boolean;
+}
+
+/** Financial lifecycle records are Tenant Admin-only; members see only their own legal acceptance. */
+export function commercialReadProjection(role: "tenant_admin" | "member"): CommercialReadProjection {
+  return role === "tenant_admin"
+    ? { includeFinancialRecords: true, acceptanceActorOnly: false }
+    : { includeFinancialRecords: false, acceptanceActorOnly: true };
+}
+
+
 const ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,159}$/;
 const CODE = /^[a-z][a-z0-9_.-]{1,119}$/;
 const IMPORT_TARGET = /^[a-z][A-Za-z0-9_.-]{1,119}$/;
