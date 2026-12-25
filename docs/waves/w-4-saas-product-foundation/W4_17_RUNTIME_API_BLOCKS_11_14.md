@@ -372,3 +372,34 @@ No UI contract changed in this checkpoint. No production/staging DDL, credential
 5. Keep RLS/append-only/role catalog drift checks in the security workflow; explicitly document DBA/migrator trust boundary and audited break-glass DDL.
 
 **Disposition:** normal runtime ledger immutability — PASS for tested UPDATE/DELETE paths; Tenant/Workspace RLS foundation — PASS for tested surfaces, ledger-specific negative coverage incomplete; global unique reservation AI ID — PASS locally; end-to-end TC operation ↔ reservation ↔ ledger identity — FAIL / NOT ENFORCED; strict reservation-backed charge integrity — FAIL / NOT ENFORCED. Monetized AI remains BLOCKED. No UI contract changed; no schema, runtime, tariff, provider, staging or production changes made.
+
+
+## CORE implementation checkpoint — TC-W4-002 AI operation identity bridge (2026-12-25)
+
+**Implementation branch:** `saas/w4-product-foundation`. This is an additive W-4 extension; immutable TC-0101..TC-0108 and the Transactional Core v1.5.1 reference slice are unchanged.
+
+### Database extension
+
+- Added `infra/txcore/w4/TC-W4-002-ai-usage-operation-integrity.sql`; it is not added to the strict W-1 `migrate.py` registry. The W-4 PG16/PG17 workflow applies it only to its disposable localhost PostgreSQL cluster. No shared, staging or production database was touched.
+- Added nullable `tc_operation_id` bridge columns to `app.usage_reservations` and `app.ai_usage_ledger`. Historical rows retain NULL; no historical balances or ledger entries are rewritten.
+- Added a composite FK from reservation (Tenant, Workspace, TC operation) to `app.operations`; linked reservations are accepted only while the operation is `executing` or `committed`. Once linked, `tc_operation_id` and `ai_operation_id` are immutable.
+- Added the ledger-to-reservation composite FK over (Tenant, reservation, AI operation, TC operation). This makes the IDs agree at the database layer, not merely by application convention.
+- Every new `direction='charge'` row must include both reservation and TC operation identity. A partial unique index permits one charge per TC operation. Legacy rows remain untouched because the check is NOT VALID; PostgreSQL still enforces it for new writes.
+- Unreserved `correction`/`release` records remain permitted where the v1.5.1 contract allows them. Provider diagnostics remain raw telemetry, not customer charge rows.
+
+### Integration coverage added
+
+- Reservation against a still-`registered` operation is rejected.
+- Linked reservation AI/TC identity mutation is rejected.
+- Missing reservation, missing TC operation, mismatched AI operation and mismatched TC operation are rejected.
+- Cross-Tenant reservation references are rejected by the existing reservation-scope guard; the new composite FK also independently binds Tenant/reservation/AI/TC identity.
+- Duplicate TC-operation reservation, duplicate global reservation AI ID and duplicate charge replay are rejected.
+- Unreserved correction entries remain accepted.
+- Direct cross-Tenant ledger SELECT returns no rows under `app_login`; cross-Tenant INSERT is denied by RLS.
+- Existing append-only tests continue to exercise app-role DML denial and trigger-level rejection.
+
+### Validation and activation boundary
+
+The extension has been wired into `.github/workflows/w4-txcore-postgres.yml` after TC-W4-001. The PG16/PG17 acceptance run for the current branch revision is pending; do not treat the implementation as accepted until both matrix jobs pass. The CHECK constraints are intentionally NOT VALID pending a separately approved historical-data review. FK bridges are validated. No production migration, runtime enablement, AI provider cutover, tariff conversion or live debit was performed.
+
+No API response or UI contract changed in this checkpoint.
