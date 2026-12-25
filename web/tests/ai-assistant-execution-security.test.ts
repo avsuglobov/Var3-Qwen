@@ -250,6 +250,34 @@ describe("SaaS assistant execution authorization and limits", () => {
     expect(runGateway).not.toHaveBeenCalled();
   });
 
+
+  it("treats a source omitted by the Tenant-scoped source query as an authorization failure", async () => {
+    setup([assistant({ knowledge_source_ids: [sourceId] })]);
+    query.mockImplementation(async (sql: string) => {
+      if (sql.includes("FROM saas_assistants a INNER JOIN saas_assistant_versions")) return { rows: [assistant({ knowledge_source_ids: [sourceId] })] };
+      if (sql.includes("FROM saas_knowledge_sources")) return { rows: [] };
+      throw new Error("A source absent from the current Tenant must not reach document lookup");
+    });
+    await expect(aiReply(request())).rejects.toMatchObject({ code: "forbidden" });
+    expect(query.mock.calls[1]?.[1]).toEqual(["tenant-1", [sourceId]]);
+    expect(getBlob).not.toHaveBeenCalled();
+    expect(runGateway).not.toHaveBeenCalled();
+  });
+
+  it("loads verified source text only after all execution-time access checks pass", async () => {
+    setup([assistant({ knowledge_source_ids: [sourceId] })]);
+    await expect(aiReply(request())).resolves.toMatchObject({ text: "safe answer" });
+    expect(getBlob).toHaveBeenCalledWith("blob-1");
+    expect(runWithWorkspace).toHaveBeenCalledWith("workspace-1", expect.any(Function), expect.objectContaining({
+      userId: "user-1",
+      tenantId: "tenant-1",
+      tenantRole: "member"
+    }));
+    const messages = runGateway.mock.calls[0]?.[0] as Array<{ role: string; content: string }>;
+    expect(messages[0]?.content).toContain("verified indexed text");
+    expect(runGateway).toHaveBeenCalledTimes(1);
+  });
+
   it("passes only the selected Tenant task-rule provider/model into the shared gateway", async () => {
     setup([assistant({ task_rules: [{ task: "writing", provider: "tenant-provider-id", model: "tenant-model" }] })]);
     await expect(aiReply(request({ task: "writing" }))).resolves.toMatchObject({ text: "safe answer" });
