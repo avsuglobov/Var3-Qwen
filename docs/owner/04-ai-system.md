@@ -28,3 +28,12 @@ AI-контур принимает запросы от клиента, пров�
 
 ## Что измерять
 Запросы, токены/единицы потребления, стоимость провайдера, начисления клиенту, ошибки, задержки, отказы по лимиту и операции по каждому workspace.
+
+
+---
+
+## Entitlement source outbox and TC projection — 2026-12-25
+
+В W-4 branch добавлен disposable-only vertical slice для передачи commercial entitlement state в TC: source subscription transition + audit + immutable signed outbox; relay library с at-least-once delivery и TC commit до source acknowledgement; TC inbox/receipt, sequence checkpoint, Tenant-scoped projection, freshness watermark, quarantine и emergency deny-only path.
+
+Это контур синхронизации подписочного entitlement, а не реализация AI usage ledger и не подключение AI provider. Он не включает reserve/settle integration в AI Gateway и не активирует платежи. Код и тесты находятся только в `saas/w4-product-foundation`; текущая acceptance выполняется на disposable PostgreSQL 16/17 с synthetic UUID/key fixtures. См. [PR #127](https://github.com/avsuglobov/Var3-Qwen/pull/127) и [current CI #51802685673](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51802685673).

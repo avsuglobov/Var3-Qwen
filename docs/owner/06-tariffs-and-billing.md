@@ -394,3 +394,18 @@ AI-операция должна укладываться во все приме
 - В W-4 закладывается фундамент этих механизмов; полноценные редакторы, пользовательский runtime, песочница плагинов и публичный Marketplace реализуются отдельными последующими волнами.
 
 Монетизация Marketplace (разовая покупка/подписка/revenue share) не утверждена. Не публиковать коммерческие условия и не активировать неподтверждённые возможности только на основании архитектурной готовности.
+
+
+---
+
+## 2026-12-25 — disposable entitlement outbox/projection implementation
+
+В W-4 branch появилась исполняемая reference/acceptance реализация передачи subscription entitlement:
+- `001_commercial_outbox.sql`: атомарный source transition, audit, immutable signed outbox и delivery lease;
+- `002_tc_entitlement_projection.sql`: TC inbox/receipt, checkpoint, projection, FORCE RLS, quarantine, audit/outbox и emergency deny-only;
+- `relay.py`: relay library с at-least-once retry и durable TC receipt;
+- `test_entitlement_projection.py`: synthetic integration suite на двух отдельных disposable DB PostgreSQL 16/17.
+
+**Граница:** это не production migration/worker, не live billing и не AI usage reserve/settle integration. Синтетическая mapping fixture не заменяет утверждённую commercial Tenant → TC Tenant карту. Нет provider activation, route cutover, shared/staging/production DDL или real payment.
+
+Исторический run [#51797582920](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51797582920) на SHA `19a1ff0` завершился failure до запуска тестов: SQL syntax error near `OR` в `001_commercial_outbox.sql:307`, PG16 и PG17, 0 tests. После исправления SQL syntax текущий run [#51802685673](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51802685673) на HEAD `a4c9abb` снова завершился failure: 7/7 tests ERROR в обеих версиях из-за неоднозначного `aggregate_sequence` внутри `transition_subscription` (PL/pgSQL variable конфликтует с колонкой). Нужна квалификация поля и повторная PG16/PG17 acceptance.
