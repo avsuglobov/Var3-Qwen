@@ -42,6 +42,7 @@ export function Topbar() {
         // имя содержит видимый текст + шорткат подряд и без скобок (axe label-content-name-mismatch:
         // токены «лидам Ctrl K» должны идти в имени неразрывно, скобки axe вырезает)
         aria-label={`${ru.search.placeholder} ${shortcut} — открыть палитру команд`}
+        data-testid="command-palette-trigger"
         className="transition-ui flex h-[var(--control-touch-target)] min-w-0 max-w-[440px] sm:h-9 flex-1 items-center gap-2 rounded-sm border border-border bg-card px-3 text-left text-[length:var(--text-sm)] text-muted-foreground hover:border-border-strong"
       >
         <Search className="size-[var(--control-icon-size)] shrink-0" aria-hidden />
