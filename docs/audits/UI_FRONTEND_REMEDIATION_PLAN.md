@@ -258,3 +258,13 @@ The 12 snapshots are exactly six modal validation/menu states in both light and 
 - В Topbar trigger — нативный `button` с динамическим `aria-label`, содержащим локализованный текст поиска и suffix, плюс `kbd[data-key]`. Проверка по локализованной подстроке оказалась хрупкой.
 - Исправлено: trigger выбирается по структурному признаку `header button:has(kbd[data-key])`, затем отдельно проверяется, что фактическое accessible name содержит «палитру команд». Это сохраняет accessibility assertion и убирает зависимость поиска элемента от локализованного CSS substring.
 - Commit: `4ea436205179bb3864047111aabdc134ef741ffe`. Изменён только UI E2E тест; продуктовый компонент и backend/API/DB/CORE/W-4 не затронуты. Требуется новый Actions run для runtime подтверждения.
+
+
+### Run #51691141820 — исправление сессионной фикстуры a11y E2E (2026-12-25)
+
+- Tested branch: `UI-frontend`; tested HEAD: `416e7cf35363addaead390f37a038d31784cf977`.
+- Full build and audit phases P1a–P5 completed as workflow steps; axe reported zero violations on 18 routes × 2 themes, but this was a false-positive coverage condition: the standalone Playwright browser had no authenticated session and scanned the AuthGate login screen.
+- Confirmed root cause: `provisionA11yTenant()` bootstrapped an admin session and provisioned an active Workspace, but discarded the session cookie and did not transfer it to the independent Playwright browser context. `AuthGate` correctly withheld the application shell, so the Command Palette trigger did not exist.
+- Fix: the fixture now returns the bootstrap/session and workspace-switch cookies; the browser context installs them before navigation. The E2E suite explicitly fails early if `[data-testid="auth-gate"]` is present, preventing future scans of the login screen from being reported as application accessibility coverage. The Command Palette trigger now has a dedicated stable test ID, separate from its accessible-name assertion.
+- Scope: isolated E2E fixture, UI E2E selector, and a test-only identifier on the existing Topbar button. No auth behavior, backend/API, DB schema, security guard, CORE, or W-4 changes. No PR or merge; `main` remains untouched.
+- Runtime confirmation is pending a fresh full Actions run on the updated `UI-frontend` HEAD. The GitHub Actions run in this session cannot be dispatched by the connected integration.
