@@ -48,6 +48,12 @@ describe("SaaS AI block assistant-version read authorization", () => {
     const { response, body } = await getAs("member");
     expect(response.status).toBe(200);
     expect(body).toEqual({ assistants: [], knowledgeSources: [], assistantVersions: [] });
+    const assistantQuery = query.mock.calls.find(([sql]) => String(sql).startsWith("SELECT id,code,display_name"));
+    expect(assistantQuery?.[0]).toContain("status='active' OR owner_user_id=$3");
+    expect(assistantQuery?.[1]).toEqual(["tenant-1", false, "user-1"]);
+    const sourceQuery = query.mock.calls.find(([sql]) => String(sql).includes("FROM saas_knowledge_sources s"));
+    expect(sourceQuery?.[0]).toContain("s.status='active'");
+    expect(sourceQuery?.[1]).toEqual(["tenant-1", false, "user-1"]);
     const versionQuery = query.mock.calls.find(([sql]) => String(sql).includes("FROM saas_assistant_versions"));
     expect(versionQuery?.[0]).toContain("INNER JOIN saas_assistants");
     expect(versionQuery?.[0]).toContain("a.owner_user_id=$2");
@@ -57,6 +63,13 @@ describe("SaaS AI block assistant-version read authorization", () => {
   it("preserves the full Tenant-scoped assistant-version projection for Tenant Admin", async () => {
     const { response } = await getAs("tenant_admin");
     expect(response.status).toBe(200);
+    const assistantQuery = query.mock.calls.find(([sql]) => String(sql).startsWith("SELECT id,code,display_name"));
+    expect(assistantQuery?.[0]).toContain("WHERE tenant_id=$1");
+    expect(assistantQuery?.[0]).not.toContain("status='active'");
+    expect(assistantQuery?.[1]).toEqual(["tenant-1", true, "user-1"]);
+    const sourceQuery = query.mock.calls.find(([sql]) => String(sql).includes("FROM saas_knowledge_sources s"));
+    expect(sourceQuery?.[0]).toContain("$2::boolean OR");
+    expect(sourceQuery?.[1]).toEqual(["tenant-1", true, "user-1"]);
     const versionQuery = query.mock.calls.find(([sql]) => String(sql).includes("FROM saas_assistant_versions"));
     expect(versionQuery?.[0]).toContain("WHERE tenant_id=$1");
     expect(versionQuery?.[0]).not.toContain("owner_user_id");
