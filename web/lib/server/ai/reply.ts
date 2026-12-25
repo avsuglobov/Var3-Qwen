@@ -277,12 +277,15 @@ async function resolveSaasAssistantExecution(assistantId:string,task:AssistantTa
   const driver=getServerStore().driver as unknown as {
     name:string;
     query?:(sql:string,values?:unknown[])=>Promise<{rows:Record<string,unknown>[];rowCount?:number|null}>;
+    transaction?:(work:(client:{query:(sql:string,values?:unknown[])=>Promise<{rows:Record<string,unknown>[];rowCount?:number|null}>})=>Promise<unknown>)=>Promise<unknown>;
     whenReady?:()=>Promise<void>;
   };
-  if(driver.name!=="postgres"||typeof driver.query!=="function") return null;
+  if(driver.name!=="postgres"||typeof driver.transaction!=="function") throw new ApiError("unavailable","SaaS assistant execution requires transactional PostgreSQL access");
   await driver.whenReady?.();
-  const result=await driver.query(
-    "SELECT a.id,a.display_name,a.status,v.system_instruction,v.model_mode,v.manual_provider,v.manual_model,v.task_rules,v.knowledge_source_ids,v.crm_permissions,v.assistant_limits FROM saas_assistants a INNER JOIN saas_assistant_versions v ON v.tenant_id=a.tenant_id AND v.assistant_id=a.id AND v.version=a.current_version WHERE a.tenant_id=$1 AND a.id=$2",
+  return await driver.transaction(async client => {
+  const query=(sql:string,values?:unknown[])=>client.query(sql,values);
+  const result=await query(
+    "SELECT a.id,a.display_name,a.status,v.system_instruction,v.model_mode,v.manual_provider,v.manual_model,v.task_rules,v.knowledge_source_ids,v.crm_permissions,v.assistant_limits FROM saas_assistants a INNER JOIN saas_assistant_versions v ON v.tenant_id=a.tenant_id AND v.assistant_id=a.id AND v.version=a.current_version WHERE a.tenant_id=$1 AND a.id=$2 FOR SHARE OF a",
     [context.tenantId,assistantId]
   );
   const row=result.rows[0];
@@ -298,8 +301,8 @@ async function resolveSaasAssistantExecution(assistantId:string,task:AssistantTa
   }
   const knowledgeEntries:KnowledgeEntry[]=[];
   if(sourceIds.length) {
-    const sources=await driver.query(
-      "SELECT id,tenant_id,status,display_name,allowed_user_ids,allowed_assistant_ids FROM saas_knowledge_sources WHERE tenant_id=$1 AND id=ANY($2::uuid[])",
+    const sources=await query(
+      "SELECT id,tenant_id,status,display_name,allowed_user_ids,allowed_assistant_ids FROM saas_knowledge_sources WHERE tenant_id=$1 AND id=ANY($2::uuid[]) FOR SHARE",
       [context.tenantId,sourceIds]
     );
     if(sources.rows.length!==new Set(sourceIds).size) throw new ApiError("forbidden","Assistant references a knowledge source outside this Tenant");
@@ -310,7 +313,11 @@ async function resolveSaasAssistantExecution(assistantId:string,task:AssistantTa
         throw new ApiError("forbidden","Current user is not allowed to use an assistant knowledge source");
       }
     }
-    const documents=await driver.query(
+    await query(
+      "SELECT tw.workspace_id FROM saas_tenant_workspaces tw INNER JOIN saas_knowledge_documents d ON d.tenant_id=tw.tenant_id AND d.workspace_id=tw.workspace_id WHERE d.tenant_id=$1 AND d.source_id=ANY($2::uuid[]) AND tw.mapping_state='approved' FOR SHARE OF tw",
+      [context.tenantId,sourceIds]
+    );
+    const documents=await query(
       "SELECT DISTINCT ON (d.source_id,d.document_key) d.source_id,d.document_key,d.content_sha256,d.storage_ref,d.workspace_id,d.version,s.display_name FROM saas_knowledge_documents d INNER JOIN saas_knowledge_sources s ON s.tenant_id=d.tenant_id AND s.id=d.source_id INNER JOIN saas_tenant_workspaces tw ON tw.tenant_id=d.tenant_id AND tw.workspace_id=d.workspace_id AND tw.mapping_state='approved' WHERE d.tenant_id=$1 AND d.source_id=ANY($2::uuid[]) AND d.status='indexed' AND d.workspace_id IS NOT NULL ORDER BY d.source_id,d.document_key,d.version DESC",
       [context.tenantId,sourceIds]
     );
@@ -347,6 +354,7 @@ async function resolveSaasAssistantExecution(assistantId:string,task:AssistantTa
   const preferredProviderId=row.model_mode==="manual"?String(row.manual_provider??""):rule?.provider;
   const preferredModel=row.model_mode==="manual"?String(row.manual_model??""):rule?.model;
   return {id:assistantId,name:String(row.display_name),instruction:String(row.system_instruction??""),task,preferredProviderId:preferredProviderId||undefined,preferredModel:preferredModel||undefined,assistantLimits,crmPermissions,knowledgeEntries:rankSourceEntries([],knowledgeEntries,message,SOURCE_ENTRIES_LIMIT)};
+  });
 }
 
 export function isSaasAssistantReference(assistantId: string): boolean {
