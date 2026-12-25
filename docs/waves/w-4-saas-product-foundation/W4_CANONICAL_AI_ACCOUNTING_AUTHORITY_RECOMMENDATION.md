@@ -1,0 +1,121 @@
+# W-4 — Canonical AI accounting authority: CORE recommendation
+
+**Date:** 2026-12-25  
+**Branch:** `saas/w4-product-foundation`  
+**Status:** CORE architecture recommendation — NOT an owner-approved decision  
+**Scope:** source-level comparison only; no runtime, schema, tariff, provider route, payment or shared-environment changes.
+
+## 1. Executive conclusion
+
+Do not dual-write the W-4 credit ledger and the Transaction Core (TC) usage ledger. They are separate accounting models, in separate runtime boundaries, with different units and identity rules.
+
+**CORE recommendation:** align the canonical customer AI-consumption record with the accepted OAD-03 / TC model: `app.usage_reservations` plus `app.ai_usage_ledger`, using token usage and the TC command/TAC boundary. Treat `saas_ai_credit_*` as a non-canonical W-4 implementation that remains preserved for historical/test evidence until an owner-approved migration and retention plan exists.
+
+This is a recommendation, not authorization to cut over. In particular, TC-0105 currently has schema-level immutability questions that must be resolved before its ledger can be accepted as the canonical append-only accounting record.
+
+Do not convert tokens to W-4 credits, issue plan-period credits, enable overage, or infer money from either ledger. OQ-03-1, OAD-08 and OAD-10 remain separate commercial gates.
+
+## 2. Verified implementation boundaries
+
+### 2.1 W-4 credit-lot runtime
+
+Source: `web/lib/server/saas/ai-credit-runtime.ts`; schema in `web/lib/server/storage/pg-migrations.ts` (W-4.12).
+
+- Uses `getServerStore().driver.transaction()` and the W-3 PostgreSQL store, not the dedicated TC pool.
+- Tables: `saas_ai_credit_lots`, `saas_ai_usage_reservations`, `saas_ai_credit_ledger`, `saas_ai_user_limits`.
+- Models integer credits, expiring/non-expiring lots, lot spend order, balance, reservations, user/category limits and an `in_flight_overage` ledger entry.
+- Reservation identity is unique by `(tenant_id, operation_id)`; the ledger has unique `(tenant_id, idempotency_key)`.
+- The credit ledger and credit lots have explicit database triggers preventing UPDATE/DELETE. Reservation rows have a state-transition guard.
+- `estimatedCredits: null` is accepted and reserves no credits. Settlement can record `in_flight_overage` when actual usage exceeds available lots. Neither behavior is an approved customer pricing/overage policy.
+- Issue, reserve and settle lock the Tenant row. Release updates the reservation directly and does not take that Tenant row lock; it is not a balance debit, but it is a separate writer path and should be included in any concurrency proof.
+- Internal functions accept tenant/user identifiers as arguments. A future route adapter must derive scope from verified server context; these functions are not themselves a public authorization boundary.
+- No inspected AI provider route currently calls reserve/settle.
+
+### 2.2 Transaction Core billing/AI schema
+
+Source: `infra/txcore/migrations/TC-0105-schema-D-billing-ai.sql`; runtime in `web/lib/server/tx/{tm,pool,context}.ts`.
+
+- Tables: `app.plans`, `app.plan_versions`, `app.subscriptions`, `app.usage_reservations`, `app.ai_usage_ledger`, invoice/payment tables.
+- Models token reservations (`tokens_reserved`) and token usage (`tokens_in`, `tokens_out`), plus model, operation type, period key, workspace and user attribution. It does not model W-4 credit lots or a credit wallet.
+- `app.usage_reservations.ai_operation_id` is globally unique, whereas W-4 reservation operation identity is tenant-scoped. A future adapter must use a globally unique operation identity or obtain an approved additive schema change; it must not assume the keys are interchangeable.
+- TC runtime uses a dedicated `AIWS_TXCORE_DATABASE_URL` pool and explicit `AIWS_TXCORE_RUNTIME_ENABLED=true` gate. It checks a non-superuser/non-BYPASSRLS login, `aiws_app` membership, no migrator membership, no TAC key read, and required RLS/fencing controls.
+- `executeCommand()` separates TX-1 registration from TX-2 execution, establishes fresh TAC assertions, checks Tenant/Workspace generation fences, claims the operation, and commits audit/outbox plus an immutable receipt with the command.
+- TC command idempotency is scoped by Tenant + namespace + key; the billing reservation's global `ai_operation_id` uniqueness is a separate constraint and must be designed explicitly.
+
+## 3. Material compatibility and safety findings
+
+### P1 — Units are not interchangeable
+
+W-4 credits are integer wallet units; TC schema stores tokens in/out. No approved token-to-credit conversion or versioned conversion table is established by these implementations. Copying amounts between them would create fabricated balances and break historical comparability.
+
+**Required:** keep token metering and any future credit wallet as distinct concepts unless an owner-approved, versioned conversion and rounding policy explicitly links them.
+
+### P1 — TC-0105 append-only claim needs database-level proof/fix
+
+TC-0105 comments describe `app.ai_usage_ledger` as append-only, but the inspected DDL includes:
+- `ledger_ws_fk` with `ON DELETE CASCADE` to workspaces;
+- the Tenant FK with `ON DELETE CASCADE`;
+- `user_id` FK with `ON DELETE SET NULL`.
+
+These referential actions can delete or mutate ledger rows when parent records are deleted. The inspected TC-0105 slice defines user-attribution and reservation-scope triggers, but does not itself show a ledger UPDATE/DELETE rejection trigger. This conflicts with a strict immutable financial/audit-history interpretation.
+
+**Required before TC is accepted as canonical:** inspect the complete installed privilege/RLS model and all dependent migrations; then define a backward-compatible retention strategy that prevents parent deletion or FK actions from mutating/deleting ledger history. Do not edit the verbatim reference slice in place. Any correction must follow the TC migration/reference governance process and be additive or otherwise explicitly approved.
+
+### P1 — W-4 has no approved commercial unit mapping
+
+The W-4 credit runtime can issue and consume credits, but it does not define the price, token conversion, subscription entitlement or paid-package activation. It can also accept a null estimate and record an in-flight overage. These are implementation mechanics, not permission to bill or to expose a customer wallet.
+
+**Required:** keep OQ-03-1, OAD-08 and OAD-10 as distinct owner gates. Do not infer approval from passing PostgreSQL tests.
+
+### P1 — Identity and transaction boundary differ
+
+W-4 writes through the W-3 store and receives `tenantId`/`userId` parameters. TC uses a dedicated least-privilege app pool, TAC-established identity, RLS, Workspace scope and generation fences. A direct call from a W-4 function into TC or a second write into the other schema would not make the two operations atomic.
+
+**Required:** one TC command must own the complete durable reservation/settlement state transition and its receipt/audit/outbox. Caller scope must be derived from the verified W-3 request context and re-resolved by the TC bridge. No cross-database dual-write.
+
+### P2 — Different lifecycle and attribution shape
+
+W-4 reservation is Tenant/User/Category scoped and can represent null estimates. TC reservation is Tenant/Workspace/User scoped, requires positive token reservation and has a globally unique operation ID. A route adapter must explicitly define system/diagnostic operations, missing usage, fallback attempts, period identity, workspace deletion/retention, and unknown provider outcomes.
+
+## 4. Recommended target boundary
+
+For each billable provider operation:
+
+1. Resolve verified Tenant, Workspace and User context; reject client-supplied scope.
+2. Load the active subscription and immutable published plan-version snapshot under the approved commercial policy.
+3. Compute a positive token reservation from a versioned server-side policy. No null/zero reservation for billable operations.
+4. Execute one TC command with a stable globally unique AI operation ID and an idempotency key. Persist reservation and operation evidence before calling the provider.
+5. Call the provider only after successful reservation.
+6. Settle confirmed token usage exactly once in the same canonical TC accounting domain.
+7. For timeout, lost response, process interruption or unknown provider result, preserve an unresolved reservation/operation state for reconciliation. Never release it merely because the caller timed out.
+8. Persist audit and outbox evidence in the TC transaction. Use reconciliation to resolve provider uncertainty, not a second ledger.
+9. Keep raw provider telemetry as evidence, not as a second accounting authority.
+
+The exact command DTO, receipt payload, error contract, provider attempt model and reconciliation transitions require contract-first design before implementation.
+
+## 5. Migration posture
+
+No immediate data migration is recommended.
+
+- Freeze new customer/provider integrations against both ledgers until the canonical decision and required gates are accepted.
+- Preserve all existing W-4 rows and TC rows; do not delete, rewrite, backfill, or dual-write.
+- Before any future cutover, inventory whether either ledger contains non-test/customer data, define immutable export/hash evidence, reconcile operation identities and totals, and produce a signed owner-approved cutover/rollback plan.
+- If the W-4 ledger is retired, retain it as historical evidence under a defined retention/read-only policy. Do not silently drop its tables or reinterpret credits as tokens.
+- No staging/production DDL, credentials, runtime enablement, payments, provider route changes or customer behavior changes are part of this recommendation.
+
+## 6. Required acceptance gates before implementation
+
+1. Owner accepts the canonical authority and the explicit distinction between token usage and credit wallet units.
+2. TC ledger immutability is demonstrated at the installed database privilege, trigger, FK and RLS layers; referential-action conflicts are resolved through governed migrations.
+3. TC reservation operation identity is globally unique by construction or schema contract is explicitly amended through approved migration governance.
+4. Subscription/plan snapshot and entitlement evaluation are included in the same fail-closed pre-provider decision.
+5. A single TC command boundary covers reserve, settlement, audit, receipt and idempotent replay.
+6. Unknown provider outcomes and reservation expiry have an owned reconciliation process, tested on PG16/PG17.
+7. All provider paths (gateway, Mail, Telegram, STT) are covered before monetized execution is enabled; diagnostic calls have a separate bounded policy.
+8. OQ-03-1, OAD-08, OAD-10 and required environment/runtime approvals are satisfied before any commercial activation or rollout.
+
+## 7. Disposition
+
+**CORE recommendation: TC-native token usage is the preferred canonical provider-consumption authority, conditional on resolving the TC-0105 immutability and identity-contract findings. W-4 credit lots remain non-canonical and preserved, not dual-written.**
+
+This document records a technical recommendation only. It does not replace owner approval, OAD-03 governance, the TC v1.5.1 reference process, or separate rollout authorization.
