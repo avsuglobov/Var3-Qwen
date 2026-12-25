@@ -344,3 +344,14 @@ The current `GET /api/workspaces` response provides `workspaces` and nullable `a
 - Important distinction: this was the full **UI audit workflow**, not a separate repository-wide CI workflow. The workflow did not establish that the standalone `web/tests/workspace-selection.test.ts` unit test was run.
 - Stage B/C implementation remains as described above. No backend-dependent onboarding contract was invented; the empty-list/null-active Workspace ambiguity remains open. Manual device/screen-reader checks and independent execution of the new workspace-selection unit test remain outstanding.
 - W-4 was rechecked at `069971fa10d5e88c1a91da507392b8e124b48069`; PR #127 remained Draft/unmerged and no new UI contract became available.
+
+
+## Stage B/C final verification status — 2026-12-25
+
+- Final verification record: [UI_STAGE_BC_FINAL_STATUS_20261225.md](UI_STAGE_BC_FINAL_STATUS_20261225.md).
+- Stage B/C implementation remains present. Full automated UI workflow #51763294988 passed on tested code ancestor `5050e45eab039ec781b88089bb0388fc4f1c903b`; current branch HEAD before this documentation update was `f6fd191a9a7703a7db6cd8a2926050cc52930b5d`.
+- Responsive viewport runner and keyboard/dialog/menu/mobile accessibility E2E passed; axe reported zero WCAG 2.1 A/AA violations on 18 routes × 2 themes. Physical-device and VoiceOver/NVDA manual checks remain outstanding.
+- `web/tests/workspace-selection.test.ts` contains four cases and `web/package.json` defines `npm test` (Vitest), but the standalone test was not run or confirmed by the full UI audit. The connected GitHub integration in this session exposes read operations but no workflow dispatch/command execution; no PASS is claimed.
+- Stage C remains contract-limited: empty Workspace discovery plus null active ID cannot distinguish legacy/default from Tenant-without-Workspace. No generic auth error is reinterpreted and no global gate was added.
+- W-4 PR #127 was rechecked at HEAD `ba52d129913061d9e43e71ec50696ff1d46667c4`, still Draft/unmerged. The 21-commit delta from `069971fa10d5e88c1a91da507392b8e124b48069` adds TC-W4-002 integrity work and docs/tests, but no frontend/API/UI contract change. See the final status report for details.
+- **Disposition:** implementation complete; automated UI audit accepted; Stage B/C not fully closed until the standalone unit test, manual device/screen-reader review, and structured backend Workspace lifecycle state are addressed.
