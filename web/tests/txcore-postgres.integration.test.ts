@@ -673,7 +673,7 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
            (tenant_id, workspace_id, user_id, ai_operation_id, model, operation_type,
             direction, tokens_in, tokens_out, requests, source_operation_id, period_key)
          VALUES ($1, $2, $3, $4, 'test-model', 'foreign.write', 'correction', 0, 0, 1, $5, '2026-12')`,
-        [foreignTenantId, foreignWorkspaceId, foreignActorId, `foreign-write-${randomUUID()}`, `foreign-write-source-${randomUUID()}`]
+        [foreignTenantId, foreignWorkspaceId, null, `foreign-write-${randomUUID()}`, `foreign-write-source-${randomUUID()}`]
       )).rejects.toMatchObject({ code: "42501" });
       await expect(client.query(
         "INSERT INTO app.transactional_outbox (tenant_id, workspace_id, event_type, payload) VALUES ($1,$2,'foreign.write','{}'::jsonb)",
