@@ -292,6 +292,17 @@ describe("SaaS assistant execution authorization and limits", () => {
     });
   });
 
+  it("does not treat assistant CRM permission references as grants for Tenant admins or members", async () => {
+    setup([assistant({ crm_permissions: ["leads.view"] })]);
+    await expect(aiReply(request({ task: "crm_analysis" }))).rejects.toMatchObject({ code: "forbidden" });
+    expect(runGateway).not.toHaveBeenCalled();
+
+    workspaceContext.mockReturnValue(context({ role: "viewer" }));
+    setup([assistant({ crm_permissions: ["leads.view"] })]);
+    await expect(aiReply(request({ task: "crm_analysis" }))).rejects.toMatchObject({ code: "forbidden" });
+    expect(runGateway).not.toHaveBeenCalled();
+  });
+
   it("uses a PostgreSQL transaction to hold assistant/source authorization locks through knowledge loading", async () => {
     setup([assistant({ knowledge_source_ids: [sourceId] })]);
     const sqlCalls: string[] = [];
