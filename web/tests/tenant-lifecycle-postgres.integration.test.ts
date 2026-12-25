@@ -14,7 +14,7 @@ describe.skipIf(!enabled)("W-4 Greenfield Tenant lifecycle — live PostgreSQL",
   let dataDir = "";
   let registerTenant: typeof import("@/lib/server/tenant-registration").registerGreenfieldTenant;
   let activateTenant: typeof import("@/lib/server/tenant-activation").activatePendingTenant;
-  let provisionWorkspace: typeof import("@/lib/server/tenant-control-plane").provisionTenantWorkspace;
+  let provisionFirstWorkspace: typeof import("@/lib/server/tenant-first-workspace").provisionFirstTenantWorkspace;
 
   beforeAll(async () => {
     pool = new Pool({ connectionString: adminUrl, max: 8 });
@@ -28,7 +28,7 @@ describe.skipIf(!enabled)("W-4 Greenfield Tenant lifecycle — live PostgreSQL",
 
     ({ registerGreenfieldTenant: registerTenant } = await import("@/lib/server/tenant-registration"));
     ({ activatePendingTenant: activateTenant } = await import("@/lib/server/tenant-activation"));
-    ({ provisionTenantWorkspace: provisionWorkspace } = await import("@/lib/server/tenant-control-plane"));
+    ({ provisionFirstTenantWorkspace: provisionFirstWorkspace } = await import("@/lib/server/tenant-first-workspace"));
   });
 
   afterAll(async () => {
@@ -92,12 +92,14 @@ describe.skipIf(!enabled)("W-4 Greenfield Tenant lifecycle — live PostgreSQL",
       version: "2"
     }]);
 
-    const created = await provisionWorkspace({
-      actorUserId: tenantAdminId,
-      tenantId: registered.tenantId,
-      name: "First Greenfield Workspace"
-    });
+    const firstWorkspaceAttempts = await Promise.all([
+      provisionFirstWorkspace({ actorUserId: tenantAdminId, name: "First Greenfield Workspace" }),
+      provisionFirstWorkspace({ actorUserId: tenantAdminId, name: "Retry Greenfield Workspace" })
+    ]);
+    const created = firstWorkspaceAttempts[0];
     expect(created.workspaceId).toBeTruthy();
+    expect(firstWorkspaceAttempts[1].workspaceId).toBe(created.workspaceId);
+    expect(firstWorkspaceAttempts.map((item) => item.replayed).sort()).toEqual([false, true]);
 
     const mapping = await pool.query(
       "SELECT mapping_state, approved_by FROM saas_tenant_workspaces WHERE workspace_id = $1 AND tenant_id = $2",
@@ -128,6 +130,11 @@ describe.skipIf(!enabled)("W-4 Greenfield Tenant lifecycle — live PostgreSQL",
       actorUserId: tenantAdminId,
       name: "Synthetic Tenant Without Operator"
     });
+
+    await expect(provisionFirstWorkspace({
+      actorUserId: tenantAdminId,
+      name: "Must not exist before activation"
+    })).rejects.toThrow("Active Tenant Admin membership required");
 
     await expect(activateTenant({
       actorUserId: "w4-no-platform-grant-" + randomUUID(),
