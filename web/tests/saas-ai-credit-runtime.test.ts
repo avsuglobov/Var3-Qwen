@@ -61,7 +61,7 @@ vi.mock("@/lib/server/store", () => {
     if (sql.includes("INSERT INTO saas_ai_usage_reservations")) {
       state.reservations.push({
         id: values[0], tenant_id: values[1], user_id: values[2], category: values[3], operation_id: values[4],
-        estimated_credits: values[5], status: "reserved", actual_credits: null, created_at: new Date(), expires_at: new Date(Date.now() + Number(values[6]) * 1000)
+        period_key: values[5], estimated_credits: values[6], status: "reserved", actual_credits: null, created_at: new Date(), expires_at: new Date(Date.now() + Number(values[7]) * 1000)
       });
       return { rows: [], rowCount: 1 };
     }
@@ -158,6 +158,20 @@ describe("W-4.16 AI credit runtime transactional guarantees", () => {
     if (stored) stored.expires_at = new Date(Date.now() - 1000);
     await expect(reserveAiUsage({ tenantId, userId, category: "llm", operationId: "op-expired", periodKey, estimatedCredits: 4, reservationTtlSeconds: 300 }))
       .rejects.toThrow(/reservation expired; reconciliation is required/i);
+  });
+
+  it("binds an operation replay to its original period and rejects legacy rows without period identity", async () => {
+    await grantCredits(20);
+    const original = await reserveAiUsage({ tenantId, userId, category: "llm", operationId: "op-period", periodKey, estimatedCredits: 4, reservationTtlSeconds: 300 });
+    await expect(reserveAiUsage({ tenantId, userId, category: "llm", operationId: "op-period", periodKey: "2027-01-01T00:00:00.000Z", estimatedCredits: 4, reservationTtlSeconds: 300 }))
+      .rejects.toThrow(/period changed/i);
+    expect(await reserveAiUsage({ tenantId, userId, category: "llm", operationId: "op-period", periodKey, estimatedCredits: 4, reservationTtlSeconds: 300 })).toEqual(original);
+
+    const legacy = state.reservations.find((row) => row.operation_id === "op-period");
+    expect(legacy?.period_key).toBe(periodKey);
+    if (legacy) legacy.period_key = null;
+    await expect(reserveAiUsage({ tenantId, userId, category: "llm", operationId: "op-period", periodKey, estimatedCredits: 4, reservationTtlSeconds: 300 }))
+      .rejects.toThrow(/period is missing; reconciliation is required/i);
   });
 
   it("does not reserve expired plan-period lots", async () => {
