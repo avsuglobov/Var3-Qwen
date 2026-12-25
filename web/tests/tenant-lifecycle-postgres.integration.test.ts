@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { migratePostgres } from "@/lib/server/storage/pg-migrations";
+import type { AuthBlock } from "@/lib/integrations/types";
 
 const adminUrl = process.env.TXCORE_TEST_ADMIN_URL;
 const enabled = Boolean(adminUrl);
@@ -17,6 +18,16 @@ describe.skipIf(!enabled)("W-4 Greenfield Tenant lifecycle — live PostgreSQL",
   let provisionFirstWorkspace: typeof import("@/lib/server/tenant-first-workspace").provisionFirstTenantWorkspace;
   let resolveTenantContext: typeof import("@/lib/server/tenant-context-store").resolveRuntimeTenantRequestContext;
   let listTenantWorkspaces: typeof import("@/lib/server/tenant-context-store").listRuntimeTenantWorkspaces;
+  let createAccount: typeof import("@/lib/server/auth").createUser;
+  let readAuth: typeof import("@/lib/server/secrets").readAuthBlock;
+  let writeAuth: typeof import("@/lib/server/secrets").writeAuthBlock;
+  let loginHttp: typeof import("@/app/api/auth/login/route").POST;
+  let registerHttp: typeof import("@/app/api/tenants/register/route").POST;
+  let activateHttp: typeof import("@/app/api/platform/tenants/[tenantId]/activate/route").POST;
+  let firstWorkspaceHttp: typeof import("@/app/api/tenants/first-workspace/route").POST;
+  let switchWorkspaceHttp: typeof import("@/app/api/workspaces/switch/route").POST;
+  let guardTenant: typeof import("@/lib/server/auth").guardTenantApi;
+  let currentWorkspaceContext: typeof import("@/lib/server/workspaces/context").workspaceContext;
 
   beforeAll(async () => {
     pool = new Pool({ connectionString: adminUrl, max: 8 });
@@ -33,6 +44,14 @@ describe.skipIf(!enabled)("W-4 Greenfield Tenant lifecycle — live PostgreSQL",
     ({ provisionFirstTenantWorkspace: provisionFirstWorkspace } = await import("@/lib/server/tenant-first-workspace"));
     ({ resolveRuntimeTenantRequestContext: resolveTenantContext, listRuntimeTenantWorkspaces: listTenantWorkspaces } =
       await import("@/lib/server/tenant-context-store"));
+    ({ createUser: createAccount, guardTenantApi: guardTenant } = await import("@/lib/server/auth"));
+    ({ readAuthBlock: readAuth, writeAuthBlock: writeAuth } = await import("@/lib/server/secrets"));
+    ({ workspaceContext: currentWorkspaceContext } = await import("@/lib/server/workspaces/context"));
+    ({ POST: loginHttp } = await import("@/app/api/auth/login/route"));
+    ({ POST: registerHttp } = await import("@/app/api/tenants/register/route"));
+    ({ POST: activateHttp } = await import("@/app/api/platform/tenants/[tenantId]/activate/route"));
+    ({ POST: firstWorkspaceHttp } = await import("@/app/api/tenants/first-workspace/route"));
+    ({ POST: switchWorkspaceHttp } = await import("@/app/api/workspaces/switch/route"));
   });
 
   afterAll(async () => {
@@ -136,6 +155,95 @@ describe.skipIf(!enabled)("W-4 Greenfield Tenant lifecycle — live PostgreSQL",
       "tenant.registration.pending",
       "workspace.provisioned"
     ].sort());
+  });
+
+  it("executes the authenticated HTTP onboarding path and enforces Tenant scope before and after activation", async () => {
+    const password = "GreenfieldPass123";
+    const tenantLogin = "w4tenant" + randomUUID().replaceAll("-", "").slice(0, 10);
+    const operatorLogin = "w4operator" + randomUUID().replaceAll("-", "").slice(0, 10);
+    const initialAuth = (readAuth() ?? {
+      users: [], sessions: [], fails: [], apiKeys: [], audit: []
+    }) as AuthBlock;
+    const tenantAccount = createAccount(initialAuth, tenantLogin, password, "admin");
+    writeAuth(tenantAccount.auth);
+
+    const login = async (loginName: string) => {
+      const response = await loginHttp(new Request("http://local/api/auth/login", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ login: loginName, password })
+      }));
+      expect(response.status).toBe(200);
+      const cookie = response.headers.get("set-cookie")?.split(";")[0];
+      expect(cookie).toMatch(/^aiws_session=/);
+      return cookie!;
+    };
+    const tenantCookie = await login(tenantLogin);
+
+    const registration = await registerHttp(new Request("http://local/api/tenants/register", {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: tenantCookie },
+      body: JSON.stringify({ name: "HTTP Greenfield Tenant" })
+    }));
+    expect(registration.status).toBe(202);
+    const registrationBody = await registration.json() as { tenant: { id: string; status: string } };
+    expect(registrationBody.tenant.status).toBe("pending");
+    const tenantId = registrationBody.tenant.id;
+
+    const preActivationAccess = await guardTenant(new Request("http://local/api/tenant-protected", {
+      method: "GET", headers: { cookie: tenantCookie }
+    }));
+    expect(preActivationAccess?.status).toBe(403);
+    const preActivationWorkspace = await firstWorkspaceHttp(new Request("http://local/api/tenants/first-workspace", {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: tenantCookie },
+      body: JSON.stringify({ name: "Must remain unavailable" })
+    }));
+    expect(preActivationWorkspace.status).toBe(403);
+
+    const operatorAccount = createAccount(readAuth() as AuthBlock, operatorLogin, password, "admin");
+    writeAuth(operatorAccount.auth);
+    const operatorCookie = await login(operatorLogin);
+    const operatorId = operatorAccount.user.id;
+    await pool.query(
+      "INSERT INTO saas_platform_operator_grants (user_id, status, granted_by) VALUES ($1, 'active', $2)",
+      [operatorId, "w4-ci-http-owner-approval"]
+    );
+    const activation = await activateHttp(new Request("http://local/api/platform/tenants/" + tenantId + "/activate", {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: operatorCookie },
+      body: "{}"
+    }), { params: Promise.resolve({ tenantId }) });
+    expect(activation.status).toBe(200);
+    expect((await activation.json()).tenant).toMatchObject({ id: tenantId, status: "active", generationEpoch: 2 });
+
+    const firstWorkspace = await firstWorkspaceHttp(new Request("http://local/api/tenants/first-workspace", {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: tenantCookie },
+      body: JSON.stringify({ name: "HTTP First Workspace" })
+    }));
+    expect(firstWorkspace.status).toBe(201);
+    const workspaceBody = await firstWorkspace.json() as { workspace: { id: string }; activeWorkspaceId: string };
+    expect(workspaceBody.activeWorkspaceId).toBe(workspaceBody.workspace.id);
+
+    const switched = await switchWorkspaceHttp(new Request("http://local/api/workspaces/switch", {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: tenantCookie },
+      body: JSON.stringify({ workspaceId: workspaceBody.workspace.id })
+    }));
+    expect(switched.status).toBe(200);
+    expect((await switched.json()).activeWorkspaceId).toBe(workspaceBody.workspace.id);
+
+    const tenantAccess = await guardTenant(new Request("http://local/api/tenant-protected", {
+      method: "GET", headers: { cookie: tenantCookie }
+    }));
+    expect(tenantAccess).toBeNull();
+    expect(currentWorkspaceContext()).toMatchObject({
+      tenantId,
+      userId: tenantAccount.user.id,
+      workspaceId: workspaceBody.workspace.id,
+      tenantRole: "tenant_admin"
+    });
   });
 
   it("keeps activation denied when no independent Platform Operator grant exists", async () => {
