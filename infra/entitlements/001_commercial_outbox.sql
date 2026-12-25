@@ -63,6 +63,12 @@ CREATE TABLE IF NOT EXISTS commercial.audit_events (
   created_at timestamptz NOT NULL DEFAULT clock_timestamp()
 );
 
+CREATE TABLE IF NOT EXISTS commercial.freshness_watermarks (
+  source_tenant_id uuid PRIMARY KEY REFERENCES commercial.tenants(tenant_id) ON DELETE RESTRICT,
+  watermark_sequence bigint NOT NULL DEFAULT 0 CHECK (watermark_sequence >= 0),
+  updated_at timestamptz NOT NULL DEFAULT clock_timestamp()
+);
+
 CREATE TABLE IF NOT EXISTS commercial.outbox_events (
   event_id uuid PRIMARY KEY,
   event_type text NOT NULL CHECK (event_type IN (
@@ -239,6 +245,40 @@ BEGIN
 END $$;
 
 
+CREATE OR REPLACE FUNCTION commercial.issue_freshness_confirmation(
+  p_source_tenant uuid,p_subscription uuid
+) RETURNS TABLE(
+  source_tenant_id uuid,subscription_id uuid,aggregate_sequence bigint,
+  watermark_sequence bigint,confirmation_id uuid,confirmed_at_text text,
+  signing_key_id text,signature_hex text
+) LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=pg_catalog,commercial,public AS $
+DECLARE v_active uuid; v_seq bigint; v_watermark bigint; v_confirmation uuid;
+  v_confirmed timestamptz := clock_timestamp(); v_key_id text; v_secret bytea; v_material text;
+BEGIN
+  -- Same Tenant-head -> subscription lock order as lifecycle transitions.
+  SELECT active_subscription_id INTO v_active FROM commercial.subscription_heads
+    WHERE source_tenant_id=p_source_tenant FOR UPDATE;
+  IF v_active IS DISTINCT FROM p_subscription THEN
+    RAISE EXCEPTION 'freshness may be issued only for the current active subscription';
+  END IF;
+  SELECT aggregate_sequence INTO STRICT v_seq FROM commercial.subscriptions
+    WHERE subscription_id=p_subscription AND source_tenant_id=p_source_tenant AND status='active'
+    FOR SHARE;
+  INSERT INTO commercial.freshness_watermarks(source_tenant_id)
+    VALUES(p_source_tenant) ON CONFLICT DO NOTHING;
+  UPDATE commercial.freshness_watermarks SET watermark_sequence=watermark_sequence+1,
+    updated_at=v_confirmed WHERE source_tenant_id=p_source_tenant
+    RETURNING watermark_sequence INTO v_watermark;
+  v_confirmation := gen_random_uuid();
+  SELECT key_id,secret INTO STRICT v_key_id,v_secret FROM commercial.signing_keys
+    WHERE active ORDER BY created_at DESC LIMIT 1;
+  v_material := concat_ws('|','freshness',p_source_tenant::text,p_subscription::text,
+    v_seq::text,v_watermark::text,v_confirmation::text,v_confirmed::text);
+  RETURN QUERY SELECT p_source_tenant,p_subscription,v_seq,v_watermark,v_confirmation,
+    v_confirmed::text,v_key_id,encode(hmac(convert_to(v_material,'UTF8'),v_secret,'sha256'),'hex');
+END $;
+
 CREATE OR REPLACE FUNCTION commercial.claim_entitlement_events(
   p_worker text, p_limit integer DEFAULT 25, p_lease_seconds integer DEFAULT 30
 ) RETURNS TABLE(
@@ -314,10 +354,12 @@ ALTER TABLE commercial.outbox_delivery OWNER TO saas_commercial_owner;
 ALTER TABLE commercial.subscriptions OWNER TO saas_commercial_owner;
 ALTER TABLE commercial.subscription_heads OWNER TO saas_commercial_owner;
 ALTER TABLE commercial.audit_events OWNER TO saas_commercial_owner;
+ALTER TABLE commercial.freshness_watermarks OWNER TO saas_commercial_owner;
 ALTER TABLE commercial.signing_keys OWNER TO saas_commercial_owner;
 ALTER FUNCTION commercial.sign_outbox_event() OWNER TO saas_commercial_owner;
 ALTER FUNCTION commercial.transition_subscription(uuid,text,jsonb,text) OWNER TO saas_commercial_owner;
 ALTER FUNCTION commercial.reject_outbox_mutation() OWNER TO saas_commercial_owner;
+ALTER FUNCTION commercial.issue_freshness_confirmation(uuid,uuid) OWNER TO saas_commercial_owner;
 ALTER FUNCTION commercial.claim_entitlement_events(text,integer,integer) OWNER TO saas_commercial_owner;
 ALTER FUNCTION commercial.ack_entitlement_event(uuid,uuid,uuid) OWNER TO saas_commercial_owner;
 ALTER FUNCTION commercial.fail_entitlement_event(uuid,uuid,text) OWNER TO saas_commercial_owner;
@@ -326,6 +368,7 @@ ALTER FUNCTION commercial.quarantine_entitlement_event(uuid,uuid,text) OWNER TO 
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA commercial FROM PUBLIC;
 REVOKE ALL ON commercial.outbox_events, commercial.outbox_delivery FROM saas_outbox_relay;
 GRANT EXECUTE ON FUNCTION commercial.transition_subscription(uuid,text,jsonb,text) TO saas_commercial_runtime;
+GRANT EXECUTE ON FUNCTION commercial.issue_freshness_confirmation(uuid,uuid) TO saas_commercial_runtime;
 GRANT EXECUTE ON FUNCTION commercial.claim_entitlement_events(text,integer,integer) TO saas_outbox_relay;
 GRANT EXECUTE ON FUNCTION commercial.ack_entitlement_event(uuid,uuid,uuid) TO saas_outbox_relay;
 GRANT EXECUTE ON FUNCTION commercial.fail_entitlement_event(uuid,uuid,text) TO saas_outbox_relay;
