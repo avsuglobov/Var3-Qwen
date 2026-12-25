@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
+import { createHash, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Api } from "@/lib/api/types";
 import type { ServerStore } from "@/lib/server/store";
@@ -10,6 +11,7 @@ import type { runWithWorkspace } from "@/lib/server/workspaces/context";
 import { createSession, createUser, guardPlatformOperatorApi, guardTenantApi } from "@/lib/server/auth";
 import { readAuthBlock, writeAuthBlock } from "@/lib/server/secrets";
 import { generateApiKey, guardV1, hashApiKey } from "@/lib/server/api-keys";
+import { resolveImportRowRecovery } from "@/lib/server/saas/product-blocks-contract";
 
 /**
  * Промпт 1.1 (Этап 1, Шаг 1/3) — PostgreSQL и мультитенантность: тесты требуют живого
@@ -1037,6 +1039,93 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
       await pg.query("DELETE FROM saas_platform_operator_grants WHERE user_id = $1", [operatorId]);
       await pg.query("DELETE FROM workspaces WHERE id IN ($1, $2)", [ws.id, wsToRegister.id]);
     }
+  });
+
+
+  it("recovers durable import rows across the CRM snapshot crash window without duplicate Leads", async () => {
+    const suffix = randomUUID();
+    const tenantId = randomUUID();
+    const jobId = randomUUID();
+    const ws = await makeWs!("Import recovery crash window", { userId: `import-recovery-${suffix}`, role: "admin" });
+    const pg = store.driver as unknown as {
+      query(sql: string, values?: unknown[]): Promise<{ rows: Record<string, unknown>[] }>;
+    };
+    const sourceRows = [
+      { name: "Crash after snapshot", channel: "site" },
+      { name: "Crash before snapshot", channel: "site" }
+    ];
+    const sourceDigest = createHash("sha256").update(JSON.stringify(sourceRows)).digest("hex");
+    const rowDigests = sourceRows.map(row => createHash("sha256").update(JSON.stringify(row)).digest("hex"));
+    const leadIds = sourceRows.map((_, index) =>
+      "imp-" + createHash("sha256").update(`${jobId}:${index}`).digest("hex").slice(0, 32)
+    );
+
+    await pg.query("INSERT INTO saas_tenants(id,name,status) VALUES($1,$2,'active')", [tenantId, `Import recovery ${suffix}`]);
+    await pg.query(
+      "INSERT INTO saas_tenant_workspaces(workspace_id,tenant_id,mapping_state,approved_at,approved_by) VALUES($1,$2,'approved',now(),'integration-test')",
+      [ws.id, tenantId]
+    );
+    await pg.query(
+      "INSERT INTO saas_import_jobs(id,tenant_id,source_format,target_workspace_id,status,row_count,mapping,source_digest,created_by) VALUES($1,$2,'json',$3,'running',2,'[]'::jsonb,$4,$5)",
+      [jobId, tenantId, ws.id, sourceDigest, `import-recovery-${suffix}`]
+    );
+    await pg.query(
+      "INSERT INTO saas_import_job_rows(tenant_id,import_job_id,row_number,source_row_digest,status,lead_id) VALUES($1,$2,1,$3,'processing',$4),($1,$2,2,$5,'processing',$6)",
+      [tenantId, jobId, rowDigests[0], leadIds[0], rowDigests[1], leadIds[1]]
+    );
+
+    // Simulate process loss after CRM snapshot flush but before row outcome becomes "created".
+    await runWs!(ws.id, async () => {
+      await api().leads.create({
+        id: leadIds[0], name: "Crash after snapshot", channel: "site",
+        stageId: "new", funnelId: "fn-sales", agentId: "ag-sales", value: null, events: []
+      });
+    });
+    await flush();
+
+    const persistedLead = await runWs!(ws.id, () => api().leads.get(leadIds[0]));
+    expect(persistedLead).toMatchObject({ id: leadIds[0], name: "Crash after snapshot" });
+    const beforeRecovery = await pg.query(
+      "SELECT row_number,status,lead_id FROM saas_import_job_rows WHERE tenant_id=$1 AND import_job_id=$2 ORDER BY row_number",
+      [tenantId, jobId]
+    );
+    expect(beforeRecovery.rows.map(row => row.status)).toEqual(["processing", "processing"]);
+
+    // A new executor can acquire the job lock only after the previous session is gone.
+    // Its recovery transition marks interrupted reservations failed, then provenance
+    // distinguishes the flushed Lead from the row whose Lead was never written.
+    await pg.query(
+      "UPDATE saas_import_job_rows SET status='failed',error_code='execution_interrupted',completed_at=NULL WHERE tenant_id=$1 AND import_job_id=$2 AND status='processing'",
+      [tenantId, jobId]
+    );
+    const recovered = beforeRecovery.rows.map((row, index) => resolveImportRowRecovery({
+      storedStatus: "failed",
+      storedSourceRowDigest: rowDigests[index],
+      incomingSourceRowDigest: rowDigests[index],
+      leadExists: index === 0,
+      reservedLeadIdMatches: String(row.lead_id) === leadIds[index]
+    }));
+    expect(recovered).toEqual(["reconcile_created", "retry"]);
+
+    await pg.query(
+      "UPDATE saas_import_job_rows SET status='created',error_code=NULL,completed_at=now() WHERE tenant_id=$1 AND import_job_id=$2 AND row_number=1 AND status='failed' AND lead_id=$3",
+      [tenantId, jobId, leadIds[0]]
+    );
+    await pg.query(
+      "UPDATE saas_import_job_rows SET status='processing',attempt_count=attempt_count+1,error_code=NULL,completed_at=NULL WHERE tenant_id=$1 AND import_job_id=$2 AND row_number=2 AND status='failed'",
+      [tenantId, jobId]
+    );
+
+    const afterRecovery = await pg.query(
+      "SELECT row_number,status,lead_id,attempt_count FROM saas_import_job_rows WHERE tenant_id=$1 AND import_job_id=$2 ORDER BY row_number",
+      [tenantId, jobId]
+    );
+    expect(afterRecovery.rows).toMatchObject([
+      { row_number: 1, status: "created", lead_id: leadIds[0] },
+      { row_number: 2, status: "processing", lead_id: leadIds[1], attempt_count: 2 }
+    ]);
+    const leadsAfterRecovery = await runWs!(ws.id, () => api().leads.list());
+    expect(leadsAfterRecovery.filter(lead => lead.id === leadIds[0])).toHaveLength(1);
   });
 
 
