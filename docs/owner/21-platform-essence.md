@@ -1,6 +1,14 @@
 # 21. Общая сущность платформы Var3-Qwen
 
-**Срез:** 2026-12-24 UTC · application-code snapshot: 5adcc7090e6a0f963cb397783fe535b463f42b52 · main before owner-doc correction: 64b4c9a1bace31e784838973793bd8bfae08e39d
+## Текущая граница реализации — 2026-12-25 15:03 UTC
+
+Продуктовая концепция не менялась. В main последняя подтверждённая application-code точка — `5adcc709`; текущий main HEAD до owner-doc refresh — `201388c8`, содержащий только owner-documentation commits после этой точки.
+
+Ветка W-4 содержит новый disposable vertical slice: source commercial outbox, relay, TC inbox/receipt, entitlement projection, freshness и emergency deny-only. Он использует synthetic Tenant UUIDs и test-only HMAC keys в двух disposable PostgreSQL databases. Это подтверждает наличие исполняемой reference implementation в незлитой ветке, но не означает, что эти функции доступны в main, включены в runtime, подключены к AI billing или готовы для production.
+
+Целевую архитектуру (единая SaaS-платформа, Tenant isolation, тарификация и AI usage) по-прежнему необходимо отделять от фактически принятого и эксплуатационно включённого продукта.
+
+**Срез:** 2026-12-25 15:03 UTC · application-code snapshot: 5adcc7090e6a0f963cb397783fe535b463f42b52 · main before owner-doc refresh: 201388c8d53bd9ba0e5a4826bf51112e8d43d46d
 **Репозиторий:** [avsuglobov/Var3-Qwen](https://github.com/avsuglobov/Var3-Qwen)  
 **Кодовый срез:** `main @ 5adcc7090e6a0f963cb397783fe535b463f42b52` (owner-docs only).
 **Последний feature merge:** PR #124; PR #126 — dependency-only; W-3.1 PR #123 merged ранее.

@@ -1,6 +1,12 @@
 # 22. Что уже сделано и принято
 
-**Срез:** 2026-12-24 UTC · application-code snapshot: 5adcc7090e6a0f963cb397783fe535b463f42b52 · main before owner-doc correction: 64b4c9a1bace31e784838973793bd8bfae08e39d
+## Сверка приёмки — 2026-12-25 15:03 UTC
+
+Новых application-code merges в main после `5adcc709` не обнаружено. Main commits до `201388c8` после этой точки — только owner-documentation. Поэтому новых принятых продуктовых функций в этом срезе не добавлено.
+
+W-4 outbox/relay/TC projection остаются branch-only и не принимаются: PR #127 Draft, PG16/PG17 acceptance failed на `a4c9abb`. UI full audit PASS на `5050e45` подтверждает автоматические UI проверки, но не merge, owner acceptance или operational acceptance; отдельные Stage B/C gates остаются открытыми.
+
+**Срез:** 2026-12-25 15:03 UTC · application-code snapshot: 5adcc7090e6a0f963cb397783fe535b463f42b52 · main before owner-doc refresh: 201388c8d53bd9ba0e5a4826bf51112e8d43d46d
 **Кодовый срез:** `main @ 5adcc7090e6a0f963cb397783fe535b463f42b52` (owner-docs only).
 **Последний feature merge:** PR #124; PR #126 — dependency-only; W-3.1 PR #123 merged ранее.
 

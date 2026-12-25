@@ -1,6 +1,43 @@
 # 24. Планы, сложности и наложения работ
 
-**Срез:** 2026-12-24 UTC · application-code snapshot: 5adcc7090e6a0f963cb397783fe535b463f42b52 · main before owner-doc correction: 64b4c9a1bace31e784838973793bd8bfae08e39d
+## Текущая последовательность и наложения — 2026-12-25 15:03 UTC
+
+### Зависимости и блокирующие ворота
+1. W-4 source outbox/projection: исправить PL/pgSQL ambiguity `aggregate_sequence`.
+2. Повторить disposable PG16/PG17 suite на одном exact HEAD; получить 2/2 success.
+3. Повторить полный W-4 CI на exact HEAD; проверить recovery, replay, sequence conflict/gap, signature, freshness, RLS и relay privileges.
+4. Синхронизировать W-4 с main и повторно выполнить compare/schema review. Сейчас 824 ahead / 301 behind, 179 files.
+5. Получить owner-approved Tenant→TC Tenant mapping, OAD-05 service identity и signer/transport operational evidence.
+6. Только после этого — route-specific integration design; shared/staging/production DDL, cutover и live billing требуют отдельного решения владельца.
+7. UI Stage B/C: отдельный Workspace unit-test, physical device, screen reader и backend lifecycle contract. UI branch не имеет открытого PR.
+8. Перед любым merge совместно проверить единственный общий файл UI/W-4 — `.github/workflows/ui-audit.yml`.
+
+### Mermaid — фактические зависимости на дату среза
+```mermaid
+flowchart TD
+  MAIN["main @ 201388c8<br/>code snapshot 5adcc709"]
+  W4["W-4 @ a4c9abb<br/>824 ahead / 301 behind"]
+  P127["PR #127 · Draft"]
+  PG["PG16/PG17 outbox projection failed<br/>aggregate_sequence ambiguity"]
+  FIX["Qualify SQL output/table columns"]
+  MAP["Owner-approved Tenant → TC Tenant mapping<br/>not available"]
+  OAD["OAD-05 identity + signer/transport<br/>not accepted"]
+  ROUTE["Route integration / cutover<br/>blocked"]
+  UI["UI-frontend @ c0e5abf"]
+  UIRUN["UI audit #51763294988 · PASS"]
+  UIGATE["Workspace test + device + screen reader<br/>backend lifecycle contract open"]
+  SHARED["Shared workflow overlap<br/>ui-audit.yml"]
+  MAIN --> W4 --> P127 --> PG --> FIX
+  FIX --> MAP --> ROUTE
+  OAD --> ROUTE
+  UI --> UIRUN --> UIGATE
+  W4 -.-> SHARED
+  UI -.-> SHARED
+```
+
+Статистика PR #127: PR endpoint сообщает +20 547/−81, а compare API — +12 767/−66 при совпадающих 824 commits и 179 files. Не использовать эти агрегаты как точный объём diff до отдельной сверки; ahead/behind, file count и SHA подтверждены.
+
+**Срез:** 2026-12-25 15:03 UTC · application-code snapshot: 5adcc7090e6a0f963cb397783fe535b463f42b52 · main before owner-doc refresh: 201388c8d53bd9ba0e5a4826bf51112e8d43d46d
 **Кодовый срез:** `main @ 5adcc7090e6a0f963cb397783fe535b463f42b52` (owner-docs only).
 
 Документ показывает не календарные обещания, а логический порядок, зависимости и места, где несколько веток/направлений затрагивают одну область.

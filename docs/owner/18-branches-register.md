@@ -1,6 +1,25 @@
 ---
 
-## Текущие refs — 2026-12-25 14:47 UTC
+---
+
+## Текущие refs — 2026-12-25 15:03 UTC
+
+Compare выполнен относительно `main@201388c8d53bd9ba0e5a4826bf51112e8d43d46d`. Этот owner-doc refresh создаёт четыре docs-only commits суммарно; после него ожидаемый behind count — UI 16 и W-4 305. Application-code diff не меняется.
+
+| Ветка | HEAD / последний commit | PR / base | Ahead / behind main | Compare diff | Состояние |
+|---|---|---|---:|---:|---|
+| `main` | [`201388c8d53b`](https://github.com/avsuglobov/Var3-Qwen/commit/201388c8d53bd9ba0e5a4826bf51112e8d43d46d) · 2026-12-25T15:00:41Z · Alexey Suglobov · `docs(owner): record accepted entitlement baseline and current W-4 blocker (2026-12-25)` | default branch | 0 / 0 | — | Main; последние 12 commits после code snapshot `5adcc709` — только owner docs. |
+| `UI-frontend` | [`c0e5abf29968`](https://github.com/avsuglobov/Var3-Qwen/commit/c0e5abf2996894235d1e145e2b958d709ec8fc66) · 2026-12-25T10:10:56Z · Alexey Suglobov · `docs(ui): record latest W-4 review for Stage B/C closure` | нет открытого PR; PR #129 merged в эту ветку | 129 / 12 | 58 files (+1 885 / −239) | Активная UI-линия, не слита в main. Full audit #51763294988 PASS на `5050e45`; Stage B/C acceptance неполная. |
+| `saas/w4-product-foundation` | [`a4c9abbcbac3`](https://github.com/avsuglobov/Var3-Qwen/commit/a4c9abbcbac3b25bcd198031878b73340dbca3c7) · 2026-12-25T14:52:27Z · Alexey Suglobov · `fix(entitlements): qualify subscription head generation column` | PR #127 Draft → main; PR base SHA `f3fb58b` | 824 / 301 | 179 files; compare API +12 767 / −66 | Активная W-4 линия; outbox/projection PG16/17 failed на точном HEAD. PR API показывает +20 547 / −81 при тех же 179 files/824 commits — расхождение статистики, требует отдельной сверки. |
+
+### Полнота и governance
+- Branch API: page 1 = 3 refs, page 2 = 0; все текущие refs перечислены.
+- PR #127 — единственная открытая ветка с PR; UI-frontend — активная ветка без PR.
+- Единственный общий изменённый путь W-4/UI: `.github/workflows/ui-audit.yml`; других пересечений compare diff нет.
+- Дублирующих текущих веток не найдено. 13 closed-unmerged PR source refs отсутствуют среди текущих refs.
+- Branch API возвращает `protected=false` для всех refs; rulesets endpoint — пустой список; branch-protection endpoint — 403. Эффективная защита main остаётся неизвестной.
+
+## Исторические refs — 2026-12-25 14:47 UTC
 
 Сравнение выполнено относительно `main@ec7b16fe427918af5132f6d383c6225189e7034f`; последующий owner-doc refresh добавит docs-only commits и увеличит behind count, не меняя application-code diff.
 

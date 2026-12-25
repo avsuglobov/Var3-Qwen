@@ -1,12 +1,28 @@
 # 23. Что не принято или находится в работе
 
-**Срез:** 2026-12-24 UTC · application-code snapshot: 5adcc7090e6a0f963cb397783fe535b463f42b52 · main before owner-doc refresh: f1b78d514e4dfeca0d773323e132ec3fac57f129
+## Актуальные незавершённые работы — 2026-12-25 15:03 UTC
+
+### W-4 — PR #127 / source outbox → relay → TC projection
+- **Статус:** Open · Draft · not merged. Branch `saas/w4-product-foundation`, HEAD `a4c9abbcbac3`, base `main`, PR base SHA `f3fb58b`; 824 unique commits, 179 files; compare 824 ahead / 301 behind.
+- **Что уже есть в ветке:** `infra/entitlements/001_commercial_outbox.sql` (source subscriptions, immutable signed outbox, delivery lease, freshness watermark, bounded functions); `002_tc_entitlement_projection.sql` (TC inbox/receipt, checkpoint, projection, FORCE RLS, quarantine, emergency deny-only); `relay.py` (TC commit before source acknowledgement, at-least-once/idempotent replay); `test_entitlement_projection.py` (two disposable databases, synthetic Tenant UUIDs and test HMAC keys).
+- **Текущий blocker:** [CI #51802685673](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51802685673) — PG16 job [160149310687](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51802685673/job/160149310687) and PG17 job [160149310514](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51802685673/job/160149310514) both fail with 7 test errors. Root cause: `psycopg.errors.AmbiguousColumn: aggregate_sequence` in `commercial.transition_subscription`, where unqualified `aggregate_sequence` conflicts with the PL/pgSQL output variable.
+- **Что прошло на том же HEAD:** W-0.1 migrations PG16/17 #51802685756; TC/TX acceptance PG16/17 #51802685670; provisioning tool/adapter matrices #51802685838/#51802685685; security drift #51802685808; OFQ-1/TAC contract checks; general quality tests and security E2E inside CI #51802685673.
+- **Не принято:** PR #127 Draft, 0 reviews/comments; нет owner-approved production Tenant → TC Tenant mapping, OAD-05 service identity, signer/transport operations или approved shared-environment migration plan. Никакого production/staging DDL или route cutover.
+- **Документальная несогласованность внутри W-4:** `W4_IMPLEMENTATION_STATUS.md` утверждает, что после последних commits тесты не запускались; `W4_TC_ENTITLEMENT_OUTBOX_ACCEPTANCE_PLAN.md` всё ещё помечает работу как design-only. Текущий код и workflow evidence уже существуют. Сами документы W-4 не изменялись в этом owner-only refresh.
+
+### UI-frontend — Stage B/C
+- **Статус:** active branch, HEAD `c0e5abf29968`, 129 ahead / 12 behind, 58 files; open PR отсутствует.
+- **Подтверждено:** full UI audit [#51763294988](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51763294988) PASS на code SHA `5050e45`; P1a–P5 и keyboard/dialog/menu/mobile accessibility E2E прошли.
+- **Не принято:** отдельный Workspace selection unit-test не запускался; физическое устройство и VoiceOver/NVDA не проверены; backend lifecycle contract для Tenant без Workspace остаётся открытым. Stage B/C нельзя считать полностью закрытыми.
+- **Связь с W-4:** W-4 freshness check не выявил нового frontend response contract для UI; не подключать UI к коммерческому AI accounting, пока нужные backend contracts не доступны в main/разрешённом integration target.
+
+**Срез:** 2026-12-25 15:03 UTC · application-code snapshot: 5adcc7090e6a0f963cb397783fe535b463f42b52 · main before owner-doc refresh: 201388c8d53bd9ba0e5a4826bf51112e8d43d46d
 **Кодовый срез:** `main @ 5adcc7090e6a0f963cb397783fe535b463f42b52` (owner-docs only).
 **Открытые PR на текущем срезе:** 1 из 129 — Draft #127.
 
 Статус «в работе» означает наличие открытого PR/ветки или выполняемых проверок. Он не равен принятию.
 
-## 1. SaaS Product Foundation — PR #122
+## Исторический статус SaaS Product Foundation — PR #122 (2026-12-23)
 
 **Статус:** Draft, открыт, не слит в main.  
 **Ветка:** `saas/product-foundation`  

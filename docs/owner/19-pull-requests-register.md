@@ -1,6 +1,24 @@
 ---
 
-## Актуальный реестр PR — 2026-12-24 14:22 UTC
+## Актуальный реестр PR — 2026-12-25 15:03 UTC
+
+**Всего:** 129 PR · **merged:** 115 · **closed без merge:** 13 · **open:** 1 (Draft #127). Pagination: page 1 = 100, page 2 = 29, page 3 = 0.
+
+| PR | Заголовок / назначение | Source → target | Статус / итог |
+|---|---|---|---|
+| [#127](https://github.com/avsuglobov/Var3-Qwen/pull/127) | W-4: SaaS Product Foundation implementation | `saas/w4-product-foundation` → `main` | Open · Draft; HEAD [`a4c9abbcbac3`](https://github.com/avsuglobov/Var3-Qwen/commit/a4c9abbcbac3b25bcd198031878b73340dbca3c7); base SHA `f3fb58b`; 824 commits; 179 files; 0 reviews / 0 review comments; not merged. PR API: mergeable=true, but Draft and CI has PG16/17 outbox failures. |
+| [#129](https://github.com/avsuglobov/Var3-Qwen/pull/129) | Fix TAC key ID for UI accessibility audit | `fix/ui-a11y-tac-key-id` → `UI-frontend` | Merged into UI-frontend, not into main; merge SHA `cbeb33bc96c1`. Source ref is not among current refs. |
+| [#128](https://github.com/avsuglobov/Var3-Qwen/pull/128) | Audit publication | source branch → `main` | Merged; docs-only. |
+| [#126](https://github.com/avsuglobov/Var3-Qwen/pull/126) | Dependency update | source branch → `main` | Merged; dependency-only. |
+| [#125](https://github.com/avsuglobov/Var3-Qwen/pull/125) | Audit report publication | source branch → `main` | Merged; docs-only. |
+| [#124](https://github.com/avsuglobov/Var3-Qwen/pull/124) | Last feature merge into main | source branch → `main` | Merged; last confirmed application-code feature merge. |
+| [#123](https://github.com/avsuglobov/Var3-Qwen/pull/123) | W-3.1 Tenant Control Plane | source branch → `main` | Merged; main foundation. |
+
+13 PR closed without merge: #122, #120, #119, #118, #114, #113, #111, #110, #109, #108, #107, #106, #105. Their source refs are not present in the current branch list. Do not treat them as active branches or merged work.
+
+**Important:** PR #127 has `merged_at=null`; any non-null test merge SHA field is not evidence of an actual merge. No PR was merged or closed during this review.
+
+## Исторический реестр PR — 2026-12-24 14:22 UTC
 
 **Всего:** 129 PR · **merged:** 115 · **closed без merge:** 13 · **open:** 1 (Draft #127). Pagination: page 1 = 100, page 2 = 29, page 3 = 0.
 
