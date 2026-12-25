@@ -425,3 +425,18 @@ Regression tests extend `web/tests/saas-product-blocks-ai-route.test.ts` to asse
 [ДЛЯ РОЛИ UI]: изменён контракт доступа GET /api/saas/product-blocks/ai: участник видит только активных ассистентов и собственные неактивные ассистенты, а также только активные доступные ему источники знаний; Tenant Admin сохраняет полный Tenant-scoped список; после слияния в main потребуется адаптация.
 
 CI для новых code/test commits ожидает завершения; успешное прохождение пока не заявляется.
+
+
+## UI handoff consolidation — CORE authorization boundaries (2026-12-25)
+
+This section consolidates the API behavior changes that the UI role must account for after PR #127 is merged. It does not authorize UI implementation in this CORE branch.
+
+- GET /api/saas/product-blocks/commercial: Tenant Admin receives the Tenant-wide financial projection; a regular member receives published legal/commercial information and own acceptance data, while financial collections remain empty.
+- POST /api/saas/product-blocks/commercial: accept_legal_document and accept_commercial_terms are Tenant Admin-only. Same-administrator retries are idempotent; another administrator's existing acceptance is not disclosed.
+- GET /api/saas/product-blocks/ai: members see active assistants plus their own non-active assistants, only active knowledge sources allowed to them, and only versions of assistants they own. Tenant Admin retains the full Tenant-scoped projection.
+- GET /api/saas/product-blocks/onboarding: regular members receive the existing response keys with empty runs/importJobs arrays; detailed import-row inspection is Tenant Admin-only.
+- POST /api/saas/product-blocks/onboarding: create_run and create_import are Tenant Admin-only; members receive 403.
+- GET /api/saas/product-blocks/support: slaPolicies is Tenant Admin-only; members receive an empty array while SLA projections for their own tickets remain available. Member escalationRoles remain empty.
+- Commercial invoice, payment-attempt, cancellation and refund-request creation, as well as Commercial PATCH lifecycle/refund-decision actions, are Tenant Admin-only. Provider execution, invoice issuance/fiscalization and retry automation remain disabled; no Finance-role UI is implied.
+
+[ДЛЯ РОЛИ UI]: актуализированы контракты GET/POST/PATCH блоков commercial, ai, onboarding и support в ветке saas/w4-product-foundation; после её слияния в main потребуется адаптация интерфейса и состояний доступа согласно пунктам выше. Не предполагать наличие Finance-роли, автоматического проведения платежей/возвратов или включённой выдачи счетов.
