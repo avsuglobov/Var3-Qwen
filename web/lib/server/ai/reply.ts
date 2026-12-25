@@ -292,6 +292,10 @@ async function resolveSaasAssistantExecution(assistantId:string,task:AssistantTa
   const crmPermissions=Array.isArray(row.crm_permissions)?row.crm_permissions.map(String):[];
   const assistantLimits=row.assistant_limits&&typeof row.assistant_limits==="object"&&!Array.isArray(row.assistant_limits)
     ? row.assistant_limits as Record<string,number> : {};
+  const enforcedLimitKeys=new Set(["maxInputChars","maxImages","maxAttachments"]);
+  if(Object.entries(assistantLimits).some(([key,value])=>!enforcedLimitKeys.has(key)||!Number.isSafeInteger(value)||value<0)) {
+    throw new ApiError("unavailable","Assistant contains an unsupported or invalid execution limit");
+  }
   const knowledgeEntries:KnowledgeEntry[]=[];
   if(sourceIds.length) {
     const sources=await driver.query(
@@ -329,8 +333,17 @@ async function resolveSaasAssistantExecution(assistantId:string,task:AssistantTa
   if(crmTask&&crmPermissions.length&&(!context.role||context.role==="viewer")) {
     throw new ApiError("forbidden","Current Workspace role does not grant CRM access required by this assistant");
   }
-  const rules=Array.isArray(row.task_rules)?row.task_rules as Array<{task:string;provider?:string;model?:string}>:[];
-  const rule=rules.find(item=>item.task===task);
+  if(!Array.isArray(row.task_rules)) throw new ApiError("unavailable","Assistant task rules are invalid");
+  const rules=row.task_rules as Array<{task:string;provider?:string;model?:string;maxCostMinor?:number;quality?:string}>;
+  const matchingRules=rules.filter(item=>item&&item.task===task);
+  if(matchingRules.length>1) throw new ApiError("unavailable","Assistant has ambiguous duplicate task rules");
+  const rule=matchingRules[0];
+  if(rule&&(rule.quality!==undefined||rule.maxCostMinor!==undefined)) {
+    throw new ApiError("unavailable","Selected task rule contains cost or quality controls that are not enforced");
+  }
+  if(rule&&((rule.provider!==undefined&&(typeof rule.provider!=="string"||!rule.provider.trim()))||(rule.model!==undefined&&(typeof rule.model!=="string"||!rule.model.trim())))) {
+    throw new ApiError("unavailable","Selected task rule contains invalid provider routing");
+  }
   const preferredProviderId=row.model_mode==="manual"?String(row.manual_provider??""):rule?.provider;
   const preferredModel=row.model_mode==="manual"?String(row.manual_model??""):rule?.model;
   return {id:assistantId,name:String(row.display_name),instruction:String(row.system_instruction??""),task,preferredProviderId:preferredProviderId||undefined,preferredModel:preferredModel||undefined,assistantLimits,crmPermissions,knowledgeEntries:rankSourceEntries([],knowledgeEntries,message,SOURCE_ENTRIES_LIMIT)};
