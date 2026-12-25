@@ -29,6 +29,7 @@ describe("Greenfield first Workspace provisioning", () => {
     expect(query).toHaveBeenCalledTimes(6);
     expect(query.mock.calls[0][0]).toContain("tm.role = 'tenant_admin'");
     expect(query.mock.calls[0][0]).toContain("t.status = 'active'");
+    expect(query.mock.calls[0][0]).toContain("tm.scope_generation_epoch = t.generation_epoch");
     expect(query.mock.calls[0][0]).toContain("FOR UPDATE OF t, tm");
     expect(query.mock.calls[1][0]).toContain("mapping_state = 'approved'");
     expect(query.mock.calls[2][0]).toContain("INSERT INTO workspaces");
