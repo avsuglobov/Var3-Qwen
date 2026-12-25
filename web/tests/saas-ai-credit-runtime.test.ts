@@ -156,7 +156,7 @@ describe("W-4.16 AI credit runtime transactional guarantees", () => {
 
   it("persists settlement identity even when actual usage is zero", async () => {
     await grantCredits(10);
-    await reserve({ tenantId, userId, category: "llm", operationId: "op-zero", periodKey, estimatedCredits: null, reservationTtlSeconds: 300 });
+    await reserveAiUsage({ tenantId, userId, category: "llm", operationId: "op-zero", periodKey, estimatedCredits: null, reservationTtlSeconds: 300 });
     const first = await settleAiUsage({ tenantId, operationId: "op-zero", actualCredits: 0, idempotencyKey: "settle-zero" });
     expect(first.consumedCredits).toBe(0);
     expect(state.reservations.find((r) => r.operation_id === "op-zero")?.settlement_idempotency_key).toBe("settle-zero");
