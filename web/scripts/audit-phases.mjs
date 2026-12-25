@@ -7,11 +7,43 @@ import {
 } from "./audit-screens.mjs";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
+import { execFileSync } from "node:child_process";
 import path from "node:path";
 
 const ENV = { A: path.join(BASE_DIR(), "env", "A"), B: path.join(BASE_DIR(), "env", "B") };
 function BASE_DIR() { return path.resolve(path.dirname(new URL(import.meta.url).pathname), "..", "..", "audit-output"); }
 const ADMIN = { login: "admin", password: "Password123" };
+
+// PostgreSQL-снимок среды A нужен отдельно от файлового .data: P1b очищает БД.
+const PG_SNAPSHOT = path.join(BASE_DIR(), "env", "A-postgres.dump");
+
+function dumpAuditPostgres() {
+  if (process.env.AIWS_DB_DRIVER !== "postgres" || !process.env.DATABASE_URL) {
+    throw new Error("для UI-аудита требуется PostgreSQL (AIWS_DB_DRIVER=postgres и DATABASE_URL)");
+  }
+  mkdirSync(path.dirname(PG_SNAPSHOT), { recursive: true });
+  execFileSync("pg_dump", [
+    "--format=custom", "--no-owner", "--no-privileges",
+    "--file", PG_SNAPSHOT, process.env.DATABASE_URL
+  ], { stdio: "inherit" });
+  if (!existsSync(PG_SNAPSHOT) || !readFileSync(PG_SNAPSHOT).length) {
+    throw new Error("снимок PostgreSQL среды A не создан или пуст");
+  }
+}
+
+function restoreAuditPostgres() {
+  if (process.env.AIWS_DB_DRIVER !== "postgres" || !process.env.DATABASE_URL) {
+    throw new Error("для восстановления среды A требуется PostgreSQL");
+  }
+  if (!existsSync(PG_SNAPSHOT) || !readFileSync(PG_SNAPSHOT).length) {
+    throw new Error("не найден снимок PostgreSQL среды A: " + PG_SNAPSHOT);
+  }
+  // Вызывается до startServer(): у приложения нет открытых соединений с очищаемой БД.
+  execFileSync("pg_restore", [
+    "--clean", "--if-exists", "--no-owner", "--no-privileges",
+    "--exit-on-error", "--dbname", process.env.DATABASE_URL, PG_SNAPSHOT
+  ], { stdio: "inherit" });
+}
 
 async function bootstrapAdmin(setupCode, pin) {
   const body = { login: ADMIN.login, password: ADMIN.password, password2: ADMIN.password };
@@ -277,6 +309,7 @@ async function shotSectionDefaults(page, env, { sizes = ["d1440", "d390"], role 
 
 async function phaseP1() {
   await prepareEnvA();
+  dumpAuditPostgres();
   saveData(ENV.A);
   const browser = await newBrowser();
   let page = await newPage(browser);
@@ -325,6 +358,7 @@ async function emptySubmitValidate(page, submitName) {
 }
 
 async function phaseP2() {
+  restoreAuditPostgres();
   swapData(ENV.A);
   await startServer();
   const browser = await newBrowser();
@@ -746,6 +780,7 @@ async function phaseP1a() {
   // со снимком прошлой сессии дал пустые списки и «Application error» на /agents).
   rmSync(ENV.A, { force: true, recursive: true });
   await prepareEnvA();
+  dumpAuditPostgres();
   saveData(ENV.A);
   stopServer();
   swapData(ENV.A);

@@ -73,6 +73,8 @@ jobs:
         working-directory: web
         run: |
           npm ci
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
           python3 -m pip install --quiet pillow
 
       - name: Playwright Chromium (с системными зависимостями)
