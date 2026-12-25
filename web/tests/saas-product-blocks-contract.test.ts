@@ -46,6 +46,12 @@ describe("product blocks 11–14 contracts", () => {
     const plan = {tenantId:"t1",sourceFormat:"csv" as const,rows:12,targetWorkspaceId:"w1",validationErrors:[],
       mappings:[{sourceField:"Name",targetField:"leads.name",required:true}]};
     expect(validateImportPlan(plan)).toEqual([]);
+    expect(validateImportPlan({...plan,sourceFormat:"json",mappings:[
+      {sourceField:"name",targetField:"name",required:true},
+      {sourceField:"stageId",targetField:"stageId",required:true},
+      {sourceField:"funnelId",targetField:"funnelId",required:true},
+      {sourceField:"agentId",targetField:"agentId",required:true}
+    ]})).toEqual([]);
     expect(validateImportPlan({...plan,mappings:[...plan.mappings,{sourceField:"Name2",targetField:"leads.name",required:false}]})).toContain("import_mapping_duplicate");
   });
 
