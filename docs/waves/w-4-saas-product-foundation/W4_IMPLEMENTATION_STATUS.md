@@ -302,3 +302,26 @@ The test retains its post-attempt persistence assertion. It no longer incorrectl
 > [ДЛЯ РОЛИ UI]: изменён контракт доступа GET /api/saas/product-blocks/commercial: финансовые поля доступны только Tenant Admin, участник получает опубликованные документы и собственные подтверждения; после слияния в main потребуется адаптация.
 
 This is a documentation handoff only. UI implementation remains outside CORE scope and should be handled after the branch is merged into `main`. PR #127 remains Draft and unmerged; no merge or readiness transition is authorized.
+
+
+## Verification refresh — Commercial GET authorization handoff (2026-12-25)
+
+**Verified HEAD:** `d2e297b1892124c6d23482333f217fac4dc3d401`.
+
+The exact HEAD above completed the following GitHub Actions workflows successfully:
+- W-4 TC/TX PostgreSQL push run [51745432267](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51745432267) — PASS.
+- W-4 TC/TX PostgreSQL PR run [51745439662](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51745439662) — PASS (PG16/PG17 matrix).
+- General CI [51745439679](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51745439679) — SUCCESS.
+- W-0.1 migrations [51745439721](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51745439721) — SUCCESS.
+- Transactional Core security drift-check [51745439580](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51745439580) — SUCCESS.
+- W-2.1.1a adapter matrix [51745439661](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51745439661), W-2.1.1b tool matrix [51745439649](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51745439649), and W-2.1.1d/e TAC-09 static acceptance [51745439655](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51745439655) — SUCCESS.
+- Related OFQ-1 contract workflows [51745439657](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51745439657), [51745439630](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51745439630), [51745439646](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51745439646), [51745439697](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51745439697), [51745439709](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51745439709), [51745439632](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51745439632) — SUCCESS.
+- UI audit [51745439663](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51745439663) — SKIPPED by the configured `saas/**` exclusion; not UI acceptance evidence.
+
+This refresh verifies the Commercial GET contract fix and the documentation handoff on the stated HEAD. It does not certify complete W-4 production readiness or authorize rollout. PR #127 remains Draft/open/unmerged; `main` is unchanged.
+
+## Next CORE audit finding — AI product-block read projection (2026-12-25)
+
+The current `GET /api/saas/product-blocks/ai` implementation returns every Tenant-scoped assistant version to any Tenant member, including `system_instruction`, provider/model routing, task rules, CRM permission references, assistant limits, and `created_by`. The query is Tenant-filtered but not actor/owner-filtered. The route's mutation path separately checks that a non-admin actor owns the assistant before creating a version.
+
+This is recorded as a data-minimization / authorization-boundary finding, not a confirmed cross-Tenant disclosure: the returned rows are constrained by `tenant_id`. The correct member visibility rule for shared assistants is not established by the current contract, and the bounded consumer inventory must be completed before removing or narrowing response fields. No AI response contract or runtime behavior is changed by this audit note.
