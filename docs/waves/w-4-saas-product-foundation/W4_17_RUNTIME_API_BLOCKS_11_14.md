@@ -56,3 +56,17 @@ The shared product-block GET route requires a valid Tenant context, but Tenant m
 - A future `tenant_billing` projection requires an explicit identity/role crosswalk and a separate field/action allowlist; it is not enabled by this change.
 
 This is an additive authorization restriction and response-data minimization. No database schema, public response keys, UI source or provider/payment behavior changes.
+
+
+### AI assistant-version GET authorization boundary (2026-12-25)
+
+The `GET /api/saas/product-blocks/ai` response currently includes every Tenant-scoped assistant version for every Tenant member. Version rows contain internal configuration (`system_instruction`, provider/model routing, task rules, knowledge-source references, CRM permission references, limits and creator identity). Tenant scoping prevents cross-Tenant reads, but does not provide actor-level minimization within a Tenant.
+
+Read projection:
+- Tenant Admin may read all assistant versions belonging to the Tenant.
+- A regular Tenant member may read versions only for assistants where `saas_assistants.owner_user_id` equals the authenticated actor. Assistant metadata and the existing knowledge-source visibility projection remain unchanged.
+- The response key `assistantVersions` and row shape remain unchanged; non-owned version rows are omitted rather than returned with redacted configuration.
+- Existing mutation authorization remains unchanged (owner or Tenant Admin). This read rule does not grant version mutation or publication authority.
+- No `tenant_billing` inference, schema change, provider behavior or UI source change is included.
+
+This narrows only the disclosure of internal assistant configuration. The repository tree at the audited branch contains no SaaS-specific UI client for this GET endpoint; legacy agent screens use separate endpoints. A dedicated route regression test must verify Tenant Admin full projection and member owner-only projection before this contract is treated as implemented.
