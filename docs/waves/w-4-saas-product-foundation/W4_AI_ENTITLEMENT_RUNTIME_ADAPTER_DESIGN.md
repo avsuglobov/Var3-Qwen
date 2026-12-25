@@ -94,7 +94,7 @@ Do not partially protect only the gateway routes while leaving Mail, Telegram or
 
 The following are prerequisites, not implementation details that CORE may invent:
 
-- **OAD-03:** signed owner decision for commercial policy, plan publication, entitlement values, AI units, conversion rates, free allowance (if any), overage behavior, refunds/adjustments and diagnostics budget.
+- **OAD-03:** architecture decision already accepted by the owner (PR #63). Remaining commercial gates are OQ-03-1 (numeric tariff/entitlement seed before TC-0204), OAD-08 (final overage policy), OAD-10 (payment activation/invoicing/refund lifecycle), plus explicit unknown-estimate and diagnostics policy.
 - **A-08/A-09:** environment-specific approval for TC-W4-001 and required schema/RLS/role controls before shared-environment execution.
 - **A-10:** controlled runtime provisioning evidence for least-privilege role, isolated connection secret, TAC key lifecycle and successful non-secret runtime gate.
 - **A-11/A-12:** route selection and rollout-stage authorization where applicable.
@@ -117,7 +117,7 @@ The current external approval request pack records A-01..A-12 as BLOCKED / NOT R
 
 ## 9. Current disposition
 
-**Design complete; implementation blocked.** No tariff values, free allowance, AI credit conversion, or diagnostic budget have been invented. No AI route behavior was changed. Do not enable monetized SaaS AI until OAD-03 and the owner-approved durable runtime adapter are in place.
+**Design complete; implementation blocked.** No tariff values, free allowance, AI credit conversion, or diagnostic budget have been invented. No AI route behavior was changed. Do not enable monetized SaaS AI until the remaining OQ-03-1/OAD-08/OAD-10 gates and the owner-approved durable runtime adapter are in place.
 
 PR #127 must remain Draft and unmerged. No changes to `main`.
 
@@ -156,4 +156,13 @@ The W-4 credit-lot runtime now has a dedicated real-PostgreSQL acceptance suite,
 - Workflow `51739692142`: both PostgreSQL 16 and PostgreSQL 17 jobs passed, including the dedicated W-4.12 AI credit runtime acceptance step.
 - General CI `51739692189` and related migration, Transaction Core drift, W-2 provisioning/TAC and OFQ-1 contract workflows passed on the same head. UI audit was skipped by design.
 
-This closes the narrow real-PostgreSQL test gap for the covered W-4 credit-runtime invariants. It does not establish TC-native accounting, provider-path integration, subscription entitlement enforcement at each provider boundary, unknown-outcome reconciliation, or production readiness. The `estimatedCredits: null` behavior remains unchanged pending OAD-03. Monetized AI provider integration remains blocked until the owner-approved canonical accounting authority and remaining gates are satisfied. No tariff, conversion policy, provider route or shared-environment configuration was changed.
+This closes the narrow real-PostgreSQL test gap for the covered W-4 credit-runtime invariants. It does not establish TC-native accounting, provider-path integration, subscription entitlement enforcement at each provider boundary, unknown-outcome reconciliation, or production readiness. The `estimatedCredits: null` behavior remains unchanged pending the unresolved OQ-03-1/OAD-08/OAD-10 gates and explicit unknown-estimate policy. Monetized AI provider integration remains blocked until the owner-approved canonical accounting authority and remaining gates are satisfied. No tariff, conversion policy, provider route or shared-environment configuration was changed.
+
+
+## 13. OAD-03 status and remaining owner gates — 2026-12-25
+
+OAD-03 is an accepted architecture decision (merge PR #63, 2026-12-16), not a pending decision. It selects subscription + metered AI and establishes Tenant-level entitlement, versioned plan catalog, period-token accounting, append-only usage ledger/reservations and the prepay payment architecture.
+
+Its §17 keeps OQ-03-1 (numeric plan/entitlement seed) open and explicitly blocking TC-0204. OAD-08 finalizes overage policy; OAD-10 finalizes payment activation, invoicing and canceled/refund lifecycle. These are distinct from the separate unresolved runtime architecture decision about the canonical provider accounting ledger. Do not invent prices, credit/token conversion, unknown-estimate treatment or diagnostics budgets from the accepted architecture alone.
+
+The PG16/PG17 acceptance recorded above proves only the W-4 credit-lot runtime invariants in its disposable test environment. It does not certify provider-path integration, TC-native accounting, commercial activation or production readiness.
