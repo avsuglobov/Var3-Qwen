@@ -156,6 +156,22 @@ jobs:
           print('W-4-003 applied to disposable localhost cluster only')
           PY
 
+      - name: Apply W4-004 AI settlement identity extension to disposable database only
+        env:
+          TXCORE_TEST_ADMIN_URL: postgresql://postgres:postgres@localhost:5432/aiws
+        run: |
+          python - <<'PY'
+          import os, psycopg
+          from pathlib import Path
+          dsn = os.environ['TXCORE_TEST_ADMIN_URL']
+          if not any(host in dsn for host in ('localhost', '127.0.0.1')):
+              raise SystemExit('refusing non-local database for W4-004 extension')
+          sql = Path('infra/saas/w4/W4-004-ai-settlement-idempotency.sql').read_text()
+          with psycopg.connect(dsn) as conn:
+              conn.execute(sql)
+          print('W4-004 applied to disposable localhost cluster only')
+          PY
+
       - name: Execute W-4.12 AI credit runtime acceptance against disposable PostgreSQL
         working-directory: web
         env:
