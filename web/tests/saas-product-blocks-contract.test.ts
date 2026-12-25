@@ -20,14 +20,17 @@ describe("product blocks 11–14 contracts", () => {
 
   it("validates assistant model mode, task routing, limits and references", () => {
     const base = { id:"a1", name:"Sales", instruction:"Помогай команде продаж.", modelMode:"manual" as const, manualModel:{provider:"p",model:"m"},
-      taskRules:[{task:"writing" as const, quality:"balanced" as const, maxCostMinor:0}],
-      knowledgeSourceIds:["k1"], crmPermissions:["leads.view"], assistantLimits:{runs:0}, version:1 };
+      taskRules:[{task:"writing" as const, provider:"provider-a", model:"model-a"}],
+      knowledgeSourceIds:["k1"], crmPermissions:["leads.view"], assistantLimits:{maxInputChars:1000,maxImages:2,maxAttachments:3}, version:1 };
     expect(validateAssistantDefinition(base)).toEqual([]);
+    expect(validateAssistantDefinition({...base, assistantLimits:{runs:0}})).toContain("assistant_limit_invalid");
+    expect(validateAssistantDefinition({...base, taskRules:[{task:"writing",quality:"balanced"}] as never})).toContain("assistant_task_rule_field_not_enforced");
+    expect(validateAssistantDefinition({...base, taskRules:[{task:"writing",maxCostMinor:100}] as never})).toContain("assistant_task_rule_field_not_enforced");
     expect(validateAssistantDefinition({...base, modelMode:"auto", manualModel:{provider:"p",model:"m"}})).toContain("manual_model_not_allowed_in_auto_mode");
     expect(validateAssistantDefinition({...base, assistantLimits:{runs:-1}})).toContain("assistant_limit_invalid");
     expect(validateAssistantDefinition({...base, instruction:"x".repeat(12001)})).toContain("assistant_instruction_invalid");
     expect(validateAssistantDefinition({...base, taskRules:[null] as never})).toContain("assistant_task_rule_invalid_or_duplicate");
-    expect(validateAssistantDefinition({...base, taskRules:[{task:"writing",quality:"ultra"}] as never})).toContain("assistant_task_quality_invalid");
+    
     expect(validateAssistantDefinition({...base, taskRules:"not-an-array" as never})).toContain("assistant_task_rules_invalid");
   });
 
