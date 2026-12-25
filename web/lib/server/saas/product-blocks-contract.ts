@@ -26,6 +26,14 @@ export function commercialReadProjection(role: "tenant_admin" | "member"): Comme
     : { includeFinancialRecords: false, acceptanceActorOnly: true };
 }
 
+export interface AssistantVersionReadProjection {
+  ownerOnly: boolean;
+}
+
+/** Internal assistant configuration is Tenant Admin-wide, but member-readable only for owned assistants. */
+export function assistantVersionReadProjection(role: "tenant_admin" | "member"): AssistantVersionReadProjection {
+  return { ownerOnly: role !== "tenant_admin" };
+}
 
 const ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,159}$/;
 const CODE = /^[a-z][a-z0-9_.-]{1,119}$/;
