@@ -109,3 +109,15 @@ The Support GET response previously returned every Tenant/global SLA policy, inc
 - No database schema or response-key change is included.
 
 A route-level regression test verifies the member projection, scoped policy query, preserved ticket SLA calculation and Tenant Admin full projection.
+
+
+### CORE audit checkpoint — CRM permission grants and W-4.13 boundary (2026-12-25)
+
+The current W-4.13 implementation is a pure RBAC/ABAC evaluator in `web/lib/server/saas/permissions.ts`. It evaluates an explicitly supplied atomic permission and `own` / `team` / `org` scope; role labels do not imply permissions. It is not a durable grant store and is not wired as an operation-level CRM authorization adapter.
+
+- Assistant `crmPermissions` remain versioned references only. Their presence in an assistant definition does not grant CRM access.
+- The current evaluator input has no Tenant identifier. Any future caller must obtain grants from a separately validated Tenant-scoped durable source before invoking it; the pure evaluator alone is not a Tenant-isolation boundary.
+- No role presets, grants, or operation permissions are inferred from `tenant_admin`, `member`, Workspace roles, or assistant ownership.
+- No CRM tool execution route is enabled through this evaluator. The current absence of a durable per-user grant registry and per-operation adapter remains an explicit fail-closed deferral, not an accepted authorization implementation.
+
+**Disposition:** do not wire CRM tools to this evaluator until the approved identity/role crosswalk, durable grant lifecycle, Tenant binding, permission catalogue, scope semantics, revocation behavior, audit events and negative route tests are specified and accepted. This checkpoint makes no runtime, schema or API change.
