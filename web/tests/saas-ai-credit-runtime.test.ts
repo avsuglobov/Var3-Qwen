@@ -81,9 +81,14 @@ vi.mock("@/lib/server/store", () => {
       return { rows };
     }
     if (sql.includes("UPDATE saas_ai_usage_reservations SET status = 'settled'")) {
-      const row = state.reservations.find((r) => r.id === values[0]);
-      if (row) { row.status = "settled"; row.actual_credits = values[1]; row.settled_at = new Date(); }
-      return { rows: [], rowCount: row ? 1 : 0 };
+      const row = state.reservations.find((r) => r.id === values[0] && r.status === "reserved");
+      if (row) { row.status = "settled"; row.actual_credits = values[1]; row.settlement_idempotency_key = values[2]; row.settled_at = new Date(); }
+      return { rows: row ? [{ id: row.id }] : [], rowCount: row ? 1 : 0 };
+    }
+    if (sql.includes("UPDATE saas_ai_usage_reservations SET status = 'released'")) {
+      const row = state.reservations.find((r) => r.tenant_id === tenantId && r.operation_id === values[1] && r.status === "reserved");
+      if (row) row.status = "released";
+      return { rows: row ? [{ id: row.id }] : [], rowCount: row ? 1 : 0 };
     }
     return { rows: [] };
   };
@@ -140,11 +145,27 @@ describe("W-4.16 AI credit runtime transactional guarantees", () => {
     expect(reservation.reservationId).toBeTruthy();
     expect(reservation.reservedCredits).toBeNull();
     const first = await settleAiUsage({ tenantId, operationId: "op-d", actualCredits: 4, idempotencyKey: "settle-op-d" });
-    const replay = await settleAiUsage({ tenantId, operationId: "op-d", actualCredits: 4, idempotencyKey: "settle-op-d-retry" });
+    const replay = await settleAiUsage({ tenantId, operationId: "op-d", actualCredits: 4, idempotencyKey: "settle-op-d" });
     expect(first.consumedCredits).toBe(4);
     expect(replay).toEqual(first);
+    await expect(settleAiUsage({ tenantId, operationId: "op-d", actualCredits: 4, idempotencyKey: "settle-op-d-retry" }))
+      .rejects.toThrow(/settlement idempotency conflict: key changed/i);
     expect(state.ledger.filter((entry) => entry.operation_id === "op-d" && entry.entry_type === "consume")).toHaveLength(1);
-    await expect(settleAiUsage({ tenantId, operationId: "op-d", actualCredits: 5, idempotencyKey: "settle-op-d-conflict" })).rejects.toThrow(/idempotency conflict/i);
+    await expect(settleAiUsage({ tenantId, operationId: "op-d", actualCredits: 5, idempotencyKey: "settle-op-d" })).rejects.toThrow(/actual usage changed/i);
+  });
+
+  it("persists settlement identity even when actual usage is zero", async () => {
+    await grantCredits(10);
+    await reserve({ tenantId, userId, category: "llm", operationId: "op-zero", periodKey, estimatedCredits: null, reservationTtlSeconds: 300 });
+    const first = await settleAiUsage({ tenantId, operationId: "op-zero", actualCredits: 0, idempotencyKey: "settle-zero" });
+    expect(first.consumedCredits).toBe(0);
+    expect(state.reservations.find((r) => r.operation_id === "op-zero")?.settlement_idempotency_key).toBe("settle-zero");
+    await expect(settleAiUsage({ tenantId, operationId: "op-zero", actualCredits: 0, idempotencyKey: "settle-zero-replay" }))
+      .rejects.toThrow(/settlement idempotency conflict: key changed/i);
+    const legacy = state.reservations.find((r) => r.operation_id === "op-zero");
+    if (legacy) legacy.settlement_idempotency_key = null;
+    await expect(settleAiUsage({ tenantId, operationId: "op-zero", actualCredits: 0, idempotencyKey: "settle-zero" }))
+      .rejects.toThrow(/settlement identity is missing; reconciliation is required/i);
   });
 
   it("fails closed when the same operation retries an expired reservation", async () => {
