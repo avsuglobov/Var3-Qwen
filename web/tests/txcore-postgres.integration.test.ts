@@ -430,6 +430,12 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
         [operationId]
       )).rejects.toMatchObject({ code: "P0001" });
       await adminClient.query("ROLLBACK TO SAVEPOINT ledger_delete_denied");
+      await adminClient.query("SAVEPOINT reservation_delete_restricted");
+      await expect(adminClient.query(
+        "DELETE FROM app.usage_reservations WHERE id = $1 AND tenant_id = $2",
+        [reservation, tenantId]
+      )).rejects.toMatchObject({ code: "23503" });
+      await adminClient.query("ROLLBACK TO SAVEPOINT reservation_delete_restricted");
 
       // Parent FK actions must not mutate/delete the append-only ledger. The
       // ledger trigger must abort SET NULL and CASCADE actions as well.
