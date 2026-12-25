@@ -146,6 +146,12 @@ export async function reserveAiUsage(input: ReserveAiUsageInput): Promise<{ rese
         throw new Error("AI reservation idempotency conflict");
       }
       if (row.status !== "reserved") throw new Error("AI operation reservation is already finalized");
+      const expiresAt = row.expires_at instanceof Date
+        ? row.expires_at.getTime()
+        : new Date(String(row.expires_at)).getTime();
+      if (!Number.isFinite(expiresAt) || expiresAt <= Date.now()) {
+        throw new Error("AI operation reservation expired; reconciliation is required");
+      }
       return { reservationId: String(row.id), reservedCredits: estimate };
     }
     const balanceResult = await client.query(
