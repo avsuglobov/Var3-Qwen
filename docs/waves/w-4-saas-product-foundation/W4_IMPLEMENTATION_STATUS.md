@@ -332,3 +332,17 @@ This is recorded as a data-minimization / authorization-boundary finding, not a 
 [ДЛЯ РОЛИ UI]: изменён контракт доступа GET /api/saas/product-blocks/onboarding и POST create_run/create_import в ветке saas/w4-product-foundation, после её слияния в main потребуется адаптация.
 
 Изменение относится к `GET /api/saas/product-blocks/onboarding`: Tenant Admin получает Tenant-scoped `runs` и `importJobs`, обычный Tenant member получает те же ключи с пустыми массивами без выполнения Tenant-wide запросов. В `POST` действия `create_run` и `create_import` теперь доступны только Tenant Admin; member получает `403 Forbidden` до любых записей в БД. Контракт и регрессионные тесты находятся в ветке `saas/w4-product-foundation`. Проверки CI для текущего HEAD на момент фиксации ещё выполняются; успешное прохождение не заявляется.
+
+
+## CORE audit finding and UI handoff — Support SLA policy GET (2026-12-25)
+
+**Contract changed:** `GET /api/saas/product-blocks/support`.
+
+- Tenant Admin continues to receive the full applicable `slaPolicies` projection.
+- A Tenant member receives the same `slaPolicies` key with an empty array.
+- The member's own ticket records still include computed SLA dates/breach state; policy loading is scoped to the plan codes of that member's visible tickets.
+- Ticket visibility and ticket-event scoping remain unchanged. No schema or response-key change was made.
+
+[ДЛЯ РОЛИ UI]: изменён контракт доступа GET /api/saas/product-blocks/support: поле slaPolicies доступно только Tenant Admin; участник получает пустой массив, при этом SLA по собственным тикетам продолжает рассчитываться; после слияния в main потребуется адаптация.
+
+The UI handoff is documentation-only. CORE does not change UI source. Route regression coverage is included in the W-4 PostgreSQL workflow; acceptance remains pending until CI completes on the resulting code/test commit.
