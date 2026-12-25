@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Pool } from "pg";
 import { randomUUID } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { migratePostgres } from "@/lib/server/storage/pg-migrations";
@@ -20,6 +20,10 @@ describe.skipIf(!enabled)("W-4.12 AI credit runtime — live PostgreSQL", () => 
   let release: typeof import("@/lib/server/saas/ai-credit-runtime").releaseAiUsageReservation;
 
   beforeAll(async () => {
+    const testDatabaseHost = new URL(adminUrl!).hostname;
+    if (testDatabaseHost !== "localhost" && testDatabaseHost !== "127.0.0.1") {
+      throw new Error("W4-004 acceptance refuses a non-local PostgreSQL database");
+    }
     pool = new Pool({ connectionString: adminUrl, max: 10 });
     await migratePostgres(pool);
 
@@ -48,6 +52,15 @@ describe.skipIf(!enabled)("W-4.12 AI credit runtime — live PostgreSQL", () => 
     const { getServerStore } = await import("@/lib/server/store");
     const driver = getServerStore().driver as unknown as { whenReady?: () => Promise<void> };
     if (typeof driver.whenReady === "function") await driver.whenReady();
+
+    // The application bootstrap runs migratePostgres() and restores the legacy
+    // transition trigger. Re-apply W4-004 afterwards, strictly on the guarded
+    // disposable localhost database, so this test exercises the actual extension.
+    const settlementIdentitySql = readFileSync(
+      new URL("../../infra/saas/w4/W4-004-ai-settlement-idempotency.sql", import.meta.url),
+      "utf8"
+    );
+    await pool.query(settlementIdentitySql);
   });
 
   afterAll(async () => {
