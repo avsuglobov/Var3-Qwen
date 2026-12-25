@@ -29,20 +29,20 @@ function requiredText(value: string, field: string): string {
 export async function registerGreenfieldTenant(input: {
   actorUserId: string;
   name: string;
-}): Promise<{ tenantId: string; generationEpoch: number; status: "pending" | "active" | "suspended"; replayed: boolean }> {
+}): Promise<{ tenantId: string; name: string; generationEpoch: number; status: "pending" | "active" | "suspended"; replayed: boolean }> {
   const actorUserId = requiredText(input.actorUserId, "actorUserId");
   const name = requiredText(input.name, "name");
   if (name.length > 100) throw new Error("Invalid Tenant name");
   const tenantId = randomUUID();
   const generationEpoch = 1;
-  let resolved: { tenantId: string; generationEpoch: number; status: "pending" | "active" | "suspended"; replayed: boolean } | null = null;
+  let resolved: { tenantId: string; name: string; generationEpoch: number; status: "pending" | "active" | "suspended"; replayed: boolean } | null = null;
 
   await registrationStore().transaction(async (client) => {
     // Serialize first-Tenant registration for this account to prevent duplicate
     // pending Tenant/Admin pairs from concurrent requests.
     await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [actorUserId]);
     const existing = await client.query(
-      `SELECT tm.tenant_id, t.status, t.generation_epoch
+      `SELECT tm.tenant_id, t.name, t.status, t.generation_epoch
          FROM saas_tenant_memberships tm
          JOIN saas_tenants t ON t.id = tm.tenant_id
         WHERE tm.user_id = $1
@@ -63,6 +63,7 @@ export async function registerGreenfieldTenant(input: {
       }
       resolved = {
         tenantId: String(row.tenant_id),
+        name: String(row.name),
         generationEpoch: Number(row.generation_epoch),
         status,
         replayed: true
@@ -88,5 +89,5 @@ export async function registerGreenfieldTenant(input: {
     );
   });
 
-  return resolved ?? { tenantId, generationEpoch, status: "pending", replayed: false };
+  return resolved ?? { tenantId, name, generationEpoch, status: "pending", replayed: false };
 }
