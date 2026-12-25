@@ -277,7 +277,7 @@ async function resolveSaasAssistantExecution(assistantId:string,task:AssistantTa
   const driver=getServerStore().driver as unknown as {
     name:string;
     query?:(sql:string,values?:unknown[])=>Promise<{rows:Record<string,unknown>[];rowCount?:number|null}>;
-    transaction?:(work:(client:{query:(sql:string,values?:unknown[])=>Promise<{rows:Record<string,unknown>[];rowCount?:number|null}>})=>Promise<unknown>)=>Promise<unknown>;
+    transaction?:<T>(work:(client:{query:(sql:string,values?:unknown[])=>Promise<{rows:Record<string,unknown>[];rowCount?:number|null}>})=>Promise<T>)=>Promise<T>;
     whenReady?:()=>Promise<void>;
   };
   if(driver.name!=="postgres"||typeof driver.transaction!=="function") throw new ApiError("unavailable","SaaS assistant execution requires transactional PostgreSQL access");
@@ -353,7 +353,7 @@ async function resolveSaasAssistantExecution(assistantId:string,task:AssistantTa
   }
   const preferredProviderId=row.model_mode==="manual"?String(row.manual_provider??""):rule?.provider;
   const preferredModel=row.model_mode==="manual"?String(row.manual_model??""):rule?.model;
-  return {id:assistantId,name:String(row.display_name),instruction:String(row.system_instruction??""),task,preferredProviderId:preferredProviderId||undefined,preferredModel:preferredModel||undefined,assistantLimits,crmPermissions,knowledgeEntries:rankSourceEntries([],knowledgeEntries,message,SOURCE_ENTRIES_LIMIT)};
+  return {id:assistantId,name:String(row.display_name),instruction:String(row.system_instruction??""),task,...(preferredProviderId?{preferredProviderId}:{}),...(preferredModel?{preferredModel}:{}),assistantLimits,crmPermissions,knowledgeEntries:rankSourceEntries([],knowledgeEntries,message,SOURCE_ENTRIES_LIMIT)};
   });
 }
 
