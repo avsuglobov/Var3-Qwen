@@ -152,6 +152,8 @@ export function WorkspaceSwitcher({ collapsed = false }: { collapsed?: boolean }
     lifecycle.capabilities.canProvisionFirstWorkspace;
   const canCreateAdditionalWorkspace = lifecycle?.kind === "workspace_selected" &&
     lifecycle.capabilities.canCreateWorkspace;
+  const knownLifecycleKinds = ["legacy_default", "tenant_pending_approval", "tenant_active_no_workspace", "workspace_selection_required", "workspace_selected", "tenant_unavailable", "tenant_context_ambiguous"];
+  const lifecycleUnknown = lifecycle !== null && !knownLifecycleKinds.includes(lifecycle.kind);
   const legacyDefault = lifecycle?.kind === "legacy_default" || (!lifecycle && rows.length === 0);
 
   if (collapsed && loadState === "ready" && rows.length === 0 && legacyDefault) return null;
@@ -193,6 +195,10 @@ export function WorkspaceSwitcher({ collapsed = false }: { collapsed?: boolean }
             <div className="min-h-9 rounded-chip border border-border bg-muted px-2 py-2 text-xs text-muted-foreground" role="alert" data-testid="tenant-context-unavailable">
               Не удалось однозначно определить доступное рабочее пространство. Обратитесь к администратору.
             </div>
+          ) : lifecycleUnknown ? (
+            <div className="min-h-9 rounded-chip border border-border bg-muted px-2 py-2 text-xs text-muted-foreground" role="alert" data-testid="tenant-context-unknown">
+              Получено неизвестное состояние организации. Действия временно недоступны; обратитесь к администратору.
+            </div>
           ) : legacyDefault ? (
             <div className="min-h-9 rounded-chip border border-border bg-muted px-2 py-2 text-xs text-muted-foreground" data-testid="workspace-legacy-default">
               Компания по умолчанию
@@ -231,7 +237,7 @@ export function WorkspaceSwitcher({ collapsed = false }: { collapsed?: boolean }
           type="button"
           className="flex min-h-11 w-full items-center justify-center rounded-chip border border-border text-xs disabled:opacity-50"
           onClick={() => canProvisionFirstWorkspace ? setCreateMode("first") : canCreateAdditionalWorkspace ? setCreateMode("additional") : setSelectionOpen(true)}
-          disabled={loadState !== "ready" || busy || (rows.length === 0 && !canProvisionFirstWorkspace)}
+          disabled={loadState !== "ready" || busy || lifecycleUnknown || (rows.length === 0 && !canProvisionFirstWorkspace)}
           aria-label={canProvisionFirstWorkspace ? "Создать первое рабочее пространство" : canCreateAdditionalWorkspace ? "Добавить Workspace" : "Выбрать Workspace"}
           title={canProvisionFirstWorkspace ? "Создать первое рабочее пространство" : canCreateAdditionalWorkspace ? "Добавить Workspace" : "Выбрать Workspace"}
         >
