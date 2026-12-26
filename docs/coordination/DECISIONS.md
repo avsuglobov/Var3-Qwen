@@ -56,3 +56,20 @@
 | CD-013 | Полная SaaS-готовность остаётся NO-GO до прохождения Storage, API, Auth, Tenant fencing, Authorization и authenticated UI acceptance gates | Техническая рекомендация до owner acceptance конкретных архитектурных выборов | Два comprehensive reviews и Storage decision |
 
 Прежние CD-001/CD-002 описывают историческую организацию двух постоянных веток и не должны применяться к новым задачам после merge. Они остаются в истории, не удалять.
+
+
+---
+
+## OSD — Storage decisions владельца, 2026-12-26
+
+| ID | Решение | Статус | Постоянная запись |
+|---|---|---|---|
+| OSD-001 | Архитектура первой поставки: `single` — один активный app instance | Принято владельцем | `decisions/OWNER-STORAGE-DECISIONS-001.md` |
+| OSD-002 | Временный single-server mode: `no` | Принято владельцем | То же |
+| OSD-003 | Подтверждение записи: только после PostgreSQL `COMMIT` | Принято владельцем | То же |
+| OSD-004 | Регион данных: `rf` — Российская Федерация | Принято владельцем | То же |
+| OSD-005 | DR: `economy` — экономичная модель | Принято владельцем | То же |
+
+**Не утверждены:** RPO/RTO, backup cadence/retention, RF providers/regions, BYTEA vs object storage, capacity/budget, downtime, key custody. Не додумывать и не заполнять числами без отдельного решения владельца.
+
+**Связанный технический документ:** `architecture/ADR-STORAGE-002.md`. Это design baseline/proposal, не доказательство реализации. В частности, текущий legacy write-behind путь ещё не удовлетворяет commit-before-success.
