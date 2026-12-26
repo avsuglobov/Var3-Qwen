@@ -66,3 +66,10 @@
 - **BL-003:** CORE опубликовал `W4_API_ERROR_CATALOG_AND_RETRY_POLICY.md`, Retry-After parser и тесты. Блокировка переводится из «нет каталога» в «проверить реализацию и потребление UI на актуальных SHA»; не закрывать до зелёных проверок и сверки retry поведения.
 - **BL-004:** дополнительный test coverage для fixture environment guard добавлен, но запуск fixture и authenticated acceptance остаются непроверенными.
 - Последние refs: CORE `32d1205d9e470277328d2791c0376e3d03348edf`, UI `e6ea7337514ab21d17eb4487c57e777c26725a6f`. Новые CI runs на CORE были queued; UI static acceptance также queued на последнем снимке.
+
+
+### Самые свежие изменения по блокировкам
+
+- **BL-003:** UI сохраняет Retry-After guidance в REST adapter (UI `7c2a264...`); ожидает проверку на актуальном CI и подтверждение соответствия CORE policy.
+- **BL-004:** CORE объединил fixture grant и audit в одну транзакцию (CORE `2f7a993...`); запуск и authenticated UI acceptance всё ещё ожидают подтверждения.
+- Последние refs на момент проверки: CORE `2f7a9931bd2611a4bd1f0e63fd2a33d77065654a`, UI `7c2a2647c3c5bf2a8c88316c485895455b596ea7`. Не переносить результаты CI с предыдущих SHA на эти коммиты.
