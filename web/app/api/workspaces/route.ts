@@ -3,6 +3,7 @@ import { guardSessionApi, guardTenantApi, sessionContextOf } from "@/lib/server/
 import { errorResponse, readJsonBody } from "@/lib/server/store";
 import { workspaceContext, DEFAULT_WORKSPACE_ID } from "@/lib/server/workspaces/context";
 import { provisionTenantWorkspace } from "@/lib/server/tenant-control-plane";
+import { resolveRuntimeTenantLifecycle } from "@/lib/server/tenant-context-store";
 
 /**
  * Workspace discovery is bounded by durable Tenant membership and approved mappings.
@@ -17,15 +18,24 @@ export async function GET(req: Request) {
       return Response.json({
         workspaces: [],
         activeWorkspaceId: null,
-        defaultWorkspaceId: DEFAULT_WORKSPACE_ID
+        defaultWorkspaceId: DEFAULT_WORKSPACE_ID,
+        context: {
+          kind: "legacy_default",
+          tenantStatus: null,
+          tenantRole: null,
+          capabilities: { canProvisionFirstWorkspace: false, canCreateWorkspace: false }
+        }
       });
     }
     const { listRuntimeTenantWorkspaces } = await import("@/lib/server/tenant-context-store");
     const list = await listRuntimeTenantWorkspaces(ctx.user.id);
+    const activeWorkspaceId = ctx.session.workspaceId ?? null;
+    const context = await resolveRuntimeTenantLifecycle(ctx.user.id, activeWorkspaceId, list);
     return Response.json({
       workspaces: list,
-      activeWorkspaceId: ctx.session.workspaceId ?? null,
-      defaultWorkspaceId: DEFAULT_WORKSPACE_ID
+      activeWorkspaceId,
+      defaultWorkspaceId: DEFAULT_WORKSPACE_ID,
+      context
     });
   } catch (e) {
     return errorResponse(e);
