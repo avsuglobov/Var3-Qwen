@@ -75,10 +75,16 @@ jobs:
       - name: Accessibility E2E
         if: always()
         working-directory: web
+        env:
+          AIWS_DB_DRIVER: postgres
+          DATABASE_URL: postgresql://postgres:ui-w4-${{ github.run_id }}@localhost:5432/aiws_ui
         run: npm run e2e:a11y
       - name: Full responsive and UI audit
         if: always()
         working-directory: web
+        env:
+          AIWS_DB_DRIVER: postgres
+          DATABASE_URL: postgresql://postgres:ui-w4-${{ github.run_id }}@localhost:5432/aiws_ui
         run: npm run audit:screens
       - name: Upload UI audit evidence
         if: always()
