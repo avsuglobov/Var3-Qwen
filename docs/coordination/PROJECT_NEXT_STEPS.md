@@ -1,0 +1,52 @@
+# Var3-Qwen — план дальнейших работ после объединения CORE + UI
+
+**Срез:** 2026-12-26. **main:** `0be84292106b04046bd8529abe0de197321bc96d`. **Coordination до обновления:** `30ba387290e92d6a162eaa73cd2fc8ea2df003db`. **Полная SaaS-готовность:** NO-GO / не подтверждена.
+
+## 1. Текущая позиция
+- CORE (PR #127) и UI (PR #132) объединены в main. Старые refs `saas/w4-product-foundation` и `UI-frontend` отсутствуют; CORE/UI — роли, не действующие постоянные ветки.
+- CI для main SHA `0be84292106b04046bd8529abe0de197321bc96d`: [run 51958690704](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51958690704) был `in_progress` на момент среза. Требуется проверить итог и все jobs на exact SHA.
+- Статические проверки отдельных потоков и CI не равны combined authenticated browser acceptance или production readiness.
+- `docs/audits/CORE_UI_ACCEPTANCE_PLAN_20261226.md` — план APP/AUTH/FLOW/TEN/LIFE/PLAN/AI/SEC/REL; фактические сценарии нового объединённого main не подтверждены run-report. Стартовые статусы NOT RUN.
+- Owner status docs содержат исторические срезы и устаревшие имена веток; не переписывать историю, но использовать live refs и этот документ для текущей координации.
+
+## 2. Порядок работ
+
+### G0 — post-merge baseline
+Дождаться run 51958690704, проверить jobs/conclusion, сохранить точный main SHA и evidence. Если main изменился во время проверки — повторить baseline на новом SHA. CI PASS не закрывает runtime acceptance.
+
+### P0-E — Storage topology/durability (первый архитектурный gate)
+Подготовить ADR и owner choices: PostgreSQL как source of truth; durable commit-before-success; optimistic concurrency/versioning; object storage provider/region/encryption/ownership; transactional outbox/workers; PostgreSQL FTS; migration/release job и раздельные DB roles; backup/PITR/restore; data region и 152-ФЗ. Не выдумывать RPO/RTO, retention, capacity, provider или SLA.
+Acceptance: два независимых процесса/pools; read-after-write; отсутствие lost updates; crash/restart; idempotent replay; blob ownership/GC; durable search rebuild; migration compatibility; backup/PITR restore; Tenant/Workspace isolation. Выход — ADR с вариантами, рисками и вопросами владельцу; только после owner decision отдельная инженерная задача.
+
+### P0-D — Shared API contracts (параллельно)
+Canonical DTO, error body/status, 409/conflict, idempotency/replay, retry, pagination, capability projection и consumer tests. Проверять реальные consumers на точных SHA. Перепроверить применимость CORE-UI-008/009 и UI-CORE-007 после merge; не считать старые handoffs автоматически активными.
+
+### P0-A — Shared Auth/Session
+Спроектировать и проверить cross-instance visibility, expiry, logout/revoke, rotation, concurrent sessions и failure behavior.
+
+### P0-B — Tenant/Workspace fencing
+Route/mutation inventory; единый Tenant status + membership + mapping + generation_epoch invariant на protected request, switch, API-key, provisioning и async paths. Negative tests: stale/future epoch, revocation, race/replay.
+
+### P0-C — Authorization
+Матрица route × method × principal × Tenant/Workspace scope × permission; cross-Tenant/cross-Workspace tests для member/admin/owner/platform operator и own/team/org. Server-side checks обязательны; UI visibility не является авторизацией.
+
+### P0-UI — Authenticated acceptance
+После стабильных P0 contracts и одобренной test identity: authenticated browser journeys, Workspace selection/switch, role-aware shell, mobile/responsive, keyboard/screen-reader/VoiceOver/NVDA/device review. Не запускать старую destructive UI fixture.
+
+### P1 — SaaS vertical journeys
+По одному срезу после нужных P0 gates: (1) Tenant registration/activation/first Workspace + membership; (2) Platform Operator; (3) Support delivery/read-ack/SLA/escalation только если реально реализовано; (4) SaaS Import/recovery; (5) SaaS AI: Tenant-scoped provider catalog, metering/reconciliation, credit conversion/settlement/expiry/unknown outcomes; (6) CRM grants/scope; (7) plans/subscriptions/quotas/payment lifecycle после утверждённой коммерческой модели.
+
+## 3. Внешние и owner approvals
+- TC-0201..TC-0205: реальный sanitized owner-approved Data Owner package и подтверждённые Tenant/Workspace/role mappings; синтетический validator не заменяет пакет.
+- TC-W4-001/TAC/TM: shared DDL, migration, provisioning и route admission запрещены до signed digest/change ticket, baseline/backup/restore, DBA/Security approval, dedicated runtime role/DSN/TAC key и отдельной execution authorization.
+- OAD-05 и commercial/AI decisions — письменные решения владельца/уполномоченных лиц.
+- Production/staging, live payments, provider switch, OFQ-1 critical execution — только отдельное разрешение; по умолчанию DISABLED/DENY.
+
+## 4. Сейчас запрещено
+Не сливать Coordination в main; не rebasing/merge ради выравнивания счётчиков; не создавать постоянные старые CORE/UI refs без решения; не делать массовый cherry-pick; не запускать destructive UI fixture; не выполнять shared/staging/production DDL, route cutover, TM/TAC provisioning, live billing/payment/provider activation; не заявлять SaaS-ready по одному CI.
+
+## 5. Формат каждой задачи
+Уникальный ID, owner, role, source/target SHA, dependencies, blockers, scope/out-of-scope, acceptance criteria, test environment, evidence и safety/rollback notes. Сначала handoff/review, затем task branch от актуального main по явному заданию, затем отчёт и приёмка. Не смешивать аналитические документы и продуктовую реализацию.
+
+## 6. Ближайшее решение
+Сначала G0: получить окончательный CI на post-merge main. Параллельно подготовить P0-E Storage ADR и P0-D API contract inventory. Не начинать широкую реализацию SaaS до закрытия архитектурных и security gates.
