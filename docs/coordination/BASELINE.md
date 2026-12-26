@@ -72,3 +72,8 @@
 | CORE → UI | diverged | UI 453 | UI behind 896 | `f3fb58b90bc5a513e9cfc896a6511fcfeb835f51` | 204 |
 
 Ahead/behind — Git commit counts, не проценты готовности. CORE и UI имеют разошедшуюся историю. Не использовать compare как разрешение на merge/rebase.
+
+ 
+### Последний UI ref update — 2026-12-26 06:24 UTC
+
+UI HEAD продвинулся до `c2ffc0660d3de4baea1a48d04f02826030de33d7` (Support consumer labels/refinement). CORE остаётся `c44ac969a505eb558407c3cf705ef9c9a8791043`; main остаётся `749a4048ad5149a409767a757aa6336c1cc1f78d`. UI acceptance run `51908818047` queued на этом UI SHA.
