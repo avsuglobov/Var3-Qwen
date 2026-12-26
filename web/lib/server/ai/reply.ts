@@ -293,6 +293,10 @@ async function resolveSaasAssistantExecution(assistantId:string,task:AssistantTa
   const row=result.rows[0];
   if(!row) return null;
   if(row.status!=="active") throw new ApiError("conflict","SaaS assistant is not published and active");
+  const crmTask=task==="crm_analysis"||task==="crm_enrichment"||task==="company_analytics"||task==="workflow_automation";
+  if(crmTask) {
+    throw new ApiError("forbidden","CRM-class assistant tasks are disabled until Tenant-scoped CRM authorization is available");
+  }
   const sourceIds=Array.isArray(row.knowledge_source_ids)?row.knowledge_source_ids.map(String):[];
   const crmPermissions=Array.isArray(row.crm_permissions)?row.crm_permissions.map(String):[];
   const assistantLimits=row.assistant_limits&&typeof row.assistant_limits==="object"&&!Array.isArray(row.assistant_limits)
@@ -337,10 +341,6 @@ async function resolveSaasAssistantExecution(assistantId:string,task:AssistantTa
       if(!extracted) throw new ApiError("unavailable","Indexed knowledge document has no extractable text");
       knowledgeEntries.push({sourceId:`saas:${document.source_id}:${document.document_key}:v${document.version}`,title:String(document.display_name),text:extracted});
     }
-  }
-  const crmTask=task==="crm_analysis"||task==="crm_enrichment"||task==="company_analytics"||task==="workflow_automation";
-  if(crmTask&&crmPermissions.length) {
-    throw new ApiError("forbidden","Assistant CRM permission references are not executable grants; Tenant-scoped CRM authorization is unavailable");
   }
   if(!Array.isArray(row.task_rules)) throw new ApiError("unavailable","Assistant task rules are invalid");
   const rules=row.task_rules as Array<{task:string;provider?:string;model?:string;maxCostMinor?:number;quality?:string}>;
