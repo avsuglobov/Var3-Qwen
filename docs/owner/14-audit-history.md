@@ -173,3 +173,32 @@ PR #121 признаёт сообщённое владельцем событи�
 - The previous commit index contained 941 main rows, not all 1 471 claimed in its metadata. This update backfills the remaining 533 main commits, yielding 1 474 rows matching the current API inventory.
 
 No application code, tests, workflows, infrastructure, branch refs or PR states were changed.
+
+
+---
+
+## 2026-12-26 — CORE + main technical acceptance and UI integration gate
+
+### CORE + main
+- Temporary integration branch: `integration/core-main-check-20261226`.
+- Tested code SHA: `2ab040e19c00d0cd6b7db60e6f014055264003cb`.
+- Current temporary branch HEAD: `0d06ef1e6c79b725e0e8ded41eb3a3cf325826c3`, direct documentation-only descendant of the tested SHA.
+- Verified successful GitHub Actions:
+  - [Main CI #51918705501](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51918705501)
+  - [TC/TX PG16/PG17 #51918705508](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51918705508)
+  - [Migrations and integration PG16/PG17 #51918705548](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51918705548)
+  - [W-3.1 Tenant integration PG16/PG17 #51918705539](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51918705539)
+- All 10 jobs inspected across these runs completed successfully. Main CI included typecheck, lint, Vitest, production build, entitlement projection PG16/17 and security E2E R4/R4b/R5.
+- Scope: temporary branch only. No application-code change to main, no production/staging deployment or migration.
+
+### UI-frontend
+- UI HEAD: `a424e2173cd90da873e426a7138dd3c6534d2456`.
+- [UI W-4 static acceptance #51915488002](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51915488002) completed successfully. Inspected jobs show TypeScript, ESLint, full Vitest, focused Workspace selection tests, color-token checks and production build all successful.
+- Authenticated Tenant E2E, manual responsive/device review and VoiceOver/NVDA were explicitly not run by this workflow.
+- This is UI branch static acceptance only; it is not combined UI + CORE + main acceptance.
+
+### Combined compatibility and decision
+- Compare from temporary CORE + main HEAD `0d06ef1e6c79b725e0e8ded41eb3a3cf325826c3` to UI HEAD `a424e2173cd90da873e426a7138dd3c6534d2456`: diverged; UI 186 ahead / 935 behind; merge base `5adcc7090e6a0f963cb397783fe535b463f42b52`.
+- This compare is not a merge simulation. It does not prove mergeability or runtime compatibility. Overlapping paths include Workspace selector, API types/adapters, app shell, dialogs, styles, E2E and audit harness.
+- Required next gate: temporary combined integration and exact-SHA UI CI/runtime acceptance, with permanent CORE/UI branches and main left unchanged. Authenticated tests require an explicitly approved test identity/fixture.
+- Decision: do not promote the temporary integration or UI branch into main until combined acceptance is complete. PR #127 remains Open / Draft / Unmerged.
