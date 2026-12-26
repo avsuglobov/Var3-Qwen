@@ -320,3 +320,28 @@ SHA code baseline и SHA публикации отчёта — разные су
 - Приоритет архитектурного решения: Storage topology; API contracts можно прорабатывать параллельно; затем Auth/Session, Tenant/Workspace fencing, Authorization; после этого UI acceptance.
 - Не считать CI PASS на старом baseline доказательством для более позднего HEAD. Для каждого следующего решения фиксировать точный source SHA и workflow run на этом SHA.
 - Исторические записи выше сохраняются как история; этот раздел является актуальным сводным результатом двух комплексных аудитов.
+
+
+---
+
+## Актуальная P0 последовательность после CORE Storage decision — 2026-12-26
+
+**Общий migration/transfer gate: NO-GO.** Порядок подготовки и будущей реализации:
+
+| Порядок | Пакет | Решение / результат | Зависимость / gate |
+|---:|---|---|---|
+| 1 | P0-E Storage | REWORK / BLOCKED; PostgreSQL source of truth, commit-before-success, concurrency control, object storage, durable outbox, search indexing, migration/DR model | Owner topology/durability/region/RPO-RTO decisions; multi-process acceptance |
+| 2 | P0-D Shared API contracts | CONTRACT-FIRST; canonical DTO, error/status, 409, idempotency/replay, consumer tests | Можно вести параллельно с Storage design; не снимает Storage gate |
+| 3 | P0-A Auth/Session | REWORK; shared session authority, expiry/revoke/rotation | Storage foundation and shared authority design |
+| 4 | P0-B Tenant/Workspace | REWORK/BLOCKED; generation_epoch invariant на каждом protected path | Auth + Storage; race/replay/stale epoch tests |
+| 5 | P0-C Authorization | REWORK; full route/action matrix + runtime negative tests | Auth + Tenant/Workspace + Storage |
+| 6 | P0-UI foundation | Authenticated Auth/Workspace journeys, role-aware shell/navigation, browser + visual/responsive/a11y acceptance | Stable accepted CORE contracts and test identity |
+| 7 | P1 SaaS journeys | Registration/activation/first Workspace; membership admin; Support operations; Platform Operator; SaaS Import; SaaS AI; CRM scope/settings | Relevant P0 gates per route/product block |
+
+### Storage acceptance gate
+
+Не принимать multi-instance Storage, пока два независимых процесса/pools не докажут read-after-write, отсутствие silent lost updates, durable commit до успешного ответа, crash/restart safety, idempotent replay, blob ownership/GC safety, durable search rebuild, migration compatibility, backup/PITR restore и Tenant/Workspace isolation. Одного migration test или single-process PG PASS недостаточно.
+
+### Transfer safety
+
+Не запускать текущую destructive UI fixture (TRUNCATE CASCADE, direct SQL seeding, .data cleanup). Не выполнять merge/rebase/cherry-pick, массовый перенос, shared DDL, production route admission или TM/TAC provisioning без отдельных owner approvals. UI и CORE могут продолжать независимую работу против pinned SHA.
