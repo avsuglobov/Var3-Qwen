@@ -79,3 +79,9 @@
 - **UI-CORE-001:** кроме CORE lifecycle projection, UI добавил потребление lifecycle/capability в Workspace switcher и отдельную обработку ambiguous Tenant context. Реализация на UI HEAD `e6ea7337514ab21d17eb4487c57e777c26725a6f`; acceptance ожидает CI.
 - **UI-CORE-003:** CORE опубликовал `W4_API_ERROR_CATALOG_AND_RETRY_POLICY.md`, добавил Retry-After parser и тесты; UI добавил общий error catalog и HTTP mapping. Требуется совместная проверка на свежих HEAD.
 - **UI-CORE-004:** CORE добавил дополнительный тест для environment guard fixture. Это не подтверждает фактический запуск fixture или authenticated UI acceptance.
+
+
+### Последние уточнения — 2026-12-26
+
+- **UI-CORE-003:** UI REST adapter теперь сохраняет серверную Retry-After guidance (UI commit `7c2a2647c3c5bf2a8c88316c485895455b596ea7`). Требуется проверить на текущем UI CI и сверить с CORE retry catalog.
+- **UI-CORE-004:** CORE изменил fixture так, чтобы grant и audit выполнялись в одной транзакции (CORE commit `2f7a9931bd2611a4bd1f0e63fd2a33d77065654a`). Фактический запуск fixture и authenticated UI acceptance всё ещё не подтверждены.
