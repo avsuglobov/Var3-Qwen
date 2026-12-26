@@ -1,6 +1,20 @@
 import type { ActivityPoint, ChainTemplate, Channel, CollectionName, CompanyProfile, Funnel, Integration, ItemOf, KnowledgeSource, Lead, QuizQuestion, Stage, SupplyOffer, SupplyRequest } from "@/lib/schemas";
 
-export type ApiErrorCode = "validation" | "not_found" | "duplicate" | "forbidden" | "conflict" | "unavailable" | "invalid_import" | "rate_limit";
+/**
+ * Public HTTP API error codes, aligned with the confirmed CORE error catalog.
+ * Domain decision codes are not transport errors.
+ */
+export type ApiErrorCode =
+  | "validation" | "validation_error"
+  | "authentication_required" | "unauthorized" | "session_expired"
+  | "not_found" | "tenant_not_found" | "incident_not_found"
+  | "duplicate" | "conflict" | "first_workspace_conflict" | "incident_event_conflict"
+  | "incident_key_conflict" | "tenant_not_pending" | "tenant_registration_conflict"
+  | "forbidden" | "active_tenant_admin_required" | "tenant_context_required"
+  | "platform_operator_required" | "tenant_admin_required"
+  | "invalid_import" | "rate_limit"
+  | "unavailable" | "session_unavailable" | "platform_authorization_unconfigured"
+  | "platform_authorization_unavailable" | "internal_error";
 
 /** Ошибка слоя данных: код + сообщение на русском (показывается пользователю в состоянии «ошибка»). */
 export class ApiError extends Error {
