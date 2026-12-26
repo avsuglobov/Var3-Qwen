@@ -3,7 +3,7 @@
 - **Отправитель:** CORE
 - **Получатель:** UI-FRONTEND
 - **Дата:** 2026-12-26
-- **Статус:** Готова к проверке
+- **Статус:** Заблокирована — требуется отдельное явное одобрение владельца на синтетические Tenant/Workspace/User identities
 - **Ветка отправителя:** `saas/w4-product-foundation`
 - **Исходный SHA:** `a1a4f14123e2e17eb458fde57e91111bffb3fec8`
 - **Приоритет:** High
@@ -13,6 +13,8 @@
 Добавлен `web/scripts/ui-audit-fixture.mjs` и описание `web/scripts/UI_AUDIT_FIXTURE.md`.
 
 Fixture требует:
+- явное решение владельца, разрешающее синтетические Tenant/Workspace/User identities для UI audit;
+- `AIWS_TEST_FIXTURE_OWNER_APPROVED=1`;
 - `AIWS_TEST_FIXTURE_ENABLED=1`;
 - PostgreSQL;
 - DATABASE_URL host localhost и DB name `aiws_audit`;
@@ -43,8 +45,13 @@ UI harness может заменить прежнюю `provisionAuditTenant()` d
 
 ## 4. Проверки
 
-Добавлены `web/tests/ui-audit-fixture-safety.test.mjs` для opt-in/local DB/host guard. Full HTTP fixture ещё требует запуска в disposable PG CI.
+Добавлены `web/tests/ui-audit-fixture-safety.test.mjs` для owner approval, opt-in, local DB и host guard. Full HTTP fixture **не запускался**. UI не должен импортировать или запускать fixture до отдельного явного одобрения владельца на синтетические identity.
 
 ## 5. Ограничения
 
 Fixture не предназначен для staging/production и не меняет production auth. UI-ветка не изменялась. CORE не редактировал UI audit harness; UI должен выполнить адаптацию самостоятельно после проверки передачи.
+
+
+## 7. Текущее решение по запуску
+
+Несмотря на техническую изоляцию и HTTP lifecycle, fixture создаёт синтетические User, Tenant и Workspace сущности. Это требует отдельного явного одобрения владельца проекта. Пока оно не получено, owner-approval env gate должен оставаться выключенным; authenticated UI acceptance остаётся заблокированной.
