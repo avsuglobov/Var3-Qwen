@@ -146,3 +146,29 @@ The current UI test file blob `02b3eafbc52041f88ef8c5ca4927180be52bad39` still e
 - UI static acceptance workflow run `51911240538` was queued on the implementation SHA at the time of this report; no PASS is claimed.
 - The previous full Vitest run `51908902752` remains failed on the pre-existing HTTP 500 fallback expectation in `web/tests/rest-adapter.test.ts`. This change does not modify that test or its API error behavior.
 - Authenticated UI acceptance and browser/a11y testing were not performed in this environment.
+
+
+## Support ticket creation — 2026-12-26
+
+### Confirmed CORE mutation contract
+Reviewed read-only at CORE HEAD `c44ac969a505eb558407c3cf705ef9c9a8791043`, source `web/app/api/saas/product-blocks/[block]/route.ts`:
+- `POST /api/saas/product-blocks/support` accepts `subject` (required, max 240), `description` (required, max 10,000), `priority` (low/normal/high/critical; server fallback is normal), and optional `category` (max 80).
+- The server derives Tenant, Workspace and requester identity from the authenticated context, writes the ticket and `ticket.created` event transactionally, and returns HTTP 201 with `{ id, status: "open" }`.
+- No caller-supplied Tenant, Workspace or requester IDs are sent by UI.
+
+### UI implementation
+- UI commit: `34e0a25b4e7de496d6bf1dd1fc48d7df2a495181`.
+- Added a form with exact server field bounds and supported priority values.
+- Submit is disabled while pending. Successful creation clears the form and refreshes the GET projection.
+- Network/5xx or malformed success responses are treated as ambiguous; UI warns that the ticket may have been saved and does not automatically retry, because this endpoint has no confirmed idempotency key.
+- Existing tickets remain searchable/filterable locally. The server response remains the sole source of visible ticket data and permissions.
+
+### Boundaries
+- No comment, status-transition, assignment, or notification-acknowledgement action was added; no confirmed endpoint/contract was found for those actions at this CORE SHA.
+- No CORE/API/DB/auth/test/Coordination/main/PR #127 changes were made.
+- The implementation is not authenticated acceptance evidence.
+
+### CI
+- UI static acceptance run `51911370589` was started on the implementation SHA; result was pending when this report section was written.
+- Earlier UI run `51911240538` on the preceding filter-only SHA failed in the complete Vitest suite on the already documented stale HTTP 500 fallback expectation. TypeScript and ESLint had passed in that run.
+- CORE TC/TX acceptance run `51905825165` completed successfully on CORE SHA `c44ac969a505eb558407c3cf705ef9c9a8791043`; its UI-audit companion `51905825193` was skipped, not passed.
