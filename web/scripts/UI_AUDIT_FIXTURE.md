@@ -2,17 +2,21 @@
 
 **Scope:** local/disposable PostgreSQL only. Not a production or staging provisioning mechanism.
 
+## Owner approval
+
+The project owner explicitly approved synthetic Tenant/Workspace/User identities for authenticated UI acceptance on 2026-12-26. This approval is limited to a **local disposable PostgreSQL database named exactly `aiws_audit`**. It does not authorize CI/shared/remote DB, staging, production, real customer data, or any production enablement.
+
 ## Safety gate
 
 The fixture refuses to run unless all are true:
 
-- the owner has explicitly approved synthetic UI-audit Tenant/Workspace/User identities and `AIWS_TEST_FIXTURE_OWNER_APPROVED=1` is set;
+- `AIWS_TEST_FIXTURE_OWNER_APPROVED=1` is set for this locally approved disposable run;
 - `AIWS_TEST_FIXTURE_ENABLED=1` is explicitly set;
 - `AIWS_DB_DRIVER=postgres`;
 - `DATABASE_URL` points to localhost and database name exactly `aiws_audit`;
 - application base URL points to localhost.
 
-Do not weaken these checks to support a shared or remote database. Do not pass real customer data or credentials. **Until the owner explicitly approves synthetic test identities, do not set the owner-approval flag and do not execute the fixture.**
+Do not weaken these checks. Do not pass real customer data or credentials. Verify the database is disposable and contains no customer data before running. Never run against a shared or remote database.
 
 ## Lifecycle
 
@@ -46,10 +50,11 @@ const fixture = await provisionUiAuditFixture({
 // fixture.workspaceIds contains the two lifecycle-created Workspace IDs.
 ```
 
-The audit harness must set `AIWS_TEST_FIXTURE_ENABLED=1` only for the disposable CI/local run and must not persist cookies or generated passwords in artifacts/logs.
+Set `AIWS_TEST_FIXTURE_ENABLED=1` only for the local disposable run. Do not persist cookies or generated passwords in artifacts/logs. Delete the disposable database and temporary secrets after acceptance.
 
 ## Verification
 
-- `web/tests/ui-audit-fixture-safety.test.mjs` verifies the explicit opt-in, local database, exact database name and local app host restrictions.
-- The full HTTP fixture must be run only against a fresh disposable PostgreSQL database. The helper intentionally fails if lifecycle invariants or endpoint authorization differ from the expected contract.
+- `web/tests/ui-audit-fixture-safety.test.mjs` verifies explicit opt-in, local database, exact database name and local app host restrictions.
+- The full HTTP fixture has **not yet been executed**. Run it only against a fresh local disposable PostgreSQL database.
 - This fixture does not create real Tenant mappings, real operator grants, production credentials or real clients.
+- Owner approval does not resolve OAD-05, Tenant identity mapping, production rollout, or any other release gate.
