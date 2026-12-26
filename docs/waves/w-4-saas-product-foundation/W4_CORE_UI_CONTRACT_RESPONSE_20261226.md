@@ -74,3 +74,73 @@ Handoff `CORE-UI-007` описывает: только `maxInputChars`, `maxImag
 1. UI agent выполняет CORE-UI-006 только локально на fresh disposable `aiws_audit`, если такая среда доступна.
 2. UI фиксирует точные CORE/UI SHA, команды, результаты и cleanup evidence.
 3. CORE продолжает независимую backend-разработку; новые UI dependencies передаются отдельными уникальными CORE-UI handoffs.
+
+
+---
+
+## CORE continuation checkpoint — 2026-12-26 13:47 +07:00
+
+### Exact source and branch boundaries
+
+- CORE implementation fixes are on `saas/w4-product-foundation`; see the commit chain and PR #127 current head for the exact checkpoint.
+- UI branch was re-read at `34e0a25b4e7de496d6bf1dd1fc48d7df2a495181`. Its delta since the prior UI checkpoint adds Support ticket creation and its compatibility report; no CORE or Coordination changes were made by UI.
+- Coordination was re-read at its current branch HEAD before this continuation. It remains read-only.
+- PR #127 remains Open / Draft / Unmerged. No merge, Ready transition, rebase or branch merge was performed.
+
+### CI failures diagnosed and CORE-owned corrections committed
+
+The failed CORE CI on `c44ac969a505eb558407c3cf705ef9c9a8791043` had three CORE test failures:
+1. REST adapter test expected HTTP 500 fallback `unavailable`, contradicting the shared catalog's HTTP 500 → `internal_error` and HTTP 503 → `unavailable`.
+2. Route guard inventory expected 126 routes although the additive authenticated route inventory contains 127.
+3. `GET /api/workspaces` route test mock omitted the newly used `resolveRuntimeTenantLifecycle` export.
+
+Corrections:
+- `2b57beac15c78cacec4dc2bb11cd63c537181383` — align CORE REST adapter test with HTTP 500 catalog.
+- `567eea7115c01d0520eededa6a7508352431aa1f` — update route inventory count while retaining per-route guard assertions.
+- `81f6b944b2140ce1458c93f7bd30075cea7dd927` — complete lifecycle route mock with the projection dependency.
+
+No production error mapping or authorization boundary was weakened.
+
+### Additional security correction — SaaS AI CRM tasks
+
+Source review for UI-CORE-006 found a fail-open condition: CRM task denial depended on `crmPermissions.length`. With an empty array, CRM-class tasks could continue. The guard now unconditionally denies `crm_analysis`, `crm_enrichment`, `company_analytics`, and `workflow_automation` immediately after loading the active assistant, before knowledge-source/blob reads or AI provider execution.
+
+- Implementation commit: `be47ef9f048db20e443fff264037e72795bc244f`
+- Test commit: `1de0c6d3d66e94e2502bb2ced3aaa387e40d3e13`
+- Tests cover all four task types, empty/populated permission references, member/admin context, and early denial before knowledge loading.
+- This is fail-closed; CRM functionality remains disabled pending a durable Tenant-scoped grant registry and operation-level authorization adapter.
+
+### Additional additive API projection — assistant capabilities
+
+`GET /api/saas/product-blocks/ai` now adds server-derived action capabilities:
+- top-level `canCreateAssistant: true`;
+- per assistant `canCreateVersion` for Tenant Admin or owner;
+- `canPublish` and `canDisable` for Tenant Admin only.
+
+The query reads owner identity server-side, computes capabilities and removes the raw owner identifier before serializing the DTO. Mutation endpoints retain independent server-side authorization.
+
+- Route implementation: `14f7c06323a5e004fba0242d6607c1a2779801d1`
+- Initial test expectation alignment: `7c842076e94e1850cfdb693fb78881730ec47fe0`
+- Capability projection tests: `3086b0dd5dbf419bd827261238bbb868e3e9252a`
+- UI handoff: `docs/coordination/handoffs/inbox/CORE-UI-009.md`
+
+### Provider scope remains an open architecture blocker
+
+The current AI gateway's `readAiGatewayBlock()` reads `readCredentials()`; for named Workspaces, this resolves `.data/secrets-ws/<workspaceId>.json`. This is Workspace-scoped configuration, not a proven Tenant-scoped provider catalog. No Tenant provider registry, secret lifecycle or safe provider projection was implemented in this continuation.
+
+UI must not present Workspace provider profiles as Tenant SaaS configuration or expose provider selection based on that assumption. A Tenant-scoped source and lifecycle require a separate CORE design/implementation before the SaaS assistant editor can safely expose provider/model controls.
+
+### UI static acceptance evidence
+
+UI W-4 static acceptance run `51911370589` on UI SHA `34e0a25b4e7de496d6bf1dd1fc48d7df2a495181` failed only the full-suite test asserting HTTP 500 → `unavailable`; TypeScript, ESLint, focused Workspace selection tests, color checks and production build passed. The UI test remains unmodified on the UI branch; CORE handoff `CORE-UI-008` requests the test-only expectation correction to `internal_error`.
+
+### Latest CORE CI state at report writing
+
+The new CORE run set was queued on the updated PR head; no PASS is claimed until the jobs complete on that exact SHA. UI-аудит remains skipped by workflow design and is not UI acceptance evidence.
+
+### Handoffs
+
+- `CORE-UI-008`: UI test expectation for HTTP 500 fallback.
+- `CORE-UI-009`: assistant action capability projection; provider-scope boundary; CRM tasks remain forbidden.
+
+No authenticated UI fixture execution is claimed. Owner approval remains limited to local disposable PostgreSQL `aiws_audit`; no CI/shared/remote/staging/production use is authorized.
