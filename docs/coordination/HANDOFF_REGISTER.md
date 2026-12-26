@@ -276,3 +276,24 @@ CORE-UI-006 обновлён в источнике: owner approval на лока
 **Обязательные инструкции:** `AGENT_MANDATORY_GATE.md`, `MASTER_DEVELOPMENT_ROADMAP.md`, `PROMPT_CORE_STORAGE_001.md`, `PROMPT_DESIGN_UI_BASELINE_001.md`. Оба задания — discovery/architecture only; никаких изменений продуктового кода, тестов, CI, конфигурации, инфраструктуры, миграций или merge.
 
 **Условие завершения:** каждый агент создаёт отдельный handoff в своей task branch, указывает exact base/inspected SHA, evidence, риски, открытые owner decisions, зависимости, roadmap stages/gates и acceptance proposal. Coordinator после получения результатов обновляет сводные реестры. Наличие подготовленной ветки не означает, что агент уже запущен или принял задание.
+
+
+---
+
+## Storage и UI baseline — review wave 2026-12-26
+
+Все четыре handoff сохранены как постоянные копии в этой ветке Coordination. Исходные task branches содержали ровно по одному коммиту с соответствующим handoff-файлом поверх `main@338685f285629ebe1a45ffdf2e6877d0f839a65e`; продуктовые файлы не менялись.
+
+| Task ID | Направление | Исходная ветка / HEAD | Координационная копия | Статус координатора |
+|---|---|---|---|---|
+| STORAGE-001 | CORE Storage audit | `core/STORAGE-001` / `cbacf7872fe10ba82bc70a31e2894c20f6ccdf89` | `handoffs/inbox/CORE-STORAGE-001.md` | Принят как аналитический handoff; findings перенесены в STORAGE-002 ADR. Не runtime acceptance. |
+| UI-BASELINE-001 | UI baseline audit | `design/UI-BASELINE-001` / `ca1830737459c671991fdf30ab9635d7c923b432` | `handoffs/inbox/DESIGN-UI-BASELINE-001.md` | Принят как аналитический handoff; базовые пробелы уточнены UI-SCENARIO-MAP-001. Не browser acceptance. |
+| STORAGE-002 | CORE Storage ADR/data map/plan | `core/STORAGE-002` / `eead4713d5b709360f3260a27738d7f6b8a5dd14` | `handoffs/inbox/CORE-STORAGE-002.md` | Принят к owner/coordinator review как design proposal; реализация NOT AUTHORIZED. |
+| UI-SCENARIO-MAP-001 | UI SaaS journeys/API consumers | `design/UI-SCENARIO-MAP-001` / `5a357676bf996b8ac685216b2b74e5d9a2e86cfd` | `handoffs/inbox/DESIGN-UI-SCENARIO-MAP-001.md` | Принят как аналитический handoff; SaaS UI admission остаётся NO-GO до P0 gates. |
+
+Постоянные сводные документы:
+- Owner choices: `decisions/OWNER-STORAGE-DECISIONS-001.md`.
+- Storage ADR и план: `architecture/ADR-STORAGE-002.md`.
+- Owner choices также добавлены в `DECISIONS.md`; актуальные gates/очередность — в `PROJECT_NEXT_STEPS.md` и `BLOCKERS.md`.
+
+**Граница приёмки:** coordinator acceptance означает, что отчёт получен, проверен на соответствие scope и сохранён. Это не означает owner approval всех технических рекомендаций, прохождение runtime tests, SaaS readiness или разрешение на реализацию.
