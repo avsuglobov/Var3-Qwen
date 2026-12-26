@@ -1,4 +1,5 @@
 name: W-4 TC/TX PostgreSQL acceptance (PG16/PG17)
+# Temporary integration validation: disposable PG16/PG17 matrix; checks remain unchanged.
 
 on:
   push:

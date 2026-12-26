@@ -400,3 +400,72 @@ npm run build
 - temporary integration = `fd782f5aa32b486c64c2857f20cbbb752871a4e9`.
 
 PR в main не создавался. Никаких deployment, общих миграций/DDL, live payments или route enablement не выполнялось.
+
+
+---
+
+## 11. Дополнение: подготовка CI и функциональной приёмки — 2026-12-26
+
+### 11.1. Проверенные состояния и точные SHA
+
+| Состояние | SHA | Назначение |
+|---|---|---|
+| Merge CORE + main | `fd782f5aa32b486c64c2857f20cbbb752871a4e9` | Двухродительское объединение кода |
+| Исходный отчёт | `6e6925dda6d511fbb70bf34d5ca3ed4c46ac658e` | Документационный коммит |
+| Настройка триггеров CI | `0c77bfd55245936679dd552d01a772187211f397` | Добавлены только branch filters в четыре workflow |
+| Финальное состояние настоящего дополнения | **см. commit SHA этой версии отчёта** | Документация + безвредные workflow comments; application code не менялся |
+
+### 11.2. Что изменено во временной ветке
+
+В `integration/core-main-check-20261226` подготовлены branch-scoped push triggers для:
+- `.github/workflows/ci.yml` — основной quality/test/build и R4/R4b/R5 security jobs;
+- `.github/workflows/w4-txcore-postgres.yml` — TC/TX acceptance на PostgreSQL 16 и 17;
+- `.github/workflows/w01-migrations.yml` — миграционный и concurrency suite на PostgreSQL 16 и 17;
+- `.github/workflows/w3-1-tenant-postgres.yml` — Tenant PostgreSQL suite на PostgreSQL 16 и 17.
+
+Изменения ограничены временной веткой. Состав jobs, команды, assertions и тесты не ослаблялись и не отключались. PR не создавался. Остальные ветки не изменялись.
+
+### 11.3. Фактический результат запуска
+
+После обновления ref временной ветки до `0c77bfd55245936679dd552d01a772187211f397` запрошен список GitHub Actions runs для события `push` на точном SHA. Ответ: **пустой список workflow_runs**. Доступный GitHub-инструментарий позволяет читать runs/jobs/logs, но не предоставляет workflow-dispatch action; локальный checkout по-прежнему недоступен из-за DNS/network ограничения, зафиксированного выше.
+
+Следовательно, подготовка workflow triggers выполнена, но фактическое исполнение CI на точном SHA не подтверждено. Не выдавать отсутствие run за PASS или FAIL. Ручной запуск через GitHub Actions UI/разрешённый dispatch с branch `integration/core-main-check-20261226` остаётся необходимым. Run должен checkout-ить HEAD этой ветки, а в отчёт нужно внести SHA из run metadata.
+
+### 11.4. Матрица функциональной приёмки
+
+| Проверка | Статус | Основание |
+|---|---|---|
+| Workflow branch trigger configuration | PASS | Конфигурации четырёх workflow прочитаны обратно из временной ветки; триггеры ограничены нужной веткой и не меняют jobs |
+| TypeScript typecheck | BLOCKED | Нет Actions run и локального checkout |
+| ESLint | BLOCKED | Нет Actions run и локального checkout |
+| Полный Vitest/unit suite | BLOCKED | Нет Actions run и локального checkout |
+| Production build | BLOCKED | Нет Actions run и локального checkout |
+| PostgreSQL 16 | BLOCKED | Нет Actions run |
+| PostgreSQL 17 | BLOCKED | Нет Actions run |
+| PG schema version 1 → 7: greenfield creation | BLOCKED | Нет исполняемой PostgreSQL среды |
+| PG schema version 1 → 7: upgrade существующей схемы main с сохранением данных | BLOCKED | Нет исполняемой PostgreSQL среды; требуется отдельное явное доказательство upgrade path |
+| Повторное применение миграций | BLOCKED | Нет исполняемой PostgreSQL среды |
+| Конкурентное применение миграций | BLOCKED | Нет исполняемой PostgreSQL среды |
+| Восстановление после ошибки миграции | BLOCKED | Нет исполняемой PostgreSQL среды |
+| Tenant/Workspace isolation и межтенантные negative cases | BLOCKED | Нет запуска тестов на merge SHA; реальные Data Owner mappings отсутствуют |
+| API contract compatibility | BLOCKED | Нет полного unit/route test run |
+| AI gateway / CRM authorization | BLOCKED | Нет unit/security run на merge SHA |
+| R4 / R4b / R5 security E2E | BLOCKED | Нет Actions run |
+| TC-0201..TC-0205 validators и lifecycle acceptance | BLOCKED | Нет Actions run |
+| TM / SaaS lifecycle в disposable CI/test environment | BLOCKED | Нет Actions run; не запускать против shared/remote DB |
+| Production/staging deployment, live billing, provider switching | NOT APPLICABLE | Запрещены текущим заданием; не являются частью disposable acceptance |
+
+### 11.5. Открытые технические и архитектурные риски
+
+1. **PG schema:** подтверждено статически, что `PG_SCHEMA_VERSION` изменён с 1 на main до 7 в merge tree. Файл миграций в merge tree — около 72.6 KB против 12.8 KB в main. Это не доказывает корректность перехода для существующих данных. Нужен upgrade test с реальной копией схемы main в disposable PG16 и PG17.
+2. **Tenant mapping:** тесты с synthetic identities не заменяют owner-approved Workspace → Tenant mapping. Не считать crosswalk решённым без TC-0201..TC-0205 от Data Owner.
+3. **OAD-05:** отсутствие service identity для фоновых/системных операций остаётся блокирующим для полного runtime Tenant authorization.
+4. **AI provider scope:** Workspace credentials не доказывают Tenant-scoped provider catalog; CRM-class AI operations должны оставаться fail-closed.
+5. **SaaS lifecycle:** тестовое выполнение не разрешает включение production routes, commercial reserve/settle, live billing или provider routing.
+6. **Fixture scope:** UI authenticated fixture не запускалась. Её разрешённая область остаётся исключительно локальная disposable PostgreSQL DB с именем `aiws_audit`; не запускать эту fixture в CI/shared/remote/staging/prod.
+
+### 11.6. Итоговый статус
+
+**НЕ ГОТОВО — ФУНКЦИОНАЛЬНАЯ ПРИЁМКА BLOCKED.** Это не означает, что тесты упали: ни один из обязательных тестовых наборов на временном merge SHA фактически не исполнялся. Наличие Git-level merge без конфликтов и успешная статическая подготовка workflow не являются технической приёмкой.
+
+Следующий обязательный шаг — запустить четыре workflow из GitHub Actions UI/разрешённого workflow dispatch на текущем HEAD временной ветки, дождаться завершения всех jobs и приложить run URLs, точные tested SHA, job conclusions и полные логи каждого FAIL. До этого рекомендация остаётся **НЕ ГОТОВО К ИНТЕГРАЦИИ**.

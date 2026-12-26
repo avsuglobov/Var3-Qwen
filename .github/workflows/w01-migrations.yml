@@ -1,6 +1,7 @@
 # W-0.1.7: миграции и PG-интеграция приложения на PostgreSQL 16 и 17.
 # Fail-closed: AIWS_PG_LIVE_REQUIRED=1 превращает недоступность БД в FAIL (не SKIP).
 name: W-0.1 Migrations (PG16/PG17)
+# Temporary integration validation: disposable PG16/PG17 migration checks; unchanged assertions.
 
 on:
   pull_request:
