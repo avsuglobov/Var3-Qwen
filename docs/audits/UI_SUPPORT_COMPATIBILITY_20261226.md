@@ -172,3 +172,13 @@ Reviewed read-only at CORE HEAD `c44ac969a505eb558407c3cf705ef9c9a8791043`, sour
 - UI static acceptance run `51911370589` was started on the implementation SHA; result was pending when this report section was written.
 - Earlier UI run `51911240538` on the preceding filter-only SHA failed in the complete Vitest suite on the already documented stale HTTP 500 fallback expectation. TypeScript and ESLint had passed in that run.
 - CORE TC/TX acceptance run `51905825165` completed successfully on CORE SHA `c44ac969a505eb558407c3cf705ef9c9a8791043`; its UI-audit companion `51905825193` was skipped, not passed.
+
+
+## Freshness checkpoint — 2026-12-26
+
+- CORE branch advanced from `c44ac969a505eb558407c3cf705ef9c9a8791043` to `e167ce5b7c64096be9e82cf7fb29d35510f977ba` during this task.
+- Compare `c44ac96...e167ce5` contains four commits and changes only CORE test files plus the new CORE handoff `docs/coordination/handoffs/inbox/CORE-UI-008.md`; no Support runtime route or Support contract file changed. The Support implementation above therefore remains source-compatible with the latest reviewed CORE branch, subject to CI.
+- CORE-UI-008 asks UI to change one HTTP 500 fallback assertion in `web/tests/rest-adapter.test.ts` from `unavailable` to `internal_error`, retaining 503/network expectations. This UI task did not modify tests because test changes require separate owner authorization under the active project constraints.
+- UI static acceptance run `51911370589` on code SHA `34e0a25b4e7de496d6bf1dd1fc48d7df2a495181`: TypeScript, ESLint, focused Workspace tests and color-token checks passed; complete Vitest suite failed; production build was still running at this checkpoint.
+- CORE W-4 TC/TX acceptance run `51905825165` passed on the older CORE SHA `c44ac969...`; it must not be transferred to the newer CORE SHA `e167ce5...`. Fresh CORE workflows on `e167ce5...` were queued.
+- Authenticated UI fixture was not run: this execution environment has no checked-out project or configured local disposable PostgreSQL `aiws_audit`. No shared/remote database or CI fixture was used.
