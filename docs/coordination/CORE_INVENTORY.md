@@ -312,7 +312,7 @@ flowchart TD
 **Итоговая оценка:** PASS WITH GAPS. Инвентаризация охватывает основные серверные области, но до переноса требует декомпозиции и точной runtime-карты.
 
 Источники:
-- [Независимый отчёт CORE](handoffs/inbox/CORE-INVENTORY-REVIEW-RESULT-20261226.md)
+- [Независимый отчёт CORE](https://github.com/avsuglobov/Var3-Qwen/blob/saas/w4-product-foundation/docs/coordination/handoffs/inbox/CORE-INVENTORY-REVIEW-RESULT-20261226.md)
 - [Независимый отчёт UI](handoffs/inbox/UI-INVENTORY-REVIEW-RESULT-20261226.md)
 
 ### Подтверждённые дополнения к серверной карте
