@@ -1,4 +1,4 @@
-name: UI W-4 acceptance
+name: UI W-4 static acceptance
 
 on:
   push:
@@ -10,26 +10,10 @@ permissions:
 
 jobs:
   ui-w4:
-    name: UI unit, static, build and responsive/a11y acceptance
+    name: UI type, lint, unit and build acceptance
     runs-on: ubuntu-latest
-    timeout-minutes: 120
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: ui-w4-\${{ github.run_id }}
-          POSTGRES_DB: aiws_ui
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres -d aiws_ui"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 10
+    timeout-minutes: 45
     env:
-      AIWS_DB_DRIVER: postgres
-      DATABASE_URL: postgresql://postgres:ui-w4-\${{ github.run_id }}@localhost:5432/aiws_ui
       NEXT_TELEMETRY_DISABLED: "1"
     steps:
       - uses: actions/checkout@v5
@@ -38,17 +22,9 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: web/package-lock.json
-      - uses: actions/setup-python@v6
-        with:
-          python-version: "3.12"
       - name: Install dependencies
         working-directory: web
-        run: |
-          npm ci
-          python3 -m pip install --quiet pillow
-      - name: Install Playwright Chromium
-        working-directory: web
-        run: npx playwright install --with-deps chromium
+        run: npm ci
       - name: TypeScript
         working-directory: web
         run: npm run typecheck
@@ -72,29 +48,12 @@ jobs:
         if: always()
         working-directory: web
         run: npm run build
-      - name: Accessibility E2E
+      - name: Record manual and authenticated SaaS checks as outstanding
         if: always()
-        working-directory: web
-        env:
-          AIWS_DB_DRIVER: postgres
-          DATABASE_URL: postgresql://postgres:ui-w4-${{ github.run_id }}@localhost:5432/aiws_ui
-        run: npm run e2e:a11y
-      - name: Full responsive and UI audit
-        if: always()
-        working-directory: web
-        env:
-          AIWS_DB_DRIVER: postgres
-          DATABASE_URL: postgresql://postgres:ui-w4-${{ github.run_id }}@localhost:5432/aiws_ui
-        run: npm run audit:screens
-      - name: Upload UI audit evidence
-        if: always()
-        uses: actions/upload-artifact@v6
-        with:
-          name: ui-w4-audit-\${{ github.run_id }}
-          if-no-files-found: ignore
-          path: |
-            web/audit-output/findings.md
-            web/audit-output/coverage.md
-            web/audit-output/manifest.csv
-            web/audit-output/audit-index.pdf
-            web/audit-output/state/manifest-*.json
+        run: |
+          {
+            echo "## UI W-4 checks not run"
+            echo "- Responsive screenshots and authenticated Tenant Workspace E2E were not run: the existing audit bootstrap creates a synthetic Tenant/Workspace mapping directly in PostgreSQL."
+            echo "- This task explicitly prohibits synthetic Tenant/Workspace/User fixtures or authorization bypasses."
+            echo "- Physical-device review and VoiceOver/NVDA checks require an approved non-synthetic test account and remain outstanding."
+          } >> "$GITHUB_STEP_SUMMARY"
