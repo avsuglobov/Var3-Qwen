@@ -192,3 +192,13 @@ Reviewed read-only at CORE HEAD `c44ac969a505eb558407c3cf705ef9c9a8791043`, sour
 - PR #127 remains Open / Draft / Unmerged, now pointing to CORE head `1de0c6d...`; base remains `main`.
 - UI code commit remains `34e0a25...`; UI branch documentation/checkpoint commits do not alter the Support runtime code. Run `51911370589` on that code SHA has TypeScript, ESLint, focused Workspace tests and color-token checks passed; the complete Vitest suite failed; production build was still running.
 - The CORE handoff `CORE-UI-008.md` requests a one-line UI test expectation correction. No UI test change was made; explicit owner authorization is still required by the active project rules.
+
+
+## Latest CORE consumer recheck — 2026-12-26
+
+- CORE HEAD: `3086b0dd5dbf419bd827261238bbb868e3e9252a`.
+- Compared with CORE `1de0c6d...`, the new commits change only the AI product-block GET projection and its tests: server-derived assistant action capabilities are now returned (`canCreateAssistant`, `canCreateVersion`, `canPublish`, `canDisable`). Provider/model catalog scope remains a separate unresolved UI-CORE-006 question.
+- Compared Support GET and POST code sections byte-for-byte between CORE `c44ac969...` and `3086b0dd...`: both sections are unchanged. The Support ticket create/list behavior used by this UI remains the same.
+- CORE workflows on `3086b0d...` were queued; the earlier PG16/PG17 PASS on `c44ac96...` is not evidence for the new head.
+- UI run `51911370589` on code SHA `34e0a25...` completed **FAILURE** solely at the full Vitest step. TypeScript, ESLint, focused Workspace tests, color-token checks and production build all passed. CORE-UI-008 documents the remaining UI test expectation mismatch; no test was changed.
+- Current UI static acceptance on later documentation/source snapshots was queued or in progress; no newer PASS was available at this checkpoint.
