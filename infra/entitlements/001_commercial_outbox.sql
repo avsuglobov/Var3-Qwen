@@ -150,10 +150,10 @@ BEGIN
   INSERT INTO commercial.subscription_heads(source_tenant_id) VALUES(v_tenant) ON CONFLICT DO NOTHING;
   SELECT h.active_subscription_id,h.active_generation INTO v_active_subscription,v_generation
     FROM commercial.subscription_heads AS h WHERE h.source_tenant_id=v_tenant FOR UPDATE;
-  SELECT status,aggregate_sequence,plan_version_id,plan_version_number,period_start,period_end,
-    approval_evidence_digest
+  SELECT s.status,s.aggregate_sequence,s.plan_version_id,s.plan_version_number,s.period_start,s.period_end,
+    s.approval_evidence_digest
     INTO STRICT v_status,v_seq,v_plan_id,v_plan_version,v_period_start,v_period_end,v_approval
-    FROM commercial.subscriptions WHERE subscription_id=p_subscription FOR UPDATE;
+    FROM commercial.subscriptions AS s WHERE s.subscription_id=p_subscription FOR UPDATE;
 
   IF p_payload->>'planVersionId' IS DISTINCT FROM v_plan_id::text OR
      p_payload->>'planVersionNumber' IS DISTINCT FROM v_plan_version::text OR
@@ -177,16 +177,16 @@ BEGIN
     v_generation:=v_generation+1;
     UPDATE commercial.subscription_heads SET active_subscription_id=p_subscription,
       active_generation=v_generation,updated_at=v_occurred WHERE source_tenant_id=v_tenant;
-    UPDATE commercial.subscriptions SET status='active',aggregate_sequence=aggregate_sequence+1,
-      updated_at=v_occurred WHERE subscription_id=p_subscription RETURNING aggregate_sequence INTO v_seq;
+    UPDATE commercial.subscriptions AS s SET status='active',aggregate_sequence=s.aggregate_sequence+1,
+      updated_at=v_occurred WHERE s.subscription_id=p_subscription RETURNING s.aggregate_sequence INTO v_seq;
   ELSE
     IF v_status<>'active' OR v_active_subscription IS DISTINCT FROM p_subscription THEN
       RAISE EXCEPTION 'only current active subscription can be cancelled/revoked';
     END IF;
-    UPDATE commercial.subscriptions SET status=CASE
+    UPDATE commercial.subscriptions AS s SET status=CASE
       WHEN p_event_type='commercial.subscription.cancelled.v1' THEN 'cancelled' ELSE 'revoked' END,
-      aggregate_sequence=aggregate_sequence+1,updated_at=v_occurred
-      WHERE subscription_id=p_subscription RETURNING aggregate_sequence INTO v_seq;
+      aggregate_sequence=s.aggregate_sequence+1,updated_at=v_occurred
+      WHERE s.subscription_id=p_subscription RETURNING s.aggregate_sequence INTO v_seq;
     UPDATE commercial.subscription_heads SET active_subscription_id=NULL,updated_at=v_occurred
       WHERE source_tenant_id=v_tenant;
   END IF;
