@@ -86,3 +86,15 @@ UI не будет представлять эти задачи как дост�
 ## 7. Границы
 
 UI не изменяет CORE, DB, auth, gateway или CRM authorization. UI не создаёт provider profiles, CRM grants, тарифы, лимиты или mock capabilities. UI-CORE-006 не блокирует независимую разработку других UI задач.
+
+
+---
+
+## Coordinator review update — 2026-12-26 06:02 UTC
+
+Rechecked against CORE HEAD `c44ac969a505eb558407c3cf705ef9c9a8791043` and UI HEAD `5a231163c217517c9eb818cf3f8eeb8577f28804`.
+
+- The CRM guard mismatch reported against source revision `d37405d5...` was subsequently corrected in CORE commit `134fbeedf72ac04ffa45a9e464a303d7a611364b` (`web/lib/server/ai/reply.ts`); CORE W4 implementation status records fail-closed behavior and runtime regression coverage for CRM-class tasks. This sub-issue is implementation-addressed, subject to current CI confirmation.
+- The provider/model scope question remains open: UI still lacks a confirmed Tenant-scoped provider catalog/safe projection. Do not reuse Workspace-scoped secret profiles as Tenant grants.
+- The GET DTO still requires explicit server-derived action capability semantics for create-version/publish/disable, or a documented UI behavior that avoids guessing from Workspace roles.
+- Consequently UI-CORE-006 remains OPEN; the SaaS AI assistant editor must not be presented as complete.
