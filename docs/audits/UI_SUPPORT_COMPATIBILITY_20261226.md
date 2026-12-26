@@ -122,3 +122,27 @@ The current UI test file blob `02b3eafbc52041f88ef8c5ca4927180be52bad39` still e
 - UI tested commit: `42788d9e7eafd40ee3819941500047dbf5260341`.
 - CORE compatibility branch reviewed: `saas/w4-product-foundation`, HEAD previously recorded as `c44ac969a505eb558407c3cf705ef9c9a8791043`.
 - Coordination documents were re-read before this investigation; no shared Coordination register was edited because the finding is a UI test-maintenance authorization issue, not a missing CORE API contract.
+
+
+---
+
+## UI ticket list usability update — 2026-12-26
+
+### Change
+- Added client-side search by ticket subject and category.
+- Added a status filter using only the ticket statuses already represented by the confirmed Support consumer contract.
+- Added a live result count and a distinct empty state when filters match no tickets.
+- Search and filtering operate only on the already-authorized GET response. They do not broaden server visibility, call new endpoints, or change server-side permissions.
+
+### Source and compatibility
+- UI implementation commit: `ae6c6f8d1167641ba85761f8a4120709d71c6dfd`.
+- UI file: `web/components/support/support-view.tsx`.
+- CORE compatibility HEAD reviewed: `c44ac969a505eb558407c3cf705ef9c9a8791043`.
+- Support remains read-only. Ticket mutations, comment submission, notification dispatch and read/acknowledgement controls remain unavailable because no corresponding confirmed Support mutation contract was found at that CORE SHA.
+- No CORE, Coordination, `main`, PR #127, API, database or test files were changed.
+
+### Verification
+- GitHub compare confirms this UI commit changes only `web/components/support/support-view.tsx` (+46/-3).
+- UI static acceptance workflow run `51911240538` was queued on the implementation SHA at the time of this report; no PASS is claimed.
+- The previous full Vitest run `51908902752` remains failed on the pre-existing HTTP 500 fallback expectation in `web/tests/rest-adapter.test.ts`. This change does not modify that test or its API error behavior.
+- Authenticated UI acceptance and browser/a11y testing were not performed in this environment.
