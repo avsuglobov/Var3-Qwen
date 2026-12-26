@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { AlertCircle, Bell, CalendarClock, RefreshCw, ShieldAlert } from "lucide-react";
+import { Bell, CalendarClock, RefreshCw, ShieldAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 type SlaProjection = {
@@ -117,18 +117,34 @@ function parsePayload(value: unknown): SupportPayload | null {
     isNullableString(ticket.first_response_at) && isNullableString(ticket.resolved_at) &&
     isNullableString(ticket.closed_at) &&
     (ticket.sla === null || (isRecord(ticket.sla) &&
+      typeof ticket.sla.policyVersion === "number" &&
+      isNullableString(ticket.sla.firstResponseDueAt) &&
+      isNullableString(ticket.sla.resolutionDueAt) &&
       typeof ticket.sla.firstResponseBreached === "boolean" &&
       typeof ticket.sla.resolutionBreached === "boolean" &&
+      Array.isArray(ticket.sla.escalationRoles) && ticket.sla.escalationRoles.every(isString) &&
       (ticket.sla.businessCalendarCalculation === "elapsed_time" || ticket.sla.businessCalendarCalculation === "deferred"))))) return null;
+  const ticketEvents = value.ticketEvents as unknown[];
+  if (!ticketEvents.every((event) => isRecord(event) && isString(event.ticket_id) &&
+    isString(event.event_type) && isString(event.created_at))) return null;
   const incidents = value.incidents as unknown[];
   if (!incidents.every((incident) => isRecord(incident) && isString(incident.id) &&
-    isString(incident.title) && isString(incident.status) && isString(incident.started_at))) return null;
+    isString(incident.incident_key) && isString(incident.title) && isString(incident.severity) &&
+    isString(incident.status) && isString(incident.summary) && isString(incident.started_at))) return null;
   const components = value.components as unknown[];
   if (!components.every((component) => isRecord(component) && isString(component.id) &&
-    isString(component.display_name) && isString(component.status))) return null;
+    isString(component.component_key) && isString(component.display_name) && isString(component.status))) return null;
+  const incidentUpdates = value.incidentUpdates as unknown[];
+  if (!incidentUpdates.every((update) => isRecord(update) && isString(update.incident_id) &&
+    isString(update.status) && isString(update.message) && isString(update.created_at))) return null;
   const notifications = value.inAppNotifications as unknown[];
   if (!notifications.every((item) => isRecord(item) && isString(item.id) &&
-    isString(item.event_type) && isString(item.status) && isString(item.created_at))) return null;
+    isString(item.incident_id) && isString(item.event_type) && isString(item.status) &&
+    isString(item.created_at))) return null;
+  const subscriptions = value.notificationSubscriptions as unknown[];
+  if (!subscriptions.every((item) => isRecord(item) && isString(item.id) &&
+    isString(item.channel) && Array.isArray(item.event_types) &&
+    item.event_types.every(isString) && typeof item.enabled === "boolean")) return null;
   return value as unknown as SupportPayload;
 }
 
