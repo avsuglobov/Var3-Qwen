@@ -1,5 +1,25 @@
 # Тестирование и качество
 
+## Актуальный GitHub verification snapshot — 2026-12-26 21:32 UTC+07
+
+| SHA / область | Проверка | Результат |
+|---|---|---|
+| main bdf5fdc2 | [CI #51961370129](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51961370129) | SUCCESS, 4/4 jobs: quality/tests + production build; security E2E R4/R4b/R5; entitlement projection PG16; entitlement projection PG17 |
+| merged code tree ee76655f | [CI #51954945832](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51954945832) | SUCCESS, 4/4 jobs на финальном CORE+UI merge SHA |
+| W-4 final pre-merge f841bed6 | [#51952256497](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51952256497), [#51952256487](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51952256487) | SUCCESS; TC/TX, outbox/projection и PG16/PG17 matrix |
+| CORE merge | [#51954522331](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51954522331) | SUCCESS, 4/4 |
+| Provisioning | [#51954522318](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51954522318) | SUCCESS, 5/5 |
+| UI integration PR | [#51954920509](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51954920509) | SUCCESS, 4/4 |
+| UI audit capture | [#51954920422](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51954920422) | SUCCESS только для P1 audit capture; post-processing полного прогона skipped. Не считать полным UI audit. |
+
+### Сквозная приёмка
+docs/audits/CORE_UI_ACCEPTANCE_PLAN_20261226.md содержит 53 сценария APP/AUTH/FLOW/TEN/LIFE/PLAN/AI/SEC/REL. Все 53 строки матрицы имеют статус NOT RUN. Следовательно, нет доказательства полного authenticated browser journey, межtenant isolation через UI/API, полного Tenant lifecycle, tariff/AI metering или crash/recovery acceptance.
+
+Точные test counts для текущего run #51961370129 в полученных job summaries не раскрыты; не переносить сюда числа из более раннего SHA. Глобальный Actions feed не инвентаризирован полностью; проверены точные relevant runs выше.
+
+Task branches core/STORAGE-001 и design/UI-BASELINE-001 не имеют собственных workflow runs.
+
+
 ## GitHub verification snapshot — 2026-12-26 21:23 UTC+07
 
 | SHA / область | Проверка | Результат |

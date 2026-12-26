@@ -1,5 +1,25 @@
 # Архитектура платформы
 
+## Текущая архитектурная точка — 2026-12-26 21:32 UTC+07
+
+CORE/W-4 и UI теперь находятся в main: W-4 merged через PR #127 (merge ede4e0c3), UI — через PR #131/#132 (merge chain ffb2d348 → ee76655f). Последующие 14 коммитов до main@bdf5fdc2 изменяли только инструкции и документацию; code snapshot остаётся ee76655f.
+
+### Что теперь входит в main
+- W-3.1 Tenant Control Plane и W-4 Tenant-scoped provisioning, server-derived context, fail-closed entitlement/subscription contracts.
+- TAC/TX-1/TX-2: idempotency/replay/conflict, fencing, audit/outbox, receipts, least-privilege PostgreSQL app role, RLS и отдельный TC pool.
+- Commercial plan/subscription/quota/AI-credit contracts, source entitlement outbox, relay и TC projection.
+- UI Workspace selection, Tenant lifecycle/pending-Tenant consumer, общий API error catalog и Support read-only consumer.
+
+### Границы, которые не сняты merge/CI
+- TC-0101..0108 не включены в обычный application startup; TC-W4-001 остаётся отдельным additive extension с отдельным approval gate.
+- W-3 TEXT identifiers и TC UUID требуют явной owner-approved карты; legacy non-UUID IDs fail closed, автоматического mapping нет.
+- Нет доказательства shared/staging/production DDL, route cutover, deployment или live payment/AI provider activation.
+- Сквозная CORE+UI приёмка не завершена: 53 сценария в CORE_UI_ACCEPTANCE_PLAN_20261226.md имеют статус NOT RUN.
+
+### Следующий архитектурный gate
+P0-E Storage topology/durability: PostgreSQL как source of truth, durable commit-before-success, multi-process consistency, optimistic concurrency, object/blob ownership, outbox/workers, backup/PITR/restore. Это пока подготовка ADR и owner choices, не разрешение на реализацию.
+
+
 ## Упрощённая схема
 Клиент → интерфейс → серверная проверка пользователя/рабочего пространства/прав/тарифа → бизнес-логика и база данных → ответ клиенту.
 

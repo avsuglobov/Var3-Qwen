@@ -1,5 +1,26 @@
 # Известные риски и вопросы
 
+## Актуальный реестр рисков — 2026-12-26 21:32 UTC+07
+
+| ID | Приоритет | Текущий статус | Основание / бизнес-последствие |
+|---|---:|---|---|
+| R-STORAGE | P1 | Открыт | CORE review и SAAS_ARCHITECTURE_DECISIONS фиксируют process-local state/write-behind и отсутствие доказанной multi-instance durability; до решения Storage topology нельзя обещать надёжную работу нескольких экземпляров. |
+| R-SESSION | P1 | Открыт | Не завершена cross-instance session visibility/expiry/revoke/rotation acceptance. |
+| R-TENANT-MAP | P1 | Открыт | Реальная owner-approved Tenant→TC Tenant mapping и Data Owner package TC-0201..TC-0205 отсутствуют; legacy TEXT IDs не преобразуются автоматически в UUID. |
+| R-TENANT-FENCE | P1 | Открыт | Нужна единая проверка Tenant status, membership, mapping и generation_epoch на всех protected routes/background paths. |
+| R-AUTHZ | P1 | Открыт | Полная route × method × principal × scope × permission матрица и негативные cross-Tenant/cross-Workspace сценарии ещё не приняты. |
+| R-UI-ACCEPT | P1 | Открыт | 53 сценария CORE+UI acceptance plan остаются NOT RUN; UI audit capture #51954920422 не является полным сквозным аудитом. |
+| R-AI-BILLING | P1 | Открыт | W-4 contracts merged, но monetized AI provider integration, canonical accounting authority и live payment activation не подтверждены. |
+| R-COORD-BASE | P1 | Блокирует запуск задач | Task branches на ddabd940 отстают от main на 4 docs-only commits; prompts требуют остановки при mismatch. Coordination baseline и branch matrix содержат устаревшие refs/HEAD. |
+| R-GITHUB-GOV | P2 | Требует проверки | Все refs возвращают protected=false; rulesets endpoint пустой; branch-protection API 403. Эффективные required reviews/status checks не подтверждены. |
+| R-SUPPORT | P2 | Ограничен | Support UI read-only; notificationDispatchEnabled=false, read/ack и реальная dispatch semantics не подтверждены. |
+
+### Снятый технический blocker
+Старая ошибка PL/pgSQL ambiguous column aggregate_sequence на W-4 HEAD a4c9abb больше не является текущей: финальный W-4 HEAD f841bed6 прошёл disposable PG16/PG17 acceptance (#51952256497/#51952256487), а merged main CI также прошёл. Исторический failure сохраняется ниже как история, но не отмечается как активный дефект.
+
+Статусы выше не означают, что все риски подтверждены runtime-испытанием; это текущие блокеры/непроверенные ворота по GitHub и актуальным owner/architecture documents.
+
+
 **Срез:** 2026-12-24 · main before owner-doc correction: 64b4c9a1bace31e784838973793bd8bfae08e39d · application-code snapshot: 5adcc7090e6a0f963cb397783fe535b463f42b52
 
 > Реестр включает подтверждённые статусные пробелы и прежние статические находки. Это не утверждение, что каждый пункт — подтверждённая уязвимость. Старые AI-находки не перепроверены целиком на текущем HEAD.

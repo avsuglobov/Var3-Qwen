@@ -1,5 +1,18 @@
 # Безопасность
 
+## Текущий security status после CORE merge — 2026-12-26 21:32 UTC+07
+
+В main после PR #127 находятся TAC/TX-1/TX-2 механизмы: canonical payload/nonce handling, idempotency/replay/conflict, generation fencing, audit/outbox receipts, отдельный least-privilege app login и Tenant-scoped RLS/entitlement projection. Disposable PostgreSQL 16/17 acceptance прошла на W-4 финальном SHA; main security E2E R4/R4b/R5 прошёл в #51961370129.
+
+Открытые границы:
+- production/shared-environment DDL, TC-W4-001 migration, TAC key provisioning и route cutover не выполнялись;
+- реальная Tenant→TC Tenant mapping и Data Owner evidence отсутствуют;
+- полноценная cross-Tenant/cross-Workspace authenticated UI/API acceptance не выполнена (53 сценария NOT RUN);
+- правила обязательных GitHub reviews/status checks не подтверждены: branch refs возвращают protected=false, rulesets API — пустой список, branch-protection API — 403.
+
+CI security PASS подтверждает только включённые тесты на указанном SHA, не является penetration test или production security acceptance.
+
+
 ## Что защищаем
 Учётные записи, данные клиентов, секреты интеграций, API, AI-контекст, административные операции, платёжные данные и инфраструктуру.
 

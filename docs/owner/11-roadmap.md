@@ -1,5 +1,32 @@
 # Дорожная карта Var3-Qwen
 
+## Актуальная последовательность после CORE + UI merge — 2026-12-26 21:32 UTC+07
+
+### G0 — post-merge baseline — PASS
+- CORE/W-4 и UI находятся в main.
+- CI на merged code tree ee76655f — #51954945832 SUCCESS 4/4.
+- Текущий main bdf5fdc2 — #51961370129 SUCCESS 4/4.
+- Это закрывает базовый автоматический CI gate, но не полную продуктовую приёмку.
+
+### P0-E — Storage topology/durability (CORE / STORAGE-001)
+Подготовить архитектурное решение: PostgreSQL source of truth, durable commit-before-success, multi-process consistency, optimistic concurrency, object/blob ownership, transactional outbox/workers, search durability, migration/release job, backup/PITR/restore и data-region choices. Acceptance должен включать два независимых процесса/pools, crash/restart, lost-update prevention, idempotent replay, restore и Tenant isolation. Сначала ADR и вопросы владельцу; реализация отдельной задачей после решения.
+
+### P0-D — Shared API contracts
+Сверить canonical DTO, error/status mapping, 409/conflict, idempotency/retry, pagination, capability projection и реальные UI consumers на точных SHA.
+
+### P0-A / P0-B / P0-C — Auth, Tenant fencing и authorization
+Проверить cross-instance session visibility/expiry/revoke/rotation; единый Tenant status + membership + mapping + generation_epoch; route × method × principal × scope × permission matrix и негативные cross-Tenant/cross-Workspace tests.
+
+### P0-UI — Authenticated CORE+UI acceptance (DESIGN / UI-BASELINE-001)
+После обновления task base и Coordination baseline выполнить 53 сценария из docs/audits/CORE_UI_ACCEPTANCE_PLAN_20261226.md в одобренной disposable среде и с одобренными test identities. Не использовать старые destructive fixtures и не подменять реальные backend contracts mock-данными.
+
+### P1 — SaaS vertical journeys
+Tenant registration/activation/first Workspace; Platform Operator; Support notification/read-ack/SLA только после backend contract; Import/recovery; SaaS AI metering/reconciliation; CRM grants/scope; plans/subscriptions/payment lifecycle после owner approvals.
+
+### Текущая блокировка старта task branches
+core/STORAGE-001 и design/UI-BASELINE-001 созданы от ddabd940, тогда как live main на срезе — bdf5fdc2 (4 docs-only commits впереди). Их prompts требуют остановиться при mismatch. Координатор должен обновить Coordination baseline/branch matrix и выдать согласованный текущий base; task branches не переписывать автоматически.
+
+
 ## Актуальная последовательность — 2026-12-26
 
 CORE W-4 и UI уже merged в main. Следующая работа — не повторное объединение веток, а закрытие фундаментальных SaaS acceptance gates.

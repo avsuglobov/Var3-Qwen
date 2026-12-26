@@ -1,5 +1,19 @@
 # Var3-Qwen — База знаний владельца
 
+## Актуальный срез GitHub — 2026-12-26 21:32 UTC+07
+
+**Срез для анализа:** main@bdf5fdc2afd3c554e8fd3e76794aa12bb4533753 (последний коммит 14:29:39 UTC). Кодовый merge snapshot: ee76655f26b7341cdd842bf4647c7ae0e1d43263. Сравнение этих SHA: 14 коммитов и 41 файл, только AGENTS.md и docs/**; изменений приложения и workflow после code snapshot не обнаружено.
+
+- **Ветки:** 8 refs — main, Coordination, 2 подготовленные task branches и 4 archive refs.
+- **PR:** 133 всего; 118 merged, 15 closed без merge, 0 open.
+- **CORE/UI:** W-4 PR #127 merged в ede4e0c3; UI интегрирован через PR #131/#132, финальный merge snapshot ee76655. PR #129 теперь находится в ancestry main через UI merge.
+- **Открытая приёмка:** программа CORE+UI содержит 53 сценария; все 53 пока NOT RUN. CI PASS не заменяет эту приёмку.
+- **Новые задачи:** core/STORAGE-001 и design/UI-BASELINE-001 созданы на одном SHA ddabd940; обе ветки 4 коммита позади main, без собственных коммитов, PR и Actions. Их prompts требуют остановиться при несовпадении base SHA.
+- **Полная SaaS-готовность:** NO-GO / не подтверждена. Нет owner-approved Tenant→TC mapping, production migration/cutover, live payment/AI provider activation и полного authenticated runtime acceptance.
+
+Полная карта веток — [18-branches-register.md](18-branches-register.md), PR — [19-pull-requests-register.md](19-pull-requests-register.md), история коммитов — [20-commit-history-index.md](20-commit-history-index.md). Срезы ниже сохраняются как история; этот блок является текущей точкой сверки.
+
+
 ## Актуальный GitHub-срез — 2026-12-26 21:23 UTC+07
 
 - **main:** HEAD [ddabd940](https://github.com/avsuglobov/Var3-Qwen/commit/ddabd94066119565cd0fd932e4d9d0387c6c32a9). Это обновление корневого AGENTS.md с правилами Coordination/task-branch workflow; application code не менялся. Последний интеграционный code tree — [ee76655](https://github.com/avsuglobov/Var3-Qwen/commit/ee76655f26b7341cdd842bf4647c7ae0e1d43263).

@@ -1,5 +1,29 @@
 # 22. Что уже сделано и принято
 
+## Принятый в main кодовый срез — 2026-12-26 21:32 UTC+07
+
+### Реализовано и слито
+| Направление | Доказательство | Статус |
+|---|---|---|
+| W-4 SaaS Product Foundation | PR #127 merged, source head f841bed6, merge ede4e0c3 | Реализовано в main; merged |
+| W-4 disposable TC/TX/outbox acceptance | #51952256497 и #51952256487, PG16/PG17 | Проверено в ограниченной disposable test scope |
+| CORE merge CI | #51954522331 | 4/4 PASS |
+| Provisioning matrix | #51954522318 | 5/5 PASS |
+| UI integration | PR #131/#132, merge ffb2d348/ee76655f | UI код находится в main |
+| Combined main CI | #51954945832 на ee76655f | 4/4 PASS |
+| Current main CI | #51961370129 на bdf5fdc2 | 4/4 PASS |
+
+### Статусы приёмки — различать
+- **Реализовано:** соответствующий код присутствует в main.
+- **Протестировано:** конкретные GitHub workflow jobs прошли на указанном SHA.
+- **Слито:** PR merged и merge commit находится в ancestry main.
+- **Принято владельцем:** только решения/объёмы, явно подтверждённые владельцем; merge сам по себе не означает принятия всех продуктовых требований.
+- **Эксплуатационно принято:** production/shared-environment deployment, migrations, monitoring, backup/restore и operational acceptance не подтверждены.
+
+### Что нельзя объявлять принятым
+Полная CORE+UI acceptance plan содержит 53 NOT RUN сценария; Tenant mapping, production cutover, live payments, unified metered AI billing и multi-instance Storage durability не получили эксплуатационной приёмки.
+
+
 ## Сверка приёмки — 2026-12-25 15:03 UTC
 
 Новых application-code merges в main после `5adcc709` не обнаружено. Main commits до `201388c8` после этой точки — только owner-documentation. Поэтому новых принятых продуктовых функций в этом срезе не добавлено.

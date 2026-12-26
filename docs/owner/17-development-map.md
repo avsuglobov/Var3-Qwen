@@ -1,5 +1,44 @@
 # Карта GitHub-разработки Var3-Qwen
 
+## Актуальная карта разработки — 2026-12-26 21:32 UTC+07
+
+- main HEAD на момент среза: bdf5fdc2; code tree после CORE+UI merge: ee76655f.
+- 8 refs: main, Coordination, две подготовленные task branches, четыре archive refs.
+- 133 PR: 118 merged, 15 closed-unmerged, 0 open.
+- CORE/W-4 PR #127 и UI PR #131/#132 находятся в ancestry main.
+- PR #130 закрыт без merge; часть его UI-файлов совпадает с main, часть имеет более позднюю версию. PR #133 закрыт как duplicate, tree diff к main на момент merge — 0 файлов.
+
+### Mermaid — текущая карта задач, веток и PR
+
+```mermaid
+flowchart TD
+  MAIN["main · code tree ee76655<br/>HEAD bdf5fdc2"]
+  W4["CORE / W-4"]
+  P127["PR #127 · merged"]
+  UI["UI-frontend"]
+  P131["PR #131 · merged"]
+  P132["PR #132 · merged"]
+  ACCEPT["CORE+UI acceptance<br/>53 scenarios NOT RUN"]
+  COORD["Coordination · 628cf0d6<br/>124 ahead / 1128 behind"]
+  STOR["core/STORAGE-001<br/>ddabd940 · 0 ahead / 4 behind"]
+  DESIGN["design/UI-BASELINE-001<br/>ddabd940 · 0 ahead / 4 behind"]
+  ARCH["4 archive refs<br/>historical snapshots"]
+  P133["PR #133 · closed duplicate"]
+  P130["PR #130 · closed unmerged<br/>partial file overlap"]
+
+  W4 --> P127 --> MAIN
+  UI --> P131 --> P132 --> MAIN
+  MAIN --> ACCEPT
+  COORD --> STOR
+  COORD --> DESIGN
+  ARCH -. preserves history .-> COORD
+  P133 -. duplicate tree .-> MAIN
+  P130 -. partial overlap / no direct merge .-> UI
+```
+
+Точные branch heads, compare counts и последние commit metadata — в 18-branches-register.md. Полная PR history — в 19-pull-requests-register.md. Исторические ветки не считать активными только по наличию refs; archive refs сохранены для provenance и не удалялись.
+
+
 **Срез GitHub:** 2026-12-25 15:03 UTC.
 **Кодовый срез:** main @ 5adcc7090e6a0f963cb397783fe535b463f42b52; main HEAD до owner-doc refresh — 201388c8d53bd9ba0e5a4826bf51112e8d43d46d.
 **Структура:** 3 refs; 129 PR (115 merged / 13 closed-unmerged / 1 open Draft); 1 474 main commits; W-4 824/301; UI 129/12.

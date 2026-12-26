@@ -1,5 +1,48 @@
 # 24. Планы, сложности и наложения работ
 
+## Актуальные зависимости и наложения — 2026-12-26 21:32 UTC+07
+
+### Очередность и блокирующие ворота
+1. G0 post-merge CI — PASS на ee76655f и текущем docs-only main bdf5fdc2.
+2. P0-E Storage: CORE task STORAGE-001 готовит ADR по multi-process durability и PostgreSQL source of truth; до решения владельца не менять storage implementation.
+3. P0-D API contracts: сверить DTO/error/retry/capability consumers по точным SHA.
+4. P0-A/B/C: session/auth, Tenant generation fencing, authorization matrix.
+5. P0-UI: выполнить 53 authenticated CORE+UI сценария в одобренной disposable среде.
+6. P1 SaaS vertical journeys и commercial activation — только после P0 gates и owner approvals.
+
+### Mermaid — зависимости текущей волны
+
+```mermaid
+flowchart TD
+  MAIN["main code tree ee76655<br/>current HEAD bdf5fdc2"]
+  G0["G0 CI 4/4 PASS"]
+  STORAGE["P0-E CORE STORAGE-001<br/>ADR only"]
+  API["P0-D shared API contracts"]
+  AUTH["P0-A session/auth"]
+  FENCE["P0-B Tenant fencing"]
+  AUTHZ["P0-C authorization matrix"]
+  UI["P0-UI 53 authenticated scenarios<br/>all NOT RUN"]
+  APPROVAL["Owner / Data Owner approvals"]
+  PROD["Production migration / route cutover / live billing"]
+  MAIN --> G0 --> STORAGE
+  STORAGE --> API
+  API --> AUTH --> FENCE --> AUTHZ --> UI
+  APPROVAL --> PROD
+  UI --> PROD
+```
+
+### Обнаруженные пересечения и дубли
+- core/STORAGE-001 и design/UI-BASELINE-001 созданы от одного SHA ddabd940, но имеют разные области (Storage vs UI); сейчас обе пустые и 4 commits behind main.
+- Их task prompts требуют остановиться при несовпадении base. Координатор должен обновить Coordination BASELINE/BRANCH_SYNC_MATRIX/INTEGRATION_STATUS/PROJECT_NEXT_STEPS и выдать согласованную базу; task branches не переписывать автоматически.
+- Coordination@628cf0d6 на 30 commits впереди archive/coordination-source, но его README/BRANCH_SYNC_MATRIX/INTEGRATION_STATUS всё ещё содержат устаревшие refs и main SHA.
+- archive/ui-core-main-audit-source — прямое продолжение archive/core-main-audit-source на один commit; первый snapshot может быть избыточен, но оба сохраняют audit provenance.
+- archive/integration-ui-core-merge-source имеет 0 file diff против main@ee76655 и представляет duplicate merge snapshot.
+- PR #130 закрыт без merge, но 5 application files совпадают с main, 2 имеют evolved versions; workflow/audit отличаются. Не считать его полностью merged без отдельного file-level review.
+- PR #133 closed-unmerged; 0 file diff против main tree на момент закрытия.
+
+Архивирование/удаление кандидатов не выполнялось; требуется отдельное решение владельца.
+
+
 ## Текущая последовательность и наложения — 2026-12-25 15:03 UTC
 
 ### Зависимости и блокирующие ворота

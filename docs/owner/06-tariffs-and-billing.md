@@ -1,5 +1,16 @@
 # Тарифы и биллинг
 
+## Текущий статус тарифов и биллинга после W-4 merge — 2026-12-26 21:32 UTC+07
+
+PR #127 merged в main (ede4e0c3). В основной ветке теперь присутствуют W-4 plan catalog/subscription lifecycle, fail-closed entitlements, quota arithmetic, AI-credit/reservation contracts, provider usage/product-block contracts и commercial entitlement outbox → TC projection. На финальном W-4 HEAD прошли disposable TC/TX/outbox PostgreSQL 16/17 checks (#51952256497, #51952256487); merge CI и текущий main CI также SUCCESS.
+
+**Что это подтверждает:** кодовые контракты и ограниченные интеграционные сценарии в изолированных тестовых БД.
+
+**Что это не подтверждает:** production tariff activation, live payment provider/webhooks, полное списание реального AI-потребления, unified production ledger/reconciliation, автоматическое подключение всех SaaS routes и эксплуатационную готовность. Monetized AI provider integration остаётся заблокированной до OAD-03 и утверждения canonical accounting authority. TC mapping и shared-environment migration также требуют отдельных owner approvals.
+
+Не вводить в документацию цены или числовые квоты, не утверждённые владельцем. Исторические записи о том, что W-4 находилась только в отдельной ветке, ниже относятся к периоду до PR #127.
+
+
 ## Целевая модель
 Подписка + metered AI usage (оплата по фактическому потреблению сверх включённого объёма или по утверждённым правилам).
 

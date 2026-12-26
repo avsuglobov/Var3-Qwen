@@ -1,5 +1,33 @@
 # 00. Текущее состояние Var3-Qwen
 
+## Актуальный статус — 2026-12-26 21:32 UTC+07
+
+### Контрольная точка GitHub
+- main HEAD: [bdf5fdc2](https://github.com/avsuglobov/Var3-Qwen/commit/bdf5fdc2afd3c554e8fd3e76794aa12bb4533753), 2026-12-26 14:29:39 UTC.
+- Последний code-bearing merge snapshot: [ee76655f](https://github.com/avsuglobov/Var3-Qwen/commit/ee76655f26b7341cdd842bf4647c7ae0e1d43263). 14 коммитов после него затрагивают только AGENTS.md и документацию; продуктовый код и workflow не менялись.
+- CORE/W-4 PR #127 merged в [ede4e0c3](https://github.com/avsuglobov/Var3-Qwen/commit/ede4e0c3b94e6537c05a5d12a4dc8b570dbf3b91).
+- UI интегрирован merge commits [ffb2d348](https://github.com/avsuglobov/Var3-Qwen/commit/ffb2d348753db28ca8579a693c7abb2318c13f9c) и [ee76655f](https://github.com/avsuglobov/Var3-Qwen/commit/ee76655f26b7341cdd842bf4647c7ae0e1d43263).
+- PR inventory: 133 (118 merged / 15 closed-unmerged / 0 open); branch refs: 8.
+
+### Подтверждённое после интеграции
+- Main CI [#51961370129](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51961370129) на точном SHA bdf5fdc2: 4/4 jobs SUCCESS — quality/tests + production build, security E2E R4/R4b/R5, entitlement projection PG16 и PG17.
+- Merge CI [#51954945832](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51954945832) на ee76655f: 4/4 SUCCESS.
+- W-4 disposable TC/TX и outbox/projection проверки на финальном pre-merge SHA f841bed6: [#51952256497](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51952256497) и [#51952256487](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51952256487) SUCCESS; PG16/PG17 прошли. Прежняя ошибка aggregate_sequence на старом SHA больше не является текущим blocker.
+
+### Что ещё не принято
+- Полная CORE+UI программа [CORE_UI_ACCEPTANCE_PLAN_20261226.md](../audits/CORE_UI_ACCEPTANCE_PLAN_20261226.md): 53 сценария, все NOT RUN; authenticated browser, cross-Tenant, Tenant lifecycle, tariff/AI usage и recovery acceptance не выполнены.
+- Storage topology/durability, cross-instance auth/session, Tenant/Workspace fencing, полный API contract matrix и role-based authorization остаются следующими архитектурными/приёмочными воротами.
+- Реальная карта Tenant→TC Tenant и Data Owner package TC-0201..TC-0205 не получены/не приняты; TC-W4-001/shared DDL, route cutover, production deployment и live payment/AI provider activation не выполнялись.
+- Support UI остаётся read-only: notification dispatch выключен; read/ack contract не подтверждён.
+
+### Новая параллельная волна
+- Coordination@628cf0d6 — активный центр координации.
+- core/STORAGE-001 и design/UI-BASELINE-001 — подготовлены на ddabd940, 0 ahead / 4 behind текущего main, без commits/PR/Actions.
+- Их prompts требуют остановки при mismatch SHA; сначала координатор должен актуализировать Coordination baseline/branch matrix и выдать согласованную базу. Кодовые ветки не менять автоматически.
+
+**Коммерческая готовность:** NO-GO / не подтверждена. Исторические статусы ниже не переписываются; этот срез их supersedes.
+
+
 ## Актуальный срез — 2026-12-26 21:23 UTC+07
 
 **Главный вывод:** CORE W-4 и UI уже находятся в main, а не в отдельных незлитых ветках. Текущий кодовый интеграционный tree — ee76655; HEAD ddabd940 меняет только корневой AGENTS.md. Main CI на точном HEAD прошёл 4/4 jobs. При этом полная SaaS-эксплуатационная готовность остаётся **NO-GO**.

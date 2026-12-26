@@ -1,5 +1,28 @@
 # 21. Общая сущность платформы Var3-Qwen
 
+## Фактический статус платформы — 2026-12-26 21:32 UTC+07
+
+### Код, который теперь находится в main
+- Tenant Control Plane W-3.1 и W-4 provisioning/context/entitlement contracts.
+- Transaction Core/TAC/TX-1/TX-2, RLS/fencing, idempotency, audit/outbox и commercial entitlement projection.
+- Plan/subscription/quota/AI-credit contracts; UI Workspace/Tenant lifecycle consumers, API error catalog и Support read-only view.
+- CORE/W-4 вошёл через PR #127; UI — через PR #131/#132. Code tree snapshot ee76655f; текущий docs-only main HEAD на момент анализа bdf5fdc2.
+
+### Целевая концепция и реализованное — не смешивать
+Целевая модель остаётся: multi-tenant SaaS для России и СНГ, общая инфраструктура с изоляцией клиентов, тарифы и уровни кастомизации, API/расширения/скрипты, собственные модули с архитектурной возможностью будущего marketplace.
+
+Реализованный кодовый фундамент не равен полной коммерческой платформе. Реальная Tenant→TC mapping, production migrations/cutover, multi-instance storage durability, authenticated end-to-end acceptance, live payment/AI provider activation и operational runbooks ещё не подтверждены.
+
+### Текущие ворота
+1. P0-E Storage topology/durability ADR и runtime acceptance.
+2. P0-D API contracts и consumer tests.
+3. P0-A session/auth, P0-B Tenant fencing, P0-C authorization.
+4. P0-UI 53 authenticated CORE+UI scenarios.
+5. Только затем — SaaS vertical journeys и commercial activation по owner approvals.
+
+Support UI остаётся read-only: dispatch выключен, read/ack contract отсутствует/не подтверждён. Полная SaaS-готовность — NO-GO.
+
+
 ## Текущая граница реализации — 2026-12-25 15:03 UTC
 
 Продуктовая концепция не менялась. В main последняя подтверждённая application-code точка — `5adcc709`; текущий main HEAD до owner-doc refresh — `201388c8`, содержащий только owner-documentation commits после этой точки.

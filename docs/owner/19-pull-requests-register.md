@@ -45,6 +45,29 @@ tags: [var3-qwen, github, pull-requests]
 ---
 # Реестр Pull Requests
 
+## Актуальная сводка PR — 2026-12-26 21:32 UTC+07
+
+Полный GitHub PR inventory: 133 PR; pages 1–2 содержат 100 + 33 записей, page 3 = 0. Состояния: 118 merged, 15 closed без merge, 0 open.
+
+### Изменения после предыдущего среза
+
+| PR | Заголовок / source → target | Автор / даты | Статус и результат |
+|---|---|---|---|
+| [#127](https://github.com/avsuglobov/Var3-Qwen/pull/127) | W-4 SaaS Product Foundation / saas/w4-product-foundation → main | avsuglobov; создан 22.12, merged 26.12 13:29 UTC | Merged; head f841bed6, base f3fb58b, merge ede4e0c3. W-4 code вошёл в main. PR body всё ещё содержит устаревшее утверждение Draft/unmerged. |
+| [#130](https://github.com/avsuglobov/Var3-Qwen/pull/130) | UI W-4 Workspace selection and mobile accessibility / ui/w4-core-f52d74b → saas/w4-product-foundation | avsuglobov; 26.12 | Closed без merge, Draft; head bab5a950, base f52d74bc, 13 ahead / 599 behind main, 9 files. Пять application files совпадают с main; mobile-tabbar и workspace-switcher в main имеют другие версии; workflow и audit report отличаются. Нет прямой ancestry/merge. |
+| [#131](https://github.com/avsuglobov/Var3-Qwen/pull/131) | Merge UI frontend into main after CORE integration / UI-frontend → main | avsuglobov; 26.12 | GitHub API: merged; head b3af8182, base ede4e0c3, merge ffb2d348. PR body называет его duplicate и ссылается на #132 — текст PR противоречит merge metadata. |
+| [#132](https://github.com/avsuglobov/Var3-Qwen/pull/132) | Merge UI frontend into CORE-integrated main / integration/ui-merge-20261226 → main | avsuglobov; 26.12 | Merged; head ffb2d348, base ede4e0c3, final merge ee76655. PR body фиксирует разрешение пяти конфликтующих файлов; final main CI #51954945832 SUCCESS 4/4. |
+| [#133](https://github.com/avsuglobov/Var3-Qwen/pull/133) | Integrate UI frontend with CORE in main / integration/ui-core-merge-20261226 → main | avsuglobov; 26.12 | Closed без merge как duplicate; head 27a7210f, base ee76655, 1 ahead / 14 behind, 0 changed files против main tree. |
+
+PR #129 был merged в UI-frontend 24.12; его commit cbeb33bc теперь является ancestor текущего main через UI merge. Поэтому его исправление TAC key ID вошло в main не напрямую через base main PR, а через последующую интеграцию UI-frontend.
+
+### Прочие статусы
+- 118 PR merged, включая #127, #131 и #132.
+- 15 PR закрыты без merge, включая #130 и #133; остальные исторические закрытые PR сохранены в таблице ниже.
+- Открытых PR нет. Отсутствие open PR не означает завершённую продуктовую приёмку.
+- Удалённые/отсутствующие source refs не считать слитыми без ancestry/merge evidence; ветки не удалялись этим обзором.
+
+
 Срез GitHub на 2026-12-23. Получено **128 PR**: открытых **1** (Draft #127), merged **114**, закрытых без merge **13**.
 
 **Кодовый срез перед обновлением owner-документов:** `d2580c7e8571705529320790cddd51af0bb97d23`

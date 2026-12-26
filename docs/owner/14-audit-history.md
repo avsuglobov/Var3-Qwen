@@ -14,6 +14,23 @@
 Run [#51073233102](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51073233102), job `157698947946`, SHA `54e889a00f2d5665875eb531f67e792455d01681`: общий job success, но P1b fail=1 и P5 fail=1. Artifact [17554037567](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51073233102/artifacts/17554037567) содержит `findings.md`, `coverage.md`, `manifest.csv` и `audit-index.pdf` (250 валидных строк manifest); исходных PNG в ZIP нет. Автоматические находки: 13 critical, 2 important, 223 minor на уровне снимков; это не 238 уникальных подтверждённых дефектов — требуется ручная дедупликация и проверка ожидаемых 401/403/404.
 # История аудитов и контрольных проверок
 
+## Аудит и приёмка после объединения CORE + UI — 2026-12-26 21:32 UTC+07
+
+### Merge и CI evidence
+- CORE/W-4 PR #127 merged в main: merge commit [ede4e0c3](https://github.com/avsuglobov/Var3-Qwen/commit/ede4e0c3b94e6537c05a5d12a4dc8b570dbf3b91), source head f841bed6.
+- W-4 TC/TX acceptance [#51952256497](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51952256497) и CI/outbox matrix [#51952256487](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51952256487): SUCCESS; PostgreSQL 16/17.
+- CORE merge CI [#51954522331](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51954522331): 4/4 SUCCESS; provisioning matrix [#51954522318](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51954522318): 5/5 SUCCESS.
+- UI PR integration [#51954920509](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51954920509): 4/4 SUCCESS; UI audit capture [#51954920422](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51954920422): P1 capture SUCCESS, full post-processing skipped.
+- Final CORE+UI merge commit [ee76655f](https://github.com/avsuglobov/Var3-Qwen/commit/ee76655f26b7341cdd842bf4647c7ae0e1d43263); main merge CI [#51954945832](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51954945832): 4/4 SUCCESS.
+- Current docs-only main HEAD [bdf5fdc2](https://github.com/avsuglobov/Var3-Qwen/commit/bdf5fdc2afd3c554e8fd3e76794aa12bb4533753); CI [#51961370129](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51961370129): 4/4 SUCCESS.
+
+### Отдельная программа сквозной приёмки
+docs/audits/CORE_UI_ACCEPTANCE_PLAN_20261226.md фиксирует 53 сценария APP/AUTH/FLOW/TEN/LIFE/PLAN/AI/SEC/REL. На текущем просмотренном документе все 53 строки имеют статус NOT RUN. Следовательно, merge и зелёный CI подтверждают автоматические jobs, но не полную authenticated browser, multi-Tenant, billing, AI usage, lifecycle и recovery acceptance.
+
+### Ограничения обзора
+В этом scheduled review код и тесты не запускались локально; использованы GitHub refs, PR metadata, compare, exact workflow runs/jobs и документы. Global Actions feed не полностью пагинирован; точные relevant runs проверены отдельно. Неизвестные/не выполненные сценарии не переводились в PASS.
+
+
 ## 2026-12-21 — актуализация GitHub и PR #121
 **База:** `main @ 3f4d61ff3d411c2f163a88211fca5518a972e948`  
 **Метод:** read-only проверка GitHub repository metadata, branches, PRs, commit history, Actions runs и controlling acceptance records.  

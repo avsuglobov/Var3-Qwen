@@ -56,6 +56,32 @@ tags: [var3-qwen, github, branches]
 ---
 # Реестр веток разработки
 
+## Текущие refs — 2026-12-26 21:32 UTC+07
+
+Compare выполнен относительно main@bdf5fdc2afd3c554e8fd3e76794aa12bb4533753. Ahead/behind — Git commit counts, не проценты готовности.
+
+| Ветка | HEAD / последний commit (UTC) | PR / base | Ahead / behind | Compare files | Состояние |
+|---|---|---|---:|---:|---|
+| main | [bdf5fdc2](https://github.com/avsuglobov/Var3-Qwen/commit/bdf5fdc2afd3c554e8fd3e76794aa12bb4533753) · 14:29:39 · Alexey · docs(owner): refresh SaaS roadmap gates after integration | default | 0 / 0 | — | Источник истины; code tree ee76655f |
+| Coordination | [628cf0d6](https://github.com/avsuglobov/Var3-Qwen/commit/628cf0d6331b44a3685c029e9adeff40fa4f6ccc) · 14:24:31 · Alexey · register initial parallel CORE and DESIGN wave | PR отсутствует | 124 / 1128 | 37 | Активная координационная ветка; только docs/coordination |
+| archive/2026-12-26/coordination-source | [e2c5a24f](https://github.com/avsuglobov/Var3-Qwen/commit/e2c5a24f6c5e54f2e7b4a6f22ce55343bfca5bf8) · 13:18:42 · Alexey · align status with comprehensive reviews | PR отсутствует | 94 / 1128 | 28 | Архивный снимок; текущая Coordination на 30 commits впереди |
+| archive/2026-12-26/core-main-audit-source | [0d06ef1e](https://github.com/avsuglobov/Var3-Qwen/commit/0d06ef1e6c79b725e0e8ded41eb3a3cf325826c3) · 08:03:21 · Alexey · record final CORE plus main acceptance | PR отсутствует | 6 / 215 | 147 | Архив evidence; изменения в основном docs/audits, architecture и workflow |
+| archive/2026-12-26/integration-ui-core-merge-source | [27a7210f](https://github.com/avsuglobov/Var3-Qwen/commit/27a7210f42397b0d29d92ed78e9a5103bfa56350) · 13:34:01 · Alexey · Merge UI frontend into latest CORE-integrated main | PR #133 закрыт без merge | 1 / 14 | 0 | Архивный duplicate merge commit; tree совпадал с main@ee76655 |
+| archive/2026-12-26/ui-core-main-audit-source | [19a36be1](https://github.com/avsuglobov/Var3-Qwen/commit/19a36be19eea41dc69907a88a489a5eed1ef8906) · 10:58:34 · Alexey · record UI CORE main integration conflicts | PR отсутствует | 7 / 215 | 148 | Архив evidence; на 1 commit и 1 audit report впереди core-main-audit-source |
+| core/STORAGE-001 | [ddabd940](https://github.com/avsuglobov/Var3-Qwen/commit/ddabd94066119565cd0fd932e4d9d0387c6c32a9) · 14:17:06 · Alexey · replace legacy CORE/UI branch instructions with task-branch workflow | PR отсутствует; prompt base ddabd940 | 0 / 4 | 0 | Подготовлена, собственных commits/CI нет; стартовый gate требует обновить base |
+| design/UI-BASELINE-001 | [ddabd940](https://github.com/avsuglobov/Var3-Qwen/commit/ddabd94066119565cd0fd932e4d9d0387c6c32a9) · 14:17:06 · Alexey · replace legacy CORE/UI branch instructions with task-branch workflow | PR отсутствует; prompt base ddabd940 | 0 / 4 | 0 | Подготовлена, собственных commits/CI нет; стартовый gate требует обновить base |
+
+### Сопоставление веток и архивов
+- Coordination и archive/coordination-source имеют общий merge base 749a4048; current Coordination на 30 commits впереди archive snapshot.
+- archive/ui-core-main-audit-source — прямое продолжение archive/core-main-audit-source на один commit; добавлен один отдельный integration report.
+- archive/integration-ui-core-merge-source имеет 0 file diff относительно main tree ee76655, но сохраняет отдельный merge commit и provenance.
+- core/STORAGE-001 и design/UI-BASELINE-001 — две независимые task refs с одинаковым начальным SHA; пока это пустые ветки, не дубли готовой реализации.
+- Старые refs saas/w4-product-foundation и UI-frontend отсутствуют после merge; их exact HEAD сохранены в PR #127/#131 metadata.
+
+### Полнота и governance
+Branch API: page 1 = 8 refs, page 2 = 0 — полный охват. Все refs возвращают protected=false. Rulesets API вернул пустой список; branch-protection endpoint — 403, поэтому эффективные required reviews/checks остаются UNKNOWN. Архивирование/удаление refs не выполнялось.
+
+
 Срез GitHub на 2026-12-22 около 15:18 UTC. API pagination: branches page 1 = 34, page 2 = 0. Для каждой ветки проверены HEAD и последний commit; для сравнения использован GitHub compare с `main@d15d4d1d60ebcb79684f1700aeab9b624e6aa179`. Ahead/behind — число коммитов относительно актуального main; файлы — compare summary, если не оговорено отдельно.
 
 | Ветка | HEAD SHA | Последний commit (UTC, автор) | Сообщение последнего commit | PR / base | Ahead / behind | Файлы | Оценка состояния |

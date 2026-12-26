@@ -1,5 +1,32 @@
 # 23. Что не принято или находится в работе
 
+## Актуальные незавершённые работы — 2026-12-26 21:32 UTC+07
+
+### CORE — STORAGE-001
+- Branch: core/STORAGE-001, HEAD ddabd940, 0 ahead / 4 behind main@bdf5fdc2, 0 unique commits, 0 changed files, PR отсутствует, Actions отсутствуют.
+- Цель по prompt: read-only Storage architecture review и handoff; не реализация.
+- Gate: prompt base SHA ddabd940 не совпадает с live main bdf5fdc2; prompt требует остановиться при mismatch. Координатор должен обновить base/branch instructions перед стартом.
+
+### DESIGN — UI-BASELINE-001
+- Branch: design/UI-BASELINE-001, тот же HEAD ddabd940, 0 ahead / 4 behind main, 0 unique commits, 0 changed files, PR/Actions отсутствуют.
+- Цель: read-only UI baseline review и backlog, не реализация.
+- Тот же base mismatch и обязательный stop gate.
+
+### Coordination
+- Current HEAD 628cf0d6, 124 ahead / 1128 behind main, 37 changed files, PR отсутствует. Это отдельный coordination stream, не кандидат на merge.
+- В просмотренных Coordination README, BRANCH_SYNC_MATRIX, INTEGRATION_STATUS и PROJECT_NEXT_STEPS остались старые main SHA/refs (saas/w4-product-foundation, UI-frontend, временные integration refs), которых уже нет среди live branches. Общие документы Coordination в этом owner-only обзоре не менялись.
+- Пока coordinator не обновит live branch matrix/handoff и task base, параллельные агенты должны оставаться BLOCKED, а не начинать работу по устаревшим refs.
+
+### CORE+UI acceptance
+- docs/audits/CORE_UI_ACCEPTANCE_PLAN_20261226.md: 53 сценария, все NOT RUN.
+- P0-E Storage, P0-D API contracts, P0-A session/auth, P0-B Tenant fencing, P0-C authorization и P0-UI authenticated journeys остаются открытыми.
+- Реальная Tenant→TC mapping, Data Owner package, TC-W4-001 shared migration, production cutover, live payment/AI provider activation не приняты.
+
+### PR и исторические ветки
+- Открытых PR нет. PR #127/#131/#132 merged; #130 и #133 closed-unmerged.
+- Четыре archive refs сохранены для provenance. Никаких branch deletion/archive действий не выполнялось.
+
+
 ## Актуальные незавершённые работы — 2026-12-25 15:03 UTC
 
 ### W-4 — PR #127 / source outbox → relay → TC projection

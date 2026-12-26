@@ -1,5 +1,16 @@
 # AI-система Var3-Qwen
 
+## Текущий статус AI после W-4 merge — 2026-12-26 21:32 UTC+07
+
+W-4 теперь merged в main через PR #127 (ede4e0c3). В main находятся коммерческие plan/subscription/entitlement contracts, quota/AI-credit state, reservation transitions и source outbox → relay → TC entitlement projection. Disposable PostgreSQL 16/17 acceptance прошла на финальном W-4 HEAD f841bed6 (runs #51952256497 и #51952256487), а после UI integration повторно прошла в main CI #51954945832 и #51961370129.
+
+**Это не означает, что metered AI billing готов для клиентов.** PR #127 прямо оставляет monetized AI provider integration заблокированной до OAD-03 и утверждения canonical accounting authority. Нет подтверждения, что AI Gateway выполняет полный production reserve/settle, все платные операции (LLM/STT/search/document processing) объединены в один фактический ledger, либо что live provider/payment routes активированы. UI не должен показывать неподтверждённые коммерческие лимиты как действующие.
+
+Синтетическая entitlement projection проверяет протокол и изоляцию на disposable databases; она не заменяет реальную Tenant→TC mapping, shared-environment migration и production reconciliation. Полная authenticated AI acceptance в CORE+UI plan остаётся NOT RUN.
+
+Предыдущий раздел о branch-only статусе W-4 ниже — исторический; после PR #127 код находится в main.
+
+
 ## Назначение
 AI-контур принимает запросы от клиента, проверяет контекст и ограничения, выбирает провайдера/модель, получает ответ и фиксирует расход.
 

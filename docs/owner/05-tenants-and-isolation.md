@@ -1,5 +1,18 @@
 # Клиенты, tenants и изоляция
 
+## Текущий статус Tenant/Workspace — 2026-12-26 21:32 UTC+07
+
+W-3.1 и W-4 теперь merged в main. В основной ветке есть Tenant Control Plane, server-derived Tenant context, membership/role checks, Tenant-scoped Workspace provisioning, TAC/TX fencing, RLS и отдельный Transaction Core pool. Disposable PostgreSQL 16/17 acceptance для TC/TX и entitlement projection прошла на финальном W-4 SHA и после merge.
+
+**Не путать тестовую изоляцию с готовностью реальных клиентов:**
+- W-3 использует TEXT IDs, TC — UUID. Несовместимые legacy IDs fail closed.
+- В W-4 проверяется только synthetic source Tenant → TC Tenant mapping. Реальная owner-approved mapping и Data Owner package TC-0201..TC-0205 не представлены/не приняты.
+- TC-0101..0108 не применяются обычным app startup; TC-W4-001 — отдельное расширение, для shared/staging/production нужен отдельный migration plan и разрешение.
+- Нет production cutover и сквозной authenticated проверки двух Tenant через UI/API/background paths. В CORE+UI plan 53 сценария остаются NOT RUN.
+
+PR #127 и последующие main CI подтверждают реализацию и ограниченный disposable test scope, но не эксплуатационную приёмку клиентской изоляции.
+
+
 ## Простое объяснение
 Каждая компания получает своё рабочее пространство. Общая инфраструктура не должна означать общий доступ к данным.
 
