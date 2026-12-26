@@ -280,3 +280,24 @@ UI HEAD продвинулся с `5a231163c217517c9eb818cf3f8eeb8577f28804` д�
 **UI-CORE-007 открыт:** CORE должен уточнить/реализовать delivery ticket/SLA notifications, recipient-scoped read/ack semantics, explicit SLA not-evaluated state и семантику escalationRoles. Текущий CORE DTO подтверждает `notificationDispatchEnabled: false`; UI не должен изображать доставку как действующую.
 
 Последний UI static acceptance run `51908818047` queued на точном UI HEAD `c2ffc066...`; run `51906477963` относится к более раннему SHA `5a231163...` и не подтверждает текущий код.
+
+ 
+### Финальная перепроверка refs и CI — 06:25 UTC
+
+Последние refs, повторно прочитанные после UI Support checkpoint:
+- main: `749a4048ad5149a409767a757aa6336c1cc1f78d`;
+- CORE: `c44ac969a505eb558407c3cf705ef9c9a8791043`;
+- UI: `42788d9e7eafd40ee3819941500047dbf5260341`.
+
+Сравнение GitHub после последнего UI commit:
+- main → CORE: diverged, 896 ahead / 305 behind, 199 files, merge base `f3fb58b90bc5a513e9cfc896a6511fcfeb835f51`;
+- main → UI: diverged, 173 ahead / 16 behind, 74 files, merge base `5adcc7090e6a0f963cb397783fe535b463f42b52`;
+- CORE → UI: diverged, UI 462 ahead / 896 behind, 207 files, merge base `f3fb58b90bc5a513e9cfc896a6511fcfeb835f51`.
+
+Текущие workflow:
+- UI static acceptance run `51908902752` queued на точном UI HEAD `42788d9...`;
+- CORE PG16/PG17 run `51905825165` queued на точном CORE HEAD `c44ac96...`;
+- CORE general CI `51905825135` queued на том же CORE HEAD;
+- CORE UI-audit `51905825193` skipped, не PASS.
+
+PR #127 остаётся Open / Draft / Unmerged, head совпадает с CORE HEAD. main не изменялся. UI-CORE-007 — новая открытая Support передача; CORE response ещё не зафиксирован.
