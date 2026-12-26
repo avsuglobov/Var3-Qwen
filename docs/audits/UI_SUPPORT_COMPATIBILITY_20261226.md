@@ -212,3 +212,34 @@ CORE advanced to `3960b03dcbb2ddbfcdaaec31aa8d05919f4ff225` after the previous c
 ### CORE HEAD recheck after latest handoff update
 
 CORE HEAD advanced to `b3e8d66640937902cd3a6358d665f4b0d7789c37`. Compare from `3960b03...` shows only a documentation update to `docs/coordination/handoffs/inbox/CORE-UI-008.md`; no runtime files or Support contracts changed. CORE-UI-008 still requests the one-line UI test expectation change. The UI test remains untouched pending separate owner authorization.
+
+
+---
+
+## CORE-UI-008 — HTTP 500 test expectation correction — 2026-12-26
+
+### Scope and source confirmation
+- Owner authorization received in this conversation for the single test expectation correction.
+- Coordination instructions and all eight required documents were re-read on branch `Coordination`.
+- CORE error catalog reviewed read-only at the current PR #127 head `2a776d55fec968feab70f985b6fa3dd6c2af9c83`, file `web/lib/api/error-catalog.ts`: HTTP 500 fallback is `internal_error`; HTTP 503 fallback is `unavailable`.
+- CORE handoff `CORE-UI-008` requires only the test expectation correction and retention of the existing fallback-message, HTTP 503, and network-failure assertions.
+- PR #127 remains Open / Draft / Unmerged; no merge or PR metadata change was made.
+
+### Exact UI change
+- Previous UI source checkpoint: `c87ed7360cdc9baf828ceecd00a868b6ece867ca`.
+- Commit: `a6bfd2f67b06fcda6de258b445592130b0bf9eea`.
+- File: `web/tests/rest-adapter.test.ts`.
+- GitHub commit diff confirms exactly one changed line: the empty-body HTTP 500 assertion now expects `internal_error` instead of `unavailable`.
+- The fallback message assertion is unchanged.
+- The HTTP 503 case and network rejection case remain unchanged and continue to expect `unavailable`.
+- No runtime/API/backend/CORE/Coordination/PR #127/`main` changes were made.
+
+### Verification
+- GitHub Actions run: `51914550423`, workflow `UI W-4 static acceptance`, started on commit `a6bfd2f67b06fcda6de258b445592130b0bf9eea`.
+- At report update time the run was **in progress**; setup/checkout had completed, Node setup was running, and test/build steps had not yet reported results.
+- No local test execution is claimed.
+- TypeScript, ESLint, full Vitest, focused Workspace tests, color-token checks and production build remain unverified until this exact run completes.
+- Authenticated UI acceptance remains separate and is not claimed.
+
+### Next action
+Read the final conclusion and job steps for run `51914550423`. Record PASS/FAIL per step against the exact commit above. Do not treat a queued/in-progress/skipped step as PASS.
