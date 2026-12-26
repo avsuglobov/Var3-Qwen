@@ -84,3 +84,41 @@ Continue with Support user flows only after confirming the remaining CORE contra
 - `docs/coordination/handoffs/inbox/UI-CORE-007.md` exists in Coordination (current blob SHA `265c524536e23c16572cf713d0ee9a174903bd8e`).
 - The latest shared `HANDOFF_REGISTER.md` snapshot does not yet list UI-CORE-007; common Coordination registers are maintained centrally, so this UI stream has not edited them.
 - PR #127 remains Open / Draft / Unmerged. `main` is unchanged.
+
+
+---
+
+## CI failure investigation — 2026-12-26
+
+### Role and scope
+
+UI-FRONTEND: frontend, user interface and UX. CORE was reviewed read-only. This investigation records the failed check; it does not change tests or production behavior.
+
+### Failed run
+
+- Workflow run: https://github.com/avsuglobov/Var3-Qwen/actions/runs/51908902752
+- Tested UI commit: `42788d9e7eafd40ee3819941500047dbf5260341`
+- Result: failure in `web/tests/rest-adapter.test.ts`, test “ошибка без JSON-тела → код по статусу, запасное сообщение”.
+- Actual result: 1 failed, 1,294 passed, 15 skipped (1,310 total).
+- The failing assertion expects `unavailable` for HTTP 500. The REST adapter returns `internal_error`.
+
+### Contract comparison
+
+The UI source `web/lib/api/error-catalog.ts` at the tested commit maps HTTP 500 to `internal_error` and HTTP 503 to `unavailable`. The same mapping is present in CORE branch source `saas/w4-product-foundation`, file `web/lib/api/error-catalog.ts`, blob `b7cb2f9be0ee7436f5fdf0900f6dd7b41e90fb5e`. CORE policy `docs/waves/w-4-saas-product-foundation/W4_API_ERROR_CATALOG_AND_RETRY_POLICY.md` explicitly defines 500 → `internal_error` and 503 → `unavailable`.
+
+The current UI test file blob `02b3eafbc52041f88ef8c5ca4927180be52bad39` still expects `unavailable` for the empty-body HTTP 500 case. This expectation is inconsistent with both the UI and CORE error catalogs. The adapter behavior is consistent with the published CORE contract; changing it to satisfy the stale assertion would break that contract.
+
+### Disposition
+
+- No application source change is justified by this failure.
+- The test file was not modified, removed, skipped, weakened or otherwise edited.
+- No test was run locally during this investigation.
+- TypeScript, lint and build results reported by the failed workflow are retained as that run's evidence only; the overall workflow remains **FAILURE**.
+- To make CI green, the owner/test maintainer must authorize updating the stale assertion to expect `internal_error` for HTTP 500 (and retain `unavailable` for HTTP 503). Until then, the failure remains open and visible.
+- No CORE, Coordination, `main`, PR #127, branch merge/rebase or fixture changes were made.
+
+### Exact evidence refs
+
+- UI tested commit: `42788d9e7eafd40ee3819941500047dbf5260341`.
+- CORE compatibility branch reviewed: `saas/w4-product-foundation`, HEAD previously recorded as `c44ac969a505eb558407c3cf705ef9c9a8791043`.
+- Coordination documents were re-read before this investigation; no shared Coordination register was edited because the finding is a UI test-maintenance authorization issue, not a missing CORE API contract.
