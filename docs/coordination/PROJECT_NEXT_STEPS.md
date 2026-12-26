@@ -60,3 +60,12 @@ CORE и DESIGN могут работать параллельно, если scop
 
 Интеграция небольшими порциями: PR готовится рано, проверяется на актуальном main, проходит review и CI, затем вливается. После merge обычная task branch удаляется; PR/commit history остаётся в GitHub. Архивировать только значимые исходные audit snapshots/evidence. Coordination не merge/rebase в main.
 
+
+
+## Текущая параллельная подготовительная волна
+
+- CORE / STORAGE-001: core/STORAGE-001 — архитектурное исследование Storage, без изменения приложения. Prompt: PROMPT_CORE_STORAGE_001.md.
+- DESIGN / UI-BASELINE-001: design/UI-BASELINE-001 — аудит UI и backlog, без изменения приложения. Prompt: PROMPT_DESIGN_UI_BASELINE_001.md.
+- Общая модель ролей: AI_TEAM_MODEL.md.
+- Governance: GITHUB_GOVERNANCE_PLAN.md.
+- Обе ветки созданы от main@ddabd94066119565cd0fd932e4d9d0387c6c32a9; исполнители обязаны повторно сверить live refs перед началом.
