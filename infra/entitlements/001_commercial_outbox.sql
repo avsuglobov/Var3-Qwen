@@ -215,8 +215,8 @@ BEGIN
   SELECT h.active_subscription_id INTO v_active FROM commercial.subscription_heads AS h
     WHERE h.source_tenant_id=p_source_tenant FOR UPDATE;
   IF v_active IS DISTINCT FROM p_subscription THEN RAISE EXCEPTION 'not current active subscription'; END IF;
-  SELECT aggregate_sequence INTO STRICT v_seq FROM commercial.subscriptions
-    WHERE subscription_id=p_subscription AND source_tenant_id=p_source_tenant AND status='active' FOR SHARE;
+  SELECT s.aggregate_sequence INTO STRICT v_seq FROM commercial.subscriptions AS s
+    WHERE s.subscription_id=p_subscription AND s.source_tenant_id=p_source_tenant AND s.status='active' FOR SHARE;
   INSERT INTO commercial.freshness_watermarks(source_tenant_id) VALUES(p_source_tenant) ON CONFLICT DO NOTHING;
   UPDATE commercial.freshness_watermarks SET watermark_sequence=watermark_sequence+1,updated_at=v_confirmed
     WHERE source_tenant_id=p_source_tenant RETURNING watermark_sequence INTO v_watermark;
