@@ -305,3 +305,31 @@ flowchart TD
 - `web/lib/server/`, `web/app/api/`, `web/tests/`
 
 **Статус документа:** первичная инвентаризация подготовлена; ожидает независимой проверки CORE и сверки с UI.
+
+
+## 10. Результаты независимой проверки CORE и UI (2026-12-26)
+
+**Итоговая оценка:** PASS WITH GAPS. Инвентаризация охватывает основные серверные области, но до переноса требует декомпозиции и точной runtime-карты.
+
+Источники:
+- [Независимый отчёт CORE](handoffs/inbox/CORE-INVENTORY-REVIEW-RESULT-20261226.md)
+- [Независимый отчёт UI](handoffs/inbox/UI-INVENTORY-REVIEW-RESULT-20261226.md)
+
+### Подтверждённые дополнения к серверной карте
+
+1. **Authentication/session/identity — отдельный домен.** Не объединять аутентификацию и жизненный цикл с Tenant authorization. Инвентаризировать session create/refresh/expiry/logout/revocation, identity mapping, legacy Workspace compatibility, guards и негативные тесты.
+2. **Generation fencing — открытый security gate.** Lifecycle projection сравнивает `scope_generation_epoch` и `generation_epoch`; `resolveTenantRequestContext()` в `web/lib/server/tenant-context.ts` такого сравнения не содержит. Это подтверждённое расхождение путей, но не доказанная эксплуатационная уязвимость. Требуются route call graph и negative/race tests для stale/future epoch, revoked membership, inactive Tenant, unapproved mapping и cross-Tenant Workspace.
+3. **Storage — разделить на пакеты.** Отдельно описать relational persistence/migrations, legacy snapshot adapter, blob/attachments, search/indexing, backup/recovery. Process-local singleton, local mirror/write-behind и debounced indexing не доказывают межпроцессную согласованность. Нужны concurrent multi-process, crash/replay, restart и stale-write проверки.
+4. **AI usage не равен списанию кредитов.** Разделить entitlement/reservation, provider call-site instrumentation, raw usage capture, unknown-outcome reconciliation, durable ledger/settlement и owner-approved conversion/overage policy. До доказательства полного пути монетизированный AI accounting остаётся DEFER.
+5. **Product blocks разделить по бизнес-доменам:** onboarding/import jobs; commercial/legal acceptance; Support; AI assistants/versions/knowledge sources/actions; общий API contract/error adapter. Общий route `[block]` не доказывает одинаковую зрелость модулей.
+6. **TM/TAC — нужна runtime wiring matrix.** Для каждого route указать mutation path, Tenant/Workspace context, TAC, idempotency, outbox/audit, DB constraints, тест и admission status. Наличие TM-кода не доказывает, что route его использует.
+7. **Import разделить:** upload/digest; durable job/idempotency; CSV/XLSX parsing; row outcomes/pagination; crash recovery/replay; UI progress/result contract.
+8. **Support runtime отделить от целевого дизайна.** Не учитывать general dispatcher, recipient read/ack и business-calendar SLA как реализованные, если подтверждены только design docs. Разделить ticket/incident runtime, delivery, acknowledgement, SLA и escalation.
+9. **Fixtures и workflows различать.** CORE local disposable fixture и UI browser fixture — разные артефакты. UI fixture содержит прямой SQL provisioning и destructive `TRUNCATE ... CASCADE`; не запускать на shared/staging/production и не считать общим CI acceptance до безопасного redesign.
+10. **Добавить явные домены:** search/index lifecycle; blob/attachment authorization and retention; provider credentials encryption/rotation and scope; external integration adapters; observability/audit/runbooks.
+
+### Уточнение исходного SHA
+
+Первоначальный inventory snapshot CORE: `acaf7d48f2aa0849d36476b96190964a3bf1edc4`. UI review зафиксировал более поздний HEAD `d9167b182e7834b15c46ec067194581534ce6164`. Сравнение этих SHA подтвердило один дополнительный commit, добавивший только CORE review report; продуктовый код не изменён. Поэтому исходный кодовый снимок остаётся `acaf7d48...`, а более поздний HEAD учитывается как документная история. На более позднем HEAD Git diff к main показывает 914 ahead / 309 behind и 206 файлов, из которых один — только отчёт проверки.
+
+**Gate:** ни один CORE package не объявлен готовым к переносу только по результатам этой инвентаризации.
