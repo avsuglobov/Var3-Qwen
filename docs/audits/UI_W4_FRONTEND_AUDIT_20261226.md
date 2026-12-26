@@ -78,7 +78,29 @@ Current `GET /api/workspaces` can return the same empty-list/null-active shape f
 
 That means the UI cannot reliably decide whether to show “Компания по умолчанию”, a Tenant onboarding/pending state, or a Workspace provisioning state. It also cannot safely decide whether to show a create-Workspace action from the GET payload alone.
 
-**Request to CORE:** consider an additive, server-derived lifecycle/capability projection in the GET response, for example a discriminated context state (`legacy_default`, `tenant_pending`, `tenant_active_no_workspace`, `workspace_selection_required`, `workspace_selected`) plus narrowly scoped action capabilities where needed. Values must be derived from authenticated server state and durable Tenant membership; never from browser-supplied identity. CORE should define the exact enum, role semantics and backwards-compatibility policy before UI consumes it.
+**Screen/scenario:** the persistent Workspace selector in the application shell, especially first entry after Tenant registration/activation and an active Tenant with no Workspace.
+
+**Request to CORE:** consider an additive, server-derived lifecycle/capability projection in the existing GET response. Illustrative shape only (CORE must define the final schema and semantics):
+
+```json
+{
+  "workspaces": [],
+  "activeWorkspaceId": null,
+  "defaultWorkspaceId": "default",
+  "context": {
+    "kind": "tenant_active_no_workspace",
+    "tenantStatus": "active",
+    "tenantRole": "tenant_admin",
+    "capabilities": {
+      "canCreateWorkspace": true
+    }
+  }
+}
+```
+
+The discriminator should distinguish at least legacy/default, Tenant pending approval, active Tenant without a Workspace, Workspace selection required, and Workspace selected. Capability values must be derived from authenticated server state and durable Tenant membership; never from browser-supplied identity. CORE should define the exact enum, role semantics and backwards-compatibility policy before UI consumes it.
+
+The existing `POST /api/workspaces` request body is already `{ "name": string }` and its Tenant Admin authorization is server-guarded; the UI currently does not expose a create action because the GET response has no authoritative role/capability signal with which to decide when that action belongs on this screen. The UI must not infer that capability from a client-side role label.
 
 No API contract change was made in this branch.
 
