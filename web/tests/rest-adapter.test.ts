@@ -138,7 +138,7 @@ describe("адаптер REST: ошибки", () => {
   it("ошибка без JSON-тела → код по статусу, запасное сообщение", async () => {
     server.use(http.post(`${BASE}/api/collections/leads`, () => new HttpResponse(null, { status: 500 })));
     const err = await api.leads.create(lead).catch((e: unknown) => e);
-    expect((err as ApiError).code).toBe("unavailable");
+    expect((err as ApiError).code).toBe("internal_error");
     expect((err as ApiError).message).toBe("Сервис вернул ошибку 500");
   });
 
