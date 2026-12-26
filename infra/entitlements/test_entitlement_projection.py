@@ -106,8 +106,10 @@ class EntitlementProjectionAcceptance(unittest.TestCase):
         self.tc.close()
 
     def payload(self) -> dict:
-        with self.source.cursor() as cur:
-            row = cur.execute(
+        # Read through a separate connection: a SELECT on self.source would leave
+        # an outer transaction open, turning activate()'s transaction into a savepoint.
+        with psycopg.connect(self.source_url) as conn:
+            row = conn.execute(
                 """SELECT plan_version_id::text,plan_version_number,period_start::text,
                    period_end::text,approval_evidence_digest
                    FROM commercial.subscriptions WHERE subscription_id=%s""",
