@@ -10,7 +10,6 @@ import {
   Settings,
   Truck,
   GraduationCap,
-  Headset,
   type LucideIcon
 } from "lucide-react";
 
@@ -73,8 +72,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       { id: "supply", label: "Снабжение", description: "Запросы поставщикам и сводная таблица условий", icon: Truck, stage: 7 },
       { id: "training", label: "Обучение", description: "Программы, тесты и сертификаты", icon: GraduationCap, stage: 7 },
       { id: "integrations", label: "Каналы и интеграции", description: "Telegram, почта, календари, amoCRM, Bitrix24 и API-ключи", icon: Plug, stage: 8 },
-      { id: "settings", label: "Настройки", description: "Профиль, команда, тариф, автоматизации, безопасность", icon: Settings, stage: 8 },
-      { id: "support", label: "Поддержка", description: "Обращения, SLA и состояние сервиса", icon: Headset, stage: 8 }
+      { id: "settings", label: "Настройки", description: "Профиль, команда, тариф, автоматизации, безопасность", icon: Settings, stage: 8 }
     ]
   }
 ] as const;
