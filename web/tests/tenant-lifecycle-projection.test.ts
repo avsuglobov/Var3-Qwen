@@ -121,7 +121,7 @@ describe("operator pending Tenant listing", () => {
     query.mockResolvedValueOnce({ rows });
     const page = await listRuntimePendingTenants({ limit: 1, query: "Al" });
     expect(page.items).toHaveLength(1);
-    expect(page.items[0]).toMatchObject({ name: "Alpha", status: "pending", generationEpoch: 1 });
+    expect(page.items[0]).toMatchObject({ name: "Alpha", status: "pending", generationEpoch: "1" });
     expect(page.hasMore).toBe(true);
     expect(page.nextCursor).toBeTruthy();
     expect(query.mock.calls[0][0]).toContain("status = 'pending'");
