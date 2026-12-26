@@ -2,7 +2,7 @@ name: W-3.1 Tenant control-plane PostgreSQL integration
 
 on:
   push:
-    branches: [saas/w3-1-tenant-control-plane]
+    branches: [saas/w3-1-tenant-control-plane, integration/core-main-check-20261226]
     paths:
       - "web/lib/server/tenant-*.ts"
       - "web/lib/server/storage/**"

@@ -8,7 +8,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, integration/core-main-check-20261226]
   pull_request:
     branches: [main]
 

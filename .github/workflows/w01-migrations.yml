@@ -12,6 +12,7 @@ on:
     branches:
       - "infra/**"
       - "audit/**"
+      - "integration/core-main-check-20261226"
   workflow_dispatch: {}
 
 permissions:
