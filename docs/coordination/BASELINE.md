@@ -77,3 +77,18 @@ Ahead/behind — Git commit counts, не проценты готовности. 
 ### Последний UI ref update — 2026-12-26 06:24 UTC
 
 UI HEAD продвинулся до `c2ffc0660d3de4baea1a48d04f02826030de33d7` (Support consumer labels/refinement). CORE остаётся `c44ac969a505eb558407c3cf705ef9c9a8791043`; main остаётся `749a4048ad5149a409767a757aa6336c1cc1f78d`. UI acceptance run `51908818047` queued на этом UI SHA.
+
+ 
+### Финальный контроль refs — 2026-12-26 06:25 UTC
+
+| Ветка | HEAD |
+|---|---|
+| main | `749a4048ad5149a409767a757aa6336c1cc1f78d` |
+| saas/w4-product-foundation | `c44ac969a505eb558407c3cf705ef9c9a8791043` |
+| UI-frontend | `42788d9e7eafd40ee3819941500047dbf5260341` |
+
+Последний compare:
+- main→CORE: 896 ahead / 305 behind, 199 файлов;
+- main→UI: 173 ahead / 16 behind, 74 файла;
+- CORE→UI: UI 462 ahead / 896 behind, 207 файлов.
+Merge bases остаются соответственно `f3fb58b90bc5a513e9cfc896a6511fcfeb835f51`, `5adcc7090e6a0f963cb397783fe535b463f42b52` и `f3fb58b90bc5a513e9cfc896a6511fcfeb835f51`.
