@@ -128,11 +128,12 @@ export function PendingTenantsView() {
     void loadPage(null, "", 0);
   }, [loadPage]);
 
-  const resetAndLoad = async (query: string): Promise<void> => {
+  const resetAndLoad = async (query: string): Promise<boolean> => {
+    setPage(null);
     setCursorHistory([null]);
     setPageIndex(0);
     setNotice(null);
-    await loadPage(null, query, 0);
+    return loadPage(null, query, 0);
   };
 
   const submitSearch = (event: FormEvent<HTMLFormElement>): void => {
@@ -176,9 +177,11 @@ export function PendingTenantsView() {
       const data: unknown = await response.json().catch(() => null);
       if (!response.ok) {
         if (response.status === 409) {
-          setActivationError("Статус заявки уже изменился. Очередь будет перечитана.");
           setSelectedTenant(null);
-          await resetAndLoad(activeQuery);
+          const refreshed = await resetAndLoad(activeQuery);
+          setNotice(refreshed
+            ? "Статус заявки изменился до подтверждения. Очередь обновлена."
+            : "Статус заявки изменился до подтверждения, но очередь не удалось обновить. Нажмите «Обновить».");
           return;
         }
         const failure = requestError(response.status, data);
@@ -188,6 +191,12 @@ export function PendingTenantsView() {
         } else {
           setActivationError(failure.message);
         }
+        return;
+      }
+      if (!data || typeof data !== "object" || !("ok" in data) || data.ok !== true ||
+          !("tenant" in data) || !data.tenant || typeof data.tenant !== "object" ||
+          !("status" in data.tenant) || data.tenant.status !== "active") {
+        setActivationError("Ответ сервера не подтвердил активацию. Обновите очередь и проверьте актуальный статус заявки.");
         return;
       }
       setSelectedTenant(null);
