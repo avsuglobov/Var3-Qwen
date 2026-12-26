@@ -1,27 +1,39 @@
-/* a11y.check.mjs — финальный a11y-аудит (этап 5): axe-core (WCAG 2.0/2.1 A+AA) на всех разделах в обеих темах,
+/* a11y.check.mjs — финальный a11y-аудит (этап 5): axe-core (WCAG 2.0/2.1/2.2 A+AA) на всех разделах в обеих темах,
    оверлеи (⌘K-палитра, меню темы, мобильный drawer), поведенческие проверки prefers-reduced-motion
    (переходы и анимации реально погашены, зерно скрыто).
    Запуск: npm run e2e:a11y  (после npm run build; BASE_URL — чтобы использовать свой сервер). */
 import { createRequire } from "node:module";
-import { apiReset, BASE, launch, reporter, startServer, waitReady } from "./lib/harness.mjs";
+import { BASE, launch, reporter, startServer, stopServer, waitReady } from "./lib/harness.mjs";
+import { provisionA11yTenant, resetA11yFixture } from "./lib/audit-fixture.mjs";
 
 const require = createRequire(import.meta.url);
 const AXE = require.resolve("axe-core/axe.min.js");
 
 const ROUTES = ["overview", "agents", "agents/ag-rop", "dialogs", "crm?lead=LD-1042", "crm", "leads", "docs", "calendar", "tasks", "storage", "team", "supply", "training", "analytics", "integrations", "settings", "help"];
-const AXE_TAGS = { runOnly: { type: "tag", values: ["wcag2a", "wcag21a", "wcag2aa", "wcag21aa"] } };
+const AXE_TAGS = { runOnly: { type: "tag", values: ["wcag2a", "wcag21a", "wcag2aa", "wcag21aa", "wcag22aa"] } };
 
 const { check, done } = reporter();
 let server = null;
 
 async function main() {
-  if (!process.env.BASE_URL) server = await startServer();
+  if (process.env.BASE_URL) {
+    throw new Error("a11y E2E fixture requires the isolated local audit server; unset BASE_URL");
+  }
+  await resetA11yFixture();
+  server = await startServer();
   try {
     await waitReady();
-    await apiReset();
+    // Recreate the same approved Tenant/Workspace fixture used by the full audit phases.
+    // The protected demo endpoint must never be called without an admin session cookie.
+    const browserCookies = await provisionA11yTenant(BASE);
     const browser = await launch();
-  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-  const page = await ctx.newPage();
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    await ctx.addCookies(browserCookies.map((cookie) => {
+      const separator = cookie.indexOf("=");
+      if (separator <= 0) throw new Error("a11y fixture returned an invalid browser cookie");
+      return { name: cookie.slice(0, separator), value: cookie.slice(separator + 1), url: BASE };
+    }));
+    const page = await ctx.newPage();
 
   const go = async (route) => { await page.goto(`${BASE}/${route}`, { waitUntil: "networkidle" }); await page.waitForTimeout(250); };
   const setTheme = async (t) => { await page.emulateMedia({ colorScheme: t }); };
@@ -34,6 +46,13 @@ async function main() {
       return r.violations.map((v) => ({ id: v.id, impact: v.impact, n: v.nodes.length, sample: v.nodes.slice(0, 2).map((x) => x.target.join(" ") + " — " + x.failureSummary.split("\n")[0]) }));
     }, AXE_TAGS);
   };
+
+  // Fail before collecting any axe coverage if the browser did not receive the fixture session.
+  await go("overview");
+  if (await page.locator('[data-testid="auth-gate"]').count()) {
+    throw new Error("a11y fixture session was not applied: AuthGate is still visible; refusing to scan the login screen as the application");
+  }
+  await page.getByTestId("command-palette-trigger").waitFor({ state: "visible", timeout: 10000 });
 
   // ---------- axe: все разделы × обе темы
   const bad = {};
@@ -50,9 +69,36 @@ async function main() {
   // ---------- axe: оверлеи (палитра ⌘K в тёмной, меню темы и мобильный drawer в светлой)
   const ovBad = {};
   await setTheme("dark"); await go("overview");
-  await page.keyboard.press("Control+k"); await page.waitForSelector("[role=dialog]");
+  // Сначала проверяем само содержимое палитры через видимый триггер:
+  // это отделяет доступность overlay от работы глобального keyboard listener.
+  // Topbar's command-search button is the only header button containing
+  // the visible keyboard hint; avoid coupling this test to localized aria-label text.
+  const paletteTrigger = page.getByTestId("command-palette-trigger");
+  await paletteTrigger.waitFor({ state: "visible", timeout: 10000 });
+  const paletteTriggerName = await paletteTrigger.getAttribute("aria-label");
+  check("командная палитра: триггер имеет доступное имя", Boolean(paletteTriggerName && /палитру команд/i.test(paletteTriggerName)), paletteTriggerName || "aria-label отсутствует");
+  await paletteTrigger.click();
+  const paletteDialog = page.getByRole("dialog");
+  await paletteDialog.waitFor({ state: "visible" });
   for (const x of await axeScan()) ovBad[`палитра ${x.id}×${x.n}`] = `${x.impact || "-"}: ${x.sample.join(" | ")}`;
   await page.keyboard.press("Escape");
+  await paletteDialog.waitFor({ state: "hidden" });
+  // Отдельно проверяем горячую клавишу с фокусом страницы, чтобы сбой
+  // shortcut не маскировался проверкой самого Dialog/axe.
+  await page.locator("body").click({ position: { x: 8, y: 8 } });
+  await page.keyboard.press("Control+k");
+  let shortcutOpened = false;
+  try {
+    await paletteDialog.waitFor({ state: "visible", timeout: 5000 });
+    shortcutOpened = true;
+  } catch {
+    shortcutOpened = false;
+  }
+  check("командная палитра: Ctrl+K открывает диалог", shortcutOpened);
+  if (shortcutOpened) {
+    await page.keyboard.press("Escape");
+    await paletteDialog.waitFor({ state: "hidden" });
+  }
   await setTheme("light"); await go("overview");
   // тема — в личном меню аватара (этап 3); сканируем само меню темы
   await page.locator("[data-testid=nav-avatar-menu]").click();
@@ -67,6 +113,246 @@ async function main() {
   for (const x of await axeScan()) ovBad[`drawer ${x.id}×${x.n}`] = `${x.impact || "-"}: ${x.sample.join(" | ")}`;
   await page.setViewportSize({ width: 1440, height: 900 });
   check("axe WCAG 2.1 A/AA: оверлеи без нарушений (⌘K, меню темы, мобильный drawer)" + (Object.keys(ovBad).length ? "\n     " + Object.entries(ovBad).slice(0, 6).map(([k, v]) => `${k} → ${v}`).join("\n     ") : ""), Object.keys(ovBad).length === 0);
+
+  // ---------- keyboard and accessible-name regression checks for create dialogs
+  const verifyCreateDialog = async (route, triggerId, title) => {
+    await go(route);
+    const trigger = page.locator(`[data-testid="${triggerId}"]`);
+    await trigger.waitFor({ state: "visible" });
+    await trigger.click();
+    const dialog = page.getByRole("dialog", { name: title });
+    await dialog.waitFor({ state: "visible" });
+    const semantics = await dialog.evaluate((el) => {
+      const labelledBy = el.getAttribute("aria-labelledby");
+      const describedBy = el.getAttribute("aria-describedby");
+      return {
+        modal: el.getAttribute("aria-modal") === "true",
+        named: !!labelledBy && !!document.getElementById(labelledBy)?.textContent?.trim(),
+        described: !!describedBy && !!document.getElementById(describedBy)?.textContent?.trim(),
+        focusInside: el.contains(document.activeElement),
+        scrimVisible: (() => {
+          const scrim = [...document.querySelectorAll('[data-state="open"][class*="bg-scrim"]')].find((node) => {
+            const r = node.getBoundingClientRect();
+            return r.width >= window.innerWidth && r.height >= window.innerHeight;
+          });
+          return !!scrim && getComputedStyle(scrim).backgroundColor !== "rgba(0, 0, 0, 0)";
+        })()
+      };
+    });
+    check(`dialog «${title}»: modal semantics, accessible title/description and initial focus`,
+      semantics.modal && semantics.named && semantics.described && semantics.focusInside && semantics.scrimVisible, JSON.stringify(semantics));
+    let tabContained = true;
+    for (let i = 0; i < 8; i++) {
+      await page.keyboard.press("Tab");
+      tabContained = tabContained && await dialog.evaluate((el) => el.contains(document.activeElement));
+    }
+    for (let i = 0; i < 8; i++) {
+      await page.keyboard.press("Shift+Tab");
+      tabContained = tabContained && await dialog.evaluate((el) => el.contains(document.activeElement));
+    }
+    check(`dialog «${title}»: Tab и Shift+Tab удерживают фокус внутри`, tabContained);
+    const overlayViolations = await axeScan();
+    const unexpected = overlayViolations.filter((v) => !["landmark-one-main", "page-has-heading-one"].includes(v.id));
+    check(`dialog «${title}»: нет дополнительных axe-нарушений в overlay-контексте`, unexpected.length === 0,
+      unexpected.map((v) => v.id + "×" + v.n).join(", "));
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+    // Возврат фокуса на триггер — штатное поведение Radix, но асинхронное: FocusScope
+    // восстанавливает фокус в setTimeout после размонтирования содержимого. Мгновенный
+    // замер здесь гонится с этим таймером (run 51738078242 — «Создать документ»).
+    // Опрашиваем до попадания фокуса на триггер с ограниченным бюджетом; не вернулся — FAIL.
+    let restored = false;
+    for (let i = 0; i < 20 && !restored; i++) {
+      restored = await trigger.evaluate((el) => document.activeElement === el);
+      if (!restored) await page.waitForTimeout(50);
+    }
+    check(`dialog «${title}»: Escape закрывает окно и возвращает фокус на триггер`, restored);
+  };
+
+  await verifyCreateDialog("crm", "crm-new-lead-btn", "Создать лид");
+  await verifyCreateDialog("docs", "docs-create-btn", "Создать документ");
+  await verifyCreateDialog("training", "training-new-btn", "Создать курс");
+  await verifyCreateDialog("tasks", "tasks-create-btn", "Новая задача");
+
+  // ---------- dropdown keyboard behavior: Escape, roving focus and trigger restoration
+  await go("overview");
+  const createTrigger = page.locator('[data-testid="nav-create"]');
+  await createTrigger.click();
+  const createMenu = page.getByRole("menu").first();
+  await createMenu.waitFor({ state: "visible" });
+  const createMenuFocus = await createMenu.evaluate((el) => el.contains(document.activeElement));
+  check("меню «Создать»: фокус переходит внутрь меню", createMenuFocus);
+  const createMenuAxe = await axeScan();
+  const createMenuUnexpected = createMenuAxe.filter((v) => !["landmark-one-main", "page-has-heading-one"].includes(v.id));
+  check("меню «Создать»: нет дополнительных axe-нарушений в overlay-контексте", createMenuUnexpected.length === 0,
+    createMenuUnexpected.map((v) => v.id + "×" + v.n).join(", "));
+  await page.keyboard.press("Escape");
+  // Фокус возвращается на триггер асинхронно (Radix FocusScope, setTimeout после
+  // размонтирования) — ждём закрытия меню и опрашиваем фокус с ограниченным бюджетом,
+  // а не снимаем мгновенное состояние (мгновенный замер проигрывал гонку, run 51738078242).
+  let createMenuRestored = false;
+  for (let i = 0; i < 20 && !createMenuRestored; i++) {
+    createMenuRestored = await createTrigger.evaluate((el) => document.activeElement === el);
+    if (!createMenuRestored) await page.waitForTimeout(50);
+  }
+  check("меню «Создать»: Escape возвращает фокус на триггер", createMenuRestored);
+
+  const profileTrigger = page.locator('[data-testid="nav-avatar-menu"]');
+  await profileTrigger.click();
+  const profileMenu = page.getByRole("menu").first();
+  await profileMenu.waitFor({ state: "visible" });
+  const profileMenuFocus = await profileMenu.evaluate((el) => el.contains(document.activeElement));
+  check("личное меню: фокус переходит внутрь меню", profileMenuFocus);
+  const profileMenuAxe = await axeScan();
+  const profileMenuUnexpected = profileMenuAxe.filter((v) => !["landmark-one-main", "page-has-heading-one"].includes(v.id));
+  check("личное меню: нет дополнительных axe-нарушений в overlay-контексте", profileMenuUnexpected.length === 0,
+    profileMenuUnexpected.map((v) => v.id + "×" + v.n).join(", "));
+  await page.keyboard.press("Escape");
+  // Аналогично меню «Создать»: асинхронный возврат фокуса — ждём детерминированно.
+  let profileMenuRestored = false;
+  for (let i = 0; i < 20 && !profileMenuRestored; i++) {
+    profileMenuRestored = await profileTrigger.evaluate((el) => document.activeElement === el);
+    if (!profileMenuRestored) await page.waitForTimeout(50);
+  }
+  check("личное меню: Escape возвращает фокус на триггер", profileMenuRestored);
+
+  // ---------- skip-link and keyboard access to horizontal regions
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await go("overview");
+  await page.keyboard.press("Tab");
+  const skipLink = page.locator("a.skip-link");
+  const skipState = await skipLink.evaluate((el) => ({
+    focused: document.activeElement === el,
+    visible: el.getBoundingClientRect().top >= 0
+  }));
+  check("skip-link: первый Tab фокусирует видимую ссылку перехода к содержимому",
+    skipState.focused && skipState.visible, JSON.stringify(skipState));
+  await page.keyboard.press("Enter");
+  const mainFocused = await page.locator("main#main").evaluate((el) => document.activeElement === el);
+  check("skip-link: Enter переводит фокус на main", mainFocused);
+
+  await go("analytics");
+  await page.setViewportSize({ width: 390, height: 844 });
+  const reviewRegion = page.getByRole("region", { name: "Разбор диалогов: горизонтальная таблица" });
+  const reviewRegionCount = await reviewRegion.count();
+  if (reviewRegionCount) {
+    await reviewRegion.focus();
+    const before = await reviewRegion.evaluate((el) => el.scrollLeft);
+    await page.keyboard.press("ArrowRight");
+    await page.waitForTimeout(100);
+    const regionState = await reviewRegion.evaluate((el, start) => ({
+      focused: document.activeElement === el,
+      named: !!el.getAttribute("aria-label"),
+      scrollable: el.scrollWidth > el.clientWidth,
+      moved: el.scrollLeft > start
+    }), before);
+    check("Analytics: горизонтальная область именована и доступна клавиатурному фокусу",
+      regionState.focused && regionState.named, JSON.stringify(regionState));
+    if (regionState.scrollable) check("Analytics: ArrowRight прокручивает горизонтальную область", regionState.moved, JSON.stringify(regionState));
+  } else {
+    check("Analytics: область горизонтальной таблицы присутствует", false);
+  }
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await go("agents");
+  const tracesRegion = page.locator('[data-testid="ai-traces-list"]');
+  if (await tracesRegion.count()) {
+    await tracesRegion.focus();
+    const tracesState = await tracesRegion.evaluate((el) => ({
+      focused: document.activeElement === el,
+      named: !!el.getAttribute("aria-label"),
+      tabIndex: el.tabIndex
+    }));
+    check("Agents: журнал трассировки доступен фокусу и имеет имя", tracesState.focused && tracesState.named && tracesState.tabIndex === 0, JSON.stringify(tracesState));
+  } else {
+    console.log("  SKIP Agents: в демо-данных нет строк трассировки — клавиатурный скролл не проверен");
+  }
+
+  // ---------- mobile safe-area and core interaction sizing
+  await page.setViewportSize({ width: 390, height: 844 });
+  await go("overview");
+  const mobileChrome = await page.evaluate(() => {
+    const nav = document.querySelector('[data-testid="mobile-tabbar"]');
+    const main = document.querySelector("main");
+    const content = main?.firstElementChild;
+    const items = [...(nav?.querySelectorAll("a, button") ?? [])];
+    const rects = items.map((el) => el.getBoundingClientRect());
+    const navRect = nav?.getBoundingClientRect();
+    const viewport = document.querySelector('meta[name="viewport"]')?.getAttribute("content") || "";
+    return {
+      visible: !!nav && getComputedStyle(nav).display !== "none",
+      navHeight: navRect?.height ?? 0,
+      minItemHeight: rects.length ? Math.min(...rects.map((r) => r.height)) : 0,
+      contentBottomPadding: parseFloat(content ? getComputedStyle(content).paddingBottom : "0") || 0,
+      viewportFit: /viewport-fit=cover/.test(viewport),
+      channelsDotHeight: nav ? (document.querySelector('[data-testid="channels-dot"]')?.getBoundingClientRect().height ?? 0) : 0
+    };
+  });
+  check("mobile tabbar: видима, высота не меньше 56px, все 5 целей не меньше 44px",
+    mobileChrome.visible && mobileChrome.navHeight >= 56 && mobileChrome.minItemHeight >= 44 && mobileChrome.channelsDotHeight >= 44, JSON.stringify(mobileChrome));
+  check("mobile safe-area: viewport-fit=cover и нижний отступ контента сохранены",
+    mobileChrome.viewportFit && mobileChrome.contentBottomPadding >= 72, JSON.stringify(mobileChrome));
+
+  // ---------- CRM Kanban horizontal scrolling remains keyboard reachable
+  await go("crm");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("button", { name: "Канбан", exact: true }).first().click().catch(() => {});
+  const kanban = page.locator('[data-testid="crm-kanban"]');
+  const kanbanSemantics = await kanban.evaluate((el) => ({
+    named: el.getAttribute("role") === "region" && !!el.getAttribute("aria-label"),
+    focusable: el.tabIndex === 0,
+    scrollable: el.scrollWidth > el.clientWidth,
+    viewTargets44: [...document.querySelectorAll('[data-testid="crm-view-switch"]')].every((button) => button.getBoundingClientRect().height >= 44)
+  }));
+  check("CRM Kanban: именованный region, доступен фокусу и имеет горизонтальную прокрутку",
+    kanbanSemantics.named && kanbanSemantics.focusable && kanbanSemantics.scrollable && kanbanSemantics.viewTargets44, JSON.stringify(kanbanSemantics));
+
+  // ---------- message author distinction in the conversation stream
+  // Раздел «Диалоги» — десктопный лэйаут: на мобильном 390px тред скрыт за списком
+  // (pane=list — детали открываются тапом по строке), а панель контекста видна только с xl.
+  // Предыдущие шаги оставили viewport 390×844 — возвращаем десктопный, как везде
+  // в этом сценарии: авто-выбор первого диалога (как в dialogs.check: по умолчанию открыт
+  // первый чат cv-1) показывает тред с реальными сообщениями без изменения селекторов.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await go("dialogs");
+  const visibleChatMessages = page.locator('[data-testid="chat-thread"]:visible [data-testid="chat-msg"]:visible');
+  await visibleChatMessages.first().waitFor({ state: "visible", timeout: 10000 });
+  const authorLabels = await visibleChatMessages.evaluateAll((els) => els.map((el) => {
+    const kind = el.getAttribute("data-from");
+    const expected = ({ client: "Клиент", ai: "ИИ", human: "Менеджер" })[kind] || "";
+    const label = el.querySelector("span")?.textContent?.trim() || "";
+    return { kind, label, ok: label === expected };
+  }));
+  check("сообщения диалога: автор явно подписан («Клиент», «ИИ», «Менеджер»)",
+    authorLabels.length > 0 && authorLabels.every((x) => x.ok), JSON.stringify(authorLabels.slice(0, 6)));
+
+  const contextPanel = page.locator('[data-testid="chat-context"]');
+  if (await contextPanel.count()) {
+    const contextState = await contextPanel.evaluate((el) => ({
+      headings: [...el.querySelectorAll("h2")].map((h) => h.textContent?.trim()).filter(Boolean),
+      statusLabelled: !!el.querySelector('[data-testid="chat-status"][aria-label="Статус обработки диалога"]')
+    }));
+    check("правая панель диалога: разделы имеют заголовки, статус обработки подписан",
+      contextState.headings.includes("Кто обратился") && contextState.headings.includes("Канал") &&
+      contextState.headings.includes("Данные клиента") && contextState.statusLabelled, JSON.stringify(contextState));
+  } else {
+    console.log("  SKIP правая панель диалога: не отображается в текущем демо-состоянии");
+  }
+
+  const channelsTrigger = page.locator('[data-testid="channels-dot"]');
+  await channelsTrigger.click();
+  const channelsPanel = page.locator('[data-testid="channels-panel"]');
+  await channelsPanel.waitFor({ state: "visible" });
+  const channelState = await channelsPanel.evaluate((el) => ({
+    namedDialog: el.getAttribute("role") === "dialog" && !!el.getAttribute("aria-label"),
+    rows: [...el.querySelectorAll('[data-testid="channels-row"]')].map((row) => row.textContent?.trim()).filter(Boolean)
+  }));
+  check("статусы каналов: панель имеет имя, каждый статус сопровождается текстом",
+    channelState.namedDialog && channelState.rows.length === 4 && channelState.rows.every(Boolean), JSON.stringify(channelState));
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(50);
+  const channelsRestored = await channelsTrigger.evaluate((el) => document.activeElement === el);
+  check("статусы каналов: Escape закрывает панель и возвращает фокус", channelsRestored);
 
   // ---------- prefers-reduced-motion: поведение, а не только CSS
   await setTheme("dark"); await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" }); await go("overview");
@@ -95,12 +381,12 @@ async function main() {
   check("контроль: без reduce у сайдбара есть живой переход (есть что глушить)", normalAside.split(",").some((d) => toMs(d) > 1), normalAside);
 
     await browser.close();
-    server?.kill(); // process.exit ниже не даст выполниться finally — гасим сервер явно
+    stopServer(server); // process.exit ниже не даст выполниться finally — гасим сервер явно
     process.exit(done("a11y.check"));
   } finally {
     // сервер гасим всегда: осиротевший next start с пережитой пересборкой отдаёт битые чанки
-    server?.kill();
+    stopServer(server);
   }
 }
 
-main().catch((e) => { console.error("a11y.check: ошибка запуска —", e.message); try { server?.kill(); } catch { /* выход */ } process.exit(1); });
+main().catch((e) => { console.error("a11y.check: ошибка запуска —", e.message); try { stopServer(server); } catch { /* выход */ } process.exit(1); });

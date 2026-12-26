@@ -7,7 +7,7 @@
    BASE_URL — чтобы использовать свой; AIWS_DB_DRIVER=file задаётся здесь для изоляции данных). */
 import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
-import { apiItems } from "./lib/harness.mjs";
+import { apiItems, stopServer } from "./lib/harness.mjs";
 
 const PORT = process.env.PORT || "3101";
 const BASE = process.env.BASE_URL || `http://127.0.0.1:${PORT}`;
@@ -24,7 +24,7 @@ async function waitReady() {
 }
 
 async function main() {
-  if (!process.env.BASE_URL) server = spawn(process.execPath, [createRequire(import.meta.url).resolve("next/dist/bin/next"), "start", "-p", PORT], { stdio: "ignore", env: { ...process.env, AIWS_DB_DRIVER: "file", AIWS_DATA_DIR: process.env.AIWS_DATA_DIR || ".data-clean-start", AIWS_ALLOW_OPEN_MODE: "1", AIWS_MASTER_KEY: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", NEXT_TELEMETRY_DISABLED: "1" } });
+  if (!process.env.BASE_URL) server = spawn(process.execPath, [createRequire(import.meta.url).resolve("next/dist/bin/next"), "start", "-p", PORT], { detached: process.platform !== "win32", stdio: "ignore", env: { ...process.env, AIWS_DB_DRIVER: "file", AIWS_DATA_DIR: process.env.AIWS_DATA_DIR || ".data-clean-start", AIWS_ALLOW_OPEN_MODE: "1", AIWS_MASTER_KEY: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", NEXT_TELEMETRY_DISABLED: "1" } });
   await waitReady();
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, args: process.env.CHROMIUM_ARGS ? process.env.CHROMIUM_ARGS.split(" ") : ["--no-sandbox"] });
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
@@ -89,7 +89,7 @@ async function main() {
     check("AI: /api/ai/reply без провайдера — 503 «в разработке»", rep.status === 503 && /в разработке/.test(repBody.message));
   } finally {
     await browser.close();
-    server?.kill();
+    stopServer(server);
     // next start перезапускается воркером «next-server»: даём SIGTERM дойти, чтобы порт освободился для следующего набора
     await new Promise((r) => setTimeout(r, 700));
   }

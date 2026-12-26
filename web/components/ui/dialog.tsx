@@ -26,22 +26,43 @@ export const DialogOverlay = React.forwardRef<HTMLDivElement, React.ComponentPro
  *  — размер «по контенту» задаётся классом вызывающего (max-w-sm/md/lg/2xl/3xl).
  */
 export const DialogContent = React.forwardRef<HTMLDivElement, React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & { showClose?: boolean }>(
-  function DialogContent({ className, children, showClose = true, ...props }, ref) {
+  function DialogContent({ className, children, showClose = true, onOpenAutoFocus, onCloseAutoFocus, ...props }, ref) {
+    const restoreFocusRef = React.useRef<HTMLElement | null>(null);
     return (
       <DialogPrimitive.Portal>
         <DialogOverlay />
         <DialogPrimitive.Content
           ref={ref}
+          // Radix 1.3.1 выставляет role="dialog", но не объявляет окно модальным для
+          // accessibility API: проп Root modal управляет только фокус-ловушкой и блокировкой
+          // фона (FocusScope trapped + DismissableLayer pointer-events + RemoveScroll),
+          // а aria-modal на содержимом не ставит. Все модалки приложения — модальные
+          // (modal={false} в проекте не используется; фон недоступен: ловушка Tab,
+          // клик-блокировка подложки, aria-hidden+inert корня), поэтому обёртка честно
+          // объявляет aria-modal="true". Немодальное окно сможет переопределить атрибут
+          // через собственный проп — он попадает в {...props} ниже и перекрывает дефолт.
+          aria-modal="true"
           className={cn(
             "fixed left-1/2 top-1/2 z-[var(--z-dialog)] flex max-h-[calc(100dvh-32px)] w-[calc(100vw-32px)] max-w-lg -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-card border border-border bg-popover text-foreground shadow-pop sm:max-h-[calc(100dvh-48px)]",
             className
           )}
+          onOpenAutoFocus={(event) => {
+            restoreFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+            onOpenAutoFocus?.(event);
+          }}
+          onCloseAutoFocus={(event) => {
+            onCloseAutoFocus?.(event);
+            if (!event.defaultPrevented && restoreFocusRef.current?.isConnected) {
+              event.preventDefault();
+              restoreFocusRef.current.focus();
+            }
+          }}
           {...props}
         >
           {children}
           {showClose ? (
             <DialogPrimitive.Close
-              className="transition-ui absolute right-2 top-2 z-10 inline-flex size-10 items-center justify-center rounded-sm text-muted-foreground hover:bg-muted hover:text-foreground"
+              className="transition-ui absolute right-2 top-2 z-10 inline-flex size-11 items-center justify-center rounded-sm text-muted-foreground hover:bg-muted hover:text-foreground"
               aria-label="Закрыть"
             >
               <X className="size-4" />

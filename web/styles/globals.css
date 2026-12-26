@@ -323,7 +323,12 @@ code, pre, [data-key] { font-family: var(--font-data); }
 }
 .transition-width { transition: width var(--motion-base) var(--ease); }
 
-.skip-link { position: absolute; left: 8px; top: -48px; z-index: 100; padding: 8px 12px; background: var(--card); color: var(--foreground); border: 1px solid var(--border); border-radius: var(--radius-sm); transition: top var(--motion-fast) var(--ease); }
+/* Skip-link (этап 5, a11y): до фокуса скрыта за верхней границей экрана (оболочка
+   overflow:hidden). Появление при фокусе — МГНОВЕННОЕ, без transition на top: плавный
+   выезд скрывал ссылку в момент перевода фокуса по Tab, и первый Tab находил её
+   невидимой (top ещё в пути к 8px). Мгновенное появление — честное поведение для
+   клавиатурной навигации; скрываемое состояние до фокуса сохранено. */
+.skip-link { position: absolute; left: 8px; top: -48px; z-index: 100; padding: 8px 12px; background: var(--card); color: var(--foreground); border: 1px solid var(--border); border-radius: var(--radius-sm); }
 .skip-link:focus { top: 8px; }
 
 .app-main { position: relative; isolation: isolate; }

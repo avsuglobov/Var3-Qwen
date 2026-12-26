@@ -9,7 +9,7 @@ import { contrastProbe } from "./lib/contrast-probe.mjs";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { apiItems, apiReset, BASE, launch, reporter, setFaults, startServer, waitReady, waitFor } from "./lib/harness.mjs";
+import { apiItems, apiReset, BASE, launch, reporter, setFaults, startServer, waitReady, waitFor , stopServer } from "./lib/harness.mjs";
 
 const { check, done } = reporter();
 
@@ -168,7 +168,7 @@ async function main() {
     await browser.close();
     code = done("Документы");
   } catch (e) { console.error("e2e: сбой", e); }
-  if (server) server.kill();
+  if (server) stopServer(server);
   process.exit(code);
 }
 main();

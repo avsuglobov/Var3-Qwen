@@ -1,7 +1,6 @@
 "use client";
 
 import { useAuthStatus } from "@/lib/api/hooks";
-import { TRIAL_DAYS } from "@/lib/config";
 import { userRoleLabel } from "@/lib/constants";
 import { useNavIndicators } from "@/lib/hooks/use-nav-indicators";
 import { ProfileMenu } from "@/components/layout/profile-menu";
@@ -54,13 +53,6 @@ export function SidebarBottom({ collapsed = false, onNavigate }: { collapsed?: b
             </div>
           ) : null}
 
-          {/* b. Пробный период · N дн. (S4/S6: отдельной ссылки «Тариф» больше нет —
-              тариф и смена компании доступны в личном меню профиля и «Настройках») */}
-          <div className="flex items-center px-3 pt-3 text-[13px] text-muted-foreground" data-testid="nav-trial">
-            <span className="min-w-0 truncate">
-              {ru.topbar.trial} · {TRIAL_DAYS} {ru.topbar.trialDays}
-            </span>
-          </div>
         </>
       ) : null}
 

@@ -29,10 +29,10 @@ export function Topbar() {
 
   return (
     <header className="sticky top-0 z-[var(--z-chrome)] flex h-[var(--topbar-h)] shrink-0 items-center gap-3 border-b border-border bg-background px-4 lg:px-6">
-      <Button variant="ghost" size="icon" className="lg:hidden" aria-label={ru.topbar.openMenu} onClick={() => setMobileNav(true)}>
+      <Button variant="ghost" size="icon" className="min-h-11 min-w-11 lg:hidden" aria-label={ru.topbar.openMenu} onClick={() => setMobileNav(true)}>
         <Menu aria-hidden />
       </Button>
-      <Button variant="ghost" size="icon" className="hidden lg:inline-flex" aria-label={collapsed ? ru.topbar.expand : ru.topbar.collapse} aria-pressed={collapsed} onClick={toggleSidebar}>
+      <Button variant="ghost" size="icon" className="min-h-11 min-w-11 hidden lg:inline-flex" aria-label={collapsed ? ru.topbar.expand : ru.topbar.collapse} aria-pressed={collapsed} onClick={toggleSidebar}>
         <PanelLeft aria-hidden />
       </Button>
 
@@ -42,6 +42,7 @@ export function Topbar() {
         // имя содержит видимый текст + шорткат подряд и без скобок (axe label-content-name-mismatch:
         // токены «лидам Ctrl K» должны идти в имени неразрывно, скобки axe вырезает)
         aria-label={`${ru.search.placeholder} ${shortcut} — открыть палитру команд`}
+        data-testid="command-palette-trigger"
         className="transition-ui flex h-[var(--control-touch-target)] min-w-0 max-w-[440px] sm:h-9 flex-1 items-center gap-2 rounded-sm border border-border bg-card px-3 text-left text-[length:var(--text-sm)] text-muted-foreground hover:border-border-strong"
       >
         <Search className="size-[var(--control-icon-size)] shrink-0" aria-hidden />

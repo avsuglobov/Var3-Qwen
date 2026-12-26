@@ -1,0 +1,59 @@
+name: UI W-4 static acceptance
+
+on:
+  push:
+    branches:
+      - "UI-frontend"
+
+permissions:
+  contents: read
+
+jobs:
+  ui-w4:
+    name: UI type, lint, unit and build acceptance
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install dependencies
+        working-directory: web
+        run: npm ci
+      - name: TypeScript
+        working-directory: web
+        run: npm run typecheck
+      - name: ESLint
+        if: always()
+        working-directory: web
+        run: npm run lint
+      - name: Complete Vitest suite (failures are not suppressed)
+        if: always()
+        working-directory: web
+        run: npm test
+      - name: Focused Workspace selection unit tests
+        if: always()
+        working-directory: web
+        run: npx vitest run tests/workspace-selection.test.ts --reporter=verbose
+      - name: Color-token checks
+        if: always()
+        working-directory: web
+        run: npm run check:colors
+      - name: Production build
+        if: always()
+        working-directory: web
+        run: npm run build
+      - name: Record manual and authenticated SaaS checks as outstanding
+        if: always()
+        run: |
+          {
+            echo "## UI W-4 checks not run"
+            echo "- Responsive screenshots and authenticated Tenant Workspace E2E were not run: the existing audit bootstrap creates a synthetic Tenant/Workspace mapping directly in PostgreSQL."
+            echo "- This task explicitly prohibits synthetic Tenant/Workspace/User fixtures or authorization bypasses."
+            echo "- Physical-device review and VoiceOver/NVDA checks require an approved non-synthetic test account and remain outstanding."
+          } >> "$GITHUB_STEP_SUMMARY"

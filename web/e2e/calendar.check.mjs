@@ -12,7 +12,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { contrastProbe } from "./lib/contrast-probe.mjs";
-import { apiItems, apiReset, BASE, importSnapshot, launch, reporter, setFaults, startServer, waitReady, waitFor } from "./lib/harness.mjs";
+import { apiItems, apiReset, BASE, importSnapshot, launch, reporter, setFaults, startServer, waitReady, waitFor , stopServer } from "./lib/harness.mjs";
 
 const require = createRequire(import.meta.url);
 const { validateICS } = require("../../scripts/lib/ics_validate.js");
@@ -171,7 +171,7 @@ async function main() {
     await browser.close();
     code = done("Календарь");
   } catch (e) { console.error("e2e: сбой", e); }
-  if (server) server.kill();
+  if (server) stopServer(server);
   process.exit(code);
 }
 main();

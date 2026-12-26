@@ -56,7 +56,7 @@ export function TelegramSettingsTab() {
     return <p className="text-[13px] text-muted-foreground" aria-busy="true">Загрузка ботов Telegram…</p>;
   }
   if (botsQ.isError) {
-    return <p role="alert" className="text-[13px] text-destructive">{botsQ.error?.message ?? "Не удалось загрузить ботов Telegram"}</p>;
+    return <p role="alert" className="text-[13px] text-critical-text">{botsQ.error?.message ?? "Не удалось загрузить ботов Telegram"}</p>;
   }
   const state = botsQ.data;
   const intervalValue = intervalSec === "10" && !form.name ? String(state.pollIntervalSec) : intervalSec;
@@ -161,10 +161,10 @@ export function TelegramSettingsTab() {
                 </div>
               </div>
               {state.lastError[b.id] ? (
-                <p role="alert" className="mt-1.5 text-xs text-destructive">Ошибка опроса: {state.lastError[b.id].message}</p>
+                <p role="alert" className="mt-1.5 text-xs text-critical-text">Ошибка опроса: {state.lastError[b.id].message}</p>
               ) : null}
               {testResult[b.id] ? (
-                <p className={testResult[b.id].ok ? "mt-1.5 text-xs text-muted-foreground" : "mt-1.5 text-xs text-destructive"} data-testid={`settings-tg-test-result-${b.id}`}>
+                <p className={testResult[b.id].ok ? "mt-1.5 text-xs text-muted-foreground" : "mt-1.5 text-xs text-critical-text"} data-testid={`settings-tg-test-result-${b.id}`}>
                   {testResult[b.id].message}
                 </p>
               ) : null}
@@ -248,7 +248,7 @@ export function TelegramSettingsTab() {
         <p className="text-xs text-muted-foreground">Выключенная функция честно сообщает об отключении при нажатии кнопки во вкладке «Telegram».</p>
       </div>
       {feedback.text && (
-        <p role={feedback.kind === "alert" ? "alert" : "status"} className={feedback.kind === "alert" ? "text-xs text-destructive" : "text-xs text-muted-foreground"} data-testid="settings-tg-feedback">
+        <p role={feedback.kind === "alert" ? "alert" : "status"} className={feedback.kind === "alert" ? "text-xs text-critical-text" : "text-xs text-muted-foreground"} data-testid="settings-tg-feedback">
           {feedback.text}
         </p>
       )}
