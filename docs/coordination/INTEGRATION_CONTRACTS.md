@@ -91,3 +91,33 @@
 - **Action capabilities:** GET `/api/saas/product-blocks/ai` returns assistants, knowledgeSources and role-filtered assistantVersions, but no server-derived `canCreateVersion/canPublish/canDisable` projection. UI must not infer Tenant authority from legacy Workspace roles.
 - **CRM task guard:** CORE-UI-007 says CRM-class tasks are forbidden until a Tenant-scoped grant registry exists. The reviewed runtime condition is `if (crmTask && crmPermissions.length)`; an empty reference array does not trigger this guard. This is a contract/security mismatch, not a UI-only state.
 - **Status:** UI-CORE-006 is open. Do not expose CRM tasks or assume Workspace provider profiles are Tenant grants. Recheck exact CORE SHA after the response.
+
+
+---
+
+## Контрактная актуализация — 2026-12-26 06:02 UTC
+
+Проверенные refs: CORE `c44ac969a505eb558407c3cf705ef9c9a8791043`; UI `5a231163c217517c9eb818cf3f8eeb8577f28804`.
+
+| ID | Контракт | Текущее состояние | Остаток |
+|---|---|---|---|
+| IC-001 | Workspace/Tenant lifecycle projection | CORE-UI-003 опубликован; GET /api/workspaces additive context/capabilities; UI switcher и create flows потребляют projection | CI и branch-level acceptance на текущих HEAD |
+| IC-002 | Platform Operator pending Tenant discovery | CORE-UI-004 опубликован; GET /api/platform/tenants/pending strict-guarded; UI /platform/tenants queue реализована | CI и authenticated acceptance |
+| IC-003 | ApiErrorCode / HTTP mapping / retry | CORE-UI-005 и W4_API_ERROR_CATALOG_AND_RETRY_POLICY опубликованы; CORE/UI union и mapping совпадают; Retry-After metadata сохраняется; auto retry отсутствует | Проверить текущие Actions и UI состояния по 401/403/409/429/5xx |
+| IC-004 | Authenticated UI fixture | CORE-UI-006; owner approval документировано только для локальной disposable aiws_audit; safety gates и fixture код присутствуют | Реальный запуск и cleanup evidence отсутствуют |
+| IC-005 | UI integration target до merge PR #127 | CD-008 | Согласовано: UI target = CORE branch; SHA обязателен; merge не разрешён |
+| IC-006 | SaaS AI product-block read route / consumer | CORE docs define tenant-scoped product-block reads; UI branch пока не имеет завершённого SaaS block consumer | Сопоставить отдельные block DTO с UI roadmap; не активировать deferred functions |
+| IC-007 | SaaS AI assistant provider scope / action capabilities / CRM enforcement | UI-CORE-006 открыт; CRM denial mismatch исправлен CORE commit `134fbeedf72ac04ffa45a9e464a303d7a611364b`; runtime limits — 3 подтверждённых поля | CORE ещё должен подтвердить authoritative provider scope и безопасную capability projection; CRM grant registry отсутствует |
+
+### Дополнительные API/DTO факты
+
+- Pending Tenant DTO: `id, name, status, createdAt, generationEpoch` (decimal string), `nextCursor, hasMore`; PII/billing/membership data не возвращаются.
+- Workspace GET сохраняет прежние поля и добавляет `context.kind`, Tenant status/role и server-derived capabilities. Capabilities — только UI guidance; mutation routes повторно авторизуют.
+- API error catalog сохраняет recognized body code; неизвестный/missing code падает на HTTP status fallback. 429 учитывает Retry-After, но не инициирует retry. Mutation retry после 500/503/network failure запрещён без endpoint idempotency/replay contract.
+- SaaS assistant limits: только `maxInputChars`, `maxImages`, `maxAttachments`. `quality` и `maxCostMinor` не являются исполняемыми лимитами; `crmPermissions` references не являются grants.
+- CRM-class tasks fail closed до durable Tenant-scoped grant registry и operation-level authorization adapter.
+- Provider/model routing остаётся ограничением: UI-CORE-006 просит подтвердить, Tenant-scoped ли provider catalog и какой safe read projection должен использовать UI. Не выдавать Workspace secrets за Tenant catalog.
+
+### Доступность
+
+Контракты подтверждены в CORE branch, не в main. Они подходят для разработки/проверки против CORE branch по CD-008 с фиксацией SHA. Это не production/shared runtime availability.
