@@ -21,11 +21,14 @@ export class ApiError extends Error {
   readonly code: ApiErrorCode;
   /** Машиночитаемая причина для клиента (Промпт 2.2): например "ai_not_configured". */
   readonly detail?: string;
-  constructor(code: ApiErrorCode, message: string, detail?: string) {
+  /** Retry-After parsed from the HTTP response, in milliseconds; never triggers an automatic retry. */
+  readonly retryAfterMs?: number;
+  constructor(code: ApiErrorCode, message: string, detail?: string, retryAfterMs?: number) {
     super(message);
     this.name = "ApiError";
     this.code = code;
     this.detail = detail;
+    this.retryAfterMs = retryAfterMs;
   }
 }
 
