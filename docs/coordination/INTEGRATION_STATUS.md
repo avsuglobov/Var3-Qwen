@@ -444,3 +444,34 @@ SHA code baseline и SHA публикации отчёта — разные су
 - Приоритет архитектурного решения: Storage topology; API contracts можно прорабатывать параллельно; затем Auth/Session, Tenant/Workspace fencing, Authorization; после этого UI acceptance.
 - Не считать CI PASS на старом baseline доказательством для более позднего HEAD. Для каждого следующего решения фиксировать точный source SHA и workflow run на этом SHA.
 - Исторические записи выше сохраняются как история; этот раздел является актуальным сводным результатом двух комплексных аудитов.
+
+
+---
+
+## Актуализация после CORE/UI comprehensive reviews и Storage decision — 2026-12-26
+
+**Статус: NO-GO для полной SaaS-интеграции и переноса.** Два независимых аудита и отдельное CORE Storage decision подтверждают: текущая система не готова к multi-instance SaaS admission.
+
+### Текущие решения и приоритет
+
+- **Storage — BLOCKED.** PostgreSQL legacy runtime использует process-local mirror и write-behind. Цель: PostgreSQL как source of truth, durable commit до успешного ответа, контроль конкурентных обновлений, object storage для blobs, durable outbox/workers, PostgreSQL FTS на первом этапе. Это target recommendation, не реализованное состояние.
+- **API contracts — CONTRACT-FIRST, параллельно.** Canonical DTO/error/status, 409 semantics, idempotency/replay и consumer acceptance.
+- **Auth/Session — REWORK.** Нужна shared durable session authority с cross-instance expiry/revocation.
+- **Tenant/Workspace — REWORK/BLOCKED.** Один generation_epoch invariant на всех protected request/mutation/switch/provisioning paths.
+- **Authorization — REWORK.** Route × method × principal × Tenant/Workspace scope × permission matrix и runtime negative tests.
+- **UI — KEEP WITH GAPS.** Сохранить App Shell и полезные модули; отсутствующие SaaS journeys и authenticated/browser/mobile/a11y acceptance закрывать отдельными slices после foundations.
+- **TM/TAC и production route admission — BLOCKED** до отдельного owner approval и подтверждённых mappings.
+
+### Порядок
+
+1. Storage architecture decisions и target design; затем отдельная инженерная реализация и multi-process acceptance.
+2. API contract work параллельно.
+3. Auth/Session.
+4. Tenant/Workspace epoch fencing.
+5. Authorization matrix и negative tests.
+6. UI authenticated/browser + visual/responsive/a11y acceptance.
+7. Отдельные SaaS journeys: registration/activation/first Workspace, membership, Support, Platform Operator, SaaS Import, SaaS AI, CRM scope.
+
+Сводная рабочая редакция рекомендаций и неразрешённых owner choices: https://github.com/avsuglobov/Var3-Qwen/blob/main/docs/owner/SAAS_ARCHITECTURE_DECISIONS.md
+
+Не выдумывать RPO/RTO, retention, object provider/region, capacity или search freshness SLA. Рекомендации не разрешают product-code changes, migrations, fixture execution, merge или production enablement.
