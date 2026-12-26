@@ -3,7 +3,7 @@
    переименование «ИИ-» → «AI-», состояния loading/empty/error/success, overflow, контраст, консоль.
    Запуск: npm run build && node e2e/agents.check.mjs */
 import { contrastProbe } from "./lib/contrast-probe.mjs";
-import { apiReset, BASE, importSnapshot, launch, reporter, setFaults, startServer, waitReady, waitFor } from "./lib/harness.mjs";
+import { apiReset, BASE, importSnapshot, launch, reporter, setFaults, startServer, waitReady, waitFor , stopServer } from "./lib/harness.mjs";
 
 const { check, done } = reporter();
 
@@ -199,7 +199,7 @@ async function main() {
     await browser.close();
     code = done("AGENTS");
   } catch (e) { console.error("e2e: сбой", e); }
-  if (server) server.kill();
+  if (server) stopServer(server);
   process.exit(code);
 }
 main();

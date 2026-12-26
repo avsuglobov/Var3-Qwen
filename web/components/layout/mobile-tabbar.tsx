@@ -32,7 +32,7 @@ export function MobileTabbar() {
       aria-label={ru.nav.tabbar}
       data-testid="mobile-tabbar"
       className="fixed inset-x-0 bottom-0 z-30 flex border-t border-border bg-card lg:hidden"
-      style={{ height: "56px" }}
+      style={{ height: "calc(56px + env(safe-area-inset-bottom, 0px))", paddingBottom: "env(safe-area-inset-bottom, 0px)" }}
     >
       {tabs.map((t) => {
         const active = pathname === t.href || pathname.startsWith(`${t.href}/`);
@@ -44,7 +44,7 @@ export function MobileTabbar() {
             aria-current={active ? "true" : undefined}
             data-testid={`tabbar-${t.id}`}
             className={cn(
-              "transition-ui flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-xs",
+              "transition-ui flex min-h-[44px] min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-xs",
               active ? "text-accent" : "text-muted-foreground hover:text-foreground"
             )}
           >
@@ -57,7 +57,7 @@ export function MobileTabbar() {
         type="button"
         data-testid="tabbar-menu"
         onClick={() => setMobileNav(true)}
-        className="transition-ui flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-xs text-muted-foreground hover:text-foreground"
+        className="transition-ui flex min-h-[44px] min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-xs text-muted-foreground hover:text-foreground"
       >
         <Menu className="size-5" aria-hidden />
         <span>{ru.nav.tabbarMenu}</span>

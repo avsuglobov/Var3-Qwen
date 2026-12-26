@@ -278,7 +278,7 @@ export function CrmCard() {
               </p>
             ) : null}
             {error ? (
-              <p role="alert" className="text-xs text-destructive" data-testid="crm-error">
+              <p role="alert" className="text-xs text-critical-text" data-testid="crm-error">
                 {error}
               </p>
             ) : null}

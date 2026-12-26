@@ -10,7 +10,7 @@
    не LLM» без настроенного провайдера, запись ответа с пометкой на сервере.
    Запуск: npm run build && node e2e/dialogs.check.mjs */
 import { contrastProbe } from "./lib/contrast-probe.mjs";
-import { apiItems, apiReset, BASE, importSnapshot, launch, reporter, setFaults, startServer, waitReady, waitFor } from "./lib/harness.mjs";
+import { apiItems, apiReset, BASE, importSnapshot, launch, reporter, setFaults, startServer, waitReady, waitFor , stopServer } from "./lib/harness.mjs";
 
 const { check, done } = reporter();
 
@@ -378,7 +378,7 @@ async function main() {
     await browser.close();
     code = done("DIALOGS");
   } catch (e) { console.error("e2e: сбой", e); }
-  if (server) server.kill();
+  if (server) stopServer(server);
   process.exit(code);
 }
 main();

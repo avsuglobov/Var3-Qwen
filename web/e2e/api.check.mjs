@@ -3,7 +3,7 @@
    панель сбоев /api/debug (503, задержка, битый файл с восстановлением демо-данных) и переживание
    перезапуска сервера (данные живут в .data/db.json, а не в браузере).
    Запуск: npm run build && node e2e/api.check.mjs */
-import { apiItems, apiProfile, apiReset, importSnapshot, reporter, setFaults, startServer, waitReady } from "./lib/harness.mjs";
+import { apiItems, apiProfile, apiReset, importSnapshot, reporter, setFaults, startServer, waitReady , stopServer } from "./lib/harness.mjs";
 
 const { check, done } = reporter();
 const BASE = process.env.BASE_URL || `http://127.0.0.1:${process.env.PORT || "3101"}`;
@@ -135,19 +135,19 @@ async function main() {
     // ---------- переживание перезапуска сервера: данные в файле, а не в памяти браузера
     await post("/api/collections/leads", { ...seedLeads[0], id: "LD-8200", name: "Переживает перезапуск" });
     check("запись перед перезапуском создана", (await apiItems("leads")).some((l) => l.id === "LD-8200"));
-    server.kill("SIGTERM");
+    stopServer(server);
     await new Promise((r) => setTimeout(r, 1500));
     const second = await startServer();
     await waitReady("/api/collections/leads");
     check("после перезапуска сервера данные на месте (файл .data/db.json)", (await apiItems("leads")).some((l) => l.id === "LD-8200"));
     await apiReset();
-    second.kill("SIGTERM");
+    stopServer(second);
 
     code = done("api.check");
   } catch (e) {
     console.error("ошибка прогона:", e);
   } finally {
-    if (server && server.exitCode === null) server.kill("SIGTERM");
+    if (server && server.exitCode === null) stopServer(server);
   }
   process.exit(code);
 }

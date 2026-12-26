@@ -215,7 +215,7 @@ export function SttCard() {
               </p>
             ) : null}
             {error ? (
-              <p role="alert" className="text-xs text-destructive" data-testid="stt-error">
+              <p role="alert" className="text-xs text-critical-text" data-testid="stt-error">
                 {error}
               </p>
             ) : null}

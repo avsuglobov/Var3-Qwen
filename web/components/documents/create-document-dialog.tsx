@@ -88,7 +88,7 @@ export function CreateDocumentDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={(next) => { if (!create.isPending) onOpenChange(next); }}>
+    <Dialog modal={true} open={open} onOpenChange={(next) => { if (!create.isPending) onOpenChange(next); }}>
       <DialogContent className="max-w-md">
         <DialogHeader title="Создать документ" description="Тип документа, клиент и согласующий" />
         <DialogBody>

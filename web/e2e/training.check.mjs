@@ -15,7 +15,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { contrastProbe } from "./lib/contrast-probe.mjs";
-import { apiItems, apiReset, BASE, launch, reporter, startServer, waitReady } from "./lib/harness.mjs";
+import { apiItems, apiReset, BASE, launch, reporter, startServer, waitReady , stopServer } from "./lib/harness.mjs";
 
 const { check, done } = reporter();
 
@@ -197,7 +197,7 @@ async function main() {
     await browser.close();
     code = done("Обучение");
   } catch (e) { console.error("e2e: сбой", e); }
-  if (server) server.kill();
+  if (server) stopServer(server);
   process.exit(code);
 }
 main();

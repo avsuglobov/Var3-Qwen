@@ -13,29 +13,85 @@ export async function loadChromium() {
 /** Порт занят предыдущим набором (осиротевший next-server)? Ждём освобождения — иначе новый сервер молча падает с EADDRINUSE. */
 async function waitPortFree() {
   for (let i = 0; i < 30; i++) {
-    try { const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 300); await fetch(BASE, { signal: ctl.signal }); clearTimeout(t); await new Promise((r) => setTimeout(r, 500)); }
-    catch (e) { if (e.name === "AbortError") await new Promise((r) => setTimeout(r, 500)); else return; /* соединение не принято — порт свободен */ }
+    try {
+      const ctl = new AbortController();
+      const timer = setTimeout(() => ctl.abort(), 300);
+      try { await fetch(BASE, { signal: ctl.signal }); }
+      finally { clearTimeout(timer); }
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    } catch (error) {
+      if (error?.name === "AbortError") {
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        continue;
+      }
+      // На localhost отказ соединения означает, что listener отсутствует.
+      if (error?.cause?.code === "ECONNREFUSED") return;
+      if (error?.cause?.code === "ECONNRESET") {
+        // Старый listener может принимать TCP и сбрасывать HTTP-запрос во время остановки.
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        continue;
+      }
+      throw new Error("Не удалось проверить освобождение порта " + PORT + ": " + (error?.cause?.code || error?.name || "UNKNOWN"));
+    }
   }
+  throw new Error("Порт " + PORT + " остаётся занятым после 24 секунд ожидания; предыдущий Next.js-процесс не завершён.");
+}
+
+let serverExit = null;
+let serverOutput = "";
+
+function appendServerOutput(chunk) {
+  const text = String(chunk).replace(/\x1b\[[0-9;]*m/g, "");
+  serverOutput = (serverOutput + text).slice(-12000);
+}
+
+/** Завершает всю отдельную группу Next.js, включая дочерний next-server. */
+export function stopServer(child) {
+  if (!child?.pid) return;
+  try {
+    if (process.platform !== "win32" && child.spawnargs && child.pid) process.kill(-child.pid, "SIGKILL");
+    else child.kill("SIGKILL");
+  } catch (error) {
+    if (error?.code !== "ESRCH") {
+      try { child.kill("SIGKILL"); } catch { /* процесс уже завершён */ }
+    }
+  }
+  child.unref?.();
 }
 
 export async function startServer() {
   if (process.env.BASE_URL) return null;
   await waitPortFree();
-  // AIWS_DEBUG=1: панель сбоев /api/debug нужна наборам (setFaults), в проде флаг не задают (этап 19)
-  // AIWS_REQUIRE_SETUP_CODE=0: наборы живут в открытом режиме, код установки им не нужен и
-  // файл .data/setup-token на свежей установке не создаётся (R4A; свой набор у security-r4.check.mjs)
-  // AIWS_ALLOW_OPEN_MODE=1 + AIWS_MASTER_KEY (этап 2, fail-closed): наборы поднимают production-сборку
-  // (`next start`), где открытый режим — явный opt-in; без флага guard честно отвечал бы 503.
-  // В прод-контуре эти переменные не задаются — там приложение работает по сессии.
-  return spawn(process.execPath, [createRequire(import.meta.url).resolve("next/dist/bin/next"), "start", "-p", PORT], { stdio: "ignore", env: { ...process.env, AIWS_DEBUG: "1", AIWS_REQUIRE_SETUP_CODE: "0", AIWS_ALLOW_OPEN_MODE: "1", AIWS_MASTER_KEY: E2E_MASTER_KEY, NEXT_TELEMETRY_DISABLED: "1" } });
+  serverExit = null;
+  serverOutput = "";
+  // Тестовые переменные действуют только на локальный e2e-процесс.
+  const child = spawn(process.execPath, [createRequire(import.meta.url).resolve("next/dist/bin/next"), "start", "-p", PORT], {
+    detached: process.platform !== "win32",
+    stdio: ["ignore", "pipe", "pipe"],
+    env: { ...process.env, AIWS_DEBUG: "1", AIWS_REQUIRE_SETUP_CODE: "0", AIWS_ALLOW_OPEN_MODE: "1", AIWS_MASTER_KEY: E2E_MASTER_KEY, NEXT_TELEMETRY_DISABLED: "1" }
+  });
+  child.stdout?.on("data", appendServerOutput);
+  child.stderr?.on("data", appendServerOutput);
+  child.once("error", (error) => {
+    serverExit = "spawn-error:" + (["EACCES", "ENOENT", "EMFILE", "ENOMEM", "EADDRINUSE"].includes(error?.code) ? error.code : "UNKNOWN");
+    appendServerOutput("spawn error: " + (error?.code || error?.name || "UNKNOWN") + "\\n");
+  });
+  child.once("exit", (code, signal) => {
+    serverExit = "exit:code=" + (Number.isInteger(code) ? code : "null") + ":signal=" + (/^SIG[A-Z0-9]+$/.test(signal || "") ? signal : "none");
+  });
+  return child;
 }
 
 /** Тестовый мастер-ключ e2e (hex-64, НЕ секрет — только для локальных наборов и CI). */
 export const E2E_MASTER_KEY = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 
 export async function waitReady(path = "/overview") {
-  for (let i = 0; i < 120; i++) { try { if ((await fetch(BASE + path)).ok) return; } catch { /* ждём */ } await new Promise((r) => setTimeout(r, 500)); }
-  throw new Error("сервер не поднялся: " + BASE);
+  for (let i = 0; i < 120; i++) {
+    if (serverExit) throw new Error("Next.js завершился до readiness probe (" + serverExit + ").\\nПоследний вывод Next.js:\\n" + (serverOutput.trim() || "(пусто)"));
+    try { if ((await fetch(BASE + path)).ok) return; } catch { /* ждём */ }
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+  throw new Error("сервер не поднялся: " + BASE + (serverExit ? " (" + serverExit + ")" : ""));
 }
 
 export async function launch() {

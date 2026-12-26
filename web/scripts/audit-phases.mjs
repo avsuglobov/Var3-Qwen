@@ -7,11 +7,43 @@ import {
 } from "./audit-screens.mjs";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
+import { execFileSync } from "node:child_process";
 import path from "node:path";
 
 const ENV = { A: path.join(BASE_DIR(), "env", "A"), B: path.join(BASE_DIR(), "env", "B") };
 function BASE_DIR() { return path.resolve(path.dirname(new URL(import.meta.url).pathname), "..", "..", "audit-output"); }
 const ADMIN = { login: "admin", password: "Password123" };
+
+// PostgreSQL-снимок среды A нужен отдельно от файлового .data: P1b очищает БД.
+const PG_SNAPSHOT = path.join(BASE_DIR(), "env", "A-postgres.dump");
+
+function dumpAuditPostgres() {
+  if (process.env.AIWS_DB_DRIVER !== "postgres" || !process.env.DATABASE_URL) {
+    throw new Error("для UI-аудита требуется PostgreSQL (AIWS_DB_DRIVER=postgres и DATABASE_URL)");
+  }
+  mkdirSync(path.dirname(PG_SNAPSHOT), { recursive: true });
+  execFileSync("pg_dump", [
+    "--format=custom", "--no-owner", "--no-privileges",
+    "--file", PG_SNAPSHOT, process.env.DATABASE_URL
+  ], { stdio: "inherit" });
+  if (!existsSync(PG_SNAPSHOT) || !readFileSync(PG_SNAPSHOT).length) {
+    throw new Error("снимок PostgreSQL среды A не создан или пуст");
+  }
+}
+
+function restoreAuditPostgres() {
+  if (process.env.AIWS_DB_DRIVER !== "postgres" || !process.env.DATABASE_URL) {
+    throw new Error("для восстановления среды A требуется PostgreSQL");
+  }
+  if (!existsSync(PG_SNAPSHOT) || !readFileSync(PG_SNAPSHOT).length) {
+    throw new Error("не найден снимок PostgreSQL среды A: " + PG_SNAPSHOT);
+  }
+  // Вызывается до startServer(): у приложения нет открытых соединений с очищаемой БД.
+  execFileSync("pg_restore", [
+    "--clean", "--if-exists", "--no-owner", "--no-privileges",
+    "--exit-on-error", "--dbname", process.env.DATABASE_URL, PG_SNAPSHOT
+  ], { stdio: "inherit" });
+}
 
 async function bootstrapAdmin(setupCode, pin) {
   const body = { login: ADMIN.login, password: ADMIN.password, password2: ADMIN.password };
@@ -169,7 +201,11 @@ async function adminSession(page) {
     if (!response.ok) throw new Error("workspace discovery → " + response.status);
     return response.json();
   });
-  if (workspaceState.activeWorkspaceId === "default" && workspaceState.workspaces?.length) {
+  if (!workspaceState.activeWorkspaceId || workspaceState.activeWorkspaceId === "default") {
+    const candidateWorkspace = workspaceState.workspaces?.[0];
+    if (!candidateWorkspace?.id) {
+      throw new Error("browser workspace selection: no approved Tenant Workspace is available for this audit session");
+    }
     const switched = await page.evaluate(async (workspaceId) => {
       const response = await fetch("/api/workspaces/switch", {
         method: "POST",
@@ -177,7 +213,7 @@ async function adminSession(page) {
         body: JSON.stringify({ workspaceId })
       });
       return { ok: response.ok, status: response.status };
-    }, workspaceState.workspaces[0].id);
+    }, candidateWorkspace.id);
     if (!switched.ok) throw new Error("browser workspace switch → " + switched.status);
     await page.reload({ waitUntil: "networkidle" });
   }
@@ -210,19 +246,40 @@ async function prepareEnvA({ users = true, demo = true } = {}) {
 const SECTION_IDS = ["overview", "agents", "dialogs", "crm", "tasks", "storage", "analytics", "supply", "training", "integrations", "settings", "help"];
 const SETTINGS_TABS = ["profile", "roles", "channels", "automation", "security", "data"];
 
-async function shotSectionDefaults(page, env, { sizes = ["d1440"], role = "admin" } = {}) {
+async function shotSectionDefaults(page, env, { sizes = ["d1440", "d390"], role = "admin" } = {}) {
   for (const id of SECTION_IDS) {
     await gotoSection(page, id);
     await shot(page, { section: id, name: id, env, role, sizes });
   }
   // AI-сотрудники: карточка и вкладки (карточка — ссылка «Открыть», идём напрямую по id из API)
   await gotoSection(page, "agents");
-  // Ретрай: в среде A сотрудники должны быть; null допускается только в среде B (пустые состояния)
+  // Проба списка сотрудников тем же API, которым живёт раздел: ok/status отличают пустой
+  // список (среда B — ожидаемо) от сломанного запроса (ошибка в любой среде).
+  const probeAgents = () => page.evaluate(() =>
+    fetch("/api/collections/agents")
+      .then((r) => r.json().then((list) => ({ ok: r.ok, status: r.status, count: Array.isArray(list) ? list.length : null, firstId: Array.isArray(list) && list.length ? list[0].id : null })))
+      .catch(() => ({ ok: false, status: 0, count: null, firstId: null })));
   let agentId = null;
+  let agentsProbe = null;
   for (let i = 0; i < 5; i++) {
-    agentId = await page.evaluate(() => fetch("/api/collections/agents").then((r) => r.json()).then((list) => (Array.isArray(list) && list.length ? list[0].id : null)).catch(() => null));
-    if (agentId) break;
+    agentsProbe = await probeAgents();
+    // сотрудник найден — снимаем карточку; API подтвердил пустой список — дальше ждать
+    // нечего (среда B), ошибки ответа — ретраим как раньше
+    if (agentsProbe.firstId) { agentId = agentsProbe.firstId; break; }
+    if (agentsProbe.ok && agentsProbe.count === 0) break;
     await new Promise((r) => setTimeout(r, 2000));
+  }
+  if (env === "A") {
+    // Среда A «Демо»: сотрудники обязательны и в API, и в списке раздела — их отсутствие
+    // (в том числе сломанный запрос или пустая выдача) остаётся честным FAIL.
+    await page.locator("[data-testid=agent-card]").first().waitFor({ state: "visible", timeout: 5000 }).catch(() => {});
+    const listCards = await page.locator("[data-testid=agents-grid] [data-testid=agent-card]").count().catch(() => 0);
+    check("agents (среда A): демо-сотрудники в API и карточки в списке раздела", !!agentId && listCards > 0, JSON.stringify({ api: agentsProbe, listCards }));
+  } else {
+    // Среда B «Пусто»: отсутствие сотрудников — ожидаемый и подтверждаемый результат:
+    // API реально ответил 200 с пустым списком, а раздел показывает пустое состояние.
+    const emptyState = await page.locator("[data-testid=agents-empty]").count().catch(() => 0);
+    check("agents (среда B): сотрудников нет — пустота подтверждена API (200, список пуст) и empty-state раздела", agentsProbe?.ok === true && agentsProbe?.count === 0 && emptyState > 0, JSON.stringify({ api: agentsProbe, emptyState }));
   }
   if (agentId) {
     await page.goto(`${BASE}/agents/${agentId}`, { waitUntil: "networkidle" }).catch(() => {});
@@ -233,7 +290,7 @@ async function shotSectionDefaults(page, env, { sizes = ["d1440"], role = "admin
       await settle(page);
       await shot(page, { section: "agents", name: "agent-card-tab-" + tab.toLowerCase().replace(/[^a-zа-я]+/gi, "-"), env, role, sizes, state: "card-tab" });
     }
-  } else check("agents: ни одного сотрудника — карточка не снята (в среде B это ожидаемо)", false);
+  }
   // Диалоги: чипы каналов и подпункты
   await gotoSection(page, "dialogs");
   await shot(page, { section: "dialogs", name: "dialogs-all", env, role, sizes, state: "chip-all" });
@@ -273,6 +330,7 @@ async function shotSectionDefaults(page, env, { sizes = ["d1440"], role = "admin
 
 async function phaseP1() {
   await prepareEnvA();
+  dumpAuditPostgres();
   saveData(ENV.A);
   const browser = await newBrowser();
   let page = await newPage(browser);
@@ -321,6 +379,7 @@ async function emptySubmitValidate(page, submitName) {
 }
 
 async function phaseP2() {
+  restoreAuditPostgres();
   swapData(ENV.A);
   await startServer();
   const browser = await newBrowser();
@@ -467,7 +526,9 @@ async function phaseP3() {
   for (const [id, name] of screens) {
     await gotoSection(page, id);
     await shot(page, { section: id, name: name + "-d1024", env: "A", sizes: ["d1024"] });
-    await shot(page, { section: id, name: name + "-d390", env: "A", sizes: ["d390"] });
+    for (const size of ["d360", "d390", "d430"]) {
+      await shot(page, { section: id, name: name + "-" + size, env: "A", sizes: [size] });
+    }
   }
   await flushRows("p3");
   await browser.close();
@@ -544,22 +605,43 @@ async function phaseP5() {
       await fetch("/api/billing/settings", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ n: "4111 1111 1111 1111", nHolder: "TEST HOLDER" }) });
     });
     // три счёта: sent, claimed, paid
-    const invoices = await page.evaluate(async () => {
+    const invoiceSetup = await page.evaluate(async () => {
       const created = [];
       for (const [amount, purpose] of [[45000, "Настройка AI Workspace"], [12000, "Подписка на квартал"], [8000, "Обучение команды"]]) {
-        const r = await fetch("/api/billing/invoices", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ amountRub: amount, purpose }) });
-        created.push(await r.json());
+        const response = await fetch("/api/billing/invoices", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ amountRub: amount, purpose }) });
+        const body = await response.json().catch(() => null);
+        created.push({ status: response.status, ok: response.ok, body });
       }
-      const list = (await (await fetch("/api/billing/invoices")).json()).items ?? [];
-      return list.map((i) => ({ id: i.id, payToken: i.payToken, status: i.status }));
+      const listResponse = await fetch("/api/billing/invoices");
+      const listBody = await listResponse.json().catch(() => null);
+      const items = Array.isArray(listBody?.items) ? listBody.items : [];
+      return {
+        created,
+        listStatus: listResponse.status,
+        listOk: listResponse.ok,
+        listError: listBody?.error ?? listBody?.message ?? null,
+        items: items.map((i) => ({ id: i.id, payToken: i.payToken, status: i.status }))
+      };
     });
-    // статусы: первый sent, второй claimed, третий paid
-    for (const [idx, status] of [[1, "claimed"], [2, "paid"]]) {
-      const inv = invoices[invoices.length - 1 - idx];
-      await page.evaluate(async ({ id, status }) => {
-        const full = await (await fetch(`/api/collections/invoices/${id}`)).json();
-        await fetch(`/api/collections/invoices/${id}`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...full, status }) });
-      }, { id: inv.id, status });
+    const invoices = invoiceSetup.items;
+    // Не падаем на чтении id у undefined: сохраняем HTTP-диагностику и продолжаем остальные P5-сценарии.
+    if (invoices.length < 3) {
+      check("P5 billing: созданы три тестовых счёта", false, JSON.stringify({
+        createResponses: invoiceSetup.created.map((r) => ({ status: r.status, ok: r.ok, error: r.body?.error ?? r.body?.message ?? null })),
+        listStatus: invoiceSetup.listStatus,
+        listOk: invoiceSetup.listOk,
+        listError: invoiceSetup.listError,
+        itemCount: invoices.length
+      }));
+    } else {
+      // статусы: первый sent, второй claimed, третий paid
+      for (const [idx, status] of [[1, "claimed"], [2, "paid"]]) {
+        const inv = invoices[invoices.length - 1 - idx];
+        await page.evaluate(async ({ id, status }) => {
+          const full = await (await fetch(`/api/collections/invoices/${id}`)).json();
+          await fetch(`/api/collections/invoices/${id}`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...full, status }) });
+        }, { id: inv.id, status });
+      }
     }
     await page.evaluate(() => fetch("/api/billing/invoices").then((r) => r.json())); // ленивая выдача токенов
     const list = await page.evaluate(async () => (await (await fetch("/api/billing/invoices")).json()).items ?? []);
@@ -626,14 +708,51 @@ async function phaseP5() {
     await page.locator("[data-testid=auth-submit]").click();
     await page.waitForFunction(() => !document.querySelector("[data-testid=auth-gate]"), null, { timeout: 10000 }).catch(() => {});
     await bootstrapAdmin(undefined, "1555"); // PIN-миграция: право создать админа подтверждает PIN
-    // включение 2FA
+    // bootstrap создаёт первого пользователя — миграционная PIN-сессия страницы гаснет
+    // (sessionContextOf: pending-pin живёт, только пока users пусто), и экран входа снова
+    // закрывает приложение. Входим настоящей формой логина/пароля — у страницы появляется
+    // живая сессия админа, вкладка «Безопасность» и её 2FA-сценарий реально доступны
+    // (раньше вкладка не открывалась вовсе — POST /api/auth/totp не отправлялся).
     await page.goto(BASE + "/settings?tab=security", { waitUntil: "networkidle" }).catch(() => {});
-    await page.locator("[data-testid=settings-tab-security]").click().catch(() => {});
+    await page.waitForSelector("[data-testid=auth-gate]", { timeout: 10000 }).catch(() => {});
+    if (await page.locator("[data-testid=auth-gate]").count()) {
+      await page.locator("[data-testid=auth-login]").fill(ADMIN.login);
+      await page.locator("[data-testid=auth-password]").fill(ADMIN.password);
+      await page.locator("[data-testid=auth-submit]").click();
+      await page.waitForFunction(() => !document.querySelector("[data-testid=auth-gate]"), null, { timeout: 10000 });
+      await page.goto(BASE + "/settings?tab=security", { waitUntil: "networkidle" }).catch(() => {});
+    }
+    // включение 2FA
+    const totpSetupResponsePromise = page.waitForResponse(
+      (response) => response.url().endsWith("/api/auth/totp") && response.request().method() === "POST",
+      { timeout: 10000 }
+    ).catch(() => null);
     await page.locator("[data-testid=totp-setup-start]").click().catch(() => {});
+    const totpSetupResponse = await totpSetupResponsePromise;
+    const totpSetupResult = totpSetupResponse
+      ? {
+          status: totpSetupResponse.status(),
+          ok: totpSetupResponse.ok(),
+          error: totpSetupResponse.ok()
+            ? null
+            : ((await totpSetupResponse.json().catch(() => null))?.message ?? "TOTP API returned an error without a message")
+        }
+      : { status: null, ok: false, error: "POST /api/auth/totp was not observed" };
     await page.waitForSelector("[data-testid=totp-secret]", { timeout: 10000 }).catch(() => {});
     await settle(page);
     await shot(page, { section: "auth", name: "totp-setup", env: "D", state: "2fa-setup", themes: ["light"] });
     const secretText = (await page.locator("[data-testid=totp-secret]").innerText().catch(() => "")).trim();
+    // Реальное включение 2FA: «setup» только выдаёт секрет — вход начнёт требовать код
+    // после подтверждения «enable» свежим кодом из аутентификатора (штатная форма).
+    // Без этого шага «вход с 2FA» ниже не снялся бы: сервер не просил бы код.
+    let totpEnabled = false;
+    if (secretText) {
+      await page.locator("[data-testid=totp-enable-code]").fill(totpNow(secretText));
+      await page.locator("[data-testid=totp-enable-submit]").click();
+      await page.waitForSelector("[data-testid=totp-enabled-note]", { timeout: 10000 }).catch(() => {});
+      totpEnabled = (await page.locator("[data-testid=totp-enabled-note]").count()) === 1;
+      check("2FA включена: код из аутентификатора подтверждён штатной формой (резервные коды выданы)", totpEnabled);
+    }
     await page.context().close();
     // вход с шагом «Код из аутентификатора» + повторно использованный код + блокировка
     const page3 = await newPage(browser2);
@@ -644,7 +763,7 @@ async function phaseP5() {
     await page3.waitForSelector("[data-testid=auth-totp], input[inputmode=numeric]", { timeout: 10000 }).catch(() => {});
     await settle(page3);
     await shot(page3, { section: "auth", name: "login-totp-step", env: "D", state: "2fa-step", themes: ["light"] });
-    if (secretText) {
+    if (secretText && totpEnabled) {
       const code = totpNow(secretText);
       const totpInput = page3.locator("[data-testid=auth-totp], input[inputmode=numeric]").first();
       await totpInput.fill(code).catch(() => {});
@@ -671,7 +790,14 @@ async function phaseP5() {
       }
       await settle(page3);
       await shot(page3, { section: "auth", name: "login-lockout-5-fails", env: "D", state: "lockout", themes: ["light"] });
-    } else check("2FA-секрет не получен — шаги входа с 2FA не сняты", false);
+    } else {
+      const visibleTotpErrors = await page.locator('[role="alert"]').allTextContents().catch(() => []);
+      check("2FA-секрет не получен — шаги входа с 2FA не сняты", false, JSON.stringify({
+        api: totpSetupResult,
+        enabled: totpEnabled,
+        visibleErrors: visibleTotpErrors.map((value) => value.trim()).filter(Boolean).slice(0, 3)
+      }));
+    }
     await flushRows("p5-auth");
     await page3.context().close();
   }
@@ -682,8 +808,8 @@ async function phaseP5() {
   /* Этап 5: phaseP5 завершал работу, но процесс не выходил (незакрытые хендлы сервера/браузера
      держали event loop — вся цепочка npm run audit:screens зависала после p5, до post-шага дело
      не доходило). Манифесты к этому моменту записаны (flushRows), поэтому выход явный.
-     Известный FAIL «2FA-секрет не получен» — ограничение скрипта (снимки totp-code-reused/
-     login-lockout не снимались и в исходном аудите); не блокируем цепочку. */
+     2FA-сценарий (run 51738078242): реальный POST /api/auth/totp от интерфейса, секрет из
+     ответа, включение кодом, вход с кодом/повтор/блокировка — шаги снимаются штатно. */
   process.exit(0);
 }
 
@@ -699,6 +825,7 @@ async function phaseP1a() {
   // со снимком прошлой сессии дал пустые списки и «Application error» на /agents).
   rmSync(ENV.A, { force: true, recursive: true });
   await prepareEnvA();
+  dumpAuditPostgres();
   saveData(ENV.A);
   stopServer();
   swapData(ENV.A);

@@ -220,7 +220,7 @@ export function AvitoCard() {
               </p>
             ) : null}
             {error ? (
-              <p role="alert" className="text-xs text-destructive" data-testid="avito-error">
+              <p role="alert" className="text-xs text-critical-text" data-testid="avito-error">
                 {error}
               </p>
             ) : null}

@@ -69,7 +69,7 @@ export function NotificationBell({ label }: { label: string }) {
         ref={triggerRef}
         variant="ghost"
         size="icon"
-        className="relative"
+        className="relative min-h-11 min-w-11 lg:min-h-9 lg:min-w-9"
         aria-label={`${label}: ${events.isPending ? "загрузка" : `${unread} непрочитанных`}`}
         aria-expanded={open}
         data-testid="bell-button"

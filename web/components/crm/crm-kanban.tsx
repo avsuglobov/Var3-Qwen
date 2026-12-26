@@ -55,7 +55,7 @@ export function CrmKanban({
       {/* Этап 2: горизонтальный скролл канбана с привязкой к колонкам (snap) — при открытом
           сайдбаре на 1024px и на 390px колонки не обрезаются по левому краю: первая («Новая»)
           всегда видна целиком, прокрутка останавливается у границы колонки. */}
-      <div className="snap-x snap-proximity overflow-x-auto pb-2" data-testid="crm-kanban">
+      <div role="region" aria-label="Этапы CRM — горизонтальная прокрутка" tabIndex={0} className="touch-pan-x snap-x snap-proximity overflow-x-auto pb-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" data-testid="crm-kanban">
         <div className="grid min-w-max grid-flow-col auto-cols-[minmax(240px,1fr)] items-start gap-3.5">
           {stages.map((stage) => (
             <KanbanColumn
@@ -72,7 +72,7 @@ export function CrmKanban({
       <p className="mt-2 text-xs text-muted-foreground" data-testid="crm-kanban-hint">
         {readOnly
           ? "Роль «Наблюдатель» — только чтение: смена стадии перетаскиванием недоступна (стадия видна в инспекторе лида)."
-          : "Перетащите карточку на стадию (мышь или касание); с клавиатуры стадию можно сменить списком «Стадия» в инспекторе лида."}
+          : "Прокручивайте этапы по горизонтали. Перетащите карточку на стадию (мышь или касание); с клавиатуры стадию можно сменить списком «Стадия» в инспекторе лида."}
       </p>
     </DndContext>
   );
