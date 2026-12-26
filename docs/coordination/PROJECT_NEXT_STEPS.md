@@ -69,3 +69,10 @@ CORE и DESIGN могут работать параллельно, если scop
 - Общая модель ролей: AI_TEAM_MODEL.md.
 - Governance: GITHUB_GOVERNANCE_PLAN.md.
 - Обе ветки созданы от main@ddabd94066119565cd0fd932e4d9d0387c6c32a9; исполнители обязаны повторно сверить live refs перед началом.
+
+
+## Актуализация после утверждения Master Development Roadmap — 2026-12-26
+
+Главным планом последовательности платформенной разработки является [MASTER_DEVELOPMENT_ROADMAP.md](MASTER_DEVELOPMENT_ROADMAP.md). Этот файл сохраняет более ранние детальные next-step заметки и исторические SHA; при расхождении целевой последовательности, gates или текущих refs руководствоваться live Coordination, обязательным gate и Master Development Roadmap. Не переносить исторические статусы автоматически.
+
+Текущая волна: CORE / STORAGE-001 и DESIGN / UI-BASELINE-001 — только анализ и архитектурные handoffs. Их task branches fast-forward обновлены до актуального на момент синхронизации main SHA `338685f285629ebe1a45ffdf2e6877d0f839a65e`. До начала работы каждый агент повторно проверяет live HEAD и выполняет `AGENT_MANDATORY_GATE.md`. Изменения продуктового кода, тестов, CI, конфигурации и инфраструктуры не входят в эти задания.
