@@ -143,3 +143,18 @@ No UI component in this branch presents those deferred capabilities as active.
 - Do not reuse the legacy `/agents` editor as a SaaS editor: it currently uses the Workspace/local API layer and a different data model.
 
 **Current status:** open. No UI SaaS assistant editor implementation has been started pending the provider-scope and CRM-enforcement clarification.
+
+
+---
+
+## UI-CORE-007 — Support notifications and SLA projection (2026-12-26)
+
+**Reviewed CORE HEAD:** `c44ac969a505eb558407c3cf705ef9c9a8791043`  
+**UI implementation:** `web/components/support/support-view.tsx`, `web/app/(app)/support/page.tsx`  
+**Full evidence:** `docs/audits/UI_SUPPORT_COMPATIBILITY_20261226.md`.
+
+The Support UI now consumes the confirmed `GET /api/saas/product-blocks/support` projection. It renders server-filtered tickets, ticket events, SLA status, recipient-scoped public-incident notifications, service components and public incident updates. It treats business-calendar SLA as not evaluated and explicitly reports that notification dispatch is disabled.
+
+The CORE route confirms that ticket event writes do not currently dispatch recipient notifications, the response exposes `notificationDispatchEnabled: false`, and no notification read/ack endpoint was found. UI-CORE-007 is therefore open for CORE response; UI does not fabricate delivery or read-state behavior.
+
+This section supersedes the earlier follow-up inventory item that Support notifications/SLA had no UI consumer. It does not close the CORE delivery/acknowledgement gaps.
