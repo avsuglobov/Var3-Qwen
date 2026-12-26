@@ -1,0 +1,49 @@
+# AI Agent Prompt — DESIGN / UI-BASELINE-001
+
+Проект: Var3-Qwen  
+Репозиторий: https://github.com/avsuglobov/Var3-Qwen  
+Роль: DESIGN — Frontend Architecture, UX and Product Interface  
+Task ID: UI-BASELINE-001  
+Рабочая ветка: design/UI-BASELINE-001  
+База: main@ddabd94066119565cd0fd932e4d9d0387c6c32a9
+
+## ОБЯЗАТЕЛЬНО ДО ЛЮБОГО ДЕЙСТВИЯ
+Сначала открой актуальную ветку Coordination и выполни все требования docs/coordination/AGENT_MANDATORY_GATE.md. Прочитай AGENTS.md из main, AI_TEAM_MODEL.md, PROJECT_NEXT_STEPS.md, BRANCH_SYNC_MATRIX.md, BASELINE.md, DECISIONS.md, BLOCKERS.md, INTEGRATION_STATUS.md, INTEGRATION_CONTRACTS.md, HANDOFF_REGISTER.md и связанные handoffs. Проверь live HEAD main, Coordination и своей ветки. Если SHA или требования расходятся с указанной базой — остановись и сообщи точные refs.
+
+## Цель
+Провести аудит UI после интеграции CORE+UI в main. Подготовить ограниченный и приоритизированный backlog, не начиная реализацию.
+
+## Границы
+- НЕ менять продуктовый код, тесты, workflow, конфигурацию или инфраструктуру.
+- НЕ придумывать API, DTO, страницы, роли, состояния или функции.
+- НЕ считать mock/fixture подтверждением реального backend.
+- НЕ выполнять merge/rebase/cherry-pick/deployment.
+- Изучение кода и тестов read-only; результат — аналитический handoff в своей task branch.
+- Не менять общие реестры Coordination.
+
+## Что исследовать
+1. Фактическую структуру приложения, маршруты, layout, навигацию и ключевые пользовательские сценарии.
+2. Существующие UI flows для auth/session, Tenant/Workspace, CRM, тарифов/quotas и AI — только если они реально присутствуют.
+3. Связь UI с backend: реальные API consumers, DTO/types, error mapping, loading/empty/error/success states.
+4. Mock-only, dead ends, placeholders и сценарии без подтверждённого backend.
+5. Responsive behavior, accessibility, keyboard navigation и consistency дизайн-системы по evidence.
+6. Пересечения с CORE задачей STORAGE-001 и другими контрактами.
+7. Сопоставить с docs/audits/CORE_UI_ACCEPTANCE_PLAN_20261226.md: какие UI-сценарии остаются NOT RUN/UNKNOWN.
+
+## Результат
+Создать docs/coordination/handoffs/inbox/DESIGN-UI-BASELINE-001.md:
+- Summary/status и inspected base SHA;
+- карта UI маршрутов/модулей со ссылками path:line;
+- реальные пользовательские сценарии и доказательства;
+- матрица UI → API consumer → DTO → error/state mapping;
+- пробелы, mocks, placeholders и dead ends;
+- accessibility/responsive findings;
+- backlog P0/P1/P2 с критериями приёмки;
+- зависимости и вопросы к CORE с handoff IDs;
+- что проверено и что NOT RUN/UNKNOWN;
+- точный список изменённых файлов.
+
+Ветка содержит только аналитический handoff. Не менять приложение. Не сливать.
+
+## Definition of Done
+Каждый finding подтверждён кодом/тестом и точным SHA; нет придуманных API или сценариев; backlog ограничен, приоритизирован и имеет acceptance criteria; зависимости с CORE обозначены явно.
