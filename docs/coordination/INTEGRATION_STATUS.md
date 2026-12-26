@@ -482,7 +482,7 @@ SHA code baseline и SHA публикации отчёта — разные су
 **Общий статус:** CORE и UI интегрированы в main на уровне Git history. Полная runtime/SaaS acceptance — **NOT COMPLETE / NO-GO**.
 
 - Product baseline: main SHA `0be84292106b04046bd8529abe0de197321bc96d` на момент branch inventory.
-- CI run [51958690704](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51958690704) для этого exact SHA был in_progress; итог не подтверждён в момент записи.
+- CI run [51958690704](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51958690704) на exact main SHA завершился success; 4/4 jobs PASS: quality, security E2E, PostgreSQL 16 entitlement projection, PostgreSQL 17 entitlement projection. Это CI evidence, не полная runtime/SaaS acceptance.
 - Coordination branch — отдельная линия документации; старые CORE/UI refs отсутствуют. Полный refs matrix — BRANCH_SYNC_MATRIX.md.
 - Acceptance plan: сценарии нового объединённого продукта не подтверждены фактическим runtime run report; не подменять NOT RUN статусом PASS из CI.
 - System gates: P0-E Storage, P0-D API contracts, P0-A Auth/Session, P0-B Tenant fencing, P0-C Authorization, P0-UI authenticated acceptance.
