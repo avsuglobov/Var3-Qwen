@@ -172,3 +172,8 @@ Owner-doc refresh [264af713](https://github.com/avsuglobov/Var3-Qwen/commit/264a
 - **Полнота:** branches — page 1: 3, page 2: 0; PR — 100 + 29 + 0; main commits — ранее полностью индексированные pages 1–14 по 100, page 15: 70, page 16: 0 (1 470 на baseline); W-4 delta — 310 commits, pages 1–4; UI delta — 36 commits, page 1. Global Actions feed: первые 100 из 19 840 (частичный охват); exact current HEAD runs проверены отдельно.
 - **Неопределённость:** GitHub branch API показывает `protected=false`; доступ к branch rulesets/protection не подтверждён.
 - **Полномочия:** обновлена только аналитическая документация `docs/owner/`; код, тесты, workflow, конфигурация, инфраструктура, ветки и PR не изменялись.
+
+
+## Актуальные архитектурные решения SaaS
+
+- [SAAS_ARCHITECTURE_DECISIONS.md](./SAAS_ARCHITECTURE_DECISIONS.md) — сводные решения и рекомендации по Storage, Auth/Session, Tenant/Workspace, Authorization, API contracts, UI acceptance, последовательности P0 и открытым вопросам владельца.
