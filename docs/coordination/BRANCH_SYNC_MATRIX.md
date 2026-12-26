@@ -41,3 +41,15 @@
 
 Coordination на момент этой сверки: `21b7e390734c95e83a37102d76eebf118bb7a1ec`. Compare `main...Coordination`: diverged, Coordination ahead 115 / behind 1124, merge base `749a4048ad5149a409767a757aa6336c1cc1f78d`. Это отдельные назначения веток, не задача на merge.
 
+
+
+## Актуализация после добавления Master Development Roadmap — 2026-12-26
+
+Live refs перед этой записью:
+- `main`: `338685f285629ebe1a45ffdf2e6877d0f839a65e`.
+- `Coordination`: `628cf0d6331b44a3685c029e9adeff40fa4f6ccc` перед серией документационных обновлений.
+- `core/STORAGE-001` и `design/UI-BASELINE-001`: fast-forward с `ddabd94066119565cd0fd932e4d9d0387c6c32a9` на main SHA выше; до fast-forward обе ветки отставали на 6 коммитов и не имели собственных коммитов.
+- Две дублирующие ветки `integration/core-main-check-20261226` и `integration/ui-core-main-check-20261226` удалены владельцем через GitHub UI; текущий branch inventory больше их не содержит.
+- Четыре archive refs остаются; их уникальные материалы не считать автоматически перенесёнными.
+
+Главный план этапов и gates: `MASTER_DEVELOPMENT_ROADMAP.md`. Исторические строки таблицы выше не являются live-инвентарём; перед задачей всегда получать свежие branch HEAD. Task branches обновлены fast-forward, без force и с expected SHA.
