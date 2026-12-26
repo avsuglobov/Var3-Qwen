@@ -177,3 +177,18 @@ CI:
 Последний code SHA CORE для pending Tenant DTO: `a9e7c4d393f5ca6124a5d52bc0a04ae91aac5f35`. Последний UI branch HEAD `019788a5b4c294ce9e3b6d924c08763be708d60e` добавляет только исправление ссылки на CORE workflow SHA в документации относительно UI runtime code HEAD `076ae3d22cb5ef00748259818783513e34d3fd52`.
 
 Ни CI, ни authenticated UI fixture не объявляются успешными на основании этих документационных уточнений.
+
+
+## Addendum — independent CORE workstream and additional UI boundary
+
+Перечитан актуальный `W4_IMPLEMENTATION_STATUS.md`. Независимая CORE работа продолжается; она не должна ждать UI или merge PR #127. При этом основные коммерческие/AI rollout gates остаются открытыми: TC/TAC/TM adapter, OAD-03/OAD-08/OAD-10 approvals, real Tenant mapping, OAD-05, provider-attempt reconciliation и TC-W4-001. Не подключать эти механизмы в production path и не обходить owner gates.
+
+Для уже существующего SaaS AI assistant runtime/definition boundary добавлен отдельный handoff:
+- `docs/coordination/handoffs/inbox/CORE-UI-007.md`;
+- source CORE SHA: `d37405d5a9d9f892deabb24eb7cf6e33381c5555`;
+- only `maxInputChars`, `maxImages`, `maxAttachments` are effective assistant limits;
+- `quality` / `maxCostMinor` are not active controls and are rejected for new definitions;
+- `crmPermissions` references do not grant access; CRM-class tasks remain `forbidden` until a separate Tenant-scoped grant registry and operation-level authorization adapter exist;
+- no UI implementation was performed by CORE.
+
+This handoff is an additional UI dependency, not a change to the agreed UI-CORE-001…005 sequence.
