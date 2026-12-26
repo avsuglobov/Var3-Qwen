@@ -49,16 +49,35 @@ jobs:
       - name: Install Playwright Chromium
         working-directory: web
         run: npx playwright install --with-deps chromium
-      - name: TypeScript, lint, all unit tests and color-token checks
+      - name: TypeScript
         working-directory: web
-        run: npm run check
+        run: npm run typecheck
+      - name: ESLint
+        if: always()
+        working-directory: web
+        run: npm run lint
+      - name: Complete Vitest suite (failures are not suppressed)
+        if: always()
+        working-directory: web
+        run: npm test
+      - name: Focused Workspace selection unit tests
+        if: always()
+        working-directory: web
+        run: npx vitest run tests/workspace-selection.test.ts --reporter=verbose
+      - name: Color-token checks
+        if: always()
+        working-directory: web
+        run: npm run check:colors
       - name: Production build
+        if: always()
         working-directory: web
         run: npm run build
       - name: Accessibility E2E
+        if: always()
         working-directory: web
         run: npm run e2e:a11y
       - name: Full responsive and UI audit
+        if: always()
         working-directory: web
         run: npm run audit:screens
       - name: Upload UI audit evidence
