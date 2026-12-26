@@ -409,3 +409,38 @@ CORE continuation report подтвердил исправления собст�
 CORE-UI-006 обновлён в источнике: owner approval на локальную disposable fixture документировано как полученное. Это снимает только approval gate; обязательны `AIWS_TEST_FIXTURE_OWNER_APPROVED=1`, `AIWS_TEST_FIXTURE_ENABLED=1`, PostgreSQL, localhost для DB/app и database name ровно `aiws_audit`. Fixture фактически не запускалась, authenticated acceptance и cleanup evidence отсутствуют. Никаких CI/shared/remote/staging/production запусков не разрешено.
 
 **Копия CORE-UI-006 в Coordination обновлена до актуального source blob.** Новые CORE-UI-008 и CORE-UI-009 также сохранены в inbox как точные копии CORE source. UI Support compatibility report подтверждает, что Support API route/contract не менялись в последних CORE commits; ticket create UI остаётся consumer уже подтверждённого POST contract, но не authenticated acceptance. UI-CORE-007 по notification delivery/read-ack/SLA/escalation остаётся открытым.
+
+
+---
+
+## Комплексная сверка CORE ↔ UI — 2026-12-26
+
+**Общий статус: NO-GO для полной SaaS-интеграции и переноса.** Два независимых комплексных аудита подтверждают системные блокировки. Это аналитический статус, не разрешение на изменение продукта или слияние веток.
+
+### Проверенные источники
+
+| Поток | Отчёт | Code baseline | Публикация отчёта |
+|---|---|---|---|
+| CORE | [CORE-COMPREHENSIVE-REVIEW.md](https://github.com/avsuglobov/Var3-Qwen/blob/saas/w4-product-foundation/docs/coordination/handoffs/inbox/CORE-COMPREHENSIVE-REVIEW.md) | `d9167b182e7834b15c46ec067194581534ce6164` | `f841bed67d8d268f294b85cfe34212922339ff32` |
+| UI | [UI-COMPREHENSIVE-REVIEW.md](https://github.com/avsuglobov/Var3-Qwen/blob/UI-frontend/docs/coordination/handoffs/inbox/UI-COMPREHENSIVE-REVIEW.md) | `a424e2173cd90da873e426a7138dd3c6534d2456` | `b3af8182774b78b69a516df03fcaea29de15320e` |
+
+SHA code baseline и SHA публикации отчёта — разные сущности. CORE HEAD `ecb5b434` указан как HEAD на момент завершения анализа; `f841bed6` — report-only commit. Сравнение подтверждает добавление одного Markdown-отчёта, без изменения продукта. UI report commit также содержит только отчёт относительно указанного UI baseline.
+
+### Сводные блокировки
+
+1. **Storage:** межпроцессная согласованность и durability не доказаны; multi-instance deployment не принимать без архитектурного решения и соответствующих тестов.
+2. **Auth/Session:** общая авторитетная сессия, видимость, expiry и revocation между экземплярами не подтверждены.
+3. **Tenant/Workspace:** generation epoch должна проверяться на каждом защищённом request/mutation path; полнота fencing не доказана.
+4. **Authorization:** отсутствует завершённая матрица route × method × principal × Tenant/Workspace scope × permission и достаточные runtime negative tests.
+5. **API contracts:** можно уточнять параллельно; нужны единые DTO/error/status/retry semantics и consumer acceptance.
+6. **UI journeys:** Tenant registration и membership administration UI не завершены; SaaS Import и SaaS AI не имеют подтверждённых полноценных SaaS UI flows. Support и Platform Operator требуют отдельной приёмки.
+7. **Acceptance:** статические проверки не заменяют authenticated browser E2E, визуальную/responsive и accessibility/device приёмку.
+8. **Fixtures / TM-TAC:** не запускать destructive UI fixture; TM/TAC и production route admission остаются отдельными заблокированными gates.
+
+### Решение координатора
+
+- Сохранить существующий App Shell и полезные legacy-модули; не переписывать UI целиком.
+- Продолжать анализ и контрактную подготовку; не начинать массовый перенос, merge/rebase/cherry-pick или production enablement.
+- Приоритет архитектурного решения: Storage topology; API contracts можно прорабатывать параллельно; затем Auth/Session, Tenant/Workspace fencing, Authorization; после этого UI acceptance.
+- Не считать CI PASS на старом baseline доказательством для более позднего HEAD. Для каждого следующего решения фиксировать точный source SHA и workflow run на этом SHA.
+- Исторические записи выше сохраняются как история; этот раздел является актуальным сводным результатом двух комплексных аудитов.
