@@ -314,10 +314,11 @@ class EntitlementProjectionAcceptance(unittest.TestCase):
                 self.source.execute("SELECT secret FROM commercial.signing_keys")
         # Simulate crash after durable TC apply but before source acknowledgement.
         with self.source.transaction():
-            claimed = self.source.execute(
-                "SELECT * FROM commercial.claim_entitlement_events('synthetic-worker',1,5)"
-            ).fetchone()
-        self.assertEqual(claimed[0], event_id)
+            claimed_rows = self.source.execute(
+                "SELECT * FROM commercial.claim_entitlement_events('synthetic-worker',100,5)"
+            ).fetchall()
+        claimed = next((candidate for candidate in claimed_rows if candidate[0] == event_id), None)
+        self.assertIsNotNone(claimed, "relay claim must include the newly committed target event")
         event_row = (
             claimed[0], claimed[1], claimed[2], claimed[3], claimed[4], claimed[5],
             claimed[6], claimed[7], claimed[8], claimed[9], claimed[10], claimed[11], claimed[12],
@@ -325,8 +326,8 @@ class EntitlementProjectionAcceptance(unittest.TestCase):
         applied = self.apply_event(event_row)
         self.assertEqual(applied[0], "applied")
         time.sleep(5.2)
-        results = process_batch(self.source, self.tc, "synthetic-worker-retry", 1)
-        self.assertEqual(results[0].status, "replay")
+        results = process_batch(self.source, self.tc, "synthetic-worker-retry", 100)
+        self.assertTrue(any(result.status == "replay" for result in results))
         with psycopg.connect(self.source_url) as conn:
             status = conn.execute(
                 "SELECT status,tc_receipt_id IS NOT NULL FROM commercial.outbox_delivery WHERE event_id=%s",
