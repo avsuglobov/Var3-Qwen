@@ -297,3 +297,21 @@ CORE-UI-006 обновлён в источнике: owner approval на лока
 - Owner choices также добавлены в `DECISIONS.md`; актуальные gates/очередность — в `PROJECT_NEXT_STEPS.md` и `BLOCKERS.md`.
 
 **Граница приёмки:** coordinator acceptance означает, что отчёт получен, проверен на соответствие scope и сохранён. Это не означает owner approval всех технических рекомендаций, прохождение runtime tests, SaaS readiness или разрешение на реализацию.
+
+## Live repository audit refresh — 2026-12-26 22:56 +07:00
+
+## Main → Coordination handoff reconciliation
+
+Four Storage/UI discovery handoffs already registered remain accepted as analytical deliverables only. Seven later reports from main@338685f285629ebe1a45ffdf2e6877d0f839a65e are copied byte-for-byte into this Coordination inbox by the current audit commit:
+
+| Handoff | Disposition |
+|---|---|
+| CORE-COMPREHENSIVE-REVIEW.md | Historical read-only review; findings remain relevant subject to current-main revalidation |
+| CORE-CROSS-REVIEW-UI-P0-RESULT.md | Accept with gaps; transfer readiness NO-GO |
+| CORE-INVENTORY-REVIEW-RESULT-20261226.md | Inventory PASS WITH GAPS; MIGRATION_REGISTER NOT READY; no package ready to migrate |
+| CORE-P0-PACKAGE-DECOMPOSITION-RESULT.md | Analytical decomposition; no implementation/transfer approval |
+| CORE-STORAGE-ARCHITECTURE-DECISION.md | Historical technical proposal; superseded where it conflicts with OSD-001..005 and ADR-STORAGE-002 |
+| CORE-UI-010.md | Support consumer design boundary; notification delivery/read-ack/business-calendar SLA remain blocked |
+| UI-COMPREHENSIVE-REVIEW.md | Historical read-only UI review; no authenticated SaaS acceptance |
+
+Copies improve discoverability; they do not represent fresh runtime tests or owner acceptance. Each report's original SHA/ref and scope remain inside its text.

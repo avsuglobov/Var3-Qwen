@@ -250,3 +250,18 @@ CORE-UI-006 обновлён в источнике: owner approval на лока
 CORE и UI код уже находятся в main, поэтому текущим источником API фактов является код/тесты на live main SHA, а не удалённые старые branch refs или прежние branch-level ответы. Старые contract handoffs сохраняются как история; каждый контракт перед новым использованием проверяется на актуальном main и реальном consumer.
 
 Для каждого API contract record обязательны: endpoint/method; request/response DTO; error code + HTTP status; auth principal и Tenant/Workspace scope; idempotency/retry/409 behavior; consumer locations; source SHA; backend tests; consumer tests; unresolved questions. Mock, design doc или старый branch SHA не являются подтверждением текущего production contract.
+
+## Live repository audit refresh — 2026-12-26 22:56 +07:00
+
+## Current main contract checkpoint
+
+Source baseline main@338685f285629ebe1a45ffdf2e6877d0f839a65e. Current source blobs: types.ts fe4767aa321cc0bb024e69045b40c8556104cba9; error-catalog.ts b7cb2f9be0ee7436f5fdf0900f6dd7b41e90fb5e; rest-adapter.ts 166ac3656ed8458d68107fb29d8af3fd6047c533; tenants/register route be9848e5f76d62e055d852277a94289df7e005c2; first-workspace route 16587c283b3830bbc9c3e3aff97b5e7f2cf37565; workspaces route ace4f9f08417dae86cb58d7a7c4021cc33323cf2; platform pending route 6c323f8c2d1c4fe85702be067172e8f53764f3d8; product-block route a11c64ecd9c6087fc6791c3b3777383f318a7feb.
+
+1. ApiError carries code/detail/retryAfterMs. HTTP catalog exists. Fallback 409 maps to duplicate; explicit known body.code wins even if canonical HTTP status differs. Retry-After is parsed; no automatic retry. Agree/test neutral conflict fallback and status consistency before changing runtime behavior.
+2. POST /api/tenants/register: verified session only, strict {name}, actor derived server-side, pending Tenant + tenant_admin membership; 202 new / 200 replay. Dedicated UI consumer not confirmed.
+3. GET /api/workspaces returns server-derived lifecycle/capability projection; Workspace mutation routes still authorize server-side. Full authenticated/race acceptance NOT RUN.
+4. GET /api/platform/tenants/pending uses strict Platform Operator guard and bounded pagination; PendingTenantsView is a real UI consumer. Authenticated browser acceptance NOT RUN.
+5. Support product-block read and ticket creation have a UI consumer; admin actions, notification delivery/read-ack and business-calendar SLA remain incomplete/deferred.
+6. SaaS AI and onboarding/import routes exist, but no confirmed UI consumer found. Legacy /agents and legacy Leads import are not SaaS consumers. Capability flags are guidance only; mutations re-authorize.
+
+Before reuse, bind each contract to current main SHA and actual consumer/tests. Full evidence: REPOSITORY_AUDIT_20261226.md.

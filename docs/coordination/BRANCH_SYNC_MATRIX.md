@@ -53,3 +53,11 @@ Live refs перед этой записью:
 - Четыре archive refs остаются; их уникальные материалы не считать автоматически перенесёнными.
 
 Главный план этапов и gates: `MASTER_DEVELOPMENT_ROADMAP.md`. Исторические строки таблицы выше не являются live-инвентарём; перед задачей всегда получать свежие branch HEAD. Task branches обновлены fast-forward, без force и с expected SHA.
+
+## Live repository audit refresh — 2026-12-26 22:56 +07:00
+
+Live GitHub inventory: main@338685f285629ebe1a45ffdf2e6877d0f839a65e; Coordination@adfd1e0c4623375494888b9dcd0ca8fcb979438d before this audit commit; four archive refs only: coordination-source e2c5a24f6c5e54f2e7b4a6f22ce55343bfca5bf8, core-main-audit-source 0d06ef1e6c79b725e0e8ded41eb3a3cf325826c3, integration-ui-core-merge-source 27a7210f42397b0d29d92ed78e9a5103bfa56350, ui-core-main-audit-source 19a36be19eea41dc69907a88a489a5eed1ef8906.
+
+saas/w4-product-foundation, UI-frontend and completed Storage/UI task branches are absent. PR #127/#132 merged; #130/#133 closed unmerged; no open PR. main...Coordination at audit start: diverged, ahead 143 / behind 1130, merge base 749a4048ad5149a409767a757aa6336c1cc1f78d. Do not merge/rebase. Main CI 51963329356 on exact main SHA passed 4/4. Four archive refs are intentional historical evidence.
+
+Branch listing reports protected=false; repository rulesets list is empty; detailed branch-protection endpoint returned 403. Full evidence: REPOSITORY_AUDIT_20261226.md.

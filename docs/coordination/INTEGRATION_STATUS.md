@@ -489,3 +489,15 @@ SHA code baseline и SHA публикации отчёта — разные су
 - Внешние gates: TC-0201..TC-0205, TC-W4-001/TAC/TM, OAD-05 и commercial/AI decisions.
 
 **Решение по следующему движению:** сначала завершить G0 exact-SHA CI baseline; параллельно подготовить P0-E Storage ADR и P0-D contract inventory. Затем последовательно закрывать P0-A → P0-B → P0-C → P0-UI. P1 SaaS journeys — только после соответствующих gates. Не делать массовый перенос, merge/rebase Coordination или production enablement.
+
+## Live repository audit refresh — 2026-12-26 22:56 +07:00
+
+## Current live status after PR #127 / #132
+
+Product baseline main@338685f285629ebe1a45ffdf2e6877d0f839a65e; code-bearing CORE/UI integration commit ee76655f26b7341cdd842bf4647c7ae0e1d43263. PR #127/#132 merged; #130/#133 closed unmerged; no open PR; old permanent CORE/UI refs absent.
+
+Main CI run 51963329356 on exact current SHA: success, 4/4 jobs (quality/tests/build/eval; security E2E R4/R4b/R5; PostgreSQL 16 entitlement outbox/projection; PostgreSQL 17 entitlement outbox/projection). This confirms CI only. All 53 authenticated CORE+UI acceptance scenarios remain NOT RUN.
+
+Storage: owner constraints recorded, ADR design exists, legacy write-behind/process-local mirrors still require rework; no implementation acceptance. Auth/Session, Tenant fencing and Authorization remain REWORK/BLOCKED. API contracts exist but 409 fallback/status consistency and idempotency/retry matrix remain gaps. Workspace and Platform Operator queue consumers exist; Tenant registration, SaaS AI and SaaS Import consumers are not confirmed; Support is partial. Production/TM/TAC/route admission remain separately gated.
+
+See REPOSITORY_AUDIT_20261226.md for exact evidence.

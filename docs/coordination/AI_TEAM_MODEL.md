@@ -43,3 +43,11 @@
 
 ## Передача результатов
 Каждый агент создаёт уникальный handoff в `docs/coordination/handoffs/inbox/` по шаблону. Указать Task ID, role, branch, base SHA, inspected refs, changed files, evidence, open questions, dependencies, risks, acceptance proposal, roadmap stage/gate и status. Общие реестры Coordination обновляет координатор.
+
+## Live repository audit refresh — 2026-12-26 22:56 +07:00
+
+## Current role and task state
+
+CORE and DESIGN/UI are responsibility roles, not permanent branch names. QA and SECURITY are defined independent-review roles; they do not imply an existing separate chat or permanent qa/* branch. Coordinator owns live registers and consolidates handoffs. Integration reviewer independently checks contracts, PR and CI readiness.
+
+STORAGE-001, UI-BASELINE-001, STORAGE-002 and UI-SCENARIO-MAP-001 are complete as analytical handoffs and stored in Coordination. Their completion is not runtime acceptance and does not authorize implementation. Later comprehensive/inventory handoffs from main are copied into Coordination inbox. Current product baseline main@338685f285629ebe1a45ffdf2e6877d0f839a65e. No active CORE/UI task branch exists until a new Task ID is assigned and created from freshly verified main.

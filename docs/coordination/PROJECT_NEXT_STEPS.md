@@ -106,3 +106,17 @@ Owner decisions записаны в `decisions/OWNER-STORAGE-DECISIONS-001.md`; 
 - CI, browser E2E, PostgreSQL runtime tests, backup/restore drills и RF deployment checks этой документальной волной не выполнялись.
 - `main` не изменялся; Coordination — только документация и реестры.
 - Реализация Storage/UI и production readiness остаются NOT ACCEPTED / NO-GO до соответствующих gates.
+
+## Live repository audit refresh — 2026-12-26 22:56 +07:00
+
+## Next steps after live repository audit
+
+1. Keep main@338685f285629ebe1a45ffdf2e6877d0f839a65e as sole product baseline; do not recreate saas/w4-product-foundation or UI-frontend.
+2. QA and SECURITY roles independently review Storage, Auth/Session, Tenant fencing, authorization and current UI journeys. QA is a role in AI_TEAM_MODEL, not a permanent branch.
+3. CORE prepares a bounded Storage implementation task only after separate owner authorization; first slice must prove commit-before-success and commit-failure/crash/restart/read-after-write.
+4. CORE/UI freeze API error/status/idempotency contract against current main and refresh consumer mapping.
+5. Prepare authenticated browser acceptance only after approved test identities and safe disposable environment are confirmed; the 53 scenarios remain NOT RUN.
+6. Resolve signed TC-0201..TC-0205 mappings and separately review TC-W4-001/TAC/TM gates.
+7. Present costed RF/economy-DR options before owner decisions on RPO/RTO, retention, downtime and key custody.
+
+No implementation, migration, route admission, deployment, merge or archive deletion is authorized by this audit. See REPOSITORY_AUDIT_20261226.md.

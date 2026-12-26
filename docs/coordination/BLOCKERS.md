@@ -337,3 +337,23 @@ Destructive UI fixture остаётся DO NOT RUN до отдельного red
 | BL-019 | P0 | SaaS UI flows не имеют полной authenticated browser acceptance; часть экранов/API consumers отсутствует | Закрыты Auth/Session, Tenant fencing, Authorization, durable Storage; затем approved identities, authenticated browser E2E и accessibility evidence |
 
 Coordinator review принял STORAGE-001, UI-BASELINE-001, STORAGE-002 и UI-SCENARIO-MAP-001 только как аналитические deliverables. Эти blockers остаются открытыми; документальный review не снимает runtime/security/production gates.
+
+## Live repository audit refresh — 2026-12-26 22:56 +07:00
+
+## Current post-merge blocker overlay
+
+| Area | Status | Closure evidence |
+|---|---|---|
+| P0-E Storage | BLOCKED for acceptance; owner constraints accepted, implementation not authorized | Every mutation acknowledges only after PostgreSQL COMMIT; commit-failure/crash/restart/read-after-write; concurrency/idempotency; tenant-scoped blobs/search/workers; exact-SHA evidence |
+| P0-A Auth/Session | REWORK | Durable session authority, expiry/revocation and restart behavior; approved identity acceptance |
+| P0-B Tenant/Workspace | REWORK / BLOCKED | generation_epoch fencing on every protected request/mutation/provision/switch path; race/negative tests |
+| P0-C Authorization | REWORK | Complete route × method × principal × scope × permission matrix and runtime negative tests |
+| P0-D API contracts | CONTRACT-FIRST | Canonical error/status/409 semantics, idempotency/retry matrix, route-to-consumer DTO evidence and tests |
+| P0-UI | NOT RUN | 53 authenticated CORE+UI scenarios remain NOT RUN; approved identities and browser/responsive/a11y evidence required |
+| Tenant registration UI | GAP | Dedicated UI journey; API exists, consumer not confirmed |
+| SaaS AI / Import UI | GAP | Dedicated Tenant-scoped consumers; legacy Agents/Leads import are not substitutes |
+| Support operations | PARTIAL / BLOCKED | Notification delivery/read-ack and business-calendar SLA are not accepted/implemented |
+| External mapping / TC | BLOCKED | Signed TC-0201..TC-0205 mappings and separate TC-W4-001/TAC/TM approvals |
+| RF / DR parameters | OWNER DECISION REQUIRED | Options/costs then owner decisions for providers, RPO/RTO, retention, downtime and key custody |
+
+Current main CI PASS does not close these blockers. Destructive UI fixture remains DO NOT RUN absent exact safety/approval prerequisites. Full evidence: REPOSITORY_AUDIT_20261226.md.
