@@ -163,17 +163,26 @@ export async function resolveRuntimeTenantLifecycle(
   }
 
   if (rows.length === 0) return empty("legacy_default");
-  if (rows.length !== 1) return empty("tenant_context_ambiguous");
+  const currentContexts = rows.filter((candidate) =>
+    (candidate.tenant_status === "pending" || candidate.tenant_status === "active") &&
+    candidate.membership_status === "active" &&
+    String(candidate.scope_generation_epoch) === String(candidate.generation_epoch)
+  );
+  if (currentContexts.length === 0) {
+    const historical = rows[0];
+    return empty(
+      "tenant_unavailable",
+      String(historical.tenant_status) as RuntimeTenantLifecycleProjection["tenantStatus"],
+      String(historical.tenant_role) as RuntimeTenantLifecycleProjection["tenantRole"]
+    );
+  }
+  if (currentContexts.length !== 1) return empty("tenant_context_ambiguous");
 
-  const row = rows[0];
+  const row = currentContexts[0];
   const status = String(row.tenant_status) as RuntimeTenantLifecycleProjection["tenantStatus"];
   const role = String(row.tenant_role) as RuntimeTenantLifecycleProjection["tenantRole"];
-  if (status === "pending" && row.membership_status === "active") {
+  if (status === "pending") {
     return empty("tenant_pending_approval", "pending", role);
-  }
-  if (status !== "active" || row.membership_status !== "active" ||
-      String(row.scope_generation_epoch) !== String(row.generation_epoch)) {
-    return empty("tenant_unavailable", status, role);
   }
 
   const approvedWorkspaceCount = Number(row.approved_workspace_count ?? 0);
