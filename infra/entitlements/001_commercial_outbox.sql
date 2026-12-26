@@ -212,8 +212,8 @@ SET search_path=pg_catalog,commercial,public AS $$
 DECLARE v_active uuid; v_seq bigint; v_watermark bigint; v_confirmation uuid;
   v_confirmed timestamptz:=clock_timestamp(); v_key_id text; v_secret bytea; v_material text;
 BEGIN
-  SELECT active_subscription_id INTO v_active FROM commercial.subscription_heads
-    WHERE source_tenant_id=p_source_tenant FOR UPDATE;
+  SELECT h.active_subscription_id INTO v_active FROM commercial.subscription_heads AS h
+    WHERE h.source_tenant_id=p_source_tenant FOR UPDATE;
   IF v_active IS DISTINCT FROM p_subscription THEN RAISE EXCEPTION 'not current active subscription'; END IF;
   SELECT aggregate_sequence INTO STRICT v_seq FROM commercial.subscriptions
     WHERE subscription_id=p_subscription AND source_tenant_id=p_source_tenant AND status='active' FOR SHARE;
