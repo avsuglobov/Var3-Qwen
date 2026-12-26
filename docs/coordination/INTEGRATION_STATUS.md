@@ -263,3 +263,20 @@ CORE-UI-006 в CORE branch фиксирует owner approval для синтет
 - UI static acceptance `51906477963` — queued на UI HEAD `5a231163...`.
 
 В CORE W4 status есть PASS для ряда более ранних SHA (например, `afb41055...` и `d2e297b...`), но эти результаты не подтверждают текущий HEAD `c44ac969...`. UI acceptance run на текущем HEAD также ещё не завершён.
+
+ 
+### Последнее продвижение UI после предыдущего среза — 06:24 UTC
+
+UI HEAD продвинулся с `5a231163c217517c9eb818cf3f8eeb8577f28804` до `c2ffc0660d3de4baea1a48d04f02826030de33d7`. Новые commits:
+- `b2db651` — SaaS Support consumer view;
+- `663ec15` — route `/support`;
+- `8200947` — secondary navigation entry;
+- `92f2027` — revert navigation change, сохраняет принятый navigation contract;
+- `6c2b0b1` — validation Support projection before rendering;
+- `c2ffc06` — уточнение labels Support SLA/notifications.
+
+Проверен новый UI документ `docs/audits/UI_SUPPORT_COMPATIBILITY_20261226.md` и UI handoff `UI-CORE-007.md`. Support screen — read-only consumer CORE `GET /api/saas/product-blocks/support`: server-filtered tickets, event history, SLA projection, saved incident notifications, service components и public incidents. UI явно показывает, что notification dispatch выключен; business-calendar SLA отображает как not evaluated. UI не создаёт уведомления, не отмечает их прочитанными и не заявляет доставку. Route `/support` существует, но не добавлена в sidebar после revert — сохранён утверждённый navigation contract.
+
+**UI-CORE-007 открыт:** CORE должен уточнить/реализовать delivery ticket/SLA notifications, recipient-scoped read/ack semantics, explicit SLA not-evaluated state и семантику escalationRoles. Текущий CORE DTO подтверждает `notificationDispatchEnabled: false`; UI не должен изображать доставку как действующую.
+
+Последний UI static acceptance run `51908818047` queued на точном UI HEAD `c2ffc066...`; run `51906477963` относится к более раннему SHA `5a231163...` и не подтверждает текущий код.
