@@ -144,3 +144,36 @@ The new CORE run set was queued on the updated PR head; no PASS is claimed until
 - `CORE-UI-009`: assistant action capability projection; provider-scope boundary; CRM tasks remain forbidden.
 
 No authenticated UI fixture execution is claimed. Owner approval remains limited to local disposable PostgreSQL `aiws_audit`; no CI/shared/remote/staging/production use is authorized.
+
+
+---
+
+## CI follow-up — 2026-12-26
+
+### Failure at CORE SHA `857578d72bfda69f6b2211c3416e9ab791bf858f`
+
+The failed main CI and both TC/TX PostgreSQL 16/17 acceptance jobs shared one Vitest failure:
+
+`tests/saas-product-blocks-ai-route.test.ts` → `preserves the full Tenant-scoped assistant-version projection for Tenant Admin`.
+
+The test searched for the old SQL prefix `SELECT id,code,display_name`, while the additive assistant-capability projection correctly changed the internal query to `SELECT id,owner_user_id,code,display_name`. The assertion then operated on an undefined query match. This was a stale test selector, not a runtime route or PostgreSQL defect.
+
+Correction committed:
+- `05e4017ecc28c6d655f88b6545302bb8858095d5` — update the test selector to the current query prefix.
+- No production code, authorization rule, API DTO, or security check was weakened.
+
+Evidence before correction:
+- Main CI: 1,494 passed, 1 failed, 30 skipped.
+- TC/TX PG16 and PG17 acceptance: both failed on the same single Vitest test; database acceptance setup and the other focused tests passed.
+- W-4 entitlement projection PG16/PG17: PASS.
+- E2E security: PASS.
+- Other independent OFQ-1 / TAC / provisioning / migration / security-drift jobs: PASS.
+
+### Fresh verification
+
+New CI runs are queued on exact CORE SHA `05e4017ecc28c6d655f88b6545302bb8858095d5`:
+- PR CI run `51914104387`;
+- TC/TX PG16/PG17 run `51914104241` (PR) and `51914100263` (push);
+- remaining required workflow matrix is also queued.
+
+No PASS is claimed until these exact-SHA runs complete. UI-audit workflow is skipped by design and is not UI acceptance evidence.
