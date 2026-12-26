@@ -166,3 +166,73 @@ No tests were edited. No automatic retry or client-side Tenant/Workspace identit
 - The lifecycle resolver update at `a1a4f14` now ignores revoked/historical memberships when exactly one current Tenant context remains, and `GET /api/workspaces` maps missing PostgreSQL control-plane availability to a safe `unavailable` response. A focused CORE unit test covers the historical-membership case.
 - UI code HEAD after the latest consumer refinement: `076ae3d22cb5ef00748259818783513e34d3fd52`. Workspace switcher now fails closed for an unknown future `context.kind`: it shows an explicit unavailable state and disables actions rather than treating an unknown response as legacy/default.
 - Latest checked runs: UI static acceptance `51904507518` queued on UI code HEAD `076ae3d22cb5ef00748259818783513e34d3fd52`; CORE TC/TX PostgreSQL PG16/PG17 `51904376162` queued on CORE code HEAD `a1a4f14123e2e17eb458fde57e91111bffb3fec8`; latest CORE branch HEAD `f546e1875b914ba9e2e0559b64a29aa519500e0a` adds only handoff metadata changes. Neither is a PASS at this checkpoint.
+
+
+---
+
+## Platform Operator pending Tenant queue — UI consumer implementation
+
+### Source revisions checked
+
+- UI branch HEAD before this implementation: `019788a5b4c294ce9e3b6d924c08763be708d60e`.
+- CORE branch latest HEAD at contract re-check: `c44ac969a505eb558407c3cf705ef9c9a8791043`.
+- CORE latest runtime code SHA documented by CORE: `a9e7c4d393f5ca6124a5d52bc0a04ae91aac5f35`.
+- Compare from CORE runtime code SHA to latest branch HEAD shows only handoff/contract/fixture documentation changes; no later runtime source changes.
+- Coordination HEAD re-read: `7de0deb50a4f30fa9079bf323e1b1af9a72c5bdf`; all nine required coordination documents were reviewed before work.
+
+### Contract consumed
+
+CORE-UI-004 confirms the read endpoint:
+
+`GET /api/platform/tenants/pending?limit=20&after=<cursor>&q=<search>`
+
+The UI consumes only the safe DTO:
+- `id`, `name`, `status`, `createdAt`, `generationEpoch` (decimal string);
+- `nextCursor`, `hasMore`.
+
+The endpoint requires `guardStrictPlatformOperatorApi`, returns only pending Tenants, and does not expose email, user IDs, billing details or membership lists. Activation remains a separate strict-guarded POST route with an empty JSON object body.
+
+### UI implementation
+
+New files on `UI-frontend`:
+- `web/components/platform/pending-tenants-view.tsx` — search, loading/empty/error/forbidden states, cursor pagination, refresh, confirmation dialog, activation and queue refresh.
+- `web/app/(app)/platform/tenants/page.tsx` — direct Platform Operator page at `/platform/tenants`.
+
+Safety and behavior:
+- The UI does not infer Platform Operator rights from Tenant Admin or Workspace roles. The server guard is authoritative; 401/403 are rendered as access states.
+- Only fields from the CORE safe DTO are displayed; `generationEpoch` is retained as a decimal string and not coerced to JavaScript number.
+- Activation uses the existing guarded `POST /api/platform/tenants/{tenantId}/activate`; the UI requires an explicit confirmation.
+- After activation or a 409 state conflict, the queue is re-read. The UI does not optimistically mark a Tenant active.
+- No automatic retry is implemented. 429 and server errors ask for manual refresh/retry.
+- The page is intentionally not added to the general sidebar: ordinary users must not be presented with a Platform Operator function. Direct URL access still reaches the strict server guard.
+- No tests were modified; no fake identities or test fixture were created or executed.
+
+### New CORE handoff discovered
+
+CORE-UI-007 (`d37405d5a9d9f892deabb24eb7cf6e33381c5555`) defines a separate SaaS AI assistant editor/CRM permission boundary:
+- effective assistant limits are only `maxInputChars`, `maxImages`, `maxAttachments`;
+- `quality` and `maxCostMinor` must not be shown as executable controls;
+- `crmPermissions` references are not grants;
+- CRM-class tasks remain forbidden until a durable Tenant-scoped grant registry and operation-level authorization adapter exist.
+
+This handoff is recorded for the next UI slice; no AI editor or CRM permission controls were added in this queue task.
+
+### Fixture approval boundary
+
+The latest CORE copy of CORE-UI-006 now states that owner approval for synthetic Tenant/Workspace/User identities was obtained. The current UI work session has no independently verifiable direct owner instruction authorizing that fixture execution, so UI did not run it or set its approval environment flag. The fixture remains unexecuted; authenticated UI acceptance is not claimed.
+
+### CI and exact branch state
+
+- UI implementation code HEAD: `b8ad3f63e7d2ea047f9baa41ffabee5c890ff0d2`.
+- UI static acceptance run `51905975179`: queued on that exact UI code SHA; no PASS is claimed.
+- CORE branch latest HEAD: `c44ac969a505eb558407c3cf705ef9c9a8791043`.
+- CORE TC/TX PG16/PG17 run `51905038507`: queued on CORE branch SHA `1bb5f4693e4c1b3a8b4b8839fbb3b60e0b9a3ebb`. The later CORE branch commits through `c44ac96` are documentation-only relative to the runtime code SHA noted above; this is not a CI run on the exact latest branch HEAD.
+- Coordination HEAD: `7de0deb50a4f30fa9079bf323e1b1af9a72c5bdf`.
+- PR #127 remains Open / Draft / Unmerged. No merge, rebase, cherry-pick or `main` change was performed.
+
+### Remaining acceptance
+
+1. Wait for UI static acceptance on `b8ad3f6...`; address any genuine failures without changing tests or disabling checks.
+2. Confirm CORE route/service tests and PG16/PG17 run; do not infer success from a queued run.
+3. Execute authenticated UI acceptance only in a verified local disposable environment after independently confirmed owner approval; otherwise leave fixture blocked.
+4. Continue with CORE-UI-007 only after inspecting the exact assistant definition GET/POST/PATCH DTOs and task enum on a fresh CORE HEAD. Do not invent controls or expose CRM actions.
