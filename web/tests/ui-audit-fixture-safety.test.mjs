@@ -22,7 +22,6 @@ afterEach(() => {
 describe("disposable UI audit fixture safety gate", () => {
   it("requires explicit owner approval before creating synthetic identities", () => {
     delete process.env.AIWS_TEST_FIXTURE_OWNER_APPROVED;
-    process.env.AIWS_TEST_FIXTURE_OWNER_APPROVED = "1";
     process.env.AIWS_TEST_FIXTURE_ENABLED = "1";
     process.env.AIWS_DB_DRIVER = "postgres";
     process.env.DATABASE_URL = "postgresql://test:test@localhost:5432/aiws_audit";
@@ -40,6 +39,7 @@ describe("disposable UI audit fixture safety gate", () => {
   });
 
   it("rejects remote databases even when explicitly enabled", () => {
+    process.env.AIWS_TEST_FIXTURE_OWNER_APPROVED = "1";
     process.env.AIWS_TEST_FIXTURE_ENABLED = "1";
     process.env.AIWS_DB_DRIVER = "postgres";
     process.env.DATABASE_URL = "postgresql://test:test@db.example.com:5432/aiws_audit";
@@ -48,6 +48,7 @@ describe("disposable UI audit fixture safety gate", () => {
   });
 
   it("rejects databases other than the disposable audit database", () => {
+    process.env.AIWS_TEST_FIXTURE_OWNER_APPROVED = "1";
     process.env.AIWS_TEST_FIXTURE_ENABLED = "1";
     process.env.AIWS_DB_DRIVER = "postgres";
     process.env.DATABASE_URL = "postgresql://test:test@localhost:5432/production";
@@ -56,6 +57,7 @@ describe("disposable UI audit fixture safety gate", () => {
   });
 
   it("rejects a non-local application host", () => {
+    process.env.AIWS_TEST_FIXTURE_OWNER_APPROVED = "1";
     process.env.AIWS_TEST_FIXTURE_ENABLED = "1";
     process.env.AIWS_DB_DRIVER = "postgres";
     process.env.DATABASE_URL = "postgresql://test:test@localhost:5432/aiws_audit";
@@ -64,6 +66,7 @@ describe("disposable UI audit fixture safety gate", () => {
   });
 
   it("accepts only explicit local disposable configuration", () => {
+    process.env.AIWS_TEST_FIXTURE_OWNER_APPROVED = "1";
     process.env.AIWS_TEST_FIXTURE_ENABLED = "1";
     process.env.AIWS_DB_DRIVER = "postgres";
     process.env.DATABASE_URL = "postgresql://test:test@localhost:5432/aiws_audit";
