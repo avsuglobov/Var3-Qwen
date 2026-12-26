@@ -321,3 +321,19 @@ Destructive UI fixture остаётся DO NOT RUN до отдельного red
 - Полная runtime/browser приёмка объединённого продукта не подтверждена; acceptance plan содержит NOT RUN до появления фактических run reports.
 
 **Обязательное правило:** до любого действия агент читает `AGENT_MANDATORY_GATE.md` и актуальные координационные документы. При недоступности Coordination — BLOCKED. CORE/UI являются ролями; новая продуктовая task branch создаётся от проверенного main только по отдельному заданию. Coordination не merge/rebase в main.
+
+
+---
+
+## Storage/UI review wave — актуальные blockers 2026-12-26
+
+| ID | Priority | Blocker | Условие снятия |
+|---|---|---|---|
+| BL-014 | P0 | Legacy snapshot-backed mutations могут отвечать до подтверждённой PostgreSQL persistence; owner требует success только после COMMIT | Инвентаризация всех mutating routes; async durable boundary; injected commit-failure, crash/restart и read-after-write tests на disposable PostgreSQL; evidence на exact SHA |
+| BL-015 | P0 | Storage ADR не равен реализованному Storage; domain writes, idempotency, concurrency, blob GC и search/outbox требуют отдельных bounded slices | Каждый STORAGE slice реализован отдельным разрешённым заданием и прошёл заявленные acceptance criteria; no silent lost updates/duplicate effects |
+| BL-016 | P1 / owner decision | Экономичная DR модель не параметризована | Отдельное решение владельца по RPO/RTO, backup/WAL/object retention, допустимому downtime и restore-drill frequency после cost/options review |
+| BL-017 | P1 / owner decision | RF data residency не подтверждена провайдерами и operational copies | Выбраны и проверены RF providers/regions для PostgreSQL, objects, backups, logs, secrets/key management; evidence по всем копиям и доступам |
+| BL-018 | P0 | Tenant/Workspace ownership и isolation должны покрывать новые repositories, blobs, search, exports и workers | Route/repository/worker inventory + cross-Tenant/cross-Workspace negative tests на exact SHA; server-derived scope and generation fencing |
+| BL-019 | P0 | SaaS UI flows не имеют полной authenticated browser acceptance; часть экранов/API consumers отсутствует | Закрыты Auth/Session, Tenant fencing, Authorization, durable Storage; затем approved identities, authenticated browser E2E и accessibility evidence |
+
+Coordinator review принял STORAGE-001, UI-BASELINE-001, STORAGE-002 и UI-SCENARIO-MAP-001 только как аналитические deliverables. Эти blockers остаются открытыми; документальный review не снимает runtime/security/production gates.
