@@ -72,3 +72,10 @@
 - Новый disposable authenticated UI fixture workflow/script.
 
 Отдельные handoff-файлы CORE-UI-XXX в Coordination inbox не обнаружены при просмотре ранее; настоящая актуализация фиксирует найденные фактические изменения и не присваивает им несуществующие ID. CORE должен создать отдельные handoff-файлы с уникальными ID, если они ещё не оформлены в своей ветке.
+
+
+### Последующие изменения handoff — 2026-12-26
+
+- **UI-CORE-001:** кроме CORE lifecycle projection, UI добавил потребление lifecycle/capability в Workspace switcher и отдельную обработку ambiguous Tenant context. Реализация на UI HEAD `e6ea7337514ab21d17eb4487c57e777c26725a6f`; acceptance ожидает CI.
+- **UI-CORE-003:** CORE опубликовал `W4_API_ERROR_CATALOG_AND_RETRY_POLICY.md`, добавил Retry-After parser и тесты; UI добавил общий error catalog и HTTP mapping. Требуется совместная проверка на свежих HEAD.
+- **UI-CORE-004:** CORE добавил дополнительный тест для environment guard fixture. Это не подтверждает фактический запуск fixture или authenticated UI acceptance.
