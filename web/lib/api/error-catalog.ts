@@ -47,3 +47,12 @@ export const API_ERROR_FALLBACK_BY_HTTP_STATUS: Record<number, ApiErrorCode> = {
 export function isApiErrorCode(value: unknown): value is ApiErrorCode {
   return typeof value === "string" && Object.prototype.hasOwnProperty.call(API_ERROR_HTTP_STATUS, value);
 }
+
+/** Parse an HTTP Retry-After value. Missing/invalid values mean caller must not guess. */
+export function parseRetryAfterMs(value: string | null, now = Date.now()): number | undefined {
+  if (value === null) return undefined;
+  const seconds = Number(value);
+  if (Number.isFinite(seconds) && seconds >= 0) return seconds * 1000;
+  const retryAt = Date.parse(value);
+  return Number.isFinite(retryAt) ? Math.max(0, retryAt - now) : undefined;
+}
