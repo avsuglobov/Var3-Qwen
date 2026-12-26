@@ -276,8 +276,10 @@ class EntitlementProjectionAcceptance(unittest.TestCase):
         self.assertEqual(projection, ("active", 1, True))
         with psycopg.connect(self.tc_url) as admin:
             evidence = admin.execute(
-                """SELECT (SELECT count(*) FROM app.ai_entitlement_audit_events),
-                   (SELECT count(*) FROM app.ai_entitlement_outbox_events)"""
+                """SELECT
+                     (SELECT count(*) FROM app.ai_entitlement_audit_events WHERE tenant_id=%s),
+                     (SELECT count(*) FROM app.ai_entitlement_outbox_events WHERE tenant_id=%s)""",
+                (self.tc_tenant,self.tc_tenant),
             ).fetchone()
         self.assertEqual(evidence,(1,1))
 
