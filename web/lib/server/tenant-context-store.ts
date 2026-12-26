@@ -183,7 +183,7 @@ export async function resolveRuntimeTenantLifecycle(
       kind: "tenant_active_no_workspace",
       tenantStatus: "active",
       tenantRole: role,
-      capabilities: { canProvisionFirstWorkspace: isAdmin, canCreateWorkspace: isAdmin }
+      capabilities: { canProvisionFirstWorkspace: isAdmin, canCreateWorkspace: false }
     };
   }
   if (visibleWorkspaces.length > 0) {
@@ -191,7 +191,7 @@ export async function resolveRuntimeTenantLifecycle(
       kind: "workspace_selection_required",
       tenantStatus: "active",
       tenantRole: role,
-      capabilities: { canProvisionFirstWorkspace: false, canCreateWorkspace: role === "tenant_admin" }
+      capabilities: { canProvisionFirstWorkspace: false, canCreateWorkspace: false }
     };
   }
   return empty("tenant_unavailable", "active", role);
