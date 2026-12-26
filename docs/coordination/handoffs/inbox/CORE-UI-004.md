@@ -24,7 +24,7 @@ UI-CORE-002 принят CORE. Существующий activation mutation не
 - Стабильная сортировка `created_at DESC, id DESC`.
 
 Ответ:
-- `items[]`: `id, name, status, createdAt, generationEpoch`;
+- `items[]`: `id, name, status, createdAt, generationEpoch` (decimal string);
 - `nextCursor`: string|null;
 - `hasMore`: boolean.
 
