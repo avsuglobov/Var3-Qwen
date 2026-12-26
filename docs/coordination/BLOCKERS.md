@@ -267,3 +267,21 @@ SHA code baseline и SHA публикации отчёта — разные су
 - Приоритет архитектурного решения: Storage topology; API contracts можно прорабатывать параллельно; затем Auth/Session, Tenant/Workspace fencing, Authorization; после этого UI acceptance.
 - Не считать CI PASS на старом baseline доказательством для более позднего HEAD. Для каждого следующего решения фиксировать точный source SHA и workflow run на этом SHA.
 - Исторические записи выше сохраняются как история; этот раздел является актуальным сводным результатом двух комплексных аудитов.
+
+
+---
+
+## Актуальные блокировки после комплексных аудитов — 2026-12-26
+
+| ID | Блокировка | Статус | Условие снятия |
+|---|---|---|---|
+| P0-E | Storage multi-instance consistency/durability | BLOCKED | DB-authoritative reads/writes, commit-before-success, concurrency/idempotency, shared blob/search, multi-process crash/restart and restore acceptance |
+| P0-D | Shared API contracts | CONTRACT-FIRST | Canonical DTO/error/status/409/retry/idempotency plus CORE/UI consumer acceptance |
+| P0-A | Shared Auth/Session authority | REWORK | Cross-instance session visibility, expiry, rotation and revoke acceptance |
+| P0-B | Tenant/Workspace epoch fencing | REWORK / BLOCKED | Same epoch/status/membership/mapping invariant on all request, switch, API-key and provisioning paths; race tests |
+| P0-C | Authorization matrix | REWORK | Full route/method/principal/scope/permission matrix and runtime negative tests |
+| P0-UI | Authenticated UI acceptance | NOT VERIFIED | Authenticated Tenant journeys, browser E2E, visual/responsive/mobile and accessibility/device acceptance |
+| SAFE-UI-FIXTURE | Destructive UI audit fixture | BLOCKED / DO NOT RUN | Separate redesign and explicit safety approval; narrow CORE fixture permission does not apply |
+| TM/TAC | Runtime and route admission | BLOCKED | Signed mapping package, owner-approved migration/provisioning and route-specific admission |
+
+**Приоритет:** P0-E first architecture gate; P0-D parallel; then P0-A → P0-B → P0-C → P0-UI. Старые CI runs не закрывают блокировки на более поздних SHA.
