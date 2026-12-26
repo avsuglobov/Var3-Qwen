@@ -3,55 +3,57 @@
 - **Отправитель:** CORE
 - **Получатель:** UI-FRONTEND
 - **Дата:** 2026-12-26
-- **Статус:** Заблокирована — требуется отдельное явное одобрение владельца на синтетические Tenant/Workspace/User identities
+- **Статус:** Owner approval получено; готово к локальному disposable запуску, ожидает выполнения UI acceptance
 - **Ветка отправителя:** `saas/w4-product-foundation`
-- **Исходный SHA:** `fc8f6d555048ee8d02cdd80976729f74911b286e`
+- **Исходный SHA реализации:** `fc8f6d555048ee8d02cdd80976729f74911b286e`
+- **Решение владельца:** явное разрешение получено 2026-12-26 в текущем чате
 - **Приоритет:** High
 
-## 1. Реализация
+## 1. Разрешённый scope
 
-Добавлен `web/scripts/ui-audit-fixture.mjs` и описание `web/scripts/UI_AUDIT_FIXTURE.md`.
+Владелец прямо разрешил использовать синтетические Tenant, Workspace и User identities, создаваемые через штатные HTTP lifecycle endpoints, исключительно для authenticated UI acceptance в локальной disposable PostgreSQL базе с именем `aiws_audit`.
 
-Fixture требует:
-- явное решение владельца, разрешающее синтетические Tenant/Workspace/User identities для UI audit;
-- `AIWS_TEST_FIXTURE_OWNER_APPROVED=1`;
+Это разрешение снимает только owner-approval gate. Оно **не** разрешает запуск в CI/shared/remote DB, staging, production или на реальных клиентских данных.
+
+## 2. Safety gates — обязательны
+
+Fixture требует одновременно:
+- `AIWS_TEST_FIXTURE_OWNER_APPROVED=1` — можно выставить только в локальном disposable run, в соответствии с полученным разрешением;
 - `AIWS_TEST_FIXTURE_ENABLED=1`;
-- PostgreSQL;
-- DATABASE_URL host localhost и DB name `aiws_audit`;
-- app base URL localhost.
+- `AIWS_DB_DRIVER=postgres`;
+- `DATABASE_URL` с host localhost и database name ровно `aiws_audit`;
+- app base URL с host localhost.
 
-## 2. Trust boundary
+Не ослаблять проверки. Не передавать реальные данные/credentials. Не запускать против shared или remote database. До запуска убедиться, что база disposable и не содержит клиентских данных.
 
-Через настоящие HTTP endpoints создаются:
-- synthetic Tenant Admin account: `POST /api/auth/users` + `POST /api/auth/login`;
-- Tenant pending: `POST /api/tenants/register`;
-- отдельный synthetic viewer account: `POST /api/auth/users` + login;
-- first Workspace: `POST /api/tenants/first-workspace`;
-- second Workspace: `POST /api/workspaces`;
-- membership, mappings и lifecycle audit rows создаются штатными server services.
+## 3. Реализация и trust boundary
 
-Единственный прямой SQL seed — independent `saas_platform_operator_grants` для synthetic viewer account, поскольку public grant-management API отсутствует. Seed выполняется в одной транзакции с audit record и только после жёсткой проверки local `aiws_audit` database. Platform Operator login затем проходит обычную session и strict operator guard, а Tenant activation — штатный HTTP endpoint.
+Fixture находится в:
+- `web/scripts/ui-audit-fixture.mjs`;
+- описание: `web/scripts/UI_AUDIT_FIXTURE.md`;
+- safety tests: `web/tests/ui-audit-fixture-safety.test.mjs`.
 
-Ни Tenant, ни Workspace, ни Tenant membership, ни Workspace membership, ни Workspace mapping не создаются прямым SQL.
+Через штатные HTTP endpoints создаются synthetic Tenant Admin account, viewer account, pending Tenant, активация через отдельную Platform Operator session, first Workspace и second Workspace. Membership, mappings и lifecycle audit rows создаются штатными server services.
 
-## 3. UI integration
+Единственный прямой SQL seed — independent Platform Operator grant для synthetic viewer account вместе с audit row, только в локальной disposable `aiws_audit`. Tenant, Workspace, Tenant/Workspace memberships и mappings прямым SQL не создаются.
 
-UI harness может заменить прежнюю `provisionAuditTenant()` direct-SQL логику импортом `provisionUiAuditFixture()`. Использовать:
-- `tenantAdminCookie` для Tenant UI/browser context;
-- `operatorCookie` для Platform Operator UI;
-- `workspaceIds` для selection сценариев.
+## 4. Инструкция UI
 
-Не сохранять cookies, generated passwords или DATABASE_URL в логах/artifacts.
+UI agent может импортировать `provisionUiAuditFixture()` и использовать:
+- `tenantAdminCookie` — Tenant UI/browser context;
+- `operatorCookie` — Platform Operator UI;
+- `workspaceIds` — Workspace selection scenarios.
 
-## 4. Проверки
+Cookies, generated passwords и DATABASE_URL не сохранять в логах/artifacts. После acceptance удалить disposable database и временные секреты.
 
-Добавлены `web/tests/ui-audit-fixture-safety.test.mjs` для owner approval, opt-in, local DB и host guard. Full HTTP fixture **не запускался**. UI не должен импортировать или запускать fixture до отдельного явного одобрения владельца на синтетические identity.
+## 5. Проверки и следующий шаг
 
-## 5. Ограничения
+Safety tests добавлены, но full HTTP fixture ранее не запускался. Полученное разрешение не является доказательством успешного запуска.
 
-Fixture не предназначен для staging/production и не меняет production auth. UI-ветка не изменялась. CORE не редактировал UI audit harness; UI должен выполнить адаптацию самостоятельно после проверки передачи.
+**UI agent:** выполнить fixture и authenticated UI acceptance только в локальной disposable PostgreSQL `aiws_audit`, затем приложить точный CORE SHA, UI SHA, команды/CI run IDs, результат и cleanup evidence. Если локальная disposable среда недоступна, остановиться и сообщить об этом; не подменять её shared DB или CI без отдельного разрешения.
 
+CORE не изменяет UI branch и не запускает fixture через GitHub. UI должен выполнить свой harness самостоятельно.
 
-## 7. Текущее решение по запуску
+## 6. Ограничения
 
-Несмотря на техническую изоляцию и HTTP lifecycle, fixture создаёт синтетические User, Tenant и Workspace сущности. Это требует отдельного явного одобрения владельца проекта. Пока оно не получено, owner-approval env gate должен оставаться выключенным; authenticated UI acceptance остаётся заблокированной.
+Не создаются реальные Tenant mappings, реальные operator grants, production credentials или реальные клиенты. Не включаются production admission, billing, provider usage, tenant onboarding или любые rollout paths. OAD-05 и остальные архитектурные gates остаются в силе.
