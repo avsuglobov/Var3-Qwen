@@ -1,5 +1,21 @@
 # Var3-Qwen — База знаний владельца
 
+## Актуальный GitHub-срез — 2026-12-26 21:23 UTC+07
+
+- **main:** HEAD [ddabd940](https://github.com/avsuglobov/Var3-Qwen/commit/ddabd94066119565cd0fd932e4d9d0387c6c32a9). Это обновление корневого AGENTS.md с правилами Coordination/task-branch workflow; application code не менялся. Последний интеграционный code tree — [ee76655](https://github.com/avsuglobov/Var3-Qwen/commit/ee76655f26b7341cdd842bf4647c7ae0e1d43263).
+- **CORE + UI:** PR [#127](https://github.com/avsuglobov/Var3-Qwen/pull/127) и [#132](https://github.com/avsuglobov/Var3-Qwen/pull/132) merged в main; PR #131 также имеет merged ancestry через merge chain. W-4 и UI больше не являются отдельными текущими feature refs.
+- **Ветки:** 8 refs — main, активная Coordination, 4 archive refs и 2 integration refs, являющиеся точными копиями archive refs. Состояние и сравнения — [18-branches-register.md](./18-branches-register.md).
+- **PR:** 133 всего — 118 merged, 15 closed без merge, 0 open. Реестр — [19-pull-requests-register.md](./19-pull-requests-register.md).
+- **Коммиты:** main содержит 2 601 достижимый commit; REST pagination проверена: pages 1–26 по 100, page 27 — 1, page 28 — 0. Индекс строк пока неполон на 174 SHA; это явно отражено в [20-commit-history-index.md](./20-commit-history-index.md).
+- **CI:** точный main HEAD ddabd940 — [run #51959933992](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51959933992), SUCCESS 4/4 jobs. В Vitest: 1 499 passed, 30 skipped; workspace-selection.test.ts — 4/4 passed. Пропущенные integration suites перечислены в [09-testing-and-quality.md](./09-testing-and-quality.md).
+- **Коммерческая готовность:** NO-GO. В main уже есть W-4 CORE и UI-код, но не приняты multi-instance Storage, shared Auth/Session, полный Tenant generation fencing, authorization matrix, end-to-end authenticated UI и production billing.
+- **Coordination:** live HEAD [bc10f4fb](https://github.com/avsuglobov/Var3-Qwen/commit/bc10f4fb18006623e318d898e2b0976779468320), 118 ahead / 1 124 behind main, 33 files только в docs/coordination/, PR отсутствует. Обязательный gate: [AGENT_MANDATORY_GATE.md](../coordination/AGENT_MANDATORY_GATE.md). Внутренний BRANCH_SYNC_MATRIX отстаёт от live Coordination HEAD на 3 commits; ориентир — GitHub refs/compare.
+
+Подробные документы: [21 — сущность платформы](./21-platform-essence.md), [22 — принятая работа](./22-accepted-work.md), [23 — незавершённое](./23-in-progress-and-unaccepted.md), [24 — roadmap и наложения](./24-roadmap-overlaps.md), [25 — тарифы](./25-tariff-capabilities-matrix.md), [26 — AI usage](./26-ai-capabilities-and-usage.md), [SAAS_ARCHITECTURE_DECISIONS.md](./SAAS_ARCHITECTURE_DECISIONS.md).
+
+Все предыдущие срезы ниже этой записи — исторические контрольные точки. Не считать их текущим состоянием без повторной проверки GitHub.
+
+
 ## Актуальный GitHub-срез — 2026-12-25 15:03 UTC
 
 - **main:** HEAD до документационного refresh [`201388c8d53b`](https://github.com/avsuglobov/Var3-Qwen/commit/201388c8d53bd9ba0e5a4826bf51112e8d43d46d); последний application-code snapshot — [`5adcc7090e6a`](https://github.com/avsuglobov/Var3-Qwen/commit/5adcc7090e6a0f963cb397783fe535b463f42b52). Все 12 коммитов между ними — изменения только в `docs/owner/`; нового application-code merge после PR #124 не обнаружено.
