@@ -4,15 +4,15 @@
 
 ## 1. Текущая позиция
 - CORE (PR #127) и UI (PR #132) объединены в main. Старые refs `saas/w4-product-foundation` и `UI-frontend` отсутствуют; CORE/UI — роли, не действующие постоянные ветки.
-- CI для main SHA `0be84292106b04046bd8529abe0de197321bc96d`: [run 51958690704](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51958690704) был `in_progress` на момент среза. Требуется проверить итог и все jobs на exact SHA.
+- CI для main SHA `0be84292106b04046bd8529abe0de197321bc96d`: [run 51958690704](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51958690704) завершился success; 4/4 jobs PASS: quality/typecheck/lint/Vitest/AI dry-run/production build; security E2E R4/R4b/R5; entitlement projection PostgreSQL 16; entitlement projection PostgreSQL 17. Это не заменяет runtime/browser/SaaS acceptance.
 - Статические проверки отдельных потоков и CI не равны combined authenticated browser acceptance или production readiness.
 - `docs/audits/CORE_UI_ACCEPTANCE_PLAN_20261226.md` — план APP/AUTH/FLOW/TEN/LIFE/PLAN/AI/SEC/REL; фактические сценарии нового объединённого main не подтверждены run-report. Стартовые статусы NOT RUN.
 - Owner status docs содержат исторические срезы и устаревшие имена веток; не переписывать историю, но использовать live refs и этот документ для текущей координации.
 
 ## 2. Порядок работ
 
-### G0 — post-merge baseline
-Дождаться run 51958690704, проверить jobs/conclusion, сохранить точный main SHA и evidence. Если main изменился во время проверки — повторить baseline на новом SHA. CI PASS не закрывает runtime acceptance.
+### G0 — post-merge baseline — PASS
+CI run 51958690704 завершился success на exact SHA `0be84292106b04046bd8529abe0de197321bc96d`; все 4 jobs PASS. Если main HEAD изменится — G0 повторить на новом SHA. CI PASS не закрывает runtime acceptance.
 
 ### P0-E — Storage topology/durability (первый архитектурный gate)
 Подготовить ADR и owner choices: PostgreSQL как source of truth; durable commit-before-success; optimistic concurrency/versioning; object storage provider/region/encryption/ownership; transactional outbox/workers; PostgreSQL FTS; migration/release job и раздельные DB roles; backup/PITR/restore; data region и 152-ФЗ. Не выдумывать RPO/RTO, retention, capacity, provider или SLA.
