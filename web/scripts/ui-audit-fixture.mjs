@@ -55,7 +55,7 @@ async function api(baseUrl, path, { cookie, method = "GET", body } = {}) {
 
 /**
  * @param {{baseUrl:string, adminCookie:string}} input
- * @returns {Promise<{tenantId:string,workspaceIds:string[],adminCookie:string,operatorCookie:string}>}
+ * @returns {Promise<{tenantId:string,workspaceIds:string[],tenantAdminCookie:string,operatorCookie:string}>}
  */
 export async function provisionUiAuditFixture({ baseUrl, adminCookie }) {
   assertDisposableEnvironment(baseUrl);
@@ -69,6 +69,19 @@ export async function provisionUiAuditFixture({ baseUrl, adminCookie }) {
     throw new Error("Disposable UI fixture requires exactly one bootstrap administrator");
   }
   const bootstrapAdmin = admins[0];
+
+  const tenantAdminPassword = `UiTenant-${randomUUID()}9`;
+  const tenantAdminLogin = `uitenant_${randomUUID().replace(/-/g, "").slice(0, 14)}`;
+  await api(baseUrl, "/api/auth/users", {
+    cookie: adminCookie,
+    method: "POST",
+    body: { login: tenantAdminLogin, password: tenantAdminPassword, password2: tenantAdminPassword, role: "viewer" }
+  });
+  const { response: tenantAdminLoginResponse } = await api(baseUrl, "/api/auth/login", {
+    method: "POST",
+    body: { login: tenantAdminLogin, password: tenantAdminPassword }
+  });
+  const tenantAdminCookie = sessionCookie(tenantAdminLoginResponse);
 
   const operatorPassword = `UiAudit-${randomUUID()}9`;
   const operatorLogin = `uiop_${randomUUID().replace(/-/g, "").slice(0, 16)}`;
@@ -111,7 +124,7 @@ export async function provisionUiAuditFixture({ baseUrl, adminCookie }) {
   const operatorCookie = sessionCookie(loginResponse);
 
   const { payload: registration } = await api(baseUrl, "/api/tenants/register", {
-    cookie: adminCookie,
+    cookie: tenantAdminCookie,
     method: "POST",
     body: { name: `Disposable UI Tenant ${randomUUID().slice(0, 8)}` }
   });
@@ -127,7 +140,7 @@ export async function provisionUiAuditFixture({ baseUrl, adminCookie }) {
   });
 
   const { payload: first } = await api(baseUrl, "/api/tenants/first-workspace", {
-    cookie: adminCookie,
+    cookie: tenantAdminCookie,
     method: "POST",
     body: { name: "Audit Workspace One" }
   });
@@ -137,14 +150,14 @@ export async function provisionUiAuditFixture({ baseUrl, adminCookie }) {
   }
 
   const { payload: second } = await api(baseUrl, "/api/workspaces", {
-    cookie: adminCookie,
+    cookie: tenantAdminCookie,
     method: "POST",
     body: { name: "Audit Workspace Two" }
   });
   const secondWorkspaceId = second?.workspace?.id;
   if (!secondWorkspaceId) throw new Error("Second Workspace creation did not return an ID");
 
-  const { payload: discovery } = await api(baseUrl, "/api/workspaces", { cookie: adminCookie });
+  const { payload: discovery } = await api(baseUrl, "/api/workspaces", { cookie: tenantAdminCookie });
   const workspaceIds = (discovery?.workspaces ?? []).map((workspace) => workspace.id);
   if (!workspaceIds.includes(firstWorkspaceId) || !workspaceIds.includes(secondWorkspaceId)) {
     throw new Error("Authenticated Workspace discovery did not return both lifecycle-created Workspaces");
@@ -154,5 +167,5 @@ export async function provisionUiAuditFixture({ baseUrl, adminCookie }) {
     throw new Error("Workspace discovery did not return the expected server-derived Tenant Admin context");
   }
 
-  return { tenantId, workspaceIds, adminCookie, operatorCookie };
+  return { tenantId, workspaceIds, tenantAdminCookie, operatorCookie };
 }
