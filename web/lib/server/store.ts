@@ -1,5 +1,6 @@
 import { FAIL_FLAG_KEY, LATENCY_KEY, STORAGE_KEY, createLocalApi } from "@/lib/api/local-adapter";
-import { ApiError, type Api, type ApiErrorCode, type StorageLike } from "@/lib/api/types";
+import { ApiError, type Api, type StorageLike } from "@/lib/api/types";
+import { API_ERROR_HTTP_STATUS } from "@/lib/api/error-catalog";
 import { collectDocs, parseDbSnapshot, type BlobText } from "@/lib/server/search";
 import { attachmentTextOf } from "@/lib/server/ai/doc-text";
 import { createStorageDriver, type StorageDriver } from "@/lib/server/storage";
@@ -185,7 +186,7 @@ export function getServerStore(): ServerStore {
   return globalStore.__aiwsServerStore;
 }
 
-export const STATUS_BY_CODE: Record<ApiErrorCode, number> = { validation: 400, not_found: 404, duplicate: 409, invalid_import: 422, unavailable: 503, rate_limit: 429 };
+export const STATUS_BY_CODE = API_ERROR_HTTP_STATUS;
 
 /** Ошибки слоя данных → HTTP-ответ с телом {code, message[, detail]} (адаптер клиента разворачивает обратно в ApiError). */
 export function errorResponse(e: unknown): Response {
