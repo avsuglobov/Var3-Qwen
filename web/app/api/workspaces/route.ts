@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ApiError } from "@/lib/api/types";
 import { guardSessionApi, guardTenantApi, sessionContextOf } from "@/lib/server/auth";
 import { errorResponse, readJsonBody } from "@/lib/server/store";
 import { workspaceContext, DEFAULT_WORKSPACE_ID } from "@/lib/server/workspaces/context";
@@ -38,6 +39,9 @@ export async function GET(req: Request) {
       context
     });
   } catch (e) {
+    if (e instanceof Error && e.message.includes("requires the PostgreSQL control-plane store")) {
+      return errorResponse(new ApiError("unavailable", "Tenant Workspace discovery requires the PostgreSQL control plane"));
+    }
     return errorResponse(e);
   }
 }
