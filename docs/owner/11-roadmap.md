@@ -1,5 +1,39 @@
 # Дорожная карта Var3-Qwen
 
+## Актуальная последовательность — 2026-12-26
+
+CORE W-4 и UI уже merged в main. Следующая работа — не повторное объединение веток, а закрытие фундаментальных SaaS acceptance gates.
+
+1. **P0-E Storage — первый архитектурный gate.** Утвердить PostgreSQL как authoritative source, durable commit до успешного API response, multi-process consistency, concurrency control, object storage, outbox workers и backup/restore. Владелец должен определить RPO/RTO, retention, object provider/region/encryption/key custody.
+2. **P0-D API contracts — параллельно.** Зафиксировать canonical DTO/error envelope, HTTP status ↔ error code, нейтральную 409 semantics, endpoint-specific idempotency/replay и UI consumer tests.
+3. **P0-A Auth/Session.** Спроектировать shared session authority, cross-instance visibility, expiry, logout/revoke/rotation и race/restart tests.
+4. **P0-B Tenant/Workspace fencing.** Добавить и доказать scope_generation_epoch = generation_epoch на каждом protected request/mutation path, включая request resolver, switch, API-key и provisioning.
+5. **P0-C Authorization.** Пройти полную route × method × principal × scope × permission matrix; проверить deny-by-default и негативные cross-tenant cases.
+6. **P0-UI authenticated acceptance.** Получить разрешённую non-synthetic test identity; выполнить combined browser flows, device review и VoiceOver/NVDA. Не использовать прямую SQL-подмену Tenant/Workspace/User или bypass authorization.
+7. **P1 vertical journeys.** После P0: Tenant registration/membership UI, Platform Operator, Support delivery/read-ack/SLA, Import/recovery, SaaS AI accounting, CRM grants, tariff/payment lifecycle.
+
+### Контрольные ворота
+
+~~~mermaid
+flowchart TD
+  STORAGE["P0-E Storage design + owner choices"]
+  API["P0-D API contracts + idempotency"]
+  AUTH["P0-A shared Auth/Session"]
+  TENANT["P0-B generation_epoch fencing"]
+  RBAC["P0-C authorization matrix"]
+  UI["P0-UI authenticated browser acceptance"]
+  VERTICAL["P1 vertical SaaS journeys"]
+  STORAGE --> AUTH
+  STORAGE --> TENANT
+  API --> UI
+  AUTH --> UI
+  TENANT --> RBAC --> UI
+  UI --> VERTICAL
+~~~
+
+Ни один из этих пунктов не разрешает production DDL, route cutover, live payment/provider activation или коммерческий запуск без отдельного решения владельца.
+
+
 **Срез:** 2026-12-24 · main before owner-doc correction: 64b4c9a1bace31e784838973793bd8bfae08e39d · application-code snapshot: 5adcc7090e6a0f963cb397783fe535b463f42b52 · последний feature merge: PR #124
 
 Дорожная карта отражает зависимости и контрольные ворота, а не обещание сроков.
