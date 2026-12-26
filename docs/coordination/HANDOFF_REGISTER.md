@@ -249,3 +249,16 @@ CORE continuation report подтвердил исправления собст�
 CORE-UI-006 обновлён в источнике: owner approval на локальную disposable fixture документировано как полученное. Это снимает только approval gate; обязательны `AIWS_TEST_FIXTURE_OWNER_APPROVED=1`, `AIWS_TEST_FIXTURE_ENABLED=1`, PostgreSQL, localhost для DB/app и database name ровно `aiws_audit`. Fixture фактически не запускалась, authenticated acceptance и cleanup evidence отсутствуют. Никаких CI/shared/remote/staging/production запусков не разрешено.
 
 **Копия CORE-UI-006 в Coordination обновлена до актуального source blob.** Новые CORE-UI-008 и CORE-UI-009 также сохранены в inbox как точные копии CORE source. UI Support compatibility report подтверждает, что Support API route/contract не менялись в последних CORE commits; ticket create UI остаётся consumer уже подтверждённого POST contract, но не authenticated acceptance. UI-CORE-007 по notification delivery/read-ack/SLA/escalation остаётся открытым.
+
+
+## Новый порядок handoff после merge — 2026-12-26
+
+Все старые handoff IDs и ответы остаются историей. Перед повторным открытием каждый ID нужно перепроверить на актуальном main и пометить ACTIVE / SUPERSEDED / CLOSED с основанием. Нельзя автоматически считать старый запрос открытым или выполненным только по тексту прежнего отчёта.
+
+**Текущие стартовые work packages для постановки:**
+- G0-001 — проверить завершение CI на main exact SHA `0be84292106b04046bd8529abe0de197321bc96d` (run 51958690704) и зафиксировать jobs.
+- ARCH-001 — подготовить P0-E Storage ADR и перечень owner choices; без runtime изменений.
+- API-001 — актуализировать API/DTO/error/idempotency/retry consumer matrix на текущем main; отдельно перепроверить CORE-UI-008/009 и UI-CORE-007.
+- SEC-001 — после архитектурных решений подготовить route × principal × Tenant/Workspace × permission matrix; не заявлять runtime acceptance до тестов.
+
+Это очередь подготовки заданий, а не утверждение, что исполнители уже назначены или работы начаты. Каждое задание получает owner/agent, точный SHA, acceptance и approvals до старта.
