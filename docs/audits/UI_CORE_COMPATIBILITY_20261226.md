@@ -157,3 +157,12 @@ No tests were edited. No automatic retry or client-side Tenant/Workspace identit
 - Read again all required Coordination documents: README, WORKSTREAMS, INTEGRATION_CONTRACTS, HANDOFF_REGISTER, DECISIONS, BLOCKERS, INTEGRATION_STATUS, BASELINE and HANDOFF_TEMPLATE.
 - The updated coordination records agree that lifecycle consumer and API error/retry consumer are implemented in UI but await CI/consumer verification; the operator pending-list endpoint is ready for UI consumer work; fixture execution and authenticated UI acceptance are not confirmed.
 - The owner decision CD-008 remains in force. No merge/rebase, PR #127 merge or `main` change is authorized.
+
+
+## Final code/handoff refresh
+
+- CORE branch latest HEAD at this refresh: `f546e1875b914ba9e2e0559b64a29aa519500e0a`.
+- Compare from `a1a4f14123e2e17eb458fde57e91111bffb3fec8` shows only four CORE handoff source-SHA metadata updates; no further runtime code changes after the lifecycle resolver update at `a1a4f14`.
+- The lifecycle resolver update at `a1a4f14` now ignores revoked/historical memberships when exactly one current Tenant context remains, and `GET /api/workspaces` maps missing PostgreSQL control-plane availability to a safe `unavailable` response. A focused CORE unit test covers the historical-membership case.
+- UI code HEAD after the latest consumer refinement: `076ae3d22cb5ef00748259818783513e34d3fd52`. Workspace switcher now fails closed for an unknown future `context.kind`: it shows an explicit unavailable state and disables actions rather than treating an unknown response as legacy/default.
+- Latest checked runs: UI static acceptance `51904507518` queued on UI code HEAD `076ae3d22cb5ef00748259818783513e34d3fd52`; CORE TC/TX PostgreSQL PG16/PG17 `51904376162` queued on CORE HEAD `f546e1875b914ba9e2e0559b64a29aa519500e0a`. Neither is a PASS at this checkpoint.
