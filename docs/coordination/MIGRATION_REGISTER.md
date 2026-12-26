@@ -345,3 +345,21 @@ SHA code baseline и SHA публикации отчёта — разные су
 ### Transfer safety
 
 Не запускать текущую destructive UI fixture (TRUNCATE CASCADE, direct SQL seeding, .data cleanup). Не выполнять merge/rebase/cherry-pick, массовый перенос, shared DDL, production route admission или TM/TAC provisioning без отдельных owner approvals. UI и CORE могут продолжать независимую работу против pinned SHA.
+
+
+## Актуальная дорожная карта после объединения CORE + UI — 2026-12-26
+
+Текущая продуктовая база — `main`; прежние постоянные refs CORE/UI отсутствуют. Этот порядок supersedes исторические таблицы о переносе больших CORE/UI веток: они уже объединены, а дальнейшие работы должны быть малыми проверяемыми task slices от main.
+
+| Порядок | Work package | Статус | Следующий выход |
+|---:|---|---|---|
+| G0 | Post-merge main baseline | IN PROGRESS / CI run 51958690704 | Exact-SHA CI + job evidence |
+| P0-E | Storage topology/durability | BLOCKED / architecture decision | ADR + owner choices; затем multi-process acceptance plan |
+| P0-D | Shared API contracts | CONTRACT-FIRST | Canonical DTO/error/409/idempotency/retry + consumer matrix |
+| P0-A | Shared Auth/Session | REWORK | Shared session design + cross-instance acceptance |
+| P0-B | Tenant/Workspace fencing | REWORK/BLOCKED | Route inventory + generation_epoch invariant + race tests |
+| P0-C | Authorization | REWORK | Route/action matrix + runtime negative tests |
+| P0-UI | Authenticated UI acceptance | NOT VERIFIED | Approved test identity + browser/visual/device/a11y evidence |
+| P1 | Tenant onboarding, membership, Platform Operator, Support, SaaS Import, SaaS AI, CRM, billing | DEFERRED BY GATES | Separate vertical-slice handoffs after P0 |
+
+Никакой пакет не становится READY TO IMPLEMENT только по наличию исторического кода/документации. Нужны source SHA, dependencies, scope, acceptance criteria, owner approvals, safety plan и подтверждённая test environment. См. PROJECT_NEXT_STEPS.md.
