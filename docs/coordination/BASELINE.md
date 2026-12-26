@@ -235,3 +235,19 @@ SHA code baseline и SHA публикации отчёта — разные су
 - Приоритет архитектурного решения: Storage topology; API contracts можно прорабатывать параллельно; затем Auth/Session, Tenant/Workspace fencing, Authorization; после этого UI acceptance.
 - Не считать CI PASS на старом baseline доказательством для более позднего HEAD. Для каждого следующего решения фиксировать точный source SHA и workflow run на этом SHA.
 - Исторические записи выше сохраняются как история; этот раздел является актуальным сводным результатом двух комплексных аудитов.
+
+
+---
+
+## Контрольный baseline комплексных аудитов — 2026-12-26
+
+| Ref | Точный HEAD при этой фиксации | Роль |
+|---|---|---|
+| main | 2f3c312d6f779d6f13e76c212ec8cbb24e721d2f | Owner documentation target; source snapshot из CORE review |
+| Coordination | 4514f2fab3a31438bdb2bf011146ed30f31ea39b | Координационные документы до этой записи |
+| saas/w4-product-foundation | f841bed67d8d268f294b85cfe34212922339ff32 | CORE branch HEAD; report publication commit |
+| UI-frontend | b3af8182774b78b69a516df03fcaea29de15320e | UI branch HEAD; report publication commit |
+
+**Code baselines (не путать с report commits):** CORE d9167b182e7834b15c46ec067194581534ce6164; UI a424e2173cd90da873e426a7138dd3c6534d2456. CORE report commit f841bed добавил только отчёт относительно проверенного HEAD ecb5b4349cc7517c42fba4d84a0e03376c403707; UI report commit b3af818 содержит comprehensive report относительно UI baseline. CORE Storage decision — аналитический документ, не изменение runtime.
+
+Исторические CI runs привязаны к exact SHA. Не переносить PASS/queued/skipped между refs и не считать их доказательством multi-instance, authenticated UI или production readiness. Перед следующими инженерными работами заново фиксировать refs и checks.
