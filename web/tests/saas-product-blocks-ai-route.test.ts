@@ -75,4 +75,34 @@ describe("SaaS AI block assistant-version read authorization", () => {
     expect(versionQuery?.[0]).not.toContain("owner_user_id");
     expect(versionQuery?.[1]).toEqual(["tenant-1"]);
   });
+
+  it("returns server-derived assistant action capabilities without exposing owner identity", async () => {
+    query.mockImplementation(async (sql: string) => {
+      if (sql.startsWith("SELECT id,owner_user_id,code,display_name")) {
+        return { rows: [
+          { id: "assistant-owned", owner_user_id: "user-1", code: "owned", display_name: "Owned", status: "draft", current_version: 1 },
+          { id: "assistant-other", owner_user_id: "user-2", code: "other", display_name: "Other", status: "active", current_version: 2 }
+        ] };
+      }
+      return { rows: [] };
+    });
+
+    const member = await getAs("member");
+    expect(member.body.capabilities).toEqual({ canCreateAssistant: true });
+    expect(member.body.assistants).toEqual([
+      expect.objectContaining({ id: "assistant-owned", capabilities: { canCreateVersion: true, canPublish: false, canDisable: false } }),
+      expect.objectContaining({ id: "assistant-other", capabilities: { canCreateVersion: false, canPublish: false, canDisable: false } })
+    ]);
+    expect(JSON.stringify(member.body)).not.toContain("owner_user_id");
+    expect(JSON.stringify(member.body)).not.toContain("user-1");
+
+    query.mockClear();
+    const admin = await getAs("tenant_admin");
+    expect(admin.body.capabilities).toEqual({ canCreateAssistant: true });
+    expect(admin.body.assistants).toEqual([
+      expect.objectContaining({ id: "assistant-owned", capabilities: { canCreateVersion: true, canPublish: true, canDisable: true } }),
+      expect.objectContaining({ id: "assistant-other", capabilities: { canCreateVersion: true, canPublish: true, canDisable: true } })
+    ]);
+  });
+
 });
