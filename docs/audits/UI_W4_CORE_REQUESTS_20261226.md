@@ -109,3 +109,37 @@ These CORE UI handoffs are understood but have no confirmed consumer in the insp
 6. URL/sync knowledge-source ingestion and monetized AI accounting remain Disabled/Deferred until CORE closes their independent gates.
 
 No UI component in this branch presents those deferred capabilities as active.
+
+
+## UI-CORE-006 — SaaS AI assistant provider scope, action capabilities and CRM task enforcement
+
+**Classification:** CORE / API contract and security dependency  
+**UI source HEAD:** `45322dd9d9a2540eb026993b57c31129c51e77f7`  
+**CORE source reviewed:** `d37405d5a9d9f892deabb24eb7cf6e33381c5555`; latest CORE branch HEAD during review: `c44ac969a505eb558407c3cf705ef9c9a8791043`.
+
+### Confirmed observations
+
+1. `GET /api/saas/product-blocks/ai` returns `assistants`, `knowledgeSources`, and `assistantVersions`. Assistant list rows do not include owner/capability flags. Version rows are filtered by `assistantVersionReadProjection`: Tenant Admin sees all; members see versions for assistants they own.
+2. `PATCH /api/saas/product-blocks/ai` permits `create_version` to the assistant owner or Tenant Admin; `publish_version` and `disable` require Tenant Admin. The GET DTO does not expose these capabilities, so the UI cannot reliably render action availability without either probing mutations or guessing from unrelated legacy role state.
+3. SaaS assistant execution forwards `taskRules.provider/model` or `manualModel.provider/model` as `preferredProviderId/preferredModel` to the AI gateway. The gateway resolves provider IDs against `readAiGatewayBlock().providers`.
+4. CORE `readAiGatewayBlock()` reads `readCredentials().aiGateway`; in a named Workspace context, `readCredentials()` resolves the Workspace secret file `.data/secrets-ws/<workspaceId>.json`. This is a Workspace-scoped profile store, not an independently verified Tenant-scoped provider catalog. UI must not reuse legacy Workspace provider choices as if they were Tenant-scoped SaaS grants/configuration.
+5. CORE-UI-007 states CRM-class tasks are closed with `forbidden` until a durable Tenant-scoped CRM grant registry exists. However, the reviewed execution code currently throws only when `crmTask && crmPermissions.length`; with an empty `crmPermissions` array, the CRM-class task continues past this guard. This is a source-level mismatch between the handoff claim and the runtime guard and must be resolved by CORE before UI exposes these tasks.
+6. Only `maxInputChars`, `maxImages`, and `maxAttachments` are runtime-enforced assistant limits. `quality` and `maxCostMinor` are rejected for new versions. `crmPermissions` references are not authorization grants.
+
+### CORE request
+
+- Clarify and implement the authoritative provider/model source for Tenant-scoped SaaS assistant routing. Prefer a safe read projection containing only configured provider identifiers/names and supported metadata; never return API keys or secrets. Explicitly document whether Workspace-level gateway profiles may or may not be used by SaaS Tenant assistants.
+- Add server-derived per-assistant capabilities such as `canCreateVersion`, `canPublish`, and `canDisable`, plus an explicit `canCreateAssistant` decision if creation is role-restricted. These are UI guidance only; mutation routes must retain their independent authorization.
+- Align runtime CRM task enforcement with CORE-UI-007: if CRM-class tasks are not approved, return `forbidden` unconditionally for `crm_analysis`, `crm_enrichment`, `company_analytics`, and `workflow_automation`, regardless of whether `crmPermissions` is empty or non-empty. Add focused tests for both cases, or correct the handoff if a different approved behavior is intended.
+- Confirm the version contract for legacy definitions containing `quality` / `maxCostMinor`; UI will not silently delete or rewrite existing values.
+
+### UI acceptance after CORE response
+
+- Use only the confirmed provider/model projection and exact task enum.
+- Do not expose CRM-class tasks as executable controls while the server gate remains unresolved.
+- Show only the three enforced assistant limits; do not invent defaults or tariff-derived limits.
+- Treat `crmPermissions` as references, never as grants.
+- Use only the returned capability projection for action visibility; server authorization remains authoritative.
+- Do not reuse the legacy `/agents` editor as a SaaS editor: it currently uses the Workspace/local API layer and a different data model.
+
+**Current status:** open. No UI SaaS assistant editor implementation has been started pending the provider-scope and CRM-enforcement clarification.
