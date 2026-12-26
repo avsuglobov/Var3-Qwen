@@ -260,7 +260,7 @@ SHA code baseline и SHA публикации отчёта — разные су
 - Compare main...Coordination: diverged, Coordination ahead 96 / behind 1123, merge base `749a4048ad5149a409767a757aa6336c1cc1f78d`.
 - CORE merge: PR #127; UI integration merge: PR #132. Старые refs CORE/UI отсутствуют в live branch list.
 - Live branch set и archive refs описаны в BRANCH_SYNC_MATRIX.md.
-- Main CI run 51958690704 для SHA main snapshot был in_progress; завершение не подтверждено на момент среза.
+- Main CI run [51958690704](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51958690704) завершился success на exact main SHA; 4/4 jobs PASS. Не считать это полной runtime/browser/SaaS acceptance.
 - Полная runtime/browser acceptance не подтверждена; использовать CORE_UI_ACCEPTANCE_PLAN и отдельные run reports.
 
 С этого момента этот блок является актуальным coordination baseline; таблицы выше — исторические срезы на дату их создания.
