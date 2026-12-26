@@ -251,3 +251,16 @@ SHA code baseline и SHA публикации отчёта — разные су
 **Code baselines (не путать с report commits):** CORE d9167b182e7834b15c46ec067194581534ce6164; UI a424e2173cd90da873e426a7138dd3c6534d2456. CORE report commit f841bed добавил только отчёт относительно проверенного HEAD ecb5b4349cc7517c42fba4d84a0e03376c403707; UI report commit b3af818 содержит comprehensive report относительно UI baseline. CORE Storage decision — аналитический документ, не изменение runtime.
 
 Исторические CI runs привязаны к exact SHA. Не переносить PASS/queued/skipped между refs и не считать их доказательством multi-instance, authenticated UI или production readiness. Перед следующими инженерными работами заново фиксировать refs и checks.
+
+
+## Новый baseline после CORE + UI merge — 2026-12-26
+
+- Product main snapshot: `0be84292106b04046bd8529abe0de197321bc96d`.
+- Coordination snapshot before this documentation refresh: `30ba387290e92d6a162eaa73cd2fc8ea2df003db`.
+- Compare main...Coordination: diverged, Coordination ahead 96 / behind 1123, merge base `749a4048ad5149a409767a757aa6336c1cc1f78d`.
+- CORE merge: PR #127; UI integration merge: PR #132. Старые refs CORE/UI отсутствуют в live branch list.
+- Live branch set и archive refs описаны в BRANCH_SYNC_MATRIX.md.
+- Main CI run 51958690704 для SHA main snapshot был in_progress; завершение не подтверждено на момент среза.
+- Полная runtime/browser acceptance не подтверждена; использовать CORE_UI_ACCEPTANCE_PLAN и отдельные run reports.
+
+С этого момента этот блок является актуальным coordination baseline; таблицы выше — исторические срезы на дату их создания.
