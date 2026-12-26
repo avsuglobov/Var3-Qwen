@@ -2,8 +2,8 @@
 
 **Дата:** 2026-12-26  
 **Репозиторий:** `avsuglobov/Var3-Qwen`  
-**Статус:** merge commit создан на временной ветке; функциональная приёмка заблокирована отсутствием исполняемой среды/CI на точном merge SHA.  
-**Рекомендация:** **НЕ ГОТОВО К ИНТЕГРАЦИИ в main** до прохождения проверок ниже.
+**Статус:** функциональная и техническая приёмка завершена; все 4 GitHub Actions workflow завершились PASS на точном tested SHA `2ab040e19c00d0cd6b7db60e6f014055264003cb`.  
+**Рекомендация:** **ГОТОВО К ИНТЕГРАЦИИ** по результатам code-level acceptance. Это не production approval: реальные Tenant mappings, OAD-05 и другие release gates остаются открытыми.
 
 ## 1. Исходные SHA
 
@@ -13,7 +13,7 @@
 | `saas/w4-product-foundation` (CORE) | `acaf7d48f2aa0849d36476b96190964a3bf1edc4` | тот же — не изменён |
 | `UI-frontend` | `a424e2173cd90da873e426a7138dd3c6534d2456` | тот же — не изменён |
 | `Coordination` | `5375266de72ba65680b47da26b6d0b4b6f46ed5b` | тот же — не изменён |
-| `integration/core-main-check-20261226` | создана от main | `fd782f5aa32b486c64c2857f20cbbb752871a4e9` |
+| `integration/core-main-check-20261226` | создана от main | merge `fd782f5aa32b486c64c2857f20cbbb752871a4e9`; tested HEAD `2ab040e19c00d0cd6b7db60e6f014055264003cb` |
 
 Предоставленные владельцем исходные SHA main и CORE совпали с фактическими HEAD при старте. Молчаливой подмены не было.
 
@@ -404,7 +404,7 @@ PR в main не создавался. Никаких deployment, общих ми
 
 ---
 
-## 11. Дополнение: подготовка CI и функциональной приёмки — 2026-12-26
+## 11. Дополнение: подготовка CI и функциональной приёмки — 2026-12-26 (исторический промежуточный статус; superseded by section 12)
 
 ### 11.1. Проверенные состояния и точные SHA
 
@@ -466,6 +466,121 @@ PR в main не создавался. Никаких deployment, общих ми
 
 ### 11.6. Итоговый статус
 
-**НЕ ГОТОВО — ФУНКЦИОНАЛЬНАЯ ПРИЁМКА BLOCKED.** Это не означает, что тесты упали: ни один из обязательных тестовых наборов на временном merge SHA фактически не исполнялся. Наличие Git-level merge без конфликтов и успешная статическая подготовка workflow не являются технической приёмкой.
+На момент этого промежуточного snapshot workflows ещё не стартовали. Последующий запуск, полные результаты и итоговая рекомендация приведены в разделе 12; раздел 11.6 более не является актуальным итоговым статусом.
 
-Следующий обязательный шаг — запустить четыре workflow из GitHub Actions UI/разрешённого workflow dispatch на текущем HEAD временной ветки, дождаться завершения всех jobs и приложить run URLs, точные tested SHA, job conclusions и полные логи каждого FAIL. До этого рекомендация остаётся **НЕ ГОТОВО К ИНТЕГРАЦИИ**.
+
+---
+
+## 12. Финальная функциональная и техническая приёмка — 2026-12-26
+
+### 12.1. Tested SHA и границы diff
+
+**Точный tested SHA всех четырёх workflow:** `2ab040e19c00d0cd6b7db60e6f014055264003cb`.
+
+Merge commit `fd782f5aa32b486c64c2857f20cbbb752871a4e9` является его предком. Сравнение merge SHA → tested SHA показывает 4 последующих коммита и только:
+- временные branch-scoped CI triggers/comments в четырёх workflow;
+- test-only snapshot исходной main v1 migration;
+- новый PostgreSQL v1 → v7 upgrade/recovery integration test;
+- этот отчёт.
+
+**Application runtime code относительно merge SHA не менялся.** Все тесты проверяют объединённый runtime из merge tree плюс добавленное migration test coverage.
+
+### 12.2. GitHub Actions — финальные conclusions
+
+| Workflow | Tested SHA | Run | Итог |
+|---|---|---|---|
+| CI: typecheck, lint, полный Vitest, color check, eval dry-run, production build, R4/R4b/R5, entitlement PG16/17 | `2ab040e19c00d0cd6b7db60e6f014055264003cb` | [51918705501](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51918705501) | **PASS** |
+| TC/TX acceptance PG16/PG17 | тот же | [51918705508](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51918705508) | **PASS** |
+| W-0.1 migrations PG16/PG17 | тот же | [51918705548](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51918705548) | **PASS** |
+| W-3.1 Tenant PostgreSQL PG16/PG17 | тот же | [51918705539](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51918705539) | **PASS** |
+
+Все runs имеют `event=push` и `head_sha=2ab040e19c00d0cd6b7db60e6f014055264003cb`. Все jobs завершились с `conclusion=success`.
+
+### 12.3. Проверки приложения
+
+| Проверка | Статус | Evidence |
+|---|---|---|
+| TypeScript typecheck | **PASS** | CI run 51918705501 |
+| ESLint | **PASS** | CI run 51918705501 |
+| Полный Vitest | **PASS** | 134 test files passed, 5 skipped; 1,496 tests passed, 30 skipped |
+| Color check | **PASS** | CI run 51918705501 |
+| `eval:ai --dry-run` | **PASS** | CI run 51918705501 |
+| Production build | **PASS** | Main CI build и отдельный security-E2E build |
+| R4 / R4b / R5 security E2E | **PASS** | CI run 51918705501 |
+| TC-0201..TC-0205 synthetic validator | **PASS** | CI run 51918705501 и TC/TX run 51918705508 |
+| W-3.1 Tenant PostgreSQL | **PASS** | PG16 и PG17, run 51918705539 |
+| TC/TX lifecycle, RLS, TAC и identity bridge | **PASS** | PG16 и PG17, run 51918705508 |
+| W-4 entitlement outbox/projection | **PASS** | PG16 и PG17, jobs в run 51918705501 |
+| W-4 quota, RBAC, AI credit, provider usage, product-block contracts | **PASS** | PG16 и PG17, run 51918705508 |
+| API error catalog, REST adapter, Tenant lifecycle routes, AI/CRM security unit contracts | **PASS** | В полном Vitest run 51918705501 |
+
+В полном Vitest run 30 skipped tests принадлежат пяти live-PostgreSQL suites, которые не исполняются в общей unit-команде без соответствующих DB credentials. Они отдельно запущены на disposable PG16/PG17 в специализированных workflows: `txcore-postgres.integration.test.ts`, `saas-foundation-postgres.integration.test.ts`, `saas-commercial-runtime-postgres.integration.test.ts`, `tenant-lifecycle-postgres.integration.test.ts`, `saas-ai-credit-runtime-postgres.integration.test.ts`. Тесты не отключались и не ослаблялись.
+
+### 12.4. PostgreSQL schema v1 → v7, rollback и concurrency
+
+Добавлены два test-only файла:
+- `web/tests/fixtures/pg-migrations-v1.ts` — точная копия исходного application migration module из main@ `749a4048ad5149a409767a757aa6336c1cc1f78d`, где `PG_SCHEMA_VERSION=1`;
+- `web/tests/postgres-schema-upgrade.integration.test.ts` — проверка upgrade на текущую версию 7.
+
+На PG16 и PG17 тест подтвердил:
+1. создание legacy v1 schema исходным main migration module;
+2. сохранение существующих Workspace и `workspace_kv` данных при переходе к v7;
+3. атомарный rollback после искусственно вызванной ошибки в середине DDL upgrade — schema version остаётся 1, частичные новые таблицы не остаются;
+4. повторный запуск после устранения причины ошибки завершается успешно;
+5. повторное применение v7 migration идемпотентно;
+6. отдельный concurrency test успешно сериализует восемь независимых Pool calls через advisory lock.
+
+**Результат W-0.1 PG16 и PG17:** каждый прогон — 5 test files, 25 tests passed. Логи обоих jobs доступны через run [51918705548](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51918705548).
+
+Это проверка upgrade из main v1 schema snapshot на disposable PostgreSQL. Она не является разрешением на применение DDL к shared/staging/production и не заменяет preflight/backup/restore на будущей целевой среде.
+
+### 12.5. Tenant isolation, API и AI
+
+- W-3.1 live PostgreSQL suite прошёл на PG16/PG17.
+- Полный PostgreSQL tenancy suite прошёл; negative cross-Tenant, membership, mapping-state и fail-closed cases из набора выполнены.
+- Tenant lifecycle и TC/TX bridge tests прошли на обоих PostgreSQL versions.
+- API error catalog, REST adapter, Workspace lifecycle projection, pending Tenant operator route и SaaS product-block route contracts прошли в полном Vitest.
+- AI reply/assistant execution security tests, включая CRM-class fail-closed guard, прошли в полном Vitest.
+- R4/R4b/R5 browser security E2E прошли в Chromium.
+
+**Граница доказательств:** эти результаты относятся к коду и synthetic/test identities. Они не создают и не утверждают реальные Workspace → Tenant mappings.
+
+### 12.6. Итоговый реестр статусов
+
+| Область | Статус | Пояснение |
+|---|---|---|
+| Typecheck / lint / full unit / build | **PASS** | На tested SHA |
+| PostgreSQL 16 и 17 | **PASS** | W-0.1, W-3.1, TC/TX, W-4 |
+| Schema v1 → v7 upgrade | **PASS** | Отдельный integration test с preservation, rollback, retry, idempotency |
+| Concurrent migration | **PASS** | Восемь независимых pools |
+| Tenant/Workspace technical isolation | **PASS** | Disposable PostgreSQL suites |
+| API contract compatibility | **PASS** | Backend route/DTO/error/REST contract tests |
+| AI gateway / CRM authorization | **PASS** | Unit security + R4/R4b/R5 E2E |
+| TC/TM / SaaS lifecycle test environment | **PASS** | TC/TX и W-4 disposable CI suites |
+| Реальный Data Owner package и Workspace → Tenant mapping | **BLOCKED** | Не получены/не утверждены; synthetic fixtures не заменяют реальный crosswalk |
+| OAD-05 service identity | **BLOCKED** | Не закрыт; production/background service admission не разрешать |
+| Tenant-scoped provider catalog | **BLOCKED** | Workspace credentials не доказывают Tenant-scoped provider authorization |
+| Authenticated UI fixture | **BLOCKED / NOT RUN** | Разрешена только локальная disposable DB `aiws_audit`; CI/shared DB для неё не разрешены |
+| UI branch cross-branch acceptance | **NOT APPLICABLE** | UI-frontend не включалась в CORE + main merge tree; это не UI+CORE combined acceptance |
+| Deployment, staging/production DDL, live billing, provider switching | **NOT APPLICABLE** | Запрещены текущим заданием и не выполнялись |
+
+### 12.7. Дефекты и исправления
+
+- **FAIL на tested SHA:** не обнаружено.
+- **Повторные прогоны после исправления runtime-дефектов:** не требовались.
+- **Добавленная тестовая защита:** migration upgrade/recovery test и точный main v1 migration snapshot. Это расширение покрытия, не изменение application runtime.
+- **Тесты не отключались, не удалялись и не ослаблялись.**
+- Полные job logs доступны по четырём указанным GitHub Actions run URLs.
+
+### 12.8. Рекомендация владельцу
+
+**ГОТОВО К ИНТЕГРАЦИИ** по результатам code-level и disposable functional acceptance: все обязательные workflow завершились PASS на точном tested SHA `2ab040e19c00d0cd6b7db60e6f014055264003cb`; Git-level conflicts отсутствовали; runtime application code после merge commit не менялся.
+
+Это решение касается только технической приёмки временного CORE + main candidate. Оно **не означает production readiness** и не снимает:
+- реальный Data Owner Workspace → Tenant mapping / TC-0201..TC-0205 approval;
+- OAD-05 service identity;
+- Tenant-scoped provider catalog;
+- отдельную authenticated UI acceptance;
+- внешние TAC/TM/commercial approvals и операционные gates.
+
+**Никакой интеграции в main не выполнено.** PR в main не создан. PR #127 не изменялся. Main, постоянная CORE, UI и Coordination не изменялись. Решение о переносе остаётся за владельцем проекта.
