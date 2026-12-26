@@ -202,7 +202,7 @@
 - `MIGRATION_REGISTER.md` — NOT READY.
 
 Источники:
-- [CORE review result](handoffs/inbox/CORE-INVENTORY-REVIEW-RESULT-20261226.md)
+- [CORE review result](https://github.com/avsuglobov/Var3-Qwen/blob/saas/w4-product-foundation/docs/coordination/handoffs/inbox/CORE-INVENTORY-REVIEW-RESULT-20261226.md)
 - [UI review result](handoffs/inbox/UI-INVENTORY-REVIEW-RESULT-20261226.md)
 
 ### 11.1. Обязательные блокирующие условия
