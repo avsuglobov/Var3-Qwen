@@ -11,6 +11,9 @@ import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
 
 export function assertDisposableEnvironment(baseUrl) {
+  if (process.env.AIWS_TEST_FIXTURE_OWNER_APPROVED !== "1") {
+    throw new Error("Owner approval for synthetic UI audit identities is required before fixture execution");
+  }
   if (process.env.AIWS_TEST_FIXTURE_ENABLED !== "1") {
     throw new Error("Set AIWS_TEST_FIXTURE_ENABLED=1 to enable the disposable UI fixture");
   }
