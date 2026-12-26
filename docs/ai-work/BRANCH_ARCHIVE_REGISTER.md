@@ -1,7 +1,7 @@
 # Реестр веток и архивных источников Var3-Qwen
 
 **Актуализировано:** 2026-12-26  
-**Текущий main:** `4ba40791f6a8cc3aa78108d7eeeca6e2a6251b21`  
+**Текущий main на момент последней проверки:** `ec4dcfe8677502f7bfeab88b29d4dd58de1057aa`  
 **CI main:** success — [run 51957222698](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51957222698)  
 **Журнал очистки:** [issue #134](https://github.com/avsuglobov/Var3-Qwen/issues/134)
 
@@ -9,7 +9,8 @@
 
 | Ветка | HEAD SHA | Отличие от main / назначение | Рекомендация |
 |---|---|---|---|
-| `main` | `4ba40791f6a8cc3aa78108d7eeeca6e2a6251b21` | Основная интегрированная версия CORE + UI | **Сохранить** |
+| `main` | `ec4dcfe8677502f7bfeab88b29d4dd58de1057aa` | Основная интегрированная версия CORE + UI | **Сохранить** |
+| `Coordination` | `30ba387290e92d6a162eaa73cd2fc8ea2df003db` | Активная координационная документация; diverged от main (94 ahead / 1118 behind) | **Сохранить как рабочую ветку** |
 | `archive/2026-12-26/coordination-source` | `e2c5a24f6c5e54f2e7b4a6f22ce55343bfca5bf8` | Полный исходный commit Coordination | **Сохранить постоянно** |
 | `archive/2026-12-26/integration-ui-core-merge-source` | `27a7210f42397b0d29d92ed78e9a5103bfa56350` | Исходный commit PR #133 | **Сохранить постоянно** |
 | `archive/2026-12-26/core-main-audit-source` | `0d06ef1e6c79b725e0e8ded41eb3a3cf325826c3` | Полный commit graph временного CORE+main аудита | **Сохранить до переноса/разбора материалов; затем оставить как архив** |
@@ -21,7 +22,6 @@
 ## Ветки, отсутствующие в текущем списке GitHub
 
 Следующие рабочие refs не возвращаются текущим branches API:
-- `Coordination` — исходная история сохранена в `archive/2026-12-26/coordination-source`; 28 документов перенесены в main с точным совпадением SHA.
 - `saas/w4-product-foundation` — PR #127 merged; история CORE входит в main.
 - `UI-frontend` — PR #131 merged; история UI входит в main.
 - `integration/ui-merge-20261226` — PR #132 merged; история интеграции входит в main.
@@ -76,3 +76,6 @@
 ## Постоянная рабочая ветка
 
 `Coordination` восстановлена и является активной координационной веткой. Не удалять её как временную. Архивный ref `archive/2026-12-26/coordination-source` оставить как резервную точку восстановления. Перед передачами повторно сверять HEAD.
+
+
+**Примечание к точности:** таблица отражает проверенные HEAD после документальных обновлений 2026-12-26. Перед любым новым удалением/перемещением refs повторить GitHub branch lookup и compare; не полагаться на исторические строки выше, если SHA изменились.
