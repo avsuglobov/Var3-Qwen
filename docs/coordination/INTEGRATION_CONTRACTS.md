@@ -74,3 +74,11 @@
 **IC-003:** теперь есть отдельный CORE документ каталога ошибок/retry и технический parser; статус повышен до «контракт документирован и код добавлен, ожидает проверки на актуальном HEAD и сверки UI consumer». Не считать полностью проверенным до завершения CI и подтверждения, что UI соблюдает endpoint-specific retry guidance.
 
 **IC-001:** UI consumer Workspace switcher уже использует серверный lifecycle/capability projection; ожидает статической и интеграционной проверки на точных актуальных SHA.
+
+
+### Последние consumer/fixture изменения
+
+- CORE HEAD `2f7a9931bd2611a4bd1f0e63fd2a33d77065654a`: fixture grant и audit теперь выполняются в одной транзакции (`web/scripts/ui-audit-fixture.mjs`).
+- UI HEAD `7c2a2647c3c5bf2a8c88316c485895455b596ea7`: REST adapter сохраняет server-provided Retry-After guidance (`web/lib/api/rest-adapter.ts`).
+
+Эти изменения улучшают согласованность UI-CORE-003/004, но не закрывают их acceptance до успешных проверок на точных SHA и фактического запуска fixture в disposable local environment.
