@@ -243,3 +243,10 @@ CORE continuation report подтвердил исправления собст�
 CORE-UI-006 обновлён в источнике: owner approval на локальную disposable fixture документировано как полученное. Это снимает только approval gate; обязательны `AIWS_TEST_FIXTURE_OWNER_APPROVED=1`, `AIWS_TEST_FIXTURE_ENABLED=1`, PostgreSQL, localhost для DB/app и database name ровно `aiws_audit`. Fixture фактически не запускалась, authenticated acceptance и cleanup evidence отсутствуют. Никаких CI/shared/remote/staging/production запусков не разрешено.
 
 **Копия CORE-UI-006 в Coordination обновлена до актуального source blob.** Новые CORE-UI-008 и CORE-UI-009 также сохранены в inbox как точные копии CORE source. UI Support compatibility report подтверждает, что Support API route/contract не менялись в последних CORE commits; ticket create UI остаётся consumer уже подтверждённого POST contract, но не authenticated acceptance. UI-CORE-007 по notification delivery/read-ack/SLA/escalation остаётся открытым.
+
+
+## Контрактная политика после merge CORE + UI — 2026-12-26
+
+CORE и UI код уже находятся в main, поэтому текущим источником API фактов является код/тесты на live main SHA, а не удалённые старые branch refs или прежние branch-level ответы. Старые contract handoffs сохраняются как история; каждый контракт перед новым использованием проверяется на актуальном main и реальном consumer.
+
+Для каждого API contract record обязательны: endpoint/method; request/response DTO; error code + HTTP status; auth principal и Tenant/Workspace scope; idempotency/retry/409 behavior; consumer locations; source SHA; backend tests; consumer tests; unresolved questions. Mock, design doc или старый branch SHA не являются подтверждением текущего production contract.
