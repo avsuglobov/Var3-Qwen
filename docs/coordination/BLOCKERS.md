@@ -83,3 +83,38 @@
 - GET assistant DTO не сообщает server-derived action capabilities; UI не должен выводить права из legacy Workspace role.
 - CORE-UI-007 утверждает unconditional CRM task denial, но текущий guard в `ai/reply.ts` проверяет только `crmTask && crmPermissions.length`. Пустой массив references не блокирует CRM-class task.
 - **Критерий снятия:** CORE публикует точный provider scope/safe DTO, capability projection или решение по UX, а также исправляет/документирует CRM runtime guard с тестами на пустые и непустые references. UI повторно проверяет всё на новом CORE SHA.
+
+
+---
+
+## Blocker refresh — 2026-12-26 06:02 UTC
+
+| ID | Текущий статус | Evidence / критерий снятия |
+|---|---|---|
+| BL-001 | Реализация CORE и UI consumer есть; acceptance pending | Успешная проверка GET /api/workspaces и UI lifecycle states на текущих SHA |
+| BL-002 | CORE endpoint и UI queue page есть; acceptance pending | CI + authenticated operator test, включая 401/403, pagination и activation refresh |
+| BL-003 | CORE catalog/retry policy и UI mapping выровнены; acceptance pending | CI и UI error-state проверки на текущих HEAD; не добавлять автоматические mutation retries |
+| BL-004 | Owner approval документировано CORE-UI-006; fixture implementation есть; запуск не подтверждён | Только локальная disposable PostgreSQL aiws_audit, все env safety gates, test output и cleanup evidence |
+| BL-005 | Закрыта CD-008 | Integration target CORE branch, фиксировать SHA; merge/rebase по-прежнему запрещён |
+| BL-006 | Активна | CORE/UI diverged: UI ahead 453 / behind 896; отдельный integration plan владельца необходим |
+| BL-007 | Активна | CORE run 51905825165 queued на CORE c44ac96; UI run 51906477963 queued на UI 5a23116; UI audit в CORE workflow skipped |
+| BL-008 | Частично разрешена, остаётся открытой | CRM guard mismatch исправлен CORE commit 134fbe...; provider scope и action capability projection по UI-CORE-006 ещё требуют ответа |
+
+### Дополнительные W-4 external gates
+
+| ID | Блокировка | Условие снятия |
+|---|---|---|
+| BL-009 | Реальный TC-0201..TC-0205 package не получен; intake остаётся NOT_RECEIVED | Получить sanitized package по secure channel, проверить digest/schema и получить scope-specific owner approvals |
+| BL-010 | TC-W4-001 shared environment execution и TAC/TM runtime provisioning не разрешены | Signed exact SQL digest/change ticket, baseline and backup/restore evidence, DBA/Security approval, dedicated runtime role/DSN/TAC key и отдельная execution authorization |
+| BL-011 | Коммерческие правила и monetized AI не готовы к operational use | OAD-03/OQ-03-1/OAD-08/OAD-10 owner decisions; canonical TC accounting path, provider-attempt reconciliation и acceptance на точных SHA |
+
+### Дополнительные deferred capabilities (не считать реализованными end-to-end)
+
+- Durable Tenant-scoped CRM grants and operation-level authorization.
+- URL/sync knowledge ingestion.
+- Support notification/SLA/uptime background workers.
+- Remaining import recovery cases.
+- Commercial provider/webhook/invoice/refund automation.
+- End-to-end canonical TC AI provider accounting across all provider routes.
+
+Не закрывать эти блокировки только на основании существования contract/design docs или отдельных unit tests.
