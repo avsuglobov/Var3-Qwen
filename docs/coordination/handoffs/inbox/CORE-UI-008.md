@@ -2,7 +2,7 @@
 
 **Status:** ready for UI action  
 **Created:** 2026-12-26  
-**CORE source:** `saas/w4-product-foundation`; implementation fix commit currently in progress after CI evidence on `c44ac969a505eb558407c3cf705ef9c9a8791043`.
+**CORE source:** `saas/w4-product-foundation`; fixes committed in `2b57beac15c78cacec4dc2bb11cd63c537181383` (HTTP 500 contract), `567eea7115c01d0520eededa6a7508352431aa1f` (route inventory count), and `81f6b944b2140ce1458c93f7bd30075cea7dd927` (Workspace lifecycle route mock).
 
 ## Finding
 
@@ -32,14 +32,14 @@ No UI runtime behavior change is requested. No automatic retry behavior is autho
 
 ## Verification evidence
 
-On CORE commit `c44ac969a505eb558407c3cf705ef9c9a8791043`:
+Original failure evidence was on CORE commit `c44ac969a505eb558407c3cf705ef9c9a8791043`; the CORE-owned test defects are now corrected in the commits above:
 - UI TypeScript: PASS
 - UI ESLint: PASS
 - UI production build: PASS
 - UI focused Workspace selection tests: PASS
 - UI full Vitest: FAIL, exactly one failure in the HTTP 500 fallback expectation.
 - CORE shared API catalog tests passed.
-- CORE main Vitest also exposed separate CORE-owned test defects; these are being corrected in CORE, not delegated to UI.
+- CORE main Vitest also exposed separate CORE-owned test defects. Those have been corrected in CORE; fresh full CI on the latest CORE SHA is still required.
 
 Workflow: UI W-4 static acceptance, run `51906477963`, job `160481608854`.
 
