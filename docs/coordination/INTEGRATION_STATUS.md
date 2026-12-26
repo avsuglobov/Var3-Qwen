@@ -69,3 +69,68 @@ CORE и UI должны выполнить первичную синхрониз
 **UI-CORE-005:** организационная неопределённость относительно branch-level integration target снята решением владельца. Техническая интеграция по-прежнему требует проверки конкретных контрактов и SHA.
 
 **Зафиксированные HEAD на момент решения:** CORE `f52d74bc3d7ed088dbb74e17dba83722e16c8915`; UI `8b04f8e7ceefc34bc4ae59ee97d9054308b0e923` (последний известный после записи sync report; повторная проверка текущего UI HEAD не выполнялась в рамках этого решения).
+
+
+---
+
+## Полная актуализация — 2026-12-26 (проверка GitHub)
+
+### Текущие refs на момент контрольного снимка
+
+| Ветка | HEAD SHA |
+|---|---|
+| `main` | `749a4048ad5149a409767a757aa6336c1cc1f78d` |
+| `saas/w4-product-foundation` | `5dfb398007b6c45c5b42d846f332e6e38922540d` |
+| `UI-frontend` | `e2e263af4186d91f24e5f63e0313a8580fefc252` |
+| `Coordination` до этой записи | `e77522f4a7cb607f224728f38be72f48ef97005c` |
+
+Ветки активно менялись во время проверки: CORE и UI получили новые коммиты в течение нескольких секунд. SHA выше — контрольный снимок, а не гарантия, что ветки не продвинутся после записи.
+
+### Актуальная Git divergence относительно main
+
+| Ветка | Ahead | Behind | Merge base | Изменённых файлов в compare |
+|---|---:|---:|---|---:|
+| CORE | 849 | 305 | `f3fb58b90bc5a513e9cfc896a6511fcfeb835f51` | 190 |
+| UI | 145 | 16 | `5adcc7090e6a0f963cb397783fe535b463f42b52` | 69 |
+
+Compare CORE → UI: diverged; UI ahead 434 / behind 849; merge base `f3fb58b90bc5a513e9cfc896a6511fcfeb835f51`; 202 изменённых файла в сравнении. Это Git-счётчики, не проценты готовности. Ветки не являются простой последовательной историей и не должны автоматически merge/rebase.
+
+### Изменения CORE, влияющие на UI
+
+На текущем CORE HEAD обнаружены новые коммиты:
+- `a46d9db` — server-derived Tenant lifecycle и pending Tenant query;
+- `b77fc2a` — additive Workspace lifecycle projection;
+- `595266c` — operator-only pending Tenant discovery;
+- `92c3d41`, `daade94`, `02ce750`, `097afc7` — единый публичный API error code / HTTP mapping;
+- `29903e8` — изолированный HTTP-based authenticated UI audit fixture;
+- `c2bf5e9`, `5dfb398` — тесты каталога ошибок, pending Tenant route и Workspace lifecycle response.
+
+Подтверждённые файлы на CORE:
+- `web/app/api/workspaces/route.ts` — GET теперь добавляет server-derived `context` с lifecycle/capability projection;
+- `web/app/api/platform/tenants/pending/route.ts` — отдельный GET с strict Platform Operator guard, limit/query/cursor validation и пагинированным ответом;
+- `web/lib/api/types.ts`, `web/lib/api/error-catalog.ts` — расширенный экспортируемый union и единая HTTP mapping таблица;
+- `web/scripts/ui-audit-fixture.mjs` — fixture создаёт Tenant/Workspace/memberships через HTTP lifecycle endpoints; прямой SQL ограничен grant для отдельного synthetic Platform Operator и audit-записи. Скрипт запрещает не-local host и БД, кроме disposable `aiws_audit`, и требует явный opt-in.
+
+Это подтверждает наличие реализации в CORE branch, но не прохождение тестов на текущем HEAD и не production-доступность.
+
+### Статус запросов UI → CORE
+
+| ID | Обновлённый статус | Основание |
+|---|---|---|
+| UI-CORE-001 | Реализация обнаружена; ожидает проверки на актуальном HEAD | `GET /api/workspaces` содержит lifecycle/context projection; добавлен `tenant-lifecycle-projection.test.ts` |
+| UI-CORE-002 | Реализация обнаружена; ожидает проверки на актуальном HEAD | `GET /api/platform/tenants/pending`, strict operator guard; добавлен route test |
+| UI-CORE-003 | Каталог и HTTP mapping реализованы; UI получил выравнивающие коммиты; retry semantics требуют отдельного подтверждения | CORE `ApiErrorCode` и `API_ERROR_HTTP_STATUS`; UI добавил общий catalog и mapping. Не найдено подтверждение полного endpoint-by-endpoint retry guide |
+| UI-CORE-004 | Fixture implementation добавлена; acceptance не подтверждена | `ui-audit-fixture.mjs` с HTTP lifecycle; прямой SQL только для operator grant в disposable local DB; выполнение fixture и полный authenticated UI audit не подтверждены |
+| UI-CORE-005 | Закрыта решением владельца | CD-008: UI может работать против CORE branch с фиксацией SHA; merge запрещён без отдельного разрешения |
+
+### PR и проверки
+
+- PR #127: open, Draft, unmerged; head на момент проверки `5dfb398007b6c45c5b42d846f332e6e38922540d`, base `main`, base SHA в PR `f3fb58b90bc5a513e9cfc896a6511fcfeb835f51`. PR body сохраняет прежнее описание принятия на SHA `2142f48...`; оно не подтверждает проверки последних коммитов.
+- PR #130: closed, Draft, unmerged; head `bab5a950287a75a60993ecb0aad02e4f324409f7`, base CORE на старом SHA `f52d74b...`. Не считать этот PR интегрированным в UI или CORE.
+- На CORE HEAD `5dfb398...` свежие Actions runs были в статусе queued; UI-audit workflow для PR #127 был skipped. Это не успешное прохождение.
+- На UI HEAD `e2e263a...` workflow `UI W-4 static acceptance` был queued. Следовательно, свежая UI static acceptance на этом SHA не подтверждена.
+- Ранее завершённые проверки на старых SHA не переносить на текущие HEAD.
+
+### Вывод
+
+Параллельная разработка продолжается. CORE реализовал значительную часть четырёх технических запросов UI, а UI начал синхронизацию общего каталога ошибок. Но acceptance текущих HEAD ожидает CI; UI-CORE-003 требует явной retry-семантики; UI-CORE-004 требует фактического безопасного запуска fixture и последующей authenticated acceptance. Production readiness, совместная интеграция и готовность к merge не подтверждены.
