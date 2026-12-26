@@ -134,3 +134,20 @@ Compare CORE → UI: diverged; UI ahead 434 / behind 849; merge base `f3fb58b90b
 ### Вывод
 
 Параллельная разработка продолжается. CORE реализовал значительную часть четырёх технических запросов UI, а UI начал синхронизацию общего каталога ошибок. Но acceptance текущих HEAD ожидает CI; UI-CORE-003 требует явной retry-семантики; UI-CORE-004 требует фактического безопасного запуска fixture и последующей authenticated acceptance. Production readiness, совместная интеграция и готовность к merge не подтверждены.
+
+
+### Движение веток после контрольного снимка
+
+Во время продолжения проверки агенты добавили новые коммиты. Последние refs, повторно прочитанные 2026-12-26:
+- CORE: `32d1205d9e470277328d2791c0376e3d03348edf`;
+- UI: `e6ea7337514ab21d17eb4487c57e777c26725a6f`;
+- main: `749a4048ad5149a409767a757aa6336c1cc1f78d`;
+- Coordination перед этим дополнением: `bb84859a8af8a17a62ebb2df7a42e3ec1dcccf75`.
+
+Новые подтверждённые изменения:
+- CORE `61f181e`, `fc1c845`, `e2d76bd`, `b11eea7`: общий Retry-After parser, тест его семантики и отдельный документ `W4_API_ERROR_CATALOG_AND_RETRY_POLICY.md`.
+- CORE `32d1205`: дополнительное тестовое покрытие guard для UI fixture.
+- UI `cecf086`: Workspace switcher начал использовать Tenant lifecycle и first-Workspace capability.
+- UI `e6ea733`: убрана подсказка выбора Workspace при неоднозначном Tenant context.
+
+На CORE HEAD `32d1205...` свежие workflow runs всё ещё queued; UI-audit для PR #127 skipped. Для UI HEAD `e6ea733...` свежий static acceptance run также queued на момент последней выборки. Поэтому новые реализации пока не объявлять проверенными.
