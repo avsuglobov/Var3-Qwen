@@ -272,7 +272,7 @@ Branches 3/3; PRs 129/129; main history 1 470 на baseline; W-4 delta 310 commi
 
 ---
 
-## Актуализация: CORE + main и UI readiness — 2026-12-26 14:30 UTC
+## Актуализация: CORE + main и UI readiness — 2026-12-26
 
 ### CORE + main — техническая приёмка завершена
 
