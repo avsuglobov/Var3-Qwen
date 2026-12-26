@@ -164,3 +164,48 @@ Compare CORE → UI: diverged; UI ahead 434 / behind 849; merge base `f3fb58b90b
 
 
 **Финальная перепроверка refs перед завершением актуализации:** CORE продвинулся ещё до `88f55a5961580eaa499eb0539cb357a05c903778` (последний обнаруженный commit меняет `web/tests/tenant-lifecycle-projection.test.ts`); UI остаётся `7c2a2647c3c5bf2a8c88316c485895455b596ea7`; main — `749a4048ad5149a409767a757aa6336c1cc1f78d`; Coordination после этого обновления — новый commit будет указан в финальном отчёте. Ветка CORE продолжала двигаться в процессе аудита, поэтому CI для окончательного CORE HEAD необходимо проверить повторно после завершения запуска.
+
+
+---
+
+## Контрольный срез UI/CORE — Platform Operator queue и UI-CORE-006 (2026-12-26)
+
+### Точные refs на момент проверки
+
+| Поток | HEAD / source SHA | Назначение |
+|---|---|---|
+| UI-frontend | `fac19f96d911b34e295a44a61a0ee0dced4c4351` | Последний UI commit; handoff request UI-CORE-006 |
+| UI queue code | `b8ad3f63e7d2ea047f9baa41ffabee5c890ff0d2` | Pending Tenant queue component/page |
+| CORE branch | `c44ac969a505eb558407c3cf705ef9c9a8791043` | Целевая ветка совместимости по CD-008 |
+| CORE runtime source | `d37405d5a9d9f892deabb24eb7cf6e33381c5555` | SaaS assistant execution/provider contract reviewed for CORE-UI-007 |
+| Coordination before this status update | `d31c697fa10c877cf20d52dde33734081e868563` | Handoff register, IC-007 and BL-008 added |
+
+CORE compare from runtime source `d37405d...` to branch HEAD `c44ac96...` shows only handoff/contract/fixture documentation changes; no later runtime code changes in that range.
+
+### UI implementation status
+
+- Added `/platform/tenants` and `PendingTenantsView` on UI code SHA `b8ad3f6...`.
+- The page consumes only CORE-UI-004 safe DTO, handles strict 401/403 states, loading/empty/error, search, cursor pagination, refresh and explicit activation confirmation.
+- Activation calls the existing strict-guarded POST route; queue is re-read after success or a 409 state conflict. No optimistic status change or automatic retry.
+- Page is not linked in the general sidebar; server authorization remains authoritative.
+- UI static acceptance run `51905975179` is queued on exact UI code SHA `b8ad3f6...`; no PASS is claimed.
+- The report and handoff source are in `docs/audits/UI_CORE_COMPATIBILITY_20261226.md` and `docs/audits/UI_W4_CORE_REQUESTS_20261226.md` on UI branch.
+
+### New open UI-CORE-006 / BL-008
+
+UI reviewed CORE-UI-007 and found:
+1. SaaS assistant provider/model routing resolves against `readAiGatewayBlock().providers`, but CORE `readAiGatewayBlock()` reads Workspace-scoped `.data/secrets-ws/<workspaceId>.json`; a separate Tenant-scoped provider catalog is not confirmed.
+2. Assistant GET projection does not expose server-derived `canCreateVersion/canPublish/canDisable`; UI must not infer these from legacy Workspace role.
+3. CORE-UI-007 says CRM-class tasks are forbidden until a Tenant-scoped grant registry exists, but the reviewed runtime guard in `ai/reply.ts` throws only when `crmTask && crmPermissions.length`. With an empty array, the task continues beyond that guard.
+
+UI-CORE-006 asks CORE to clarify provider scope and safe projection, add capability guidance or document an alternate UI behavior, and align CRM task runtime enforcement/tests with the stated unconditional denial. The UI SaaS assistant editor is not implemented until these dependencies are resolved. Existing legacy `/agents` editor is not reused as a SaaS editor because it uses a different Workspace/local data model.
+
+### Fixture boundary
+
+CORE-UI-006 currently states owner approval for synthetic identities. UI has not independently received a direct owner instruction authorizing execution in this work context, so no fixture was run and no owner-approval environment flag was set. Authenticated UI acceptance remains unconfirmed.
+
+### CI and PR
+
+- CORE PG16/PG17 run `51905038507` remains queued on CORE branch SHA `1bb5f4693e4c1b3a8b4b8839fbb3b60e0b9a3ebb`; the later CORE branch head `c44ac96...` contains documentation-only changes relative to the runtime source. This is not a PASS on the exact latest branch HEAD.
+- UI static acceptance `51905975179` remains queued on UI code SHA `b8ad3f6...`.
+- PR #127 remains Open / Draft / Unmerged. No merge/rebase/cherry-pick, main change, CORE code change or production action was performed.
