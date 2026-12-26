@@ -96,3 +96,39 @@
   3. runtime CRM task guard в `ai/reply.ts` проверяет `crmTask && crmPermissions.length`, поэтому при пустом массиве CRM-class task не блокируется, что расходится с CORE-UI-007.
 - Источник и точные refs приведены в `handoffs/inbox/UI-CORE-006.md`. UI не будет подменять эти контракты legacy Workspace settings или локальными ролями.
 - До ответа CORE SaaS assistant editor не реализуется; независимые UI задачи продолжаются.
+
+
+---
+
+## Handoff refresh — 2026-12-26 06:02 UTC
+
+Текущие source refs: CORE `c44ac969a505eb558407c3cf705ef9c9a8791043`; UI `5a231163c217517c9eb818cf3f8eeb8577f28804`.
+
+### UI → CORE
+
+| ID | Суть | Статус на текущем срезе |
+|---|---|---|
+| UI-CORE-001 | Tenant/Workspace lifecycle projection | CORE принял и реализовал; UI switcher потребляет context/capabilities, включая fail-closed unknown state и first/additional Workspace flow; acceptance pending |
+| UI-CORE-002 | Operator pending Tenant discovery | CORE принял и реализовал strict-guarded GET; UI queue page /platform/tenants реализована с safe DTO и confirmation; acceptance pending |
+| UI-CORE-003 | Error catalog / HTTP / retry | CORE реализовал каталог и policy; UI union/mapping совпадают, Retry-After сохраняется; acceptance pending |
+| UI-CORE-004 | Safe authenticated UI fixture | CORE-UI-006 разрешает только локальную disposable aiws_audit после owner approval; fixture ещё не запускалась, acceptance pending |
+| UI-CORE-005 | Sequencing до merge | Закрыта CD-008; UI работает против CORE branch, SHA фиксируется, merge запрещён |
+| UI-CORE-006 | SaaS AI provider scope / capabilities / CRM task guard | Открыта; CRM guard исправлен CORE commit 134fbe..., но provider scope и server-derived action capabilities остаются без окончательного ответа |
+
+### CORE → UI
+
+В Coordination inbox добавлены точные копии исходных handoff файлов из CORE branch:
+- `CORE-UI-003.md` — Workspace lifecycle projection; готова к проверке.
+- `CORE-UI-004.md` — Platform Operator pending Tenant discovery; готова к проверке.
+- `CORE-UI-005.md` — API error catalog and retry semantics; готова к проверке.
+- `CORE-UI-006.md` — safe authenticated disposable UI audit fixture; owner approval recorded, execution pending.
+- `CORE-UI-007.md` — SaaS AI assistant editor and CRM permission boundary; consumer design allowed, acceptance not confirmed.
+
+Источники: `saas/w4-product-foundation/docs/coordination/handoffs/inbox/`; файлы содержат исходные source SHA и условия. Копии в Coordination являются информационными snapshot, не заменяют актуальный handoff в CORE branch.
+
+### Дополнительная UI реализация
+
+- Workspace lifecycle consumer и first/additional Workspace creation находятся в UI branch.
+- Pending Tenant queue реализована отдельной страницей; strict server guard остаётся authority.
+- UI types/error catalog выровнены с CORE.
+- SaaS AI assistant editor не реализован, пока UI-CORE-006 не закрыт.
