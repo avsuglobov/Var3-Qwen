@@ -198,11 +198,11 @@ function SlaLine({ label, dueAt, breached, completedAt, deferred }: {
 }) {
   let text = "Цель не задана";
   let tone = "text-muted-foreground";
-  if (deferred) {
-    text = "Не рассчитано: используется рабочий календарь";
-  } else if (completedAt) {
+  if (completedAt) {
     text = `Выполнено ${formatDate(completedAt)}`;
     tone = "text-foreground";
+  } else if (deferred) {
+    text = "Не рассчитано: используется рабочий календарь";
   } else if (dueAt && breached) {
     text = `Нарушено · срок ${formatDate(dueAt)}`;
     tone = "text-destructive";
@@ -313,7 +313,7 @@ export function SupportView() {
 
           <section className="mt-6" aria-labelledby="support-tickets-heading">
             <div className="mb-3 flex items-center justify-between gap-3">
-              <h2 id="support-tickets-heading" className="text-lg font-semibold">Мои обращения и обращения организации</h2>
+              <h2 id="support-tickets-heading" className="text-lg font-semibold">Обращения поддержки</h2>
               <span className="text-xs text-muted-foreground">{data.tickets.length}</span>
             </div>
             {data.tickets.length === 0 ? (
@@ -381,7 +381,7 @@ export function SupportView() {
                   {data.inAppNotifications.map((item) => (
                     <li key={item.id} className="p-4">
                       <p className="text-sm font-medium">{eventLabel[item.event_type] ?? "Обновление сервиса"}</p>
-                      <p className="mt-1 text-xs text-muted-foreground">Статус записи: {item.status} · {formatDate(item.created_at)}</p>
+                      <p className="mt-1 text-xs text-muted-foreground">Состояние записи: {item.status === "sent" ? "сохранена" : item.status} · {formatDate(item.created_at)}</p>
                     </li>
                   ))}
                 </ul>
