@@ -218,8 +218,9 @@ BEGIN
   SELECT s.aggregate_sequence INTO STRICT v_seq FROM commercial.subscriptions AS s
     WHERE s.subscription_id=p_subscription AND s.source_tenant_id=p_source_tenant AND s.status='active' FOR SHARE;
   INSERT INTO commercial.freshness_watermarks(source_tenant_id) VALUES(p_source_tenant) ON CONFLICT DO NOTHING;
-  UPDATE commercial.freshness_watermarks SET watermark_sequence=watermark_sequence+1,updated_at=v_confirmed
-    WHERE source_tenant_id=p_source_tenant RETURNING watermark_sequence INTO v_watermark;
+  UPDATE commercial.freshness_watermarks AS w
+    SET watermark_sequence=w.watermark_sequence+1,updated_at=v_confirmed
+    WHERE w.source_tenant_id=p_source_tenant RETURNING w.watermark_sequence INTO v_watermark;
   v_confirmation:=gen_random_uuid();
   SELECT key_id,secret INTO STRICT v_key_id,v_secret FROM commercial.signing_keys
     WHERE active ORDER BY created_at DESC LIMIT 1;
