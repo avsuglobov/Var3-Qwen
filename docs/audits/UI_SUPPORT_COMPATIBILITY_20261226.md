@@ -182,3 +182,13 @@ Reviewed read-only at CORE HEAD `c44ac969a505eb558407c3cf705ef9c9a8791043`, sour
 - UI static acceptance run `51911370589` on code SHA `34e0a25b4e7de496d6bf1dd1fc48d7df2a495181`: TypeScript, ESLint, focused Workspace tests and color-token checks passed; complete Vitest suite failed; production build was still running at this checkpoint.
 - CORE W-4 TC/TX acceptance run `51905825165` passed on the older CORE SHA `c44ac969...`; it must not be transferred to the newer CORE SHA `e167ce5...`. Fresh CORE workflows on `e167ce5...` were queued.
 - Authenticated UI fixture was not run: this execution environment has no checked-out project or configured local disposable PostgreSQL `aiws_audit`. No shared/remote database or CI fixture was used.
+
+
+## Final branch movement checkpoint — 2026-12-26
+
+- Current CORE HEAD rechecked: `1de0c6d3d66e94e2502bb2ced3aaa387e40d3e13`.
+- Compared with previously reviewed CORE `c44ac969...`, intervening changes are confined to CORE handoff/test files and `web/lib/server/ai/reply.ts` CRM-task fail-closed guard. The Support API route and Support contract files are unchanged in the compare, so the Support UI contract reviewed above remains unchanged at this newer CORE HEAD.
+- The latest two CORE commits after `e167ce5...` modify only AI CRM execution security and its tests. CORE workflows on `1de0c6d...` were queued at the time of this checkpoint.
+- PR #127 remains Open / Draft / Unmerged, now pointing to CORE head `1de0c6d...`; base remains `main`.
+- UI code commit remains `34e0a25...`; UI branch documentation/checkpoint commits do not alter the Support runtime code. Run `51911370589` on that code SHA has TypeScript, ESLint, focused Workspace tests and color-token checks passed; the complete Vitest suite failed; production build was still running.
+- The CORE handoff `CORE-UI-008.md` requests a one-line UI test expectation correction. No UI test change was made; explicit owner authorization is still required by the active project rules.
