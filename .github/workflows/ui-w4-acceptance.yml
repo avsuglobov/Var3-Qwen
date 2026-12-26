@@ -1,0 +1,75 @@
+name: UI W-4 acceptance
+
+on:
+  push:
+    branches:
+      - "ui/w4-core-*"
+
+permissions:
+  contents: read
+
+jobs:
+  ui-w4:
+    name: UI unit, static, build and responsive/a11y acceptance
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ui-w4-\${{ github.run_id }}
+          POSTGRES_DB: aiws_ui
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d aiws_ui"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      AIWS_DB_DRIVER: postgres
+      DATABASE_URL: postgresql://postgres:ui-w4-\${{ github.run_id }}@localhost:5432/aiws_ui
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        working-directory: web
+        run: |
+          npm ci
+          python3 -m pip install --quiet pillow
+      - name: Install Playwright Chromium
+        working-directory: web
+        run: npx playwright install --with-deps chromium
+      - name: TypeScript, lint, all unit tests and color-token checks
+        working-directory: web
+        run: npm run check
+      - name: Production build
+        working-directory: web
+        run: npm run build
+      - name: Accessibility E2E
+        working-directory: web
+        run: npm run e2e:a11y
+      - name: Full responsive and UI audit
+        working-directory: web
+        run: npm run audit:screens
+      - name: Upload UI audit evidence
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: ui-w4-audit-\${{ github.run_id }}
+          if-no-files-found: ignore
+          path: |
+            web/audit-output/findings.md
+            web/audit-output/coverage.md
+            web/audit-output/manifest.csv
+            web/audit-output/audit-index.pdf
+            web/audit-output/state/manifest-*.json
