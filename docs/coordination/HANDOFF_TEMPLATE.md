@@ -72,3 +72,20 @@
 - **Результат проверки:**
 - **Дата и SHA проверки:**
 - **Финальный статус:**
+
+
+## Обязательный pre-action baseline (заполнить до начала работы)
+
+- Coordination HEAD SHA и дата проверки:
+- Main HEAD SHA и дата проверки:
+- Task branch / PR / source SHA:
+- Роль агента и область ответственности:
+- Прочитан `AGENT_MANDATORY_GATE.md` целиком: YES/NO:
+- Прочитаны обязательные реестры и task-specific handoff: YES/NO:
+- Применимые Decision IDs:
+- Применимые Blocker IDs и их статус:
+- Необходимые owner approvals / test identity / environment:
+- План и acceptance criteria:
+- Разрешённые и запрещённые действия:
+
+**Старт запрещён**, пока baseline не заполнен и обязательные approvals не подтверждены. При недоступности Coordination или незакрытом критическом blocker статус — BLOCKED.
