@@ -5,6 +5,7 @@
 #  2) security-e2e — наборы безопасности R4 / R4b / R5 в Chromium (Playwright).
 # UI-регрессии смотрит отдельный workflow ui-audit.yml.
 name: CI
+# Temporary integration validation: rerun on schema-upgrade coverage addition.
 # Temporary integration validation: branch-scoped trigger; checks remain unchanged.
 
 on:

@@ -1,4 +1,5 @@
 name: W-3.1 Tenant control-plane PostgreSQL integration
+# Temporary integration validation: rerun tenant acceptance at final test SHA.
 # Temporary integration validation: branch-scoped disposable PostgreSQL checks.
 
 on:
