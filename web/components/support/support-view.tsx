@@ -218,6 +218,8 @@ export function SupportView() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<LoadError | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
 
   const load = useCallback(async (manual = false) => {
     if (manual) setRefreshing(true);
@@ -267,6 +269,14 @@ export function SupportView() {
     return grouped;
   }, [data]);
 
+  const filteredTickets = useMemo(() => {
+    const query = searchQuery.trim().toLocaleLowerCase("ru-RU");
+    return (data?.tickets ?? []).filter((ticket) =>
+      (statusFilter === "all" || ticket.status === statusFilter) &&
+      (!query || `${ticket.subject} ${ticket.category ?? ""}`.toLocaleLowerCase("ru-RU").includes(query))
+    );
+  }, [data, searchQuery, statusFilter]);
+
   const errorCopy: Record<LoadError, { title: string; body: string }> = {
     unauthenticated: { title: "Требуется вход", body: "Сессия не подтверждена. Войдите в систему и откройте раздел снова." },
     forbidden: { title: "Нет доступа к Support", body: "Сервер не разрешил просмотр этого раздела для текущего пользователя." },
@@ -312,15 +322,46 @@ export function SupportView() {
           ) : null}
 
           <section className="mt-6" aria-labelledby="support-tickets-heading">
-            <div className="mb-3 flex items-center justify-between gap-3">
+            <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <h2 id="support-tickets-heading" className="text-lg font-semibold">Обращения поддержки</h2>
-              <span className="text-xs text-muted-foreground">{data.tickets.length}</span>
+              <span className="text-xs text-muted-foreground" aria-live="polite">Показано {filteredTickets.length} из {data.tickets.length}</span>
             </div>
             {data.tickets.length === 0 ? (
               <div className="rounded-card border border-border bg-card p-6 text-sm text-muted-foreground">Обращений пока нет.</div>
             ) : (
+              <>
+                <div className="mb-4 flex flex-col gap-2 sm:flex-row">
+                  <label className="min-w-0 flex-1">
+                    <span className="sr-only">Поиск по теме или категории обращения</span>
+                    <input
+                      type="search"
+                      value={searchQuery}
+                      onChange={(event) => setSearchQuery(event.target.value)}
+                      placeholder="Найти обращение по теме или категории"
+                      className="min-h-11 w-full rounded-md border border-input bg-background px-3 text-sm"
+                    />
+                  </label>
+                  <label>
+                    <span className="sr-only">Фильтр по статусу обращения</span>
+                    <select
+                      value={statusFilter}
+                      onChange={(event) => setStatusFilter(event.target.value)}
+                      className="min-h-11 w-full rounded-md border border-input bg-background px-3 text-sm sm:w-auto"
+                    >
+                      <option value="all">Все статусы</option>
+                      {Object.entries(ticketStatus).map(([value, label]) => (
+                        <option key={value} value={value}>{label}</option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+                {filteredTickets.length === 0 ? (
+                  <div className="rounded-card border border-border bg-card p-6 text-sm text-muted-foreground" role="status">
+                    По заданным условиям обращения не найдены. Измените поисковый запрос или выберите другой статус.
+                  </div>
+                ) : (
               <ul className="space-y-3">
-                {data.tickets.map((ticket) => {
+                {filteredTickets.map((ticket) => {
                   const events = eventsByTicket.get(ticket.id) ?? [];
                   const deferred = ticket.sla?.businessCalendarCalculation === "deferred";
                   return (
@@ -365,6 +406,8 @@ export function SupportView() {
                   );
                 })}
               </ul>
+                )}
+              </>
             )}
           </section>
 
