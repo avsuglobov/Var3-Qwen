@@ -228,9 +228,9 @@ export async function listRuntimePendingTenants(input: {
   const values: unknown[] = [];
   const where: string[] = ["status = 'pending'"];
   if (input.query?.trim()) {
-    const q = input.query.trim().slice(0, 100).replace(/[\\%_]/g, "\\$&");
-    values.push(`%${q}%`);
-    where.push(`name ILIKE $1 ESCAPE '\\\\'`);
+    const q = input.query.trim().slice(0, 100);
+    values.push(q);
+    where.push(`strpos(lower(name), lower($1)) > 0`);
   }
   if (cursor) {
     values.push(cursor.createdAt, cursor.id);
