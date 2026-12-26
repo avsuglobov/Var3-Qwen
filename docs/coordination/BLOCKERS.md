@@ -13,6 +13,7 @@
 | BL-005 | Branch-level integration target до merge PR #127 | UI может продолжать проверки против согласованной CORE-ветки | Владелец | **Снята решением владельца от 2026-12-26; см. ниже** |
 | BL-006 | Рабочие ветки существенно разошлись относительно main | Нельзя считать их готовыми к простому объединению | CORE / UI | Активная техническая зависимость |
 | BL-007 | Состояние CORE CI и конкретных проверок на точном актуальном HEAD не подтверждено этим baseline | Нельзя объявлять CORE acceptance успешной по старым отчётам | CORE | Требуется свежая проверка |
+| BL-008 | SaaS AI assistant provider scope, action capabilities и CRM-class task guard расходятся/неполны | Нельзя безопасно реализовать Tenant-scoped assistant editor или показывать CRM tasks как доступные | CORE | Открыта; требуется ответ по UI-CORE-006 |
 
 ## Правило обновления
 
@@ -73,3 +74,12 @@
 - **BL-003:** UI сохраняет Retry-After guidance в REST adapter (UI `7c2a264...`); ожидает проверку на актуальном CI и подтверждение соответствия CORE policy.
 - **BL-004:** CORE объединил fixture grant и audit в одну транзакцию (CORE `2f7a993...`); запуск и authenticated UI acceptance всё ещё ожидают подтверждения.
 - Последние refs на момент проверки: CORE `2f7a9931bd2611a4bd1f0e63fd2a33d77065654a`, UI `7c2a2647c3c5bf2a8c88316c485895455b596ea7`. Не переносить результаты CI с предыдущих SHA на эти коммиты.
+
+
+### Новая зависимость UI-CORE-006 — SaaS AI assistant editor
+
+- **BL-008:** открыта по UI-CORE-006.
+- Provider/model routing SaaS assistant проходит через `readAiGatewayBlock()`, который в именованном Workspace читает Workspace-scoped secrets; Tenant-scoped provider catalog не подтверждён.
+- GET assistant DTO не сообщает server-derived action capabilities; UI не должен выводить права из legacy Workspace role.
+- CORE-UI-007 утверждает unconditional CRM task denial, но текущий guard в `ai/reply.ts` проверяет только `crmTask && crmPermissions.length`. Пустой массив references не блокирует CRM-class task.
+- **Критерий снятия:** CORE публикует точный provider scope/safe DTO, capability projection или решение по UX, а также исправляет/документирует CRM runtime guard с тестами на пустые и непустые references. UI повторно проверяет всё на новом CORE SHA.
