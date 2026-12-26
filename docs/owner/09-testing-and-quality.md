@@ -1,5 +1,40 @@
 # Тестирование и качество
 
+## GitHub verification snapshot — 2026-12-26 21:23 UTC+07
+
+| SHA / область | Проверка | Результат |
+|---|---|---|
+| main ddabd940 | [CI #51959933992](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51959933992) | SUCCESS, 4/4 jobs: quality/tests, W-4 entitlement projection PG16, PG17, security E2E R4/R4b/R5 |
+| main quality job | job [160650653339](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51959933992/job/160650653339) | 134 test files passed / 5 skipped; 1 499 tests passed / 30 skipped |
+| Workspace selection | тот же quality job | tests/workspace-selection.test.ts: 4/4 passed |
+| TC-0201..TC-0205 validator | тот же quality job | 7 synthetic validator tests passed; это не подтверждение получения/приёмки реального Data Owner package |
+| CORE/W-4 pre-merge | [#51952256497](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51952256497), [#51952256487](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51952256487) | disposable outbox/projection и TC/TX checks PG16/PG17 — SUCCESS |
+| CORE merge | [#51954522331](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51954522331), [#51954522318](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51954522318) | merge CI 4/4; provisioning matrix 5/5 |
+| UI integration | [#51954920509](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51954920509), [#51954945832](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51954945832) | integration CI 4/4; final main merge CI 4/4 |
+| UI P1 audit | [#51954920422](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51954920422) | P1 audit capture SUCCESS; это не полный p1a–p5 UI audit |
+
+### Пропущенные тесты
+
+В main quality job пропущено 30 tests в 5 integration suites:
+- txcore-postgres.integration.test.ts — 15;
+- saas-foundation-postgres.integration.test.ts — 8;
+- saas-commercial-runtime-postgres.integration.test.ts — 3;
+- tenant-lifecycle-postgres.integration.test.ts — 3;
+- saas-ai-credit-runtime-postgres.integration.test.ts — 1.
+
+Отдельные W-4 outbox/projection PG16/17 jobs прошли, но это не превращает все пропущенные suites в PASS.
+
+### Что остаётся NOT RUN / не доказано
+
+- Полный UI audit p1a–p5 на точном merged main SHA.
+- Combined authenticated APP/AUTH/FLOW/TEN/LIFE/PLAN/AI/SEC/REL acceptance из CORE_UI_ACCEPTANCE_PLAN_20261226.md.
+- Физическое мобильное устройство, VoiceOver/NVDA и ручная визуальная приёмка.
+- Multi-process Storage/Session, crash/restart и конкурентная durability acceptance.
+- Реальные Tenant→TC mapping и production/shared-environment migration.
+
+Global Actions feed целиком не инвентаризировался; проверены точные relevant HEAD/merge runs. CI PASS не равен commercial или operational acceptance.
+
+
 ## Виды проверок
 - функциональные — отдельные функции работают правильно;
 - интеграционные — компоненты правильно взаимодействуют;
