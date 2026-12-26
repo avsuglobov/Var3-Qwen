@@ -121,3 +121,17 @@
 ### Доступность
 
 Контракты подтверждены в CORE branch, не в main. Они подходят для разработки/проверки против CORE branch по CD-008 с фиксацией SHA. Это не production/shared runtime availability.
+
+ 
+### IC-008 — Support notifications / SLA projection
+
+UI-CORE-007 проверен против CORE `c44ac969a505eb558407c3cf705ef9c9a8791043`. CORE GET `/api/saas/product-blocks/support` отдаёт tickets, ticketEvents, slaPolicies, incidents, components, incidentUpdates, notificationSubscriptions, recipient-scoped inAppNotifications и `notificationDispatchEnabled`.
+
+Подтверждённые границы:
+- Tenant Admin видит Tenant tickets; member — только собственные tickets.
+- Notification dispatch explicitly disabled; ticket mutations пишут events, но доставка recipient notifications не подтверждена.
+- Нет read/ack field/endpoint в reviewed contract.
+- Для SLA с business calendar due timestamps null, calculation deferred; UI обязан показывать not evaluated.
+- escalationRoles присутствует в projection, но не доказывает dispatch.
+
+UI Support consumer read-only и не симулирует доставку/read state. UI-CORE-007 остаётся открытым до ответа CORE по delivery, read/ack, календарному SLA и escalation execution.
