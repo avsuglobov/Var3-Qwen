@@ -96,3 +96,25 @@ Coordination хранит согласованную информацию, ко�
 Текущий `main` на момент восстановления: `4e1afe6b6c4865db24d14efd1e0b73bec19a619c`. Git compare показывает divergence: Coordination ahead 94 / behind 1118; merge base `749a4048ad5149a409767a757aa6336c1cc1f78`. Счётчики обозначают коммиты, а не степень готовности.
 
 **Рабочее правило:** Coordination остаётся отдельной активной веткой только для координационной документации. Не выполнять автоматический merge, rebase или cherry-pick в `main`. CORE и UI уже интегрированы в `main`; прежние названия их веток выше являются историческим baseline. Перед новым handoff сверять фактические SHA и не переносить старые статусы без проверки.
+
+
+## 10. Единая точка входа для агентов и текущая структура веток
+
+Перед любым действием все агенты обязаны выполнить [AGENT_MANDATORY_GATE.md](AGENT_MANDATORY_GATE.md). Краткий блок для prompt находится в [AGENT_START_PROMPT.md](AGENT_START_PROMPT.md). Актуальная очередность работ — [PROJECT_NEXT_STEPS.md](PROJECT_NEXT_STEPS.md), а источники истины и refs — [BRANCH_SYNC_MATRIX.md](BRANCH_SYNC_MATRIX.md).
+
+После объединения CORE + UI продуктовая база — `main`; постоянные refs `saas/w4-product-foundation` и `UI-frontend` отсутствуют. CORE и UI — роли/потоки ответственности, не действующие branch names. Coordination остаётся отдельной рабочей веткой только для координационных документов. Не сливать её в main и не rebasing ради выравнивания истории.
+
+
+
+## Актуализация после объединения CORE + UI — 2026-12-26
+
+Этот блок заменяет прежние предположения о постоянных ветках CORE/UI в исторических разделах выше.
+
+- Продуктовый код: `main@0be84292106b04046bd8529abe0de197321bc96d` на момент branch inventory. CORE и UI уже объединены в main; старые refs `saas/w4-product-foundation` и `UI-frontend` отсутствуют.
+- Координация: отдельная ветка `Coordination`; до начала этой документальной синхронизации её HEAD был `30ba387290e92d6a162eaa73cd2fc8ea2df003db`. Новые документы и текущие записи создаются только здесь.
+- Сравнение перед синхронизацией: diverged, Coordination ahead 96 / behind 1123; merge base `749a4048ad5149a409767a757aa6336c1cc1f78d`. Это не повод сливать или перебазировать ветки.
+- Временные audit refs и archive refs не являются рабочими ветками. Полный состав и SHA — в `BRANCH_SYNC_MATRIX.md`.
+- CI на main SHA `0be84292106b04046bd8529abe0de197321bc96d`: run [51958690704](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51958690704) был in_progress при проверке. Итоговый PASS не заявлять до завершения и проверки jobs.
+- Полная runtime/browser приёмка объединённого продукта не подтверждена; acceptance plan содержит NOT RUN до появления фактических run reports.
+
+**Обязательное правило:** до любого действия агент читает `AGENT_MANDATORY_GATE.md` и актуальные координационные документы. При недоступности Coordination — BLOCKED. CORE/UI являются ролями; новая продуктовая task branch создаётся от проверенного main только по отдельному заданию. Coordination не merge/rebase в main.
