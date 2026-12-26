@@ -243,3 +243,40 @@ CORE HEAD advanced to `b3e8d66640937902cd3a6358d665f4b0d7789c37`. Compare from `
 
 ### Next action
 Read the final conclusion and job steps for run `51914550423`. Record PASS/FAIL per step against the exact commit above. Do not treat a queued/in-progress/skipped step as PASS.
+
+
+---
+
+## CI completion and CORE-UI-009 compatibility review — 2026-12-26
+
+### CORE-UI-008 static acceptance result
+- UI code commit: `a6bfd2f67b06fcda6de258b445592130b0bf9eea`.
+- GitHub Actions run: `51914550423` — `UI W-4 static acceptance`.
+- Final job conclusion: **success**.
+- Confirmed successful steps on that exact code commit: dependency installation, TypeScript, ESLint, complete Vitest suite (failures not suppressed), focused Workspace selection tests, color-token checks and production build.
+- The workflow's explicit note that manual and authenticated SaaS checks remain outstanding is not a PASS for those checks. Authenticated UI acceptance is still unverified.
+- No local execution is claimed.
+
+### Fresh branch checkpoint
+- UI branch HEAD after the report-only follow-up: `2fab3638d8f013dec925efb09dd33de1e609ff4f`. Compare from code commit `a6bfd2f...` shows one additional commit and only this audit document changed.
+- CORE PR #127 head / target compatibility SHA: `2a776d55fec968feab70f985b6fa3dd6c2af9c83`.
+- PR #127 remains Open / Draft / Unmerged; base is `main`. No merge, rebase or PR state change was performed.
+- Coordination was re-read; it remains read-only. `main` was not changed.
+
+### CORE-UI-009 — UI consumer assessment
+Reviewed read-only at CORE SHA `2a776d55fec968feab70f985b6fa3dd6c2af9c83`:
+- `GET /api/saas/product-blocks/ai` preserves `assistants`, `knowledgeSources`, and `assistantVersions`; adds top-level `capabilities.canCreateAssistant` and per-assistant `canCreateVersion`, `canPublish`, `canDisable`.
+- These capability values are presentation guidance only. The server independently re-authorizes every mutation.
+- CRM task classes `crm_analysis`, `crm_enrichment`, `company_analytics`, and `workflow_automation` remain fail-closed and must not be offered as executable UI options.
+- Tenant-scoped provider/model catalog and secret lifecycle are not implemented. Legacy Workspace provider profiles must not be shown as Tenant SaaS configuration; no provider/model selector or credential form may be added on that basis.
+- Existing `/agents` page renders the legacy `AgentsView` and `TeamView`; inspected test-chat and AI trace components use the legacy AI client / Workspace API layer. They are not consumers of the SaaS AI product-block DTO.
+- No existing SaaS AI editor/list consumer was found in the reviewed UI entry points. Do not retrofit the legacy editor or silently route it to SaaS APIs.
+
+### Next safe UI slice
+- Implement a separate Tenant-scoped SaaS AI assistant list/detail flow only after the UI route placement and active Tenant context entry point are confirmed against the current app shell and onboarding lifecycle.
+- The initial flow can consume the additive capability projection and display only server-returned fields. It must not expose provider/model selection, CRM task execution, unverified limits, or invented tariff defaults.
+- Before implementation, inspect the complete route action payloads and error mappings, define explicit loading/empty/forbidden/unavailable states, and add tests for capability-driven visibility. Server authorization remains authoritative.
+- Authenticated interaction acceptance must use only the owner-approved local disposable PostgreSQL database `aiws_audit` with both fixture opt-in flags and localhost checks. If that local disposable environment is unavailable, stop; do not substitute shared/remote/CI/staging/production infrastructure.
+
+### Boundaries
+No runtime UI files, CORE, Coordination, `main`, test configuration or PR metadata were changed in this follow-up.
