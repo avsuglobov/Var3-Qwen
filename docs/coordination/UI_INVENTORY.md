@@ -313,3 +313,42 @@ flowchart TD
 - `web/components/`, `web/app/`, `web/e2e/`, `web/lib/api/`
 
 **Статус документа:** первичная инвентаризация подготовлена; ожидает независимой проверки UI и сверки с CORE.
+
+
+## 10. Результаты независимой проверки CORE и UI (2026-12-26)
+
+**Итоговая оценка:** PASS WITH GAPS. Обзорные 13 областей сохраняются, но наличие страницы или компонента нельзя считать доказательством законченного пользовательского сценария.
+
+Источники:
+- [Независимый отчёт UI](handoffs/inbox/UI-INVENTORY-REVIEW-RESULT-20261226.md)
+- [Независимый отчёт CORE](handoffs/inbox/CORE-INVENTORY-REVIEW-RESULT-20261226.md)
+
+### Подтверждённые уточнения UI
+
+1. **Tenant registration UI отсутствует.** CORE endpoint `POST /api/tenants/register` существует, но UI consumer не найден. Не путать его с legacy `onboarding-wizard.tsx` (настройка AI-сотрудника) или с Platform Operator pending queue. Регистрация UI — DEFER.
+2. **Pending Tenant queue существует как отдельный экран-кандидат**, но наличие route не доказывает интеграцию в основную навигацию. `/support` и `/platform/tenants` отсутствуют в `NAV_GROUPS`; для Support нужно решение о размещении, для Platform Operator допустимость скрытой навигации должна быть осознанной.
+3. **Browser/a11y coverage новых страниц отсутствует в текущем audit scope.** Support и Platform Tenants не включены в текущие route lists; отдельных component tests для соответствующих views не обнаружено. Требуются отдельные browser suites и keyboard/axe/responsive coverage после решения fixture safety.
+4. **Support UI — ограниченный сценарий:** создание обращения и read-only просмотр. Ticket transition/assignment/priority/first-response, subscription management и notification read/ack не подключены. `notification-bell.tsx` использует legacy `/api/events`, а не SaaS Support notification projection. Автоматическая доставка отключена (`notificationDispatchEnabled=false)); не обещать email/webhook.
+5. **Legacy Leads import не является SaaS Import.** Текущий UI использует `/api/collections/leads/batch`; SaaS onboarding import-job endpoint не имеет UI consumer. SaaS Import UI — DEFER до согласования upload, mapping, job status, pagination, replay/recovery и Tenant Admin permissions.
+6. **Legacy AI UI не является SaaS AI consumer.** Не подтверждён UI consumer для `GET /api/saas/product-blocks/ai`; legacy Agents/Knowledge/trace поверхности нужно описывать отдельно от будущего SaaS AI editor.
+7. **API error contract:** неизвестный HTTP 409 сейчас может fallback-классифицироваться как duplicate; отдельно согласовать нейтральный fallback и поведение при несовпадении `body.code` с HTTP status. Односторонне контракт не менять.
+8. **Workspace selector:** DTO текущего CORE endpoint подтверждён, но нужны tests для отсутствующего/неизвестного context, смены Workspace во время запроса, позднего ответа старого контекста и очистки прежних данных.
+9. **Большие UI-пакеты декомпозировать:** Support lifecycle; CRM и Leads import; legacy AI и SaaS AI; Documents/Tasks/Training; интеграции по каждому provider. Обзорные блоки можно сохранить, но не переносить их одним пакетом.
+10. **Добавить baseline route/navigation map.** Явно различать существующие в main страницы/aliases и новые UI изменения, чтобы не планировать повторный перенос уже имеющихся CRM, Leads, Docs, Calendar, Tasks, Team, Integrations и Settings.
+
+### Route-to-consumer baseline
+
+| UI surface | Фактический consumer / endpoint | Ограничение |
+|---|---|---|
+| WorkspaceSwitcher | `GET /api/workspaces`, switch/create/first-workspace mutations | Нужны race/unknown-context tests и authenticated acceptance |
+| Tenant registration | `POST /api/tenants/register` | API есть; UI consumer не найден |
+| PendingTenantsView | `GET /api/platform/tenants/pending`, activate POST | Экран есть; навигация и browser acceptance не подтверждены |
+| SupportView | GET/POST `/api/saas/product-blocks/support` | Intake + read-only view; admin actions/read-ack не подключены |
+| SaaS AI UI | `GET /api/saas/product-blocks/ai` | Consumer не найден |
+| SaaS Import UI | onboarding import-job API | Consumer не найден; legacy Leads import — другой API |
+
+### Fixture и acceptance safety
+
+UI fixture/scripts содержат `TRUNCATE ... CASCADE` и прямое создание synthetic Tenant, approved Workspace mapping, membership и Platform Operator grant. В рассмотренных scripts не обнаружены обязательная allowlist проверки host/database и fail-closed owner opt-in до destructive SQL. Workflow использует отдельный ephemeral PostgreSQL service, но это не защищает ручной запуск scripts с другим `DATABASE_URL`. До redesign не запускать fixture на shared/non-disposable окружениях. Статический UI run не закрывает authenticated E2E, responsive/device, VoiceOver/NVDA.
+
+**Gate:** наличие компонента, API или static CI PASS не является доказательством полного пользовательского сценария и не разрешает перенос.
