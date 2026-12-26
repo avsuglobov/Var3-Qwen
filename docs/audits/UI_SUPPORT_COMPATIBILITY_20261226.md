@@ -207,3 +207,8 @@ Reviewed read-only at CORE HEAD `c44ac969a505eb558407c3cf705ef9c9a8791043`, sour
 ### Final source movement — CORE `3960b03d`
 
 CORE advanced to `3960b03dcbb2ddbfcdaaec31aa8d05919f4ff225` after the previous checkpoint. Compare from `3086b0d...` shows only one added documentation file, `docs/coordination/handoffs/inbox/CORE-UI-009.md`; no Support runtime source or contract changed. CORE-UI-009 confirms the new AI assistant capability projection and CRM fail-closed behavior, while provider/model scope remains blocked. These AI changes do not affect the Support consumer reviewed in this report.
+
+
+### CORE HEAD recheck after latest handoff update
+
+CORE HEAD advanced to `b3e8d66640937902cd3a6358d665f4b0d7789c37`. Compare from `3960b03...` shows only a documentation update to `docs/coordination/handoffs/inbox/CORE-UI-008.md`; no runtime files or Support contracts changed. CORE-UI-008 still requests the one-line UI test expectation change. The UI test remains untouched pending separate owner authorization.
