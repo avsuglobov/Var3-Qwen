@@ -77,3 +77,61 @@ These are not added to the UI union because CORE has not supplied a complete end
 2. Keep UI-CORE-003 open until CORE publishes the complete endpoint/error/retry inventory.
 3. Continue the next contract-first UI slice from the W-4 UI register only after verifying its exact DTO and role projection on a freshly recorded CORE SHA.
 4. Keep lifecycle onboarding, Platform Operator queue and authenticated Tenant E2E blocked by their outstanding CORE/owner gates.
+
+
+---
+
+## Follow-up checkpoint — CORE lifecycle, operator queue and retry contract
+
+**This section supersedes the earlier open-status snapshot above where the newer CORE source has since implemented the contract.**
+
+### Revisions checked
+
+- CORE target branch HEAD: `88f55a5961580eaa499eb0539cb357a05c903778`
+- UI code HEAD before this follow-up report: `6b384d6a59dd117483ed1bbcf1f32f16893ab140`
+- Coordination HEAD: `e77522f4a7cb607f224728f38be72f48ef97005c`
+- CORE API error/retry policy: `docs/waves/w-4-saas-product-foundation/W4_API_ERROR_CATALOG_AND_RETRY_POLICY.md`, blob `3d6516f9b52d97ac28e06220ad6fa8238f4177c5`.
+
+### New CORE contracts verified
+
+1. `GET /api/workspaces` now appends server-derived `context` while preserving the existing `workspaces`, `activeWorkspaceId` and `defaultWorkspaceId` fields. Lifecycle kinds include `legacy_default`, `tenant_pending_approval`, `tenant_active_no_workspace`, `workspace_selection_required`, `workspace_selected`, `tenant_unavailable` and `tenant_context_ambiguous`. Capabilities are server-derived; the latest CORE tests explicitly assert that first-workspace state and selection-required state do not grant additional Workspace creation.
+2. `POST /api/tenants/first-workspace` accepts only `{ name }`; identity, Tenant Admin authority and Tenant are derived/checked server-side. On success it switches the authenticated session to the created Workspace. The UI now calls this route only when the server projection says `canProvisionFirstWorkspace`.
+3. `POST /api/workspaces` accepts only `{ name }`; the UI exposes the additional Workspace action only for `workspace_selected` with server-derived `canCreateWorkspace === true`. The route still performs its own server authorization.
+4. `GET /api/platform/tenants/pending?limit=<1..100>&q=<optional>&after=<opaque cursor>` is now present. It uses `guardStrictPlatformOperatorApi` and returns a paginated safe projection (`items`, `nextCursor`, `hasMore`). No UI queue consumer has been added yet.
+5. CORE now exports a complete public `ApiErrorCode` union, exhaustive HTTP map, safe status fallback and `parseRetryAfterMs`. The accompanying policy explicitly prohibits automatic retries and mutation replay without endpoint-specific idempotency/replay guarantees.
+
+### UI implementation now present
+
+- `web/lib/api/types.ts`: aligned the public error-code union and added optional `ApiError.retryAfterMs`.
+- `web/lib/api/error-catalog.ts`: added the shared exhaustive HTTP map, fallback map, own-key code guard and Retry-After parser.
+- `web/lib/api/rest-adapter.ts`: uses the shared catalog and preserves Retry-After metadata; it does not retry automatically.
+- `web/lib/server/store.ts`: legacy error responses use the shared HTTP map, preserving the exported `STATUS_BY_CODE` alias.
+- `web/components/layout/workspace-switcher.tsx`: consumes the lifecycle projection, distinguishes pending/active-no-workspace/ambiguous/unavailable/legacy/selection states, creates the first Workspace only when `canProvisionFirstWorkspace` is true, and offers additional Workspace creation only when the selected-context projection grants `canCreateWorkspace`.
+
+No tests were edited. No automatic retry or client-side Tenant/Workspace identity was introduced. All mutations still go through the authenticated CORE endpoints.
+
+### Updated request status
+
+| Request | Latest status |
+|---|---|
+| UI-CORE-001 | **CORE contract implemented; UI lifecycle consumer implemented.** Acceptance still depends on current CORE and UI CI and authenticated runtime validation. |
+| UI-CORE-002 | **CORE operator-only pending-list endpoint implemented and route tests added.** UI queue consumer remains future work; no synthetic operator identity is created by UI. |
+| UI-CORE-003 | **Canonical error catalog and Retry-After policy implemented in CORE; UI types/adapter aligned.** No automatic retry is performed. |
+| UI-CORE-004 | **Still blocked.** CORE's disposable fixture creates a synthetic viewer User through `/api/auth/users` and directly inserts a Platform Operator grant. This conflicts with the owner's standing prohibition on creating fake Tenant/Workspace/User identities without explicit approval. The fixture has not been run or adopted by UI. |
+| UI-CORE-005 | **Resolved as an organizational decision by owner-approved CD-008 in Coordination.** This remains branch-level compatibility, not a stacked merge or production acceptance. |
+
+### CI evidence and limitations
+
+- UI W-4 static acceptance run `51904182025`: queued on UI code HEAD `6b384d6a59dd117483ed1bbcf1f32f16893ab140` at last check. No success is claimed.
+- CORE W-4 TC/TX PostgreSQL PG16/PG17 run `51904177493`: queued on CORE HEAD `88f55a5961580eaa499eb0539cb357a05c903778` at last check. No success is claimed.
+- Earlier UI runs `51903731833` and `51903796785` failed on intermediate commits created while the multi-file type/catalog change was only partially applied. Their TypeScript step and dependent production build failed; ESLint, full Vitest and focused Workspace tests succeeded on those intermediate snapshots. These are not results for the current complete UI code HEAD.
+- The latest UI and CORE runs must complete before the current changes can be marked CI-verified.
+- Authenticated Tenant E2E, manual responsive/device checks and VoiceOver/NVDA remain unconfirmed.
+
+### Next actions
+
+1. Confirm UI static acceptance on the final UI code SHA.
+2. Confirm CORE PG16/PG17 and relevant route/catalog tests on the final CORE SHA.
+3. After CI is green, perform authenticated UI lifecycle checks only with an owner-approved fixture; do not use the current synthetic-user fixture without approval.
+4. Build the Platform Operator pending-Tenant UI queue as a separate UI slice, using only the new guarded GET contract; do not create or provision operator identities.
+5. Keep PR #127 Draft/open/unmerged and do not merge/rebase branches or modify `main`.
