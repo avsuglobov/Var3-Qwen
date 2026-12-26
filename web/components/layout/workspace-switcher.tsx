@@ -59,7 +59,7 @@ export function WorkspaceSwitcher({ collapsed = false }: { collapsed?: boolean }
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [selectionOpen, setSelectionOpen] = useState(false);
-  const [createOpen, setCreateOpen] = useState(false);
+  const [createMode, setCreateMode] = useState<"first" | "additional" | null>(null);
   const [workspaceName, setWorkspaceName] = useState("");
 
   const load = useCallback(async (): Promise<void> => {
@@ -118,23 +118,27 @@ export function WorkspaceSwitcher({ collapsed = false }: { collapsed?: boolean }
     }
   };
 
-  const createFirstWorkspace = async (): Promise<void> => {
+  const createWorkspace = async (): Promise<void> => {
     const name = workspaceName.trim();
-    if (busy || !name || !lifecycle?.capabilities.canProvisionFirstWorkspace) return;
+    const isFirst = createMode === "first";
+    if (busy || !name || !createMode) return;
+    if (isFirst && !lifecycle?.capabilities.canProvisionFirstWorkspace) return;
+    if (!isFirst && !lifecycle?.capabilities.canCreateWorkspace) return;
     setBusy(true);
     setError(null);
     try {
-      const res = await fetch("/api/tenants/first-workspace", {
+      const res = await fetch(isFirst ? "/api/tenants/first-workspace" : "/api/workspaces", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ name })
       });
       const data = (await res.json().catch(() => null)) as { message?: string } | null;
       if (!res.ok) {
-        setError(responseMessage(data, "Не удалось создать первое рабочее пространство. Обновите состояние и повторите попытку."));
+        setError(responseMessage(data, isFirst ? "Не удалось создать первое рабочее пространство. Обновите состояние и повторите попытку." : "Не удалось создать Workspace. Обновите состояние и повторите попытку."));
         return;
       }
-      // The endpoint switches the authenticated session after the transaction succeeds.
+      // First-Workspace provisioning switches the session; additional Workspace creation preserves it.
+      setCreateMode(null);
       window.location.reload();
     } catch {
       setError("Не удалось связаться с сервером. Первое рабочее пространство не было создано.");
@@ -146,6 +150,8 @@ export function WorkspaceSwitcher({ collapsed = false }: { collapsed?: boolean }
   const selection = resolveWorkspaceSelection(rows, active);
   const canProvisionFirstWorkspace = lifecycle?.kind === "tenant_active_no_workspace" &&
     lifecycle.capabilities.canProvisionFirstWorkspace;
+  const canCreateAdditionalWorkspace = lifecycle?.kind === "workspace_selected" &&
+    lifecycle.capabilities.canCreateWorkspace;
   const legacyDefault = lifecycle?.kind === "legacy_default" || (!lifecycle && rows.length === 0);
 
   if (collapsed && loadState === "ready" && rows.length === 0 && legacyDefault) return null;
@@ -176,7 +182,7 @@ export function WorkspaceSwitcher({ collapsed = false }: { collapsed?: boolean }
             <div className="rounded-sm border border-border bg-muted p-2 text-xs text-muted-foreground" data-testid="tenant-no-workspace">
               <p>Организация активирована, но рабочее пространство ещё не создано.</p>
               {canProvisionFirstWorkspace ? (
-                <Button type="button" className="mt-2 min-h-11" disabled={busy} onClick={() => setCreateOpen(true)}>
+                <Button type="button" className="mt-2 min-h-11" disabled={busy} onClick={() => setCreateMode("first")}>
                   Создать первое рабочее пространство
                 </Button>
               ) : (
@@ -209,6 +215,11 @@ export function WorkspaceSwitcher({ collapsed = false }: { collapsed?: boolean }
               ))}
             </select>
           )}
+          {canCreateAdditionalWorkspace ? (
+            <Button type="button" variant="secondary" className="min-h-11" disabled={busy} onClick={() => setCreateMode("additional")}>
+              Добавить Workspace
+            </Button>
+          ) : null}
           {selection.kind === "needs-selection" && loadState === "ready" && lifecycle?.kind !== "tenant_unavailable" && lifecycle?.kind !== "tenant_context_ambiguous" ? (
             <p id="workspace-selection-hint" className="text-xs text-muted-foreground" role="status" data-testid="workspace-selection-required">
               Выберите Workspace, чтобы открыть данные организации.
@@ -219,10 +230,10 @@ export function WorkspaceSwitcher({ collapsed = false }: { collapsed?: boolean }
         <button
           type="button"
           className="flex min-h-11 w-full items-center justify-center rounded-chip border border-border text-xs disabled:opacity-50"
-          onClick={() => canProvisionFirstWorkspace ? setCreateOpen(true) : setSelectionOpen(true)}
+          onClick={() => canProvisionFirstWorkspace ? setCreateMode("first") : canCreateAdditionalWorkspace ? setCreateMode("additional") : setSelectionOpen(true)}
           disabled={loadState !== "ready" || busy || (rows.length === 0 && !canProvisionFirstWorkspace)}
-          aria-label={canProvisionFirstWorkspace ? "Создать первое рабочее пространство" : "Выбрать Workspace"}
-          title={canProvisionFirstWorkspace ? "Создать первое рабочее пространство" : "Выбрать Workspace"}
+          aria-label={canProvisionFirstWorkspace ? "Создать первое рабочее пространство" : canCreateAdditionalWorkspace ? "Добавить Workspace" : "Выбрать Workspace"}
+          title={canProvisionFirstWorkspace ? "Создать первое рабочее пространство" : canCreateAdditionalWorkspace ? "Добавить Workspace" : "Выбрать Workspace"}
         >
           ⇄
         </button>
@@ -257,11 +268,11 @@ export function WorkspaceSwitcher({ collapsed = false }: { collapsed?: boolean }
         </DialogContent>
       </Dialog>
 
-      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+      <Dialog open={createMode !== null} onOpenChange={(open) => { if (!open && !busy) setCreateMode(null); }}>
         <DialogContent>
           <DialogHeader
-            title="Создать первое рабочее пространство"
-            description="Название будет сохранено в организации. После создания это пространство станет активным."
+            title={createMode === "first" ? "Создать первое рабочее пространство" : "Добавить Workspace"}
+            description={createMode === "first" ? "Название будет сохранено в организации. После создания это пространство станет активным." : "Новое рабочее пространство будет добавлено в организацию. Текущий Workspace останется активным."}
           />
           <DialogBody>
             <label htmlFor="first-workspace-name" className="mb-1 block text-sm font-medium">
@@ -281,9 +292,9 @@ export function WorkspaceSwitcher({ collapsed = false }: { collapsed?: boolean }
               type="button"
               className="mt-3 min-h-11 w-full"
               disabled={busy || workspaceName.trim().length === 0}
-              onClick={() => void createFirstWorkspace()}
+              onClick={() => void createWorkspace()}
             >
-              {busy ? "Создаём…" : "Создать Workspace"}
+              {busy ? "Создаём…" : createMode === "first" ? "Создать первое Workspace" : "Добавить Workspace"}
             </Button>
           </DialogBody>
         </DialogContent>
