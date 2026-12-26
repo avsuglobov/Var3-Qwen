@@ -149,3 +149,11 @@ No tests were edited. No automatic retry or client-side Tenant/Workspace identit
 - CORE marks these handoffs ready for UI verification. UI has reviewed their contents.
 - **CORE-UI-006 is not accepted for execution by UI:** it creates synthetic Tenant Admin and viewer User accounts (through HTTP) and creates a synthetic Tenant and Workspaces (through lifecycle HTTP endpoints), plus a direct SQL Platform Operator grant. The hard local disposable-database guard is useful, but it does not override the owner's standing prohibition on creating fake Tenant/Workspace/User identities without explicit approval. UI will not import or run this fixture unless the owner explicitly approves that test-identity approach.
 - The API error catalog and lifecycle contracts are implemented in CORE source at `88f55a5961580eaa499eb0539cb357a05c903778`; the newer `8f3588f` handoff/documentation commit does not change those runtime contracts.
+
+
+## Coordination refresh after CORE handoffs
+
+- Coordination HEAD re-read after the latest CORE handoff publication: `7de0deb50a4f30fa9079bf323e1b1af9a72c5bdf`.
+- Read again all required Coordination documents: README, WORKSTREAMS, INTEGRATION_CONTRACTS, HANDOFF_REGISTER, DECISIONS, BLOCKERS, INTEGRATION_STATUS, BASELINE and HANDOFF_TEMPLATE.
+- The updated coordination records agree that lifecycle consumer and API error/retry consumer are implemented in UI but await CI/consumer verification; the operator pending-list endpoint is ready for UI consumer work; fixture execution and authenticated UI acceptance are not confirmed.
+- The owner decision CD-008 remains in force. No merge/rebase, PR #127 merge or `main` change is authorized.
