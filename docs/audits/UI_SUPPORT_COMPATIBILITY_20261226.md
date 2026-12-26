@@ -59,3 +59,28 @@ UI-CORE-007 requests CORE clarification/implementation for:
 ## Next step
 
 Continue with Support user flows only after confirming the remaining CORE contract boundaries. Do not enable notification controls until dispatch and acknowledgement semantics are implemented and documented by CORE.
+
+
+---
+
+## Final GitHub checkpoint — 2026-12-26 13:19 +07:00
+
+| Branch | Exact HEAD |
+|---|---|
+| `UI-frontend` | `c2ffc0660d3de4baea1a48d04f02826030de33d7` |
+| `saas/w4-product-foundation` | `c44ac969a505eb558407c3cf705ef9c9a8791043` |
+| `Coordination` | `0e0c22b96bb676a69ad6ab595a91703e6679f8ef` |
+| `main` | `749a4048ad5149a409767a757aa6336c1cc1f78d` |
+
+### CI on exact current refs
+
+- UI W-4 static acceptance: run `51908818047`, queued on exact UI HEAD `c2ffc066...`; no conclusion yet.
+- CORE W-4 TC/TX PostgreSQL PG16/PG17: run `51905825165`, queued on exact CORE HEAD `c44ac969...`.
+- CORE UI-audit workflow: run `51905825193`, skipped on CORE HEAD; it is not an acceptance pass.
+- No local tests were run in this task. No tests were modified or disabled.
+
+### Coordination handoff state
+
+- `docs/coordination/handoffs/inbox/UI-CORE-007.md` exists in Coordination (current blob SHA `265c524536e23c16572cf713d0ee9a174903bd8e`).
+- The latest shared `HANDOFF_REGISTER.md` snapshot does not yet list UI-CORE-007; common Coordination registers are maintained centrally, so this UI stream has not edited them.
+- PR #127 remains Open / Draft / Unmerged. `main` is unchanged.
