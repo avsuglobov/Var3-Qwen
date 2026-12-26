@@ -68,7 +68,7 @@
 - Рабочая ветка `Coordination` восстановлена из `archive/2026-12-26/coordination-source`.
 - HEAD восстановленной ветки: `e2c5a24f6c5e54f2e7b4a6f22ce55343bfca5bf8`; GitHub подтвердил точное совпадение.
 - Main HEAD на момент сверки: `4e1afe6b6c4865db24d14efd1e0b73bec19a619c`.
-- Compare `main...Coordination`: `diverged`; Coordination ahead 94 и behind 1118; merge base `749a4048ad5149a409767a757aa6336c1cc1f78d`.
+- Compare `main...Coordination`: `diverged`; Coordination ahead 96 и behind 1122 (сравнение выполнено относительно main SHA `6f2def00d0b37a6a03e39f9cbaf9f0c56f5562e5`); merge base `749a4048ad5149a409767a757aa6336c1cc1f78d`.
 - Coordination содержит самостоятельный координационный контур: handoffs, решения, блокировки, контракты и inventories. Это не ветка разработки приложения.
 - Не выполнять автоматический merge/rebase/cherry-pick Coordination в main. Архивный ref сохранить как неизменяемую точку восстановления.
 - Старые статусы в handoffs и отчётах считать историческими до перепроверки на актуальном main и соответствующем кодовом SHA.
