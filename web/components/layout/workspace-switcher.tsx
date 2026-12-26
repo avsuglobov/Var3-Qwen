@@ -209,7 +209,7 @@ export function WorkspaceSwitcher({ collapsed = false }: { collapsed?: boolean }
               ))}
             </select>
           )}
-          {selection.kind === "needs-selection" && loadState === "ready" && lifecycle?.kind !== "tenant_unavailable" ? (
+          {selection.kind === "needs-selection" && loadState === "ready" && lifecycle?.kind !== "tenant_unavailable" && lifecycle?.kind !== "tenant_context_ambiguous" ? (
             <p id="workspace-selection-hint" className="text-xs text-muted-foreground" role="status" data-testid="workspace-selection-required">
               Выберите Workspace, чтобы открыть данные организации.
             </p>
