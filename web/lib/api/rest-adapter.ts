@@ -1,5 +1,5 @@
 import { ApiError, type Api, type ImportResult, type Repository } from "@/lib/api/types";
-import { API_ERROR_FALLBACK_BY_HTTP_STATUS, isApiErrorCode } from "@/lib/api/error-catalog";
+import { API_ERROR_FALLBACK_BY_HTTP_STATUS, isApiErrorCode, parseRetryAfterMs } from "@/lib/api/error-catalog";
 import { type CollectionName, type CompanyProfile, type ItemOf, type Lead } from "@/lib/schemas";
 
 /**
@@ -34,7 +34,8 @@ async function toApiError(res: Response): Promise<ApiError> {
   const message = isRecord(body) && typeof body["message"] === "string" ? body["message"] : `Сервис вернул ошибку ${res.status}`;
   // Машиночитаемая причина (Промпт 2.2), например "ai_not_configured" у 503 шлюза.
   const detail = isRecord(body) && typeof body["detail"] === "string" ? body["detail"] : undefined;
-  return new ApiError(code, message, detail);
+  const retryAfterMs = parseRetryAfterMs(res.headers.get("retry-after"));
+  return new ApiError(code, message, detail, retryAfterMs);
 }
 
 async function request(path: string, init?: RequestInit, allow404 = false): Promise<Response> {
