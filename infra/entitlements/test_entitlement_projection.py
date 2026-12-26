@@ -263,6 +263,9 @@ class EntitlementProjectionAcceptance(unittest.TestCase):
             heartbeat,
         ).fetchone()[0]
         self.assertFalse(replayed_heartbeat)
+        # The heartbeat call runs in psycopg's implicit transaction. Commit it
+        # before checking the projection through an independent admin connection.
+        self.tc.commit()
         with psycopg.connect(self.tc_url) as admin:
             projection = admin.execute(
                 """SELECT subscription_status,source_aggregate_sequence,
