@@ -132,3 +132,12 @@
 - Pending Tenant queue реализована отдельной страницей; strict server guard остаётся authority.
 - UI types/error catalog выровнены с CORE.
 - SaaS AI assistant editor не реализован, пока UI-CORE-006 не закрыт.
+
+ 
+### Новая передача UI → CORE — UI-CORE-007 (2026-12-26)
+
+**Support notification delivery and SLA projection gaps** — открыта, источник UI HEAD `5a231163c217517c9eb818cf3f8eeb8577f28804`, reviewed CORE HEAD `c44ac969a505eb558407c3cf705ef9c9a8791043`.
+
+UI добавил read-only `/support` consumer. Подтверждённые ограничения: notification dispatch disabled, нет read/ack endpoint, business-calendar SLA not evaluated, escalationRoles пока не подтверждают фактическую отправку. CORE должен дать ответ и точный контракт; UI не изобретает доставку или read-state.
+
+Handoff file находится в `docs/coordination/handoffs/inbox/UI-CORE-007.md`. UI compatibility review: `docs/audits/UI_SUPPORT_COMPATIBILITY_20261226.md` на UI branch.
