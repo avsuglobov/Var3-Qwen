@@ -91,12 +91,12 @@ No API contract change was made in this branch.
 | TypeScript | Not run | Same execution limitation |
 | ESLint | Not run | Same execution limitation |
 | Production build | Not run on this branch | Same execution limitation |
-| Responsive/mobile automated runner | Pending PR CI | Prior UI-frontend run is not reused as evidence for this CORE-based branch |
-| Automated axe / keyboard / dialog checks | Pending PR CI | Must be tied to this branch's exact commit |
+| Responsive/mobile automated runner | Not run | The UI audit workflow listens to PRs targeting `main`; this stacked UI PR targets CORE, so it will not auto-trigger |
+| Automated axe / keyboard / dialog checks | Not run | Same workflow trigger limitation; a manual `workflow_dispatch` run is required on this exact branch HEAD |
 | Manual mobile-device review | Not run | Requires a real device/browser session |
 | VoiceOver/NVDA screen-reader review | Not run | Requires manual assistive-technology session |
 
-No test was removed, skipped, weakened or represented as passing. The test script in `web/package.json` is `npm test` (Vitest); the focused command is `npm test -- tests/workspace-selection.test.ts` from `web/`.
+No test was removed, skipped, weakened or represented as passing. The connected GitHub integration has no workflow-dispatch or shell-execution action, so these checks could not be started from this session. The UI audit workflow only auto-runs for pull requests targeting `main`; this stacked UI PR must target the CORE branch to avoid including CORE changes, so no automatic UI audit will be triggered by its creation. The test script in `web/package.json` is `npm test` (Vitest); the focused command is `npm test -- tests/workspace-selection.test.ts` from `web/`.
 
 ## 6. Stage B/C status
 
