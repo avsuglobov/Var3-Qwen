@@ -65,3 +65,12 @@
 **Граница доступности:** перечисленные контракты присутствуют в CORE branch, а не в `main`. Они пригодны для разработки/проверки только в рамках принятого CD-008 и при фиксации точного SHA. Это не означает, что они доступны в production или общей среде.
 
 **Ошибка/повторы:** наличие общего HTTP status map не является полной retry policy. Автоматический повтор mutation после неоднозначного ответа не разрешать без endpoint-specific idempotency/retry semantics.
+
+
+### Дополнение по retry policy и UI lifecycle consumer
+
+После предыдущей записи CORE опубликовал `docs/waves/w-4-saas-product-foundation/W4_API_ERROR_CATALOG_AND_RETRY_POLICY.md` (commit `b11eea7c91ca829ee286c15964923e1093f76efe`), добавил Retry-After parser и тест его семантики (коммиты `61f181e`, `fc1c845`, `e2d76bd`). UI добавил потребление lifecycle/capability в `workspace-switcher.tsx` (commit `cecf086f1874aa925457d5cf2b186548e2483382`) и обработку ambiguous Tenant context (commit `e6ea7337514ab21d17eb4487c57e777c26725a6f`).
+
+**IC-003:** теперь есть отдельный CORE документ каталога ошибок/retry и технический parser; статус повышен до «контракт документирован и код добавлен, ожидает проверки на актуальном HEAD и сверки UI consumer». Не считать полностью проверенным до завершения CI и подтверждения, что UI соблюдает endpoint-specific retry guidance.
+
+**IC-001:** UI consumer Workspace switcher уже использует серверный lifecycle/capability projection; ожидает статической и интеграционной проверки на точных актуальных SHA.
