@@ -109,7 +109,8 @@ describe("W-3.1 API route guard inventory", () => {
       ].some((pattern) => pattern.test(source));
       return !recognized;
     });
-    expect(files).toHaveLength(126);
+    // One additive authenticated Tenant/Workspace lifecycle route was added.
+    expect(files).toHaveLength(127);
     expect(unclassified.map((file) => path.relative(apiRoot, file).split(path.sep).join("/"))).toEqual([]);
   });
 
