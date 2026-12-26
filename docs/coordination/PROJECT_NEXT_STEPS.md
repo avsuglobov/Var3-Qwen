@@ -76,3 +76,33 @@ CORE и DESIGN могут работать параллельно, если scop
 Главным планом последовательности платформенной разработки является [MASTER_DEVELOPMENT_ROADMAP.md](MASTER_DEVELOPMENT_ROADMAP.md). Этот файл сохраняет более ранние детальные next-step заметки и исторические SHA; при расхождении целевой последовательности, gates или текущих refs руководствоваться live Coordination, обязательным gate и Master Development Roadmap. Не переносить исторические статусы автоматически.
 
 Текущая волна: CORE / STORAGE-001 и DESIGN / UI-BASELINE-001 — только анализ и архитектурные handoffs. Их task branches fast-forward обновлены до актуального на момент синхронизации main SHA `338685f285629ebe1a45ffdf2e6877d0f839a65e`. До начала работы каждый агент повторно проверяет live HEAD и выполняет `AGENT_MANDATORY_GATE.md`. Изменения продуктового кода, тестов, CI, конфигурации и инфраструктуры не входят в эти задания.
+
+
+---
+
+## Фактический результат STORAGE/UI review wave — 2026-12-26
+
+### Сохранённые и принятые аналитические deliverables
+
+Четыре handoff сохранены в `docs/coordination/handoffs/inbox/` ветки Coordination:
+- `CORE-STORAGE-001.md` — аудит write-behind, process-local mirrors, blob/search/backup рисков.
+- `DESIGN-UI-BASELINE-001.md` — исходная карта UI и SaaS пробелов.
+- `CORE-STORAGE-002.md` — data map, Storage ADR proposal, реализационная декомпозиция.
+- `DESIGN-UI-SCENARIO-MAP-001.md` — актуальная карта SaaS journeys, API consumers и UI dependencies.
+
+Owner decisions записаны в `decisions/OWNER-STORAGE-DECISIONS-001.md`; Storage ADR baseline — `architecture/ADR-STORAGE-002.md`. Подробный статус и источники — в `HANDOFF_REGISTER.md`.
+
+### Текущая очередность
+
+1. **Закрыть документальный baseline:** эти четыре handoff приняты как анализ; это не runtime acceptance.
+2. **P0-E / Storage:** следующий инженерный пакет — только после отдельного owner approval. Начинать с S2-00 inventory/contract freeze, затем отдельный S2-01 durable async mutation contract. Не объединять все STORAGE slices в одну большую задачу.
+3. **P0-A/B/C/D:** параллельно согласовать Auth/Session, Tenant/Workspace fencing, Authorization и API/error/idempotency contracts с UI consumer map.
+4. **UI:** не начинать широкую SaaS реализацию до подтверждения durable writes, auth/session, tenant fencing и authorization. Первый согласованный vertical slice определить после точных API contracts и test identity approvals.
+5. **DR/RF:** вынести открытые owner choices по RPO/RTO, retention, RF providers, object storage, downtime и key custody отдельным decision brief с вариантами/стоимостью; числовые параметры не придумывать.
+
+### Границы текущего статуса
+
+- Никакой продуктовый код, тесты, workflow, migrations, runtime config или infrastructure не изменялись в этой review wave.
+- CI, browser E2E, PostgreSQL runtime tests, backup/restore drills и RF deployment checks этой документальной волной не выполнялись.
+- `main` не изменялся; Coordination — только документация и реестры.
+- Реализация Storage/UI и production readiness остаются NOT ACCEPTED / NO-GO до соответствующих gates.
