@@ -29,3 +29,25 @@
 ## Обязательное обновление
 
 При каждом полном обновлении Coordination добавлять дату проверки и точные HEAD SHA. Не переписывать baseline задним числом; актуальное состояние вести в `INTEGRATION_STATUS.md`.
+
+
+---
+
+## Контрольный снимок 2026-12-26 — обновление refs и compare
+
+Этот раздел дополняет, но не переписывает исторический baseline выше.
+
+| Ветка | HEAD SHA на контрольном снимке |
+|---|---|
+| main | `749a4048ad5149a409767a757aa6336c1cc1f78d` |
+| saas/w4-product-foundation | `5dfb398007b6c45c5b42d846f332e6e38922540d` |
+| UI-frontend | `e2e263af4186d91f24e5f63e0313a8580fefc252` |
+| Coordination (до обновления) | `e77522f4a7cb607f224728f38be72f48ef97005c` |
+
+Сравнение с main:
+- CORE: diverged, 849 ahead / 305 behind, 190 файлов, merge base `f3fb58b90bc5a513e9cfc896a6511fcfeb835f51`.
+- UI: diverged, 145 ahead / 16 behind, 69 файлов, merge base `5adcc7090e6a0f963cb397783fe535b463f42b52`.
+
+Сравнение CORE → UI: diverged, UI 434 ahead / 849 behind, 202 файла, merge base `f3fb58b90bc5a513e9cfc896a6511fcfeb835f51`.
+
+Во время проверки refs продолжали двигаться; при следующем запуске обязательно перечитать refs. Все ahead/behind — количество коммитов, не процент выполнения.
