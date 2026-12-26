@@ -66,7 +66,7 @@ Endpoint:
 - `q` optional, максимум 100 символов, literal substring search.
 - `after` — непрозрачный Base64URL cursor с `created_at|id`; некорректный cursor → 400.
 - Сортировка стабильная: `created_at DESC, id DESC`.
-- DTO: `items[] { id, name, status, createdAt, generationEpoch }`, `nextCursor`, `hasMore`.
+- DTO: `items[] { id, name, status, createdAt, generationEpoch }` (`generationEpoch` is a decimal string to preserve PostgreSQL BIGINT precision), `nextCursor`, `hasMore`.
 - Нет email, user IDs, billing data или membership lists.
 - Endpoint read-only; activation остаётся отдельным guarded POST.
 
