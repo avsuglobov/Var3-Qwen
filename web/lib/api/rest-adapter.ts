@@ -34,7 +34,17 @@ async function toApiError(res: Response): Promise<ApiError> {
   const message = isRecord(body) && typeof body["message"] === "string" ? body["message"] : `Сервис вернул ошибку ${res.status}`;
   // Машиночитаемая причина (Промпт 2.2), например "ai_not_configured" у 503 шлюза.
   const detail = isRecord(body) && typeof body["detail"] === "string" ? body["detail"] : undefined;
-  return new ApiError(code, message, detail);
+  const retryAfter = res.headers.get("retry-after");
+  let retryAfterMs: number | undefined;
+  if (retryAfter !== null) {
+    const seconds = Number(retryAfter);
+    if (Number.isFinite(seconds) && seconds >= 0) retryAfterMs = seconds * 1000;
+    else {
+      const retryAt = Date.parse(retryAfter);
+      if (Number.isFinite(retryAt)) retryAfterMs = Math.max(0, retryAt - Date.now());
+    }
+  }
+  return new ApiError(code, message, detail, retryAfterMs);
 }
 
 async function request(path: string, init?: RequestInit, allow404 = false): Promise<Response> {
