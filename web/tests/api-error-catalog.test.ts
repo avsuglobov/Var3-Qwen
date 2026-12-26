@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { API_ERROR_FALLBACK_BY_HTTP_STATUS, API_ERROR_HTTP_STATUS, isApiErrorCode } from "@/lib/api/error-catalog";
+import { API_ERROR_FALLBACK_BY_HTTP_STATUS, API_ERROR_HTTP_STATUS, isApiErrorCode, parseRetryAfterMs } from "@/lib/api/error-catalog";
 
 describe("shared API error catalog", () => {
   it("maps every exported public code to an explicit HTTP status", () => {
@@ -25,5 +25,16 @@ describe("shared API error catalog", () => {
     expect(API_ERROR_FALLBACK_BY_HTTP_STATUS[409]).toBe("duplicate");
     expect(API_ERROR_FALLBACK_BY_HTTP_STATUS[500]).toBe("internal_error");
     expect(API_ERROR_FALLBACK_BY_HTTP_STATUS[503]).toBe("unavailable");
+  });
+});
+
+describe("Retry-After semantics", () => {
+  it("parses delta-seconds and HTTP dates without inventing a default", () => {
+    const now = Date.parse("2026-12-26T00:00:00.000Z");
+    expect(parseRetryAfterMs("3", now)).toBe(3000);
+    expect(parseRetryAfterMs("Sat, 26 Dec 2026 00:00:05 GMT", now)).toBe(5000);
+    expect(parseRetryAfterMs("Sat, 25 Dec 2026 23:59:59 GMT", now)).toBe(0);
+    expect(parseRetryAfterMs(null, now)).toBeUndefined();
+    expect(parseRetryAfterMs("not-a-date", now)).toBeUndefined();
   });
 });
