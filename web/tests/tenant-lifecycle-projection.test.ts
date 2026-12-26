@@ -78,6 +78,17 @@ describe("server-derived Tenant/Workspace lifecycle projection", () => {
     });
   });
 
+  it("ignores revoked historical memberships when one current Tenant context remains", async () => {
+    query.mockResolvedValueOnce({ rows: [
+      membership({ tenant_status: "closed", membership_status: "revoked", scope_generation_epoch: 1 }),
+      membership({ tenant_id: "00000000-0000-4000-8000-000000000002" })
+    ] });
+    await expect(resolveRuntimeTenantLifecycle("user-1", null, [])).resolves.toMatchObject({
+      kind: "tenant_active_no_workspace",
+      capabilities: { canProvisionFirstWorkspace: true, canCreateWorkspace: false }
+    });
+  });
+
   it("does not grant capabilities to a stale membership generation", async () => {
     query.mockResolvedValueOnce({ rows: [membership({ scope_generation_epoch: 1 })] });
     await expect(resolveRuntimeTenantLifecycle("user-1", null, [])).resolves.toMatchObject({
