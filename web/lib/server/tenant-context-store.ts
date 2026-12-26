@@ -89,3 +89,174 @@ export async function hasRuntimePlatformOperatorGrant(userId: string): Promise<b
   );
   return result.rows.length > 0;
 }
+
+
+export type RuntimeTenantLifecycleKind =
+  | "legacy_default"
+  | "tenant_pending_approval"
+  | "tenant_active_no_workspace"
+  | "workspace_selection_required"
+  | "workspace_selected"
+  | "tenant_unavailable"
+  | "tenant_context_ambiguous";
+
+export interface RuntimeTenantLifecycleProjection {
+  kind: RuntimeTenantLifecycleKind;
+  tenantStatus: "pending" | "active" | "suspended" | "closed" | null;
+  tenantRole: "tenant_admin" | "member" | null;
+  capabilities: {
+    canProvisionFirstWorkspace: boolean;
+    canCreateWorkspace: boolean;
+  };
+}
+
+/**
+ * Server-derived onboarding/Workspace state for the authenticated account.
+ * This is display guidance only; every mutation endpoint repeats authorization.
+ * Multiple Tenant memberships are never resolved by choosing an arbitrary row.
+ */
+export async function resolveRuntimeTenantLifecycle(
+  userId: string,
+  activeWorkspaceId: string | null,
+  visibleWorkspaces: RuntimeTenantWorkspace[]
+): Promise<RuntimeTenantLifecycleProjection> {
+  const postgres = postgresControlPlane();
+  await postgres.whenReady!();
+  const result = await postgres.query!(
+    `SELECT t.id AS tenant_id, t.status AS tenant_status,
+            t.generation_epoch, tm.role AS tenant_role,
+            tm.status AS membership_status, tm.scope_generation_epoch,
+            (SELECT count(*)::int
+               FROM saas_tenant_workspaces tw
+              WHERE tw.tenant_id = t.id
+                AND tw.mapping_state = 'approved'
+                AND tw.workspace_id <> 'default') AS approved_workspace_count
+       FROM saas_tenant_memberships tm
+       INNER JOIN saas_tenants t ON t.id = tm.tenant_id
+      WHERE tm.user_id = $1
+      ORDER BY t.id`,
+    [userId]
+  );
+  const rows = result.rows;
+  const empty = (kind: RuntimeTenantLifecycleKind, tenantStatus: RuntimeTenantLifecycleProjection["tenantStatus"] = null, tenantRole: RuntimeTenantLifecycleProjection["tenantRole"] = null): RuntimeTenantLifecycleProjection => ({
+    kind, tenantStatus, tenantRole,
+    capabilities: { canProvisionFirstWorkspace: false, canCreateWorkspace: false }
+  });
+
+  if (activeWorkspaceId && activeWorkspaceId !== "default") {
+    const visible = visibleWorkspaces.find((workspace) => workspace.id === activeWorkspaceId);
+    if (!visible) return empty(rows.length > 1 ? "tenant_context_ambiguous" : "tenant_unavailable");
+    const context = await resolveRuntimeTenantRequestContext(userId, activeWorkspaceId);
+    if (!context) return empty("tenant_unavailable");
+    const row = rows.find((candidate) => String(candidate.tenant_id) === context.tenantId);
+    if (!row || row.tenant_status !== "active" || row.membership_status !== "active" ||
+        String(row.scope_generation_epoch) !== String(row.generation_epoch)) {
+      return empty("tenant_unavailable");
+    }
+    const isAdmin = row.tenant_role === "tenant_admin";
+    return {
+      kind: "workspace_selected",
+      tenantStatus: "active",
+      tenantRole: isAdmin ? "tenant_admin" : "member",
+      capabilities: { canProvisionFirstWorkspace: false, canCreateWorkspace: isAdmin }
+    };
+  }
+
+  if (rows.length === 0) return empty("legacy_default");
+  if (rows.length !== 1) return empty("tenant_context_ambiguous");
+
+  const row = rows[0];
+  const status = String(row.tenant_status) as RuntimeTenantLifecycleProjection["tenantStatus"];
+  const role = String(row.tenant_role) as RuntimeTenantLifecycleProjection["tenantRole"];
+  if (status === "pending" && row.membership_status === "active") {
+    return empty("tenant_pending_approval", "pending", role);
+  }
+  if (status !== "active" || row.membership_status !== "active" ||
+      String(row.scope_generation_epoch) !== String(row.generation_epoch)) {
+    return empty("tenant_unavailable", status, role);
+  }
+
+  const approvedWorkspaceCount = Number(row.approved_workspace_count ?? 0);
+  if (approvedWorkspaceCount === 0) {
+    const isAdmin = role === "tenant_admin";
+    return {
+      kind: "tenant_active_no_workspace",
+      tenantStatus: "active",
+      tenantRole: role,
+      capabilities: { canProvisionFirstWorkspace: isAdmin, canCreateWorkspace: isAdmin }
+    };
+  }
+  if (visibleWorkspaces.length > 0) {
+    return {
+      kind: "workspace_selection_required",
+      tenantStatus: "active",
+      tenantRole: role,
+      capabilities: { canProvisionFirstWorkspace: false, canCreateWorkspace: role === "tenant_admin" }
+    };
+  }
+  return empty("tenant_unavailable", "active", role);
+}
+
+/** Cursor-paginated, operator-only pending Tenant discovery. */
+export async function listRuntimePendingTenants(input: {
+  limit: number;
+  after?: string | null;
+  query?: string | null;
+}): Promise<{
+  items: Array<{ id: string; name: string; status: "pending"; createdAt: string; generationEpoch: number }>;
+  nextCursor: string | null;
+  hasMore: boolean;
+}> {
+  const limit = Math.max(1, Math.min(100, Math.trunc(input.limit)));
+  let cursor: { createdAt: string; id: string } | null = null;
+  if (input.after) {
+    try {
+      const decoded = Buffer.from(input.after, "base64url").toString("utf8");
+      const [createdAt, id, extra] = decoded.split("|");
+      if (extra !== undefined || !createdAt || !Number.isFinite(Date.parse(createdAt)) ||
+          !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id ?? "")) {
+        throw new Error("invalid cursor");
+      }
+      cursor = { createdAt, id };
+    } catch {
+      throw new Error("Invalid pending Tenant cursor");
+    }
+  }
+
+  const postgres = postgresControlPlane();
+  await postgres.whenReady!();
+  const values: unknown[] = [];
+  const where: string[] = ["status = 'pending'"];
+  if (input.query?.trim()) {
+    const q = input.query.trim().slice(0, 100).replace(/[\\%_]/g, "\\$&");
+    values.push(`%${q}%`);
+    where.push(`name ILIKE $1 ESCAPE '\\\\'`);
+  }
+  if (cursor) {
+    values.push(cursor.createdAt, cursor.id);
+    where.push(`(created_at, id) < ($${values.length - 1}::timestamptz, $${values.length}::uuid)`);
+  }
+  values.push(limit + 1);
+  const result = await postgres.query!(
+    `SELECT id, name, status, created_at, generation_epoch
+       FROM saas_tenants
+      WHERE ${where.join(" AND ")}
+      ORDER BY created_at DESC, id DESC
+      LIMIT $${values.length}`,
+    values
+  );
+  const hasMore = result.rows.length > limit;
+  const page = result.rows.slice(0, limit);
+  const items = page.map((row) => ({
+    id: String(row.id),
+    name: String(row.name),
+    status: "pending" as const,
+    createdAt: row.created_at instanceof Date ? row.created_at.toISOString() : String(row.created_at),
+    generationEpoch: Number(row.generation_epoch)
+  }));
+  const last = page[page.length - 1];
+  const nextCursor = hasMore && last
+    ? Buffer.from(`${last.created_at instanceof Date ? last.created_at.toISOString() : String(last.created_at)}|${String(last.id)}`, "utf8").toString("base64url")
+    : null;
+  return { items, nextCursor, hasMore };
+}
