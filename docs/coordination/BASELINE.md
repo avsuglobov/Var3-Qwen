@@ -51,3 +51,24 @@
 Сравнение CORE → UI: diverged, UI 434 ahead / 849 behind, 202 файла, merge base `f3fb58b90bc5a513e9cfc896a6511fcfeb835f51`.
 
 Во время проверки refs продолжали двигаться; при следующем запуске обязательно перечитать refs. Все ahead/behind — количество коммитов, не процент выполнения.
+
+
+---
+
+## Baseline update — 2026-12-26 06:02 UTC
+
+Этот снимок дополняет исторический baseline выше и не переписывает его.
+
+| Ветка | HEAD |
+|---|---|
+| main | `749a4048ad5149a409767a757aa6336c1cc1f78d` |
+| saas/w4-product-foundation | `c44ac969a505eb558407c3cf705ef9c9a8791043` |
+| UI-frontend | `5a231163c217517c9eb818cf3f8eeb8577f28804` |
+
+| Compare | Status | Ahead | Behind | Merge base | Files |
+|---|---|---:|---:|---|---:|
+| main → CORE | diverged | 896 | 305 | `f3fb58b90bc5a513e9cfc896a6511fcfeb835f51` | 199 |
+| main → UI | diverged | 164 | 16 | `5adcc7090e6a0f963cb397783fe535b463f42b52` | 71 |
+| CORE → UI | diverged | UI 453 | UI behind 896 | `f3fb58b90bc5a513e9cfc896a6511fcfeb835f51` | 204 |
+
+Ahead/behind — Git commit counts, не проценты готовности. CORE и UI имеют разошедшуюся историю. Не использовать compare как разрешение на merge/rebase.
