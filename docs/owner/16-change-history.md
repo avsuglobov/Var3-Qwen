@@ -1,5 +1,15 @@
 # История изменений базы знаний владельца
 
+## 2026-12-26 21:32 UTC+07 — карта разработки после CORE + UI merge
+
+- Проверенный исходный срез: main@bdf5fdc2afd3c554e8fd3e76794aa12bb4533753; code tree ee76655f26b7341cdd842bf4647c7ae0e1d43263.
+- В commit [37bd349c](https://github.com/avsuglobov/Var3-Qwen/commit/37bd349cbbd7c49765b485c2bc3f7c8a4a67fc74) обновлены 18 существующих owner-документов: README/status, архитектура, AI/Tenant/tariffs/security, testing/roadmap/risks/audit history, development map, branch/PR registers и документы 21–24.
+- Основания: live branch refs и compare, полный PR inventory, merge ancestry #127/#131/#132, exact Actions runs #51952256497/#51952256487/#51954522331/#51954522318/#51954920509/#51954945832/#51961370129, CORE_UI_ACCEPTANCE_PLAN и Coordination task prompts.
+- Отдельным follow-up commit обновлены этот change history и полный main commit index; индекс фиксирует 2607 commits до parent SHA 37bd349cbbd7c49765b485c2bc3f7c8a4a67fc74. Сам индексирующий commit в snapshot не входит и будет учтён в следующем обзоре.
+- Продуктовый код, тесты, workflow, инфраструктура, миграции, ветки и PR не изменялись. Обновлялась только аналитическая документация docs/owner.
+- Неопределённости сохранены явно: 53 CORE+UI сценария NOT RUN; Coordination docs содержат устаревшие refs/base; effective branch protection не подтверждён; global Actions feed не полностью пагинирован.
+
+
 ## 2026-12-22 — расширение owner-обзора платформы
 - Добавлены четыре тематических документа: общая сущность платформы; принятые результаты; незавершённые и непринятые работы; планы, сложности и наложения.
 - В документы встроены Mermaid-схемы архитектуры, статуса и зависимостей.

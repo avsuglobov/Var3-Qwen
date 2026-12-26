@@ -8,6 +8,7 @@
 - **PR:** 133 всего; 118 merged, 15 closed без merge, 0 open.
 - **CORE/UI:** W-4 PR #127 merged в ede4e0c3; UI интегрирован через PR #131/#132, финальный merge snapshot ee76655. PR #129 теперь находится в ancestry main через UI merge.
 - **Открытая приёмка:** программа CORE+UI содержит 53 сценария; все 53 пока NOT RUN. CI PASS не заменяет эту приёмку.
+- **История main:** полный commit index обновлён до 2607 commits на parent SHA 37bd349c; страницы API 1–27 просмотрены, page 28 пустая.
 - **Новые задачи:** core/STORAGE-001 и design/UI-BASELINE-001 созданы на одном SHA ddabd940; обе ветки 4 коммита позади main, без собственных коммитов, PR и Actions. Их prompts требуют остановиться при несовпадении base SHA.
 - **Полная SaaS-готовность:** NO-GO / не подтверждена. Нет owner-approved Tenant→TC mapping, production migration/cutover, live payment/AI provider activation и полного authenticated runtime acceptance.
 
