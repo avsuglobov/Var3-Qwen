@@ -268,3 +268,41 @@ Full UI audit [#51763294988](https://github.com/avsuglobov/Var3-Qwen/actions/run
 
 ### Полнота и ограничения
 Branches 3/3; PRs 129/129; main history 1 470 на baseline; W-4 delta 310 commits; UI delta 36 commits. Global Actions feed 100/19 840 — partial; точные runs текущих HEAD проверены отдельно. Branch protection endpoint/rulesets не подтверждены.
+
+
+---
+
+## Актуализация: CORE + main и UI readiness — 2026-12-26 14:30 UTC
+
+### CORE + main — техническая приёмка завершена
+
+- Временная интеграционная ветка: `integration/core-main-check-20261226`.
+- Проверенный кодовый SHA: `2ab040e19c00d0cd6b7db60e6f014055264003cb`.
+- Текущий HEAD ветки после документационного отчёта: `0d06ef1e6c79b725e0e8ded41eb3a3cf325826c3`; это прямой потомок tested SHA, добавивший только документацию приёмки.
+- На tested SHA успешно завершились основной CI, TC/TX acceptance на PostgreSQL 16/17, W-0.1 migrations/integration на PG16/PG17 и W-3.1 Tenant integration на PG16/PG17.
+- В основном CI успешно завершились TypeScript, ESLint, полный Vitest, production build, entitlement projection PG16/17 и security E2E R4/R4b/R5.
+- Все 10 проверенных jobs завершились success. Проверка привязана к exact SHA, а не только к имени ветки.
+- Ссылки: [основной CI](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51918705501), [TC/TX PG16/17](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51918705508), [миграции PG16/17](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51918705548), [W-3.1 PG16/17](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51918705539).
+- Вывод: CORE + main технически приняты на временной ветке. Это не production acceptance и не перенос в main.
+
+### UI-frontend — отдельная проверка ветки
+
+- UI HEAD: `a424e2173cd90da873e426a7138dd3c6534d2456`.
+- UI W-4 static acceptance [run 51915488002](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51915488002) завершился success: TypeScript, ESLint, полный Vitest, focused Workspace selection tests, color-token checks и production build — PASS.
+- Это подтверждает статическую/модульную приёмку UI на его собственном HEAD, но не интеграционную работу UI против временного объединения CORE + main.
+- В workflow явно зафиксировано, что authenticated Tenant E2E, responsive/device review и VoiceOver/NVDA не выполнялись; причина — отсутствие утверждённого и проверенного тестового аккаунта/fixture в этом запуске.
+- PR #127 остаётся Open / Draft / Unmerged. Его HEAD и постоянные рабочие ветки не изменены.
+
+### Совместимость UI с проверенным CORE + main
+
+- Сравнение текущего временного интеграционного HEAD `0d06ef1e6c79b725e0e8ded41eb3a3cf325826c3` с UI HEAD `a424e2173cd90da873e426a7138dd3c6534d2456` показывает diverged history: UI — 186 commits ahead и 935 behind относительно временного интеграционного HEAD; общий merge base — `5adcc7090e6a0f963cb397783fe535b463f42b52`.
+- Это сравнение не является результатом merge simulation и не доказывает отсутствие конфликтов или runtime-несовместимости. В diff есть пересечения в Workspace selector, API types/adapters, app shell, dialogs, styles, E2E и UI audit harness.
+- UI имеет документированные branch-level проверки контрактов CORE, но часть этих записей относится к более ранним CORE SHA. Они не заменяют проверку на текущем tested CORE + main SHA.
+- Следующий обязательный gate: отдельная временная интеграционная сборка UI поверх tested CORE + main tree, без изменения постоянных веток и без переноса в main; затем UI CI и разрешённые runtime checks на точном интеграционном SHA.
+- Authenticated Tenant E2E допускается только после явного подтверждения разрешённой тестовой identity/fixture. Не создавать тестовые Tenant/Workspace/User и не обходить авторизацию без отдельного разрешения владельца.
+
+### Решение по переносу в main
+
+**НЕ ПЕРЕНОСИТЬ UI или временное объединение в main на этом этапе.**
+
+Причина: CORE + main прошли техническую приёмку, UI отдельно прошёл static acceptance, но combined UI + CORE + main acceptance ещё не выполнена. До неё main остаётся неизменённым по application code. Постоянные ветки CORE и UI сохраняются.
