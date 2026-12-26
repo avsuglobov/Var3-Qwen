@@ -290,7 +290,7 @@ export function PendingTenantsView() {
                         <p className="mt-1 text-xs text-muted-foreground">Ожидает подтверждения</p>
                       </div>
                       <time dateTime={tenant.createdAt} className="text-xs text-muted-foreground">{formatDate(tenant.createdAt)}</time>
-                      <Button type="button" className="min-h-11 w-full sm:w-auto" onClick={() => { setSelectedTenant(tenant); setActivationError(null); }}>
+                      <Button type="button" className="min-h-11 w-full sm:w-auto" aria-label={`Рассмотреть заявку: ${tenant.name}`} onClick={() => { setSelectedTenant(tenant); setActivationError(null); }}>
                         Рассмотреть
                       </Button>
                     </li>
