@@ -69,7 +69,7 @@ export function NotificationBell({ label }: { label: string }) {
         ref={triggerRef}
         variant="ghost"
         size="icon"
-        className="relative"
+        className="relative min-h-11 min-w-11 lg:min-h-9 lg:min-w-9"
         aria-label={`${label}: ${events.isPending ? "загрузка" : `${unread} непрочитанных`}`}
         aria-expanded={open}
         data-testid="bell-button"
@@ -99,11 +99,11 @@ export function NotificationBell({ label }: { label: string }) {
           // экранах не у правого края вьюпорта, и absolute-панель выходила за левый край
           className="absolute right-0 top-[calc(100%+8px)] z-[var(--z-popover)] w-[min(360px,calc(100vw-32px))] rounded-sm border border-border bg-card shadow-pop max-sm:fixed max-sm:inset-x-2 max-sm:top-[calc(var(--topbar-h)+8px)] max-sm:w-auto"
           role="dialog"
-          aria-label="Центр уведомлений"
+          aria-labelledby="bell-panel-title"
         >
           <div className="flex items-center justify-between border-b border-border px-3 py-2">
             {/* Заголовок секции — serif 20px, как у виджетов Обзора (h2 serif глобально) */}
-            <h2 className="text-xl">Уведомления</h2>
+            <h2 id="bell-panel-title" className="text-xl">Уведомления</h2>
             <Button
               variant="ghost"
               size="sm"
