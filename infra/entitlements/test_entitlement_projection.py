@@ -153,7 +153,8 @@ class EntitlementProjectionAcceptance(unittest.TestCase):
                 """SELECT * FROM app.fn_apply_entitlement_event(
                   %s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s
                 )""",
-                row,
+                (row[3],row[0],row[1],row[2],row[4],row[5],row[6],row[7],
+                 row[8],row[9],row[10],row[11],row[12]),
             ).fetchone()
 
     def test_source_transition_rollback_leaves_no_state_audit_or_event(self):
@@ -171,9 +172,10 @@ class EntitlementProjectionAcceptance(unittest.TestCase):
         with psycopg.connect(self.source_url) as admin:
             state = admin.execute(
                 """SELECT s.status,s.aggregate_sequence,
-                   (SELECT count(*) FROM commercial.audit_events),
-                   (SELECT count(*) FROM commercial.outbox_events),
-                   (SELECT count(*) FROM commercial.outbox_delivery)
+                   (SELECT count(*) FROM commercial.audit_events a WHERE a.source_tenant_id=s.source_tenant_id),
+                   (SELECT count(*) FROM commercial.outbox_events e WHERE e.source_tenant_id=s.source_tenant_id),
+                   (SELECT count(*) FROM commercial.outbox_delivery d JOIN commercial.outbox_events e USING(event_id)
+                     WHERE e.source_tenant_id=s.source_tenant_id)
                    FROM commercial.subscriptions s WHERE subscription_id=%s""",
                 (self.subscription,),
             ).fetchone()
@@ -210,10 +212,11 @@ class EntitlementProjectionAcceptance(unittest.TestCase):
         with psycopg.connect(self.source_url) as conn:
             state = conn.execute(
                 """SELECT s.status,s.aggregate_sequence,h.active_generation,
-                   (SELECT count(*) FROM commercial.audit_events),
-                   (SELECT count(*) FROM commercial.outbox_events),
-                   (SELECT count(*) FROM commercial.outbox_delivery)
-                   FROM commercial.subscriptions s JOIN commercial.subscription_heads h
+                   (SELECT count(*) FROM commercial.audit_events a WHERE a.source_tenant_id=s.source_tenant_id),
+                   (SELECT count(*) FROM commercial.outbox_events e WHERE e.source_tenant_id=s.source_tenant_id),
+                   (SELECT count(*) FROM commercial.outbox_delivery d JOIN commercial.outbox_events e USING(event_id)
+                     WHERE e.source_tenant_id=s.source_tenant_id)
+                   FROM commercial.subscriptions s LEFT JOIN commercial.subscription_heads h
                    USING(source_tenant_id) WHERE s.subscription_id=%s""",
                 (self.subscription,),
             ).fetchone()
@@ -357,9 +360,11 @@ class EntitlementProjectionAcceptance(unittest.TestCase):
         self.assertFalse(stale)
         self.tc.execute("SET ROLE aiws_entitlement_relay")
         self.tc.commit()
-        with self.assertRaises(psycopg.Error):
-            with self.tc.transaction():
-                self.tc.execute("SELECT app.fn_clear_emergency_deny(%s)", (self.tc_tenant,))
+        clear_function_exists = self.tc.execute(
+            """SELECT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+               WHERE n.nspname='app' AND p.proname IN('fn_clear_emergency_deny','fn_grant_entitlement'))"""
+        ).fetchone()[0]
+        self.assertFalse(clear_function_exists, "deny-only API must not expose clear/grant functions")
 
 
 if __name__ == "__main__":
