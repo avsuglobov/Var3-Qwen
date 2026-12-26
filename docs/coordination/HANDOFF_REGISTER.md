@@ -48,3 +48,27 @@
 | UI-CORE-005 | **Решение владельца получено; организационная блокировка снята** | Владелец разрешил UI-разработку и проверку против `saas/w4-product-foundation` до merge PR #127. При каждой проверке фиксировать фактический CORE HEAD SHA. См. CD-008 в `DECISIONS.md` и обновление `INTEGRATION_STATUS.md`. |
 
 **Важно:** UI-CORE-001…004 остаются ожидающими технического ответа CORE. Решение по UI-CORE-005 не подтверждает production readiness, не завершает интеграцию и не разрешает merge/rebase веток, merge PR #127 или изменение `main`.
+
+
+---
+
+## Актуализация передач — 2026-12-26
+
+Проверены CORE HEAD `5dfb398007b6c45c5b42d846f332e6e38922540d` и UI HEAD `e2e263af4186d91f24e5f63e0313a8580fefc252`.
+
+| ID | Содержание | Обновлённый статус | Доказательство / остаток |
+|---|---|---|---|
+| UI-CORE-001 | Tenant/Workspace lifecycle projection | Реализация обнаружена; ждёт CI и UI contract check | CORE `GET /api/workspaces`, `resolveRuntimeTenantLifecycle`, `tenant-lifecycle-projection.test.ts` |
+| UI-CORE-002 | Operator-authorized pending Tenant list | Реализация обнаружена; ждёт CI и UI contract check | CORE `GET /api/platform/tenants/pending`, strict guard и route test |
+| UI-CORE-003 | ApiErrorCode + HTTP mapping + retry semantics | Каталог и HTTP mapping добавлены; UI добавил общий catalog; retry policy не закрыта | CORE `error-catalog.ts` и `types.ts`; UI commits `4a87702`, `7438213`, `c70ed40`, `e2e263a`; требуется документировать retry semantics |
+| UI-CORE-004 | Безопасный authenticated UI audit fixture | Fixture добавлена; запуск и acceptance ожидают проверки | CORE `web/scripts/ui-audit-fixture.mjs`; только disposable local DB, Tenant/Workspace через HTTP, отдельный operator grant SQL |
+| UI-CORE-005 | Sequencing при незлитых ветках | Закрыта решением владельца CD-008 | UI работает против CORE branch с фиксацией SHA; merge PR #127 и веток запрещён без отдельного разрешения |
+
+### CORE → UI: актуальные изменения, требующие потребительской проверки
+
+- Workspace GET lifecycle projection и capability semantics.
+- Новый operator-only pending Tenant list endpoint.
+- Единый API error-code union и HTTP mapping.
+- Новый disposable authenticated UI fixture workflow/script.
+
+Отдельные handoff-файлы CORE-UI-XXX в Coordination inbox не обнаружены при просмотре ранее; настоящая актуализация фиксирует найденные фактические изменения и не присваивает им несуществующие ID. CORE должен создать отдельные handoff-файлы с уникальными ID, если они ещё не оформлены в своей ветке.
