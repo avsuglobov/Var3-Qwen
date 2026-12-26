@@ -81,24 +81,26 @@ export async function provisionUiAuditFixture({ baseUrl, adminCookie }) {
   // This is a permission bootstrap only. No Tenant, Workspace, membership or mapping
   // row is inserted here. The operator user itself was created through /api/auth/users.
   const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 1 });
+  const client = await pool.connect();
   try {
-    await pool.query("BEGIN");
-    await pool.query(
+    await client.query("BEGIN");
+    await client.query(
       `INSERT INTO saas_platform_operator_grants (user_id, status, granted_by)
        VALUES ($1, 'active', $2)`,
       [operator.id, bootstrapAdmin.id]
     );
-    await pool.query(
+    await client.query(
       `INSERT INTO saas_control_plane_audit
          (id, actor_user_id, tenant_id, workspace_id, action, target_type, target_id, outcome, metadata)
        VALUES ($1, $2, NULL, NULL, 'platform.operator.fixture_granted', 'user', $3, 'success', $4::jsonb)`,
       [randomUUID(), bootstrapAdmin.id, operator.id, JSON.stringify({ fixture: "ui-audit", disposableOnly: true })]
     );
-    await pool.query("COMMIT");
+    await client.query("COMMIT");
   } catch (error) {
-    await pool.query("ROLLBACK").catch(() => undefined);
+    await client.query("ROLLBACK").catch(() => undefined);
     throw error;
   } finally {
+    client.release();
     await pool.end();
   }
 
