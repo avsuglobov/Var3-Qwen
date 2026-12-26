@@ -212,7 +212,7 @@ export async function listRuntimePendingTenants(input: {
   after?: string | null;
   query?: string | null;
 }): Promise<{
-  items: Array<{ id: string; name: string; status: "pending"; createdAt: string; generationEpoch: number }>;
+  items: Array<{ id: string; name: string; status: "pending"; createdAt: string; generationEpoch: string }>;
   nextCursor: string | null;
   hasMore: boolean;
 }> {
@@ -261,7 +261,7 @@ export async function listRuntimePendingTenants(input: {
     name: String(row.name),
     status: "pending" as const,
     createdAt: row.created_at instanceof Date ? row.created_at.toISOString() : String(row.created_at),
-    generationEpoch: Number(row.generation_epoch)
+    generationEpoch: String(row.generation_epoch)
   }));
   const last = page[page.length - 1];
   const nextCursor = hasMore && last
