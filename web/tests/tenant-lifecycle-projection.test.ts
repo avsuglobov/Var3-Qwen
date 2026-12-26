@@ -50,7 +50,7 @@ describe("server-derived Tenant/Workspace lifecycle projection", () => {
     query.mockResolvedValueOnce({ rows: [membership()] });
     await expect(resolveRuntimeTenantLifecycle("user-1", null, [])).resolves.toMatchObject({
       kind: "tenant_active_no_workspace",
-      capabilities: { canProvisionFirstWorkspace: true, canCreateWorkspace: true }
+      capabilities: { canProvisionFirstWorkspace: true, canCreateWorkspace: false }
     });
   });
 
@@ -66,7 +66,7 @@ describe("server-derived Tenant/Workspace lifecycle projection", () => {
     query.mockResolvedValueOnce({ rows: [membership({ approved_workspace_count: 1 })] });
     await expect(resolveRuntimeTenantLifecycle("user-1", null, [workspace])).resolves.toMatchObject({
       kind: "workspace_selection_required",
-      capabilities: { canProvisionFirstWorkspace: false, canCreateWorkspace: true }
+      capabilities: { canProvisionFirstWorkspace: false, canCreateWorkspace: false }
     });
   });
 
