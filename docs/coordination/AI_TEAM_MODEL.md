@@ -1,32 +1,45 @@
 # AI Team Model — Var3-Qwen
 
-Дата: 2026-12-26
+**Дата актуализации:** 2026-12-26  
+**Единая дорожная карта:** [MASTER_DEVELOPMENT_ROADMAP.md](MASTER_DEVELOPMENT_ROADMAP.md)
 
 ## Роли
-- Coordinator: очередь, приоритеты, handoffs, зависимости, branch hygiene, сводный статус.
-- CORE: backend, API, БД, Storage, auth/session, SaaS isolation, server security.
-- DESIGN/UI: frontend, UX, UI architecture, design system, accessibility.
-- QA: независимые воспроизводимые проверки.
-- SECURITY: независимая оценка угроз и security controls.
-- Integration reviewer: scope, контракты, PR, CI, merge readiness.
+- **Coordinator:** очередь, приоритеты, handoffs, зависимости, branch hygiene, сводный статус и обновление общих реестров.
+- **CORE:** backend, API, БД, Storage, auth/session, SaaS isolation, server security и технические контракты.
+- **DESIGN/UI:** frontend, UX, UI architecture, design system, accessibility и UI/API consumer map.
+- **AI:** AI provider/model gateway, AI runtime, context, knowledge, agents и usage metering; отдельные Task IDs после архитектурных gates.
+- **QA:** независимые воспроизводимые проверки и acceptance evidence.
+- **SECURITY:** независимая оценка угроз, изоляции, секретов и security controls.
+- **Integration reviewer:** scope, контракты, PR, CI, merge readiness и регрессии.
 
 ## Принципы
-1. Один Task ID = одна короткоживущая ветка = один PR.
-2. Task branches создаются от live main, SHA фиксируется в handoff.
-3. CORE и DESIGN работают параллельно при согласованных границах.
-4. У каждого общего файла/контракта назначен один владелец изменений.
+1. Один Task ID = одна ограниченная задача = одна task branch = один PR (для задач реализации).
+2. Task branches создаются/обновляются только от проверенного live main; SHA фиксируется в handoff.
+3. CORE и DESIGN могут работать параллельно при разделённом scope и согласованных контрактах.
+4. У каждого общего файла/API/data contract назначен один владелец изменений.
 5. Сначала фиксируется контракт, затем параллельная реализация.
-6. PR малые, ранние и частые; не копить большие ветки.
+6. PR небольшие; интегрировать регулярно, не копить большие ветки.
 7. Автор не является единственным приёмщиком своей работы.
 8. Не переносить изменения из старых архивных refs автоматически.
-9. Coordination — источник заданий/решений/блокировок, main — источник актуального кода.
-10. Каждый агент до любых действий выполняет AGENT_MANDATORY_GATE.md.
+9. Coordination — источник задач/решений/блокировок/roadmap; main — источник актуального кода.
+10. Каждый агент до любых действий выполняет `AGENT_MANDATORY_GATE.md` целиком.
+11. Рекомендации не являются owner decisions; неизвестное помечать UNKNOWN.
+12. Ни один этап roadmap не считается завершённым только по факту кода или зелёного CI — нужны acceptance evidence.
 
-## Текущий запуск — подготовительная волна
-- CORE: STORAGE-001, ветка core/STORAGE-001, архитектурный анализ Storage без изменений продуктового кода.
-- DESIGN: UI-BASELINE-001, ветка design/UI-BASELINE-001, аудит UI и backlog без изменений продуктового кода.
-- Оба потока стартуют от main@ddabd94066119565cd0fd932e4d9d0387c6c32a9.
-- Это discovery/architecture wave. Реализация будет отдельными Task IDs после owner review и контрактной синхронизации.
+## Текущая волна — discovery/architecture only
+- **CORE:** STORAGE-001, ветка `core/STORAGE-001`, архитектурный анализ Storage без изменений продуктового кода.
+- **DESIGN:** UI-BASELINE-001, ветка `design/UI-BASELINE-001`, аудит UI и backlog без изменений продуктового кода.
+- Проверенная база обеих веток после безопасного fast-forward: `main@338685f285629ebe1a45ffdf2e6877d0f839a65e`.
+- Обе ветки на момент fast-forward не содержали собственных коммитов и отставали от main на 6 коммитов; refs перемещены fast-forward без force и с expected SHA.
+- Текущие задания не разрешают реализацию. Результат — handoff с evidence, рисками, вопросами владельцу и acceptance proposal.
+- Оба потока обязаны соотнести результаты с Master Development Roadmap, не расширяя исходный scope.
+
+## Порядок следующей волны
+1. Coordinator принимает и сопоставляет handoffs CORE и DESIGN.
+2. Совместные вопросы API/data/auth оформляются в contract register и decisions.
+3. QA и SECURITY независимо проверяют наиболее рискованные claims.
+4. Владелец принимает архитектурные решения и выбирает ограниченные задачи реализации.
+5. Только после этого создаются новые implementation Task IDs/PRs.
 
 ## Передача результатов
-Каждый агент создаёт handoff в docs/coordination/handoffs/inbox/ по шаблону. Указать Task ID, branch, base SHA, changed files, evidence, open questions, dependencies, risks, acceptance proposal и status. Общие реестры Coordination обновляет координатор.
+Каждый агент создаёт уникальный handoff в `docs/coordination/handoffs/inbox/` по шаблону. Указать Task ID, role, branch, base SHA, inspected refs, changed files, evidence, open questions, dependencies, risks, acceptance proposal, roadmap stage/gate и status. Общие реестры Coordination обновляет координатор.
