@@ -295,14 +295,30 @@ describe("SaaS assistant execution authorization and limits", () => {
     });
   });
 
-  it("does not treat assistant CRM permission references as grants for Tenant admins or members", async () => {
-    setup([assistant({ crm_permissions: ["leads.view"] })]);
-    await expect(aiReply(request({ task: "crm_analysis" }))).rejects.toMatchObject({ code: "forbidden" });
-    expect(runGateway).not.toHaveBeenCalled();
+  it("unconditionally blocks every CRM-class task for empty and populated permission references", async () => {
+    const crmTasks = ["crm_analysis", "crm_enrichment", "company_analytics", "workflow_automation"] as const;
+    for (const task of crmTasks) {
+      for (const permissions of [[], ["leads.view"]]) {
+        setup([assistant({ crm_permissions: permissions })]);
+        await expect(aiReply(request({ task }))).rejects.toMatchObject({ code: "forbidden" });
+        expect(runGateway).not.toHaveBeenCalled();
+      }
+    }
 
     workspaceContext.mockReturnValue(context({ role: "viewer" }));
-    setup([assistant({ crm_permissions: ["leads.view"] })]);
+    for (const task of crmTasks) {
+      setup([assistant({ crm_permissions: [] })]);
+      await expect(aiReply(request({ task }))).rejects.toMatchObject({ code: "forbidden" });
+      expect(runGateway).not.toHaveBeenCalled();
+    }
+  });
+
+  it("rejects CRM-class tasks before loading assistant knowledge sources", async () => {
+    setup([assistant({ knowledge_source_ids: [sourceId], crm_permissions: [] })]);
     await expect(aiReply(request({ task: "crm_analysis" }))).rejects.toMatchObject({ code: "forbidden" });
+    expect(query).toHaveBeenCalledTimes(1);
+    expect(query.mock.calls[0]?.[0]).toContain("FROM saas_assistants a INNER JOIN saas_assistant_versions");
+    expect(getBlob).not.toHaveBeenCalled();
     expect(runGateway).not.toHaveBeenCalled();
   });
 
