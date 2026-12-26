@@ -5,7 +5,7 @@
 | Ref | HEAD на срезе | Назначение | Режим |
 |---|---|---|---|
 | `main` | `0be84292106b04046bd8529abe0de197321bc96d` | Основной продукт, CORE + UI merged | Источник истины кода |
-| `Coordination` | `30ba387290e92d6a162eaa73cd2fc8ea2df003db` | Handoffs, decisions, blockers, contracts, roadmap | Активный центр координации |
+| `Coordination` | `23562dcbabbb0b137f36e11a386e33b0951ab3b2` | Handoffs, decisions, blockers, contracts, roadmap | Активный центр координации |
 | `archive/2026-12-26/coordination-source` | `e2c5a24f6c5e54f2e7b4a6f22ce55343bfca5bf8` | Исторический снимок Coordination | Неизменяемый архив |
 | `archive/2026-12-26/integration-ui-core-merge-source` | `27a7210f42397b0d29d92ed78e9a5103bfa56350` | История UI/CORE integration | Архив |
 | `archive/2026-12-26/core-main-audit-source` | `0d06ef1e6c79b725e0e8ded41eb3a3cf325826c3` | CORE + main audit | Архив evidence |
@@ -13,7 +13,7 @@
 | `integration/core-main-check-20261226` | `0d06ef1e6c79b725e0e8ded41eb3a3cf325826c3` | Временный CORE + main audit | Не рабочая ветка |
 | `integration/ui-core-main-check-20261226` | `19a36be19eea41dc69907a88a489a5eed1ef8906` | Временный UI + CORE + main audit | Не рабочая ветка |
 
-Сравнение main...Coordination: diverged; Coordination ahead 96 / behind 1123; merge base `749a4048ad5149a409767a757aa6336c1cc1f78d`. Это ожидаемое разделение ролей. Не сливать и не перебазировать ради выравнивания счётчиков. Старые refs `saas/w4-product-foundation` и `UI-frontend` отсутствуют; CORE/UI — роли, не активные постоянные ветки.
+Сравнение main...Coordination: diverged; Coordination ahead 113 / behind 1123; merge base `749a4048ad5149a409767a757aa6336c1cc1f78d`. Это ожидаемое разделение ролей. Не сливать и не перебазировать ради выравнивания счётчиков. Старые refs `saas/w4-product-foundation` и `UI-frontend` отсутствуют; CORE/UI — роли, не активные постоянные ветки.
 
 ## Источники истины
 1. Код/runtime: live main SHA и task branches от него.
@@ -24,3 +24,9 @@
 
 ## Синхронизация
 Не копировать весь main в Coordination. Переносить только подтверждённые факты, SHA, решения, handoffs и ссылки на evidence. Не сливать Coordination в main. При каждом изменении main проверять, затронуты ли контракты/acceptance, и обновлять этот snapshot. Любую новую task branch создавать от проверенного main и регистрировать в Coordination. Архивы immutable. Перед задачей проверять только refs, реально относящиеся к её scope, но обязательно live main и Coordination.
+
+
+## Проверка обязательности на уровне GitHub
+
+На 2026-12-26 GitHub API показал: branch protection для `main` и `Coordination` не включён; required status checks не настроены. Поэтому `AGENT_MANDATORY_GATE.md` — обязательное процессное правило владельца и обязательная часть каждого prompt, но пока не технический барьер GitHub. Для технического enforcement требуется отдельная настройка repository rules/required checks и проверка прав/совместимости; в рамках текущей задачи настройки не менялись.
+
