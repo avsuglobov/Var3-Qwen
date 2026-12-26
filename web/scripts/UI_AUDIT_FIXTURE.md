@@ -6,12 +6,13 @@
 
 The fixture refuses to run unless all are true:
 
+- the owner has explicitly approved synthetic UI-audit Tenant/Workspace/User identities and `AIWS_TEST_FIXTURE_OWNER_APPROVED=1` is set;
 - `AIWS_TEST_FIXTURE_ENABLED=1` is explicitly set;
 - `AIWS_DB_DRIVER=postgres`;
 - `DATABASE_URL` points to localhost and database name exactly `aiws_audit`;
 - application base URL points to localhost.
 
-Do not weaken these checks to support a shared or remote database. Do not pass real customer data or credentials.
+Do not weaken these checks to support a shared or remote database. Do not pass real customer data or credentials. **Until the owner explicitly approves synthetic test identities, do not set the owner-approval flag and do not execute the fixture.**
 
 ## Lifecycle
 
