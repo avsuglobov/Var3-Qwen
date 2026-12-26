@@ -232,3 +232,26 @@ docker compose -f docker-compose.prod.yml up -d nginx   # пересоздани
 - **`.github/workflows/ci.yml`** — на каждый push/PR в `main`: job `quality-and-tests` (PostgreSQL 16 из `services:`, `npm ci`, `npm run check` с postgres-tenancy на реальной БД, `eval:ai --dry-run`, прод-сборка `AIWS_DB_DRIVER=postgres NODE_ENV=production`) + job `security-e2e` (Playwright Chromium: `e2e:security-r4`, `e2e:security-r4b`, `e2e:security-r5`).
 - **`.github/workflows/ui-audit.yml`** — визуальный аудит: PR при изменении UI-файлов — быстрая фаза p1; `workflow_dispatch` (p1/full) и ночной cron — полный `audit:screens`; артефакты findings/coverage/manifest/audit-index.pdf, сводка в `$GITHUB_STEP_SUMMARY`.
 - Перед PR локально: `cd web && npm run check && npm run eval:ai -- --dry-run && npm run build`.
+
+
+## 11. SaaS Platform Operator — обязательный Post-Deploy шаг W-4
+
+После развёртывания production PostgreSQL и применения утверждённых schema migrations, но **до включения операций Platform Tenant Approval**, владелец production-контура обязан вручную провести первичное утверждение и выдачу независимого Platform Operator grant.
+
+- Миграции создают пустую таблицу `saas_platform_operator_grants`; активные гранты в миграции, seed-файлах и автоматическом bootstrap запрещены.
+- Dev/test-проверки используют только явные in-memory fixtures и mock transaction/query adapters из `web/tests`. Эти фикстуры не подключаются к application runtime и не создают активные записи в БД.
+- Для Post-Deploy используется только CLI [grant-platform-operator.mjs](web/scripts/grant-platform-operator.mjs), который атомарно вставляет grant и запись `platform_operator.grant` в `saas_control_plane_audit`.
+- CLI требует двух разных лиц (approver и executor), отдельную ссылку на approval evidence, причину, точное имя целевой БД и двойное подтверждение production-операции. Существующая active/revoked запись не перезаписывается и не реактивируется.
+- Полная процедура, preconditions, команда, read-only verification и recovery: [Platform Operator Post-Deploy runbook](docs/waves/w-4-saas-product-foundation/PLATFORM_OPERATOR_POST_DEPLOY_RUNBOOK.md).
+
+**Checklist (обязателен, статус до фактического выполнения — NOT EXECUTED):**
+1. [ ] Production PostgreSQL развернут; утверждённые schema migrations применены штатным deployment-процессом.
+2. [ ] Backup и audit retention подтверждены владельцем БД.
+3. [ ] Получено независимое owner approval с immutable approval reference.
+4. [ ] Проверены recipient, approver и executor по зашифрованному глобальному auth block (`.data/secrets.json`); все три аккаунта активны, роли approver/executor разделены, ссылка на защищённое evidence передана CLI через `--identity-evidence-ref`.
+5. [ ] CLI выполнен с точным `--expected-database` и явным production confirmation.
+6. [ ] Read-only проверка подтвердила ровно одну active grant запись и соответствующее успешное событие `platform_operator.grant` в `saas_control_plane_audit`.
+7. [ ] Проверены отказ 403 для аккаунта без grant и fail-closed 503 при недоступности control-plane store.
+8. [ ] Post-Deploy evidence (approval reference, executor, target DB identity, CLI result, verification) сохранён в закрытом операционном реестре; секреты и connection strings не сохраняются.
+
+Этот пункт не разрешает запуск миграций, deployment, выдачу credentials или выполнение операции сейчас. До отдельного Post-Deploy approval Platform Operator grant отсутствует, а Tenant activation остаётся недоступной по fail-closed правилу.

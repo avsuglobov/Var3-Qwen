@@ -1,4 +1,6 @@
+import { randomUUID } from "node:crypto";
 import { scrubPii } from "@/lib/server/ai/gateway";
+import { recordAiProviderUsage } from "@/lib/server/saas/ai-provider-usage-runtime";
 import type { WebSearchBlock } from "@/lib/integrations/types";
 
 /**
@@ -23,9 +25,16 @@ export interface WebSearchResult {
 
 export interface WebSearchDeps {
   fetchImpl?: typeof fetch;
+  operationId?: string;
 }
 
 const SEARCH_TIMEOUT_MS = 10_000;
+
+function isAmbiguousSearchFailure(error: unknown): boolean {
+  if (error instanceof TypeError) return true;
+  if (error instanceof Error && /timeout|timed out|aborted|network/i.test(error.message)) return true;
+  return error instanceof Error && /HTTP (408|429|5\d\d)\b/.test(error.message);
+}
 
 async function fetchJson(url: string, init: RequestInit, deps: WebSearchDeps): Promise<unknown> {
   const impl = deps.fetchImpl ?? fetch;
@@ -109,18 +118,45 @@ export async function performWebSearch(
 ): Promise<WebSearchResult[]> {
   const scrubbed = scrubPii(query).text;
   const num = config.num ?? 5;
-  switch (config.provider) {
-    case "serper":
-      if (!config.apiKey) throw new Error("Serper выбран, но API-ключ не задан (Настройки → API → Веб-поиск)");
-      return searchSerper(scrubbed, config.apiKey, num, deps);
-    case "tavily":
-      if (!config.apiKey) throw new Error("Tavily выбран, но API-ключ не задан (Настройки → API → Веб-поиск)");
-      return searchTavily(scrubbed, config.apiKey, num, deps);
-    case "duckduckgo":
-      return searchDuckDuckGo(scrubbed, num, deps);
-    default: {
-      const never: never = config.provider;
-      throw new Error(`Неизвестный поисковый провайдер: ${String(never)}`);
+  const operationId = deps.operationId ?? randomUUID();
+  const persistOutcome = async (outcome: "confirmed" | "unknown", count = 0): Promise<void> => {
+    try {
+      await recordAiProviderUsage({
+        operationId, category: "search", provider: config.provider, model: null,
+        promptTokens: 0, completionTokens: 0, totalTokens: 0, fallbackUsed: false,
+        usageUnit: "requests", usageAmount: count, outcome
+      });
+    } catch (error) {
+      console.error("[web-search] tenant usage persistence failed", error);
     }
+  };
+  let providerStarted = false;
+  try {
+    let results: WebSearchResult[];
+    switch (config.provider) {
+      case "serper":
+        if (!config.apiKey) throw new Error("Serper выбран, но API-ключ не задан (Настройки → API → Веб-поиск)");
+        providerStarted = true;
+        results = await searchSerper(scrubbed, config.apiKey, num, deps);
+        break;
+      case "tavily":
+        if (!config.apiKey) throw new Error("Tavily выбран, но API-ключ не задан (Настройки → API → Веб-поиск)");
+        providerStarted = true;
+        results = await searchTavily(scrubbed, config.apiKey, num, deps);
+        break;
+      case "duckduckgo":
+        providerStarted = true;
+        results = await searchDuckDuckGo(scrubbed, num, deps);
+        break;
+      default: {
+        const never: never = config.provider;
+        throw new Error(`Неизвестный поисковый провайдер: ${String(never)}`);
+      }
+    }
+    await persistOutcome("confirmed", 1);
+    return results;
+  } catch (error) {
+    if (providerStarted && isAmbiguousSearchFailure(error)) await persistOutcome("unknown", 0);
+    throw error;
   }
 }

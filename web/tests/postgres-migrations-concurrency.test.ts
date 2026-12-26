@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import net from "node:net";
 import { Pool } from "pg";
 import { describe, expect, it } from "vitest";
-import { migratePostgres } from "@/lib/server/storage/pg-migrations";
+import { migratePostgres, PG_SCHEMA_VERSION } from "@/lib/server/storage/pg-migrations";
 
 /* Live PostgreSQL regression: several independent pools/process-like callers must be
    able to initialize the same database schema concurrently without pg_type races. */
@@ -67,6 +67,7 @@ describe.skipIf(!liveReady && !liveRequired)("PostgreSQL schema migration concur
           to_regclass('workspace_members') IS NOT NULL AS has_workspace_members,
           to_regclass('workspace_kv') IS NOT NULL AS has_workspace_kv,
           to_regclass('pg_schema_meta') IS NOT NULL AS has_schema_meta,
+          to_regclass('saas_import_job_rows') IS NOT NULL AS has_import_job_rows,
           (SELECT count(*)::int FROM workspaces WHERE id = 'default') AS default_workspace_count,
           (SELECT value FROM pg_schema_meta WHERE key = 'version') AS schema_version
       `);
@@ -75,8 +76,9 @@ describe.skipIf(!liveReady && !liveRequired)("PostgreSQL schema migration concur
         has_workspace_members: true,
         has_workspace_kv: true,
         has_schema_meta: true,
+        has_import_job_rows: true,
         default_workspace_count: 1,
-        schema_version: "1"
+        schema_version: String(PG_SCHEMA_VERSION)
       });
     } finally {
       // Close every pool before dropping the isolated schema.

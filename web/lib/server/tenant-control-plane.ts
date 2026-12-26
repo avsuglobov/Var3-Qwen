@@ -260,3 +260,88 @@ export async function setTenantMembership(input: {
     });
   });
 }
+
+
+/**
+ * Atomic self-service Workspace provisioning for an already active Tenant.
+ *
+ * Unlike legacy Workspace creation, this binds ownership, the initial Workspace
+ * Admin membership, the approved mapping and the audit record in one PostgreSQL
+ * transaction. Authority is rechecked under row lock; a workspace-admin role in
+ * some other Tenant is not sufficient.
+ */
+export async function provisionTenantWorkspace(input: {
+  actorUserId: string;
+  tenantId: string;
+  name: string;
+  onboardingRunId?: string;
+}): Promise<{ workspaceId: string; slug: string }> {
+  const actorUserId = requiredText(input.actorUserId, "actorUserId");
+  const tenantId = requiredText(input.tenantId, "tenantId");
+  const name = requiredText(input.name, "name");
+  if (name.length > 100) throw new Error("Invalid Workspace name");
+
+  const workspaceId = randomUUID();
+  const slug = `ws-${workspaceId.slice(0, 8)}`;
+
+  await controlPlaneStore().transaction(async (client) => {
+    const authority = await client.query(
+      `SELECT t.id
+         FROM saas_tenants t
+         INNER JOIN saas_tenant_memberships tm
+           ON tm.tenant_id = t.id
+          AND tm.user_id = $2
+          AND tm.role = 'tenant_admin'
+          AND tm.status = 'active'
+        WHERE t.id = $1
+          AND t.status = 'active'
+        FOR UPDATE OF t, tm`,
+      [tenantId, actorUserId]
+    );
+    if (!authority.rows.length) {
+      throw new Error("Active Tenant Admin membership required for Workspace provisioning");
+    }
+    if (input.onboardingRunId) {
+      const run = await client.query(
+        "SELECT status FROM saas_onboarding_runs WHERE tenant_id=$1 AND id=$2 FOR UPDATE",
+        [tenantId, input.onboardingRunId]
+      );
+      if (!run.rows.length || run.rows[0].status !== "provisioning") {
+        throw new Error("Onboarding run must be in provisioning state");
+      }
+    }
+
+    await client.query(
+      "INSERT INTO workspaces (id, name, slug, plan) VALUES ($1, $2, $3, 'free')",
+      [workspaceId, name, slug]
+    );
+    await client.query(
+      "INSERT INTO workspace_members (workspace_id, user_id, role) VALUES ($1, $2, 'admin')",
+      [workspaceId, actorUserId]
+    );
+    await client.query(
+      `INSERT INTO saas_tenant_workspaces
+         (workspace_id, tenant_id, mapping_state, approved_at, approved_by)
+       VALUES ($1, $2, 'approved', now(), $3)`,
+      [workspaceId, tenantId, actorUserId]
+    );
+    if (input.onboardingRunId) {
+      await client.query(
+        "UPDATE saas_onboarding_runs SET status='active',configuration=configuration || jsonb_build_object('workspaceId',$3::text),started_at=COALESCE(started_at,now()),completed_at=now(),failure_code=NULL WHERE tenant_id=$1 AND id=$2",
+        [tenantId, input.onboardingRunId, workspaceId]
+      );
+    }
+    await audit(
+      client,
+      actorUserId,
+      tenantId,
+      workspaceId,
+      "workspace.provisioned",
+      "workspace",
+      workspaceId,
+      { name, slug, provisioning: "tenant_admin_self_service", onboardingRunId: input.onboardingRunId ?? null }
+    );
+  });
+
+  return { workspaceId, slug };
+}

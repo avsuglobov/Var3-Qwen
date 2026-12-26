@@ -1,17 +1,34 @@
 import type { ActivityPoint, ChainTemplate, Channel, CollectionName, CompanyProfile, Funnel, Integration, ItemOf, KnowledgeSource, Lead, QuizQuestion, Stage, SupplyOffer, SupplyRequest } from "@/lib/schemas";
 
-export type ApiErrorCode = "validation" | "not_found" | "duplicate" | "unavailable" | "invalid_import" | "rate_limit";
+/**
+ * Public HTTP API error codes. Domain decision codes (for example subscription_inactive)
+ * are deliberately not included: they are typed business results, not transport errors.
+ */
+export type ApiErrorCode =
+  | "validation" | "validation_error"
+  | "authentication_required" | "unauthorized" | "session_expired"
+  | "not_found" | "tenant_not_found" | "incident_not_found"
+  | "duplicate" | "conflict" | "first_workspace_conflict" | "incident_event_conflict"
+  | "incident_key_conflict" | "tenant_not_pending" | "tenant_registration_conflict"
+  | "forbidden" | "active_tenant_admin_required" | "tenant_context_required"
+  | "platform_operator_required" | "tenant_admin_required"
+  | "invalid_import" | "rate_limit"
+  | "unavailable" | "session_unavailable" | "platform_authorization_unconfigured"
+  | "platform_authorization_unavailable" | "internal_error";
 
 /** Ошибка слоя данных: код + сообщение на русском (показывается пользователю в состоянии «ошибка»). */
 export class ApiError extends Error {
   readonly code: ApiErrorCode;
   /** Машиночитаемая причина для клиента (Промпт 2.2): например "ai_not_configured". */
   readonly detail?: string;
-  constructor(code: ApiErrorCode, message: string, detail?: string) {
+  /** Retry-After parsed from the HTTP response, in milliseconds; never triggers an automatic retry. */
+  readonly retryAfterMs?: number;
+  constructor(code: ApiErrorCode, message: string, detail?: string, retryAfterMs?: number) {
     super(message);
     this.name = "ApiError";
     this.code = code;
     this.detail = detail;
+    this.retryAfterMs = retryAfterMs;
   }
 }
 

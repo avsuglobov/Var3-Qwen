@@ -9,7 +9,13 @@ const mocks = vi.hoisted(() => ({
     slug: "tenant-a",
     plan: "pro",
     createdAt: "2026-12-22T00:00:00.000Z"
-  }])
+  }]),
+  resolveRuntimeTenantLifecycle: vi.fn(async () => ({
+    kind: "workspace_selection_required" as const,
+    tenantStatus: "active" as const,
+    tenantRole: "tenant_admin" as const,
+    capabilities: { canProvisionFirstWorkspace: false, canCreateWorkspace: false }
+  }))
 }));
 
 vi.mock("@/lib/server/auth", () => ({
@@ -18,7 +24,8 @@ vi.mock("@/lib/server/auth", () => ({
 }));
 
 vi.mock("@/lib/server/tenant-context-store", () => ({
-  listRuntimeTenantWorkspaces: mocks.listRuntimeTenantWorkspaces
+  listRuntimeTenantWorkspaces: mocks.listRuntimeTenantWorkspaces,
+  resolveRuntimeTenantLifecycle: mocks.resolveRuntimeTenantLifecycle
 }));
 
 import { GET } from "@/app/api/workspaces/route";

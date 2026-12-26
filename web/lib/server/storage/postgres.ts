@@ -39,6 +39,8 @@ interface PostgresDriverExtra {
   /** Готовность драйвера: миграция выполнена, состояние загружено. */
   isReady(): boolean;
   whenReady(): Promise<void>;
+  /** Borrow a client from the same server pool for the Transaction Manager. */
+  connect(): Promise<PoolClient>;
   /** SQL-запрос к базе (реестр workspace, разделение маршрутов — lib/server/workspaces). */
   query(text: string, values?: unknown[]): Promise<{ rows: Record<string, unknown>[]; rowCount: number | null }>;
   /** Выполняет связанные control-plane изменения и аудит на одном соединении/в одной транзакции. */
@@ -184,7 +186,9 @@ function createPostgresDriver(url: string): StorageDriver & PostgresDriverExtra 
 
   const drain = async (): Promise<void> => {
     started = false;
-    failures.length = 0;
+    // Keep failed writes sticky until process restart. A background drain may fail
+    // before an explicit flush(); clearing this list on the next empty drain would
+    // falsely certify a CRM snapshot as durable after its write was already lost.
     while (queue.length > 0) {
       const op = queue.shift()!;
       chain = chain
@@ -413,6 +417,7 @@ function createPostgresDriver(url: string): StorageDriver & PostgresDriverExtra 
     },
     isReady: () => readyDone,
     whenReady: () => init(),
+    connect: () => pool.connect(),
     query: (text, values) => pool.query(text, values as never[]),
     async transaction<T>(work: (client: PoolClient) => Promise<T>): Promise<T> {
       // Не начинать control-plane транзакцию поверх незавершённых write-behind записей:

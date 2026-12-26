@@ -17,7 +17,7 @@ import { SEED_DATA } from "@/lib/mock-data/seed";
 process.env.AIWS_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "aiws-ai-"));
 
 import { createAiProvider, type AiMessage, type ZaiSdk } from "@/lib/server/ai/provider";
-import { aiReply, buildSystemPrompt } from "@/lib/server/ai/reply";
+import { aiReply, aiReplyRequestSchema, buildSystemPrompt } from "@/lib/server/ai/reply";
 import { POST as replyRoute } from "@/app/api/ai/reply/route";
 import { GET as statusRoute } from "@/app/api/ai/status/route";
 import { readCredentials, writeCredentials } from "@/lib/server/secrets";
@@ -120,6 +120,12 @@ describe("адаптер провайдера zai (sdkFactory-заглушка)"
 });
 
 describe("сборка ответа aiReply", () => {
+  it("request contract accepts optional task selector and preserves legacy requests", () => {
+    expect(aiReplyRequestSchema.safeParse({scope:"dialog",agentId:"legacy-agent",message:"вопрос"}).success).toBe(true);
+    expect(aiReplyRequestSchema.safeParse({scope:"dialog",agentId:"saas-agent",task:"crm_analysis",message:"вопрос"}).success).toBe(true);
+    expect(aiReplyRequestSchema.safeParse({scope:"dialog",agentId:"saas-agent",task:"unknown",message:"вопрос"}).success).toBe(false);
+  });
+
   it("system-промпт: имя, инструкция и нумерованные тезисы базы знаний; у boss — роль AI-РОП", () => {
     const dialog = buildSystemPrompt({ name: "Аня", instruction: "Продаём тарифы.", knowledge: ["Тезис один", "Тезис два"] }, "dialog");
     expect(dialog).toContain("Аня");

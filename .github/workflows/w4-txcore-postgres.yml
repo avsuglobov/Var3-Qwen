@@ -1,0 +1,194 @@
+name: W-4 TC/TX PostgreSQL acceptance (PG16/PG17)
+
+on:
+  push:
+    branches: [saas/w4-product-foundation]
+  pull_request:
+    branches: [main]
+    paths:
+      - "infra/txcore/migrations/**"
+      - "infra/txcore/migrate.py"
+      - "infra/txcore/w4/**"
+      - "infra/txcore/contracts/tc0201_0205_v1/**"
+      - "web/lib/server/tac/**"
+      - "web/scripts/grant-platform-operator.mjs"
+      - "web/scripts/issue-commercial-owner-approval.mjs"
+      - "web/tests/tac-expiry-clock-skew.test.ts"
+      - "web/tests/platform-operator-grants.test.ts"
+      - "web/tests/helpers/platform-operator-grants.ts"
+      - "web/lib/server/tx/**"
+      - "web/lib/server/tenant-context.ts"
+      - "web/lib/server/storage/pg-migrations.ts"
+      - "web/tests/txcore-postgres.integration.test.ts"
+      - "web/tests/tenant-lifecycle-postgres.integration.test.ts"
+      - "web/lib/server/saas/**"
+      - "web/lib/server/ai/gateway.ts"
+      - "web/lib/server/ai/reply.ts"
+      - "web/lib/server/ai/web-search.ts"
+      - "web/app/api/ai/transcribe/route.ts"
+      - "web/tests/saas-foundation-contracts.test.ts"
+      - "web/tests/saas-foundation-postgres.integration.test.ts"
+      - "web/tests/saas-ai-credit-runtime.test.ts"
+      - "web/tests/saas-ai-provider-usage-runtime.test.ts"
+      - "web/app/api/saas/product-blocks/[block]/route.ts"
+      - "web/tests/saas-product-blocks-commercial-route.test.ts"
+      - "web/tests/saas-product-blocks-ai-route.test.ts"
+      - "web/tests/saas-product-blocks-onboarding-route.test.ts"
+      - "web/tests/saas-product-blocks-support-route.test.ts"
+      - "web/tests/saas-product-blocks-contract.test.ts"
+      - "web/tests/saas-commercial-runtime-postgres.integration.test.ts"
+      - ".github/workflows/w4-txcore-postgres.yml"
+      - "infra/saas/w4/W4-004-ai-settlement-idempotency.sql"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  txcore-postgres:
+    name: "TC/TX acceptance — PostgreSQL ${{ matrix.pg }}"
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        pg: [16, 17]
+    services:
+      postgres:
+        image: postgres:${{ matrix.pg }}
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: aiws
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d aiws"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Validate canonical TC-0201..TC-0205 v1 package contract
+        run: |
+          python -m py_compile infra/txcore/contracts/tc0201_0205_v1/validate.py
+          python -m py_compile infra/txcore/contracts/tc0201_0205_v1/validate_greenfield.py
+          python -m unittest discover -s infra/txcore/contracts/tc0201_0205_v1/tests -p 'test_*.py' -v
+          python infra/txcore/contracts/tc0201_0205_v1/validate_greenfield.py infra/txcore/contracts/tc0201_0205_v1/greenfield
+      - name: Install PostgreSQL migration driver
+        run: python -m pip install "psycopg[binary]"
+      - name: Install web dependencies
+        working-directory: web
+        run: npm ci
+      - name: Validate Post-Deploy administrative CLI syntax
+        run: |
+          node --check web/scripts/grant-platform-operator.mjs
+          node --check web/scripts/issue-commercial-owner-approval.mjs
+      - name: Run Platform Operator grant fixtures and TAC expiry unit tests
+        working-directory: web
+        run: npx vitest run tests/tac-expiry-clock-skew.test.ts tests/platform-operator-grants.test.ts tests/tenant-activation.test.ts --reporter=verbose
+      - name: Apply TC-0101..TC-0108 to the ephemeral cluster
+        env:
+          TX_MIGRATE_DSN: postgresql://postgres:postgres@localhost:5432/aiws
+        run: python infra/txcore/migrate.py
+      - name: Apply W-4 additive fence policy extension to disposable database only
+        env:
+          TXCORE_TEST_ADMIN_URL: postgresql://postgres:postgres@localhost:5432/aiws
+        run: |
+          python - <<'PY'
+          import os, psycopg
+          from pathlib import Path
+          dsn = os.environ['TXCORE_TEST_ADMIN_URL']
+          if not any(host in dsn for host in ('localhost', '127.0.0.1')):
+              raise SystemExit('refusing non-local database for W-4 ephemeral extension')
+          sql = Path('infra/txcore/w4/TC-W4-001-tenant-control-fence-read-policy.sql').read_text()
+          with psycopg.connect(dsn) as conn:
+              conn.execute(sql)
+          print('TC-W4-001 applied to disposable localhost cluster only')
+          PY
+
+      - name: Apply TC-W4-002 AI operation identity bridge to disposable database only
+        env:
+          TXCORE_TEST_ADMIN_URL: postgresql://postgres:postgres@localhost:5432/aiws
+        run: |
+          python - <<'PY'
+          import os, psycopg
+          from pathlib import Path
+          dsn = os.environ['TXCORE_TEST_ADMIN_URL']
+          if not any(host in dsn for host in ('localhost', '127.0.0.1')):
+              raise SystemExit('refusing non-local database for TC-W4-002 extension')
+          sql = Path('infra/txcore/w4/TC-W4-002-ai-usage-operation-integrity.sql').read_text()
+          with psycopg.connect(dsn) as conn:
+              conn.execute(sql)
+          print('TC-W4-002 applied to disposable localhost cluster only')
+          PY
+
+      - name: Execute Greenfield Tenant lifecycle integration against disposable PostgreSQL
+        working-directory: web
+        env:
+          TXCORE_TEST_ADMIN_URL: postgresql://postgres:postgres@localhost:5432/aiws
+        run: npx vitest run tests/tenant-lifecycle-postgres.integration.test.ts --reporter=verbose
+      - name: Execute W-4.11..W-4.17 schema acceptance on disposable PostgreSQL (before commercial fixtures)
+        working-directory: web
+        env:
+          TXCORE_TEST_ADMIN_URL: postgresql://postgres:postgres@localhost:5432/aiws
+        run: npx vitest run tests/saas-foundation-postgres.integration.test.ts --reporter=verbose
+      - name: Apply W-4-003 AI reservation period extension to disposable database only
+        env:
+          TXCORE_TEST_ADMIN_URL: postgresql://postgres:postgres@localhost:5432/aiws
+        run: |
+          python - <<'PY'
+          import os, psycopg
+          from pathlib import Path
+          dsn = os.environ['TXCORE_TEST_ADMIN_URL']
+          if not any(host in dsn for host in ('localhost', '127.0.0.1')):
+              raise SystemExit('refusing non-local database for W-4-003 extension')
+          sql = Path('infra/saas/w4/W4-003-ai-reservation-period-identity.sql').read_text()
+          with psycopg.connect(dsn) as conn:
+              conn.execute(sql)
+          print('W-4-003 applied to disposable localhost cluster only')
+          PY
+
+      - name: Apply W4-004 AI settlement identity extension to disposable database only
+        env:
+          TXCORE_TEST_ADMIN_URL: postgresql://postgres:postgres@localhost:5432/aiws
+        run: |
+          python - <<'PY'
+          import os, psycopg
+          from pathlib import Path
+          dsn = os.environ['TXCORE_TEST_ADMIN_URL']
+          if not any(host in dsn for host in ('localhost', '127.0.0.1')):
+              raise SystemExit('refusing non-local database for W4-004 extension')
+          sql = Path('infra/saas/w4/W4-004-ai-settlement-idempotency.sql').read_text()
+          with psycopg.connect(dsn) as conn:
+              conn.execute(sql)
+          print('W4-004 applied to disposable localhost cluster only')
+          PY
+
+      - name: Execute W-4.12 AI credit runtime acceptance against disposable PostgreSQL
+        working-directory: web
+        env:
+          TXCORE_TEST_ADMIN_URL: postgresql://postgres:postgres@localhost:5432/aiws
+        run: npx vitest run tests/saas-ai-credit-runtime-postgres.integration.test.ts --reporter=verbose
+      - name: Execute W-4.9 plan catalog and subscription runtime acceptance
+        working-directory: web
+        env:
+          TXCORE_TEST_ADMIN_URL: postgresql://postgres:postgres@localhost:5432/aiws
+        run: npx vitest run tests/saas-commercial-runtime-postgres.integration.test.ts --reporter=verbose
+      - name: Execute W-4.11..W-4.17 quota, AI credit, RBAC, provider usage and product-block contracts
+        working-directory: web
+        run: npx vitest run tests/saas-foundation-contracts.test.ts tests/saas-ai-credit-runtime.test.ts tests/saas-ai-provider-usage-runtime.test.ts tests/saas-product-blocks-contract.test.ts tests/saas-product-blocks-commercial-route.test.ts tests/saas-product-blocks-ai-route.test.ts tests/saas-product-blocks-onboarding-route.test.ts tests/saas-product-blocks-support-route.test.ts --reporter=verbose
+      - name: Execute TAC, TX-1/TX-2, RLS and W-3 identity bridge tests as app_login
+        working-directory: web
+        env:
+          TXCORE_TEST_ADMIN_URL: postgresql://postgres:postgres@localhost:5432/aiws
+          AIWS_TAC_ENV: test
+        run: npx vitest run tests/txcore-postgres.integration.test.ts --reporter=verbose

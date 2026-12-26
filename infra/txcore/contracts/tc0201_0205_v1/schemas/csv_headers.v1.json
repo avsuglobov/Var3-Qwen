@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://var3-qwen.invalid/contracts/tc0201-0205/v1/csv_headers.schema.json",
+  "title": "TC-0201..TC-0205 v1 CSV headers",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "tc0201_tenants.v1.csv",
+    "tc0202_workspaces.v1.csv",
+    "tc0203_users.v1.csv",
+    "tc0204_memberships.v1.csv"
+  ],
+  "properties": {
+    "tc0201_tenants.v1.csv": {
+      "const": [
+        "source_tenant_ref",
+        "tenant_id",
+        "tenant_slug",
+        "tenant_name",
+        "tenant_status",
+        "generation_epoch",
+        "review_status",
+        "evidence_ref",
+        "approved_by",
+        "approval_ref"
+      ]
+    },
+    "tc0202_workspaces.v1.csv": {
+      "const": [
+        "source_workspace_ref",
+        "workspace_id",
+        "tenant_id",
+        "workspace_slug",
+        "workspace_name",
+        "workspace_status",
+        "generation_epoch",
+        "review_status",
+        "evidence_ref",
+        "approved_by",
+        "approval_ref"
+      ]
+    },
+    "tc0203_users.v1.csv": {
+      "const": [
+        "source_user_ref",
+        "user_id",
+        "identity_provider_ref",
+        "login",
+        "email",
+        "user_status",
+        "review_status",
+        "evidence_ref",
+        "approved_by",
+        "approval_ref"
+      ]
+    },
+    "tc0204_memberships.v1.csv": {
+      "const": [
+        "source_membership_ref",
+        "membership_id",
+        "user_id",
+        "scope_type",
+        "scope_id",
+        "role_code",
+        "membership_status",
+        "scope_generation_epoch",
+        "review_status",
+        "evidence_ref",
+        "approved_by",
+        "approval_ref"
+      ]
+    },
+    "saas_plan_catalog.v1.csv": {
+      "const": [
+        "plan_code",
+        "plan_name",
+        "version",
+        "status",
+        "entitlements_json",
+        "owner_decision_ref"
+      ]
+    },
+    "saas_subscription_seed.v1.csv": {
+      "const": [
+        "tenant_id",
+        "plan_code",
+        "plan_version",
+        "period_start",
+        "period_end",
+        "owner_decision_ref"
+      ]
+    }
+  }
+}

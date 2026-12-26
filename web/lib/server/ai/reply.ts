@@ -1,10 +1,14 @@
+import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { ApiError } from "@/lib/api/types";
 import type { AiBlock } from "@/lib/integrations/types";
 import { getServerStore } from "@/lib/server/store";
+import { runWithWorkspace, workspaceContext } from "@/lib/server/workspaces/context";
+import { canReadKnowledgeSource, type AssistantTask } from "@/lib/server/saas/product-blocks-contract";
 import { runGateway } from "@/lib/server/ai/gateway";
 import { maskPiiForLlm } from "@/lib/stt";
-import { collectAgentKnowledge, type KnowledgeEntry } from "@/lib/server/ai/knowledge";
+import { collectAgentKnowledge, rankSourceEntries, SOURCE_ENTRIES_LIMIT, type KnowledgeEntry } from "@/lib/server/ai/knowledge";
+import { attachmentTextOf } from "@/lib/server/ai/doc-text";
 import { performWebSearch, type WebSearchResult } from "@/lib/server/ai/web-search";
 import { readWebSearchBlock } from "@/lib/server/secrets";
 import type { AiContentPart, AiMessage, AiProvider } from "@/lib/server/ai/provider";
@@ -25,6 +29,7 @@ export const aiReplyRequestSchema = z
   .object({
     /** Точка вызова: диалог, тест-чат сотрудника, «Вопрос руководителю», саммари документа (этап 26). */
     scope: z.enum(["dialog", "test", "boss", "doc"]),
+    task: z.enum(["dialogue","writing","crm_analysis","document_processing","crm_enrichment","company_analytics","workflow_automation"]).optional(),
     /** Реплика пользователя; ответ строится по ней и контексту. */
     message: z.string().min(1).max(4000),
     /** Изображения (этап 30): data-URL вложений сообщения — передаются vision-модели как части. */
@@ -260,10 +265,109 @@ export function buildSystemPrompt(
  * инъектируется в unit-тестах — реальной сети и затрат нет; deps.fetchImpl — инъекция
  * сети для веб-поиска (Волна 1, Шаг 4).
  */
+interface SaasAssistantExecution {
+  id:string; name:string; instruction:string; task:AssistantTask;
+  preferredProviderId?:string; preferredModel?:string;
+  assistantLimits:Record<string,number>; crmPermissions:string[]; knowledgeEntries:KnowledgeEntry[];
+}
+async function resolveSaasAssistantExecution(assistantId:string,task:AssistantTask,message:string):Promise<SaasAssistantExecution|null> {
+  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(assistantId)) return null;
+  const context=workspaceContext();
+  if(typeof context?.tenantId!=="string"||typeof context.userId!=="string") return null;
+  const tenantId:string=context.tenantId;
+  const userId:string=context.userId;
+  const driver=getServerStore().driver as unknown as {
+    name:string;
+    query?:(sql:string,values?:unknown[])=>Promise<{rows:Record<string,unknown>[];rowCount?:number|null}>;
+    transaction?:<T>(work:(client:{query:(sql:string,values?:unknown[])=>Promise<{rows:Record<string,unknown>[];rowCount?:number|null}>})=>Promise<T>)=>Promise<T>;
+    whenReady?:()=>Promise<void>;
+  };
+  if(driver.name!=="postgres"||typeof driver.transaction!=="function") throw new ApiError("unavailable","SaaS assistant execution requires transactional PostgreSQL access");
+  await driver.whenReady?.();
+  return await driver.transaction(async client => {
+  const query=(sql:string,values?:unknown[])=>client.query(sql,values);
+  const result=await query(
+    "SELECT a.id,a.display_name,a.status,v.system_instruction,v.model_mode,v.manual_provider,v.manual_model,v.task_rules,v.knowledge_source_ids,v.crm_permissions,v.assistant_limits FROM saas_assistants a INNER JOIN saas_assistant_versions v ON v.tenant_id=a.tenant_id AND v.assistant_id=a.id AND v.version=a.current_version WHERE a.tenant_id=$1 AND a.id=$2 FOR SHARE OF a",
+    [tenantId,assistantId]
+  );
+  const row=result.rows[0];
+  if(!row) return null;
+  if(row.status!=="active") throw new ApiError("conflict","SaaS assistant is not published and active");
+  const crmTask=task==="crm_analysis"||task==="crm_enrichment"||task==="company_analytics"||task==="workflow_automation";
+  if(crmTask) {
+    throw new ApiError("forbidden","CRM-class assistant tasks are disabled until Tenant-scoped CRM authorization is available");
+  }
+  const sourceIds=Array.isArray(row.knowledge_source_ids)?row.knowledge_source_ids.map(String):[];
+  const crmPermissions=Array.isArray(row.crm_permissions)?row.crm_permissions.map(String):[];
+  const assistantLimits=row.assistant_limits&&typeof row.assistant_limits==="object"&&!Array.isArray(row.assistant_limits)
+    ? row.assistant_limits as Record<string,number> : {};
+  const enforcedLimitKeys=new Set(["maxInputChars","maxImages","maxAttachments"]);
+  if(Object.entries(assistantLimits).some(([key,value])=>!enforcedLimitKeys.has(key)||!Number.isSafeInteger(value)||value<0)) {
+    throw new ApiError("unavailable","Assistant contains an unsupported or invalid execution limit");
+  }
+  const knowledgeEntries:KnowledgeEntry[]=[];
+  if(sourceIds.length) {
+    const sources=await query(
+      "SELECT id,tenant_id,status,display_name,allowed_user_ids,allowed_assistant_ids FROM saas_knowledge_sources WHERE tenant_id=$1 AND id=ANY($2::uuid[]) FOR SHARE",
+      [tenantId,sourceIds]
+    );
+    if(sources.rows.length!==new Set(sourceIds).size) throw new ApiError("forbidden","Assistant references a knowledge source outside this Tenant");
+    for(const source of sources.rows) {
+      const list=(value:unknown):string[]|null=>value==null?null:Array.isArray(value)?value.map(String):null;
+      const status=String(source.status)==="active"?"active":String(source.status)==="disabled"?"disabled":"pending";
+      if(!canReadKnowledgeSource({tenantId:tenantId,userId:userId,assistantId,source:{tenantId:String(source.tenant_id),sourceTenantId:String(source.tenant_id),status,allowedUserIds:list(source.allowed_user_ids),allowedAssistantIds:list(source.allowed_assistant_ids)}})) {
+        throw new ApiError("forbidden","Current user is not allowed to use an assistant knowledge source");
+      }
+    }
+    await query(
+      "SELECT tw.workspace_id FROM saas_tenant_workspaces tw INNER JOIN saas_knowledge_documents d ON d.tenant_id=tw.tenant_id AND d.workspace_id=tw.workspace_id WHERE d.tenant_id=$1 AND d.source_id=ANY($2::uuid[]) AND tw.mapping_state='approved' FOR SHARE OF tw",
+      [tenantId,sourceIds]
+    );
+    const documents=await query(
+      "SELECT DISTINCT ON (d.source_id,d.document_key) d.source_id,d.document_key,d.content_sha256,d.storage_ref,d.workspace_id,d.version,s.display_name FROM saas_knowledge_documents d INNER JOIN saas_knowledge_sources s ON s.tenant_id=d.tenant_id AND s.id=d.source_id INNER JOIN saas_tenant_workspaces tw ON tw.tenant_id=d.tenant_id AND tw.workspace_id=d.workspace_id AND tw.mapping_state='approved' WHERE d.tenant_id=$1 AND d.source_id=ANY($2::uuid[]) AND d.status='indexed' AND d.workspace_id IS NOT NULL ORDER BY d.source_id,d.document_key,d.version DESC",
+      [tenantId,sourceIds]
+    );
+    const indexedSources=new Set(documents.rows.map(doc=>String(doc.source_id)));
+    if(sourceIds.some(id=>!indexedSources.has(id))) throw new ApiError("unavailable","One or more assistant knowledge sources have no indexed documents");
+    const storeDriver=getServerStore().driver;
+    for(const document of documents.rows) {
+      const workspaceId=String(document.workspace_id);
+      if(context.tenantRole!=="tenant_admin"&&workspaceId!==context.workspaceId) throw new ApiError("forbidden","Knowledge document belongs to a Workspace outside the current user's access scope");
+      const bytes=await runWithWorkspace(workspaceId,()=>storeDriver.getBlob(String(document.storage_ref)),{
+        userId:userId,role:context.tenantRole==="tenant_admin"?"admin":context.role,tenantId:tenantId,tenantRole:context.tenantRole
+      });
+      if(!bytes||createHash("sha256").update(bytes).digest("hex")!==String(document.content_sha256)) throw new ApiError("unavailable","Indexed knowledge blob is missing or its digest has changed");
+      const extracted=attachmentTextOf(String(document.document_key),undefined,bytes);
+      if(!extracted) throw new ApiError("unavailable","Indexed knowledge document has no extractable text");
+      knowledgeEntries.push({sourceId:`saas:${document.source_id}:${document.document_key}:v${document.version}`,title:String(document.display_name),text:extracted});
+    }
+  }
+  if(!Array.isArray(row.task_rules)) throw new ApiError("unavailable","Assistant task rules are invalid");
+  const rules=row.task_rules as Array<{task:string;provider?:string;model?:string;maxCostMinor?:number;quality?:string}>;
+  const matchingRules=rules.filter(item=>item&&item.task===task);
+  if(matchingRules.length>1) throw new ApiError("unavailable","Assistant has ambiguous duplicate task rules");
+  const rule=matchingRules[0];
+  if(rule&&(rule.quality!==undefined||rule.maxCostMinor!==undefined)) {
+    throw new ApiError("unavailable","Selected task rule contains cost or quality controls that are not enforced");
+  }
+  if(rule&&((rule.provider!==undefined&&(typeof rule.provider!=="string"||!rule.provider.trim()))||(rule.model!==undefined&&(typeof rule.model!=="string"||!rule.model.trim())))) {
+    throw new ApiError("unavailable","Selected task rule contains invalid provider routing");
+  }
+  const preferredProviderId=row.model_mode==="manual"?String(row.manual_provider??""):rule?.provider;
+  const preferredModel=row.model_mode==="manual"?String(row.manual_model??""):rule?.model;
+  return {id:assistantId,name:String(row.display_name),instruction:String(row.system_instruction??""),task,...(preferredProviderId?{preferredProviderId}:{}),...(preferredModel?{preferredModel}:{}),assistantLimits,crmPermissions,knowledgeEntries:rankSourceEntries([],knowledgeEntries,message,SOURCE_ENTRIES_LIMIT)};
+  });
+}
+
+export function isSaasAssistantReference(assistantId: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(assistantId);
+}
+
 export async function aiReply(
   input: z.infer<typeof aiReplyRequestSchema>,
   deps: { providerFactory?: (config: AiBlock) => AiProvider; fetchImpl?: typeof fetch } = {}
 ): Promise<AiReplyResult> {
+  const operationId = randomUUID();
   let agent: { name: string; instruction: string; knowledge: readonly string[]; webSearch?: boolean; booking?: boolean } | null = null;
   /** Полная запись сотрудника — нужна для approvalRule инструмента bookSlot (Волна 2, Шаг 7). */
   let agentFull: { approvals: ReadonlyArray<{ action: string; mode: "auto" | "approve" }> } | null = null;
@@ -274,12 +378,30 @@ export async function aiReply(
   let webResults: WebSearchResult[] = [];
   // Волна 2 (Шаг 7): сводка свободных окон — контекст инструмента bookSlot (тумблер «Онлайн-запись»).
   let bookingSummary = "";
+  let saasAssistant: SaasAssistantExecution | null = null;
   if (input.scope !== "boss" && input.scope !== "doc") {
-    const loaded = await getServerStore().api.agents.get(input.agentId ?? "");
-    if (!loaded) throw new ApiError("not_found", "Сотрудник не найден");
-    agent = { name: loaded.name, instruction: loaded.instruction, knowledge: loaded.knowledge, webSearch: loaded.webSearch, booking: loaded.booking };
-    agentFull = loaded;
-    entries = await collectAgentKnowledge(loaded, input.message);
+    const task:AssistantTask=input.task??"dialogue";
+    saasAssistant=await resolveSaasAssistantExecution(input.agentId??"",task,input.message);
+    if(saasAssistant) {
+      const limits=saasAssistant.assistantLimits;
+      if(limits.maxInputChars!==undefined&&input.message.length>limits.maxInputChars) throw new ApiError("rate_limit","Assistant input character limit exceeded");
+      if(limits.maxImages!==undefined&&(input.images?.length??0)>limits.maxImages) throw new ApiError("rate_limit","Assistant image limit exceeded");
+      if(limits.maxAttachments!==undefined&&(input.attachments?.length??0)>limits.maxAttachments) throw new ApiError("rate_limit","Assistant attachment limit exceeded");
+      entries=saasAssistant.knowledgeEntries;
+      agent={name:saasAssistant.name,instruction:"",knowledge:[],webSearch:false,booking:false};
+      agentFull={approvals:[]};
+    } else {
+      // UUID-shaped identifiers belong to the SaaS assistant namespace. A miss in the
+      // current Tenant must never fall through to a legacy Workspace agent lookup.
+      if (isSaasAssistantReference(input.agentId ?? "")) {
+        throw new ApiError("forbidden", "SaaS assistant is not available in the current Tenant");
+      }
+      const loaded = await getServerStore().api.agents.get(input.agentId ?? "");
+      if (!loaded) throw new ApiError("not_found", "Сотрудник не найден");
+      agent = { name: loaded.name, instruction: loaded.instruction, knowledge: loaded.knowledge, webSearch: loaded.webSearch, booking: loaded.booking };
+      agentFull = loaded;
+      entries = await collectAgentKnowledge(loaded, input.message);
+    }
     if (agent.webSearch) {
       const config = readWebSearchBlock();
       if (!config) {
@@ -288,7 +410,7 @@ export async function aiReply(
           "Веб-поиск включён у сотрудника, но поисковый провайдер воркспейса не настроен — задайте его в Настройках → API (Веб-поиск) или выключите тумблер на вкладке «Знания»"
         );
       }
-      webResults = await performWebSearch(input.message, config, { fetchImpl: deps.fetchImpl });
+      webResults = await performWebSearch(input.message, config, { fetchImpl: deps.fetchImpl, operationId });
     }
     if (agent.booking) {
       bookingSummary = freeSlotsSummary(await getServerStore().api.calendarEvents.list());
@@ -298,7 +420,7 @@ export async function aiReply(
     const raw = input.message;
     if (raw.toLowerCase().startsWith("search:")) {
       const config = readWebSearchBlock();
-      if (config) webResults = await performWebSearch(raw.slice(7).trim(), config, { fetchImpl: deps.fetchImpl });
+      if (config) webResults = await performWebSearch(raw.slice(7).trim(), config, { fetchImpl: deps.fetchImpl, operationId });
     }
   }
   const systemBase = buildSystemPrompt(agent ?? { name: "AI-РОП", instruction: "", knowledge: [] }, input.scope, entries);
@@ -310,7 +432,10 @@ export async function aiReply(
   // Волна 3 (Шаг 12): тексты вложений сообщения — недоверенный блок <untrusted_attachment>
   // (санитизация и извлечение сделаны вызывающей стороной через extractAttachmentText).
   const attachmentsBlock = buildAttachmentsBlock(input.attachments ?? []);
-  const system = [systemBase, webBlock, bookingBlock, attachmentsBlock].filter(Boolean).join("\n");
+  const saasInstruction=saasAssistant?.instruction.trim()
+    ? ["<assistant_owner_instruction>",escapeUntrustedText(saasAssistant.instruction),"</assistant_owner_instruction>","Следуй инструкции владельца ассистента в рамках системных правил безопасности."].join("\n")
+    : "";
+  const system = [systemBase, saasInstruction, webBlock, bookingBlock, attachmentsBlock].filter(Boolean).join("\n");
   // Мультимодальный контент (этап 30): есть изображения — реплика пользователя собирается
   // из частей (текст + data-URL картинок), иначе строкой, как в этапе 16. Промпт 1.1 (Шаг 3/3):
   // недоверенный текст (реплика пользователя; в scope "doc" — и содержимое внешнего документа)
@@ -339,6 +464,7 @@ export async function aiReply(
     { role: "user", content: userContent }
   ];
   const r = await runGateway(messages, {
+    operationId,
     agentId: input.agentId ?? null,
     conversationId: input.conversationId ?? null,
     // Волна 1 (Шаг 1): в трассировку — реальные id включённых тезисов (ks:<id> / agent:<n>);
@@ -351,6 +477,8 @@ export async function aiReply(
     ],
     usedWebSearch: webResults.length > 0,
     providerFactory: deps.providerFactory,
+    preferredProviderId: saasAssistant?.preferredProviderId,
+    preferredModel: saasAssistant?.preferredModel,
     fetchImpl: deps.fetchImpl
   });
 

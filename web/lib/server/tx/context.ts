@@ -1,0 +1,77 @@
+import { sessionContextOf } from "../auth";
+import { workspaceContext } from "../workspaces/context";
+import { resolveRuntimeTenantRequestContext } from "../tenant-context-store";
+import type { TenantRequestContext } from "../tenant-context";
+import type { VerifiedTacContext } from "../tac/issuer";
+
+export interface TransactionContext extends VerifiedTacContext {
+  principal: "user";
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+/**
+ * Convert only a successful W-3.1 durable authorization result into a TC identity.
+ * Legacy text identifiers that are not UUIDs are rejected; they require an
+ * explicit approved TC mapping and are never guessed or coerced.
+ */
+export function transactionContextFromTenantAuthorization(
+  context: TenantRequestContext
+): TransactionContext {
+  if (
+    !context ||
+    context.tenantRole !== "tenant_admin" && context.tenantRole !== "member" ||
+    !["admin", "manager", "viewer"].includes(context.workspaceRole)
+  ) {
+    throw new Error("A successful W-3.1 Tenant and Workspace authorization result is required");
+  }
+  for (const [label, value] of [
+    ["actorId", context.userId],
+    ["tenantId", context.tenantId],
+    ["workspaceId", context.workspaceId]
+  ] as const) {
+    if (typeof value !== "string" || !UUID_RE.test(value)) {
+      throw new Error(`W-3.1 ${label} is not a TC UUID; an owner-approved identity mapping is required`);
+    }
+  }
+  return {
+    actorId: context.userId,
+    tenantId: context.tenantId,
+    workspaceId: context.workspaceId,
+    scope: "workspace",
+    principal: "user"
+  };
+}
+
+export function assertTransactionContext(context: TransactionContext): void {
+  if (!context.actorId || !context.tenantId || !context.workspaceId) {
+    throw new Error("Complete Tenant and Workspace context is required");
+  }
+  if (context.scope !== "workspace") {
+    throw new Error("Business commands require Workspace scope");
+  }
+  if (![context.actorId, context.tenantId, context.workspaceId].every((value) => UUID_RE.test(value))) {
+    throw new Error("Transaction identity must use canonical UUID-compatible identifiers");
+  }
+}
+
+/**
+ * Resolve TC identity only after the existing W-3 guard has established the
+ * AsyncLocalStorage context. Re-resolve durable membership to close the gap
+ * between route authorization and command execution; request body is ignored.
+ */
+export async function resolveTransactionContextFromRequest(req: Request): Promise<TransactionContext> {
+  const session = sessionContextOf(req);
+  const active = workspaceContext();
+  if (!session || !active || !active.workspaceId ||
+      active.userId !== session.user.id ||
+      active.workspaceId !== session.workspaceId ||
+      !active.tenantId) {
+    throw new Error("W-3.1 authenticated Tenant request context is required before Transaction Manager execution");
+  }
+  const resolved = await resolveRuntimeTenantRequestContext(session.user.id, active.workspaceId);
+  if (!resolved || resolved.tenantId !== active.tenantId || resolved.userId !== session.user.id) {
+    throw new Error("W-3.1 Tenant authorization changed or is no longer valid");
+  }
+  return transactionContextFromTenantAuthorization(resolved);
+}
