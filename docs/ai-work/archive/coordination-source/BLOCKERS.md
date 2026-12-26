@@ -1,0 +1,287 @@
+# Блокировки и открытые зависимости
+
+**Правило:** блокировка закрывается только после ссылки на подтверждающий результат и SHA. Устное обещание или наличие документа не закрывает блокировку.
+
+## Активные / требующие проверки
+
+| ID | Блокировка / зависимость | Влияние | Владелец | Статус |
+|---|---|---|---|---|
+| BL-001 | UI запросил серверное различение Tenant lifecycle / Workspace states | Нельзя надёжно показывать onboarding, выбор и создание Workspace только по пустому списку | CORE | Ожидает ответа |
+| BL-002 | Нет подтверждённого operator-authorized read/list контракта для pending Tenants в просмотренном UI snapshot | Нельзя построить достоверную очередь активации Platform Operator | CORE | Ожидает проверки и ответа |
+| BL-003 | Не согласован точный актуальный ApiErrorCode и его HTTP/retry semantics | Риск несовместимой обработки ошибок | CORE | Ожидает ответа |
+| BL-004 | Не определён безопасный authenticated UI audit fixture без прямого SQL создания тестовых идентичностей | Часть authenticated UI acceptance не подтверждена | CORE / владелец | Открыта |
+| BL-005 | Branch-level integration target до merge PR #127 | UI может продолжать проверки против согласованной CORE-ветки | Владелец | **Снята решением владельца от 2026-12-26; см. ниже** |
+| BL-006 | Рабочие ветки существенно разошлись относительно main | Нельзя считать их готовыми к простому объединению | CORE / UI | Активная техническая зависимость |
+| BL-007 | Состояние CORE CI и конкретных проверок на точном актуальном HEAD не подтверждено этим baseline | Нельзя объявлять CORE acceptance успешной по старым отчётам | CORE | Требуется свежая проверка |
+| BL-008 | SaaS AI assistant provider scope, action capabilities и CRM-class task guard расходятся/неполны | Нельзя безопасно реализовать Tenant-scoped assistant editor или показывать CRM tasks как доступные | CORE | Открыта; требуется ответ по UI-CORE-006 |
+
+## Правило обновления
+
+Каждая новая блокировка должна иметь:
+- ID;
+- описание и затронутый пользовательский сценарий;
+- блокируемую задачу/контракт;
+- ответственного;
+- приоритет;
+- дату обнаружения;
+- источник и SHA;
+- следующий шаг;
+- критерий снятия.
+
+Не удалять закрытые блокировки: переносить их в историю со ссылкой на доказательство закрытия.
+
+
+## Изменение статуса после решения владельца от 2026-12-26
+
+| ID | Обновлённый статус | Основание / границы |
+|---|---|---|
+| BL-005 | **Снята как организационная блокировка** | Владелец разрешил UI branch-level разработку и проверки против `saas/w4-product-foundation` до merge PR #127. При каждой проверке фиксировать фактический CORE HEAD SHA. Техническая интеграция и production readiness этим не подтверждены. |
+
+Остальные блокировки BL-001…BL-004 и BL-006…BL-007 остаются без изменений. UI-CORE-001…004 по-прежнему требуют технических ответов/решений. Самостоятельная UI-разработка не должна останавливаться из-за ожидания merge PR #127.
+
+
+---
+
+## Перепроверка блокировок — 2026-12-26
+
+| ID | Актуальный статус | Основание / следующий шаг |
+|---|---|---|
+| BL-001 | Реализация lifecycle projection обнаружена в CORE; проверка не завершена | Прогнать тесты на CORE HEAD `5dfb398...`, UI должен проверить фактический response и состояния |
+| BL-002 | Pending Tenant GET реализован в CORE; проверка не завершена | Проверить strict operator authorization, paging/cursor, отсутствие утечки данных на актуальном CI |
+| BL-003 | Общий error catalog и HTTP mapping реализованы; retry semantics остаются открытыми | Согласовать endpoint-specific safe retry/idempotency guidance; проверить UI unknown-code fallback |
+| BL-004 | Fixture script реализован; безопасное выполнение и authenticated acceptance не подтверждены | Запустить только в disposable local `aiws_audit`, проверить ограничения и затем выполнить UI audit; не использовать staging/production |
+| BL-005 | Снята как организационная блокировка решением CD-008 | Сохранить запрет merge/rebase и фиксировать SHA при каждой проверке |
+| BL-006 | Активна | CORE/UI diverged: UI 434 ahead / 849 behind относительно CORE; не merge/rebase без отдельного плана владельца |
+| BL-007 | Активна / текущий CI ожидает завершения | На CORE HEAD `5dfb398...` свежие workflow runs queued; UI audit в PR #127 skipped; не объявлять acceptance успешной |
+
+### Дополнительные ограничения
+- PR #127 остаётся Draft/open/unmerged.
+- PR #130 закрыт и не слит; его нельзя считать интеграционным результатом UI.
+- Ни одна из свежих queued проверок не является PASS.
+- Веточные контракты не считаются production-доступными, пока не интегрированы в разрешённую цель.
+
+
+### Последующее уточнение блокировок — 2026-12-26
+
+- **BL-001:** UI consumer теперь присутствует в Workspace switcher (lifecycle/capability + ambiguous Tenant handling); проверка UI и совместимости ещё ожидает завершения CI.
+- **BL-003:** CORE опубликовал `W4_API_ERROR_CATALOG_AND_RETRY_POLICY.md`, Retry-After parser и тесты. Блокировка переводится из «нет каталога» в «проверить реализацию и потребление UI на актуальных SHA»; не закрывать до зелёных проверок и сверки retry поведения.
+- **BL-004:** дополнительный test coverage для fixture environment guard добавлен, но запуск fixture и authenticated acceptance остаются непроверенными.
+- Последние refs: CORE `32d1205d9e470277328d2791c0376e3d03348edf`, UI `e6ea7337514ab21d17eb4487c57e777c26725a6f`. Новые CI runs на CORE были queued; UI static acceptance также queued на последнем снимке.
+
+
+### Самые свежие изменения по блокировкам
+
+- **BL-003:** UI сохраняет Retry-After guidance в REST adapter (UI `7c2a264...`); ожидает проверку на актуальном CI и подтверждение соответствия CORE policy.
+- **BL-004:** CORE объединил fixture grant и audit в одну транзакцию (CORE `2f7a993...`); запуск и authenticated UI acceptance всё ещё ожидают подтверждения.
+- Последние refs на момент проверки: CORE `2f7a9931bd2611a4bd1f0e63fd2a33d77065654a`, UI `7c2a2647c3c5bf2a8c88316c485895455b596ea7`. Не переносить результаты CI с предыдущих SHA на эти коммиты.
+
+
+### Новая зависимость UI-CORE-006 — SaaS AI assistant editor
+
+- **BL-008:** открыта по UI-CORE-006.
+- Provider/model routing SaaS assistant проходит через `readAiGatewayBlock()`, который в именованном Workspace читает Workspace-scoped secrets; Tenant-scoped provider catalog не подтверждён.
+- GET assistant DTO не сообщает server-derived action capabilities; UI не должен выводить права из legacy Workspace role.
+- CORE-UI-007 утверждает unconditional CRM task denial, но текущий guard в `ai/reply.ts` проверяет только `crmTask && crmPermissions.length`. Пустой массив references не блокирует CRM-class task.
+- **Критерий снятия:** CORE публикует точный provider scope/safe DTO, capability projection или решение по UX, а также исправляет/документирует CRM runtime guard с тестами на пустые и непустые references. UI повторно проверяет всё на новом CORE SHA.
+
+
+---
+
+## Blocker refresh — 2026-12-26 06:02 UTC
+
+| ID | Текущий статус | Evidence / критерий снятия |
+|---|---|---|
+| BL-001 | Реализация CORE и UI consumer есть; acceptance pending | Успешная проверка GET /api/workspaces и UI lifecycle states на текущих SHA |
+| BL-002 | CORE endpoint и UI queue page есть; acceptance pending | CI + authenticated operator test, включая 401/403, pagination и activation refresh |
+| BL-003 | CORE catalog/retry policy и UI mapping выровнены; acceptance pending | CI и UI error-state проверки на текущих HEAD; не добавлять автоматические mutation retries |
+| BL-004 | Owner approval документировано CORE-UI-006; fixture implementation есть; запуск не подтверждён | Только локальная disposable PostgreSQL aiws_audit, все env safety gates, test output и cleanup evidence |
+| BL-005 | Закрыта CD-008 | Integration target CORE branch, фиксировать SHA; merge/rebase по-прежнему запрещён |
+| BL-006 | Активна | CORE/UI diverged: UI ahead 453 / behind 896; отдельный integration plan владельца необходим |
+| BL-007 | Активна | CORE run 51905825165 queued на CORE c44ac96; UI run 51906477963 queued на UI 5a23116; UI audit в CORE workflow skipped |
+| BL-008 | Частично разрешена, остаётся открытой | CRM guard mismatch исправлен CORE commit 134fbe...; provider scope и action capability projection по UI-CORE-006 ещё требуют ответа |
+
+### Дополнительные W-4 external gates
+
+| ID | Блокировка | Условие снятия |
+|---|---|---|
+| BL-009 | Реальный TC-0201..TC-0205 package не получен; intake остаётся NOT_RECEIVED | Получить sanitized package по secure channel, проверить digest/schema и получить scope-specific owner approvals |
+| BL-010 | TC-W4-001 shared environment execution и TAC/TM runtime provisioning не разрешены | Signed exact SQL digest/change ticket, baseline and backup/restore evidence, DBA/Security approval, dedicated runtime role/DSN/TAC key и отдельная execution authorization |
+| BL-011 | Коммерческие правила и monetized AI не готовы к operational use | OAD-03/OQ-03-1/OAD-08/OAD-10 owner decisions; canonical TC accounting path, provider-attempt reconciliation и acceptance на точных SHA |
+
+### Дополнительные deferred capabilities (не считать реализованными end-to-end)
+
+- Durable Tenant-scoped CRM grants and operation-level authorization.
+- URL/sync knowledge ingestion.
+- Support notification/SLA/uptime background workers.
+- Remaining import recovery cases.
+- Commercial provider/webhook/invoice/refund automation.
+- End-to-end canonical TC AI provider accounting across all provider routes.
+
+Не закрывать эти блокировки только на основании существования contract/design docs или отдельных unit tests.
+
+ 
+### Новый blocker по Support — 2026-12-26
+
+- **BL-012 / UI-CORE-007:** Support consumer реализован как read-only, но CORE notification delivery для ticket/SLA events отключён (`notificationDispatchEnabled: false`); read/ack endpoint не подтверждён; business-calendar SLA остаётся deferred; escalationRoles не доказывают выполнение dispatch.
+- **Критерий снятия:** CORE публикует точный recipient-scoped delivery/read-ack contract и реализацию/тесты, подтверждает SLA calendar state и escalation semantics; UI сверяет consumer на новом CORE SHA. До этого UI показывает dispatch disabled/not evaluated и не создаёт фиктивные действия.
+
+
+---
+
+## Актуализация 2026-12-26 13:52 +07:00 — контрольный срез CORE/UI
+
+### Подтверждённые refs
+
+| Ветка | HEAD SHA | Примечание |
+|---|---|---|
+| `main` | `749a4048ad5149a409767a757aa6336c1cc1f78d` | Без изменений в этой актуализации |
+| `saas/w4-product-foundation` (CORE) | `b3e8d66640937902cd3a6358d665f4b0d7789c37` | Последний commit: `docs(core): close CORE-owned CI test corrections in UI handoff` |
+| `UI-frontend` (UI) | `79ed1c943abc68c0304db412d5cae6953388e46b` | Последний commit: `docs(ui): note latest CORE handoff and unchanged Support contract` |
+| `Coordination` до текущих записей | `0c8ce5c840317c3544f5dad16ff59eee4ed669ca` | Дальше изменяется только документация Coordination |
+
+### Git divergence — точный compare на текущем срезе
+
+| Сравнение | Ahead | Behind | Merge base | Файлов в compare |
+|---|---:|---:|---|---:|
+| CORE относительно `main` | 908 | 305 | `f3fb58b90bc5a513e9cfc896a6511fcfeb835f51` | 203 |
+| UI относительно `main` | 183 | 16 | `5adcc7090e6a0f963cb397783fe535b463f42b52` | 74 |
+| UI относительно CORE | 472 | 908 | `f3fb58b90bc5a513e9cfc896a6511fcfeb835f51` | 207 |
+
+Все три сравнения показывают `diverged`. Ahead/behind — счётчики коммитов. Это не процент готовности и не рекомендация к merge/rebase. Решение CD-008 остаётся действующим: UI проверяется против CORE branch с фиксацией SHA; слияния не выполняются.
+
+### Существенные новые изменения после предыдущего среза
+
+**CORE:**
+- Закрыл ранее найденный CRM guard mismatch: CRM-class задачи теперь fail-closed независимо от пустого/непустого `crmPermissions`; отказ происходит до чтения knowledge sources и вызова AI provider. Есть отдельные security tests.
+- Добавил в `GET /api/saas/product-blocks/ai` server-derived capability projection: `canCreateAssistant`, а для каждого assistant — `canCreateVersion`, `canPublish`, `canDisable`. Сырые owner IDs не сериализуются; mutation endpoints повторно проверяют полномочия.
+- Provider/model catalog остаётся Workspace-scoped через текущий gateway credentials path; authoritative Tenant-scoped provider catalog и safe projection не подтверждены.
+- Добавлены handoffs CORE-UI-008 и CORE-UI-009. Точный текст источника скопирован в Coordination inbox отдельными файлами.
+- CORE HEAD `b3e8d66...` содержит последующие test/documentation corrections. W4 implementation status по-прежнему говорит: implementation in progress, not production-ready, not approved for merge; no tests after latest implementation commits по инструкции в CORE status.
+
+**UI:**
+- UI продолжил Support: локальный поиск и фильтр статуса; добавлена форма создания тикета через подтверждённый `POST /api/saas/product-blocks/support`. Сервер сам определяет Tenant/Workspace/requester; UI не передаёт эти ID. После успеха UI обновляет GET projection.
+- Для неоднозначного результата POST (network/5xx/invalid success) UI предупреждает, что тикет мог сохраниться, и не повторяет mutation автоматически — idempotency key в контракте не подтверждён.
+- Коммиты текущего UI HEAD после предыдущего среза включают Support ticket creation/filter, проверки совместимости и обновление документации. Support notification delivery/read-ack остаётся отдельной нерешённой зависимостью.
+- SaaS AI assistant editor пока не реализован: новые capability flags можно использовать как UI guidance, но provider-scope остаётся блокирующим; CRM-class tasks должны оставаться disabled/unavailable.
+
+### Новые/обновлённые handoffs
+
+| ID | Направление | Текущий статус | Что требуется |
+|---|---|---|---|
+| UI-CORE-001 | UI → CORE | Реализация CORE/UI присутствует; acceptance pending | Проверить lifecycle consumer на точных HEAD |
+| UI-CORE-002 | UI → CORE | Operator-only pending Tenant GET и UI queue реализованы; acceptance pending | Проверить авторизацию, pagination и authenticated flow |
+| UI-CORE-003 | UI → CORE | Каталог ошибок и Retry-After policy реализованы; UI adapter сохраняет Retry-After | Проверить текущий CI и 401/403/409/429/5xx поведение |
+| UI-CORE-004 | UI → CORE | Fixture grant/audit приведены к одной транзакции; запуск не подтверждён | Только локальная disposable `aiws_audit`, safety gates и cleanup evidence |
+| UI-CORE-005 | UI → CORE | Закрыта решением владельца CD-008 | Не merge/rebase; фиксировать SHA |
+| UI-CORE-006 | UI → CORE | Частично разрешена: CRM guard исправлен, capability projection добавлена; provider scope открыт | Tenant-scoped provider source/projection и повторный UI review |
+| UI-CORE-007 | UI → CORE | Support delivery/read-ack/SLA/escalation остаётся открытым | CORE должен определить delivery, recipient read/ack, business-calendar SLA и escalation semantics |
+| CORE-UI-008 | CORE → UI | Готова к UI action; ожидает test-only expectation correction | HTTP 500 → `internal_error`; HTTP 503 и network rejection → `unavailable`; не менять runtime mapping |
+| CORE-UI-009 | CORE → UI | Capability projection готова к consumption; provider scope blocked | UI может потреблять capability flags как guidance; не выводить Tenant provider scope и не включать CRM controls |
+
+CORE-UI-008 затрагивает тест `web/tests/rest-adapter.test.ts`, а не runtime. В рамках текущего чата тесты не изменялись: отдельное разрешение на изменение тестов отсутствует. Ошибка/несоответствие остаётся открытым до действия UI владельца и успешного повторного CI.
+
+### PR и проверки
+
+- PR #127 остаётся Open / Draft / Unmerged, target `main`; актуальный head — CORE `b3e8d666...`. Это не merge и не acceptance.
+- PR #130 — Closed / Draft / not merged, target CORE; его нельзя считать интеграцией UI в CORE.
+- CORE checks на точном HEAD `b3e8d666...`: новые workflow runs `51911645319` (TC/TX PG16/PG17), `51911645298` (provisioning/static guards), `51911645289` (ephemeral suite), `51911645327` (CI/e2e/entitlement), `51911645343` (drift PG16/PG17), `51911645359` (phase0), `51911645346` (provider recovery) — на момент проверки queued; UI-audit companion `51911645386` skipped. Ни один queued не является PASS; skipped не является PASS.
+- UI check на точном HEAD `79ed1c943...`: `UI type, lint, unit and build acceptance`, run `51911661193`, queued. Более ранний полный Vitest run `51911370589` на code SHA `34e0a25...` завершился FAILURE только на stale HTTP 500 fallback expectation; TypeScript, ESLint, focused Workspace tests, color-token checks и production build были PASS в том run. Это не PASS текущего HEAD.
+- CORE ранее имел успешный TC/TX run на старом SHA `c44ac969...`, но его нельзя переносить на `b3e8d66...`.
+
+### Открытые блокировки и риски
+
+1. **BL-006 — divergence:** ветки CORE/UI сильно разошлись; merge/rebase/cherry-pick без отдельного плана владельца запрещены.
+2. **BL-007 — актуальный CI:** проверки на точных текущих HEAD queued; нет свежего общего acceptance.
+3. **BL-008 — SaaS AI assistant editor:** CRM guard и capability projection исправлены/добавлены, но Tenant-scoped provider catalog отсутствует; editor и provider controls не принимать.
+4. **BL-009 — TC-0201..TC-0205:** реальный sanitized owner-approved package/mappings не получен; синтетический validator не заменяет Data Owner package.
+5. **BL-010 — TC-W4-001/TAC/TM:** shared-environment DDL и runtime provisioning не разрешены; нужны signed digest/change ticket, baseline/backup/restore, DBA/Security approval, dedicated runtime role/DSN/TAC key и отдельная execution authorization.
+6. **BL-011 — commercial/monetized AI:** OAD-03/OQ-03-1/OAD-08/OAD-10, canonical accounting, provider-attempt reconciliation и conversion/unknown-outcome policy не закрыты.
+7. **BL-012 — Support operations:** notification dispatch disabled; read/ack endpoint не подтверждён; business-calendar SLA deferred; escalationRoles не доказывают dispatch.
+8. **BL-013 — UI API error acceptance:** CORE-UI-008 фиксирует mismatch тестового ожидания HTTP 500. Runtime contract не менять; test correction не выполнена в этой актуализации.
+9. **BL-004 — fixture:** owner approval в CORE handoff документировано, но фактический запуск disposable fixture и cleanup evidence не подтверждены.
+
+### Следующие шаги
+
+1. Дождаться результатов CORE и UI Actions на точных SHA `b3e8d666...` и `79ed1c943...`; записать run IDs, conclusion и job-level причины.
+2. UI обработать CORE-UI-008 только в рамках полномочий своего потока и повторить полный static acceptance; не менять HTTP 500/503 runtime mapping и не отключать тесты.
+3. UI подтвердить потребление CORE-UI-009 capability flags; provider controls оставить закрытыми до Tenant-scoped catalog; CRM tasks — disabled.
+4. CORE/UI закрыть UI-CORE-001…004 по acceptance evidence, а не только по наличию реализации.
+5. CORE ответить на UI-CORE-007 по Support delivery/read-ack/SLA/escalation; UI пока не имитирует уведомления и SLA.
+6. Выполнять fixture только в локальной disposable `aiws_audit` при соблюдении всех owner approval/safety gates; если окружение не доступно — оставить pending.
+7. Продолжить подготовку внешних TC/Commercial approvals; не выполнять shared DDL, TAC/TM provisioning, route admission, live billing или provider switch без отдельных разрешений.
+8. Не сливать PR #127/#130, не менять `main` и не объединять CORE/UI.
+
+### Границы проверки
+
+Проверены refs, последние commit messages, compare inventories, открытые PR, текущие Actions/check-runs, актуальные handoff CORE-UI-008/009, CORE W4 implementation status и UI Support/compatibility reports. Compare inventory использован для полного списка файлов; построчный аудит всех 203 CORE и 74 UI файлов не проводился. Детально проверены релевантные документы и ключевые API/consumer контракты. Непроверенные области не объявляются принятыми.
+
+
+### Финальная перепроверка движения веток — 2026-12-26 13:53 +07:00
+
+После основного среза CORE и UI добавили по одному документационному коммиту:
+- CORE `857578d72bfda69f6b2211c3416e9ab791bf858f` — изменён только `W4_CORE_UI_CONTRACT_RESPONSE_20261226.md` (+70 строк); runtime/test/API files не изменены относительно `b3e8d666...`.
+- UI `c87ed7360cdc9baf828ceecd00a868b6ece867ca` — изменён только `UI_SUPPORT_COMPATIBILITY_20261226.md` (+5 строк); Support runtime/UI files не изменены относительно `79ed1c943...`.
+
+Поэтому актуальные branch HEAD на момент финальной проверки:
+- main `749a4048ad5149a409767a757aa6336c1cc1f78d`;
+- CORE `857578d72bfda69f6b2211c3416e9ab791bf858f`;
+- UI `c87ed7360cdc9baf828ceecd00a868b6ece867ca`.
+
+CORE continuation report подтвердил исправления собственных тестовых дефектов CORE (500 fallback, route inventory count, Workspace lifecycle mock), CRM fail-closed и additive assistant capability projection. Это подтверждает наличие исправлений/документации, но не прохождение новых CI: проверки остаются привязаны к предыдущим code HEAD и queued на момент контрольного запроса. Для CORE TC/TX run `51911645319` остаётся queued на `b3e8d666...`; для UI static acceptance run `51911661193` остаётся queued на `79ed1c943...`. Оба последующих коммита — docs-only, но это не превращает queued в PASS.
+
+CORE-UI-006 обновлён в источнике: owner approval на локальную disposable fixture документировано как полученное. Это снимает только approval gate; обязательны `AIWS_TEST_FIXTURE_OWNER_APPROVED=1`, `AIWS_TEST_FIXTURE_ENABLED=1`, PostgreSQL, localhost для DB/app и database name ровно `aiws_audit`. Fixture фактически не запускалась, authenticated acceptance и cleanup evidence отсутствуют. Никаких CI/shared/remote/staging/production запусков не разрешено.
+
+**Копия CORE-UI-006 в Coordination обновлена до актуального source blob.** Новые CORE-UI-008 и CORE-UI-009 также сохранены в inbox как точные копии CORE source. UI Support compatibility report подтверждает, что Support API route/contract не менялись в последних CORE commits; ticket create UI остаётся consumer уже подтверждённого POST contract, но не authenticated acceptance. UI-CORE-007 по notification delivery/read-ack/SLA/escalation остаётся открытым.
+
+
+---
+
+## Комплексная сверка CORE ↔ UI — 2026-12-26
+
+**Общий статус: NO-GO для полной SaaS-интеграции и переноса.** Два независимых комплексных аудита подтверждают системные блокировки. Это аналитический статус, не разрешение на изменение продукта или слияние веток.
+
+### Проверенные источники
+
+| Поток | Отчёт | Code baseline | Публикация отчёта |
+|---|---|---|---|
+| CORE | [CORE-COMPREHENSIVE-REVIEW.md](https://github.com/avsuglobov/Var3-Qwen/blob/saas/w4-product-foundation/docs/coordination/handoffs/inbox/CORE-COMPREHENSIVE-REVIEW.md) | `d9167b182e7834b15c46ec067194581534ce6164` | `f841bed67d8d268f294b85cfe34212922339ff32` |
+| UI | [UI-COMPREHENSIVE-REVIEW.md](https://github.com/avsuglobov/Var3-Qwen/blob/UI-frontend/docs/coordination/handoffs/inbox/UI-COMPREHENSIVE-REVIEW.md) | `a424e2173cd90da873e426a7138dd3c6534d2456` | `b3af8182774b78b69a516df03fcaea29de15320e` |
+
+SHA code baseline и SHA публикации отчёта — разные сущности. CORE HEAD `ecb5b434` указан как HEAD на момент завершения анализа; `f841bed6` — report-only commit. Сравнение подтверждает добавление одного Markdown-отчёта, без изменения продукта. UI report commit также содержит только отчёт относительно указанного UI baseline.
+
+### Сводные блокировки
+
+1. **Storage:** межпроцессная согласованность и durability не доказаны; multi-instance deployment не принимать без архитектурного решения и соответствующих тестов.
+2. **Auth/Session:** общая авторитетная сессия, видимость, expiry и revocation между экземплярами не подтверждены.
+3. **Tenant/Workspace:** generation epoch должна проверяться на каждом защищённом request/mutation path; полнота fencing не доказана.
+4. **Authorization:** отсутствует завершённая матрица route × method × principal × Tenant/Workspace scope × permission и достаточные runtime negative tests.
+5. **API contracts:** можно уточнять параллельно; нужны единые DTO/error/status/retry semantics и consumer acceptance.
+6. **UI journeys:** Tenant registration и membership administration UI не завершены; SaaS Import и SaaS AI не имеют подтверждённых полноценных SaaS UI flows. Support и Platform Operator требуют отдельной приёмки.
+7. **Acceptance:** статические проверки не заменяют authenticated browser E2E, визуальную/responsive и accessibility/device приёмку.
+8. **Fixtures / TM-TAC:** не запускать destructive UI fixture; TM/TAC и production route admission остаются отдельными заблокированными gates.
+
+### Решение координатора
+
+- Сохранить существующий App Shell и полезные legacy-модули; не переписывать UI целиком.
+- Продолжать анализ и контрактную подготовку; не начинать массовый перенос, merge/rebase/cherry-pick или production enablement.
+- Приоритет архитектурного решения: Storage topology; API contracts можно прорабатывать параллельно; затем Auth/Session, Tenant/Workspace fencing, Authorization; после этого UI acceptance.
+- Не считать CI PASS на старом baseline доказательством для более позднего HEAD. Для каждого следующего решения фиксировать точный source SHA и workflow run на этом SHA.
+- Исторические записи выше сохраняются как история; этот раздел является актуальным сводным результатом двух комплексных аудитов.
+
+
+---
+
+## Актуальные блокировки после комплексных аудитов — 2026-12-26
+
+| ID | Блокировка | Статус | Условие снятия |
+|---|---|---|---|
+| P0-E | Storage multi-instance consistency/durability | BLOCKED | DB-authoritative reads/writes, commit-before-success, concurrency/idempotency, shared blob/search, multi-process crash/restart and restore acceptance |
+| P0-D | Shared API contracts | CONTRACT-FIRST | Canonical DTO/error/status/409/retry/idempotency plus CORE/UI consumer acceptance |
+| P0-A | Shared Auth/Session authority | REWORK | Cross-instance session visibility, expiry, rotation and revoke acceptance |
+| P0-B | Tenant/Workspace epoch fencing | REWORK / BLOCKED | Same epoch/status/membership/mapping invariant on all request, switch, API-key and provisioning paths; race tests |
+| P0-C | Authorization matrix | REWORK | Full route/method/principal/scope/permission matrix and runtime negative tests |
+| P0-UI | Authenticated UI acceptance | NOT VERIFIED | Authenticated Tenant journeys, browser E2E, visual/responsive/mobile and accessibility/device acceptance |
+| SAFE-UI-FIXTURE | Destructive UI audit fixture | BLOCKED / DO NOT RUN | Separate redesign and explicit safety approval; narrow CORE fixture permission does not apply |
+| TM/TAC | Runtime and route admission | BLOCKED | Signed mapping package, owner-approved migration/provisioning and route-specific admission |
+
+**Приоритет:** P0-E first architecture gate; P0-D parallel; then P0-A → P0-B → P0-C → P0-UI. Старые CI runs не закрывают блокировки на более поздних SHA.
