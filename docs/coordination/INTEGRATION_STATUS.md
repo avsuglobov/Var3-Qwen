@@ -475,3 +475,17 @@ SHA code baseline и SHA публикации отчёта — разные су
 Сводная рабочая редакция рекомендаций и неразрешённых owner choices: https://github.com/avsuglobov/Var3-Qwen/blob/main/docs/owner/SAAS_ARCHITECTURE_DECISIONS.md
 
 Не выдумывать RPO/RTO, retention, object provider/region, capacity или search freshness SLA. Рекомендации не разрешают product-code changes, migrations, fixture execution, merge или production enablement.
+
+
+## Авторитетный статус после объединения CORE + UI — 2026-12-26
+
+**Общий статус:** CORE и UI интегрированы в main на уровне Git history. Полная runtime/SaaS acceptance — **NOT COMPLETE / NO-GO**.
+
+- Product baseline: main SHA `0be84292106b04046bd8529abe0de197321bc96d` на момент branch inventory.
+- CI run [51958690704](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51958690704) для этого exact SHA был in_progress; итог не подтверждён в момент записи.
+- Coordination branch — отдельная линия документации; старые CORE/UI refs отсутствуют. Полный refs matrix — BRANCH_SYNC_MATRIX.md.
+- Acceptance plan: сценарии нового объединённого продукта не подтверждены фактическим runtime run report; не подменять NOT RUN статусом PASS из CI.
+- System gates: P0-E Storage, P0-D API contracts, P0-A Auth/Session, P0-B Tenant fencing, P0-C Authorization, P0-UI authenticated acceptance.
+- Внешние gates: TC-0201..TC-0205, TC-W4-001/TAC/TM, OAD-05 и commercial/AI decisions.
+
+**Решение по следующему движению:** сначала завершить G0 exact-SHA CI baseline; параллельно подготовить P0-E Storage ADR и P0-D contract inventory. Затем последовательно закрывать P0-A → P0-B → P0-C → P0-UI. P1 SaaS journeys — только после соответствующих gates. Не делать массовый перенос, merge/rebase Coordination или production enablement.
