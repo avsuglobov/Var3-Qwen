@@ -2,7 +2,7 @@
 """W-1 migration slices vs the v1.5.1 physical reference — generator + verifier.
 
 TC-0102…TC-0107 are VERBATIM slices of `txcore_schema.sql` v1.5.1 (the
-immutable physical reference, audit branch `audit/transactional-core-v1.5.1`
+immutable physical reference, pinned commit
 @ 7c1d93207b11e5e12555ec23d61a007701f9e8df). TC-0108 is a byte-exact copy of
 `txcore_security.sql`. This script has two modes:
 
@@ -33,7 +33,6 @@ import subprocess
 import sys
 import tempfile
 
-REF_BRANCH = os.environ.get("TX_REF_BRANCH", "audit/transactional-core-v1.5.1")
 REF_DIR = os.environ.get(
     "TX_REF_DIR", "docs/audits/transactional-core-v1.5.1")
 REF_COMMIT = "7c1d93207b11e5e12555ec23d61a007701f9e8df"
@@ -100,15 +99,17 @@ def _repo_root() -> str:
 
 
 def fetch_reference(workdir: str) -> str:
-    """Extract the v1.5.1 reference artifacts from the audit branch."""
+    """Extract the immutable v1.5.1 reference artifacts by pinned commit SHA."""
     ref = os.environ.get("TXCORE_REF_LOCAL")
     if ref:
         return ref
     root = _repo_root()  # git pathspecs are cwd-relative: run from the top
-    subprocess.run(["git", "fetch", "--quiet", "origin", REF_BRANCH],
+    # The historical audit branch is intentionally not a runtime dependency:
+    # it may be archived/deleted. Fetch the reviewed immutable commit directly.
+    subprocess.run(["git", "fetch", "--quiet", "origin", REF_COMMIT],
                    check=True, cwd=root)
     with tempfile.TemporaryDirectory() as tmp:
-        subprocess.run(["git", "archive", f"origin/{REF_BRANCH}", "--", REF_DIR],
+        subprocess.run(["git", "archive", "FETCH_HEAD", "--", REF_DIR],
                        check=True, cwd=root, stdout=open(
                            os.path.join(tmp, "tar.out"), "wb"))
         os.makedirs(os.path.join(workdir, "x"), exist_ok=True)
@@ -182,7 +183,7 @@ def make_header(tc_id: str) -> str:
         "reference\n"
         "-- artifact (verified by infra/txcore/verify_reference_slices.py "
         "against audit\n"
-        f"-- branch {REF_BRANCH} @ {REF_COMMIT}).\n"
+        f"-- pinned commit {REF_COMMIT}).\n"
         "-- ============================================================================\n"
         "\n"
         f"{BEGIN_MARKER}\n"

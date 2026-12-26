@@ -1,4 +1,5 @@
-import { ApiError, type Api, type ApiErrorCode, type ImportResult, type Repository } from "@/lib/api/types";
+import { ApiError, type Api, type ImportResult, type Repository } from "@/lib/api/types";
+import { API_ERROR_FALLBACK_BY_HTTP_STATUS, isApiErrorCode, parseRetryAfterMs } from "@/lib/api/error-catalog";
 import { type CollectionName, type CompanyProfile, type ItemOf, type Lead } from "@/lib/schemas";
 
 /**
@@ -11,11 +12,8 @@ import { type CollectionName, type CompanyProfile, type ItemOf, type Lead } from
  * поэтому относительные URL безопасны.
  */
 
-const STATUS_BY_CODE: Record<ApiErrorCode, number> = { validation: 400, not_found: 404, duplicate: 409, invalid_import: 422, unavailable: 503, rate_limit: 429 };
-const CODE_BY_STATUS: Record<number, ApiErrorCode> = { 400: "validation", 404: "not_found", 409: "duplicate", 422: "invalid_import", 429: "rate_limit" };
-
+// 409 remains duplicate for legacy responses without body.code; explicit known codes win.
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
-const isApiErrorCode = (v: unknown): v is ApiErrorCode => typeof v === "string" && v in STATUS_BY_CODE;
 
 const JSON_HEADERS = { "content-type": "application/json" };
 
@@ -32,11 +30,12 @@ async function toApiError(res: Response): Promise<ApiError> {
   } catch {
     /* пустое или не-JSON тело */
   }
-  const code = isRecord(body) && isApiErrorCode(body["code"]) ? body["code"] : (CODE_BY_STATUS[res.status] ?? "unavailable");
+  const code = isRecord(body) && isApiErrorCode(body["code"]) ? body["code"] : (API_ERROR_FALLBACK_BY_HTTP_STATUS[res.status] ?? "unavailable");
   const message = isRecord(body) && typeof body["message"] === "string" ? body["message"] : `Сервис вернул ошибку ${res.status}`;
   // Машиночитаемая причина (Промпт 2.2), например "ai_not_configured" у 503 шлюза.
   const detail = isRecord(body) && typeof body["detail"] === "string" ? body["detail"] : undefined;
-  return new ApiError(code, message, detail);
+  const retryAfterMs = parseRetryAfterMs(res.headers.get("retry-after"));
+  return new ApiError(code, message, detail, retryAfterMs);
 }
 
 async function request(path: string, init?: RequestInit, allow404 = false): Promise<Response> {

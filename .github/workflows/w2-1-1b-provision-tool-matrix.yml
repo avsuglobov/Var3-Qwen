@@ -4,6 +4,9 @@ name: W-2.1.1b provisioning tool matrix (PG16/PG17)
 on:
   pull_request:
     branches: [main]
+    paths:
+      - "infra/txcore/**"
+      - ".github/workflows/w2-1-1b-provision-tool-matrix.yml"
   push:
     branches: [main, "implementation/**", "architecture/**"]
     paths:

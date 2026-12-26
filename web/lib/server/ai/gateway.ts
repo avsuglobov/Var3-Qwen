@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { ApiError } from "@/lib/api/types";
@@ -17,6 +18,7 @@ import {
   type SdkFactory
 } from "@/lib/server/ai/provider";
 import { checkUsageThresholds, recordUsage, tariffEnforced } from "@/lib/server/billing/usage";
+import { recordAiProviderUsage } from "@/lib/server/saas/ai-provider-usage-runtime";
 
 /**
  * Универсальный LLM-шлюз воркспейса (Промпт 2.1, Этап 2 — Шаг 1/2): единая точка вызова
@@ -225,12 +227,17 @@ export function stripImageParts(messages: AiMessage[]): AiMessage[] {
 /* -------------------------------------------------- оркестрация вызова */
 
 export interface GatewayCallContext {
+  /** Stable id for tenant-scoped usage idempotency across provider fallback handling. */
+  operationId?: string;
   /** Для трейса: сотрудник, диалог, использованные тезисы базы знаний. */
   agentId?: string | null;
   conversationId?: string | null;
   sourceIds?: string[];
   /** Волна 1 (Шаг 4): в промпт включены результаты веб-поиска (<untrusted_search_results>). */
   usedWebSearch?: boolean;
+  /** SaaS assistant task routing; provider must resolve to a configured Tenant gateway profile. */
+  preferredProviderId?: string;
+  preferredModel?: string;
   /** Legacy-инъекция юнит-тестов (этап 16): фабрика провайдера вместо профилей шлюза. */
   providerFactory?: (config: AiBlock) => AiProvider;
   /** Инъекции сети для тестов. */
@@ -266,6 +273,33 @@ function traceId(): string {
   return `tr-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
+async function persistTenantProviderUsage(
+  ctx: GatewayCallContext,
+  provider: string,
+  model: string | null,
+  usage: AiUsage,
+  fallbackUsed: boolean,
+  outcome: "confirmed" | "unknown" = "confirmed"
+): Promise<void> {
+  try {
+    await recordAiProviderUsage({
+      operationId: ctx.operationId!,
+      category: "llm",
+      provider,
+      model,
+      promptTokens: usage.promptTokens,
+      completionTokens: usage.completionTokens,
+      totalTokens: usage.totalTokens,
+      fallbackUsed,
+      outcome
+    });
+  } catch (error) {
+    // The provider has already completed. Do not turn a successful response into a retryable
+    // provider failure; emit a server-side signal so persistence failures are observable.
+    console.error("[gateway] tenant AI usage persistence failed", error);
+  }
+}
+
 function recordTrace(status: GatewayStatus, ctx: GatewayCallContext, patch: Partial<AiTraceEntry> & { latencyMs: number }): void {
   appendTrace({
     id: traceId(),
@@ -292,6 +326,11 @@ function recordTrace(status: GatewayStatus, ctx: GatewayCallContext, patch: Part
  * человека» (handoff): колокольчик менеджеру + статус quota_exceeded в трейсе.
  */
 export async function runGateway(messages: AiMessage[], ctx: GatewayCallContext = {}): Promise<GatewayCallResult> {
+  const requestedOperationId = ctx.operationId?.trim();
+  if (requestedOperationId && requestedOperationId.length > 160) {
+    throw new ApiError("validation", "AI operation id exceeds the supported length");
+  }
+  ctx = { ...ctx, operationId: requestedOperationId || randomUUID() };
   const started = Date.now();
   const gw = readAiGatewayBlock();
 
@@ -322,18 +361,25 @@ export async function runGateway(messages: AiMessage[], ctx: GatewayCallContext 
   // с пометкой (текст вопроса сохраняется, ответ не выдумывается).
   const legacyImages = hasImages(messages);
   const effectiveMessages = legacyImages ? stripImageParts(messages) : messages;
+  if ((ctx.preferredProviderId || ctx.preferredModel) && (!gw || gw.providers.length === 0)) {
+    throw new ApiError("unavailable","SaaS assistant model selection requires a configured Tenant AI gateway profile");
+  }
   if (ctx.providerFactory || !gw || gw.providers.length === 0) {
     const legacy: AiBlock | null = readAiBlock();
     if (ctx.providerFactory && legacy) {
       const provider = ctx.providerFactory(legacy);
-      const text = await provider.complete(effectiveMessages).catch((e) => {
+      const text = await provider.complete(effectiveMessages).catch(async (e) => {
         recordTrace("error", ctx, { latencyMs: Date.now() - started, provider: provider.name, model: provider.model, error: e instanceof Error ? e.message : "ошибка провайдера" });
+        if (isRetryable(e)) {
+          await persistTenantProviderUsage(ctx, provider.name, provider.model, { promptTokens: 0, completionTokens: 0, totalTokens: 0 }, false, "unknown");
+        }
         // Честность этапа 16: не-ApiError провайдера оборачивается в понятную unavailable.
         if (e instanceof ApiError) throw e;
         throw new ApiError("unavailable", "Провайдер LLM недоступен — попробуйте позже или проверьте блок ai в secrets.json");
       });
       const usage = estimateUsage(messages.map((m) => (typeof m.content === "string" ? m.content : "")).join(" ").length, text.length);
       addUsage(usage);
+      await persistTenantProviderUsage(ctx, provider.name, provider.model, usage, false);
       recordTrace("success", ctx, { latencyMs: Date.now() - started, provider: provider.name, model: provider.model, ...usage });
       return { text, provider: provider.name, model: provider.model, fallbackUsed: false, usage, latencyMs: Date.now() - started, ...(legacyImages ? { imagesDropped: true } : {}), note: `${provider.model ? `модель: ${provider.model}` : "ответ LLM"}${legacyImages ? " · изображения пропущены (модель без Vision)" : ""}` };
     }
@@ -345,13 +391,17 @@ export async function runGateway(messages: AiMessage[], ctx: GatewayCallContext 
       throw new ApiError("unavailable", "Ответы ИИ в разработке — подключите LLM-провайдера (Настройки → API, блок ai в secrets.json)");
     }
     const provider = createAiProvider(legacy, { fetchImpl: ctx.fetchImpl, sdkFactory: ctx.sdkFactory });
-    const text = await provider.complete(effectiveMessages).catch((e) => {
+    const text = await provider.complete(effectiveMessages).catch(async (e) => {
       recordTrace("error", ctx, { latencyMs: Date.now() - started, provider: provider.name, model: provider.model, error: e instanceof Error ? e.message : "ошибка провайдера" });
+      if (isRetryable(e)) {
+        await persistTenantProviderUsage(ctx, provider.name, provider.model, { promptTokens: 0, completionTokens: 0, totalTokens: 0 }, false, "unknown");
+      }
       if (e instanceof ApiError) throw e;
       throw new ApiError("unavailable", "Провайдер LLM недоступен — попробуйте позже или проверьте блок ai в secrets.json");
     });
     const usage = estimateUsage(messages.map((m) => (typeof m.content === "string" ? m.content : "")).join(" ").length, text.length);
     addUsage(usage);
+    await persistTenantProviderUsage(ctx, provider.name, provider.model, usage, false);
     recordTrace("success", ctx, { latencyMs: Date.now() - started, provider: provider.name, model: provider.model, ...usage });
     return { text, provider: provider.name, model: provider.model, fallbackUsed: false, usage, latencyMs: Date.now() - started, ...(legacyImages ? { imagesDropped: true } : {}), note: `${provider.model ? `модель: ${provider.model}` : "ответ LLM"}${legacyImages ? " · изображения пропущены (модель без Vision)" : ""}` };
   }
@@ -367,7 +417,14 @@ export async function runGateway(messages: AiMessage[], ctx: GatewayCallContext 
     throw new ApiError("rate_limit", "Суточный лимит ИИ исчерпан — диалог передан менеджеру («Требует человека»). Ответьте клиенту вручную или увеличьте лимит в настройках провайдера.");
   }
 
-  const primary = gw.providers.find((p) => p.id === gw.primaryId) ?? gw.providers[0]!;
+  const requestedPrimary = ctx.preferredProviderId
+    ? gw.providers.find((p) => p.id === ctx.preferredProviderId || p.name === ctx.preferredProviderId)
+    : undefined;
+  if (ctx.preferredProviderId && !requestedPrimary) {
+    throw new ApiError("unavailable","Assistant-selected provider is not configured in the Tenant AI gateway");
+  }
+  const basePrimary = requestedPrimary ?? gw.providers.find((p) => p.id === gw.primaryId) ?? gw.providers[0]!;
+  const primary = ctx.preferredModel ? { ...basePrimary, model: ctx.preferredModel } : basePrimary;
   const fallback = gw.fallbackId ? gw.providers.find((p) => p.id === gw.fallbackId) : undefined;
 
   // План попыток: основной — 1 + до 2 повторов на временные ошибки; резервный — 1 + 1 повтор.
@@ -390,6 +447,7 @@ export async function runGateway(messages: AiMessage[], ctx: GatewayCallContext 
         const text = scrub.map.size ? restorePii(r.text, scrub.map) : r.text;
         const usage = r.usage ?? estimateUsage(messages.map((m) => (typeof m.content === "string" ? m.content : "")).join(" ").length, r.text.length);
         addUsage(usage);
+        await persistTenantProviderUsage(ctx, step.profile.name, step.profile.model ?? null, usage, step.isFallback);
         recordTrace("success", ctx, { latencyMs: Date.now() - attemptStarted, provider: step.profile.name, model: step.profile.model ?? null, fallback: step.isFallback, ...usage });
         const visionNote = images && step.profile.visionSupport !== true ? " · изображения пропущены (модель без Vision)" : "";
         return {
@@ -409,6 +467,14 @@ export async function runGateway(messages: AiMessage[], ctx: GatewayCallContext 
           // Экспоненциальная пауза перед повтором: 300 мс, затем 900 мс (сетевые сбои короткие).
           await new Promise((r) => setTimeout(r, 300 * Math.pow(3, attempt - 1)));
           continue;
+        }
+        if (isRetryable(e)) {
+          // A timeout/network failure may have been accepted by the provider. Keep an
+          // explicit unknown outcome; a later fallback success is a separate provider record.
+          await persistTenantProviderUsage(
+            ctx, step.profile.name, step.profile.model ?? null,
+            { promptTokens: 0, completionTokens: 0, totalTokens: 0 }, step.isFallback, "unknown"
+          );
         }
         break; // не временная или попытки исчерпаны — следующий провайдер плана
       }

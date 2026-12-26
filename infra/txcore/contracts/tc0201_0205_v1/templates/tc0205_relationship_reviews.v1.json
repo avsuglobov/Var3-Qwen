@@ -1,0 +1,15 @@
+[
+  {
+    "review_id": "REPLACE_WITH_SOURCE_REVIEW_REF",
+    "relationship_type": "WORKSPACE_TO_TENANT",
+    "source_refs": ["REPLACE_WITH_SANITIZED_SOURCE_REF"],
+    "candidate_target_refs": [],
+    "reason_codes": ["MULTIPLE_CANDIDATES"],
+    "review_status": "PENDING_REVIEW",
+    "evidence_refs": [],
+    "reviewer": null,
+    "approval_ref": null,
+    "reviewed_at": null,
+    "notes": "Template example only; replace with actual sanitized evidence."
+  }
+]

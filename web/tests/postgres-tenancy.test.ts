@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
+import { createHash, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Api } from "@/lib/api/types";
 import type { ServerStore } from "@/lib/server/store";
@@ -10,6 +11,8 @@ import type { runWithWorkspace } from "@/lib/server/workspaces/context";
 import { createSession, createUser, guardPlatformOperatorApi, guardTenantApi } from "@/lib/server/auth";
 import { readAuthBlock, writeAuthBlock } from "@/lib/server/secrets";
 import { generateApiKey, guardV1, hashApiKey } from "@/lib/server/api-keys";
+import { resolveImportRowRecovery } from "@/lib/server/saas/product-blocks-contract";
+import { SEED_DATA } from "@/lib/mock-data/seed";
 
 /**
  * Промпт 1.1 (Этап 1, Шаг 1/3) — PostgreSQL и мультитенантность: тесты требуют живого
@@ -96,6 +99,22 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
     const ctxModule = await import("@/lib/server/workspaces/context");
     makeWs = wsModule.createWorkspace;
     runWs = ctxModule.runWithWorkspace;
+  });
+
+  it("adds positive Tenant and membership generation epochs to the control-plane schema", async () => {
+    const pg = store.driver as unknown as { query(s: string): Promise<{ rows: { table_name: string; column_name: string; column_default: string | null }[] }> };
+    const result = await pg.query(
+      `SELECT table_name, column_name, column_default
+         FROM information_schema.columns
+        WHERE table_schema = current_schema()
+          AND ((table_name = 'saas_tenants' AND column_name = 'generation_epoch')
+            OR (table_name = 'saas_tenant_memberships' AND column_name = 'scope_generation_epoch'))`
+    );
+    expect(result.rows.map((row) => row.table_name + "." + row.column_name).sort()).toEqual([
+      "saas_tenant_memberships.scope_generation_epoch",
+      "saas_tenants.generation_epoch"
+    ]);
+    expect(result.rows.every((row) => row.column_default !== null)).toBe(true);
   });
 
   /** Дождаться очереди персистентности, чтобы проверки шли по факту записи в базу. */
@@ -329,7 +348,7 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
     await flush(); // flush бросает ошибку, если какие-то записи не сохранились (ошибки не глотаются)
 
     // --- имитация перезапуска Node.js: пул закрывается, синглтоны процесса сбрасываются.
-    (store.driver as unknown as { close(): void }).close();
+    await (store.driver as unknown as { close(): Promise<void> }).close();
     const g = globalThis as unknown as { __aiwsServerStore?: unknown; __aiwsPgDriver?: unknown; __aiwsSearchTimer?: Map<string, NodeJS.Timeout>; __aiwsSearchPending?: Map<string, string> };
     for (const t of g.__aiwsSearchTimer?.values() ?? []) clearTimeout(t);
     delete g.__aiwsServerStore;
@@ -340,7 +359,10 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
     // Новый «процесс»: свежие стор и драйвер, состояние целиком загружается из PostgreSQL.
     const fresh = (await import("@/lib/server/store")).getServerStore();
     await (fresh.driver as unknown as { whenReady(): Promise<void> }).whenReady();
-    const api2 = (): Api => fresh.api;
+    // Переключаем общую фикстуру на новый store: последующие тесты и flush()
+    // не должны обращаться к уже закрытому пулу предыдущего «процесса».
+    store = fresh;
+    const api2 = (): Api => store.api;
 
     // Default-контекст: профиль компании пережил перезапуск.
     await expect(api2().companyProfile.get()).resolves.toMatchObject({ name: "Дефолт Персист" });
@@ -1020,5 +1042,326 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
     }
   });
 
+
+  it("recovers durable import rows across the CRM snapshot crash window without duplicate Leads", async () => {
+    const suffix = randomUUID();
+    const tenantId = randomUUID();
+    const jobId = randomUUID();
+    const ws = await makeWs!("Import recovery crash window", { userId: `import-recovery-${suffix}`, role: "admin" });
+    const pg = store.driver as unknown as {
+      query(sql: string, values?: unknown[]): Promise<{ rows: Record<string, unknown>[] }>;
+    };
+    const sourceRows = [
+      { name: "Crash after snapshot", channel: "site" },
+      { name: "Crash before snapshot", channel: "site" }
+    ];
+    const sourceDigest = createHash("sha256").update(JSON.stringify(sourceRows)).digest("hex");
+    const rowDigests = sourceRows.map(row => createHash("sha256").update(JSON.stringify(row)).digest("hex"));
+    const leadIds = sourceRows.map((_, index) =>
+      "imp-" + createHash("sha256").update(`${jobId}:${index}`).digest("hex").slice(0, 32)
+    );
+
+    try {
+      await pg.query("INSERT INTO saas_tenants(id,name,status) VALUES($1,$2,'active')", [tenantId, `Import recovery ${suffix}`]);
+      await pg.query(
+        "INSERT INTO saas_tenant_workspaces(workspace_id,tenant_id,mapping_state,approved_at,approved_by) VALUES($1,$2,'approved',now(),'integration-test')",
+        [ws.id, tenantId]
+      );
+      await pg.query(
+        "INSERT INTO saas_import_jobs(id,tenant_id,source_format,target_workspace_id,status,row_count,mapping,source_digest,created_by) VALUES($1,$2,'json',$3,'running',2,'[]'::jsonb,$4,$5)",
+        [jobId, tenantId, ws.id, sourceDigest, `import-recovery-${suffix}`]
+      );
+      await pg.query(
+        "INSERT INTO saas_import_job_rows(tenant_id,import_job_id,row_number,source_row_digest,status,lead_id) VALUES($1,$2,1,$3,'processing',$4),($1,$2,2,$5,'processing',$6)",
+        [tenantId, jobId, rowDigests[0], leadIds[0], rowDigests[1], leadIds[1]]
+      );
+
+      // Simulate process loss after CRM snapshot flush but before row outcome becomes "created".
+      await runWs!(ws.id, async () => {
+        await api().leads.create({
+          id: leadIds[0], name: "Crash after snapshot", channel: "site",
+          stageId: "new", funnelId: "fn-sales", agentId: "ag-sales", value: null, events: []
+        });
+      });
+      await flush();
+
+      const persistedLead = await runWs!(ws.id, () => api().leads.get(leadIds[0]));
+      expect(persistedLead).toMatchObject({ id: leadIds[0], name: "Crash after snapshot" });
+      const beforeRecovery = await pg.query(
+        "SELECT row_number,status,lead_id FROM saas_import_job_rows WHERE tenant_id=$1 AND import_job_id=$2 ORDER BY row_number",
+        [tenantId, jobId]
+      );
+      expect(beforeRecovery.rows.map(row => row.status)).toEqual(["processing", "processing"]);
+
+      // A new executor can acquire the job lock only after the previous session is gone.
+      // Its recovery transition marks interrupted reservations failed, then provenance
+      // distinguishes the flushed Lead from the row whose Lead was never written.
+      await pg.query(
+        "UPDATE saas_import_job_rows SET status='failed',error_code='execution_interrupted',completed_at=NULL WHERE tenant_id=$1 AND import_job_id=$2 AND status='processing'",
+        [tenantId, jobId]
+      );
+      const recovered = beforeRecovery.rows.map((row, index) => resolveImportRowRecovery({
+        storedStatus: "failed",
+        storedSourceRowDigest: rowDigests[index],
+        incomingSourceRowDigest: rowDigests[index],
+        leadExists: index === 0,
+        reservedLeadIdMatches: String(row.lead_id) === leadIds[index]
+      }));
+      expect(recovered).toEqual(["reconcile_created", "retry"]);
+
+      await pg.query(
+        "UPDATE saas_import_job_rows SET status='created',error_code=NULL,completed_at=now() WHERE tenant_id=$1 AND import_job_id=$2 AND row_number=1 AND status='failed' AND lead_id=$3",
+        [tenantId, jobId, leadIds[0]]
+      );
+      await pg.query(
+        "UPDATE saas_import_job_rows SET status='processing',attempt_count=attempt_count+1,error_code=NULL,completed_at=NULL WHERE tenant_id=$1 AND import_job_id=$2 AND row_number=2 AND status='failed'",
+        [tenantId, jobId]
+      );
+
+      const afterRecovery = await pg.query(
+        "SELECT row_number,status,lead_id,attempt_count FROM saas_import_job_rows WHERE tenant_id=$1 AND import_job_id=$2 ORDER BY row_number",
+        [tenantId, jobId]
+      );
+      expect(afterRecovery.rows).toMatchObject([
+        { row_number: 1, status: "created", lead_id: leadIds[0] },
+        { row_number: 2, status: "processing", lead_id: leadIds[1], attempt_count: 2 }
+      ]);
+      const leadsAfterRecovery = await runWs!(ws.id, () => api().leads.list());
+      expect(leadsAfterRecovery.filter(lead => lead.id === leadIds[0])).toHaveLength(1);
+    } finally {
+      // Snapshot drain failure must not prevent relational fixture cleanup.
+      try {
+        await flush();
+      } finally {
+        await pg.query("DELETE FROM saas_import_job_rows WHERE tenant_id=$1 AND import_job_id=$2", [tenantId, jobId]);
+        await pg.query("DELETE FROM saas_import_jobs WHERE tenant_id=$1 AND id=$2", [tenantId, jobId]);
+        await pg.query("DELETE FROM saas_tenant_workspaces WHERE tenant_id=$1 AND workspace_id=$2", [tenantId, ws.id]);
+        await pg.query("DELETE FROM saas_tenants WHERE id=$1", [tenantId]);
+        await pg.query("DELETE FROM workspace_kv WHERE workspace_id=$1", [ws.id]);
+        await pg.query("DELETE FROM workspaces WHERE id=$1", [ws.id]);
+      }
+    }
+  });
+
+
+  it("executes CRM import through the HTTP route: contention, snapshot crash recovery, and completed replay", async () => {
+    const suffix = randomUUID();
+    const tenantId = randomUUID();
+    const ws = await makeWs!("Runtime import route " + suffix, { userId: "runtime-import-" + suffix, role: "admin" });
+    // This is a fresh Workspace: seed its CRM reference dictionaries before exercising the real route.
+    await runWs!(ws.id, () => api().data.importJSON(JSON.stringify({ version: 1, ...SEED_DATA })));
+    const activeStore = (await import("@/lib/server/store")).getServerStore();
+    await (activeStore.driver as unknown as { whenReady(): Promise<void> }).whenReady();
+    const pg = activeStore.driver as unknown as {
+      query(sql: string, values?: unknown[]): Promise<{ rows: Record<string, unknown>[] }>;
+      connect(): Promise<{ query(sql: string, values?: unknown[]): Promise<{ rows: Record<string, unknown>[] }>; release(error?: Error | boolean): void }>;
+    };
+    const previousAuth = readAuthBlock();
+    const created = createUser(
+      { users: [], sessions: [], fails: [], apiKeys: [], audit: [] },
+      "runtimeimport" + suffix.slice(-8),
+      "Password12345",
+      "admin"
+    );
+    writeAuthBlock(created.auth);
+    const cookie = createSession(readAuthBlock()!, created.user.id, ws.id);
+    const { POST: productBlockPost } = await import("@/app/api/saas/product-blocks/[block]/route");
+    const request = (body: Record<string, unknown>) => productBlockPost(new Request("http://localhost/api/saas/product-blocks/onboarding", {
+      method: "POST",
+      headers: { cookie: "aiws_session=" + cookie, "content-type": "application/json" },
+      body: JSON.stringify(body)
+    }), { params: Promise.resolve({ block: "onboarding" }) });
+    const records = [{
+      name: "Runtime crash-window lead " + suffix,
+      channel: "site",
+      stageId: "new",
+      funnelId: "fn-sales",
+      agentId: "ag-sales"
+    }];
+    const digest = createHash("sha256").update(JSON.stringify(records)).digest("hex");
+    const triggerName = "runtime_import_fail_created_" + suffix.replace(/-/g, "").slice(0, 12);
+    const functionName = triggerName + "_fn";
+    let jobId: string | null = null;
+    let owner: Awaited<ReturnType<typeof pg.connect>> | null = null;
+    let ownerUnlocked = false;
+
+    try {
+      await pg.query("INSERT INTO saas_tenants(id,name,status) VALUES($1,$2,'active')", [tenantId, "Runtime import " + suffix]);
+      await pg.query(
+        "INSERT INTO saas_tenant_workspaces(workspace_id,tenant_id,mapping_state,approved_at,approved_by) VALUES($1,$2,'approved',now(),'integration-test')",
+        [ws.id, tenantId]
+      );
+      await pg.query(
+        "INSERT INTO saas_tenant_memberships(tenant_id,user_id,role,status) VALUES($1,$2,'tenant_admin','active')",
+        [tenantId, created.user.id]
+      );
+
+      const createdJob = await request({
+        action: "create_import",
+        sourceFormat: "json",
+        targetWorkspaceId: ws.id,
+        rows: records.length,
+        sourceDigest: digest,
+        mappings: [
+          { sourceField: "name", targetField: "name", required: true },
+          { sourceField: "channel", targetField: "channel", required: true },
+          { sourceField: "stageId", targetField: "stageId", required: true },
+          { sourceField: "funnelId", targetField: "funnelId", required: true },
+          { sourceField: "agentId", targetField: "agentId", required: true }
+        ]
+      });
+      expect(createdJob.status).toBe(201);
+      jobId = String((await createdJob.json() as { id: string }).id);
+
+      // Real HTTP handler must reject while another PostgreSQL session owns this job lock.
+      owner = await pg.connect();
+      const lockKey = "saas-import:" + tenantId + ":" + jobId;
+      const lockResult = await owner.query("SELECT pg_try_advisory_lock(hashtextextended($1, 0)) AS acquired", [lockKey]);
+      expect(lockResult.rows[0]?.acquired).toBe(true);
+      const contested = await request({ action: "execute_import", importJobId: jobId, records });
+      expect(contested.status).toBe(409);
+      const unlocked = await owner.query("SELECT pg_advisory_unlock(hashtextextended($1, 0)) AS unlocked", [lockKey]);
+      expect(unlocked.rows[0]?.unlocked).toBe(true);
+      ownerUnlocked = true;
+      owner.release();
+      owner = null;
+
+      // Inject a PostgreSQL failure only for the first processing -> created outcome.
+      // The CRM Lead and its snapshot are written before that outcome update.
+      await pg.query(`CREATE FUNCTION ${functionName}() RETURNS trigger LANGUAGE plpgsql AS $runtime$
+        BEGIN
+          IF OLD.status='processing' AND NEW.status='created' THEN
+            RAISE EXCEPTION 'injected import outcome failure';
+          END IF;
+          RETURN NEW;
+        END;
+      $runtime$`);
+      await pg.query(`CREATE TRIGGER ${triggerName} BEFORE UPDATE ON saas_import_job_rows
+        FOR EACH ROW EXECUTE FUNCTION ${functionName}()`);
+
+      const interrupted = await request({ action: "execute_import", importJobId: jobId, records });
+      expect(interrupted.status).not.toBe(200);
+      const failedRows = await pg.query(
+        "SELECT status FROM saas_import_job_rows WHERE tenant_id=$1 AND import_job_id=$2 ORDER BY row_number",
+        [tenantId, jobId]
+      );
+      expect(failedRows.rows).toMatchObject([{ status: "failed" }]);
+      const leadId = "imp-" + createHash("sha256").update(jobId + ":0").digest("hex").slice(0, 32);
+      const persistedLead = await runWs!(ws.id, () => api().leads.get(leadId));
+      expect(persistedLead).toMatchObject({ id: leadId, name: records[0].name });
+
+      await pg.query(`DROP TRIGGER IF EXISTS ${triggerName} ON saas_import_job_rows`);
+      await pg.query(`DROP FUNCTION IF EXISTS ${functionName}()`);
+
+      // A second real HTTP execution must reconcile the already-flushed Lead, not duplicate it.
+      const recovered = await request({ action: "execute_import", importJobId: jobId, records });
+      expect(recovered.status).toBe(200);
+      const recoveredBody = await recovered.json() as { status: string; rowOutcomeSummary?: { created: number } };
+      expect(recoveredBody.status).toBe("completed");
+      expect(recoveredBody.rowOutcomeSummary?.created).toBe(1);
+      const leadsAfterRecovery = await runWs!(ws.id, () => api().leads.list());
+      expect(leadsAfterRecovery.filter(lead => lead.id === leadId)).toHaveLength(1);
+
+      const replay = await request({ action: "execute_import", importJobId: jobId, records });
+      expect(replay.status).toBe(200);
+      expect(await replay.json()).toMatchObject({ status: "completed", idempotentReplay: true });
+
+      const changedRecords = [{ ...records[0], name: "Changed replay payload" }];
+      const changedReplay = await request({ action: "execute_import", importJobId: jobId, records: changedRecords });
+      expect(changedReplay.status).toBe(409);
+    } finally {
+      if (owner) {
+        if (!ownerUnlocked) owner.release(new Error("runtime import test aborted while owning advisory lock"));
+        else owner.release();
+      }
+      await pg.query(`DROP TRIGGER IF EXISTS ${triggerName} ON saas_import_job_rows`);
+      await pg.query(`DROP FUNCTION IF EXISTS ${functionName}()`);
+      if (jobId) {
+        await pg.query("DELETE FROM saas_import_job_rows WHERE tenant_id=$1 AND import_job_id=$2", [tenantId, jobId]);
+        await pg.query("DELETE FROM saas_import_jobs WHERE tenant_id=$1 AND id=$2", [tenantId, jobId]);
+      }
+      await pg.query("DELETE FROM saas_tenant_memberships WHERE tenant_id=$1 AND user_id=$2", [tenantId, created.user.id]);
+      await pg.query("DELETE FROM saas_tenant_workspaces WHERE tenant_id=$1 AND workspace_id=$2", [tenantId, ws.id]);
+      await pg.query("DELETE FROM saas_tenants WHERE id=$1", [tenantId]);
+      await flush();
+      await pg.query("DELETE FROM workspace_kv WHERE workspace_id=$1", [ws.id]);
+      await pg.query("DELETE FROM workspaces WHERE id=$1", [ws.id]);
+      writeAuthBlock(previousAuth ?? { users: [], sessions: [], fails: [], apiKeys: [], audit: [] });
+    }
+  });
+
+  it("keeps the active import advisory lock owned when a concurrent executor is rejected", async () => {
+    const activeStore = (await import("@/lib/server/store")).getServerStore();
+    const pg = activeStore.driver as unknown as {
+      connect(): Promise<{
+        query(sql: string, values?: unknown[]): Promise<{ rows: Record<string, unknown>[] }>;
+        release(error?: Error | boolean): void;
+      }>;
+    };
+    const key = `saas-import-contention-test:${Date.now()}:${Math.random()}`;
+    const owner = await pg.connect();
+    const contender = await pg.connect();
+    let ownerUnlocked = false;
+    let contenderReleased = false;
+    try {
+      const acquired = await owner.query("SELECT pg_try_advisory_lock(hashtextextended($1, 0)) AS acquired", [key]);
+      expect(acquired.rows[0]?.acquired).toBe(true);
+
+      const rejected = await contender.query("SELECT pg_try_advisory_lock(hashtextextended($1, 0)) AS acquired", [key]);
+      expect(rejected.rows[0]?.acquired).toBe(false);
+      // A rejected contender owns no lock and can safely return its session to the pool.
+      contender.release();
+      contenderReleased = true;
+      const probe = await pg.connect();
+      try {
+        const stillOwned = await probe.query("SELECT pg_try_advisory_lock(hashtextextended($1, 0)) AS acquired", [key]);
+        expect(stillOwned.rows[0]?.acquired).toBe(false);
+      } finally {
+        probe.release();
+      }
+
+      const unlocked = await owner.query("SELECT pg_advisory_unlock(hashtextextended($1, 0)) AS unlocked", [key]);
+      expect(unlocked.rows[0]?.unlocked).toBe(true);
+      ownerUnlocked = unlocked.rows[0]?.unlocked === true;
+    } finally {
+      if (!contenderReleased) contender.release();
+      // If an assertion or query fails before explicit unlock, discard the lock-owning session.
+      owner.release(ownerUnlocked ? undefined : new Error("test cleanup: advisory lock ownership uncertain"));
+    }
+  });
+
+  it("discards a pooled backend when session advisory-lock release fails", async () => {
+    const activeStore = (await import("@/lib/server/store")).getServerStore();
+    const pg = activeStore.driver as unknown as {
+      connect(): Promise<{
+        query(sql: string, values?: unknown[]): Promise<{ rows: Record<string, unknown>[] }>;
+        release(error?: Error | boolean): void;
+      }>;
+    };
+    const key = `saas-import-release-test:${Date.now()}:${Math.random()}`;
+    const owner = await pg.connect();
+    const acquired = await owner.query("SELECT pg_try_advisory_lock(hashtextextended($1, 0)) AS acquired", [key]);
+    expect(acquired.rows[0]?.acquired).toBe(true);
+
+    // A failed unlock must not return a still lock-owning session to the pool.
+    owner.release(new Error("synthetic unlock failure"));
+
+    let released = false;
+    for (let attempt = 0; attempt < 40; attempt++) {
+      const probe = await pg.connect();
+      try {
+        const result = await probe.query("SELECT pg_try_advisory_lock(hashtextextended($1, 0)) AS acquired", [key]);
+        if (result.rows[0]?.acquired === true) {
+          released = true;
+          await probe.query("SELECT pg_advisory_unlock(hashtextextended($1, 0))", [key]);
+          break;
+        }
+      } finally {
+        probe.release();
+      }
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    expect(released).toBe(true);
+  });
 
 });

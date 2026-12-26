@@ -3,6 +3,12 @@ name: OFQ-1 Phase 0 trust and execution-gate contracts
 on:
   pull_request:
     branches: [main]
+    paths:
+      - "infra/txcore/ofq1_trust_contracts.py"
+      - "infra/txcore/ofq1_trust_contracts_tests.py"
+      - "infra/txcore/ofq1_execution_gate.py"
+      - "infra/txcore/ofq1_execution_gate_tests.py"
+      - ".github/workflows/ofq1-phase0-gate-contracts.yml"
   push:
     branches:
       - "architecture/**"

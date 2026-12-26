@@ -130,7 +130,7 @@ export async function mailPollTick(deps: { socketFactory?: Parameters<typeof ema
             item.leadId = null;
           } else {
             const created = await store.leads.create({
-              id: `LD-${now.toString(36)}${Math.floor(Math.random() * 900 + 100)}`.slice(0, 40).replace(/[^A-Za-z0-9_-]/g, ""),
+              id: `LD-${randomUUID()}`,
               name: nameForLead(msg, address),
               channel: "email",
               stageId,

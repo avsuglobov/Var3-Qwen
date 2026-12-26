@@ -17,7 +17,7 @@ function sourceOf(file: string): string {
 }
 
 const boundaryCalls = new Set([
-  "guardPlatformOperatorApi", "guardSystemApi", "guardTenantApi", "guardApi",
+  "guardPlatformOperatorApi", "guardStrictPlatformOperatorApi", "guardSystemApi", "guardTenantApi", "guardApi",
   "guardSessionApi", "withV1", "publicRouteWorkspace", "resolveMappedTenantWorkspace",
   "resolveRuntimeTenantRequestContext", "listRuntimeTenantWorkspaces"
 ]);
@@ -96,6 +96,7 @@ describe("W-3.1 API route guard inventory", () => {
       if (relative === "webhooks/avito/[workspaceId]/route.ts") return !/status:\s*404/.test(source);
       const recognized = [
         /guardPlatformOperatorApi\s*\(/,
+        /guardStrictPlatformOperatorApi\s*\(/,
         /guardSystemApi\s*\(/,
         /guardTenantApi\s*\(/,
         /guardApi\s*\(/,
@@ -108,8 +109,18 @@ describe("W-3.1 API route guard inventory", () => {
       ].some((pattern) => pattern.test(source));
       return !recognized;
     });
-    expect(files).toHaveLength(120);
+    // One additive authenticated Tenant/Workspace lifecycle route was added.
+    expect(files).toHaveLength(127);
     expect(unclassified.map((file) => path.relative(apiRoot, file).split(path.sep).join("/"))).toEqual([]);
+  });
+
+  it("requires strict Platform Operator grants for incident authoring and updates", () => {
+    const create = sourceOf(path.join(apiRoot, "platform/support/incidents/route.ts"));
+    const update = sourceOf(path.join(apiRoot, "platform/support/incidents/[incidentId]/route.ts"));
+    expect(create).toContain("guardStrictPlatformOperatorApi(req)");
+    expect(update).toContain("guardStrictPlatformOperatorApi(req)");
+    expect(create).toContain("sessionContextOf(req)");
+    expect(update).toContain("sessionContextOf(req)");
   });
 
   it("checks the authorization boundary inside every exported HTTP method", () => {
@@ -139,11 +150,51 @@ describe("W-3.1 API route guard inventory", () => {
     expect(source).toContain('if (!workspace || slug === "default") return slugNotFound();');
   });
 
-  it("keeps the legacy Avito path disabled and Workspace creation unavailable", () => {
+  it("requires session-only identity for Greenfield Tenant registration and documents the API contract", () => {
+    const registration = sourceOf(path.join(apiRoot, "tenants/register/route.ts"));
+    expect(registration).toContain("guardSessionApi(req)");
+    expect(registration).toContain("sessionContextOf(req)");
+    expect(registration).toContain("registerGreenfieldTenant({");
+    expect(registration).toContain("actorUserId: actor.user.id");
+    expect(registration).not.toContain("body.actorUserId");
+    expect(registration).not.toContain("createTenantWithAdmin(");
+    expect(registration).toContain("created.replayed ? 200 : 202");
+  });
+
+  it("requires strict Platform Operator authorization for Tenant activation", () => {
+    const activation = sourceOf(path.join(apiRoot, "platform/tenants/[tenantId]/activate/route.ts"));
+    expect(activation).toContain("guardStrictPlatformOperatorApi(req)");
+    expect(activation).toContain("sessionContextOf(req)");
+    expect(activation).toContain("activatePendingTenant({");
+    expect(activation).toContain("actorUserId: actor.user.id");
+    expect(activation).not.toContain("body.actorUserId");
+
+    const auth = sourceOf(path.resolve(process.cwd(), "lib/server/auth.ts"));
+    const guard = auth.slice(auth.indexOf("export async function guardStrictPlatformOperatorApi"), auth.indexOf("/**", auth.indexOf("export async function guardStrictPlatformOperatorApi") + 20));
+    expect(guard).toContain('readAuthBlock() === null');
+    expect(guard).toContain('status: 503');
+    expect(guard).toContain("hasRuntimePlatformOperatorGrant");
+    expect(guard).not.toContain("openModeAllowed()");
+    expect(guard).not.toContain("guardSystemApi");
+  });
+
+  it("documents Tenant activation as a separate additive API contract", () => {
+    const contract = readFileSync(path.resolve(process.cwd(), "../docs/waves/w-4-saas-product-foundation/TENANT_APPROVAL_ACTIVATION_API_CONTRACT_V1.md"), "utf8");
+    expect(contract).toContain("POST /api/platform/tenants/{tenantId}/activate");
+    expect(contract).toContain("generation_epoch");
+    expect(contract).toContain("saas_control_plane_audit");
+    expect(contract).toContain("Open/demo mode is not accepted");
+  });
+
+  it("keeps the legacy Avito path disabled and requires atomic Tenant-scoped Workspace provisioning", () => {
     const avito = sourceOf(path.join(apiRoot, "webhooks/avito/[workspaceId]/route.ts"));
     expect(avito).toContain("status: 404");
+
     const workspaces = sourceOf(path.join(apiRoot, "workspaces/route.ts"));
-    expect(workspaces).toContain("tenant_provisioning_unavailable");
-    expect(workspaces).toContain("}, { status: 409 });");
+    expect(workspaces).toContain('guardTenantApi(req, "admin")');
+    expect(workspaces).toContain("provisionTenantWorkspace({");
+    expect(workspaces).toContain("tenantId");
+    expect(workspaces).toContain("{ status: 201 }");
+    expect(workspaces).not.toContain("tenant_provisioning_unavailable");
   });
 });

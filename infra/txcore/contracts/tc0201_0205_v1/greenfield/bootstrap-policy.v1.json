@@ -1,0 +1,38 @@
+{
+  "policy_id": "aiws.greenfield-saas-bootstrap",
+  "version": "1.0.0",
+  "status": "PROPOSED_REQUIRES_OWNER_APPROVAL",
+  "tenant_creation": {
+    "mode": "SELF_SERVICE_REGISTRATION",
+    "first_membership_role": "tenant_admin",
+    "membership_scope": "TENANT",
+    "approval_required_before_activation": true
+  },
+  "workspace_creation": {
+    "mode": "ATOMIC_TENANT_ADMIN_PROVISIONING",
+    "default_workspace_auto_approval": false
+  },
+  "commercial": {
+    "initial_plan_code": "free",
+    "plan_status": "NOT_PUBLISHED",
+    "owner_decision_ref": null,
+    "oad_03_approval_required": true,
+    "subscription_activation": "BLOCKED_UNTIL_OWNER_APPROVAL"
+  },
+  "usage_metering": {
+    "ai_usage_mode": "RESERVE_SETTLE_LEDGER",
+    "activation": "DISABLED_UNTIL_RUNTIME_AND_OWNER_GATES_PASS"
+  },
+  "authorization": {
+    "platform_tenant_workspace_roles_independent": true,
+    "role_inheritance": false,
+    "tenant_and_workspace_generation_fencing": true
+  },
+  "safety_gates": {
+    "staging_production_migrations": "NOT_AUTHORIZED",
+    "credentials_or_tac_key_provisioning": "NOT_AUTHORIZED",
+    "deployment_or_tenant_cutover": "NOT_AUTHORIZED",
+    "live_payments": "NOT_AUTHORIZED",
+    "critical_ofq1_execution": "DISABLED"
+  }
+}
