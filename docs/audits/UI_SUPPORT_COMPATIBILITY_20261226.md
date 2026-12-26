@@ -202,3 +202,8 @@ Reviewed read-only at CORE HEAD `c44ac969a505eb558407c3cf705ef9c9a8791043`, sour
 - CORE workflows on `3086b0d...` were queued; the earlier PG16/PG17 PASS on `c44ac96...` is not evidence for the new head.
 - UI run `51911370589` on code SHA `34e0a25...` completed **FAILURE** solely at the full Vitest step. TypeScript, ESLint, focused Workspace tests, color-token checks and production build all passed. CORE-UI-008 documents the remaining UI test expectation mismatch; no test was changed.
 - Current UI static acceptance on later documentation/source snapshots was queued or in progress; no newer PASS was available at this checkpoint.
+
+
+### Final source movement — CORE `3960b03d`
+
+CORE advanced to `3960b03dcbb2ddbfcdaaec31aa8d05919f4ff225` after the previous checkpoint. Compare from `3086b0d...` shows only one added documentation file, `docs/coordination/handoffs/inbox/CORE-UI-009.md`; no Support runtime source or contract changed. CORE-UI-009 confirms the new AI assistant capability projection and CRM fail-closed behavior, while provider/model scope remains blocked. These AI changes do not affect the Support consumer reviewed in this report.
