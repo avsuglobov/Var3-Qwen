@@ -2,8 +2,8 @@
 
 **Дата:** 2026-12-26  
 **Роль:** CORE  
-**Проверенный CORE source SHA до этого отчёта:** `b19a7df68d527d6d366c0f40a4ab4c625e1a9800`  
-**Проверенный UI HEAD:** `076ae3d22cb5ef00748259818783513e34d3fd52`  
+**CORE code SHA после последнего runtime-изменения:** `a9e7c4d393f5ca6124a5d52bc0a04ae91aac5f35`  
+**Проверенный UI HEAD:** `019788a5b4c294ce9e3b6d924c08763be708d60e` (последний коммит относительно `076ae3d...` меняет только audit-документ; UI runtime code остаётся на `076ae3d...`)  
 **Проверенный Coordination HEAD:** `7de0deb50a4f30fa9079bf323e1b1af9a72c5bdf`
 
 ## 1. Owner decision / integration target
@@ -166,3 +166,14 @@ CI:
 3. Владелец: отдельно решить, разрешены ли synthetic Tenant/Workspace/User identities для authenticated UI fixture. До этого fixture остаётся disabled.
 4. После owner approval — запускать fixture только на локальном/disposable `aiws_audit` и затем выполнять authenticated UI acceptance.
 5. CORE продолжает независимые задачи W-4; при новых API/DTO/permission changes создаёт новые уникальные CORE-UI handoffs.
+
+
+## Addendum — bigint-safe pending Tenant DTO and owner approval gate
+
+После первоначальной записи контракта CORE внёс две уточняющие правки:
+- `generationEpoch` в pending Tenant DTO возвращается как decimal string, а не JavaScript number, чтобы не терять точность PostgreSQL BIGINT; handoff CORE-UI-004 и тест обновлены.
+- UI audit fixture теперь дополнительно требует `AIWS_TEST_FIXTURE_OWNER_APPROVED=1`. Это технический safety gate, а не замена решению владельца. Fixture остаётся заблокированным и не запускался.
+
+Последний code SHA CORE для pending Tenant DTO: `a9e7c4d393f5ca6124a5d52bc0a04ae91aac5f35`. Последний UI branch HEAD `019788a5b4c294ce9e3b6d924c08763be708d60e` добавляет только исправление ссылки на CORE workflow SHA в документации относительно UI runtime code HEAD `076ae3d22cb5ef00748259818783513e34d3fd52`.
+
+Ни CI, ни authenticated UI fixture не объявляются успешными на основании этих документационных уточнений.
