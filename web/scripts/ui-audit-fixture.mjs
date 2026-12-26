@@ -10,7 +10,7 @@
 import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
 
-function assertDisposableEnvironment(baseUrl) {
+export function assertDisposableEnvironment(baseUrl) {
   if (process.env.AIWS_TEST_FIXTURE_ENABLED !== "1") {
     throw new Error("Set AIWS_TEST_FIXTURE_ENABLED=1 to enable the disposable UI fixture");
   }
