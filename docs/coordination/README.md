@@ -126,3 +126,21 @@ Coordination хранит согласованную информацию, ко�
 
 Параллельная работа допускается при раздельном scope. Для общих файлов и API-контрактов заранее назначается один владелец, второй поток получает handoff и согласованный контракт. Интегрировать небольшие PR регулярно; не копить большие ветки. После merge обычные task branches можно удалять, поскольку PR и commit history остаются в GitHub. Архивные refs сохраняются только для важных исторических снимков/evidence.
 
+
+
+## AI team, governance and active parallel tasks — 2026-12-26
+
+- [AI_TEAM_MODEL.md](AI_TEAM_MODEL.md) — роли и правила взаимодействия.
+- [GITHUB_GOVERNANCE_PLAN.md](GITHUB_GOVERNANCE_PLAN.md) — целевые правила GitHub и фактические ограничения подключения.
+- [PROMPT_CORE_STORAGE_001.md](PROMPT_CORE_STORAGE_001.md) — задание CORE / STORAGE-001.
+- [PROMPT_DESIGN_UI_BASELINE_001.md](PROMPT_DESIGN_UI_BASELINE_001.md) — задание DESIGN / UI-BASELINE-001.
+
+Подготовительные task branches созданы от main SHA ddabd94066119565cd0fd932e4d9d0387c6c32a9:
+- core/STORAGE-001
+- design/UI-BASELINE-001
+
+Обе задачи — discovery/architecture only: продуктовый код, тесты, workflow, конфигурация и инфраструктура не меняются. Результат — handoff с evidence и acceptance proposal. После проверки актуального live Coordination и main агент обязан подтвердить стартовые SHA; при изменении базы остановиться и согласовать обновление.
+
+Удаление двух дублирующих integration refs одобрено владельцем, но не выполнено: доступное GitHub-подключение не предоставляет delete branch/ref action. Равенство SHA подтверждено; подробности в GITHUB_GOVERNANCE_PLAN.md. Четыре archive refs сохраняются.
+
+Rulesets не созданы: чтение GitHub API показало пустой список rulesets, а доступные инструменты не имеют операции создания/обновления. Нужна настройка владельцем в GitHub UI либо подключение с соответствующими admin actions. Не считать регламент Markdown технической блокировкой.
