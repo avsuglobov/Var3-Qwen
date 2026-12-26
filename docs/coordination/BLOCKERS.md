@@ -285,3 +285,39 @@ SHA code baseline и SHA публикации отчёта — разные су
 | TM/TAC | Runtime and route admission | BLOCKED | Signed mapping package, owner-approved migration/provisioning and route-specific admission |
 
 **Приоритет:** P0-E first architecture gate; P0-D parallel; then P0-A → P0-B → P0-C → P0-UI. Старые CI runs не закрывают блокировки на более поздних SHA.
+
+
+## Актуализация после merge CORE + UI — 2026-12-26
+
+Следующие блокировки сохраняются как системные и не считаются снятыми фактом merge или зелёного CI:
+
+| ID | Приоритет | Блокировка | Что требуется для снятия |
+|---|---|---|---|
+| P0-E | P0 | Storage multi-instance consistency/durability | Owner-approved topology/DR choices; PostgreSQL source of truth, durable commit, concurrency, blob/search/outbox, multi-process crash/restart/restore acceptance |
+| P0-D | P0 | Shared API contracts | Canonical DTO/error/status/409/idempotency/retry + consumer acceptance на согласованных SHA; допускается параллельно с P0-E |
+| P0-A | P0 | Shared Auth/Session | Cross-instance session visibility, expiry, logout/revoke/rotation acceptance |
+| P0-B | P0 | Tenant/Workspace generation fencing | Одинаковый invariant на всех protected request/mutation/switch/API-key/provisioning paths; race/replay/stale epoch tests |
+| P0-C | P0 | Authorization matrix | Полная route × method × principal × scope × permission matrix + runtime negative tests |
+| P0-UI | P0 | Authenticated UI acceptance | Approved test identity, browser E2E, responsive/device, keyboard/screen-reader acceptance |
+| BL-009 | P1 / external | TC-0201..TC-0205 owner mapping package | Sanitized Data Owner package и подписанные Tenant/Workspace/role mappings |
+| BL-010 | P1 / gated | TC-W4-001 / TAC / TM | Signed digest/change ticket, backup/restore baseline, DBA/Security approvals, dedicated runtime identity и отдельная execution authorization |
+| BL-011 | P1 | Monetized AI/commercial accounting | Решения по canonical accounting, provider-attempt reconciliation, conversion, settlement, expiry и unknown outcomes |
+| BL-012 | P1 | Support operations | Доказанная notification dispatch, recipient read/ack и SLA semantics; не имитировать отсутствующие функции |
+| BL-013 | P1 | UI/API error acceptance | Проверить текущий контракт и consumer tests на main после merge; старое замечание не считать автоматически актуальным |
+
+Destructive UI fixture остаётся DO NOT RUN до отдельного redesign и safety approval. Узкое разрешение на локальную disposable CORE fixture не переносится на UI fixture. Никакой shared/staging/production DDL, route admission, TM/TAC provisioning, live billing/payment/provider switch без отдельного письменного разрешения.
+
+
+
+## Актуализация после объединения CORE + UI — 2026-12-26
+
+Этот блок заменяет прежние предположения о постоянных ветках CORE/UI в исторических разделах выше.
+
+- Продуктовый код: `main@0be84292106b04046bd8529abe0de197321bc96d` на момент branch inventory. CORE и UI уже объединены в main; старые refs `saas/w4-product-foundation` и `UI-frontend` отсутствуют.
+- Координация: отдельная ветка `Coordination`; до начала этой документальной синхронизации её HEAD был `30ba387290e92d6a162eaa73cd2fc8ea2df003db`. Новые документы и текущие записи создаются только здесь.
+- Сравнение перед синхронизацией: diverged, Coordination ahead 96 / behind 1123; merge base `749a4048ad5149a409767a757aa6336c1cc1f78d`. Это не повод сливать или перебазировать ветки.
+- Временные audit refs и archive refs не являются рабочими ветками. Полный состав и SHA — в `BRANCH_SYNC_MATRIX.md`.
+- CI на main SHA `0be84292106b04046bd8529abe0de197321bc96d`: run [51958690704](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51958690704) был in_progress при проверке. Итоговый PASS не заявлять до завершения и проверки jobs.
+- Полная runtime/browser приёмка объединённого продукта не подтверждена; acceptance plan содержит NOT RUN до появления фактических run reports.
+
+**Обязательное правило:** до любого действия агент читает `AGENT_MANDATORY_GATE.md` и актуальные координационные документы. При недоступности Coordination — BLOCKED. CORE/UI являются ролями; новая продуктовая task branch создаётся от проверенного main только по отдельному заданию. Coordination не merge/rebase в main.
