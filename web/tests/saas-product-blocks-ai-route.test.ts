@@ -47,8 +47,8 @@ describe("SaaS AI block assistant-version read authorization", () => {
   it("limits member assistant-version rows to assistants owned by the authenticated actor", async () => {
     const { response, body } = await getAs("member");
     expect(response.status).toBe(200);
-    expect(body).toEqual({ assistants: [], knowledgeSources: [], assistantVersions: [] });
-    const assistantQuery = query.mock.calls.find(([sql]) => String(sql).startsWith("SELECT id,code,display_name"));
+    expect(body).toEqual({ assistants: [], knowledgeSources: [], assistantVersions: [], capabilities: { canCreateAssistant: true } });
+    const assistantQuery = query.mock.calls.find(([sql]) => String(sql).startsWith("SELECT id,owner_user_id,code,display_name"));
     expect(assistantQuery?.[0]).toContain("status='active' OR owner_user_id=$3");
     expect(assistantQuery?.[1]).toEqual(["tenant-1", false, "user-1"]);
     const sourceQuery = query.mock.calls.find(([sql]) => String(sql).includes("FROM saas_knowledge_sources s"));
