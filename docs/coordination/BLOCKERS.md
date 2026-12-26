@@ -118,3 +118,9 @@
 - End-to-end canonical TC AI provider accounting across all provider routes.
 
 Не закрывать эти блокировки только на основании существования contract/design docs или отдельных unit tests.
+
+ 
+### Новый blocker по Support — 2026-12-26
+
+- **BL-012 / UI-CORE-007:** Support consumer реализован как read-only, но CORE notification delivery для ticket/SLA events отключён (`notificationDispatchEnabled: false`); read/ack endpoint не подтверждён; business-calendar SLA остаётся deferred; escalationRoles не доказывают выполнение dispatch.
+- **Критерий снятия:** CORE публикует точный recipient-scoped delivery/read-ack contract и реализацию/тесты, подтверждает SLA calendar state и escalation semantics; UI сверяет consumer на новом CORE SHA. До этого UI показывает dispatch disabled/not evaluated и не создаёт фиктивные действия.
