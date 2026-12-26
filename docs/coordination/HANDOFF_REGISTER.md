@@ -262,3 +262,17 @@ CORE-UI-006 обновлён в источнике: owner approval на лока
 - SEC-001 — после архитектурных решений подготовить route × principal × Tenant/Workspace × permission matrix; не заявлять runtime acceptance до тестов.
 
 Это очередь подготовки заданий, а не утверждение, что исполнители уже назначены или работы начаты. Каждое задание получает owner/agent, точный SHA, acceptance и approvals до старта.
+
+
+## Новая подготовительная волна STORAGE-001 / UI-BASELINE-001 — 2026-12-26
+
+| Task ID | Направление | Ветка | Назначение | Статус |
+|---|---|---|---|---|
+| STORAGE-001 | CORE | `core/STORAGE-001` | Read-only архитектурный анализ Storage, durability, concurrency, recovery и Tenant/Workspace ownership; подготовка ADR/handoff | Подготовлена к выполнению; результат не представлен |
+| UI-BASELINE-001 | DESIGN | `design/UI-BASELINE-001` | Read-only аудит UI, маршрутов, реальных API consumers, UX/accessibility и backlog | Подготовлена к выполнению; результат не представлен |
+
+**Проверенная база:** обе task branches совпадают с `main@338685f285629ebe1a45ffdf2e6877d0f839a65e` (compare status `identical`, ahead 0 / behind 0). До fast-forward ветки отставали от main на 6 коммитов и не имели собственных коммитов; обновлены fast-forward без force с expected SHA.
+
+**Обязательные инструкции:** `AGENT_MANDATORY_GATE.md`, `MASTER_DEVELOPMENT_ROADMAP.md`, `PROMPT_CORE_STORAGE_001.md`, `PROMPT_DESIGN_UI_BASELINE_001.md`. Оба задания — discovery/architecture only; никаких изменений продуктового кода, тестов, CI, конфигурации, инфраструктуры, миграций или merge.
+
+**Условие завершения:** каждый агент создаёт отдельный handoff в своей task branch, указывает exact base/inspected SHA, evidence, риски, открытые owner decisions, зависимости, roadmap stages/gates и acceptance proposal. Coordinator после получения результатов обновляет сводные реестры. Наличие подготовленной ветки не означает, что агент уже запущен или принял задание.
