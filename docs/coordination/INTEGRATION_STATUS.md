@@ -214,3 +214,52 @@ CORE-UI-006 currently states owner approval for synthetic identities. UI has not
 ## Checkpoint refresh — 2026-12-26 06:02 UTC
 
 Current branch refs: main `749a4048ad5149a409767a757aa6336c1cc1f78d`; CORE `c44ac969a505eb558407c3cf705ef9c9a8791043`; UI `5a231163c217517c9eb818cf3f8eeb8577f28804`. GitHub compare: main→CORE 896 ahead / 305 behind (199 files); main→UI 164 ahead / 16 behind (71 files); CORE→UI diverged, UI 453 ahead / 896 behind (204 files). PR #127 remains Open/Draft/Unmerged. Latest CORE PG16/PG17 run 51905825165 queued; latest UI static acceptance 51906477963 queued. W4 remains not production-ready; external TC/TAC/TM, owner commercial and rollout gates remain open.
+
+
+## Детализация состояния потоков на контрольном срезе 06:02 UTC
+
+### CORE — W-4 и внешние ограничения
+
+W4_IMPLEMENTATION_STATUS на CORE branch определяет статус как implementation in progress, not production-ready, not approved for merge. Ветка содержит:
+- Tenant registration, Platform Operator activation, first Workspace provisioning;
+- entitlement evaluator и versioned plan/subscription contracts;
+- billing/AI usage reservation/ledger contracts, но не полноценное live payment/provider wiring;
+- TC/TAC/TM boundary, отдельный PostgreSQL pool contract и disposable PG16/PG17 workflows;
+- TC-0201..TC-0205 v1 greenfield package и validator;
+- product-block read/runtime contracts для AI, Support, Onboarding, Commercial;
+- assistant Tenant/user/source authorization, row-locking и CRM-class task fail-closed guard.
+
+Не смешивать наличие кода/тестов в CORE branch с operational acceptance. В документе CORE отдельно зафиксировано, что реальные TC mapping rows не получены, shared environment migration не применялась, runtime DSN/TAC key не provisioned, live payments/AI settlement не включены, critical OFQ-1 disabled. OAD-03/OQ-03-1/OAD-08/OAD-10 owner approvals остаются внешними коммерческими gates.
+
+### UI — новые реализованные потребители
+
+UI branch содержит:
+- Workspace switcher consumer для server-derived lifecycle/capabilities, включая fail-closed unknown context;
+- first/additional Workspace creation flow с повторной серверной авторизацией;
+- `/platform/tenants` queue page и PendingTenantsView, потребляющие CORE-UI-004 safe DTO;
+- strict handling 401/403, search, cursor pagination, explicit activation confirmation и refresh после success/409;
+- выравнивание `ApiErrorCode`, HTTP mapping и Retry-After metadata с CORE.
+
+UI static acceptance на HEAD `5a231163...` ожидает run `51906477963`. Сам факт наличия UI-кода не означает прохождение CI или authenticated E2E.
+
+### SaaS AI editor — остаточная зависимость
+
+UI-CORE-006 остаётся открытым. CORE commit `134fbeedf72ac04ffa45a9e464a303d7a611364b` исправил более ранний CRM execution guard mismatch: CRM-class tasks теперь fail closed до Tenant-scoped grant registry, с runtime regression coverage. Однако:
+- authoritative Tenant-scoped provider catalog/safe provider projection не подтверждены;
+- GET assistant DTO не даёт UI server-derived action capability flags для create-version/publish/disable;
+- durable CRM grant registry и operation-level authorization adapter отсутствуют.
+Поэтому SaaS AI assistant editor нельзя считать готовым или включать CRM controls.
+
+### Fixture и owner approval
+
+CORE-UI-006 в CORE branch фиксирует owner approval для синтетических Tenant/Workspace/User identities исключительно в локальной disposable PostgreSQL `aiws_audit`, с обязательными environment gates и без CI/shared/staging/production. Fixture и safety tests присутствуют. Фактический запуск, authenticated UI acceptance и cleanup evidence не найдены; статус — approved scope / execution pending.
+
+### CI freshness
+
+Последние Actions runs:
+- CORE PG16/PG17 acceptance `51905825165` — queued на CORE HEAD `c44ac969...`;
+- CORE general CI `51905825135` — queued на том же HEAD;
+- CORE UI-audit `51905825193` — skipped по workflow, не acceptance;
+- UI static acceptance `51906477963` — queued на UI HEAD `5a231163...`.
+
+В CORE W4 status есть PASS для ряда более ранних SHA (например, `afb41055...` и `d2e297b...`), но эти результаты не подтверждают текущий HEAD `c44ac969...`. UI acceptance run на текущем HEAD также ещё не завершён.
