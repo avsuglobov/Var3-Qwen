@@ -46,3 +46,22 @@
 - список потребителей и влияние изменения.
 
 Нельзя заменять точный контракт иллюстративным JSON или предположением из UI.
+
+
+---
+
+## Обновление статусов контрактов — 2026-12-26
+
+Проверка выполнена по CORE HEAD `5dfb398007b6c45c5b42d846f332e6e38922540d` и UI HEAD `e2e263af4186d91f24e5f63e0313a8580fefc252`.
+
+| ID | Область | Новое evidence | Актуальный статус |
+|---|---|---|---|
+| IC-001 | Workspace list / lifecycle projection | CORE `web/app/api/workspaces/route.ts` добавляет `context`; lifecycle resolver и тест `tenant-lifecycle-projection.test.ts` | Реализовано в CORE branch; ожидает CI/совместимой проверки |
+| IC-002 | Platform Operator pending Tenant discovery | CORE `GET /api/platform/tenants/pending`, strict operator guard, paging/query/cursor validation; route test | Реализовано в CORE branch; ожидает CI/совместимой проверки |
+| IC-003 | Public API error catalog / HTTP mapping | CORE `web/lib/api/types.ts`, `web/lib/api/error-catalog.ts`; UI commits `4a87702`, `7438213`, `c70ed40`, `e2e263a` | Типы и HTTP mapping выравниваются; retry semantics по каждому endpoint отдельно не подтверждены |
+| IC-004 | Authenticated UI audit fixture | CORE `web/scripts/ui-audit-fixture.mjs`; HTTP lifecycle для Tenant/Workspace, локальная disposable DB, SQL только для synthetic Platform Operator grant | Реализация fixture есть; запуск и authenticated UI acceptance не подтверждены |
+| IC-005 | UI integration target до merge PR #127 | Решение владельца CD-008 | Согласовано для branch-level разработки против CORE с обязательной фиксацией SHA; merge не разрешён |
+
+**Граница доступности:** перечисленные контракты присутствуют в CORE branch, а не в `main`. Они пригодны для разработки/проверки только в рамках принятого CD-008 и при фиксации точного SHA. Это не означает, что они доступны в production или общей среде.
+
+**Ошибка/повторы:** наличие общего HTTP status map не является полной retry policy. Автоматический повтор mutation после неоднозначного ответа не разрешать без endpoint-specific idempotency/retry semantics.
