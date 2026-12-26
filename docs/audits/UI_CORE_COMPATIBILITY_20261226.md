@@ -58,8 +58,8 @@ These are not added to the UI union because CORE has not supplied a complete end
 
 - UI W-4 static acceptance run `51902806827`: SUCCESS on pre-change UI HEAD `3b38ab4a733f1a16b05a993ea1788e81634e8ee7`. This is not evidence for the later code change.
 - CORE W-4 TC/TX PostgreSQL PG16/PG17 run `51902810897`: SUCCESS on CORE HEAD `eb30caf172e54431aef87a6b3a2a590ced581745`. This validates that workflow's disposable PostgreSQL scope, not UI behavior.
-- No workflow run is associated with UI code HEAD `d270764487543e0277fc3890031a2d281a02428b` in the checked push-run lookup.
-- This session has no GitHub Actions workflow-dispatch or shell-execution action. TypeScript, lint, Vitest and build were not run on the changed UI SHA; no PASS is claimed.
+- UI W-4 static acceptance run `51903731833` was queued on code HEAD `d270764487543e0277fc3890031a2d281a02428b`; run `51903796785` was queued on report HEAD `324a4d524f2086d565c91bf9a72fae346301420d`. Both were still queued at the time of this report update; no PASS is claimed until they complete.
+- This session has no GitHub Actions workflow-dispatch or shell-execution action. TypeScript, lint, Vitest and build have not yet been confirmed on the changed UI SHA; no PASS is claimed.
 - Existing tests were not modified, removed, skipped or weakened.
 - Manual responsive/device and VoiceOver/NVDA checks remain outstanding.
 
