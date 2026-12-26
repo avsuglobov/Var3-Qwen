@@ -18,6 +18,7 @@
 | UI-CORE-003 | UI → CORE | Уточнить ApiErrorCode, HTTP mapping и retry semantics | 2026-12-26 | Предложена; требуется подтверждение CORE | То же |
 | UI-CORE-004 | UI → CORE | Безопасный authenticated UI audit fixture без прямого SQL создания идентичностей | 2026-12-26 | Предложена; блокирует часть UI acceptance | То же |
 | UI-CORE-005 | UI → CORE | Уточнить порядок использования activation contract при незлитых ветках | 2026-12-26 | Предложена; требуется решение | То же |
+| UI-CORE-006 | UI → CORE | SaaS AI provider scope, action capabilities и CRM task enforcement | 2026-12-26 | Открыта; требуется ответ CORE | `handoffs/inbox/UI-CORE-006.md` + UI audit request |
 | CORE-UI-001 | CORE → UI | Текущие backend изменения/контракты, влияющие на UI | — | Не зарегистрирована отдельная актуальная передача в Coordination; сверить CORE branch | Требуется свежая проверка CORE |
 | CORE-UI-002 | CORE → UI | Изменения W-4 product blocks 11–14 и runtime API | — | Требуется сверить текущие handoff annotations и SHA CORE | Требуется свежая проверка CORE |
 
@@ -85,3 +86,13 @@
 
 - **UI-CORE-003:** UI REST adapter теперь сохраняет серверную Retry-After guidance (UI commit `7c2a2647c3c5bf2a8c88316c485895455b596ea7`). Требуется проверить на текущем UI CI и сверить с CORE retry catalog.
 - **UI-CORE-004:** CORE изменил fixture так, чтобы grant и audit выполнялись в одной транзакции (CORE commit `2f7a9931bd2611a4bd1f0e63fd2a33d77065654a`). Фактический запуск fixture и authenticated UI acceptance всё ещё не подтверждены.
+
+
+### UI → CORE: новое уточнение SaaS AI assistant contract — 2026-12-26
+
+- **UI-CORE-006:** UI review CORE-UI-007 обнаружил три зависимости до создания SaaS assistant editor:
+  1. provider/model routing идёт через `readAiGatewayBlock()`, который в именованном Workspace читает Workspace-scoped secrets, тогда как handoff описывает Tenant gateway profile;
+  2. GET DTO не содержит server-derived capabilities для create-version/publish/disable;
+  3. runtime CRM task guard в `ai/reply.ts` проверяет `crmTask && crmPermissions.length`, поэтому при пустом массиве CRM-class task не блокируется, что расходится с CORE-UI-007.
+- Источник и точные refs приведены в `handoffs/inbox/UI-CORE-006.md`. UI не будет подменять эти контракты legacy Workspace settings или локальными ролями.
+- До ответа CORE SaaS assistant editor не реализуется; независимые UI задачи продолжаются.
