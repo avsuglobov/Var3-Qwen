@@ -135,3 +135,17 @@ No tests were edited. No automatic retry or client-side Tenant/Workspace identit
 3. After CI is green, perform authenticated UI lifecycle checks only with an owner-approved fixture; do not use the current synthetic-user fixture without approval.
 4. Build the Platform Operator pending-Tenant UI queue as a separate UI slice, using only the new guarded GET contract; do not create or provision operator identities.
 5. Keep PR #127 Draft/open/unmerged and do not merge/rebase branches or modify `main`.
+
+
+## CORE handoff register follow-up — latest docs-only advance
+
+- Latest CORE branch HEAD observed: `8f3588f44f7a146e9ad5fd90304f2ce6d14f76da`.
+- Compare from `88f55a5961580eaa499eb0539cb357a05c903778` shows only documentation/handoff additions; no runtime source changes after the code revision recorded above.
+- New CORE handoffs on the CORE branch:
+  - `CORE-UI-003`: lifecycle projection; corresponds to UI-CORE-001.
+  - `CORE-UI-004`: Platform Operator pending-Tenant list; corresponds to UI-CORE-002.
+  - `CORE-UI-005`: unified API error catalog and retry semantics; corresponds to UI-CORE-003.
+  - `CORE-UI-006`: disposable authenticated UI fixture; corresponds to UI-CORE-004.
+- CORE marks these handoffs ready for UI verification. UI has reviewed their contents.
+- **CORE-UI-006 is not accepted for execution by UI:** it creates synthetic Tenant Admin and viewer User accounts (through HTTP) and creates a synthetic Tenant and Workspaces (through lifecycle HTTP endpoints), plus a direct SQL Platform Operator grant. The hard local disposable-database guard is useful, but it does not override the owner's standing prohibition on creating fake Tenant/Workspace/User identities without explicit approval. UI will not import or run this fixture unless the owner explicitly approves that test-identity approach.
+- The API error catalog and lifecycle contracts are implemented in CORE source at `88f55a5961580eaa499eb0539cb357a05c903778`; the newer `8f3588f` handoff/documentation commit does not change those runtime contracts.
