@@ -209,3 +209,8 @@ CORE-UI-006 currently states owner approval for synthetic identities. UI has not
 - CORE PG16/PG17 run `51905038507` remains queued on CORE branch SHA `1bb5f4693e4c1b3a8b4b8839fbb3b60e0b9a3ebb`; the later CORE branch head `c44ac96...` contains documentation-only changes relative to the runtime source. This is not a PASS on the exact latest branch HEAD.
 - UI static acceptance `51905975179` remains queued on UI code SHA `b8ad3f6...`.
 - PR #127 remains Open / Draft / Unmerged. No merge/rebase/cherry-pick, main change, CORE code change or production action was performed.
+
+
+## Checkpoint refresh — 2026-12-26 06:02 UTC
+
+Current branch refs: main `749a4048ad5149a409767a757aa6336c1cc1f78d`; CORE `c44ac969a505eb558407c3cf705ef9c9a8791043`; UI `5a231163c217517c9eb818cf3f8eeb8577f28804`. GitHub compare: main→CORE 896 ahead / 305 behind (199 files); main→UI 164 ahead / 16 behind (71 files); CORE→UI diverged, UI 453 ahead / 896 behind (204 files). PR #127 remains Open/Draft/Unmerged. Latest CORE PG16/PG17 run 51905825165 queued; latest UI static acceptance 51906477963 queued. W4 remains not production-ready; external TC/TAC/TM, owner commercial and rollout gates remain open.
