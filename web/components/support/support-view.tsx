@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { Bell, CalendarClock, RefreshCw, ShieldAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
@@ -220,6 +220,13 @@ export function SupportView() {
   const [refreshing, setRefreshing] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [ticketSubject, setTicketSubject] = useState("");
+  const [ticketDescription, setTicketDescription] = useState("");
+  const [ticketPriority, setTicketPriority] = useState("normal");
+  const [ticketCategory, setTicketCategory] = useState("");
+  const [creatingTicket, setCreatingTicket] = useState(false);
+  const [createTicketError, setCreateTicketError] = useState<string | null>(null);
+  const [createTicketNotice, setCreateTicketNotice] = useState<string | null>(null);
 
   const load = useCallback(async (manual = false) => {
     if (manual) setRefreshing(true);
@@ -254,6 +261,52 @@ export function SupportView() {
       setRefreshing(false);
     }
   }, []);
+
+  const createTicket = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (creatingTicket) return;
+    setCreatingTicket(true);
+    setCreateTicketError(null);
+    setCreateTicketNotice(null);
+    try {
+      const response = await fetch("/api/saas/product-blocks/support", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          subject: ticketSubject.trim(),
+          description: ticketDescription.trim(),
+          priority: ticketPriority,
+          category: ticketCategory.trim() || null
+        })
+      });
+      const body: unknown = await response.json().catch(() => null);
+      if (!response.ok) {
+        setCreateTicketError(response.status === 401
+          ? "Сессия не подтверждена. Войдите в систему и повторите действие."
+          : response.status === 403
+            ? "Сервер не разрешил создать обращение для текущего пользователя."
+            : response.status >= 500
+              ? "Не удалось подтвердить результат. Обращение могло сохраниться; перед повторной отправкой обновите список."
+              : "Сервер отклонил данные обращения. Проверьте заполненные поля.");
+        return;
+      }
+      if (response.status !== 201 || !isRecord(body) || !isString(body.id) || body.status !== "open") {
+        setCreateTicketError("Сервер ответил, но не подтвердил создание обращения. Обновите список перед повторной отправкой.");
+        return;
+      }
+      setTicketSubject("");
+      setTicketDescription("");
+      setTicketPriority("normal");
+      setTicketCategory("");
+      setCreateTicketNotice(`Обращение создано. Номер: ${body.id}`);
+      void load(true);
+    } catch {
+      setCreateTicketError("Не удалось подтвердить результат. Обращение могло сохраниться; перед повторной отправкой обновите список.");
+    } finally {
+      setCreatingTicket(false);
+    }
+  };
 
   useEffect(() => {
     void load();
@@ -320,6 +373,64 @@ export function SupportView() {
               <p>Автоматическая доставка уведомлений по обращениям и SLA пока выключена. Ниже показаны только уже сохранённые уведомления о публичных инцидентах.</p>
             </div>
           ) : null}
+
+          <section className="mt-6 rounded-card border border-border bg-card p-4 sm:p-5" aria-labelledby="support-create-heading">
+            <h2 id="support-create-heading" className="text-lg font-semibold">Новое обращение</h2>
+            <p className="mt-1 text-sm text-muted-foreground">Опишите вопрос — обращение будет создано в текущей организации.</p>
+            <form className="mt-4 grid gap-3" onSubmit={createTicket}>
+              <label className="grid gap-1 text-sm font-medium">
+                Тема
+                <input
+                  required
+                  maxLength={240}
+                  value={ticketSubject}
+                  onChange={(event) => setTicketSubject(event.target.value)}
+                  className="min-h-11 rounded-md border border-input bg-background px-3 text-sm font-normal"
+                />
+              </label>
+              <label className="grid gap-1 text-sm font-medium">
+                Описание
+                <textarea
+                  required
+                  maxLength={10000}
+                  rows={4}
+                  value={ticketDescription}
+                  onChange={(event) => setTicketDescription(event.target.value)}
+                  className="rounded-md border border-input bg-background px-3 py-2 text-sm font-normal"
+                />
+              </label>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="grid gap-1 text-sm font-medium">
+                  Приоритет
+                  <select
+                    value={ticketPriority}
+                    onChange={(event) => setTicketPriority(event.target.value)}
+                    className="min-h-11 rounded-md border border-input bg-background px-3 text-sm font-normal"
+                  >
+                    {Object.entries(priorityLabel).map(([value, label]) => (
+                      <option key={value} value={value}>{label}</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="grid gap-1 text-sm font-medium">
+                  Категория (необязательно)
+                  <input
+                    maxLength={80}
+                    value={ticketCategory}
+                    onChange={(event) => setTicketCategory(event.target.value)}
+                    className="min-h-11 rounded-md border border-input bg-background px-3 text-sm font-normal"
+                  />
+                </label>
+              </div>
+              {createTicketError ? <p className="text-sm text-destructive" role="alert">{createTicketError}</p> : null}
+              {createTicketNotice ? <p className="text-sm text-muted-foreground" role="status">{createTicketNotice}</p> : null}
+              <div>
+                <Button type="submit" className="min-h-11" disabled={creatingTicket}>
+                  {creatingTicket ? "Создаём…" : "Создать обращение"}
+                </Button>
+              </div>
+            </form>
+          </section>
 
           <section className="mt-6" aria-labelledby="support-tickets-heading">
             <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
