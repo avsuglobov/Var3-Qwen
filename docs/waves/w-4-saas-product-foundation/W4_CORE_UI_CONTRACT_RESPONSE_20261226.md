@@ -177,3 +177,37 @@ New CI runs are queued on exact CORE SHA `05e4017ecc28c6d655f88b6545302bb8858095
 - remaining required workflow matrix is also queued.
 
 No PASS is claimed until these exact-SHA runs complete. UI-audit workflow is skipped by design and is not UI acceptance evidence.
+
+
+---
+
+## CORE continuation checkpoint — Support contract response (2026-12-26)
+
+### Verification refs and CI
+
+- CORE branch HEAD at start of this checkpoint: `2a776d55fec968feab70f985b6fa3dd6c2af9c83`.
+- UI branch HEAD: `2fab3638d8f013dec925efb09dd33de1e609ff4f`.
+- Coordination branch was re-read at HEAD `5375266de72ba65680b47da26b6d0b4b6f46ed5b`; read-only.
+- CORE PR #127 remains Open / Draft / Unmerged. No Ready transition, merge, main change, UI change or Coordination change.
+- CORE CI run `51914141347`: success; CORE W-4 TC/TX PG16/PG17 run `51914141289`: success.
+- UI W-4 static acceptance run `51914589002`: success on exact UI HEAD above. This is static acceptance, not authenticated UI fixture acceptance.
+
+### UI-CORE-007 response / CORE-UI-010
+
+Created `docs/coordination/handoffs/inbox/CORE-UI-010.md` to provide the verified Support contract and limits.
+
+Confirmed:
+- Support GET is Tenant-context guarded; Tenant Admin sees Tenant tickets, member sees own requester tickets; incident and incident update reads are limited to public-visible incidents.
+- Notification subscriptions and in-app notification rows are scoped to current Tenant/user recipient.
+- Only in-app subscription channel is accepted. Subscription/toggle responses explicitly report `dispatchEnabled:false`.
+- Ticket lifecycle events (create/status/comment/assignment/priority/first-response) are persisted but do not trigger notification delivery.
+- Public incident updates have a narrow Platform Operator-only transactional fanout to opted-in in-app recipients for `incident.updated`. This is not a general dispatcher and does not provide email/webhook delivery.
+- No notification read/ack endpoint or read state exists. Stored `status='sent'` is not a read receipt.
+- SLA uses elapsed-time calculation only when no business calendar is configured. A configured business calendar yields deferred calculation; no business-hours result is asserted.
+- `escalationRoles` is an informational projection for Tenant Admin, not assignment or a dispatched escalation.
+
+Sources: `web/app/api/saas/product-blocks/[block]/route.ts`, `web/lib/server/saas/product-blocks-contract.ts`, `web/lib/server/storage/pg-migrations.ts`, Platform Support incident routes and focused Support tests. No runtime or schema change was required for this contract clarification.
+
+### Remaining CORE work
+
+A durable notification outbox/dispatcher, delivery retries/idempotency, read/ack model, and business-calendar SLA engine remain separate CORE design/implementation tasks. They require explicit design review and must not be enabled as live dispatch or production migrations under the current permissions.
