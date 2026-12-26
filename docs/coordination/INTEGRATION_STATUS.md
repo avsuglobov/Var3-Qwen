@@ -151,3 +151,13 @@ Compare CORE → UI: diverged; UI ahead 434 / behind 849; merge base `f3fb58b90b
 - UI `e6ea733`: убрана подсказка выбора Workspace при неоднозначном Tenant context.
 
 На CORE HEAD `32d1205...` свежие workflow runs всё ещё queued; UI-audit для PR #127 skipped. Для UI HEAD `e6ea733...` свежий static acceptance run также queued на момент последней выборки. Поэтому новые реализации пока не объявлять проверенными.
+
+
+### Последний контрольный срез активной разработки
+
+После предыдущей записи refs снова продвинулись:
+- CORE HEAD: `2f7a9931bd2611a4bd1f0e63fd2a33d77065654a` — `fix(test): keep UI fixture grant and audit in one transaction`;
+- UI HEAD: `7c2a2647c3c5bf2a8c88316c485895455b596ea7` — `feat(ui): preserve server Retry-After guidance`;
+- main остался `749a4048ad5149a409767a757aa6336c1cc1f78d`.
+
+Это уточнение заменяет более ранние CORE/UI SHA в предыдущем абзаце как последние известные refs на момент этой проверки. Оба новых коммита затрагивают ранее открытые зависимости UI-CORE-004 и UI-CORE-003 соответственно. Новые проверки на этих двух точных SHA ещё не подтверждены; требуется повторная проверка Actions после завершения запуска.
