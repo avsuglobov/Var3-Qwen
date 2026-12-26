@@ -50,3 +50,13 @@ Route/mutation inventory; единый Tenant status + membership + mapping + ge
 
 ## 6. Ближайшее решение
 Сначала G0: получить окончательный CI на post-merge main. Параллельно подготовить P0-E Storage ADR и P0-D API contract inventory. Не начинать широкую реализацию SaaS до закрытия архитектурных и security gates.
+
+
+## Модель параллельной работы CORE и DESIGN — утверждённая рекомендация 2026-12-26
+
+Постоянные долгоживущие ветки CORE/UI больше не используются. `main` — общий продуктовый trunk. Для каждой ограниченной задачи агент создаёт отдельную короткоживущую ветку от проверенного live main: `core/<TASK-ID>-<slug>`, `design/<TASK-ID>-<slug>`, при необходимости `qa/<TASK-ID>-<slug>` или `security/<TASK-ID>-<slug>`. Один handoff/Task ID — одна ветка — один PR.
+
+CORE и DESIGN могут работать параллельно, если scope не пересекается. До начала зависимых работ в Coordination фиксируются API/DTO/UX boundary, владельцы общих файлов и acceptance criteria. Общие файлы (AGENTS.md, shared types/DTO, schema/migrations, workflows, package/lockfiles, auth/session, design tokens) в каждый момент имеют одного назначенного редактора. Не создавать два PR, независимо переписывающих один общий файл.
+
+Интеграция небольшими порциями: PR готовится рано, проверяется на актуальном main, проходит review и CI, затем вливается. После merge обычная task branch удаляется; PR/commit history остаётся в GitHub. Архивировать только значимые исходные audit snapshots/evidence. Coordination не merge/rebase в main.
+
