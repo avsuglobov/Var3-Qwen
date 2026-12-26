@@ -236,3 +236,31 @@ The latest CORE copy of CORE-UI-006 now states that owner approval for synthetic
 2. Confirm CORE route/service tests and PG16/PG17 run; do not infer success from a queued run.
 3. Execute authenticated UI acceptance only in a verified local disposable environment after independently confirmed owner approval; otherwise leave fixture blocked.
 4. Continue with CORE-UI-007 only after inspecting the exact assistant definition GET/POST/PATCH DTOs and task enum on a fresh CORE HEAD. Do not invent controls or expose CRM actions.
+
+
+## CORE-UI-007 review and UI-CORE-006 handoff
+
+### Exact source checked
+
+- CORE branch HEAD: `c44ac969a505eb558407c3cf705ef9c9a8791043`.
+- CORE SaaS AI source revision: `d37405d5a9d9f892deabb24eb7cf6e33381c5555`.
+- UI source HEAD for new request: `fac19f96d911b34e295a44a61a0ee0dced4c4351`.
+- Coordination HEAD before final status update: `d31c697fa10c877cf20d52dde33734081e868563`; UI-CORE-006 was added to inbox, register, contracts and blockers.
+
+### Additional source-level findings
+
+1. **Provider scope is not confirmed as Tenant-scoped.** SaaS assistant execution forwards provider/model to the gateway. The gateway resolves provider IDs against `readAiGatewayBlock().providers`. CORE `readAiGatewayBlock()` reads `readCredentials().aiGateway`; the secrets layer documents that in a named Workspace this is stored in `.data/secrets-ws/<workspaceId>.json`. UI cannot safely reuse these Workspace-scoped profiles as Tenant-scoped SaaS provider grants/configuration without CORE clarification and a safe projection.
+2. **Action capabilities are absent from GET DTO.** `GET /api/saas/product-blocks/ai` returns assistants, knowledgeSources and assistantVersions. The server allows `create_version` to owner or Tenant Admin, `publish_version` and `disable` to Tenant Admin, but the assistant list does not expose a server-derived capability projection. UI must not infer Tenant authority from the legacy Workspace role.
+3. **CRM guard does not match CORE-UI-007 wording.** Handoff says CRM-class tasks are blocked with `forbidden` until the Tenant-scoped grant registry exists. The reviewed `web/lib/server/ai/reply.ts` condition is `if (crmTask && crmPermissions.length)`; an empty `crmPermissions=[]` does not trigger this guard. CORE must resolve the runtime/handoff mismatch and add tests for both empty and non-empty references before UI exposes any CRM task.
+4. Only `maxInputChars`, `maxImages`, and `maxAttachments` are enforced assistant limits. `quality` and `maxCostMinor` are rejected on new versions. `crmPermissions` references are not grants.
+
+### UI-CORE-006 status
+
+- Added `docs/coordination/handoffs/inbox/UI-CORE-006.md` on Coordination and registered the dependency as IC-007 / BL-008.
+- Updated `docs/audits/UI_W4_CORE_REQUESTS_20261226.md` on UI-frontend.
+- No SaaS AI assistant editor code was added. The legacy `/agents` interface is not reused because it uses the Workspace/local API model.
+- Independent UI work (including the Platform Operator pending Tenant queue) is not blocked by UI-CORE-006.
+
+### Fixture approval boundary
+
+CORE-UI-006 now says owner approval for synthetic identities was obtained. UI did not independently verify a direct owner instruction authorizing execution in this work context; therefore the fixture remains unexecuted. No approval environment variable was set, no identities were created, and authenticated UI acceptance is not claimed.
