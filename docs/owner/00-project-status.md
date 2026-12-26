@@ -306,3 +306,16 @@ Branches 3/3; PRs 129/129; main history 1 470 на baseline; W-4 delta 310 commi
 **НЕ ПЕРЕНОСИТЬ UI или временное объединение в main на этом этапе.**
 
 Причина: CORE + main прошли техническую приёмку, UI отдельно прошёл static acceptance, но combined UI + CORE + main acceptance ещё не выполнена. До неё main остаётся неизменённым по application code. Постоянные ветки CORE и UI сохраняются.
+
+
+### Дополнительная source-level сверка UI ↔ CORE — 2026-12-26
+
+На текущих HEAD `UI-frontend@a424e217` и `integration/core-main-check-20261226@0d06ef1e` проверены следующие пары:
+
+- Workspace selector ↔ `GET /api/workspaces`: UI использует серверный `context.kind` и `capabilities`; названия lifecycle-состояний и capability-поля совпадают с CORE projection.
+- Первое Workspace ↔ `POST /api/tenants/first-workspace`: UI отправляет только `{ name }`; CORE самостоятельно проверяет сессию и Tenant Admin, создаёт Workspace и переключает серверную сессию.
+- API error contract: `ApiErrorCode` в UI и CORE совпадает по полному набору кодов; UI error catalog и CORE HTTP status map проверены на соответствие.
+- Platform Operator queue: UI GET использует `/api/platform/tenants/pending` и безопасную пагинацию; CORE защищает endpoint отдельным `guardStrictPlatformOperatorApi`.
+- Tenant activation: UI POST использует `/api/platform/tenants/{tenantId}/activate` с пустым объектом; CORE требует тот же формат, строгую Platform Operator авторизацию и возвращает `ok: true` с активным Tenant.
+
+**Результат:** перечисленные контракты согласованы на уровне исходных типов/маршрутов. Это не заменяет combined runtime acceptance. Не проверены таким способом все UI endpoints, Support delivery/read-ack/SLA, все import recovery сценарии, браузерные потоки и реальные авторизационные сессии.
