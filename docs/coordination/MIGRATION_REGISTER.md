@@ -190,3 +190,98 @@
 | 2026-12-26 | — | Первичная подготовка | Ожидает CORE и UI review | Базовая версия |
 
 **Следующий шаг:** направить CORE и UI отдельные независимые задания на проверку полноты `CORE_INVENTORY.md`, `UI_INVENTORY.md` и `MIGRATION_REGISTER.md`. Проверяющие не должны редактировать продуктовый код или сливать ветки; замечания возвращаются отдельными отчётами/handoff.
+
+
+## 11. Результаты независимого CORE/UI review (2026-12-26)
+
+**Итоговый статус реестра: NOT READY. Общий migration gate: NO-GO.**
+
+Оба независимых проверяющих дали одинаковые оценки:
+- `CORE_INVENTORY.md` — PASS WITH GAPS;
+- `UI_INVENTORY.md` — PASS WITH GAPS;
+- `MIGRATION_REGISTER.md` — NOT READY.
+
+Источники:
+- [CORE review result](handoffs/inbox/CORE-INVENTORY-REVIEW-RESULT-20261226.md)
+- [UI review result](handoffs/inbox/UI-INVENTORY-REVIEW-RESULT-20261226.md)
+
+### 11.1. Обязательные блокирующие условия
+
+| ID | Блокер / gate | Почему блокирует перенос | Условие снятия |
+|---|---|---|---|
+| B-01 | Destructive UI audit fixture | `TRUNCATE ... CASCADE` и прямой synthetic provisioning; нет достаточной защиты от запуска с неверной БД | Безопасный redesign, allowlist host/database, обязательный opt-in, fail-closed; отдельное разрешение владельца |
+| B-02 | Tenant generation fencing | Lifecycle projection и request resolver проверяют epoch неодинаково | Route call graph, invariant доказательство и stale/future epoch + revocation/race negative tests |
+| B-03 | Shared API contracts | `types.ts`, `error-catalog.ts`, `rest-adapter.ts` расходятся/имеют разную ответственность | Contract-first diff, один согласованный owner, DTO/error/status/retry tests |
+| B-04 | Storage multi-instance semantics | Process-local mirror/write-behind и index rebuild не доказывают межпроцессную согласованность | Отдельная архитектурная модель и concurrent multi-process/crash/replay tests |
+| B-05 | Package-level migration evidence | Нет полного source file manifest, exact diff, тестов и acceptance по каждому пакету | Заполнить package cards по шаблону ниже |
+
+### 11.2. Высокоприоритетные уточнения до соответствующих пакетов
+
+- AI usage capture не равен durable credit ledger/settlement; монетизированный AI accounting — DEFER до полного end-to-end доказательства и owner-approved conversion/overage.
+- TM/TAC не считать включённым в route, пока нет route-to-transaction matrix и явного admission.
+- Support design docs не считать доказательством delivery dispatcher, recipient read/ack или business-calendar SLA runtime.
+- Tenant registration UI, SaaS AI UI и SaaS Import UI не подтверждены; наличие соответствующего CORE API не создаёт UI consumer.
+- Support UI сейчас ограничен ticket intake/read-only; Legacy Leads import и legacy event center не являются SaaS Import/Support notification consumers.
+- Новые Support и Platform Operator routes не покрыты текущими browser/a11y route lists; authenticated acceptance не подтверждён.
+- Неизвестный HTTP 409 и несоответствие API error code/status требуют согласования контракта.
+- Большие функциональные группы нужно разбить на небольшие independently testable packages.
+
+### 11.3. Общие файлы и ответственность
+
+| Путь | Владелец/граница | Правило |
+|---|---|---|
+| `web/lib/api/types.ts` | Совместный контракт CORE↔UI | Только contract-first согласование |
+| `web/lib/api/error-catalog.ts` | Совместный контракт CORE↔UI | Согласовать code/status/fallback |
+| `web/lib/api/rest-adapter.ts` | UI client boundary, согласованный с CORE | Проверить envelope, retry и mismatch semantics |
+| `web/lib/server/store.ts` | CORE backend/storage | UI формулирует consumer needs, не переносит backend runtime |
+| `web/lib/workspace-selection.ts` | UI client state | Зависит от утверждённого server lifecycle contract |
+| E2E fixture/workflows | Совместная тестовая граница | Не переносить/запускать без disposable-only safety gate |
+
+Пять файлов, ранее отмеченных в интеграционном сравнении, остаются отдельным review set: `.github/workflows/ui-audit.yml`, `web/lib/api/types.ts`, `web/lib/server/store.ts`, `AGENTS.md`, `web/lib/api/error-catalog.ts`. Отсутствие текстового merge conflict не означало бы контрактную совместимость.
+
+### 11.4. Декомпозиция пакетов
+
+Сохранить текущие M-01…M-24 как обзорные направления, но добавить дочерние package IDs перед переносом:
+- Authentication/session/identity отдельно от Tenant authorization.
+- Storage: relational/migrations, legacy snapshot adapter, blob/attachments, search/index, backup/recovery.
+- SaaS product blocks: onboarding/import, commercial/legal, Support, AI, shared contract/error adapter.
+- AI: entitlement/reservation, provider call-site capture, reconciliation, ledger/settlement, owner policy.
+- Import: upload/digest, durable job, parser/validation, row outcomes, replay/recovery, UI progress.
+- Support: ticket intake/read, ticket administration, incident/status, subscriptions/delivery, read/ack/SLA.
+- UI: baseline app shell, Workspace selector, Platform Operator queue, Support intake/admin, legacy Leads import vs SaaS Import, legacy AI vs SaaS AI, Documents, Tasks, Training, integrations per provider.
+- Audit/E2E: static CI, CORE local disposable fixture, UI browser fixture, authenticated browser acceptance, owner approval/runbooks.
+
+### 11.5. Правило готовности каждого пакета
+
+Пакет нельзя переводить в статус «Готово к переносу», пока карточка не содержит:
+1. exact source HEAD SHA для каждого источника (CORE/UI/main) и дату проверки;
+2. полный список файлов с классификацией runtime/test/SQL/migration/workflow/design/runbook;
+3. фактический diff относительно выбранного main;
+4. producer/consumer и точные HTTP routes, DTO, error/status, roles/scopes;
+5. зависимости и shared-file ownership;
+6. тесты с точными workflow run IDs, tested SHA и фактическим покрытием;
+7. security/data/concurrency/UX/operations risks;
+8. проверяемые acceptance criteria и ответственного владельца;
+9. решение KEEP/REWORK/DEFER/DROP с обоснованием;
+10. отдельное разрешение владельца на перенос, если затрагиваются миграции, fixtures, workflows или production admission.
+
+### 11.6. Актуальность SHA и CI evidence
+
+Базовые исходные snapshots остаются:
+- main: `2f3c312d6f779d6f13e76c212ec8cbb24e721d2f`;
+- CORE code snapshot: `acaf7d48f2aa0849d36476b96190964a3bf1edc4`;
+- UI: `a424e2173cd90da873e426a7138dd3c6534d2456`.
+
+UI review зафиксировал CORE HEAD `d9167b182e7834b15c46ec067194581534ce6164`, на один commit позже CORE snapshot; compare подтвердил, что единственное изменение — добавление CORE review report. На этом более позднем HEAD compare к main показывает 914 ahead / 309 behind / 206 files, включая один report-only файл. Перед каждой карточкой пакета обязательно перепроверять текущие refs; старые run IDs не считать доказательством для нового SHA.
+
+Подтверждённые исторические CI evidence:
+- UI static acceptance: run [51915488002](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51915488002), SHA `a424e217...` — PASS; не включает authenticated Tenant E2E, responsive/device и VoiceOver/NVDA.
+- CORE PG16/PG17: run [51943963388](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51943963388), SHA `d9167b18...` — PASS; не закрывает UI browser acceptance или multi-instance storage.
+- CORE report additionally records runs [51915644940](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51915644940), [51915644936](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51915644936), [51915644952](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51915644952), [51915639853](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51915639853) on CORE snapshot `acaf7d48...`. Их нельзя трактовать как acceptance всех функций или production readiness.
+
+### 11.7. Решение координатора на текущем этапе
+
+- **NO-GO:** не начинать массовый перенос, merge/cherry-pick старых веток или объявление пакетов готовыми.
+- **Разрешённая подготовка:** независимая UI/CORE работа может продолжаться в их собственных потоках, если не предполагает неутверждённого route admission, destructive fixture или изменения shared contracts без согласования.
+- **Следующая аналитическая стадия:** заполнить package cards для P0 (auth/session, Tenant/Workspace, authorization, shared API contracts, storage), согласовать owners и acceptance gates; затем пересмотреть порядок волн.
+- Ни один из отчётов не даёт разрешения на изменение product code, запуск destructive fixture, применение SQL/migrations к общей БД или merge.
