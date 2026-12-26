@@ -1,5 +1,39 @@
 # 00. Текущее состояние Var3-Qwen
 
+## Актуальный срез — 2026-12-26 21:23 UTC+07
+
+**Главный вывод:** CORE W-4 и UI уже находятся в main, а не в отдельных незлитых ветках. Текущий кодовый интеграционный tree — ee76655; HEAD ddabd940 меняет только корневой AGENTS.md. Main CI на точном HEAD прошёл 4/4 jobs. При этом полная SaaS-эксплуатационная готовность остаётся **NO-GO**.
+
+| Область | Текущее подтверждённое состояние |
+|---|---|
+| main | HEAD [ddabd940](https://github.com/avsuglobov/Var3-Qwen/commit/ddabd94066119565cd0fd932e4d9d0387c6c32a9); последний code-bearing integration merge [ee76655](https://github.com/avsuglobov/Var3-Qwen/commit/ee76655f26b7341cdd842bf4647c7ae0e1d43263) |
+| CORE / W-4 | PR #127 merged через [ede4e0c3](https://github.com/avsuglobov/Var3-Qwen/commit/ede4e0c3b94e6537c05a5d12a4dc8b570dbf3b91); outbox/projection PG16/17 прошли на финальном W-4 HEAD и текущем main |
+| UI | PR #131/#132 merged; final main tree ee76655; Workspace lifecycle UI и unit tests в main |
+| Branches | 8 refs: main, Coordination, 4 archive, 2 integration duplicate refs |
+| PRs | 133: 118 merged / 15 closed-unmerged / 0 open |
+| Main commits | 2 601 достижимый SHA; полная REST pagination 1–27, page 28 пустая |
+| Commit index | 1 474 main rows + 953 ранее branch-only rows; 174 текущих main-reachable SHA ещё не индексированы отдельными строками |
+| CI | [#51959933992](https://github.com/avsuglobov/Var3-Qwen/actions/runs/51959933992) — SUCCESS 4/4 на ddabd940 |
+| Coordination | [bc10f4fb](https://github.com/avsuglobov/Var3-Qwen/commit/bc10f4fb18006623e318d898e2b0976779468320), 118 ahead / 1 124 behind, docs-only, без PR |
+
+### Принято в main, но не принято эксплуатационно
+
+- W-4 source outbox → relay → TC inbox/projection, subscription/entitlement foundation, AI credits/usage contracts и product-block API.
+- UI Workspace discovery/switch/create/first-workspace, Platform Operator pending/activation и Support read/intake.
+- workspace-selection.test.ts: 4 tests passed; synthetic TC-0201..TC-0205 validator: 7 tests passed.
+
+### P0 блокеры полной SaaS-готовности
+
+1. **Storage:** PostgreSQL driver всё ещё использует process-local mirrors и write-behind; multi-instance authoritative storage не доказан.
+2. **Auth/Session:** account sessions хранятся в .data/secrets.json; shared session authority между экземплярами не доказана.
+3. **Tenant fencing:** resolveTenantRequestContext() в web/lib/server/tenant-context.ts не сравнивает tm.scope_generation_epoch с t.generation_epoch, хотя Workspace lifecycle projection это проверяет.
+4. **Authorization:** полная матрица route × method × principal × scope × permission не принята.
+5. **API contracts:** error envelope, 409 semantics и idempotency/replay не унифицированы.
+6. **UI acceptance:** полный authenticated UI/CORE сценарный план не выполнен; физическое устройство и VoiceOver/NVDA не проверены.
+
+Внешние ворота: owner-approved Tenant→TC mapping, реальный пакет Data Owner TC-0201..TC-0205, отдельное разрешение TC-W4-001, OAD-05 service identity/signer/transport и approved non-synthetic test identity. До их закрытия нет route cutover, shared-environment migration или live billing.
+
+
 **Срез GitHub:** 2026-12-25 15:03 UTC
 **main HEAD до owner-doc refresh:** 201388c8d53bd9ba0e5a4826bf51112e8d43d46d; application-code snapshot — 5adcc7090e6a0f963cb397783fe535b463f42b52.
 **Последний merge с application code:** PR #124; #126 dependency-only; #125/#128 docs-only; #129 merged только в UI-frontend.
