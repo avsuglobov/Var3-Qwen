@@ -5,13 +5,13 @@
 Роль: DESIGN — Frontend Architecture, UX and Product Interface  
 Task ID: UI-BASELINE-001  
 Рабочая ветка: design/UI-BASELINE-001  
-База: main@ddabd94066119565cd0fd932e4d9d0387c6c32a9
+Актуальная база после fast-forward: main@338685f285629ebe1a45ffdf2e6877d0f839a65e
 
 ## ОБЯЗАТЕЛЬНО ДО ЛЮБОГО ДЕЙСТВИЯ
-Сначала открой актуальную ветку Coordination и выполни все требования docs/coordination/AGENT_MANDATORY_GATE.md. Прочитай AGENTS.md из main, AI_TEAM_MODEL.md, PROJECT_NEXT_STEPS.md, BRANCH_SYNC_MATRIX.md, BASELINE.md, DECISIONS.md, BLOCKERS.md, INTEGRATION_STATUS.md, INTEGRATION_CONTRACTS.md, HANDOFF_REGISTER.md и связанные handoffs. Проверь live HEAD main, Coordination и своей ветки. Если SHA или требования расходятся с указанной базой — остановись и сообщи точные refs.
+Сначала открой актуальную ветку Coordination и выполни все требования `docs/coordination/AGENT_MANDATORY_GATE.md`. Прочитай `MASTER_DEVELOPMENT_ROADMAP.md`, `AI_TEAM_MODEL.md`, `PROJECT_NEXT_STEPS.md`, `BRANCH_SYNC_MATRIX.md`, `BASELINE.md`, `DECISIONS.md`, `BLOCKERS.md`, `INTEGRATION_STATUS.md`, `INTEGRATION_CONTRACTS.md`, `HANDOFF_REGISTER.md` и связанные handoffs. Корневой `AGENTS.md` в main — если существует в текущем main. Проверь live HEAD main, Coordination и своей ветки. Убедись, что task branch основана на актуальном main; если она отстаёт или имеет неожиданные коммиты, остановись и сообщи точные refs. Не выполняй самостоятельный rebase/merge.
 
 ## Цель
-Провести аудит UI после интеграции CORE+UI в main. Подготовить ограниченный и приоритизированный backlog, не начиная реализацию.
+Провести аудит UI после интеграции CORE+UI в main. Подготовить ограниченный и приоритизированный backlog, не начиная реализацию. Используй Master Development Roadmap как целевую карту продукта и зависимостей, но фиксируй только фактически обнаруженные интерфейсы и сценарии. Не проектируй отсутствующие функции как будто они уже существуют.
 
 ## Границы
 - НЕ менять продуктовый код, тесты, workflow, конфигурацию или инфраструктуру.
@@ -20,6 +20,7 @@ Task ID: UI-BASELINE-001
 - НЕ выполнять merge/rebase/cherry-pick/deployment.
 - Изучение кода и тестов read-only; результат — аналитический handoff в своей task branch.
 - Не менять общие реестры Coordination.
+- Не принимать продуктовые решения вместо владельца; рекомендации маркировать отдельно.
 
 ## Что исследовать
 1. Фактическую структуру приложения, маршруты, layout, навигацию и ключевые пользовательские сценарии.
@@ -28,10 +29,11 @@ Task ID: UI-BASELINE-001
 4. Mock-only, dead ends, placeholders и сценарии без подтверждённого backend.
 5. Responsive behavior, accessibility, keyboard navigation и consistency дизайн-системы по evidence.
 6. Пересечения с CORE задачей STORAGE-001 и другими контрактами.
-7. Сопоставить с docs/audits/CORE_UI_ACCEPTANCE_PLAN_20261226.md: какие UI-сценарии остаются NOT RUN/UNKNOWN.
+7. Сопоставить с `docs/audits/CORE_UI_ACCEPTANCE_PLAN_20261226.md`: какие UI-сценарии остаются NOT RUN/UNKNOWN.
+8. Сопоставить фактические UI-возможности и пробелы с этапами/gates Master Development Roadmap; явно отличать текущий интерфейс от будущего целевого продукта.
 
 ## Результат
-Создать docs/coordination/handoffs/inbox/DESIGN-UI-BASELINE-001.md:
+Создать `docs/coordination/handoffs/inbox/DESIGN-UI-BASELINE-001.md`:
 - Summary/status и inspected base SHA;
 - карта UI маршрутов/модулей со ссылками path:line;
 - реальные пользовательские сценарии и доказательства;
@@ -41,7 +43,8 @@ Task ID: UI-BASELINE-001
 - backlog P0/P1/P2 с критериями приёмки;
 - зависимости и вопросы к CORE с handoff IDs;
 - что проверено и что NOT RUN/UNKNOWN;
-- точный список изменённых файлов.
+- точный список изменённых файлов;
+- сопоставление backlog с этапами и gates Master Development Roadmap.
 
 Ветка содержит только аналитический handoff. Не менять приложение. Не сливать.
 
