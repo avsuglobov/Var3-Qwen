@@ -63,7 +63,7 @@ describe("SaaS AI block assistant-version read authorization", () => {
   it("preserves the full Tenant-scoped assistant-version projection for Tenant Admin", async () => {
     const { response } = await getAs("tenant_admin");
     expect(response.status).toBe(200);
-    const assistantQuery = query.mock.calls.find(([sql]) => String(sql).startsWith("SELECT id,code,display_name"));
+    const assistantQuery = query.mock.calls.find(([sql]) => String(sql).startsWith("SELECT id,owner_user_id,code,display_name"));
     expect(assistantQuery?.[0]).toContain("WHERE tenant_id=$1");
     expect(assistantQuery?.[0]).toContain("$2::boolean OR status='active' OR owner_user_id=$3");
     expect(assistantQuery?.[1]).toEqual(["tenant-1", true, "user-1"]);
