@@ -325,3 +325,12 @@ Copies improve discoverability; they do not represent fresh runtime tests or own
 | DESIGN-UI-BASELINE-20261227 | DESIGN → Coordinator | UI baseline на main@a3126226; сохранить App Shell; P0 UI gaps и зависимости от CORE | 2026-12-27 | Получен; требуется точная декомпозиция UI-002/003 | `handoffs/inbox/DESIGN-UI-BASELINE-20261227.md` |
 
 Оба отчёта являются аналитическими handoffs, не реализацией и не owner acceptance. Код, тесты, workflow, БД и ветки в рамках этих двух отчётов не менялись; новые browser tests не запускались. Стартовые refs и evidence приведены в соответствующих файлах. Сводные реестры обновляет координатор; агенты не редактируют этот файл напрямую.
+
+
+---
+
+## New handoffs — 2026-12-27
+
+| CORE-P0-TI-DECOMP-002 | CORE → Coordinator | Detailed Tenant/Workspace isolation decomposition; read-only analysis, P0-TI-00 next | 2026-12-27 | Reviewed; next action owner-approved read-only P0-TI-00 | `handoffs/inbox/CORE-P0-TENANT-ISOLATION-DETAILED-DECOMPOSITION-002.md` |
+| DESIGN-UI-002-003-READINESS | DESIGN → Coordinator | UI-002/UI-003 readiness and browser acceptance plan | 2026-12-27 | Reviewed; UI-002 implementation approved narrowly, UI-003 diagnostic-only | `handoffs/inbox/DESIGN-UI-002-003-READINESS-20261227.md` |
+| OWNER-DECISION-CORE-DESIGN-20261227 | Coordinator → CORE + DESIGN | Owner-approved scope, execution order, prompts and hard safety gates | 2026-12-27 | Active instruction; see linked decision document | `OWNER_DECISION_CORE_DESIGN_NEXT_ACTIONS_20261227.md` |
