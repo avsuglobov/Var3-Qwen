@@ -336,3 +336,35 @@ Source: [DESIGN PR137 CI workflow orchestration review](handoffs/inbox/DESIGN-PR
 2. DESIGN review accepted as a diagnostic/proposal handoff only. The recommended orchestration is independent jobs; implementation requires a separate owner decision.
 3. AUDIT-008/009 remain critical blockers. PR #137 remains unmerged and must not be treated as accepted.
 4. Only coordination documentation is updated. No source, test, workflow, config, SQL/DDL, DB, migration, branch, PR, merge or deployment changes were made by the coordinator.
+
+
+---
+
+## Coordinator refresh — CORE R6 / DESIGN PR137 remediation plan — 2026-12-27
+
+**Live verification:** `main@bf9391cc7f2c772fd0f2587098a0793fb3f18394`; PR #137 is **OPEN / NOT MERGED**, live head `400b05fc196badbc473d77c95d5341b6069433db`, base ref `main`, base SHA `a31262264c97db5b0fa04ea3b80563a5a239b660`, 4 changed files. Latest available Actions runs for this exact PR HEAD remain: CI `52108240422` FAILURE, UI audit `52108240437` SUCCESS, migrations PG16/PG17 `52108240403` SUCCESS; push CI `52108234358` FAILURE. No newer run for this exact SHA was present in the latest 20 runs listing.
+
+### CORE — P0-TI-00 / AST completion R6
+
+- Expected handoff `CORE-P0-TI-00-AST-COMPLETION-20261227-R6.md` was **not found** in `docs/coordination/handoffs/inbox/` on the live `Coordination` branch. The inbox currently contains R4, R5, and the DESIGN remediation plan; no R6 file is present.
+- Therefore R6 execution cannot be credited. Latest verified CORE evidence remains R5: BLOCKED; TypeScript Program / TypeChecker NOT RUN; source files parsed 0; AST Store callsites UNKNOWN / NOT MEASURED; no complete call graph.
+- AUDIT-008/009 remain OPEN / CRITICAL; customer-data admission remains **NO-GO**. No static AST completion or runtime/HTTP/PostgreSQL acceptance is claimed.
+- Next action: obtain/publish the actual R6 handoff or report the exact execution blocker. Controlled checkout/compiler prerequisites remain mandatory. Runtime/DB/fixture work requires separate explicit owner approval.
+
+### DESIGN — PR #137 CI orchestration remediation plan
+
+Source: [DESIGN-PR137-CI-ORCHESTRATION-REMEDIATION-PLAN-20261227.md](handoffs/inbox/DESIGN-PR137-CI-ORCHESTRATION-REMEDIATION-PLAN-20261227.md).
+
+- Handoff is present on `Coordination`; status **PARTIAL / PROPOSAL ONLY**. It rechecks live PR #137 HEAD `400b05fc196badbc473d77c95d5341b6069433db` and main HEAD `bf9391cc7f2c772fd0f2587098a0793fb3f18394`.
+- Confirmed PR/main history is diverged: PR branch ahead 12 / behind 2, merge base `a31262264c97db5b0fa04ea3b80563a5a239b660`. PR description still carries stale earlier HEAD/base details; rely on live PR metadata, not its static description.
+- CI run `52108240422`: Shell E2E FAILURE; R4/R4b/R5 SKIPPED; TAC cleanup SUCCESS. Quality/tests and W-4 projection PG16/PG17 jobs SUCCESS. UI audit and migration workflows succeeded in their separate runs.
+- Proposed minimum remediation: independent `security-e2e` and `ui-shell-e2e` jobs in `.github/workflows/ci.yml`, with no dependency edge; retain fail-closed security setup; restore push trigger to main while retaining pull_request to main; remove unreachable push-only Shell step from `ui-audit.yml`. UI job must own its own runtime/test environment and ephemeral test keyring if required.
+- DESIGN explicitly recommends not expanding PR #137 with workflow remediation. Any implementation should be a separately scoped task from current live main after owner approval. No workflow patch, PR edit, branch update, CI rerun, branch-protection change, merge, or deployment was performed or authorized by this handoff.
+- Required-check / branch-protection configuration remains unverified. Do not treat the proposal as acceptance or as proof that security checks are configured as required checks.
+
+### Coordinator disposition
+
+1. CORE R6 is **MISSING / NOT VERIFIED**. Keep CORE P0-TI-00 blocked; do not close AUDIT-008/009.
+2. DESIGN remediation plan is accepted as a useful diagnostic proposal only; implementation requires a separate owner decision.
+3. PR #137 remains OPEN / NOT MERGED. UI-002 acceptance remains incomplete: full Shell E2E fails and manual browser acceptance is not evidenced. Workflow changes remain outside the originally approved two-file UI-002 scope.
+4. No product code, tests, workflows, configuration, SQL/DDL, DB, migration, branch, PR, merge or deployment changes were made by the coordinator. This refresh updates coordination documentation only.
