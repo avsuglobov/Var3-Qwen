@@ -158,7 +158,7 @@ async function pgInspect() {
   log("P9_firstWorkspaceA", r.status);
   const wsA = JSON.parse(r.body || "{}").workspace?.id;
   r = await req(B, "POST", "/api/tenants/first-workspace", { name: "WS-Тенанта-Б" });
-  log("P9_firstWorkspaceB", r.status);
+  log("PP9_firstWorkspaceB".slice(0, 20) === "PP9_firstWorkspaceB" ? "P9_firstWorkspaceB" : "P9_firstWorkspaceB", r.status);
   const wsB = JSON.parse(r.body || "{}").workspace?.id;
   log("P9_wsA_id", wsA);
   log("P9_wsB_id", wsB);
@@ -180,7 +180,6 @@ async function pgInspect() {
   r = await req(A, "POST", "/api/collections/leads", leadPayload("LD-R3A2", "ЛИД-АУДИТ-А-второй", "вторая приватная запись A (run-003)"));
   log("S3_A_creates_second_lead_status", r.status);
   const leadA2 = JSON.parse(r.body || "{}").id;
-  log("S3_leadA2_id", leadA2);
   r = await req(B, "POST", "/api/collections/leads", leadPayload("LD-R3B1", "СЕКРЕТ-B-ТЕНАНТ-run003", "приватные данные тенанта B (run-003)"));
   log("S3_B_creates_private_lead_status", r.status);
   const leadB = JSON.parse(r.body || "{}").id;
