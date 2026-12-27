@@ -191,3 +191,28 @@ Full scope, prompts and acceptance requirements: [OWNER_DECISION_CORE_DESIGN_NEX
 5. Keep AUDIT-008/009 and SaaS customer-data admission at NO-GO until systemic fix and independent real HTTP + PostgreSQL acceptance pass on an exact SHA.
 
 No implementation, merge, migration, fixture, route admission or deployment is authorized by this status update.
+
+
+---
+
+## Актуализация единого launch-readiness реестра — 2026-12-27 (приоритет над старыми срезами выше)
+
+Единый реестр двух аудитов, внешней AI Launch Readiness Roadmap, owner decisions и зависимостей: [SAAS_LAUNCH_READINESS_REGISTER.md](SAAS_LAUNCH_READINESS_REGISTER.md). Это living document; координатор обновляет его по handoff/PR/CI evidence. Не создавать параллельные dated copies.
+
+### Live refs, перепроверенные при актуализации
+- `main`: `bf9391cc7f2c772fd0f2587098a0793fb3f18394`.
+- `Coordination` до документального обновления: `9cadf9454e012a55f7c8c96baa3171fb6f302bec`.
+- PR #136: OPEN / NOT MERGED, audit-only.
+- PR #137: OPEN / NOT MERGED; текущий HEAD `400b05fc196badbc473d77c95d5341b6069433db`.
+- Compare `a3126226...` → `bf9391cc...`: только два audit archive файла добавлены; продуктовый код не изменён. Исторический source evidence относится к тому же product-code tree, но свежая runtime-проверка всё равно обязательна.
+
+### Фактическое состояние ближайших задач
+1. **CORE / P0-TI-00 — BLOCKED / PARTIAL.** Последний handoff подтверждает: AST TypeScript Program/TypeChecker не запускался; RT-ALS-01 не запускался; PostgreSQL fixture только paper plan. Причины: нет exact checkout/compiler/Next runtime в среде; DB/test execution запрещены текущим owner decision. CORE остаётся только в read-only scope; runtime/DB acceptance требует отдельного разрешения владельца.
+2. **DESIGN / UI-002 — IMPLEMENTED IN PR, browser acceptance BLOCKED.** Последний browser retry handoff относится к старому PR HEAD `0e71e004...`; PR #137 теперь на `400b05fc...`. Старый CI/browser evidence не переносить на новый HEAD. DESIGN должен повторить preflight и browser acceptance на текущем PR HEAD; если среда недоступна — BLOCKED/NOT RUN. Не merge/deploy.
+3. **UI-003 — diagnostic only.** Без реализации до отдельного решения владельца.
+4. **AUDIT-008/009 — OPEN / NO-GO.** Никакого допуска реальных клиентских данных до независимого HTTP + PostgreSQL acceptance на точном SHA.
+
+### Обязательная последовательность
+- Сначала завершить разрешённые ограниченные CORE P0-TI-00 и DESIGN UI-002 acceptance; не начинать широкие фазы внешней roadmap автоматически.
+- После handoffs координатор сверяет evidence и формирует отдельное предложение владельцу на следующий bounded scope/permissions.
+- Любые code fixes, test/CI changes, DB connection/fixture, migrations, route admission, payments, merge и deployment — только после отдельного явного разрешения владельца.
