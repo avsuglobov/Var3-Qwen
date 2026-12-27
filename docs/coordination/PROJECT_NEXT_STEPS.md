@@ -143,3 +143,23 @@ AUDIT-008/009 остаются Critical/NO-GO. Требуется исправл
 
 ### Запреты
 PR #136 не сливать без отдельного owner review/approval. Не выполнять миграцию default данных, изменения main, route admission, production/staging DDL, deployment, payments/provider activation или другие gated actions без отдельного письменного разрешения.
+
+
+---
+
+## Live refresh — ветки и следующий шаг — 2026-12-27
+
+**Канонический реестр refs:** [LIVE_BRANCH_REGISTRY.md](LIVE_BRANCH_REGISTRY.md); он приоритетнее старых срезов в этом документе.
+
+Live refs на момент обновления: `main@a31262264c97db5b0fa04ea3b80563a5a239b660`; `Coordination@e759dc085a93b7b710638bb30d0bf28c76cdc1f6`. Ни `saas/w4-product-foundation`, ни `design/UI-BASELINE-001`, ни `UI-frontend` не существуют. CORE/DESIGN preparation branches совпадают с main и не содержат самостоятельных implementation commits. Поэтому сейчас нет активных implementation task branches.
+
+### Текущая очередь
+1. CORE: завершить подробную P0 Tenant/Workspace isolation decomposition (без кода), затем передать координатору handoff с точными файлами, route/store inventory, рисками, предлагаемыми implementation slices и HTTP+PostgreSQL acceptance criteria.
+2. DESIGN: передать точный UI-002/UI-003 handoff с файлами, reproduction steps и keyboard/browser + typography/contrast acceptance; не менять код/тесты без approval.
+3. Coordinator: сверить оба handoff с live main и контрактами, обновить blockers/decisions/contracts/registers и сформировать ограниченные задачи владельцу на approval.
+4. Owner: отдельно утвердить каждую implementation task и создание соответствующей task branch от live main.
+
+### Обновление CI / аудита
+На `main@a3126226` последний commit message сообщает, что исправление L1 matrix reference tag обеспечило 264/264 сценария на PostgreSQL 16 и PostgreSQL 17. Ранее неуспешные L1 jobs на аудиторской ветке PR #136 относятся к её собственному snapshot и не должны трактоваться как актуальный результат main. PR #136 остаётся OPEN / NOT MERGED и содержит важное независимое evidence: AUDIT-008 Critical и AUDIT-009 High подтверждены; не сливать без owner review.
+
+**Ключевой security gate не изменился:** AUDIT-008/009 остаются подтверждёнными дефектами по runtime-аудиту; SaaS customer launch — NO-GO до системного исправления и независимой HTTP + PostgreSQL acceptance. Успешный L1 CI не закрывает Tenant isolation.
