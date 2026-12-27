@@ -40,7 +40,7 @@ PR #136's run-003 evidence is based on a3126226 and remains unmerged. Main's cur
 ### Mandatory Coordination documents checked
 
 - AGENT_MANDATORY_GATE.md — blob b872bab3afa06cd98193555fa3cc21599ae778cf.
-- MASTER_DEVELOPMENT_ROADMAP.md — blob 07490c7f373b12f9021ab99d5d389ea7eb94c176f.
+- MASTER_DEVELOPMENT_ROADMAP.md — blob 07490c7f373b12f9021ab99d5d389ea7eb81a845.
 - PROJECT_NEXT_STEPS.md — blob 3661096a031ef309b88303cceba26a06a5e96f0d.
 - BRANCH_SYNC_MATRIX.md — blob bb64a35041ebb278cea7a687556058e6c580c8ab.
 - LIVE_BRANCH_REGISTRY.md — blob ccaa47bea74867ea12f7b82ed2153289efd19ba9.
