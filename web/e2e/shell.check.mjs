@@ -46,6 +46,12 @@ async function main() {
       for (const reducedMotion of ["no-preference", "reduce"]) {
         const keyboardContext = await browser.newContext({ viewport, colorScheme: theme, reducedMotion });
         const keyboardPage = await keyboardContext.newPage();
+        // UI-002 проверяет доступность каркаса, а не модального мастера первого запуска.
+        // В пустом workspace мастер autoOpen корректно делает app root inert; фиксируем
+        // завершённый onboarding в изолированном браузерном контексте до первой навигации.
+        await keyboardPage.addInitScript(() => {
+          try { localStorage.setItem("aiws-onboarding-wizard-done", "1"); } catch { /* недоступное хранилище не должно ломать E2E */ }
+        });
         keyboardPage.on("console", (m) => { if (["error", "warning"].includes(m.type())) problems.push(m.type() + ": " + m.text().slice(0, 160)); });
         keyboardPage.on("pageerror", (e) => problems.push("pageerror: " + String(e).slice(0, 160)));
         await keyboardPage.goto(`${BASE}/overview`, { waitUntil: "networkidle" });
