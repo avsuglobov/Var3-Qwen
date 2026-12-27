@@ -158,7 +158,7 @@ async function pgInspect() {
   log("P9_firstWorkspaceA", r.status);
   const wsA = JSON.parse(r.body || "{}").workspace?.id;
   r = await req(B, "POST", "/api/tenants/first-workspace", { name: "WS-Тенанта-Б" });
-  log("PP9_firstWorkspaceB".slice(0, 20) === "PP9_firstWorkspaceB" ? "P9_firstWorkspaceB" : "P9_firstWorkspaceB", r.status);
+  log("P9_firstWorkspaceB", r.status);
   const wsB = JSON.parse(r.body || "{}").workspace?.id;
   log("P9_wsA_id", wsA);
   log("P9_wsB_id", wsB);
