@@ -336,3 +336,18 @@ Copies improve discoverability; they do not represent fresh runtime tests or own
 | CORE-P0-TI-DECOMP-002 | CORE → Coordinator | Detailed Tenant/Workspace isolation decomposition; read-only analysis, P0-TI-00 next | 2026-12-27 | Reviewed; next action owner-approved read-only P0-TI-00 | `handoffs/inbox/CORE-P0-TENANT-ISOLATION-DETAILED-DECOMPOSITION-002.md` |
 | DESIGN-UI-002-003-READINESS | DESIGN → Coordinator | UI-002/UI-003 readiness and browser acceptance plan | 2026-12-27 | Reviewed; UI-002 implementation approved narrowly, UI-003 diagnostic-only | `handoffs/inbox/DESIGN-UI-002-003-READINESS-20261227.md` |
 | OWNER-DECISION-CORE-DESIGN-20261227 | Coordinator → CORE + DESIGN | Owner-approved scope, execution order, prompts and hard safety gates | 2026-12-27 | Active instruction; see linked decision document | `OWNER_DECISION_CORE_DESIGN_NEXT_ACTIONS_20261227.md` |
+
+
+---
+
+## Owner-approved task handoffs — 2026-12-27
+
+| Workstream | Handoff | Result | Coordinator status |
+|---|---|---|---|
+| CORE / P0-TI-00 | `handoffs/inbox/CORE-P0-TI-00-READONLY-ANALYSIS-20261227.md` | PARTIAL / BLOCKED. Existing run-003 runtime evidence reviewed; source-level boundary analysis and candidate inventory prepared. Fresh ALS identity/runtime trace, duplicate-module proof and exhaustive AST Store call graph NOT RUN. Written disposable PG fixture plan only; no DB touched. | Received; not accepted as complete. Requires separate owner approval for the two bounded diagnostics. |
+| DESIGN / UI-002 | `handoffs/inbox/DESIGN-UI-002-IMPLEMENTATION-PR137-20261227.md` | Implementation delivered in PR #137; exact base main SHA; two allowed files; CI + PG16/17 workflows PASS. Dedicated `e2e:shell` and manual Tab/Shift+Tab/Enter acceptance NOT RUN. | Scope review PASS; final acceptance BLOCKED on browser evidence. No merge. |
+
+PR #137: https://github.com/avsuglobov/Var3-Qwen/pull/137 — OPEN / NOT MERGED, head `0e71e0043be5fb44dbb783eb56d782a3016d8570`.
+PR #136: https://github.com/avsuglobov/Var3-Qwen/pull/136 — OPEN / NOT MERGED; audit evidence for AUDIT-008/009 remains relevant.
+
+No product implementation, database, migration, CI configuration, infrastructure, merge or deployment action was performed by the coordinator during this refresh.
