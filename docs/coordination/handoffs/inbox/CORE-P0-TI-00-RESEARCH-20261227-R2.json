@@ -1,0 +1,250 @@
+{
+  "report_id": "CORE-P0-TI-00-RESEARCH-20261227-R2",
+  "date": "2026-12-27",
+  "status": "BLOCKED_PARTIAL",
+  "repository": "avsuglobov/Var3-Qwen",
+  "baseline": {
+    "main": "bf9391cc7f2c772fd0f2587098a0793fb3f18394",
+    "coordination_before_handoff": "e161efa4ee71a5e7a4ef5c88fc24afd1472d0573",
+    "previous_product_baseline": "a31262264c97db5b0fa04ea3b80563a5a239b660",
+    "main_compare": {
+      "status": "ahead",
+      "ahead_by": 2,
+      "behind_by": 0,
+      "changed_files": [
+        "docs/audits/archive/2026-12-26/CORE_MAIN_TEMP_INTEGRATION_REPORT_2026-12-26.md",
+        "docs/audits/archive/2026-12-26/UI_CORE_MAIN_TEMP_INTEGRATION_REPORT_2026-12-26.md"
+      ],
+      "product_code_changed": false
+    },
+    "coordination_advance_during_work": {
+      "from": "5bfc8ef250bb63cb42e18068ee50487ac9981d6b",
+      "to": "e161efa4ee71a5e7a4ef5c88fc24afd1472d0573",
+      "changes": [
+        "docs/coordination/handoffs/inbox/DESIGN-UI-002-PR137-REACCEPTANCE-20261227.md"
+      ],
+      "mandatory_docs_unchanged": true
+    }
+  },
+  "gate_docs": {
+    "AGENT_MANDATORY_GATE.md": "b872bab3afa06cd98193555fa3cc21599ae778cf",
+    "SAAS_LAUNCH_READINESS_REGISTER.md": "63207bad91850a2c146df1416c81b878710e68d3",
+    "OWNER_DECISION_CORE_DESIGN_NEXT_ACTIONS_20261227.md": "262fd664edf0d0fc346ae27ee79ff131abf50932",
+    "PROJECT_NEXT_STEPS.md": "3661096a031ef309b88303cceba26a06a5e96f0d",
+    "MASTER_DEVELOPMENT_ROADMAP.md": "07490c7f373b12f9021ab99d5d389ea7eb81a845",
+    "LIVE_BRANCH_REGISTRY.md": "ccaa47bea74867ea12f7b82ed2153289efd19ba9",
+    "BRANCH_SYNC_MATRIX.md": "bb64a35041ebb278cea7a687556058e6c580c8ab",
+    "README.md": "efc7d6bdc4f572eede2808bb7cf7091e5fdfb46b",
+    "WORKSTREAMS.md": "294f17cb7b775e3d938d1079ecd2a42350ca9e98",
+    "HANDOFF_REGISTER.md": "71e18c48172ed129f39ee1f0b9c055cd05f3d3d1",
+    "DECISIONS.md": "0ec2344c34755d4c8fd7952c2bf99245de6f00d1",
+    "BLOCKERS.md": "a5912143ea934888ac9e4b86e909d4c7edf513e2",
+    "INTEGRATION_STATUS.md": "81e75496a808d006586e9d6875e143a868517157",
+    "INTEGRATION_CONTRACTS.md": "d18032a601bc5f2fd1def2a5584c1a6041c9842f",
+    "BASELINE.md": "d022e9409d62d259be23de9c45bb560fc536ad00",
+    "MIGRATION_REGISTER.md": "e7f91efe1697e9531f0a249035c8a7a0e671e007",
+    "CORE-P0-TI-00-READONLY-ANALYSIS-20261227.md": "21465fd4b9d95042fc97b72672002234f216985a",
+    "CORE-P0-TI-00-BLOCKED-READONLY-HANDOFF-20261227.md": "04c6069f83f7e3d5149e23d3dbfe4035d6f3441a",
+    "CORE-P0-TI-00-AST-STORE-01-PARTIAL-REPORT-20261227.md": "920785a351bc6b45337edf92dda0c9c41f0d5a3a",
+    "CORE-P0-TI-00-AST-STORE-01-PARTIAL-REGISTER-20261227.json": "23bc320ebe33d22e9b31d1b351522bf95813a2a0",
+    "DESIGN-UI-002-PR137-REACCEPTANCE-20261227.md": "e0e77fbd3fa57a99e21951baf6526bf9ebda2d81"
+  },
+  "execution_environment": {
+    "cwd": "/",
+    "git_checkout": false,
+    "git_rev_parse": "fatal: not a git repository",
+    "node": "v22.16.0",
+    "npm": "10.9.3",
+    "github_dns": "no address returned",
+    "typescript_program": false,
+    "typechecker": false,
+    "next_runtime": false,
+    "database_connected": false,
+    "tests_run": false
+  },
+  "ast_inventory": {
+    "status": "BLOCKED_NOT_EXECUTED",
+    "prior_tree_counts": {
+      "git_tree_entries": 2096,
+      "web_entries": 1004,
+      "js_ts_files": 660,
+      "api_route_files": 127,
+      "server_modules": 113
+    },
+    "prior_reconciled_direct_getServerStore_paths": 70,
+    "one_unreconciled_search_hit": true,
+    "complete_ast_graph": false,
+    "artifacts_generated": [],
+    "required_artifacts": [
+      "store-call-sites.csv",
+      "route-entrypoints.csv",
+      "worker-entrypoints.csv",
+      "call-graph.json",
+      "context-boundaries.csv",
+      "unresolved-edges.csv"
+    ]
+  },
+  "runtime": {
+    "status": "NOT_RUN_OWNER_PROHIBITED",
+    "historical_run003": {
+      "next": "15.5.29",
+      "node": "24.23.0",
+      "npm": "11.21.3",
+      "postgres": "16.4",
+      "product_sha": "a31262264c97db5b0fa04ea3b80563a5a239b660",
+      "reported": [
+        "cross-tenant read/update/delete",
+        "shared list/notification leakage",
+        "Tenant A/B/v1 data under workspace_kv(default, aiws-db-v2)"
+      ]
+    },
+    "fresh_observation": false,
+    "als_module_identity": "UNKNOWN",
+    "duplicate_module_hypothesis": "UNCONFIRMED"
+  },
+  "source_review": {
+    "files": [
+      [
+        "web/lib/server/store.ts",
+        "5ea7b16a8a321bf9f3c0404da5ef8bd3ab1fa16c",
+        "Store API and search default to DEFAULT_WORKSPACE_ID when ALS absent"
+      ],
+      [
+        "web/lib/server/workspaces/context.ts",
+        "d856f8a371e9a6a015b1a79efc7bc3c4e2d34307",
+        "one source ALS; runWithWorkspace=als.run; enterWorkspaceContext=als.enterWith"
+      ],
+      [
+        "web/lib/server/auth.ts",
+        "d8a338365a9c86802b139f45c5f5344325196411",
+        "cookie guard enterWith before await resolver, update after; no whole-handler runWithWorkspace"
+      ],
+      [
+        "web/lib/server/api-keys.ts",
+        "28ad62d9e9205c4fa86416b50a6992d716bf0136",
+        "v1 guard enters after awaited resolver; wrapper then awaits handler"
+      ],
+      [
+        "web/lib/server/tenant-context.ts",
+        "ca7f2d391646ae7d5e2efe0102a5950596791bbb",
+        "request resolver omits scope_generation_epoch equality"
+      ],
+      [
+        "web/lib/server/tenant-context-store.ts",
+        "fd4a03b734b98baff7b197f433f8cdab1044c977",
+        "PG-only raw driver control-plane resolver/operator lookup"
+      ],
+      [
+        "web/lib/server/workspaces/index.ts",
+        "2900aa5950febffd85cf27cac404b9066e630875",
+        "global registry via runWithoutWorkspace; public mapping; default tick fallback"
+      ],
+      [
+        "web/lib/server/workflows/scheduler.ts",
+        "e7ab9ada46d74f9f5e87a6e59e1788d2249f4c38",
+        "interval scheduler consumes Store; named Workspace scoped"
+      ],
+      [
+        "web/app/api/book/[slug]/route.ts",
+        "f869f7f0a3b43f2e738e6512a9674da51a60c408",
+        "approved mapped Workspace then runWithWorkspace"
+      ],
+      [
+        "web/lib/server/tenant-registration.ts",
+        "2f198a4da0f918750ddf99c50999a67a847e6668",
+        "PG control-plane registration; actor session derivation at caller unverified"
+      ],
+      [
+        "web/lib/server/tenant-first-workspace.ts",
+        "4aa8b8d158896a4973c878de1109993062b3d76a",
+        "checks active Tenant Admin and epoch equality"
+      ],
+      [
+        "web/lib/server/tenant-activation.ts",
+        "227ec5b18199abc82ce817af58768e7802d0aec5",
+        "operator grant; increments Tenant epoch and updates membership epochs"
+      ],
+      [
+        "web/lib/server/tenant-control-plane.ts",
+        "f833468665549a381153964f369ee07eef27bc7f",
+        "service-level operator grant and transactional Tenant/mapping/membership"
+      ]
+    ],
+    "classifications": [
+      "TENANT_HTTP",
+      "TENANT_API_KEY",
+      "PUBLIC_RESOURCE",
+      "SYSTEM_CONTROL_PLANE",
+      "GLOBAL_REGISTRY",
+      "BACKGROUND_WORK",
+      "LEGACY_DEFAULT_COMPATIBILITY",
+      "UNRESOLVED"
+    ],
+    "source_findings": [
+      "implicit default fallback for Store/search",
+      "guard/v1 rely on enterWith across awaited boundaries",
+      "central request resolver lacks membership epoch equality",
+      "empty registry causes unscoped default workflow tick"
+    ]
+  },
+  "worker_candidates_not_ast_verified": [
+    "calendar/poller.ts",
+    "mail/poller.ts",
+    "telegram/poller.ts",
+    "outbound.ts",
+    "auto-sync.ts",
+    "calendar/reminders.ts",
+    "reports/report.ts",
+    "backups.ts",
+    "events/due-checker.ts",
+    "notify/digest.ts",
+    "events/bus.ts",
+    "mail/ingest.ts",
+    "messenger.ts",
+    "telegram/handle.ts",
+    "vk/handle.ts",
+    "avito/handle.ts",
+    "workflows/index.ts"
+  ],
+  "preparation_branch_drift": {
+    "branch": "core/P0-tenant-isolation-preparation",
+    "live_sha": "57f53663d69c5731f4d10500c4a9b32c30b8cf99",
+    "registry_snapshot_sha": "a31262264c97db5b0fa04ea3b80563a5a239b660",
+    "compare_to_main": {
+      "status": "diverged",
+      "ahead_by": 2,
+      "behind_by": 2,
+      "changed_files": [
+        ".github/workflows/ci.yml",
+        "web/tests/workspace-context.test.ts"
+      ]
+    },
+    "branch_not_used_or_modified": true
+  },
+  "fixture_plan": "PAPER_ONLY_NOT_EXECUTED",
+  "approvals_required": [
+    "isolated production Next build/start diagnostic",
+    "test harness execution if required",
+    "synthetic disposable PostgreSQL create/connect/query if required",
+    "ephemeral diagnostic instrumentation if required",
+    "fixture teardown/destruction",
+    "P0-TI-07 HTTP+PostgreSQL acceptance and independent QA",
+    "CI required-check implementation if separately authorized"
+  ],
+  "safety": {
+    "product_code_changed": false,
+    "tests_changed": false,
+    "ci_changed": false,
+    "config_changed": false,
+    "sql_ddl": false,
+    "database_created": false,
+    "database_connected": false,
+    "fixtures_run": false,
+    "tests_run": false,
+    "build_run": false,
+    "branch_created": false,
+    "pull_request_created": false,
+    "production_or_staging_access": false
+  },
+  "final": "BLOCKED_PARTIAL; AST NOT RUN; RT-ALS NOT RUN; AUDIT-008/009 OPEN; SaaS customer-data admission NO-GO."
+}
