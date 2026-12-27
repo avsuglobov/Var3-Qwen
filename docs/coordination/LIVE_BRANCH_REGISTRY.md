@@ -94,3 +94,19 @@
 - SaaS customer-data admission: NO-GO до независимого HTTP + PostgreSQL acceptance для AUDIT-008/009.
 
 Полные условия и prompts: [OWNER_DECISION_CORE_DESIGN_NEXT_ACTIONS_20261227.md](OWNER_DECISION_CORE_DESIGN_NEXT_ACTIONS_20261227.md).
+
+
+## 10. Coordinator refresh — 2026-12-27 after agent handoffs
+
+Live API verification:
+- `main` = `a31262264c97db5b0fa04ea3b80563a5a239b660` (unchanged).
+- `Coordination` before this documentation refresh = `4a1bbee0a58e3e6f36286e2269552330a2a4d37b`.
+- `design/UI-002-skip-link-focus` = `0e71e0043be5fb44dbb783eb56d782a3016d8570`, based on exact main SHA, ahead 3 / behind 0.
+- `core/P0-tenant-isolation-preparation` and `design/UI-002-003-preparation` remain preparation refs at main SHA.
+- PR #137 OPEN / NOT MERGED; PR #136 OPEN / NOT MERGED.
+
+New DESIGN task branch is registered for review only. Scope: `web/styles/globals.css` and `web/e2e/shell.check.mjs`; no UI-003, backend, API, DB or App Shell markup changes. CI and PG16/17 workflow PASS; dedicated shell browser acceptance and manual keyboard review NOT RUN. Do not merge.
+
+CORE has delivered `handoffs/inbox/CORE-P0-TI-00-READONLY-ANALYSIS-20261227.md`. It is PARTIAL / BLOCKED: fresh production runtime identity trace, full AST Store-consumer graph and ALS module identity proof remain NOT RUN. No implementation branch/PR was created or authorized.
+
+The SaaS customer-data admission gate remains NO-GO. No merge, DB fixture, migration or deployment is authorized.
