@@ -7,8 +7,10 @@
 name: CI
 
 on:
+  # Полный CI запускается на каждом push в рабочие ветки (CORE / DESIGN / AUDIT и др.).
+  # main сохраняет отдельный push-запуск; PR в main по-прежнему проверяется.
   push:
-    branches: [main]
+    branches-ignore: [main]
   pull_request:
     branches: [main]
 
