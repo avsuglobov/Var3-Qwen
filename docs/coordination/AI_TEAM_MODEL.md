@@ -51,3 +51,17 @@
 CORE and DESIGN/UI are responsibility roles, not permanent branch names. QA and SECURITY are defined independent-review roles; they do not imply an existing separate chat or permanent qa/* branch. Coordinator owns live registers and consolidates handoffs. Integration reviewer independently checks contracts, PR and CI readiness.
 
 STORAGE-001, UI-BASELINE-001, STORAGE-002 and UI-SCENARIO-MAP-001 are complete as analytical handoffs and stored in Coordination. Their completion is not runtime acceptance and does not authorize implementation. Later comprehensive/inventory handoffs from main are copied into Coordination inbox. Current product baseline main@338685f285629ebe1a45ffdf2e6877d0f839a65e. No active CORE/UI task branch exists until a new Task ID is assigned and created from freshly verified main.
+---
+
+## Обязательная сквозная дисциплина Coordination — решение владельца 2026-12-27
+
+Для всех ИИ-агентов, включая CORE и DESIGN, действует единый обязательный цикл:
+1. До работы проверить live Coordination SHA и прочитать gate, roadmap, next steps, реестры решений/блокеров/контрактов, baseline, migration register и относящиеся к задаче handoffs.
+2. Сверить назначение с уже выполненными работами, текущими зависимостями и owner approvals; записать стартовые SHA и план до первого действия.
+3. Во время работы вести фактический журнал действий, изменений и проверок.
+4. После каждого этапа создать уникальный handoff в `docs/coordination/handoffs/inbox/` непосредственно в Coordination. В нём указать итог, точные SHA, файлы, PR/commits, проверки и evidence, риски, blockers, NOT RUN и следующий шаг.
+5. Проверить доступность handoff в live Coordination и передать координатору ссылку и commit SHA. Если не получилось записать — BLOCKED; задача не считается завершённой.
+6. Общие roadmap и реестры обновляет координатор, не отдельные агенты. Агенты не переписывают чужие handoffs и не создают дубликаты планов.
+7. Никакая запись отчёта не означает разрешение на merge в main или снятие owner/security/DB/payment/production gates.
+
+Координатор обязан после каждого handoff проверить факты и обновить только затронутые существующие сводные документы: HANDOFF_REGISTER, PROJECT_NEXT_STEPS, INTEGRATION_STATUS, BLOCKERS, DECISIONS и MASTER_DEVELOPMENT_ROADMAP. При отсутствии влияния документ не меняется. Детальный gate: `AGENT_MANDATORY_GATE.md`.
