@@ -388,3 +388,20 @@ No product implementation, database, migration, CI configuration, infrastructure
 - DESIGN handoff is accepted as a diagnostic report only. The 48/48 keyboard matrix is not full Shell acceptance or owner acceptance. No extra UI fixes or workflow edits are authorized by this review.
 - PR #137 remains OPEN / NOT MERGED at `400b05fc196badbc473d77c95d5341b6069433db`. Its two workflow changes remain outside the approved UI-002 scope. CI run `52108240422` shows Shell E2E failure caused subsequent security R4/R4b/R5 steps to be skipped.
 - No product files, tests, workflows, DB, SQL, migrations, deployment, merge or main branch changes were made by the coordinator. Only these coordination registers are updated.
+
+
+---
+
+## Coordinator handoff reconciliation — CORE R5 / DESIGN CI orchestration — 2026-12-27
+
+| ID | Отправитель → координатор | Содержание | Дата | Статус координатора | Источник |
+|---|---|---|---|---|---|
+| CORE-P0-TI-00-AST-COMPLETION-R5-20261227 | CORE → Coordinator | Preflight AST completion; exact main baseline checked; TypeScript Program/TypeChecker not run because no controlled checkout and required TypeScript 5.9.3 unavailable | 2026-12-27 | Получен; **BLOCKED**. Не является завершением AST; AUDIT-008/009 остаются OPEN / CRITICAL | `handoffs/inbox/CORE-P0-TI-00-AST-COMPLETION-20261227-R5.md` |
+| DESIGN-PR137-CI-WORKFLOW-ORCHESTRATION-REVIEW-20261227 | DESIGN → Coordinator | Read-only workflow review; confirmed Shell E2E failure skips sequential R4/R4b/R5; recommends independent UI/security jobs and narrower push trigger | 2026-12-27 | Получен; **PARTIAL**. Текущие required checks/branch protection не подтверждены; implementation not authorized | `handoffs/inbox/DESIGN-PR137-CI-WORKFLOW-ORCHESTRATION-REVIEW-20261227.md` |
+
+### Coordinator disposition
+
+- CORE R5 is accepted as an accurate environment-blocked report only. AST source files parsed: 0; AST Store callsites UNKNOWN / NOT MEASURED; no call graph generated. Resume requires a clean controlled checkout of exact `main@bf9391cc7f2c772fd0f2587098a0793fb3f18394` and lockfile TypeScript 5.9.3. No runtime or DB authorization is implied.
+- DESIGN orchestration review is accepted as diagnostic evidence and proposal only. CI run `52108240422` confirms Shell E2E FAILURE and R4/R4b/R5 SKIPPED. The recommended independent-job design is not approved for implementation.
+- PR #137 remains OPEN / NOT MERGED at live head `400b05fc196badbc473d77c95d5341b6069433db`. Its PR description contains stale source/base SHAs; current PR metadata and changed-file comparison were used for this status. Four files differ from main, including two workflow files outside the original UI-002 scope.
+- No product files, tests, workflows, config, DB, SQL, migrations, branches, PRs, merge or deployment were changed by the coordinator. Only these coordination registers were updated.
