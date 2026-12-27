@@ -163,3 +163,18 @@ Live refs на момент обновления: `main@a31262264c97db5b0fa04ea3
 На `main@a3126226` последний commit message сообщает, что исправление L1 matrix reference tag обеспечило 264/264 сценария на PostgreSQL 16 и PostgreSQL 17. Ранее неуспешные L1 jobs на аудиторской ветке PR #136 относятся к её собственному snapshot и не должны трактоваться как актуальный результат main. PR #136 остаётся OPEN / NOT MERGED и содержит важное независимое evidence: AUDIT-008 Critical и AUDIT-009 High подтверждены; не сливать без owner review.
 
 **Ключевой security gate не изменился:** AUDIT-008/009 остаются подтверждёнными дефектами по runtime-аудиту; SaaS customer launch — NO-GO до системного исправления и независимой HTTP + PostgreSQL acceptance. Успешный L1 CI не закрывает Tenant isolation.
+
+
+---
+
+## Owner-approved execution order — 2026-12-27
+
+**Current live baseline at approval:** `main@a31262264c97db5b0fa04ea3b80563a5a239b660`; `Coordination` before this update `326a9cef08c94f048e2d317f769d1aabdb216f1a`. Always re-check live refs before acting.
+
+1. **CORE:** read-only P0-TI-00 only: prove production Next.js ALS request-boundary behavior, investigate module identity/duplication, prepare AST-backed exhaustive Store consumer inventory, define P0-TI-01..07 evidence/acceptance. No code/tests/CI/config/DB/SQL/DDL/infra changes, no task branch/PR, no tests or migrations.
+2. **DESIGN:** owner approved only UI-002 (skip-link and keyboard focus visibility). One task branch `design/UI-002-skip-link-focus` from exact live `main` SHA if free; minimal scope, preserve App Shell, run relevant browser acceptance, open one PR to main; no merge/deploy. If branch exists or preflight mismatch, stop.
+3. **UI-003:** diagnostic-only; no implementation branch or code changes.
+4. **PostgreSQL:** CORE may prepare a written disposable fixture plan only. No DB creation/connection, SQL/DDL, fixtures or test execution until separate owner approval.
+5. **Release gate:** AUDIT-008/009 remain critical and SaaS customer-data admission remains NO-GO until independent HTTP + PostgreSQL acceptance passes on exact SHA.
+
+Full scope, prompts and acceptance requirements: [OWNER_DECISION_CORE_DESIGN_NEXT_ACTIONS_20261227.md](OWNER_DECISION_CORE_DESIGN_NEXT_ACTIONS_20261227.md).
