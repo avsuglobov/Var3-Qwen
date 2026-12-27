@@ -130,7 +130,7 @@ async function pgInspect() {
   const uidB = JSON.parse(r.body || "{}").id;
   log("P5_uidA", uidA);
   log("P5_uidB", uidB);
-  log("P5_users_fields", Object.keys(JSON.parse(r.body || "{})));
+  log("P5_users_fields", Object.keys(JSON.parse(r.body || "{}")));
 
   // Регистрация тенантов
   const A = jar(), B = jar();
