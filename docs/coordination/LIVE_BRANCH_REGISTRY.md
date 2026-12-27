@@ -1,6 +1,6 @@
 # LIVE BRANCH REGISTRY — единственный актуальный реестр веток
 
-**Проверено непосредственно через GitHub API:** 2026-12-27 (UTC; продуктовые и task refs ниже — точные SHA на момент проверки; HEAD Coordination динамический и всегда перечитывается live).
+**Последняя сверка:** 2026-12-27 через GitHub API. См. нижний раздел «Owner decision refresh» для актуального среза; HEAD Coordination всегда перечитывается live.
 **Репозиторий:** `avsuglobov/Var3-Qwen`.
 **Правило:** этот файл — единственный оперативный источник названий, назначения и состояния refs. Исторические таблицы и старые handoffs не переопределяют его. Перед каждой задачей обязательно повторно проверить live refs и SHA; SHA в этом файле — снимок, а не вечная константа.
 
@@ -74,3 +74,23 @@
 - [AGENT_MANDATORY_GATE.md](AGENT_MANDATORY_GATE.md)
 - [BRANCH_SYNC_MATRIX.md](BRANCH_SYNC_MATRIX.md)
 - [PROJECT_NEXT_STEPS.md](PROJECT_NEXT_STEPS.md)
+
+
+## 9. Owner decision refresh — 2026-12-27
+
+Этот срез дополняет и переопределяет устаревающие значения SHA выше; перед каждым действием всё равно требуется live API check.
+
+| Ref | Проверенный HEAD | Статус / разрешение |
+|---|---|---|
+| `main` | `a31262264c97db5b0fa04ea3b80563a5a239b660` | Product baseline; неизменён |
+| `Coordination` до публикации owner decision | `326a9cef08c94f048e2d317f769d1aabdb216f1a` | Далее обновлена только документация `docs/coordination/**`; всегда запросить live HEAD |
+| `core/P0-tenant-isolation-preparation` | `a31262264c97db5b0fa04ea3b80563a5a239b660` | Preparation only; CORE не имеет разрешения на implementation branch |
+| `design/UI-002-003-preparation` | `a31262264c97db5b0fa04ea3b80563a5a239b660` | Preparation only; не использовать для UI-002 реализации |
+| `audit/full-project-main-audit-2026-12-26` | `8127d799c07514acc0fac86b9ddf433fc116a1ef` | Audit evidence; PR #136 OPEN / NOT MERGED |
+
+**Новые разрешённые действия:**
+- CORE: только read-only P0-TI-00 и письменный план disposable PostgreSQL fixture. Не создавать ветку, не менять код/тесты/CI/config, не подключаться к БД, не запускать SQL/DDL/тесты/миграции.
+- DESIGN: только UI-002; разрешена одна новая ветка `design/UI-002-skip-link-focus` от exact live `main` SHA (только если имя свободно) и один PR в `main`. UI-003 — только диагностика. Merge/deploy не разрешены.
+- SaaS customer-data admission: NO-GO до независимого HTTP + PostgreSQL acceptance для AUDIT-008/009.
+
+Полные условия и prompts: [OWNER_DECISION_CORE_DESIGN_NEXT_ACTIONS_20261227.md](OWNER_DECISION_CORE_DESIGN_NEXT_ACTIONS_20261227.md).
