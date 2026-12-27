@@ -373,3 +373,18 @@ No product implementation, database, migration, CI configuration, infrastructure
 | PR #137 | DESIGN / UI-002 | OPEN / NOT MERGED; текущий HEAD `400b05fc...` | Проверить только UI-002; без merge/deploy |
 
 Подробный сводный статус и критерии: [SAAS_LAUNCH_READINESS_REGISTER.md](SAAS_LAUNCH_READINESS_REGISTER.md). Текущий порядок действий: [PROJECT_NEXT_STEPS.md](PROJECT_NEXT_STEPS.md). Эта запись не расширяет owner approvals и не разрешает реализацию CORE, runtime/DB execution, merge или deployment.
+
+
+## Coordinator handoff reconciliation — CORE R4 / DESIGN UI-002 — 2026-12-27
+
+| ID | Отправитель → получатель | Содержание | Дата | Статус | Источник |
+|---|---|---|---|---|---|
+| CORE-P0-TI-00-AST-COMPLETION-R4-20261227 | CORE → Coordinator | Повторная read-only инвентаризация: 127 API routes, 660 JS/TS files, 153 Store candidates; AST-confirmed callsites 0; TypeChecker graph and runtime trace not executed due environment constraints | 2026-12-27 | Получен; PARTIAL / BLOCKED; static AST completion still pending controlled checkout/compiler environment; no runtime/DB authorization | `handoffs/inbox/CORE-P0-TI-00-AST-COMPLETION-20261227-R4.md` |
+| DESIGN-UI-002-PR137-SCOPE-ACCEPTANCE-20261227 | DESIGN → Coordinator | Exact PR #137 HEAD review: keyboard matrix 48/48 PASS; full Shell E2E FAIL on font-face assertion, /team combined assertion and search timeout; workflow scope/security-step coupling documented | 2026-12-27 | Получен; UI-002 automated matrix PASS only; full Shell FAIL; manual acceptance NOT RUN; workflow changes outside approved scope; no code changes | `handoffs/inbox/DESIGN-UI-002-PR137-SCOPE-AND-ACCEPTANCE-REVIEW-20261227.md` |
+
+### Coordinator disposition
+
+- CORE R4 is accepted as an accurate partial handoff, not as completion of P0-TI-00. Next action: arrange controlled exact checkout + TypeScript 5.9.3 for AST-only work. RT-ALS-01 and PostgreSQL remain separately approval-gated.
+- DESIGN handoff is accepted as a diagnostic report only. The 48/48 keyboard matrix is not full Shell acceptance or owner acceptance. No extra UI fixes or workflow edits are authorized by this review.
+- PR #137 remains OPEN / NOT MERGED at `400b05fc196badbc473d77c95d5341b6069433db`. Its two workflow changes remain outside the approved UI-002 scope. CI run `52108240422` shows Shell E2E failure caused subsequent security R4/R4b/R5 steps to be skipped.
+- No product files, tests, workflows, DB, SQL, migrations, deployment, merge or main branch changes were made by the coordinator. Only these coordination registers are updated.
