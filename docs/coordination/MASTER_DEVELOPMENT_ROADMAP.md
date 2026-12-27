@@ -302,3 +302,14 @@ Coordinator обновляет этот документ только при и�
 - `INTEGRATION_CONTRACTS.md`, `INTEGRATION_STATUS.md`.
 - `HANDOFF_REGISTER.md` и `handoffs/inbox/*`.
 - `docs/audits/CORE_UI_ACCEPTANCE_PLAN_20261226.md` в `main` — программа интеграционной приёмки.
+## 2026-12-27 — обязательная дисциплина агентов и текущий P0/UI baseline
+
+Правило владельца: каждый ИИ-агент (включая CORE и DESIGN) перед любой задачей сверяет live Coordination, читает обязательный gate и связанные планы/реестры/handoffs, фиксирует стартовые SHA, scope, approvals и blockers. Во время работы ведёт журнал фактических действий. После каждого этапа публикует уникальный handoff в `docs/coordination/handoffs/inbox/` в Coordination с SHA, файлами, действиями, тестами/evidence, итогами, рисками, NOT RUN и следующим шагом. Невозможность опубликовать означает BLOCKED, а не завершённую задачу. Общие сводные документы обновляет координатор. Подробно: `AGENT_MANDATORY_GATE.md`.
+
+**Текущая безопасность:** SaaS launch NO-GO. CORE report 2026-12-27 подтверждает P0 tenant isolation: run-002/run-003 подтвердили cross-tenant read/update/delete и общий default pool; API v1 также использует default pool. Исправление должно быть системным (Tenant/Workspace context boundary, fail-closed, явный системный default), охватывать все Store consumers и иметь реальную HTTP + PostgreSQL acceptance. Миграция старых default данных — отдельный этап с отдельным разрешением. CORE на момент отчёта не менял код/тесты/CI и не создавал ветку; готовит подробную декомпозицию без кода.
+
+**Текущий UI baseline:** DESIGN report 2026-12-27 на main@a31262264c97db5b0fa04ea3b80563a5a239b660 рекомендует сохранить App Shell, не переписывать legacy-модули. SaaS launch NO-GO из-за P0 и незавершённых UI journeys. UI-002 (skip-link/focus ring) и UI-003 (кириллица/контраст) предложены как независимые frontend tasks после подготовки точных acceptance; UI-001 E2E expectation changes ждёт подтверждения реальных API contracts CORE. UI-004/005 зависят от Workspace/auth contracts. Полная браузерная приёмка не выполнена в этой задаче; указанные run-001/002/003 — исторические evidence.
+
+**Сверка refs по отчётам:** main@a31262264c97db5b0fa04ea3b80563a5a239b660; Coordination@77555eeabf2ffe37362ead18cc56d00c02ea43e7 на старте координационного обновления; PR #136 открыт и не слит. Эти refs являются датированным baseline отчётов, не заменяют новую live проверку перед следующим заданием.
+
+Никакая из этих записей не разрешает реализацию, создание веток, изменение тестов/CI, миграцию, merge PR #136 или изменение main. Реализация — только после отдельного owner approval конкретного этапа.
