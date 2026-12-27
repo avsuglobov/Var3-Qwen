@@ -110,3 +110,32 @@ New DESIGN task branch is registered for review only. Scope: `web/styles/globals
 CORE has delivered `handoffs/inbox/CORE-P0-TI-00-READONLY-ANALYSIS-20261227.md`. It is PARTIAL / BLOCKED: fresh production runtime identity trace, full AST Store-consumer graph and ALS module identity proof remain NOT RUN. No implementation branch/PR was created or authorized.
 
 The SaaS customer-data admission gate remains NO-GO. No merge, DB fixture, migration or deployment is authorized.
+
+
+## 11. ChatGPT coordinator refresh — 2026-12-27
+
+Live inventory immediately before this documentation commit:
+- `main@a31262264c97db5b0fa04ea3b80563a5a239b660`.
+- `Coordination@0f6fc060bbd9a7e245dd424e12492538195893c5` (this commit's parent).
+- `design/UI-002-skip-link-focus@0e71e0043be5fb44dbb783eb56d782a3016d8570`.
+- `audit/full-project-main-audit-2026-12-26@8127d799c07514acc0fac86b9ddf433fc116a1ef`.
+- `core/P0-tenant-isolation-preparation@a31262264c97db5b0fa04ea3b80563a5a239b660`.
+- `design/UI-002-003-preparation@a31262264c97db5b0fa04ea3b80563a5a239b660`.
+- `archive/2026-12-26/core-main-audit-source@0d06ef1e6c79b725e0e8ded41eb3a3cf325826c3`.
+- `archive/2026-12-26/ui-core-main-audit-source@19a36be19eea41dc69907a88a489a5eed1ef8906`.
+
+Open PRs:
+- [#136 audit](https://github.com/avsuglobov/Var3-Qwen/pull/136): OPEN / NOT MERGED; head `8127d799c07514acc0fac86b9ddf433fc116a1ef`.
+- [#137 UI-002](https://github.com/avsuglobov/Var3-Qwen/pull/137): OPEN / NOT MERGED; head `0e71e0043be5fb44dbb783eb56d782a3016d8570`.
+
+Exact-SHA workflow evidence:
+- main `a3126226`: CI run `52049558970` success; W-2.1.1b provisioning PG16/17 run `52049558942` success.
+- PR #137 head: CI `52080000725` success; migrations PG16/17 `52080000694` success; dedicated shell browser acceptance NOT RUN.
+- PR #136 audit snapshot: L1 PG16/17 run `52072525346` failed on missing legacy remote ref `audit/transactional-core-v1.5.1`; this branch contains the pre-fix script.
+
+Governance:
+- Branch API returned `protected=false` for listed refs; rulesets collection returned `[]`.
+- Branch-protection detail endpoint returned 403 to the connected integration, so no additional policy detail was available.
+- No technical enforcement of the mandatory Markdown gate is evidenced. Owner should configure branch protection/rulesets for `main` and `Coordination`.
+
+PR #137 remains awaiting dedicated browser evidence and coordinator acceptance. CORE P0-TI-00/AST-STORE-01 remains PARTIAL / BLOCKED; AUDIT-008/009 remain NO-GO. See the coordinator review handoff for exact limitations and evidence.

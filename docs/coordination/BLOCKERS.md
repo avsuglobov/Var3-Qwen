@@ -401,3 +401,17 @@ CORE preparation report and DESIGN baseline report are recorded in `handoffs/inb
 Next gates:
 - DESIGN: run the dedicated shell suite on exact PR head SHA and provide screenshots/traces plus manual keyboard evidence; if execution is unavailable, state the blocker and do not claim acceptance.
 - CORE: await separate owner decision before any runtime diagnostic or AST tool execution. No P0-TI-01..07 implementation until P0-TI-00 evidence gate is closed.
+
+
+---
+
+## ChatGPT coordinator review refresh — 2026-12-27
+
+1. **AUDIT-008 / AUDIT-009 — CRITICAL / OPEN / NO-GO.** No product fix or independent post-fix HTTP + PostgreSQL acceptance exists. Customer-data admission remains prohibited.
+2. **CORE P0-TI-00 / AST-STORE-01 — PARTIAL / BLOCKED.** Source discovery is not a TypeScript AST call graph. AST scanner, fresh production Next ALS identity trace and duplicate-module proof remain NOT RUN / NOT PROVEN. No P0-TI-01..07 implementation.
+3. **DESIGN UI-002 / PR #137 — implementation delivered; browser acceptance BLOCKED.** Exact-head CI and PG16/17 workflow passed, but `e2e:shell`, screenshots/traces and manual keyboard acceptance were not run. Keep PR open and unmerged.
+4. **PR #136 — owner review required.** Audit evidence is documentation-only except a root-level `PLACEHOLDER_IGNORED` checksum file included in the changed-file list; review whether it belongs in the PR. Its L1 PG16/17 workflow failure is caused by the old missing remote branch ref, not by the current main fix.
+5. **GitHub governance — technical branch protection NOT EVIDENCED.** Branch inventory reports `protected=false`; rulesets list is empty. Configure protections for `main` and `Coordination` in GitHub settings. The current connector cannot create/update rulesets.
+6. **Execution environment — local code/browser checks BLOCKED in this ChatGPT session.** GitHub API access works, but the available container has no checkout and cannot resolve `github.com`; do not claim local Playwright, AST, production Next or PostgreSQL checks.
+
+Next actions: preserve NO-GO; keep both PRs unmerged; complete UI-002 browser acceptance and CORE read-only diagnostics only after a network-enabled exact-SHA checkout is available and the owner-approval boundary for AST/runtime evidence is resolved.
