@@ -1,0 +1,76 @@
+# LIVE BRANCH REGISTRY — единственный актуальный реестр веток
+
+**Проверено непосредственно через GitHub API:** 2026-12-27 (UTC; точные HEAD ниже).
+**Репозиторий:** `avsuglobov/Var3-Qwen`.
+**Правило:** этот файл — единственный оперативный источник названий, назначения и состояния refs. Исторические таблицы и старые handoffs не переопределяют его. Перед каждой задачей обязательно повторно проверить live refs и SHA; SHA в этом файле — снимок, а не вечная константа.
+
+## 1. Основные refs
+
+| Ref | Live HEAD на момент проверки | Назначение | Можно ли выполнять работу |
+|---|---|---|---|
+| `main` | `a31262264c97db5b0fa04ea3b80563a5a239b660` | Единственная продуктовая база и источник кода | Только после отдельного owner approval; прямые изменения запрещены |
+| `Coordination` | `e759dc085a93b7b710638bb30d0bf28c76cdc1f6` | Организационные документы, handoffs, планы, решения, blockers | Да, только координатор и только документы `docs/coordination/**` |
+
+## 2. Существующие рабочие/подготовительные refs
+
+| Ref | Live HEAD | Фактический статус | Правило |
+|---|---|---|---|
+| `core/P0-tenant-isolation-preparation` | `a31262264c97db5b0fa04ea3b80563a5a239b660` | Временная подготовительная ветка CORE; совпадает с main, собственных коммитов нет | Не считать активной implementation branch; дальнейшую работу начинать только по новому конкретному заданию |
+| `design/UI-002-003-preparation` | `a31262264c97db5b0fa04ea3b80563a5a239b660` | Временная подготовительная ветка DESIGN; совпадает с main, собственных коммитов нет | Не считать активной implementation branch; дальнейшую работу начинать только по новому конкретному заданию |
+
+**Важно:** на момент проверки нет отдельной действующей implementation task branch ни у CORE, ни у DESIGN. Подготовительные refs выше — технические заготовки, а не разрешение продолжать реализацию.
+
+## 3. Аудит и исторические refs
+
+| Ref | Live HEAD | Назначение | Режим |
+|---|---|---|---|
+| `audit/full-project-main-audit-2026-12-26` | `8127d799c07514acc0fac86b9ddf433fc116a1ef` | Аудиторский snapshot для PR #136 | Только review/evidence; не рабочая ветка CORE/DESIGN |
+| `archive/2026-12-26/core-main-audit-source` | `0d06ef1e6c79b725e0e8ded41eb3a3cf325826c3` | Исторические audit evidence | Read-only |
+| `archive/2026-12-26/ui-core-main-audit-source` | `19a36be19eea41dc69907a88a489a5eed1ef8906` | Исторические audit evidence | Read-only |
+
+## 4. Отсутствующие/устаревшие имена — запрещено использовать как target
+
+- `saas/w4-product-foundation` — отсутствует в live branch inventory.
+- `design/UI-BASELINE-001` — отсутствует в live branch inventory.
+- `UI-frontend` — устаревшее имя, отсутствует.
+- `core/STORAGE-001`, `design/UI-BASELINE-001` как прежние task branches — не подтверждены как существующие refs на текущем inventory; не ссылаться на них как на активные.
+
+Упоминания этих веток в старых документах/handoffs — исторический контекст, не указание для checkout или записи.
+
+## 5. PR и ограничения
+
+- Единственный открытый PR на момент проверки: [#136 — независимый аудит](https://github.com/avsuglobov/Var3-Qwen/pull/136), base `main`, head `audit/full-project-main-audit-2026-12-26` @ `8127d799c07514acc0fac86b9ddf433fc116a1ef`.
+- PR #136 — OPEN / NOT MERGED; не сливать без отдельного owner review и approval.
+- Branch inventory сообщает `protected=false` для перечисленных refs; branch protection для `main` и `Coordination` выключен, required checks не настроены на момент проверки. Markdown gate — процессное правило, не техническая блокировка.
+
+## 6. Правила назначения веток CORE и DESIGN
+
+1. CORE и DESIGN — роли/зоны ответственности, а не постоянные ветки.
+2. Для новой задачи владелец отдельно подтверждает Task ID, scope и разрешение на создание task branch.
+3. После approval координатор/уполномоченный агент создаёт короткоживущую ветку от **проверенного live main SHA**:
+   - CORE: `core/<TASK-ID>-<slug>`
+   - DESIGN: `design/<TASK-ID>-<slug>`
+4. Один Task ID = одна ограниченная задача = одна task branch = один PR.
+5. Имя, base SHA, HEAD SHA, владелец, scope, approval, PR и статус немедленно регистрируются в этом файле и `BRANCH_SYNC_MATRIX.md`.
+6. Агент не создаёт ветку самовольно и не начинает implementation по подготовительному handoff без отдельного owner approval.
+7. Не использовать ветку другого потока и не менять чужие refs.
+
+## 7. Preflight каждого агента
+
+Перед любой работой агент обязан:
+- открыть этот файл в live `Coordination` и проверить SHA самой ветки Coordination;
+- получить актуальный GitHub branch inventory и проверить exact HEAD `main`, свою task branch, связанные refs и PR;
+- убедиться, что целевая ветка существует и совпадает с явно выданным заданием;
+- прочитать `AGENT_MANDATORY_GATE.md`, roadmap, next steps, blockers, decisions, contracts и назначенные handoffs;
+- записать стартовые SHA и approvals в отчёт;
+- при любом расхождении, отсутствующей ветке или неясном разрешении остановиться со статусом BLOCKED и запросить координатора/владельца.
+
+**Запрещено:** угадывать ветку по старому prompt, создавать отсутствующие постоянные ветки, продолжать в preparation/archive/audit refs как будто это implementation branch, изменять `main`, merge/rebase, мигрировать данные или выполнять deployment без отдельного разрешения.
+
+## 8. Ссылки
+
+- [GitHub branches](https://github.com/avsuglobov/Var3-Qwen/branches)
+- [Coordination](https://github.com/avsuglobov/Var3-Qwen/tree/Coordination/docs/coordination)
+- [AGENT_MANDATORY_GATE.md](AGENT_MANDATORY_GATE.md)
+- [BRANCH_SYNC_MATRIX.md](BRANCH_SYNC_MATRIX.md)
+- [PROJECT_NEXT_STEPS.md](PROJECT_NEXT_STEPS.md)
