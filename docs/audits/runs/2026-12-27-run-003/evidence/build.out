@@ -1,0 +1,11 @@
+command: cd web && AIWS_TAC_KEYRING_PATH=/tmp/tac-keyring.json AIWS_TAC_ENV=dev AIWS_MASTER_KEY=*** npx next build
+exit: 0 (полный лог — 12.8 КБ; контрольные строки ниже)
+ ✓ Compiled successfully in 30.5s
+   Linting and checking validity of types ...
+   Generating static pages (0/112) ...
+   Generating static pages (28/112)
+   Generating static pages (56/112)
+   Generating static pages (84/112)
+ ✓ Generating static pages (112/112)
+   Finalizing page optimization ...
+PASS: production build (Compiled successfully in 30.5s; 112/112 static pages)

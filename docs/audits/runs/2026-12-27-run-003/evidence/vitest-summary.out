@@ -1,0 +1,12 @@
+command: cd web && npx vitest run
+exit: 1
+⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯
+ Test Files  3 failed | 128 passed | 8 skipped (139)
+      Tests  4 failed | 1476 passed | 49 skipped (1529)
+   Duration  58.50s (tests 60%, import 30%, transform 9%, worker 1%)
+--- failed tests (уникальные; tac-keys в консоли продублирован — рендер) ---
+ FAIL  tests/hooks.test.ts > входящие вебхуки (этап 34) > приём: не-JSON — 400, большое тело — 413, выключенный — 409, неизвестный — 404
+ FAIL  tests/hooks.test.ts > входящие вебхуки (этап 34) > приём: секрет обязателен (401), верный — 200 и событие hook.received в колокольчике
+ FAIL  tests/tac-keys.test.ts > W-2.1.1c PostgreSQL HMAC byte-parity > matches PostgreSQL pgcrypto for the fn_actor_establish canonical UTF-8 payload
+ FAIL  tests/tenant-authorization-guard.test.ts > W-3.1 runtime Tenant authorization guards > installs the durable Tenant context for a valid explicitly bound API key
+with live PG: tests/tac-keys.test.ts 14/14 PASS (see tac-keys-pg.out)

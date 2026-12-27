@@ -1,0 +1,1 @@
+a11y.check: ошибка запуска — UI a11y audit requires its isolated PostgreSQL service (AIWS_DB_DRIVER=postgres)
