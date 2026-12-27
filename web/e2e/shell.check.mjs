@@ -40,6 +40,59 @@ async function main() {
   const go = async (route) => { await page.goto(`${BASE}/${route}`, { waitUntil: "networkidle" }); };
   const setTheme = async (t) => { await page.emulateMedia({ colorScheme: t, reducedMotion: "no-preference" }); if (page.url().startsWith("http")) await page.evaluate(() => localStorage.removeItem("aiws-theme")); };
 
+  // ---------- UI-002: реальная видимость skip-link и переход к main в свежих контекстах
+  for (const theme of ["light", "dark"]) {
+    for (const viewport of [{ width: 375, height: 800 }, { width: 768, height: 900 }, { width: 1440, height: 900 }]) {
+      for (const reducedMotion of ["no-preference", "reduce"]) {
+        const keyboardContext = await browser.newContext({ viewport, colorScheme: theme, reducedMotion });
+        const keyboardPage = await keyboardContext.newPage();
+        keyboardPage.on("console", (m) => { if (["error", "warning"].includes(m.type())) problems.push(m.type() + ": " + m.text().slice(0, 160)); });
+        keyboardPage.on("pageerror", (e) => problems.push("pageerror: " + String(e).slice(0, 160)));
+        await keyboardPage.goto(`${BASE}/overview`, { waitUntil: "networkidle" });
+        await keyboardPage.waitForFunction(() => document.querySelector("a.skip-link") && document.querySelector("main#main"));
+        if (theme === "dark") await keyboardPage.waitForFunction(() => document.documentElement.classList.contains("dark"));
+        else await keyboardPage.waitForFunction(() => !document.documentElement.classList.contains("dark"));
+        await keyboardPage.keyboard.press("Tab");
+        const skipState = await keyboardPage.evaluate(() => {
+          const link = document.querySelector("a.skip-link");
+          const rect = link.getBoundingClientRect();
+          const style = getComputedStyle(link);
+          return {
+            focused: document.activeElement === link,
+            href: link.getAttribute("href"),
+            label: link.textContent.trim(),
+            visible: style.display !== "none" && style.visibility === "visible" && Number(style.opacity) > 0,
+            inViewport: rect.width > 0 && rect.height > 0 && rect.left >= 0 && rect.top >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight,
+            focusVisible: link.matches(":focus-visible"),
+            outlineStyle: style.outlineStyle,
+            outlineWidth: style.outlineWidth,
+            outlineColor: style.outlineColor,
+            top: style.top
+          };
+        });
+        const expectedRing = theme === "dark" ? "rgb(220, 127, 91)" : "rgb(184, 67, 26)";
+        check(`UI-002: первый Tab показывает skip-link в ${theme} ${viewport.width}x${viewport.height} (reduced-motion: ${reducedMotion})`,
+          skipState.focused && skipState.href === "#main" && skipState.label.length > 0 &&
+          skipState.visible && skipState.inViewport && skipState.focusVisible &&
+          skipState.outlineStyle === "solid" && skipState.outlineWidth === "2px" &&
+          skipState.outlineColor === expectedRing && skipState.top === "8px",
+          JSON.stringify(skipState));
+        await keyboardPage.keyboard.press("Enter");
+        await keyboardPage.waitForFunction(() => location.hash === "#main" && document.activeElement?.id === "main");
+        const targetState = await keyboardPage.evaluate(() => ({
+          focused: document.activeElement === document.querySelector("main#main"),
+          hash: location.hash,
+          landmark: document.querySelector("main#main")?.getAttribute("id"),
+          tabIndex: document.querySelector("main#main")?.getAttribute("tabindex")
+        }));
+        check(`UI-002: Enter переводит фокус к main#main в ${theme} ${viewport.width}x${viewport.height} (reduced-motion: ${reducedMotion})`,
+          targetState.focused && targetState.hash === "#main" && targetState.landmark === "main" && targetState.tabIndex === "-1",
+          JSON.stringify(targetState));
+        await keyboardContext.close();
+      }
+    }
+  }
+
   await go("overview");   // localStorage доступен только после первой навигации
   // ---------- overflow на всех разделах, в обеих темах и трёх ширинах
   const overflow = [];
@@ -89,13 +142,7 @@ async function main() {
   await setTheme("light"); await go("overview");
   check("зерно: в светлой теме тоже отсутствует", (await page.evaluate(() => document.querySelector(".grain"))) === null);
 
-  // ---------- клавиатура: skip-link, фокус-кольцо
-  await setTheme("light"); await go("overview");
-  await page.keyboard.press("Tab");
-  check("клавиатура: первый Tab — ссылка «Перейти к содержимому»", await page.evaluate(() => document.activeElement.classList.contains("skip-link")));
-  await page.keyboard.press("Tab");
-  const ring = await page.evaluate(() => { const cs = getComputedStyle(document.activeElement); return { style: cs.outlineStyle, w: cs.outlineWidth, c: cs.outlineColor, fv: document.activeElement.matches(":focus-visible") }; });
-  check("фокус-кольцо: solid 2px акцентом (светлая)", ring.fv && ring.style === "solid" && ring.w === "2px" && ring.c === "rgb(184, 67, 26)", JSON.stringify(ring));
+  // UI-002 keyboard acceptance is exercised above in isolated fresh browser contexts.
 
   // ---------- раскладка верхней панели и логотипа
   await setTheme("dark"); await go("overview");
