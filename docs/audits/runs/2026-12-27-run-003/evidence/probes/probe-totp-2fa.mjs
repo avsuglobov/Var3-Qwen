@@ -29,7 +29,7 @@ function totpAt(secret, timeMs = Date.now()) {
   buf.writeUInt32BE(Math.floor(counter / 2 ** 32), 0);
   buf.writeUInt32BE(counter % 2 ** 32, 4);
   const hmac = createHmac("sha1", base32Decode(secret)).update(buf).digest();
-  const offset = hmacmac.length - 1] & 15;
+  const offset = hmac[hmac.length - 1] & 15;
   const bin = ((hmac[offset] & 127) << 24) | (hmac[offset + 1] << 16) | (hmac[offset + 2] << 8) | hmac[offset + 3];
   return String(bin % 1_000_000).padStart(6, "0");
 }
