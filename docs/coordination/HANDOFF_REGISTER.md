@@ -315,3 +315,11 @@ Four Storage/UI discovery handoffs already registered remain accepted as analyti
 | UI-COMPREHENSIVE-REVIEW.md | Historical read-only UI review; no authenticated SaaS acceptance |
 
 Copies improve discoverability; they do not represent fresh runtime tests or owner acceptance. Each report's original SHA/ref and scope remain inside its text.
+## Новые входящие результаты — 2026-12-27
+
+| ID | Отправитель → получатель | Содержание | Дата | Статус | Источник |
+|---|---|---|---|---|---|
+| CORE-P0-REPORT-20261227 | CORE → Coordinator | Повторное подтверждение AUDIT-008/009; общий Tenant context/Store default root cause; подготовка системной P0-декомпозиции без кода | 2026-12-27 | Получен; требуется финальный detailed preparation handoff | `handoffs/inbox/CORE-P0-REPORT-20261227.md` |
+| DESIGN-UI-BASELINE-20261227 | DESIGN → Coordinator | UI baseline на main@a3126226; сохранить App Shell; P0 UI gaps и зависимости от CORE | 2026-12-27 | Получен; требуется точная декомпозиция UI-002/003 | `handoffs/inbox/DESIGN-UI-BASELINE-20261227.md` |
+
+Оба отчёта являются аналитическими handoffs, не реализацией и не owner acceptance. Код, тесты, workflow, БД и ветки в рамках этих двух отчётов не менялись; новые browser tests не запускались. Стартовые refs и evidence приведены в соответствующих файлах. Сводные реестры обновляет координатор; агенты не редактируют этот файл напрямую.
