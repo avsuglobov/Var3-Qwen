@@ -1,6 +1,6 @@
 # AI Team Model — Var3-Qwen
 
-**Дата актуализации:** 2026-12-26  
+**Дата актуализации:** 2026-12-27  
 **Единая дорожная карта:** [MASTER_DEVELOPMENT_ROADMAP.md](MASTER_DEVELOPMENT_ROADMAP.md)
 
 ## Роли
@@ -26,13 +26,13 @@
 11. Рекомендации не являются owner decisions; неизвестное помечать UNKNOWN.
 12. Ни один этап roadmap не считается завершённым только по факту кода или зелёного CI — нужны acceptance evidence.
 
-## Текущая волна — discovery/architecture only
-- **CORE:** STORAGE-001, ветка `core/STORAGE-001`, архитектурный анализ Storage без изменений продуктового кода.
-- **DESIGN:** UI-BASELINE-001, ветка `design/UI-BASELINE-001`, аудит UI и backlog без изменений продуктового кода.
-- Проверенная база обеих веток после безопасного fast-forward: `main@338685f285629ebe1a45ffdf2e6877d0f839a65e`.
-- Обе ветки на момент fast-forward не содержали собственных коммитов и отставали от main на 6 коммитов; refs перемещены fast-forward без force и с expected SHA.
-- Текущие задания не разрешают реализацию. Результат — handoff с evidence, рисками, вопросами владельцу и acceptance proposal.
-- Оба потока обязаны соотнести результаты с Master Development Roadmap, не расширяя исходный scope.
+## Текущая волна — состояние на 2026-12-27
+
+- **CORE:** P0 Tenant/Workspace isolation — получен подготовительный отчёт, требуется подробная декомпозиция; implementation не разрешена.
+- **DESIGN:** UI-002/UI-003 — получена подготовка; требуется точный handoff с reproduction steps и acceptance; implementation не разрешена.
+- Подготовительные refs `core/P0-tenant-isolation-preparation` и `design/UI-002-003-preparation` существуют и совпадают с `main@a31262264c97db5b0fa04ea3b80563a5a239b660`; собственных implementation commits нет.
+- Постоянные `saas/w4-product-foundation`, `design/UI-BASELINE-001`, `UI-frontend` отсутствуют. Новые task branches — только от live main и после отдельного owner approval. Подробно: `LIVE_BRANCH_REGISTRY.md`.
+- Результаты текущей волны — handoffs и acceptance proposal; не код, не merge approval.
 
 ## Порядок следующей волны
 1. Coordinator принимает и сопоставляет handoffs CORE и DESIGN.
