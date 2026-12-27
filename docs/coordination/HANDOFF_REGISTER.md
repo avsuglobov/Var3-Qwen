@@ -358,3 +358,18 @@ No product implementation, database, migration, CI configuration, infrastructure
 | ID | Отправитель → получатель | Содержание | Дата | Статус | Источник |
 |---|---|---|---|---|---|
 | COORDINATOR-CHATGPT-REVIEW-20261227 | ChatGPT Coordinator → Owner | Live inventory branches/PR/CI, UI-002 scope review, CORE P0-TI-00/AST-STORE-01 status, governance gap and execution-environment limits | 2026-12-27 | Read-only review completed; PR #137 browser acceptance and CORE runtime/AST evidence remain blocked; no product changes | `handoffs/inbox/COORDINATOR-CHATGPT-REPO-REVIEW-20261227.md` |
+
+
+---
+
+## Актуализация launch-readiness handoffs — 2026-12-27
+
+| Handoff / PR | Направление | Актуальный статус на проверенных refs | Следующее действие |
+|---|---|---|---|
+| `CORE-P0-TI-00-BLOCKED-READONLY-HANDOFF-20261227.md` | CORE | BLOCKED / PARTIAL; AST-STORE-01 и RT-ALS-01 не выполнены; fixture plan paper-only | CORE продолжает только разрешённый read-only scope; runtime/DB/test execution требует отдельного owner approval |
+| `CORE-P0-TI-00-AST-STORE-01-PARTIAL-REPORT-20261227.md` | CORE | PARTIAL / BLOCKED; поисковый inventory не является AST proof | Не маркировать полный inventory до TypeScript Program + TypeChecker evidence |
+| PR #136 | AUDIT | OPEN / NOT MERGED; audit-only, base `main@a3126226...` | Сохранить для owner review; не merge |
+| `DESIGN-UI-002-BROWSER-ACCEPTANCE-RETRY-20261227.md` | DESIGN | BLOCKED; evidence относится к старому PR HEAD `0e71e004...` | Повторить browser acceptance на текущем PR #137 HEAD `400b05fc...` |
+| PR #137 | DESIGN / UI-002 | OPEN / NOT MERGED; текущий HEAD `400b05fc...` | Проверить только UI-002; без merge/deploy |
+
+Подробный сводный статус и критерии: [SAAS_LAUNCH_READINESS_REGISTER.md](SAAS_LAUNCH_READINESS_REGISTER.md). Текущий порядок действий: [PROJECT_NEXT_STEPS.md](PROJECT_NEXT_STEPS.md). Эта запись не расширяет owner approvals и не разрешает реализацию CORE, runtime/DB execution, merge или deployment.
