@@ -1,0 +1,3 @@
+command: cd web && npx next build
+exit: 0
+output: 60+ dynamic routes, middleware 35.4kB, shared JS 103kB

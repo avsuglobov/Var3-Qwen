@@ -1,0 +1,4 @@
+command: node -e (AsyncLocalStorage experiment)
+enterWith ДО await -> контекст в caller: 1 (доступен)
+enterWith ПОСЛЕ await -> контекст в caller: undefined (НЕ достигает caller)
+вывод: guardV1 enterWorkspaceContext после await не доходит до обработчика маршрута

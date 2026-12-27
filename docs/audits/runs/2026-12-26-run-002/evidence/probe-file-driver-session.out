@@ -1,0 +1,11 @@
+login_status: 200
+cookie_present: true
+auth_get /api/events -> 403 {"message":"Активное Workspace не выбрано; доступ к данным Tenant запрещён"}
+auth_get /api/collections/leads -> 403 {"message":"Активное Workspace не выбрано; доступ к данным Tenant запрещён"}
+auth_get /api/notifications -> 403 {"message":"Активное Workspace не выбрано; доступ к данным Tenant запрещён"}
+auth_get /api/auth/users -> 503 {"message":"Проверка полномочий платформенного оператора временно недоступна"}
+auth_get /api/workspaces -> 503 {"code":"unavailable","message":"Tenant Workspace discovery requires the PostgreSQL control plane"}
+auth_get /api/audit-log -> 403 {"message":"Активное Workspace не выбрано; доступ к данным Tenant запрещён"}
+auth_get /api/api-keys -> 403 {"message":"Активное Workspace не выбрано; доступ к данным Tenant запрещён"}
+auth_get /api/billing/invoices -> 403 {"message":"Активное Workspace не выбрано; доступ к данным Tenant запрещён"}
+switch -> 503 {"message":"Проверка Tenant-доступа временно недоступна"}

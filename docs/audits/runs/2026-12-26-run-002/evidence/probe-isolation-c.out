@@ -1,0 +1,12 @@
+D_A_switch: 200
+D_B_switch: 200
+D_IDOR_A_reads_B_full_body: {"code":"not_found","message":"Запись LD-AUD2 не найдена"}
+D_eventsA: 200
+D_eventsB: 200
+D_searchA: 200
+D_exportA: 200
+D_profileA: {"name":"Наша компания","about":"Описание деятельности компании для контекста AI-сотрудник
+D_profileB: {"name":"Наша компания","about":"Описание деятельности компании для контекста AI-сотрудник
+D_notifA: 200
+D_notifB: 200
+D_notifA_equals_B: true

@@ -1,0 +1,7 @@
+command: node -e 'pg Pool.connect(aiws_app); SELECT workspace_id, key, length FROM workspace_kv'
+result (after tenant A/B + demo + leads):
+  default | aiws-db-v2 | len 16362  <- ВСЕ данные обоих тенантов
+  46a4802c (wsA) | aiws-db-v2@@ws:46a4802c | len 396  <- ПУСТОЙ снимок
+  8f3116ef (wsB) | aiws-db-v2@@ws:8f3116ef | len 396  <- ПУСТОЙ снимок
+  default | aiws-route:hook:hook-88bbf5b9 -> 46a4802c (реестр публичных маршрутов)
+LIKE-запросы: ЛИД-АУДИТ-A -> default; ЛИД-АУДИТ-B -> default; v1-лид -> default

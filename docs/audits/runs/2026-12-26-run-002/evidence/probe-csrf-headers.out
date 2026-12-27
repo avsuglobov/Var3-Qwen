@@ -1,0 +1,4 @@
+CSRF_foreign_origin: 403
+no_origin: 401
+set_cookie: aiws_session=362f733692eb4f9eb0b427e701d7a84dbd42b9ad7e654f9398b642ffa70734ce; Path=/; HttpOnly; SameSite=Lax; Max-Age=6
+security_headers: {"x-frame-options":null,"x-content-type-options":null,"referrer-policy":null,"content-security-policy":null,"strict-transport-security":null}
