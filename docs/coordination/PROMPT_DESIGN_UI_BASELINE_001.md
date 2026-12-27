@@ -1,3 +1,5 @@
+> **SUPERSEDED / HISTORICAL TASK PROMPT (2026-12-27):** `design/UI-BASELINE-001` отсутствует в live branch inventory, а исходная задача UI-BASELINE-001 не является текущим назначением DESIGN. Не использовать эту ветку или SHA ниже как checkout target. Для текущей задачи DESIGN использовать только отдельный prompt владельца и `LIVE_BRANCH_REGISTRY.md`; текущий подготовительный ref — `design/UI-002-003-preparation`, implementation не разрешена.
+
 # AI Agent Prompt — DESIGN / UI-BASELINE-001
 
 Проект: Var3-Qwen  
