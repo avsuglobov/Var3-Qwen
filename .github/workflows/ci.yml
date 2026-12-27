@@ -7,8 +7,9 @@
 name: CI
 
 on:
+  # Полный CI запускается при каждом push во все ветки, включая main.
   push:
-    branches: [main]
+    branches: ['**']
   pull_request:
     branches: [main]
 
