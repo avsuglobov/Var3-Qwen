@@ -153,3 +153,52 @@ AIWS_DB_DRIVER=file AIWS_DATA_DIR=/tmp/e2e-<suite> PORT=3xxx AIWS_ALLOW_OPEN_MOD
 
 - PG — portable-бинарь (не docker-compose): эквивалент ядра 16.4, деплой-специфика compose непроверена.
 - Внешние интеграции и нагрузка — NOT RUN; 2FA-вход runtime — NOT RUN; бэкап-restore runtime — NOT RUN.
+
+---
+
+# Приложение run-003 (2026-12-27) — среда прогона на main @ a3126226
+
+## 1. Базовые компоненты
+
+| Компонент | Версия | Примечание |
+|---|---|---|
+| ОС песочницы | Linux x64 (uid 1001, без root) | sudo недоступен |
+| Node.js | v24.23.0 | npm 11.21.3 |
+| PostgreSQL | 16.4 (portable zonky, порт 5510) | тот же рецепт, что и run-002 §2 |
+| Playwright | chromium-headless-shell 1255 (159.0.8154.6) | `npx playwright install chromium` |
+| TAC-keyring | /tmp/tac-keyring.json, 0600, 64 байта hex | генерация `node -e "crypto.randomBytes(64).toString('hex')"` — ВАЖНО: чётная длина hex, иначе «key material encoding is invalid» |
+| Проверяемый SHA | a31262264c97db5b0fa04ea3b80563a5a239b660 | detached checkout main (без создания веток) |
+
+## 2. Порядок прогона run-003 (воспроизведение)
+
+```bash
+git fetch origin && git checkout --detach a31262264c97db5b0fa04ea3b80563a5a239b660   # main (SHA доступен на сервере; в течение дня публикации main временно возвращался к 338685f2, на момент публикации — снова a3126226; web/ идентичен между SHA)
+cd web && npm install && npx playwright install chromium
+# PG 16.4 portable (рецепт run-002 §2), БД: aiws_app, роль aiws_audit (пароль — production-guard требует настоящий)
+npx tsc --noEmit                        # PASS 0 ошибок
+npx vitest run                          # Tests 4 failed | 1476 passed | 49 skipped (1529)
+DATABASE_URL=… npx vitest run tests/tac-keys.test.ts   # 14/14 PASS
+npx next build                          # PASS
+# сервер postgres-контура (переменные — run-002 §3), затем:
+node <прог>/evidence/probes/probe-isolation-matrix.mjs    # матрица изоляции S1–S12
+node <прог>/evidence/probes/probe-file-driver.mjs          # file-драйвер: AUDIT-010/011, CSRF, лимиты
+node <прог>/evidence/probes/probe-totp-2fa.mjs             # 2FA/TOTP (против PG-сервера, пользователь создан матрицей)
+# e2e-подмножество (переменные — run-002 §4): crm, api, overview, clean-start, a11y
+```
+
+## 3. Ловушки run-003 (сверх §6 run-001 и §3 run-002)
+
+1. **Скрипт grant-platform-operator принимает аргументы только через пробел** (`--target-user <id>`), не `--target-user=<id>`.
+2. **Bootstrap-ответ:** `{ok, user: {id, login, role}}` — id вложен в `user` (не на верхнем уровне).
+3. **POST /api/collections/leads требует id от клиента** (`ID_RE = [A-Za-z0-9_-]{1,40}`, напр. `LD-R3A1`) **и непустой массив `events: []`**; без них — 500 «Некорректные данные: id|events» (это же — причина B6=500 в run-002).
+4. **v1-ключ передаётся заголовком** `Authorization: Bearer <secret>`; список в1-лидов содержит записи из общего пула.
+5. **Порядок file-проб:** вебхук создаётся в ОТКРЫТОМ режиме до bootstrap (создание хука в авторизованном режиме file-драйвера — 403 без workspace).
+6. **Lockout при последовательных неверных логинах** (5/15 мин) — выполнять 2FA-пробы до rate-limit-проб или другим пользователем (TOTP-проба прогонялась на PG-сервере пользователем тенанта A).
+7. **pg-модуль из скриптов проб резолвится через `createRequire(process.cwd())`** — запуск из `web/`.
+8. **e2e-наборы в среде без TAC в env** — переменные AIWS_TAC_* экспортировать процессу (AUDIT-002).
+
+## 4. Ограничения run-003
+
+- Как в run-002: PG — переносимый бинарь (не compose); внешние интеграции/нагрузка/бэкап-restore приложения/SSRF runtime — NOT RUN; suspended/closed-сценарии тенанта — NOT RUN (нет HTTP-маршрутов).
+- Полная e2e-матрица не повторялась (web/ идентичен базе run-002); повторено подмножество 5/19 — идентичные результаты.
+- Среда выполнения перезапускалась между фиксацией и публикацией: evidence-файлы пересозданы с контролем целостности (все протоколы и скрипты проб — байт-в-байт по sha256; `build.out` — нормализованы концевые пробелы; см. RUN_REPORT run-003 §2).
