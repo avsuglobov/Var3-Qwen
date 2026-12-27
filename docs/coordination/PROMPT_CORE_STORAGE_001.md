@@ -1,3 +1,5 @@
+> **SUPERSEDED / HISTORICAL TASK PROMPT (2026-12-27):** `core/STORAGE-001` отсутствует в live branch inventory, а исходная задача STORAGE-001 не является текущим назначением CORE. Не использовать `core/STORAGE-001` или SHA ниже как checkout target. Для текущей задачи CORE использовать только отдельный prompt владельца и `LIVE_BRANCH_REGISTRY.md`; текущий подготовительный ref — `core/P0-tenant-isolation-preparation`, implementation не разрешена.
+
 # AI Agent Prompt — CORE / STORAGE-001
 
 Проект: Var3-Qwen  
