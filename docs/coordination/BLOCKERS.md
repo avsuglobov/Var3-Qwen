@@ -357,3 +357,20 @@ Coordinator review принял STORAGE-001, UI-BASELINE-001, STORAGE-002 и UI-
 | RF / DR parameters | OWNER DECISION REQUIRED | Options/costs then owner decisions for providers, RPO/RTO, retention, downtime and key custody |
 
 Current main CI PASS does not close these blockers. Destructive UI fixture remains DO NOT RUN absent exact safety/approval prerequisites. Full evidence: REPOSITORY_AUDIT_20261226.md.
+---
+
+## P0 / UI status update — 2026-12-27
+
+| ID | Приоритет | Текущий blocker | Условие снятия |
+|---|---|---|---|
+| AUDIT-008 / P0-TENANT | CRITICAL | Runtime-confirmed cross-Tenant read/update/delete; shared default data pool | CORE implementation separately approved; real HTTP + PostgreSQL Tenant A/B negative CRUD/list/search/notifications tests; parallel request context isolation; SQL proof of physical separation |
+| AUDIT-009 / P0-V1 | CRITICAL | API v1 uses default pool instead of key-bound Workspace context | V1 key A can access/create only in A; cross-tenant and missing/spoofed context denied; exact-SHA runtime evidence |
+| P0-DEFAULT | P0 | Implicit DEFAULT_WORKSPACE_ID fallback conflates customer and system data | Explicit system-only access path; customer operations fail closed; inventory of all Store consumers |
+| P0-UI-002 | P1 | Skip-link and focus-ring browser behavior not accepted | Bounded frontend task, keyboard browser test, light/dark theme evidence |
+| P0-UI-003 | P1 | Cyrillic font subset and dialog contrast gaps reported | Exact font/CSS/component fix and measured contrast evidence in both themes |
+| P0-UI-CONTRACT | P1 | E2E expectations may not match current API contracts | Wait for CORE contract confirmation before changing assertions |
+| P0-UI-WORKSPACE/AUTH | P1 | Workspace stale-response race and AuthGate loading semantics need contract confirmation | CORE confirms generation/context and auth/session semantics; browser acceptance |
+
+CORE preparation report and DESIGN baseline report are recorded in `handoffs/inbox/CORE-P0-REPORT-20261227.md` and `handoffs/inbox/DESIGN-UI-BASELINE-20261227.md`. These reports did not change code or tests and do not close blockers.
+
+**Execution gate:** no implementation, test/workflow modification, task branch, migration or PR until the owner approves a specific bounded task. AUDIT-008/009 remain NO-GO for real customer data.
