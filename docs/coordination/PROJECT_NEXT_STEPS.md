@@ -178,3 +178,16 @@ Live refs на момент обновления: `main@a31262264c97db5b0fa04ea3
 5. **Release gate:** AUDIT-008/009 remain critical and SaaS customer-data admission remains NO-GO until independent HTTP + PostgreSQL acceptance passes on exact SHA.
 
 Full scope, prompts and acceptance requirements: [OWNER_DECISION_CORE_DESIGN_NEXT_ACTIONS_20261227.md](OWNER_DECISION_CORE_DESIGN_NEXT_ACTIONS_20261227.md).
+
+
+---
+
+## Next steps — live review after agent handoffs (2026-12-27)
+
+1. **DESIGN / UI-002:** complete the dedicated `cd web && npm run build && npm run e2e:shell` acceptance against PR #137 exact head `0e71e0043be5fb44dbb783eb56d782a3016d8570`; attach screenshots/traces and manual Tab / Shift+Tab / Enter evidence. Keep PR open and unmerged.
+2. **CORE / P0-TI-00:** request an owner decision for two separately bounded read-only activities: (a) isolated production Next runtime ALS identity diagnostic; (b) static TypeScript AST import/call-graph inventory. No DB fixture execution is included in this request.
+3. After the above evidence, coordinator re-reviews P0-TI-00 and UI-002, updates acceptance status and proposes next bounded task(s) to owner.
+4. Keep PR #136 open for owner audit review; do not merge it.
+5. Keep AUDIT-008/009 and SaaS customer-data admission at NO-GO until systemic fix and independent real HTTP + PostgreSQL acceptance pass on an exact SHA.
+
+No implementation, merge, migration, fixture, route admission or deployment is authorized by this status update.
