@@ -61,3 +61,19 @@ Live GitHub inventory: main@338685f285629ebe1a45ffdf2e6877d0f839a65e; Coordinati
 saas/w4-product-foundation, UI-frontend and completed Storage/UI task branches are absent. PR #127/#132 merged; #130/#133 closed unmerged; no open PR. main...Coordination at audit start: diverged, ahead 143 / behind 1130, merge base 749a4048ad5149a409767a757aa6336c1cc1f78d. Do not merge/rebase. Main CI 51963329356 on exact main SHA passed 4/4. Four archive refs are intentional historical evidence.
 
 Branch listing reports protected=false; repository rulesets list is empty; detailed branch-protection endpoint returned 403. Full evidence: REPOSITORY_AUDIT_20261226.md.
+---
+
+## Live refs refresh — 2026-12-27
+
+Проверено через GitHub API непосредственно перед этим обновлением:
+
+| Ref | Live HEAD | Назначение |
+|---|---|---|
+| `main` | `a31262264c97db5b0fa04ea3b80563a5a239b660` | Единственная продуктовая база |
+| `Coordination` | `77555eeabf2ffe37362ead18cc56d00c02ea43e7` на момент начала этой серии обновлений | Координационные документы и handoffs |
+
+PR #136: OPEN / NOT MERGED; audit branch `audit/full-project-main-audit-2026-12-26`, head SHA `8127d799c07514acc0fac86b9ddf433fc116a1ef` по последней переданной live-проверке; не сливать без owner review/approval. Перед дальнейшей работой обновить live PR/branch SHA.
+
+Отчёты CORE и DESIGN от 2026-12-27 проверяли main@a3126226 и Coordination@77555ee. Это refs их анализа. В ходе последующего документального обновления Coordination HEAD продвинут несколькими commits; текущий live HEAD проверять через GitHub перед каждой задачей.
+
+Исторические строки выше сохранены. Не использовать их как live-инвентарь. Coordination не merge/rebase в main. Новый продуктовый task branch — только от проверенного live main и после отдельного owner approval.
