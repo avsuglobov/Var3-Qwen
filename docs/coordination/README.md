@@ -166,3 +166,17 @@ Coordination — не архив и не факультативная справ
 ## Актуальное правило refs — 2026-12-27
 
 Перед стартом любого агента приоритет имеет [LIVE_BRANCH_REGISTRY.md](LIVE_BRANCH_REGISTRY.md), проверенный через live GitHub API. Если сведения в старых handoffs, таблицах или prompt расходятся с ним, старые сведения считаются историческими. CORE и DESIGN — роли; существующие preparation branches не дают разрешения на реализацию. Все отсутствующие refs запрещено использовать или создавать без отдельного задания владельца.
+
+
+---
+
+## 14. Owner-approved current execution order — 2026-12-27
+
+Актуальное решение владельца и точные задания агентам находятся в [OWNER_DECISION_CORE_DESIGN_NEXT_ACTIONS_20261227.md](OWNER_DECISION_CORE_DESIGN_NEXT_ACTIONS_20261227.md).
+
+- CORE: только read-only P0-TI-00; PostgreSQL fixture — только письменный план.
+- DESIGN: разрешена отдельная реализация только UI-002 в новой task branch от live main; один PR, без merge/deploy.
+- UI-003: диагностика без реализации.
+- AUDIT-008/009: критические блокеры; SaaS customer-data admission — NO-GO до независимого HTTP + PostgreSQL acceptance.
+
+**Важно:** упоминания активных `core/STORAGE-001`, `design/UI-BASELINE-001` и прежних SHA в разделах выше — исторические и superseded. Текущие refs определяет только [LIVE_BRANCH_REGISTRY.md](LIVE_BRANCH_REGISTRY.md), проверенный непосредственно через GitHub.
