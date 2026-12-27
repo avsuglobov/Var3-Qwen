@@ -405,3 +405,21 @@ No product implementation, database, migration, CI configuration, infrastructure
 - DESIGN orchestration review is accepted as diagnostic evidence and proposal only. CI run `52108240422` confirms Shell E2E FAILURE and R4/R4b/R5 SKIPPED. The recommended independent-job design is not approved for implementation.
 - PR #137 remains OPEN / NOT MERGED at live head `400b05fc196badbc473d77c95d5341b6069433db`. Its PR description contains stale source/base SHAs; current PR metadata and changed-file comparison were used for this status. Four files differ from main, including two workflow files outside the original UI-002 scope.
 - No product files, tests, workflows, config, DB, SQL, migrations, branches, PRs, merge or deployment were changed by the coordinator. Only these coordination registers were updated.
+
+
+---
+
+## Coordinator handoff reconciliation — CORE R6 missing / DESIGN remediation plan — 2026-12-27
+
+| ID | Отправитель → координатор | Содержание | Дата | Статус координатора | Источник |
+|---|---|---|---|---|---|
+| CORE-P0-TI-00-AST-COMPLETION-R6-20261227 | CORE → Coordinator | Запрошенное продолжение controlled checkout + TypeScript Program/TypeChecker AST Tenant Isolation analysis | 2026-12-27 | **НЕ ПОЛУЧЕН / NOT FOUND** в live Coordination inbox; R6 completion не подтверждён | Ожидаемый путь: `handoffs/inbox/CORE-P0-TI-00-AST-COMPLETION-20261227-R6.md` |
+| DESIGN-PR137-CI-ORCHESTRATION-REMEDIATION-PLAN-20261227 | DESIGN → Coordinator | Read-only remediation proposal: decouple UI Shell E2E and security jobs, restore narrow CI push trigger, remove unreachable Shell step from ui-audit | 2026-12-27 | Получен; **PARTIAL / PROPOSAL ONLY**; implementation not authorized | `handoffs/inbox/DESIGN-PR137-CI-ORCHESTRATION-REMEDIATION-PLAN-20261227.md` |
+
+### Coordinator disposition
+
+- CORE: live inbox contains R4 and R5 but no R6. Latest verified CORE result remains R5 BLOCKED: TypeScript Program/TypeChecker NOT RUN, parsed source files 0, AST Store callsites UNKNOWN / NOT MEASURED. AUDIT-008/009 remain OPEN / CRITICAL; customer-data admission NO-GO. Do not infer completion from the prompt having been issued.
+- DESIGN: remediation proposal is accepted as a diagnostic plan only. Its preferred design uses independent `security-e2e` and `ui-shell-e2e` jobs without a dependency edge, preserves fail-closed security behavior, narrows push trigger to main, and removes the unreachable push-only step from ui-audit. Required-check / branch-protection state remains unverified.
+- PR #137 is still OPEN / NOT MERGED at live head `400b05fc196badbc473d77c95d5341b6069433db`; live main remains `bf9391cc7f2c772fd0f2587098a0793fb3f18394`. PR branch is diverged from main (12 ahead / 2 behind; merge base `a31262264c97db5b0fa04ea3b80563a5a239b660`). Its description has stale baseline/head metadata; use live API values.
+- Latest exact-head CI run `52108240422` remains FAILURE: Shell E2E failed and security R4/R4b/R5 were skipped. Separate UI audit `52108240437` and PG16/PG17 migration `52108240403` runs succeeded. This does not constitute complete UI-002 acceptance.
+- No code, tests, workflows, configuration, branch protection, PR, DB, SQL/DDL, migrations, merge or deployment changes were made by the coordinator. Only these coordination registers were refreshed.
