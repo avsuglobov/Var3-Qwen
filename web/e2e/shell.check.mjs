@@ -88,6 +88,49 @@ async function main() {
         check(`UI-002: Enter переводит фокус к main#main в ${theme} ${viewport.width}x${viewport.height} (reduced-motion: ${reducedMotion})`,
           targetState.focused && targetState.hash === "#main" && targetState.landmark === "main" && targetState.tabIndex === "-1",
           JSON.stringify(targetState));
+        await keyboardPage.keyboard.press("Tab");
+        const forwardFocus = await keyboardPage.evaluate(() => {
+          const element = document.activeElement;
+          const rect = element.getBoundingClientRect();
+          const style = getComputedStyle(element);
+          return {
+            tag: element.tagName,
+            id: element.id,
+            role: element.getAttribute("role"),
+            visible: style.display !== "none" && style.visibility === "visible" && Number(style.opacity) > 0,
+            inViewport: rect.width > 0 && rect.height > 0 && rect.left >= 0 && rect.top >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight,
+            focusVisible: element.matches(":focus-visible"),
+            outlineStyle: style.outlineStyle,
+            outlineWidth: style.outlineWidth,
+            outlineColor: style.outlineColor
+          };
+        });
+        check(`UI-002: следующий Tab сохраняет видимый focus ring в ${theme} ${viewport.width}x${viewport.height}`,
+          forwardFocus.visible && forwardFocus.inViewport && forwardFocus.focusVisible &&
+          forwardFocus.outlineStyle === "solid" && forwardFocus.outlineWidth === "2px" &&
+          forwardFocus.outlineColor === expectedRing,
+          JSON.stringify(forwardFocus));
+        await keyboardPage.keyboard.press("Shift+Tab");
+        const reverseFocus = await keyboardPage.evaluate(() => {
+          const element = document.activeElement;
+          const rect = element.getBoundingClientRect();
+          const style = getComputedStyle(element);
+          return {
+            tag: element.tagName,
+            id: element.id,
+            visible: style.display !== "none" && style.visibility === "visible" && Number(style.opacity) > 0,
+            inViewport: rect.width > 0 && rect.height > 0 && rect.left >= 0 && rect.top >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight,
+            focusVisible: element.matches(":focus-visible"),
+            outlineStyle: style.outlineStyle,
+            outlineWidth: style.outlineWidth,
+            outlineColor: style.outlineColor
+          };
+        });
+        check(`UI-002: Shift+Tab сохраняет видимый focus ring в ${theme} ${viewport.width}x${viewport.height}`,
+          reverseFocus.visible && reverseFocus.inViewport && reverseFocus.focusVisible &&
+          reverseFocus.outlineStyle === "solid" && reverseFocus.outlineWidth === "2px" &&
+          reverseFocus.outlineColor === expectedRing,
+          JSON.stringify(reverseFocus));
         await keyboardContext.close();
       }
     }
