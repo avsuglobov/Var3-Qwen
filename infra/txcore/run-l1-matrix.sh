@@ -23,7 +23,9 @@ export PYTHONIOENCODING=utf-8
 VER="${1:-}"
 RUN_LABEL="${2:-ci-$(date +%Y%m%d%H%M%S)}"
 OUTDIR="${3:-l1-out}"
-REF_BRANCH="${TX_REF_BRANCH:-audit/transactional-core-v1.5.1}"
+# The immutable source is retained as a Git tag, not as a working branch.
+# Fetch the tag explicitly so branch cleanup cannot break the verification matrix.
+REF_TAG="${TX_REF_TAG:-archive/audit/transactional-core-v1.5.1}"
 REF_DIR="${TX_REF_DIR:-docs/audits/transactional-core-v1.5.1}"
 
 [[ "$VER" == "16" || "$VER" == "17" ]] || { echo "использование: $0 <16|17> [run-label] [outdir]" >&2; exit 2; }
@@ -33,14 +35,13 @@ python3 -c "import psycopg" 2>/dev/null || { echo "psycopg не установл
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/txcore-ref.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 
-echo "== [1/3] извлечение эталонных артефактов $REF_BRANCH =="
-git fetch --quiet origin "$REF_BRANCH:refs/tmp-txcore-ref" 2>/dev/null \
-  || git fetch --quiet origin "$REF_BRANCH"
-git archive "refs/tmp-txcore-ref" -- "$REF_DIR" 2>/dev/null \
-  | tar -x -C "$WORK" || {
-    git archive "origin/$REF_BRANCH" -- "$REF_DIR" | tar -x -C "$WORK";
-  }
-git update-ref -d refs/tmp-txcore-ref 2>/dev/null || true
+echo "== [1/3] извлечение эталонных артефактов из tag $REF_TAG =="
+git fetch --quiet origin "refs/tags/$REF_TAG:refs/tmp-txcore-ref" || {
+  echo "ОШИБКА: обязательный эталонный tag refs/tags/$REF_TAG недоступен" >&2
+  exit 1
+}
+git archive "refs/tmp-txcore-ref" -- "$REF_DIR" | tar -x -C "$WORK"
+git update-ref -d refs/tmp-txcore-ref
 cp "$WORK/$REF_DIR/"* "$WORK/"
 ls "$WORK"
 
