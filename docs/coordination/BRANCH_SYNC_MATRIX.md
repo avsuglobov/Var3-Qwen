@@ -91,3 +91,23 @@ Live snapshot при обновлении: `main@a31262264c97db5b0fa04ea3b80563a
 ## Уточнение после синхронизации регламентов — 2026-12-27
 
 В текущей серии документов Coordination обновлены README, обязательный gate, стартовый prompt, WORKSTREAMS, AI_TEAM_MODEL, handoff register, текущая очередь и исторические prompts STORAGE-001/UI-BASELINE-001. Точный HEAD Coordination закономерно меняется каждым документационным commit; не фиксировать его как неизменную константу — получать live перед задачей. Канонический inventory refs и правила target branch — `LIVE_BRANCH_REGISTRY.md`.
+
+
+---
+
+## Owner decision refresh — 2026-12-27
+
+Актуальный оперативный реестр веток — `LIVE_BRANCH_REGISTRY.md`. Эта таблица ниже дополняет исторический снимок и не должна использоваться вместо live API проверки.
+
+| Ref | Verified HEAD at decision | Current status |
+|---|---|---|
+| `main` | `a31262264c97db5b0fa04ea3b80563a5a239b660` | Product baseline |
+| `Coordination` | `326a9cef08c94f048e2d317f769d1aabdb216f1a` before this documentation update | Coordination docs only; live HEAD changes with each docs commit |
+| `core/P0-tenant-isolation-preparation` | `a31262264c97db5b0fa04ea3b80563a5a239b660` | Preparation only; CORE P0-TI-00 read-only |
+| `design/UI-002-003-preparation` | `a31262264c97db5b0fa04ea3b80563a5a239b660` | Preparation only; do not implement here |
+| `design/UI-002-skip-link-focus` | NOT CREATED | Owner-approved for UI-002 only; create from exact live main SHA after preflight and only if name is free |
+| `audit/full-project-main-audit-2026-12-26` | `8127d799c07514acc0fac86b9ddf433fc116a1ef` | Audit evidence for PR #136; read-only |
+
+CORE must not create an implementation branch. DESIGN may create exactly one UI-002 task branch and one PR; no merge or deployment. PostgreSQL fixture is plan-only until separate owner approval. AUDIT-008/009 remain NO-GO for SaaS customer-data admission.
+
+See [owner decision and agent prompts](OWNER_DECISION_CORE_DESIGN_NEXT_ACTIONS_20261227.md).
