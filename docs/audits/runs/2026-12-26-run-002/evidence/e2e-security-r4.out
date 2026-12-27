@@ -1,0 +1,10 @@
+command: AIWS_TAC_KEYRING_PATH=/tmp/tac-keyring.json AIWS_TAC_ENV=dev ... AIWS_DATA_DIR=/tmp/e2e-security-r4 PORT=3xxx node e2e/security-r4.check.mjs
+exit_code: 0
+ok_count: 22
+fail_count: 0
+--- failures ---
+--- last lines ---
+  ok   сессия без Workspace не читает Tenant event center: 403
+  ok   алерт о распределённом переборе сохранён в хранилище
+
+undefined: все проверки пройдены (22)

@@ -1,0 +1,10 @@
+command: AIWS_TAC_KEYRING_PATH=/tmp/tac-keyring.json AIWS_TAC_ENV=dev ... AIWS_DATA_DIR=/tmp/e2e-tasks PORT=3xxx node e2e/tasks.check.mjs
+exit_code: 0
+ok_count: 25
+fail_count: 0
+--- failures ---
+--- last lines ---
+  ok   нет внешних запросов
+  ok   консоль: нет ошибок и предупреждений (hydration, React)
+
+Задачи: все проверки пройдены (25)

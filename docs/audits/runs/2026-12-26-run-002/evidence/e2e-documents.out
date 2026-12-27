@@ -1,0 +1,10 @@
+command: AIWS_TAC_KEYRING_PATH=/tmp/tac-keyring.json AIWS_TAC_ENV=dev ... AIWS_DATA_DIR=/tmp/e2e-documents PORT=3xxx node e2e/documents.check.mjs
+exit_code: 1
+ok_count: 19
+fail_count: 0
+--- failures ---
+--- last lines ---
+    at main (/home/z/my-project/Var3-Qwen/web/e2e/documents.check.mjs:100:16) {
+  log: [],
+  name: 'TimeoutError'
+}

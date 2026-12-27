@@ -1,0 +1,10 @@
+command: AIWS_TAC_KEYRING_PATH=/tmp/tac-keyring.json AIWS_TAC_ENV=dev ... AIWS_DATA_DIR=/tmp/e2e-security-r4b PORT=3xxx node e2e/security-r4b.check.mjs
+exit_code: 0
+ok_count: 9
+fail_count: 0
+--- failures ---
+--- last lines ---
+  ok   429 «Слишком много запросов» с Retry-After
+  ok   ответ claim не кэшируется: Cache-Control: no-store
+
+R4B: токены оплаты, заголовки /pay, rate limit: все проверки пройдены (9)

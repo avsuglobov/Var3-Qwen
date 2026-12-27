@@ -1,0 +1,10 @@
+command: AIWS_TAC_KEYRING_PATH=/tmp/tac-keyring.json AIWS_TAC_ENV=dev ... AIWS_DATA_DIR=/tmp/e2e-over PORT=3xxx node e2e/overview.check.mjs
+exit_code: 1
+ok_count: 3
+fail_count: 0
+--- failures ---
+--- last lines ---
+    at main (/home/z/my-project/Var3-Qwen/web/e2e/overview.check.mjs:44:96) {
+  log: [ `  - waiting for locator('[data-kpi="Лиды за период"]')` ],
+  name: 'TimeoutError'
+}

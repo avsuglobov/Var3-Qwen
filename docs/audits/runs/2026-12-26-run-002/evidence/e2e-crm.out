@@ -1,0 +1,10 @@
+command: AIWS_TAC_KEYRING_PATH=/tmp/tac-keyring.json AIWS_TAC_ENV=dev ... AIWS_DATA_DIR=/tmp/e2e-crm PORT=3xxx node e2e/crm.check.mjs
+exit_code: 0
+ok_count: 36
+fail_count: 0
+--- failures ---
+--- last lines ---
+  ok   нет внешних запросов
+  ok   консоль: нет ошибок и предупреждений (hydration, React)
+
+CRM: все проверки пройдены (36)

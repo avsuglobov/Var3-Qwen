@@ -1,0 +1,14 @@
+command: AIWS_TAC_KEYRING_PATH=/tmp/tac-keyring.json AIWS_TAC_ENV=dev ... AIWS_DATA_DIR=/tmp/e2e-system PORT=3xxx node e2e/system.check.mjs
+exit_code: 1
+ok_count: 55
+fail_count: 1
+--- failures ---
+  FAIL диалог ключей: внутренние отступы 20px (контент не прилипает к рамке) — 0px
+  ok   ключи сохранены: подтверждение в диалоге
+  ok   GET ключей: несекретное поле отдаётся целиком
+  ok   п.1 этапа 13: сохранение ключей подключает REST API — «Отключить» на карточке, автосинхронизация включена и доступна, кнопки прогона появились
+--- last lines ---
+    at main (/home/z/my-project/Var3-Qwen/web/e2e/system.check.mjs:262:267) {
+  log: [ "  - waiting for locator('[data-testid=settings-field-email]')" ],
+  name: 'TimeoutError'
+}
