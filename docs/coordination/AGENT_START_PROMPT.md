@@ -9,3 +9,19 @@
 > Проверь live Coordination HEAD, live main HEAD, task branch/PR SHA и точные CI runs. Зафиксируй эти SHA и применимые решения/blockers до первого действия. Если Coordination недоступна, approval отсутствует или задача конфликтует с blocker — STOP, статус BLOCKED. Не работай по памяти/старому prompt. Не делай merge/rebase/cherry-pick, не меняй main, не запускай shared/production migration, SaaS route admission, payments/providers или destructive fixtures без явного owner approval.
 >
 > CORE и UI — роли, не прежние постоянные branch names. Продуктовая база — main. Новую task branch создавать от проверенного main только при прямом разрешении. Coordination — обязательный источник межпоточных инструкций; общие реестры не переписывать самовольно.
+---
+
+## Обязательный блок фиксации результата — вставлять в каждый prompt
+
+После выполнения задачи агент **не считается завершившим работу**, пока не опубликовал handoff в актуальной ветке `Coordination`:
+
+- до старта прочитать актуальные планы, решения, blockers и связанные handoffs; записать Coordination/main/task SHA;
+- сверить scope с roadmap и реестрами, не дублировать уже сделанное;
+- в ходе работы вести точный журнал изменений и проверок;
+- по завершении создать уникальный отчёт в `docs/coordination/handoffs/inbox/` в Coordination;
+- зафиксировать изменённые файлы, commits/PR, тесты/workflow, результаты и evidence, незакрытые вопросы, риски, blockers и следующий шаг;
+- проверить, что handoff реально доступен в live Coordination, и передать его путь + commit SHA;
+- не редактировать общие реестры: их обновляет координатор;
+- если запись в Coordination невозможна — сообщить BLOCKED, не объявлять задачу завершённой и передать отчёт координатору.
+
+**Это правило обязательно для всех агентов CORE и DESIGN, всех чатов и всех типов задач.** Не создавать дубликаты roadmap/реестров. Подробный порядок — в `AGENT_MANDATORY_GATE.md`.
