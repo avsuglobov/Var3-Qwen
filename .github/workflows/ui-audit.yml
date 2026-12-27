@@ -6,6 +6,13 @@
 name: UI-аудит
 
 on:
+  # Browser acceptance runs directly on the dedicated UI-002 work branch.
+  push:
+    branches: [design/UI-002-skip-link-focus]
+    paths:
+      - "web/e2e/shell.check.mjs"
+      - "web/styles/globals.css"
+      - ".github/workflows/ui-audit.yml"
   pull_request:
     branches: [main]
     paths:
@@ -102,6 +109,11 @@ jobs:
         if: env.AUDIT_MODE == 'p1'
         working-directory: web
         run: npm run build
+
+      - name: UI-002 browser keyboard acceptance (Tab / Enter / Shift+Tab)
+        if: github.event_name == 'push'
+        working-directory: web
+        run: npm run e2e:shell
 
       - name: Быстрый прогон — фаза p1 + пост-обработка
         if: env.AUDIT_MODE == 'p1'
