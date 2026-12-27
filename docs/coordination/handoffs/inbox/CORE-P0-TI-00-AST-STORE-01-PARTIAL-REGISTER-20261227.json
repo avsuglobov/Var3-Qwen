@@ -1,0 +1,2731 @@
+{
+  "schema": "aiws.ast-store-01.partial-inventory.v1",
+  "repository": "avsuglobov/Var3-Qwen",
+  "source_ref": "main",
+  "source_sha": "a31262264c97db5b0fa04ea3b80563a5a239b660",
+  "coordination_sha": "156024d19faf68b3252f9f1d446f4f22ce5d465c",
+  "generated_at": "2026-12-27",
+  "status": "PARTIAL_BLOCKED_NOT_AST_EXECUTED",
+  "method": {
+    "repository_tree": "GitHub recursive Git tree API at exact commit",
+    "source_search": "GitHub code search for Store/context/worker identifiers",
+    "manual_review": [
+      "web/lib/server/store.ts",
+      "web/lib/server/workspaces/context.ts",
+      "web/lib/server/auth.ts",
+      "web/lib/server/api-keys.ts",
+      "web/lib/server/tenant-context.ts",
+      "web/lib/server/tenant-context-store.ts",
+      "web/lib/server/workspaces/index.ts",
+      "web/lib/server/workflows/scheduler.ts",
+      "web/app/api/book/[slug]/route.ts"
+    ],
+    "ast_execution": false,
+    "reason": "The available GitHub connector can retrieve source/tree/search results but cannot execute a TypeScript compiler API scanner. A detached local clone was attempted but the execution environment could not resolve github.com. No repository files were written or modified."
+  },
+  "coverage": {
+    "repository_tree_entries": 2096,
+    "web_tree_entries": 1004,
+    "web_js_ts_source_files": 660,
+    "api_route_files": 127,
+    "server_lib_source_files": 113,
+    "worker_timer_candidates": 11,
+    "unique_search_candidate_files": 153,
+    "unique_search_candidate_api_routes": 55,
+    "unique_search_candidate_server_modules": 47,
+    "exhaustive_ast_call_graph": false
+  },
+  "search_terms": {
+    "getServerStore": [
+      "web/lib/server/store.ts",
+      "web/lib/server/prefs.ts",
+      "web/lib/server/routes.ts",
+      "web/lib/server/billing.ts",
+      "web/app/api/debug/route.ts",
+      "web/app/api/search/route.ts",
+      "web/app/api/v1/leads/route.ts",
+      "web/app/api/ai/teach/route.ts",
+      "web/app/api/crm/sync/route.ts",
+      "web/app/api/v1/tasks/route.ts",
+      "web/app/api/data/demo/route.ts",
+      "web/lib/server/ai/knowledge.ts",
+      "web/app/api/data/reset/route.ts",
+      "web/app/api/book/[slug]/route.ts",
+      "web/app/api/csat/resend/route.ts",
+      "web/app/api/analytics/ai/route.ts",
+      "web/app/api/calendar/ics/route.ts",
+      "web/app/api/mail/[id]/ai/route.ts",
+      "web/app/api/routing/rules/route.ts",
+      "web/app/api/ai/doc-summary/route.ts",
+      "web/app/api/analytics/csat/route.ts",
+      "web/app/api/billing/claim/route.ts",
+      "web/app/api/events/route.ts",
+      "web/app/api/mail/[id]/reply/route.ts",
+      "web/app/api/company-profile/route.ts",
+      "web/lib/server/workflows/scheduler.ts",
+      "web/app/api/reference/[name]/route.ts",
+      "web/app/api/billing/invoices/route.ts",
+      "web/app/api/telegram/[id]/ai/route.ts",
+      "web/app/api/v1/notifications/route.ts",
+      "web/lib/server/outbound.ts",
+      "web/lib/server/workflows/index.ts",
+      "web/app/api/workspaces/switch/route.ts",
+      "web/lib/server/tenant-registration.ts",
+      "web/lib/server/tenant-activation.ts",
+      "web/app/api/telegram/[id]/reply/route.ts",
+      "web/app/api/widget/[token]/rate/route.ts",
+      "web/app/api/export/[collection]/route.ts",
+      "web/lib/server/calendar/reminders.ts",
+      "web/app/api/onboarding/knowledge/route.ts",
+      "web/app/api/billing/invoices/[id]/route.ts",
+      "web/lib/server/tenant-first-workspace.ts",
+      "web/lib/server/calendar/sync.ts",
+      "web/app/api/tenants/first-workspace/route.ts",
+      "web/app/api/conversations/[id]/notes/route.ts",
+      "web/lib/server/reports/report.ts",
+      "web/app/api/hook/[id]/route.ts",
+      "web/lib/server/events/due-checker.ts",
+      "web/app/api/platform/support/incidents/route.ts",
+      "web/app/api/widget/[token]/messages/route.ts",
+      "web/app/api/collections/[collection]/batch/route.ts",
+      "web/lib/server/saas/ai-provider-usage-runtime.ts",
+      "web/lib/server/workspaces/index.ts",
+      "web/lib/server/widget.ts",
+      "web/lib/server/backups.ts",
+      "web/app/api/collections/[collection]/[id]/complete/route.ts",
+      "web/lib/server/booking.ts",
+      "web/lib/server/csat.ts",
+      "web/lib/server/crm-triggers.ts",
+      "web/lib/server/ai/reply.ts",
+      "web/lib/server/notify/digest.ts",
+      "web/lib/server/mail/ingest.ts",
+      "web/app/api/platform/support/incidents/[incidentId]/route.ts",
+      "web/lib/server/events/bus.ts",
+      "web/lib/server/billing/usage.ts",
+      "web/lib/server/integrations.ts",
+      "web/lib/server/vk/handle.ts",
+      "web/lib/server/avito/handle.ts",
+      "web/lib/server/tenant-context-store.ts",
+      "web/lib/server/messenger.ts",
+      "web/lib/server/telegram/handle.ts",
+      "web/app/api/pay/[token]/start/route.ts",
+      "web/app/api/hook/payments/[workspaceId]/route.ts",
+      "web/lib/server/tenant-control-plane.ts",
+      "web/lib/server/saas/ai-credit-runtime.ts",
+      "web/lib/server/saas/commercial-runtime.ts",
+      "web/app/api/messenger/conversations/[id]/reply/route.ts",
+      "web/app/api/saas/product-blocks/[block]/route.ts",
+      "web/tests/tenant-registration.test.ts",
+      "web/tests/tenant-first-workspace.test.ts",
+      "web/tests/tenant-activation.test.ts",
+      "web/tests/saas-ai-provider-usage-runtime.test.ts",
+      "web/tests/tenant-control-plane.test.ts",
+      "web/tests/saas-product-blocks-support-route.test.ts",
+      "web/tests/tenant-first-workspace-route.test.ts",
+      "web/tests/saas-product-blocks-ai-route.test.ts",
+      "web/tests/platform-support-incidents-api.test.ts",
+      "web/tests/tenant-lifecycle-projection.test.ts",
+      "web/tests/saas-product-blocks-onboarding-route.test.ts",
+      "web/tests/saas-ai-credit-runtime.test.ts",
+      "web/tests/ai-assistant-execution-security.test.ts",
+      "web/tests/saas-product-blocks-commercial-route.test.ts"
+    ],
+    "currentWorkspaceId": [
+      "web/lib/server/workspaces/context.ts",
+      "web/app/api/vk/config/route.ts",
+      "web/app/api/backups/workspace/route.ts",
+      "web/lib/server/store.ts",
+      "web/app/api/avito/config/route.ts",
+      "web/app/api/widget/config/route.ts",
+      "web/app/api/billing/payments/route.ts",
+      "web/app/api/messenger/config/route.ts",
+      "web/lib/stt/index.ts",
+      "web/lib/server/billing/usage.ts",
+      "web/lib/crm/index.ts",
+      "web/lib/server/audit-log.ts",
+      "web/lib/server/secrets.ts",
+      "web/lib/server/ai/gateway.ts",
+      "web/lib/server/storage/postgres.ts",
+      "web/lib/server/workspaces/index.ts",
+      "web/app/api/avito/test/route.ts",
+      "web/tests/avito-webhook-auth.test.ts"
+    ],
+    "runWithWorkspace": [
+      "web/lib/server/workspaces/context.ts",
+      "web/app/widget/[token]/page.tsx",
+      "web/app/api/book/[slug]/route.ts",
+      "web/app/api/rate/[token]/route.ts",
+      "web/app/api/billing/claim/route.ts",
+      "web/app/api/pay/[token]/start/route.ts",
+      "web/app/api/widget/[token]/rate/route.ts",
+      "web/app/api/widget/[token]/config/route.ts",
+      "web/lib/server/billing.ts",
+      "web/app/api/webhooks/vk/[workspaceId]/route.ts",
+      "web/app/api/hook/[id]/route.ts",
+      "web/lib/server/store.ts",
+      "web/lib/server/backups.ts",
+      "web/app/api/widget/[token]/messages/route.ts",
+      "web/app/pay/[id]/page.tsx",
+      "web/app/api/hook/telegram/[workspaceId]/[botId]/route.ts",
+      "web/app/api/hook/messenger/[workspaceId]/[channelId]/route.ts",
+      "web/app/api/webhooks/avito/[workspaceId]/[token]/route.ts",
+      "web/lib/server/ai/reply.ts",
+      "web/app/api/hook/payments/[workspaceId]/route.ts",
+      "web/lib/server/workspaces/index.ts",
+      "web/app/api/saas/product-blocks/[block]/route.ts",
+      "web/tests/booking.test.ts",
+      "web/tests/workspace-context.test.ts",
+      "web/tests/avito-webhook-auth.test.ts",
+      "web/tests/postgres-reliability.test.ts",
+      "web/tests/postgres-blob-gc.test.ts",
+      "web/tests/vk-channel.test.ts",
+      "web/tests/messenger-adapter.test.ts",
+      "web/tests/ai-production.test.ts",
+      "web/tests/csat.test.ts",
+      "web/tests/saas-ai-provider-usage-runtime.test.ts",
+      "web/tests/avito-channel.test.ts",
+      "web/tests/secrets-crypto.test.ts",
+      "web/tests/stt.test.ts",
+      "web/tests/telegram-production.test.ts",
+      "web/tests/audit-log.test.ts",
+      "web/tests/web-widget.test.ts",
+      "web/tests/ai-assistant-execution-security.test.ts",
+      "web/tests/crm-gateway.test.ts",
+      "web/tests/agent-knowledge.test.ts",
+      "web/tests/profile-and-billing.test.ts",
+      "web/tests/saas-product-blocks-support-route.test.ts",
+      "web/tests/saas-product-blocks-ai-route.test.ts",
+      "web/tests/postgres-tenancy.test.ts",
+      "web/tests/saas-product-blocks-onboarding-route.test.ts",
+      "web/tests/saas-product-blocks-commercial-route.test.ts"
+    ],
+    "runWithoutWorkspace": [
+      "web/lib/server/workspaces/context.ts",
+      "web/app/api/workspaces/switch/route.ts",
+      "web/app/api/tenants/first-workspace/route.ts",
+      "web/lib/server/backups.ts",
+      "web/lib/server/workspaces/index.ts",
+      "web/tests/tenant-first-workspace-route.test.ts",
+      "web/tests/helpers/public-route-tenant-fixture.ts",
+      "web/tests/web-widget.test.ts",
+      "web/tests/csat.test.ts"
+    ],
+    "enterWorkspaceContext": [
+      "web/lib/server/workspaces/context.ts",
+      "web/lib/server/api-keys.ts",
+      "web/lib/server/auth.ts",
+      "web/tests/pay-token.test.ts",
+      "web/tests/hooks.test.ts",
+      "web/tests/api-v1.test.ts",
+      "web/tests/billing.test.ts",
+      "web/tests/csat.test.ts",
+      "web/tests/booking.test.ts",
+      "web/tests/web-widget.test.ts",
+      "web/tests/notes-digest.test.ts",
+      "web/tests/agent-routing.test.ts",
+      "web/tests/vk-channel.test.ts",
+      "web/tests/avito-channel.test.ts",
+      "web/tests/multimodal-attachments.test.ts",
+      "web/tests/profile-and-billing.test.ts"
+    ],
+    "withV1": [
+      "web/lib/server/api-keys.ts",
+      "web/app/api/v1/leads/route.ts",
+      "web/app/api/v1/tasks/route.ts",
+      "web/app/api/v1/notifications/route.ts",
+      "web/tests/tenant-route-guard-inventory.test.ts"
+    ],
+    "setInterval": [
+      "web/lib/server/mail/poller.ts",
+      "web/lib/server/calendar/poller.ts",
+      "web/lib/server/telegram/poller.ts",
+      "web/lib/server/outbound.ts",
+      "web/lib/server/auto-sync.ts",
+      "web/lib/server/workflows/scheduler.ts",
+      "web/lib/server/calendar/reminders.ts",
+      "web/lib/server/reports/report.ts",
+      "web/lib/server/backups.ts",
+      "web/lib/server/events/due-checker.ts",
+      "web/lib/server/notify/digest.ts",
+      "web/components/widget/widget-chat.tsx",
+      "web/components/analytics/analytics-view.tsx",
+      "web/components/system/mail-settings-tab.tsx",
+      "web/components/system/telegram-settings-tab.tsx",
+      "web/components/system/workflows-settings-tab.tsx"
+    ]
+  },
+  "candidate_consumers": [
+    {
+      "path": "web/app/api/ai/doc-summary/route.ts",
+      "kind": "api-route",
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/app/api/ai/teach/route.ts",
+      "kind": "api-route",
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/app/api/analytics/ai/route.ts",
+      "kind": "api-route",
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/app/api/analytics/csat/route.ts",
+      "kind": "api-route",
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/app/api/avito/config/route.ts",
+      "kind": "api-route",
+      "evidence_terms": [
+        "currentWorkspaceId"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/app/api/avito/test/route.ts",
+      "kind": "api-route",
+      "evidence_terms": [
+        "currentWorkspaceId"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/app/api/backups/workspace/route.ts",
+      "kind": "api-route",
+      "evidence_terms": [
+        "currentWorkspaceId"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/app/api/billing/claim/route.ts",
+      "kind": "api-route",
+      "evidence_terms": [
+        "getServerStore",
+        "runWithWorkspace"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/app/api/billing/invoices/[id]/route.ts",
+      "kind": "api-route",
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/app/api/billing/invoices/route.ts",
+      "kind": "api-route",
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/app/api/billing/payments/route.ts",
+      "kind": "api-route",
+      "evidence_terms": [
+        "currentWorkspaceId"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/app/api/book/[slug]/route.ts",
+      "kind": "api-route",
+      "evidence_terms": [
+        "getServerStore",
+        "runWithWorkspace"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "manually reviewed source"
+    },
+    {
+      "path": "web/app/api/calendar/ics/route.ts",
+      "kind": "api-route",
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/app/api/collections/[collection]/[id]/complete/route.ts",
+      "kind": "api-route",
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/app/api/collections/[collection]/batch/route.ts",
+      "kind": "api-route",
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/app/api/company-profile/route.ts",
+      "kind": "api-route",
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/app/api/conversations/[id]/notes/route.ts",
+      "kind": "api-route",
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/app/api/crm/sync/route.ts",
+      "kind": "api-route",
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/app/api/csat/resend/route.ts",
+      "kind": "api-route",
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/app/api/data/demo/route.ts",
+      "kind": "api-route",
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/app/api/data/reset/route.ts",
+      "kind": "api-route",
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/app/api/debug/route.ts",
+      "kind": "api-route",
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/app/api/events/route.ts",
+      "kind": "api-route",
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/app/api/export/[collection]/route.ts",
+      "kind": "api-route",
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/app/api/hook/[id]/route.ts",
+      "kind": "api-route",
+      "evidence_terms": [
+        "getServerStore",
+        "runWithWorkspace"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/app/api/hook/messenger/[workspaceId]/[channelId]/route.ts",
+      "kind": "api-route",
+      "evidence_terms": [
+        "runWithWorkspace"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/app/api/hook/payments/[workspaceId]/route.ts",
+      "kind": "api-route",
+      "evidence_terms": [
+        "getServerStore",
+        "runWithWorkspace"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/app/api/hook/telegram/[workspaceId]/[botId]/route.ts",
+      "kind": "api-route",
+      "evidence_terms": [
+        "runWithWorkspace"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/app/api/mail/[id]/ai/route.ts",
+      "kind": "api-route",
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/app/api/mail/[id]/reply/route.ts",
+      "kind": "api-route",
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/app/api/messenger/config/route.ts",
+      "kind": "api-route",
+      "evidence_terms": [
+        "currentWorkspaceId"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/app/api/messenger/conversations/[id]/reply/route.ts",
+      "kind": "api-route",
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/app/api/onboarding/knowledge/route.ts",
+      "kind": "api-route",
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/app/api/pay/[token]/start/route.ts",
+      "kind": "api-route",
+      "evidence_terms": [
+        "getServerStore",
+        "runWithWorkspace"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/app/api/platform/support/incidents/[incidentId]/route.ts",
+      "kind": "api-route",
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/app/api/platform/support/incidents/route.ts",
+      "kind": "api-route",
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/app/api/rate/[token]/route.ts",
+      "kind": "api-route",
+      "evidence_terms": [
+        "runWithWorkspace"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/app/api/reference/[name]/route.ts",
+      "kind": "api-route",
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/app/api/routing/rules/route.ts",
+      "kind": "api-route",
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/app/api/saas/product-blocks/[block]/route.ts",
+      "kind": "api-route",
+      "evidence_terms": [
+        "getServerStore",
+        "runWithWorkspace"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/app/api/search/route.ts",
+      "kind": "api-route",
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/app/api/telegram/[id]/ai/route.ts",
+      "kind": "api-route",
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/app/api/telegram/[id]/reply/route.ts",
+      "kind": "api-route",
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/app/api/tenants/first-workspace/route.ts",
+      "kind": "api-route",
+      "evidence_terms": [
+        "getServerStore",
+        "runWithoutWorkspace"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/app/api/v1/leads/route.ts",
+      "kind": "api-route",
+      "evidence_terms": [
+        "getServerStore",
+        "withV1"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/app/api/v1/notifications/route.ts",
+      "kind": "api-route",
+      "evidence_terms": [
+        "getServerStore",
+        "withV1"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/app/api/v1/tasks/route.ts",
+      "kind": "api-route",
+      "evidence_terms": [
+        "getServerStore",
+        "withV1"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/app/api/vk/config/route.ts",
+      "kind": "api-route",
+      "evidence_terms": [
+        "currentWorkspaceId"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/app/api/webhooks/avito/[workspaceId]/[token]/route.ts",
+      "kind": "api-route",
+      "evidence_terms": [
+        "runWithWorkspace"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/app/api/webhooks/vk/[workspaceId]/route.ts",
+      "kind": "api-route",
+      "evidence_terms": [
+        "runWithWorkspace"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/app/api/widget/[token]/config/route.ts",
+      "kind": "api-route",
+      "evidence_terms": [
+        "runWithWorkspace"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/app/api/widget/[token]/messages/route.ts",
+      "kind": "api-route",
+      "evidence_terms": [
+        "getServerStore",
+        "runWithWorkspace"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/app/api/widget/[token]/rate/route.ts",
+      "kind": "api-route",
+      "evidence_terms": [
+        "getServerStore",
+        "runWithWorkspace"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/app/api/widget/config/route.ts",
+      "kind": "api-route",
+      "evidence_terms": [
+        "currentWorkspaceId"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/app/api/workspaces/switch/route.ts",
+      "kind": "api-route",
+      "evidence_terms": [
+        "getServerStore",
+        "runWithoutWorkspace"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/app/pay/[id]/page.tsx",
+      "kind": "other",
+      "evidence_terms": [
+        "runWithWorkspace"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/app/widget/[token]/page.tsx",
+      "kind": "other",
+      "evidence_terms": [
+        "runWithWorkspace"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/components/analytics/analytics-view.tsx",
+      "kind": "other",
+      "evidence_terms": [
+        "setInterval"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/components/system/mail-settings-tab.tsx",
+      "kind": "other",
+      "evidence_terms": [
+        "setInterval"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/components/system/telegram-settings-tab.tsx",
+      "kind": "other",
+      "evidence_terms": [
+        "setInterval"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/components/system/workflows-settings-tab.tsx",
+      "kind": "other",
+      "evidence_terms": [
+        "setInterval"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/components/widget/widget-chat.tsx",
+      "kind": "other",
+      "evidence_terms": [
+        "setInterval"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/lib/crm/index.ts",
+      "kind": "shared-server-candidate",
+      "evidence_terms": [
+        "currentWorkspaceId"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/lib/server/ai/gateway.ts",
+      "kind": "server-module",
+      "evidence_terms": [
+        "currentWorkspaceId"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/lib/server/ai/knowledge.ts",
+      "kind": "server-module",
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/lib/server/ai/reply.ts",
+      "kind": "server-module",
+      "evidence_terms": [
+        "getServerStore",
+        "runWithWorkspace"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/lib/server/api-keys.ts",
+      "kind": "server-module",
+      "evidence_terms": [
+        "enterWorkspaceContext",
+        "withV1"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "manually reviewed source"
+    },
+    {
+      "path": "web/lib/server/audit-log.ts",
+      "kind": "server-module",
+      "evidence_terms": [
+        "currentWorkspaceId"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/lib/server/auth.ts",
+      "kind": "server-module",
+      "evidence_terms": [
+        "enterWorkspaceContext"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "manually reviewed source"
+    },
+    {
+      "path": "web/lib/server/auto-sync.ts",
+      "kind": "server-module",
+      "evidence_terms": [
+        "setInterval"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/lib/server/avito/handle.ts",
+      "kind": "server-module",
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/lib/server/backups.ts",
+      "kind": "server-module",
+      "evidence_terms": [
+        "getServerStore",
+        "runWithWorkspace",
+        "runWithoutWorkspace",
+        "setInterval"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/lib/server/billing.ts",
+      "kind": "server-module",
+      "evidence_terms": [
+        "getServerStore",
+        "runWithWorkspace"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/lib/server/billing/usage.ts",
+      "kind": "server-module",
+      "evidence_terms": [
+        "getServerStore",
+        "currentWorkspaceId"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/lib/server/booking.ts",
+      "kind": "server-module",
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/lib/server/calendar/poller.ts",
+      "kind": "server-module",
+      "evidence_terms": [
+        "setInterval"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/lib/server/calendar/reminders.ts",
+      "kind": "server-module",
+      "evidence_terms": [
+        "getServerStore",
+        "setInterval"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/lib/server/calendar/sync.ts",
+      "kind": "server-module",
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/lib/server/crm-triggers.ts",
+      "kind": "server-module",
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/lib/server/csat.ts",
+      "kind": "server-module",
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/lib/server/events/bus.ts",
+      "kind": "server-module",
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/lib/server/events/due-checker.ts",
+      "kind": "server-module",
+      "evidence_terms": [
+        "getServerStore",
+        "setInterval"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/lib/server/integrations.ts",
+      "kind": "server-module",
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/lib/server/mail/ingest.ts",
+      "kind": "server-module",
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/lib/server/mail/poller.ts",
+      "kind": "server-module",
+      "evidence_terms": [
+        "setInterval"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/lib/server/messenger.ts",
+      "kind": "server-module",
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/lib/server/notify/digest.ts",
+      "kind": "server-module",
+      "evidence_terms": [
+        "getServerStore",
+        "setInterval"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/lib/server/outbound.ts",
+      "kind": "server-module",
+      "evidence_terms": [
+        "getServerStore",
+        "setInterval"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/lib/server/prefs.ts",
+      "kind": "server-module",
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/lib/server/reports/report.ts",
+      "kind": "server-module",
+      "evidence_terms": [
+        "getServerStore",
+        "setInterval"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/lib/server/routes.ts",
+      "kind": "server-module",
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/lib/server/saas/ai-credit-runtime.ts",
+      "kind": "server-module",
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/lib/server/saas/ai-provider-usage-runtime.ts",
+      "kind": "server-module",
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/lib/server/saas/commercial-runtime.ts",
+      "kind": "server-module",
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/lib/server/secrets.ts",
+      "kind": "server-module",
+      "evidence_terms": [
+        "currentWorkspaceId"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/lib/server/storage/postgres.ts",
+      "kind": "server-module",
+      "evidence_terms": [
+        "currentWorkspaceId"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/lib/server/store.ts",
+      "kind": "server-module",
+      "evidence_terms": [
+        "getServerStore",
+        "currentWorkspaceId",
+        "runWithWorkspace"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "manually reviewed source"
+    },
+    {
+      "path": "web/lib/server/telegram/handle.ts",
+      "kind": "server-module",
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/lib/server/telegram/poller.ts",
+      "kind": "server-module",
+      "evidence_terms": [
+        "setInterval"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/lib/server/tenant-activation.ts",
+      "kind": "server-module",
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/lib/server/tenant-context-store.ts",
+      "kind": "server-module",
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "manually reviewed source"
+    },
+    {
+      "path": "web/lib/server/tenant-control-plane.ts",
+      "kind": "server-module",
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/lib/server/tenant-first-workspace.ts",
+      "kind": "server-module",
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/lib/server/tenant-registration.ts",
+      "kind": "server-module",
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/lib/server/vk/handle.ts",
+      "kind": "server-module",
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/lib/server/widget.ts",
+      "kind": "server-module",
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/lib/server/workflows/index.ts",
+      "kind": "server-module",
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/lib/server/workflows/scheduler.ts",
+      "kind": "server-module",
+      "evidence_terms": [
+        "getServerStore",
+        "setInterval"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "manually reviewed source"
+    },
+    {
+      "path": "web/lib/server/workspaces/context.ts",
+      "kind": "server-module",
+      "evidence_terms": [
+        "currentWorkspaceId",
+        "runWithWorkspace",
+        "runWithoutWorkspace",
+        "enterWorkspaceContext"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "manually reviewed source"
+    },
+    {
+      "path": "web/lib/server/workspaces/index.ts",
+      "kind": "server-module",
+      "evidence_terms": [
+        "getServerStore",
+        "currentWorkspaceId",
+        "runWithWorkspace",
+        "runWithoutWorkspace"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "manually reviewed source"
+    },
+    {
+      "path": "web/lib/stt/index.ts",
+      "kind": "shared-server-candidate",
+      "evidence_terms": [
+        "currentWorkspaceId"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/tests/agent-knowledge.test.ts",
+      "kind": "other",
+      "evidence_terms": [
+        "runWithWorkspace"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/tests/agent-routing.test.ts",
+      "kind": "other",
+      "evidence_terms": [
+        "enterWorkspaceContext"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/tests/ai-assistant-execution-security.test.ts",
+      "kind": "other",
+      "evidence_terms": [
+        "getServerStore",
+        "runWithWorkspace"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/tests/ai-production.test.ts",
+      "kind": "other",
+      "evidence_terms": [
+        "runWithWorkspace"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/tests/api-v1.test.ts",
+      "kind": "other",
+      "evidence_terms": [
+        "enterWorkspaceContext"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/tests/audit-log.test.ts",
+      "kind": "other",
+      "evidence_terms": [
+        "runWithWorkspace"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/tests/avito-channel.test.ts",
+      "kind": "other",
+      "evidence_terms": [
+        "runWithWorkspace",
+        "enterWorkspaceContext"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/tests/avito-webhook-auth.test.ts",
+      "kind": "other",
+      "evidence_terms": [
+        "currentWorkspaceId",
+        "runWithWorkspace"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/tests/billing.test.ts",
+      "kind": "other",
+      "evidence_terms": [
+        "enterWorkspaceContext"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/tests/booking.test.ts",
+      "kind": "other",
+      "evidence_terms": [
+        "runWithWorkspace",
+        "enterWorkspaceContext"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/tests/crm-gateway.test.ts",
+      "kind": "other",
+      "evidence_terms": [
+        "runWithWorkspace"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/tests/csat.test.ts",
+      "kind": "other",
+      "evidence_terms": [
+        "runWithWorkspace",
+        "runWithoutWorkspace",
+        "enterWorkspaceContext"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/tests/helpers/public-route-tenant-fixture.ts",
+      "kind": "other",
+      "evidence_terms": [
+        "runWithoutWorkspace"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/tests/hooks.test.ts",
+      "kind": "other",
+      "evidence_terms": [
+        "enterWorkspaceContext"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/tests/messenger-adapter.test.ts",
+      "kind": "other",
+      "evidence_terms": [
+        "runWithWorkspace"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/tests/multimodal-attachments.test.ts",
+      "kind": "other",
+      "evidence_terms": [
+        "enterWorkspaceContext"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/tests/notes-digest.test.ts",
+      "kind": "other",
+      "evidence_terms": [
+        "enterWorkspaceContext"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/tests/pay-token.test.ts",
+      "kind": "other",
+      "evidence_terms": [
+        "enterWorkspaceContext"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/tests/platform-support-incidents-api.test.ts",
+      "kind": "other",
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/tests/postgres-blob-gc.test.ts",
+      "kind": "other",
+      "evidence_terms": [
+        "runWithWorkspace"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/tests/postgres-reliability.test.ts",
+      "kind": "other",
+      "evidence_terms": [
+        "runWithWorkspace"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/tests/postgres-tenancy.test.ts",
+      "kind": "other",
+      "evidence_terms": [
+        "runWithWorkspace"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/tests/profile-and-billing.test.ts",
+      "kind": "other",
+      "evidence_terms": [
+        "runWithWorkspace",
+        "enterWorkspaceContext"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/tests/saas-ai-credit-runtime.test.ts",
+      "kind": "other",
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/tests/saas-ai-provider-usage-runtime.test.ts",
+      "kind": "other",
+      "evidence_terms": [
+        "getServerStore",
+        "runWithWorkspace"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/tests/saas-product-blocks-ai-route.test.ts",
+      "kind": "other",
+      "evidence_terms": [
+        "getServerStore",
+        "runWithWorkspace"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/tests/saas-product-blocks-commercial-route.test.ts",
+      "kind": "other",
+      "evidence_terms": [
+        "getServerStore",
+        "runWithWorkspace"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/tests/saas-product-blocks-onboarding-route.test.ts",
+      "kind": "other",
+      "evidence_terms": [
+        "getServerStore",
+        "runWithWorkspace"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/tests/saas-product-blocks-support-route.test.ts",
+      "kind": "other",
+      "evidence_terms": [
+        "getServerStore",
+        "runWithWorkspace"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/tests/secrets-crypto.test.ts",
+      "kind": "other",
+      "evidence_terms": [
+        "runWithWorkspace"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/tests/stt.test.ts",
+      "kind": "other",
+      "evidence_terms": [
+        "runWithWorkspace"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/tests/telegram-production.test.ts",
+      "kind": "other",
+      "evidence_terms": [
+        "runWithWorkspace"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/tests/tenant-activation.test.ts",
+      "kind": "other",
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/tests/tenant-control-plane.test.ts",
+      "kind": "other",
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/tests/tenant-first-workspace-route.test.ts",
+      "kind": "other",
+      "evidence_terms": [
+        "getServerStore",
+        "runWithoutWorkspace"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/tests/tenant-first-workspace.test.ts",
+      "kind": "other",
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/tests/tenant-lifecycle-projection.test.ts",
+      "kind": "other",
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/tests/tenant-registration.test.ts",
+      "kind": "other",
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/tests/tenant-route-guard-inventory.test.ts",
+      "kind": "other",
+      "evidence_terms": [
+        "withV1"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/tests/vk-channel.test.ts",
+      "kind": "other",
+      "evidence_terms": [
+        "runWithWorkspace",
+        "enterWorkspaceContext"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/tests/web-widget.test.ts",
+      "kind": "other",
+      "evidence_terms": [
+        "runWithWorkspace",
+        "runWithoutWorkspace",
+        "enterWorkspaceContext"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    },
+    {
+      "path": "web/tests/workspace-context.test.ts",
+      "kind": "other",
+      "evidence_terms": [
+        "runWithWorkspace"
+      ],
+      "evidence_level": "GitHub code-search hit; NOT AST-verified",
+      "review_status": "candidate; full source/callers not exhaustively reviewed"
+    }
+  ],
+  "api_routes": [
+    {
+      "path": "web/app/api/ai/check/route.ts",
+      "search_hit": false,
+      "evidence_terms": [],
+      "status": "not-proven-to-consume-Store"
+    },
+    {
+      "path": "web/app/api/ai/config/route.ts",
+      "search_hit": false,
+      "evidence_terms": [],
+      "status": "not-proven-to-consume-Store"
+    },
+    {
+      "path": "web/app/api/ai/doc-summary/route.ts",
+      "search_hit": true,
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "status": "candidate-consumer-needs-AST-trace"
+    },
+    {
+      "path": "web/app/api/ai/reply/route.ts",
+      "search_hit": false,
+      "evidence_terms": [],
+      "status": "not-proven-to-consume-Store"
+    },
+    {
+      "path": "web/app/api/ai/status/route.ts",
+      "search_hit": false,
+      "evidence_terms": [],
+      "status": "not-proven-to-consume-Store"
+    },
+    {
+      "path": "web/app/api/ai/teach/route.ts",
+      "search_hit": true,
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "status": "candidate-consumer-needs-AST-trace"
+    },
+    {
+      "path": "web/app/api/ai/traces/route.ts",
+      "search_hit": false,
+      "evidence_terms": [],
+      "status": "not-proven-to-consume-Store"
+    },
+    {
+      "path": "web/app/api/ai/transcribe/route.ts",
+      "search_hit": false,
+      "evidence_terms": [],
+      "status": "not-proven-to-consume-Store"
+    },
+    {
+      "path": "web/app/api/analytics/ai/route.ts",
+      "search_hit": true,
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "status": "candidate-consumer-needs-AST-trace"
+    },
+    {
+      "path": "web/app/api/analytics/csat/route.ts",
+      "search_hit": true,
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "status": "candidate-consumer-needs-AST-trace"
+    },
+    {
+      "path": "web/app/api/api-keys/[id]/route.ts",
+      "search_hit": false,
+      "evidence_terms": [],
+      "status": "not-proven-to-consume-Store"
+    },
+    {
+      "path": "web/app/api/api-keys/audit/route.ts",
+      "search_hit": false,
+      "evidence_terms": [],
+      "status": "not-proven-to-consume-Store"
+    },
+    {
+      "path": "web/app/api/api-keys/route.ts",
+      "search_hit": false,
+      "evidence_terms": [],
+      "status": "not-proven-to-consume-Store"
+    },
+    {
+      "path": "web/app/api/audit-log/export/route.ts",
+      "search_hit": false,
+      "evidence_terms": [],
+      "status": "not-proven-to-consume-Store"
+    },
+    {
+      "path": "web/app/api/audit-log/route.ts",
+      "search_hit": false,
+      "evidence_terms": [],
+      "status": "not-proven-to-consume-Store"
+    },
+    {
+      "path": "web/app/api/auth/bootstrap/route.ts",
+      "search_hit": false,
+      "evidence_terms": [],
+      "status": "not-proven-to-consume-Store"
+    },
+    {
+      "path": "web/app/api/auth/login/route.ts",
+      "search_hit": false,
+      "evidence_terms": [],
+      "status": "not-proven-to-consume-Store"
+    },
+    {
+      "path": "web/app/api/auth/logout/route.ts",
+      "search_hit": false,
+      "evidence_terms": [],
+      "status": "not-proven-to-consume-Store"
+    },
+    {
+      "path": "web/app/api/auth/profile/route.ts",
+      "search_hit": false,
+      "evidence_terms": [],
+      "status": "not-proven-to-consume-Store"
+    },
+    {
+      "path": "web/app/api/auth/sessions/route.ts",
+      "search_hit": false,
+      "evidence_terms": [],
+      "status": "not-proven-to-consume-Store"
+    },
+    {
+      "path": "web/app/api/auth/status/route.ts",
+      "search_hit": false,
+      "evidence_terms": [],
+      "status": "not-proven-to-consume-Store"
+    },
+    {
+      "path": "web/app/api/auth/totp/route.ts",
+      "search_hit": false,
+      "evidence_terms": [],
+      "status": "not-proven-to-consume-Store"
+    },
+    {
+      "path": "web/app/api/auth/users/[id]/route.ts",
+      "search_hit": false,
+      "evidence_terms": [],
+      "status": "not-proven-to-consume-Store"
+    },
+    {
+      "path": "web/app/api/auth/users/route.ts",
+      "search_hit": false,
+      "evidence_terms": [],
+      "status": "not-proven-to-consume-Store"
+    },
+    {
+      "path": "web/app/api/avito/config/route.ts",
+      "search_hit": true,
+      "evidence_terms": [
+        "currentWorkspaceId"
+      ],
+      "status": "candidate-consumer-needs-AST-trace"
+    },
+    {
+      "path": "web/app/api/avito/test/route.ts",
+      "search_hit": true,
+      "evidence_terms": [
+        "currentWorkspaceId"
+      ],
+      "status": "candidate-consumer-needs-AST-trace"
+    },
+    {
+      "path": "web/app/api/backups/download/route.ts",
+      "search_hit": false,
+      "evidence_terms": [],
+      "status": "not-proven-to-consume-Store"
+    },
+    {
+      "path": "web/app/api/backups/restore/route.ts",
+      "search_hit": false,
+      "evidence_terms": [],
+      "status": "not-proven-to-consume-Store"
+    },
+    {
+      "path": "web/app/api/backups/route.ts",
+      "search_hit": false,
+      "evidence_terms": [],
+      "status": "not-proven-to-consume-Store"
+    },
+    {
+      "path": "web/app/api/backups/workspace/route.ts",
+      "search_hit": true,
+      "evidence_terms": [
+        "currentWorkspaceId"
+      ],
+      "status": "candidate-consumer-needs-AST-trace"
+    },
+    {
+      "path": "web/app/api/billing/claim/route.ts",
+      "search_hit": true,
+      "evidence_terms": [
+        "getServerStore",
+        "runWithWorkspace"
+      ],
+      "status": "candidate-consumer-needs-AST-trace"
+    },
+    {
+      "path": "web/app/api/billing/invoices/[id]/qr/route.ts",
+      "search_hit": false,
+      "evidence_terms": [],
+      "status": "not-proven-to-consume-Store"
+    },
+    {
+      "path": "web/app/api/billing/invoices/[id]/route.ts",
+      "search_hit": true,
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "status": "candidate-consumer-needs-AST-trace"
+    },
+    {
+      "path": "web/app/api/billing/invoices/route.ts",
+      "search_hit": true,
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "status": "candidate-consumer-needs-AST-trace"
+    },
+    {
+      "path": "web/app/api/billing/payments/route.ts",
+      "search_hit": true,
+      "evidence_terms": [
+        "currentWorkspaceId"
+      ],
+      "status": "candidate-consumer-needs-AST-trace"
+    },
+    {
+      "path": "web/app/api/billing/payments/test/route.ts",
+      "search_hit": false,
+      "evidence_terms": [],
+      "status": "not-proven-to-consume-Store"
+    },
+    {
+      "path": "web/app/api/billing/settings/route.ts",
+      "search_hit": false,
+      "evidence_terms": [],
+      "status": "not-proven-to-consume-Store"
+    },
+    {
+      "path": "web/app/api/billing/usage/route.ts",
+      "search_hit": false,
+      "evidence_terms": [],
+      "status": "not-proven-to-consume-Store"
+    },
+    {
+      "path": "web/app/api/book/[slug]/route.ts",
+      "search_hit": true,
+      "evidence_terms": [
+        "getServerStore",
+        "runWithWorkspace"
+      ],
+      "status": "candidate-consumer-needs-AST-trace"
+    },
+    {
+      "path": "web/app/api/book/execute/route.ts",
+      "search_hit": false,
+      "evidence_terms": [],
+      "status": "not-proven-to-consume-Store"
+    },
+    {
+      "path": "web/app/api/calendar/accounts/[id]/route.ts",
+      "search_hit": false,
+      "evidence_terms": [],
+      "status": "not-proven-to-consume-Store"
+    },
+    {
+      "path": "web/app/api/calendar/accounts/route.ts",
+      "search_hit": false,
+      "evidence_terms": [],
+      "status": "not-proven-to-consume-Store"
+    },
+    {
+      "path": "web/app/api/calendar/ics/route.ts",
+      "search_hit": true,
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "status": "candidate-consumer-needs-AST-trace"
+    },
+    {
+      "path": "web/app/api/calendar/sync/route.ts",
+      "search_hit": false,
+      "evidence_terms": [],
+      "status": "not-proven-to-consume-Store"
+    },
+    {
+      "path": "web/app/api/collections/[collection]/[id]/complete/route.ts",
+      "search_hit": true,
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "status": "candidate-consumer-needs-AST-trace"
+    },
+    {
+      "path": "web/app/api/collections/[collection]/[id]/route.ts",
+      "search_hit": false,
+      "evidence_terms": [],
+      "status": "not-proven-to-consume-Store"
+    },
+    {
+      "path": "web/app/api/collections/[collection]/batch/route.ts",
+      "search_hit": true,
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "status": "candidate-consumer-needs-AST-trace"
+    },
+    {
+      "path": "web/app/api/collections/[collection]/route.ts",
+      "search_hit": false,
+      "evidence_terms": [],
+      "status": "not-proven-to-consume-Store"
+    },
+    {
+      "path": "web/app/api/company-profile/route.ts",
+      "search_hit": true,
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "status": "candidate-consumer-needs-AST-trace"
+    },
+    {
+      "path": "web/app/api/conversations/[id]/notes/route.ts",
+      "search_hit": true,
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "status": "candidate-consumer-needs-AST-trace"
+    },
+    {
+      "path": "web/app/api/crm/config/route.ts",
+      "search_hit": false,
+      "evidence_terms": [],
+      "status": "not-proven-to-consume-Store"
+    },
+    {
+      "path": "web/app/api/crm/sync/route.ts",
+      "search_hit": true,
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "status": "candidate-consumer-needs-AST-trace"
+    },
+    {
+      "path": "web/app/api/crm/test/route.ts",
+      "search_hit": false,
+      "evidence_terms": [],
+      "status": "not-proven-to-consume-Store"
+    },
+    {
+      "path": "web/app/api/csat/resend/route.ts",
+      "search_hit": true,
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "status": "candidate-consumer-needs-AST-trace"
+    },
+    {
+      "path": "web/app/api/data/demo/route.ts",
+      "search_hit": true,
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "status": "candidate-consumer-needs-AST-trace"
+    },
+    {
+      "path": "web/app/api/data/export/route.ts",
+      "search_hit": false,
+      "evidence_terms": [],
+      "status": "not-proven-to-consume-Store"
+    },
+    {
+      "path": "web/app/api/data/import/route.ts",
+      "search_hit": false,
+      "evidence_terms": [],
+      "status": "not-proven-to-consume-Store"
+    },
+    {
+      "path": "web/app/api/data/reset/route.ts",
+      "search_hit": true,
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "status": "candidate-consumer-needs-AST-trace"
+    },
+    {
+      "path": "web/app/api/debug/route.ts",
+      "search_hit": true,
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "status": "candidate-consumer-needs-AST-trace"
+    },
+    {
+      "path": "web/app/api/events/route.ts",
+      "search_hit": true,
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "status": "candidate-consumer-needs-AST-trace"
+    },
+    {
+      "path": "web/app/api/export/[collection]/route.ts",
+      "search_hit": true,
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "status": "candidate-consumer-needs-AST-trace"
+    },
+    {
+      "path": "web/app/api/health/route.ts",
+      "search_hit": false,
+      "evidence_terms": [],
+      "status": "not-proven-to-consume-Store"
+    },
+    {
+      "path": "web/app/api/hook/[id]/route.ts",
+      "search_hit": true,
+      "evidence_terms": [
+        "getServerStore",
+        "runWithWorkspace"
+      ],
+      "status": "candidate-consumer-needs-AST-trace"
+    },
+    {
+      "path": "web/app/api/hook/messenger/[workspaceId]/[channelId]/route.ts",
+      "search_hit": true,
+      "evidence_terms": [
+        "runWithWorkspace"
+      ],
+      "status": "candidate-consumer-needs-AST-trace"
+    },
+    {
+      "path": "web/app/api/hook/payments/[workspaceId]/route.ts",
+      "search_hit": true,
+      "evidence_terms": [
+        "getServerStore",
+        "runWithWorkspace"
+      ],
+      "status": "candidate-consumer-needs-AST-trace"
+    },
+    {
+      "path": "web/app/api/hook/telegram/[workspaceId]/[botId]/route.ts",
+      "search_hit": true,
+      "evidence_terms": [
+        "runWithWorkspace"
+      ],
+      "status": "candidate-consumer-needs-AST-trace"
+    },
+    {
+      "path": "web/app/api/hooks/[id]/route.ts",
+      "search_hit": false,
+      "evidence_terms": [],
+      "status": "not-proven-to-consume-Store"
+    },
+    {
+      "path": "web/app/api/hooks/route.ts",
+      "search_hit": false,
+      "evidence_terms": [],
+      "status": "not-proven-to-consume-Store"
+    },
+    {
+      "path": "web/app/api/integrations/amocrm/authorize/route.ts",
+      "search_hit": false,
+      "evidence_terms": [],
+      "status": "not-proven-to-consume-Store"
+    },
+    {
+      "path": "web/app/api/integrations/amocrm/callback/route.ts",
+      "search_hit": false,
+      "evidence_terms": [],
+      "status": "not-proven-to-consume-Store"
+    },
+    {
+      "path": "web/app/api/integrations/auto-sync/route.ts",
+      "search_hit": false,
+      "evidence_terms": [],
+      "status": "not-proven-to-consume-Store"
+    },
+    {
+      "path": "web/app/api/integrations/check/route.ts",
+      "search_hit": false,
+      "evidence_terms": [],
+      "status": "not-proven-to-consume-Store"
+    },
+    {
+      "path": "web/app/api/integrations/credentials/route.ts",
+      "search_hit": false,
+      "evidence_terms": [],
+      "status": "not-proven-to-consume-Store"
+    },
+    {
+      "path": "web/app/api/integrations/runs/route.ts",
+      "search_hit": false,
+      "evidence_terms": [],
+      "status": "not-proven-to-consume-Store"
+    },
+    {
+      "path": "web/app/api/integrations/sync/route.ts",
+      "search_hit": false,
+      "evidence_terms": [],
+      "status": "not-proven-to-consume-Store"
+    },
+    {
+      "path": "web/app/api/mail/[id]/ai/route.ts",
+      "search_hit": true,
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "status": "candidate-consumer-needs-AST-trace"
+    },
+    {
+      "path": "web/app/api/mail/[id]/reply/route.ts",
+      "search_hit": true,
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "status": "candidate-consumer-needs-AST-trace"
+    },
+    {
+      "path": "web/app/api/mail/accounts/[id]/route.ts",
+      "search_hit": false,
+      "evidence_terms": [],
+      "status": "not-proven-to-consume-Store"
+    },
+    {
+      "path": "web/app/api/mail/accounts/[id]/test/route.ts",
+      "search_hit": false,
+      "evidence_terms": [],
+      "status": "not-proven-to-consume-Store"
+    },
+    {
+      "path": "web/app/api/mail/accounts/route.ts",
+      "search_hit": false,
+      "evidence_terms": [],
+      "status": "not-proven-to-consume-Store"
+    },
+    {
+      "path": "web/app/api/mail/poll/route.ts",
+      "search_hit": false,
+      "evidence_terms": [],
+      "status": "not-proven-to-consume-Store"
+    },
+    {
+      "path": "web/app/api/mail/settings/route.ts",
+      "search_hit": false,
+      "evidence_terms": [],
+      "status": "not-proven-to-consume-Store"
+    },
+    {
+      "path": "web/app/api/messenger/config/route.ts",
+      "search_hit": true,
+      "evidence_terms": [
+        "currentWorkspaceId"
+      ],
+      "status": "candidate-consumer-needs-AST-trace"
+    },
+    {
+      "path": "web/app/api/messenger/conversations/[id]/reply/route.ts",
+      "search_hit": true,
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "status": "candidate-consumer-needs-AST-trace"
+    },
+    {
+      "path": "web/app/api/notifications/digest/route.ts",
+      "search_hit": false,
+      "evidence_terms": [],
+      "status": "not-proven-to-consume-Store"
+    },
+    {
+      "path": "web/app/api/notifications/route.ts",
+      "search_hit": false,
+      "evidence_terms": [],
+      "status": "not-proven-to-consume-Store"
+    },
+    {
+      "path": "web/app/api/notifications/smtp/route.ts",
+      "search_hit": false,
+      "evidence_terms": [],
+      "status": "not-proven-to-consume-Store"
+    },
+    {
+      "path": "web/app/api/notifications/test/route.ts",
+      "search_hit": false,
+      "evidence_terms": [],
+      "status": "not-proven-to-consume-Store"
+    },
+    {
+      "path": "web/app/api/onboarding/knowledge/route.ts",
+      "search_hit": true,
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "status": "candidate-consumer-needs-AST-trace"
+    },
+    {
+      "path": "web/app/api/outbound/route.ts",
+      "search_hit": false,
+      "evidence_terms": [],
+      "status": "not-proven-to-consume-Store"
+    },
+    {
+      "path": "web/app/api/pay/[token]/start/route.ts",
+      "search_hit": true,
+      "evidence_terms": [
+        "getServerStore",
+        "runWithWorkspace"
+      ],
+      "status": "candidate-consumer-needs-AST-trace"
+    },
+    {
+      "path": "web/app/api/platform/support/incidents/[incidentId]/route.ts",
+      "search_hit": true,
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "status": "candidate-consumer-needs-AST-trace"
+    },
+    {
+      "path": "web/app/api/platform/support/incidents/route.ts",
+      "search_hit": true,
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "status": "candidate-consumer-needs-AST-trace"
+    },
+    {
+      "path": "web/app/api/platform/tenants/[tenantId]/activate/route.ts",
+      "search_hit": false,
+      "evidence_terms": [],
+      "status": "not-proven-to-consume-Store"
+    },
+    {
+      "path": "web/app/api/platform/tenants/pending/route.ts",
+      "search_hit": false,
+      "evidence_terms": [],
+      "status": "not-proven-to-consume-Store"
+    },
+    {
+      "path": "web/app/api/rate/[token]/route.ts",
+      "search_hit": true,
+      "evidence_terms": [
+        "runWithWorkspace"
+      ],
+      "status": "candidate-consumer-needs-AST-trace"
+    },
+    {
+      "path": "web/app/api/reference/[name]/route.ts",
+      "search_hit": true,
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "status": "candidate-consumer-needs-AST-trace"
+    },
+    {
+      "path": "web/app/api/reports/settings/route.ts",
+      "search_hit": false,
+      "evidence_terms": [],
+      "status": "not-proven-to-consume-Store"
+    },
+    {
+      "path": "web/app/api/routing/rules/route.ts",
+      "search_hit": true,
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "status": "candidate-consumer-needs-AST-trace"
+    },
+    {
+      "path": "web/app/api/saas/product-blocks/[block]/route.ts",
+      "search_hit": true,
+      "evidence_terms": [
+        "getServerStore",
+        "runWithWorkspace"
+      ],
+      "status": "candidate-consumer-needs-AST-trace"
+    },
+    {
+      "path": "web/app/api/search/route.ts",
+      "search_hit": true,
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "status": "candidate-consumer-needs-AST-trace"
+    },
+    {
+      "path": "web/app/api/telegram/[id]/ai/route.ts",
+      "search_hit": true,
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "status": "candidate-consumer-needs-AST-trace"
+    },
+    {
+      "path": "web/app/api/telegram/[id]/reply/route.ts",
+      "search_hit": true,
+      "evidence_terms": [
+        "getServerStore"
+      ],
+      "status": "candidate-consumer-needs-AST-trace"
+    },
+    {
+      "path": "web/app/api/telegram/bots/[id]/route.ts",
+      "search_hit": false,
+      "evidence_terms": [],
+      "status": "not-proven-to-consume-Store"
+    },
+    {
+      "path": "web/app/api/telegram/bots/[id]/test/route.ts",
+      "search_hit": false,
+      "evidence_terms": [],
+      "status": "not-proven-to-consume-Store"
+    },
+    {
+      "path": "web/app/api/telegram/bots/[id]/webhook/route.ts",
+      "search_hit": false,
+      "evidence_terms": [],
+      "status": "not-proven-to-consume-Store"
+    },
+    {
+      "path": "web/app/api/telegram/bots/route.ts",
+      "search_hit": false,
+      "evidence_terms": [],
+      "status": "not-proven-to-consume-Store"
+    },
+    {
+      "path": "web/app/api/telegram/poll/route.ts",
+      "search_hit": false,
+      "evidence_terms": [],
+      "status": "not-proven-to-consume-Store"
+    },
+    {
+      "path": "web/app/api/telegram/settings/route.ts",
+      "search_hit": false,
+      "evidence_terms": [],
+      "status": "not-proven-to-consume-Store"
+    },
+    {
+      "path": "web/app/api/tenants/first-workspace/route.ts",
+      "search_hit": true,
+      "evidence_terms": [
+        "getServerStore",
+        "runWithoutWorkspace"
+      ],
+      "status": "candidate-consumer-needs-AST-trace"
+    },
+    {
+      "path": "web/app/api/tenants/register/route.ts",
+      "search_hit": false,
+      "evidence_terms": [],
+      "status": "not-proven-to-consume-Store"
+    },
+    {
+      "path": "web/app/api/user-prefs/[key]/route.ts",
+      "search_hit": false,
+      "evidence_terms": [],
+      "status": "not-proven-to-consume-Store"
+    },
+    {
+      "path": "web/app/api/v1/leads/route.ts",
+      "search_hit": true,
+      "evidence_terms": [
+        "getServerStore",
+        "withV1"
+      ],
+      "status": "candidate-consumer-needs-AST-trace"
+    },
+    {
+      "path": "web/app/api/v1/notifications/route.ts",
+      "search_hit": true,
+      "evidence_terms": [
+        "getServerStore",
+        "withV1"
+      ],
+      "status": "candidate-consumer-needs-AST-trace"
+    },
+    {
+      "path": "web/app/api/v1/tasks/route.ts",
+      "search_hit": true,
+      "evidence_terms": [
+        "getServerStore",
+        "withV1"
+      ],
+      "status": "candidate-consumer-needs-AST-trace"
+    },
+    {
+      "path": "web/app/api/vk/config/route.ts",
+      "search_hit": true,
+      "evidence_terms": [
+        "currentWorkspaceId"
+      ],
+      "status": "candidate-consumer-needs-AST-trace"
+    },
+    {
+      "path": "web/app/api/vk/test/route.ts",
+      "search_hit": false,
+      "evidence_terms": [],
+      "status": "not-proven-to-consume-Store"
+    },
+    {
+      "path": "web/app/api/webhooks/avito/[workspaceId]/[token]/route.ts",
+      "search_hit": true,
+      "evidence_terms": [
+        "runWithWorkspace"
+      ],
+      "status": "candidate-consumer-needs-AST-trace"
+    },
+    {
+      "path": "web/app/api/webhooks/avito/[workspaceId]/route.ts",
+      "search_hit": false,
+      "evidence_terms": [],
+      "status": "not-proven-to-consume-Store"
+    },
+    {
+      "path": "web/app/api/webhooks/vk/[workspaceId]/route.ts",
+      "search_hit": true,
+      "evidence_terms": [
+        "runWithWorkspace"
+      ],
+      "status": "candidate-consumer-needs-AST-trace"
+    },
+    {
+      "path": "web/app/api/widget/[token]/config/route.ts",
+      "search_hit": true,
+      "evidence_terms": [
+        "runWithWorkspace"
+      ],
+      "status": "candidate-consumer-needs-AST-trace"
+    },
+    {
+      "path": "web/app/api/widget/[token]/messages/route.ts",
+      "search_hit": true,
+      "evidence_terms": [
+        "getServerStore",
+        "runWithWorkspace"
+      ],
+      "status": "candidate-consumer-needs-AST-trace"
+    },
+    {
+      "path": "web/app/api/widget/[token]/rate/route.ts",
+      "search_hit": true,
+      "evidence_terms": [
+        "getServerStore",
+        "runWithWorkspace"
+      ],
+      "status": "candidate-consumer-needs-AST-trace"
+    },
+    {
+      "path": "web/app/api/widget/config/route.ts",
+      "search_hit": true,
+      "evidence_terms": [
+        "currentWorkspaceId"
+      ],
+      "status": "candidate-consumer-needs-AST-trace"
+    },
+    {
+      "path": "web/app/api/workflows/test-run/route.ts",
+      "search_hit": false,
+      "evidence_terms": [],
+      "status": "not-proven-to-consume-Store"
+    },
+    {
+      "path": "web/app/api/workspaces/route.ts",
+      "search_hit": false,
+      "evidence_terms": [],
+      "status": "not-proven-to-consume-Store"
+    },
+    {
+      "path": "web/app/api/workspaces/switch/route.ts",
+      "search_hit": true,
+      "evidence_terms": [
+        "getServerStore",
+        "runWithoutWorkspace"
+      ],
+      "status": "candidate-consumer-needs-AST-trace"
+    }
+  ],
+  "confirmed_call_chains": [
+    {
+      "id": "C1-cookie-session",
+      "entry": "HTTP route using guardTenantApi/guardApi",
+      "chain": [
+        "guardApi",
+        "enterWorkspaceContext",
+        "await durable Tenant resolver",
+        "updateWorkspaceContext",
+        "route handler",
+        "nested service",
+        "getServerStore().api/driver"
+      ],
+      "context": "intended ALS request context; previous run-003 runtime evidence recorded cross-tenant access and default fallback",
+      "status": "source chain reviewed; runtime propagation NOT proven in this task",
+      "risk": "CRITICAL"
+    },
+    {
+      "id": "C2-api-key-v1",
+      "entry": "GET /api/v1/leads; GET /api/v1/tasks; GET /api/v1/notifications",
+      "chain": [
+        "withV1",
+        "guardV1",
+        "resolveRuntimeTenantRequestContext",
+        "enterWorkspaceContext",
+        "await handler",
+        "getServerStore().api"
+      ],
+      "context": "explicit non-default workspace and durable Tenant membership are resolved; handler runs after guard promise returns without explicit runWithWorkspace wrapper",
+      "status": "source chain reviewed; ALS propagation needs RT-ALS-01",
+      "risk": "HIGH"
+    },
+    {
+      "id": "C3-public-booking",
+      "entry": "GET/POST /api/book/[slug]",
+      "chain": [
+        "workspaceBySlug",
+        "resolveMappedTenantWorkspace",
+        "runWithWorkspace(mappedWorkspaceId)",
+        "getServerStore().api.calendarEvents.list / executeBooking"
+      ],
+      "context": "explicit approved active Tenant mapping before business Store; default slug rejected",
+      "status": "source-reviewed positive example; requires runtime confirmation",
+      "risk": "LOWER"
+    },
+    {
+      "id": "C4-workflow-scheduler",
+      "entry": "instrumentation.ts -> startWorkflowScheduler",
+      "chain": [
+        "setInterval",
+        "runTickAcrossWorkspaces",
+        "activeWorkspaceIds",
+        "runWithWorkspace(wsId,tick) for named workspace",
+        "workflowTickSafe",
+        "getServerStore().api.workflows.list/update",
+        "executeRule"
+      ],
+      "context": "named workspaces explicitly scoped; empty registry/default compatibility tick executes without ALS context",
+      "status": "source chain reviewed; default tick semantics require policy distinction",
+      "risk": "MEDIUM / DEFAULT COMPATIBILITY"
+    },
+    {
+      "id": "C5-search-sync-timer",
+      "entry": "Store mutation -> createSearchSync setTimeout callback",
+      "chain": [
+        "Store write",
+        "createSearchSync(snapshot,ws)",
+        "setTimeout",
+        "driver.search/replaceAll",
+        "runWithWorkspace(ws,restore) for named workspace; direct restore for default"
+      ],
+      "context": "named Workspace restored explicitly; default compatibility path deliberately context-free",
+      "status": "source reviewed",
+      "risk": "MEDIUM / DEFAULT COMPATIBILITY"
+    },
+    {
+      "id": "C6-control-plane-resolver",
+      "entry": "guardApi/guardV1 -> resolveRuntimeTenantRequestContext",
+      "chain": [
+        "tenant-context-store.postgresControlPlane",
+        "getServerStore().driver",
+        "PostgreSQL control-plane query",
+        "resolveTenantRequestContext"
+      ],
+      "context": "pre-request control-plane read is required before tenant context exists; must not be rejected by future tenant Store fail-closed policy",
+      "status": "source reviewed",
+      "risk": "SYSTEM-CONTROL-PLANE"
+    }
+  ],
+  "high_priority_candidates": [
+    {
+      "path": "web/lib/server/events/due-checker.ts",
+      "reason": "dueCheckTickSafe directly reads Store; timer entrypoint calls runTickAcrossWorkspaces; verify default tick and event emission scoping"
+    },
+    {
+      "path": "web/lib/server/notify/digest.ts",
+      "reason": "collectDigestInput reads leads/conversations/notifications/tgMessages; timer uses runTickAcrossWorkspaces"
+    },
+    {
+      "path": "web/lib/server/calendar/poller.ts",
+      "reason": "timer/poller Store consumer; confirm per-workspace tick wrapper and provider credentials scoping"
+    },
+    {
+      "path": "web/lib/server/mail/poller.ts",
+      "reason": "timer/poller Store consumer; confirm per-workspace tick wrapper and provider credentials scoping"
+    },
+    {
+      "path": "web/lib/server/telegram/poller.ts",
+      "reason": "timer/poller Store consumer; confirm per-workspace tick wrapper and provider credentials scoping"
+    },
+    {
+      "path": "web/lib/server/outbound.ts",
+      "reason": "background sender and timer; verify all entrypoints and retry callback scope"
+    },
+    {
+      "path": "web/lib/server/auto-sync.ts",
+      "reason": "background synchronization; verify context at each timer and callback boundary"
+    },
+    {
+      "path": "web/lib/server/backups.ts",
+      "reason": "backup/workspace path includes runWithWorkspace and runWithoutWorkspace; classify tenant snapshot vs global registry"
+    },
+    {
+      "path": "web/lib/server/billing.ts",
+      "reason": "dynamic import of getServerStore; trace public payment token to mapped Workspace before invoice access"
+    },
+    {
+      "path": "web/app/api/billing/claim/route.ts",
+      "reason": "public token claim with dynamic Store import; prove token-to-invoice-to-Workspace mapping before mutation"
+    }
+  ],
+  "known_design_findings": [
+    {
+      "path": "web/lib/server/store.ts",
+      "finding": "api getter and driverSearch use currentWorkspaceId() ?? DEFAULT_WORKSPACE_ID; absence of ALS silently selects compatibility/default Store. Tenant-owned call paths must fail closed before this fallback."
+    },
+    {
+      "path": "web/lib/server/workspaces/context.ts",
+      "finding": "one module-local AsyncLocalStorage instance; runWithWorkspace, enterWorkspaceContext, updateWorkspaceContext, runWithoutWorkspace."
+    },
+    {
+      "path": "web/lib/server/workspaces/index.ts",
+      "finding": "global workspace registry intentionally wraps driverItem/driverSetItem/driverKeys in runWithoutWorkspace; system registry operations must remain distinct from tenant business data."
+    },
+    {
+      "path": "web/lib/server/tenant-context-store.ts",
+      "finding": "resolver obtains getServerStore().driver before request scope; explicit privileged control-plane path is necessary to avoid resolver recursion."
+    }
+  ],
+  "limitations": [
+    "No TypeScript Program/TypeChecker AST run; this artifact is a tree + code-search + manual-source-review register, not a completed AST inventory.",
+    "GitHub code search is capped and token/query dependent; absence of a hit is not proof of absence.",
+    "No complete import/re-export alias graph or function-level call graph was generated.",
+    "Computed property calls, reflection, dynamic string dispatch, runtime plugin loading, callbacks passed through registries, native timers and queue serialization may be missed.",
+    "127 route files were enumerated, but not every route was read and traced to all transitive Store sinks.",
+    "Worker candidates identified by setInterval and known entrypoint names are not a complete worker inventory; instrumentation bootstrap and all async registration edges remain to be resolved.",
+    "No runtime execution, tests, build, DB, SQL, fixtures, CI or external service calls were performed."
+  ]
+}
