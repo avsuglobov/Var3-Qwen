@@ -4,6 +4,17 @@
 
 ---
 
+## 2026-12-26 — Full Project Audit of main (run-002)
+
+- **Инициатива:** владелец (техзадание «VAR3-QWEN — INDEPENDENT FULL PROJECT AUDIT OF MAIN»).
+- **Команда:** независимый аудит (Principal Architect / Backend / Frontend / Database Architect / QA Automation / API-Integration / SaaS Security / DevOps-Reliability).
+- **База:** `main` @ `338685f` (2026-12-26T14:46:36Z); ветка аудита: `audit/full-project-main-audit-2026-12-26`; PR в main — без слияния.
+- **Охват:** полная инвентаризация и архитектурная карта; typecheck/1529 юнит-тестов/prod-build; **впервые — живой PostgreSQL 16.4 в среде аудита** (portable); полная HTTP-цепочка tenant lifecycle (register→activate→first-workspace→switch); tenant isolation A/B с IDOR; v1 API; публичные вебхуки; CSRF/rate/cookie; 19 e2e-наборов; интеграционные W-4-тесты на живой СУБД.
+- **Результаты:** 12 дефектов в реестре: **AUDIT-008 Critical (runtime-пробой межтенантной изоляции данных — общий default-пул, cross-tenant CRUD доказан)**; High: 009 (v1 данные в default), 010 (публичные маршруты 404 на file/sqlite), 011 (авторизованный режим file/sqlite — тупик), 002 (TAC не документирован — повторно); Medium: 003 (дрейф e2e, расширен), 012 (нет публичного signup); Low: 004 (повторно). **FIXED на текущем SHA: 001, 005, 006, 007.** e2e: 9 PASS / 8 FAIL / 1 BLOCKED. SaaS readiness: NOT READY.
+- **Артефакты:** `runs/2026-12-26-run-002/` (RUN_REPORT, 7 доменных отчётов, component-results.csv, 34 evidence-файла, SHA256SUMS) + новые сводные документы: PROJECT_ARCHITECTURE_MAP, PROJECT_COMPONENT_INVENTORY, SYSTEM_DEPENDENCY_MAP, SECURITY_REPORT, SAAS_READINESS_REPORT, DATABASE_AUDIT, API_AUDIT, FRONTEND_AUDIT, BACKEND_AUDIT, INTEGRATION_AUDIT; актуализированы DEFECT_REGISTER, AUDIT_MASTER_REPORT, TEST_ENVIRONMENT, MERGE_READINESS, README.
+- **Примечание:** юнит-контур (вызов маршрутов вне Next-обвязки) не выявил AUDIT-008 — пробой виден только на реальном сервере с реальными двумя тенантами; обоснование обязательности e2e-изоляции в CI.
+
+
 ## 2026-12-22 — Comprehensive Runtime Verification (run-001)
 
 - **Инициатива:** владелец (техзадание «VAR3-QWEN — COMPREHENSIVE RUNTIME AUDIT, EVIDENCE PRESERVATION AND GITHUB AUDIT REGISTRY»).
