@@ -1,6 +1,6 @@
 # Единый реестр готовности к коммерческому запуску — Var3-Qwen
 
-**Дата актуализации:** 2026-12-27  
+**Дата актуализации:** 2026-12-27 (coordinator refresh: CORE R4 / DESIGN UI-002)  
 **Ветка документа:** `Coordination`  
 **Назначение:** единая рабочая сводка двух аудитов, внешней AI Launch Readiness Roadmap и действующих решений владельца.  
 **Статус продукта:** **NOT READY / SaaS customer-data admission = NO-GO** до независимого подтверждения Tenant Isolation и прохождения остальных обязательных release gates.
@@ -16,7 +16,7 @@
 | Ref | Live HEAD SHA | Примечание |
 |---|---|---|
 | `main` | `bf9391cc7f2c772fd0f2587098a0793fb3f18394` | Совпадает с SHA второго независимого аудита |
-| `Coordination` до этой актуализации | `9cadf9454e012a55f7c8c96baa3171fb6f302bec` | Документационная ветка; обновляется только координационная документация |
+| `Coordination` перед coordinator refresh | `c67e2dfa7adc4f248f54baa25785ce2abed05ed7` | Live HEAD перед этой документационной актуализацией; обновляется только координационная документация |
 | PR #136 | `8127d799c07514acc0fac86b9ddf433fc116a1ef` | OPEN / NOT MERGED; audit-only, не сливать без отдельного решения |
 | PR #137 | `400b05fc196badbc473d77c95d5341b6069433db` | OPEN / NOT MERGED; UI-002, browser acceptance требует повторной проверки именно этого HEAD |
 
@@ -31,7 +31,7 @@ Compare `a31262264c97db5b0fa04ea3b80563a5a239b660...bf9391cc7f2c772fd0f2587098a0
 | SRC-03 | Внешняя `ROADMAP AI — LAUNCH READINESS`, предоставлена владельцем в чате | Предлагает фазы 0–4, критерии READY, тестовые и эксплуатационные gates | Это проект предложения, а не owner approval и не факт реализации |
 | SRC-04 | `OWNER_DECISION_CORE_DESIGN_NEXT_ACTIONS_20261227.md` | Действующие границы полномочий CORE/DESIGN | Имеет приоритет над внешней roadmap в вопросах разрешённого scope |
 | SRC-05 | CORE P0-TI-00 handoffs в `handoffs/inbox/` | Фактический статус исследования, ограничения среды, AST/runtime gaps и декомпозиция P0-TI-01..07 | Последний handoff BLOCKED/PARTIAL; не считать P0-TI-00 закрытым |
-| SRC-06 | DESIGN UI-002 browser acceptance handoffs и PR #137 | Текущая реализация UI-002 и состояние приёмки | Последний browser handoff BLOCKED; его SHA старее текущего PR HEAD |
+| SRC-06 | DESIGN UI-002 browser acceptance handoffs и PR #137 | Текущая реализация UI-002 и состояние приёмки | R4: keyboard matrix 48/48 PASS, full Shell E2E FAIL, manual acceptance NOT RUN; workflow scope requires decision |
 
 **Правило:** CONFIRMED в аудите означает подтверждение в рамках конкретной методики/источника. Это не автоматически равно VERIFIED на текущем live SHA. Использовать статусы из раздела 2.
 
@@ -261,3 +261,41 @@ OSS-лицензии в аудитах не прошли полный незав
 - [DESIGN UI-002 browser acceptance retry](handoffs/inbox/DESIGN-UI-002-BROWSER-ACCEPTANCE-RETRY-20261227.md)
 - [PR #136 — audit only, do not merge without owner review](https://github.com/avsuglobov/Var3-Qwen/pull/136)
 - [PR #137 — UI-002, open/not merged](https://github.com/avsuglobov/Var3-Qwen/pull/137)
+
+
+---
+
+## Coordinator refresh — CORE R4 / DESIGN UI-002 review — 2026-12-27
+
+**Verified live refs before this documentation update:** `main@bf9391cc7f2c772fd0f2587098a0793fb3f18394`; `Coordination@c67e2dfa7adc4f248f54baa25785ce2abed05ed7`; PR #137 remains OPEN / NOT MERGED at `400b05fc196badbc473d77c95d5341b6069433db`.
+
+### CORE — P0-TI-00 / AST completion R4
+
+Source: [CORE-P0-TI-00-AST-COMPLETION-20261227-R4.md](handoffs/inbox/CORE-P0-TI-00-AST-COMPLETION-20261227-R4.md).
+
+- Status remains **PARTIAL / BLOCKED**. This handoff is a source/manual inventory, not completed AST evidence.
+- Revalidated inventory: 127 API routes; 660 JS/TS files; 153 Store-analysis candidate files; six source-level chain summaries and ten priority worker/service candidates.
+- AST-confirmed Store callsites: **0**; complete TypeScript Program + TypeChecker call graph was not produced.
+- CORE reports that its execution environment lacked a repository checkout and network access to GitHub; available global TypeScript was 5.8.3 rather than the repository-required 5.9.3. The agent did not represent manual search as AST proof.
+- RT-ALS-01, module-identity runtime trace, PostgreSQL fixture execution and DB access remain NOT RUN / NOT AUTHORIZED. The written fixture plan remains paper-only.
+- Next bounded step: provide a controlled, exact repository checkout and TypeScript 5.9.3 environment for static AST work. This does not authorize runtime, DB, product-code, test, CI, config, SQL/DDL, branch or PR changes.
+- AUDIT-008/009 remain OPEN; customer-data admission remains NO-GO pending independent HTTP + PostgreSQL acceptance.
+
+### DESIGN — UI-002 / PR #137
+
+Source: [DESIGN-UI-002-PR137-SCOPE-AND-ACCEPTANCE-REVIEW-20261227.md](handoffs/inbox/DESIGN-UI-002-PR137-SCOPE-AND-ACCEPTANCE-REVIEW-20261227.md).
+
+- Exact PR HEAD reviewed: `400b05fc196badbc473d77c95d5341b6069433db`; PR remains OPEN / NOT MERGED.
+- UI-002 keyboard matrix: **48/48 automated assertions PASS** in CI (light/dark × three viewports × two reduced-motion settings × four checks). This is not manual acceptance or owner acceptance.
+- Full `npm run e2e:shell`: **FAIL**. Three separate failures remain: Cyrillic font-face loaded-face assertion; combined `/team` redirect/page assertion; command-palette search result timeout at `web/e2e/shell.check.mjs:309`. Root causes are not conclusively established by available evidence; do not infer them.
+- CI run `52108240422`: shell step failed, causing security R4/R4b/R5 steps in the same job to be SKIPPED. This is a material security-gate orchestration defect introduced by coupling shell E2E to the sequential job.
+- `.github/workflows/ci.yml` broadens push trigger to all branches and adds the shell step before security tests. `.github/workflows/ui-audit.yml` adds a push-conditioned step although the workflow has no push trigger, making that step unreachable for its configured events.
+- Workflow changes were not part of the owner-approved two-file UI-002 scope. They remain **OUT OF SCOPE / REQUIRE OWNER-COORDINATOR DECISION**. No agent is authorized to modify them under this review.
+- Do not mark the entire Shell suite, UI-002 workstream, or PR as accepted. Do not merge PR #137.
+
+### Coordinator disposition
+
+1. CORE: next work is static AST analysis only after a controlled checkout/compiler environment is provided; any runtime/DB test requires separate explicit owner approval.
+2. DESIGN: no additional UI implementation is authorized. First prepare a narrowly scoped proposal for decoupling shell acceptance from security R4/R4b/R5 and explain the intended workflow event topology. Do not edit workflow files until separately approved.
+3. Font, `/team`, and search defects are separate follow-ups outside UI-002; diagnostic/fix work requires separate scope approval.
+4. This refresh records handoff receipt and evidence status only. It does not accept implementation, approve workflow changes, authorize code changes, or lift any release gate.
