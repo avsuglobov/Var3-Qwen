@@ -1,7 +1,6 @@
 command: cd web && npx vitest run
 exit: 1
-⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯⎯
- Test Files  3 failed | 128 passed | 8 skipped (139)
+\u23af\u23af\u23af\u23af\u23af\u23af\u23af Failed Tests 4 \u23af\u23af\u23af\u23af\u23af\u23af\u23af\n Test Files  3 failed | 128 passed | 8 skipped (139)
       Tests  4 failed | 1476 passed | 49 skipped (1529)
    Duration  58.50s (tests 60%, import 30%, transform 9%, worker 1%)
 --- failed tests (уникальные; tac-keys в консоли продублирован — рендер) ---
