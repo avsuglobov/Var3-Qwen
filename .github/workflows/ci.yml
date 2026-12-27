@@ -7,8 +7,9 @@
 name: CI
 
 on:
+  # Full checks on every work-branch push, preserving main push and PR checks.
   push:
-    branches: [main]
+    branches: ['**']
   pull_request:
     branches: [main]
 
@@ -157,6 +158,11 @@ jobs:
       - name: Production-сборка (e2e поднимает next start)
         working-directory: web
         run: npm run build
+
+      - name: UI-002 browser keyboard acceptance (Tab / Enter / Shift+Tab)
+        if: startsWith(github.head_ref, 'design/') || startsWith(github.ref, 'refs/heads/design/')
+        working-directory: web
+        run: npm run e2e:shell
 
       - name: Проверить fail-closed запуск с недоступным TAC keyring
         working-directory: web
