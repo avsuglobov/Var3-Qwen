@@ -501,3 +501,26 @@ Main CI run 51963329356 on exact current SHA: success, 4/4 jobs (quality/tests/b
 Storage: owner constraints recorded, ADR design exists, legacy write-behind/process-local mirrors still require rework; no implementation acceptance. Auth/Session, Tenant fencing and Authorization remain REWORK/BLOCKED. API contracts exist but 409 fallback/status consistency and idempotency/retry matrix remain gaps. Workspace and Platform Operator queue consumers exist; Tenant registration, SaaS AI and SaaS Import consumers are not confirmed; Support is partial. Production/TM/TAC/route admission remain separately gated.
 
 See REPOSITORY_AUDIT_20261226.md for exact evidence.
+---
+
+## Current coordinated status — 2026-12-27
+
+**Overall SaaS status: NO-GO.** Live main baseline verified as `a31262264c97db5b0fa04ea3b80563a5a239b660`. Coordination documents updated separately; no merge to main.
+
+### CORE
+AUDIT-008 and AUDIT-009 are runtime-confirmed in PR #136 run-002/run-003 evidence. Tenant A cross-tenant CRUD and default-pool data placement remain critical. CORE preparation report is recorded in `handoffs/inbox/CORE-P0-REPORT-20261227.md`. It is not implementation; detailed full inventory and safe context design remain required. No code/tests/CI/DB/branch changes from this report.
+
+### DESIGN
+UI baseline report is recorded in `handoffs/inbox/DESIGN-UI-BASELINE-20261227.md`. Recommendation: keep App Shell; do not rewrite legacy UI. Prepare UI-002 skip-link/focus and UI-003 Cyrillic/contrast as bounded tasks. UI-001 waits for CORE API contract confirmation; Workspace/Auth UI tasks wait for CORE context/session contracts. No code/tests/workflow changes; no new browser runs.
+
+### Coordination workflow
+All agents must read live Coordination plans and records before each task, record starting SHAs/approvals/blockers, maintain a factual work log, and publish a unique result handoff to Coordination after each stage. The coordinator updates shared registers. If an agent cannot publish, status remains BLOCKED / awaiting coordinator, not complete. See `AGENT_MANDATORY_GATE.md`.
+
+### Next actions
+1. CORE completes detailed P0 preparation without code.
+2. DESIGN completes exact UI-002/UI-003 preparation without code.
+3. Coordinator compares handoffs, dependencies and scope.
+4. Owner explicitly approves each implementation slice.
+5. Only then create short-lived task branches from live main.
+
+PR #136 remains open and unmerged; do not merge without separate owner review and approval. No migration of default data, route admission, production deployment, or changes to main are authorized.
