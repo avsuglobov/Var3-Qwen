@@ -1,0 +1,87 @@
+{
+  "task": "P0-TI-00",
+  "date": "2026-12-27",
+  "status": "BLOCKED_PARTIAL",
+  "repository": "avsuglobov/Var3-Qwen",
+  "baseline": {
+    "main": "a31262264c97db5b0fa04ea3b80563a5a239b660",
+    "main_tree": "632a26857d5581d72180a658a7f7500b5b53f6ed",
+    "coordination_before_handoff": "cdc493cbd74f67789930063a9013d76e57a39e62"
+  },
+  "execution": {
+    "working_tree": false,
+    "node": "v22.16.0",
+    "npm": "10.9.3",
+    "git_checkout": false,
+    "shell_dns_github": false,
+    "typescript_program_run": false,
+    "typechecker_run": false,
+    "next_production_runtime_run": false,
+    "database_connected": false,
+    "tests_run": false
+  },
+  "ast_store_01": {
+    "status": "BLOCKED_NOT_EXECUTED",
+    "prior_partial_register": "CORE-P0-TI-00-AST-STORE-01-PARTIAL-REGISTER-20261227.json",
+    "prior_register_is_ast_proof": false,
+    "required_outputs": [
+      "store-call-sites.csv",
+      "route-entrypoints.csv",
+      "worker-entrypoints.csv",
+      "call-graph.json",
+      "context-boundaries.csv",
+      "unresolved-edges.csv"
+    ],
+    "required_resolution": [
+      "TypeScript Program + TypeChecker",
+      "tsconfig paths",
+      "aliases",
+      "re-exports",
+      "require",
+      "dynamic import",
+      "callbacks",
+      "timers",
+      "event listeners",
+      "worker/bootstrap registration"
+    ]
+  },
+  "rt_als_01": {
+    "status": "BLOCKED_NOT_RUN",
+    "historical_run003_reviewed": true,
+    "fresh_runtime_observation": false,
+    "module_identity_confirmed": false
+  },
+  "decomposition": [
+    "P0-TI-01 canonical awaited request boundary",
+    "P0-TI-02 fail-closed Store contract",
+    "P0-TI-03 API v1 shared boundary",
+    "P0-TI-04 system/default separation",
+    "P0-TI-05 public and async consumers",
+    "P0-TI-06 generation/epoch fencing",
+    "P0-TI-07 independent HTTP + PostgreSQL acceptance"
+  ],
+  "fixture_plan": "PAPER_ONLY_NOT_EXECUTED",
+  "safety": {
+    "code_changed": false,
+    "tests_changed": false,
+    "ci_changed": false,
+    "config_changed": false,
+    "sql_or_ddl": false,
+    "database_created": false,
+    "database_connected": false,
+    "migrations_run": false,
+    "fixtures_run": false,
+    "tests_run": false,
+    "branch_created": false,
+    "pull_request_created": false,
+    "production_or_staging_access": false
+  },
+  "blockers": [
+    "No exact detached source checkout in execution container",
+    "Shell DNS cannot resolve github.com",
+    "No project dependencies or TypeScript compiler execution context",
+    "No production Next runtime",
+    "Owner decision currently prohibits DB connection and tests"
+  ],
+  "next_step": "Provide controlled detached checkout and TypeScript compiler runtime; separately obtain explicit authorization for isolated production Next runtime diagnostic and any required synthetic DB access."
+}
