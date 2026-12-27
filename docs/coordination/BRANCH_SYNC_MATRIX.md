@@ -86,3 +86,8 @@ PR #136: OPEN / NOT MERGED; audit branch `audit/full-project-main-audit-2026-12-
 Оперативный реестр всех refs, текущих SHA, отсутствующих имен, PR и правил назначения task branches вынесен в [LIVE_BRANCH_REGISTRY.md](LIVE_BRANCH_REGISTRY.md). Он заменяет все более ранние branch inventory snapshots выше. Исторические записи сохранены для аудита, но **не использовать их как текущие данные**.
 
 Live snapshot при обновлении: `main@a31262264c97db5b0fa04ea3b80563a5a239b660`; `Coordination@e759dc085a93b7b710638bb30d0bf28c76cdc1f6`; CORE preparation `core/P0-tenant-isolation-preparation@a31262264c97db5b0fa04ea3b80563a5a239b660`; DESIGN preparation `design/UI-002-003-preparation@a31262264c97db5b0fa04ea3b80563a5a239b660`; audit `audit/full-project-main-audit-2026-12-26@8127d799c07514acc0fac86b9ddf433fc116a1ef`; PR #136 OPEN / NOT MERGED. Постоянные refs `saas/w4-product-foundation`, `design/UI-BASELINE-001`, `UI-frontend` отсутствуют. Перед следующей задачей получить новый live inventory.
+
+
+## Уточнение после синхронизации регламентов — 2026-12-27
+
+В текущей серии документов Coordination обновлены README, обязательный gate, стартовый prompt, WORKSTREAMS, AI_TEAM_MODEL, handoff register, текущая очередь и исторические prompts STORAGE-001/UI-BASELINE-001. Точный HEAD Coordination закономерно меняется каждым документационным commit; не фиксировать его как неизменную константу — получать live перед задачей. Канонический inventory refs и правила target branch — `LIVE_BRANCH_REGISTRY.md`.
