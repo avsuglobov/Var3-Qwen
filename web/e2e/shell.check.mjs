@@ -67,7 +67,78 @@ async function main() {
             outlineStyle: style.outlineStyle,
             outlineWidth: style.outlineWidth,
             outlineColor: style.outlineColor,
-            top: style.top
+            top: style.top,
+            activeElement: (() => {
+              const active = document.activeElement;
+              return {
+                tag: active?.tagName ?? null,
+                id: active?.id ?? null,
+                role: active?.getAttribute?.("role") ?? null,
+                ariaLabel: active?.getAttribute?.("aria-label") ?? null,
+                tabIndex: active?.tabIndex ?? null,
+                html: active?.outerHTML?.slice(0, 500) ?? null
+              };
+            })(),
+            documentHasFocus: document.hasFocus(),
+            focusAncestors: (() => {
+              const chain = [];
+              let node = link;
+              while (node && node instanceof Element) {
+                const nodeStyle = getComputedStyle(node);
+                chain.push({
+                  tag: node.tagName,
+                  id: node.id || null,
+                  className: typeof node.className === "string" ? node.className : null,
+                  inert: node.inert,
+                  ariaHidden: node.getAttribute("aria-hidden"),
+                  hidden: node.hidden,
+                  display: nodeStyle.display,
+                  visibility: nodeStyle.visibility,
+                  opacity: nodeStyle.opacity,
+                  pointerEvents: nodeStyle.pointerEvents,
+                  contentVisibility: nodeStyle.contentVisibility
+                });
+                node = node.parentElement;
+              }
+              return chain;
+            })(),
+            sequentialCandidates: [...document.querySelectorAll("a[href], area[href], input:not([type=hidden]), select, textarea, button, iframe, object, embed, [contenteditable=true], [tabindex]:not([tabindex='-1'])")]
+              .filter((element) => {
+                const candidateStyle = getComputedStyle(element);
+                return !element.disabled && !element.closest("[inert]") &&
+                  candidateStyle.display !== "none" && candidateStyle.visibility !== "hidden" &&
+                  element.getClientRects().length > 0;
+              })
+              .slice(0, 20)
+              .map((element) => ({
+                tag: element.tagName,
+                id: element.id || null,
+                className: typeof element.className === "string" ? element.className : null,
+                tabIndex: element.tabIndex,
+                href: element.getAttribute("href"),
+                ariaLabel: element.getAttribute("aria-label"),
+                inertAncestor: !!element.closest("[inert]"),
+                ariaHiddenAncestor: !!element.closest('[aria-hidden="true"]'),
+                opacity: getComputedStyle(element).opacity,
+                pointerEvents: getComputedStyle(element).pointerEvents
+              })),
+            appRootState: (() => {
+              const root = document.querySelector("[data-app-root]");
+              return root ? {
+                inert: root.inert,
+                ariaHidden: root.getAttribute("aria-hidden"),
+                html: root.outerHTML.slice(0, 800)
+              } : null;
+            })(),
+            openDialogs: [...document.querySelectorAll('[role="dialog"], [data-state="open"]')]
+              .slice(0, 10)
+              .map((element) => ({
+                tag: element.tagName,
+                role: element.getAttribute("role"),
+                state: element.getAttribute("data-state"),
+                ariaModal: element.getAttribute("aria-modal"),
+                ariaHidden: element.getAttribute("aria-hidden")
+              }))
           };
         });
         const expectedRing = theme === "dark" ? "rgb(220, 127, 91)" : "rgb(184, 67, 26)";
