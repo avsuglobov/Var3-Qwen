@@ -1,0 +1,20 @@
+META_base: http://127.0.0.1:3211
+T1_login_no2fa_status: 200
+T2_totp_status_before: {"enabled":false,"hasSecret":false,"hasBackupCodes":false}
+T3_setup_status: 200
+T3_secret_present: true
+T3_uri: 
+T4_enable_with_valid_code_status: 200
+T4_backup_codes_issued: 10
+T5_wait_for_next_totp_window_ms: 19008
+T6_login_without_code_status: 401
+T6_login_without_code_body: {"message":"Введите код из аутентификатора или резервный код","totpRequired":true}
+T6_expectation: 401 totpRequired:true
+T7_login_with_wrong_code_status: 401
+T7_expectation: 401
+T8_login_with_fresh_code_status: 200
+T8_expectation: 200
+T9_login_with_backup_code_status: 200
+T9_expectation: 200 (резервный код)
+T10_disable_status: 200
+TOTP_PROBE_DONE: 2026-12-27T03:59:31.955Z

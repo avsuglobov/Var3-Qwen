@@ -1,0 +1,22 @@
+META_base: http://127.0.0.1:3210
+F7_hook_created_status: 201
+F7_hook_created_body: {"id":"hook-804fe8ee","name":"run003-hook","secret":"whk_9f5792768c9708ff4d41ae08f8986a2f","enabled":true,"createdAt":1798343779788}
+F7_hook_publicPath: /api/hook/hook-804fe8ee
+F8_public_webhook_receive_status: 404
+F8_public_webhook_receive_body: {"code":"not_found","message":"Вебхук не найден"}
+F8_expectation: на postgres — 200 (run-002 B9); file-драйвер — 404 (AUDIT-010)
+F1_bootstrap_status: 200
+F1_bootstrap_body_fields: ["id","login","role"]
+F2_login_status: 200
+F2_cookie_flags: aiws_session=afbfd59494494e10bde03ff14f8920f4ec94aee0ec5a4be19e05a025cf8aceec; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800
+F3_leads_without_workspace_status: 403
+F3_leads_without_workspace_body: {"message":"Активное Workspace не выбрано; доступ к данным Tenant запрещён"}
+F4_workspaces_discovery_status: 503
+F4_workspaces_discovery_body: {"code":"unavailable","message":"Tenant Workspace discovery requires the PostgreSQL control plane"}
+F5_users_status: 503
+F6_switch_status: 503
+F9_csrf_foreign_origin_status: 403
+F9_csrf_expectation: 403
+F10_login_rate_limit_final_status: 429
+F10_rate_limit_expectation: 429
+PROBE_FILE_DONE: 2026-12-27T03:56:23.953Z
