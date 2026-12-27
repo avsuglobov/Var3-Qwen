@@ -64,3 +64,8 @@
 - Не выполнять force-push, merge/rebase/cherry-pick Coordination в main, не изменять main и не менять чужие handoffs без отдельного разрешения.
 - Если Coordination HEAD изменился во время подготовки записи, перечитать актуальный HEAD и повторить безопасную запись; не перезаписывать чужие изменения.
 - Markdown-регламент сам по себе не блокирует технически действия. Фактический enforcement через branch protection/required checks должен быть отдельно настроен и проверен.
+
+
+## 7. Канонический реестр веток — обязательное правило
+
+До выбора checkout/target branch агент обязан открыть `LIVE_BRANCH_REGISTRY.md` в текущей live ветке `Coordination` и сверить его с актуальным GitHub branch inventory. Этот реестр имеет приоритет над любыми названиями веток в старых prompts, handoffs и исторических разделах документов. CORE и DESIGN — роли, а не постоянные ветки. На snapshot 2026-12-27 постоянные refs `saas/w4-product-foundation`, `design/UI-BASELINE-001` и `UI-frontend` отсутствуют; существующие `core/P0-tenant-isolation-preparation` и `design/UI-002-003-preparation` — только подготовительные refs, не разрешение на реализацию. Новую ветку `core/<TASK-ID>-<slug>` или `design/<TASK-ID>-<slug>` можно создавать только по отдельному owner approval и от exact live `main` SHA. Если branch отсутствует, SHA расходится или назначение неоднозначно — BLOCKED; не создавать/не подменять refs самостоятельно.
