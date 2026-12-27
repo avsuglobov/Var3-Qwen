@@ -386,3 +386,18 @@ CORE preparation report and DESIGN baseline report are recorded in `handoffs/inb
 - **UI-002:** owner approved a narrow independent implementation branch and one PR from current live main; not merged until coordinator review and separate owner merge approval.
 - **UI-003:** diagnostic-only; implementation not authorized in this work order.
 - **PR #136:** independent audit PR remains OPEN / NOT MERGED; no merge authorization.
+
+
+---
+
+## Live blocker refresh — 2026-12-27 after P0-TI-00 / UI-002 handoffs
+
+1. **AUDIT-008 Critical / AUDIT-009 High — OPEN, NO-GO.** No tenant-isolation implementation or independent post-fix HTTP + PostgreSQL acceptance exists. Customer-data admission remains prohibited.
+2. **CORE P0-TI-00 — PARTIAL / BLOCKED.** The handoff confirms source-level risk and reviews prior run-003 evidence, but does not provide a fresh production Next ALS identity trace, proof/disproof of duplicate ALS module instances, or exhaustive AST-backed Store consumer call graph. Existing runtime evidence is not a new CORE execution.
+3. **Disposable PostgreSQL fixture — NOT EXECUTED.** CORE supplied a written plan only. No DB connection, creation, SQL, fixtures or tests were run. Execution requires separate owner approval and environment identity checks.
+4. **DESIGN UI-002 — implementation delivered; acceptance incomplete.** PR #137 CI and PG16/PG17 workflow PASS. Dedicated `e2e:shell`, screenshots/traces and manual keyboard review remain NOT RUN. PR must remain unmerged until evidence and coordinator review.
+5. **UI-003 — diagnostic only.** No implementation authorized or reported.
+
+Next gates:
+- DESIGN: run the dedicated shell suite on exact PR head SHA and provide screenshots/traces plus manual keyboard evidence; if execution is unavailable, state the blocker and do not claim acceptance.
+- CORE: await separate owner decision before any runtime diagnostic or AST tool execution. No P0-TI-01..07 implementation until P0-TI-00 evidence gate is closed.
