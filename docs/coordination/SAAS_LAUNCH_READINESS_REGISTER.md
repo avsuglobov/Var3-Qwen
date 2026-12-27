@@ -299,3 +299,40 @@ Source: [DESIGN-UI-002-PR137-SCOPE-AND-ACCEPTANCE-REVIEW-20261227.md](handoffs/i
 2. DESIGN: no additional UI implementation is authorized. First prepare a narrowly scoped proposal for decoupling shell acceptance from security R4/R4b/R5 and explain the intended workflow event topology. Do not edit workflow files until separately approved.
 3. Font, `/team`, and search defects are separate follow-ups outside UI-002; diagnostic/fix work requires separate scope approval.
 4. This refresh records handoff receipt and evidence status only. It does not accept implementation, approve workflow changes, authorize code changes, or lift any release gate.
+
+
+---
+
+## Coordinator refresh — CORE R5 / DESIGN CI orchestration review — 2026-12-27
+
+**Live verification:** `main@bf9391cc7f2c772fd0f2587098a0793fb3f18394`. PR #137 is **OPEN / NOT MERGED**; live PR metadata reports head `400b05fc196badbc473d77c95d5341b6069433db`, base ref `main`, and 4 changed files. The PR description still contains older baseline/source SHAs (`a3126226...` / `0e71e004...`), so its descriptive metadata is stale relative to the live PR head. No merge or product change was made by the coordinator.
+
+### CORE — P0-TI-00 / AST completion R5
+
+Source: [CORE R5 blocked environment handoff](handoffs/inbox/CORE-P0-TI-00-AST-COMPLETION-20261227-R5.md).
+
+- Handoff received and verified on Coordination; final status **BLOCKED**.
+- Exact intended product analysis baseline: `main@bf9391cc7f2c772fd0f2587098a0793fb3f18394`.
+- Environment: Node `v22.16.0`, npm `10.9.2`, available TypeScript `5.8.3`; repository lockfile requires TypeScript `5.9.3`. No controlled repository checkout; GitHub DNS/package access unavailable in agent environment.
+- TypeScript Program / TypeChecker: **NOT RUN**; source files parsed: **0**; AST Store callsites: **UNKNOWN / NOT MEASURED**; call graph and unresolved-edge inventory: **NOT BUILT**.
+- R5 is an honest environment-blocked handoff, not AST completion. It does not close or downgrade AUDIT-008 / AUDIT-009. Both remain OPEN / CRITICAL; customer-data admission remains **NO-GO**.
+- Resume prerequisites: controlled clean detached checkout of exact main SHA; lockfile dependencies including TypeScript 5.9.3; recorded compatible Node/npm; clarify whether diverged CORE preparation branch is comparison-only or an additional analysis target. Static AST only; runtime/HTTP/DB/fixtures remain separately approval-gated.
+
+### DESIGN — PR #137 CI orchestration review
+
+Source: [DESIGN PR137 CI workflow orchestration review](handoffs/inbox/DESIGN-PR137-CI-WORKFLOW-ORCHESTRATION-REVIEW-20261227.md).
+
+- Handoff received and verified; status **PARTIAL**. Workflow topology and skipped security steps are evidenced; current branch-protection / required-check configuration could not be verified through the available connector.
+- CI run `52108240422`: Shell E2E **FAILURE**; security R4, R4b and R5 **SKIPPED**; cleanup succeeded. Quality/tests and PostgreSQL 16/17 projection jobs succeeded. This is a confirmed security-check orchestration defect.
+- `.github/workflows/ci.yml` broadens push trigger from `main` to all branches and inserts Shell E2E before R4/R4b/R5 in the same sequential job. A Shell failure therefore suppresses those later security steps under the default `success()` condition.
+- `.github/workflows/ui-audit.yml` has no push trigger, so its added push-only Shell step is unreachable under the declared events.
+- Preferred proposal: separate independent `ui-shell-e2e` and `security-e2e` jobs with no dependency between them; retain fail-closed security setup/tests; restore push trigger to main while retaining pull_request to main. This is a proposal only, not authorization to edit workflows.
+- UI-002 keyboard matrix remains 48/48 PASS, but full Shell E2E is FAIL and manual browser acceptance is NOT RUN. PR #137 remains OPEN / NOT MERGED.
+- Workflow changes remain outside the approved UI-002 scope. No workflow fix, branch-protection change, PR edit, merge or deployment is authorized by this review.
+
+### Coordinator disposition
+
+1. CORE R5 accepted as a truthful blocked handoff, not as P0-TI-00 completion. Static AST cannot proceed until the controlled checkout/compiler prerequisites are available.
+2. DESIGN review accepted as a diagnostic/proposal handoff only. The recommended orchestration is independent jobs; implementation requires a separate owner decision.
+3. AUDIT-008/009 remain critical blockers. PR #137 remains unmerged and must not be treated as accepted.
+4. Only coordination documentation is updated. No source, test, workflow, config, SQL/DDL, DB, migration, branch, PR, merge or deployment changes were made by the coordinator.
