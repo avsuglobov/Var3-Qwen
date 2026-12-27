@@ -180,3 +180,19 @@ Coordination — не архив и не факультативная справ
 - AUDIT-008/009: критические блокеры; SaaS customer-data admission — NO-GO до независимого HTTP + PostgreSQL acceptance.
 
 **Важно:** упоминания активных `core/STORAGE-001`, `design/UI-BASELINE-001` и прежних SHA в разделах выше — исторические и superseded. Текущие refs определяет только [LIVE_BRANCH_REGISTRY.md](LIVE_BRANCH_REGISTRY.md), проверенный непосредственно через GitHub.
+
+
+---
+
+## 15. Единый реестр готовности SaaS к запуску — 2026-12-27
+
+Главная сводка двух независимых аудитов, внешней AI Launch Readiness Roadmap, действующих решений владельца и зависимостей между работами: [SAAS_LAUNCH_READINESS_REGISTER.md](SAAS_LAUNCH_READINESS_REGISTER.md).
+
+Этот реестр является living document: координатор обновляет его по проверенным handoff/PR/CI evidence и точным SHA. Он не заменяет `MASTER_DEVELOPMENT_ROADMAP.md` и не выдаёт разрешение на реализацию.
+
+Текущая позиция:
+- `main@bf9391cc7f2c772fd0f2587098a0793fb3f18394`;
+- AUDIT-008/009 остаются NO-GO для допуска реальных клиентских данных до независимого HTTP + PostgreSQL acceptance;
+- CORE — только read-only P0-TI-00 и письменный план disposable PostgreSQL fixture;
+- DESIGN — UI-002 в существующем PR #137, browser acceptance требуется повторить на актуальном PR HEAD; UI-003 только диагностика;
+- никакие merge, deployment, DB/SQL, миграции, SaaS admission или платежные действия не разрешены этим реестром.
