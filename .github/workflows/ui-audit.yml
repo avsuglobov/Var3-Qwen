@@ -6,13 +6,6 @@
 name: UI-аудит
 
 on:
-  # Browser acceptance runs directly on the dedicated UI-002 work branch.
-  push:
-    branches: [design/UI-002-skip-link-focus]
-    paths:
-      - "web/e2e/shell.check.mjs"
-      - "web/styles/globals.css"
-      - ".github/workflows/ui-audit.yml"
   pull_request:
     branches: [main]
     paths:
