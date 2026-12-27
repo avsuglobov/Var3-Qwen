@@ -73,3 +73,13 @@
 **Не утверждены:** RPO/RTO, backup cadence/retention, RF providers/regions, BYTEA vs object storage, capacity/budget, downtime, key custody. Не додумывать и не заполнять числами без отдельного решения владельца.
 
 **Связанный технический документ:** `architecture/ADR-STORAGE-002.md`. Это design baseline/proposal, не доказательство реализации. В частности, текущий legacy write-behind путь ещё не удовлетворяет commit-before-success.
+
+
+---
+
+## Решения владельца от 2026-12-27 — следующий этап CORE / DESIGN
+
+| CD-20261227-01 | CORE продолжает только read-only P0-TI-00: production runtime evidence, ALS module identity, AST-backed Store consumer inventory и точная декомпозиция; без кода, тестов, CI, БД, SQL/DDL, веток и PR | Принято владельцем | Согласованный отчёт координатора по handoff CORE |
+| CD-20261227-02 | Разрешена только отдельная реализация DESIGN UI-002 в `design/UI-002-skip-link-focus` от live main; один PR, без merge/deploy; UI-003 остаётся диагностикой | Принято владельцем | Явное согласие владельца на рекомендацию координатора |
+| CD-20261227-03 | CORE может подготовить письменный план disposable PostgreSQL fixture; фактическое создание/подключение/запуск запрещены до отдельного разрешения | Принято владельцем | Явное согласие владельца на рекомендацию координатора |
+| CD-20261227-04 | AUDIT-008/009 остаются критическим NO-GO для допуска реальных клиентских данных до независимого HTTP + PostgreSQL acceptance на точном SHA | Зафиксировано как обязательный release gate | Текущие audit handoffs и решение владельца |
