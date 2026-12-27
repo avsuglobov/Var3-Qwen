@@ -1,0 +1,31 @@
+component,area,status,evidence,notes
+web/Next.js app (60+ routes),Backend,PASS,evidence/build.out;typecheck.out,production build + typecheck 0 errors
+web/lib/server/store.ts snapshot engine,Backend,PASS-with-defect,evidence/pg-workspace-kv-state.out,ALS defect: data lands in default workspace (AUDIT-008)
+web/lib/server/auth.ts guards,Backend,PASS-with-defect,evidence/probe-tenant-lifecycle.out,durable resolver works; ALS enterWith does not reach handler (AUDIT-008/009)
+web/lib/server/api-keys.ts guardV1,Backend,FAIL,evidence/probe-isolation-b2.out,v1 data written to default workspace (AUDIT-009)
+web/lib/server/tenant-context.ts resolver,Backend,PASS,evidence/probe-tenant-lifecycle.out,SQL resolver + fail-closed
+web/lib/server/tenant-registration.ts,Backend,PASS,evidence/probe-tenant-lifecycle.out,register 202 pending; concurrency-safe (integration test)
+web/lib/server/tenant-activation.ts,Backend,PASS,evidence/probe-tenant-lifecycle.out,activation 200 via operator
+web/lib/server/tenant-first-workspace.ts,Backend,PASS,evidence/probe-tenant-lifecycle.out,first workspace 201; session switched
+web/lib/server/saas/* (11 modules; 1939 loc),Backend,PASS,tests PASS with live PG,contracts + runtimes; commercial owner approval flow strict
+web/lib/server/storage/pg-migrations.ts (40+ tables),Database,PASS,evidence/vitest-summary.out,idempotent migrations; advisory lock; applied on fresh PG 16.4
+web/lib/server/storage/postgres.ts,Database,PASS-with-defect,evidence/pg-workspace-kv-state.out,per-workspace filters exist; ALS upstream breaks scoping
+web/lib/server/storage/{file;sqlite}-driver.ts,Database,FAIL,evidence/probe-file-driver-session.out,auth mode inoperable (AUDIT-011); public routes 404 (AUDIT-010)
+public routes (hook;pay;widget;webhooks),API,PASS (pg) / FAIL (file),evidence/probe-tenant-lifecycle.out;e2e-api.out,postgres receive 200; file 404
+/api/collections/* (14 collections),API,FAIL,evidence/probe-isolation-cross-tenant.out,cross-tenant read/write/delete (AUDIT-008)
+/api/v1/* (leads;tasks;notifications),API,FAIL,evidence/probe-isolation-b2.out,default-workspace scope (AUDIT-009)
+/api/auth/* (login;bootstrap;sessions;totp;users),API,PASS,evidence/probe-tenant-lifecycle.out,bootstrap/login/users work; no public signup (AUDIT-012)
+/api/workspaces (+switch),API,PASS,evidence/probe-isolation-b2.out,switch membership-validated; hostile switch 403
+/api/platform/tenants/*,API,PASS,evidence/probe-tenant-lifecycle.out,pending list + activate as operator
+/api/search;/api/export/*,API,FAIL (isolation),evidence/probe-isolation-c.out,results served from shared default pool
+CSRF Origin middleware,Security,PASS,evidence/probe-csrf-headers.out,403 on foreign origin
+Rate limiting (login/webhook/pay),Security,PASS,evidence/probe-csrf-headers.out;probe-file-driver-session.out,429 with Retry-After
+Session cookies (HttpOnly; SameSite=Lax),Security,PASS,evidence/probe-csrf-headers.out,Secure flag conditional on HTTPS
+Secrets (scrypt; AES-256-GCM; TAC),Security,PASS,evidence/server-startup-tac-rejection.log,fail-closed gates work
+TAC keyring requirement,Security/Deploy,FAIL (docs),evidence/server-startup-tac-rejection.log,AUDIT-002: undocumented
+hash leak /api/auth/users,Security,PASS (fixed),evidence/probe-tenant-lifecycle.out,AUDIT-001 fixed in main
+Frontend pages (16 разделов + платные виджеты),Frontend,MIXED,evidence/e2e-*.out,9/19 suites PASS; 8 FAIL (a11y + drift); a11y suite BLOCKED
+docs/audits registry,Process,PASS,existing materials preserved,run-002 additive
+infra/txcore (SQL/Python),Database,NOT RUN,вне web-приложения; см. w-01/w-4 workflows CI,evidence insufficient
+skills/; scripts/ (root),Tooling,NOT APPLICABLE,вспомогательные материалы среды разработки,
+deploy/nginx + docker-compose,DevOps,STATIC PASS,headers HSTS/XFO/nosniff/CSP на nginx; unsafe-inline в CSP
