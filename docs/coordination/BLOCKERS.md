@@ -374,3 +374,15 @@ Current main CI PASS does not close these blockers. Destructive UI fixture remai
 CORE preparation report and DESIGN baseline report are recorded in `handoffs/inbox/CORE-P0-REPORT-20261227.md` and `handoffs/inbox/DESIGN-UI-BASELINE-20261227.md`. These reports did not change code or tests and do not close blockers.
 
 **Execution gate:** no implementation, test/workflow modification, task branch, migration or PR until the owner approves a specific bounded task. AUDIT-008/009 remain NO-GO for real customer data.
+
+
+---
+
+## Owner decision update — 2026-12-27
+
+- **AUDIT-008 / AUDIT-009 — CRITICAL / OPEN:** Tenant/Workspace isolation remains unproven and customer data admission is NO-GO. CORE is authorized for read-only P0-TI-00 only; no implementation until a later explicit owner decision. Evidence/decomposition: `handoffs/inbox/CORE-P0-TENANT-ISOLATION-DETAILED-DECOMPOSITION-002.md`.
+- **P0-TI-00 evidence gap:** production Next.js ALS boundary reproduction and AST-complete Store consumer inventory remain to be established. CORE must report BLOCKED if production runtime evidence cannot be obtained; no assumption may be presented as proof.
+- **Disposable PostgreSQL fixture:** plan-only authorized. Actual DB creation/connection, SQL/DDL, fixture execution and tests are NOT AUTHORIZED pending separate owner approval.
+- **UI-002:** owner approved a narrow independent implementation branch and one PR from current live main; not merged until coordinator review and separate owner merge approval.
+- **UI-003:** diagnostic-only; implementation not authorized in this work order.
+- **PR #136:** independent audit PR remains OPEN / NOT MERGED; no merge authorization.
