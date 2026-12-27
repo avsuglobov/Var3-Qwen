@@ -120,3 +120,26 @@ Owner decisions записаны в `decisions/OWNER-STORAGE-DECISIONS-001.md`; 
 7. Present costed RF/economy-DR options before owner decisions on RPO/RTO, retention, downtime and key custody.
 
 No implementation, migration, route admission, deployment, merge or archive deletion is authorized by this audit. See REPOSITORY_AUDIT_20261226.md.
+## Актуализация 2026-12-27 — после CORE P0 и DESIGN UI baseline
+
+**Проверенные в отчётах refs:** main `a31262264c97db5b0fa04ea3b80563a5a239b660`; Coordination на старте отчётов `77555eeabf2ffe37362ead18cc56d00c02ea43e7`; PR #136 открыт, не слит. Перед каждым новым этапом проверить live HEAD заново.
+
+### Статус и порядок
+1. **CORE P0 preparation (без кода):** завершить полный реестр Tenant context / guard / Store / default consumers, детальную безопасную ALS границу, системный default access model, отдельную миграционную стратегию и HTTP+PostgreSQL acceptance matrix. Текущий отчёт подтвердил системную причину AUDIT-008/009, но окончательная декомпозиция ещё ожидается.
+2. **DESIGN UI preparation (без кода):** уточнить UI-002 skip-link/focus ring и UI-003 кириллица/контраст с точными файлами и browser acceptance. Перед реализацией проверить актуальность инвентаризации относительно main@a3126226.
+3. **Coordinator review:** сопоставить окончательный CORE handoff и DESIGN preparation handoff, зависимости и scope; обновить реестры и предложить владельцу небольшие implementation tasks.
+4. **Owner authorization:** не начинать изменения кода, тестов, CI или создание task branches до отдельного одобрения владельцем конкретного этапа.
+5. **Implementation/acceptance:** короткоживущие task branches от проверенного live main; один Task ID — один scope — один PR. Никакого merge в main без отдельного одобрения владельца.
+
+### P0 security gate
+AUDIT-008/009 остаются Critical/NO-GO. Требуется исправление общего Tenant/Workspace context boundary и fail-closed поведения, а не frontend filtering и не точечная правка одного endpoint. Системный default для публичного системного реестра отделить от пользовательских данных. Все Store consumers/API v1 проверить. Реальная HTTP + PostgreSQL проверка обязана доказать отказ cross-tenant CRUD/list/search/notifications/API v1, отказ spoofed/no-context и физическое разделение данных. Default data migration — отдельный план и отдельное разрешение; не запускать автоматически.
+
+### UI ограничения
+- App Shell сохраняем; переписывание legacy UI не планируется без доказанной необходимости.
+- UI-001 E2E drift/API expectation updates не выполнять до подтверждения контрактов CORE.
+- UI-002 и UI-003 можно рассматривать как независимые frontend-only slices после точной декомпозиции.
+- UI-004 Workspace race и UI-005 AuthGate зависят от согласованных CORE auth/context contracts.
+- Не начинать Tenant onboarding, membership, SaaS Import, SaaS AI, тарифы/квоты и коммерческую воронку до соответствующих API/security gates.
+
+### Запреты
+PR #136 не сливать без отдельного owner review/approval. Не выполнять миграцию default данных, изменения main, route admission, production/staging DDL, deployment, payments/provider activation или другие gated actions без отдельного письменного разрешения.
