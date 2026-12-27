@@ -12,7 +12,7 @@ P0-TI-00 выполнен частично. По исходному коду и 
 
 Но owner decision запрещает в этой задаче запускать тесты, подключаться к БД и выполнять fixtures. Поэтому я не повторял runtime-сценарий и не могу выдать новое наблюдение context identity на guard → awaited handler → nested service → Store getter.
 
-Выполнен read-only source inventory: подтверждены 127 API route files по Git tree, изучен существующий AST-based route guard inventory test, найдено 71 runtime path с прямыми Store API вызовами. Однако полный AST-backed import/call-graph inventory всех routes, services, indirect consumers и workers не был построен/исполнен. GitHub code search не является AST-доказательством. Эти части отмечены BLOCKED / NOT RUN, а не объявлены PASS.
+Выполнен read-only source inventory: подтверждены 127 API route files по Git tree, изучен существующий AST-based route guard inventory test, найдено 70 enumerated runtime path с прямыми Store API вызовами. Однако полный AST-backed import/call-graph inventory всех routes, services, indirect consumers и workers не был построен/исполнен. GitHub code search не является AST-доказательством. Эти части отмечены BLOCKED / NOT RUN, а не объявлены PASS.
 
 **Итог P0-TI-00: BLOCKED.** Требуется отдельное ограниченное разрешение на read-only production-runtime diagnostic (с изолированной средой и DB, если она необходима) и на запуск отдельного статического AST inventory tooling. Никаких реализационных действий не выполнено. AUDIT-008/009 остаются NO-GO для SaaS admission.
 
@@ -197,7 +197,7 @@ Existing web/tests/tenant-route-guard-inventory.test.ts blob 5480887fb05c04daaf9
 
 ### 6.2 Candidate direct Store API consumer paths from code search
 
-Read-only GitHub source search for getServerStore() returned the following runtime paths. The 71-path count is a search result/candidate inventory, not an AST-proven exhaustive call graph.
+Read-only GitHub source search for getServerStore() returned the following runtime paths. The code-search response returned 71 results; this handoff enumerates 70 runtime paths that could be reconciled to source paths. One search hit was not confidently reconciled and is deliberately not claimed as inventoried. This is a candidate inventory, not an AST-proven exhaustive call graph.
 
 **HTTP route candidates:**
 - web/app/api/events/route.ts
