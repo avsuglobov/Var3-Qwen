@@ -331,6 +331,8 @@ Copies improve discoverability; they do not represent fresh runtime tests or own
 
 ## New handoffs — 2026-12-27
 
+| ID | Отправитель → получатель | Содержание | Дата | Статус | Источник |
+|---|---|---|---|---|---|
 | CORE-P0-TI-DECOMP-002 | CORE → Coordinator | Detailed Tenant/Workspace isolation decomposition; read-only analysis, P0-TI-00 next | 2026-12-27 | Reviewed; next action owner-approved read-only P0-TI-00 | `handoffs/inbox/CORE-P0-TENANT-ISOLATION-DETAILED-DECOMPOSITION-002.md` |
 | DESIGN-UI-002-003-READINESS | DESIGN → Coordinator | UI-002/UI-003 readiness and browser acceptance plan | 2026-12-27 | Reviewed; UI-002 implementation approved narrowly, UI-003 diagnostic-only | `handoffs/inbox/DESIGN-UI-002-003-READINESS-20261227.md` |
 | OWNER-DECISION-CORE-DESIGN-20261227 | Coordinator → CORE + DESIGN | Owner-approved scope, execution order, prompts and hard safety gates | 2026-12-27 | Active instruction; see linked decision document | `OWNER_DECISION_CORE_DESIGN_NEXT_ACTIONS_20261227.md` |
