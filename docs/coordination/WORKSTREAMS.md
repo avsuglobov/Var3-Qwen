@@ -1,8 +1,12 @@
+# Рабочие потоки CORE и DESIGN
+
+**Ветки:** CORE и DESIGN — роли, не постоянные refs; актуальные существующие ветки и правила создания task branches — только в [LIVE_BRANCH_REGISTRY.md](LIVE_BRANCH_REGISTRY.md). На live snapshot 2026-12-27 постоянные `saas/w4-product-foundation`, `design/UI-BASELINE-001` и `UI-frontend` отсутствуют. Не использовать эти имена как target. Новые ветки `core/<TASK-ID>-<slug>` / `design/<TASK-ID>-<slug>` создаются от live `main` только по отдельному owner approval.
+
 # Рабочие потоки CORE и UI-FRONTEND
 
 ## CORE — SaaS foundation
 
-**Ветка:** `saas/w4-product-foundation`
+**Ветка:** см. `LIVE_BRANCH_REGISTRY.md`; постоянной ветки CORE нет
 
 Зона ответственности:
 - серверная архитектура и бизнес-логика SaaS;
@@ -17,7 +21,7 @@ CORE не изменяет UI-компоненты и frontend-сценарии.
 
 ## UI-FRONTEND
 
-**Ветка:** `UI-frontend`
+**Ветка:** см. `LIVE_BRANCH_REGISTRY.md`; постоянной ветки DESIGN нет
 
 Зона ответственности:
 - страницы, компоненты, визуальная система и навигация;
