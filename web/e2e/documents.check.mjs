@@ -97,8 +97,8 @@ async function main() {
     check("этап 26: DOC-206 создан с вложением (сервер)", (await apiItems("documents", BASE)).find((d) => d.id === "DOC-206")?.attachment?.name === "aiws-doc-26.txt");
     // Этап 31: без провайдера саммари не подменяется демо-ответом — честная ошибка «в разработке»
     await page.locator("[data-testid=docs-summary][data-doc=DOC-206]").click();
-    await page.waitForFunction(() => (document.querySelector("[data-testid=docs-feedback]")?.textContent ?? "").includes("в разработке"), { timeout: 15000 });
-    check("этап 26/31: AI-саммари без провайдера — честная ошибка «в разработке», фейкового саммари нет", (await page.locator("[data-testid=docs-summary-row][data-doc=DOC-206]").count()) === 0);
+    await page.waitForFunction(() => (document.querySelector("[data-testid=docs-feedback]")?.textContent ?? "").includes("ai_not_configured"), null, { timeout: 15000 });
+    check("этап 26/31: AI-саммари без провайдера — честная production-ошибка 503 ai_not_configured, фейкового саммари нет", (await page.locator("[data-testid=docs-summary-row][data-doc=DOC-206]").count()) === 0);
     const searchHit = await page.request.get(BASE + "/api/search?q=%D0%B2%D0%B5%D0%BD%D1%82%D0%B8%D0%BB%D1%8F%D1%86%D0%B8%D1%8F&type=document");
     const hitBody = await searchHit.json();
     check("этап 26: содержимое вложения в FTS-индексе — поиск «вентиляция» находит DOC-206", JSON.stringify(hitBody).includes("DOC-206"));
