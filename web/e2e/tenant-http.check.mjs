@@ -59,7 +59,7 @@ if (!keyringPath) {
   keyringDir = mkdtempSync(path.join(os.tmpdir(), "aiws-tenant-http-tac-"));
   keyringPath = path.join(keyringDir, "tac.keyring.json");
   const payload = [{
-    key_id: `tac-http-${new Date().toISOString().slice(0, 7).replace("-", "")}-1`,
+    key_id: `tac-${new Date().toISOString().slice(0, 7).replace("-", "")}-test-1`,
     secret: randomBytes(32).toString("hex"),
     max_ttl_seconds: 120
   }];
