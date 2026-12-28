@@ -11,8 +11,8 @@ import { rmSync, mkdtempSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
-import { createRequire } from "node:module";
 import { reporter, launch } from "./lib/harness.mjs";
+import { prepareStandaloneAssets } from "./lib/standalone.mjs";
 
 const { check, done } = reporter();
 const PORT = 3123;
@@ -25,11 +25,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** Свежий сервер на чистом каталоге данных (открытый режим, без блока auth). */
 async function startFresh() {
+  if (process.env.BASE_URL) throw new Error("BASE_URL is forbidden for isolated Security E2E fixtures.");
   const dataDir = mkdtempSync(path.join(os.tmpdir(), "aiws-r5-e2e-"));
-  const child = spawn(process.execPath, [createRequire(import.meta.url).resolve("next/dist/bin/next"), "start", "-p", String(PORT)], {
+  const serverPath = prepareStandaloneAssets();
+  const child = spawn(process.execPath, [serverPath], {
     cwd: process.cwd(),
     stdio: ["ignore", "pipe", "pipe"],
-    env: { ...process.env, AIWS_DATA_DIR: dataDir, AIWS_REQUIRE_SETUP_CODE: "0", AIWS_DEBUG: "1", AIWS_ALLOW_OPEN_MODE: "1", AIWS_MASTER_KEY: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", NEXT_TELEMETRY_DISABLED: "1" }
+    env: { ...process.env, PORT: String(PORT), HOSTNAME: "127.0.0.1", AIWS_DATA_DIR: dataDir, AIWS_DB_DRIVER: "file", AIWS_REQUIRE_SETUP_CODE: "0", AIWS_DEBUG: "1", AIWS_ALLOW_OPEN_MODE: "1", AIWS_MASTER_KEY: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", NEXT_TELEMETRY_DISABLED: "1" }
   });
   child.stdout.on("data", () => {});
   child.stderr.on("data", () => {});

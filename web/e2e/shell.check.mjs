@@ -4,8 +4,8 @@
    Запуск: npm run build && npm run e2e   (сервер `next start` поднимается скриптом; BASE_URL — чтобы использовать свой).
    Переменные: PORT, BASE_URL, CHROMIUM_PATH, CHROMIUM_ARGS, PLAYWRIGHT_MODULE. */
 import { spawn } from "node:child_process";
-import { createRequire } from "node:module";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { prepareStandaloneAssets } from "./lib/standalone.mjs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { contrastProbe } from "./lib/contrast-probe.mjs";
@@ -47,7 +47,8 @@ async function main() {
   mkdirSync(artifactDir, { recursive: true });
   mkdirSync(join(artifactDir, "videos"), { recursive: true });
   // запускаем отдельный Next server с disposable file-backed store.
-  server = spawn(process.execPath, [createRequire(import.meta.url).resolve("next/dist/bin/next"), "start", "-p", PORT], { detached: process.platform !== "win32", stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, PORT, AIWS_DB_DRIVER: "file", AIWS_DATA_DIR: dataDir, AIWS_ALLOW_OPEN_MODE: "1", AIWS_MASTER_KEY: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", NEXT_TELEMETRY_DISABLED: "1" } });
+  const serverPath = prepareStandaloneAssets();
+  server = spawn(process.execPath, [serverPath], { detached: process.platform !== "win32", stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, PORT, HOSTNAME: "127.0.0.1", AIWS_DB_DRIVER: "file", AIWS_DATA_DIR: dataDir, AIWS_ALLOW_OPEN_MODE: "1", AIWS_MASTER_KEY: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", NEXT_TELEMETRY_DISABLED: "1" } });
   server.stdout.on("data", (chunk) => serverLogs.push(chunk.toString()));
   server.stderr.on("data", (chunk) => serverLogs.push(chunk.toString()));
   server.on("exit", (exitCode, signalCode) => serverLogs.push("\n[server exit code=" + exitCode + " signal=" + signalCode + "]\n"));
