@@ -181,7 +181,7 @@ async function main() {
     // ---------- empty
     await reset(); await importSnapshot({ version: 1, LEADS: [], CONVERSATIONS: [], DOCUMENTS: [], ONBOARDING: [], TASKS: [], CALENDAR_EVENTS: [], NOTIFICATIONS: [], AGENTS: [], COURSES: [], CERTIFICATES: [], EMAILS: [], TG_MESSAGES: [], WORKFLOWS: [], INVOICES: [], KNOWLEDGE_SOURCES: [], SUPPLY_REQUESTS: [], SUPPLY_OFFERS: [] }); await open();
     const empties = await Promise.all(["Лиды в базе", "Созданные счета", "Сообщения от ИИ", "Передано менеджеру"].map((l) => kpi(l).innerText()));
-    check("empty: все KPI показывают «—» и подсказку, что делать", empties.every((t) => t.includes("—")) && /Лиды появятся после подключения каналов/.test(empties[0]) && /Подключите канал/.test(empties[2]));
+    check("empty: нулевые KPI показаны как реальные нули, без выдуманных данных", empties.every((t) => /(^|\s)0(\s|$)/.test(t)) && /Всего лидов в базе: 0/.test(empties[0]));
     check("empty: баннер онбординга скрыт (шагов нет — нечего показывать), журнал — понятное пустое состояние", (await page.locator("[data-testid=onboarding]").count()) === 0 && /Событий пока нет/.test(await text("[data-testid=journal]")));
     check("empty: шапка не ломается (уведомления из своих коллекций, точка состояния каналов видимая, аватар открывает меню профиля)", (await page.locator("[data-testid=channels-dot-mark]").count()) === 1 && (await page.locator("[data-testid=topbar-avatar]").count()) === 1);
 
@@ -197,7 +197,7 @@ async function main() {
 
     // ---------- повреждённое хранилище: приложение стартует на чистом старте (этап 31)
     await reset(); await setFaults({ corrupt: true }); await open();
-    check("повреждённый файл хранилища: приложение стартует с пустой базой (KPI «—»), XSS-запись отброшена", (await kpi("Лиды в базе").innerText()).includes("—") && (await page.locator("#pwn").count()) === 0);
+    check("повреждённый файл хранилища: приложение стартует с пустой базой (KPI 0), XSS-запись отброшена", /(^|\s)0(\s|$)/.test(await kpi("Лиды в базе").innerText()) && (await page.locator("#pwn").count()) === 0);
 
     // ---------- кнопка «Обновить»
     await reset(); await setFaults({ latencyMs: 1200 }); await open();
