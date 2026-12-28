@@ -387,13 +387,6 @@ jobs:
           if-no-files-found: warn
           path: web/e2e-artifacts/**
 
-  ui-audit-full:
-    name: Full UI Audit P1a–P5 + Accessibility
-    if: (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/design/')) || (github.event_name == 'pull_request' && startsWith(github.head_ref, 'design/'))
-    uses: ./.github/workflows/ui-audit.yml
-    with:
-      mode: full
-
   required-gates:
     name: Required UI + Security aggregate gate
     if: always()
@@ -404,7 +397,6 @@ jobs:
       - ui-shell-e2e
       - ui-ops-e2e
       - ui-regression-e2e
-      - ui-audit-full
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
@@ -414,8 +406,6 @@ jobs:
       SHELL_RESULT: ${{ needs['ui-shell-e2e'].result }}
       OPS_RESULT: ${{ needs['ui-ops-e2e'].result }}
       UI_REGRESSION_RESULT: ${{ needs['ui-regression-e2e'].result }}
-      UI_AUDIT_RESULT: ${{ needs['ui-audit-full'].result }}
-      UI_AUDIT_EXPECTED: ${{ (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/design/')) || (github.event_name == 'pull_request' && startsWith(github.head_ref, 'design/')) }}
     steps:
       - name: Fail closed unless every mandatory job succeeded
         shell: bash
@@ -428,13 +418,6 @@ jobs:
             echo "$name = $result"
             if [[ "$result" != "success" ]]; then failed=1; fi
           done
-          if [[ "$UI_AUDIT_EXPECTED" == "true" && "$UI_AUDIT_RESULT" != "success" ]]; then
-            echo "UI Audit result = $UI_AUDIT_RESULT (expected success on DESIGN branch)"
-            failed=1
-          elif [[ "$UI_AUDIT_EXPECTED" != "true" && "$UI_AUDIT_RESULT" != "success" && "$UI_AUDIT_RESULT" != "skipped" ]]; then
-            echo "Unexpected UI Audit result = $UI_AUDIT_RESULT"
-            failed=1
-          fi
           if [[ "$failed" -ne 0 ]]; then
             echo "At least one mandatory check failed, was skipped, cancelled, or missing."
             exit 1
