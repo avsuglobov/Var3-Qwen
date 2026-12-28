@@ -40,7 +40,7 @@ async function main() {
 
     // ---------- success: демо-данные
     await reset(); await open();
-    const kpis = { "Лиды за период": "6", "Созданные счета": "4", "Сообщения от ИИ": "4", "Передано менеджеру": "2" };
+    const kpis = { "Лиды в базе": "6", "Созданные счета": "4", "Сообщения от ИИ": "4", "Передано менеджеру": "2" };
     let ok = true; for (const [label, v] of Object.entries(kpis)) { const t = await kpi(label).innerText(); if (!new RegExp(`(^|\\s)${v}(\\s|$)`).test(t)) ok = false; }
     check("KPI на демо-данных: 6 / 4 / 4 / 2 (как в прототипе)", ok);
     check("«Демо»: плашки в шапке больше нет (правка приёмки 2.8 — признак демо-режима в личном меню аватара)", !(await page.locator("main header", { has: page.getByRole("heading", { name: "Обзор" }) }).innerText()).includes("Демо") && (await page.locator("[data-kpi] >> text=Демо").count()) === 0);
@@ -58,9 +58,9 @@ async function main() {
     const attentionButtons = await page.locator("[data-testid=attention-block] [data-testid=attention-action]").evaluateAll((els) => els.map((b) => getComputedStyle(b).backgroundColor));
     const accentBg = await page.locator("[data-testid=nav-create]").evaluate((b) => getComputedStyle(b).backgroundColor);
     check("блок «Требует внимания»: акцентная кнопка одна, остальные — вторичные (правка приёмки 2.1)", attentionButtons.filter((c) => c === accentBg).length === 1, JSON.stringify(attentionButtons));
-    check("KPI «Лиды»: подсказка «В базе сейчас: 6»", /В базе сейчас: 6/.test(await kpi("Лиды за период").innerText()));
+    check("KPI «Лиды»: подсказка «Всего лидов в базе: 6»", /Всего лидов в базе: 6/.test(await kpi("Лиды в базе").innerText()));
     // Этап 6 «Тёплой редакции»: KPI без карточек — числа прямо на фоне страницы
-    const kpiFrame = await kpi("Лиды за период").evaluate((el) => { const s = getComputedStyle(el); return { border: s.borderTopWidth, bg: s.backgroundColor }; });
+    const kpiFrame = await kpi("Лиды в базе").evaluate((el) => { const s = getComputedStyle(el); return { border: s.borderTopWidth, bg: s.backgroundColor }; });
     check("KPI без карточек: у показателя нет рамки и заливки (число на фоне страницы)", kpiFrame.border === "0px" && (kpiFrame.bg === "rgba(0, 0, 0, 0)" || kpiFrame.bg === "transparent"), JSON.stringify(kpiFrame));
     // П.1.1/п.1.2 этапа 12: аватар открывает меню профиля; «Агенты N из M» — в поповере
     // состояния каналов (видимая точка рядом с колокольчиком)
@@ -180,7 +180,7 @@ async function main() {
 
     // ---------- empty
     await reset(); await importSnapshot({ version: 1, LEADS: [], DOCUMENTS: [], CONVERSATIONS: [], ONBOARDING: [] }); await open();
-    const empties = await Promise.all(["Лиды за период", "Созданные счета", "Сообщения от ИИ", "Передано менеджеру"].map((l) => kpi(l).innerText()));
+    const empties = await Promise.all(["Лиды в базе", "Созданные счета", "Сообщения от ИИ", "Передано менеджеру"].map((l) => kpi(l).innerText()));
     check("empty: все KPI показывают «—» и подсказку, что делать", empties.every((t) => t.includes("—")) && /Лиды появятся после подключения каналов/.test(empties[0]) && /Подключите канал/.test(empties[2]));
     check("empty: баннер онбординга скрыт (шагов нет — нечего показывать), журнал — понятное пустое состояние", (await page.locator("[data-testid=onboarding]").count()) === 0 && /Событий пока нет/.test(await text("[data-testid=journal]")));
     check("empty: шапка не ломается (уведомления из своих коллекций, точка состояния каналов видимая, аватар открывает меню профиля)", (await page.locator("[data-testid=channels-dot-mark]").count()) === 1 && (await page.locator("[data-testid=topbar-avatar]").count()) === 1);
@@ -197,7 +197,7 @@ async function main() {
 
     // ---------- повреждённое хранилище: приложение стартует на чистом старте (этап 31)
     await reset(); await setFaults({ corrupt: true }); await open();
-    check("повреждённый файл хранилища: приложение стартует с пустой базой (KPI «—»), XSS-запись отброшена", (await kpi("Лиды за период").innerText()).includes("—") && (await page.locator("#pwn").count()) === 0);
+    check("повреждённый файл хранилища: приложение стартует с пустой базой (KPI «—»), XSS-запись отброшена", (await kpi("Лиды в базе").innerText()).includes("—") && (await page.locator("#pwn").count()) === 0);
 
     // ---------- кнопка «Обновить»
     await reset(); await setFaults({ latencyMs: 1200 }); await open();
