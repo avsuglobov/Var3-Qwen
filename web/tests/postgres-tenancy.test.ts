@@ -343,9 +343,24 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
     });
 
     await flush();
-    // Перестройка поискового индекса — debounce 150 мс после записи снимка.
-    await new Promise((resolve) => setTimeout(resolve, 400));
-    await flush(); // flush бросает ошибку, если какие-то записи не сохранились (ошибки не глотаются)
+    // Search indexing is process-local and debounced. Wait for the exact durable projection row
+    // before simulating process restart; a fixed sleep can expire before the timer enqueues its PG writes.
+    const searchPgBeforeRestart = store.driver as unknown as {
+      query(sql: string, values?: unknown[]): Promise<{ rows: { workspace_id: string; ref_id: string }[] }>;
+    };
+    const searchDeadline = Date.now() + 5_000;
+    let searchProjectionPersisted = false;
+    while (Date.now() < searchDeadline) {
+      await flush();
+      const indexed = await searchPgBeforeRestart.query(
+        "SELECT workspace_id, ref_id FROM search_docs WHERE workspace_id = $1 AND ref_id = 'DOC-9001'",
+        [ws.id]
+      );
+      searchProjectionPersisted = indexed.rows.some((row) => row.workspace_id === ws.id && row.ref_id === "DOC-9001");
+      if (searchProjectionPersisted) break;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    expect(searchProjectionPersisted, "search_docs projection for DOC-9001 must be durable before simulated process restart").toBe(true);
 
     // --- имитация перезапуска Node.js: пул закрывается, синглтоны процесса сбрасываются.
     await (store.driver as unknown as { close(): Promise<void> }).close();
