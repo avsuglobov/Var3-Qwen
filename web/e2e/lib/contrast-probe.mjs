@@ -16,6 +16,8 @@ export function contrastProbe() {
   for (let n = walker.nextNode(); n; n = walker.nextNode()) {
     const t = n.nodeValue.trim(); if (!t) continue;
     const el = n.parentElement; if (!el || el.closest("script,style,svg,[aria-hidden='true']")) continue;
+    // WCAG 1.4.3 exempts inactive UI components; disabled controls are not text failures.
+    if (el.closest(":disabled, [aria-disabled='true']")) continue;
     const cs = getComputedStyle(el); if (cs.visibility === "hidden" || cs.display === "none" || +cs.opacity === 0) continue;
     const r = el.getBoundingClientRect(); if (r.width === 0 || r.height === 0) continue;
     const bg = bgOf(el); let fg = parse(cs.color); if (!fg) continue; fg = over({ ...fg, a: fg.a * (+cs.opacity || 1) }, bg);
