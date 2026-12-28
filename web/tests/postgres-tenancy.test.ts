@@ -869,8 +869,9 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
           workspaceId: wsB.id
         }]
       });
+      const { runWithWorkspace } = await import("@/lib/server/workspaces/context");
       const defaultSentinelId = `LD-${suffix}`;
-      await activeStore.api.leads.create({
+      await runWithWorkspace("default", () => activeStore.api.leads.create({
         id: defaultSentinelId,
         name: "Default compatibility sentinel — must not leak into Tenant B",
         channel: "site",
@@ -879,14 +880,14 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
         agentId: "ag-sales",
         value: null,
         events: []
-      });
+      }), { userId: null, role: null });
       const v1Allowed = await v1LeadsGet(new Request("http://localhost/api/v1/leads", {
         headers: { "x-api-key": validRawKey }
       }));
       expect(v1Allowed.status).toBe(200);
       const v1Payload = await v1Allowed.json() as { items: Array<{ id: string }> };
       expect(v1Payload.items.map(item => item.id)).not.toContain(defaultSentinelId);
-      await activeStore.api.leads.remove(defaultSentinelId);
+      await runWithWorkspace("default", () => activeStore.api.leads.remove(defaultSentinelId), { userId: null, role: null });
 
       // Tenant Admin is not a platform operator; only the separate DB grant changes this.
       const operatorRequest = new Request("http://localhost/api/system/snapshots", {
