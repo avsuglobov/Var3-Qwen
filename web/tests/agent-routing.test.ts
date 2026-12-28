@@ -20,6 +20,24 @@ import { GET as routingGet, PUT as routingPut } from "@/app/api/routing/rules/ro
 import { POST as createHookRoute } from "@/app/api/hooks/route";
 import { POST as hookPost } from "@/app/api/hook/[id]/route";
 
+vi.mock("@/lib/server/auth", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/server/auth")>();
+  return {
+    ...actual,
+    withTenantWorkspace: async (
+      _req: Request,
+      _required: "admin" | "manager" | undefined,
+      handler: (context: import("@/lib/server/tenant-context").TenantRequestContext) => unknown
+    ) => handler({
+      userId: "test-tenant-user",
+      workspaceId: "ws-routing-test",
+      tenantId: "tenant-test",
+      tenantRole: "tenant_admin",
+      workspaceRole: "admin"
+    } as import("@/lib/server/tenant-context").TenantRequestContext)
+  };
+});
+
 vi.mock("@/lib/server/workspaces", async (importOriginal) => {
   const { withApprovedPublicRouteFixture } = await import("./helpers/public-route-tenant-fixture");
   return withApprovedPublicRouteFixture(importOriginal);
