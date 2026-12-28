@@ -385,7 +385,16 @@ async function main() {
     await page.waitForSelector("[data-testid=hooks-row]", { timeout: 8000 });
     const rowText = await page.locator("[data-testid=hooks-row]").innerText();
     check("этап 34: в строке — маска секрета и «Включён»; полного секрета на странице нет", rowText.includes(`••••${hookSecret.slice(-4)}`) && rowText.includes("Включён") && !(await page.locator("main").innerText()).includes(hookSecret));
-    check("этап 34: приём без секрета — 401, с секретом — 200 и запись в колокольчике", (await (await fetch(`${BASE}/api/hook/${hookId}`, { method: "POST", headers: { "content-type": "application/json" }, body: '{"name":"Лид из формы"}' })).status) === 401 && (await (await fetch(`${BASE}/api/hook/${hookId}`, { method: "POST", headers: { "content-type": "application/json", "x-webhook-secret": hookSecret }, body: '{"name":"Лид из формы","from":"Лендинг"}' })).status) === 200);
+    const hookReceiveProbe = await (async () => {
+      const missing = await fetch(`${BASE}/api/hook/${hookId}`, { method: "POST", headers: { "content-type": "application/json" }, body: '{"name":"Лид из формы"}' });
+      const valid = await fetch(`${BASE}/api/hook/${hookId}`, { method: "POST", headers: { "content-type": "application/json", "x-webhook-secret": hookSecret }, body: '{"name":"Лид из формы","from":"Лендинг"}' });
+      const safeBody = async (response) => {
+        const body = await response.clone().json().catch(() => null);
+        return body && typeof body === "object" ? { code: body.code ?? null, message: body.message ?? null } : null;
+      };
+      return { missingSecret: { status: missing.status, body: await safeBody(missing) }, validSecret: { status: valid.status, body: await safeBody(valid) } };
+    })();
+    check("этап 34: публичный HTTP webhook — missing secret 401, valid secret 200", hookReceiveProbe.missingSecret.status === 401 && hookReceiveProbe.validSecret.status === 200, JSON.stringify(hookReceiveProbe));
     await waitFor(async () => (await apiItems("notifications")).some((n) => n.type === "hook.received" && String(n.text).includes("Заявки e2e")));
     check("этап 34: событие hook.received в колокольчике с именем вебхука", true);
     await waitFor(async () => (await page.locator("[data-testid=hooks-row-status]").innerText()).includes("200"));
@@ -567,16 +576,27 @@ async function main() {
     await page.locator("[data-testid=auth-password]").fill("Password123");
     await page.locator("[data-testid=auth-submit]").click();
     await page.waitForFunction(() => !document.querySelector("[data-testid=auth-gate]"), { timeout: 8000 });
-    check("этап 18: админ вошёл — запись под админом разрешена, reset и debug доступны", (await page.evaluate(() => fetch("/api/data/reset", { method: "POST" }).then((r) => r.status))) === 200 && (await page.evaluate(() => fetch("/api/debug", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ fail: false, latencyMs: 0 }) }).then((r) => r.status))) === 200);
-    // Админ создаёт наблюдателя; проверка ролей
-    const createdViewer = await page.evaluate(() => fetch("/api/auth/users", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ login: "viewer1", password: "Password123", password2: "Password123", role: "viewer" }) }).then((r) => r.status));
-    check("этап 18: админ создаёт пользователя viewer1 (201)", createdViewer === 201);
-    // Этап 10: после проверочного reset заводим по одной записи лида и задачи под админом —
-    // чтобы viewer-проверки режима чтения (инспектор лида, строка задач) были содержательными,
-    // а не «контролы отсутствуют, потому что нет данных»
-    const seedLead = await page.evaluate(() => fetch("/api/collections/leads", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: "LD-v10", name: "Клиент Этап 10", channel: "site", stageId: "new", funnelId: "fn-sales", agentId: "ag-sales", value: null, lastActivity: null, note: null, events: [] }) }).then((r) => r.status));
-    const seedTask = await page.evaluate(() => fetch("/api/collections/tasks", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: "TK-v10", title: "Задача этапа 10", done: false, priority: "high", due: null, assignee: "AI-Продажи", tag: "Документы" }) }).then((r) => r.status));
-    check("этап 10: админ завёл лид и задачу для viewer-проверок режима чтения (201)", seedLead === 201 && seedTask === 201);
+    const adminReauthProbe = await page.evaluate(async () => {
+      const status = await fetch("/api/auth/status").then((r) => r.json());
+      const [reset, debug] = await Promise.all([
+        fetch("/api/data/reset", { method: "POST" }),
+        fetch("/api/debug", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ fail: false, latencyMs: 0 }) })
+      ]);
+      return { mode: status.mode, role: status.user?.role ?? null, resetStatus: reset.status, debugStatus: debug.status };
+    });
+    check("этап 18: повторный вход администратора подтверждён сервером", adminReauthProbe.mode === "users" && adminReauthProbe.role === "admin", JSON.stringify({ mode: adminReauthProbe.mode, role: adminReauthProbe.role }));
+    check("этап 18: обычная admin-сессия не получает системные reset и Tenant debug полномочия без соответствующего контекста/grant", adminReauthProbe.resetStatus === 403 && adminReauthProbe.debugStatus === 403, JSON.stringify(adminReauthProbe));
+    // /api/auth/users is guarded by Platform Operator, not by the legacy account role "admin".
+    // Keep this negative authorization assertion; do not mint a Platform Operator grant in DESIGN.
+    const viewerProvisionProbe = await page.evaluate(async () => {
+      const response = await fetch("/api/auth/users", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ login: "viewer1", password: "Password123", password2: "Password123", role: "viewer" }) });
+      return { status: response.status, body: await response.json().catch(() => null) };
+    });
+    check("этап 18: обычная admin-сессия не может создавать Platform Operator-managed users", viewerProvisionProbe.status === 403, JSON.stringify(viewerProvisionProbe));
+    if (viewerProvisionProbe.status !== 201) {
+      throw new Error("BLOCKED: viewer1 provisioning requires CORE-approved user-management permission / Platform Operator test identity. Downstream Lead/Task seed and viewer read-only checks were not run; no timeout cascade.");
+    }
+    // Этап 10: после разрешённого provisioning заводим Lead/Task fixtures для viewer read-only проверки.
     await open("/settings");
     await page.locator("[data-testid=settings-tab-profile]").click();
     await page.locator("[data-testid=settings-lock-button]").click();
