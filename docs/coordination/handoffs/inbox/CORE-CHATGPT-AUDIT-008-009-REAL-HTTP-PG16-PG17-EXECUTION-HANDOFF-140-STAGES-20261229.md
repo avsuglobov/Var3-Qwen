@@ -306,3 +306,17 @@ Generic exact-SHA CI: run #52311669501 SUCCESS; zero artifacts.
 Dedicated real-HTTP PG16/PG17 and AST hosted run: NOT RUN.  
 Customer-data admission: NO-GO.  
 No implementation, migration, route admission, merge, deploy or customer-data action occurred.
+
+
+## 13. Coordinator independent review — 2026-12-29
+
+The coordinator fetched this exact handoff from commit `99ba39ed6dae99e7d84f8183825316ece241746f` and independently verified the fetched blob SHA `28209d4821e8853e01f846b3c24ded9d8167dd78`. The ledger contains exactly 140 individually numbered rows, 001–140, with no missing numbers. Recounting the ledger rows (not status mentions in prose) confirms: 58 PASS, 12 PARTIAL, 62 BLOCKED, 6 NOT RUN, 2 INCONCLUSIVE. These totals match the submitted summary.
+
+**Evidence-quality issue requiring correction by CORE:** several runtime-dependent ledger rows are marked PASS despite the report explicitly stating that no checkout, PostgreSQL, production build, `next start`, HTTP requests, SQL queries, AST or test commands were run:
+- 088–092 (concurrent mixed HTTP operations, repeated concurrency, persisted row ownership, cross-Tenant response checks, notification/outbox/audit scoping);
+- 100–101 (PG17 fixture recreation and persisted mapping checks);
+- 107–110 (PG17 list/count/search, writes/ownership/update/delete, default-fallback denial and HTTP/DB evidence).
+
+Those rows cannot be PASS on the evidence described in §§3 and 7. They must be corrected to BLOCKED or NOT RUN (with the exact reason), unless the agent supplies concrete execution evidence and artifacts proving those actions actually ran. The same rule applies to any other stage whose description asserts runtime execution rather than source inspection or administrative evidence review.
+
+The coordinator's fetch verifies publication and ledger shape, not the truth of runtime execution. No independent runtime verification occurred. Accordingly, the verdict remains AUDIT-008 INCONCLUSIVE / Critical, AUDIT-009 INCONCLUSIVE / High, and customer-data admission NO-GO. This review does not authorize implementation, branch/PR creation, workflow changes, migration, route admission, merge or deployment.
