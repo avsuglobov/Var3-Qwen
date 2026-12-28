@@ -343,9 +343,24 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
     });
 
     await flush();
-    // Перестройка поискового индекса — debounce 150 мс после записи снимка.
-    await new Promise((resolve) => setTimeout(resolve, 400));
-    await flush(); // flush бросает ошибку, если какие-то записи не сохранились (ошибки не глотаются)
+    // Search indexing is process-local and debounced. Wait for the exact durable projection row
+    // before simulating process restart; a fixed sleep can expire before the timer enqueues its PG writes.
+    const searchPgBeforeRestart = store.driver as unknown as {
+      query(sql: string, values?: unknown[]): Promise<{ rows: { workspace_id: string; ref_id: string }[] }>;
+    };
+    const searchDeadline = Date.now() + 5_000;
+    let searchProjectionPersisted = false;
+    while (Date.now() < searchDeadline) {
+      await flush();
+      const indexed = await searchPgBeforeRestart.query(
+        "SELECT workspace_id, ref_id FROM search_docs WHERE workspace_id = $1 AND ref_id = 'DOC-9001'",
+        [ws.id]
+      );
+      searchProjectionPersisted = indexed.rows.some((row) => row.workspace_id === ws.id && row.ref_id === "DOC-9001");
+      if (searchProjectionPersisted) break;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    expect(searchProjectionPersisted, "search_docs projection for DOC-9001 must be durable before simulated process restart").toBe(true);
 
     // --- имитация перезапуска Node.js: пул закрывается, синглтоны процесса сбрасываются.
     await (store.driver as unknown as { close(): Promise<void> }).close();
@@ -742,6 +757,7 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
     const userA = `w3-negative-user-a-${suffix}`;
     const userB = `w3-negative-user-b-${suffix}`;
     let operatorUserId = "";
+    let hookId = "";
     const activeStore = (await import("@/lib/server/store")).getServerStore();
     await (activeStore.driver as unknown as { whenReady(): Promise<void> }).whenReady();
     const pg = activeStore.driver as unknown as {
@@ -848,6 +864,99 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
       }));
       expect(v1Denied.status).toBe(403);
 
+      // A valid key bound to Tenant B must run its entire async route handler inside
+      // Workspace B, not inherit the caller's context or fall back to the shared default.
+      await pg.query(
+        "INSERT INTO saas_tenant_memberships (tenant_id, user_id, role, status) VALUES ($1, $2, 'tenant_admin', 'active')",
+        [tenantB, created.user.id]
+      );
+      const validRawKey = generateApiKey();
+      const authWithValidKey = readAuthBlock()!;
+      writeAuthBlock({
+        ...authWithValidKey,
+        apiKeys: [...authWithValidKey.apiKeys, {
+          id: "w3-negative-valid-tenant-b-key",
+          name: "valid-tenant-b-test",
+          userId: created.user.id,
+          keyHash: hashApiKey(validRawKey),
+          prefix: validRawKey.slice(0, 9),
+          createdAt: Date.now(),
+          enabled: true,
+          workspaceId: wsB.id
+        }]
+      });
+      const { runWithWorkspace } = await import("@/lib/server/workspaces/context");
+      const defaultSentinelId = `LD-${suffix}`;
+      await runWithWorkspace("default", () => activeStore.api.leads.create({
+        id: defaultSentinelId,
+        name: "Default compatibility sentinel — must not leak into Tenant B",
+        channel: "site",
+        stageId: "new",
+        funnelId: "fn-sales",
+        agentId: "ag-sales",
+        value: null,
+        events: []
+      }), { userId: null, role: null });
+      const v1Allowed = await v1LeadsGet(new Request("http://localhost/api/v1/leads", {
+        headers: { "x-api-key": validRawKey }
+      }));
+      expect(v1Allowed.status).toBe(200);
+      const v1Payload = await v1Allowed.json() as { items: Array<{ id: string }> };
+      expect(v1Payload.items.map(item => item.id)).not.toContain(defaultSentinelId);
+      await runWithWorkspace("default", () => activeStore.api.leads.remove(defaultSentinelId), { userId: null, role: null });
+
+      // Tenant-scoped webhook lifecycle executes the full handler inside Workspace A.
+      const { POST: hooksPost, GET: hooksGet } = await import("@/app/api/hooks/route");
+      const hookCreatedResponse = await hooksPost(new Request("http://localhost/api/hooks", {
+        method: "POST",
+        headers: { cookie: `aiws_session=${cookieA}`, "content-type": "application/json" },
+        body: JSON.stringify({ name: "Tenant A webhook" })
+      }));
+      expect(hookCreatedResponse.status).toBe(201);
+      const hookCreated = await hookCreatedResponse.json() as { id: string; secret: string; name: string };
+      hookId = hookCreated.id;
+      expect(hookId).toMatch(/^hook-[0-9a-f]{8}$/);
+      expect(hookCreated.secret).toMatch(/^whk_[0-9a-f]{32}$/);
+      await expect(publicRouteWorkspace("hook", hookId)).resolves.toBe(wsA.id);
+
+      const hookListResponse = await hooksGet(new Request("http://localhost/api/hooks", {
+        headers: { cookie: `aiws_session=${cookieA}` }
+      }));
+      expect(hookListResponse.status).toBe(200);
+      const hookList = await hookListResponse.json() as { hooks: Array<{ id: string; secretMasked: string }> };
+      expect(hookList.hooks).toEqual(expect.arrayContaining([
+        expect.objectContaining({ id: hookId, secretMasked: "••••" + hookCreated.secret.slice(-4) })
+      ]));
+
+      const { POST: publicHookPost } = await import("@/app/api/hook/[id]/route");
+      const hookReceiveResponse = await publicHookPost(new Request(`http://localhost/api/hook/${hookId}`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-webhook-secret": hookCreated.secret },
+        body: JSON.stringify({ name: "Tenant A inbound", from: "tenant-a-test" })
+      }), { params: Promise.resolve({ id: hookId }) });
+      expect(hookReceiveResponse.status).toBe(200);
+      const hookNotes = await runWs!(wsA.id, () => api().notifications.list());
+      expect(hookNotes.some((item) => item.type === "hook.received" && item.text.includes("Tenant A webhook"))).toBe(true);
+
+      const { PATCH: hookPatch, DELETE: hookDelete } = await import("@/app/api/hooks/[id]/route");
+      const disabledHook = await hookPatch(new Request(`http://localhost/api/hooks/${hookId}`, {
+        method: "PATCH",
+        headers: { cookie: `aiws_session=${cookieA}`, "content-type": "application/json" },
+        body: JSON.stringify({ enabled: false })
+      }), { params: Promise.resolve({ id: hookId }) });
+      expect(disabledHook.status).toBe(200);
+      const disabledReceive = await publicHookPost(new Request(`http://localhost/api/hook/${hookId}`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-webhook-secret": hookCreated.secret },
+        body: "{}"
+      }), { params: Promise.resolve({ id: hookId }) });
+      expect(disabledReceive.status).toBe(409);
+      const deletedHook = await hookDelete(new Request(`http://localhost/api/hooks/${hookId}`, {
+        method: "DELETE",
+        headers: { cookie: `aiws_session=${cookieA}` }
+      }), { params: Promise.resolve({ id: hookId }) });
+      expect(deletedHook.status).toBe(200);
+
       // Tenant Admin is not a platform operator; only the separate DB grant changes this.
       const operatorRequest = new Request("http://localhost/api/system/snapshots", {
         headers: { cookie: `aiws_session=${cookieA}` }
@@ -933,6 +1042,11 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
       await expect(resolveRuntimeTenantRequestContext(userB, wsB.id)).resolves.toBeNull();
       await expect(resolveMappedTenantWorkspace(wsB.id)).resolves.toBeNull();
     } finally {
+      if (hookId) {
+        const { deleteHook } = await import("@/lib/server/hooks");
+        await runWs!(wsA.id, () => deleteHook(hookId));
+        await pg.query("DELETE FROM workspace_kv WHERE workspace_id = 'default' AND key = $1", [`aiws-route:hook:${hookId}`]);
+      }
       // Drain async Workspace snapshot writes before fixture teardown closes the PG pool.
       await flush();
       if (operatorUserId) {

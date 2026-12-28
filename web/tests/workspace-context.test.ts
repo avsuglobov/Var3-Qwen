@@ -31,6 +31,28 @@ describe("runWithWorkspace authorization context inheritance", () => {
     }, { userId: "user-a", role: "admin", tenantId: tenant, tenantRole: "tenant_admin" });
   });
 
+  it("keeps Tenant and Workspace identity isolated across concurrent async requests", async () => {
+    const [first, second] = await Promise.all([
+      runWithWorkspace("ws-a", async () => {
+        await new Promise((resolve) => setTimeout(resolve, 15));
+        return workspaceContext();
+      }, { userId: "user-a", role: "admin", tenantId: "tenant-a", tenantRole: "tenant_admin" }),
+      runWithWorkspace("ws-b", async () => {
+        await Promise.resolve();
+        return workspaceContext();
+      }, { userId: "user-b", role: "viewer", tenantId: "tenant-b", tenantRole: "member" })
+    ]);
+
+    expect(first).toMatchObject({
+      workspaceId: "ws-a", userId: "user-a", role: "admin",
+      tenantId: "tenant-a", tenantRole: "tenant_admin"
+    });
+    expect(second).toMatchObject({
+      workspaceId: "ws-b", userId: "user-b", role: "viewer",
+      tenantId: "tenant-b", tenantRole: "member"
+    });
+  });
+
   it("accepts explicitly supplied Tenant authorization for the nested principal", () => {
     runWithWorkspace("ws-a", () => {
       runWithWorkspace("ws-a", () => {

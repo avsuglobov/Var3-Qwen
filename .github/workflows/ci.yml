@@ -7,7 +7,7 @@
 name: CI
 
 on:
-  # Every branch push is verified; PR creation/reopen also gets a check without duplicate synchronize runs.
+  # Полный CI запускается при каждом push во все ветки, включая main.
   push:
     branches: ['**']
   pull_request:

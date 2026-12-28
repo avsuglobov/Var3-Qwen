@@ -88,27 +88,26 @@ async function main() {
     check("corrupt: файл вылечен записанным снимком", (await j(await fetch(BASE + "/api/data/export"))).status === 200 && Array.isArray(JSON.parse(await (await fetch(BASE + "/api/data/export")).text()).LEADS));
     await apiReset();
 
-    // ---------- этап 34: входящие вебхуки — контракт /api/hooks и публичный /api/hook/<id>
+    // ---------- Tenant Isolation: legacy open/default mode must not create Tenant webhooks
     try { rmSync((process.env.AIWS_DATA_DIR ?? ".data") + "/secrets.json"); } catch { /* файла нет */ }
     check("секреты очищены: outbound не настроен", (await j(await fetch(BASE + "/api/outbound"))).body.configured === false);
-    const hookCreated = await j(await post("/api/hooks", { name: "Заявки API" }));
-    const hook = hookCreated.body;
-    check("POST /api/hooks: 201, id hook-…, секрет whk_… (только в ответе создания)", hookCreated.status === 201 && /^hook-[0-9a-f]+$/.test(hook.id) && /^whk_[0-9a-f]{32}$/.test(hook.secret));
-    check("GET /api/hooks: маска вместо секрета", !hook.secret.includes((await j(await fetch(BASE + "/api/hooks"))).body.hooks[0].secret) && (await j(await fetch(BASE + "/api/hooks"))).body.hooks[0].secretMasked === "••••" + hook.secret.slice(-4));
-    check("POST пустого имени: 400", (await j(await post("/api/hooks", { name: "" }))).status === 400);
-    const recv = (body, secret) => fetch(`${BASE}/api/hook/${hook.id}`, { method: "POST", headers: { "content-type": "application/json", ...(secret ? { "x-webhook-secret": secret } : {}) }, body });
-    // File/SQLite adapters intentionally do not register durable public-route Tenant–Workspace mappings.
-    // The public hook route must therefore fail closed before parsing payload or checking secrets; handler
-    // signature semantics are covered by hooks.test.ts, while PostgreSQL tenancy tests cover route mapping.
-    check("isolated file driver: public hook endpoint fails closed (404) for absent, wrong and valid secrets", (await recv("{}", null)).status === 404 && (await recv("{}", "whk_bad")).status === 404 && (await recv('{"name":"Лид из вебхука","from":"Лендинг"}', hook.secret)).status === 404);
-    check("isolated file driver: non-JSON and unknown hook ids both fail closed with 404", (await recv("не-json", hook.secret)).status === 404 && (await fetch(`${BASE}/api/hook/hook-нет`, { method: "POST", body: "{}" })).status === 404);
+    const hookCreateDenied = await j(await post("/api/hooks", { name: "Заявки API" }));
+    check("POST /api/hooks без активного Tenant: fail-closed 403", hookCreateDenied.status === 403 && hookCreateDenied.body.code === "tenant_context_required");
+    const hookListDenied = await j(await fetch(BASE + "/api/hooks"));
+    check("GET /api/hooks без активного Tenant: fail-closed 403", hookListDenied.status === 403 && hookListDenied.body.code === "tenant_context_required");
+    const hookPatchDenied = await j(await fetch(BASE + "/api/hooks/hook-e2e-denied", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ enabled: false }) }));
+    check("PATCH /api/hooks без активного Tenant: fail-closed 403", hookPatchDenied.status === 403 && hookPatchDenied.body.code === "tenant_context_required");
+    const hookDeleteDenied = await j(await del("/api/hooks/hook-e2e-denied"));
+    check("DELETE /api/hooks без активного Tenant: fail-closed 403", hookDeleteDenied.status === 403 && hookDeleteDenied.body.code === "tenant_context_required");
+    check("публичный hook без зарегистрированного Tenant mapping: 404", (await fetch(BASE + "/api/hook/hook-e2e-denied", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" })).status === 404);
+    // Публичный маршрут fail-closed до разбора тела и проверки секрета: не-JSON и произвольный
+    // неизвестный id тоже дают 404 (секрет не проверяется вовсе — durable mapping отсутствует).
+    check("публичный hook: не-JSON и произвольный неизвестный id — тоже fail-closed 404", (await fetch(BASE + "/api/hook/hook-нет", { method: "POST", headers: { "content-type": "application/json" }, body: "не-json" })).status === 404 && (await fetch(BASE + "/api/hook/hook-нет", { method: "POST", body: "{}" })).status === 404);
     {
       const notes = (await j(await fetch(BASE + "/api/collections/notifications"))).body;
-      const received = notes.filter((n) => n.type === "hook.received");
-      check("isolated file driver: no hook.received event without durable route mapping", received.length === 0);
+      const received = Array.isArray(notes) ? notes.filter((n) => n.type === "hook.received") : null;
+      check("без durable route mapping событий hook.received не публикуется", Array.isArray(received) && received.length === 0);
     }
-    check("PATCH: включить/выключить; file driver remains fail-closed", (await j(await fetch(`${BASE}/api/hooks/${hook.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ enabled: false }) }))).status === 200 && (await recv("{}", hook.secret)).status === 404);
-    check("DELETE: 200 и далее 404", (await j(await del(`/api/hooks/${hook.id}`))).status === 200 && (await j(await fetch(`${BASE}/api/hooks/${hook.id}`))).status === 404);
 
     // ---------- этап 34: выгрузка лидов наружу — контракт /api/outbound + локальный приёмник
     check("GET /api/outbound до настройки: configured=false", (await j(await fetch(BASE + "/api/outbound"))).body.configured === false);
