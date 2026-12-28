@@ -171,7 +171,7 @@ function createStore(): ServerStore {
     },
     corrupt() {
       const ws = currentWorkspaceId() ?? DEFAULT_WORKSPACE_ID;
-      driver.writeGarbage(GARBAGE);
+      driver.writeGarbage(GARBAGE, ws);
       if (ws === DEFAULT_WORKSPACE_ID) engine = null;
       else engines.delete(ws); // движок workspace пересоздаётся: следующая загрузка разберёт битые данные
     }
