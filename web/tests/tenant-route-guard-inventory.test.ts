@@ -18,7 +18,7 @@ function sourceOf(file: string): string {
 
 const boundaryCalls = new Set([
   "guardPlatformOperatorApi", "guardStrictPlatformOperatorApi", "guardSystemApi", "guardTenantApi", "guardApi",
-  "guardSessionApi", "withV1", "publicRouteWorkspace", "resolveMappedTenantWorkspace",
+  "guardSessionApi", "withV1", "withTenantWorkspace", "publicRouteWorkspace", "resolveMappedTenantWorkspace",
   "resolveRuntimeTenantRequestContext", "listRuntimeTenantWorkspaces"
 ]);
 
@@ -102,6 +102,7 @@ describe("W-3.1 API route guard inventory", () => {
         /guardApi\s*\(/,
         /guardSessionApi\s*\(/,
         /withV1\s*\(/,
+        /withTenantWorkspace\s*\(/,
         /publicRouteWorkspace\s*\(/,
         /resolveMappedTenantWorkspace\s*\(/,
         /resolveRuntimeTenantRequestContext\s*\(/,
