@@ -104,11 +104,11 @@ jobs:
       - name: npm ci
         working-directory: web
         run: npm ci
-      - name: Initialize SaaS foundation schema on disposable PostgreSQL
+      - name: Initialize SaaS schema without inserting test fixtures
         working-directory: web
         env:
           TXCORE_TEST_ADMIN_URL: postgresql://postgres:postgres@127.0.0.1:5432/aiws
-        run: npx vitest run tests/saas-foundation-postgres.integration.test.ts --reporter=verbose
+        run: npx vitest run tests/saas-schema-bootstrap.test.ts --reporter=verbose
       - name: Apply W4-003 and W4-004 AI-credit extensions to disposable PostgreSQL
         env:
           TXCORE_TEST_ADMIN_URL: postgresql://postgres:postgres@127.0.0.1:5432/aiws
