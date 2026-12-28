@@ -101,6 +101,14 @@ jobs:
                   conn.execute(Path(path).read_text())
               print(f"applied {path} to disposable localhost PostgreSQL")
           PY
+      - name: npm ci
+        working-directory: web
+        run: npm ci
+      - name: Initialize SaaS foundation schema on disposable PostgreSQL
+        working-directory: web
+        env:
+          TXCORE_TEST_ADMIN_URL: postgresql://aiws:aiws@127.0.0.1:5432/aiws
+        run: npx vitest run tests/saas-foundation-postgres.integration.test.ts --reporter=verbose
       - name: Apply W4-003 and W4-004 AI-credit extensions to disposable PostgreSQL
         env:
           TXCORE_TEST_ADMIN_URL: postgresql://aiws:aiws@127.0.0.1:5432/aiws
@@ -119,9 +127,6 @@ jobs:
                   conn.execute(Path(path).read_text())
               print(f"applied {path} to disposable localhost PostgreSQL")
           PY
-      - name: npm ci
-        working-directory: web
-        run: npm ci
       - name: Verify PostgreSQL major version
         env:
           EXPECTED_PG: ${{ matrix.pg }}
