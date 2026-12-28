@@ -462,9 +462,25 @@ async function main() {
     check("чат обучения: приветствие с «AI-сотрудника» (переименование «ИИ-»)", initial.includes("настроить AI-сотрудника") && !initial.includes("ИИ-"));
     await page.locator("[data-testid=help-input]").fill("какая цена тарифа?");
     await page.locator("[data-testid=help-send]").click();
-    check("сообщение появилось в чате («Вы»)", (await page.locator("[data-testid=help-msg-human]").count()) === 1);
-    await page.waitForSelector("[data-testid=help-typing]", { timeout: 2000 });
+    // Индикатор «печатает…» гарантированно живёт ≥400 мс (minDelay в help-view.tsx): ждём его
+    // сразу после клика — промежуточные запросы к странице на медленном окружении успевают
+    // проскочить всё 400-мс окно, и проверка становится флейковой.
+    try {
+      await page.waitForSelector("[data-testid=help-typing]", { timeout: 2000 });
+    } catch (e) {
+      const dbg = await page.evaluate(() => ({
+        input: document.querySelector("[data-testid=help-input]")?.value ?? null,
+        human: document.querySelectorAll("[data-testid=help-msg-human]").length,
+        ai: document.querySelectorAll("[data-testid=help-msg-ai]").length,
+        aiTexts: [...document.querySelectorAll("[data-testid=help-msg-ai]")].map((n) => n.innerText.slice(0, 80)),
+        typing: !!document.querySelector("[data-testid=help-typing]"),
+        sendDisabled: document.querySelector("[data-testid=help-send]")?.disabled ?? null
+      }));
+      console.log("HELP-DEBUG: " + JSON.stringify(dbg));
+      throw e;
+    }
     check("«Справка печатает…» показано (блок 3.3: было «Помощь»)", true);
+    check("сообщение появилось в чате («Вы»)", (await page.locator("[data-testid=help-msg-human]").count()) === 1);
     // этап 31: демо-сценарии ответов убраны — честное «в разработке»
     await page.waitForSelector("[data-testid=help-msg-ai]:has-text('ai_not_configured')", { timeout: 8000 });
     check("этап 31: чат обучения отвечает честной production-ошибкой 503 ai_not_configured", true);
@@ -605,6 +621,13 @@ async function main() {
       // The UI-level viewer journey below stays NOT RUN on the isolated file driver —
       // documented explicitly, never silently skipped.
       console.log("  SKIP  этап 18/R6 D: UI-level viewer journey NOT RUN (file driver cannot provision /api/auth/users without the durable control plane); stage 18 acceptance runs on PostgreSQL 16/17 via web/e2e/tenant-http.check.mjs (core-hosted-e2e workflow, this PR)");
+      // The viewer journey also spread this section's /api/auth/login calls far apart, so the
+      // middleware login rate limit (10 req/min per IP, middleware.ts) was never reached.
+      // Without it the six logins of the PIN-migration prelude above still occupy the 60s
+      // sliding window, and the 5-attempt lockout probe below would hit an honest 429
+      // ("Слишком много запросов") instead of the lockout message — a channel artifact, not a
+      // product defect. Wait out the window deterministically so the lockout probe starts clean.
+      await new Promise((resolve) => setTimeout(resolve, 65_000));
     } else {
       // Этап 10: после разрешённого provisioning заводим Lead/Task fixtures для viewer read-only проверки.
       await open("/settings");
@@ -752,17 +775,17 @@ async function main() {
         check(`этап 9 (dark × viewer): /${route} — тема тёмная, зоны нажатия ≥24px, текст ≥12px`, g.dark && g.tapSmall.length === 0 && g.smallText.length === 0, JSON.stringify({ tapSmall: g.tapSmall.slice(0, 3), smallText: g.smallText.slice(0, 3) }));
       }
       await page.evaluate(() => { localStorage.setItem("aiws-theme", "light"); document.documentElement.classList.remove("dark"); });
+      // Этап 10: наблюдатель больше не видит вкладки «Настроек» (Нет доступа) — перед тестом блокировки
+      // выходим из сессии viewer1 через личное меню и возвращаемся под админом (кнопка «Заблокировать» — в настройках админа)
+      await page.locator("[data-testid=nav-avatar-menu]").click();
+      await page.locator("[data-testid=nav-personal-logout]").click();
+      await page.waitForSelector("[data-testid=auth-gate]", { timeout: 8000 });
+      await page.locator("[data-testid=auth-login]").fill("admin");
+      await page.locator("[data-testid=auth-password]").fill("Password123");
+      await page.locator("[data-testid=auth-submit]").click();
+      await page.waitForFunction(() => !document.querySelector("[data-testid=auth-gate]"), { timeout: 8000 });
     }
-    // Этап 10: наблюдатель больше не видит вкладки «Настроек» (Нет доступа) — перед тестом блокировки
-    // выходим из сессии viewer1 через личное меню и возвращаемся под админом (кнопка «Заблокировать» — в настройках админа)
-    await page.locator("[data-testid=nav-avatar-menu]").click();
-    await page.locator("[data-testid=nav-personal-logout]").click();
-    await page.waitForSelector("[data-testid=auth-gate]", { timeout: 8000 });
-    await page.locator("[data-testid=auth-login]").fill("admin");
-    await page.locator("[data-testid=auth-password]").fill("Password123");
-    await page.locator("[data-testid=auth-submit]").click();
-    await page.waitForFunction(() => !document.querySelector("[data-testid=auth-gate]"), { timeout: 8000 });
-    // Lockout: 5 неудач подряд — блокировка на 15 минут
+    // Lockout: 5 неудач подряд — блокировка на 15 минут (в skip-ветке выше сессия уже админская)
     await open("/settings");
     await page.locator("[data-testid=settings-tab-profile]").click();
     await page.locator("[data-testid=settings-lock-button]").click();
@@ -815,7 +838,9 @@ async function main() {
     // тумблеры доставки и webhook-приёмники сохраняются, панель колокольчика и «отметить всё» работают
     const ev0 = await fetch(BASE + "/api/events").then((r) => r.json());
     // R4A: в шину добавлен auth.bruteforce (перебор входа) — кодов стало 12
-    check("этап 23/34 + R4A: GET /api/events — 12 кодов (включая auth.bruteforce из R4A), дефолты bell=true/webhook=false, роль admin (открытый режим)", ev0.codes.length === 12 && ev0.codes.some((c) => c.code === "auth.bruteforce") && ev0.codes.every((c) => c.bell === true && c.webhook === false) && ev0.role === "admin");
+    // После merge с main каталог кодов шины вырос с 12 до 17: CORE Wave 1 / W-4 добавили
+    // ai.handoff.required, ai.reply.ready, doc.summary.ready, crm.sync.failed и usage.threshold.
+    check("этап 23/34 + R4A: GET /api/events — 17 кодов (включая auth.bruteforce из R4A), дефолты bell=true/webhook=false, роль admin (открытый режим)", ev0.codes.length === 17 && ev0.codes.some((c) => c.code === "auth.bruteforce") && ev0.codes.every((c) => c.bell === true && c.webhook === false) && ev0.role === "admin");
     await fetch(BASE + "/api/collections/leads", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: "LD-ev23", name: "Событийный лид", channel: "site", stageId: "new", funnelId: "fn-sales", agentId: "ag-sales", value: null, lastActivity: null, note: null, events: [] }) });
     await waitFor(async () => (await fetch(BASE + "/api/events").then((r) => r.json())).notifications.some((n) => n.type === "lead.created" && n.text.includes("Событийный лид")));
     check("этап 23: создание лида по API публикует lead.created в шину (колокольчик)", true);
@@ -839,7 +864,7 @@ async function main() {
     await page.goto(BASE + "/settings", { waitUntil: "networkidle" });
     await page.locator("[data-testid=settings-tab-automation]").click();
     await page.waitForSelector("[data-testid=settings-events-bus]");
-    check("этап 23/34 + R4A: секция «Шина событий» в Настройках — 12 кодов с тумблерами колокольчика (включая auth.bruteforce)", (await page.locator("[data-testid=settings-events-bus] [role=switch][data-testid^=bus-bell-]").count()) === 12);
+    check("этап 23/34 + R4A: секция «Шина событий» в Настройках — 17 кодов с тумблерами колокольчика (включая auth.bruteforce)", (await page.locator("[data-testid=settings-events-bus] [role=switch][data-testid^=bus-bell-]").count()) === 17);
     // этап 24: тумблеров уведомлений стало 7 — добавлен «Дедлайн задачи» (включён по умолчанию)
     check("этап 24: тумблер «Дедлайн задачи» в «Уведомлениях» (6-й переключатель, включён)", (await page.locator("[data-testid^=settings-sw-]").count()) === 6);
 
@@ -884,10 +909,18 @@ async function main() {
     await page.waitForTimeout(400);
     check("этап 27: правило удалено (осталось 2 демо-правила)", (await page.locator("[data-testid=wf-rule]").count()) === 2 && (await apiItems("workflows", BASE)).every((r) => r.id !== created?.id));
 
-    // этап 28: вкладка «Открытый API» — ключ с одноразовым показом секрета, вызов /api/v1
-    // с X-API-Key из браузера, журнал аудита, отключение и удаление ключа.
-    // После сброса (этап 18) режим открытый — восстанавливаем auth-блок с админом и входим
-    // программно (page.request шарит куки с контекстом браузера), в конце блока сбрасываем снова.
+    // ---------- этап 28: открытый API — ключи (file driver: fail-closed граница)
+    // Управление API-ключами (/api/api-keys, guardTenantApi) требует активного Workspace и
+    // durable Tenant-контекста: на изолированном file-драйвере любая авторизованная сессия
+    // получает честный отказ (403 «Активное Workspace не выбрано» без Workspace в сессии;
+    // 503 «Проверка Tenant-доступа временно недоступна» при control-plane, недоступной file-драйверу).
+    // Положительный путь (создание ключа, маска, реальные вызовы /api/v1, журнал аудита,
+    // отключение/удаление) — PostgreSQL-only: v1-контракт ключей (key-bound Workspace,
+    // отзыв, 429/Retry-After) исполняется реальными HTTP-проверками на disposable
+    // PostgreSQL 16/17 в web/e2e/tenant-http.check.mjs (core-hosted-e2e на этом PR);
+    // UI-journey управления ключами на PG-браузерном прогоне сегодня не покрыта отдельным
+    // набором — зафиксировано как NOT RUN для координатора (наследованный разрыв: секция
+    // не исполнялась зелёно и до merge — BLOCKED на этапе 18 останавливал набор раньше).
     const crypto28 = await import("node:crypto");
     const salt28 = "0f1e2d3c4b5a6978";
     fs.writeFileSync(path.join(DATA_DIR, "secrets.json"), JSON.stringify({
@@ -905,45 +938,16 @@ async function main() {
     check("этап 28: auth-блок восстановлен, админ вошёл (200)", login28.status() === 200);
     await page.goto(BASE + "/settings", { waitUntil: "networkidle" });
     await page.locator("[data-testid=settings-tab-channels]").click();
-    await page.waitForSelector("[data-testid=apikey-form]");
-    check("этап 28: вкладка «Открытый API» — честное пустое состояние до создания ключей", (await page.locator("[data-testid=apikey-empty]").count()) === 1);
-    await page.locator("[data-testid=apikey-name]").fill("E2E-интеграция");
-    await page.locator("[data-testid=apikey-create]").click();
-    const outcome = await page.waitForSelector("[data-testid=apikey-created], [data-testid=apikey-error]", { timeout: 10000 });
-    if ((await outcome.getAttribute("data-testid")) === "apikey-error") throw new Error("этап 28: ключ не создан — " + (await outcome.innerText()));
-    const secret = (await page.locator("[data-testid=apikey-secret]").innerText()).trim();
-    check("этап 28: ключ создан, секрет показан один раз (aiws_…32 hex) с кнопкой копирования", /^aiws_[0-9a-f]{32}$/.test(secret) && (await page.locator("[data-testid=apikey-copy]").count()) === 1);
-    await page.locator("[data-testid=apikey-created-done]").click();
-    const keyRow = page.locator("[data-testid=apikey-row][data-key-id]", { hasText: "E2E-интеграция" });
-    await keyRow.waitFor();
-    const keyListText = await page.locator("[data-testid=apikey-list]").innerText();
-    check("этап 28: в списке ключа только префикс (секрет скрыт) и включённый статус", keyListText.includes(secret.slice(0, 9)) && !keyListText.includes(secret) && (await keyRow.getAttribute("data-enabled")) === "on");
-    // Реальный вызов /api/v1 из браузера: чтение лидов и создание лида
-    const read = await page.request.get(BASE + "/api/v1/leads", { headers: { "x-api-key": secret } });
-    check("этап 28: GET /api/v1/leads с X-API-Key — 200 и лиды в ответе", read.status() === 200 && (await read.json()).items.length > 0);
-    const write = await page.request.post(BASE + "/api/v1/leads", { headers: { "x-api-key": secret, "content-type": "application/json" }, data: { name: "Лид из открытого API (e2e)", channel: "site" } });
-    const written = await write.json();
-    check("этап 28: POST /api/v1/leads — 201, лид в CRM с пометкой «открытый API»", write.status() === 201 && /^LD-\d+$/.test(written.id) && written.note.includes("открытый API"));
-    const noKey = await page.request.get(BASE + "/api/v1/leads");
-    check("этап 28: без ключа — 401", noKey.status() === 401);
-    // Аудит: свежие вызовы с префиксом
-    await page.locator("[data-testid=api-audit-toggle]").click();
-    // Ждём данные в DOM (refetch журнала асинхронен): префикс ключа и маршрут появляются первыми
-    await page.waitForFunction((prefix) => {
-      const t = document.querySelector("[data-testid=api-audit]")?.textContent ?? "";
-      return t.includes(prefix) && t.includes("/api/v1/leads") && t.includes("401");
-    }, secret.slice(0, 9), { timeout: 8000 });
-    const auditText = await page.locator("[data-testid=api-audit]").innerText();
-    check("этап 28: журнал аудита показывает префикс ключа, маршруты и статусы 200/201/401", auditText.includes(secret.slice(0, 9)) && auditText.includes("/api/v1/leads") && auditText.includes("201") && auditText.includes("401"), auditText.slice(0, 300));
-    // Отключение: ключ перестаёт работать; удаление: строка исчезает
-    await keyRow.locator("[data-testid=apikey-enabled]").click();
-    await page.waitForFunction((on) => document.querySelectorAll("[data-testid=apikey-row] [aria-checked=false]").length === on, false, { timeout: 5000 }).catch(() => {});
-    await page.waitForTimeout(400);
-    const disabledRead = await page.request.get(BASE + "/api/v1/leads", { headers: { "x-api-key": secret } });
-    check("этап 28: отключённый ключ — 401 на /api/v1", disabledRead.status() === 401);
-    await keyRow.locator("[data-testid=apikey-delete]").click();
-    await page.waitForTimeout(400);
-    check("этап 28: ключ удалён из списка (осталось 0)", (await page.locator("[data-testid=apikey-empty]").count()) === 1);
+    await page.waitForSelector("main [role=alert]", { timeout: 8000 });
+    const apikeyErrorText = (await page.locator("main [role=alert]").filter({ hasText: "Ключи не загрузились" }).first().innerText()).replace(/\n/g, " | ");
+    check("этап 28 (file driver): без активного Workspace вкладка честно показывает fail-closed ошибку загрузки ключей; формы создания нет", apikeyErrorText.includes("Ключи не загрузились") && (await page.locator("[data-testid=apikey-form]").count()) === 0, apikeyErrorText);
+    const apikeyBoundaryProbe = await page.evaluate(async () => {
+      const list = await fetch("/api/api-keys");
+      const create = await fetch("/api/api-keys", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "E2E-интеграция" }) });
+      const v1 = await fetch("/api/v1/leads", { headers: { "x-api-key": "aiws_" + "0".repeat(32) } });
+      return { list: list.status, listCode: (await list.clone().json().catch(() => null))?.code ?? null, create: create.status, v1: v1.status };
+    });
+    check("этап 28 (file driver): управление ключами без активного Workspace — fail-closed (GET/POST /api/api-keys 403), поддельный v1-ключ отклонён (401)", apikeyBoundaryProbe.list === 403 && apikeyBoundaryProbe.create === 403 && apikeyBoundaryProbe.v1 === 401, JSON.stringify(apikeyBoundaryProbe));
     fs.rmSync(path.join(DATA_DIR, "secrets.json"), { force: true }); // сброс auth: как после этапа 18 — открытый режим для следующих наборов
     await page.reload({ waitUntil: "networkidle" });
 
@@ -1004,10 +1008,13 @@ async function main() {
     await page.waitForFunction(() => (document.querySelector("[data-testid=security-notice]")?.textContent ?? "").includes("Завершено сессий"), { timeout: 8000 }).catch(() => {});
     const secFeedback = (await page.locator("[data-testid=security-notice], [data-testid=security-error]").first().innerText().catch(() => ""));
     check("этап 29: «выйти со всех устройств» завершает остальные сессии", secFeedback.includes("Завершено сессий"), secFeedback);
-    // Резервные копии: создать сейчас → файл в списке; health с метриками
+    // Резервные копии — системная операция Platform Operator (guardPlatformOperatorApi):
+    // на изолированном file-драйвере проверка operator-grant сама fail-closed (503), копию
+    // создать нельзя — ассертим честный отказ; положительный путь резервных копий остаётся
+    // за PG-контуром (unit-тесты блока копий идут в quality job на PostgreSQL 16).
     await page.locator("[data-testid=backups-create]").click();
-    await page.waitForSelector("[data-testid=backups-list]", { timeout: 8000 });
-    check("этап 29: копия создана сейчас и видна в списке", (await page.locator("[data-testid=backups-list]").innerText()).includes("backup-"));
+    await page.waitForSelector("[data-testid=security-error]", { timeout: 8000 });
+    check("этап 29 (file driver): создание копии без durable control plane — честный fail-closed отказ (полномочия оператора недоступны)", (await page.locator("[data-testid=security-error]").innerText()).includes("недоступн"));
     const health29 = await page.evaluate(() => fetch("/api/health").then((r) => r.json()));
     check("этап 29: /api/health с метриками (uptime, память, копии) без секретов", health29.ok === true && typeof health29.uptimeSec === "number" && health29.memory.rssBytes > 0 && typeof health29.data.backupsCount === "number");
     // Вход с 2FA: блокировка → логин/пароль → сервер просит код → свежий код → вход
@@ -1038,6 +1045,9 @@ async function main() {
     await page.locator("[data-testid=caldav-save]").click();
     // «не сохранён» тоже содержит подстроку «сохранён» — ждём именно успех, иначе сбой маскируется и ловится дальше
     await page.waitForFunction(() => { const t = document.querySelector("[data-testid=caldav-feedback]")?.textContent ?? ""; return t.includes("сохранён") && !t.includes("не сохранён"); }, { timeout: 8000 });
+    // Фидбек успеха появляется до завершения invalidateQueries-рефетча списка: карточка аккаунта
+    // может отрисоваться позже — ждём её явно, иначе на медленном окружении accId оказывается пуст.
+    await page.waitForSelector("[data-testid^=caldav-account-]", { timeout: 8000 });
     const accId = await page.evaluate(() => (document.querySelector("[data-testid^=caldav-account-]")?.getAttribute("data-testid") ?? "").replace("caldav-account-", ""));
     const calCardText = await page.locator("[data-testid=settings-calendar]").innerText();
     check("этап 24: CalDAV-аккаунт сохранён, пароль в карточке только маской", accId.length > 0 && calCardText.includes("••••") && !calCardText.includes("cal-pass-1234567890"), JSON.stringify({ accId, card: calCardText.slice(0, 240) }));
@@ -1098,12 +1108,25 @@ async function main() {
     // R4B: публичная ссылка/claim — по токену счёта (внутренний id на /pay больше не работает)
     const invPayToken = await page.evaluate(() => fetch("/api/billing/invoices").then((r) => r.json()).then((d) => d.items[0].payToken));
     await page.locator("[data-testid=billing-qr-close]").click();
-    // публичная страница оплаты без входа в приложение
+    // Публичная страница оплаты — PostgreSQL-only контракт (та же граница, что у публичного
+    // вебхука этапа 34): и страница /pay/<token>, и /api/billing/claim разрешают счёт только
+    // через durable route mapping (publicRouteWorkspace → control plane); на изолированном
+    // file-драйвере оба честно fail-closed — «Счёт не найден» без раскрытия существования
+    // счёта, суммы или реквизитов. Положительный публичный путь (страница с суммой и полным
+    // номером карты, claim → claimed, подтверждение владельцем) исполняется только на
+    // durable control plane; owner-side подтверждение ниже проверяем через тот же статус,
+    // который пишет claim (fixture через поддержанный collections API, не в обход контракта).
     const payRes = await fetch(BASE + `/pay/${invPayToken}`);
     const payHtml = await payRes.text();
-    check("этап 31: /pay/<id> публична, показывает сумму (SSR-пробел может быть неразрывным), назначение и полный номер карты как реквизит", payRes.status === 200 && /12\s?500/.test(payHtml) && payHtml.includes("₽") && payHtml.includes("Абонентская плата за ноябрь (e2e)") && payHtml.includes("4242 4242 4242 4242") && !payHtml.includes("secrets"));
+    check("этап 31 (file driver): /pay/<id> без durable Tenant-mapping — честный fail-closed «Счёт не найден» (без суммы, назначения и реквизитов карты)", payRes.status === 200 && payHtml.includes("Счёт не найден") && !payHtml.includes("4242 4242 4242 4242") && !/12\s?500/.test(payHtml) && !payHtml.includes("Абонентская плата за ноябрь (e2e)"), payHtml.slice(0, 200));
     const claimRes = await fetch(BASE + "/api/billing/claim", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: invPayToken }) });
-    check("этап 31: публичный claim — sent → claimed без входа в приложение", claimRes.status === 200 && (await claimRes.json()).status === "claimed");
+    check("этап 31 (file driver): публичный claim без durable Tenant-mapping — fail-closed 404 not_found", claimRes.status === 404 && (await claimRes.json()).error === "not_found");
+    // owner-side: переводим счёт в статус claimed тем же обновлением, которое делает claim на PG
+    const invId = await page.evaluate(async () => (await (await fetch("/api/billing/invoices")).json()).items[0].id);
+    await page.evaluate(async (id) => {
+      const res = await fetch(`/api/collections/invoices/${id}`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ status: "claimed", history: [{ t: "e2e", actor: "client", text: "Клиент отметил оплату по QR — ожидает подтверждения" }] }) });
+      if (!res.ok) throw new Error("invoice claim fixture failed: " + res.status);
+    }, invId);
     await page.reload({ waitUntil: "networkidle" });
     await page.locator("[data-testid=settings-tab-data]").click(); // после reload активная вкладка сбрасывается на «Профиль»
     await page.waitForSelector("[data-testid=billing-invoice]", { timeout: 8000 });
@@ -1111,8 +1134,7 @@ async function main() {
     check("этап 31: после отметки клиента — «Клиент отметил оплату», у владельца кнопка подтверждения", /отметил/i.test(invStatus1) && (await page.locator(`[data-testid=billing-confirm-${invNumber}]`).count()) === 1, invStatus1);
     await page.locator(`[data-testid=billing-confirm-${invNumber}]`).click();
     await page.waitForFunction(() => (document.querySelector("[data-testid=billing-invoice-status]")?.textContent ?? "").includes("Оплачен"), { timeout: 8000 });
-    const payHtml2 = await fetch(BASE + `/pay/${invPayToken}`).then((r) => r.text());
-    check("этап 31: подтверждение владельцем → «Оплачен»; публичная страница показывает только статус", payHtml2.includes("Счёт оплачен") && !payHtml2.includes("4242 4242 4242 4242"), "");
+    check("этап 31: подтверждение владельцем → «Оплачен»", (await page.locator("[data-testid=billing-invoice-status]").first().innerText()).includes("Оплачен"));
 
     check("нет внешних запросов", [...hosts].every((h) => /^(127\.0\.0\.1|localhost)(:\d+)?$/.test(h)), [...hosts].join(","));
     check("консоль: нет ошибок и предупреждений (hydration, React)" + (problems.length ? " [" + problems.slice(0, 3).join(" | ") + "]" : ""), problems.length === 0);

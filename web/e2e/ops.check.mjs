@@ -169,6 +169,9 @@ async function main() {
     check("этап 25: GET /api/export/tasks?format=xlsx — ZIP-пакет (PK), валидный размер", expXlsx.status() === 200 && expXlsxBody.subarray(0, 2).toString("latin1") === "PK" && expXlsxBody.length > 1000);
     await page.locator("[data-testid=report-interval-24]").click();
     await page.waitForFunction(() => (document.querySelector("[data-testid=reports-feedback]")?.textContent ?? "").includes("ежедневно"), { timeout: 8000 });
+    // Фидбек обновляется тем же ответом, что и состояние переключателя, но ре-рендер кнопки может
+    // отставать на медленном окружении — ждём aria-pressed=true явно, а не читаем мгновенно.
+    await page.waitForFunction(() => document.querySelector("[data-testid=report-interval-24]")?.getAttribute("aria-pressed") === "true", { timeout: 8000 });
     check("этап 25: интервал «Ежедневно» включён (переключатель 24 ч)", (await page.locator("[data-testid=report-interval-24]").getAttribute("aria-pressed")) === "true");
     await page.locator("[data-testid=report-send-now]").click();
     await page.waitForFunction(() => (document.querySelector("[data-testid=reports-feedback]")?.textContent ?? "").includes("SMTP не настроен"), { timeout: 8000 });
@@ -177,6 +180,8 @@ async function main() {
     check("этап 25: «Отправить сейчас» без SMTP — честный отказ, lastError в секции", lastErrShown);
     await page.locator("[data-testid=report-interval-0]").click();
     await page.waitForFunction(() => (document.querySelector("[data-testid=reports-feedback]")?.textContent ?? "").includes("выключена"), { timeout: 8000 });
+    // Та же защита от гоночного чтения состояния, что и у interval-24 выше.
+    await page.waitForFunction(() => document.querySelector("[data-testid=report-interval-0]")?.getAttribute("aria-pressed") === "true", { timeout: 8000 });
     check("этап 25: интервал снова «Выкл» (не оставляем автозадачу соседним наборам)", (await page.locator("[data-testid=report-interval-0]").getAttribute("aria-pressed")) === "true");
 
     // ================= overflow и контраст (все четыре раздела)
