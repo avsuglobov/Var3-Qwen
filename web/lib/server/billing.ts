@@ -46,6 +46,31 @@ export function formatCard(digits: string): string {
   return digits.replace(/(\d{4})(?=\d)/g, "$1 ");
 }
 
+/**
+ * Способы оплаты публичной страницы /pay/<токен> (pure — без серверных вызовов):
+ * решает, какие блоки рендерит страница для счёта в каждом состоянии.
+ * - requisites: перевод по карте (номер настроен);
+ * - online: кнопка провайдера (ЮKassa включена);
+ * - awaitingSetup: счёт ещё ждёт оплату (sent/claimed), но ни карта, ни провайдер
+ *   не настроены — страница честно просит связаться с продавцом вместо мёртвого
+ *   экрана без способов оплаты. Поведение этапа 4/редизайна, потерянное в Волне 4
+ *   (Шаг 15) при добавлении онлайн-оплаты; восстановлено DESIGN-приёмкой 2026-12-29.
+ * paid/cancelled — все блоки погашены: статус показывает только пилюля.
+ */
+export function payPageMethods(input: { status: string; digits: string; onlineReady: boolean }): {
+  requisites: boolean;
+  online: boolean;
+  awaitingSetup: boolean;
+} {
+  const awaiting = input.status === "sent" || input.status === "claimed";
+  const hasCard = digitsOnly(input.digits).length > 0;
+  return {
+    requisites: awaiting && hasCard,
+    online: awaiting && input.onlineReady,
+    awaitingSetup: awaiting && !hasCard && !input.onlineReady
+  };
+}
+
 /** Блок биллинга из secrets.json; блока нет — реквизиты не настроены. */
 export function readBillingBlock(): BillingBlock | null {
   return readCredentials().billing ?? null;

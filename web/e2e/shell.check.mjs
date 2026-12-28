@@ -484,9 +484,22 @@ async function main() {
   // ширину читаем, когда анимация закончилась (две одинаковые подряд), а не по фиксированной паузе
   const settledWidth = async () => { let prev = -1; for (let i = 0; i < 40; i++) { const w = await page.evaluate(() => Math.round(document.querySelector("aside").getBoundingClientRect().width)); if (w === prev) return w; prev = w; await page.waitForTimeout(120); } return prev; };
   const wOpen = await settledWidth();
+
+  // ---------- FINDING-2 (DESIGN 2026-12-29): переключатель Workspace смонтирован в подвал сайдбара
+  // Открытый режим e2e — серверная проекция /api/workspaces отвечает legacy_default без строк:
+  // подвал честно показывает «Компания по умолчанию (режим совместимости)». Дожидаемся готового
+  // состояния (fetch на маунте), затем сверяем и развёрнутый, и свёрнутый вид. Реальный выбор
+  // Workspace в tenant-режиме покрыт PG-приёмкой; здесь охраняется сам монтаж компонента.
+  const switcherReady = await page.waitForSelector("aside [data-testid=nav-workspaces] [data-testid=workspace-legacy-default]", { timeout: 10000 }).then(() => true).catch(() => false);
+  check("FINDING-2: переключатель Workspace смонтирован в подвале сайдбара (открытый режим — честный legacy-default)", switcherReady, "aside [data-testid=nav-workspaces] не найден");
+  check("FINDING-2: подвал подписан «Компания» (состояние читается, а не пустой блок)",
+    switcherReady && (await page.locator("aside [data-testid=nav-workspaces]").innerText()).includes("Компания"));
+
   await page.getByRole("button", { name: "Свернуть меню" }).click();
   const wClosed = await settledWidth();
   check("сайдбар: 272px → 64px при сворачивании (R6, блок B)", wOpen === 272 && wClosed === 64, `${wOpen}→${wClosed}`);
+  check("FINDING-2: свёрнутый режим — пустой legacy-default блок переключателя скрыт (64px не разрастается)",
+    (await page.locator("aside [data-testid=nav-workspaces]").count()) === 0, "nav-workspaces виден в свёрнутом сайдбаре");
   await page.reload({ waitUntil: "networkidle" });
   check("сайдбар: свёрнутость из куки, на DOMContentLoaded уже 64px (нет прыжка)", (await page.evaluate(() => window.__asideW)) === 64);
   await page.getByRole("button", { name: "Развернуть меню" }).click(); await settledWidth();

@@ -1,4 +1,4 @@
-import { invoiceByPayToken, PAY_TOKEN_RE, readBillingBlock, formatCard } from "@/lib/server/billing";
+import { invoiceByPayToken, PAY_TOKEN_RE, readBillingBlock, formatCard, payPageMethods } from "@/lib/server/billing";
 import { paymentsEnabled } from "@/lib/server/billing/yookassa";
 import { publicRouteWorkspace } from "@/lib/server/workspaces";
 import { runWithWorkspace } from "@/lib/server/workspaces/context";
@@ -53,7 +53,10 @@ export default async function PayPage({ params }: { params: Promise<{ id: string
   const ws = wsId ? await runWithWorkspace(wsId, readWs) : { digits: "", holder: "", onlineReady: false };
   const digits = ws.digits;
   const onlineReady = ws.onlineReady;
-  const payable = invoice !== null && (invoice.status === "sent" || invoice.status === "claimed") && (digits.length > 0 || onlineReady);
+  // Способы оплаты — из pure-решения payPageMethods (см. billing.ts): requisites/online/
+  // awaitingSetup. Счёт без настроенных способов (нет карты и провайдера) честно просит
+  // связаться с продавцом — не мёртвая страница без объяснения.
+  const methods = payPageMethods({ status: invoice?.status ?? "", digits, onlineReady });
 
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center gap-5 px-5 py-10" data-testid="pay-page">
@@ -78,7 +81,7 @@ export default async function PayPage({ params }: { params: Promise<{ id: string
             </p>
           </div>
 
-          {payable && onlineReady ? (
+          {methods.online ? (
             /* Волна 4 (Шаг 15): онлайн-оплата провайдером — кнопка ведёт на подтверждение ЮKassa */
             <div className="space-y-3 rounded-card border border-border bg-card p-4 shadow-sm" data-testid="pay-online-block">
               <p className="text-[13px] font-medium">Онлайн-оплата</p>
@@ -86,7 +89,7 @@ export default async function PayPage({ params }: { params: Promise<{ id: string
             </div>
           ) : null}
 
-          {payable && digits.length > 0 ? (
+          {methods.requisites ? (
             <div className="space-y-4 rounded-card border border-border bg-card p-4 shadow-sm" data-testid="pay-requisites">
               <p className="text-[13px] font-medium">{onlineReady ? "Альтернатива — перевод по карте" : "Реквизиты перевода"}</p>
               <div className="space-y-1.5">
@@ -107,11 +110,13 @@ export default async function PayPage({ params }: { params: Promise<{ id: string
               </ol>
               <ClaimButton token={invoice.payToken ?? ""} disabled={invoice.status !== "sent"} />
             </div>
-          ) : !payable ? null : (
+          ) : methods.awaitingSetup ? (
+            /* Счёт ждёт оплаты, но ни карта, ни провайдер не настроены: честное пояснение
+               (восстановлено поведение этапа 4/редизайна, потерянное в Волне 4 Шаге 15). */
             <p className="rounded-card border border-border bg-card p-4 text-[13px] text-muted-foreground shadow-sm" data-testid="pay-no-requisites">
               Реквизиты ещё не настроены — попросите продавца указать карту или подключить онлайн-оплату в Настройках → «Счета клиентам».
             </p>
-          )}
+          ) : null}
 
           <p className="text-xs text-muted-foreground">Ссылка из QR-кода счёта {invoice.number}</p>
         </>

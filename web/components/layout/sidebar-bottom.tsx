@@ -4,6 +4,7 @@ import { useAuthStatus } from "@/lib/api/hooks";
 import { userRoleLabel } from "@/lib/constants";
 import { useNavIndicators } from "@/lib/hooks/use-nav-indicators";
 import { ProfileMenu } from "@/components/layout/profile-menu";
+import { WorkspaceSwitcher } from "@/components/layout/workspace-switcher";
 import { ru } from "@/lib/i18n/ru";
 import { cn } from "@/lib/utils";
 
@@ -13,7 +14,9 @@ import { cn } from "@/lib/utils";
  *     и ссылки «Дальше: …» — только 6 px полоска токеном primary и aria-label
  *     «Прогресс онбординга · N из M» (подробности о следующем шаге — в баннере «Обзора»).
  *     Скрыта при N = M.
- *  b. «Пробный период · N дн.» и ссылка «Тариф».
+ *  b. Переключатель компании (WorkspaceSwitcher): активный Workspace сессии и lifecycle
+ *     организации — из серверной проекции /api/workspaces (Промпт 1.1; FINDING-2 — возвращён
+ *     после выпадения в рефакторинге «Тёплой редакции»).
  *  c. Личное меню (аватар) — ОДИН компонент с шапкой (ProfileMenu, правка приёмки этапа 12
  *     п.1.1): местные часы, «Настройки» (кроме наблюдателя), «Справка», выбор темы
  *     (Системная/Светлая/Тёмная), «Настроить меню», «Выйти». Признак демо-режима живёт в
@@ -53,6 +56,12 @@ export function SidebarBottom({ collapsed = false, onNavigate }: { collapsed?: b
             </div>
           ) : null}
 
+          {/* b. Переключатель компании (workspace) — Промпт 1.1: активный арендатор сессии.
+              FINDING-2 (DESIGN-PR137 residual acceptance 2026-12-29): компонент выпал из shell
+              при рефакторинге «Тёплой редакции» — возвращён на историческое место между
+              прогрессом онбординга и личным меню. Состояние и права — только из серверной
+              проекции /api/workspaces (lifecycle/capabilities); UI ничего не решает сам. */}
+          <WorkspaceSwitcher collapsed={collapsed} />
         </>
       ) : null}
 
