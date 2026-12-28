@@ -174,3 +174,21 @@ jobs:
           AIWS_DB_DRIVER: postgres
           NODE_ENV: production
         run: npm run build
+
+  required-gate:
+    name: Required CORE gate (no skipped mandatory jobs)
+    if: always()
+    needs: [ast-audit, tenant-postgres, full-quality]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require every mandatory job to succeed
+        env:
+          AST_RESULT: ${{ needs.ast-audit.result }}
+          TENANT_PG_RESULT: ${{ needs.tenant-postgres.result }}
+          QUALITY_RESULT: ${{ needs.full-quality.result }}
+        run: |
+          printf 'AST=%s\\nTenant PostgreSQL matrix=%s\\nQuality=%s\\n' "$AST_RESULT" "$TENANT_PG_RESULT" "$QUALITY_RESULT"
+          test "$AST_RESULT" = success
+          test "$TENANT_PG_RESULT" = success
+          test "$QUALITY_RESULT" = success
