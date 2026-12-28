@@ -49,19 +49,19 @@ jobs:
       postgres:
         image: postgres:${{ matrix.pg }}-alpine
         env:
-          POSTGRES_USER: aiws
-          POSTGRES_PASSWORD: aiws
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
           POSTGRES_DB: aiws
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U aiws -d aiws"
+          --health-cmd "pg_isready -U postgres -d aiws"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 20
     env:
-      DATABASE_URL: postgresql://aiws:aiws@127.0.0.1:5432/aiws
-      TXCORE_TEST_ADMIN_URL: postgresql://aiws:aiws@127.0.0.1:5432/aiws
+      DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/aiws
+      TXCORE_TEST_ADMIN_URL: postgresql://postgres:postgres@127.0.0.1:5432/aiws
       AIWS_PG_LIVE_REQUIRED: "1"
       NEXT_TELEMETRY_DISABLED: "1"
     steps:
@@ -81,11 +81,11 @@ jobs:
           python -m pip install "psycopg[binary]"
       - name: Apply TC-0101..TC-0108 to disposable PostgreSQL
         env:
-          TX_MIGRATE_DSN: postgresql://aiws:aiws@127.0.0.1:5432/aiws
+          TX_MIGRATE_DSN: postgresql://postgres:postgres@127.0.0.1:5432/aiws
         run: python infra/txcore/migrate.py
       - name: Apply TC-W4-001 and TC-W4-002 disposable extensions
         env:
-          TXCORE_TEST_ADMIN_URL: postgresql://aiws:aiws@127.0.0.1:5432/aiws
+          TXCORE_TEST_ADMIN_URL: postgresql://postgres:postgres@127.0.0.1:5432/aiws
         run: |
           python - <<'PY'
           import os, psycopg
@@ -107,11 +107,11 @@ jobs:
       - name: Initialize SaaS foundation schema on disposable PostgreSQL
         working-directory: web
         env:
-          TXCORE_TEST_ADMIN_URL: postgresql://aiws:aiws@127.0.0.1:5432/aiws
+          TXCORE_TEST_ADMIN_URL: postgresql://postgres:postgres@127.0.0.1:5432/aiws
         run: npx vitest run tests/saas-foundation-postgres.integration.test.ts --reporter=verbose
       - name: Apply W4-003 and W4-004 AI-credit extensions to disposable PostgreSQL
         env:
-          TXCORE_TEST_ADMIN_URL: postgresql://aiws:aiws@127.0.0.1:5432/aiws
+          TXCORE_TEST_ADMIN_URL: postgresql://postgres:postgres@127.0.0.1:5432/aiws
         run: |
           python - <<'PY'
           import os, psycopg
