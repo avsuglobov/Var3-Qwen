@@ -159,3 +159,29 @@
 Включи exact-SHA snapshot, CI run matrix, три Shell failure root-cause analyses, CI orchestration graph, accessibility acceptance matrix, ordered patch proposals, merge gate, owner decisions и полный ledger 001–120.
 
 **Acceptance:** 120/120 этапов с PASS/PARTIAL/BLOCKED/NOT APPLICABLE и evidence; никаких изменений PR/кода/CI; PR не объявлять merge-ready при нерешённых обязательных gate.
+
+
+### Дополнительные этапы для полноты acceptance
+
+101. Проверь, что предложенный font test не зависит от локальных системных шрифтов.
+102. Проверь, что font readiness assertion ждёт реальную загрузку document.fonts и не использует произвольный sleep.
+103. Проверь, что тестовый Cyrillic sample покрывает конкретные code points из нужного subset.
+104. Определи минимальные артефакты, которые доказывают фактическое использование нужного font face.
+105. Проверь, что proposal для /team не меняет route registry и product navigation.
+106. Сформулируй варианты owner decision, если продуктовый статус /team как beta не определён.
+107. Проверь, что search fixture proposal не зависит от seed в developer database.
+108. Определи уникальный synthetic fixture namespace и защиту от пересечения тестовых данных.
+109. Определи, как гарантировать cleanup fixture даже при аварийном завершении browser test.
+110. Проверь, что search assertion проверяет пользовательский контракт, а не внутреннюю структуру demo seed.
+111. Определи, какие CI jobs должны запускаться при shell failure, а какие обязаны зависеть от успешной сборки.
+112. Проверь, что независимый Security job не получает право скрывать общий CI failure.
+113. Определи ожидаемое поведение workflow при cancelled, skipped и timed-out dependency.
+114. Составь truth table для всех комбинаций Shell, Security и Build job conclusions.
+115. Проверь, не приведёт ли always() к запуску опасных или неуместных deployment-like jobs.
+116. Составь минимальную матрицу событий push, pull_request, merge_group и workflow_dispatch для двух workflows.
+117. Проверь, можно ли устранить дублирование workflow без потери требуемых checks.
+118. Определи требования к именам checks, чтобы branch protection не ссылалась на нестабильные job labels.
+119. Сформулируй rollback criteria для каждого patch proposal, не выполняя rollback.
+120. Составь короткую таблицу owner approvals, требуемых до любого изменения кода, тестов или CI.
+
+**Итого:** 120 обязательных этапов.
