@@ -139,8 +139,8 @@ async function main() {
     await page.waitForSelector("[data-testid=rop-typing], [data-testid=rop-msg-ai]", { timeout: 8000 });
     check("«AI-РОП печатает…» показано (или ответ уже пришёл)", true);
     // этап 31: без провайдера демо-подмены нет — честная ошибка «в разработке» в сообщении чата
-    await page.waitForFunction(() => [...document.querySelectorAll("[data-testid=rop-msg-ai]")].some((m) => m.textContent?.includes("в разработке")), { timeout: 8000 });
-    check("этап 31: вопрос AI-РОП без провайдера — честная ошибка «в разработке» вместо ответа", /ошибка/.test(await page.locator("[data-testid=rop-msg-ai]").last().innerText()));
+    await page.waitForFunction(() => [...document.querySelectorAll("[data-testid=rop-msg-ai]")].some((m) => m.textContent?.includes("ai_not_configured")), null, { timeout: 8000 });
+    check("этап 31: вопрос AI-РОП без провайдера — честная production-ошибка 503 ai_not_configured", /ai_not_configured/.test(await page.locator("[data-testid=rop-msg-ai]").last().innerText()) && /ошибка/.test(await page.locator("[data-testid=rop-msg-ai]").last().innerText()));
     const countBefore = await page.locator("[data-testid=rop-msg-human]").count();
     await page.locator("[data-testid=rop-send]").click();
     await page.waitForTimeout(300);
@@ -149,8 +149,8 @@ async function main() {
     await page.keyboard.press("Enter");
     await page.waitForFunction(() => document.querySelectorAll("[data-testid=rop-msg-human]").length === 2, { timeout: 8000 });
     // этап 31: ответ снова честная ошибка «в разработке», а не сценарий
-    await page.waitForFunction(() => [...document.querySelectorAll("[data-testid=rop-msg-ai]")].filter((m) => m.textContent?.includes("в разработке")).length === 2, { timeout: 8000 });
-    check("Enter отправляет; второй ответ — снова честная ошибка «в разработке»", (await page.locator("[data-testid=rop-msg-human]").count()) === 2);
+    await page.waitForFunction(() => [...document.querySelectorAll("[data-testid=rop-msg-ai]")].filter((m) => m.textContent?.includes("ai_not_configured")).length === 2, null, { timeout: 8000 });
+    check("Enter отправляет; второй ответ — снова честная ошибка ai_not_configured", (await page.locator("[data-testid=rop-msg-human]").count()) === 2);
 
     // ================= этап 25: аналитика продаж, экспорт CSV/XLSX, отчёт на email
     check("этап 25: воронка — 4 стадии с числами", (await page.locator("[data-testid=sales-funnel] > div").count()) === 4 && /^\d/.test(await page.locator("[data-testid=sales-funnel-deal]").innerText()));
