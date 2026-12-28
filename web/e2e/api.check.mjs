@@ -89,7 +89,7 @@ async function main() {
     await apiReset();
 
     // ---------- этап 34: входящие вебхуки — контракт /api/hooks и публичный /api/hook/<id>
-    try { rmSync(".data/secrets.json"); } catch { /* файла нет */ }
+    try { rmSync((process.env.AIWS_DATA_DIR ?? ".data") + "/secrets.json"); } catch { /* файла нет */ }
     check("секреты очищены: outbound не настроен", (await j(await fetch(BASE + "/api/outbound"))).body.configured === false);
     const hookCreated = await j(await post("/api/hooks", { name: "Заявки API" }));
     const hook = hookCreated.body;
