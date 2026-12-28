@@ -89,8 +89,10 @@ for (const sf of sourceFiles) {
       calls.push(edge);
       if(!target) unresolved.push({...edge,reason:"symbol-not-resolved"});
       const text=expr.getText(sf);
-      if(/getServerStore|\.driver\b|\.driverSearch\b|\.api\b/.test(text) || (target?.declaration||"").includes("/server/store.ts")) {
-        storeSites.push({...edge,arguments:n.arguments?.map(a=>a.getText(sf).slice(0,160))||[]});
+      const storeRoot=isStoreRoot(expr);
+      const directFactory=target?.name==="getServerStore" && (target?.declaration||"").includes("/lib/server/store.ts");
+      if(directFactory || (storeRoot && /\\.api(?:\\.|$)|\\.driver(?:Search)?(?:\\.|$)/.test(text)) || (target?.declaration||"").includes("/server/store.ts")) {
+        storeSites.push({...edge,classification:directFactory?"store-factory":(/\\.driver(?:Search)?/.test(text)?"store-driver-access":"store-api-access"),storeRoot,arguments:n.arguments?.map(a=>a.getText(sf).slice(0,160))||[]});
       }
     }
     if(ts.isImportEqualsDeclaration(n)) imports.push({from,specifier:n.moduleReference.getText(sf),to:null,unresolved:true,kind:"import-equals"});
