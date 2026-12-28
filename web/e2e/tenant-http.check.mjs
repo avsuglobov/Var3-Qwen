@@ -200,11 +200,15 @@ try {
 
   const loginAres = await json("POST", "/api/auth/login", { login: loginA, password });
   const cookieA = cookieOf(loginAres);
-  check("вход Tenant A по логину/паролю даёт сессию (200 + aiws_session)", loginAres.status === 200 && !!cookieA, `status=${loginAres.status}`);
+  const loginABody = await loginAres.clone().json();
+  check("вход Tenant A по логину/паролю даёт сессию (200 + aiws_session)", loginAres.status === 200 && !!cookieA && loginABody.ok === true,
+    `status=${loginAres.status}, body.ok=${loginABody.ok === true}, sessionCookie=${!!cookieA}`);
 
   const loginBres = await json("POST", "/api/auth/login", { login: loginB, password });
   const cookieB = cookieOf(loginBres);
-  check("вход Tenant B по логину/паролю даёт сессию (200 + aiws_session)", loginBres.status === 200 && !!cookieB, `status=${loginBres.status}`);
+  const loginBBody = await loginBres.clone().json();
+  check("вход Tenant B по логину/паролю даёт сессию (200 + aiws_session)", loginBres.status === 200 && !!cookieB && loginBBody.ok === true,
+    `status=${loginBres.status}, body.ok=${loginBBody.ok === true}, sessionCookie=${!!cookieB}`);
 
   const unauth = await json("GET", "/api/collections/leads");
   check("без сессии доступ к данным — 401", unauth.status === 401, `status=${unauth.status}`);
@@ -214,8 +218,14 @@ try {
 
   const switchA = await json("POST", "/api/workspaces/switch", { workspaceId: wsA }, { cookie: cookieA });
   const switchB = await json("POST", "/api/workspaces/switch", { workspaceId: wsB }, { cookie: cookieB });
-  check("переключение A → свой Workspace (200, activeWorkspaceId=A)", switchA.status === 200 && ((await switchA.json()) || {}).activeWorkspaceId === wsA, `status=${switchA.status}`);
-  check("переключение B → свой Workspace (200, activeWorkspaceId=B)", switchB.status === 200 && ((await switchB.json()) || {}).activeWorkspaceId === wsB, `status=${switchB.status}`);
+  const switchABody = await switchA.clone().json();
+  const switchBBody = await switchB.clone().json();
+  check("переключение A → свой Workspace (200, activeWorkspaceId=A)",
+    switchA.status === 200 && switchABody.ok === true && switchABody.activeWorkspaceId === wsA,
+    `status=${switchA.status}, body.ok=${switchABody.ok === true}, activeWorkspaceId=${switchABody.activeWorkspaceId}`);
+  check("переключение B → свой Workspace (200, activeWorkspaceId=B)",
+    switchB.status === 200 && switchBBody.ok === true && switchBBody.activeWorkspaceId === wsB,
+    `status=${switchB.status}, body.ok=${switchBBody.ok === true}, activeWorkspaceId=${switchBBody.activeWorkspaceId}`);
 
   /* Дождаться готовности хранилища: миграции PostgreSQL идут асинхронно при старте, и до готовности данные отвечают 503. */
   const awaitStoreReady = async () => {
