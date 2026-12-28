@@ -158,3 +158,19 @@
 В handoff должны быть: executive result, fresh SHA snapshot, environment delta, exact source manifest/schema, integrity requirements, AST execution design, coverage model, runner resource specification, execution runbook, blockers, owner request, полный ledger 001–110.
 
 **Acceptance:** 110/110 строк ledger; каждое утверждение имеет проверяемую ссылку/путь/SHA либо пометку UNKNOWN; AST completion не заявляется без фактического запуска Compiler API на exact main SHA.
+
+
+### Дополнительные этапы для полноты acceptance
+
+101. Составь перечень конкретных вопросов владельцу, ответы на которые действительно меняют runner specification.
+102. Раздели запрос на ресурс, доступ и approval; не смешивай их в одно расплывчатое требование.
+103. Укажи минимальный безопасный срок хранения временного runner и критерий его уничтожения.
+104. Определи, какие артефакты аудита можно вынести из runner без передачи исходного кода третьим лицам.
+105. Определи процедуру повторного запуска после обновления main SHA без переиспользования устаревшего manifest.
+106. Сформируй контрольный список независимой проверки полученных AST результатов вторым исполнителем.
+107. Определи формат регистрации false positives и false negatives в callsite inventory.
+108. Определи процедуру ручной adjudication unresolved dynamic call edges.
+109. Сформируй шаблон итогового evidence index с указанием SHA, path, line range и artifact hash.
+110. Сформулируй краткое owner decision request: какой именно изолированный ресурс требуется предоставить и какие действия остаются запрещёнными.
+
+**Итого:** 110 обязательных этапов.
