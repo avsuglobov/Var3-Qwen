@@ -507,7 +507,7 @@ export const guardTenantApi = guardApi;
  */
 export async function withTenantWorkspace<T>(
   req: Request,
-  required: TenantRequestContext["workspaceRole"] | undefined,
+  required: "admin" | "manager" | undefined,
   handler: (context: TenantRequestContext) => T | Promise<T>
 ): Promise<Response | T> {
   const denied = await guardTenantApi(req, required);
