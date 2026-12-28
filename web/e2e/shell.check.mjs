@@ -5,7 +5,7 @@
    Переменные: PORT, BASE_URL, CHROMIUM_PATH, CHROMIUM_ARGS, PLAYWRIGHT_MODULE. */
 import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { contrastProbe } from "./lib/contrast-probe.mjs";
@@ -25,10 +25,20 @@ let browser = null;
 let ctx = null;
 let page = null;
 let dataDir = null;
+const serverLogs = [];
 const artifactDir = join(process.cwd(), "e2e-artifacts");
 async function waitReady() {
-  for (let i = 0; i < 120; i++) { try { const r = await fetch(BASE + "/overview"); if (r.ok) return; } catch { /* ждём */ } await new Promise((r) => setTimeout(r, 500)); }
-  throw new Error("сервер не поднялся: " + BASE);
+  for (let i = 0; i < 120; i++) {
+    try {
+      const response = await fetch(BASE + "/api/health");
+      if (response.ok && (await response.json()).ok === true) return;
+    } catch { /* ждём готовности локального сервера */ }
+    if (server && (server.exitCode !== null || server.signalCode !== null)) {
+      throw new Error("Next.js server exited before readiness: " + JSON.stringify({ exitCode: server.exitCode, signalCode: server.signalCode, logs: serverLogs.join("").slice(-4000) }));
+    }
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  throw new Error("сервер не поднялся: " + BASE + "\n" + serverLogs.join("").slice(-4000));
 }
 
 async function main() {
@@ -37,7 +47,10 @@ async function main() {
   mkdirSync(artifactDir, { recursive: true });
   mkdirSync(join(artifactDir, "videos"), { recursive: true });
   // запускаем отдельный Next server с disposable file-backed store.
-  server = spawn(process.execPath, [createRequire(import.meta.url).resolve("next/dist/bin/next"), "start", "-p", PORT], { detached: process.platform !== "win32", stdio: "ignore", env: { ...process.env, AIWS_DB_DRIVER: "file", AIWS_DATA_DIR: dataDir, AIWS_ALLOW_OPEN_MODE: "1", AIWS_MASTER_KEY: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", NEXT_TELEMETRY_DISABLED: "1" } });
+  server = spawn(process.execPath, [createRequire(import.meta.url).resolve("next/dist/bin/next"), "start", "-p", PORT], { detached: process.platform !== "win32", stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, PORT, AIWS_DB_DRIVER: "file", AIWS_DATA_DIR: dataDir, AIWS_ALLOW_OPEN_MODE: "1", AIWS_MASTER_KEY: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", NEXT_TELEMETRY_DISABLED: "1" } });
+  server.stdout.on("data", (chunk) => serverLogs.push(chunk.toString()));
+  server.stderr.on("data", (chunk) => serverLogs.push(chunk.toString()));
+  server.on("exit", (exitCode, signalCode) => serverLogs.push("\n[server exit code=" + exitCode + " signal=" + signalCode + "]\n"));
   await waitReady();
   browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, args: process.env.CHROMIUM_ARGS ? process.env.CHROMIUM_ARGS.split(" ") : ["--no-sandbox"] });
   ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, recordVideo: { dir: join(artifactDir, "videos"), size: { width: 1440, height: 900 } } });
@@ -48,7 +61,10 @@ async function main() {
   page.on("console", (m) => { if (["error", "warning"].includes(m.type())) problems.push(m.type() + ": " + m.text().slice(0, 160)); });
   page.on("pageerror", (e) => problems.push("pageerror: " + String(e).slice(0, 160)));
   page.on("request", (r) => { try { hosts.add(new URL(r.url()).host); } catch { /* data: */ } });
-  page.on("requestfailed", (r) => problems.push("requestfailed: " + r.url().slice(0, 160)));
+  page.on("requestfailed", (r) => {
+    const reason = r.failure()?.errorText || "";
+    if (reason !== "net::ERR_ABORTED") problems.push("requestfailed: " + reason + " " + r.url().slice(0, 160));
+  });
   page.on("response", (response) => {
     const url = new URL(response.url());
     if (url.pathname.startsWith("/fonts/") && url.pathname.endsWith(".woff2")) fontResponses.set(url.pathname, response.status());
@@ -290,7 +306,10 @@ async function main() {
     await Promise.all([
       document.fonts.load("28px AppSerif", "Заголовок"),
       document.fonts.load("14px AppSans", "Требует человека"),
-      document.fonts.load("12px AppMono", "Кириллица 123")
+      document.fonts.load("12px AppMono", "Кириллица 123"),
+      document.fonts.load("28px AppSerif", "Platform overview"),
+      document.fonts.load("14px AppSans", "The quick brown fox"),
+      document.fonts.load("12px AppMono", "cv-1")
     ]);
     await document.fonts.ready;
   });
@@ -362,8 +381,8 @@ async function main() {
   if (!emptySearchResponse.ok) throw new Error("пустой Search API → " + emptySearchResponse.status);
   const emptySearch = await emptySearchResponse.json();
   check("этап 26: изолированный Search fixture начинается пустым", Array.isArray(emptySearch.results) && emptySearch.results.length === 0, JSON.stringify(emptySearch.results));
-  const searchLeadId = `LD-E2E-${Date.now()}`;
-  const searchLeadName = `Тариф Shell E2E ${searchLeadId}`;
+  const searchLeadId = "LD-E2E-SHELL-SEARCH";
+  const searchLeadName = "Тариф Shell E2E deterministic fixture";
   const createLeadResponse = await fetch(`${BASE}/api/collections/leads`, {
     method: "POST", headers: { "content-type": "application/json" },
     body: JSON.stringify({ id: searchLeadId, name: searchLeadName, channel: "site", stageId: "new", funnelId: "fn-sales", agentId: "ag-sales", note: "Синтетическая запись для проверки поиска", events: [] })
@@ -391,7 +410,9 @@ async function main() {
   await firstHit.click();
   await page.waitForURL("**/crm**");
   check("этап 26: клик по результату ведёт в CRM и закрывает палитру", page.url().includes("/crm") && (await page.locator("[role=dialog]").count()) === 0);
-  check("⌘K: заголовки групп оформлены как метки секций", await page.evaluate(() => { const h = document.querySelector("[cmdk-group-heading]"); return !h || getComputedStyle(h).fontSize === "12px" || getComputedStyle(h).textTransform === "uppercase"; }));
+  await page.keyboard.press("Control+k");
+  await page.waitForSelector("[role=dialog]");
+  check("⌘K: заголовки групп оформлены как метки секций", await page.evaluate(() => { const h = document.querySelector("[cmdk-group-heading]"); return !!h && (getComputedStyle(h).fontSize === "12px" || getComputedStyle(h).textTransform === "uppercase"); }));
   // fill() заменяет текст независимо от ОС: на macOS Control+A в поле ввода — «в начало строки», а не «выделить всё»
   await page.locator("[cmdk-input]").fill("Интеграц");
   await page.keyboard.press("Enter");
@@ -643,6 +664,7 @@ async function main() {
 
 let code = 1;
 try { await main(); code = results.every((r) => r.ok) ? 0 : 1; } catch (e) { console.error("e2e: сбой", e); }
+if (serverLogs.length) writeFileSync(join(artifactDir, "shell-server.log"), serverLogs.join(""), "utf8");
 if (page) await page.screenshot({ path: join(artifactDir, "shell-final.png"), fullPage: true }).catch((error) => console.error("screenshot failed:", error));
 if (ctx) await ctx.tracing.stop({ path: join(artifactDir, "shell-trace.zip") }).catch((error) => console.error("trace failed:", error));
 if (browser) await browser.close().catch((error) => console.error("browser close failed:", error));
