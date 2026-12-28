@@ -5,6 +5,9 @@
    Переменные: PORT, BASE_URL, CHROMIUM_PATH, CHROMIUM_ARGS, PLAYWRIGHT_MODULE. */
 import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { contrastProbe } from "./lib/contrast-probe.mjs";
 import { stopServer } from "./lib/harness.mjs";
 
@@ -18,23 +21,36 @@ const results = [];
 const check = (name, ok, extra) => { results.push({ name, ok: !!ok }); console.log((ok ? "  ok   " : "  FAIL ") + name + (!ok && extra ? " — " + extra : "")); };
 
 let server = null;
+let browser = null;
+let ctx = null;
+let page = null;
+let dataDir = null;
+const artifactDir = join(process.cwd(), "e2e-artifacts");
 async function waitReady() {
   for (let i = 0; i < 120; i++) { try { const r = await fetch(BASE + "/overview"); if (r.ok) return; } catch { /* ждём */ } await new Promise((r) => setTimeout(r, 500)); }
   throw new Error("сервер не поднялся: " + BASE);
 }
 
 async function main() {
-  // запуск напрямую через node (не npx), чтобы server.kill() действительно останавливал сервер, а не его обёртку
-  if (!process.env.BASE_URL) server = spawn(process.execPath, [createRequire(import.meta.url).resolve("next/dist/bin/next"), "start", "-p", PORT], { detached: process.platform !== "win32", stdio: "ignore", env: { ...process.env, AIWS_ALLOW_OPEN_MODE: "1", AIWS_MASTER_KEY: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", NEXT_TELEMETRY_DISABLED: "1" } });
+  if (process.env.BASE_URL) throw new Error("Shell E2E requires its own disposable local server; BASE_URL is not allowed");
+  dataDir = mkdtempSync(join(tmpdir(), "aiws-shell-e2e-"));
+  mkdirSync(artifactDir, { recursive: true });
+  // запускаем отдельный Next server с disposable file-backed store.
+  server = spawn(process.execPath, [createRequire(import.meta.url).resolve("next/dist/bin/next"), "start", "-p", PORT], { detached: process.platform !== "win32", stdio: "ignore", env: { ...process.env, AIWS_DB_DRIVER: "file", AIWS_DATA_DIR: dataDir, AIWS_ALLOW_OPEN_MODE: "1", AIWS_MASTER_KEY: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", NEXT_TELEMETRY_DISABLED: "1" } });
   await waitReady();
-  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, args: process.env.CHROMIUM_ARGS ? process.env.CHROMIUM_ARGS.split(" ") : ["--no-sandbox"] });
-  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-  const page = await ctx.newPage();
+  browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, args: process.env.CHROMIUM_ARGS ? process.env.CHROMIUM_ARGS.split(" ") : ["--no-sandbox"] });
+  ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  page = await ctx.newPage();
+  await ctx.tracing.start({ screenshots: true, snapshots: true, sources: true });
 
-  const problems = [], hosts = new Set();
+  const problems = [], hosts = new Set(), fontResponses = new Map();
   page.on("console", (m) => { if (["error", "warning"].includes(m.type())) problems.push(m.type() + ": " + m.text().slice(0, 160)); });
   page.on("pageerror", (e) => problems.push("pageerror: " + String(e).slice(0, 160)));
   page.on("request", (r) => { try { hosts.add(new URL(r.url()).host); } catch { /* data: */ } });
+  page.on("response", (response) => {
+    const url = new URL(response.url());
+    if (url.pathname.startsWith("/fonts/") && url.pathname.endsWith(".woff2")) fontResponses.set(url.pathname, response.status());
+  });
   await page.addInitScript(() => { document.addEventListener("DOMContentLoaded", () => { window.__cls = document.documentElement.className; const a = document.querySelector("aside"); window.__asideW = a ? Math.round(a.getBoundingClientRect().width) : null; }); });
 
   const go = async (route) => { await page.goto(`${BASE}/${route}`, { waitUntil: "networkidle" }); };
@@ -240,16 +256,24 @@ async function main() {
   check("тёмная: canvas #1C1714 (тёплый уголь), accent #DC7F5B, радиус 8px, фон body rgb(28,23,20)", D.bg === "#1C1714" && D.primary === "#DC7F5B" && D.radius === "8px" && D.bodyBg === "rgb(28, 23, 20)");
   check("тёмная: шрифты те же, что в светлой — заголовки Source Serif 4, интерфейс Geist", /AppSerif/i.test(D.h1) && /AppSans/i.test(D.body));
 
-  // ---------- шрифты: реально загружены кириллические подмножества, внешних запросов нет
-  // Правка приёмки (п.1): одна family на семейство, два лица с unicode-range — кириллица
-  // берётся из кириллического файла, а не из metric-fallback (раньше он перехватывал её).
-  await page.evaluate(() => document.fonts.ready);
-  const faces = await page.evaluate(() => [...document.fonts].filter((f) => f.status === "loaded").map((f) => f.family + " " + f.unicodeRange));   // браузер нормализует unicode-range: U+0-FF, U+400-45F
+  // ---------- шрифты: явно загружаем каждый Cyrillic subset реальным текстом.
+  // document.fonts.ready сам по себе не обязан запрашивать face, который ещё не понадобился браузеру.
+  await page.evaluate(async () => {
+    await Promise.all([
+      document.fonts.load("28px AppSerif", "Заголовок"),
+      document.fonts.load("14px AppSans", "Требует человека"),
+      document.fonts.load("12px AppMono", "Кириллица 123")
+    ]);
+    await document.fonts.ready;
+  });
+  const faces = await page.evaluate(() => [...document.fonts].filter((f) => f.status === "loaded").map((f) => f.family + " " + f.unicodeRange));
   const hasFace = (fam, re) => faces.some((r) => r.startsWith(fam + " ") && re.test(r));
-  check("шрифты: у всех трёх семейств загружено кириллическое лицо (U+400-45F)", hasFace("AppSerif", /U\+400-45F/) && hasFace("AppSans", /U\+400-45F/) && hasFace("AppMono", /U\+400-45F/), faces.join(" | ").slice(0, 160));
-  check("шрифты: у всех трёх семейств загружено латинское лицо (U+0-FF)", hasFace("AppSerif", /U\+0-FF/) && hasFace("AppSans", /U\+0-FF/) && hasFace("AppMono", /U\+0-FF/));
-  check("шрифты: кириллический глиф заголовка реально берётся из AppSerif (document.fonts.check)", await page.evaluate(() => document.fonts.check("28px AppSerif", "Заголовок") && document.fonts.check("14px AppSans", "Требует человека") && document.fonts.check("12px AppMono", "cv-1")));
-  check("нет внешних запросов (шрифты и ресурсы только с localhost)", [...hosts].every((h) => /^(127\.0\.0\.1|localhost)(:\d+)?$/.test(h)), [...hosts].join(","));
+  check("шрифты: у всех трёх семейств загружено кириллическое лицо (U+400-45F)", hasFace("AppSerif", /U\\+400-45F/) && hasFace("AppSans", /U\\+400-45F/) && hasFace("AppMono", /U\\+400-45F/), faces.join(" | ").slice(0, 240));
+  check("шрифты: у всех трёх семейств загружено латинское лицо (U+0-FF)", hasFace("AppSerif", /U\\+0-FF/) && hasFace("AppSans", /U\\+0-FF/) && hasFace("AppMono", /U\\+0-FF/));
+  check("шрифты: Cyrillic glyphs pass document.fonts.check for all three families", await page.evaluate(() => document.fonts.check("28px AppSerif", "Заголовок") && document.fonts.check("14px AppSans", "Требует человека") && document.fonts.check("12px AppMono", "Кириллица 123")));
+  const requiredCyrillicFonts = ["/fonts/source-serif-4-cyrillic.woff2", "/fonts/inter-cyrillic.woff2", "/fonts/geist-mono-cyrillic.woff2"];
+  check("шрифты: все три Cyrillic WOFF2 реально отвечают HTTP 200", requiredCyrillicFonts.every((asset) => fontResponses.get(asset) === 200), JSON.stringify(Object.fromEntries(fontResponses)));
+  check("нет внешних запросов (шрифты и ресурсы только с localhost)", [...hosts].every((h) => /^(127\\.0\\.0\\.1|localhost)(:\\d+)?$/.test(h)), [...hosts].join(", "));
 
   // ---------- визуальный шум убран, reduced motion
   await setTheme("dark"); await go("overview");
@@ -289,7 +313,7 @@ async function main() {
   await go("docs");
   check("вкладки: /docs редиректит на вкладку «Документы» CRM", page.url().includes("/crm?tab=docs") && (await page.locator("[data-testid=section-tab][data-tab-id=docs][aria-current=page]").count()) === 1);
   await go("team");
-  check("вкладки: /team редиректит на вкладку «Цепочки» AI-сотрудников (бейдж «Бета» в шапке раздела)", page.url().includes("/agents?tab=team") && (await page.locator("h1").innerText()) === "AI-сотрудники" && (await page.locator("[data-testid=page-beta]").count()) === 1);
+  check("вкладки: /team открывает вкладку «Цепочки» AI-сотрудников без снятого бейджа «Бета»", page.url().includes("/agents?tab=team") && (await page.locator("h1").innerText()) === "AI-сотрудники" && (await page.locator("[data-testid=section-tab][data-tab-id=team][aria-current=page]").count()) === 1 && (await page.locator("[data-testid=page-beta]").count()) === 0);
   await go("calendar");
   check("вкладки: /calendar редиректит на вкладку «Календарь» Задач", page.url().includes("/tasks?tab=calendar") && (await page.locator("[data-testid=calendar-grid], main [role=alert]").count()) >= 1);
 
@@ -304,17 +328,41 @@ async function main() {
     return sec ? [...sec.querySelectorAll("[cmdk-item]")].map((e) => e.textContent.trim()) : [];
   });
   check("⌘K: поиск по подстроке — «задач» находит в «Разделах» только «Задачи» (без нечётких совпадений)", found.length === 1 && found[0] === "Задачи", JSON.stringify(found));
-  // Этап 26: серверный FTS-поиск в палитре — «тариф» находит сущности данных с пометкой типа и сниппетом
+  // Этап 26: empty state → unique synthetic Lead via supported API → bounded async index polling.
+  const searchUrl = `${BASE}/api/search?q=${encodeURIComponent("тариф")}`;
+  const emptySearchResponse = await fetch(searchUrl);
+  if (!emptySearchResponse.ok) throw new Error("пустой Search API → " + emptySearchResponse.status);
+  const emptySearch = await emptySearchResponse.json();
+  check("этап 26: изолированный Search fixture начинается пустым", Array.isArray(emptySearch.results) && emptySearch.results.length === 0, JSON.stringify(emptySearch.results));
+  const searchLeadId = `LD-E2E-${Date.now()}`;
+  const searchLeadName = `Тариф Shell E2E ${searchLeadId}`;
+  const createLeadResponse = await fetch(`${BASE}/api/collections/leads`, {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ id: searchLeadId, name: searchLeadName, channel: "site", stageId: "new", funnelId: "fn-sales", agentId: "ag-sales", note: "Синтетическая запись для проверки поиска", events: [] })
+  });
+  if (!createLeadResponse.ok) throw new Error("создание synthetic Lead → " + createLeadResponse.status + " " + (await createLeadResponse.text()).slice(0, 200));
+  const createdLead = await createLeadResponse.json();
+  check("этап 26: synthetic Lead создан через POST /api/collections/leads", createdLead.id === searchLeadId && createdLead.name === searchLeadName, JSON.stringify(createdLead));
+  let indexedHits = [];
+  const searchDeadline = Date.now() + 10000;
+  while (Date.now() < searchDeadline) {
+    const response = await fetch(searchUrl);
+    if (!response.ok) throw new Error("poll Search API → " + response.status);
+    const payload = await response.json();
+    indexedHits = Array.isArray(payload.results) ? payload.results : [];
+    if (indexedHits.some((hit) => hit.type === "lead" && hit.refId === searchLeadId)) break;
+    await new Promise((resolve) => setTimeout(resolve, 150));
+  }
+  check("этап 26: bounded Search API polling находит точный Lead ID после индексации", indexedHits.some((hit) => hit.type === "lead" && hit.refId === searchLeadId), JSON.stringify(indexedHits));
   await page.locator("[cmdk-input]").fill("тариф");
-  await page.waitForSelector("[data-testid^=search-result]", { timeout: 8000 });
+  await page.waitForSelector("[data-testid=search-result-lead]", { timeout: 10000 });
   const hits = await page.evaluate(() => [...document.querySelectorAll("[data-testid^=search-result]")].map((e) => e.getAttribute("data-testid")));
-  check("этап 26: FTS-поиск «тариф» — результаты данных с типами (палитра)", hits.length >= 1 && hits.every((h) => /^(dialog|lead|task|mail|document|attachment)$/.test(h.slice("search-result-".length))), JSON.stringify(hits));
-  const firstHit = hits[0];
-  await page.locator(`[data-testid=${firstHit}]`).click();
-  await page.waitForTimeout(200);
-  check("этап 26: клик по результату ведёт в раздел, палитра закрыта", (await page.locator("[role=dialog]").count()) === 0);
-  await page.keyboard.press("Control+k");
-  await page.waitForSelector("[role=dialog]");
+  const firstHit = page.locator("[data-testid=search-result-lead]").first();
+  const firstHitText = await firstHit.innerText();
+  check("этап 26: FTS-поиск показывает точный synthetic Lead и тип результата", hits.length === 1 && hits[0] === "search-result-lead" && firstHitText.includes(searchLeadName), JSON.stringify({ hits, firstHitText }));
+  await firstHit.click();
+  await page.waitForURL("**/crm**");
+  check("этап 26: клик по результату ведёт в CRM и закрывает палитру", page.url().includes("/crm") && (await page.locator("[role=dialog]").count()) === 0);
   check("⌘K: заголовки групп оформлены как метки секций", await page.evaluate(() => { const h = document.querySelector("[cmdk-group-heading]"); return !h || getComputedStyle(h).fontSize === "12px" || getComputedStyle(h).textTransform === "uppercase"; }));
   // fill() заменяет текст независимо от ОС: на macOS Control+A в поле ввода — «в начало строки», а не «выделить всё»
   await page.locator("[cmdk-input]").fill("Интеграц");
@@ -563,11 +611,14 @@ async function main() {
   check("контраст WCAG AA: нарушений нет во всех разделах и оверлеях" + (Object.keys(bad).length ? "\n     " + Object.entries(bad).slice(0, 5).map(([k, v]) => `${v.ratio} ${k}`).join("\n     ") : ""), Object.keys(bad).length === 0);
 
   check("консоль: нет ошибок и предупреждений (в т.ч. hydration)" + (problems.length ? " [" + problems.slice(0, 3).join(" | ") + "]" : ""), problems.length === 0);
-  await browser.close();
 }
 
 let code = 1;
 try { await main(); code = results.every((r) => r.ok) ? 0 : 1; } catch (e) { console.error("e2e: сбой", e); }
+if (page) await page.screenshot({ path: join(artifactDir, "shell-final.png"), fullPage: true }).catch((error) => console.error("screenshot failed:", error));
+if (ctx) await ctx.tracing.stop({ path: join(artifactDir, "shell-trace.zip") }).catch((error) => console.error("trace failed:", error));
+if (browser) await browser.close().catch((error) => console.error("browser close failed:", error));
 if (server) stopServer(server);
+if (dataDir) rmSync(dataDir, { recursive: true, force: true });
 console.log(code === 0 ? `\nE2E: все проверки пройдены (${results.length})` : "\nE2E: есть провалы");
 process.exit(code);
