@@ -103,7 +103,7 @@ for (const sf of sourceFiles) {
       const target=symbolKey(sym);
       const enclosing=enclosingFunction(n);
       const callerId=enclosing?functionNodeId(enclosing,sf):from+":<module>";
-      const caller={file:from,name:functionName(n),line:sf.getLineAndCharacterPosition(n.getStart()).line+1};
+      const caller={file:from,name:functionName(n),line:sf.getLineAndCharacterOfPosition(n.getStart()).line+1};
       const edge={caller,callerId,target,targetId:target?.id||null,expression:expr.getText(sf).slice(0,240),kind:ts.isNewExpression(n)?"new":"call"};
       calls.push(edge);
       if(!target) unresolved.push({...edge,reason:"symbol-not-resolved"});
