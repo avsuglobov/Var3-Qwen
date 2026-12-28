@@ -33,12 +33,17 @@ const inventory = sourceFiles.map(sf => {
   let gitBlobSha=null; try { gitBlobSha=execFileSync("git",["hash-object",sf.fileName],{encoding:"utf8"}).trim(); } catch {}
   return {path:rel(sf.fileName), language:sf.scriptKind, sizeBytes:size, gitBlobSha};
 }).sort((a,b)=>a.path.localeCompare(b.path));
-const imports=[], calls=[], storeSites=[], unresolved=[];
+const imports=[], calls=[], storeSites=[], unresolved=[], routeRoots=[];
 const symbolKey = sym => {
   const s = sym && (sym.flags & ts.SymbolFlags.Alias) ? checker.getAliasedSymbol(sym) : sym;
   if (!s) return null;
-  const d=s.valueDeclaration || s.declarations?.[0];
-  return {name:s.getName(), declaration:d ? rel(d.getSourceFile().fileName)+":"+ (d.getSourceFile().getLineAndCharacterOfPosition(d.getStart()).line+1) : null};
+  let d=s.valueDeclaration || s.declarations?.[0];
+  if (d && (ts.isVariableDeclaration(d) || ts.isPropertyAssignment(d)) && d.initializer && ts.isFunctionLike(d.initializer)) d=d.initializer;
+  const id=d ? rel(d.getSourceFile().fileName)+":"+ (d.getSourceFile().getLineAndCharacterOfPosition(d.getStart()).line+1) : null;
+  return {name:s.getName(), declaration:id, id};
+}
+function functionNodeId(fn,sf) {
+  return rel(sf.fileName)+":"+ (sf.getLineAndCharacterOfPosition(fn.getStart()).line+1);
 };
 function enclosingFunction(n) {
   for(let p=n.parent;p;p=p.parent) if(ts.isFunctionLike(p)) return p;
@@ -71,6 +76,18 @@ function functionName(n) {
 for (const sf of sourceFiles) {
   const from=rel(sf.fileName);
   const visit=n=>{
+    if(from.startsWith("app/api/") && /\\/route\\.[cm]?[jt]sx?$/.test(from)) {
+      const methods=new Set(["GET","POST","PUT","PATCH","DELETE","HEAD","OPTIONS"]);
+      if(ts.isFunctionDeclaration(n) && n.name && methods.has(n.name.text) && n.modifiers?.some(m=>m.kind===ts.SyntaxKind.ExportKeyword)) {
+        routeRoots.push({id:functionNodeId(n,sf),file:from,method:n.name.text,kind:"direct-handler"});
+      }
+      if(ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && methods.has(n.name.text) && n.initializer) {
+        if(ts.isFunctionLike(n.initializer)) routeRoots.push({id:functionNodeId(n.initializer,sf),file:from,method:n.name.text,kind:"direct-handler"});
+        else if(ts.isCallExpression(n.initializer)) {
+          for(const arg of n.initializer.arguments) if(ts.isFunctionLike(arg)) routeRoots.push({id:functionNodeId(arg,sf),file:from,method:n.name.text,kind:"higher-order-callback"});
+        }
+      }
+    }
     if(ts.isImportDeclaration(n)||ts.isExportDeclaration(n)) {
       const spec=n.moduleSpecifier;
       if(spec && ts.isStringLiteral(spec)) {
@@ -84,8 +101,10 @@ for (const sf of sourceFiles) {
       const expr=n.expression;
       const sym=checker.getSymbolAtLocation(expr) || (ts.isPropertyAccessExpression(expr)?checker.getSymbolAtLocation(expr.name):undefined);
       const target=symbolKey(sym);
-      const caller={file:from,name:functionName(n),line:sf.getLineAndCharacterOfPosition(n.getStart()).line+1};
-      const edge={caller,target,expression:expr.getText(sf).slice(0,240),kind:ts.isNewExpression(n)?"new":"call"};
+      const enclosing=enclosingFunction(n);
+      const callerId=enclosing?functionNodeId(enclosing,sf):from+":<module>";
+      const caller={file:from,name:functionName(n),line:sf.getLineAndCharacterPosition(n.getStart()).line+1};
+      const edge={caller,callerId,target,targetId:target?.id||null,expression:expr.getText(sf).slice(0,240),kind:ts.isNewExpression(n)?"new":"call"};
       calls.push(edge);
       if(!target) unresolved.push({...edge,reason:"symbol-not-resolved"});
       const text=expr.getText(sf);
@@ -107,7 +126,23 @@ write("compiler-diagnostics.json",{count:diagnostics.length,diagnostics});
 write("import-graph.json",{count:imports.length,unresolved:imports.filter(x=>x.unresolved).length,edges:imports});
 write("call-graph.json",{count:calls.length,unresolved:unresolved.length,edges:calls,unresolvedEdges:unresolved});
 write("store-callsites.json",{count:storeSites.length,callsites:storeSites});
-const summary={typescript:ts.version,tsconfig:rel(configPath),sourceFiles:inventory.length,diagnostics:diagnostics.length,imports:imports.length,unresolvedImports:imports.filter(x=>x.unresolved).length,calls:calls.length,unresolvedCalls:unresolved.length,storeCallsiteCandidates:storeSites.length};
+const adjacency=new Map();
+for(const edge of calls) if(edge.targetId) {
+  if(!adjacency.has(edge.callerId)) adjacency.set(edge.callerId,[]);
+  adjacency.get(edge.callerId).push(edge.targetId);
+}
+const routeReachability=routeRoots.map(route=>{
+  const seen=new Set([route.id]), queue=[route.id];
+  while(queue.length) {
+    const current=queue.shift();
+    for(const next of adjacency.get(current)||[]) if(!seen.has(next)) { seen.add(next); queue.push(next); }
+  }
+  const reachedStore=storeSites.filter(site=>seen.has(site.callerId));
+  const unknown=unresolved.filter(edge=>seen.has(edge.callerId));
+  return {route,reachableFunctionNodes:seen.size,storeCallsites:reachedStore,unresolvedCallsFromReachableFunctions:unknown};
+});
+write("route-store-reachability.json",{routeCount:routeRoots.length,routes:routeReachability});
+const summary={typescript:ts.version,tsconfig:rel(configPath),sourceFiles:inventory.length,diagnostics:diagnostics.length,imports:imports.length,unresolvedImports:imports.filter(x=>x.unresolved).length,calls:calls.length,unresolvedCalls:unresolved.length,storeCallsiteCandidates:storeSites.length,routeRoots:routeRoots.length,routesReachingStore:routeReachability.filter(x=>x.storeCallsites.length>0).length};
 write("summary.json",summary);
 console.log(JSON.stringify(summary,null,2));
 if(diagnostics.length) process.exitCode=1;
