@@ -241,7 +241,7 @@ async function main() {
     await reset(); await open();
     await page.locator("[data-testid=chat-ai-reply]").click();
     await page.waitForSelector("[data-testid=chat-ai-error]", { timeout: 8000 });
-    check("этап 31: «Ответ ИИ» без провайдера — честная ошибка «в разработке»", (await page.locator("[data-testid=chat-ai-error]").innerText()).includes("в разработке"));
+    check("этап 31: «Ответ ИИ» без провайдера — честная production-ошибка 503 ai_not_configured", (await page.locator("[data-testid=chat-ai-error]").innerText()).includes("ai_not_configured"));
 
     // ---------- этап 30: голос и мультимодальность — изображение от клиента, vision-пометка, STT
     await reset(); await open();
@@ -264,7 +264,7 @@ async function main() {
     // «Ответ ИИ» по сообщению с изображением: без провайдера — та же честная ошибка «в разработке» (этап 31)
     await page.locator("[data-testid=chat-ai-reply]").click();
     await page.waitForSelector("[data-testid=chat-ai-error]", { timeout: 8000 });
-    check("этап 30/31: vision-запрос без провайдера — честная ошибка, текст не выдумывается", (await page.locator("[data-testid=chat-ai-error]").innerText()).includes("в разработке"));
+    check("этап 30/31: vision-запрос без провайдера — честная production-ошибка 503 ai_not_configured, текст не выдумывается", (await page.locator("[data-testid=chat-ai-error]").innerText()).includes("ai_not_configured"));
     // STT: аудиофайл без настроенного провайдера — честная ошибка 503, текст не выдумывается
     await page.locator("[data-testid=chat-file-input]").setInputFiles({ name: "voice.webm", mimeType: "audio/webm", buffer: Buffer.from("RIFF0000WEBMVP8K", "utf8") });
     await page.waitForSelector("[data-testid=chat-stt-error]", { timeout: 8000 });
@@ -310,11 +310,11 @@ async function main() {
     await waitFor(async () => (await page.locator("[data-testid=mail-item]").count()) === 1);
     check("R5, пункт 5: фильтр статуса находит письмо в «В работе» из единого списка", (await page.locator("[data-testid=mail-item]").count()) === 1);
     await page.locator('[data-testid=inbox-status-filter]').selectOption("all");
-    // AI-классификация без провайдера — честная пометка «не LLM»
+    // Production guard forbids scripted classification when no provider is configured.
     await page.locator("[data-testid=mail-ai-classify]").click();
-    await page.waitForSelector("[data-testid=mail-category]", { timeout: 5000 });
+    await page.waitForSelector("[data-testid=mail-ai-note]", { timeout: 8000 });
     const mailNote = await page.locator("[data-testid=mail-ai-note]").innerText();
-    check("этап 21: классификация с честной пометкой «демо, не LLM»", /не LLM/.test(mailNote) && (await apiItems("emails"))[0]?.categorySource === "scripted");
+    check("этап 21: классификация без провайдера — 503 ai_not_configured, scripted category не записана", mailNote.includes("ai_not_configured") && (await page.locator("[data-testid=mail-category]").count()) === 0 && (await apiItems("emails"))[0]?.categorySource == null);
     // привязка к лиду
     await page.locator("[data-testid=mail-lead]").selectOption({ index: 1 });
     await waitFor(async () => Boolean((await apiItems("emails"))[0]?.leadId));
@@ -347,8 +347,8 @@ async function main() {
     await waitFor(async () => (await apiItems("tg-messages"))[0]?.responder === "reading");
     check("R5, пункт 5: «Кто отвечает» Telegram — независимое поле, сохраняется в прежнем хранилище", (await apiItems("tg-messages"))[0]?.responder === "reading");
     await page.locator("[data-testid=tg-ai-classify]").click();
-    await page.waitForSelector("[data-testid=tg-category]", { timeout: 5000 });
-    check("этап 22: классификация с честной пометкой «демо, не LLM»", /не LLM/.test(await page.locator("[data-testid=tg-ai-note]").innerText()) && (await apiItems("tg-messages"))[0]?.categorySource === "scripted");
+    await page.waitForSelector("[data-testid=tg-ai-note]", { timeout: 8000 });
+    check("этап 22: классификация без провайдера — 503 ai_not_configured, scripted category не записана", (await page.locator("[data-testid=tg-ai-note]").innerText()).includes("ai_not_configured") && (await page.locator("[data-testid=tg-category]").count()) === 0 && (await apiItems("tg-messages"))[0]?.categorySource == null);
     await page.locator("[data-testid=tg-lead]").selectOption({ index: 1 });
     await waitFor(async () => Boolean((await apiItems("tg-messages"))[0]?.leadId));
     check("этап 22: привязка к лиду сохраняется (перепривязка/отвязка тем же селектом)", Boolean((await apiItems("tg-messages"))[0]?.leadId));
