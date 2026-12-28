@@ -1,5 +1,8 @@
 # Var3-Qwen — план дальнейших работ после объединения CORE + UI
 
+> **Coordinator refresh — 2026-12-28:** historical 2026-12-26 baseline below is superseded for current refs. `main` is now `e626c4845b54188b74ac89c91877cdb758bfb21a` (PR #165 merged). PR #164 was merged into CORE integration branch at `1bc6d24a30537ae308f4d61e83e52c72bbafac58`; hosted E2E [run 52246874705](https://github.com/avsuglobov/Var3-Qwen/actions/runs/52246874705) and CI [run 52246874732](https://github.com/avsuglobov/Var3-Qwen/actions/runs/52246874732) both PASS, including real-HTTP Tenant acceptance PG16/17, AST/call graph, required gate and R4/R4b/R5. Evidence artifacts are present. PR #137 remains open; exact head/diff and dedicated browser acceptance still need fresh review. Next coordinator actions: (1) verify current PR #137 exact HEAD, scope and dedicated browser acceptance; (2) reconcile fresh CORE handoff and audit findings against the merged `main` SHA; (3) obtain/verify approved `TC-0201…TC-0205` mappings and role crosswalk; (4) verify actual consumers of `GET /api/saas/product-blocks/ai`; (5) retain NO-GO for customer data / production until all independent gates and owner approvals pass. PR #164 is no longer a pending action.
+
+
 **Срез:** 2026-12-26. **main:** `0be84292106b04046bd8529abe0de197321bc96d`. **Coordination до обновления:** `30ba387290e92d6a162eaa73cd2fc8ea2df003db`. **Полная SaaS-готовность:** NO-GO / не подтверждена.
 
 ## 1. Текущая позиция
