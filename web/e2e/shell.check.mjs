@@ -538,16 +538,26 @@ async function main() {
   // Развёрнутый: у пункта «Диалоги» title-подсказки нет (п.3.2 этапа 12: только свёрнутый сайдбар)
   check("п.3.2 этапа 12: в развёрнутом сайдбаре у пунктов нет title-подсказки", (await page.locator("[data-testid=nav-item][data-nav-id=dialogs]").getAttribute("title")) === null);
   // N = M: все шаги онбординга выполнены → карточка «Настройка» в сайдбаре скрыта (восстанавливаем после)
-  const initialOnboardD = onboardD.map((st) => ({ id: st.id, done: st.done }));
-  if (initialOnboardD.length === 0) throw new Error("R6 onboarding fixture: нет шагов для проверки N=M");
-  if (!initialOnboardD.some((st) => !st.done)) {
-    const first = onboardD[0];
-    const seeded = await fetch(BASE + "/api/collections/onboarding/" + first.id, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...first, done: false }) });
-    if (!seeded.ok) throw new Error("подготовка incomplete onboarding fixture → " + seeded.status);
+  // Seed disposable onboarding steps because the clean file-store snapshot has no onboarding rows.
+  const onboardingFixture = [
+    { id: "onboard-shell-e2e-incomplete", name: "Shell E2E — незавершённый шаг", done: false },
+    { id: "onboard-shell-e2e-complete", name: "Shell E2E — завершённый шаг", done: true }
+  ];
+  for (const step of onboardingFixture) {
+    const created = await fetch(BASE + "/api/collections/onboarding", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(step) });
+    if (!created.ok) throw new Error("создание onboarding fixture → " + created.status + " " + (await created.text()).slice(0, 200));
   }
   const baselineOnboardD = await fetch(BASE + "/api/collections/onboarding").then((r) => r.json());
-  const testOrigD = baselineOnboardD.map((st) => ({ id: st.id, done: st.done }));
   await Promise.all(baselineOnboardD.map((st) => fetch(BASE + "/api/collections/onboarding/" + st.id, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...st, done: true }) })));
+  await go("overview");
+  check("R6 D: N=M — карточка «Настройка: N из M» скрыта из сайдбара", (await page.locator("[data-testid=nav-setup]").count()) === 0);
+  await Promise.all(baselineOnboardD.map((st) => fetch(BASE + "/api/collections/onboarding/" + st.id, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...st, done: st.done }) })));
+  await go("overview");
+  check("R6 D: восстановленный онбординг возвращает карточку «Настройка»", (await page.locator("[data-testid=nav-setup]").count()) === 1);
+  for (const step of onboardingFixture) {
+    const removed = await fetch(BASE + "/api/collections/onboarding/" + step.id, { method: "DELETE" });
+    if (!removed.ok) throw new Error("удаление onboarding fixture → " + removed.status);
+  }
   await go("overview");
   check("R6 D: N=M — карточка «Настройка: N из M» скрыта из сайдбара", (await page.locator("[data-testid=nav-setup]").count()) === 0);
   await Promise.all(testOrigD.map((st) => fetch(BASE + "/api/collections/onboarding/" + st.id, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...baselineOnboardD.find((x) => x.id === st.id), done: st.done }) })));
