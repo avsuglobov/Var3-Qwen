@@ -1,5 +1,8 @@
 # Единый реестр готовности к коммерческому запуску — Var3-Qwen
 
+> **Live evidence refresh — 2026-12-28:** the baseline in Section 1.1 is historical and is superseded for current `main` status. PR #164 is CLOSED / MERGED into `core/P0-tenant-isolation-preparation` at `1bc6d24a30537ae308f4d61e83e52c72bbafac58`; PR #165 merged that integration branch into `main` at `e626c4845b54188b74ac89c91877cdb758bfb21a`. On the integrated CORE SHA, hosted E2E [run 52246874705](https://github.com/avsuglobov/Var3-Qwen/actions/runs/52246874705) and CI [run 52246874732](https://github.com/avsuglobov/Var3-Qwen/actions/runs/52246874732) completed SUCCESS. Verified jobs include real-HTTP Tenant acceptance on PostgreSQL 16/17, ordinary Tenant acceptance PG16/17, TypeScript Compiler API AST/call graph, required CORE gate, typecheck/lint/colors/build, security R4/R4b/R5, quality/tests/eval/build and W-4 entitlement PG16/17. Unexpired run artifacts include tenant-http PG16/PG17, tenant-vitest PG16/PG17 and core-ast. This is strong evidence for the integrated CORE workflow and closes the old PR #164 workflow blocker only. It does not by itself close all AUDIT-008/009, approved identity mapping, SaaS route admission, storage/DR, browser, legal/privacy or operational gates. PR #137 is still OPEN / NOT MERGED in the latest PR search; exact current head and dedicated browser acceptance remain to be verified. **Overall SaaS customer-data admission remains NO-GO.**
+
+
 **Дата актуализации:** 2026-12-27 (coordinator refresh: CORE R4 / DESIGN UI-002)  
 **Ветка документа:** `Coordination`  
 **Назначение:** единая рабочая сводка двух аудитов, внешней AI Launch Readiness Roadmap и действующих решений владельца.  
