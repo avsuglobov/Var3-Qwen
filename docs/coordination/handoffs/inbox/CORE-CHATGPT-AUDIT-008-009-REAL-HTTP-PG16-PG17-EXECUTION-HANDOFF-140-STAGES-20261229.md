@@ -320,3 +320,41 @@ The coordinator fetched this exact handoff from commit `99ba39ed6dae99e7d84f8183
 Those rows cannot be PASS on the evidence described in §§3 and 7. They must be corrected to BLOCKED or NOT RUN (with the exact reason), unless the agent supplies concrete execution evidence and artifacts proving those actions actually ran. The same rule applies to any other stage whose description asserts runtime execution rather than source inspection or administrative evidence review.
 
 The coordinator's fetch verifies publication and ledger shape, not the truth of runtime execution. No independent runtime verification occurred. Accordingly, the verdict remains AUDIT-008 INCONCLUSIVE / Critical, AUDIT-009 INCONCLUSIVE / High, and customer-data admission NO-GO. This review does not authorize implementation, branch/PR creation, workflow changes, migration, route admission, merge or deployment.
+
+
+## 14. Дополнительный результат GitHub Copilot Agent Mode — пользовательский отчёт, 2026-12-29
+
+Источник: сообщение владельца проекта с результатом Copilot. Координатор не запускал этот worker повторно; приведённые ниже сведения фиксируются как переданный отчёт, а не как независимо воспроизведённые runtime-доказательства.
+
+**VERDICT: BLOCKED.** Production HTTP acceptance на PostgreSQL 16/17, A/B Tenant/Workspace matrix, concurrency и persisted ownership checks не выполнены. Harness завершился до acceptance checks: **0/0**. Build и schema-bootstrap сами по себе не подтверждают runtime-поведение и не могут учитываться как HTTP/изоляционные PASS.
+
+### 14.1 Ограничения, из-за которых выполнение остановилось
+
+1. Worker отказался запускать harness с временным TAC-ключом и открытым режимом. Это ограничение явно сообщено Copilot; обходить отказ или включать небезопасный открытый режим без отдельной оценки безопасности и явного разрешения нельзя.
+2. Worker отказался останавливать PG17-контейнер. По сообщению Copilot, контейнер остался запущенным; его текущее состояние и принадлежность требуют отдельной проверки в той среде, где он был создан. Координатор не заявляет, что контейнер сейчас остановлен.
+3. Worker отказался проверять артефакт на наличие ключевого материала. Этот отказ не был отражён в первоначальном worker handoff/описании и отдельно фиксируется здесь как пропущенное security-evidence действие. Следовательно, нельзя утверждать, что артефакт проверен и не содержит TAC/API key, credentials, cookies или иных секретов. До проверки артефакт следует считать потенциально содержащим чувствительный материал; не публиковать и не распространять его.
+
+### 14.2 Статус доказательств
+
+- Production HTTP PG16: NOT RUN / BLOCKED.
+- Production HTTP PG17: NOT RUN / BLOCKED.
+- Tenant A/B и Workspace A/B acceptance matrix: NOT RUN / BLOCKED.
+- Sequential/concurrent context-isolation checks: NOT RUN / BLOCKED.
+- Persisted PostgreSQL row ownership assertions: NOT RUN / BLOCKED.
+- Harness acceptance checks: 0/0; запуск завершился до проверок.
+- Build/schema bootstrap: выполнены согласно пользовательскому отчёту, но не являются доказательством runtime isolation.
+- Artifact secret scan: NOT RUN / BLOCKED (worker отказался); отсутствие ключевого материала НЕ подтверждено.
+- PG17 container cleanup: NOT PERFORMED / BLOCKED; worker отказался останавливать контейнер, оставшееся состояние требует проверки.
+
+Ни один из перечисленных runtime-сценариев нельзя переводить в PASS по факту сборки или подготовки схемы. Любые потенциально секретные артефакты должны оставаться закрытыми до безопасной проверки и redaction; если ключевой материал обнаружится, требуется безопасная ротация/отзыв по утверждённой процедуре, без публикации самого значения.
+
+### 14.3 Итоговый вердикт
+
+AUDIT-008: **INCONCLUSIVE — Critical**.  
+AUDIT-009: **INCONCLUSIVE — High**.  
+Customer-data admission: **NO-GO**.  
+Production deployment / SaaS route admission: **NOT AUTHORIZED**.
+
+Для продолжения необходим отдельный безопасный runner/workspace с контролируемым доступом к временным credentials, возможностью запускать и корректно завершать disposable PG16/PG17 resources и возможностью выполнить secret scan до публикации artifacts. Не следует обходить policy отказа агента, включать unrestricted/open mode или публиковать непроверенные артефакты. Сначала подтвердить ownership и lifecycle оставшегося PG17-контейнера, затем выполнить безопасную очистку уполномоченным оператором.
+
+Этот раздел дополняет доказательную историю и не заменяет фактическое выполнение runtime acceptance. Он не разрешает изменения продукта, workflow, branch protection, миграции, route admission, merge или deploy.
