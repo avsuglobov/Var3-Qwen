@@ -176,15 +176,22 @@ try {
   await sql("INSERT INTO saas_tenant_workspaces (workspace_id, tenant_id, mapping_state, approved_at, approved_by) VALUES ($1, $2, 'approved', now(), 'http-tenant-acceptance'), ($3, $4, 'approved', now(), 'http-tenant-acceptance')", [wsA, tenantA, wsB, tenantB]);
   await sql("INSERT INTO saas_tenant_memberships (tenant_id, user_id, role, status) VALUES ($1, $2, 'tenant_admin', 'active'), ($3, $4, 'tenant_admin', 'active')", [tenantA, idA, tenantB, idB]);
 
-  /* Auth-блок (открытый JSON — сервер примет и зашифрует при первой записи): два пользователя,
-     четыре v1-ключа (привязка к A, к B, default, без привязки) и rebound-ключ. */
-  writeFileSync(path.join(dataDir, "secrets.json"), JSON.stringify({
-    users: [userA, userB],
-    sessions: [],
-    fails: [],
-    apiKeys: [keyA.entry, keyB.entry, keyDefault.entry, keyNoWs.entry, keyRebound.entry],
-    audit: []
-  }));
+  /* CredentialsFile имеет envelope version/credentials; auth — отдельный вложенный блок.
+     Все синтетические пользователи и API-ключи должны находиться внутри auth, иначе
+     credentialsFileSchema отклонит файл, readAuthBlock() вернёт null и HTTP-тест продолжит
+     работу без сессий (ложные каскадные отказы и запись в default-пул). */
+  const credentialsFixture = {
+    version: 1,
+    credentials: {},
+    auth: {
+      users: [userA, userB],
+      sessions: [],
+      fails: [],
+      apiKeys: [keyA.entry, keyB.entry, keyDefault.entry, keyNoWs.entry, keyRebound.entry],
+      audit: []
+    }
+  };
+  writeFileSync(path.join(dataDir, "secrets.json"), JSON.stringify(credentialsFixture), { mode: 0o600 });
 
   server = await startServer();
   await waitReady("/api/health");
