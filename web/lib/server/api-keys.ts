@@ -3,7 +3,7 @@ import { ApiError } from "@/lib/api/types";
 import { STATUS_BY_CODE } from "@/lib/server/store";
 import { readAuthBlock, writeAuthBlock } from "@/lib/server/secrets";
 import type { ApiKeyEntry, AuditEntry } from "@/lib/integrations/types";
-import { enterWorkspaceContext } from "@/lib/server/workspaces/context";
+import { enterWorkspaceContext, runWithWorkspace } from "@/lib/server/workspaces/context";
 import type { TenantRequestContext } from "@/lib/server/tenant-context";
 
 /**
@@ -169,7 +169,12 @@ export function withV1(route: string, allow: ("admin" | "manager" | "viewer")[],
       return Response.json({ error: "forbidden", message: `Роль ${ctx.role} не позволяет ${req.method} ${route}` }, { status: 403 });
     }
     try {
-      const res = await handler(ctx, req);
+      const res = await runWithWorkspace(ctx.workspaceId, () => handler(ctx, req), {
+        userId: ctx.userId,
+        role: ctx.role,
+        tenantId: ctx.tenantId,
+        tenantRole: ctx.tenantRole
+      });
       finishV1(ctx, route, req.method.toUpperCase(), res.status);
       return res;
     } catch (e) {
