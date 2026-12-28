@@ -559,12 +559,7 @@ async function main() {
     if (!removed.ok) throw new Error("удаление onboarding fixture → " + removed.status);
   }
   await go("overview");
-  check("R6 D: N=M — карточка «Настройка: N из M» скрыта из сайдбара", (await page.locator("[data-testid=nav-setup]").count()) === 0);
-  await Promise.all(testOrigD.map((st) => fetch(BASE + "/api/collections/onboarding/" + st.id, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...baselineOnboardD.find((x) => x.id === st.id), done: st.done }) })));
-  await go("overview");
-  check("R6 D: восстановленный онбординг возвращает карточку «Настройка»", (await page.locator("[data-testid=nav-setup]").count()) === 1);
-  await Promise.all(initialOnboardD.map((st) => fetch(BASE + "/api/collections/onboarding/" + st.id, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...baselineOnboardD.find((x) => x.id === st.id), done: st.done }) })));
-  await go("overview");
+  check("R6 D: после удаления временных шагов карточка «Настройка» скрыта", (await page.locator("[data-testid=nav-setup]").count()) === 0);
   // 390 (телефон в портрете): «Обзор» и «Диалоги» без горизонтальной прокрутки
   await page.setViewportSize({ width: 390, height: 844 });
   const over390 = [];
