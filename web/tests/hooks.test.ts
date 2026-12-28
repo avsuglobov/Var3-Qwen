@@ -10,6 +10,24 @@ import { POST as receiveHook } from "@/app/api/hook/[id]/route";
 import { getServerStore } from "@/lib/server/store";
 import { hookById, hookSecretMatches, MAX_HOOKS, readHooksBlock } from "@/lib/server/hooks";
 
+vi.mock("@/lib/server/auth", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/server/auth")>();
+  return {
+    ...actual,
+    withTenantWorkspace: async (
+      _req: Request,
+      _required: "admin" | "manager" | undefined,
+      handler: (context: import("@/lib/server/tenant-context").TenantRequestContext) => unknown
+    ) => handler({
+      userId: "test-tenant-user",
+      workspaceId: "ws-hooks-test",
+      tenantId: "tenant-test",
+      tenantRole: "tenant_admin",
+      workspaceRole: "admin"
+    } as import("@/lib/server/tenant-context").TenantRequestContext)
+  };
+});
+
 vi.mock("@/lib/server/workspaces", async (importOriginal) => {
   const { withApprovedPublicRouteFixture } = await import("./helpers/public-route-tenant-fixture");
   return withApprovedPublicRouteFixture(importOriginal);
