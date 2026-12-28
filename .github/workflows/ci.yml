@@ -18,7 +18,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ci-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -337,11 +337,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
-      QUALITY_RESULT: ${{ needs.quality-and-tests.result }}
-      W4_RESULT: ${{ needs.w4-entitlement-projection.result }}
-      SECURITY_RESULT: ${{ needs.security-e2e.result }}
-      SHELL_RESULT: ${{ needs.ui-shell-e2e.result }}
-      OPS_RESULT: ${{ needs.ui-ops-e2e.result }}
+      QUALITY_RESULT: ${{ needs['quality-and-tests'].result }}
+      W4_RESULT: ${{ needs['w4-entitlement-projection'].result }}
+      SECURITY_RESULT: ${{ needs['security-e2e'].result }}
+      SHELL_RESULT: ${{ needs['ui-shell-e2e'].result }}
+      OPS_RESULT: ${{ needs['ui-ops-e2e'].result }}
     steps:
       - name: Fail closed unless every mandatory job succeeded
         shell: bash
