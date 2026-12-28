@@ -39,7 +39,10 @@ async function main() {
     await setFaults({ latencyMs: 0 });
 
     // ---------- success: демо-данные и переименование
-    await reset(); await open();
+    await reset();
+    const routingReset = await fetch(`${BASE}/api/routing/rules`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ rules: [] }) });
+    if (!routingReset.ok) throw new Error(`reset routing fixture → ${routingReset.status} ${(await routingReset.text()).slice(0, 200)}`);
+    await open();
     const monograms = await page.locator("[data-testid=agent-monogram]").allInnerTexts();
     check("список: монограммы демо-команды ПР/ПП/СН/HR/РО", JSON.stringify(monograms) === JSON.stringify(["ПР", "ПП", "СН", "HR", "РО"]), JSON.stringify(monograms));
     const statuses = await cards.allInnerTexts();
