@@ -414,9 +414,10 @@ function createPostgresDriver(url: string): StorageDriver & PostgresDriverExtra 
     getBlob,
     writeGarbage(garbage, workspaceId) {
       const ws = workspaceId ?? wsOf();
+      const key = ws === DEFAULT_WORKSPACE_ID ? STORAGE_KEY : `${STORAGE_KEY}@@ws:${ws}`;
       const mirror = mirrorFor(ws);
-      mirror.set(STORAGE_KEY, garbage);
-      enqueue({ label: `kv garbage ${ws}`, run: flushKv(ws, STORAGE_KEY, mirror) });
+      mirror.set(key, garbage);
+      enqueue({ label: `kv garbage ${ws}`, run: flushKv(ws, key, mirror) });
     },
     search: (workspaceId) => createPgSearchBackend(workspaceId),
     async flush() {
