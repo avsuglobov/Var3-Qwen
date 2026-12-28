@@ -22,7 +22,7 @@ export interface StorageDriver extends StorageLike {
    *  workspaceId передаётся явно для фоновых/отложенных операций, не зависящих от ALS. */
   getBlob(id: string, workspaceId?: string): Buffer | null;
   /** Единая точка диагностики (e2e `/api/debug` corrupt): внутрь пишется битый снимок, движок восстановит демо-данные. */
-  writeGarbage(garbage: string): void;
+  writeGarbage(garbage: string, workspaceId?: string): void;
   /** Список ключей с префиксом (пользовательские настройки, lib/server/prefs.ts: `aiws-pref:*`). */
   keys(prefix: string): string[];
   /**
