@@ -252,6 +252,7 @@ jobs:
 
   ui-shell-e2e:
     name: UI Shell E2E (isolated file store)
+    if: (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/design/')) || (github.event_name == 'pull_request' && startsWith(github.head_ref, 'design/'))
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
@@ -287,6 +288,7 @@ jobs:
 
   ui-ops-e2e:
     name: UI Operations E2E
+    if: (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/design/')) || (github.event_name == 'pull_request' && startsWith(github.head_ref, 'design/'))
     runs-on: ubuntu-latest
     timeout-minutes: 35
     env:
@@ -325,6 +327,73 @@ jobs:
             web/test-results/**
             web/e2e-artifacts/**
 
+  ui-regression-e2e:
+    name: Complete UI E2E regression suite (remaining suites)
+    if: (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/design/')) || (github.event_name == 'pull_request' && startsWith(github.head_ref, 'design/'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      AIWS_DB_DRIVER: file
+      AIWS_DATA_DIR: ${{ runner.temp }}/aiws-ui-e2e-${{ github.run_id }}
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v5
+      - name: Record exact checkout SHA
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          { echo "Commit: $GITHUB_SHA"; echo "Suite: all remaining web E2E suites"; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Зависимости (npm ci)
+        working-directory: web
+        run: npm ci
+      - name: Playwright Chromium (с системными зависимостями)
+        working-directory: web
+        run: npx playwright install --with-deps chromium
+      - name: Production-сборка
+        working-directory: web
+        run: npm run build
+      - name: Run every remaining UI E2E suite and aggregate failures
+        working-directory: web
+        shell: bash
+        run: |
+          set -uo pipefail
+          mkdir -p e2e-artifacts/suites
+          suites=(clean-start api overview onboarding-wizard agents dialogs crm leads docs tasks calendar training system)
+          failed=0
+          : > e2e-artifacts/suites/summary.txt
+          for suite in "${suites[@]}"; do
+            log="e2e-artifacts/suites/${suite}.log"
+            echo "===== e2e:${suite} ====="
+            if npm run "e2e:${suite}" >"$log" 2>&1; then
+              echo "PASS e2e:${suite}" | tee -a e2e-artifacts/suites/summary.txt
+            else
+              status=$?
+              echo "FAIL e2e:${suite} (exit $status)" | tee -a e2e-artifacts/suites/summary.txt
+              tail -n 120 "$log"
+              failed=1
+            fi
+          done
+          cat e2e-artifacts/suites/summary.txt >> "$GITHUB_STEP_SUMMARY"
+          exit "$failed"
+      - name: Upload full UI E2E suite logs
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: full-ui-e2e-${{ github.run_id }}-${{ github.run_attempt }}
+          if-no-files-found: warn
+          path: web/e2e-artifacts/**
+
+  ui-audit-full:
+    name: Full UI Audit P1a–P5 + Accessibility
+    if: (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/design/')) || (github.event_name == 'pull_request' && startsWith(github.head_ref, 'design/'))
+    uses: ./.github/workflows/ui-audit.yml
+    with:
+      mode: full
+
   required-gates:
     name: Required UI + Security aggregate gate
     if: always()
@@ -334,6 +403,8 @@ jobs:
       - security-e2e
       - ui-shell-e2e
       - ui-ops-e2e
+      - ui-regression-e2e
+      - ui-audit-full
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
@@ -342,18 +413,28 @@ jobs:
       SECURITY_RESULT: ${{ needs['security-e2e'].result }}
       SHELL_RESULT: ${{ needs['ui-shell-e2e'].result }}
       OPS_RESULT: ${{ needs['ui-ops-e2e'].result }}
+      UI_REGRESSION_RESULT: ${{ needs['ui-regression-e2e'].result }}
+      UI_AUDIT_RESULT: ${{ needs['ui-audit-full'].result }}
+      UI_AUDIT_EXPECTED: ${{ (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/design/')) || (github.event_name == 'pull_request' && startsWith(github.head_ref, 'design/')) }}
     steps:
       - name: Fail closed unless every mandatory job succeeded
         shell: bash
         run: |
           set -euo pipefail
           failed=0
-          for pair in "quality:$QUALITY_RESULT" "W4-PG16-PG17:$W4_RESULT" "Security-R4-R4b-R5:$SECURITY_RESULT" "Shell-E2E:$SHELL_RESULT" "Operations-E2E:$OPS_RESULT"; do
+          for pair in "quality:$QUALITY_RESULT" "W4-PG16-PG17:$W4_RESULT" "Security-R4-R4b-R5:$SECURITY_RESULT" "Shell-E2E:$SHELL_RESULT" "Operations-E2E:$OPS_RESULT" "Full-UI-E2E:$UI_REGRESSION_RESULT"; do
             name="${pair%%:*}"
             result="${pair#*:}"
             echo "$name = $result"
             if [[ "$result" != "success" ]]; then failed=1; fi
           done
+          if [[ "$UI_AUDIT_EXPECTED" == "true" && "$UI_AUDIT_RESULT" != "success" ]]; then
+            echo "UI Audit result = $UI_AUDIT_RESULT (expected success on DESIGN branch)"
+            failed=1
+          elif [[ "$UI_AUDIT_EXPECTED" != "true" && "$UI_AUDIT_RESULT" != "success" && "$UI_AUDIT_RESULT" != "skipped" ]]; then
+            echo "Unexpected UI Audit result = $UI_AUDIT_RESULT"
+            failed=1
+          fi
           if [[ "$failed" -ne 0 ]]; then
             echo "At least one mandatory check failed, was skipped, cancelled, or missing."
             exit 1

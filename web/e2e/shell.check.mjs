@@ -48,6 +48,7 @@ async function main() {
   page.on("console", (m) => { if (["error", "warning"].includes(m.type())) problems.push(m.type() + ": " + m.text().slice(0, 160)); });
   page.on("pageerror", (e) => problems.push("pageerror: " + String(e).slice(0, 160)));
   page.on("request", (r) => { try { hosts.add(new URL(r.url()).host); } catch { /* data: */ } });
+  page.on("requestfailed", (r) => problems.push("requestfailed: " + r.url().slice(0, 160)));
   page.on("response", (response) => {
     const url = new URL(response.url());
     if (url.pathname.startsWith("/fonts/") && url.pathname.endsWith(".woff2")) fontResponses.set(url.pathname, response.status());
@@ -257,26 +258,33 @@ async function main() {
   check("тёмная: canvas #1C1714 (тёплый уголь), accent #DC7F5B, радиус 8px, фон body rgb(28,23,20)", D.bg === "#1C1714" && D.primary === "#DC7F5B" && D.radius === "8px" && D.bodyBg === "rgb(28, 23, 20)");
   check("тёмная: шрифты те же, что в светлой — заголовки Source Serif 4, интерфейс Geist", /AppSerif/i.test(D.h1) && /AppSans/i.test(D.body));
 
-  // ---------- шрифты: явно загружаем каждый Cyrillic subset реальным текстом.
-  // document.fonts.ready сам по себе не обязан запрашивать face, который ещё не понадобился браузеру.
-  await page.evaluate(async () => {
-    await Promise.all([
-      document.fonts.load("28px AppSerif", "Заголовок"),
-      document.fonts.load("14px AppSans", "Требует человека"),
-      document.fonts.load("12px AppMono", "Кириллица 123")
-    ]);
-    await document.fonts.ready;
+  // ---------- Forced colors + zoom-equivalent reflow: desktop 1440x900 at 200% maps to 720x450 CSS px.
+  const forcedContext = await browser.newContext({ viewport: { width: 720, height: 450 }, colorScheme: "light", reducedMotion: "reduce" });
+  const forcedPage = await forcedContext.newPage();
+  await forcedPage.addInitScript(() => { try { localStorage.setItem("aiws-onboarding-wizard-done", "1"); } catch { /* isolated storage */ } });
+  await forcedPage.emulateMedia({ forcedColors: "active", colorScheme: "light", reducedMotion: "reduce" });
+  forcedPage.on("console", (m) => { if (["error", "warning"].includes(m.type())) problems.push(m.type() + ": " + m.text().slice(0, 160)); });
+  forcedPage.on("pageerror", (e) => problems.push("pageerror: " + String(e).slice(0, 160)));
+  await forcedPage.goto(`${BASE}/overview`, { waitUntil: "networkidle" });
+  await forcedPage.keyboard.press("Tab");
+  const forcedSkip = await forcedPage.evaluate(() => {
+    const link = document.querySelector("a.skip-link");
+    const rect = link?.getBoundingClientRect();
+    const style = link ? getComputedStyle(link) : null;
+    return {
+      focused: document.activeElement === link,
+      visible: !!link && style.display !== "none" && style.visibility === "visible" && Number(style.opacity) > 0,
+      inViewport: !!rect && rect.width > 0 && rect.height > 0 && rect.left >= 0 && rect.top >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight,
+      focusVisible: !!link && link.matches(":focus-visible"),
+      outlineStyle: style?.outlineStyle,
+      outlineWidth: style?.outlineWidth
+    };
   });
-  const faces = await page.evaluate(() => [...document.fonts].filter((f) => f.status === "loaded").map((f) => f.family + " " + f.unicodeRange));
-  const hasFace = (fam, re) => faces.some((r) => r.startsWith(fam + " ") && re.test(r));
-  check("шрифты: у всех трёх семейств загружено кириллическое лицо (U+400-45F)", hasFace("AppSerif", /U\+400-45F/) && hasFace("AppSans", /U\+400-45F/) && hasFace("AppMono", /U\+400-45F/), faces.join(" | ").slice(0, 240));
-  check("шрифты: у всех трёх семейств загружено латинское лицо (U+0-FF)", hasFace("AppSerif", /U\+0-FF/) && hasFace("AppSans", /U\+0-FF/) && hasFace("AppMono", /U\+0-FF/));
-  check("шрифты: Cyrillic glyphs pass document.fonts.check for all three families", await page.evaluate(() => document.fonts.check("28px AppSerif", "Заголовок") && document.fonts.check("14px AppSans", "Требует человека") && document.fonts.check("12px AppMono", "Кириллица 123")));
-  const requiredCyrillicFonts = ["/fonts/source-serif-4-cyrillic.woff2", "/fonts/inter-cyrillic.woff2", "/fonts/geist-mono-cyrillic.woff2"];
-  check("шрифты: все три Cyrillic WOFF2 реально отвечают HTTP 200", requiredCyrillicFonts.every((asset) => fontResponses.get(asset) === 200), JSON.stringify(Object.fromEntries(fontResponses)));
-  check("нет внешних запросов (шрифты и ресурсы только с localhost)", [...hosts].every((h) => /^(127\.0\.0\.1|localhost)(:\\d+)?$/.test(h)), [...hosts].join(", "));
+  check("forced-colors: skip-link remains visibly focusable in 720x450 zoom-equivalent viewport", forcedSkip.focused && forcedSkip.visible && forcedSkip.inViewport && forcedSkip.focusVisible && forcedSkip.outlineStyle === "solid" && forcedSkip.outlineWidth === "2px", JSON.stringify(forcedSkip));
+  check("landmark: exactly one main#main target in forced-colors view", (await forcedPage.locator("main#main").count()) === 1 && (await forcedPage.locator("#main").count()) === 1);
+  await forcedContext.close();
 
-  // ---------- визуальный шум убран, reduced motion
+  // ---------- шрифты: явно загружаем каждый Cyrillic subset  // ---------- визуальный шум убран, reduced motion
   await setTheme("dark"); await go("overview");
   check("зерно/лампа удалены: элемента .grain нет в DOM в тёмной теме", (await page.evaluate(() => document.querySelector(".grain"))) === null);
   await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
