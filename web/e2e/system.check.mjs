@@ -536,7 +536,8 @@ async function main() {
     await page.locator("[data-testid=auth-pin]").fill("1555");
     await page.locator("[data-testid=auth-submit]").click();
     await page.waitForFunction(() => !document.querySelector("[data-testid=auth-gate]"), { timeout: 8000 });
-    check("этап 18: верный PIN открывает приложение (миграционная сессия)", (await page.evaluate(() => fetch("/api/integrations/runs").then((r) => r.status))) === 200);
+    const pinSessionProbe = await page.evaluate(async () => { const status = await fetch("/api/auth/status").then((r) => r.json()); const tenantApi = await fetch("/api/integrations/runs"); return { mode: status.mode, unlocked: status.unlocked, tenantApiStatus: tenantApi.status }; });
+    check("этап 18: верный PIN создаёт серверную миграционную сессию; Tenant API закрыт до выбора Workspace", pinSessionProbe.mode === "pin" && pinSessionProbe.unlocked === true && pinSessionProbe.tenantApiStatus === 403, JSON.stringify(pinSessionProbe));
     // Создание первого администратора: Настройки → Роли → Пользователи и вход
     await open("/settings");
     await page.locator("[data-testid=settings-tab-roles]").click();
