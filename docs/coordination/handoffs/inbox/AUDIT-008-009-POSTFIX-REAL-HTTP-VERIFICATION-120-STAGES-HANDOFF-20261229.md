@@ -132,5 +132,50 @@
 
 **Решения по реализации, миграциям, route admission, merge и deploy данным handoff не выдаются.**
 
+## 9. Дополнительная read-only трассировка координатора по live `main`
+
+**Проверяемая база:** `main` SHA `3efbb84e6bdbc16fe462bb6733f855d74e3f23a3` (источник GitHub search result URLs и commit-specific Actions lookup). Это source-level review, не real-HTTP runtime acceptance и не независимый второй рецензент.
+
+### AUDIT-008 — guardApi / AsyncLocalStorage
+
+Проверены актуальные файлы:
+- `web/lib/server/workspaces/context.ts` — blob `d856f8a371e9a6a015b1a79efc7bc3c4e2d34307`.
+- `web/lib/server/auth.ts` — blob `b54b9900ab067db2758f9c400edc8e630f399e86`.
+- `web/lib/server/store.ts` — blob `af7951f9815784fcd47f025707c0b0af2530a537`.
+
+Наблюдения:
+1. `guardApi` устанавливает `enterWorkspaceContext(ctx.workspaceId, ...)` до первого `await`, затем после durable Tenant lookup вызывает `updateWorkspaceContext(...)` для обновления того же ALS store.
+2. `withTenantWorkspace` повторно разрешает durable Tenant/Workspace context и запускает весь переданный handler внутри `runWithWorkspace(tenant.workspaceId, ...)`.
+3. `store.ts` по-прежнему использует `currentWorkspaceId() ?? DEFAULT_WORKSPACE_ID` для основного API engine и driver search. Следовательно, если ALS-контекст реально не доходит до конкретного handler либо handler обходит безопасную обёртку, fallback к default остаётся значимым риском.
+
+**Координаторский source-level вывод:** исторический механизм исправления присутствует в актуальном коде. Статус AUDIT-008 повышать до FIXED-VERIFIED нельзя: GitHub source inspection не доказывает распространение ALS в Next.js 15 production runtime, достижимость всех маршрутов и физическое размещение записей в PostgreSQL.
+
+### AUDIT-009 — v1 API key scope
+
+Проверен актуальный файл:
+- `web/lib/server/api-keys.ts` — blob `08885134c581ba104017eda65ed191a879c0c54d`.
+
+Наблюдения:
+1. `guardV1` требует явный `entry.workspaceId`; отсутствующий или равный `default` Workspace приводит к 403.
+2. После durable Tenant resolution guard вызывает `enterWorkspaceContext` с user, role, tenantId и tenantRole.
+3. `withV1` выполняет полный handler через `runWithWorkspace(ctx.workspaceId, ...)`, передавая Tenant/Workspace identity, а затем записывает итоговый HTTP status через `finishV1`.
+
+**Координаторский source-level вывод:** ранее описанный AUDIT-009 дефект на уровне guard/wrapper имеет видимое fail-closed исправление в актуальном исходнике. Однако без real-HTTP запросов и проверки PostgreSQL rows нельзя подтвердить, что все v1 route handlers проходят через `withV1`, что нет обходных raw-store путей и что записи физически разделены по Tenant/Workspace. Статус остаётся INCONCLUSIVE; исторический риск не закрыт.
+
+### CI / execution path
+
+- В актуальном `.github/workflows/core-hosted-e2e.yml` присутствует job real-HTTP two-Tenant acceptance на production `next start`, матрица PostgreSQL и upload JSON evidence artifact; required gate требует success AST, Tenant PostgreSQL, quality и HTTP Tenant acceptance.
+- Для commit SHA `3efbb84e6bdbc16fe462bb6733f855d74e3f23a3` GitHub Actions lookup по событию `push` вернул run `52311669501` (`CI`, conclusion `success`). Это не является доказательством выполнения отдельного `core-hosted-e2e.yml` и не подтверждает наличие артефактов real-HTTP PG16/17 на данном SHA.
+- Commit combined-status endpoint не вернул индивидуальных status entries. В этом review не получены проверяемые run IDs и артефакты real-HTTP PG16/17 именно для указанного main SHA.
+
+### Итог координатора после source review
+
+| Находка | Исторический факт | Текущий source-level сигнал | Runtime verdict |
+|---|---|---|---|
+| AUDIT-008 | Исторически подтверждена, Critical | ALS pre-await + same-store update + handler wrapper присутствуют | INCONCLUSIVE |
+| AUDIT-009 | Исторически подтверждена, High | default/unbound key → 403; handler обёрнут в runWithWorkspace | INCONCLUSIVE |
+
+Никаких изменений product code, workflow, branch protection, миграций, данных или инфраструктуры не выполнялось. Этот раздел не заменяет PostgreSQL 16/17 real-HTTP acceptance и независимый review.
+
 ---
 *Конец документа.*
