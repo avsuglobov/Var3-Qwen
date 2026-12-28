@@ -119,6 +119,9 @@ jobs:
                   conn.execute(Path(path).read_text())
               print(f"applied {path} to disposable localhost PostgreSQL")
           PY
+      - name: npm ci
+        working-directory: web
+        run: npm ci
       - name: Verify PostgreSQL major version
         env:
           EXPECTED_PG: ${{ matrix.pg }}
