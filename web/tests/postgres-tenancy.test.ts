@@ -848,6 +848,46 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
       }));
       expect(v1Denied.status).toBe(403);
 
+      // A valid key bound to Tenant B must run its entire async route handler inside
+      // Workspace B, not inherit the caller's context or fall back to the shared default.
+      await pg.query(
+        "INSERT INTO saas_tenant_memberships (tenant_id, user_id, role, status) VALUES ($1, $2, 'tenant_admin', 'active')",
+        [tenantB, created.user.id]
+      );
+      const validRawKey = generateApiKey();
+      const authWithValidKey = readAuthBlock()!;
+      writeAuthBlock({
+        ...authWithValidKey,
+        apiKeys: [...authWithValidKey.apiKeys, {
+          id: "w3-negative-valid-tenant-b-key",
+          name: "valid-tenant-b-test",
+          userId: created.user.id,
+          keyHash: hashApiKey(validRawKey),
+          prefix: validRawKey.slice(0, 9),
+          createdAt: Date.now(),
+          enabled: true,
+          workspaceId: wsB.id
+        }]
+      });
+      const defaultSentinelId = `LD-${suffix}`;
+      await activeStore.api.leads.create({
+        id: defaultSentinelId,
+        name: "Default compatibility sentinel — must not leak into Tenant B",
+        channel: "site",
+        stageId: "new",
+        funnelId: "fn-sales",
+        agentId: "ag-sales",
+        value: null,
+        events: []
+      });
+      const v1Allowed = await v1LeadsGet(new Request("http://localhost/api/v1/leads", {
+        headers: { "x-api-key": validRawKey }
+      }));
+      expect(v1Allowed.status).toBe(200);
+      const v1Payload = await v1Allowed.json() as { items: Array<{ id: string }> };
+      expect(v1Payload.items.map(item => item.id)).not.toContain(defaultSentinelId);
+      await activeStore.api.leads.remove(defaultSentinelId);
+
       // Tenant Admin is not a platform operator; only the separate DB grant changes this.
       const operatorRequest = new Request("http://localhost/api/system/snapshots", {
         headers: { cookie: `aiws_session=${cookieA}` }
