@@ -26,6 +26,7 @@ import { contrastProbe } from "./lib/contrast-probe.mjs";
 import { apiItems, apiProfile, apiReset, BASE, launch, reporter, setFaults, startServer, waitReady, waitFor , stopServer } from "./lib/harness.mjs";
 
 const { check, done } = reporter();
+const DATA_DIR = path.resolve(process.env.AIWS_DATA_DIR ?? ".data");
 
 async function main() {
   const server = await startServer();
@@ -43,7 +44,7 @@ async function main() {
 
     const origin = async () => { if (!page.url().startsWith("http")) await page.goto(BASE + "/integrations", { waitUntil: "networkidle" }); };
     const prepare = async (fn, arg) => { await origin(); await page.evaluate(fn, arg); };
-    fs.rmSync(".data/secrets.json", { force: true }); // набор сам управляет блоком auth: стартовать из открытого режима
+    fs.rmSync(path.join(DATA_DIR, "secrets.json"), { force: true }); // набор сам управляет блоком auth: стартовать из открытого режима
     const reset = async () => { await apiReset(); await prepare(() => localStorage.clear()); };
     const open = async (url = "/integrations") => {
       // R4 блок 4.2: при закрытом приложении (PIN/вход) каркас с разделами не рендерится —
@@ -102,7 +103,7 @@ async function main() {
 
     // ---------- этап 8: адаптеры внешних сервисов, ключи на сервере, реальные вызовы
     // сеть не трогается: webhook-адаптер указывает на собственные маршруты приложения
-    fs.rmSync(".data/secrets.json", { force: true });
+    fs.rmSync(path.join(DATA_DIR, "secrets.json"), { force: true });
     fs.rmSync(".data/integration-runs.json", { force: true });
     await open("/integrations");
     // R5, пункт 4: Telegram и Календари управляются в «Настройках» — карточки честно ведут туда,
@@ -519,7 +520,7 @@ async function main() {
     const pinSalt = "a1b2c3d4e5f60718";
     const pinHash = crypto.scryptSync("1555", pinSalt, 32).toString("hex");
     fs.mkdirSync(path.join(process.cwd(), ".data"), { recursive: true });
-    fs.writeFileSync(path.join(process.cwd(), ".data", "secrets.json"), JSON.stringify({ version: 1, credentials: {}, auth: { pinHash, pinSalt, users: [], sessions: [], fails: [] } }), { mode: 0o600 });
+    fs.writeFileSync(path.join(DATA_DIR, "secrets.json"), JSON.stringify({ version: 1, credentials: {}, auth: { pinHash, pinSalt, users: [], sessions: [], fails: [] } }), { mode: 0o600 });
     const stPin = await fetch(BASE + "/api/auth/status").then((r) => r.json());
     check("этап 18: PIN-блок без пользователей — режим pin, API закрыт (401 без сессии)", stPin.mode === "pin" && stPin.unlocked === false && (await fetch(BASE + "/api/integrations/runs")).status === 401);
     const stBrowser = await page.evaluate(() => fetch("/api/auth/status").then((r) => r.json()));
@@ -750,7 +751,7 @@ async function main() {
     await page.locator("[data-testid=auth-submit]").click();
     await page.waitForFunction(() => (document.querySelector("[data-testid=auth-error]")?.innerText ?? "").includes("Вход временно заблокирован — повторите"), { timeout: 8000 });
     check("этап 18: верный пароль во время блокировки отклонён", (await page.locator("[data-testid=auth-error]").innerText()).includes("заблокирован"));
-    fs.rmSync(".data/secrets.json", { force: true }); // сброс auth: не оставлять блокировку следующим наборам (a11y)
+    fs.rmSync(path.join(DATA_DIR, "secrets.json"), { force: true }); // сброс auth: не оставлять блокировку следующим наборам (a11y)
     const stReset = await fetch(BASE + "/api/auth/status").then((r) => r.json());
     check("этап 18: сброс secrets.json возвращает открытый режим (совместимость наборов e2e)", stReset.mode === "open" && stReset.unlocked === true);
 
@@ -856,7 +857,7 @@ async function main() {
     // программно (page.request шарит куки с контекстом браузера), в конце блока сбрасываем снова.
     const crypto28 = await import("node:crypto");
     const salt28 = "0f1e2d3c4b5a6978";
-    fs.writeFileSync(path.join(process.cwd(), ".data", "secrets.json"), JSON.stringify({
+    fs.writeFileSync(path.join(DATA_DIR, "secrets.json"), JSON.stringify({
       version: 1,
       credentials: {},
       auth: {
@@ -910,7 +911,7 @@ async function main() {
     await keyRow.locator("[data-testid=apikey-delete]").click();
     await page.waitForTimeout(400);
     check("этап 28: ключ удалён из списка (осталось 0)", (await page.locator("[data-testid=apikey-empty]").count()) === 1);
-    fs.rmSync(".data/secrets.json", { force: true }); // сброс auth: как после этапа 18 — открытый режим для следующих наборов
+    fs.rmSync(path.join(DATA_DIR, "secrets.json"), { force: true }); // сброс auth: как после этапа 18 — открытый режим для следующих наборов
     await page.reload({ waitUntil: "networkidle" });
 
     // ---------- этап 29: безопасность и эксплуатация — 2FA (TOTP), сессии, резервные копии
@@ -937,7 +938,7 @@ async function main() {
       const bin = ((hmac[off] & 127) << 24) | (hmac[off + 1] << 16) | (hmac[off + 2] << 8) | hmac[off + 3];
       return String(bin % 1000000).padStart(6, "0");
     };
-    fs.writeFileSync(path.join(process.cwd(), ".data", "secrets.json"), JSON.stringify({
+    fs.writeFileSync(path.join(DATA_DIR, "secrets.json"), JSON.stringify({
       version: 1,
       credentials: {},
       auth: {
@@ -989,7 +990,7 @@ async function main() {
     await page.locator("[data-testid=auth-submit]").click();
     await page.waitForFunction(() => !document.querySelector("[data-testid=auth-gate]"), { timeout: 8000 });
     check("этап 29: вход с верным кодом 2FA открывает приложение", true);
-    fs.rmSync(".data/secrets.json", { force: true }); // сброс auth: открытый режим для следующих наборов
+    fs.rmSync(path.join(DATA_DIR, "secrets.json"), { force: true }); // сброс auth: открытый режим для следующих наборов
     await page.reload({ waitUntil: "networkidle" });
 
     // этап 24: вкладка «Календарь» — добавление CalDAV-аккаунта (пароль только маской),
