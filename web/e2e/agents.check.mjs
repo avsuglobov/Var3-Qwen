@@ -122,7 +122,7 @@ async function main() {
     await page.locator("[data-testid=tab-knowledge]").click();
     await page.locator("[data-testid=knowledge-mode]").waitFor({ state: "visible", timeout: 5000 });
     const knowledgeSources = await fetch(`${BASE}/api/reference/knowledge-sources`).then((r) => r.json());
-    check("знания (Волна 1, Шаг 1): режим «Вся база знаний», 5 источников, 3 проиндексировано", (await page.locator("[data-testid=knowledge-count]").innerText()).includes("по всем 5 источникам") && knowledgeSources.length === 5 && knowledgeSources.filter((s) => s.status === "Индексировано").length === 3 && (await page.locator("[data-testid=knowledge-scope-all]").getAttribute("aria-pressed")) === "true");
+    check("знания (Волна 1, Шаг 1): режим «Вся база знаний», 5 источников, 3 проиндексировано", (await page.locator("[data-testid=knowledge-count]").innerText()).includes("по всем 5 источникам") && Array.isArray(knowledgeSources) && knowledgeSources.length === 5 && knowledgeSources.filter((s) => s.status === "Индексировано").length === 3 && (await page.locator("[data-testid=knowledge-scope-all]").getAttribute("aria-pressed")) === "true", JSON.stringify({ countText: await page.locator("[data-testid=knowledge-count]").innerText(), sources: Array.isArray(knowledgeSources) ? knowledgeSources.map((s) => ({ id: s.id, status: s.status })) : knowledgeSources, allPressed: await page.locator("[data-testid=knowledge-scope-all]").getAttribute("aria-pressed") }));
     await page.locator("[data-testid=knowledge-scope-selected]").click();
     await page.locator("[data-testid=knowledge-search]").fill("продукт");
     check("знания: режим «Выбранные документы», поиск фильтрует источники (1 из 5)", (await page.locator("[data-testid=knowledge-source-row]").count()) === 1 && (await page.locator("[data-testid=knowledge-scope-selected]").getAttribute("aria-pressed")) === "true");
@@ -159,7 +159,7 @@ async function main() {
     check("правила: 3 строки, режимы «Сам»/«Согласует» текстом", rows.length === 3 && /Сам/.test(rows[0]) && /Согласует/.test(rows[1]));
     // тест-чат
     await page.locator("[data-testid=tab-test]").click();
-    check("тест-чат: приветствие и честная пометка о настройке LLM-провайдера", /Готов к проверке/.test(await text("[data-testid=agent-test-chat]")) && /Нужен LLM-провайдер/.test(await text("[data-testid=agent-tab]")));
+    check("тест-чат: приветствие и честная пометка о настройке LLM-провайдера", /Готов к проверке/.test(await text("[data-testid=agent-test-chat]")) && /подключите LLM-провайдера/.test(await text("[data-testid=agent-tab]")) && /Настройки → API/.test(await text("[data-testid=agent-tab]")));
     await page.locator("[data-testid=test-input]").fill("Есть тариф для команды?");
     await page.getByRole("button", { name: "Отправить" }).click();
     await page.waitForFunction(() => (document.querySelector("[data-testid=agent-test-chat]")?.textContent ?? "").includes("ai_not_configured"), null, { timeout: 8000 });
