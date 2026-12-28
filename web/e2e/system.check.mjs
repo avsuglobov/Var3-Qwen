@@ -372,33 +372,32 @@ async function main() {
     check("возврат к сиду: кнопка активна при изменении, «Тариф: Пробный» до сохранения", /Тариф: Пробный/.test(await page.locator("[data-testid=settings-tariff-name]").innerText()) && !(await page.locator("[data-testid=settings-tariff-save]").isDisabled()));
 
     // ================= этап 34: вкладка «Вебхуки» — входящие + выгрузка наружу
+    // После интеграции CORE Wave 1 управление /api/hooks — tenant-fenced (withTenantWorkspace):
+    // без аутентифицированного Tenant-контекста список и создание закрыты fail-closed
+    // (403 tenant_context_required), а публичный /api/hook/<id> без durable Tenant-mapping
+    // отвечает 404 до какой-либо проверки секрета. Положительный контракт этапа 34
+    // (создание 201 + маска секрета, публичный приём 401/200, событие hook.received строго
+    // в Workspace владельца) исполняется реальными HTTP-проверками web/e2e/tenant-http.check.mjs
+    // на disposable PostgreSQL 16/17 в workflow core-hosted-e2e.yml на этом PR; здесь, на
+    // изолированном file-драйвере, проверяется только честная fail-closed граница.
     await page.locator("[data-testid=settings-tab-automation]").click();
-    await page.waitForSelector("[data-testid=hooks-create]", { timeout: 8000 });
-    check("этап 34: вкладка «Вебхуки» — две карточки, вебхуков пока нет", (await page.locator("[data-testid=hooks-create]").count()) === 1 && (await page.locator("[data-testid=outbound-controls]").count()) === 1 && (await page.locator("[data-testid=hooks-row]").count()) === 0);
-    await page.locator("[data-testid=hooks-name]").fill("Заявки e2e");
-    await page.locator("[data-testid=hooks-create-btn]").click();
-    await page.waitForSelector("[data-testid=hook-created]", { timeout: 8000 });
-    const hookSecret = (await page.locator("[data-testid=hook-secret]").innerText()).trim();
-    const hookId = (await page.locator("[data-testid=hook-created]").innerText()).match(/\/api\/hook\/(hook-[0-9a-f]+)/)?.[1];
-    check("этап 34: вебхук создан, секрет показан один раз, curl с endpoint на месте", /^whk_[0-9a-f]{32}$/.test(hookSecret) && !!hookId && (await page.locator("[data-testid=hook-curl]").count()) === 1);
-    await page.locator("[data-testid=hook-created-done]").click();
-    await page.waitForSelector("[data-testid=hooks-row]", { timeout: 8000 });
-    const rowText = await page.locator("[data-testid=hooks-row]").innerText();
-    check("этап 34: в строке — маска секрета и «Включён»; полного секрета на странице нет", rowText.includes(`••••${hookSecret.slice(-4)}`) && rowText.includes("Включён") && !(await page.locator("main").innerText()).includes(hookSecret));
-    const hookReceiveProbe = await (async () => {
-      const missing = await fetch(`${BASE}/api/hook/${hookId}`, { method: "POST", headers: { "content-type": "application/json" }, body: '{"name":"Лид из формы"}' });
-      const valid = await fetch(`${BASE}/api/hook/${hookId}`, { method: "POST", headers: { "content-type": "application/json", "x-webhook-secret": hookSecret }, body: '{"name":"Лид из формы","from":"Лендинг"}' });
-      const safeBody = async (response) => {
-        const body = await response.clone().json().catch(() => null);
-        return body && typeof body === "object" ? { code: body.code ?? null, message: body.message ?? null } : null;
-      };
-      return { missingSecret: { status: missing.status, body: await safeBody(missing) }, validSecret: { status: valid.status, body: await safeBody(valid) } };
+    await page.waitForSelector("[data-testid=outbound-controls]", { timeout: 8000 });
+    await page.waitForSelector("main [role=alert]", { timeout: 8000 });
+    const inboundErrorText = (await page.locator("main [role=alert]").first().innerText()).replace(/\n/g, " | ");
+    check("этап 34 (file driver): без Tenant-контекста вкладка честно показывает fail-closed ошибку загрузки вебхуков; формы создания нет", inboundErrorText.includes("Вебхуки не загрузились") && (await page.locator("[data-testid=hooks-create]").count()) === 0 && (await page.locator("[data-testid=hooks-row]").count()) === 0, inboundErrorText);
+    const hookBoundaryProbe = await (async () => {
+      const list = await fetch(`${BASE}/api/hooks`);
+      const create = await fetch(`${BASE}/api/hooks`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "Заявки e2e" }) });
+      const createBody = await create.clone().json().catch(() => null);
+      const listBody = await list.clone().json().catch(() => null);
+      const publicNoSecret = await fetch(`${BASE}/api/hook/hook-e2e-system`, { method: "POST", headers: { "content-type": "application/json" }, body: '{"name":"Лид из формы"}' });
+      const publicWrongSecret = await fetch(`${BASE}/api/hook/hook-e2e-system`, { method: "POST", headers: { "content-type": "application/json", "x-webhook-secret": "whk_deadbeefdeadbeefdeadbeefdeadbeef" }, body: "{}" });
+      return { list: list.status, listCode: listBody?.code ?? null, create: create.status, createCode: createBody?.code ?? null, publicNoSecret: publicNoSecret.status, publicWrongSecret: publicWrongSecret.status };
     })();
-    check("этап 34: публичный HTTP webhook — missing secret 401, valid secret 200", hookReceiveProbe.missingSecret.status === 401 && hookReceiveProbe.validSecret.status === 200, JSON.stringify(hookReceiveProbe));
-    await waitFor(async () => (await apiItems("notifications")).some((n) => n.type === "hook.received" && String(n.text).includes("Заявки e2e")));
-    check("этап 34: событие hook.received в колокольчике с именем вебхука", true);
-    await waitFor(async () => (await page.locator("[data-testid=hooks-row-status]").innerText()).includes("200"));
-    check("этап 34: статус последнего запроса (200) показан в строке", true);
+    check("этап 34 (file driver): управление вебхуками без активного Tenant — fail-closed 403 tenant_context_required (GET и POST)", hookBoundaryProbe.list === 403 && hookBoundaryProbe.listCode === "tenant_context_required" && hookBoundaryProbe.create === 403 && hookBoundaryProbe.createCode === "tenant_context_required", JSON.stringify(hookBoundaryProbe));
+    check("этап 34 (file driver): публичный приём без durable Tenant-mapping — 404 до проверки секрета (без секрета и с неверным)", hookBoundaryProbe.publicNoSecret === 404 && hookBoundaryProbe.publicWrongSecret === 404, JSON.stringify(hookBoundaryProbe));
+    const hookEvents = (await apiItems("notifications")).filter((n) => n.type === "hook.received");
+    check("этап 34 (file driver): без durable route mapping событие hook.received не публикуется", hookEvents.length === 0);
     // выгрузка наружу на локальный приёмник (node http), проверка payload и статуса
     const http = await import("node:http");
     const received = [];
@@ -420,9 +419,6 @@ async function main() {
     await page.locator("[data-testid=outbound-interval-0]").click();
     await page.waitForFunction(() => document.querySelector("[data-testid=outbound-state]")?.textContent?.includes("выключена"), { timeout: 8000 });
     check("этап 34: интервал «Выкл» — «Периодическая выгрузка выключена»", (await page.locator("[data-testid=outbound-state]").innerText()).includes("выключена"));
-    await page.locator("[data-testid=hooks-row-delete]").click();
-    await waitFor(async () => (await page.locator("[data-testid=hooks-row]").count()) === 0);
-    check("этап 34: вебхук удалён из UI", true);
     sink.close();
 
     // вкладка «Данные»: экспорт → импорт → битый файл → сброс
@@ -600,154 +596,163 @@ async function main() {
     });
     check("этап 18: обычная admin-сессия не может создавать Platform Operator-managed users (file driver: fail-closed 503)", viewerProvisionProbe.status === 503, JSON.stringify(viewerProvisionProbe));
     if (viewerProvisionProbe.status !== 201) {
-      throw new Error("BLOCKED: viewer1 provisioning requires CORE-approved user-management permission / Platform Operator test identity. Downstream Lead/Task seed and viewer read-only checks were not run; no timeout cascade.");
-    }
-    // Этап 10: после разрешённого provisioning заводим Lead/Task fixtures для viewer read-only проверки.
-    await open("/settings");
-    await page.locator("[data-testid=settings-tab-profile]").click();
-    await page.locator("[data-testid=settings-lock-button]").click();
-    await page.waitForSelector("[data-testid=auth-gate]", { timeout: 8000 });
-    check("этап 18 + блок 4: «Заблокировать» в Настройках — экран входа вернулся, каркаса нет", (await page.locator("[data-testid=auth-gate]").count()) === 1 && (await page.locator("aside").count()) === 0);
-    await page.locator("[data-testid=auth-login]").fill("viewer1");
-    await page.locator("[data-testid=auth-password]").fill("Password123");
-    await page.locator("[data-testid=auth-submit]").click();
-    await page.waitForFunction(() => !document.querySelector("[data-testid=auth-gate]"), { timeout: 8000 });
-    const viewerProbes = await page.evaluate(() => Promise.all([
-      fetch("/api/collections/leads").then((r) => r.status),
-      fetch("/api/collections/leads", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }).then((r) => r.status),
-      fetch("/api/data/reset", { method: "POST" }).then((r) => r.status),
-      fetch("/api/debug", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }).then((r) => r.status),
-      fetch("/api/auth/users").then((r) => r.status)
-    ]));
-    check("этап 18: viewer — чтение 200, запись 403, админ-группа (reset/debug/users) 403", JSON.stringify(viewerProbes) === JSON.stringify([200, 403, 403, 403, 403]));
-    // R6 блок D: сайдбар под наблюдателем — навигация по роли, запись скрыта
-    await page.goto(BASE + "/overview", { waitUntil: "networkidle" });
-    const viewerNav = await page.evaluate(() => [...document.querySelectorAll("aside [data-testid=nav-item]")].map((a) => a.getAttribute("data-nav-id")));
-    check("R6 D: viewer — «Интеграции» и «Настройки» скрыты из навигации (sectionAllowedForRole)", !viewerNav.includes("integrations") && !viewerNav.includes("settings"), JSON.stringify(viewerNav));
-    check("R6 D: viewer — кнопки «Создать» нет (запись запрещена guardApi)", (await page.locator("[data-testid=nav-create]").count()) === 0);
-    // роль доезжает отдельным запросом: ждём признака viewer-сессии («Наблюдатель» в профиле), потом asserts
-    await page.waitForFunction(() => document.querySelector("[data-testid=nav-profile]")?.innerText.includes("Наблюдатель"), null, { timeout: 8000 });
-    const diag = {
-      profile: (await page.locator("[data-testid=nav-profile]").innerText()).replace(/\n/g, " | ").slice(0, 80),
-      topbarStatus: await page.locator("[data-testid=topbar-status]").count(),
-      pills: await page.locator("[data-testid=nav-pill]").evaluateAll((els) => els.map((e) => e.closest("[data-testid=nav-item]")?.getAttribute("data-nav-id") + "=" + e.textContent))
-    };
-    // коллекции для счётчиков доезжают после auth-запроса: ждём отрисовки сайдбара по данным,
-    // затем сверяем бейджи с ожидаемыми из коллекций (один предикат — countDialogsNeedHuman)
-    await page.waitForTimeout(1500);
-    const viewerData = await page.evaluate(() => Promise.all(["conversations", "emails", "tg-messages"].map((r) => fetch(`/api/collections/${r}`).then((x) => x.json()))));
-    const expectNeedHuman = viewerData[0].filter((c) => c.mode === "human" && (c.status ?? "Новое") !== "Обработано").length
-      + viewerData[1].filter((m) => (m.responder ?? "ai") === "human" && m.status !== "Обработано").length
-      + viewerData[2].filter((m) => (m.responder ?? "ai") === "human" && m.status !== "Обработано").length;
-    const viewerPills = await page.locator("[data-testid=nav-pill]").evaluateAll((els) => els.map((e) => ({ item: e.closest("[data-testid=nav-item]")?.getAttribute("data-nav-id"), text: e.textContent })));
-    const dialogsPillOk = expectNeedHuman === 0 ? !viewerPills.some((p) => p.item === "dialogs") : viewerPills.some((p) => p.item === "dialogs" && p.text === String(expectNeedHuman));
-    check("R6 D: viewer — точка состояния каналов в шапке не отдаётся (фильтр по роли), бейдж читаемого раздела из данных", diag.topbarStatus === 0 && dialogsPillOk, JSON.stringify({ viewerPills, expectNeedHuman, topbarStatus: diag.topbarStatus }));
-    // R6 D (находка блока D): journal/секреты/автосинк интеграций — manager+; viewer получает 403
-    const viewerApi = await page.evaluate(() => Promise.all([
-      fetch("/api/integrations/runs").then((r) => r.status),
-      fetch("/api/integrations/credentials").then((r) => r.status),
-      fetch("/api/integrations/auto-sync").then((r) => r.status),
-      fetch("/api/collections/leads").then((r) => r.status)
-    ]));
-    check("R6 D: viewer — данные интеграций не отдаются API (403), чтение коллекций остаётся (200)", JSON.stringify(viewerApi) === JSON.stringify([403, 403, 403, 200]), String(viewerApi));
-    await page.goto(BASE + "/integrations", { waitUntil: "networkidle" });
-    await page.waitForSelector("main", { timeout: 8000 });
-    await page.waitForTimeout(800); // 403 карточек отрисовывается
-    // Инвариант R6 D: журнал прогонов и ошибки каналов viewer не видит (API 403, проверено выше).
-    // Прежняя формулировка «нет слова "Подключено"» совпадала по innerText только из-за
-    // text-transform: uppercase у .section-label в тёмной теме («Тёплая редакция» капс не
-    // использует). Бейдж «Подключено/Не подключено» читается из профиля компании (viewer
-    // читает профиль по правам, 200) — это не данные каналов; данные каналов = журнал,
-    // ключи и автосинк — все три под 403. Проверяем отсутствие журнальных статусов и ошибок.
-    // Этап 10 «честность роли»: прямой заход наблюдателя в /integrations — страница «Нет доступа»
-    // без карточек и контролов (сервер по-прежнему 403 — поведение сервера не менялось).
-    const integNoAccess = await page.evaluate(() => ({
-      text: document.querySelector("main").innerText,
-      cards: document.querySelectorAll("main [data-testid=integrations-grid], main [data-slot=card]").length,
-      buttons: [...document.querySelectorAll("main button")].filter((b) => (b.innerText || "").trim().length > 0).map((b) => b.innerText.trim()),
-      hasOverviewLink: !!document.querySelector("main [data-testid=no-access-overview]")
-    }));
-    check("этап 10: viewer — прямой заход в /integrations: страница «Нет доступа» (короткий текст + «Обзор», без карточек и контролов)",
-      /Нет доступа/.test(integNoAccess.text)
-        && /Наблюдател/.test(integNoAccess.text)
-        && integNoAccess.hasOverviewLink
-        && integNoAccess.cards === 0
-        && integNoAccess.buttons.length === 0,
-      JSON.stringify({ buttons: integNoAccess.buttons.slice(0, 4), cards: integNoAccess.cards }));
-    // То же для /settings: без вкладок и форм
-    await page.goto(BASE + "/settings", { waitUntil: "networkidle" });
-    await page.waitForSelector("main [data-testid=no-access]", { timeout: 8000 });
-    const settingsNoAccess = await page.evaluate(() => ({
-      text: document.querySelector("main").innerText,
-      tabs: document.querySelectorAll("main [data-testid=settings-tabs]").length,
-      forms: [...document.querySelectorAll("main input, main select")].length,
-      overviewLink: !!document.querySelector("main [data-testid=no-access-overview]")
-    }));
-    check("этап 10: viewer — прямой заход в /settings: «Нет доступа» без вкладок и форм, есть ссылка «Обзор»",
-      /Нет доступа/.test(settingsNoAccess.text) && settingsNoAccess.tabs === 0 && settingsNoAccess.forms === 0 && settingsNoAccess.overviewLink,
-      JSON.stringify({ tabs: settingsNoAccess.tabs, forms: settingsNoAccess.forms }));
-    // Этап 10: в доступных разделах у наблюдателя режим чтения — записные контролы скрыты
-    await page.goto(BASE + "/crm", { waitUntil: "networkidle" });
-    await page.waitForSelector("[data-testid=crm-readonly-hint], main [role=alert]", { timeout: 10000 });
-    // Канбан по умолчанию: у наблюдателя перетаскивание отключено с пояснением; переключаемся в «Журнал»
-    // (переключение вида — чтение, доступно) и проверяем инспектор лида
-    check("этап 10: viewer — канбан: перетаскивание отключено с пояснением «Наблюдатель»", /Наблюдател/.test(await page.locator("[data-testid=crm-kanban-hint]").innerText()));
-    await page.locator("[data-testid=crm-view-switch][data-view=journal]").click();
-    try {
-      await page.waitForSelector("[data-testid=crm-inspector]", { timeout: 10000 });
-    } catch {
-      const dbg = await page.evaluate(() => ({ url: location.href, view: localStorage.getItem("aiws-crm-view"), main: (document.querySelector("main")?.innerText ?? "").slice(0, 300), switches: [...document.querySelectorAll("[data-testid=crm-view-switch]")].map((b) => b.getAttribute("data-view") + ":" + b.getAttribute("aria-pressed")) }));
-      throw new Error("crm-inspector не появился: " + JSON.stringify(dbg));
-    }
-    await page.waitForTimeout(500);
-    const crmViewer = await page.evaluate(() => ({
-      create: document.querySelectorAll("[data-testid=crm-new-lead-btn]").length,
-      del: document.querySelectorAll("[data-testid=crm-delete-lead]").length,
-      doc: document.querySelectorAll("[data-testid=crm-make-doc]").length,
-      stageDisabled: document.querySelector("[data-testid=crm-lead-stage-select]")?.disabled ?? null,
-      hint: (document.querySelector("[data-testid=crm-readonly-hint]")?.textContent ?? "")
-    }));
-    check("этап 10: viewer — CRM в режиме чтения: «Создать лид»/«Удалить»/«Документ» скрыты, смена стадии заблокирована с пояснением",
-      crmViewer.create === 0 && crmViewer.del === 0 && crmViewer.doc === 0 && crmViewer.stageDisabled === true && /Наблюдател/.test(crmViewer.hint), JSON.stringify(crmViewer));
-    await page.goto(BASE + "/tasks", { waitUntil: "networkidle" });
-    await page.waitForSelector("[data-testid=tasks-row], main [role=alert]", { timeout: 10000 });
-    await page.waitForTimeout(500);
-    const tasksViewer = await page.evaluate(() => ({
-      create: document.querySelectorAll("[data-testid=tasks-create-btn]").length,
-      toggles: document.querySelectorAll("[data-testid=tasks-toggle]").length,
-      deletes: document.querySelectorAll("[data-testid=tasks-delete]").length,
-      hint: (document.querySelector("[data-testid=tasks-readonly-hint]")?.textContent ?? "")
-    }));
-    check("этап 10: viewer — Задачи в режиме чтения: «Новая задача», чек-тогглы и удаление скрыты, есть пояснение",
-      tasksViewer.create === 0 && tasksViewer.toggles === 0 && tasksViewer.deletes === 0 && /Наблюдател/.test(tasksViewer.hint), JSON.stringify(tasksViewer));
-    // Этап 9 «Тёплой редакции» (расширение dark × viewer): геометрические критерии — зоны нажатия
-    // ≥24px и текст ≥12px — и в тёмной теме, и под наблюдателем. Свип scripts/audit-geometry.mjs
-    // (10 разделов × 2 темы × viewer, 1440) находок не дал; проверка закрепляет инвариант в e2e.
-    await page.evaluate(() => { localStorage.setItem("aiws-theme", "dark"); document.documentElement.classList.add("dark"); });
-    const geomProbe = () => page.evaluate(() => {
-      const vis = (el) => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== "hidden" && s.display !== "none"; };
-      const txt = (el) => (el.textContent || "").trim();
-      const tapSmall = [], smallText = [], seen = new Set();
-      for (const el of document.querySelectorAll("main button, main a, main [role=button], main [role=tab], aside button, aside a, aside [role=button], header button, header a")) {
-        if (!vis(el)) continue;
-        const r = el.getBoundingClientRect();
-        if (r.width < 24 || r.height < 24) tapSmall.push(`${el.tagName.toLowerCase()} ${Math.round(r.width)}x${Math.round(r.height)} ${txt(el).slice(0, 30)}`);
+      // File driver: user provisioning is impossible without the durable control plane —
+      // /api/auth/users is Platform-Operator-only (owner decision OAD-001) and the operator
+      // grant lookup itself fails closed here. The stage 18 acceptance matrix (anonymous 401,
+      // tenant-admin 403, synthetic operator grant 200/201, immediate 403 after SQL grant
+      // revocation) runs as real HTTP against disposable PostgreSQL 16/17 in
+      // web/e2e/tenant-http.check.mjs via the core-hosted-e2e workflow on this PR.
+      // The UI-level viewer journey below stays NOT RUN on the isolated file driver —
+      // documented explicitly, never silently skipped.
+      console.log("  SKIP  этап 18/R6 D: UI-level viewer journey NOT RUN (file driver cannot provision /api/auth/users without the durable control plane); stage 18 acceptance runs on PostgreSQL 16/17 via web/e2e/tenant-http.check.mjs (core-hosted-e2e workflow, this PR)");
+    } else {
+      // Этап 10: после разрешённого provisioning заводим Lead/Task fixtures для viewer read-only проверки.
+      await open("/settings");
+      await page.locator("[data-testid=settings-tab-profile]").click();
+      await page.locator("[data-testid=settings-lock-button]").click();
+      await page.waitForSelector("[data-testid=auth-gate]", { timeout: 8000 });
+      check("этап 18 + блок 4: «Заблокировать» в Настройках — экран входа вернулся, каркаса нет", (await page.locator("[data-testid=auth-gate]").count()) === 1 && (await page.locator("aside").count()) === 0);
+      await page.locator("[data-testid=auth-login]").fill("viewer1");
+      await page.locator("[data-testid=auth-password]").fill("Password123");
+      await page.locator("[data-testid=auth-submit]").click();
+      await page.waitForFunction(() => !document.querySelector("[data-testid=auth-gate]"), { timeout: 8000 });
+      const viewerProbes = await page.evaluate(() => Promise.all([
+        fetch("/api/collections/leads").then((r) => r.status),
+        fetch("/api/collections/leads", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }).then((r) => r.status),
+        fetch("/api/data/reset", { method: "POST" }).then((r) => r.status),
+        fetch("/api/debug", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }).then((r) => r.status),
+        fetch("/api/auth/users").then((r) => r.status)
+      ]));
+      check("этап 18: viewer — чтение 200, запись 403, админ-группа (reset/debug/users) 403", JSON.stringify(viewerProbes) === JSON.stringify([200, 403, 403, 403, 403]));
+      // R6 блок D: сайдбар под наблюдателем — навигация по роли, запись скрыта
+      await page.goto(BASE + "/overview", { waitUntil: "networkidle" });
+      const viewerNav = await page.evaluate(() => [...document.querySelectorAll("aside [data-testid=nav-item]")].map((a) => a.getAttribute("data-nav-id")));
+      check("R6 D: viewer — «Интеграции» и «Настройки» скрыты из навигации (sectionAllowedForRole)", !viewerNav.includes("integrations") && !viewerNav.includes("settings"), JSON.stringify(viewerNav));
+      check("R6 D: viewer — кнопки «Создать» нет (запись запрещена guardApi)", (await page.locator("[data-testid=nav-create]").count()) === 0);
+      // роль доезжает отдельным запросом: ждём признака viewer-сессии («Наблюдатель» в профиле), потом asserts
+      await page.waitForFunction(() => document.querySelector("[data-testid=nav-profile]")?.innerText.includes("Наблюдатель"), null, { timeout: 8000 });
+      const diag = {
+        profile: (await page.locator("[data-testid=nav-profile]").innerText()).replace(/\n/g, " | ").slice(0, 80),
+        topbarStatus: await page.locator("[data-testid=topbar-status]").count(),
+        pills: await page.locator("[data-testid=nav-pill]").evaluateAll((els) => els.map((e) => e.closest("[data-testid=nav-item]")?.getAttribute("data-nav-id") + "=" + e.textContent))
+      };
+      // коллекции для счётчиков доезжают после auth-запроса: ждём отрисовки сайдбара по данным,
+      // затем сверяем бейджи с ожидаемыми из коллекций (один предикат — countDialogsNeedHuman)
+      await page.waitForTimeout(1500);
+      const viewerData = await page.evaluate(() => Promise.all(["conversations", "emails", "tg-messages"].map((r) => fetch(`/api/collections/${r}`).then((x) => x.json()))));
+      const expectNeedHuman = viewerData[0].filter((c) => c.mode === "human" && (c.status ?? "Новое") !== "Обработано").length
+        + viewerData[1].filter((m) => (m.responder ?? "ai") === "human" && m.status !== "Обработано").length
+        + viewerData[2].filter((m) => (m.responder ?? "ai") === "human" && m.status !== "Обработано").length;
+      const viewerPills = await page.locator("[data-testid=nav-pill]").evaluateAll((els) => els.map((e) => ({ item: e.closest("[data-testid=nav-item]")?.getAttribute("data-nav-id"), text: e.textContent })));
+      const dialogsPillOk = expectNeedHuman === 0 ? !viewerPills.some((p) => p.item === "dialogs") : viewerPills.some((p) => p.item === "dialogs" && p.text === String(expectNeedHuman));
+      check("R6 D: viewer — точка состояния каналов в шапке не отдаётся (фильтр по роли), бейдж читаемого раздела из данных", diag.topbarStatus === 0 && dialogsPillOk, JSON.stringify({ viewerPills, expectNeedHuman, topbarStatus: diag.topbarStatus }));
+      // R6 D (находка блока D): journal/секреты/автосинк интеграций — manager+; viewer получает 403
+      const viewerApi = await page.evaluate(() => Promise.all([
+        fetch("/api/integrations/runs").then((r) => r.status),
+        fetch("/api/integrations/credentials").then((r) => r.status),
+        fetch("/api/integrations/auto-sync").then((r) => r.status),
+        fetch("/api/collections/leads").then((r) => r.status)
+      ]));
+      check("R6 D: viewer — данные интеграций не отдаются API (403), чтение коллекций остаётся (200)", JSON.stringify(viewerApi) === JSON.stringify([403, 403, 403, 200]), String(viewerApi));
+      await page.goto(BASE + "/integrations", { waitUntil: "networkidle" });
+      await page.waitForSelector("main", { timeout: 8000 });
+      await page.waitForTimeout(800); // 403 карточек отрисовывается
+      // Инвариант R6 D: журнал прогонов и ошибки каналов viewer не видит (API 403, проверено выше).
+      // Прежняя формулировка «нет слова "Подключено"» совпадала по innerText только из-за
+      // text-transform: uppercase у .section-label в тёмной теме («Тёплая редакция» капс не
+      // использует). Бейдж «Подключено/Не подключено» читается из профиля компании (viewer
+      // читает профиль по правам, 200) — это не данные каналов; данные каналов = журнал,
+      // ключи и автосинк — все три под 403. Проверяем отсутствие журнальных статусов и ошибок.
+      // Этап 10 «честность роли»: прямой заход наблюдателя в /integrations — страница «Нет доступа»
+      // без карточек и контролов (сервер по-прежнему 403 — поведение сервера не менялось).
+      const integNoAccess = await page.evaluate(() => ({
+        text: document.querySelector("main").innerText,
+        cards: document.querySelectorAll("main [data-testid=integrations-grid], main [data-slot=card]").length,
+        buttons: [...document.querySelectorAll("main button")].filter((b) => (b.innerText || "").trim().length > 0).map((b) => b.innerText.trim()),
+        hasOverviewLink: !!document.querySelector("main [data-testid=no-access-overview]")
+      }));
+      check("этап 10: viewer — прямой заход в /integrations: страница «Нет доступа» (короткий текст + «Обзор», без карточек и контролов)",
+        /Нет доступа/.test(integNoAccess.text)
+          && /Наблюдател/.test(integNoAccess.text)
+          && integNoAccess.hasOverviewLink
+          && integNoAccess.cards === 0
+          && integNoAccess.buttons.length === 0,
+        JSON.stringify({ buttons: integNoAccess.buttons.slice(0, 4), cards: integNoAccess.cards }));
+      // То же для /settings: без вкладок и форм
+      await page.goto(BASE + "/settings", { waitUntil: "networkidle" });
+      await page.waitForSelector("main [data-testid=no-access]", { timeout: 8000 });
+      const settingsNoAccess = await page.evaluate(() => ({
+        text: document.querySelector("main").innerText,
+        tabs: document.querySelectorAll("main [data-testid=settings-tabs]").length,
+        forms: [...document.querySelectorAll("main input, main select")].length,
+        overviewLink: !!document.querySelector("main [data-testid=no-access-overview]")
+      }));
+      check("этап 10: viewer — прямой заход в /settings: «Нет доступа» без вкладок и форм, есть ссылка «Обзор»",
+        /Нет доступа/.test(settingsNoAccess.text) && settingsNoAccess.tabs === 0 && settingsNoAccess.forms === 0 && settingsNoAccess.overviewLink,
+        JSON.stringify({ tabs: settingsNoAccess.tabs, forms: settingsNoAccess.forms }));
+      // Этап 10: в доступных разделах у наблюдателя режим чтения — записные контролы скрыты
+      await page.goto(BASE + "/crm", { waitUntil: "networkidle" });
+      await page.waitForSelector("[data-testid=crm-readonly-hint], main [role=alert]", { timeout: 10000 });
+      // Канбан по умолчанию: у наблюдателя перетаскивание отключено с пояснением; переключаемся в «Журнал»
+      // (переключение вида — чтение, доступно) и проверяем инспектор лида
+      check("этап 10: viewer — канбан: перетаскивание отключено с пояснением «Наблюдатель»", /Наблюдател/.test(await page.locator("[data-testid=crm-kanban-hint]").innerText()));
+      await page.locator("[data-testid=crm-view-switch][data-view=journal]").click();
+      try {
+        await page.waitForSelector("[data-testid=crm-inspector]", { timeout: 10000 });
+      } catch {
+        const dbg = await page.evaluate(() => ({ url: location.href, view: localStorage.getItem("aiws-crm-view"), main: (document.querySelector("main")?.innerText ?? "").slice(0, 300), switches: [...document.querySelectorAll("[data-testid=crm-view-switch]")].map((b) => b.getAttribute("data-view") + ":" + b.getAttribute("aria-pressed")) }));
+        throw new Error("crm-inspector не появился: " + JSON.stringify(dbg));
       }
-      for (const el of document.querySelectorAll("main *, aside *, header *")) {
-        if (!vis(el) || el.children.length) continue;
-        const t = txt(el); if (!t) continue;
-        const fs = parseFloat(getComputedStyle(el).fontSize);
-        if (fs < 12 && !seen.has(t)) { seen.add(t); smallText.push(fs.toFixed(1) + "px " + t.slice(0, 40)); }
+      await page.waitForTimeout(500);
+      const crmViewer = await page.evaluate(() => ({
+        create: document.querySelectorAll("[data-testid=crm-new-lead-btn]").length,
+        del: document.querySelectorAll("[data-testid=crm-delete-lead]").length,
+        doc: document.querySelectorAll("[data-testid=crm-make-doc]").length,
+        stageDisabled: document.querySelector("[data-testid=crm-lead-stage-select]")?.disabled ?? null,
+        hint: (document.querySelector("[data-testid=crm-readonly-hint]")?.textContent ?? "")
+      }));
+      check("этап 10: viewer — CRM в режиме чтения: «Создать лид»/«Удалить»/«Документ» скрыты, смена стадии заблокирована с пояснением",
+        crmViewer.create === 0 && crmViewer.del === 0 && crmViewer.doc === 0 && crmViewer.stageDisabled === true && /Наблюдател/.test(crmViewer.hint), JSON.stringify(crmViewer));
+      await page.goto(BASE + "/tasks", { waitUntil: "networkidle" });
+      await page.waitForSelector("[data-testid=tasks-row], main [role=alert]", { timeout: 10000 });
+      await page.waitForTimeout(500);
+      const tasksViewer = await page.evaluate(() => ({
+        create: document.querySelectorAll("[data-testid=tasks-create-btn]").length,
+        toggles: document.querySelectorAll("[data-testid=tasks-toggle]").length,
+        deletes: document.querySelectorAll("[data-testid=tasks-delete]").length,
+        hint: (document.querySelector("[data-testid=tasks-readonly-hint]")?.textContent ?? "")
+      }));
+      check("этап 10: viewer — Задачи в режиме чтения: «Новая задача», чек-тогглы и удаление скрыты, есть пояснение",
+        tasksViewer.create === 0 && tasksViewer.toggles === 0 && tasksViewer.deletes === 0 && /Наблюдател/.test(tasksViewer.hint), JSON.stringify(tasksViewer));
+      // Этап 9 «Тёплой редакции» (расширение dark × viewer): геометрические критерии — зоны нажатия
+      // ≥24px и текст ≥12px — и в тёмной теме, и под наблюдателем. Свип scripts/audit-geometry.mjs
+      // (10 разделов × 2 темы × viewer, 1440) находок не дал; проверка закрепляет инвариант в e2e.
+      await page.evaluate(() => { localStorage.setItem("aiws-theme", "dark"); document.documentElement.classList.add("dark"); });
+      const geomProbe = () => page.evaluate(() => {
+        const vis = (el) => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== "hidden" && s.display !== "none"; };
+        const txt = (el) => (el.textContent || "").trim();
+        const tapSmall = [], smallText = [], seen = new Set();
+        for (const el of document.querySelectorAll("main button, main a, main [role=button], main [role=tab], aside button, aside a, aside [role=button], header button, header a")) {
+          if (!vis(el)) continue;
+          const r = el.getBoundingClientRect();
+          if (r.width < 24 || r.height < 24) tapSmall.push(`${el.tagName.toLowerCase()} ${Math.round(r.width)}x${Math.round(r.height)} ${txt(el).slice(0, 30)}`);
+        }
+        for (const el of document.querySelectorAll("main *, aside *, header *")) {
+          if (!vis(el) || el.children.length) continue;
+          const t = txt(el); if (!t) continue;
+          const fs = parseFloat(getComputedStyle(el).fontSize);
+          if (fs < 12 && !seen.has(t)) { seen.add(t); smallText.push(fs.toFixed(1) + "px " + t.slice(0, 40)); }
+        }
+        return { dark: document.documentElement.classList.contains("dark"), tapSmall, smallText };
+      });
+      for (const route of ["overview", "dialogs"]) {
+        await page.goto(`${BASE}/${route}`, { waitUntil: "networkidle" });
+        await page.waitForTimeout(600);
+        const g = await geomProbe();
+        check(`этап 9 (dark × viewer): /${route} — тема тёмная, зоны нажатия ≥24px, текст ≥12px`, g.dark && g.tapSmall.length === 0 && g.smallText.length === 0, JSON.stringify({ tapSmall: g.tapSmall.slice(0, 3), smallText: g.smallText.slice(0, 3) }));
       }
-      return { dark: document.documentElement.classList.contains("dark"), tapSmall, smallText };
-    });
-    for (const route of ["overview", "dialogs"]) {
-      await page.goto(`${BASE}/${route}`, { waitUntil: "networkidle" });
-      await page.waitForTimeout(600);
-      const g = await geomProbe();
-      check(`этап 9 (dark × viewer): /${route} — тема тёмная, зоны нажатия ≥24px, текст ≥12px`, g.dark && g.tapSmall.length === 0 && g.smallText.length === 0, JSON.stringify({ tapSmall: g.tapSmall.slice(0, 3), smallText: g.smallText.slice(0, 3) }));
+      await page.evaluate(() => { localStorage.setItem("aiws-theme", "light"); document.documentElement.classList.remove("dark"); });
     }
-    await page.evaluate(() => { localStorage.setItem("aiws-theme", "light"); document.documentElement.classList.remove("dark"); });
     // Этап 10: наблюдатель больше не видит вкладки «Настроек» (Нет доступа) — перед тестом блокировки
     // выходим из сессии viewer1 через личное меню и возвращаемся под админом (кнопка «Заблокировать» — в настройках админа)
     await page.locator("[data-testid=nav-avatar-menu]").click();
