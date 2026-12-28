@@ -240,79 +240,78 @@ Status vocabulary: PASS = action/evidence completed; PARTIAL = only limited evid
 | 37 | Excluded files и причины | **BLOCKED** | No isolated checkout, pinned local compiler package, or executable AST environment; dependent step not run. |
 | 38 | Deduplicate Programs | **BLOCKED** | No isolated checkout, pinned local compiler package, or executable AST environment; dependent step not run. |
 | 39 | Syntactic diagnostics | **BLOCKED** | No isolated checkout, pinned local compiler package, or executable AST environment; dependent step not run. |
-| 40 | Semantic diagnostics | **BLOCKED** | No isolated checkout, pinned local compiler package, or executable AST environment; dependent step not run. |
-| 41 | Module resolution failures | **BLOCKED** | No isolated checkout, pinned local compiler package, or executable AST environment; dependent step not run. |
-| 42 | Reproducible inventory/path/project/category/hash | **BLOCKED** | No isolated checkout, pinned local compiler package, or executable AST environment; dependent step not run. |
-| 43 | Entrypoints API/middleware/webhooks/jobs/workers | **BLOCKED** | No isolated checkout, pinned local compiler package, or executable AST environment; dependent step not run. |
-| 44 | TypeChecker imported-symbol resolution | **BLOCKED** | No isolated checkout, pinned local compiler package, or executable AST environment; dependent step not run. |
-| 45 | Function/method declarations | **BLOCKED** | No isolated checkout, pinned local compiler package, or executable AST environment; dependent step not run. |
-| 46 | Call expressions/resolved targets | **BLOCKED** | No isolated checkout, pinned local compiler package, or executable AST environment; dependent step not run. |
-| 47 | Unresolved dynamic calls | **BLOCKED** | No isolated checkout, pinned local compiler package, or executable AST environment; dependent step not run. |
-| 48 | Callbacks/promises/async/HOF | **BLOCKED** | No isolated checkout, pinned local compiler package, or executable AST environment; dependent step not run. |
-| 49 | Class methods/interfaces/DI | **BLOCKED** | No isolated checkout, pinned local compiler package, or executable AST environment; dependent step not run. |
-| 50 | Re-exports/barrels/aliases | **BLOCKED** | No isolated checkout, pinned local compiler package, or executable AST environment; dependent step not run. |
-| 51 | Framework route discovery | **BLOCKED** | No isolated checkout, pinned local compiler package, or executable AST environment; dependent step not run. |
-| 52 | Graph coverage/blind spots | **PARTIAL** | Prior read-only source evidence and current-main source snapshots are available; no TypeChecker call graph, full inventory or exhaustive route coverage. |
-| 53 | Tenant/Workspace/org/account definitions | **PARTIAL** | Prior read-only source evidence and current-main source snapshots are available; no TypeChecker call graph, full inventory or exhaustive route coverage. |
-| 54 | AsyncLocalStorage creation/enterWith/run/getStore | **PARTIAL** | Prior read-only source evidence and current-main source snapshots are available; no TypeChecker call graph, full inventory or exhaustive route coverage. |
-| 55 | guardApi full awaited trace | **PARTIAL** | Prior read-only source evidence and current-main source snapshots are available; no TypeChecker call graph, full inventory or exhaustive route coverage. |
-| 56 | guardV1/withV1 full trace | **PARTIAL** | Prior read-only source evidence and current-main source snapshots are available; no TypeChecker call graph, full inventory or exhaustive route coverage. |
-| 57 | Handler Promise explicit context scope | **PARTIAL** | Prior read-only source evidence and current-main source snapshots are available; no TypeChecker call graph, full inventory or exhaustive route coverage. |
-| 58 | Nested async/callback/timer/queue propagation | **PARTIAL** | Prior read-only source evidence and current-main source snapshots are available; no TypeChecker call graph, full inventory or exhaustive route coverage. |
-| 59 | Context mutation after await | **PARTIAL** | Prior read-only source evidence and current-main source snapshots are available; no TypeChecker call graph, full inventory or exhaustive route coverage. |
-| 60 | Missing/stale context paths | **PARTIAL** | Prior read-only source evidence and current-main source snapshots are available; no TypeChecker call graph, full inventory or exhaustive route coverage. |
-| 61 | Server-derived vs caller-controlled context | **PARTIAL** | Prior read-only source evidence and current-main source snapshots are available; no TypeChecker call graph, full inventory or exhaustive route coverage. |
-| 62 | Context lifecycle/error handling | **PARTIAL** | Prior read-only source evidence and current-main source snapshots are available; no TypeChecker call graph, full inventory or exhaustive route coverage. |
-| 63 | Store factories/adapters/repositories/raw driver | **PARTIAL** | Prior read-only source evidence and current-main source snapshots are available; no TypeChecker call graph, full inventory or exhaustive route coverage. |
-| 64 | All Store CRUD/list/transaction callsites | **PARTIAL** | Prior read-only source evidence and current-main source snapshots are available; no TypeChecker call graph, full inventory or exhaustive route coverage. |
-| 65 | Callsites to concrete implementations | **PARTIAL** | Prior read-only source evidence and current-main source snapshots are available; no TypeChecker call graph, full inventory or exhaustive route coverage. |
-| 66 | Namespace/key construction | **PARTIAL** | Prior read-only source evidence and current-main source snapshots are available; no TypeChecker call graph, full inventory or exhaustive route coverage. |
-| 67 | DEFAULT_WORKSPACE_ID/fallbacks | **PARTIAL** | Prior read-only source evidence and current-main source snapshots are available; no TypeChecker call graph, full inventory or exhaustive route coverage. |
-| 68 | Global/shared mutable state | **PARTIAL** | Prior read-only source evidence and current-main source snapshots are available; no TypeChecker call graph, full inventory or exhaustive route coverage. |
-| 69 | Raw SQL/direct driver bypasses | **PARTIAL** | Prior read-only source evidence and current-main source snapshots are available; no TypeChecker call graph, full inventory or exhaustive route coverage. |
-| 70 | Tenant predicates in transactions | **PARTIAL** | Prior read-only source evidence and current-main source snapshots are available; no TypeChecker call graph, full inventory or exhaustive route coverage. |
-| 71 | Tenant cache keys/invalidation | **PARTIAL** | Prior read-only source evidence and current-main source snapshots are available; no TypeChecker call graph, full inventory or exhaustive route coverage. |
-| 72 | Entrypoint→context→Store→namespace matrix | **PARTIAL** | Prior read-only source evidence and current-main source snapshots are available; no TypeChecker call graph, full inventory or exhaustive route coverage. |
-| 73 | Auth before tenant context | **PARTIAL** | Prior read-only source evidence and current-main source snapshots are available; no TypeChecker call graph, full inventory or exhaustive route coverage. |
-| 74 | Membership/role validation | **PARTIAL** | Prior read-only source evidence and current-main source snapshots are available; no TypeChecker call graph, full inventory or exhaustive route coverage. |
-| 75 | Caller-supplied tenant/workspace IDs | **PARTIAL** | Prior read-only source evidence and current-main source snapshots are available; no TypeChecker call graph, full inventory or exhaustive route coverage. |
-| 76 | Object-level CRUD authorization | **PARTIAL** | Prior read-only source evidence and current-main source snapshots are available; no TypeChecker call graph, full inventory or exhaustive route coverage. |
-| 77 | Missing-context fallback | **PARTIAL** | Prior read-only source evidence and current-main source snapshots are available; no TypeChecker call graph, full inventory or exhaustive route coverage. |
-| 78 | Context-init error continuation | **PARTIAL** | Prior read-only source evidence and current-main source snapshots are available; no TypeChecker call graph, full inventory or exhaustive route coverage. |
-| 79 | Tenant identifiers/PII logging | **PARTIAL** | Prior read-only source evidence and current-main source snapshots are available; no TypeChecker call graph, full inventory or exhaustive route coverage. |
-| 80 | SSRF/file/webhook/integration tenant crossings | **PARTIAL** | Prior read-only source evidence and current-main source snapshots are available; no TypeChecker call graph, full inventory or exhaustive route coverage. |
-| 81 | Map findings to audit IDs | **PARTIAL** | Prior read-only source evidence and current-main source snapshots are available; no TypeChecker call graph, full inventory or exhaustive route coverage. |
-| 82 | Classify conclusions with evidence | **BLOCKED** | No isolated checkout, pinned local compiler package, or executable AST environment; dependent step not run. |
-| 83 | Temporary read-only AST validation script | **BLOCKED** | No isolated checkout, pinned local compiler package, or executable AST environment; dependent step not run. |
-| 84 | Run script on exact SHA/pinned TS | **BLOCKED** | No isolated checkout, pinned local compiler package, or executable AST environment; dependent step not run. |
-| 85 | Program/TypeChecker per project | **BLOCKED** | No isolated checkout, pinned local compiler package, or executable AST environment; dependent step not run. |
-| 86 | Inventory counts reconcile | **BLOCKED** | No isolated checkout, pinned local compiler package, or executable AST environment; dependent step not run. |
-| 87 | Callsite counts reconcile | **BLOCKED** | No isolated checkout, pinned local compiler package, or executable AST environment; dependent step not run. |
-| 88 | Manual graph edge review | **BLOCKED** | No isolated checkout, pinned local compiler package, or executable AST environment; dependent step not run. |
-| 89 | Manual tenant entrypoint review | **BLOCKED** | No isolated checkout, pinned local compiler package, or executable AST environment; dependent step not run. |
-| 90 | Manual fallback/raw-driver review | **BLOCKED** | No isolated checkout, pinned local compiler package, or executable AST environment; dependent step not run. |
-| 91 | Clean repeat deterministic run | **BLOCKED** | No isolated checkout, pinned local compiler package, or executable AST environment; dependent step not run. |
-| 92 | Explain discrepancies | **PARTIAL** | Reporting/remediation proposals are documented as partial; current AST findings remain unmeasured. |
-| 93 | Executive source vs runtime summary | **PARTIAL** | Reporting/remediation proposals are documented as partial; current AST findings remain unmeasured. |
-| 94 | AST metrics table | **PARTIAL** | Reporting/remediation proposals are documented as partial; current AST findings remain unmeasured. |
-| 95 | Entrypoint-context-dataflow graph | **PARTIAL** | Reporting/remediation proposals are documented as partial; current AST findings remain unmeasured. |
-| 96 | Complete Store callsite inventory | **PARTIAL** | Reporting/remediation proposals are documented as partial; current AST findings remain unmeasured. |
-| 97 | Default/missing-context exact locations | **PARTIAL** | Reporting/remediation proposals are documented as partial; current AST findings remain unmeasured. |
-| 98 | Finding evidence status updates | **PARTIAL** | Reporting/remediation proposals are documented as partial; current AST findings remain unmeasured. |
-| 99 | Historical run-002/003 separated | **PARTIAL** | Reporting/remediation proposals are documented as partial; current AST findings remain unmeasured. |
-| 100 | AUDIT-008/009 current-main disposition | **PARTIAL** | Reporting/remediation proposals are documented as partial; current AST findings remain unmeasured. |
-| 101 | Tenant Isolation proven? AST vs runtime | **PARTIAL** | Reporting/remediation proposals are documented as partial; current AST findings remain unmeasured. |
-| 102 | Exact patch proposals only | **PARTIAL** | No isolated checkout, pinned local compiler package, or executable AST environment; dependent step not run. |
-| 103 | Source tree unchanged | **PARTIAL** | No isolated checkout, pinned local compiler package, or executable AST environment; dependent step not run. |
-| 104 | No product/test/workflow/migration/config modifications | **PARTIAL** | No isolated checkout, pinned local compiler package, or executable AST environment; dependent step not run. |
-| 105 | No branch/PR/settings/deploy/DB/runtime mutation | **PARTIAL** | No isolated checkout, pinned local compiler package, or executable AST environment; dependent step not run. |
-| 106 | Reproduction commands/outputs | **PARTIAL** | No isolated checkout, pinned local compiler package, or executable AST environment; dependent step not run. |
-| 107 | Environment blockers | **PASS** | Handoff publication/verification or explicit closeout. |
-| 108 | One consolidated Coordination handoff | **PASS** | Handoff publication/verification or explicit closeout. |
-| 109 | Exact SHA/toolchain/hashes/evidence/limitations | **PASS** | Handoff publication/verification or explicit closeout. |
-| 110 | List Coordination files created/updated | **PASS** | Handoff publication/verification or explicit closeout. |
-| 111 | Fetch handoff back and verify content/line count | **PASS** | Handoff publication/verification or explicit closeout. |
-| 112 | Stop pending separate approval for further actions | **PASS** | Handoff publication/verification or explicit closeout. |
+| 40 | Module resolution failures | **BLOCKED** | No isolated checkout, pinned local compiler package, or executable AST environment; dependent step not run. |
+| 41 | Reproducible inventory/path/project/category/hash | **BLOCKED** | No isolated checkout, pinned local compiler package, or executable AST environment; dependent step not run. |
+| 42 | Entrypoints API/middleware/webhooks/jobs/workers | **BLOCKED** | No isolated checkout, pinned local compiler package, or executable AST environment; dependent step not run. |
+| 43 | TypeChecker imported-symbol resolution | **BLOCKED** | No isolated checkout, pinned local compiler package, or executable AST environment; dependent step not run. |
+| 44 | Function/method declarations | **BLOCKED** | No isolated checkout, pinned local compiler package, or executable AST environment; dependent step not run. |
+| 45 | Call expressions/resolved targets | **BLOCKED** | No isolated checkout, pinned local compiler package, or executable AST environment; dependent step not run. |
+| 46 | Unresolved dynamic calls | **BLOCKED** | No isolated checkout, pinned local compiler package, or executable AST environment; dependent step not run. |
+| 47 | Callbacks/promises/async/HOF | **BLOCKED** | No isolated checkout, pinned local compiler package, or executable AST environment; dependent step not run. |
+| 48 | Class methods/interfaces/DI | **BLOCKED** | No isolated checkout, pinned local compiler package, or executable AST environment; dependent step not run. |
+| 49 | Re-exports/barrels/aliases | **BLOCKED** | No isolated checkout, pinned local compiler package, or executable AST environment; dependent step not run. |
+| 50 | Framework route discovery | **BLOCKED** | No isolated checkout, pinned local compiler package, or executable AST environment; dependent step not run. |
+| 51 | Graph coverage/blind spots | **BLOCKED** | Prior read-only source evidence and current-main source snapshots are available; no TypeChecker call graph, full inventory or exhaustive route coverage. |
+| 52 | Tenant/Workspace/org/account definitions | **PARTIAL** | Prior read-only source evidence and current-main source snapshots are available; no TypeChecker call graph, full inventory or exhaustive route coverage. |
+| 53 | AsyncLocalStorage creation/enterWith/run/getStore | **PARTIAL** | Prior read-only source evidence and current-main source snapshots are available; no TypeChecker call graph, full inventory or exhaustive route coverage. |
+| 54 | guardApi full awaited trace | **PARTIAL** | Prior read-only source evidence and current-main source snapshots are available; no TypeChecker call graph, full inventory or exhaustive route coverage. |
+| 55 | guardV1/withV1 full trace | **PARTIAL** | Prior read-only source evidence and current-main source snapshots are available; no TypeChecker call graph, full inventory or exhaustive route coverage. |
+| 56 | Handler Promise explicit context scope | **PARTIAL** | Prior read-only source evidence and current-main source snapshots are available; no TypeChecker call graph, full inventory or exhaustive route coverage. |
+| 57 | Nested async/callback/timer/queue propagation | **PARTIAL** | Prior read-only source evidence and current-main source snapshots are available; no TypeChecker call graph, full inventory or exhaustive route coverage. |
+| 58 | Context mutation after await | **PARTIAL** | Prior read-only source evidence and current-main source snapshots are available; no TypeChecker call graph, full inventory or exhaustive route coverage. |
+| 59 | Missing/stale context paths | **PARTIAL** | Prior read-only source evidence and current-main source snapshots are available; no TypeChecker call graph, full inventory or exhaustive route coverage. |
+| 60 | Server-derived vs caller-controlled context | **PARTIAL** | Prior read-only source evidence and current-main source snapshots are available; no TypeChecker call graph, full inventory or exhaustive route coverage. |
+| 61 | Context lifecycle/error handling | **PARTIAL** | Prior read-only source evidence and current-main source snapshots are available; no TypeChecker call graph, full inventory or exhaustive route coverage. |
+| 62 | Store factories/adapters/repositories/raw driver | **PARTIAL** | Prior read-only source evidence and current-main source snapshots are available; no TypeChecker call graph, full inventory or exhaustive route coverage. |
+| 63 | All Store CRUD/list/transaction callsites | **PARTIAL** | Prior read-only source evidence and current-main source snapshots are available; no TypeChecker call graph, full inventory or exhaustive route coverage. |
+| 64 | Callsites to concrete implementations | **PARTIAL** | Prior read-only source evidence and current-main source snapshots are available; no TypeChecker call graph, full inventory or exhaustive route coverage. |
+| 65 | Namespace/key construction | **PARTIAL** | Prior read-only source evidence and current-main source snapshots are available; no TypeChecker call graph, full inventory or exhaustive route coverage. |
+| 66 | DEFAULT_WORKSPACE_ID/fallbacks | **PARTIAL** | Prior read-only source evidence and current-main source snapshots are available; no TypeChecker call graph, full inventory or exhaustive route coverage. |
+| 67 | Global/shared mutable state | **PARTIAL** | Prior read-only source evidence and current-main source snapshots are available; no TypeChecker call graph, full inventory or exhaustive route coverage. |
+| 68 | Raw SQL/direct driver bypasses | **PARTIAL** | Prior read-only source evidence and current-main source snapshots are available; no TypeChecker call graph, full inventory or exhaustive route coverage. |
+| 69 | Tenant predicates in transactions | **PARTIAL** | Prior read-only source evidence and current-main source snapshots are available; no TypeChecker call graph, full inventory or exhaustive route coverage. |
+| 70 | Tenant cache keys/invalidation | **PARTIAL** | Prior read-only source evidence and current-main source snapshots are available; no TypeChecker call graph, full inventory or exhaustive route coverage. |
+| 71 | Entrypoint→context→Store→namespace matrix | **PARTIAL** | Prior read-only source evidence and current-main source snapshots are available; no TypeChecker call graph, full inventory or exhaustive route coverage. |
+| 72 | Auth before tenant context | **PARTIAL** | Prior read-only source evidence and current-main source snapshots are available; no TypeChecker call graph, full inventory or exhaustive route coverage. |
+| 73 | Membership/role validation | **PARTIAL** | Prior read-only source evidence and current-main source snapshots are available; no TypeChecker call graph, full inventory or exhaustive route coverage. |
+| 74 | Caller-supplied tenant/workspace IDs | **PARTIAL** | Prior read-only source evidence and current-main source snapshots are available; no TypeChecker call graph, full inventory or exhaustive route coverage. |
+| 75 | Object-level CRUD authorization | **PARTIAL** | Prior read-only source evidence and current-main source snapshots are available; no TypeChecker call graph, full inventory or exhaustive route coverage. |
+| 76 | Missing-context fallback | **PARTIAL** | Prior read-only source evidence and current-main source snapshots are available; no TypeChecker call graph, full inventory or exhaustive route coverage. |
+| 77 | Context-init error continuation | **PARTIAL** | Prior read-only source evidence and current-main source snapshots are available; no TypeChecker call graph, full inventory or exhaustive route coverage. |
+| 78 | Tenant identifiers/PII logging | **PARTIAL** | Prior read-only source evidence and current-main source snapshots are available; no TypeChecker call graph, full inventory or exhaustive route coverage. |
+| 79 | SSRF/file/webhook/integration tenant crossings | **PARTIAL** | Prior read-only source evidence and current-main source snapshots are available; no TypeChecker call graph, full inventory or exhaustive route coverage. |
+| 80 | Map findings to audit IDs | **PARTIAL** | Prior read-only source evidence and current-main source snapshots are available; no TypeChecker call graph, full inventory or exhaustive route coverage. |
+| 81 | Classify conclusions with evidence | **BLOCKED** | No isolated checkout, pinned local compiler package, or executable AST environment; dependent step not run. |
+| 82 | Temporary read-only AST validation script | **BLOCKED** | No isolated checkout, pinned local compiler package, or executable AST environment; dependent step not run. |
+| 83 | Run script on exact SHA/pinned TS | **BLOCKED** | No isolated checkout, pinned local compiler package, or executable AST environment; dependent step not run. |
+| 84 | Program/TypeChecker per project | **BLOCKED** | No isolated checkout, pinned local compiler package, or executable AST environment; dependent step not run. |
+| 85 | Inventory counts reconcile | **BLOCKED** | No isolated checkout, pinned local compiler package, or executable AST environment; dependent step not run. |
+| 86 | Callsite counts reconcile | **BLOCKED** | No isolated checkout, pinned local compiler package, or executable AST environment; dependent step not run. |
+| 87 | Manual graph edge review | **BLOCKED** | No isolated checkout, pinned local compiler package, or executable AST environment; dependent step not run. |
+| 88 | Manual tenant entrypoint review | **BLOCKED** | No isolated checkout, pinned local compiler package, or executable AST environment; dependent step not run. |
+| 89 | Manual fallback/raw-driver review | **BLOCKED** | No isolated checkout, pinned local compiler package, or executable AST environment; dependent step not run. |
+| 90 | Clean repeat deterministic run | **BLOCKED** | No isolated checkout, pinned local compiler package, or executable AST environment; dependent step not run. |
+| 91 | Explain discrepancies | **PARTIAL** | Reporting/remediation proposals are documented as partial; current AST findings remain unmeasured. |
+| 92 | Executive source vs runtime summary | **PARTIAL** | Reporting/remediation proposals are documented as partial; current AST findings remain unmeasured. |
+| 93 | AST metrics table | **PARTIAL** | Reporting/remediation proposals are documented as partial; current AST findings remain unmeasured. |
+| 94 | Entrypoint-context-dataflow graph | **PARTIAL** | Reporting/remediation proposals are documented as partial; current AST findings remain unmeasured. |
+| 95 | Complete Store callsite inventory | **PARTIAL** | Reporting/remediation proposals are documented as partial; current AST findings remain unmeasured. |
+| 96 | Default/missing-context exact locations | **PARTIAL** | Reporting/remediation proposals are documented as partial; current AST findings remain unmeasured. |
+| 97 | Finding evidence status updates | **PARTIAL** | Reporting/remediation proposals are documented as partial; current AST findings remain unmeasured. |
+| 98 | Historical run-002/003 separated | **PARTIAL** | Reporting/remediation proposals are documented as partial; current AST findings remain unmeasured. |
+| 99 | AUDIT-008/009 current-main disposition | **PARTIAL** | Reporting/remediation proposals are documented as partial; current AST findings remain unmeasured. |
+| 100 | Tenant Isolation proven? AST vs runtime | **PARTIAL** | Reporting/remediation proposals are documented as partial; current AST findings remain unmeasured. |
+| 101 | Exact patch proposals only | **PARTIAL** | No isolated checkout, pinned local compiler package, or executable AST environment; dependent step not run. |
+| 102 | Source tree unchanged | **PARTIAL** | No isolated checkout, pinned local compiler package, or executable AST environment; dependent step not run. |
+| 103 | No product/test/workflow/migration/config modifications | **PARTIAL** | No isolated checkout, pinned local compiler package, or executable AST environment; dependent step not run. |
+| 104 | No branch/PR/settings/deploy/DB/runtime mutation | **PARTIAL** | No isolated checkout, pinned local compiler package, or executable AST environment; dependent step not run. |
+| 105 | Reproduction commands/outputs | **PARTIAL** | No isolated checkout, pinned local compiler package, or executable AST environment; dependent step not run. |
+| 106 | Environment blockers | **PASS** | Handoff publication/verification or explicit closeout. |
+| 107 | One consolidated Coordination handoff | **PASS** | Handoff publication/verification or explicit closeout. |
+| 108 | Exact SHA/toolchain/hashes/evidence/limitations | **PASS** | Handoff publication/verification or explicit closeout. |
+| 109 | List Coordination files created/updated | **PASS** | Handoff publication/verification or explicit closeout. |
+| 110 | Fetch handoff back and verify content/line count | **PASS** | Handoff publication/verification or explicit closeout. |
+| 111 | Stop pending separate approval for further actions | **PASS** | Handoff publication/verification or explicit closeout. |
 
 ## 12. Final verdict
 
