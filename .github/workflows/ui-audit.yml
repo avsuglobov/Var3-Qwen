@@ -111,6 +111,13 @@ jobs:
               print(f"valid YAML: {path}")
           PY
 
+      - uses: actions/setup-go@v6
+        with:
+          go-version: "1.24"
+
+      - name: Validate GitHub Actions workflow semantics with actionlint
+        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7 .github/workflows/ci.yml .github/workflows/ui-audit.yml
+
       - name: Зависимости (npm ci + Pillow для audit-post.py)
         working-directory: web
         run: |

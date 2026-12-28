@@ -35,11 +35,12 @@ async function main() {
   if (process.env.BASE_URL) throw new Error("Shell E2E requires its own disposable local server; BASE_URL is not allowed");
   dataDir = mkdtempSync(join(tmpdir(), "aiws-shell-e2e-"));
   mkdirSync(artifactDir, { recursive: true });
+  mkdirSync(join(artifactDir, "videos"), { recursive: true });
   // запускаем отдельный Next server с disposable file-backed store.
   server = spawn(process.execPath, [createRequire(import.meta.url).resolve("next/dist/bin/next"), "start", "-p", PORT], { detached: process.platform !== "win32", stdio: "ignore", env: { ...process.env, AIWS_DB_DRIVER: "file", AIWS_DATA_DIR: dataDir, AIWS_ALLOW_OPEN_MODE: "1", AIWS_MASTER_KEY: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", NEXT_TELEMETRY_DISABLED: "1" } });
   await waitReady();
   browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, args: process.env.CHROMIUM_ARGS ? process.env.CHROMIUM_ARGS.split(" ") : ["--no-sandbox"] });
-  ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, recordVideo: { dir: join(artifactDir, "videos"), size: { width: 1440, height: 900 } } });
   page = await ctx.newPage();
   await ctx.tracing.start({ screenshots: true, snapshots: true, sources: true });
 
