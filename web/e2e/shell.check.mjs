@@ -477,7 +477,7 @@ async function main() {
   // ---------- бейдж «Бета» в меню (R5, пункт 3): источник lib/wip.ts; «Цепочки» теперь вкладка
   // AI-сотрудников (бейдж живёт в её заголовке), в меню остаётся «Снабжение»
   const betaIds = await page.locator("[data-testid=nav-beta]").evaluateAll((els) => els.map((e) => e.getAttribute("data-nav-id")));
-  check("меню: бейдж «Бета» ровно у «Снабжения» (lib/wip.ts; «Цепочки» — вкладка с бейджем в заголовке)", betaIds.length === 1 && betaIds[0] === "supply", JSON.stringify(betaIds));
+  check("меню: бейджи «Бета» сняты с обкатанных разделов (lib/wip.ts)", betaIds.length === 0, JSON.stringify(betaIds));
 
   // ---------- сворачиваемый сайдбар (кука, без «прыжка»)
   await setTheme("light"); await ctx.clearCookies(); await go("overview");
@@ -493,6 +493,12 @@ async function main() {
 
   // ---------- R6 блок D: индикаторы из данных, «Создать», свёрнутый режим, N=M, ширина 390
   // Сервер без debug-панели: ожидаемые счётчики считаем из коллекций тем же предикатом, что селекторы.
+  // Seed one isolated human-owned conversation so badge/dot checks exercise a positive state.
+  const navBadgeConversationId = "cv-e2e-shell-nav-badge";
+  const navBadgeConversation = { id: navBadgeConversationId, contactName: "Shell E2E — нужен человек", channel: "telegram", agentId: "ag-sales", mode: "human", status: "Новое", unread: 1, lastPreview: "Нужен ответ менеджера", lastTime: new Date().toISOString(), messages: [], context: { who: "Shell E2E", channel: "Telegram", history: "", nextStep: "Ответ менеджера", files: 0 } };
+  const navBadgeCreate = await fetch(BASE + "/api/collections/conversations", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(navBadgeConversation) });
+  if (!navBadgeCreate.ok) throw new Error("создание synthetic conversation R6 fixture → " + navBadgeCreate.status + " " + (await navBadgeCreate.text()).slice(0, 200));
+  await page.reload({ waitUntil: "networkidle" });
   const demo = await Promise.all(["conversations", "emails", "tg-messages", "documents", "tasks", "onboarding"].map(
     (slug) => fetch(`${BASE}/api/collections/${slug}`).then((r) => r.json())
   ));
@@ -520,7 +526,10 @@ async function main() {
   await page.getByRole("button", { name: "Свернуть меню" }).click(); await settledWidth();
   const dialogLinkD = page.locator("[data-testid=nav-item][data-nav-id=dialogs]");
   check("R6 D: свёрнутый — у иконки «Диалогов» есть title-подсказка", (await dialogLinkD.getAttribute("title")) === "Диалоги");
-  check("R6 D: свёрнутый — точка-индикатор на иконке при наличии событий", (await page.locator("[data-testid=nav-dot]").count()) >= 1);
+  check("R6 D: свёрнутый — точка-индикатор на иконке при наличии событий", needHumanD > 0 && (await page.locator("[data-testid=nav-dot]").count()) >= 1);
+  const navBadgeDelete = await fetch(BASE + "/api/collections/conversations/" + navBadgeConversationId, { method: "DELETE" });
+  if (!navBadgeDelete.ok) throw new Error("удаление synthetic conversation R6 fixture → " + navBadgeDelete.status);
+  await page.reload({ waitUntil: "networkidle" });
   // «Тёплой редакции»: «Состояние» из сайдбара перенесено в точку шапки; свёрнутый — только аватар с меню
   // П.1.2 этапа 12: точка состояния каналов — видимая нейтральная точка в шапке (в обеих темах)
   check("R6 D: свёрнутый — колонки точек состояния нет; в шапке видимая точка состояния каналов, личное меню на аватаре", (await page.locator("[data-testid=nav-status-dots]").count()) === 0 && (await page.locator("[data-testid=channels-dot-mark]").count()) === 1 && (await page.locator("[data-testid=topbar-avatar]").count()) === 1 && (await page.locator("[data-testid=nav-avatar-menu]").count()) === 1);
@@ -529,13 +538,23 @@ async function main() {
   // Развёрнутый: у пункта «Диалоги» title-подсказки нет (п.3.2 этапа 12: только свёрнутый сайдбар)
   check("п.3.2 этапа 12: в развёрнутом сайдбаре у пунктов нет title-подсказки", (await page.locator("[data-testid=nav-item][data-nav-id=dialogs]").getAttribute("title")) === null);
   // N = M: все шаги онбординга выполнены → карточка «Настройка» в сайдбаре скрыта (восстанавливаем после)
-  const origD = onboardD.map((st) => ({ id: st.id, done: st.done }));
-  await Promise.all(onboardD.map((st) => fetch(`${BASE}/api/collections/onboarding/${st.id}`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...st, done: true }) })));
+  const initialOnboardD = onboardD.map((st) => ({ id: st.id, done: st.done }));
+  if (initialOnboardD.length === 0) throw new Error("R6 onboarding fixture: нет шагов для проверки N=M");
+  if (!initialOnboardD.some((st) => !st.done)) {
+    const first = onboardD[0];
+    const seeded = await fetch(BASE + "/api/collections/onboarding/" + first.id, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...first, done: false }) });
+    if (!seeded.ok) throw new Error("подготовка incomplete onboarding fixture → " + seeded.status);
+  }
+  const baselineOnboardD = await fetch(BASE + "/api/collections/onboarding").then((r) => r.json());
+  const testOrigD = baselineOnboardD.map((st) => ({ id: st.id, done: st.done }));
+  await Promise.all(baselineOnboardD.map((st) => fetch(BASE + "/api/collections/onboarding/" + st.id, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...st, done: true }) })));
   await go("overview");
   check("R6 D: N=M — карточка «Настройка: N из M» скрыта из сайдбара", (await page.locator("[data-testid=nav-setup]").count()) === 0);
-  await Promise.all(origD.map((st) => fetch(`${BASE}/api/collections/onboarding/${st.id}`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...onboardD.find((x) => x.id === st.id), done: st.done }) })));
+  await Promise.all(testOrigD.map((st) => fetch(BASE + "/api/collections/onboarding/" + st.id, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...baselineOnboardD.find((x) => x.id === st.id), done: st.done }) })));
   await go("overview");
   check("R6 D: восстановленный онбординг возвращает карточку «Настройка»", (await page.locator("[data-testid=nav-setup]").count()) === 1);
+  await Promise.all(initialOnboardD.map((st) => fetch(BASE + "/api/collections/onboarding/" + st.id, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...baselineOnboardD.find((x) => x.id === st.id), done: st.done }) })));
+  await go("overview");
   // 390 (телефон в портрете): «Обзор» и «Диалоги» без горизонтальной прокрутки
   await page.setViewportSize({ width: 390, height: 844 });
   const over390 = [];
