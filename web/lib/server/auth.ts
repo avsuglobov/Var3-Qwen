@@ -499,6 +499,59 @@ export async function guardSystemApi(req: Request): Promise<Response | null> {
 /** Tenant-facing guard: durable Tenant membership and Workspace role are mandatory. */
 export const guardTenantApi = guardApi;
 
+/**
+ * Execute the complete Tenant route handler inside a freshly resolved Workspace context.
+ * guardTenantApi remains the authorization gate; this wrapper re-resolves the durable
+ * context after the guard so the handler does not depend on ALS propagation across await.
+ * Open/demo mode without an authenticated Tenant session is intentionally denied.
+ */
+export async function withTenantWorkspace<T>(
+  req: Request,
+  required: "admin" | "manager" | undefined,
+  handler: (context: TenantRequestContext) => T | Promise<T>
+): Promise<Response | T> {
+  const denied = await guardTenantApi(req, required);
+  if (denied) return denied;
+
+  const auth = apiContextOf(req);
+  if (!auth?.workspaceId) {
+    return Response.json(
+      { code: "tenant_context_required", message: "Требуется активный Tenant и выбранный Workspace" },
+      { status: 403 }
+    );
+  }
+
+  let tenant: TenantRequestContext | null;
+  let runWithWorkspace: typeof import("@/lib/server/workspaces/context").runWithWorkspace;
+  try {
+    const { resolveRuntimeTenantRequestContext } = await import("@/lib/server/tenant-context-store");
+    tenant = await resolveRuntimeTenantRequestContext(auth.userId, auth.workspaceId);
+    if (!tenant) {
+      return Response.json(
+        { code: "tenant_context_required", message: "Workspace не связан с активным Tenant" },
+        { status: 403 }
+      );
+    }
+    ({ runWithWorkspace } = await import("@/lib/server/workspaces/context"));
+  } catch {
+    return Response.json(
+      { code: "tenant_authorization_unavailable", message: "Проверка Tenant-контекста временно недоступна" },
+      { status: 503 }
+    );
+  }
+
+  return runWithWorkspace(
+    tenant.workspaceId,
+    () => handler(tenant),
+    {
+      userId: tenant.userId,
+      role: tenant.workspaceRole,
+      tenantId: tenant.tenantId,
+      tenantRole: tenant.tenantRole
+    }
+  );
+}
+
 /** Platform control-plane guard retained for existing system routes. */
 export const guardPlatformOperatorApi = guardSystemApi;
 

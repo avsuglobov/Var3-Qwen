@@ -1,0 +1,424 @@
+/**
+ * CORE — real-HTTP two-Tenant acceptance (AUDIT-008 / AUDIT-009 adversarial closure).
+ *
+ * Отличие от tests/postgres-tenancy.test.ts: этот набор поднимает ПРОДАКШН-СБОРКУ Next.js
+ * (`next start`) и проверяет межтенантную изоляцию через настоящие HTTP-запросы (TCP,
+ * cookie-сессии, X-API-Key, публичные вебхуки) на живом PostgreSQL 16 и 17 — то есть
+ * ровно тот runtime-путь, о котором идёт речь в корневом задании (§5: «Tenant acceptance
+ * должна проверяться через реальные HTTP runtime paths и PostgreSQL 16 и 17»).
+ *
+ * Матрица (синтетические Tenant A/B, никаких реальных данных):
+ *  1. вход A и B по логину/паролю, переключение в свой Workspace сессией;
+ *  2. cross-tenant CRUD: B не читает/не меняет/не удаляет лида A (404), списки разделены,
+ *     данные A не повреждены;
+ *  3. подмена Tenant через body / query / header / switch — остаётся своя область данных;
+ *  4. v1 API-ключи (AUDIT-009): ключ A видит только A, ключ B — только B; ключ без
+ *     привязки Workspace и ключ с workspaceId=default — отказ 403; чужая привязка — 403;
+ *  5. вебхуки: список/hooks-контент изолирован, публичный приём — 401/404;
+ *  6. параллельные запросы A/B вперемешку — нет утечки async-контекста между запросами;
+ *  7. отзыв членства Tenant по SQL — следующая сессия B получает 403 (stale membership);
+ *  8. перезапуск процесса next start — данные и сессии Tenant переживают рестарт;
+ *  9. SQL-проверка физического размещения: workspace_kv / search_docs строго по
+ *     workspace_id A и B, в default-пуле сентиinel-записей нет.
+ *
+ * Запуск (GitHub Actions hosted runner, см. .github/workflows/core-hosted-e2e.yml):
+ *   TEST_DATABASE_URL=postgresql://... npm run e2e:tenant-http
+ * Отчёт: web/artifacts/tenant-http-pg.json (загружается как артефакт воркфлоу).
+ */
+
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import os from "node:os";
+import path from "node:path";
+import { createHash, randomBytes, randomUUID, scryptSync } from "node:crypto";
+
+const DB_URL = process.env.TEST_DATABASE_URL || process.env.DATABASE_URL || "";
+if (!DB_URL) {
+  console.error("tenant-http: требуется TEST_DATABASE_URL/DATABASE_URL (PostgreSQL 16 или 17)");
+  process.exit(2);
+}
+
+/* --------------------------------------------------------------- подготовка окружения сервера */
+
+const PORT = process.env.PORT || "3141";
+process.env.PORT = PORT;
+
+const dataDir = mkdtempSync(path.join(os.tmpdir(), "aiws-tenant-http-"));
+process.env.AIWS_DATA_DIR = dataDir;
+process.env.AIWS_DB_DRIVER = "postgres";
+process.env.DATABASE_URL = DB_URL;
+process.env.AIWS_MASTER_KEY = process.env.AIWS_MASTER_KEY ||
+  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"; // тестовый ключ, не секрет
+process.env.NEXT_TELEMETRY_DISABLED = "1";
+
+/* Эфемерный TAC keyring (fail-closed запуск без него невозможен): создаём одноразовый,
+   если окружение его уже не предоставило (как это делает ci.yml для security-e2e). */
+let keyringPath = process.env.AIWS_TAC_KEYRING_PATH || "";
+let keyringDir = "";
+if (!keyringPath) {
+  keyringDir = mkdtempSync(path.join(os.tmpdir(), "aiws-tenant-http-tac-"));
+  keyringPath = path.join(keyringDir, "tac.keyring.json");
+  const payload = [{
+    key_id: `tac-${new Date().toISOString().slice(0, 7).replace("-", "")}-test-1`,
+    secret: randomBytes(32).toString("hex"),
+    max_ttl_seconds: 120
+  }];
+  writeFileSync(keyringPath, JSON.stringify(payload));
+  chmodSync(keyringPath, 0o600);
+  process.env.AIWS_TAC_KEYRING_PATH = keyringPath;
+  process.env.AIWS_TAC_ENV = "test";
+}
+
+const { startServer, stopServer, waitReady } = await import("./lib/harness.mjs");
+
+/* --------------------------------------------------------------- синтетические Tenant A/B */
+
+const suffix = `${Date.now().toString(36)}${randomBytes(2).toString("hex")}`;
+const wsA = `http-a-${suffix}`;
+const wsB = `http-b-${suffix}`;
+const tenantA = randomUUID();
+const tenantB = randomUUID();
+const idA = randomUUID();
+const idB = randomUUID();
+const loginA = `http-a-${suffix}`;
+const loginB = `http-b-${suffix}`;
+const password = "Password12345";
+const leadA = `LD-HTA-${suffix}`;
+const leadB = `LD-HTB-${suffix}`;
+const leadB2 = `LD-HTB2-${suffix}`;
+const sentinelNameA = `Сентиinel Tenant A ${suffix}`;
+
+const saltOf = () => randomBytes(16).toString("hex");
+const hashSecret = (secret, salt) => scryptSync(secret, salt, 32).toString("hex");
+const hashApiKey = (key) => createHash("sha256").update(key).digest("hex");
+
+const mkUser = (id, login) => {
+  const passSalt = saltOf();
+  return { id, login, passHash: hashSecret(password, passSalt), passSalt, role: "admin", createdAt: Date.now() };
+};
+const mkKey = (id, userId, workspaceId) => {
+  const secret = `aiws_${randomBytes(16).toString("hex")}`;
+  return { entry: { id, name: `http-tenant-http ${id}`, userId, keyHash: hashApiKey(secret), prefix: secret.slice(0, 9), createdAt: Date.now(), enabled: true, ...(workspaceId ? { workspaceId } : {}) }, secret };
+};
+
+const userA = mkUser(idA, loginA);
+const userB = mkUser(idB, loginB);
+const keyA = mkKey("http-key-a", idA, wsA);
+const keyB = mkKey("http-key-b", idB, wsB);
+const keyDefault = mkKey("http-key-default", idA, "default");
+const keyNoWs = mkKey("http-key-nows", idA, null);
+const keyRebound = mkKey("http-key-rebound", idA, wsB);
+
+const { Client } = createRequire(import.meta.url)("pg");
+
+async function sql(text, values) {
+  const client = new Client({ connectionString: DB_URL });
+  await client.connect();
+  try {
+    return await client.query(text, values);
+  } finally {
+    await client.end();
+  }
+}
+
+const report = { kind: "core-tenant-http-acceptance", startedAt: new Date().toISOString(), db: DB_URL.replace(/:[^:@/]*@/, ":***@"), wsA, wsB, tenantA, tenantB, checks: [] };
+let failures = 0;
+const check = (name, ok, detail) => {
+  report.checks.push({ name, ok: !!ok, ...(detail ? { detail: String(detail).slice(0, 300) } : {}) });
+  if (!ok) failures += 1;
+  console.log(`${ok ? "  ok   " : "  FAIL "}${name}${!ok && detail ? " — " + detail : ""}`);
+};
+
+const base = `http://127.0.0.1:${PORT}`;
+const json = (method, url, body, headers = {}) => {
+  const init = { method, headers: { ...(body !== undefined ? { "content-type": "application/json" } : {}), ...headers } };
+  if (body !== undefined) init.body = JSON.stringify(body);
+  return fetch(base + url, init);
+};
+const cookieOf = (res) => {
+  const raw = res.headers.get("set-cookie") || "";
+  const m = /aiws_session=([^;]+)/.exec(raw);
+  return m ? `aiws_session=${m[1]}` : null;
+};
+
+/* --------------------------------------------------------------- фаза 0: схема и фикстуры БД */
+
+let server = null;
+try {
+  /* Фаза −1 (разогрев схемы на чистой БД): все таблицы — базовые и saas_* — создаёт приложение
+     идемпотентной миграцией migratePostgres при первом старте postgres-драйвера (store.whenReady,
+     см. web/lib/server/storage/pg-migrations.ts). Раньше TRUNCATE ниже выполнялся до старта сервера
+     и падал на чистой БД hosted-раннера («relation ... does not exist»): сервис-контейнер job'а
+     стартует с пустой базой aiws. Поэтому: один раз поднимаем сервер, дожидаемся появления таблиц
+     в каталоге PG (заодно дёргаем data-эндпоинт, чтобы ленивая инициализация store точно
+     стартовала), останавливаем процесс — и только затем готовим фикстуры. На уже
+     схематизированной БД разогрев безвреден: миграция идемпотентна. */
+  server = await startServer();
+  await waitReady("/api/health");
+  let warmedUp = false;
+  for (let i = 0; i < 90 && !warmedUp; i += 1) {
+    try {
+      await fetch(`${base}/api/collections/leads`).then((r) => r.arrayBuffer()).catch(() => { /* тело ответа не важно */ });
+    } catch { /* пробуждение конвейера запросов — статус не важен */ }
+    const cat = await sql("SELECT to_regclass('public.saas_tenant_memberships') AS memberships, to_regclass('public.workspace_kv') AS kv, to_regclass('public.search_docs') AS search");
+    warmedUp = !!(cat.rows[0] && cat.rows[0].memberships && cat.rows[0].kv && cat.rows[0].search);
+    if (!warmedUp) await new Promise((r) => setTimeout(r, 1000));
+  }
+  stopServer(server);
+  server = null;
+  await new Promise((r) => setTimeout(r, 1500));
+  check("разогрев: схема PostgreSQL создана миграциями приложения (saas_ и базовые таблицы на месте)", warmedUp);
+
+  await sql("TRUNCATE saas_tenant_memberships, saas_tenant_workspaces, saas_tenants, search_docs, workspace_kv, blobs, messages, leads, events, conversations, workspace_members, workspaces CASCADE");
+  await sql("INSERT INTO workspaces (id, name, slug) VALUES ($1, 'HTTP Tenant A', $1), ($2, 'HTTP Tenant B', $2)", [wsA, wsB]);
+  await sql("INSERT INTO workspace_members (workspace_id, user_id, role) VALUES ($1, $2, 'admin'), ($3, $4, 'admin')", [wsA, idA, wsB, idB]);
+  await sql("INSERT INTO saas_tenants (id, name, status) VALUES ($1, 'HTTP acceptance Tenant A', 'active'), ($2, 'HTTP acceptance Tenant B', 'active')", [tenantA, tenantB]);
+  await sql("INSERT INTO saas_tenant_workspaces (workspace_id, tenant_id, mapping_state, approved_at, approved_by) VALUES ($1, $2, 'approved', now(), 'http-tenant-acceptance'), ($3, $4, 'approved', now(), 'http-tenant-acceptance')", [wsA, tenantA, wsB, tenantB]);
+  await sql("INSERT INTO saas_tenant_memberships (tenant_id, user_id, role, status) VALUES ($1, $2, 'tenant_admin', 'active'), ($3, $4, 'tenant_admin', 'active')", [tenantA, idA, tenantB, idB]);
+
+  /* CredentialsFile имеет envelope version/credentials; auth — отдельный вложенный блок.
+     Все синтетические пользователи и API-ключи должны находиться внутри auth, иначе
+     credentialsFileSchema отклонит файл, readAuthBlock() вернёт null и HTTP-тест продолжит
+     работу без сессий (ложные каскадные отказы и запись в default-пул). */
+  const credentialsFixture = {
+    version: 1,
+    credentials: {},
+    auth: {
+      users: [userA, userB],
+      sessions: [],
+      fails: [],
+      apiKeys: [keyA.entry, keyB.entry, keyDefault.entry, keyNoWs.entry, keyRebound.entry],
+      audit: []
+    }
+  };
+  writeFileSync(path.join(dataDir, "secrets.json"), JSON.stringify(credentialsFixture), { mode: 0o600 });
+
+  server = await startServer();
+  await waitReady("/api/health");
+
+  /* ------------------------------------------------------------- фаза 1: вход и привязка Workspace */
+
+  const loginAres = await json("POST", "/api/auth/login", { login: loginA, password });
+  const cookieA = cookieOf(loginAres);
+  const loginABody = await loginAres.clone().json();
+  check("вход Tenant A по логину/паролю даёт сессию (200 + aiws_session)", loginAres.status === 200 && !!cookieA && loginABody.ok === true,
+    `status=${loginAres.status}, body.ok=${loginABody.ok === true}, sessionCookie=${!!cookieA}`);
+
+  const loginBres = await json("POST", "/api/auth/login", { login: loginB, password });
+  const cookieB = cookieOf(loginBres);
+  const loginBBody = await loginBres.clone().json();
+  check("вход Tenant B по логину/паролю даёт сессию (200 + aiws_session)", loginBres.status === 200 && !!cookieB && loginBBody.ok === true,
+    `status=${loginBres.status}, body.ok=${loginBBody.ok === true}, sessionCookie=${!!cookieB}`);
+
+  const unauth = await json("GET", "/api/collections/leads");
+  check("без сессии доступ к данным — 401", unauth.status === 401, `status=${unauth.status}`);
+
+  const noWs = await json("GET", "/api/collections/leads", undefined, { cookie: cookieA });
+  check("сессия без активного Workspace — 403 (fail-closed, а не default-пул)", noWs.status === 403, `status=${noWs.status}`);
+
+  const switchA = await json("POST", "/api/workspaces/switch", { workspaceId: wsA }, { cookie: cookieA });
+  const switchB = await json("POST", "/api/workspaces/switch", { workspaceId: wsB }, { cookie: cookieB });
+  const switchABody = await switchA.clone().json();
+  const switchBBody = await switchB.clone().json();
+  check("переключение A → свой Workspace (200, activeWorkspaceId=A)",
+    switchA.status === 200 && switchABody.ok === true && switchABody.activeWorkspaceId === wsA,
+    `status=${switchA.status}, body.ok=${switchABody.ok === true}, activeWorkspaceId=${switchABody.activeWorkspaceId}`);
+  check("переключение B → свой Workspace (200, activeWorkspaceId=B)",
+    switchB.status === 200 && switchBBody.ok === true && switchBBody.activeWorkspaceId === wsB,
+    `status=${switchB.status}, body.ok=${switchBBody.ok === true}, activeWorkspaceId=${switchBBody.activeWorkspaceId}`);
+
+  /* Дождаться готовности хранилища: миграции PostgreSQL идут асинхронно при старте, и до готовности данные отвечают 503. */
+  const awaitStoreReady = async () => {
+    for (let i = 0; i < 30; i += 1) {
+      const probe = await json("GET", "/api/collections/leads", undefined, { cookie: cookieA });
+      if (probe.status !== 503) return true;
+      await new Promise((r) => setTimeout(r, 1000));
+    }
+    return false;
+  };
+  check("хранилище PostgreSQL инициализировано (503 закончились)", await awaitStoreReady());
+
+  /* ------------------------------------------------------------- фаза 2: cross-tenant CRUD (AUDIT-008) */
+
+  const createA = await json("POST", "/api/collections/leads", { id: leadA, name: sentinelNameA, channel: "site", stageId: "new", funnelId: "fn-sales", agentId: "ag-sales", value: null, events: [] }, { cookie: cookieA });
+  check("A создаёт лида-сентиinel в своём Workspace (201)", createA.status === 201, `status=${createA.status}`);
+  const createB = await json("POST", "/api/collections/leads", { id: leadB, name: `Сентиinel Tenant B ${suffix}`, channel: "site", stageId: "new", funnelId: "fn-sales", agentId: "ag-sales", value: null, events: [] }, { cookie: cookieB });
+  check("B создаёт лида-сентиinel в своём Workspace (201)", createB.status === 201, `status=${createB.status}`);
+
+  const listA = await json("GET", "/api/collections/leads", undefined, { cookie: cookieA });
+  const listAitems = (await listA.json()) || [];
+  check("список A содержит только лида A (сентиinel B невидим)", Array.isArray(listAitems) && listAitems.some((l) => l.id === leadA) && !listAitems.some((l) => l.id === leadB));
+  const listB = await json("GET", "/api/collections/leads", undefined, { cookie: cookieB });
+  const listBitems = (await listB.json()) || [];
+  check("список B содержит только лида B (сентиinel A невидим)", Array.isArray(listBitems) && listBitems.some((l) => l.id === leadB) && !listBitems.some((l) => l.id === leadA));
+
+  const readCross = await json("GET", `/api/collections/leads/${leadA}`, undefined, { cookie: cookieB });
+  check("B читает лида A по прямому ID — 404", readCross.status === 404, `status=${readCross.status}`);
+  const putCross = await json("PUT", `/api/collections/leads/${leadA}`, { name: "подменённый контент" }, { cookie: cookieB });
+  check("B обновляет лида A — 404", putCross.status === 404, `status=${putCross.status}`);
+  const delCross = await json("DELETE", `/api/collections/leads/${leadA}`, undefined, { cookie: cookieB });
+  check("B удаляет лида A — 404", delCross.status === 404, `status=${delCross.status}`);
+  const readAafter = await json("GET", `/api/collections/leads/${leadA}`, undefined, { cookie: cookieA });
+  const leadAintact = readAafter.status === 200 && (await readAafter.json()).name === sentinelNameA;
+  check("данные A не повреждены попытками B (имя неизменно)", leadAintact, `status=${readAafter.status}`);
+
+  /* Подмена Tenant через body/query/header — контекст берётся из сессии, не из входа. */
+  const forgedBody = await json("POST", "/api/collections/leads", { id: leadB2, name: `Второй B с чужим workspaceId ${suffix}`, channel: "site", stageId: "new", funnelId: "fn-sales", agentId: "ag-sales", value: null, events: [], workspaceId: wsA }, { cookie: cookieB });
+  const listAafterForge = await json("GET", "/api/collections/leads", undefined, { cookie: cookieA });
+  const listAafterForgeItems = (await listAafterForge.json()) || [];
+  check("запись B с полем workspaceId=A в теле остаётся в B (A её не видит)", forgedBody.status === 201 && !listAafterForgeItems.some((l) => l.id === leadB2), `status=${forgedBody.status}`);
+
+  const forgedQuery = await json("GET", `/api/collections/leads?workspaceId=${wsA}`, undefined, { cookie: cookieB });
+  const forgedQueryItems = (await forgedQuery.json()) || [];
+  check("запрос B с ?workspaceId=A в query не раскрывает данные A", !forgedQueryItems.some((l) => l.id === leadA), `status=${forgedQuery.status}`);
+  const forgedHeader = await json("GET", "/api/collections/leads", undefined, { cookie: cookieB, "x-workspace": wsA });
+  const forgedHeaderItems = (await forgedHeader.json()) || [];
+  check("запрос B с заголовком x-workspace=A не раскрывает данные A", !forgedHeaderItems.some((l) => l.id === leadA), `status=${forgedHeader.status}`);
+
+  const switchAttack = await json("POST", "/api/workspaces/switch", { workspaceId: wsB }, { cookie: cookieA });
+  const listAafterSwitch = await json("GET", "/api/collections/leads", undefined, { cookie: cookieA });
+  const listAafterSwitchItems = (await listAafterSwitch.json()) || [];
+  check("A не может переключить сессию на Workspace B (403, данные A остаются)", switchAttack.status === 403 && !listAafterSwitchItems.some((l) => l.id === leadB), `status=${switchAttack.status}`);
+
+  const discovery = await json("GET", "/api/workspaces", undefined, { cookie: cookieA });
+  const discoveryBody = (await discovery.json()) || {};
+  check("обнаружение Workspace показывает A только свой Workspace", discovery.status === 200 && Array.isArray(discoveryBody.workspaces) && discoveryBody.workspaces.every((w) => w.id === wsA) && discoveryBody.workspaces.length > 0);
+
+  /* ------------------------------------------------------------- фаза 3: v1 API-ключи (AUDIT-009) */
+
+  const v1A = await json("GET", "/api/v1/leads", undefined, { "x-api-key": keyA.secret });
+  const v1Aitems = ((await v1A.json()) || {}).items || [];
+  check("v1-ключ A видит только лида A", v1A.status === 200 && v1Aitems.some((l) => l.id === leadA) && !v1Aitems.some((l) => l.id === leadB), `status=${v1A.status}`);
+
+  const v1B = await json("GET", "/api/v1/leads", undefined, { "x-api-key": keyB.secret });
+  const v1Bitems = ((await v1B.json()) || {}).items || [];
+  check("v1-ключ B видит только лида B", v1B.status === 200 && v1Bitems.some((l) => l.id === leadB) && !v1Bitems.some((l) => l.id === leadA), `status=${v1B.status}`);
+
+  const v1Default = await json("GET", "/api/v1/leads", undefined, { "x-api-key": keyDefault.secret });
+  check("v1-ключ с workspaceId=default — 403 (общий default-пул запрещён)", v1Default.status === 403, `status=${v1Default.status}`);
+  const v1NoWs = await json("GET", "/api/v1/leads", undefined, { "x-api-key": keyNoWs.secret });
+  check("v1-ключ без привязки к Workspace — 403", v1NoWs.status === 403, `status=${v1NoWs.status}`);
+  const v1Rebound = await json("GET", "/api/v1/leads", undefined, { "x-api-key": keyRebound.secret });
+  check("v1-ключ A с привязкой к Workspace B (чужой Tenant) — 403", v1Rebound.status === 403, `status=${v1Rebound.status}`);
+  const v1NoKey = await json("GET", "/api/v1/leads");
+  check("v1 без ключа — 401", v1NoKey.status === 401, `status=${v1NoKey.status}`);
+
+  const v1Post = await json("POST", "/api/v1/leads", { name: `лид через v1 ${suffix}` }, { "x-api-key": keyA.secret });
+  const v1Created = ((await v1Post.json()) || {}).id || "";
+  check("v1-ключ A создаёт лида (201) в Workspace A", v1Post.status === 201 && /^LD-\d+$/.test(v1Created), `status=${v1Post.status}`);
+  const v1Bafter = await json("GET", "/api/v1/leads", undefined, { "x-api-key": keyB.secret });
+  const v1BafterItems = ((await v1Bafter.json()) || {}).items || [];
+  check("лид, созданный v1-ключом A, не виден v1-ключу B", !v1BafterItems.some((l) => l.id === v1Created));
+
+  /* ------------------------------------------------------------- фаза 4: вебхуки */
+
+  const hookCreate = await json("POST", "/api/hooks", { name: `HTTP webhook A ${suffix}` }, { cookie: cookieA });
+  const hook = (await hookCreate.json()) || {};
+  check("A создаёт вебхук (201, id+secret)", hookCreate.status === 201 && /^hook-[0-9a-f]{8}$/.test(hook.id || "") && /^whk_[0-9a-f]{32}$/.test(hook.secret || ""), `status=${hookCreate.status}`);
+
+  const hooksListA = await json("GET", "/api/hooks", undefined, { cookie: cookieA });
+  const hooksA = ((await hooksListA.json()) || {}).hooks || [];
+  const hooksListB = await json("GET", "/api/hooks", undefined, { cookie: cookieB });
+  const hooksB = ((await hooksListB.json()) || {}).hooks || [];
+  check("вебхук A виден только A (список B пуст от чужих вебхуков)", hooksA.some((h) => h.id === hook.id) && !hooksB.some((h) => h.id === hook.id));
+
+  const hookWrongSecret = await json("POST", `/api/hook/${hook.id}`, { hello: "world" }, { "x-webhook-secret": "whk_ffffffffffffffffffffffffffffffff" });
+  check("публичный приём вебхука с неверным секретом — 401", hookWrongSecret.status === 401, `status=${hookWrongSecret.status}`);
+  const hookNoSecret = await json("POST", `/api/hook/${hook.id}`, { hello: "world" });
+  check("публичный приём вебхука без секретa — 401", hookNoSecret.status === 401, `status=${hookNoSecret.status}`);
+  const hookUnknown = await json("POST", "/api/hook/hook-00000000", { hello: "world" });
+  check("публичный приём для неизвестного id — 404", hookUnknown.status === 404, `status=${hookUnknown.status}`);
+
+  /* ------------------------------------------------------------- фаза 5: отзыв членства (stale session) */
+
+  await sql("UPDATE saas_tenant_memberships SET status='revoked', revoked_at=now() WHERE tenant_id=$1 AND user_id=$2", [tenantB, idB]);
+  const revokedB = await json("GET", "/api/collections/leads", undefined, { cookie: cookieB });
+  check("после отзыва членства B по SQL следующая сессия B получает 403", revokedB.status === 403, `status=${revokedB.status}`);
+  const revokedV1B = await json("GET", "/api/v1/leads", undefined, { "x-api-key": keyB.secret });
+  check("v1-ключ B после отзыва членства — 403", revokedV1B.status === 403, `status=${revokedV1B.status}`);
+  const stillA = await json("GET", "/api/collections/leads", undefined, { cookie: cookieA });
+  check("сессия A не затронута отзывом в Tenant B", stillA.status === 200, `status=${stillA.status}`);
+  /* Восстановить членство B: дальнейшие фазы (параллельность, рестарт) используют обе сессии. */
+  await sql("UPDATE saas_tenant_memberships SET status='active', revoked_at=NULL WHERE tenant_id=$1 AND user_id=$2", [tenantB, idB]);
+  const restoredB = await json("GET", "/api/collections/leads", undefined, { cookie: cookieB });
+  check("членство B восстановлено по SQL — сессия B снова 200", restoredB.status === 200, `status=${restoredB.status}`);
+
+  /* ------------------------------------------------------------- фаза 6: параллельные A/B без утечки контекста */
+
+  const parallel = [];
+  for (let i = 0; i < 6; i += 1) {
+    parallel.push(json("GET", "/api/collections/leads", undefined, { cookie: cookieA }).then(async (res) => ({ who: "A", res, items: (await res.json()) || [] })));
+    parallel.push(json("GET", "/api/collections/leads", undefined, { cookie: cookieB }).then(async (res) => ({ who: "B", res, items: (await res.json()) || [] })));
+  }
+  const settled = await Promise.all(parallel);
+  check("параллельные запросы A/B (12 шт): каждый ответ только свои данные, без утечки async-контекста",
+    settled.every((r) => (r.who === "A" ? r.items.some((l) => l.id === leadA) && !r.items.some((l) => l.id === leadB) : r.items.some((l) => l.id === leadB) && !r.items.some((l) => l.id === leadA))),
+    settled.map((r) => `${r.who}:${r.res.status}`).join(","));
+
+  /* ------------------------------------------------------------- фаза 7: перезапуск процесса (persistence) */
+
+  stopServer(server);
+  await new Promise((r) => setTimeout(r, 1500));
+  server = await startServer();
+  await waitReady("/api/health");
+  check("хранилище PostgreSQL готово после перезапуска", await awaitStoreReady());
+
+  const listA2 = await json("GET", "/api/collections/leads", undefined, { cookie: cookieA });
+  const listA2items = (await listA2.json()) || [];
+  check("после перезапуска next start сессия A и её данные живы (сентиinel на месте)", listA2.status === 200 && listA2items.some((l) => l.id === leadA) && !listA2items.some((l) => l.id === leadB), `status=${listA2.status}`);
+  const crossAfterRestart = await json("GET", `/api/collections/leads/${leadA}`, undefined, { cookie: cookieB });
+  check("после перезапуска cross-tenant read B → лида A всё ещё 404", crossAfterRestart.status === 404, `status=${crossAfterRestart.status}`);
+
+  /* ------------------------------------------------------------- фаза 8: физическое размещение (SQL) */
+
+  const kv = await sql("SELECT workspace_id, key, value::text AS value FROM workspace_kv ORDER BY workspace_id, key");
+  const kvA = kv.rows.filter((r) => r.workspace_id === wsA);
+  const kvB = kv.rows.filter((r) => r.workspace_id === wsB);
+  const kvDefaultLeads = kv.rows.filter((r) => r.workspace_id === "default" && (r.value.includes(leadA) || r.value.includes(leadB) || r.value.includes(leadB2)));
+  const snapshotA = kvA.find((r) => r.key === `aiws-db-v2@@ws:${wsA}`);
+  const snapshotB = kvB.find((r) => r.key === `aiws-db-v2@@ws:${wsB}`);
+  check("workspace_kv: снимок Workspace A существует и содержит только лида A",
+    !!snapshotA && snapshotA.value.includes(leadA) && !snapshotA.value.includes(leadB) && !snapshotA.value.includes(leadB2));
+  check("workspace_kv: снимок Workspace B существует и содержит лида B (и B2), но не A",
+    !!snapshotB && snapshotB.value.includes(leadB) && snapshotB.value.includes(leadB2) && !snapshotB.value.includes(leadA));
+  check("workspace_kv: sentinel-лиды A/B не попадают в общий default-пул (главный сценарий AUDIT-008)",
+    kvDefaultLeads.length === 0,
+    `defaultRowsWithSentinel=${kvDefaultLeads.length}`);
+
+  /* Поисковый индекс строится дебаунсом после записей — дождаться строк перед проверкой. */
+  let docs = { rows: [] };
+  for (let i = 0; i < 20 && docs.rows.length === 0; i += 1) {
+    docs = await sql("SELECT DISTINCT workspace_id FROM search_docs");
+    if (docs.rows.length === 0) await new Promise((r) => setTimeout(r, 500));
+  }
+  check("search_docs: индекс существует и строго разделён по workspace_id A/B", docs.rows.length > 0 && docs.rows.every((r) => r.workspace_id === wsA || r.workspace_id === wsB), docs.rows.map((r) => r.workspace_id).join(","));
+
+  const version = await sql("SHOW server_version_num");
+  const major = Math.floor(Number(version.rows[0].server_version_num) / 10000);
+  report.postgres = major;
+  report.finishedAt = new Date().toISOString();
+  report.passed = report.checks.length - failures;
+  report.failed = failures;
+} catch (error) {
+  console.error("tenant-http: неожиданная ошибка:", error);
+  report.fatal = String(error && error.message ? error.message : error);
+  failures += 1;
+} finally {
+  if (server) stopServer(server);
+}
+
+try {
+  const artifactsDir = path.join(process.cwd(), "artifacts");
+  mkdirSync(artifactsDir, { recursive: true });
+  const outFile = path.join(artifactsDir, `tenant-http-pg${report.postgres ?? "x"}.json`);
+  writeFileSync(outFile, JSON.stringify(report, null, 2));
+  console.log(`\ntenant-http: отчёт записан ${outFile} (${report.passed ?? 0}/${report.checks.length} ok, ${failures} FAIL)`);
+} catch (error) {
+  console.error("tenant-http: не удалось записать отчёт:", error);
+}
+
+rmSync(dataDir, { recursive: true, force: true });
+if (keyringDir) { try { rmSync(keyringDir, { recursive: true, force: true }); } catch { /* уже удалён */ } }
+
+console.log(`\nREAL HTTP TWO-TENANT ACCEPTANCE: ${failures === 0 ? "PASS" : "FAIL"} (${report.checks.length} проверок, ${failures} провалов)`);
+process.exit(failures === 0 ? 0 : 1);

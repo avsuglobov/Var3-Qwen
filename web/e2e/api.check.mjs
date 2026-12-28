@@ -88,24 +88,18 @@ async function main() {
     check("corrupt: файл вылечен записанным снимком", (await j(await fetch(BASE + "/api/data/export"))).status === 200 && Array.isArray(JSON.parse(await (await fetch(BASE + "/api/data/export")).text()).LEADS));
     await apiReset();
 
-    // ---------- этап 34: входящие вебхуки — контракт /api/hooks и публичный /api/hook/<id>
+    // ---------- Tenant Isolation: legacy open/default mode must not create Tenant webhooks
     try { rmSync(".data/secrets.json"); } catch { /* файла нет */ }
     check("секреты очищены: outbound не настроен", (await j(await fetch(BASE + "/api/outbound"))).body.configured === false);
-    const hookCreated = await j(await post("/api/hooks", { name: "Заявки API" }));
-    const hook = hookCreated.body;
-    check("POST /api/hooks: 201, id hook-…, секрет whk_… (только в ответе создания)", hookCreated.status === 201 && /^hook-[0-9a-f]+$/.test(hook.id) && /^whk_[0-9a-f]{32}$/.test(hook.secret));
-    check("GET /api/hooks: маска вместо секрета", !hook.secret.includes((await j(await fetch(BASE + "/api/hooks"))).body.hooks[0].secret) && (await j(await fetch(BASE + "/api/hooks"))).body.hooks[0].secretMasked === "••••" + hook.secret.slice(-4));
-    check("POST пустого имени: 400", (await j(await post("/api/hooks", { name: "" }))).status === 400);
-    const recv = (body, secret) => fetch(`${BASE}/api/hook/${hook.id}`, { method: "POST", headers: { "content-type": "application/json", ...(secret ? { "x-webhook-secret": secret } : {}) }, body });
-    check("приём: без секрета 401, с неверным 401, с верным 200", (await recv("{}", null)).status === 401 && (await recv("{}", "whk_bad")).status === 401 && (await recv('{"name":"Лид из вебхука","from":"Лендинг"}', hook.secret)).status === 200);
-    check("приём: не-JSON 400, неизвестный id 404", (await recv("не-json", hook.secret)).status === 400 && (await fetch(`${BASE}/api/hook/hook-нет`, { method: "POST", body: "{}" })).status === 404);
-    {
-      const notes = (await j(await fetch(BASE + "/api/collections/notifications"))).body;
-      const received = notes.filter((n) => n.type === "hook.received");
-      check("событие hook.received в колокольчике с именем вебхука", received.length === 1 && received[0].text.includes("Заявки API"));
-    }
-    check("PATCH: включить/выключить; выключенный принимает 409", (await j(await fetch(`${BASE}/api/hooks/${hook.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ enabled: false }) }))).status === 200 && (await recv("{}", hook.secret)).status === 409);
-    check("DELETE: 200 и далее 404", (await j(await del(`/api/hooks/${hook.id}`))).status === 200 && (await j(await fetch(`${BASE}/api/hooks/${hook.id}`))).status === 404);
+    const hookCreateDenied = await j(await post("/api/hooks", { name: "Заявки API" }));
+    check("POST /api/hooks без активного Tenant: fail-closed 403", hookCreateDenied.status === 403 && hookCreateDenied.body.code === "tenant_context_required");
+    const hookListDenied = await j(await fetch(BASE + "/api/hooks"));
+    check("GET /api/hooks без активного Tenant: fail-closed 403", hookListDenied.status === 403 && hookListDenied.body.code === "tenant_context_required");
+    const hookPatchDenied = await j(await fetch(BASE + "/api/hooks/hook-e2e-denied", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ enabled: false }) }));
+    check("PATCH /api/hooks без активного Tenant: fail-closed 403", hookPatchDenied.status === 403 && hookPatchDenied.body.code === "tenant_context_required");
+    const hookDeleteDenied = await j(await del("/api/hooks/hook-e2e-denied"));
+    check("DELETE /api/hooks без активного Tenant: fail-closed 403", hookDeleteDenied.status === 403 && hookDeleteDenied.body.code === "tenant_context_required");
+    check("публичный hook без зарегистрированного Tenant mapping: 404", (await fetch(BASE + "/api/hook/hook-e2e-denied", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" })).status === 404);
 
     // ---------- этап 34: выгрузка лидов наружу — контракт /api/outbound + локальный приёмник
     check("GET /api/outbound до настройки: configured=false", (await j(await fetch(BASE + "/api/outbound"))).body.configured === false);

@@ -272,8 +272,8 @@ function createPostgresDriver(url: string): StorageDriver & PostgresDriverExtra 
 
   /* ---------------------------------------------------------- blobs и сборка мусора */
 
-  const putBlob = (id: string, bytes: Buffer): void => {
-    const ws = wsOf();
+  const putBlob = (id: string, bytes: Buffer, workspaceId?: string): void => {
+    const ws = workspaceId ?? wsOf();
     let inner = blobs.get(ws);
     if (!inner) {
       inner = new Map();
@@ -292,8 +292,8 @@ function createPostgresDriver(url: string): StorageDriver & PostgresDriverExtra 
     });
   };
 
-  const getBlob = (id: string): Buffer | null => {
-    const ws = currentWorkspaceId() ?? DEFAULT_WORKSPACE_ID;
+  const getBlob = (id: string, workspaceId?: string): Buffer | null => {
+    const ws = workspaceId ?? currentWorkspaceId() ?? DEFAULT_WORKSPACE_ID;
     return blobs.get(ws)?.get(id) ?? null;
   };
 
@@ -316,11 +316,22 @@ function createPostgresDriver(url: string): StorageDriver & PostgresDriverExtra 
   /* ---------------------------------------------------------- поисковый бэкенд */
 
   const wsOf = (): string => currentWorkspaceId() ?? DEFAULT_WORKSPACE_ID;
+  /** Workspace suffix is part of the Store namespace and remains authoritative even if
+   *  this driver executes in a different async bundle/context. Keep the suffix in the key
+   *  for compatibility, but persist the row under the matching workspace_id column. */
+  const workspaceFromStorageKey = (key: string): string => {
+    const match = /@@ws:([A-Za-z0-9-]{1,64})$/.exec(key);
+    return match?.[1] ?? wsOf();
+  };
 
-  const createPgSearchBackend = (): SearchBackend => ({
+  const createPgSearchBackend = (workspaceId?: string): SearchBackend => {
+    // Capture the Workspace at backend creation. Debounced/background search work must not
+    // infer tenant identity from a possibly different AsyncLocalStorage module instance.
+    const scopedWorkspaceId = workspaceId ?? wsOf();
+    return ({
     kind: "postgres-tsv",
     replaceAll(next: readonly SearchDoc[]) {
-      const ws = wsOf();
+      const ws = scopedWorkspaceId;
       docs.set(ws, [...next]);
       enqueue({
         label: `search ${ws}`,
@@ -345,7 +356,7 @@ function createPostgresDriver(url: string): StorageDriver & PostgresDriverExtra 
     async query(q, opts) {
       await init();
       await drain();
-      const ws = wsOf();
+      const ws = scopedWorkspaceId;
       const tokens = queryTokens(q);
       if (tokens.length === 0) return [];
       // Префиксный поиск по лексемам: «тарифы» находит «тарифов» (морфология 'russian').
@@ -373,39 +384,42 @@ function createPostgresDriver(url: string): StorageDriver & PostgresDriverExtra 
         }))
         .filter((r) => typeof r.refId === "string");
     }
-  });
+    });
+  };
 
   /* ---------------------------------------------------------- драйвер */
 
   const driver: StorageDriver & PostgresDriverExtra = {
     name: "postgres",
     getItem: (k) => {
-      const raw = mirrorFor(wsOf()).get(k);
-      return raw === null || raw === undefined ? null : hydrateBlobs(raw, getBlob);
+      const workspaceId = workspaceFromStorageKey(k);
+      const raw = mirrorFor(workspaceId).get(k);
+      return raw === null || raw === undefined ? null : hydrateBlobs(raw, (id) => getBlob(id, workspaceId));
     },
     setItem: (k, v) => {
-      const ws = wsOf();
-      const mirror = mirrorFor(ws); // зеркало фиксируется на момент записи (без ALS в очереди)
-      const { snapshot, refs } = extractBlobs(v, putBlob);
+      const ws = workspaceFromStorageKey(k);
+      const mirror = mirrorFor(ws); // namespace key carries explicit Workspace identity
+      const { snapshot, refs } = extractBlobs(v, (id, bytes) => putBlob(id, bytes, ws));
       mirror.set(k, snapshot);
       // Run blob GC only when writing a workspace snapshot; preference keys carry no blob refs.
       if (k === STORAGE_KEY || k.startsWith(`${STORAGE_KEY}@@ws:`)) gcBlobs(ws, refs);
       enqueue({ label: `kv ${ws}/${k}`, run: flushKv(ws, k, mirror) });
     },
     removeItem: (k) => {
-      const ws = wsOf();
+      const ws = workspaceFromStorageKey(k);
       mirrorFor(ws).delete(k);
       enqueue({ label: `kv del ${ws}/${k}`, run: flushKv(ws, k, mirrorFor(ws)) });
     },
     keys: (prefix) => [...mirrorFor(wsOf()).keys()].filter((k) => k.startsWith(prefix)),
     getBlob,
-    writeGarbage(garbage) {
-      const ws = wsOf();
+    writeGarbage(garbage, workspaceId) {
+      const ws = workspaceId ?? wsOf();
+      const key = ws === DEFAULT_WORKSPACE_ID ? STORAGE_KEY : `${STORAGE_KEY}@@ws:${ws}`;
       const mirror = mirrorFor(ws);
-      mirror.set(STORAGE_KEY, garbage);
-      enqueue({ label: `kv garbage ${ws}`, run: flushKv(ws, STORAGE_KEY, mirror) });
+      mirror.set(key, garbage);
+      enqueue({ label: `kv garbage ${ws}`, run: flushKv(ws, key, mirror) });
     },
-    search: () => createPgSearchBackend(),
+    search: (workspaceId) => createPgSearchBackend(workspaceId),
     async flush() {
       await init();
       await drain();

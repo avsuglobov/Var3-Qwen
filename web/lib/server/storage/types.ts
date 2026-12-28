@@ -17,11 +17,12 @@ export interface StorageDriver extends StorageLike {
    * файловый — линейный скан в памяти. Синхронизацию индекса выполняет store (после записи
    * снимка), драйвер только даёт к нему доступ; null — драйвер без поиска.
    */
-  search(): SearchBackend | null;
-  /** Содержимое вложения по идентификатору sha256 (сырые байты, без base64-обёртки) — null, если нет. */
-  getBlob(id: string): Buffer | null;
+  search(workspaceId?: string): SearchBackend | null;
+  /** Содержимое вложения по идентификатору sha256 (сырые байты, без base64-обёртки) — null, если нет.
+   *  workspaceId передаётся явно для фоновых/отложенных операций, не зависящих от ALS. */
+  getBlob(id: string, workspaceId?: string): Buffer | null;
   /** Единая точка диагностики (e2e `/api/debug` corrupt): внутрь пишется битый снимок, движок восстановит демо-данные. */
-  writeGarbage(garbage: string): void;
+  writeGarbage(garbage: string, workspaceId?: string): void;
   /** Список ключей с префиксом (пользовательские настройки, lib/server/prefs.ts: `aiws-pref:*`). */
   keys(prefix: string): string[];
   /**
