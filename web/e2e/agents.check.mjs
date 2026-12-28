@@ -132,7 +132,7 @@ async function main() {
     check("каналы (Волна 1, Шаг 2): 4 подключённых чипа и блок «Маршрутизация входящих» с добавлением правила", (await page.locator("[data-testid=agent-tab] span[title]").count()) === 4 && (await page.locator("[data-testid=routing-add]").count()) === 1 && /Маршрутизация входящих/.test(await text("[data-testid=agent-tab]")));
     await page.locator("[data-testid=routing-add]").click();
     await page.locator("[data-testid=routing-keywords]").fill("тариф, цена");
-    const routingSaveResponsePromise = page.waitForResponse((response) => response.url().endsWith("/api/routing/rules") && response.request().method() === "PUT");
+    const routingSaveResponsePromise = page.waitForResponse((response) => response.url().endsWith("/api/routing/rules") && response.request().method() === "PUT", { timeout: 8000 });
     await page.locator("[data-testid=routing-save]").click();
     const routingSaveResponse = await routingSaveResponsePromise;
     const routingSaveBody = await routingSaveResponse.json().catch(() => null);
