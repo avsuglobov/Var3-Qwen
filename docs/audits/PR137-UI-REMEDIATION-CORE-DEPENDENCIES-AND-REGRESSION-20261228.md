@@ -147,3 +147,12 @@ The 30-second timeout at `web/e2e/system.check.mjs:587` occurs when the test tri
 - Stages 86-100: system timeout classified as cascade; artifact/log safety checked at metadata level only; trace/screenshot and secret-content scan not yet performed.
 - Stages 101-120: no workflow was weakened; exact-SHA status matrix above recorded; full final-SHA matrix is not complete because required UI regression and aggregate gate fail.
 - **Overall: BLOCKED / PARTIAL, not PASS.** No backend/API/DB/Tenant/Workspace/auth/security changes, no database access or fixture execution, no branch creation, no PR retarget, no merge, no deployment, and no production action.
+
+
+### 8.7 DESIGN-owned PIN regression correction committed
+
+- Commit: `2f9a31c4bfac5fe418b5fdeaa3dcba6142faafd7`.
+- File: `web/e2e/system.check.mjs`.
+- Replaced the incorrect expectation that a successful migration PIN session grants access to `/api/integrations/runs` (HTTP 200) with a contract-aligned check: `GET /api/auth/status` must report `mode: "pin"` and `unlocked: true`, while the Tenant API remains denied with HTTP 403 until a Workspace is selected and its Tenant authorization is resolved.
+- This is not a security relaxation: it explicitly verifies the migration session exists and the Tenant data API remains closed before Workspace activation.
+- No backend/API/auth implementation or security guard was modified. Focused and full hosted CI verification for this commit is pending.
