@@ -1,0 +1,126 @@
+name: CORE hosted end-to-end
+on:
+  push:
+    branches: ["core/CORE-GHA-E2E-20261228"]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: core-gha-e2e-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  ast-audit:
+    name: TypeScript Compiler API AST and call graph
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: npm ci
+        working-directory: web
+        run: npm ci
+      - name: Run TypeScript AST audit
+        working-directory: web
+        run: node ../scripts/core-tenant-ast-audit.mjs
+      - name: Upload AST evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: core-ast-${{ github.sha }}
+          path: web/artifacts/core-ast/
+          if-no-files-found: error
+          retention-days: 30
+  tenant-postgres:
+    name: Tenant acceptance PostgreSQL ${{ matrix.pg }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        pg: [16, 17]
+    services:
+      postgres:
+        image: postgres:${{ matrix.pg }}-alpine
+        env:
+          POSTGRES_USER: aiws
+          POSTGRES_PASSWORD: aiws
+          POSTGRES_DB: aiws
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U aiws -d aiws"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgresql://aiws:aiws@127.0.0.1:5432/aiws
+      AIWS_PG_LIVE_REQUIRED: "1"
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: npm ci
+        working-directory: web
+        run: npm ci
+      - name: Verify PostgreSQL major version
+        env:
+          EXPECTED_PG: ${{ matrix.pg }}
+        run: |
+          node -e "const {Client}=require('./web/node_modules/pg'); (async()=>{const c=new Client({connectionString:process.env.DATABASE_URL}); await c.connect(); const r=await c.query('show server_version_num'); const major=Math.floor(Number(r.rows[0].server_version_num)/10000); console.log('PostgreSQL',major); if(major!==Number(process.env.EXPECTED_PG)) process.exit(1); await c.end()})().catch(e=>{console.error(e);process.exit(1)})"
+      - name: Full Vitest suite with live PostgreSQL
+        working-directory: web
+        run: npx vitest run --no-file-parallelism
+      - name: Upload test diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tenant-vitest-pg${{ matrix.pg }}-${{ github.sha }}
+          path: |
+            web/test-results/
+            web/.vitest-reports/
+          if-no-files-found: warn
+          retention-days: 30
+  full-quality:
+    name: Typecheck lint colors production build
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: npm ci
+        working-directory: web
+        run: npm ci
+      - name: Typecheck
+        working-directory: web
+        run: npm run typecheck
+      - name: Lint
+        working-directory: web
+        run: npm run lint
+      - name: Color checks
+        working-directory: web
+        run: npm run check:colors
+      - name: Production build
+        working-directory: web
+        env:
+          AIWS_DB_DRIVER: postgres
+          NODE_ENV: production
+        run: npm run build
