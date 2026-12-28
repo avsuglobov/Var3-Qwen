@@ -25,8 +25,8 @@ No defects were found in the already-merged tenant isolation core that required 
 | File | Change | Purpose |
 |---|---|---|
 | `web/e2e/tenant-http.check.mjs` | +21 real-HTTP checks (65 total) | Stage 34 webhook 200+event+isolation; stage 18 user provisioning 401/403/201/403-revoked; operator/tenant boundary negatives; session lifecycle (second device, sessions list, single-device logout replay 401, logout-all 401) |
-| `.github/workflows/core-hosted-e2e.yml` | push trigger `+ core/CORE-W1-SAAS-FOUNDATION` | Run hosted AST + PG16/17 Vitest + real-HTTP Tenant acceptance + required gate on this task branch (same precedent as the integration-branch enablement in PR #164) |
 | `docs/audits/CORE-W1-SAAS-FOUNDATION-20261228.md` | this document | Code-to-test traceability record for all 120 stages (Definition of Done item 1) |
+| `.github/workflows/core-hosted-e2e.yml` | **PROPOSED, NOT PUSHED** — push trigger `+ core/CORE-W1-SAAS-FOUNDATION` | The available write channel (GitHub App connector) is refused by GitHub for `.github/workflows/**` without the `workflows` permission (403 «refusing to allow a GitHub App to create or update workflow…»). Hosted evidence on this branch is obtained through the workflow's existing `pull_request` trigger (base `main`) instead: opening the PR runs ast-audit, PG16/17 Vitest, real-HTTP tenant acceptance and the required gate on the exact PR head SHA. The owner may apply the one-line trigger addition manually or grant the permission for a follow-up push; the change is additive only (PR #164 precedent). |
 
 ## 3. Stage-by-stage traceability matrix (120 stages)
 
@@ -143,7 +143,7 @@ Legend: **C** = completed, **B** = blocked (external gate), **NR** = not run (wi
 ### Phase 10 — Тестирование и доказательства (stages 91–100)
 91. **C** — this document is the traceability record (code ↔ test per stage above).
 92. **C** — unit coverage verified present for resolution/membership/session/authorization (auth.test.ts 20, tenant-context 8, tenant-route-guard-inventory 9, platform-operator-grants, tenant-authorization-guard, workspace-context/selection, lifecycle suites); local baseline run: 1481 passed / 50 skipped / 4 failed — all four PG-dependent (hooks reception ×2, tac-keys pgcrypto, tenant-authorization-guard durable context) and green in hosted CI on main (quality job runs the full suite on PostgreSQL).
-93. **C/B** — PostgreSQL 16 integration: hosted `core-hosted-e2e.yml` tenant-postgres job (PG16) enabled for this branch; run evidence on the final SHA recorded in §5. Local execution impossible (no PostgreSQL service in this environment) — NOT RUN locally, hosted run is the evidence.
+93. **C/B** — PostgreSQL 16 integration: hosted `core-hosted-e2e.yml` tenant-postgres job (PG16) runs on this branch through the PR event (base `main`); run evidence on the final SHA recorded in §5. Local execution impossible (no PostgreSQL service in this environment) — NOT RUN locally, hosted run is the evidence.
 94. **C/B** — PostgreSQL 17 integration: same matrix job (PG17); the historical PG17 flake (run `52208702628`, `postgres-tenancy.test.ts:409`) was corrected by PR #164 and the integrated main runs green (runs `52246874705`/`52246874732`); this branch re-runs the matrix on its own SHA.
 95. **C** — real-HTTP positive Tenant acceptance: tenant-http phase 1–2 (login, switch, create/read/list) on production build.
 96. **C** — real-HTTP negative cross-tenant acceptance: phases 2–5 (CRUD/list/forge/switch/v1 keys/webhooks/revocation) + new stage 34 event-isolation and stage 18 operator negatives.
@@ -157,7 +157,7 @@ Legend: **C** = completed, **B** = blocked (external gate), **NR** = not run (wi
 102. **C** — lint PASS locally (`eslint --max-warnings 0`); hosted re-run recorded.
 103. **C** — unit/integration suites: local baseline 1481/1535 with 4 PG-dependent failures documented above (pass in hosted CI); no regression introduced by this wave's changes (test-only + workflow-trigger changes).
 104. **C/B** — security suites R4/R4b/R5: run by `ci.yml` on every push to this branch (ci.yml push trigger `**`); final-SHA run IDs recorded in §5.
-105. **C** — AST/call-graph checks: `core-hosted-e2e.yml` ast-audit job enabled for this branch (local execution: 607 files, 0 diagnostics, 362 store callsites, 0 unresolved imports).
+105. **C** — AST/call-graph checks: `core-hosted-e2e.yml` ast-audit job runs on this branch through the PR event (local execution: 607 files, 0 diagnostics, 362 store callsites, 0 unresolved imports).
 106. **C** — production build: hosted full-quality job builds with `AIWS_DB_DRIVER=postgres` on the final SHA (local build skipped — hosted job is the recorded evidence; see §5).
 107. **C** — migration workflows only in disposable CI PostgreSQL: `w01-migrations` and the tenant-postgres job run migrations against disposable service containers; no shared/production migration executed.
 108. **C** — no test disabled, weakened, or rewritten for PASS; the only edits to any test asset are additive assertions in `tenant-http.check.mjs`.
@@ -219,7 +219,7 @@ Until the owner picks one, the DESIGN stage 18 positive-path acceptance remains 
 
 | Check | Environment | Command / workflow | Result on final SHA |
 |---|---|---|---|
-| TypeScript AST + call graph | hosted | `core-hosted-e2e.yml` / ast-audit | recorded in Coordination handoff (run ID) |
+| TypeScript AST + call graph | hosted (PR event, base `main`) | `core-hosted-e2e.yml` / ast-audit | recorded in Coordination handoff (run ID) |
 | W-3.1 live tenant suite + full Vitest | hosted PG16 / PG17 | `core-hosted-e2e.yml` / tenant-postgres | recorded in Coordination handoff |
 | Typecheck/lint/colors/build + REST API e2e | hosted | `core-hosted-e2e.yml` / full-quality | recorded in Coordination handoff |
 | Real-HTTP two-Tenant acceptance (65 checks incl. stage 34/18) | hosted PG16 / PG17, production `next start` | `core-hosted-e2e.yml` / http-tenant-acceptance → `npm run e2e:tenant-http` | recorded in Coordination handoff |
