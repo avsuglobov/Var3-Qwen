@@ -14,6 +14,8 @@ jobs:
     name: TypeScript Compiler API AST and call graph
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      CORE_SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -33,7 +35,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: core-ast-${{ github.sha }}
+          name: core-ast-${{ github.event.pull_request.head.sha || github.sha }}
           path: web/artifacts/core-ast/
           if-no-files-found: error
           retention-days: 30
@@ -145,7 +147,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: tenant-vitest-pg${{ matrix.pg }}-${{ github.sha }}
+          name: tenant-vitest-pg${{ matrix.pg }}-${{ github.event.pull_request.head.sha || github.sha }}
           path: web/artifacts/vitest-pg${{ matrix.pg }}.xml
           if-no-files-found: warn
           retention-days: 30
