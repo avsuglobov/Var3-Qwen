@@ -165,6 +165,7 @@
 ### CI / execution path
 
 - В актуальном `.github/workflows/core-hosted-e2e.yml` присутствует job real-HTTP two-Tenant acceptance на production `next start`, матрица PostgreSQL и upload JSON evidence artifact; required gate требует success AST, Tenant PostgreSQL, quality и HTTP Tenant acceptance.
+- Триггеры этого workflow на текущем `main`: `push` настроен только для `core/CORE-GHA-E2E-20261228` и `core/P0-tenant-isolation-preparation`; `pull_request` — для PR в `main` и CORE integration branch. Push непосредственно в `main` не запускает этот workflow. Поэтому существование job само по себе не означает, что она была исполнена на merge SHA `main`; для точной проверки нужен разрешённый execution path (например, отдельно согласованный workflow_dispatch/PR-механизм), без изменения fail-closed gate.
 - Для commit SHA `3efbb84e6bdbc16fe462bb6733f855d74e3f23a3` GitHub Actions lookup по событию `push` вернул run `52311669501` (`CI`, conclusion `success`). Это не является доказательством выполнения отдельного `core-hosted-e2e.yml` и не подтверждает наличие артефактов real-HTTP PG16/17 на данном SHA.
 - Commit combined-status endpoint не вернул индивидуальных status entries. В этом review не получены проверяемые run IDs и артефакты real-HTTP PG16/17 именно для указанного main SHA.
 
