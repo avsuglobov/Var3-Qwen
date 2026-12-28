@@ -90,7 +90,7 @@ async function main() {
     // ---------- 4) AI без провайдера — честная 503 «в разработке»
     const rep = await fetch(BASE + "/api/ai/reply", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ scope: "boss", message: "какая цена тарифа?" }) });
     const repBody = await rep.json();
-    check("AI: /api/ai/reply без провайдера — 503 «в разработке»", rep.status === 503 && /в разработке/.test(repBody.message));
+    check("AI: /api/ai/reply без провайдера — 503 ai_not_configured", rep.status === 503 && repBody.code === "unavailable" && repBody.detail === "ai_not_configured");
   } finally {
     await browser.close();
     stopServer(server);
