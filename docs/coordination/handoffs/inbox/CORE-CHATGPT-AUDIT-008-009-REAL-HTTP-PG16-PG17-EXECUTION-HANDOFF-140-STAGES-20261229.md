@@ -177,13 +177,13 @@ Legend: PASS = action/evidence inspection completed; PARTIAL = limited source/ev
 | 019 | PASS | Record Node.js version. |
 | 020 | PARTIAL | Record npm/pnpm/yarn version matching repository lockfile. |
 | 021 | PASS | Identify Docker or Podman availability and version. |
-| 022 | PASS | Confirm ability to start disposable PostgreSQL containers. |
-| 023 | PASS | Confirm local loopback HTTP access from the test runner. |
+| 022 | BLOCKED | Confirm ability to start disposable PostgreSQL containers. |
+| 023 | BLOCKED | Confirm local loopback HTTP access from the test runner. |
 | 024 | PASS | Confirm sufficient disk and memory for two independent test runs. |
 | 025 | PARTIAL | Confirm no production/staging/shared database credentials are present in test environment. |
 | 026 | PASS | Confirm no secret-bearing environment variables will be printed or persisted. |
-| 027 | PASS | Confirm repository dependency cache/install path is isolated. |
-| 028 | PASS | Confirm port allocation is unique and no existing app server is reused. |
+| 027 | BLOCKED | Confirm repository dependency cache/install path is isolated. |
+| 028 | BLOCKED | Confirm port allocation is unique and no existing app server is reused. |
 | 029 | PASS | If any prerequisite is unavailable, record exact command/error and mark dependent stages BLOCKED. |
 | 030 | PASS | Decide and document the safest available execution path without modifying repository refs. |
 | 031 | BLOCKED | Create isolated temporary checkout/worktree at exact assignment SHA. |
