@@ -47,3 +47,19 @@
 3. Metrics/alerting-стек — отсутствует; наблюдаемость ограничена health/journalами.
 4. Quota-wiring и AI-sweeper — библиотечно готовы, продакшн-проводка за владельцем.
 5. Тесты fuzz/property-based — не добавлены (инфраструктура не подключена штатно).
+
+## 6. Продолжение миссии — верификационная сессия 2026-12-28 (после финального handoff)
+
+Живая перепроверка заявлений финального handoff, закрытие дефекта D-11 (см. дефект-регистр) и повторная попытка XB-1:
+
+| # | SHA | Событие/ветка | Workflow | Run | Вердикт |
+|---|---|---|---|---|---|
+| 8 | `4364599e` | push `core/P0-tenant-isolation-preparation` (5 док-коммитов финального handoff — верифицированы живьём) | CI | 52230648924 (Actions #2106) | SUCCESS 4/4 — check-runs API (jobs: W-4 PG16/PG17, quality+tests PG16, e2e-безопасность — все success, 0 skipped) |
+| 9 | `4364599e` | push `core/CORE-180-WORKFLOW-PATCH-20261228` (создание временной ветки от целевой) | CI | 52233246655 (Actions #2107) | SUCCESS 4/4 |
+| 10 | `bef5991a` | push той же ветки (фикс D-11 warm-up) — **head PR #163** | CI | 52234324142 (Actions #2108) | **SUCCESS 4/4** — check-runs API на PR #163 (все jobs completed success) |
+| 11 | `dc3685da` | **merge PR #163 в целевую ветку** — финальный кодовый SHA миссии после продолжения | CI | post-merge push на merge SHA | **SUCCESS 4/4** — check-runs API на точном `dc3685da` (jobs завершены 06:11:37–06:14:56Z: W-4 PG16, W-4 PG17, e2e-безопасность R4/R4b/R5, Качество/тесты/eval:ai/prod-сборка) |
+
+- **PR #163:** `[CORE] tenant-http acceptance: warm-up schema bootstrap on fresh hosted PostgreSQL` (источник `core/CORE-180-WORKFLOW-PATCH-20261228` от `4364599e`); слит merge-коммитом `dc3685da`; история не переписывалась, force-push не применялся. Пост-merge верификация по §6.P.160 выполнена (строка 11).
+- **XB-1 переподтверждён живьём в этой сессии:** свежая попытка `PUT contents .github/workflows/core-hosted-e2e.yml` → тот же 403 «refusing to allow a GitHub App to create or update workflow … without `workflows` permission» — право App по-прежнему не выдано. Дополнительно: историческая ветка `core/CORE-GHA-E2E-20261228` удалена владельцем, push-триггер `core-hosted-e2e.yml` указывает на несуществующую ветку — workflow сейчас срабатывает только на PR в main; применение патча (evidence-документ §4) снова включает hosted-acceptance на целевой ветке.
+- **Уточнение §2 (PG16):** полный vitest зелёный также на `bef5991a` (#2108) и на `dc3685da` (post-merge). Hosted real-HTTP прогон (job `http-tenant-acceptance`) остаётся ⛔ XB-1; после применения патча job уже реально проходит на чистой БД — дефект D-11 (TRUNCATE до создания схемы) закрыт PR #163.
+- Актуальный финальный кодовый SHA миссии с учётом продолжения: `dc3685da` (+ последующие док-коммиты evidence на целевой ветке).
