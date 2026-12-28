@@ -3,7 +3,7 @@
 #     audit-log, multimodal-attachments и postgres-tenancy.test.ts на реальном PostgreSQL 16
 #     из services) + check:colors + eval:ai --dry-run + прод-сборка;
 #  2) security-e2e — наборы безопасности R4 / R4b / R5 в Chromium (Playwright).
-# UI-регрессии смотрит отдельный workflow ui-audit.yml.
+# Full UI Audit вызывается как независимый reusable job и входит в fail-closed aggregate gate.
 name: CI
 
 on:
@@ -518,9 +518,18 @@ jobs:
             rmdir -- "$keyring_dir"
           fi
 
+  ui-audit:
+    name: Full UI Audit P1a-P5 + Accessibility
+    if: (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/design/')) || (github.event_name == 'pull_request' && startsWith(github.head_ref, 'design/'))
+    uses: ./.github/workflows/ui-audit.yml
+    with:
+      mode: full
+    permissions:
+      contents: read
+
   required-gates:
     name: Required UI + Security aggregate gate
-    if: always()
+    if: always() && ((github.event_name == 'push' && startsWith(github.ref, 'refs/heads/design/')) || (github.event_name == 'pull_request' && startsWith(github.head_ref, 'design/')))
     needs:
       - quality-and-tests
       - w4-entitlement-projection
@@ -528,6 +537,7 @@ jobs:
       - ui-shell-e2e
       - ui-ops-e2e
       - ui-regression-e2e
+      - ui-audit
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
@@ -537,13 +547,14 @@ jobs:
       SHELL_RESULT: ${{ needs['ui-shell-e2e'].result }}
       OPS_RESULT: ${{ needs['ui-ops-e2e'].result }}
       UI_REGRESSION_RESULT: ${{ needs['ui-regression-e2e'].result }}
+      UI_AUDIT_RESULT: ${{ needs['ui-audit'].result }}
     steps:
       - name: Fail closed unless every mandatory job succeeded
         shell: bash
         run: |
           set -euo pipefail
           failed=0
-          for pair in "quality:$QUALITY_RESULT" "W4-PG16-PG17:$W4_RESULT" "Security-R4-R4b-R5:$SECURITY_RESULT" "Shell-E2E:$SHELL_RESULT" "Operations-E2E:$OPS_RESULT" "Full-UI-E2E:$UI_REGRESSION_RESULT"; do
+          for pair in "quality:$QUALITY_RESULT" "W4-PG16-PG17:$W4_RESULT" "Security-R4-R4b-R5:$SECURITY_RESULT" "Shell-E2E:$SHELL_RESULT" "Operations-E2E:$OPS_RESULT" "Full-UI-E2E:$UI_REGRESSION_RESULT" "UI-Audit-P1a-P5-Accessibility:$UI_AUDIT_RESULT"; do
             name="${pair%%:*}"
             result="${pair#*:}"
             echo "$name = $result"
