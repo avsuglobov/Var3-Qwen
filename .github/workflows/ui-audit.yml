@@ -1,6 +1,5 @@
-# UI-аудит (Промпт 3.1, Этап 3 — Шаг 1/2): визуальный аудит-стенд audit:screens.
-#  — pull_request в main при изменении UI-файлов: быстрый прогон только фазы p1 + пост-обработка;
-#  — workflow_dispatch (выбор p1 / full): ручной прогон (быстрый или полный p1a..p5);
+# Reusable DESIGN UI audit: CI calls mode=full as an independent required job.
+# Manual workflow_dispatch remains available for an explicit p1/full diagnostic run.
 #  — артефакты: findings.md, coverage.md, manifest.csv, audit-index.pdf; сводка findings.md —
 #    в $GITHUB_STEP_SUMMARY. Фазы full — отдельные шаги с таймаутами и checkpoint-манифестами.
 name: UI-аудит
@@ -24,17 +23,6 @@ on:
           - p1
           - full
 
-  workflow_dispatch:
-    inputs:
-      mode:
-        description: "Режим прогона: p1 (быстрый) или full (полный p1a..p5)"
-        required: true
-        default: "full"
-        type: choice
-        options:
-          - p1
-          - full
-
 permissions:
   contents: read
 
@@ -44,8 +32,7 @@ concurrency:
 
 jobs:
   ui-audit:
-    # W-3.1 is security/architecture-only; UI review is handled in the dedicated UI workflow/chat.
-    # Keep manual workflow_dispatch available, but never run UI audit for this PR source branch.
+    # The caller CI limits this reusable audit to DESIGN task branches; manual dispatch is owner-controlled.
     if: github.event_name != 'pull_request' || (!startsWith(github.head_ref, 'saas/') && !startsWith(github.head_ref, 'architecture/'))
     services:
       postgres:

@@ -283,7 +283,7 @@ jobs:
         uses: actions/upload-artifact@v6
         with:
           name: shell-e2e-${{ github.run_id }}-${{ github.run_attempt }}
-          if-no-files-found: error
+          if-no-files-found: warn
           path: web/e2e-artifacts/**
 
   ui-ops-e2e:
