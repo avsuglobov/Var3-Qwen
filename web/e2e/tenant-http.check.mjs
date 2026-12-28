@@ -14,12 +14,23 @@
  *  3. подмена Tenant через body / query / header / switch — остаётся своя область данных;
  *  4. v1 API-ключи (AUDIT-009): ключ A видит только A, ключ B — только B; ключ без
  *     привязки Workspace и ключ с workspaceId=default — отказ 403; чужая привязка — 403;
- *  5. вебхуки: список/hooks-контент изолирован, публичный приём — 401/404;
+ *  5. вебхуки: список/hooks-контент изолирован, публичный приём — 401/404, а также
+ *     200 с верным секретом + событие hook.received строго в колокольчике A (DESIGN
+ *     PR #137 stage 34: контракт публичного вебхука 401/200 на durable Tenant mapping);
  *  6. параллельные запросы A/B вперемешку — нет утечки async-контекста между запросами;
  *  7. отзыв членства Tenant по SQL — следующая сессия B получает 403 (stale membership);
  *  8. перезапуск процесса next start — данные и сессии Tenant переживают рестарт;
  *  9. SQL-проверка физического размещения: workspace_kv / search_docs строго по
  *     workspace_id A и B, в default-пуле сентиinel-записей нет.
+ * 10. session lifecycle: повторный вход A (второе устройство), список живых сессий,
+ *     logout одного устройства — токен погашен (replay 401), прочие сессии живы;
+ *     финальный logout-all гасит все сессии A.
+ * 11. провижининг пользователей (DESIGN PR #137 stage 18): GET/POST /api/auth/users —
+ *     401 без сессии; обычный tenant-admin без grant — 403; синтетический Platform
+ *     Operator grant (disposable fixture, как в e2e/lib/audit-fixture.mjs) — 200/201;
+ *     отзыв grant по SQL — немедленный 403 (durable-проверка на каждом запросе).
+ * 12. операторский boundary: grant A не открывает данные чужого Tenant (cross-tenant
+ *     read B→A остаётся 404 и при активном grant оператора).
  *
  * Запуск (GitHub Actions hosted runner, см. .github/workflows/core-hosted-e2e.yml):
  *   TEST_DATABASE_URL=postgresql://... npm run e2e:tenant-http
@@ -329,6 +340,106 @@ try {
   const hookUnknown = await json("POST", "/api/hook/hook-00000000", { hello: "world" });
   check("публичный приём для неизвестного id — 404", hookUnknown.status === 404, `status=${hookUnknown.status}`);
 
+  /* DESIGN PR #137 stage 34: целевой контракт публичного вебхука — не только отказы.
+     Верный секрет (выдан один раз при создании) → 200 {ok:true}; событие hook.received
+     публикуется строго в колокольщик Workspace A и не видно Tenant B. */
+  const hookOk = await json("POST", `/api/hook/${hook.id}`, { hello: "core-w1", from: "real-http-acceptance" }, { "x-webhook-secret": hook.secret });
+  const hookOkBody = (await hookOk.clone().json()) || {};
+  check("публичный приём вебхука с верным секретом — 200 {ok:true} (stage 34)", hookOk.status === 200 && hookOkBody.ok === true,
+    `status=${hookOk.status}, body=${JSON.stringify(hookOkBody).slice(0, 120)}`);
+
+  const eventsA = await json("GET", "/api/events", undefined, { cookie: cookieA });
+  const eventsABody = (await eventsA.clone().json()) || {};
+  const hookSeenInA = Array.isArray(eventsABody.notifications) &&
+    eventsABody.notifications.some((n) => n.type === "hook.received" && String(n.text ?? "").includes(hook.name));
+  check("событие hook.received опубликовано в колокольчике Workspace A (stage 34)", eventsA.status === 200 && hookSeenInA,
+    `status=${eventsA.status}`);
+  const eventsB = await json("GET", "/api/events", undefined, { cookie: cookieB });
+  const eventsBBody = (await eventsB.clone().json()) || {};
+  const hookLeakedToB = Array.isArray(eventsBBody.notifications) &&
+    eventsBBody.notifications.some((n) => n.type === "hook.received" && String(n.text ?? "").includes(hook.name));
+  check("событие вебхука A не попадает в колокольчик Workspace B (stage 34)", !hookLeakedToB, `status=${eventsB.status}`);
+
+  /* ------------------------------------------------------------- фаза 4b: session lifecycle */
+
+  const reloginA = await json("POST", "/api/auth/login", { login: loginA, password });
+  const cookieA2 = cookieOf(reloginA);
+  check("повторный вход A — вторая независимая сессия (второе устройство)", reloginA.status === 200 && !!cookieA2 && cookieA2 !== cookieA,
+    `status=${reloginA.status}`);
+
+  const sessionsA2 = await json("GET", "/api/auth/sessions", undefined, { cookie: cookieA2 });
+  const sessionsA2Body = (await sessionsA2.clone().json()) || {};
+  const sessionsListed = Array.isArray(sessionsA2Body.items) && sessionsA2Body.items.length >= 2 &&
+    sessionsA2Body.items.some((item) => item.current === true);
+  check("GET /api/auth/sessions — обе живые сессии A видны, текущая помечена", sessionsA2.status === 200 && sessionsListed,
+    `status=${sessionsA2.status}, items=${(sessionsA2Body.items ?? []).length}`);
+
+  const logoutA2 = await json("POST", "/api/auth/logout", undefined, { cookie: cookieA2 });
+  check("logout второго устройства — 200", logoutA2.status === 200, `status=${logoutA2.status}`);
+  const replayA2 = await json("GET", "/api/collections/leads", undefined, { cookie: cookieA2 });
+  check("повторное использование погашенного токена (replay после logout) — 401", replayA2.status === 401, `status=${replayA2.status}`);
+  const firstSessionAlive = await json("GET", "/api/collections/leads", undefined, { cookie: cookieA });
+  check("logout одного устройства не трогает остальные сессии A", firstSessionAlive.status === 200, `status=${firstSessionAlive.status}`);
+
+  /* ----------------------------------------------------- фаза 4c: провижининг пользователей (stage 18) */
+
+  /* Контракт /api/auth/users (guardPlatformOperatorApi → hasRuntimePlatformOperatorGrant):
+     управление учётными записями — полномочие Platform Operator, а не роль tenant-admin.
+     Отрицательная часть (обычный админ Tenanta A и аноним) не зависит от фикстуры;
+     положительная использует синтетический grant в disposable PostgreSQL — тот же
+     одобренный паттерн, что и e2e/lib/audit-fixture.mjs (a11y-аудит), production-гранты
+     выдаёт только scripts/grant-platform-operator.mjs с подтверждением владельца. */
+  const usersAnon = await json("GET", "/api/auth/users");
+  check("GET /api/auth/users без сессии — 401 (stage 18)", usersAnon.status === 401, `status=${usersAnon.status}`);
+
+  const usersGetAdmin = await json("GET", "/api/auth/users", undefined, { cookie: cookieA });
+  check("GET /api/auth/users обычным tenant-admin без operator grant — 403 (stage 18)", usersGetAdmin.status === 403,
+    `status=${usersGetAdmin.status}`);
+  const viewerLogin = `viewer1-${suffix}`;
+  const usersPostAdmin = await json("POST", "/api/auth/users",
+    { login: viewerLogin, password: "Password12345", password2: "Password12345", role: "viewer" }, { cookie: cookieA });
+  check("POST /api/auth/users обычным tenant-admin без operator grant — 403 (stage 18)", usersPostAdmin.status === 403,
+    `status=${usersPostAdmin.status}`);
+
+  const grantAuditId = randomUUID();
+  await sql("INSERT INTO saas_platform_operator_grants (user_id, status, granted_by) VALUES ($1, 'active', $1)", [idA]);
+  await sql(
+    "INSERT INTO saas_control_plane_audit (id, actor_user_id, tenant_id, workspace_id, action, target_type, target_id, outcome, metadata)" +
+    " VALUES ($1, $2, NULL, NULL, 'platform_operator.grant', 'platform_operator_grant', $2, 'success', $3::jsonb)",
+    [grantAuditId, idA, JSON.stringify({ fixture: "core-tenant-http", fixtureOnly: true })]
+  );
+
+  const usersGetOperator = await json("GET", "/api/auth/users", undefined, { cookie: cookieA });
+  const usersGetOperatorBody = (await usersGetOperator.clone().json()) || {};
+  check("GET /api/auth/users с активным Platform Operator grant — 200 (stage 18)",
+    usersGetOperator.status === 200 && Array.isArray(usersGetOperatorBody.users),
+    `status=${usersGetOperator.status}`);
+
+  const usersPostOperator = await json("POST", "/api/auth/users",
+    { login: viewerLogin, password: "Password12345", password2: "Password12345", role: "viewer" }, { cookie: cookieA });
+  const usersPostOperatorBody = (await usersPostOperator.clone().json()) || {};
+  check("POST /api/auth/users с активным Platform Operator grant — 201 (stage 18)",
+    usersPostOperator.status === 201 && usersPostOperatorBody.login === viewerLogin,
+    `status=${usersPostOperator.status}`);
+
+  /* Operator grant не расширяет Tenant-данные: A с активным grant не читает данные B
+     по прямому ID и не может переключить сессию на Workspace B. */
+  const operatorCrossRead = await json("GET", `/api/collections/leads/${leadB}`, undefined, { cookie: cookieA });
+  check("operator grant A не даёт читать лида Tenant B по прямому ID (404)", operatorCrossRead.status === 404,
+    `status=${operatorCrossRead.status}`);
+  const operatorCrossSwitch = await json("POST", "/api/workspaces/switch", { workspaceId: wsB }, { cookie: cookieA });
+  check("operator grant A не позволяет переключиться на Workspace B (403)", operatorCrossSwitch.status === 403,
+    `status=${operatorCrossSwitch.status}`);
+
+  await sql("UPDATE saas_platform_operator_grants SET status='revoked', revoked_by=$2, revoked_at=now() WHERE user_id=$1",
+    [idA, "core-tenant-http-fixture"]);
+  const usersPostRevoked = await json("POST", "/api/auth/users",
+    { login: `${viewerLogin}-2`, password: "Password12345", password2: "Password12345", role: "viewer" }, { cookie: cookieA });
+  check("POST /api/auth/users после отзыва operator grant — 403 (немедленный эффект, без кэша)", usersPostRevoked.status === 403,
+    `status=${usersPostRevoked.status}`);
+  const usersGetRevoked = await json("GET", "/api/auth/users", undefined, { cookie: cookieA });
+  check("GET /api/auth/users после отзыва operator grant — 403", usersGetRevoked.status === 403, `status=${usersGetRevoked.status}`);
+
   /* ------------------------------------------------------------- фаза 5: отзыв членства (stale session) */
 
   await sql("UPDATE saas_tenant_memberships SET status='revoked', revoked_at=now() WHERE tenant_id=$1 AND user_id=$2", [tenantB, idB]);
@@ -392,6 +503,15 @@ try {
     if (docs.rows.length === 0) await new Promise((r) => setTimeout(r, 500));
   }
   check("search_docs: индекс существует и строго разделён по workspace_id A/B", docs.rows.length > 0 && docs.rows.every((r) => r.workspace_id === wsA || r.workspace_id === wsB), docs.rows.map((r) => r.workspace_id).join(","));
+
+  /* ------------------------------------------------------------- фаза 9: logout на всех устройствах */
+
+  const logoutAll = await json("DELETE", "/api/auth/sessions", { all: true }, { cookie: cookieA });
+  const logoutAllBody = (await logoutAll.clone().json()) || {};
+  check("DELETE /api/auth/sessions {all:true} — все сессии A погашены", logoutAll.status === 200 && logoutAllBody.loggedOut === true,
+    `status=${logoutAll.status}, killed=${logoutAllBody.killed}`);
+  const afterLogoutAll = await json("GET", "/api/collections/leads", undefined, { cookie: cookieA });
+  check("после logout-all сессия A больше не открывает API (401)", afterLogoutAll.status === 401, `status=${afterLogoutAll.status}`);
 
   const version = await sql("SHOW server_version_num");
   const major = Math.floor(Number(version.rows[0].server_version_num) / 10000);
