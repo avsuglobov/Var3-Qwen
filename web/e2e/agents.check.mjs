@@ -118,7 +118,8 @@ async function main() {
     // знания и каналы
     await page.locator("[data-testid=tab-knowledge]").click();
     await page.locator("[data-testid=knowledge-mode]").waitFor({ state: "visible", timeout: 5000 });
-    check("знания (Волна 1, Шаг 1): режим «Вся база знаний», 5 источников, 3 проиндексировано", (await page.locator("[data-testid=knowledge-source-list] [data-source]").count()) === 5 && (await page.locator("[data-testid=agent-tab] >> text=Индексировано").count()) === 3 && (await page.locator("[data-testid=knowledge-scope-all]").getAttribute("aria-pressed")) === "true");
+    const knowledgeSources = await fetch(`${BASE}/api/reference/knowledge-sources`).then((r) => r.json());
+    check("знания (Волна 1, Шаг 1): режим «Вся база знаний», 5 источников, 3 проиндексировано", (await page.locator("[data-testid=knowledge-count]").innerText()).includes("по всем 5 источникам") && knowledgeSources.length === 5 && knowledgeSources.filter((s) => s.status === "Индексировано").length === 3 && (await page.locator("[data-testid=knowledge-scope-all]").getAttribute("aria-pressed")) === "true");
     await page.locator("[data-testid=knowledge-scope-selected]").click();
     await page.locator("[data-testid=knowledge-search]").fill("продукт");
     check("знания: режим «Выбранные документы», поиск фильтрует источники (1 из 5)", (await page.locator("[data-testid=knowledge-source-row]").count()) === 1 && (await page.locator("[data-testid=knowledge-scope-selected]").getAttribute("aria-pressed")) === "true");
@@ -131,8 +132,12 @@ async function main() {
     check("каналы (Волна 1, Шаг 2): 4 подключённых чипа и блок «Маршрутизация входящих» с добавлением правила", (await page.locator("[data-testid=agent-tab] span[title]").count()) === 4 && (await page.locator("[data-testid=routing-add]").count()) === 1 && /Маршрутизация входящих/.test(await text("[data-testid=agent-tab]")));
     await page.locator("[data-testid=routing-add]").click();
     await page.locator("[data-testid=routing-keywords]").fill("тариф, цена");
+    const routingSaveResponsePromise = page.waitForResponse((response) => response.url().endsWith("/api/routing/rules") && response.request().method() === "PUT");
     await page.locator("[data-testid=routing-save]").click();
-    await page.waitForSelector("[data-testid=agent-rules] [data-testid=routing-rule-row]", { timeout: 5000 });
+    const routingSaveResponse = await routingSaveResponsePromise;
+    const routingSaveBody = await routingSaveResponse.json().catch(() => null);
+    if (!routingSaveResponse.ok()) throw new Error(`PUT /api/routing/rules → ${routingSaveResponse.status()} ${JSON.stringify(routingSaveBody)}`);
+    await page.waitForFunction(async () => { const response = await fetch("/api/routing/rules"); if (!response.ok) return false; const block = await response.json(); return (block.rules ?? []).some((rule) => rule.keywords?.includes("тариф")); }, null, { timeout: 8000 });
     await page.reload({ waitUntil: "networkidle" }); await page.waitForSelector("[data-testid=agent-tab]");
     await page.locator("[data-testid=tab-channels]").click();
     await page.waitForSelector("[data-testid=agent-rules] [data-testid=routing-rule-row]", { timeout: 5000 });
@@ -151,11 +156,11 @@ async function main() {
     check("правила: 3 строки, режимы «Сам»/«Согласует» текстом", rows.length === 3 && /Сам/.test(rows[0]) && /Согласует/.test(rows[1]));
     // тест-чат
     await page.locator("[data-testid=tab-test]").click();
-    check("тест-чат: приветствие и честная пометка «в разработке» (этап 31)", /Готов к проверке/.test(await text("[data-testid=agent-test-chat]")) && /в разработке/.test(await text("[data-testid=agent-tab]")));
+    check("тест-чат: приветствие и честная пометка о настройке LLM-провайдера", /Готов к проверке/.test(await text("[data-testid=agent-test-chat]")) && /Нужен LLM-провайдер/.test(await text("[data-testid=agent-tab]")));
     await page.locator("[data-testid=test-input]").fill("Есть тариф для команды?");
     await page.getByRole("button", { name: "Отправить" }).click();
-    await page.waitForFunction(() => (document.querySelector("[data-testid=agent-test-chat]")?.textContent ?? "").includes("в разработке"), { timeout: 8000 });
-    check("этап 31: тест-чат без провайдера — честная ошибка «в разработке», а не демо-ответ", true);
+    await page.waitForFunction(() => (document.querySelector("[data-testid=agent-test-chat]")?.textContent ?? "").includes("ai_not_configured"), null, { timeout: 8000 });
+    check("этап 31: тест-чат без провайдера — честная production-ошибка 503 ai_not_configured, а не демо-ответ", true);
 
     // ---------- empty
     await reset(); await importSnapshot({ version: 1, AGENTS: [] }); await open();
