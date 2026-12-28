@@ -1,5 +1,12 @@
 # Блокировки и открытые зависимости
 
+## Coordinator refresh — 2026-12-28
+
+- **Resolved evidence item (not a blanket SaaS clearance):** hosted Tenant acceptance workflow patch PR #164 was merged into the CORE integration branch, then integrated into `main` through PR #165. Integrated SHA: `1bc6d24a30537ae308f4d61e83e52c72bbafac58`; main merge SHA: `e626c4845b54188b74ac89c91877cdb758bfb21a`. CORE hosted E2E run [52246874705](https://github.com/avsuglobov/Var3-Qwen/actions/runs/52246874705) and CI run [52246874732](https://github.com/avsuglobov/Var3-Qwen/actions/runs/52246874732) passed. Real-HTTP Tenant acceptance PG16/17, AST/call graph, required gate and R4/R4b/R5 are verified PASS on the integrated CORE SHA. The old PR #164 workflow-patch pending item is closed.
+- **Still open / independently gated:** AUDIT-008/009 closure and independent review; approved Tenant/Workspace mappings `TC-0201…TC-0205` and role crosswalk; route-specific SaaS admission and `TC-W4-001` approval; full authenticated browser acceptance; storage durability/restore/DR; RF residency; legal/privacy and operations readiness. No customer data or production admission is authorized by the workflow PASS.
+- **PR #137:** remains OPEN / NOT MERGED in the latest PR search result; exact current head, full diff/scope and dedicated browser acceptance require a fresh review.
+
+
 **Правило:** блокировка закрывается только после ссылки на подтверждающий результат и SHA. Устное обещание или наличие документа не закрывает блокировку.
 
 ## Активные / требующие проверки
