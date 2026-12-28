@@ -179,7 +179,7 @@ async function main() {
     check("этап 9: у «Открыть задачи →» зона нажатия ≥24px", (await page.locator("[data-testid=tasks-link]").evaluate((el) => el.getBoundingClientRect().height)) >= 24);
 
     // ---------- empty
-    await reset(); await importSnapshot({ version: 1, LEADS: [], DOCUMENTS: [], CONVERSATIONS: [], ONBOARDING: [] }); await open();
+    await reset(); await importSnapshot({ version: 1, LEADS: [], CONVERSATIONS: [], DOCUMENTS: [], ONBOARDING: [], TASKS: [], CALENDAR_EVENTS: [], NOTIFICATIONS: [], AGENTS: [], COURSES: [], CERTIFICATES: [], EMAILS: [], TG_MESSAGES: [], WORKFLOWS: [], INVOICES: [], KNOWLEDGE_SOURCES: [], SUPPLY_REQUESTS: [], SUPPLY_OFFERS: [] }); await open();
     const empties = await Promise.all(["Лиды в базе", "Созданные счета", "Сообщения от ИИ", "Передано менеджеру"].map((l) => kpi(l).innerText()));
     check("empty: все KPI показывают «—» и подсказку, что делать", empties.every((t) => t.includes("—")) && /Лиды появятся после подключения каналов/.test(empties[0]) && /Подключите канал/.test(empties[2]));
     check("empty: баннер онбординга скрыт (шагов нет — нечего показывать), журнал — понятное пустое состояние", (await page.locator("[data-testid=onboarding]").count()) === 0 && /Событий пока нет/.test(await text("[data-testid=journal]")));
