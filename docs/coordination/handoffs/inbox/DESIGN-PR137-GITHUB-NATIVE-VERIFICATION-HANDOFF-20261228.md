@@ -258,8 +258,8 @@
 | 96 | PASS | Незапущенные gates перечислены |
 | 97 | PASS | Merge readiness verdict NO-GO |
 | 98 | PASS | Handoff опубликован в Coordination inbox |
-| 99 | PENDING | Требуется повторный fetch после публикации |
-| 100 | PENDING | Финальная независимая проверка после повторного fetch |
+| 99 | PASS | Handoff повторно fetched после публикации; blob SHA `84c1400ddf80b12934f4bba984e587575a328fbb` |
+| 100 | PASS | Final fetch подтвердил Coordination HEAD `0d93f94809c043cb3502550aa7dd0719dff448a3`, live main `bf9391cc...`, PR #137 OPEN/NOT MERGED и неизменный head `400b05fc...` |
 
 ## 10. Evidence manifest
 
@@ -295,4 +295,4 @@ Before reconsidering merge:
 7. Refresh PR description, obtain review, configure/verify required checks through owner/admin process.
 8. Do not merge or deploy until all applicable gates are PASS and owner explicitly approves.
 
-**No merge, deploy, rerun, workflow dispatch, branch update, source/test/workflow change, settings or secrets change was performed.**
+**Handoff publication:** initial Coordination commit `c5636c6d1711faf833f87a3c2f9a1f773836c548`; final correction commit `0d93f94809c043cb3502550aa7dd0719dff448a3`; final handoff blob SHA `84c1400ddf80b12934f4bba984e587575a328fbb`. **No merge, deploy, rerun, workflow dispatch, product branch update, source/test/workflow change, settings or secrets change was performed.**
