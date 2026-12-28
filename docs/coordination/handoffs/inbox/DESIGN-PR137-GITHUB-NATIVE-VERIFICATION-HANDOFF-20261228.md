@@ -16,17 +16,17 @@
 
 | Ref / объект | Live значение | Evidence |
 |---|---|---|
-| `main` HEAD | `a31262264c97db5b0fa04ea3b80563a5a239b660` | [branch API](https://api.github.com/repos/avsuglobov/Var3-Qwen/branches/main) |
+| `main` HEAD | `bf9391cc7f2c772fd0f2587098a0793fb3f18394` | [branch API](https://api.github.com/repos/avsuglobov/Var3-Qwen/branches/main), final re-fetch after handoff publication |
 | `Coordination` HEAD перед handoff | `d60ae68035cf9ea343b562c6c2feb39eedb0d188` | [branch API](https://api.github.com/repos/avsuglobov/Var3-Qwen/branches/Coordination) |
 | PR #137 | OPEN, NOT MERGED, NOT DRAFT; `mergeable=true`, `mergeable_state=unstable` | [PR API](https://api.github.com/repos/avsuglobov/Var3-Qwen/pulls/137) |
 | PR branch | `design/UI-002-skip-link-focus` | PR metadata |
 | PR head | `400b05fc196badbc473d77c95d5341b6069433db` | PR metadata / Actions |
 | PR base / main | `a31262264c97db5b0fa04ea3b80563a5a239b660` | PR metadata |
-| PR diff | 4 files, +188 / -10; 12 commits ahead, 0 behind merge base | [compare](https://github.com/avsuglobov/Var3-Qwen/compare/a31262264c97db5b0fa04ea3b80563a5a239b660...400b05fc196badbc473d77c95d5341b6069433db) |
+| PR diff | 4 files, +188 / -10; against live main: diverged, 12 ahead / 2 behind; merge base = PR base SHA | [compare](https://github.com/avsuglobov/Var3-Qwen/compare/bf9391cc7f2c772fd0f2587098a0793fb3f18394...400b05fc196badbc473d77c95d5341b6069433db) |
 | PR reviews / inline threads | 0 / 0 | [reviews](https://api.github.com/repos/avsuglobov/Var3-Qwen/pulls/137/reviews), [comments](https://api.github.com/repos/avsuglobov/Var3-Qwen/pulls/137/comments?per_page=100) |
 | Commit status API | `pending`, total_count 0 | [status API](https://api.github.com/repos/avsuglobov/Var3-Qwen/commits/400b05fc196badbc473d77c95d5341b6069433db/status) |
 
-**Live-state correction:** предыдущие handoffs фиксировали иной main SHA (`bf9391cc...`), но текущий live main — `a3126226...`. Для этой проверки использован live PR base/head из GitHub, а не прежний снимок.
+**Live-state correction:** PR base SHA остаётся `a31262264c97db5b0fa04ea3b80563a5a239b660`, но live main HEAD при финальном повторном fetch — `bf9391cc7f2c772fd0f2587098a0793fb3f18394`. Compare от live main до PR head показывает divergence: 12 commits ahead / 2 behind, merge base `a31262264c97db5b0fa04ea3b80563a5a239b660`. Важно не смешивать PR base SHA и текущий main HEAD.
 
 ## 3. Actions evidence — exact PR head
 
@@ -265,8 +265,8 @@
 
 | Evidence ID | Resource | SHA / ID | Purpose |
 |---|---|---|---|
-| E-01 | [PR #137](https://github.com/avsuglobov/Var3-Qwen/pull/137) | head `400b05fc...`, base `a3126226...` | PR metadata |
-| E-02 | [Compare](https://github.com/avsuglobov/Var3-Qwen/compare/a31262264c97db5b0fa04ea3b80563a5a239b660...400b05fc196badbc473d77c95d5341b6069433db) | 12 ahead / 0 behind | Diff/commit baseline |
+| E-01 | [PR #137](https://github.com/avsuglobov/Var3-Qwen/pull/137) | head `400b05fc...`, base `a3126226...`; live main `bf9391cc...` | PR metadata + final live ref re-fetch |
+| E-02 | [Compare](https://github.com/avsuglobov/Var3-Qwen/compare/bf9391cc7f2c772fd0f2587098a0793fb3f18394...400b05fc196badbc473d77c95d5341b6069433db) | diverged, 12 ahead / 2 behind; merge base `a3126226...` | Live-main divergence + diff baseline |
 | E-03 | [CI push](https://github.com/avsuglobov/Var3-Qwen/actions/runs/52108234358) | run 52108234358 | Push run |
 | E-04 | [CI PR](https://github.com/avsuglobov/Var3-Qwen/actions/runs/52108240422) | run 52108240422 | PR run |
 | E-05 | [UI Audit](https://github.com/avsuglobov/Var3-Qwen/actions/runs/52108240437) | run 52108240437 | P1-only audit |
@@ -279,7 +279,7 @@
 | E-12 | `web/lib/nav-redirects.ts` | blob `7eb80351...` | /team redirect |
 | E-13 | `web/lib/wip.ts` | blob `e8916c8d...` | Beta registry |
 | E-14 | `web/tests/wip.test.ts` | blob `01929c3f...` | Beta removal expectation |
-| E-15 | [Coordination branch](https://api.github.com/repos/avsuglobov/Var3-Qwen/branches/Coordination) | `d60ae680...` before this handoff | Publication base |
+| E-15 | [Coordination branch](https://api.github.com/repos/avsuglobov/Var3-Qwen/branches/Coordination) | `d60ae680...` before handoff; `c5636c6d...` after publication | Publication base and final verification |
 
 ## 11. Final verdict and remaining gates
 
