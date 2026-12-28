@@ -6,8 +6,26 @@
 name: UI-аудит
 
 on:
+  push:
+    branches: ['**']
+    paths:
+      - "web/app/**"
+      - "web/styles/**"
+      - "web/e2e/**"
+      - "web/public/fonts/**"
+      - "web/lib/wip.ts"
+      - "web/components/**"
+      - "web/lib/i18n/**"
+      - "web/lib/nav*.ts"
+      - "web/lib/config.ts"
+      - "web/scripts/audit-*"
+      - "web/package.json"
+      - "web/package-lock.json"
+      - ".github/workflows/ci.yml"
+      - ".github/workflows/ui-audit.yml"
   pull_request:
     branches: [main]
+    types: [opened, reopened, ready_for_review]
     paths:
       - "web/app/**"
       - "web/styles/**"
@@ -34,6 +52,13 @@ on:
           - p1
           - full
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ui-audit-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   ui-audit:
     # W-3.1 is security/architecture-only; UI review is handled in the dedicated UI workflow/chat.
@@ -53,7 +78,7 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 10
-    name: Аудит-съёмка (${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'p1' }})
+    name: Аудит-съёмка (${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'full' }})
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
