@@ -24,6 +24,15 @@ Create/use only one task branch named `core/CORE-W1-SAAS-FOUNDATION` from the ex
 - Directly related code cleanup, removal of dead/duplicate paths when proven safe, observability that does not expose secrets, and regression tests.
 - PostgreSQL 16/17, real-HTTP, concurrency, negative cross-tenant and security acceptance evidence.
 
+## Newly confirmed CORE acceptance targets from DESIGN PR #137
+The coordinator reviewed DESIGN handoff `docs/audits/PR137-DESIGN-POLISH-AND-FULL-TESTS-120-STAGES-20261228.md` at head `bd8491b15d79815bc69feb9a977506f69e6d4973` (PR #137 remains open and blocked). Treat the following as explicit Wave 1 acceptance targets, not as permission to weaken controls:
+
+1. **Webhook acceptance / DESIGN stage 34:** investigate `web/app/api/hook/[id]/route.ts` and `publicRouteWorkspace("hook", id)`. Provide a disposable PostgreSQL 16/17 test fixture with clearly synthetic Tenant/Workspace mapping and a test webhook identity only if this can be done without inventing production/Data Owner mappings or changing webhook admission semantics. Prove the intended unauthenticated/valid-secret HTTP outcomes (401/200) in real HTTP tests. If the required identity/mapping depends on TC-0201..TC-0205 or an unapproved route decision, stop and mark BLOCKED with the exact dependency; do not bypass the guard or change expected behavior to make tests green.
+2. **User provisioning / DESIGN stage 18:** investigate `POST /api/auth/users`, `guardSystemApi`, `hasRuntimePlatformOperatorGrant` and current permission/role contracts. Establish whether the existing approved contract requires a Platform Operator grant or a tenant-scoped user-management permission. Do not infer the answer, mint a grant, or broaden ordinary tenant-admin powers. If no approved decision/test identity exists, submit a concise decision proposal to the coordinator and leave the dependent acceptance BLOCKED. Once an approved contract and disposable test identity are available, prove ordinary tenant admin is denied and the authorized operator path succeeds.
+3. Re-run the exact DESIGN regression/system acceptance after these dependencies are resolved; do not edit the DESIGN branch or its tests from CORE. Return the evidence to the coordinator so DESIGN can perform its own final rerun.
+
+These targets are within the Tenant/Workspace, authorization and operator-boundary scope of Wave 1. They do not authorize PR #137 rebase, merge, or any production action.
+
 ## Explicit exclusions and hard stops
 - Do not invent, infer or fabricate Data Owner mappings; TC-0201–TC-0205 remain blocked until the signed/approved package is actually available and validated.
 - Do not execute, apply, stage or prepare an executable migration for TC-W4-001; no SaaS route admission or route cutover.
