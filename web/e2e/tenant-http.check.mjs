@@ -145,6 +145,30 @@ const cookieOf = (res) => {
 
 let server = null;
 try {
+  /* Фаза −1 (разогрев схемы на чистой БД): все таблицы — базовые и saas_* — создаёт приложение
+     идемпотентной миграцией migratePostgres при первом старте postgres-драйвера (store.whenReady,
+     см. web/lib/server/storage/pg-migrations.ts). Раньше TRUNCATE ниже выполнялся до старта сервера
+     и падал на чистой БД hosted-раннера («relation ... does not exist»): сервис-контейнер job'а
+     стартует с пустой базой aiws. Поэтому: один раз поднимаем сервер, дожидаемся появления таблиц
+     в каталоге PG (заодно дёргаем data-эндпоинт, чтобы ленивая инициализация store точно
+     стартовала), останавливаем процесс — и только затем готовим фикстуры. На уже
+     схематизированной БД разогрев безвреден: миграция идемпотентна. */
+  server = await startServer();
+  await waitReady("/api/health");
+  let warmedUp = false;
+  for (let i = 0; i < 90 && !warmedUp; i += 1) {
+    try {
+      await fetch(`${base}/api/collections/leads`).then((r) => r.arrayBuffer()).catch(() => { /* тело ответа не важно */ });
+    } catch { /* пробуждение конвейера запросов — статус не важен */ }
+    const cat = await sql("SELECT to_regclass('public.saas_tenant_memberships') AS memberships, to_regclass('public.workspace_kv') AS kv, to_regclass('public.search_docs') AS search");
+    warmedUp = !!(cat.rows[0] && cat.rows[0].memberships && cat.rows[0].kv && cat.rows[0].search);
+    if (!warmedUp) await new Promise((r) => setTimeout(r, 1000));
+  }
+  stopServer(server);
+  server = null;
+  await new Promise((r) => setTimeout(r, 1500));
+  check("разогрев: схема PostgreSQL создана миграциями приложения (saas_ и базовые таблицы на месте)", warmedUp);
+
   await sql("TRUNCATE saas_tenant_memberships, saas_tenant_workspaces, saas_tenants, search_docs, workspace_kv, blobs, messages, leads, events, conversations, workspace_members, workspaces CASCADE");
   await sql("INSERT INTO workspaces (id, name, slug) VALUES ($1, 'HTTP Tenant A', $1), ($2, 'HTTP Tenant B', $2)", [wsA, wsB]);
   await sql("INSERT INTO workspace_members (workspace_id, user_id, role) VALUES ($1, $2, 'admin'), ($3, $4, 'admin')", [wsA, idA, wsB, idB]);
