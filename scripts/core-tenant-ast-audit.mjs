@@ -143,7 +143,7 @@ const routeReachability=routeRoots.map(route=>{
   return {route,reachableFunctionNodes:seen.size,storeCallsites:reachedStore,unresolvedCallsFromReachableFunctions:unknown};
 });
 write("route-store-reachability.json",{routeCount:routeRoots.length,routes:routeReachability});
-const summary={typescript:ts.version,tsconfig:rel(configPath),sourceFiles:inventory.length,diagnostics:diagnostics.length,imports:imports.length,unresolvedImports:imports.filter(x=>x.unresolved).length,calls:calls.length,unresolvedCalls:unresolved.length,storeDataCallsites:storeSites.length,storeFactoryCalls:storeFactories.length,routeRoots:routeRoots.length,routesReachingStore:routeReachability.filter(x=>x.storeCallsites.length>0).length};
+const summary={sourceCommit:process.env.CORE_SOURCE_SHA||null,typescript:ts.version,tsconfig:rel(configPath),sourceFiles:inventory.length,diagnostics:diagnostics.length,imports:imports.length,unresolvedImports:imports.filter(x=>x.unresolved).length,calls:calls.length,unresolvedCalls:unresolved.length,storeDataCallsites:storeSites.length,storeFactoryCalls:storeFactories.length,routeRoots:routeRoots.length,routesReachingStore:routeReachability.filter(x=>x.storeCallsites.length>0).length};
 write("summary.json",summary);
 console.log(JSON.stringify(summary,null,2));
 if(diagnostics.length) process.exitCode=1;
