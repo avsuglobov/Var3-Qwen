@@ -76,7 +76,7 @@ for (const sf of sourceFiles) {
       if(spec && ts.isStringLiteral(spec)) {
         const resolved=ts.resolveModuleName(spec.text,sf.fileName,parsed.options,ts.sys).resolvedModule;
         const builtin=spec.text.startsWith("node:") || builtinModules.includes(spec.text);
-        const asset=/\\.(css|scss|sass|less|svg|png|jpe?g|webp|woff2?)$/i.test(spec.text);
+        const asset=/\.(css|scss|sass|less|svg|png|jpe?g|webp|woff2?)$/i.test(spec.text);
         imports.push({from,specifier:spec.text,to:resolved?rel(resolved.resolvedFileName):null,unresolved:!resolved&&!builtin&&!asset,resolutionKind:resolved?"resolved":builtin?"node-builtin":asset?"asset":"unresolved"});
       }
     }
