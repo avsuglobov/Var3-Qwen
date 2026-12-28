@@ -10,6 +10,11 @@ on:
     branches: [main]
     paths:
       - "web/app/**"
+      - "web/styles/**"
+      - "web/e2e/**"
+      - "web/public/fonts/**"
+      - "web/lib/wip.ts"
+      - ".github/workflows/ci.yml"
       - "web/components/**"
       - "web/lib/i18n/**"
       - "web/lib/nav*.ts"
@@ -54,7 +59,7 @@ jobs:
     env:
       AIWS_DB_DRIVER: postgres
       DATABASE_URL: postgresql://postgres:ui-audit-${{ github.run_id }}-${{ github.run_attempt }}@localhost:5432/aiws_audit
-      AUDIT_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'p1' }}
+      AUDIT_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'full' }}
       NEXT_TELEMETRY_DISABLED: "1"
     steps:
       - uses: actions/checkout@v5
@@ -98,15 +103,15 @@ jobs:
         working-directory: web
         run: npx playwright install --with-deps chromium
 
+      - name: Record exact checkout SHA
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          { echo "Commit: `$GITHUB_SHA`"; echo "Audit mode: $AUDIT_MODE"; } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Production-сборка (быстрый режим)
         if: env.AUDIT_MODE == 'p1'
         working-directory: web
         run: npm run build
-
-      - name: UI-002 browser keyboard acceptance (Tab / Enter / Shift+Tab)
-        if: github.event_name == 'push'
-        working-directory: web
-        run: npm run e2e:shell
 
       - name: Быстрый прогон — фаза p1 + пост-обработка
         if: env.AUDIT_MODE == 'p1'
