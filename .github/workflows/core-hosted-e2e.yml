@@ -207,6 +207,14 @@ jobs:
             echo "AIWS_TAC_ENV=test"
           } >> "$GITHUB_ENV"
       - name: Full REST API end-to-end suite (isolated file driver)
+        working-directory: web
+        env:
+          AIWS_DB_DRIVER: file
+          AIWS_DATA_DIR: /tmp/aiws-core-api-e2e
+          AIWS_ALLOW_OPEN_MODE: "1"
+          AIWS_MASTER_KEY: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          NEXT_TELEMETRY_DISABLED: "1"
+        run: npm run e2e:api
       - name: Remove ephemeral TAC keyring
         if: always()
         shell: bash
@@ -218,14 +226,6 @@ jobs:
             rm -f -- "$keyring_dir/tac.keyring.json"
             rmdir -- "$keyring_dir"
           fi
-        working-directory: web
-        env:
-          AIWS_DB_DRIVER: file
-          AIWS_DATA_DIR: /tmp/aiws-core-api-e2e
-          AIWS_ALLOW_OPEN_MODE: "1"
-          AIWS_MASTER_KEY: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-          NEXT_TELEMETRY_DISABLED: "1"
-        run: npm run e2e:api
 
   required-gate:
     name: Required CORE gate (no skipped mandatory jobs)
