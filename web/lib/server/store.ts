@@ -68,12 +68,12 @@ function createSearchSync(driver: StorageDriver): (snapshotText: string, ws: str
       // Контекст workspace восстанавливается: для default — вне контекста (режим совместимости).
       const restore = (): void => {
         try {
-          const backend = driver.search();
+          const backend = driver.search(ws);
           if (!backend) return;
           const snapshot = parseDbSnapshot(pending.get(ws) ?? null);
           if (!snapshot) return;
           const blobText: BlobText = (blobId, name, mime) => {
-            const bytes = driver.getBlob(blobId);
+            const bytes = driver.getBlob(blobId, ws);
             return bytes ? attachmentTextOf(name, mime, bytes) : null;
           };
           backend.replaceAll(collectDocs(snapshot, blobText));
@@ -161,7 +161,7 @@ function createStore(): ServerStore {
     driverSearch: () => {
       const ws = currentWorkspaceId() ?? DEFAULT_WORKSPACE_ID;
       if (ws !== DEFAULT_WORKSPACE_ID && driver.name !== "postgres") return null;
-      return driver.search();
+      return driver.search(ws);
     },
     getFaults: () => ({ ...faults }),
     setFaults(patch) {
