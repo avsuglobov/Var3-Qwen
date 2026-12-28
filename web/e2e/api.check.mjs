@@ -97,14 +97,17 @@ async function main() {
     check("GET /api/hooks: маска вместо секрета", !hook.secret.includes((await j(await fetch(BASE + "/api/hooks"))).body.hooks[0].secret) && (await j(await fetch(BASE + "/api/hooks"))).body.hooks[0].secretMasked === "••••" + hook.secret.slice(-4));
     check("POST пустого имени: 400", (await j(await post("/api/hooks", { name: "" }))).status === 400);
     const recv = (body, secret) => fetch(`${BASE}/api/hook/${hook.id}`, { method: "POST", headers: { "content-type": "application/json", ...(secret ? { "x-webhook-secret": secret } : {}) }, body });
-    check("приём: без секрета 401, с неверным 401, с верным 200", (await recv("{}", null)).status === 401 && (await recv("{}", "whk_bad")).status === 401 && (await recv('{"name":"Лид из вебхука","from":"Лендинг"}', hook.secret)).status === 200);
-    check("приём: не-JSON 400, неизвестный id 404", (await recv("не-json", hook.secret)).status === 400 && (await fetch(`${BASE}/api/hook/hook-нет`, { method: "POST", body: "{}" })).status === 404);
+    // File/SQLite adapters intentionally do not register durable public-route Tenant–Workspace mappings.
+    // The public hook route must therefore fail closed before parsing payload or checking secrets; handler
+    // signature semantics are covered by hooks.test.ts, while PostgreSQL tenancy tests cover route mapping.
+    check("isolated file driver: public hook endpoint fails closed (404) for absent, wrong and valid secrets", (await recv("{}", null)).status === 404 && (await recv("{}", "whk_bad")).status === 404 && (await recv('{"name":"Лид из вебхука","from":"Лендинг"}', hook.secret)).status === 404);
+    check("isolated file driver: non-JSON and unknown hook ids both fail closed with 404", (await recv("не-json", hook.secret)).status === 404 && (await fetch(`${BASE}/api/hook/hook-нет`, { method: "POST", body: "{}" })).status === 404);
     {
       const notes = (await j(await fetch(BASE + "/api/collections/notifications"))).body;
       const received = notes.filter((n) => n.type === "hook.received");
-      check("событие hook.received в колокольчике с именем вебхука", received.length === 1 && received[0].text.includes("Заявки API"));
+      check("isolated file driver: no hook.received event without durable route mapping", received.length === 0);
     }
-    check("PATCH: включить/выключить; выключенный принимает 409", (await j(await fetch(`${BASE}/api/hooks/${hook.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ enabled: false }) }))).status === 200 && (await recv("{}", hook.secret)).status === 409);
+    check("PATCH: включить/выключить; file driver remains fail-closed", (await j(await fetch(`${BASE}/api/hooks/${hook.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ enabled: false }) }))).status === 200 && (await recv("{}", hook.secret)).status === 404);
     check("DELETE: 200 и далее 404", (await j(await del(`/api/hooks/${hook.id}`))).status === 200 && (await j(await fetch(`${BASE}/api/hooks/${hook.id}`))).status === 404);
 
     // ---------- этап 34: выгрузка лидов наружу — контракт /api/outbound + локальный приёмник
@@ -130,7 +133,7 @@ async function main() {
     }
 
     // секреты наружу не уезжают в следующие наборы (выгрузка с интервалом не должна тикать вживую)
-    try { rmSync(".data/secrets.json"); } catch { /* файла нет */ }
+    try { rmSync((process.env.AIWS_DATA_DIR ?? ".data") + "/secrets.json"); } catch { /* файла нет */ }
 
     // ---------- переживание перезапуска сервера: данные в файле, а не в памяти браузера
     await post("/api/collections/leads", { ...seedLeads[0], id: "LD-8200", name: "Переживает перезапуск" });
