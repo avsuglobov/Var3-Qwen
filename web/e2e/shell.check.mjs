@@ -268,12 +268,12 @@ async function main() {
   });
   const faces = await page.evaluate(() => [...document.fonts].filter((f) => f.status === "loaded").map((f) => f.family + " " + f.unicodeRange));
   const hasFace = (fam, re) => faces.some((r) => r.startsWith(fam + " ") && re.test(r));
-  check("шрифты: у всех трёх семейств загружено кириллическое лицо (U+400-45F)", hasFace("AppSerif", /U\\+400-45F/) && hasFace("AppSans", /U\\+400-45F/) && hasFace("AppMono", /U\\+400-45F/), faces.join(" | ").slice(0, 240));
-  check("шрифты: у всех трёх семейств загружено латинское лицо (U+0-FF)", hasFace("AppSerif", /U\\+0-FF/) && hasFace("AppSans", /U\\+0-FF/) && hasFace("AppMono", /U\\+0-FF/));
+  check("шрифты: у всех трёх семейств загружено кириллическое лицо (U+400-45F)", hasFace("AppSerif", /U\+400-45F/) && hasFace("AppSans", /U\+400-45F/) && hasFace("AppMono", /U\+400-45F/), faces.join(" | ").slice(0, 240));
+  check("шрифты: у всех трёх семейств загружено латинское лицо (U+0-FF)", hasFace("AppSerif", /U\+0-FF/) && hasFace("AppSans", /U\+0-FF/) && hasFace("AppMono", /U\+0-FF/));
   check("шрифты: Cyrillic glyphs pass document.fonts.check for all three families", await page.evaluate(() => document.fonts.check("28px AppSerif", "Заголовок") && document.fonts.check("14px AppSans", "Требует человека") && document.fonts.check("12px AppMono", "Кириллица 123")));
   const requiredCyrillicFonts = ["/fonts/source-serif-4-cyrillic.woff2", "/fonts/inter-cyrillic.woff2", "/fonts/geist-mono-cyrillic.woff2"];
   check("шрифты: все три Cyrillic WOFF2 реально отвечают HTTP 200", requiredCyrillicFonts.every((asset) => fontResponses.get(asset) === 200), JSON.stringify(Object.fromEntries(fontResponses)));
-  check("нет внешних запросов (шрифты и ресурсы только с localhost)", [...hosts].every((h) => /^(127\\.0\\.0\\.1|localhost)(:\\d+)?$/.test(h)), [...hosts].join(", "));
+  check("нет внешних запросов (шрифты и ресурсы только с localhost)", [...hosts].every((h) => /^(127\.0\.0\.1|localhost)(:\\d+)?$/.test(h)), [...hosts].join(", "));
 
   // ---------- визуальный шум убран, reduced motion
   await setTheme("dark"); await go("overview");
