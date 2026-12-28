@@ -742,6 +742,7 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
     const userA = `w3-negative-user-a-${suffix}`;
     const userB = `w3-negative-user-b-${suffix}`;
     let operatorUserId = "";
+    let hookId = "";
     const activeStore = (await import("@/lib/server/store")).getServerStore();
     await (activeStore.driver as unknown as { whenReady(): Promise<void> }).whenReady();
     const pg = activeStore.driver as unknown as {
@@ -889,6 +890,58 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
       expect(v1Payload.items.map(item => item.id)).not.toContain(defaultSentinelId);
       await runWithWorkspace("default", () => activeStore.api.leads.remove(defaultSentinelId), { userId: null, role: null });
 
+      // Tenant-scoped webhook lifecycle executes the full handler inside Workspace A.
+      const { POST: hooksPost, GET: hooksGet } = await import("@/app/api/hooks/route");
+      const hookCreatedResponse = await hooksPost(new Request("http://localhost/api/hooks", {
+        method: "POST",
+        headers: { cookie: `aiws_session=${cookieA}`, "content-type": "application/json" },
+        body: JSON.stringify({ name: "Tenant A webhook" })
+      }));
+      expect(hookCreatedResponse.status).toBe(201);
+      const hookCreated = await hookCreatedResponse.json() as { id: string; secret: string; name: string };
+      hookId = hookCreated.id;
+      expect(hookId).toMatch(/^hook-[0-9a-f]{8}$/);
+      expect(hookCreated.secret).toMatch(/^whk_[0-9a-f]{32}$/);
+      await expect(publicRouteWorkspace("hook", hookId)).resolves.toBe(wsA.id);
+
+      const hookListResponse = await hooksGet(new Request("http://localhost/api/hooks", {
+        headers: { cookie: `aiws_session=${cookieA}` }
+      }));
+      expect(hookListResponse.status).toBe(200);
+      const hookList = await hookListResponse.json() as { hooks: Array<{ id: string; secretMasked: string }> };
+      expect(hookList.hooks).toEqual(expect.arrayContaining([
+        expect.objectContaining({ id: hookId, secretMasked: "••••" + hookCreated.secret.slice(-4) })
+      ]));
+
+      const { POST: publicHookPost } = await import("@/app/api/hook/[id]/route");
+      const hookReceiveResponse = await publicHookPost(new Request(`http://localhost/api/hook/${hookId}`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-webhook-secret": hookCreated.secret },
+        body: JSON.stringify({ name: "Tenant A inbound", from: "tenant-a-test" })
+      }), { params: Promise.resolve({ id: hookId }) });
+      expect(hookReceiveResponse.status).toBe(200);
+      const hookNotes = await runWs!(wsA.id, () => api().notifications.list());
+      expect(hookNotes.some((item) => item.type === "hook.received" && item.text.includes("Tenant A webhook"))).toBe(true);
+
+      const { PATCH: hookPatch, DELETE: hookDelete } = await import("@/app/api/hooks/[id]/route");
+      const disabledHook = await hookPatch(new Request(`http://localhost/api/hooks/${hookId}`, {
+        method: "PATCH",
+        headers: { cookie: `aiws_session=${cookieA}`, "content-type": "application/json" },
+        body: JSON.stringify({ enabled: false })
+      }), { params: Promise.resolve({ id: hookId }) });
+      expect(disabledHook.status).toBe(200);
+      const disabledReceive = await publicHookPost(new Request(`http://localhost/api/hook/${hookId}`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-webhook-secret": hookCreated.secret },
+        body: "{}"
+      }), { params: Promise.resolve({ id: hookId }) });
+      expect(disabledReceive.status).toBe(409);
+      const deletedHook = await hookDelete(new Request(`http://localhost/api/hooks/${hookId}`, {
+        method: "DELETE",
+        headers: { cookie: `aiws_session=${cookieA}` }
+      }), { params: Promise.resolve({ id: hookId }) });
+      expect(deletedHook.status).toBe(200);
+
       // Tenant Admin is not a platform operator; only the separate DB grant changes this.
       const operatorRequest = new Request("http://localhost/api/system/snapshots", {
         headers: { cookie: `aiws_session=${cookieA}` }
@@ -974,6 +1027,11 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
       await expect(resolveRuntimeTenantRequestContext(userB, wsB.id)).resolves.toBeNull();
       await expect(resolveMappedTenantWorkspace(wsB.id)).resolves.toBeNull();
     } finally {
+      if (hookId) {
+        const { deleteHook } = await import("@/lib/server/hooks");
+        await runWs!(wsA.id, () => deleteHook(hookId));
+        await pg.query("DELETE FROM workspace_kv WHERE workspace_id = 'default' AND key = $1", [`aiws-route:hook:${hookId}`]);
+      }
       // Drain async Workspace snapshot writes before fixture teardown closes the PG pool.
       await flush();
       if (operatorUserId) {
