@@ -80,7 +80,7 @@ The execution used 21 temporary iteration branches (r1–r21), rather than the s
 GitHub API snapshot:
 - PRs #139–#156: CLOSED / NOT MERGED.
 - PR #157: CLOSED / NOT MERGED, head c6ee543d5bd29537b05130f9da94f392e599e0f6.
-- PR #158: OPEN / DRAFT / NOT MERGED, final head 41e37e0f9c310577e7703b7ce7555190d4105a18; tested code parent 7d1e7bad1d6382ad08bd7091504943fcae6868b9.
+- PR #158: OPEN / DRAFT / NOT MERGED; live head is the latest handoff-only commit after tested code SHA 7d1e7bad1d6382ad08bd7091504943fcae6868b9.
 - PR #159: CLOSED / NOT MERGED, duplicate head 7347c809739052f74067a1ce95386b16b86297d1.
 - PR #158 is the final intended PR; its branch is core/CORE-GHA-E2E-20261228-r20.
 - No explicit close operation was invoked by this execution; GitHub reports the earlier iteration PRs closed. The cause was not verified. Do not merge the older PRs.
@@ -90,7 +90,7 @@ Final PR:
 - state OPEN, draft=true, merged=false, mergeable=true at final metadata fetch.
 - base main@bf9391cc7f2c772fd0f2587098a0793fb3f18394.
 - tested code head 7d1e7bad1d6382ad08bd7091504943fcae6868b9.
-- 42 commits, 13 changed files after this final handoff-only update; no product/test/workflow code changed after the tested code SHA.
+- 13 changed files; commit count and final PR head are read from live metadata because this handoff update itself adds a documentation-only commit. No product/test/workflow code changed after the tested code SHA.
 - Handoff is added at the specified inbox path on the task branch. It is not committed to Coordination because the prompt explicitly forbids commits to Coordination. The handoff-only commit changes the final PR head; the tested code SHA remains 7347c809… and the only later change is this Markdown document.
 
 ## 5. GitHub Actions evidence
@@ -418,7 +418,7 @@ Legend: PASS = executed and evidenced; BLOCKED = partial/incomplete evidence; FA
 | 88 | Verify no production endpoints, databases, secrets or customer data are accessed. | PASS | Использовались только ephemeral localhost PG service containers и synthetic fixtures; production endpoints/data не затрагивались. |
 | 89 | Verify the final required-check job depends on all mandatory jobs and fails if any is skipped or failed. | PASS | required-gate depends on ast-audit, tenant-postgres matrix и full-quality и завершился success. |
 | 90 | Verify a rerun of failed jobs does not misrepresent previous failed attempts as success. | PASS | Failed attempts сохранены как failed/cancelled; финальный PASS относится только к run #57 на exact SHA. |
-| 91 | Perform a clean full workflow run after all code changes on the final tested code SHA. | PASS | CORE run #52210622681 на code SHA 7d1e7bad… прошёл; последующий PR head 41e37e0… отличается только handoff Markdown. |
+| 91 | Perform a clean full workflow run after all code changes on the final tested code SHA. | PASS | CORE run #52210622681 на code SHA 7d1e7bad… прошёл; PR head отличается только handoff Markdown commit(ами). |
 | 92 | Run the complete PostgreSQL 16 and 17 matrix on the same final code SHA. | PASS | PG16 и PG17 matrix прошли на одном SHA 7d1e7bad… |
 | 93 | Run AST inventory, compiler diagnostics, dependency graph and call graph on that same final SHA. | PASS | AST inventory/diagnostics/import/call graph выполнены на SHA 7d1e7bad… |
 | 94 | Run the complete backend, API, authorization, security and database test suites on that same final SHA. | PASS | Full backend/API/security/DB suites прошли на SHA 7d1e7bad… |
@@ -426,7 +426,7 @@ Legend: PASS = executed and evidenced; BLOCKED = partial/incomplete evidence; FA
 | 96 | Confirm AUDIT-008 status only from direct evidence; do not close it merely because CI is green. | PASS | AUDIT-008 оставлен CRITICAL/OPEN: default Store fallback сохраняется; исторический run-003 и текущий source risk не опровергнуты. |
 | 97 | Confirm AUDIT-009 status only from direct evidence; do not close it merely because CI is green. | PASS | AUDIT-009 оставлен HIGH/OPEN: API v1 boundary исправлен и regression прошёл, но production-built HTTP runtime matrix не выполнен. |
 | 98 | Confirm tenant isolation verdict separately from generic CI status. | PASS | Tenant Isolation verdict отдельно: NOT VERIFIED / NO-GO; SaaS customer-data admission запрещён. |
-| 99 | Create a draft PR with exact base/head SHAs, scope, risk, test matrix and run links. | PASS | Draft PR #158 открыт, base main@bf9391…, final head 41e37e0…; tested code parent 7d1e7bad… |
+| 99 | Create a draft PR with exact base/head SHAs, scope, risk, test matrix and run links. | PASS | Draft PR #158 открыт, base main@bf9391…, tested code SHA 7d1e7bad…; live PR metadata is authoritative for the later handoff-only head. |
 | 100 | Do not merge, deploy, alter repository settings or claim SaaS admission without explicit owner approval. | PASS | No merge, deployment, settings/rulesets changes or production operations. |
 | 101 | Prepare a complete handoff with executive verdict and exact source baseline SHA. | PASS | Handoff создан в указанной inbox path на task branch. |
 | 102 | List every one of the 120 stages with PASS, FAIL, BLOCKED or NOT APPLICABLE and evidence. | PASS | Все 120 stage entries приведены ниже. |
@@ -438,8 +438,8 @@ Legend: PASS = executed and evidenced; BLOCKED = partial/incomplete evidence; FA
 | 108 | Include PR URL, branch name, base SHA, head SHA and merge status. | PASS | PR URL, branch, base/head SHA и merge status приведены. |
 | 109 | Include remaining security findings and the evidence required to close each one. | PASS | AUDIT-008/009 и оставшиеся evidence gaps описаны. |
 | 110 | State explicitly whether the result is PASS, PARTIAL or BLOCKED; never convert missing evidence into PASS. | PASS | Итог PARTIAL: CI PASS, Tenant Isolation NO-GO. |
-| 111 | Re-fetch the final branch head, PR metadata, workflow runs and artifacts through GitHub API. | PASS | Final branch head 41e37e0…, PR #158, run #52210622681 and artifacts re-fetched through GitHub API. |
-| 112 | Cross-check that every cited run's head_sha equals the final branch SHA or clearly identify matrix-specific commit differences. | PASS | All test runs use code SHA 7d1e7bad…; final PR head 41e37e0… differs only by this handoff Markdown commit. |
+| 111 | Re-fetch the final branch head, PR metadata, workflow runs and artifacts through GitHub API. | PASS | Branch r20, PR #158, run #52210622681 and artifacts re-fetched; the final file write itself creates a docs-only head update. |
+| 112 | Cross-check that every cited run's head_sha equals the final branch SHA or clearly identify matrix-specific commit differences. | PASS | All test runs use code SHA 7d1e7bad…; PR head is later only by handoff Markdown commit(s), with no code delta. |
 | 113 | Cross-check that no mandatory job was skipped, neutral, cancelled or absent. | PASS | В финальном CORE run все mandatory jobs success; full Vitest 1,530/1,530 без skip. |
 | 114 | Cross-check that no tests were disabled, filtered, quarantined or made non-blocking in the patch. | PASS | В финальном patch нет skip/only/filter/continue-on-error; unit tests mock только wrapper для бизнес-логики, live boundary проверен отдельно. |
 | 115 | Cross-check the diff contains no secret, environment, production data or unrelated refactor. | PASS | Diff ограничен CORE code, tests, workflow и handoff; секретов/production data/UI files нет. |
