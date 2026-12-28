@@ -35,9 +35,9 @@
 ## 3. Exact baselines and Coordination references
 
 - Live main: bf9391cc7f2c772fd0f2587098a0793fb3f18394 — не изменён.
-- Live Coordination: 6cb07ed0be34648df8ae403c60bb6024d02c9955 — не изменён.
-- Final task branch r20 before handoff-only commit: 7347c809739052f74067a1ce95386b16b86297d1.
-- Branch compare main → r20: ahead 39, behind 0; merge-base bf9391cc7f2c772fd0f2587098a0793fb3f18394.
+- Live Coordination at final revalidation: c3df7f54ca54f90081450837fb8424dd7adf7d82 — не изменён этим task. Coordinator handoff blobs 14251d1130373c3fce6f90b35a5dc01c33ed6b2a and 85f65d85e1c54d65b361735ebc9158006df7e870 were read; Coordination later advanced with one DESIGN prompt, while the CORE prompt and mandatory documents stayed unchanged. После первой revalidation ветка Coordination продвинулась внешними coordinator/design документами; mandatory docs и CORE prompt не изменились.
+- Final code SHA: 7d1e7bad1d6382ad08bd7091504943fcae6868b9. Branch r20 includes a later handoff-only commit and the deterministic PG17 search-projection test fix.
+- Branch compare main → r20 at final code SHA: ahead 41, behind 0; merge-base bf9391cc7f2c772fd0f2587098a0793fb3f18394.
 - Main baseline CI run 52087121528 on bf9391cc… was successful; it did not include this AST graph or the final PG16/17 Tenant matrix.
 
 Task prompt:
@@ -49,6 +49,8 @@ Previous context read:
 - CORE GitHub-native prompt blob 8c798b401daa2aac103e52bad79a33c165d920b6.
 - Portable AST handoff blob 6a140aa641d0c326e323a2344c7dd24388ce39b3.
 - GitHub-native verification handoff blob e0acff7413eb11f31b8384f676e9eec3ff7695ac.
+- Coordinator CORE live revalidation/correction baseline blob 14251d1130373c3fce6f90b35a5dc01c33ed6b2a.
+- Coordinator DESIGN PR137 revalidation baseline blob 85f65d85e1c54d65b361735ebc9158006df7e870.
 
 Mandatory Coordination documents were read at live Coordination@6cb07ed0…:
 - AGENT_MANDATORY_GATE.md — b872bab3afa06cd98193555fa3cc21599ae778cf
@@ -78,7 +80,7 @@ The execution used 21 temporary iteration branches (r1–r21), rather than the s
 GitHub API snapshot:
 - PRs #139–#156: CLOSED / NOT MERGED.
 - PR #157: CLOSED / NOT MERGED, head c6ee543d5bd29537b05130f9da94f392e599e0f6.
-- PR #158: OPEN / DRAFT / NOT MERGED, head 7347c809739052f74067a1ce95386b16b86297d1.
+- PR #158: OPEN / DRAFT / NOT MERGED, head 7d1e7bad1d6382ad08bd7091504943fcae6868b9.
 - PR #159: CLOSED / NOT MERGED, duplicate head 7347c809739052f74067a1ce95386b16b86297d1.
 - PR #158 is the final intended PR; its branch is core/CORE-GHA-E2E-20261228-r20.
 - No explicit close operation was invoked by this execution; GitHub reports the earlier iteration PRs closed. The cause was not verified. Do not merge the older PRs.
@@ -87,15 +89,24 @@ Final PR:
 - https://github.com/avsuglobov/Var3-Qwen/pull/158
 - state OPEN, draft=true, merged=false, mergeable=true at final metadata fetch.
 - base main@bf9391cc7f2c772fd0f2587098a0793fb3f18394.
-- tested code head 7347c809739052f74067a1ce95386b16b86297d1.
-- 39 commits, 12 changed files before this handoff file.
+- tested code head 7d1e7bad1d6382ad08bd7091504943fcae6868b9.
+- 41 commits, 13 changed files at the last PR metadata fetch; this final handoff revision adds one documentation-only commit.
 - Handoff is added at the specified inbox path on the task branch. It is not committed to Coordination because the prompt explicitly forbids commits to Coordination. The handoff-only commit changes the final PR head; the tested code SHA remains 7347c809… and the only later change is this Markdown document.
 
 ## 5. GitHub Actions evidence
 
 ### Final CORE hosted workflow
-Run: https://github.com/avsuglobov/Var3-Qwen/actions/runs/52208618199  
-Conclusion: success. Source head SHA: 7347c809739052f74067a1ce95386b16b86297d1.
+Run: https://github.com/avsuglobov/Var3-Qwen/actions/runs/52210622681  
+Conclusion: success. Source head SHA: 7d1e7bad1d6382ad08bd7091504943fcae6868b9.
+
+Jobs:
+- AST and call graph — job 161453429044 — success.
+- Tenant acceptance PostgreSQL 17 — job 161453429038 — success.
+- Tenant acceptance PostgreSQL 16 — job 161453428794 — success.
+- Typecheck/lint/colors/production build/API E2E — job 161453429213 — success.
+- Required CORE gate — job 161454135657 — success.
+
+Preceding CORE run #52208618199 on 7347c809… also passed; it is superseded by the deterministic search-index test correction on 7d1e7bad….
 
 Jobs:
 - AST and call graph — job 161447095375 — success.
@@ -105,22 +116,37 @@ Jobs:
 - Required CORE gate — job 161448068011 — success.
 
 ### Main CI
-Run: https://github.com/avsuglobov/Var3-Qwen/actions/runs/52208618169  
-Conclusion: success, same source SHA 7347c809….
+Run: https://github.com/avsuglobov/Var3-Qwen/actions/runs/52210622683  
+Conclusion: success, same source SHA 7d1e7bad….
 
 Jobs:
-- Quality, PostgreSQL tests, AI eval and production build — 161446920586 — success.
-- W-4 entitlement projection PostgreSQL 16 — 161446921094 — success.
-- W-4 entitlement projection PostgreSQL 17 — 161446921116 — success.
-- Security E2E R4/R4b/R5 — 161446921225 — success.
+- Quality, PostgreSQL tests, AI eval and production build — 161453428717 — success.
+- W-4 entitlement projection PostgreSQL 16 — 161453428656 — success.
+- W-4 entitlement projection PostgreSQL 17 — 161453428682 — success.
+- Security E2E R4/R4b/R5 — 161453428467 — success.
 
 ### W-0.1 migrations
-Run: https://github.com/avsuglobov/Var3-Qwen/actions/runs/52208702701  
-Conclusion: success, same source SHA 7347c809….
-- PG16 migration/integration job 161447198354 — success.
-- PG17 migration/integration job 161447198665 — success.
+Run: https://github.com/avsuglobov/Var3-Qwen/actions/runs/52210622749  
+Conclusion: success, same source SHA 7d1e7bad….
+- PG16 migration/integration job 161453428959 — success.
+- PG17 migration/integration job 161453428727 — success.
 
-An additional UI audit P1 workflow was triggered by web/** path filters; it is a separate DESIGN read-only workflow and was still in progress at the last status fetch. No UI files were changed and it is not a CORE required gate.
+An additional UI audit P1 workflow was triggered by web/** path filters (run 52210622770); it is a separate DESIGN read-only workflow and was still in progress at the last status fetch. No UI files were changed and it is not a CORE required gate.
+
+## 5A. PG17 search-projection flake and correction
+
+Coordinator revalidation handoff (Coordination blob 14251d1130373c3fce6f90b35a5dc01c33ed6b2a) identified a same-SHA PG17 failure in run #52208702628, job 161447198251, at the post-restart search assertion for DOC-9001. PG16 and the full Vitest suite on the same SHA passed. The failure was reproduced as nondeterministic: the first rerun on the same SHA (job 161451938018) passed; a second rerun (job 161452947142) also passed.
+
+Source inspection identified the race: search indexing is scheduled by a process-local 150ms debounce timer; the test used a fixed 400ms sleep followed by flush and simulated process shutdown. Under runner scheduling/PG17 load, the timer could enqueue the search_docs projection after the flush/close sequence. This was not a changed expected result or a product assertion failure.
+
+Correction on code SHA 7d1e7bad…:
+- Removed the fixed 400ms sleep.
+- Polls the exact search_docs row for Workspace A / DOC-9001 with a 5s deadline and 50ms interval.
+- Calls driver flush during polling.
+- Asserts the projection is durably present before simulated process restart.
+- Retains the original post-restart driverSearch assertion.
+
+The corrected test and full matrix passed on PG16 and PG17 in final CORE run #52210622681. No expected result was weakened.
 
 ## 6. Toolchain and test commands
 
@@ -146,8 +172,8 @@ Commands executed by Actions:
 - npm run e2e:api
 
 Final results:
-- PG16 full Vitest: 140 files passed, 1,530 tests passed, 0 failed, 0 skipped.
-- PG17 full Vitest: 140 files passed, 1,530 tests passed, 0 failed, 0 skipped.
+- PG16 full Vitest on 7d1e7bad…: 140 files, 1,530 tests passed, 0 failed, 0 skipped.
+- PG17 full Vitest on 7d1e7bad…: 140 files, 1,530 tests passed, 0 failed, 0 skipped.
 - W-3.1 live Tenant suite: 16/16 passed on each PG major.
 - API E2E: 43 checks passed.
 - Typecheck, lint, color checks, production build passed.
@@ -158,24 +184,24 @@ Final results:
 ## 7. AST evidence
 
 Artifact:
-- name: core-ast-7347c809739052f74067a1ce95386b16b86297d1
-- ID: 18015856160
-- SHA256 digest: 0105a17ecdbd578aedcb574cc7b6da66c8c6ceac6cf87519ce89662182c5b567
-- size: 914,197 bytes
-- download: https://api.github.com/repos/avsuglobov/Var3-Qwen/actions/artifacts/18015856160/zip
-- sourceCommit inside summary.json: 7347c809739052f74067a1ce95386b16b86297d1
+- name: core-ast-7d1e7bad1d6382ad08bd7091504943fcae6868b9
+- ID: 18015637617
+- SHA256 digest: 635dde58e5872f92087006e2cef895a58dc0168b5dcbfde7b06505b3a03f3286
+- download: https://api.github.com/repos/avsuglobov/Var3-Qwen/actions/artifacts/18015637617/zip
+- sourceCommit inside summary.json: 7d1e7bad1d6382ad08bd7091504943fcae6868b9
 
 AST summary:
 - TypeScript: 5.9.3.
 - Source files: 606; Git blob SHA present for all 606.
 - TypeScript diagnostics: 0.
 - Import edges: 3,248; unresolved imports: 0.
-- Call graph edges: 44,329.
+- Call graph edges: 44,335.
 - Unresolved call edges: 233.
 - Store data-access callsites: 362 (351 Store API access, 11 raw driver access).
 - getServerStore factory calls: 416, reported separately from data accesses.
 - API route method roots: 180.
 - Route roots reaching Store data access: 53 across 46 unique route files.
+- Call graph edges: 44,335; unresolved calls: 233; import edges: 3,248; unresolved imports: 0.
 
 The 11 raw driver access callsites:
 - lib/server/workspaces/index.ts lines 63–65: global Workspace registry getItem/setItem/keys. This is SYSTEM/GLOBAL REGISTRY but still uses a broad raw driver capability.
@@ -203,6 +229,7 @@ The 233 unresolved calls are explicit unknown edges, not zero. Reflection, dynam
 4. web/tests/postgres-tenancy.test.ts
    - Added positive Tenant A webhook lifecycle coverage: create, list, public receive, disable, reject disabled receive, delete.
    - The live PG test also validates public route mapping to Tenant A Workspace.
+   - Replaced the fixed 400ms search debounce sleep with a bounded poll (5s deadline/50ms interval) for the exact persisted search_docs row before simulated process restart. The expected search result remains unchanged; the test now waits for the actual durable projection rather than assuming the timer has fired.
 
 5. web/e2e/api.check.mjs
    - Legacy file-driver open-mode API E2E now verifies webhook management is fail-closed without active Tenant context.
@@ -240,7 +267,7 @@ Snapshot commit for all entries below: 7347c809739052f74067a1ce95386b16b86297d1.
 | web/lib/server/auth.ts | b54b9900ab067db2758f9c400edc8e630f399e86 |
 | web/tests/agent-routing.test.ts | 702fa7166f21ab3de2206dc217bcd04fb4507809 |
 | web/tests/hooks.test.ts | 74e4b2546c75d1cbf1b06dbcd612ec6c6677cba1 |
-| web/tests/postgres-tenancy.test.ts | 9b6e3e49883f057ae2b127aa5702cc86e8650f1a |
+| web/tests/postgres-tenancy.test.ts | 77d138a04f4a21c895efcfd0d5ee1073436b9344 |
 | web/tests/saas-schema-bootstrap.test.ts | e0ad1fc5d3f677d480f9ce6eb0644e81507e448b |
 | web/tests/tenant-route-guard-inventory.test.ts | 56603caae462993c8b42d268b7bf0482fba31c7e |
 
@@ -281,7 +308,7 @@ Baseline main@bf9391cc…:
 - CI run 52087121528 success.
 - Baseline did not provide this AST call graph, exact PG16/17 Tenant matrix, or 43-check REST API E2E.
 
-Final code SHA 7347c809…:
+Final code SHA 7d1e7bad…:
 - AST PASS.
 - PG16 full suite 1,530/1,530 PASS.
 - PG17 full suite 1,530/1,530 PASS.
