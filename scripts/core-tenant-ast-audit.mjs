@@ -2,6 +2,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
+import { execFileSync } from "node:child_process";
+import { builtinModules } from "node:module";
 import { createRequire } from "node:module";
 const require = createRequire(path.join(process.cwd(), "package.json"));
 const ts = require("typescript");
@@ -28,7 +30,8 @@ const diagnostics = ts.getPreEmitDiagnostics(program).map(d => ({
 }));
 const inventory = sourceFiles.map(sf => {
   let size=0; try { size=fs.statSync(sf.fileName).size; } catch {}
-  return {path:rel(sf.fileName), language:sf.scriptKind, sizeBytes:size};
+  let gitBlobSha=null; try { gitBlobSha=execFileSync("git",["hash-object",sf.fileName],{encoding:"utf8"}).trim(); } catch {}
+  return {path:rel(sf.fileName), language:sf.scriptKind, sizeBytes:size, gitBlobSha};
 }).sort((a,b)=>a.path.localeCompare(b.path));
 const imports=[], calls=[], storeSites=[], unresolved=[];
 const symbolKey = sym => {
@@ -40,6 +43,22 @@ const symbolKey = sym => {
 function enclosingFunction(n) {
   for(let p=n.parent;p;p=p.parent) if(ts.isFunctionLike(p)) return p;
   return undefined;
+}
+function isStoreRoot(expr) {
+  let base=expr;
+  while(ts.isPropertyAccessExpression(base)||ts.isElementAccessExpression(base)) base=base.expression;
+  const isFactoryCall=node=>{
+    if(!ts.isCallExpression(node)) return false;
+    const sym=checker.getSymbolAtLocation(node.expression);
+    const t=symbolKey(sym);
+    return t?.name==="getServerStore" || (t?.declaration||"").includes("/lib/server/store.ts");
+  };
+  if(isFactoryCall(base)) return true;
+  if(ts.isIdentifier(base)) {
+    const sym=checker.getSymbolAtLocation(base);
+    for(const d of sym?.declarations||[]) if(ts.isVariableDeclaration(d)&&d.initializer&&isFactoryCall(d.initializer)) return true;
+  }
+  return false;
 }
 function functionName(n) {
   const f=enclosingFunction(n); if(!f) return "<module>";
@@ -56,7 +75,9 @@ for (const sf of sourceFiles) {
       const spec=n.moduleSpecifier;
       if(spec && ts.isStringLiteral(spec)) {
         const resolved=ts.resolveModuleName(spec.text,sf.fileName,parsed.options,ts.sys).resolvedModule;
-        imports.push({from,specifier:spec.text,to:resolved?rel(resolved.resolvedFileName):null,unresolved:!resolved});
+        const builtin=spec.text.startsWith("node:") || builtinModules.includes(spec.text);
+        const asset=/\\.(css|scss|sass|less|svg|png|jpe?g|webp|woff2?)$/i.test(spec.text);
+        imports.push({from,specifier:spec.text,to:resolved?rel(resolved.resolvedFileName):null,unresolved:!resolved&&!builtin&&!asset,resolutionKind:resolved?"resolved":builtin?"node-builtin":asset?"asset":"unresolved"});
       }
     }
     if(ts.isCallExpression(n)||ts.isNewExpression(n)) {
