@@ -7,11 +7,12 @@
 name: CI
 
 on:
-  # Product task branches are verified through pull_request; avoid duplicate push + PR runs.
+  # Every branch push is verified; PR creation/reopen also gets a check without duplicate synchronize runs.
   push:
-    branches: [main]
+    branches: ['**']
   pull_request:
     branches: [main]
+    types: [opened, reopened, ready_for_review]
 
 permissions:
   contents: read
@@ -97,7 +98,7 @@ jobs:
       - name: Record exact checkout SHA
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          { echo "Commit: `$GITHUB_SHA`"; echo "Event: $GITHUB_EVENT_NAME"; } >> "$GITHUB_STEP_SUMMARY"
+          { echo "Commit: $GITHUB_SHA"; echo "Event: $GITHUB_EVENT_NAME"; } >> "$GITHUB_STEP_SUMMARY"
 
   w4-entitlement-projection:
     name: "W-4 entitlement outbox/projection — PostgreSQL ${{ matrix.pg }}"
@@ -148,7 +149,7 @@ jobs:
       - name: Record exact checkout SHA
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          { echo "Commit: `$GITHUB_SHA`"; echo "PostgreSQL matrix: ${{ matrix.pg }}"; } >> "$GITHUB_STEP_SUMMARY"
+          { echo "Commit: $GITHUB_SHA"; echo "PostgreSQL matrix: ${{ matrix.pg }}"; } >> "$GITHUB_STEP_SUMMARY"
 
   security-e2e:
     name: "Security E2E — R${{ matrix.suite }}"
@@ -163,7 +164,7 @@ jobs:
       - name: Record exact checkout SHA
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          { echo "Commit: `$GITHUB_SHA`"; echo "Suite: R${{ matrix.suite }}"; } >> "$GITHUB_STEP_SUMMARY"
+          { echo "Commit: $GITHUB_SHA"; echo "Suite: R${{ matrix.suite }}"; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/setup-node@v5
         with:
           node-version: 22
@@ -258,7 +259,7 @@ jobs:
       - name: Record exact checkout SHA
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          { echo "Commit: `$GITHUB_SHA`"; echo "Suite: npm run e2e:shell"; } >> "$GITHUB_STEP_SUMMARY"
+          { echo "Commit: $GITHUB_SHA"; echo "Suite: npm run e2e:shell"; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/setup-node@v5
         with:
           node-version: 22
@@ -296,7 +297,7 @@ jobs:
       - name: Record exact checkout SHA
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          { echo "Commit: `$GITHUB_SHA`"; echo "Suite: npm run e2e:ops"; } >> "$GITHUB_STEP_SUMMARY"
+          { echo "Commit: $GITHUB_SHA"; echo "Suite: npm run e2e:ops"; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/setup-node@v5
         with:
           node-version: 22
@@ -358,4 +359,4 @@ jobs:
             exit 1
           fi
           echo "All mandatory CI/UI/Security jobs succeeded on $GITHUB_SHA."
-          echo "Commit: `$GITHUB_SHA`" >> "$GITHUB_STEP_SUMMARY"
+          echo "Commit: $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
