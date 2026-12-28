@@ -587,12 +587,18 @@ async function main() {
     check("этап 18: повторный вход администратора подтверждён сервером", adminReauthProbe.mode === "users" && adminReauthProbe.role === "admin", JSON.stringify({ mode: adminReauthProbe.mode, role: adminReauthProbe.role }));
     check("этап 18: обычная admin-сессия не получает системные reset и Tenant debug полномочия без соответствующего контекста/grant", adminReauthProbe.resetStatus === 403 && adminReauthProbe.debugStatus === 403, JSON.stringify(adminReauthProbe));
     // /api/auth/users is guarded by Platform Operator, not by the legacy account role "admin".
-    // Keep this negative authorization assertion; do not mint a Platform Operator grant in DESIGN.
+    // Denial modes of guardSystemApi (web/lib/server/auth.ts): on the durable PostgreSQL
+    // control plane an ordinary admin without a grant receives 403; on this isolated
+    // file driver the operator-grant lookup itself fails closed with 503 («Проверка
+    // полномочий платформенного оператора временно недоступна»), because
+    // postgresControlPlane() rejects the file store. Either way an ordinary admin
+    // session is denied; keep this negative authorization assertion and do not mint
+    // a Platform Operator grant in DESIGN.
     const viewerProvisionProbe = await page.evaluate(async () => {
       const response = await fetch("/api/auth/users", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ login: "viewer1", password: "Password123", password2: "Password123", role: "viewer" }) });
       return { status: response.status, body: await response.json().catch(() => null) };
     });
-    check("этап 18: обычная admin-сессия не может создавать Platform Operator-managed users", viewerProvisionProbe.status === 403, JSON.stringify(viewerProvisionProbe));
+    check("этап 18: обычная admin-сессия не может создавать Platform Operator-managed users (file driver: fail-closed 503)", viewerProvisionProbe.status === 503, JSON.stringify(viewerProvisionProbe));
     if (viewerProvisionProbe.status !== 201) {
       throw new Error("BLOCKED: viewer1 provisioning requires CORE-approved user-management permission / Platform Operator test identity. Downstream Lead/Task seed and viewer read-only checks were not run; no timeout cascade.");
     }
