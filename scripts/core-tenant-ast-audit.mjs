@@ -76,7 +76,7 @@ function functionName(n) {
 for (const sf of sourceFiles) {
   const from=rel(sf.fileName);
   const visit=n=>{
-    if(from.startsWith("app/api/") && /\\/route\\.[cm]?[jt]sx?$/.test(from)) {
+    if(from.startsWith("app/api/") && /\/route\.[cm]?[jt]sx?$/.test(from)) {
       const methods=new Set(["GET","POST","PUT","PATCH","DELETE","HEAD","OPTIONS"]);
       if(ts.isFunctionDeclaration(n) && n.name && methods.has(n.name.text) && n.modifiers?.some(m=>m.kind===ts.SyntaxKind.ExportKeyword)) {
         routeRoots.push({id:functionNodeId(n,sf),file:from,method:n.name.text,kind:"direct-handler"});
