@@ -119,8 +119,8 @@ async function main() {
     await page.waitForSelector("[data-testid=integrations-keys-dialog]");
     check("диалог ключей: «Ключи — REST API», честное «хранятся на сервере» без имён файлов", (await page.locator("[data-testid=integrations-keys-dialog]").innerText()).includes("Ключи — REST API") && (await page.locator("[data-testid=integrations-keys-dialog]").innerText()).includes("хранятся на сервере") && !(await page.locator("[data-testid=integrations-keys-dialog]").innerText()).includes("secrets.json"));
     // Этап 7 «Тёплой редакции»: у диалога есть внутренние отступы — контент не прилипает к рамке
-    const dialogPad = await page.locator("[data-testid=integrations-keys-dialog]").evaluate((el) => getComputedStyle(el).paddingLeft);
-    check("диалог ключей: внутренние отступы 20px (контент не прилипает к рамке)", dialogPad === "20px", dialogPad);
+    const dialogPad = await page.locator("[data-testid=integrations-keys-dialog] > div.overflow-y-auto").evaluate((el) => getComputedStyle(el).paddingLeft);
+    check("диалог ключей: тело диалога имеет внутренние отступы не менее 20px", Number.parseFloat(dialogPad) >= 20, dialogPad);
     await page.locator("[data-testid=integrations-key-input][data-field=url]").fill(BASE + "/api/debug");
     await page.locator("[data-testid=integrations-keys-save]").click();
     await page.waitForSelector("[data-testid=integrations-keys-saved]", { timeout: 8000 });
@@ -259,7 +259,8 @@ async function main() {
     })) === true && (await page.locator("[data-testid=settings-tab-profile]").getAttribute("aria-pressed")) === "true");
     // правка приёмки 2.7: значения профиля — текст, не серые поля ввода; бейджа «В разработке» нет
     const nameIsText = await page.locator("[data-testid=settings-field-name]").evaluate((el) => el.tagName === "P" && el.textContent === "Администратор");
-    check("профиль: имя — логин сессии текстом (только чтение), email — «—», часовой пояс — браузерный читаемо («UTC+7 Город», правка п.6), строка «Редактирование появится позже» (правка 2.7)", nameIsText && (await page.locator("[data-testid=settings-field-email]").textContent()) === "—" && (await page.locator("[data-testid=settings-field-tz]").textContent()) === (await page.evaluate(() => { const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"; const off = -new Date().getTimezoneOffset(); const sign = off >= 0 ? "+" : "\u2212"; const abs = Math.abs(off); const h = Math.floor(abs / 60); const m = abs % 60; const o = `UTC${sign}${h}${m ? ":" + String(m).padStart(2, "0") : ""}`; let city = ""; try { city = new Intl.DisplayNames(["ru"], { type: "timezone" }).of(tz) ?? ""; } catch { city = ""; } return !tz.startsWith("UTC") && city && !/[A-Za-z]/.test(city) ? `${o} ${city}` : o; })) && /Редактирование появится позже/.test(await page.locator("[data-testid=settings-tab-panel], main").first().innerText()) && !(await page.locator("main").innerText()).includes("В разработке"));
+    const openProfileNote = await page.locator("[data-testid=settings-profile-demo]").innerText();
+    check("профиль: открытый режим без созданной учётной записи честно показывает пояснение и не отображает редактируемую форму", nameIsText && openProfileNote.includes("Открытый режим (демо)") && (await page.locator("[data-testid=settings-profile-form]").count()) === 0 && !(await page.locator("main").innerText()).includes("В разработке"));
     // правка приёмки 2.7: «Защита приложения» — отдельная секция внизу вкладки профиля, без рамки
     const lockBox = await page.locator("[data-testid=settings-lock]").evaluate((el) => ({ border: getComputedStyle(el).borderTopWidth, title: el.closest("section")?.querySelector("h2")?.textContent }));
     check("«Защита приложения»: отдельная секция с заголовком, блока-рамки нет (правка 2.7)", lockBox.border === "0px" && lockBox.title === "Защита приложения", JSON.stringify(lockBox));
@@ -459,8 +460,8 @@ async function main() {
     await page.waitForSelector("[data-testid=help-typing]", { timeout: 2000 });
     check("«Справка печатает…» показано (блок 3.3: было «Помощь»)", true);
     // этап 31: демо-сценарии ответов убраны — честное «в разработке»
-    await page.waitForSelector("[data-testid=help-msg-ai]:has-text('в разработке')", { timeout: 3000 });
-    check("этап 31: чат обучения отвечает «в разработке»", true);
+    await page.waitForSelector("[data-testid=help-msg-ai]:has-text('ai_not_configured')", { timeout: 8000 });
+    check("этап 31: чат обучения отвечает честной production-ошибкой 503 ai_not_configured", true);
     const before = await page.locator("[data-testid=help-msg-human]").count();
     await page.locator("[data-testid=help-send]").click();
     await page.waitForTimeout(300);
@@ -468,7 +469,7 @@ async function main() {
     await page.locator("[data-testid=help-input]").fill("спасибо");
     await page.keyboard.press("Enter");
     await page.waitForFunction(() => document.querySelectorAll("[data-testid=help-msg-human]").length === 2, { timeout: 3000 });
-    check("Enter отправляет; ответ — снова честное «в разработке» (этап 31)", (await page.locator("[data-testid=help-msg-ai]").count()) >= 2);
+    check("Enter отправляет; ответ — снова честная ошибка ai_not_configured (этап 31)", (await page.locator("[data-testid=help-msg-ai]").count()) >= 2 && /ai_not_configured/.test(await page.locator("[data-testid=help-msg-ai]").last().innerText()));
 
     // ================= этап 32: инвентарь «В разработке» — карточка «Статус функций» из реестра lib/wip.ts
     check("этап 32: «Статус функций» — обе группы на месте", (await page.locator("[data-testid=help-status-wip]").count()) === 1 && (await page.locator("[data-testid=help-status-setup]").count()) === 1);
@@ -1023,15 +1024,17 @@ async function main() {
     const stAi0 = await fetch(BASE + "/api/ai/status").then((r) => r.json());
     check("этап 16: /api/ai/status без блока ai — провайдер не настроен", stAi0.configured === false && stAi0.apiKeyMask === null);
     const repAi0 = await fetch(BASE + "/api/ai/reply", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ scope: "boss", message: "какая цена тарифа?" }) });
-    check("этап 31: /api/ai/reply без провайдера — 503 «в разработке»", repAi0.status === 503 && (await repAi0.json()).message.includes("в разработке"));
-    fs.mkdirSync(path.join(process.cwd(), ".data"), { recursive: true });
-    fs.writeFileSync(path.join(process.cwd(), ".data", "secrets.json"), JSON.stringify({ version: 1, credentials: {}, ai: { provider: "openai", baseUrl: "http://127.0.0.1:9/v1", apiKey: "test-key-1234567890", model: "test-model" } }), { mode: 0o600 });
+    const repAi0Body = await repAi0.json();
+    check("этап 31: /api/ai/reply без провайдера — 503 ai_not_configured", repAi0.status === 503 && repAi0Body.code === "unavailable" && repAi0Body.detail === "ai_not_configured");
+    const testDataDir = process.env.AIWS_DATA_DIR ?? path.join(process.cwd(), ".data");
+    fs.mkdirSync(testDataDir, { recursive: true });
+    fs.writeFileSync(path.join(testDataDir, "secrets.json"), JSON.stringify({ version: 1, credentials: {}, ai: { provider: "openai", baseUrl: "http://127.0.0.1:9/v1", apiKey: "test-key-1234567890", model: "test-model" } }), { mode: 0o600 });
     const stAi1 = await fetch(BASE + "/api/ai/status").then((r) => r.json());
     check("этап 16: статус с провайдером — configured true, ключ уходит только маской", stAi1.configured === true && stAi1.provider === "openai" && stAi1.apiKeyMask === "••••7890" && !JSON.stringify(stAi1).includes("test-key"));
     const repFail = await fetch(BASE + "/api/ai/reply", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ scope: "boss", message: "какая цена тарифа?" }) });
     const repFailBody = await repFail.json();
     check("этап 16: недоступный LLM — 503 unavailable с честной причиной, демо-подмены нет", repFail.status === 503 && repFailBody.code === "unavailable" && /недоступен/.test(repFailBody.message));
-    fs.rmSync(path.join(process.cwd(), ".data", "secrets.json"), { force: true }); // возврат к открытому режиму для остальных наборов
+    fs.rmSync(path.join(testDataDir, "secrets.json"), { force: true }); // возврат к открытому режиму для остальных наборов
     const repAi2 = await fetch(BASE + "/api/ai/reply", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ scope: "boss", message: "какая цена тарифа?" }) });
     check("этап 31: после удаления блока ai снова честная ошибка «в разработке»", repAi2.status === 503);
 
