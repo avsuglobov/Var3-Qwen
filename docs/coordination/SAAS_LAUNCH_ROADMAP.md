@@ -1,5 +1,16 @@
 # Var3-Qwen — SaaS Launch Roadmap
 
+> **Live coordinator update — 2026-12-28 (supersedes stale PR #164 / main snapshot below).**
+>
+> - `main` now points to merge commit `e626c4845b54188b74ac89c91877cdb758bfb21a` (PR #165 merged 2026-12-28 07:36:54Z).
+> - PR [#164](https://github.com/avsuglobov/Var3-Qwen/pull/164) is CLOSED / MERGED into `core/P0-tenant-isolation-preparation` at `1bc6d24a30537ae308f4d61e83e52c72bbafac58`; PR [#165](https://github.com/avsuglobov/Var3-Qwen/pull/165) then integrated that branch into `main`. Do not describe #164 as open or pending.
+> - On integration SHA `1bc6d24a30537ae308f4d61e83e52c72bbafac58`, CORE hosted E2E run [52246874705](https://github.com/avsuglobov/Var3-Qwen/actions/runs/52246874705) and CI run [52246874732](https://github.com/avsuglobov/Var3-Qwen/actions/runs/52246874732) both completed successfully. Hosted E2E jobs PASS: Tenant acceptance PG16/PG17, real-HTTP Tenant acceptance PG16/PG17, TypeScript Compiler API AST/call graph, typecheck/lint/colors/production build, and required CORE gate. CI jobs PASS: security R4/R4b/R5, quality/tests/eval/build, W-4 entitlement PG16/PG17.
+> - Hosted evidence artifacts are present and unexpired: `tenant-http-pg16`, `tenant-http-pg17`, `tenant-vitest-pg16`, `tenant-vitest-pg17`, and `core-ast` (all tied to the integration SHA above).
+> - PR #137 remains OPEN / NOT MERGED in the latest PR search result. Its exact current head, full diff, dedicated browser acceptance, and scope still require a fresh live review; do not infer acceptance from older CI.
+> - This closes the previously pending hosted workflow verification for the integrated CORE change; it does **not** close every Tenant/SaaS admission requirement or authorize customer data, route admission, production deployment, or further merges.
+> - The older baseline and PR status in Section 3 and the old PR #164 action in Section 7 are historical snapshots; use this update and fresh live refs as authoritative.
+
+
 **Версия:** 1.0  
 **Дата актуализации:** 2026-12-28  
 **Ветка:** `Coordination`  
