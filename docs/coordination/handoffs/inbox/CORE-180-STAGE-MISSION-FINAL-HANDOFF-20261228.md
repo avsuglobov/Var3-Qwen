@@ -2,6 +2,7 @@
 
 **Репозиторий:** `avsuglobov/Var3-Qwen`. **Целевая ветка:** `core/P0-tenant-isolation-preparation`.
 **Финальный кодовый SHA миссии:** `c3a9ff162c1626465feb91f17a740828306b4803` — merge PR #162 (источник: единственная временная ветка `core/CORE-180-STAGE-MISSION-20261228`, созданная от `183c4713`, история не переписывалась, force-push не применялся).
+**Актуальный SHA после сессии продолжения:** `dc3685da` (merge PR #163) + последующие evidence-коммиты — см. раздел «Продолжение миссии» в конце документа.
 **Задание:** `docs/coordination/agent-prompts/CORE-COMMERCIAL-SAAS-TECHNICAL-READINESS-AND-FULL-TESTING-180-STAGES-20261228.md` (ветка `Coordination`, SHA `a52ef108`).
 **Примечание о месте handoff:** задание (§6.R.171) требует сохранить handoff в `Coordination`, но §4.2 запрещает агенту изменять ветку `Coordination` — применён прямой запрет; handoff и evidence сохранены в CORE-ветке (конвенция PR #161). Владелец/координатор может перенести статус в `Coordination` при ревью.
 
@@ -29,18 +30,28 @@
 
 ## Вердикт
 
-**TECHNICALLY READY FOR PRE-PRODUCTION TESTING — УСЛОВНО:** все доступные обязательные тесты PASS (4/4 на точных SHA миссии); для полного закрытия §5-критерия остаётся ЕДИНСТВЕННЫЙ внешний шаг — применение workflow-патча владельцем (XB-1) и прогон hosted acceptance + real-HTTP приёмки на `c3a9ff16`. Коммерческая/production readiness НЕ объявляется (§4.10). Детальный вердикт и риски: `CORE-180-CI-MATRIX-AND-VERDICT-20261228.md`.
+**TECHNICALLY READY FOR PRE-PRODUCTION TESTING — УСЛОВНО:** все доступные обязательные тесты PASS (4/4 на точных SHA миссии); для полного закрытия §5-критерия остаётся ЕДИНСТВЕННЫЙ внешний шаг — применение workflow-патча владельцем (XB-1) и прогон hosted acceptance + real-HTTP приёмки на точном финальном SHA. Коммерческая/production readiness НЕ объявляется (§4.10). Детальный вердикт и риски: `CORE-180-CI-MATRIX-AND-VERDICT-20261228.md`.
 
 ## Следующий тестовый пакет (stage R.178 — test-entry plan)
 
 1. **Владелец применяет патч** XB-1 (Settings → Applications → выдать `workflows: write` App; или ручное применение diff из evidence-документа).
 2. Push (или re-run) на `core/P0-tenant-isolation-preparation` → ожидание: workflow «CORE hosted end-to-end» — jobs ast-audit, tenant-postgres (PG16, PG17), full-quality, **http-tenant-acceptance (PG16, PG17)**, required-gate — все SUCCESS; артефакты: `core-ast-<sha>`, `tenant-vitest-pg16/17-<sha>.xml`, `tenant-http-pg16/17-<sha>.json` (все `checks: ok`).
-3. При провале http-tenant-acceptance — читать JSON-отчёт артефакта (поле `failures`/`fatal`) и лог job'а; чинить по reproducer'у (набор самодостаточен: фикстуры создаёт сам, порт 3141, БД disposable).
+3. При провале http-tenant-acceptance — читать JSON-отчёт артефакта (поле `failures`/`fatal`) и лог job'а; чинить по reproducer'у (набор самодостаточен: фикстуры создаёт сам, включая схему — фаза разогрева D-11; порт 3141, БД disposable).
 4. Затем — следующий этап (pre-production): TC-W4-001 mapping-аппрувалы (XB-2), AI-credits политики (XB-3), SSRF allowlist и metrics/alerting — по решениям владельца.
 
 ## Короткая команда (stage 180)
 
-**Готово:** real-HTTP двухтенантная приёмка (код+скрипт) и регрессия AUDIT-009 — в целевой ветке (`c3a9ff16`); все доступные обязательные CI — 4/4 SUCCESS на точных SHA; полный evidence-пакет миссии (8 документов) в репозитории; workflow-патч подготовлен.
+**Готово:** real-HTTP двухтенантная приёмка (код+скрипт, включая самобутстрап схемы) и регрессия AUDIT-009 — в целевой ветке; все доступные обязательные CI — 4/4 SUCCESS на точных SHA; полный evidence-пакет миссии (8 документов) в репозитории; workflow-патч подготовлен.
 **Не готово:** применение workflow-патча и прогон hosted acceptance + real-HTTP приёмки на hosted runners (XB-1 — внешний блокер, два варианта устранения за владельцем); owner-decision гэпы D-7…D-10/XB-2…XB-4.
 **Тесты выполнены:** CI 4/4 (baseline `183c4713` #52222293940; PR #162 `1f755444` #52227696559; merge `c3a9ff16` Actions #2097; промежуточные #2092–#2096) — все SUCCESS; vitest-матрица изоляции in-process зелёная; регрессия AUDIT-009 зелёная.
 **Следующий тестовый пакет:** «CORE hosted end-to-end» на целевой ветке после применения патча XB-1 → http-tenant-acceptance PG16/17 (артефакт tenant-http-pg*.json со всеми checks: ok).
+
+---
+
+## Продолжение миссии — верификационная сессия 2026-12-28 (после этого handoff)
+
+1. **Живая перепроверка всех ключевых заявлений:** финальный кодовый SHA на момент старта сессии — `4364599e` (5 док-коммитов handoff/evidence поверх `c3a9ff16`): CI run 52230648924 (Actions #2106) — **4/4 SUCCESS**, перепроверено напрямую через check-runs API (ни один job не skipped). Состояния PR подтверждены: #161 merged в целевую ветку; #158 closed-unmerged (draft); #136 открытый audit PR; #162 merged (Actions #2096/#2097 перепроверены).
+2. **Найден и закрыт латентный дефект D-11 (PR #163):** реальная HTTP приёмка упала бы на чистой БД нового job'а — фаза 0 делала `TRUNCATE` до создания схемы, а схему (базовые + saas_* таблицы) создаёт приложение при первом старте postgres-драйвера (`web/lib/server/storage/pg-migrations.ts`). Фикс: фаза −1 «разогрев» — старт production-сервера, опрос каталога PG (`to_regclass`) до появления таблиц, стоп, затем фикстуры. Источник: временная ветка `core/CORE-180-WORKFLOW-PATCH-20261228` от `4364599e`; **merge `dc3685da`**; CI: head `bef5991a` (Actions #2108, 4/4) и post-merge на точном `dc3685da` (**4/4 SUCCESS**, jobs завершены 06:11:37–06:14:56Z) — stage 160 закрыт и для PR #163.
+3. **XB-1 переподтверждён живьём:** свежая попытка PUT contents workflow-файла этой сессией — идентичный 403 «…without `workflows` permission»; право App не выдано. Дополнительно: историческая ветка-триггер `core/CORE-GHA-E2E-20261228` удалена владельцем — push-триггер `core-hosted-e2e.yml` указывает на несуществующую ветку (workflow срабатывает только на PR в main). Применение патча из evidence-документа (§4 там) — по-прежнему единственный шаг владельца; после него job `http-tenant-acceptance` уже реально проходит на чистой БД (D-11 закрыт).
+4. **Evidence обновлены:** CI-матрица §6 (runs #2106–#2108 + post-merge `dc3685da`), дефект-регистр D-11, блокер-документ §8. Актуальный кодовый SHA миссии: `dc3685da` (+ evidence-коммиты поверх).
+5. Вердикт не изменился: **TECHNICALLY READY FOR PRE-PRODUCTION TESTING — УСЛОВНО** (XB-1 — единственный оставшийся внешний шаг для полного закрытия §5).
