@@ -2,7 +2,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
-import ts from "typescript";
+import { createRequire } from "node:module";
+const require = createRequire(path.join(process.cwd(), "package.json"));
+const ts = require("typescript");
 
 const root = process.cwd();
 const configPath = ts.findConfigFile(root, ts.sys.fileExists, "tsconfig.json");
