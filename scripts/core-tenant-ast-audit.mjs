@@ -33,7 +33,7 @@ const inventory = sourceFiles.map(sf => {
   let gitBlobSha=null; try { gitBlobSha=execFileSync("git",["hash-object",sf.fileName],{encoding:"utf8"}).trim(); } catch {}
   return {path:rel(sf.fileName), language:sf.scriptKind, sizeBytes:size, gitBlobSha};
 }).sort((a,b)=>a.path.localeCompare(b.path));
-const imports=[], calls=[], storeSites=[], unresolved=[], routeRoots=[];
+const imports=[], calls=[], storeSites=[], storeFactories=[], unresolved=[], routeRoots=[];
 const symbolKey = sym => {
   const s = sym && (sym.flags & ts.SymbolFlags.Alias) ? checker.getAliasedSymbol(sym) : sym;
   if (!s) return null;
@@ -52,18 +52,14 @@ function enclosingFunction(n) {
 function isStoreRoot(expr) {
   let base=expr;
   while(ts.isPropertyAccessExpression(base)||ts.isElementAccessExpression(base)) base=base.expression;
-  const isFactoryCall=node=>{
-    if(!ts.isCallExpression(node)) return false;
-    const sym=checker.getSymbolAtLocation(node.expression);
-    const t=symbolKey(sym);
-    return t?.name==="getServerStore" || (t?.declaration||"").includes("/lib/server/store.ts");
-  };
-  if(isFactoryCall(base)) return true;
-  if(ts.isIdentifier(base)) {
-    const sym=checker.getSymbolAtLocation(base);
-    for(const d of sym?.declarations||[]) if(ts.isVariableDeclaration(d)&&d.initializer&&isFactoryCall(d.initializer)) return true;
-  }
-  return false;
+  if(!ts.isIdentifier(base) && !ts.isCallExpression(base)) return false;
+  const type=checker.getTypeAtLocation(base);
+  const typeSymbol=type.aliasSymbol || type.getSymbol();
+  const typeName=checker.typeToString(type);
+  return typeSymbol?.getName()==="ServerStore" ||
+    typeName==="ServerStore" ||
+    typeName.endsWith(".ServerStore") ||
+    (typeSymbol?.declarations||[]).some(d=>rel(d.getSourceFile().fileName)==="lib/server/store.ts");
 }
 function functionName(n) {
   const f=enclosingFunction(n); if(!f) return "<module>";
@@ -110,8 +106,12 @@ for (const sf of sourceFiles) {
       const text=expr.getText(sf);
       const storeRoot=isStoreRoot(expr);
       const directFactory=target?.name==="getServerStore" && (target?.declaration||"").includes("lib/server/store.ts");
-      if(directFactory || (storeRoot && /\\.api(?:\\.|$)|\\.driver(?:Search)?(?:\\.|$)/.test(text))) {
-        storeSites.push({...edge,classification:directFactory?"store-factory":(/\\.driver(?:Search)?/.test(text)?"store-driver-access":"store-api-access"),storeRoot,arguments:n.arguments?.map(a=>a.getText(sf).slice(0,160))||[]});
+      if(directFactory) {
+        storeFactories.push({...edge,arguments:n.arguments?.map(a=>a.getText(sf).slice(0,160))||[]});
+      }
+      const hasStoreDataAccess=text.includes(".api.") || text.includes(".driver") || text.includes(".driverSearch");
+      if(storeRoot && hasStoreDataAccess) {
+        storeSites.push({...edge,classification:text.includes(".driver")?"store-driver-access":"store-api-access",storeRoot,arguments:n.arguments?.map(a=>a.getText(sf).slice(0,160))||[]});
       }
     }
     if(ts.isImportEqualsDeclaration(n)) imports.push({from,specifier:n.moduleReference.getText(sf),to:null,unresolved:true,kind:"import-equals"});
@@ -126,6 +126,7 @@ write("compiler-diagnostics.json",{count:diagnostics.length,diagnostics});
 write("import-graph.json",{count:imports.length,unresolved:imports.filter(x=>x.unresolved).length,edges:imports});
 write("call-graph.json",{count:calls.length,unresolved:unresolved.length,edges:calls,unresolvedEdges:unresolved});
 write("store-callsites.json",{count:storeSites.length,callsites:storeSites});
+write("store-factories.json",{count:storeFactories.length,factories:storeFactories});
 const adjacency=new Map();
 for(const edge of calls) if(edge.targetId) {
   if(!adjacency.has(edge.callerId)) adjacency.set(edge.callerId,[]);
@@ -142,7 +143,7 @@ const routeReachability=routeRoots.map(route=>{
   return {route,reachableFunctionNodes:seen.size,storeCallsites:reachedStore,unresolvedCallsFromReachableFunctions:unknown};
 });
 write("route-store-reachability.json",{routeCount:routeRoots.length,routes:routeReachability});
-const summary={typescript:ts.version,tsconfig:rel(configPath),sourceFiles:inventory.length,diagnostics:diagnostics.length,imports:imports.length,unresolvedImports:imports.filter(x=>x.unresolved).length,calls:calls.length,unresolvedCalls:unresolved.length,storeCallsiteCandidates:storeSites.length,routeRoots:routeRoots.length,routesReachingStore:routeReachability.filter(x=>x.storeCallsites.length>0).length};
+const summary={typescript:ts.version,tsconfig:rel(configPath),sourceFiles:inventory.length,diagnostics:diagnostics.length,imports:imports.length,unresolvedImports:imports.filter(x=>x.unresolved).length,calls:calls.length,unresolvedCalls:unresolved.length,storeDataCallsites:storeSites.length,storeFactoryCalls:storeFactories.length,routeRoots:routeRoots.length,routesReachingStore:routeReachability.filter(x=>x.storeCallsites.length>0).length};
 write("summary.json",summary);
 console.log(JSON.stringify(summary,null,2));
 if(diagnostics.length) process.exitCode=1;
