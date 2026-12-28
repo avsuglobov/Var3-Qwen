@@ -4,6 +4,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { credentialsFileSchema } from "@/lib/integrations/types";
 import { readAuthBlock } from "@/lib/server/secrets";
+import { POST as loginRoute } from "@/app/api/auth/login/route";
 
 const now = Date.now();
 const passSalt = "0123456789abcdef";
@@ -66,6 +67,32 @@ describe("CredentialsFile auth envelope", () => {
       apiKeys: [apiKey],
       audit: []
     }).success).toBe(false);
+  });
+
+
+  it("rejects the historical flat fixture through the real login route with a deterministic 400 body", async () => {
+    previousDataDir = process.env.AIWS_DATA_DIR;
+    dataDir = mkdtempSync(path.join(os.tmpdir(), "aiws-credentials-flat-rejected-"));
+    process.env.AIWS_DATA_DIR = dataDir;
+    const flatFixture = {
+      users: [userA, userB],
+      sessions: [],
+      fails: [],
+      apiKeys: [apiKey],
+      audit: []
+    };
+    writeFileSync(path.join(dataDir, "secrets.json"), JSON.stringify(flatFixture), { mode: 0o600 });
+
+    const response = await loginRoute(new Request("http://localhost/api/auth/login", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ login: userA.login, password: "SyntheticPassword123" })
+    }));
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({
+      code: "validation",
+      message: "Вход ещё не настроен — создайте первого администратора"
+    });
   });
 
   it("exposes both synthetic users and API keys through the production readAuthBlock path", () => {
