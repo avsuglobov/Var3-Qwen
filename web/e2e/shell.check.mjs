@@ -56,6 +56,12 @@ async function main() {
   browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, args: process.env.CHROMIUM_ARGS ? process.env.CHROMIUM_ARGS.split(" ") : ["--no-sandbox"] });
   ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, recordVideo: { dir: join(artifactDir, "videos"), size: { width: 1440, height: 900 } } });
   page = await ctx.newPage();
+  // The empty-workspace onboarding wizard correctly makes the app root inert. Shell
+  // navigation checks target the completed application, so seed that UI preference
+  // in this isolated browser context before the first document is loaded.
+  await page.addInitScript(() => {
+    try { localStorage.setItem("aiws-onboarding-wizard-done", "1"); } catch { /* isolated test context */ }
+  });
   await ctx.tracing.start({ screenshots: true, snapshots: true, sources: true });
 
   const problems = [], hosts = new Set(), fontResponses = new Map();
@@ -320,7 +326,15 @@ async function main() {
   check("шрифты: у всех трёх семейств загружено латинское лицо (U+0-FF)", hasFace("AppSerif", /U\+0-FF/) && hasFace("AppSans", /U\+0-FF/) && hasFace("AppMono", /U\+0-FF/));
   check("шрифты: Cyrillic glyphs pass document.fonts.check for all three families", await page.evaluate(() => document.fonts.check("28px AppSerif", "Заголовок") && document.fonts.check("14px AppSans", "Требует человека") && document.fonts.check("12px AppMono", "Кириллица 123")));
   const requiredCyrillicFonts = ["/fonts/source-serif-4-cyrillic.woff2", "/fonts/inter-cyrillic.woff2", "/fonts/geist-mono-cyrillic.woff2"];
-  check("шрифты: все три Cyrillic WOFF2 реально отвечают HTTP 200", requiredCyrillicFonts.every((asset) => fontResponses.get(asset) === 200), JSON.stringify(Object.fromEntries(fontResponses)));
+  // Browser requests may legitimately return 304 after cache revalidation. Verify the
+  // actual static assets independently through Playwright APIRequestContext (no browser
+  // cache), including the WOFF2 signature and non-empty body; do not treat 304 as missing.
+  const fontAssetChecks = await Promise.all(requiredCyrillicFonts.map(async (asset) => {
+    const response = await page.request.get(`${BASE}${asset}`, { headers: { "cache-control": "no-cache" } });
+    const body = await response.body();
+    return { asset, status: response.status(), woff2: body.subarray(0, 4).toString("ascii") === "wOF2", bytes: body.length };
+  }));
+  check("шрифты: три Cyrillic WOFF2 доступны как реальные непустые WOFF2 assets", fontAssetChecks.every((item) => item.status === 200 && item.woff2 && item.bytes > 4), JSON.stringify({ assets: fontAssetChecks, browserResponses: Object.fromEntries(fontResponses) }));
   check("нет внешних запросов (шрифты и ресурсы только с localhost)", [...hosts].every((h) => /^(127\.0\.0\.1|localhost)(:\d+)?$/.test(h)), [...hosts].join(", "));
 
   // ---------- визуальный шум убран, reduced motion
