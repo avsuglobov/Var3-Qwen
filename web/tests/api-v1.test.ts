@@ -153,6 +153,26 @@ describe("guardV1: ключ → роль (этап 28)", () => {
     const disabled = await leadsGet(get("/api/v1/leads", { "x-api-key": viewerKey.secret }));
     expect(disabled.status).toBe(401);
   });
+
+  it("ключ без привязки к Workspace и ключ с workspaceId=default — 403 (регрессия AUDIT-009)", async () => {
+    // AUDIT-009 fail-closed: v1-ключ обязан быть явно привязан к Workspace Tenant.
+    // Отсутствие привязки или общий default-пул не должны открывать данные — иначе
+    // вызовы v1 попадают в совместимый default-namespace (корневая причина AUDIT-009).
+    const bound = await createKey("ключ с проверкой привязки", { cookie: adminCookie });
+    const auth = readAuthBlock()!;
+    writeAuthBlock({ ...auth, apiKeys: auth.apiKeys.map((k) => (k.id === bound.id ? { ...k, workspaceId: undefined } : k)) });
+    const noBinding = await leadsGet(get("/api/v1/leads", { "x-api-key": bound.secret }));
+    expect(noBinding.status).toBe(403);
+    const auth2 = readAuthBlock()!;
+    writeAuthBlock({ ...auth2, apiKeys: auth2.apiKeys.map((k) => (k.id === bound.id ? { ...k, workspaceId: "default" } : k)) });
+    const defaultBinding = await leadsGet(get("/api/v1/leads", { "x-api-key": bound.secret }));
+    expect(defaultBinding.status).toBe(403);
+    // Контроль самого себя: валидная привязка к ws-v1-test — доступ есть (отказ выше не поломка ключа).
+    const auth3 = readAuthBlock()!;
+    writeAuthBlock({ ...auth3, apiKeys: auth3.apiKeys.map((k) => (k.id === bound.id ? { ...k, workspaceId: V1_TEST_WORKSPACE } : k)) });
+    const validBinding = await leadsGet(get("/api/v1/leads", { "x-api-key": bound.secret }));
+    expect(validBinding.status).toBe(200);
+  });
 });
 
 describe("маршруты /api/v1 на живом store (этап 28)", () => {
