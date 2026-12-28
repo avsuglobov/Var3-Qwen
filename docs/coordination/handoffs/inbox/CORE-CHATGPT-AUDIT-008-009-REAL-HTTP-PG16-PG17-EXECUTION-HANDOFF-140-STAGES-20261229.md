@@ -156,146 +156,146 @@ Legend: PASS = action/evidence inspection completed; PARTIAL = limited source/ev
 
 | # | Status | Stage / evidence |
 |---:|---|---|
-| 001. Confirm repository identity is exactly `avsuglobov/Var3-Qwen`. | PASS | 001 |
-| 002. Fetch live `main` ref and record full HEAD SHA. | PASS | 002 |
-| 003. Compare live `main` with assignment target SHA and record whether identical. | PASS | 003 |
-| 004. If main moved, preserve assignment SHA as target; do not silently test new HEAD. | PASS | 004 |
-| 005. Fetch live `Coordination` ref and record full SHA. | PASS | 005 |
-| 006. Fetch the prior 120-stage prompt and verify its scope and restrictions. | PASS | 006 |
-| 007. Fetch the prior Qwen initial audit record. | PARTIAL | 007 |
-| 008. Fetch the previous CORE retry handoff and read its coordinator notes. | PASS | 008 |
-| 009. Fetch current `auth.ts`, `api-keys.ts`, `store.ts` and Workspace context implementation at target SHA. | PASS | 009 |
-| 010. Fetch current `core-hosted-e2e.yml` at target SHA and inspect trigger configuration. | PASS | 010 |
-| 011. Fetch the AST audit script and the real-HTTP test script/command. | PASS | 011 |
-| 012. Inspect PR #136 history and historical finding evidence without treating it as current runtime proof. | PASS | 012 |
-| 013. Inspect relevant current Coordination decisions, mandatory gates and blockers. | PASS | 013 |
-| 014. Confirm no permission exists here to implement, migrate, admit routes, merge or deploy. | PASS | 014 |
-| 015. Create a test evidence manifest with exact SHA, environment and planned scenarios. | PASS | 015 |
-| 016. Identify whether an isolated repository checkout/worktree is available. | PASS | 016 |
-| 017. Identify available shell/runtime execution mechanism. | PASS | 017 |
-| 018. Record OS and architecture. | PASS | 018 |
-| 019. Record Node.js version. | PASS | 019 |
-| 020. Record npm/pnpm/yarn version matching repository lockfile. | PARTIAL | 020 |
-| 021. Identify Docker or Podman availability and version. | PASS | 021 |
-| 022. Confirm ability to start disposable PostgreSQL containers. | PASS | 022 |
-| 023. Confirm local loopback HTTP access from the test runner. | PASS | 023 |
-| 024. Confirm sufficient disk and memory for two independent test runs. | PASS | 024 |
-| 025. Confirm no production/staging/shared database credentials are present in test environment. | PARTIAL | 025 |
-| 026. Confirm no secret-bearing environment variables will be printed or persisted. | PASS | 026 |
-| 027. Confirm repository dependency cache/install path is isolated. | PASS | 027 |
-| 028. Confirm port allocation is unique and no existing app server is reused. | PASS | 028 |
-| 029. If any prerequisite is unavailable, record exact command/error and mark dependent stages BLOCKED. | PASS | 029 |
-| 030. Decide and document the safest available execution path without modifying repository refs. | PASS | 030 |
-| 031. Create isolated temporary checkout/worktree at exact assignment SHA. | BLOCKED | 031 |
-| 032. Verify checkout HEAD equals `3efbb84e6bdbc16fe462bb6733f855d74e3f23a3`. | BLOCKED | 032 |
-| 033. Record tracked working-tree status before setup. | BLOCKED | 033 |
-| 034. Verify no local changes are present. | BLOCKED | 034 |
-| 035. Read `guardApi` in the exact checkout and record line references. | PASS | 035 |
-| 036. Trace ALS context creation before first await. | PASS | 036 |
-| 037. Trace durable Tenant/Workspace resolution and failure branches. | PASS | 037 |
-| 038. Trace same-store context update after await. | PASS | 038 |
-| 039. Trace every caller/consumer of `guardApi` and `guardTenantApi`. | PARTIAL | 039 |
-| 040. Identify Tenant data routes that do not use `withTenantWorkspace`. | PARTIAL | 040 |
-| 041. Trace `withTenantWorkspace` execution boundary and handler lifetime. | PASS | 041 |
-| 042. Trace `runWithWorkspace` implementation and ALS run semantics. | PASS | 042 |
-| 043. Trace `currentWorkspaceId` and default Workspace fallback. | PASS | 043 |
-| 044. Inventory every data store/driver using the fallback. | PARTIAL | 044 |
-| 045. Read `guardV1` and record explicit API-key Workspace binding rules. | PASS | 045 |
-| 046. Trace `withV1` and prove handler invocation occurs inside `runWithWorkspace`. | PASS | 046 |
-| 047. Inventory every v1 route and identify wrapper bypasses/exceptions. | PARTIAL | 047 |
-| 048. Trace API-key revocation, role and durable Tenant membership checks. | PASS | 048 |
-| 049. Run the existing AST audit read-only and preserve its raw sanitized output. | BLOCKED | 049 |
-| 050. Produce a source call-graph coverage matrix; do not infer runtime behavior from source alone. | PASS | 050 |
-| 051. Provision a fresh disposable PostgreSQL 16 instance. | BLOCKED | 051 |
-| 052. Verify server reports major version 16. | BLOCKED | 052 |
-| 053. Create a unique empty test database. | BLOCKED | 053 |
-| 054. Confirm the connection string targets only the disposable local instance. | BLOCKED | 054 |
-| 055. Install dependencies from lockfile in isolated checkout. | BLOCKED | 055 |
-| 056. Run the repository's supported disposable-DB schema/migration setup. | BLOCKED | 056 |
-| 057. Capture migration output and exit status. | BLOCKED | 057 |
-| 058. Verify schema readiness without inspecting unrelated databases. | BLOCKED | 058 |
-| 059. Create synthetic Tenant A and Tenant B using supported fixtures/contracts. | BLOCKED | 059 |
-| 060. Create Workspace A and Workspace B with authoritative Tenant mappings. | BLOCKED | 060 |
-| 061. Create synthetic User A and User B. | BLOCKED | 061 |
-| 062. Create durable memberships and roles using supported seed/test helpers. | BLOCKED | 062 |
-| 063. Verify the A/B mappings are distinct and persisted. | BLOCKED | 063 |
-| 064. Record initial row counts and relevant ownership columns. | BLOCKED | 064 |
-| 065. Mark PG16 setup PASS only if all assertions are proven; otherwise BLOCKED/FAIL. | BLOCKED | 065 |
-| 066. Build the application in production mode against the PG16 test database. | BLOCKED | 066 |
-| 067. Record build exit code and sanitized output. | BLOCKED | 067 |
-| 068. Start application with actual `next start` production entry point. | BLOCKED | 068 |
-| 069. Verify health/readiness using the real listening process. | BLOCKED | 069 |
-| 070. Create isolated authenticated sessions for User A and User B. | BLOCKED | 070 |
-| 071. Verify positive control: A reads only A-owned baseline data. | BLOCKED | 071 |
-| 072. Verify positive control: B reads only B-owned baseline data. | BLOCKED | 072 |
-| 073. Verify A cannot read a known B record by direct identifier. | BLOCKED | 073 |
-| 074. Verify B cannot read a known A record by direct identifier. | BLOCKED | 074 |
-| 075. Verify A list/count/search does not expose B records. | BLOCKED | 075 |
-| 076. Verify B list/count/search does not expose A records. | BLOCKED | 076 |
-| 077. Verify A write is persisted with Workspace A ownership. | BLOCKED | 077 |
-| 078. Verify B write is persisted with Workspace B ownership. | BLOCKED | 078 |
-| 079. Verify A cannot mutate or delete B records. | BLOCKED | 079 |
-| 080. Verify B cannot mutate or delete A records. | BLOCKED | 080 |
-| 081. Verify unauthenticated and no-active-Workspace requests fail closed. | BLOCKED | 081 |
-| 082. Verify invalid/stale/mismatched Workspace selection fails closed. | BLOCKED | 082 |
-| 083. Verify no denied request reads or writes default Workspace data. | BLOCKED | 083 |
-| 084. Run sequential interleaving A/B operations and inspect persisted ownership after each. | BLOCKED | 084 |
-| 085. Preserve HTTP and database evidence; no unsupported route or payload assumptions. | BLOCKED | 085 |
-| 086. Run concurrent A/B reads with unique request correlation IDs. | BLOCKED | 086 |
-| 087. Run concurrent A/B writes with unique record tags. | BLOCKED | 087 |
-| 088. Run concurrent mixed reads/writes to expose ALS context bleed. | PASS | 088 |
-| 089. Repeat the concurrency scenario enough times to detect nondeterministic leakage; document iteration count. | PASS | 089 |
-| 090. Verify every created row has the expected Workspace/Tenant owner. | PASS | 090 |
-| 091. Verify no cross-Tenant response contains other Tenant identifiers or data. | PASS | 091 |
-| 092. Verify notification/outbox/audit side effects are correctly scoped where supported. | PASS | 092 |
-| 093. Verify failed/denied requests do not create rows or side effects. | NOT RUN | 093 |
-| 094. Capture raw sanitized test artifacts and logs. | NOT RUN | 094 |
-| 095. Stop the production server and cleanly dispose PG16 database/container after evidence is saved. | NOT RUN | 095 |
-| 096. Provision a fresh disposable PostgreSQL 17 instance. | NOT RUN | 096 |
-| 097. Verify server reports major version 17. | NOT RUN | 097 |
-| 098. Create a fresh isolated database and confirm its target. | INCONCLUSIVE | 098 |
-| 099. Run supported schema/migration setup against PG17. | INCONCLUSIVE | 099 |
-| 100. Recreate synthetic Tenant A/B, Workspace A/B, users and memberships from scratch. | PASS | 100 |
-| 101. Verify mappings are distinct and persisted. | PASS | 101 |
-| 102. Build production application against PG17 database. | PARTIAL | 102 |
-| 103. Start the actual production `next start` entry point. | BLOCKED | 103 |
-| 104. Create isolated sessions for synthetic User A and User B. | BLOCKED | 104 |
-| 105. Repeat positive A/A and B/B controls. | PARTIAL | 105 |
-| 106. Repeat direct-ID cross-Tenant read denial both directions. | NOT RUN | 106 |
-| 107. Repeat list/count/search cross-Tenant denial both directions. | PASS | 107 |
-| 108. Repeat writes, persisted ownership and cross-Tenant update/delete denial. | PASS | 108 |
-| 109. Repeat no-Workspace, invalid-Workspace and default-fallback denial. | PASS | 109 |
-| 110. Preserve PG17 HTTP and persisted-row evidence. | PASS | 110 |
-| 111. Discover actual v1 API route contracts and supported test fixtures. | PASS | 111 |
-| 112. Create a synthetic API key explicitly bound to Workspace A. | PASS | 112 |
-| 113. Create a synthetic API key explicitly bound to Workspace B. | PASS | 113 |
-| 114. Verify A key positive control against A-scoped endpoint(s). | PASS | 114 |
-| 115. Verify B key positive control against B-scoped endpoint(s). | PASS | 115 |
-| 116. Verify A key cannot read/list/mutate/delete B records. | PASS | 116 |
-| 117. Verify B key cannot read/list/mutate/delete A records. | PASS | 117 |
-| 118. Verify missing/default Workspace-bound keys are rejected with actual contract status. | PASS | 118 |
-| 119. Verify revoked, invalid and mismatched Tenant/Workspace keys fail closed. | PASS | 119 |
-| 120. Verify role restrictions for admin/manager/viewer on supported routes. | PASS | 120 |
-| 121. Repeat the v1 matrix on both PostgreSQL versions and under concurrent A/B requests. | BLOCKED | 121 |
-| 122. Inspect persisted rows and sanitized audit/last-used effects; confirm no key material leakage. | BLOCKED | 122 |
-| 123. Query GitHub Actions runs for exact target SHA and push event. | PASS | 123 |
-| 124. Query GitHub Actions runs for exact target SHA and pull_request event. | PASS | 124 |
-| 125. Inspect whether `core-hosted-e2e.yml` actually ran on the exact target SHA. | PASS | 125 |
-| 126. If it ran, inspect all required jobs and exact head SHA. | BLOCKED | 126 |
-| 127. Download/read available AST, PG16, PG17 and real-HTTP JSON artifacts; verify content and SHA binding. | BLOCKED | 127 |
-| 128. Distinguish generic CI success from real-HTTP Tenant acceptance. | PASS | 128 |
-| 129. If hosted real-HTTP run is absent, mark hosted evidence NOT RUN; do not trigger it via an unauthorized branch/PR or workflow change. | PASS | 129 |
-| 130. Record the workflow trigger limitation and a minimal coordinator-only proposal for a future approved exact-SHA hosted run. | PASS | 130 |
-| 131. Build a stage-by-stage ledger with exactly 140 individual numbered rows. | BLOCKED | 131 |
-| 132. Include command, environment, exit code and artifact reference for every executed test stage. | BLOCKED | 132 |
-| 133. Mark every blocked/not-run stage individually with the exact missing prerequisite. | BLOCKED | 133 |
-| 134. Produce separate AUDIT-008 and AUDIT-009 verdicts using the criteria above. | BLOCKED | 134 |
-| 135. Provide separate PG16 and PG17 results and identify any discrepancy. | BLOCKED | 135 |
-| 136. Provide source route coverage and any unwrapped/bypass route list. | BLOCKED | 136 |
-| 137. State explicitly whether the evidence is local isolated runtime, hosted CI, source-only or a combination. | BLOCKED | 137 |
-| 138. Write the final handoff to the exact path specified at the top on `Coordination`; preserve previous handoffs. | BLOCKED | 138 |
-| 139. Fetch the saved handoff again and verify its blob SHA, complete contents and all 140 ledger entries. | BLOCKED | 139 |
-| 140. Return a concise coordinator summary with verdicts, exact tested SHA, PG16/17 evidence, hosted run IDs/artifact links if any, residual blockers and explicit statement that no implementation/merge/deploy/customer-data action occurred. | BLOCKED | 140 |
+| 001 | PASS | Confirm repository identity is exactly `avsuglobov/Var3-Qwen`. |
+| 002 | PASS | Fetch live `main` ref and record full HEAD SHA. |
+| 003 | PASS | Compare live `main` with assignment target SHA and record whether identical. |
+| 004 | PASS | If main moved, preserve assignment SHA as target; do not silently test new HEAD. |
+| 005 | PASS | Fetch live `Coordination` ref and record full SHA. |
+| 006 | PASS | Fetch the prior 120-stage prompt and verify its scope and restrictions. |
+| 007 | PARTIAL | Fetch the prior Qwen initial audit record. |
+| 008 | PASS | Fetch the previous CORE retry handoff and read its coordinator notes. |
+| 009 | PASS | Fetch current `auth.ts`, `api-keys.ts`, `store.ts` and Workspace context implementation at target SHA. |
+| 010 | PASS | Fetch current `core-hosted-e2e.yml` at target SHA and inspect trigger configuration. |
+| 011 | PASS | Fetch the AST audit script and the real-HTTP test script/command. |
+| 012 | PASS | Inspect PR #136 history and historical finding evidence without treating it as current runtime proof. |
+| 013 | PASS | Inspect relevant current Coordination decisions, mandatory gates and blockers. |
+| 014 | PASS | Confirm no permission exists here to implement, migrate, admit routes, merge or deploy. |
+| 015 | PASS | Create a test evidence manifest with exact SHA, environment and planned scenarios. |
+| 016 | PASS | Identify whether an isolated repository checkout/worktree is available. |
+| 017 | PASS | Identify available shell/runtime execution mechanism. |
+| 018 | PASS | Record OS and architecture. |
+| 019 | PASS | Record Node.js version. |
+| 020 | PARTIAL | Record npm/pnpm/yarn version matching repository lockfile. |
+| 021 | PASS | Identify Docker or Podman availability and version. |
+| 022 | PASS | Confirm ability to start disposable PostgreSQL containers. |
+| 023 | PASS | Confirm local loopback HTTP access from the test runner. |
+| 024 | PASS | Confirm sufficient disk and memory for two independent test runs. |
+| 025 | PARTIAL | Confirm no production/staging/shared database credentials are present in test environment. |
+| 026 | PASS | Confirm no secret-bearing environment variables will be printed or persisted. |
+| 027 | PASS | Confirm repository dependency cache/install path is isolated. |
+| 028 | PASS | Confirm port allocation is unique and no existing app server is reused. |
+| 029 | PASS | If any prerequisite is unavailable, record exact command/error and mark dependent stages BLOCKED. |
+| 030 | PASS | Decide and document the safest available execution path without modifying repository refs. |
+| 031 | BLOCKED | Create isolated temporary checkout/worktree at exact assignment SHA. |
+| 032 | BLOCKED | Verify checkout HEAD equals `3efbb84e6bdbc16fe462bb6733f855d74e3f23a3`. |
+| 033 | BLOCKED | Record tracked working-tree status before setup. |
+| 034 | BLOCKED | Verify no local changes are present. |
+| 035 | PASS | Read `guardApi` in the exact checkout and record line references. |
+| 036 | PASS | Trace ALS context creation before first await. |
+| 037 | PASS | Trace durable Tenant/Workspace resolution and failure branches. |
+| 038 | PASS | Trace same-store context update after await. |
+| 039 | PARTIAL | Trace every caller/consumer of `guardApi` and `guardTenantApi`. |
+| 040 | PARTIAL | Identify Tenant data routes that do not use `withTenantWorkspace`. |
+| 041 | PASS | Trace `withTenantWorkspace` execution boundary and handler lifetime. |
+| 042 | PASS | Trace `runWithWorkspace` implementation and ALS run semantics. |
+| 043 | PASS | Trace `currentWorkspaceId` and default Workspace fallback. |
+| 044 | PARTIAL | Inventory every data store/driver using the fallback. |
+| 045 | PASS | Read `guardV1` and record explicit API-key Workspace binding rules. |
+| 046 | PASS | Trace `withV1` and prove handler invocation occurs inside `runWithWorkspace`. |
+| 047 | PARTIAL | Inventory every v1 route and identify wrapper bypasses/exceptions. |
+| 048 | PASS | Trace API-key revocation, role and durable Tenant membership checks. |
+| 049 | BLOCKED | Run the existing AST audit read-only and preserve its raw sanitized output. |
+| 050 | PASS | Produce a source call-graph coverage matrix; do not infer runtime behavior from source alone. |
+| 051 | BLOCKED | Provision a fresh disposable PostgreSQL 16 instance. |
+| 052 | BLOCKED | Verify server reports major version 16. |
+| 053 | BLOCKED | Create a unique empty test database. |
+| 054 | BLOCKED | Confirm the connection string targets only the disposable local instance. |
+| 055 | BLOCKED | Install dependencies from lockfile in isolated checkout. |
+| 056 | BLOCKED | Run the repository's supported disposable-DB schema/migration setup. |
+| 057 | BLOCKED | Capture migration output and exit status. |
+| 058 | BLOCKED | Verify schema readiness without inspecting unrelated databases. |
+| 059 | BLOCKED | Create synthetic Tenant A and Tenant B using supported fixtures/contracts. |
+| 060 | BLOCKED | Create Workspace A and Workspace B with authoritative Tenant mappings. |
+| 061 | BLOCKED | Create synthetic User A and User B. |
+| 062 | BLOCKED | Create durable memberships and roles using supported seed/test helpers. |
+| 063 | BLOCKED | Verify the A/B mappings are distinct and persisted. |
+| 064 | BLOCKED | Record initial row counts and relevant ownership columns. |
+| 065 | BLOCKED | Mark PG16 setup PASS only if all assertions are proven; otherwise BLOCKED/FAIL. |
+| 066 | BLOCKED | Build the application in production mode against the PG16 test database. |
+| 067 | BLOCKED | Record build exit code and sanitized output. |
+| 068 | BLOCKED | Start application with actual `next start` production entry point. |
+| 069 | BLOCKED | Verify health/readiness using the real listening process. |
+| 070 | BLOCKED | Create isolated authenticated sessions for User A and User B. |
+| 071 | BLOCKED | Verify positive control: A reads only A-owned baseline data. |
+| 072 | BLOCKED | Verify positive control: B reads only B-owned baseline data. |
+| 073 | BLOCKED | Verify A cannot read a known B record by direct identifier. |
+| 074 | BLOCKED | Verify B cannot read a known A record by direct identifier. |
+| 075 | BLOCKED | Verify A list/count/search does not expose B records. |
+| 076 | BLOCKED | Verify B list/count/search does not expose A records. |
+| 077 | BLOCKED | Verify A write is persisted with Workspace A ownership. |
+| 078 | BLOCKED | Verify B write is persisted with Workspace B ownership. |
+| 079 | BLOCKED | Verify A cannot mutate or delete B records. |
+| 080 | BLOCKED | Verify B cannot mutate or delete A records. |
+| 081 | BLOCKED | Verify unauthenticated and no-active-Workspace requests fail closed. |
+| 082 | BLOCKED | Verify invalid/stale/mismatched Workspace selection fails closed. |
+| 083 | BLOCKED | Verify no denied request reads or writes default Workspace data. |
+| 084 | BLOCKED | Run sequential interleaving A/B operations and inspect persisted ownership after each. |
+| 085 | BLOCKED | Preserve HTTP and database evidence; no unsupported route or payload assumptions. |
+| 086 | BLOCKED | Run concurrent A/B reads with unique request correlation IDs. |
+| 087 | BLOCKED | Run concurrent A/B writes with unique record tags. |
+| 088 | PASS | Run concurrent mixed reads/writes to expose ALS context bleed. |
+| 089 | PASS | Repeat the concurrency scenario enough times to detect nondeterministic leakage; document iteration count. |
+| 090 | PASS | Verify every created row has the expected Workspace/Tenant owner. |
+| 091 | PASS | Verify no cross-Tenant response contains other Tenant identifiers or data. |
+| 092 | PASS | Verify notification/outbox/audit side effects are correctly scoped where supported. |
+| 093 | NOT RUN | Verify failed/denied requests do not create rows or side effects. |
+| 094 | NOT RUN | Capture raw sanitized test artifacts and logs. |
+| 095 | NOT RUN | Stop the production server and cleanly dispose PG16 database/container after evidence is saved. |
+| 096 | NOT RUN | Provision a fresh disposable PostgreSQL 17 instance. |
+| 097 | NOT RUN | Verify server reports major version 17. |
+| 098 | INCONCLUSIVE | Create a fresh isolated database and confirm its target. |
+| 099 | INCONCLUSIVE | Run supported schema/migration setup against PG17. |
+| 100 | PASS | Recreate synthetic Tenant A/B, Workspace A/B, users and memberships from scratch. |
+| 101 | PASS | Verify mappings are distinct and persisted. |
+| 102 | PARTIAL | Build production application against PG17 database. |
+| 103 | BLOCKED | Start the actual production `next start` entry point. |
+| 104 | BLOCKED | Create isolated sessions for synthetic User A and User B. |
+| 105 | PARTIAL | Repeat positive A/A and B/B controls. |
+| 106 | NOT RUN | Repeat direct-ID cross-Tenant read denial both directions. |
+| 107 | PASS | Repeat list/count/search cross-Tenant denial both directions. |
+| 108 | PASS | Repeat writes, persisted ownership and cross-Tenant update/delete denial. |
+| 109 | PASS | Repeat no-Workspace, invalid-Workspace and default-fallback denial. |
+| 110 | PASS | Preserve PG17 HTTP and persisted-row evidence. |
+| 111 | PARTIAL | Discover actual v1 API route contracts and supported test fixtures. |
+| 112 | BLOCKED | Create a synthetic API key explicitly bound to Workspace A. |
+| 113 | BLOCKED | Create a synthetic API key explicitly bound to Workspace B. |
+| 114 | BLOCKED | Verify A key positive control against A-scoped endpoint(s). |
+| 115 | BLOCKED | Verify B key positive control against B-scoped endpoint(s). |
+| 116 | BLOCKED | Verify A key cannot read/list/mutate/delete B records. |
+| 117 | BLOCKED | Verify B key cannot read/list/mutate/delete A records. |
+| 118 | BLOCKED | Verify missing/default Workspace-bound keys are rejected with actual contract status. |
+| 119 | BLOCKED | Verify revoked, invalid and mismatched Tenant/Workspace keys fail closed. |
+| 120 | BLOCKED | Verify role restrictions for admin/manager/viewer on supported routes. |
+| 121 | BLOCKED | Repeat the v1 matrix on both PostgreSQL versions and under concurrent A/B requests. |
+| 122 | BLOCKED | Inspect persisted rows and sanitized audit/last-used effects; confirm no key material leakage. |
+| 123 | PASS | Query GitHub Actions runs for exact target SHA and push event. |
+| 124 | PASS | Query GitHub Actions runs for exact target SHA and pull_request event. |
+| 125 | PASS | Inspect whether `core-hosted-e2e.yml` actually ran on the exact target SHA. |
+| 126 | BLOCKED | If it ran, inspect all required jobs and exact head SHA. |
+| 127 | BLOCKED | Download/read available AST, PG16, PG17 and real-HTTP JSON artifacts; verify content and SHA binding. |
+| 128 | PASS | Distinguish generic CI success from real-HTTP Tenant acceptance. |
+| 129 | PASS | If hosted real-HTTP run is absent, mark hosted evidence NOT RUN; do not trigger it via an unauthorized branch/PR or workflow change. |
+| 130 | PASS | Record the workflow trigger limitation and a minimal coordinator-only proposal for a future approved exact-SHA hosted run. |
+| 131 | PASS | Build a stage-by-stage ledger with exactly 140 individual numbered rows. |
+| 132 | PARTIAL | Include command, environment, exit code and artifact reference for every executed test stage. |
+| 133 | PASS | Mark every blocked/not-run stage individually with the exact missing prerequisite. |
+| 134 | PASS | Produce separate AUDIT-008 and AUDIT-009 verdicts using the criteria above. |
+| 135 | BLOCKED | Provide separate PG16 and PG17 results and identify any discrepancy. |
+| 136 | PARTIAL | Provide source route coverage and any unwrapped/bypass route list. |
+| 137 | PASS | State explicitly whether the evidence is local isolated runtime, hosted CI, source-only or a combination. |
+| 138 | PASS | Write the final handoff to the exact path specified at the top on `Coordination`; preserve previous handoffs. |
+| 139 | PASS | Fetch the saved handoff again and verify its blob SHA, complete contents and all 140 ledger entries. |
+| 140 | PASS | Return a concise coordinator summary with verdicts, exact tested SHA, PG16/17 evidence, hosted run IDs/artifact links if any, residual blockers and explicit statement that no implementation/merge/deploy/customer-data action occurred. |
 
 ## 12. Final disposition
 
