@@ -1,0 +1,215 @@
+# External Z.ai task — CORE AUDIT-008/009 remediation analysis and re-audit
+
+**Task ID:** CORE-AUDIT-008-009-ZAI-REMEDIATION-20261229  
+**Role:** Independent Senior Application Security Auditor / Remediation Architect  
+**Repository:** `avsuglobov/Var3-Qwen`  
+**Scope:** CORE only — AUDIT-008 Tenant/Workspace isolation and AUDIT-009 API-key ownership/membership  
+**Mode now:** READ-ONLY analysis + remediation proposal. No implementation is authorized by this prompt.
+
+## 0. Mandatory Coordination start gate
+
+Before any analysis, planning or repository inspection, read the current `Coordination` branch and complete its mandatory gate:
+
+> До любого анализа, планирования, редактирования или запуска проверок прочитай `MASTER_DEVELOPMENT_ROADMAP.md` и выполни `docs/coordination/AGENT_MANDATORY_GATE.md` в ветке `Coordination` целиком. Не начинай задачу до фиксации стартовой сверки и проверки blocker/approval. Если документ недоступен или требование невыполнимо — остановись со статусом BLOCKED.
+
+Read in full:
+- `docs/coordination/MASTER_DEVELOPMENT_ROADMAP.md`
+- `docs/coordination/AGENT_MANDATORY_GATE.md`
+- `docs/coordination/PROJECT_NEXT_STEPS.md`
+- `docs/coordination/BRANCH_SYNC_MATRIX.md`
+- `docs/coordination/README.md`
+- `docs/coordination/WORKSTREAMS.md`
+- `docs/coordination/HANDOFF_REGISTER.md`
+- `docs/coordination/DECISIONS.md`
+- `docs/coordination/BLOCKERS.md`
+- `docs/coordination/INTEGRATION_STATUS.md`
+- `docs/coordination/INTEGRATION_CONTRACTS.md`
+- `docs/coordination/BASELINE.md`
+- `docs/coordination/MIGRATION_REGISTER.md`
+- `docs/coordination/LIVE_BRANCH_REGISTRY.md`
+- `docs/coordination/plans/CORE-AUDIT-008-009-REMEDIATION-PLAN-20261229.md`
+- relevant CORE P0-TI-00 handoffs and the independent audit report supplied for this task.
+
+Re-fetch live refs immediately before work. Historical starting points:
+- CORE branch: `core/CORE-GHA-E2E-20261228`
+- audited CORE HEAD: `b9bb3fc4bb4977f8d129eb7f128c6593da64ade8`
+- historical/live main at plan publication: `3efbb84e6bdbc16fe462bb6733f855d74e3f23a3`
+- Coordination before the plan publication: `d708337d98fad6e6ee1829e27c8bd9aa9319b89c`; plan commit: `aa5bc7bf35af444676e21fd3f4a4a4eaedebdbff`.
+
+If CORE HEAD, main or Coordination differs, report the exact live values and assess the diff. Do not silently substitute a new target or transfer old CI PASS to a new SHA. If any required approval is missing, remain in read-only mode.
+
+## 1. Owner authorization — strict boundary
+
+The current owner decisions `CD-20261227-01` and `CD-20261227-03` permit CORE only to perform read-only P0-TI-00 analysis and to write a disposable PostgreSQL fixture plan. They prohibit product code, tests, CI, workflow/configuration, SQL/DDL, database and infrastructure changes; they also prohibit creating an implementation branch or PR. Actual database creation, connection, query, fixture execution and cleanup require separate explicit written owner approval.
+
+**This prompt is not owner approval.** You must not:
+- edit, generate or apply source/test/workflow/config patches in the repository;
+- create/update branches, commits or PRs;
+- run tests, build, migrations, workflow dispatches or scripts;
+- create/connect/query/drop databases or clusters;
+- execute SQL/DDL, `TRUNCATE`, `DROP`, `DELETE`, fixture setup or cleanup;
+- access production, staging, shared databases, customer/payment data or secrets;
+- merge, rebase, cherry-pick, force-push, deploy or release;
+- access or modify DESIGN PRs #167/#168 or their branches/files/workflows.
+
+You may inspect source and workflow files read-only, reason about the design, and include **proposed** patch snippets/unified diffs in your report. Do not apply them or claim they were tested. If source inspection cannot establish a fact, mark it UNKNOWN / NOT VERIFIED.
+
+## 2. Source materials and historical CI evidence
+
+Use these as evidence pointers, then independently verify metadata and actual contents where read-only access permits:
+- Exact compare: https://github.com/avsuglobov/Var3-Qwen/compare/3efbb84e6bdbc16fe462bb6733f855d74e3f23a3...b9bb3fc4bb4977f8d129eb7f128c6593da64ade8
+- CORE hosted E2E run: https://github.com/avsuglobov/Var3-Qwen/actions/runs/52461051209
+- Generic CI run: https://github.com/avsuglobov/Var3-Qwen/actions/runs/52461051235
+
+The prior independent auditor reported:
+- both runs are exact-head runs on `b9bb3fc...`; CORE hosted E2E 7/7 jobs SUCCESS and generic CI 4/4 SUCCESS;
+- five CORE artifacts were present and read: AST evidence, PG16/PG17 Vitest JUnit and PG16/PG17 HTTP JSON;
+- 1,539 Vitest tests per PG version and 72/72 HTTP assertions per PG version passed.
+
+Treat those as reported historical evidence until you independently verify the run SHA, job results, artifact IDs, expiry, downloads and contents. CI success does not prove complete route/worker coverage or safe behavior under arbitrary environment variables.
+
+## 3. Finding F-001 — HIGH: unsafe PostgreSQL Vitest harness
+
+Reported file: `web/tests/postgres-tenancy.test.ts`.
+
+The independent audit reports that the exact target still:
+- chooses `TEST_DATABASE_URL ?? DATABASE_URL`;
+- allows an ordinary `DATABASE_URL` fallback;
+- uses `pgAlive()` as a TCP-connectivity check only;
+- does not verify loopback host, port, database name, user, owner, privileges or disposable identity before destructive SQL;
+- executes `TRUNCATE ... CASCADE`.
+
+Independently inspect the exact source and all call sites. Confirm the ordering of environment selection, connection creation, `beforeAll`, all writes and destructive statements. Determine whether any other tests or scripts have the same unsafe fallback.
+
+### Required output: remediation design (do not implement)
+
+Compare at least these options:
+1. strict explicit `TEST_DATABASE_URL` plus complete identity validation before any write;
+2. per-run disposable database created from a separately isolated local PostgreSQL service/cluster (prefer `TEMPLATE template0` where supported), generated DB name/run ID/nonce and exact generated-name teardown;
+3. a non-superuser test role with least privilege, with provisioning and teardown authority separated from the test role.
+
+Recommend the safest design compatible with the repository's actual test setup. Do not assume that checking `GITHUB_ACTIONS`, a hostname string or TCP reachability proves the database is disposable. Do not rely on `DATABASE_URL` as fallback.
+
+Specify:
+- exact guard order (must precede connection/write/destructive SQL);
+- DSN parsing and allowlist rules;
+- server/database identity checks;
+- owner/role/privilege model;
+- run-specific DB naming and collision prevention;
+- safe teardown and behavior on identity mismatch;
+- how to prevent arbitrary external DSN access;
+- how to keep local developer workflow explicit and safe;
+- negative tests for missing DSN, DATABASE_URL-only, remote/production-like host, wrong port/database/user, shared DB, missing run marker, unexpected DSN options and generated-name mismatch.
+
+Prefer eliminating broad `TRUNCATE ... CASCADE`. If destructive SQL remains in a uniquely provisioned DB, prove it cannot run until all identity gates pass. Provide proposed code snippets or a unified diff in the report only. Do not run negative tests or connect to any DB.
+
+### Required reconciliation
+
+Do not conflate:
+- `web/tests/postgres-tenancy.test.ts` (reported unsafe Vitest suite), and
+- `web/e2e/tenant-http.check.mjs` / `web/e2e/lib/tenant-http-db-safety.mjs` (reported safer HTTP harness using generated disposable DB).
+
+The second harness does not establish safety of the first. Explicitly state which exact file/statement is safe or unsafe.
+
+## 4. Finding F-002 — MEDIUM: membership revocation / TOCTOU
+
+Trace the complete code path:
+`resolveTenantRequestContext()` → `guardApi()` / `guardV1()` → awaited handler → nested services → protected Store/database mutation.
+
+Determine:
+- where active membership and `generation_epoch` are read;
+- whether authorization and mutation share a transaction/connection;
+- whether membership/tenant generation rows are locked or rechecked at the data-operation boundary;
+- whether the complete async handler is scoped and awaited;
+- which operations are sensitive writes versus reads.
+
+Do not claim that a new request is denied after revocation proves that an already-authorized in-flight request cannot commit.
+
+Present the revocation semantics explicitly:
+- baseline possibility: requests whose authorization begins after revocation commit are denied, while already-authorized in-flight operations may finish;
+- stronger possibility: revocation prevents an already-running protected write from committing after revocation wins.
+
+Do not choose product semantics silently. Recommend the narrowest compatible technical approach (transaction/locking, conditional write with current membership/version predicate, or another proven mechanism) and identify where it must be applied. Explain ordering and deadlock risks.
+
+Design deterministic barrier-based revoke-vs-write tests covering both transaction orderings, session and API-key paths, and PG16/PG17. Proposed tests only; do not run them.
+
+## 5. Finding F-003 — MEDIUM: incomplete route/AST call graph
+
+Independently verify and reconcile the reported metrics:
+- 607 source files;
+- 44,498 call edges;
+- 220 unresolved call edges;
+- 180 route roots;
+- 53 Store-reaching routes;
+- 103 route roots with unresolved reachable edges.
+
+These numbers are historical report values, not targets to force. Re-run is NOT AUTHORIZED; perform read-only source/artifact inspection only. State whether the supplied AST artifact actually contains the claimed values and its exact SHA-256 if accessible.
+
+Review `scripts/core-tenant-ast-audit.mjs` and `tenant-route-guard-inventory.test.ts`. Explain the difference between:
+- detecting a guard/helper call in a route;
+- resolving the complete route → helper/service → Store/driver/search/blob/secrets/export/backup path;
+- manually reviewing the security semantics of that path.
+
+Propose a TypeScript Program + TypeChecker manifest that covers all route roots, re-exports, aliases, dynamic imports, callbacks, timer/event sinks and indirect data access. Classify every unresolved edge; do not silently discard it. For each route root, record principal source, Tenant/Workspace derivation, boundary class, guard, full-handler scope, data sinks, unresolved edges, manual disposition and confidence.
+
+Do not label all 103 roots vulnerable merely because their graph is incomplete. Do not claim full coverage unless every security-relevant unresolved edge is resolved or manually dispositioned and all roots have a documented result.
+
+## 6. Finding F-004 — INFORMATIONAL: dynamic import remains
+
+Inspect the reported dynamic import in `api-keys.ts` / `guardV1()`:
+`await import("@/lib/server/tenant-context-store")`.
+
+Confirm exact location and whether it is still present on the live audited SHA. Propose a static import only if it does not introduce a circular dependency or runtime regression. If static import is unsafe, explain the reason and propose a TypeChecker/analyzer treatment that preserves traceability. Do not call this an authorization bypass without evidence.
+
+## 7. Finding F-005 — MEDIUM: workers / outbox / projections
+
+Inventory all server-side:
+- timers and pollers;
+- schedulers and retries;
+- detached promises and callbacks;
+- event-bus consumers;
+- outbox and projection handlers;
+- search indexing/projection jobs;
+- notification, report, backup and integration workers that can reach Tenant-owned data.
+
+For each worker, trace:
+1. how Tenant and Workspace are derived;
+2. how event/resource ownership is verified against authoritative persisted state;
+3. whether a fresh per-job async context is established;
+4. whether the full awaited job is enclosed in that context;
+5. how retry/replay preserves or re-resolves identity;
+6. how missing, stale, revoked or mismatched context fails closed.
+
+Treat Tenant ID and Workspace ID inside an event payload as untrusted until checked against authoritative ownership. Design adversarial tests for forged foreign Tenant ID, mismatched Workspace ID, stale/replayed event, missing identity, revoked membership, context loss on retry and concurrent A/B jobs. Include a direct hostile outbox-event test; generic outbox/projection CI PASS is not a substitute.
+
+## 8. Required remediation order (four packages)
+
+Your report must organize recommendations in this order:
+
+1. **F-001 / P0:** PostgreSQL test harness safety. This is the HIGH blocker and must be fixed before any merge review. Provide exact proposed files, code-level changes, safety invariant and negative test matrix.
+2. **F-002 / P1:** membership revocation and TOCTOU semantics; code-path analysis and deterministic concurrent test design.
+3. **F-003 + F-004 + F-005 / P1:** complete route/AST coverage, dynamic import traceability, all worker/outbox consumers and hostile event coverage.
+4. **Exact-head revalidation + independent re-audit:** after a separately authorized implementer applies approved changes, verify the new branch/base/HEAD, run IDs and artifact contents, then independently audit that exact final SHA. Do not transfer the old `b9bb3fc...` PASS to a new SHA.
+
+For package 4, specify the complete evidence matrix and reviewer independence criteria. If implementation has not happened, mark re-audit PENDING / NOT RUN.
+
+## 9. Final report format
+
+1. **Preflight:** live Coordination/main/CORE SHA, PR status, scope, approvals, blockers, inspected documents.
+2. **F-001:** exact source evidence, exploit preconditions, impact, proposed safe design, negative test matrix.
+3. **F-002:** complete auth-to-write trace, revocation semantics, race window, proposed enforcement and tests.
+4. **F-003:** route roots, graph metrics, unresolved-edge classification, manifest and manual-review coverage.
+5. **F-004:** exact dynamic import status and recommendation.
+6. **F-005:** worker/outbox inventory, per-job context and adversarial event coverage.
+7. **Package 4:** exact-head CI/artifact/re-audit plan; actual status.
+8. **Findings register:** ID, severity, file/function, evidence, impact, proposed fix, residual risk.
+9. **Final recommendation:** BLOCKED / REQUEST CHANGES / APPROVE WITH CONDITIONS / APPROVE FOR MERGE REVIEW.
+10. **Authorization statement:** confirm no files/branches/PRs/CI/DB were changed or executed.
+
+Separate facts into CONFIRMED, REPORTED, PROPOSED, UNKNOWN, NOT RUN and BLOCKED. Cite exact file paths, line ranges, commit SHA and artifact hashes where available. Do not use vague “all secure” conclusions.
+
+## 10. Final gate
+
+Until the owner separately authorizes an implementation task, your deliverable is a **read-only audit plus implementation-ready remediation proposal**. Do not apply changes. F-001 remains HIGH / NO-GO unless fixed and verified on a new exact SHA. AUDIT-008/009 remain PARTIALLY VERIFIED, and real customer-data admission remains NO-GO.
+
+After an authorized implementer publishes a new exact SHA, you may be assigned a second independent read-only audit of that new SHA under a fresh Coordination preflight. The author/implementer must not be the sole reviewer.
