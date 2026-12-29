@@ -118,7 +118,7 @@ jobs:
         run: npm ci
       - name: Provision unique database, roles and ownership marker
         working-directory: web
-        run: npm run pg:test:provision
+        run: node scripts/provision-postgres-test.mjs
       - name: Run only the provisioned PostgreSQL suite
         working-directory: web
         run: npx vitest run --no-file-parallelism --reporter=verbose "${{ matrix.suite.file }}"
@@ -165,7 +165,7 @@ jobs:
         run: npm ci
       - name: Provision isolated cluster database and ownership marker
         working-directory: web
-        run: npm run pg:test:provision
+        run: node scripts/provision-postgres-test.mjs
       - name: Install PostgreSQL migration driver
         run: python -m pip install "psycopg[binary]>=3.2,<4"
       - name: Apply TC-0101..TC-0108 to isolated cluster database
