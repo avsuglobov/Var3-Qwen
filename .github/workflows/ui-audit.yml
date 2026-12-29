@@ -15,6 +15,7 @@ on:
       - "web/lib/nav*.ts"
       - "web/lib/config.ts"
       - "web/scripts/audit-*"
+      - "web/e2e/**"
       - "web/package.json"
       - "web/package-lock.json"
       - ".github/workflows/ui-audit.yml"
@@ -52,7 +53,7 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 10
-    name: Аудит-съёмка (${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'p1' }})
+    name: Аудит-съёмка (${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'full' }})
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
