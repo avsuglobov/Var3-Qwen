@@ -66,6 +66,7 @@ jobs:
     env:
       PG_HARNESS_ADMIN_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
       PG_HARNESS_SUITE: postgres-tenancy
+      AIWS_PG_LIVE_REQUIRED: "1"
     steps:
       - uses: actions/checkout@v5
         with:
@@ -110,6 +111,7 @@ jobs:
     env:
       PG_HARNESS_ADMIN_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
       PG_HARNESS_SUITE: txcore-postgres
+      AIWS_PG_LIVE_REQUIRED: "1"
       PG_HARNESS_CLUSTER_ADMIN: "1"
     steps:
       - uses: actions/checkout@v5

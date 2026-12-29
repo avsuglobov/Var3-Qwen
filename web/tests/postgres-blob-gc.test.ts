@@ -69,6 +69,9 @@ function livePgReady(url: string): Promise<boolean> {
 }
 
 const liveReady = await livePgReady(LIVE_URL);
+if (!liveReady && process.env.AIWS_PG_LIVE_REQUIRED === "1") {
+  throw new Error("AIWS_PG_LIVE_REQUIRED=1, but the disposable PostgreSQL suite database is unavailable");
+}
 if (!liveReady) {
   console.warn(
     "[postgres-blob-gc] живой PostgreSQL недоступен (TEST_DATABASE_URL/DATABASE_URL) — suite пропущен и виден как skipped; юнит-мок реальную интеграцию не заменяет"
