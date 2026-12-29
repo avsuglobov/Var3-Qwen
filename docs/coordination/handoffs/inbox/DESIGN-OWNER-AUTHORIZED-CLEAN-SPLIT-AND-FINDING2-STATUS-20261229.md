@@ -97,3 +97,15 @@ The syntax issue was corrected in a normal follow-up commit:
 - SAFE-UI-FIXTURE remains BLOCKED / DO NOT RUN; no destructive PG fixture was executed.
 
 PR #167 status at this update: push CI [52460088803] SUCCESS; CORE hosted E2E [52460112359] SUCCESS; W-0.1 migrations [52460112338] SUCCESS; PR CI [52460112373] still IN PROGRESS at last observation. No dedicated UI-002 Shell acceptance PASS or manual hardware review is claimed yet.
+
+
+## 8. Exact-head status refresh — 2026-12-29
+
+A fresh GitHub API read confirmed:
+- `main` remains `3efbb84e6bdbc16fe462bb6733f855d74e3f23a3`.
+- PR #137 remains OPEN / NOT MERGED, 21 changed files, same head `d38407f3c8e03b5cfd3fcddfd318354b06c1244b`.
+- PR #167 remains DRAFT / OPEN / NOT MERGED, head `ce4f172d90d74f955b3f8e84a28e2bc25c1d9ae5`, exactly 2 files. All three PR-triggered workflows are terminal SUCCESS: CI [52460112373](https://github.com/avsuglobov/Var3-Qwen/actions/runs/52460112373), CORE hosted E2E [52460112359](https://github.com/avsuglobov/Var3-Qwen/actions/runs/52460112359), migrations [52460112338](https://github.com/avsuglobov/Var3-Qwen/actions/runs/52460112338). The quality job reports 136 Vitest files passed / 5 skipped; CORE reports both PG16/PG17 tenant acceptance jobs and the required gate SUCCESS. This does **not** establish dedicated UI-002 Playwright shell acceptance: that suite was not present in the observed CI job log, so Shell acceptance remains NOT RUN / NOT VERIFIED. Manual keyboard/screen-reader review also remains NOT RUN.
+- PR #168 remains DRAFT / OPEN / NOT MERGED, corrected head `8c2be66623c31c54ff3075c7c89d124cd6e64c09`, exactly 5 files, 2 commits ahead / 0 behind main. The old-head build/typecheck failures remain recorded for `1feffa03`; they are not current-head results.
+- On corrected PR #168 head, migrations [52460620223](https://github.com/avsuglobov/Var3-Qwen/actions/runs/52460620223) are SUCCESS for PG16 and PG17. Push CI [52460614469](https://github.com/avsuglobov/Var3-Qwen/actions/runs/52460614469), PR CI [52460620270](https://github.com/avsuglobov/Var3-Qwen/actions/runs/52460620270), UI audit [52460620265](https://github.com/avsuglobov/Var3-Qwen/actions/runs/52460620265), and CORE hosted E2E [52460620246](https://github.com/avsuglobov/Var3-Qwen/actions/runs/52460620246) remain IN PROGRESS at this observation. No terminal PASS claimed for those runs.
+- `SAFE-UI-FIXTURE` remains BLOCKED / DO NOT RUN; no destructive SQL or PG browser fixture was run.
+- Coordination handoff from the previous update was published at commit `42faf3f38c282c7db0685ccd9cecbe5224b4bdb9`; this addendum is a docs-only update.
