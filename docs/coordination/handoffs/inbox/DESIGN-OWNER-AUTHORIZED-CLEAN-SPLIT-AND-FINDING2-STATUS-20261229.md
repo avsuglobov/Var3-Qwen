@@ -77,3 +77,23 @@ No local test commands were run in this connector-only execution. GitHub Actions
 - No workflow definitions, triggers, permissions, required check names or aggregate gates modified.
 - Shared `LIVE_BRANCH_REGISTRY.md`, `BRANCH_SYNC_MATRIX.md` and other registers were not edited; coordinator should register the two new task branches/PRs and update the status registers after review.
 - Both replacement PRs are drafts and require coordinator review. No owner acceptance, merge readiness or deployment readiness is claimed.
+
+
+---
+
+## 7. Corrected-head update — 2026-12-29
+
+After the first PR #168 CI runs, logs for the exact initial head `1feffa03243e7e3c33dd3c14788c16ef68b00183` showed a JSX syntax error in `web/app/pay/[id]/page.tsx:114`: the `methods.awaitingSetup` conditional was missing the terminal `: null` branch. This caused:
+- Push CI [52460337413](https://github.com/avsuglobov/Var3-Qwen/actions/runs/52460337413) — FAIL (Next.js production build and typecheck).
+- PR CI [52460365675](https://github.com/avsuglobov/Var3-Qwen/actions/runs/52460365675) — FAIL (same syntax error).
+- Migration workflow [52460365826](https://github.com/avsuglobov/Var3-Qwen/actions/runs/52460365826) — SUCCESS (PG16/PG17 jobs); this does not override build failure.
+
+The syntax issue was corrected in a normal follow-up commit:
+- New PR #168 head: `8c2be66623c31c54ff3075c7c89d124cd6e64c09`.
+- Commit message: `fix(design): close pay setup JSX conditional`.
+- Diff remains exactly 5 files, 2 commits ahead / 0 behind main; no workflow files changed.
+- Corrected-head runs: push CI [52460614469](https://github.com/avsuglobov/Var3-Qwen/actions/runs/52460614469), PR CI [52460620270](https://github.com/avsuglobov/Var3-Qwen/actions/runs/52460620270), UI audit [52460620265](https://github.com/avsuglobov/Var3-Qwen/actions/runs/52460620265), migrations [52460620223](https://github.com/avsuglobov/Var3-Qwen/actions/runs/52460620223) — QUEUED at last observation. No PASS claimed until exact-head runs reach terminal success.
+- PR #168 description updated with the corrected SHA and honest failure history.
+- SAFE-UI-FIXTURE remains BLOCKED / DO NOT RUN; no destructive PG fixture was executed.
+
+PR #167 status at this update: push CI [52460088803] SUCCESS; CORE hosted E2E [52460112359] SUCCESS; W-0.1 migrations [52460112338] SUCCESS; PR CI [52460112373] still IN PROGRESS at last observation. No dedicated UI-002 Shell acceptance PASS or manual hardware review is claimed yet.
