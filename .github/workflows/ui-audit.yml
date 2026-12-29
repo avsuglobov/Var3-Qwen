@@ -91,7 +91,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y postgresql-client-${{ matrix.postgres }}
           # Утилиты PGDG выбранного major живут в /usr/lib/postgresql/${{ matrix.postgres }}/bin — выводим их в начало PATH,
-          # чтобы audit-phases.mjs (pg_dump/pg_restore в P1a/P2) брал именно 16-ю пару.
+          # чтобы audit-phases.mjs (pg_dump/pg_restore в P1a/P2) брал клиент той же major-версии.
           echo "/usr/lib/postgresql/${{ matrix.postgres }}/bin" >> "$GITHUB_PATH"
           # Версии клиента — видимые в логе шага, для проверки соответствия серверу.
           /usr/lib/postgresql/${{ matrix.postgres }}/bin/psql --version
@@ -140,7 +140,7 @@ jobs:
         if: ${{ always() && env.AUDIT_MODE == 'full' && steps.audit_p1a.outcome != 'skipped' }}
         uses: actions/upload-artifact@v6
         with:
-          name: ui-audit-${{ github.run_id }}-pg${{ matrix.postgres }}-${{ github.run_attempt }}-pg${{ matrix.postgres }}-p1a
+          name: ui-audit-${{ github.run_id }}-${{ github.run_attempt }}-pg${{ matrix.postgres }}-p1a
           if-no-files-found: ignore
           path: audit-output/state/manifest-p1a.json
 
@@ -286,7 +286,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: ui-audit-${{ github.run_id }}
+          name: ui-audit-${{ github.run_id }}-pg${{ matrix.postgres }}
           if-no-files-found: warn
           path: |
             audit-output/findings.md
