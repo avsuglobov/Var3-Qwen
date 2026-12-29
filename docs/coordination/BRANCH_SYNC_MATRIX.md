@@ -126,3 +126,17 @@ Exact live refs (GitHub API):
 | `core/CORE-GHA-E2E-20261228` | `b9bb3fc4bb4977f8d129eb7f128c6593da64ade8` | Owner instruction: CORE untouched; ref recorded from inventory only. |
 
 PR #137 was closed unmerged only after confirming #167 is based directly on live main and contains the clean 2-file UI-002 diff. No merge, rebase, force-push, branch deletion, retargeting or product-code writes were performed. Do not treat successful CI/CORE workflows as a substitute for the outstanding DESIGN browser/manual acceptance gates.
+
+
+---
+
+## Coordinator live refresh — 2026-12-29 19:26 +07:00
+
+This entry supersedes the stale CORE branch rows in the historical 2026-12-29 snapshot above. Live refs checked:
+- `main@3efbb84e6bdbc16fe462bb6733f855d74e3f23a3`.
+- `Coordination@0bd62a4013031a7caa782e149cce88b87fd96261` before this documentation commit.
+- `core/CORE-AUDIT-008-009-REMEDIATION-20261229` exists; last verified HEAD `b9bb3fc4bb4977f8d129eb7f128c6593da64ade8`; compare: 6 ahead / 0 behind main. Recheck exact branch HEAD at task start.
+- `core/CORE-GHA-E2E-20261228` is deleted/absent; do not restore.
+- Open PRs #167/#168 are DESIGN drafts; #136 is the audit PR. No CORE remediation PR found.
+
+**CORE F-001 work order (owner-confirmed 2026-12-29):** continue immediately without waiting for independent AUDIT-008/009. The existing CORE branch is proposal-only: read-only analysis and a complete textual F-001 proposed diff. No file edits, commits, pushes, PRs, tests, builds, scripts, workflows, DB connections, SQL/DDL or infrastructure actions. F-001 only; exclude SAFE-UI-FIXTURE and F-002–F-005. Do not rewrite the six existing commits or include unrelated pre-existing branch changes in the F-001 proposal. Independent audit is not a prerequisite for proposal preparation, but AUDIT-008/009 remain open and customer-data admission remains NO-GO. Implementation requires a separate owner approval after review of the complete diff.
