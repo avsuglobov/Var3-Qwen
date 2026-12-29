@@ -19,8 +19,8 @@ function postgresControlPlane() {
     throw new Error("Tenant authorization requires the PostgreSQL control-plane store");
   }
   const postgres = driver as typeof driver & {
-    whenReady?: () => Promise<void>;
-    query?: (sql: string, values?: unknown[]) => Promise<{
+    whenReady: () => Promise<void>;
+    query: (sql: string, values?: unknown[]) => Promise<{
       rows: Record<string, unknown>[];
       rowCount?: number | null;
     }>;
@@ -36,9 +36,9 @@ export async function resolveRuntimeTenantRequestContext(
   workspaceId: string
 ): Promise<TenantRequestContext | null> {
   const postgres = postgresControlPlane();
-  await postgres.whenReady!();
+  await postgres.whenReady();
   return resolveTenantRequestContext(
-    { query: (sql, values) => postgres.query!(sql, values) },
+    { query: (sql, values) => postgres.query(sql, values) },
     userId,
     workspaceId
   );
@@ -53,14 +53,15 @@ export async function resolveRuntimeTenantRequestContext(
 export async function listRuntimeTenantWorkspaces(userId: string): Promise<RuntimeTenantWorkspace[]> {
   if (!userId) return [];
   const postgres = postgresControlPlane();
-  await postgres.whenReady!();
-  const result = await postgres.query!(
+  await postgres.whenReady();
+  const result = await postgres.query(
     `SELECT DISTINCT w.id, w.name, w.slug, w.plan, w.created_at
        FROM saas_tenant_workspaces tw
        INNER JOIN saas_tenants t
          ON t.id = tw.tenant_id AND t.status = 'active'
        INNER JOIN saas_tenant_memberships tm
          ON tm.tenant_id = t.id AND tm.user_id = $1 AND tm.status = 'active'
+        AND tm.scope_generation_epoch = t.generation_epoch
        INNER JOIN workspaces w ON w.id = tw.workspace_id
        LEFT JOIN workspace_members wm
          ON wm.workspace_id = tw.workspace_id AND wm.user_id = $1
@@ -82,8 +83,8 @@ export async function listRuntimeTenantWorkspaces(userId: string): Promise<Runti
 /** Resolve platform-operator authority independently from every Tenant membership. */
 export async function hasRuntimePlatformOperatorGrant(userId: string): Promise<boolean> {
   const postgres = postgresControlPlane();
-  await postgres.whenReady!();
-  const result = await postgres.query!(
+  await postgres.whenReady();
+  const result = await postgres.query(
     "SELECT 1 FROM saas_platform_operator_grants WHERE user_id = $1 AND status = 'active' LIMIT 1",
     [userId]
   );
@@ -121,8 +122,8 @@ export async function resolveRuntimeTenantLifecycle(
   visibleWorkspaces: RuntimeTenantWorkspace[]
 ): Promise<RuntimeTenantLifecycleProjection> {
   const postgres = postgresControlPlane();
-  await postgres.whenReady!();
-  const result = await postgres.query!(
+  await postgres.whenReady();
+  const result = await postgres.query(
     `SELECT t.id AS tenant_id, t.status AS tenant_status,
             t.generation_epoch, tm.role AS tenant_role,
             tm.status AS membership_status, tm.scope_generation_epoch,
@@ -233,7 +234,7 @@ export async function listRuntimePendingTenants(input: {
   }
 
   const postgres = postgresControlPlane();
-  await postgres.whenReady!();
+  await postgres.whenReady();
   const values: unknown[] = [];
   const where: string[] = ["status = 'pending'"];
   if (input.query?.trim()) {
@@ -246,7 +247,7 @@ export async function listRuntimePendingTenants(input: {
     where.push(`(created_at, id) < ($${values.length - 1}::timestamptz, $${values.length}::uuid)`);
   }
   values.push(limit + 1);
-  const result = await postgres.query!(
+  const result = await postgres.query(
     `SELECT id, name, status, created_at, generation_epoch
        FROM saas_tenants
       WHERE ${where.join(" AND ")}

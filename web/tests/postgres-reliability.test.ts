@@ -19,7 +19,7 @@ const envRetry = { AIWS_PG_WRITE_RETRIES: "1", AIWS_PG_WRITE_RETRY_DELAY_MS: "10
    предыдущих юнит-кейсов уже удалял DATABASE_URL/TEST_DATABASE_URL → livePgUrl() возвращал
    null, suite самовыключался и засчитывался как passed (в том числе в CI с живым PostgreSQL 16).
    Паттерн как в postgres-tenancy.test.ts: захват на загрузке + TCP-проверка + describe.skipIf. */
-const LIVE_URL = process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL ?? "";
+const LIVE_URL = process.env.TEST_DATABASE_URL ?? "";
 /* AIWS_PG_LIVE_REQUIRED=1 (CI): живая БД обязательна — при недоступности шаг ПАДАЕТ,
    зелёный CI при фактическом пропуске live-suite невозможен. Локально без флага —
    честный видимый пропуск (skipped), как в postgres-tenancy. */

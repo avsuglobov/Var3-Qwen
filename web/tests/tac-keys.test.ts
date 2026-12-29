@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { assertPgSafeHarness } from "@/lib/server/storage/pg-safe-harness";
 import {
   getTacKeyMetadata,
   getTacKeyringMetadata,
@@ -170,13 +171,18 @@ describe("W-2.1.1c TAC keyring loader", () => {
 
 
 describe("W-2.1.1c PostgreSQL HMAC byte-parity", () => {
-  const databaseUrl = process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL ?? "";
+  const databaseUrl = process.env.TEST_DATABASE_URL ?? "";
+  if (process.env.AIWS_PG_LIVE_REQUIRED === "1" && !databaseUrl) {
+    throw new Error("AIWS_PG_LIVE_REQUIRED=1, but TEST_DATABASE_URL is missing");
+  }
 
   it.skipIf(!databaseUrl)("matches PostgreSQL pgcrypto for the fn_actor_establish canonical UTF-8 payload", async () => {
     const { Pool } = await import("pg");
     const pool = new Pool({ connectionString: databaseUrl, max: 1 });
     try {
-      await pool.query("CREATE EXTENSION IF NOT EXISTS pgcrypto");
+      await assertPgSafeHarness(pool, databaseUrl, "tac-keys", "runtime");
+      const extension = await pool.query("SELECT 1 FROM pg_extension WHERE extname = 'pgcrypto'");
+      expect(extension.rowCount).toBe(1);
       writeKeyring([record(KEY_A, SECRET_A)]);
       loadTacKeyring(file, "test");
 

@@ -15,27 +15,10 @@ on:
 
 jobs:
   quality-and-tests:
-    name: Качество, тесты (PostgreSQL), eval:ai, prod-сборка
+    name: Качество, unit-тесты, eval:ai, prod-сборка
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    services:
-      postgres:
-        image: postgres:16-alpine
-        env:
-          POSTGRES_USER: aiws
-          POSTGRES_PASSWORD: aiws
-          POSTGRES_DB: aiws
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U aiws -d aiws"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 10
     env:
-      # Тесты мультитенантности (tests/postgres-tenancy.test.ts) берут TEST_DATABASE_URL ?? DATABASE_URL.
-      DATABASE_URL: postgresql://aiws:aiws@127.0.0.1:5432/aiws
-      AIWS_PG_LIVE_REQUIRED: "1"
       NEXT_TELEMETRY_DISABLED: "1"
     steps:
       - uses: actions/checkout@v5
@@ -86,6 +69,125 @@ jobs:
           AIWS_DB_DRIVER: postgres
           NODE_ENV: production
         run: npm run build
+
+  postgres-safe-harness:
+    name: F-001 isolated PostgreSQL — ${{ matrix.suite.id }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        suite:
+          - { id: postgres-tenancy, file: tests/postgres-tenancy.test.ts }
+          - { id: postgres-reliability, file: tests/postgres-reliability.test.ts }
+          - { id: postgres-migrations-concurrency, file: tests/postgres-migrations-concurrency.test.ts }
+          - { id: postgres-blob-gc, file: tests/postgres-blob-gc.test.ts }
+          - { id: tac-keys, file: tests/tac-keys.test.ts }
+          - { id: saas-schema-bootstrap, file: tests/saas-schema-bootstrap.test.ts }
+          - { id: saas-foundation, file: tests/saas-foundation-postgres.integration.test.ts }
+          - { id: tenant-lifecycle, file: tests/tenant-lifecycle-postgres.integration.test.ts }
+          - { id: saas-ai-credit-runtime, file: tests/saas-ai-credit-runtime-postgres.integration.test.ts }
+          - { id: saas-commercial-runtime, file: tests/saas-commercial-runtime-postgres.integration.test.ts }
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      PG_HARNESS_ADMIN_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
+      PG_HARNESS_SUITE: ${{ matrix.suite.id }}
+      AIWS_PG_LIVE_REQUIRED: "1"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: npm ci
+        working-directory: web
+        run: npm ci
+      - name: Provision unique database, roles and ownership marker
+        working-directory: web
+        run: node scripts/provision-postgres-test.mjs
+      - name: Run only the provisioned PostgreSQL suite
+        working-directory: web
+        run: npx vitest run --no-file-parallelism --reporter=verbose "${{ matrix.suite.file }}"
+
+  txcore-cluster:
+    name: F-001 TXCORE cluster isolation PostgreSQL ${{ matrix.pg }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        pg: [16, 17]
+    services:
+      postgres:
+        image: postgres:${{ matrix.pg }}-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      PG_HARNESS_ADMIN_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
+      PG_HARNESS_SUITE: txcore-postgres
+      AIWS_PG_LIVE_REQUIRED: "1"
+      PG_HARNESS_CLUSTER_ADMIN: "1"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: npm ci
+        working-directory: web
+        run: npm ci
+      - name: Provision isolated cluster database and ownership marker
+        working-directory: web
+        run: node scripts/provision-postgres-test.mjs
+      - name: Install PostgreSQL migration driver
+        run: python -m pip install "psycopg[binary]>=3.2,<4"
+      - name: Apply TC-0101..TC-0108 to isolated cluster database
+        shell: bash
+        run: TX_MIGRATE_DSN="$TXCORE_TEST_ADMIN_URL" python infra/txcore/migrate.py
+      - name: Apply TC-W4-001 and TC-W4-002 in isolated cluster
+        run: |
+          python - <<'PY'
+          import os, psycopg
+          from pathlib import Path
+          dsn = os.environ["TXCORE_TEST_ADMIN_URL"]
+          for path in (
+              "infra/txcore/w4/TC-W4-001-tenant-control-fence-read-policy.sql",
+              "infra/txcore/w4/TC-W4-002-ai-usage-operation-integrity.sql",
+          ):
+              with psycopg.connect(dsn) as conn:
+                  conn.execute(Path(path).read_text())
+              print(f"applied {path} to job-local ephemeral PostgreSQL")
+          PY
+      - name: TXCORE PostgreSQL integration
+        working-directory: web
+        run: npx vitest run --no-file-parallelism --reporter=verbose tests/txcore-postgres.integration.test.ts
 
   w4-entitlement-projection:
     name: "W-4 entitlement outbox/projection — PostgreSQL ${{ matrix.pg }}"
