@@ -188,7 +188,7 @@ try {
   try {
     await adminClient.connect();
     const adminIdentity = await adminClient.query(TENANT_HTTP_DATABASE_IDENTITY_SQL);
-    assertDisposableTenantHttpDatabaseIdentity(adminIdentity.rows[0], "aiws");
+    assertDisposableTenantHttpDatabaseIdentity(adminIdentity.rows[0], "aiws", Date.now(), Number(process.env.TENANT_HTTP_EXPECTED_PG));
     const candidateDatabase = createTenantHttpDatabaseName(process.pid, randomUUID());
     await adminClient.query("CREATE DATABASE " + quoteTenantHttpDatabaseIdentifier(candidateDatabase) + " OWNER postgres TEMPLATE template0");
     disposableDbName = candidateDatabase;
@@ -201,7 +201,7 @@ try {
     try {
       await isolatedClient.connect();
       const isolatedIdentity = await isolatedClient.query(TENANT_HTTP_DATABASE_IDENTITY_SQL);
-      const identity = assertDisposableTenantHttpDatabaseIdentity(isolatedIdentity.rows[0], disposableDbName);
+      const identity = assertDisposableTenantHttpDatabaseIdentity(isolatedIdentity.rows[0], disposableDbName, Date.now(), Number(process.env.TENANT_HTTP_EXPECTED_PG));
       report.postgres = identity.major;
       console.log("tenant-http safety: verified fresh PostgreSQL " + identity.major + " database " + disposableDbName);
     } finally { await isolatedClient.end(); }
