@@ -1,5 +1,6 @@
 import { ApiError } from "@/lib/api/types";
 import { guardTenantApi } from "@/lib/server/auth";
+import { resolveRuntimeTenantRequestContext } from "@/lib/server/tenant-context-store";
 import { generateApiKey, hashApiKey } from "@/lib/server/api-keys";
 import { errorResponse, readJsonBody } from "@/lib/server/store";
 import { writeAuthBlock, readAuthBlock } from "@/lib/server/secrets";
@@ -30,7 +31,6 @@ export async function GET(req: Request) {
     const ownerIds = [...new Set(candidates.map((key) => key.userId).filter((userId) => usersById.has(userId)))];
     let authorizedOwners: Set<string>;
     try {
-      const { resolveRuntimeTenantRequestContext } = await import("@/lib/server/tenant-context-store");
       const ownerContexts = await Promise.all(ownerIds.map(async (userId) => ({
         userId,
         context: await resolveRuntimeTenantRequestContext(userId, workspaceId)
