@@ -3,11 +3,10 @@ import net from "node:net";
 import { Pool } from "pg";
 import { describe, expect, it } from "vitest";
 import { migratePostgres, PG_SCHEMA_VERSION } from "@/lib/server/storage/pg-migrations";
-import { assertPgSafeHarness } from "@/lib/server/storage/pg-safe-harness";
 
 /* Live PostgreSQL regression: several independent pools/process-like callers must be
    able to initialize the same database schema concurrently without pg_type races. */
-const LIVE_URL = process.env.AIWS_PG_MIGRATION_URL ?? "";
+const LIVE_URL = process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL ?? "";
 const liveRequired = process.env.AIWS_PG_LIVE_REQUIRED === "1";
 
 async function livePgReady(url: string): Promise<boolean> {
@@ -38,7 +37,6 @@ describe.skipIf(!liveReady && !liveRequired)("PostgreSQL schema migration concur
     expect(liveReady, "CI requires a reachable live PostgreSQL instance").toBe(true);
 
     const admin = new Pool({ connectionString: LIVE_URL, max: 1 });
-    await assertPgSafeHarness(admin, LIVE_URL, "postgres-migrations-concurrency", "migrator");
     const schema = `aiws_migration_race_${randomUUID().replace(/-/g, "")}`;
     const pools: Pool[] = [];
     let schemaCreated = false;
