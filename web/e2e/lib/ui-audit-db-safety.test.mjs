@@ -7,6 +7,7 @@ import {
 } from "./ui-audit-db-safety.mjs";
 
 const env = {
+  AIWS_DB_DRIVER: "postgres",
   GITHUB_ACTIONS: "true",
   GITHUB_RUN_ID: "52540360892",
   GITHUB_RUN_ATTEMPT: "1",
