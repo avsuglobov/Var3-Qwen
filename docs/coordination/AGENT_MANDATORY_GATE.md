@@ -69,3 +69,52 @@
 ## 7. Канонический реестр веток — обязательное правило
 
 До выбора checkout/target branch агент обязан открыть `LIVE_BRANCH_REGISTRY.md` в текущей live ветке `Coordination` и сверить его с актуальным GitHub branch inventory. Этот реестр имеет приоритет над любыми названиями веток в старых prompts, handoffs и исторических разделах документов. CORE и DESIGN — роли, а не постоянные ветки. На snapshot 2026-12-27 постоянные refs `saas/w4-product-foundation`, `design/UI-BASELINE-001` и `UI-frontend` отсутствуют; существующие `core/P0-tenant-isolation-preparation` и `design/UI-002-003-preparation` — только подготовительные refs, не разрешение на реализацию. Новую ветку `core/<TASK-ID>-<slug>` или `design/<TASK-ID>-<slug>` можно создавать только по отдельному owner approval и от exact live `main` SHA. Если branch отсутствует, SHA расходится или назначение неоднозначно — BLOCKED; не создавать/не подменять refs самостоятельно.
+
+
+## 9. Обязательное подтверждение владельца перед изменениями и destructive actions
+
+Это правило действует для **всех ИИ-агентов, моделей, чатов, ролей и задач** и имеет приоритет над формулировками старых prompts/handoffs.
+
+### 9.1. Изменение кода и исполняемых файлов
+
+До первой записи/изменения любого source code, tests, scripts, workflows, configuration, dependencies, migrations, fixtures или иных исполняемых/product files агент обязан:
+1. Остановиться до изменения.
+2. Запросить у владельца явное письменное подтверждение в активном чате.
+3. В запросе указать exact branch/ref и base/current HEAD SHA, полный список файлов, полный proposed diff, цель, риски, команды проверки, план отката и предполагаемые commit/PR действия.
+4. Дождаться отдельного недвусмысленного ответа владельца, разрешающего именно этот diff и scope.
+5. Не считать молчание, общее «продолжай», разрешение на аудит/план, старое approval или согласование другого diff подтверждением.
+6. При изменении diff, файлов, ветки или scope повторно запросить approval.
+
+До approval разрешены read-only анализ и подготовка предложений/patch snippets в отчёте. Запрещено применять patch, редактировать файлы или создавать implementation commit.
+
+### 9.2. Destructive fixture и DB actions
+
+Перед **каждым** подключением/запуском, который может создать, изменить или удалить данные/ресурсы, включая DB provisioning/creation, SQL/DDL, migrations, TRUNCATE, DROP, DELETE, destructive seeding, fixture setup, cleanup и teardown, агент обязан:
+1. Остановиться до подключения/исполнения.
+2. Отдельно запросить письменное approval владельца.
+3. Перечислить точные команды, environment, host/port, database identity/name, role/privileges, затрагиваемые данные, destructive effects, run ID/nonce, доказательство изоляции, backup/recovery и abort/teardown plan.
+4. Приложить exact approved code/diff SHA и результат независимой safety review, если применимо.
+5. Дождаться явного approval, называющего именно этот target и операции.
+6. Непосредственно перед действием повторно проверить target identity; любое расхождение означает abort и новый запрос.
+
+Approval на изменение fixture code **не** разрешает запуск fixture. Approval на один запуск/target не разрешает следующий запуск или другой target. Никакие production, staging, shared DB или customer/payment data не допускаются.
+
+### 9.3. Фиксация approval
+
+В handoff записывать точную ссылку/формулировку approval, время, approved diff SHA, branch, команды и target. Не записывать секреты/credentials. При отсутствии или неоднозначности — BLOCKED / PENDING OWNER APPROVAL; агент обязан остановиться.
+
+## 10. Repository-first отчёты и evidence
+
+Отчёты и доказательства должны сохраняться в GitHub repository, а не только в чате, attachments или локальном временном каталоге.
+
+1. **Coordination — каноническое место для audit reports, handoffs и evidence.** Не записывать аудиторские отчёты/скриншоты в продуктовые CORE/DESIGN ветки, если владелец отдельно не разрешил это для конкретной задачи.
+2. Полный отчёт сохранять отдельным уникальным handoff в `docs/coordination/handoffs/inbox/`.
+3. Скриншоты, traces, sanitized logs, JSON/JUnit reports и иные подтверждения сохранять в уникальном каталоге `docs/coordination/evidence/<workstream>/<TASK-ID>/`.
+4. Сохранять реальные binary screenshot/trace files и полезные sanitized machine-readable reports, а не только Markdown-ссылки, chat attachments или локальные пути.
+5. В отчёте вести evidence manifest: artifact path, purpose, exact source SHA, workflow/run ID или command, browser/OS/tool versions, SHA-256 и отметка original/sanitized.
+6. Не сохранять credentials, tokens, secrets, environment dumps, персональные, customer/payment data. Использовать synthetic или redacted data.
+7. Использовать уникальные имена, не перезаписывать существующие evidence. После записи повторно прочитать файлы из live Coordination и проверить commit SHA, path, size и hash, где доступно.
+8. Если агент не может сохранить binary evidence непосредственно в репозитории, он обязан указать точные отсутствующие файлы и выставить BLOCKED для evidence persistence. Нельзя объявлять задачу завершённой/VERIFIED; chat attachment не заменяет repository evidence.
+9. В финальном ответе указывать GitHub links и commit SHA. Не утверждать, что evidence сохранено, пока оно не перечитано и не проверено.
+
+Эти правила не дают разрешения на изменение product branches или выполнения destructive actions; для них по-прежнему требуется отдельное approval владельца.
