@@ -94,7 +94,7 @@ describe("UI audit database ownership marker", () => {
   it("rejects foreign ownership markers and wrong live server identity", async () => {
     const { assertUiAuditDatabase } = await import("./ui-audit-db-safety.mjs");
     const foreign = poolFor(
-      { database: "aiws_ui_52540360892_1", username: "postgres", version_num: "160002", in_recovery: false },
+      { database: "aiws_ui_52540360892_1", username: "postgres", database_owner: "postgres", server_port: 5432, version_num: "160002", in_recovery: false },
       [{ run_id: "52540360891", run_attempt: "1" }]
     );
     await assert.rejects(() => assertUiAuditDatabase(foreign, ownedEnv));
