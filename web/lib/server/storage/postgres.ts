@@ -235,6 +235,15 @@ function createPostgresDriver(url: string): StorageDriver & PostgresDriverExtra 
             await migrationPool.query(
               "GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA public TO " + quotedRuntimeRole
             );
+            await migrationPool.query(
+              "GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.saas_control_plane_audit TO " + quotedRuntimeRole
+            );
+            const auditPermission = await pool.query(
+              "SELECT has_table_privilege(current_user, 'public.saas_control_plane_audit', 'INSERT') AS can_insert"
+            );
+            if (auditPermission.rows[0]?.can_insert !== true) {
+              throw new Error("PostgreSQL safe harness: runtime role lacks INSERT on saas_control_plane_audit after migration grants");
+            }
           }
         } finally {
           await migrationPool.end();
