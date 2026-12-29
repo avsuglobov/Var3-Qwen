@@ -135,6 +135,30 @@ async function sql(text, values) {
   }
 }
 
+async function withTenantHttpDatabaseUnavailable(run) {
+  if (!disposableDbName) throw new Error("tenant-http safety: no isolated database for outage simulation");
+  const adminClient = new Client({ connectionString: ADMIN_DB_URL });
+  await adminClient.connect();
+  let connectionsDisabled = false;
+  try {
+    await adminClient.query("ALTER DATABASE " + quoteTenantHttpDatabaseIdentifier(disposableDbName) + " WITH ALLOW_CONNECTIONS false");
+    connectionsDisabled = true;
+    await adminClient.query(
+      "SELECT pg_terminate_backend(pid, 5000) FROM pg_stat_activity WHERE datname = $1 AND pid <> pg_backend_pid()",
+      [disposableDbName]
+    );
+    return await run();
+  } finally {
+    try {
+      if (connectionsDisabled) {
+        await adminClient.query("ALTER DATABASE " + quoteTenantHttpDatabaseIdentifier(disposableDbName) + " WITH ALLOW_CONNECTIONS true");
+      }
+    } finally {
+      await adminClient.end();
+    }
+  }
+}
+
 const report = { kind: "core-tenant-http-acceptance", startedAt: new Date().toISOString(), db: null, disposableDatabase: null, wsA, wsB, tenantA, tenantB, checks: [] };
 let failures = 0;
 const check = (name, ok, detail) => {
@@ -290,6 +314,24 @@ try {
     keyListB.status === 200 && keyListBIds.length === 1 && keyListBIds[0] === keyB.entry.id &&
       !JSON.stringify(keyListBBody).includes(loginA),
     "status=" + keyListB.status + ", ids=" + keyListBIds.join(","));
+
+  const membershipOutage = await withTenantHttpDatabaseUnavailable(async () => ({
+    session: await json("GET", "/api/collections/leads", undefined, { cookie: cookieA }),
+    apiKey: await json("GET", "/api/v1/leads", undefined, { "x-api-key": keyA.secret })
+  }));
+  check("session authorization fails closed with 503 while Tenant membership PostgreSQL is unavailable",
+    membershipOutage.session.status === 503, "status=" + membershipOutage.session.status);
+  check("API-key authorization fails closed with 503 while Tenant membership PostgreSQL is unavailable",
+    membershipOutage.apiKey.status === 503, "status=" + membershipOutage.apiKey.status);
+
+  const restoredStore = await awaitStoreReady();
+  check("Tenant PostgreSQL becomes ready after connection availability is restored", restoredStore);
+  const restoredSession = await json("GET", "/api/collections/leads", undefined, { cookie: cookieA });
+  check("session Tenant request recovers after membership PostgreSQL returns",
+    restoredSession.status === 200, "status=" + restoredSession.status);
+  const restoredApiKey = await json("GET", "/api/v1/leads", undefined, { "x-api-key": keyA.secret });
+  check("API-key Tenant request recovers after membership PostgreSQL returns",
+    restoredApiKey.status === 200, "status=" + restoredApiKey.status);
 
   /* ------------------------------------------------------------- фаза 2: cross-tenant CRUD (AUDIT-008) */
 
