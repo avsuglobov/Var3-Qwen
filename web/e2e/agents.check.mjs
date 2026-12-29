@@ -122,6 +122,12 @@ async function main() {
     await page.locator("[data-testid=tab-knowledge]").click();
     await page.locator("[data-testid=knowledge-mode]").waitFor({ state: "visible", timeout: 5000 });
     const knowledgeSources = await fetch(`${BASE}/api/reference/knowledge-sources`).then((r) => r.json());
+    /* Счётчик источников рендерится по данным useKnowledgeSources (async-запрос) и может
+       отставать от показа ряда режимов на загруженном раннере (гонка, ловилась в CI run
+       52414491048: «по всем 0 источникам» при готовом API). Ждём терминального состояния
+       счётчика (не «0»), затем сверяем ТЕ ЖЕ условия — устранение гонки, не ослабление
+       утверждений: пустая база после apiReset невозможна (демо-данные, 5 источников). */
+    await waitFor(() => page.locator("[data-testid=knowledge-count]").innerText().then((t) => /источникам/.test(t) && !t.includes("по всем 0 источникам")));
     check("знания (Волна 1, Шаг 1): режим «Вся база знаний», 5 источников, 3 проиндексировано", (await page.locator("[data-testid=knowledge-count]").innerText()).includes("по всем 5 источникам") && Array.isArray(knowledgeSources) && knowledgeSources.length === 5 && knowledgeSources.filter((s) => s.status === "Индексировано").length === 3 && (await page.locator("[data-testid=knowledge-scope-all]").getAttribute("aria-pressed")) === "true", JSON.stringify({ countText: await page.locator("[data-testid=knowledge-count]").innerText(), sources: Array.isArray(knowledgeSources) ? knowledgeSources.map((s) => ({ id: s.id, status: s.status })) : knowledgeSources, allPressed: await page.locator("[data-testid=knowledge-scope-all]").getAttribute("aria-pressed") }));
     await page.locator("[data-testid=knowledge-scope-selected]").click();
     await page.locator("[data-testid=knowledge-search]").fill("продукт");
