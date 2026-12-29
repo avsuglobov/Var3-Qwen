@@ -5,8 +5,9 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { migratePostgres } from "@/lib/server/storage/pg-migrations";
+import { assertPgSafeHarness } from "@/lib/server/storage/pg-safe-harness";
 
-const adminUrl = process.env.TXCORE_TEST_ADMIN_URL;
+const adminUrl = process.env.TXCORE_TEST_MIGRATION_URL;
 const enabled = Boolean(adminUrl);
 function canonicalJson(value: unknown): string {
   if (value === null || typeof value !== "object") return JSON.stringify(value);
@@ -54,9 +55,10 @@ describe.skipIf(!enabled)("W-4.9 plan catalog and subscription runtime — live 
 
   beforeAll(async () => {
     pool = new Pool({ connectionString: adminUrl, max: 8 });
+    await assertPgSafeHarness(pool, adminUrl!, "saas-commercial-runtime", "migrator");
     await migratePostgres(pool);
     process.env.AIWS_DB_DRIVER = "postgres";
-    process.env.DATABASE_URL = adminUrl!;
+    process.env.DATABASE_URL = process.env.TEST_DATABASE_URL!;
     dataDir = mkdtempSync(join(tmpdir(), "aiws-w4-commercial-"));
     process.env.AIWS_DATA_DIR = dataDir;
     const runtime = await import("@/lib/server/saas/commercial-runtime");

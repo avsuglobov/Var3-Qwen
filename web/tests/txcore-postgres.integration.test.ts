@@ -5,6 +5,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { migratePostgres } from "@/lib/server/storage/pg-migrations";
+import { assertPgSafeHarness } from "@/lib/server/storage/pg-safe-harness";
 import { resolveTenantRequestContext } from "@/lib/server/tenant-context";
 import { transactionContextFromTenantAuthorization } from "@/lib/server/tx/context";
 import { executeCommand, type CommandSpec, type TxPool } from "@/lib/server/tx/tm";
@@ -33,6 +34,7 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
 
   beforeAll(async () => {
     admin = new Pool({ connectionString: adminUrl, max: 5 });
+    await assertPgSafeHarness(admin, adminUrl!, "txcore-postgres", "cluster-admin");
     await migratePostgres(admin);
 
     actorId = randomUUID();
