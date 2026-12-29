@@ -4,6 +4,7 @@ import { queryTokens, type SearchBackend, type SearchDoc, type SearchHit } from 
 import { STORAGE_KEY } from "@/lib/api/local-adapter";
 import { currentWorkspaceId, DEFAULT_WORKSPACE_ID } from "@/lib/server/workspaces/context";
 import { migratePostgres, ensureWorkspaceRow } from "./pg-migrations";
+import { assertPgSafeHarness } from "./pg-safe-harness";
 import type { StorageDriver } from "./types";
 
 /**
@@ -210,7 +211,23 @@ function createPostgresDriver(url: string): StorageDriver & PostgresDriverExtra 
   const init = (): Promise<void> => {
     if (!ready) {
       ready = (async () => {
-        await migratePostgres(pool);
+        const safeHarness = process.env.AIWS_PG_SAFE_HARNESS_REQUIRED === "1" &&
+          (url === process.env.TEST_DATABASE_URL || url === process.env.DATABASE_URL);
+        const migrationUrl = safeHarness ? process.env.AIWS_PG_MIGRATION_URL : url;
+        if (safeHarness && !migrationUrl) {
+          throw new Error("PostgreSQL safe harness requires a separate AIWS_PG_MIGRATION_URL");
+        }
+        const migrationPool = new Pool({ connectionString: migrationUrl ?? url, max: 1 });
+        try {
+          if (safeHarness) {
+            const suite = process.env.PG_HARNESS_SUITE ?? "";
+            await assertPgSafeHarness(pool, url, suite, "runtime");
+            await assertPgSafeHarness(migrationPool, migrationUrl!, suite, "migrator");
+          }
+          await migratePostgres(migrationPool);
+        } finally {
+          await migrationPool.end();
+        }
         // Загрузка сохранённого состояния: kv, blobs (в зеркале держим только id→bytes как есть).
         const wsRows = await pool.query<{ workspace_id: string; key: string; value: unknown }>(
           "SELECT workspace_id, key, value FROM workspace_kv"

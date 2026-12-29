@@ -5,8 +5,9 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { migratePostgres } from "@/lib/server/storage/pg-migrations";
+import { assertPgSafeHarness } from "@/lib/server/storage/pg-safe-harness";
 
-const adminUrl = process.env.TXCORE_TEST_ADMIN_URL;
+const adminUrl = process.env.TXCORE_TEST_MIGRATION_URL;
 const enabled = Boolean(adminUrl);
 
 describe.skipIf(!enabled)("W-4.12 AI credit runtime — live PostgreSQL", () => {
@@ -25,10 +26,11 @@ describe.skipIf(!enabled)("W-4.12 AI credit runtime — live PostgreSQL", () => 
       throw new Error("W4-004 acceptance refuses a non-local PostgreSQL database");
     }
     pool = new Pool({ connectionString: adminUrl, max: 10 });
+    await assertPgSafeHarness(pool, adminUrl!, "saas-ai-credit-runtime", "migrator");
     await migratePostgres(pool);
 
     process.env.AIWS_DB_DRIVER = "postgres";
-    process.env.DATABASE_URL = adminUrl!;
+    process.env.DATABASE_URL = process.env.TEST_DATABASE_URL!;
     dataDir = mkdtempSync(join(tmpdir(), "aiws-w4-ai-credit-"));
     process.env.AIWS_DATA_DIR = dataDir;
 
