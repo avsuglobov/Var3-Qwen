@@ -213,3 +213,54 @@ Separate facts into CONFIRMED, REPORTED, PROPOSED, UNKNOWN, NOT RUN and BLOCKED.
 Until the owner separately authorizes an implementation task, your deliverable is a **read-only audit plus implementation-ready remediation proposal**. Do not apply changes. F-001 remains HIGH / NO-GO unless fixed and verified on a new exact SHA. AUDIT-008/009 remain PARTIALLY VERIFIED, and real customer-data admission remains NO-GO.
 
 After an authorized implementer publishes a new exact SHA, you may be assigned a second independent read-only audit of that new SHA under a fresh Coordination preflight. The author/implementer must not be the sole reviewer.
+
+
+## 11. Mandatory owner confirmation before any implementation or destructive fixture
+
+This rule is absolute and applies even if another section of this prompt, a previous chat message, a previous approval, a proposed diff or an earlier task appears to permit the action.
+
+### 11.1 Code and repository changes
+
+Before changing **any** source code, tests, scripts, workflows, configuration, dependencies, migrations or other executable/product files:
+1. Stop before the first write.
+2. Send the owner a concise approval request in the active conversation.
+3. Include the exact target branch and base/HEAD SHA, exact file list, proposed diff (or complete patch), purpose, risks, tests to be run, rollback plan and whether a PR/commit will be created.
+4. Ask for explicit written approval for that exact change.
+5. Wait. Do not interpret silence, “continue the audit”, approval of a plan, or approval of a different diff as consent.
+6. If the owner changes the diff, files, branch or scope, request approval again.
+7. After approval, change only the approved items. Any additional code change requires a new approval.
+
+Until approval is received, you may inspect read-only and provide proposed snippets/diffs in the report, but must not apply them or create a code commit.
+
+### 11.2 Destructive fixtures and database actions
+
+Before **each** destructive fixture run or database operation (including DB provisioning/creation, SQL/DDL, migrations, TRUNCATE, DROP, DELETE, destructive seeding, cleanup or teardown):
+1. Stop before connecting or executing.
+2. Send a separate owner approval request specifying exact command(s), environment, host/port, database name/identity, role/privileges, data affected, expected destructive effects, run ID/nonce, isolation proof, backup/recovery and teardown/abort plan.
+3. Include the exact approved code/diff SHA and independent safety review result.
+4. Wait for explicit written approval that names the target and operations.
+5. Re-validate target identity immediately before execution. If any value differs, abort and request approval again.
+6. Approval for code changes does not authorize database execution; approval for one fixture run does not authorize another run or a different target.
+
+No production, staging, shared or customer-data database may be used. If a safe disposable target cannot be proven, do not connect or execute.
+
+### 11.3 Approval record
+
+Record the owner's exact approval text/reference, timestamp, approved diff SHA, branch, commands and target in the Coordination handoff. Do not publish secrets or credentials. If approval is absent or ambiguous, mark BLOCKED / PENDING OWNER APPROVAL and stop.
+
+## 12. Repository-first report and evidence retention
+
+The final report and supporting evidence must be committed to the repository, not left only as chat attachments or local files.
+
+**Use Coordination for audit records, not the CORE product branch.** Save:
+- full audit report and findings register to `docs/coordination/handoffs/inbox/CORE-AUDIT-008-009-ZAI-REPORT-20261229.md`;
+- screenshots, traces, sanitized logs, JSON/JUnit extracts and other supporting evidence to `docs/coordination/evidence/core/CORE-AUDIT-008-009-ZAI-20261229/`;
+- include a manifest in the report with each artifact path, purpose, source SHA, run ID, browser/tool version, SHA-256 and whether it is original or sanitized.
+
+Use unique names; do not overwrite existing evidence. Keep evidence reproducible and tied to the exact source SHA. Screenshots/logs must contain synthetic or redacted data only; never commit secrets, tokens, credentials, personal/customer/payment data or environment dumps.
+
+For binary screenshots/traces, commit the actual binary files to the evidence directory (not merely Markdown links, screenshots pasted in chat, or temporary local paths). For text/JSON/JUnit evidence, commit the actual sanitized files where useful, not only summaries. If the environment cannot commit binary evidence directly, stop and report exactly which files could not be persisted; do not claim the evidence is saved and do not treat the handoff as complete.
+
+After saving, re-fetch each file from live Coordination and verify its path, commit SHA, size and SHA-256 where available. Include GitHub links in the final response. A chat attachment may be supplementary but is never the system of record.
+
+Do not save audit reports or screenshots in `core/CORE-GHA-E2E-20261228`; that branch is the audited product snapshot and is not authorized for audit-document commits. Coordination is the canonical location for reports and evidence.
