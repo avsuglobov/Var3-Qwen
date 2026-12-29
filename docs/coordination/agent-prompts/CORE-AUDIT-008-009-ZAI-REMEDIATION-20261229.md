@@ -1,10 +1,10 @@
-# External Z.ai task — CORE AUDIT-008/009 remediation analysis and re-audit
+# External Z.ai task — CORE AUDIT-008/009 remediation implementation and independent re-audit
 
 **Task ID:** CORE-AUDIT-008-009-ZAI-REMEDIATION-20261229  
 **Role:** Independent Senior Application Security Auditor / Remediation Architect  
 **Repository:** `avsuglobov/Var3-Qwen`  
 **Scope:** CORE only — AUDIT-008 Tenant/Workspace isolation and AUDIT-009 API-key ownership/membership  
-**Mode now:** READ-ONLY analysis + remediation proposal. No implementation is authorized by this prompt.
+**Mode:** staged remediation. Start with read-only verification and prepare exact implementation diffs; after the owner's explicit approval of each exact diff and target, implement the approved fixes, tests and supporting scripts. Do not stop at recommendations once approval is received.
 
 ## 0. Mandatory Coordination start gate
 
@@ -38,13 +38,19 @@ Re-fetch live refs immediately before work. Historical starting points:
 
 If CORE HEAD, main or Coordination differs, report the exact live values and assess the diff. Do not silently substitute a new target or transfer old CI PASS to a new SHA. If any required approval is missing, remain in read-only mode.
 
-## 1. Owner authorization — strict boundary
+## 1. Owner authorization and staged implementation boundary
 
-The current owner decisions `CD-20261227-01` and `CD-20261227-03` permit CORE only to perform read-only P0-TI-00 analysis and to write a disposable PostgreSQL fixture plan. They prohibit product code, tests, CI, workflow/configuration, SQL/DDL, database and infrastructure changes; they also prohibit creating an implementation branch or PR. Actual database creation, connection, query, fixture execution and cleanup require separate explicit written owner approval.
+Historical decisions `CD-20261227-01` and `CD-20261227-03` restricted CORE to read-only analysis and a written disposable PostgreSQL fixture plan. This task requests a new implementation path, but those historical decisions are not silently treated as revoked. The owner must explicitly approve the exact implementation diff and the exact branch/base before the first product-code write. The approval must identify this task and the proposed scope. The prompt itself is not approval for a particular diff, branch creation, database operation, merge or deployment.
 
-**This prompt is not owner approval.** You must not:
-- edit, generate or apply source/test/workflow/config patches in the repository;
-- create/update branches, commits or PRs;
+You MUST:
+- perform the independent read-only audit of F-001–F-005 first;
+- prepare implementation-ready unified diffs, exact file lists, test plans, risks and rollback for each ordered package;
+- request written owner approval for each exact diff before applying it;
+- after approval, implement the approved code, tests, scripts and CI changes in the approved remediation branch, commit them, and run only the approved non-destructive checks;
+- continue through all approved packages rather than ending with a proposal-only report;
+- request fresh approval if the diff, files, scope, branch or base SHA changes.
+
+Until approval is received, do not apply code patches or create product commits. Do not create a branch or PR until the owner explicitly approves the exact branch name and base SHA. Do not modify the existing audited CORE branch or `main` directly.
 - run tests, build, migrations, workflow dispatches or scripts;
 - create/connect/query/drop databases or clusters;
 - execute SQL/DDL, `TRUNCATE`, `DROP`, `DELETE`, fixture setup or cleanup;
@@ -184,7 +190,9 @@ Treat Tenant ID and Workspace ID inside an event payload as untrusted until chec
 
 ## 8. Required remediation order (four packages)
 
-Your report must organize recommendations in this order:
+Work in this order. For each implementation package: inspect and design read-only, prepare the exact diff and test plan, request owner approval, then implement and test the approved diff. Do not proceed to a later package if an earlier package is blocked or its approval is pending.
+
+Your report must organize work in this order:
 
 1. **F-001 / P0:** PostgreSQL test harness safety. This is the HIGH blocker and must be fixed before any merge review. Provide exact proposed files, code-level changes, safety invariant and negative test matrix.
 2. **F-002 / P1:** membership revocation and TOCTOU semantics; code-path analysis and deterministic concurrent test design.
@@ -208,11 +216,13 @@ For package 4, specify the complete evidence matrix and reviewer independence cr
 
 Separate facts into CONFIRMED, REPORTED, PROPOSED, UNKNOWN, NOT RUN and BLOCKED. Cite exact file paths, line ranges, commit SHA and artifact hashes where available. Do not use vague “all secure” conclusions.
 
-## 10. Final gate
+## 10. Implementation and final gate
 
-Until the owner separately authorizes an implementation task, your deliverable is a **read-only audit plus implementation-ready remediation proposal**. Do not apply changes. F-001 remains HIGH / NO-GO unless fixed and verified on a new exact SHA. AUDIT-008/009 remain PARTIALLY VERIFIED, and real customer-data admission remains NO-GO.
+The expected deliverable is not proposal-only. After the owner approves the exact diff and branch/base in writing, implement the approved remediation packages, add/update automated tests and CI checks as needed, commit to the dedicated remediation branch, and report exact SHAs. If approval is not provided, remain BLOCKED / PENDING OWNER APPROVAL and leave the proposed diffs unapplied.
 
-After an authorized implementer publishes a new exact SHA, you may be assigned a second independent read-only audit of that new SHA under a fresh Coordination preflight. The author/implementer must not be the sole reviewer.
+F-001 remains HIGH / NO-GO until the fix and its negative tests pass on the new exact SHA. AUDIT-008/009 remain PARTIALLY VERIFIED, and real customer-data admission remains NO-GO until the independent re-audit and owner acceptance.
+
+The implementer must not be the sole reviewer. After implementation, perform a separate independent read-only re-audit of the exact final remediation HEAD (by a reviewer who did not implement it), under a fresh Coordination preflight.
 
 
 ## 11. Mandatory owner confirmation before any implementation or destructive fixture
@@ -221,7 +231,7 @@ This rule is absolute and applies even if another section of this prompt, a prev
 
 ### 11.1 Code and repository changes
 
-Before changing **any** source code, tests, scripts, workflows, configuration, dependencies, migrations or other executable/product files:
+The owner has requested implementation rather than a proposal-only outcome, but this is not blanket approval for unknown diffs. Before changing **any** source code, tests, scripts, workflows, configuration, dependencies, migrations or other executable/product files:
 1. Stop before the first write.
 2. Send the owner a concise approval request in the active conversation.
 3. Include the exact target branch and base/HEAD SHA, exact file list, proposed diff (or complete patch), purpose, risks, tests to be run, rollback plan and whether a PR/commit will be created.
@@ -248,9 +258,44 @@ No production, staging, shared or customer-data database may be used. If a safe 
 
 Record the owner's exact approval text/reference, timestamp, approved diff SHA, branch, commands and target in the Coordination handoff. Do not publish secrets or credentials. If approval is absent or ambiguous, mark BLOCKED / PENDING OWNER APPROVAL and stop.
 
+
+## 13. Remediation branch, implementation sequence and PR boundary
+
+### 13.1 Proposed code branch
+
+Use one dedicated CORE remediation branch:
+
+`core/CORE-AUDIT-008-009-REMEDIATION-20261229`
+
+Do not commit product code to `Coordination`, `main`, or the existing audited branch `core/CORE-GHA-E2E-20261228`. Preserve the audited branch as the immutable comparison baseline.
+
+The current live inventory at prompt revision showed:
+- `main` = `3efbb84e6bdbc16fe462bb6733f855d74e3f23a3`;
+- audited CORE branch = `b9bb3fc4bb4977f8d129eb7f128c6593da64ade8`;
+- CORE branch is 6 commits ahead of main and 0 behind; it contains the exact code under audit.
+
+The safest technical base for this remediation is the exact audited CORE HEAD `b9bb3fc4bb4977f8d129eb7f128c6593da64ade8`, so that the six audited commits are retained and fixes are applied to the code that produced the findings. However, the current Coordination gate / branch registry generally requires new task branches to start from live main and separately approved task refs. Therefore this base is an explicit exception request, NOT permission to create the branch. Before creating it, show the owner the exact live refs, compare result, proposed branch name and proposed base, and obtain explicit written approval for this branch/base exception. If the owner instead requires a main-based branch, stop and request a revised task because the six audited CORE commits would otherwise be absent; do not silently rebase, cherry-pick or recreate them.
+
+### 13.2 One PR and no integration actions
+
+After the owner approves branch/base and implementation diffs, create one draft PR from the dedicated remediation branch to `main` only if PR creation is included in the same approval. Keep it draft until exact-head CI and independent security re-audit are complete. Do not merge, retarget, rebase, force-push, deploy or release. A PR is not authorization to merge.
+
+### 13.3 Implementation order
+
+1. F-001: remove unsafe DSN fallback; fail closed before connecting; validate disposable identity; replace broad cleanup with run-scoped teardown; add negative safety tests.
+2. F-002: settle and document revocation linearization semantics; implement the narrowest approved atomic enforcement; add deterministic race tests for sessions and API keys.
+3. F-003/F-004/F-005: complete route/AST manifest and unresolved-edge dispositions; address dynamic import traceability; inventory workers/outbox/projections; add hostile cross-Tenant event tests.
+4. Run approved non-destructive unit/static tests and exact-head CI. Any database-backed or destructive test remains separately gated under §11.2.
+5. Publish implementation handoff, then obtain independent re-audit of the exact final HEAD.
+
+### 13.4 Test and fixture distinction
+
+Permission to edit fixture code or tests does NOT authorize database creation, database connection, SQL/DDL, migrations, TRUNCATE, DROP, DELETE, destructive seeding, cleanup or teardown. Keep all DB-backed tests NOT RUN until a separate per-run owner approval specifies the exact environment, host/port, database identity, role, commands, run nonce, isolation proof, recovery and teardown. Never use production, staging, shared or customer-data databases.
+
+
 ## 12. Repository-first report and evidence retention
 
-The final report and supporting evidence must be committed to the repository, not left only as chat attachments or local files.
+The implementation report, final audit report and supporting evidence must be committed to the repository, not left only as chat attachments or local files.
 
 **Use Coordination for audit records, not the CORE product branch.** Save:
 - full audit report and findings register to `docs/coordination/handoffs/inbox/CORE-AUDIT-008-009-ZAI-REPORT-20261229.md`;
