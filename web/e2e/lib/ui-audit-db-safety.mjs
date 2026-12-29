@@ -10,6 +10,7 @@ const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "::1"]);
 function requiredRunContext(env) {
   if (env.AIWS_DB_DRIVER !== "postgres") throw new Error("UI audit requires AIWS_DB_DRIVER=postgres");
   if (env.GITHUB_ACTIONS !== "true") throw new Error("UI audit DB operations are allowed only inside GitHub Actions");
+  if (env.GITHUB_REPOSITORY !== "avsuglobov/Var3-Qwen") throw new Error("UI audit repository identity mismatch");
   if (!/^\d+$/.test(env.GITHUB_RUN_ID || "") || !/^\d+$/.test(env.GITHUB_RUN_ATTEMPT || "")) {
     throw new Error("UI audit requires numeric GitHub run id and attempt");
   }
@@ -68,9 +69,10 @@ export async function assertUiAuditDatabase(pool, env = process.env) {
   if (env.AIWS_UI_AUDIT_DB_NAME !== expected.database) throw new Error("UI audit DB name marker does not match DATABASE_URL");
   const identity = await pool.query(`SELECT current_database() AS database,
     current_user AS username, current_setting('server_version_num') AS version_num,
-    pg_is_in_recovery() AS in_recovery`);
+    pg_get_userbyid((SELECT datdba FROM pg_database WHERE datname = current_database())) AS database_owner,
+    inet_server_port() AS server_port, pg_is_in_recovery() AS in_recovery`);
   const row = identity.rows[0];
-  if (!row || row.database !== expected.database || row.username !== DB_USER ||
+  if (!row || row.database !== expected.database || row.username !== DB_USER || row.database_owner !== DB_USER || Number(row.server_port) !== 5432 ||
       Number(String(row.version_num).slice(0, 2)) !== Number(env.AIWS_UI_AUDIT_PG_MAJOR) || row.in_recovery) {
     throw new Error("Connected PostgreSQL identity does not match the disposable UI audit service");
   }
