@@ -48,6 +48,14 @@ export const TENANT_HTTP_DATABASE_IDENTITY_SQL = [
   "  (SELECT count(*)::int FROM pg_tables WHERE schemaname NOT IN ('pg_catalog', 'information_schema') AND schemaname NOT LIKE 'pg_toast%') AS user_table_count"
 ].join("\n");
 
+export function assertTenantHttpAcceptanceResult(result, required) {
+  const expected = required === true ? "success" : "skipped";
+  if (result !== expected) {
+    throw new Error(`required-gate: HTTP Tenant acceptance expected ${expected}, received ${result}`);
+  }
+  return true;
+}
+
 export function validateTenantHttpAdminUrl(rawUrl, env = process.env) {
   if (typeof rawUrl !== "string" || rawUrl.trim() === "") {
     throw new Error("tenant-http safety: explicit TEST_DATABASE_URL is required; DATABASE_URL fallback is forbidden");
