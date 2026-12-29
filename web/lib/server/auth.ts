@@ -2,7 +2,8 @@ import { randomBytes, randomUUID, scryptSync, timingSafeEqual } from "node:crypt
 import { ApiError } from "@/lib/api/types";
 import type { AuthBlock, AuthFail, AuthSession, BackupCodeEntry, LoginTrace, UserAccount } from "@/lib/integrations/types";
 import { readAuthBlock, writeAuthBlock } from "@/lib/server/secrets";
-import { DEFAULT_WORKSPACE_ID, WORKSPACE_ID_RE, enterWorkspaceContext, updateWorkspaceContext, workspaceContext } from "@/lib/server/workspaces/context";
+import { DEFAULT_WORKSPACE_ID, WORKSPACE_ID_RE, enterWorkspaceContext, runWithWorkspace, updateWorkspaceContext, workspaceContext } from "@/lib/server/workspaces/context";
+import { hasRuntimePlatformOperatorGrant, resolveRuntimeTenantRequestContext } from "@/lib/server/tenant-context-store";
 import type { TenantRequestContext } from "@/lib/server/tenant-context";
 
 /**
@@ -439,7 +440,6 @@ export async function guardApi(req: Request, required?: "admin" | "manager"): Pr
   enterWorkspaceContext(ctx.workspaceId, { userId: ctx.user.id, role: null });
   let tenantContext: TenantRequestContext | null;
   try {
-    const { resolveRuntimeTenantRequestContext } = await import("@/lib/server/tenant-context-store");
     tenantContext = await resolveRuntimeTenantRequestContext(ctx.user.id, ctx.workspaceId);
   } catch {
     return Response.json({ message: "Проверка Tenant-доступа временно недоступна" }, { status: 503 });
@@ -482,7 +482,6 @@ export async function guardSystemApi(req: Request): Promise<Response | null> {
   enterWorkspaceContext(DEFAULT_WORKSPACE_ID, { userId: ctx.user.id, role: "admin" });
   let isSuper = false;
   try {
-    const { hasRuntimePlatformOperatorGrant } = await import("@/lib/server/tenant-context-store");
     isSuper = await hasRuntimePlatformOperatorGrant(ctx.user.id);
   } catch {
     return Response.json({ message: "Проверка полномочий платформенного оператора временно недоступна" }, { status: 503 });
@@ -522,9 +521,7 @@ export async function withTenantWorkspace<T>(
   }
 
   let tenant: TenantRequestContext | null;
-  let runWithWorkspace: typeof import("@/lib/server/workspaces/context").runWithWorkspace;
   try {
-    const { resolveRuntimeTenantRequestContext } = await import("@/lib/server/tenant-context-store");
     tenant = await resolveRuntimeTenantRequestContext(auth.userId, auth.workspaceId);
     if (!tenant) {
       return Response.json(
@@ -532,7 +529,6 @@ export async function withTenantWorkspace<T>(
         { status: 403 }
       );
     }
-    ({ runWithWorkspace } = await import("@/lib/server/workspaces/context"));
   } catch {
     return Response.json(
       { code: "tenant_authorization_unavailable", message: "Проверка Tenant-контекста временно недоступна" },
@@ -567,7 +563,6 @@ export async function guardStrictPlatformOperatorApi(req: Request): Promise<Resp
   const ctx = sessionContextOf(req);
   if (!ctx || ctx.user.id === "pending-pin") return Response.json({ code: "authentication_required" }, { status: 401 });
   try {
-    const { hasRuntimePlatformOperatorGrant } = await import("@/lib/server/tenant-context-store");
     if (!(await hasRuntimePlatformOperatorGrant(ctx.user.id))) {
       return Response.json({ code: "platform_operator_required" }, { status: 403 });
     }
