@@ -147,3 +147,45 @@ Until all criteria pass, report F-001 as OPEN/HIGH or remediation-in-progress, n
 
 Do not send progress-only messages. Return the complete diff as the next deliverable. After approval, report the implementation commit and then the exact-SHA CI results. No new audit, no V4 proposal loop, no repeated consumer inventory.
 
+
+
+## 11. Explicit owner blanket approval — supersedes §§2 and 7 (2026-12-29)
+
+The repository owner has now explicitly granted **advance approval** for the complete F-001 remediation implementation and its recording in the target branch. This section supersedes any contrary requirement elsewhere in this task to pause for approval of the exact diff, individual files, commits, or routine F-001 CI corrections.
+
+Within the fixed F-001 scope in §§3–5, this is standing owner approval to:
+- inspect and modify all necessary source, test, helper, package-script and GitHub Actions workflow files;
+- add narrowly scoped tests and helpers required to prove the safety properties;
+- implement the complete PostgreSQL isolation, credential separation, migration/runtime pool lifecycle and fail-closed behavior;
+- commit and push the implementation directly to `core/CORE-AUDIT-008-009-REMEDIATION-20261229`;
+- run relevant local checks and GitHub Actions CI against the resulting exact commit SHA;
+- diagnose CI failures, make further F-001-only corrections in the same branch, commit/push those corrections, and rerun CI until required checks pass or a concrete blocker is established;
+- make all routine implementation and verification decisions necessary to complete this bounded work without returning for per-file, per-diff, per-commit or per-rerun approval.
+
+**No additional owner approval is required** for changes that remain strictly within F-001 and satisfy the safety constraints below. The owner will review the resulting commits, diffs and CI evidence. Do not stop after producing a proposal or ask the owner to approve the same implementation again.
+
+### Non-negotiable safety boundaries
+
+This advance approval does NOT authorize:
+- any connection to production, staging, shared, customer, payment or otherwise non-disposable databases;
+- destructive SQL or cleanup unless the target is a job-local ephemeral/explicitly disposable database and its generated identity plus ownership marker have been verified;
+- use, disclosure or creation of repository secrets outside the existing authorized workflow mechanisms;
+- changes to SAFE-UI-FIXTURE, F-002–F-005, unrelated product behavior, unrelated workflows or unrelated files;
+- rewriting, resetting, rebasing, amending, force-pushing, deleting or replacing the six pre-existing commits or the target branch;
+- restoring the deleted `core/CORE-GHA-E2E-20261228` branch;
+- weakening security checks, skipping required CI checks to claim success, or hiding failures.
+
+If a safe implementation is impossible within these boundaries, fail closed for the affected suite and report the exact blocker. Do not widen scope or touch a non-disposable database to make CI green.
+
+### Execution order now authorized
+
+1. Re-fetch the live target branch and Coordination refs; preserve the live target HEAD and all existing commits.
+2. Complete the source-grounded F-001 implementation; do not return an architecture-only report.
+3. Run focused tests/static checks against disposable resources only.
+4. Commit and push the F-001 implementation to the named target branch.
+5. Verify GitHub Actions runs against the exact pushed commit SHA; inspect all required jobs and logs.
+6. Apply and push F-001-only CI fixes as needed, then rerun checks.
+7. Report every commit SHA, changed-file list, workflow run URL/ID, exact tested SHA, job results, skipped checks with reasons, and any remaining limitations.
+8. Keep F-001 OPEN/HIGH until every acceptance criterion in §9 is demonstrably met.
+
+The owner’s advance approval is recorded here so the agent must not request the same approval again. The owner will review the resulting work after implementation and CI.
