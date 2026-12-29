@@ -230,3 +230,48 @@ Do not rerun the inventory or ask the owner questions. Do not wait for AUDIT-008
 STRICT READ-ONLY proposal only. No repository file edits, commits, pushes, PRs, branch/ref changes, tests, builds, scripts, SQL, database connections, migrations, workflow dispatches or external system actions. Preserve the six existing CORE commits. This continuation does not authorize implementation.
 
 End with the complete diff, a concise `NOT EXECUTED` verification list, residual risks, and verdict. F-001 remains OPEN/HIGH until an exact diff is reviewed and separately approved for implementation.
+
+
+---
+
+## V3 continuation — deliver the migration/runtime pool patch (2026-12-29)
+
+The latest CORE response confirmed the live start gate, target baseline, source blob SHAs, suite classification, and the important `migratePostgres(pool)` coupling. It still did not deliver the required diff. Continue this same V3 task; do not restart analysis, repeat the inventory, or create V4.
+
+### Resolve the newly confirmed pool/lifecycle coupling
+
+Source evidence to address:
+- `web/lib/server/storage/postgres.ts` creates its own `Pool` and calls `migratePostgres(pool)`.
+- SaaS integration suites create admin pools and call `migratePostgres()` themselves.
+- A workflow-only DSN split is insufficient while test code can independently create privileged pools or pass them into migration code.
+
+The proposed patch must show the exact, coordinated API and lifecycle changes. Specifically:
+
+1. Define separate, explicit constructors/configuration paths for:
+   - migration/bootstrap connections;
+   - ordinary runtime/test connections;
+   - the isolated cluster-admin provisioner used only for cluster setup/teardown where required.
+2. Make privilege intent explicit in types/API names and call sites. Do not silently fall back from runtime credentials to migration/admin credentials, or from `TEST_DATABASE_URL` to `DATABASE_URL`.
+3. Trace every `migratePostgres()` call and every Pool construction in the in-scope suites. Update each call site so only a designated migration/bootstrap phase receives migration credentials. Runtime assertions must use the least-privilege runtime pool.
+4. Specify and implement who owns each Pool, who closes it, and the ordering of migration, runtime tests, and teardown. Ensure callback failures and cancellation still close pools. Avoid leaked pools and hidden module-global admin connections.
+5. For cluster-mutating TXCORE paths, use a dedicated ephemeral PostgreSQL service/job per cluster-mutating suite. Its cluster-admin credentials must not be passed to ordinary suites. If current source/workflow capabilities cannot safely support a path, make that path fail closed and state the exact enablement prerequisite.
+6. Do not solve this by simply renaming environment variables, wrapping a second Client check around a different Pool, or passing an admin Pool through a generic runtime API.
+
+### Required output — no further planning-only response
+
+Return the actual complete unified diff now. Include:
+- all changed existing files with exact original blob SHA;
+- complete contents for every new helper/config/test file;
+- every `migratePostgres()` and Pool-construction call-site change;
+- workflow job/service split and exact suite selection;
+- credential provisioning and teardown boundaries;
+- negative tests for missing/mismatched credentials, privilege escalation, wrong DB/cluster identity, failed marker validation, callback failure and resource closure;
+- a file-by-file explanation of the security invariant each change establishes.
+
+Do not repeat the baseline, branch comparison, or full consumer inventory unless a specific new discrepancy blocks a particular hunk. The previously confirmed baseline and blob SHAs remain usable only where the current live source still matches; fetch exact source as needed for each diff hunk.
+
+If any portion genuinely cannot be completed from available source evidence, still provide the maximal complete diff for all other portions, and isolate the unresolved hunk with the exact missing fact and a fail-closed behavior. Do not return only `PLAN NEEDS REVISION` or another architecture summary. Runtime validation is not a prerequisite for writing a static proposed diff; list all such checks as `NOT EXECUTED`.
+
+### Authorization remains unchanged
+
+STRICT READ-ONLY proposal only. No file edits, commits, pushes, PRs, branch/ref changes, tests, builds, scripts, SQL, database connections, migrations, workflow dispatches or external system actions. Preserve all six existing CORE commits. Do not wait for independent audits. F-001 remains OPEN/HIGH. Implementation still requires separate explicit owner approval for the exact reviewed diff and exact target ref/SHA.
