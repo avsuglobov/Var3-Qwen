@@ -8,6 +8,7 @@ const DB_USER = "postgres";
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "::1"]);
 
 function requiredRunContext(env) {
+  if (env.AIWS_DB_DRIVER !== "postgres") throw new Error("UI audit requires AIWS_DB_DRIVER=postgres");
   if (env.GITHUB_ACTIONS !== "true") throw new Error("UI audit DB operations are allowed only inside GitHub Actions");
   if (!/^\d+$/.test(env.GITHUB_RUN_ID || "") || !/^\d+$/.test(env.GITHUB_RUN_ATTEMPT || "")) {
     throw new Error("UI audit requires numeric GitHub run id and attempt");
@@ -99,8 +100,14 @@ async function createDatabase() {
     }
     const sourceInfo = await admin.query("SELECT pg_get_userbyid(datdba) AS owner FROM pg_database WHERE datname = $1", [SOURCE_DATABASE]);
     if (sourceInfo.rows[0]?.owner !== DB_USER) throw new Error("UI audit template database is not owned by postgres");
-    const active = await admin.query("SELECT count(*)::int AS count FROM pg_stat_activity WHERE datname = $1", [SOURCE_DATABASE]);
-    if (active.rows[0].count !== 0) throw new Error("UI audit template database has active sessions; refusing to clone");
+    let activeCount = 0;
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      const active = await admin.query("SELECT count(*)::int AS count FROM pg_stat_activity WHERE datname = $1", [SOURCE_DATABASE]);
+      activeCount = active.rows[0].count;
+      if (activeCount === 0) break;
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+    if (activeCount !== 0) throw new Error("UI audit template database has active sessions; refusing to clone");
     const existing = await admin.query("SELECT 1 FROM pg_database WHERE datname = $1", [database]);
     if (existing.rowCount) throw new Error("Per-run UI audit database already exists; refusing to reuse it");
     await admin.query(`CREATE DATABASE "${database}" TEMPLATE "${SOURCE_DATABASE}" OWNER "${DB_USER}"`);
