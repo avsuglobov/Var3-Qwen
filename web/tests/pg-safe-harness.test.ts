@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Pool } from "pg";
 import { assertPgSafeHarness } from "@/lib/server/storage/pg-safe-harness";
 
@@ -52,12 +52,17 @@ const runtimeUrl = "postgresql://" + runtimeRole + ":secret@127.0.0.1:5432/" + d
 const migrationUrl = "postgresql://" + migratorRole + ":secret@127.0.0.1:5432/" + database;
 
 beforeEach(setIdentity);
+afterEach(() => {
+  for (const key of ["PG_HARNESS_DATABASE", "PG_HARNESS_SUITE", "PG_HARNESS_RUN_ID", "PG_HARNESS_RUN_ATTEMPT", "PG_HARNESS_NONCE", "PG_HARNESS_CLUSTER_ID", "PG_HARNESS_CLUSTER_ADMIN"]) {
+    delete process.env[key];
+  }
+});
 
 describe("PostgreSQL safe harness identity guard", () => {
   it("accepts a verified runtime pool and always releases the validation client", async () => {
     const { pool, client } = fakePool();
     await expect(assertPgSafeHarness(pool, runtimeUrl, "unit-suite", "runtime")).resolves.toBeUndefined();
-    expect(client.release).toHaveBeenCalledOnce();
+    expect(client.release).toHaveBeenCalledTimes(1);
   });
 
   it("accepts a verified migration pool owned by the migration role", async () => {

@@ -24,7 +24,7 @@ export async function assertPgSafeHarness(
   if (
     !["postgresql:", "postgres:"].includes(url.protocol) ||
     !["127.0.0.1", "localhost", "::1"].includes(url.hostname) ||
-    (url.port && url.port !== "5432") ||
+    url.port !== "5432" ||
     !url.username ||
     !url.password
   ) {
