@@ -1,38 +1,46 @@
-# DESIGN follow-up — close UI fixture accessibility work
+# DESIGN — complete the two open UI fixes and their browser acceptance
 
-**Status:** ready for execution after the independent audit report has been reviewed and the coordinator explicitly releases this task.  
+**Owner:** DESIGN implementation agent  
 **Repository:** avsuglobov/Var3-Qwen  
-**Scope:** DESIGN only; PRs #167 and #168.
+**Existing work surfaces:** PR #167 (`design/UI-002-clean-replacement-20261229`) and PR #168 (`design/DESIGN-FINDING2-WS-PAY-20261229`).  
+**Authorization:** Coordinator authorizes implementation changes to code, tests, and directly required test workflows/fixtures. No additional audit is required before work starts.
 
-## Objective
-Finish the agreed UI fixture accessibility corrections without reopening completed CORE work or expanding the design scope.
+## Current state and actual unfinished work
 
-## Mandatory start gate
-1. Read the current Coordination start-gate instructions and use the live `main` SHA.
-2. Read PRs #167 and #168, their current diffs, review threads, CI, and the independent audit report.
-3. Reconcile the task against the audit findings. If the report identifies a blocker affecting these PRs, document the exact finding and stop for coordinator direction.
-4. Confirm the work can remain entirely within DESIGN PRs #167/#168. If not, stop and report; do not create replacement PRs or touch CORE.
+### PR #167 — UI-002 skip-link accessibility
+The implementation and Playwright matrix are present, but the dedicated `e2e:shell` browser acceptance with screenshots/traces was not run. The PR is still draft. Complete the browser acceptance on the exact current head; fix real failures rather than treating the existing unit/CI success as sufficient.
 
-## Work
-- Resolve only the outstanding, evidenced accessibility/fixture issues already in scope for PRs #167/#168.
-- Preserve the existing safe-fixture access model; do not introduce production data, live customer data, or unsafe fixture shortcuts.
-- Add or adjust focused tests for each changed behavior.
-- Keep changes minimal and consistent with existing UI/design conventions.
-- Do not broaden into redesign, unrelated cleanup, or new feature work.
+### PR #168 — WorkspaceSwitcher and payment setup state
+The implementation and focused unit tests are present. The remaining browser journey is blocked by `SAFE-UI-FIXTURE`: current fixture setup uses destructive shared-state cleanup (including `TRUNCATE ... CASCADE`) and must not be run against an ambiguous or shared database. Replace that setup with a safe, isolated fixture lifecycle; do not merely document the blocker.
 
-## Validation
-- Run the focused accessibility and fixture tests relevant to changed files.
-- Run applicable lint/typecheck/build checks.
-- Verify CI on the exact pushed head SHA.
-- Report any skipped tests explicitly; never describe skipped checks as passed.
+## Workstream A — finish UI-002 in PR #167
+1. Read the current PR head and the shell E2E command/workflow.
+2. Run the dedicated shell browser test with screenshots/traces on the exact PR head.
+3. Verify first-Tab skip-link visibility, visible focus indicator, Enter navigation to `main#main`, forward/reverse Tab behavior, light/dark themes, viewport matrix, and reduced-motion modes.
+4. Fix implementation or test defects found. Keep the skip link hidden when not keyboard-focused and visible when `:focus-visible`.
+5. Preserve the existing clean two-file scope unless a directly necessary test/fixture fix is demonstrated. Do not broaden into redesign.
+
+## Workstream B — remove SAFE-UI-FIXTURE blocker in PR #168
+1. Trace the existing public UI browser journey and every fixture setup/cleanup operation. Identify exactly which operations can affect pre-existing data.
+2. Implement isolated, deterministic fixtures using a per-run temporary data directory or a uniquely named disposable PostgreSQL database/schema with a positively verified owner/identity. Prefer the existing safe test harness where it meets isolation requirements.
+3. Never run `TRUNCATE ... CASCADE` against a shared, developer, staging, production, customer, or payment database. Do not use a fixed database name or broad cleanup query.
+4. Make fixture creation idempotent and cleanup ownership-scoped: create only resources carrying this run's unique identifier; cleanup only those exact resources; cleanup must be safe after partial setup and on failure.
+5. Add regression tests proving: a foreign/pre-existing database is rejected; fixture names are unique; cleanup cannot target a non-owned resource; failed setup leaves unrelated data untouched; repeated runs do not collide.
+6. Wire the safe fixture into the PG16/PG17 public UI browser journey and run it. Do not convert the browser journey to skipped or weaken assertions.
+7. If a CI permission or unavailable runner prevents the final hosted run, finish all implementation and local validations, commit the work, and report only that external execution dependency.
+
+## Shared acceptance
+- Run focused unit tests, shell/UI browser tests, typecheck, lint, and production build as applicable.
+- Run browser acceptance on the exact pushed head SHA and retain screenshots/traces/reports as artifacts.
+- Verify the WorkspaceSwitcher appears in expanded sidebar, is absent when collapsed, and uses the existing server-projected workspace/capability data.
+- Verify payment page states for sent/claimed with card, online provider, both methods, neither method, and paid/cancelled invoices; no payment-provider behavior or real payment is introduced.
+- Keep PR #167 and #168 separate and scoped. Do not merge either PR; report exact head SHAs and CI links.
 
 ## Constraints
-- Do not modify CORE, backend authorization, database harnesses, secrets, or unrelated workflows.
-- Do not force-push, rewrite history, delete branches, or merge PRs.
-- Do not weaken tests or accessibility assertions to obtain a green result.
-- Preserve PR #167 and #168 as the work surface; coordinate any unavoidable scope change before proceeding.
+- No additional audit/review gate; start implementation immediately.
+- No real payments, customer data, production/shared databases, destructive shared-fixture setup, or secrets changes.
+- Do not weaken accessibility, authorization, fixture-safety, or payment-state assertions.
+- Do not force-push, rewrite history, or merge.
 
 ## Deliverables
-- Commits pushed to the existing DESIGN PR branch(es), only where appropriate.
-- Updated PR descriptions if needed.
-- A concise report listing changed files, commit SHAs, focused test results, CI run links, and unresolved items.
+Updated commits on the existing PR branches; safe fixture design implemented in code and tests; browser acceptance evidence (screenshots/traces); exact test/CI results and head SHAs; concise list of remaining externally blocked items, if any.
