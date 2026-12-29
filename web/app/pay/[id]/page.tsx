@@ -111,7 +111,7 @@ export default async function PayPage({ params }: { params: Promise<{ id: string
             <p className="rounded-card border border-border bg-card p-4 text-[13px] text-muted-foreground shadow-sm" data-testid="pay-no-requisites">
               Реквизиты ещё не настроены — попросите продавца указать карту или подключить онлайн-оплату в Настройках → «Счета клиентам».
             </p>
-          )}
+          ) : null}
 
           <p className="text-xs text-muted-foreground">Ссылка из QR-кода счёта {invoice.number}</p>
         </>
