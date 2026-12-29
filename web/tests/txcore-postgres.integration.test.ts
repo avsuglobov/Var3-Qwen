@@ -15,6 +15,9 @@ import { releaseTacClient } from "@/lib/server/tac/pool-hygiene";
 
 const adminUrl = process.env.TXCORE_TEST_ADMIN_URL;
 const enabled = Boolean(adminUrl);
+if (process.env.AIWS_PG_LIVE_REQUIRED === "1" && !enabled) {
+  throw new Error("AIWS_PG_LIVE_REQUIRED=1, but TXCORE_TEST_ADMIN_URL is missing");
+}
 
 // TC-W4-001 is applied by the workflow only to its disposable PG16/PG17 cluster.
 describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
