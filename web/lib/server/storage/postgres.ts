@@ -225,6 +225,17 @@ function createPostgresDriver(url: string): StorageDriver & PostgresDriverExtra 
             await assertPgSafeHarness(migrationPool, migrationUrl!, suite, "migrator");
           }
           await migratePostgres(migrationPool);
+          if (safeHarness) {
+            const runtimeUrl = process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL ?? url;
+            const runtimeRole = decodeURIComponent(new URL(runtimeUrl).username);
+            const quotedRuntimeRole = '"' + runtimeRole.replace(/"/g, '""') + '"';
+            await migrationPool.query(
+              "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO " + quotedRuntimeRole
+            );
+            await migrationPool.query(
+              "GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA public TO " + quotedRuntimeRole
+            );
+          }
         } finally {
           await migrationPool.end();
         }
