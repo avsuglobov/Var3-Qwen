@@ -32,13 +32,18 @@ function dumpAuditPostgres() {
   }
 }
 
-function restoreAuditPostgres() {
+async function restoreAuditPostgres() {
   if (process.env.AIWS_DB_DRIVER !== "postgres" || !process.env.DATABASE_URL) {
     throw new Error("для восстановления среды A требуется PostgreSQL");
   }
   if (!existsSync(PG_SNAPSHOT) || !readFileSync(PG_SNAPSHOT).length) {
     throw new Error("не найден снимок PostgreSQL среды A: " + PG_SNAPSHOT);
   }
+  // Verify ownership again immediately before the destructive restore.
+  const { Pool } = require("pg");
+  const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 1 });
+  try { await assertUiAuditDatabase(pool); }
+  finally { await pool.end(); }
   // Вызывается до startServer(): у приложения нет открытых соединений с очищаемой БД.
   execFileSync("pg_restore", [
     "--clean", "--if-exists", "--no-owner", "--no-privileges",
@@ -101,6 +106,7 @@ async function provisionAuditTenant(cookie) {
   // Workspace from the isolated audit database, before that mapping is created.
   const { Pool } = require("pg");
   const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+  await assertUiAuditDatabase(pool);
   const tenantId = randomUUID();
   let userId;
   let workspaceId;
@@ -381,7 +387,7 @@ async function emptySubmitValidate(page, submitName) {
 }
 
 async function phaseP2() {
-  restoreAuditPostgres();
+  await restoreAuditPostgres();
   swapData(ENV.A);
   await startServer();
   const browser = await newBrowser();
