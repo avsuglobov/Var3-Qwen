@@ -62,3 +62,51 @@ describe("UI audit disposable database identity", () => {
     }));
   });
 });
+
+describe("UI audit database ownership marker", () => {
+  const ownedEnv = {
+    ...env,
+    AIWS_UI_AUDIT_DISPOSABLE: "1",
+    AIWS_UI_AUDIT_DB_NAME: "aiws_ui_52540360892_1",
+    DATABASE_URL: target
+  };
+  const poolFor = (identity, marker) => {
+    let calls = 0;
+    return {
+      async query() {
+        calls += 1;
+        return calls === 1 ? { rows: [identity] } : { rows: marker };
+      }
+    };
+  };
+
+  it("accepts only a database and ownership marker matching the active run", async () => {
+    const { assertUiAuditDatabase } = await import("./ui-audit-db-safety.mjs");
+    const pool = poolFor(
+      { database: "aiws_ui_52540360892_1", username: "postgres", version_num: "160002", in_recovery: false },
+      [{ run_id: "52540360892", run_attempt: "1" }]
+    );
+    assert.equal(await assertUiAuditDatabase(pool, ownedEnv), "aiws_ui_52540360892_1");
+  });
+
+  it("rejects foreign ownership markers and wrong live server identity", async () => {
+    const { assertUiAuditDatabase } = await import("./ui-audit-db-safety.mjs");
+    const foreign = poolFor(
+      { database: "aiws_ui_52540360892_1", username: "postgres", version_num: "160002", in_recovery: false },
+      [{ run_id: "52540360891", run_attempt: "1" }]
+    );
+    await assert.rejects(() => assertUiAuditDatabase(foreign, ownedEnv));
+    const wrongServer = poolFor(
+      { database: "aiws_ui_52540360892_1", username: "postgres", version_num: "150009", in_recovery: false },
+      [{ run_id: "52540360892", run_attempt: "1" }]
+    );
+    await assert.rejects(() => assertUiAuditDatabase(wrongServer, ownedEnv));
+  });
+
+  it("refuses DB mutation if the explicit per-run marker is absent", async () => {
+    const { assertUiAuditDatabase } = await import("./ui-audit-db-safety.mjs");
+    await assert.rejects(() => assertUiAuditDatabase({ query: async () => { throw new Error("must not query"); } }, {
+      ...ownedEnv, AIWS_UI_AUDIT_DISPOSABLE: "0"
+    }));
+  });
+});
