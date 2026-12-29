@@ -139,3 +139,21 @@ Governance:
 - No technical enforcement of the mandatory Markdown gate is evidenced. Owner should configure branch protection/rulesets for `main` and `Coordination`.
 
 PR #137 remains awaiting dedicated browser evidence and coordinator acceptance. CORE P0-TI-00/AST-STORE-01 remains PARTIAL / BLOCKED; AUDIT-008/009 remain NO-GO. See the coordinator review handoff for exact limitations and evidence.
+
+
+## 12. DESIGN live refresh — 2026-12-29 13:12 +07:00
+
+Live GitHub API inventory verified immediately before this update:
+- `main@3efbb84e6bdbc16fe462bb6733f855d74e3f23a3` — unchanged product baseline.
+- `Coordination@fbbed5b588e105e9f5af905b8c23ff3d8b22a101` before this docs-only refresh.
+- `design/UI-002-skip-link-focus@d38407f3c8e03b5cfd3fcddfd318354b06c1244b` — historical contaminated UI-002 branch; PR #137 closed unmerged as superseded. Preserve branch/history read-only; do not delete or rewrite.
+- `design/UI-002-clean-replacement-20261229@ce4f172d90d74f955b3f8e84a28e2bc25c1d9ae5` — clean UI-002 replacement, PR #167 OPEN / DRAFT; exactly 2 files, base main, no workflow/payment/WorkspaceSwitcher changes. CI, CORE hosted E2E and migrations exact-head PASS. Dedicated e2e:shell browser and human keyboard/screen-reader review NOT RUN; keep draft.
+- `design/DESIGN-FINDING2-WS-PAY-20261229@8c2be66623c31c54ff3075c7c89d124cd6e64c09` — WorkspaceSwitcher + public payment no-requisites task, PR #168 OPEN / DRAFT; 5 files, 2 commits, base main. CI, UI audit, CORE hosted E2E, PG16/17 migrations exact-head PASS. Public UI PG16/17 browser acceptance BLOCKED by SAFE-UI-FIXTURE; destructive fixture setup is prohibited pending safe redesign and explicit approval. Human accessibility review NOT RUN.
+- `core/CORE-GHA-E2E-20261228@b9bb3fc4bb4977f8d129eb7f128c6593da64ade8` — listed for visibility only; coordinator did not inspect, update, or otherwise touch CORE branch or PRs per owner instruction.
+
+PR state:
+- #137 CLOSED / NOT MERGED — superseded by clean replacement #167; original branch preserved read-only.
+- #167 OPEN / DRAFT — UI-002 clean replacement.
+- #168 OPEN / DRAFT — separate FINDING-2 WorkspaceSwitcher + Pay task.
+
+No product branch was merged, rebased, force-pushed, deleted, or retargeted. `main` unchanged. CORE untouched. Exact workflow run IDs and acceptance limits are recorded in the PR descriptions.
