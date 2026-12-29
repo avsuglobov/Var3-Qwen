@@ -172,6 +172,9 @@ describe("W-2.1.1c TAC keyring loader", () => {
 
 describe("W-2.1.1c PostgreSQL HMAC byte-parity", () => {
   const databaseUrl = process.env.TEST_DATABASE_URL ?? "";
+  if (process.env.AIWS_PG_LIVE_REQUIRED === "1" && !databaseUrl) {
+    throw new Error("AIWS_PG_LIVE_REQUIRED=1, but TEST_DATABASE_URL is missing");
+  }
 
   it.skipIf(!databaseUrl)("matches PostgreSQL pgcrypto for the fn_actor_establish canonical UTF-8 payload", async () => {
     const { Pool } = await import("pg");
