@@ -31,12 +31,16 @@ on:
 
 jobs:
   ui-audit:
+    strategy:
+      fail-fast: false
+      matrix:
+        postgres: [16, 17]
     # W-3.1 is security/architecture-only; UI review is handled in the dedicated UI workflow/chat.
     # Keep manual workflow_dispatch available, but never run UI audit for this PR source branch.
     if: github.event_name != 'pull_request' || (!startsWith(github.head_ref, 'saas/') && !startsWith(github.head_ref, 'architecture/'))
     services:
       postgres:
-        image: postgres:16
+        image: postgres:${{ matrix.postgres }}
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: ui-audit-${{ github.run_id }}-${{ github.run_attempt }}
@@ -53,6 +57,7 @@ jobs:
     timeout-minutes: 90
     env:
       AIWS_DB_DRIVER: postgres
+      AIWS_UI_AUDIT_PG_MAJOR: ${{ matrix.postgres }}
       DATABASE_URL: postgresql://postgres:ui-audit-${{ github.run_id }}-${{ github.run_attempt }}@localhost:5432/aiws_audit
       AUDIT_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'p1' }}
       NEXT_TELEMETRY_DISABLED: "1"
@@ -84,19 +89,27 @@ jobs:
           echo "deb [signed-by=/etc/apt/keyrings/pgdg.gpg] https://apt.postgresql.org/pub/repos/apt $(. /etc/os-release && echo "$VERSION_CODENAME")-pgdg main" \
             | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
           sudo apt-get update
-          sudo apt-get install -y postgresql-client-16
-          # Утилиты PGDG живут в /usr/lib/postgresql/16/bin — выводим их в начало PATH,
+          sudo apt-get install -y postgresql-client-${{ matrix.postgres }}
+          # Утилиты PGDG выбранного major живут в /usr/lib/postgresql/${{ matrix.postgres }}/bin — выводим их в начало PATH,
           # чтобы audit-phases.mjs (pg_dump/pg_restore в P1a/P2) брал именно 16-ю пару.
-          echo "/usr/lib/postgresql/16/bin" >> "$GITHUB_PATH"
-          # Версии клиента — видимые в логе шага, для проверки соответствия серверу postgres:16.
-          /usr/lib/postgresql/16/bin/psql --version
-          /usr/lib/postgresql/16/bin/pg_dump --version
-          /usr/lib/postgresql/16/bin/pg_restore --version
+          echo "/usr/lib/postgresql/${{ matrix.postgres }}/bin" >> "$GITHUB_PATH"
+          # Версии клиента — видимые в логе шага, для проверки соответствия серверу.
+          /usr/lib/postgresql/${{ matrix.postgres }}/bin/psql --version
+          /usr/lib/postgresql/${{ matrix.postgres }}/bin/pg_dump --version
+          /usr/lib/postgresql/${{ matrix.postgres }}/bin/pg_restore --version
           python3 -m pip install --quiet pillow
 
       - name: Playwright Chromium (с системными зависимостями)
         working-directory: web
         run: npx playwright install --with-deps chromium
+
+      - name: Проверка safety-guard фикстуры (PG${{ matrix.postgres }})
+        working-directory: web
+        run: node --test e2e/lib/ui-audit-db-safety.test.mjs
+
+      - name: Создать уникальную БД аудита для этого run/attempt
+        working-directory: web
+        run: node e2e/lib/ui-audit-db-safety.mjs create
 
       - name: Production-сборка (быстрый режим)
         if: env.AUDIT_MODE == 'p1'
@@ -127,7 +140,7 @@ jobs:
         if: ${{ always() && env.AUDIT_MODE == 'full' && steps.audit_p1a.outcome != 'skipped' }}
         uses: actions/upload-artifact@v6
         with:
-          name: ui-audit-${{ github.run_id }}-${{ github.run_attempt }}-p1a
+          name: ui-audit-${{ github.run_id }}-pg${{ matrix.postgres }}-${{ github.run_attempt }}-pg${{ matrix.postgres }}-p1a
           if-no-files-found: ignore
           path: audit-output/state/manifest-p1a.json
 
@@ -142,7 +155,7 @@ jobs:
         if: ${{ always() && env.AUDIT_MODE == 'full' && steps.audit_p1b.outcome != 'skipped' }}
         uses: actions/upload-artifact@v6
         with:
-          name: ui-audit-${{ github.run_id }}-${{ github.run_attempt }}-p1b
+          name: ui-audit-${{ github.run_id }}-${{ github.run_attempt }}-pg${{ matrix.postgres }}-p1b
           if-no-files-found: ignore
           path: audit-output/state/manifest-p1b.json
 
@@ -157,7 +170,7 @@ jobs:
         if: ${{ always() && env.AUDIT_MODE == 'full' && steps.audit_p2.outcome != 'skipped' }}
         uses: actions/upload-artifact@v6
         with:
-          name: ui-audit-${{ github.run_id }}-${{ github.run_attempt }}-p2
+          name: ui-audit-${{ github.run_id }}-${{ github.run_attempt }}-pg${{ matrix.postgres }}-p2
           if-no-files-found: ignore
           path: audit-output/state/manifest-p2.json
 
@@ -172,7 +185,7 @@ jobs:
         if: ${{ always() && env.AUDIT_MODE == 'full' && steps.audit_p3.outcome != 'skipped' }}
         uses: actions/upload-artifact@v6
         with:
-          name: ui-audit-${{ github.run_id }}-${{ github.run_attempt }}-p3
+          name: ui-audit-${{ github.run_id }}-${{ github.run_attempt }}-pg${{ matrix.postgres }}-p3
           if-no-files-found: ignore
           path: audit-output/state/manifest-p3.json
 
@@ -187,7 +200,7 @@ jobs:
         if: ${{ always() && env.AUDIT_MODE == 'full' && steps.audit_p4.outcome != 'skipped' }}
         uses: actions/upload-artifact@v6
         with:
-          name: ui-audit-${{ github.run_id }}-${{ github.run_attempt }}-p4
+          name: ui-audit-${{ github.run_id }}-${{ github.run_attempt }}-pg${{ matrix.postgres }}-p4
           if-no-files-found: ignore
           path: audit-output/state/manifest-p4.json
 
@@ -202,7 +215,7 @@ jobs:
         if: ${{ always() && env.AUDIT_MODE == 'full' && steps.audit_p5.outcome != 'skipped' }}
         uses: actions/upload-artifact@v6
         with:
-          name: ui-audit-${{ github.run_id }}-${{ github.run_attempt }}-p5
+          name: ui-audit-${{ github.run_id }}-${{ github.run_attempt }}-pg${{ matrix.postgres }}-p5
           if-no-files-found: ignore
           path: audit-output/state/manifest-p5.json
 
@@ -281,3 +294,8 @@ jobs:
             audit-output/manifest.csv
             audit-output/audit-index.pdf
             audit-output/state/manifest-*.json
+
+      - name: Удалить изолированную БД аудита
+        if: ${{ always() && env.AIWS_UI_AUDIT_DISPOSABLE == '1' }}
+        working-directory: web
+        run: node e2e/lib/ui-audit-db-safety.mjs drop
