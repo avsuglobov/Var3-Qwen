@@ -9,6 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readAuthBlock, writeAuthBlock } from "@/lib/server/secrets";
+import { resolveRuntimeTenantRequestContext } from "@/lib/server/tenant-context-store";
 import { SESSION_COOKIE, createSession, sessionRole } from "@/lib/server/auth";
 import { V1_RATE_LIMIT } from "@/lib/selectors/system";
 import { hashApiKey } from "@/lib/server/api-keys";
@@ -28,7 +29,7 @@ const V1_TEST_TENANT = "00000000-0000-4000-8000-000000000001";
 // Durable PostgreSQL resolution is covered separately by tenant-context and migration tests.
 vi.mock("@/lib/server/tenant-context-store", () => ({
   resolveRuntimeTenantRequestContext: vi.fn(async (userId: string, workspaceId: string) => {
-    if (workspaceId !== "ws-v1-test") return null;
+    if (workspaceId !== "ws-v1-test" || userId === "u-outsider") return null;
     return {
       userId,
       tenantId: "00000000-0000-4000-8000-000000000001",
@@ -54,7 +55,8 @@ function seedUsers(): void {
   writeAuthBlock({
     users: [
       { id: "u-admin", login: "admin", passHash: "h".repeat(16), passSalt: "s".repeat(8), role: "admin", createdAt: 1 },
-      { id: "u-viewer", login: "observer", passHash: "h".repeat(16), passSalt: "s".repeat(8), role: "viewer", createdAt: 1 }
+      { id: "u-viewer", login: "observer", passHash: "h".repeat(16), passSalt: "s".repeat(8), role: "viewer", createdAt: 1 },
+      { id: "u-outsider", login: "outsider", passHash: "h".repeat(16), passSalt: "s".repeat(8), role: "admin", createdAt: 1 }
     ],
     sessions: [],
     fails: [],
@@ -109,6 +111,52 @@ describe("управление API-ключами (этап 28)", () => {
     expect(list.items[0].prefix).toBe(prefix);
     expect(list.items[0].ownerLogin).toBe("admin");
     expect(JSON.stringify(list)).not.toContain(secret);
+  });
+
+  it("список скрывает ключи владельцев без активного membership в выбранном Workspace", async () => {
+    const own = await createKey("собственный ключ", { cookie: adminCookie });
+    const auth = readAuthBlock()!;
+    const outsiderSecret = "aiws_" + "a".repeat(32);
+    const orphanSecret = "aiws_" + "b".repeat(32);
+    writeAuthBlock({
+      ...auth,
+      apiKeys: [
+        ...auth.apiKeys,
+        { id: "ak-outsider", name: "foreign owner", userId: "u-outsider", keyHash: hashApiKey(outsiderSecret), prefix: outsiderSecret.slice(0, 9), createdAt: 2, enabled: true, workspaceId: V1_TEST_WORKSPACE },
+        { id: "ak-orphan", name: "missing owner", userId: "u-missing", keyHash: hashApiKey(orphanSecret), prefix: orphanSecret.slice(0, 9), createdAt: 3, enabled: true, workspaceId: V1_TEST_WORKSPACE }
+      ]
+    });
+    const response = await keysList(get("/api/api-keys", { cookie: adminCookie }));
+    const body = await response.json() as { items: { id: string; ownerLogin: string }[] };
+    expect(response.status).toBe(200);
+    expect(body.items.map((item) => item.id)).toEqual([own.id]);
+    expect(JSON.stringify(body)).not.toContain("outsider");
+  });
+
+  it("fails closed with 503 when API-key owner membership resolution is unavailable", async () => {
+    await createKey("собственный ключ", { cookie: adminCookie });
+    const auth = readAuthBlock()!;
+    const outsiderSecret = "aiws_" + "c".repeat(32);
+    writeAuthBlock({
+      ...auth,
+      apiKeys: [
+        ...auth.apiKeys,
+        { id: "ak-outsider-unavailable", name: "foreign owner", userId: "u-outsider", keyHash: hashApiKey(outsiderSecret), prefix: outsiderSecret.slice(0, 9), createdAt: 4, enabled: true, workspaceId: V1_TEST_WORKSPACE }
+      ]
+    });
+    const context = {
+      userId: "u-admin",
+      tenantId: V1_TEST_TENANT,
+      workspaceId: V1_TEST_WORKSPACE,
+      tenantRole: "tenant_admin" as const,
+      workspaceRole: "admin" as const
+    };
+    const resolver = vi.mocked(resolveRuntimeTenantRequestContext);
+    resolver.mockResolvedValueOnce(context);
+    resolver.mockResolvedValueOnce(context);
+    resolver.mockRejectedValueOnce(new Error("membership database unavailable"));
+    const response = await keysList(get("/api/api-keys", { cookie: adminCookie }));
+    expect(response.status).toBe(503);
   });
 
   it("валидация: без имени — 400; 11-й ключ — 400; PATCH включает/выключает; DELETE стирает хэш", async () => {

@@ -50,6 +50,7 @@ export async function resolveTenantRequestContext(
        ON tm.tenant_id = t.id
       AND tm.user_id = $1
       AND tm.status = 'active'
+      AND tm.scope_generation_epoch = t.generation_epoch
      LEFT JOIN workspace_members wm
        ON wm.workspace_id = tw.workspace_id
       AND wm.user_id = $1

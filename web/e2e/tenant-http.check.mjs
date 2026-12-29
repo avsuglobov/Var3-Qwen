@@ -120,6 +120,7 @@ const keyB = mkKey("http-key-b", idB, wsB);
 const keyDefault = mkKey("http-key-default", idA, "default");
 const keyNoWs = mkKey("http-key-nows", idA, null);
 const keyRebound = mkKey("http-key-rebound", idA, wsB);
+const keyOrphan = mkKey("http-key-orphan", "http-missing-owner", wsB);
 
 const { Client } = createRequire(import.meta.url)("pg");
 
@@ -224,7 +225,7 @@ try {
       users: [userA, userB],
       sessions: [],
       fails: [],
-      apiKeys: [keyA.entry, keyB.entry, keyDefault.entry, keyNoWs.entry, keyRebound.entry],
+      apiKeys: [keyA.entry, keyB.entry, keyDefault.entry, keyNoWs.entry, keyRebound.entry, keyOrphan.entry],
       audit: []
     }
   };
@@ -274,6 +275,21 @@ try {
     return false;
   };
   check("хранилище PostgreSQL инициализировано (503 закончились)", await awaitStoreReady());
+
+  const keyListA = await json("GET", "/api/api-keys", undefined, { cookie: cookieA });
+  const keyListABody = await keyListA.json().catch(() => ({}));
+  const keyListAIds = Array.isArray(keyListABody.items) ? keyListABody.items.map((item) => item.id) : [];
+  check("API-key inventory A contains only keys with active Tenant A owner membership",
+    keyListA.status === 200 && keyListAIds.length === 1 && keyListAIds[0] === keyA.entry.id,
+    "status=" + keyListA.status + ", ids=" + keyListAIds.join(","));
+
+  const keyListB = await json("GET", "/api/api-keys", undefined, { cookie: cookieB });
+  const keyListBBody = await keyListB.json().catch(() => ({}));
+  const keyListBIds = Array.isArray(keyListBBody.items) ? keyListBBody.items.map((item) => item.id) : [];
+  check("API-key inventory B hides rebound A-owner and orphan keys",
+    keyListB.status === 200 && keyListBIds.length === 1 && keyListBIds[0] === keyB.entry.id &&
+      !JSON.stringify(keyListBBody).includes(loginA),
+    "status=" + keyListB.status + ", ids=" + keyListBIds.join(","));
 
   /* ------------------------------------------------------------- фаза 2: cross-tenant CRUD (AUDIT-008) */
 

@@ -61,6 +61,7 @@ export async function listRuntimeTenantWorkspaces(userId: string): Promise<Runti
          ON t.id = tw.tenant_id AND t.status = 'active'
        INNER JOIN saas_tenant_memberships tm
          ON tm.tenant_id = t.id AND tm.user_id = $1 AND tm.status = 'active'
+        AND tm.scope_generation_epoch = t.generation_epoch
        INNER JOIN workspaces w ON w.id = tw.workspace_id
        LEFT JOIN workspace_members wm
          ON wm.workspace_id = tw.workspace_id AND wm.user_id = $1

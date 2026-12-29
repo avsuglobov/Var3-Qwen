@@ -23,18 +23,33 @@ export async function GET(req: Request) {
     if (!workspaceId || workspaceId === "default") {
       return Response.json({ message: "Активный Tenant Workspace не выбран" }, { status: 403 });
     }
-    // secrets.json is global compatibility storage; expose only credentials owned by this Workspace.
-    const keys = (auth?.apiKeys ?? []).filter((k) => k.workspaceId === workspaceId).map((k) => {
-      const owner = auth?.users.find((u) => u.id === k.userId);
+    // secrets.json is global compatibility storage. A matching workspaceId is not enough:
+    // stale/rebound keys must not disclose another user's credentials or metadata.
+    const candidates = (auth?.apiKeys ?? []).filter((key) => key.workspaceId === workspaceId);
+    const usersById = new Map((auth?.users ?? []).map((owner) => [owner.id, owner] as const));
+    const ownerIds = [...new Set(candidates.map((key) => key.userId).filter((userId) => usersById.has(userId)))];
+    let authorizedOwners: Set<string>;
+    try {
+      const { resolveRuntimeTenantRequestContext } = await import("@/lib/server/tenant-context-store");
+      const ownerContexts = await Promise.all(ownerIds.map(async (userId) => ({
+        userId,
+        context: await resolveRuntimeTenantRequestContext(userId, workspaceId)
+      })));
+      authorizedOwners = new Set(ownerContexts.filter(({ context }) => context !== null).map(({ userId }) => userId));
+    } catch {
+      return Response.json({ message: "Проверка членства владельцев API-ключей временно недоступна" }, { status: 503 });
+    }
+    const keys = candidates.filter((key) => authorizedOwners.has(key.userId)).map((key) => {
+      const owner = usersById.get(key.userId)!;
       return {
-        id: k.id,
-        name: k.name,
-        prefix: k.prefix,
-        ownerLogin: owner?.login ?? "удалён",
-        ownerRole: owner?.role ?? "admin",
-        createdAt: k.createdAt,
-        lastUsedAt: k.lastUsedAt,
-        enabled: k.enabled
+        id: key.id,
+        name: key.name,
+        prefix: key.prefix,
+        ownerLogin: owner.login,
+        ownerRole: owner.role,
+        createdAt: key.createdAt,
+        lastUsedAt: key.lastUsedAt,
+        enabled: key.enabled
       };
     });
     return Response.json({ items: keys });

@@ -122,6 +122,39 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
     await (store.driver as unknown as { flush(): Promise<void> }).flush();
   };
 
+  it("rejects a stale Tenant membership scope epoch on the next authorization request", async () => {
+    const suffix = randomUUID();
+    const tenantId = randomUUID();
+    const userId = "epoch-user-" + suffix;
+    const ws = await makeWs!("Epoch fence " + suffix);
+    const pg = store.driver as unknown as { query(sql: string, values?: unknown[]): Promise<{ rows: Record<string, unknown>[] }> };
+    try {
+      await pg.query("INSERT INTO saas_tenants(id,name,status) VALUES($1,$2,'active')", [tenantId, "Epoch fence " + suffix]);
+      await pg.query(
+        "INSERT INTO saas_tenant_workspaces(workspace_id,tenant_id,mapping_state,approved_at,approved_by) VALUES($1,$2,'approved',now(),'epoch-test')",
+        [ws.id, tenantId]
+      );
+      await pg.query(
+        "INSERT INTO saas_tenant_memberships(tenant_id,user_id,role,status) VALUES($1,$2,'tenant_admin','active')",
+        [tenantId, userId]
+      );
+      const { resolveRuntimeTenantRequestContext } = await import("@/lib/server/tenant-context-store");
+      await expect(resolveRuntimeTenantRequestContext(userId, ws.id)).resolves.toMatchObject({
+        userId, tenantId, workspaceId: ws.id, tenantRole: "tenant_admin"
+      });
+      await pg.query(
+        "UPDATE saas_tenant_memberships SET scope_generation_epoch = scope_generation_epoch - 1 WHERE tenant_id=$1 AND user_id=$2",
+        [tenantId, userId]
+      );
+      await expect(resolveRuntimeTenantRequestContext(userId, ws.id)).resolves.toBeNull();
+    } finally {
+      await pg.query("DELETE FROM saas_tenant_memberships WHERE tenant_id=$1 AND user_id=$2", [tenantId, userId]);
+      await pg.query("DELETE FROM saas_tenant_workspaces WHERE tenant_id=$1 AND workspace_id=$2", [tenantId, ws.id]);
+      await pg.query("DELETE FROM saas_tenants WHERE id=$1", [tenantId]);
+      await pg.query("DELETE FROM workspaces WHERE id=$1", [ws.id]);
+    }
+  });
+
   it("1. изоляция арендаторов: B не читает/не меняет/не удаляет данные A (404), настройки раздельны", async () => {
     const wsA = await makeWs!("Альфа Тест", { userId: "user-a", role: "admin" });
     const wsB = await makeWs!("Бета Тест", { userId: "user-b", role: "admin" });

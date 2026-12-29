@@ -50,7 +50,7 @@ test("requires an empty, fresh, writable PostgreSQL 16 or 17 database owned by p
 
 test("isolated database identifiers are generated and safely quoted", () => {
   const name = createTenantHttpDatabaseName(123, "12345678-1234-1234-1234-123456789abc");
-  assert.equal(name, "aiws_core_e2e_123_1234567812341234123456789abc");
+  assert.equal(name, "aiws_core_e2e_123_12345678123412341234123456789abc");
   assert.equal(quoteTenantHttpDatabaseIdentifier(name), '"' + name + '"');
   assert.throws(() => quoteTenantHttpDatabaseIdentifier('aiws"; DROP DATABASE aiws;--'));
   assert.equal(new URL(tenantHttpDatabaseUrl(validUrl, name)).pathname, "/" + name);
