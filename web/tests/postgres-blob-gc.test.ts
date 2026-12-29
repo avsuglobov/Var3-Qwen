@@ -44,7 +44,7 @@ import { runWithWorkspace } from "@/lib/server/workspaces/context";
 
 type PgDriver = ReturnType<typeof createPostgresDriverSingleton>;
 
-const LIVE_URL = process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL ?? "";
+const LIVE_URL = process.env.TEST_DATABASE_URL ?? "";
 
 function livePgReady(url: string): Promise<boolean> {
   if (!url) return Promise.resolve(false);

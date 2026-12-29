@@ -37,7 +37,7 @@ import { SEED_DATA } from "@/lib/mock-data/seed";
  *     payTokenOf (registerPublicRoute → workspace_kv default) не отклоняется FK.
  */
 
-const TEST_URL = process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL ?? "";
+const TEST_URL = process.env.TEST_DATABASE_URL ?? "";
 
 /** Проверка доступности PostgreSQL без import("pg") (динамический импорт внутри module-runner может зависнуть): TCP-подключение к хосту/порту из строки подключения. */
 function pgAlive(url: string): Promise<boolean> {
@@ -90,10 +90,7 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
     store = storeModule.getServerStore();
     // Драйвер postgres: миграция схемы и загрузка состояния — до любых обращений к данным.
     await (store.driver as unknown as { whenReady(): Promise<void> }).whenReady();
-    // Чистый прогон: тестовая база опустошается (стартовые данные прошлых прогонов не влияют на счётчики).
-    await (store.driver as unknown as { query(s: string): Promise<unknown> }).query(
-      "TRUNCATE search_docs, workspace_kv, blobs, messages, leads, events, conversations, workspace_members, workspaces CASCADE"
-    );
+    // This suite receives a fresh generated database; broad TRUNCATE is neither needed nor permitted.
     api = (): Api => store.api;
     const wsModule = await import("@/lib/server/workspaces");
     const ctxModule = await import("@/lib/server/workspaces/context");
