@@ -191,3 +191,42 @@ Describe rollback by exact original blob SHA and file path. Do not execute rollb
 Explicitly confirm that no files, refs, branches, PRs, workflows, tests, builds, SQL, databases or external systems were changed or executed.
 
 **Stop after returning the complete proposal. F-001 remains OPEN/HIGH. This task does not authorize implementation. Any implementation requires separate explicit owner approval for the exact reviewed diff, branch/ref and base/current HEAD SHA.**
+
+
+---
+
+## V3 continuation — cluster-level isolation for privileged suites (2026-12-29)
+
+This is a continuation of the same V3 task, not V4. Do not restart the analysis, repeat the consumer inventory, or produce another architecture-only report. Use the already reported live evidence and recheck only the exact source files/refs needed to write the patch. The Coordination SHA printed in an earlier V3 run is a historical snapshot, not a permanent expected HEAD; read the current live Coordination HEAD and do not call a stale SHA current.
+
+### New decisive constraint
+
+The latest source review identified cluster-scoped operations:
+- `infra/txcore/migrate.py` executes `ALTER ROLE aiws_app`;
+- `web/tests/txcore-postgres.integration.test.ts` executes `ALTER ROLE app_login`;
+- TXCore migration flow changes function ownership (including the cited TC-W4-002 path).
+
+A separate database on the same PostgreSQL cluster is therefore NOT an adequate isolation boundary for suites that execute cluster-wide role changes or otherwise mutate cluster-global state. Do not present per-database isolation as sufficient for those suites.
+
+### Required patch architecture
+
+1. **Ordinary destructive/runtime suites:** each suite receives its own generated disposable database on a job-local ephemeral PostgreSQL service. Use a provisioner credential only for create/mark/drop; use a distinct least-privilege suite credential for runtime SQL. Bind database name, run ID, attempt, suite ID and cryptographic nonce to an ownership marker. Validate actual server/database/role/owner/marker on the same controlled connection lifecycle used for destructive work. Remove unsafe `TEST_DATABASE_URL ?? DATABASE_URL` fallback and broad unproven `TRUNCATE ... CASCADE`.
+2. **Cluster-privileged migration/admin suites:** run each cluster-mutating suite in a separate GitHub Actions job with its own ephemeral PostgreSQL service/container (or another concrete, source-supported equivalent that provides a genuinely separate PostgreSQL cluster). Do not place two cluster-mutating suites on the same service instance. Provision credentials and migration/admin credentials must be scoped to that job-local cluster; no shared cluster, external DB or long-lived service. Explain exactly how the service lifecycle is tied to job completion/cancellation.
+3. **Database-scoped DDL suites:** where source proves a suite needs DDL but not cluster-global operations, use a distinct disposable database and a migration/bootstrap role scoped to that database. Do not grant cluster-wide role-management privileges just for schema DDL.
+4. **Classification must be statement-driven:** explicitly classify `saas-schema-bootstrap`, SaaS/tenant integration suites, `postgres-migrations-concurrency`, TXCore, and every previously identified consumer by the actual SQL/API operations they perform. If a suite executes `ALTER ROLE`, cluster-global ownership changes, `CREATE ROLE`, `CREATEDB`, or equivalent cluster-wide mutation, it belongs in a dedicated cluster job. Do not infer this only from suite names.
+5. **Exact CI patch:** show the complete workflow changes that create distinct jobs/services and pass only the appropriate credentials. Preserve unrelated checks. If splitting jobs requires package scripts or test selection changes, include those exact changes and their original blob SHAs. No workflow dispatch.
+6. **No speculative infrastructure:** do not invent unavailable GitHub Actions secrets, custom runners, Docker capabilities, or external provisioning services. Use capabilities already present in the repository/workflows, or clearly mark a precise unresolved dependency while still producing the complete diff for independently resolvable portions.
+
+### Required deliverable now
+
+Return the complete unified diff, not another report. It must include the concrete per-job PostgreSQL service topology, suite selection, credential boundaries, provision/marker/validation/cleanup implementation, helper negative tests, and all required package/workflow changes. Include exact original blob SHA for every modified file and complete new-file contents. No ellipses or pseudocode.
+
+If a privileged suite cannot safely run under the currently evidenced workflow capabilities, provide a complete fail-closed change that prevents it from silently using a shared/external cluster and document the exact future enablement requirement. Do not leave an unsafe fallback enabled merely to keep CI green.
+
+Do not rerun the inventory or ask the owner questions. Do not wait for AUDIT-008/009. Do not create a V4 prompt.
+
+### Authorization unchanged
+
+STRICT READ-ONLY proposal only. No repository file edits, commits, pushes, PRs, branch/ref changes, tests, builds, scripts, SQL, database connections, migrations, workflow dispatches or external system actions. Preserve the six existing CORE commits. This continuation does not authorize implementation.
+
+End with the complete diff, a concise `NOT EXECUTED` verification list, residual risks, and verdict. F-001 remains OPEN/HIGH until an exact diff is reviewed and separately approved for implementation.
