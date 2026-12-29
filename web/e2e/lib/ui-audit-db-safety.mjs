@@ -169,7 +169,7 @@ async function dropDatabase() {
     }
     await admin.query("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = $1 AND pid <> pg_backend_pid()", [expected.database]);
     await admin.query(`DROP DATABASE "${expected.database}"`);
-    process.stdout.write(`Removed isolated UI audit database for run ${expected.runId}, attempt ${expected.attempt}.\\n`);
+    process.stdout.write(`Removed isolated UI audit database for run ${expected.runId}, attempt ${expected.attempt}.\n`);
   } finally {
     await admin.end();
   }
