@@ -55,11 +55,11 @@ async function bootstrapAdmin(base) {
 async function provisionAuditTenant(base, cookie) {
   const { Pool } = require("pg");
   const pool = new Pool({ connectionString: process.env.DATABASE_URL });
-  await assertUiAuditDatabase(pool);
   const tenantId = randomUUID();
   let userId;
   let workspaceId;
   try {
+    await assertUiAuditDatabase(pool);
     const admins = await pool.query(`SELECT wm.workspace_id, wm.user_id
       FROM workspace_members wm JOIN workspaces w ON w.id = wm.workspace_id
       WHERE wm.role = 'admin'`);
