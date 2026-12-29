@@ -756,7 +756,7 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
           RETURN NEW;
         END;
       $$`);
-      await pg.query(
+      await migrationPg!.query(
         `CREATE TRIGGER ${triggerName} BEFORE INSERT ON saas_control_plane_audit
          FOR EACH ROW EXECUTE FUNCTION ${functionName}()`
       );
@@ -1156,7 +1156,7 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
           RETURN NEW;
         END;
       $$`);
-      await pg.query(
+      await migrationPg!.query(
         `CREATE TRIGGER ${triggerName} BEFORE INSERT ON saas_control_plane_audit
          FOR EACH ROW EXECUTE FUNCTION ${functionName}()`
       );
