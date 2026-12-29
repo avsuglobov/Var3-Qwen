@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   assertDisposableTenantHttpDatabaseIdentity,
+  assertTenantHttpAcceptanceResult,
   createTenantHttpDatabaseName,
   isTenantHttpAcceptanceRequired,
   quoteTenantHttpDatabaseIdentifier,
@@ -40,6 +41,20 @@ function identity(overrides = {}) {
     user_table_count: 0, ...overrides
   };
 }
+
+test("required-gate rejects skipped/cancelled/failed HTTP acceptance on required events", () => {
+  assert.doesNotThrow(() => assertTenantHttpAcceptanceResult("success", true));
+  for (const result of ["skipped", "cancelled", "failure", "neutral", "queued", "in_progress"]) {
+    assert.throws(() => assertTenantHttpAcceptanceResult(result, true), /expected success/);
+  }
+});
+
+test("non-acceptance events explicitly require the HTTP job to be skipped", () => {
+  assert.doesNotThrow(() => assertTenantHttpAcceptanceResult("skipped", false));
+  for (const result of ["success", "cancelled", "failure", "neutral"]) {
+    assert.throws(() => assertTenantHttpAcceptanceResult(result, false), /expected skipped/);
+  }
+});
 
 test("requires explicit TEST_DATABASE_URL; DATABASE_URL alone is not accepted", () => {
   assert.throws(() => validateTenantHttpAdminUrl(undefined, { ...pushEnv, DATABASE_URL: validUrlFor(pushEnv) }), /explicit TEST_DATABASE_URL/);
