@@ -106,11 +106,11 @@ async function provisionAuditTenant(cookie) {
   // Workspace from the isolated audit database, before that mapping is created.
   const { Pool } = require("pg");
   const pool = new Pool({ connectionString: process.env.DATABASE_URL });
-  await assertUiAuditDatabase(pool);
   const tenantId = randomUUID();
   let userId;
   let workspaceId;
   try {
+    await assertUiAuditDatabase(pool);
     const adminMemberships = await pool.query(
       `SELECT wm.workspace_id, wm.user_id
          FROM workspace_members wm
