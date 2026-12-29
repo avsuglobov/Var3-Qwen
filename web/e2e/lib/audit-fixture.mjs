@@ -55,6 +55,7 @@ async function bootstrapAdmin(base) {
 async function provisionAuditTenant(base, cookie) {
   const { Pool } = require("pg");
   const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+  await assertUiAuditDatabase(pool);
   const tenantId = randomUUID();
   let userId;
   let workspaceId;
