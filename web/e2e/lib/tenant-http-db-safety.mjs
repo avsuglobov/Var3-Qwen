@@ -1,11 +1,39 @@
+const EXPECTED_REPOSITORY = "avsuglobov/Var3-Qwen";
 const EXPECTED_ADMIN = Object.freeze({
   protocol: "postgresql:",
   hostname: "127.0.0.1",
   port: "5432",
   username: "postgres",
-  password: "c0reTenantHttpAcc",
   database: "aiws"
 });
+
+const isCoreBranch = (value) =>
+  typeof value === "string" &&
+  /^core\/[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(value) &&
+  !value.includes("..") &&
+  !value.endsWith("/");
+
+export function isTenantHttpAcceptanceRequired(context = {}) {
+  const eventName = context.GITHUB_EVENT_NAME;
+  const ref = context.GITHUB_REF;
+  if (eventName === "push") {
+    return ref === "refs/heads/main" ||
+      (typeof ref === "string" && ref.startsWith("refs/heads/") && isCoreBranch(ref.slice("refs/heads/".length)));
+  }
+  if (eventName === "pull_request") {
+    const baseAllowed = context.GITHUB_BASE_REF === "main" || isCoreBranch(context.GITHUB_BASE_REF);
+    const headAllowed = isCoreBranch(context.GITHUB_HEAD_REF);
+    return /^refs\/pull\/\d+\/merge$/.test(String(ref ?? "")) &&
+      baseAllowed && headAllowed &&
+      context.TENANT_HTTP_PR_BASE_REPOSITORY === EXPECTED_REPOSITORY &&
+      context.TENANT_HTTP_PR_HEAD_REPOSITORY === EXPECTED_REPOSITORY;
+  }
+  return false;
+}
+
+function expectedServicePassword(env) {
+  return `tenant-http-${env.GITHUB_RUN_ID}-${env.GITHUB_RUN_ATTEMPT}-pg${env.TENANT_HTTP_EXPECTED_PG}`;
+}
 
 export const TENANT_HTTP_DATABASE_IDENTITY_SQL = [
   "SELECT",
@@ -24,10 +52,14 @@ export function validateTenantHttpAdminUrl(rawUrl, env = process.env) {
   if (typeof rawUrl !== "string" || rawUrl.trim() === "") {
     throw new Error("tenant-http safety: explicit TEST_DATABASE_URL is required; DATABASE_URL fallback is forbidden");
   }
-  if (env.GITHUB_ACTIONS !== "true" || !/^\d+$/.test(String(env.GITHUB_RUN_ID ?? "")) ||
-      env.GITHUB_REPOSITORY !== "avsuglobov/Var3-Qwen" ||
-      env.GITHUB_REF !== "refs/heads/core/CORE-GHA-E2E-20261228") {
-    throw new Error("tenant-http safety: destructive acceptance is allowed only inside a GitHub Actions run");
+  if (env.GITHUB_ACTIONS !== "true" ||
+      !/^\d+$/.test(String(env.GITHUB_RUN_ID ?? "")) ||
+      !/^\d+$/.test(String(env.GITHUB_RUN_ATTEMPT ?? "")) ||
+      !["16", "17"].includes(String(env.TENANT_HTTP_EXPECTED_PG ?? "")) ||
+      env.GITHUB_JOB !== "http-tenant-acceptance" ||
+      env.GITHUB_REPOSITORY !== EXPECTED_REPOSITORY ||
+      !isTenantHttpAcceptanceRequired(env)) {
+    throw new Error("tenant-http safety: destructive acceptance requires an approved CORE GitHub Actions event/ref and job identity");
   }
   let url;
   try {
@@ -39,15 +71,15 @@ export function validateTenantHttpAdminUrl(rawUrl, env = process.env) {
       url.hostname !== EXPECTED_ADMIN.hostname ||
       url.port !== EXPECTED_ADMIN.port ||
       decodeURIComponent(url.username) !== EXPECTED_ADMIN.username ||
-      decodeURIComponent(url.password) !== EXPECTED_ADMIN.password ||
+      decodeURIComponent(url.password) !== expectedServicePassword(env) ||
       url.pathname !== "/" + EXPECTED_ADMIN.database ||
       url.search !== "" || url.hash !== "") {
-    throw new Error("tenant-http safety: PostgreSQL target does not match the approved disposable GitHub service identity");
+    throw new Error("tenant-http safety: PostgreSQL target does not match this job's disposable service identity");
   }
   return url;
 }
 
-export function assertDisposableTenantHttpDatabaseIdentity(identity, expectedDatabase, now = Date.now()) {
+export function assertDisposableTenantHttpDatabaseIdentity(identity, expectedDatabase, now = Date.now(), expectedMajor) {
   const failures = [];
   if (!identity || identity.database_name !== expectedDatabase) failures.push("database name mismatch");
   if (identity?.role_name !== "postgres" || identity?.role_is_superuser !== true) failures.push("expected postgres superuser");
@@ -57,6 +89,7 @@ export function assertDisposableTenantHttpDatabaseIdentity(identity, expectedDat
   if (Number(identity?.user_table_count) !== 0) failures.push("database is not empty");
   const major = Math.floor(Number(identity?.server_version_num) / 10000);
   if (major !== 16 && major !== 17) failures.push("PostgreSQL major version must be 16 or 17");
+  if (expectedMajor !== undefined && major !== Number(expectedMajor)) failures.push("PostgreSQL major version does not match this matrix job");
   const startedAt = identity?.postmaster_started_at instanceof Date
     ? identity.postmaster_started_at.getTime()
     : Date.parse(String(identity?.postmaster_started_at ?? ""));
