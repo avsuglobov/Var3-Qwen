@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { Pool } from "pg";
 import type { Api } from "@/lib/api/types";
 import type { ServerStore } from "@/lib/server/store";
 import type { createWorkspace } from "@/lib/server/workspaces";
@@ -13,6 +14,7 @@ import { readAuthBlock, writeAuthBlock } from "@/lib/server/secrets";
 import { generateApiKey, guardV1, hashApiKey } from "@/lib/server/api-keys";
 import { resolveImportRowRecovery } from "@/lib/server/saas/product-blocks-contract";
 import { SEED_DATA } from "@/lib/mock-data/seed";
+import { assertPgSafeHarness } from "@/lib/server/storage/pg-safe-harness";
 
 /**
  * Промпт 1.1 (Этап 1, Шаг 1/3) — PostgreSQL и мультитенантность: тесты требуют живого
@@ -38,6 +40,11 @@ import { SEED_DATA } from "@/lib/mock-data/seed";
  */
 
 const TEST_URL = process.env.TEST_DATABASE_URL ?? "";
+const MIGRATION_URL = process.env.AIWS_PG_MIGRATION_URL ?? "";
+if (process.env.AIWS_PG_LIVE_REQUIRED === "1" && !MIGRATION_URL) {
+  throw new Error("AIWS_PG_LIVE_REQUIRED=1, but AIWS_PG_MIGRATION_URL is missing");
+}
+let migrationPg: Pool | null = null;
 
 /** Проверка доступности PostgreSQL без import("pg") (динамический импорт внутри module-runner может зависнуть): TCP-подключение к хосту/порту из строки подключения. */
 function pgAlive(url: string): Promise<boolean> {
@@ -76,7 +83,10 @@ if (pgReady) {
   process.env.DATABASE_URL = TEST_URL;
   const dataDir = mkdtempSync(path.join(os.tmpdir(), "aiws-pg-tenancy-"));
   process.env.AIWS_DATA_DIR = dataDir;
-  afterAll(() => rmSync(dataDir, { recursive: true, force: true }));
+  afterAll(async () => {
+    await migrationPg?.end();
+    rmSync(dataDir, { recursive: true, force: true });
+  });
 }
 
 suite("PostgreSQL и мультитенантность (Промпт 1.1)", () => {
@@ -90,6 +100,8 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
     store = storeModule.getServerStore();
     // Драйвер postgres: миграция схемы и загрузка состояния — до любых обращений к данным.
     await (store.driver as unknown as { whenReady(): Promise<void> }).whenReady();
+    migrationPg = new Pool({ connectionString: MIGRATION_URL, max: 1 });
+    await assertPgSafeHarness(migrationPg, MIGRATION_URL, "postgres-tenancy", "migrator");
     // This suite receives a fresh generated database; broad TRUNCATE is neither needed nor permitted.
     api = (): Api => store.api;
     const wsModule = await import("@/lib/server/workspaces");
@@ -734,9 +746,9 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
     );
 
     try {
-      await pg.query(`DROP TRIGGER IF EXISTS ${triggerName} ON saas_control_plane_audit`);
-      await pg.query(`DROP FUNCTION IF EXISTS ${functionName}()`);
-      await pg.query(`CREATE FUNCTION ${functionName}() RETURNS trigger LANGUAGE plpgsql AS $$
+      await migrationPg!.query(`DROP TRIGGER IF EXISTS ${triggerName} ON saas_control_plane_audit`);
+      await migrationPg!.query(`DROP FUNCTION IF EXISTS ${functionName}()`);
+      await migrationPg!.query(`CREATE FUNCTION ${functionName}() RETURNS trigger LANGUAGE plpgsql AS $$
         BEGIN
           IF NEW.action = 'tenant.created' THEN
             RAISE EXCEPTION 'injected audit failure';
@@ -771,8 +783,8 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
       expect(memberships.rows).toEqual([]);
       expect(audit.rows).toEqual([]);
     } finally {
-      await pg.query(`DROP TRIGGER IF EXISTS ${triggerName} ON saas_control_plane_audit`);
-      await pg.query(`DROP FUNCTION IF EXISTS ${functionName}()`);
+      await migrationPg!.query(`DROP TRIGGER IF EXISTS ${triggerName} ON saas_control_plane_audit`);
+      await migrationPg!.query(`DROP FUNCTION IF EXISTS ${functionName}()`);
       await pg.query("DELETE FROM saas_platform_operator_grants WHERE user_id = $1", [operatorId]);
     }
   });
@@ -1129,9 +1141,9 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
         "INSERT INTO saas_tenant_workspaces (workspace_id, tenant_id, mapping_state) VALUES ($1, $2, 'pending_review')",
         [ws.id, tenantId]
       );
-      await pg.query(`DROP TRIGGER IF EXISTS ${triggerName} ON saas_control_plane_audit`);
-      await pg.query(`DROP FUNCTION IF EXISTS ${functionName}()`);
-      await pg.query(`CREATE FUNCTION ${functionName}() RETURNS trigger LANGUAGE plpgsql AS $$
+      await migrationPg!.query(`DROP TRIGGER IF EXISTS ${triggerName} ON saas_control_plane_audit`);
+      await migrationPg!.query(`DROP FUNCTION IF EXISTS ${functionName}()`);
+      await migrationPg!.query(`CREATE FUNCTION ${functionName}() RETURNS trigger LANGUAGE plpgsql AS $$
         BEGIN
           IF NEW.action IN (
             'tenant.status.suspended',
@@ -1181,8 +1193,8 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
       expect(Number(membershipAfter.rows[0]?.version)).toBe(1);
       expect(membershipAfter.rows[0]?.revoked_at).toBeNull();
     } finally {
-      await pg.query(`DROP TRIGGER IF EXISTS ${triggerName} ON saas_control_plane_audit`);
-      await pg.query(`DROP FUNCTION IF EXISTS ${functionName}()`);
+      await migrationPg!.query(`DROP TRIGGER IF EXISTS ${triggerName} ON saas_control_plane_audit`);
+      await migrationPg!.query(`DROP FUNCTION IF EXISTS ${functionName}()`);
       await pg.query("DELETE FROM saas_control_plane_audit WHERE tenant_id = $1", [tenantId]);
       await pg.query("DELETE FROM saas_tenant_memberships WHERE tenant_id = $1", [tenantId]);
       await pg.query("DELETE FROM saas_tenant_workspaces WHERE workspace_id = $1", [ws.id]);
@@ -1380,7 +1392,7 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
 
       // Inject a PostgreSQL failure only for the first processing -> created outcome.
       // The CRM Lead and its snapshot are written before that outcome update.
-      await pg.query(`CREATE FUNCTION ${functionName}() RETURNS trigger LANGUAGE plpgsql AS $runtime$
+      await migrationPg!.query(`CREATE FUNCTION ${functionName}() RETURNS trigger LANGUAGE plpgsql AS $runtime$
         BEGIN
           IF OLD.status='processing' AND NEW.status='created' THEN
             RAISE EXCEPTION 'injected import outcome failure';
@@ -1388,7 +1400,7 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
           RETURN NEW;
         END;
       $runtime$`);
-      await pg.query(`CREATE TRIGGER ${triggerName} BEFORE UPDATE ON saas_import_job_rows
+      await migrationPg!.query(`CREATE TRIGGER ${triggerName} BEFORE UPDATE ON saas_import_job_rows
         FOR EACH ROW EXECUTE FUNCTION ${functionName}()`);
 
       const interrupted = await request({ action: "execute_import", importJobId: jobId, records });
@@ -1402,8 +1414,8 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
       const persistedLead = await runWs!(ws.id, () => api().leads.get(leadId));
       expect(persistedLead).toMatchObject({ id: leadId, name: records[0].name });
 
-      await pg.query(`DROP TRIGGER IF EXISTS ${triggerName} ON saas_import_job_rows`);
-      await pg.query(`DROP FUNCTION IF EXISTS ${functionName}()`);
+      await migrationPg!.query(`DROP TRIGGER IF EXISTS ${triggerName} ON saas_import_job_rows`);
+      await migrationPg!.query(`DROP FUNCTION IF EXISTS ${functionName}()`);
 
       // A second real HTTP execution must reconcile the already-flushed Lead, not duplicate it.
       const recovered = await request({ action: "execute_import", importJobId: jobId, records });
@@ -1426,8 +1438,8 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
         if (!ownerUnlocked) owner.release(new Error("runtime import test aborted while owning advisory lock"));
         else owner.release();
       }
-      await pg.query(`DROP TRIGGER IF EXISTS ${triggerName} ON saas_import_job_rows`);
-      await pg.query(`DROP FUNCTION IF EXISTS ${functionName}()`);
+      await migrationPg!.query(`DROP TRIGGER IF EXISTS ${triggerName} ON saas_import_job_rows`);
+      await migrationPg!.query(`DROP FUNCTION IF EXISTS ${functionName}()`);
       if (jobId) {
         await pg.query("DELETE FROM saas_import_job_rows WHERE tenant_id=$1 AND import_job_id=$2", [tenantId, jobId]);
         await pg.query("DELETE FROM saas_import_jobs WHERE tenant_id=$1 AND id=$2", [tenantId, jobId]);

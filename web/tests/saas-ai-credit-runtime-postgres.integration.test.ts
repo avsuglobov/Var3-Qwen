@@ -61,6 +61,11 @@ describe.skipIf(!enabled)("W-4.12 AI credit runtime — live PostgreSQL", () => 
     // The application bootstrap runs migratePostgres() and restores the legacy
     // transition trigger. Re-apply W4-004 afterwards, strictly on the guarded
     // disposable localhost database, so this test exercises the actual extension.
+    const periodIdentitySql = readFileSync(
+      new URL("../../infra/saas/w4/W4-003-ai-reservation-period-identity.sql", import.meta.url),
+      "utf8"
+    );
+    await pool.query(periodIdentitySql);
     const settlementIdentitySql = readFileSync(
       new URL("../../infra/saas/w4/W4-004-ai-settlement-idempotency.sql", import.meta.url),
       "utf8"
