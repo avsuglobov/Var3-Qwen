@@ -285,7 +285,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: ui-audit-${{ github.run_id }}-pg${{ matrix.postgres }}
+          name: ui-audit-${{ github.run_id }}-${{ github.run_attempt }}-pg${{ matrix.postgres }}
           if-no-files-found: warn
           path: |
             audit-output/findings.md
