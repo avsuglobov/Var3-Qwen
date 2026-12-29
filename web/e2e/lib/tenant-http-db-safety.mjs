@@ -1,0 +1,98 @@
+const EXPECTED_ADMIN = Object.freeze({
+  protocol: "postgresql:",
+  hostname: "127.0.0.1",
+  port: "5432",
+  username: "postgres",
+  password: "c0reTenantHttpAcc",
+  database: "aiws"
+});
+
+export const TENANT_HTTP_DATABASE_IDENTITY_SQL = [
+  "SELECT",
+  "  current_database() AS database_name,",
+  "  current_user AS role_name,",
+  "  current_setting('server_version_num') AS server_version_num,",
+  "  inet_server_port() AS server_port,",
+  "  pg_postmaster_start_time() AS postmaster_started_at,",
+  "  pg_is_in_recovery() AS in_recovery,",
+  "  (SELECT rolsuper FROM pg_roles WHERE rolname = current_user) AS role_is_superuser,",
+  "  (SELECT owner.rolname FROM pg_database d JOIN pg_roles owner ON owner.oid = d.datdba WHERE d.datname = current_database()) AS database_owner,",
+  "  (SELECT count(*)::int FROM pg_tables WHERE schemaname NOT IN ('pg_catalog', 'information_schema') AND schemaname NOT LIKE 'pg_toast%') AS user_table_count"
+].join("\n");
+
+export function validateTenantHttpAdminUrl(rawUrl, env = process.env) {
+  if (typeof rawUrl !== "string" || rawUrl.trim() === "") {
+    throw new Error("tenant-http safety: explicit TEST_DATABASE_URL is required; DATABASE_URL fallback is forbidden");
+  }
+  if (env.GITHUB_ACTIONS !== "true" || !/^\d+$/.test(String(env.GITHUB_RUN_ID ?? "")) ||
+      env.GITHUB_REPOSITORY !== "avsuglobov/Var3-Qwen" ||
+      env.GITHUB_REF !== "refs/heads/core/CORE-GHA-E2E-20261228") {
+    throw new Error("tenant-http safety: destructive acceptance is allowed only inside a GitHub Actions run");
+  }
+  let url;
+  try {
+    url = new URL(rawUrl);
+  } catch {
+    throw new Error("tenant-http safety: TEST_DATABASE_URL is not a valid PostgreSQL URL");
+  }
+  if (url.protocol !== EXPECTED_ADMIN.protocol ||
+      url.hostname !== EXPECTED_ADMIN.hostname ||
+      url.port !== EXPECTED_ADMIN.port ||
+      decodeURIComponent(url.username) !== EXPECTED_ADMIN.username ||
+      decodeURIComponent(url.password) !== EXPECTED_ADMIN.password ||
+      url.pathname !== "/" + EXPECTED_ADMIN.database ||
+      url.search !== "" || url.hash !== "") {
+    throw new Error("tenant-http safety: PostgreSQL target does not match the approved disposable GitHub service identity");
+  }
+  return url;
+}
+
+export function assertDisposableTenantHttpDatabaseIdentity(identity, expectedDatabase, now = Date.now()) {
+  const failures = [];
+  if (!identity || identity.database_name !== expectedDatabase) failures.push("database name mismatch");
+  if (identity?.role_name !== "postgres" || identity?.role_is_superuser !== true) failures.push("expected postgres superuser");
+  if (identity?.database_owner !== "postgres") failures.push("database owner mismatch");
+  if (Number(identity?.server_port) !== 5432) failures.push("server port mismatch");
+  if (identity?.in_recovery !== false) failures.push("server is in recovery or recovery state is unknown");
+  if (Number(identity?.user_table_count) !== 0) failures.push("database is not empty");
+  const major = Math.floor(Number(identity?.server_version_num) / 10000);
+  if (major !== 16 && major !== 17) failures.push("PostgreSQL major version must be 16 or 17");
+  const startedAt = identity?.postmaster_started_at instanceof Date
+    ? identity.postmaster_started_at.getTime()
+    : Date.parse(String(identity?.postmaster_started_at ?? ""));
+  const ageMs = now - startedAt;
+  if (!Number.isFinite(startedAt) || ageMs < 0 || ageMs > 90 * 60 * 1000) {
+    failures.push("PostgreSQL instance did not start within the last 90 minutes");
+  }
+  if (failures.length) throw new Error("tenant-http safety: refusing fixture setup: " + failures.join("; "));
+  return { major, databaseName: expectedDatabase };
+}
+
+export function createTenantHttpDatabaseName(pid, uuid) {
+  const normalized = String(uuid).replaceAll("-", "").toLowerCase();
+  const name = "aiws_core_e2e_" + Number(pid) + "_" + normalized;
+  if (!Number.isSafeInteger(Number(pid)) || Number(pid) < 1 ||
+      !/^[0-9a-f]{32}$/.test(normalized) || name.length > 63) {
+    throw new Error("tenant-http safety: invalid generated disposable database identifier");
+  }
+  return name;
+}
+
+export function quoteTenantHttpDatabaseIdentifier(name) {
+  if (!/^aiws_core_e2e_\d+_[0-9a-f]{32}$/.test(String(name))) {
+    throw new Error("tenant-http safety: refusing non-generated database identifier");
+  }
+  return '"' + name + '"';
+}
+
+export function tenantHttpDatabaseUrl(adminUrl, databaseName) {
+  const url = new URL(adminUrl);
+  url.pathname = "/" + quoteTenantHttpDatabaseIdentifier(databaseName).slice(1, -1);
+  return url.toString();
+}
+
+export function redactTenantHttpDatabaseUrl(rawUrl) {
+  const url = new URL(rawUrl);
+  url.password = "***";
+  return url.toString();
+}

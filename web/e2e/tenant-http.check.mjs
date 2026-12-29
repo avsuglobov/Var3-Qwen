@@ -42,12 +42,13 @@ import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { createHash, randomBytes, randomUUID, scryptSync } from "node:crypto";
+import { assertDisposableTenantHttpDatabaseIdentity, createTenantHttpDatabaseName, quoteTenantHttpDatabaseIdentifier, redactTenantHttpDatabaseUrl, TENANT_HTTP_DATABASE_IDENTITY_SQL, tenantHttpDatabaseUrl, validateTenantHttpAdminUrl } from "./lib/tenant-http-db-safety.mjs";
 
-const DB_URL = process.env.TEST_DATABASE_URL || process.env.DATABASE_URL || "";
-if (!DB_URL) {
-  console.error("tenant-http: требуется TEST_DATABASE_URL/DATABASE_URL (PostgreSQL 16 или 17)");
-  process.exit(2);
-}
+const ADMIN_DB_URL = process.env.TEST_DATABASE_URL || "";
+let TEST_DB_URL = "";
+let disposableDbName = "";
+try { validateTenantHttpAdminUrl(ADMIN_DB_URL, process.env); }
+catch (error) { console.error(error instanceof Error ? error.message : "tenant-http safety: invalid database configuration"); process.exit(2); }
 
 /* --------------------------------------------------------------- подготовка окружения сервера */
 
@@ -57,7 +58,7 @@ process.env.PORT = PORT;
 const dataDir = mkdtempSync(path.join(os.tmpdir(), "aiws-tenant-http-"));
 process.env.AIWS_DATA_DIR = dataDir;
 process.env.AIWS_DB_DRIVER = "postgres";
-process.env.DATABASE_URL = DB_URL;
+// DATABASE_URL is assigned only after the isolated database is created and verified.
 process.env.AIWS_MASTER_KEY = process.env.AIWS_MASTER_KEY ||
   "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"; // тестовый ключ, не секрет
 process.env.NEXT_TELEMETRY_DISABLED = "1";
@@ -123,7 +124,8 @@ const keyRebound = mkKey("http-key-rebound", idA, wsB);
 const { Client } = createRequire(import.meta.url)("pg");
 
 async function sql(text, values) {
-  const client = new Client({ connectionString: DB_URL });
+  if (!TEST_DB_URL) throw new Error("tenant-http safety: isolated database was not established");
+  const client = new Client({ connectionString: TEST_DB_URL });
   await client.connect();
   try {
     return await client.query(text, values);
@@ -132,7 +134,7 @@ async function sql(text, values) {
   }
 }
 
-const report = { kind: "core-tenant-http-acceptance", startedAt: new Date().toISOString(), db: DB_URL.replace(/:[^:@/]*@/, ":***@"), wsA, wsB, tenantA, tenantB, checks: [] };
+const report = { kind: "core-tenant-http-acceptance", startedAt: new Date().toISOString(), db: null, disposableDatabase: null, wsA, wsB, tenantA, tenantB, checks: [] };
 let failures = 0;
 const check = (name, ok, detail) => {
   report.checks.push({ name, ok: !!ok, ...(detail ? { detail: String(detail).slice(0, 300) } : {}) });
@@ -156,7 +158,31 @@ const cookieOf = (res) => {
 
 let server = null;
 try {
-  /* Фаза −1 (разогрев схемы на чистой БД): все таблицы — базовые и saas_* — создаёт приложение
+  /* Validate the ephemeral GitHub service identity before any writes, then use a new empty database. */
+  const adminClient = new Client({ connectionString: ADMIN_DB_URL });
+  try {
+    await adminClient.connect();
+    const adminIdentity = await adminClient.query(TENANT_HTTP_DATABASE_IDENTITY_SQL);
+    assertDisposableTenantHttpDatabaseIdentity(adminIdentity.rows[0], "aiws");
+    const candidateDatabase = createTenantHttpDatabaseName(process.pid, randomUUID());
+    await adminClient.query("CREATE DATABASE " + quoteTenantHttpDatabaseIdentifier(candidateDatabase) + " OWNER postgres TEMPLATE template0");
+    disposableDbName = candidateDatabase;
+    TEST_DB_URL = tenantHttpDatabaseUrl(ADMIN_DB_URL, disposableDbName);
+    process.env.DATABASE_URL = TEST_DB_URL;
+    process.env.TEST_DATABASE_URL = TEST_DB_URL;
+    report.db = redactTenantHttpDatabaseUrl(TEST_DB_URL);
+    report.disposableDatabase = disposableDbName;
+    const isolatedClient = new Client({ connectionString: TEST_DB_URL });
+    try {
+      await isolatedClient.connect();
+      const isolatedIdentity = await isolatedClient.query(TENANT_HTTP_DATABASE_IDENTITY_SQL);
+      const identity = assertDisposableTenantHttpDatabaseIdentity(isolatedIdentity.rows[0], disposableDbName);
+      report.postgres = identity.major;
+      console.log("tenant-http safety: verified fresh PostgreSQL " + identity.major + " database " + disposableDbName);
+    } finally { await isolatedClient.end(); }
+  } finally { await adminClient.end(); }
+
+  /* Фаза −1 (разогрев схемы на отдельной пустой БД): все таблицы — базовые и saas_* — создаёт приложение
      идемпотентной миграцией migratePostgres при первом старте postgres-драйвера (store.whenReady,
      см. web/lib/server/storage/pg-migrations.ts). Раньше TRUNCATE ниже выполнялся до старта сервера
      и падал на чистой БД hosted-раннера («relation ... does not exist»): сервис-контейнер job'а
@@ -180,7 +206,7 @@ try {
   await new Promise((r) => setTimeout(r, 1500));
   check("разогрев: схема PostgreSQL создана миграциями приложения (saas_ и базовые таблицы на месте)", warmedUp);
 
-  await sql("TRUNCATE saas_tenant_memberships, saas_tenant_workspaces, saas_tenants, search_docs, workspace_kv, blobs, messages, leads, events, conversations, workspace_members, workspaces CASCADE");
+  // No TRUNCATE: this database was created uniquely from template0 and verified empty.
   await sql("INSERT INTO workspaces (id, name, slug) VALUES ($1, 'HTTP Tenant A', $1), ($2, 'HTTP Tenant B', $2)", [wsA, wsB]);
   await sql("INSERT INTO workspace_members (workspace_id, user_id, role) VALUES ($1, $2, 'admin'), ($3, $4, 'admin')", [wsA, idA, wsB, idB]);
   await sql("INSERT INTO saas_tenants (id, name, status) VALUES ($1, 'HTTP acceptance Tenant A', 'active'), ($2, 'HTTP acceptance Tenant B', 'active')", [tenantA, tenantB]);
@@ -524,7 +550,20 @@ try {
   report.fatal = String(error && error.message ? error.message : error);
   failures += 1;
 } finally {
-  if (server) stopServer(server);
+  if (server) { stopServer(server); server = null; await new Promise((resolve) => setTimeout(resolve, 750)); }
+  if (disposableDbName) {
+    const cleanupClient = new Client({ connectionString: ADMIN_DB_URL });
+    try {
+      await cleanupClient.connect();
+      await cleanupClient.query("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = $1 AND pid <> pg_backend_pid()", [disposableDbName]);
+      await cleanupClient.query("DROP DATABASE IF EXISTS " + quoteTenantHttpDatabaseIdentifier(disposableDbName));
+      console.log("tenant-http safety: dropped isolated database " + disposableDbName);
+    } catch (error) {
+      report.cleanupError = String(error instanceof Error ? error.message : error).slice(0, 300);
+      failures += 1;
+      console.error("tenant-http safety: isolated database cleanup failed:", report.cleanupError);
+    } finally { await cleanupClient.end().catch(() => {}); }
+  }
 }
 
 try {
