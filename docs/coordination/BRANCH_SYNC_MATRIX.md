@@ -111,3 +111,18 @@ Live snapshot при обновлении: `main@a31262264c97db5b0fa04ea3b80563a
 CORE must not create an implementation branch. DESIGN may create exactly one UI-002 task branch and one PR; no merge or deployment. PostgreSQL fixture is plan-only until separate owner approval. AUDIT-008/009 remain NO-GO for SaaS customer-data admission.
 
 See [owner decision and agent prompts](OWNER_DECISION_CORE_DESIGN_NEXT_ACTIONS_20261227.md).
+
+
+## Live DESIGN branch sync — 2026-12-29 13:12 +07:00
+
+Exact live refs (GitHub API):
+| Ref / PR | Verified HEAD / state | Scope and sync status |
+|---|---|---|
+| `main` | `3efbb84e6bdbc16fe462bb6733f855d74e3f23a3` | Product baseline; unchanged |
+| `Coordination` | `fbbed5b588e105e9f5af905b8c23ff3d8b22a101` before this docs commit | Docs-only updates in this commit |
+| `design/UI-002-skip-link-focus` / #137 | `d38407f3c8e03b5cfd3fcddfd318354b06c1244b`; PR CLOSED, NOT MERGED | Superseded contaminated branch; preserve history, read-only |
+| `design/UI-002-clean-replacement-20261229` / #167 | `ce4f172d90d74f955b3f8e84a28e2bc25c1d9ae5`; PR OPEN / DRAFT | Clean UI-002 replacement, 2 files. CI + CORE E2E + migrations PASS. Dedicated shell browser acceptance and human review NOT RUN. |
+| `design/DESIGN-FINDING2-WS-PAY-20261229` / #168 | `8c2be66623c31c54ff3075c7c89d124cd6e64c09`; PR OPEN / DRAFT | WorkspaceSwitcher + Pay setup state, 5 files. CI + UI audit + CORE E2E + migrations PASS. PG16/17 public UI browser journey BLOCKED by SAFE-UI-FIXTURE; human review NOT RUN. |
+| `core/CORE-GHA-E2E-20261228` | `b9bb3fc4bb4977f8d129eb7f128c6593da64ade8` | Owner instruction: CORE untouched; ref recorded from inventory only. |
+
+PR #137 was closed unmerged only after confirming #167 is based directly on live main and contains the clean 2-file UI-002 diff. No merge, rebase, force-push, branch deletion, retargeting or product-code writes were performed. Do not treat successful CI/CORE workflows as a substitute for the outstanding DESIGN browser/manual acceptance gates.
