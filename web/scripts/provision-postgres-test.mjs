@@ -123,7 +123,7 @@ try {
     const runtimeUrl = makeUrl(adminDsn, database, runtimeRole, runtimePassword);
     const migrationUrl = makeUrl(adminDsn, database, migratorRole, migratorPassword);
     for (const secret of [runtimePassword, migratorPassword, runtimeUrl, migrationUrl]) {
-      process.stdout.write("::add-mask::" + secret + "\\n");
+      process.stdout.write("::add-mask::" + secret + "\n");
     }
     values.TEST_DATABASE_URL = runtimeUrl;
     values.DATABASE_URL = runtimeUrl;
