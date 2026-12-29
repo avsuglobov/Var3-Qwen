@@ -8,6 +8,9 @@ import { migratePostgres } from "@/lib/server/storage/pg-migrations";
 import { assertPgSafeHarness } from "@/lib/server/storage/pg-safe-harness";
 
 const adminUrl = process.env.TXCORE_TEST_MIGRATION_URL;
+if (process.env.AIWS_PG_LIVE_REQUIRED === "1" && !adminUrl) {
+  throw new Error("AIWS_PG_LIVE_REQUIRED=1, but TXCORE_TEST_MIGRATION_URL is missing");
+}
 const enabled = Boolean(adminUrl);
 
 describe.skipIf(!enabled)("W-4.12 AI credit runtime — live PostgreSQL", () => {
