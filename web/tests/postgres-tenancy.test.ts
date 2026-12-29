@@ -122,6 +122,12 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
     await (store.driver as unknown as { flush(): Promise<void> }).flush();
   };
 
+  /** Search index rebuild is debounced 150 ms; drain its timer before deleting a Workspace FK parent. */
+  const flushSearch = async (): Promise<void> => {
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    await flush();
+  };
+
   it("rejects a stale Tenant membership scope epoch on the next authorization request", async () => {
     const suffix = randomUUID();
     const tenantId = randomUUID();
@@ -142,10 +148,9 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
       await expect(resolveRuntimeTenantRequestContext(userId, ws.id)).resolves.toMatchObject({
         userId, tenantId, workspaceId: ws.id, tenantRole: "tenant_admin"
       });
-      await pg.query(
-        "UPDATE saas_tenant_memberships SET scope_generation_epoch = scope_generation_epoch - 1 WHERE tenant_id=$1 AND user_id=$2",
-        [tenantId, userId]
-      );
+      // Tenant generation bump invalidates the previously valid membership epoch without violating
+      // the schema's positive scope_generation_epoch constraint.
+      await pg.query("UPDATE saas_tenants SET generation_epoch = generation_epoch + 1 WHERE id=$1", [tenantId]);
       await expect(resolveRuntimeTenantRequestContext(userId, ws.id)).resolves.toBeNull();
     } finally {
       await pg.query("DELETE FROM saas_tenant_memberships WHERE tenant_id=$1 AND user_id=$2", [tenantId, userId]);
@@ -1090,6 +1095,7 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
       await pg.query("DELETE FROM saas_tenant_memberships WHERE tenant_id IN ($1, $2)", [tenantA, tenantB]);
       await pg.query("DELETE FROM saas_tenant_workspaces WHERE workspace_id IN ($1, $2)", [wsA.id, wsB.id]);
       await pg.query("DELETE FROM saas_tenants WHERE id IN ($1, $2)", [tenantA, tenantB]);
+      await flushSearch();
       await pg.query("DELETE FROM workspaces WHERE id IN ($1, $2)", [wsA.id, wsB.id]);
     }
   });
@@ -1185,6 +1191,7 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
       await pg.query("DELETE FROM saas_tenant_workspaces WHERE workspace_id = $1", [ws.id]);
       await pg.query("DELETE FROM saas_tenants WHERE id = $1", [tenantId]);
       await pg.query("DELETE FROM saas_platform_operator_grants WHERE user_id = $1", [operatorId]);
+      await flushSearch();
       await pg.query("DELETE FROM workspaces WHERE id IN ($1, $2)", [ws.id, wsToRegister.id]);
     }
   });
@@ -1276,9 +1283,10 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
       const leadsAfterRecovery = await runWs!(ws.id, () => api().leads.list());
       expect(leadsAfterRecovery.filter(lead => lead.id === leadIds[0])).toHaveLength(1);
     } finally {
+      // Drain the debounced search projection before its Workspace FK parent is removed.
       // Snapshot drain failure must not prevent relational fixture cleanup.
       try {
-        await flush();
+        await flushSearch();
       } finally {
         await pg.query("DELETE FROM saas_import_job_rows WHERE tenant_id=$1 AND import_job_id=$2", [tenantId, jobId]);
         await pg.query("DELETE FROM saas_import_jobs WHERE tenant_id=$1 AND id=$2", [tenantId, jobId]);
@@ -1430,7 +1438,7 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
       await pg.query("DELETE FROM saas_tenant_memberships WHERE tenant_id=$1 AND user_id=$2", [tenantId, created.user.id]);
       await pg.query("DELETE FROM saas_tenant_workspaces WHERE tenant_id=$1 AND workspace_id=$2", [tenantId, ws.id]);
       await pg.query("DELETE FROM saas_tenants WHERE id=$1", [tenantId]);
-      await flush();
+      await flushSearch();
       await pg.query("DELETE FROM workspace_kv WHERE workspace_id=$1", [ws.id]);
       await pg.query("DELETE FROM workspaces WHERE id=$1", [ws.id]);
       writeAuthBlock(previousAuth ?? { users: [], sessions: [], fails: [], apiKeys: [], audit: [] });
