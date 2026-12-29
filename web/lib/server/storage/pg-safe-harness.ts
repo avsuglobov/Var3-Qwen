@@ -15,7 +15,12 @@ export async function assertPgSafeHarness(
   expectedSuite: string,
   roleKind: HarnessRole
 ): Promise<void> {
-  const url = new URL(connectionString);
+  let url: URL;
+  try {
+    url = new URL(connectionString);
+  } catch {
+    throw new Error("PostgreSQL safe harness: DSN is malformed");
+  }
   if (
     !["postgresql:", "postgres:"].includes(url.protocol) ||
     !["127.0.0.1", "localhost", "::1"].includes(url.hostname) ||
