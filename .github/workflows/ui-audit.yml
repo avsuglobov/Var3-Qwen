@@ -60,7 +60,7 @@ jobs:
       AIWS_DB_DRIVER: postgres
       AIWS_UI_AUDIT_PG_MAJOR: ${{ matrix.postgres }}
       DATABASE_URL: postgresql://postgres:ui-audit-${{ github.run_id }}-${{ github.run_attempt }}@localhost:5432/aiws_audit
-      AUDIT_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'p1' }}
+      AUDIT_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'full' }}
       NEXT_TELEMETRY_DISABLED: "1"
     steps:
       - uses: actions/checkout@v5
@@ -79,11 +79,9 @@ jobs:
         working-directory: web
         run: |
           npm ci
-          # Сервер аудита — postgres:16 (service-контейнер), а postgresql-client из базового
-          # репозитория ubuntu-latest уже 17-й. pg_dump 17 кладёт в дамп SET transaction_timeout
-          # (параметр PG17, которого нет в PG16), и pg_restore --exit-on-error падает на P2:
-          # «unrecognized configuration parameter "transaction_timeout"» (run 51727177321).
-          # Точечный фикс: клиентские утилиты 16-й мажорной версии из официального репозитория PGDG.
+          # PostgreSQL client major должен совпадать с service major: pg_dump новой версии
+          # добавляет параметры, которых может не знать более старый сервер при restore.
+          # Устанавливаем точную версию клиента из PGDG для текущей matrix-ветки.
           sudo install -d -m 0755 /etc/apt/keyrings
           curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc \
             | sudo gpg --dearmor -o /etc/apt/keyrings/pgdg.gpg
