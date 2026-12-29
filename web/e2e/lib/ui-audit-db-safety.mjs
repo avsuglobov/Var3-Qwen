@@ -12,7 +12,7 @@ function requiredRunContext(env) {
   if (!/^\d+$/.test(env.GITHUB_RUN_ID || "") || !/^\d+$/.test(env.GITHUB_RUN_ATTEMPT || "")) {
     throw new Error("UI audit requires numeric GitHub run id and attempt");
   }
-  if (!/^16|17$/.test(String(env.AIWS_UI_AUDIT_PG_MAJOR || ""))) {
+  if (!/^(16|17)$/.test(String(env.AIWS_UI_AUDIT_PG_MAJOR || ""))) {
     throw new Error("UI audit requires the declared PostgreSQL 16/17 service major");
   }
   return { runId: env.GITHUB_RUN_ID, attempt: env.GITHUB_RUN_ATTEMPT };
@@ -44,7 +44,8 @@ export function validateUiAuditConnection(connectionString, { target = false, en
 export function assertUiAuditFileFixture({ root, dataDir = path.join(root, ".data"), env = process.env }) {
   requiredRunContext(env);
   if (env.AIWS_UI_AUDIT_DISPOSABLE !== "1") throw new Error("UI audit file cleanup requires the per-run disposable fixture marker");
-  const workspace = path.resolve(env.GITHUB_WORKSPACE || "");
+  if (!env.GITHUB_WORKSPACE) throw new Error("GITHUB_WORKSPACE is required for UI audit file cleanup");
+  const workspace = path.resolve(env.GITHUB_WORKSPACE);
   const resolvedRoot = path.resolve(root);
   const resolvedData = path.resolve(dataDir);
   const insideWorkspace = (candidate) => {
@@ -126,8 +127,8 @@ async function createDatabase() {
       `AIWS_UI_AUDIT_DB_NAME=${database}`,
       "AIWS_UI_AUDIT_DISPOSABLE=1",
       ""
-    ].join("\\n"), { mode: 0o600 });
-    process.stdout.write(`Created isolated UI audit database for run ${source.runId}, attempt ${source.attempt}, PostgreSQL ${env.AIWS_UI_AUDIT_PG_MAJOR}.\\n`);
+    ].join("\n"), { mode: 0o600 });
+    process.stdout.write(`Created isolated UI audit database for run ${source.runId}, attempt ${source.attempt}, PostgreSQL ${env.AIWS_UI_AUDIT_PG_MAJOR}.\n`);
   } catch (error) {
     if (created) {
       await admin.query("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = $1", [database]).catch(() => undefined);
@@ -182,11 +183,11 @@ if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).
     else if (command === "verify") {
       const { Pool } = require("pg");
       const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 1 });
-      try { await assertUiAuditDatabase(pool); process.stdout.write("UI audit database identity verified.\\n"); }
+      try { await assertUiAuditDatabase(pool); process.stdout.write("UI audit database identity verified.\n"); }
       finally { await pool.end(); }
     } else throw new Error("Usage: node ui-audit-db-safety.mjs create|verify|drop");
   } catch (error) {
-    process.stderr.write((error instanceof Error ? error.message : "UI audit DB safety failure") + "\\n");
+    process.stderr.write((error instanceof Error ? error.message : "UI audit DB safety failure") + "\n");
     process.exitCode = 1;
   }
 }
