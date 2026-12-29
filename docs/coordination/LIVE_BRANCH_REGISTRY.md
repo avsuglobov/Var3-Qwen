@@ -157,3 +157,27 @@ PR state:
 - #168 OPEN / DRAFT — separate FINDING-2 WorkspaceSwitcher + Pay task.
 
 No product branch was merged, rebased, force-pushed, deleted, or retargeted. `main` unchanged. CORE untouched. Exact workflow run IDs and acceptance limits are recorded in the PR descriptions.
+
+
+## 13. Coordinator live refresh — 2026-12-29 19:26 +07:00
+
+This section supersedes stale CORE branch entries and the 2026-12-27 authorization snapshot above. Live GitHub checks for this refresh:
+- `main@3efbb84e6bdbc16fe462bb6733f855d74e3f23a3`.
+- `Coordination@0bd62a4013031a7caa782e149cce88b87fd96261` immediately before this documentation refresh.
+- `core/CORE-AUDIT-008-009-REMEDIATION-20261229` exists; latest previously verified HEAD is `b9bb3fc4bb4977f8d129eb7f128c6593da64ade8`. Compare against live `main`: 6 commits ahead / 0 behind, merge base is `main`. Recheck exact HEAD before agent work.
+- `core/CORE-GHA-E2E-20261228` is absent from live branch inventory; owner deleted it. Never recreate or use it.
+- Open PRs #167 and #168 are DESIGN drafts; #136 is the audit PR. No open PR for the CORE remediation branch was found.
+
+### Current CORE authorization — owner confirmation 2026-12-29
+
+The owner superseded the previous requirement to wait for independent AUDIT-008/009 before continuing the F-001 workstream. CORE is authorized on the existing remediation branch for **F-001 read-only source analysis and a complete textual proposed unified diff only**.
+
+This authorization does NOT permit:
+- editing product files, tests, CI, scripts, manifests or configuration;
+- commits, pushes, branch/ref changes or PR creation/update;
+- test/build/script/workflow execution or PostgreSQL connections/SQL/DDL;
+- touching SAFE-UI-FIXTURE or F-002–F-005.
+
+The existing branch is six commits ahead of main and contains pre-existing changes. Do not rewrite, reset, cherry-pick, rebase or add commits to it. Isolate the F-001 proposal from unrelated existing branch changes. The deleted `core/CORE-GHA-E2E-20261228` must remain deleted.
+
+Independent AUDIT-008/009 is no longer a prerequisite to prepare this F-001 proposal. This does not close AUDIT-008/009, authorize customer data, or grant implementation/merge/deployment permission. F-001 implementation requires a separate owner decision after review of the complete proposed diff.
