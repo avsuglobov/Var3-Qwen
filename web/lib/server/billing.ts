@@ -46,6 +46,27 @@ export function formatCard(digits: string): string {
   return digits.replace(/(\d{4})(?=\d)/g, "$1 ");
 }
 
+/**
+ * Способы оплаты публичной страницы /pay/<токен> (pure — без серверных вызовов):
+ * - requisites: перевод по карте (номер настроен);
+ * - online: кнопка провайдера (ЮKassa включена);
+ * - awaitingSetup: счёт sent/claimed без карты и провайдера — честное пояснение вместо
+ *   пустой страницы. Оплаченные/отменённые счета показывают только статус.
+ */
+export function payPageMethods(input: { status: string; digits: string; onlineReady: boolean }): {
+  requisites: boolean;
+  online: boolean;
+  awaitingSetup: boolean;
+} {
+  const awaiting = input.status === "sent" || input.status === "claimed";
+  const hasCard = digitsOnly(input.digits).length > 0;
+  return {
+    requisites: awaiting && hasCard,
+    online: awaiting && input.onlineReady,
+    awaitingSetup: awaiting && !hasCard && !input.onlineReady
+  };
+}
+
 /** Блок биллинга из secrets.json; блока нет — реквизиты не настроены. */
 export function readBillingBlock(): BillingBlock | null {
   return readCredentials().billing ?? null;
