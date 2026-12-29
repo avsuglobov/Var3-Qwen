@@ -48,6 +48,8 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
     foreignWorkspaceId = randomUUID();
 
     await admin.query("ALTER ROLE app_login WITH PASSWORD 'txcore-test-app-login-only'");
+    const databaseName = new URL(adminUrl!).pathname.slice(1).replace(/\"/g, '\"\"');
+    await admin.query("GRANT CONNECT ON DATABASE \"" + databaseName + "\" TO app_login");
     const appUrl = new URL(adminUrl!);
     appUrl.username = "app_login";
     appUrl.password = "txcore-test-app-login-only";
