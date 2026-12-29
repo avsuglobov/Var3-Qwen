@@ -9,6 +9,7 @@ import {
 const env = {
   AIWS_DB_DRIVER: "postgres",
   GITHUB_ACTIONS: "true",
+  GITHUB_REPOSITORY: "avsuglobov/Var3-Qwen",
   GITHUB_RUN_ID: "52540360892",
   GITHUB_RUN_ATTEMPT: "1",
   AIWS_UI_AUDIT_PG_MAJOR: "16",
@@ -84,7 +85,7 @@ describe("UI audit database ownership marker", () => {
   it("accepts only a database and ownership marker matching the active run", async () => {
     const { assertUiAuditDatabase } = await import("./ui-audit-db-safety.mjs");
     const pool = poolFor(
-      { database: "aiws_ui_52540360892_1", username: "postgres", version_num: "160002", in_recovery: false },
+      { database: "aiws_ui_52540360892_1", username: "postgres", database_owner: "postgres", server_port: 5432, version_num: "160002", in_recovery: false },
       [{ run_id: "52540360892", run_attempt: "1" }]
     );
     assert.equal(await assertUiAuditDatabase(pool, ownedEnv), "aiws_ui_52540360892_1");
@@ -98,7 +99,7 @@ describe("UI audit database ownership marker", () => {
     );
     await assert.rejects(() => assertUiAuditDatabase(foreign, ownedEnv));
     const wrongServer = poolFor(
-      { database: "aiws_ui_52540360892_1", username: "postgres", version_num: "150009", in_recovery: false },
+      { database: "aiws_ui_52540360892_1", username: "postgres", database_owner: "postgres", server_port: 5432, version_num: "150009", in_recovery: false },
       [{ run_id: "52540360892", run_attempt: "1" }]
     );
     await assert.rejects(() => assertUiAuditDatabase(wrongServer, ownedEnv));
@@ -109,5 +110,33 @@ describe("UI audit database ownership marker", () => {
     await assert.rejects(() => assertUiAuditDatabase({ query: async () => { throw new Error("must not query"); } }, {
       ...ownedEnv, AIWS_UI_AUDIT_DISPOSABLE: "0"
     }));
+  });
+});
+
+describe("UI audit repository and database owner boundary", () => {
+  it("rejects a different repository before connecting", () => {
+    assert.throws(() => validateUiAuditConnection(source, {
+      env: { ...env, GITHUB_REPOSITORY: "someone/other-repo" }
+    }));
+  });
+
+  it("rejects a database owned by a different PostgreSQL role", async () => {
+    const { assertUiAuditDatabase } = await import("./ui-audit-db-safety.mjs");
+    const ownedEnv = {
+      ...env,
+      AIWS_UI_AUDIT_DISPOSABLE: "1",
+      AIWS_UI_AUDIT_DB_NAME: "aiws_ui_52540360892_1",
+      DATABASE_URL: target
+    };
+    let calls = 0;
+    const pool = {
+      async query() {
+        calls += 1;
+        return calls === 1
+          ? { rows: [{ database: "aiws_ui_52540360892_1", username: "postgres", database_owner: "other", server_port: 5432, version_num: "160002", in_recovery: false }] }
+          : { rows: [{ run_id: "52540360892", run_attempt: "1" }] };
+      }
+    };
+    await assert.rejects(() => assertUiAuditDatabase(pool, ownedEnv));
   });
 });
