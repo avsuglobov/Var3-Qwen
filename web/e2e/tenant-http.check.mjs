@@ -347,6 +347,25 @@ try {
   const listBitems = (await listB.json()) || [];
   check("список B содержит только лида B (сентиinel A невидим)", Array.isArray(listBitems) && listBitems.some((l) => l.id === leadB) && !listBitems.some((l) => l.id === leadA));
 
+  // API-level search must apply the authenticated Tenant/Workspace scope, not merely
+  // filter the UI after global results have already been returned.
+  let searchA = { results: [] };
+  let searchB = { results: [] };
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    const [resA, resB] = await Promise.all([
+      json("GET", `/api/search?q=${encodeURIComponent(sentinelNameA)}`, undefined, { cookie: cookieA }),
+      json("GET", `/api/search?q=${encodeURIComponent(sentinelNameA)}`, undefined, { cookie: cookieB })
+    ]);
+    searchA = await resA.json().catch(() => ({ results: [] }));
+    searchB = await resB.json().catch(() => ({ results: [] }));
+    if ((searchA.results || []).some((hit) => hit.refId === leadA)) break;
+    await new Promise((resolve) => setTimeout(resolve, 150));
+  }
+  check("API search A находит собственный sentinel lead A",
+    (searchA.results || []).some((hit) => hit.refId === leadA));
+  check("API search B не раскрывает sentinel lead A в результатах",
+    !(searchB.results || []).some((hit) => hit.refId === leadA));
+
   const readCross = await json("GET", `/api/collections/leads/${leadA}`, undefined, { cookie: cookieB });
   check("B читает лида A по прямому ID — 404", readCross.status === 404, `status=${readCross.status}`);
   const putCross = await json("PUT", `/api/collections/leads/${leadA}`, { name: "подменённый контент" }, { cookie: cookieB });
