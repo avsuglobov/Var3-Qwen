@@ -1,14 +1,19 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Pool } from "pg";
 import { migratePostgres } from "@/lib/server/storage/pg-migrations";
+import { assertPgSafeHarness } from "@/lib/server/storage/pg-safe-harness";
 
-const databaseUrl = process.env.TXCORE_TEST_ADMIN_URL || process.env.DATABASE_URL;
+const databaseUrl = process.env.TXCORE_TEST_MIGRATION_URL;
+if (process.env.AIWS_PG_LIVE_REQUIRED === "1" && !databaseUrl) {
+  throw new Error("AIWS_PG_LIVE_REQUIRED=1, but TXCORE_TEST_MIGRATION_URL is missing");
+}
 
 describe.skipIf(!databaseUrl)("SaaS PostgreSQL schema bootstrap", () => {
   let pool: Pool;
 
   beforeAll(async () => {
     pool = new Pool({ connectionString: databaseUrl, max: 2 });
+    await assertPgSafeHarness(pool, databaseUrl!, "saas-schema-bootstrap", "migrator");
     await migratePostgres(pool);
   });
 

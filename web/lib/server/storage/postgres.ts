@@ -4,6 +4,7 @@ import { queryTokens, type SearchBackend, type SearchDoc, type SearchHit } from 
 import { STORAGE_KEY } from "@/lib/api/local-adapter";
 import { currentWorkspaceId, DEFAULT_WORKSPACE_ID } from "@/lib/server/workspaces/context";
 import { migratePostgres, ensureWorkspaceRow } from "./pg-migrations";
+import { assertPgSafeHarness } from "./pg-safe-harness";
 import type { StorageDriver } from "./types";
 
 /**
@@ -210,7 +211,43 @@ function createPostgresDriver(url: string): StorageDriver & PostgresDriverExtra 
   const init = (): Promise<void> => {
     if (!ready) {
       ready = (async () => {
-        await migratePostgres(pool);
+        const safeHarness = process.env.AIWS_PG_SAFE_HARNESS_REQUIRED === "1" &&
+          (url === process.env.TEST_DATABASE_URL || url === process.env.DATABASE_URL);
+        const migrationUrl = safeHarness ? process.env.AIWS_PG_MIGRATION_URL : url;
+        if (safeHarness && !migrationUrl) {
+          throw new Error("PostgreSQL safe harness requires a separate AIWS_PG_MIGRATION_URL");
+        }
+        const migrationPool = new Pool({ connectionString: migrationUrl ?? url, max: 1 });
+        try {
+          if (safeHarness) {
+            const suite = process.env.PG_HARNESS_SUITE ?? "";
+            await assertPgSafeHarness(pool, url, suite, "runtime");
+            await assertPgSafeHarness(migrationPool, migrationUrl!, suite, "migrator");
+          }
+          await migratePostgres(migrationPool);
+          if (safeHarness) {
+            const runtimeUrl = process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL ?? url;
+            const runtimeRole = decodeURIComponent(new URL(runtimeUrl).username);
+            const quotedRuntimeRole = '"' + runtimeRole.replace(/"/g, '""') + '"';
+            await migrationPool.query(
+              "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO " + quotedRuntimeRole
+            );
+            await migrationPool.query(
+              "GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA public TO " + quotedRuntimeRole
+            );
+            await migrationPool.query(
+              "GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.saas_control_plane_audit TO " + quotedRuntimeRole
+            );
+            const auditPermission = await pool.query(
+              "SELECT has_table_privilege(current_user, 'public.saas_control_plane_audit', 'INSERT') AS can_insert"
+            );
+            if (auditPermission.rows[0]?.can_insert !== true) {
+              throw new Error("PostgreSQL safe harness: runtime role lacks INSERT on saas_control_plane_audit after migration grants");
+            }
+          }
+        } finally {
+          await migrationPool.end();
+        }
         // Загрузка сохранённого состояния: kv, blobs (в зеркале держим только id→bytes как есть).
         const wsRows = await pool.query<{ workspace_id: string; key: string; value: unknown }>(
           "SELECT workspace_id, key, value FROM workspace_kv"

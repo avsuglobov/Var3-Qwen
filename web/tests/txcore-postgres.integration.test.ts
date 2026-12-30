@@ -5,6 +5,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { migratePostgres } from "@/lib/server/storage/pg-migrations";
+import { assertPgSafeHarness } from "@/lib/server/storage/pg-safe-harness";
 import { resolveTenantRequestContext } from "@/lib/server/tenant-context";
 import { transactionContextFromTenantAuthorization } from "@/lib/server/tx/context";
 import { executeCommand, type CommandSpec, type TxPool } from "@/lib/server/tx/tm";
@@ -14,6 +15,9 @@ import { releaseTacClient } from "@/lib/server/tac/pool-hygiene";
 
 const adminUrl = process.env.TXCORE_TEST_ADMIN_URL;
 const enabled = Boolean(adminUrl);
+if (process.env.AIWS_PG_LIVE_REQUIRED === "1" && !enabled) {
+  throw new Error("AIWS_PG_LIVE_REQUIRED=1, but TXCORE_TEST_ADMIN_URL is missing");
+}
 
 // TC-W4-001 is applied by the workflow only to its disposable PG16/PG17 cluster.
 describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
@@ -33,6 +37,7 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
 
   beforeAll(async () => {
     admin = new Pool({ connectionString: adminUrl, max: 5 });
+    await assertPgSafeHarness(admin, adminUrl!, "txcore-postgres", "cluster-admin");
     await migratePostgres(admin);
 
     actorId = randomUUID();
@@ -43,6 +48,8 @@ describe.skipIf(!enabled)("W-4 Transaction Core PostgreSQL integration", () => {
     foreignWorkspaceId = randomUUID();
 
     await admin.query("ALTER ROLE app_login WITH PASSWORD 'txcore-test-app-login-only'");
+    const databaseName = new URL(adminUrl!).pathname.slice(1).replace(/\"/g, '\"\"');
+    await admin.query("GRANT CONNECT ON DATABASE \"" + databaseName + "\" TO app_login");
     const appUrl = new URL(adminUrl!);
     appUrl.username = "app_login";
     appUrl.password = "txcore-test-app-login-only";

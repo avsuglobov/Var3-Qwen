@@ -1,11 +1,15 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Client, Pool } from "pg";
 import { migratePostgres } from "@/lib/server/storage/pg-migrations";
+import { assertPgSafeHarness } from "@/lib/server/storage/pg-safe-harness";
 
-const adminUrl = process.env.TXCORE_TEST_ADMIN_URL;
+const adminUrl = process.env.TXCORE_TEST_MIGRATION_URL;
+if (process.env.AIWS_PG_LIVE_REQUIRED === "1" && !adminUrl) {
+  throw new Error("AIWS_PG_LIVE_REQUIRED=1, but TXCORE_TEST_MIGRATION_URL is missing");
+}
 describe.skipIf(!adminUrl)("W-4.11..W-4.17 PostgreSQL foundation", () => {
   let pool: Pool;
-  beforeAll(async () => { pool = new Pool({ connectionString: adminUrl, max: 4 }); await migratePostgres(pool); });
+  beforeAll(async () => { pool = new Pool({ connectionString: adminUrl, max: 4 }); await assertPgSafeHarness(pool, adminUrl!, "saas-foundation", "migrator"); await migratePostgres(pool); });
   afterAll(async () => { if (pool) await pool.end(); });
   it("creates SaaS foundations for blocks 11–14 without publishing commercial values", async () => {
     const result = await pool.query(`

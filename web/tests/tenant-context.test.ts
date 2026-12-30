@@ -19,6 +19,12 @@ describe("W-3.1 durable Tenant request context", () => {
     expect(db.query).toHaveBeenCalledWith(expect.stringContaining("t.status = 'active'"), ["user-1", "ws-client-1"]);
   });
 
+  it("requires the membership scope epoch to match the Tenant generation epoch", async () => {
+    const db = dbWith([]);
+    await expect(resolveTenantRequestContext(db, "user-1", "ws-client-1")).resolves.toBeNull();
+    expect(db.query).toHaveBeenCalledWith(expect.stringContaining("tm.scope_generation_epoch = t.generation_epoch"), ["user-1", "ws-client-1"]);
+  });
+
   it("allows Tenant Admin across mapped Workspaces without a Workspace membership row", async () => {
     const db = dbWith([{ tenant_id: "tenant-1", tenant_role: "tenant_admin", workspace_role: null }]);
     await expect(resolveTenantRequestContext(db, "admin-1", "ws-client-2")).resolves.toMatchObject({

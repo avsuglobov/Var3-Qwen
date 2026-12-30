@@ -5,8 +5,12 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { migratePostgres } from "@/lib/server/storage/pg-migrations";
+import { assertPgSafeHarness } from "@/lib/server/storage/pg-safe-harness";
 
-const adminUrl = process.env.TXCORE_TEST_ADMIN_URL;
+const adminUrl = process.env.TXCORE_TEST_MIGRATION_URL;
+if (process.env.AIWS_PG_LIVE_REQUIRED === "1" && !adminUrl) {
+  throw new Error("AIWS_PG_LIVE_REQUIRED=1, but TXCORE_TEST_MIGRATION_URL is missing");
+}
 const enabled = Boolean(adminUrl);
 
 describe.skipIf(!enabled)("W-4.12 AI credit runtime — live PostgreSQL", () => {
@@ -25,10 +29,11 @@ describe.skipIf(!enabled)("W-4.12 AI credit runtime — live PostgreSQL", () => 
       throw new Error("W4-004 acceptance refuses a non-local PostgreSQL database");
     }
     pool = new Pool({ connectionString: adminUrl, max: 10 });
+    await assertPgSafeHarness(pool, adminUrl!, "saas-ai-credit-runtime", "migrator");
     await migratePostgres(pool);
 
     process.env.AIWS_DB_DRIVER = "postgres";
-    process.env.DATABASE_URL = adminUrl!;
+    process.env.DATABASE_URL = process.env.TEST_DATABASE_URL!;
     dataDir = mkdtempSync(join(tmpdir(), "aiws-w4-ai-credit-"));
     process.env.AIWS_DATA_DIR = dataDir;
 
@@ -56,6 +61,11 @@ describe.skipIf(!enabled)("W-4.12 AI credit runtime — live PostgreSQL", () => 
     // The application bootstrap runs migratePostgres() and restores the legacy
     // transition trigger. Re-apply W4-004 afterwards, strictly on the guarded
     // disposable localhost database, so this test exercises the actual extension.
+    const periodIdentitySql = readFileSync(
+      new URL("../../infra/saas/w4/W4-003-ai-reservation-period-identity.sql", import.meta.url),
+      "utf8"
+    );
+    await pool.query(periodIdentitySql);
     const settlementIdentitySql = readFileSync(
       new URL("../../infra/saas/w4/W4-004-ai-settlement-idempotency.sql", import.meta.url),
       "utf8"

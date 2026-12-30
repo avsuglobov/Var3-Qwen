@@ -5,9 +5,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { migratePostgres } from "@/lib/server/storage/pg-migrations";
+import { assertPgSafeHarness } from "@/lib/server/storage/pg-safe-harness";
 import type { AuthBlock } from "@/lib/integrations/types";
 
-const adminUrl = process.env.TXCORE_TEST_ADMIN_URL;
+const adminUrl = process.env.TXCORE_TEST_MIGRATION_URL;
+if (process.env.AIWS_PG_LIVE_REQUIRED === "1" && !adminUrl) {
+  throw new Error("AIWS_PG_LIVE_REQUIRED=1, but TXCORE_TEST_MIGRATION_URL is missing");
+}
 const enabled = Boolean(adminUrl);
 
 describe.skipIf(!enabled)("W-4 Greenfield Tenant lifecycle — live PostgreSQL", () => {
@@ -31,11 +35,12 @@ describe.skipIf(!enabled)("W-4 Greenfield Tenant lifecycle — live PostgreSQL",
 
   beforeAll(async () => {
     pool = new Pool({ connectionString: adminUrl, max: 8 });
+    await assertPgSafeHarness(pool, adminUrl!, "tenant-lifecycle", "migrator");
     await migratePostgres(pool);
 
     // Configure the application store before importing its singleton-backed services.
     process.env.AIWS_DB_DRIVER = "postgres";
-    process.env.DATABASE_URL = adminUrl!;
+    process.env.DATABASE_URL = process.env.TEST_DATABASE_URL!;
     dataDir = mkdtempSync(join(tmpdir(), "aiws-w4-greenfield-"));
     process.env.AIWS_DATA_DIR = dataDir;
 

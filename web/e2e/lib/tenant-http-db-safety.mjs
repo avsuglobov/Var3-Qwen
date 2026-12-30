@@ -1,102 +1,139 @@
-const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "::1"]);
-const ACTIVE_DESIGN_BRANCH = "design/DESIGN-FINDING2-WS-PAY-20261229";
+const EXPECTED_REPOSITORY = "avsuglobov/Var3-Qwen";
+const EXPECTED_ADMIN = Object.freeze({
+  protocol: "postgresql:",
+  hostname: "127.0.0.1",
+  port: "5432",
+  username: "postgres",
+  database: "aiws"
+});
 
-function requiredRunContext(env) {
-  if (env.GITHUB_ACTIONS !== "true" || env.GITHUB_REPOSITORY !== "avsuglobov/Var3-Qwen") {
-    throw new Error("Tenant HTTP fixture requires authenticated GitHub Actions identity for the approved repository");
-  }
-  if (!/^\d+$/.test(String(env.GITHUB_RUN_ID ?? "")) ||
-      !/^\d+$/.test(String(env.GITHUB_RUN_ATTEMPT ?? ""))) {
-    throw new Error("Tenant HTTP fixture requires numeric GitHub run id and attempt");
-  }
-  if (env.GITHUB_JOB !== "http-tenant-acceptance" || env.PG_HARNESS_SUITE !== "tenant-http") {
-    throw new Error("Tenant HTTP fixture requires the approved job and suite identity");
-  }
+const isCoreBranch = (value) =>
+  typeof value === "string" &&
+  /^core\/[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(value) &&
+  !value.includes("..") &&
+  !value.endsWith("/");
 
-  const event = env.GITHUB_EVENT_NAME;
-  const ref = env.GITHUB_REF;
-  const allowedPush = event === "push" && ref === `refs/heads/${ACTIVE_DESIGN_BRANCH}`;
-  const allowedPullRequest = event === "pull_request" &&
-    /^refs\/pull\/\d+\/merge$/.test(String(ref ?? "")) &&
-    env.GITHUB_BASE_REF === "main" &&
-    env.GITHUB_HEAD_REF === ACTIVE_DESIGN_BRANCH;
-  if (!allowedPush && !allowedPullRequest) {
-    throw new Error("Tenant HTTP fixture is not authorized for this GitHub event/ref");
+export function isTenantHttpAcceptanceRequired(context = {}) {
+  const eventName = context.GITHUB_EVENT_NAME;
+  const ref = context.GITHUB_REF;
+  if (eventName === "push") {
+    return ref === "refs/heads/main" ||
+      (typeof ref === "string" && ref.startsWith("refs/heads/") && isCoreBranch(ref.slice("refs/heads/".length)));
   }
-
-  if (!/^(16|17)$/.test(String(env.PG_HARNESS_EXPECTED_PG ?? ""))) {
-    throw new Error("Tenant HTTP fixture requires expected PostgreSQL 16 or 17");
+  if (eventName === "pull_request") {
+    const baseAllowed = context.GITHUB_BASE_REF === "main" || isCoreBranch(context.GITHUB_BASE_REF);
+    const headAllowed = isCoreBranch(context.GITHUB_HEAD_REF);
+    return /^refs\/pull\/\d+\/merge$/.test(String(ref ?? "")) &&
+      baseAllowed && headAllowed &&
+      context.TENANT_HTTP_PR_BASE_REPOSITORY === EXPECTED_REPOSITORY &&
+      context.TENANT_HTTP_PR_HEAD_REPOSITORY === EXPECTED_REPOSITORY;
   }
-  if (env.PG_HARNESS_CLUSTER_ADMIN !== "0") {
-    throw new Error("Tenant HTTP fixture requires its isolated non-superuser runtime role");
-  }
-  const database = String(env.PG_HARNESS_DATABASE ?? "");
-  const nonce = String(env.PG_HARNESS_NONCE ?? "");
-  const clusterId = String(env.PG_HARNESS_CLUSTER_ID ?? "");
-  if (!/^aiws_t_\d{1,8}_\d{1,2}_tenant_http_[a-f0-9]{12}$/.test(database) ||
-      !/^[a-f0-9]{64}$/.test(nonce) ||
-      !database.endsWith(nonce.slice(0, 12)) ||
-      !/^\d+$/.test(clusterId)) {
-    throw new Error("Tenant HTTP fixture database ownership identity is incomplete or malformed");
-  }
-  return { runId: env.GITHUB_RUN_ID, attempt: env.GITHUB_RUN_ATTEMPT, database, nonce, clusterId };
+  return false;
 }
 
-export function validateTenantHttpConnection(connectionString, env = process.env) {
-  const identity = requiredRunContext(env);
+function expectedServicePassword(env) {
+  return `tenant-http-${env.GITHUB_RUN_ID}-${env.GITHUB_RUN_ATTEMPT}-pg${env.TENANT_HTTP_EXPECTED_PG}`;
+}
+
+export const TENANT_HTTP_DATABASE_IDENTITY_SQL = [
+  "SELECT",
+  "  current_database() AS database_name,",
+  "  current_user AS role_name,",
+  "  current_setting('server_version_num') AS server_version_num,",
+  "  inet_server_port() AS server_port,",
+  "  pg_postmaster_start_time() AS postmaster_started_at,",
+  "  pg_is_in_recovery() AS in_recovery,",
+  "  (SELECT rolsuper FROM pg_roles WHERE rolname = current_user) AS role_is_superuser,",
+  "  (SELECT owner.rolname FROM pg_database d JOIN pg_roles owner ON owner.oid = d.datdba WHERE d.datname = current_database()) AS database_owner,",
+  "  (SELECT count(*)::int FROM pg_tables WHERE schemaname NOT IN ('pg_catalog', 'information_schema') AND schemaname NOT LIKE 'pg_toast%') AS user_table_count"
+].join("\n");
+
+export function assertTenantHttpAcceptanceResult(result, required) {
+  const expected = required === true ? "success" : "skipped";
+  if (result !== expected) {
+    throw new Error(`required-gate: HTTP Tenant acceptance expected ${expected}, received ${result}`);
+  }
+  return true;
+}
+
+export function validateTenantHttpAdminUrl(rawUrl, env = process.env) {
+  if (typeof rawUrl !== "string" || rawUrl.trim() === "") {
+    throw new Error("tenant-http safety: explicit TEST_DATABASE_URL is required; DATABASE_URL fallback is forbidden");
+  }
+  if (env.GITHUB_ACTIONS !== "true" ||
+      !/^\d+$/.test(String(env.GITHUB_RUN_ID ?? "")) ||
+      !/^\d+$/.test(String(env.GITHUB_RUN_ATTEMPT ?? "")) ||
+      !["16", "17"].includes(String(env.TENANT_HTTP_EXPECTED_PG ?? "")) ||
+      env.GITHUB_JOB !== "http-tenant-acceptance" ||
+      env.GITHUB_REPOSITORY !== EXPECTED_REPOSITORY ||
+      !isTenantHttpAcceptanceRequired(env)) {
+    throw new Error("tenant-http safety: destructive acceptance requires an approved CORE GitHub Actions event/ref and job identity");
+  }
   let url;
-  try { url = new URL(connectionString); } catch { throw new Error("Tenant HTTP DATABASE_URL is malformed"); }
-  const username = `aiws_runtime_${identity.nonce.slice(0, 12)}`;
-  if (!["postgres:", "postgresql:"].includes(url.protocol) ||
-      !LOOPBACK_HOSTS.has(url.hostname) ||
-      url.port !== "5432" ||
-      decodeURIComponent(url.username) !== username ||
-      !url.password ||
-      decodeURIComponent(url.pathname.slice(1)) !== identity.database ||
-      url.search !== "" ||
-      url.hash !== "") {
-    throw new Error("Tenant HTTP database must be the authenticated run-owned loopback PostgreSQL target");
+  try {
+    url = new URL(rawUrl);
+  } catch {
+    throw new Error("tenant-http safety: TEST_DATABASE_URL is not a valid PostgreSQL URL");
   }
-  if (env.TEST_DATABASE_URL !== connectionString || env.DATABASE_URL !== connectionString) {
-    throw new Error("Tenant HTTP application and test database URLs must match the verified run-owned target");
+  if (url.protocol !== EXPECTED_ADMIN.protocol ||
+      url.hostname !== EXPECTED_ADMIN.hostname ||
+      url.port !== EXPECTED_ADMIN.port ||
+      decodeURIComponent(url.username) !== EXPECTED_ADMIN.username ||
+      decodeURIComponent(url.password) !== expectedServicePassword(env) ||
+      url.pathname !== "/" + EXPECTED_ADMIN.database ||
+      url.search !== "" || url.hash !== "") {
+    throw new Error("tenant-http safety: PostgreSQL target does not match this job's disposable service identity");
   }
-  return { ...identity, url, username, expectedMajor: Number(env.PG_HARNESS_EXPECTED_PG) };
+  return url;
 }
 
-export async function assertTenantHttpDatabase(pool, env = process.env) {
-  const expected = validateTenantHttpConnection(env.TEST_DATABASE_URL, env);
-  const identity = await pool.query(`SELECT current_database() AS database,
-    current_user AS username, current_setting('server_version_num') AS version_num,
-    pg_get_userbyid((SELECT datdba FROM pg_database WHERE datname = current_database())) AS database_owner,
-    inet_server_port() AS server_port,
-    pg_is_in_recovery() AS in_recovery,
-    (SELECT oid::text FROM pg_database WHERE datname = current_database()) AS database_oid`);
-  const row = identity.rows[0];
-  const actualMajor = Math.floor(Number(row?.version_num) / 10000);
-  if (!row ||
-      row.database !== expected.database ||
-      row.username !== expected.username ||
-      row.database_owner !== expected.username ||
-      Number(row.server_port) !== 5432 ||
-      actualMajor !== expected.expectedMajor ||
-      row.in_recovery !== false ||
-      !/^\d+$/.test(String(row.database_oid ?? ""))) {
-    throw new Error("Live PostgreSQL identity does not match the run-owned Tenant HTTP database");
+export function assertDisposableTenantHttpDatabaseIdentity(identity, expectedDatabase, now = Date.now(), expectedMajor) {
+  const failures = [];
+  if (!identity || identity.database_name !== expectedDatabase) failures.push("database name mismatch");
+  if (identity?.role_name !== "postgres" || identity?.role_is_superuser !== true) failures.push("expected postgres superuser");
+  if (identity?.database_owner !== "postgres") failures.push("database owner mismatch");
+  if (Number(identity?.server_port) !== 5432) failures.push("server port mismatch");
+  if (identity?.in_recovery !== false) failures.push("server is in recovery or recovery state is unknown");
+  if (Number(identity?.user_table_count) !== 0) failures.push("database is not empty");
+  const major = Math.floor(Number(identity?.server_version_num) / 10000);
+  if (major !== 16 && major !== 17) failures.push("PostgreSQL major version must be 16 or 17");
+  if (expectedMajor !== undefined && major !== Number(expectedMajor)) failures.push("PostgreSQL major version does not match this matrix job");
+  const startedAt = identity?.postmaster_started_at instanceof Date
+    ? identity.postmaster_started_at.getTime()
+    : Date.parse(String(identity?.postmaster_started_at ?? ""));
+  const ageMs = now - startedAt;
+  if (!Number.isFinite(startedAt) || ageMs < 0 || ageMs > 90 * 60 * 1000) {
+    failures.push("PostgreSQL instance did not start within the last 90 minutes");
   }
+  if (failures.length) throw new Error("tenant-http safety: refusing fixture setup: " + failures.join("; "));
+  return { major, databaseName: expectedDatabase };
+}
 
-  const marker = await pool.query(`SELECT system_identifier, database_oid::text AS database_oid,
-    database_name, workflow_run_id, workflow_run_attempt, suite_id, nonce
-    FROM aiws_test_harness.ownership WHERE singleton = true`);
-  const owner = marker.rows[0];
-  if (marker.rows.length !== 1 ||
-      owner.system_identifier !== expected.clusterId ||
-      owner.database_oid !== String(row.database_oid) ||
-      owner.database_name !== expected.database ||
-      owner.workflow_run_id !== expected.runId ||
-      owner.workflow_run_attempt !== expected.attempt ||
-      owner.suite_id !== "tenant-http" ||
-      owner.nonce !== expected.nonce) {
-    throw new Error("Tenant HTTP database ownership marker is missing or belongs to another run");
+export function createTenantHttpDatabaseName(pid, uuid) {
+  const normalized = String(uuid).replaceAll("-", "").toLowerCase();
+  const name = "aiws_core_e2e_" + Number(pid) + "_" + normalized;
+  if (!Number.isSafeInteger(Number(pid)) || Number(pid) < 1 ||
+      !/^[0-9a-f]{32}$/.test(normalized) || name.length > 63) {
+    throw new Error("tenant-http safety: invalid generated disposable database identifier");
   }
-  return expected.database;
+  return name;
+}
+
+export function quoteTenantHttpDatabaseIdentifier(name) {
+  if (!/^aiws_core_e2e_\d+_[0-9a-f]{32}$/.test(String(name))) {
+    throw new Error("tenant-http safety: refusing non-generated database identifier");
+  }
+  return '"' + name + '"';
+}
+
+export function tenantHttpDatabaseUrl(adminUrl, databaseName) {
+  const url = new URL(adminUrl);
+  url.pathname = "/" + quoteTenantHttpDatabaseIdentifier(databaseName).slice(1, -1);
+  return url.toString();
+}
+
+export function redactTenantHttpDatabaseUrl(rawUrl) {
+  const url = new URL(rawUrl);
+  url.password = "***";
+  return url.toString();
 }

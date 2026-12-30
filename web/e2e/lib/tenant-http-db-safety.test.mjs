@@ -1,121 +1,134 @@
-import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import test from "node:test";
-import { assertTenantHttpDatabase, validateTenantHttpConnection } from "./tenant-http-db-safety.mjs";
+import assert from "node:assert/strict";
+import {
+  assertDisposableTenantHttpDatabaseIdentity,
+  assertTenantHttpAcceptanceResult,
+  createTenantHttpDatabaseName,
+  isTenantHttpAcceptanceRequired,
+  quoteTenantHttpDatabaseIdentifier,
+  tenantHttpDatabaseUrl,
+  validateTenantHttpAdminUrl
+} from "./tenant-http-db-safety.mjs";
 
-const branch = "design/DESIGN-FINDING2-WS-PAY-20261229";
-const nonce = "a".repeat(64);
-const database = "aiws_t_23456789_2_tenant_http_" + nonce.slice(0, 12);
-const runtimeRole = "aiws_runtime_" + nonce.slice(0, 12);
-const url = `postgresql://${runtimeRole}:runtime-secret@127.0.0.1:5432/${database}`;
+const baseEnv = {
+  GITHUB_ACTIONS: "true",
+  GITHUB_RUN_ID: "98765432101",
+  GITHUB_RUN_ATTEMPT: "2",
+  GITHUB_JOB: "http-tenant-acceptance",
+  GITHUB_REPOSITORY: "avsuglobov/Var3-Qwen",
+  TENANT_HTTP_EXPECTED_PG: "16"
+};
+const pushEnv = { ...baseEnv, GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/main" };
+const prEnv = {
+  ...baseEnv,
+  GITHUB_EVENT_NAME: "pull_request",
+  GITHUB_REF: "refs/pull/42/merge",
+  GITHUB_BASE_REF: "main",
+  GITHUB_HEAD_REF: "core/CORE-REAL-HTTP-TENANT-ACCEPTANCE-20261229",
+  TENANT_HTTP_PR_BASE_REPOSITORY: "avsuglobov/Var3-Qwen",
+  TENANT_HTTP_PR_HEAD_REPOSITORY: "avsuglobov/Var3-Qwen"
+};
+const servicePassword = (env) =>
+  `tenant-http-${env.GITHUB_RUN_ID}-${env.GITHUB_RUN_ATTEMPT}-pg${env.TENANT_HTTP_EXPECTED_PG}`;
+const validUrlFor = (env) =>
+  `postgresql://postgres:${servicePassword(env)}@127.0.0.1:5432/aiws`;
 
-function context(overrides = {}) {
+function identity(overrides = {}) {
   return {
-    GITHUB_ACTIONS: "true",
-    GITHUB_REPOSITORY: "avsuglobov/Var3-Qwen",
-    GITHUB_RUN_ID: "123456789",
-    GITHUB_RUN_ATTEMPT: "2",
-    GITHUB_JOB: "http-tenant-acceptance",
-    GITHUB_EVENT_NAME: "push",
-    GITHUB_REF: "refs/heads/" + branch,
-    GITHUB_BASE_REF: "",
-    GITHUB_HEAD_REF: "",
-    PG_HARNESS_SUITE: "tenant-http",
-    PG_HARNESS_EXPECTED_PG: "16",
-    PG_HARNESS_CLUSTER_ADMIN: "0",
-    PG_HARNESS_DATABASE: database,
-    PG_HARNESS_NONCE: nonce,
-    PG_HARNESS_CLUSTER_ID: "7420012345678901234",
-    TEST_DATABASE_URL: url,
-    DATABASE_URL: url,
-    ...overrides
+    database_name: "aiws", role_name: "postgres", server_version_num: "160010",
+    server_port: 5432, postmaster_started_at: new Date(Date.now() - 5 * 60 * 1000),
+    in_recovery: false, role_is_superuser: true, database_owner: "postgres",
+    user_table_count: 0, ...overrides
   };
 }
 
-test("accepts only the active DESIGN branch push and its PR to main", () => {
-  assert.equal(validateTenantHttpConnection(url, context()).database, database);
-  assert.equal(validateTenantHttpConnection(url, context({
-    GITHUB_EVENT_NAME: "pull_request",
-    GITHUB_REF: "refs/pull/168/merge",
-    GITHUB_BASE_REF: "main",
-    GITHUB_HEAD_REF: branch
-  })).database, database);
-});
-
-test("rejects deleted legacy refs, unrelated branches, wrong PR base and missing event identity", () => {
-  const invalid = [
-    { GITHUB_REF: "refs/heads/core/CORE-GHA-E2E-20261228" },
-    { GITHUB_REF: "refs/heads/main" },
-    { GITHUB_EVENT_NAME: "pull_request", GITHUB_REF: "refs/pull/168/merge", GITHUB_BASE_REF: "main", GITHUB_HEAD_REF: "feature/other" },
-    { GITHUB_EVENT_NAME: "pull_request", GITHUB_REF: "refs/pull/168/merge", GITHUB_BASE_REF: "release", GITHUB_HEAD_REF: branch },
-    { GITHUB_EVENT_NAME: "workflow_dispatch", GITHUB_REF: "refs/heads/" + branch }
-  ];
-  for (const overrides of invalid) assert.throws(() => validateTenantHttpConnection(url, context(overrides)));
-  assert.throws(() => validateTenantHttpConnection(url, context({ GITHUB_ACTIONS: "false" })));
-  assert.throws(() => validateTenantHttpConnection(url, context({ GITHUB_REPOSITORY: "other/repo" })));
-  assert.throws(() => validateTenantHttpConnection(url, context({ GITHUB_JOB: "full-quality" })));
-});
-
-test("rejects remote, wrong database/user/password/port, query overrides and mismatched env URLs", () => {
-  const env = context();
-  for (const candidate of [
-    url.replace("127.0.0.1", "db.example.com"),
-    url.replace("/" + database, "/production"),
-    url.replace(runtimeRole, "postgres"),
-    url.replace("runtime-secret", ""),
-    url.replace(":5432/", ":5433/"),
-    url + "?sslmode=require"
-  ]) assert.throws(() => validateTenantHttpConnection(candidate, env));
-  assert.throws(() => validateTenantHttpConnection(url, { ...env, DATABASE_URL: "postgresql://localhost/other" }));
-});
-
-test("rejects incomplete ownership identity and non-16/17 expected versions", () => {
-  assert.throws(() => validateTenantHttpConnection(url, context({ PG_HARNESS_NONCE: "short" })));
-  assert.throws(() => validateTenantHttpConnection(url, context({ PG_HARNESS_EXPECTED_PG: "15" })));
-  assert.throws(() => validateTenantHttpConnection(url, context({ PG_HARNESS_CLUSTER_ADMIN: "1" })));
-  assert.throws(() => validateTenantHttpConnection(url, context({ PG_HARNESS_DATABASE: "production" })));
-});
-
-test("verifies live database identity and the exact run-owned marker before destructive SQL", async () => {
-  const env = context();
-  let calls = 0;
-  const pool = {
-    async query() {
-      calls += 1;
-      if (calls === 1) return { rows: [{
-        database, username: runtimeRole, version_num: "160016", database_owner: runtimeRole,
-        server_port: 5432, in_recovery: false, database_oid: "24576"
-      }] };
-      return { rows: [{
-        system_identifier: env.PG_HARNESS_CLUSTER_ID, database_oid: "24576",
-        database_name: database, workflow_run_id: env.GITHUB_RUN_ID,
-        workflow_run_attempt: env.GITHUB_RUN_ATTEMPT, suite_id: "tenant-http", nonce
-      }] };
-    }
-  };
-  assert.equal(await assertTenantHttpDatabase(pool, env), database);
-  assert.equal(calls, 2);
-});
-
-test("rejects foreign run markers and wrong live server identity", async () => {
-  const env = context();
-  for (const [identity, marker] of [
-    [{ database, username: runtimeRole, version_num: "170001", database_owner: runtimeRole, server_port: 5432, in_recovery: false, database_oid: "24576" },
-      [{ system_identifier: env.PG_HARNESS_CLUSTER_ID, database_oid: "24576", database_name: database, workflow_run_id: env.GITHUB_RUN_ID, workflow_run_attempt: env.GITHUB_RUN_ATTEMPT, suite_id: "tenant-http", nonce }]],
-    [{ database, username: runtimeRole, version_num: "160016", database_owner: runtimeRole, server_port: 5432, in_recovery: false, database_oid: "24576" },
-      [{ system_identifier: env.PG_HARNESS_CLUSTER_ID, database_oid: "24576", database_name: database, workflow_run_id: "123456788", workflow_run_attempt: env.GITHUB_RUN_ATTEMPT, suite_id: "tenant-http", nonce }]]
-  ]) {
-    let calls = 0;
-    const pool = { async query() { calls += 1; return calls === 1 ? { rows: [identity] } : { rows: marker }; } };
-    await assert.rejects(() => assertTenantHttpDatabase(pool, env));
+test("required-gate rejects skipped/cancelled/failed HTTP acceptance on required events", () => {
+  assert.doesNotThrow(() => assertTenantHttpAcceptanceResult("success", true));
+  for (const result of ["skipped", "cancelled", "failure", "neutral", "queued", "in_progress"]) {
+    assert.throws(() => assertTenantHttpAcceptanceResult(result, true), /expected success/);
   }
 });
 
-test("workflow requires real-HTTP on active push/PR events and never accepts skipped on them", () => {
-  const workflow = readFileSync(new URL("../../../.github/workflows/core-hosted-e2e.yml", import.meta.url), "utf8");
-  assert.ok(workflow.includes("github.event_name == 'push'"));
-  assert.ok(workflow.includes("github.event_name == 'pull_request'"));
-  assert.ok(workflow.includes("HTTP_TENANT_REQUIRED"));
-  assert.ok(workflow.includes('test "$HTTP_TENANT_RESULT" = success'));
-  assert.ok(!workflow.includes("refs/heads/core/CORE-GHA-E2E-20261228"));
+test("non-acceptance events explicitly require the HTTP job to be skipped", () => {
+  assert.doesNotThrow(() => assertTenantHttpAcceptanceResult("skipped", false));
+  for (const result of ["success", "cancelled", "failure", "neutral"]) {
+    assert.throws(() => assertTenantHttpAcceptanceResult(result, false), /expected skipped/);
+  }
+});
+
+test("requires explicit TEST_DATABASE_URL; DATABASE_URL alone is not accepted", () => {
+  assert.throws(() => validateTenantHttpAdminUrl(undefined, { ...pushEnv, DATABASE_URL: validUrlFor(pushEnv) }), /explicit TEST_DATABASE_URL/);
+});
+
+test("accepts main and active CORE pushes plus same-repository CORE pull requests", () => {
+  assert.equal(validateTenantHttpAdminUrl(validUrlFor(pushEnv), pushEnv).hostname, "127.0.0.1");
+  const corePush = { ...pushEnv, GITHUB_REF: "refs/heads/core/CORE-REAL-HTTP-TENANT-ACCEPTANCE-20261229" };
+  assert.equal(isTenantHttpAcceptanceRequired(corePush), true);
+  assert.equal(validateTenantHttpAdminUrl(validUrlFor(corePush), corePush).hostname, "127.0.0.1");
+  assert.equal(isTenantHttpAcceptanceRequired(prEnv), true);
+  assert.equal(validateTenantHttpAdminUrl(validUrlFor(prEnv), prEnv).hostname, "127.0.0.1");
+  const coreBasePr = { ...prEnv, GITHUB_BASE_REF: "core/CORE-AUDIT-008-009-REMEDIATION-20261229" };
+  assert.equal(isTenantHttpAcceptanceRequired(coreBasePr), true);
+});
+
+test("rejects unrelated refs, events, PR merge-ref mismatches and foreign repositories", () => {
+  assert.equal(isTenantHttpAcceptanceRequired({ ...pushEnv, GITHUB_REF: "refs/heads/feature/unrelated" }), false);
+  assert.equal(isTenantHttpAcceptanceRequired({ ...pushEnv, GITHUB_EVENT_NAME: "workflow_dispatch" }), false);
+  assert.equal(isTenantHttpAcceptanceRequired({ ...prEnv, GITHUB_REF: "refs/heads/core/branch" }), false);
+  assert.equal(isTenantHttpAcceptanceRequired({ ...prEnv, GITHUB_BASE_REF: "release/1" }), false);
+  assert.equal(isTenantHttpAcceptanceRequired({ ...prEnv, GITHUB_HEAD_REF: "feature/unrelated" }), false);
+  assert.equal(isTenantHttpAcceptanceRequired({ ...prEnv, TENANT_HTTP_PR_BASE_REPOSITORY: "someone/else" }), false);
+  assert.equal(isTenantHttpAcceptanceRequired({ ...prEnv, TENANT_HTTP_PR_HEAD_REPOSITORY: "someone/else" }), false);
+  for (const env of [
+    { ...pushEnv, GITHUB_ACTIONS: "false" },
+    { ...pushEnv, GITHUB_RUN_ID: "" },
+    { ...pushEnv, GITHUB_RUN_ATTEMPT: "NaN" },
+    { ...pushEnv, GITHUB_JOB: "tenant-postgres" },
+    { ...pushEnv, GITHUB_REPOSITORY: "someone/else" },
+    { ...pushEnv, TENANT_HTTP_EXPECTED_PG: "15" },
+    { GITHUB_ACTIONS: "true" }
+  ]) assert.throws(() => validateTenantHttpAdminUrl(validUrlFor(pushEnv), env));
+});
+
+test("requires the exact per-run, per-attempt and per-matrix PostgreSQL service URL", () => {
+  assert.equal(validateTenantHttpAdminUrl(validUrlFor(pushEnv), pushEnv).pathname, "/aiws");
+  const changedAttempt = { ...pushEnv, GITHUB_RUN_ATTEMPT: "3" };
+  assert.throws(() => validateTenantHttpAdminUrl(validUrlFor(pushEnv), changedAttempt), /job's disposable service identity/);
+  const changedMatrix = { ...pushEnv, TENANT_HTTP_EXPECTED_PG: "17" };
+  assert.throws(() => validateTenantHttpAdminUrl(validUrlFor(pushEnv), changedMatrix), /job's disposable service identity/);
+  for (const url of [
+    validUrlFor(pushEnv).replace("127.0.0.1", "db.example.com"),
+    validUrlFor(pushEnv).replace("127.0.0.1", "localhost"),
+    validUrlFor(pushEnv).replace(":5432/", ":5433/"),
+    validUrlFor(pushEnv).replace("/aiws", "/production"),
+    validUrlFor(pushEnv).replace("postgres:", "other:"),
+    validUrlFor(pushEnv).replace(servicePassword(pushEnv), "wrong-password"),
+    validUrlFor(pushEnv) + "?sslmode=require"
+  ]) assert.throws(() => validateTenantHttpAdminUrl(url, pushEnv));
+});
+
+test("requires an empty, fresh PostgreSQL 16/17 database matching the matrix job", () => {
+  assert.equal(assertDisposableTenantHttpDatabaseIdentity(identity(), "aiws", Date.now(), 16).major, 16);
+  assert.equal(assertDisposableTenantHttpDatabaseIdentity(identity({ server_version_num: "170012" }), "aiws", Date.now(), 17).major, 17);
+  const forbidden = [
+    identity({ database_name: "production" }),
+    identity({ role_name: "app", role_is_superuser: false }),
+    identity({ database_owner: "app" }),
+    identity({ server_port: 5433 }),
+    identity({ in_recovery: true }),
+    identity({ user_table_count: 1 }),
+    identity({ server_version_num: "150000" }),
+    identity({ postmaster_started_at: new Date(Date.now() - 2 * 60 * 60 * 1000) }),
+    identity({ postmaster_started_at: new Date(Date.now() + 60_000) })
+  ];
+  for (const candidate of forbidden) assert.throws(() => assertDisposableTenantHttpDatabaseIdentity(candidate, "aiws"));
+  assert.throws(() => assertDisposableTenantHttpDatabaseIdentity(identity({ server_version_num: "170012" }), "aiws", Date.now(), 16), /does not match this matrix job/);
+});
+
+test("isolated database identifiers are generated and safely quoted", () => {
+  const name = createTenantHttpDatabaseName(123, "12345678-1234-1234-1234-123456789abc");
+  assert.equal(name, "aiws_core_e2e_123_12345678123412341234123456789abc");
+  assert.equal(quoteTenantHttpDatabaseIdentifier(name), '"' + name + '"');
+  assert.throws(() => quoteTenantHttpDatabaseIdentifier('aiws"; DROP DATABASE aiws;--'));
+  assert.equal(new URL(tenantHttpDatabaseUrl(validUrlFor(pushEnv), name)).pathname, "/" + name);
 });
