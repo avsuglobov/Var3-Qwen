@@ -132,6 +132,13 @@ describe.skipIf(!enabled)("durable outbound delivery outbox — live PostgreSQL"
         idempotencyKey,
         secret: "receiver-secret"
       });
+      const replayed = await enqueueFor(fixture, {
+        destination: receiver.url + "/webhook",
+        payload: { eventId: idempotencyKey, code: "lead.created", text: "persist before send" },
+        idempotencyKey,
+        secret: "receiver-secret"
+      });
+      expect(replayed.id).toBe(queued.id);
       const stored = await pool.query(
         "SELECT status, workspace_id, tenant_id, payload_ciphertext, destination_ciphertext, secret_ciphertext FROM outbound_delivery_outbox WHERE id=$1",
         [queued.id]
@@ -354,4 +361,93 @@ describe.skipIf(!enabled)("durable outbound delivery outbox — live PostgreSQL"
       await pool.query("DELETE FROM workspaces WHERE id=$1", [fixture.workspaceId]);
     }
   });
+  it("routes Tenant event bus webhooks through a committed outbox row before fetch", async () => {
+    const fixture = await tenantFixture("event-bus");
+    const { writeEventsBlock } = await import("@/lib/server/secrets");
+    const { emitEvent } = await import("@/lib/server/events/bus");
+    let sawCommittedRow = false;
+    const fakeFetch: typeof fetch = async () => {
+      const rows = await pool.query(
+        "SELECT status, payload_ciphertext FROM outbound_delivery_outbox WHERE workspace_id=$1 AND kind='webhook'",
+        [fixture.workspaceId]
+      );
+      expect(rows.rows).toHaveLength(1);
+      expect(["processing", "delivered"]).toContain(rows.rows[0].status);
+      expect(String(rows.rows[0].payload_ciphertext)).not.toContain("event-bus-payload");
+      sawCommittedRow = true;
+      return new Response("ok", { status: 200 });
+    };
+    try {
+      await runWithWorkspace(fixture.workspaceId, async () => {
+        writeEventsBlock({
+          toggles: { "lead.created": { bell: false, webhook: true } },
+          webhooks: { enabled: true, urls: ["https://outbox.example.test/hook"], secret: "event-secret" }
+        });
+        await emitEvent("lead.created", { text: "event-bus-payload", fetchImpl: fakeFetch });
+      }, { userId: null, role: null, tenantId: fixture.tenantId, actorType: "system_worker" });
+      for (let attempt = 0; attempt < 100; attempt += 1) {
+        const row = await pool.query(
+          "SELECT status FROM outbound_delivery_outbox WHERE workspace_id=$1 AND kind='webhook'",
+          [fixture.workspaceId]
+        );
+        if (row.rows[0]?.status === "delivered") break;
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+      const row = await pool.query(
+        "SELECT status, attempts FROM outbound_delivery_outbox WHERE workspace_id=$1 AND kind='webhook'",
+        [fixture.workspaceId]
+      );
+      expect(sawCommittedRow).toBe(true);
+      expect(row.rows).toEqual([{ status: "delivered", attempts: 1 }]);
+    } finally {
+      await pool.query("DELETE FROM outbound_delivery_outbox WHERE workspace_id=$1", [fixture.workspaceId]);
+      await pool.query("DELETE FROM saas_tenant_workspaces WHERE workspace_id=$1", [fixture.workspaceId]);
+      await pool.query("DELETE FROM saas_tenants WHERE id=$1", [fixture.tenantId]);
+      await pool.query("DELETE FROM workspaces WHERE id=$1", [fixture.workspaceId]);
+    }
+  });
+
+  it("routes Tenant export settings through the same committed outbox before HTTP", async () => {
+    const fixture = await tenantFixture("export-api");
+    const { writeOutboundBlock } = await import("@/lib/server/hooks");
+    const { sendOutboundExport } = await import("@/lib/server/outbound");
+    let sawCommittedRow = false;
+    const fakeFetch: typeof fetch = async (_url, init) => {
+      const rows = await pool.query(
+        "SELECT status, payload_ciphertext, secret_ciphertext FROM outbound_delivery_outbox WHERE workspace_id=$1 AND kind='export'",
+        [fixture.workspaceId]
+      );
+      expect(rows.rows).toHaveLength(1);
+      expect(rows.rows[0].status).toBe("processing");
+      expect(String(rows.rows[0].payload_ciphertext)).not.toContain("leads");
+      expect(String(rows.rows[0].secret_ciphertext)).not.toContain("export-secret");
+      expect((init?.headers as Record<string, string>)["Idempotency-Key"]).toBeTruthy();
+      sawCommittedRow = true;
+      return new Response("ok", { status: 200 });
+    };
+    try {
+      await runWithWorkspace(fixture.workspaceId, async () => {
+        writeOutboundBlock({
+          url: "https://outbox.example.test/export",
+          secret: "export-secret",
+          intervalHours: 0,
+          updatedAt: Date.now()
+        });
+        const result = await sendOutboundExport(fakeFetch);
+        expect(result.ok).toBe(true);
+      }, { userId: null, role: null, tenantId: fixture.tenantId, actorType: "system_worker" });
+      expect(sawCommittedRow).toBe(true);
+      const row = await pool.query(
+        "SELECT status, attempts FROM outbound_delivery_outbox WHERE workspace_id=$1 AND kind='export'",
+        [fixture.workspaceId]
+      );
+      expect(row.rows).toEqual([{ status: "delivered", attempts: 1 }]);
+    } finally {
+      await pool.query("DELETE FROM outbound_delivery_outbox WHERE workspace_id=$1", [fixture.workspaceId]);
+      await pool.query("DELETE FROM saas_tenant_workspaces WHERE workspace_id=$1", [fixture.workspaceId]);
+      await pool.query("DELETE FROM saas_tenants WHERE id=$1", [fixture.tenantId]);
+      await pool.query("DELETE FROM workspaces WHERE id=$1", [fixture.workspaceId]);
+    }
+  });
+
 });
