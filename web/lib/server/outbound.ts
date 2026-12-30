@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { Lead } from "@/lib/schemas";
 import { readOutboundBlock, saveOutboundResult } from "@/lib/server/hooks";
 import { getServerStore } from "@/lib/server/store";
@@ -25,30 +26,58 @@ const HOUR_MS = 3_600_000;
 const OUTBOUND_TIMEOUT_MS = 10_000;
 
 /** Тело выгрузки: лиды целиком (те же поля, что в CSV/XLSX этапа 25 и API v1 этапа 28). */
-export function buildExportPayload(leads: readonly Lead[], sentAt = new Date()): { sentAt: string; count: number; leads: Lead[] } {
-  return { sentAt: sentAt.toISOString(), count: leads.length, leads: [...leads] };
+export function buildExportPayload(leads: readonly Lead[], sentAt = new Date()): { exportId: string; sentAt: string; count: number; leads: Lead[] } {
+  return { exportId: randomUUID(), sentAt: sentAt.toISOString(), count: leads.length, leads: [...leads] };
 }
 
 /** POST выгрузки в приёмник; возвращает число отправленных лидов или бросает понятную ошибку.
  *  Волна 6 (Шаг 22): заданный secret — HMAC-подпись тела (X-AIWS-Timestamp/X-AIWS-Signature). */
 export async function postOutboundExport(url: string, secret: string | undefined, payload: unknown, fetchImpl: typeof fetch = fetch): Promise<number> {
-  await assertTenantSideEffectAllowed();
-  const rawBody = JSON.stringify(payload);
-  const res = await fetchImpl(url, {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      ...(secret ? { "x-export-secret": secret } : {}),
-      ...webhookSignatureHeaders(secret, rawBody)
-    },
-    body: rawBody,
-    signal: AbortSignal.timeout(OUTBOUND_TIMEOUT_MS)
-  });
-  if (!res.ok) {
-    throw new Error(`Приёмник ответил ${res.status}`);
+  const exportId =
+    payload && typeof payload === "object" && typeof (payload as { exportId?: unknown }).exportId === "string"
+      ? String((payload as { exportId: string }).exportId)
+      : randomUUID();
+  const deliveryPayload = payload && typeof payload === "object"
+    ? { ...(payload as Record<string, unknown>), exportId }
+    : { exportId, data: payload };
+  const rawBody = JSON.stringify(deliveryPayload);
+  const signature = webhookSignatureHeaders(secret, rawBody);
+  let lastError: unknown;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    // Revalidate immediately before each external attempt; retries never outlive Tenant access.
+    await assertTenantSideEffectAllowed();
+    let res: Response;
+    try {
+      res = await fetchImpl(url, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "Idempotency-Key": exportId,
+          "X-AIWS-Event-Id": exportId,
+          ...(secret ? { "x-export-secret": secret } : {}),
+          ...signature
+        },
+        body: rawBody,
+        signal: AbortSignal.timeout(OUTBOUND_TIMEOUT_MS)
+      });
+    } catch (error) {
+      lastError = error;
+      if (attempt === 0) {
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        continue;
+      }
+      throw error;
+    }
+    if (res.ok) return (deliveryPayload as { count?: number }).count ?? 0;
+    const retryable = res.status === 408 || res.status === 425 || res.status === 429 || res.status >= 500;
+    lastError = new Error(`Приёмник ответил ${res.status}`);
+    if (attempt === 0 && retryable) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      continue;
+    }
+    throw lastError;
   }
-  const count = (payload as { count?: number }).count ?? 0;
-  return count;
+  throw lastError instanceof Error ? lastError : new Error("export delivery failed");
 }
 
 /**
@@ -64,11 +93,17 @@ export async function sendOutboundExport(fetchImpl: typeof fetch = fetch): Promi
     const leads = await getServerStore().api.leads.list();
     const payload = buildExportPayload(leads);
     const count = await postOutboundExport(block.url, block.secret, payload, fetchImpl);
+    await assertTenantSideEffectAllowed();
     saveOutboundResult("success", Date.now(), count);
     return { ok: true, message: `Выгружено лидов: ${count}` };
   } catch (e) {
     const message = e instanceof Error ? e.message : "неизвестная ошибка сети";
-    saveOutboundResult("error", message);
+    try {
+      await assertTenantSideEffectAllowed();
+      saveOutboundResult("error", message);
+    } catch {
+      // Do not write delivery status after Tenant suspension/revocation.
+    }
     return { ok: false, message };
   }
 }
