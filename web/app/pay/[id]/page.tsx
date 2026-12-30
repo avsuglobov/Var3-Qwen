@@ -100,7 +100,7 @@ export default async function PayPage({ params }: { params: Promise<{ id: string
                   <p className="font-mono min-w-0 flex-1 text-[15px] sm:text-lg tracking-wide" data-testid="pay-card">{formatCard(digits)}</p>
                   <CopyCardButton digits={digits} />
                 </div>
-                {ws.holder ? <p className="text-xs uppercase tracking-wide text-muted-foreground" data-testid="pay-holder">{ws.holder}</p> : null}
+                {scoped.holder ? <p className="text-xs uppercase tracking-wide text-muted-foreground" data-testid="pay-holder">{scoped.holder}</p> : null}
               </div>
               {/* Шаги перевода: нумерованный список вместо сплошного абзаца */}
               <ol className="list-inside list-decimal space-y-1 text-[13px] text-muted-foreground">
