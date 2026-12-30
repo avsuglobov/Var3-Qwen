@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { BookingView } from "@/components/booking/booking-view";
-import { resolveMappedTenantWorkspace, workspaceBySlug } from "@/lib/server/workspaces";
+import { resolveMappedTenantIdentity, workspaceBySlug } from "@/lib/server/workspaces";
 
 /**
  * Публичная страница онлайн-записи /book/<workspaceSlug> (Волна 2, Шаг 7): клиент выбирает
@@ -20,8 +20,8 @@ type Props = { params: Promise<{ slug: string }> };
 export default async function BookPage({ params }: Props) {
   const { slug } = await params;
   const workspace = await workspaceBySlug(slug);
-  const mappedWorkspaceId = workspace ? await resolveMappedTenantWorkspace(workspace.id) : null;
-  if (!workspace || slug === "default" || !mappedWorkspaceId) {
+  const mappedIdentity = workspace ? await resolveMappedTenantIdentity(workspace.id) : null;
+  if (!workspace || slug === "default" || !mappedIdentity) {
     return (
       <main className="flex min-h-dvh items-center justify-center bg-background p-6">
         <div className="max-w-sm rounded-card border border-border bg-card p-4 text-sm text-muted-foreground" role="status">
