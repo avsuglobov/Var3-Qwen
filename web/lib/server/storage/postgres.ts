@@ -2,7 +2,7 @@ import { Pool, type PoolClient } from "pg";
 import { extractBlobs, hydrateBlobs } from "./attachments";
 import { queryTokens, type SearchBackend, type SearchDoc, type SearchHit } from "@/lib/server/search";
 import { STORAGE_KEY } from "@/lib/api/local-adapter";
-import { currentWorkspaceId, DEFAULT_WORKSPACE_ID } from "@/lib/server/workspaces/context";
+import { currentWorkspaceId, DEFAULT_WORKSPACE_ID, workspaceContext } from "@/lib/server/workspaces/context";
 import { migratePostgres, ensureWorkspaceRow } from "./pg-migrations";
 import { assertPgSafeHarness } from "./pg-safe-harness";
 import type { StorageDriver } from "./types";
@@ -352,7 +352,7 @@ function createPostgresDriver(url: string): StorageDriver & PostgresDriverExtra 
 
   /* ---------------------------------------------------------- поисковый бэкенд */
 
-  const wsOf = (): string => currentWorkspaceId() ?? DEFAULT_WORKSPACE_ID;
+  const wsOf = (): string => currentWorkspaceId() ?? DEFAULT_WORKSPACE_ID;\n  /** A Tenant-bound request may never select a different Workspace through driver arguments or retained handles. */\n  const assertWorkspaceScope = (targetWorkspaceId: string): void => {\n    const context = workspaceContext();\n    if (context?.tenantId && context.workspaceId !== targetWorkspaceId) {\n      throw new Error("PostgreSQL Tenant workspace boundary violation");\n    }\n  };
   /** Workspace suffix is part of the Store namespace and remains authoritative even if
    *  this driver executes in a different async bundle/context. Keep the suffix in the key
    *  for compatibility, but persist the row under the matching workspace_id column. */
