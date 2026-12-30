@@ -343,6 +343,27 @@ async function main() {
   await page.getByRole("button", { name: "Доска", exact: true }).click();
   await checkHorizontalRegion('[data-testid="tasks-board"]', "Tasks board");
 
+  // Docs filter chips used to widen the 360px viewport by 14px; keep the group wrapping.
+  await page.setViewportSize({ width: 360, height: 800 });
+  await go("crm?tab=docs");
+  const docsMobileLayout = await page.evaluate(() => {
+    const filter = document.querySelector('[aria-label="Фильтр очереди"]');
+    const style = filter ? getComputedStyle(filter) : null;
+    return {
+      documentWidth: document.documentElement.scrollWidth,
+      viewportWidth: document.documentElement.clientWidth,
+      filterPresent: !!filter,
+      filterWrap: style?.flexWrap ?? null,
+      filterWidth: filter?.scrollWidth ?? 0,
+      filterClientWidth: filter?.clientWidth ?? 0
+    };
+  });
+  check("Docs: фильтры очереди переносятся и не создают горизонтальный overflow на 360px",
+    docsMobileLayout.filterPresent && docsMobileLayout.filterWrap === "wrap" &&
+    docsMobileLayout.documentWidth <= docsMobileLayout.viewportWidth &&
+    docsMobileLayout.filterWidth <= docsMobileLayout.filterClientWidth,
+    JSON.stringify(docsMobileLayout));
+
   // ---------- message author distinction in the conversation stream
   // Раздел «Диалоги» — десктопный лэйаут: на мобильном 390px тред скрыт за списком
   // (pane=list — детали открываются тапом по строке), а панель контекста видна только с xl.
