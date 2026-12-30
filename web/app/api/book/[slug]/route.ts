@@ -48,8 +48,8 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
   }
   const workspace = await workspaceBySlug(slug);
   if (!workspace || slug === "default") return slugNotFound();
-  const mappedWorkspaceId = await resolveMappedTenantWorkspace(workspace.id);
-  if (!mappedWorkspaceId) return slugNotFound();
+  const identity = await resolveMappedTenantIdentity(workspace.id);
+  if (!identity) return slugNotFound();
   const run = async (): Promise<Response> => {
     try {
       const body = (await readJsonBody(req)) as { date?: unknown; time?: unknown; name?: unknown; contact?: unknown };
@@ -65,5 +65,5 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
       return errorResponse(e);
     }
   };
-  return runWithWorkspace(mappedWorkspaceId, run);
+  return runWithWorkspace(identity.workspaceId, run, { userId: null, role: null, tenantId: identity.tenantId, actorType: "public_route_anonymous" });
 }
