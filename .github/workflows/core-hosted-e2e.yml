@@ -318,7 +318,7 @@ jobs:
           retention-days: 30
 
   outbound-outbox-postgres:
-    name: Durable outbound outbox acceptance PostgreSQL \${{ matrix.pg }}
+    name: Durable outbound outbox acceptance PostgreSQL ${{ matrix.pg }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -327,10 +327,10 @@ jobs:
         pg: [16, 17]
     services:
       postgres:
-        image: postgres:\${{ matrix.pg }}-alpine
+        image: postgres:${{ matrix.pg }}-alpine
         env:
           POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: pg-harness-\${{ github.run_id }}-\${{ github.run_attempt }}-outbox-pg\${{ matrix.pg }}
+          POSTGRES_PASSWORD: pg-harness-${{ github.run_id }}-${{ github.run_attempt }}-outbox-pg${{ matrix.pg }}
           POSTGRES_DB: postgres
         ports:
           - 5432:5432
@@ -340,15 +340,15 @@ jobs:
           --health-timeout 5s
           --health-retries 20
     env:
-      PG_HARNESS_ADMIN_URL: postgresql://postgres:pg-harness-\${{ github.run_id }}-\${{ github.run_attempt }}-outbox-pg\${{ matrix.pg }}@127.0.0.1:5432/postgres
+      PG_HARNESS_ADMIN_URL: postgresql://postgres:pg-harness-${{ github.run_id }}-${{ github.run_attempt }}-outbox-pg${{ matrix.pg }}@127.0.0.1:5432/postgres
       PG_HARNESS_SUITE: tenant-lifecycle
-      PG_HARNESS_EXPECTED_PG: \${{ matrix.pg }}
-      PG_HARNESS_EXPECTED_ADMIN_PASSWORD: pg-harness-\${{ github.run_id }}-\${{ github.run_attempt }}-outbox-pg\${{ matrix.pg }}
+      PG_HARNESS_EXPECTED_PG: ${{ matrix.pg }}
+      PG_HARNESS_EXPECTED_ADMIN_PASSWORD: pg-harness-${{ github.run_id }}-${{ github.run_attempt }}-outbox-pg${{ matrix.pg }}
       AIWS_PG_LIVE_REQUIRED: "1"
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: \${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: actions/setup-node@v5
         with:
           node-version: 22
@@ -384,7 +384,7 @@ jobs:
           OUTBOX_RESULT: ${{ needs.outbound-outbox-postgres.result }}
           HTTP_REQUIRED: ${{ (github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/core/'))) || (github.event_name == 'pull_request' && (github.base_ref == 'main' || startsWith(github.base_ref, 'core/')) && startsWith(github.head_ref, 'core/') && github.event.pull_request.head.repo.full_name == github.repository) }}
         run: |
-          printf 'AST=%s\\nTenant PostgreSQL matrix=%s\\nQuality=%s\\nHTTP Tenant acceptance=%s\\n' "$AST_RESULT" "$TENANT_PG_RESULT" "$QUALITY_RESULT" "$HTTP_TENANT_RESULT"
+          printf 'AST=%s\\nTenant PostgreSQL matrix=%s\\nQuality=%s\\nHTTP Tenant acceptance=%s\\nDurable Outbox PG16/17=%s\\n' "$AST_RESULT" "$TENANT_PG_RESULT" "$QUALITY_RESULT" "$HTTP_TENANT_RESULT" "$OUTBOX_RESULT"
           test "$AST_RESULT" = success
           test "$TENANT_PG_RESULT" = success
           test "$TXCORE_RESULT" = success
