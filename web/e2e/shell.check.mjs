@@ -34,6 +34,11 @@ async function main() {
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, args: process.env.CHROMIUM_ARGS ? process.env.CHROMIUM_ARGS.split(" ") : ["--no-sandbox"] });
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const page = await ctx.newPage();
+  // Как и в специальных keyboard contexts выше, изолируем каркас от autoOpen мастера
+  // первого запуска: этот сценарий проверяет skip-link, а не модальный onboarding.
+  await page.addInitScript(() => {
+    try { localStorage.setItem("aiws-onboarding-wizard-done", "1"); } catch { /* изоляция теста */ }
+  });
 
   const problems = [], hosts = new Set();
   page.on("console", (m) => { if (["error", "warning"].includes(m.type())) problems.push(m.type() + ": " + m.text().slice(0, 160)); });
@@ -253,7 +258,16 @@ async function main() {
   // ---------- шрифты: реально загружены кириллические подмножества, внешних запросов нет
   // Правка приёмки (п.1): одна family на семейство, два лица с unicode-range — кириллица
   // берётся из кириллического файла, а не из metric-fallback (раньше он перехватывал её).
-  await page.evaluate(() => document.fonts.ready);
+  // Явно запрашиваем кириллические глифы каждого семейства: document.fonts.ready
+  // загружает только реально использованные лица, а AppMono на этой странице может не встретить кириллицу.
+  await page.evaluate(async () => {
+    await Promise.all([
+      document.fonts.load("28px AppSerif", "Заголовок"),
+      document.fonts.load("14px AppSans", "Требует человека"),
+      document.fonts.load("12px AppMono", "Привет")
+    ]);
+    await document.fonts.ready;
+  });
   const faces = await page.evaluate(() => [...document.fonts].filter((f) => f.status === "loaded").map((f) => f.family + " " + f.unicodeRange));   // браузер нормализует unicode-range: U+0-FF, U+400-45F
   const hasFace = (fam, re) => faces.some((r) => r.startsWith(fam + " ") && re.test(r));
   check("шрифты: у всех трёх семейств загружено кириллическое лицо (U+400-45F)", hasFace("AppSerif", /U\+400-45F/) && hasFace("AppSans", /U\+400-45F/) && hasFace("AppMono", /U\+400-45F/), faces.join(" | ").slice(0, 160));
