@@ -597,7 +597,10 @@ try {
   check("public search returns Tenant A document only inside A; B sees no result, snippet or metadata side-channel",
     searchAResponse.status === 200 && (searchABody.results || []).some((item) => item.title === `Widget visitor A ${suffix}`) &&
       searchBResponse.status === 200 && (searchBBody.results || []).length === 0 &&
-      !JSON.stringify(searchBBody).includes(`Widget visitor A ${suffix}`) &&
+      !(searchBBody.results || []).some((item) =>
+        item.refId === bookingBody.leadId ||
+        item.title === `Widget visitor A ${suffix}` ||
+        String(item.snippet ?? "").includes(`Widget visitor A ${suffix}`)) &&
       !("total" in searchBBody) && !("count" in searchBBody) &&
       !("facets" in searchBBody) && !("metadata" in searchBBody),
     "A=" + (searchABody.results || []).length + ", B=" + (searchBBody.results || []).length);

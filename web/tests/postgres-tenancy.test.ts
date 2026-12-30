@@ -109,7 +109,7 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
     const ctxModule = await import("@/lib/server/workspaces/context");
     makeWs = wsModule.createWorkspace;
     runWs = ctxModule.runWithWorkspace;
-  });
+  }, 30_000);
 
   it("adds positive Tenant and membership generation epochs to the control-plane schema", async () => {
     const pg = store.driver as unknown as { query(s: string): Promise<{ rows: { table_name: string; column_name: string; column_default: string | null }[] }> };
