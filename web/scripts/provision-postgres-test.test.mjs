@@ -31,6 +31,8 @@ test("CORE provisioning entrypoint and safety module resolve from the web workin
   assert.equal(count("run: node scripts/provision-postgres-test.mjs"), 2);
   assert.equal(count("run: npm run test:postgres-provisioning"), 2);
   assert.ok(count("working-directory: web") >= 4);
+  assert.ok(workflow.includes("Grant app_login CONNECT on the isolated TXCORE database"));
+  assert.ok(workflow.includes("GRANT CONNECT ON DATABASE"));
 });
 
 test("Tenant and TXCORE jobs supply job-scoped PostgreSQL credentials and matrix major", () => {
