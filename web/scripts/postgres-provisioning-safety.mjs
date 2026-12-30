@@ -29,6 +29,7 @@ export function validateProvisioningTarget(adminDsn, env = process.env) {
       url.port !== "5432" ||
       decodeURIComponent(url.username) !== "postgres" ||
       !url.password ||
+      decodeURIComponent(url.password) !== String(env.PG_HARNESS_EXPECTED_ADMIN_PASSWORD ?? "") ||
       url.pathname !== "/postgres" ||
       url.search !== "" ||
       url.hash !== "") {
