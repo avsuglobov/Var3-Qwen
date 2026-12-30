@@ -162,7 +162,7 @@ describe("emitEvent (этап 23)", () => {
       return new Response("{}", { status: 200 });
     }) as unknown as typeof fetch;
     await emitEvent("email.received", { text: "письмо пришло", fetchImpl });
-    expect(calls).toHaveLength(2);
+    await vi.waitFor(() => expect(calls).toHaveLength(2));
     const parsed = JSON.parse(calls[0].body) as { code: string; title: string; text: string; at: number };
     expect(parsed.code).toBe("email.received");
     expect(parsed.title).toBe("Входящее письмо");
@@ -179,6 +179,7 @@ describe("emitEvent (этап 23)", () => {
       return new Response("{}", { status: 200 });
     }) as unknown as typeof fetch;
     await emitEvent("email.received", { text: "Д".repeat(5000), fetchImpl });
+    await vi.waitFor(() => expect(calls).toHaveLength(1));
     const parsed = JSON.parse(calls[0].body) as { text: string };
     expect(parsed.text).toHaveLength(2000);
   });
