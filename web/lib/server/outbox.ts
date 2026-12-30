@@ -18,6 +18,7 @@ type PgOutboxDriver = {
   name: string;
   whenReady(): Promise<void>;
   query(sql: string, values?: unknown[]): Promise<{ rows: Record<string, unknown>[]; rowCount: number | null }>;
+  transaction<T>(work: (client: { query(sql: string, values?: unknown[]): Promise<{ rows: Record<string, unknown>[]; rowCount?: number | null }> }) => Promise<T>): Promise<T>;
 };
 
 interface ClaimedDelivery {
@@ -85,12 +86,17 @@ class OutboxDeliveryError extends Error {
  * destination URL and shared secret are AES-256-GCM encrypted with the installation master key.
  * The DB row is bound to the current Workspace and, when present, its exact Tenant mapping.
  */
-export async function enqueueOutboxDelivery(input: EnqueueOutboxDeliveryInput): Promise<{ id: string; status: OutboxStatus }> {
-  if (!input.idempotencyKey || input.idempotencyKey.length > 200) throw new Error("Invalid outbound idempotency key");
-  const url = new URL(input.destination);
-  if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) {
-    throw new Error("Outbound destination must be an HTTP(S) URL without embedded credentials");
-  }
+export async function enqueueOutboxDeliveries(inputs: readonly EnqueueOutboxDeliveryInput[]): Promise<Array<{ id: string; status: OutboxStatus }>> {
+  if (inputs.length === 0) return [];
+  if (inputs.length > 10) throw new Error("A single outbox transaction may contain at most 10 destinations");
+  const normalized = inputs.map((input) => {
+    if (!input.idempotencyKey || input.idempotencyKey.length > 200) throw new Error("Invalid outbound idempotency key");
+    const url = new URL(input.destination);
+    if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) {
+      throw new Error("Outbound destination must be an HTTP(S) URL without embedded credentials");
+    }
+    return { ...input, destination: url.toString(), hash: destinationHash(url.toString()) };
+  });
   const context = workspaceContext();
   const workspaceId = context?.workspaceId ?? DEFAULT_WORKSPACE_ID;
   const tenantId = context?.tenantId ?? null;
@@ -101,44 +107,55 @@ export async function enqueueOutboxDelivery(input: EnqueueOutboxDeliveryInput): 
 
   const driver = pgDriver();
   await driver.whenReady();
-  const id = randomUUID();
-  const hash = destinationHash(url.toString());
-  const inserted = await driver.query(
-    `INSERT INTO outbound_delivery_outbox
-       (id, tenant_id, workspace_id, kind, idempotency_key, destination_hash,
-        destination_ciphertext, secret_ciphertext, payload_ciphertext, max_attempts)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
-     ON CONFLICT DO NOTHING
-     RETURNING id, status`,
-    [
-      id,
-      tenantId,
-      workspaceId,
-      input.kind,
-      input.idempotencyKey,
-      hash,
-      encryptValue(url.toString()),
-      input.secret ? encryptValue(input.secret) : null,
-      encryptValue(JSON.stringify(input.payload)),
-      DEFAULT_MAX_ATTEMPTS
-    ]
-  );
-  if (inserted.rows[0]) {
-    return { id: String(inserted.rows[0].id), status: String(inserted.rows[0].status) as OutboxStatus };
-  }
+  return driver.transaction(async (client) => {
+    const results: Array<{ id: string; status: OutboxStatus }> = [];
+    for (const input of normalized) {
+      const id = randomUUID();
+      const inserted = await client.query(
+        `INSERT INTO outbound_delivery_outbox
+           (id, tenant_id, workspace_id, kind, idempotency_key, destination_hash,
+            destination_ciphertext, secret_ciphertext, payload_ciphertext, max_attempts)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+         ON CONFLICT DO NOTHING
+         RETURNING id, status`,
+        [
+          id,
+          tenantId,
+          workspaceId,
+          input.kind,
+          input.idempotencyKey,
+          input.hash,
+          encryptValue(input.destination),
+          input.secret ? encryptValue(input.secret) : null,
+          encryptValue(JSON.stringify(input.payload)),
+          DEFAULT_MAX_ATTEMPTS
+        ]
+      );
+      if (inserted.rows[0]) {
+        results.push({ id: String(inserted.rows[0].id), status: String(inserted.rows[0].status) as OutboxStatus });
+        continue;
+      }
+      // Idempotent replay of the same event, or an already-pending export for this Workspace.
+      const existing = await client.query(
+        `SELECT id, status FROM outbound_delivery_outbox
+          WHERE workspace_id=$1 AND (
+            (kind=$2 AND idempotency_key=$3 AND destination_hash=$4)
+            OR ($2='export' AND kind='export' AND status IN ('pending','processing'))
+          )
+          ORDER BY created_at LIMIT 1`,
+        [workspaceId, input.kind, input.idempotencyKey, input.hash]
+      );
+      if (!existing.rows[0]) throw new Error("Outbox insert conflicted but no matching durable delivery exists");
+      results.push({ id: String(existing.rows[0].id), status: String(existing.rows[0].status) as OutboxStatus });
+    }
+    return results;
+  });
+}
 
-  // Idempotent replay of the same event, or an already-pending export for this Workspace.
-  const existing = await driver.query(
-    `SELECT id, status FROM outbound_delivery_outbox
-      WHERE workspace_id=$1 AND (
-        (kind=$2 AND idempotency_key=$3 AND destination_hash=$4)
-        OR ($2='export' AND kind='export' AND status IN ('pending','processing'))
-      )
-      ORDER BY created_at LIMIT 1`,
-    [workspaceId, input.kind, input.idempotencyKey, hash]
-  );
-  if (!existing.rows[0]) throw new Error("Outbox insert conflicted but no matching durable delivery exists");
-  return { id: String(existing.rows[0].id), status: String(existing.rows[0].status) as OutboxStatus };
+export async function enqueueOutboxDelivery(input: EnqueueOutboxDeliveryInput): Promise<{ id: string; status: OutboxStatus }> {
+  const [result] = await enqueueOutboxDeliveries([input]);
+  if (!result) throw new Error("Outbox enqueue returned no delivery");
+  return result;
 }
 
 async function claimBatch(driver: PgOutboxDriver, limit: number, leaseOwner: string): Promise<ClaimedDelivery[]> {
