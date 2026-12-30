@@ -1,7 +1,7 @@
 # CORE Real-HTTP Tenant Acceptance — implementation handoff
 
 **Task:** CORE-REAL-HTTP-TENANT-ACCEPTANCE-20261229  
-**Status:** IMPLEMENTED / HOSTED VALIDATION PENDING  
+**Status:** IMPLEMENTED / GATE CHECKOUT FIX COMMITTED / HOSTED VALIDATION PENDING  
 **Role:** CORE  
 **Repository:** avsuglobov/Var3-Qwen
 
@@ -9,7 +9,8 @@
 - Coordination HEAD: `a47ed5fc87bec9c56e891297ecbddd3326ecfc62`
 - main HEAD: `c15ca8b6ab5675f7aba7fd9c8c42bfd10a545c48`
 - Task branch: `core/CORE-REAL-HTTP-TENANT-ACCEPTANCE-20261229`
-- Task branch HEAD: `54db7af7c2b22a37d134eb80711b8b1a2fb3e81b`
+- Initial implementation HEAD: `54db7af7c2b22a37d134eb80711b8b1a2fb3e81b`
+- Gate checkout fix HEAD: `9397158ac91dde97f522118d9feddaff7e4599eb`
 - Base comparison: 8 commits ahead / 0 behind; merge base is exact main HEAD.
 - PR: [#171 — CORE: enable Real-HTTP Tenant acceptance on active refs](https://github.com/avsuglobov/Var3-Qwen/pull/171), OPEN / DRAFT / UNMERGED.
 
@@ -28,14 +29,19 @@
 - `web/e2e/lib/tenant-http-db-safety.test.mjs`
 - `web/e2e/tenant-http.check.mjs`
 
+## Follow-up CI diagnosis and fix
+- Initial PR hosted run [52552225124](https://github.com/avsuglobov/Var3-Qwen/actions/runs/52552225124): AST, Tenant PG16/17, TXCORE PG16/17, full quality and Real-HTTP PG16/17 all succeeded; only `required-gate` failed.
+- Gate log confirmed all required results were `success` and `HTTP_REQUIRED=true`, but the Node assertion could not import `web/e2e/lib/tenant-http-db-safety.mjs` because the gate job had no checkout step.
+- Fixed by adding `actions/checkout@v5` to `required-gate`, pinned to PR head SHA (or `github.sha` on push). No gate policy or acceptance assertions were weakened.
+- Fix commit: `9397158ac91dde97f522118d9feddaff7e4599eb` on the existing task branch.
+
 ## Validation status on exact task HEAD
 - Safety-helper unit suite: NOT RUN locally (container could not resolve github.com for clone); hosted `npm run e2e:tenant-http` is queued and includes the unit suite.
 - Real HTTP PG16: NOT RUN / hosted run pending.
 - Real HTTP PG17: NOT RUN / hosted run pending.
-- Push CORE hosted workflow: [52552210328](https://github.com/avsuglobov/Var3-Qwen/actions/runs/52552210328) — PENDING.
-- PR CORE hosted workflow: [52552225124](https://github.com/avsuglobov/Var3-Qwen/actions/runs/52552225124) — PENDING.
-- Push CI: [52552210309](https://github.com/avsuglobov/Var3-Qwen/actions/runs/52552210309) — QUEUED.
-- PR CI: [52552225009](https://github.com/avsuglobov/Var3-Qwen/actions/runs/52552225009) — QUEUED.
+- Initial PR CORE hosted workflow: [52552225124](https://github.com/avsuglobov/Var3-Qwen/actions/runs/52552225124) — matrix jobs succeeded; required gate failed due to missing checkout (fixed in follow-up commit).
+- Follow-up push CORE hosted workflow on fix commit: [52660842342](https://github.com/avsuglobov/Var3-Qwen/actions/runs/52660842342) — QUEUED at handoff update.
+- New exact-head PG16/PG17 PASS and gate PASS are NOT YET established; inspect run `52660842342` and evidence artifacts.
 - No PG16/PG17 PASS is claimed until the jobs execute and artifact JSON is inspected for all checks and `passed === checks.length`.
 
 ## Safety and scope
@@ -46,4 +52,4 @@
 - No SaaS customer-data admission or production-readiness conclusion is implied.
 
 ## Next step
-Wait for the exact-head push/PR CORE hosted workflows to execute. Inspect both HTTP matrix jobs and uploaded evidence JSON; if failures occur, fix only within this task scope, rerun on a new exact SHA, then update this handoff and PR description.
+Inspect run `52660842342` on exact HEAD `9397158ac91dde97f522118d9feddaff7e4599eb`. Confirm the gate passes after checkout, both HTTP matrix jobs execute with all evidence checks passing, and artifacts contain `passed === checks.length`. If any further failure occurs, fix only within this task scope, rerun on a new exact SHA, then update this handoff and PR description.
