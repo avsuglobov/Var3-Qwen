@@ -1,10 +1,11 @@
 import { runWithWorkspace } from "@/lib/server/workspaces/context";
-import { resolveMappedTenantWorkspace } from "@/lib/server/workspaces";
+import { resolveMappedTenantIdentity } from "@/lib/server/workspaces";
 import { errorResponse } from "@/lib/server/store";
 import { readPaymentsBlock, yookassaFetchPayment, yookassaSucceeded } from "@/lib/server/billing/yookassa";
 import { invoiceByPayToken, PAY_TOKEN_RE, historyEntry } from "@/lib/server/billing";
 import { emitEvent } from "@/lib/server/events/bus";
 import { logAudit } from "@/lib/server/audit-log";
+import { assertTenantSideEffectAllowed } from "@/lib/server/tenant-side-effect-fence";
 
 type Ctx = { params: Promise<{ workspaceId: string }> };
 
@@ -37,9 +38,9 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
   if (!/^(default|[A-Za-z0-9-]{1,64})$/.test(workspaceId)) {
     return Response.json({ code: "not_found", message: "Некорректный workspace в адресе вебхука" }, { status: 404 });
   }
-  const mappedWorkspaceId = await resolveMappedTenantWorkspace(workspaceId);
-  if (!mappedWorkspaceId) return Response.json({ code: "not_found", message: "Workspace не привязан к активной Tenant" }, { status: 404 });
-  return runWithWorkspace(mappedWorkspaceId, () => handlePaymentsWebhook(req));
+  const identity = await resolveMappedTenantIdentity(workspaceId);
+  if (!identity) return Response.json({ code: "not_found", message: "Workspace не привязан к активной Tenant" }, { status: 404 });
+  return runWithWorkspace(identity.workspaceId, () => handlePaymentsWebhook(req), { userId: null, role: null, tenantId: identity.tenantId, actorType: "public_route_anonymous" });
 }
 
 async function handlePaymentsWebhook(req: Request): Promise<Response> {
@@ -74,6 +75,7 @@ async function handlePaymentsWebhook(req: Request): Promise<Response> {
     // Проверка состояния платежа ИЗ API ЮKassa (тело вебхука не подписано — не доверяем).
     let payment;
     try {
+      await assertTenantSideEffectAllowed();
       payment = await yookassaFetchPayment(block, paymentId, undefined);
     } catch (e) {
       const message = e instanceof Error ? e.message.slice(0, 300) : "неизвестная ошибка";
@@ -96,6 +98,7 @@ async function handlePaymentsWebhook(req: Request): Promise<Response> {
     // Применение: счёт → paid, история, аудит, колокольчик (invoice.paid).
     const now = new Date().toISOString().slice(0, 16).replace("T", " ");
     const { getServerStore } = await import("@/lib/server/store");
+    await assertTenantSideEffectAllowed();
     await getServerStore().api.invoices.update(invoice.id, {
       status: "paid",
       paidAt: now,
