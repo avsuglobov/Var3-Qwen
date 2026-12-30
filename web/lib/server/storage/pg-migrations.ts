@@ -20,7 +20,7 @@ import type { Pool, PoolClient } from "pg";
  */
 
 /** Версия схемы (для будущих пошаговых миграций). */
-export const PG_SCHEMA_VERSION = 8;
+export const PG_SCHEMA_VERSION = 9;
 
 /**
  * Гарантирует строку workspace в реестре (дефект smoke-теста №1): все «тяжёлые» таблицы
@@ -1315,6 +1315,70 @@ export async function migratePostgres(pool: Pool): Promise<void> {
       next_attempt_at TIMESTAMPTZ,
       created_at TIMESTAMPTZ NOT NULL DEFAULT now()
     );
+
+    -- Transactional outbound delivery outbox. Payload, destination and credentials are
+    -- AES-GCM ciphertext at rest; rows are workspace-scoped and Tenant mapping-bound.
+    CREATE TABLE IF NOT EXISTS outbound_delivery_outbox (
+      id UUID PRIMARY KEY,
+      tenant_id UUID REFERENCES saas_tenants(id) ON DELETE RESTRICT,
+      workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE RESTRICT,
+      kind TEXT NOT NULL CHECK (kind IN ('webhook','export')),
+      idempotency_key TEXT NOT NULL CHECK (length(idempotency_key) BETWEEN 1 AND 200),
+      destination_hash TEXT NOT NULL CHECK (destination_hash ~ '^[a-f0-9]{64}
+      key    TEXT PRIMARY KEY,
+      value  TEXT NOT NULL
+    );
+    `);
+
+    // Выполняется на том же соединении и в той же транзакции, что и DDL.
+    await ensureWorkspaceRow(client, "default");
+    await client.query(
+      "INSERT INTO pg_schema_meta (key, value) VALUES ('version', $1) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+      [String(PG_SCHEMA_VERSION)]
+    );
+    await client.query("COMMIT");
+    transactionStarted = false;
+  } catch (error) {
+    if (transactionStarted) {
+      try {
+        await client.query("ROLLBACK");
+      } catch {
+        // Сохраняем исходную ошибку миграции; соединение всё равно будет освобождено.
+      }
+    }
+    throw error;
+  } finally {
+    client.release();
+  }
+}),
+      destination_ciphertext TEXT NOT NULL,
+      secret_ciphertext TEXT,
+      payload_ciphertext TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending'
+        CHECK (status IN ('pending','processing','delivered','dead','cancelled')),
+      attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+      max_attempts INTEGER NOT NULL DEFAULT 12 CHECK (max_attempts BETWEEN 1 AND 50),
+      available_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      lease_owner TEXT,
+      lease_until TIMESTAMPTZ,
+      last_error TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      delivered_at TIMESTAMPTZ,
+      UNIQUE (workspace_id, kind, idempotency_key, destination_hash),
+      FOREIGN KEY (tenant_id, workspace_id)
+        REFERENCES saas_tenant_workspaces (tenant_id, workspace_id) ON DELETE RESTRICT,
+      CHECK ((tenant_id IS NULL) OR workspace_id <> 'default'),
+      CHECK ((status = 'processing') = (lease_owner IS NOT NULL AND lease_until IS NOT NULL))
+    );
+    CREATE INDEX IF NOT EXISTS outbound_delivery_claim_idx
+      ON outbound_delivery_outbox (available_at, created_at)
+      WHERE status IN ('pending','processing');
+    CREATE INDEX IF NOT EXISTS outbound_delivery_tenant_idx
+      ON outbound_delivery_outbox (tenant_id, workspace_id, status, created_at);
+    CREATE UNIQUE INDEX IF NOT EXISTS outbound_delivery_single_pending_export_idx
+      ON outbound_delivery_outbox (workspace_id)
+      WHERE kind = 'export' AND status IN ('pending','processing');
 
     CREATE TABLE IF NOT EXISTS pg_schema_meta (
       key    TEXT PRIMARY KEY,
