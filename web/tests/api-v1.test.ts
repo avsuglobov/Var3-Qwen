@@ -23,7 +23,7 @@ import { getServerStore } from "@/lib/server/store";
 import { enterWorkspaceContext } from "@/lib/server/workspaces/context";
 
 const V1_TEST_WORKSPACE = "ws-v1-test";
-const V1_TEST_TENANT = "00000000-0000-4000-8000-000000000001";
+const V1_TEST_TENANT = "";
 
 // This suite tests API-key and route behavior against an explicit deterministic Tenant fixture.
 // Durable PostgreSQL resolution is covered separately by tenant-context and migration tests.
@@ -32,7 +32,7 @@ vi.mock("@/lib/server/tenant-context-store", () => ({
     if (workspaceId !== "ws-v1-test" || userId === "u-outsider") return null;
     return {
       userId,
-      tenantId: "00000000-0000-4000-8000-000000000001",
+      tenantId: V1_TEST_TENANT,
       workspaceId,
       tenantRole: userId === "u-admin" ? "tenant_admin" : "member",
       workspaceRole: userId === "u-viewer" ? "viewer" : "admin"
@@ -86,6 +86,7 @@ afterEach(() => {
   fs.rmSync(dir, { recursive: true, force: true });
   delete process.env.AIWS_DATA_DIR;
   delete (globalThis as unknown as { __aiwsV1Rate?: Map<string, number[]> }).__aiwsV1Rate;
+  enterWorkspaceContext("default", { userId: null, role: null });
 });
 
 /** Создание ключа через маршрут от имени админа; возвращает секрет и запись в ответе. */
