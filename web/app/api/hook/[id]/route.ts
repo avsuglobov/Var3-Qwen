@@ -2,7 +2,8 @@ import { emitEvent } from "@/lib/server/events/bus";
 import { hookById, hookPayloadFields, hookSecretMatches, MAX_HOOK_BODY_BYTES, touchHook } from "@/lib/server/hooks";
 import { resolveRouting } from "@/lib/server/routing";
 import { getServerStore } from "@/lib/server/store";
-import { publicRouteWorkspace } from "@/lib/server/workspaces";
+import { publicRouteTenantIdentity } from "@/lib/server/workspaces";
+import { assertTenantSideEffectAllowed } from "@/lib/server/tenant-side-effect-fence";
 import { runWithWorkspace } from "@/lib/server/workspaces/context";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -23,13 +24,16 @@ type Ctx = { params: Promise<{ id: string }> };
  */
 export async function POST(req: Request, ctx: Ctx): Promise<Response> {
   const { id } = await ctx.params;
-  const workspaceId = await publicRouteWorkspace("hook", id);
-  if (!workspaceId) return Response.json({ code: "not_found", message: "Вебхук не найден" }, { status: 404 });
-  return runWithWorkspace(workspaceId, () => handleHook(req, id));
+  const identity = await publicRouteTenantIdentity("hook", id);
+  if (!identity) return Response.json({ code: "not_found", message: "Вебхук не найден" }, { status: 404 });
+  return runWithWorkspace(identity.workspaceId, () => handleHook(req, id), {
+    userId: null, role: null, tenantId: identity.tenantId, actorType: "public_route_anonymous"
+  });
 }
 
 async function handleHook(req: Request, id: string): Promise<Response> {
   try {
+    await assertTenantSideEffectAllowed();
     const hook = hookById(id);
     if (!hook) {
       return Response.json({ code: "not_found", message: "Вебхук не найден" }, { status: 404 });
@@ -80,6 +84,7 @@ async function handleHook(req: Request, id: string): Promise<Response> {
     } catch {
       routedAgentId = undefined; // маршрут недоступен — payload без назначение, createLead возьмёт дефолт
     }
+    await assertTenantSideEffectAllowed();
     await emitEvent("hook.received", {
       text: `Вебхук «${hook.name}» получен${typeof fields.from === "string" ? ` от ${String(fields.from).slice(0, 120)}` : ""}`,
       // routedAgentId после ...fields — тело вебхука не может подменить назначение маршрутизатора.
