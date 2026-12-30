@@ -575,6 +575,40 @@ try {
     Array.isArray(widgetLeadAItems) && widgetLeadAItems.some((lead) => lead.name === `Widget visitor A ${suffix}`) &&
       Array.isArray(widgetLeadBItems) && !widgetLeadBItems.some((lead) => lead.name === `Widget visitor A ${suffix}`));
 
+  let searchAResponse = await json("GET", `/api/search?q=${encodeURIComponent(`Widget visitor A ${suffix}`)}&type=lead&limit=10`, undefined, { cookie: cookieA });
+  let searchABody = await searchAResponse.json().catch(() => ({ results: [] }));
+  for (let attempt = 0; attempt < 30 && !(searchABody.results || []).some((item) => item.title === `Widget visitor A ${suffix}`); attempt += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    searchAResponse = await json("GET", `/api/search?q=${encodeURIComponent(`Widget visitor A ${suffix}`)}&type=lead&limit=10`, undefined, { cookie: cookieA });
+    searchABody = await searchAResponse.json().catch(() => ({ results: [] }));
+  }
+  const searchBResponse = await json("GET", `/api/search?q=${encodeURIComponent(`Widget visitor A ${suffix}`)}&type=lead&limit=10`, undefined, { cookie: cookieB });
+  const searchBBody = await searchBResponse.json().catch(() => ({ results: [] }));
+  check("public search returns Tenant A document only inside A; B sees no result or count side-channel",
+    searchAResponse.status === 200 && (searchABody.results || []).some((item) => item.title === `Widget visitor A ${suffix}`) &&
+      searchBResponse.status === 200 && (searchBBody.results || []).length === 0 &&
+      !("total" in searchBBody) && !("count" in searchBBody),
+    "A=" + (searchABody.results || []).length + ", B=" + (searchBBody.results || []).length);
+  const [parallelSearchA, parallelSearchB] = await Promise.all([
+    json("GET", `/api/search?q=${encodeURIComponent(`Widget visitor A ${suffix}`)}&type=lead&limit=1`, undefined, { cookie: cookieA }),
+    json("GET", `/api/search?q=${encodeURIComponent(`Widget visitor A ${suffix}`)}&type=lead&limit=1`, undefined, { cookie: cookieB })
+  ]);
+  const [parallelSearchABody, parallelSearchBBody] = await Promise.all([
+    parallelSearchA.json().catch(() => ({ results: [] })),
+    parallelSearchB.json().catch(() => ({ results: [] }))
+  ]);
+  check("parallel A/B search preserves async Tenant context and applies type/limit filters",
+    parallelSearchA.status === 200 && parallelSearchB.status === 200 &&
+      (parallelSearchABody.results || []).length <= 1 &&
+      (parallelSearchABody.results || []).some((item) => item.title === `Widget visitor A ${suffix}`) &&
+      (parallelSearchBBody.results || []).length === 0);
+  const invalidSearchType = await json("GET", "/api/search?q=widget&type=tenant-secret", undefined, { cookie: cookieA });
+  check("search rejects unknown entity filters without returning index metadata", invalidSearchType.status === 400,
+    "status=" + invalidSearchType.status);
+  const directLeadFromB = await json("GET", `/api/collections/leads/${bookingBody.leadId}`, undefined, { cookie: cookieB });
+  check("direct foreign lead ID remains unavailable through public collection API (404)", directLeadFromB.status === 404,
+    "status=" + directLeadFromB.status);
+
   const closeWidget1 = await json("PUT", `/api/collections/conversations/${widgetMessage1Body.conversationId}`, {
     status: "Обработано"
   }, { cookie: cookieA });
