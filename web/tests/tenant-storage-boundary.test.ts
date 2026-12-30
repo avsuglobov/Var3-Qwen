@@ -39,34 +39,34 @@ describe("CORE Tenant storage driver boundary", () => {
     const dir = mkdtempSync(path.join(tmpdir(), "tenant-storage-boundary-"));
     vi.stubEnv("AIWS_DB_DRIVER", driverName);
     const driver = createStorageDriver(dir);
-    const backend = driver.search();
+    const keyA = "aiws-db-v2@@ws:ws-tenant-a";
+    const snapshotA = JSON.stringify({ marker: "Tenant A private snapshot" });
+    driver.setItem(keyA, snapshotA);
+    expect(driver.getItem(keyA)).toBe(snapshotA);
+    const backend = driver.search("ws-tenant-a");
+    backend?.replaceAll([{
+      key: "lead:lead-tenant-a", type: "lead", refId: "lead-tenant-a",
+      title: "Tenant A private search title", body: "Tenant A secret searchable metadata",
+      section: "leads", typeLabel: "Lead"
+    }]);
+    expect(await backend?.query("private", { limit: 10 })).toEqual(expect.arrayContaining([
+      expect.objectContaining({ refId: "lead-tenant-a", title: "Tenant A private search title" })
+    ]));
+    const tenantContext = { userId: null, role: null, tenantId: "tenant-b", actorType: "system_worker" as const };
     const tenantCall = (fn: () => unknown): void => {
       expect(fn).toThrow(TENANT_ERROR);
     };
     try {
-      // Retain references while outside Tenant context, then invoke them inside it.
-      tenantCall(() => runWithWorkspace("ws-tenant-a", () => driver.getItem("aiws-db-v2"), {
-        userId: null, role: null, tenantId: "tenant-a", actorType: "system_worker"
-      }));
-      tenantCall(() => runWithWorkspace("ws-tenant-a", () => driver.setItem("aiws-db-v2", "{}"), {
-        userId: null, role: null, tenantId: "tenant-a", actorType: "system_worker"
-      }));
-      tenantCall(() => runWithWorkspace("ws-tenant-a", () => driver.keys(""), {
-        userId: null, role: null, tenantId: "tenant-a", actorType: "system_worker"
-      }));
-      tenantCall(() => runWithWorkspace("ws-tenant-a", () => driver.getBlob("deadbeef"), {
-        userId: null, role: null, tenantId: "tenant-a", actorType: "system_worker"
-      }));
-      tenantCall(() => runWithWorkspace("ws-tenant-a", () => driver.writeGarbage("{}"), {
-        userId: null, role: null, tenantId: "tenant-a", actorType: "system_worker"
-      }));
+      // Retain snapshot, blob and search references outside the Tenant context, then attempt to use them from B.
+      tenantCall(() => runWithWorkspace("ws-tenant-b", () => driver.getItem(keyA), tenantContext));
+      tenantCall(() => runWithWorkspace("ws-tenant-b", () => driver.setItem(keyA, JSON.stringify({ marker: "overwrite" })), tenantContext));
+      tenantCall(() => runWithWorkspace("ws-tenant-b", () => driver.keys(""), tenantContext));
+      tenantCall(() => runWithWorkspace("ws-tenant-b", () => driver.getBlob("deadbeef", "ws-tenant-a"), tenantContext));
+      tenantCall(() => runWithWorkspace("ws-tenant-b", () => driver.writeGarbage("{}", "ws-tenant-a"), tenantContext));
+      tenantCall(() => runWithWorkspace("ws-tenant-b", () => driver.search("ws-tenant-a"), tenantContext));
       expect(backend).not.toBeNull();
-      tenantCall(() => runWithWorkspace("ws-tenant-a", () => backend!.query("private", { limit: 10 }), {
-        userId: null, role: null, tenantId: "tenant-a", actorType: "system_worker"
-      }));
-      tenantCall(() => runWithWorkspace("ws-tenant-a", () => backend!.replaceAll([]), {
-        userId: null, role: null, tenantId: "tenant-a", actorType: "system_worker"
-      }));
+      tenantCall(() => runWithWorkspace("ws-tenant-b", () => backend!.query("private", { limit: 10 }), tenantContext));
+      tenantCall(() => runWithWorkspace("ws-tenant-b", () => backend!.replaceAll([]), tenantContext));
     } finally {
       void driver.close();
       rmSync(dir, { recursive: true, force: true });
