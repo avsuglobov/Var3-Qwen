@@ -982,7 +982,7 @@ try {
   await sql("UPDATE saas_tenant_workspaces SET mapping_state='approved', approved_at=now(), approved_by='http-tenant-acceptance' WHERE tenant_id=$1", [tenantA]);
 
   const disableWebhookA = await json("PUT", "/api/events", {
-    webhooks: { enabled: false, urls: [], secret: "event-secret-a" }
+    webhooks: { enabled: false, urls: [receiverUrl("/events-a")], secret: "event-secret-a" }
   }, { cookie: cookieA });
   const crmRaceConfigA = await json("PUT", "/api/crm/config", {
     crm: { provider: "bitrix24", triggerMode: "on_lead_or_booking", webhookUrl: receiverUrl("/crm-revoke") }
