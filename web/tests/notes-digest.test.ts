@@ -86,12 +86,11 @@ const managerUser = {
 };
 
 beforeEach(async () => {
+  enterWorkspaceContext("default", { userId: null, role: null });
   getServerStore().setFaults({ fail: false, latencyMs: 0 });
   enterWorkspaceContext("ws-notes-test", {
     userId: "u-manager",
     role: "manager",
-    tenantId: "00000000-0000-4000-8000-000000000004",
-    tenantRole: "tenant_admin"
   });
   await getServerStore().api.data.reset();
   writeCredentials({ version: 1, credentials: {} }); // открытый режим: guardApi пропускает
