@@ -173,6 +173,31 @@ describe.skipIf(!enabled)("W-4 Greenfield Tenant lifecycle — live PostgreSQL",
     }
   });
 
+  it("resolves public Widget tokens only to their approved active Tenant identity", async () => {
+    const tenantId = randomUUID();
+    const workspaceId = "ws-public-token-" + randomUUID().replaceAll("-", "").slice(0, 12);
+    const token = "wgt-" + randomUUID().replaceAll("-", "").slice(0, 24);
+    const routeKey = `aiws-route:widget:${token}`;
+    await pool.query("INSERT INTO saas_tenants (id,name,status,lifecycle_state) VALUES ($1,'Public route fixture','active','active')", [tenantId]);
+    await pool.query("INSERT INTO workspaces (id,name,slug,plan) VALUES ($1,'Public route fixture',$2,'free')", [workspaceId, workspaceId]);
+    await pool.query("INSERT INTO saas_tenant_workspaces (workspace_id,tenant_id,mapping_state,approved_at,approved_by) VALUES ($1,$2,'approved',now(),'public-route-fixture')", [workspaceId, tenantId]);
+    const { registerPublicRoute, publicRouteTenantIdentity } = await import("@/lib/server/workspaces");
+    try {
+      await registerPublicRoute("widget", token, workspaceId);
+      await expect(publicRouteTenantIdentity("widget", token)).resolves.toEqual({ workspaceId, tenantId });
+      await pool.query("UPDATE saas_tenant_workspaces SET mapping_state='pending_review', approved_at=NULL, approved_by=NULL WHERE workspace_id=$1", [workspaceId]);
+      await expect(publicRouteTenantIdentity("widget", token)).resolves.toBeNull();
+      await pool.query("UPDATE saas_tenants SET status='suspended' WHERE id=$1", [tenantId]);
+      await pool.query("UPDATE saas_tenant_workspaces SET mapping_state='approved', approved_at=now(), approved_by='public-route-fixture' WHERE workspace_id=$1", [workspaceId]);
+      await expect(publicRouteTenantIdentity("widget", token)).resolves.toBeNull();
+    } finally {
+      await pool.query("DELETE FROM workspace_kv WHERE workspace_id='default' AND key=$1", [routeKey]);
+      await pool.query("DELETE FROM saas_tenant_workspaces WHERE workspace_id=$1", [workspaceId]);
+      await pool.query("DELETE FROM saas_tenants WHERE id=$1", [tenantId]);
+      await pool.query("DELETE FROM workspaces WHERE id=$1", [workspaceId]);
+    }
+  });
+
   it("registers, activates exactly once under concurrency, then provisions the first approved Workspace", async () => {
     const tenantAdminId = "w4-greenfield-admin-" + randomUUID();
     const operatorId = "w4-greenfield-operator-" + randomUUID();
