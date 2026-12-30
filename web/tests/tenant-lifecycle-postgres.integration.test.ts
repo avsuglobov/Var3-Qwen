@@ -120,6 +120,41 @@ describe.skipIf(!enabled)("W-4 Greenfield Tenant lifecycle — live PostgreSQL",
     }
   });
 
+  it("continues Tenant B after Tenant A worker throws and clears ALS context", async () => {
+    const tenantA = randomUUID();
+    const tenantB = randomUUID();
+    const workspaceA = "ws-worker-error-a-" + randomUUID().replaceAll("-", "").slice(0, 12);
+    const workspaceB = "ws-worker-error-b-" + randomUUID().replaceAll("-", "").slice(0, 12);
+    for (const [tenantId, workspaceId] of [[tenantA, workspaceA], [tenantB, workspaceB]]) {
+      await pool.query("INSERT INTO saas_tenants (id,name,status,lifecycle_state) VALUES ($1,'Worker error fixture','active','active')", [tenantId]);
+      await pool.query("INSERT INTO workspaces (id,name,slug,plan) VALUES ($1,'Worker error fixture',$2,'free')", [workspaceId, workspaceId]);
+      await pool.query("INSERT INTO saas_tenant_workspaces (workspace_id,tenant_id,mapping_state,approved_at,approved_by) VALUES ($1,$2,'approved',now(),'worker-error-fixture')", [workspaceId, tenantId]);
+    }
+    try {
+      const [{ runTickAcrossWorkspaces }, { workspaceContext }] = await Promise.all([
+        import("@/lib/server/workspaces"),
+        import("@/lib/server/workspaces/context")
+      ]);
+      const attempted: string[] = [];
+      const observedTenants: string[] = [];
+      await runTickAcrossWorkspaces(async () => {
+        const current = workspaceContext();
+        if (!current) throw new Error("worker context missing after prior task failure");
+        attempted.push(current.workspaceId);
+        observedTenants.push(current.tenantId ?? "");
+        if (current.workspaceId === workspaceA) throw new Error("intentional Tenant A worker failure");
+      });
+      // activeWorkspaceIds orders workspace IDs; A must fail first, then B must still execute.
+      expect(attempted).toEqual([workspaceA, workspaceB]);
+      expect(observedTenants).toEqual([tenantA, tenantB]);
+      expect(workspaceContext()).toBeNull();
+    } finally {
+      await pool.query("DELETE FROM saas_tenant_workspaces WHERE workspace_id IN ($1,$2)", [workspaceA, workspaceB]);
+      await pool.query("DELETE FROM saas_tenants WHERE id IN ($1,$2)", [tenantA, tenantB]);
+      await pool.query("DELETE FROM workspaces WHERE id IN ($1,$2)", [workspaceA, workspaceB]);
+    }
+  });
+
   it("isolates concurrent worker ticks and resumes with clean Tenant context after store restart", async () => {
     const tenantA = randomUUID();
     const tenantB = randomUUID();
