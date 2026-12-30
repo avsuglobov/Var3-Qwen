@@ -5,6 +5,7 @@ import { readAiBlock } from "@/lib/server/secrets";
 import { errorResponse, readJsonBody } from "@/lib/server/store";
 import { createAiProvider } from "@/lib/server/ai/provider";
 import { recordAiProviderUsage } from "@/lib/server/saas/ai-provider-usage-runtime";
+import { assertTenantSideEffectAllowed } from "@/lib/server/tenant-side-effect-fence";
 
 /**
  * STT голосовых сообщений (этап 30): POST {audioBase64, mime?} → {text}. Провайдер — z.ai
@@ -39,6 +40,7 @@ export async function POST(req: Request) {
     }
     const operationId = randomUUID();
     try {
+      await assertTenantSideEffectAllowed();
       const text = await provider.transcribe(audio);
       try {
         await recordAiProviderUsage({
