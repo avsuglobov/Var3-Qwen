@@ -76,6 +76,40 @@ describe.skipIf(!adminUrl)("W-4.11..W-4.17 PostgreSQL foundation", () => {
     expect(constraints.rows[0].n).toBeGreaterThanOrEqual(5);
   });
 
+  it("persists anonymous public Widget provider usage with Tenant attribution and idempotent replay", async () => {
+    const tenantId = "9f1f8e71-7f6a-4f4c-9a7d-000000000001";
+    await pool.query(
+      "INSERT INTO saas_tenants (id, name, status) VALUES ($1, 'Anonymous Widget Usage Fixture', 'active') ON CONFLICT DO NOTHING",
+      [tenantId]
+    );
+    const insert = (id: string) => pool.query(
+      `INSERT INTO saas_ai_provider_usage
+       (id, tenant_id, actor_type, user_id, operation_id, category, provider, model,
+        prompt_tokens, completion_tokens, total_tokens, usage_unit, usage_amount, outcome, idempotency_key, metadata)
+       VALUES ($1,$2,'public_widget_anonymous',NULL,'widget-operation-1','llm','fixture',NULL,
+        2,3,5,'tokens',5,'confirmed','widget-idempotency-fixture-1','{"actorType":"public_widget_anonymous"}'::jsonb)
+       ON CONFLICT (tenant_id, idempotency_key) DO NOTHING`,
+      [id, tenantId]
+    );
+    const first = await insert("9f1f8e71-7f6a-4f4c-9a7d-000000000011");
+    const replay = await insert("9f1f8e71-7f6a-4f4c-9a7d-000000000012");
+    expect(first.rowCount).toBe(1);
+    expect(replay.rowCount).toBe(0);
+    const stored = await pool.query(
+      "SELECT actor_type, user_id, tenant_id, total_tokens FROM saas_ai_provider_usage WHERE tenant_id=$1 AND idempotency_key='widget-idempotency-fixture-1'",
+      [tenantId]
+    );
+    expect(stored.rows).toEqual([{
+      actor_type: "public_widget_anonymous", user_id: null, tenant_id: tenantId, total_tokens: "5"
+    }]);
+    await expect(pool.query(
+      `INSERT INTO saas_ai_provider_usage
+       (id,tenant_id,actor_type,user_id,operation_id,category,provider,prompt_tokens,completion_tokens,total_tokens,idempotency_key)
+       VALUES ($1,$2,'member',NULL,'invalid-member-operation','llm','fixture',0,0,0,'invalid-member-actor')`,
+      ["9f1f8e71-7f6a-4f4c-9a7d-000000000013", tenantId]
+    )).rejects.toMatchObject({ code: "23514" });
+  });
+
   it("rejects AI ledger mutation and retains immutable credit lots", async () => {
     const tenantId = "d1f6b2b7-3e6c-4c8f-8b2e-6a6d6c6d6c6d";
     await pool.query("INSERT INTO saas_tenants (id, name, status) VALUES ($1, 'AI foundation fixture', 'active') ON CONFLICT DO NOTHING", [tenantId]);
