@@ -282,6 +282,6 @@ PR #168 and #172 are OPEN / DRAFT. PR #167 and #171 are CLOSED / NOT MERGED; the
 ### Exact-head validation
 
 - CORE #172: five workflow runs on exact HEAD are SUCCESS: UI audit 52664388725, W-4 PG16/17 52664388791, W-0.1 migrations 52664388708, CI 52664388759, CORE hosted 52664388691.
-- DESIGN #168: migrations PG16/17 52667794886 SUCCESS; CORE hosted 52667794954 FAILURE; CI 52667794899 and UI audit 52667794995 were IN_PROGRESS at snapshot time. The CI security E2E job had failed. UI-002 evidence artifact and manual accessibility review are not yet accepted.
+- DESIGN #168: migrations PG16/17 52667794886 SUCCESS; CORE hosted 52667794954 FAILURE; CI 52667794899 COMPLETED / FAILURE (security E2E job failed); UI audit 52667794995 remains IN_PROGRESS. UI-002 evidence artifact and manual accessibility review are not yet accepted.
 
 All earlier HEADs and CI statuses in this file are historical evidence only. Never transfer PASS from a previous SHA to a later SHA. Re-read LIVE_BRANCH_REGISTRY.md and GitHub before any branch operation. No merge, rebase, force-push or deployment is authorized by this baseline.
