@@ -21,8 +21,8 @@ function makeUrl(base, database, username, password) {
   return url.toString();
 }
 function envLine(name, value) {
-  if (/[\\r\\n]/.test(value)) throw new Error("invalid generated environment value");
-  return name + "=" + value + "\\n";
+  if (/[\r\n]/.test(value)) throw new Error("invalid generated environment value");
+  return name + "=" + value + "\n";
 }
 
 if (!adminDsn || !suite || !runId || !attempt || !output) {
@@ -30,7 +30,7 @@ if (!adminDsn || !suite || !runId || !attempt || !output) {
 }
 const { adminUrl, expectedMajor } = validateProvisioningTarget(adminDsn);
 for (const secret of [adminUrl.password, adminDsn]) {
-  if (secret) process.stdout.write("::add-mask::" + secret + "\\n");
+  if (secret) process.stdout.write("::add-mask::" + secret + "\n");
 }
 
 const nonce = randomBytes(32).toString("hex");
@@ -133,7 +133,7 @@ try {
     const runtimeUrl = makeUrl(adminDsn, database, runtimeRole, runtimePassword);
     const migrationUrl = makeUrl(adminDsn, database, migratorRole, migratorPassword);
     for (const secret of [runtimePassword, migratorPassword, runtimeUrl, migrationUrl]) {
-      process.stdout.write("::add-mask::" + secret + "\\n");
+      process.stdout.write("::add-mask::" + secret + "\n");
     }
     values.TEST_DATABASE_URL = runtimeUrl;
     values.DATABASE_URL = runtimeUrl;
