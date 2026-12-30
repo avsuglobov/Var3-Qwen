@@ -174,7 +174,7 @@ export interface WidgetPostResult {
  * шлюз воркспейса); сбой — честная реплика о передаче менеджеру, mode "human" и событие
  * handoff.requested. Никогда не бросает на сбое ИИ — посетитель всегда получает ответ.
  */
-export async function handleWidgetMessage(input: { token: string; sessionId: string; text: string; visitorName?: string; attachments?: ParsedWidgetAttachment[] }): Promise<WidgetPostResult> {
+export async function handleWidgetMessage(input: { token: string; sessionId: string; text: string; operationId: string; visitorName?: string; attachments?: ParsedWidgetAttachment[] }): Promise<WidgetPostResult> {
   const block = widgetBlockByToken(input.token);
   const store = getServerStore().api;
   const text = input.text.trim();
@@ -267,6 +267,7 @@ export async function handleWidgetMessage(input: { token: string; sessionId: str
   try {
     const r = await aiReply({
       scope: "dialog",
+      operationId: input.operationId,
       message: text.slice(0, 4000),
       agentId: routed.agentId,
       conversationId: conversation.id,
