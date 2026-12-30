@@ -34,6 +34,69 @@ async function livePgReady(url: string): Promise<boolean> {
 const liveReady = await livePgReady(LIVE_URL);
 
 describe.skipIf(!liveReady && !liveRequired)("PostgreSQL schema migration concurrency", () => {
+  it("upgrades a populated v7 AI usage ledger to nullable anonymous actor without losing member rows", async () => {
+    expect(liveReady, "CI requires a reachable live PostgreSQL instance").toBe(true);
+    const admin = new Pool({ connectionString: LIVE_URL, max: 1 });
+    await assertPgSafeHarness(admin, LIVE_URL, "postgres-migrations-concurrency", "migrator");
+    const schema = `aiws_usage_upgrade_${randomUUID().replace(/-/g, "")}`;
+    let schemaCreated = false;
+    let pool: Pool | null = null;
+    try {
+      await admin.query(`CREATE SCHEMA ${schema}`);
+      schemaCreated = true;
+      pool = new Pool({ connectionString: LIVE_URL, max: 1, options: `-c search_path=${schema}` });
+      await migratePostgres(pool);
+      const tenantId = randomUUID();
+      const userId = "usage-upgrade-member-" + randomUUID();
+      await pool.query("INSERT INTO saas_tenants (id,name,status) VALUES ($1,'Usage upgrade fixture','active')", [tenantId]);
+      await pool.query("INSERT INTO saas_tenant_memberships (tenant_id,user_id,role,status) VALUES ($1,$2,'tenant_admin','active')", [tenantId, userId]);
+      await pool.query(
+        `INSERT INTO saas_ai_provider_usage
+         (id,tenant_id,actor_type,user_id,operation_id,category,provider,prompt_tokens,completion_tokens,total_tokens,idempotency_key)
+         VALUES ($1,$2,'member',$3,'legacy-member-op','llm','fixture',2,3,5,'legacy-member-key')`,
+        [randomUUID(), tenantId, userId]
+      );
+
+      // Reconstruct the persisted v7 table shape: no actor_type and NOT NULL user_id.
+      await pool.query("ALTER TABLE saas_ai_provider_usage DROP CONSTRAINT saas_ai_provider_usage_actor_user_check");
+      await pool.query("ALTER TABLE saas_ai_provider_usage DROP COLUMN actor_type");
+      await pool.query("ALTER TABLE saas_ai_provider_usage ALTER COLUMN user_id SET NOT NULL");
+      await migratePostgres(pool);
+
+      const columns = await pool.query(
+        `SELECT column_name,is_nullable,column_default
+           FROM information_schema.columns
+          WHERE table_schema=$1 AND table_name='saas_ai_provider_usage'
+            AND column_name IN ('actor_type','user_id')`,
+        [schema]
+      );
+      expect(columns.rows).toEqual(expect.arrayContaining([
+        expect.objectContaining({ column_name: "actor_type", is_nullable: "NO", column_default: "'member'::text" }),
+        expect.objectContaining({ column_name: "user_id", is_nullable: "YES" })
+      ]));
+      const legacy = await pool.query(
+        "SELECT actor_type,user_id FROM saas_ai_provider_usage WHERE tenant_id=$1 AND operation_id='legacy-member-op'",
+        [tenantId]
+      );
+      expect(legacy.rows).toEqual([{ actor_type: "member", user_id: userId }]);
+      await pool.query(
+        `INSERT INTO saas_ai_provider_usage
+         (id,tenant_id,actor_type,user_id,operation_id,category,provider,prompt_tokens,completion_tokens,total_tokens,idempotency_key)
+         VALUES ($1,$2,'public_widget_anonymous',NULL,'anonymous-upgrade-op','llm','fixture',1,1,2,'anonymous-upgrade-key')`,
+        [randomUUID(), tenantId]
+      );
+      const anonymous = await pool.query(
+        "SELECT actor_type,user_id FROM saas_ai_provider_usage WHERE tenant_id=$1 AND operation_id='anonymous-upgrade-op'",
+        [tenantId]
+      );
+      expect(anonymous.rows).toEqual([{ actor_type: "public_widget_anonymous", user_id: null }]);
+    } finally {
+      await pool?.end();
+      if (schemaCreated) await admin.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
+      await admin.end();
+    }
+  }, 60000);
+
   it("serializes concurrent migration calls from independent pools", async () => {
     expect(liveReady, "CI requires a reachable live PostgreSQL instance").toBe(true);
 
