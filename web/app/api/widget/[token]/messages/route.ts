@@ -1,6 +1,7 @@
+import { createHash } from "node:crypto";
 import { limit } from "@/lib/rate-limit";
 import { ApiError } from "@/lib/api/types";
-import { publicRouteWorkspace } from "@/lib/server/workspaces";
+import { publicRouteTenantIdentity } from "@/lib/server/workspaces";
 import { runWithWorkspace } from "@/lib/server/workspaces/context";
 import { getServerStore, errorResponse, readJsonBody } from "@/lib/server/store";
 import { ipOf } from "@/lib/server/auth";
@@ -32,16 +33,16 @@ type Ctx = { params: Promise<{ token: string }> };
  */
 export async function GET(req: Request, ctx: Ctx): Promise<Response> {
   const { token } = await ctx.params;
-  const workspaceId = await publicRouteWorkspace("widget", token);
-  if (!workspaceId) return Response.json({ code: "not_found", message: "Виджет не найден" }, { status: 404 });
-  return runWithWorkspace(workspaceId, () => handleGet(req, token));
+  const identity = await publicRouteTenantIdentity("widget", token);
+  if (!identity) return Response.json({ code: "not_found", message: "Виджет не найден" }, { status: 404 });
+  return runWithWorkspace(identity.workspaceId, () => handleGet(req, token), { userId: null, role: null, tenantId: identity.tenantId, actorType: "public_widget_anonymous" });
 }
 
 export async function POST(req: Request, ctx: Ctx): Promise<Response> {
   const { token } = await ctx.params;
-  const workspaceId = await publicRouteWorkspace("widget", token);
-  if (!workspaceId) return Response.json({ code: "not_found", message: "Виджет не найден" }, { status: 404 });
-  return runWithWorkspace(workspaceId, () => handlePost(req, token));
+  const identity = await publicRouteTenantIdentity("widget", token);
+  if (!identity) return Response.json({ code: "not_found", message: "Виджет не найден" }, { status: 404 });
+  return runWithWorkspace(identity.workspaceId, () => handlePost(req, token), { userId: null, role: null, tenantId: identity.tenantId, actorType: "public_widget_anonymous" });
 }
 
 async function handleGet(req: Request, token: string): Promise<Response> {
@@ -75,6 +76,8 @@ async function handlePost(req: Request, token: string): Promise<Response> {
     const byIp = limit(`widget-ip:${token}:${ip}`, WIDGET_IP_LIMIT, WIDGET_WINDOW_MS);
     if (!byIp.ok) return tooMany(byIp.retryAfterMs);
     const body = (await readJsonBody(req)) as { sessionId?: unknown; text?: unknown; visitorName?: unknown; attachments?: unknown };
+    const requestKey = req.headers.get("idempotency-key")?.trim() ?? "";
+    if (!/^[A-Za-z0-9._:-]{16,128}$/.test(requestKey)) throw new ApiError("validation", "A valid Idempotency-Key header is required");
     const sessionId = typeof body.sessionId === "string" ? body.sessionId : "";
     if (!WIDGET_SESSION_RE.test(sessionId)) throw new ApiError("validation", "Некорректная сессия посетителя");
     const bySession = limit(`widget-sess:${token}:${sessionId}`, WIDGET_SESSION_LIMIT, WIDGET_WINDOW_MS);
@@ -91,7 +94,8 @@ async function handlePost(req: Request, token: string): Promise<Response> {
     // Волна 3 (Шаг 12): вложения (JPG/PNG/WebP/PDF/TXT, ≤3 файла ≤1 МБ) — белый список
     // MIME, лимиты и извлечение текста; нарушение — честная validation-ошибка.
     const attachments = parseWidgetAttachments(body.attachments);
-    const result = await handleWidgetMessage({ token, sessionId, text, visitorName, attachments });
+    const operationId = `widget:${createHash("sha256").update([token, sessionId, requestKey, text].join("|")).digest("hex")}`;
+    const result = await handleWidgetMessage({ token, sessionId, text, operationId, visitorName, attachments });
     const conversation = await getServerStore().api.conversations.get(result.conversationId);
     return Response.json({
       ok: true,
