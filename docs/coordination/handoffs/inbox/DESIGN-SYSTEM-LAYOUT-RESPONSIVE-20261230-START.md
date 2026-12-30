@@ -297,3 +297,17 @@ UI audit #52776662439 on the same SHA is still **IN_PROGRESS**:
 - Stage 10 P4 will verify the viewer no-request assertion for `/api/integrations/runs`; this remains the key product regression to confirm.
 
 **Verdict:** CI PASS at SHA `9e8ba8e...`; full task remains **NOT PASS / PENDING** until UI audit #52776662439 completes on PG16 and PG17 and every phase, screenshot, trace, manifest, job log and artifact is reviewed.
+
+## 18. Stage 11 — responsive matrix at intermediate and wide widths
+
+Commit: `47197a54402cbf826dd15bf73f1f3a10e79a250e`.
+
+Extended `a11y.check.mjs` with a browser matrix at 768px, 1024px and 1920px for Overview/KPI, CRM Docs/Tabs, Tasks/forms and Settings/forms, in both emulated light and dark color schemes. Each route asserts a main landmark and no page-level horizontal overflow. Existing mobile 390px checks and desktop 1440px checks remain; the full screenshot audit continues to produce Light/Dark pairs at 390px and 1440px.
+
+- DESIGN HEAD: `47197a54402cbf826dd15bf73f1f3a10e79a250e`.
+- Compare: 33 ahead / 0 behind; main remains `b93751331bd12a7b7e32db38946447afdaf5383e`; open PRs: none.
+- CI #52777980476 — QUEUED on exact SHA.
+- UI audit #52777980428 — IN_PROGRESS on exact SHA, full PG16/PG17 matrix.
+- CI #52776662471 on `9e8ba8e...` completed SUCCESS (16/16 jobs); it predates only this responsive-test extension.
+- UI audit #52776662439 on `9e8ba8e...` remains IN_PROGRESS; it predates the additional intermediate-width browser matrix.
+- Final verdict remains **NOT PASS / PENDING** until #52777980428 completes both database majors and the responsive assertions, P4 role gate, P5, a11y scan, visual reports and artifacts are reviewed.
