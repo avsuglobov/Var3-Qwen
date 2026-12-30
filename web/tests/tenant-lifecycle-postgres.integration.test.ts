@@ -67,30 +67,24 @@ describe.skipIf(!enabled)("W-4 Greenfield Tenant lifecycle — live PostgreSQL",
   it("rechecks active Tenant lifecycle and approved Workspace mapping at worker boundary", async () => {
     const tenantId = randomUUID();
     const workspaceId = "ws-worker-" + randomUUID().replaceAll("-", "").slice(0, 20);
-    await pool.query(
-      "INSERT INTO saas_tenants (id,name,status,lifecycle_state) VALUES ($1,'Worker lifecycle fixture','active','active')",
-      [tenantId]
-    );
-    await pool.query(
-      "INSERT INTO workspaces (id,name,slug,plan) VALUES ($1,'Worker lifecycle fixture',$2,'free')",
-      [workspaceId, workspaceId]
-    );
-    await pool.query(
-      "INSERT INTO saas_tenant_workspaces (workspace_id,tenant_id,mapping_state,approved_at,approved_by) VALUES ($1,$2,'approved',now(),'worker-fixture')",
-      [workspaceId, tenantId]
-    );
-    const { resolveActiveTenantWorkerWorkspace } = await import("@/lib/server/tenant-context");
-    await expect(resolveActiveTenantWorkerWorkspace(pool, workspaceId)).resolves.toEqual({ workspaceId, tenantId });
-
-    await pool.query("UPDATE saas_tenant_workspaces SET mapping_state='pending_review', approved_at=NULL, approved_by=NULL WHERE workspace_id=$1", [workspaceId]);
-    await expect(resolveActiveTenantWorkerWorkspace(pool, workspaceId)).resolves.toBeNull();
-
-    await pool.query("UPDATE saas_tenant_workspaces SET mapping_state='approved', approved_at=now(), approved_by='worker-fixture' WHERE workspace_id=$1", [workspaceId]);
-    await pool.query("UPDATE saas_tenants SET lifecycle_state='grace_read_only' WHERE id=$1", [tenantId]);
-    await expect(resolveActiveTenantWorkerWorkspace(pool, workspaceId)).resolves.toBeNull();
-
-    await pool.query("UPDATE saas_tenants SET lifecycle_state='active', status='suspended' WHERE id=$1", [tenantId]);
-    await expect(resolveActiveTenantWorkerWorkspace(pool, workspaceId)).resolves.toBeNull();
+    await pool.query("INSERT INTO saas_tenants (id,name,status,lifecycle_state) VALUES ($1,'Worker lifecycle fixture','active','active')", [tenantId]);
+    await pool.query("INSERT INTO workspaces (id,name,slug,plan) VALUES ($1,'Worker lifecycle fixture',$2,'free')", [workspaceId, workspaceId]);
+    await pool.query("INSERT INTO saas_tenant_workspaces (workspace_id,tenant_id,mapping_state,approved_at,approved_by) VALUES ($1,$2,'approved',now(),'worker-fixture')", [workspaceId, tenantId]);
+    try {
+      const { resolveActiveTenantWorkerWorkspace } = await import("@/lib/server/tenant-context");
+      await expect(resolveActiveTenantWorkerWorkspace(pool, workspaceId)).resolves.toEqual({ workspaceId, tenantId });
+      await pool.query("UPDATE saas_tenant_workspaces SET mapping_state='pending_review', approved_at=NULL, approved_by=NULL WHERE workspace_id=$1", [workspaceId]);
+      await expect(resolveActiveTenantWorkerWorkspace(pool, workspaceId)).resolves.toBeNull();
+      await pool.query("UPDATE saas_tenant_workspaces SET mapping_state='approved', approved_at=now(), approved_by='worker-fixture' WHERE workspace_id=$1", [workspaceId]);
+      await pool.query("UPDATE saas_tenants SET lifecycle_state='grace_read_only' WHERE id=$1", [tenantId]);
+      await expect(resolveActiveTenantWorkerWorkspace(pool, workspaceId)).resolves.toBeNull();
+      await pool.query("UPDATE saas_tenants SET lifecycle_state='active', status='suspended' WHERE id=$1", [tenantId]);
+      await expect(resolveActiveTenantWorkerWorkspace(pool, workspaceId)).resolves.toBeNull();
+    } finally {
+      await pool.query("DELETE FROM saas_tenant_workspaces WHERE workspace_id=$1", [workspaceId]);
+      await pool.query("DELETE FROM saas_tenants WHERE id=$1", [tenantId]);
+      await pool.query("DELETE FROM workspaces WHERE id=$1", [workspaceId]);
+    }
   });
 
   it("revalidates each worker before sequential tasks and does not leak ALS Tenant context", async () => {
@@ -103,21 +97,27 @@ describe.skipIf(!enabled)("W-4 Greenfield Tenant lifecycle — live PostgreSQL",
       await pool.query("INSERT INTO workspaces (id,name,slug,plan) VALUES ($1,'Worker sequence fixture',$2,'free')", [workspaceId, workspaceId]);
       await pool.query("INSERT INTO saas_tenant_workspaces (workspace_id,tenant_id,mapping_state,approved_at,approved_by) VALUES ($1,$2,'approved',now(),'worker-sequence-fixture')", [workspaceId, tenantId]);
     }
-    const [{ runTickAcrossWorkspaces }, { workspaceContext }] = await Promise.all([
-      import("@/lib/server/workspaces"),
-      import("@/lib/server/workspaces/context")
-    ]);
-    const seen: Array<{ workspaceId: string; tenantId: string | undefined }> = [];
-    await runTickAcrossWorkspaces(async () => {
-      const current = workspaceContext();
-      if (!current) throw new Error("worker context missing");
-      seen.push({ workspaceId: current.workspaceId, tenantId: current.tenantId });
-      if (current.workspaceId === workspaceA) {
-        await pool.query("UPDATE saas_tenants SET lifecycle_state='grace_read_only' WHERE id=$1", [tenantB]);
-      }
-    });
-    expect(seen).toEqual([{ workspaceId: workspaceA, tenantId: tenantA }]);
-    expect(workspaceContext()).toBeNull();
+    try {
+      const [{ runTickAcrossWorkspaces }, { workspaceContext }] = await Promise.all([
+        import("@/lib/server/workspaces"),
+        import("@/lib/server/workspaces/context")
+      ]);
+      const seen: Array<{ workspaceId: string; tenantId: string | undefined }> = [];
+      await runTickAcrossWorkspaces(async () => {
+        const current = workspaceContext();
+        if (!current) throw new Error("worker context missing");
+        seen.push({ workspaceId: current.workspaceId, tenantId: current.tenantId });
+        if (current.workspaceId === workspaceA) {
+          await pool.query("UPDATE saas_tenants SET lifecycle_state='grace_read_only' WHERE id=$1", [tenantB]);
+        }
+      });
+      expect(seen).toEqual([{ workspaceId: workspaceA, tenantId: tenantA }]);
+      expect(workspaceContext()).toBeNull();
+    } finally {
+      await pool.query("DELETE FROM saas_tenant_workspaces WHERE workspace_id IN ($1,$2)", [workspaceA, workspaceB]);
+      await pool.query("DELETE FROM saas_tenants WHERE id IN ($1,$2)", [tenantA, tenantB]);
+      await pool.query("DELETE FROM workspaces WHERE id IN ($1,$2)", [workspaceA, workspaceB]);
+    }
   });
 
   it("blocks an external side effect immediately after Tenant lifecycle or mapping revocation", async () => {
