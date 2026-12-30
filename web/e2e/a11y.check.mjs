@@ -336,7 +336,7 @@ async function main() {
 
   // ---------- compact mobile search: visible icon trigger, full-width top-third palette and focus return
   const mobileSearchTrigger = page.getByTestId("command-palette-trigger-mobile");
-  const mobileHeaderState = await page.locator("header").evaluate((el) => {
+  const mobileHeaderState = await page.locator("header.sticky").evaluate((el) => {
     const trigger = document.querySelector('[data-testid="command-palette-trigger-mobile"]');
     const desktop = document.querySelector('[data-testid="command-palette-trigger"]');
     const rect = trigger.getBoundingClientRect();
