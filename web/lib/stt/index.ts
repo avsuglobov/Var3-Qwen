@@ -5,6 +5,7 @@ import { sttBlockSchema, type SttBlock } from "@/lib/integrations/types";
 import { scrubPii } from "@/lib/server/ai/gateway";
 import { readSttBlock } from "@/lib/server/secrets";
 import { currentWorkspaceId, DEFAULT_WORKSPACE_ID } from "@/lib/server/workspaces/context";
+import { assertTenantSideEffectAllowed } from "@/lib/server/tenant-side-effect-fence";
 
 /**
  * STT-шлюз (Волна 5, Шаг 18): единая точка распознавания голосовых сообщений для всех
@@ -142,14 +143,19 @@ export async function transcribeAudio(
   const limits = checkSttLimits(ctx.durationSec, ctx.bytes ?? bytes.length);
   if (!limits.ok) throw new ApiError("validation", `STT: ${limits.reason} — лимит ${STT_MAX_DURATION_SEC} с / ${STT_MAX_BYTES / (1024 * 1024)} МБ`);
   if (bytes.length === 0) throw new ApiError("validation", "STT: пустое аудио");
+  // Tenant mapping is revalidated before the provider call and again before local quota/trace writes.
+  await assertTenantSideEffectAllowed();
   try {
     const result =
       config.provider === "yandex" ? await transcribeYandex(bytes, mimeType, config, deps) : await transcribeWhisper(bytes, mimeType, config, deps);
+    await assertTenantSideEffectAllowed();
     bumpSttRequests();
     recordSttTrace({ agentId: ctx.agentId ?? null, conversationId: ctx.conversationId ?? null, provider: result.provider, latencyMs: result.latencyMs, status: "success", chars: result.chars });
     return result;
   } catch (e) {
     const message = e instanceof Error ? e.message.slice(0, 200) : "неизвестная ошибка STT";
+    // Do not write an error trace after Tenant suspension/revocation; retain it only while mapping is active.
+    await assertTenantSideEffectAllowed();
     recordSttTrace({ agentId: ctx.agentId ?? null, conversationId: ctx.conversationId ?? null, provider: config.provider, latencyMs: 0, status: "error", error: message });
     if (e instanceof ApiError) throw e;
     throw new ApiError("unavailable", `STT: ${message}`);
