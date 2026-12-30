@@ -238,3 +238,18 @@ Intermediate artifact review from UI audit run #52771539300:
 - UI audit #52774872600 — QUEUED on exact SHA, full PG16/PG17 matrix.
 - Previous UI audit runs #52771539300 (`8ca44a...`), #52772034300 (`f0d6...`) and #52774327788 (`793daf...`) are diagnostic/intermediate only; final PASS must use #52774872600.
 - Local tests remain NOT RUN because no checkout/runtime; exact-head CI and UI audit are the validation sources.
+
+## 15. Stage 9 — precise regex correction for auth-bootstrap filtering
+
+Commit: `71fc7fe8c6098586b39fc49faea0d1dc26d3ed12`.
+
+Review of the committed source showed the previous console filter had an over-escaped word-boundary expression and therefore would not match Chromium's literal resource-error text. Corrected the predicate to the exact stable prefix plus status token: `/Failed to load resource:.*(?:401|403)/`. Verified the committed source at exact SHA. No other console messages are filtered, and filtering remains active only while `authBootstrap` is true.
+
+### Final exact-head validation queue
+
+- DESIGN HEAD: `71fc7fe8c6098586b39fc49faea0d1dc26d3ed12`.
+- Compare: 31 ahead / 0 behind; main remains `b93751331bd12a7b7e32db38946447afdaf5383e`; open PRs: none.
+- CI #52775219559 — QUEUED on exact SHA.
+- UI audit #52775219692 — QUEUED on exact SHA, full PG16/PG17 matrix.
+- The previous exact-head runs on `9ec4...` and `793daf...` are intermediate diagnostics; only #52775219692 is final evidence for the UI changes and audit fixture.
+- Final verdict remains **NOT PASS / PENDING** until both final workflows complete and all PG16/PG17 checkpoints, jobs, screenshots, traces, manifests and artifacts are reviewed.
