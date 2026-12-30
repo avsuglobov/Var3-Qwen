@@ -1,6 +1,7 @@
 import { mailPollTick } from "@/lib/server/mail/ingest";
 import { readMailBlock } from "@/lib/server/secrets";
 import { runTickAcrossWorkspaces } from "@/lib/server/workspaces";
+import { assertTenantSideEffectAllowed } from "@/lib/server/tenant-side-effect-fence";
 
 /**
  * Планировщик фонового опроса почты (этап 21): тот же паттерн, что auto-sync этапа 13 —
@@ -34,6 +35,7 @@ export async function mailPollTickSafe(): Promise<void> {
       const minute = Math.floor(Date.now() / 60_000);
       if (minute % Math.max(1, Math.round((block.pollIntervalSec ?? 120) / 60)) !== 0) return;
     }
+    await assertTenantSideEffectAllowed();
     await mailPollTick();
   } catch (e) {
     console.warn(`[mail] тик опроса не выполнен: ${e instanceof Error ? e.message.slice(0, 200) : "неизвестная ошибка"}`);
