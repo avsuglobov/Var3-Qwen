@@ -3,6 +3,7 @@ import { buildCrmNote, crmTitleOf, readCrmConfig, syncToCrm, type CrmMessage, ty
 import { emitEvent } from "@/lib/server/events/bus";
 import { getServerStore } from "@/lib/server/store";
 import { APP_NAME } from "@/lib/config";
+import { assertTenantSideEffectAllowed } from "@/lib/server/tenant-side-effect-fence";
 
 /**
  * Триггеры CRM-синхронизации (Волна 5, Шаг 19): объединяют данные лида/диалога и вызывают
@@ -96,6 +97,7 @@ export async function syncToCrmForEntity(input: {
   const booking = input.booking ?? (new RegExp("Онлайн-запись на встречу (\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2})").exec(resolvedLead?.note ?? "")?.[1] ? { date: RegExp.$1.slice(0, 10), time: RegExp.$1.slice(11) } : null);
 
   try {
+    await assertTenantSideEffectAllowed();
     const outcome = await syncToCrm(
       {
         contactName,
