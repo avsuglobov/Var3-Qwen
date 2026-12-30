@@ -229,7 +229,7 @@ CORE #172 — d7923f07efae9d34ff782cc299849800274b5af9:
 DESIGN #168 — 3a5be3849607860af8c29e39262b302dd33a329f:
 - W-0.1 migrations PG16/PG17 run 52667794886 — SUCCESS.
 - CORE hosted run 52667794954 — FAILURE; Tenant acceptance PG16/PG17 и TXCORE integration PG16/PG17 завершились failure, required CORE gate — failure; TypeScript AST и typecheck/build jobs — success.
-- CI run 52667794899 — IN_PROGRESS на момент снимка; security E2E job завершился failure, остальные перечисленные jobs преимущественно success.
+- CI run 52667794899 — COMPLETED / FAILURE; security E2E job завершился failure, остальные jobs в этом run — SUCCESS.
 - UI audit run 52667794995 — IN_PROGRESS на момент снимка.
 - UI-002 browser artifact/screenshots/traces не объявлять проверенными, пока CI не завершён и артефакт не проверен.
 - Human screen-reader/device review остаётся отдельной ручной приёмкой.
