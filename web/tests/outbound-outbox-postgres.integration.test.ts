@@ -1,0 +1,357 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { Pool } from "pg";
+import { createServer, type Server } from "node:http";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { randomUUID } from "node:crypto";
+import { migratePostgres } from "@/lib/server/storage/pg-migrations";
+import { assertPgSafeHarness } from "@/lib/server/storage/pg-safe-harness";
+
+const adminUrl = process.env.TXCORE_TEST_MIGRATION_URL;
+if (process.env.AIWS_PG_LIVE_REQUIRED === "1" && !adminUrl) {
+  throw new Error("AIWS_PG_LIVE_REQUIRED=1, but TXCORE_TEST_MIGRATION_URL is missing");
+}
+const enabled = Boolean(adminUrl);
+
+describe.skipIf(!enabled)("durable outbound delivery outbox — live PostgreSQL", () => {
+  let pool: Pool;
+  let dataDir = "";
+  let enqueue: typeof import("@/lib/server/outbox").enqueueOutboxDelivery;
+  let workerBatch: typeof import("@/lib/server/outbox").runOutboxWorkerBatch;
+  let statusOf: typeof import("@/lib/server/outbox").getOutboxDeliveryStatus;
+  let runWithWorkspace: typeof import("@/lib/server/workspaces/context").runWithWorkspace;
+
+  beforeAll(async () => {
+    pool = new Pool({ connectionString: adminUrl, max: 8 });
+    await assertPgSafeHarness(pool, adminUrl!, "tenant-lifecycle", "migrator");
+    await migratePostgres(pool);
+
+    process.env.AIWS_DB_DRIVER = "postgres";
+    process.env.DATABASE_URL = process.env.TEST_DATABASE_URL!;
+    process.env.AIWS_PG_SAFE_HARNESS_REQUIRED = "1";
+    process.env.AIWS_PG_MIGRATION_URL = adminUrl!;
+    process.env.AIWS_MASTER_KEY = "b".repeat(64);
+    dataDir = mkdtempSync(join(tmpdir(), "aiws-outbox-live-"));
+    process.env.AIWS_DATA_DIR = dataDir;
+    const { resetMasterKeyCache } = await import("@/lib/server/crypto");
+    resetMasterKeyCache();
+    ({ enqueueOutboxDelivery: enqueue, runOutboxWorkerBatch: workerBatch, getOutboxDeliveryStatus: statusOf } =
+      await import("@/lib/server/outbox"));
+    ({ runWithWorkspace } = await import("@/lib/server/workspaces/context"));
+    const { getServerStore } = await import("@/lib/server/store");
+    const driver = getServerStore().driver as { whenReady(): Promise<void> };
+    await driver.whenReady();
+  });
+
+  afterAll(async () => {
+    if (pool) await pool.end();
+    if (dataDir) rmSync(dataDir, { recursive: true, force: true });
+  });
+
+  async function tenantFixture(label: string): Promise<{ tenantId: string; workspaceId: string }> {
+    const tenantId = randomUUID();
+    const workspaceId = `ws-outbox-${label}-${randomUUID().replaceAll("-", "").slice(0, 12)}`;
+    await pool.query(
+      "INSERT INTO saas_tenants (id,name,status,lifecycle_state) VALUES ($1,$2,'active','active')",
+      [tenantId, `Outbox ${label}`]
+    );
+    await pool.query(
+      "INSERT INTO workspaces (id,name,slug,plan) VALUES ($1,$2,$3,'free')",
+      [workspaceId, `Outbox ${label}`, workspaceId]
+    );
+    await pool.query(
+      "INSERT INTO saas_tenant_workspaces (workspace_id,tenant_id,mapping_state,approved_at,approved_by) VALUES ($1,$2,'approved',now(),'outbox-fixture')",
+      [workspaceId, tenantId]
+    );
+    return { tenantId, workspaceId };
+  }
+
+  async function enqueueFor(fixture: { tenantId: string; workspaceId: string }, input: {
+    kind?: "webhook" | "export";
+    destination: string;
+    payload: unknown;
+    idempotencyKey?: string;
+    secret?: string;
+  }) {
+    return runWithWorkspace(fixture.workspaceId, () => enqueue({
+      kind: input.kind ?? "webhook",
+      destination: input.destination,
+      payload: input.payload,
+      idempotencyKey: input.idempotencyKey ?? randomUUID(),
+      ...(input.secret ? { secret: input.secret } : {})
+    }), { userId: null, role: null, tenantId: fixture.tenantId, actorType: "system_worker" });
+  }
+
+  async function withReceiver(handler: (req: import("node:http").IncomingMessage, res: import("node:http").ServerResponse) => void) {
+    const server: Server = createServer(handler);
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const address = server.address();
+    if (!address || typeof address === "string") throw new Error("test receiver did not bind TCP port");
+    return { server, url: `http://127.0.0.1:${address.port}` };
+  }
+
+  function runFreshSender(crashAfterSend: boolean): void {
+    execFileSync(process.execPath, [
+      "node_modules/vitest/vitest.mjs",
+      "run",
+      "--pool=forks",
+      "--no-file-parallelism",
+      "tests/outbox-worker-child.integration.test.ts"
+    ], {
+      cwd: process.cwd(),
+      encoding: "utf8",
+      timeout: 60_000,
+      stdio: "pipe",
+      env: {
+        ...process.env,
+        AIWS_OUTBOX_CHILD_PROCESS: "1",
+        ...(crashAfterSend ? { AIWS_OUTBOX_CRASH_AFTER_SEND: "1" } : { AIWS_OUTBOX_CRASH_AFTER_SEND: "0" })
+      }
+    });
+  }
+
+  it("commits encrypted webhook before HTTP, then a fresh sender reclaims a crashed lease after receiver accepted but before ACK", async () => {
+    const fixture = await tenantFixture("restart");
+    const keys = new Set<string>();
+    const sideEffects = new Set<string>();
+    let httpCalls = 0;
+    const receiver = await withReceiver((req, res) => {
+      const key = String(req.headers["idempotency-key"] ?? "");
+      httpCalls += 1;
+      keys.add(key);
+      if (!sideEffects.has(key)) sideEffects.add(key);
+      res.writeHead(200).end("ok");
+    });
+    try {
+      const idempotencyKey = randomUUID();
+      const queued = await enqueueFor(fixture, {
+        destination: receiver.url + "/webhook",
+        payload: { eventId: idempotencyKey, code: "lead.created", text: "persist before send" },
+        idempotencyKey,
+        secret: "receiver-secret"
+      });
+      const stored = await pool.query(
+        "SELECT status, workspace_id, tenant_id, payload_ciphertext, destination_ciphertext, secret_ciphertext FROM outbound_delivery_outbox WHERE id=$1",
+        [queued.id]
+      );
+      expect(stored.rows[0]).toMatchObject({
+        status: "pending",
+        workspace_id: fixture.workspaceId,
+        tenant_id: fixture.tenantId
+      });
+      expect(String(stored.rows[0].payload_ciphertext)).not.toContain("persist before send");
+      expect(String(stored.rows[0].destination_ciphertext)).not.toContain(receiver.url);
+      expect(String(stored.rows[0].secret_ciphertext)).not.toContain("receiver-secret");
+      expect(httpCalls).toBe(0);
+
+      // First fresh sender claims the durable row, receiver accepts it, then the sender is killed
+      // before its PostgreSQL delivered/ACK update. This is the ambiguous HTTP-success crash window.
+      let crashStatus = 0;
+      try {
+        runFreshSender(true);
+      } catch (error) {
+        crashStatus = Number((error as { status?: number }).status ?? 0);
+      }
+      expect(crashStatus).not.toBe(0);
+      const crashed = await pool.query(
+        "SELECT status, attempts, lease_owner FROM outbound_delivery_outbox WHERE id=$1",
+        [queued.id]
+      );
+      expect(crashed.rows[0]).toMatchObject({ status: "processing", attempts: 1 });
+      expect(crashed.rows[0].lease_owner).toBeTruthy();
+      expect(httpCalls).toBe(1);
+
+      // Expire the dead sender's lease as time would after a crash; a new OS process reclaims it.
+      await pool.query(
+        "UPDATE outbound_delivery_outbox SET lease_until=now()-interval '1 second' WHERE id=$1",
+        [queued.id]
+      );
+      runFreshSender(false);
+      const delivered = await pool.query(
+        "SELECT status, attempts, delivered_at, payload_ciphertext, destination_ciphertext, secret_ciphertext FROM outbound_delivery_outbox WHERE id=$1",
+        [queued.id]
+      );
+      expect(delivered.rows[0]).toMatchObject({ status: "delivered", attempts: 2 });
+      expect(delivered.rows[0].delivered_at).toBeTruthy();
+      expect(delivered.rows[0].payload_ciphertext).toBe("");
+      expect(delivered.rows[0].destination_ciphertext).toBe("");
+      expect(delivered.rows[0].secret_ciphertext).toBeNull();
+      expect(httpCalls).toBe(2);
+      expect(keys).toEqual(new Set([idempotencyKey]));
+      expect(sideEffects.size).toBe(1);
+      expect(await runWithWorkspace(fixture.workspaceId, () => statusOf(queued.id), {
+        userId: null, role: null, tenantId: fixture.tenantId, actorType: "system_worker"
+      })).toMatchObject({ status: "delivered", attempts: 2 });
+    } finally {
+      await new Promise<void>((resolve) => receiver.server.close(() => resolve()));
+      await pool.query("DELETE FROM outbound_delivery_outbox WHERE workspace_id=$1", [fixture.workspaceId]);
+      await pool.query("DELETE FROM saas_tenant_workspaces WHERE workspace_id=$1", [fixture.workspaceId]);
+      await pool.query("DELETE FROM saas_tenants WHERE id=$1", [fixture.tenantId]);
+      await pool.query("DELETE FROM workspaces WHERE id=$1", [fixture.workspaceId]);
+    }
+  });
+
+  it("retries a temporary HTTP failure from PostgreSQL state with stable idempotency key", async () => {
+    const fixture = await tenantFixture("retry");
+    const keys: string[] = [];
+    let calls = 0;
+    const receiver = await withReceiver((req, res) => {
+      keys.push(String(req.headers["idempotency-key"] ?? ""));
+      calls += 1;
+      res.writeHead(calls === 1 ? 503 : 200).end();
+    });
+    try {
+      const key = randomUUID();
+      const queued = await enqueueFor(fixture, {
+        destination: receiver.url,
+        payload: { eventId: key, text: "temporary receiver failure" },
+        idempotencyKey: key
+      });
+      const first = await runWithWorkspace(fixture.workspaceId, () => workerBatch(), {
+        userId: null, role: null, tenantId: fixture.tenantId, actorType: "system_worker"
+      });
+      expect(first.retried).toBe(1);
+      await pool.query("UPDATE outbound_delivery_outbox SET available_at=now()-interval '1 second' WHERE id=$1", [queued.id]);
+      const second = await runWithWorkspace(fixture.workspaceId, () => workerBatch(), {
+        userId: null, role: null, tenantId: fixture.tenantId, actorType: "system_worker"
+      });
+      expect(second.delivered).toBe(1);
+      expect(keys).toEqual([key, key]);
+      await expect(pool.query("SELECT status, attempts FROM outbound_delivery_outbox WHERE id=$1", [queued.id]))
+        .resolves.toMatchObject({ rows: [{ status: "delivered", attempts: 2 }] });
+    } finally {
+      await new Promise<void>((resolve) => receiver.server.close(() => resolve()));
+      await pool.query("DELETE FROM outbound_delivery_outbox WHERE workspace_id=$1", [fixture.workspaceId]);
+      await pool.query("DELETE FROM saas_tenant_workspaces WHERE workspace_id=$1", [fixture.workspaceId]);
+      await pool.query("DELETE FROM saas_tenants WHERE id=$1", [fixture.tenantId]);
+      await pool.query("DELETE FROM workspaces WHERE id=$1", [fixture.workspaceId]);
+    }
+  });
+
+  it("retries after a real 10-second network timeout and completes on the next attempt", async () => {
+    const fixture = await tenantFixture("timeout");
+    let calls = 0;
+    const keys: string[] = [];
+    const receiver = await withReceiver((req, res) => {
+      calls += 1;
+      keys.push(String(req.headers["idempotency-key"] ?? ""));
+      if (calls === 1) {
+        setTimeout(() => { if (!res.destroyed) res.writeHead(200).end("late"); }, 11_000);
+        return;
+      }
+      res.writeHead(200).end("ok");
+    });
+    try {
+      const key = randomUUID();
+      const queued = await enqueueFor(fixture, {
+        destination: receiver.url,
+        payload: { eventId: key, text: "real timeout recovery" },
+        idempotencyKey: key
+      });
+      const first = await runWithWorkspace(fixture.workspaceId, () => workerBatch(), {
+        userId: null, role: null, tenantId: fixture.tenantId, actorType: "system_worker"
+      });
+      expect(first.retried).toBe(1);
+      await pool.query("UPDATE outbound_delivery_outbox SET available_at=now()-interval '1 second' WHERE id=$1", [queued.id]);
+      const second = await runWithWorkspace(fixture.workspaceId, () => workerBatch(), {
+        userId: null, role: null, tenantId: fixture.tenantId, actorType: "system_worker"
+      });
+      expect(second.delivered).toBe(1);
+      expect(calls).toBe(2);
+      expect(keys).toEqual([key, key]);
+    } finally {
+      await new Promise<void>((resolve) => receiver.server.close(() => resolve()));
+      await pool.query("DELETE FROM outbound_delivery_outbox WHERE workspace_id=$1", [fixture.workspaceId]);
+      await pool.query("DELETE FROM saas_tenant_workspaces WHERE workspace_id=$1", [fixture.workspaceId]);
+      await pool.query("DELETE FROM saas_tenants WHERE id=$1", [fixture.tenantId]);
+      await pool.query("DELETE FROM workspaces WHERE id=$1", [fixture.workspaceId]);
+    }
+  });
+
+  it("processes parallel Tenant A/B rows in their own context and cancels delivery after revocation", async () => {
+    const a = await tenantFixture("parallel-a");
+    const b = await tenantFixture("parallel-b");
+    const received: string[] = [];
+    const receiver = await withReceiver((req, res) => {
+      const chunks: Buffer[] = [];
+      req.on("data", (chunk: Buffer) => chunks.push(chunk));
+      req.on("end", () => {
+        received.push(Buffer.concat(chunks).toString("utf8"));
+        res.writeHead(200).end("ok");
+      });
+    });
+    try {
+      const aKey = randomUUID();
+      const bKey = randomUUID();
+      const aRow = await enqueueFor(a, {
+        destination: receiver.url,
+        payload: { eventId: aKey, tenant: "A", marker: "tenant-a-payload" },
+        idempotencyKey: aKey
+      });
+      const bRow = await enqueueFor(b, {
+        destination: receiver.url,
+        payload: { eventId: bKey, tenant: "B", marker: "tenant-b-must-not-send" },
+        idempotencyKey: bKey
+      });
+      await pool.query(
+        "UPDATE saas_tenant_workspaces SET mapping_state='pending_review', approved_at=NULL, approved_by=NULL WHERE workspace_id=$1",
+        [b.workspaceId]
+      );
+      const results = await workerBatch({ limit: 2 });
+      expect(results.claimed).toBe(2);
+      expect(results.delivered).toBe(1);
+      expect(results.cancelled).toBe(1);
+      expect(received).toHaveLength(1);
+      expect(received[0]).toContain("tenant-a-payload");
+      expect(received[0]).not.toContain("tenant-b-must-not-send");
+      const statuses = await pool.query(
+        "SELECT id,status FROM outbound_delivery_outbox WHERE id=ANY($1::uuid[]) ORDER BY id",
+        [[aRow.id, bRow.id]]
+      );
+      expect(statuses.rows.map(row => row.status).sort()).toEqual(["cancelled", "delivered"]);
+    } finally {
+      await new Promise<void>((resolve) => receiver.server.close(() => resolve()));
+      for (const fixture of [a, b]) {
+        await pool.query("DELETE FROM outbound_delivery_outbox WHERE workspace_id=$1", [fixture.workspaceId]);
+        await pool.query("DELETE FROM saas_tenant_workspaces WHERE workspace_id=$1", [fixture.workspaceId]);
+        await pool.query("DELETE FROM saas_tenants WHERE id=$1", [fixture.tenantId]);
+        await pool.query("DELETE FROM workspaces WHERE id=$1", [fixture.workspaceId]);
+      }
+    }
+  });
+
+  it("uses the same durable restart path for export payloads", async () => {
+    const fixture = await tenantFixture("export");
+    const keys: string[] = [];
+    let calls = 0;
+    const receiver = await withReceiver((req, res) => {
+      calls += 1;
+      keys.push(String(req.headers["idempotency-key"] ?? ""));
+      res.writeHead(200).end();
+    });
+    try {
+      const exportId = randomUUID();
+      const queued = await enqueueFor(fixture, {
+        kind: "export",
+        destination: receiver.url,
+        secret: "export-secret",
+        payload: { exportId, count: 2, leads: [{ id: "synthetic-lead-a" }, { id: "synthetic-lead-b" }] },
+        idempotencyKey: exportId
+      });
+      expect((await pool.query("SELECT status FROM outbound_delivery_outbox WHERE id=$1", [queued.id])).rows[0].status).toBe("pending");
+      runFreshSender(false);
+      expect((await pool.query("SELECT status,attempts FROM outbound_delivery_outbox WHERE id=$1", [queued.id])).rows[0])
+        .toMatchObject({ status: "delivered", attempts: 1 });
+      expect(calls).toBe(1);
+      expect(keys).toEqual([exportId]);
+    } finally {
+      await new Promise<void>((resolve) => receiver.server.close(() => resolve()));
+      await pool.query("DELETE FROM outbound_delivery_outbox WHERE workspace_id=$1", [fixture.workspaceId]);
+      await pool.query("DELETE FROM saas_tenant_workspaces WHERE workspace_id=$1", [fixture.workspaceId]);
+      await pool.query("DELETE FROM saas_tenants WHERE id=$1", [fixture.tenantId]);
+      await pool.query("DELETE FROM workspaces WHERE id=$1", [fixture.workspaceId]);
+    }
+  });
+});
