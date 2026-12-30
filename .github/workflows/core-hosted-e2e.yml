@@ -183,9 +183,12 @@ jobs:
                   raise SystemExit("app_login role is not provisioned")
               conn.execute("GRANT CONNECT ON DATABASE " + quoted + " TO app_login")
           PY
-      - name: TXCORE PostgreSQL integration
+      - name: TXCORE PostgreSQL integration (no skip allowed)
         working-directory: web
-        run: npx vitest run --no-file-parallelism --reporter=verbose tests/txcore-postgres.integration.test.ts
+        run: |
+          mkdir -p artifacts
+          npx vitest run --no-file-parallelism --reporter=verbose --reporter=json --outputFile=artifacts/txcore-pg${{ matrix.pg }}.json tests/txcore-postgres.integration.test.ts
+          node scripts/assert-vitest-no-skips.mjs artifacts/txcore-pg${{ matrix.pg }}.json 1 txcore-postgres.integration.test.ts
 
   saas-postgres:
     name: SaaS foundation, commercial, Tenant lifecycle and AI credits PostgreSQL ${{ matrix.pg }}
@@ -233,21 +236,25 @@ jobs:
       - name: Provision isolated SaaS acceptance database
         working-directory: web
         run: node scripts/provision-postgres-test.mjs
-      - name: SaaS schema bootstrap — no business fixtures
+      - name: Run SaaS PostgreSQL acceptance suites (no file parallelism)
         working-directory: web
-        run: npx vitest run --no-file-parallelism --reporter=verbose tests/saas-schema-bootstrap.test.ts
-      - name: SaaS foundation live PostgreSQL acceptance
+        run: |
+          mkdir -p artifacts
+          npx vitest run --no-file-parallelism --reporter=verbose --reporter=json --outputFile=artifacts/saas-postgres-pg${{ matrix.pg }}.json \
+            tests/saas-schema-bootstrap.test.ts \
+            tests/saas-foundation-postgres.integration.test.ts \
+            tests/saas-commercial-runtime-postgres.integration.test.ts \
+            tests/tenant-lifecycle-postgres.integration.test.ts \
+            tests/saas-ai-credit-runtime-postgres.integration.test.ts
+      - name: Require all SaaS PostgreSQL suites to execute without skips
         working-directory: web
-        run: npx vitest run --no-file-parallelism --reporter=verbose tests/saas-foundation-postgres.integration.test.ts
-      - name: SaaS commercial runtime live PostgreSQL acceptance
-        working-directory: web
-        run: npx vitest run --no-file-parallelism --reporter=verbose tests/saas-commercial-runtime-postgres.integration.test.ts
-      - name: Tenant lifecycle live PostgreSQL acceptance
-        working-directory: web
-        run: npx vitest run --no-file-parallelism --reporter=verbose tests/tenant-lifecycle-postgres.integration.test.ts
-      - name: SaaS AI credit runtime live PostgreSQL acceptance
-        working-directory: web
-        run: npx vitest run --no-file-parallelism --reporter=verbose tests/saas-ai-credit-runtime-postgres.integration.test.ts
+        run: |
+          node scripts/assert-vitest-no-skips.mjs artifacts/saas-postgres-pg${{ matrix.pg }}.json 5 \
+            saas-schema-bootstrap.test.ts \
+            saas-foundation-postgres.integration.test.ts \
+            saas-commercial-runtime-postgres.integration.test.ts \
+            tenant-lifecycle-postgres.integration.test.ts \
+            saas-ai-credit-runtime-postgres.integration.test.ts
 
   full-quality:
     name: Typecheck lint colors production build
