@@ -8,6 +8,7 @@ import { appendRun, readRuns } from "@/lib/server/runs";
 import { credentialsOf, saveCredentials, saveSyncCursor, syncCursorOf } from "@/lib/server/secrets";
 import { emitEvent } from "@/lib/server/events/bus";
 import { getServerStore } from "@/lib/server/store";
+import { assertTenantSideEffectAllowed } from "@/lib/server/tenant-side-effect-fence";
 
 /**
  * Исполнитель прогонов интеграций (этапы 8–10): проверка ключей, реальный вызов адаптера,
@@ -79,6 +80,7 @@ export async function runIntegration(integrationId: string, action: IntegrationA
     let importedNew = 0;
     let outcome: IntegrationRunOutcome | SyncResult;
     try {
+      await assertTenantSideEffectAllowed();
       outcome = action === "check" ? await adapter.check(creds, fetchImpl) : await adapter.sync(creds, fetchImpl, cursorAt ?? undefined);
       // Этап 10: адаптер мог обновить OAuth-токены — сохраняем новые ключи рядом с остальными.
       if (outcome.ok && outcome.rotate) {
