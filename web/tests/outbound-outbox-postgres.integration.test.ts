@@ -92,7 +92,7 @@ describe.skipIf(!enabled)("durable outbound delivery outbox — live PostgreSQL"
     return { server, url: `http://127.0.0.1:${address.port}` };
   }
 
-  function runFreshSender(crashAfterSend: boolean): void {
+  function runFreshSender(crashAfterSend: boolean, fixture: { tenantId: string; workspaceId: string }, deliveryId: string): void {
     execFileSync(process.execPath, [
       "node_modules/vitest/vitest.mjs",
       "run",
@@ -107,6 +107,9 @@ describe.skipIf(!enabled)("durable outbound delivery outbox — live PostgreSQL"
       env: {
         ...process.env,
         AIWS_OUTBOX_CHILD_PROCESS: "1",
+        AIWS_OUTBOX_WORKSPACE: fixture.workspaceId,
+        AIWS_OUTBOX_TENANT: fixture.tenantId,
+        AIWS_OUTBOX_DELIVERY: deliveryId,
         ...(crashAfterSend ? { AIWS_OUTBOX_CRASH_AFTER_SEND: "1" } : { AIWS_OUTBOX_CRASH_AFTER_SEND: "0" })
       }
     });
@@ -157,7 +160,7 @@ describe.skipIf(!enabled)("durable outbound delivery outbox — live PostgreSQL"
       // before its PostgreSQL delivered/ACK update. This is the ambiguous HTTP-success crash window.
       let crashStatus = 0;
       try {
-        runFreshSender(true);
+        runFreshSender(true, fixture, queued.id);
       } catch (error) {
         crashStatus = Number((error as { status?: number }).status ?? 0);
       }
@@ -175,7 +178,7 @@ describe.skipIf(!enabled)("durable outbound delivery outbox — live PostgreSQL"
         "UPDATE outbound_delivery_outbox SET lease_until=now()-interval '1 second' WHERE id=$1",
         [queued.id]
       );
-      runFreshSender(false);
+      runFreshSender(false, fixture, queued.id);
       const delivered = await pool.query(
         "SELECT status, attempts, delivered_at, payload_ciphertext, destination_ciphertext, secret_ciphertext FROM outbound_delivery_outbox WHERE id=$1",
         [queued.id]
