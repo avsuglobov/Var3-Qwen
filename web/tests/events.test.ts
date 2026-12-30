@@ -171,6 +171,31 @@ describe("emitEvent (этап 23)", () => {
     await vi.waitFor(() => expect(readSecrets().events?.webhookLastError).toBeUndefined());
   });
 
+  it("webhook retry reuses stable eventId, body and Idempotency-Key after a retryable 503", async () => {
+    writeEventsBlock({ toggles: { "email.received": { webhook: true } }, webhooks: { enabled: true, urls: ["https://hook.test/retry"], secret: "retry-secret" } });
+    const calls: Array<{ body: string; key: string; eventId: string; signature: string }> = [];
+    const fetchImpl = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+      const headers = init?.headers as Record<string, string>;
+      calls.push({
+        body: String(init?.body ?? ""),
+        key: headers["Idempotency-Key"] ?? "",
+        eventId: headers["X-AIWS-Event-Id"] ?? "",
+        signature: headers["X-AIWS-Signature"] ?? ""
+      });
+      return new Response("{}", { status: calls.length === 1 ? 503 : 200 });
+    }) as unknown as typeof fetch;
+    await emitEvent("email.received", { text: "retry me", fetchImpl });
+    await vi.waitFor(() => expect(calls).toHaveLength(2));
+    const payload = JSON.parse(calls[0].body) as { eventId: string };
+    expect(payload.eventId).toBeTruthy();
+    expect(calls[0].body).toBe(calls[1].body);
+    expect(calls[0].key).toBe(payload.eventId);
+    expect(calls[1].key).toBe(payload.eventId);
+    expect(calls[0].eventId).toBe(payload.eventId);
+    expect(calls[1].eventId).toBe(payload.eventId);
+    expect(calls[0].signature).toBe(calls[1].signature);
+  });
+
   it("webhook: длинный текст обрезается до 2000 знаков — как запись колокольчика", async () => {
     writeEventsBlock({ toggles: { "email.received": { webhook: true } }, webhooks: { enabled: true, urls: ["https://hook.test/long"] } });
     const calls: Array<{ body: string }> = [];
