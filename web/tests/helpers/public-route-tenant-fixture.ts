@@ -13,7 +13,11 @@ export async function withApprovedPublicRouteFixture<T extends object>(importOri
   const actual = await importOriginal();
   return {
     ...actual,
-    resolveMappedTenantIdentity: async (workspaceId: string): Promise<{ workspaceId: string; tenantId: string } | null> => {\n      if (!workspaceId || workspaceId === "default" || !/^[A-Za-z0-9-]{1,64}$/.test(workspaceId)) return null;\n      return { workspaceId, tenantId: "" };\n    },\n    resolveMappedTenantWorkspace: async (workspaceId: string): Promise<string | null> => {
+    resolveMappedTenantIdentity: async (workspaceId: string): Promise<{ workspaceId: string; tenantId: string } | null> => {
+      if (!workspaceId || workspaceId === "default" || !/^[A-Za-z0-9-]{1,64}$/.test(workspaceId)) return null;
+      return { workspaceId, tenantId: "" };
+    },
+    resolveMappedTenantWorkspace: async (workspaceId: string): Promise<string | null> => {
       if (!workspaceId || workspaceId === "default" || !/^[A-Za-z0-9-]{1,64}$/.test(workspaceId)) return null;
       // This is a route-handler test fixture, not a production authorization adapter.
       // Each test explicitly creates and seeds a named Workspace; production PostgreSQL
