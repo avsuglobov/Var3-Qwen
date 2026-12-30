@@ -93,6 +93,33 @@ describe.skipIf(!enabled)("W-4 Greenfield Tenant lifecycle — live PostgreSQL",
     await expect(resolveActiveTenantWorkerWorkspace(pool, workspaceId)).resolves.toBeNull();
   });
 
+  it("revalidates each worker before sequential tasks and does not leak ALS Tenant context", async () => {
+    const tenantA = randomUUID();
+    const tenantB = randomUUID();
+    const workspaceA = "ws-worker-seq-a-" + randomUUID().replaceAll("-", "").slice(0, 12);
+    const workspaceB = "ws-worker-seq-b-" + randomUUID().replaceAll("-", "").slice(0, 12);
+    for (const [tenantId, workspaceId] of [[tenantA, workspaceA], [tenantB, workspaceB]]) {
+      await pool.query("INSERT INTO saas_tenants (id,name,status,lifecycle_state) VALUES ($1,'Worker sequence fixture','active','active')", [tenantId]);
+      await pool.query("INSERT INTO workspaces (id,name,slug,plan) VALUES ($1,'Worker sequence fixture',$2,'free')", [workspaceId, workspaceId]);
+      await pool.query("INSERT INTO saas_tenant_workspaces (workspace_id,tenant_id,mapping_state,approved_at,approved_by) VALUES ($1,$2,'approved',now(),'worker-sequence-fixture')", [workspaceId, tenantId]);
+    }
+    const [{ runTickAcrossWorkspaces }, { workspaceContext }] = await Promise.all([
+      import("@/lib/server/workspaces"),
+      import("@/lib/server/workspaces/context")
+    ]);
+    const seen: Array<{ workspaceId: string; tenantId: string | undefined }> = [];
+    await runTickAcrossWorkspaces(async () => {
+      const current = workspaceContext();
+      if (!current) throw new Error("worker context missing");
+      seen.push({ workspaceId: current.workspaceId, tenantId: current.tenantId });
+      if (current.workspaceId === workspaceA) {
+        await pool.query("UPDATE saas_tenants SET lifecycle_state='grace_read_only' WHERE id=$1", [tenantB]);
+      }
+    });
+    expect(seen).toEqual([{ workspaceId: workspaceA, tenantId: tenantA }]);
+    expect(workspaceContext()).toBeNull();
+  });
+
   it("registers, activates exactly once under concurrency, then provisions the first approved Workspace", async () => {
     const tenantAdminId = "w4-greenfield-admin-" + randomUUID();
     const operatorId = "w4-greenfield-operator-" + randomUUID();
