@@ -317,7 +317,8 @@ code, pre, [data-key] { font-family: var(--font-data); }
 
 /* Плавность переходов — из токенов */
 .transition-ui {
-  transition-property: background-color, border-color, color, opacity, width;
+  /* Не интерполируем цвет текста: промежуточный оттенок при навигации может нарушить WCAG AA. */
+  transition-property: background-color, border-color, opacity, width;
   transition-duration: var(--motion-fast);
   transition-timing-function: var(--ease);
 }
