@@ -181,14 +181,21 @@ function createStore(): ServerStore {
 /** Синглтон через globalThis: dev-сервер пересоздаёт модуль при HMR, файл хранилища при этом общий. */
 const globalStore = globalThis as unknown as { __aiwsServerStore?: ServerStore };
 
+export function assertTenantStorageBoundary(
+  driverName: StorageDriver["name"],
+  context: ReturnType<typeof workspaceContext> = workspaceContext()
+): void {
+  if (context?.tenantId && driverName !== "postgres") {
+    throw new ApiError("unavailable", "Tenant runtime requires PostgreSQL-backed workspace, blob and search isolation");
+  }
+}
+
 export function getServerStore(): ServerStore {
   if (!globalStore.__aiwsServerStore) globalStore.__aiwsServerStore = createStore();
   const context = workspaceContext();
-  if (context?.tenantId && globalStore.__aiwsServerStore.driver.name !== "postgres") {
-    // File/SQLite blobs and search indexes are physically global. Never allow a
-    // Tenant-bound request/worker to reach them, including direct driver methods.
-    throw new ApiError("unavailable", "Tenant runtime requires PostgreSQL-backed workspace, blob and search isolation");
-  }
+  // File/SQLite blobs and search indexes are physically global. Never allow a
+  // Tenant-bound request/worker to reach them, including direct driver methods.
+  assertTenantStorageBoundary(globalStore.__aiwsServerStore.driver.name, context);
   return globalStore.__aiwsServerStore;
 }
 
