@@ -147,6 +147,19 @@ describe("волна 5, шаг 18: драйверы STT", () => {
 });
 
 describe("волна 5, шаг 18: изоляция workspaceId", () => {
+  it("Tenant STT fails closed before provider, quota or trace when mapping is not active", async () => {
+    const ws = await createWorkspace("Компания STT без активного Tenant mapping");
+    const fetchMock = vi.fn(async () => Response.json({ text: "must not be called" }));
+    await expect(runWithWorkspace(ws.id, () => transcribeAudio(
+      AUDIO_BYTES, "audio/ogg", WHISPER, { fetchImpl: fetchMock as unknown as typeof fetch }
+    ), {
+      userId: null, role: null, tenantId: "tenant-stt-unmapped", actorType: "system_worker"
+    })).rejects.toThrow();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(fs.existsSync(path.join(process.env.AIWS_DATA_DIR!, "ai-usage", `${ws.id}.json`))).toBe(false);
+    expect(fs.existsSync(path.join(process.env.AIWS_DATA_DIR!, "ai-traces", `${ws.id}.json`))).toBe(false);
+  });
+
   it("конфиг STT в secrets-ws/<id>.json; квоты и трейс — файлы воркспейса", async () => {
     const ws = await createWorkspace("Компания STT");
     await runWithWorkspace(ws.id, async () => {
