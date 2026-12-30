@@ -41,7 +41,6 @@ vi.mock("@/lib/server/workspaces", async (importOriginal) => {
  */
 
 const STEP15_TEST_WORKSPACE = "ws-step15-test";
-const STEP15_TEST_TENANT = "00000000-0000-4000-8000-000000000015";
 const step15TenantState = vi.hoisted(() => ({ adminUserIds: new Set<string>() }));
 
 vi.mock("@/lib/server/tenant-context-store", () => ({
@@ -66,7 +65,7 @@ beforeEach(async () => {
   enterWorkspaceContext(STEP15_TEST_WORKSPACE, {
     userId: "bootstrap-admin",
     role: "admin",
-    tenantId: STEP15_TEST_TENANT,
+    tenantId: "",
     tenantRole: "tenant_admin"
   });
   await getServerStore().api.data.reset();
