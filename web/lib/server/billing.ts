@@ -3,7 +3,7 @@ import { readCredentials, writeCredentials } from "@/lib/server/secrets";
 import type { BillingBlock } from "@/lib/integrations/types";
 import type { Invoice } from "@/lib/schemas";
 import { currentWorkspaceOrDefault, publicRouteWorkspace, registerPublicRoute } from "@/lib/server/workspaces";
-import { runWithWorkspace } from "@/lib/server/workspaces/context";
+import { runWithWorkspace, workspaceContext } from "@/lib/server/workspaces/context";
 
 /**
  * Серверный слой биллинга-заглушки (этап 31): реквизиты карты владельца в secrets.json
@@ -136,6 +136,8 @@ export async function invoiceByPayToken(token: string): Promise<Invoice | null> 
   const { getServerStore } = await import("@/lib/server/store");
   const identity = await publicRouteTenantIdentity("pay", token);
   if (!identity) return null;
+  const current = workspaceContext();
+  if (current?.tenantId && (current.tenantId !== identity.tenantId || current.workspaceId !== identity.workspaceId)) return null;
   const lookup = async (): Promise<Invoice | null> => {
     const invoices = await getServerStore().api.invoices.list();
     return invoices.find((inv) => inv.payToken === token) ?? null;
