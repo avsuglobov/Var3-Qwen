@@ -34,7 +34,7 @@ vi.mock("@/lib/server/tenant-context-store", () => ({
     if (workspaceId !== "ws-notes-test") return null;
     return {
       userId,
-      tenantId: "00000000-0000-4000-8000-000000000004",
+      tenantId: "",
       workspaceId,
       tenantRole: userId === "u-admin" ? "tenant_admin" : "member",
       workspaceRole: userId === "u-manager" ? "manager" : "admin"
@@ -101,6 +101,7 @@ beforeEach(async () => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  enterWorkspaceContext("default", { userId: null, role: null });
 });
 
 /* ----------------------------------------------------------- Заметки и упоминания */
