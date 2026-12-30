@@ -21,7 +21,7 @@ function makeUrl(base, database, username, password) {
   return url.toString();
 }
 function envLine(name, value) {
-  if (/[\\r\\n]/.test(value)) throw new Error("invalid generated environment value");
+  if (/[\r\n]/.test(value)) throw new Error("invalid generated environment value");
   return name + "=" + value + "\n";
 }
 
