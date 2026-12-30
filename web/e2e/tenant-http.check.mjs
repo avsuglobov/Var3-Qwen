@@ -619,6 +619,15 @@ try {
   const closeWidget2 = await json("PUT", `/api/collections/conversations/${widgetMessage2Body.conversationId}`, {
     status: "Обработано"
   }, { cookie: cookieA });
+  let secondRateMapping = { rows: [] };
+  for (let attempt = 0; attempt < 30 && secondRateMapping.rows.length === 0; attempt += 1) {
+    secondRateMapping = await sql(
+      "SELECT key FROM workspace_kv WHERE workspace_id='default' AND key LIKE 'aiws-route:rate:%' AND value #>> '{}' = $1 AND key <> $2 LIMIT 1",
+      [wsA, "aiws-route:rate:" + rateTokenA]
+    );
+    if (secondRateMapping.rows.length === 0) await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  check("second widget CSAT request is durably registered before rating mutation", secondRateMapping.rows.length === 1);
   const widgetRateA = await json("POST", `/api/widget/${widgetTokenA}/rate?workspaceId=${wsB}`, {
     sessionId: widgetSession2, score: 4, comment: "widget rating A", workspaceId: wsB, tenantId: tenantB
   }, { "x-workspace": wsB, "x-tenant-id": tenantB });
@@ -636,8 +645,13 @@ try {
   await sql("UPDATE saas_tenants SET status='active' WHERE id=$1", [tenantA]);
   await sql("UPDATE saas_tenant_workspaces SET mapping_state='pending_review', approved_at=NULL, approved_by=NULL WHERE tenant_id=$1", [tenantA]);
   const revokedRate = await json("GET", `/api/rate/${rateTokenA}`);
+  const revokedWidgetRate = await json("POST", `/api/widget/${widgetTokenA}/rate`, {
+    sessionId: widgetSession2, score: 2
+  });
   check("revoked/pending-review public rate mapping fails closed (404)", revokedRate.status === 404,
     "status=" + revokedRate.status);
+  check("revoked/pending-review widget token cannot submit a CSAT mutation (404)", revokedWidgetRate.status === 404,
+    "status=" + revokedWidgetRate.status);
   await sql("UPDATE saas_tenant_workspaces SET mapping_state='approved', approved_at=now(), approved_by='http-tenant-acceptance' WHERE tenant_id=$1", [tenantA]);
 
   /* ------------------------------------------------------------- фаза 4b: session lifecycle */
