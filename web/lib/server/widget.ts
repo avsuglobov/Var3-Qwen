@@ -279,6 +279,9 @@ export async function handleWidgetMessage(input: { token: string; sessionId: str
     });
     reply = r.text;
   } catch (e) {
+    // A provider response without durable Tenant usage attribution is not success.
+    // Propagate this one failure so the public caller can retry with the same idempotency key.
+    if (e instanceof ApiError && e.code === "unavailable" && e.message.includes("AI usage")) throw e;
     // Честность: сбой провайдера не выдумывает ответ — диалог уходит человеку.
     const reason = e instanceof Error ? e.message.slice(0, 160) : "провайдер ИИ недоступен";
     reply = `Не удалось получить ответ ИИ (${reason}). Ваш вопрос передан менеджеру — ответим вручную.`;
