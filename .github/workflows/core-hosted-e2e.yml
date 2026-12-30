@@ -317,10 +317,57 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  outbound-outbox-postgres:
+    name: Durable outbound outbox acceptance PostgreSQL \${{ matrix.pg }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        pg: [16, 17]
+    services:
+      postgres:
+        image: postgres:\${{ matrix.pg }}-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: pg-harness-\${{ github.run_id }}-\${{ github.run_attempt }}-outbox-pg\${{ matrix.pg }}
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      PG_HARNESS_ADMIN_URL: postgresql://postgres:pg-harness-\${{ github.run_id }}-\${{ github.run_attempt }}-outbox-pg\${{ matrix.pg }}@127.0.0.1:5432/postgres
+      PG_HARNESS_SUITE: tenant-lifecycle
+      PG_HARNESS_EXPECTED_PG: \${{ matrix.pg }}
+      PG_HARNESS_EXPECTED_ADMIN_PASSWORD: pg-harness-\${{ github.run_id }}-\${{ github.run_attempt }}-outbox-pg\${{ matrix.pg }}
+      AIWS_PG_LIVE_REQUIRED: "1"
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: \${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: npm ci
+        working-directory: web
+        run: npm ci
+      - name: Provision isolated Tenant PostgreSQL database and ownership marker
+        working-directory: web
+        run: node scripts/provision-postgres-test.mjs
+      - name: Durable outbox crash/restart, timeout, retry and Tenant fence acceptance
+        working-directory: web
+        run: npx vitest run --no-file-parallelism --reporter=verbose tests/outbound-outbox-postgres.integration.test.ts
+
   required-gate:
     name: Required CORE gate (no skipped mandatory jobs)
     if: always()
-    needs: [ast-audit, tenant-postgres, txcore-cluster, full-quality, http-tenant-acceptance]
+    needs: [ast-audit, tenant-postgres, txcore-cluster, full-quality, http-tenant-acceptance, outbound-outbox-postgres]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -334,6 +381,7 @@ jobs:
           TXCORE_RESULT: ${{ needs.txcore-cluster.result }}
           QUALITY_RESULT: ${{ needs.full-quality.result }}
           HTTP_TENANT_RESULT: ${{ needs.http-tenant-acceptance.result }}
+          OUTBOX_RESULT: ${{ needs.outbound-outbox-postgres.result }}
           HTTP_REQUIRED: ${{ (github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/core/'))) || (github.event_name == 'pull_request' && (github.base_ref == 'main' || startsWith(github.base_ref, 'core/')) && startsWith(github.head_ref, 'core/') && github.event.pull_request.head.repo.full_name == github.repository) }}
         run: |
           printf 'AST=%s\\nTenant PostgreSQL matrix=%s\\nQuality=%s\\nHTTP Tenant acceptance=%s\\n' "$AST_RESULT" "$TENANT_PG_RESULT" "$QUALITY_RESULT" "$HTTP_TENANT_RESULT"
@@ -341,4 +389,5 @@ jobs:
           test "$TENANT_PG_RESULT" = success
           test "$TXCORE_RESULT" = success
           test "$QUALITY_RESULT" = success
+          test "$OUTBOX_RESULT" = success
           node --input-type=module -e 'import { assertTenantHttpAcceptanceResult } from "./web/e2e/lib/tenant-http-db-safety.mjs"; assertTenantHttpAcceptanceResult(process.env.HTTP_TENANT_RESULT, process.env.HTTP_REQUIRED === "true");'
