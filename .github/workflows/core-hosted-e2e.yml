@@ -314,6 +314,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - name: Require every mandatory job to succeed
         env:
           AST_RESULT: ${{ needs.ast-audit.result }}
