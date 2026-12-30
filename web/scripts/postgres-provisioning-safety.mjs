@@ -5,8 +5,8 @@ const ALLOWED_SUITES = new Set(["postgres-tenancy", "txcore-postgres"]);
 export function validateProvisioningTarget(adminDsn, env = process.env) {
   if (env.GITHUB_ACTIONS !== "true" ||
       env.GITHUB_REPOSITORY !== "avsuglobov/Var3-Qwen" ||
-      !/^\\d+$/.test(String(env.GITHUB_RUN_ID ?? "")) ||
-      !/^\\d+$/.test(String(env.GITHUB_RUN_ATTEMPT ?? "")) ||
+      !/^\d+$/.test(String(env.GITHUB_RUN_ID ?? "")) ||
+      !/^\d+$/.test(String(env.GITHUB_RUN_ATTEMPT ?? "")) ||
       !env.GITHUB_ENV ||
       !ALLOWED_JOBS.has(String(env.GITHUB_JOB ?? ""))) {
     throw new Error("PostgreSQL harness provisioning requires an approved repository/job GitHub Actions identity");
