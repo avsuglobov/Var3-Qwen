@@ -160,6 +160,29 @@ jobs:
                   conn.execute(Path(path).read_text())
               print(f"applied {path} to job-local ephemeral PostgreSQL")
           PY
+      - name: Grant app_login CONNECT on the isolated TXCORE database
+        shell: bash
+        run: |
+          python - <<'PY'
+          import os
+          import psycopg
+          from urllib.parse import urlparse
+
+          dsn = os.environ["TXCORE_TEST_ADMIN_URL"]
+          parsed = urlparse(dsn)
+          database = parsed.path.lstrip("/")
+          if parsed.username != "postgres" or not database.startswith("aiws_t_"):
+              raise SystemExit("refusing CONNECT grant outside the job-owned TXCORE database")
+          quoted = '"' + database.replace('"', '""') + '"'
+          with psycopg.connect(dsn) as conn:
+              identity = conn.execute("SELECT current_user, current_database()").fetchone()
+              if identity != ("postgres", database):
+                  raise SystemExit("TXCORE admin database identity mismatch")
+              role = conn.execute("SELECT 1 FROM pg_roles WHERE rolname = 'app_login'").fetchone()
+              if role is None:
+                  raise SystemExit("app_login role is not provisioned")
+              conn.execute("GRANT CONNECT ON DATABASE " + quoted + " TO app_login")
+          PY
       - name: TXCORE PostgreSQL integration
         working-directory: web
         run: npx vitest run --no-file-parallelism --reporter=verbose tests/txcore-postgres.integration.test.ts
