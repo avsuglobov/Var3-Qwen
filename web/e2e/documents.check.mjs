@@ -147,14 +147,14 @@ async function main() {
     const over = [];
     for (const theme of ["light", "dark"]) {
       await page.emulateMedia({ colorScheme: theme }); await page.evaluate(() => localStorage.removeItem("aiws-theme"));
-      for (const w of [375, 768, 1280, 1440, 1920]) {
+      for (const w of [360, 375, 768, 1280, 1440, 1920]) {
         await page.setViewportSize({ width: w, height: 900 });
         await open();
         const o = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
         if (o[0] > o[1]) over.push(`docs ${theme} ${w}: ${o[0]}>${o[1]}`);
       }
     }
-    check("overflow: нет горизонтальной прокрутки на 375/768/1280/1440/1920 в обеих темах" + (over.length ? " [" + over.slice(0, 4).join("; ") + "]" : ""), over.length === 0);
+    check("overflow: нет горизонтальной прокрутки на 360/375/768/1280/1440/1920 в обеих темах" + (over.length ? " [" + over.slice(0, 4).join("; ") + "]" : ""), over.length === 0);
     await page.setViewportSize({ width: 1440, height: 900 });
     const bad = {};
     for (const theme of ["light", "dark"]) {

@@ -193,7 +193,7 @@ export function DocumentsView() {
           <CardContent>
             <div className="mb-3 flex min-w-0 flex-wrap items-center justify-between gap-2">
               <div className="section-label">Очередь согласования</div>
-              <div className="inline-flex items-center gap-0.5 rounded-chip border border-border bg-card p-0.5" role="group" aria-label="Фильтр очереди">
+              <div className="inline-flex max-w-full flex-wrap items-center gap-0.5 rounded-chip border border-border bg-card p-0.5" role="group" aria-label="Фильтр очереди">
                 {DOC_FILTERS.map((f) => (
                   <button
                     key={f.id}
