@@ -103,7 +103,7 @@ Use production code and real HTTP/DB/driver implementations where required. Do n
 
 ## Progress update — 2026-12-30 (implementation in progress)
 
-**Active CORE branch HEAD:** `202a883d95b8c140553971b4348a67bce3d0ba4f`  
+**Active CORE branch HEAD:** `940ac965f4bca3e0acad0b8e2e7654b1aa2ccb0e`  
 **Scope discipline:** still only `core/CORE-TENANT-ISOLATION-REGRESSION-20261230`; no PR, no new branch, no merge, no main changes.
 
 ### Completed and verified before the current block
@@ -112,7 +112,7 @@ Use production code and real HTTP/DB/driver implementations where required. Do n
 - Those results are historical for `acc43f6...`, not proof for the current HEAD.
 
 ### Changes now present on the active CORE branch; exact-head verification pending
-- Storage boundary tests now seed real File/SQLite snapshot and search-index data, then attempt reads, writes, metadata/search access and retained backend access from a foreign Tenant context.
+- Storage boundary tests now seed real File/SQLite snapshot and search-index data, then attempt reads, writes, metadata/search access and retained backend access from a foreign Tenant context; the async search assertion is awaited.
 - Search HTTP acceptance covers A/B parallel queries, entity filters, limit handling, empty foreign results, no total/count side-channel and direct foreign lead IDs.
 - Public-route acceptance additionally covers token owner binding, spoofed Tenant/Workspace values, payment claim replay, widget/rate CSAT writes, suspension and pending-review rejection.
 - CRM now revalidates the Tenant lifecycle before every provider HTTP call and before persisting success/error metadata after provider activity. Live HTTP acceptance exercises separate A/B Bitrix-compatible receivers, CRM replay, provider failure/manual recovery, and a mapping-revocation race between contact and lead creation.
@@ -121,8 +121,8 @@ Use production code and real HTTP/DB/driver implementations where required. Do n
 - The active branch includes new tests for those paths, but none are marked PASS until current exact-HEAD Actions finish.
 
 ### Current Actions for the active HEAD
-- CORE hosted E2E: [run #52763163715](https://github.com/avsuglobov/Var3-Qwen/actions/runs/52763163715) — pending/queued at handoff update.
-- CI: [run #52763163788](https://github.com/avsuglobov/Var3-Qwen/actions/runs/52763163788) — queued at handoff update.
+- CORE hosted E2E: [run #52763898030](https://github.com/avsuglobov/Var3-Qwen/actions/runs/52763898030) — pending/queued at handoff update.
+- CI: [run #52763898029](https://github.com/avsuglobov/Var3-Qwen/actions/runs/52763898029) — queued at handoff update.
 
 ### Explicit residuals / do-not-overclaim
 - Webhook delivery has immediate idempotent retry and replay-key behavior, but **a durable sender-side webhook outbox with automatic replay after process restart is not implemented or proven yet**. This remains an open adversarial gap.
