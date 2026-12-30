@@ -320,7 +320,13 @@ async function main() {
     return sec ? [...sec.querySelectorAll("[cmdk-item]")].map((e) => e.textContent.trim()) : [];
   });
   check("⌘K: поиск по подстроке — «задач» находит в «Разделах» только «Задачи» (без нечётких совпадений)", found.length === 1 && found[0] === "Задачи", JSON.stringify(found));
-  // Этап 26: серверный FTS-поиск в палитре — «тариф» находит сущности данных с пометкой типа и сниппетом
+  // Этап 26: серверный FTS-поиск в палитре — «тариф» находит сущности данных с пометкой типа и сниппетом.
+  // Серверный чистый старт намеренно пустой (этап 31): тест не должен полагаться на скрытые
+  // demo seed defaults. Поднимаем демо-данные явно в изолированном AIWS_DATA_DIR этого CI job.
+  const searchFixture = await fetch(`${BASE}/api/data/demo`, { method: "POST" });
+  const searchFixtureBody = await searchFixture.text();
+  check("этап 26: подготовка изолированных demo-данных для FTS-поиска", searchFixture.ok, `${searchFixture.status}: ${searchFixtureBody.slice(0, 180)}`);
+  if (!searchFixture.ok) throw new Error(`FTS E2E fixture seed failed: ${searchFixture.status} ${searchFixtureBody.slice(0, 300)}`);
   await page.locator("[cmdk-input]").fill("тариф");
   await page.waitForSelector("[data-testid^=search-result]", { timeout: 8000 });
   const hits = await page.evaluate(() => [...document.querySelectorAll("[data-testid^=search-result]")].map((e) => e.getAttribute("data-testid")));
