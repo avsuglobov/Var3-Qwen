@@ -120,6 +120,23 @@ describe.skipIf(!enabled)("W-4 Greenfield Tenant lifecycle — live PostgreSQL",
     expect(workspaceContext()).toBeNull();
   });
 
+  it("blocks an external side effect immediately after Tenant lifecycle or mapping revocation", async () => {
+    const tenantId = randomUUID();
+    const workspaceId = "ws-worker-effect-" + randomUUID().replaceAll("-", "").slice(0, 16);
+    await pool.query("INSERT INTO saas_tenants (id,name,status,lifecycle_state) VALUES ($1,'Side effect fixture','active','active')", [tenantId]);
+    await pool.query("INSERT INTO workspaces (id,name,slug,plan) VALUES ($1,'Side effect fixture',$2,'free')", [workspaceId, workspaceId]);
+    await pool.query("INSERT INTO saas_tenant_workspaces (workspace_id,tenant_id,mapping_state,approved_at,approved_by) VALUES ($1,$2,'approved',now(),'side-effect-fixture')", [workspaceId, tenantId]);
+    const [{ assertTenantSideEffectAllowed }, { runWithWorkspace }] = await Promise.all([
+      import("@/lib/server/tenant-side-effect-fence"),
+      import("@/lib/server/workspaces/context")
+    ]);
+    const workerContext = () => ({ userId: null, role: null, tenantId, actorType: "system_worker" as const });
+    await expect(runWithWorkspace(workspaceId, assertTenantSideEffectAllowed, workerContext())).resolves.toBeUndefined();
+
+    await pool.query("UPDATE saas_tenant_workspaces SET mapping_state='pending_review', approved_at=NULL, approved_by=NULL WHERE workspace_id=$1", [workspaceId]);
+    await expect(runWithWorkspace(workspaceId, assertTenantSideEffectAllowed, workerContext())).rejects.toMatchObject({ code: "forbidden" });
+  });
+
   it("registers, activates exactly once under concurrency, then provisions the first approved Workspace", async () => {
     const tenantAdminId = "w4-greenfield-admin-" + randomUUID();
     const operatorId = "w4-greenfield-operator-" + randomUUID();
