@@ -29,6 +29,8 @@ export interface WorkspaceRequestContext {
   /** Durable Tenant identity resolved by the W-3.1 request guard. */
   tenantId?: string;
   tenantRole?: "tenant_admin" | "member";
+  /** Explicit non-human principal for audited service/public operations. */
+  actorType?: "member" | "public_widget_anonymous" | "system_worker";
 }
 
 const als = new AsyncLocalStorage<WorkspaceRequestContext>();
@@ -47,7 +49,7 @@ export function currentWorkspaceId(): string | null {
 export function runWithWorkspace<T>(
   workspaceId: string,
   fn: () => T,
-  user?: { userId: string | null; role: WorkspaceRequestContext["role"]; tenantId?: string; tenantRole?: WorkspaceRequestContext["tenantRole"] }
+  user?: { userId: string | null; role: WorkspaceRequestContext["role"]; tenantId?: string; tenantRole?: WorkspaceRequestContext["tenantRole"]; actorType?: WorkspaceRequestContext["actorType"] }
 ): T {
   const parent = als.getStore();
   // Preserve authorization only for a nested operation in the SAME Workspace.
@@ -61,7 +63,8 @@ export function runWithWorkspace<T>(
     userId: user ? user.userId : inherited?.userId ?? null,
     role: user ? user.role : inherited?.role ?? null,
     ...((user?.tenantId ?? inheritedTenant?.tenantId) ? { tenantId: user?.tenantId ?? inheritedTenant?.tenantId } : {}),
-    ...((user?.tenantRole ?? inheritedTenant?.tenantRole) ? { tenantRole: user?.tenantRole ?? inheritedTenant?.tenantRole } : {})
+    ...((user?.tenantRole ?? inheritedTenant?.tenantRole) ? { tenantRole: user?.tenantRole ?? inheritedTenant?.tenantRole } : {}),
+    ...((user?.actorType ?? inheritedTenant?.actorType) ? { actorType: user?.actorType ?? inheritedTenant?.actorType } : {})
   };
   return als.run(context, fn);
 }
@@ -71,8 +74,8 @@ export function runWithWorkspace<T>(
  * синхронный, а обернуть им обработчик маршрута он не может — enterWith распространяет
  * контекст на все последующие await'ы того же запроса. Вызывается ДО первого await маршрута.
  */
-export function enterWorkspaceContext(workspaceId: string, user?: { userId: string | null; role: WorkspaceRequestContext["role"]; tenantId?: string; tenantRole?: WorkspaceRequestContext["tenantRole"] }): void {
-  als.enterWith({ workspaceId, userId: user?.userId ?? null, role: user?.role ?? null, ...(user?.tenantId ? { tenantId: user.tenantId } : {}), ...(user?.tenantRole ? { tenantRole: user.tenantRole } : {}) });
+export function enterWorkspaceContext(workspaceId: string, user?: { userId: string | null; role: WorkspaceRequestContext["role"]; tenantId?: string; tenantRole?: WorkspaceRequestContext["tenantRole"]; actorType?: WorkspaceRequestContext["actorType"] }): void {
+  als.enterWith({ workspaceId, userId: user?.userId ?? null, role: user?.role ?? null, ...(user?.tenantId ? { tenantId: user.tenantId } : {}), ...(user?.tenantRole ? { tenantRole: user.tenantRole } : {}), ...(user?.actorType ? { actorType: user.actorType } : {}) });
 }
 
 /** Update the same ALS store after an awaited authorization lookup. */
