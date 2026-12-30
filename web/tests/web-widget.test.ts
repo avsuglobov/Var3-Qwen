@@ -43,7 +43,7 @@ const json = (body: unknown, headers: Record<string, string> = {}, method = "POS
   new Request("http://x/widget", { method, headers: { "content-type": "application/json", ...headers }, body: method === "GET" ? undefined : JSON.stringify(body) });
 
 const post = (token: string, body: unknown, headers: Record<string, string> = {}): Promise<Response> =>
-  messagesPost(json(body, headers), { params: Promise.resolve({ token }) });
+  messagesPost(json(body, { "idempotency-key": "test-widget-operation-0001", ...headers }), { params: Promise.resolve({ token }) });
 
 const SESS = "sess-12345678";
 
