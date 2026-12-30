@@ -1582,6 +1582,7 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
     const contextB = { userId: null, role: null, tenantId: tenantB, actorType: "system_worker" as const };
     const requests: Array<{ path: string; authorization: string }> = [];
     let failA = false;
+    const previousMasterKey = process.env.AIWS_MASTER_KEY;
     const provider = createServer((req, res) => {
       const pathname = new URL(req.url ?? "/", "http://127.0.0.1").pathname;
       requests.push({ path: pathname, authorization: String(req.headers.authorization ?? "") });
@@ -1664,6 +1665,8 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
       expect((JSON.parse(readFileSync(usagePathA, "utf8")) as { sttRequests: number }).sttRequests).toBe(1);
       await pg.query("UPDATE saas_tenant_workspaces SET mapping_state='approved', approved_at=now(), approved_by='stt-fixture' WHERE workspace_id=$1", [wsA.id]);
     } finally {
+      if (previousMasterKey === undefined) delete process.env.AIWS_MASTER_KEY;
+      else process.env.AIWS_MASTER_KEY = previousMasterKey;
       await new Promise<void>((resolve) => provider.close(() => resolve()));
       await pg.query("DELETE FROM saas_tenant_workspaces WHERE tenant_id = ANY($1::uuid[])", [[tenantA, tenantB]]);
       await pg.query("DELETE FROM saas_tenants WHERE id = ANY($1::uuid[])", [[tenantA, tenantB]]);
