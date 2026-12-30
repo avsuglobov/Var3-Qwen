@@ -335,3 +335,19 @@ Re-downloaded and inspected the original UI audit artifacts from run #5274992757
 - UI audit #52777980428 is still **IN_PROGRESS** on the exact SHA; both PG16/PG17 P1a captures are running after successful setup/build/safety-guard steps.
 - The a11y browser suite now adds 768/1024/1920 checks in both emulated color schemes for Overview, CRM Docs/Tabs, Tasks and Settings, in addition to the existing 390/1440 checks and Light/Dark screenshot pairs.
 - Full task verdict remains **NOT PASS / PENDING** until the exact-SHA UI audit finishes and the artifacts, traces, per-phase logs, a11y checks and role request assertions are reviewed.
+
+## 20. Stage 11 UI-audit failure classification and test-harness correction
+
+Run #52777980428 completed with both PostgreSQL matrix jobs failed only in the keyboard/dialog/menu/mobile accessibility step:
+- PG16 job `163359274782`; PG17 job `163359275303`.
+- On both majors, build and P1a/P1b/P2/P3/P4/P5 completed successfully. P1a/P1b/P2/P3/P4/P5 checkpoint artifacts were uploaded.
+- Both failures had the same Playwright strict-mode error: `page.locator("header")` matched both the sticky App Shell topbar and the Overview section header. The mobile header geometry assertion was intended to inspect the App Shell topbar, so this is a **test selector ambiguity**, not a product layout defect.
+- The mobile tabbar and safe-area assertions immediately before it passed on both PG16/PG17. The later viewer-role/system browser regression step was skipped because the preceding accessibility step failed.
+- Corrected the selector to `header.sticky` in commit `2fff6c16f2969f0d70085d576ff0ac8f0fd0cb32`.
+
+Exact-head reruns:
+- CI #52789056694 — queued on `2fff6c16...`.
+- UI audit #52789056679 — in progress on `2fff6c16...`.
+- The new audit must be checked for both majors through P5, keyboard/a11y, viewer/system regression, artifacts and post-processing. Previous run failures remain recorded; they are not retroactively called passes.
+
+Current verdict: **NOT PASS / VALIDATION IN PROGRESS**. The confirmed failure cause is a test-harness selector ambiguity and has been fixed in source; exact-head CI/UI rerun results are pending.
