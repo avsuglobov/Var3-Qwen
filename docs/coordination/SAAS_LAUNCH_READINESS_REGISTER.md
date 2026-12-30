@@ -397,3 +397,15 @@ Source: [DESIGN-PR137-CI-ORCHESTRATION-REMEDIATION-PLAN-20261227.md](handoffs/in
 - Exact pre-merge DESIGN HEAD `6c6fe083...`: CI #52693437338 SUCCESS (16/16 jobs, включая PG16/PG17 suites); UI audit #52693437386 SUCCESS на PG16/PG17. В отчётах UI audit остаются accessibility follow-up findings: PG16 31 critical / 16 important snapshots; PG17 31 critical / 15 important snapshots.
 - На merge commit `b937513...` post-merge CI #52697274406 и CORE hosted #52697274530 были IN_PROGRESS при проверке. PASS не заявлять до завершения.
 - `Coordination` остаётся доступной веткой; этот refresh касается только координационной документации. Перед новой реализацией обязателен fresh preflight live refs/SHAs/PR/CI. Новая ветка или PR этим обновлением не разрешены.
+
+
+---
+
+## Current launch gate override — 2026-12-30
+
+- Engineering CI / PostgreSQL suites: PASS on exact main SHA `b93751331bd12a7b7e32db38946447afdaf5383e`.
+- Real-HTTP Tenant acceptance: PASS, PG16 72/72 and PG17 72/72.
+- AST evidence: scanner SUCCESS; 220 unresolved calls remain to classify; independent Store/worker/API v1 coverage review pending.
+- AUDIT-008/009: OPEN pending independent external review; do not mark CLOSED.
+- Customer-data admission / SaaS launch: NO-GO pending accepted independent review and explicit owner decision.
+- Accessibility, Data Owner/TAC/TM, Storage durability and production resilience gates remain separate and outstanding.
