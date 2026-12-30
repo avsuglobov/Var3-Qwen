@@ -46,7 +46,7 @@ const step15TenantState = vi.hoisted(() => ({ adminUserIds: new Set<string>() })
 vi.mock("@/lib/server/tenant-context-store", () => ({
   resolveRuntimeTenantRequestContext: vi.fn(async (userId: string, workspaceId: string) => {
     if (workspaceId !== "ws-step15-test" || !step15TenantState.adminUserIds.has(userId)) return null;
-    return { userId, tenantId: "00000000-0000-4000-8000-000000000015", workspaceId, tenantRole: "tenant_admin", workspaceRole: "admin" };
+    return { userId, tenantId: "", workspaceId, tenantRole: "tenant_admin", workspaceRole: "admin" };
   }),
   hasRuntimePlatformOperatorGrant: vi.fn(async () => false)
 }));
@@ -79,6 +79,7 @@ afterEach(() => {
   fs.rmSync(dir, { recursive: true, force: true });
   delete process.env.AIWS_DATA_DIR;
   delete process.env.AIWS_DB_DRIVER;
+  enterWorkspaceContext("default", { userId: null, role: null });
 });
 
 const req = (url: string, method: string, body?: unknown, cookie?: string): Request =>
