@@ -2,6 +2,7 @@ import { ApiError } from "@/lib/api/types";
 import { crmBlockSchema } from "@/lib/integrations/types";
 import { credentialsOf, readCrmBlock } from "@/lib/server/secrets";
 import { currentWorkspaceId, DEFAULT_WORKSPACE_ID } from "@/lib/server/workspaces/context";
+import { assertTenantSideEffectAllowed } from "@/lib/server/tenant-side-effect-fence";
 import { APP_NAME } from "@/lib/config";
 import fs from "node:fs";
 import path from "node:path";
@@ -131,6 +132,8 @@ export function crmTitleOf(channel: string): string {
 
 /** Один запрос к API CRM с таймаутом 8 с и честным разбором ошибки. */
 async function crmFetch(url: string, init: RequestInit, deps: CrmDeps): Promise<Record<string, unknown> | unknown[]> {
+  // Bitrix/amo may require several HTTP calls per sync; revalidate before every external write.
+  await assertTenantSideEffectAllowed();
   const res = await (deps.fetchImpl ?? fetch)(url, { ...init, signal: AbortSignal.timeout(CRM_TIMEOUT_MS) });
   if (!res.ok) {
     const detail = (await res.text().catch(() => "")).slice(0, 200);
