@@ -35,7 +35,7 @@ describe("CORE Tenant storage driver boundary", () => {
     })).toThrow(TENANT_ERROR);
   });
 
-  it.each(["file", "sqlite"] as const)("rechecks Tenant context on every retained %s driver and search operation", (driverName) => {
+  it.each(["file", "sqlite"] as const)("rechecks Tenant context on every retained %s driver and search operation", async (driverName) => {
     const dir = mkdtempSync(path.join(tmpdir(), "tenant-storage-boundary-"));
     vi.stubEnv("AIWS_DB_DRIVER", driverName);
     const driver = createStorageDriver(dir);
