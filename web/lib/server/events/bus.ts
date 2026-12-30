@@ -15,8 +15,8 @@ import { assertTenantSideEffectAllowed } from "@/lib/server/tenant-side-effect-f
  * (код события маппится на событие этапа 20 — тумблеры «Уведомлений» остаются совместимыми)
  * и webhook POST на настроенные URL (до 3, таймаут 10 с, fire-and-forget; Волна 6, Шаг 22:
  * при заданном секрете приёмника каждая доставка подписывается HMAC-SHA256 — заголовки
- * X-AIWS-Timestamp / X-AIWS-Signature от строки `${timestamp}.${rawBody}`;
- * ретраи — вне этапа; push — вне этапа, «опционально» по дорожной карте).
+ * X-AIWS-Timestamp / X-AIWS-Signature от строки `${timestamp}.${rawBody}`; повторная
+ * доставка использует стабильные eventId / Idempotency-Key, чтобы приёмник мог дедуплицировать retry).
  * Подписки по роли: у каждого кода минимальная роль видимости — запись с roles видна в
  * колокольчике только этим ролям (фильтрует GET /api/events); записи нет — всем.
  * Шина никогда не роняет вызвавший поток: каждая доставка в try/catch, сбои — в лог и
@@ -131,6 +131,12 @@ const WEBHOOK_TIMEOUT_MS = 10_000;
  * webhooks). Возвращает число записанных в колокольчик уведомлений (0 или 1 — для тестов).
  */
 export async function emitEvent(code: EventCode, opts: EmitOptions): Promise<number> {
+  try { await assertTenantSideEffectAllowed(); }
+  catch (error) {
+    console.warn("[events] Tenant lifecycle fence denied event", error);
+    return 0;
+  }
+  const eventId = randomUUID();
   const def = EVENT_DEFS[code];
   const block = readEventsBlock();
   const toggles = block?.toggles?.[code];
@@ -165,7 +171,7 @@ export async function emitEvent(code: EventCode, opts: EmitOptions): Promise<num
 
   if (webhook && block?.webhooks?.enabled && block.webhooks.urls.length > 0) {
     // Тело webhook обрезается до того же лимита 2000, что и запись колокольчика
-    void deliverWebhooks(block.webhooks.urls, { code, title: def.title, text: opts.text.slice(0, 2000), at: Date.now() }, opts.fetchImpl, block.webhooks.secret);
+    void deliverWebhooks(block.webhooks.urls, { eventId, code, title: def.title, text: opts.text.slice(0, 2000), at: Date.now() }, opts.fetchImpl, block.webhooks.secret);
   }
 
   // Этап 27: событийные правила автоматизаций — после записи события; fire-and-forget,
@@ -178,6 +184,8 @@ export async function emitEvent(code: EventCode, opts: EmitOptions): Promise<num
 }
 
 export interface WebhookPayload {
+  /** Stable identifier reused across all retries and receiver destinations. */
+  eventId?: string;
   code: string;
   title: string;
   text: string;
@@ -194,30 +202,66 @@ export async function deliverWebhooks(urls: readonly string[], body: WebhookPayl
   const doFetch = fetchImpl ?? fetch;
   try {
     await assertTenantSideEffectAllowed();
-    const rawBody = JSON.stringify(body);
+    const eventId = body.eventId ?? randomUUID();
+    const deliveryBody = { ...body, eventId };
+    const rawBody = JSON.stringify(deliveryBody);
     const signature = webhookSignatureHeaders(secret, rawBody);
     const results = await Promise.allSettled(
       urls.map(async (url) => {
-        await assertTenantSideEffectAllowed();
-        const res = await doFetch(url, {
-          method: "POST",
-          headers: { "content-type": "application/json", ...signature },
-          body: rawBody,
-          signal: AbortSignal.timeout(WEBHOOK_TIMEOUT_MS)
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        let lastError: unknown;
+        for (let attempt = 0; attempt < 2; attempt += 1) {
+          // Revalidate immediately before every network attempt; a revoked mapping blocks retry.
+          await assertTenantSideEffectAllowed();
+          let res: Response;
+          try {
+            res = await doFetch(url, {
+              method: "POST",
+              headers: {
+                "content-type": "application/json",
+                "Idempotency-Key": eventId,
+                "X-AIWS-Event-Id": eventId,
+                ...signature
+              },
+              body: rawBody,
+              signal: AbortSignal.timeout(WEBHOOK_TIMEOUT_MS)
+            });
+          } catch (error) {
+            lastError = error;
+            if (attempt === 0) {
+              await new Promise((resolve) => setTimeout(resolve, 100));
+              continue;
+            }
+            throw error;
+          }
+          if (res.ok) return;
+          const retryable = res.status === 408 || res.status === 425 || res.status === 429 || res.status >= 500;
+          lastError = new Error(`HTTP ${res.status}`);
+          if (attempt === 0 && retryable) {
+            await new Promise((resolve) => setTimeout(resolve, 100));
+            continue;
+          }
+          throw lastError;
+        }
+        throw lastError instanceof Error ? lastError : new Error("webhook delivery failed");
       })
     );
     const failed = results
       .filter((r): r is PromiseRejectedResult => r.status === "rejected")
       .map((r) => (r.reason instanceof Error ? r.reason.message : String(r.reason)).slice(0, 120));
+    // Do not write delivery status after Tenant suspension/revocation.
+    await assertTenantSideEffectAllowed();
     if (failed.length > 0) {
       saveWebhookError(failed.join("; "));
     } else {
       clearWebhookError();
     }
   } catch (e) {
-    saveWebhookError(e instanceof Error ? e.message : "неизвестная ошибка webhook");
+    try {
+      await assertTenantSideEffectAllowed();
+      saveWebhookError(e instanceof Error ? e.message : "неизвестная ошибка webhook");
+    } catch {
+      // Lifecycle fence wins over diagnostics: no tenant-scoped write after revocation.
+    }
   }
 }
 
