@@ -111,3 +111,32 @@ Commit: `c0248674a84d8d4c910604b871b70f9b40db394f`
 - Compare DESIGN HEAD → main: 24 ahead / 0 behind.
 - Open PRs: none; Issue #175 остаётся OPEN.
 - Цветовые палитры, brand colors, Light/Dark theme-token values, API/routes/auth/security/backend/DB не изменялись.
+
+## 8. Stage 3 — unified EmptyState / 403 (2026-12-30)
+
+Commit: `b22d2bdb301caab5e58183e4b4734460b16cbe8c`
+
+Изменены:
+- `web/components/ui/state.tsx` — единый `EmptyState` с вариантами `empty`, `no-results`, `section-empty`, `error`, `forbidden`; `ErrorState` использует общий error variant и сохраняет `role=alert`. Обычные пустые состояния не превращены в live regions; forbidden получает `role=status`.
+- `web/components/system/no-access.tsx` — viewer 403 presentation теперь центрированный status с иконкой, описанием и безопасным 44px переходом в /overview; server guard/auth не менялись.
+- `conversations-view.tsx`, `agent-knowledge-card.tsx`, `agents-view.tsx`, `task-list.tsx` — явно размечены no-results и section-empty сценарии.
+- `web/tests/state.test.ts` — 7 SSR/unit assertions на различие вариантов, roles, details/action и retry.
+- `web/e2e/system.check.mjs` — viewer direct-URL browser assertions для центрирования, иконки, variant/status role и safe return link; тест обновлён, но этот standalone system.check ещё не запускался отдельной job.
+
+### Результаты CI / audit
+
+- CI run #52768776739, SHA `c0248674...`: **SUCCESS, 16/16 jobs**. Включая PG16/PG17 TXCORE, W-4, tac-keys, postgres-migrations-concurrency, SaaS AI/commercial runtime, postgres-tenancy, SaaS foundation, blob-GC, reliability, tenant-lifecycle, schema-bootstrap, typecheck, lint, полный Vitest, color checks, eval:ai dry-run, production build и R4/R4b/R5 security E2E.
+- UI audit run #52768776738, SHA `c0248674...`: full PG16/PG17 jobs ещё выполняются на момент записи.
+- CI run #52769971256, SHA `b22d2bdb...`: QUEUED; 16 jobs.
+- UI audit run #52769971233, SHA `b22d2bdb...`: QUEUED; PG16/PG17 full jobs.
+- Exact-head links: https://github.com/avsuglobov/Var3-Qwen/actions/runs/52768776739 ; https://github.com/avsuglobov/Var3-Qwen/actions/runs/52768776738 ; https://github.com/avsuglobov/Var3-Qwen/actions/runs/52769971256 ; https://github.com/avsuglobov/Var3-Qwen/actions/runs/52769971233 .
+
+## 9. Дополнительная инвентаризация общих UI примитивов
+
+- Grid/KPI: `KpiCard` уже общий; `KpiSection` использует 2×2 на mobile и 4-col на xl, `min-w-0`, responsive gaps; значения null отличены от 0. Исходные PG16/17 кадры не показывают подтверждённого выравнивающего дефекта.
+- Tables: `CrmTable` уже использует явную горизонтальную scroll region с клавиатурным доступом; на 390px видна частичная ширина колонок, но содержимое доступно в горизонтальном контейнере. Произвольный stacked conversion без семантической карты колонок не вводился.
+- Modals: shared `DialogContent` задаёт max-height/flex/overflow-hidden; `DialogBody` — единственная scroll area; `DialogFooter` — shrink-0 и остаётся видимым. Не найден подтверждённый screenshot/behavior defect, требующий изменения общего каркаса.
+- Typography: шкала содержит контекстные 12–13px metadata и меньшие плотные labels; массовое увеличение не выполнялось, так как audit не доказал контрастное/WCAG нарушение.
+- Workspace: `WorkspaceSwitcher` и `resolveWorkspaceSelection` уже разделяют legacy default, pending Tenant, active Tenant без Workspace, selection-required, stale и unavailable states на основе серверного projection/capabilities. Не добавлен новый page-wide guard/placeholder без отдельного browser доказательства и контракта, чтобы не смешать compatibility/default и Tenant lifecycle и не изменить security boundaries.
+
+**Остаток:** подтвердить final exact-SHA CI/audit; изучить все PG16/PG17 screenshots, traces/logs/artifacts после новых прогонов; отдельно запустить standalone `system.check.mjs` (в текущей CI матрице его нет) или явно оставить NOT RUN; оценить общий Workspace page-level placeholder с CORE/Coordination без изменения API/security; ручной screen-reader review не выполнен.
