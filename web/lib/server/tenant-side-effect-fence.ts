@@ -11,7 +11,7 @@ import { resolveActiveTenantWorkerWorkspace } from "@/lib/server/tenant-context"
 export async function assertTenantSideEffectAllowed(): Promise<void> {
   const context = workspaceContext();
   if (!context?.tenantId) return;
-  const driver = getServerStore().driver as typeof getServerStore extends never ? never : {
+  const driver = getServerStore().driver as {
     name: string;
     whenReady?: () => Promise<void>;
     query?: (sql: string, values?: unknown[]) => Promise<{ rows: Record<string, unknown>[]; rowCount?: number | null }>;
