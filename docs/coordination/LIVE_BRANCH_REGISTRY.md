@@ -228,8 +228,8 @@ CORE #172 — d7923f07efae9d34ff782cc299849800274b5af9:
 
 DESIGN #168 — 3a5be3849607860af8c29e39262b302dd33a329f:
 - W-0.1 migrations PG16/PG17 run 52667794886 — SUCCESS.
-- CORE hosted run 52667794954 — FAILURE; Tenant acceptance PG16/PG17 и TXCORE integration PG16/PG17 завершились failure, required CORE gate — failure; TypeScript AST и typecheck/build jobs — success.
-- CI run 52667794899 — COMPLETED / FAILURE; security E2E job завершился failure, остальные jobs в этом run — SUCCESS.
+- CORE hosted run 52667794954 — FAILURE: PG16/PG17 provisioning step не нашёл web/scripts/provision-postgres-test.mjs; Tenant acceptance и TXCORE integration фактически SKIPPED, required CORE gate — failure. TypeScript AST и typecheck/build jobs — success.
+- CI run 52667794899 — COMPLETED / FAILURE: e2e:shell упал на проверках кириллического AppSerif, skip-link/Tab, focus-ring color, /team redirect и Ctrl+K search timeout. Новая UI-002 матрица (12 сценариев) прошла. Typecheck/lint/build и PostgreSQL isolation jobs — SUCCESS; security R4/R4b/R5 suites были skipped после shell failure.
 - UI audit run 52667794995 — IN_PROGRESS на момент снимка.
 - UI-002 browser artifact/screenshots/traces не объявлять проверенными, пока CI не завершён и артефакт не проверен.
 - Human screen-reader/device review остаётся отдельной ручной приёмкой.
