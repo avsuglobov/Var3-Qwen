@@ -319,7 +319,7 @@ async function main() {
   await go("docs");
   check("вкладки: /docs редиректит на вкладку «Документы» CRM", page.url().includes("/crm?tab=docs") && (await page.locator("[data-testid=section-tab][data-tab-id=docs][aria-current=page]").count()) === 1);
   await go("team");
-  check("вкладки: /team редиректит на вкладку «Цепочки» AI-сотрудников (бейдж «Бета» в шапке раздела)", page.url().includes("/agents?tab=team") && (await page.locator("h1").innerText()) === "AI-сотрудники" && (await page.locator("[data-testid=page-beta]").count()) === 1);
+  check("вкладки: /team редиректит на вкладку «Цепочки» AI-сотрудников без устаревшего beta-бейджа", page.url().includes("/agents?tab=team") && (await page.locator("h1").innerText()) === "AI-сотрудники" && (await page.locator("[data-testid=page-beta]").count()) === 0);
   await go("calendar");
   check("вкладки: /calendar редиректит на вкладку «Календарь» Задач", page.url().includes("/tasks?tab=calendar") && (await page.locator("[data-testid=calendar-grid], main [role=alert]").count()) >= 1);
 
@@ -398,10 +398,9 @@ async function main() {
   // подпись зоны — короткое имя локальной зоны: «GMT+3», для UTC-систем — «UTC»
   check("часы: подписаны часовым поясом (GMT…/UTC), метки «Время UTC» в шапке нет", /^(gmt|utc)/i.test(zone) && (await page.locator('[aria-label="Время UTC"]').count()) === 0, `зона «${zone}»`);
 
-  // ---------- бейдж «Бета» в меню (R5, пункт 3): источник lib/wip.ts; «Цепочки» теперь вкладка
-  // AI-сотрудников (бейдж живёт в её заголовке), в меню остаётся «Снабжение»
+  // ---------- beta registry (lib/wip.ts): Team and Supply are released; no menu/header beta badges remain
   const betaIds = await page.locator("[data-testid=nav-beta]").evaluateAll((els) => els.map((e) => e.getAttribute("data-nav-id")));
-  check("меню: бейдж «Бета» ровно у «Снабжения» (lib/wip.ts; «Цепочки» — вкладка с бейджем в заголовке)", betaIds.length === 1 && betaIds[0] === "supply", JSON.stringify(betaIds));
+  check("меню: beta-бейджей нет после выпуска Team и Supply", betaIds.length === 0, JSON.stringify(betaIds));
 
   // ---------- сворачиваемый сайдбар (кука, без «прыжка»)
   await setTheme("light"); await ctx.clearCookies(); await go("overview");
@@ -599,10 +598,22 @@ async function main() {
   // ---------- контраст AA на всех разделах, в обеих темах, плюс палитра и drawer
   await page.setViewportSize({ width: 1440, height: 900 });
   const bad = {};
+  const waitForVisualTransitions = async () => page.evaluate(async () => {
+    const running = document.getAnimations().filter((animation) =>
+      animation.playState === "running" && animation.effect?.getTiming().iterations !== Infinity
+    );
+    await Promise.all(running.map((animation) => animation.finished.catch(() => undefined)));
+  });
   for (const theme of ["light", "dark"]) {
     await setTheme(theme);
-    for (const r of ROUTES) { await go(r); Object.assign(bad, Object.fromEntries(Object.entries(await page.evaluate(contrastProbe)).map(([k, v]) => [theme + " /" + r + " " + k, v]))); }
+    await waitForVisualTransitions();
+    for (const r of ROUTES) {
+      await go(r);
+      await waitForVisualTransitions();
+      Object.assign(bad, Object.fromEntries(Object.entries(await page.evaluate(contrastProbe)).map(([k, v]) => [theme + " /" + r + " " + k, v])));
+    }
     await go("overview"); await page.keyboard.press("Control+k"); await page.waitForSelector("[role=dialog]");
+    await waitForVisualTransitions();
     Object.assign(bad, Object.fromEntries(Object.entries(await page.evaluate(contrastProbe)).map(([k, v]) => [theme + " palette " + k, v]))); await page.keyboard.press("Escape");
   }
   check("контраст WCAG AA: нарушений нет во всех разделах и оверлеях" + (Object.keys(bad).length ? "\n     " + Object.entries(bad).slice(0, 5).map(([k, v]) => `${v.ratio} ${k}`).join("\n     ") : ""), Object.keys(bad).length === 0);
