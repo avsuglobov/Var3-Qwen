@@ -1583,6 +1583,8 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
     const requests: Array<{ path: string; authorization: string }> = [];
     let failA = false;
     const previousMasterKey = process.env.AIWS_MASTER_KEY;
+    const previousDataDir = process.env.AIWS_DATA_DIR;
+    const isolatedDataDir = mkdtempSync(path.join(os.tmpdir(), "tenant-stt-data-"));
     const cryptoModule = await import("@/lib/server/crypto");
     const provider = createServer((req, res) => {
       const pathname = new URL(req.url ?? "/", "http://127.0.0.1").pathname;
@@ -1608,6 +1610,7 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
       [wsA.id, tenantA, wsB.id, tenantB]
     );
     try {
+      process.env.AIWS_DATA_DIR = isolatedDataDir;
       process.env.AIWS_MASTER_KEY = "a".repeat(64);
       cryptoModule.resetMasterKeyCache();
       await new Promise<void>((resolve, reject) => {
@@ -1669,7 +1672,10 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
     } finally {
       if (previousMasterKey === undefined) delete process.env.AIWS_MASTER_KEY;
       else process.env.AIWS_MASTER_KEY = previousMasterKey;
+      if (previousDataDir === undefined) delete process.env.AIWS_DATA_DIR;
+      else process.env.AIWS_DATA_DIR = previousDataDir;
       cryptoModule.resetMasterKeyCache();
+      rmSync(isolatedDataDir, { recursive: true, force: true });
       await new Promise<void>((resolve) => provider.close(() => resolve()));
       await pg.query("DELETE FROM saas_tenant_workspaces WHERE tenant_id = ANY($1::uuid[])", [[tenantA, tenantB]]);
       await pg.query("DELETE FROM saas_tenants WHERE id = ANY($1::uuid[])", [[tenantA, tenantB]]);
