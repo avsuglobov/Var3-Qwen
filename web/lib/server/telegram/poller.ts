@@ -1,6 +1,7 @@
 import { telegramPollTick } from "@/lib/server/telegram/ingest";
 import { readTelegramBlock } from "@/lib/server/secrets";
 import { runTickAcrossWorkspaces } from "@/lib/server/workspaces";
+import { assertTenantSideEffectAllowed } from "@/lib/server/tenant-side-effect-fence";
 
 /**
  * Планировщик фонового опроса Telegram (этап 22): тот же паттерн, что auto-sync этапа 13 и
@@ -36,6 +37,7 @@ export async function telegramPollTickSafe(): Promise<void> {
     const last = globalTg.__aiwsTgLastRun ?? 0;
     if (now - last < intervalSec * 1000) return;
     globalTg.__aiwsTgLastRun = now;
+    await assertTenantSideEffectAllowed();
     await telegramPollTick();
   } catch (e) {
     console.warn(`[telegram] тик опроса не выполнен: ${e instanceof Error ? e.message.slice(0, 200) : "неизвестная ошибка"}`);
