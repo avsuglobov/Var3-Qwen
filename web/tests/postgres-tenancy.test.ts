@@ -1,5 +1,6 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import net from "node:net";
+import { createServer } from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { createHash, randomUUID } from "node:crypto";
@@ -1569,5 +1570,106 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
     }
     expect(released).toBe(true);
   });
+
+  it("isolates concurrent real-HTTP STT credentials, quotas and traces across active Tenants; denies revoked mapping before provider", async () => {
+    const suffix = randomUUID();
+    const tenantA = randomUUID();
+    const tenantB = randomUUID();
+    const wsA = await makeWs!("STT live A " + suffix);
+    const wsB = await makeWs!("STT live B " + suffix);
+    const pg = store.driver as unknown as { query(sql: string, values?: unknown[]): Promise<{ rows: Record<string, unknown>[] }> };
+    const contextA = { userId: null, role: null, tenantId: tenantA, actorType: "system_worker" as const };
+    const contextB = { userId: null, role: null, tenantId: tenantB, actorType: "system_worker" as const };
+    const requests: Array<{ path: string; authorization: string }> = [];
+    let failA = false;
+    const provider = createServer((req, res) => {
+      const pathname = new URL(req.url ?? "/", "http://127.0.0.1").pathname;
+      requests.push({ path: pathname, authorization: String(req.headers.authorization ?? "") });
+      req.resume();
+      req.on("end", () => {
+        if (pathname.startsWith("/tenant-a/") && failA) {
+          res.statusCode = 502;
+          res.end("Tenant A STT failure");
+          return;
+        }
+        res.statusCode = 200;
+        res.setHeader("content-type", "application/json");
+        res.end(JSON.stringify({ text: pathname.startsWith("/tenant-a/") ? "Tenant A transcript" : "Tenant B transcript" }));
+      });
+    });
+    await pg.query(
+      "INSERT INTO saas_tenants(id,name,status,lifecycle_state) VALUES($1,$2,'active','active'),($3,$4,'active','active')",
+      [tenantA, "STT A " + suffix, tenantB, "STT B " + suffix]
+    );
+    await pg.query(
+      "INSERT INTO saas_tenant_workspaces(workspace_id,tenant_id,mapping_state,approved_at,approved_by) VALUES($1,$2,'approved',now(),'stt-fixture'),($3,$4,'approved',now(),'stt-fixture')",
+      [wsA.id, tenantA, wsB.id, tenantB]
+    );
+    try {
+      process.env.AIWS_MASTER_KEY = "a".repeat(64);
+      await new Promise<void>((resolve, reject) => {
+        provider.once("error", reject);
+        provider.listen(0, "127.0.0.1", resolve);
+      });
+      const port = (provider.address() as { port: number }).port;
+      const [{ writeSttBlock }, { readSttConfig, transcribeAudio }] = await Promise.all([
+        import("@/lib/server/secrets"),
+        import("@/lib/stt")
+      ]);
+      await runWs!(wsA.id, () => writeSttBlock({
+        provider: "whisper", apiKey: "stt-key-tenant-a", baseUrl: `http://127.0.0.1:${port}/tenant-a`, model: "tenant-a-model"
+      }), contextA);
+      await runWs!(wsB.id, () => writeSttBlock({
+        provider: "whisper", apiKey: "stt-key-tenant-b", baseUrl: `http://127.0.0.1:${port}/tenant-b`, model: "tenant-b-model"
+      }), contextB);
+
+      const audio = Buffer.from("tenant-isolated-audio");
+      const [resultA, resultB] = await Promise.all([
+        runWs!(wsA.id, () => transcribeAudio(audio, "audio/ogg", readSttConfig()!), contextA),
+        runWs!(wsB.id, () => transcribeAudio(audio, "audio/ogg", readSttConfig()!), contextB)
+      ]);
+      expect(resultA.text).toBe("Tenant A transcript");
+      expect(resultB.text).toBe("Tenant B transcript");
+      expect(requests.some((r) => r.path.startsWith("/tenant-a/") && r.authorization === "Bearer stt-key-tenant-a")).toBe(true);
+      expect(requests.some((r) => r.path.startsWith("/tenant-b/") && r.authorization === "Bearer stt-key-tenant-b")).toBe(true);
+      expect(requests.every((r) => !(r.path.startsWith("/tenant-a/") && r.authorization === "Bearer stt-key-tenant-b") &&
+        !(r.path.startsWith("/tenant-b/") && r.authorization === "Bearer stt-key-tenant-a"))).toBe(true);
+
+      const usagePathA = path.join(process.env.AIWS_DATA_DIR!, "ai-usage", `${wsA.id}.json`);
+      const usagePathB = path.join(process.env.AIWS_DATA_DIR!, "ai-usage", `${wsB.id}.json`);
+      const tracesPathA = path.join(process.env.AIWS_DATA_DIR!, "ai-traces", `${wsA.id}.json`);
+      const tracesPathB = path.join(process.env.AIWS_DATA_DIR!, "ai-traces", `${wsB.id}.json`);
+      const usageA = JSON.parse(readFileSync(usagePathA, "utf8")) as { sttRequests: number };
+      const usageB = JSON.parse(readFileSync(usagePathB, "utf8")) as { sttRequests: number };
+      const tracesA = JSON.parse(readFileSync(tracesPathA, "utf8")) as Array<{ provider: string; status: string }>;
+      const tracesB = JSON.parse(readFileSync(tracesPathB, "utf8")) as Array<{ provider: string; status: string }>;
+      expect(usageA.sttRequests).toBe(1);
+      expect(usageB.sttRequests).toBe(1);
+      expect(tracesA.some((trace) => trace.provider === "whisper:tenant-a-model" && trace.status === "success")).toBe(true);
+      expect(tracesB.some((trace) => trace.provider === "whisper:tenant-b-model" && trace.status === "success")).toBe(true);
+
+      failA = true;
+      await expect(runWs!(wsA.id, () => transcribeAudio(audio, "audio/ogg", readSttConfig()!), contextA))
+        .rejects.toMatchObject({ code: "unavailable" });
+      const usageAAfterError = JSON.parse(readFileSync(usagePathA, "utf8")) as { sttRequests: number };
+      const tracesAAfterError = JSON.parse(readFileSync(tracesPathA, "utf8")) as Array<{ status: string }>;
+      expect(usageAAfterError.sttRequests).toBe(1);
+      expect(tracesAAfterError.some((trace) => trace.status === "error")).toBe(true);
+
+      const callsBeforeRevocation = requests.length;
+      await pg.query("UPDATE saas_tenant_workspaces SET mapping_state='pending_review', approved_at=NULL, approved_by=NULL WHERE workspace_id=$1", [wsA.id]);
+      await expect(runWs!(wsA.id, () => transcribeAudio(audio, "audio/ogg", readSttConfig()!), contextA))
+        .rejects.toMatchObject({ code: "forbidden" });
+      expect(requests).toHaveLength(callsBeforeRevocation);
+      expect((JSON.parse(readFileSync(usagePathA, "utf8")) as { sttRequests: number }).sttRequests).toBe(1);
+      await pg.query("UPDATE saas_tenant_workspaces SET mapping_state='approved', approved_at=now(), approved_by='stt-fixture' WHERE workspace_id=$1", [wsA.id]);
+    } finally {
+      await new Promise<void>((resolve) => provider.close(() => resolve()));
+      await pg.query("DELETE FROM saas_tenant_workspaces WHERE tenant_id = ANY($1::uuid[])", [[tenantA, tenantB]]);
+      await pg.query("DELETE FROM saas_tenants WHERE id = ANY($1::uuid[])", [[tenantA, tenantB]]);
+      await pg.query("DELETE FROM workspaces WHERE id = ANY($1::text[])", [[wsA.id, wsB.id]]);
+    }
+  });
+
 
 });
