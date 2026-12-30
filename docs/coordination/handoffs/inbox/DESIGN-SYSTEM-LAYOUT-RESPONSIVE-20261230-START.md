@@ -280,3 +280,20 @@ Fix:
 - UI audit #52775219692 on `71fc7fe8...` remains IN_PROGRESS and predates the viewer query-gate commit.
 - P4 role screenshot evidence from #52771539300 is diagnostic; final role-access result must be verified by #52776662439.
 
+
+## 17. Stage 10 CI evidence and ongoing UI audit
+
+CI #52776662471 completed **SUCCESS**, exact DESIGN SHA `9e8ba8e9371503b1d4cba12a8e2d3e542f023ab2`:
+- 16/16 jobs SUCCESS.
+- Quality job: npm ci, synthetic validator acceptance, typecheck, lint, all Vitest suites, color-token check, AI eval dry-run and production build — SUCCESS.
+- Security E2E R4/R4b/R5 — SUCCESS.
+- All PostgreSQL 16/17 isolation, tenancy, lifecycle, migrations, blob-GC, TAC-key, commercial-runtime, AI-credit, reliability and schema-bootstrap jobs — SUCCESS.
+
+UI audit #52776662439 on the same SHA is still **IN_PROGRESS**:
+- Both PG16 and PG17 runners initialized isolated disposable databases and passed ownership/safety-guard checks.
+- Production build in both matrix jobs — SUCCESS.
+- PG17 and PG16 full P1a capture are in progress; P1a/P1b checkpoints have not yet completed on this exact SHA.
+- Earlier stage 9 UI audit #52775219692 completed P1a/P1b checkpoints on both database majors; its PG16 P1a manifest had 136 rows and zero console/network errors after stage 8's auth-bootstrap filtering. It was still in P2 at last inspection.
+- Stage 10 P4 will verify the viewer no-request assertion for `/api/integrations/runs`; this remains the key product regression to confirm.
+
+**Verdict:** CI PASS at SHA `9e8ba8e...`; full task remains **NOT PASS / PENDING** until UI audit #52776662439 completes on PG16 and PG17 and every phase, screenshot, trace, manifest, job log and artifact is reviewed.
