@@ -18,6 +18,14 @@ const enabled = Boolean(adminUrl);
 describe.skipIf(!enabled)("durable outbound delivery outbox — live PostgreSQL", () => {
   let pool: Pool;
   let dataDir = "";
+  const originalEnv = {
+    AIWS_DB_DRIVER: process.env.AIWS_DB_DRIVER,
+    DATABASE_URL: process.env.DATABASE_URL,
+    AIWS_PG_SAFE_HARNESS_REQUIRED: process.env.AIWS_PG_SAFE_HARNESS_REQUIRED,
+    AIWS_PG_MIGRATION_URL: process.env.AIWS_PG_MIGRATION_URL,
+    AIWS_MASTER_KEY: process.env.AIWS_MASTER_KEY,
+    AIWS_DATA_DIR: process.env.AIWS_DATA_DIR
+  };
   let enqueue: typeof import("@/lib/server/outbox").enqueueOutboxDelivery;
   let workerBatch: typeof import("@/lib/server/outbox").runOutboxWorkerBatch;
   let statusOf: typeof import("@/lib/server/outbox").getOutboxDeliveryStatus;
@@ -46,8 +54,22 @@ describe.skipIf(!enabled)("durable outbound delivery outbox — live PostgreSQL"
   });
 
   afterAll(async () => {
-    if (pool) await pool.end();
-    if (dataDir) rmSync(dataDir, { recursive: true, force: true });
+    try {
+      const { getServerStore } = await import("@/lib/server/store");
+      const driver = getServerStore().driver as { close?: () => Promise<void> };
+      await driver.close?.();
+    } finally {
+      delete (globalThis as unknown as { __aiwsServerStore?: unknown }).__aiwsServerStore;
+      delete (globalThis as unknown as { __aiwsPgDriver?: unknown }).__aiwsPgDriver;
+      if (pool) await pool.end();
+      if (dataDir) rmSync(dataDir, { recursive: true, force: true });
+      for (const [key, value] of Object.entries(originalEnv)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+      const { resetMasterKeyCache } = await import("@/lib/server/crypto");
+      resetMasterKeyCache();
+    }
   });
 
   async function tenantFixture(label: string): Promise<{ tenantId: string; workspaceId: string }> {
@@ -223,6 +245,11 @@ describe.skipIf(!enabled)("durable outbound delivery outbox — live PostgreSQL"
         userId: null, role: null, tenantId: fixture.tenantId, actorType: "system_worker"
       });
       expect(first.retried).toBe(1);
+      const waiting = await pool.query(
+        "SELECT status, attempts, available_at > now() AS backoff_active FROM outbound_delivery_outbox WHERE id=$1",
+        [queued.id]
+      );
+      expect(waiting.rows[0]).toMatchObject({ status: "pending", attempts: 1, backoff_active: true });
       await pool.query("UPDATE outbound_delivery_outbox SET available_at=now()-interval '1 second' WHERE id=$1", [queued.id]);
       const second = await runWithWorkspace(fixture.workspaceId, () => workerBatch(), {
         userId: null, role: null, tenantId: fixture.tenantId, actorType: "system_worker"
@@ -260,10 +287,18 @@ describe.skipIf(!enabled)("durable outbound delivery outbox — live PostgreSQL"
         payload: { eventId: key, text: "real timeout recovery" },
         idempotencyKey: key
       });
+      const startedAt = Date.now();
       const first = await runWithWorkspace(fixture.workspaceId, () => workerBatch(), {
         userId: null, role: null, tenantId: fixture.tenantId, actorType: "system_worker"
       });
+      const elapsedMs = Date.now() - startedAt;
+      expect(elapsedMs).toBeGreaterThanOrEqual(9_000);
       expect(first.retried).toBe(1);
+      const waiting = await pool.query(
+        "SELECT status, attempts, available_at > now() AS backoff_active FROM outbound_delivery_outbox WHERE id=$1",
+        [queued.id]
+      );
+      expect(waiting.rows[0]).toMatchObject({ status: "pending", attempts: 1, backoff_active: true });
       await pool.query("UPDATE outbound_delivery_outbox SET available_at=now()-interval '1 second' WHERE id=$1", [queued.id]);
       const second = await runWithWorkspace(fixture.workspaceId, () => workerBatch(), {
         userId: null, role: null, tenantId: fixture.tenantId, actorType: "system_worker"
@@ -336,9 +371,9 @@ describe.skipIf(!enabled)("durable outbound delivery outbox — live PostgreSQL"
     const fixture = await tenantFixture("export");
     const keys: string[] = [];
     let calls = 0;
-    const receiver = await withReceiver((req, res) => {
+    const receiver = await withReceiver((_req, res) => {
       calls += 1;
-      keys.push(String(req.headers["idempotency-key"] ?? ""));
+      keys.push(String(_req.headers["idempotency-key"] ?? ""));
       res.writeHead(200).end();
     });
     try {
