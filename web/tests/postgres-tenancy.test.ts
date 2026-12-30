@@ -1583,6 +1583,7 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
     const requests: Array<{ path: string; authorization: string }> = [];
     let failA = false;
     const previousMasterKey = process.env.AIWS_MASTER_KEY;
+    const cryptoModule = await import("@/lib/server/crypto");
     const provider = createServer((req, res) => {
       const pathname = new URL(req.url ?? "/", "http://127.0.0.1").pathname;
       requests.push({ path: pathname, authorization: String(req.headers.authorization ?? "") });
@@ -1608,6 +1609,7 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
     );
     try {
       process.env.AIWS_MASTER_KEY = "a".repeat(64);
+      cryptoModule.resetMasterKeyCache();
       await new Promise<void>((resolve, reject) => {
         provider.once("error", reject);
         provider.listen(0, "127.0.0.1", resolve);
@@ -1667,6 +1669,7 @@ suite("PostgreSQL и мультитенантность (Промпт 1.1)", () 
     } finally {
       if (previousMasterKey === undefined) delete process.env.AIWS_MASTER_KEY;
       else process.env.AIWS_MASTER_KEY = previousMasterKey;
+      cryptoModule.resetMasterKeyCache();
       await new Promise<void>((resolve) => provider.close(() => resolve()));
       await pg.query("DELETE FROM saas_tenant_workspaces WHERE tenant_id = ANY($1::uuid[])", [[tenantA, tenantB]]);
       await pg.query("DELETE FROM saas_tenants WHERE id = ANY($1::uuid[])", [[tenantA, tenantB]]);
