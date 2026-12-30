@@ -367,6 +367,14 @@ try {
     (searchA.results || []).some((hit) => hit.refId === leadA));
   check("API search B не раскрывает sentinel lead A в результатах",
     !(searchB.results || []).some((hit) => hit.refId === leadA));
+  const anonymousSearchWithForgedTenant = await json(
+    "GET",
+    `/api/search?q=${encodeURIComponent(sentinelNameA)}`,
+    undefined,
+    { "x-workspace": wsA, "x-tenant-id": tenantA }
+  );
+  check("unauthenticated API search cannot enter a Tenant/default namespace using forged identity headers",
+    anonymousSearchWithForgedTenant.status === 401, "status=" + anonymousSearchWithForgedTenant.status);
 
   const readCross = await json("GET", `/api/collections/leads/${leadA}`, undefined, { cookie: cookieB });
   check("B читает лида A по прямому ID — 404", readCross.status === 404, `status=${readCross.status}`);
