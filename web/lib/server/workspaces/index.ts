@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { ApiError } from "@/lib/api/types";
 import { getServerStore } from "@/lib/server/store";
 import type { Role } from "@/lib/server/auth";
-import { resolveActiveTenantWorkerWorkspace, resolvePublicRouteTenantWorkspace } from "@/lib/server/tenant-context";
+import { resolveActiveTenantWorkerWorkspace, resolvePublicRouteTenantIdentity, resolvePublicRouteTenantWorkspace } from "@/lib/server/tenant-context";
 import { DEFAULT_WORKSPACE_ID, WORKSPACE_ID_RE, currentWorkspaceId, runWithoutWorkspace, runWithWorkspace } from "./context";
 
 /**
@@ -406,6 +406,18 @@ export async function publicRouteWorkspace(kind: PublicRouteKind, routeId: strin
   if (typeof raw !== "string" || !WORKSPACE_ID_RE.test(raw) || raw === DEFAULT_WORKSPACE_ID) return null;
 
   return resolvePublicRouteTenantWorkspace({ query: (sql, values) => pg.query(sql, values) }, raw);
+}
+
+/** Resolve both Workspace and Tenant identity for a token-addressed public route. */
+export async function publicRouteTenantIdentity(kind: PublicRouteKind, routeId: string): Promise<{ workspaceId: string; tenantId: string } | null> {
+  if (!routeId || routeId.length > 256) return null;
+  const pg = await pgDriver();
+  if (!pg) return null;
+  const key = `${ROUTE_KEY}${kind}:${routeId}`;
+  const rows = await pg.query("SELECT value FROM workspace_kv WHERE workspace_id = 'default' AND key = $1", [key]);
+  const raw = rows.rows[0]?.value;
+  if (typeof raw !== "string" || !WORKSPACE_ID_RE.test(raw) || raw === DEFAULT_WORKSPACE_ID) return null;
+  return resolvePublicRouteTenantIdentity({ query: (sql, values) => pg.query(sql, values) }, raw);
 }
 
 /** WorkspaceId текущего контекста или default (для записи отображений маршрутов). */
