@@ -140,3 +140,26 @@ This entry supersedes the stale CORE branch rows in the historical 2026-12-29 sn
 - Open PRs #167/#168 are DESIGN drafts; #136 is the audit PR. No CORE remediation PR found.
 
 **CORE F-001 work order (owner-confirmed 2026-12-29):** continue immediately without waiting for independent AUDIT-008/009. The existing CORE branch is proposal-only: read-only analysis and a complete textual F-001 proposed diff. No file edits, commits, pushes, PRs, tests, builds, scripts, workflows, DB connections, SQL/DDL or infrastructure actions. F-001 only; exclude SAFE-UI-FIXTURE and F-002–F-005. Do not rewrite the six existing commits or include unrelated pre-existing branch changes in the F-001 proposal. Independent audit is not a prerequisite for proposal preparation, but AUDIT-008/009 remain open and customer-data admission remains NO-GO. Implementation requires a separate owner approval after review of the complete diff.
+
+---
+## Authoritative live sync snapshot — 2026-12-30
+
+Нижеприведённая таблица заменяет все более ранние branch snapshots в этом файле. Исторические записи сохранены для аудита; использовать их как текущий inventory запрещено.
+
+| Ref / PR | Exact HEAD / state | Compare with main | Назначение / действие |
+|---|---|---|---|
+| main | c15ca8b6ab5675f7aba7fd9c8c42bfd10a545c48 | base | Продуктовая база; не менять |
+| Coordination | 96bf262b1e5f6b474997606c056de84bc14a6df6 до этой записи | docs-only | Координационные документы |
+| CORE #172 core/CORE-FIX-POSTGRES-PROVISIONING-20261230 | d7923f07efae9d34ff782cc299849800274b5af9; OPEN / DRAFT | 17 ahead / 0 behind; merge base = main | Единственная активная CORE ветка |
+| DESIGN #168 design/DESIGN-FINDING2-WS-PAY-20261229 | 3a5be3849607860af8c29e39262b302dd33a329f; OPEN / DRAFT | 33 ahead / 33 behind; merge base 3efbb84e6bdbc16fe462bb6733f855d74e3f23a3 | Единственная активная DESIGN ветка; diverged |
+| PR #167 | CLOSED / NOT MERGED | — | UI-002 changes consolidated into #168; source branch absent from current branch inventory |
+| PR #171 | CLOSED / NOT MERGED | — | Real-HTTP Tenant changes consolidated into #172; source branch absent from current branch inventory |
+
+Live branch inventory contains four refs only: main, Coordination, CORE #172 branch and DESIGN #168 branch. Не использовать отсутствующие source branches #167/#171 как targets.
+
+### Exact-head CI
+
+- CORE #172 at d7923f07...: UI audit, W-4 PG16/17, W-0.1 migrations PG16/17, CI and CORE hosted — all SUCCESS (runs 52664388725, 52664388791, 52664388708, 52664388759, 52664388691).
+- DESIGN #168 at 3a5be384...: migrations SUCCESS (52667794886); CORE hosted FAILURE (52667794954); CI 52667794899 and UI audit 52667794995 were IN_PROGRESS at snapshot time. CI security E2E job had FAILURE. UI-002 artifact still requires post-run verification.
+
+Do not infer merge readiness from compare mergeability alone. DESIGN is 33 commits behind main; no automatic sync/rebase/merge is authorized. See LIVE_BRANCH_REGISTRY.md for the canonical operational registry.
