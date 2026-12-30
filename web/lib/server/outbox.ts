@@ -113,12 +113,13 @@ export async function enqueueOutboxDeliveries(inputs: readonly EnqueueOutboxDeli
       const serializedPayload = JSON.stringify(input.payload);
       if (typeof serializedPayload !== "string") throw new Error("Outbox payload must be JSON serializable");
       const payloadHash = createHash("sha256").update(serializedPayload, "utf8").digest("hex");
+      const secretHash = input.secret ? createHash("sha256").update(input.secret, "utf8").digest("hex") : null;
       const id = randomUUID();
       const inserted = await client.query(
         `INSERT INTO outbound_delivery_outbox
            (id, tenant_id, workspace_id, kind, idempotency_key, destination_hash,
-            destination_ciphertext, secret_ciphertext, payload_hash, payload_ciphertext, max_attempts)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+            destination_ciphertext, secret_ciphertext, secret_hash, payload_hash, payload_ciphertext, max_attempts)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
          ON CONFLICT DO NOTHING
          RETURNING id, status`,
         [
@@ -130,6 +131,7 @@ export async function enqueueOutboxDeliveries(inputs: readonly EnqueueOutboxDeli
           input.hash,
           encryptValue(input.destination),
           input.secret ? encryptValue(input.secret) : null,
+          secretHash,
           payloadHash,
           encryptValue(serializedPayload),
           DEFAULT_MAX_ATTEMPTS
@@ -141,13 +143,13 @@ export async function enqueueOutboxDeliveries(inputs: readonly EnqueueOutboxDeli
       }
       // Idempotent replay of the same event, or an already-pending export for this Workspace.
       const sameKey = await client.query(
-        `SELECT id, status, payload_hash FROM outbound_delivery_outbox
+        `SELECT id, status, payload_hash, secret_hash FROM outbound_delivery_outbox
           WHERE workspace_id=$1 AND kind=$2 AND idempotency_key=$3 AND destination_hash=$4
           LIMIT 1`,
         [workspaceId, input.kind, input.idempotencyKey, input.hash]
       );
       if (sameKey.rows[0]) {
-        if (String(sameKey.rows[0].payload_hash) !== payloadHash) {
+        if (String(sameKey.rows[0].payload_hash) !== payloadHash || (sameKey.rows[0].secret_hash == null ? null : String(sameKey.rows[0].secret_hash)) !== secretHash) {
           throw new Error("Outbox idempotency key was reused with a different payload");
         }
         results.push({ id: String(sameKey.rows[0].id), status: String(sameKey.rows[0].status) as OutboxStatus });
