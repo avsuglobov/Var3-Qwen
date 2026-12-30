@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { resolveActiveTenantWorkerWorkspace, resolvePublicRouteTenantWorkspace, resolveTenantRequestContext, type TenantContextQuery } from "@/lib/server/tenant-context";
+import { resolveActiveTenantWorkerWorkspace, resolvePublicRouteTenantIdentity, resolvePublicRouteTenantWorkspace, resolveTenantRequestContext, type TenantContextQuery } from "@/lib/server/tenant-context";
 
 function dbWith(rows: Record<string, unknown>[]): TenantContextQuery {
   return { query: vi.fn().mockResolvedValue({ rows }) };
@@ -62,6 +62,17 @@ describe("W-3.1 public resource Tenant mapping", () => {
     expect(db.query).toHaveBeenCalledWith(
       expect.stringContaining("t.status = 'active'"),
       ["ws-public-1"]
+    );
+  });
+
+  it("returns server-resolved Tenant identity only for approved active lifecycle", async () => {
+    const db = dbWith([{ workspace_id: "ws-widget-1", tenant_id: "tenant-1" }]);
+    await expect(resolvePublicRouteTenantIdentity(db, "ws-widget-1")).resolves.toEqual({
+      workspaceId: "ws-widget-1", tenantId: "tenant-1"
+    });
+    expect(db.query).toHaveBeenCalledWith(
+      expect.stringContaining("t.lifecycle_state = 'active'"),
+      ["ws-widget-1"]
     );
   });
 
