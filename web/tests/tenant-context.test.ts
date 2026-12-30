@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { resolvePublicRouteTenantWorkspace, resolveTenantRequestContext, type TenantContextQuery } from "@/lib/server/tenant-context";
+import { resolveActiveTenantWorkerWorkspace, resolvePublicRouteTenantWorkspace, resolveTenantRequestContext, type TenantContextQuery } from "@/lib/server/tenant-context";
 
 function dbWith(rows: Record<string, unknown>[]): TenantContextQuery {
   return { query: vi.fn().mockResolvedValue({ rows }) };
@@ -78,5 +78,30 @@ describe("W-3.1 public resource Tenant mapping", () => {
   it("propagates database failures so callers cannot fall back to default", async () => {
     const db: TenantContextQuery = { query: vi.fn().mockRejectedValue(new Error("database unavailable")) };
     await expect(resolvePublicRouteTenantWorkspace(db, "ws-public-1")).rejects.toThrow("database unavailable");
+  });
+});
+
+
+describe("CORE worker Tenant lifecycle fence", () => {
+  it("resolves only active lifecycle Tenants with approved Workspace mappings", async () => {
+    const db = dbWith([{ workspace_id: "ws-worker-a", tenant_id: "tenant-a" }]);
+    await expect(resolveActiveTenantWorkerWorkspace(db, "ws-worker-a")).resolves.toEqual({
+      workspaceId: "ws-worker-a", tenantId: "tenant-a"
+    });
+    const sql = String(vi.mocked(db.query).mock.calls[0]?.[0]);
+    expect(sql).toContain("tw.mapping_state = 'approved'");
+    expect(sql).toContain("t.status = 'active'");
+    expect(sql).toContain("t.lifecycle_state = 'active'");
+  });
+
+  it.each(["default", "", "invalid workspace"])("does not resolve invalid worker Workspace %j", async (workspaceId) => {
+    const db = dbWith([{ workspace_id: workspaceId, tenant_id: "tenant-a" }]);
+    await expect(resolveActiveTenantWorkerWorkspace(db, workspaceId)).resolves.toBeNull();
+    expect(db.query).not.toHaveBeenCalled();
+  });
+
+  it("denies missing, suspended lifecycle and pending mapping results", async () => {
+    const db = dbWith([]);
+    await expect(resolveActiveTenantWorkerWorkspace(db, "ws-worker-a")).resolves.toBeNull();
   });
 });
