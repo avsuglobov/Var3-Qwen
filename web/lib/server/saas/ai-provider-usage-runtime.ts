@@ -73,7 +73,12 @@ export function normalizeAiProviderUsage(input: AiProviderUsageInput): Normalize
 export async function recordAiProviderUsage(input: AiProviderUsageInput): Promise<boolean> {
   const normalized = normalizeAiProviderUsage(input);
   const context = workspaceContext();
-  if (!context?.tenantId || !context.userId) return false;
+  if (!context?.tenantId) return false;
+  const actorType = context.actorType ?? (context.userId ? "member" : null);
+  if (!actorType || (actorType === "member" && !context.userId) || (actorType !== "member" && context.userId)) {
+    throw new Error("AI usage requires an explicit Tenant actor");
+  }
+  if (actorType === "public_widget_anonymous" && !context.workspaceId) throw new Error("Anonymous widget usage requires Workspace context");
 
   const driver = getServerStore().driver as unknown as {
     name?: string;
@@ -86,16 +91,16 @@ export async function recordAiProviderUsage(input: AiProviderUsageInput): Promis
   if (driver.whenReady) await driver.whenReady();
   const result = await driver.query(
     `INSERT INTO saas_ai_provider_usage
-     (id, tenant_id, user_id, operation_id, category, provider, model,
+     (id, tenant_id, actor_type, user_id, operation_id, category, provider, model,
       prompt_tokens, completion_tokens, total_tokens, usage_unit, usage_amount, outcome, idempotency_key, metadata)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14::jsonb)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15::jsonb)
      ON CONFLICT (tenant_id, idempotency_key) DO NOTHING`,
     [
-      randomUUID(), context.tenantId, context.userId, normalized.operationId, normalized.category,
+      randomUUID(), context.tenantId, actorType, context.userId, normalized.operationId, normalized.category,
       normalized.provider, normalized.model, normalized.promptTokens, normalized.completionTokens,
       normalized.totalTokens, normalized.usageUnit, normalized.usageAmount, normalized.outcome,
-      `usage:${createHash("sha256").update([normalized.operationId, normalized.category, normalized.provider, normalized.model ?? "", normalized.fallbackUsed ? "fallback" : "primary"].join("|")).digest("hex")}`,
-      JSON.stringify({ fallbackUsed: normalized.fallbackUsed, creditConversion: "not_configured" })
+      `usage:${createHash("sha256").update([actorType, normalized.operationId, normalized.category, normalized.provider, normalized.model ?? "", normalized.fallbackUsed ? "fallback" : "primary"].join("|")).digest("hex")}`,
+      JSON.stringify({ actorType, workspaceId: context.workspaceId, fallbackUsed: normalized.fallbackUsed, creditConversion: "not_configured" })
     ]
   );
   return (result.rowCount ?? 0) === 1;
