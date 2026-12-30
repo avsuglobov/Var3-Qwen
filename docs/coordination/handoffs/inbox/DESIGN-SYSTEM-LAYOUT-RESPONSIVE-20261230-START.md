@@ -311,3 +311,27 @@ Extended `a11y.check.mjs` with a browser matrix at 768px, 1024px and 1920px for 
 - CI #52776662471 on `9e8ba8e...` completed SUCCESS (16/16 jobs); it predates only this responsive-test extension.
 - UI audit #52776662439 on `9e8ba8e...` remains IN_PROGRESS; it predates the additional intermediate-width browser matrix.
 - Final verdict remains **NOT PASS / PENDING** until #52777980428 completes both database majors and the responsive assertions, P4 role gate, P5, a11y scan, visual reports and artifacts are reviewed.
+
+## 19. Baseline PG16/PG17 artifact review and classification
+
+Re-downloaded and inspected the original UI audit artifacts from run #52749927574 (source commit `8392bd186038e411004c781d9c0818b31210eece`):
+- PG16 artifact `18240738616`; PG17 artifact `18242240571`.
+- Both manifests contain 408 successful screenshots and identical coverage manifests; 198 Light/Dark pairs were identified by the original review. Each manifest spans 16 sections, admin/manager/viewer roles, environments A/B/C/D and viewports d360/d390/d430/d1024/d1440.
+- Per manifest: 210 Light / 198 Dark; roles admin 388, manager 10, viewer 10; environments A 284, B 112, C 5, D 7.
+- Original findings report: 18 critical snapshots and 14 important snapshots. PG16/PG17 coverage hashes match; findings hashes differ due environment-dependent request details, not missing screenshot coverage.
+- The `tap_under44` heuristic appears in 398 rows, but the report itself cautions that 44px is a comfort target, not a universal WCAG AA failure. It includes desktop compact controls; stage 7 raises mobile targets while preserving desktop density.
+- The repeated 11px `Компания` metadata was a genuine typography issue and is now 12px.
+- The `Обзор` truncation signal is not confirmed by the rendered overview screenshot (label is visibly complete); treat as a geometry heuristic pending DOM-level proof, not a product defect.
+- The overlay axe signals are page-structure rules (`landmark-one-main`, `page-has-heading-one`) while a dropdown is open; they are not component-level WCAG failures. The 1×1 Docs upload input is visually hidden and associated with its visible label; not a defect.
+- Expected fault-injection/environment cases: 429 login lockout, 404 not-found probe, 503 mock backend and failed workspace-switch in environment C, unavailable workspace during environment D. These are not product regressions.
+- Confirmed fixture defects: manager/viewer lacked tenant/workspace memberships, causing 403 collection reads; stage 5 provisions valid memberships and active workspace.
+- Confirmed audit-harness noise: unauthenticated auth-gate 401/403 resource errors leaked into the first authenticated screenshot; stages 8–9 filter only these pre-login resource messages while preserving post-auth errors and unauthenticated probes.
+- Confirmed product UI defect: viewer's shared App Shell requested the manager/admin-only `/api/integrations/runs` endpoint; stage 10 gates all known consumers by resolved role and adds a P4 zero-request assertion. API authorization remains unchanged.
+
+### Stage 11 CI and UI audit status
+
+- DESIGN HEAD: `47197a54402cbf826dd15bf73f1f3a10e79a250e`.
+- CI #52777980476 completed **SUCCESS**, 16/16 jobs, exact SHA. Quality, security E2E and every PG16/PG17 job passed.
+- UI audit #52777980428 is still **IN_PROGRESS** on the exact SHA; both PG16/PG17 P1a captures are running after successful setup/build/safety-guard steps.
+- The a11y browser suite now adds 768/1024/1920 checks in both emulated color schemes for Overview, CRM Docs/Tabs, Tasks and Settings, in addition to the existing 390/1440 checks and Light/Dark screenshot pairs.
+- Full task verdict remains **NOT PASS / PENDING** until the exact-SHA UI audit finishes and the artifacts, traces, per-phase logs, a11y checks and role request assertions are reviewed.
