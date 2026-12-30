@@ -198,6 +198,48 @@ describe.skipIf(!enabled)("W-4 Greenfield Tenant lifecycle — live PostgreSQL",
     }
   });
 
+  it("records public Widget AI usage through the production runtime with server Tenant identity", async () => {
+    const tenantId = randomUUID();
+    const workspaceId = "ws-widget-usage-" + randomUUID().replaceAll("-", "").slice(0, 14);
+    await pool.query("INSERT INTO saas_tenants (id,name,status,lifecycle_state) VALUES ($1,'Widget usage fixture','active','active')", [tenantId]);
+    await pool.query("INSERT INTO workspaces (id,name,slug,plan) VALUES ($1,'Widget usage fixture',$2,'free')", [workspaceId, workspaceId]);
+    await pool.query("INSERT INTO saas_tenant_workspaces (workspace_id,tenant_id,mapping_state,approved_at,approved_by) VALUES ($1,$2,'approved',now(),'widget-usage-fixture')", [workspaceId, tenantId]);
+    const [{ recordAiProviderUsage }, { runWithWorkspace }] = await Promise.all([
+      import("@/lib/server/saas/ai-provider-usage-runtime"),
+      import("@/lib/server/workspaces/context")
+    ]);
+    const input = {
+      operationId: "widget-usage-" + randomUUID(), category: "llm", provider: "test-provider", model: "test-model",
+      promptTokens: 7, completionTokens: 5, totalTokens: 12, fallbackUsed: false
+    };
+    try {
+      const first = await runWithWorkspace(workspaceId, () => recordAiProviderUsage(input), {
+        userId: null, role: null, tenantId, actorType: "public_widget_anonymous"
+      });
+      const replay = await runWithWorkspace(workspaceId, () => recordAiProviderUsage(input), {
+        userId: null, role: null, tenantId, actorType: "public_widget_anonymous"
+      });
+      expect(first).toBe(true);
+      expect(replay).toBe(false);
+      const stored = await pool.query(
+        "SELECT tenant_id, actor_type, user_id, operation_id, metadata->>'workspaceId' AS workspace_id FROM saas_ai_provider_usage WHERE tenant_id=$1 AND operation_id=$2",
+        [tenantId, input.operationId]
+      );
+      expect(stored.rows).toEqual([{
+        tenant_id: tenantId, actor_type: "public_widget_anonymous", user_id: null,
+        operation_id: input.operationId, workspace_id: workspaceId
+      }]);
+      await expect(runWithWorkspace(workspaceId, () => recordAiProviderUsage(input), {
+        userId: null, role: null, actorType: "public_widget_anonymous"
+      })).rejects.toThrow("missing its server-resolved Tenant identity");
+    } finally {
+      await pool.query("DELETE FROM saas_ai_provider_usage WHERE tenant_id=$1", [tenantId]);
+      await pool.query("DELETE FROM saas_tenant_workspaces WHERE workspace_id=$1", [workspaceId]);
+      await pool.query("DELETE FROM saas_tenants WHERE id=$1", [tenantId]);
+      await pool.query("DELETE FROM workspaces WHERE id=$1", [workspaceId]);
+    }
+  });
+
   it("registers, activates exactly once under concurrency, then provisions the first approved Workspace", async () => {
     const tenantAdminId = "w4-greenfield-admin-" + randomUUID();
     const operatorId = "w4-greenfield-operator-" + randomUUID();
