@@ -463,6 +463,183 @@ try {
     eventsBBody.notifications.some((n) => n.type === "hook.received" && String(n.text ?? "").includes(hook.name));
   check("событие вебхука A не попадает в колокольчик Workspace B (stage 34)", !hookLeakedToB, `status=${eventsB.status}`);
 
+  /* ------------------------------------------------------------- фаза 4c: pay / book / rate / widget public-route Tenant boundary */
+
+  const bookPageA = await fetch(`${base}/book/${wsA}`);
+  const bookPageAHtml = await bookPageA.text();
+  check("публичная страница /book/<slug> разрешается по активному Tenant mapping A",
+    bookPageA.status === 200 && bookPageAHtml.includes("HTTP Tenant A"),
+    "status=" + bookPageA.status);
+  const bookSlotsA = await json("GET", `/api/book/${wsA}?workspaceId=${wsB}`, undefined, {
+    "x-workspace": wsB, "x-tenant-id": tenantB
+  });
+  const bookSlotsBody = await bookSlotsA.json().catch(() => ({}));
+  check("GET /api/book A игнорирует forged Workspace/Tenant query и headers",
+    bookSlotsA.status === 200 && bookSlotsBody.workspace === "HTTP Tenant A",
+    "status=" + bookSlotsA.status + ", workspace=" + bookSlotsBody.workspace);
+
+  const bookingDateObj = new Date(Date.now() + 36 * 60 * 60 * 1000);
+  const bookingDate = `${bookingDateObj.getFullYear()}-${String(bookingDateObj.getMonth() + 1).padStart(2, "0")}-${String(bookingDateObj.getDate()).padStart(2, "0")}`;
+  const bookingName = `Public booking Tenant A ${suffix}`;
+  const bookingPost = await json("POST", `/api/book/${wsA}?workspaceId=${wsB}`, {
+    date: bookingDate, time: "10:00", name: bookingName, contact: "booking-a@example.invalid",
+    workspaceId: wsB, tenantId: tenantB
+  }, { "x-workspace": wsB, "x-tenant-id": tenantB });
+  const bookingBody = await bookingPost.json().catch(() => ({}));
+  check("POST /api/book A сохраняет бронь при подмене Tenant/Workspace в body/query/headers",
+    bookingPost.status === 200 && bookingBody.ok === true && typeof bookingBody.leadId === "string",
+    "status=" + bookingPost.status + ", body=" + JSON.stringify(bookingBody).slice(0, 180));
+  const bookingLeadsA = await json("GET", "/api/collections/leads", undefined, { cookie: cookieA });
+  const bookingLeadsAItems = await bookingLeadsA.json().catch(() => []);
+  const bookingLeadsB = await json("GET", "/api/collections/leads", undefined, { cookie: cookieB });
+  const bookingLeadsBItems = await bookingLeadsB.json().catch(() => []);
+  check("результат публичной брони существует только в Workspace A",
+    Array.isArray(bookingLeadsAItems) && bookingLeadsAItems.some((lead) => lead.id === bookingBody.leadId) &&
+      Array.isArray(bookingLeadsBItems) && !bookingLeadsBItems.some((lead) => lead.id === bookingBody.leadId));
+
+  const invoiceCreate = await json("POST", "/api/billing/invoices", {
+    amountRub: 2345, purpose: `Public pay Tenant A ${suffix}`
+  }, { cookie: cookieA });
+  const invoiceA = await invoiceCreate.json().catch(() => ({}));
+  const payTokenA = typeof invoiceA.payToken === "string" ? invoiceA.payToken : "x".repeat(43);
+  check("Tenant A invoice receives a durable public pay token",
+    invoiceCreate.status === 201 && /^[A-Za-z0-9_-]{43}$/.test(payTokenA),
+    "status=" + invoiceCreate.status);
+  const payPageA = await fetch(`${base}/pay/${payTokenA}?workspaceId=${wsB}`, {
+    headers: { "x-workspace": wsB, "x-tenant-id": tenantB }
+  });
+  const payPageAHtml = await payPageA.text();
+  check("GET /pay/<token A> displays A invoice despite forged Tenant/Workspace query and headers",
+    payPageA.status === 200 && payPageAHtml.includes(`Public pay Tenant A ${suffix}`),
+    "status=" + payPageA.status);
+  const payInternalId = await fetch(`${base}/pay/${encodeURIComponent(String(invoiceA.id ?? "inv-invalid"))}`);
+  const payInternalHtml = await payInternalId.text();
+  check("legacy internal invoice ID is not accepted as a public /pay token",
+    payInternalId.status === 200 && payInternalHtml.includes("Счёт не найден"));
+  const claimA = await json("POST", "/api/billing/claim", {
+    id: payTokenA, workspaceId: wsB, tenantId: tenantB
+  }, { "x-workspace": wsB, "x-tenant-id": tenantB });
+  const claimABody = await claimA.json().catch(() => ({}));
+  const claimReplayA = await json("POST", "/api/billing/claim", {
+    id: payTokenA, workspaceId: wsB, tenantId: tenantB
+  }, { "x-workspace": wsB, "x-tenant-id": tenantB });
+  check("public payment claim mutates only token owner A and remains idempotent on replay",
+    claimA.status === 200 && claimABody.status === "claimed" && claimReplayA.status === 200,
+    "claim=" + claimA.status + ", replay=" + claimReplayA.status);
+  const invoicesAAfterClaim = await json("GET", "/api/billing/invoices", undefined, { cookie: cookieA });
+  const invoicesAItems = (await invoicesAAfterClaim.json().catch(() => ({}))).items || [];
+  const invoicesBAfterClaim = await json("GET", "/api/billing/invoices", undefined, { cookie: cookieB });
+  const invoicesBItems = (await invoicesBAfterClaim.json().catch(() => ({}))).items || [];
+  check("payment claim status is persisted in A and invoice is invisible to B",
+    invoicesAItems.some((invoice) => invoice.id === invoiceA.id && invoice.status === "claimed") &&
+      !invoicesBItems.some((invoice) => invoice.id === invoiceA.id));
+
+  const widgetConfigA = await json("PUT", "/api/widget/config", {
+    generateToken: true, enabled: true, title: `Widget A ${suffix}`,
+    greeting: `Welcome Tenant A ${suffix}`, domains: []
+  }, { cookie: cookieA });
+  const widgetA = await widgetConfigA.json().catch(() => ({}));
+  const widgetTokenA = typeof widgetA.token === "string" ? widgetA.token : "wgt-invalid-token";
+  check("Tenant A widget config creates and maps a public token",
+    widgetConfigA.status === 200 && /^wgt-[a-f0-9]{24}$/.test(widgetTokenA),
+    "status=" + widgetConfigA.status);
+  const widgetPageA = await fetch(`${base}/widget/${widgetTokenA}`);
+  check("GET /widget/<token A> resolves the owning Tenant Workspace", widgetPageA.status === 200,
+    "status=" + widgetPageA.status);
+  const widgetPublicConfig = await json("GET", `/api/widget/${widgetTokenA}/config?workspaceId=${wsB}`, undefined, {
+    "x-workspace": wsB, "x-tenant-id": tenantB
+  });
+  const widgetPublicConfigBody = await widgetPublicConfig.json().catch(() => ({}));
+  check("public widget config resolves token owner A, not forged Workspace B",
+    widgetPublicConfig.status === 200 && widgetPublicConfigBody.title === `Widget A ${suffix}` &&
+      widgetPublicConfigBody.greeting === `Welcome Tenant A ${suffix}`,
+    "status=" + widgetPublicConfig.status);
+  const invalidWidgetConfig = await json("GET", "/api/widget/wgt-000000000000000000000000/config");
+  check("unknown public widget token is rejected with 404", invalidWidgetConfig.status === 404,
+    "status=" + invalidWidgetConfig.status);
+
+  const widgetSession1 = `widget-a1-${suffix}`;
+  const widgetMessage1 = await json("POST", `/api/widget/${widgetTokenA}/messages?workspaceId=${wsB}`, {
+    sessionId: widgetSession1, text: `Widget A visitor ${suffix}`, visitorName: `Widget visitor A ${suffix}`,
+    workspaceId: wsB, tenantId: tenantB
+  }, { "idempotency-key": `widget-acceptance-a1-${suffix}`, "x-workspace": wsB, "x-tenant-id": tenantB });
+  const widgetMessage1Body = await widgetMessage1.json().catch(() => ({}));
+  check("widget message with forged Tenant/Workspace data is processed under token owner A",
+    widgetMessage1.status === 200 && widgetMessage1Body.ok === true && typeof widgetMessage1Body.conversationId === "string",
+    "status=" + widgetMessage1.status);
+  const widgetLeadA = await json("GET", "/api/collections/leads", undefined, { cookie: cookieA });
+  const widgetLeadAItems = await widgetLeadA.json().catch(() => []);
+  const widgetLeadB = await json("GET", "/api/collections/leads", undefined, { cookie: cookieB });
+  const widgetLeadBItems = await widgetLeadB.json().catch(() => []);
+  check("widget-created lead is stored only in Tenant A",
+    Array.isArray(widgetLeadAItems) && widgetLeadAItems.some((lead) => lead.name === `Widget visitor A ${suffix}`) &&
+      Array.isArray(widgetLeadBItems) && !widgetLeadBItems.some((lead) => lead.name === `Widget visitor A ${suffix}`));
+
+  const closeWidget1 = await json("PUT", `/api/collections/conversations/${widgetMessage1Body.conversationId}`, {
+    status: "Обработано"
+  }, { cookie: cookieA });
+  check("closing Tenant A widget conversation creates its CSAT request", closeWidget1.status === 200,
+    "status=" + closeWidget1.status);
+  let rateMapping = { rows: [] };
+  for (let attempt = 0; attempt < 30 && rateMapping.rows.length === 0; attempt += 1) {
+    rateMapping = await sql(
+      "SELECT key FROM workspace_kv WHERE workspace_id='default' AND key LIKE 'aiws-route:rate:%' AND value #>> '{}' = $1 ORDER BY updated_at DESC LIMIT 1",
+      [wsA]
+    );
+    if (rateMapping.rows.length === 0) await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  const rateTokenA = rateMapping.rows[0]?.key ? String(rateMapping.rows[0].key).slice("aiws-route:rate:".length) : "";
+  check("CSAT rate token is durably mapped to Tenant A Workspace", /^rt-[a-f0-9]{24}$/.test(rateTokenA));
+
+  const rateStateA = await json("GET", `/api/rate/${rateTokenA}?workspaceId=${wsB}`, undefined, {
+    "x-workspace": wsB, "x-tenant-id": tenantB
+  });
+  const rateStateABody = await rateStateA.json().catch(() => ({}));
+  check("GET /api/rate token returns only minimal CSAT data from mapped Tenant A",
+    rateStateA.status === 200 && rateStateABody.contactName === `Widget visitor A ${suffix}` &&
+      !JSON.stringify(rateStateABody).includes(`Widget A visitor ${suffix}`),
+    "status=" + rateStateA.status);
+  const rateSubmitA = await json("POST", `/api/rate/${rateTokenA}`, {
+    score: 5, comment: "A-only rating", workspaceId: wsB, tenantId: tenantB
+  }, { "x-workspace": wsB, "x-tenant-id": tenantB });
+  const rateReplayA = await json("POST", `/api/rate/${rateTokenA}`, {
+    score: 4, workspaceId: wsB, tenantId: tenantB
+  }, { "x-workspace": wsB, "x-tenant-id": tenantB });
+  const rateAfterA = await json("GET", `/api/rate/${rateTokenA}`);
+  const rateAfterABody = await rateAfterA.json().catch(() => ({}));
+  check("public /rate mutation is bound to Tenant A and replay is rejected",
+    rateSubmitA.status === 200 && rateReplayA.status === 409 && rateAfterABody.score === 5,
+    "submit=" + rateSubmitA.status + ", replay=" + rateReplayA.status);
+
+  const widgetSession2 = `widget-a2-${suffix}`;
+  const widgetMessage2 = await json("POST", `/api/widget/${widgetTokenA}/messages`, {
+    sessionId: widgetSession2, text: `Second widget session ${suffix}`, visitorName: `Second visitor A ${suffix}`
+  }, { "idempotency-key": `widget-acceptance-a2-${suffix}` });
+  const widgetMessage2Body = await widgetMessage2.json().catch(() => ({}));
+  const closeWidget2 = await json("PUT", `/api/collections/conversations/${widgetMessage2Body.conversationId}`, {
+    status: "Обработано"
+  }, { cookie: cookieA });
+  const widgetRateA = await json("POST", `/api/widget/${widgetTokenA}/rate?workspaceId=${wsB}`, {
+    sessionId: widgetSession2, score: 4, comment: "widget rating A", workspaceId: wsB, tenantId: tenantB
+  }, { "x-workspace": wsB, "x-tenant-id": tenantB });
+  const widgetRatingStateA = await json("GET", `/api/widget/${widgetTokenA}/messages?sessionId=${encodeURIComponent(widgetSession2)}`);
+  const widgetRatingStateABody = await widgetRatingStateA.json().catch(() => ({}));
+  check("public widget rating mutation retains Tenant A context and stores score only in A",
+    widgetMessage2.status === 200 && closeWidget2.status === 200 && widgetRateA.status === 200 &&
+      widgetRatingStateABody.rating?.score === 4,
+    "message=" + widgetMessage2.status + ", close=" + closeWidget2.status + ", rate=" + widgetRateA.status);
+
+  await sql("UPDATE saas_tenants SET status='suspended' WHERE id=$1", [tenantA]);
+  const suspendedWidget = await json("GET", `/api/widget/${widgetTokenA}/config`);
+  check("suspended Tenant public widget token fails closed (404)", suspendedWidget.status === 404,
+    "status=" + suspendedWidget.status);
+  await sql("UPDATE saas_tenants SET status='active' WHERE id=$1", [tenantA]);
+  await sql("UPDATE saas_tenant_workspaces SET mapping_state='pending_review', approved_at=NULL, approved_by=NULL WHERE tenant_id=$1", [tenantA]);
+  const revokedRate = await json("GET", `/api/rate/${rateTokenA}`);
+  check("revoked/pending-review public rate mapping fails closed (404)", revokedRate.status === 404,
+    "status=" + revokedRate.status);
+  await sql("UPDATE saas_tenant_workspaces SET mapping_state='approved', approved_at=now(), approved_by='http-tenant-acceptance' WHERE tenant_id=$1", [tenantA]);
+
   /* ------------------------------------------------------------- фаза 4b: session lifecycle */
 
   const reloginA = await json("POST", "/api/auth/login", { login: loginA, password });
