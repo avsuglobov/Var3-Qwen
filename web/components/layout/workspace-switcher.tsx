@@ -162,11 +162,11 @@ export function WorkspaceSwitcher({ collapsed = false }: { collapsed?: boolean }
     <div className={cn("px-3 pt-3", collapsed && "px-2")} data-testid="nav-workspaces">
       {!collapsed ? (
         <div className="flex flex-col gap-1">
-          <label htmlFor="nav-workspaces-select" className="text-[11px] font-medium text-muted-foreground">
+          <label htmlFor="nav-workspaces-select" className="text-xs font-medium text-muted-foreground">
             Компания
           </label>
           {loadState === "loading" ? (
-            <div className="h-9 rounded-chip border border-border bg-muted px-2 py-2 text-xs text-muted-foreground" aria-busy="true">
+            <div className="h-9 min-h-11 rounded-chip border border-border bg-muted px-2 py-2 text-xs text-muted-foreground" aria-busy="true">
               Загружаем Workspace…
             </div>
           ) : loadState === "error" ? (
@@ -177,7 +177,7 @@ export function WorkspaceSwitcher({ collapsed = false }: { collapsed?: boolean }
               </button>
             </div>
           ) : lifecycle?.kind === "tenant_pending_approval" ? (
-            <div className="min-h-9 rounded-chip border border-border bg-muted px-2 py-2 text-xs text-muted-foreground" role="status" data-testid="tenant-pending-approval">
+            <div className="min-h-11 rounded-chip border border-border bg-muted px-2 py-2 text-xs text-muted-foreground" role="status" data-testid="tenant-pending-approval">
               Заявка организации ожидает подтверждения платформой.
             </div>
           ) : lifecycle?.kind === "tenant_active_no_workspace" ? (
@@ -192,17 +192,17 @@ export function WorkspaceSwitcher({ collapsed = false }: { collapsed?: boolean }
               )}
             </div>
           ) : lifecycle?.kind === "tenant_context_ambiguous" || lifecycle?.kind === "tenant_unavailable" ? (
-            <div className="min-h-9 rounded-chip border border-border bg-muted px-2 py-2 text-xs text-muted-foreground" role="alert" data-testid="tenant-context-unavailable">
+            <div className="min-h-11 rounded-chip border border-border bg-muted px-2 py-2 text-xs text-muted-foreground" role="alert" data-testid="tenant-context-unavailable">
               Не удалось однозначно определить доступное рабочее пространство. Обратитесь к администратору.
             </div>
           ) : lifecycleUnknown ? (
-            <div className="min-h-9 rounded-chip border border-border bg-muted px-2 py-2 text-xs text-muted-foreground" role="alert" data-testid="tenant-context-unknown">
+            <div className="min-h-11 rounded-chip border border-border bg-muted px-2 py-2 text-xs text-muted-foreground" role="alert" data-testid="tenant-context-unknown">
               Получено неизвестное состояние организации. Действия временно недоступны; обратитесь к администратору.
             </div>
           ) : legacyDefault ? (
-            <div className="min-h-9 rounded-chip border border-border bg-muted px-2 py-2 text-xs text-muted-foreground" data-testid="workspace-legacy-default">
+            <div className="min-h-11 rounded-chip border border-border bg-muted px-2 py-2 text-xs text-muted-foreground" data-testid="workspace-legacy-default">
               Компания по умолчанию
-              <span className="ml-1 text-[10px]">(режим совместимости)</span>
+              <span className="ml-1 text-xs">(режим совместимости)</span>
             </div>
           ) : (
             <select

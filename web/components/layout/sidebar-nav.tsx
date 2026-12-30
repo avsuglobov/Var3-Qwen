@@ -85,7 +85,7 @@ export function SidebarNav({ collapsed, onNavigate }: { collapsed: boolean; onNa
                     title={collapsed ? item.label : undefined}
                     onClick={onNavigate}
                     className={cn(
-                      "transition-ui relative flex h-[34px] items-center gap-3 rounded-sm px-3 text-[13.5px] text-muted-foreground hover:bg-muted hover:text-foreground",
+                      "transition-ui relative flex h-[34px] min-h-11 sm:min-h-[34px] items-center gap-3 rounded-sm px-3 text-[13.5px] text-muted-foreground hover:bg-muted hover:text-foreground",
                       "aria-[current=page]:bg-accent-soft aria-[current=page]:font-semibold aria-[current=page]:text-foreground",
                       "aria-[current=page]:before:absolute aria-[current=page]:before:inset-y-1 aria-[current=page]:before:-left-2.5 aria-[current=page]:before:w-[3px] aria-[current=page]:before:bg-primary",
                       collapsed && "justify-center px-0"
@@ -166,7 +166,7 @@ function DialogSubitems({ onNavigate }: { onNavigate?: () => void }) {
               href={`/dialogs?filter=${row.id}`}
               onClick={onNavigate}
               className={cn(
-                "transition-ui flex h-7 items-center justify-between gap-2 rounded-sm px-3 text-[13px] text-muted-foreground hover:bg-muted hover:text-foreground",
+                "transition-ui flex h-7 min-h-11 sm:min-h-7 items-center justify-between gap-2 rounded-sm px-3 text-[13px] text-muted-foreground hover:bg-muted hover:text-foreground",
                 current === row.id && "bg-accent-soft font-medium text-foreground"
               )}
               data-testid="nav-subitem"

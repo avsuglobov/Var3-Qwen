@@ -345,6 +345,8 @@ async function main() {
   check("mobile header <480px: компактный поиск видим, desktop trigger скрыт, нет horizontal overflow",
     mobileHeaderState.mobileVisible && !mobileHeaderState.desktopVisible && mobileHeaderState.searchWidth >= 44 && mobileHeaderState.searchHeight >= 44 && mobileHeaderState.scrollWidth <= mobileHeaderState.width,
     JSON.stringify(mobileHeaderState));
+  const skipLinkHeight = await page.locator(".skip-link").evaluate((el) => el.getBoundingClientRect().height);
+  check("mobile skip link: keyboard target is at least 44px high", skipLinkHeight >= 44, String(skipLinkHeight));
   await mobileSearchTrigger.click();
   const mobilePalette = page.getByRole("dialog");
   await mobilePalette.waitFor({ state: "visible" });
@@ -367,8 +369,38 @@ async function main() {
   check("mobile search: Escape closes palette and restores focus to compact trigger",
     await mobileSearchTrigger.evaluate((el) => document.activeElement === el));
 
+  // ---------- mobile form controls: action, text input and select/combobox targets >=44px
+  await go("tasks");
+  const taskCreateTrigger = page.getByTestId("tasks-create-btn");
+  await taskCreateTrigger.waitFor({ state: "visible" });
+  const taskCreateHeight = await taskCreateTrigger.evaluate((el) => el.getBoundingClientRect().height);
+  await taskCreateTrigger.click();
+  const taskControlHeights = await page.evaluate(() => ({
+    input: document.querySelector('[data-testid="tasks-new-title"]')?.getBoundingClientRect().height ?? 0,
+    select: document.querySelector('[data-testid="tasks-new-priority"]')?.getBoundingClientRect().height ?? 0
+  }));
+  check("mobile task form: create button, text input and priority select are all at least 44px high",
+    taskCreateHeight >= 44 && taskControlHeights.input >= 44 && taskControlHeights.select >= 44,
+    JSON.stringify({ taskCreateHeight, ...taskControlHeights }));
+  await page.keyboard.press("Escape");
+
   // ---------- mobile burger routes activate only the «Меню» tab
   await go("integrations");
+  await page.locator('[data-testid="tabbar-menu"]').click();
+  const drawerNavItem = page.locator('[data-testid="nav-item"]').first();
+  await drawerNavItem.waitFor({ state: "visible" });
+  const drawerTouchState = await page.evaluate(() => {
+    const navItem = document.querySelector('[data-testid="nav-item"]');
+    const company = document.querySelector('[data-testid="nav-workspaces"] .text-xs');
+    return {
+      navHeight: navItem?.getBoundingClientRect().height ?? 0,
+      companyFontSize: company ? Number.parseFloat(getComputedStyle(company).fontSize) : 0
+    };
+  });
+  check("mobile drawer: navigation target >=44px and Workspace metadata >=12px",
+    drawerTouchState.navHeight >= 44 && drawerTouchState.companyFontSize >= 12,
+    JSON.stringify(drawerTouchState));
+  await page.keyboard.press("Escape");
   const menuRouteState = await page.locator('[data-testid="mobile-tabbar"]').evaluate((nav) => {
     const active = [...nav.querySelectorAll('[aria-current="true"]')];
     return { count: active.length, activeId: active[0]?.getAttribute("data-testid") ?? null };
@@ -384,6 +416,10 @@ async function main() {
   check("mobile navigation: /overview restores the Overview active tab",
     (await page.locator('[data-testid="tabbar-overview"]').getAttribute("aria-current")) === "true" &&
     !(await page.locator('[data-testid="tabbar-menu"]').getAttribute("aria-current")));
+  await page.getByTestId("topbar-avatar").click();
+  const mobileProfileItemHeight = await page.getByTestId("nav-personal-help").evaluate((el) => el.getBoundingClientRect().height);
+  check("mobile profile menu: actionable menu rows are at least 44px high", mobileProfileItemHeight >= 44, String(mobileProfileItemHeight));
+  await page.keyboard.press("Escape");
 
   // ---------- section tabs: active deep-link stays visible inside its own horizontal scroller
   await go("crm?tab=docs");
@@ -397,13 +433,14 @@ async function main() {
       present: true,
       activeId: active.getAttribute("data-tab-id"),
       activeVisible: activeRect.left >= listRect.left - 1 && activeRect.right <= listRect.right + 1,
+      activeHeight: activeRect.height,
       containerScrollLeft: list.scrollLeft,
       pageScrollLeft: document.documentElement.scrollLeft,
       pageOverflow: document.documentElement.scrollWidth > document.documentElement.clientWidth
     };
   });
   check("section tabs: deep-linked active tab remains visible in the tab scroller without page-level horizontal scroll",
-    sectionTabState.present && sectionTabState.activeId === "docs" && sectionTabState.activeVisible && sectionTabState.pageScrollLeft === 0 && !sectionTabState.pageOverflow,
+    sectionTabState.present && sectionTabState.activeId === "docs" && sectionTabState.activeVisible && sectionTabState.activeHeight >= 44 && sectionTabState.pageScrollLeft === 0 && !sectionTabState.pageOverflow,
     JSON.stringify(sectionTabState));
 
   // ---------- CRM Kanban horizontal scrolling remains keyboard reachable
@@ -454,14 +491,17 @@ async function main() {
 
   await go("settings?tab=channels");
   await page.locator('[data-testid="settings-mail-name"]').waitFor({ state: "visible" });
+  const mailNameHeight = await page.locator('[data-testid="settings-mail-name"]').evaluate((el) => el.getBoundingClientRect().height);
+  check("Settings: mobile text inputs meet the 44px touch target", mailNameHeight >= 44, String(mailNameHeight));
   const mailSecureTargets = await page.locator('[data-testid="settings-mail-imap-secure"], [data-testid="settings-mail-smtp-secure"]').evaluateAll((els) =>
     els.map((el) => {
       const rect = el.getBoundingClientRect();
-      return { width: rect.width, height: rect.height, testId: el.getAttribute("data-testid") };
+      const labelRect = el.closest("label")?.getBoundingClientRect();
+      return { width: rect.width, height: rect.height, labelHeight: labelRect?.height ?? 0, testId: el.getAttribute("data-testid") };
     })
   );
-  check("Settings: IMAP/SMTP secure checkboxes meet the 24px minimum target size",
-    mailSecureTargets.length === 2 && mailSecureTargets.every((r) => r.width >= 24 && r.height >= 24),
+  check("Settings: IMAP/SMTP checkbox glyphs remain 24px and mobile label targets reach 44px",
+    mailSecureTargets.length === 2 && mailSecureTargets.every((r) => r.width >= 24 && r.height >= 24 && r.labelHeight >= 44),
     JSON.stringify(mailSecureTargets));
 
   // ---------- message author distinction in the conversation stream

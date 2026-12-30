@@ -18,7 +18,7 @@ import { cn } from "@/lib/utils";
  * Состав (п.1.4): признак демо-режима, местные часы (role="group", обычный шрифт с
  * tabular-nums), «Настройки» (кроме наблюдателя), «Справка», выбор темы оформления
  * (Светлая/Тёмная/Системная, radio с галочкой у выбранной), «Настроить меню», «Выйти».
- * Иконки пунктов — один набор, одинаковый отступ; строки меню — вся строка, цель ≥24px.
+ * Иконки пунктов — один набор, одинаковый отступ; строки меню — вся строка; mobile target ≥44px, desktop retains compact density.
  * П.1.3: открытие управляется общим headerOverlay («profile-<ownerId>») — открытие одного
  * входа закрывает другие оверлеи шапки; Escape закрывает (штатное поведение Radix).
  */
@@ -54,7 +54,7 @@ export function ProfileMenu({
         <button
           type="button"
           className={cn(
-            "transition-ui rounded-sm outline-offset-2 hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary",
+            "transition-ui min-h-11 min-w-11 sm:min-h-9 sm:min-w-9 rounded-sm outline-offset-2 hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary",
             triggerClassName
           )}
           // имя — из содержимого триггера; подсказка «Личное меню» — в title (axe
