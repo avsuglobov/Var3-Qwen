@@ -210,7 +210,7 @@ describe("emitEvent (этап 23)", () => {
       calls.push({ body: String(init?.body ?? ""), key: headers["Idempotency-Key"] ?? "" });
       return new Response("ok", { status: 200 });
     }) as unknown as typeof fetch;
-    // The second invocation models an outbox worker replaying the same persisted row after process restart.
+    // The second invocation models replaying the same persisted payload/id after a sender restart; the receiver deduplicates it.
     await deliverWebhooks(["https://hook.test/replay"], body, fetchImpl, "replay-secret");
     await deliverWebhooks(["https://hook.test/replay"], body, fetchImpl, "replay-secret");
     expect(calls).toHaveLength(2);
