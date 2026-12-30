@@ -37,7 +37,7 @@ export default async function WidgetPage({ params }: Props) {
   const { token } = await params;
   const identity = await publicRouteTenantIdentity("widget", token);
   if (!identity) notFound();
-  const body = runWithWorkspace(identity.workspaceId, () => widgetBody(token), { userId: null, role: null, tenantId: identity.tenantId, actorType: "public_widget_anonymous" });
+  const body = runWithWorkspace(identity.workspaceId, () => widgetBody(token), { userId: null, role: null, tenantId: identity.tenantId, actorType: identity.tenantId ? "public_widget_anonymous" : undefined });
   if (!body.ok) {
     return (
       <main className="flex min-h-dvh items-center justify-center bg-background p-6">
