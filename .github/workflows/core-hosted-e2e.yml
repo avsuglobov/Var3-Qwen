@@ -67,6 +67,7 @@ jobs:
       PG_HARNESS_ADMIN_URL: postgresql://postgres:pg-harness-${{ github.run_id }}-${{ github.run_attempt }}-pg${{ matrix.pg }}@127.0.0.1:5432/postgres
       PG_HARNESS_SUITE: postgres-tenancy
       PG_HARNESS_EXPECTED_PG: ${{ matrix.pg }}
+      PG_HARNESS_EXPECTED_ADMIN_PASSWORD: pg-harness-${{ github.run_id }}-${{ github.run_attempt }}-pg${{ matrix.pg }}
       AIWS_PG_LIVE_REQUIRED: "1"
     steps:
       - uses: actions/checkout@v5
@@ -116,6 +117,7 @@ jobs:
       PG_HARNESS_ADMIN_URL: postgresql://postgres:pg-harness-${{ github.run_id }}-${{ github.run_attempt }}-pg${{ matrix.pg }}@127.0.0.1:5432/postgres
       PG_HARNESS_SUITE: txcore-postgres
       PG_HARNESS_EXPECTED_PG: ${{ matrix.pg }}
+      PG_HARNESS_EXPECTED_ADMIN_PASSWORD: pg-harness-${{ github.run_id }}-${{ github.run_attempt }}-pg${{ matrix.pg }}
       AIWS_PG_LIVE_REQUIRED: "1"
       PG_HARNESS_CLUSTER_ADMIN: "1"
     steps:
