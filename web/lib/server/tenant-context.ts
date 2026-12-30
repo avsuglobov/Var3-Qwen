@@ -103,3 +103,34 @@ export async function resolvePublicRouteTenantWorkspace(
   );
   return result.rows.length > 0 ? workspaceId : null;
 }
+
+
+export interface TenantWorkerWorkspace {
+  workspaceId: string;
+  tenantId: string;
+}
+
+/**
+ * Re-resolve the worker boundary immediately before a task starts. Workers are
+ * service actors, not Tenant members; only active Tenants with active lifecycle
+ * state and an approved Workspace mapping may execute side effects.
+ */
+export async function resolveActiveTenantWorkerWorkspace(
+  db: TenantContextQuery,
+  workspaceId: string
+): Promise<TenantWorkerWorkspace | null> {
+  if (!workspaceId || workspaceId === "default" || !/^[A-Za-z0-9-]{1,64}$/.test(workspaceId)) return null;
+  const result = await db.query(
+    `SELECT tw.workspace_id, t.id AS tenant_id
+       FROM saas_tenant_workspaces tw
+       INNER JOIN saas_tenants t ON t.id = tw.tenant_id
+      WHERE tw.workspace_id = $1
+        AND tw.mapping_state = 'approved'
+        AND t.status = 'active'
+        AND t.lifecycle_state = 'active'
+      LIMIT 1`,
+    [workspaceId]
+  );
+  const row = result.rows[0];
+  return row ? { workspaceId: String(row.workspace_id), tenantId: String(row.tenant_id) } : null;
+}
