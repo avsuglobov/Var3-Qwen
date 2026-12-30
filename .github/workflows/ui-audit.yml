@@ -300,6 +300,8 @@ jobs:
             audit-output/coverage.md
             audit-output/manifest.csv
             audit-output/audit-index.pdf
+            # Light/dark screenshot pairs are required for visual triage of confirmed findings.
+            audit-output/aiws-audit-pairs.zip
             audit-output/state/manifest-*.json
 
       - name: Удалить изолированную БД аудита
