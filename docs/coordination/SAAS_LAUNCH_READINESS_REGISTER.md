@@ -378,7 +378,7 @@ Source: [DESIGN-PR137-CI-ORCHESTRATION-REMEDIATION-PLAN-20261227.md](handoffs/in
 Этот статус относится к веткам и PR, а не заменяет общие SaaS release gates. Текущие refs: LIVE_BRANCH_REGISTRY.md.
 
 - CORE #172, HEAD d7923f07efae9d34ff782cc299849800274b5af9: UI audit, W-4 PG16/17, W-0.1 migrations PG16/17, CI и CORE hosted — SUCCESS.
-- DESIGN #168, HEAD 3a5be3849607860af8c29e39262b302dd33a329f: migrations SUCCESS; CORE hosted FAILURE; CI security E2E FAILURE; CI и UI audit ещё выполнялись на момент snapshot. UI-002 evidence artifact и human accessibility review не подтверждены.
+- DESIGN #168, HEAD 3a5be3849607860af8c29e39262b302dd33a329f: migrations SUCCESS; CORE hosted FAILURE; CI завершился FAILURE (security E2E job); UI audit run 52667794995 остаётся IN_PROGRESS. UI-002 evidence artifact и human accessibility review не подтверждены.
 - PR #167 и #171 закрыты без merge после консолидации изменений в #168 и #172; исходные branch refs отсутствуют в текущем inventory.
 - main HEAD c15ca8b6ab5675f7aba7fd9c8c42bfd10a545c48.
 
