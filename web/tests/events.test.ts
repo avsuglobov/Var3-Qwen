@@ -10,7 +10,7 @@ import os from "node:os";
 import path from "node:path";
 import { EventEmitter } from "node:events";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { emitEvent, EVENT_CODES, rolesVisibleTo, notificationVisibleTo, clearWebhookError } from "@/lib/server/events/bus";
+import { deliverWebhooks, emitEvent, EVENT_CODES, rolesVisibleTo, notificationVisibleTo, clearWebhookError } from "@/lib/server/events/bus";
 import { dueCheckTickSafe } from "@/lib/server/events/due-checker";
 import { decryptSecretsText } from "@/lib/server/secrets";
 import { writeCredentials, writeEventsBlock, readEventsBlock } from "@/lib/server/secrets";
@@ -194,6 +194,29 @@ describe("emitEvent (этап 23)", () => {
     expect(calls[0].eventId).toBe(payload.eventId);
     expect(calls[1].eventId).toBe(payload.eventId);
     expect(calls[0].signature).toBe(calls[1].signature);
+  });
+
+  it("webhook replay after caller restart preserves eventId and receiver idempotency key", async () => {
+    const body = {
+      eventId: "persisted-event-replay-tenant-a-0001",
+      code: "email.received",
+      title: "Persisted event",
+      text: "same durable event",
+      at: 1_798_000_000_000
+    };
+    const calls: Array<{ body: string; key: string }> = [];
+    const fetchImpl = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+      const headers = init?.headers as Record<string, string>;
+      calls.push({ body: String(init?.body ?? ""), key: headers["Idempotency-Key"] ?? "" });
+      return new Response("ok", { status: 200 });
+    }) as unknown as typeof fetch;
+    // The second invocation models an outbox worker replaying the same persisted row after process restart.
+    await deliverWebhooks(["https://hook.test/replay"], body, fetchImpl, "replay-secret");
+    await deliverWebhooks(["https://hook.test/replay"], body, fetchImpl, "replay-secret");
+    expect(calls).toHaveLength(2);
+    expect(calls[0].body).toBe(calls[1].body);
+    expect(calls[0].key).toBe(body.eventId);
+    expect(calls[1].key).toBe(body.eventId);
   });
 
   it("webhook: длинный текст обрезается до 2000 знаков — как запись колокольчика", async () => {
