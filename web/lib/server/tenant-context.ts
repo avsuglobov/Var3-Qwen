@@ -134,3 +134,29 @@ export async function resolveActiveTenantWorkerWorkspace(
   const row = result.rows[0];
   return row ? { workspaceId: String(row.workspace_id), tenantId: String(row.tenant_id) } : null;
 }
+
+
+export interface PublicTenantWorkspaceIdentity {
+  workspaceId: string;
+  tenantId: string;
+}
+
+export async function resolvePublicRouteTenantIdentity(
+  db: TenantContextQuery,
+  workspaceId: string
+): Promise<PublicTenantWorkspaceIdentity | null> {
+  if (!workspaceId || workspaceId === "default" || !/^[A-Za-z0-9-]{1,64}$/.test(workspaceId)) return null;
+  const result = await db.query(
+    `SELECT tw.workspace_id, t.id AS tenant_id
+       FROM saas_tenant_workspaces tw
+       INNER JOIN saas_tenants t ON t.id = tw.tenant_id
+      WHERE tw.workspace_id = $1
+        AND tw.mapping_state = 'approved'
+        AND t.status = 'active'
+        AND t.lifecycle_state = 'active'
+      LIMIT 1`,
+    [workspaceId]
+  );
+  const row = result.rows[0];
+  return row ? { workspaceId: String(row.workspace_id), tenantId: String(row.tenant_id) } : null;
+}
