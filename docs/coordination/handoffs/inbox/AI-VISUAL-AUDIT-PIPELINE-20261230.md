@@ -59,3 +59,36 @@ The PG16 and PG17 archives were downloaded from run #1246 and extracted locally.
 - Implementation: IN PROGRESS.
 - AI vision review on the existing artifacts: NOT RUN (no external AI API key/explicit opt-in supplied in this execution).
 - Human browser verification: NOT RUN.
+
+
+## Implementation update — 2026-12-30
+
+**Work branch:** `design/DESIGN-ACCESSIBILITY-FOLLOWUP-20261230`  
+**Latest observed branch commit:** `07bf766e7daddb0ab946ef1dc07289c2f63e1640` (22 commits ahead / 0 behind `main@b93751331bd12a7b7e32db38946447afdaf5383e`; no open PR).  
+**Coordination handoff plan commit:** `8c28209337c9d23abc0145a88e174b4e7f4087cb`.
+
+### Implemented files
+
+- `.github/workflows/ai-visual-audit.yml` — manual run-ID scoped artifact workflow; push-triggered Python unit job; AI review opt-in only.
+- `web/scripts/visual-audit.py` — artifact validation/inventory, zip safety, SHA-256, Light/Dark pairing, section contact sheets, PG16↔PG17 per-theme pixel + approximate SSIM triage, opt-in vision API review, resumable image-hash/model/prompt cache, strict finding schema, screenshot annotations, recurring-finding consolidation, per-image review ledger, HTML/Markdown/JSON/CSV reports.
+- `web/tests/visual-audit.test.py` and `web/tests/visual-audit.test.mjs` — inventory, missing theme, zip traversal, identical image diff, API-secret fail-closed regression coverage; Vitest wrapper installs Pillow/NumPy and invokes Python tests.
+- `web/scripts/AI_VISUAL_AUDIT.md` — local usage, API opt-in/data handling, outputs and acceptance limits.
+- `web/package.json` — `visual-audit`, `visual-audit:test`, `visual-audit:check` commands.
+
+### Commits on the task branch
+
+`115e071b32a9335eac0a0b7023307a5084e5d892`, `29deedbd44b7ebd98227dc4d93aa83fc6929c3ca`, `a6a286b0ccf5de4ff746971e7a936a782975a2fd`, `f27fde8f47be22fe03bc804a186f7913d4ff7e8a`, `d812a4cb8f19cdf66c00494bae1efd673bcd2bee`, `236512d534d51c8a1ee36b8b7cc0a55b1b564bd3`, `901e25e5520f9f5ac922434f4747045dce591de4`, `29dd8cdef11e913e13f337236a8167282b061bfa`, `2b0cbb721d6d0de2d769720e3267899a00449b30`, `efbf9386847f5f39e2e0fa267500e702fa0844fa`, `5240e5a80431b50a0f274840029e688d797c421f`, `b47c2b92c5ad1c920a12f0d0c37e53b4022aac51`, `977ddbde2d6f2af251fbe0fa7864325df16c548f`, `172584656076d0c23d29d3dca203c5f67bd0da73`, `07bf766e7daddb0ab946ef1dc07289c2f63e1640`.
+
+### Evidence / verification status
+
+- Existing source UI audit run #1246: PG16 artifact `18240738616`, PG17 artifact `18242240571`; each archive was locally extracted and inspected. Each manifest has 408 snapshots, 198 complete Light/Dark pairs and 12 unpaired manifest groups. The 198 pair PNG filenames match across PG16/PG17; 163 files are byte-identical and 35 differ.
+- A local offline implementation/prototype pass on those artifacts generated inventories/contact sheets and 396 same-theme PG16↔PG17 comparisons. It found 2 per-theme perceptual threshold flags. This is triage evidence only; it is not an AI visual review or design acceptance.
+- Exact committed pipeline's GitHub CI and dedicated push-triggered Python test run were queued when last checked: CI run `52761350046`; AI Visual Audit workflow run `52761350083`. The latter's Python unit job was queued and its artifact-review job was correctly skipped for the push event. No PASS is claimed until these jobs finish on the exact current SHA.
+- AI vision review: **NOT RUN**; no API key/explicit opt-in was supplied. All images must remain `NOT_REVIEWED` until a validated response is recorded.
+- Human browser verification: **NOT RUN**.
+- Manual workflow dispatch from this task branch was not executed. The workflow is ready for use when the repository permits dispatching that workflow ref; no PR/merge was created.
+- No application runtime, CORE/backend, database, migrations, production configuration or `main` changes. No PR created.
+
+### Current status
+
+**IMPLEMENTED / READY FOR CI VERIFICATION; AI REVIEW PENDING; HUMAN VERIFICATION NOT RUN.** The pipeline deliberately cannot claim a complete visual audit without full-resolution vision results for all 396 PG/image instances (byte-identical images may reuse a validated response with explicit ledger status) and human verification of Critical/Major or low-confidence findings.
