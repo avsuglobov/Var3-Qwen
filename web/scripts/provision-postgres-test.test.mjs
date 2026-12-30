@@ -28,8 +28,8 @@ function context(job, suite, major = "16", password = "job-local-password", over
 test("CORE provisioning entrypoint and safety module resolve from the web working directory", () => {
   assert.equal(existsSync(entrypoint), true);
   assert.equal(existsSync(new URL("./postgres-provisioning-safety.mjs", import.meta.url)), true);
-  assert.equal(count("run: node scripts/provision-postgres-test.mjs"), 2);
-  assert.equal(count("run: npm run test:postgres-provisioning"), 2);
+  assert.equal(count("run: node scripts/provision-postgres-test.mjs"), 4);
+  assert.equal(count("run: npm run test:postgres-provisioning"), 4);
   assert.ok(count("working-directory: web") >= 4);
   assert.ok(workflow.includes("Grant app_login CONNECT on the isolated TXCORE database"));
   assert.ok(workflow.includes("GRANT CONNECT ON DATABASE"));
@@ -40,13 +40,13 @@ test("Tenant and TXCORE jobs supply job-scoped PostgreSQL credentials and matrix
   const runId = "$" + "{{ github.run_id }}";
   const attempt = "$" + "{{ github.run_attempt }}";
   const scopedPassword = "pg-harness-" + runId + "-" + attempt + "-pg" + matrix;
-  assert.equal(count("PG_HARNESS_EXPECTED_PG: " + matrix), 2);
-  assert.equal(count("PG_HARNESS_EXPECTED_ADMIN_PASSWORD: " + scopedPassword), 2);
-  assert.equal(count("POSTGRES_PASSWORD: " + scopedPassword), 2);
+  assert.equal(count("PG_HARNESS_EXPECTED_PG: " + matrix), 4);
+  assert.equal(count("PG_HARNESS_EXPECTED_ADMIN_PASSWORD: " + scopedPassword), 4);
+  assert.equal(count("POSTGRES_PASSWORD: " + scopedPassword), 4);
 });
 
 test("accepts only the two approved job/suite pairs on authenticated loopback PG16/PG17", () => {
-  for (const [job, suite] of [["tenant-postgres", "postgres-tenancy"], ["txcore-cluster", "txcore-postgres"]]) {
+  for (const [job, suite] of [["tenant-postgres", "postgres-tenancy"], ["txcore-cluster", "txcore-postgres"], ["saas-postgres", "saas-postgres"], ["http-tenant-acceptance", "tenant-http"]]) {
     for (const major of ["16", "17"]) {
       const env = context(job, suite, major);
       const target = validateProvisioningTarget(
@@ -96,4 +96,27 @@ test("Tenant provisioning is compatible with this branch's single-pool migration
   assert.ok(source.includes("values.TEST_DATABASE_URL = runtimeUrl"));
   assert.ok(source.includes("values.DATABASE_URL = runtimeUrl"));
   assert.equal(source.includes("AIWS_PG_MIGRATION_URL"), false);
+});
+
+test("SaaS PostgreSQL acceptance includes every required integration suite and a no-skip report gate", () => {
+  for (const file of [
+    "saas-schema-bootstrap.test.ts",
+    "saas-foundation-postgres.integration.test.ts",
+    "saas-commercial-runtime-postgres.integration.test.ts",
+    "tenant-lifecycle-postgres.integration.test.ts",
+    "saas-ai-credit-runtime-postgres.integration.test.ts"
+  ]) assert.ok(workflow.includes(file), `missing required suite: ${file}`);
+  assert.ok(workflow.includes("assert-vitest-no-skips.mjs"));
+  assert.ok(workflow.includes("SAAS_RESULT: ${{ needs.saas-postgres.result }}"));
+});
+
+test("Real-HTTP is mandatory on the active DESIGN push and PR-to-main contexts", () => {
+  assert.ok(workflow.includes("github.event_name == 'push'"));
+  assert.ok(workflow.includes("github.event_name == 'pull_request'"));
+  assert.ok(workflow.includes("github.head_ref == 'design/DESIGN-FINDING2-WS-PAY-20261229'"));
+  assert.ok(workflow.includes("github.base_ref == 'main'"));
+  assert.ok(workflow.includes("HTTP_TENANT_REQUIRED"));
+  assert.ok(workflow.includes('test "$HTTP_TENANT_RESULT" = success'));
+  assert.ok(workflow.includes("tenant-http-db-safety.test.mjs"));
+  assert.ok(!workflow.includes("refs/heads/core/CORE-GHA-E2E-20261228"));
 });
