@@ -225,7 +225,7 @@ No implementation, merge, migration, fixture, route admission or deployment is a
 
 Этот блок заменяет прежнюю очередь, привязанную к PR #137 и старым CORE/DESIGN refs. Единственный актуальный список веток и точных SHA — LIVE_BRANCH_REGISTRY.md.
 
-1. **DESIGN / PR #168:** продолжить исправления только в существующей ветке design/DESIGN-FINDING2-WS-PAY-20261229. Текущий exact HEAD 3a5be3849607860af8c29e39262b302dd33a329f: migrations PASS, CORE hosted FAILURE, CI security E2E FAILURE, UI audit/CI были ещё в работе на момент snapshot. Сначала устранить реальные причины failure, затем повторить required checks на новом exact HEAD; проверить UI-002 artifacts и ручную accessibility приёмку.
+1. **DESIGN / PR #168:** продолжить исправления только в существующей ветке design/DESIGN-FINDING2-WS-PAY-20261229. Текущий exact HEAD 3a5be3849607860af8c29e39262b302dd33a329f: migrations PASS, CORE hosted FAILURE, CI security E2E FAILURE (run 52667794899 завершён); UI audit run 52667794995 остаётся IN_PROGRESS. Сначала устранить реальные причины failure, затем повторить required checks на новом exact HEAD; проверить UI-002 artifacts и ручную accessibility приёмку.
 2. **CORE / PR #172:** единственная активная ветка core/CORE-FIX-POSTGRES-PROVISIONING-20261230. На exact HEAD d7923f07efae9d34ff782cc299849800274b5af9 все пять проверенных workflow SUCCESS. Не создавать параллельный PR; дальнейшая работа только по новому конкретному заданию.
 3. **PR #167 и #171:** закрыты без merge после переноса изменений в #168 и #172. Их исходные refs отсутствуют в live branch inventory.
 4. **main:** текущий SHA c15ca8b6ab5675f7aba7fd9c8c42bfd10a545c48; не менять и не выполнять merge без отдельного разрешения.
