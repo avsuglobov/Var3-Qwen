@@ -6,6 +6,7 @@ import { runTickAcrossWorkspaces } from "@/lib/server/workspaces";
 import { webhookSignatureHeaders } from "@/lib/server/webhook-sign";
 import { assertTenantSideEffectAllowed } from "@/lib/server/tenant-side-effect-fence";
 import { enqueueOutboxDelivery, getOutboxDeliveryStatus, runOutboxWorkerBatch } from "@/lib/server/outbox";
+import { workspaceContext } from "@/lib/server/workspaces/context";
 
 /**
  * Выгрузка лидов наружу (этап 34): generic webhook-приёмник — URL и секрет задаёт
@@ -34,6 +35,7 @@ export function buildExportPayload(leads: readonly Lead[], sentAt = new Date()):
 /** POST выгрузки в приёмник; возвращает число отправленных лидов или бросает понятную ошибку.
  *  Волна 6 (Шаг 22): заданный secret — HMAC-подпись тела (X-AIWS-Timestamp/X-AIWS-Signature). */
 export async function postOutboundExport(url: string, secret: string | undefined, payload: unknown, fetchImpl: typeof fetch = fetch): Promise<number> {
+  if (workspaceContext()?.tenantId) throw new Error("Tenant export delivery must use the durable PostgreSQL outbox");
   const exportId =
     payload && typeof payload === "object" && typeof (payload as { exportId?: unknown }).exportId === "string"
       ? String((payload as { exportId: string }).exportId)
