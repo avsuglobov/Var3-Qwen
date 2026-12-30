@@ -30,9 +30,10 @@ class VisualAuditTests(unittest.TestCase):
    self.assertEqual(len(c),2); self.assertTrue(all(x["identical_pair_file"] and x["ssim_global_approx"]==1 for x in c))
  def test_ai_review_requires_secret(self):
   with tempfile.TemporaryDirectory() as t:
-   old=os.environ.pop("OPENAI_API_KEY",None)
+   old=os.environ.get("OPENAI_API_KEY"); os.environ["OPENAI_API_KEY"]=""
    try:
     with self.assertRaisesRegex(ValueError,"OPENAI_API_KEY"): va.ai_review([{"database":"pg16","pair_images":[]}],Path(t),60)
    finally:
-    if old is not None: os.environ["OPENAI_API_KEY"]=old
+    if old is None: os.environ.pop("OPENAI_API_KEY",None)
+    else: os.environ["OPENAI_API_KEY"]=old
 if __name__=="__main__": unittest.main()
