@@ -73,7 +73,10 @@ export function normalizeAiProviderUsage(input: AiProviderUsageInput): Normalize
 export async function recordAiProviderUsage(input: AiProviderUsageInput): Promise<boolean> {
   const normalized = normalizeAiProviderUsage(input);
   const context = workspaceContext();
-  if (!context?.tenantId) return false;
+  if (!context?.tenantId) {
+    if (context?.actorType === "public_widget_anonymous") throw new Error("Anonymous Widget usage is missing its server-resolved Tenant identity");
+    return false;
+  }
   const actorType = context.actorType ?? (context.userId ? "member" : null);
   if (!actorType || (actorType === "member" && !context.userId) || (actorType !== "member" && context.userId)) {
     throw new Error("AI usage requires an explicit Tenant actor");
