@@ -423,3 +423,13 @@ No product implementation, database, migration, CI configuration, infrastructure
 - PR #137 is still OPEN / NOT MERGED at live head `400b05fc196badbc473d77c95d5341b6069433db`; live main remains `bf9391cc7f2c772fd0f2587098a0793fb3f18394`. PR branch is diverged from main (12 ahead / 2 behind; merge base `a31262264c97db5b0fa04ea3b80563a5a239b660`). Its description has stale baseline/head metadata; use live API values.
 - Latest exact-head CI run `52108240422` remains FAILURE: Shell E2E failed and security R4/R4b/R5 were skipped. Separate UI audit `52108240437` and PG16/PG17 migration `52108240403` runs succeeded. This does not constitute complete UI-002 acceptance.
 - No code, tests, workflows, configuration, branch protection, PR, DB, SQL/DDL, migrations, merge or deployment changes were made by the coordinator. Only these coordination registers were refreshed.
+
+---
+## Coordinator branch routing note — 2026-12-30
+
+Текущие адресаты для новых рабочих handoffs определяются только live реестром LIVE_BRANCH_REGISTRY.md:
+
+- CORE handoffs, относящиеся к текущей задаче provisioning/PG16/17/Real-HTTP Tenant acceptance, адресовать в существующую ветку core/CORE-FIX-POSTGRES-PROVISIONING-20261230 / PR #172.
+- DESIGN handoffs, относящиеся к WorkspaceSwitcher, billing/payment state, SAFE-UI-FIXTURE и UI-002 accessibility, адресовать в существующую ветку design/DESIGN-FINDING2-WS-PAY-20261229 / PR #168.
+- PR #171 и #167 закрыты без merge; их изменения консолидированы в #172 и #168 соответственно. Их source refs отсутствуют в текущем live branch inventory и не являются targets.
+- Общие реестры Coordination изменяет координатор; агенты публикуют отдельные handoff-файлы. Новые ветки/PR не создавать без отдельного разрешения.
