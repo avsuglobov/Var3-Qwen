@@ -113,7 +113,9 @@ export async function syncToCrmForEntity(input: {
       { fetchImpl: input.fetchImpl }
     );
     // externalCrmLeadId/externalCrmUrl — в метаданные лида (приоритет) или диалога.
-    // A provider call can outlive a Tenant lifecycle transition; do not persist its result into a revoked Tenant.\n    await assertTenantSideEffectAllowed();\n    const syncState = { provider: config.provider, externalId: outcome.externalId, externalUrl: outcome.externalUrl ?? null, syncedAt: Date.now(), status: "synced" as const, error: null };
+    // A provider call can outlive a Tenant lifecycle transition; do not persist its result into a revoked Tenant.
+    await assertTenantSideEffectAllowed();
+    const syncState = { provider: config.provider, externalId: outcome.externalId, externalUrl: outcome.externalUrl ?? null, syncedAt: Date.now(), status: "synced" as const, error: null };
     if (resolvedLead) await store.leads.update(resolvedLead.id, { crmSync: syncState });
     if (resolvedConversation) await store.conversations.update(resolvedConversation.id, { crmSync: syncState });
     return { ok: true, outcome };
