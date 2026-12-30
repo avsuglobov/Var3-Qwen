@@ -119,7 +119,6 @@ async function main() {
     await page.waitForSelector("[data-testid=integrations-keys-dialog]");
     check("диалог ключей: «Ключи — REST API», честное «хранятся на сервере» без имён файлов", (await page.locator("[data-testid=integrations-keys-dialog]").innerText()).includes("Ключи — REST API") && (await page.locator("[data-testid=integrations-keys-dialog]").innerText()).includes("хранятся на сервере") && !(await page.locator("[data-testid=integrations-keys-dialog]").innerText()).includes("secrets.json"));
     // Этап 7 «Тёплой редакции»: у диалога есть внутренние отступы — контент не прилипает к рамке
-    const dialogPad = await page.locator("[data-testid=integrations-keys-dialog] [data-testid=integrations-key-input]").evaluate((el) => getComputedStyle(el.parentElement?.parentElement?.parentElement ?? el).paddingLeft);
     const dialogBodyPad = await page.locator("[data-testid=integrations-keys-dialog] > div").filter({has:page.locator("[data-testid=integrations-key-input]")}).first().evaluate((el) => getComputedStyle(el).paddingLeft);
     check("диалог ключей: тело отделено от рамки общим responsive DialogBody (24px на desktop)", dialogBodyPad === "24px", dialogBodyPad);
     await page.locator("[data-testid=integrations-key-input][data-field=url]").fill(BASE + "/api/debug");
