@@ -26,7 +26,7 @@ vi.mock("@/lib/server/workspaces", async (importOriginal) => {
 });
 
 const BILLING_TEST_WORKSPACE = "ws-billing-test";
-const BILLING_TEST_TENANT = "00000000-0000-4000-8000-000000000002";
+const BILLING_TEST_TENANT = "";
 
 // Explicit isolated Tenant fixture for legacy billing route behavior tests.
 vi.mock("@/lib/server/tenant-context-store", () => ({
@@ -34,7 +34,7 @@ vi.mock("@/lib/server/tenant-context-store", () => ({
     if (workspaceId !== "ws-billing-test") return null;
     return {
       userId,
-      tenantId: "00000000-0000-4000-8000-000000000002",
+      tenantId: BILLING_TEST_TENANT,
       workspaceId,
       tenantRole: userId === "u-admin" ? "tenant_admin" : "member",
       workspaceRole: userId === "u-viewer" ? "viewer" : userId === "u-manager" ? "manager" : "admin"
@@ -94,6 +94,7 @@ beforeEach(async () => {
 afterEach(() => {
   fs.rmSync(dir, { recursive: true, force: true });
   delete process.env.AIWS_DATA_DIR;
+  enterWorkspaceContext("default", { userId: null, role: null });
 });
 
 /** Выставление счёта от админа; возвращает запись (R4B: в ответе есть payToken публичной ссылки). */
