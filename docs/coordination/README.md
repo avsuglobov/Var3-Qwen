@@ -203,7 +203,7 @@ Coordination — не архив и не факультативная справ
 Проверенный актуальный inventory и точные SHA находятся в LIVE_BRANCH_REGISTRY.md. На момент этой сверки активны только две рабочие ветки:
 
 - CORE: core/CORE-FIX-POSTGRES-PROVISIONING-20261230, PR #172, HEAD d7923f07efae9d34ff782cc299849800274b5af9; пять exact-head workflow runs — SUCCESS.
-- DESIGN: design/DESIGN-FINDING2-WS-PAY-20261229, PR #168, HEAD 3a5be3849607860af8c29e39262b302dd33a329f; migrations PASS, CORE hosted FAIL, CI/UI audit ещё выполнялись на момент последней сверки; CI security E2E job failed.
+- DESIGN: design/DESIGN-FINDING2-WS-PAY-20261229, PR #168, HEAD 3a5be3849607860af8c29e39262b302dd33a329f; migrations PASS, CORE hosted FAIL, CI завершился FAILURE (security E2E job failed), UI audit ещё выполнялся на момент последней сверки.
 
 main на c15ca8b6ab5675f7aba7fd9c8c42bfd10a545c48. DESIGN branch diverged (33 ahead / 33 behind); CORE branch 17 ahead / 0 behind. PR #167/#171 закрыты без merge после переноса изменений; их исходные refs отсутствуют в live branch inventory.
 
