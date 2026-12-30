@@ -103,7 +103,7 @@ export function AiEffectivenessSection() {
             </div>
 
             {q.data.byAgent.length > 0 ? (
-              <div className="mt-4 min-w-0 overflow-x-auto border-t border-border pt-3">
+              <div role="region" aria-label="Эффективность ИИ: таблица по AI-сотрудникам" tabIndex={0} className="mt-4 min-w-0 overflow-x-auto border-t border-border pt-3">
                 <table className="w-full min-w-[520px] text-left text-sm" data-testid="ai-eff-agents">
                   <thead>
                     <tr className="border-b border-border text-[13px] text-muted-foreground">

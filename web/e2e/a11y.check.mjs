@@ -278,6 +278,17 @@ async function main() {
     console.log("  SKIP Analytics CSAT table: в фикстуре нет групповых оценок");
   }
 
+  // Regression: the AI-effectiveness agent table is a separate horizontal region.
+  // Exercise its named keyboard-focusable wrapper at the audited 390px mobile width in both themes.
+  for (const theme of ["light", "dark"]) {
+    await setTheme(theme);
+    await go("overview");
+    await forceTheme(theme);
+    await go("analytics");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await checkHorizontalRegion('[data-testid="ai-eff-agents"]', `Analytics AI agents table (${theme})`, true);
+  }
+
   await page.setViewportSize({ width: 1440, height: 900 });
   await go("agents");
   const tracesRegion = page.locator('[data-testid="ai-traces-list"]');
