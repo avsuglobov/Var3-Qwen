@@ -1,0 +1,102 @@
+{
+  "schema": "core-tenant-isolation-findings-v1",
+  "sourceCommit": "b93751331bd12a7b7e32db38946447afdaf5383e",
+  "auditScope": "READ_ONLY",
+  "overallVerdict": "NOT_PASS",
+  "confirmedApplicationGaps": 2,
+  "confirmedArchitectureLimitations": 1,
+  "findings": [
+    {
+      "id": "F-01",
+      "status": "CONFIRMED",
+      "kind": "worker-tenant-lifecycle-fence",
+      "severity": "high",
+      "files": [
+        "web/lib/server/workspaces/index.ts:87-105",
+        "web/lib/server/workspaces/index.ts:293-319",
+        "web/lib/server/tenant-context.ts:94-105"
+      ],
+      "evidence": "listWorkspaces returns every workspace; activeWorkspaceIds maps all rows; runTickAcrossWorkspaces executes every tick without checking active Tenant status or approved mapping.",
+      "impact": "Pending-review, suspended or unmapped workspaces with configured integrations may continue scheduled processing and external side effects.",
+      "notProven": "No live outbound data disclosure was reproduced."
+    },
+    {
+      "id": "F-02",
+      "status": "CONFIRMED",
+      "kind": "file-sqlite-tenant-storage-limitation",
+      "severity": "medium",
+      "files": [
+        "web/lib/server/storage/file-driver.ts:32-42,72-87",
+        "web/lib/server/storage/sqlite-driver.ts:37-47,82-100",
+        "web/lib/server/storage/attachments.ts:57-69,92-116",
+        "web/lib/server/store.ts:71-86",
+        "web/lib/server/tenant-context-store.ts:15-31",
+        "web/lib/server/workspaces/index.ts:366-375"
+      ],
+      "evidence": "KV snapshots are namespaced, but blob lookup and search backend are global per driver. Tenant authorization and public route mapping fail closed when driver is not PostgreSQL.",
+      "impact": "Internal/future named-workspace use with file/SQLite can expose globally-addressable blob bytes or overwrite shared search state.",
+      "notProven": "No externally reachable Tenant HTTP exploit was demonstrated; these drivers do not provide supported durable Tenant authorization."
+    },
+    {
+      "id": "F-03",
+      "status": "CONFIRMED",
+      "kind": "public-ai-usage-attribution",
+      "severity": "medium",
+      "files": [
+        "web/app/api/widget/[token]/messages/route.ts:33-44",
+        "web/lib/server/widget.ts:268-278",
+        "web/lib/server/ai/gateway.ts:276-301",
+        "web/lib/server/saas/ai-provider-usage-runtime.ts:73-101"
+      ],
+      "evidence": "Public widget enters Workspace-only ALS context; gateway invokes recordAiProviderUsage; usage persistence returns false when Tenant ID or user ID is absent, and gateway ignores the boolean.",
+      "impact": "Public widget AI provider usage is omitted from saas_ai_provider_usage while workspace-local usage and traces are still written.",
+      "qualification": "Whether this is a billing defect depends on whether public AI usage must be attributed to the owning Tenant."
+    }
+  ],
+  "coverage": {
+    "workersAndSchedulers": "NOT_COVERED",
+    "eventBusAndOutboundAsync": "NOT_COVERED",
+    "aiKnowledgeLegacyWorkspaceScope": "CONFIRMED_BY_CODE",
+    "aiSaasKnowledgeTenantAndWorkspaceFilters": "CONFIRMED_BY_CODE_AND_UNIT_TESTS",
+    "embeddings": "NOT_COVERED_NO_VECTOR_PATH_IDENTIFIED_IN_SCANNED_TYPESCRIPT",
+    "publicPayBookRateWidgetCrossTenantAcceptance": "NOT_COVERED",
+    "postgresSearchWorkspacePredicate": "CONFIRMED_BY_CODE_AND_REAL_HTTP",
+    "searchMetadataSideChannels": "NOT_COVERED",
+    "crmSttConcurrentCrossTenant": "NOT_COVERED",
+    "fileSqliteTenantIsolation": "CONFIRMED_LIMITATION_EXTERNAL_REACHABILITY_NOT_CONFIRMED",
+    "customerDataAdmission": "NOT_APPROVED_AUDIT_008_009_REMAIN_OPEN"
+  },
+  "realHttpAcceptance": {
+    "workflowRun": 52697274530,
+    "postgres16": {
+      "artifactId": 18218516915,
+      "passed": 72,
+      "failed": 0
+    },
+    "postgres17": {
+      "artifactId": 18218062706,
+      "passed": 72,
+      "failed": 0
+    }
+  },
+  "ast": {
+    "artifactId": 18218926717,
+    "sourceFiles": 610,
+    "callEdges": 44740,
+    "unresolved": 220,
+    "production": 60,
+    "tests": 160,
+    "typescriptDiagnostics": 0,
+    "unresolvedImports": 0,
+    "categoryCounts": {
+      "dynamicImport": 133,
+      "callbackOrDI": 15,
+      "frameworkLibrary": 21,
+      "typescriptResolution": 45,
+      "iifeClosure": 6,
+      "ambiguous": 0,
+      "realProjectUnresolved": 0,
+      "unclassified": 0
+    }
+  }
+}
