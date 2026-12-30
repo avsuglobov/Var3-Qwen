@@ -7,7 +7,9 @@ name: UI-аудит
 
 on:
   push:
-    branches: ["design/DESIGN-FINDING2-WS-PAY-20261229"]
+    branches:
+      - "design/DESIGN-FINDING2-WS-PAY-20261229"
+      - "design/DESIGN-ACCESSIBILITY-FOLLOWUP-20261230"
   pull_request:
     branches: [main]
     paths:

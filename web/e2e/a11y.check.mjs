@@ -385,6 +385,27 @@ async function main() {
     (await page.locator('[data-testid="tabbar-overview"]').getAttribute("aria-current")) === "true" &&
     !(await page.locator('[data-testid="tabbar-menu"]').getAttribute("aria-current")));
 
+  // ---------- section tabs: active deep-link stays visible inside its own horizontal scroller
+  await go("crm?tab=docs");
+  const sectionTabState = await page.evaluate(() => {
+    const list = document.querySelector('[data-testid="section-tabs-list"]');
+    const active = list?.querySelector('[aria-current="page"]');
+    if (!list || !active) return { present: false };
+    const listRect = list.getBoundingClientRect();
+    const activeRect = active.getBoundingClientRect();
+    return {
+      present: true,
+      activeId: active.getAttribute("data-tab-id"),
+      activeVisible: activeRect.left >= listRect.left - 1 && activeRect.right <= listRect.right + 1,
+      containerScrollLeft: list.scrollLeft,
+      pageScrollLeft: document.documentElement.scrollLeft,
+      pageOverflow: document.documentElement.scrollWidth > document.documentElement.clientWidth
+    };
+  });
+  check("section tabs: deep-linked active tab remains visible in the tab scroller without page-level horizontal scroll",
+    sectionTabState.present && sectionTabState.activeId === "docs" && sectionTabState.activeVisible && sectionTabState.pageScrollLeft === 0 && !sectionTabState.pageOverflow,
+    JSON.stringify(sectionTabState));
+
   // ---------- CRM Kanban horizontal scrolling remains keyboard reachable
   await go("crm");
   await page.setViewportSize({ width: 390, height: 844 });

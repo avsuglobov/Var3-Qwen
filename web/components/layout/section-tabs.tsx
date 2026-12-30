@@ -1,4 +1,8 @@
+"use client";
+
+import { useEffect, useRef } from "react";
 import Link from "next/link";
+import { getSectionTabScrollDelta } from "@/lib/section-tabs";
 import { cn } from "@/lib/utils";
 
 /**
@@ -24,13 +28,31 @@ export function SectionTabs({ tabs, active, basePath, label }: {
   /** Доступное имя группы вкладок (aria-label). */
   label: string;
 }) {
+  const listRef = useRef<HTMLUListElement>(null);
+
+  useEffect(() => {
+    const list = listRef.current;
+    const activeTab = list?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!list || !activeTab) return;
+
+    const listBounds = list.getBoundingClientRect();
+    const activeBounds = activeTab.getBoundingClientRect();
+    const delta = getSectionTabScrollDelta(listBounds.left, listBounds.right, activeBounds.left, activeBounds.right);
+    if (delta !== 0) list.scrollLeft += delta;
+  }, [active]);
+
   return (
     <nav aria-label={label} className="min-w-0 border-b border-border" data-testid="section-tabs">
-      <ul className="flex items-center gap-1 overflow-x-auto">
+      <ul
+        ref={listRef}
+        data-testid="section-tabs-list"
+        className="flex w-max min-w-full flex-nowrap items-center justify-start gap-1 overflow-x-auto overscroll-x-contain [&::-webkit-scrollbar]:hidden"
+        style={{ scrollbarWidth: "none" }}
+      >
         {tabs.map((tab) => {
           const isActive = tab.id === active;
           return (
-            <li key={tab.id}>
+            <li key={tab.id} className="shrink-0">
               <Link
                 href={`${basePath}?tab=${tab.id}`}
                 aria-current={isActive ? "page" : undefined}
