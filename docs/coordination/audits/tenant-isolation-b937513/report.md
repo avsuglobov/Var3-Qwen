@@ -125,7 +125,7 @@ Consequences:
 ### 4.3 File and SQLite drivers
 
 - [file-driver.ts:32–42, 72–87](https://github.com/avsuglobov/Var3-Qwen/blob/b93751331bd12a7b7e32db38946447afdaf5383e/web/lib/server/storage/file-driver.ts#L32-L87): KV keys can be namespaced by the store wrapper, but `getBlob(id)` reads one global attachments directory.
-- [sqlite-driver.ts:37–47, 82–100](https://github.com/avsuglobov/Var3-Qwen/blob/b93751331bd12a7b7e8fdb?plain=1): SQLite blob lookup uses `SELECT bytes FROM blobs WHERE id = ?`; it has no Workspace predicate. The driver also returns one in-memory FTS backend for every Workspace.
+- [sqlite-driver.ts:37–47, 82–100](https://github.com/avsuglobov/Var3-Qwen/blob/b93751331bd12a7b7e32db38946447afdaf5383e/web/lib/server/storage/sqlite-driver.ts#L37-L47): SQLite blob lookup uses `SELECT bytes FROM blobs WHERE id = ?`; it has no Workspace predicate. The driver also returns one in-memory FTS backend for every Workspace.
 - [attachments.ts:57–69, 92–116](https://github.com/avsuglobov/Var3-Qwen/blob/b93751331bd12a7b7e32db38946447afdaf5383e/web/lib/server/storage/attachments.ts#L57-L116): persisted snapshots contain `blob:<sha256>` references and hydration resolves them through the driver's `getBlob`.
 - [store.ts:71–86](https://github.com/avsuglobov/Var3-Qwen/blob/b93751331bd12a7b7e32db38946447afdaf5383e/web/lib/server/store.ts#L71-L86): search-sync rebuilds via `driver.search(ws)`; file/SQLite `search()` returns the same global in-memory backend. `driverSearch()` hides named-Workspace search from named requests, but does not make the underlying blob/search primitives Workspace-isolated.
 
@@ -160,7 +160,7 @@ Consequences:
 ### 4.7 Public routes
 
 - `publicRouteWorkspace(kind, routeId)` validates a persisted Workspace mapping and requires active Tenant + approved mapping.
-- Public pay, booking, rating/CSAT and widget handlers use token/slug-to-Workspace mapping before entering Workspace context. The token remains a bearer credential; the mapping establishes only the server-side data boundary.
+- Public pay, rating/CSAT and widget handlers use token-to-Workspace mapping before entering Workspace context. Booking uses `workspaceBySlug()` followed by `resolveMappedTenantWorkspace()` in [api/book/[slug]/route.ts:24–39, 42–66](https://github.com/avsuglobov/Var3-Qwen/blob/b93751331bd12a7b7e32db38946447afdaf5383e/web/app/api/book/%5Bslug%5D/route.ts#L24-L66); the page repeats the mapping check at [book/[slug]/page.tsx:20–33](https://github.com/avsuglobov/Var3-Qwen/blob/b93751331bd12a7b7e32db38946447afdaf5383e/web/app/book/%5Bslug%5D/page.tsx#L20-L33). The token remains a bearer credential; the mapping establishes only the server-side data boundary.
 - The two Real-HTTP artifacts test public webhook secret validation and event isolation, but do not test cross-Tenant replay/invalid/revoked cases for pay, book, rate and widget tokens individually.
 
 **Assessment:** mapping code CONFIRMED; route-specific cross-Tenant acceptance for `/pay/[id]`, `/book/[slug]`, `/rate/[token]`, `/widget/[token]` is NOT COVERED. A valid public token intentionally grants access to its own public resource; tests must prove it cannot be rebound or used to select another Workspace.
