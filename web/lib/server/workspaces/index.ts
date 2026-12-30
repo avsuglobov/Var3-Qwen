@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { ApiError } from "@/lib/api/types";
 import { getServerStore } from "@/lib/server/store";
 import type { Role } from "@/lib/server/auth";
-import { resolvePublicRouteTenantWorkspace } from "@/lib/server/tenant-context";
+import { resolveActiveTenantWorkerWorkspace, resolvePublicRouteTenantWorkspace } from "@/lib/server/tenant-context";
 import { DEFAULT_WORKSPACE_ID, WORKSPACE_ID_RE, currentWorkspaceId, runWithoutWorkspace, runWithWorkspace } from "./context";
 
 /**
@@ -295,8 +295,23 @@ export async function ensureUserWorkspace(userId: string): Promise<string> {
  * планировщик выполняет один тик в режиме совместимости (как до мультитенантности).
  */
 export async function activeWorkspaceIds(): Promise<string[]> {
-  const list = await listWorkspaces();
-  return list.length === 0 ? [DEFAULT_WORKSPACE_ID] : list.map((w) => w.id);
+  const pg = await pgDriver();
+  if (!pg) {
+    // Legacy default-only deployments remain compatible. Named workspaces on
+    // file/SQLite cannot establish a durable Tenant lifecycle boundary.
+    const list = await listWorkspaces();
+    return list.length === 0 ? [DEFAULT_WORKSPACE_ID] : [];
+  }
+  const result = await pg.query(
+    `SELECT tw.workspace_id
+       FROM saas_tenant_workspaces tw
+       INNER JOIN saas_tenants t ON t.id = tw.tenant_id
+      WHERE tw.mapping_state = 'approved'
+        AND t.status = 'active'
+        AND t.lifecycle_state = 'active'
+      ORDER BY tw.workspace_id`
+  );
+  return [...new Set(result.rows.map((row) => String(row.workspace_id)))];
 }
 
 /**
@@ -306,14 +321,32 @@ export async function activeWorkspaceIds(): Promise<string[]> {
  * (реестр пуст) — одиночный тик вне контекста, поведение прежнее.
  */
 export async function runTickAcrossWorkspaces(tick: () => Promise<unknown>): Promise<void> {
+  const pg = await pgDriver();
+  if (!pg) {
+    // Only the unprovisioned legacy single-workspace installation may run default.
+    if ((await listWorkspaces()).length === 0) await tick();
+    return;
+  }
   const wsIds = await activeWorkspaceIds();
   for (const wsId of wsIds) {
     try {
-      if (wsId === DEFAULT_WORKSPACE_ID) await tick();
-      else await runWithWorkspace(wsId, tick);
+      // Re-check immediately before entering the task. Do not rely on the initial
+      // enumeration: suspension, lifecycle transition or mapping revocation may
+      // happen while an earlier Workspace task is running.
+      const tenant = await resolveActiveTenantWorkerWorkspace(
+        { query: (sql, values) => pg.query(sql, values) },
+        wsId
+      );
+      if (!tenant) continue;
+      await runWithWorkspace(wsId, tick, {
+        userId: null,
+        role: null,
+        tenantId: tenant.tenantId,
+        actorType: "system_worker"
+      });
     } catch (e) {
-      const message = e instanceof Error ? e.message : "неизвестная ошибка";
-      console.warn(`[scheduler] тик workspace ${wsId} не выполнен: ${message.slice(0, 200)}`);
+      const message = e instanceof Error ? e.message : "unknown error";
+      console.warn(`[scheduler] tick workspace ${wsId} not executed: ${message.slice(0, 200)}`);
     }
   }
 }
