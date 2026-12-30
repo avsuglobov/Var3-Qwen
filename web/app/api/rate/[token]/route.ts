@@ -1,10 +1,11 @@
 import { limit } from "@/lib/rate-limit";
 import { ApiError } from "@/lib/api/types";
-import { publicRouteWorkspace } from "@/lib/server/workspaces";
+import { publicRouteTenantIdentity } from "@/lib/server/workspaces";
 import { runWithWorkspace } from "@/lib/server/workspaces/context";
 import { errorResponse, readJsonBody } from "@/lib/server/store";
 import { ipOf } from "@/lib/server/auth";
 import { csatRequestByToken, submitCsatRating } from "@/lib/server/csat";
+import { assertTenantSideEffectAllowed } from "@/lib/server/tenant-side-effect-fence";
 
 type Ctx = { params: Promise<{ token: string }> };
 
@@ -17,16 +18,16 @@ type Ctx = { params: Promise<{ token: string }> };
  */
 export async function GET(req: Request, ctx: Ctx): Promise<Response> {
   const { token } = await ctx.params;
-  const workspaceId = await publicRouteWorkspace("rate", token);
-  if (!workspaceId) return Response.json({ code: "not_found", message: "Ссылка оценки не найдена" }, { status: 404 });
-  return runWithWorkspace(workspaceId, () => handleGet(token));
+  const identity = await publicRouteTenantIdentity("rate", token);
+  if (!identity) return Response.json({ code: "not_found", message: "Ссылка оценки не найдена" }, { status: 404 });
+  return runWithWorkspace(identity.workspaceId, () => handleGet(token), { userId: null, role: null, tenantId: identity.tenantId, actorType: "public_route_anonymous" });
 }
 
 export async function POST(req: Request, ctx: Ctx): Promise<Response> {
   const { token } = await ctx.params;
-  const workspaceId = await publicRouteWorkspace("rate", token);
-  if (!workspaceId) return Response.json({ code: "not_found", message: "Ссылка оценки не найдена" }, { status: 404 });
-  return runWithWorkspace(workspaceId, () => handlePost(req, token));
+  const identity = await publicRouteTenantIdentity("rate", token);
+  if (!identity) return Response.json({ code: "not_found", message: "Ссылка оценки не найдена" }, { status: 404 });
+  return runWithWorkspace(identity.workspaceId, () => handlePost(req, token), { userId: null, role: null, tenantId: identity.tenantId, actorType: "public_route_anonymous" });
 }
 
 function rateErrorResponse(e: unknown): Response {
@@ -65,6 +66,7 @@ async function handlePost(req: Request, token: string): Promise<Response> {
     const score = typeof body.score === "number" && Number.isInteger(body.score) && body.score >= 1 && body.score <= 5 ? body.score : null;
     if (score === null) throw new ApiError("validation", "Оценка — целое число от 1 до 5");
     const comment = typeof body.comment === "string" ? body.comment : undefined;
+    await assertTenantSideEffectAllowed();
     await submitCsatRating(token, score, comment);
     return Response.json({ ok: true });
   } catch (e) {
