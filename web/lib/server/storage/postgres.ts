@@ -145,7 +145,8 @@ function createPostgresDriver(url: string): StorageDriver & PostgresDriverExtra 
     const pg = [err.code && `code=${err.code}`, err.constraint && `constraint=${err.constraint}`, err.detail && `detail=${err.detail}`, err.hint && `hint=${err.hint}`]
       .filter(Boolean)
       .join(" ");
-    console.error(`[storage:pg] запись не сохранена (${label}): ${err.message ?? "неизвестная ошибка"}${pg ? ` [${pg}]` : ""}\n${err.stack ?? ""}`);
+    console.error(`[storage:pg] запись не сохранена (${label}): ${err.message ?? "неизвестная ошибка"}${pg ? ` [${pg}]` : ""}
+${err.stack ?? ""}`);
   };
 
   /* -------------------------------- этап 2: ретраи и классификация ошибок ------------------------------- */
@@ -352,7 +353,14 @@ function createPostgresDriver(url: string): StorageDriver & PostgresDriverExtra 
 
   /* ---------------------------------------------------------- поисковый бэкенд */
 
-  const wsOf = (): string => currentWorkspaceId() ?? DEFAULT_WORKSPACE_ID;\n  /** A Tenant-bound request may never select a different Workspace through driver arguments or retained handles. */\n  const assertWorkspaceScope = (targetWorkspaceId: string): void => {\n    const context = workspaceContext();\n    if (context?.tenantId && context.workspaceId !== targetWorkspaceId) {\n      throw new Error("PostgreSQL Tenant workspace boundary violation");\n    }\n  };
+  const wsOf = (): string => currentWorkspaceId() ?? DEFAULT_WORKSPACE_ID;
+  /** A Tenant-bound request may never select a different Workspace through driver arguments or retained handles. */
+  const assertWorkspaceScope = (targetWorkspaceId: string): void => {
+    const context = workspaceContext();
+    if (context?.tenantId && context.workspaceId !== targetWorkspaceId) {
+      throw new Error("PostgreSQL Tenant workspace boundary violation");
+    }
+  };
   /** Workspace suffix is part of the Store namespace and remains authoritative even if
    *  this driver executes in a different async bundle/context. Keep the suffix in the key
    *  for compatibility, but persist the row under the matching workspace_id column. */
@@ -365,10 +373,12 @@ function createPostgresDriver(url: string): StorageDriver & PostgresDriverExtra 
     // Capture the Workspace at backend creation. Debounced/background search work must not
     // infer tenant identity from a possibly different AsyncLocalStorage module instance.
     const scopedWorkspaceId = workspaceId ?? wsOf();
+    assertWorkspaceScope(scopedWorkspaceId);
     return ({
     kind: "postgres-tsv",
     replaceAll(next: readonly SearchDoc[]) {
       const ws = scopedWorkspaceId;
+      assertWorkspaceScope(ws);
       docs.set(ws, [...next]);
       enqueue({
         label: `search ${ws}`,
@@ -391,6 +401,7 @@ function createPostgresDriver(url: string): StorageDriver & PostgresDriverExtra 
     // Асинхронный запрос (интерфейс допускает Promise): сначала очередь персистентности,
     // затем tsquery('russian') по GIN-индексу строго в пределах workspace.
     async query(q, opts) {
+      assertWorkspaceScope(scopedWorkspaceId);
       await init();
       await drain();
       const ws = scopedWorkspaceId;
@@ -430,11 +441,13 @@ function createPostgresDriver(url: string): StorageDriver & PostgresDriverExtra 
     name: "postgres",
     getItem: (k) => {
       const workspaceId = workspaceFromStorageKey(k);
+      assertWorkspaceScope(workspaceId);
       const raw = mirrorFor(workspaceId).get(k);
       return raw === null || raw === undefined ? null : hydrateBlobs(raw, (id) => getBlob(id, workspaceId));
     },
     setItem: (k, v) => {
       const ws = workspaceFromStorageKey(k);
+      assertWorkspaceScope(ws);
       const mirror = mirrorFor(ws); // namespace key carries explicit Workspace identity
       const { snapshot, refs } = extractBlobs(v, (id, bytes) => putBlob(id, bytes, ws));
       mirror.set(k, snapshot);
@@ -444,13 +457,23 @@ function createPostgresDriver(url: string): StorageDriver & PostgresDriverExtra 
     },
     removeItem: (k) => {
       const ws = workspaceFromStorageKey(k);
+      assertWorkspaceScope(ws);
       mirrorFor(ws).delete(k);
       enqueue({ label: `kv del ${ws}/${k}`, run: flushKv(ws, k, mirrorFor(ws)) });
     },
-    keys: (prefix) => [...mirrorFor(wsOf()).keys()].filter((k) => k.startsWith(prefix)),
-    getBlob,
+    keys: (prefix) => {
+      const ws = wsOf();
+      assertWorkspaceScope(ws);
+      return [...mirrorFor(ws).keys()].filter((k) => k.startsWith(prefix));
+    },
+    getBlob: (id, workspaceId) => {
+      const ws = workspaceId ?? wsOf();
+      assertWorkspaceScope(ws);
+      return getBlob(id, ws);
+    },
     writeGarbage(garbage, workspaceId) {
       const ws = workspaceId ?? wsOf();
+      assertWorkspaceScope(ws);
       const key = ws === DEFAULT_WORKSPACE_ID ? STORAGE_KEY : `${STORAGE_KEY}@@ws:${ws}`;
       const mirror = mirrorFor(ws);
       mirror.set(key, garbage);
