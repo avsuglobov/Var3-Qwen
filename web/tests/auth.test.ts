@@ -15,7 +15,7 @@ import { PATCH as userPatchRoute, DELETE as userDeleteRoute } from "@/app/api/au
 import { SESSION_COOKIE, SESSION_TTL_MS, createSession, guardApi, hashSecret, newSalt, validateLogin, validatePassword, verifySecret } from "@/lib/server/auth";
 import { readAuthBlock, writeAuthBlock } from "@/lib/server/secrets";
 import { resolveRuntimeTenantRequestContext, hasRuntimePlatformOperatorGrant } from "@/lib/server/tenant-context-store";
-import { workspaceContext } from "@/lib/server/workspaces/context";
+import { enterWorkspaceContext, workspaceContext } from "@/lib/server/workspaces/context";
 
 /** Legacy auth unit tests use a deterministic Tenant-store fixture; production uses PostgreSQL. */
 vi.mock("@/lib/server/tenant-context-store", () => ({
@@ -25,7 +25,7 @@ vi.mock("@/lib/server/tenant-context-store", () => ({
     if (!user) return null;
     return {
       userId,
-      tenantId: "00000000-0000-4000-8000-000000000001",
+      tenantId: "",
       workspaceId,
       tenantRole: "tenant_admin",
       workspaceRole: user.role
@@ -49,6 +49,7 @@ beforeEach(() => {
 afterEach(() => {
   rmSync(dataDir, { recursive: true, force: true });
   delete process.env.AIWS_DATA_DIR;
+  enterWorkspaceContext("default", { userId: null, role: null });
 });
 
 const post = (url: string, body: unknown, cookie?: string): Request =>
