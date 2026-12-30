@@ -436,7 +436,7 @@ This section supersedes earlier branch/PR status statements in this file. Curren
 
 ### Remaining constraints
 
-1. DESIGN #168 is not accepted: CORE hosted and CI security E2E have failures on its current exact HEAD; do not claim PASS or merge readiness. Diagnose failures in the existing branch only, then rerun all required exact-head gates.
+1. DESIGN #168 is not accepted. CORE hosted fails because the branch lacks web/scripts/provision-postgres-test.mjs referenced by the workflow; Tenant/TXCORE suites were skipped. CI e2e:shell fails in existing shell checks: AppSerif Cyrillic coverage, skip-link/first Tab, focus-ring color, /team redirect, and Ctrl+K result timeout. Fix in the existing #168 branch and rerun all required exact-head gates.
 2. DESIGN branch is 33 commits behind current main. Do not silently merge/rebase main into it; first resolve current CI failures and obtain/confirm the next integration instruction.
 3. UI-002 browser evidence must be verified from the completed CI artifact; a workflow configuration change alone is not proof that screenshots/traces were uploaded.
 4. Human keyboard/screen-reader/device review remains a manual acceptance item.
