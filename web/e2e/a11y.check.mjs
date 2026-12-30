@@ -36,6 +36,26 @@ async function main() {
     const page = await ctx.newPage();
 
   const go = async (route) => { await page.goto(`${BASE}/${route}`, { waitUntil: "networkidle" }); await page.waitForTimeout(250); };
+
+  // Regression: audited horizontal data surfaces must expose named keyboard-focusable regions.
+  const checkHorizontalRegion = async (selector, label, parent = false) => {
+    const target = page.locator(selector).first();
+    const region = parent ? target.locator("xpath=..") : target;
+    if (!(await region.count())) {
+      check(label + ": область присутствует", false, selector);
+      return;
+    }
+    const state = await region.evaluate((el) => ({
+      role: el.getAttribute("role"),
+      name: el.getAttribute("aria-label")?.trim() ?? "",
+      tabIndex: el.tabIndex,
+      scrollable: el.scrollWidth > el.clientWidth
+    }));
+    check(label + ": именованная область доступна клавиатурному фокусу",
+      state.role === "region" && state.name.length > 0 && state.tabIndex === 0 && state.scrollable,
+      JSON.stringify(state));
+  };
+
   const setTheme = async (t) => { await page.emulateMedia({ colorScheme: t }); };
   // у приложения тема хранится в куке-предпочтении (next-themes) — задаём класс напрямую для скана
   const forceTheme = (t) => page.evaluate((tt) => { localStorage.setItem("aiws-theme", tt); document.documentElement.classList.toggle("dark", tt === "dark"); }, t);
@@ -312,31 +332,13 @@ async function main() {
   check("CRM Kanban: именованный region, доступен фокусу и имеет горизонтальную прокрутку",
     kanbanSemantics.named && kanbanSemantics.focusable && kanbanSemantics.scrollable && kanbanSemantics.viewTargets44, JSON.stringify(kanbanSemantics));
 
-  // Regression: audited horizontal data surfaces must expose named keyboard-focusable regions.
-  const checkHorizontalRegion = async (selector, label) => {
-    const region = page.locator(selector).first();
-    if (!(await region.count())) {
-      check(label + ": область присутствует", false, selector);
-      return;
-    }
-    const state = await region.evaluate((el) => ({
-      role: el.getAttribute("role"),
-      name: el.getAttribute("aria-label")?.trim() ?? "",
-      tabIndex: el.tabIndex,
-      scrollable: el.scrollWidth > el.clientWidth
-    }));
-    check(label + ": именованная область доступна клавиатурному фокусу",
-      state.role === "region" && state.name.length > 0 && state.tabIndex === 0 && state.scrollable,
-      JSON.stringify(state));
-  };
-
   await page.locator('[data-testid="crm-view-switch"][data-view="table"]').click();
   await checkHorizontalRegion('[data-testid="crm-table-wrap"]', "CRM table");
   await go("storage");
-  await checkHorizontalRegion('[data-testid="storage-table"]', "Storage table");
+  await checkHorizontalRegion('[data-testid="storage-table"]', "Storage table", true);
   await go("supply");
-  await checkHorizontalRegion('[data-testid="supply-requests"]', "Supply requests");
-  await checkHorizontalRegion('[data-testid="supply-offers"]', "Supply offers");
+  await checkHorizontalRegion('[data-testid="supply-requests"]', "Supply requests", true);
+  await checkHorizontalRegion('[data-testid="supply-offers"]', "Supply offers", true);
   await go("tasks");
   await page.getByRole("button", { name: "Доска", exact: true }).click();
   await checkHorizontalRegion('[data-testid="tasks-board"]', "Tasks board");
