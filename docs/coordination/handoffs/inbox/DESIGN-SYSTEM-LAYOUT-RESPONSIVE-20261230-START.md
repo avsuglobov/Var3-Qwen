@@ -173,3 +173,23 @@ Commit: `8ca44a124add7fe16381d88dc3917274dcb6abfc`
 - Workspace lifecycle уже различает compatibility, Tenant pending, active-without-Workspace, selection-required, stale/unavailable. Новый page-level guard/placeholder не вводился: требуется отдельный contract review с CORE, чтобы не подменить server-derived lifecycle и не изменить Tenant isolation.
 - Standalone `system.check` включён в full UI audit только на PG16 (тест не зависит от PostgreSQL); локальный запуск недоступен.
 - Финальный PASS пока **NOT PASS / PENDING** до завершения exact-SHA CI + PG16/PG17 full UI audit, анализа screenshots/artifacts/logs и подтверждения новых role-fixture результатов.
+
+## 12. Stage 6 — CI timeout correction and final exact-head reruns
+
+Commit: `f0d6e628d778c44330a640c75d75c8b71f5ddff9`.
+
+На CI exact SHA `8ca44a...`:
+- typecheck SUCCESS;
+- lint SUCCESS;
+- Vitest: 138 files passed, 1 failed, 9 skipped; 1,540 tests passed, 52 skipped.
+- Единственный failure — `tests/visual-audit.test.mjs`: Vitest default timeout 5s, тогда как test выполняет `pip install pillow numpy` и Python regression suite; pip setup завершился на 5.2s, несмотря на собственный `spawnSync timeout: 120000`. Это test-harness timeout mismatch, не product failure и не assertion failure.
+- Исправлено только execution budget теста: timeout Vitest увеличен до 150s; все Python assertions, inventory/archive-safety/compare/opt-in guards и spawn timeouts сохранены. Никакие тесты не удалялись и не ослаблялись.
+
+Новые exact-head runs на `f0d6e628...`:
+- CI #52772034005 — QUEUED.
+- UI audit #52772034300 — IN_PROGRESS (PG16 + PG17 full matrix).
+- AI Visual Audit #52772033995 — IN_PROGRESS (отдельный pipeline; не подменяет UI audit).
+Предыдущий CI #52771539443 завершился FAILURE только из-за указанного timeout. Предыдущий UI audit #52771539300 на `8ca44a...` остаётся диагностическим запуском до последнего test-harness commit.
+
+Финальный DESIGN SHA на данный момент: `f0d6e628d778c44330a640c75d75c8b71f5ddff9`. Финальный verdict остаётся **NOT PASS / PENDING** до завершения всех новых jobs и анализа full UI audit artifacts.
+
