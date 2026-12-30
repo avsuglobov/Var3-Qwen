@@ -1369,7 +1369,10 @@ export async function migratePostgres(pool: Pool): Promise<void> {
       FOREIGN KEY (tenant_id, workspace_id)
         REFERENCES saas_tenant_workspaces (tenant_id, workspace_id) ON DELETE RESTRICT,
       CHECK ((tenant_id IS NULL) OR workspace_id <> 'default'),
-      CHECK ((status = 'processing') = (lease_owner IS NOT NULL AND lease_until IS NOT NULL))
+      CHECK (
+        (status = 'processing' AND lease_owner IS NOT NULL AND lease_until IS NOT NULL)
+        OR (status <> 'processing' AND lease_owner IS NULL AND lease_until IS NULL)
+      )
     );
     CREATE INDEX IF NOT EXISTS outbound_delivery_claim_idx
       ON outbound_delivery_outbox (available_at, created_at)
