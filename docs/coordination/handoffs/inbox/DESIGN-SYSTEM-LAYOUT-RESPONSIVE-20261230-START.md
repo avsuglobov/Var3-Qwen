@@ -140,3 +140,36 @@ Commit: `b22d2bdb301caab5e58183e4b4734460b16cbe8c`
 - Workspace: `WorkspaceSwitcher` и `resolveWorkspaceSelection` уже разделяют legacy default, pending Tenant, active Tenant без Workspace, selection-required, stale и unavailable states на основе серверного projection/capabilities. Не добавлен новый page-wide guard/placeholder без отдельного browser доказательства и контракта, чтобы не смешать compatibility/default и Tenant lifecycle и не изменить security boundaries.
 
 **Остаток:** подтвердить final exact-SHA CI/audit; изучить все PG16/PG17 screenshots, traces/logs/artifacts после новых прогонов; отдельно запустить standalone `system.check.mjs` (в текущей CI матрице его нет) или явно оставить NOT RUN; оценить общий Workspace page-level placeholder с CORE/Coordination без изменения API/security; ручной screen-reader review не выполнен.
+
+## 10. Stage 5 — correction of audit role fixtures (2026-12-30)
+
+Commit: `8ca44a124add7fe16381d88dc3917274dcb6abfc`
+
+В результате чтения API guards и fixture lifecycle уточнена классификация исходных сетевых сигналов:
+
+- **401 `/api/collections/onboarding` в admin/A:** test-fixture bootstrap noise. `adminSession` сначала открывает route до входа; `newPage` уже собирает network errors, поэтому ожидаемый 401 от auth gate переносился в screenshot manifest после последующего успешного входа. Продуктовый guard остаётся fail-closed. В audit harness после успешной аутентификации и выбора Workspace очищается только накопленный pre-auth network buffer; post-auth ошибки продолжают собираться.
+- **403 `/api/collections/conversations` в manager/viewer/A:** test-fixture defect. `POST /api/auth/users` создаёт только глобальную учётную запись; исходный fixture не добавлял `saas_tenant_memberships` и `workspace_members`, а `loginAs` не выбирал approved Workspace. `guardApi` корректно возвращал 403 при отсутствии active Workspace / durable Tenant membership. Исправление только в audit fixture: обе durable membership edges создаются в per-run disposable PG DB; каждый role session выбирает approved Workspace через штатные `GET /api/workspaces` + `POST /api/workspaces/switch`; fixture asserts ровно admin+manager+viewer. API/auth guards не менялись и не ослаблялись.
+- **403 viewer → integrations/settings:** expected authorization behavior; UI показывает общий forbidden-state с безопасным возвратом.
+- **404 no-such-page:** intentional not-found probe.
+- **429 login:** intentional lockout/rate-limit probe.
+- **503 mocked service / failed debug request:** intentional fault-injection scenario.
+- **503 workspace discovery / 503 DB:** environment/setup signals only when job logs show isolated DB/bootstrap unavailable; not silently reclassified.
+
+Проверка кода подтверждает: `/api/workspaces` возвращает Tenant-bounded memberships, `/api/workspaces/switch` использует durable resolver, `guardApi` отказывает без активного Workspace или Tenant membership. Поэтому корректный путь — исправить disposable test fixture, а не изменять продуктовую авторизацию.
+
+### Current exact-head run queue
+
+- DESIGN HEAD: `8ca44a124add7fe16381d88dc3917274dcb6abfc`.
+- Compare: 27 ahead / 0 behind; main остаётся `b93751331bd12a7b7e32db38946447afdaf5383e`; open PRs: none.
+- CI run #52771539443 — QUEUED на exact SHA `8ca44a...`.
+- Предыдущий CI run #52770448889 — SUCCESS, 16/16 jobs на `38bbc76f...`; он предшествует fixture correction.
+- UI audit run #52770448911 — IN_PROGRESS на `38bbc76f...`; в нём уже добавлен standalone `npm run e2e:system` на PG16 job с изолированным ephemeral file driver, но он предшествует role-fixture correction.
+- На момент записи push event для UI audit на `8ca44a...` ещё не появился в runs list; ожидается очередь после текущего concurrency run. Если он не стартует, нужно явно зафиксировать и запустить через поддерживаемый workflow trigger; не считать старый run точным SHA.
+
+## 11. Остатки и текущий вердикт
+
+- App Shell/profile/menu, mobile search, mobile route active state, SectionTabs, EmptyState variants и forbidden view реализованы.
+- Grid/KPI, CRM table scroller и DialogBody/Footer уже имели рабочие responsive/scroll contracts; без подтверждённых дефектов не переписывались.
+- Workspace lifecycle уже различает compatibility, Tenant pending, active-without-Workspace, selection-required, stale/unavailable. Новый page-level guard/placeholder не вводился: требуется отдельный contract review с CORE, чтобы не подменить server-derived lifecycle и не изменить Tenant isolation.
+- Standalone `system.check` включён в full UI audit только на PG16 (тест не зависит от PostgreSQL); локальный запуск недоступен.
+- Финальный PASS пока **NOT PASS / PENDING** до завершения exact-SHA CI + PG16/PG17 full UI audit, анализа screenshots/artifacts/logs и подтверждения новых role-fixture результатов.
