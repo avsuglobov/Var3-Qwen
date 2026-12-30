@@ -1,4 +1,4 @@
-import { publicRouteWorkspace } from "@/lib/server/workspaces";
+import { publicRouteTenantIdentity } from "@/lib/server/workspaces";
 import { runWithWorkspace } from "@/lib/server/workspaces/context";
 import { widgetBlockByToken } from "@/lib/server/widget";
 
@@ -12,7 +12,7 @@ type Ctx = { params: Promise<{ token: string }> };
  */
 export async function GET(req: Request, ctx: Ctx): Promise<Response> {
   const { token } = await ctx.params;
-  const workspaceId = await publicRouteWorkspace("widget", token);
+  const identity = await publicRouteTenantIdentity("widget", token);
   const run = (): Response => {
     try {
       const block = widgetBlockByToken(token);
@@ -23,6 +23,8 @@ export async function GET(req: Request, ctx: Ctx): Promise<Response> {
       return Response.json({ code: code === 403 ? "disabled" : "not_found", message }, { status: code });
     }
   };
-  if (!workspaceId) return Response.json({ code: "not_found", message: "Виджет не найден" }, { status: 404 });
-  return runWithWorkspace(workspaceId, run);
+  if (!identity) return Response.json({ code: "not_found", message: "Виджет не найден" }, { status: 404 });
+  return runWithWorkspace(identity.workspaceId, run, {
+    userId: null, role: null, tenantId: identity.tenantId, actorType: "public_widget_anonymous"
+  });
 }
