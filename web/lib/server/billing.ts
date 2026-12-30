@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { readCredentials, writeCredentials } from "@/lib/server/secrets";
 import type { BillingBlock } from "@/lib/integrations/types";
 import type { Invoice } from "@/lib/schemas";
-import { currentWorkspaceOrDefault, publicRouteWorkspace, registerPublicRoute } from "@/lib/server/workspaces";
+import { currentWorkspaceOrDefault, publicRouteTenantIdentity, registerPublicRoute } from "@/lib/server/workspaces";
 import { runWithWorkspace, workspaceContext } from "@/lib/server/workspaces/context";
 
 /**
