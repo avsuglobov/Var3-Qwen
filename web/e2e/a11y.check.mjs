@@ -577,6 +577,32 @@ async function main() {
   const toMs = (v) => String(v).trim().endsWith("ms") ? parseFloat(v) || 0 : (parseFloat(v) || 0) * 1000;
   check("контроль: без reduce у сайдбара есть живой переход (есть что глушить)", normalAside.split(",").some((d) => toMs(d) > 1), normalAside);
 
+    // Responsive matrix for intermediate/wide breakpoints; the screenshot audit supplies
+    // Light/Dark visual pairs at 390px and 1440px. Exercise key layouts at 768/1024/1920
+    // in both system color schemes so overflow regressions are caught before screenshots.
+    for (const theme of ["light", "dark"]) {
+      await page.emulateMedia({ colorScheme: theme, reducedMotion: "no-preference" });
+      for (const width of [768, 1024, 1920]) {
+        await page.setViewportSize({ width, height: 900 });
+        for (const route of ["overview", "crm?tab=docs", "tasks", "settings?tab=channels"]) {
+          await go(route);
+          const responsiveState = await page.evaluate(() => {
+            const viewportWidth = document.documentElement.clientWidth;
+            const pageWidth = Math.max(document.documentElement.scrollWidth, document.body.scrollWidth);
+            return {
+              viewportWidth,
+              pageWidth,
+              hasMain: !!document.querySelector("main"),
+              horizontalOverflow: pageWidth > viewportWidth + 1
+            };
+          });
+          check(`responsive ${theme} ${width}px ${route}: no page-level horizontal overflow`,
+            responsiveState.hasMain && !responsiveState.horizontalOverflow,
+            JSON.stringify(responsiveState));
+        }
+      }
+    }
+
     await browser.close();
     stopServer(server); // process.exit ниже не даст выполниться finally — гасим сервер явно
     process.exit(done("a11y.check"));
