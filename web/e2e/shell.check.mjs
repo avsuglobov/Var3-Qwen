@@ -40,6 +40,181 @@ async function main() {
   const go = async (route) => { await page.goto(`${BASE}/${route}`, { waitUntil: "networkidle" }); };
   const setTheme = async (t) => { await page.emulateMedia({ colorScheme: t, reducedMotion: "no-preference" }); if (page.url().startsWith("http")) await page.evaluate(() => localStorage.removeItem("aiws-theme")); };
 
+  // ---------- UI-002: реальная видимость skip-link и переход к main в свежих контекстах
+  for (const theme of ["light", "dark"]) {
+    for (const viewport of [{ width: 375, height: 800 }, { width: 768, height: 900 }, { width: 1440, height: 900 }]) {
+      for (const reducedMotion of ["no-preference", "reduce"]) {
+        const keyboardContext = await browser.newContext({ viewport, colorScheme: theme, reducedMotion });
+        const keyboardPage = await keyboardContext.newPage();
+        // UI-002 проверяет доступность каркаса, а не модального мастера первого запуска.
+        // В пустом workspace мастер autoOpen корректно делает app root inert; фиксируем
+        // завершённый onboarding в изолированном браузерном контексте до первой навигации.
+        await keyboardPage.addInitScript(() => {
+          try { localStorage.setItem("aiws-onboarding-wizard-done", "1"); } catch { /* недоступное хранилище не должно ломать E2E */ }
+        });
+        keyboardPage.on("console", (m) => { if (["error", "warning"].includes(m.type())) problems.push(m.type() + ": " + m.text().slice(0, 160)); });
+        keyboardPage.on("pageerror", (e) => problems.push("pageerror: " + String(e).slice(0, 160)));
+        await keyboardPage.goto(`${BASE}/overview`, { waitUntil: "networkidle" });
+        await keyboardPage.waitForFunction(() => document.querySelector("a.skip-link") && document.querySelector("main#main"));
+        if (theme === "dark") await keyboardPage.waitForFunction(() => document.documentElement.classList.contains("dark"));
+        else await keyboardPage.waitForFunction(() => !document.documentElement.classList.contains("dark"));
+        await keyboardPage.keyboard.press("Tab");
+        const skipState = await keyboardPage.evaluate(() => {
+          const link = document.querySelector("a.skip-link");
+          const rect = link.getBoundingClientRect();
+          const style = getComputedStyle(link);
+          return {
+            focused: document.activeElement === link,
+            href: link.getAttribute("href"),
+            label: link.textContent.trim(),
+            visible: style.display !== "none" && style.visibility === "visible" && Number(style.opacity) > 0,
+            inViewport: rect.width > 0 && rect.height > 0 && rect.left >= 0 && rect.top >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight,
+            focusVisible: link.matches(":focus-visible"),
+            outlineStyle: style.outlineStyle,
+            outlineWidth: style.outlineWidth,
+            outlineColor: style.outlineColor,
+            top: style.top,
+            activeElement: (() => {
+              const active = document.activeElement;
+              return {
+                tag: active?.tagName ?? null,
+                id: active?.id ?? null,
+                role: active?.getAttribute?.("role") ?? null,
+                ariaLabel: active?.getAttribute?.("aria-label") ?? null,
+                tabIndex: active?.tabIndex ?? null,
+                html: active?.outerHTML?.slice(0, 500) ?? null
+              };
+            })(),
+            documentHasFocus: document.hasFocus(),
+            focusAncestors: (() => {
+              const chain = [];
+              let node = link;
+              while (node && node instanceof Element) {
+                const nodeStyle = getComputedStyle(node);
+                chain.push({
+                  tag: node.tagName,
+                  id: node.id || null,
+                  className: typeof node.className === "string" ? node.className : null,
+                  inert: node.inert,
+                  ariaHidden: node.getAttribute("aria-hidden"),
+                  hidden: node.hidden,
+                  display: nodeStyle.display,
+                  visibility: nodeStyle.visibility,
+                  opacity: nodeStyle.opacity,
+                  pointerEvents: nodeStyle.pointerEvents,
+                  contentVisibility: nodeStyle.contentVisibility
+                });
+                node = node.parentElement;
+              }
+              return chain;
+            })(),
+            sequentialCandidates: [...document.querySelectorAll("a[href], area[href], input:not([type=hidden]), select, textarea, button, iframe, object, embed, [contenteditable=true], [tabindex]:not([tabindex='-1'])")]
+              .filter((element) => {
+                const candidateStyle = getComputedStyle(element);
+                return !element.disabled && !element.closest("[inert]") &&
+                  candidateStyle.display !== "none" && candidateStyle.visibility !== "hidden" &&
+                  element.getClientRects().length > 0;
+              })
+              .slice(0, 20)
+              .map((element) => ({
+                tag: element.tagName,
+                id: element.id || null,
+                className: typeof element.className === "string" ? element.className : null,
+                tabIndex: element.tabIndex,
+                href: element.getAttribute("href"),
+                ariaLabel: element.getAttribute("aria-label"),
+                inertAncestor: !!element.closest("[inert]"),
+                ariaHiddenAncestor: !!element.closest('[aria-hidden="true"]'),
+                opacity: getComputedStyle(element).opacity,
+                pointerEvents: getComputedStyle(element).pointerEvents
+              })),
+            appRootState: (() => {
+              const root = document.querySelector("[data-app-root]");
+              return root ? {
+                inert: root.inert,
+                ariaHidden: root.getAttribute("aria-hidden"),
+                html: root.outerHTML.slice(0, 800)
+              } : null;
+            })(),
+            openDialogs: [...document.querySelectorAll('[role="dialog"], [data-state="open"]')]
+              .slice(0, 10)
+              .map((element) => ({
+                tag: element.tagName,
+                role: element.getAttribute("role"),
+                state: element.getAttribute("data-state"),
+                ariaModal: element.getAttribute("aria-modal"),
+                ariaHidden: element.getAttribute("aria-hidden")
+              }))
+          };
+        });
+        const expectedRing = theme === "dark" ? "rgb(220, 127, 91)" : "rgb(184, 67, 26)";
+        check(`UI-002: первый Tab показывает skip-link в ${theme} ${viewport.width}x${viewport.height} (reduced-motion: ${reducedMotion})`,
+          skipState.focused && skipState.href === "#main" && skipState.label.length > 0 &&
+          skipState.visible && skipState.inViewport && skipState.focusVisible &&
+          skipState.outlineStyle === "solid" && skipState.outlineWidth === "2px" &&
+          skipState.outlineColor === expectedRing && skipState.top === "8px",
+          JSON.stringify(skipState));
+        await keyboardPage.keyboard.press("Enter");
+        await keyboardPage.waitForFunction(() => location.hash === "#main" && document.activeElement?.id === "main");
+        const targetState = await keyboardPage.evaluate(() => ({
+          focused: document.activeElement === document.querySelector("main#main"),
+          hash: location.hash,
+          landmark: document.querySelector("main#main")?.getAttribute("id"),
+          tabIndex: document.querySelector("main#main")?.getAttribute("tabindex")
+        }));
+        check(`UI-002: Enter переводит фокус к main#main в ${theme} ${viewport.width}x${viewport.height} (reduced-motion: ${reducedMotion})`,
+          targetState.focused && targetState.hash === "#main" && targetState.landmark === "main" && targetState.tabIndex === "-1",
+          JSON.stringify(targetState));
+        await keyboardPage.keyboard.press("Tab");
+        const forwardFocus = await keyboardPage.evaluate(() => {
+          const element = document.activeElement;
+          const rect = element.getBoundingClientRect();
+          const style = getComputedStyle(element);
+          return {
+            tag: element.tagName,
+            id: element.id,
+            role: element.getAttribute("role"),
+            visible: style.display !== "none" && style.visibility === "visible" && Number(style.opacity) > 0,
+            inViewport: rect.width > 0 && rect.height > 0 && rect.left >= 0 && rect.top >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight,
+            focusVisible: element.matches(":focus-visible"),
+            outlineStyle: style.outlineStyle,
+            outlineWidth: style.outlineWidth,
+            outlineColor: style.outlineColor
+          };
+        });
+        check(`UI-002: следующий Tab сохраняет видимый focus ring в ${theme} ${viewport.width}x${viewport.height}`,
+          forwardFocus.visible && forwardFocus.inViewport && forwardFocus.focusVisible &&
+          forwardFocus.outlineStyle === "solid" && forwardFocus.outlineWidth === "2px" &&
+          forwardFocus.outlineColor === expectedRing,
+          JSON.stringify(forwardFocus));
+        await keyboardPage.keyboard.press("Shift+Tab");
+        const reverseFocus = await keyboardPage.evaluate(() => {
+          const element = document.activeElement;
+          const rect = element.getBoundingClientRect();
+          const style = getComputedStyle(element);
+          return {
+            tag: element.tagName,
+            id: element.id,
+            visible: style.display !== "none" && style.visibility === "visible" && Number(style.opacity) > 0,
+            inViewport: rect.width > 0 && rect.height > 0 && rect.left >= 0 && rect.top >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight,
+            focusVisible: element.matches(":focus-visible"),
+            outlineStyle: style.outlineStyle,
+            outlineWidth: style.outlineWidth,
+            outlineColor: style.outlineColor
+          };
+        });
+        check(`UI-002: Shift+Tab сохраняет видимый focus ring в ${theme} ${viewport.width}x${viewport.height}`,
+          reverseFocus.visible && reverseFocus.inViewport && reverseFocus.focusVisible &&
+          reverseFocus.outlineStyle === "solid" && reverseFocus.outlineWidth === "2px" &&
+          reverseFocus.outlineColor === expectedRing,
+          JSON.stringify(reverseFocus));
+        await keyboardContext.close();
+      }
+    }
+  }
+
+
+
   await go("overview");   // localStorage доступен только после первой навигации
   // ---------- overflow на всех разделах, в обеих темах и трёх ширинах
   const overflow = [];
