@@ -533,7 +533,7 @@ This section supersedes older PR and branch status snapshots in this file. Canon
 | Workstream | Branch / PR | Exact HEAD | Current automated status | Next required action |
 |---|---|---|---|---|
 | CORE | core/CORE-FIX-POSTGRES-PROVISIONING-20261230 / #172 | d7923f07efae9d34ff782cc299849800274b5af9 | Five workflow runs on exact SHA all SUCCESS: UI audit, W-4 PG16/17, W-0.1 PG16/17, CI, CORE hosted | Keep #172 as the only active CORE PR; no merge without separate owner approval |
-| DESIGN | design/DESIGN-FINDING2-WS-PAY-20261229 / #168 | 3a5be3849607860af8c29e39262b302dd33a329f | Migrations PASS; CORE hosted FAIL; CI completed FAILURE (security E2E job failed); UI audit remains in progress | Correct exact-head failures in #168 and rerun required checks; verify UI-002 evidence artifact and manual accessibility review |
+| DESIGN | design/DESIGN-FINDING2-WS-PAY-20261229 / #168 | 3a5be3849607860af8c29e39262b302dd33a329f | Migrations PASS; CORE hosted FAIL (provisioning helper absent, Tenant/TXCORE skipped); CI FAIL (AppSerif Cyrillic, skip-link, focus-ring color, /team redirect, Ctrl+K timeout); 12 UI-002 cases passed and 24 evidence files uploaded; UI audit remains in progress | Correct exact-head failures in #168 and rerun required checks; verify UI-002 evidence artifact and manual accessibility review |
 | Product base | main | c15ca8b6ab5675f7aba7fd9c8c42bfd10a545c48 | Unchanged by this work | No direct edits or merge without owner approval |
 
 Compare: CORE is 17 ahead / 0 behind main. DESIGN is 33 ahead / 33 behind main (diverged; merge base 3efbb84e6bdbc16fe462bb6733f855d74e3f23a3). No automatic synchronization or integration is authorized.
