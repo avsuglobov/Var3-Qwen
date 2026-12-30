@@ -102,6 +102,32 @@ describe("выгрузка лидов наружу (этап 34)", () => {
     expect(JSON.parse(calls[0].body).exportId).toBe(payload.exportId);
   });
 
+  it("export enforces the real AbortSignal timeout and retries once with the same exportId", async () => {
+    const payload = buildExportPayload([SEED_DATA.LEADS[0]]);
+    const nativeTimeout = AbortSignal.timeout.bind(AbortSignal);
+    const timeoutSpy = vi.spyOn(AbortSignal, "timeout").mockImplementation(() => nativeTimeout(10));
+    const calls: Array<{ body: string; key: string }> = [];
+    const fetchImpl = vi.fn((_url: string | URL | Request, init?: RequestInit) => new Promise<Response>((_resolve, reject) => {
+      const signal = init?.signal;
+      if (!signal) { reject(new Error("timeout signal missing")); return; }
+      const fail = () => reject(signal.reason ?? new DOMException("Timed out", "TimeoutError"));
+      if (signal.aborted) fail();
+      else signal.addEventListener("abort", fail, { once: true });
+      const headers = init?.headers as Record<string, string>;
+      calls.push({ body: String(init?.body ?? ""), key: headers["Idempotency-Key"] ?? "" });
+    })) as unknown as typeof fetch;
+    try {
+      await expect(postOutboundExport("https://crm.example/timeout", "timeout-secret", payload, fetchImpl)).rejects.toThrow();
+      expect(timeoutSpy).toHaveBeenCalledTimes(2);
+      expect(calls).toHaveLength(2);
+      expect(calls[0].body).toBe(calls[1].body);
+      expect(calls[0].key).toBe(payload.exportId);
+      expect(calls[1].key).toBe(payload.exportId);
+    } finally {
+      timeoutSpy.mockRestore();
+    }
+  });
+
   it("сбой приёмника (500) — честная ошибка в блоке и в ответе", async () => {
     writeOutbound({ url: "https://crm.example/hook", secret: "с", intervalHours: 0 });
     const fetchImpl = (async (): Promise<Response> => new Response("{}", { status: 500 })) as unknown as typeof fetch;
