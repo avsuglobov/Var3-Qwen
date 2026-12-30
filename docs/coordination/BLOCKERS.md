@@ -430,7 +430,7 @@ This section supersedes earlier branch/PR status statements in this file. Curren
 
 ### Active PRs
 
-- DESIGN #168 — branch design/DESIGN-FINDING2-WS-PAY-20261229, exact HEAD 3a5be3849607860af8c29e39262b302dd33a329f, OPEN / DRAFT. Compare: 33 ahead / 33 behind main. Exact-head migrations PG16/17 PASS; CORE hosted FAIL; CI and UI audit were still running at snapshot time. CI security E2E job failed. UI-002 screenshots/traces artifact must be verified after workflow completion. Manual screen-reader/device review remains open.
+- DESIGN #168 — branch design/DESIGN-FINDING2-WS-PAY-20261229, exact HEAD 3a5be3849607860af8c29e39262b302dd33a329f, OPEN / DRAFT. Compare: 33 ahead / 33 behind main. Exact-head migrations PG16/17 PASS; CORE hosted FAIL; CI is now COMPLETED / FAILURE (security E2E job failed); UI audit remains IN_PROGRESS. UI-002 screenshots/traces artifact must be verified after workflow completion. Manual screen-reader/device review remains open.
 - CORE #172 — branch core/CORE-FIX-POSTGRES-PROVISIONING-20261230, exact HEAD d7923f07efae9d34ff782cc299849800274b5af9, OPEN / DRAFT. Compare: 17 ahead / 0 behind main. Five exact-head workflow runs (UI audit, W-4 PG16/17, W-0.1 PG16/17, CI, CORE hosted) all SUCCESS.
 - PR #167 and #171 — CLOSED / NOT MERGED after consolidation into #168 and #172. Their source refs are absent from current branch inventory; do not use as active targets.
 
