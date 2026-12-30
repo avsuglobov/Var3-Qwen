@@ -41,6 +41,7 @@ import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:f
 import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
+import { assertTenantHttpDatabase, validateTenantHttpConnection } from "./lib/tenant-http-db-safety.mjs";
 import { createHash, randomBytes, randomUUID, scryptSync } from "node:crypto";
 
 const DB_URL = process.env.TEST_DATABASE_URL || process.env.DATABASE_URL || "";
@@ -61,6 +62,7 @@ process.env.DATABASE_URL = DB_URL;
 process.env.AIWS_MASTER_KEY = process.env.AIWS_MASTER_KEY ||
   "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"; // тестовый ключ, не секрет
 process.env.NEXT_TELEMETRY_DISABLED = "1";
+validateTenantHttpConnection(DB_URL, process.env);
 
 /* Эфемерный TAC keyring (fail-closed запуск без него невозможен): создаём одноразовый,
    если окружение его уже не предоставило (как это делает ci.yml для security-e2e). */
@@ -179,6 +181,9 @@ try {
   server = null;
   await new Promise((r) => setTimeout(r, 1500));
   check("разогрев: схема PostgreSQL создана миграциями приложения (saas_ и базовые таблицы на месте)", warmedUp);
+
+  await assertTenantHttpDatabase({ query: (text, values) => sql(text, values) }, process.env);
+  check("SAFE-UI-FIXTURE: verified run-owned database identity and ownership marker before destructive SQL", true);
 
   await sql("TRUNCATE saas_tenant_memberships, saas_tenant_workspaces, saas_tenants, search_docs, workspace_kv, blobs, messages, leads, events, conversations, workspace_members, workspaces CASCADE");
   await sql("INSERT INTO workspaces (id, name, slug) VALUES ($1, 'HTTP Tenant A', $1), ($2, 'HTTP Tenant B', $2)", [wsA, wsB]);
