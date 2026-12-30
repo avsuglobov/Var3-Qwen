@@ -178,8 +178,15 @@ def write_csv(path,rows,fields):
 
 def reports(invs,comps,reviews,sheets,out,expected):
  counts=Counter(f["severity"] for r in reviews if r["status"] in ("REVIEWED","REUSED_IDENTICAL_IMAGE") for f in r.get("findings",[])); statuses=Counter(r["status"] for r in reviews); total=expected*len(invs); reviewed=statuses["REVIEWED"]+statuses["REUSED_IDENTICAL_IMAGE"]; complete=reviewed==total and statuses["REVIEW_ERROR"]==0
- diff_files=len({r["filename"] for r in comps if not r["identical_pair_file"]}); queue=[{"database":r["database"],"filename":r["filename"],"finding":f} for r in reviews if r["status"] in ("REVIEWED","REUSED_IDENTICAL_IMAGE") for f in r.get("findings",[]) if f["severity"] in ("critical","major") or f["confidence"]<.75]
- report={"pipeline_version":VERSION,"expected_pairs_per_database":expected,"database_inventory":{i["database"]:{"manifest_rows":i["manifest_rows"],"pair_images":len(i["pair_images"]),"unpaired_manifest_groups":len(i["unpaired_manifest_groups"])} for i in invs},"comparison_records":len(comps),"different_pair_files_pg16_vs_pg17":diff_files,"comparison_threshold_flags":sum(bool(r["triage_threshold_exceeded"]) for r in comps),"ai_review_instances":len(reviews),"ai_reviewed_instances":reviewed,"ai_review_status_counts":dict(statuses),"ai_findings_by_severity":dict(counts),"ai_review_complete":complete,"overall_status":"COMPLETE" if complete else "PENDING_AI_REVIEW","human_verification_required":queue}
+ diff_files=len({r["filename"] for r in comps if not r["identical_pair_file"]}); queue=[{"database":r["database"],"filename":r["filename"],"status":"NOT_RUN","finding":f} for r in reviews if r["status"] in ("REVIEWED","REUSED_IDENTICAL_IMAGE") for f in r.get("findings",[]) if f["severity"] in ("critical","major") or f["confidence"]<.75]
+ grouped=defaultdict(list)
+ for r in reviews:
+  if r["status"] not in ("REVIEWED","REUSED_IDENTICAL_IMAGE"): continue
+  for f in r.get("findings",[]):
+   key=(f["category"],f["severity"],f["title"].strip().lower())
+   grouped[key].append({"database":r["database"],"filename":r["filename"],"confidence":f["confidence"],"description":f["description"]})
+ consolidated=[{"category":k[0],"severity":k[1],"title":k[2],"occurrences":len(v),"screenshots":v} for k,v in sorted(grouped.items())]
+ report={"pipeline_version":VERSION,"expected_pairs_per_database":expected,"database_inventory":{i["database"]:{"manifest_rows":i["manifest_rows"],"pair_images":len(i["pair_images"]),"unpaired_manifest_groups":len(i["unpaired_manifest_groups"])} for i in invs},"comparison_records":len(comps),"different_pair_files_pg16_vs_pg17":diff_files,"comparison_threshold_flags":sum(bool(r["triage_threshold_exceeded"]) for r in comps),"ai_review_instances":len(reviews),"ai_reviewed_instances":reviewed,"ai_review_status_counts":dict(statuses),"ai_findings_by_severity":dict(counts),"ai_review_complete":complete,"overall_status":"COMPLETE" if complete else "PENDING_AI_REVIEW","human_verification_required":queue,"consolidated_findings":consolidated}
  (Path(out)/"inventory.json").write_text(json.dumps(invs,ensure_ascii=False,indent=2),encoding="utf-8"); (Path(out)/"comparisons.json").write_text(json.dumps(comps,ensure_ascii=False,indent=2),encoding="utf-8"); (Path(out)/"ai-review.json").write_text(json.dumps(reviews,ensure_ascii=False,indent=2),encoding="utf-8"); (Path(out)/"report.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
  write_csv(Path(out)/"comparison.csv",comps,["filename","theme","pg16_sha256","pg17_sha256","identical_pair_file","mae_0_255","changed_pixel_ratio_gt12","ssim_global_approx","triage_threshold_exceeded"])
  write_csv(Path(out)/"review-manifest.csv",[{"database":r["database"],"filename":r["filename"],"sha256":r["sha256"],"status":r["status"],"summary":r.get("summary",""),"finding_count":len(r.get("findings",[])),"error":r.get("error","")} for r in reviews],["database","filename","sha256","status","summary","finding_count","error"])
@@ -189,6 +196,9 @@ def reports(invs,comps,reviews,sheets,out,expected):
  for r in reviews:
   if r["status"] not in ("REVIEWED","REUSED_IDENTICAL_IMAGE"): continue
   for f in r.get("findings",[]): lines += [f"### [{f['severity'].upper()}] {f['title']}",f"- Screenshot: {r['database']}/{r['filename']}; {f['category']}; confidence {f['confidence']:.2f}",f"- Evidence: {f['description']}",f"- Recommendation: {f['recommendation']}",""]
+ lines += ["## Consolidated recurring findings",""]
+ if consolidated: lines += [f"- [{g['severity']}] {g['title']} — {g['occurrences']} occurrence(s) across "+", ".join(f"{x['database']}/{x['filename']}" for x in g["screenshots"]) for g in consolidated]
+ else: lines += ["- No repeated visual finding groups recorded."]
  lines += ["## Human verification queue",""]
  if queue: lines += [f"- {q['database']}/{q['filename']} — {q['finding']['severity']}: {q['finding']['title']} ({q['finding']['confidence']:.2f})" for q in queue]
  else: lines += ["- No Major/Critical or low-confidence findings; any proposed fix still requires browser verification."]
