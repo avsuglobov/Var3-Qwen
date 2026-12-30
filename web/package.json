@@ -41,7 +41,8 @@
     "audit:screens": "npm run build && node scripts/audit-phases.mjs p1a && node scripts/audit-phases.mjs p1b && node scripts/audit-phases.mjs p2 && node scripts/audit-phases.mjs p3 && node scripts/audit-phases.mjs p4 && node scripts/audit-phases.mjs p5 && python3 scripts/audit-post.py",
     "audit:tenant-ast": "node scripts/audit-tenant-isolation.mjs",
     "visual-audit": "python3 scripts/visual-audit.py",
-    "visual-audit:test": "python3 tests/visual-audit.test.py"
+    "visual-audit:test": "python3 tests/visual-audit.test.py",
+    "visual-audit:check": "python3 -m py_compile scripts/visual-audit.py && python3 tests/visual-audit.test.py"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",
