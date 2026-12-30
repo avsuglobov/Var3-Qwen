@@ -1,11 +1,11 @@
 name: CORE hosted end-to-end
 on:
   push:
-    # Target CORE integration branch and historical r20 branch.
-    branches: ["core/CORE-AUDIT-008-009-REMEDIATION-20261229", "core/P0-tenant-isolation-preparation"]
+    # Run on main and every active CORE task/integration ref.
+    branches: [main, "core/**"]
   pull_request:
-    # Preserve main PR coverage and require acceptance for CORE integration PRs.
-    branches: [main, "core/CORE-AUDIT-008-009-REMEDIATION-20261229", "core/P0-tenant-isolation-preparation"]
+    # Keep main PR coverage and CORE-to-CORE integration PR coverage.
+    branches: [main, "core/**"]
 permissions:
   contents: read
 concurrency:
@@ -244,8 +244,15 @@ jobs:
 
 
   http-tenant-acceptance:
-    # The independent HTTP harness remains pinned to its separately approved legacy ref.
-    if: github.ref == 'refs/heads/core/CORE-GHA-E2E-20261228'
+    # Pushes to main/CORE refs and same-repository CORE PRs into main/CORE refs.
+    # PRs use refs/pull/<n>/merge; inspect base_ref/head_ref, never compare github.ref to a branch name.
+    if: >-
+      (github.event_name == 'push' &&
+       (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/core/'))) ||
+      (github.event_name == 'pull_request' &&
+       (github.base_ref == 'main' || startsWith(github.base_ref, 'core/')) &&
+       startsWith(github.head_ref, 'core/') &&
+       github.event.pull_request.head.repo.full_name == github.repository)
     name: Real-HTTP Tenant acceptance PostgreSQL ${{ matrix.pg }}
     runs-on: ubuntu-latest
     timeout-minutes: 35
@@ -258,7 +265,7 @@ jobs:
         image: postgres:${{ matrix.pg }}-alpine
         env:
           POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: c0reTenantHttpAcc
+          POSTGRES_PASSWORD: tenant-http-${{ github.run_id }}-${{ github.run_attempt }}-pg${{ matrix.pg }}
           POSTGRES_DB: aiws
         ports:
           - 5432:5432
@@ -268,8 +275,11 @@ jobs:
           --health-timeout 5s
           --health-retries 20
     env:
-      DATABASE_URL: postgresql://postgres:c0reTenantHttpAcc@127.0.0.1:5432/aiws
-      TEST_DATABASE_URL: postgresql://postgres:c0reTenantHttpAcc@127.0.0.1:5432/aiws
+      DATABASE_URL: postgresql://postgres:tenant-http-${{ github.run_id }}-${{ github.run_attempt }}-pg${{ matrix.pg }}@127.0.0.1:5432/aiws
+      TEST_DATABASE_URL: postgresql://postgres:tenant-http-${{ github.run_id }}-${{ github.run_attempt }}-pg${{ matrix.pg }}@127.0.0.1:5432/aiws
+      TENANT_HTTP_EXPECTED_PG: ${{ matrix.pg }}
+      TENANT_HTTP_PR_BASE_REPOSITORY: ${{ github.event.pull_request.base.repo.full_name || '' }}
+      TENANT_HTTP_PR_HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name || '' }}
       PORT: "3141"
       NEXT_TELEMETRY_DISABLED: "1"
     steps:
@@ -314,6 +324,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - name: Require every mandatory job to succeed
         env:
           AST_RESULT: ${{ needs.ast-audit.result }}
@@ -321,14 +334,11 @@ jobs:
           TXCORE_RESULT: ${{ needs.txcore-cluster.result }}
           QUALITY_RESULT: ${{ needs.full-quality.result }}
           HTTP_TENANT_RESULT: ${{ needs.http-tenant-acceptance.result }}
+          HTTP_REQUIRED: ${{ (github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/core/'))) || (github.event_name == 'pull_request' && (github.base_ref == 'main' || startsWith(github.base_ref, 'core/')) && startsWith(github.head_ref, 'core/') && github.event.pull_request.head.repo.full_name == github.repository) }}
         run: |
           printf 'AST=%s\\nTenant PostgreSQL matrix=%s\\nQuality=%s\\nHTTP Tenant acceptance=%s\\n' "$AST_RESULT" "$TENANT_PG_RESULT" "$QUALITY_RESULT" "$HTTP_TENANT_RESULT"
           test "$AST_RESULT" = success
           test "$TENANT_PG_RESULT" = success
           test "$TXCORE_RESULT" = success
           test "$QUALITY_RESULT" = success
-          if [ "$GITHUB_REF" = "refs/heads/core/CORE-GHA-E2E-20261228" ]; then
-            test "$HTTP_TENANT_RESULT" = success
-          else
-            test "$HTTP_TENANT_RESULT" = skipped
-          fi
+          node --input-type=module -e 'import { assertTenantHttpAcceptanceResult } from "./web/e2e/lib/tenant-http-db-safety.mjs"; assertTenantHttpAcceptanceResult(process.env.HTTP_TENANT_RESULT, process.env.HTTP_REQUIRED === "true");'
