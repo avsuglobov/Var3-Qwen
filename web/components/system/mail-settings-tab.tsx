@@ -210,11 +210,11 @@ export function MailSettingsTab() {
         </div>
         <label className="flex items-center gap-2 text-[12.5px] text-muted-foreground">
           IMAP secure (неявный TLS, порт 993)
-          <input type="checkbox" data-testid="settings-mail-imap-secure" checked={form.imapSecure} onChange={(e) => setForm((p) => ({ ...p, imapSecure: e.target.checked }))} />
+          <input type="checkbox" className="size-6 shrink-0" data-testid="settings-mail-imap-secure" checked={form.imapSecure} onChange={(e) => setForm((p) => ({ ...p, imapSecure: e.target.checked }))} />
         </label>
         <label className="flex items-center gap-2 text-[12.5px] text-muted-foreground">
           SMTP secure (STARTTLS; порт 465 — неявный TLS)
-          <input type="checkbox" data-testid="settings-mail-smtp-secure" checked={form.smtpSecure} onChange={(e) => setForm((p) => ({ ...p, smtpSecure: e.target.checked }))} />
+          <input type="checkbox" className="size-6 shrink-0" data-testid="settings-mail-smtp-secure" checked={form.smtpSecure} onChange={(e) => setForm((p) => ({ ...p, smtpSecure: e.target.checked }))} />
         </label>
         <div className="flex flex-wrap gap-2">
           <Button size="sm" data-testid="settings-mail-save" onClick={submit} disabled={createAccount.isPending || updateAccount.isPending}>

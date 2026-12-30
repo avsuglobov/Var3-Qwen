@@ -293,6 +293,15 @@ async function main() {
     // вкладка «Почта» (этап 21): аккаунты IMAP/SMTP, маска пароля, интервал опроса
     await page.locator("[data-testid=settings-tab-channels]").click();
     await page.waitForSelector("[data-testid=settings-mail-name]");
+    const mailSecureTargets = await page.locator("[data-testid=settings-mail-imap-secure], [data-testid=settings-mail-smtp-secure]").evaluateAll((els) =>
+      els.map((el) => {
+        const rect = el.getBoundingClientRect();
+        return { width: rect.width, height: rect.height, testId: el.getAttribute("data-testid") };
+      })
+    );
+    check("этап 21 почта: IMAP/SMTP secure — размер каждой checkbox-цели не меньше 24×24px",
+      mailSecureTargets.length === 2 && mailSecureTargets.every((r) => r.width >= 24 && r.height >= 24),
+      JSON.stringify(mailSecureTargets));
     await waitFor(async () => (await page.locator("main").innerText()).includes("Учётных записей нет"));
     check("этап 21 почта: пустой список и подсказка", (await page.locator("[data-testid=settings-mail-accounts]").count()) === 0 && (await page.locator("main").innerText()).includes("Учётных записей нет"));
     await page.locator("[data-testid=settings-mail-name]").fill("Продажи");

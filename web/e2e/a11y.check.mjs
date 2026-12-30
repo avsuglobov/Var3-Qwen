@@ -364,6 +364,18 @@ async function main() {
     docsMobileLayout.filterWidth <= docsMobileLayout.filterClientWidth,
     JSON.stringify(docsMobileLayout));
 
+  await go("settings?tab=channels");
+  await page.locator('[data-testid="settings-mail-name"]').waitFor({ state: "visible" });
+  const mailSecureTargets = await page.locator('[data-testid="settings-mail-imap-secure"], [data-testid="settings-mail-smtp-secure"]').evaluateAll((els) =>
+    els.map((el) => {
+      const rect = el.getBoundingClientRect();
+      return { width: rect.width, height: rect.height, testId: el.getAttribute("data-testid") };
+    })
+  );
+  check("Settings: IMAP/SMTP secure checkboxes meet the 24px minimum target size",
+    mailSecureTargets.length === 2 && mailSecureTargets.every((r) => r.width >= 24 && r.height >= 24),
+    JSON.stringify(mailSecureTargets));
+
   // ---------- message author distinction in the conversation stream
   // Раздел «Диалоги» — десктопный лэйаут: на мобильном 390px тред скрыт за списком
   // (pane=list — детали открываются тапом по строке), а панель контекста видна только с xl.
