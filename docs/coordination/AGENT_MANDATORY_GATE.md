@@ -94,3 +94,10 @@ PR #167 and #171 are closed unmerged after consolidation; their source branch re
 - Exact pre-merge DESIGN HEAD `6c6fe083...`: CI #52693437338 SUCCESS (16/16 jobs, включая PG16/PG17 suites); UI audit #52693437386 SUCCESS на PG16/PG17. В отчётах UI audit остаются accessibility follow-up findings: PG16 31 critical / 16 important snapshots; PG17 31 critical / 15 important snapshots.
 - На merge commit `b937513...` post-merge CI #52697274406 и CORE hosted #52697274530 были IN_PROGRESS при проверке. PASS не заявлять до завершения.
 - `Coordination` остаётся доступной веткой; этот refresh касается только координационной документации. Перед новой реализацией обязателен fresh preflight live refs/SHAs/PR/CI. Новая ветка или PR этим обновлением не разрешены.
+
+
+---
+
+## Current routing and evidence override — 2026-12-30
+
+Current main: `b93751331bd12a7b7e32db38946447afdaf5383e`. Live refs: `main` and `Coordination` only; no open PRs. #168/#172 merged; #167/#171 closed unmerged and their source refs absent. Do not use prior dated branch routing instructions as active targets. Post-merge CI and CORE E2E passed, but independent Tenant evidence review remains required; no agent may self-close AUDIT-008/009 or lift customer-data NO-GO.
