@@ -1,5 +1,8 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { mkdtempSync, mkdirSync, rmSync, symlinkSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import {
   assertUiAuditFileFixture,
   buildUiAuditDatabaseName,
@@ -46,22 +49,55 @@ describe("UI audit disposable database identity", () => {
     assert.throws(() => validateUiAuditConnection(source, { env: { ...env, AIWS_UI_AUDIT_PG_MAJOR: "15" } }));
   });
 
-  it("permits .data cleanup only under the current workspace and explicit disposable marker", () => {
-    assert.equal(assertUiAuditFileFixture({
-      root: "/runner/work/repo/repo/web",
-      dataDir: "/runner/work/repo/repo/web/.data",
-      env: { ...env, AIWS_UI_AUDIT_DISPOSABLE: "1" }
-    }), "/runner/work/repo/repo/web/.data");
-    assert.throws(() => assertUiAuditFileFixture({
-      root: "/home/user/repo/web",
-      dataDir: "/home/user/repo/web/.data",
-      env: { ...env, AIWS_UI_AUDIT_DISPOSABLE: "1" }
-    }));
-    assert.throws(() => assertUiAuditFileFixture({
-      root: "/runner/work/repo/repo/web",
-      dataDir: "/runner/work/repo/repo/web/.data",
-      env
-    }));
+  it("allows repository root equal to workspace and nested repository roots", () => {
+    const workspace = mkdtempSync(path.join(os.tmpdir(), "ui-audit-workspace-"));
+    try {
+      const rootData = path.join(workspace, ".data");
+      mkdirSync(rootData);
+      assert.equal(assertUiAuditFileFixture({ root: workspace, dataDir: rootData, env: { ...env, AIWS_UI_AUDIT_DISPOSABLE: "1" } }), rootData);
+      const nested = path.join(workspace, "checkout", "repo");
+      mkdirSync(nested, { recursive: true });
+      assert.equal(assertUiAuditFileFixture({ root: nested, dataDir: path.join(nested, ".data"), env: { ...env, AIWS_UI_AUDIT_DISPOSABLE: "1" } }), path.join(nested, ".data"));
+    } finally { rmSync(workspace, { recursive: true, force: true }); }
+  });
+
+  it("rejects workspace itself, sibling/outside targets, traversal, and missing safety context", () => {
+    const workspace = mkdtempSync(path.join(os.tmpdir(), "ui-audit-workspace-"));
+    try {
+      const root = path.join(workspace, "repo");
+      mkdirSync(root);
+      const marked = { ...env, GITHUB_WORKSPACE: workspace, AIWS_UI_AUDIT_DISPOSABLE: "1" };
+      assert.throws(() => assertUiAuditFileFixture({ root: workspace, dataDir: workspace, env: marked }));
+      assert.throws(() => assertUiAuditFileFixture({ root, dataDir: path.join(workspace, "sibling"), env: marked }));
+      assert.throws(() => assertUiAuditFileFixture({ root, dataDir: path.join(root, "..", "escape"), env: marked }));
+      assert.throws(() => assertUiAuditFileFixture({ root, dataDir: path.join(workspace, "..", "outside"), env: marked }));
+      assert.throws(() => assertUiAuditFileFixture({ root, env: { ...marked, GITHUB_ACTIONS: "false" } }));
+      assert.throws(() => assertUiAuditFileFixture({ root, env: { ...env, GITHUB_WORKSPACE: workspace } }));
+    } finally { rmSync(workspace, { recursive: true, force: true }); }
+  });
+
+  it("rejects symlinked workspace, root, and data targets", () => {
+    const parent = mkdtempSync(path.join(os.tmpdir(), "ui-audit-symlink-"));
+    try {
+      const workspace = path.join(parent, "workspace");
+      mkdirSync(workspace);
+      const root = path.join(workspace, "repo");
+      mkdirSync(root);
+      const outside = path.join(parent, "outside");
+      mkdirSync(outside);
+      symlinkSync(outside, path.join(root, ".data"), "dir");
+      const marked = { ...env, GITHUB_WORKSPACE: workspace, AIWS_UI_AUDIT_DISPOSABLE: "1" };
+      assert.throws(() => assertUiAuditFileFixture({ root, dataDir: path.join(root, ".data"), env: marked }));
+
+      const realRoot = path.join(workspace, "real-root");
+      mkdirSync(realRoot);
+      symlinkSync(realRoot, path.join(workspace, "root-link"), "dir");
+      assert.throws(() => assertUiAuditFileFixture({ root: path.join(workspace, "root-link"), dataDir: path.join(workspace, "root-link", ".data"), env: marked }));
+
+      const workspaceLink = path.join(parent, "workspace-link");
+      symlinkSync(workspace, workspaceLink, "dir");
+      assert.throws(() => assertUiAuditFileFixture({ root, dataDir: path.join(root, ".data"), env: { ...marked, GITHUB_WORKSPACE: workspaceLink } }));
+    } finally { rmSync(parent, { recursive: true, force: true }); }
   });
 });
 
