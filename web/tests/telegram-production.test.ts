@@ -42,7 +42,7 @@ function fetchOf(script: Record<string, unknown | (() => unknown)>) {
 
 vi.mock("@/lib/server/workspaces", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/server/workspaces")>();
-  return { ...actual, resolveMappedTenantWorkspace: async (id: string) => id !== "default" && /^[A-Za-z0-9-]{1,64}$/.test(id) ? id : null };
+  return { ...actual, resolveMappedTenantWorkspace: async (id: string) => id !== "default" && /^[A-Za-z0-9-]{1,64}$/.test(id) ? id : null, resolveMappedTenantIdentity: async (id: string) => id !== "default" && /^[A-Za-z0-9-]{1,64}$/.test(id) ? { workspaceId: id, tenantId: "" } : null };
 });
 
 const WEBHOOK_WS = "ws-telegram-test";
