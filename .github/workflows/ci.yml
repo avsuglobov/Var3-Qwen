@@ -208,6 +208,25 @@ jobs:
             echo "AIWS_TAC_ENV=test"
           } >> "$GITHUB_ENV"
 
+      - name: "e2e:shell — UI-002 keyboard acceptance matrix"
+        working-directory: web
+        env:
+          AIWS_DB_DRIVER: file
+          AIWS_DATA_DIR: ${{ runner.temp }}/ui002-data
+          AIWS_ALLOW_OPEN_MODE: "1"
+          AIWS_MASTER_KEY: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          UI002_ARTIFACT_DIR: artifacts/ui-002
+        run: npm run e2e:shell
+
+      - name: Upload UI-002 screenshots and Playwright traces
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-002-browser-acceptance-${{ github.event.pull_request.head.sha || github.sha }}
+          path: web/artifacts/ui-002/
+          if-no-files-found: warn
+          retention-days: 14
+
       - name: "e2e:security-r4 — код установки, резервные коды 2FA, блокировка входа"
         working-directory: web
         run: npm run e2e:security-r4
