@@ -1,7 +1,9 @@
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "::1"]);
 const ALLOWED_JOB_SUITES = new Map([
   ["tenant-postgres", new Set(["postgres-tenancy"])],
-  ["txcore-cluster", new Set(["txcore-postgres"])]
+  ["txcore-cluster", new Set(["txcore-postgres"])],
+  ["saas-postgres", new Set(["saas-postgres"])],
+  ["http-tenant-acceptance", new Set(["tenant-http"])]
 ]);
 
 export function validateProvisioningTarget(adminDsn, env = process.env) {
