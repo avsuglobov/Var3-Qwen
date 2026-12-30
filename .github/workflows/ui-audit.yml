@@ -6,6 +6,8 @@
 name: UI-аудит
 
 on:
+  push:
+    branches: ["design/DESIGN-FINDING2-WS-PAY-20261229"]
   pull_request:
     branches: [main]
     paths:
@@ -104,11 +106,17 @@ jobs:
 
       - name: Проверка safety-guard фикстуры (PG${{ matrix.postgres }})
         working-directory: web
-        run: node --test e2e/lib/ui-audit-db-safety.test.mjs
+        run: |
+          node --test e2e/lib/ui-audit-db-safety.test.mjs
+          npx vitest run --no-file-parallelism tests/ui-audit-fixture-safety.test.mjs
 
       - name: Создать уникальную БД аудита для этого run/attempt
         working-directory: web
         run: node e2e/lib/ui-audit-db-safety.mjs create
+
+      - name: Проверить ownership marker и изолированную БД до SAFE-UI-FIXTURE
+        working-directory: web
+        run: node e2e/lib/ui-audit-db-safety.mjs verify
 
       - name: Production-сборка (быстрый режим)
         if: env.AUDIT_MODE == 'p1'
