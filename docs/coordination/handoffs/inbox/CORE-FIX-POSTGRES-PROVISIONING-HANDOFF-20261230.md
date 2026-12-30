@@ -56,8 +56,11 @@ Changes:
 - Regression tests: committed; hosted execution pending.
 - Initial CORE hosted workflow: [52658537243](https://github.com/avsuglobov/Var3-Qwen/actions/runs/52658537243) — failed at `npm ci` due unavailable type package; no provisioning tests ran.
 - Follow-up CORE hosted workflow on intermediate head: [52660726421](https://github.com/avsuglobov/Var3-Qwen/actions/runs/52660726421) — queued; superseded by subsequent cross-workflow fixes.
-- Latest exact-head CI push run: [52661119768](https://github.com/avsuglobov/Var3-Qwen/actions/runs/52661119768) — QUEUED for HEAD `3a6e127529acc7c11c2c895699415b4906f82b8f`.
-- Latest exact-head CORE hosted / W-0.1 / W-4 PR runs have not yet been confirmed for HEAD `3a6e127529acc7c11c2c895699415b4906f82b8f`.
+- Latest exact-head CORE hosted PR run: [52661125192](https://github.com/avsuglobov/Var3-Qwen/actions/runs/52661125192) — QUEUED / runner pending.
+- Latest exact-head CI PR run: [52661125229](https://github.com/avsuglobov/Var3-Qwen/actions/runs/52661125229) — QUEUED.
+- Latest exact-head W-0.1 PG16/17 PR run: [52661125301](https://github.com/avsuglobov/Var3-Qwen/actions/runs/52661125301) — QUEUED.
+- Latest exact-head W-4 TC/TX PG16/17 PR run: [52661125179](https://github.com/avsuglobov/Var3-Qwen/actions/runs/52661125179) — QUEUED.
+- Latest exact-head CI push run: [52661119768](https://github.com/avsuglobov/Var3-Qwen/actions/runs/52661119768) — QUEUED (duplicate push event; PR runs are the acceptance evidence).
 - Previous intermediate CI/W-4/W-0.1 runs are diagnostic only and must not be used as evidence for the latest HEAD.
 - No PG16/PG17 PASS is claimed. Must inspect the exact-head CORE job logs and confirm both `Tenant acceptance isolated PostgreSQL 16/17` and `TXCORE cluster-mutating integration PostgreSQL 16/17` actually provision and execute, then verify the required CORE gate success.
 - The previous failure on PR #168 remains applicable to its old head until the repair is integrated; PR #168 was not changed and PR #172 has not been merged.
