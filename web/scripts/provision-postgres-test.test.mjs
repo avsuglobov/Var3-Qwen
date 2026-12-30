@@ -6,6 +6,9 @@ import { assertExpectedPostgresMajor, validateProvisioningTarget } from "./postg
 
 const entrypoint = fileURLToPath(new URL("./provision-postgres-test.mjs", import.meta.url));
 const workflow = readFileSync(new URL("../../.github/workflows/core-hosted-e2e.yml", import.meta.url), "utf8");
+const ciWorkflow = readFileSync(new URL("../../.github/workflows/ci.yml", import.meta.url), "utf8");
+const migrationsWorkflow = readFileSync(new URL("../../.github/workflows/w01-migrations.yml", import.meta.url), "utf8");
+const w4Workflow = readFileSync(new URL("../../.github/workflows/w4-txcore-postgres.yml", import.meta.url), "utf8");
 
 function context(overrides = {}) {
   return {
@@ -72,6 +75,38 @@ test("fails closed for missing or foreign GitHub identity, job, suite, and unsup
     { PG_HARNESS_EXPECTED_PG: "" }
   ]) {
     assert.throws(() => validateProvisioningTarget(dsn, context(patch)));
+  }
+});
+
+
+test("accepts every registered isolated harness job/suite pair with explicit matrix identity", () => {
+  const pairs = [
+    ["tenant-postgres", "postgres-tenancy"],
+    ["txcore-cluster", "txcore-postgres"],
+    ...["postgres-tenancy", "postgres-reliability", "postgres-migrations-concurrency", "postgres-blob-gc",
+      "tac-keys", "saas-schema-bootstrap", "saas-foundation", "tenant-lifecycle",
+      "saas-ai-credit-runtime", "saas-commercial-runtime"].map((suite) => ["postgres-safe-harness", suite]),
+    ...["postgres-tenancy", "postgres-reliability", "postgres-migrations-concurrency", "postgres-blob-gc"].map((suite) => ["migrations", suite]),
+    ...["tenant-lifecycle", "saas-foundation", "saas-ai-credit-runtime", "saas-commercial-runtime", "txcore-postgres"].map((suite) => ["txcore-postgres", suite])
+  ];
+  for (const [job, suite] of pairs) {
+    const env = context({ GITHUB_JOB: job, PG_HARNESS_SUITE: suite });
+    const target = validateProvisioningTarget(
+      "postgresql://postgres:job-local-password@127.0.0.1:5432/postgres",
+      env
+    );
+    assert.equal(target.expectedMajor, 16, `${job}/${suite}`);
+  }
+});
+
+test("every workflow caller supplies an exact per-job password and expected PostgreSQL major", () => {
+  for (const [name, source] of [
+    ["CORE", workflow], ["CI", ciWorkflow], ["W-0.1", migrationsWorkflow], ["W-4", w4Workflow]
+  ]) {
+    assert.match(source, /PG_HARNESS_EXPECTED_PG:/, `${name} must pass expected matrix major`);
+    assert.match(source, /PG_HARNESS_EXPECTED_ADMIN_PASSWORD:/, `${name} must pass expected admin password`);
+    assert.match(source, /POSTGRES_PASSWORD: pg-harness-/,
+      `${name} must use a job-scoped ephemeral service password`);
   }
 });
 
