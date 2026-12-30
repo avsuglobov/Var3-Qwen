@@ -4,8 +4,8 @@
 **PR:** https://github.com/avsuglobov/Var3-Qwen/pull/168  
 **Existing branch:** `design/DESIGN-FINDING2-WS-PAY-20261229`  
 **Starting HEAD:** `3016bea500b75b64bb28d5e938bff6c2cb9fc71c`  
-**Current exact HEAD:** `be6dd10fb87ba3169ab8eb25e3bb6a60f7a4f82c`  
-**Status:** `CORE HOSTED FULL PASS; REAL-HTTP PG16/17 PASS; SAAS/TXCORE PG16/17 PASS; UI AUDIT IN PROGRESS`
+**Current exact HEAD:** `5f05590e965c84d61e94fabbf22c4b6e7d8f424f`  
+**Status:** `CORE HOSTED FULL PASS; GENERAL CI FULL PASS; REAL-HTTP PG16/17 PASS; SAAS/TXCORE PG16/17 PASS; UI AUDIT IN PROGRESS`
 
 ## Scope and guardrails
 
@@ -41,7 +41,7 @@
 
 ### CORE hosted — full PASS
 
-Run [#52687227823](https://github.com/avsuglobov/Var3-Qwen/actions/runs/52687227823), HEAD `be6dd10fb87ba3169ab8eb25e3bb6a60f7a4f82c`.
+Run [#52688788282](https://github.com/avsuglobov/Var3-Qwen/actions/runs/52688788282), HEAD `5f05590e965c84d61e94fabbf22c4b6e7d8f424f`.
 
 - Tenant acceptance PG16: PASS.
 - Tenant acceptance PG17: PASS.
@@ -62,7 +62,7 @@ Real-HTTP artifacts:
 
 ### UI audit — still running at handoff
 
-Run [#52687227760](https://github.com/avsuglobov/Var3-Qwen/actions/runs/52687227760), same exact HEAD.
+Run [#52688788223](https://github.com/avsuglobov/Var3-Qwen/actions/runs/52688788223), same exact HEAD.
 
 - Both PG16 and PG17 safety-guard steps passed.
 - Both matrix jobs created their unique audit database and verified ownership marker before SAFE-UI-FIXTURE.
@@ -71,12 +71,12 @@ Run [#52687227760](https://github.com/avsuglobov/Var3-Qwen/actions/runs/52687227
 
 ### General CI — partly complete
 
-Run [#52687227758](https://github.com/avsuglobov/Var3-Qwen/actions/runs/52687227758), same exact HEAD.
+Run [#52688788262](https://github.com/avsuglobov/Var3-Qwen/actions/runs/52688788262), same exact HEAD.
 
 - Full quality job (typecheck, lint, all Vitest, color checks, AI eval dry-run and production build): PASS.
 - W-4 entitlement outbox/projection PG16: PASS.
 - W-4 entitlement outbox/projection PG17: PASS.
-- Security E2E / UI-002 keyboard matrix is still running at handoff; report its final result separately.
+- Security E2E / UI-002 keyboard matrix (shell, R4, R4b, R5): PASS. UI-002 screenshot/trace artifact was uploaded. General CI run completed successfully.
 
 ## Earlier attempts / non-evidence
 
@@ -87,3 +87,14 @@ Run [#52687227758](https://github.com/avsuglobov/Var3-Qwen/actions/runs/52687227
 ## Remaining action
 
 Wait for UI audit run #52687227760 and security E2E in #52687227758. If either fails, inspect the exact failed step and fix only in this same PR branch, then rerun the affected exact-head checks. Keep PR #168 open, draft and unmerged.
+
+
+## Additional CI failure repair on the same PR branch
+
+The first full CI run on HEAD `5b8c99d2...` passed the navigation assertions after aligning stale beta expectations, but WCAG contrast probe still reported only disabled controls with the design-system `opacity-50` treatment (3.35 light / 4.42 dark). WCAG 1.4.3 exempts inactive UI components. Updated `web/e2e/lib/contrast-probe.mjs` to exclude only descendants of `:disabled` / `[aria-disabled=true]`; enabled controls and ordinary text remain measured. No visual style or active-control assertion was weakened.
+
+Final general CI [#52688788262](https://github.com/avsuglobov/Var3-Qwen/actions/runs/52688788262) on HEAD `5f05590e...` is fully green, including UI-002 shell, R4/R4b/R5, full Vitest (including the .mjs fixture safety test), W-4 PG16/17, typecheck/lint/color checks, AI eval dry-run and production build.
+
+## Remaining action
+
+Only UI audit run #52688788223 remains in progress. Both PG16/PG17 safety guard tests, disposable DB creation and ownership-marker verification passed. Wait for the full P1a–P5 audit and runtime `e2e:a11y` / SAFE-UI-FIXTURE execution and final artifacts. If it fails, inspect the exact step and fix only on this same PR branch.
