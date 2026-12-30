@@ -700,6 +700,10 @@ try {
   let resolveRevokedEventArrived;
   const revokedEventGate = new Promise((resolve) => { releaseRevokedEvent = resolve; });
   const revokedEventArrived = new Promise((resolve) => { resolveRevokedEventArrived = resolve; });
+  let releaseRevokedCrmResponse;
+  let resolveRevokedCrmArrived;
+  const revokedCrmGate = new Promise((resolve) => { releaseRevokedCrmResponse = resolve; });
+  const revokedCrmArrived = new Promise((resolve) => { resolveRevokedCrmArrived = resolve; });
   const verifyReceiverSignature = (secret, rawBody, headers) => {
     const timestamp = String(headers["x-aiws-timestamp"] ?? "");
     const signature = String(headers["x-aiws-signature"] ?? "");
@@ -737,6 +741,22 @@ try {
         await revokedEventGate;
         res.statusCode = 503;
         res.end("retry after mapping revocation");
+        return;
+      }
+      if (pathname === "/crm-revoke/crm.contact.add") {
+        resolveRevokedCrmArrived(true);
+        await revokedCrmGate;
+        res.statusCode = 200;
+        res.setHeader("content-type", "application/json");
+        res.end(JSON.stringify({ result: 5101 }));
+        return;
+      }
+      if (pathname.startsWith("/crm-revoke/")) {
+        const method = pathname.split("/").pop();
+        const result = method === "crm.contact.add" ? 5101 : method === "crm.lead.add" ? 5201 : true;
+        res.statusCode = 200;
+        res.setHeader("content-type", "application/json");
+        res.end(JSON.stringify({ result }));
         return;
       }
       if ((pathname === "/events-a" || pathname === "/export-a") && attempt === 1) {
@@ -916,6 +936,35 @@ try {
     eventRevokeConfig.status === 200 && revokeBooking.status === 200 && revokeArrived === true && revokedEventAttempts === 1 &&
       !receiverAccepted.some((r) => r.path === "/events-revoke"),
     "arrived=" + revokeArrived + ", attempts=" + revokedEventAttempts);
+  await sql("UPDATE saas_tenant_workspaces SET mapping_state='approved', approved_at=now(), approved_by='http-tenant-acceptance' WHERE tenant_id=$1", [tenantA]);
+
+  const disableWebhookA = await json("PUT", "/api/events", {
+    webhooks: { enabled: false, urls: [], secret: "event-secret-a" }
+  }, { cookie: cookieA });
+  const crmRaceConfigA = await json("PUT", "/api/crm/config", {
+    crm: { provider: "bitrix24", triggerMode: "on_lead_or_booking", webhookUrl: receiverUrl("/crm-revoke") }
+  }, { cookie: cookieA });
+  const crmRaceName = `CRM revoke race Tenant A ${suffix}`;
+  const crmRaceBooking = await json("POST", `/api/book/${wsA}`, {
+    date: bookingDate, time: "17:00", name: crmRaceName, contact: "crm-race@example.invalid"
+  });
+  const crmRaceBody = await crmRaceBooking.json().catch(() => ({}));
+  const crmRaceArrived = await Promise.race([
+    revokedCrmArrived,
+    new Promise((resolve) => setTimeout(() => resolve(false), 5000))
+  ]);
+  await sql("UPDATE saas_tenant_workspaces SET mapping_state='pending_review', approved_at=NULL, approved_by=NULL WHERE tenant_id=$1", [tenantA]);
+  releaseRevokedCrmResponse();
+  await new Promise((resolve) => setTimeout(resolve, 350));
+  const crmRaceRequests = receiverRequests.filter((r) => r.path.startsWith("/crm-revoke/"));
+  const leadsAfterCrmRace = await json("GET", "/api/collections/leads", undefined, { cookie: cookieA });
+  const leadsAfterCrmRaceItems = await leadsAfterCrmRace.json().catch(() => []);
+  const crmRaceLead = leadsAfterCrmRaceItems.find((lead) => lead.id === crmRaceBody.leadId);
+  check("CRM lifecycle race revalidates before each provider HTTP write and skips post-revocation metadata",
+    disableWebhookA.status === 200 && crmRaceConfigA.status === 200 && crmRaceBooking.status === 200 &&
+      crmRaceArrived === true && crmRaceRequests.length === 1 &&
+      crmRaceRequests[0].path.endsWith("crm.contact.add") && crmRaceLead && !crmRaceLead.crmSync,
+    "arrived=" + crmRaceArrived + ", calls=" + crmRaceRequests.map((r) => r.path).join(","));
   await sql("UPDATE saas_tenant_workspaces SET mapping_state='approved', approved_at=now(), approved_by='http-tenant-acceptance' WHERE tenant_id=$1", [tenantA]);
 
   /* ------------------------------------------------------------- фаза 4b: session lifecycle */
