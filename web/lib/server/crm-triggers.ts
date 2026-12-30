@@ -113,12 +113,14 @@ export async function syncToCrmForEntity(input: {
       { fetchImpl: input.fetchImpl }
     );
     // externalCrmLeadId/externalCrmUrl — в метаданные лида (приоритет) или диалога.
-    const syncState = { provider: config.provider, externalId: outcome.externalId, externalUrl: outcome.externalUrl ?? null, syncedAt: Date.now(), status: "synced" as const, error: null };
+    // A provider call can outlive a Tenant lifecycle transition; do not persist its result into a revoked Tenant.\n    await assertTenantSideEffectAllowed();\n    const syncState = { provider: config.provider, externalId: outcome.externalId, externalUrl: outcome.externalUrl ?? null, syncedAt: Date.now(), status: "synced" as const, error: null };
     if (resolvedLead) await store.leads.update(resolvedLead.id, { crmSync: syncState });
     if (resolvedConversation) await store.conversations.update(resolvedConversation.id, { crmSync: syncState });
     return { ok: true, outcome };
   } catch (e) {
     const error = e instanceof Error ? e.message.slice(0, 200) : "неизвестная ошибка синхронизации с CRM";
+    // If Tenant mapping was revoked during the provider call, do not write error metadata or emit a new event.
+    try { await assertTenantSideEffectAllowed(); } catch { return { ok: false, error }; }
     const syncState = { provider: config.provider, externalId: existing?.externalId ?? null, externalUrl: existing?.externalUrl ?? null, syncedAt: Date.now(), status: "error" as const, error };
     if (resolvedLead) await store.leads.update(resolvedLead.id, { crmSync: syncState }).catch(() => undefined);
     if (resolvedConversation) await store.conversations.update(resolvedConversation.id, { crmSync: syncState }).catch(() => undefined);
