@@ -39,3 +39,5 @@ The 12 manifest groups lacking one theme are recorded as unpaired coverage notes
 ## GitHub Actions
 
 Run the AI Visual Audit workflow manually with the source UI audit run ID. AI review defaults off. To enable it, configure the OPENAI_API_KEY repository secret and explicitly select ai_review=true. A successful no-AI workflow means inventory/comparison/report generation succeeded, not that the visual review is complete.
+
+CI runs the Python regression suite through the Vitest wrapper in `tests/visual-audit.test.mjs`; the dedicated manual workflow also runs it before downloading artifacts.
