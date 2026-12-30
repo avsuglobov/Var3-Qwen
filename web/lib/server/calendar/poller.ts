@@ -1,6 +1,7 @@
 import { syncAllAccounts } from "@/lib/server/calendar/sync";
 import { readCalendarBlock } from "@/lib/server/secrets";
 import { runTickAcrossWorkspaces } from "@/lib/server/workspaces";
+import { assertTenantSideEffectAllowed } from "@/lib/server/tenant-side-effect-fence";
 
 /**
  * Фоновый планировщик CalDAV-синхронизации (этап 24): тик раз в минуту, внутри тика синк
@@ -31,6 +32,7 @@ async function tickSafe(): Promise<void> {
     const last = globalCal.__aiwsCalendarLast ?? 0;
     if (Date.now() - last < intervalMs) return;
     globalCal.__aiwsCalendarLast = Date.now();
+    await assertTenantSideEffectAllowed();
     await syncAllAccounts();
   } catch (e) {
     const message = e instanceof Error ? e.message : "неизвестная ошибка";
