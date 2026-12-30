@@ -219,3 +219,16 @@ No implementation, merge, migration, fixture, route admission or deployment is a
 - Сначала завершить разрешённые ограниченные CORE P0-TI-00 и DESIGN UI-002 acceptance; не начинать широкие фазы внешней roadmap автоматически.
 - После handoffs координатор сверяет evidence и формирует отдельное предложение владельцу на следующий bounded scope/permissions.
 - Любые code fixes, test/CI changes, DB connection/fixture, migrations, route admission, payments, merge и deployment — только после отдельного явного разрешения владельца.
+
+---
+## Branch-aware next actions — 2026-12-30
+
+Этот блок заменяет прежнюю очередь, привязанную к PR #137 и старым CORE/DESIGN refs. Единственный актуальный список веток и точных SHA — LIVE_BRANCH_REGISTRY.md.
+
+1. **DESIGN / PR #168:** продолжить исправления только в существующей ветке design/DESIGN-FINDING2-WS-PAY-20261229. Текущий exact HEAD 3a5be3849607860af8c29e39262b302dd33a329f: migrations PASS, CORE hosted FAILURE, CI security E2E FAILURE, UI audit/CI были ещё в работе на момент snapshot. Сначала устранить реальные причины failure, затем повторить required checks на новом exact HEAD; проверить UI-002 artifacts и ручную accessibility приёмку.
+2. **CORE / PR #172:** единственная активная ветка core/CORE-FIX-POSTGRES-PROVISIONING-20261230. На exact HEAD d7923f07efae9d34ff782cc299849800274b5af9 все пять проверенных workflow SUCCESS. Не создавать параллельный PR; дальнейшая работа только по новому конкретному заданию.
+3. **PR #167 и #171:** закрыты без merge после переноса изменений в #168 и #172. Их исходные refs отсутствуют в live branch inventory.
+4. **main:** текущий SHA c15ca8b6ab5675f7aba7fd9c8c42bfd10a545c48; не менять и не выполнять merge без отдельного разрешения.
+5. DESIGN branch diverged от main (33 ahead / 33 behind); автоматический merge/rebase main не выполнять.
+
+Статусы workflow привязаны к SHA и run IDs из LIVE_BRANCH_REGISTRY.md; перед действием повторно проверить live GitHub.
