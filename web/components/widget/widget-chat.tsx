@@ -157,10 +157,11 @@ export function WidgetChat({ token }: { token: string }) {
     setSending(true);
     setError(null);
     try {
-      pendingIdempotencyRef.current ??= crypto.randomUUID();
+      const idempotencyKey = pendingIdempotencyRef.current ?? crypto.randomUUID();
+      pendingIdempotencyRef.current = idempotencyKey;
       const res = await fetch(`/api/widget/${encodeURIComponent(token)}/messages`, {
         method: "POST",
-        headers: { "content-type": "application/json", "idempotency-key": pendingIdempotencyRef.current },
+        headers: { "content-type": "application/json", "idempotency-key": idempotencyKey },
         body: JSON.stringify({ sessionId: sessionRef.current, text: text || "(вложение без текста)", ...(files.length > 0 ? { attachments: files } : {}) })
       });
       const body = (await res.json().catch(() => null)) as { messages?: WidgetMessage[]; message?: string } | null;
