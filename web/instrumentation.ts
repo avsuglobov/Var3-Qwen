@@ -65,6 +65,9 @@ export async function register(): Promise<void> {
     // Этап 34: выгрузка лидов наружу по расписанию (intervalHours 0 — только вручную)
     const { startOutboundChecker } = await import("@/lib/server/outbound");
     startOutboundChecker();
+    // Durable PostgreSQL outbox polling recovers pending/expired-lease deliveries after process restart.
+    const { startOutboxWorker } = await import("@/lib/server/outbox");
+    startOutboxWorker();
     const { startWorkflowScheduler } = await import("@/lib/server/workflows/scheduler");
     startWorkflowScheduler();
     const { startBackupTicker } = await import("@/lib/server/backups");
