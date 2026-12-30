@@ -134,11 +134,13 @@ export async function payTokenOf(invoiceId: string): Promise<string | null> {
 export async function invoiceByPayToken(token: string): Promise<Invoice | null> {
   if (!PAY_TOKEN_RE.test(token)) return null;
   const { getServerStore } = await import("@/lib/server/store");
-  const wsId = await publicRouteWorkspace("pay", token);
-  if (!wsId) return null;
+  const identity = await publicRouteTenantIdentity("pay", token);
+  if (!identity) return null;
   const lookup = async (): Promise<Invoice | null> => {
     const invoices = await getServerStore().api.invoices.list();
     return invoices.find((inv) => inv.payToken === token) ?? null;
   };
-  return runWithWorkspace(wsId, lookup);
+  return runWithWorkspace(identity.workspaceId, lookup, {
+    userId: null, role: null, tenantId: identity.tenantId, actorType: "public_route_anonymous"
+  });
 }
