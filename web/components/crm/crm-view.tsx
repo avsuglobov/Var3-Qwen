@@ -33,6 +33,7 @@ import {
   type TableSort
 } from "@/lib/selectors/crm";
 import { applyConnectionStates } from "@/lib/selectors/system";
+import { canReadIntegrationRuns } from "@/lib/selectors/nav-indicators";
 import { cn } from "@/lib/utils";
 
 /**
@@ -55,9 +56,11 @@ export function CrmView() {
   const profileQ = useCompanyProfile();
   const authQ = useAuthStatus();
   const readOnly = authQ.data?.user?.role === "viewer";
+  const canReadRuns = authQ.isSuccess && canReadIntegrationRuns(authQ.data?.user?.role, authQ.data?.mode);
   // R5, пункт 2: бейдж синхронизации в шапке — по честным статусам из журнала прогонов,
   // а не по статическому тумблеру подключения (тот же расчёт, что у карточек «Интеграций»).
-  const runsQ = useIntegrationRuns();
+  // Viewer can read CRM data but the integration journal is explicitly manager/admin-only.
+  const runsQ = useIntegrationRuns({ enabled: canReadRuns });
   const moveStage = useMoveLeadStage();
   const createLead = useCreateLead();
   const removeLead = useDeleteLead();

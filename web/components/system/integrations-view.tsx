@@ -28,6 +28,7 @@ import { INTEGRATION_ANCHORS, INTEGRATION_BLOCKS, INTEGRATIONS_TABS, matchesGrou
 import type { IntegrationRun, IntegrationStatus } from "@/lib/integrations/types";
 import { applyConnectionStates, integrationRunStateText, integrationRunStateTone, integrationStatusText } from "@/lib/selectors/system";
 import { cn } from "@/lib/utils";
+import { canReadIntegrationRuns } from "@/lib/selectors/nav-indicators";
 import { Switch } from "@/components/ui/switch";
 import type { Integration } from "@/lib/schemas";
 
@@ -72,9 +73,10 @@ export function IntegrationsView({ initialTab }: { initialTab?: IntegrationsTab 
   const integrationsQ = useIntegrations();
   const profileQ = useCompanyProfile();
   const save = useSaveCompanyProfile();
-  const runsQ = useIntegrationRuns();
-  const actionM = useIntegrationAction();
   const authQ = useAuthStatus();
+  const canReadRuns = authQ.isSuccess && canReadIntegrationRuns(authQ.data?.user?.role, authQ.data?.mode);
+  const runsQ = useIntegrationRuns({ enabled: canReadRuns });
+  const actionM = useIntegrationAction();
   const [feedback, setFeedback] = useState("");
   const [keysFor, setKeysFor] = useState<Integration | null>(null);
   // UX-правка: вкладки-фильтры витрины (deep-link ?tab= валидируется на странице /integrations).

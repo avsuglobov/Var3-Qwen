@@ -4,7 +4,7 @@ import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { getApi } from "@/lib/api";
 import { qk, useAuthStatus, useIntegrationRuns } from "@/lib/api/hooks";
-import { buildNavIndicators, type NavIndicators } from "@/lib/selectors/nav-indicators";
+import { buildNavIndicators, canReadIntegrationRuns, type NavIndicators } from "@/lib/selectors/nav-indicators";
 import type { UserRole } from "@/lib/constants";
 
 /**
@@ -14,15 +14,16 @@ import type { UserRole } from "@/lib/constants";
  * проекта инвалидируют свои ключи запросов (qk.*) в onSettled, а хук подписан на те же ключи —
  * данные обновляются без отдельной логики.
  *
- * Роль: открытый режим (демо и e2e, user null) считается «admin»; до загрузки /api/auth/status —
- * тоже (счётчики не зависят от роли, состояния каналов на миг могут показаться — валидная цена
- * мгновенного первого рендера).
+ * Роль: открытый режим (демо/e2e, user null) считается «admin». До успешного разрешения
+ * /api/auth/status журнал интеграций не запрашивается; для viewer запрос выключен, поскольку
+ * API намеренно закрывает журнал (403).
  *
  * Слой данных существующий (lib/api + react-query), новых зависимостей нет.
  */
 export function useNavIndicators(): NavIndicators {
   const auth = useAuthStatus();
-  const role: UserRole = auth.data?.user?.role ?? "admin";
+  const role: UserRole = auth.data?.user?.role ?? (auth.data?.mode === "open" ? "admin" : "viewer");
+  const canReadRuns = auth.isSuccess && canReadIntegrationRuns(auth.data?.user?.role, auth.data?.mode);
 
   // Существующие ключи qk.* — мутации проекта уже инвалидируют их в onSettled.
   const chats = useQuery({ queryKey: qk.conversations, queryFn: () => getApi().conversations.list(), refetchInterval: 30_000, refetchOnWindowFocus: true });
@@ -31,7 +32,7 @@ export function useNavIndicators(): NavIndicators {
   const documents = useQuery({ queryKey: qk.documents, queryFn: () => getApi().documents.list(), refetchInterval: 30_000, refetchOnWindowFocus: true });
   const tasks = useQuery({ queryKey: qk.tasks, queryFn: () => getApi().tasks.list(), refetchInterval: 30_000, refetchOnWindowFocus: true });
   const onboarding = useQuery({ queryKey: qk.onboarding, queryFn: () => getApi().onboarding.list(), refetchInterval: 30_000, refetchOnWindowFocus: true });
-  const runs = useIntegrationRuns({ refetchInterval: 30_000, refetchOnWindowFocus: true });
+  const runs = useIntegrationRuns({ enabled: canReadRuns, refetchInterval: 30_000, refetchOnWindowFocus: true });
 
   return useMemo(
     () =>

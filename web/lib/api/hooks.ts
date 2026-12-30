@@ -374,7 +374,7 @@ async function integrationFetch<T>(url: string, init?: RequestInit): Promise<T> 
     R6 (блок A): channels — состояния четырёх каналов сайдбара (ИИ, Telegram, Почта, CRM),
     рассчитанные сервером в getChannelStatuses(). Опциональные параметры наблюдателя — для
     хука useNavIndicators (обновление раз в 30 с и при возврате фокуса на вкладку). */
-export const useIntegrationRuns = (options?: { refetchInterval?: number; refetchOnWindowFocus?: boolean }) =>
+export const useIntegrationRuns = (options?: { refetchInterval?: number; refetchOnWindowFocus?: boolean; enabled?: boolean }) =>
   useQuery({
     queryKey: qk.integrationRuns,
     queryFn: () =>

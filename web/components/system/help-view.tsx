@@ -6,12 +6,13 @@ import { PageHeader } from "@/components/layout/page-header";
 import { OnboardingWizardLauncher } from "@/components/onboarding/onboarding-wizard";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { useIntegrationRuns, useIntegrations } from "@/lib/api/hooks";
+import { useAuthStatus, useIntegrationRuns, useIntegrations } from "@/lib/api/hooks";
 import { requestAiReply } from "@/lib/ai-client";
 import { adapterOf } from "@/lib/integrations/adapters";
 import { HELP_INITIAL, HELP_WHO, integrationRunStateText, integrationRunStateTone } from "@/lib/selectors/system";
 import { SETUP_FEATURES, WIP_FEATURES, type WipItem } from "@/lib/wip";
 import { cn } from "@/lib/utils";
+import { canReadIntegrationRuns } from "@/lib/selectors/nav-indicators";
 
 interface ChatMsg {
   from: "ai" | "human";
@@ -34,6 +35,8 @@ export function HelpView() {
   const [value, setValue] = useState("");
   const [typing, setTyping] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
+  const authQ = useAuthStatus();
+  const canReadIntegrations = authQ.isSuccess && canReadIntegrationRuns(authQ.data?.user?.role, authQ.data?.mode);
 
   // Лента прокручена к последнему сообщению (как chat-scroll прототипа)
   useEffect(() => {
@@ -157,7 +160,7 @@ export function HelpView() {
           </div>
           {/* R5, пункт 2: живое состояние интеграций с адаптерами — тот же честный расчёт
               getIntegrationStatus по журналу прогонов, что и на карточках «Интеграций». */}
-          <IntegrationsLiveStatus />
+          {canReadIntegrations ? <IntegrationsLiveStatus /> : null}
         </CardContent>
       </Card>
     </div>

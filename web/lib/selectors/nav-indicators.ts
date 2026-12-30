@@ -27,6 +27,12 @@ import {
 
 /* ------------------------------------------------------------ типы */
 
+/** Integration run journal is manager/admin-only; open demo mode is the legacy admin context. */
+export function canReadIntegrationRuns(role: UserRole | null | undefined, authMode?: string): boolean {
+  return authMode === "open" || role === "admin" || role === "manager";
+}
+
+
 /** Состояние пилюли канала: ok/error — реальные результаты проверки связи; idle — не проверялась; unknown — данных нет. */
 export type NavStatusState = "ok" | "error" | "idle" | "unknown";
 

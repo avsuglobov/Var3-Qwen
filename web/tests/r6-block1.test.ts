@@ -3,6 +3,7 @@ import {
   CHANNEL_STATUS_KEYS,
   ONBOARDING_STEP_ROUTES,
   buildNavIndicators,
+  canReadIntegrationRuns,
   countDialogsNeedHuman,
   countDialogsNew,
   countDialogsUnanswered,
@@ -339,5 +340,16 @@ describe("R6 блок A: buildNavIndicators (честность отсутств
       telegram: [tgMsg({ id: "m4", responder: "human", status: "Обработано" })]
     });
     expect(built.dialogs.needHuman).toBe(2);
+  });
+});
+
+
+describe("R6: integration run journal role gate", () => {
+  it("allows open demo, admin and manager; denies viewer and unresolved auth", () => {
+    expect(canReadIntegrationRuns(undefined, undefined)).toBe(false);
+    expect(canReadIntegrationRuns("viewer", "users")).toBe(false);
+    expect(canReadIntegrationRuns("manager", "users")).toBe(true);
+    expect(canReadIntegrationRuns("admin", "users")).toBe(true);
+    expect(canReadIntegrationRuns(undefined, "open")).toBe(true);
   });
 });

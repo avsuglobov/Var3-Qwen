@@ -232,7 +232,13 @@ async function newPage(browser, { size = SIZES.d1440, role = "admin", clock = tr
   const ctx = await browser.newContext({ viewport: { width: size[0], height: size[1] }, locale: "ru-RU", timezoneId: "Asia/Tomsk", reducedMotion: "reduce", deviceScaleFactor: 1 });
   const page = await ctx.newPage();
   if (clock) await page.clock.install({ time: FIXED_DATE }); // фиксированные часы (зона — из контекста, Asia/Tomsk)
-  const consoleProblems = [], failed = [];
+  const consoleProblems = [], failed = [], integrationRunsRequests = [];
+  page.on("request", (request) => {
+    if (page._audit?.authBootstrap) return;
+    try {
+      if (new URL(request.url()).pathname === "/api/integrations/runs") integrationRunsRequests.push(request.method());
+    } catch { /* ignore non-URL request targets */ }
+  });
   page.on("console", (m) => {
     if (!["error", "warning"].includes(m.type())) return;
     const message = m.text();
@@ -243,7 +249,7 @@ async function newPage(browser, { size = SIZES.d1440, role = "admin", clock = tr
   });
   page.on("response", (r) => { if (r.status() >= 400) failed.push(r.status() + " " + new URL(r.url()).pathname); });
   page.on("requestfailed", (r) => failed.push("failed " + new URL(r.url()).pathname));
-  page._audit = { consoleProblems, failed, authBootstrap: false };
+  page._audit = { consoleProblems, failed, integrationRunsRequests, authBootstrap: false };
   await page.addInitScript(() => { try { localStorage.removeItem("aiws-theme"); } catch {} });
   if (role !== "admin") await loginAs(page, role);
   return page;

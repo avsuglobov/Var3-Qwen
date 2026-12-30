@@ -609,6 +609,12 @@ async function phaseP4() {
     const page = await newPage(browser, { role });
     await shot(page, { section: "shell", name: "role-sidebar-" + role, env: "A", role, state: "role" });
     await gotoSection(page, "overview");
+    await settle(page);
+    if (role === "viewer") {
+      const integrationRunsRequests = page._audit?.integrationRunsRequests?.length ?? 0;
+      check("viewer shell does not request manager/admin-only integration journal",
+        integrationRunsRequests === 0, String(integrationRunsRequests));
+    }
     await shot(page, { section: "overview", name: "role-overview-" + role, env: "A", role, state: "role" });
     await gotoSection(page, "dialogs");
     await shot(page, { section: "dialogs", name: "role-dialogs-" + role, env: "A", role, state: "role" });
