@@ -117,3 +117,13 @@ External review flags remaining acceptance gaps for workers/schedulers, AI knowl
 1. Coordinator/engineering: classify all 60 non-test unresolved edges first, then remaining 160 test edges; link each to source/callsite and record whether tenant-sensitive, dynamically imported, callback/injected dependency, framework/library or analyzer limitation.
 2. Add adversarial acceptance for worker context switching, AI knowledge isolation, CRM trigger boundaries and outbound event delivery; include public routes and API search where relevant.
 3. Reassess AUDIT-008/009 only after evidence is attached and independently reviewed. Customer-data admission remains NO-GO until explicit owner decision.
+
+
+## Tenant isolation remediation branch — 2026-12-30
+
+- **Work branch:** `core/CORE-TENANT-ISOLATION-REGRESSION-20261230`, created directly from `main` at `b93751331bd12a7b7e32db38946447afdaf5383e`.
+- **GitHub task:** [Issue #174](https://github.com/avsuglobov/Var3-Qwen/issues/174).
+- **Scope:** fix F-01 worker lifecycle fence, F-02 File/SQLite Tenant storage boundary, and F-03 public Widget AI usage attribution. Mandatory real regression tests; also cover public routes, API search, outbound async delivery, CRM/STT and concurrent/restarted workers where supported.
+- **Evidence gate:** deterministic production-code HTTP/PostgreSQL tests; relevant unit/type/lint checks and PG16/PG17 acceptance; report exact commit SHA, CI URLs, results and remaining gaps. Never mock around Tenant authorization.
+- **Guardrails:** only the named branch; no extra branch/PR, force-push, merge, or main changes. AUDIT-008/009 remain OPEN; customer-data admission remains NO-GO pending independent evidence and review.
+- **Status:** Issue #174 published and Copilot pinged; implementation and CI are not yet verified. Branch HEAD was still the base SHA at last check.
