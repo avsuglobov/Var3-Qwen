@@ -8,13 +8,13 @@
 
 The audit independently downloaded and parsed the original AST workflow artifact and both Real-HTTP Tenant acceptance artifacts. The AST artifact identifies exactly 220 unresolved call expressions (60 production, 160 test); all 220 are classified in the machine-readable overlay. The unresolved edges are predominantly analyzer limitations, not 220 missing application calls.
 
-**Confirmed application finding:** scheduler enumeration is not tenant-lifecycle aware. `activeWorkspaceIds()` returns every row from the global `workspaces` registry, and `runTickAcrossWorkspaces()` runs every tick in each Workspace without checking that the owning Tenant is active and its mapping is approved. A suspended, pending-review or unmapped Workspace can therefore continue background sync/delivery work if it has integrations configured. This is a confirmed code-level lifecycle-fence gap; an actual outbound disclosure was not reproduced in this read-only audit.
+**Confirmed application findings:** (1) scheduler enumeration is not tenant-lifecycle aware: `activeWorkspaceIds()` returns every row from the global `workspaces` registry, and `runTickAcrossWorkspaces()` runs every tick without checking active Tenant + approved mapping; (2) public widget AI calls are not persisted to the Tenant provider-usage ledger. The widget establishes Workspace-only context, while `recordAiProviderUsage()` returns `false` when Tenant/user identity is absent and the gateway ignores that boolean. The second finding is a confirmed accounting/attribution behavior; whether it is a billing defect depends on whether public AI usage is required to count against the owning Tenant.
 
 **Confirmed storage limitation:** file and SQLite drivers namespace KV snapshots by `@@ws:<id>`, but their blob store and in-memory search backend are global, not Workspace-scoped. The Tenant control-plane rejects non-PostgreSQL drivers, so this is not confirmed as externally reachable through supported Tenant HTTP routes; nevertheless these drivers must not be treated as Tenant-isolated storage.
 
 No cross-Tenant read/write defect was confirmed in the reviewed PostgreSQL authenticated CRUD/API-key/search paths. That is not a PASS: public token routes, background lifecycle behavior, asynchronous delivery, AI retrieval/usage attribution, CRM/STT concurrency and non-PostgreSQL driver behavior remain incompletely covered.
 
-**Confirmed application defects:** 1 lifecycle-fence gap.  
+**Confirmed application gaps:** 2 (worker lifecycle fence; public AI usage attribution).  
 **Additional confirmed architecture limitation:** 1 non-PostgreSQL storage isolation limitation (guarded/non-supported for durable Tenant authorization).  
 **Overall verdict:** NOT PASS / NOT SUFFICIENT FOR CUSTOMER-DATA ADMISSION. AUDIT-008 and AUDIT-009 remain open.
 
@@ -155,7 +155,7 @@ Consequences:
 - [ai/gateway.ts:276–301](https://github.com/avsuglobov/Var3-Qwen/blob/b93751331bd12a7b7e32db38946447afdaf5383e/web/lib/server/ai/gateway.ts#L276-L301) calls tenant usage persistence; [ai-provider-usage-runtime.ts:73–101](https://github.com/avsuglobov/Var3-Qwen/blob/b93751331bd12a7b7e32db38946447afdaf5383e/web/lib/server/saas/ai-provider-usage-runtime.ts#L73-L101) returns `false` if Tenant ID or user ID is absent.
 - Public widget and inbound channel paths establish Workspace context from a token/path mapping but do not necessarily establish a logged-in Tenant principal. This can leave Tenant usage attribution absent even while Workspace quota/trace files are written.
 
-**Assessment:** legacy knowledge is Workspace-scoped; SaaS knowledge paths fail closed without Tenant identity. No vector/embedding retrieval implementation was identified in the audited TypeScript source; embedding isolation is therefore NOT COVERED / not demonstrated as an active feature. Tenant-level attribution of AI calls originating from public widget/channel ingress is NOT CONFIRMED and needs an explicit product decision and acceptance test. Do not infer safety from workspace-local quotas.
+**Assessment:** legacy knowledge is Workspace-scoped; SaaS knowledge queries bind `tenant_id`, require active source ACLs and approved Workspace mappings, restrict non-admin members to their current Workspace, then read the blob under that Workspace context and verify SHA-256 ([ai/reply.ts:273–343](https://github.com/avsuglobov/Var3-Qwen/blob/b93751331bd12a7b7e32db38946447afdaf5383e/web/lib/server/ai/reply.ts#L273-L343)). SaaS assistant references fail closed without Tenant/user identity. No vector/embedding retrieval implementation was identified in the scanned TypeScript program; embedding isolation is therefore NOT COVERED (an external service outside this program is not assessed). **Confirmed attribution gap:** public widget routes call `runWithWorkspace(workspaceId, …)` without Tenant/user identity ([widget route:33–44](https://github.com/avsuglobov/Var3-Qwen/blob/b93751331bd12a7b7e32db38946447afdaf5383e/web/app/api/widget/%5Btoken%5D/messages/route.ts#L33-L44)); `handleWidgetMessage` calls `aiReply` ([widget.ts:268–278](https://github.com/avsuglobov/Var3-Qwen/blob/b93751331bd12a7b7e32db38946447afdaf5383e/web/lib/server/widget.ts#L268-L278)); gateway calls Tenant usage persistence, but `recordAiProviderUsage` returns false when `tenantId` or `userId` is absent ([ai-provider-usage-runtime.ts:73–76](https://github.com/avsuglobov/Var3-Qwen/blob/b93751331bd12a7b7e32db38946447afdaf5383e/web/lib/server/saas/ai-provider-usage-runtime.ts#L73-L76)) and the gateway does not check the boolean ([gateway.ts:276–301](https://github.com/avsuglobov/Var3-Qwen/blob/b93751331bd12a7b7e32db38946447afdaf5383e/web/lib/server/ai/gateway.ts#L276-L301)). Tenant-level attribution of public AI usage is therefore absent in this path. Do not infer safety from workspace-local quotas.
 
 ### 4.7 Public routes
 
@@ -242,6 +242,14 @@ These results are strong evidence for the covered PostgreSQL request/data paths,
 - **Impact:** suspended/pending/unmapped Workspace integrations may continue polling, syncing, processing AI or exporting data.
 - **Required proof to close:** tests in recommendation 1 with network side-effect assertions.
 
+### F-03 — Public widget AI usage is not attributed to the owning Tenant
+
+- **Status:** CONFIRMED behavior; whether it is a billing defect depends on the product's accounting policy.
+- **Severity:** Medium for usage accounting and Tenant-level quota/credit reconciliation; not a data-read isolation defect.
+- **Evidence:** `web/app/api/widget/[token]/messages/route.ts:33–44` resolves a public token then enters `runWithWorkspace(workspaceId, …)` without Tenant/user identity. `web/lib/server/widget.ts:268–278` calls `aiReply()`. `web/lib/server/ai/gateway.ts:276–301` invokes `recordAiProviderUsage()` but ignores its boolean return. `web/lib/server/saas/ai-provider-usage-runtime.ts:73–76` returns `false` when `workspaceContext().tenantId` or `userId` is absent.
+- **Impact:** public widget AI provider usage is omitted from `saas_ai_provider_usage`; workspace-local `ai-usage/<workspace>.json` and traces still update. Public Telegram/VK webhook contexts are similarly Workspace-only and require their own attribution decision.
+- **Required proof to close:** add an acceptance test that posts a public widget AI message and verifies usage is attributed to the mapped Tenant (using an explicit service principal/system actor if required), and that failure to persist usage is observable rather than silently ignored.
+
 ### F-02 — File/SQLite blob and search primitives are not Workspace-isolated
 
 - **Status:** CONFIRMED implementation limitation; external Tenant exploitability NOT CONFIRMED.
@@ -261,7 +269,7 @@ These results are strong evidence for the covered PostgreSQL request/data paths,
 
 ## 10. Final verdict
 
-**NOT PASS.** The supported PostgreSQL request/CRUD/API-key/search boundaries have strong positive evidence from 72/72 Real-HTTP checks on PG16 and PG17, but the audit found a confirmed worker lifecycle fence gap and a non-PostgreSQL storage isolation limitation. Public token routes, async delivery, AI/embedding behavior and CRM/STT concurrency remain NOT COVERED or NOT CONFIRMED. Customer-data admission must not be declared safe on the basis of these results.
+**NOT PASS.** The supported PostgreSQL request/CRUD/API-key/search boundaries have strong positive evidence from 72/72 Real-HTTP checks on PG16 and PG17, but the audit found a confirmed worker lifecycle fence gap, missing Tenant-level usage attribution for public widget AI calls, and a non-PostgreSQL storage isolation limitation. Public token routes, async delivery, AI/embedding behavior and CRM/STT concurrency remain NOT COVERED or NOT CONFIRMED. Customer-data admission must not be declared safe on the basis of these results.
 
 ## Audit files
 
