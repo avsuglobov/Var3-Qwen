@@ -240,7 +240,7 @@ describe("emitEvent (этап 23)", () => {
       expect(calls[0].body).toBe(calls[1].body);
       expect(calls[0].key).toBe(calls[1].key);
       expect(calls[0].key).toBe(JSON.parse(calls[0].body).eventId);
-      await vi.waitFor(() => expect(readSecrets().events?.webhookLastError?.message).toContain("timed out"));
+      await vi.waitFor(() => expect(readSecrets().events?.webhookLastError?.message).toContain("timeout"));
     } finally {
       timeoutSpy.mockRestore();
     }
