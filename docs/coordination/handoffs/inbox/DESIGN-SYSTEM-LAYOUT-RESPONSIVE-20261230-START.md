@@ -253,3 +253,30 @@ Review of the committed source showed the previous console filter had an over-es
 - UI audit #52775219692 — QUEUED on exact SHA, full PG16/PG17 matrix.
 - The previous exact-head runs on `9ec4...` and `793daf...` are intermediate diagnostics; only #52775219692 is final evidence for the UI changes and audit fixture.
 - Final verdict remains **NOT PASS / PENDING** until both final workflows complete and all PG16/PG17 checkpoints, jobs, screenshots, traces, manifests and artifacts are reviewed.
+
+## 16. Stage 10 — eliminate unauthorized integration-run requests from viewer UI
+
+Commit: `9e8ba8e9371503b1d4cba12a8e2d3e542f023ab2`.
+
+P4 artifact review from run #52771539300 found a remaining **product UI issue**:
+- The API correctly denied viewer access to `GET /api/integrations/runs` (403), but `useNavIndicators` fetched that manager/admin-only journal unconditionally from the shared App Shell. Consequently viewer Overview, dialogs, Settings and Integrations attempts produced repeated 403s even though the user was not authorized to see the integration journal.
+- This is not a security bypass: the API guard correctly denied access. It is an unnecessary client request / role-aware UI defect, not an expected 403 to leave in the UI.
+
+Fix:
+- Added pure `canReadIntegrationRuns` selector: only admin, manager and explicit open/demo mode are eligible.
+- `useNavIndicators` now waits for successful auth status and disables the query for viewer/unresolved auth.
+- CRM, Integrations and Help live-status consumers now use the same role gate; viewer does not mount the Help integration status widget.
+- No API route, permission guard, role matrix or Tenant/Workspace security code was weakened.
+- Audit harness tracks post-bootstrap requests to `/api/integrations/runs`; P4 now asserts that viewer App Shell makes zero such requests.
+- Added unit regression coverage for admin/manager/viewer/open/unresolved role cases.
+
+### Exact-head stage 10 validation
+
+- DESIGN HEAD: `9e8ba8e9371503b1d4cba12a8e2d3e542f023ab2`.
+- Compare: 32 ahead / 0 behind; main remains `b93751331bd12a7b7e32db38946447afdaf5383e`; open PRs: none.
+- CI #52776662471 — QUEUED on exact SHA.
+- UI audit #52776662439 — QUEUED on exact SHA, full PG16/PG17 matrix.
+- CI #52775219559 on `71fc7fe8...` completed SUCCESS; 16 jobs are being inspected in final evidence collection. It predates the viewer query-gate commit.
+- UI audit #52775219692 on `71fc7fe8...` remains IN_PROGRESS and predates the viewer query-gate commit.
+- P4 role screenshot evidence from #52771539300 is diagnostic; final role-access result must be verified by #52776662439.
+
