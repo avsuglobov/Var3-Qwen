@@ -8,7 +8,7 @@ describe("CORE Tenant storage driver boundary", () => {
       assertTenantStorageBoundary(driverName, {
         workspaceId: "ws-tenant-a", userId: null, role: null, tenantId: "tenant-a"
       });
-    }, { userId: null, role: null, tenantId: "tenant-a", actorType: "system_worker" })).toThrow(expect.objectContaining({ code: "unavailable" }));
+    }, { userId: null, role: null, tenantId: "tenant-a", actorType: "system_worker" })).toThrow("Tenant runtime requires PostgreSQL-backed workspace, blob and search isolation");
   });
 
   it("allows PostgreSQL-backed Tenant storage", () => {
