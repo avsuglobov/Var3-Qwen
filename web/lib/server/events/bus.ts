@@ -198,6 +198,7 @@ export async function deliverWebhooks(urls: readonly string[], body: WebhookPayl
     const signature = webhookSignatureHeaders(secret, rawBody);
     const results = await Promise.allSettled(
       urls.map(async (url) => {
+        await assertTenantSideEffectAllowed();
         const res = await doFetch(url, {
           method: "POST",
           headers: { "content-type": "application/json", ...signature },
