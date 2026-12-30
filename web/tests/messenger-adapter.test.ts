@@ -23,7 +23,9 @@ vi.mock("@/lib/server/workspaces", async (importOriginal) => {
     ...actual,
     // Explicit named-workspace fixture for handler tests; production uses the PostgreSQL resolver.
     resolveMappedTenantWorkspace: async (workspaceId: string) =>
-      workspaceId !== "default" && /^[A-Za-z0-9-]{1,64}$/.test(workspaceId) ? workspaceId : null
+      workspaceId !== "default" && /^[A-Za-z0-9-]{1,64}$/.test(workspaceId) ? workspaceId : null,
+    resolveMappedTenantIdentity: async (workspaceId: string) =>
+      workspaceId !== "default" && /^[A-Za-z0-9-]{1,64}$/.test(workspaceId) ? { workspaceId, tenantId: "" } : null
   };
 });
 
