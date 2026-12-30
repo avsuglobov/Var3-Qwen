@@ -120,6 +120,70 @@ describe.skipIf(!enabled)("W-4 Greenfield Tenant lifecycle — live PostgreSQL",
     }
   });
 
+  it("isolates concurrent worker ticks and resumes with clean Tenant context after store restart", async () => {
+    const tenantA = randomUUID();
+    const tenantB = randomUUID();
+    const workspaceA = "ws-worker-concurrent-a-" + randomUUID().replaceAll("-", "").slice(0, 10);
+    const workspaceB = "ws-worker-concurrent-b-" + randomUUID().replaceAll("-", "").slice(0, 10);
+    for (const [tenantId, workspaceId] of [[tenantA, workspaceA], [tenantB, workspaceB]]) {
+      await pool.query("INSERT INTO saas_tenants (id,name,status,lifecycle_state) VALUES ($1,'Concurrent worker fixture','active','active')", [tenantId]);
+      await pool.query("INSERT INTO workspaces (id,name,slug,plan) VALUES ($1,'Concurrent worker fixture',$2,'free')", [workspaceId, workspaceId]);
+      await pool.query("INSERT INTO saas_tenant_workspaces (workspace_id,tenant_id,mapping_state,approved_at,approved_by) VALUES ($1,$2,'approved',now(),'worker-concurrent-fixture')", [workspaceId, tenantId]);
+    }
+    try {
+      const [{ runTickAcrossWorkspaces }, contextModule, storeModule] = await Promise.all([
+        import("@/lib/server/workspaces"),
+        import("@/lib/server/workspaces/context"),
+        import("@/lib/server/store")
+      ]);
+      const seen: Array<{ workspaceId: string; tenantId: string | undefined }> = [];
+      const tick = async () => {
+        const before = contextModule.workspaceContext();
+        if (!before) throw new Error("concurrent worker context missing");
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        const after = contextModule.workspaceContext();
+        if (!after || after.workspaceId !== before.workspaceId || after.tenantId !== before.tenantId) {
+          throw new Error("worker AsyncLocalStorage context crossed between concurrent ticks");
+        }
+        seen.push({ workspaceId: after.workspaceId, tenantId: after.tenantId });
+      };
+      await Promise.all([runTickAcrossWorkspaces(tick), runTickAcrossWorkspaces(tick)]);
+      expect(seen).toHaveLength(4);
+      expect(seen.filter((item) => item.workspaceId === workspaceA && item.tenantId === tenantA)).toHaveLength(2);
+      expect(seen.filter((item) => item.workspaceId === workspaceB && item.tenantId === tenantB)).toHaveLength(2);
+
+      const globalStore = globalThis as unknown as {
+        __aiwsServerStore?: { driver?: { close?: () => Promise<void> } };
+        __aiwsPgDriver?: unknown;
+        __aiwsSearchTimer?: Map<string, NodeJS.Timeout>;
+        __aiwsSearchPending?: Map<string, string>;
+      };
+      await globalStore.__aiwsServerStore?.driver?.close?.();
+      for (const timer of globalStore.__aiwsSearchTimer?.values() ?? []) clearTimeout(timer);
+      delete globalStore.__aiwsServerStore;
+      delete globalStore.__aiwsPgDriver;
+      delete globalStore.__aiwsSearchTimer;
+      delete globalStore.__aiwsSearchPending;
+      const restarted = storeModule.getServerStore();
+      await (restarted.driver as unknown as { whenReady(): Promise<void> }).whenReady();
+      const afterRestart: Array<{ workspaceId: string; tenantId: string | undefined }> = [];
+      await runTickAcrossWorkspaces(async () => {
+        const current = contextModule.workspaceContext();
+        if (!current) throw new Error("restarted worker context missing");
+        afterRestart.push({ workspaceId: current.workspaceId, tenantId: current.tenantId });
+      });
+      expect(afterRestart).toEqual(expect.arrayContaining([
+        { workspaceId: workspaceA, tenantId: tenantA },
+        { workspaceId: workspaceB, tenantId: tenantB }
+      ]));
+      expect(contextModule.workspaceContext()).toBeNull();
+    } finally {
+      await pool.query("DELETE FROM saas_tenant_workspaces WHERE workspace_id IN ($1,$2)", [workspaceA, workspaceB]);
+      await pool.query("DELETE FROM saas_tenants WHERE id IN ($1,$2)", [tenantA, tenantB]);
+      await pool.query("DELETE FROM workspaces WHERE id IN ($1,$2)", [workspaceA, workspaceB]);
+    }
+  });
+
   it("blocks an external side effect immediately after Tenant lifecycle or mapping revocation", async () => {
     const tenantId = randomUUID();
     const workspaceId = "ws-worker-effect-" + randomUUID().replaceAll("-", "").slice(0, 16);
