@@ -2,8 +2,9 @@ import { limit } from "@/lib/rate-limit";
 import { ipOf } from "@/lib/server/auth";
 import { BOOKING_DAYS_AHEAD, bookingDates, executeBooking, freeSlotsForDate } from "@/lib/server/booking";
 import { getServerStore, errorResponse, readJsonBody } from "@/lib/server/store";
-import { resolveMappedTenantWorkspace, workspaceBySlug } from "@/lib/server/workspaces";
+import { resolveMappedTenantIdentity, workspaceBySlug } from "@/lib/server/workspaces";
 import { runWithWorkspace } from "@/lib/server/workspaces/context";
+import { assertTenantSideEffectAllowed } from "@/lib/server/tenant-side-effect-fence";
 
 type Ctx = { params: Promise<{ slug: string }> };
 
@@ -29,14 +30,14 @@ export async function GET(req: Request, ctx: Ctx): Promise<Response> {
   }
   const workspace = await workspaceBySlug(slug);
   if (!workspace || slug === "default") return slugNotFound();
-  const mappedWorkspaceId = await resolveMappedTenantWorkspace(workspace.id);
-  if (!mappedWorkspaceId) return slugNotFound();
+  const identity = await resolveMappedTenantIdentity(workspace.id);
+  if (!identity) return slugNotFound();
   const run = async (): Promise<Response> => {
     const events = await getServerStore().api.calendarEvents.list();
     const dates = bookingDates(new Date(), BOOKING_DAYS_AHEAD).map((date) => ({ date, slots: freeSlotsForDate(date, events) }));
     return Response.json({ workspace: workspace?.name ?? null, days: BOOKING_DAYS_AHEAD, dates }, { headers: { "Cache-Control": "no-store" } });
   };
-  return runWithWorkspace(mappedWorkspaceId, run);
+  return runWithWorkspace(identity.workspaceId, run, { userId: null, role: null, tenantId: identity.tenantId, actorType: "public_route_anonymous" });
 }
 
 export async function POST(req: Request, ctx: Ctx): Promise<Response> {
@@ -52,6 +53,7 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
   const run = async (): Promise<Response> => {
     try {
       const body = (await readJsonBody(req)) as { date?: unknown; time?: unknown; name?: unknown; contact?: unknown };
+      await assertTenantSideEffectAllowed();
       const result = await executeBooking({
         date: typeof body.date === "string" ? body.date : "",
         time: typeof body.time === "string" ? body.time : "",
