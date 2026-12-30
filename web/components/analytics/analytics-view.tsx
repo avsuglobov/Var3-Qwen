@@ -403,7 +403,7 @@ function CsatSection({ stats, isLoading, error, onRetry }: {
               </div>
             </div>
             {stats && stats.groups.length > 0 ? (
-              <div tabIndex={0} role="region" aria-label="Оценки CSAT по сотрудникам: горизонтальная таблица" className="mt-4 min-w-0 overflow-x-auto border-t border-border pt-3">
+              <div tabIndex={0} role="region" aria-label="Оценки CSAT по сотрудникам: горизонтальная таблица" data-testid="analytics-csat-groups-wrap" className="mt-4 min-w-0 overflow-x-auto border-t border-border pt-3">
                 <table className="w-full min-w-[420px] text-left text-sm" data-testid="csat-groups">
                   <thead>
                     <tr className="border-b border-border text-[13px] text-muted-foreground">

@@ -958,6 +958,16 @@ async function main() {
     await page.waitForSelector("[data-testid=totp-secret]");
     const totpSecretText = (await page.locator("[data-testid=totp-secret]").innerText()).trim();
     check("этап 29: setup — otpauth:// URI и base32-секрет видны пользователю", (await page.locator("[data-testid=totp-uri]").innerText()).includes("otpauth://totp/") && /^[A-Z2-7]{32}$/.test(totpSecretText));
+    const totpUriRegion = page.locator("[data-testid=totp-uri]");
+    const totpUriState = await totpUriRegion.evaluate((el) => ({
+      role: el.getAttribute("role"),
+      name: el.getAttribute("aria-label")?.trim() ?? "",
+      tabIndex: el.tabIndex,
+      scrollable: el.scrollWidth > el.clientWidth
+    }));
+    check("этап 29: длинный TOTP URI — именованная область, доступная клавиатурному фокусу",
+      totpUriState.role === "region" && totpUriState.name.length > 0 && totpUriState.tabIndex === 0 && totpUriState.scrollable,
+      JSON.stringify(totpUriState));
     await page.locator("[data-testid=totp-enable-code]").fill(totpCode(totpSecretText));
     await page.locator("[data-testid=totp-enable-submit]").click();
     await page.waitForSelector("[data-testid=totp-enabled-note]", { timeout: 8000 });

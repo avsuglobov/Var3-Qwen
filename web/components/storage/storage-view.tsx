@@ -133,7 +133,7 @@ export function StorageView() {
         <h2 className="section-label mb-2">Источники знаний</h2>
         <Card soft>
           <CardContent>
-            <div className="min-w-0 overflow-x-auto">
+            <div tabIndex={0} role="region" aria-label="Источники знаний: горизонтальная таблица" className="min-w-0 overflow-x-auto">
               <table className="w-full min-w-[620px] text-left text-sm" data-testid="storage-table">
                 <thead>
                   <tr className="border-b border-border text-[13px] text-muted-foreground">

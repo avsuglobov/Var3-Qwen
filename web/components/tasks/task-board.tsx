@@ -48,7 +48,7 @@ export function TaskBoard({
 
   return (
     <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
-      <div className="overflow-x-auto pb-2" data-testid="tasks-board">
+      <div tabIndex={0} role="region" aria-label="Доска задач: горизонтальная прокрутка" className="overflow-x-auto pb-2" data-testid="tasks-board">
         <div className="grid min-w-max grid-flow-col auto-cols-[minmax(240px,1fr)] items-start gap-3.5">
           {PRIORITIES.map((p) => (
             <TaskColumn key={p.id} priority={p.id} label={p.label} tasks={tasks} onToggle={onToggle} readOnly={readOnly} />

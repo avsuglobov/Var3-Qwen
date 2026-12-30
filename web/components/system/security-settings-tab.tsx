@@ -299,7 +299,9 @@ export function SecuritySettingsTab() {
             {secret ? (
               <div className="space-y-2 rounded-sm border border-accent bg-accent-soft p-3" data-testid="totp-setup">
                 <p className="text-[12.5px] font-medium">Добавьте аккаунт в аутентификатор и подтвердите кодом:</p>
-                <code className="block overflow-x-auto rounded-sm bg-card px-2 py-1.5 font-data text-xs" data-testid="totp-uri">{secret.otpauthUrl}</code>
+                <div tabIndex={0} role="region" aria-label="URI для приложения-аутентификатора" className="min-w-0 overflow-x-auto rounded-sm bg-card px-2 py-1.5" data-testid="totp-uri">
+                  <code className="whitespace-nowrap font-data text-xs">{secret.otpauthUrl}</code>
+                </div>
                 <code className="block overflow-x-auto rounded-sm bg-card px-2 py-1.5 font-data text-[12px] tracking-wider" data-testid="totp-secret">{secret.secret}</code>
                 <form
                   className="flex items-end gap-2"

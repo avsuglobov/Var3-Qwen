@@ -64,7 +64,7 @@ export function CrmTable({
           Сортировка: {sortLabel}
         </Button>
       </div>
-      <div className="overflow-x-auto" data-testid="crm-table-wrap">
+      <div tabIndex={0} role="region" aria-label="CRM: таблица лидов, горизонтальная прокрутка" className="min-w-0 overflow-x-auto" data-testid="crm-table-wrap">
         <table className="w-full min-w-max border-collapse text-sm" data-testid="crm-table">
           <thead>
             <tr className="border-b border-border text-left">

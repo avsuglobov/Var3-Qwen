@@ -252,6 +252,11 @@ async function main() {
   } else {
     check("Analytics: область горизонтальной таблицы присутствует", false);
   }
+  if (await page.locator('[data-testid="analytics-csat-groups-wrap"]').count()) {
+    await checkHorizontalRegion('[data-testid="analytics-csat-groups-wrap"]', "Analytics CSAT table");
+  } else {
+    console.log("  SKIP Analytics CSAT table: в фикстуре нет групповых оценок");
+  }
 
   await page.setViewportSize({ width: 1440, height: 900 });
   await go("agents");
@@ -306,6 +311,35 @@ async function main() {
   }));
   check("CRM Kanban: именованный region, доступен фокусу и имеет горизонтальную прокрутку",
     kanbanSemantics.named && kanbanSemantics.focusable && kanbanSemantics.scrollable && kanbanSemantics.viewTargets44, JSON.stringify(kanbanSemantics));
+
+  // Regression: audited horizontal data surfaces must expose named keyboard-focusable regions.
+  const checkHorizontalRegion = async (selector, label) => {
+    const region = page.locator(selector).first();
+    if (!(await region.count())) {
+      check(label + ": область присутствует", false, selector);
+      return;
+    }
+    const state = await region.evaluate((el) => ({
+      role: el.getAttribute("role"),
+      name: el.getAttribute("aria-label")?.trim() ?? "",
+      tabIndex: el.tabIndex,
+      scrollable: el.scrollWidth > el.clientWidth
+    }));
+    check(label + ": именованная область доступна клавиатурному фокусу",
+      state.role === "region" && state.name.length > 0 && state.tabIndex === 0 && state.scrollable,
+      JSON.stringify(state));
+  };
+
+  await page.locator('[data-testid="crm-view-switch"][data-view="table"]').click();
+  await checkHorizontalRegion('[data-testid="crm-table-wrap"]', "CRM table");
+  await go("storage");
+  await checkHorizontalRegion('[data-testid="storage-table"]', "Storage table");
+  await go("supply");
+  await checkHorizontalRegion('[data-testid="supply-requests"]', "Supply requests");
+  await checkHorizontalRegion('[data-testid="supply-offers"]', "Supply offers");
+  await go("tasks");
+  await page.getByRole("button", { name: "Доска", exact: true }).click();
+  await checkHorizontalRegion('[data-testid="tasks-board"]', "Tasks board");
 
   // ---------- message author distinction in the conversation stream
   // Раздел «Диалоги» — десктопный лэйаут: на мобильном 390px тред скрыт за списком

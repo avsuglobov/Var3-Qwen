@@ -51,7 +51,7 @@ export function SupplyView() {
         <h2 className="section-label mb-2">Запросы</h2>
         <Card soft>
           <CardContent>
-            <div className="min-w-0 overflow-x-auto">
+            <div tabIndex={0} role="region" aria-label="Запросы поставщикам: горизонтальная таблица" className="min-w-0 overflow-x-auto">
               <table className="w-full min-w-[520px] text-left text-sm" data-testid="supply-requests">
                 <thead>
                   <tr className="border-b border-border text-[13px] text-muted-foreground">
@@ -90,7 +90,7 @@ export function SupplyView() {
         <h2 className="section-label mb-2">Сводная таблица условий</h2>
         <Card soft>
           <CardContent>
-            <div className="min-w-0 overflow-x-auto">
+            <div tabIndex={0} role="region" aria-label="Сводная таблица условий: горизонтальная таблица" className="min-w-0 overflow-x-auto">
               <table className="w-full min-w-[520px] text-left text-sm" data-testid="supply-offers">
                 <thead>
                   <tr className="border-b border-border text-[13px] text-muted-foreground">
