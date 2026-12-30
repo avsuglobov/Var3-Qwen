@@ -35,7 +35,7 @@ export async function GET(req: Request, ctx: Ctx): Promise<Response> {
   const { token } = await ctx.params;
   const identity = await publicRouteTenantIdentity("widget", token);
   if (!identity) return Response.json({ code: "not_found", message: "Виджет не найден" }, { status: 404 });
-  return runWithWorkspace(identity.workspaceId, () => handleGet(req, token), { userId: null, role: null, tenantId: identity.tenantId, actorType: "public_widget_anonymous" });
+  return runWithWorkspace(identity.workspaceId, () => handleGet(req, token), { userId: null, role: null, tenantId: identity.tenantId, actorType: identity.tenantId ? "public_widget_anonymous" : undefined });
 }
 
 export async function POST(req: Request, ctx: Ctx): Promise<Response> {
