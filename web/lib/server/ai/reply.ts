@@ -32,8 +32,6 @@ export const aiReplyRequestSchema = z
     task: z.enum(["dialogue","writing","crm_analysis","document_processing","crm_enrichment","company_analytics","workflow_automation"]).optional(),
     /** Реплика пользователя; ответ строится по ней и контексту. */
     message: z.string().min(1).max(4000),
-    /** Stable server-derived operation ID for idempotent public AI usage recording. */
-    operationId: z.string().min(1).max(160).optional(),
     /** Изображения (этап 30): data-URL вложений сообщения — передаются vision-модели как части. */
     images: z
       .array(z.string().max(1_500_000).refine((s) => s.startsWith("data:image/"), { message: "Изображение должно быть data-URL с типом image/*" }))
@@ -366,7 +364,7 @@ export function isSaasAssistantReference(assistantId: string): boolean {
 }
 
 export async function aiReply(
-  input: z.infer<typeof aiReplyRequestSchema>,
+  input: z.infer<typeof aiReplyRequestSchema> & { operationId?: string },
   deps: { providerFactory?: (config: AiBlock) => AiProvider; fetchImpl?: typeof fetch } = {}
 ): Promise<AiReplyResult> {
   const operationId = input.operationId ?? randomUUID();
