@@ -98,7 +98,7 @@ beforeEach(async () => {
   await getServerStore().api.data.reset();
   writeCredentials({ version: 1, credentials: {} });
   webhookWorkspaceId = (await createWorkspace("VK webhook fixture")).id;
-  enterWorkspaceContext(webhookWorkspaceId, { userId: "vk-test-owner", role: "admin", tenantId: "00000000-0000-4000-8000-000000000020", tenantRole: "tenant_admin" });
+  enterWorkspaceContext(webhookWorkspaceId, { userId: "vk-test-owner", role: "admin" });
   await runWithWorkspace(webhookWorkspaceId, () => writeCredentials({ version: 1, credentials: {}, vk: VK } as never));
   vi.unstubAllGlobals();
 });
