@@ -4,7 +4,7 @@
 **PR:** https://github.com/avsuglobov/Var3-Qwen/pull/168  
 **Ветка:** `design/DESIGN-FINDING2-WS-PAY-20261229`  
 **Текущий HEAD:** `302e29956eda3408c1b3fdf19ddbbba2cab6f025`  
-**Статус:** `PG16/17 TENANT + TXCORE PASS / QUALITY + REQUIRED GATE PENDING`
+**Статус:** `CORE HOSTED FULL PASS — TENANT/TXCORE PG16/17 + AST + QUALITY + REQUIRED GATE`
 
 ## Диагноз
 
@@ -36,8 +36,8 @@
   - TXCORE cluster-mutating integration PG17: PASS;
   - AST audit: PASS;
   - Real-HTTP job: skipped согласно условию для не-CORE integration branch;
-  - Full quality (typecheck/lint/colors завершились PASS; production build ещё выполняется на момент handoff);
-  - Required CORE gate ожидает завершения full-quality.
+  - Full quality (typecheck/lint/colors/production build): PASS;
+  - Required CORE gate: PASS.
 - Run: https://github.com/avsuglobov/Var3-Qwen/actions/runs/52684357102
 
 ## Ограничения
@@ -46,4 +46,4 @@
 - PR #168 остаётся draft/open/unmerged.
 - Не менялись production/shared/staging базы; все PostgreSQL jobs используют job-local service container и run-owned database.
 - Не выполнялся merge, force-push, deploy или history rewrite.
-- Закрывать задачу полностью только после завершения production build, full-quality job и required gate на exact HEAD.
+- CORE provisioning task completed: production build, full-quality job and required gate all passed on exact HEAD. Отдельный CI run #52684357066 имеет несвязанный failure в tests/wip.test.ts (ожидание [] для beta sections, получено supply/team); он не относится к CORE hosted acceptance и описан в PR body.
