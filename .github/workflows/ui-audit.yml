@@ -260,6 +260,17 @@ jobs:
         working-directory: web
         run: npm run e2e:a11y
 
+      - name: Viewer role, 403 and system browser regressions
+        if: ${{ env.AUDIT_MODE == 'full' && matrix.postgres == 16 }}
+        working-directory: web
+        env:
+          # system.check is an isolated app-level role suite; keep it on its own ephemeral file store.
+          # The PG16/PG17 UI audit phases above remain bound to their respective isolated PostgreSQL DBs.
+          AIWS_DB_DRIVER: file
+          DATABASE_URL: ""
+          NODE_ENV: production
+        run: npm run e2e:system
+
       - name: Удалить эфемерный TAC keyring после a11y e2e
         if: ${{ always() && env.AUDIT_MODE == 'full' }}
         shell: bash
