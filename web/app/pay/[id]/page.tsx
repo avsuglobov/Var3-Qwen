@@ -1,6 +1,6 @@
 import { invoiceByPayToken, PAY_TOKEN_RE, readBillingBlock, formatCard, payPageMethods } from "@/lib/server/billing";
 import { paymentsEnabled } from "@/lib/server/billing/yookassa";
-import { publicRouteWorkspace } from "@/lib/server/workspaces";
+import { publicRouteTenantIdentity } from "@/lib/server/workspaces";
 import { runWithWorkspace } from "@/lib/server/workspaces/context";
 import { APP_NAME } from "@/lib/config";
 import { ClaimButton } from "./claim-button";
@@ -41,18 +41,21 @@ const STATUS: Record<string, { title: string; dot: string; pill: string }> = {
 export default async function PayPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const valid = PAY_TOKEN_RE.test(id);
-  const invoice = valid ? ((await invoiceByPayToken(id)) ?? null) : null;
-  // Реквизиты и подключение ЮKassa — секреты воркспейса счёта (изоляция арендаторов):
-  // читаются в контексте workspace, к которому привязан токен счёта.
-  const wsId = valid ? await publicRouteWorkspace("pay", id) : null;
-  const readWs = async (): Promise<{ digits: string; holder: string; onlineReady: boolean }> => ({
+  const identity = valid ? await publicRouteTenantIdentity("pay", id) : null;
+  // The token mapping is resolved before invoice lookup. Both the invoice and billing
+  // secrets are read only inside the server-resolved Tenant/Workspace context.
+  const readWs = async (): Promise<{ invoice: Awaited<ReturnType<typeof invoiceByPayToken>>; digits: string; holder: string; onlineReady: boolean }> => ({
+    invoice: await invoiceByPayToken(id),
     digits: readBillingBlock()?.cardNumber.replace(/\D/g, "") ?? "",
     holder: readBillingBlock()?.cardHolder ?? "",
     onlineReady: paymentsEnabled()
   });
-  const ws = wsId ? await runWithWorkspace(wsId, readWs) : { digits: "", holder: "", onlineReady: false };
-  const digits = ws.digits;
-  const onlineReady = ws.onlineReady;
+  const scoped = identity
+    ? await runWithWorkspace(identity.workspaceId, readWs, { userId: null, role: null, tenantId: identity.tenantId, actorType: "public_route_anonymous" })
+    : { invoice: null, digits: "", holder: "", onlineReady: false };
+  const invoice = scoped.invoice ?? null;
+  const digits = scoped.digits;
+  const onlineReady = scoped.onlineReady;
   const methods = payPageMethods({ status: invoice?.status ?? "", digits, onlineReady });
 
   return (
