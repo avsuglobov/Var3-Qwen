@@ -7,6 +7,9 @@ import { assertExpectedPostgresMajor, validateProvisioningTarget } from "./postg
 const entrypoint = fileURLToPath(new URL("./provision-postgres-test.mjs", import.meta.url));
 const workflow = readFileSync(new URL("../../.github/workflows/core-hosted-e2e.yml", import.meta.url), "utf8");
 
+function count(text) {
+  return workflow.split(text).length - 1;
+}
 function context(job, suite, major = "16", password = "job-local-password", overrides = {}) {
   return {
     GITHUB_ACTIONS: "true",
@@ -25,15 +28,19 @@ function context(job, suite, major = "16", password = "job-local-password", over
 test("CORE provisioning entrypoint and safety module resolve from the web working directory", () => {
   assert.equal(existsSync(entrypoint), true);
   assert.equal(existsSync(new URL("./postgres-provisioning-safety.mjs", import.meta.url)), true);
-  assert.equal((workflow.match(/run: node scripts\\/provision-postgres-test\\.mjs/g) ?? []).length, 2);
-  assert.equal((workflow.match(/run: npm run test:postgres-provisioning/g) ?? []).length, 2);
-  assert.equal((workflow.match(/working-directory: web/g) ?? []).length >= 4, true);
+  assert.equal(count("run: node scripts/provision-postgres-test.mjs"), 2);
+  assert.equal(count("run: npm run test:postgres-provisioning"), 2);
+  assert.ok(count("working-directory: web") >= 4);
 });
 
 test("Tenant and TXCORE jobs supply job-scoped PostgreSQL credentials and matrix major", () => {
-  assert.equal((workflow.match(/PG_HARNESS_EXPECTED_PG: \\$\\{\\{ matrix\\.pg \\}\\}/g) ?? []).length, 2);
-  assert.equal((workflow.match(/PG_HARNESS_EXPECTED_ADMIN_PASSWORD: pg-harness-\\$\\{\\{ github\\.run_id \\}\\}-\\$\\{\\{ github\\.run_attempt \\}\\}-pg\\$\\{\\{ matrix\\.pg \\}\\}/g) ?? []).length, 2);
-  assert.equal((workflow.match(/POSTGRES_PASSWORD: pg-harness-\\$\\{\\{ github\\.run_id \\}\\}-\\$\\{\\{ github\\.run_attempt \\}\\}-pg\\$\\{\\{ matrix\\.pg \\}\\}/g) ?? []).length, 2);
+  const matrix = "$" + "{{ matrix.pg }}";
+  const runId = "$" + "{{ github.run_id }}";
+  const attempt = "$" + "{{ github.run_attempt }}";
+  const scopedPassword = "pg-harness-" + runId + "-" + attempt + "-pg" + matrix;
+  assert.equal(count("PG_HARNESS_EXPECTED_PG: " + matrix), 2);
+  assert.equal(count("PG_HARNESS_EXPECTED_ADMIN_PASSWORD: " + scopedPassword), 2);
+  assert.equal(count("POSTGRES_PASSWORD: " + scopedPassword), 2);
 });
 
 test("accepts only the two approved job/suite pairs on authenticated loopback PG16/PG17", () => {
@@ -83,8 +90,8 @@ test("rejects unsupported PostgreSQL server majors and matrix mismatches", () =>
 
 test("Tenant provisioning is compatible with this branch's single-pool migration driver", () => {
   const source = readFileSync(entrypoint, "utf8");
-  assert.match(source, /CREATE DATABASE .* OWNER .*runtimeRole/);
-  assert.match(source, /values\\.TEST_DATABASE_URL = runtimeUrl/);
-  assert.match(source, /values\\.DATABASE_URL = runtimeUrl/);
-  assert.doesNotMatch(source, /AIWS_PG_MIGRATION_URL/);
+  assert.ok(source.includes('"CREATE DATABASE " + quoteIdent(database) + " OWNER " + quoteIdent(runtimeRole)'));
+  assert.ok(source.includes("values.TEST_DATABASE_URL = runtimeUrl"));
+  assert.ok(source.includes("values.DATABASE_URL = runtimeUrl"));
+  assert.equal(source.includes("AIWS_PG_MIGRATION_URL"), false);
 });
