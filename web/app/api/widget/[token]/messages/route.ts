@@ -19,6 +19,7 @@ import {
   widgetMessagesOf
 } from "@/lib/server/widget";
 import { ratingStateForConversation } from "@/lib/server/csat";
+import { assertTenantSideEffectAllowed } from "@/lib/server/tenant-side-effect-fence";
 
 type Ctx = { params: Promise<{ token: string }> };
 
@@ -95,6 +96,7 @@ async function handlePost(req: Request, token: string): Promise<Response> {
     // MIME, лимиты и извлечение текста; нарушение — честная validation-ошибка.
     const attachments = parseWidgetAttachments(body.attachments);
     const operationId = `widget:${createHash("sha256").update([token, sessionId, requestKey, text].join("|")).digest("hex")}`;
+    await assertTenantSideEffectAllowed();
     const result = await handleWidgetMessage({ token, sessionId, text, operationId, visitorName, attachments });
     const conversation = await getServerStore().api.conversations.get(result.conversationId);
     return Response.json({
