@@ -387,10 +387,10 @@ async function main() {
   // ---------- mobile burger routes activate only the «Меню» tab
   await go("integrations");
   await page.locator('[data-testid="tabbar-menu"]').click();
-  const drawerNavItem = page.locator('[data-testid="nav-item"]').first();
+  const drawerNavItem = page.locator('[role="dialog"] nav [data-testid="nav-item"]').first();
   await drawerNavItem.waitFor({ state: "visible" });
   const drawerTouchState = await page.evaluate(() => {
-    const navItem = document.querySelector('[data-testid="nav-item"]');
+    const navItem = document.querySelector('[role="dialog"] nav [data-testid="nav-item"]');
     const company = document.querySelector('[data-testid="nav-workspaces"] .text-xs');
     return {
       navHeight: navItem?.getBoundingClientRect().height ?? 0,
