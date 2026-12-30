@@ -92,3 +92,11 @@ The PG16 and PG17 archives were downloaded from run #1246 and extracted locally.
 ### Current status
 
 **IMPLEMENTED / READY FOR CI VERIFICATION; AI REVIEW PENDING; HUMAN VERIFICATION NOT RUN.** The pipeline deliberately cannot claim a complete visual audit without full-resolution vision results for all 396 PG/image instances (byte-identical images may reuse a validated response with explicit ledger status) and human verification of Critical/Major or low-confidence findings.
+
+
+### Exact-head workflow refresh
+
+The branch's latest commit is confirmed as `07bf766e7daddb0ab946ef1dc07289c2f63e1640` (22 ahead / 0 behind main). Exact-head workflows have now been observed:
+- CI run [#52761546540](https://github.com/avsuglobov/Var3-Qwen/actions/runs/52761546540): **QUEUED**.
+- AI Visual Audit push/unit run [#52761546634](https://github.com/avsuglobov/Var3-Qwen/actions/runs/52761546634): Python regression job **QUEUED**; the artifact-review job is **SKIPPED** as expected for a push event (manual workflow_dispatch is the artifact-processing entry point).
+Earlier queued runs #52761350046/#52761350083 correspond to the preceding implementation SHA and are superseded for exact-head verification. No workflow result is marked PASS yet.
