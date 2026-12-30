@@ -383,3 +383,17 @@ Source: [DESIGN-PR137-CI-ORCHESTRATION-REMEDIATION-PLAN-20261227.md](handoffs/in
 - main HEAD c15ca8b6ab5675f7aba7fd9c8c42bfd10a545c48.
 
 Эти результаты не отменяют независимые SaaS readiness gates, AUDIT-008/009, customer-data NO-GO, manual acceptance или owner approvals. Не переносить PASS между ветками и SHA.
+
+---
+
+## Coordinator refresh — 2026-12-30 after PR #168 merge
+
+Проверено через GitHub API непосредственно перед этим обновлением.
+
+- `main@b93751331bd12a7b7e32db38946447afdaf5383e`; PR #168 CLOSED / MERGED в этот merge commit.
+- PR #172 CLOSED / MERGED в `2b4f353168c288c4a045cbc4c2119d3a9000ec23`.
+- PR #167 и #171 CLOSED / NOT MERGED; их изменения консолидированы в #168 и #172. Не использовать как активные targets.
+- Branch search не находит refs `design/DESIGN-FINDING2-WS-PAY-20261229` и `core/CORE-FIX-POSTGRES-PROVISIONING-20261230`: считать merged task branches удалёнными/отсутствующими; не пересоздавать.
+- Exact pre-merge DESIGN HEAD `6c6fe083...`: CI #52693437338 SUCCESS (16/16 jobs, включая PG16/PG17 suites); UI audit #52693437386 SUCCESS на PG16/PG17. В отчётах UI audit остаются accessibility follow-up findings: PG16 31 critical / 16 important snapshots; PG17 31 critical / 15 important snapshots.
+- На merge commit `b937513...` post-merge CI #52697274406 и CORE hosted #52697274530 были IN_PROGRESS при проверке. PASS не заявлять до завершения.
+- `Coordination` остаётся доступной веткой; этот refresh касается только координационной документации. Перед новой реализацией обязателен fresh preflight live refs/SHAs/PR/CI. Новая ветка или PR этим обновлением не разрешены.
