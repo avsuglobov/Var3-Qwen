@@ -73,3 +73,41 @@
 - Local tests/build/browser: **NOT RUN** (no local checkout; no local Playwright/DB runner).
 - GitHub CI/audit launch: existing exact-head CI evidence above; new SHA runs pending implementation.
 - Owner acceptance / manual screen-reader-device review: **NOT RUN**.
+
+## 7. Реализация — промежуточный stage log (2026-12-30)
+
+### Stage 1 — App Shell / mobile navigation
+
+Commit: `b4864947bd8ab614d868ab29539839158cddd489`
+
+Изменены:
+- `web/components/layout/sidebar-bottom.tsx` — sidebar сохраняет статическую identity, дублирующий ProfileMenu удалён;
+- `web/components/layout/topbar.tsx` — единый профильный trigger остаётся в правом верхнем углу; на viewport <480px длинный search trigger заменён компактной кнопкой;
+- `web/components/layout/command-palette.tsx` — палитра размещается в верхней трети, по центру, ширина на мобильном почти во весь viewport;
+- `web/components/layout/mobile-tabbar.tsx` + `web/lib/mobile-tabbar.ts` — «Меню» получает active state на всех остальных маршрутах;
+- `web/e2e/shell.check.mjs`, `web/e2e/a11y.check.mjs`, `web/scripts/audit-phases.mjs` — selectors и browser regressions обновлены для topbar profile anchor, mobile search/focus и burger routes;
+- `web/tests/mobile-tabbar.test.ts` — 14 route-prefix cases.
+
+### Stage 2 — SectionTabs / UI audit launch
+
+Commit: `c0248674a84d8d4c910604b871b70f9b40db394f`
+
+Изменены:
+- `web/components/layout/section-tabs.tsx` + `web/lib/section-tabs.ts` — no-wrap, собственная горизонтальная область, active tab auto-visible без прокрутки документа;
+- `web/tests/section-tabs.test.ts` — 3 unit cases для границ прокрутки;
+- `web/e2e/a11y.check.mjs` — browser check для deep-link CRM Docs tab на мобильном;
+- `.github/workflows/ui-audit.yml` — существующая DESIGN-ветка добавлена в push trigger, полный mode остаётся default; workflow gates не ослаблялись.
+
+### Exact-head GitHub Actions
+
+- CI run [#52768776739](https://github.com/avsuglobov/Var3-Qwen/actions/runs/52768776739), SHA `c0248674...`: IN_PROGRESS на момент этой записи; 16 jobs. Завершившиеся jobs: TXCORE PG16, W-4 PG16/PG17, tac-keys, SaaS AI credit runtime, postgres-tenancy, saas-foundation, blob-GC, reliability, tenant-lifecycle, schema-bootstrap — SUCCESS. Остальные jobs ещё выполняются.
+- Full UI audit [#52768776738](https://github.com/avsuglobov/Var3-Qwen/actions/runs/52768776738), SHA `c0248674...`: IN_PROGRESS; matrix PG16/PG17, оба jobs стартовали в full mode.
+- Ручной `workflow_dispatch` action отсутствует в доступном GitHub integration; full audit запущен через разрешённый push trigger без изменения тестовых gates.
+- Локальные unit/browser/build проверки не запускались: нет локального checkout и Playwright/PostgreSQL runtime. Результаты CI ожидаются; не переносить старые PASS на новый SHA.
+
+### Инварианты после stage 2
+
+- main остаётся `b93751331bd12a7b7e32db38946447afdaf5383e`; кодовые изменения только в DESIGN branch.
+- Compare DESIGN HEAD → main: 24 ahead / 0 behind.
+- Open PRs: none; Issue #175 остаётся OPEN.
+- Цветовые палитры, brand colors, Light/Dark theme-token values, API/routes/auth/security/backend/DB не изменялись.
