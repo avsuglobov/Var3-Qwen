@@ -19,7 +19,7 @@ function sourceOf(file: string): string {
 const boundaryCalls = new Set([
   "guardPlatformOperatorApi", "guardStrictPlatformOperatorApi", "guardSystemApi", "guardTenantApi", "guardApi",
   "guardSessionApi", "withV1", "withTenantWorkspace", "publicRouteWorkspace", "resolveMappedTenantWorkspace",
-  "resolveRuntimeTenantRequestContext", "listRuntimeTenantWorkspaces"
+  "resolveRuntimeTenantRequestContext", "listRuntimeTenantWorkspaces", "publicRouteTenantIdentity", "resolveMappedTenantIdentity"
 ]);
 
 function exportedHttpHandlers(file: string, source: string): Array<{ method: string; node: ts.Node }> {
@@ -145,7 +145,7 @@ describe("W-3.1 API route guard inventory", () => {
     }
   });
 
-  it("requires both public booking methods to resolve an approved Tenant mapping", () => {
+  it("requires both public booking methods to resolve an approved Tenant identity", () => {
     const source = sourceOf(path.join(apiRoot, "book/[slug]/route.ts"));
     expect(source.match(/resolveMappedTenantWorkspace\(workspace\.id\)/g)).toHaveLength(2);
     expect(source).toContain('if (!workspace || slug === "default") return slugNotFound();');
