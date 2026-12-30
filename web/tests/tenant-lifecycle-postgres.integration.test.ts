@@ -297,9 +297,10 @@ describe.skipIf(!enabled)("W-4 Greenfield Tenant lifecycle — live PostgreSQL",
         userId: null, role: null, actorType: "public_widget_anonymous"
       })).rejects.toThrow("missing its server-resolved Tenant identity");
     } finally {
-      await pool.query("DELETE FROM saas_ai_provider_usage WHERE tenant_id=$1", [tenantId]);
+      // Usage rows are append-only by design. Retain the disposable Tenant row as
+      // their FK parent, but revoke its mapping and suspend it before removing Workspace.
+      await pool.query("UPDATE saas_tenants SET status='suspended' WHERE id=$1", [tenantId]);
       await pool.query("DELETE FROM saas_tenant_workspaces WHERE workspace_id=$1", [workspaceId]);
-      await pool.query("DELETE FROM saas_tenants WHERE id=$1", [tenantId]);
       await pool.query("DELETE FROM workspaces WHERE id=$1", [workspaceId]);
     }
   });
