@@ -36,7 +36,7 @@ jobs:
         image: "postgres:${{ matrix.pg }}-alpine"
         env:
           POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
+          POSTGRES_PASSWORD: pg-harness-${{ github.run_id }}-${{ github.run_attempt }}-pg${{ matrix.pg }}-${{ matrix.suite.id }}
           POSTGRES_DB: postgres
         ports:
           - 5432:5432
@@ -47,8 +47,10 @@ jobs:
           --health-retries 20
 
     env:
-      PG_HARNESS_ADMIN_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
+      PG_HARNESS_ADMIN_URL: postgresql://postgres:pg-harness-${{ github.run_id }}-${{ github.run_attempt }}-pg${{ matrix.pg }}-${{ matrix.suite.id }}@127.0.0.1:5432/postgres
       PG_HARNESS_SUITE: ${{ matrix.suite.id }}
+      PG_HARNESS_EXPECTED_PG: ${{ matrix.pg }}
+      PG_HARNESS_EXPECTED_ADMIN_PASSWORD: pg-harness-${{ github.run_id }}-${{ github.run_attempt }}-pg${{ matrix.pg }}-${{ matrix.suite.id }}
       AIWS_PG_LIVE_REQUIRED: "1"
       AIWS_DATA_DIR: /tmp/aiws-w01
       NEXT_TELEMETRY_DISABLED: "1"

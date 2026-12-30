@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { appendFileSync } from "node:fs";
 import { Client } from "pg";
+import { assertExpectedPostgresMajor, validateProvisioningTarget } from "./postgres-provisioning-safety.mjs";
 
 const adminDsn = process.env.PG_HARNESS_ADMIN_URL;
 const suite = process.env.PG_HARNESS_SUITE;
@@ -27,14 +28,9 @@ function envLine(name, value) {
 if (!adminDsn || !suite || !runId || !attempt || !output) {
   throw new Error("PostgreSQL harness provisioning requires GitHub Actions identity and PG_HARNESS_ADMIN_URL");
 }
-const adminUrl = new URL(adminDsn);
-if (
-  !["127.0.0.1", "localhost", "::1"].includes(adminUrl.hostname) ||
-  adminUrl.port !== "5432" ||
-  adminUrl.username !== "postgres" ||
-  adminUrl.pathname !== "/postgres"
-) {
-  throw new Error("Refusing to provision outside the job-local PostgreSQL service");
+const { adminUrl, expectedMajor } = validateProvisioningTarget(adminDsn);
+for (const secret of [adminUrl.password, adminDsn]) {
+  if (secret) process.stdout.write("::add-mask::" + secret + "\n");
 }
 
 const nonce = randomBytes(32).toString("hex");
@@ -49,6 +45,8 @@ const admin = new Client({ connectionString: adminDsn });
 
 await admin.connect();
 try {
+  const version = await admin.query("SHOW server_version_num");
+  const actualMajor = assertExpectedPostgresMajor(version.rows[0]?.server_version_num, expectedMajor);
   const identity = await admin.query(
     "SELECT current_user, current_database(), pg_is_in_recovery() AS in_recovery, " +
     "r.rolsuper, (SELECT system_identifier::text FROM pg_control_system()) AS system_identifier " +
@@ -104,6 +102,17 @@ try {
       await target.query("GRANT USAGE ON SCHEMA aiws_test_harness TO " + quoteIdent(runtimeRole) + ", " + quoteIdent(migratorRole));
       await target.query("GRANT SELECT ON aiws_test_harness.ownership TO " + quoteIdent(runtimeRole) + ", " + quoteIdent(migratorRole));
     }
+    const initialized = await target.query(
+      "SELECT current_database() AS database_name, " +
+      "to_regclass('aiws_test_harness.ownership')::text AS ownership_table, " +
+      "count(*)::int AS ownership_rows " +
+      "FROM aiws_test_harness.ownership"
+    );
+    if (initialized.rows[0]?.database_name !== database ||
+        initialized.rows[0]?.ownership_table !== "aiws_test_harness.ownership" ||
+        initialized.rows[0]?.ownership_rows !== 1) {
+      throw new Error("Provisioned PostgreSQL ownership schema did not initialize exactly once");
+    }
   } finally {
     await target.end();
   }
@@ -115,6 +124,7 @@ try {
     PG_HARNESS_RUN_ATTEMPT: attempt,
     PG_HARNESS_NONCE: nonce,
     PG_HARNESS_CLUSTER_ID: row.system_identifier,
+    PG_HARNESS_EXPECTED_PG: String(actualMajor),
     PG_HARNESS_CLUSTER_ADMIN: clusterAdmin ? "1" : "0"
   };
   if (clusterAdmin) {
@@ -132,7 +142,7 @@ try {
     values.AIWS_PG_SAFE_HARNESS_REQUIRED = "1";
   }
   appendFileSync(output, Object.entries(values).map(([key, value]) => envLine(key, value)).join(""), { mode: 0o600 });
-  process.stdout.write("Provisioned isolated PostgreSQL database for suite " + suite + "; credentials were written to the job environment.\n");
+  process.stdout.write("Provisioned isolated PostgreSQL " + actualMajor + " database for suite " + suite + "; credentials were written to the job environment.\n");
 } finally {
   await admin.end();
 }
