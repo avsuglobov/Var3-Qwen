@@ -236,6 +236,30 @@ jobs:
       - name: Provision isolated SaaS acceptance database
         working-directory: web
         run: node scripts/provision-postgres-test.mjs
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install PostgreSQL migration driver
+        run: python -m pip install "psycopg[binary]>=3.2,<4"
+      - name: Apply W4-003 only to the run-owned SaaS acceptance database
+        run: |
+          python - <<'PY'
+          import os
+          import psycopg
+          from pathlib import Path
+          from urllib.parse import urlparse
+
+          dsn = os.environ["TXCORE_TEST_ADMIN_URL"]
+          parsed = urlparse(dsn)
+          database = parsed.path.lstrip("/")
+          if parsed.hostname not in ("127.0.0.1", "localhost") or parsed.port != 5432 or parsed.username != "postgres" or not database.startswith("aiws_t_"):
+              raise SystemExit("refusing W4-003 outside the job-owned disposable SaaS database")
+          with psycopg.connect(dsn) as conn:
+              identity = conn.execute("SELECT current_database(), current_user").fetchone()
+              if identity != (database, "postgres"):
+                  raise SystemExit("SaaS acceptance database identity mismatch")
+              conn.execute(Path("infra/saas/w4/W4-003-ai-reservation-period-identity.sql").read_text())
+          PY
       - name: Run SaaS PostgreSQL acceptance suites (no file parallelism)
         working-directory: web
         run: |
