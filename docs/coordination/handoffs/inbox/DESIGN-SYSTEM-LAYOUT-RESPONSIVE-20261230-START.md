@@ -193,3 +193,27 @@ Commit: `f0d6e628d778c44330a640c75d75c8b71f5ddff9`.
 
 Финальный DESIGN SHA на данный момент: `f0d6e628d778c44330a640c75d75c8b71f5ddff9`. Финальный verdict остаётся **NOT PASS / PENDING** до завершения всех новых jobs и анализа full UI audit artifacts.
 
+
+## 13. Stage 7 — mobile touch targets / metadata typography
+
+Commit: `793daf728f46403a5428030f07fa905b03c794b2`.
+
+Изменения:
+- `Button`: default/sm/icon controls now have 44px minimum height (and width for icon buttons) below 640px; desktop sizes remain unchanged.
+- `DropdownMenuItem` / `DropdownMenuRadioItem`: 44px mobile rows, compact desktop rows retained.
+- `SidebarNav` primary and nested items: 44px mobile targets, existing 34/28px desktop density retained.
+- `ProfileMenu` topbar trigger: 44×44 mobile target; dropdown rows inherit 44px.
+- `WorkspaceSwitcher`: «Компания» and compatibility metadata raised from 11/10px to 12px; loading and lifecycle status rows use mobile min-height.
+- `globals.css`: skip-link target 44px; mobile inputs/selects/comboboxes and checkbox/radio labels use existing `--control-touch-target` token; no token value changed.
+- `a11y.check.mjs`: browser assertions for skip link, task create/input/select, drawer nav, Workspace metadata, profile menu, section tabs, secure checkbox labels and mail text input at 390px.
+
+The 44px requirement is scoped to touch-sized viewports; desktop density and all palette/brand/theme-token values are preserved.
+
+### Exact-head reruns after stage 7
+
+- DESIGN HEAD: `793daf728f46403a5428030f07fa905b03c794b2`.
+- Compare: 29 ahead / 0 behind; main remains `b93751331bd12a7b7e32db38946447afdaf5383e`; open PRs: none.
+- UI audit #52774327788 — QUEUED on exact SHA `793daf...`.
+- CI #52774327923 — QUEUED on exact SHA `793daf...`.
+- Previous UI audit runs #52771539300 (`8ca44a...`) and #52772034300 (`f0d6...`) are still running; final exact-SHA result must come from #52774327788.
+- Previous CI run #52772034005 (`f0d6...`) is still running; final exact-SHA result must come from #52774327923.
