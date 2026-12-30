@@ -17,6 +17,7 @@ function context(overrides = {}) {
     GITHUB_ENV: "/tmp/github-env",
     PG_HARNESS_SUITE: "postgres-tenancy",
     PG_HARNESS_EXPECTED_PG: "16",
+    PG_HARNESS_EXPECTED_ADMIN_PASSWORD: "job-local-password",
     ...overrides
   };
 }
