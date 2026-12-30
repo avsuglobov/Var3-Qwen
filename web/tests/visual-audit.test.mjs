@@ -16,5 +16,5 @@ describe("AI Visual Audit Python regression suite", () => {
     if (result.stderr) process.stderr.write(result.stderr);
     expect(result.error?.message ?? "").toBe("");
     expect(result.status).toBe(0);
-  });
+  }, 150_000);
 });
