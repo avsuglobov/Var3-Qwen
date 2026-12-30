@@ -957,6 +957,7 @@ try {
   releaseRevokedCrmResponse();
   await new Promise((resolve) => setTimeout(resolve, 350));
   const crmRaceRequests = receiverRequests.filter((r) => r.path.startsWith("/crm-revoke/"));
+  await sql("UPDATE saas_tenant_workspaces SET mapping_state='approved', approved_at=now(), approved_by='http-tenant-acceptance' WHERE tenant_id=$1", [tenantA]);
   const leadsAfterCrmRace = await json("GET", "/api/collections/leads", undefined, { cookie: cookieA });
   const leadsAfterCrmRaceItems = await leadsAfterCrmRace.json().catch(() => []);
   const crmRaceLead = leadsAfterCrmRaceItems.find((lead) => lead.id === crmRaceBody.leadId);
@@ -965,7 +966,6 @@ try {
       crmRaceArrived === true && crmRaceRequests.length === 1 &&
       crmRaceRequests[0].path.endsWith("crm.contact.add") && crmRaceLead && !crmRaceLead.crmSync,
     "arrived=" + crmRaceArrived + ", calls=" + crmRaceRequests.map((r) => r.path).join(","));
-  await sql("UPDATE saas_tenant_workspaces SET mapping_state='approved', approved_at=now(), approved_by='http-tenant-acceptance' WHERE tenant_id=$1", [tenantA]);
 
   /* ------------------------------------------------------------- фаза 4b: session lifecycle */
 
