@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { WidgetChat } from "@/components/widget/widget-chat";
 import { readWidgetBlock } from "@/lib/server/secrets";
-import { publicRouteWorkspace } from "@/lib/server/workspaces";
+import { publicRouteTenantIdentity } from "@/lib/server/workspaces";
 import { runWithWorkspace } from "@/lib/server/workspaces/context";
 import { notFound } from "next/navigation";
 
@@ -35,9 +35,9 @@ function widgetBody(token: string): { ok: true } | { ok: false; message: string 
 
 export default async function WidgetPage({ params }: Props) {
   const { token } = await params;
-  const workspaceId = await publicRouteWorkspace("widget", token);
-  if (!workspaceId) notFound();
-  const body = runWithWorkspace(workspaceId, () => widgetBody(token));
+  const identity = await publicRouteTenantIdentity("widget", token);
+  if (!identity) notFound();
+  const body = runWithWorkspace(identity.workspaceId, () => widgetBody(token), { userId: null, role: null, tenantId: identity.tenantId, actorType: "public_widget_anonymous" });
   if (!body.ok) {
     return (
       <main className="flex min-h-dvh items-center justify-center bg-background p-6">
