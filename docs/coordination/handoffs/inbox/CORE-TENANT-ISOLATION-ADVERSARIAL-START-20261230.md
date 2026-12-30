@@ -99,3 +99,36 @@ Use production code and real HTTP/DB/driver implementations where required. Do n
 **PASS — Coordination preflight and baseline recording complete.** This PASS applies only to the process gate and the recorded previous-run baseline. It is not a security acceptance result, not an AUDIT-008/009 closure, and not a customer-data admission decision.
 
 **Next permitted action:** begin bounded adversarial analysis and implementation in the existing CORE task branch, respecting the restrictions above. Re-fetch the CORE branch HEAD immediately before the first code operation; if it differs from the baseline above, record the new SHA and re-evaluate the diff and workflow applicability before proceeding.
+
+
+## Progress update — 2026-12-30 (implementation in progress)
+
+**Active CORE branch HEAD:** `202a883d95b8c140553971b4348a67bce3d0ba4f`  
+**Scope discipline:** still only `core/CORE-TENANT-ISOLATION-REGRESSION-20261230`; no PR, no new branch, no merge, no main changes.
+
+### Completed and verified before the current block
+- Public HTTP acceptance for `/pay/[id]`, `/book/[slug]`, `/rate/[token]`, and `/widget/[token]): **98/98 checks passed on PostgreSQL 16 and 98/98 on PostgreSQL 17** at CORE SHA `acc43f653208258a7bd12bdd4894d9f19436d2cd`.
+- On that same SHA, CI run [#52759288543](https://github.com/avsuglobov/Var3-Qwen/actions/runs/52759288543) completed successfully; 1530 unit tests passed, 62 skipped, and R4/R4b/R5 security E2E, typecheck, lint, eval dry-run and production build passed.
+- Those results are historical for `acc43f6...`, not proof for the current HEAD.
+
+### Changes now present on the active CORE branch; exact-head verification pending
+- Storage boundary tests now seed real File/SQLite snapshot and search-index data, then attempt reads, writes, metadata/search access and retained backend access from a foreign Tenant context.
+- Search HTTP acceptance covers A/B parallel queries, entity filters, limit handling, empty foreign results, no total/count side-channel and direct foreign lead IDs.
+- Public-route acceptance additionally covers token owner binding, spoofed Tenant/Workspace values, payment claim replay, widget/rate CSAT writes, suspension and pending-review rejection.
+- CRM now revalidates the Tenant lifecycle before every provider HTTP call and before persisting success/error metadata after provider activity. Live HTTP acceptance exercises separate A/B Bitrix-compatible receivers, CRM replay, provider failure/manual recovery, and a mapping-revocation race between contact and lead creation.
+- STT now revalidates before provider access and before quota/trace writes. A PostgreSQL integration test uses a real local HTTP STT receiver with concurrent A/B credentials, separate quota/trace files, provider failure tracing and fail-closed behavior after mapping revocation.
+- Webhook and export delivery now retry retryable HTTP/network failures once with stable `eventId`/`exportId`, `Idempotency-Key`, and signed identical payloads; lifecycle is revalidated before each attempt and before delivery-status writes. The HTTP harness includes separate A/B receivers, HMAC checks, deduplication and a revocation-between-retries case.
+- The active branch includes new tests for those paths, but none are marked PASS until current exact-HEAD Actions finish.
+
+### Current Actions for the active HEAD
+- CORE hosted E2E: [run #52763163715](https://github.com/avsuglobov/Var3-Qwen/actions/runs/52763163715) — pending/queued at handoff update.
+- CI: [run #52763163788](https://github.com/avsuglobov/Var3-Qwen/actions/runs/52763163788) — queued at handoff update.
+
+### Explicit residuals / do-not-overclaim
+- Webhook delivery has immediate idempotent retry and replay-key behavior, but **a durable sender-side webhook outbox with automatic replay after process restart is not implemented or proven yet**. This remains an open adversarial gap.
+- The current export `exportId` is stable across retries of one invocation; durable pending-export persistence across a process crash is not yet proven.
+- The current local HTTP matrix proves retry on 503; a real elapsed-timeout scenario has not yet been separately demonstrated.
+- Worker lifecycle tests from the existing PostgreSQL suite remain part of the exact-head gate; no new PASS claim is made for the new block until PG16/PG17 jobs finish.
+- AUDIT-008/009 remain OPEN; customer-data admission remains NO-GO. No staging/production DB, provider activation, payments, deployment, merge or irreversible action is authorized.
+
+**Next execution:** finish exact-head CI and PG16/PG17 HTTP/STT/worker acceptance; fix every failing scenario on this branch; then decide whether a durable webhook/export outbox is required before declaring the adversarial block closed. Publish a separate completion handoff with exact SHA, job IDs, artifacts and remaining risks.
