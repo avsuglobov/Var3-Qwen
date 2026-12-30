@@ -54,7 +54,7 @@ jobs:
         image: postgres:${{ matrix.pg }}-alpine
         env:
           POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
+          POSTGRES_PASSWORD: pg-harness-${{ github.run_id }}-${{ github.run_attempt }}-pg${{ matrix.pg }}
           POSTGRES_DB: postgres
         ports:
           - 5432:5432
@@ -64,8 +64,9 @@ jobs:
           --health-timeout 5s
           --health-retries 20
     env:
-      PG_HARNESS_ADMIN_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
+      PG_HARNESS_ADMIN_URL: postgresql://postgres:pg-harness-${{ github.run_id }}-${{ github.run_attempt }}-pg${{ matrix.pg }}@127.0.0.1:5432/postgres
       PG_HARNESS_SUITE: postgres-tenancy
+      PG_HARNESS_EXPECTED_PG: ${{ matrix.pg }}
       AIWS_PG_LIVE_REQUIRED: "1"
     steps:
       - uses: actions/checkout@v5
@@ -79,6 +80,9 @@ jobs:
       - name: npm ci
         working-directory: web
         run: npm ci
+      - name: PostgreSQL provisioning regression tests
+        working-directory: web
+        run: npm run test:postgres-provisioning
       - name: Provision unique database, roles and ownership marker
         working-directory: web
         run: node scripts/provision-postgres-test.mjs
@@ -99,7 +103,7 @@ jobs:
         image: postgres:${{ matrix.pg }}-alpine
         env:
           POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
+          POSTGRES_PASSWORD: pg-harness-${{ github.run_id }}-${{ github.run_attempt }}-pg${{ matrix.pg }}
           POSTGRES_DB: postgres
         ports:
           - 5432:5432
@@ -109,8 +113,9 @@ jobs:
           --health-timeout 5s
           --health-retries 20
     env:
-      PG_HARNESS_ADMIN_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
+      PG_HARNESS_ADMIN_URL: postgresql://postgres:pg-harness-${{ github.run_id }}-${{ github.run_attempt }}-pg${{ matrix.pg }}@127.0.0.1:5432/postgres
       PG_HARNESS_SUITE: txcore-postgres
+      PG_HARNESS_EXPECTED_PG: ${{ matrix.pg }}
       AIWS_PG_LIVE_REQUIRED: "1"
       PG_HARNESS_CLUSTER_ADMIN: "1"
     steps:
@@ -128,6 +133,9 @@ jobs:
       - name: npm ci
         working-directory: web
         run: npm ci
+      - name: PostgreSQL provisioning regression tests
+        working-directory: web
+        run: npm run test:postgres-provisioning
       - name: Provision isolated cluster database and ownership marker
         working-directory: web
         run: node scripts/provision-postgres-test.mjs
