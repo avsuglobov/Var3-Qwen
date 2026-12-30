@@ -8,7 +8,7 @@ import { getServerStore } from "@/lib/server/store";
 import { runWorkflowRules } from "@/lib/server/workflows";
 import { webhookSignatureHeaders } from "@/lib/server/webhook-sign";
 import { assertTenantSideEffectAllowed } from "@/lib/server/tenant-side-effect-fence";
-import { enqueueOutboxDelivery, runOutboxWorkerBatch } from "@/lib/server/outbox";
+import { enqueueOutboxDeliveries, runOutboxWorkerBatch } from "@/lib/server/outbox";
 
 /**
  * Внутренняя шина событий (этап 23): единая точка emitEvent — запись в коллекцию
@@ -175,8 +175,8 @@ export async function emitEvent(code: EventCode, opts: EmitOptions): Promise<num
     const deliveryPayload = { eventId, code, title: def.title, text: opts.text.slice(0, 2000), at: Date.now() };
     if (getServerStore().driver.name === "postgres") {
       try {
-        await Promise.all(block.webhooks.urls.map((destination) => enqueueOutboxDelivery({
-          kind: "webhook",
+        await enqueueOutboxDeliveries(block.webhooks.urls.map((destination) => ({
+          kind: "webhook" as const,
           destination,
           secret: block.webhooks!.secret,
           payload: deliveryPayload,
