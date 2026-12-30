@@ -690,6 +690,232 @@ try {
     "status=" + revokedWidgetRate.status);
   await sql("UPDATE saas_tenant_workspaces SET mapping_state='approved', approved_at=now(), approved_by='http-tenant-acceptance' WHERE tenant_id=$1", [tenantA]);
 
+  /* ------------------------------------------------------------- фаза 4d: real HTTP webhook/export consumers */
+
+  const receiverRequests = [];
+  const receiverAccepted = [];
+  const receiverAttempts = new Map();
+  const receiverDedup = new Set();
+  let releaseRevokedEvent;
+  let resolveRevokedEventArrived;
+  const revokedEventGate = new Promise((resolve) => { releaseRevokedEvent = resolve; });
+  const revokedEventArrived = new Promise((resolve) => { resolveRevokedEventArrived = resolve; });
+  const verifyReceiverSignature = (secret, rawBody, headers) => {
+    const timestamp = String(headers["x-aiws-timestamp"] ?? "");
+    const signature = String(headers["x-aiws-signature"] ?? "");
+    if (!secret || !timestamp || !signature) return false;
+    const expected = "sha256=" + createHmac("sha256", secret).update(`${timestamp}.${rawBody}`).digest("hex");
+    return signature === expected;
+  };
+  consumerServer = createServer((req, res) => {
+    let rawBody = "";
+    req.setEncoding("utf8");
+    req.on("data", (chunk) => { rawBody += chunk; });
+    req.on("end", async () => {
+      const pathname = new URL(req.url || "/", "http://127.0.0.1").pathname;
+      let parsedBody = {};
+      try { parsedBody = JSON.parse(rawBody || "{}"); } catch { /* malformed consumer payload remains visible in evidence */ }
+      const idempotencyKey = String(req.headers["idempotency-key"] ?? "");
+      const attemptKey = `${pathname}:${idempotencyKey || receiverRequests.length + 1}`;
+      const attempt = (receiverAttempts.get(attemptKey) ?? 0) + 1;
+      receiverAttempts.set(attemptKey, attempt);
+      const secret =
+        pathname === "/events-a" || pathname === "/events-revoke" ? "event-secret-a" :
+        pathname === "/events-b" ? "event-secret-b" :
+        pathname === "/export-a" ? "export-secret-a" :
+        pathname === "/export-b" ? "export-secret-b" : "";
+      const record = {
+        path: pathname, attempt, idempotencyKey, rawBody, body: parsedBody,
+        exportSecret: String(req.headers["x-export-secret"] ?? ""),
+        eventIdHeader: String(req.headers["x-aiws-event-id"] ?? ""),
+        validSignature: secret ? verifyReceiverSignature(secret, rawBody, req.headers) : true
+      };
+      receiverRequests.push(record);
+
+      if (pathname === "/events-revoke" && attempt === 1) {
+        resolveRevokedEventArrived(true);
+        await revokedEventGate;
+        res.statusCode = 503;
+        res.end("retry after mapping revocation");
+        return;
+      }
+      if ((pathname === "/events-a" || pathname === "/export-a") && attempt === 1) {
+        res.statusCode = 503;
+        res.end("retryable temporary failure");
+        return;
+      }
+      if (pathname.startsWith("/crm-a/") || pathname.startsWith("/crm-b/")) {
+        const method = pathname.split("/").pop();
+        const result = method === "crm.contact.add" ? (pathname.startsWith("/crm-a/") ? 1101 : 3101)
+          : method === "crm.lead.add" ? (pathname.startsWith("/crm-a/") ? 2101 : 4101)
+          : true;
+        receiverAccepted.push(record);
+        res.statusCode = 200;
+        res.setHeader("content-type", "application/json");
+        res.end(JSON.stringify({ result }));
+        return;
+      }
+      if (pathname.startsWith("/events-") || pathname.startsWith("/export-")) {
+        const dedupeKey = `${pathname}:${idempotencyKey}`;
+        if (!idempotencyKey || !receiverDedup.has(dedupeKey)) {
+          receiverDedup.add(dedupeKey);
+          receiverAccepted.push(record);
+        }
+        res.statusCode = 200;
+        res.end("ok");
+        return;
+      }
+      res.statusCode = 404;
+      res.end("not found");
+    });
+  });
+  await new Promise((resolve, reject) => {
+    consumerServer.once("error", reject);
+    consumerServer.listen(0, "127.0.0.1", resolve);
+  });
+  const receiverPort = consumerServer.address().port;
+  const receiverUrl = (pathname) => `http://127.0.0.1:${receiverPort}${pathname}`;
+
+  const eventConfigA = await json("PUT", "/api/events", {
+    webhooks: { enabled: true, urls: [receiverUrl("/events-a")], secret: "event-secret-a" }
+  }, { cookie: cookieA });
+  const eventToggleA = await json("PUT", "/api/events", {
+    code: "lead.created", channels: { webhook: true }
+  }, { cookie: cookieA });
+  const eventConfigB = await json("PUT", "/api/events", {
+    webhooks: { enabled: true, urls: [receiverUrl("/events-b")], secret: "event-secret-b" }
+  }, { cookie: cookieB });
+  const eventToggleB = await json("PUT", "/api/events", {
+    code: "lead.created", channels: { webhook: true }
+  }, { cookie: cookieB });
+  check("Tenant A/B webhook destinations and signing secrets are independently configurable",
+    eventConfigA.status === 200 && eventToggleA.status === 200 && eventConfigB.status === 200 && eventToggleB.status === 200);
+
+  const crmConfigA = await json("PUT", "/api/crm/config", {
+    crm: { provider: "bitrix24", triggerMode: "on_lead_or_booking", webhookUrl: receiverUrl("/crm-a") }
+  }, { cookie: cookieA });
+  const crmConfigB = await json("PUT", "/api/crm/config", {
+    crm: { provider: "bitrix24", triggerMode: "on_lead_or_booking", webhookUrl: receiverUrl("/crm-b") }
+  }, { cookie: cookieB });
+  check("Tenant A/B CRM credentials are independently bound to their own local HTTP endpoints",
+    crmConfigA.status === 200 && crmConfigB.status === 200);
+
+  const deliveryNameA = `Outbound event Tenant A ${suffix}`;
+  const deliveryNameB = `Outbound event Tenant B ${suffix}`;
+  const deliveryBookingA = await json("POST", `/api/book/${wsA}`, {
+    date: bookingDate, time: "14:00", name: deliveryNameA, contact: "outbound-a@example.invalid"
+  });
+  const deliveryBookingB = await json("POST", `/api/book/${wsB}`, {
+    date: bookingDate, time: "15:00", name: deliveryNameB, contact: "outbound-b@example.invalid"
+  });
+  const deliveryBookingABody = await deliveryBookingA.json().catch(() => ({}));
+  const deliveryBookingBBody = await deliveryBookingB.json().catch(() => ({}));
+  check("concurrent Tenant A/B booking triggers both event and CRM paths without request failure",
+    deliveryBookingA.status === 200 && deliveryBookingB.status === 200 &&
+      typeof deliveryBookingABody.leadId === "string" && typeof deliveryBookingBBody.leadId === "string");
+
+  for (let attempt = 0; attempt < 50; attempt += 1) {
+    const eventsDone = receiverAccepted.some((r) => r.path === "/events-a") && receiverAccepted.some((r) => r.path === "/events-b");
+    const crmDone = receiverRequests.filter((r) => r.path.startsWith("/crm-a/")).length >= 3 &&
+      receiverRequests.filter((r) => r.path.startsWith("/crm-b/")).length >= 3;
+    if (eventsDone && crmDone) break;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  const eventARecord = receiverAccepted.find((r) => r.path === "/events-a");
+  const eventBRecord = receiverAccepted.find((r) => r.path === "/events-b");
+  const eventAAttempts = receiverRequests.filter((r) => r.path === "/events-a").length;
+  const eventBAttempts = receiverRequests.filter((r) => r.path === "/events-b").length;
+  check("real webhook retry uses same eventId/Idempotency-Key and receiver accepts exactly once",
+    eventAAttempts === 2 && eventARecord?.body?.eventId &&
+      eventARecord.idempotencyKey === eventARecord.body.eventId &&
+      eventARecord.eventIdHeader === eventARecord.body.eventId &&
+      receiverAccepted.filter((r) => r.path === "/events-a").length === 1);
+  check("real concurrent A/B webhook deliveries use correct payload, secret and HMAC signature",
+    Boolean(eventARecord && eventBRecord) &&
+      eventARecord.body.text.includes(deliveryNameA) && !eventARecord.body.text.includes(deliveryNameB) &&
+      eventBRecord.body.text.includes(deliveryNameB) && !eventBRecord.body.text.includes(deliveryNameA) &&
+      eventARecord.validSignature && eventBRecord.validSignature && eventBAttempts === 1);
+
+  const crmARequests = receiverRequests.filter((r) => r.path.startsWith("/crm-a/"));
+  const crmBRequests = receiverRequests.filter((r) => r.path.startsWith("/crm-b/"));
+  check("real CRM HTTP calls stay bound to the configured Tenant-specific endpoint and contact data",
+    crmARequests.length === 3 && crmBRequests.length === 3 &&
+      crmARequests.every((r) => JSON.stringify(r.body).includes(deliveryNameA) && !JSON.stringify(r.body).includes(deliveryNameB)) &&
+      crmBRequests.every((r) => JSON.stringify(r.body).includes(deliveryNameB) && !JSON.stringify(r.body).includes(deliveryNameA)));
+  let crmLeadStateA = [];
+  let crmLeadStateB = [];
+  for (let attempt = 0; attempt < 30; attempt += 1) {
+    const [a, b] = await Promise.all([
+      json("GET", "/api/collections/leads", undefined, { cookie: cookieA }),
+      json("GET", "/api/collections/leads", undefined, { cookie: cookieB })
+    ]);
+    crmLeadStateA = await a.json().catch(() => []);
+    crmLeadStateB = await b.json().catch(() => []);
+    const doneA = crmLeadStateA.some((lead) => lead.id === deliveryBookingABody.leadId && lead.crmSync?.status === "synced");
+    const doneB = crmLeadStateB.some((lead) => lead.id === deliveryBookingBBody.leadId && lead.crmSync?.status === "synced");
+    if (doneA && doneB) break;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  check("CRM success metadata and external IDs are written only into their owning Tenant lead",
+    crmLeadStateA.some((lead) => lead.id === deliveryBookingABody.leadId && lead.crmSync?.externalId === "2101") &&
+      !crmLeadStateA.some((lead) => lead.id === deliveryBookingBBody.leadId) &&
+      crmLeadStateB.some((lead) => lead.id === deliveryBookingBBody.leadId && lead.crmSync?.externalId === "4101") &&
+      !crmLeadStateB.some((lead) => lead.id === deliveryBookingABody.leadId));
+  const crmReplayA = await json("POST", "/api/crm/sync", { leadId: deliveryBookingABody.leadId }, { cookie: cookieA });
+  const crmLeadCallsAfterReplay = receiverRequests.filter((r) => r.path === "/crm-a/crm.lead.add").length;
+  check("manual CRM replay adds only a timeline note and does not create a duplicate lead",
+    crmReplayA.status === 200 && crmLeadCallsAfterReplay === 1);
+
+  const outboundConfigA = await json("PUT", "/api/outbound", {
+    url: receiverUrl("/export-a"), secret: "export-secret-a", intervalHours: 0
+  }, { cookie: cookieA });
+  const outboundConfigB = await json("PUT", "/api/outbound", {
+    url: receiverUrl("/export-b"), secret: "export-secret-b", intervalHours: 0
+  }, { cookie: cookieB });
+  const [outboundSendA, outboundSendB] = await Promise.all([
+    json("POST", "/api/outbound", { action: "send" }, { cookie: cookieA }),
+    json("POST", "/api/outbound", { action: "send" }, { cookie: cookieB })
+  ]);
+  const [outboundSendABody, outboundSendBBody] = await Promise.all([
+    outboundSendA.json().catch(() => ({})), outboundSendB.json().catch(() => ({}))
+  ]);
+  const exportARecord = receiverAccepted.find((r) => r.path === "/export-a");
+  const exportBRecord = receiverAccepted.find((r) => r.path === "/export-b");
+  check("real export retries with one stable exportId/Idempotency-Key and receiver accepts exactly once",
+    outboundConfigA.status === 200 && outboundConfigB.status === 200 &&
+      outboundSendABody.ok === true && outboundSendBBody.ok === true &&
+      receiverRequests.filter((r) => r.path === "/export-a").length === 2 &&
+      exportARecord?.body?.exportId && exportARecord.idempotencyKey === exportARecord.body.exportId &&
+      receiverAccepted.filter((r) => r.path === "/export-a").length === 1);
+  check("real A/B export consumers receive only their own leads, credentials and valid HMAC",
+    Boolean(exportARecord && exportBRecord) &&
+      exportARecord.body.leads.some((lead) => lead.name === deliveryNameA) &&
+      !exportARecord.body.leads.some((lead) => lead.name === deliveryNameB) &&
+      exportBRecord.body.leads.some((lead) => lead.name === deliveryNameB) &&
+      !exportBRecord.body.leads.some((lead) => lead.name === deliveryNameA) &&
+      exportARecord.exportSecret === "export-secret-a" && exportBRecord.exportSecret === "export-secret-b" &&
+      exportARecord.validSignature && exportBRecord.validSignature);
+
+  const eventRevokeConfig = await json("PUT", "/api/events", {
+    webhooks: { enabled: true, urls: [receiverUrl("/events-revoke")], secret: "event-secret-a" }
+  }, { cookie: cookieA });
+  const revokeBooking = await json("POST", `/api/book/${wsA}`, {
+    date: bookingDate, time: "16:00", name: `Revoke before webhook retry ${suffix}`, contact: "revoke@example.invalid"
+  });
+  const revokeArrived = await Promise.race([
+    revokedEventArrived,
+    new Promise((resolve) => setTimeout(() => resolve(false), 5000))
+  ]);
+  await sql("UPDATE saas_tenant_workspaces SET mapping_state='pending_review', approved_at=NULL, approved_by=NULL WHERE tenant_id=$1", [tenantA]);
+  releaseRevokedEvent();
+  await new Promise((resolve) => setTimeout(resolve, 350));
+  const revokedEventAttempts = receiverRequests.filter((r) => r.path === "/events-revoke").length;
+  check("Tenant mapping revocation between webhook attempts blocks retry before second HTTP side effect",
+    eventRevokeConfig.status === 200 && revokeBooking.status === 200 && revokeArrived === true && revokedEventAttempts === 1 &&
+      !receiverAccepted.some((r) => r.path === "/events-revoke"),
+    "arrived=" + revokeArrived + ", attempts=" + revokedEventAttempts);
+  await sql("UPDATE saas_tenant_workspaces SET mapping_state='approved', approved_at=now(), approved_by='http-tenant-acceptance' WHERE tenant_id=$1", [tenantA]);
+
   /* ------------------------------------------------------------- фаза 4b: session lifecycle */
 
   const reloginA = await json("POST", "/api/auth/login", { login: loginA, password });
