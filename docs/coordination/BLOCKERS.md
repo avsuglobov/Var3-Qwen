@@ -422,3 +422,25 @@ Next gates:
 6. **Execution environment — local code/browser checks BLOCKED in this ChatGPT session.** GitHub API access works, but the available container has no checkout and cannot resolve `github.com`; do not claim local Playwright, AST, production Next or PostgreSQL checks.
 
 Next actions: preserve NO-GO; keep both PRs unmerged; complete UI-002 browser acceptance and CORE read-only diagnostics only after a network-enabled exact-SHA checkout is available and the owner-approval boundary for AST/runtime evidence is resolved.
+
+---
+## Live branch and acceptance blockers — 2026-12-30
+
+This section supersedes earlier branch/PR status statements in this file. Current refs are defined by LIVE_BRANCH_REGISTRY.md.
+
+### Active PRs
+
+- DESIGN #168 — branch design/DESIGN-FINDING2-WS-PAY-20261229, exact HEAD 3a5be3849607860af8c29e39262b302dd33a329f, OPEN / DRAFT. Compare: 33 ahead / 33 behind main. Exact-head migrations PG16/17 PASS; CORE hosted FAIL; CI and UI audit were still running at snapshot time. CI security E2E job failed. UI-002 screenshots/traces artifact must be verified after workflow completion. Manual screen-reader/device review remains open.
+- CORE #172 — branch core/CORE-FIX-POSTGRES-PROVISIONING-20261230, exact HEAD d7923f07efae9d34ff782cc299849800274b5af9, OPEN / DRAFT. Compare: 17 ahead / 0 behind main. Five exact-head workflow runs (UI audit, W-4 PG16/17, W-0.1 PG16/17, CI, CORE hosted) all SUCCESS.
+- PR #167 and #171 — CLOSED / NOT MERGED after consolidation into #168 and #172. Their source refs are absent from current branch inventory; do not use as active targets.
+
+### Remaining constraints
+
+1. DESIGN #168 is not accepted: CORE hosted and CI security E2E have failures on its current exact HEAD; do not claim PASS or merge readiness. Diagnose failures in the existing branch only, then rerun all required exact-head gates.
+2. DESIGN branch is 33 commits behind current main. Do not silently merge/rebase main into it; first resolve current CI failures and obtain/confirm the next integration instruction.
+3. UI-002 browser evidence must be verified from the completed CI artifact; a workflow configuration change alone is not proof that screenshots/traces were uploaded.
+4. Human keyboard/screen-reader/device review remains a manual acceptance item.
+5. CORE #172 exact-head automated checks are green, but this does not authorize merge, production data access, deployment or customer-data admission.
+6. AUDIT-008/009 and SaaS customer-data admission retain their separately documented gates; no branch status here changes those approvals.
+
+No new branches/PRs, main writes, force-push, history rewrite, merge, rebase or deployment were performed by this documentation refresh.
