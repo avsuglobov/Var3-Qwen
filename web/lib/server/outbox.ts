@@ -110,12 +110,15 @@ export async function enqueueOutboxDeliveries(inputs: readonly EnqueueOutboxDeli
   return driver.transaction(async (client) => {
     const results: Array<{ id: string; status: OutboxStatus }> = [];
     for (const input of normalized) {
+      const serializedPayload = JSON.stringify(input.payload);
+      if (typeof serializedPayload !== "string") throw new Error("Outbox payload must be JSON serializable");
+      const payloadHash = createHash("sha256").update(serializedPayload, "utf8").digest("hex");
       const id = randomUUID();
       const inserted = await client.query(
         `INSERT INTO outbound_delivery_outbox
            (id, tenant_id, workspace_id, kind, idempotency_key, destination_hash,
-            destination_ciphertext, secret_ciphertext, payload_ciphertext, max_attempts)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+            destination_ciphertext, secret_ciphertext, payload_hash, payload_ciphertext, max_attempts)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
          ON CONFLICT DO NOTHING
          RETURNING id, status`,
         [
@@ -127,7 +130,8 @@ export async function enqueueOutboxDeliveries(inputs: readonly EnqueueOutboxDeli
           input.hash,
           encryptValue(input.destination),
           input.secret ? encryptValue(input.secret) : null,
-          encryptValue(JSON.stringify(input.payload)),
+          payloadHash,
+          encryptValue(serializedPayload),
           DEFAULT_MAX_ATTEMPTS
         ]
       );
@@ -136,17 +140,32 @@ export async function enqueueOutboxDeliveries(inputs: readonly EnqueueOutboxDeli
         continue;
       }
       // Idempotent replay of the same event, or an already-pending export for this Workspace.
-      const existing = await client.query(
-        `SELECT id, status FROM outbound_delivery_outbox
-          WHERE workspace_id=$1 AND (
-            (kind=$2 AND idempotency_key=$3 AND destination_hash=$4)
-            OR ($2='export' AND kind='export' AND status IN ('pending','processing'))
-          )
-          ORDER BY created_at LIMIT 1`,
+      const sameKey = await client.query(
+        `SELECT id, status, payload_hash FROM outbound_delivery_outbox
+          WHERE workspace_id=$1 AND kind=$2 AND idempotency_key=$3 AND destination_hash=$4
+          LIMIT 1`,
         [workspaceId, input.kind, input.idempotencyKey, input.hash]
       );
-      if (!existing.rows[0]) throw new Error("Outbox insert conflicted but no matching durable delivery exists");
-      results.push({ id: String(existing.rows[0].id), status: String(existing.rows[0].status) as OutboxStatus });
+      if (sameKey.rows[0]) {
+        if (String(sameKey.rows[0].payload_hash) !== payloadHash) {
+          throw new Error("Outbox idempotency key was reused with a different payload");
+        }
+        results.push({ id: String(sameKey.rows[0].id), status: String(sameKey.rows[0].status) as OutboxStatus });
+        continue;
+      }
+      if (input.kind === "export") {
+        const pendingExport = await client.query(
+          `SELECT id, status FROM outbound_delivery_outbox
+            WHERE workspace_id=$1 AND kind='export' AND status IN ('pending','processing')
+            ORDER BY created_at LIMIT 1`,
+          [workspaceId]
+        );
+        if (pendingExport.rows[0]) {
+          results.push({ id: String(pendingExport.rows[0].id), status: String(pendingExport.rows[0].status) as OutboxStatus });
+          continue;
+        }
+      }
+      throw new Error("Outbox insert conflicted but no matching durable delivery exists");
     }
     return results;
   });
