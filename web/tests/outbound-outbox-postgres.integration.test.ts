@@ -164,6 +164,12 @@ describe.skipIf(!enabled)("durable outbound delivery outbox — live PostgreSQL"
         secret: "receiver-secret"
       });
       expect(replayed.id).toBe(queued.id);
+      await expect(enqueueFor(fixture, {
+        destination: receiver.url + "/webhook",
+        payload: { eventId: idempotencyKey, code: "lead.created", text: "different payload must conflict" },
+        idempotencyKey,
+        secret: "receiver-secret"
+      })).rejects.toThrow("different payload");
       const stored = await pool.query(
         "SELECT status, workspace_id, tenant_id, payload_ciphertext, destination_ciphertext, secret_ciphertext FROM outbound_delivery_outbox WHERE id=$1",
         [queued.id]
