@@ -46,7 +46,7 @@ export function AgentsView() {
         </Card>
       ) : data.length === 0 ? (
         <Card data-testid="agents-empty">
-          <EmptyState title="Сотрудников пока нет" hint="Создайте первого AI-сотрудника кнопкой «Создать сотрудника» — он появится в этом списке." />
+          <EmptyState variant="section-empty" title="Сотрудников пока нет" hint="Создайте первого AI-сотрудника кнопкой «Создать сотрудника» — он появится в этом списке." />
         </Card>
       ) : (
         <div className="grid min-w-0 gap-4 md:grid-cols-2 xl:grid-cols-3" data-testid="agents-grid">

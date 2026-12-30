@@ -640,19 +640,41 @@ async function main() {
     // ключи и автосинк — все три под 403. Проверяем отсутствие журнальных статусов и ошибок.
     // Этап 10 «честность роли»: прямой заход наблюдателя в /integrations — страница «Нет доступа»
     // без карточек и контролов (сервер по-прежнему 403 — поведение сервера не менялось).
-    const integNoAccess = await page.evaluate(() => ({
-      text: document.querySelector("main").innerText,
-      cards: document.querySelectorAll("main [data-testid=integrations-grid], main [data-slot=card]").length,
-      buttons: [...document.querySelectorAll("main button")].filter((b) => (b.innerText || "").trim().length > 0).map((b) => b.innerText.trim()),
-      hasOverviewLink: !!document.querySelector("main [data-testid=no-access-overview]")
-    }));
-    check("этап 10: viewer — прямой заход в /integrations: страница «Нет доступа» (короткий текст + «Обзор», без карточек и контролов)",
+    const integNoAccess = await page.evaluate(() => {
+      const root = document.querySelector("main [data-testid=no-access]");
+      const content = root?.querySelector("[data-testid=empty-state-content]");
+      const main = document.querySelector("main");
+      const link = root?.querySelector("[data-testid=no-access-overview]");
+      const rootRect = root?.getBoundingClientRect();
+      const contentRect = content?.getBoundingClientRect();
+      const mainRect = main?.getBoundingClientRect();
+      return {
+        text: main?.innerText ?? "",
+        cards: document.querySelectorAll("main [data-testid=integrations-grid], main [data-slot=card]").length,
+        buttons: [...document.querySelectorAll("main button")].filter((b) => (b.innerText || "").trim().length > 0).map((b) => b.innerText.trim()),
+        hasOverviewLink: !!link,
+        variant: root?.getAttribute("data-state-variant"),
+        role: root?.getAttribute("role"),
+        icon: !!root?.querySelector("[data-testid=empty-state-icon]"),
+        linkHeight: link?.getBoundingClientRect().height ?? 0,
+        centeredX: !!rootRect && !!contentRect && Math.abs((rootRect.left + rootRect.right) / 2 - (contentRect.left + contentRect.right) / 2) <= 2,
+        centeredY: !!rootRect && !!contentRect && Math.abs((rootRect.top + rootRect.bottom) / 2 - (contentRect.top + contentRect.bottom) / 2) <= 20,
+        mainWidth: mainRect?.width ?? 0
+      };
+    });
+    check("этап 10: viewer — прямой заход в /integrations: статус 403 центрирован, есть иконка и безопасный переход «Обзор», карточек/форм нет",
       /Нет доступа/.test(integNoAccess.text)
         && /Наблюдател/.test(integNoAccess.text)
         && integNoAccess.hasOverviewLink
         && integNoAccess.cards === 0
-        && integNoAccess.buttons.length === 0,
-      JSON.stringify({ buttons: integNoAccess.buttons.slice(0, 4), cards: integNoAccess.cards }));
+        && integNoAccess.buttons.length === 0
+        && integNoAccess.variant === "forbidden"
+        && integNoAccess.role === "status"
+        && integNoAccess.icon
+        && integNoAccess.linkHeight >= 44
+        && integNoAccess.centeredX
+        && integNoAccess.centeredY,
+      JSON.stringify(integNoAccess));
     // То же для /settings: без вкладок и форм
     await page.goto(BASE + "/settings", { waitUntil: "networkidle" });
     await page.waitForSelector("main [data-testid=no-access]", { timeout: 8000 });
@@ -660,11 +682,13 @@ async function main() {
       text: document.querySelector("main").innerText,
       tabs: document.querySelectorAll("main [data-testid=settings-tabs]").length,
       forms: [...document.querySelectorAll("main input, main select")].length,
-      overviewLink: !!document.querySelector("main [data-testid=no-access-overview]")
+      overviewLink: !!document.querySelector("main [data-testid=no-access-overview]"),
+      variant: document.querySelector("main [data-testid=no-access]")?.getAttribute("data-state-variant"),
+      icon: !!document.querySelector("main [data-testid=empty-state-icon]")
     }));
-    check("этап 10: viewer — прямой заход в /settings: «Нет доступа» без вкладок и форм, есть ссылка «Обзор»",
-      /Нет доступа/.test(settingsNoAccess.text) && settingsNoAccess.tabs === 0 && settingsNoAccess.forms === 0 && settingsNoAccess.overviewLink,
-      JSON.stringify({ tabs: settingsNoAccess.tabs, forms: settingsNoAccess.forms }));
+    check("этап 10: viewer — прямой заход в /settings: единый forbidden-state без вкладок/форм, с иконкой и ссылкой «Обзор»",
+      /Нет доступа/.test(settingsNoAccess.text) && settingsNoAccess.tabs === 0 && settingsNoAccess.forms === 0 && settingsNoAccess.overviewLink && settingsNoAccess.variant === "forbidden" && settingsNoAccess.icon,
+      JSON.stringify({ tabs: settingsNoAccess.tabs, forms: settingsNoAccess.forms, variant: settingsNoAccess.variant, icon: settingsNoAccess.icon }));
     // Этап 10: в доступных разделах у наблюдателя режим чтения — записные контролы скрыты
     await page.goto(BASE + "/crm", { waitUntil: "networkidle" });
     await page.waitForSelector("[data-testid=crm-readonly-hint], main [role=alert]", { timeout: 10000 });

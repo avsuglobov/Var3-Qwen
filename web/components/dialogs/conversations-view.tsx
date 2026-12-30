@@ -134,6 +134,7 @@ export function ConversationsView() {
             {visible.length === 0 ? (
               <Card data-testid="inbox-empty">
                 <EmptyState
+                  variant={allItems.length === 0 ? "section-empty" : "no-results"}
                   title={allItems.length === 0 ? "Диалогов пока нет" : "Под фильтр ничего не попало"}
                   hint={
                     allItems.length === 0

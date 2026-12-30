@@ -209,7 +209,7 @@ export function AgentKnowledgeCard({ agent }: { agent: Agent }) {
           {sourcesQ.isPending ? (
             <Skeleton className="h-20 rounded-sm" />
           ) : filtered.length === 0 ? (
-            <EmptyState title="Источники не найдены" hint="Измените поисковый запрос — список источников берётся из раздела «Хранилище»." />
+            <EmptyState variant="no-results" title="Источники не найдены" hint="Измените поисковый запрос — список источников берётся из раздела «Хранилище»." />
           ) : (
             <ul className="space-y-1.5" aria-label="Источники базы знаний">
               {filtered.map((s) => (
@@ -237,7 +237,7 @@ export function AgentKnowledgeCard({ agent }: { agent: Agent }) {
           {OWN_KNOWLEDGE_TITLE}
         </h3>
         {agent.knowledge.length === 0 ? (
-          <EmptyState title="Личных тезисов пока нет" hint="Они задаются в мастере создания сотрудника и всегда входят в базу знаний." />
+          <EmptyState variant="section-empty" title="Личных тезисов пока нет" hint="Они задаются в мастере создания сотрудника и всегда входят в базу знаний." />
         ) : (
           <ul className="space-y-2">
             {agent.knowledge.map((k) => (

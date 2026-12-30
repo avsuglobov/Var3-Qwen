@@ -1,23 +1,29 @@
 "use client";
 
 import Link from "next/link";
-import { PageHeader } from "@/components/layout/page-header";
+import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/state";
 import { ru } from "@/lib/i18n/ru";
 
 /**
- * «Нет доступа» (этап 10, честность роли): страница прямого захода наблюдателя в раздел,
- * который его роли недоступен (/integrations, /settings). Короткий текст и ссылка «Обзор» —
- * без карточек, вкладок и каких-либо контролов: интерфейс не показывает функции, которые
- * сервер всё равно отклонит (guardApi 403 — серверное поведение не менялось).
+ * Ожидаемое состояние 403 для роли без доступа к разделу.
+ * Это только presentation: серверный guard и авторизация остаются неизменными.
  */
 export function NoAccessView({ section, description }: { section: "integrations" | "settings"; description: string }) {
   return (
-    <div className="min-w-0 space-y-6" data-testid="no-access">
-      <PageHeader title={ru.noAccess.title} description={description} />
-      <p className="max-w-[560px] text-sm text-muted-foreground">{ru.noAccess[section]}</p>
-      <Link href="/overview" className="transition-ui inline-flex min-h-6 items-center py-0.5 text-[13px] text-primary hover:underline" data-testid="no-access-overview">
-        {ru.noAccess.toOverview} →
-      </Link>
-    </div>
+    <EmptyState
+      testId="no-access"
+      variant="forbidden"
+      title={ru.noAccess.title}
+      hint={description}
+      details={ru.noAccess[section]}
+      action={
+        <Button asChild variant="secondary" className="min-h-11 px-5">
+          <Link href="/overview" data-testid="no-access-overview">
+            {ru.noAccess.toOverview}
+          </Link>
+        </Button>
+      }
+    />
   );
 }
