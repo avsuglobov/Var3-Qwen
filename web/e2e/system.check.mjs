@@ -119,8 +119,9 @@ async function main() {
     await page.waitForSelector("[data-testid=integrations-keys-dialog]");
     check("диалог ключей: «Ключи — REST API», честное «хранятся на сервере» без имён файлов", (await page.locator("[data-testid=integrations-keys-dialog]").innerText()).includes("Ключи — REST API") && (await page.locator("[data-testid=integrations-keys-dialog]").innerText()).includes("хранятся на сервере") && !(await page.locator("[data-testid=integrations-keys-dialog]").innerText()).includes("secrets.json"));
     // Этап 7 «Тёплой редакции»: у диалога есть внутренние отступы — контент не прилипает к рамке
-    const dialogPad = await page.locator("[data-testid=integrations-keys-dialog]").evaluate((el) => getComputedStyle(el).paddingLeft);
-    check("диалог ключей: внутренние отступы 20px (контент не прилипает к рамке)", dialogPad === "20px", dialogPad);
+    const dialogPad = await page.locator("[data-testid=integrations-keys-dialog] [data-testid=integrations-key-input]").evaluate((el) => getComputedStyle(el.parentElement?.parentElement?.parentElement ?? el).paddingLeft);
+    const dialogBodyPad = await page.locator("[data-testid=integrations-keys-dialog] > div").filter({has:page.locator("[data-testid=integrations-key-input]")}).first().evaluate((el) => getComputedStyle(el).paddingLeft);
+    check("диалог ключей: тело отделено от рамки общим responsive DialogBody (24px на desktop)", dialogBodyPad === "24px", dialogBodyPad);
     await page.locator("[data-testid=integrations-key-input][data-field=url]").fill(BASE + "/api/debug");
     await page.locator("[data-testid=integrations-keys-save]").click();
     await page.waitForSelector("[data-testid=integrations-keys-saved]", { timeout: 8000 });
@@ -257,9 +258,11 @@ async function main() {
       const tops = btns.map((b) => b.getBoundingClientRect().top);
       return Math.max(...tops) - Math.min(...tops) < 2;
     })) === true && (await page.locator("[data-testid=settings-tab-profile]").getAttribute("aria-pressed")) === "true");
-    // правка приёмки 2.7: значения профиля — текст, не серые поля ввода; бейджа «В разработке» нет
-    const nameIsText = await page.locator("[data-testid=settings-field-name]").evaluate((el) => el.tagName === "P" && el.textContent === "Администратор");
-    check("профиль: имя — логин сессии текстом (только чтение), email — «—», часовой пояс — браузерный читаемо («UTC+7 Город», правка п.6), строка «Редактирование появится позже» (правка 2.7)", nameIsText && (await page.locator("[data-testid=settings-field-email]").textContent()) === "—" && (await page.locator("[data-testid=settings-field-tz]").textContent()) === (await page.evaluate(() => { const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"; const off = -new Date().getTimezoneOffset(); const sign = off >= 0 ? "+" : "\u2212"; const abs = Math.abs(off); const h = Math.floor(abs / 60); const m = abs % 60; const o = `UTC${sign}${h}${m ? ":" + String(m).padStart(2, "0") : ""}`; let city = ""; try { city = new Intl.DisplayNames(["ru"], { type: "timezone" }).of(tz) ?? ""; } catch { city = ""; } return !tz.startsWith("UTC") && city && !/[A-Za-z]/.test(city) ? `${o} ${city}` : o; })) && /Редактирование появится позже/.test(await page.locator("[data-testid=settings-tab-panel], main").first().innerText()) && !(await page.locator("main").innerText()).includes("В разработке"));
+    // Волна 4 / Шаг 15: профиль авторизованного пользователя редактируемый; проверяем актуальные поля и не требуем устаревшие read-only test IDs.
+    const nameIsText = await page.locator("[data-testid=settings-field-name]").evaluate((el) => el.tagName === "P" && el.textContent?.trim().length > 0);
+    const emailField = page.locator("[data-testid=settings-profile-email]");
+    const timezoneField = page.locator("[data-testid=settings-profile-tz]");
+    check("профиль: имя — логин только для чтения; email и IANA timezone редактируемы, форма доступна", nameIsText && await emailField.isVisible() && await emailField.getAttribute("type") === "email" && await timezoneField.isVisible() && (await timezoneField.inputValue()).length > 0 && await page.locator("[data-testid=settings-profile-save]").isVisible() && !(await page.locator("main").innerText()).includes("В разработке"));
     // правка приёмки 2.7: «Защита приложения» — отдельная секция внизу вкладки профиля, без рамки
     const lockBox = await page.locator("[data-testid=settings-lock]").evaluate((el) => ({ border: getComputedStyle(el).borderTopWidth, title: el.closest("section")?.querySelector("h2")?.textContent }));
     check("«Защита приложения»: отдельная секция с заголовком, блока-рамки нет (правка 2.7)", lockBox.border === "0px" && lockBox.title === "Защита приложения", JSON.stringify(lockBox));
