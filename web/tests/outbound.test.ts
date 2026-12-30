@@ -5,7 +5,7 @@ import path from "node:path";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET as getOutbound, POST as postOutbound, PUT as putOutbound } from "@/app/api/outbound/route";
 import { readOutboundBlock, writeOutboundBlock } from "@/lib/server/hooks";
-import { buildExportPayload, sendOutboundExport } from "@/lib/server/outbound";
+import { buildExportPayload, postOutboundExport, sendOutboundExport } from "@/lib/server/outbound";
 import { getServerStore } from "@/lib/server/store";
 import { SEED_DATA } from "@/lib/mock-data/seed";
 
@@ -77,6 +77,29 @@ describe("выгрузка лидов наружу (этап 34)", () => {
     expect(block?.lastSentAt).toBeGreaterThan(0);
     expect(block?.lastCount).toBe(leadCount);
     expect(block?.lastError).toBeUndefined();
+  });
+
+  it("export retry reuses exportId, body and Idempotency-Key after a retryable 503", async () => {
+    const payload = buildExportPayload([SEED_DATA.LEADS[0]]);
+    const calls: Array<{ body: string; key: string; eventId: string }> = [];
+    const fetchImpl = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+      const headers = init?.headers as Record<string, string>;
+      calls.push({
+        body: String(init?.body ?? ""),
+        key: headers["Idempotency-Key"] ?? "",
+        eventId: headers["X-AIWS-Event-Id"] ?? ""
+      });
+      return new Response("{}", { status: calls.length === 1 ? 503 : 200 });
+    }) as unknown as typeof fetch;
+    const count = await postOutboundExport("https://crm.example/export", "export-secret", payload, fetchImpl);
+    expect(count).toBe(1);
+    expect(calls).toHaveLength(2);
+    expect(calls[0].body).toBe(calls[1].body);
+    expect(calls[0].key).toBe(payload.exportId);
+    expect(calls[1].key).toBe(payload.exportId);
+    expect(calls[0].eventId).toBe(payload.exportId);
+    expect(calls[1].eventId).toBe(payload.exportId);
+    expect(JSON.parse(calls[0].body).exportId).toBe(payload.exportId);
   });
 
   it("сбой приёмника (500) — честная ошибка в блоке и в ответе", async () => {
