@@ -2,8 +2,9 @@ import { ipOf } from "@/lib/server/auth";
 import { invoiceByPayToken, PAY_TOKEN_RE } from "@/lib/server/billing";
 import { limit } from "@/lib/rate-limit";
 import { errorResponse, readJsonBody } from "@/lib/server/store";
-import { publicRouteWorkspace } from "@/lib/server/workspaces";
+import { publicRouteTenantIdentity } from "@/lib/server/workspaces";
 import { runWithWorkspace } from "@/lib/server/workspaces/context";
+import { assertTenantSideEffectAllowed } from "@/lib/server/tenant-side-effect-fence";
 
 /**
  * POST /api/billing/claim {id} — ПУБЛИЧНЫЙ маршрут страницы оплаты /pay/<токен>: клиент
@@ -34,25 +35,27 @@ export async function POST(req: Request) {
     const body = (await readJsonBody(req)) as { id?: unknown };
     const token = typeof body.id === "string" && PAY_TOKEN_RE.test(body.id) ? body.id : "";
     if (!token) return Response.json({ error: "validation", message: "Некорректный идентификатор счёта" }, { status: 400, headers: { "cache-control": "no-store" } });
-    const invoice = await invoiceByPayToken(token);
-    if (!invoice) return Response.json({ error: "not_found", message: "Счёт не найден" }, { status: 404, headers: { "cache-control": "no-store" } });
-    if (invoice.status === "claimed") return Response.json({ ok: true, status: "claimed" }, { headers: { "cache-control": "no-store" } });
-    if (invoice.status !== "sent") {
-      return Response.json({ error: "validation", message: invoice.status === "paid" ? "Счёт уже оплачен" : "Счёт отменён" }, { status: 409, headers: { "cache-control": "no-store" } });
-    }
-    const now = new Date().toISOString().slice(0, 16).replace("T", " ");
-    const { getServerStore } = await import("@/lib/server/store");
-    // Промпт 1.1: отметка оплаты пишется в данные workspace счёта (токен → workspaceId).
-    const wsId = await publicRouteWorkspace("pay", token);
-    if (!wsId) return Response.json({ error: "not_found", message: "Счёт не найден" }, { status: 404, headers: { "cache-control": "no-store" } });
-    const claim = async (): Promise<void> => {
+    const identity = await publicRouteTenantIdentity("pay", token);
+    if (!identity) return Response.json({ error: "not_found", message: "Счёт не найден" }, { status: 404, headers: { "cache-control": "no-store" } });
+    const claim = async (): Promise<Response> => {
+      const invoice = await invoiceByPayToken(token);
+      if (!invoice) return Response.json({ error: "not_found", message: "Счёт не найден" }, { status: 404, headers: { "cache-control": "no-store" } });
+      if (invoice.status === "claimed") return Response.json({ ok: true, status: "claimed" }, { headers: { "cache-control": "no-store" } });
+      if (invoice.status !== "sent") {
+        return Response.json({ error: "validation", message: invoice.status === "paid" ? "Счёт уже оплачен" : "Счёт отменён" }, { status: 409, headers: { "cache-control": "no-store" } });
+      }
+      const now = new Date().toISOString().slice(0, 16).replace("T", " ");
+      const { getServerStore } = await import("@/lib/server/store");
+      await assertTenantSideEffectAllowed();
       await getServerStore().api.invoices.update(invoice.id, {
         status: "claimed",
         history: [...invoice.history, { t: now, actor: "client", text: "Клиент отметил оплату по QR — ожидает подтверждения" }]
       });
+      return Response.json({ ok: true, status: "claimed" }, { headers: { "cache-control": "no-store" } });
     };
-    await runWithWorkspace(wsId, claim);
-    return Response.json({ ok: true, status: "claimed" }, { headers: { "cache-control": "no-store" } });
+    return await runWithWorkspace(identity.workspaceId, claim, {
+      userId: null, role: null, tenantId: identity.tenantId, actorType: "public_route_anonymous"
+    });
   } catch (e) {
     return errorResponse(e);
   }
