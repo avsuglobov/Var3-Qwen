@@ -69,3 +69,14 @@
 ## 7. Канонический реестр веток — обязательное правило
 
 До выбора checkout/target branch агент обязан открыть `LIVE_BRANCH_REGISTRY.md` в текущей live ветке `Coordination` и сверить его с актуальным GitHub branch inventory. Этот реестр имеет приоритет над любыми названиями веток в старых prompts, handoffs и исторических разделах документов. CORE и DESIGN — роли, а не постоянные ветки. На snapshot 2026-12-27 постоянные refs `saas/w4-product-foundation`, `design/UI-BASELINE-001` и `UI-frontend` отсутствуют; существующие `core/P0-tenant-isolation-preparation` и `design/UI-002-003-preparation` — только подготовительные refs, не разрешение на реализацию. Новую ветку `core/<TASK-ID>-<slug>` или `design/<TASK-ID>-<slug>` можно создавать только по отдельному owner approval и от exact live `main` SHA. Если branch отсутствует, SHA расходится или назначение неоднозначно — BLOCKED; не создавать/не подменять refs самостоятельно.
+
+---
+## 8. Live branch routing override — 2026-12-30
+
+Эта запись supersedes dated branch examples in older sections. Before every task, fetch current GitHub refs; the authoritative registry is LIVE_BRANCH_REGISTRY.md.
+
+Current active targets:
+- CORE: core/CORE-FIX-POSTGRES-PROVISIONING-20261230 / PR #172 / HEAD d7923f07efae9d34ff782cc299849800274b5af9.
+- DESIGN: design/DESIGN-FINDING2-WS-PAY-20261229 / PR #168 / HEAD 3a5be3849607860af8c29e39262b302dd33a329f.
+
+PR #167 and #171 are closed unmerged after consolidation; their source branch refs are absent from the current branch inventory. main is c15ca8b6ab5675f7aba7fd9c8c42bfd10a545c48. Do not use the preparation refs or old permanent branch names listed in historical instructions. Do not create branches/PRs, change main, rebase or merge without explicit owner approval.
