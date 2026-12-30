@@ -1,0 +1,28 @@
+import { describe, expect, it } from "vitest";
+import { assertTenantStorageBoundary } from "@/lib/server/store";
+import { runWithWorkspace } from "@/lib/server/workspaces/context";
+
+describe("CORE Tenant storage driver boundary", () => {
+  it.each(["file", "sqlite"] as const)("fails closed for %s before snapshot, blob or search access", async (driverName) => {
+    await expect(runWithWorkspace("ws-tenant-a", () => {
+      assertTenantStorageBoundary(driverName, {
+        workspaceId: "ws-tenant-a", userId: null, role: null, tenantId: "tenant-a"
+      });
+    }, { userId: null, role: null, tenantId: "tenant-a", actorType: "system_worker" })).rejects.toMatchObject({ code: "unavailable" });
+  });
+
+  it("allows PostgreSQL-backed Tenant storage", async () => {
+    await expect(runWithWorkspace("ws-tenant-a", () => {
+      assertTenantStorageBoundary("postgres", {
+        workspaceId: "ws-tenant-a", userId: null, role: null, tenantId: "tenant-a"
+      });
+    }, { userId: null, role: null, tenantId: "tenant-a", actorType: "system_worker" })).resolves.toBeUndefined();
+  });
+
+  it("does not change legacy non-Tenant file/SQLite compatibility", () => {
+    expect(() => assertTenantStorageBoundary("file", null)).not.toThrow();
+    expect(() => assertTenantStorageBoundary("sqlite", {
+      workspaceId: "ws-legacy", userId: null, role: null
+    })).not.toThrow();
+  });
+});
