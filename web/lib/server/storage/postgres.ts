@@ -145,8 +145,7 @@ function createPostgresDriver(url: string): StorageDriver & PostgresDriverExtra 
     const pg = [err.code && `code=${err.code}`, err.constraint && `constraint=${err.constraint}`, err.detail && `detail=${err.detail}`, err.hint && `hint=${err.hint}`]
       .filter(Boolean)
       .join(" ");
-    console.error(`[storage:pg] запись не сохранена (${label}): ${err.message ?? "неизвестная ошибка"}${pg ? ` [${pg}]` : ""}
-${err.stack ?? ""}`);
+    console.error(`[storage:pg] запись не сохранена (${label}): ${err.message ?? "неизвестная ошибка"}${pg ? ` [${pg}]` : ""}\n${err.stack ?? ""}`);
   };
 
   /* -------------------------------- этап 2: ретраи и классификация ошибок ------------------------------- */
