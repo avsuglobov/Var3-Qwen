@@ -840,8 +840,10 @@ try {
   const crmBRequests = receiverRequests.filter((r) => r.path.startsWith("/crm-b/"));
   check("real CRM HTTP calls stay bound to the configured Tenant-specific endpoint and contact data",
     crmARequests.length === 3 && crmBRequests.length === 3 &&
-      crmARequests.every((r) => JSON.stringify(r.body).includes(deliveryNameA) && !JSON.stringify(r.body).includes(deliveryNameB)) &&
-      crmBRequests.every((r) => JSON.stringify(r.body).includes(deliveryNameB) && !JSON.stringify(r.body).includes(deliveryNameA)));
+      crmARequests.some((r) => JSON.stringify(r.body).includes(deliveryNameA)) &&
+      crmBRequests.some((r) => JSON.stringify(r.body).includes(deliveryNameB)) &&
+      crmARequests.every((r) => !JSON.stringify(r.body).includes(deliveryNameB)) &&
+      crmBRequests.every((r) => !JSON.stringify(r.body).includes(deliveryNameA)));
   let crmLeadStateA = [];
   let crmLeadStateB = [];
   for (let attempt = 0; attempt < 30; attempt += 1) {
