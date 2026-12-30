@@ -41,7 +41,8 @@ import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:f
 import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
-import { createHash, randomBytes, randomUUID, scryptSync } from "node:crypto";
+import { createHash, createHmac, randomBytes, randomUUID, scryptSync } from "node:crypto";
+import { createServer } from "node:http";
 import { assertDisposableTenantHttpDatabaseIdentity, createTenantHttpDatabaseName, quoteTenantHttpDatabaseIdentifier, redactTenantHttpDatabaseUrl, TENANT_HTTP_DATABASE_IDENTITY_SQL, tenantHttpDatabaseUrl, validateTenantHttpAdminUrl } from "./lib/tenant-http-db-safety.mjs";
 
 const ADMIN_DB_URL = process.env.TEST_DATABASE_URL || "";
@@ -182,6 +183,7 @@ const cookieOf = (res) => {
 /* --------------------------------------------------------------- фаза 0: схема и фикстуры БД */
 
 let server = null;
+let consumerServer = null;
 try {
   /* Validate the ephemeral GitHub service identity before any writes, then use a new empty database. */
   const adminClient = new Client({ connectionString: ADMIN_DB_URL });
@@ -852,6 +854,7 @@ try {
   report.fatal = String(error && error.message ? error.message : error);
   failures += 1;
 } finally {
+  if (consumerServer) { await new Promise((resolve) => consumerServer.close(resolve)); consumerServer = null; }
   if (server) { stopServer(server); server = null; await new Promise((resolve) => setTimeout(resolve, 750)); }
   if (disposableDbName) {
     const cleanupClient = new Client({ connectionString: ADMIN_DB_URL });
