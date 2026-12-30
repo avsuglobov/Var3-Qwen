@@ -88,10 +88,9 @@ describe("CORE worker Tenant lifecycle fence", () => {
     await expect(resolveActiveTenantWorkerWorkspace(db, "ws-worker-a")).resolves.toEqual({
       workspaceId: "ws-worker-a", tenantId: "tenant-a"
     });
-    const sql = String(vi.mocked(db.query).mock.calls[0]?.[0]);
-    expect(sql).toContain("tw.mapping_state = 'approved'");
-    expect(sql).toContain("t.status = 'active'");
-    expect(sql).toContain("t.lifecycle_state = 'active'");
+    expect(db.query).toHaveBeenCalledWith(expect.stringContaining("tw.mapping_state = 'approved'"), ["ws-worker-a"]);
+    expect(db.query).toHaveBeenCalledWith(expect.stringContaining("t.status = 'active'"), ["ws-worker-a"]);
+    expect(db.query).toHaveBeenCalledWith(expect.stringContaining("t.lifecycle_state = 'active'"), ["ws-worker-a"]);
   });
 
   it.each(["default", "", "invalid workspace"])("does not resolve invalid worker Workspace %j", async (workspaceId) => {
