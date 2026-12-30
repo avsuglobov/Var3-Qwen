@@ -57,7 +57,7 @@ describe("UI audit disposable database identity", () => {
       assert.equal(assertUiAuditFileFixture({ root: workspace, dataDir: rootData, env: { ...env, GITHUB_WORKSPACE: workspace, AIWS_UI_AUDIT_DISPOSABLE: "1" } }), rootData);
       const nested = path.join(workspace, "checkout", "repo");
       mkdirSync(nested, { recursive: true });
-      assert.equal(assertUiAuditFileFixture({ root: nested, dataDir: path.join(nested, ".data"), env: { ...env, AIWS_UI_AUDIT_DISPOSABLE: "1" } }), path.join(nested, ".data"));
+      assert.equal(assertUiAuditFileFixture({ root: nested, dataDir: path.join(nested, ".data"), env: marked }), path.join(nested, ".data"));
     } finally { rmSync(workspace, { recursive: true, force: true }); }
   });
 
