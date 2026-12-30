@@ -1,0 +1,326 @@
+import { createHash, randomUUID } from "node:crypto";
+import { decryptValue, encryptValue } from "@/lib/server/crypto";
+import { getServerStore } from "@/lib/server/store";
+import { assertTenantSideEffectAllowed } from "@/lib/server/tenant-side-effect-fence";
+import { runWithWorkspace, workspaceContext, DEFAULT_WORKSPACE_ID } from "@/lib/server/workspaces/context";
+import { webhookSignatureHeaders } from "@/lib/server/webhook-sign";
+
+const REQUEST_TIMEOUT_MS = 10_000;
+const LEASE_SECONDS = 60;
+const DEFAULT_BATCH_SIZE = 8;
+const DEFAULT_MAX_ATTEMPTS = 12;
+const globalOutbox = globalThis as unknown as { __aiwsDurableOutboxTimer?: NodeJS.Timeout };
+
+type OutboxKind = "webhook" | "export";
+type OutboxStatus = "pending" | "processing" | "delivered" | "dead" | "cancelled";
+
+type PgOutboxDriver = {
+  name: string;
+  whenReady(): Promise<void>;
+  query(sql: string, values?: unknown[]): Promise<{ rows: Record<string, unknown>[]; rowCount: number | null }>;
+};
+
+interface ClaimedDelivery {
+  id: string;
+  tenant_id: string | null;
+  workspace_id: string;
+  kind: OutboxKind;
+  idempotency_key: string;
+  destination_ciphertext: string;
+  secret_ciphertext: string | null;
+  payload_ciphertext: string;
+  attempts: number;
+  max_attempts: number;
+  lease_owner: string;
+}
+
+export interface EnqueueOutboxDeliveryInput {
+  kind: OutboxKind;
+  destination: string;
+  secret?: string;
+  payload: unknown;
+  idempotencyKey: string;
+}
+
+export interface OutboxDeliveryStatus {
+  id: string;
+  status: OutboxStatus;
+  attempts: number;
+  availableAt: string;
+  lastError: string | null;
+}
+
+function pgDriver(): PgOutboxDriver {
+  const driver = getServerStore().driver as unknown as PgOutboxDriver;
+  if (driver.name !== "postgres" || typeof driver.query !== "function" || typeof driver.whenReady !== "function") {
+    throw new Error("Durable outbound delivery requires PostgreSQL");
+  }
+  return driver;
+}
+
+function destinationHash(destination: string): string {
+  return createHash("sha256").update(destination, "utf8").digest("hex");
+}
+
+function safeError(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error);
+  return message.replace(/[\r\n\t]/g, " ").slice(0, 300);
+}
+
+function errorCode(error: unknown): string | undefined {
+  return error && typeof error === "object" && "code" in error
+    ? String((error as { code?: unknown }).code)
+    : undefined;
+}
+
+class OutboxDeliveryError extends Error {
+  constructor(message: string, readonly retryable: boolean) {
+    super(message);
+    this.name = "OutboxDeliveryError";
+  }
+}
+
+/**
+ * Persist one destination-specific delivery before any network call. Sensitive payload,
+ * destination URL and shared secret are AES-256-GCM encrypted with the installation master key.
+ * The DB row is bound to the current Workspace and, when present, its exact Tenant mapping.
+ */
+export async function enqueueOutboxDelivery(input: EnqueueOutboxDeliveryInput): Promise<{ id: string; status: OutboxStatus }> {
+  if (!input.idempotencyKey || input.idempotencyKey.length > 200) throw new Error("Invalid outbound idempotency key");
+  const url = new URL(input.destination);
+  if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) {
+    throw new Error("Outbound destination must be an HTTP(S) URL without embedded credentials");
+  }
+  const context = workspaceContext();
+  const workspaceId = context?.workspaceId ?? DEFAULT_WORKSPACE_ID;
+  const tenantId = context?.tenantId ?? null;
+  if (tenantId && (!context || context.workspaceId !== workspaceId || workspaceId === DEFAULT_WORKSPACE_ID)) {
+    throw new Error("Tenant outbound delivery requires its active Workspace context");
+  }
+  if (tenantId) await assertTenantSideEffectAllowed();
+
+  const driver = pgDriver();
+  await driver.whenReady();
+  const id = randomUUID();
+  const hash = destinationHash(url.toString());
+  const inserted = await driver.query(
+    `INSERT INTO outbound_delivery_outbox
+       (id, tenant_id, workspace_id, kind, idempotency_key, destination_hash,
+        destination_ciphertext, secret_ciphertext, payload_ciphertext, max_attempts)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+     ON CONFLICT DO NOTHING
+     RETURNING id, status`,
+    [
+      id,
+      tenantId,
+      workspaceId,
+      input.kind,
+      input.idempotencyKey,
+      hash,
+      encryptValue(url.toString()),
+      input.secret ? encryptValue(input.secret) : null,
+      encryptValue(JSON.stringify(input.payload)),
+      DEFAULT_MAX_ATTEMPTS
+    ]
+  );
+  if (inserted.rows[0]) {
+    return { id: String(inserted.rows[0].id), status: String(inserted.rows[0].status) as OutboxStatus };
+  }
+
+  // Idempotent replay of the same event, or an already-pending export for this Workspace.
+  const existing = await driver.query(
+    `SELECT id, status FROM outbound_delivery_outbox
+      WHERE workspace_id=$1 AND (
+        (kind=$2 AND idempotency_key=$3 AND destination_hash=$4)
+        OR ($2='export' AND kind='export' AND status IN ('pending','processing'))
+      )
+      ORDER BY created_at LIMIT 1`,
+    [workspaceId, input.kind, input.idempotencyKey, hash]
+  );
+  if (!existing.rows[0]) throw new Error("Outbox insert conflicted but no matching durable delivery exists");
+  return { id: String(existing.rows[0].id), status: String(existing.rows[0].status) as OutboxStatus };
+}
+
+async function claimBatch(driver: PgOutboxDriver, limit: number, leaseOwner: string): Promise<ClaimedDelivery[]> {
+  await driver.query(
+    `UPDATE outbound_delivery_outbox
+        SET status='dead', lease_owner=NULL, lease_until=NULL,
+            destination_ciphertext='', payload_ciphertext='', secret_ciphertext=NULL,
+            last_error=COALESCE(last_error,'lease expired after maximum attempts'),
+            updated_at=now()
+      WHERE status='processing' AND lease_until <= now() AND attempts >= max_attempts`
+  );
+  const claimed = await driver.query(
+    `WITH candidates AS (
+       SELECT id FROM outbound_delivery_outbox
+        WHERE attempts < max_attempts
+          AND ((status='pending' AND available_at <= now())
+            OR (status='processing' AND lease_until <= now()))
+        ORDER BY available_at, created_at, id
+        FOR UPDATE SKIP LOCKED
+        LIMIT $1
+     )
+     UPDATE outbound_delivery_outbox AS delivery
+        SET status='processing', attempts=delivery.attempts+1,
+            lease_owner=$2, lease_until=now() + ($3::int * interval '1 second'),
+            updated_at=now()
+       FROM candidates
+      WHERE delivery.id=candidates.id
+     RETURNING delivery.id, delivery.tenant_id, delivery.workspace_id, delivery.kind,
+               delivery.idempotency_key, delivery.destination_ciphertext,
+               delivery.secret_ciphertext, delivery.payload_ciphertext,
+               delivery.attempts, delivery.max_attempts, delivery.lease_owner`,
+    [limit, leaseOwner, LEASE_SECONDS]
+  );
+  return claimed.rows as unknown as ClaimedDelivery[];
+}
+
+async function finishDelivered(driver: PgOutboxDriver, row: ClaimedDelivery): Promise<void> {
+  const result = await driver.query(
+    `UPDATE outbound_delivery_outbox
+        SET status='delivered', delivered_at=now(), updated_at=now(),
+            lease_owner=NULL, lease_until=NULL, last_error=NULL,
+            destination_ciphertext='', payload_ciphertext='', secret_ciphertext=NULL
+      WHERE id=$1 AND status='processing' AND lease_owner=$2`,
+    [row.id, row.lease_owner]
+  );
+  if (result.rowCount !== 1) throw new Error("Outbox lease was lost before delivery acknowledgement");
+}
+
+async function finishCancelled(driver: PgOutboxDriver, row: ClaimedDelivery, reason: string): Promise<void> {
+  await driver.query(
+    `UPDATE outbound_delivery_outbox
+        SET status='cancelled', updated_at=now(), lease_owner=NULL, lease_until=NULL,
+            last_error=$3, destination_ciphertext='', payload_ciphertext='', secret_ciphertext=NULL
+      WHERE id=$1 AND status='processing' AND lease_owner=$2`,
+    [row.id, row.lease_owner, safeError(reason)]
+  );
+}
+
+async function finishFailed(driver: PgOutboxDriver, row: ClaimedDelivery, error: unknown): Promise<void> {
+  const retryable = error instanceof OutboxDeliveryError ? error.retryable : true;
+  const exhausted = row.attempts >= row.max_attempts;
+  const retry = retryable && !exhausted;
+  const backoffMs = Math.min(60 * 60_000, 1_000 * (2 ** Math.max(0, row.attempts - 1)));
+  await driver.query(
+    `UPDATE outbound_delivery_outbox
+        SET status=$3, available_at=CASE WHEN $3='pending'
+              THEN now() + ($4::int * interval '1 millisecond') ELSE available_at END,
+            lease_owner=NULL, lease_until=NULL, updated_at=now(), last_error=$5,
+            destination_ciphertext=CASE WHEN $3='dead' THEN '' ELSE destination_ciphertext END,
+            payload_ciphertext=CASE WHEN $3='dead' THEN '' ELSE payload_ciphertext END,
+            secret_ciphertext=CASE WHEN $3='dead' THEN NULL ELSE secret_ciphertext END
+      WHERE id=$1 AND status='processing' AND lease_owner=$2`,
+    [row.id, row.lease_owner, retry ? "pending" : "dead", backoffMs, safeError(error)]
+  );
+}
+
+async function deliverOne(driver: PgOutboxDriver, row: ClaimedDelivery, fetchImpl: typeof fetch): Promise<void> {
+  const context = {
+    userId: null,
+    role: null,
+    ...(row.tenant_id ? { tenantId: row.tenant_id } : {}),
+    actorType: "system_worker" as const
+  };
+  await runWithWorkspace(row.workspace_id, async () => {
+    // Fresh DB lifecycle + approved mapping check for every network attempt.
+    await assertTenantSideEffectAllowed();
+    const destination = decryptValue(row.destination_ciphertext);
+    const secret = row.secret_ciphertext ? decryptValue(row.secret_ciphertext) : undefined;
+    const payload = JSON.parse(decryptValue(row.payload_ciphertext)) as unknown;
+    const rawBody = JSON.stringify(payload);
+    const signature = webhookSignatureHeaders(secret, rawBody);
+    const headers: Record<string, string> = {
+      "content-type": "application/json",
+      "Idempotency-Key": row.idempotency_key,
+      "X-AIWS-Event-Id": row.idempotency_key,
+      ...signature
+    };
+    if (row.kind === "export" && secret) headers["x-export-secret"] = secret;
+    let response: Response;
+    try {
+      response = await fetchImpl(destination, {
+        method: "POST",
+        headers,
+        body: rawBody,
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+      });
+    } catch (error) {
+      throw new OutboxDeliveryError(safeError(error), true);
+    }
+    if (!response.ok) {
+      const retryable = response.status === 408 || response.status === 425 ||
+        response.status === 429 || response.status >= 500;
+      throw new OutboxDeliveryError(`Outbound receiver returned HTTP ${response.status}`, retryable);
+    }
+  }, context);
+
+  // The HTTP receiver may have accepted the request immediately before a process crash.
+  // Stable Idempotency-Key is therefore retained on every lease/replay; exactly-once requires
+  // receiver cooperation. The lease owner fences stale workers from acknowledging another claim.
+  await finishDelivered(driver, row);
+}
+
+/** One durable worker batch. Safe for concurrent processes through SKIP LOCKED + expiring leases. */
+export async function runOutboxWorkerBatch(options: {
+  limit?: number;
+  fetchImpl?: typeof fetch;
+} = {}): Promise<{ claimed: number; delivered: number; retried: number; cancelled: number; dead: number }> {
+  const driver = pgDriver();
+  await driver.whenReady();
+  const owner = randomUUID();
+  const rows = await claimBatch(driver, Math.max(1, Math.min(32, options.limit ?? DEFAULT_BATCH_SIZE)), owner);
+  const counts = { claimed: rows.length, delivered: 0, retried: 0, cancelled: 0, dead: 0 };
+  await Promise.all(rows.map(async (row) => {
+    try {
+      await deliverOne(driver, row, options.fetchImpl ?? fetch);
+      counts.delivered += 1;
+    } catch (error) {
+      if (errorCode(error) === "forbidden") {
+        await finishCancelled(driver, row, "Tenant lifecycle or Workspace mapping revoked");
+        counts.cancelled += 1;
+        return;
+      }
+      const retryable = error instanceof OutboxDeliveryError ? error.retryable : true;
+      const willRetry = retryable && row.attempts < row.max_attempts;
+      await finishFailed(driver, row, error);
+      if (willRetry) counts.retried += 1;
+      else counts.dead += 1;
+    }
+  }));
+  return counts;
+}
+
+export async function getOutboxDeliveryStatus(id: string): Promise<OutboxDeliveryStatus | null> {
+  const driver = pgDriver();
+  await driver.whenReady();
+  const workspaceId = workspaceContext()?.workspaceId ?? DEFAULT_WORKSPACE_ID;
+  const result = await driver.query(
+    `SELECT id, status, attempts, available_at, last_error
+       FROM outbound_delivery_outbox WHERE id=$1 AND workspace_id=$2 LIMIT 1`,
+    [id, workspaceId]
+  );
+  const row = result.rows[0];
+  if (!row) return null;
+  return {
+    id: String(row.id),
+    status: String(row.status) as OutboxStatus,
+    attempts: Number(row.attempts),
+    availableAt: row.available_at instanceof Date ? row.available_at.toISOString() : String(row.available_at),
+    lastError: row.last_error == null ? null : String(row.last_error)
+  };
+}
+
+/** Starts a process-local poller; the durable queue itself and all claims live in PostgreSQL. */
+export function startOutboxWorker(): void {
+  if (globalOutbox.__aiwsDurableOutboxTimer) return;
+  const tick = () => {
+    void runOutboxWorkerBatch().catch((error) => {
+      console.warn("[outbox] worker batch failed:", safeError(error));
+    });
+  };
+  tick();
+  const timer = setInterval(tick, 2_000);
+  timer.unref?.();
+  globalOutbox.__aiwsDurableOutboxTimer = timer;
+}
