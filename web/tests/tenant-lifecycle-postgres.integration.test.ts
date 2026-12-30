@@ -64,6 +64,35 @@ describe.skipIf(!enabled)("W-4 Greenfield Tenant lifecycle — live PostgreSQL",
     if (dataDir) rmSync(dataDir, { recursive: true, force: true });
   });
 
+  it("rechecks active Tenant lifecycle and approved Workspace mapping at worker boundary", async () => {
+    const tenantId = randomUUID();
+    const workspaceId = "ws-worker-" + randomUUID().replaceAll("-", "").slice(0, 20);
+    await pool.query(
+      "INSERT INTO saas_tenants (id,name,status,lifecycle_state) VALUES ($1,'Worker lifecycle fixture','active','active')",
+      [tenantId]
+    );
+    await pool.query(
+      "INSERT INTO workspaces (id,name,slug,plan) VALUES ($1,'Worker lifecycle fixture',$2,'free')",
+      [workspaceId, workspaceId]
+    );
+    await pool.query(
+      "INSERT INTO saas_tenant_workspaces (workspace_id,tenant_id,mapping_state,approved_at,approved_by) VALUES ($1,$2,'approved',now(),'worker-fixture')",
+      [workspaceId, tenantId]
+    );
+    const { resolveActiveTenantWorkerWorkspace } = await import("@/lib/server/tenant-context");
+    await expect(resolveActiveTenantWorkerWorkspace(pool, workspaceId)).resolves.toEqual({ workspaceId, tenantId });
+
+    await pool.query("UPDATE saas_tenant_workspaces SET mapping_state='pending_review', approved_at=NULL, approved_by=NULL WHERE workspace_id=$1", [workspaceId]);
+    await expect(resolveActiveTenantWorkerWorkspace(pool, workspaceId)).resolves.toBeNull();
+
+    await pool.query("UPDATE saas_tenant_workspaces SET mapping_state='approved', approved_at=now(), approved_by='worker-fixture' WHERE workspace_id=$1", [workspaceId]);
+    await pool.query("UPDATE saas_tenants SET lifecycle_state='grace_read_only' WHERE id=$1", [tenantId]);
+    await expect(resolveActiveTenantWorkerWorkspace(pool, workspaceId)).resolves.toBeNull();
+
+    await pool.query("UPDATE saas_tenants SET lifecycle_state='active', status='suspended' WHERE id=$1", [tenantId]);
+    await expect(resolveActiveTenantWorkerWorkspace(pool, workspaceId)).resolves.toBeNull();
+  });
+
   it("registers, activates exactly once under concurrency, then provisions the first approved Workspace", async () => {
     const tenantAdminId = "w4-greenfield-admin-" + randomUUID();
     const operatorId = "w4-greenfield-operator-" + randomUUID();
