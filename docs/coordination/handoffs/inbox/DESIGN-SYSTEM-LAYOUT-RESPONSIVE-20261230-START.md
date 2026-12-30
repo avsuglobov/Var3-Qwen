@@ -217,3 +217,24 @@ The 44px requirement is scoped to touch-sized viewports; desktop density and all
 - CI #52774327923 — QUEUED on exact SHA `793daf...`.
 - Previous UI audit runs #52771539300 (`8ca44a...`) and #52772034300 (`f0d6...`) are still running; final exact-SHA result must come from #52774327788.
 - Previous CI run #52772034005 (`f0d6...`) is still running; final exact-SHA result must come from #52774327923.
+
+## 14. Stage 8 — auth-bootstrap console-noise isolation
+
+Commit: `9ec4c51fbb5b3b153c91828632474de2a5a7687b`.
+
+Intermediate artifact review from UI audit run #52771539300:
+- PG16 P1a artifact `18249918113`; PG16 P1b `18250457419`.
+- PG17 P1a artifact `18250167428`; PG17 P1b `18250098477`.
+- Both PG16 and PG17 jobs completed P1a and P1b checkpoints successfully; P2 was still running when inspected.
+- PG16 P1a manifest contained 136 rows. The first admin screenshot retained 31 browser-console resource errors (401/403) from the deliberate unauthenticated auth-gate bootstrap; the structured `failed` network list was already empty after `adminSession`. Subsequent screenshots had no such console entries. This isolated the remaining false positive to the console listener's pre-login window.
+- Stage 8 marks the expected login/bootstrap interval in the audit harness and suppresses only browser resource-error console messages containing 401/403 during that interval. Other console warnings/errors remain collected; unauthenticated 401/403 probes outside a login bootstrap remain visible. This does not suppress post-login API failures or change auth guards.
+- The P1a manifest also confirmed the 11px Workspace label and sub-44px mobile/desktop targets; stage 7 now addresses those on touch viewports while preserving desktop density.
+
+### Exact-head stage 8 reruns
+
+- DESIGN HEAD: `9ec4c51fbb5b3b153c91828632474de2a5a7687b`.
+- Compare: 30 ahead / 0 behind; main remains `b93751331bd12a7b7e32db38946447afdaf5383e`; open PRs: none.
+- CI #52774872961 — QUEUED on exact SHA.
+- UI audit #52774872600 — QUEUED on exact SHA, full PG16/PG17 matrix.
+- Previous UI audit runs #52771539300 (`8ca44a...`), #52772034300 (`f0d6...`) and #52774327788 (`793daf...`) are diagnostic/intermediate only; final PASS must use #52774872600.
+- Local tests remain NOT RUN because no checkout/runtime; exact-head CI and UI audit are the validation sources.
