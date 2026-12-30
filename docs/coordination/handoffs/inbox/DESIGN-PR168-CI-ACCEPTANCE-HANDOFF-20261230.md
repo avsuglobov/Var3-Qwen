@@ -5,7 +5,7 @@
 **Existing branch:** `design/DESIGN-FINDING2-WS-PAY-20261229`  
 **Starting HEAD:** `3016bea500b75b64bb28d5e938bff6c2cb9fc71c`  
 **Current exact HEAD:** `5f05590e965c84d61e94fabbf22c4b6e7d8f424f`  
-**Status:** `CORE HOSTED FULL PASS; GENERAL CI FULL PASS; REAL-HTTP PG16/17 PASS; SAAS/TXCORE PG16/17 PASS; UI AUDIT IN PROGRESS`
+**Status:** `CORE HOSTED FULL PASS; GENERAL CI FULL PASS; REAL-HTTP PG16/17 PASS; SAAS/TXCORE PG16/17 PASS; FULL UI AUDIT PG16/17 PASS; SAFE-UI-FIXTURE 43/43 EACH`
 
 ## Scope and guardrails
 
@@ -62,11 +62,13 @@ Real-HTTP artifacts:
 
 ### UI audit — still running at handoff
 
-Run [#52688788223](https://github.com/avsuglobov/Var3-Qwen/actions/runs/52688788223), same exact HEAD.
+Run [#52688788223](https://github.com/avsuglobov/Var3-Qwen/actions/runs/52688788223), same exact HEAD; final workflow conclusion: success.
 
 - Both PG16 and PG17 safety-guard steps passed.
 - Both matrix jobs created their unique audit database and verified ownership marker before SAFE-UI-FIXTURE.
-- Full audit is in progress at phase P1a; runtime `e2e:a11y` / SAFE-UI-FIXTURE execution and final artifact completion are not yet confirmed.
+- Full P1a–P5 audit completed successfully on both PG16/PG17.
+- Runtime `e2e:a11y` / SAFE-UI-FIXTURE passed 43/43 checks on both PG16/PG17.
+- Ephemeral TAC keyrings and isolated audit databases were cleaned up.
 - Do not close UI acceptance until both matrix jobs complete successfully and the runtime a11y/fixture step is observed PASS.
 
 ### General CI — partly complete
@@ -95,6 +97,10 @@ The first full CI run on HEAD `5b8c99d2...` passed the navigation assertions aft
 
 Final general CI [#52688788262](https://github.com/avsuglobov/Var3-Qwen/actions/runs/52688788262) on HEAD `5f05590e...` is fully green, including UI-002 shell, R4/R4b/R5, full Vitest (including the .mjs fixture safety test), W-4 PG16/17, typecheck/lint/color checks, AI eval dry-run and production build.
 
-## Remaining action
+## UI audit report findings (not an execution failure)
 
-Only UI audit run #52688788223 remains in progress. Both PG16/PG17 safety guard tests, disposable DB creation and ownership-marker verification passed. Wait for the full P1a–P5 audit and runtime `e2e:a11y` / SAFE-UI-FIXTURE execution and final artifacts. If it fails, inspect the exact step and fix only on this same PR branch.
+Full audit artifacts [PG16 #18216791078](https://github.com/avsuglobov/Var3-Qwen/actions/runs/52688788223/artifacts/18216791078) and [PG17 #18216730092](https://github.com/avsuglobov/Var3-Qwen/actions/runs/52688788223/artifacts/18216730092) each contain 408 successful screenshots. Automated report counts: PG16 31 critical / 16 important snapshots; PG17 31 critical / 15 important snapshots. Findings include touch-target sizes, small text, truncation/overflow, axe observations and environment-D auth/network errors. These remain UI design/audit follow-ups and are not represented as zero; the audit workflow and runtime acceptance nevertheless completed successfully.
+
+## Completion
+
+All requested CI/acceptance gaps in this task are closed on exact HEAD `5f05590e965c84d61e94fabbf22c4b6e7d8f424f`: required PostgreSQL suites, Real-HTTP PG16/17, general CI, UI-002 E2E, full UI audit and SAFE-UI-FIXTURE runtime. PR #168 remains draft/open/unmerged. No new branches/PRs; main unchanged.
