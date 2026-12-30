@@ -929,7 +929,7 @@ try {
   check("CRM manual recovery retries a failed Tenant-local sync without affecting Tenant B",
     crmRecoveryConfigA.status === 200 && crmRecoveryA.status === 200 && crmRecoveryBody.ok === true &&
       crmRecoveredLead?.crmSync?.status === "synced" &&
-      !crmRecoveredLead.crmSync.externalId?.includes("tenant-b"));
+      crmRecoveredLead.crmSync.externalId === "2101" && crmRecoveryBody.externalId === "2101");
 
   const outboundConfigA = await json("PUT", "/api/outbound", {
     url: receiverUrl("/export-a"), secret: "export-secret-a", intervalHours: 0
