@@ -1,0 +1,12 @@
+ok   DELETE: 200 и далее 404
+  ok   GET /api/outbound до настройки: configured=false
+  ok   PUT неверный URL: 400; неверный интервал: 400
+  ok   PUT приёмника: 200; GET показывает URL и маску секрета
+  ok   GET: configured=true, url виден, секрет — маска, интервал 24
+  ok   POST {action:send}: ok и честное число лидов
+  ok   приёмник получил X-Export-Secret и payload {sentAt, count, leads}
+  ok   GET после отправки: lastSentAt и lastCount записаны
+  ok   запись перед перезапуском создана
+  ok   после перезапуска сервера данные на месте (файл .data/db.json)
+
+api.check: есть провалы

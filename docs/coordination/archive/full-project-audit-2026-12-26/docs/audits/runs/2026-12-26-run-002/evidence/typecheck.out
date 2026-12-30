@@ -1,0 +1,4 @@
+command: cd web && npx tsc --noEmit
+exit: 0 (errors: 0)
+duration: 14.5s real
+utc: 2026-12-26T16:0x:xxZ (sandbox clock 2026-12-27T00:0x +07)

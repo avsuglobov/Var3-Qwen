@@ -1,0 +1,5 @@
+command: cd web && DATABASE_URL=postgresql://aiws_audit:***@127.0.0.1:5510/aiws_app npx vitest run tests/tac-keys.test.ts
+exit: 0
+ ✓ tests/tac-keys.test.ts (14 tests) 44ms
+ Test Files  1 passed (1)
+      Tests  14 passed (14)

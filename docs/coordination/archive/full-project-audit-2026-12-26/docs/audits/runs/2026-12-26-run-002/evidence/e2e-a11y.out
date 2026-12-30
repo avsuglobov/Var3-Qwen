@@ -1,0 +1,7 @@
+command: AIWS_TAC_KEYRING_PATH=/tmp/tac-keyring.json AIWS_TAC_ENV=dev ... AIWS_DATA_DIR=/tmp/e2e-a11y PORT=3xxx node e2e/a11y.check.mjs
+exit_code: 1
+ok_count: 0
+fail_count: 0
+--- failures ---
+--- last lines ---
+a11y.check: ошибка запуска — UI a11y audit requires its isolated PostgreSQL service (AIWS_DB_DRIVER=postgres)

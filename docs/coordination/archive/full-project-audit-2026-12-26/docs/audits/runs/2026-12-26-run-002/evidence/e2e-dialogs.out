@@ -1,0 +1,19 @@
+command: AIWS_TAC_KEYRING_PATH=/tmp/tac-keyring.json AIWS_TAC_ENV=dev ... AIWS_DATA_DIR=/tmp/e2e-dialogs PORT=3xxx node e2e/dialogs.check.mjs
+exit_code: 1
+ok_count: 54
+fail_count: 3
+--- failures ---
+  FAIL контраст WCAG AA на разделе в обеих темах
+     3.35 light transition-ui | rgb(26, 26, 23) on rgb(255,255,255)
+     4.42 dark transition-ui | rgb(239, 233, 223) on rgb(36,30,25)
+  FAIL этап 31: «Ответ ИИ» без провайдера — честная ошибка «в разработке»
+  ok   этап 30: изображение клиента отображается в ленте (chat-image)
+  FAIL этап 30/31: vision-запрос без провайдера — честная ошибка, текст не выдумывается
+  ok   этап 30: распознавание голоса без провайдера — честная ошибка (текст не выдумывается)
+  ok   этап 30: кнопка микрофона без доступа к устройству — честное сообщение
+  ok   R5, пункт 5: чип «Почта» на пустой почте — честное пустое состояние единого списка
+--- last lines ---
+    "  - waiting for locator('[data-testid=mail-category]') to be visible"
+  ],
+  name: 'TimeoutError'
+}

@@ -1,0 +1,10 @@
+command: AIWS_TAC_KEYRING_PATH=/tmp/tac-keyring.json AIWS_TAC_ENV=dev ... AIWS_DATA_DIR=/tmp/e2e-security-r5 PORT=3xxx node e2e/security-r5.check.mjs
+exit_code: 0
+ok_count: 16
+fail_count: 0
+--- failures ---
+--- last lines ---
+  ok   «Данные»: подпись «Ключ шифрования хранится в .data/master.key; на сервере задайте AIWS_MASTER_KEY»
+  ok   «Данные»: подпись «Секреты и ключи интеграций в экспорт не входят»
+
+R5: middleware rate limit /pay, предупреждение о старых ссылках, ИИ-провайдер, полная копия, подписи «Данных»: все проверки пройдены (16)

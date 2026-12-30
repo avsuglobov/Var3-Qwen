@@ -1,0 +1,6 @@
+E_B_created: 201
+E_A_IDOR_read_status: 200
+E_A_IDOR_read_body: {"id":"LD-SEC1","name":"СЕКРЕТ-B-тенант","channel":"telegram","stageId":"new","funnelId":"fn-sales","agentId":"ag-sales","value":777,"lastActivity":"2026-12-27T00:22:57Z","note":"приватные данные тенанта B","events":[{"t
+E_A_IDOR_overwrite_status: 200
+E_B_sees_corrupted: ПЕРЕЗАПИСАНО-А
+E_A_lists_count: 200

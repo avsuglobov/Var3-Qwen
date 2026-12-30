@@ -1,0 +1,17 @@
+command: AIWS_TAC_KEYRING_PATH=/tmp/tac-keyring.json AIWS_TAC_ENV=dev ... AIWS_DATA_DIR=/tmp/e2e-api PORT=3xxx node e2e/api.check.mjs
+exit_code: 1
+ok_count: 42
+fail_count: 4
+--- failures ---
+  FAIL приём: без секрета 401, с неверным 401, с верным 200
+  FAIL приём: не-JSON 400, неизвестный id 404
+  FAIL событие hook.received в колокольчике с именем вебхука
+  FAIL PATCH: включить/выключить; выключенный принимает 409
+  ok   DELETE: 200 и далее 404
+  ok   GET /api/outbound до настройки: configured=false
+  ok   PUT неверный URL: 400; неверный интервал: 400
+--- last lines ---
+  ok   запись перед перезапуском создана
+  ok   после перезапуска сервера данные на месте (файл .data/db.json)
+
+api.check: есть провалы

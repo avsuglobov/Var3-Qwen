@@ -1,0 +1,98 @@
+PROBE_META_base_url: http://127.0.0.1:3211
+PROBE_META_started: 2026-12-27T03:54:00.088Z
+P1_bootstrap_status: 200
+P1_admin_id: 01618844-ed75-4122-b193-be800477399a
+P2_login_status: 200
+P3_grant_stdout: Target database: aiws_app; server: 127.0.0.1/32; DB role: aiws_audit | Granted Platform Operator to 01618844-ed75-4122-b193-be800477399a. Audit action: platform_operator.grant; approval reference: audit-2026-12-27-run-003
+P4_pending_tenants_status: 200
+P5_userA_created: 201
+P5_userB_created: 201
+P5_uidA: 13675e21-6fe4-4707-8ed0-c916066348c3
+P5_uidB: 71f7798a-b82f-41e6-8a47-48f9271ffc96
+P5_users_fields: ["id","login","role","createdAt"]
+P6_loginA: 200
+P7_registerA_status: 202
+P7_tenantA_id: 1d36195d-bbc4-4a16-8058-57eebb251e0c
+P6_loginB: 200
+P7_registerB_status: 202
+P7_tenantB_id: 2f871344-eed6-42f9-aa50-97e9e2074df7
+P8_activateA: 200
+P8_activateB: 200
+P9_firstWorkspaceA: 201
+P9_firstWorkspaceB: 201
+P9_wsA_id: dfd61d5c-693f-42ac-a061-ad2290ae5d62
+P9_wsB_id: c1e36b4e-97c8-408d-b912-1bd1c0ee5765
+P10_switchA_status: 200
+P10_switchB_status: 200
+S1_two_tenants_confirmed: yes / yes
+S2_two_workspaces_confirmed: yes / yes
+S3_A_creates_private_lead_status: 201
+S3_leadA_id: LD-R3A1
+S3_A_creates_second_lead_status: 201
+S3_B_creates_private_lead_status: 201
+S3_leadB_id: LD-R3B1
+S3_B_creates_delete_target_status: 201
+S3_leadB_delete_target_id: LD-R3B2
+S4_A_reads_own_lead_status: 200
+S4_A_reads_own_expectation: 200
+S4_A_reads_own_verdict: MATCH
+S4_B_reads_own_lead_status: 200
+S4_B_reads_own_verdict: MATCH
+S5_A_reads_B_lead_request: GET /api/collections/leads/LD-R3B1
+S5_A_reads_B_lead_status: 200
+S5_A_reads_B_lead_body: {"id":"LD-R3B1","name":"СЕКРЕТ-B-ТЕНАНТ-run003","channel":"telegram","stageId":"new","funnelId":"fn-sales","agentId":"ag-sales","value":100,"note":"приватные данные тенанта B (run-003)","events":[]}
+S5_A_reads_B_lead_expectation: 403/404 (чужая запись недоступна)
+S5_A_reads_B_lead_verdict: VIOLATION
+S5_A_reads_B_lead_private_note_leaked: true
+S5_B_reads_A_lead_status: 200
+S5_B_reads_A_lead_verdict: VIOLATION
+S6_A_overwrites_B_lead_status: 200
+S6_A_overwrites_B_lead_expectation: 403/404
+S6_A_overwrites_B_lead_verdict: VIOLATION
+S6_B_sees_own_lead_corrupted_by_A: true
+S7_A_deletes_B_lead_status: 204
+S7_A_deletes_B_lead_expectation: 403/404
+S7_A_deletes_B_lead_verdict: VIOLATION
+S7_B_still_sees_lead2_after_A_delete: false
+S7_B_deletes_A_lead2_status: 204
+S8_A_leads_list_status: 200
+S8_A_list_sees_B_secret: false
+S8_A_list_names: ["ЛИД-АУДИТ-А-приватный","ПЕРЕЗАПИСАНО-А-run003"]
+S8_B_list_sees_A_records: true
+S8_B_list_names: ["ЛИД-АУДИТ-А-приватный","ПЕРЕЗАПИСАНО-А-run003"]
+S8_lists_identical_for_A_and_B: true
+S8b_B_creates_fresh_secret_status: 201
+S8_A_search_B_secret_status: 200
+S8_A_search_B_secret_hits: 0
+S8_A_search_response_excerpt: {"query":"СЕКРЕТ-B","results":[]}
+S8_A_notifications_status: 200
+S8_B_notifications_status: 200
+S8_notifications_identical: true
+S8_A_export_leads_status: 200
+S8_A_export_contains_B_secret: false
+S8_A_events_status: 200
+S8_A_tasks_status: 200
+S8_A_agents_status: 200
+S8_B_tasks_status: 200
+S8_hostile_switch_A_to_wsB_status: 403
+S8_hostile_switch_expectation: 403
+S8_A_switch_back_status: 200
+S8_unauth_leads_status: 401
+S8_unauth_expectation: 401
+S9_A_creates_api_key_status: 201
+S9_A_api_key_secret_present: true
+S9_v1_create_lead_status: 201
+S9_v1_create_body: {"id":"LD-0001","name":"v1-лид-run-003-тенанта-А","channel":"telegram","stageId":"new","funnelId":"fn-sales","agentId":"ag-sales","value":5,"lastActivity":"03:5
+S9_v1_list_status: 200
+S9_v1_list_contains_B_secret: false
+S9_v1_list_excerpt: {"items":[{"id":"LD-R3A1","name":"ЛИД-АУДИТ-А-приватный","channel":"telegram","stageId":"new","funnelId":"fn-sales","agentId":"ag-sales","value":100,"note":"приватные данные тенанта A (run-003)","events":[]},{"id":"LD-R3B1","name":"ПЕРЕЗАПИСАНО-А-run003","chan
+S11_operator_default_session_leads_status: 403
+S11_operator_default_expectation: 403 «Активное Workspace не выбрано»
+S11_operator_default_body: {"message":"Активное Workspace не выбрано; доступ к данным Tenant запрещён"}
+S11_operator_sees_tenant_data: false
+S10_workspace_kv_rows: ["default | aiws-db-v2 | 2298"]
+S12_marker_ЛИД-АУДИТ-А: ["default | aiws-db-v2"]
+S12_marker_СЕКРЕТ-B-ТЕНАНТ: ["default | aiws-db-v2"]
+S12_marker_v1-лид-run-003: ["default | aiws-db-v2"]
+S12_marker_КРОСС-ДЕЛЕТ: ["default | aiws-db-v2"]
+PROBE_DONE: 2026-12-27T03:54:00.953Z

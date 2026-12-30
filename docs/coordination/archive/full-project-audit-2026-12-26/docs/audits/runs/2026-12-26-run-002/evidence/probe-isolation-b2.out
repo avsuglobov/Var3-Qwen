@@ -1,0 +1,20 @@
+C_login_A: true
+C_login_B: true
+C_A_workspace_list: ["46a4802c-ddb9-4652-a795-6bcf18f44581"]
+C_A_switch_status: 200
+C_B_switch_status: 200
+C_A_hostile_switch_to_B: 403
+C_demo_A_status: 200
+C_demo_B_status: 200
+C_leadA_created: 201
+C_leadB_created: 201
+C_A_sees_A_lead: true
+C_A_sees_B_lead: true
+C_B_sees_A_lead: true
+C_A_IDOR_read_B_lead: 200
+C_A_IDOR_write_B_lead: 200
+C_A_IDOR_delete_B_lead: 204
+C_v1_create_status: 201
+C_v1_list_names: ["Клиент А","Клиент Б","Клиент В","Клиент Г","Клиент Д","Клиент Е","ЛИД-АУДИТ-А","v1-второй-лид"]
+C_A_sees_v1_lead_in_wsA: true
+C_A_status_user: tenant-a-lead

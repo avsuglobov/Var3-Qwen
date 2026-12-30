@@ -1,0 +1,19 @@
+command: AIWS_TAC_KEYRING_PATH=/tmp/tac-keyring.json AIWS_TAC_ENV=dev ... AIWS_DATA_DIR=/tmp/e2e-ops PORT=3xxx node e2e/ops.check.mjs
+exit_code: 1
+ok_count: 35
+fail_count: 2
+--- failures ---
+  FAIL шапка: бейдж «Бета» в заголовке «Цепочек» (R5, источник lib/wip.ts)
+  ok   шаблоны: чипы «Услуги» и «Производство», активен первый
+  ok   цепочка «Услуги»: Поддержка → Продажи → РОП (3 узла, 2 стрелки)
+  ok   выбор «Производство»: цепочка сменилась, чип активен
+--
+  FAIL шапка: бейдж «Бета» в заголовке «Снабжения» (R5, источник lib/wip.ts)
+  ok   SR-55: «Заказ: комплектующие», 4 поставщика, 2 ответа, «В работе» без точки
+  ok   SR-54: «Сводка готова» — сводка таблицы запросов полна
+  ok   сводка условий: 3 поставщика, сроки «10 дн.»/«14 дн.»/«21 дн.»
+--- last lines ---
+    at main (/home/z/my-project/Var3-Qwen/web/e2e/ops.check.mjs:142:16) {
+  log: [],
+  name: 'TimeoutError'
+}

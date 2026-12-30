@@ -1,0 +1,19 @@
+probe: A1: webhook lifecycle on file driver
+A1_create_status: 201
+A1_hook_id: hook-663f62c4
+A1_secret_format_ok: true
+A1_receive_with_secret_status: 404
+A1_receive_body: {"code":"not_found","message":"Вебхук не найден"}
+A1_receive_no_secret_status: 404
+probe: A2: bootstrap+login+guarded API on file driver (auth mode)
+A2_bootstrap_status: 200
+A2_bootstrap_body_fields: ["ok","user"]
+A2_login_status: 200
+A2_session_cookie_present: true
+A2_users_list_status: 503
+A2_users_body: {"message":"Проверка полномочий платформенного оператора временно недоступна"}
+A2_leads_no_workspace_status: 403
+A2_workspaces_status: 503
+A2_workspaces_body: {"code":"unavailable","message":"Tenant Workspace discovery requires the PostgreSQL control plane"}
+probe: A3: /api/auth/status in auth mode
+A3_status_body: {"mode":"users","unlocked":true,"user":{"login":"audit-admin","role":"admin","email":null,"timezone":null},"setupCodeRequired":false}
