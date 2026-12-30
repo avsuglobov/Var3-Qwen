@@ -1,0 +1,38 @@
+{
+  "schema": "core-tenant-isolation-unresolved-classification-v1",
+  "sourceCommit": "b93751331bd12a7b7e32db38946447afdaf5383e",
+  "workflowRun": 52697274530,
+  "sourceArtifactId": 18218926717,
+  "sourceFile": "call-graph.json",
+  "arrayPath": "unresolvedEdges",
+  "alignment": "categoryCodes[i] classifies unresolvedEdges[i]; zero-based index",
+  "counts": {
+    "total": 220,
+    "production": 60,
+    "tests": 160,
+    "diagnostics": 0,
+    "unresolvedImports": 0
+  },
+  "categoryCodes": {
+    "1": "Dynamic import / dynamic dispatch",
+    "2": "Callback or dependency injection",
+    "3": "Framework/library call",
+    "4": "TypeScript symbol-resolution limitation",
+    "5": "IIFE / anonymous function / closure",
+    "6": "Ambiguous relationship",
+    "7": "Real unresolved project call",
+    "8": "Not classified"
+  },
+  "categoryCounts": {
+    "1": 133,
+    "2": 15,
+    "3": 21,
+    "4": 45,
+    "5": 6,
+    "6": 0,
+    "7": 0,
+    "8": 0
+  },
+  "categoryCodesByOriginalOrder": "3512222222211111111111111111111111115112152111111111111111331111311111111111444411111331311141444444444444444444141141141111411111114411111111141111444414441144444411441111133113133313331233111111111111133111315551222211",
+  "note": "The AST emits expression='import' for ImportKeyword calls and does not serialize the module specifier. Category 1 is syntactic classification, not a claim that all 133 target modules were symbol-resolved. The 38 production import callsites were checked against source; test-only dynamic imports remain categorized by syntax."
+}
