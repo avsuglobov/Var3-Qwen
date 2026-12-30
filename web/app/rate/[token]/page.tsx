@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { RateForm } from "@/components/widget/rate-form";
-import { publicRouteWorkspace } from "@/lib/server/workspaces";
+import { publicRouteTenantIdentity } from "@/lib/server/workspaces";
 import { notFound } from "next/navigation";
 
 /**
@@ -20,8 +20,8 @@ export const metadata: Metadata = {
 
 export default async function RatePage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
-  const workspaceId = await publicRouteWorkspace("rate", token);
-  if (!workspaceId) notFound();
+  const identity = await publicRouteTenantIdentity("rate", token);
+  if (!identity) notFound();
   return (
     <main className="flex min-h-dvh items-center justify-center bg-background p-6">
       <RateForm token={token} />
