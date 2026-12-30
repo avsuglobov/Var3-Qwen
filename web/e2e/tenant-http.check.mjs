@@ -898,7 +898,7 @@ try {
   }, { cookie: cookieA });
   const crmFailureName = `CRM failure Tenant A ${suffix}`;
   const crmFailureBooking = await json("POST", `/api/book/${wsA}`, {
-    date: bookingDate, time: "18:00", name: crmFailureName, contact: "crm-failure@example.invalid"
+    date: bookingDate, time: "13:00", name: crmFailureName, contact: "crm-failure@example.invalid"
   });
   const crmFailureBody = await crmFailureBooking.json().catch(() => ({}));
   let crmFailureLead = null;
