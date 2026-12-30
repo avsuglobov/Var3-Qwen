@@ -1,6 +1,10 @@
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "::1"]);
-const ALLOWED_JOBS = new Set(["tenant-postgres", "txcore-cluster"]);
-const ALLOWED_SUITES = new Set(["postgres-tenancy", "txcore-postgres"]);
+const ALLOWED_JOBS = new Set(["tenant-postgres", "txcore-cluster", "postgres-safe-harness", "migrations", "txcore-postgres"]);
+const ALLOWED_SUITES = new Set([
+  "postgres-tenancy", "postgres-reliability", "postgres-migrations-concurrency",
+  "postgres-blob-gc", "tac-keys", "saas-schema-bootstrap", "saas-foundation",
+  "tenant-lifecycle", "saas-ai-credit-runtime", "saas-commercial-runtime", "txcore-postgres"
+]);
 
 export function validateProvisioningTarget(adminDsn, env = process.env) {
   if (env.GITHUB_ACTIONS !== "true" ||
