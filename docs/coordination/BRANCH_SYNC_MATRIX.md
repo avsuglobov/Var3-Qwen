@@ -160,6 +160,6 @@ Live branch inventory contains four refs only: main, Coordination, CORE #172 bra
 ### Exact-head CI
 
 - CORE #172 at d7923f07...: UI audit, W-4 PG16/17, W-0.1 migrations PG16/17, CI and CORE hosted — all SUCCESS (runs 52664388725, 52664388791, 52664388708, 52664388759, 52664388691).
-- DESIGN #168 at 3a5be384...: migrations SUCCESS (52667794886); CORE hosted FAILURE (52667794954); CI 52667794899 and UI audit 52667794995 were IN_PROGRESS at snapshot time. CI security E2E job had FAILURE. UI-002 artifact still requires post-run verification.
+- DESIGN #168 at 3a5be384...: migrations SUCCESS (52667794886); CORE hosted FAILURE (52667794954); CI 52667794899 — COMPLETED / FAILURE (security E2E job failed); UI audit 52667794995 remains IN_PROGRESS. UI-002 artifact still requires post-run verification.
 
 Do not infer merge readiness from compare mergeability alone. DESIGN is 33 commits behind main; no automatic sync/rebase/merge is authorized. See LIVE_BRANCH_REGISTRY.md for the canonical operational registry.
