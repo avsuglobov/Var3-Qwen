@@ -9,8 +9,8 @@ export function validateProvisioningTarget(adminDsn, env = process.env) {
   const suite = String(env.PG_HARNESS_SUITE ?? "");
   if (env.GITHUB_ACTIONS !== "true" ||
       env.GITHUB_REPOSITORY !== "avsuglobov/Var3-Qwen" ||
-      !/^\\d+$/.test(String(env.GITHUB_RUN_ID ?? "")) ||
-      !/^\\d+$/.test(String(env.GITHUB_RUN_ATTEMPT ?? "")) ||
+      !/^\d+$/.test(String(env.GITHUB_RUN_ID ?? "")) ||
+      !/^\d+$/.test(String(env.GITHUB_RUN_ATTEMPT ?? "")) ||
       !env.GITHUB_ENV ||
       !ALLOWED_JOB_SUITES.get(job)?.has(suite)) {
     throw new Error("PostgreSQL harness provisioning requires an approved repository/job/suite GitHub Actions identity");
