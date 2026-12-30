@@ -46,7 +46,7 @@ vi.mock("@/lib/server/tenant-context-store", () => ({
     if (userId !== tenantTestState.tenantAdminUserId || !tenantTestState.approvedWorkspaces.has(workspaceId)) return null;
     return {
       userId,
-      tenantId: "00000000-0000-4000-8000-000000000006",
+      tenantId: "",
       workspaceId,
       tenantRole: "tenant_admin",
       workspaceRole: "admin"
