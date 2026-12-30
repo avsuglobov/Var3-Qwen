@@ -4,7 +4,7 @@ import { API_ERROR_HTTP_STATUS } from "@/lib/api/error-catalog";
 import { collectDocs, parseDbSnapshot, type BlobText } from "@/lib/server/search";
 import { attachmentTextOf } from "@/lib/server/ai/doc-text";
 import { createStorageDriver, type StorageDriver } from "@/lib/server/storage";
-import { DEFAULT_WORKSPACE_ID, currentWorkspaceId, runWithWorkspace } from "@/lib/server/workspaces/context";
+import { DEFAULT_WORKSPACE_ID, currentWorkspaceId, runWithWorkspace, workspaceContext } from "@/lib/server/workspaces/context";
 
 /**
  * Серверное хранилище (этап 4, этап 17): тот же движок, что и у адаптера localStorage (формат снимка
@@ -183,6 +183,12 @@ const globalStore = globalThis as unknown as { __aiwsServerStore?: ServerStore }
 
 export function getServerStore(): ServerStore {
   if (!globalStore.__aiwsServerStore) globalStore.__aiwsServerStore = createStore();
+  const context = workspaceContext();
+  if (context?.tenantId && globalStore.__aiwsServerStore.driver.name !== "postgres") {
+    // File/SQLite blobs and search indexes are physically global. Never allow a
+    // Tenant-bound request/worker to reach them, including direct driver methods.
+    throw new ApiError("unavailable", "Tenant runtime requires PostgreSQL-backed workspace, blob and search isolation");
+  }
   return globalStore.__aiwsServerStore;
 }
 
