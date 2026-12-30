@@ -24,7 +24,9 @@ vi.mock("@/lib/server/workspaces", async (importOriginal) => {
     ...actual,
     // Handler-only fixture: named Workspace IDs represent approved mappings.
     resolveMappedTenantWorkspace: async (workspaceId: string) =>
-      workspaceId !== "default" && /^[A-Za-z0-9-]{1,64}$/.test(workspaceId) ? workspaceId : null
+      workspaceId !== "default" && /^[A-Za-z0-9-]{1,64}$/.test(workspaceId) ? workspaceId : null,
+    resolveMappedTenantIdentity: async (workspaceId: string) =>
+      workspaceId !== "default" && /^[A-Za-z0-9-]{1,64}$/.test(workspaceId) ? { workspaceId, tenantId: "" } : null
   };
 });
 
