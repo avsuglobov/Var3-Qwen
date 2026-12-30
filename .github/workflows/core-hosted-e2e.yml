@@ -236,6 +236,12 @@ jobs:
       - name: Provision isolated SaaS acceptance database
         working-directory: web
         run: node scripts/provision-postgres-test.mjs
+      - name: SaaS schema bootstrap — initialize disposable schema
+        working-directory: web
+        run: |
+          mkdir -p artifacts
+          npx vitest run --no-file-parallelism --reporter=verbose --reporter=json --outputFile=artifacts/saas-schema-bootstrap-pg${{ matrix.pg }}.json tests/saas-schema-bootstrap.test.ts
+          node scripts/assert-vitest-no-skips.mjs artifacts/saas-schema-bootstrap-pg${{ matrix.pg }}.json 1 saas-schema-bootstrap.test.ts
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
