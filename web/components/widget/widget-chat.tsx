@@ -115,6 +115,7 @@ export function WidgetChat({ token }: { token: string }) {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const sessionRef = useRef<string>("");
+  const pendingIdempotencyRef = useRef<string | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
 
   const refresh = useCallback(async (): Promise<void> => {
@@ -156,9 +157,10 @@ export function WidgetChat({ token }: { token: string }) {
     setSending(true);
     setError(null);
     try {
+      pendingIdempotencyRef.current ??= crypto.randomUUID();
       const res = await fetch(`/api/widget/${encodeURIComponent(token)}/messages`, {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", "idempotency-key": pendingIdempotencyRef.current },
         body: JSON.stringify({ sessionId: sessionRef.current, text: text || "(вложение без текста)", ...(files.length > 0 ? { attachments: files } : {}) })
       });
       const body = (await res.json().catch(() => null)) as { messages?: WidgetMessage[]; message?: string } | null;
@@ -167,6 +169,7 @@ export function WidgetChat({ token }: { token: string }) {
       setRating((body as { rating?: WidgetRatingState })?.rating ?? { asked: false, score: null, comment: null });
       setDraft("");
       setFiles([]);
+      pendingIdempotencyRef.current = null;
     } catch (e) {
       setError(e instanceof Error ? e.message : "Сообщение не доставлено");
     } finally {
